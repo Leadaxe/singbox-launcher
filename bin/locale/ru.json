@@ -6557,8 +6557,8 @@
   "Checking NAT mapping…": {
     "value": "Проверка отображения NAT…"
   },
-  "Default outbound": {
-    "value": "Исходящий по умолчанию"
+  "Core: default outbound": {
+    "value": "Ядро: исходящий по умолчанию"
   },
   "External address": {
     "value": "Внешний адрес"
@@ -6622,5 +6622,11 @@
   },
   "through the system SOCKS5 proxy": {
     "value": "через системный SOCKS5-прокси"
+  },
+  "This computer (without the core)": {
+    "value": "Этот компьютер (без ядра)"
+  },
+  "The core could not run the STUN test through %s: %v": {
+    "value": "Ядро не смогло выполнить STUN-проверку через %s: %v"
   }
 }

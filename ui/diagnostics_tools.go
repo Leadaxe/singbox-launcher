@@ -78,27 +78,38 @@ func openSTUNWindow(ac *core.AppController) {
 	coreSrc, viaCore := tr.(services.STUNTestSource)
 	viaCore = viaCore && ac.BackendMode() == core.BackendDaemon
 
-	// Путь: исходящий по умолчанию или конкретный узел (только ядром).
-	defaultPath := locale.T("Default outbound")
-	var pathSel *widget.Select
-	var socksCheck *widget.Check
-	rows := []fyne.CanvasObject{
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), helpBtn, serverEntry),
-	}
+	// Путь: по умолчанию — прежняя проверка лаунчера с этого компьютера (она
+	// работает в любом режиме); в daemon-режиме ещё — ядром через исходящий
+	// по умолчанию или узел (тогда же и тип NAT).
+	directPath := locale.T("This computer (without the core)")
+	defaultPath := locale.T("Core: default outbound")
+	opts := []string{directPath}
 	if viaCore {
-		opts := []string{defaultPath}
+		opts = append(opts, defaultPath)
 		if ac.APIService != nil {
 			for _, p := range ac.APIService.ProxiesListIn(services.ScopeLocal) {
 				opts = append(opts, p.Name)
 			}
 		}
-		pathSel = widget.NewSelect(opts, nil)
-		pathSel.SetSelected(defaultPath)
-		rows = append(rows, container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel))
-	} else if runtime.GOOS == "darwin" {
+	}
+	pathSel := widget.NewSelect(opts, nil)
+	pathSel.SetSelected(directPath)
+	rows := []fyne.CanvasObject{
+		container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), helpBtn, serverEntry),
+		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
+	}
+	var socksCheck *widget.Check
+	if runtime.GOOS == "darwin" {
 		socksCheck = widget.NewCheck(locale.T("Use system SOCKS5 proxy"), func(on bool) { stunUseSOCKS5OnMac = on })
 		socksCheck.SetChecked(stunUseSOCKS5OnMac)
 		rows = append(rows, socksCheck)
+		pathSel.OnChanged = func(sel string) {
+			if sel == directPath {
+				socksCheck.Show()
+			} else {
+				socksCheck.Hide()
+			}
+		}
 	}
 
 	result := container.NewVBox()
@@ -119,11 +130,12 @@ func openSTUNWindow(ac *core.AppController) {
 			run.SetText(locale.T("Run"))
 			run.Enable()
 		}
-		if viaCore {
+		if pathSel.Selected != directPath {
 			tag := ""
 			if pathSel.Selected != defaultPath {
 				tag = pathSel.Selected
 			}
+			through := pathSel.Selected
 			go func() {
 				res, err := coreSrc.STUNTest(context.Background(), server, tag, func(p services.STUNProgress) {
 					fyne.Do(func() { fillSTUNResult(result, p) })
@@ -134,8 +146,8 @@ func openSTUNWindow(ac *core.AppController) {
 						err = errors.New(res.Error)
 					}
 					if err != nil {
-						debuglog.WarnLog("stun window: %v", err)
-						errL.SetText(err.Error())
+						debuglog.WarnLog("stun window: %s: %v", through, err)
+						errL.SetText(locale.Tf("The core could not run the STUN test through %s: %v", through, err))
 						errL.Show()
 						return
 					}
