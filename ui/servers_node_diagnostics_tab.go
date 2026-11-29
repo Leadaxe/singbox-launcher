@@ -20,7 +20,9 @@ import (
 	"sync"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -548,27 +550,19 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 	}
 
 	// Не-2xx — результат, а не сбой: подсвечиваем иначе, но показываем тело.
+	// Статус и время — в одной строке с «Headers (N)» (решение владельца
+	// 30.11.2026: компактнее).
 	statusLine := widget.NewLabel(fmt.Sprintf("%d · %d ms", res.Status, res.Elapsed.Milliseconds()))
 	statusLine.Importance = widget.SuccessImportance
 	if res.Status < 200 || res.Status > 299 {
 		statusLine.Importance = widget.WarningImportance
 	}
 	copyText := fmt.Sprintf("%d\n%s\n\n%s", res.Status, formatHeaders(res.Headers), text)
-	copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { setClipboard(copyText) })
-	copyBtn.Importance = widget.LowImportance
-	box.Add(container.NewBorder(nil, nil, statusLine, copyBtn))
 
-	// Цепочка редиректов: каждый хоп — статус, адрес → Location.
-	for _, r := range res.Redirects {
-		l := widget.NewLabel(fmt.Sprintf("%d · %s → %s", r.Status, r.Link, r.Location))
-		l.Wrapping = fyne.TextWrapBreak
-		l.Importance = widget.LowImportance
-		box.Add(l)
-	}
-
-	// Заголовки свёрнуты в одну строку «Headers (N)», раскрываются по нажатию.
+	// Заголовки свёрнуты в «Headers (N)», раскрываются по нажатию.
+	var headersBody *fyne.Container
 	if len(res.Headers) > 0 {
-		headersBody := container.NewVBox(monoLabel(formatHeaders(res.Headers)))
+		headersBody = container.NewVBox(monoLabel(formatHeaders(res.Headers)))
 		if res.HeadersTruncated {
 			headersBody.Add(diagnosticsCaption(locale.T("Headers were longer and got cut off.")))
 		}
@@ -586,17 +580,39 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 		})
 		toggle.Importance = widget.LowImportance
 		toggle.Alignment = widget.ButtonAlignLeading
-		box.Add(toggle)
+		box.Add(container.NewHBox(toggle, statusLine))
+	} else {
+		box.Add(statusLine)
+	}
+
+	// Цепочка редиректов: каждый хоп — статус, адрес → Location.
+	for _, r := range res.Redirects {
+		l := widget.NewLabel(fmt.Sprintf("%d · %s → %s", r.Status, r.Link, r.Location))
+		l.Wrapping = fyne.TextWrapBreak
+		l.Importance = widget.LowImportance
+		box.Add(l)
+	}
+	if headersBody != nil {
 		box.Add(headersBody)
 	}
 
+	// Тело — в рамке, копирование — в её правом верхнем углу.
+	copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { setClipboard(copyText) })
+	copyBtn.Importance = widget.LowImportance
+	framed := func(content fyne.CanvasObject) fyne.CanvasObject {
+		bg := canvas.NewRectangle(theme.Color(theme.ColorNameInputBackground))
+		bg.CornerRadius = theme.InputRadiusSize()
+		return container.NewStack(bg, content,
+			container.NewBorder(container.NewHBox(layout.NewSpacer(), copyBtn), nil, nil, nil))
+	}
 	switch {
 	case binary:
-		box.Add(diagnosticsCaption(locale.Tf("Binary body, %s bytes — not shown.", fmt.Sprint(len(res.Body)))))
+		box.Add(container.NewBorder(nil, nil, nil, copyBtn,
+			diagnosticsCaption(locale.Tf("Binary body, %s bytes — not shown.", fmt.Sprint(len(res.Body))))))
 	case text == "":
-		box.Add(widget.NewCard("", "", monoLabel(locale.T("(empty response)"))))
+		box.Add(framed(monoLabel(locale.T("(empty response)"))))
 	default:
-		box.Add(widget.NewCard("", "", monoLabel(text)))
+		box.Add(framed(monoLabel(text)))
 	}
 
 	if res.Truncated {
