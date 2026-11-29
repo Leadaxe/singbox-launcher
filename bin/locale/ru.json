@@ -6530,8 +6530,8 @@
   "Route": {
     "value": "Маршрут"
   },
-  "Never matched only": {
-    "value": "Только ни разу не сработавшие"
+  "Show never matched": {
+    "value": "Показывать и несработавшие"
   },
   "Action": {
     "value": "Действие"

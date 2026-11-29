@@ -1,7 +1,7 @@
 // File by_rule_view.go — вкладка By rule окна Traffic Profiler (SPEC 193):
 // таблица правил работающего ядра со счётчиками срабатываний с момента его
 // старта (gRPC GetRules, SPEC 167 sing-box-lx). Route- и DNS-правила
-// отдельно, финал списка внизу, фильтр «ни разу не сработали». Нажатие на
+// отдельно, финал списка внизу; несработавшие правила — по галке. Нажатие на
 // route-правило открывает Live с фильтром Rule по нему: строка правила в
 // соединении и payload GetRules — один и тот же rule.String() ядра.
 //
@@ -36,7 +36,9 @@ type byRuleView struct {
 	snap    services.RuleStatsSnapshot
 	rows    []services.RuleStat
 	showDNS bool
-	unused  bool
+	// showUnused — показывать и правила без срабатываний; по умолчанию
+	// видны только сработавшие (решение владельца 30.11.2026).
+	showUnused bool
 
 	table  *widget.Table
 	status *widget.Label
@@ -61,9 +63,9 @@ func buildByRuleView(deps WindowDeps, onPick func(rule string)) *byRuleView {
 		v.mu.Unlock()
 		v.rebuildRows()
 	}
-	unused := widget.NewCheck(locale.T("Never matched only"), func(on bool) {
+	unused := widget.NewCheck(locale.T("Show never matched"), func(on bool) {
 		v.mu.Lock()
-		v.unused = on
+		v.showUnused = on
 		v.mu.Unlock()
 		v.rebuildRows()
 	})
@@ -263,8 +265,8 @@ func (v *byRuleView) rebuildRows() {
 			if r.IsDNS != v.showDNS {
 				continue
 			}
-			// Финал в фильтр «ни разу не сработали» не входит.
-			if v.unused && (r.IsFinal() || r.MatchCount > 0) {
+			// Финал виден всегда; несработавшие правила — только по галке.
+			if !v.showUnused && !r.IsFinal() && r.MatchCount == 0 {
 				continue
 			}
 			rows = append(rows, r)
