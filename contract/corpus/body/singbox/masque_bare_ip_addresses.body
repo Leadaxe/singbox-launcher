@@ -1,0 +1,5 @@
+# sing-box: masque с голыми адресами ip и ipv6 (без маски). Ядро достраивает
+# /32 и /128 само (protocol/masque/outbound.go parsePrefixes), поэтому голый
+# адрес законен: normalize cidr_prefix достраивает префикс до проверки format
+# cidr, кода нет. До контракта 1.1.188 оба поля снимались с type_invalid.
+{"type": "masque", "tag": "masque-bare-addr", "server": "192.0.2.45", "server_port": 443, "profile": "cloudflare", "vhttp": "h3", "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==", "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==", "ip": "172.16.0.2", "ipv6": "2001:db8:110:84f0::2", "tls": {"server_name": "masque.example-15.com"}}
