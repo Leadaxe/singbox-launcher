@@ -68,6 +68,13 @@ type ConnectionTestResult struct {
 	Status          int
 	Elapsed         time.Duration
 	StagesTruncated bool
+	// Ответ сервера — только у проверки через маршрутизацию (tag ""): там
+	// нет отдельного GetURLViaOutbound, и блок ответа строится отсюда.
+	Body             []byte
+	Truncated        bool
+	ContentType      string
+	Headers          []HTTPHeader
+	HeadersTruncated bool
 }
 
 // ConnectionTestSource — транспорт, умеющий проверку соединения через узел
@@ -104,7 +111,17 @@ func findingLevelName(l daemonpb.ConnectionTestFindingLevel) string {
 	return FindingInfo
 }
 
-// ConnectionTestRPC — проверка соединения к url напрямую через узел tag
+// connectionTestMaxBytes — тело нужно только проверке через маршрутизацию:
+// через узел его отдаёт GetURLViaOutbound.
+func connectionTestMaxBytes(tag string) uint32 {
+	if tag == "" {
+		return URLViaOutboundMaxBytes
+	}
+	return 1
+}
+
+// ConnectionTestRPC — проверка соединения к url через узел tag или, при
+// пустом tag, через маршрутизацию ядра по правилам
 // (глубина — до HTTP-ответа). onStage зовётся из горутины вызова на каждое
 // событие этапа. Тело ответа не запрашивается сверх минимума: его показывает
 // отдельный GetURLViaOutbound.
@@ -114,7 +131,7 @@ func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient
 		OutboundTag: tag,
 		Depth:       daemonpb.ConnectionTestDepth_DEPTH_HTTP,
 		Timeout:     uint32(ConnectionTestTimeout / time.Millisecond),
-		MaxBytes:    1,
+		MaxBytes:    connectionTestMaxBytes(tag),
 	})
 	if err != nil {
 		return ConnectionTestResult{}, connectionTestErr(err)
@@ -149,6 +166,15 @@ func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient
 				Status:          int(r.GetHttpStatus()),
 				Elapsed:         time.Duration(r.GetElapsedMs()) * time.Millisecond,
 				StagesTruncated: r.GetStagesTruncated(),
+			}
+			if tag == "" {
+				out.Body = r.GetBody()
+				out.Truncated = r.GetTruncated()
+				out.ContentType = r.GetContentType()
+				out.HeadersTruncated = r.GetHeadersTruncated()
+				for _, h := range r.GetResponseHeaders() {
+					out.Headers = append(out.Headers, HTTPHeader{Name: h.GetKey(), Value: h.GetValue()})
+				}
 			}
 			for _, f := range r.GetFindings() {
 				out.Findings = append(out.Findings, ConnectionTestFinding{

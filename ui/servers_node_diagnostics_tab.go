@@ -231,12 +231,29 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		run.SetText(locale.T("Running…"))
 
 		var wg sync.WaitGroup
-		wg.Add(2)
+		if tag == "" {
+			// Через маршрутизацию отдельного запроса нет: ответ сервера
+			// приходит в итоге проверки соединения.
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				res := runDiagnosticsStages(ac, target, stagesBox, tag, url)
+				if res == nil {
+					return
+				}
+				fyne.Do(func() { fillDiagnosticsResponse(response, connTestReply(*res), true) })
+			}()
+		} else {
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				runDiagnosticsStages(ac, target, stagesBox, tag, url)
+			}()
+		}
 		go func() {
-			defer wg.Done()
-			runDiagnosticsStages(ac, target, stagesBox, tag, url)
-		}()
-		go func() {
+			if tag == "" {
+				return
+			}
 			defer wg.Done()
 			res, err := src.GetURLViaOutbound(tag, url)
 			if err != nil {
@@ -248,7 +265,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 					runErr.Show()
 					return
 				}
-				fillDiagnosticsResponse(response, res)
+				fillDiagnosticsResponse(response, res, false)
 			})
 		}()
 		go func() {
@@ -263,7 +280,11 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 	}
 
 	body.Add(widget.NewSeparator())
-	body.Add(diagnosticsHeader(locale.T("Check"), locale.T("Request is sent through this node")))
+	checkCaption := locale.T("Request is sent through this node")
+	if tag == "" {
+		checkCaption = locale.T("Request goes by the routing rules of the running core")
+	}
+	body.Add(diagnosticsHeader(locale.T("Check"), checkCaption))
 	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField))
 	body.Add(runErr)
 	body.Add(stagesBox)
@@ -272,14 +293,14 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 
 // runDiagnosticsStages — проверка соединения ядра через узел: этапы
 // появляются по мере стрима, в конце — выводы. Вызывается из горутины.
-func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string) {
+func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string) *services.ConnectionTestResult {
 	tr, ok := proxyTransportFor(ac, target)
 	if !ok {
-		return
+		return nil
 	}
 	src, ok := tr.(services.ConnectionTestSource)
 	if !ok {
-		return
+		return nil
 	}
 	var mu sync.Mutex
 	stages := map[uint32]services.ConnectionTestStage{}
@@ -315,12 +336,34 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 			box.Add(diagnosticsCaption(text))
 			box.Refresh()
 		})
-		return
+		return nil
 	}
 	mu.Lock()
 	result = &res
 	mu.Unlock()
 	redraw()
+	return &res
+}
+
+// connTestReply — ответ сервера из итога проверки соединения (режим «через
+// маршрутизацию»): редиректов там нет.
+func connTestReply(r services.ConnectionTestResult) services.URLViaOutboundResult {
+	out := services.URLViaOutboundResult{
+		Status:           r.Status,
+		Body:             r.Body,
+		Truncated:        r.Truncated,
+		ContentType:      r.ContentType,
+		Elapsed:          r.Elapsed,
+		Headers:          r.Headers,
+		HeadersTruncated: r.HeadersTruncated,
+	}
+	if r.Status == 0 {
+		out.Error = r.Error
+		if out.Error == "" {
+			out.Error = locale.T("No response from the server.")
+		}
+	}
+	return out
 }
 
 // stageMark — значок результата этапа.
@@ -529,10 +572,14 @@ func monoLabel(text string) *widget.Label {
 // fillDiagnosticsResponse — секция Response: статус и время, цепочка
 // редиректов, свёрнутые заголовки, тело (бинарное не рисуется), обрезка и
 // адрес, к которому подключилось ядро.
-func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundResult) {
+func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundResult, viaRouting bool) {
 	box.Objects = nil
 	box.Add(widget.NewSeparator())
-	box.Add(diagnosticsHeader(locale.T("Response"), locale.T("through this node in the running core")))
+	caption := locale.T("through this node in the running core")
+	if viaRouting {
+		caption = locale.T("by the routing rules of the running core")
+	}
+	box.Add(diagnosticsHeader(locale.T("Response"), caption))
 
 	if res.Error != "" {
 		l := newChainErrLabel()

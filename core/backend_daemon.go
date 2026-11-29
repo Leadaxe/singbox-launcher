@@ -946,6 +946,17 @@ func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string) (services.URLV
 	return services.GetURLViaOutboundRPC(ctx, client, tag, url)
 }
 
+// STUNTest implements services.STUNTestSource.
+func (t *daemonProxyTransport) STUNTest(ctx context.Context, server, tag string, onProgress func(services.STUNProgress)) (services.STUNProgress, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.STUNProgress{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.STUNTestTimeout)
+	defer cancel()
+	return services.STUNTestRPC(cctx, client, server, tag, onProgress)
+}
+
 // ConnectionTest implements services.ConnectionTestSource.
 func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url string, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
 	client, err := t.b.grpcClient()

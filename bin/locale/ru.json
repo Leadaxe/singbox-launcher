@@ -623,35 +623,11 @@
   "STUN [UDP]": {
     "value": "STUN [UDP]"
   },
-  "STUN Check": {
-    "value": "Проверка STUN"
-  },
-  "Checking, please wait...": {
-    "value": "Проверка, подождите..."
-  },
-  "Your External IP: %s\n%s": {
-    "value": "Ваш внешний IP: %s\n%s"
-  },
-  "Copy IP": {
-    "value": "Копировать IP"
-  },
   "Copied": {
     "value": "Скопировано"
   },
-  "IP address copied to clipboard.": {
-    "value": "IP-адрес скопирован в буфер обмена."
-  },
-  "STUN Check Result": {
-    "value": "Результат STUN"
-  },
-  "STUN server (host:port):": {
-    "value": "STUN-сервер (хост:порт):"
-  },
   "Use system SOCKS5 proxy": {
     "value": "Использовать системный SOCKS5 прокси"
-  },
-  "STUN settings": {
-    "value": "Настройки STUN"
   },
   "Save": {
     "value": "Сохранить"
@@ -6574,5 +6550,77 @@
   },
   "Stages (%d)": {
     "value": "Этапы (%d)"
+  },
+  "Checking NAT filtering…": {
+    "value": "Проверка фильтрации NAT…"
+  },
+  "Checking NAT mapping…": {
+    "value": "Проверка отображения NAT…"
+  },
+  "Default outbound": {
+    "value": "Исходящий по умолчанию"
+  },
+  "External address": {
+    "value": "Внешний адрес"
+  },
+  "Latency": {
+    "value": "Задержка"
+  },
+  "NAT filtering": {
+    "value": "Фильтрация NAT"
+  },
+  "NAT mapping": {
+    "value": "Отображение NAT"
+  },
+  "NAT type is measured by the core in the daemon mode.": {
+    "value": "Тип NAT измеряет ядро в режиме демона."
+  },
+  "NAT type is unknown.": {
+    "value": "Тип NAT неизвестен."
+  },
+  "NAT type was not determined: the server or the path does not support it.": {
+    "value": "Тип NAT не определён: сервер или путь это не поддерживают."
+  },
+  "No response from the server.": {
+    "value": "Сервер не ответил."
+  },
+  "Open NAT: peer-to-peer calls and games work.": {
+    "value": "Открытый NAT: прямые звонки и игры работают."
+  },
+  "Request goes by the routing rules of the running core": {
+    "value": "Запрос идёт по правилам маршрутизации работающего ядра"
+  },
+  "Restricted NAT: calls and games usually work.": {
+    "value": "Ограниченный NAT: звонки и игры обычно работают."
+  },
+  "Symmetric NAT: peer-to-peer calls and games may fail or go through relays.": {
+    "value": "Симметричный NAT: прямые звонки и игры могут не работать или идти через ретрансляторы."
+  },
+  "Through": {
+    "value": "Через"
+  },
+  "URL check needs the daemon mode.": {
+    "value": "Для URL check нужен режим демона."
+  },
+  "URL check": {
+    "value": "URL check"
+  },
+  "address and port dependent": {
+    "value": "зависит от адреса и порта"
+  },
+  "address-dependent": {
+    "value": "зависит от адреса"
+  },
+  "by the routing rules of the running core": {
+    "value": "по правилам маршрутизации работающего ядра"
+  },
+  "direct connection": {
+    "value": "напрямую"
+  },
+  "endpoint-independent": {
+    "value": "не зависит от адресата"
+  },
+  "through the system SOCKS5 proxy": {
+    "value": "через системный SOCKS5-прокси"
   }
 }
