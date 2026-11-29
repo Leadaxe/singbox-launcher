@@ -175,7 +175,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 	}
 
 	urlField := widget.NewSelectEntry(diagnosticsOptions())
-	urlField.SetPlaceHolder("example.com")
+	urlField.SetPlaceHolder("example.com") // l10n-exempt: sample host
 	urlField.SetText(diagnosticChecks[0].url)
 	lastText := urlField.Text
 	urlField.OnChanged = func(text string) {

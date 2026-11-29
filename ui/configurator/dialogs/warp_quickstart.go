@@ -482,9 +482,27 @@ func regLines(rep warp.RegReport) string {
 		if a.OK() {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("%s — %s: %s", a.Host, a.Stage, locale.T(a.Err)))
+		lines = append(lines, fmt.Sprintf("%s — %s: %s", a.Host, a.Stage, regReasonText(a.Err)))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// regReasonText — перевод фиксированных причин стадии (warp.describeStageErr);
+// прочие (код HTTP, текст ошибки) — как есть.
+func regReasonText(reason string) string {
+	switch reason {
+	case "name did not resolve":
+		return locale.T("name did not resolve")
+	case "connection timed out":
+		return locale.T("connection timed out")
+	case "connection refused or reset":
+		return locale.T("connection refused or reset")
+	case "no answer after ClientHello":
+		return locale.T("no answer after ClientHello")
+	case "no response":
+		return locale.T("no response")
+	}
+	return reason
 }
 
 // logRegReport — последняя попытка регистрации WARP в лог: хосты, адреса,

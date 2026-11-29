@@ -2179,9 +2179,6 @@
   "Add WARP": {
     "value": "Добавить WARP"
   },
-  "Generate Cloudflare WARP": {
-    "value": "Генерация Cloudflare WARP"
-  },
   "Registers a new anonymous WARP account. The key is generated on this device — only the public key is sent to Cloudflare.": {
     "value": "Регистрирует новый анонимный аккаунт WARP. Ключ генерируется на этом устройстве — в Cloudflare уходит только публичный ключ."
   },
