@@ -908,12 +908,45 @@ func SetEndpointEnabledRPC(ctx context.Context, client daemonpb.StartedServiceCl
 // URLViaOutboundResult — ответ GET через узел (вкладка Diagnostics окна узла).
 // Не-2xx — результат, а не сбой; Error — запрос не дошёл.
 type URLViaOutboundResult struct {
+	Status      int
+	Body        []byte
+	Truncated   bool
+	ContentType string
+	RemoteAddr  string
+	Elapsed     time.Duration
+	Error       string
+	// Headers — заголовки итогового ответа (ядро с SPEC 058 §2.4; у старого
+	// ядра пусто). HeadersTruncated — общий бюджет заголовков исчерпан.
+	Headers          []HTTPHeader
+	HeadersTruncated bool
+	// Redirects — цепочка редиректов, приведшая к итоговому ответу, по порядку.
+	Redirects []URLRedirect
+}
+
+// HTTPHeader — одна пара заголовка ответа в порядке сервера.
+type HTTPHeader struct {
+	Name  string
+	Value string
+}
+
+// URLRedirect — один хоп редиректа: запрошенный адрес, его статус и Location.
+type URLRedirect struct {
+	Link       string
 	Status     int
-	Body       []byte
-	Truncated  bool
+	Location   string
 	RemoteAddr string
-	Elapsed    time.Duration
-	Error      string
+	Headers    []HTTPHeader
+}
+
+func headerPairs(in []*daemonpb.HttpHeaderPair) []HTTPHeader {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]HTTPHeader, 0, len(in))
+	for _, h := range in {
+		out = append(out, HTTPHeader{Name: h.GetKey(), Value: h.GetValue()})
+	}
+	return out
 }
 
 // URLViaOutboundSource — транспорт, умеющий сделать GET через узел работающего
@@ -950,13 +983,27 @@ func GetURLViaOutboundRPC(ctx context.Context, client daemonpb.StartedServiceCli
 		}
 		return URLViaOutboundResult{}, err
 	}
+	redirects := make([]URLRedirect, 0, len(resp.GetRedirects()))
+	for _, r := range resp.GetRedirects() {
+		redirects = append(redirects, URLRedirect{
+			Link:       r.GetLink(),
+			Status:     int(r.GetHttpStatus()),
+			Location:   r.GetLocation(),
+			RemoteAddr: r.GetRemoteAddr(),
+			Headers:    headerPairs(r.GetResponseHeaders()),
+		})
+	}
 	return URLViaOutboundResult{
-		Status:     int(resp.GetHttpStatus()),
-		Body:       resp.GetBody(),
-		Truncated:  resp.GetTruncated(),
-		RemoteAddr: resp.GetRemoteAddr(),
-		Elapsed:    time.Duration(resp.GetElapsedMs()) * time.Millisecond,
-		Error:      resp.GetError(),
+		Status:           int(resp.GetHttpStatus()),
+		Body:             resp.GetBody(),
+		Truncated:        resp.GetTruncated(),
+		ContentType:      resp.GetContentType(),
+		RemoteAddr:       resp.GetRemoteAddr(),
+		Elapsed:          time.Duration(resp.GetElapsedMs()) * time.Millisecond,
+		Error:            resp.GetError(),
+		Headers:          headerPairs(resp.GetResponseHeaders()),
+		HeadersTruncated: resp.GetHeadersTruncated(),
+		Redirects:        redirects,
 	}, nil
 }
 

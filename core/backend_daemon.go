@@ -936,6 +936,17 @@ func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string) (services.URLV
 	return services.GetURLViaOutboundRPC(ctx, client, tag, url)
 }
 
+// ConnectionTest implements services.ConnectionTestSource.
+func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url string, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.ConnectionTestResult{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout+5*time.Second)
+	defer cancel()
+	return services.ConnectionTestRPC(cctx, client, tag, url, onStage)
+}
+
 // GroupProxies implements services.ProxyTransport через GetGroups.
 func (t *daemonProxyTransport) GroupProxies(group string) ([]api.ProxyInfo, string, error) {
 	client, ctx, cancel, err := t.rpc()

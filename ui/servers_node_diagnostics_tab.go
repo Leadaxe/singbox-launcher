@@ -1,6 +1,8 @@
 // File servers_node_diagnostics_tab.go — вкладка Diagnostics окна узла, по
-// образцу LxBox: GET через узел к одному из заранее заданных адресов и сырой
-// ответ; у цепочки сверху — замер по позициям (addChainSection).
+// образцу LxBox (SPEC 192): адрес — комбобокс (свой адрес, готовые проверки,
+// недавние); через узел параллельно идут проверка соединения ядра (дерево
+// этапов) и GET с ответом сервера (статус, редиректы, заголовки, тело); у
+// цепочки сверху — замер по позициям (addChainSection).
 //
 // Запрос идёт через узел работающего ядра (gRPC GetURLViaOutbound: локальный
 // демон или удалённая машина); активный selector не переключается. В classic
@@ -9,8 +11,13 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	neturl "net/url"
+	"sort"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -26,8 +33,7 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
-// diagnosticCheck — проверка из фиксированного списка; свой URL не вводится
-// намеренно (как в LxBox).
+// diagnosticCheck — готовая проверка в выпадающем списке адреса.
 type diagnosticCheck struct {
 	label string
 	url   string
@@ -38,6 +44,63 @@ var diagnosticChecks = []diagnosticCheck{
 	{"Cloudflare trace (hostname)", "https://cloudflare.com/cdn-cgi/trace"},
 	{"IP & location", "https://api.ip2location.io/"},
 	{"IP info", "https://ipinfo.io/json"},
+}
+
+// diagnosticsDivider — строка-разделитель между готовыми проверками и
+// недавними адресами; выбор её ничего не меняет.
+const diagnosticsDivider = "────────────"
+
+// diagnosticsRecentMax — сколько недавних адресов помнит список.
+const diagnosticsRecentMax = 10
+
+// diagnosticsRecent — недавние адреса, новые сверху; живут до выхода из
+// приложения и общие для всех окон узлов.
+var (
+	diagnosticsRecentMu sync.Mutex
+	diagnosticsRecent   []string
+)
+
+func rememberDiagnosticsURL(u string) {
+	diagnosticsRecentMu.Lock()
+	defer diagnosticsRecentMu.Unlock()
+	out := []string{u}
+	for _, r := range diagnosticsRecent {
+		if r != u && len(out) < diagnosticsRecentMax {
+			out = append(out, r)
+		}
+	}
+	diagnosticsRecent = out
+}
+
+func diagnosticsOptions() []string {
+	diagnosticsRecentMu.Lock()
+	defer diagnosticsRecentMu.Unlock()
+	opts := make([]string, 0, len(diagnosticChecks)+1+len(diagnosticsRecent))
+	for _, c := range diagnosticChecks {
+		opts = append(opts, c.label)
+	}
+	if len(diagnosticsRecent) > 0 {
+		opts = append(opts, diagnosticsDivider)
+		opts = append(opts, diagnosticsRecent...)
+	}
+	return opts
+}
+
+// normalizeDiagnosticsURL — адрес из поля: без схемы получает https://;
+// пустой, без хоста или не http(s) — ошибка ввода (ok=false).
+func normalizeDiagnosticsURL(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", false
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := neturl.Parse(s)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", false
+	}
+	return s, true
 }
 
 // urlViaOutboundSourceFor — источник запроса через узел для ядра окна;
@@ -93,62 +156,91 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 	return withScrollGutter(body)
 }
 
-// buildDiagnosticsCheck — секции Check и Response.
+// buildDiagnosticsCheck — секции Check, Stages и Response.
+//
+// Адрес — комбобокс: свой адрес вписывается, ▾ даёт готовые проверки по
+// имени и недавние адреса. Run запускает два запроса через узел параллельно:
+// проверку соединения ядра (дерево этапов) и GET с ответом сервера как есть.
 func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string) {
-	labels := make([]string, len(diagnosticChecks))
-	for i, c := range diagnosticChecks {
-		labels[i] = c.label
-	}
-	selected := 0
-
-	urlLabel := widget.NewLabel(diagnosticChecks[0].url)
-	urlLabel.Selectable = true
-	urlLabel.Importance = widget.LowImportance
-	urlLabel.Truncation = fyne.TextTruncateEllipsis
-
 	runErr := newChainErrLabel()
+	stagesBox := container.NewVBox()
 	response := container.NewVBox()
 
-	var run *widget.Button
-	sel := widget.NewSelect(labels, nil)
-	sel.SetSelectedIndex(0)
-	sel.OnChanged = func(string) {
-		selected = sel.SelectedIndex()
-		if selected < 0 {
-			selected = 0
-		}
-		urlLabel.SetText(diagnosticChecks[selected].url)
-		// Ответ относится к прошлому адресу.
+	clearResults := func() {
+		stagesBox.Objects = nil
+		stagesBox.Refresh()
 		response.Objects = nil
 		response.Refresh()
 		runErr.Hide()
 	}
 
+	urlField := widget.NewSelectEntry(diagnosticsOptions())
+	urlField.SetPlaceHolder("example.com")
+	urlField.SetText(diagnosticChecks[0].url)
+	lastText := urlField.Text
+	urlField.OnChanged = func(text string) {
+		if text == diagnosticsDivider {
+			urlField.SetText(lastText)
+			return
+		}
+		for _, c := range diagnosticChecks {
+			if text == c.label {
+				urlField.SetText(c.url)
+				return
+			}
+		}
+		if text != lastText {
+			lastText = text
+			// Ответ и этапы относятся к прошлому адресу.
+			clearResults()
+		}
+	}
+
+	var run *widget.Button
+	running := false
 	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), nil)
 	run.Importance = widget.HighImportance
 	run.OnTapped = func() {
+		if running {
+			return
+		}
+		url, ok := normalizeDiagnosticsURL(urlField.Text)
+		if !ok {
+			runErr.SetText(locale.T("Enter an http or https address."))
+			runErr.Show()
+			return
+		}
 		src, ok := urlViaOutboundSourceFor(ac, target)
 		if !ok {
 			runErr.SetText(errEndpointSourceGone.Error())
 			runErr.Show()
 			return
 		}
-		url := diagnosticChecks[selected].url
+		if url != urlField.Text {
+			urlField.SetText(url)
+		}
+		rememberDiagnosticsURL(url)
+		urlField.SetOptions(diagnosticsOptions())
+
+		clearResults()
+		running = true
 		run.Disable()
-		sel.Disable()
+		urlField.Disable()
 		run.SetText(locale.T("Running…"))
-		runErr.Hide()
-		response.Objects = nil
-		response.Refresh()
+
+		var wg sync.WaitGroup
+		wg.Add(2)
 		go func() {
+			defer wg.Done()
+			runDiagnosticsStages(ac, target, stagesBox, tag, url)
+		}()
+		go func() {
+			defer wg.Done()
 			res, err := src.GetURLViaOutbound(tag, url)
 			if err != nil {
 				debuglog.WarnLog("node diagnostics: %s via %s: %v", url, tag, err)
 			}
 			fyne.Do(func() {
-				run.SetText(locale.T("Run"))
-				run.Enable()
-				sel.Enable()
 				if err != nil {
 					runErr.SetText(err.Error())
 					runErr.Show()
@@ -157,19 +249,232 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				fillDiagnosticsResponse(response, res)
 			})
 		}()
+		go func() {
+			wg.Wait()
+			fyne.Do(func() {
+				running = false
+				run.SetText(locale.T("Run"))
+				run.Enable()
+				urlField.Enable()
+			})
+		}()
 	}
 
 	body.Add(widget.NewSeparator())
 	body.Add(diagnosticsHeader(locale.T("Check"), locale.T("Request is sent through this node")))
-	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Endpoint")), nil, sel))
-	body.Add(container.NewBorder(nil, nil, infoKeyCell(""), nil, urlLabel))
-	body.Add(container.NewBorder(nil, nil, nil, run))
+	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField))
 	body.Add(runErr)
+	body.Add(stagesBox)
 	body.Add(response)
 }
 
-// fillDiagnosticsResponse — секция Response: статус и время, сырое тело,
-// обрезка и адрес, к которому подключилось ядро.
+// runDiagnosticsStages — проверка соединения ядра через узел: этапы
+// появляются по мере стрима, в конце — выводы. Вызывается из горутины.
+func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string) {
+	tr, ok := proxyTransportFor(ac, target)
+	if !ok {
+		return
+	}
+	src, ok := tr.(services.ConnectionTestSource)
+	if !ok {
+		return
+	}
+	var mu sync.Mutex
+	stages := map[uint32]services.ConnectionTestStage{}
+	var result *services.ConnectionTestResult
+
+	redraw := func() {
+		mu.Lock()
+		snapshot := make(map[uint32]services.ConnectionTestStage, len(stages))
+		for k, v := range stages {
+			snapshot[k] = v
+		}
+		res := result
+		mu.Unlock()
+		fyne.Do(func() { fillDiagnosticsStages(box, snapshot, res) })
+	}
+
+	res, err := src.ConnectionTest(context.Background(), tag, url, func(st services.ConnectionTestStage) {
+		mu.Lock()
+		stages[st.ID] = st
+		mu.Unlock()
+		redraw()
+	})
+	if err != nil {
+		debuglog.WarnLog("node diagnostics: connection test %s via %s: %v", url, tag, err)
+		text := err.Error()
+		if errors.Is(err, services.ErrConnectionTestUnsupported) {
+			text = locale.T("Update the core to see the check stages.")
+		}
+		fyne.Do(func() {
+			box.Objects = nil
+			box.Add(widget.NewSeparator())
+			box.Add(diagnosticsHeader(locale.T("Stages"), locale.T("connection test of the running core")))
+			box.Add(diagnosticsCaption(text))
+			box.Refresh()
+		})
+		return
+	}
+	mu.Lock()
+	result = &res
+	mu.Unlock()
+	redraw()
+}
+
+// stageMark — значок результата этапа.
+func stageMark(result string) string {
+	switch result {
+	case services.StageOK:
+		return "✓"
+	case services.StageFailed:
+		return "✗"
+	case services.StageSkipped:
+		return "–"
+	case services.StageReused:
+		return "↺"
+	case services.StageNoAck:
+		return "?"
+	case services.StageNotEvaluated:
+		return "·"
+	}
+	return "…"
+}
+
+// stageResultText — подпись результата, кроме очевидных «ok» и «выполняется».
+func stageResultText(result string) string {
+	switch result {
+	case services.StageFailed:
+		return locale.T("failed")
+	case services.StageSkipped:
+		return locale.T("skipped")
+	case services.StageReused:
+		return locale.T("reused")
+	case services.StageNoAck:
+		return locale.T("not confirmed")
+	case services.StageNotEvaluated:
+		return locale.T("not evaluated")
+	}
+	return ""
+}
+
+// fillDiagnosticsStages — дерево этапов (отступ по parent) и выводы ядра.
+// res == nil — проверка ещё идёт.
+func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) {
+	box.Objects = nil
+	box.Add(widget.NewSeparator())
+	caption := locale.T("connection test of the running core")
+	if res != nil && res.Elapsed > 0 {
+		caption = fmt.Sprintf("%s · %d ms", caption, res.Elapsed.Milliseconds())
+	}
+	box.Add(diagnosticsHeader(locale.T("Stages"), caption))
+
+	if res != nil && res.Error != "" {
+		l := newChainErrLabel()
+		l.SetText(res.Error)
+		l.Show()
+		box.Add(l)
+	}
+
+	children := map[uint32][]uint32{}
+	for id, st := range stages {
+		parent := st.Parent
+		if _, ok := stages[parent]; !ok {
+			parent = 0
+		}
+		children[parent] = append(children[parent], id)
+	}
+	for _, ids := range children {
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	}
+	var rootCause uint32
+	if res != nil {
+		rootCause = res.RootCause
+	}
+	var walk func(parent uint32, depth int)
+	walk = func(parent uint32, depth int) {
+		for _, id := range children[parent] {
+			st := stages[id]
+			parts := []string{st.Kind}
+			if st.Subject != "" {
+				parts = append(parts, st.Subject)
+			}
+			if st.Result != services.StageRunning && st.Result != services.StageSkipped {
+				parts = append(parts, fmt.Sprintf("%d ms", st.Duration.Milliseconds()))
+			}
+			if t := stageResultText(st.Result); t != "" {
+				parts = append(parts, t)
+			}
+			line := strings.Repeat("    ", depth) + stageMark(st.Result) + " " + strings.Join(parts, " · ")
+			l := widget.NewLabel(line)
+			l.Wrapping = fyne.TextWrapWord
+			l.TextStyle = fyne.TextStyle{Monospace: true}
+			switch {
+			case id == rootCause && rootCause != 0:
+				l.Importance = widget.DangerImportance
+				l.TextStyle.Bold = true
+			case st.Result == services.StageFailed:
+				l.Importance = widget.DangerImportance
+			case st.Result == services.StageSkipped || st.Result == services.StageNotEvaluated:
+				l.Importance = widget.LowImportance
+			}
+			box.Add(l)
+			if st.Result == services.StageFailed && st.Error != "" {
+				e := widget.NewLabel(strings.Repeat("    ", depth+1) + st.Error)
+				e.Wrapping = fyne.TextWrapWord
+				e.Importance = widget.DangerImportance
+				box.Add(e)
+			}
+			walk(id, depth+1)
+		}
+	}
+	walk(0, 0)
+
+	if res == nil {
+		box.Add(diagnosticsCaption(locale.T("Checking…")))
+		box.Refresh()
+		return
+	}
+	if res.StagesTruncated {
+		box.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
+	}
+	for _, f := range res.Findings {
+		mark := "ℹ"
+		imp := widget.MediumImportance
+		switch f.Level {
+		case services.FindingWarning:
+			mark, imp = "⚠", widget.WarningImportance
+		case services.FindingProblem:
+			mark, imp = "✗", widget.DangerImportance
+		}
+		l := widget.NewLabel(mark + " " + f.Code)
+		l.Wrapping = fyne.TextWrapWord
+		l.Importance = imp
+		box.Add(l)
+	}
+	box.Refresh()
+}
+
+// formatHeaders — заголовки строками «Name: value».
+func formatHeaders(h []services.HTTPHeader) string {
+	lines := make([]string, 0, len(h))
+	for _, p := range h {
+		lines = append(lines, p.Name+": "+p.Value)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// monoLabel — выделяемый моноширинный текст с переносом.
+func monoLabel(text string) *widget.Label {
+	l := widget.NewLabel(text)
+	l.Selectable = true
+	l.Wrapping = fyne.TextWrapBreak
+	l.TextStyle = fyne.TextStyle{Monospace: true}
+	return l
+}
+
+// fillDiagnosticsResponse — секция Response: статус и время, цепочка
+// редиректов, свёрнутые заголовки, тело (бинарное не рисуется), обрезка и
+// адрес, к которому подключилось ядро.
 func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundResult) {
 	box.Objects = nil
 	box.Add(widget.NewSeparator())
@@ -184,26 +489,63 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 		return
 	}
 
+	binary := services.IsBinaryBody(res.ContentType, res.Body, res.Truncated)
+	text := ""
+	if !binary {
+		text = diagnosticsBodyText(res.Body)
+	}
+
 	// Не-2xx — результат, а не сбой: подсвечиваем иначе, но показываем тело.
 	statusLine := widget.NewLabel(fmt.Sprintf("%d · %d ms", res.Status, res.Elapsed.Milliseconds()))
 	statusLine.Importance = widget.SuccessImportance
 	if res.Status < 200 || res.Status > 299 {
 		statusLine.Importance = widget.WarningImportance
 	}
-	text := diagnosticsBodyText(res.Body)
-	copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { setClipboard(text) })
+	copyText := fmt.Sprintf("%d\n%s\n\n%s", res.Status, formatHeaders(res.Headers), text)
+	copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { setClipboard(copyText) })
 	copyBtn.Importance = widget.LowImportance
 	box.Add(container.NewBorder(nil, nil, statusLine, copyBtn))
 
-	shown := text
-	if shown == "" {
-		shown = locale.T("(empty response)")
+	// Цепочка редиректов: каждый хоп — статус, адрес → Location.
+	for _, r := range res.Redirects {
+		l := widget.NewLabel(fmt.Sprintf("%d · %s → %s", r.Status, r.Link, r.Location))
+		l.Wrapping = fyne.TextWrapBreak
+		l.Importance = widget.LowImportance
+		box.Add(l)
 	}
-	bodyLabel := widget.NewLabel(shown)
-	bodyLabel.Selectable = true
-	bodyLabel.Wrapping = fyne.TextWrapBreak
-	bodyLabel.TextStyle = fyne.TextStyle{Monospace: true}
-	box.Add(widget.NewCard("", "", bodyLabel))
+
+	// Заголовки свёрнуты в одну строку «Headers (N)», раскрываются по нажатию.
+	if len(res.Headers) > 0 {
+		headersBody := container.NewVBox(monoLabel(formatHeaders(res.Headers)))
+		if res.HeadersTruncated {
+			headersBody.Add(diagnosticsCaption(locale.T("Headers were longer and got cut off.")))
+		}
+		headersBody.Hide()
+		title := locale.Tf("Headers (%d)", len(res.Headers))
+		var toggle *widget.Button
+		toggle = widget.NewButtonWithIcon(title, theme.MenuExpandIcon(), func() {
+			if headersBody.Visible() {
+				headersBody.Hide()
+				toggle.SetIcon(theme.MenuExpandIcon())
+			} else {
+				headersBody.Show()
+				toggle.SetIcon(theme.MenuDropDownIcon())
+			}
+		})
+		toggle.Importance = widget.LowImportance
+		toggle.Alignment = widget.ButtonAlignLeading
+		box.Add(toggle)
+		box.Add(headersBody)
+	}
+
+	switch {
+	case binary:
+		box.Add(diagnosticsCaption(locale.Tf("Binary body, %s bytes — not shown.", fmt.Sprint(len(res.Body)))))
+	case text == "":
+		box.Add(widget.NewCard("", "", monoLabel(locale.T("(empty response)"))))
+	default:
+		box.Add(widget.NewCard("", "", monoLabel(text)))
+	}
 
 	if res.Truncated {
 		box.Add(diagnosticsCaption(locale.T("Response was longer and got cut off.")))
