@@ -6628,5 +6628,8 @@
   },
   "The core could not run the STUN test through %s: %v": {
     "value": "Ядро не смогло выполнить STUN-проверку через %s: %v"
+  },
+  "The machine's core does not answer.": {
+    "value": "Ядро машины не отвечает."
   }
 }

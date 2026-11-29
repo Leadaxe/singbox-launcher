@@ -1,6 +1,7 @@
-// File diagnostics_tools.go — инструменты вкладки Diagnostics: окна STUN [UDP]
-// и URL check (решение владельца 30.11.2026: две кнопки-инструмента, все
-// настройки внутри окон).
+// File diagnostics_tools.go — окно «Diagnostics» одного ядра (своё или
+// удалённой машины): вкладки URL check и STUN. Открывается кнопкой рядом с
+// профайлером — под Start/Stop на Local и у машины на Remote (решения
+// владельца 30.11.2026: инструменты проверяют конкретное ядро, настройки — внутри).
 //
 // URL check — проверка соединения работающего ядра к адресу по его правилам
 // маршрутизации: дерево этапов (правило, группа, узел, соединение, TLS, HTTP)
@@ -32,75 +33,93 @@ import (
 
 const alwaysOnlineSTUNURL = "https://github.com/pradt2/always-online-stun?tab=readme-ov-file#always-online-stun-servers"
 
-// localToolTransport — транспорт своего ядра для инструментов; ok=false,
-// если он не умеет нужное (classic).
-func localToolTransport(ac *core.AppController) (services.ProxyTransport, bool) {
-	if ac == nil {
-		return nil, false
-	}
-	return proxyTransportFor(ac, core.CoreIn(services.ScopeLocal))
-}
-
-// openURLCheckWindow — окно URL check.
-func openURLCheckWindow(ac *core.AppController) {
-	win := ac.UIService.Application.NewWindow(locale.T("URL check"))
-	body := container.NewVBox()
-	tr, ok := localToolTransport(ac)
-	_, canTest := tr.(services.ConnectionTestSource)
-	if !ok || !canTest || ac.BackendMode() != core.BackendDaemon {
-		l := widget.NewLabel(locale.T("URL check needs the daemon mode."))
-		l.Wrapping = fyne.TextWrapWord
-		body.Add(l)
-	} else {
-		buildDiagnosticsCheck(ac, core.CoreIn(services.ScopeLocal), body, "")
-	}
-	win.SetContent(withScrollGutter(body))
+// openCoreDiagnosticsWindow — окно Diagnostics ядра target; subject — имя в
+// заголовке («This computer» или имя машины).
+func openCoreDiagnosticsWindow(ac *core.AppController, target core.CoreTarget, subject string) {
+	win := ac.UIService.Application.NewWindow(locale.T("Diagnostics") + " — " + subject)
+	tabs := container.NewAppTabs(
+		container.NewTabItem(locale.T("URL check"), urlCheckContent(ac, target)),
+		container.NewTabItem(locale.T("STUN [UDP]"), stunContent(ac, target)),
+	)
+	win.SetContent(tabs)
 	win.Resize(fyne.NewSize(620, 640))
 	fynewidget.CenterOnScreen(win)
 	win.Show()
 }
 
-// openSTUNWindow — окно STUN [UDP].
-func openSTUNWindow(ac *core.AppController) {
-	win := ac.UIService.Application.NewWindow(locale.T("STUN [UDP]"))
+// coreToolsAvailable — ядро target отвечает по gRPC (daemon или машина).
+func coreToolsAvailable(ac *core.AppController, target core.CoreTarget) (services.ProxyTransport, bool) {
+	tr, ok := proxyTransportFor(ac, target)
+	if !ok {
+		return nil, false
+	}
+	if target.Scope == services.ScopeLocal && ac.BackendMode() != core.BackendDaemon {
+		return nil, false
+	}
+	return tr, true
+}
+
+// urlCheckContent — вкладка URL check: проверка ядра по его правилам.
+func urlCheckContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObject {
+	body := container.NewVBox()
+	tr, ok := coreToolsAvailable(ac, target)
+	if _, canTest := tr.(services.ConnectionTestSource); !ok || !canTest {
+		l := widget.NewLabel(locale.T("URL check needs the daemon mode."))
+		l.Wrapping = fyne.TextWrapWord
+		body.Add(l)
+	} else {
+		buildDiagnosticsCheck(ac, target, body, "")
+	}
+	return withScrollGutter(body)
+}
+
+// stunContent — вкладка STUN. Для своего компьютера первый путь — проверка
+// лаунчера без ядра (работает в любом режиме); дальше — ядром через
+// исходящий по умолчанию или узел (тогда же тип NAT).
+func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObject {
+	local := target.Scope == services.ScopeLocal
 
 	serverEntry := widget.NewEntry()
 	serverEntry.SetPlaceHolder(constants.DefaultSTUNServer)
 	serverEntry.SetText(stunServerAddr)
 	helpBtn := widget.NewButtonWithIcon("", theme.HelpIcon(), func() {
 		if err := platform.OpenURL(alwaysOnlineSTUNURL); err != nil {
-			debuglog.ErrorLog("stun window: open STUN list: %v", err)
+			debuglog.ErrorLog("stun: open STUN list: %v", err)
 		}
 	})
 	helpBtn.Importance = widget.LowImportance
 
-	tr, _ := localToolTransport(ac)
+	tr, coreOK := coreToolsAvailable(ac, target)
 	coreSrc, viaCore := tr.(services.STUNTestSource)
-	viaCore = viaCore && ac.BackendMode() == core.BackendDaemon
+	viaCore = viaCore && coreOK
 
-	// Путь: по умолчанию — прежняя проверка лаунчера с этого компьютера (она
-	// работает в любом режиме); в daemon-режиме ещё — ядром через исходящий
-	// по умолчанию или узел (тогда же и тип NAT).
 	directPath := locale.T("This computer (without the core)")
 	defaultPath := locale.T("Core: default outbound")
-	opts := []string{directPath}
+	var opts []string
+	if local {
+		opts = append(opts, directPath)
+	}
 	if viaCore {
 		opts = append(opts, defaultPath)
 		if ac.APIService != nil {
-			for _, p := range ac.APIService.ProxiesListIn(services.ScopeLocal) {
+			for _, p := range ac.APIService.ProxiesListIn(target.Scope) {
 				opts = append(opts, p.Name)
 			}
 		}
 	}
+	if len(opts) == 0 {
+		l := widget.NewLabel(locale.T("The machine's core does not answer."))
+		l.Wrapping = fyne.TextWrapWord
+		return container.NewVBox(l)
+	}
 	pathSel := widget.NewSelect(opts, nil)
-	pathSel.SetSelected(directPath)
+	pathSel.SetSelected(opts[0])
 	rows := []fyne.CanvasObject{
 		container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), helpBtn, serverEntry),
 		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
 	}
-	var socksCheck *widget.Check
-	if runtime.GOOS == "darwin" {
-		socksCheck = widget.NewCheck(locale.T("Use system SOCKS5 proxy"), func(on bool) { stunUseSOCKS5OnMac = on })
+	if local && runtime.GOOS == "darwin" {
+		socksCheck := widget.NewCheck(locale.T("Use system SOCKS5 proxy"), func(on bool) { stunUseSOCKS5OnMac = on })
 		socksCheck.SetChecked(stunUseSOCKS5OnMac)
 		rows = append(rows, socksCheck)
 		pathSel.OnChanged = func(sel string) {
@@ -146,7 +165,7 @@ func openSTUNWindow(ac *core.AppController) {
 						err = errors.New(res.Error)
 					}
 					if err != nil {
-						debuglog.WarnLog("stun window: %s: %v", through, err)
+						debuglog.WarnLog("stun: %s: %v", through, err)
 						errL.SetText(locale.Tf("The core could not run the STUN test through %s: %v", through, err))
 						errL.Show()
 						return
@@ -182,10 +201,7 @@ func openSTUNWindow(ac *core.AppController) {
 	body.Add(container.NewBorder(nil, nil, nil, run))
 	body.Add(errL)
 	body.Add(result)
-	win.SetContent(withScrollGutter(body))
-	win.Resize(fyne.NewSize(520, 380))
-	fynewidget.CenterOnScreen(win)
-	win.Show()
+	return withScrollGutter(body)
 }
 
 // stunRow — «ключ  значение» с копированием значения.

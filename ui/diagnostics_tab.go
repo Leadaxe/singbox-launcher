@@ -166,12 +166,6 @@ func effectiveSTUNServer() string {
 
 // CreateDiagnosticsTab creates and returns the content for the "Diagnostics" tab.
 func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
-	// Два инструмента рядом; настройки — внутри окон (решение владельца
-	// 30.11.2026).
-	stunButton := widget.NewButton(locale.T("STUN [UDP]"), func() { openSTUNWindow(ac) })
-	urlCheckButton := widget.NewButton(locale.T("URL check"), func() { openURLCheckWindow(ac) })
-	stunRow := container.NewGridWithColumns(2, stunButton, urlCheckButton)
-
 	// IP check services — Select + Open кнопка вместо 6 отдельных rows
 	// (раньше каждый сервис был отдельной кнопкой, занимали полэкрана).
 	ipCheckServices := []struct{ Label, URL string }{
@@ -286,7 +280,6 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 	}
 	rows = append(rows,
 		widget.NewLabel(locale.T("IP Check Services:")),
-		stunRow,
 		ipServicesRow,
 	)
 	return container.NewVBox(rows...)
