@@ -1699,3 +1699,27 @@ object). The first `Save` that turns an older file into v9 keeps the original
 beside it as `<state>.v8.bak` (`.v7.bak` / `.v6.bak` for older files) —
 `keepPreV9File` in `core/state/save.go`, once, atomically, for the local and
 every remote machine state.
+
+### 11.10 WARP quick start and core diagnostics over gRPC (SPEC 191–193)
+
+**WARP quick start** (`core/warp`, `core/warp_probe.go`,
+`ui/configurator/dialogs/warp_quickstart.go`). Registration goes through
+`warp.RegisterViaHosts`: every API host plainly, then a second round with the
+ClientHello split into two TLS records for hosts that failed at the TLS stage;
+each attempt is classified `DNS / TCP / TLS / HTTP / Response` by its own HTTP
+transport (`diagTransport`). Candidates (10 per transport) are checked one by
+one with a short-lived user core: `ProbeWARPCandidate` writes a config with only
+the candidate node, `direct` and a Clash API on loopback, runs
+`sing-box -c … -D … run` (global flags before the subcommand, so the macOS
+`pgrep -f` detector does not see it; on Windows/Linux the probe PID is excluded
+from `isSingBoxProcessRunning`), asks `/proxies/{tag}/delay` and stops it. The
+winners land in a new `WARP` folder with `replace = auto`
+(`business.AddWarpQuickStartNodes`).
+
+**Diagnostics and rule counters** read the running core over gRPC
+`StartedService` only — the local daemon (`daemonProxyTransport`) and remote
+machines (`LxdRemoteTransport`); classic's Clash API has neither:
+`GetURLViaOutbound` (reply, headers, redirects), `StartConnectionTest` (stage
+tree, `core/services/connection_test_rpc.go`), `GetRules` with match counters
+(`core/services/rule_stats.go`, core ≥ 1.14.4-lx.39). Stubs are vendored by
+`scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.

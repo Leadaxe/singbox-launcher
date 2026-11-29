@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"singbox-launcher/api"
@@ -37,6 +38,15 @@ import (
 
 // warpProbeDelayTimeout — бюджет одного URL-теста кандидата.
 const warpProbeDelayTimeout = 6 * time.Second
+
+// warpProbePIDs — PID временных ядер пробы: детект «уже запущенного
+// sing-box» их не считает.
+var warpProbePIDs sync.Map
+
+func isWARPProbePID(pid int) bool {
+	_, ok := warpProbePIDs.Load(pid)
+	return ok
+}
 
 // ErrVPNRunning — проверка требует выключенного VPN: иначе трафик пробы
 // уйдёт в туннель работающего ядра.
@@ -51,46 +61,13 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 	if ac.RunningState != nil && ac.RunningState.IsRunning() {
 		return 0, ErrVPNRunning
 	}
-	node, err := subscription.ParseNode(uri, nil)
-	if err != nil || node == nil {
-		return 0, fmt.Errorf("candidate link: %v", err)
-	}
-	body, err := config.GenerateNodeJSONBare(node)
-	if err != nil {
-		return 0, fmt.Errorf("candidate node: %w", err)
-	}
-	var nodeObj map[string]interface{}
-	if err := json.Unmarshal([]byte(body), &nodeObj); err != nil {
-		return 0, fmt.Errorf("candidate node: %w", err)
-	}
-	tag := "warp-probe"
-	nodeObj["tag"] = tag
-	section := "outbounds"
-	if config.IsEndpointScheme(node.Scheme) {
-		section = "endpoints"
-	}
-
 	port, err := freeLoopbackPort()
 	if err != nil {
 		return 0, err
 	}
 	secret := randomHex(16)
-	cfg := map[string]interface{}{
-		"log": map[string]interface{}{"level": "warn"},
-		"experimental": map[string]interface{}{
-			"clash_api": map[string]interface{}{
-				"external_controller": "127.0.0.1:" + strconv.Itoa(port),
-				"secret":              secret,
-			},
-		},
-	}
-	if section == "endpoints" {
-		cfg["endpoints"] = []interface{}{nodeObj}
-		cfg["outbounds"] = []interface{}{map[string]interface{}{"type": "direct", "tag": "direct"}}
-	} else {
-		cfg["outbounds"] = []interface{}{nodeObj, map[string]interface{}{"type": "direct", "tag": "direct"}}
-	}
-	raw, err := json.MarshalIndent(cfg, "", "  ")
+	tag := "warp-probe"
+	raw, err := BuildWARPProbeConfig(uri, tag, port, secret)
 	if err != nil {
 		return 0, err
 	}
@@ -107,7 +84,11 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 
 	pctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := exec.CommandContext(pctx, ac.FileService.SingboxPath, "run", "-c", cfgPath, "-D", dir, "--disable-color")
+	// Глобальные флаги ДО подкоманды: командная строка не содержит
+	// «sing-box run», и детект чужого ядра на macOS (pgrep -f по шаблону
+	// privileged pkill) пробу не видит и не гасит. На Windows/Linux детект по
+	// имени процесса — там PID пробы исключается явно (isWARPProbePID).
+	cmd := exec.CommandContext(pctx, ac.FileService.SingboxPath, "-c", cfgPath, "-D", dir, "--disable-color", "run")
 	platform.PrepareCommand(cmd)
 	var stderr bytes.Buffer
 	cmd.Stdout = io.Discard
@@ -115,8 +96,13 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 	if err := cmd.Start(); err != nil {
 		return 0, fmt.Errorf("start core: %w", err)
 	}
+	pid := cmd.Process.Pid
+	warpProbePIDs.Store(pid, true)
 	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	go func() {
+		exited <- cmd.Wait()
+		warpProbePIDs.Delete(pid)
+	}()
 	defer func() {
 		cancel()
 		<-exited
@@ -151,6 +137,43 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 		return 0, errors.New(msg)
 	}
 	return time.Duration(out.Delay) * time.Millisecond, nil
+}
+
+// BuildWARPProbeConfig — конфиг временного ядра пробы: узел по ссылке под
+// тегом tag, direct и Clash API на 127.0.0.1:port с секретом. Без входящих и
+// без TUN.
+func BuildWARPProbeConfig(uri, tag string, port int, secret string) ([]byte, error) {
+	node, err := subscription.ParseNode(uri, nil)
+	if err != nil || node == nil {
+		// Ссылка несёт приватный ключ — в ошибку она не попадает.
+		return nil, errors.New("candidate link did not parse")
+	}
+	body, err := config.GenerateNodeJSONBare(node)
+	if err != nil {
+		return nil, fmt.Errorf("candidate node: %w", err)
+	}
+	var nodeObj map[string]interface{}
+	if err := json.Unmarshal([]byte(body), &nodeObj); err != nil {
+		return nil, fmt.Errorf("candidate node: %w", err)
+	}
+	nodeObj["tag"] = tag
+	direct := map[string]interface{}{"type": "direct", "tag": "direct"}
+	cfg := map[string]interface{}{
+		"log": map[string]interface{}{"level": "warn"},
+		"experimental": map[string]interface{}{
+			"clash_api": map[string]interface{}{
+				"external_controller": "127.0.0.1:" + strconv.Itoa(port),
+				"secret":              secret,
+			},
+		},
+	}
+	if config.IsEndpointScheme(node.Scheme) {
+		cfg["endpoints"] = []interface{}{nodeObj}
+		cfg["outbounds"] = []interface{}{direct}
+	} else {
+		cfg["outbounds"] = []interface{}{nodeObj, direct}
+	}
+	return json.MarshalIndent(cfg, "", "  ")
 }
 
 // waitClashAPI ждёт, пока временное ядро поднимет Clash API; ядро, вышедшее

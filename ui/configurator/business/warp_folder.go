@@ -23,14 +23,26 @@ func AddWarpQuickStartNodes(m *wizardmodels.WizardModel, folderID string, uris [
 	if len(uris) == 0 {
 		return folderID, nil
 	}
+	created := false
 	if strings.TrimSpace(folderID) == "" {
 		name := nextWarpFolderName(m)
 		folder := corestate.NewFolderSource(name)
 		folder.Replace = &corestate.FolderReplace{Mode: corestate.FolderReplaceAuto, Tag: name}
 		m.Sources = append(m.Sources, folder)
 		folderID = folder.ID
+		created = true
 	}
-	if _, err := AppendNodesToFolder(m, folderID, strings.Join(uris, "\n"), ""); err != nil {
+	res, err := AppendNodesToFolder(m, folderID, strings.Join(uris, "\n"), "")
+	if err == nil && res.Added != len(uris) {
+		err = fmt.Errorf("warp: %d of %d nodes were added", res.Added, len(uris))
+	}
+	if err != nil {
+		// Папка, заведённая этим вызовом, без узлов не остаётся: «Try again»
+		// заведёт её заново, а не «WARP 2» рядом с пустой.
+		if created && res.Added == 0 {
+			m.Sources = m.Sources[:len(m.Sources)-1]
+			return "", err
+		}
 		return folderID, err
 	}
 	return folderID, nil

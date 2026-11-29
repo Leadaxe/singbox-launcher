@@ -900,6 +900,9 @@ func (svc *ProcessService) isSingBoxProcessRunning() (bool, int) {
 				// CRITICAL: Check that the process name matches sing-box.exe
 				if strings.EqualFold(name, processName) {
 					if pid, err := strconv.Atoi(pidStr); err == nil {
+						if isWARPProbePID(pid) {
+							continue
+						}
 						isOurProcess := (ourPID != -1 && pid == ourPID)
 						debuglog.DebugLog("isSingBoxProcessRunning: Found process: PID=%d, name='%s' (our tracked PID=%d, isOurProcess=%v)",
 							pid, name, ourPID, isOurProcess)
@@ -935,7 +938,7 @@ func (svc *ProcessService) isSingBoxProcessRunningWithPS(ourPID int) (bool, int)
 
 	for _, p := range processes {
 		execName := p.Name
-		if strings.EqualFold(execName, processName) {
+		if strings.EqualFold(execName, processName) && !isWARPProbePID(p.PID) {
 			foundPID := p.PID
 			isOurProcess := (ourPID != -1 && foundPID == ourPID)
 			debuglog.DebugLog("isSingBoxProcessRunningWithPS: Found process: PID=%d, name='%s' (our tracked PID=%d, isOurProcess=%v)", foundPID, execName, ourPID, isOurProcess)

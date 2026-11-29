@@ -224,7 +224,7 @@ func (t *warpQuickStartTab) work(transports map[warp.Transport]bool) {
 	defer cancel()
 
 	if t.ac != nil && t.ac.RunningState != nil && t.ac.RunningState.IsRunning() {
-		t.finish(transports, nil, nil, false, false, locale.T(warpTurnOffVPNHintText))
+		t.finish(transports, transports, nil, false, false, locale.T(warpTurnOffVPNHintText))
 		return
 	}
 
