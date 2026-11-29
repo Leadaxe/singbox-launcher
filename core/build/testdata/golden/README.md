@@ -1,5 +1,7 @@
 # Golden testdata for `core/build.BuildConfig`
 
+> С 30.11.2026 сборщик не пишет маркеры `@ParserSTART`/`@ParserEND`: `expected.config.json` — обычный JSON. Описание ниже — история порта SPEC 045.
+
 Regression-protection harness для strangler-fig порта (SPEC 045 phase 5.3).
 
 ## Архитектурный контекст (важно перед добавлением сценариев)

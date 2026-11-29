@@ -212,8 +212,9 @@ func parseConfigNodesFile(path string) *ConfigNodes {
 
 // ParseConfigNodes разбирает содержимое config.json.
 //
-// Конфиг лаунчера содержит //-комментарии и маркеры /** @ParserSTART */ —
-// обычный json.Unmarshal на нём падает, поэтому текст сначала чистится.
+// Конфиг, записанный старыми версиями, содержит //-комментарии и маркеры
+// /** @ParserSTART */ — обычный json.Unmarshal на нём падает, поэтому текст
+// сначала чистится. Новые конфиги — обычный JSON.
 func ParseConfigNodes(data []byte) *ConfigNodes {
 	cleaned := stripJSONComments(data)
 

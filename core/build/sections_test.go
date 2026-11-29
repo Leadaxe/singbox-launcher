@@ -6,39 +6,41 @@ import (
 	"testing"
 )
 
-// TestBuildOutboundsSection_SaveEmptyMarkers — Save (forPreview=false) и пустой
-// шаблон → секция ровно с маркерами, без статики, без динамики между.
-func TestBuildOutboundsSection_SaveEmptyMarkers(t *testing.T) {
+// TestBuildOutboundsSection_SaveIsPlainJSON — Save (forPreview=false): секция
+// — обычный JSON-массив без комментариев (маркеры старого визарда убраны):
+// сначала сгенерированные элементы, затем статика шаблона.
+func TestBuildOutboundsSection_SaveIsPlainJSON(t *testing.T) {
 	got, err := BuildOutboundsSection(json.RawMessage(`[]`), nil, false, PreviewStats{})
 	if err != nil {
 		t.Fatalf("BuildOutboundsSection: %v", err)
 	}
-	// END marker без leading indent — legacy quirk PopulateParserMarkers.
-	wantPrefix := "[\n    /** @ParserSTART */\n/** @ParserEND */\n  ]"
-	if got != wantPrefix {
-		t.Fatalf("output mismatch:\n--- want ---\n%s\n--- got ---\n%s", wantPrefix, got)
+	if got != "[\n  ]" {
+		t.Fatalf("empty section = %q", got)
 	}
-}
 
-// TestBuildOutboundsSection_SaveStaticOnly — Save с одной статической нодой
-// из шаблона → static вставляется ПОСЛЕ @ParserEND.
-func TestBuildOutboundsSection_SaveStaticOnly(t *testing.T) {
 	tmpl := json.RawMessage(`[{"type":"direct","tag":"direct"}]`)
-	got, err := BuildOutboundsSection(tmpl, nil, false, PreviewStats{})
+	gens := []string{`{"type":"vless","tag":"node-1"},`, `{"type":"trojan","tag":"node-2"}`}
+	got, err = BuildOutboundsSection(tmpl, gens, false, PreviewStats{NodesCount: 2})
 	if err != nil {
 		t.Fatalf("BuildOutboundsSection: %v", err)
 	}
-	if !strings.Contains(got, "/** @ParserSTART */") || !strings.Contains(got, "/** @ParserEND */") {
-		t.Fatalf("markers missing: %s", got)
+	if strings.Contains(got, "/*") || strings.Contains(got, "//") {
+		t.Fatalf("comments in a saved section: %s", got)
 	}
-	if !strings.Contains(got, `{"type":"direct","tag":"direct"}`) {
-		t.Fatalf("static outbound missing: %s", got)
+	var arr []map[string]interface{}
+	if err := json.Unmarshal([]byte(got), &arr); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, got)
 	}
-	// static идёт после @ParserEND.
-	endIdx := strings.Index(got, "/** @ParserEND */")
-	staticIdx := strings.Index(got, `"direct"`)
-	if endIdx < 0 || staticIdx < endIdx {
-		t.Fatalf("static must follow @ParserEND, got: %s", got)
+	if len(arr) != 3 || arr[0]["tag"] != "node-1" || arr[1]["tag"] != "node-2" || arr[2]["tag"] != "direct" {
+		t.Fatalf("order = %v", arr)
+	}
+
+	ep, err := BuildEndpointsSection(json.RawMessage(`[]`), []string{"{\n  \"type\": \"wireguard\",\n  \"tag\": \"wg\"\n}"}, false, PreviewStats{})
+	if err != nil {
+		t.Fatalf("BuildEndpointsSection: %v", err)
+	}
+	if err := json.Unmarshal([]byte(ep), &arr); err != nil || len(arr) != 1 {
+		t.Fatalf("endpoints not JSON: %v\n%s", err, ep)
 	}
 }
 
@@ -96,18 +98,6 @@ func TestBuildOutboundsSection_PreviewWithStatic(t *testing.T) {
 	}
 	if !strings.Contains(got, `"v1"`) || !strings.Contains(got, `"direct"`) {
 		t.Errorf("expected both v1 and direct: %s", got)
-	}
-}
-
-// TestBuildEndpointsSection_SaveEmptyMarkers — пустой save для endpoints.
-func TestBuildEndpointsSection_SaveEmptyMarkers(t *testing.T) {
-	got, err := BuildEndpointsSection(json.RawMessage(`[]`), nil, false, PreviewStats{})
-	if err != nil {
-		t.Fatalf("BuildEndpointsSection: %v", err)
-	}
-	wantPrefix := "[\n    /** @ParserSTART_E */\n/** @ParserEND_E */\n  ]"
-	if got != wantPrefix {
-		t.Fatalf("output mismatch:\n--- want ---\n%s\n--- got ---\n%s", wantPrefix, got)
 	}
 }
 

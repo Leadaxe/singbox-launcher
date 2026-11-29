@@ -18,7 +18,7 @@
 
 > **Где это хранится (актуально для schema v6).** Настройки парсера живут в **`state.json`**, а не в `config.json`. Список подписок — в `connections.sources[]`, общие селекторы — в `connections.outbounds[]` (см. [`WIZARD_STATE.md`](WIZARD_STATE.md)); per-source `tag_prefix`, `tag_postfix`, `tag_mask`, `skip`, `outbounds`, `disabled` живут на уровне Source.
 >
-> ⚠️ **Блока `/** @ParserConfig ... */` в `config.json` больше нет** — он удалён в SPEC 045, `state.json` стал единственным (canonical) хранилищем. В `config.json` парсер пишет только сами узлы, между маркерами `@ParserSTART`/`@ParserEND` (и `@ParserSTART_E`/`@ParserEND_E` для endpoints).
+> ⚠️ **Блока `/** @ParserConfig ... */` в `config.json` больше нет** — он удалён в SPEC 045, `state.json` стал единственным (canonical) хранилищем. `config.json` — обычный JSON без комментариев: узлы идут первыми в `outbounds` / `endpoints`, за ними статические элементы шаблона. Старые маркеры `@ParserSTART`/`@ParserEND` больше не пишутся (30.11.2026).
 >
 > Документ ниже описывает **формат полей и логику парсинга** — он актуален для `connections.sources[]` / `connections.outbounds[]` 1:1.
 

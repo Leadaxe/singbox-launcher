@@ -100,8 +100,8 @@ func TestBuildConfig_OutboundsSectionWithCache(t *testing.T) {
 		t.Fatalf("BuildConfig: %v", err)
 	}
 	out := string(res.ConfigJSON)
-	if !strings.Contains(out, "@ParserSTART") || !strings.Contains(out, "@ParserEND") {
-		t.Errorf("expected outbounds markers, got: %s", out)
+	if strings.Contains(out, "@Parser") {
+		t.Errorf("config must not carry the old parser markers, got: %s", out)
 	}
 	if !strings.Contains(out, `"node-1"`) {
 		t.Errorf("expected node-1 in outbounds, got: %s", out)
