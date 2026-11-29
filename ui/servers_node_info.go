@@ -366,10 +366,7 @@ func nodeInfoJSONTab(ac *core.AppController, target core.CoreTarget, bound bool,
 			}
 			show(effective)
 			source.SetText(locale.T("From the running core"))
-			// Переключатель — только когда ядро узел правда переписало: ядро
-			// новее отдаёт original у каждого узла, и два одинаковых режима
-			// у любого узла только путают.
-			if len(cfg.Original) > 0 && (len(cfg.Changes) > 0 || original != effective) {
+			if len(cfg.Original) > 0 {
 				mode.OnChanged = func(sel string) {
 					if sel == locale.T("Original") {
 						show(original)
