@@ -43,6 +43,7 @@ type Account struct {
 	License    string         // WARP+ license key (optional)
 	WarpPlus   bool           // account_type == "limited"/"unlimited"
 	AWG        map[string]any // nil = plain WireGuard; else AmneziaWG obfuscation fields
+	KeepAlive  int            // persistent keepalive, с; 0 — не задан (быстрый старт ставит 25)
 	CreatedAt  string         // ISO-8601, used for the tos field at registration
 }
 
@@ -99,6 +100,9 @@ func (a *Account) ToWireguardURI() (string, error) {
 	q.Set("address", strings.Join(addrs, ","))
 	q.Set("allowedips", "0.0.0.0/0,::/0")
 	q.Set("mtu", strconv.Itoa(warpMTU))
+	if a.KeepAlive > 0 {
+		q.Set("keepalive", strconv.Itoa(a.KeepAlive))
+	}
 	// AmneziaWG obfuscation params (numeric emitted as decimal, string tags as-is).
 	for k, v := range a.AWG {
 		q.Set(k, awgValueToString(v))

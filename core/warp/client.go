@@ -36,6 +36,9 @@ type httpDoer interface {
 type Client struct {
 	http httpDoer
 	rng  *mrand.Rand // for random endpoint/SNI; nil = package default source
+	// base — адрес API регистрации; пусто — apiBase. Быстрый старт (SPEC 191)
+	// перебирает хосты, мастер ходит на умолчание.
+	base string
 }
 
 // NewClient builds a Client with the given HTTP doer. A nil doer falls back to
@@ -46,6 +49,19 @@ func NewClient(doer httpDoer) *Client {
 		doer = &http.Client{Timeout: 15 * time.Second}
 	}
 	return &Client{http: doer}
+}
+
+// WithBase задаёт хост API регистрации ("https://host"); пусто — apiBase.
+func (c *Client) WithBase(base string) *Client {
+	c.base = strings.TrimRight(strings.TrimSpace(base), "/")
+	return c
+}
+
+func (c *Client) apiRoot() string {
+	if c.base != "" {
+		return c.base
+	}
+	return apiBase
 }
 
 // WithRand injects a deterministic random source (for tests / reproducible
@@ -109,7 +125,7 @@ func (c *Client) Register(ctx context.Context, opts RegisterOptions) (*Account, 
 		return nil, fmt.Errorf("warp: marshal reg body: %w", err)
 	}
 
-	respBody, status, err := c.do(ctx, http.MethodPost, regURL(), "", reqBody)
+	respBody, status, err := c.do(ctx, http.MethodPost, c.regURL(), "", reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("warp: registration request: %w", err)
 	}
@@ -230,7 +246,7 @@ func (c *Client) applyLicenseSafe(ctx context.Context, acc *Account, key string)
 	if err != nil {
 		return
 	}
-	respBody, status, err := c.do(ctx, http.MethodPatch, accountURL(acc.DeviceID), acc.Token, reqBody)
+	respBody, status, err := c.do(ctx, http.MethodPatch, c.accountURL(acc.DeviceID), acc.Token, reqBody)
 	if err != nil || status != http.StatusOK {
 		return
 	}
@@ -272,9 +288,9 @@ func (c *Client) do(ctx context.Context, method, url, bearer string, body []byte
 	return data, resp.StatusCode, nil
 }
 
-func regURL() string { return fmt.Sprintf("%s/%s/reg", apiBase, apiVersion) }
-func accountURL(deviceID string) string {
-	return fmt.Sprintf("%s/%s/reg/%s/account", apiBase, apiVersion, deviceID)
+func (c *Client) regURL() string { return fmt.Sprintf("%s/%s/reg", c.apiRoot(), apiVersion) }
+func (c *Client) accountURL(deviceID string) string {
+	return fmt.Sprintf("%s/%s/reg/%s/account", c.apiRoot(), apiVersion, deviceID)
 }
 
 // stdOrURLBase64 decodes base64 that may be standard or URL-encoded, with or

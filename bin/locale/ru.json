@@ -6394,5 +6394,143 @@
   },
   "Hide until the config changes": {
     "value": "Скрыть до изменения конфига"
+  },
+  "Enter an http or https address.": {
+    "value": "Введите адрес http или https."
+  },
+  "Update the core to see the check stages.": {
+    "value": "Обновите ядро, чтобы видеть этапы проверки."
+  },
+  "Stages": {
+    "value": "Этапы"
+  },
+  "connection test of the running core": {
+    "value": "проверка соединения работающим ядром"
+  },
+  "failed": {
+    "value": "сбой"
+  },
+  "skipped": {
+    "value": "пропущен"
+  },
+  "reused": {
+    "value": "готовое"
+  },
+  "not confirmed": {
+    "value": "не подтверждён"
+  },
+  "not evaluated": {
+    "value": "не вычислен"
+  },
+  "Checking…": {
+    "value": "Проверка…"
+  },
+  "Too many stages — the tree is incomplete.": {
+    "value": "Этапов слишком много — дерево неполное."
+  },
+  "Headers were longer and got cut off.": {
+    "value": "Заголовки были длиннее и обрезаны."
+  },
+  "Headers (%d)": {
+    "value": "Заголовки (%d)"
+  },
+  "Binary body, %s bytes — not shown.": {
+    "value": "Двоичное тело, %s байт — не показано."
+  },
+  "Get WARP": {
+    "value": "Получить WARP"
+  },
+  "Auto": {
+    "value": "Авто"
+  },
+  "Manual": {
+    "value": "Вручную"
+  },
+  "By using WARP you agree to the Cloudflare terms.": {
+    "value": "Используя WARP, вы принимаете условия Cloudflare."
+  },
+  "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection.": {
+    "value": "Одно нажатие: регистрирует бесплатный WARP, проверяет адреса и оставляет по одному рабочему серверу AmneziaWG и MASQUE в папке WARP с автовыбором."
+  },
+  "Registration is blocked on this network. WARP itself may still work — add a WARP server from another device.": {
+    "value": "Регистрация в этой сети заблокирована. Сам WARP может работать — добавьте WARP-сервер с другого устройства."
+  },
+  "Try another network, or add your own servers.": {
+    "value": "Попробуйте другую сеть или добавьте свои серверы."
+  },
+  "Not ready: no working WARP server on this network": {
+    "value": "Не готово: в этой сети нет рабочего сервера WARP"
+  },
+  "Not ready: couldn't register with Cloudflare": {
+    "value": "Не готово: не удалось зарегистрироваться в Cloudflare"
+  },
+  "Save the configuration to use the new servers.": {
+    "value": "Сохраните конфигурацию, чтобы пользоваться новыми серверами."
+  },
+  "Turn off the VPN to check WARP servers.": {
+    "value": "Выключите VPN, чтобы проверить серверы WARP."
+  },
+  "Registering WireGuard account": {
+    "value": "Регистрация аккаунта WireGuard"
+  },
+  "Registering MASQUE account": {
+    "value": "Регистрация аккаунта MASQUE"
+  },
+  "Testing candidates": {
+    "value": "Проверка кандидатов"
+  },
+  "Adding servers": {
+    "value": "Добавление серверов"
+  },
+  "Try again": {
+    "value": "Попробовать снова"
+  },
+  "(saved account)": {
+    "value": "(сохранённый аккаунт)"
+  },
+  "Bypassed a network restriction.": {
+    "value": "Ограничение сети обойдено."
+  },
+  "Ready": {
+    "value": "Готово"
+  },
+  "Partly ready": {
+    "value": "Готово частично"
+  },
+  "Not ready": {
+    "value": "Не готово"
+  },
+  "Try again (%s)": {
+    "value": "Попробовать снова (%s)"
+  },
+  "Get free WARP servers": {
+    "value": "Получить бесплатные серверы WARP"
+  },
+  "%s: none of %d answered": {
+    "value": "%s: не ответил ни один из %d"
+  },
+  "%s: #%d answered (%d ms)": {
+    "value": "%s: ответил №%d (%d мс)"
+  },
+  "#1 silent": {
+    "value": "№1 молчит"
+  },
+  "#1–#%d silent": {
+    "value": "№1–№%d молчат"
+  },
+  "name did not resolve": {
+    "value": "имя не разрешилось"
+  },
+  "connection timed out": {
+    "value": "таймаут соединения"
+  },
+  "connection refused or reset": {
+    "value": "соединение отвергнуто или сброшено"
+  },
+  "no answer after ClientHello": {
+    "value": "нет ответа после ClientHello"
+  },
+  "no response": {
+    "value": "нет ответа"
   }
 }
