@@ -359,14 +359,17 @@ func stageResultText(result string) string {
 
 // fillDiagnosticsStages — дерево этапов (отступ по parent) и выводы ядра.
 // res == nil — проверка ещё идёт.
+// stagesExpanded — раскрыто ли дерево этапов в блоке box. Блок
+// перерисовывается на каждое событие стрима, и без памяти раскрытое дерево
+// схлопывалось бы на глазах. Доступ — только из главного потока Fyne.
+var stagesExpanded = map[*fyne.Container]bool{}
+
+// fillDiagnosticsStages — этапы проверки ядра: одна строка «Stages (N) · время
+// · итог», дерево раскрывается по нажатию (решение владельца 30.11.2026).
+// Сбой виден и в свёрнутой строке: этап первопричины и его ошибка.
 func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) {
 	box.Objects = nil
 	box.Add(widget.NewSeparator())
-	caption := locale.T("connection test of the running core")
-	if res != nil && res.Elapsed > 0 {
-		caption = fmt.Sprintf("%s · %d ms", caption, res.Elapsed.Milliseconds())
-	}
-	box.Add(diagnosticsHeader(locale.T("Stages"), caption))
 
 	if res != nil && res.Error != "" {
 		l := newChainErrLabel()
@@ -390,6 +393,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 	if res != nil {
 		rootCause = res.RootCause
 	}
+	body := container.NewVBox()
 	var walk func(parent uint32, depth int)
 	walk = func(parent uint32, depth int) {
 		for _, id := range children[parent] {
@@ -417,40 +421,88 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			case st.Result == services.StageSkipped || st.Result == services.StageNotEvaluated:
 				l.Importance = widget.LowImportance
 			}
-			box.Add(l)
+			body.Add(l)
 			if st.Result == services.StageFailed && st.Error != "" {
 				e := widget.NewLabel(strings.Repeat("    ", depth+1) + st.Error)
 				e.Wrapping = fyne.TextWrapWord
 				e.Importance = widget.DangerImportance
-				box.Add(e)
+				body.Add(e)
 			}
 			walk(id, depth+1)
 		}
 	}
 	walk(0, 0)
 
-	if res == nil {
-		box.Add(diagnosticsCaption(locale.T("Checking…")))
-		box.Refresh()
-		return
-	}
-	if res.StagesTruncated {
-		box.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
-	}
-	for _, f := range res.Findings {
-		mark := "ℹ"
-		imp := widget.MediumImportance
-		switch f.Level {
-		case services.FindingWarning:
-			mark, imp = "⚠", widget.WarningImportance
-		case services.FindingProblem:
-			mark, imp = "✗", widget.DangerImportance
+	if res != nil {
+		if res.StagesTruncated {
+			body.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
 		}
-		l := widget.NewLabel(mark + " " + f.Code)
-		l.Wrapping = fyne.TextWrapWord
-		l.Importance = imp
-		box.Add(l)
+		for _, f := range res.Findings {
+			mark := "ℹ"
+			imp := widget.MediumImportance
+			switch f.Level {
+			case services.FindingWarning:
+				mark, imp = "⚠", widget.WarningImportance
+			case services.FindingProblem:
+				mark, imp = "✗", widget.DangerImportance
+			}
+			l := widget.NewLabel(mark + " " + f.Code)
+			l.Wrapping = fyne.TextWrapWord
+			l.Importance = imp
+			body.Add(l)
+		}
 	}
+
+	// Свёрнутая строка: число этапов, время и итог.
+	title := locale.Tf("Stages (%d)", len(stages))
+	summary := ""
+	imp := widget.MediumImportance
+	switch {
+	case res == nil:
+		summary = locale.T("Checking…")
+	case rootCause != 0:
+		st := stages[rootCause]
+		summary = "✗ " + st.Kind
+		if st.Error != "" {
+			summary += ": " + st.Error
+		}
+		imp = widget.DangerImportance
+	case res.Error == "":
+		summary = "✓"
+		imp = widget.SuccessImportance
+	}
+	if res != nil && res.Elapsed > 0 {
+		title += fmt.Sprintf(" · %d ms", res.Elapsed.Milliseconds())
+	}
+	summaryL := widget.NewLabel(summary)
+	summaryL.Importance = imp
+	summaryL.Truncation = fyne.TextTruncateEllipsis
+
+	expanded := stagesExpanded[box]
+	if !expanded {
+		body.Hide()
+	}
+	var toggle *widget.Button
+	icon := theme.MenuExpandIcon()
+	if expanded {
+		icon = theme.MenuDropDownIcon()
+	}
+	toggle = widget.NewButtonWithIcon(title, icon, func() {
+		if body.Visible() {
+			body.Hide()
+			toggle.SetIcon(theme.MenuExpandIcon())
+			stagesExpanded[box] = false
+		} else {
+			body.Show()
+			toggle.SetIcon(theme.MenuDropDownIcon())
+			stagesExpanded[box] = true
+		}
+		box.Refresh()
+	})
+	toggle.Importance = widget.LowImportance
+	toggle.Alignment = widget.ButtonAlignLeading
+	box.Add(container.NewBorder(nil, nil, toggle, nil, summaryL))
+	box.Add(body)
 	box.Refresh()
 }
 

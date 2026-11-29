@@ -6571,5 +6571,8 @@
   },
   "Match counts need the daemon mode.": {
     "value": "Счётчикам срабатываний нужен режим демона."
+  },
+  "Stages (%d)": {
+    "value": "Этапы (%d)"
   }
 }
