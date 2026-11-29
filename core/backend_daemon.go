@@ -926,10 +926,10 @@ func (t *daemonProxyTransport) SetEndpointEnabled(tag string, enabled bool) (str
 }
 
 // RuleStats implements services.RuleStatsSource (GetRules, SPEC 167 ядра).
-func (t *daemonProxyTransport) RuleStats() ([]services.RuleStat, error) {
+func (t *daemonProxyTransport) RuleStats() (services.RuleStatsSnapshot, error) {
 	client, ctx, cancel, err := t.rpc()
 	if err != nil {
-		return nil, err
+		return services.RuleStatsSnapshot{}, err
 	}
 	defer cancel()
 	return services.RuleStatsRPC(ctx, client)

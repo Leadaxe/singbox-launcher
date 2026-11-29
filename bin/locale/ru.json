@@ -671,9 +671,6 @@
   "Removed %d unused rule-set file(s).": {
     "value": "Удалено неиспользуемых rule-set файлов: %d."
   },
-  "Traffic Profiler": {
-    "value": "Профайлер трафика"
-  },
   "Disable Mesa3D (use hardware OpenGL)": {
     "value": "Отключить Mesa3D (аппаратный OpenGL)"
   },
@@ -6529,5 +6526,50 @@
   },
   "no response": {
     "value": "нет ответа"
+  },
+  "Route": {
+    "value": "Маршрут"
+  },
+  "Never matched only": {
+    "value": "Только ни разу не сработавшие"
+  },
+  "Action": {
+    "value": "Действие"
+  },
+  "Matches": {
+    "value": "Срабатывания"
+  },
+  "Traffic ↑/↓": {
+    "value": "Трафик ↑/↓"
+  },
+  "Everything else (final)": {
+    "value": "Всё остальное (финал)"
+  },
+  "Counts appear while the VPN is on.": {
+    "value": "Счётчики видны, пока VPN включён."
+  },
+  "Update the core to see match counts.": {
+    "value": "Обновите ядро, чтобы видеть счётчики срабатываний."
+  },
+  "Matches since the core started": {
+    "value": "Срабатывания с момента старта ядра"
+  },
+  "Since core start %s (%s)": {
+    "value": "С момента старта ядра %s (%s)"
+  },
+  "just started, zeros mean little yet": {
+    "value": "ядро только что стартовало, нули пока мало что значат"
+  },
+  "%d h %d m": {
+    "value": "%d ч %d мин"
+  },
+  "%d m": {
+    "value": "%d мин"
+  },
+  "By rule": {
+    "value": "По правилам"
+  },
+  "Match counts need the daemon mode.": {
+    "value": "Счётчикам срабатываний нужен режим демона."
   }
 }

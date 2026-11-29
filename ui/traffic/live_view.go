@@ -483,6 +483,26 @@ func (v *liveView) liveOptions() (clients, outbounds, rules []tprof.OptionCount)
 }
 
 // syncOptions перезаполняет списки маршрутных фильтров по буферу событий.
+// SetRuleFilter — фильтр Rule по строке правила (переход с вкладки By rule):
+// остальные фильтры сбрасываются, чтобы под правилом были видны все его
+// соединения.
+func (v *liveView) SetRuleFilter(rule string) {
+	if v.ruleSel == nil {
+		return
+	}
+	v.mu.Lock()
+	v.filter.Client, v.filter.Outbound, v.filter.Rule = "", "", rule
+	clients, outbounds, rules := v.liveOptions()
+	v.optsSig = ""
+	v.mu.Unlock()
+	v.clientSel.ClearSelected()
+	v.outboundSel.ClearSelected()
+	setOptions(v.clientSel, clients, "")
+	setOptions(v.outboundSel, outbounds, "")
+	setOptions(v.ruleSel, rules, rule)
+	v.list.Refresh()
+}
+
 func (v *liveView) syncOptions() {
 	if v.clientSel == nil {
 		return // ещё строимся

@@ -291,36 +291,6 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 		OpenLogViewerWindow(ac)
 	})
 
-	// Traffic Profiler button (SPEC 059). The ⚡ badge in the label
-	// indicates an active recording session — refreshed by the
-	// ParentRefresh callback the window manager invokes on session
-	// start/stop. Button itself is a singleton-window opener: repeat
-	// click focuses the existing window rather than spawning a second.
-	var trafficProfilerBtn *widget.Button
-	refreshTrafficBtn := func() {
-		if trafficProfilerBtn == nil {
-			return
-		}
-		label := locale.T("Traffic Profiler")
-		if trafficManager != nil && trafficManager.IsRecording() {
-			label += " ⚡"
-		}
-		trafficProfilerBtn.SetText(label)
-	}
-	trafficProfilerBtn = widget.NewButtonWithIcon(locale.T("Traffic Profiler"), theme.SearchIcon(), func() {
-		mgr := trafficWindowManager(ac, func() {
-			fyne.Do(refreshTrafficBtn)
-		})
-		mgr.Show()
-		refreshTrafficBtn()
-	})
-	// Hook profiler session change → button label refresh so the ⚡
-	// badge appears/disappears even when the Traffic Profiler window is
-	// closed (recording continues in the background per SPEC §"Lifecycle").
-	wireTrafficBadgeToProfiler(func() {
-		fyne.Do(refreshTrafficBtn)
-	})
-	refreshTrafficBtn()
 	openLogsFolderButton := widget.NewButtonWithIcon(locale.T("Logs folder"), theme.FolderOpenIcon(), func() {
 		if err := platform.OpenFolder(string(ac.FileService.Layout.Logs)); err != nil {
 			debuglog.ErrorLog("diagnosticsTab: Failed to open logs folder: %v", err)
@@ -391,7 +361,6 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 		foldersRow,
 		cleanRuleSetsButton,
 		killRow,
-		trafficProfilerBtn,
 	}
 	if mesaBtn != nil {
 		rows = append(rows, mesaBtn)

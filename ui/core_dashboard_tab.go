@@ -414,8 +414,10 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 		container.NewHBox(tab.daemonMarkerBox, tab.statusLabel), connBtn,
 	)
 
-	buttonsContainer := container.NewCenter(
-		container.NewHBox(startButton, restartButton, stopButton),
+	// Профайлер своего ядра — справа в блоке, как у машины на Remote: оба
+	// профайлера (и вкладка By rule в них) открываются из одного места.
+	buttonsContainer := container.NewBorder(nil, nil, nil, newTrafficProfilerButton(tab.controller),
+		container.NewCenter(container.NewHBox(startButton, restartButton, stopButton)),
 	)
 
 	// Return container with status and buttons, with empty lines before and after buttons

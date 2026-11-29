@@ -1721,5 +1721,8 @@ winners land in a new `WARP` folder with `replace = auto`
 machines (`LxdRemoteTransport`); classic's Clash API has neither:
 `GetURLViaOutbound` (reply, headers, redirects), `StartConnectionTest` (stage
 tree, `core/services/connection_test_rpc.go`), `GetRules` with match counters
-(`core/services/rule_stats.go`, core ≥ 1.14.4-lx.39). Stubs are vendored by
+(`core/services/rule_stats.go`, core ≥ 1.14.4-lx.39) — the By rule tab of the
+Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats`, nil in
+classic, so the tab is absent there). The local profiler opens from the Core
+Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
 `scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.

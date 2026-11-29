@@ -10,6 +10,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -17,10 +18,6 @@ import (
 
 	daemonpb "singbox-launcher/internal/daemonpb"
 )
-
-// RuleStatsMinCore — первое ядро, отдающее счётчики. Старое ядро с тем же
-// RPC отдаёт нули без финалов, по нулям его не отличить — только по версии.
-const RuleStatsMinCore = "1.14.4-lx.39"
 
 // RuleFinalType — тип записи финала списка.
 const RuleFinalType = "final"
@@ -40,22 +37,33 @@ type RuleStat struct {
 // IsFinal — запись финала списка.
 func (r RuleStat) IsFinal() bool { return r.Type == RuleFinalType }
 
+// RuleStatsSnapshot — таблица правил со счётчиками и момент старта ядра
+// (точка отсчёта счёта; нулевое время — ядро его не отдало).
+type RuleStatsSnapshot struct {
+	Rules     []RuleStat
+	StartedAt time.Time
+	// Legacy — ядро старее lx.39: записей финала нет, счётчики нулевые.
+	// Финал есть в каждом списке нового ядра, так что его отсутствие —
+	// признак версии, а не нулевого счёта.
+	Legacy bool
+}
+
 // RuleStatsSource — транспорт, отдающий счётчики правил работающего ядра.
 type RuleStatsSource interface {
-	RuleStats() ([]RuleStat, error)
+	RuleStats() (RuleStatsSnapshot, error)
 }
 
 // ErrRuleStatsUnsupported — ядро не знает GetRules (сборка без lx-команд).
 var ErrRuleStatsUnsupported = fmt.Errorf("core does not report rule matches — update the core")
 
-// RuleStatsRPC читает таблицу правил со счётчиками.
-func RuleStatsRPC(ctx context.Context, client daemonpb.StartedServiceClient) ([]RuleStat, error) {
+// RuleStatsRPC читает таблицу правил со счётчиками и момент старта ядра.
+func RuleStatsRPC(ctx context.Context, client daemonpb.StartedServiceClient) (RuleStatsSnapshot, error) {
 	list, err := client.GetRules(ctx, &emptypb.Empty{})
 	if err != nil {
 		if st, ok := status.FromError(err); ok && st.Code() == codes.Unimplemented {
-			return nil, ErrRuleStatsUnsupported
+			return RuleStatsSnapshot{}, ErrRuleStatsUnsupported
 		}
-		return nil, fmt.Errorf("GetRules: %w", err)
+		return RuleStatsSnapshot{}, fmt.Errorf("GetRules: %w", err)
 	}
 	out := make([]RuleStat, 0, len(list.GetRules()))
 	for _, r := range list.GetRules() {
@@ -70,14 +78,24 @@ func RuleStatsRPC(ctx context.Context, client daemonpb.StartedServiceClient) ([]
 			Download:   r.GetDownload(),
 		})
 	}
-	return out, nil
+	snap := RuleStatsSnapshot{Rules: out, Legacy: true}
+	for _, r := range out {
+		if r.IsFinal() {
+			snap.Legacy = false
+			break
+		}
+	}
+	if sa, serr := client.GetStartedAt(ctx, &emptypb.Empty{}); serr == nil && sa.GetStartedAt() > 0 {
+		snap.StartedAt = time.UnixMilli(sa.GetStartedAt())
+	}
+	return snap, nil
 }
 
 // RuleStats — счётчики правил ядра УДАЛЁННОЙ машины.
-func (t *LxdRemoteTransport) RuleStats() ([]RuleStat, error) {
+func (t *LxdRemoteTransport) RuleStats() (RuleStatsSnapshot, error) {
 	client, ctx, cancel, err := t.rpc()
 	if err != nil {
-		return nil, err
+		return RuleStatsSnapshot{}, err
 	}
 	defer cancel()
 	return RuleStatsRPC(ctx, client)

@@ -21,6 +21,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
 
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
@@ -60,6 +61,10 @@ type WindowDeps struct {
 
 	// SingBoxRunning reports whether sing-box is up. Banner-driver.
 	SingBoxRunning func() bool
+
+	// RuleStats — счётчики правил работающего ядра (SPEC 193). nil — вкладки
+	// By rule нет: classic, где у Clash API счётчиков нет.
+	RuleStats func() (services.RuleStatsSnapshot, error)
 
 	// RemoteMachine — окно наблюдает за УДАЛЁННОЙ машиной, а не за своим
 	// ядром. Меняет состав вкладок: процессов там нет вовсе (трафик идут от
@@ -203,6 +208,22 @@ func (m *Manager) build() {
 			container.NewTabItem(locale.T("Live"), live.Content),
 			container.NewTabItem(locale.T("Per-process"), perProcess.Content),
 		)
+	}
+
+	// SPEC 193: By rule — только где есть канал счётчиков (daemon, машина).
+	if deps.RuleStats != nil {
+		byRule := buildByRuleView(deps, func(rule string) {
+			live.SetRuleFilter(rule)
+			tabs.SelectIndex(0)
+		})
+		ruleTab := container.NewTabItem(locale.T("By rule"), byRule.Content)
+		tabs.Append(ruleTab)
+		tabs.OnSelected = func(it *container.TabItem) { byRule.SetVisible(it == ruleTab) }
+		prev := stopSecond
+		stopSecond = func() {
+			prev()
+			byRule.Stop()
+		}
 	}
 
 	// nil для окна машины — Border просто не рисует верхнюю полосу.
