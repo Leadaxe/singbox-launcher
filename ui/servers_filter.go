@@ -492,6 +492,7 @@ type serversViewCacheKey struct {
 	selected  int
 	active    string
 	delaySum  int64
+	fromCore  int
 }
 
 // truncateSourceChipName — имя источника для чипа; полное уходит в тултип.

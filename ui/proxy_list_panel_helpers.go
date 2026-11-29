@@ -148,6 +148,7 @@ func mergePreservingOrder(current, fresh []api.ProxyInfo) []api.ProxyInfo {
 		}
 		// Пинг локальный: он есть только у нас, из ответа его брать нечего.
 		updated.Delay = old.Delay
+		updated.DelayFromCore = old.DelayFromCore
 		result = append(result, updated)
 		kept[old.Name] = struct{}{}
 	}

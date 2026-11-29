@@ -148,6 +148,11 @@ func (s *canvasTextSetter) SetText(v string) {
 	s.text.Refresh()
 }
 
+// serversCoreDelayPrefix — пометка задержки, которую намерило ядро (авто-группа
+// по своему тестовому адресу), а не лаунчер по цели из настроек. Тот же знак,
+// что в LxBox; цифра при этом приглушена.
+const serversCoreDelayPrefix = "~"
+
 // serversDelayPendingText — что стоит в ячейке, пока идёт замер. Отдельная
 // константа, потому что по ней же canvasTextSetter узнаёт состояние ожидания
 // и красит его нейтрально.

@@ -23,6 +23,12 @@ type ProxyInfo struct {
 	ClashType string
 	Traffic   [2]int64 // [up, down]
 	Delay     int64    // Last known delay in ms
+	// DelayFromCore — Delay намерил не лаунчер, а ядро: это задержка
+	// авто-группы по её тестовому адресу (или история Clash API), взятая как
+	// запасная, пока своего пинга по цели из настроек не было. Нулевое
+	// значение = свой замер. Свой пинг (и удачный, и с ошибкой) признак
+	// снимает; при обновлении списка он переносится вместе с Delay.
+	DelayFromCore bool
 	// Now — тег узла, который группа выбрала прямо сейчас (поле "now" из
 	// Clash API). Пусто у обычных узлов и у групп, которые ещё не выбрали.
 	//
@@ -191,6 +197,7 @@ func GetProxiesInGroup(baseURL, token, groupName string) ([]ProxyInfo, string, e
 				if lastCheck, ok := history[0].(map[string]interface{}); ok {
 					if delay, ok := lastCheck["delay"].(float64); ok {
 						pi.Delay = int64(delay)
+						pi.DelayFromCore = pi.Delay > 0
 					}
 				}
 			}
