@@ -925,6 +925,16 @@ func (t *daemonProxyTransport) SetEndpointEnabled(tag string, enabled bool) (str
 	return services.SetEndpointEnabledRPC(ctx, client, tag, enabled)
 }
 
+// RuleStats implements services.RuleStatsSource (GetRules, SPEC 167 ядра).
+func (t *daemonProxyTransport) RuleStats() ([]services.RuleStat, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	return services.RuleStatsRPC(ctx, client)
+}
+
 // GetURLViaOutbound implements services.URLViaOutboundSource.
 func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string) (services.URLViaOutboundResult, error) {
 	client, err := t.b.grpcClient()
