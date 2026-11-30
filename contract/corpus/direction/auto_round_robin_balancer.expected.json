@@ -7,7 +7,7 @@
         "🇩🇪 Frankfurt",
         "🇳🇱 Amsterdam"
       ],
-      "mode": "round_robin",
+      "mode": "balancer",
       "balancer": {
         "pool": 3,
         "pool_tolerance": 20,

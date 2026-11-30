@@ -365,8 +365,15 @@ func groupModeLabel(node *wizardbusiness.ConfigNode) (icon, mode string) {
 	}
 
 	raw, _ := node.Raw["mode"].(string)
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "round_robin":
+	return urltestModeIconLabel(raw, node.Raw["tolerance"])
+}
+
+// urltestModeIconLabel — значок и подпись режима urltest по телу группы
+// (SPEC 195: обе пары имён ядра, «держать» = fastest + tolerance:false).
+// Общая для списка серверов и превью визарда.
+func urltestModeIconLabel(raw string, tolerance interface{}) (icon, mode string) {
+	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
+	case configtypes.GroupModeKindBalancer:
 		// Балансировка по пулу: трафик расходится между узлами.
 		//
 		// «⭐» U+2B50 — подобрана в каталоге глифов (вкладка 🔤): силуэт
@@ -377,15 +384,19 @@ func groupModeLabel(node *wizardbusiness.ConfigNode) (icon, mode string) {
 		// вовсе — узкий глиф режет баг прямоугольника в go-text/render,
 		// см. tailscalePathGlyphDirect в servers_node_info_tailscale.go.
 		return "\U00002B50", locale.T("balanced")
-	case "failover":
-		// Удержание (ядро SPEC 116): группа держится за выбранный узел до
-		// его отказа, пробуется только он.
+	case configtypes.GroupModeKindHold:
+		// Удержание: группа держится за выбранный узел до его отказа,
+		// пробуется только он.
 		//
-		// «📌» U+1F4CC — кнопка-булавка: «приколот к узлу». Глиф не
-		// проверялся в каталоге (вкладка 🔤) — если на кегле подзаголовка
-		// не читается, заменить из каталога.
+		// «📌» U+1F4CC — кнопка-булавка: «приколот к узлу».
 		return "\U0001F4CC", locale.T("held")
-	case "least_test", "":
+	case configtypes.GroupModeKindOrdered:
+		// По порядку (ядро lx.40): первый живой узел списка, резерв
+		// последним. «🔢» U+1F522 — из Unicode 6, есть в цветном шрифте;
+		// «🪜» (Unicode 13) там может не найтись. Глиф не проверялся в
+		// каталоге (вкладка 🔤).
+		return "\U0001F522", locale.T("in order")
+	case configtypes.GroupModeKindFastest:
 		// Умолчание urltest — один самый быстрый по замерам.
 		return "\U0001F6A9", locale.T("fastest")
 	default:

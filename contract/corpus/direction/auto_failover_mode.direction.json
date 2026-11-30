@@ -1,5 +1,5 @@
 {
-  "_": "failover (ядро SPEC 116) эмитит mode без balancer; tolerance в режиме не действует и в тело двойника не уходит, даже если задан у Направления.",
+  "_": "failover (держать до отказа) с ядра lx.40 эмитится как mode fastest + tolerance false (контракт 1.1.189); заданный у Направления tolerance заменяется на false.",
   "directions": [
     {
       "tag": "vpn-1",

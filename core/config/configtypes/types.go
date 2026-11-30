@@ -482,14 +482,29 @@ type Direction struct {
 //
 // AutoModeFailover (ядро SPEC 116): держаться за выбранный узел до его
 // отказа. Выбор — самый быстрый на момент выбора, переезд — только по
-// отказу текущего (проба не ответила или боевой дайл «путь мёртв»), и
-// следующий — снова самый быстрый. Каждый `interval` пробуется ТОЛЬКО
-// текущий узел: остальные спят, их задержки в UI стареют. `tolerance` в
-// этом режиме не действует, `balancer` — ошибка старта ядра.
+// отказу текущего. С ядра lx.40 (SPEC 168 форка) в конфиг пишется как
+// `"mode": "fastest", "tolerance": false`: имя `failover` ядро отдало
+// режиму «по порядку» (SPEC 195).
+//
+// AutoModeOrdered (SPEC 195, ядро SPEC 168): первый живой узел по порядку
+// списка, резерв последним; в конфиг — `"mode": "failover"`. Своё имя в
+// состоянии, а не `failover`: сохранённый `failover` значит «держать», и
+// переименование молча сменило бы смысл старых state и бэкапов.
+//
+// Имена состояния описывают выбор пользователя; имена режимов ядра
+// (fastest / balancer / failover) — только в config.json.
 const (
 	AutoModeLeastTest  = "least_test"
 	AutoModeRoundRobin = "round_robin"
 	AutoModeFailover   = "failover"
+	AutoModeOrdered    = "ordered"
+)
+
+// Имена режимов urltest в config.json ядра с lx.40 (SPEC 168 форка).
+const (
+	CoreGroupModeFastest  = "fastest"
+	CoreGroupModeBalancer = "balancer"
+	CoreGroupModeFailover = "failover"
 )
 
 // DirectionAuto — параметры парной urltest-группы направления.
@@ -498,7 +513,7 @@ const (
 // а не «ноль»: подстановка @urltest_* — задача движка шаблонов, и дублировать
 // её значениями по умолчанию здесь значило бы завести вторую реализацию.
 type DirectionAuto struct {
-	Mode        string `json:"mode,omitempty"` // "" | least_test | round_robin | failover
+	Mode        string `json:"mode,omitempty"` // "" | least_test | round_robin | failover | ordered
 	URL         string `json:"url,omitempty"`
 	Interval    string `json:"interval,omitempty"`
 	IdleTimeout string `json:"idle_timeout,omitempty"`
@@ -1204,3 +1219,31 @@ func (c *SourceChain) HopsOrNil() []string {
 	return c.Hops
 }
 
+// Виды режима группы urltest для показа (SPEC 195) — по телу группы в
+// config.json, с именами ядра до и после lx.40.
+const (
+	GroupModeKindFastest  = "fastest"
+	GroupModeKindBalancer = "balancer"
+	GroupModeKindHold     = "hold"
+	GroupModeKindOrdered  = "ordered"
+)
+
+// URLTestGroupModeKind — вид режима по полям `mode` и `tolerance` тела
+// urltest. Принимает обе пары имён: least_test/round_robin (ядро до lx.40)
+// и fastest/balancer (lx.40). `failover` читается по смыслу lx.40 — «по
+// порядку»; «держать до отказа» там пишется fastest + tolerance:false.
+// Незнакомое имя возвращается как есть.
+func URLTestGroupModeKind(mode string, tolerance interface{}) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", AutoModeLeastTest, CoreGroupModeFastest:
+		if b, ok := tolerance.(bool); ok && !b {
+			return GroupModeKindHold
+		}
+		return GroupModeKindFastest
+	case AutoModeRoundRobin, CoreGroupModeBalancer:
+		return GroupModeKindBalancer
+	case CoreGroupModeFailover:
+		return GroupModeKindOrdered
+	}
+	return mode
+}

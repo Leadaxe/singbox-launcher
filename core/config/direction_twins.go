@@ -149,16 +149,23 @@ func buildTwin(parent configtypes.Direction, twinTag string, tmplAutoOptions map
 	// SPEC 088: round_robin — это тот же wire-тип urltest плюс `mode` и
 	// `balancer{}`. При least_test не пишем ничего: конфиг остаётся
 	// бит-в-бит апстримным.
-	// SPEC 116 ядра: failover — тот же urltest с `mode`, без balancer.
-	// `tolerance` там не действует (переключений «по скорости» нет), а
-	// ненулевое значение даёт предупреждение ядра при старте — шаблон же
-	// кладёт @urltest_tolerance всегда, поэтому ключ снимаем здесь.
-	if a.Mode == configtypes.AutoModeFailover {
-		options["mode"] = configtypes.AutoModeFailover
+	// SPEC 195 (ядро lx.40, SPEC 168 форка): имена режимов в конфиге —
+	// fastest / balancer / failover; ядру старше lx.40 их понижает
+	// nodeflow.GateGroupModesForCore. `tolerance` ядро читает только в
+	// fastest, а шаблон кладёт @urltest_tolerance всегда — у balancer и
+	// упорядоченного failover ключ снимаем, иначе предупреждение на старте.
+	switch a.Mode {
+	case configtypes.AutoModeFailover:
+		// «Держать до отказа» = fastest без переключений по скорости.
+		options["mode"] = configtypes.CoreGroupModeFastest
+		options["tolerance"] = false
+	case configtypes.AutoModeOrdered:
+		options["mode"] = configtypes.CoreGroupModeFailover
 		delete(options, "tolerance")
 	}
 	if a.Mode == configtypes.AutoModeRoundRobin {
-		options["mode"] = configtypes.AutoModeRoundRobin
+		options["mode"] = configtypes.CoreGroupModeBalancer
+		delete(options, "tolerance")
 		sticky := a.StickyHash
 		if len(sticky) == 0 {
 			// Контракт ядра: пустой список неотличим от отсутствия поля и

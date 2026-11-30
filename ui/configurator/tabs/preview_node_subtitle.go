@@ -72,20 +72,7 @@ func previewGroupSubtitleCounted(node *config.ParsedNode, alive int) string {
 	mode := ""
 	if groupType == "urltest" {
 		raw, _ := node.Outbound["mode"].(string)
-		switch strings.ToLower(strings.TrimSpace(raw)) {
-		case "round_robin":
-			// «⭐» U+2B50 — подобрана в каталоге глифов: «🔀» на кегле
-			// подзаголовка не читался, а «⚡» U+26A1 не рисуется вовсе
-			// (баг прямоугольника в go-text/render, см. ui/servers_node_info_tailscale.go).
-			icon, mode = "\U00002B50", locale.T("balanced")
-		case "failover":
-			// «📌» U+1F4CC — см. servers_node_subtitle.go.
-			icon, mode = "\U0001F4CC", locale.T("held")
-		case "least_test", "":
-			icon, mode = "\U0001F6A9", locale.T("fastest")
-		default:
-			icon, mode = "\U0001F6A9", raw
-		}
+		icon, mode = previewURLTestModeIconLabel(raw, node.Outbound["tolerance"])
 	}
 
 	members := alive
@@ -186,4 +173,23 @@ func (l previewTightVBox) MinSize(objects []fyne.CanvasObject) fyne.Size {
 		height += l.gap * float32(visible-1)
 	}
 	return fyne.NewSize(width, height)
+}
+
+// previewURLTestModeIconLabel — значок и подпись режима urltest в превью
+// (SPEC 195); те же, что у списка серверов (ui/servers_node_subtitle.go).
+func previewURLTestModeIconLabel(raw string, tolerance interface{}) (icon, mode string) {
+	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
+	case configtypes.GroupModeKindBalancer:
+		// «⭐» U+2B50 — см. servers_node_subtitle.go.
+		return "\U00002B50", locale.T("balanced")
+	case configtypes.GroupModeKindHold:
+		// «📌» U+1F4CC — см. servers_node_subtitle.go.
+		return "\U0001F4CC", locale.T("held")
+	case configtypes.GroupModeKindOrdered:
+		// «🔢» U+1F522 — см. servers_node_subtitle.go.
+		return "\U0001F522", locale.T("in order")
+	case configtypes.GroupModeKindFastest:
+		return "\U0001F6A9", locale.T("fastest")
+	}
+	return "\U0001F6A9", raw
 }

@@ -1,0 +1,21 @@
+{
+  "_": "ordered (контракт 1.1.189, ядро lx.40) эмитит mode failover — первый живой по порядку; tolerance вне fastest ядро не читает и в тело не уходит, даже если задан у Направления.",
+  "directions": [
+    {
+      "tag": "vpn-1",
+      "auto": {
+        "mode": "ordered",
+        "tolerance": 50,
+        "interval": "15m"
+      }
+    }
+  ],
+  "node_tags": [
+    "🇩🇪 Frankfurt",
+    "🇳🇱 Amsterdam"
+  ],
+  "magic": {
+    "direct": "direct-out",
+    "block": "block-out"
+  }
+}

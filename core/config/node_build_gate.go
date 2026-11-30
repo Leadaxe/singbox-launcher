@@ -141,16 +141,52 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 		return config
 	}
 	dropped, err := nodeflow.GateConfigForCore(root, version)
-	if err != nil || len(dropped) == 0 {
+	if err != nil {
+		dropped = nil
+	}
+	// SPEC 195: режимы urltest — старыми именами для ядра старше lx.40.
+	lowered := downgradeGroupModesInRoot(root, version)
+	if len(dropped) == 0 && !lowered {
 		return config
 	}
 	out, err := json.Marshal(root)
 	if err != nil {
 		return config
 	}
-	debuglog.WarnLog("Config gate: keys %s dropped — core %q does not accept them (registry core_config)",
-		strings.Join(dropped, ", "), version)
+	if len(dropped) > 0 {
+		debuglog.WarnLog("Config gate: keys %s dropped — core %q does not accept them (registry core_config)",
+			strings.Join(dropped, ", "), version)
+	}
 	return out
+}
+
+// downgradeGroupModesInRoot переписывает режимы групп urltest в секции
+// outbounds под ядро версии version (SPEC 195); true — секция изменена.
+func downgradeGroupModesInRoot(root map[string]json.RawMessage, version string) bool {
+	raw, ok := root["outbounds"]
+	if !ok {
+		return false
+	}
+	var obs []json.RawMessage
+	if json.Unmarshal(raw, &obs) != nil {
+		return false
+	}
+	lowered, done := nodeflow.DowngradeGroupModesRaw(obs, version)
+	for _, d := range done {
+		if d.Lossy {
+			debuglog.WarnLog("Config gate: group %q — mode %q (first alive in order) needs core %s+; core %s holds the node until it fails instead",
+				d.Tag, d.From, nodeflow.GroupModesMinCore, version)
+		}
+	}
+	if lowered == nil {
+		return false
+	}
+	enc, err := json.Marshal(lowered)
+	if err != nil {
+		return false
+	}
+	root["outbounds"] = enc
+	return true
 }
 
 func coreVersionLabel(v string) string {

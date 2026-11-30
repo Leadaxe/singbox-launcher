@@ -496,7 +496,13 @@ func groupModeRows(node *wizardbusiness.ConfigNode) []*fyne.Container {
 	if node.Type == "urltest" {
 		mode, _ := node.Raw["mode"].(string)
 		if strings.TrimSpace(mode) == "" {
-			mode = "least_test"
+			mode = configtypes.CoreGroupModeFastest
+		}
+		// SPEC 195: «держать до отказа» на ядре lx.40 — fastest +
+		// tolerance:false; без пометки строка читалась бы как обычный
+		// автовыбор.
+		if configtypes.URLTestGroupModeKind(mode, node.Raw["tolerance"]) == configtypes.GroupModeKindHold {
+			mode += ", tolerance: false"
 		}
 		rows = append(rows, infoRow(locale.T("Selection mode"), mode))
 	}

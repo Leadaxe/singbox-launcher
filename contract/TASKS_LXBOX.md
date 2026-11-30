@@ -10806,3 +10806,20 @@ UI лаунчера: галка «Block HTTPS/SVCB records (no ECH)» в DNS-в�
 Ложный `type_invalid` у голого адреса в `ip`/`ipv6` masque (дамп LxBox 2.26.0: `Field ipv6 removed: wrong type … (not applied)`). Ядро достраивает `/32`/`/128` само; у полей теперь `normalize: cidr_prefix`, как у wireguard `address`. Кода у вас не нужно — `cidr_prefix` в `body.fields` уже исполняется. Кейсы `corpus/body/singbox/masque_bare_ip_addresses`, `corpus/authored/soft_masque_bare_ipv6_kept`.
 
 Задачи вам: синк 1.1.188.
+
+## 192. Контракт 1.1.189 — режимы авто-группы под ядро lx.40 (30.11.2026)
+
+Ядро `v1.14.4-lx.40` (SPEC 168 форка) переименовало режимы `urltest` (`least_test` → `fastest`, `round_robin` → `balancer`) и отдало имя `failover` режиму «первый живой по порядку `outbounds`»; прежнее «держать до отказа» = `"mode": "fastest", "tolerance": false`. Решение владельца 30.11.2026: **сохранённые значения `auto.mode` не переименовываются** — `least_test` | `round_robin` | `failover` (= держать до отказа, как было) **+ новое `ordered`**. Миграции нет, старые state и бэкапы смысла не меняют. Имена ядра пишутся только в конфиг:
+
+| `auto.mode` | config.json (ядро ≥ lx.40) |
+|---|---|
+| нет / `least_test` | `mode` не пишется |
+| `round_robin` | `"mode": "balancer"` + `balancer{}`; `tolerance` не пишется |
+| `failover` | `"mode": "fastest"`, `"tolerance": false` |
+| `ordered` | `"mode": "failover"`; `tolerance` не пишется |
+
+Схемы `direction`/`backup` (enum + описание), `registry/protocols/group.json` (`mode.values` + `impl`). Корпус: `direction/auto_failover_mode`, `auto_round_robin_balancer`, `auto_sticky_empty_uses_sentinel`, `fold_round_robin` — ожидания на новых именах; новый `direction/auto_ordered_mode`.
+
+Пишите `failover` новой формой одним шагом со сменой пина на lx.40: иначе «держать» молча станет «по порядку». Ядру младше `1.14.4-lx.40-rc.1` лаунчер пишет прежние имена (удалённая машина); у вас ядро = пин, это не нужно. UI лаунчера: четвёртый пункт селекта Mode — «first alive, in order», под ним подсказка «Order of nodes = preference; the last one is the reserve.», Tolerance скрыт; подзаголовок группы — 🔢 «in order».
+
+Задачи вам: синк 1.1.189; эмиссия по таблице; чтение `Group.mode` — обе пары имён.

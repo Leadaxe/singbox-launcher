@@ -80,6 +80,9 @@ type Form struct {
 	StickyChecks       map[string]*widget.Check
 
 	balancerBlock *fyne.Container
+	// orderedHint — подсказка режима «по порядку» (SPEC 195): без неё не
+	// видно, что порядок узлов здесь и есть настройка.
+	orderedHint *widget.Label
 	// toleranceRow — ряд «Tolerance (ms)»: в режиме failover (ядро SPEC 116)
 	// допуск не действует — переключений «по скорости» нет, — и поле
 	// прячется, чтобы не обещать то, чего режим не делает.
@@ -114,6 +117,7 @@ func New(choices Choices) *Form {
 		locale.T("fastest node"),
 		locale.T("spread across a pool"),
 		locale.T("hold until it fails"),
+		locale.T("first alive, in order"),
 	}, nil)
 	f.ModeSelect.SetSelected(locale.T("fastest node"))
 
@@ -141,6 +145,10 @@ func New(choices Choices) *Form {
 		}
 	}
 
+	f.orderedHint = widget.NewLabel(locale.T("Order of nodes = preference; the last one is the reserve."))
+	f.orderedHint.Wrapping = fyne.TextWrapWord
+	f.orderedHint.Importance = widget.LowImportance
+
 	f.balancerBlock = container.NewVBox(
 		TextRow("Pool size", f.PoolEntry),
 		TextRow("Pool tolerance (ms)", f.PoolToleranceEntry),
@@ -159,6 +167,7 @@ func (f *Form) Content(hint fyne.CanvasObject, modeLabel fyne.CanvasObject) fyne
 		form.Add(hint)
 	}
 	form.Add(Row(modeLabel, f.ModeSelect))
+	form.Add(f.orderedHint)
 	form.Add(TextRow("Interval", f.IntervalSelect))
 	f.toleranceRow = TextRow("Tolerance (ms)", f.ToleranceSelect)
 	form.Add(f.toleranceRow)
@@ -189,8 +198,14 @@ func (f *Form) syncBalancerVisible() {
 	} else {
 		f.balancerBlock.Hide()
 	}
+	if mode == configtypes.AutoModeOrdered {
+		f.orderedHint.Show()
+	} else {
+		f.orderedHint.Hide()
+	}
 	if f.toleranceRow != nil {
-		if mode == configtypes.AutoModeFailover {
+		// Допуск ядро читает только в fastest без удержания (SPEC 195).
+		if mode == configtypes.AutoModeFailover || mode == configtypes.AutoModeOrdered {
 			f.toleranceRow.Hide()
 		} else {
 			f.toleranceRow.Show()
@@ -206,6 +221,8 @@ func (f *Form) selectedMode() string {
 		return configtypes.AutoModeRoundRobin
 	case locale.T("hold until it fails"):
 		return configtypes.AutoModeFailover
+	case locale.T("first alive, in order"):
+		return configtypes.AutoModeOrdered
 	}
 	return ""
 }
@@ -218,6 +235,8 @@ func modeLabel(mode string) string {
 		return locale.T("spread across a pool")
 	case configtypes.AutoModeFailover:
 		return locale.T("hold until it fails")
+	case configtypes.AutoModeOrdered:
+		return locale.T("first alive, in order")
 	}
 	return locale.T("fastest node")
 }

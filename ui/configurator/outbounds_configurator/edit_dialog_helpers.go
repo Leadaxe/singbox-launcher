@@ -19,7 +19,7 @@ var stickyHashKeys = []string{"process", "domain", "source_ip", "dest_ip", "dest
 // balancerFormState — плоское представление UI-полей балансировки (SPEC 088),
 // отвязанное от Fyne-виджетов ради тестируемости чтения/записи Options.
 type balancerFormState struct {
-	RoundRobin    bool            // mode == "round_robin"
+	RoundRobin    bool            // mode == "round_robin" (ядро до lx.40) или "balancer"
 	Pool          string          // raw text (может быть пустым)
 	PoolTolerance string          // raw text
 	Sticky        map[string]bool // выбранные компоненты sticky_hash
@@ -33,7 +33,7 @@ func parseBalancerFromOptions(opts map[string]interface{}) balancerFormState {
 	if opts == nil {
 		return st
 	}
-	if mode, _ := opts["mode"].(string); mode == "round_robin" {
+	if mode, _ := opts["mode"].(string); mode == "round_robin" || mode == "balancer" {
 		st.RoundRobin = true
 	}
 	bal, ok := opts["balancer"].(map[string]interface{})

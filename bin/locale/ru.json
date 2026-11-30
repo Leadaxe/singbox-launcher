@@ -4889,8 +4889,17 @@
   "held": {
     "value": "удержание"
   },
-  "How the paired auto group picks a node: the single fastest one, a rotating pool of the fastest, or the fastest at the moment of choice held until it fails (only that node is probed, others sleep; a manual group test re-probes everyone and re-picks the fastest).": {
-    "value": "Как парная автогруппа выбирает узел: один самый быстрый, ротация по пулу самых быстрых или самый быстрый на момент выбора с удержанием до отказа (пробуется только он, остальные спят; ручной тест группы меряет всех и перевыбирает самого быстрого)."
+  "How the paired auto group picks a node: the single fastest one, a rotating pool of the fastest, the fastest at the moment of choice held until it fails (only that node is probed), or the first node that answers in list order (the nodes above are re-checked and win back as soon as they answer).": {
+    "value": "Как парная автогруппа выбирает узел: один самый быстрый, ротация по пулу самых быстрых, самый быстрый на момент выбора с удержанием до отказа (пробуется только он) или первый ответивший по порядку списка (узлы выше перепроверяются и возвращают себе место, как только ответят)."
+  },
+  "first alive, in order": {
+    "value": "первый живой по порядку"
+  },
+  "Order of nodes = preference; the last one is the reserve.": {
+    "value": "Порядок узлов = предпочтение; последний — резерв."
+  },
+  "in order": {
+    "value": "по порядку"
   },
   "Settings changed outside the Configurator": {
     "value": "Настройки изменены вне Конфигуратора"

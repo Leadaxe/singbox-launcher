@@ -83,10 +83,11 @@
           "enum": [
             "least_test",
             "round_robin",
-            "failover"
+            "failover",
+            "ordered"
           ],
           "default": "least_test",
-          "description": "least_test — один самый быстрый узел (апстрим). round_robin — ротация по пулу; только он эмитит balancer. failover (ядро SPEC 116) — самый быстрый на момент выбора, удерживается до своего отказа, пробуется только он; tolerance не действует и в тело не эмитится, balancer — ошибка старта ядра."
+          "description": "Выбор пользователя; в config.json пишутся имена режимов ядра (контракт 1.1.189, ядро lx.40 SPEC 168). least_test — один самый быстрый узел: mode не пишется (= fastest). round_robin — ротация по пулу: mode balancer + balancer{}, tolerance не пишется. failover — самый быстрый на момент выбора, удерживается до своего отказа: mode fastest + tolerance false. ordered — первый живой узел по порядку outbounds, резерв последним: mode failover, tolerance не пишется. Ядру исполнителя старше 1.14.4-lx.40-rc.1 пишутся прежние имена (fastest → без mode, balancer → round_robin, fastest+tolerance:false → failover), ordered там уходит в failover (держать до отказа)."
         },
         "url": {
           "type": "string",
