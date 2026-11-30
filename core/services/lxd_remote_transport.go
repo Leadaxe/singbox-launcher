@@ -328,7 +328,26 @@ func (t *LxdRemoteTransport) SubscribeGroupSelection(group string, onSelected fu
 	if err != nil {
 		return nil, err
 	}
+	return SubscribeGroupSelectionOn(conn, group, onSelected), nil
+}
 
+// SubscribeGroupsChanged зовёт onChange на каждый кадр SubscribeGroups: ядро
+// шлёт его при перевыборе узла и при каждом обновлении задержек своих
+// url-тестов. Окна, показывающие замеры ядра, перечитывают их по этому
+// сигналу, а не только при открытии. Отмена — как у SubscribeGroupSelection.
+func (t *LxdRemoteTransport) SubscribeGroupsChanged(onChange func()) (cancel func(), err error) {
+	conn, err := t.streamConn()
+	if err != nil {
+		return nil, err
+	}
+	return SubscribeGroupsOn(conn, func(*daemonpb.Groups) { onChange() }), nil
+}
+
+// SubscribeGroupsOn держит стрим SubscribeGroups на готовом соединении и
+// отдаёт каждый кадр в onGroups. Общий для удалённой машины и своего демона
+// (core/backend_daemon.go): RPC один и тот же. Стрим переподписывается после
+// обрыва сам; единственный выход — вызов возвращённой отмены.
+func SubscribeGroupsOn(conn *grpc.ClientConn, onGroups func(*daemonpb.Groups)) (cancel func()) {
 	// Собственный контекст: стрим живёт, пока открыто окно, и не связан с
 	// дедлайном одиночного RPC.
 	ctx, cancelCtx := context.WithCancel(context.Background())
@@ -342,15 +361,23 @@ func (t *LxdRemoteTransport) SubscribeGroupSelection(group string, onSelected fu
 			if recvErr != nil {
 				return recvErr
 			}
-			for _, g := range groups.GetGroup() {
-				if g.GetTag() == group {
-					onSelected(g.GetSelected())
-					break
-				}
-			}
+			onGroups(groups)
 		}
 	}, nil)
-	return cancelCtx, nil
+	return cancelCtx
+}
+
+// SubscribeGroupSelectionOn — SubscribeGroupsOn, суженный до выбранного узла
+// одной группы.
+func SubscribeGroupSelectionOn(conn *grpc.ClientConn, group string, onSelected func(string)) (cancel func()) {
+	return SubscribeGroupsOn(conn, func(groups *daemonpb.Groups) {
+		for _, g := range groups.GetGroup() {
+			if g.GetTag() == group {
+				onSelected(g.GetSelected())
+				break
+			}
+		}
+	})
 }
 
 // ChainPositionInfo / ChainInfo — состояние цепочки удалённого ядра

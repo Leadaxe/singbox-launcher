@@ -986,6 +986,26 @@ func (t *daemonProxyTransport) GroupProxies(group string) ([]api.ProxyInfo, stri
 	return proxies, selected, nil
 }
 
+// SubscribeGroupSelection — подписка на выбранный узел группы у своего
+// демона; тот же стрим, что у удалённой машины.
+func (t *daemonProxyTransport) SubscribeGroupSelection(group string, onSelected func(string)) (cancel func(), err error) {
+	conn, err := t.b.grpcConn()
+	if err != nil {
+		return nil, err
+	}
+	return services.SubscribeGroupSelectionOn(conn, group, onSelected), nil
+}
+
+// SubscribeGroupsChanged — сигнал «группы или их задержки изменились» от
+// своего демона (см. LxdRemoteTransport.SubscribeGroupsChanged).
+func (t *daemonProxyTransport) SubscribeGroupsChanged(onChange func()) (cancel func(), err error) {
+	conn, err := t.b.grpcConn()
+	if err != nil {
+		return nil, err
+	}
+	return services.SubscribeGroupsOn(conn, func(*daemonpb.Groups) { onChange() }), nil
+}
+
 // SwitchProxy implements services.ProxyTransport через SelectOutbound.
 func (t *daemonProxyTransport) SwitchProxy(group, name string) error {
 	client, ctx, cancel, err := t.rpc()

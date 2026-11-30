@@ -275,6 +275,29 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 		}()
 	}
 
+	// Живое обновление: ядро сообщает о перевыборе узла и о новых задержках
+	// своих url-тестов — вкладки с узлами перечитываются по этому сигналу.
+	// Effective config сюда не входит: он от задержек не зависит, а
+	// перерисовка большого JSON сбивала бы прокрутку.
+	reloadLive := func() {
+		snap := collectCoreRuntimeSnapshot(ac, scope, transport, groups)
+		fyne.Do(func() {
+			renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
+			renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
+			runtimeNodes = snap.Nodes
+			nodesNote.SetText(locale.Tf("%d nodes. Delays are the core's own measurements (auto groups, by their test address), not the launcher's ping.", len(runtimeNodes)))
+			nodesList.Refresh()
+		})
+	}
+	if src, ok := transport.(groupsChangeSource); ok {
+		trigger, stop := newThrottled(coreDelaysRefreshMinGap, reloadLive)
+		if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
+			win.SetOnClosed(func() { cancel(); stop() })
+		} else {
+			stop()
+		}
+	}
+
 	win.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
 	win.Resize(fyne.NewSize(560, 480))
 	fynewidget.CenterOnScreen(win)

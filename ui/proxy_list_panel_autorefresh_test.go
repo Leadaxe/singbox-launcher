@@ -8,9 +8,9 @@ import (
 	"singbox-launcher/api"
 )
 
-// Происхождение задержки переживает обновление списка: цифра ядра остаётся
-// помеченной, свой пинг — нет, хотя машина в свежем ответе снова отдаёт
-// задержку группы с признаком ядра.
+// Происхождение задержки переживает обновление списка: свой пинг остаётся
+// своим, хотя машина в свежем ответе снова отдаёт задержку группы; цифра ядра
+// остаётся помеченной и обновляется свежей.
 func TestMergeKeepsDelayOrigin(t *testing.T) {
 	current := []api.ProxyInfo{
 		{Name: "own", Delay: 120},
@@ -28,7 +28,7 @@ func TestMergeKeepsDelayOrigin(t *testing.T) {
 
 	want := []api.ProxyInfo{
 		{Name: "own", Delay: 120},
-		{Name: "core", Delay: 90, DelayFromCore: true},
+		{Name: "core", Delay: 95, DelayFromCore: true},
 		{Name: "failed", Delay: -1},
 		{Name: "new", Delay: 55, DelayFromCore: true},
 	}

@@ -358,8 +358,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				for i := range proxies {
 					for _, old := range oldProxies {
 						if old.Name == proxies[i].Name {
-							proxies[i].Delay = old.Delay
-							proxies[i].DelayFromCore = old.DelayFromCore
+							keepOwnDelay(&proxies[i], old)
 							break
 						}
 					}
