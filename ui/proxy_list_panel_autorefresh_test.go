@@ -18,7 +18,7 @@ func TestMergeKeepsDelayOrigin(t *testing.T) {
 		{Name: "failed", Delay: -1},
 	}
 	fresh := []api.ProxyInfo{
-		{Name: "own", Delay: 300, DelayFromCore: true},
+		{Name: "own", Delay: 300, DelayFromCore: true, CoreDelay: 300},
 		{Name: "core", Delay: 95, DelayFromCore: true},
 		{Name: "failed", Delay: 40, DelayFromCore: true},
 		{Name: "new", Delay: 55, DelayFromCore: true},
@@ -27,7 +27,7 @@ func TestMergeKeepsDelayOrigin(t *testing.T) {
 	got := mergePreservingOrder(current, fresh)
 
 	want := []api.ProxyInfo{
-		{Name: "own", Delay: 120},
+		{Name: "own", Delay: 120, CoreDelay: 300},
 		{Name: "core", Delay: 95, DelayFromCore: true},
 		{Name: "failed", Delay: -1},
 		{Name: "new", Delay: 55, DelayFromCore: true},
@@ -36,7 +36,7 @@ func TestMergeKeepsDelayOrigin(t *testing.T) {
 		t.Fatalf("len = %d, want %d", len(got), len(want))
 	}
 	for i, w := range want {
-		if got[i].Name != w.Name || got[i].Delay != w.Delay || got[i].DelayFromCore != w.DelayFromCore {
+		if got[i].Name != w.Name || got[i].Delay != w.Delay || got[i].DelayFromCore != w.DelayFromCore || got[i].CoreDelay != w.CoreDelay {
 			t.Errorf("[%d] = {%s %d fromCore=%v}, want {%s %d fromCore=%v}",
 				i, got[i].Name, got[i].Delay, got[i].DelayFromCore, w.Name, w.Delay, w.DelayFromCore)
 		}

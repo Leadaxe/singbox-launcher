@@ -73,7 +73,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		l.Importance = widget.WarningImportance
 		body.Add(l)
 	} else {
-		body.Add(infoRow(locale.T("Last delay"), formatProxyDelay(proxy)))
+		body.Add(infoRow(locale.T("Last delay"), formatLastDelay(proxy)))
 	}
 
 	// Раздел «Уведомления» — ВНИЗУ окна, под всеми полями узла (дизайн
@@ -817,6 +817,34 @@ func prettyNodeJSON(raw map[string]interface{}) string {
 		return fmt.Sprintf("// %v\n%s", err, strings.Join(keys, "\n"))
 	}
 	return string(data)
+}
+
+// formatLastDelay — строка «Last delay» окна Info: свой пинг лаунчера, а
+// замер ядра — в скобках со знаком «~». Своего пинга нет — только замер ядра.
+func formatLastDelay(p api.ProxyInfo) string {
+	if p.DelayFromCore || p.Delay == 0 {
+		return formatProxyDelay(p)
+	}
+	if p.CoreDelay > 0 {
+		return formatDelay(p.Delay) + " (" + serversCoreDelayPrefix + formatDelay(p.CoreDelay) + ")"
+	}
+	return formatDelay(p.Delay)
+}
+
+// withOwnDelay подставляет строке, пришедшей из ядра, свой пинг лаунчера из
+// списка серверов области — чтобы окно Info, открытое из Core runtime,
+// показывало то же, что открытое из списка.
+func withOwnDelay(ac *core.AppController, scope services.ProxyScope, p api.ProxyInfo) api.ProxyInfo {
+	for _, own := range ac.ProxiesListIn(scope) {
+		if own.Name == p.Name {
+			if own.Delay != 0 && !own.DelayFromCore {
+				p.Delay = own.Delay
+				p.DelayFromCore = false
+			}
+			break
+		}
+	}
+	return p
 }
 
 // formatProxyDelay — formatDelay с пометкой происхождения: задержка, которую

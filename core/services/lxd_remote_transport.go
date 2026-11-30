@@ -254,6 +254,7 @@ func ProxyInfosFromGroups(groups *daemonpb.Groups, group string) (proxies []api.
 		}
 		// Задержка в ответе GetGroups — замер ядра, не пинг лаунчера.
 		info.DelayFromCore = info.Delay > 0
+		info.CoreDelay = info.Delay
 		if now := selectedByTag[item.GetTag()]; now != "" {
 			info.Now = now
 			info.NowDisplay = textnorm.NormalizeProxyDisplay(now)

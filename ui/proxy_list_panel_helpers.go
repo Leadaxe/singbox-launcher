@@ -121,6 +121,10 @@ func proxyClashTypeSkippedForShareExport(p api.ProxyInfo) bool {
 // Цифра ядра, наоборот, обновляется свежей: иначе «~N ms» застывала бы на
 // значении первого показа. Ядро замера не прислало — остаётся прежняя.
 func keepOwnDelay(updated *api.ProxyInfo, old api.ProxyInfo) {
+	// Замер ядра обновляется всегда; ядро его не прислало — остаётся прежний.
+	if updated.CoreDelay <= 0 {
+		updated.CoreDelay = old.CoreDelay
+	}
 	own := old.Delay != 0 && !old.DelayFromCore
 	if own || updated.Delay <= 0 {
 		updated.Delay = old.Delay

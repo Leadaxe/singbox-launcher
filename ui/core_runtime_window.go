@@ -212,7 +212,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			}
 			sub.Refresh()
 			right.Objects[0].(*widget.Label).SetText(formatProxyDelay(p))
-			right.Objects[1].(*widget.Button).OnTapped = func() { showNodeInfoWindow(ac, p, cfgPath, scope) }
+			right.Objects[1].(*widget.Button).OnTapped = func() { showNodeInfoWindow(ac, withOwnDelay(ac, scope, p), cfgPath, scope) }
 		},
 	)
 
@@ -418,7 +418,7 @@ func coreRuntimeNodeRowWithStatus(ac *core.AppController, p api.ProxyInfo, cfgPa
 	delay.Alignment = fyne.TextAlignTrailing
 
 	infoBtn := widget.NewButtonWithIcon("", theme.InfoIcon(), func() {
-		showNodeInfoWindow(ac, p, cfgPath, scope)
+		showNodeInfoWindow(ac, withOwnDelay(ac, scope, p), cfgPath, scope)
 	})
 	infoBtn.Importance = widget.LowImportance
 
