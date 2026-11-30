@@ -6698,21 +6698,6 @@
   "Keeps the selected node until its check fails, then takes the fastest.": {
     "value": "Держит выбранный узел, пока его проверка не провалится, потом берёт самый быстрый."
   },
-  "spread across a pool": {
-    "value": "распределять по пулу"
-  },
-  "balanced": {
-    "value": "по кругу"
-  },
-  "hold until it fails": {
-    "value": "держаться до отказа"
-  },
-  "held": {
-    "value": "удержание"
-  },
-  "How the paired auto group picks a node: the single fastest one, a rotating pool of the fastest, or the fastest at the moment of choice held until it fails (only that node is probed, others sleep; a manual group test re-probes everyone and re-picks the fastest).": {
-    "value": "Как парная автогруппа выбирает узел: один самый быстрый, ротация по пулу самых быстрых или самый быстрый на момент выбора с удержанием до отказа (пробуется только он, остальные спят; ручной тест группы меряет всех и перевыбирает самого быстрого)."
-  },
   "A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
     "value": "Настройки сертификата узла только что изменены из его окна Info, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
   },
