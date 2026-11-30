@@ -179,9 +179,6 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 	// показывает свой пинг лаунчера, когда он есть). widget.List, а не VBox:
 	// узлов бывают сотни.
 	var runtimeNodes []api.ProxyInfo
-	nodesNote := widget.NewLabel(locale.T("Loading…"))
-	nodesNote.Importance = widget.LowImportance
-	nodesNote.Wrapping = fyne.TextWrapWord
 	nodesList := widget.NewList(
 		func() int { return len(runtimeNodes) },
 		func() fyne.CanvasObject {
@@ -218,7 +215,6 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			right.Objects[1].(*widget.Button).OnTapped = func() { showNodeInfoWindow(ac, p, cfgPath, scope) }
 		},
 	)
-	nodesTab := container.NewBorder(nodesNote, nil, nil, nil, nodesList)
 
 	// SPEC 189: весь конфиг, как его исполняет ядро (GetEffectiveConfig,
 	// SPEC 165 ядра) — после перехвата цепочками, rewrite и выравнивания MTU.
@@ -233,7 +229,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 
 	tabs := container.NewAppTabs(
 		container.NewTabItem(locale.T("Directions"), components.WrapInScrollWithGutter(dirBox)),
-		container.NewTabItem(locale.T("Nodes"), nodesTab),
+		container.NewTabItem(locale.T("Nodes"), nodesList),
 		container.NewTabItem(locale.T("Endpoints"), components.WrapInScrollWithGutter(epBox)),
 		container.NewTabItem(locale.T("Effective config"), effTab),
 	)
@@ -259,7 +255,6 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 				renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
 				renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
 				runtimeNodes = snap.Nodes
-				nodesNote.SetText(locale.Tf("%d nodes. Delays are the core's own measurements (auto groups, by their test address), not the launcher's ping.", len(runtimeNodes)))
 				nodesList.Refresh()
 				if effErr != nil {
 					effText = ""
@@ -285,7 +280,6 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
 			renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
 			runtimeNodes = snap.Nodes
-			nodesNote.SetText(locale.Tf("%d nodes. Delays are the core's own measurements (auto groups, by their test address), not the launcher's ping.", len(runtimeNodes)))
 			nodesList.Refresh()
 		})
 	}
