@@ -1564,6 +1564,18 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   the stream lazily on first read, `stopOpenConnectStream` runs from `Close`).
   The UI addresses them through `core.OpenConnectTarget` (= `CoreTarget`), so
   Local and a machine take the same path; the cache is shared code.
+- **Network tab (SPEC 194).** The same cache carries the endpoint's
+  `TunnelInfo` (`services.OpenConnectTunnel`: server, flavor, transport,
+  addresses, DNS, MTU, connected-since). `ui/servers_node_openconnect_tab.go`
+  re-reads it once a second while the node Info window is open; it is not
+  part of the `changed` signal, so the Servers list does not redraw on it.
+- **Pinning the gateway certificate (SPEC 194).** `core/certpin` dials the
+  node's `server` from the launcher process (also for remote machines — the
+  core has no RPC for an arbitrary TLS dial) and returns
+  `pin-sha256:<base64 SHA-256 of the leaf SPKI>`. The node form shows it as a
+  field action (`ui/configurator/dialogs/node_form_action.go`: a table by
+  scheme and field key, filled from `node_form_certpin.go`), so the
+  registry-driven form stays free of scheme names.
 - **Unimplemented stops the stream.** A core built without `with_openconnect`
   (or an older daemon) answers `Unimplemented`; `MarkUnsupported` is set and
   the subscription ends for that backend/transport instead of resubscribing

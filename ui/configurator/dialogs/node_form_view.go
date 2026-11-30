@@ -57,6 +57,9 @@ type NodeForm struct {
 	// optionAdvisory — предупреждение выбранного варианта (Do not verify).
 	optionAdvisory map[string]*widget.Label
 
+	// scheme — схема формы: по ней ищутся действия полей (node_form_action.go).
+	scheme string
+
 	box      *fyne.Container
 	onChange func()
 	syncing  bool
@@ -83,6 +86,7 @@ func NewNodeForm(scheme string, opts wizardbusiness.NodeFormOptions, onChange fu
 		optionCells:    map[string][]fyne.CanvasObject{},
 		optionAdvisory: map[string]*widget.Label{},
 		onChange:       onChange,
+		scheme:         scheme,
 	}
 	classic := wizardbusiness.NodeFormClassicBackend()
 
@@ -228,6 +232,7 @@ func (o *NodeForm) addField(grid *fyne.Container, f *wizardbusiness.NodeFormFiel
 	if classicNote {
 		add(widget.NewLabel(""), hintLabel(locale.T(nodeFormClassicNoteText)))
 	}
+	cells = append(cells, o.addFieldAction(grid, f)...)
 	adv := warnLabel()
 	o.advisory[f.Key] = adv
 	spacer := widget.NewLabel("")
@@ -271,6 +276,7 @@ func (o *NodeForm) addChoice(grid *fyne.Container, c *wizardbusiness.NodeFormCho
 			grid.Add(hr)
 			cells = append(cells, hl, hr)
 		}
+		cells = append(cells, o.addFieldAction(grid, f)...)
 		o.optionCells[key] = cells
 		adv := warnLabel()
 		o.advisory[f.Key] = adv

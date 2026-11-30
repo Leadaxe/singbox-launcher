@@ -287,6 +287,11 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 	if node.Type == configtypes.SchemeTailscale && ac.TailscaleAvailable(core.TailscaleIn(scope)) {
 		networkTab = tailscaleNetworkTab(ac, win, proxy.Name, cfgPath, scope)
 	}
+	// OpenConnect: состояние подключения к шлюзу (SPEC 194 §3) — та же
+	// вкладка Network, где ядро отдаёт статус по gRPC (daemon, машина).
+	if node.Type == openConnectNodeType && ac.OpenConnectAvailable(core.CoreIn(scope)) {
+		networkTab = openConnectNetworkTab(ac, win, proxy.Name, scope)
+	}
 
 	// WG/AWG: состояние в ядре и выключатель. Секция сама решает, рисоваться
 	// ли, — по ответу ядра (addWireGuardSection).

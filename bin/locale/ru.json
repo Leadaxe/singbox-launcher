@@ -6631,5 +6631,53 @@
   },
   "The machine's core does not answer.": {
     "value": "Ядро машины не отвечает."
+  },
+  "Fetch from server": {
+    "value": "Получить с сервера"
+  },
+  "Fetching…": {
+    "value": "Получаю…"
+  },
+  "Enter the server address first.": {
+    "value": "Сначала укажите адрес сервера."
+  },
+  "Server not found.": {
+    "value": "Сервер не найден."
+  },
+  "Timed out.": {
+    "value": "Нет ответа вовремя."
+  },
+  "The server did not answer with TLS.": {
+    "value": "Сервер ответил не по TLS."
+  },
+  "Issued to": {
+    "value": "Кому выдан"
+  },
+  "Issued by": {
+    "value": "Кем выдан"
+  },
+  "Valid until": {
+    "value": "Действует до"
+  },
+  "Fingerprint": {
+    "value": "Отпечаток"
+  },
+  "Pin this certificate?": {
+    "value": "Закрепить этот сертификат?"
+  },
+  "Use": {
+    "value": "Использовать"
+  },
+  "State": {
+    "value": "Состояние"
+  },
+  "Connecting…": {
+    "value": "Подключение…"
+  },
+  "Connected": {
+    "value": "Подключено"
+  },
+  "Connected · since %s": {
+    "value": "Подключено · с %s"
   }
 }
