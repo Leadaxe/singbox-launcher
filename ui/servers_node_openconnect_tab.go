@@ -17,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/certpin"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/locale"
 )
@@ -44,6 +45,8 @@ func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, 
 	box := container.NewVBox()
 	target, bound := nodeWindowTarget(scope)
 	var last string
+	// fix — блок ошибки сертификата (SPEC 195); трогается только в UI-потоке.
+	var fix *ocCertFix
 	refresh := func() {
 		view := ocViewVPNOff
 		var st services.OpenConnectStatus
@@ -60,14 +63,27 @@ func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, 
 			}
 		}
 		rows := openConnectNetworkRows(st, time.Now())
-		key := fmt.Sprint(view, st.State, st.PendingChallengeID(), rows)
+		certErr := ""
+		if view == ocViewStatus && openConnectCertError(st) {
+			certErr = st.Error
+		}
+		key := fmt.Sprint(view, st.State, st.PendingChallengeID(), rows, certErr)
 		if key == last {
 			return
 		}
 		last = key
 		fyne.Do(func() {
+			switch {
+			case certErr == "":
+				fix = nil
+			case fix == nil || fix.errText != certErr:
+				fix = newOCCertFix(ac, win, target, scope, tag, certErr)
+			}
 			box.RemoveAll()
 			buildOpenConnectNetwork(ac, scope, box, tag, view, st, rows)
+			if fix != nil {
+				box.Add(fix.content)
+			}
 			box.Refresh()
 		})
 	}
@@ -108,6 +124,10 @@ func openConnectNetworkRows(st services.OpenConnectStatus, now time.Time) []ocRo
 		return rows
 	case st.State == services.OpenConnectStateError:
 		add(locale.T("State"), locale.T("Error"))
+		if openConnectCertError(st) {
+			// Причину и исходный текст несёт блок ошибки сертификата.
+			return rows
+		}
 		msg := st.Error
 		if strings.TrimSpace(msg) == "" {
 			msg = st.StateText
@@ -153,6 +173,11 @@ func openConnectNetworkRows(st services.OpenConnectStatus, now time.Time) []ocRo
 		add(locale.T("MTU"), fmt.Sprint(tn.MTU))
 	}
 	return rows
+}
+
+// openConnectCertError — ошибка узла — ошибка сертификата (SPEC 195 §1).
+func openConnectCertError(st services.OpenConnectStatus) bool {
+	return st.State == services.OpenConnectStateError && certpin.ClassifyText(st.Error) != certpin.ClassNone
 }
 
 // openConnectSince — время подключения: тот же день — часы, иначе дата.

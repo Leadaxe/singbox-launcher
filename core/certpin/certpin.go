@@ -162,9 +162,19 @@ func nameOf(cn, dn string) string {
 // Fetch подключается к server (поле `server` узла) и возвращает данные листа.
 // sni пустой — хост адреса (у IP SNI не шлётся, как в crypto/tls).
 func Fetch(ctx context.Context, server, sni string) (Info, error) {
+	certs, err := FetchChain(ctx, server, sni)
+	if err != nil {
+		return Info{}, err
+	}
+	return InfoOf(certs[0]), nil
+}
+
+// FetchChain — то же рукопожатие, но вся присланная сервером цепочка (лист
+// первым). Нужна разбору ошибки сертификата (SPEC 195 §1).
+func FetchChain(ctx context.Context, server, sni string) ([]*x509.Certificate, error) {
 	t, ok := ParseTarget(server)
 	if !ok {
-		return Info{}, &Error{Kind: KindNoAddress, Err: errors.New("no server address")}
+		return nil, &Error{Kind: KindNoAddress, Err: errors.New("no server address")}
 	}
 	name := strings.TrimSpace(sni)
 	if name == "" {
@@ -173,7 +183,7 @@ func Fetch(ctx context.Context, server, sni string) (Info, error) {
 	d := net.Dialer{Timeout: dialTimeout}
 	raw, err := d.DialContext(ctx, "tcp", t.Addr())
 	if err != nil {
-		return Info{}, classifyDial(err)
+		return nil, classifyDial(err)
 	}
 	defer raw.Close()
 
@@ -187,15 +197,15 @@ func Fetch(ctx context.Context, server, sni string) (Info, error) {
 	defer cancel()
 	if err := conn.HandshakeContext(hctx); err != nil {
 		if isTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
-			return Info{}, &Error{Kind: KindTimeout, Err: err}
+			return nil, &Error{Kind: KindTimeout, Err: err}
 		}
-		return Info{}, &Error{Kind: KindNotTLS, Err: err}
+		return nil, &Error{Kind: KindNotTLS, Err: err}
 	}
 	certs := conn.ConnectionState().PeerCertificates
 	if len(certs) == 0 {
-		return Info{}, &Error{Kind: KindNotTLS, Err: errors.New("server sent no certificate")}
+		return nil, &Error{Kind: KindNotTLS, Err: errors.New("server sent no certificate")}
 	}
-	return InfoOf(certs[0]), nil
+	return certs, nil
 }
 
 func classifyDial(err error) error {

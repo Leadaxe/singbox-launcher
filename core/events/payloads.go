@@ -40,6 +40,11 @@ const StateSourceDebugAPI = "debugapi"
 // свежие узлы своим Save.
 const StateSourceAutoUpdate = "auto-update"
 
+// StateSourceNodeFix — значение StateChangedPayload.Source, когда узел
+// поправила кнопка решения ошибки сертификата (SPEC 195 §4): открытый
+// Конфигуратор той же цели предлагает перечитать состояние.
+const StateSourceNodeFix = "node-fix"
+
 // ConfigBuiltPayload сопровождает Kind ConfigBuilt.
 type ConfigBuiltPayload struct {
 	// OK — true, если build + sing-box check прошли, файл записан.

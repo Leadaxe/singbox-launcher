@@ -6679,5 +6679,140 @@
   },
   "Connected · since %s": {
     "value": "Подключено · с %s"
+  },
+  "A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
+    "value": "Настройки сертификата узла только что изменены из его окна Info, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
+  },
+  "Applied. Waiting for the core…": {
+    "value": "Применено. Ждём ядро…"
+  },
+  "Applying…": {
+    "value": "Применяется…"
+  },
+  "Certificate chain incomplete": {
+    "value": "Неполная цепочка сертификатов"
+  },
+  "Certificate check failed": {
+    "value": "Ошибка проверки сертификата"
+  },
+  "Certificate expired": {
+    "value": "Сертификат истёк"
+  },
+  "Certificate from a private authority": {
+    "value": "Сертификат частного центра"
+  },
+  "Certificate name mismatch": {
+    "value": "Сертификат выдан на другое имя"
+  },
+  "Checked: it signed the server certificate and leads to a trusted root.": {
+    "value": "Проверено: он подписал сертификат сервера и ведёт к доверенному корню."
+  },
+  "Checking the server certificate…": {
+    "value": "Проверяем сертификат сервера…"
+  },
+  "Could not get the certificate from this computer: %s": {
+    "value": "Не удалось получить сертификат с этого компьютера: %s"
+  },
+  "Edit the node in the Configurator.": {
+    "value": "Измените узел в Конфигураторе."
+  },
+  "It is added to the node's trusted certificates. Certificate checks stay on and survive the server's certificate renewal.": {
+    "value": "Он добавится к доверенным сертификатам узла. Проверка сертификата остаётся включённой и переживёт перевыпуск сертификата сервера."
+  },
+  "Pin new certificate": {
+    "value": "Закрепить новый сертификат"
+  },
+  "Pin server certificate": {
+    "value": "Закрепить сертификат сервера"
+  },
+  "Root certificate missing on the core's machine": {
+    "value": "На машине ядра нет корневого сертификата"
+  },
+  "Self-signed certificate": {
+    "value": "Самоподписанный сертификат"
+  },
+  "Server certificate changed": {
+    "value": "Сертификат сервера сменился"
+  },
+  "Skip certificate verification?": {
+    "value": "Не проверять сертификат?"
+  },
+  "Skip verification": {
+    "value": "Не проверять"
+  },
+  "The certificate is issued by %s, which is not a public certificate authority.": {
+    "value": "Сертификат выдан центром %s, который не входит в число публичных."
+  },
+  "The certificate is issued for other names than the server address.": {
+    "value": "Сертификат выдан на другие имена, не на адрес сервера."
+  },
+  "The core does not trust the authority that issued the server certificate.": {
+    "value": "Ядро не доверяет центру, выдавшему сертификат сервера."
+  },
+  "The core rejected the server certificate.": {
+    "value": "Ядро отвергло сертификат сервера."
+  },
+  "The node comes from a subscription: ask the provider to fix the server certificate.": {
+    "value": "Узел пришёл из подписки: попросите провайдера исправить сертификат сервера."
+  },
+  "The node has no server address.": {
+    "value": "У узла нет адреса сервера."
+  },
+  "The node uses a CA file path: edit it in the Configurator.": {
+    "value": "У узла задан путь к файлу УЦ: измените его в Конфигураторе."
+  },
+  "The node will check the certificate against %s and send it as SNI.": {
+    "value": "Узел будет сверять сертификат с именем %s и отправлять его как SNI."
+  },
+  "The node will connect to whatever answers at this address, including an interceptor. Use only if you trust the network path.": {
+    "value": "Узел подключится к любому, кто ответит по этому адресу, в том числе к перехватчику. Только если вы доверяете сетевому пути."
+  },
+  "The pin stops matching when the server gets a new certificate; then pin it again.": {
+    "value": "Отпечаток перестанет совпадать, когда сервер получит новый сертификат; тогда закрепите его заново."
+  },
+  "The pinned fingerprint no longer matches: the server has a new certificate.": {
+    "value": "Закреплённый отпечаток больше не совпадает: у сервера новый сертификат."
+  },
+  "The server certificate is outside its validity period. This has to be fixed on the server.": {
+    "value": "Срок действия сертификата сервера истёк или ещё не начался. Исправлять это нужно на сервере."
+  },
+  "The server certificate is signed by itself, not by a certificate authority.": {
+    "value": "Сертификат сервера подписан им самим, а не центром сертификации."
+  },
+  "The server did not send the intermediate certificate (%s). Browsers fetch it themselves; the VPN core does not. The proper fix is on the server; on this side the node can trust the intermediate certificate explicitly.": {
+    "value": "Сервер не прислал промежуточный сертификат (%s). Браузеры докачивают его сами, VPN-ядро — нет. Правильно это исправляется на сервере; со своей стороны узел может доверять промежуточному сертификату явно."
+  },
+  "The server sends a complete chain and this computer trusts it, but the core's machine does not have the root certificate (%s).": {
+    "value": "Сервер присылает полную цепочку, и этот компьютер ей доверяет, но на машине ядра нет корневого сертификата (%s)."
+  },
+  "The server did not send the issuer certificate, and it could not be fetched: %s": {
+    "value": "Сервер не прислал сертификат издателя, и скачать его не удалось: %s"
+  },
+  "The server did not send the issuer certificate, and its certificate does not say where to get it.": {
+    "value": "Сервер не прислал сертификат издателя, и в его сертификате не указано, где его взять."
+  },
+  "Trust": {
+    "value": "Доверять"
+  },
+  "Trust %s": {
+    "value": "Доверять %s"
+  },
+  "Trust intermediate certificate": {
+    "value": "Доверять промежуточному сертификату"
+  },
+  "Trust root certificate": {
+    "value": "Доверять корневому сертификату"
+  },
+  "Trust this certificate?": {
+    "value": "Доверять этому сертификату?"
+  },
+  "Untrusted server certificate": {
+    "value": "Недоверенный сертификат сервера"
+  },
+  "Use name %s": {
+    "value": "Использовать имя %s"
+  },
+  "Use name %s?": {
+    "value": "Использовать имя %s?"
   }
 }
