@@ -6,4 +6,4 @@
 - [x] `core/events/payloads.go` — `StateSourceNodeFix`; `ui/configurator/configurator.go` — попап «перечитать» и на неё
 - [x] `ui/servers_openconnect_certfix.go` — блок ошибки и кнопки; `ui/servers_node_openconnect_tab.go` — встраивание; `ui/servers_openconnect_auth.go` — класс в строке узла
 - [x] `bin/locale/ru.json`, `docs/release_notes/upcoming.md`
-- [ ] Приёмка владельцем вживую (стенд — `🇮🇱 Forti Israel` на машине `home`)
+- [x] Приёмка владельцем вживую 30.11.2026: на `🇮🇱 Forti Israel` (машина `home`) кнопка сработала

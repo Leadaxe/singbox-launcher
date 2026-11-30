@@ -1576,6 +1576,17 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   field action (`ui/configurator/dialogs/node_form_action.go`: a table by
   scheme and field key, filled from `node_form_certpin.go`), so the
   registry-driven form stays free of scheme names.
+- **Certificate error fix (SPEC 195).** `certpin.ClassifyText` reads the
+  core's `error` text (unknown authority, expired, name, pin mismatch);
+  for unknown authority `certpin.FetchChain` + `certpin.Diagnose` look at the
+  chain the server sends to the launcher (missing issuer → fetched by AIA
+  and accepted only if it signed the leaf and the leaf then verifies; full
+  chain trusted here → root missing on the core's machine; self-signed;
+  private CA). The Network tab block (`ui/servers_openconnect_certfix.go`)
+  offers the fixes; `core/openconnect_certfix.go` edits `tls` of the node in
+  the target's state (own server or folder member; subscription nodes are
+  refused) and applies it: local — dirty markers and a restart; machine —
+  `MachineConfigRebuildFunc` + `RemoteRegistry.Deploy`, the auto-deploy path.
 - **Unimplemented stops the stream.** A core built without `with_openconnect`
   (or an older daemon) answers `Unimplemented`; `MarkUnsupported` is set and
   the subscription ends for that backend/transport instead of resubscribing
