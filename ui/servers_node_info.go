@@ -71,7 +71,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		l.Importance = widget.WarningImportance
 		body.Add(l)
 	} else {
-		body.Add(infoRow(locale.T("Last delay"), formatDelay(proxy.Delay)))
+		body.Add(infoRow(locale.T("Last delay"), formatProxyDelay(proxy)))
 	}
 
 	// Раздел «Уведомления» — ВНИЗУ окна, под всеми полями узла (дизайн
@@ -171,7 +171,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 				if !ok {
 					continue
 				}
-				lbl.SetText(formatDelay(list[i].Delay))
+				lbl.SetText(formatProxyDelay(list[i]))
 			}
 		}
 		applyMemberDelays(ac.ProxiesListIn(scope))
@@ -796,6 +796,15 @@ func prettyNodeJSON(raw map[string]interface{}) string {
 		return fmt.Sprintf("// %v\n%s", err, strings.Join(keys, "\n"))
 	}
 	return string(data)
+}
+
+// formatProxyDelay — formatDelay с пометкой происхождения: задержка, которую
+// намерило ядро, а не лаунчер, идёт со знаком «~», как в списке серверов.
+func formatProxyDelay(p api.ProxyInfo) string {
+	if p.DelayFromCore && p.Delay > 0 {
+		return serversCoreDelayPrefix + formatDelay(p.Delay)
+	}
+	return formatDelay(p.Delay)
 }
 
 // formatDelay человекочитаемо описывает последний замер.

@@ -267,7 +267,7 @@ const coreRuntimeTreeBranch = "└─ "
 // повисшим между ними. prefix — маркер слева (ветка у Направления, отступ у
 // Endpoint'а).
 func coreRuntimeNodeRow(ac *core.AppController, p api.ProxyInfo, cfgPath string, scope services.ProxyScope, prefix string) fyne.CanvasObject {
-	return coreRuntimeNodeRowWithStatus(ac, p, cfgPath, scope, prefix, formatDelay(p.Delay))
+	return coreRuntimeNodeRowWithStatus(ac, p, cfgPath, scope, prefix, formatProxyDelay(p))
 }
 
 // coreRuntimeNodeRowWithStatus — та же строка, но с ЯВНЫМ текстом колонки
