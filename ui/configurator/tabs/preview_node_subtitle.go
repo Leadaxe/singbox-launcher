@@ -181,13 +181,13 @@ func previewURLTestModeIconLabel(raw string, tolerance interface{}) (icon, mode 
 	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
 	case configtypes.GroupModeKindBalancer:
 		// «⭐» U+2B50 — см. servers_node_subtitle.go.
-		return "\U00002B50", locale.T("balanced")
+		return "\U00002B50", locale.T("balancer")
 	case configtypes.GroupModeKindHold:
 		// «📌» U+1F4CC — см. servers_node_subtitle.go.
-		return "\U0001F4CC", locale.T("held")
+		return "\U0001F4CC", locale.T("hold")
 	case configtypes.GroupModeKindOrdered:
 		// «🔢» U+1F522 — см. servers_node_subtitle.go.
-		return "\U0001F522", locale.T("in order")
+		return "\U0001F522", locale.T("failover")
 	case configtypes.GroupModeKindFastest:
 		return "\U0001F6A9", locale.T("fastest")
 	}

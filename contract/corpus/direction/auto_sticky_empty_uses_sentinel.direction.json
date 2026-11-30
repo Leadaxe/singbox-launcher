@@ -4,7 +4,7 @@
     {
       "tag": "vpn-1",
       "auto": {
-        "mode": "round_robin",
+        "mode": "balancer",
         "pool": 2,
         "sticky_hash": []
       }

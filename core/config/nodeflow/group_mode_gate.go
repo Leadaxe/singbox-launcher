@@ -59,8 +59,8 @@ func DowngradeGroupModeForCore(ob map[string]interface{}, version string) *Group
 		if mode != configtypes.CoreGroupModeBalancer {
 			return nil
 		}
-		ob["mode"] = configtypes.AutoModeRoundRobin
-		return &GroupModeDowngrade{Tag: tag, From: mode, To: configtypes.AutoModeRoundRobin}
+		ob["mode"] = configtypes.LegacyAutoModeRoundRobin
+		return &GroupModeDowngrade{Tag: tag, From: mode, To: configtypes.LegacyAutoModeRoundRobin}
 	}
 	if !groupModesNeedDowngrade(version) {
 		return nil
@@ -73,19 +73,19 @@ func DowngradeGroupModeForCore(ob map[string]interface{}, version string) *Group
 	switch {
 	case (mode == configtypes.CoreGroupModeFastest || mode == "") && holdUntilFailure:
 		d.From = configtypes.CoreGroupModeFastest + "+tolerance:false"
-		ob["mode"] = configtypes.AutoModeFailover
+		ob["mode"] = configtypes.LegacyAutoModeFailover
 		delete(ob, "tolerance")
-		d.To = configtypes.AutoModeFailover
+		d.To = configtypes.LegacyAutoModeFailover
 	case mode == configtypes.CoreGroupModeFastest:
 		delete(ob, "mode")
 		d.To = ""
 	case mode == configtypes.CoreGroupModeBalancer:
-		ob["mode"] = configtypes.AutoModeRoundRobin
-		d.To = configtypes.AutoModeRoundRobin
+		ob["mode"] = configtypes.LegacyAutoModeRoundRobin
+		d.To = configtypes.LegacyAutoModeRoundRobin
 	case mode == configtypes.CoreGroupModeFailover:
 		// По порядку старое ядро не умеет; его failover — «держать до
 		// отказа», ближайшее к резерву. Имя то же, смысл другой.
-		d.To = configtypes.AutoModeFailover
+		d.To = configtypes.LegacyAutoModeFailover
 		d.Lossy = true
 		return d
 	default:

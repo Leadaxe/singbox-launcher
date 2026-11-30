@@ -161,8 +161,8 @@ func TestRuleRefsLiftedIntoBody(t *testing.T) {
 	if err := json.Unmarshal(raw, &oldReader); err == nil {
 		t.Errorf("разбор v8 (meta.schema строкой) прочёл файл v9 без ошибки")
 	}
-	if disk.Meta.Version != state.SchemaVersionV9 {
-		t.Errorf("Save пишет meta.version %d, ожидалась %d", disk.Meta.Version, state.SchemaVersionV9)
+	if disk.Meta.Version != state.SchemaVersion {
+		t.Errorf("Save пишет meta.version %d, ожидалась %d", disk.Meta.Version, state.SchemaVersion)
 	}
 	for i, rec := range disk.Rules {
 		if _, ok := rec["refs"]; ok {
@@ -241,8 +241,8 @@ func TestRuleRefsLiftedIntoBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export10: %v", err)
 	}
-	if b.LxBackup != backup.FormatVersion11 {
-		t.Errorf("экспорт пишет lx_backup %d, ожидалось %d", b.LxBackup, backup.FormatVersion11)
+	if b.LxBackup != backup.FormatVersion12 {
+		t.Errorf("экспорт пишет lx_backup %d, ожидалось %d", b.LxBackup, backup.FormatVersion12)
 	}
 	data, err := json.Marshal(b)
 	if err != nil {

@@ -493,7 +493,7 @@ func corpusFormatAhead(raw []byte) bool {
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return false
 	}
-	return head.LxBackup > FormatVersion11
+	return head.LxBackup > FormatVersion12
 }
 
 // loadCorpusRecordVars читает фикстуру объявлений шаблона кейса

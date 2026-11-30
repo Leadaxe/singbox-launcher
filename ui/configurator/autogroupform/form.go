@@ -80,9 +80,10 @@ type Form struct {
 	StickyChecks       map[string]*widget.Check
 
 	balancerBlock *fyne.Container
-	// orderedHint — подсказка режима «по порядку» (SPEC 195): без неё не
-	// видно, что порядок узлов здесь и есть настройка.
-	orderedHint *widget.Label
+	// modeHint — как работает выбранный режим (SPEC 195): короткая строка
+	// под селектом, в колонке полей. Без неё «priority failover» не говорит,
+	// что порядок узлов и есть настройка, а «hold» — что пробуется один.
+	modeHint *widget.Label
 	// toleranceRow — ряд «Tolerance (ms)»: в режиме failover (ядро SPEC 116)
 	// допуск не действует — переключений «по скорости» нет, — и поле
 	// прячется, чтобы не обещать то, чего режим не делает.
@@ -113,11 +114,13 @@ func TextRow(text string, field fyne.CanvasObject) fyne.CanvasObject {
 func New(choices Choices) *Form {
 	f := &Form{choices: choices}
 
+	// Подписи и подсказки — решение владельца 30.11.2026, одинаковые с
+	// L×Box (SPEC 195).
 	f.ModeSelect = widget.NewSelect([]string{
 		locale.T("fastest node"),
-		locale.T("spread across a pool"),
-		locale.T("hold until it fails"),
-		locale.T("first alive, in order"),
+		locale.T("load balance pool"),
+		locale.T("hold until failure"),
+		locale.T("priority failover"),
 	}, nil)
 	f.ModeSelect.SetSelected(locale.T("fastest node"))
 
@@ -145,9 +148,10 @@ func New(choices Choices) *Form {
 		}
 	}
 
-	f.orderedHint = widget.NewLabel(locale.T("Order of nodes = preference; the last one is the reserve."))
-	f.orderedHint.Wrapping = fyne.TextWrapWord
-	f.orderedHint.Importance = widget.LowImportance
+	f.modeHint = widget.NewLabel("")
+	f.modeHint.Wrapping = fyne.TextWrapWord
+	f.modeHint.Importance = widget.LowImportance
+	f.modeHint.TextStyle = fyne.TextStyle{Italic: true}
 
 	f.balancerBlock = container.NewVBox(
 		TextRow("Pool size", f.PoolEntry),
@@ -167,7 +171,9 @@ func (f *Form) Content(hint fyne.CanvasObject, modeLabel fyne.CanvasObject) fyne
 		form.Add(hint)
 	}
 	form.Add(Row(modeLabel, f.ModeSelect))
-	form.Add(f.orderedHint)
+	// Подсказка — в колонке полей, под селектом: читается как пояснение к
+	// выбранному значению, а не как отдельная настройка.
+	form.Add(Row(widget.NewLabel(""), f.modeHint))
 	form.Add(TextRow("Interval", f.IntervalSelect))
 	f.toleranceRow = TextRow("Tolerance (ms)", f.ToleranceSelect)
 	form.Add(f.toleranceRow)
@@ -193,19 +199,15 @@ func (f *Form) Content(hint fyne.CanvasObject, modeLabel fyne.CanvasObject) fyne
 
 func (f *Form) syncBalancerVisible() {
 	mode := f.selectedMode()
-	if mode == configtypes.AutoModeRoundRobin {
+	f.modeHint.SetText(modeHintText(mode))
+	if mode == configtypes.AutoModeBalancer {
 		f.balancerBlock.Show()
 	} else {
 		f.balancerBlock.Hide()
 	}
-	if mode == configtypes.AutoModeOrdered {
-		f.orderedHint.Show()
-	} else {
-		f.orderedHint.Hide()
-	}
 	if f.toleranceRow != nil {
 		// Допуск ядро читает только в fastest без удержания (SPEC 195).
-		if mode == configtypes.AutoModeFailover || mode == configtypes.AutoModeOrdered {
+		if mode == configtypes.AutoModeHold || mode == configtypes.AutoModeFailover {
 			f.toleranceRow.Hide()
 		} else {
 			f.toleranceRow.Show()
@@ -213,32 +215,44 @@ func (f *Form) syncBalancerVisible() {
 	}
 }
 
-// selectedMode — режим по выбранной подписи селекта; пусто = least_test
+// selectedMode — режим по выбранной подписи селекта; пусто = fastest
 // (умолчание ядра, в состояние не пишется).
 func (f *Form) selectedMode() string {
 	switch f.ModeSelect.Selected {
-	case locale.T("spread across a pool"):
-		return configtypes.AutoModeRoundRobin
-	case locale.T("hold until it fails"):
+	case locale.T("load balance pool"):
+		return configtypes.AutoModeBalancer
+	case locale.T("hold until failure"):
+		return configtypes.AutoModeHold
+	case locale.T("priority failover"):
 		return configtypes.AutoModeFailover
-	case locale.T("first alive, in order"):
-		return configtypes.AutoModeOrdered
 	}
 	return ""
 }
 
-// modeLabel — подпись селекта по режиму; незнакомый или пустой режим —
-// least_test.
+// modeLabel — подпись селекта по режиму; незнакомый или пустой — fastest.
 func modeLabel(mode string) string {
-	switch mode {
-	case configtypes.AutoModeRoundRobin:
-		return locale.T("spread across a pool")
+	switch configtypes.NormalizeAutoMode(mode) {
+	case configtypes.AutoModeBalancer:
+		return locale.T("load balance pool")
+	case configtypes.AutoModeHold:
+		return locale.T("hold until failure")
 	case configtypes.AutoModeFailover:
-		return locale.T("hold until it fails")
-	case configtypes.AutoModeOrdered:
-		return locale.T("first alive, in order")
+		return locale.T("priority failover")
 	}
 	return locale.T("fastest node")
+}
+
+// modeHintText — как работает режим, одной-двумя фразами (EN, технично).
+func modeHintText(mode string) string {
+	switch mode {
+	case configtypes.AutoModeBalancer:
+		return locale.T("Connections are spread over a pool of the N lowest-delay nodes.")
+	case configtypes.AutoModeHold:
+		return locale.T("Keeps the selected node until it fails, then takes the fastest. Only the selected node is probed.")
+	case configtypes.AutoModeFailover:
+		return locale.T("First alive node in list order. Returns to a higher node once it recovers. Last = reserve.")
+	}
+	return locale.T("Lowest-delay node. Switches when another one is faster by more than the tolerance.")
 }
 
 // Load заполняет форму из Auto. nil очищает поля.
@@ -346,7 +360,7 @@ func (f *Form) Collect() *configtypes.DirectionAuto {
 		auto.Tolerance = parseTemplateInt(f.choices.Tolerance.LabelToValue[lbl])
 	}
 	auto.URL = strings.TrimSpace(f.URLEntry.Text)
-	if auto.Mode == configtypes.AutoModeRoundRobin {
+	if auto.Mode == configtypes.AutoModeBalancer {
 		if n, err := strconv.Atoi(strings.TrimSpace(f.PoolEntry.Text)); err == nil {
 			auto.Pool = n
 		}

@@ -292,7 +292,7 @@ func TestTwinRoundRobinEmitsBalancer(t *testing.T) {
 	pc := directionTestConfig(configtypes.Direction{
 		Tag: "vpn-1", Type: "selector",
 		Auto: &configtypes.DirectionAuto{
-			Mode: configtypes.AutoModeRoundRobin, Pool: 3, PoolTolerance: configtypes.NewTemplateInt(20),
+			Mode: configtypes.AutoModeBalancer, Pool: 3, PoolTolerance: configtypes.NewTemplateInt(20),
 			StickyHash: []string{"process"},
 		},
 	})
@@ -313,7 +313,7 @@ func TestTwinRoundRobinEmitsBalancer(t *testing.T) {
 	// least_test — ни mode, ни balancer.
 	pc2 := directionTestConfig(configtypes.Direction{
 		Tag: "vpn-2", Type: "selector",
-		Auto: &configtypes.DirectionAuto{Mode: configtypes.AutoModeLeastTest},
+		Auto: &configtypes.DirectionAuto{Mode: configtypes.AutoModeFastest},
 	})
 	twin2 := generateDirections(t, pc2, directionTestNodes("DE-1"), directionTestOptions())["vpn-2-auto"]
 	if _, has := twin2["mode"]; has {
@@ -329,7 +329,7 @@ func TestTwinRoundRobinEmitsBalancer(t *testing.T) {
 func TestTwinEmptyStickyHashUsesSentinel(t *testing.T) {
 	pc := directionTestConfig(configtypes.Direction{
 		Tag: "vpn-1", Type: "selector",
-		Auto: &configtypes.DirectionAuto{Mode: configtypes.AutoModeRoundRobin, Pool: 2},
+		Auto: &configtypes.DirectionAuto{Mode: configtypes.AutoModeBalancer, Pool: 2},
 	})
 	groups := generateDirections(t, pc, directionTestNodes("DE-1", "NL-1"), directionTestOptions())
 

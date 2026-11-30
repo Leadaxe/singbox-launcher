@@ -1879,9 +1879,6 @@
   "fastest node": {
     "value": "самый быстрый узел"
   },
-  "spread across a pool": {
-    "value": "распределять по пулу"
-  },
   "Invert: keep nodes that do NOT match": {
     "value": "Инверсия: оставить узлы, которые НЕ совпали"
   },
@@ -2295,9 +2292,6 @@
   },
   "Copy tag": {
     "value": "Копировать тег"
-  },
-  "balanced": {
-    "value": "по кругу"
   },
   "fastest": {
     "value": "быстрейший"
@@ -4883,24 +4877,6 @@
   "The node is not running in the core.": {
     "value": "Узел не запущен в ядре."
   },
-  "hold until it fails": {
-    "value": "держаться до отказа"
-  },
-  "held": {
-    "value": "удержание"
-  },
-  "How the paired auto group picks a node: the single fastest one, a rotating pool of the fastest, the fastest at the moment of choice held until it fails (only that node is probed), or the first node that answers in list order (the nodes above are re-checked and win back as soon as they answer).": {
-    "value": "Как парная автогруппа выбирает узел: один самый быстрый, ротация по пулу самых быстрых, самый быстрый на момент выбора с удержанием до отказа (пробуется только он) или первый ответивший по порядку списка (узлы выше перепроверяются и возвращают себе место, как только ответят)."
-  },
-  "first alive, in order": {
-    "value": "первый живой по порядку"
-  },
-  "Order of nodes = preference; the last one is the reserve.": {
-    "value": "Порядок узлов = предпочтение; последний — резерв."
-  },
-  "in order": {
-    "value": "по порядку"
-  },
   "Settings changed outside the Configurator": {
     "value": "Настройки изменены вне Конфигуратора"
   },
@@ -6688,5 +6664,38 @@
   },
   "Connected · since %s": {
     "value": "Подключено · с %s"
+  },
+  "How the paired auto group picks a node. The line under the mode says how the selected mode works.": {
+    "value": "Как парная автогруппа выбирает узел. Строка под режимом говорит, как работает выбранный."
+  },
+  "load balance pool": {
+    "value": "пул балансировки"
+  },
+  "hold until failure": {
+    "value": "держать до отказа"
+  },
+  "priority failover": {
+    "value": "приоритетный failover"
+  },
+  "Connections are spread over a pool of the N lowest-delay nodes.": {
+    "value": "Соединения распределяются по пулу из N узлов с наименьшей задержкой."
+  },
+  "Keeps the selected node until it fails, then takes the fastest. Only the selected node is probed.": {
+    "value": "Держит выбранный узел до отказа, потом берёт самый быстрый. Пробуется только выбранный узел."
+  },
+  "First alive node in list order. Returns to a higher node once it recovers. Last = reserve.": {
+    "value": "Первый живой узел по порядку списка. Возвращается на узел выше, как только он оживёт. Последний — резерв."
+  },
+  "Lowest-delay node. Switches when another one is faster by more than the tolerance.": {
+    "value": "Узел с наименьшей задержкой. Переключается, когда другой быстрее больше чем на допуск."
+  },
+  "balancer": {
+    "value": "balancer"
+  },
+  "hold": {
+    "value": "hold"
+  },
+  "failover": {
+    "value": "failover"
   }
 }

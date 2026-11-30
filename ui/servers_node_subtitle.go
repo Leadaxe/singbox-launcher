@@ -383,19 +383,19 @@ func urltestModeIconLabel(raw string, tolerance interface{}) (icon, mode string)
 		// схлопывался в неразличимое пятно. НЕ «⚡» U+26A1: не рисуется
 		// вовсе — узкий глиф режет баг прямоугольника в go-text/render,
 		// см. tailscalePathGlyphDirect в servers_node_info_tailscale.go.
-		return "\U00002B50", locale.T("balanced")
+		return "\U00002B50", locale.T("balancer")
 	case configtypes.GroupModeKindHold:
 		// Удержание: группа держится за выбранный узел до его отказа,
 		// пробуется только он.
 		//
 		// «📌» U+1F4CC — кнопка-булавка: «приколот к узлу».
-		return "\U0001F4CC", locale.T("held")
+		return "\U0001F4CC", locale.T("hold")
 	case configtypes.GroupModeKindOrdered:
-		// По порядку (ядро lx.40): первый живой узел списка, резерв
-		// последним. «🔢» U+1F522 — из Unicode 6, есть в цветном шрифте;
+		// priority failover (ядро lx.40): первый живой узел списка с
+		// возвратом наверх, резерв последним. «🔢» U+1F522 — из Unicode 6, есть в цветном шрифте;
 		// «🪜» (Unicode 13) там может не найтись. Глиф не проверялся в
 		// каталоге (вкладка 🔤).
-		return "\U0001F522", locale.T("in order")
+		return "\U0001F522", locale.T("failover")
 	case configtypes.GroupModeKindFastest:
 		// Умолчание urltest — один самый быстрый по замерам.
 		return "\U0001F6A9", locale.T("fastest")

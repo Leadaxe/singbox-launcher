@@ -7,7 +7,8 @@
         "🇩🇪 Frankfurt",
         "🇳🇱 Amsterdam"
       ],
-      "mode": "failover",
+      "mode": "fastest",
+      "tolerance": false,
       "interval": "15m"
     },
     {

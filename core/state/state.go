@@ -42,7 +42,7 @@ import (
 //     (дерево условий), `kind` выводится из дерева.
 //
 // Load принимает v2–v8 (с авто-миграцией); Save всегда пишет v9.
-const SchemaVersion = SchemaVersionV9
+const SchemaVersion = SchemaVersionV10
 
 // ── State ────────────────────────────────────────────────────────
 

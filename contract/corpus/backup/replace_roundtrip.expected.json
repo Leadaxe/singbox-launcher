@@ -9,7 +9,7 @@
     "Proton": {
       "mode": "both",
       "tag": "Proton",
-      "auto": { "mode": "least_test", "url": "https://example-9.com/generate_204", "interval": "15m", "tolerance": 50 }
+      "auto": { "url": "https://example-9.com/generate_204", "interval": "15m", "tolerance": 50 }
     },
     "https://example-1.com/sub-replace": { "mode": "manual", "tag": "Sub-pick" }
   },

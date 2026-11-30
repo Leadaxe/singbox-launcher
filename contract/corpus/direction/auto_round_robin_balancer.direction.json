@@ -1,10 +1,10 @@
 {
-  "_": "round_robin эмитит mode и balancer; least_test не пишет ни того, ни другого.",
+  "_": "balancer эмитит mode и balancer{}; fastest не пишет ни того, ни другого.",
   "directions": [
     {
       "tag": "vpn-1",
       "auto": {
-        "mode": "round_robin",
+        "mode": "balancer",
         "pool": 3,
         "pool_tolerance": 20,
         "sticky_hash": [

@@ -475,29 +475,34 @@ type Direction struct {
 	Updates []OutboundUpdate `json:"updates,omitempty"` // стек patches: preset patches в rule order + опц. USER patch (всегда последний)
 }
 
-// Режимы автовыбора в `DirectionAuto.Mode` (SPEC 088 + LxBox §208).
+// Режимы автовыбора в `DirectionAuto.Mode` (SPEC 195, контракт 1.1.190;
+// решение владельца 30.11.2026 — «как в ядре + hold»).
 //
-// Пусто эквивалентно AutoModeLeastTest: апстримный urltest, который пишется
-// в конфиг бит-в-бит без лишних ключей.
+// Пусто = AutoModeFastest (умолчание ядра; в состояние не пишется, mode в
+// конфиг не идёт — группа остаётся апстримным urltest).
+//   - fastest  — самый быстрый с допуском tolerance;
+//   - balancer — соединения по пулу из N лучших (`balancer{}`);
+//   - hold     — держать узел до отказа, потом самый быстрый; в конфиг —
+//     `"mode": "fastest", "tolerance": false`;
+//   - failover — первый живой по порядку списка с возвратом наверх
+//     (ядро lx.40, SPEC 168 форка).
 //
-// AutoModeFailover (ядро SPEC 116): держаться за выбранный узел до его
-// отказа. Выбор — самый быстрый на момент выбора, переезд — только по
-// отказу текущего. С ядра lx.40 (SPEC 168 форка) в конфиг пишется как
-// `"mode": "fastest", "tolerance": false`: имя `failover` ядро отдало
-// режиму «по порядку» (SPEC 195).
-//
-// AutoModeOrdered (SPEC 195, ядро SPEC 168): первый живой узел по порядку
-// списка, резерв последним; в конфиг — `"mode": "failover"`. Своё имя в
-// состоянии, а не `failover`: сохранённый `failover` значит «держать», и
-// переименование молча сменило бы смысл старых state и бэкапов.
-//
-// Имена состояния описывают выбор пользователя; имена режимов ядра
-// (fastest / balancer / failover) — только в config.json.
+// Прежние значения состояния (до state v10 / lx_backup 4) — LegacyAutoMode*:
+// least_test → fastest, round_robin → balancer, failover → hold
+// (MigrateLegacyAutoMode). Старый `failover` значил «держать», поэтому
+// читать его как новый нельзя — их различает версия формата.
 const (
-	AutoModeLeastTest  = "least_test"
-	AutoModeRoundRobin = "round_robin"
-	AutoModeFailover   = "failover"
-	AutoModeOrdered    = "ordered"
+	AutoModeFastest  = "fastest"
+	AutoModeBalancer = "balancer"
+	AutoModeHold     = "hold"
+	AutoModeFailover = "failover"
+)
+
+// Значения `auto.mode` старых форматов (state ≤ v9, lx_backup ≤ 3).
+const (
+	LegacyAutoModeLeastTest  = "least_test"
+	LegacyAutoModeRoundRobin = "round_robin"
+	LegacyAutoModeFailover   = "failover" // = hold
 )
 
 // Имена режимов urltest в config.json ядра с lx.40 (SPEC 168 форка).
@@ -507,13 +512,42 @@ const (
 	CoreGroupModeFailover = "failover"
 )
 
+// MigrateLegacyAutoMode — значение старого формата → новое. Пустое и
+// незнакомое возвращаются как есть.
+func MigrateLegacyAutoMode(mode string) string {
+	switch strings.TrimSpace(mode) {
+	case LegacyAutoModeLeastTest:
+		return ""
+	case LegacyAutoModeRoundRobin:
+		return AutoModeBalancer
+	case LegacyAutoModeFailover:
+		return AutoModeHold
+	}
+	return mode
+}
+
+// NormalizeAutoMode — значение нового формата к форме хранения: fastest
+// пишется отсутствием ключа. Однозначные старые имена (least_test,
+// round_robin) терпятся — у них нет второго смысла; `failover` остаётся
+// новым (по порядку).
+func NormalizeAutoMode(mode string) string {
+	switch m := strings.TrimSpace(mode); m {
+	case AutoModeFastest, LegacyAutoModeLeastTest:
+		return ""
+	case LegacyAutoModeRoundRobin:
+		return AutoModeBalancer
+	default:
+		return m
+	}
+}
+
 // DirectionAuto — параметры парной urltest-группы направления.
 //
 // Пустые поля означают «берём из шаблона» (`group_templates.auto.options`),
 // а не «ноль»: подстановка @urltest_* — задача движка шаблонов, и дублировать
 // её значениями по умолчанию здесь значило бы завести вторую реализацию.
 type DirectionAuto struct {
-	Mode        string `json:"mode,omitempty"` // "" | least_test | round_robin | failover | ordered
+	Mode        string `json:"mode,omitempty"` // "" (= fastest) | balancer | hold | failover
 	URL         string `json:"url,omitempty"`
 	Interval    string `json:"interval,omitempty"`
 	IdleTimeout string `json:"idle_timeout,omitempty"`
@@ -532,7 +566,7 @@ type DirectionAuto struct {
 	// шаблон.
 	InterruptExistConnections *bool `json:"interrupt_exist_connections,omitempty"`
 
-	// Поля пула (только Mode == round_robin, SPEC 088).
+	// Поля пула (только Mode == balancer, SPEC 088).
 	Pool int `json:"pool,omitempty"`
 	// Указатель, а не значение: `omitempty` на СТРУКТУРЕ Go не действует —
 	// опускаются только нулевые скаляры, — и пустой TemplateInt уезжал в
@@ -1235,12 +1269,12 @@ const (
 // Незнакомое имя возвращается как есть.
 func URLTestGroupModeKind(mode string, tolerance interface{}) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "", AutoModeLeastTest, CoreGroupModeFastest:
+	case "", LegacyAutoModeLeastTest, CoreGroupModeFastest:
 		if b, ok := tolerance.(bool); ok && !b {
 			return GroupModeKindHold
 		}
 		return GroupModeKindFastest
-	case AutoModeRoundRobin, CoreGroupModeBalancer:
+	case LegacyAutoModeRoundRobin, CoreGroupModeBalancer:
 		return GroupModeKindBalancer
 	case CoreGroupModeFailover:
 		return GroupModeKindOrdered

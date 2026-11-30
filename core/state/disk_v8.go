@@ -42,6 +42,22 @@ const SchemaVersionV8 = 8
 // v8, прочитала бы v9 молча и выпустила бы `refs` ядру.
 const SchemaVersionV9 = 9
 
+// SchemaVersionV10 — формат файла state.json, который пишет Save (SPEC 195,
+// контракт 1.1.190): `auto.mode` Направлений и свёрток — fastest (без ключа) |
+// balancer | hold | failover. До v10 значения были least_test | round_robin |
+// failover, и `failover` значил «держать до отказа»; теперь это hold, а
+// failover — первый живой по порядку. Различить их можно только по версии
+// файла — поэтому мажор. Остальная форма — как у v9.
+const SchemaVersionV10 = 10
+
+// SchemaNameV10 — имя схемы v10 (поле name объекта meta.schema).
+const SchemaNameV10 = "sources_v10"
+
+// SchemaMetaV10 — значение meta.schema файла v10 (см. SchemaMetaV9).
+func SchemaMetaV10() json.RawMessage {
+	return json.RawMessage(`{"name":"` + SchemaNameV10 + `","min_reader":` + strconv.Itoa(SchemaVersionV10) + `}`)
+}
+
 // SchemaNameV8 — внутренний идентификатор схемы v8 (хранится в meta.schema
 // строкой).
 const SchemaNameV8 = "sources_v8"

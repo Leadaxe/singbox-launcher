@@ -162,3 +162,38 @@ func moveFileRootDNSVars(dec *decodedFile, decls *state.RecordVarDecls) {
 	dec.Vars = vars
 	dec.Warnings = append(dec.Warnings, recordVarWarnings(drops)...)
 }
+
+// normalizeDecodedAutoModes приводит `auto.mode` Направлений и свёрток папок
+// файла к форме состояния v10 (SPEC 195). legacy — файл старше lx_backup 4
+// (и 0.x): прежние имена, `failover` = hold.
+func normalizeDecodedAutoModes(dec *decodedFile, legacy bool) {
+	if dec == nil {
+		return
+	}
+	fix := func(a *configtypes.DirectionAuto) {
+		if a == nil {
+			return
+		}
+		if legacy {
+			a.Mode = configtypes.MigrateLegacyAutoMode(a.Mode)
+		}
+		a.Mode = configtypes.NormalizeAutoMode(a.Mode)
+	}
+	for i := range dec.Directions {
+		fix(dec.Directions[i].Auto)
+	}
+	for i := range dec.Sources {
+		if r := dec.Sources[i].Src.Replace; r != nil {
+			fix(r.Strategy)
+		}
+		// Группы провайдера (kind:auto) несут тот же объект режима.
+		if g := dec.Sources[i].Src.Group; g != nil {
+			fix(&g.Strategy)
+		}
+		for j := range dec.Sources[i].Src.Nodes {
+			if g := dec.Sources[i].Src.Nodes[j].Group; g != nil {
+				fix(&g.Strategy)
+			}
+		}
+	}
+}

@@ -767,8 +767,10 @@ Key properties:
   `1.14.4-lx.40-rc.1` gets `least_test` (no `mode`), `round_robin` and the old
   `failover`, the ordered mode falling back to the old `failover` with a WARN.
   Unknown version — only `balancer` → `round_robin`, a name both cores load.
-  The state keeps its own names (`auto.mode`: `least_test`, `round_robin`,
-  `failover` = hold, `ordered`), mapped in `core/config/direction_twins.go`.
+  The state stores `auto.mode` as `fastest` (no key) | `balancer` | `hold` |
+  `failover` (state v10, `lx_backup: 4`; older files are translated on read —
+  their `failover` meant hold), mapped to the core form in
+  `core/config/direction_twins.go` (`hold` → `fastest` + `tolerance: false`).
 
 See [DATA_FLOW.md §3](DATA_FLOW.md) for the build flow with the SPEC 057/058 outbound
 `Ref`/`Updates` resolution detail.

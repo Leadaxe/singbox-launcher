@@ -29,21 +29,23 @@
 
 ## 2. Состояние и контракт (`auto.mode`)
 
-Сохранённые значения не переименовываются (решение владельца, вариант
-«+ordered»): `least_test` | `round_robin` | `failover` (= держать до отказа,
-как было) **+ новое `ordered`** — первый живой по порядку. Миграции нет:
-старые state, бэкапы и L×Box не меняют смысла. Имена в состоянии описывают
-выбор пользователя, имена ядра пишутся только в конфиг:
+Решение владельца 30.11.2026 (текстом): «прежние имена не использовать,
+сделать как в ядре + hold». Контракт 1.1.190 (заменяет форму 1.1.189 с
+`ordered`). Значения `auto.mode` Направлений, свёрток и групп `kind: auto`:
 
-| `auto.mode` | config.json (ядро ≥ lx.40) |
-|---|---|
-| нет / `least_test` | `mode` не пишется |
-| `round_robin` | `"mode": "balancer"`, `balancer{}`; `tolerance` снимается |
-| `failover` | `"mode": "fastest"`, `"tolerance": false` |
-| `ordered` | `"mode": "failover"`; `tolerance` снимается |
+| `auto.mode` | смысл | config.json (ядро ≥ lx.40) |
+|---|---|---|
+| нет ключа (`fastest`) | самый быстрый с допуском | `mode` не пишется |
+| `balancer` | пул из N лучших | `"mode": "balancer"`, `balancer{}`; `tolerance` снимается |
+| `hold` | держать до отказа, потом самый быстрый | `"mode": "fastest"`, `"tolerance": false` |
+| `failover` | первый живой по порядку, возврат наверх | `"mode": "failover"`; `tolerance` снимается |
 
-Контракт — бамп с правкой `direction.schema.json`, `backup-0.12.schema.json`,
-корпуса `direction/*` и параграфом в `TASKS_LXBOX.md`.
+Старый `failover` значил «держать» — различает версия формата:
+`state.json` v10 (v9 и ниже переводятся на чтении) и `lx_backup: 4`
+(1–3 переводятся): `least_test` → `fastest`, `round_robin` → `balancer`,
+`failover` → `hold`. Явный `fastest` хранится отсутствием ключа: форма
+Конфигуратора сравнивает себя с шаблонной базой. Схема и корпус —
+`contract/README.md` 1.1.190, `TASKS_LXBOX.md` §193.
 
 ## 3. Ядро исполнителя старше lx.40
 
@@ -61,15 +63,21 @@
 
 ## 4. Экран
 
-- Селект Mode формы автогруппы (Направление и «Группа» папки) — четвёртый
-  пункт **first alive, in order**; Tolerance и пул скрыты; подсказка под
-  селектом: «Order of nodes = preference; the last one is the reserve.»
-  Порядок — порядок узлов (в своей папке перетаскивается).
-- Подзаголовок группы (список серверов, превью): 🔢 **in order** (🪜 из
-  Unicode 13 в цветном шрифте Fyne может не найтись) для
-  `failover` нового ядра; `fastest`+`tolerance:false` и старый `failover` —
-  📌 held; `balancer`/`round_robin` — ⭐ balanced; `fastest`/`least_test` — 🚩.
-- Окно Info: строка Mode показывает те же подписи.
+Подписи (решение владельца, одинаковые с L×Box): **fastest node**,
+**load balance pool**, **hold until failure**, **priority failover**. Под
+селектом, в колонке полей, — строка курсивом о том, как работает выбранный
+режим (EN):
+
+- fastest node — «Lowest-delay node. Switches when another one is faster by more than the tolerance.»
+- load balance pool — «Connections are spread over a pool of the N lowest-delay nodes.»
+- hold until failure — «Keeps the selected node until it fails, then takes the fastest. Only the selected node is probed.»
+- priority failover — «First alive node in list order. Returns to a higher node once it recovers. Last = reserve.»
+
+Tolerance скрыт у hold и priority failover, пул — только у balancer.
+Подзаголовок группы (список серверов, превью): 🚩 fastest, ⭐ balancer,
+📌 hold, 🔢 failover — по телу группы, обе пары имён ядра. 🔢 вместо 🪜:
+Unicode 13 в цветном шрифте Fyne может не найтись. Окно Info: Selection
+mode — имя ядра, у hold — «fastest, tolerance: false».
 
 ## 5. Вне рамок и оговорки
 

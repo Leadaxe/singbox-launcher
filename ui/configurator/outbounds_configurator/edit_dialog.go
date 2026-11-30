@@ -345,7 +345,7 @@ func ShowEditDialog(
 	// нужна вкладке «Группа» свёрнутой подписки, и вторая её реализация
 	// разъехалась бы с этой на первой же правке.
 	autoModeLabel := ttwidget.NewLabel(locale.T("Auto-select mode"))
-	autoModeLabel.SetToolTip(locale.T("How the paired auto group picks a node: the single fastest one, a rotating pool of the fastest, the fastest at the moment of choice held until it fails (only that node is probed), or the first node that answers in list order (the nodes above are re-checked and win back as soon as they answer)."))
+	autoModeLabel.SetToolTip(locale.T("How the paired auto group picks a node. The line under the mode says how the selected mode works."))
 
 	autoForm := autogroupform.New(autogroupform.Choices{
 		Interval:  autogroupform.VarChoices{Labels: intervalLabels, LabelToValue: intervalLabelToValue},
