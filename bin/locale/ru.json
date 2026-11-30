@@ -5669,6 +5669,9 @@
   "host:port or full URL; port 443 if omitted": {
     "value": "хост:порт или полный URL; без порта — 443"
   },
+  "%d nodes. Delays are the core's own measurements (auto groups, by their test address), not the launcher's ping.": {
+    "value": "Узлов: %d. Задержки — замеры самого ядра (авто-группы, по их тестовому адресу), а не пинг лаунчера."
+  },
   "Nodes": {
     "value": "Узлы"
   },

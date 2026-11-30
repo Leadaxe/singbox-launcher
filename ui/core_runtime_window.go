@@ -65,6 +65,10 @@ type coreRuntimeEndpoint struct {
 type coreRuntimeSnapshot struct {
 	Directions []coreRuntimeDirection
 	Endpoints  []coreRuntimeEndpoint
+	// Nodes — все узлы, о которых ядро знает как об участниках групп (сами
+	// группы и служебные выходы не в счёт), с задержкой, которую намерило
+	// ЯДРО. Порядок — первого появления при обходе групп.
+	Nodes []api.ProxyInfo
 }
 
 // collectCoreRuntimeSnapshot опрашивает ядро и конфиг области scope.
@@ -80,13 +84,38 @@ func collectCoreRuntimeSnapshot(ac *core.AppController, scope services.ProxyScop
 	// Живые снимки по тегу: endpoint, состоящий в группе, получит отсюда пинг.
 	liveByTag := make(map[string]api.ProxyInfo)
 
+	nodes := wizardbusiness.LoadConfigNodes(effectiveNodeConfigPath(ac, scope))
+	// Вложенные группы (urltest внутри selector) в списке groups не значатся,
+	// а узлы лежат именно в них — их состав добирается отдельным обходом.
+	asked := make(map[string]bool, len(groups))
+	var nested []string
+	seenNode := make(map[string]bool)
+	collect := func(proxies []api.ProxyInfo) {
+		for _, p := range proxies {
+			liveByTag[p.Name] = p
+			cn := nodes.Lookup(p.Name)
+			switch {
+			case cn.IsGroup() || coreRuntimeIsGroupType(p.ClashType):
+				if !asked[p.Name] {
+					asked[p.Name] = true
+					nested = append(nested, p.Name)
+				}
+			case cn.IsService() || seenNode[p.Name]:
+			default:
+				seenNode[p.Name] = true
+				snap.Nodes = append(snap.Nodes, p)
+			}
+		}
+	}
+	for _, g := range groups {
+		asked[g] = true
+	}
+
 	for _, g := range groups {
 		proxies, now, err := transport.GroupProxies(g)
 		dir := coreRuntimeDirection{Group: g, Err: err}
 		if err == nil {
-			for _, p := range proxies {
-				liveByTag[p.Name] = p
-			}
+			collect(proxies)
 			if now != "" {
 				if p, ok := liveByTag[now]; ok {
 					dir.Active = p
@@ -99,8 +128,13 @@ func collectCoreRuntimeSnapshot(ac *core.AppController, scope services.ProxyScop
 		}
 		snap.Directions = append(snap.Directions, dir)
 	}
+	// nested растёт по ходу обхода: группа в группе в группе тоже дойдёт.
+	for i := 0; i < len(nested); i++ {
+		if proxies, _, err := transport.GroupProxies(nested[i]); err == nil {
+			collect(proxies)
+		}
+	}
 
-	nodes := wizardbusiness.LoadConfigNodes(effectiveNodeConfigPath(ac, scope))
 	for _, n := range nodes.Endpoints() {
 		ep := coreRuntimeEndpoint{Node: n}
 		if p, ok := liveByTag[n.Tag]; ok {
@@ -113,6 +147,17 @@ func collectCoreRuntimeSnapshot(ac *core.AppController, scope services.ProxyScop
 		return snap.Endpoints[i].Node.Tag < snap.Endpoints[j].Node.Tag
 	})
 	return snap
+}
+
+// coreRuntimeIsGroupType — тип строки из ядра говорит «это группа». Нужен
+// рядом с проверкой по конфигу: у удалённой машины локального конфига может
+// не быть, и Lookup тогда ничего не находит.
+func coreRuntimeIsGroupType(clashType string) bool {
+	switch strings.ToLower(clashType) {
+	case "selector", "urltest", "fallback":
+		return true
+	}
+	return false
 }
 
 // showCoreRuntimeWindow открывает окно. Опрос идёт в фоне; окно показывается
@@ -130,6 +175,51 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 	dirBox := container.NewVBox(widget.NewLabel(locale.T("Loading…")))
 	epBox := container.NewVBox(widget.NewLabel(locale.T("Loading…")))
 
+	// Вкладка Nodes: задержки узлов, как их намерило ядро (вкладка Servers
+	// показывает свой пинг лаунчера, когда он есть). widget.List, а не VBox:
+	// узлов бывают сотни.
+	var runtimeNodes []api.ProxyInfo
+	nodesNote := widget.NewLabel(locale.T("Loading…"))
+	nodesNote.Importance = widget.LowImportance
+	nodesNote.Wrapping = fyne.TextWrapWord
+	nodesList := widget.NewList(
+		func() int { return len(runtimeNodes) },
+		func() fyne.CanvasObject {
+			name := canvas.NewText("", theme.Color(theme.ColorNameForeground))
+			name.TextSize = serversNameTextSize
+			name.TextStyle.Bold = true
+			sub := canvas.NewText("", theme.Color(theme.ColorNamePlaceHolder))
+			sub.TextSize = serversSubtitleTextSize
+			title := container.New(tightVBoxLayout{gap: serversTitleSubtitleGap}, name, sub)
+			delay := widget.NewLabel("")
+			delay.Alignment = fyne.TextAlignTrailing
+			infoBtn := widget.NewButtonWithIcon("", theme.InfoIcon(), nil)
+			infoBtn.Importance = widget.LowImportance
+			return container.NewBorder(nil, nil, nil, container.NewCenter(container.NewHBox(delay, infoBtn)), title)
+		},
+		func(id widget.ListItemID, o fyne.CanvasObject) {
+			if id < 0 || id >= len(runtimeNodes) {
+				return
+			}
+			p := runtimeNodes[id]
+			row := o.(*fyne.Container)
+			title := row.Objects[0].(*fyne.Container)
+			right := row.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container)
+			name := title.Objects[0].(*canvas.Text)
+			sub := title.Objects[1].(*canvas.Text)
+			name.Text = p.DisplayOrName()
+			name.Refresh()
+			sub.Text = ""
+			if node := wizardbusiness.LoadConfigNodes(cfgPath).Lookup(p.Name); node != nil {
+				sub.Text = strings.Join(node.SubtitleParts(), "·")
+			}
+			sub.Refresh()
+			right.Objects[0].(*widget.Label).SetText(formatProxyDelay(p))
+			right.Objects[1].(*widget.Button).OnTapped = func() { showNodeInfoWindow(ac, p, cfgPath, scope) }
+		},
+	)
+	nodesTab := container.NewBorder(nodesNote, nil, nil, nil, nodesList)
+
 	// SPEC 189: весь конфиг, как его исполняет ядро (GetEffectiveConfig,
 	// SPEC 165 ядра) — после перехвата цепочками, rewrite и выравнивания MTU.
 	// Ядро не отдаёт (classic, ядро старше rc2) — вкладка говорит об этом.
@@ -143,6 +233,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 
 	tabs := container.NewAppTabs(
 		container.NewTabItem(locale.T("Directions"), components.WrapInScrollWithGutter(dirBox)),
+		container.NewTabItem(locale.T("Nodes"), nodesTab),
 		container.NewTabItem(locale.T("Endpoints"), components.WrapInScrollWithGutter(epBox)),
 		container.NewTabItem(locale.T("Effective config"), effTab),
 	)
@@ -167,6 +258,9 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			fyne.Do(func() {
 				renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
 				renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
+				runtimeNodes = snap.Nodes
+				nodesNote.SetText(locale.Tf("%d nodes. Delays are the core's own measurements (auto groups, by their test address), not the launcher's ping.", len(runtimeNodes)))
+				nodesList.Refresh()
 				if effErr != nil {
 					effText = ""
 					effView.SetText("")
