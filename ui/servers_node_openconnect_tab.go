@@ -193,7 +193,14 @@ func buildOpenConnectNetwork(ac *core.AppController, scope services.ProxyScope, 
 		box.Add(container.NewBorder(nil, nil, nil, NewCopyButton("Copy", func() (string, bool) { return value, true }), row))
 	}
 	if st.PendingChallengeID() != "" {
-		b := widget.NewButton(locale.T("Sign in"), func() { ShowOpenConnectChallengeFor(ac, scope, tag) })
+		b := widget.NewButton(locale.T("Sign in"), func() {
+			ShowOpenConnectChallengeFor(ac, scope, tag)
+			// Диалог входа живёт на главном окне — поднять его над окном Info.
+			if ac.UIService != nil && ac.UIService.MainWindow != nil {
+				ac.UIService.MainWindow.Show()
+				ac.UIService.MainWindow.RequestFocus()
+			}
+		})
 		b.Importance = widget.HighImportance
 		box.Add(container.NewHBox(b))
 	}

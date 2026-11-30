@@ -79,10 +79,10 @@ IPv4, IPv6, DNS}` из `OpenConnectTunnelInfo` (nil — ядро старее и
 | Условие | Вид |
 |---|---|
 | ядро цели не работает | `Start VPN to see the network.` |
-| стрим ещё не дал кадра | `Waiting for the core…` |
+| стрим ещё не дал кадра | индикатор загрузки |
 | узла нет в снимке | `The node is not in the running config.` |
 | `connected` | строки ниже |
-| `auth-pending` или висит челлендж | `State: Waiting for sign-in`, текст ядра, кнопка `Sign in` (открывает тот же диалог входа) |
+| `auth-pending` или висит челлендж | `State: Waiting for sign-in`, текст ядра, кнопка `Sign in` (тот же диалог входа на главном окне, окно поднимается) |
 | `connecting` | `State: Connecting…` |
 | `error` | `State: Error`, строка `Error` — текст ядра |
 | иное слово ядра | `State:` — `StateText`, иначе слово |
