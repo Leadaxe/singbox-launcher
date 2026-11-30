@@ -6677,17 +6677,8 @@
   "priority failover": {
     "value": "приоритетный failover"
   },
-  "Connections are spread over a pool of the N lowest-delay nodes.": {
-    "value": "Соединения распределяются по пулу из N узлов с наименьшей задержкой."
-  },
-  "Keeps the selected node until it fails, then takes the fastest. Only the selected node is probed.": {
-    "value": "Держит выбранный узел до отказа, потом берёт самый быстрый. Пробуется только выбранный узел."
-  },
   "First alive node in list order. Returns to a higher node once it recovers. Last = reserve.": {
     "value": "Первый живой узел по порядку списка. Возвращается на узел выше, как только он оживёт. Последний — резерв."
-  },
-  "Lowest-delay node. Switches when another one is faster by more than the tolerance.": {
-    "value": "Узел с наименьшей задержкой. Переключается, когда другой быстрее больше чем на допуск."
   },
   "balancer": {
     "value": "balancer"
@@ -6697,5 +6688,14 @@
   },
   "failover": {
     "value": "failover"
+  },
+  "Lowest URL-test delay. Switches when another node is faster by more than tolerance.": {
+    "value": "Наименьшая задержка URL-теста. Переключается, когда другой узел быстрее больше чем на допуск."
+  },
+  "Connections spread over a pool of the N best nodes.": {
+    "value": "Соединения распределяются по пулу из N лучших узлов."
+  },
+  "Keeps the selected node until its check fails, then takes the fastest.": {
+    "value": "Держит выбранный узел, пока его проверка не провалится, потом берёт самый быстрый."
   }
 }

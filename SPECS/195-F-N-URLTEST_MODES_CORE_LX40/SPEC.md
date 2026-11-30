@@ -68,9 +68,9 @@
 селектом, в колонке полей, — строка курсивом о том, как работает выбранный
 режим (EN):
 
-- fastest node — «Lowest-delay node. Switches when another one is faster by more than the tolerance.»
-- load balance pool — «Connections are spread over a pool of the N lowest-delay nodes.»
-- hold until failure — «Keeps the selected node until it fails, then takes the fastest. Only the selected node is probed.»
+- fastest node — «Lowest URL-test delay. Switches when another node is faster by more than tolerance.»
+- load balance pool — «Connections spread over a pool of the N best nodes.»
+- hold until failure — «Keeps the selected node until its check fails, then takes the fastest.»
 - priority failover — «First alive node in list order. Returns to a higher node once it recovers. Last = reserve.»
 
 Tolerance скрыт у hold и priority failover, пул — только у balancer.

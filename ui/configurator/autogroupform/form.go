@@ -246,13 +246,13 @@ func modeLabel(mode string) string {
 func modeHintText(mode string) string {
 	switch mode {
 	case configtypes.AutoModeBalancer:
-		return locale.T("Connections are spread over a pool of the N lowest-delay nodes.")
+		return locale.T("Connections spread over a pool of the N best nodes.")
 	case configtypes.AutoModeHold:
-		return locale.T("Keeps the selected node until it fails, then takes the fastest. Only the selected node is probed.")
+		return locale.T("Keeps the selected node until its check fails, then takes the fastest.")
 	case configtypes.AutoModeFailover:
 		return locale.T("First alive node in list order. Returns to a higher node once it recovers. Last = reserve.")
 	}
-	return locale.T("Lowest-delay node. Switches when another one is faster by more than the tolerance.")
+	return locale.T("Lowest URL-test delay. Switches when another node is faster by more than tolerance.")
 }
 
 // Load заполняет форму из Auto. nil очищает поля.
