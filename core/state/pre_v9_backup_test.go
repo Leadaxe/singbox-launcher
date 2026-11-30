@@ -47,8 +47,8 @@ func TestStateV9FirstSaveKeepsPreviousFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, meta, _ := sniffSchemaVersion(cur); meta != SchemaVersionV9 {
-		t.Fatalf("state.json not rewritten as v9: meta.version=%d", meta)
+	if _, meta, _ := sniffSchemaVersion(cur); meta != SchemaVersion {
+		t.Fatalf("state.json not rewritten in the current schema: meta.version=%d", meta)
 	}
 
 	// Повторное сохранение копию не трогает.
