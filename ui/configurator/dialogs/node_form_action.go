@@ -45,12 +45,12 @@ func registerNodeFormFieldAction(scheme, key string, a NodeFormFieldAction) {
 	nodeFormFieldActions[scheme][key] = a
 }
 
-// addFieldAction добавляет под полем строки кнопки и ошибки, если у поля
-// есть действие; возвращает ячейки (видимость — вместе с полем).
-func (o *NodeForm) addFieldAction(grid *fyne.Container, f *wizardbusiness.NodeFormField) []fyne.CanvasObject {
+// withFieldAction — контрол поля с кнопкой действия справа (одной строкой),
+// если у поля есть действие; иначе ctl как есть и nil.
+func (o *NodeForm) withFieldAction(f *wizardbusiness.NodeFormField, ctl fyne.CanvasObject) (fyne.CanvasObject, *NodeFormActionHost) {
 	a, ok := nodeFormFieldActions[o.scheme][f.Key]
 	if !ok {
-		return nil
+		return ctl, nil
 	}
 	h := &NodeFormActionHost{form: o, key: f.Key, action: a}
 	h.btn = widget.NewButtonWithIcon(a.Label(), theme.DownloadIcon(), func() { a.Run(h) })
@@ -58,16 +58,19 @@ func (o *NodeForm) addFieldAction(grid *fyne.Container, f *wizardbusiness.NodeFo
 	h.errl.Wrapping = fyne.TextWrapWord
 	h.errl.Importance = widget.DangerImportance
 	h.errl.Hide()
-	l1, l2 := widget.NewLabel(""), widget.NewLabel("")
-	l2.Hide()                       // как у строк advisory: левая ячейка пустая и скрытая
-	row := container.NewHBox(h.btn) // кнопка по ширине подписи, не во всю колонку
-	grid.Add(l1)
-	grid.Add(row)
-	grid.Add(l2)
+	return container.NewBorder(nil, nil, nil, h.btn, ctl), h
+}
+
+// addErrorRow — строка ошибки действия под полем; прячется сама по тексту.
+// nil-приёмник — у поля нет действия.
+func (h *NodeFormActionHost) addErrorRow(grid *fyne.Container) {
+	if h == nil {
+		return
+	}
+	spacer := widget.NewLabel("")
+	spacer.Hide() // как у строк advisory: левая ячейка пустая и скрытая
+	grid.Add(spacer)
 	grid.Add(h.errl)
-	// Строка ошибки прячется сама по тексту; в ячейки поля идёт только
-	// кнопка, иначе refresh показал бы пустую строку.
-	return []fyne.CanvasObject{l1, row}
 }
 
 // FieldText — текст поля формы по ключу (путь тела).
