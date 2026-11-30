@@ -84,9 +84,9 @@ type Form struct {
 	// под селектом, в колонке полей. Без неё «priority failover» не говорит,
 	// что порядок узлов и есть настройка, а «hold» — что пробуется один.
 	modeHint *widget.Label
-	// toleranceRow — ряд «Tolerance (ms)»: в режиме failover (ядро SPEC 116)
-	// допуск не действует — переключений «по скорости» нет, — и поле
-	// прячется, чтобы не обещать то, чего режим не делает.
+	// toleranceRow — ряд «Tolerance (ms)»: допуск действует только в fastest;
+	// в остальных режимах поле прячется (значение хранится), чтобы не обещать
+	// то, чего режим не делает. Так же в L×Box.
 	toleranceRow fyne.CanvasObject
 	choices      Choices
 
@@ -207,10 +207,10 @@ func (f *Form) syncBalancerVisible() {
 	}
 	if f.toleranceRow != nil {
 		// Допуск ядро читает только в fastest без удержания (SPEC 195).
-		if mode == configtypes.AutoModeHold || mode == configtypes.AutoModeFailover {
-			f.toleranceRow.Hide()
-		} else {
+		if mode == "" {
 			f.toleranceRow.Show()
+		} else {
+			f.toleranceRow.Hide()
 		}
 	}
 }
