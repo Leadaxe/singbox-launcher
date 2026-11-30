@@ -299,7 +299,7 @@ func TestTwinRoundRobinEmitsBalancer(t *testing.T) {
 	groups := generateDirections(t, pc, directionTestNodes("DE-1", "NL-1"), directionTestOptions())
 
 	twin := groups["vpn-1-auto"]
-	if twin["mode"] != configtypes.AutoModeRoundRobin {
+	if twin["mode"] != configtypes.CoreGroupModeBalancer {
 		t.Fatalf("режим не записан: %v", twin["mode"])
 	}
 	bal, ok := twin["balancer"].(map[string]interface{})

@@ -262,7 +262,9 @@ func logGroupModeDowngrades(done []nodeflow.GroupModeDowngrade, version string) 
 		if to == "" {
 			to = "least_test"
 		}
-		debuglog.InfoLog("Build gate: group %q mode %s written as %s for core %s", d.Tag, d.From, to, version)
+		if version != "" {
+			debuglog.InfoLog("Build gate: group %q mode %s written as %s for core %s", d.Tag, d.From, to, version)
+		}
 	}
 }
 

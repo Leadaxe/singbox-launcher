@@ -31,8 +31,8 @@ type GroupModeDowngrade struct {
 }
 
 // groupModesNeedDowngrade — ядро версии version не знает новых имён.
-// Пустая версия — не понижаем: не деградируем по догадке (та же политика,
-// что у гейта ключей по min_core).
+// Пустая версия — полного понижения нет: не деградируем по догадке (та же
+// политика, что у гейта ключей по min_core); см. unknownCoreSafeMode.
 func groupModesNeedDowngrade(version string) bool {
 	version = strings.TrimSpace(version)
 	return version != "" && compareCoreVersions(version, GroupModesMinCore) < 0
@@ -40,8 +40,14 @@ func groupModesNeedDowngrade(version string) bool {
 
 // DowngradeGroupModeForCore переписывает режим одной группы urltest под ядро
 // версии version. ob правится на месте; nil — правок нет.
+//
+// Версия неизвестна (машина без паспорта, ядро ещё не установлено): balancer
+// пишется round_robin — это имя грузят и старое ядро, и lx.40 (с
+// предупреждением), а balancer старое ядро отвергло бы вместе со всем
+// конфигом. У «держать до отказа» и «по порядку» общей записи нет — они
+// остаются в форме lx.40.
 func DowngradeGroupModeForCore(ob map[string]interface{}, version string) *GroupModeDowngrade {
-	if ob == nil || !groupModesNeedDowngrade(version) {
+	if ob == nil {
 		return nil
 	}
 	if t, _ := ob["type"].(string); t != "urltest" {
@@ -49,6 +55,16 @@ func DowngradeGroupModeForCore(ob map[string]interface{}, version string) *Group
 	}
 	mode, _ := ob["mode"].(string)
 	tag, _ := ob["tag"].(string)
+	if strings.TrimSpace(version) == "" {
+		if mode != configtypes.CoreGroupModeBalancer {
+			return nil
+		}
+		ob["mode"] = configtypes.AutoModeRoundRobin
+		return &GroupModeDowngrade{Tag: tag, From: mode, To: configtypes.AutoModeRoundRobin}
+	}
+	if !groupModesNeedDowngrade(version) {
+		return nil
+	}
 	holdUntilFailure := false
 	if b, ok := ob["tolerance"].(bool); ok && !b {
 		holdUntilFailure = true
@@ -82,7 +98,8 @@ func DowngradeGroupModeForCore(ob map[string]interface{}, version string) *Group
 // Непонятые и нетронутые тела возвращаются байт-в-байт; nil в ответе —
 // правок нет и исходный срез годен как есть.
 func DowngradeGroupModesRaw(outbounds []json.RawMessage, version string) ([]json.RawMessage, []GroupModeDowngrade) {
-	if !groupModesNeedDowngrade(version) || len(outbounds) == 0 {
+	version = strings.TrimSpace(version)
+	if len(outbounds) == 0 || (version != "" && !groupModesNeedDowngrade(version)) {
 		return nil, nil
 	}
 	var out []json.RawMessage
