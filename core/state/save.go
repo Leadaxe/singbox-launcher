@@ -38,8 +38,8 @@ func (s *State) Save(path string) error {
 	// SPEC 117 (W4): обратного синка legacy → canonical больше нет. Save
 	// сериализует ТОЛЬКО canonical (s.Sources/s.Directions/...); s.ParserConfig
 	// — read-only Load-проекция, Save её не читает. Все мутации обязаны идти
-	// в canonical-поля. SPEC 188: единственный формат записи — v9.
-	s.Version = SchemaVersionV9
+	// в canonical-поля. SPEC 195: единственный формат записи — v10.
+	s.Version = SchemaVersionV10
 
 	// SPEC 058-R-N: backup перед первым перезаписыванием когда outbounds
 	// содержат referenced entries (post-migration shape). Gate idempotent
@@ -144,8 +144,8 @@ func (s *State) MarshalV8() ([]byte, error) {
 func (s *State) marshalDisk() ([]byte, error) {
 	out := diskStateV8{
 		Meta: MetaSection{
-			Version:   SchemaVersionV9,
-			Schema:    SchemaMetaV9(),
+			Version:   SchemaVersionV10,
+			Schema:    SchemaMetaV10(),
 			Comment:   s.Comment,
 			CreatedAt: s.CreatedAt.Format(time.RFC3339),
 			UpdatedAt: s.UpdatedAt.Format(time.RFC3339),
@@ -211,9 +211,9 @@ func keepPreV9File(path string) (string, error) {
 	}
 	var suffix string
 	switch {
-	case meta >= SchemaVersionV9:
+	case meta >= SchemaVersionV10:
 		return "", nil
-	case meta == SchemaVersionV8 || meta == SchemaVersionV7:
+	case meta == SchemaVersionV9 || meta == SchemaVersionV8 || meta == SchemaVersionV7:
 		suffix = fmt.Sprintf(".v%d.bak", meta)
 	case meta >= 2 && meta <= 6 || (meta == 0 && top >= 2 && top <= 4):
 		suffix = legacyBackupSuffix

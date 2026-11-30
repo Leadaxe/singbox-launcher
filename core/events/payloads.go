@@ -41,7 +41,7 @@ const StateSourceDebugAPI = "debugapi"
 const StateSourceAutoUpdate = "auto-update"
 
 // StateSourceNodeFix — значение StateChangedPayload.Source, когда узел
-// поправила кнопка решения ошибки сертификата (SPEC 195 §4): открытый
+// поправила кнопка решения ошибки сертификата (SPEC 196 §4): открытый
 // Конфигуратор той же цели предлагает перечитать состояние.
 const StateSourceNodeFix = "node-fix"
 

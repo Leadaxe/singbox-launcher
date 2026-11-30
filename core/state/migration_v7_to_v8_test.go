@@ -410,7 +410,7 @@ func TestV8FileIsNotReadAsV7(t *testing.T) {
 func v8FileFromFixture(t *testing.T, fixture []byte) []byte {
 	t.Helper()
 	swaps := []struct{ v9, v8 string }{
-		{"\"version\": 9,\n    \"schema\": {\n      \"name\": \"sources_v9\",\n      \"min_reader\": 9\n    },",
+		{"\"version\": 10,\n    \"schema\": {\n      \"name\": \"sources_v10\",\n      \"min_reader\": 10\n    },",
 			"\"version\": 8,\n    \"schema\": \"sources_v8\","},
 		{"\"num\": 1010,\n      \"body\": {\n        \"refs\": [\n          \"https://example.invalid/a.srs\",\n          \"https://example.invalid/b.srs\"\n        ],\n        \"action\": \"reject\"",
 			"\"num\": 1010,\n      \"refs\": [\n        \"https://example.invalid/a.srs\",\n        \"https://example.invalid/b.srs\"\n      ],\n      \"body\": {\n        \"action\": \"reject\""},

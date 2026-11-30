@@ -249,6 +249,25 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 // ключей конфига не применяется.
 var CoreVersionForTarget func(target template.TargetSpec) string
 
+// logGroupModeDowngrades — WARN о группах, понижённых под старое ядро
+// (SPEC 195). Режим «по порядку» без аналога назван отдельно.
+func logGroupModeDowngrades(done []nodeflow.GroupModeDowngrade, version string) {
+	for _, d := range done {
+		if d.Lossy {
+			debuglog.WarnLog("Build gate: group %q — mode %q (first alive in order) needs core %s+; core %s holds the node until it fails instead",
+				d.Tag, d.From, nodeflow.GroupModesMinCore, version)
+			continue
+		}
+		to := d.To
+		if to == "" {
+			to = "least_test"
+		}
+		if version != "" {
+			debuglog.InfoLog("Build gate: group %q mode %s written as %s for core %s", d.Tag, d.From, to, version)
+		}
+	}
+}
+
 // gateConfigForTargetCore снимает ключи конфига вне тел узлов, которых ядро
 // цели не знает (registry/core_config.json): иначе ядро отвергает конфиг
 // целиком («unknown field»). Карта шаблона не правится — гейт работает на
@@ -478,6 +497,19 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 				c := *cache
 				c.Outbounds = transformed
 				cache = &c
+			}
+		}
+		// SPEC 195: ядро цели старше lx.40 не знает новых имён режимов
+		// urltest — группы пишутся старыми (удалённая машина на старом ядре).
+		if cache != nil && CoreVersionForTarget != nil {
+			version := CoreVersionForTarget(ctx.Target)
+			if lowered, done := nodeflow.DowngradeGroupModesRaw(cache.Outbounds, version); len(done) > 0 {
+				logGroupModeDowngrades(done, version)
+				if lowered != nil {
+					c := *cache
+					c.Outbounds = lowered
+					cache = &c
+				}
 			}
 		}
 		// SPEC 129 Н10: `domain_resolver` узла на DNS-сервер, выпавший второй

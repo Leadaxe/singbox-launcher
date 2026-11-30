@@ -80,6 +80,10 @@ type Form struct {
 	StickyChecks       map[string]*widget.Check
 
 	balancerBlock *fyne.Container
+	// modeHint — как работает выбранный режим (SPEC 195): короткая строка
+	// под селектом, в колонке полей. Без неё «priority failover» не говорит,
+	// что порядок узлов и есть настройка, а «hold» — что пробуется один.
+	modeHint *widget.Label
 	// toleranceRow — ряд «Tolerance (ms)»: в режиме failover (ядро SPEC 116)
 	// допуск не действует — переключений «по скорости» нет, — и поле
 	// прячется, чтобы не обещать то, чего режим не делает.
@@ -110,10 +114,13 @@ func TextRow(text string, field fyne.CanvasObject) fyne.CanvasObject {
 func New(choices Choices) *Form {
 	f := &Form{choices: choices}
 
+	// Подписи и подсказки — решение владельца 30.11.2026, одинаковые с
+	// L×Box (SPEC 195).
 	f.ModeSelect = widget.NewSelect([]string{
 		locale.T("fastest node"),
-		locale.T("spread across a pool"),
-		locale.T("hold until it fails"),
+		locale.T("load balance pool"),
+		locale.T("hold until failure"),
+		locale.T("priority failover"),
 	}, nil)
 	f.ModeSelect.SetSelected(locale.T("fastest node"))
 
@@ -141,6 +148,11 @@ func New(choices Choices) *Form {
 		}
 	}
 
+	f.modeHint = widget.NewLabel("")
+	f.modeHint.Wrapping = fyne.TextWrapWord
+	f.modeHint.Importance = widget.LowImportance
+	f.modeHint.TextStyle = fyne.TextStyle{Italic: true}
+
 	f.balancerBlock = container.NewVBox(
 		TextRow("Pool size", f.PoolEntry),
 		TextRow("Pool tolerance (ms)", f.PoolToleranceEntry),
@@ -159,6 +171,9 @@ func (f *Form) Content(hint fyne.CanvasObject, modeLabel fyne.CanvasObject) fyne
 		form.Add(hint)
 	}
 	form.Add(Row(modeLabel, f.ModeSelect))
+	// Подсказка — в колонке полей, под селектом: читается как пояснение к
+	// выбранному значению, а не как отдельная настройка.
+	form.Add(Row(widget.NewLabel(""), f.modeHint))
 	form.Add(TextRow("Interval", f.IntervalSelect))
 	f.toleranceRow = TextRow("Tolerance (ms)", f.ToleranceSelect)
 	form.Add(f.toleranceRow)
@@ -184,13 +199,15 @@ func (f *Form) Content(hint fyne.CanvasObject, modeLabel fyne.CanvasObject) fyne
 
 func (f *Form) syncBalancerVisible() {
 	mode := f.selectedMode()
-	if mode == configtypes.AutoModeRoundRobin {
+	f.modeHint.SetText(modeHintText(mode))
+	if mode == configtypes.AutoModeBalancer {
 		f.balancerBlock.Show()
 	} else {
 		f.balancerBlock.Hide()
 	}
 	if f.toleranceRow != nil {
-		if mode == configtypes.AutoModeFailover {
+		// Допуск ядро читает только в fastest без удержания (SPEC 195).
+		if mode == configtypes.AutoModeHold || mode == configtypes.AutoModeFailover {
 			f.toleranceRow.Hide()
 		} else {
 			f.toleranceRow.Show()
@@ -198,28 +215,44 @@ func (f *Form) syncBalancerVisible() {
 	}
 }
 
-// selectedMode — режим по выбранной подписи селекта; пусто = least_test
+// selectedMode — режим по выбранной подписи селекта; пусто = fastest
 // (умолчание ядра, в состояние не пишется).
 func (f *Form) selectedMode() string {
 	switch f.ModeSelect.Selected {
-	case locale.T("spread across a pool"):
-		return configtypes.AutoModeRoundRobin
-	case locale.T("hold until it fails"):
+	case locale.T("load balance pool"):
+		return configtypes.AutoModeBalancer
+	case locale.T("hold until failure"):
+		return configtypes.AutoModeHold
+	case locale.T("priority failover"):
 		return configtypes.AutoModeFailover
 	}
 	return ""
 }
 
-// modeLabel — подпись селекта по режиму; незнакомый или пустой режим —
-// least_test.
+// modeLabel — подпись селекта по режиму; незнакомый или пустой — fastest.
 func modeLabel(mode string) string {
-	switch mode {
-	case configtypes.AutoModeRoundRobin:
-		return locale.T("spread across a pool")
+	switch configtypes.NormalizeAutoMode(mode) {
+	case configtypes.AutoModeBalancer:
+		return locale.T("load balance pool")
+	case configtypes.AutoModeHold:
+		return locale.T("hold until failure")
 	case configtypes.AutoModeFailover:
-		return locale.T("hold until it fails")
+		return locale.T("priority failover")
 	}
 	return locale.T("fastest node")
+}
+
+// modeHintText — как работает режим, одной-двумя фразами (EN, технично).
+func modeHintText(mode string) string {
+	switch mode {
+	case configtypes.AutoModeBalancer:
+		return locale.T("Connections spread over a pool of the N best nodes.")
+	case configtypes.AutoModeHold:
+		return locale.T("Keeps the selected node until its check fails, then takes the fastest.")
+	case configtypes.AutoModeFailover:
+		return locale.T("First alive node in list order. Returns to a higher node once it recovers. Last = reserve.")
+	}
+	return locale.T("Lowest URL-test delay. Switches when another node is faster by more than tolerance.")
 }
 
 // Load заполняет форму из Auto. nil очищает поля.
@@ -327,7 +360,7 @@ func (f *Form) Collect() *configtypes.DirectionAuto {
 		auto.Tolerance = parseTemplateInt(f.choices.Tolerance.LabelToValue[lbl])
 	}
 	auto.URL = strings.TrimSpace(f.URLEntry.Text)
-	if auto.Mode == configtypes.AutoModeRoundRobin {
+	if auto.Mode == configtypes.AutoModeBalancer {
 		if n, err := strconv.Atoi(strings.TrimSpace(f.PoolEntry.Text)); err == nil {
 			auto.Pool = n
 		}

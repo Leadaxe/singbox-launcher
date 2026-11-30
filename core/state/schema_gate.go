@@ -26,7 +26,7 @@ import (
 )
 
 // SchemaMajor — мажор схемы состояния этой сборки.
-const SchemaMajor = SchemaVersionV9
+const SchemaMajor = SchemaVersionV10
 
 // ErrSchemaFileMissing — файла состояния нет. Отдельная ошибка: «нечего
 // сверять» и «версии разошлись» — разные ответы вызывающему.

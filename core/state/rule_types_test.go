@@ -479,13 +479,13 @@ func TestSchemaConstants(t *testing.T) {
 	if SchemaNameV7 != "sources_v7" {
 		t.Errorf("SchemaNameV7 mismatch: %q", SchemaNameV7)
 	}
-	if SchemaVersionV8 != 8 || SchemaVersionV9 != 9 || SchemaVersion != SchemaVersionV9 {
-		t.Errorf("SchemaVersion should be v9 (SPEC 188), got %d", SchemaVersion)
+	if SchemaVersionV8 != 8 || SchemaVersionV9 != 9 || SchemaVersionV10 != 10 || SchemaVersion != SchemaVersionV10 {
+		t.Errorf("SchemaVersion should be v10 (SPEC 195), got %d", SchemaVersion)
 	}
 	if SchemaNameV8 != "sources_v8" {
 		t.Errorf("SchemaNameV8 mismatch: %q", SchemaNameV8)
 	}
-	if SchemaMajor != SchemaVersionV9 {
+	if SchemaMajor != SchemaVersionV10 {
 		t.Errorf("SchemaMajor must follow the write format, got %d", SchemaMajor)
 	}
 }

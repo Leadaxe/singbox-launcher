@@ -1,5 +1,5 @@
 // File servers_openconnect_certfix.go — блок ошибки сертификата во вкладке
-// Network узла OpenConnect (SPEC 195 §2–§3): класс ошибки, причина,
+// Network узла OpenConnect (SPEC 196 §2–§3): класс ошибки, причина,
 // сертификат и кнопки решения. Сертификат снимается рукопожатием из
 // процесса лаунчера (certpin.FetchChain, как Fetch from server SPEC 194).
 // Адрес сервера и сертификаты в журнал не пишутся.
@@ -213,7 +213,7 @@ func wrapText(text string) *widget.Label {
 	return l
 }
 
-// addButtons — кнопки класса (SPEC 195 §3) и строка итога под ними.
+// addButtons — кнопки класса (SPEC 196 §3) и строка итога под ними.
 func (f *ocCertFix) addButtons(d certpin.Diagnosis) {
 	status := wrapText("")
 	status.Hide()

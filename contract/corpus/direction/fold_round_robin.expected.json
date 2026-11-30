@@ -8,7 +8,7 @@
           "domain"
         ]
       },
-      "mode": "round_robin",
+      "mode": "balancer",
       "outbounds": [
         "AL:tokyo",
         "AL:osaka",

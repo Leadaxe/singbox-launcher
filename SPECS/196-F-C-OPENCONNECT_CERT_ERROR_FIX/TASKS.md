@@ -1,4 +1,4 @@
-# SPEC 195 — задачи
+# SPEC 196 — задачи
 
 - [x] `core/certpin/certpin.go` — `FetchChain` (вся цепочка), `Fetch` поверх неё
 - [x] `core/certpin/diagnose.go` — `ClassifyText`, `Diagnose`, `FetchIssuer` (AIA), `PEMLines`, `Names`; тест `TestDiagnoseChainClasses`

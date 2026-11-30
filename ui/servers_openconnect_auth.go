@@ -490,7 +490,7 @@ func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag 
 		return locale.T("Waiting for sign-in"), pending
 	case st.State == services.OpenConnectStateError:
 		// Ошибка сертификата — коротким классом, а не обрезком текста ядра
-		// (SPEC 195 §2): суть стоит в конце длинной строки.
+		// (SPEC 196 §2): суть стоит в конце длинной строки.
 		if title := openConnectCertErrorTitle(certpin.ClassifyText(st.Error)); title != "" {
 			return title, false
 		}

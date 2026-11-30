@@ -85,7 +85,7 @@ func TestDirectionRoundTrip(t *testing.T) {
 		AddOutbounds:     []string{"vpn-1", "direct-out", "block-out"},
 		Options:          map[string]interface{}{"interrupt_exist_connections": false},
 		Auto: &configtypes.DirectionAuto{
-			Mode: configtypes.AutoModeRoundRobin, URL: "http://cp.example/generate_204",
+			Mode: configtypes.AutoModeBalancer, URL: "http://cp.example/generate_204",
 			Interval: "15m", Tolerance: configtypes.NewTemplateInt(50), Pool: 3, PoolTolerance: configtypes.NewTemplateInt(20),
 			StickyHash:                []string{"process"},
 			InterruptExistConnections: &interrupt,
@@ -119,7 +119,7 @@ func TestDirectionRoundTrip(t *testing.T) {
 	if got.Enabled == nil || *got.Enabled {
 		t.Fatalf("выключение не перенесено: %v", got.Enabled)
 	}
-	if got.Auto == nil || got.Auto.Mode != configtypes.AutoModeRoundRobin || got.Auto.Pool != 3 {
+	if got.Auto == nil || got.Auto.Mode != configtypes.AutoModeBalancer || got.Auto.Pool != 3 {
 		t.Fatalf("автовыбор потерян: %+v", got.Auto)
 	}
 

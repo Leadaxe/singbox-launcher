@@ -1,0 +1,21 @@
+{
+  "_": "hold (держать до отказа, контракт 1.1.190) эмитится как mode fastest + tolerance false; заданный у Направления tolerance заменяется на false.",
+  "directions": [
+    {
+      "tag": "vpn-1",
+      "auto": {
+        "mode": "hold",
+        "tolerance": 50,
+        "interval": "15m"
+      }
+    }
+  ],
+  "node_tags": [
+    "🇩🇪 Frankfurt",
+    "🇳🇱 Amsterdam"
+  ],
+  "magic": {
+    "direct": "direct-out",
+    "block": "block-out"
+  }
+}

@@ -760,6 +760,17 @@ Key properties:
   for the target's core (`build.CoreVersionForTarget` — installed core for Local,
   the machine's cached passport version for a remote) and before the daemon apply
   for the service core (`config.GateConfigJSONForCore`). Unknown version — no gate.
+  The same two points rewrite `urltest` group modes for the executing core
+  (`nodeflow.DowngradeGroupModesRaw`, SPEC 195): the config carries the lx.40
+  names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until
+  it fails" = `fastest` + `tolerance: false`); a core older than
+  `1.14.4-lx.40-rc.1` gets `least_test` (no `mode`), `round_robin` and the old
+  `failover`, the ordered mode falling back to the old `failover` with a WARN.
+  Unknown version — only `balancer` → `round_robin`, a name both cores load.
+  The state stores `auto.mode` as `fastest` (no key) | `balancer` | `hold` |
+  `failover` (state v10, `lx_backup: 4`; older files are translated on read —
+  their `failover` meant hold), mapped to the core form in
+  `core/config/direction_twins.go` (`hold` → `fastest` + `tolerance: false`).
 
 See [DATA_FLOW.md §3](DATA_FLOW.md) for the build flow with the SPEC 057/058 outbound
 `Ref`/`Updates` resolution detail.
@@ -1576,7 +1587,7 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   field action (`ui/configurator/dialogs/node_form_action.go`: a table by
   scheme and field key, filled from `node_form_certpin.go`), so the
   registry-driven form stays free of scheme names.
-- **Certificate error fix (SPEC 195).** `certpin.ClassifyText` reads the
+- **Certificate error fix (SPEC 196).** `certpin.ClassifyText` reads the
   core's `error` text (unknown authority, expired, name, pin mismatch);
   for unknown authority `certpin.FetchChain` + `certpin.Diagnose` look at the
   chain the server sends to the launcher (missing issuer → fetched by AIA

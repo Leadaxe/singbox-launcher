@@ -45,7 +45,7 @@ func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, 
 	box := container.NewVBox()
 	target, bound := nodeWindowTarget(scope)
 	var last string
-	// fix — блок ошибки сертификата (SPEC 195); трогается только в UI-потоке.
+	// fix — блок ошибки сертификата (SPEC 196); трогается только в UI-потоке.
 	var fix *ocCertFix
 	refresh := func() {
 		view := ocViewVPNOff
@@ -175,7 +175,7 @@ func openConnectNetworkRows(st services.OpenConnectStatus, now time.Time) []ocRo
 	return rows
 }
 
-// openConnectCertError — ошибка узла — ошибка сертификата (SPEC 195 §1).
+// openConnectCertError — ошибка узла — ошибка сертификата (SPEC 196 §1).
 func openConnectCertError(st services.OpenConnectStatus) bool {
 	return st.State == services.OpenConnectStateError && certpin.ClassifyText(st.Error) != certpin.ClassNone
 }

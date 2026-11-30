@@ -10806,3 +10806,34 @@ UI лаунчера: галка «Block HTTPS/SVCB records (no ECH)» в DNS-в�
 Ложный `type_invalid` у голого адреса в `ip`/`ipv6` masque (дамп LxBox 2.26.0: `Field ipv6 removed: wrong type … (not applied)`). Ядро достраивает `/32`/`/128` само; у полей теперь `normalize: cidr_prefix`, как у wireguard `address`. Кода у вас не нужно — `cidr_prefix` в `body.fields` уже исполняется. Кейсы `corpus/body/singbox/masque_bare_ip_addresses`, `corpus/authored/soft_masque_bare_ipv6_kept`.
 
 Задачи вам: синк 1.1.188.
+
+## 192. Контракт 1.1.189 — режимы авто-группы под ядро lx.40 (30.11.2026) — ЗАМЕНЁН §193
+
+Ядро `v1.14.4-lx.40` (SPEC 168 форка) переименовало режимы `urltest` (`least_test` → `fastest`, `round_robin` → `balancer`) и отдало имя `failover` режиму «первый живой по порядку `outbounds`»; прежнее «держать до отказа» = `"mode": "fastest", "tolerance": false`. Решение владельца 30.11.2026: **сохранённые значения `auto.mode` не переименовываются** — `least_test` | `round_robin` | `failover` (= держать до отказа, как было) **+ новое `ordered`**. Миграции нет, старые state и бэкапы смысла не меняют. Имена ядра пишутся только в конфиг:
+
+| `auto.mode` | config.json (ядро ≥ lx.40) |
+|---|---|
+| нет / `least_test` | `mode` не пишется |
+| `round_robin` | `"mode": "balancer"` + `balancer{}`; `tolerance` не пишется |
+| `failover` | `"mode": "fastest"`, `"tolerance": false` |
+| `ordered` | `"mode": "failover"`; `tolerance` не пишется |
+
+Схемы `direction`/`backup` (enum + описание), `registry/protocols/group.json` (`mode.values` + `impl`). Корпус: `direction/auto_failover_mode`, `auto_round_robin_balancer`, `auto_sticky_empty_uses_sentinel`, `fold_round_robin` — ожидания на новых именах; новый `direction/auto_ordered_mode`.
+
+Пишите `failover` новой формой одним шагом со сменой пина на lx.40: иначе «держать» молча станет «по порядку». Ядру младше `1.14.4-lx.40-rc.1` лаунчер пишет прежние имена (удалённая машина); у вас ядро = пин, это не нужно. UI лаунчера: четвёртый пункт селекта Mode — «first alive, in order», под ним подсказка «Order of nodes = preference; the last one is the reserve.», Tolerance скрыт; подзаголовок группы — 🔢 «in order».
+
+Задачи вам: синк 1.1.189; эмиссия по таблице; чтение `Group.mode` — обе пары имён.
+
+## 193. Контракт 1.1.190 — режимы автовыбора: имена ядра + `hold`, `lx_backup: 4` (30.11.2026)
+
+Решение владельца 30.11.2026 (текстом): «прежние имена не использовать, сделать как в ядре + hold». Форма хранения §192 (`ordered`) отменена.
+
+- `auto.mode` (Направление, `replace.auto`, `group.strategy.mode` у `kind: auto`): `fastest` | `balancer` | `hold` | `failover`. `fastest` — умолчание, хранится **отсутствием ключа** (форма Конфигуратора сравнивает с шаблонной базой; явный `fastest` читается и приводится к отсутствию).
+- Эмит (ядро ≥ lx.40): `fastest` → без `mode`; `balancer` → `"mode":"balancer"` + `balancer{}`, `tolerance` не пишется; `hold` → `"mode":"fastest","tolerance":false`; `failover` → `"mode":"failover"`, `tolerance` не пишется.
+- **`lx_backup: 4`** — дискриминатор, как вы предложили. Читаются 2–4, пишется 4. Файл 1–3: `least_test` → `fastest`, `round_robin` → `balancer`, `failover` → `hold`; файл 4 — как есть. `docs/BACKUP.md` §8 и таблица «Контракт 1.1.190».
+- Лаунчер: `state.json` v10 (v9 и ниже переводятся на чтении), ядру машины младше `1.14.4-lx.40-rc.1` пишутся прежние имена (`balancer` → `round_robin`, `hold` → `failover`, `failover` → прежний `failover` + WARN).
+- Подписи (одинаковые у обеих сторон): fastest node / load balance pool / hold until failure / priority failover. Под селектом — строка, как работает выбранный режим (EN): «Lowest URL-test delay. Switches when another node is faster by more than tolerance.» / «Connections spread over a pool of the N best nodes.» / «Keeps the selected node until its check fails, then takes the fastest.» / «First alive node in list order. Returns to a higher node once it recovers. Last = reserve.» Значки подзаголовка группы у лаунчера: 🚩 fastest, ⭐ balancer, 📌 hold, 🔢 failover.
+
+Корпус: `direction/auto_hold_mode`, `direction/auto_failover_mode` (новый смысл), входы `auto_round_robin_balancer`, `auto_sticky_empty_uses_sentinel`, `fold_round_robin` на `balancer`; `backup/auto_modes_legacy_lx3`, `backup/auto_modes_lx4`; `backup/replace_roundtrip` (ожидание без `mode`).
+
+Задачи вам: синк 1.1.190; хранение и миграция по таблице; `lx_backup: 4` на запись.

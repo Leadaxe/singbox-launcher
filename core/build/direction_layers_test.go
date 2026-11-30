@@ -18,7 +18,7 @@ func TestUserPatchCarriesDirectionFields(t *testing.T) {
 	form := base
 	form.Disabled = true
 	form.Auto = &configtypes.DirectionAuto{
-		Mode:                      configtypes.AutoModeRoundRobin,
+		Mode:                      configtypes.AutoModeBalancer,
 		Pool:                      3,
 		InterruptExistConnections: &interrupt,
 	}
@@ -48,7 +48,7 @@ func TestUserPatchCarriesDirectionFields(t *testing.T) {
 	if !got.Disabled {
 		t.Fatalf("выключение не применилось: %+v", got)
 	}
-	if got.Auto == nil || got.Auto.Mode != configtypes.AutoModeRoundRobin || got.Auto.Pool != 3 {
+	if got.Auto == nil || got.Auto.Mode != configtypes.AutoModeBalancer || got.Auto.Pool != 3 {
 		t.Fatalf("двойник не применился: %+v", got.Auto)
 	}
 	if got.Auto.InterruptExistConnections == nil || !*got.Auto.InterruptExistConnections {
@@ -108,7 +108,7 @@ func TestPresetAddCarriesDirectionFields(t *testing.T) {
 			Type:     "selector",
 			Disabled: &disabled,
 			Auto: &configtypes.DirectionAuto{
-				Mode: configtypes.AutoModeLeastTest,
+				Mode: configtypes.AutoModeFastest,
 				URL:  "http://cp.cloudflare.com/generate_204",
 			},
 		}},

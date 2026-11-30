@@ -1,0 +1,36 @@
+{
+  "warnings": [],
+  "replaces": {
+    "Hold": {
+      "mode": "auto",
+      "tag": "Hold",
+      "auto": {
+        "mode": "hold",
+        "interval": "15m"
+      }
+    },
+    "Prio": {
+      "mode": "auto",
+      "tag": "Prio",
+      "auto": {
+        "mode": "failover",
+        "interval": "15m"
+      }
+    },
+    "Pool": {
+      "mode": "auto",
+      "tag": "Pool",
+      "auto": {
+        "mode": "balancer",
+        "interval": "15m"
+      }
+    },
+    "Fast": {
+      "mode": "auto",
+      "tag": "Fast",
+      "auto": {
+        "interval": "15m"
+      }
+    }
+  }
+}

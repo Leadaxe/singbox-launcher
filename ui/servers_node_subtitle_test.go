@@ -130,7 +130,7 @@ func TestGroupSubtitle(t *testing.T) {
 				GroupMembers: []string{"a", "b"},
 				Raw:          map[string]interface{}{"mode": "round_robin"},
 			},
-			want: "⭐ [2] balanced",
+			want: "⭐ [2] balancer",
 		},
 		{
 			// Ядро отчиталось о выборе — показываем ЕГО, а не флаги: состав

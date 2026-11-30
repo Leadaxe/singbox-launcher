@@ -130,6 +130,22 @@ func Parse(data []byte) (*State, error) {
 }
 
 func parseWithContext(data []byte, lc LoadContext) (*State, error) {
+	s, err := parseWithContextRaw(data, lc)
+	if err != nil {
+		return nil, err
+	}
+	// SPEC 195: режимы автовыбора. Файл до v10 несёт прежние имена, и его
+	// `failover` значит «держать» — переводим по версии файла; v10 —
+	// приводим к форме хранения (fastest без ключа). В памяти: файл
+	// перепишет ближайшее сохранение.
+	_, meta, _ := sniffSchemaVersion(data)
+	if n := normalizeAutoModes(s, meta < SchemaVersionV10); n > 0 {
+		debuglog.InfoLog("state: %d auto-select modes moved to the core names (state v%d)", n, meta)
+	}
+	return s, nil
+}
+
+func parseWithContextRaw(data []byte, lc LoadContext) (*State, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("state: empty payload")
 	}

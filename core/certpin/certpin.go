@@ -170,7 +170,7 @@ func Fetch(ctx context.Context, server, sni string) (Info, error) {
 }
 
 // FetchChain — то же рукопожатие, но вся присланная сервером цепочка (лист
-// первым). Нужна разбору ошибки сертификата (SPEC 195 §1).
+// первым). Нужна разбору ошибки сертификата (SPEC 196 §1).
 func FetchChain(ctx context.Context, server, sni string) ([]*x509.Certificate, error) {
 	t, ok := ParseTarget(server)
 	if !ok {
