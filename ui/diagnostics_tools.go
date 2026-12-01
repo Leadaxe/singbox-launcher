@@ -32,16 +32,10 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// stunServers — готовые STUN-серверы в выпадающем списке поля Server, как
-// готовые проверки у URL check: выбор подписи ставит в поле адрес.
-var stunServers = []diagnosticCheck{
-	{"Cloudflare", "stun.cloudflare.com:3478"},
-	{"Google", "stun.l.google.com:19302"},
-	{"Twilio", "global.stun.twilio.com:3478"},
-	{"Nextcloud", "stun.nextcloud.com:443"},
-	{"Mozilla", "stun.services.mozilla.com:3478"},
-	{"Yandex (Telemost)", "stun.rtc.yandex.net:3478"},
-}
+// stunServers — готовые STUN-серверы поля Server
+// (core/services/assets/diagnostics_targets.json), как адреса у URL check:
+// выбор подписи ставит в поле адрес.
+var stunServers = services.STUNServers
 
 // stunRecent — недавние адреса STUN, новые сверху; живут до выхода из
 // приложения и общие для всех окон Diagnostics.
@@ -67,7 +61,7 @@ func stunServerOptions() []string {
 	defer stunRecentMu.Unlock()
 	opts := make([]string, 0, len(stunServers)+1+len(stunRecent))
 	for _, c := range stunServers {
-		opts = append(opts, c.label)
+		opts = append(opts, c.Label)
 	}
 	if len(stunRecent) > 0 {
 		opts = append(opts, diagnosticsDivider)
@@ -134,8 +128,8 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 			return
 		}
 		for _, c := range stunServers {
-			if text == c.label {
-				serverEntry.SetText(c.url)
+			if text == c.Label {
+				serverEntry.SetText(c.Value)
 				return
 			}
 		}

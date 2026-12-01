@@ -35,18 +35,8 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
-// diagnosticCheck — готовая проверка в выпадающем списке адреса.
-type diagnosticCheck struct {
-	label string
-	url   string
-}
-
-var diagnosticChecks = []diagnosticCheck{
-	{"Cloudflare trace", "https://1.1.1.1/cdn-cgi/trace"},
-	{"Cloudflare trace (hostname)", "https://cloudflare.com/cdn-cgi/trace"},
-	{"IP & location", "https://api.ip2location.io/"},
-	{"IP info", "https://ipinfo.io/json"},
-}
+// diagnosticChecks — готовые адреса URL check (core/services/assets/diagnostics_targets.json).
+var diagnosticChecks = services.DiagnosticsURLChecks
 
 // diagnosticsDivider — строка-разделитель между готовыми проверками и
 // недавними адресами; выбор её ничего не меняет.
@@ -79,7 +69,7 @@ func diagnosticsOptions() []string {
 	defer diagnosticsRecentMu.Unlock()
 	opts := make([]string, 0, len(diagnosticChecks)+1+len(diagnosticsRecent))
 	for _, c := range diagnosticChecks {
-		opts = append(opts, c.label)
+		opts = append(opts, c.Label)
 	}
 	if len(diagnosticsRecent) > 0 {
 		opts = append(opts, diagnosticsDivider)
@@ -178,7 +168,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 
 	urlField := widget.NewSelectEntry(diagnosticsOptions())
 	urlField.SetPlaceHolder("example.com") // l10n-exempt: sample host
-	urlField.SetText(diagnosticChecks[0].url)
+	urlField.SetText(diagnosticChecks[0].Value)
 	lastText := urlField.Text
 	urlField.OnChanged = func(text string) {
 		if text == diagnosticsDivider {
@@ -186,8 +176,8 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			return
 		}
 		for _, c := range diagnosticChecks {
-			if text == c.label {
-				urlField.SetText(c.url)
+			if text == c.Label {
+				urlField.SetText(c.Value)
 				return
 			}
 		}

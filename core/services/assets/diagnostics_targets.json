@@ -1,0 +1,17 @@
+{
+  "_comment": "Ready-made entries of the Diagnostics window: url_checks — the Address list of URL check, stun_servers — the Server list of the STUN test. Picking a label puts its url/address into the field; the field stays editable. Order = order in the list; the first url_checks entry is the address the URL check opens with.",
+  "url_checks": [
+    {"label": "Cloudflare trace", "url": "https://1.1.1.1/cdn-cgi/trace"},
+    {"label": "Cloudflare trace (hostname)", "url": "https://cloudflare.com/cdn-cgi/trace"},
+    {"label": "IP & location", "url": "https://api.ip2location.io/"},
+    {"label": "IP info", "url": "https://ipinfo.io/json"}
+  ],
+  "stun_servers": [
+    {"label": "Cloudflare", "address": "stun.cloudflare.com:3478"},
+    {"label": "Google", "address": "stun.l.google.com:19302"},
+    {"label": "Twilio", "address": "global.stun.twilio.com:3478"},
+    {"label": "Nextcloud", "address": "stun.nextcloud.com:443"},
+    {"label": "Mozilla", "address": "stun.services.mozilla.com:3478"},
+    {"label": "Yandex (Telemost)", "address": "stun.rtc.yandex.net:3478"}
+  ]
+}
