@@ -116,6 +116,48 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 		nodes = append(nodes, cand)
 	}
 
+	// Узлы СВЁРНУТЫХ папок и подписок. Список позиций цепочки их не даёт
+	// (там свёрнутый контейнер представлен только тегом свёртки), но членом
+	// группы такой узел законен: в конфиге он есть, и сборка ссылку на него
+	// разрешает (NODE_LINK.md §5.2). Владелец ждёт в ветке контейнера именно
+	// его соединения.
+	folded := map[int]string{}
+	for i := range model.Sources {
+		src := &model.Sources[i]
+		if (src.Kind == corestate.SourceKindFolder || src.Kind == corestate.SourceKindSubscription) &&
+			src.Replace != nil && src.ID != "" {
+			folded[i] = src.ID
+		}
+	}
+	if len(folded) > 0 {
+		seen := map[string]bool{}
+		for _, n := range model.NodePool {
+			if n == nil {
+				continue
+			}
+			folderID, ok := folded[n.SourceIndex]
+			if !ok || n.Scheme == "chain" {
+				continue
+			}
+			raw := strings.TrimSpace(n.IdentityTag)
+			if raw == "" {
+				raw = strings.TrimSpace(n.Tag)
+			}
+			link := corestate.NodeLink{Type: configtypes.LinkTypeNode, FolderID: folderID, Tag: raw}
+			if raw == "" || seen[groupMemberKey(link)] {
+				continue
+			}
+			seen[groupMemberKey(link)] = true
+			kind := locale.T("node")
+			if n.Scheme == configtypes.SchemeGroup {
+				kind = locale.T("group")
+			}
+			nodes = append(nodes, groupMemberCandidate{
+				Link: link, Name: n.Tag, Kind: kind, Where: containerNames[folderID],
+			})
+		}
+	}
+
 	var containers []groupMemberCandidate
 	for i := range model.Sources {
 		s := &model.Sources[i]
@@ -148,6 +190,12 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 // без имени подписью служит её URL — от него берётся только хост: полный
 // адрес с токеном в списке не читается и раздувает строку.
 func containerShortName(s *wizardmodels.Source) string {
+	// Подписка без своего имени зовётся заголовком провайдера (Profile-Title).
+	if strings.TrimSpace(s.Name) == "" && s.Meta != nil {
+		if title := strings.TrimSpace(s.Meta.ProfileTitle); title != "" {
+			return title
+		}
+	}
 	name := strings.TrimSpace(wizardbusiness.SourceDisplayName(*s))
 	if strings.HasPrefix(name, "http://") || strings.HasPrefix(name, "https://") {
 		if u, err := url.Parse(name); err == nil && u.Host != "" {
