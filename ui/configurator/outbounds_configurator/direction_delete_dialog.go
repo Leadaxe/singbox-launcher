@@ -43,13 +43,13 @@ func showDeleteDirectionDialog(parent fyne.Window, model *wizardmodels.WizardMod
 	if len(imp.Detours) > 0 || len(imp.Groups) > 0 || len(imp.Directions) > 0 {
 		box.Add(header(locale.T("These lose the link:")))
 		if len(imp.Detours) > 0 {
-			box.Add(list("Detour and chains: %s", imp.Detours))
+			box.Add(list(locale.Tf("Detour and chains: %s", strings.Join(imp.Detours, ", "))))
 		}
 		if len(imp.Groups) > 0 {
-			box.Add(list("Groups: %s", imp.Groups))
+			box.Add(list(locale.Tf("Groups: %s", strings.Join(imp.Groups, ", "))))
 		}
 		if len(imp.Directions) > 0 {
-			box.Add(list("Direction options: %s", imp.Directions))
+			box.Add(list(locale.Tf("Direction options: %s", strings.Join(imp.Directions, ", "))))
 		}
 	}
 
@@ -76,13 +76,13 @@ func NewSwitchTargetBlock(targets, rules []string, final bool, dns []string, onP
 		deleteDialogHeader(locale.T("These will switch to the chosen target:")),
 	)
 	if len(rules) > 0 {
-		box.Add(deleteDialogList("Rules: %s", rules))
+		box.Add(deleteDialogList(locale.Tf("Rules: %s", strings.Join(rules, ", "))))
 	}
 	if final {
 		box.Add(deleteDialogLine("• " + locale.T("Default route")))
 	}
 	if len(dns) > 0 {
-		box.Add(deleteDialogList("DNS servers: %s", dns))
+		box.Add(deleteDialogList(locale.Tf("DNS servers: %s", strings.Join(dns, ", "))))
 	}
 	return box, def
 }
@@ -100,6 +100,8 @@ func deleteDialogHeader(text string) *widget.Label {
 	return l
 }
 
-func deleteDialogList(format string, names []string) *widget.Label {
-	return deleteDialogLine("• " + locale.Tf(format, strings.Join(names, ", ")))
+// deleteDialogList — пункт перечня; text уже переведён (ключ литералом у
+// вызова, иначе проверка локали его не видит).
+func deleteDialogList(text string) *widget.Label {
+	return deleteDialogLine("• " + text)
 }
