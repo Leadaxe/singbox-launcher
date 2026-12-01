@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -142,7 +143,7 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 		if _, ok := urlViaOutboundSourceFor(ac, target); !ok {
 			note(locale.T("Diagnostics needs the daemon mode or a remote machine."), widget.LowImportance)
 		} else {
-			buildDiagnosticsCheck(ac, target, body, proxy.Name)
+			buildDiagnosticsCheck(ac, target, body, proxy.Name, nil, nil)
 			buildNodeSTUNCheck(ac, target, body, proxy.Name)
 		}
 	}
@@ -154,10 +155,16 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 // Адрес — комбобокс: свой адрес вписывается, ▾ даёт готовые проверки по
 // имени и недавние адреса. Run запускает два запроса через узел параллельно:
 // проверку соединения ядра (дерево этапов) и GET с ответом сервера как есть.
-func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string) {
+//
+// history (окно Diagnostics, tag "") — история прогонов (SPEC 199): блок
+// History внизу, нажатие показывает сохранённый результат; scrollTop
+// поднимает вкладку к результату. У вкладки узла history nil.
+func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string, history *diagHistory, scrollTop func()) {
 	runErr := newChainErrLabel()
 	stagesBox := container.NewVBox()
 	response := container.NewVBox()
+	savedL := diagnosticsCaption("")
+	savedL.Hide()
 
 	clearResults := func() {
 		stagesBox.Objects = nil
@@ -165,6 +172,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		response.Objects = nil
 		response.Refresh()
 		runErr.Hide()
+		savedL.Hide()
 	}
 
 	// Заголовки запроса: свёрнуты в «Headers (N)», по строке «Имя: значение».
@@ -216,6 +224,32 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		}
 	}
 
+	var historyBlock *diagHistoryBlock
+	if history != nil {
+		historyBlock = newDiagHistoryBlock(history, func(e *diagHistoryEntry) {
+			saved, ok := e.Payload.(urlCheckSaved)
+			if !ok {
+				return
+			}
+			urlField.SetText(saved.URL)
+			headersField.SetText(saved.Headers)
+			clearResults()
+			if saved.ErrText != "" {
+				fillDiagnosticsStagesError(stagesBox, saved.ErrText)
+			} else {
+				fillDiagnosticsStages(stagesBox, saved.Stages, saved.Res)
+				if saved.Res != nil {
+					fillDiagnosticsResponse(response, connTestReply(*saved.Res), true)
+				}
+			}
+			savedL.SetText(diagSavedCaption(e))
+			savedL.Show()
+			if scrollTop != nil {
+				scrollTop()
+			}
+		})
+	}
+
 	var run *widget.Button
 	running := false
 	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), nil)
@@ -254,6 +288,10 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		urlField.Disable()
 		headersField.Disable()
 		run.SetText(locale.T("Running…"))
+		if historyBlock != nil {
+			historyBlock.setEnabled(false)
+		}
+		headersText := headersField.Text
 
 		var wg sync.WaitGroup
 		if tag == "" {
@@ -262,17 +300,25 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				res := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
-				if res == nil {
-					return
-				}
-				fyne.Do(func() { fillDiagnosticsResponse(response, connTestReply(*res), true) })
+				res, stages, errText := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
+				fyne.Do(func() {
+					if res != nil {
+						fillDiagnosticsResponse(response, connTestReply(*res), true)
+					}
+					if historyBlock != nil {
+						result, level := urlCheckResultText(res, stages, errText)
+						historyBlock.add(&diagHistoryEntry{
+							At: time.Now(), Title: url, Result: result, Level: level,
+							Payload: urlCheckSaved{URL: url, Headers: headersText, Stages: stages, Res: res, ErrText: errText},
+						})
+					}
+				})
 			}()
 		} else {
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
+				_, _, _ = runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
 			}()
 		}
 		go func() {
@@ -301,6 +347,9 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				run.Enable()
 				urlField.Enable()
 				headersField.Enable()
+				if historyBlock != nil {
+					historyBlock.setEnabled(true)
+				}
 			})
 		}()
 	}
@@ -314,20 +363,62 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField))
 	body.Add(container.NewBorder(nil, nil, infoKeyCell(""), nil, container.NewVBox(headersToggle, headersField)))
 	body.Add(runErr)
+	body.Add(savedL)
 	body.Add(stagesBox)
 	body.Add(response)
+	if historyBlock != nil {
+		body.Add(historyBlock.box)
+	}
+}
+
+// urlCheckSaved — сохранённый прогон URL check для показа из истории.
+type urlCheckSaved struct {
+	URL     string
+	Headers string
+	Stages  map[uint32]services.ConnectionTestStage
+	Res     *services.ConnectionTestResult
+	ErrText string
+}
+
+// urlCheckResultText — итог прогона строкой истории и его уровень.
+func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]services.ConnectionTestStage, errText string) (string, int) {
+	switch {
+	case errText != "":
+		return errText, diagLevelError
+	case res == nil:
+		return locale.T("Stopped"), diagLevelStopped
+	case res.RootCause != 0:
+		st := stages[res.RootCause]
+		text := locale.Tf("Failed at %s", st.Kind)
+		if st.Error != "" {
+			text += ": " + st.Error
+		}
+		return text, diagLevelError
+	case res.Error != "":
+		return res.Error, diagLevelError
+	}
+	ms := fmt.Sprintf("%d ms", res.Elapsed.Milliseconds())
+	if res.Status == 0 {
+		return ms, diagLevelSuccess
+	}
+	text := fmt.Sprintf("HTTP %d · %s", res.Status, ms)
+	if res.Status >= 400 {
+		return text, diagLevelWarning
+	}
+	return text, diagLevelSuccess
 }
 
 // runDiagnosticsStages — проверка соединения ядра через узел: этапы
 // появляются по мере стрима, в конце — выводы. Вызывается из горутины.
-func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string, headers []services.HTTPHeader) *services.ConnectionTestResult {
+// Возвращает итог, снимок этапов и текст ошибки (для истории, SPEC 199).
+func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string, headers []services.HTTPHeader) (*services.ConnectionTestResult, map[uint32]services.ConnectionTestStage, string) {
 	tr, ok := proxyTransportFor(ac, target)
 	if !ok {
-		return nil
+		return nil, nil, errEndpointSourceGone.Error()
 	}
 	src, ok := tr.(services.ConnectionTestSource)
 	if !ok {
-		return nil
+		return nil, nil, locale.T("Update the core to see the check stages.")
 	}
 	var mu sync.Mutex
 	stages := map[uint32]services.ConnectionTestStage{}
@@ -356,20 +447,27 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 		if errors.Is(err, services.ErrConnectionTestUnsupported) {
 			text = locale.T("Update the core to see the check stages.")
 		}
-		fyne.Do(func() {
-			box.Objects = nil
-			box.Add(widget.NewSeparator())
-			box.Add(diagnosticsHeader(locale.T("Stages"), locale.T("connection test of the running core")))
-			box.Add(diagnosticsCaption(text))
-			box.Refresh()
-		})
-		return nil
+		fyne.Do(func() { fillDiagnosticsStagesError(box, text) })
+		return nil, nil, text
 	}
 	mu.Lock()
 	result = &res
+	snapshot := make(map[uint32]services.ConnectionTestStage, len(stages))
+	for k, v := range stages {
+		snapshot[k] = v
+	}
 	mu.Unlock()
 	redraw()
-	return &res
+	return &res, snapshot, ""
+}
+
+// fillDiagnosticsStagesError — секция Stages с текстом ошибки вместо дерева.
+func fillDiagnosticsStagesError(box *fyne.Container, text string) {
+	box.Objects = nil
+	box.Add(widget.NewSeparator())
+	box.Add(diagnosticsHeader(locale.T("Stages"), locale.T("connection test of the running core")))
+	box.Add(diagnosticsCaption(text))
+	box.Refresh()
 }
 
 // connTestReply — ответ сервера из итога проверки соединения (режим «через

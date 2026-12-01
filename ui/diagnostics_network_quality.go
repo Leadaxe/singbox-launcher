@@ -89,6 +89,41 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 	result := container.NewVBox()
 	errL := newChainErrLabel()
 
+	var scroll *container.Scroll
+	// История прогонов (SPEC 199): нажатие показывает сохранённый результат.
+	history := newDiagHistoryBlock(diagHistoryFor(diagHistoryNQ, target), func(e *diagHistoryEntry) {
+		saved, ok := e.Payload.(nqSaved)
+		if !ok {
+			return
+		}
+		urlEntry.SetText(saved.ConfigURL)
+		for _, o := range pathSel.Options {
+			if o == saved.Path {
+				pathSel.SetSelected(o)
+				break
+			}
+		}
+		errL.Hide()
+		progress.Hide()
+		result.Objects = nil
+		result.Refresh()
+		caption := diagSavedCaption(e)
+		switch {
+		case saved.ErrText != "":
+			errL.SetText(saved.ErrText)
+			errL.Show()
+		case saved.Stopped:
+			caption += " · " + locale.T("Stopped")
+		default:
+			fillNetworkQualityResult(result, saved.Res)
+		}
+		status.SetText(caption)
+		status.Show()
+		if scroll != nil {
+			scroll.ScrollToTop()
+		}
+	})
+
 	var cancel context.CancelFunc
 	var run *widget.Button
 	finish := func() {
@@ -98,6 +133,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 		run.Importance = widget.HighImportance
 		run.Refresh()
 		progress.Hide()
+		history.setEnabled(true)
 	}
 	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
 		if cancel != nil {
@@ -128,6 +164,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 		run.SetIcon(theme.MediaStopIcon())
 		run.Importance = widget.MediumImportance
 		run.Refresh()
+		history.setEnabled(false)
 		started := time.Now()
 		go func() {
 			res, err := src.NetworkQualityTest(ctx, configURL, tag, func(p services.NetworkQualityProgress) {
@@ -153,7 +190,13 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 			c()
 			fyne.Do(func() {
 				finish()
+				saved := nqSaved{ConfigURL: configURL, Path: tag, Res: res}
+				defer func() {
+					text, level := networkQualityResultText(saved)
+					history.add(&diagHistoryEntry{At: time.Now(), Title: tag, Result: text, Level: level, Payload: saved})
+				}()
 				if stopped {
+					saved.Stopped = true
 					status.SetText(locale.T("Stopped."))
 					return
 				}
@@ -165,6 +208,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 					debuglog.WarnLog("network quality: %s: %v", tag, err)
 					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", tag, err))
 					errL.Show()
+					saved.ErrText = errL.Text
 					return
 				}
 				// Итог ядра несёт elapsedMs = 0, а в ходе теста отсчёт начинается
@@ -185,13 +229,37 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 		progress,
 		status,
 		result,
+		history.box,
 	)
 	stop = func() {
 		if cancel != nil {
 			cancel()
 		}
 	}
-	return withScrollGutter(body), stop
+	out := withScrollGutter(body)
+	scroll, _ = out.(*container.Scroll)
+	return out, stop
+}
+
+// nqSaved — сохранённый прогон Network Quality для показа из истории.
+type nqSaved struct {
+	ConfigURL, Path string
+	Res             services.NetworkQualityProgress
+	ErrText         string
+	Stopped         bool
+}
+
+// networkQualityResultText — итог прогона строкой истории: скорость вниз и
+// вверх и RPM.
+func networkQualityResultText(s nqSaved) (string, int) {
+	switch {
+	case s.ErrText != "":
+		return s.ErrText, diagLevelError
+	case s.Stopped:
+		return locale.T("Stopped"), diagLevelStopped
+	}
+	return fmt.Sprintf("↓ %.1f · ↑ %.1f Mbps · %d / %d RPM",
+		float64(s.Res.DownloadCapacity)/1e6, float64(s.Res.UploadCapacity)/1e6, s.Res.DownloadRPM, s.Res.UploadRPM), diagLevelSuccess
 }
 
 // fillNetworkQualityResult — строки итога; ноль в ходе теста = ещё не

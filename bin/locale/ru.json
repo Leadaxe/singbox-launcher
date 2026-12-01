@@ -6898,5 +6898,26 @@
   },
   "Config must be an http(s) address.": {
     "value": "Config — адрес http(s)."
+  },
+  "History": {
+    "value": "История"
+  },
+  "Saved result from %s": {
+    "value": "Сохранённый результат от %s"
+  },
+  "Stopped": {
+    "value": "Остановлено"
+  },
+  "Failed at %s": {
+    "value": "Сбой на этапе %s"
+  },
+  "Open NAT": {
+    "value": "Открытый NAT"
+  },
+  "Restricted NAT": {
+    "value": "Ограниченный NAT"
+  },
+  "Symmetric NAT": {
+    "value": "Симметричный NAT"
   }
 }

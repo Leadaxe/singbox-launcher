@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -111,7 +112,15 @@ func urlCheckContent(ac *core.AppController, target core.CoreTarget) fyne.Canvas
 		l.Wrapping = fyne.TextWrapWord
 		body.Add(l)
 	} else {
-		buildDiagnosticsCheck(ac, target, body, "")
+		var scroll *container.Scroll
+		buildDiagnosticsCheck(ac, target, body, "", diagHistoryFor(diagHistoryURL, target), func() {
+			if scroll != nil {
+				scroll.ScrollToTop()
+			}
+		})
+		out := withScrollGutter(body)
+		scroll, _ = out.(*container.Scroll)
+		return out
 	}
 	return withScrollGutter(body)
 }
@@ -270,20 +279,71 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	// деревом, что у URL check; у старого ядра и у явного узла их нет.
 	stagesBox := container.NewVBox()
 	errL := newChainErrLabel()
-	var run *widget.Button
-	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
-		server := takeSTUNServer(serverEntry)
+	savedL := diagnosticsCaption("")
+	savedL.Hide()
+	clearResults := func() {
 		errL.Hide()
+		savedL.Hide()
 		result.Objects = nil
 		result.Refresh()
 		stagesBox.Objects = nil
 		stagesBox.Refresh()
+	}
+	var scroll *container.Scroll
+	// История прогонов (SPEC 199): нажатие показывает сохранённый результат.
+	history := newDiagHistoryBlock(diagHistoryFor(diagHistorySTUN, target), func(e *diagHistoryEntry) {
+		saved, ok := e.Payload.(stunSaved)
+		if !ok {
+			return
+		}
+		serverEntry.SetText(saved.Server)
+		for _, o := range pathSel.Options {
+			if o == saved.Path {
+				pathSel.SetSelected(o)
+				break
+			}
+		}
+		clearResults()
+		if len(saved.Stages) > 0 {
+			fillDiagnosticsStages(stagesBox, saved.Stages, &services.ConnectionTestResult{
+				RootCause:       saved.Res.RootCause,
+				StagesTruncated: saved.Res.StagesTruncated,
+			})
+		}
+		switch {
+		case saved.ErrText != "":
+			errL.SetText(saved.ErrText)
+			errL.Show()
+		case saved.Direct:
+			fillSTUNDirectResult(result, saved.IP, saved.How)
+		default:
+			fillSTUNResult(result, saved.Res)
+		}
+		savedL.SetText(diagSavedCaption(e))
+		savedL.Show()
+		if scroll != nil {
+			scroll.ScrollToTop()
+		}
+	})
+	var run *widget.Button
+	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
+		server := takeSTUNServer(serverEntry)
+		clearResults()
 		stages := map[uint32]services.ConnectionTestStage{}
 		run.Disable()
 		run.SetText(locale.T("Running…"))
+		history.setEnabled(false)
+		path := pathSel.Selected
+		record := func(saved stunSaved) {
+			text, level := stunResultText(saved)
+			history.add(&diagHistoryEntry{
+				At: time.Now(), Title: server + " · " + path, Result: text, Level: level, Payload: saved,
+			})
+		}
 		done := func() {
 			run.SetText(locale.T("Run"))
 			run.Enable()
+			history.setEnabled(true)
 		}
 		if pathSel.Selected != directPath {
 			tag := ""
@@ -312,13 +372,17 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 					if err == nil && res.Error != "" {
 						err = errors.New(res.Error)
 					}
+					saved := stunSaved{Server: server, Path: path, Res: res, Stages: stages}
 					if err != nil {
 						debuglog.WarnLog("stun: %s: %v", through, err)
 						errL.SetText(locale.Tf("The core could not run the STUN test through %s: %v", through, err))
 						errL.Show()
+						saved.ErrText = errL.Text
+						record(saved)
 						return
 					}
 					fillSTUNResult(result, res)
+					record(saved)
 				})
 			}()
 			return
@@ -330,16 +394,15 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 				if err != nil {
 					errL.SetText(err.Error())
 					errL.Show()
+					record(stunSaved{Server: server, Path: path, Direct: true, ErrText: err.Error()})
 					return
 				}
 				how := locale.T("direct connection")
 				if usedProxy {
 					how = locale.T("through the system SOCKS5 proxy")
 				}
-				result.Objects = nil
-				result.Add(stunRow(locale.T("External address"), ip, true))
-				result.Add(diagnosticsCaption(how + " · " + locale.T("NAT type is measured by the core in the daemon mode.")))
-				result.Refresh()
+				fillSTUNDirectResult(result, ip, how)
+				record(stunSaved{Server: server, Path: path, Direct: true, IP: ip, How: how})
 			})
 		}()
 	})
@@ -348,9 +411,56 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	body := container.NewVBox(rows...)
 	body.Add(container.NewBorder(nil, nil, nil, run))
 	body.Add(errL)
+	body.Add(savedL)
 	body.Add(stagesBox)
 	body.Add(result)
-	return withScrollGutter(body)
+	body.Add(history.box)
+	out := withScrollGutter(body)
+	scroll, _ = out.(*container.Scroll)
+	return out
+}
+
+// stunSaved — сохранённый прогон STUN для показа из истории (SPEC 199).
+type stunSaved struct {
+	Server, Path string
+	Res          services.STUNProgress
+	Stages       map[uint32]services.ConnectionTestStage
+	ErrText      string
+	// Direct — путь без ядра: только внешний адрес и способ (How).
+	Direct  bool
+	IP, How string
+}
+
+// stunResultText — итог прогона строкой истории: внешний адрес и тип NAT.
+func stunResultText(s stunSaved) (string, int) {
+	switch {
+	case s.ErrText != "":
+		return s.ErrText, diagLevelError
+	case s.Direct:
+		return s.IP, diagLevelSuccess
+	}
+	text := s.Res.ExternalAddr
+	if !s.Res.NATTypeSupported {
+		return text, diagLevelSuccess
+	}
+	m := s.Res.NATMapping
+	switch {
+	case m == services.NATMappingEndpointIndependent && s.Res.NATFiltering == services.NATFilteringEndpointIndependent:
+		return text + " · " + locale.T("Open NAT"), diagLevelSuccess
+	case m == services.NATMappingEndpointIndependent:
+		return text + " · " + locale.T("Restricted NAT"), diagLevelSuccess
+	case m == services.NATMappingAddressDependent || m == services.NATMappingAddressAndPortDependent:
+		return text + " · " + locale.T("Symmetric NAT"), diagLevelWarning
+	}
+	return text, diagLevelSuccess
+}
+
+// fillSTUNDirectResult — итог пути без ядра: внешний адрес и способ.
+func fillSTUNDirectResult(box *fyne.Container, ip, how string) {
+	box.Objects = nil
+	box.Add(stunRow(locale.T("External address"), ip, true))
+	box.Add(diagnosticsCaption(how + " · " + locale.T("NAT type is measured by the core in the daemon mode.")))
+	box.Refresh()
 }
 
 // stunRow — «ключ  значение» с копированием значения.
