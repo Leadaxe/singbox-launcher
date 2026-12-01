@@ -1072,6 +1072,16 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
 					}
 				}
+				if src.Kind == corestate.SourceKindAuto {
+					// Группа оформлена как группа: вторая строка с режимом и
+					// составом, как в списке серверов (слово владельца
+					// 01.12.2026).
+					if subtitle := groupRowSubtitle(srcPtr, m.Sources); subtitle != "" {
+						subtitleText := canvas.NewText(subtitle, theme.Color(theme.ColorNamePlaceHolder))
+						subtitleText.TextSize = theme.CaptionTextSize()
+						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
+					}
+				}
 				if exclusionReason != "" {
 					// Wrapping обязателен: Label без него отдаёт всю строку как
 					// min-width и раздувает окно визарда на весь экран

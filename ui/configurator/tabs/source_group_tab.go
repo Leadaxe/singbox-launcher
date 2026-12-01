@@ -30,6 +30,7 @@ import (
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
+	wizardutils "singbox-launcher/ui/configurator/utils"
 )
 
 // groupMemberCandidate — на что группа может сослаться.
@@ -710,4 +711,52 @@ func (f *groupForm) changed() {
 	if f.onChange != nil {
 		f.onChange()
 	}
+}
+
+// groupRowSubtitle — вторая строка группы в списке Sources: значок и подпись
+// режима, число членов и их имена по порядку (порядок = приоритет в
+// failover). Тот же вид, что у группы в списке серверов, только вместо
+// текущего выбора ядра — состав: в визарде ядро не спрашивается.
+func groupRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) string {
+	if src == nil || src.Group == nil {
+		return ""
+	}
+	// Режим хранится именами состояния; значок берётся по форме ядра
+	// («держать» = fastest + tolerance:false).
+	raw := strings.TrimSpace(src.Group.Strategy.Mode)
+	var tolerance interface{}
+	if raw == "hold" {
+		raw, tolerance = "fastest", false
+	}
+	icon, mode := "\U0001F590", ""
+	if src.Group.GroupType != "selector" {
+		icon, mode = previewURLTestModeIconLabel(raw, tolerance)
+	}
+	label := fmt.Sprintf("%s [%d]", icon, len(src.Group.Members))
+	if mode != "" {
+		label += " " + mode
+	}
+	const maxNames = 4
+	names := make([]string, 0, maxNames)
+	for i, m := range src.Group.Members {
+		if i == maxNames {
+			names = append(names, "…")
+			break
+		}
+		name := strings.TrimSpace(m.Tag)
+		if m.IsContainerLink() {
+			name = strings.TrimSpace(m.FolderID)
+			for j := range sources {
+				if sources[j].ID == name {
+					name = containerShortName(&sources[j])
+					break
+				}
+			}
+		}
+		names = append(names, wizardutils.TruncateStringEllipsis(name, 20, "…"))
+	}
+	if len(names) > 0 {
+		label += " ‣ " + strings.Join(names, ", ")
+	}
+	return label
 }
