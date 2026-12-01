@@ -481,6 +481,7 @@ const (
 type groupPickRow struct {
 	branch string // непусто — строка-ветка
 	cand   *groupMemberCandidate
+	top    bool // цель вне веток: стоит на уровне веток, без отступа
 }
 
 // candBranch — в какой ветке стоит цель.
@@ -581,7 +582,7 @@ func (f *groupForm) pickMember() {
 			}
 		}
 		for _, c := range standalone {
-			rows = append(rows, groupPickRow{cand: c})
+			rows = append(rows, groupPickRow{cand: c, top: true})
 		}
 	}
 	rebuild()
@@ -623,7 +624,11 @@ func (f *groupForm) pickMember() {
 				label.SetText(title(row.branch))
 				return
 			}
-			indent.Show()
+			if row.top {
+				indent.Hide()
+			} else {
+				indent.Show()
+			}
 			taken := chosen[groupMemberKey(row.cand.Link)]
 			if taken {
 				icon.SetResource(detourCheck)
