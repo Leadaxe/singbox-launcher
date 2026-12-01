@@ -167,6 +167,32 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		runErr.Hide()
 	}
 
+	// Заголовки запроса: свёрнуты в «Headers (N)», по строке «Имя: значение».
+	// Выбор готовой записи ставит её заголовки; свой адрес их не сбрасывает —
+	// вписанное уходит с любым адресом. Правки живут до закрытия окна.
+	headersField := widget.NewMultiLineEntry()
+	headersField.SetPlaceHolder("Origin: https://example.com") // l10n-exempt: sample header
+	headersField.SetMinRowsVisible(3)
+	headersField.SetText(formatHeaders(diagnosticChecks[0].Headers))
+	headersField.Hide()
+	var headersToggle *widget.Button
+	headersTitle := func() string {
+		hs, _ := parseRequestHeaders(headersField.Text)
+		return locale.Tf("Headers (%d)", len(hs))
+	}
+	headersToggle = widget.NewButtonWithIcon(headersTitle(), theme.MenuExpandIcon(), func() {
+		if headersField.Visible() {
+			headersField.Hide()
+			headersToggle.SetIcon(theme.MenuExpandIcon())
+		} else {
+			headersField.Show()
+			headersToggle.SetIcon(theme.MenuDropDownIcon())
+		}
+	})
+	headersToggle.Importance = widget.LowImportance
+	headersToggle.Alignment = widget.ButtonAlignLeading
+	headersField.OnChanged = func(string) { headersToggle.SetText(headersTitle()) }
+
 	urlField := widget.NewSelectEntry(diagnosticsOptions())
 	urlField.SetPlaceHolder("example.com") // l10n-exempt: sample host
 	urlField.SetText(diagnosticChecks[0].Value)
@@ -178,6 +204,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		}
 		for _, c := range diagnosticChecks {
 			if text == c.Label {
+				headersField.SetText(formatHeaders(c.Headers))
 				urlField.SetText(c.Value)
 				return
 			}
@@ -203,6 +230,12 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			runErr.Show()
 			return
 		}
+		headers, hok := parseRequestHeaders(headersField.Text)
+		if !hok {
+			runErr.SetText(locale.T("Each header line is Name: value."))
+			runErr.Show()
+			return
+		}
 		src, ok := urlViaOutboundSourceFor(ac, target)
 		if !ok {
 			runErr.SetText(errEndpointSourceGone.Error())
@@ -219,6 +252,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		running = true
 		run.Disable()
 		urlField.Disable()
+		headersField.Disable()
 		run.SetText(locale.T("Running…"))
 
 		var wg sync.WaitGroup
@@ -228,7 +262,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				res := runDiagnosticsStages(ac, target, stagesBox, tag, url)
+				res := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
 				if res == nil {
 					return
 				}
@@ -238,7 +272,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				runDiagnosticsStages(ac, target, stagesBox, tag, url)
+				runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
 			}()
 		}
 		go func() {
@@ -246,7 +280,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				return
 			}
 			defer wg.Done()
-			res, err := src.GetURLViaOutbound(tag, url, services.DiagnosticsHeadersFor(url))
+			res, err := src.GetURLViaOutbound(tag, url, headers)
 			if err != nil {
 				debuglog.WarnLog("node diagnostics: %s via %s: %v", url, tag, err)
 			}
@@ -266,6 +300,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				run.SetText(locale.T("Run"))
 				run.Enable()
 				urlField.Enable()
+				headersField.Enable()
 			})
 		}()
 	}
@@ -277,6 +312,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 	}
 	body.Add(diagnosticsHeader(locale.T("Check"), checkCaption))
 	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField))
+	body.Add(container.NewBorder(nil, nil, infoKeyCell(""), nil, container.NewVBox(headersToggle, headersField)))
 	body.Add(runErr)
 	body.Add(stagesBox)
 	body.Add(response)
@@ -284,7 +320,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 
 // runDiagnosticsStages — проверка соединения ядра через узел: этапы
 // появляются по мере стрима, в конце — выводы. Вызывается из горутины.
-func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string) *services.ConnectionTestResult {
+func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string, headers []services.HTTPHeader) *services.ConnectionTestResult {
 	tr, ok := proxyTransportFor(ac, target)
 	if !ok {
 		return nil
@@ -308,7 +344,7 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 		fyne.Do(func() { fillDiagnosticsStages(box, snapshot, res) })
 	}
 
-	res, err := src.ConnectionTest(context.Background(), tag, url, services.DiagnosticsHeadersFor(url), func(st services.ConnectionTestStage) {
+	res, err := src.ConnectionTest(context.Background(), tag, url, headers, func(st services.ConnectionTestStage) {
 		mu.Lock()
 		stages[st.ID] = st
 		mu.Unlock()
@@ -549,6 +585,27 @@ func formatHeaders(h []services.HTTPHeader) string {
 		lines = append(lines, p.Name+": "+p.Value)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// parseRequestHeaders — заголовки из поля Headers: строка «Имя: значение»,
+// пустые строки пропускаются; строка без двоеточия или без имени — ok=false.
+func parseRequestHeaders(text string) ([]services.HTTPHeader, bool) {
+	var out []services.HTTPHeader
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		i := strings.Index(line, ":")
+		if i <= 0 {
+			return out, false
+		}
+		out = append(out, services.HTTPHeader{
+			Name:  strings.TrimSpace(line[:i]),
+			Value: strings.TrimSpace(line[i+1:]),
+		})
+	}
+	return out, true
 }
 
 // monoLabel — выделяемый моноширинный текст с переносом.

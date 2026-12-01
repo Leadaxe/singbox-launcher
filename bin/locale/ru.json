@@ -6844,5 +6844,8 @@
   },
   "UDP request is sent through this node": {
     "value": "UDP-запрос идёт через этот узел"
+  },
+  "Each header line is Name: value.": {
+    "value": "Каждая строка заголовка — «Имя: значение»."
   }
 }

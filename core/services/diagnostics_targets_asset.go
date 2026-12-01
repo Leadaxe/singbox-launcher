@@ -87,14 +87,3 @@ func sortedHeaders(m map[string]string) []HTTPHeader {
 	}
 	return out
 }
-
-// DiagnosticsHeadersFor — заголовки готовой записи URL check с этим адресом;
-// свой адрес идёт без заголовков.
-func DiagnosticsHeadersFor(url string) []HTTPHeader {
-	for _, c := range DiagnosticsURLChecks {
-		if c.Value == url {
-			return c.Headers
-		}
-	}
-	return nil
-}
