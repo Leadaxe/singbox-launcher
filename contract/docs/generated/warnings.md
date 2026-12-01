@@ -91,6 +91,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`reality_utls_enabled`](#reality_utls_enabled) · `info` — REALITY: uTLS switched on
 - [`replace_group_empty`](#replace_group_empty) · `warning` — Swap group {tag} is not built
 - [`replace_tag_conflict`](#replace_tag_conflict) · `error` — Swap group {tag}: the tag is already declared
+- [`rule_target_missing`](#rule_target_missing) · `warning` — Rule {rule} dropped: target {target} not found
 - [`scheme_unsupported`](#scheme_unsupported) · `error` — Link: scheme {scheme} is not supported
 - [`service_record_ignored`](#service_record_ignored) · `info` — Subscription: service record {scheme} skipped
 - [`source_detour_cycle`](#source_detour_cycle) · `error` — Node {tag} excluded: hops form a loop
@@ -1666,6 +1667,22 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What you can do:**
   - Open the source's Group tab and give the swap a tag nobody else uses.
   - Or rename the Direction that carries this tag.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="rule_target_missing"></a>
+### rule_target_missing
+
+**severity:** `warning` · **params:** `rule`, `target`
+
+**Rule {rule} dropped: target {target} not found**
+
+- **What happened:** Rule {rule} sends traffic to {target}, but there is no outbound with that tag in the config. The rule was left out of the config so that the VPN still starts; its traffic goes by the remaining rules and the default route.
+- **Why it happens:** The target was deleted, switched off or renamed after the rule was set up, or it came from a backup or preset that does not have it.
+- **What you can do:**
+  - Open the rule and pick another target.
 
 **Where it comes from:**
 

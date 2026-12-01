@@ -554,6 +554,28 @@
       "dart": "DetourTargetMissingWarning",
       "go": "core/config/subscription/detour_chain.go:singboxChainInfo.attachChain — отказ сборки цепочки (цель не найдена или не разобралась); отбраковку записывает core/config/subscription/singbox_import.go:parseSingboxConfig (rejected.addCoded)"
     },
+    "rule_target_missing": {
+      "severity": "warning",
+      "params": [
+        "rule",
+        "target"
+      ],
+      "title_en": "Rule {rule} dropped: target {target} not found",
+      "title_ru": "Правило {rule} снято: нет цели {target}",
+      "text_en": "Rule {rule} sends traffic to {target}, but there is no outbound with that tag in the config. The rule was left out of the config so that the VPN still starts; its traffic goes by the remaining rules and the default route.",
+      "text_ru": "Правило {rule} направляет трафик в {target}, но outbound с таким тегом в конфиге нет. Правило не вошло в конфиг, чтобы VPN запустился; его трафик идёт по остальным правилам и маршруту по умолчанию.",
+      "cause_en": "The target was deleted, switched off or renamed after the rule was set up, or it came from a backup or preset that does not have it.",
+      "cause_ru": "Цель удалили, выключили или переименовали после настройки правила, либо она пришла из бэкапа или пресета, где её нет.",
+      "fix_en": [
+        "Open the rule and pick another target."
+      ],
+      "fix_ru": [
+        "Откройте правило и выберите другую цель."
+      ],
+      "desc": "Цель правила маршрута (route.rules[].outbound) — тег, которого в собираемом конфиге нет (Направление удалено или выключено, узел удалён, тег из чужого бэкапа). Ядро отвергло бы весь конфиг. L×Box (задача 784, решение AI PM 02.12.2026): правило снимается всегда, запись с этим кодом на правило. Лаунчер кодом не ставит: правило уводится на route.final, если тот есть в конфиге, и снимается только без него (WARN лога). Удаление Направления или группы с целью замены (SPEC 203 лаунчера, контракт 1.1.194) такой случай в обычной работе не создаёт.",
+      "dart": "задача LxBox 784 (develop 7818b52bb, 771910fa4)",
+      "go": "в Go кодом не ставится: висячую цель правила уводит на route.final или снимает core/build/preset_outbounds.go:CleanDanglingOutboundsInRouteRules (вызов — core/build/build.go:buildSection)"
+    },
     "detour_to_group": {
       "severity": "error",
       "params": [
