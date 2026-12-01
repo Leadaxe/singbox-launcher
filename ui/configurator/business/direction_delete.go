@@ -55,8 +55,10 @@ func directionNames(tag string) map[string]bool {
 }
 
 // DirectionReplacementTargets — цели, на которые можно перевести ссылки
-// удаляемого Направления: всё, что предлагается целью правила, кроме него
-// самого, его `-auto` и действий reject/drop (они не годятся DNS-серверу).
+// удаляемого Направления: включённые Направления, кроме него самого и его
+// `-auto`, и direct-out. Блокирующих целей (reject, drop, block-out) нет: на
+// ту же цель уходят DNS-серверы, а DNS-сервер с блокировкой перестаёт
+// резолвить. Список тот же, что в L×Box.
 func DirectionReplacementTargets(model *wizardmodels.WizardModel, tag string) []string {
 	return replacementTargets(model, directionNames(strings.TrimSpace(tag)))
 }
@@ -68,11 +70,16 @@ func RootNodeReplacementTargets(model *wizardmodels.WizardModel, tag string) []s
 
 func replacementTargets(model *wizardmodels.WizardModel, gone map[string]bool) []string {
 	var out []string
-	for _, t := range GetAvailableOutbounds(model) {
-		if gone[t] || t == wizardmodels.RejectActionName || t == "drop" {
-			continue
+	if model != nil {
+		for i := range model.GlobalOutbounds {
+			d := &model.GlobalOutbounds[i]
+			if t := strings.TrimSpace(d.Tag); t != "" && !d.Disabled && !gone[t] {
+				out = appendUnique(out, t)
+			}
 		}
-		out = append(out, t)
+	}
+	if !gone[wizardmodels.DefaultOutboundTag] {
+		out = appendUnique(out, wizardmodels.DefaultOutboundTag)
 	}
 	return out
 }
