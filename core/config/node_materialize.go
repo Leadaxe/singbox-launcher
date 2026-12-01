@@ -187,7 +187,23 @@ func materializeParsedNodeBody(node *configtypes.ParsedNode) (json.RawMessage, [
 		drop := configtypes.Warning{Code: "parse_error", Params: map[string]string{"error": "nil node"}}
 		return nil, nil, &drop
 	}
-	body, sanWarns, drop := materializeBody(node.Scheme, node.Source, node.Authored, outboundMapOf(node))
+	input := outboundMapOf(node)
+	// SPEC 197 (волна 2): второй вызов на тех же входах (хэш дедупа → узел
+	// состояния) берёт тело из памяти разбора — parsed_body_memo.go.
+	if e, ok := parsedBodyMemoGet(node, input); ok {
+		return append(json.RawMessage(nil), e.body...), mergeWarnings(node.Warnings, e.warns), e.drop
+	}
+	snapshot, copyable := copyJSONTree(input)
+	body, sanWarns, drop := materializeBody(node.Scheme, node.Source, node.Authored, input)
+	if copyable {
+		parsedBodyMemoPut(node, &parsedBodyMemoEntry{
+			scheme: node.Scheme, source: node.Source, authored: node.Authored,
+			input: snapshot.(map[string]interface{}),
+			body:  append(json.RawMessage(nil), body...),
+			warns: append([]configtypes.Warning(nil), sanWarns...),
+			drop:  drop,
+		})
+	}
 	return body, mergeWarnings(node.Warnings, sanWarns), drop
 }
 

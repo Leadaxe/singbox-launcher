@@ -305,6 +305,20 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// Пока окно в трее, обновлять нечего: данные никто не видит, а запросы
 	// продолжали бы будить машину.
 	if controller.UIService != nil {
+		// Пункт трея «Ещё N…»: главное окно на вкладке со списком узлов.
+		ui := controller.UIService
+		ui.ShowServersListFunc = func() {
+			fyne.Do(func() {
+				if ui.MainWindow != nil {
+					ui.MainWindow.Show()
+					ui.MainWindow.RequestFocus()
+				}
+				app.tabs.SelectIndex(0)
+				if ui.OnWindowShown != nil {
+					ui.OnWindowShown()
+				}
+			})
+		}
 		prevShown := controller.UIService.OnWindowShown
 		controller.UIService.OnWindowShown = func() {
 			if prevShown != nil {

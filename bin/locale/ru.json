@@ -6832,5 +6832,8 @@
   },
   "Use name %s?": {
     "value": "Использовать имя %s?"
+  },
+  "%d more — in the Servers window…": {
+    "value": "Ещё %d — в окне Servers…"
   }
 }

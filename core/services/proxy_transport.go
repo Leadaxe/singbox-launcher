@@ -21,6 +21,30 @@ type ProxyTransport interface {
 	Delay(proxyName string) (int64, error)
 }
 
+// GroupsSnapshotSource — транспорт, который отдаёт все группы ядра одним
+// запросом (SPEC 197, волна 2). Возвращённая функция разворачивает группу
+// из этого снимка ровно так, как GroupProxies, с теми же ошибками. Нужен
+// окну, которое показывает сразу много групп: запрос на группу тянул бы тот
+// же полный ответ по многу раз. Транспорт без него опрашивается по группе.
+type GroupsSnapshotSource interface {
+	GroupsSnapshot() (func(group string) ([]api.ProxyInfo, string, error), error)
+}
+
+// GroupLookup — функция «группа → строки» для одного прохода по многим
+// группам: снимок, если транспорт его умеет, иначе GroupProxies на группу.
+// Ошибка снимка отдаётся каждой группе, как отдал бы её каждый запрос.
+func GroupLookup(t ProxyTransport) func(group string) ([]api.ProxyInfo, string, error) {
+	src, ok := t.(GroupsSnapshotSource)
+	if !ok {
+		return t.GroupProxies
+	}
+	lookup, err := src.GroupsSnapshot()
+	if err != nil {
+		return func(string) ([]api.ProxyInfo, string, error) { return nil, "", err }
+	}
+	return lookup
+}
+
 // ClashTransport — классический транспорт поверх Clash HTTP API. Значения
 // baseURL/token фиксируются на момент создания: caller (UI/APIService)
 // строит транспорт непосредственно перед запросом, поэтому смена endpoint'а
@@ -38,6 +62,11 @@ func NewClashTransport(baseURL, token string) ClashTransport {
 // GroupProxies implements ProxyTransport.
 func (t ClashTransport) GroupProxies(group string) ([]api.ProxyInfo, string, error) {
 	return api.GetProxiesInGroup(t.BaseURL, t.Token, group)
+}
+
+// GroupsSnapshot implements GroupsSnapshotSource: один GET /proxies.
+func (t ClashTransport) GroupsSnapshot() (func(group string) ([]api.ProxyInfo, string, error), error) {
+	return api.GetProxiesSnapshot(t.BaseURL, t.Token)
 }
 
 // SwitchProxy implements ProxyTransport.

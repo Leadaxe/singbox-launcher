@@ -219,6 +219,30 @@ func (t *LxdRemoteTransport) GroupProxies(group string) ([]api.ProxyInfo, string
 	return proxies, selected, nil
 }
 
+// GroupsSnapshot implements GroupsSnapshotSource: один GetGroups (RPC есть
+// у любого демона, поэтому со старыми машинами совместимо).
+func (t *LxdRemoteTransport) GroupsSnapshot() (func(group string) ([]api.ProxyInfo, string, error), error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	groups, err := client.GetGroups(ctx, &emptypb.Empty{})
+	if err != nil {
+		return nil, fmt.Errorf("lxd remote GetGroups: %w", err)
+	}
+	return func(group string) ([]api.ProxyInfo, string, error) {
+		if strings.TrimSpace(group) == "" {
+			return nil, "", errRemoteGroupUnknown
+		}
+		proxies, selected, ok := ProxyInfosFromGroups(groups, group)
+		if !ok {
+			return nil, "", fmt.Errorf("lxd remote: group %q not found", group)
+		}
+		return proxies, selected, nil
+	}, nil
+}
+
 // ProxyInfosFromGroups разворачивает ответ GetGroups в строки группы group;
 // ok=false — такой группы в ответе нет.
 //

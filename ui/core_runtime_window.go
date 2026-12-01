@@ -111,8 +111,11 @@ func collectCoreRuntimeSnapshot(ac *core.AppController, scope services.ProxyScop
 		asked[g] = true
 	}
 
+	// Один запрос на все группы, если транспорт умеет (SPEC 197, волна 2);
+	// иначе — по запросу на группу, как раньше.
+	groupProxies := services.GroupLookup(transport)
 	for _, g := range groups {
-		proxies, now, err := transport.GroupProxies(g)
+		proxies, now, err := groupProxies(g)
 		dir := coreRuntimeDirection{Group: g, Err: err}
 		if err == nil {
 			collect(proxies)
@@ -130,7 +133,7 @@ func collectCoreRuntimeSnapshot(ac *core.AppController, scope services.ProxyScop
 	}
 	// nested растёт по ходу обхода: группа в группе в группе тоже дойдёт.
 	for i := 0; i < len(nested); i++ {
-		if proxies, _, err := transport.GroupProxies(nested[i]); err == nil {
+		if proxies, _, err := groupProxies(nested[i]); err == nil {
 			collect(proxies)
 		}
 	}

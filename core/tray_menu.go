@@ -5,6 +5,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"singbox-launcher/api"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
@@ -87,6 +88,10 @@ func (ac *AppController) addVPNAndProxyMenuItems(menuItems []*fyne.MenuItem) []*
 	return menuItems
 }
 
+// trayProxyMenuMax — сколько узлов группы (кроме активного) показывает
+// подменю «Select Proxy».
+const trayProxyMenuMax = 50
+
 // buildProxySubmenu creates the proxy selection submenu.
 func (ac *AppController) buildProxySubmenu(selectedGroup string) *fyne.Menu {
 	proxies := ac.APIService.GetProxiesList()
@@ -94,8 +99,29 @@ func (ac *AppController) buildProxySubmenu(selectedGroup string) *fyne.Menu {
 
 	var items []*fyne.MenuItem
 	if len(proxies) > 0 {
+		// SPEC 197 (решение владельца 01.12.2026): на тысячах узлов подменю
+		// из всех строк строилось секундами. Активный узел — первым, за ним
+		// первые trayProxyMenuMax узлов группы, остальное — пунктом «Ещё N»,
+		// который открывает список в главном окне.
+		shown := make([]api.ProxyInfo, 0, trayProxyMenuMax+1)
 		for i := range proxies {
-			proxy := proxies[i]
+			if proxies[i].Name == activeProxy {
+				shown = append(shown, proxies[i])
+				break
+			}
+		}
+		limit := trayProxyMenuMax + len(shown) // активный сверх лимита
+		for i := range proxies {
+			if len(shown) >= limit {
+				break
+			}
+			if proxies[i].Name == activeProxy {
+				continue
+			}
+			shown = append(shown, proxies[i])
+		}
+		for i := range shown {
+			proxy := shown[i]
 			pName := proxy.Name
 			display := proxy.DisplayOrName()
 			menuItem := fyne.NewMenuItem(display, func() {
@@ -115,6 +141,14 @@ func (ac *AppController) buildProxySubmenu(selectedGroup string) *fyne.Menu {
 				menuItem.Label = "✓ " + display
 			}
 			items = append(items, menuItem)
+		}
+		if rest := len(proxies) - len(shown); rest > 0 {
+			more := fyne.NewMenuItem(locale.Tf("%d more — in the Servers window…", rest), func() {
+				if ac.UIService != nil && ac.UIService.ShowServersListFunc != nil {
+					ac.UIService.ShowServersListFunc()
+				}
+			})
+			items = append(items, fyne.NewMenuItemSeparator(), more)
 		}
 	} else {
 		disabledItem := fyne.NewMenuItem(locale.T("No proxies available"), nil)

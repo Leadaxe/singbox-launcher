@@ -62,6 +62,9 @@ type UIService struct {
 	ResetAPIStateFunc        func()
 	UpdateCoreStatusFunc     func()
 	UpdateConfigStatusFunc   func()
+	// ShowServersListFunc — показать главное окно на вкладке со списком
+	// узлов (Local). Ставит ui/app.go; пункт трея «Ещё N…» (SPEC 197).
+	ShowServersListFunc func()
 	UpdateTrayMenuFunc       func()
 	UpdateParserProgressFunc func(progress float64, status string)
 	// StartAbortedFunc — Start вернул управление, не запустив ядро и не

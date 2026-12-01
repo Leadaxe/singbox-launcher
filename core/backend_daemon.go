@@ -986,6 +986,26 @@ func (t *daemonProxyTransport) GroupProxies(group string) ([]api.ProxyInfo, stri
 	return proxies, selected, nil
 }
 
+// GroupsSnapshot implements services.GroupsSnapshotSource: один GetGroups.
+func (t *daemonProxyTransport) GroupsSnapshot() (func(group string) ([]api.ProxyInfo, string, error), error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	groups, err := client.GetGroups(ctx, &emptypb.Empty{})
+	if err != nil {
+		return nil, fmt.Errorf("daemon GetGroups: %w", err)
+	}
+	return func(group string) ([]api.ProxyInfo, string, error) {
+		proxies, selected, ok := services.ProxyInfosFromGroups(groups, group)
+		if !ok {
+			return nil, "", fmt.Errorf("daemon: group %q not found", group)
+		}
+		return proxies, selected, nil
+	}, nil
+}
+
 // SubscribeGroupSelection — подписка на выбранный узел группы у своего
 // демона; тот же стрим, что у удалённой машины.
 func (t *daemonProxyTransport) SubscribeGroupSelection(group string, onSelected func(string)) (cancel func(), err error) {

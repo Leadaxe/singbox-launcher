@@ -10,5 +10,11 @@
 - [x] `internal/lxdclient/client.go` — `MaxCallRecvMsgSize` 64 МБ
 - [x] A/B: все дампы шести случаев совпали побайтно; повторный замер
 - [x] `docs/release_notes/upcoming.md`, `docs/ARCHITECTURE.md`
-- [ ] CI `run_mode=tests` зелёный на трёх ОС
-- [ ] Владелец: плавность списка Servers под массовым пингом на большой подписке; решение по трею
+- [x] CI `run_mode=tests` волны 1 зелёный на трёх ОС (run 46548019848)
+- [x] Волна 2: `core/config/parsed_body_memo.go`, `node_materialize.go`, `fetch_materialize.go` — тело один раз на разбор; A/B побайтно, XL parse 560 → 451 мс
+- [x] Волна 2: `api/clash_proxy.go`, `core/services/proxy_transport.go`, `lxd_remote_transport.go`, `core/backend_daemon.go`, `ui/core_runtime_window.go` — один запрос групп
+- [x] Волна 2: `ui/chain_banner.go` — чтение в фоне
+- [x] Волна 2: `core/tray_menu.go`, `core/uiservice/ui_service.go`, `ui/app.go`, `bin/locale/ru.json` — трей 50 + «Ещё N»
+- [ ] Волна 2: `core/rebuild.go` — таймаут check отдельно от отказа (ждёт согласования текста)
+- [ ] CI волны 2
+- [ ] Владелец: плавность списка Servers под массовым пингом на большой подписке
