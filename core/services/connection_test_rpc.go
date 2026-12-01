@@ -51,6 +51,8 @@ type ConnectionTestStage struct {
 	Duration time.Duration
 	Result   string
 	Error    string
+	// Attrs — атрибуты этапа (у group: type, mode, selected).
+	Attrs map[string]string
 }
 
 // ConnectionTestFinding — вывод ядра по итогам проверки.
@@ -147,16 +149,7 @@ func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient
 		}
 		if st := ev.GetStage(); st != nil {
 			if onStage != nil {
-				onStage(ConnectionTestStage{
-					ID:       st.GetId(),
-					Parent:   st.GetParent(),
-					Kind:     st.GetKind(),
-					Subject:  st.GetSubject(),
-					StartMs:  st.GetStartMs(),
-					Duration: time.Duration(st.GetDurationMs()) * time.Millisecond,
-					Result:   stageResultName(st.GetResult()),
-					Error:    st.GetError(),
-				})
+				onStage(stageFromPB(st))
 			}
 			continue
 		}
@@ -187,6 +180,32 @@ func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient
 			return out, nil
 		}
 	}
+}
+
+// stageFromPB — этап проверки в форме лаунчера.
+func stageFromPB(st *daemonpb.ConnectionTestStage) ConnectionTestStage {
+	return ConnectionTestStage{
+		ID:       st.GetId(),
+		Parent:   st.GetParent(),
+		Kind:     st.GetKind(),
+		Subject:  st.GetSubject(),
+		StartMs:  st.GetStartMs(),
+		Duration: time.Duration(st.GetDurationMs()) * time.Millisecond,
+		Result:   stageResultName(st.GetResult()),
+		Error:    st.GetError(),
+		Attrs:    stageAttrs(st.GetAttrs()),
+	}
+}
+
+func stageAttrs(attrs []*daemonpb.ConnectionTestAttr) map[string]string {
+	if len(attrs) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(attrs))
+	for _, a := range attrs {
+		out[a.GetKey()] = a.GetValue()
+	}
+	return out
 }
 
 func connectionTestErr(err error) error {

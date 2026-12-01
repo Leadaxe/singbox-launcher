@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -134,16 +135,17 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 	switch {
 	case !bound:
 		note(locale.T("Diagnostics needs the daemon mode or a remote machine."), widget.LowImportance)
-	case node.IsGroup():
-		note(locale.T("This is a group — it has no connection of its own. Check its members."), widget.LowImportance)
 	case tailscaleHasNoExit(ac, scope, proxy):
 		note(locale.T("This node has no exit. Check devices on the Network tab."), widget.WarningImportance)
 	default:
 		if _, ok := urlViaOutboundSourceFor(ac, target); !ok {
 			note(locale.T("Diagnostics needs the daemon mode or a remote machine."), widget.LowImportance)
 		} else {
-			buildDiagnosticsCheck(ac, target, body, proxy.Name)
-			buildNodeSTUNCheck(ac, target, body, proxy.Name)
+			// Группа (авто и ручная) проверяется через свой тег: соединение
+			// идёт через её текущий выбор (SPEC 200).
+			group := node.IsGroup()
+			buildDiagnosticsCheck(ac, target, body, proxy.Name, group, nil, nil)
+			buildNodeSTUNCheck(ac, target, body, proxy.Name, group)
 		}
 	}
 	return withScrollGutter(body)
@@ -154,10 +156,20 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 // Адрес — комбобокс: свой адрес вписывается, ▾ даёт готовые проверки по
 // имени и недавние адреса. Run запускает два запроса через узел параллельно:
 // проверку соединения ядра (дерево этапов) и GET с ответом сервера как есть.
-func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string) {
+//
+// history (окно Diagnostics, tag "") — история прогонов (SPEC 199): блок
+// History внизу, нажатие показывает сохранённый результат; scrollTop
+// поднимает вкладку к результату. У вкладки узла history nil.
+//
+// group — tag это группа: над этапами строка, через какой участник прошёл
+// запрос (SPEC 200).
+func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string, group bool, history *diagHistory, scrollTop func()) {
 	runErr := newChainErrLabel()
+	viaL := newGroupMemberLabel()
 	stagesBox := container.NewVBox()
 	response := container.NewVBox()
+	savedL := diagnosticsCaption("")
+	savedL.Hide()
 
 	clearResults := func() {
 		stagesBox.Objects = nil
@@ -165,7 +177,35 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		response.Objects = nil
 		response.Refresh()
 		runErr.Hide()
+		savedL.Hide()
+		viaL.Hide()
 	}
+
+	// Заголовки запроса: свёрнуты в «Headers (N)», по строке «Имя: значение».
+	// Выбор готовой записи ставит её заголовки; свой адрес их не сбрасывает —
+	// вписанное уходит с любым адресом. Правки живут до закрытия окна.
+	headersField := widget.NewMultiLineEntry()
+	headersField.SetPlaceHolder("Origin: https://example.com") // l10n-exempt: sample header
+	headersField.SetMinRowsVisible(3)
+	headersField.SetText(formatHeaders(diagnosticChecks[0].Headers))
+	headersField.Hide()
+	var headersToggle *widget.Button
+	headersTitle := func() string {
+		hs, _ := parseRequestHeaders(headersField.Text)
+		return locale.Tf("Headers (%d)", len(hs))
+	}
+	headersToggle = widget.NewButtonWithIcon(headersTitle(), theme.MenuExpandIcon(), func() {
+		if headersField.Visible() {
+			headersField.Hide()
+			headersToggle.SetIcon(theme.MenuExpandIcon())
+		} else {
+			headersField.Show()
+			headersToggle.SetIcon(theme.MenuDropDownIcon())
+		}
+	})
+	headersToggle.Importance = widget.LowImportance
+	headersToggle.Alignment = widget.ButtonAlignLeading
+	headersField.OnChanged = func(string) { headersToggle.SetText(headersTitle()) }
 
 	urlField := widget.NewSelectEntry(diagnosticsOptions())
 	urlField.SetPlaceHolder("example.com") // l10n-exempt: sample host
@@ -178,6 +218,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		}
 		for _, c := range diagnosticChecks {
 			if text == c.Label {
+				headersField.SetText(formatHeaders(c.Headers))
 				urlField.SetText(c.Value)
 				return
 			}
@@ -187,6 +228,32 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			// Ответ и этапы относятся к прошлому адресу.
 			clearResults()
 		}
+	}
+
+	var historyBlock *diagHistoryBlock
+	if history != nil {
+		historyBlock = newDiagHistoryBlock(history, func(e *diagHistoryEntry) {
+			saved, ok := e.Payload.(urlCheckSaved)
+			if !ok {
+				return
+			}
+			urlField.SetText(saved.URL)
+			headersField.SetText(saved.Headers)
+			clearResults()
+			if saved.ErrText != "" {
+				fillDiagnosticsStagesError(stagesBox, saved.ErrText)
+			} else {
+				fillDiagnosticsStages(stagesBox, saved.Stages, saved.Res)
+				if saved.Res != nil {
+					fillDiagnosticsResponse(response, connTestReply(*saved.Res), true, false)
+				}
+			}
+			savedL.SetText(diagSavedCaption(e))
+			savedL.Show()
+			if scrollTop != nil {
+				scrollTop()
+			}
+		})
 	}
 
 	var run *widget.Button
@@ -200,6 +267,12 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		url, ok := normalizeDiagnosticsURL(urlField.Text)
 		if !ok {
 			runErr.SetText(locale.T("Enter an http or https address."))
+			runErr.Show()
+			return
+		}
+		headers, hok := parseRequestHeaders(headersField.Text)
+		if !hok {
+			runErr.SetText(locale.T("Each header line is Name: value."))
 			runErr.Show()
 			return
 		}
@@ -219,7 +292,12 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		running = true
 		run.Disable()
 		urlField.Disable()
+		headersField.Disable()
 		run.SetText(locale.T("Running…"))
+		if historyBlock != nil {
+			historyBlock.setEnabled(false)
+		}
+		headersText := headersField.Text
 
 		var wg sync.WaitGroup
 		if tag == "" {
@@ -228,17 +306,42 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				res := runDiagnosticsStages(ac, target, stagesBox, tag, url)
-				if res == nil {
-					return
-				}
-				fyne.Do(func() { fillDiagnosticsResponse(response, connTestReply(*res), true) })
+				res, stages, errText := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
+				fyne.Do(func() {
+					if res != nil {
+						fillDiagnosticsResponse(response, connTestReply(*res), true, false)
+					}
+					if historyBlock != nil {
+						result, level := urlCheckResultText(res, stages, errText)
+						historyBlock.add(&diagHistoryEntry{
+							At: time.Now(), Title: url, Result: result, Level: level,
+							Payload: urlCheckSaved{URL: url, Headers: headersText, Stages: stages, Res: res, ErrText: errText},
+						})
+					}
+				})
 			}()
 		} else {
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				runDiagnosticsStages(ac, target, stagesBox, tag, url)
+				var atStart string
+				if group {
+					atStart = groupSelectionAtStart(ac, target, tag)
+					if atStart != "" {
+						text := locale.Tf("Selected at start: %s", atStart)
+						fyne.Do(func() { showGroupMember(viaL, text) })
+					}
+				}
+				_, stages, _ := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
+				if group {
+					if m, failed := groupStageMember(stages, tag); m != "" {
+						text := locale.Tf("Went through: %s", m)
+						if failed != "" {
+							text = locale.Tf("Went through: %s — after %s failed", m, failed)
+						}
+						fyne.Do(func() { showGroupMember(viaL, text) })
+					}
+				}
 			}()
 		}
 		go func() {
@@ -246,7 +349,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				return
 			}
 			defer wg.Done()
-			res, err := src.GetURLViaOutbound(tag, url, services.DiagnosticsHeadersFor(url))
+			res, err := src.GetURLViaOutbound(tag, url, headers)
 			if err != nil {
 				debuglog.WarnLog("node diagnostics: %s via %s: %v", url, tag, err)
 			}
@@ -256,7 +359,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 					runErr.Show()
 					return
 				}
-				fillDiagnosticsResponse(response, res, false)
+				fillDiagnosticsResponse(response, res, false, group)
 			})
 		}()
 		go func() {
@@ -266,32 +369,83 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				run.SetText(locale.T("Run"))
 				run.Enable()
 				urlField.Enable()
+				headersField.Enable()
+				if historyBlock != nil {
+					historyBlock.setEnabled(true)
+				}
 			})
 		}()
 	}
 
 	body.Add(widget.NewSeparator())
 	checkCaption := locale.T("Request is sent through this node")
+	if group {
+		checkCaption = locale.T("Request is sent through the group's current selection")
+	}
 	if tag == "" {
 		checkCaption = locale.T("Request goes by the routing rules of the running core")
 	}
 	body.Add(diagnosticsHeader(locale.T("Check"), checkCaption))
 	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField))
+	body.Add(container.NewBorder(nil, nil, infoKeyCell(""), nil, container.NewVBox(headersToggle, headersField)))
 	body.Add(runErr)
+	body.Add(savedL)
+	body.Add(viaL)
 	body.Add(stagesBox)
 	body.Add(response)
+	if historyBlock != nil {
+		body.Add(historyBlock.box)
+	}
+}
+
+// urlCheckSaved — сохранённый прогон URL check для показа из истории.
+type urlCheckSaved struct {
+	URL     string
+	Headers string
+	Stages  map[uint32]services.ConnectionTestStage
+	Res     *services.ConnectionTestResult
+	ErrText string
+}
+
+// urlCheckResultText — итог прогона строкой истории и его уровень.
+func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]services.ConnectionTestStage, errText string) (string, int) {
+	switch {
+	case errText != "":
+		return errText, diagLevelError
+	case res == nil:
+		return locale.T("Stopped"), diagLevelStopped
+	case res.RootCause != 0:
+		st := stages[res.RootCause]
+		text := locale.Tf("Failed at %s", st.Kind)
+		if st.Error != "" {
+			text += ": " + st.Error
+		}
+		return text, diagLevelError
+	case res.Error != "":
+		return res.Error, diagLevelError
+	}
+	ms := fmt.Sprintf("%d ms", res.Elapsed.Milliseconds())
+	if res.Status == 0 {
+		return ms, diagLevelSuccess
+	}
+	text := fmt.Sprintf("HTTP %d · %s", res.Status, ms)
+	if res.Status >= 400 {
+		return text, diagLevelWarning
+	}
+	return text, diagLevelSuccess
 }
 
 // runDiagnosticsStages — проверка соединения ядра через узел: этапы
 // появляются по мере стрима, в конце — выводы. Вызывается из горутины.
-func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string) *services.ConnectionTestResult {
+// Возвращает итог, снимок этапов и текст ошибки (для истории, SPEC 199).
+func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string, headers []services.HTTPHeader) (*services.ConnectionTestResult, map[uint32]services.ConnectionTestStage, string) {
 	tr, ok := proxyTransportFor(ac, target)
 	if !ok {
-		return nil
+		return nil, nil, errEndpointSourceGone.Error()
 	}
 	src, ok := tr.(services.ConnectionTestSource)
 	if !ok {
-		return nil
+		return nil, nil, locale.T("Update the core to see the check stages.")
 	}
 	var mu sync.Mutex
 	stages := map[uint32]services.ConnectionTestStage{}
@@ -308,7 +462,7 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 		fyne.Do(func() { fillDiagnosticsStages(box, snapshot, res) })
 	}
 
-	res, err := src.ConnectionTest(context.Background(), tag, url, services.DiagnosticsHeadersFor(url), func(st services.ConnectionTestStage) {
+	res, err := src.ConnectionTest(context.Background(), tag, url, headers, func(st services.ConnectionTestStage) {
 		mu.Lock()
 		stages[st.ID] = st
 		mu.Unlock()
@@ -320,20 +474,27 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 		if errors.Is(err, services.ErrConnectionTestUnsupported) {
 			text = locale.T("Update the core to see the check stages.")
 		}
-		fyne.Do(func() {
-			box.Objects = nil
-			box.Add(widget.NewSeparator())
-			box.Add(diagnosticsHeader(locale.T("Stages"), locale.T("connection test of the running core")))
-			box.Add(diagnosticsCaption(text))
-			box.Refresh()
-		})
-		return nil
+		fyne.Do(func() { fillDiagnosticsStagesError(box, text) })
+		return nil, nil, text
 	}
 	mu.Lock()
 	result = &res
+	snapshot := make(map[uint32]services.ConnectionTestStage, len(stages))
+	for k, v := range stages {
+		snapshot[k] = v
+	}
 	mu.Unlock()
 	redraw()
-	return &res
+	return &res, snapshot, ""
+}
+
+// fillDiagnosticsStagesError — секция Stages с текстом ошибки вместо дерева.
+func fillDiagnosticsStagesError(box *fyne.Container, text string) {
+	box.Objects = nil
+	box.Add(widget.NewSeparator())
+	box.Add(diagnosticsHeader(locale.T("Stages"), locale.T("connection test of the running core")))
+	box.Add(diagnosticsCaption(text))
+	box.Refresh()
 }
 
 // connTestReply — ответ сервера из итога проверки соединения (режим «через
@@ -551,6 +712,27 @@ func formatHeaders(h []services.HTTPHeader) string {
 	return strings.Join(lines, "\n")
 }
 
+// parseRequestHeaders — заголовки из поля Headers: строка «Имя: значение»,
+// пустые строки пропускаются; строка без двоеточия или без имени — ok=false.
+func parseRequestHeaders(text string) ([]services.HTTPHeader, bool) {
+	var out []services.HTTPHeader
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		i := strings.Index(line, ":")
+		if i <= 0 {
+			return out, false
+		}
+		out = append(out, services.HTTPHeader{
+			Name:  strings.TrimSpace(line[:i]),
+			Value: strings.TrimSpace(line[i+1:]),
+		})
+	}
+	return out, true
+}
+
 // monoLabel — выделяемый моноширинный текст с переносом.
 func monoLabel(text string) *widget.Label {
 	l := widget.NewLabel(text)
@@ -563,10 +745,13 @@ func monoLabel(text string) *widget.Label {
 // fillDiagnosticsResponse — секция Response: статус и время, цепочка
 // редиректов, свёрнутые заголовки, тело (бинарное не рисуется), обрезка и
 // адрес, к которому подключилось ядро.
-func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundResult, viaRouting bool) {
+func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundResult, viaRouting, group bool) {
 	box.Objects = nil
 	box.Add(widget.NewSeparator())
 	caption := locale.T("through this node in the running core")
+	if group {
+		caption = locale.T("through this group in the running core")
+	}
 	if viaRouting {
 		caption = locale.T("by the routing rules of the running core")
 	}
@@ -683,4 +868,111 @@ func diagnosticsHeader(title, caption string) fyne.CanvasObject {
 	c.Importance = widget.LowImportance
 	c.Truncation = fyne.TextTruncateEllipsis
 	return container.NewBorder(nil, nil, sectionHeader(title), nil, c)
+}
+
+// groupChainSep — разделитель цепочки вложенных групп в строке участника.
+const groupChainSep = " → "
+
+// newGroupMemberLabel — строка «через какой участник группы» (SPEC 200),
+// скрыта, пока не известна.
+func newGroupMemberLabel() *widget.Label {
+	l := widget.NewLabel("")
+	l.Wrapping = fyne.TextWrapWord
+	l.Hide()
+	return l
+}
+
+func showGroupMember(l *widget.Label, text string) {
+	l.SetText(text)
+	l.Show()
+}
+
+// groupStageMember — участник группы из дерева этапов ядра.
+//
+// Первый источник — selected у последней стадии group (у повтора failover —
+// вторая попытка, её attr fallback_for — упавший узел). У вложенной группы стадия стоит на внутренней — тогда
+// цепочка «внутренняя → узел». У ручной группы стадии group нет: тогда
+// последняя стадия dial, в чьём via_group есть tag (узел — subject, перед
+// ним группы из via_group после tag), затем attr inside (только WireGuard).
+// "" — ядро участника не назвало.
+func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string) (member, failed string) {
+	last := func(ok func(services.ConnectionTestStage) bool) (services.ConnectionTestStage, bool) {
+		var out services.ConnectionTestStage
+		var outID uint32
+		found := false
+		for id, st := range stages {
+			if ok(st) && (!found || id > outID) {
+				out, outID, found = st, id, true
+			}
+		}
+		return out, found
+	}
+	if g, ok := last(func(st services.ConnectionTestStage) bool {
+		return st.Kind == "group" && st.Attrs["selected"] != ""
+	}); ok {
+		m := g.Attrs["selected"]
+		if g.Subject != "" && g.Subject != tag {
+			m = g.Subject + groupChainSep + m
+		}
+		// Повтор failover (SPEC 168 ядра): fallback_for — узел первой попытки.
+		return m, g.Attrs["fallback_for"]
+	}
+	// Selector ядро разворачивает само в стадии dial: subject — реальный
+	// узел, via_group — пройденные группы через запятую.
+	if d, ok := last(func(st services.ConnectionTestStage) bool {
+		return st.Kind == "dial" && st.Subject != "" && st.Subject != tag && viaGroupIndex(st.Attrs["via_group"], tag) >= 0
+	}); ok {
+		groups := splitViaGroup(d.Attrs["via_group"])
+		chain := append([]string(nil), groups[viaGroupIndex(d.Attrs["via_group"], tag)+1:]...)
+		return strings.Join(append(chain, d.Subject), groupChainSep), ""
+	}
+	// inside пишет только WireGuard: соединение внутри туннеля узла.
+	if in, ok := last(func(st services.ConnectionTestStage) bool {
+		return st.Attrs["inside"] != "" && st.Attrs["inside"] != tag
+	}); ok {
+		return in.Attrs["inside"], ""
+	}
+	return "", ""
+}
+
+func splitViaGroup(v string) []string {
+	var out []string
+	for _, g := range strings.Split(v, ",") {
+		if g = strings.TrimSpace(g); g != "" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// viaGroupIndex — позиция tag в via_group стадии dial; -1 — её там нет.
+func viaGroupIndex(v, tag string) int {
+	for i, g := range splitViaGroup(v) {
+		if g == tag {
+			return i
+		}
+	}
+	return -1
+}
+
+// groupSelectionAtStart — выбор группы перед прогоном по GetGroups:
+// вложенные группы разворачиваются по selected, пока тег — группа (до 8
+// шагов). "" — ядро не ответило или группы нет.
+func groupSelectionAtStart(ac *core.AppController, target core.CoreTarget, tag string) string {
+	tr, ok := proxyTransportFor(ac, target)
+	if !ok {
+		return ""
+	}
+	lookup := services.GroupLookup(tr)
+	var chain []string
+	cur := tag
+	for i := 0; i < 8; i++ {
+		_, sel, err := lookup(cur)
+		if err != nil || sel == "" || sel == cur {
+			break
+		}
+		chain = append(chain, sel)
+		cur = sel
+	}
+	return strings.Join(chain, groupChainSep)
 }

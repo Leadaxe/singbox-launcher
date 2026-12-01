@@ -1,5 +1,5 @@
 // File diagnostics_targets_asset.go — готовые адреса окна Diagnostics: список
-// адресов URL check и список серверов теста STUN.
+// адресов URL check, список серверов теста STUN и конфиги теста качества сети.
 //
 // Данные живут в embedded assets/diagnostics_targets.json, а не в
 // Go-литералах: списки правятся одним JSON, как пулы WARP
@@ -39,13 +39,19 @@ type diagnosticsTargetsAsset struct {
 		Label   string `json:"label"`
 		Address string `json:"address"`
 	} `json:"stun_servers"`
+	NetworkQualityConfigs []struct {
+		Label string `json:"label"`
+		URL   string `json:"url"`
+	} `json:"network_quality_configs"`
 }
 
 // DiagnosticsURLChecks — адреса URL check; первый открывается в поле сразу.
-// STUNServers — серверы теста STUN.
+// STUNServers — серверы теста STUN. NetworkQualityConfigs — конфиги теста
+// качества сети; первый — по умолчанию.
 var (
-	DiagnosticsURLChecks []DiagnosticsTarget
-	STUNServers          []DiagnosticsTarget
+	DiagnosticsURLChecks  []DiagnosticsTarget
+	STUNServers           []DiagnosticsTarget
+	NetworkQualityConfigs []DiagnosticsTarget
 )
 
 func init() {
@@ -59,13 +65,17 @@ func init() {
 	for _, s := range a.STUNServers {
 		STUNServers = append(STUNServers, DiagnosticsTarget{Label: s.Label, Value: s.Address})
 	}
-	// Fail loud: URL check берёт первый адрес списка — пустой список это
-	// ошибка сборки ассета, а не runtime.
-	if len(DiagnosticsURLChecks) == 0 || len(STUNServers) == 0 {
-		panic(fmt.Sprintf("diagnostics_targets.json: empty list(s): url_checks=%d stun_servers=%d",
-			len(DiagnosticsURLChecks), len(STUNServers)))
+	for _, c := range a.NetworkQualityConfigs {
+		NetworkQualityConfigs = append(NetworkQualityConfigs, DiagnosticsTarget{Label: c.Label, Value: c.URL})
 	}
-	for _, t := range append(append([]DiagnosticsTarget{}, DiagnosticsURLChecks...), STUNServers...) {
+	// Fail loud: URL check и тест качества сети берут первую запись списка —
+	// пустой список это ошибка сборки ассета, а не runtime.
+	if len(DiagnosticsURLChecks) == 0 || len(STUNServers) == 0 || len(NetworkQualityConfigs) == 0 {
+		panic(fmt.Sprintf("diagnostics_targets.json: empty list(s): url_checks=%d stun_servers=%d network_quality_configs=%d",
+			len(DiagnosticsURLChecks), len(STUNServers), len(NetworkQualityConfigs)))
+	}
+	all := append(append([]DiagnosticsTarget{}, DiagnosticsURLChecks...), STUNServers...)
+	for _, t := range append(all, NetworkQualityConfigs...) {
 		if t.Label == "" || t.Value == "" {
 			panic(fmt.Sprintf("diagnostics_targets.json: entry without label or value: %+v", t))
 		}
@@ -86,15 +96,4 @@ func sortedHeaders(m map[string]string) []HTTPHeader {
 		out = append(out, HTTPHeader{Name: k, Value: m[k]})
 	}
 	return out
-}
-
-// DiagnosticsHeadersFor — заголовки готовой записи URL check с этим адресом;
-// свой адрес идёт без заголовков.
-func DiagnosticsHeadersFor(url string) []HTTPHeader {
-	for _, c := range DiagnosticsURLChecks {
-		if c.Value == url {
-			return c.Headers
-		}
-	}
-	return nil
 }

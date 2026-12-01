@@ -957,6 +957,17 @@ func (t *daemonProxyTransport) STUNTest(ctx context.Context, server, tag string,
 	return services.STUNTestRPC(cctx, client, server, tag, onProgress)
 }
 
+// NetworkQualityTest implements services.NetworkQualityTestSource.
+func (t *daemonProxyTransport) NetworkQualityTest(ctx context.Context, configURL, tag string, onProgress func(services.NetworkQualityProgress)) (services.NetworkQualityProgress, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.NetworkQualityProgress{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.NetworkQualityTestTimeout)
+	defer cancel()
+	return services.NetworkQualityTestRPC(cctx, client, configURL, tag, onProgress)
+}
+
 // ConnectionTest implements services.ConnectionTestSource.
 func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url string, headers []services.HTTPHeader, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
 	client, err := t.b.grpcClient()
