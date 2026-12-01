@@ -222,6 +222,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 
 	body := container.NewVBox(
 		container.NewBorder(nil, nil, infoKeyCell(locale.T("Config")), nil, urlEntry),
+		diagnosticsCaption(locale.T("Needs a Responsiveness server (Apple networkQuality format).")),
 		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
 		diagnosticsCaption(locale.Tf("The test downloads and uploads for up to %d s — noticeable on mobile data.", maxRuntime)),
 		container.NewBorder(nil, nil, nil, run),

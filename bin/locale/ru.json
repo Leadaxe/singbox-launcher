@@ -6965,6 +6965,9 @@
   "Config must be an http(s) address.": {
     "value": "Config — адрес http(s)."
   },
+  "Needs a Responsiveness server (Apple networkQuality format).": {
+    "value": "Нужен сервер Responsiveness (формат Apple networkQuality)."
+  },
   "History": {
     "value": "История"
   },
