@@ -824,6 +824,38 @@ func groupMemberCaption(m corestate.NodeLink, sources []wizardmodels.Source) str
 			return with(tag, nodeWhat(s.Kind, s.Body))
 		}
 	}
-	// Тег свёртки, встроенная цель шаблона (direct-out) — без пометки.
+	// Тег свёртки: за ним не сервер, а папка или подписка, заменённая в
+	// конфиге группой (а в режиме both — двумя: ручной выбор и автовыбор).
+	for i := range sources {
+		s := &sources[i]
+		tags := foldGroupTags(s)
+		for _, t := range tags {
+			if t != tag {
+				continue
+			}
+			kind := locale.T("folded folder")
+			if s.Kind == corestate.SourceKindSubscription {
+				kind = locale.T("folded subscription")
+			}
+			return with(tag, kind+" · "+locale.Tf("%d nodes", len(tags)))
+		}
+	}
+	// Встроенная цель шаблона (direct-out) — без пометки.
 	return short(tag)
+}
+
+// foldGroupTags — узлы, которыми свёрнутая папка или подписка стоит в
+// конфиге: тег свёртки, а в режиме both ещё и двойник `<tag>-auto`.
+func foldGroupTags(s *wizardmodels.Source) []string {
+	if s == nil || s.Replace == nil || strings.TrimSpace(s.Replace.Tag) == "" {
+		return nil
+	}
+	if s.Kind != corestate.SourceKindFolder && s.Kind != corestate.SourceKindSubscription {
+		return nil
+	}
+	tag := strings.TrimSpace(s.Replace.Tag)
+	if s.Replace.Mode == "both" {
+		return []string{tag, tag + "-auto"}
+	}
+	return []string{tag}
 }

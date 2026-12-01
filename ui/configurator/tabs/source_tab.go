@@ -1072,6 +1072,20 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
 					}
 				}
+				if tags := foldGroupTags(srcPtr); len(tags) > 0 {
+					// Свёрнутая папка или подписка: в конфиге вместо её узлов
+					// в Направлениях стоят эти группы (слово владельца
+					// 01.12.2026 — «пиши, что будут 2 узла»).
+					fold := widget.NewRichText(&widget.TextSegment{
+						Text: locale.Tf("Folded into %d node(s): %s", len(tags), strings.Join(tags, ", ")),
+						Style: widget.RichTextStyle{
+							ColorName: theme.ColorNamePlaceHolder,
+							SizeName:  theme.SizeNameCaptionText,
+						},
+					})
+					fold.Truncation = fyne.TextTruncateEllipsis
+					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, fold))
+				}
 				if src.Kind == corestate.SourceKindAuto {
 					// Группа оформлена как группа: вторая строка с режимом и
 					// составом, как в списке серверов (слово владельца

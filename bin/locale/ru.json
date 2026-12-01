@@ -7016,6 +7016,15 @@
   "folder": {
     "value": "папка"
   },
+  "folded folder": {
+    "value": "свёрнутая папка"
+  },
+  "folded subscription": {
+    "value": "свёрнутая подписка"
+  },
+  "Folded into %d node(s): %s": {
+    "value": "Свёрнута в узлы (%d): %s"
+  },
   "subscription": {
     "value": "подписка"
   }
