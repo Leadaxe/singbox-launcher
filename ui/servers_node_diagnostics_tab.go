@@ -143,6 +143,7 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 			note(locale.T("Diagnostics needs the daemon mode or a remote machine."), widget.LowImportance)
 		} else {
 			buildDiagnosticsCheck(ac, target, body, proxy.Name)
+			buildNodeSTUNCheck(ac, target, body, proxy.Name)
 		}
 	}
 	return withScrollGutter(body)

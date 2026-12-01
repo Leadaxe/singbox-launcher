@@ -6835,5 +6835,8 @@
   },
   "%d more — in the Servers window…": {
     "value": "Ещё %d — в окне Servers…"
+  },
+  "UDP request is sent through this node": {
+    "value": "UDP-запрос идёт через этот узел"
   }
 }
