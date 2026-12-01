@@ -33,5 +33,5 @@
 - [x] `SPECS/features/sources.md`, `directions.md`, `upcoming.md`
 - [ ] CI `run_mode=tests`
 - [x] показ интерфейса владельцу (принят 01.12.2026)
-- [ ] живая проверка failover
+- [x] живая проверка failover (владелец, 01.12.2026: работает)
 - [x] `IMPLEMENTATION_REPORT.md`

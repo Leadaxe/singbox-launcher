@@ -186,8 +186,8 @@ func previewURLTestModeIconLabel(raw string, tolerance interface{}) (icon, mode 
 		// «📌» U+1F4CC — см. servers_node_subtitle.go.
 		return "\U0001F4CC", locale.T("hold")
 	case configtypes.GroupModeKindOrdered:
-		// «🔢» U+1F522 — см. servers_node_subtitle.go.
-		return "\U0001F522", locale.T("failover")
+		// «🔻» U+1F53B — см. servers_node_subtitle.go.
+		return "\U0001F53B", locale.T("failover")
 	case configtypes.GroupModeKindFastest:
 		return "\U0001F6A9", locale.T("fastest")
 	}
