@@ -300,6 +300,20 @@ func mergeWarnings(layers ...[]configtypes.Warning) []configtypes.Warning {
 // идёт по байтам после одинаковой нормализации, иначе «изменилось тело»
 // показал бы каждый узел на первом же апгрейде.
 func sanitizeStoredNodeBody(req state.SanitizeBodyRequest) (*state.SanitizeBodyResult, error) {
+	// SPEC 197: «посчитан, чист, тело без изменений» по тем же входам —
+	// тот же исход без второго прохода санитайзера.
+	key := cleanVerdictKey("stored", []string{req.OriginKind, boolKey(req.Authored)}, req.Body)
+	if cleanVerdicts.has(key) {
+		return &state.SanitizeBodyResult{Warnings: []state.NodeWarning{}}, nil
+	}
+	res, err := sanitizeStoredNodeBodyUncached(req)
+	if err == nil && res != nil && !res.Drop && len(res.Warnings) == 0 && len(res.Body) == 0 {
+		cleanVerdicts.add(key)
+	}
+	return res, err
+}
+
+func sanitizeStoredNodeBodyUncached(req state.SanitizeBodyRequest) (*state.SanitizeBodyResult, error) {
 	var outbound map[string]interface{}
 	if err := json.Unmarshal(req.Body, &outbound); err != nil {
 		return nil, fmt.Errorf("тело узла не разбирается: %w", err)

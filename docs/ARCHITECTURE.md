@@ -689,6 +689,22 @@ Key properties:
   (`business.PresetNodesForView`, `build.PresetForEachNodes` for the
   "served nodes" label and the node's Skip Tailscale presets toggle). The legacy
   `for_each` key is a load error (preset skipped).
+- **Large subscriptions (SPEC 197).** Three in-process memos keep a rebuild on
+  thousands of nodes cheap without changing its output. (1) "Clean by the
+  registry" verdicts (`core/config/clean_verdict_cache.go`): a frozen body
+  that the stored-body sanitizer (state load) or the build repairs found
+  nothing in is not walked again; only the clean outcome is remembered, keyed
+  by sha256 of the check kind, its inputs and the body (the registry is
+  embedded, so it cannot change within the process). (2) Filter regexes are
+  compiled once (`configtypes.compileFilterRegex`). (3) A node's flattened
+  `@node` scope is computed once per build (`CollectPresetNodes` →
+  `template.MemoizeNodeScopes`, `PresetNode.Scope`), and a loop's `#filter`
+  is evaluated by `template.NodeFilterEval` over one preset-vars map with the
+  node names overlaid. `state.Load` sniffs the schema version once. The
+  Servers list reads the proxy list without copying
+  (`APIService.ProxiesViewIn`): the list in state is only ever replaced
+  whole, never edited in place. `core/perf_stand_test.go` is the stand that
+  measures these phases on corpora kept outside git.
 - **Node record fields (SPEC 170, contract 1.1.126).** `skip_tailscale_presets`,
   `allow_local`, `allow_lan`, `allow_gateway` of an own server / folder member
   travel as one `configtypes.NodeRecordFlags`: `state.Node` (embedded, JSON

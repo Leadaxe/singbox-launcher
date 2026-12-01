@@ -229,6 +229,19 @@ func (apiSvc *APIService) ProxiesListIn(scope ProxyScope) []api.ProxyInfo {
 	return result
 }
 
+// ProxiesViewIn — текущий список области БЕЗ копии (SPEC 197), только для
+// чтения: срез нельзя менять и нельзя передавать в SetProxiesListIn.
+// Безопасно потому, что список в состоянии никогда не правится на месте —
+// SetProxiesListIn подменяет его целиком, и прочитанный срез остаётся
+// неизменным снимком. Нужен горячим путям UI (строки списка, каждый
+// результат массового пинга): копия на 5 тыс. узлов — ~0,6 МБ, и она
+// делалась десятки раз на каждую перерисовку.
+func (apiSvc *APIService) ProxiesViewIn(scope ProxyScope) []api.ProxyInfo {
+	apiSvc.StateMutex.RLock()
+	defer apiSvc.StateMutex.RUnlock()
+	return apiSvc.stateInLocked(scope).ProxiesList
+}
+
 func (apiSvc *APIService) SetProxiesListIn(scope ProxyScope, proxies []api.ProxyInfo) {
 	apiSvc.StateMutex.Lock()
 	defer apiSvc.StateMutex.Unlock()

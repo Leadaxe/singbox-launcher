@@ -354,13 +354,19 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				}
 
 				// Preserve local ping state (Delay / Error) when refreshing from API so switching tabs does not reset button text.
-				oldProxies := ac.ProxiesListIn(scope)
+				// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
+				// узлов это 25 млн сравнений на главном потоке. Первое
+				// вхождение имени — как у прежнего обхода с break.
+				oldProxies := ac.ProxiesViewIn(scope)
+				oldByName := make(map[string]int, len(oldProxies))
+				for j := range oldProxies {
+					if _, seen := oldByName[oldProxies[j].Name]; !seen {
+						oldByName[oldProxies[j].Name] = j
+					}
+				}
 				for i := range proxies {
-					for _, old := range oldProxies {
-						if old.Name == proxies[i].Name {
-							keepOwnDelay(&proxies[i], old)
-							break
-						}
+					if j, ok := oldByName[proxies[i].Name]; ok {
+						keepOwnDelay(&proxies[i], oldProxies[j])
 					}
 				}
 				// Keep "direct-out" and active proxy at the top regardless of sort.
@@ -788,7 +794,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if networksOpen {
 			return networksRows(networksTags)
 		}
-		all := ac.ProxiesListIn(scope)
+		// Без копии (SPEC 197): функцию зовут Length и каждая видимая
+		// строка на каждой перерисовке, а срез здесь только читается.
+		all := ac.ProxiesViewIn(scope)
 		key := serversViewCacheKey{
 			total:     len(all),
 			filterRev: serversFilterRev,
@@ -1277,7 +1285,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if proxiesListWidget == nil {
 			return
 		}
-		all := ac.ProxiesListIn(scope)
+		all := ac.ProxiesViewIn(scope)
 		for name := range selectedProxyNames {
 			found := false
 			for i := range all {

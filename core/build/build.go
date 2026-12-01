@@ -724,5 +724,6 @@ func CollectPresetNodes(c *ParsedCache, order []string) []template.PresetNode {
 		add(c.Outbounds)
 		add(c.Endpoints)
 	}
+	template.MemoizeNodeScopes(out)
 	return out
 }

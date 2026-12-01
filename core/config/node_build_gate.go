@@ -209,12 +209,19 @@ func repairBodyForBuild(scheme, tag string, authored bool, body []byte) []byte {
 	if len(body) == 0 {
 		return body
 	}
+	// SPEC 197: тело, по которому починок уже не нашлось, второй раз через
+	// реестр не гоняется.
+	key := cleanVerdictKey("repairs", []string{scheme, boolKey(authored)}, body)
+	if cleanVerdicts.has(key) {
+		return body
+	}
 	var m map[string]interface{}
 	if err := json.Unmarshal(body, &m); err != nil {
 		return body
 	}
 	fixed, notes := nodeflow.RepairsFor(scheme, authored, m)
 	if len(notes) == 0 {
+		cleanVerdicts.add(key)
 		return body
 	}
 	if !anyApplied(notes) {
