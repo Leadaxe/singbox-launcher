@@ -17,6 +17,7 @@
     {"label": "VoIPgate (NAT type)", "address": "stun.voipgate.com:3478"}
   ],
   "network_quality_configs": [
-    {"label": "Apple", "url": "https://mensura.cdn-apple.com/api/v1/gm/config"}
+    {"label": "Apple", "url": "https://mensura.cdn-apple.com/api/v1/gm/config"},
+    {"label": "Cloudflare", "url": "https://aim.cloudflare.com/responsiveness/api/v1/config"}
   ]
 }
