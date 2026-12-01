@@ -204,9 +204,9 @@ func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fy
 	body.Add(result)
 }
 
-// stunContent — вкладка STUN. Для своего компьютера первый путь — проверка
-// лаунчера без ядра (работает в любом режиме); дальше — ядром через
-// исходящий по умолчанию или узел (тогда же тип NAT).
+// stunContent — вкладка STUN. Первый путь — ядром по правилам маршрутизации,
+// дальше узлы и группы (тогда же тип NAT); для своего компьютера последним —
+// проверка лаунчера без ядра (работает в любом режиме).
 func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObject {
 	local := target.Scope == services.ScopeLocal
 
@@ -224,10 +224,9 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 
 	directPath := locale.T("This computer (without the core)")
 	defaultPath := locale.T("Core: routing rules")
+	// Путь без ядра — редкий, последним (решение владельца 01.12.2026);
+	// первым и по умолчанию — по правилам ядра.
 	var opts []string
-	if local {
-		opts = append(opts, directPath)
-	}
 	if viaCore {
 		opts = append(opts, defaultPath)
 		if ac.APIService != nil {
@@ -235,6 +234,9 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 				opts = append(opts, p.Name)
 			}
 		}
+	}
+	if local {
+		opts = append(opts, directPath)
 	}
 	if len(opts) == 0 {
 		l := widget.NewLabel(locale.T("The machine's core does not answer."))
@@ -250,6 +252,9 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	if local && runtime.GOOS == "darwin" {
 		socksCheck := widget.NewCheck(locale.T("Use system SOCKS5 proxy"), func(on bool) { stunUseSOCKS5OnMac = on })
 		socksCheck.SetChecked(stunUseSOCKS5OnMac)
+		if pathSel.Selected != directPath {
+			socksCheck.Hide()
+		}
 		rows = append(rows, socksCheck)
 		pathSel.OnChanged = func(sel string) {
 			if sel == directPath {
