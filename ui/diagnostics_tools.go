@@ -192,7 +192,7 @@ func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fy
 		go func() {
 			if group {
 				if atStart := groupSelectionAtStart(ac, target, tag); atStart != "" {
-					text := locale.Tf("Group selection at start: %s", atStart)
+					text := locale.Tf("Selected at start: %s", atStart)
 					fyne.Do(func() { showGroupMember(viaL, text) })
 				}
 			}

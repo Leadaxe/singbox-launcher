@@ -328,16 +328,16 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				if group {
 					atStart = groupSelectionAtStart(ac, target, tag)
 					if atStart != "" {
-						text := locale.Tf("Group selection at start: %s", atStart)
+						text := locale.Tf("Selected at start: %s", atStart)
 						fyne.Do(func() { showGroupMember(viaL, text) })
 					}
 				}
 				_, stages, _ := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
 				if group {
 					if m, failed := groupStageMember(stages, tag); m != "" {
-						text := locale.Tf("Went through %s", m)
+						text := locale.Tf("Went through: %s", m)
 						if failed != "" {
-							text = locale.Tf("Went through %s after %s failed", m, failed)
+							text = locale.Tf("Went through: %s — after %s failed", m, failed)
 						}
 						fyne.Do(func() { showGroupMember(viaL, text) })
 					}
