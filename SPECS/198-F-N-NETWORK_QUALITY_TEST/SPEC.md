@@ -1,0 +1,75 @@
+# SPEC 198 — Network quality test in the Diagnostics window
+
+Status: New · 01.12.2026 · task from PM (owner in the core session: «пусть появится интерфейс в приложениях под нее»).
+
+## Goal
+
+Give the core's network quality test (gRPC `StartNetworkQualityTest`, upstream analogue of macOS `networkQuality`) a UI: third tab **Network quality** of the Diagnostics window of one core (Local in daemon mode, a Remote machine), next to **STUN [UDP]**.
+
+## Core side (facts, sing-box-lx 1.14.6-lx.42)
+
+- Method exists in `daemon/started_service.go` since lx.42 (upstream 1.14.6); lx.43 only changes STUN. **No pin bump**: works with the current pin `1.14.6-lx.42`, `internal/daemonpb` already has the messages.
+- Request: `configURL` (empty → core default `https://mensura.cdn-apple.com/api/v1/gm/config`), `outboundTag` (empty → `route.final`, bypassing rules — core SPEC 139 not done yet), `serial`, `maxRuntimeSeconds` (0 → 20 s), `http3`.
+- Flow: fetch config → idle latency (phase 0, not counted in max runtime) → download + upload in parallel (phases 1 and 2, `elapsedMs` restarts from 0 here and runs up to max runtime) → final event (`isFinal`, phase 3) or final event with `error`. gRPC status errors are possible too (unknown tag, `Unimplemented` on an old core).
+- Capacity in **bits/s**; RPM = round trips per minute under load; `idleLatencyMs`.
+- Accuracy per number: 0 low, 1 medium, 2 high. 0 is also the proto default, so accuracy is read only from the final event.
+
+## Decisions (PM, 01.12)
+
+1. Look and place — like the STUN tab: path select, Run, progress, result.
+2. Path — only an explicit node or group (`ProxiesListIn(scope)`). No «Core: routing rules» item and **never an empty tag** (checked in the RPC layer too). The item is added later by default, as for STUN, when the core release with SPEC 139 is out.
+3. Config URL — Apple by default, can be changed. The URL is a launcher constant, not part of `diagnostics_targets.json` (that file is byte-equal with LxBox).
+4. Result — download and upload in Mbit/s, download and upload RPM, idle latency. Low accuracy marked next to the number (only **low**; medium and high unmarked).
+5. `maxRuntimeSeconds = 20`; `serial` and `http3` stay off and are not in the UI.
+6. UI texts in English only (+ `ru.json` translations as the repo requires).
+
+## Layout
+
+```
+Through     [ node / group            ▾ ]
+Config URL  [ https://mensura.cdn-apple.com/api/v1/gm/config ]
+Load test traffic: about 20 s of full download and upload through the path.
+                                               [ ▶ Run ]   (while running: [ ■ Stop ])
+[progress bar ──────────── 45%]
+Measuring idle latency… | Measuring download and upload… | Done in 21 s
+Download speed  123.4 Mbit/s
+Upload speed     45.6 Mbit/s · low accuracy
+Download RPM      850
+Upload RPM        620
+Idle latency       38 ms
+```
+
+- Rows appear as numbers arrive; zero during the run = not measured yet, row hidden.
+- Stop cancels the stream (context); closing the window also cancels a running test.
+- Error: red label «The core could not run the network quality test through %s: %v».
+- Classic Local / no core: «Network quality test needs the daemon mode.»; machine without nodes: «No nodes or groups to test through.»
+
+## UI strings (for approval)
+
+| Key | RU |
+|---|---|
+| Network quality | Качество сети |
+| Config URL | URL конфига |
+| Load test traffic: about %d s of full download and upload through the path. | Тестовая нагрузка: около %d с полной загрузки канала вниз и вверх через выбранный путь. |
+| Fetching the test config… | Загрузка конфига теста… |
+| Measuring idle latency… | Замер задержки в покое… |
+| Measuring download and upload… | Замер скорости вниз и вверх… |
+| Done in %d s | Готово за %d с |
+| Stopped. | Остановлено. |
+| Download speed | Скорость вниз |
+| Upload speed | Скорость вверх |
+| Download RPM | RPM вниз |
+| Upload RPM | RPM вверх |
+| Idle latency | Задержка в покое |
+| low accuracy | низкая точность |
+| The core could not run the network quality test through %s: %v | Ядру не удалось провести тест качества сети через %s: %v |
+| Network quality test needs the daemon mode. | Тесту качества сети нужен daemon-режим. |
+| No nodes or groups to test through. | Нет узлов и групп для теста. |
+
+(`Through`, `Run`, `Stop` already exist; `Download`/`Upload` exist as verbs, so the rows use their own keys.)
+
+## Out of scope
+
+- Node Info → Diagnostics section (not asked).
+- Pin bump to lx.43 (separate decision; it only fixes STUN NAT timing).
+- «Core: routing rules» path — after core SPEC 139 release.

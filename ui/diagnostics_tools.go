@@ -1,5 +1,6 @@
 // File diagnostics_tools.go — окно «Diagnostics» одного ядра (своё или
-// удалённой машины): вкладки URL check и STUN. Открывается кнопкой рядом с
+// удалённой машины): вкладки URL check, STUN и Network quality (SPEC 198,
+// ui/diagnostics_network_quality.go). Открывается кнопкой рядом с
 // профайлером — под Start/Stop на Local и у машины на Remote (решения
 // владельца 30.11.2026: инструменты проверяют конкретное ядро, настройки — внутри).
 //
@@ -76,10 +77,13 @@ const alwaysOnlineSTUNURL = "https://github.com/pradt2/always-online-stun?tab=re
 // заголовке («This computer» или имя машины).
 func openCoreDiagnosticsWindow(ac *core.AppController, target core.CoreTarget, subject string) {
 	win := ac.UIService.Application.NewWindow(locale.T("Diagnostics") + " — " + subject)
+	nq, stopNQ := networkQualityContent(ac, target)
 	tabs := container.NewAppTabs(
 		container.NewTabItem(locale.T("URL check"), urlCheckContent(ac, target)),
 		container.NewTabItem(locale.T("STUN [UDP]"), stunContent(ac, target)),
+		container.NewTabItem(locale.T("Network quality"), nq),
 	)
+	win.SetOnClosed(stopNQ)
 	win.SetContent(tabs)
 	win.Resize(fyne.NewSize(620, 640))
 	fynewidget.CenterOnScreen(win)

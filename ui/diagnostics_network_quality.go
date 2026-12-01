@@ -1,0 +1,192 @@
+// File diagnostics_network_quality.go — вкладка Network quality окна
+// Diagnostics (SPEC 198): тест качества сети ядром (StartNetworkQualityTest,
+// аналог networkQuality в macOS) через явный узел или группу — задержка в
+// покое, затем загрузка и отдача под нагрузкой: скорость и RPM. Пункта
+// «по правилам» нет: пустой тег ядро ведёт в route.final мимо правил.
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/core"
+	"singbox-launcher/core/services"
+	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
+)
+
+// networkQualityConfigURL — URL конфига теста, общий для окон до выхода.
+var networkQualityConfigURL = services.DefaultNetworkQualityConfigURL
+
+// networkQualityContent — вкладка Network quality; stop отменяет идущий тест
+// (окно закрыто).
+func networkQualityContent(ac *core.AppController, target core.CoreTarget) (content fyne.CanvasObject, stop func()) {
+	stop = func() {}
+	note := func(text string) fyne.CanvasObject {
+		l := widget.NewLabel(text)
+		l.Wrapping = fyne.TextWrapWord
+		return container.NewVBox(l)
+	}
+	tr, ok := coreToolsAvailable(ac, target)
+	src, canTest := tr.(services.NetworkQualityTestSource)
+	if !ok || !canTest {
+		return note(locale.T("Network quality test needs the daemon mode.")), stop
+	}
+	var opts []string
+	if ac.APIService != nil {
+		for _, p := range ac.APIService.ProxiesListIn(target.Scope) {
+			opts = append(opts, p.Name)
+		}
+	}
+	if len(opts) == 0 {
+		return note(locale.T("No nodes or groups to test through.")), stop
+	}
+	pathSel := widget.NewSelect(opts, nil)
+	pathSel.SetSelected(opts[0])
+
+	urlEntry := widget.NewEntry()
+	urlEntry.SetPlaceHolder(services.DefaultNetworkQualityConfigURL)
+	urlEntry.SetText(networkQualityConfigURL)
+
+	maxRuntime := int(services.NetworkQualityMaxRuntime / time.Second)
+	progress := widget.NewProgressBar()
+	progress.Hide()
+	status := diagnosticsCaption("")
+	status.Hide()
+	result := container.NewVBox()
+	errL := newChainErrLabel()
+
+	var cancel context.CancelFunc
+	var run *widget.Button
+	finish := func() {
+		cancel = nil
+		run.SetText(locale.T("Run"))
+		run.SetIcon(theme.MediaPlayIcon())
+		run.Importance = widget.HighImportance
+		run.Refresh()
+		progress.Hide()
+	}
+	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
+		if cancel != nil {
+			cancel()
+			return
+		}
+		configURL := strings.TrimSpace(urlEntry.Text)
+		if configURL == "" {
+			configURL = services.DefaultNetworkQualityConfigURL
+		}
+		networkQualityConfigURL = configURL
+		tag := pathSel.Selected
+		ctx, c := context.WithCancel(context.Background())
+		cancel = c
+		errL.Hide()
+		result.Objects = nil
+		result.Refresh()
+		progress.SetValue(0)
+		progress.Show()
+		status.SetText(locale.T("Fetching the test config…"))
+		status.Show()
+		run.SetText(locale.T("Stop"))
+		run.SetIcon(theme.MediaStopIcon())
+		run.Importance = widget.MediumImportance
+		run.Refresh()
+		go func() {
+			res, err := src.NetworkQualityTest(ctx, configURL, tag, func(p services.NetworkQualityProgress) {
+				fyne.Do(func() {
+					if p.Final {
+						return
+					}
+					switch p.Phase {
+					case services.NetworkQualityPhaseIdle:
+						status.SetText(locale.T("Measuring idle latency…"))
+					default:
+						status.SetText(locale.T("Measuring download and upload…"))
+						v := p.Elapsed.Seconds() / float64(maxRuntime)
+						if v > 1 {
+							v = 1
+						}
+						progress.SetValue(v)
+					}
+					fillNetworkQualityResult(result, p)
+				})
+			})
+			stopped := ctx.Err() == context.Canceled
+			c()
+			fyne.Do(func() {
+				finish()
+				if stopped {
+					status.SetText(locale.T("Stopped."))
+					return
+				}
+				if err == nil && res.Error != "" {
+					err = errors.New(res.Error)
+				}
+				if err != nil {
+					status.Hide()
+					debuglog.WarnLog("network quality: %s: %v", tag, err)
+					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", tag, err))
+					errL.Show()
+					return
+				}
+				status.SetText(locale.Tf("Done in %d s", int(res.Elapsed.Round(time.Second)/time.Second)))
+				fillNetworkQualityResult(result, res)
+			})
+		}()
+	})
+	run.Importance = widget.HighImportance
+
+	body := container.NewVBox(
+		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
+		container.NewBorder(nil, nil, infoKeyCell(locale.T("Config URL")), nil, urlEntry),
+		diagnosticsCaption(locale.Tf("Load test traffic: about %d s of full download and upload through the path.", maxRuntime)),
+		container.NewBorder(nil, nil, nil, run),
+		errL,
+		progress,
+		status,
+		result,
+	)
+	stop = func() {
+		if cancel != nil {
+			cancel()
+		}
+	}
+	return withScrollGutter(body), stop
+}
+
+// fillNetworkQualityResult — строки итога; ноль в ходе теста = ещё не
+// измерено (строки нет). Пометка точности — только в итоге: 0 (low) там же и
+// значение proto по умолчанию.
+func fillNetworkQualityResult(box *fyne.Container, p services.NetworkQualityProgress) {
+	box.Objects = nil
+	mark := func(text string, accuracy int32) string {
+		if p.Final && accuracy == services.NetworkQualityAccuracyLow {
+			return text + " · " + locale.T("low accuracy")
+		}
+		return text
+	}
+	mbit := func(bps int64) string { return fmt.Sprintf("%.1f Mbit/s", float64(bps)/1e6) }
+	if p.DownloadCapacity > 0 || p.Final {
+		box.Add(stunRow(locale.T("Download speed"), mark(mbit(p.DownloadCapacity), p.DownloadCapacityAccuracy), false))
+	}
+	if p.UploadCapacity > 0 || p.Final {
+		box.Add(stunRow(locale.T("Upload speed"), mark(mbit(p.UploadCapacity), p.UploadCapacityAccuracy), false))
+	}
+	if p.DownloadRPM > 0 || p.Final {
+		box.Add(stunRow(locale.T("Download RPM"), mark(fmt.Sprintf("%d", p.DownloadRPM), p.DownloadRPMAccuracy), false))
+	}
+	if p.UploadRPM > 0 || p.Final {
+		box.Add(stunRow(locale.T("Upload RPM"), mark(fmt.Sprintf("%d", p.UploadRPM), p.UploadRPMAccuracy), false))
+	}
+	if p.IdleLatency > 0 {
+		box.Add(stunRow(locale.T("Idle latency"), fmt.Sprintf("%d ms", p.IdleLatency.Milliseconds()), false))
+	}
+	box.Refresh()
+}

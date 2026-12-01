@@ -6847,5 +6847,56 @@
   },
   "Each header line is Name: value.": {
     "value": "Каждая строка заголовка — «Имя: значение»."
+  },
+  "Network quality": {
+    "value": "Качество сети"
+  },
+  "Config URL": {
+    "value": "URL конфига"
+  },
+  "Load test traffic: about %d s of full download and upload through the path.": {
+    "value": "Тестовая нагрузка: около %d с полной загрузки канала вниз и вверх через выбранный путь."
+  },
+  "Fetching the test config…": {
+    "value": "Загрузка конфига теста…"
+  },
+  "Measuring idle latency…": {
+    "value": "Замер задержки в покое…"
+  },
+  "Measuring download and upload…": {
+    "value": "Замер скорости вниз и вверх…"
+  },
+  "Done in %d s": {
+    "value": "Готово за %d с"
+  },
+  "Stopped.": {
+    "value": "Остановлено."
+  },
+  "Download speed": {
+    "value": "Скорость вниз"
+  },
+  "Upload speed": {
+    "value": "Скорость вверх"
+  },
+  "Download RPM": {
+    "value": "RPM вниз"
+  },
+  "Upload RPM": {
+    "value": "RPM вверх"
+  },
+  "Idle latency": {
+    "value": "Задержка в покое"
+  },
+  "low accuracy": {
+    "value": "низкая точность"
+  },
+  "The core could not run the network quality test through %s: %v": {
+    "value": "Ядру не удалось провести тест качества сети через %s: %v"
+  },
+  "Network quality test needs the daemon mode.": {
+    "value": "Тесту качества сети нужен daemon-режим."
+  },
+  "No nodes or groups to test through.": {
+    "value": "Нет узлов и групп для теста."
   }
 }
