@@ -80,7 +80,7 @@ type ConnectionTestResult struct {
 // ConnectionTestSource — транспорт, умеющий проверку соединения через узел
 // работающего ядра (локальный демон или удалённая машина; у Clash API нет).
 type ConnectionTestSource interface {
-	ConnectionTest(ctx context.Context, tag, url string, onStage func(ConnectionTestStage)) (ConnectionTestResult, error)
+	ConnectionTest(ctx context.Context, tag, url string, headers []HTTPHeader, onStage func(ConnectionTestStage)) (ConnectionTestResult, error)
 }
 
 func stageResultName(r daemonpb.ConnectionTestStageResult) string {
@@ -125,13 +125,14 @@ func connectionTestMaxBytes(tag string) uint32 {
 // (глубина — до HTTP-ответа). onStage зовётся из горутины вызова на каждое
 // событие этапа. Тело ответа не запрашивается сверх минимума: его показывает
 // отдельный GetURLViaOutbound.
-func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, url string, onStage func(ConnectionTestStage)) (ConnectionTestResult, error) {
+func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, url string, headers []HTTPHeader, onStage func(ConnectionTestStage)) (ConnectionTestResult, error) {
 	stream, err := client.StartConnectionTest(ctx, &daemonpb.ConnectionTestRequest{
 		Link:        url,
 		OutboundTag: tag,
 		Depth:       daemonpb.ConnectionTestDepth_DEPTH_HTTP,
 		Timeout:     uint32(ConnectionTestTimeout / time.Millisecond),
 		MaxBytes:    connectionTestMaxBytes(tag),
+		Headers:     requestHeaderPairs(headers),
 	})
 	if err != nil {
 		return ConnectionTestResult{}, connectionTestErr(err)
@@ -199,7 +200,7 @@ func connectionTestErr(err error) error {
 }
 
 // ConnectionTest — проверка соединения через узел УДАЛЁННОГО ядра.
-func (t *LxdRemoteTransport) ConnectionTest(ctx context.Context, tag, url string, onStage func(ConnectionTestStage)) (ConnectionTestResult, error) {
+func (t *LxdRemoteTransport) ConnectionTest(ctx context.Context, tag, url string, headers []HTTPHeader, onStage func(ConnectionTestStage)) (ConnectionTestResult, error) {
 	client, _, cancel, err := t.rpc()
 	if err != nil {
 		return ConnectionTestResult{}, err
@@ -207,5 +208,5 @@ func (t *LxdRemoteTransport) ConnectionTest(ctx context.Context, tag, url string
 	cancel()
 	cctx, longCancel := context.WithTimeout(ctx, ConnectionTestTimeout+5*time.Second)
 	defer longCancel()
-	return ConnectionTestRPC(cctx, client, tag, url, onStage)
+	return ConnectionTestRPC(cctx, client, tag, url, headers, onStage)
 }

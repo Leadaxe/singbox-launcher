@@ -936,14 +936,14 @@ func (t *daemonProxyTransport) RuleStats() (services.RuleStatsSnapshot, error) {
 }
 
 // GetURLViaOutbound implements services.URLViaOutboundSource.
-func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string) (services.URLViaOutboundResult, error) {
+func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string, headers []services.HTTPHeader) (services.URLViaOutboundResult, error) {
 	client, err := t.b.grpcClient()
 	if err != nil {
 		return services.URLViaOutboundResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(t.b.ctx, services.URLViaOutboundTimeout+5*time.Second)
 	defer cancel()
-	return services.GetURLViaOutboundRPC(ctx, client, tag, url)
+	return services.GetURLViaOutboundRPC(ctx, client, tag, url, headers)
 }
 
 // STUNTest implements services.STUNTestSource.
@@ -958,14 +958,14 @@ func (t *daemonProxyTransport) STUNTest(ctx context.Context, server, tag string,
 }
 
 // ConnectionTest implements services.ConnectionTestSource.
-func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url string, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
+func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url string, headers []services.HTTPHeader, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
 	client, err := t.b.grpcClient()
 	if err != nil {
 		return services.ConnectionTestResult{}, err
 	}
 	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout+5*time.Second)
 	defer cancel()
-	return services.ConnectionTestRPC(cctx, client, tag, url, onStage)
+	return services.ConnectionTestRPC(cctx, client, tag, url, headers, onStage)
 }
 
 // GroupProxies implements services.ProxyTransport через GetGroups.
