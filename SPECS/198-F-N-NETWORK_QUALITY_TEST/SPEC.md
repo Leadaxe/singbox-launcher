@@ -8,7 +8,7 @@ Give the core's network quality test (gRPC `StartNetworkQualityTest`, upstream a
 
 ## Core side (facts, sing-box-lx 1.14.6-lx.42)
 
-- Method exists in `daemon/started_service.go` since lx.42 (upstream 1.14.6); lx.43 only changes STUN. **No pin bump**: works with the current pin `1.14.6-lx.42`, `internal/daemonpb` already has the messages.
+- Method exists in `daemon/started_service.go` since lx.42 (upstream 1.14.6); lx.43 only changes STUN. No pin bump needed for this test (works with `1.14.6-lx.42`); the pin was moved to lx.43 by a separate commit for the STUN NAT timing fix, `internal/daemonpb` already has the messages.
 - Request: `configURL` (empty → core default `https://mensura.cdn-apple.com/api/v1/gm/config`), `outboundTag` (empty → `route.final`, bypassing rules — core SPEC 139 not done yet), `serial`, `maxRuntimeSeconds` (0 → 20 s), `http3`.
 - Flow: fetch config → idle latency (phase 0, not counted in max runtime) → download + upload in parallel (phases 1 and 2, `elapsedMs` restarts from 0 here and runs up to max runtime) → final event (`isFinal`, phase 3) or final event with `error`. gRPC status errors are possible too (unknown tag, `Unimplemented` on an old core).
 - Capacity in **bits/s**; RPM = round trips per minute under load; `idleLatencyMs`.
@@ -71,8 +71,9 @@ Idle latency       38 ms
 
 (`Through`, `Run`, `Stop` already exist; `Download`/`Upload` exist as verbs, so the rows use their own keys.)
 
+Known difference from LxBox 778 (accepted by ai PM 01.12): result rows are «Download speed» / «Upload speed», not «Download» / «Upload» — those keys are taken by verbs in `ru.json`.
+
 ## Out of scope
 
 - Node Info → Diagnostics section (not asked).
-- Pin bump to lx.43 (separate decision; it only fixes STUN NAT timing).
 - «Core: routing rules» path — after core SPEC 139 release.
