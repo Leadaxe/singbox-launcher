@@ -112,12 +112,9 @@ func urlCheckContent(ac *core.AppController, target core.CoreTarget) fyne.Canvas
 	return withScrollGutter(body)
 }
 
-// stunContent — вкладка STUN. Для своего компьютера первый путь — проверка
-// лаунчера без ядра (работает в любом режиме); дальше — ядром через
-// исходящий по умолчанию или узел (тогда же тип NAT).
-func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObject {
-	local := target.Scope == services.ScopeLocal
-
+// newSTUNServerField — поле Server: свой адрес вписывается, ▾ даёт готовые
+// серверы по имени и недавние адреса.
+func newSTUNServerField() *widget.SelectEntry {
 	serverEntry := widget.NewSelectEntry(stunServerOptions())
 	serverEntry.SetPlaceHolder(constants.DefaultSTUNServer)
 	serverEntry.SetText(stunServerAddr)
@@ -135,6 +132,81 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 		}
 		lastServer = text
 	}
+	return serverEntry
+}
+
+// takeSTUNServer — адрес из поля (пустое = по умолчанию); запоминается как
+// текущий и в недавних, список поля обновляется.
+func takeSTUNServer(serverEntry *widget.SelectEntry) string {
+	server := strings.TrimSpace(serverEntry.Text)
+	if server == "" {
+		server = constants.DefaultSTUNServer
+	}
+	stunServerAddr = server
+	rememberSTUNServer(server)
+	serverEntry.SetOptions(stunServerOptions())
+	return server
+}
+
+// buildNodeSTUNCheck — секция STUN [UDP] вкладки Diagnostics узла: ядро шлёт
+// STUN через этот узел — внешний адрес, задержка и тип NAT. Без поддержки
+// STUN у ядра секции нет.
+func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string) {
+	tr, ok := coreToolsAvailable(ac, target)
+	if !ok {
+		return
+	}
+	coreSrc, ok := tr.(services.STUNTestSource)
+	if !ok {
+		return
+	}
+	serverEntry := newSTUNServerField()
+	result := container.NewVBox()
+	errL := newChainErrLabel()
+	var run *widget.Button
+	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
+		server := takeSTUNServer(serverEntry)
+		errL.Hide()
+		result.Objects = nil
+		result.Refresh()
+		run.Disable()
+		run.SetText(locale.T("Running…"))
+		go func() {
+			res, err := coreSrc.STUNTest(context.Background(), server, tag, func(p services.STUNProgress) {
+				fyne.Do(func() { fillSTUNResult(result, p) })
+			})
+			fyne.Do(func() {
+				run.SetText(locale.T("Run"))
+				run.Enable()
+				if err == nil && res.Error != "" {
+					err = errors.New(res.Error)
+				}
+				if err != nil {
+					debuglog.WarnLog("stun: node %s: %v", tag, err)
+					errL.SetText(locale.Tf("The core could not run the STUN test through %s: %v", tag, err))
+					errL.Show()
+					return
+				}
+				fillSTUNResult(result, res)
+			})
+		}()
+	})
+	run.Importance = widget.HighImportance
+
+	body.Add(widget.NewSeparator())
+	body.Add(diagnosticsHeader(locale.T("STUN [UDP]"), locale.T("UDP request is sent through this node")))
+	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), run, serverEntry))
+	body.Add(errL)
+	body.Add(result)
+}
+
+// stunContent — вкладка STUN. Для своего компьютера первый путь — проверка
+// лаунчера без ядра (работает в любом режиме); дальше — ядром через
+// исходящий по умолчанию или узел (тогда же тип NAT).
+func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObject {
+	local := target.Scope == services.ScopeLocal
+
+	serverEntry := newSTUNServerField()
 	helpBtn := widget.NewButtonWithIcon("", theme.HelpIcon(), func() {
 		if err := platform.OpenURL(alwaysOnlineSTUNURL); err != nil {
 			debuglog.ErrorLog("stun: open STUN list: %v", err)
@@ -188,13 +260,7 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	errL := newChainErrLabel()
 	var run *widget.Button
 	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
-		server := strings.TrimSpace(serverEntry.Text)
-		if server == "" {
-			server = constants.DefaultSTUNServer
-		}
-		stunServerAddr = server
-		rememberSTUNServer(server)
-		serverEntry.SetOptions(stunServerOptions())
+		server := takeSTUNServer(serverEntry)
 		errL.Hide()
 		result.Objects = nil
 		result.Refresh()

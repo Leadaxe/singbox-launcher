@@ -10,4 +10,4 @@
 - [x] `ui/configurator/dialogs/warp_quickstart.go`, `warp_dialog.go` — вкладки Auto/Manual, строка условий, диагностика в Manual
 - [x] `ui/configurator/tabs/source_tab.go`, `folder_add_nodes.go` — кнопка пустого списка, пункт меню
 - [x] Тест `TestWarpQuickStartRegistrationAndCandidates`
-- [ ] Прогон вживую (владелец): пустой Sources → кнопка → Ready; папка WARP в виде Auto; Save → старт
+- [x] Прогон вживую (владелец): пустой Sources → кнопка → Ready; папка WARP в виде Auto; Save → старт — 01.12.2026, владелец: «кажется все работает»

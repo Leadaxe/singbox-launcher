@@ -6841,5 +6841,8 @@
   },
   "sing-box did not finish checking the newly built config within %d s.\n\nconfig.json was NOT replaced — the previous working config is still on disk. Try Rebuild again; if it keeps timing out, see logs.": {
     "value": "sing-box не закончил проверку нового конфига за %d с.\n\nconfig.json НЕ заменён — на диске остался прежний рабочий конфиг. Нажмите Rebuild ещё раз; если проверка снова не уложится, смотрите журнал."
+  },
+  "UDP request is sent through this node": {
+    "value": "UDP-запрос идёт через этот узел"
   }
 }

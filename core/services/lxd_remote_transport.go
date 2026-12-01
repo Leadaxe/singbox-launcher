@@ -1007,7 +1007,7 @@ func headerPairs(in []*daemonpb.HttpHeaderPair) []HTTPHeader {
 // ядра (gRPC GetURLViaOutbound: локальный демон или удалённая машина; у Clash
 // API этого нет).
 type URLViaOutboundSource interface {
-	GetURLViaOutbound(tag, url string) (URLViaOutboundResult, error)
+	GetURLViaOutbound(tag, url string, headers []HTTPHeader) (URLViaOutboundResult, error)
 }
 
 // URLViaOutboundTimeout и URLViaOutboundMaxBytes — бюджет запроса и потолок
@@ -1021,12 +1021,14 @@ const (
 var ErrURLViaOutboundUnsupported = errors.New("core does not support requests through a node — update the core")
 
 // GetURLViaOutboundRPC — GET через узел tag. Активный selector не меняется.
-func GetURLViaOutboundRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, url string) (URLViaOutboundResult, error) {
+// headers — заголовки запроса (Origin и т. п.); nil — без них.
+func GetURLViaOutboundRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, url string, headers []HTTPHeader) (URLViaOutboundResult, error) {
 	resp, err := client.GetURLViaOutbound(ctx, &daemonpb.GetURLViaOutboundRequest{
 		OutboundTag: tag,
 		Link:        url,
 		Timeout:     uint32(URLViaOutboundTimeout / time.Millisecond),
 		MaxBytes:    URLViaOutboundMaxBytes,
+		Headers:     requestHeaderPairs(headers),
 	})
 	if err != nil {
 		if st, ok := status.FromError(err); ok {
@@ -1062,7 +1064,7 @@ func GetURLViaOutboundRPC(ctx context.Context, client daemonpb.StartedServiceCli
 }
 
 // GetURLViaOutbound — GET через узел УДАЛЁННОГО ядра.
-func (t *LxdRemoteTransport) GetURLViaOutbound(tag, url string) (URLViaOutboundResult, error) {
+func (t *LxdRemoteTransport) GetURLViaOutbound(tag, url string, headers []HTTPHeader) (URLViaOutboundResult, error) {
 	client, _, cancel, err := t.rpc()
 	if err != nil {
 		return URLViaOutboundResult{}, err
@@ -1070,7 +1072,19 @@ func (t *LxdRemoteTransport) GetURLViaOutbound(tag, url string) (URLViaOutboundR
 	cancel()
 	ctx, longCancel := context.WithTimeout(context.Background(), URLViaOutboundTimeout+5*time.Second)
 	defer longCancel()
-	return GetURLViaOutboundRPC(ctx, client, tag, url)
+	return GetURLViaOutboundRPC(ctx, client, tag, url, headers)
+}
+
+// requestHeaderPairs — заголовки запроса в форме ядра.
+func requestHeaderPairs(headers []HTTPHeader) []*daemonpb.HttpHeaderPair {
+	if len(headers) == 0 {
+		return nil
+	}
+	out := make([]*daemonpb.HttpHeaderPair, 0, len(headers))
+	for _, h := range headers {
+		out = append(out, &daemonpb.HttpHeaderPair{Key: h.Name, Value: h.Value})
+	}
+	return out
 }
 
 // EndpointStatuses — состояния WG/AWG-узлов УДАЛЁННОГО ядра.

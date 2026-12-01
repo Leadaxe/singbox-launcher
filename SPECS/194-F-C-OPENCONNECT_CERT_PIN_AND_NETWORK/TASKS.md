@@ -6,4 +6,4 @@
 - [x] `ui/configurator/dialogs/node_form_certpin.go` — Fetch from server и диалог
 - [x] `ui/servers_node_openconnect_tab.go`, `ui/servers_node_info.go` — вкладка Network
 - [x] `bin/locale/ru.json`, `docs/release_notes/upcoming.md`
-- [ ] Приёмка владельцем вживую
+- [x] Приёмка владельцем вживую — 01.12.2026, владелец: «кажется все работает»

@@ -143,6 +143,7 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 			note(locale.T("Diagnostics needs the daemon mode or a remote machine."), widget.LowImportance)
 		} else {
 			buildDiagnosticsCheck(ac, target, body, proxy.Name)
+			buildNodeSTUNCheck(ac, target, body, proxy.Name)
 		}
 	}
 	return withScrollGutter(body)
@@ -245,7 +246,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				return
 			}
 			defer wg.Done()
-			res, err := src.GetURLViaOutbound(tag, url)
+			res, err := src.GetURLViaOutbound(tag, url, services.DiagnosticsHeadersFor(url))
 			if err != nil {
 				debuglog.WarnLog("node diagnostics: %s via %s: %v", url, tag, err)
 			}
@@ -307,7 +308,7 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 		fyne.Do(func() { fillDiagnosticsStages(box, snapshot, res) })
 	}
 
-	res, err := src.ConnectionTest(context.Background(), tag, url, func(st services.ConnectionTestStage) {
+	res, err := src.ConnectionTest(context.Background(), tag, url, services.DiagnosticsHeadersFor(url), func(st services.ConnectionTestStage) {
 		mu.Lock()
 		stages[st.ID] = st
 		mu.Unlock()

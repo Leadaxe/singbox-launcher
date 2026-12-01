@@ -6,4 +6,4 @@
 - [x] `ui/traffic/live_view.go` — `SetRuleFilter`, переход из By rule
 - [x] `ui/traffic_bootstrap.go`, `ui/machine_profiler.go` — канал для Local (daemon) и машины
 - [x] `ui/core_dashboard_tab.go`, `ui/diagnostics_tab.go` — кнопка профайлера в Core Status, убрана из Diagnostics
-- [ ] Приёмка владельцем вживую (daemon на lx.39, машина)
+- [x] Приёмка владельцем вживую (daemon на lx.39, машина) — 01.12.2026, владелец: «кажется все работает»

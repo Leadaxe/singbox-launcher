@@ -11,6 +11,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"sort"
 )
 
 //go:embed assets/diagnostics_targets.json
@@ -21,13 +22,18 @@ var diagnosticsTargetsJSON []byte
 type DiagnosticsTarget struct {
 	Label string
 	Value string
+	// Headers — заголовки запроса записи URL check (необязательное поле
+	// "headers" ассета): сервис, который без них отвечает заглушкой
+	// (Яндекс без Origin отдаёт 127.0.0.1). Порядок — по имени.
+	Headers []HTTPHeader
 }
 
 // diagnosticsTargetsAsset — форма ассета; лишние ключи («_comment») игнорируются.
 type diagnosticsTargetsAsset struct {
 	URLChecks []struct {
-		Label string `json:"label"`
-		URL   string `json:"url"`
+		Label   string            `json:"label"`
+		URL     string            `json:"url"`
+		Headers map[string]string `json:"headers"`
 	} `json:"url_checks"`
 	STUNServers []struct {
 		Label   string `json:"label"`
@@ -48,7 +54,7 @@ func init() {
 		panic(fmt.Sprintf("diagnostics_targets.json: %v", err))
 	}
 	for _, c := range a.URLChecks {
-		DiagnosticsURLChecks = append(DiagnosticsURLChecks, DiagnosticsTarget{Label: c.Label, Value: c.URL})
+		DiagnosticsURLChecks = append(DiagnosticsURLChecks, DiagnosticsTarget{Label: c.Label, Value: c.URL, Headers: sortedHeaders(c.Headers)})
 	}
 	for _, s := range a.STUNServers {
 		STUNServers = append(STUNServers, DiagnosticsTarget{Label: s.Label, Value: s.Address})
@@ -64,4 +70,31 @@ func init() {
 			panic(fmt.Sprintf("diagnostics_targets.json: entry without label or value: %+v", t))
 		}
 	}
+}
+
+func sortedHeaders(m map[string]string) []HTTPHeader {
+	if len(m) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(m))
+	for k := range m {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	out := make([]HTTPHeader, 0, len(names))
+	for _, k := range names {
+		out = append(out, HTTPHeader{Name: k, Value: m[k]})
+	}
+	return out
+}
+
+// DiagnosticsHeadersFor — заголовки готовой записи URL check с этим адресом;
+// свой адрес идёт без заголовков.
+func DiagnosticsHeadersFor(url string) []HTTPHeader {
+	for _, c := range DiagnosticsURLChecks {
+		if c.Value == url {
+			return c.Headers
+		}
+	}
+	return nil
 }
