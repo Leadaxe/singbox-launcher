@@ -12,6 +12,7 @@
 package tabs
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -736,27 +737,93 @@ func groupRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) s
 	if mode != "" {
 		label += " " + mode
 	}
-	const maxNames = 4
+	const maxNames = 6
 	names := make([]string, 0, maxNames)
 	for i, m := range src.Group.Members {
 		if i == maxNames {
 			names = append(names, "…")
 			break
 		}
-		name := strings.TrimSpace(m.Tag)
-		if m.IsContainerLink() {
-			name = strings.TrimSpace(m.FolderID)
-			for j := range sources {
-				if sources[j].ID == name {
-					name = containerShortName(&sources[j])
-					break
-				}
-			}
-		}
-		names = append(names, wizardutils.TruncateStringEllipsis(name, 20, "…"))
+		names = append(names, groupMemberCaption(m, sources))
 	}
 	if len(names) > 0 {
 		label += " ‣ " + strings.Join(names, ", ")
 	}
 	return label
+}
+
+// groupMemberCaption — член группы одной подписью для строки списка: имя и в
+// скобках, что это. Узел — протокол; цепочка и группа — вид; Направление —
+// «direction»; папка и подписка — вид и сколько узлов встанет на её место
+// (ссылка на весь контейнер раскрывается во включённые узлы).
+func groupMemberCaption(m corestate.NodeLink, sources []wizardmodels.Source) string {
+	short := func(name string) string {
+		return wizardutils.TruncateStringEllipsis(strings.TrimSpace(name), 24, "…")
+	}
+	with := func(name, what string) string {
+		if what == "" {
+			return short(name)
+		}
+		return short(name) + " (" + what + ")"
+	}
+	tag, folderID := strings.TrimSpace(m.Tag), strings.TrimSpace(m.FolderID)
+	if m.Type == configtypes.LinkTypeDirection {
+		return with(tag, locale.T("direction"))
+	}
+	var box *wizardmodels.Source
+	if folderID != "" {
+		for i := range sources {
+			if sources[i].ID == folderID {
+				box = &sources[i]
+				break
+			}
+		}
+	}
+	if m.IsContainerLink() {
+		if box == nil {
+			return with(folderID, locale.T("not found"))
+		}
+		kind := locale.T("folder")
+		if box.Kind == corestate.SourceKindSubscription {
+			kind = locale.T("subscription")
+		}
+		n := 0
+		for i := range box.Nodes {
+			if box.Nodes[i].Enabled && box.Nodes[i].Kind == corestate.SourceKindServer {
+				n++
+			}
+		}
+		return with(containerShortName(box), kind+" · "+locale.Tf("%d nodes", n))
+	}
+	nodeWhat := func(kind corestate.SourceKind, body []byte) string {
+		switch kind {
+		case corestate.SourceKindChain:
+			return locale.T("chain")
+		case corestate.SourceKindAuto:
+			return locale.T("group")
+		}
+		var head struct {
+			Type string `json:"type"`
+		}
+		if len(body) > 0 && json.Unmarshal(body, &head) == nil {
+			return strings.TrimSpace(head.Type)
+		}
+		return ""
+	}
+	if box != nil {
+		for i := range box.Nodes {
+			if box.Nodes[i].Tag == tag {
+				return with(tag, nodeWhat(box.Nodes[i].Kind, box.Nodes[i].Body))
+			}
+		}
+		return short(tag)
+	}
+	for i := range sources {
+		s := &sources[i]
+		if s.Tag == tag && (s.Kind == corestate.SourceKindServer || s.Kind == corestate.SourceKindChain || s.Kind == corestate.SourceKindAuto) {
+			return with(tag, nodeWhat(s.Kind, s.Body))
+		}
+	}
+	// Тег свёртки, встроенная цель шаблона (direct-out) — без пометки.
+	return short(tag)
 }

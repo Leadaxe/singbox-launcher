@@ -1077,8 +1077,17 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					// составом, как в списке серверов (слово владельца
 					// 01.12.2026).
 					if subtitle := groupRowSubtitle(srcPtr, m.Sources); subtitle != "" {
-						subtitleText := canvas.NewText(subtitle, theme.Color(theme.ColorNamePlaceHolder))
-						subtitleText.TextSize = theme.CaptionTextSize()
+						// RichText с обрезкой, а не canvas.Text: состав бывает
+						// длинным, и текст без обрезки задал бы окну ширину
+						// (fyne-label-minwidth-trap).
+						subtitleText := widget.NewRichText(&widget.TextSegment{
+							Text: subtitle,
+							Style: widget.RichTextStyle{
+								ColorName: theme.ColorNamePlaceHolder,
+								SizeName:  theme.SizeNameCaptionText,
+							},
+						})
+						subtitleText.Truncation = fyne.TextTruncateEllipsis
 						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
 					}
 				}
