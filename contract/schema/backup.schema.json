@@ -147,12 +147,13 @@
       "required": [
         "kind"
       ],
-      "description": "Запись sources[] — ОДИН список вместо четырёх секций 0.12 (subscriptions[], servers[], chains[] и поля folder у сервера). Вид задаёт kind; ветвление ниже сделано через if/then, чтобы ошибка валидации называла вид записи, а не весь union. Видов ровно четыре: провайдерская группа (kind=auto) в КОРНЕ sources[] не едет — union её не выражает, писатель эмитит backup_source_kind_unsupported, читатель отвергает тем же кодом; членом папки (nodes[]) она законна и описана в $defs/node.",
+      "description": "Запись sources[] — ОДИН список вместо четырёх секций 0.12 (subscriptions[], servers[], chains[] и поля folder у сервера). Вид задаёт kind; ветвление ниже сделано через if/then, чтобы ошибка валидации называла вид записи, а не весь union. Видов пять. Группа kind=auto в КОРНЕ sources[] законна с контракта 1.1.191 (ручная авто-группа: состав — ссылки $defs/groupMember, сливается по тегу, как цепочка); читатель до 1.1.191 отвергает её кодом backup_source_kind_unsupported. Членом папки (nodes[]) она описана в $defs/node.",
       "properties": {
         "kind": {
           "enum": [
             "server",
             "chain",
+            "auto",
             "folder",
             "subscription"
           ]
@@ -195,7 +196,8 @@
               "kind": {
                 "enum": [
                   "server",
-                  "chain"
+                  "chain",
+                  "auto"
                 ]
               }
             },
@@ -215,14 +217,15 @@
         "kind"
       ],
       "additionalProperties": true,
-      "description": "Корневой источник-узел: сервер (kind=server) или цепочка (kind=chain). Поля — $defs/node плюс id. Служебных признаков service/reason у корневого источника не бывает: они рождаются только внутри контейнера. Видов узла здесь два, а не четыре: unsupported и auto бывают только членами папки ($defs/node).",
+      "description": "Корневой источник-узел: сервер (kind=server), цепочка (kind=chain) или группа (kind=auto, с контракта 1.1.191). Поля — $defs/node плюс id. Служебных признаков service/reason у корневого источника не бывает: они рождаются только внутри контейнера. unsupported бывает только членом папки ($defs/node).",
       "properties": {
         "kind": {
           "enum": [
             "server",
-            "chain"
+            "chain",
+            "auto"
           ],
-          "description": "Вид корневого источника-узла. server — узел с телом; chain — цепочка хопов (позиции в hops[], настройки в body). Виды auto (провайдерская группа) и unsupported (неразобранная запись тела) корневым источником не бывают — только членом папки, см. $defs/node."
+          "description": "Вид корневого источника-узла. server — узел с телом; chain — цепочка хопов (позиции в hops[], настройки в body); auto — группа из ссылок (group.members[], контракт 1.1.191): тела, detour и hops у неё нет, group_type у созданной руками — urltest. Вид unsupported (неразобранная запись тела) корневым источником не бывает — только членом папки, см. $defs/node."
         },
         "tag": {
           "type": "string",
@@ -790,6 +793,55 @@
         }
       }
     },
+    "groupMember": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Член группы kind=auto — ссылка с ВИДОМ (контракт 1.1.191, SPEC 198 лаунчера). type обязателен у писателя; запись без type — форма до 1.1.191 — читается как node, а корневое имя Направления или его -auto — как direction. Ссылка разрешается только среди сущностей своего вида: type=direction с тегом, под которым теперь узел, не разрешается, член выпадает с group_member_dropped — подмены по совпавшему имени нет. Вид контейнера сверяется: type=folder с id подписки не разрешается. folder_id переписывается импортёром по карте id, как у $defs/nodeLink. Поддержка: обе.",
+      "properties": {
+        "type": {
+          "enum": [
+            "node",
+            "direction",
+            "folder",
+            "subscription"
+          ],
+          "description": "node — один узел: сервер, эндпоинт, цепочка или другая группа; в контейнере — folder_id + СЫРОЙ tag, в корне — tag (корневой узел, тег свёртки или её -auto, системный тег шаблона). direction — Направление или его двойник <tag>-auto: только tag. folder / subscription — ВЕСЬ контейнер: только folder_id, tag отсутствует; состав считается на каждой сборке — включённые узлы контейнера по порядку, без его групп и цепочек."
+        },
+        "folder_id": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "folder",
+                  "subscription"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "folder_id"
+            ]
+          },
+          "else": {
+            "required": [
+              "tag"
+            ]
+          }
+        }
+      ]
+    },
     "detourPolicy": {
       "type": "object",
       "additionalProperties": true,
@@ -871,7 +923,7 @@
         "group_type"
       ],
       "additionalProperties": true,
-      "description": "Провайдерская группа узла kind=auto. Импортированный selector остаётся selector'ом — превращать его в urltest значило бы менять выбор пользователя.",
+      "description": "Группа узла kind=auto: провайдерская (из подписки) или созданная руками (контракт 1.1.191, всегда urltest). Импортированный selector остаётся selector'ом — превращать его в urltest значило бы менять выбор пользователя.",
       "properties": {
         "group_type": {
           "enum": [
@@ -893,8 +945,9 @@
         "members": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/nodeLink"
-          }
+            "$ref": "#/$defs/groupMember"
+          },
+          "description": "Состав группы В ПОРЯДКЕ: у режима failover порядок — приоритет. Ссылки с видом ($defs/groupMember, контракт 1.1.191). Ссылка на весь контейнер раскрывается на своём месте в его включённые узлы."
         },
         "strategy": {
           "$ref": "#/$defs/directionAuto",

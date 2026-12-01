@@ -51,6 +51,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`fields_order_invalid`](#fields_order_invalid) · `warning` — {a} is greater than {b}
 - [`flow_deprecated`](#flow_deprecated) · `info` — Obsolete flow removed
 - [`form_unrecognized`](#form_unrecognized) · `error` — Entry could not be read
+- [`group_cycle_through_direction`](#group_cycle_through_direction) · `warning` — Group {group} excluded from {direction}
 - [`group_default_dropped`](#group_default_dropped) · `info` — Group {tag}: default {default} dropped
 - [`group_empty`](#group_empty) · `warning` — Group {tag} left without members
 - [`group_member_dropped`](#group_member_dropped) · `warning` — Group {tag}: {member} left the group
@@ -956,6 +957,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What you can do:**
   - Copy the link again from the provider's page — a truncated link is the usual cause.
   - Ask the provider to fix the entry in the subscription.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="group_cycle_through_direction"></a>
+### group_cycle_through_direction
+
+**severity:** `warning` · **params:** `group`, `direction`
+
+**Group {group} excluded from {direction}**
+
+- **What happened:** Direction {direction} did not take group {group} into its members, because that group links to this direction. Otherwise the direction and the group would contain each other, and the core refuses to start such a config.
+- **Why it happens:** The group lists this direction among its members — directly, or through another group or a chain. The direction picks its members by a filter such as "all nodes" and would have taken the group in.
+- **What you can do:**
+  - Nothing to do if the group is meant to fall back to this direction.
+  - If the group has to be selectable inside the direction, remove the link to this direction from the group.
 
 **Where it comes from:**
 

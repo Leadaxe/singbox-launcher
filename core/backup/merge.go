@@ -701,7 +701,9 @@ func mergeSources(s *state.State, items []decodedSource, rootTags map[string]boo
 	}
 	existingChains := map[string]bool{}
 	for i := range s.Sources {
-		if s.Sources[i].Kind == state.SourceKindChain {
+		// Корневая группа (контракт 1.1.191) сливается тем же правилом, что
+		// цепочка: ссылочная запись, ключ — тег.
+		if s.Sources[i].Kind == state.SourceKindChain || s.Sources[i].Kind == state.SourceKindAuto {
 			existingChains[s.Sources[i].NodeTagOrLabel()] = true
 		}
 	}

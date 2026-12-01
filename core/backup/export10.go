@@ -169,6 +169,12 @@ func export10Source(src state.Source) (Source10, bool) {
 	switch src.Kind {
 	case state.SourceKindServer, state.SourceKindChain,
 		state.SourceKindFolder, state.SourceKindSubscription:
+	case state.SourceKindAuto:
+		// Корневая группа (SPEC 198, контракт 1.1.191) едет наравне с
+		// цепочкой: состав — ссылки с видом, тела нет.
+		if src.Group == nil {
+			return Source10{}, false
+		}
 	default:
 		return Source10{}, false
 	}

@@ -1895,6 +1895,30 @@
       "dart": "services/builder/chain_nodes.dart (T9) + screens/chain_edit/chain_form_validation.dart",
       "go": "EmissionWarning.Code в отчёт сборки (адресат — Направление): core/config/chain_cycle.go:chainCycleWarnings; цепочку из состава снимает core/config/chain_cycle.go:dropChainsThroughDirection"
     },
+    "group_cycle_through_direction": {
+      "severity": "warning",
+      "params": [
+        "group",
+        "direction"
+      ],
+      "title_en": "Group {group} excluded from {direction}",
+      "title_ru": "Группа {group} исключена из {direction}",
+      "text_en": "Direction {direction} did not take group {group} into its members, because that group links to this direction. Otherwise the direction and the group would contain each other, and the core refuses to start such a config.",
+      "text_ru": "Направление {direction} не взяло в состав группу {group}, потому что эта группа ссылается на это Направление. Иначе Направление и группа содержали бы друг друга, а ядро такой конфиг не запускает.",
+      "cause_en": "The group lists this direction among its members — directly, or through another group or a chain. The direction picks its members by a filter such as \"all nodes\" and would have taken the group in.",
+      "cause_ru": "Группа держит это Направление среди своих членов — напрямую либо через другую группу или цепочку. Направление набирает состав по фильтру вроде «все узлы» и взяло бы группу в себя.",
+      "fix_en": [
+        "Nothing to do if the group is meant to fall back to this direction.",
+        "If the group has to be selectable inside the direction, remove the link to this direction from the group."
+      ],
+      "fix_ru": [
+        "Если группа и должна уходить в это Направление, делать ничего не нужно.",
+        "Если группа обязана быть в составе Направления, уберите из группы ссылку на это Направление."
+      ],
+      "desc": "Контракт 1.1.191 (SPEC 198 лаунчера, решение владельца 01.12.2026). Узел-группа kind=auto, от которой путь ведёт в это Направление (член вида direction, либо член-группа или член-цепочка, ведущие в него), в состав Направления не берётся; запись отчёта сборки, одна на пару группа → Направление, адресат — Направление. Проверяется транзитивно теми же рёбрами, что chain_cycle_through_direction: члены групп, позиции цепочек, detour узлов, опции и отобранные группы и цепочки Направлений. Ссылка группы на двойник <tag>-auto кольца не даёт (двойник групп в состав не берёт) и кода не ставит.",
+      "dart": null,
+      "go": "EmissionWarning.Code в отчёт сборки (адресат — Направление): core/config/chain_cycle.go:chainCycleWarnings; группу из состава снимает core/config/chain_cycle.go:dropChainsThroughDirection по рёбрам core/config/chain_cycle.go:passEdgesByTag"
+    },
     "node_detour_through_group": {
       "severity": "warning",
       "params": [
