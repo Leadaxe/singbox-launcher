@@ -230,6 +230,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		selectorOptions = []string{"proxy-out"}
 	}
 	selectedGroup := defaultSelector
+	// loadedGroup — группа, чей список сейчас на экране (только UI-поток).
+	// Цифры уходящей группы запоминаются по паре (группа, узел), SPEC 202.
+	loadedGroup := ""
+	lastPingErr := func(name string) string {
+		if ac.APIService == nil {
+			return ""
+		}
+		return ac.APIService.LastPingErrorIn(scope, name)
+	}
 	if selectedGroup == "" && len(selectorOptions) > 0 {
 		selectedGroup = selectorOptions[0]
 	}
@@ -357,18 +366,37 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
 				// узлов это 25 млн сравнений на главном потоке. Первое
 				// вхождение имени — как у прежнего обхода с break.
+				//
+				// SPEC 202: цифры берутся только у той же группы. У каждого
+				// Направления свой URL проверки, и у одного узла в разных
+				// группах разные цифры — смешивать их нельзя. Уходящая
+				// группа запоминается, вернувшейся отдаются её последние.
 				oldProxies := ac.ProxiesViewIn(scope)
+				sameGroup := loadedGroup == group && !networksOpen
+				if !sameGroup && loadedGroup != "" && !networksOpen {
+					rememberGroupDelays(scope, loadedGroup, oldProxies, lastPingErr)
+				}
 				oldByName := make(map[string]int, len(oldProxies))
-				for j := range oldProxies {
-					if _, seen := oldByName[oldProxies[j].Name]; !seen {
-						oldByName[oldProxies[j].Name] = j
+				if sameGroup {
+					for j := range oldProxies {
+						if _, seen := oldByName[oldProxies[j].Name]; !seen {
+							oldByName[oldProxies[j].Name] = j
+						}
 					}
 				}
 				for i := range proxies {
 					if j, ok := oldByName[proxies[i].Name]; ok {
 						keepOwnDelay(&proxies[i], oldProxies[j])
+						continue
+					}
+					if rec, ok := recallGroupDelay(scope, group, proxies[i].Name); ok {
+						keepOwnDelay(&proxies[i], rec.asProxy())
+						if proxies[i].Delay == -1 && !proxies[i].DelayFromCore && ac.APIService != nil {
+							ac.APIService.SetLastPingErrorIn(scope, proxies[i].Name, rec.Err)
+						}
 					}
 				}
+				loadedGroup = group
 				// Keep "direct-out" and active proxy at the top regardless of sort.
 				ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
 				ac.SetActiveProxyNameIn(scope, now)
@@ -695,6 +723,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if networksOpen {
 			return // у NETWORKS замера задержки нет
 		}
+		// Замер принадлежит группе, в которой нажат (SPEC 202).
+		pingGroup := loadedGroup
 		go func() {
 			if platform.IsSleeping() {
 				return
@@ -711,6 +741,16 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				time.Sleep(serversDelayMinPending - d)
 			}
 			fyne.Do(func() {
+				rec := groupDelayRec{Delay: delay}
+				if err != nil {
+					rec = groupDelayRec{Delay: -1, Err: err.Error()}
+				}
+				rememberGroupDelay(scope, pingGroup, proxyName, rec)
+				if pingGroup != loadedGroup {
+					// Ушли на другую группу, пока шёл замер: цифра остаётся
+					// за своей группой и в чужой список не попадает.
+					return
+				}
 				proxies := ac.ProxiesListIn(scope)
 				for i := range proxies {
 					if proxies[i].Name == proxyName {
@@ -1509,6 +1549,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		status.SetText(locale.Tf("Pinging %d proxies...", len(proxies)))
 
+		pingGroup := loadedGroup // SPEC 202: замеры — за группой, где запущены
 		go func() {
 			gen := atomic.AddUint64(&pingAllGeneration, 1)
 			transport := EffectiveProxyTransportIn(ac, scope)
@@ -1534,6 +1575,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					delay, err := transport.Delay(job.Name)
 					fyne.Do(func() {
 						if atomic.LoadUint64(&pingAllGeneration) != gen {
+							return
+						}
+						rec := groupDelayRec{Delay: delay}
+						if err != nil {
+							rec = groupDelayRec{Delay: -1, Err: err.Error()}
+						}
+						rememberGroupDelay(scope, pingGroup, job.Name, rec)
+						if pingGroup != loadedGroup {
+							completed++
 							return
 						}
 						updatedProxies := ac.ProxiesListIn(scope)
