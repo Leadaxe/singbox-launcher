@@ -6920,11 +6920,11 @@
   "↓ %s · ↑ %s": {
     "value": "↓ %s · ↑ %s"
   },
-  "Went through: %s": {
-    "value": "Прошёл через: %s"
+  "Went through %s": {
+    "value": "Прошёл через %s"
   },
-  "Selected at start: %s": {
-    "value": "Выбор на старте: %s"
+  "Group selection at start: %s": {
+    "value": "Выбор группы на старте: %s"
   },
   "Request is sent through the group's current selection": {
     "value": "Запрос идёт через текущий выбор группы"
@@ -6935,7 +6935,7 @@
   "through this group in the running core": {
     "value": "через эту группу в работающем ядре"
   },
-  "%s — after %s failed": {
-    "value": "%s — после сбоя %s"
+  "Went through %s after %s failed": {
+    "value": "Прошёл через %s после сбоя %s"
   }
 }

@@ -328,14 +328,17 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				if group {
 					atStart = groupSelectionAtStart(ac, target, tag)
 					if atStart != "" {
-						text := locale.Tf("Selected at start: %s", atStart)
+						text := locale.Tf("Group selection at start: %s", atStart)
 						fyne.Do(func() { showGroupMember(viaL, text) })
 					}
 				}
 				_, stages, _ := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
 				if group {
-					if m := groupStageMember(stages, tag); m != "" {
-						text := locale.Tf("Went through: %s", m)
+					if m, failed := groupStageMember(stages, tag); m != "" {
+						text := locale.Tf("Went through %s", m)
+						if failed != "" {
+							text = locale.Tf("Went through %s after %s failed", m, failed)
+						}
 						fyne.Do(func() { showGroupMember(viaL, text) })
 					}
 				}
@@ -891,7 +894,7 @@ func showGroupMember(l *widget.Label, text string) {
 // цепочка «внутренняя → узел». У ручной группы прямо на узлах стадии group
 // нет (lx.43): тогда узел из attr inside последней стадии, что его несёт
 // (tcp_connect внутри туннеля узла). "" — ядро участника не назвало.
-func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string) string {
+func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string) (member, failed string) {
 	last := func(ok func(services.ConnectionTestStage) bool) (services.ConnectionTestStage, bool) {
 		var out services.ConnectionTestStage
 		var outID uint32
@@ -911,17 +914,14 @@ func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string
 			m = g.Subject + groupChainSep + m
 		}
 		// Повтор failover (SPEC 168 ядра): fallback_for — узел первой попытки.
-		if failed := g.Attrs["fallback_for"]; failed != "" {
-			return locale.Tf("%s — after %s failed", m, failed)
-		}
-		return m
+		return m, g.Attrs["fallback_for"]
 	}
 	if in, ok := last(func(st services.ConnectionTestStage) bool {
 		return st.Attrs["inside"] != "" && st.Attrs["inside"] != tag
 	}); ok {
-		return in.Attrs["inside"]
+		return in.Attrs["inside"], ""
 	}
-	return ""
+	return "", ""
 }
 
 // groupSelectionAtStart — выбор группы перед прогоном по GetGroups:
