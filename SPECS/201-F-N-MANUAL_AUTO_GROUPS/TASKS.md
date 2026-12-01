@@ -32,5 +32,6 @@
 - [x] `go build ./...`, свой тест, раннер корпуса
 - [x] `SPECS/features/sources.md`, `directions.md`, `upcoming.md`
 - [ ] CI `run_mode=tests`
-- [ ] показ интерфейса владельцу, живая проверка failover
+- [x] показ интерфейса владельцу (принят 01.12.2026)
+- [ ] живая проверка failover
 - [x] `IMPLEMENTATION_REPORT.md`
