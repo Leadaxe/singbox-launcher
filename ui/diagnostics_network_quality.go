@@ -128,6 +128,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 		run.SetIcon(theme.MediaStopIcon())
 		run.Importance = widget.MediumImportance
 		run.Refresh()
+		started := time.Now()
 		go func() {
 			res, err := src.NetworkQualityTest(ctx, configURL, tag, func(p services.NetworkQualityProgress) {
 				fyne.Do(func() {
@@ -166,7 +167,9 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 					errL.Show()
 					return
 				}
-				status.SetText(locale.Tf("Done in %d s", int(res.Elapsed.Round(time.Second)/time.Second)))
+				// Итог ядра несёт elapsedMs = 0, а в ходе теста отсчёт начинается
+				// заново после покоя — время всего теста меряем сами.
+				status.SetText(locale.Tf("Done in %d s", int(time.Since(started).Round(time.Second)/time.Second)))
 				fillNetworkQualityResult(result, res)
 			})
 		}()
