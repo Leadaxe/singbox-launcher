@@ -6905,12 +6905,6 @@
   "direction, auto-pick": {
     "value": "направление, автовыбор"
   },
-  "Links to the deleted Direction": {
-    "value": "Ссылки на удалённое Направление"
-  },
-  "Direction %q was deleted. Groups that linked to it lost that member: %s": {
-    "value": "Направление %q удалено. Группы, ссылавшиеся на него, потеряли этого члена: %s"
-  },
   "Each header line is Name: value.": {
     "value": "Каждая строка заголовка — «Имя: значение»."
   },
@@ -7024,5 +7018,41 @@
   },
   "subscription": {
     "value": "подписка"
+  },
+  "Delete Direction?": {
+    "value": "Удалить Направление?"
+  },
+  "Direction %s will be deleted.": {
+    "value": "Направление %s будет удалено."
+  },
+  "Nothing refers to it.": {
+    "value": "На него ничего не ссылается."
+  },
+  "Switch to": {
+    "value": "Перевести на"
+  },
+  "These will switch to the chosen target:": {
+    "value": "Перейдут на выбранную цель:"
+  },
+  "Rules: %s": {
+    "value": "Правила: %s"
+  },
+  "Default route": {
+    "value": "Маршрут по умолчанию"
+  },
+  "DNS servers: %s": {
+    "value": "DNS-серверы: %s"
+  },
+  "These lose the link:": {
+    "value": "Потеряют ссылку:"
+  },
+  "Detour and chains: %s": {
+    "value": "Detour и цепочки: %s"
+  },
+  "Groups: %s": {
+    "value": "Группы: %s"
+  },
+  "Direction options: %s": {
+    "value": "Опции Направлений: %s"
   }
 }

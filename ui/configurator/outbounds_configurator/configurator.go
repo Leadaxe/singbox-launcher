@@ -14,7 +14,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -198,28 +197,20 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 				}
 				r2 := rowsNow[rowIdx]
 				model := editPresenter.Model()
-				if model == nil {
+				if model == nil || !r2.IsGlobal || r2.IndexInSlice < 0 || r2.IndexInSlice >= len(model.GlobalOutbounds) {
 					return
 				}
-				var groupsHit []string
-				deletedTag := ""
-				if r2.IsGlobal {
-					deletedTag = model.GlobalOutbounds[r2.IndexInSlice].Tag
-					model.GlobalOutbounds = append(model.GlobalOutbounds[:r2.IndexInSlice], model.GlobalOutbounds[r2.IndexInSlice+1:]...)
-					// SPEC 201: группы, державшие это Направление членом,
-					// теряют ссылку вместе с ним — и называются.
-					groupsHit = wizardbusiness.ClearDirectionMemberLinks(model, deletedTag)
-				}
-				model.BumpRevision()
-				refreshList()
-				if onApply != nil {
-					onApply()
-				}
-				if len(groupsHit) > 0 && parent != nil {
-					dialog.ShowInformation(locale.T("Links to the deleted Direction"),
-						locale.Tf("Direction %q was deleted. Groups that linked to it lost that member: %s",
-							deletedTag, strings.Join(groupsHit, ", ")), parent)
-				}
+				// SPEC 203: подтверждение с перечнем задетого и одной целью
+				// замены — как в L×Box.
+				deletedTag := model.GlobalOutbounds[r2.IndexInSlice].Tag
+				showDeleteDirectionDialog(parent, model, deletedTag, func(target string) {
+					wizardbusiness.DeleteDirection(model, deletedTag, target)
+					model.BumpRevision()
+					refreshList()
+					if onApply != nil {
+						onApply()
+					}
+				})
 			}, rowGetter)
 
 			// Reset button — clear USER patch для referenced entries (SPEC 058-R-N).
