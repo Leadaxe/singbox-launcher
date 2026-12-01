@@ -756,7 +756,7 @@ func showSourceEditWindowAt(
 	} else {
 		nodeTagAtOpen = strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
 		containerIDAtOpen = m.Sources[sourceIndex].ID
-		// Корневая группа (SPEC 198) — такой же владелец имени: на её тег
+		// Корневая группа (SPEC 201) — такой же владелец имени: на её тег
 		// ссылаются другие группы, цепочки и фильтры Направлений.
 		nodeIdentityOwner = m.Sources[sourceIndex].Kind == wizardmodels.SourceKindServer ||
 			m.Sources[sourceIndex].Kind == wizardmodels.SourceKindChain ||
@@ -928,7 +928,7 @@ func showSourceEditWindowAt(
 		}
 	}
 
-	// SPEC 198: форма ручной авто-группы — у КОРНЕВОГО узла-группы. Группа
+	// SPEC 201: форма ручной авто-группы — у КОРНЕВОГО узла-группы. Группа
 	// внутри подписки принадлежит провайдеру: её состав окно не правит.
 	var groupTabBody *groupForm
 	if view.isAuto && !editingNode {
@@ -2492,7 +2492,7 @@ func showSourceEditWindowAt(
 			container.NewVScroll(chainTabBody.built))
 		tabs = container.NewAppTabs(chainTab, jsonTab)
 	case groupTabBody != nil:
-		// SPEC 198: у ручной группы главная вкладка — её состав и параметры.
+		// SPEC 201: у ручной группы главная вкладка — её состав и параметры.
 		groupTab := container.NewTabItem(locale.T("Group"),
 			container.NewVScroll(groupTabBody.built))
 		tabs = container.NewAppTabs(groupTab, jsonTab)
@@ -2607,7 +2607,7 @@ func showSourceEditWindowAt(
 				applyChainFormToSource(&scratch, chainTabBody.Collect(), chainTabBody.CollectLinks())
 			}
 		}
-		// SPEC 198: группа финализируется с формы — у полей автовыбора
+		// SPEC 201: группа финализируется с формы — у полей автовыбора
 		// (интервал, URL, tolerance) своих обработчиков нет.
 		if groupTabBody != nil {
 			if groupTabBody.Tag() == "" {
@@ -2810,7 +2810,7 @@ func showNodeRefsClearedDialog(parent fyne.Window, nodeTag string, affected []st
 }
 
 // showContainerRefsClearedDialog — после удаления папки или подписки: какие
-// группы ссылались на неё целиком и потеряли этого члена (SPEC 198).
+// группы ссылались на неё целиком и потеряли этого члена (SPEC 201).
 func showContainerRefsClearedDialog(parent fyne.Window, name string, groups []string) {
 	if parent == nil || len(groups) == 0 {
 		return

@@ -245,7 +245,7 @@ func canonicalReplace(r *FolderReplace) *configtypes.FolderReplace {
 // Режим автовыбора (`mode`, `balancer{}`, `tolerance: false` у hold) сюда не
 // входит: его дописывает проекция узла (canonicalNodeProjection) общим
 // правилом configtypes.ApplyAutoModeOptions и только urltest-группе — тем же,
-// что у двойника Направления (SPEC 198; до неё режим узла-группы в конфиг не
+// что у двойника Направления (SPEC 201; до неё режим узла-группы в конфиг не
 // попадал, и группа всегда собиралась как fastest). Обратная сторона
 // (autoStrategyFromGroupOptions) режим не читает: провайдерская группа его не
 // приносит.

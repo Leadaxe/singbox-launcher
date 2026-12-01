@@ -28,7 +28,7 @@ import (
 )
 
 // emitGroupThroughDirText — запасной текст записи group_cycle_through_direction
-// (SPEC 198), когда реестр не дал своего.
+// (SPEC 201), когда реестр не дал своего.
 const emitGroupThroughDirText = "group %q is not offered in Direction %q: it links to this Direction"
 
 // chainHopsByTag — карта «тег цепочки → её позиции», по узлам пула.
@@ -60,7 +60,7 @@ func chainHopsByTag(allNodes []*ParsedNode) map[string][]string {
 }
 
 // passEdgesByTag — карта «тег → куда через него уходит трафик» для проверки
-// колец (SPEC 198): позиции цепочек, члены узлов-групп и detour узлов.
+// колец (SPEC 201): позиции цепочек, члены узлов-групп и detour узлов.
 //
 // Обобщение chainHopsByTag: с ручными группами кольцо замыкается не только
 // цепочкой. extra — рёбра, которых у узлов нет: состав Направлений (их опции
@@ -136,7 +136,7 @@ func dropChainsThroughDirection(nodes []*ParsedNode, directionTag string, hopsBy
 	// и конфиги без цепочек собираются байт-в-байт как раньше.
 	cyclic := make(map[string]bool, 2)
 	for _, n := range nodes {
-		// SPEC 198: узел-группа — тот же случай: её член может вести обратно
+		// SPEC 201: узел-группа — тот же случай: её член может вести обратно
 		// в это Направление.
 		if n == nil || (n.Scheme != "chain" && n.Scheme != configtypes.SchemeGroup) || cyclic[n.Tag] {
 			continue
@@ -172,7 +172,7 @@ func chainCycleWarnings(cycles []ChainCycle) []EmissionWarning {
 	out := make([]EmissionWarning, 0, len(cycles))
 	for _, c := range cycles {
 		if c.Group {
-			// SPEC 198: группа со ссылкой на это Направление в его состав не
+			// SPEC 201: группа со ссылкой на это Направление в его состав не
 			// идёт — и об этом говорится, а не молчится.
 			params := map[string]string{"group": c.Chain, "direction": c.Direction}
 			out = append(out, EmissionWarning{

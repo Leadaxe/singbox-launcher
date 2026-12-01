@@ -56,7 +56,7 @@ func SubstituteParserConfigPlaceholders(parserConfig *ParserConfig, subst VarSub
 		for oi := range parserConfig.ParserConfig.Proxies[pi].LocalGroups {
 			substituteOptionsMap(parserConfig.ParserConfig.Proxies[pi].LocalGroups[oi].Options, subst, parserConfig.ParserConfig.Proxies[pi].LocalGroups[oi].Tag)
 		}
-		// SPEC 198: узел-группа kind=auto настраивается той же формой, что
+		// SPEC 201: узел-группа kind=auto настраивается той же формой, что
 		// двойник Направления, и несёт те же ссылки `@urltest_*`.
 		if cs := parserConfig.ParserConfig.Proxies[pi].Canonical; cs != nil {
 			for ni := range cs.Nodes {

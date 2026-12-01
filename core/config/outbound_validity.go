@@ -31,7 +31,7 @@ type outboundInfo struct {
 	passEdges map[string][]string
 }
 
-// directionPassEdges — рёбра Направлений для проверки колец (SPEC 198):
+// directionPassEdges — рёбра Направлений для проверки колец (SPEC 201):
 // тег записи → её опции и те группы и цепочки пула, что проходят её фильтр.
 // Узлы-серверы не входят: дальше них путь идёт только через detour, а он уже
 // есть в карте узлов. nil, когда в пуле нет ни одной группы — тогда кольцо
@@ -213,7 +213,7 @@ func buildOutboundsInfo(
 	outboundsInfo := make(map[string]*outboundInfo)
 	// Позиции цепочек, лежащих в пуле (SPEC 110 T9). Пусто, если цепочек
 	// нет, — тогда все проверки ниже схлопываются в no-op.
-	// SPEC 198: к цепочкам добавились узлы-группы и detour — кольцо через
+	// SPEC 201: к цепочкам добавились узлы-группы и detour — кольцо через
 	// Направление замыкается и ими.
 	chainHops := passEdgesByTag(globalNodePool, directionPassEdges(parserConfig, nodesBySource, globalNodePool))
 	// Циклы группа↔цепочка (T9): собираются здесь, где видна полная
@@ -294,7 +294,7 @@ type ChainCycle struct {
 	Chain     string
 	Direction string
 	// Group — не цепочка, а узел-группа, ссылающаяся на это Направление
-	// (SPEC 198); её тег лежит в Chain.
+	// (SPEC 201); её тег лежит в Chain.
 	Group bool
 }
 

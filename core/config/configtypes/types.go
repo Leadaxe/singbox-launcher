@@ -231,7 +231,7 @@ type CanonicalSource struct {
 	IsContainer bool
 	// ContainerKind — вид контейнера: "folder" | "subscription" (значения
 	// state.SourceKind). Сверяется со ссылкой члена группы на весь контейнер
-	// (SPEC 198).
+	// (SPEC 201).
 	ContainerKind string
 	// TagPrefix / TagPostfix — тег-политика контейнера (переменные живут).
 	TagPrefix  string
@@ -357,7 +357,7 @@ type CanonicalAutoGroup struct {
 // NodeLink — ссылка «через кого» в сборочной форме (зеркало state.NodeLink;
 // state сюда импортировать нельзя — цикл).
 type NodeLink struct {
-	// Type — вид цели у ЧЛЕНА группы (SPEC 198): LinkTypeNode |
+	// Type — вид цели у ЧЛЕНА группы (SPEC 201): LinkTypeNode |
 	// LinkTypeDirection | LinkTypeFolder | LinkTypeSubscription. У detour,
 	// позиций цепочки и умолчания группы пуст.
 	Type string `json:"type,omitempty"`
@@ -368,7 +368,7 @@ type NodeLink struct {
 	Tag string `json:"tag,omitempty"`
 }
 
-// Виды цели члена группы (SPEC 198, контракт 1.1.191). Ссылка разрешается
+// Виды цели члена группы (SPEC 201, контракт 1.1.191). Ссылка разрешается
 // только среди сущностей своего вида: подмены по совпавшему имени нет.
 const (
 	// LinkTypeNode — один узел: сервер, эндпоинт, цепочка, другая группа; в
@@ -571,7 +571,7 @@ func NormalizeAutoMode(mode string) string {
 
 // ApplyAutoModeOptions дописывает в опции urltest-группы режим автовыбора —
 // одно правило для двойника Направления, авто-свёртки и узла-группы
-// `kind: auto` (SPEC 195, SPEC 198).
+// `kind: auto` (SPEC 195, SPEC 201).
 //
 // SPEC 088: balancer — тот же wire-тип urltest плюс `mode` и `balancer{}`.
 // При fastest не пишется ничего: конфиг остаётся бит-в-бит апстримным.

@@ -1,4 +1,4 @@
-// File source_group_tab.go — форма ручной авто-группы (SPEC 198).
+// File source_group_tab.go — форма ручной авто-группы (SPEC 201).
 //
 // Группа — корневой узел `kind: auto`: своего сервера у неё нет, состав — это
 // ССЫЛКИ с видом (node | direction | folder | subscription). Узел остаётся

@@ -239,7 +239,7 @@ func NextChainLabel(sources []corestate.Source) string {
 	}
 }
 
-// NextGroupLabel — свободный ТЕГ для новой ручной авто-группы (SPEC 198):
+// NextGroupLabel — свободный ТЕГ для новой ручной авто-группы (SPEC 201):
 // как у цепочки, имя сразу становится тегом узла, на который ссылаются.
 func NextGroupLabel(sources []corestate.Source) string {
 	used := make(map[string]bool, len(sources))

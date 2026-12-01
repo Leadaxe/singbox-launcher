@@ -70,7 +70,7 @@ func TestNodeLinkDevFormsLiftedOnRead(t *testing.T) {
 	const vars = "01FLDVARS00000000000000000"
 
 	best := s.Sources[0].Nodes[2].Group
-	// Члены получают вид node (SPEC 198, контракт 1.1.191).
+	// Члены получают вид node (SPEC 201, контракт 1.1.191).
 	want := []NodeLink{{Type: "node", FolderID: sub, Tag: "US-1"}, {Type: "node", FolderID: sub, Tag: "US-2"}}
 	if len(best.Members) != len(want) || best.Members[0] != want[0] || best.Members[1] != want[1] {
 		t.Errorf("S1: члены группы подписки = %+v, want %+v", best.Members, want)

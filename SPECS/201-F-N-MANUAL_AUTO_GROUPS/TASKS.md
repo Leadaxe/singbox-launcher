@@ -1,4 +1,4 @@
-# TASKS 198
+# TASKS 201
 
 ## Волна 1 — модель и реестр ссылок
 - [x] `NodeLink.Type` в `core/state` и `configtypes`, константы типов

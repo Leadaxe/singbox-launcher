@@ -591,7 +591,7 @@ func isTailscaleNode(n *state.Node) bool {
 }
 
 // dropContainerLinks снимает члены групп, ссылающиеся на ВЕСЬ контейнер id
-// (type folder | subscription, SPEC 198). Возвращает места снятых ссылок.
+// (type folder | subscription, SPEC 201). Возвращает места снятых ссылок.
 func dropContainerLinks(st *state.State, id string) []string {
 	var where []string
 	if id == "" {

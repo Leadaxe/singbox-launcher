@@ -355,7 +355,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		showSourceEditWindow(presenter, guiState, guiState.Window, idx, m.Sources[idx].Label)
 	}
 
-	// SPEC 198: «Add auto group» — корневой узел-группа из ссылок. Как и
+	// SPEC 201: «Add auto group» — корневой узел-группа из ссылок. Как и
 	// цепочка, создаётся и сразу открывается: пустая группа в конфиг не идёт.
 	addGroupAction := func() {
 		presenter.MergeGUIToModel()
@@ -1425,7 +1425,7 @@ func showSourceRowDeleteDialog(
 			wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[sourceIndex])
 			containerID := m.Sources[sourceIndex].ID
 			m.Sources = append(m.Sources[:sourceIndex], m.Sources[sourceIndex+1:]...)
-			// SPEC 198: группы, ссылавшиеся на контейнер целиком, теряют этого
+			// SPEC 201: группы, ссылавшиеся на контейнер целиком, теряют этого
 			// члена вместе с ним — и называются.
 			groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 			// Ссылки на удалённый верхний узел гаснут вместе с ним (решение

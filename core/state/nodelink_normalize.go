@@ -147,7 +147,7 @@ type linkNormalizer struct {
 	options   map[string]bool
 	rootNames map[string]bool
 	// directionNames — теги Направлений и их `-auto`: вид члена группы без
-	// `type` выводится по ним (SPEC 198).
+	// `type` выводится по ним (SPEC 201).
 	directionNames map[string]bool
 
 	lifted    int
@@ -260,7 +260,7 @@ func (nz *linkNormalizer) run() {
 // контейнер, в котором лежит узел; "" у корневой записи.
 func (nz *linkNormalizer) node(n *Node, space string) {
 	if n.Detour != nil {
-		n.Detour.Type = "" // вид несут только члены группы (SPEC 198)
+		n.Detour.Type = "" // вид несут только члены группы (SPEC 201)
 		nz.link(n.Detour)
 	}
 	for i := range n.Hops {

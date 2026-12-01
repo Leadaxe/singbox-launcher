@@ -439,7 +439,7 @@ func ClearContainerNodeLinks(m *wizardmodels.WizardModel, folderID, tag string) 
 }
 
 // ClearContainerMemberLinks гасит ссылки членов групп на ВЕСЬ контейнер
-// (type folder | subscription, SPEC 198), которого больше нет, и возвращает
+// (type folder | subscription, SPEC 201), которого больше нет, и возвращает
 // имена задетых групп. Ссылки на отдельные узлы контейнера этим не правятся:
 // их судьбу решает перенос или удаление самих узлов.
 func ClearContainerMemberLinks(m *wizardmodels.WizardModel, containerID string) []string {
@@ -460,7 +460,7 @@ func ClearContainerMemberLinks(m *wizardmodels.WizardModel, containerID string) 
 }
 
 // ClearDirectionMemberLinks гасит ссылки членов групп на удалённое
-// Направление tag и его двойник `<tag>-auto` (SPEC 198) и возвращает имена
+// Направление tag и его двойник `<tag>-auto` (SPEC 201) и возвращает имена
 // задетых групп. Позиции цепочек и detour на Направление этим не правятся —
 // их судьба при удалении Направления прежняя (сборка скажет о висячей цели).
 func ClearDirectionMemberLinks(m *wizardmodels.WizardModel, tag string) []string {
@@ -629,7 +629,7 @@ func editLinkList(links []corestate.NodeLink, space string, edit linkEditFunc, o
 		next, act := edit(links[j], space)
 		switch act {
 		case linkReplace:
-			// Вид члена группы (SPEC 198) переживает перепись адреса: правка
+			// Вид члена группы (SPEC 201) переживает перепись адреса: правка
 			// меняет, КУДА ведёт ссылка, а не что это за цель.
 			next.Type = links[j].Type
 			out = append(out, next)

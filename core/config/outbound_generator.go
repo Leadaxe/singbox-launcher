@@ -387,7 +387,7 @@ func GenerateSelectorWithFilteredAddOutbounds(
 	// через которую сама и проходит.
 	passEdges := chainHopsByTag(allNodes)
 	if info := outboundsInfo[outboundConfig.Tag]; info != nil && info.passEdges != nil {
-		passEdges = info.passEdges // те же рёбра, что судили состав на проходе 1 (SPEC 198)
+		passEdges = info.passEdges // те же рёбра, что судили состав на проходе 1 (SPEC 201)
 	}
 	filteredNodes, _ = dropChainsThroughDirection(filteredNodes, outboundConfig.Tag, passEdges)
 	// SPEC 077 follow-up: тот же запрет для detour — состав считается здесь
@@ -1092,7 +1092,7 @@ func GenerateOutboundsFromParserConfig(
 
 	allNodes, brokenChains, chainNotes := ResolveChainSources(parserConfig, allNodes, nodesBySource, directionTagsForChains)
 	emissionWarnings = append(emissionWarnings, chainNotes...)
-	// SPEC 198: цепочка — законный член группы; резолв членов узнаёт о
+	// SPEC 201: цепочка — законный член группы; резолв членов узнаёт о
 	// цепочках только теперь, когда они стали узлами.
 	linkTargets.AddLateNodes(parserConfig.ParserConfig.Proxies, nodesBySource)
 	// Вердикт по источникам-цепочкам, отложенный с прохода 1: пуст только тот,

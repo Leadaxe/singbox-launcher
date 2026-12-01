@@ -39,7 +39,7 @@ const (
 
 // NodeLink — единая ссылка «через кого» (features/directions.md §6).
 type NodeLink struct {
-	// Type — вид цели у ЧЛЕНА группы (SPEC 198, контракт 1.1.191): node |
+	// Type — вид цели у ЧЛЕНА группы (SPEC 201, контракт 1.1.191): node |
 	// direction | folder | subscription (configtypes.LinkType*). Обязателен у
 	// членов `group.members[]`: писатель пишет его всегда, чтение без него
 	// выводит вид нормализацией (NormalizeNodeLinks). У detour, позиций

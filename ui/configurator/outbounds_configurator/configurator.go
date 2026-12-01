@@ -206,7 +206,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 				if r2.IsGlobal {
 					deletedTag = model.GlobalOutbounds[r2.IndexInSlice].Tag
 					model.GlobalOutbounds = append(model.GlobalOutbounds[:r2.IndexInSlice], model.GlobalOutbounds[r2.IndexInSlice+1:]...)
-					// SPEC 198: группы, державшие это Направление членом,
+					// SPEC 201: группы, державшие это Направление членом,
 					// теряют ссылку вместе с ним — и называются.
 					groupsHit = wizardbusiness.ClearDirectionMemberLinks(model, deletedTag)
 				}
