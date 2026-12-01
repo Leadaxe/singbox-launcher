@@ -113,7 +113,7 @@ func urlCheckContent(ac *core.AppController, target core.CoreTarget) fyne.Canvas
 		body.Add(l)
 	} else {
 		var scroll *container.Scroll
-		buildDiagnosticsCheck(ac, target, body, "", diagHistoryFor(diagHistoryURL, target), func() {
+		buildDiagnosticsCheck(ac, target, body, "", false, diagHistoryFor(diagHistoryURL, target), func() {
 			if scroll != nil {
 				scroll.ScrollToTop()
 			}
@@ -164,7 +164,10 @@ func takeSTUNServer(serverEntry *widget.SelectEntry) string {
 // buildNodeSTUNCheck — секция STUN [UDP] вкладки Diagnostics узла: ядро шлёт
 // STUN через этот узел — внешний адрес, задержка и тип NAT. Без поддержки
 // STUN у ядра секции нет.
-func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string) {
+//
+// group — tag это группа: ядро не отдаёт этапов STUN через тег, поэтому над
+// итогом — выбор группы на старте прогона (SPEC 200).
+func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string, group bool) {
 	tr, ok := coreToolsAvailable(ac, target)
 	if !ok {
 		return
@@ -176,15 +179,23 @@ func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fy
 	serverEntry := newSTUNServerField()
 	result := container.NewVBox()
 	errL := newChainErrLabel()
+	viaL := newGroupMemberLabel()
 	var run *widget.Button
 	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
 		server := takeSTUNServer(serverEntry)
 		errL.Hide()
+		viaL.Hide()
 		result.Objects = nil
 		result.Refresh()
 		run.Disable()
 		run.SetText(locale.T("Running…"))
 		go func() {
+			if group {
+				if atStart := groupSelectionAtStart(ac, target, tag); atStart != "" {
+					text := locale.Tf("Selected at start: %s", atStart)
+					fyne.Do(func() { showGroupMember(viaL, text) })
+				}
+			}
 			res, err := coreSrc.STUNTest(context.Background(), server, tag, func(p services.STUNProgress) {
 				fyne.Do(func() { fillSTUNResult(result, p) })
 			})
@@ -207,9 +218,14 @@ func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fy
 	run.Importance = widget.HighImportance
 
 	body.Add(widget.NewSeparator())
-	body.Add(diagnosticsHeader(locale.T("STUN [UDP]"), locale.T("UDP request is sent through this node")))
+	stunCaption := locale.T("UDP request is sent through this node")
+	if group {
+		stunCaption = locale.T("UDP request is sent through the group's current selection")
+	}
+	body.Add(diagnosticsHeader(locale.T("STUN [UDP]"), stunCaption))
 	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), run, serverEntry))
 	body.Add(errL)
+	body.Add(viaL)
 	body.Add(result)
 }
 

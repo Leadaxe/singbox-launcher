@@ -4787,9 +4787,6 @@
   "Diagnostics needs the daemon mode or a remote machine.": {
     "value": "Диагностике нужен режим демона или удалённая машина."
   },
-  "This is a group — it has no connection of its own. Check its members.": {
-    "value": "Это группа — своего соединения у неё нет. Проверьте её участников."
-  },
   "Check": {
     "value": "Проверка"
   },
@@ -6922,5 +6919,17 @@
   },
   "↓ %s · ↑ %s": {
     "value": "↓ %s · ↑ %s"
+  },
+  "Went through: %s": {
+    "value": "Прошёл через: %s"
+  },
+  "Selected at start: %s": {
+    "value": "Выбор на старте: %s"
+  },
+  "Request is sent through the group's current selection": {
+    "value": "Запрос идёт через текущий выбор группы"
+  },
+  "UDP request is sent through the group's current selection": {
+    "value": "UDP-запрос идёт через текущий выбор группы"
   }
 }

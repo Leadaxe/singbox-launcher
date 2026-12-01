@@ -135,16 +135,17 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 	switch {
 	case !bound:
 		note(locale.T("Diagnostics needs the daemon mode or a remote machine."), widget.LowImportance)
-	case node.IsGroup():
-		note(locale.T("This is a group — it has no connection of its own. Check its members."), widget.LowImportance)
 	case tailscaleHasNoExit(ac, scope, proxy):
 		note(locale.T("This node has no exit. Check devices on the Network tab."), widget.WarningImportance)
 	default:
 		if _, ok := urlViaOutboundSourceFor(ac, target); !ok {
 			note(locale.T("Diagnostics needs the daemon mode or a remote machine."), widget.LowImportance)
 		} else {
-			buildDiagnosticsCheck(ac, target, body, proxy.Name, nil, nil)
-			buildNodeSTUNCheck(ac, target, body, proxy.Name)
+			// Группа (авто и ручная) проверяется через свой тег: соединение
+			// идёт через её текущий выбор (SPEC 200).
+			group := node.IsGroup()
+			buildDiagnosticsCheck(ac, target, body, proxy.Name, group, nil, nil)
+			buildNodeSTUNCheck(ac, target, body, proxy.Name, group)
 		}
 	}
 	return withScrollGutter(body)
@@ -159,8 +160,12 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 // history (окно Diagnostics, tag "") — история прогонов (SPEC 199): блок
 // History внизу, нажатие показывает сохранённый результат; scrollTop
 // поднимает вкладку к результату. У вкладки узла history nil.
-func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string, history *diagHistory, scrollTop func()) {
+//
+// group — tag это группа: над этапами строка, через какой участник прошёл
+// запрос (SPEC 200).
+func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string, group bool, history *diagHistory, scrollTop func()) {
 	runErr := newChainErrLabel()
+	viaL := newGroupMemberLabel()
 	stagesBox := container.NewVBox()
 	response := container.NewVBox()
 	savedL := diagnosticsCaption("")
@@ -173,6 +178,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		response.Refresh()
 		runErr.Hide()
 		savedL.Hide()
+		viaL.Hide()
 	}
 
 	// Заголовки запроса: свёрнуты в «Headers (N)», по строке «Имя: значение».
@@ -318,7 +324,21 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				_, _, _ = runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
+				var atStart string
+				if group {
+					atStart = groupSelectionAtStart(ac, target, tag)
+					if atStart != "" {
+						text := locale.Tf("Selected at start: %s", atStart)
+						fyne.Do(func() { showGroupMember(viaL, text) })
+					}
+				}
+				_, stages, _ := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
+				if group {
+					if m := groupStageMember(stages, tag); m != "" {
+						text := locale.Tf("Went through: %s", m)
+						fyne.Do(func() { showGroupMember(viaL, text) })
+					}
+				}
 			}()
 		}
 		go func() {
@@ -356,6 +376,9 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 
 	body.Add(widget.NewSeparator())
 	checkCaption := locale.T("Request is sent through this node")
+	if group {
+		checkCaption = locale.T("Request is sent through the group's current selection")
+	}
 	if tag == "" {
 		checkCaption = locale.T("Request goes by the routing rules of the running core")
 	}
@@ -364,6 +387,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 	body.Add(container.NewBorder(nil, nil, infoKeyCell(""), nil, container.NewVBox(headersToggle, headersField)))
 	body.Add(runErr)
 	body.Add(savedL)
+	body.Add(viaL)
 	body.Add(stagesBox)
 	body.Add(response)
 	if historyBlock != nil {
@@ -838,4 +862,68 @@ func diagnosticsHeader(title, caption string) fyne.CanvasObject {
 	c.Importance = widget.LowImportance
 	c.Truncation = fyne.TextTruncateEllipsis
 	return container.NewBorder(nil, nil, sectionHeader(title), nil, c)
+}
+
+// groupChainSep — разделитель цепочки вложенных групп в строке участника.
+const groupChainSep = " → "
+
+// newGroupMemberLabel — строка «через какой участник группы» (SPEC 200),
+// скрыта, пока не известна.
+func newGroupMemberLabel() *widget.Label {
+	l := widget.NewLabel("")
+	l.Wrapping = fyne.TextWrapWord
+	l.Hide()
+	return l
+}
+
+func showGroupMember(l *widget.Label, text string) {
+	l.SetText(text)
+	l.Show()
+}
+
+// groupStageMember — участник группы из дерева этапов ядра: selected у
+// последней стадии group (у повтора failover — вторая попытка). У вложенной
+// группы стадия стоит на внутренней — тогда цепочка «внутренняя → узел».
+// "" — стадии group нет (старое ядро, сбой до выбора).
+func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string) string {
+	var last services.ConnectionTestStage
+	var lastID uint32
+	found := false
+	for id, st := range stages {
+		if st.Kind != "group" || st.Attrs["selected"] == "" {
+			continue
+		}
+		if !found || id > lastID {
+			last, lastID, found = st, id, true
+		}
+	}
+	if !found {
+		return ""
+	}
+	if last.Subject != "" && last.Subject != tag {
+		return last.Subject + groupChainSep + last.Attrs["selected"]
+	}
+	return last.Attrs["selected"]
+}
+
+// groupSelectionAtStart — выбор группы перед прогоном по GetGroups:
+// вложенные группы разворачиваются по selected, пока тег — группа (до 8
+// шагов). "" — ядро не ответило или группы нет.
+func groupSelectionAtStart(ac *core.AppController, target core.CoreTarget, tag string) string {
+	tr, ok := proxyTransportFor(ac, target)
+	if !ok {
+		return ""
+	}
+	lookup := services.GroupLookup(tr)
+	var chain []string
+	cur := tag
+	for i := 0; i < 8; i++ {
+		_, sel, err := lookup(cur)
+		if err != nil || sel == "" || sel == cur {
+			break
+		}
+		chain = append(chain, sel)
+		cur = sel
+	}
+	return strings.Join(chain, groupChainSep)
 }
