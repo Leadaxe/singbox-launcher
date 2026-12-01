@@ -245,7 +245,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			} else {
 				fillDiagnosticsStages(stagesBox, saved.Stages, saved.Res)
 				if saved.Res != nil {
-					fillDiagnosticsResponse(response, connTestReply(*saved.Res), true)
+					fillDiagnosticsResponse(response, connTestReply(*saved.Res), true, false)
 				}
 			}
 			savedL.SetText(diagSavedCaption(e))
@@ -309,7 +309,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				res, stages, errText := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
 				fyne.Do(func() {
 					if res != nil {
-						fillDiagnosticsResponse(response, connTestReply(*res), true)
+						fillDiagnosticsResponse(response, connTestReply(*res), true, false)
 					}
 					if historyBlock != nil {
 						result, level := urlCheckResultText(res, stages, errText)
@@ -356,7 +356,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 					runErr.Show()
 					return
 				}
-				fillDiagnosticsResponse(response, res, false)
+				fillDiagnosticsResponse(response, res, false, group)
 			})
 		}()
 		go func() {
@@ -742,10 +742,13 @@ func monoLabel(text string) *widget.Label {
 // fillDiagnosticsResponse — секция Response: статус и время, цепочка
 // редиректов, свёрнутые заголовки, тело (бинарное не рисуется), обрезка и
 // адрес, к которому подключилось ядро.
-func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundResult, viaRouting bool) {
+func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundResult, viaRouting, group bool) {
 	box.Objects = nil
 	box.Add(widget.NewSeparator())
 	caption := locale.T("through this node in the running core")
+	if group {
+		caption = locale.T("through this group in the running core")
+	}
 	if viaRouting {
 		caption = locale.T("by the routing rules of the running core")
 	}
@@ -884,7 +887,7 @@ func showGroupMember(l *widget.Label, text string) {
 // groupStageMember — участник группы из дерева этапов ядра.
 //
 // Первый источник — selected у последней стадии group (у повтора failover —
-// вторая попытка). У вложенной группы стадия стоит на внутренней — тогда
+// вторая попытка, её attr fallback_for — упавший узел). У вложенной группы стадия стоит на внутренней — тогда
 // цепочка «внутренняя → узел». У ручной группы прямо на узлах стадии group
 // нет (lx.43): тогда узел из attr inside последней стадии, что его несёт
 // (tcp_connect внутри туннеля узла). "" — ядро участника не назвало.
@@ -903,10 +906,15 @@ func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string
 	if g, ok := last(func(st services.ConnectionTestStage) bool {
 		return st.Kind == "group" && st.Attrs["selected"] != ""
 	}); ok {
+		m := g.Attrs["selected"]
 		if g.Subject != "" && g.Subject != tag {
-			return g.Subject + groupChainSep + g.Attrs["selected"]
+			m = g.Subject + groupChainSep + m
 		}
-		return g.Attrs["selected"]
+		// Повтор failover (SPEC 168 ядра): fallback_for — узел первой попытки.
+		if failed := g.Attrs["fallback_for"]; failed != "" {
+			return locale.Tf("%s — after %s failed", m, failed)
+		}
+		return m
 	}
 	if in, ok := last(func(st services.ConnectionTestStage) bool {
 		return st.Attrs["inside"] != "" && st.Attrs["inside"] != tag

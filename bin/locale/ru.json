@@ -6931,5 +6931,11 @@
   },
   "UDP request is sent through the group's current selection": {
     "value": "UDP-запрос идёт через текущий выбор группы"
+  },
+  "through this group in the running core": {
+    "value": "через эту группу в работающем ядре"
+  },
+  "%s — after %s failed": {
+    "value": "%s — после сбоя %s"
   }
 }
