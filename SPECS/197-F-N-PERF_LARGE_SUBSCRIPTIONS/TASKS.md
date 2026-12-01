@@ -15,6 +15,6 @@
 - [x] Волна 2: `api/clash_proxy.go`, `core/services/proxy_transport.go`, `lxd_remote_transport.go`, `core/backend_daemon.go`, `ui/core_runtime_window.go` — один запрос групп
 - [x] Волна 2: `ui/chain_banner.go` — чтение в фоне
 - [x] Волна 2: `core/tray_menu.go`, `core/uiservice/ui_service.go`, `ui/app.go`, `bin/locale/ru.json` — трей 50 + «Ещё N»
-- [ ] Волна 2: `core/rebuild.go` — таймаут check отдельно от отказа (ждёт согласования текста)
-- [ ] CI волны 2
+- [x] Волна 2: `core/rebuild.go` — таймаут check отдельно от отказа (текст принят владельцем 01.12)
+- [x] CI волны 2 зелёный на трёх ОС (run 46551159186)
 - [ ] Владелец: плавность списка Servers под массовым пингом на большой подписке

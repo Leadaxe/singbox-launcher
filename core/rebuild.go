@@ -23,6 +23,19 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
+// coreCheckTimeout — сколько ждать `sing-box check`.
+const coreCheckTimeout = 10 * time.Second
+
+// CoreCheckTimeoutError — `sing-box check` не уложился во время: конфиг не
+// проверен, но и не отвергнут.
+type CoreCheckTimeoutError struct {
+	After time.Duration
+}
+
+func (e *CoreCheckTimeoutError) Error() string {
+	return fmt.Sprintf("sing-box check did not finish within %d s", int(e.After/time.Second))
+}
+
 // validateConfigViaSingBox runs `sing-box check -c <configPath>` with a short
 // timeout and returns nil if config is valid, error with sing-box stderr
 // otherwise. If sing-box binary не существует / нечитаем → nil (graceful skip,
@@ -34,13 +47,19 @@ func validateConfigViaSingBox(singboxPath, configPath string) error {
 	if _, err := os.Stat(singboxPath); err != nil {
 		return nil // graceful skip
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), coreCheckTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, singboxPath, "check", "-c", configPath)
 	platform.PrepareCommand(cmd)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		return nil
+	}
+	// SPEC 197 (волна 2): процесс убит по таймауту — это не отказ ядра. Без
+	// различия пользователь видел «ядро отвергло конфиг» с текстом
+	// «signal: killed».
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return &CoreCheckTimeoutError{After: coreCheckTimeout}
 	}
 	// Strip ANSI color codes from sing-box output.
 	msg := stripANSI(string(out))
@@ -281,13 +300,20 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 		checkErr := outcome.CheckErr
 		debuglog.ErrorLog("RebuildConfigIfDirty: sing-box check failed: %v", checkErr)
 		if ac.UIService != nil && ac.UIService.MainWindow != nil {
-			dialogs.ShowErrorText(ac.UIService.MainWindow,
-				locale.T("Config validation failed"),
-				// Текст переписан вместе с §5А: «Connect won't work until
-				// this is fixed» стало бы прямой неправдой — config.json НЕ
-				// заменён, на диске лежит предыдущий рабочий конфиг, и
-				// Connect как раз будет работать, на нём.
-				fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr))
+			var timeoutErr *CoreCheckTimeoutError
+			if errors.As(checkErr, &timeoutErr) {
+				dialogs.ShowErrorText(ac.UIService.MainWindow,
+					locale.T("Config check timed out"),
+					locale.Tf("sing-box did not finish checking the newly built config within %d s.\n\nconfig.json was NOT replaced — the previous working config is still on disk. Try Rebuild again; if it keeps timing out, see logs.", int(timeoutErr.After/time.Second)))
+			} else {
+				dialogs.ShowErrorText(ac.UIService.MainWindow,
+					locale.T("Config validation failed"),
+					// Текст переписан вместе с §5А: «Connect won't work until
+					// this is fixed» стало бы прямой неправдой — config.json НЕ
+					// заменён, на диске лежит предыдущий рабочий конфиг, и
+					// Connect как раз будет работать, на нём.
+					fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr))
+			}
 		}
 		if ac.EventBus != nil {
 			ac.EventBus.Publish(events.Event{
