@@ -31,7 +31,7 @@
 ## Закрытие
 - [x] `go build ./...`, свой тест, раннер корпуса
 - [x] `SPECS/features/sources.md`, `directions.md`, `upcoming.md`
-- [ ] CI `run_mode=tests`
+- [x] CI `run_mode=tests` — прогон 46726232904 зелёный (01.12.2026, коммит 462eabc2)
 - [x] показ интерфейса владельцу (принят 01.12.2026)
 - [x] живая проверка failover (владелец, 01.12.2026: работает)
 - [x] `IMPLEMENTATION_REPORT.md`
