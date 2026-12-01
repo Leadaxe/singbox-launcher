@@ -39,6 +39,26 @@
         {
           "type": "node",
           "tag": "relay-root"
+        },
+        {
+          "type": "node",
+          "tag": "direct-out"
+        }
+      ]
+    },
+    "Legacy": {
+      "members": [
+        {
+          "type": "node",
+          "tag": "relay-root"
+        },
+        {
+          "type": "direction",
+          "tag": "vpn-main"
+        },
+        {
+          "type": "node",
+          "tag": "direct-out"
         }
       ]
     }

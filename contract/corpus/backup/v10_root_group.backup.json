@@ -93,6 +93,32 @@
           {
             "type": "node",
             "tag": "relay-root"
+          },
+          {
+            "type": "node",
+            "tag": "direct-out"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "auto",
+      "tag": "Legacy",
+      "enabled": true,
+      "group": {
+        "group_type": "urltest",
+        "strategy": {
+          "mode": "failover"
+        },
+        "members": [
+          {
+            "tag": "relay-root"
+          },
+          {
+            "tag": "vpn-main"
+          },
+          {
+            "tag": "direct-out"
           }
         ]
       }
