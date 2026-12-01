@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -30,6 +31,50 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
+
+// stunServers — готовые STUN-серверы в выпадающем списке поля Server, как
+// готовые проверки у URL check: выбор подписи ставит в поле адрес.
+var stunServers = []diagnosticCheck{
+	{"Cloudflare", "stun.cloudflare.com:3478"},
+	{"Google", "stun.l.google.com:19302"},
+	{"Twilio", "global.stun.twilio.com:3478"},
+	{"Nextcloud", "stun.nextcloud.com:443"},
+	{"Mozilla", "stun.services.mozilla.com:3478"},
+	{"Yandex (Telemost)", "stun.rtc.yandex.net:3478"},
+}
+
+// stunRecent — недавние адреса STUN, новые сверху; живут до выхода из
+// приложения и общие для всех окон Diagnostics.
+var (
+	stunRecentMu sync.Mutex
+	stunRecent   []string
+)
+
+func rememberSTUNServer(addr string) {
+	stunRecentMu.Lock()
+	defer stunRecentMu.Unlock()
+	out := []string{addr}
+	for _, r := range stunRecent {
+		if r != addr && len(out) < diagnosticsRecentMax {
+			out = append(out, r)
+		}
+	}
+	stunRecent = out
+}
+
+func stunServerOptions() []string {
+	stunRecentMu.Lock()
+	defer stunRecentMu.Unlock()
+	opts := make([]string, 0, len(stunServers)+1+len(stunRecent))
+	for _, c := range stunServers {
+		opts = append(opts, c.label)
+	}
+	if len(stunRecent) > 0 {
+		opts = append(opts, diagnosticsDivider)
+		opts = append(opts, stunRecent...)
+	}
+	return opts
+}
 
 const alwaysOnlineSTUNURL = "https://github.com/pradt2/always-online-stun?tab=readme-ov-file#always-online-stun-servers"
 
@@ -79,9 +124,23 @@ func urlCheckContent(ac *core.AppController, target core.CoreTarget) fyne.Canvas
 func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObject {
 	local := target.Scope == services.ScopeLocal
 
-	serverEntry := widget.NewEntry()
+	serverEntry := widget.NewSelectEntry(stunServerOptions())
 	serverEntry.SetPlaceHolder(constants.DefaultSTUNServer)
 	serverEntry.SetText(stunServerAddr)
+	lastServer := serverEntry.Text
+	serverEntry.OnChanged = func(text string) {
+		if text == diagnosticsDivider {
+			serverEntry.SetText(lastServer)
+			return
+		}
+		for _, c := range stunServers {
+			if text == c.label {
+				serverEntry.SetText(c.url)
+				return
+			}
+		}
+		lastServer = text
+	}
 	helpBtn := widget.NewButtonWithIcon("", theme.HelpIcon(), func() {
 		if err := platform.OpenURL(alwaysOnlineSTUNURL); err != nil {
 			debuglog.ErrorLog("stun: open STUN list: %v", err)
@@ -140,6 +199,8 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 			server = constants.DefaultSTUNServer
 		}
 		stunServerAddr = server
+		rememberSTUNServer(server)
+		serverEntry.SetOptions(stunServerOptions())
 		errL.Hide()
 		result.Objects = nil
 		result.Refresh()
