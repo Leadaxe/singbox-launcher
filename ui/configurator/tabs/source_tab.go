@@ -355,6 +355,37 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		showSourceEditWindow(presenter, guiState, guiState.Window, idx, m.Sources[idx].Label)
 	}
 
+	// SPEC 198: «Add auto group» — корневой узел-группа из ссылок. Как и
+	// цепочка, создаётся и сразу открывается: пустая группа в конфиг не идёт.
+	addGroupAction := func() {
+		presenter.MergeGUIToModel()
+		m := presenter.Model()
+		m.Sources = append(m.Sources, corestate.Source{
+			Node: corestate.Node{
+				Kind: corestate.SourceKindAuto, Enabled: true,
+				Group: &corestate.AutoGroup{
+					GroupType: "urltest",
+					// Режим по умолчанию — priority failover: ради своего
+					// порядка запасных маршрутов группу и собирают руками.
+					Strategy: corestate.AutoStrategy{Mode: "failover"},
+				},
+			},
+			ID: corestate.MakeULID(),
+		})
+		m.Sources[len(m.Sources)-1].Tag = wizardbusiness.NextGroupLabel(m.Sources)
+		m.BumpRevision()
+		m.PreviewNeedsParse = true
+		wizardbusiness.InvalidateNodePool(m)
+		wizardbusiness.InvalidateSourceNodeCounts(m)
+		presenter.RefreshOutboundsConfiguratorList()
+		if guiState.RefreshSourcesList != nil {
+			guiState.RefreshSourcesList()
+		}
+		presenter.MarkAsChanged()
+		idx := len(m.Sources) - 1
+		showSourceEditWindow(presenter, guiState, guiState.Window, idx, m.Sources[idx].Label)
+	}
+
 	// SPEC 116 этап 3 (сценарий С1): «Add folder» — пустой контейнер под
 	// собственные узлы пользователя. Папка создаётся ПУСТОЙ и окно правки
 	// НЕ открывается: в отличие от цепочки, пустая папка — законное
@@ -465,6 +496,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				fyne.NewMenuItem(locale.T("Add folder"), addFolderAction),
 				fyne.NewMenuItem(locale.T("Add server"), addServerAction),
 				fyne.NewMenuItem(locale.T("Add hop chain"), addChainAction),
+				fyne.NewMenuItem(locale.T("Add auto group"), addGroupAction),
 				fyne.NewMenuItem(locale.T("Add WARP"), addWarpAction),
 				fyne.NewMenuItem(locale.T("Add from file"), addFromFileAction),
 				fyne.NewMenuItem(locale.T("Free community servers"), getFreeVPNAction),

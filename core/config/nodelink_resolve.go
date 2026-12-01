@@ -47,6 +47,20 @@ import (
 	"singbox-launcher/internal/locale"
 )
 
+// Причины, по которым член группы с видом ссылки не разрешился (SPEC 198).
+// Константы живут в файле использования: проверка локализации (tools/l10n)
+// резолвит locale.T(const) только по константам того же файла.
+const (
+	emitLinkNoDirectionText    = "there is no Direction %q"
+	emitLinkNoRootNodeText     = "there is no node %q in the root list"
+	emitLinkContainerGoneText  = "the folder or subscription is gone or switched off"
+	emitLinkContainerKindText  = "the link says %s, but the source is a %s"
+	emitLinkContainerEmptyText = "it has no enabled nodes"
+	emitLinkTypeUnknownText    = "unknown link type %q"
+	emitMemberRingReasonText   = "it leads back to this group"
+	emitMemberGroupGoneText    = "the group it points to is not emitted"
+)
+
 // NodeLinkTargets — словарь целей резолва на одну сборку.
 type NodeLinkTargets struct {
 	// byFolder — узлы папок: folderId → сырой тег → финальный тег.

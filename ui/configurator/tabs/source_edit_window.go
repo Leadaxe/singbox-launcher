@@ -756,8 +756,11 @@ func showSourceEditWindowAt(
 	} else {
 		nodeTagAtOpen = strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
 		containerIDAtOpen = m.Sources[sourceIndex].ID
+		// Корневая группа (SPEC 198) — такой же владелец имени: на её тег
+		// ссылаются другие группы, цепочки и фильтры Направлений.
 		nodeIdentityOwner = m.Sources[sourceIndex].Kind == wizardmodels.SourceKindServer ||
-			m.Sources[sourceIndex].Kind == wizardmodels.SourceKindChain
+			m.Sources[sourceIndex].Kind == wizardmodels.SourceKindChain ||
+			m.Sources[sourceIndex].Kind == wizardmodels.SourceKindAuto
 		// SPEC 118 Т8: форма тегов на момент открытия. Правка тег-политики или
 		// тега замены переименовывает то, чем адресован ручной выбор в кэше
 		// живого ядра (cache.db) — переписать его лаунчер не может и обязан
@@ -920,6 +923,39 @@ func showSourceEditWindowAt(
 				detoured, types := chainNodeFlags(mm)
 				fyne.Do(func() {
 					chainTabBody.SetCandidates(cands, detoured, types, chainNodesKnown(mm))
+				})
+			}()
+		}
+	}
+
+	// SPEC 198: форма ручной авто-группы — у КОРНЕВОГО узла-группы. Группа
+	// внутри подписки принадлежит провайдеру: её состав окно не правит.
+	var groupTabBody *groupForm
+	if view.isAuto && !editingNode {
+		selfTag := m.Sources[sourceIndex].NodeTagOrLabel()
+		groupTabBody = newGroupForm(presenter.Model(),
+			collectGroupMemberCandidates(presenter.Model(), selfTag), func() {
+				// SPEC 117: правка буферизуется в копии, модель правит Save.
+				if p := srcRef(); p != nil {
+					p.Group = groupTabBody.Collect()
+					if tag := groupTabBody.Tag(); tag != "" {
+						p.Tag = tag
+					}
+				}
+			})
+		groupTabBody.built = groupTabBody.Content()
+		groupTabBody.nodesKnown = chainNodesKnown(presenter.Model())
+		groupTabBody.Load(scratch.NodeTagOrLabel(), scratch.Group)
+		groupTabBody.parent = win
+		if !groupTabBody.nodesKnown {
+			go func() {
+				mm := presenter.Model()
+				if _, err := wizardbusiness.RebuildNodePool(mm); err != nil {
+					return
+				}
+				cands := collectGroupMemberCandidates(mm, selfTag)
+				fyne.Do(func() {
+					groupTabBody.SetCandidates(cands, chainNodesKnown(mm))
 				})
 			}()
 		}
@@ -2401,6 +2437,8 @@ func showSourceEditWindowAt(
 		jsonHintKey = "The chain object exactly as it will reach the config. This is also where rewrite is edited — per-protocol overrides of node options; everything else is easier to change on the Chain tab." // l10n-key
 	case isServerSource:
 		jsonHintKey = "The sing-box outbound this node is built from. Edit and press Apply to store it; Regen from raw rebuilds it from the original URI/JSON. Tag and detour are restamped by the launcher at build time." // l10n-key
+	case view.isAuto:
+		jsonHintKey = "Read-only: the group as it is built from its settings. Members are resolved when the config is built — see the build report for the final list." // l10n-key
 	case isFolderSource:
 		// SPEC 116 W4: текст подписки говорил про провайдера и обновление —
 		// у папки нет ни того, ни другого. Read-only вкладка остаётся:
@@ -2453,6 +2491,11 @@ func showSourceEditWindowAt(
 		chainTab := container.NewTabItem(locale.T("Chain"),
 			container.NewVScroll(chainTabBody.built))
 		tabs = container.NewAppTabs(chainTab, jsonTab)
+	case groupTabBody != nil:
+		// SPEC 198: у ручной группы главная вкладка — её состав и параметры.
+		groupTab := container.NewTabItem(locale.T("Group"),
+			container.NewVScroll(groupTabBody.built))
+		tabs = container.NewAppTabs(groupTab, jsonTab)
 	case view.isContainer:
 		// Обкатка заход 3: у КОНТЕЙНЕРА Preview — первая вкладка. К подписке и
 		// папке приходят смотреть состав; Settings открывают, когда что-то
@@ -2563,6 +2606,16 @@ func showSourceEditWindowAt(
 				scratch.Tag = strings.TrimSpace(chainTabBody.Tag())
 				applyChainFormToSource(&scratch, chainTabBody.Collect(), chainTabBody.CollectLinks())
 			}
+		}
+		// SPEC 198: группа финализируется с формы — у полей автовыбора
+		// (интервал, URL, tolerance) своих обработчиков нет.
+		if groupTabBody != nil {
+			if groupTabBody.Tag() == "" {
+				dialog.ShowError(errors.New(locale.T("The group needs a name: Directions and other groups reference it.")), win)
+				return
+			}
+			scratch.Tag = groupTabBody.Tag()
+			scratch.Group = groupTabBody.Collect()
 		}
 		// SPEC 117 (Т4): вся правка одной записью — копия в m.Sources[i];
 		// runtime-поля fetch'а берутся из живой записи, оконные тумблеры —

@@ -27,6 +27,10 @@ import (
 	"singbox-launcher/internal/locale"
 )
 
+// emitGroupThroughDirText — запасной текст записи group_cycle_through_direction
+// (SPEC 198), когда реестр не дал своего.
+const emitGroupThroughDirText = "group %q is not offered in Direction %q: it links to this Direction"
+
 // chainHopsByTag — карта «тег цепочки → её позиции», по узлам пула.
 //
 // Строится по узлам, а не по источникам: к этому моменту цепочки уже

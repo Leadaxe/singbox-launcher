@@ -239,6 +239,23 @@ func NextChainLabel(sources []corestate.Source) string {
 	}
 }
 
+// NextGroupLabel — свободный ТЕГ для новой ручной авто-группы (SPEC 198):
+// как у цепочки, имя сразу становится тегом узла, на который ссылаются.
+func NextGroupLabel(sources []corestate.Source) string {
+	used := make(map[string]bool, len(sources))
+	for _, src := range sources {
+		if tag := src.NodeTagOrLabel(); tag != "" {
+			used[tag] = true
+		}
+	}
+	for i := 1; ; i++ {
+		name := "group-" + strconv.Itoa(i)
+		if !used[name] {
+			return name
+		}
+	}
+}
+
 // NextFolderName — свободное ИМЯ для новой папки (SPEC 116 этап 3, W3).
 //
 // В отличие от цепочки (NextChainLabel) это НЕ тег: у папки тега нет, её

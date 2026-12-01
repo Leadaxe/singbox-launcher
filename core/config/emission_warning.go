@@ -41,17 +41,6 @@ const (
 	emitLinkGroupFinalTagText = "it has no node %q — this looks like the final tag of group %q; pick the target again"
 	emitLinkTargetUnknownText = "target %q is not among nodes, Directions and folder replacements"
 
-	// Члены группы с видом ссылки (SPEC 198).
-	emitLinkNoDirectionText    = "there is no Direction %q"
-	emitLinkNoRootNodeText     = "there is no node %q in the root list"
-	emitLinkContainerGoneText  = "the folder or subscription is gone or switched off"
-	emitLinkContainerKindText  = "the link says %s, but the source is a %s"
-	emitLinkContainerEmptyText = "it has no enabled nodes"
-	emitLinkTypeUnknownText    = "unknown link type %q"
-	emitMemberRingReasonText   = "it leads back to this group"
-	emitMemberGroupGoneText    = "the group it points to is not emitted"
-	emitGroupThroughDirText    = "group %q is not offered in Direction %q: it links to this Direction"
-
 	emitDetourUnresolvedText    = "node %q: hop removed, the detour target did not resolve (%s) — the node connects directly"
 	emitDetourTargetDroppedText = "node %q: hop removed, its detour target %q fell out of the config itself — the node connects directly"
 	emitDetourSelfText          = "node %q dropped: its detour points at itself"

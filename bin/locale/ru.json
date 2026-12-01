@@ -6844,5 +6844,68 @@
   },
   "UDP request is sent through this node": {
     "value": "UDP-запрос идёт через этот узел"
+  },
+  "%q was deleted. Groups that linked to it as a whole lost that member: %s": {
+    "value": "%q удалён. Группы, ссылавшиеся на него целиком, потеряли этого члена: %s"
+  },
+  "Links to the deleted source": {
+    "value": "Ссылки на удалённый источник"
+  },
+  "whole folder": {
+    "value": "вся папка"
+  },
+  "whole subscription": {
+    "value": "вся подписка"
+  },
+  "Members are links: a node stays where it is, the group only points at it. The order matters in priority failover — the first live member is used.": {
+    "value": "Члены — это ссылки: узел остаётся на своём месте, группа только указывает на него. В режиме priority failover важен порядок — берётся первый живой член."
+  },
+  "Group name": {
+    "value": "Имя группы"
+  },
+  "No members yet — add at least one. An empty group is not put into the config.": {
+    "value": "Членов пока нет — добавьте хотя бы одного. Пустая группа в конфиг не идёт."
+  },
+  "Nothing left to add: every available target is already in the group.": {
+    "value": "Добавлять больше нечего: все доступные цели уже в группе."
+  },
+  "%q cannot be a member of %q: it links back to this group, so the path would loop.": {
+    "value": "%q не может быть членом %q: он ссылается обратно на эту группу, и путь замкнулся бы."
+  },
+  "Read-only: the group as it is built from its settings. Members are resolved when the config is built — see the build report for the final list.": {
+    "value": "Только чтение: группа, как она собирается из своих настроек. Состав разрешается при сборке конфига — итоговый список смотрите в отчёте сборки."
+  },
+  "The group needs a name: Directions and other groups reference it.": {
+    "value": "Группе нужно имя: на него ссылаются Направления и другие группы."
+  },
+  "Add auto group": {
+    "value": "Добавить авто-группу"
+  },
+  "there is no Direction %q": {
+    "value": "Направления %q нет"
+  },
+  "there is no node %q in the root list": {
+    "value": "узла %q в корневом списке нет"
+  },
+  "the folder or subscription is gone or switched off": {
+    "value": "папки или подписки нет либо она выключена"
+  },
+  "the link says %s, but the source is a %s": {
+    "value": "ссылка вида %s, а источник — %s"
+  },
+  "it has no enabled nodes": {
+    "value": "в нём нет включённых узлов"
+  },
+  "unknown link type %q": {
+    "value": "неизвестный вид ссылки %q"
+  },
+  "it leads back to this group": {
+    "value": "он ведёт обратно в эту группу"
+  },
+  "the group it points to is not emitted": {
+    "value": "группа, на которую он указывает, не выпущена"
+  },
+  "group %q is not offered in Direction %q: it links to this Direction": {
+    "value": "группа %q не предлагается в Направлении %q: она ссылается на это Направление"
   }
 }
