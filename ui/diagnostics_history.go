@@ -7,6 +7,7 @@
 package ui
 
 import (
+	"strconv"
 	"sync"
 	"time"
 
@@ -58,7 +59,7 @@ var (
 
 // diagHistoryFor — история вкладки tab для ядра target.
 func diagHistoryFor(tab string, target core.CoreTarget) *diagHistory {
-	key := tab + "|" + string(target.Scope) + "|" + target.MachineID
+	key := tab + "|" + strconv.Itoa(int(target.Scope)) + "|" + target.MachineID
 	diagHistoriesMu.Lock()
 	defer diagHistoriesMu.Unlock()
 	h := diagHistories[key]
