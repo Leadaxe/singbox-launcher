@@ -437,6 +437,27 @@ func ClearContainerNodeLinks(m *wizardmodels.WizardModel, folderID, tag string) 
 	return affected
 }
 
+// ClearContainerMemberLinks гасит ссылки членов групп на ВЕСЬ контейнер
+// (type folder | subscription, SPEC 198), которого больше нет, и возвращает
+// имена задетых групп. Ссылки на отдельные узлы контейнера этим не правятся:
+// их судьбу решает перенос или удаление самих узлов.
+func ClearContainerMemberLinks(m *wizardmodels.WizardModel, containerID string) []string {
+	containerID = strings.TrimSpace(containerID)
+	if m == nil || containerID == "" {
+		return nil
+	}
+	affected, hits := editNodeLinks(m, func(link corestate.NodeLink, _ string) (corestate.NodeLink, linkEdit) {
+		if link.IsContainerLink() && strings.TrimSpace(link.FolderID) == containerID {
+			return link, linkDrop
+		}
+		return link, linkKeep
+	})
+	if hits > 0 {
+		InvalidateNodePool(m)
+	}
+	return affected
+}
+
 // clearNodeLinks гасит все ссылки NodeLink на адрес from и возвращает имена
 // задетых источников. Пустой from.folderID — корневой узел.
 func clearNodeLinks(m *wizardmodels.WizardModel, from nodeContainerRef) []string {
@@ -585,6 +606,9 @@ func editLinkList(links []corestate.NodeLink, space string, edit linkEditFunc, o
 		next, act := edit(links[j], space)
 		switch act {
 		case linkReplace:
+			// Вид члена группы (SPEC 198) переживает перепись адреса: правка
+			// меняет, КУДА ведёт ссылка, а не что это за цель.
+			next.Type = links[j].Type
 			out = append(out, next)
 		case linkDrop:
 			next.Tag = ""

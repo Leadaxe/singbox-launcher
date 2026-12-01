@@ -146,44 +146,7 @@ func buildTwin(parent configtypes.Direction, twinTag string, tmplAutoOptions map
 	if a.InterruptExistConnections != nil {
 		options["interrupt_exist_connections"] = *a.InterruptExistConnections
 	}
-	// SPEC 088: balancer — это тот же wire-тип urltest плюс `mode` и
-	// `balancer{}`. При fastest не пишем ничего: конфиг остаётся
-	// бит-в-бит апстримным.
-	// SPEC 195 (ядро lx.40, SPEC 168 форка): имена режимов в конфиге —
-	// fastest / balancer / failover; ядру старше lx.40 их понижает
-	// nodeflow.GateGroupModesForCore. `tolerance` ядро читает только в
-	// fastest, а шаблон кладёт @urltest_tolerance всегда — у balancer и
-	// упорядоченного failover ключ снимаем, иначе предупреждение на старте.
-	switch configtypes.NormalizeAutoMode(a.Mode) {
-	case configtypes.AutoModeHold:
-		// «Держать до отказа» = fastest без переключений по скорости.
-		options["mode"] = configtypes.CoreGroupModeFastest
-		options["tolerance"] = false
-	case configtypes.AutoModeFailover:
-		options["mode"] = configtypes.CoreGroupModeFailover
-		delete(options, "tolerance")
-	}
-	if configtypes.NormalizeAutoMode(a.Mode) == configtypes.AutoModeBalancer {
-		options["mode"] = configtypes.CoreGroupModeBalancer
-		delete(options, "tolerance")
-		sticky := a.StickyHash
-		if len(sticky) == 0 {
-			// Контракт ядра: пустой список неотличим от отсутствия поля и
-			// схлопывается в дефолт ["process","domain"]. Чтобы ВЫКЛЮЧИТЬ
-			// липкость, нужен sentinel ["none"].
-			sticky = []string{"none"}
-		}
-		balancer := map[string]interface{}{
-			"pool":        a.Pool,
-			"sticky_hash": sticky,
-		}
-		if v := a.PoolTolerance.Value(); v != nil {
-			balancer["pool_tolerance"] = v
-		} else {
-			balancer["pool_tolerance"] = 0
-		}
-		options["balancer"] = balancer
-	}
+	configtypes.ApplyAutoModeOptions(options, a)
 
 	return configtypes.Direction{
 		Tag:     twinTag,

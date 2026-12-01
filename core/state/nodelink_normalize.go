@@ -146,6 +146,9 @@ type linkNormalizer struct {
 	// ссылку на них S5′ не трогает.
 	options   map[string]bool
 	rootNames map[string]bool
+	// directionNames — теги Направлений и их `-auto`: вид члена группы без
+	// `type` выводится по ним (SPEC 198).
+	directionNames map[string]bool
 
 	lifted    int
 	ambiguous []string
@@ -170,6 +173,15 @@ func newLinkNormalizer(sources []Source, directions []configtypes.Direction) *li
 	}
 	nz.final = NodeLinkFinalIndex(sources, nil)
 	nz.options, nz.rootNames = directionOptionNames(sources, directions)
+	nz.directionNames = map[string]bool{}
+	for i := range directions {
+		tag := strings.TrimSpace(directions[i].Tag)
+		if tag == "" {
+			continue
+		}
+		nz.directionNames[tag] = true
+		nz.directionNames[directions[i].AutoTag()] = true
+	}
 	return nz
 }
 
@@ -248,20 +260,31 @@ func (nz *linkNormalizer) run() {
 // контейнер, в котором лежит узел; "" у корневой записи.
 func (nz *linkNormalizer) node(n *Node, space string) {
 	if n.Detour != nil {
+		n.Detour.Type = "" // вид несут только члены группы (SPEC 198)
 		nz.link(n.Detour)
 	}
 	for i := range n.Hops {
+		n.Hops[i].Type = ""
 		nz.link(&n.Hops[i])
 	}
 	if n.Group != nil {
 		g := n.Group
+		if g.Default != nil {
+			g.Default.Type = ""
+		}
 		if space != "" {
 			for i := range g.Members {
+				if g.Members[i].IsContainerLink() {
+					continue
+				}
 				nz.memberInContainer(&g.Members[i], space)
 			}
 		} else {
 			// Корневая группа: члены и умолчание — корневые ссылки.
 			for i := range g.Members {
+				if g.Members[i].Type != "" {
+					continue // вид задан: ссылка в норме 1.1.191, S5′ не про неё
+				}
 				nz.rootOption(&g.Members[i])
 			}
 			if g.Default != nil {
@@ -274,7 +297,26 @@ func (nz *linkNormalizer) node(n *Node, space string) {
 		// Умолчание — после членов: его адрес выводится из уже поднятого
 		// состава.
 		nz.groupDefault(g, space)
+		// Вид члена — последним: адрес к этому шагу уже в норме.
+		for i := range g.Members {
+			nz.memberType(&g.Members[i])
+		}
 	}
+}
+
+// memberType — член группы без `type` (форма до контракта 1.1.191) получает
+// вид: корневое имя Направления или его `-auto` — direction, иначе node.
+// Заданный вид не трогается: неизвестное значение разбирает сборка (член
+// выпадает с предупреждением), а не чтение.
+func (nz *linkNormalizer) memberType(l *NodeLink) {
+	if strings.TrimSpace(l.Type) != "" {
+		return
+	}
+	if strings.TrimSpace(l.FolderID) == "" && nz.directionNames[strings.TrimSpace(l.Tag)] {
+		l.Type = configtypes.LinkTypeDirection
+		return
+	}
+	l.Type = configtypes.LinkTypeNode
 }
 
 // link — ссылка detour или позиции: пара — под S3, корневая — под S5′.
@@ -325,7 +367,8 @@ func (nz *linkNormalizer) groupDefault(g *AutoGroup, space string) {
 	}
 	var hits []NodeLink
 	for _, m := range g.Members {
-		if m.Tag == def.Tag {
+		if m.Tag == def.Tag && !m.IsContainerLink() {
+			m.Type = "" // умолчание вида не несёт
 			hits = append(hits, m)
 		}
 	}

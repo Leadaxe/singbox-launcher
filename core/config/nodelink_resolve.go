@@ -64,6 +64,27 @@ type NodeLinkTargets struct {
 	// принять её значило бы узаконить форму, которую норма запрещает
 	// (NODE_LINK.md §2 правило 3).
 	groupFinals map[string]map[string]string
+
+	// Ниже — то, что видит только резолв ЧЛЕНОВ группы (SPEC 198).
+
+	// directionNames — теги Направлений и их двойников: ссылка вида
+	// direction разрешается только по ним, ссылка вида node — мимо них.
+	directionNames map[string]bool
+	// containers — состав контейнеров по порядку модели: ссылка на весь
+	// контейнер раскрывается в него.
+	containers map[string]*linkContainer
+	// registered — узлы, уже стоящие в словаре; lateByFolder / lateRoot —
+	// узлы, появившиеся после его сборки (цепочки, AddLateNodes). detour и
+	// позиции цепочек их не видят: их поведение не меняется.
+	registered   map[*ParsedNode]bool
+	lateByFolder map[string]map[string]*ParsedNode
+	lateRoot     map[string]*ParsedNode
+}
+
+// linkContainer — контейнер как цель ссылки члена группы.
+type linkContainer struct {
+	kind  string // "folder" | "subscription"
+	nodes []*ParsedNode
 }
 
 // BuildNodeLinkTargets собирает словарь целей.
@@ -82,11 +103,30 @@ func BuildNodeLinkTargets(
 		byRootTag:   make(map[string]*ParsedNode),
 		rootNames:   make(map[string]bool, len(extraRootTags)),
 		groupFinals: make(map[string]map[string]string),
+
+		directionNames: make(map[string]bool),
+		containers:     make(map[string]*linkContainer),
+		registered:     make(map[*ParsedNode]bool),
+		lateByFolder:   make(map[string]map[string]*ParsedNode),
+		lateRoot:       make(map[string]*ParsedNode),
 	}
 	for i := range proxies {
 		cs := proxies[i].Canonical
 		nodes := nodesBySource[i]
+		for _, n := range nodes {
+			if n != nil {
+				t.registered[n] = true
+			}
+		}
 		if cs != nil && cs.IsContainer && cs.FolderID != "" {
+			if _, dup := t.containers[cs.FolderID]; !dup {
+				// Копия среза: цепочки контейнера дописываются в nodesBySource
+				// позже и в раскрытие «весь контейнер» не входят.
+				t.containers[cs.FolderID] = &linkContainer{
+					kind:  cs.ContainerKind,
+					nodes: append([]*ParsedNode(nil), nodes...),
+				}
+			}
 			byRaw := t.byFolder[cs.FolderID]
 			if byRaw == nil {
 				byRaw = make(map[string]*ParsedNode, len(nodes))
@@ -132,6 +172,174 @@ func BuildNodeLinkTargets(
 		}
 	}
 	return t
+}
+
+// SetDirectionNames объявляет имена Направлений и их двойников: по ним
+// различаются ссылки членов вида direction и node (SPEC 198).
+func (t *NodeLinkTargets) SetDirectionNames(names []string) {
+	if t == nil {
+		return
+	}
+	for _, name := range names {
+		if name = strings.TrimSpace(name); name != "" {
+			t.directionNames[name] = true
+		}
+	}
+}
+
+// AddLateNodes дописывает узлы, появившиеся после сборки словаря, — цепочки
+// (ResolveChainSources). Видит их только резолв членов группы: цепочка
+// членом группы законна (SPEC 198), а detour и позиция на цепочку ведут себя
+// как раньше.
+func (t *NodeLinkTargets) AddLateNodes(proxies []ProxySource, nodesBySource map[int][]*ParsedNode) {
+	if t == nil {
+		return
+	}
+	for i := range proxies {
+		cs := proxies[i].Canonical
+		for _, n := range nodesBySource[i] {
+			if n == nil || t.registered[n] {
+				continue
+			}
+			t.registered[n] = true
+			if cs != nil && cs.IsContainer && cs.FolderID != "" {
+				raw := canonicalRawTag(n)
+				if raw == "" {
+					continue
+				}
+				byRaw := t.lateByFolder[cs.FolderID]
+				if byRaw == nil {
+					byRaw = make(map[string]*ParsedNode, 2)
+					t.lateByFolder[cs.FolderID] = byRaw
+				}
+				if _, dup := byRaw[raw]; !dup {
+					byRaw[raw] = n
+				}
+				continue
+			}
+			if n.Tag != "" {
+				if _, dup := t.lateRoot[n.Tag]; !dup {
+					t.lateRoot[n.Tag] = n
+				}
+			}
+		}
+	}
+}
+
+// directionLinkNames — теги включённых Направлений и их двойников: множество
+// для ссылок членов вида direction.
+func directionLinkNames(parserConfig *ParserConfig) []string {
+	if parserConfig == nil {
+		return nil
+	}
+	var out []string
+	for _, d := range parserConfig.ParserConfig.Outbounds {
+		if d.Tag == "" || d.Disabled {
+			continue
+		}
+		out = append(out, d.Tag)
+		if d.Auto != nil {
+			out = append(out, d.Tag+twinSuffix)
+		}
+	}
+	return out
+}
+
+// ResolveMember материализует ссылку ЧЛЕНА группы (SPEC 198). Ссылка
+// разрешается только среди сущностей своего вида: подмены по совпавшему
+// имени нет. Ссылка на весь контейнер даёт его включённые узлы по порядку,
+// без групп и цепочек; остальные виды — одну цель.
+//
+// Ссылка без вида — форма до контракта 1.1.191, не прошедшая нормализацию
+// состояния (правка в сессии): разрешается прежним правилом Resolve.
+func (t *NodeLinkTargets) ResolveMember(link configtypes.NodeLink) ([]NodeLinkResolution, string) {
+	folder := strings.TrimSpace(link.FolderID)
+	tag := strings.TrimSpace(link.Tag)
+	one := func(res NodeLinkResolution) ([]NodeLinkResolution, string) {
+		if res.Problem != "" {
+			return nil, res.Problem
+		}
+		return []NodeLinkResolution{res}, ""
+	}
+	// late — цепочка по тому же адресу, что дал бы узел.
+	late := func() *ParsedNode {
+		if folder != "" {
+			return t.lateByFolder[folder][tag]
+		}
+		return t.lateRoot[tag]
+	}
+	switch strings.TrimSpace(link.Type) {
+	case "":
+		res := t.Resolve(link)
+		if res.Problem != "" {
+			if n := late(); n != nil {
+				return one(NodeLinkResolution{Node: n, Tag: n.Tag})
+			}
+		}
+		return one(res)
+	case configtypes.LinkTypeNode:
+		if tag == "" {
+			return nil, locale.T(emitLinkEmptyText)
+		}
+		if folder != "" {
+			if n := late(); n != nil && t.byFolder[folder][tag] == nil {
+				return one(NodeLinkResolution{Node: n, Tag: n.Tag})
+			}
+			return one(t.Resolve(configtypes.NodeLink{FolderID: folder, Tag: tag}))
+		}
+		if n := t.byRootTag[tag]; n != nil {
+			return one(NodeLinkResolution{Node: n, Tag: n.Tag})
+		}
+		if n := late(); n != nil {
+			return one(NodeLinkResolution{Node: n, Tag: n.Tag})
+		}
+		// Корневое имя-группа без узла за ним: тег свёртки, системный тег
+		// шаблона. Направление сюда не входит — у него свой вид.
+		if t.rootNames[tag] && !t.directionNames[tag] {
+			return one(NodeLinkResolution{Tag: tag})
+		}
+		return nil, locale.Tf(emitLinkNoRootNodeText, tag)
+	case configtypes.LinkTypeDirection:
+		if tag == "" {
+			return nil, locale.T(emitLinkEmptyText)
+		}
+		if folder == "" && t.directionNames[tag] && t.rootNames[tag] {
+			return one(NodeLinkResolution{Tag: tag})
+		}
+		return nil, locale.Tf(emitLinkNoDirectionText, tag)
+	case configtypes.LinkTypeFolder, configtypes.LinkTypeSubscription:
+		c := t.containers[folder]
+		if folder == "" || c == nil {
+			return nil, locale.T(emitLinkContainerGoneText)
+		}
+		if c.kind != "" && c.kind != link.Type {
+			return nil, locale.Tf(emitLinkContainerKindText, link.Type, c.kind)
+		}
+		out := make([]NodeLinkResolution, 0, len(c.nodes))
+		for _, n := range c.nodes {
+			if n == nil || n.Tag == "" || n.Scheme == configtypes.SchemeGroup || n.Scheme == "chain" {
+				continue
+			}
+			out = append(out, NodeLinkResolution{Node: n, Tag: n.Tag})
+		}
+		if len(out) == 0 {
+			return nil, locale.T(emitLinkContainerEmptyText)
+		}
+		return out, ""
+	}
+	return nil, locale.Tf(emitLinkTypeUnknownText, link.Type)
+}
+
+// memberLinkName — как член называется в предупреждении: тег, а у ссылки на
+// весь контейнер — её вид и id.
+func memberLinkName(link configtypes.NodeLink) string {
+	if tag := strings.TrimSpace(link.Tag); tag != "" {
+		return tag
+	}
+	if configtypes.IsContainerLinkType(link.Type) {
+		return link.Type + " " + strings.TrimSpace(link.FolderID)
+	}
+	return link.Type
 }
 
 // allRootLinkTargets — законные цели КОРНЕВОГО пространства без узла за
@@ -402,7 +610,14 @@ func ApplyCanonicalNodeLinks(
 	}
 
 	// Auto-группы — prune: состав фильтруется, пустая группа не эмитится.
-	groupsDropped := false
+	//
+	// Три шага (SPEC 198: группа бывает членом группы, и порядок записей
+	// больше не гарантирует, что цель разобрана раньше ссылающегося):
+	//  1) состав каждой группы сводится в финальные теги;
+	//  2) кольца: член, от которого путь возвращается в группу, выпадает;
+	//  3) до неподвижной точки — пустая группа выпадает, а с ней и ссылки
+	//     на неё из других групп.
+	var groups []*ParsedNode
 	for _, n := range allNodes {
 		if n == nil || dropped[n] || n.Scheme != configtypes.SchemeGroup {
 			continue
@@ -415,15 +630,71 @@ func ApplyCanonicalNodeLinks(
 			w.Code, w.Params = gw.Code, gw.Params
 			warnings = append(warnings, w)
 		}
-		if len(groupMemberTags(n)) == 0 {
-			dropped[n] = true
-			reason := locale.Tf(emitGroupEmptyText, n.Tag)
-			w := addr(n, reason)
+		groups = append(groups, n)
+	}
+	dropMember := func(g *ParsedNode, member, why string) {
+		kept := make([]interface{}, 0, len(groupMemberTags(g)))
+		for _, tag := range groupMemberTags(g) {
+			if tag != member {
+				kept = append(kept, tag)
+			}
+		}
+		g.Outbound[configtypes.GroupMembersKey] = kept
+		if def, _ := g.Outbound["default"].(string); def == member {
+			delete(g.Outbound, "default")
+		}
+		gw := groupMemberLostWarning(g.Tag, member, why)
+		w := addr(g, gw.Text)
+		w.Code, w.Params = gw.Code, gw.Params
+		warnings = append(warnings, w)
+	}
+	if len(groups) > 0 {
+		live := make([]*ParsedNode, 0, len(allNodes))
+		for _, n := range allNodes {
+			if n != nil && !dropped[n] {
+				live = append(live, n)
+			}
+		}
+		edges := passEdgesByTag(live)
+		for _, g := range groups {
+			for _, member := range groupMemberTags(g) {
+				if !chainPassesThrough(member, g.Tag, edges, make(map[string]bool, 4)) {
+					continue
+				}
+				dropMember(g, member, locale.T(emitMemberRingReasonText))
+				edges[g.Tag] = groupMemberTags(g)
+			}
+		}
+	}
+	groupsDropped := false
+	for pass := 0; pass <= len(groups); pass++ {
+		gone := map[string]bool{}
+		for _, g := range groups {
+			if dropped[g] || len(groupMemberTags(g)) > 0 {
+				continue
+			}
+			dropped[g] = true
+			gone[g.Tag] = true
+			reason := locale.Tf(emitGroupEmptyText, g.Tag)
+			w := addr(g, reason)
 			w.Code = codeGroupEmpty
-			w.Params = map[string]string{"tag": n.Tag}
+			w.Params = map[string]string{"tag": g.Tag}
 			warnings = append(warnings, w)
 			debuglog.WarnLog("nodelink: %s", reason)
 			groupsDropped = true
+		}
+		if len(gone) == 0 {
+			break
+		}
+		for _, g := range groups {
+			if dropped[g] {
+				continue
+			}
+			for _, member := range groupMemberTags(g) {
+				if gone[member] {
+					dropMember(g, member, locale.T(emitMemberGroupGoneText))
+				}
+			}
 		}
 	}
 	if groupsDropped {
@@ -495,8 +766,8 @@ const buildDetourField = "detour"
 // проверка локализации (tools/l10n) резолвит locale.T(const) только по
 // константам того же файла.
 const (
-	emitDetourUnavailableText   = "%d node(s) now connect directly: detour target %q is unavailable"
-	emitDetourFieldYieldText    = "node %q: %s removed — it cannot be combined with detour %q"
+	emitDetourUnavailableText = "%d node(s) now connect directly: detour target %q is unavailable"
+	emitDetourFieldYieldText  = "node %q: %s removed — it cannot be combined with detour %q"
 	// emitNotAppliedMarkText — пометка строки отчёта сборки, чьё правило
 	// НЕ применено к авторскому телу (контракт 1.1.87).
 	emitNotAppliedMarkText = "%s (not applied)"
@@ -682,6 +953,24 @@ const (
 	emitGroupDefaultDroppedText = "group %q: default %q is not among the members — the key was dropped"
 )
 
+// groupMemberLostWarning — запись group_member_dropped с причиной: отчёт
+// переводит запись по коду, а читающему лог нужно знать, почему член выбыл, —
+// причина идёт в скобках к тексту реестра.
+func groupMemberLostWarning(groupTag, member, why string) EmissionWarning {
+	fallback := locale.Tf(emitGroupMemberLostText, groupTag, member, why)
+	w := EmissionWarning{
+		Code:   codeGroupMemberDropped,
+		Params: map[string]string{"tag": groupTag, "member": member},
+	}
+	if text := registryWarningText(w.Code, w.Params, ""); text != "" {
+		w.Text = text + " (" + why + ")"
+	} else {
+		w.Text = fallback
+	}
+	debuglog.WarnLog("nodelink: %s", fallback)
+	return w
+}
+
 // resolveCanonicalGroup сводит состав Auto-группы: члены → финальные теги,
 // битые и выключенные выпадают с предупреждением (prune). Записи без
 // адресата — его проставляет вызывающий.
@@ -690,33 +979,31 @@ func resolveCanonicalGroup(n *ParsedNode, targets *NodeLinkTargets, dropped map[
 	members := make([]interface{}, 0, len(n.CanonicalGroupMembers))
 	seen := make(map[string]struct{}, len(n.CanonicalGroupMembers))
 	for _, link := range n.CanonicalGroupMembers {
-		res := targets.Resolve(link)
-		if res.Problem != "" || (res.Node != nil && dropped[res.Node]) {
-			why := res.Problem
-			if why == "" {
-				why = locale.T(emitMemberDroppedReasonText)
-			}
-			fallback := locale.Tf(emitGroupMemberLostText, n.Tag, link.Tag, why)
-			w := EmissionWarning{
-				Code:   codeGroupMemberDropped,
-				Params: map[string]string{"tag": n.Tag, "member": link.Tag},
-			}
-			// Конкретная причина — в скобках к тексту реестра: отчёт переводит
-			// запись по коду, а читающему лог нужно знать, почему член выбыл.
-			if text := registryWarningText(w.Code, w.Params, ""); text != "" {
-				w.Text = text + " (" + why + ")"
-			} else {
-				w.Text = fallback
-			}
-			warnings = append(warnings, w)
-			debuglog.WarnLog("nodelink: %s", fallback)
+		resolved, why := targets.ResolveMember(link)
+		wholeContainer := configtypes.IsContainerLinkType(link.Type)
+		if why == "" && !wholeContainer && len(resolved) == 1 &&
+			resolved[0].Node != nil && dropped[resolved[0].Node] {
+			why = locale.T(emitMemberDroppedReasonText)
+		}
+		if why == "" && resolved[0].Tag == n.Tag {
+			why = locale.T(emitMemberRingReasonText) // группа сама себе член
+		}
+		if why != "" {
+			warnings = append(warnings, groupMemberLostWarning(n.Tag, memberLinkName(link), why))
 			continue
 		}
-		if _, dup := seen[res.Tag]; dup {
-			continue
+		for _, res := range resolved {
+			// Весь контейнер: выпавший узел просто не входит в раскрытие —
+			// это состав «на момент сборки», а не потерянная ссылка.
+			if res.Node != nil && dropped[res.Node] {
+				continue
+			}
+			if _, dup := seen[res.Tag]; dup || res.Tag == n.Tag {
+				continue
+			}
+			seen[res.Tag] = struct{}{}
+			members = append(members, res.Tag)
 		}
-		seen[res.Tag] = struct{}{}
-		members = append(members, res.Tag)
 	}
 	if n.Outbound == nil {
 		n.Outbound = map[string]interface{}{}

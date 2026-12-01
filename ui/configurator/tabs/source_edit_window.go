@@ -2756,6 +2756,21 @@ func showNodeRefsClearedDialog(parent fyne.Window, nodeTag string, affected []st
 	dialog.ShowCustom(locale.T("Links to the deleted node"), locale.T("OK"), content, parent)
 }
 
+// showContainerRefsClearedDialog — после удаления папки или подписки: какие
+// группы ссылались на неё целиком и потеряли этого члена (SPEC 198).
+func showContainerRefsClearedDialog(parent fyne.Window, name string, groups []string) {
+	if parent == nil || len(groups) == 0 {
+		return
+	}
+	body := widget.NewLabel(locale.Tf(
+		"%q was deleted. Groups that linked to it as a whole lost that member: %s",
+		name, strings.Join(groups, ", ")))
+	body.Wrapping = fyne.TextWrapWord
+	content := container.NewVScroll(body)
+	content.SetMinSize(fyne.NewSize(460, 120))
+	dialog.ShowCustom(locale.T("Links to the deleted source"), locale.T("OK"), content, parent)
+}
+
 // nodeTagTakenInContainer — занят ли сырой тег другим узлом того же
 // контейнера.
 //

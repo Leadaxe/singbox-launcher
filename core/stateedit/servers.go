@@ -590,6 +590,40 @@ func isTailscaleNode(n *state.Node) bool {
 	return !explicit
 }
 
+// dropContainerLinks снимает члены групп, ссылающиеся на ВЕСЬ контейнер id
+// (type folder | subscription, SPEC 198). Возвращает места снятых ссылок.
+func dropContainerLinks(st *state.State, id string) []string {
+	var where []string
+	if id == "" {
+		return nil
+	}
+	visit := func(n *state.Node, holder string) {
+		g := n.Group
+		if g == nil {
+			return
+		}
+		kept := g.Members[:0:0]
+		for _, l := range g.Members {
+			if l.IsContainerLink() && strings.TrimSpace(l.FolderID) == id {
+				continue
+			}
+			kept = append(kept, l)
+		}
+		if len(kept) != len(g.Members) {
+			g.Members = kept
+			where = append(where, holder+".group.members")
+		}
+	}
+	for i := range st.Sources {
+		s := &st.Sources[i]
+		visit(&s.Node, s.Tag)
+		for k := range s.Nodes {
+			visit(&s.Nodes[k], s.Name+"/"+s.Nodes[k].Tag)
+		}
+	}
+	return where
+}
+
 // dropNodeLinks снимает все NodeLink, адресующие target: detour узлов и
 // папок, хопы цепочек, члены и умолчания групп — в корне и в составе
 // контейнеров (реестр ссылок editNodeLinks Конфигуратора). Ссылка без

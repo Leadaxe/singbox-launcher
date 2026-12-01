@@ -1391,7 +1391,11 @@ func showSourceRowDeleteDialog(
 			// узел tailnet либо контейнер со своими tailnet-узлами; каталоги
 			// их состояния уходят следом.
 			wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[sourceIndex])
+			containerID := m.Sources[sourceIndex].ID
 			m.Sources = append(m.Sources[:sourceIndex], m.Sources[sourceIndex+1:]...)
+			// SPEC 198: группы, ссылавшиеся на контейнер целиком, теряют этого
+			// члена вместе с ним — и называются.
+			groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 			// Ссылки на удалённый верхний узел гаснут вместе с ним (решение
 			// владельца 15.09.2026). ДО applySourceMutation: её обновление
 			// опций сбрасывает осиротевшие цели правил, и назвать их после
@@ -1399,6 +1403,7 @@ func showSourceRowDeleteDialog(
 			affected := wizardbusiness.ClearRootNodeRefs(m, rootNodeTag)
 			applySourceMutation(presenter, guiState)
 			showNodeRefsClearedDialog(guiState.Window, rootNodeTag, affected)
+			showContainerRefsClearedDialog(guiState.Window, shortLabel, groupsHit)
 		},
 		guiState.Window,
 	)
@@ -1472,8 +1477,11 @@ func showFolderDeleteDialog(
 		// SPEC 122 норма 1: «Delete with nodes» уносит и узлы папки —
 		// каталоги их состояния уходят вместе с ними.
 		wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[idx])
+		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
+		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 		applySourceMutation(presenter, guiState)
+		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 	})
 	deleteBtn.Importance = widget.DangerImportance
 
@@ -1498,8 +1506,11 @@ func showFolderDeleteDialog(
 		// пользователь обязан узнать, где именно, а не обнаружить чужую
 		// правку в чужом источнике при следующем открытии.
 		affected := wizardbusiness.ExtractFolderNodesToRoot(m, idx)
+		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
+		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 		applySourceMutation(presenter, guiState)
+		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 		if len(affected) > 0 {
 			showNodeRefsRepointedDialog(guiState.Window, affected)
 		}

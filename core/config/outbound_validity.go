@@ -26,6 +26,65 @@ type outboundInfo struct {
 	outboundCount int           // Total count: filteredNodes + valid addOutbounds (calculated in pass 2)
 	isValid       bool          // true if outboundCount > 0 (set in pass 2)
 	isLocal       bool          // true if it's a local selector (from proxySource.LocalGroups), false if global
+	// passEdges — карта колец прохода 1 (passEdgesByTag), общая на все
+	// записи: проход 3 считает состав заново и обязан судить теми же рёбрами.
+	passEdges map[string][]string
+}
+
+// directionPassEdges — рёбра Направлений для проверки колец (SPEC 198):
+// тег записи → её опции и те группы и цепочки пула, что проходят её фильтр.
+// Узлы-серверы не входят: дальше них путь идёт только через detour, а он уже
+// есть в карте узлов. nil, когда в пуле нет ни одной группы — тогда кольцо
+// через Направление замкнуть нечем, и сборка идёт прежним путём.
+func directionPassEdges(parserConfig *ParserConfig, nodesBySource map[int][]*ParsedNode, pool []*ParsedNode) map[string][]string {
+	var structural []*ParsedNode
+	hasGroup := false
+	for _, n := range pool {
+		if n == nil {
+			continue
+		}
+		if n.Scheme == SchemeGroup {
+			hasGroup = true
+			structural = append(structural, n)
+		} else if n.Scheme == "chain" {
+			structural = append(structural, n)
+		}
+	}
+	if !hasGroup || parserConfig == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(parserConfig.ParserConfig.Outbounds))
+	add := func(d Direction, candidates []*ParsedNode, noGroups bool) {
+		if d.Tag == "" {
+			return
+		}
+		if noGroups {
+			candidates = dropGroupNodes(candidates)
+		}
+		to := append([]string(nil), d.AddOutbounds...)
+		for _, n := range filterNodesForSelector(candidates, d.Filters) {
+			to = append(to, n.Tag)
+		}
+		out[d.Tag] = append(out[d.Tag], to...)
+	}
+	for i, ps := range parserConfig.ParserConfig.Proxies {
+		if len(ps.LocalGroups) == 0 {
+			continue
+		}
+		var local []*ParsedNode
+		for _, n := range nodesBySource[i] {
+			if n != nil && (n.Scheme == SchemeGroup || n.Scheme == "chain") {
+				local = append(local, n)
+			}
+		}
+		for _, d := range ps.LocalGroups {
+			add(d, local, d.NoGroupMembers)
+		}
+	}
+	for _, d := range parserConfig.ParserConfig.Outbounds {
+		add(d, structural, d.TwinOf != "")
+	}
+	return out
 }
 
 // exposeTagCandidate — тег ЗАМЕНЫ свёрнутой папки, который пул кандидатов
@@ -154,7 +213,9 @@ func buildOutboundsInfo(
 	outboundsInfo := make(map[string]*outboundInfo)
 	// Позиции цепочек, лежащих в пуле (SPEC 110 T9). Пусто, если цепочек
 	// нет, — тогда все проверки ниже схлопываются в no-op.
-	chainHops := chainHopsByTag(globalNodePool)
+	// SPEC 198: к цепочкам добавились узлы-группы и detour — кольцо через
+	// Направление замыкается и ими.
+	chainHops := passEdgesByTag(globalNodePool, directionPassEdges(parserConfig, nodesBySource, globalNodePool))
 	// Циклы группа↔цепочка (T9): собираются здесь, где видна полная
 	// картина, и уезжают в результат предупреждением.
 	var chainCycles []ChainCycle
@@ -221,6 +282,9 @@ func buildOutboundsInfo(
 			isLocal:       false,
 		}
 	}
+	for _, info := range outboundsInfo {
+		info.passEdges = chainHops
+	}
 	return outboundsInfo, chainCycles, detourCycles
 }
 
@@ -229,6 +293,9 @@ func buildOutboundsInfo(
 type ChainCycle struct {
 	Chain     string
 	Direction string
+	// Group — не цепочка, а узел-группа, ссылающаяся на это Направление
+	// (SPEC 198); её тег лежит в Chain.
+	Group bool
 }
 
 // DetourCycle — узел, не вошедший в состав группы, через которую ходит
@@ -261,8 +328,17 @@ func appendChainCycles(
 	hopsByTag map[string][]string,
 ) ([]*ParsedNode, []ChainCycle) {
 	kept, dropped := dropChainsThroughDirection(nodes, directionTag, hopsByTag)
+	if len(dropped) == 0 {
+		return kept, acc
+	}
+	groups := make(map[string]bool, len(dropped))
+	for _, n := range nodes {
+		if n != nil && n.Scheme == SchemeGroup {
+			groups[n.Tag] = true
+		}
+	}
 	for _, tag := range dropped {
-		acc = append(acc, ChainCycle{Chain: tag, Direction: directionTag})
+		acc = append(acc, ChainCycle{Chain: tag, Direction: directionTag, Group: groups[tag]})
 	}
 	return kept, acc
 }

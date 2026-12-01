@@ -229,6 +229,10 @@ type CanonicalSource struct {
 	// IsContainer — источник является папкой/подпиской (у корневого узла
 	// тег-политики нет, финальный тег = сырой).
 	IsContainer bool
+	// ContainerKind — вид контейнера: "folder" | "subscription" (значения
+	// state.SourceKind). Сверяется со ссылкой члена группы на весь контейнер
+	// (SPEC 198).
+	ContainerKind string
 	// TagPrefix / TagPostfix — тег-политика контейнера (переменные живут).
 	TagPrefix  string
 	TagPostfix string
@@ -353,10 +357,34 @@ type CanonicalAutoGroup struct {
 // NodeLink — ссылка «через кого» в сборочной форме (зеркало state.NodeLink;
 // state сюда импортировать нельзя — цикл).
 type NodeLink struct {
+	// Type — вид цели у ЧЛЕНА группы (SPEC 198): LinkTypeNode |
+	// LinkTypeDirection | LinkTypeFolder | LinkTypeSubscription. У detour,
+	// позиций цепочки и умолчания группы пуст.
+	Type string `json:"type,omitempty"`
 	// FolderID: "" → корневое пространство ФИНАЛЬНЫХ тегов.
 	FolderID string `json:"folder_id,omitempty"`
-	// Tag — сырой тег узла папки | финальный тег корня.
-	Tag string `json:"tag"`
+	// Tag — сырой тег узла папки | финальный тег корня. У ссылки на весь
+	// контейнер (folder, subscription) пуст.
+	Tag string `json:"tag,omitempty"`
+}
+
+// Виды цели члена группы (SPEC 198, контракт 1.1.191). Ссылка разрешается
+// только среди сущностей своего вида: подмены по совпавшему имени нет.
+const (
+	// LinkTypeNode — один узел: сервер, эндпоинт, цепочка, другая группа; в
+	// корне также тег свёртки и системный тег шаблона.
+	LinkTypeNode = "node"
+	// LinkTypeDirection — Направление или его двойник `<tag>-auto`.
+	LinkTypeDirection = "direction"
+	// LinkTypeFolder / LinkTypeSubscription — весь контейнер: его включённые
+	// узлы на момент сборки. Адрес — FolderID, Tag пуст.
+	LinkTypeFolder       = "folder"
+	LinkTypeSubscription = "subscription"
+)
+
+// IsContainerLinkType — ссылка на весь контейнер, а не на один узел.
+func IsContainerLinkType(t string) bool {
+	return t == LinkTypeFolder || t == LinkTypeSubscription
 }
 
 // FolderReplace — свёртка папки в сборочной форме (зеркало
@@ -538,6 +566,52 @@ func NormalizeAutoMode(mode string) string {
 		return AutoModeBalancer
 	default:
 		return m
+	}
+}
+
+// ApplyAutoModeOptions дописывает в опции urltest-группы режим автовыбора —
+// одно правило для двойника Направления, авто-свёртки и узла-группы
+// `kind: auto` (SPEC 195, SPEC 198).
+//
+// SPEC 088: balancer — тот же wire-тип urltest плюс `mode` и `balancer{}`.
+// При fastest не пишется ничего: конфиг остаётся бит-в-бит апстримным.
+// SPEC 195 (ядро lx.40, SPEC 168 форка): имена режимов в конфиге — fastest /
+// balancer / failover; ядру старше lx.40 их понижает
+// nodeflow.GateGroupModesForCore. `tolerance` ядро читает только в fastest —
+// у balancer и упорядоченного failover ключ снимается, иначе предупреждение
+// на старте.
+func ApplyAutoModeOptions(options map[string]interface{}, a *DirectionAuto) {
+	if options == nil || a == nil {
+		return
+	}
+	switch NormalizeAutoMode(a.Mode) {
+	case AutoModeHold:
+		// «Держать до отказа» = fastest без переключений по скорости.
+		options["mode"] = CoreGroupModeFastest
+		options["tolerance"] = false
+	case AutoModeFailover:
+		options["mode"] = CoreGroupModeFailover
+		delete(options, "tolerance")
+	case AutoModeBalancer:
+		options["mode"] = CoreGroupModeBalancer
+		delete(options, "tolerance")
+		sticky := a.StickyHash
+		if len(sticky) == 0 {
+			// Контракт ядра: пустой список неотличим от отсутствия поля и
+			// схлопывается в дефолт ["process","domain"]. Чтобы ВЫКЛЮЧИТЬ
+			// липкость, нужен sentinel ["none"].
+			sticky = []string{"none"}
+		}
+		balancer := map[string]interface{}{
+			"pool":        a.Pool,
+			"sticky_hash": sticky,
+		}
+		if v := a.PoolTolerance.Value(); v != nil {
+			balancer["pool_tolerance"] = v
+		} else {
+			balancer["pool_tolerance"] = 0
+		}
+		options["balancer"] = balancer
 	}
 }
 

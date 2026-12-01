@@ -39,10 +39,29 @@ const (
 
 // NodeLink — единая ссылка «через кого» (features/directions.md §6).
 type NodeLink struct {
+	// Type — вид цели у ЧЛЕНА группы (SPEC 198, контракт 1.1.191): node |
+	// direction | folder | subscription (configtypes.LinkType*). Обязателен у
+	// членов `group.members[]`: писатель пишет его всегда, чтение без него
+	// выводит вид нормализацией (NormalizeNodeLinks). У detour, позиций
+	// цепочки и умолчания группы поля нет.
+	Type string `json:"type,omitempty"`
 	// FolderID: "" → корневое пространство финальных тегов.
 	FolderID string `json:"folder_id,omitempty"`
-	// Tag — сырой тег узла папки (folderId задан) | финальный тег корня.
-	Tag string `json:"tag"`
+	// Tag — сырой тег узла папки (folderId задан) | финальный тег корня. У
+	// ссылки на весь контейнер (type folder | subscription) пуст.
+	Tag string `json:"tag,omitempty"`
+}
+
+// IsContainerLink — ссылка члена группы на весь контейнер, а не на узел.
+func (l NodeLink) IsContainerLink() bool {
+	return configtypes.IsContainerLinkType(l.Type)
+}
+
+// AddressesNode — ссылка адресует УЗЕЛ (или корневое имя-группу), а не
+// Направление и не контейнер целиком: только такие ссылки правит реестр
+// переноса, переименования и удаления узлов.
+func (l NodeLink) AddressesNode() bool {
+	return l.Type == "" || l.Type == configtypes.LinkTypeNode
 }
 
 // Origin — происхождение узла. nil = создан руками с нуля.
