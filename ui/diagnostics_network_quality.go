@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -23,8 +24,34 @@ import (
 	"singbox-launcher/internal/locale"
 )
 
-// networkQualityConfigURL — URL конфига теста, общий для окон до выхода.
-var networkQualityConfigURL = services.DefaultNetworkQualityConfigURL
+// networkQualityConfigURL — URL конфига теста, общий для окон до выхода
+// (пусто — первая запись network_quality_configs).
+var networkQualityConfigURL string
+
+// newNetworkQualityConfigField — поле Config: ▾ даёт готовые конфиги по
+// имени (выбор ставит URL), свой http(s)-адрес вписывается.
+func newNetworkQualityConfigField() *widget.SelectEntry {
+	var labels []string
+	for _, c := range services.NetworkQualityConfigs {
+		labels = append(labels, c.Label)
+	}
+	e := widget.NewSelectEntry(labels)
+	e.SetPlaceHolder(services.DefaultNetworkQualityConfigURL())
+	if networkQualityConfigURL != "" {
+		e.SetText(networkQualityConfigURL)
+	} else {
+		e.SetText(services.DefaultNetworkQualityConfigURL())
+	}
+	e.OnChanged = func(text string) {
+		for _, c := range services.NetworkQualityConfigs {
+			if text == c.Label {
+				e.SetText(c.Value)
+				return
+			}
+		}
+	}
+	return e
+}
 
 // networkQualityContent — вкладка Network quality; stop отменяет идущий тест
 // (окно закрыто).
@@ -52,9 +79,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 	pathSel := widget.NewSelect(opts, nil)
 	pathSel.SetSelected(opts[0])
 
-	urlEntry := widget.NewEntry()
-	urlEntry.SetPlaceHolder(services.DefaultNetworkQualityConfigURL)
-	urlEntry.SetText(networkQualityConfigURL)
+	urlEntry := newNetworkQualityConfigField()
 
 	maxRuntime := int(services.NetworkQualityMaxRuntime / time.Second)
 	progress := widget.NewProgressBar()
@@ -81,7 +106,12 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 		}
 		configURL := strings.TrimSpace(urlEntry.Text)
 		if configURL == "" {
-			configURL = services.DefaultNetworkQualityConfigURL
+			configURL = services.DefaultNetworkQualityConfigURL()
+		}
+		if u, err := url.Parse(configURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errL.SetText(locale.T("Config must be an http(s) address."))
+			errL.Show()
+			return
 		}
 		networkQualityConfigURL = configURL
 		tag := pathSel.Selected
@@ -144,9 +174,9 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 	run.Importance = widget.HighImportance
 
 	body := container.NewVBox(
+		container.NewBorder(nil, nil, infoKeyCell(locale.T("Config")), nil, urlEntry),
 		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Config URL")), nil, urlEntry),
-		diagnosticsCaption(locale.Tf("Load test traffic: about %d s of full download and upload through the path.", maxRuntime)),
+		diagnosticsCaption(locale.Tf("The test downloads and uploads for up to %d s — noticeable on mobile data.", maxRuntime)),
 		container.NewBorder(nil, nil, nil, run),
 		errL,
 		progress,
@@ -172,7 +202,7 @@ func fillNetworkQualityResult(box *fyne.Container, p services.NetworkQualityProg
 		}
 		return text
 	}
-	mbit := func(bps int64) string { return fmt.Sprintf("%.1f Mbit/s", float64(bps)/1e6) }
+	mbit := func(bps int64) string { return fmt.Sprintf("%.1f Mbps", float64(bps)/1e6) }
 	if p.DownloadCapacity > 0 || p.Final {
 		box.Add(stunRow(locale.T("Download speed"), mark(mbit(p.DownloadCapacity), p.DownloadCapacityAccuracy), false))
 	}

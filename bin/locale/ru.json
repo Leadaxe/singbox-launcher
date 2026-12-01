@@ -6848,15 +6848,6 @@
   "Each header line is Name: value.": {
     "value": "Каждая строка заголовка — «Имя: значение»."
   },
-  "Network quality": {
-    "value": "Качество сети"
-  },
-  "Config URL": {
-    "value": "URL конфига"
-  },
-  "Load test traffic: about %d s of full download and upload through the path.": {
-    "value": "Тестовая нагрузка: около %d с полной загрузки канала вниз и вверх через выбранный путь."
-  },
   "Fetching the test config…": {
     "value": "Загрузка конфига теста…"
   },
@@ -6898,5 +6889,14 @@
   },
   "No nodes or groups to test through.": {
     "value": "Нет узлов и групп для теста."
+  },
+  "Network Quality": {
+    "value": "Качество сети"
+  },
+  "The test downloads and uploads for up to %d s — noticeable on mobile data.": {
+    "value": "Тест качает вниз и вверх до %d с — заметно на мобильном трафике."
+  },
+  "Config must be an http(s) address.": {
+    "value": "Config — адрес http(s)."
   }
 }

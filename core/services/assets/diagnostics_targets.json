@@ -1,5 +1,5 @@
 {
-  "_comment": "Ready-made entries of the Diagnostics window: url_checks — the Address list of URL check, stun_servers — the Server list of the STUN test. Picking a label puts its url/address into the field; the field stays editable. Order = order in the list; the first url_checks entry is the address the URL check opens with. Optional url_checks headers: request headers sent with that entry (a service that answers a stub without them).",
+  "_comment": "Ready-made entries of the Diagnostics window: url_checks — the Address list of URL check, stun_servers — the Server list of the STUN test. Picking a label puts its url/address into the field; the field stays editable. Order = order in the list; the first url_checks entry is the address the URL check opens with. Optional url_checks headers: request headers sent with that entry (a service that answers a stub without them). network_quality_configs — the Config list of the network quality test (label, url); the first entry is the default.",
   "url_checks": [
     {"label": "Cloudflare trace", "url": "https://1.1.1.1/cdn-cgi/trace"},
     {"label": "Cloudflare trace (hostname)", "url": "https://cloudflare.com/cdn-cgi/trace"},
@@ -15,5 +15,8 @@
     {"label": "Yandex (Telemost)", "address": "stun.rtc.yandex.net:3478"},
     {"label": "stunprotocol.org (NAT type)", "address": "stunserver2025.stunprotocol.org:3478"},
     {"label": "VoIPgate (NAT type)", "address": "stun.voipgate.com:3478"}
+  ],
+  "network_quality_configs": [
+    {"label": "Apple", "url": "https://mensura.cdn-apple.com/api/v1/gm/config"}
   ]
 }

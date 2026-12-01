@@ -81,7 +81,7 @@ func openCoreDiagnosticsWindow(ac *core.AppController, target core.CoreTarget, s
 	tabs := container.NewAppTabs(
 		container.NewTabItem(locale.T("URL check"), urlCheckContent(ac, target)),
 		container.NewTabItem(locale.T("STUN [UDP]"), stunContent(ac, target)),
-		container.NewTabItem(locale.T("Network quality"), nq),
+		container.NewTabItem(locale.T("Network Quality"), nq),
 	)
 	win.SetOnClosed(stopNQ)
 	win.SetContent(tabs)

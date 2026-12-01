@@ -4,7 +4,7 @@ Status: New · 01.12.2026 · task from PM (owner in the core session: «пуст
 
 ## Goal
 
-Give the core's network quality test (gRPC `StartNetworkQualityTest`, upstream analogue of macOS `networkQuality`) a UI: third tab **Network quality** of the Diagnostics window of one core (Local in daemon mode, a Remote machine), next to **STUN [UDP]**.
+Give the core's network quality test (gRPC `StartNetworkQualityTest`, upstream analogue of macOS `networkQuality`) a UI: third tab **Network Quality** of the Diagnostics window of one core (Local in daemon mode, a Remote machine), next to **STUN [UDP]**.
 
 ## Core side (facts, sing-box-lx 1.14.6-lx.42)
 
@@ -18,22 +18,24 @@ Give the core's network quality test (gRPC `StartNetworkQualityTest`, upstream a
 
 1. Look and place — like the STUN tab: path select, Run, progress, result.
 2. Path — only an explicit node or group (`ProxiesListIn(scope)`). No «Core: routing rules» item and **never an empty tag** (checked in the RPC layer too). The item is added later by default, as for STUN, when the core release with SPEC 139 is out.
-3. Config URL — Apple by default, can be changed. The URL is a launcher constant, not part of `diagnostics_targets.json` (that file is byte-equal with LxBox).
-4. Result — download and upload in Mbit/s, download and upload RPM, idle latency. Low accuracy marked next to the number (only **low**; medium and high unmarked).
+3. Config — combobox from `network_quality_configs` of `core/services/assets/diagnostics_targets.json` (label, url; first = default, Apple); own http(s) address allowed. The asset is byte-equal with LxBox (task 778, sha256 cec42129…db82ab89).
+4. Result — download and upload in Mbps, download and upload RPM, idle latency. Low accuracy marked next to the number (only **low**; medium and high unmarked).
 5. `maxRuntimeSeconds = 20`; `serial` and `http3` stay off and are not in the UI.
 6. UI texts in English only (+ `ru.json` translations as the repo requires).
+
+UI decisions aligned with LxBox task 778 (ai PM, 01.12).
 
 ## Layout
 
 ```
+Config      [ https://mensura.cdn-apple.com/api/v1/gm/config ▾ ]   (▾ Apple)
 Through     [ node / group            ▾ ]
-Config URL  [ https://mensura.cdn-apple.com/api/v1/gm/config ]
-Load test traffic: about 20 s of full download and upload through the path.
+The test downloads and uploads for up to 20 s — noticeable on mobile data.
                                                [ ▶ Run ]   (while running: [ ■ Stop ])
 [progress bar ──────────── 45%]
 Measuring idle latency… | Measuring download and upload… | Done in 21 s
-Download speed  123.4 Mbit/s
-Upload speed     45.6 Mbit/s · low accuracy
+Download speed  123.4 Mbps
+Upload speed     45.6 Mbps · low accuracy
 Download RPM      850
 Upload RPM        620
 Idle latency       38 ms
@@ -48,9 +50,10 @@ Idle latency       38 ms
 
 | Key | RU |
 |---|---|
-| Network quality | Качество сети |
-| Config URL | URL конфига |
-| Load test traffic: about %d s of full download and upload through the path. | Тестовая нагрузка: около %d с полной загрузки канала вниз и вверх через выбранный путь. |
+| Network Quality | Качество сети |
+| Config (exists) | Конфиг |
+| The test downloads and uploads for up to %d s — noticeable on mobile data. | Тест качает вниз и вверх до %d с — заметно на мобильном трафике. |
+| Config must be an http(s) address. | Config — адрес http(s). |
 | Fetching the test config… | Загрузка конфига теста… |
 | Measuring idle latency… | Замер задержки в покое… |
 | Measuring download and upload… | Замер скорости вниз и вверх… |

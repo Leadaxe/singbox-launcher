@@ -15,8 +15,9 @@ import (
 	daemonpb "singbox-launcher/internal/daemonpb"
 )
 
-// DefaultNetworkQualityConfigURL — конфиг теста по умолчанию (Apple, как у ядра).
-const DefaultNetworkQualityConfigURL = "https://mensura.cdn-apple.com/api/v1/gm/config"
+// DefaultNetworkQualityConfigURL — конфиг теста по умолчанию: первая запись
+// network_quality_configs ассета diagnostics_targets.json.
+func DefaultNetworkQualityConfigURL() string { return NetworkQualityConfigs[0].Value }
 
 // NetworkQualityMaxRuntime — бюджет замера загрузки и отдачи (без конфига и
 // задержки в покое).
@@ -69,7 +70,7 @@ func NetworkQualityTestRPC(ctx context.Context, client daemonpb.StartedServiceCl
 		return NetworkQualityProgress{}, errors.New("network quality test needs a node or a group")
 	}
 	if strings.TrimSpace(configURL) == "" {
-		configURL = DefaultNetworkQualityConfigURL
+		configURL = DefaultNetworkQualityConfigURL()
 	}
 	stream, err := client.StartNetworkQualityTest(ctx, &daemonpb.NetworkQualityTestRequest{
 		ConfigURL:         configURL,
