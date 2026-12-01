@@ -6907,5 +6907,14 @@
   },
   "group %q is not offered in Direction %q: it links to this Direction": {
     "value": "группа %q не предлагается в Направлении %q: она ссылается на это Направление"
+  },
+  "direction, auto-pick": {
+    "value": "направление, автовыбор"
+  },
+  "Links to the deleted Direction": {
+    "value": "Ссылки на удалённое Направление"
+  },
+  "Direction %q was deleted. Groups that linked to it lost that member: %s": {
+    "value": "Направление %q удалено. Группы, ссылавшиеся на него, потеряли этого члена: %s"
   }
 }

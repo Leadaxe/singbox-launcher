@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -200,13 +201,24 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 				if model == nil {
 					return
 				}
+				var groupsHit []string
+				deletedTag := ""
 				if r2.IsGlobal {
+					deletedTag = model.GlobalOutbounds[r2.IndexInSlice].Tag
 					model.GlobalOutbounds = append(model.GlobalOutbounds[:r2.IndexInSlice], model.GlobalOutbounds[r2.IndexInSlice+1:]...)
+					// SPEC 198: группы, державшие это Направление членом,
+					// теряют ссылку вместе с ним — и называются.
+					groupsHit = wizardbusiness.ClearDirectionMemberLinks(model, deletedTag)
 				}
 				model.BumpRevision()
 				refreshList()
 				if onApply != nil {
 					onApply()
+				}
+				if len(groupsHit) > 0 && parent != nil {
+					dialog.ShowInformation(locale.T("Links to the deleted Direction"),
+						locale.Tf("Direction %q was deleted. Groups that linked to it lost that member: %s",
+							deletedTag, strings.Join(groupsHit, ", ")), parent)
 				}
 			}, rowGetter)
 

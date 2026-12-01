@@ -274,7 +274,9 @@ func (nz *linkNormalizer) node(n *Node, space string) {
 		}
 		if space != "" {
 			for i := range g.Members {
-				if g.Members[i].IsContainerLink() {
+				// Весь контейнер и Направление своего контейнера не имеют:
+				// первый несёт folder_id сам, второе — корневое имя.
+				if g.Members[i].IsContainerLink() || g.Members[i].Type == configtypes.LinkTypeDirection {
 					continue
 				}
 				nz.memberInContainer(&g.Members[i], space)

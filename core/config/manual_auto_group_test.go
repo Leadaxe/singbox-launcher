@@ -40,6 +40,18 @@ func TestManualAutoGroupBuild(t *testing.T) {
 		return configtypes.NodeLink{Type: typ, FolderID: folder, Tag: tag}
 	}
 
+	// Цепочка собирается только под ядром, которое её умеет.
+	prevProbe := CoreVersionProbe
+	CoreVersionProbe = func() string { return "1.14.6-lx.42" }
+	t.Cleanup(func() { CoreVersionProbe = prevProbe })
+	chain := func(tag string, hops ...configtypes.NodeLink) configtypes.CanonicalNode {
+		return configtypes.CanonicalNode{Kind: "chain", Tag: tag, Enabled: true, Hops: hops}
+	}
+	withInherit := group("inherit", "", link(configtypes.LinkTypeNode, "", "solo"),
+		link(configtypes.LinkTypeNode, "", "via"),     // цепочка членом группы
+		link(configtypes.LinkTypeNode, "", "through")) // цепочка, идущая через эту же группу
+	withInherit.Group.Options["interval"] = "@urltest_interval"
+
 	pc := &ParserConfig{}
 	pc.ParserConfig.Version = ParserConfigVersion
 	pc.ParserConfig.Proxies = []ProxySource{
@@ -57,6 +69,9 @@ func TestManualAutoGroupBuild(t *testing.T) {
 			link(configtypes.LinkTypeSubscription, "F1", ""), // вид контейнера не тот
 			link(configtypes.LinkTypeNode, "", "inner"),      // группа членом группы; с ответной ссылкой — кольцо
 		)),
+		root(chain("via", link("", "S1", "s1"), link("", "", "solo"))),
+		root(chain("through", link("", "", "inherit"), link("", "", "solo"))),
+		root(withInherit),
 		root(group("inner", configtypes.AutoModeHold,
 			link(configtypes.LinkTypeSubscription, "S1", ""),
 			link(configtypes.LinkTypeNode, "", "main"), // группа членом группы
@@ -113,6 +128,19 @@ func TestManualAutoGroupBuild(t *testing.T) {
 		t.Errorf("inner: состав %v, ждали %v", got, want)
 	}
 
+	// Цепочка членом группы; цепочка, идущая через группу, членом не
+	// становится (кольцо), но в конфиге остаётся. Ссылка `@urltest_*`
+	// подставлена.
+	if byTag["via"] == nil || byTag["through"] == nil {
+		t.Fatalf("цепочки не собрались: via=%v through=%v", byTag["via"], byTag["through"])
+	}
+	if got, want := members("inherit"), []string{"solo", "via"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("inherit: состав %v, ждали %v", got, want)
+	}
+	if iv, _ := byTag["inherit"]["interval"].(string); iv == "" || iv[0] == '@' {
+		t.Errorf("inherit: interval не подставлен: %v", byTag["inherit"]["interval"])
+	}
+
 	// Кольцо с Направлением: main ссылается на proxy-out напрямую, inner —
 	// через main. В состав proxy-out не идут обе, и обе названы.
 	po := members("proxy-out")
@@ -144,7 +172,7 @@ func TestManualAutoGroupBuild(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"main/solo", "main/proxy-out", "main/subscription F1", "main/inner"} {
+	for _, want := range []string{"main/solo", "main/proxy-out", "main/subscription F1", "main/inner", "inherit/through"} {
 		if !lost[want] {
 			t.Errorf("нет предупреждения group_member_dropped для %s: %v", want, lost)
 		}

@@ -182,7 +182,9 @@ func canonicalNodeFromEntry(subID string, e *subscription.ParsedBodyEntry) (stat
 		for _, raw := range e.MemberRawTags {
 			// Члены резолвятся на узлы ТОЙ ЖЕ подписки по сырым тегам —
 			// контейнер и есть связь (features/sources.md «Auto»).
-			group.Members = append(group.Members, state.NodeLink{FolderID: subID, Tag: raw})
+			// Вид члена пишется сразу (контракт 1.1.191): провайдерская группа
+			// называет узлы своей подписки.
+			group.Members = append(group.Members, state.NodeLink{Type: configtypes.LinkTypeNode, FolderID: subID, Tag: raw})
 		}
 		// default только у selector; urltest со stray default не плодим.
 		// Умолчание — сразу парой, как члены: оно называет член той же

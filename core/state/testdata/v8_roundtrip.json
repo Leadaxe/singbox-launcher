@@ -86,6 +86,7 @@
             "group_type": "urltest",
             "members": [
               {
+                "type": "node",
                 "folder_id": "01J00000000000000000000FLD",
                 "tag": "DE-1"
               }
@@ -171,10 +172,12 @@
             "group_type": "urltest",
             "members": [
               {
+                "type": "node",
                 "folder_id": "01J00000000000000000000SUB",
                 "tag": "NL-1"
               },
               {
+                "type": "node",
                 "folder_id": "01J00000000000000000000SUB",
                 "tag": "DE-2"
               }

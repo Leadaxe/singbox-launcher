@@ -41,6 +41,7 @@ import (
 	"fmt"
 	"strings"
 
+	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -448,6 +449,28 @@ func ClearContainerMemberLinks(m *wizardmodels.WizardModel, containerID string) 
 	}
 	affected, hits := editNodeLinks(m, func(link corestate.NodeLink, _ string) (corestate.NodeLink, linkEdit) {
 		if link.IsContainerLink() && strings.TrimSpace(link.FolderID) == containerID {
+			return link, linkDrop
+		}
+		return link, linkKeep
+	})
+	if hits > 0 {
+		InvalidateNodePool(m)
+	}
+	return affected
+}
+
+// ClearDirectionMemberLinks гасит ссылки членов групп на удалённое
+// Направление tag и его двойник `<tag>-auto` (SPEC 198) и возвращает имена
+// задетых групп. Позиции цепочек и detour на Направление этим не правятся —
+// их судьба при удалении Направления прежняя (сборка скажет о висячей цели).
+func ClearDirectionMemberLinks(m *wizardmodels.WizardModel, tag string) []string {
+	tag = strings.TrimSpace(tag)
+	if m == nil || tag == "" {
+		return nil
+	}
+	affected, hits := editNodeLinks(m, func(link corestate.NodeLink, _ string) (corestate.NodeLink, linkEdit) {
+		if link.Type == configtypes.LinkTypeDirection && strings.TrimSpace(link.FolderID) == "" &&
+			(link.Tag == tag || link.Tag == tag+"-auto") {
 			return link, linkDrop
 		}
 		return link, linkKeep

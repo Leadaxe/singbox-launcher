@@ -83,7 +83,7 @@ func passEdgesByTag(allNodes []*ParsedNode, extra ...map[string][]string) map[st
 		if n.Scheme == "chain" {
 			continue
 		}
-		if target, _ := n.Outbound[buildDetourField].(string); target != "" {
+		if target := nodeDetourTarget(n); target != "" {
 			out[n.Tag] = []string{target}
 		}
 	}

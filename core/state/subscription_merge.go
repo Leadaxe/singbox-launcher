@@ -25,6 +25,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"singbox-launcher/core/config/configtypes"
 )
 
 // SubFetchMaterial — материализованный итог одного достоверного разбора тела:
@@ -336,7 +338,7 @@ func repointFolderAutoMembers(folder *Source, subURL string, touched map[string]
 					"group %q: member %q has no copy in the folder — pruned", n.Tag, mem.Tag))
 				continue
 			}
-			kept = append(kept, NodeLink{FolderID: folder.ID, Tag: mem.Tag})
+			kept = append(kept, NodeLink{Type: configtypes.LinkTypeNode, FolderID: folder.ID, Tag: mem.Tag})
 		}
 		// Members копируются в НОВЫЙ слайс: узел — поверхностная копия материала
 		// вызывающего, и правка на месте переписала бы состав группы САМОЙ

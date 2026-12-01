@@ -74,19 +74,42 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	}
 	loops := groupLoopTargets(model, selfTag)
 
+	// Направления и их двойники — по самой модели, а не по виду позиции
+	// цепочки: вид ссылки обязан совпасть с тем, что сборка считает
+	// Направлением (тег включённого Направления и `<tag>-auto` при автовыборе),
+	// иначе строгий резолв такого члена выбросит.
 	var directions, nodes []groupMemberCandidate
+	directionNames := map[string]bool{}
+	for i := range model.GlobalOutbounds {
+		d := &model.GlobalOutbounds[i]
+		if d.Disabled || strings.TrimSpace(d.Tag) == "" {
+			continue
+		}
+		names := []string{d.Tag}
+		if d.Auto != nil {
+			names = append(names, d.AutoTag())
+		}
+		for n, name := range names {
+			if directionNames[name] || name == selfTag {
+				continue
+			}
+			directionNames[name] = true
+			kind := locale.T("direction")
+			if n == 1 {
+				kind = locale.T("direction, auto-pick")
+			}
+			directions = append(directions, groupMemberCandidate{
+				Link: corestate.NodeLink{Type: configtypes.LinkTypeDirection, Tag: name},
+				Name: name, Kind: kind,
+			})
+		}
+	}
 	for _, c := range collectChainHopCandidates(model, selfTag) {
-		if c.Known {
+		if c.Known || c.Kind == hopKindDirection || (c.Link.FolderID == "" && directionNames[c.Link.Tag]) {
 			continue
 		}
 		link := corestate.NodeLink{Type: configtypes.LinkTypeNode, FolderID: c.Link.FolderID, Tag: c.Link.Tag}
 		cand := groupMemberCandidate{Name: c.Tag, Kind: c.KindText(), Where: containerNames[c.Link.FolderID]}
-		if c.Kind == hopKindDirection {
-			link.Type = configtypes.LinkTypeDirection
-			cand.Link = link
-			directions = append(directions, cand)
-			continue
-		}
 		cand.Link = link
 		cand.Loop = link.FolderID == "" && loops[link.Tag]
 		nodes = append(nodes, cand)
@@ -267,7 +290,16 @@ func (f *groupForm) Content() fyne.CanvasObject {
 	})
 	addBtn.Importance = widget.LowImportance
 
-	f.autoForm.ModeSelect.OnChanged = func(string) { f.changed() }
+	// Content формы автовыбора ставит на селект режима СВОЙ обработчик
+	// (видимость блока пула) — наш вешается после и зовёт его первым.
+	autoContent := f.autoForm.Content(nil, widget.NewLabel(locale.T("Auto-select mode")))
+	syncMode := f.autoForm.ModeSelect.OnChanged
+	f.autoForm.ModeSelect.OnChanged = func(s string) {
+		if syncMode != nil {
+			syncMode(s)
+		}
+		f.changed()
+	}
 
 	return container.NewVBox(
 		chainFormRow(locale.T("Group name"), f.tagEntry),
@@ -276,7 +308,7 @@ func (f *groupForm) Content() fyne.CanvasObject {
 		f.membersBox,
 		container.NewCenter(addBtn),
 		widget.NewSeparator(),
-		f.autoForm.Content(nil, widget.NewLabel(locale.T("Auto-select mode"))),
+		autoContent,
 	)
 }
 
@@ -319,6 +351,9 @@ func (f *groupForm) rebuildMembers() {
 
 		num := widget.NewLabel(fmt.Sprintf("%d.", idx+1))
 		name := widget.NewLabel(cand.Name)
+		// Длинное имя подписки или узла не должно задавать окну ширину
+		// (fyne-label-minwidth-trap).
+		name.Truncation = fyne.TextTruncateEllipsis
 		if missing {
 			// Сломанная ссылка показывается, а не выбрасывается молча: на
 			// сборке этот член выпадет, и пользователь должен видеть, какой.
