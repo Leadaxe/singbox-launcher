@@ -6542,8 +6542,8 @@
   "Checking NAT mapping…": {
     "value": "Проверка отображения NAT…"
   },
-  "Core: default outbound": {
-    "value": "Ядро: исходящий по умолчанию"
+  "Core: routing rules": {
+    "value": "Ядро: по правилам маршрутизации"
   },
   "External address": {
     "value": "Внешний адрес"

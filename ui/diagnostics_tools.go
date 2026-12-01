@@ -219,7 +219,7 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	viaCore = viaCore && coreOK
 
 	directPath := locale.T("This computer (without the core)")
-	defaultPath := locale.T("Core: default outbound")
+	defaultPath := locale.T("Core: routing rules")
 	var opts []string
 	if local {
 		opts = append(opts, directPath)
@@ -257,6 +257,9 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	}
 
 	result := container.NewVBox()
+	// Этапы route/group/dial теста по правилам (ядро с lx.42-rc.1) — тем же
+	// деревом, что у URL check; у старого ядра и у явного узла их нет.
+	stagesBox := container.NewVBox()
 	errL := newChainErrLabel()
 	var run *widget.Button
 	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), func() {
@@ -264,6 +267,9 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 		errL.Hide()
 		result.Objects = nil
 		result.Refresh()
+		stagesBox.Objects = nil
+		stagesBox.Refresh()
+		stages := map[uint32]services.ConnectionTestStage{}
 		run.Disable()
 		run.SetText(locale.T("Running…"))
 		done := func() {
@@ -278,10 +284,22 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 			through := pathSel.Selected
 			go func() {
 				res, err := coreSrc.STUNTest(context.Background(), server, tag, func(p services.STUNProgress) {
-					fyne.Do(func() { fillSTUNResult(result, p) })
+					fyne.Do(func() {
+						if p.Stage != nil {
+							stages[p.Stage.ID] = *p.Stage
+							fillDiagnosticsStages(stagesBox, stages, nil)
+						}
+						fillSTUNResult(result, p)
+					})
 				})
 				fyne.Do(func() {
 					done()
+					if len(stages) > 0 {
+						fillDiagnosticsStages(stagesBox, stages, &services.ConnectionTestResult{
+							RootCause:       res.RootCause,
+							StagesTruncated: res.StagesTruncated,
+						})
+					}
 					if err == nil && res.Error != "" {
 						err = errors.New(res.Error)
 					}
@@ -321,6 +339,7 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	body := container.NewVBox(rows...)
 	body.Add(container.NewBorder(nil, nil, nil, run))
 	body.Add(errL)
+	body.Add(stagesBox)
 	body.Add(result)
 	return withScrollGutter(body)
 }
