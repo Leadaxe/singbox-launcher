@@ -1,7 +1,8 @@
 // File stun_test_rpc.go — проверка STUN ядром (gRPC StartSTUNTest): внешний
 // адрес, задержка и тип NAT (mapping, filtering) через исходящий ядра.
-// Пустой тег — исходящий по умолчанию (первый или route.final), не по
-// правилам маршрутизации.
+// Пустой тег: ядро с 1.14.6-lx.42-rc.1 ведёт тест по правилам маршрутизации
+// (как обычное UDP-соединение) и стримит этапы route/group/dial; старое ядро
+// шло в исходящий по умолчанию (route.final) мимо правил.
 package services
 
 import (
@@ -46,6 +47,14 @@ type STUNProgress struct {
 	NATTypeSupported bool
 	Final            bool
 	Error            string
+	// Этап проверки по правилам (пустой тег, ядро с lx.42-rc.1); остальные
+	// поля такого события повторяют прошлый прогресс.
+	Stage *ConnectionTestStage
+	// Routed — тест шёл через router; RootCause (в итоге) — ID этапа отказа,
+	// 0 — путь пройден; StagesTruncated — упёрлись в потолок этапов.
+	Routed          bool
+	RootCause       uint32
+	StagesTruncated bool
 }
 
 // STUNTestSource — транспорт, умеющий STUN-проверку ядром.
@@ -83,6 +92,13 @@ func STUNTestRPC(ctx context.Context, client daemonpb.StartedServiceClient, serv
 			NATTypeSupported: ev.GetNatTypeSupported(),
 			Final:            ev.GetIsFinal(),
 			Error:            ev.GetError(),
+			Routed:           ev.GetRouted(),
+			RootCause:        ev.GetRootCause(),
+			StagesTruncated:  ev.GetStagesTruncated(),
+		}
+		if st := ev.GetStage(); st != nil {
+			s := stageFromPB(st)
+			p.Stage = &s
 		}
 		last = p
 		if onProgress != nil {
