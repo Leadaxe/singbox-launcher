@@ -24,6 +24,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
@@ -737,111 +738,29 @@ func groupRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) s
 	if mode != "" {
 		label += " " + mode
 	}
-	const maxNames = 6
+	const maxNames = 4
 	names := make([]string, 0, maxNames)
 	for i, m := range src.Group.Members {
 		if i == maxNames {
 			names = append(names, "…")
 			break
 		}
-		names = append(names, groupMemberCaption(m, sources))
+		name := strings.TrimSpace(m.Tag)
+		if m.IsContainerLink() {
+			name = strings.TrimSpace(m.FolderID)
+			for j := range sources {
+				if sources[j].ID == name {
+					name = containerShortName(&sources[j])
+					break
+				}
+			}
+		}
+		names = append(names, wizardutils.TruncateStringEllipsis(name, 24, "…"))
 	}
 	if len(names) > 0 {
 		label += " ‣ " + strings.Join(names, ", ")
 	}
 	return label
-}
-
-// groupMemberCaption — член группы одной подписью для строки списка: имя и в
-// скобках, что это. Узел — протокол; цепочка и группа — вид; Направление —
-// «direction»; папка и подписка — вид и сколько узлов встанет на её место
-// (ссылка на весь контейнер раскрывается во включённые узлы).
-func groupMemberCaption(m corestate.NodeLink, sources []wizardmodels.Source) string {
-	short := func(name string) string {
-		return wizardutils.TruncateStringEllipsis(strings.TrimSpace(name), 24, "…")
-	}
-	with := func(name, what string) string {
-		if what == "" {
-			return short(name)
-		}
-		return short(name) + " (" + what + ")"
-	}
-	tag, folderID := strings.TrimSpace(m.Tag), strings.TrimSpace(m.FolderID)
-	if m.Type == configtypes.LinkTypeDirection {
-		return with(tag, locale.T("direction"))
-	}
-	var box *wizardmodels.Source
-	if folderID != "" {
-		for i := range sources {
-			if sources[i].ID == folderID {
-				box = &sources[i]
-				break
-			}
-		}
-	}
-	if m.IsContainerLink() {
-		if box == nil {
-			return with(folderID, locale.T("not found"))
-		}
-		kind := locale.T("folder")
-		if box.Kind == corestate.SourceKindSubscription {
-			kind = locale.T("subscription")
-		}
-		n := 0
-		for i := range box.Nodes {
-			if box.Nodes[i].Enabled && box.Nodes[i].Kind == corestate.SourceKindServer {
-				n++
-			}
-		}
-		return with(containerShortName(box), kind+" · "+locale.Tf("%d nodes", n))
-	}
-	nodeWhat := func(kind corestate.SourceKind, body []byte) string {
-		switch kind {
-		case corestate.SourceKindChain:
-			return locale.T("chain")
-		case corestate.SourceKindAuto:
-			return locale.T("group")
-		}
-		var head struct {
-			Type string `json:"type"`
-		}
-		if len(body) > 0 && json.Unmarshal(body, &head) == nil {
-			return strings.TrimSpace(head.Type)
-		}
-		return ""
-	}
-	if box != nil {
-		for i := range box.Nodes {
-			if box.Nodes[i].Tag == tag {
-				return with(tag, nodeWhat(box.Nodes[i].Kind, box.Nodes[i].Body))
-			}
-		}
-		return short(tag)
-	}
-	for i := range sources {
-		s := &sources[i]
-		if s.Tag == tag && (s.Kind == corestate.SourceKindServer || s.Kind == corestate.SourceKindChain || s.Kind == corestate.SourceKindAuto) {
-			return with(tag, nodeWhat(s.Kind, s.Body))
-		}
-	}
-	// Тег свёртки: за ним не сервер, а папка или подписка, заменённая в
-	// конфиге группой (а в режиме both — двумя: ручной выбор и автовыбор).
-	for i := range sources {
-		s := &sources[i]
-		tags := foldGroupTags(s)
-		for _, t := range tags {
-			if t != tag {
-				continue
-			}
-			kind := locale.T("folded folder")
-			if s.Kind == corestate.SourceKindSubscription {
-				kind = locale.T("folded subscription")
-			}
-			return with(tag, kind+" · "+locale.Tf("%d nodes", len(tags)))
-		}
-	}
-	// Встроенная цель шаблона (direct-out) — без пометки.
-	return short(tag)
 }
 
 // foldGroupTags — узлы, которыми свёрнутая папка или подписка стоит в
@@ -858,4 +777,39 @@ func foldGroupTags(s *wizardmodels.Source) []string {
 		return []string{tag, tag + "-auto"}
 	}
 	return []string{tag}
+}
+
+// sourceRowSubtitle — вторая строка источника в списке Sources, в том же
+// виде, что подзаголовок в списке серверов: у сервера — «протокол·транспорт·
+// защита», у группы — режим и состав, у папки — что это папка, у свёрнутой
+// папки или подписки — какими узлами она стоит в конфиге.
+func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) string {
+	if src == nil {
+		return ""
+	}
+	text := ""
+	switch src.Kind {
+	case corestate.SourceKindServer:
+		var body map[string]interface{}
+		if len(src.Body) == 0 || json.Unmarshal(src.Body, &body) != nil {
+			return ""
+		}
+		scheme, _ := body["type"].(string)
+		text = previewNodeSubtitle(&config.ParsedNode{Scheme: scheme, Outbound: body})
+	case corestate.SourceKindAuto:
+		text = groupRowSubtitle(src, sources)
+	case corestate.SourceKindFolder, corestate.SourceKindSubscription:
+		if src.Kind == corestate.SourceKindFolder {
+			text = "\U0001F4C1 " + locale.T("folder")
+		}
+		if tags := foldGroupTags(src); len(tags) > 0 {
+			if text != "" {
+				text += " · "
+			}
+			text += locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
+		}
+	}
+	// Обрезка по числу знаков: строка рисуется canvas.Text без переноса, и
+	// длинный состав иначе задал бы окну ширину (fyne-label-minwidth-trap).
+	return wizardutils.TruncateStringEllipsis(text, 110, "…")
 }

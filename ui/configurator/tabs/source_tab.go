@@ -1072,38 +1072,14 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
 					}
 				}
-				if tags := foldGroupTags(srcPtr); len(tags) > 0 {
-					// Свёрнутая папка или подписка: в конфиге вместо её узлов
-					// в Направлениях стоят эти группы (слово владельца
-					// 01.12.2026 — «пиши, что будут 2 узла»).
-					fold := widget.NewRichText(&widget.TextSegment{
-						Text: locale.Tf("Folded into %d node(s): %s", len(tags), strings.Join(tags, ", ")),
-						Style: widget.RichTextStyle{
-							ColorName: theme.ColorNamePlaceHolder,
-							SizeName:  theme.SizeNameCaptionText,
-						},
-					})
-					fold.Truncation = fyne.TextTruncateEllipsis
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, fold))
-				}
-				if src.Kind == corestate.SourceKindAuto {
-					// Группа оформлена как группа: вторая строка с режимом и
-					// составом, как в списке серверов (слово владельца
-					// 01.12.2026).
-					if subtitle := groupRowSubtitle(srcPtr, m.Sources); subtitle != "" {
-						// RichText с обрезкой, а не canvas.Text: состав бывает
-						// длинным, и текст без обрезки задал бы окну ширину
-						// (fyne-label-minwidth-trap).
-						subtitleText := widget.NewRichText(&widget.TextSegment{
-							Text: subtitle,
-							Style: widget.RichTextStyle{
-								ColorName: theme.ColorNamePlaceHolder,
-								SizeName:  theme.SizeNameCaptionText,
-							},
-						})
-						subtitleText.Truncation = fyne.TextTruncateEllipsis
-						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
-					}
+				// Вторая строка «что это»: у сервера протокол, у группы режим
+				// и состав, у папки и свёртки — их вид. Тот же плотный вид,
+				// что у подзаголовка в списке серверов (слово владельца
+				// 01.12.2026).
+				if subtitle := sourceRowSubtitle(srcPtr, m.Sources); subtitle != "" {
+					subtitleText := canvas.NewText(subtitle, theme.Color(theme.ColorNamePlaceHolder))
+					subtitleText.TextSize = theme.CaptionTextSize()
+					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
 				}
 				if exclusionReason != "" {
 					// Wrapping обязателен: Label без него отдаёт всю строку как
