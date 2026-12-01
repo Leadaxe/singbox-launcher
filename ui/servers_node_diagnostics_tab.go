@@ -891,9 +891,10 @@ func showGroupMember(l *widget.Label, text string) {
 //
 // Первый источник — selected у последней стадии group (у повтора failover —
 // вторая попытка, её attr fallback_for — упавший узел). У вложенной группы стадия стоит на внутренней — тогда
-// цепочка «внутренняя → узел». У ручной группы прямо на узлах стадии group
-// нет (lx.43): тогда узел из attr inside последней стадии, что его несёт
-// (tcp_connect внутри туннеля узла). "" — ядро участника не назвало.
+// цепочка «внутренняя → узел». У ручной группы стадии group нет: тогда
+// последняя стадия dial, в чьём via_group есть tag (узел — subject, перед
+// ним группы из via_group после tag), затем attr inside (только WireGuard).
+// "" — ядро участника не назвало.
 func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string) (member, failed string) {
 	last := func(ok func(services.ConnectionTestStage) bool) (services.ConnectionTestStage, bool) {
 		var out services.ConnectionTestStage
@@ -916,12 +917,42 @@ func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string
 		// Повтор failover (SPEC 168 ядра): fallback_for — узел первой попытки.
 		return m, g.Attrs["fallback_for"]
 	}
+	// Selector ядро разворачивает само в стадии dial: subject — реальный
+	// узел, via_group — пройденные группы через запятую.
+	if d, ok := last(func(st services.ConnectionTestStage) bool {
+		return st.Kind == "dial" && st.Subject != "" && st.Subject != tag && viaGroupIndex(st.Attrs["via_group"], tag) >= 0
+	}); ok {
+		groups := splitViaGroup(d.Attrs["via_group"])
+		chain := append([]string(nil), groups[viaGroupIndex(d.Attrs["via_group"], tag)+1:]...)
+		return strings.Join(append(chain, d.Subject), groupChainSep), ""
+	}
+	// inside пишет только WireGuard: соединение внутри туннеля узла.
 	if in, ok := last(func(st services.ConnectionTestStage) bool {
 		return st.Attrs["inside"] != "" && st.Attrs["inside"] != tag
 	}); ok {
 		return in.Attrs["inside"], ""
 	}
 	return "", ""
+}
+
+func splitViaGroup(v string) []string {
+	var out []string
+	for _, g := range strings.Split(v, ",") {
+		if g = strings.TrimSpace(g); g != "" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// viaGroupIndex — позиция tag в via_group стадии dial; -1 — её там нет.
+func viaGroupIndex(v, tag string) int {
+	for i, g := range splitViaGroup(v) {
+		if g == tag {
+			return i
+		}
+	}
+	return -1
 }
 
 // groupSelectionAtStart — выбор группы перед прогоном по GetGroups:
