@@ -13,6 +13,7 @@ package tabs
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -69,7 +70,7 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	for i := range model.Sources {
 		s := &model.Sources[i]
 		if (s.Kind == corestate.SourceKindFolder || s.Kind == corestate.SourceKindSubscription) && s.ID != "" {
-			containerNames[s.ID] = wizardbusiness.SourceDisplayName(*s)
+			containerNames[s.ID] = containerShortName(s)
 		}
 	}
 	loops := groupLoopTargets(model, selfTag)
@@ -125,13 +126,13 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 		case corestate.SourceKindFolder:
 			containers = append(containers, groupMemberCandidate{
 				Link: corestate.NodeLink{Type: configtypes.LinkTypeFolder, FolderID: s.ID},
-				Name: wizardbusiness.SourceDisplayName(*s),
+				Name: containerShortName(s),
 				Kind: locale.T("whole folder"),
 			})
 		case corestate.SourceKindSubscription:
 			containers = append(containers, groupMemberCandidate{
 				Link: corestate.NodeLink{Type: configtypes.LinkTypeSubscription, FolderID: s.ID},
-				Name: wizardbusiness.SourceDisplayName(*s),
+				Name: containerShortName(s),
 				Kind: locale.T("whole subscription"),
 			})
 		}
@@ -141,6 +142,19 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	out = append(out, containers...)
 	out = append(out, nodes...)
 	return out
+}
+
+// containerShortName — имя папки или подписки для строки списка. У подписки
+// без имени подписью служит её URL — от него берётся только хост: полный
+// адрес с токеном в списке не читается и раздувает строку.
+func containerShortName(s *wizardmodels.Source) string {
+	name := strings.TrimSpace(wizardbusiness.SourceDisplayName(*s))
+	if strings.HasPrefix(name, "http://") || strings.HasPrefix(name, "https://") {
+		if u, err := url.Parse(name); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
+	return name
 }
 
 // groupLoopTargets — корневые группы и цепочки, от которых путь ведёт обратно
@@ -203,6 +217,8 @@ type groupForm struct {
 	onChange func()
 
 	tagEntry   *widget.Entry
+	addBtn     *widget.Button
+	popup      *widget.PopUp
 	membersBox *fyne.Container
 	autoForm   *autogroupform.Form
 	built      fyne.CanvasObject
@@ -285,10 +301,11 @@ func (f *groupForm) Content() fyne.CanvasObject {
 	hint := widget.NewLabel(locale.T("Members are links: a node stays where it is, the group only points at it. The order matters in priority failover — the first live member is used."))
 	hint.Wrapping = fyne.TextWrapWord
 
-	addBtn := widget.NewButtonWithIcon(locale.T("Add member"), theme.ContentAddIcon(), func() {
+	f.addBtn = widget.NewButtonWithIcon(locale.T("Add member"), theme.ContentAddIcon(), func() {
 		f.pickMember()
 	})
-	addBtn.Importance = widget.LowImportance
+	f.addBtn.Importance = widget.LowImportance
+	addBtn := f.addBtn
 
 	// Content формы автовыбора ставит на селект режима СВОЙ обработчик
 	// (видимость блока пула) — наш вешается после и зовёт его первым.
@@ -406,65 +423,222 @@ func (f *groupForm) moveMember(from, to int) {
 	f.changed()
 }
 
-// pickMember — выбор члена из существующих целей: Направления, контейнеры
-// целиком, узлы. Уже стоящие в составе не предлагаются.
+// Ветки выбора члена. Папка и подписка — каждая своя ветка (ключ — её id).
+const (
+	groupBranchDirections = "\x00directions"
+	groupBranchNodes      = "\x00nodes"
+)
+
+// groupPickRow — строка попапа выбора: ветка или цель.
+type groupPickRow struct {
+	branch string // непусто — строка-ветка
+	cand   *groupMemberCandidate
+}
+
+// candBranch — в какой ветке стоит цель.
+func candBranch(c *groupMemberCandidate) string {
+	switch {
+	case c.Link.Type == configtypes.LinkTypeDirection:
+		return groupBranchDirections
+	case strings.TrimSpace(c.Link.FolderID) != "":
+		return strings.TrimSpace(c.Link.FolderID)
+	}
+	return groupBranchNodes
+}
+
+// pickMember — выбор члена деревом (вид утверждён владельцем 01.12.2026, тот
+// же приём, что у выбора detour — detour_tree_picker.go): ветка Направлений,
+// по ветке на каждую папку и подписку (первой строкой — «все узлы», ссылка
+// на контейнер целиком), ветка корневых узлов. Уже стоящий в составе член
+// помечен галкой и повторно не берётся; цель, ведущая обратно в группу,
+// приглушена.
 func (f *groupForm) pickMember() {
+	if f.parent == nil || f.addBtn == nil {
+		return
+	}
 	chosen := make(map[string]bool, len(f.members))
 	for _, m := range f.members {
 		chosen[groupMemberKey(m)] = true
 	}
-	var options []string
-	byLabel := make(map[string]groupMemberCandidate, len(f.cands))
-	for _, c := range f.cands {
-		if chosen[groupMemberKey(c.Link)] {
+	children := map[string][]*groupMemberCandidate{}
+	titles := map[string]string{
+		groupBranchDirections: locale.T("Directions"),
+		groupBranchNodes:      locale.T("Nodes"),
+	}
+	var containerOrder []string
+	for i := range f.cands {
+		c := &f.cands[i]
+		b := candBranch(c)
+		if c.Link.IsContainerLink() {
+			// Строка «все узлы» открывает ветку своего контейнера.
+			kind := locale.T("folder")
+			if c.Link.Type == configtypes.LinkTypeSubscription {
+				kind = locale.T("subscription")
+			}
+			titles[b] = c.Name + " (" + kind
+			containerOrder = append(containerOrder, b)
+			children[b] = append([]*groupMemberCandidate{c}, children[b]...)
 			continue
 		}
-		base := c.Name + "   —   " + c.Kind
-		if c.Where != "" {
-			base += " · " + c.Where
-		}
-		label := base
-		if c.Loop {
-			label += "   ⚠ " + locale.Tf("leads back here (%q)", f.Tag())
-		}
-		for n := 2; ; n++ {
-			if _, dup := byLabel[label]; !dup {
-				break
-			}
-			label = base + " (" + strconv.Itoa(n) + ")"
-		}
-		options = append(options, label)
-		byLabel[label] = c
+		children[b] = append(children[b], c)
 	}
-	if len(options) == 0 {
+	branches := append([]string{groupBranchDirections}, containerOrder...)
+	branches = append(branches, groupBranchNodes)
+	title := func(b string) string {
+		n := len(children[b])
+		if b == groupBranchDirections || b == groupBranchNodes {
+			return titles[b] + " (" + strconv.Itoa(n) + ")"
+		}
+		// У контейнера строка «все узлы» в счёт узлов не идёт.
+		return titles[b] + ", " + strconv.Itoa(n-1) + ")"
+	}
+	leafText := func(c *groupMemberCandidate) string {
+		text := c.Name
+		switch {
+		case c.Link.Type == configtypes.LinkTypeFolder:
+			text = locale.T("All nodes of this folder")
+		case c.Link.Type == configtypes.LinkTypeSubscription:
+			text = locale.T("All nodes of this subscription")
+		case c.Link.Type == configtypes.LinkTypeNode && c.Kind != locale.T("node"):
+			text += "   —   " + c.Kind
+		}
+		if c.Loop {
+			text += "   ⚠ " + locale.T("leads back here")
+		}
+		return text
+	}
+
+	open := map[string]bool{groupBranchDirections: true}
+	var rows []groupPickRow
+	rebuild := func() {
+		rows = rows[:0]
+		for _, b := range branches {
+			if len(children[b]) == 0 {
+				continue
+			}
+			rows = append(rows, groupPickRow{branch: b})
+			if open[b] {
+				for _, c := range children[b] {
+					rows = append(rows, groupPickRow{cand: c})
+				}
+			}
+		}
+	}
+	rebuild()
+	if len(rows) == 0 {
 		dialog.ShowInformation(locale.T("Add member"),
 			locale.T("Nothing left to add: every available target is already in the group."), f.parent)
 		return
 	}
-	sel := widget.NewSelect(options, nil)
-	sel.SetSelected(options[0])
-	dialog.ShowCustomConfirm(
-		locale.T("Add member"),
-		locale.T("Save"),
-		locale.T("Cancel"),
-		sel,
-		func(ok bool) {
-			if !ok || sel.Selected == "" {
+
+	indentW := float32(detourIconSize) + theme.Padding()
+	list := widget.NewList(
+		func() int { return len(rows) },
+		func() fyne.CanvasObject {
+			label := widget.NewLabel("")
+			label.Truncation = fyne.TextTruncateEllipsis
+			_, iconBox := detourSmallIcon(nil)
+			left := container.NewHBox(detourSpacer(indentW), iconBox)
+			return container.NewBorder(nil, nil, left, nil, label)
+		},
+		func(id widget.ListItemID, obj fyne.CanvasObject) {
+			if id < 0 || id >= len(rows) {
 				return
 			}
-			c, exists := byLabel[sel.Selected]
-			if !exists {
+			row := rows[id]
+			c := obj.(*fyne.Container)
+			label := c.Objects[0].(*widget.Label)
+			left := c.Objects[1].(*fyne.Container)
+			indent := left.Objects[0]
+			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
+			if row.branch != "" {
+				indent.Hide()
+				if open[row.branch] {
+					icon.SetResource(detourChevronDown)
+				} else {
+					icon.SetResource(detourChevronRight)
+				}
+				label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Importance = widget.MediumImportance
+				label.SetText(title(row.branch))
 				return
 			}
-			if c.Loop {
-				dialog.ShowInformation(locale.T("Add member"),
-					locale.Tf("%q cannot be a member of %q: it links back to this group, so the path would loop.", c.Name, f.Tag()), f.parent)
-				return
+			indent.Show()
+			taken := chosen[groupMemberKey(row.cand.Link)]
+			if taken {
+				icon.SetResource(detourCheck)
+			} else {
+				icon.SetResource(nil)
 			}
-			f.members = append(f.members, c.Link)
-			f.rebuildMembers()
-			f.changed()
-		}, f.parent)
+			label.TextStyle = fyne.TextStyle{}
+			label.Importance = widget.MediumImportance
+			if taken || row.cand.Loop {
+				label.Importance = widget.LowImportance
+			}
+			label.SetText(leafText(row.cand))
+		},
+	)
+
+	f.hidePopup()
+	f.popup = widget.NewPopUp(list, f.parent.Canvas())
+	driver := fyne.CurrentApp().Driver()
+	pos := driver.AbsolutePositionForObject(f.addBtn)
+	pos.Y += f.addBtn.Size().Height
+	// Ширина и левый край — по списку членов: кнопка узкая и стоит по центру.
+	width := f.addBtn.Size().Width
+	if f.membersBox != nil && f.membersBox.Size().Width > width {
+		width = f.membersBox.Size().Width
+		pos.X = driver.AbsolutePositionForObject(f.membersBox).X
+	}
+
+	pad := theme.Padding()
+	rowH := list.CreateItem().MinSize().Height + pad
+	resize := func() {
+		if f.popup == nil {
+			return
+		}
+		n := len(rows)
+		if n > detourTreeMaxRows {
+			n = detourTreeMaxRows
+		}
+		h := float32(n)*rowH + pad
+		if room := f.parent.Canvas().Size().Height - pos.Y - pad; room > rowH && h > room {
+			h = room
+		}
+		f.popup.Resize(fyne.NewSize(width, h))
+	}
+
+	list.OnSelected = func(id widget.ListItemID) {
+		list.Unselect(id)
+		if id < 0 || id >= len(rows) {
+			return
+		}
+		row := rows[id]
+		if row.branch != "" {
+			open[row.branch] = !open[row.branch]
+			rebuild()
+			list.Refresh()
+			resize()
+			return
+		}
+		if row.cand.Loop || chosen[groupMemberKey(row.cand.Link)] {
+			return // строка видна, но не выбирается
+		}
+		f.hidePopup()
+		f.members = append(f.members, row.cand.Link)
+		f.rebuildMembers()
+		f.changed()
+	}
+
+	resize()
+	f.popup.ShowAtPosition(pos)
+}
+
+func (f *groupForm) hidePopup() {
+	if f.popup != nil {
+		f.popup.Hide()
+		f.popup = nil
+	}
 }
 
 func (f *groupForm) changed() {

@@ -6866,9 +6866,6 @@
   "Nothing left to add: every available target is already in the group.": {
     "value": "Добавлять больше нечего: все доступные цели уже в группе."
   },
-  "%q cannot be a member of %q: it links back to this group, so the path would loop.": {
-    "value": "%q не может быть членом %q: он ссылается обратно на эту группу, и путь замкнулся бы."
-  },
   "Read-only: the group as it is built from its settings. Members are resolved when the config is built — see the build report for the final list.": {
     "value": "Только чтение: группа, как она собирается из своих настроек. Состав разрешается при сборке конфига — итоговый список смотрите в отчёте сборки."
   },
@@ -7009,5 +7006,17 @@
   },
   "Went through: %s — after %s failed": {
     "value": "Прошёл через: %s — после сбоя %s"
+  },
+  "All nodes of this folder": {
+    "value": "Все узлы этой папки"
+  },
+  "All nodes of this subscription": {
+    "value": "Все узлы этой подписки"
+  },
+  "folder": {
+    "value": "папка"
+  },
+  "subscription": {
+    "value": "подписка"
   }
 }
