@@ -135,7 +135,9 @@ const (
 
 // Network constants
 const (
-	DefaultSTUNServer = "stun.l.google.com:19302"
+	// Cloudflare на стандартном порту 3478: Google (19302) у части провайдеров
+	// режется по UDP — тест молча уходит в таймаут, хотя путь рабочий.
+	DefaultSTUNServer = "stun.cloudflare.com:3478"
 )
 
 // Manual download URLs (shown when automatic download fails)
