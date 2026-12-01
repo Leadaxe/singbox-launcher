@@ -245,8 +245,24 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 
 	// SPEC 084.1: «Add WARP» — генератор Cloudflare WARP. Регистрирует аккаунт и
 	// отдаёт готовый wireguard://-URI в тот же Add-путь, что и ручная вставка.
+	//
+	// SPEC 191: вкладка Auto мастера — быстрый старт. Узлы ложатся в новую
+	// папку WARP корня; в режиме папки быстрого старта нет (он заводит свою
+	// папку, а не наполняет открытую).
+	warpQuickAdd := func(folderID string, uris []string) (string, error) {
+		presenter.MergeGUIToModel()
+		id, err := wizardbusiness.AddWarpQuickStartNodes(presenter.Model(), folderID, uris)
+		if err == nil {
+			applySourceMutation(presenter, guiState)
+		}
+		return id, err
+	}
 	addWarpAction := func() {
-		wizarddialogs.ShowAddWarpDialog(presenter, nil, applyAddedSources)
+		var quick wizarddialogs.WarpQuickStartAddFunc
+		if !drill.active() {
+			quick = warpQuickAdd
+		}
+		wizarddialogs.ShowAddWarpDialog(presenter, nil, applyAddedSources, quick, false)
 	}
 
 	// «Add server» — ручная форма: SOCKS5/HTTP по полям либо Source (любой
@@ -644,6 +660,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		if len(m.Sources) == 0 {
 			emptyGutter := components.NewScrollGutter()
 			sourcesBox.Add(container.NewHBox(widget.NewLabel(locale.T("No sources defined in ParserConfig.")), layout.NewSpacer(), emptyGutter))
+			// SPEC 191: на пустом списке — WARP одной кнопкой: мастер на
+			// вкладке Auto, сценарий стартует сразу.
+			getWarp := widget.NewButtonWithIcon(locale.T("Get free WARP servers"), theme.DownloadIcon(), func() {
+				wizarddialogs.ShowAddWarpDialog(presenter, nil, applyAddedSources, warpQuickAdd, true)
+			})
+			getWarp.Importance = widget.HighImportance
+			sourcesBox.Add(container.NewHBox(getWarp, layout.NewSpacer()))
 			sourcesBox.Refresh()
 			return
 		}

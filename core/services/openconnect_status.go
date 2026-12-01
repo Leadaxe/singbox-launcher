@@ -22,6 +22,7 @@ import (
 
 // Состояния endpoint'а словами ядра (строки, enum в proto нет).
 const (
+	OpenConnectStateConnecting  = "connecting"
 	OpenConnectStateAuthPending = "auth-pending"
 	OpenConnectStateConnected   = "connected"
 	OpenConnectStateError       = "error"
@@ -82,6 +83,39 @@ type OpenConnectStatus struct {
 	Error     string
 	// Challenge — nil, если ядро ничего не ждёт.
 	Challenge *OpenConnectChallenge
+	// Tunnel — параметры туннеля (SPEC 194 §3); nil — ядро старее lx.37
+	// или не отдало. Полон только при connected.
+	Tunnel *OpenConnectTunnel
+}
+
+// OpenConnectTunnel — что шлюз выдал туннелю. ConnectedSince — секунды
+// Unix, 0 — не задано. IPv4/IPv6 — префиксы (10.0.0.5/32), DNS — адреса.
+// Данные пользователя: в журнал и Debug API не пишутся.
+type OpenConnectTunnel struct {
+	Server         string
+	Flavor         string
+	Transport      string
+	MTU            uint32
+	ConnectedSince int64
+	IPv4           []string
+	IPv6           []string
+	DNS            []string
+}
+
+func openConnectTunnelFromPB(ti *daemonpb.OpenConnectTunnelInfo) *OpenConnectTunnel {
+	if ti == nil {
+		return nil
+	}
+	return &OpenConnectTunnel{
+		Server:         ti.GetServer(),
+		Flavor:         ti.GetFlavor(),
+		Transport:      ti.GetTransport(),
+		MTU:            ti.GetMtu(),
+		ConnectedSince: ti.GetConnectedSince(),
+		IPv4:           append([]string(nil), ti.GetIpv4()...),
+		IPv6:           append([]string(nil), ti.GetIpv6()...),
+		DNS:            append([]string(nil), ti.GetDns()...),
+	}
 }
 
 // PendingChallengeID — id висящего челленджа или "".
@@ -106,6 +140,7 @@ func OpenConnectStatusesFromPB(upd *daemonpb.OpenConnectStatusUpdate) map[string
 			StateText: ep.GetStateText(),
 			Error:     ep.GetError(),
 			Challenge: openConnectChallengeFromPB(ep.GetAuthChallenge()),
+			Tunnel:    openConnectTunnelFromPB(ep.GetTunnelInfo()),
 		}
 	}
 	return out

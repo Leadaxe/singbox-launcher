@@ -151,12 +151,12 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Meaningless without: `private_key`
   - Form: block `connection`
 - <a id="body-ip"></a>**`ip`** — IPv4 address assigned inside the tunnel.
-  - Type: string, format `cidr`
+  - Type: string, format `cidr`, normalized: `cidr_prefix`
   - Set by link parameter: [`address`](#link-proto-address)
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
   - Form: block `advanced`
 - <a id="body-ipv6"></a>**`ipv6`** — IPv6 address assigned inside the tunnel.
-  - Type: string, format `cidr`
+  - Type: string, format `cidr`, normalized: `cidr_prefix`
   - Set by link parameter: [`address`](#link-proto-address)
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
   - Form: block `advanced`
@@ -450,6 +450,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `profile` — normalized: `trim_lower`
 - `vhttp` — normalized: `trim_lower`
 - `vhttp` — an invalid value is replaced with `h3` → [`masque_vhttp_invalid`](../warnings.md#masque_vhttp_invalid)
+- `ip` — normalized: `cidr_prefix`
+- `ipv6` — normalized: `cidr_prefix`
 - `network_list` — normalized: `trim_lower`
 - `tls.engine` — normalized: `trim_lower`
 - `tls.alpn` — normalized: `trim`

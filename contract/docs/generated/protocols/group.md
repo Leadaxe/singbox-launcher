@@ -56,12 +56,9 @@ Everything a link of this scheme can carry. **Maps to** points at the body field
   - Supported by LxBox only
   - Type: list
   - Maps to: `outbounds`
-- <a id="link-proto-mode"></a>**`mode`** — How the group picks the outbound.
+- <a id="link-proto-mode"></a>**`mode`** — URL probed by urltest.
   - Supported by LxBox only
-  - Type: enum: `least_test`, `round_robin`, `failover` · Default: `least_test`
-- <a id="link-proto-url"></a>**`url`** — URL probed by urltest.
-  - Supported by LxBox only
-  - Type: string · Default: `https://cp.cloudflare.com/generate_204`
+  - Type: enum: `fastest`, `balancer`, `hold`, `failover` · Default: `https://cp.cloudflare.com/generate_204`
   - Maps to: `url`
 - <a id="link-proto-interval"></a>**`interval`** — How often urltest probes.
   - Supported by LxBox only

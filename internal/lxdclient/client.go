@@ -596,6 +596,9 @@ func (c *Client) InfoCtx(ctx context.Context) (InfoData, error) {
 
 // --- gRPC plane ---------------------------------------------------------
 
+// grpcMaxRecvMsgSize — потолок ответа gRPC плоскости демона.
+const grpcMaxRecvMsgSize = 64 << 20
+
 // DialGRPC создаёт gRPC-соединение к плоскости daemon.StartedService: mTLS с
 // пином (или plain h2c без TLS) + Bearer-метаданные на каждый вызов.
 func (c *Client) DialGRPC() (*grpc.ClientConn, error) {
@@ -605,6 +608,12 @@ func (c *Client) DialGRPC() (*grpc.ClientConn, error) {
 	}
 	return grpc.NewClient(c.cfg.Addr,
 		grpc.WithTransportCredentials(transportCredentials),
+		// SPEC 197: GetGroups отдаёт все группы со всеми членами. На 6 тыс.
+		// узлов это ≈0,7 МБ на группу «все узлы» с авто-двойником, и уже
+		// при шести таких Направлениях ответ упирался бы в умолчание
+		// клиента gRPC (4 МБ) — список узлов машины переставал бы
+		// загружаться с ResourceExhausted.
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(grpcMaxRecvMsgSize)),
 		grpc.WithUnaryInterceptor(c.authUnaryInterceptor()),
 		grpc.WithStreamInterceptor(c.authStreamInterceptor()),
 	)

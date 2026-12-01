@@ -21,7 +21,7 @@ import (
 //     `bin/subscriptions/*.raw`).
 //   - In-memory mode визарда: `business.inMemoryCacheFromModel` для preview.
 type ParsedCache struct {
-	// Outbounds — готовые JSON-блоки sing-box outbound (для @ParserSTART/@ParserEND).
+	// Outbounds — готовые JSON-блоки sing-box outbound (первыми в секции outbounds).
 	Outbounds []json.RawMessage
 
 	// Endpoints — WireGuard endpoints (если используются).

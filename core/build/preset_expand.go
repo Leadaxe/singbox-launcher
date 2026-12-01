@@ -243,7 +243,7 @@ func ExpandPresetForNodes(
 	out := &PresetFragments{}
 	seen := make(map[string]bool)
 	for _, n := range selectLoopNodes(preset, varsMap, target, nodes) {
-		scope := template.NewNodeScope(n)
+		scope := n.Scope()
 		frags, ws := expandPresetBody(preset, varsMap, globalDecls, target, scope)
 		out.RuleSets = append(out.RuleSets, frags.RuleSets...)
 		out.RoutingRules = append(out.RoutingRules, frags.RoutingRules...)
@@ -291,7 +291,7 @@ func collectNodeLoopDo(preset *template.Preset, loop *template.NodeLoopDo, varsM
 	seen := make(map[string]bool)
 	decls, resolved := presetSubstitutionScope(preset.Vars, globalDecls, varsMap)
 	for _, n := range selectLoopNodes(preset, varsMap, target, nodes) {
-		scope := template.NewNodeScope(n)
+		scope := n.Scope()
 		for _, op := range loop.Do {
 			if _, ok := lists[op.Var]; !ok {
 				continue
@@ -359,8 +359,9 @@ func selectLoopNodes(preset *template.Preset, varsMap map[string]string, target 
 		return nil
 	}
 	out := make([]template.PresetNode, 0, len(nodes))
+	eval := template.NewNodeFilterEval(filter, varsMap, target)
 	for _, n := range nodes {
-		if !template.EvalNodeFilter(filter, template.NewNodeScope(n), varsMap, target) {
+		if !eval.Eval(n.Scope()) {
 			continue
 		}
 		out = append(out, n)

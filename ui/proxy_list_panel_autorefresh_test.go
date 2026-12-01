@@ -8,6 +8,41 @@ import (
 	"singbox-launcher/api"
 )
 
+// Происхождение задержки переживает обновление списка: свой пинг остаётся
+// своим, хотя машина в свежем ответе снова отдаёт задержку группы; цифра ядра
+// остаётся помеченной и обновляется свежей.
+func TestMergeKeepsDelayOrigin(t *testing.T) {
+	current := []api.ProxyInfo{
+		{Name: "own", Delay: 120},
+		{Name: "core", Delay: 90, DelayFromCore: true},
+		{Name: "failed", Delay: -1},
+	}
+	fresh := []api.ProxyInfo{
+		{Name: "own", Delay: 300, DelayFromCore: true, CoreDelay: 300},
+		{Name: "core", Delay: 95, DelayFromCore: true},
+		{Name: "failed", Delay: 40, DelayFromCore: true},
+		{Name: "new", Delay: 55, DelayFromCore: true},
+	}
+
+	got := mergePreservingOrder(current, fresh)
+
+	want := []api.ProxyInfo{
+		{Name: "own", Delay: 120, CoreDelay: 300},
+		{Name: "core", Delay: 95, DelayFromCore: true},
+		{Name: "failed", Delay: -1},
+		{Name: "new", Delay: 55, DelayFromCore: true},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("len = %d, want %d", len(got), len(want))
+	}
+	for i, w := range want {
+		if got[i].Name != w.Name || got[i].Delay != w.Delay || got[i].DelayFromCore != w.DelayFromCore || got[i].CoreDelay != w.CoreDelay {
+			t.Errorf("[%d] = {%s %d fromCore=%v}, want {%s %d fromCore=%v}",
+				i, got[i].Name, got[i].Delay, got[i].DelayFromCore, w.Name, w.Delay, w.DelayFromCore)
+		}
+	}
+}
+
 // Авто-обновление обязано сохранять порядок строк и локальные пинги: иначе
 // список прыгает под курсором раз в 5 секунд, а измеренные задержки стираются
 // нулями из ответа машины (она про них не знает).

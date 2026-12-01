@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -71,7 +73,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		l.Importance = widget.WarningImportance
 		body.Add(l)
 	} else {
-		body.Add(infoRow(locale.T("Last delay"), formatDelay(proxy.Delay)))
+		body.Add(infoRow(locale.T("Last delay"), formatLastDelay(proxy)))
 	}
 
 	// Раздел «Уведомления» — ВНИЗУ окна, под всеми полями узла (дизайн
@@ -171,21 +173,40 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 				if !ok {
 					continue
 				}
-				lbl.SetText(formatDelay(list[i].Delay))
+				lbl.SetText(formatProxyDelay(list[i]))
 			}
 		}
 		applyMemberDelays(ac.ProxiesListIn(scope))
-		go func(group string) {
+		fetchMemberDelays := func() {
 			tr, ok := proxyTransportFor(ac, target)
 			if !ok {
 				return
 			}
-			list, _, err := tr.GroupProxies(group)
+			list, _, err := tr.GroupProxies(proxy.Name)
 			if err != nil || len(list) == 0 {
 				return
 			}
 			fyne.Do(func() { applyMemberDelays(list) })
-		}(proxy.Name)
+		}
+		go fetchMemberDelays()
+		// Задержки участников ядро меряет само и в любой момент: окно
+		// перечитывает их по его событию, а не только при открытии.
+		var onClosed []func()
+		if tr, ok := proxyTransportFor(ac, target); ok {
+			if src, ok := tr.(groupsChangeSource); ok {
+				trigger, stop := newThrottled(coreDelaysRefreshMinGap, fetchMemberDelays)
+				if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
+					onClosed = append(onClosed, cancel, stop)
+				} else {
+					debuglog.WarnLog("node info: subscribe groups: %v", err)
+				}
+			}
+		}
+		win.SetOnClosed(func() {
+			for _, f := range onClosed {
+				f()
+			}
+		})
 		// Перерисовка метки: снимаем её со старого участника и ставим новому.
 		// Идемпотентна — приходит на каждый кадр подписки, включая повтор
 		// того же значения.
@@ -215,7 +236,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 			if cancel, err := sub.SubscribeGroupSelection(proxy.Name, func(selected string) {
 				fyne.Do(func() { markSelected(selected) })
 			}); err == nil {
-				win.SetOnClosed(cancel) // иначе стрим и горутина переживут окно
+				onClosed = append(onClosed, cancel) // иначе стрим и горутина переживут окно
 			} else {
 				debuglog.WarnLog("node info: subscribe group selection: %v", err)
 			}
@@ -265,6 +286,11 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 	var networkTab fyne.CanvasObject
 	if node.Type == configtypes.SchemeTailscale && ac.TailscaleAvailable(core.TailscaleIn(scope)) {
 		networkTab = tailscaleNetworkTab(ac, win, proxy.Name, cfgPath, scope)
+	}
+	// OpenConnect: состояние подключения к шлюзу (SPEC 194 §3) — та же
+	// вкладка Network, где ядро отдаёт статус по gRPC (daemon, машина).
+	if node.Type == openConnectNodeType && ac.OpenConnectAvailable(core.CoreIn(scope)) {
+		networkTab = openConnectNetworkTab(ac, win, proxy.Name, scope)
 	}
 
 	// WG/AWG: состояние в ядре и выключатель. Секция сама решает, рисоваться
@@ -470,7 +496,13 @@ func groupModeRows(node *wizardbusiness.ConfigNode) []*fyne.Container {
 	if node.Type == "urltest" {
 		mode, _ := node.Raw["mode"].(string)
 		if strings.TrimSpace(mode) == "" {
-			mode = "least_test"
+			mode = configtypes.CoreGroupModeFastest
+		}
+		// SPEC 195: «держать до отказа» на ядре lx.40 — fastest +
+		// tolerance:false; без пометки строка читалась бы как обычный
+		// автовыбор.
+		if configtypes.URLTestGroupModeKind(mode, node.Raw["tolerance"]) == configtypes.GroupModeKindHold {
+			mode += ", tolerance: false"
 		}
 		rows = append(rows, infoRow(locale.T("Selection mode"), mode))
 	}
@@ -798,6 +830,43 @@ func prettyNodeJSON(raw map[string]interface{}) string {
 	return string(data)
 }
 
+// formatLastDelay — строка «Last delay» окна Info: свой пинг лаунчера, а
+// замер ядра — в скобках со знаком «~». Своего пинга нет — только замер ядра.
+func formatLastDelay(p api.ProxyInfo) string {
+	if p.DelayFromCore || p.Delay == 0 {
+		return formatProxyDelay(p)
+	}
+	if p.CoreDelay > 0 {
+		return formatDelay(p.Delay) + " (" + serversCoreDelayPrefix + formatDelay(p.CoreDelay) + ")"
+	}
+	return formatDelay(p.Delay)
+}
+
+// withOwnDelay подставляет строке, пришедшей из ядра, свой пинг лаунчера из
+// списка серверов области — чтобы окно Info, открытое из Core runtime,
+// показывало то же, что открытое из списка.
+func withOwnDelay(ac *core.AppController, scope services.ProxyScope, p api.ProxyInfo) api.ProxyInfo {
+	for _, own := range ac.ProxiesListIn(scope) {
+		if own.Name == p.Name {
+			if own.Delay != 0 && !own.DelayFromCore {
+				p.Delay = own.Delay
+				p.DelayFromCore = false
+			}
+			break
+		}
+	}
+	return p
+}
+
+// formatProxyDelay — formatDelay с пометкой происхождения: задержка, которую
+// намерило ядро, а не лаунчер, идёт со знаком «~», как в списке серверов.
+func formatProxyDelay(p api.ProxyInfo) string {
+	if p.DelayFromCore && p.Delay > 0 {
+		return serversCoreDelayPrefix + formatDelay(p.Delay)
+	}
+	return formatDelay(p.Delay)
+}
+
 // formatDelay человекочитаемо описывает последний замер.
 func formatDelay(delay int64) string {
 	switch {
@@ -808,6 +877,57 @@ func formatDelay(delay int64) string {
 	default:
 		return "—"
 	}
+}
+
+// groupsChangeSource — транспорт, сообщающий «группы или задержки ядра
+// изменились» (кадр gRPC SubscribeGroups). У Clash-транспорта его нет.
+type groupsChangeSource interface {
+	SubscribeGroupsChanged(onChange func()) (func(), error)
+}
+
+// coreDelaysRefreshMinGap — не чаще чего окна перечитывают замеры ядра по его
+// событиям: при url-тесте большой группы кадры идут пачкой.
+const coreDelaysRefreshMinGap = time.Second
+
+// newThrottled оборачивает fn: вызовы trigger сливаются так, что fn идёт не
+// чаще раза в gap, а последний сигнал не теряется (отложенный запуск). fn
+// зовётся в своей горутине. stop гасит отложенный запуск.
+func newThrottled(gap time.Duration, fn func()) (trigger func(), stop func()) {
+	var mu sync.Mutex
+	var last time.Time
+	var timer *time.Timer
+	stopped := false
+	trigger = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if stopped || timer != nil {
+			return
+		}
+		wait := gap - time.Since(last)
+		if wait < 0 {
+			wait = 0
+		}
+		timer = time.AfterFunc(wait, func() {
+			mu.Lock()
+			timer = nil
+			last = time.Now()
+			dead := stopped
+			mu.Unlock()
+			if !dead {
+				fn()
+			}
+		})
+	}
+	stop = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		stopped = true
+		if timer != nil {
+			timer.Stop()
+			timer = nil
+		}
+	}
+	return trigger, stop
 }
 
 // groupSelectionSource — транспорт, умеющий пушить смену выбранного узла

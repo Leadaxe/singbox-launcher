@@ -12,8 +12,8 @@
   "additionalProperties": true,
   "properties": {
     "lx_backup": {
-      "enum": [2, 3],
-      "description": "Маркер формата файла: 1 — 0.x, 2 — контракт 1.0, 3 — контракт 1.1.179 (правило-дерево, refs внутри body; D-156). Пишется 3, читаются 2 и 3. Сторона, читающая только меньший мажор, обязана отказать на большем внятно, а не разобрать частично (docs/BACKUP.md §8)."
+      "enum": [2, 3, 4],
+      "description": "Маркер формата файла: 1 — 0.x, 2 — контракт 1.0, 3 — контракт 1.1.179 (правило-дерево, refs внутри body; D-156), 4 — контракт 1.1.190 (auto.mode: fastest | balancer | hold | failover; в 1–3 failover значил hold). Пишется 4, читаются 2, 3 и 4. Сторона, читающая только меньший мажор, обязана отказать на большем внятно, а не разобрать частично (docs/BACKUP.md §8)."
     },
     "exported_by": {
       "type": "object",
@@ -1346,12 +1346,13 @@
       "properties": {
         "mode": {
           "enum": [
-            "least_test",
-            "round_robin",
+            "fastest",
+            "balancer",
+            "hold",
             "failover"
           ],
-          "default": "least_test",
-          "description": "least_test — один самый быстрый узел (апстрим). round_robin — ротация по пулу; только он эмитит balancer. failover (ядро SPEC 116) — самый быстрый на момент выбора, удерживается до своего отказа, пробуется только он; tolerance не действует и в тело не эмитится, balancer — ошибка старта ядра."
+          "default": "fastest",
+          "description": "fastest — самый быстрый с допуском tolerance (умолчание; хранится отсутствием ключа, mode в конфиг не пишется). balancer — соединения по пулу из N лучших: mode balancer + balancer{}, tolerance не пишется. hold — держать узел до отказа, потом самый быстрый: mode fastest + tolerance false. failover — первый живой узел по порядку членов с возвратом наверх, резерв последним: mode failover, tolerance не пишется. Контракт 1.1.190 (lx_backup 4, state v10): до него значения были least_test | round_robin | failover, и failover значил hold — читатель переводит их по маркеру формата. Ядру исполнителя старше 1.14.4-lx.40-rc.1 пишутся прежние имена (balancer → round_robin, hold → failover); failover там уходит в прежний failover (держать до отказа)."
         },
         "url": {
           "type": "string",

@@ -22,6 +22,24 @@ type warpPools struct {
 	Ports         []int    `json:"ports"`
 	SNIPool       []string `json:"sni_pool"`
 	MasqueSNIPool []string `json:"masque_sni_pool"`
+
+	QuickStart       quickStartDefaults `json:"quick_start"`
+	MasqueH3Hosts    []string           `json:"masque_h3_hosts"`
+	MasqueH2Prefixes []string           `json:"masque_h2_prefixes"`
+	MasquePorts      []int              `json:"masque_ports"`
+}
+
+// quickStartDefaults — кандидат №1 быстрого старта (SPEC 191).
+type quickStartDefaults struct {
+	WireGuard struct {
+		Endpoint string `json:"endpoint"`
+		Domain   string `json:"domain"`
+	} `json:"wireguard"`
+	Masque struct {
+		Host string `json:"host"`
+		Port int    `json:"port"`
+		SNI  string `json:"sni"`
+	} `json:"masque"`
 }
 
 // Пулы, заполняемые из ассета в init(). endpointPrefixes/endpointPorts —
@@ -38,6 +56,11 @@ var (
 	// CF; здесь допустим www.cloudflare.com — легит SNI, а не junk-домен). При
 	// отсутствии masque_sni_pool в ассете падает обратно на SNIPool.
 	MasqueSNIPool []string
+
+	quickStart       quickStartDefaults
+	masqueH3Hosts    []string
+	masqueH2Prefixes []string
+	masquePorts      []int
 )
 
 func init() {
@@ -46,6 +69,10 @@ func init() {
 	endpointPorts = p.Ports
 	SNIPool = p.SNIPool
 	MasqueSNIPool = resolveMasquePool(p.MasqueSNIPool, p.SNIPool)
+	quickStart = p.QuickStart
+	masqueH3Hosts = p.MasqueH3Hosts
+	masqueH2Prefixes = p.MasqueH2Prefixes
+	masquePorts = p.MasquePorts
 
 	// Fail loud: пустой пул → RandomEndpoint/RandomSNI паникнут на Intn(0) при
 	// первом 🎲. Битый/урезанный embedded ассет — ошибка сборки, а не runtime;
@@ -53,6 +80,10 @@ func init() {
 	if len(endpointPrefixes) == 0 || len(endpointPorts) == 0 || len(SNIPool) == 0 {
 		panic(fmt.Sprintf("warp: warp_endpoints.json has empty pool(s): prefixes=%d ports=%d sni=%d",
 			len(endpointPrefixes), len(endpointPorts), len(SNIPool)))
+	}
+	if quickStart.WireGuard.Endpoint == "" || quickStart.Masque.Host == "" || len(masquePorts) == 0 ||
+		len(masqueH3Hosts)+len(masqueH2Prefixes) == 0 {
+		panic("warp: warp_endpoints.json has no quick_start / masque pools")
 	}
 }
 

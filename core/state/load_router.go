@@ -40,7 +40,10 @@ func Load(path string) (*State, error) {
 
 	lc := deriveLoadContext(path)
 
-	if top, meta, probeErr := sniffSchemaVersion(data); probeErr == nil {
+	// SPEC 197: пробник версии — один раз на загрузку; разбор ниже получает
+	// его итог, а не разбирает те же 7 МБ ещё дважды.
+	sn := sniffSchema(data)
+	if top, meta, probeErr := sn.top, sn.meta, sn.err; probeErr == nil {
 		legacy := meta >= 2 && meta <= 6 || (meta == 0 && top >= 2 && top <= 4)
 		if legacy {
 			// Бэкап исходника ПЕРЕД миграцией; идемпотентно (существующая
@@ -62,7 +65,7 @@ func Load(path string) (*State, error) {
 		}
 	}
 
-	s, err := parseWithContext(data, lc)
+	s, err := parseWithContextSniffed(data, lc, sn)
 	if err != nil {
 		return nil, err
 	}
@@ -130,11 +133,42 @@ func Parse(data []byte) (*State, error) {
 }
 
 func parseWithContext(data []byte, lc LoadContext) (*State, error) {
+	return parseWithContextSniffed(data, lc, sniffSchema(data))
+}
+
+// schemaSniff — итог sniffSchemaVersion по одним и тем же байтам.
+type schemaSniff struct {
+	top, meta int
+	err       error
+}
+
+func sniffSchema(data []byte) schemaSniff {
+	top, meta, err := sniffSchemaVersion(data)
+	return schemaSniff{top: top, meta: meta, err: err}
+}
+
+func parseWithContextSniffed(data []byte, lc LoadContext, sn schemaSniff) (*State, error) {
+	s, err := parseWithContextRaw(data, lc, sn)
+	if err != nil {
+		return nil, err
+	}
+	// SPEC 195: режимы автовыбора. Файл до v10 несёт прежние имена, и его
+	// `failover` значит «держать» — переводим по версии файла; v10 —
+	// приводим к форме хранения (fastest без ключа). В памяти: файл
+	// перепишет ближайшее сохранение.
+	meta := sn.meta
+	if n := normalizeAutoModes(s, meta < SchemaVersionV10); n > 0 {
+		debuglog.InfoLog("state: %d auto-select modes moved to the core names (state v%d)", n, meta)
+	}
+	return s, nil
+}
+
+func parseWithContextRaw(data []byte, lc LoadContext, sn schemaSniff) (*State, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("state: empty payload")
 	}
 
-	top, meta, err := sniffSchemaVersion(data)
+	top, meta, err := sn.top, sn.meta, sn.err
 	if err != nil {
 		return nil, fmt.Errorf("state: parse json: %w", err)
 	}

@@ -197,7 +197,7 @@ const SingboxCoreRepo = "Leadaxe/sing-box-lx" // core for all platforms (XHTTP +
 // `sing-box version`, so the strict-equality reinstall check still holds.
 // Manually bumped per release; source-of-truth here. See
 // docs/RELEASE_PROCESS.md §5.1.
-const RequiredCoreVersion = "1.14.4-lx.37"
+const RequiredCoreVersion = "1.14.6-lx.42"
 
 // AppVersion — git describe output. Set by build scripts via -ldflags.
 //
@@ -211,7 +211,7 @@ const RequiredCoreVersion = "1.14.4-lx.37"
 // HEAD. See docs/RELEASE_PROCESS.md §5.2.
 var (
 	AppVersion          = "v-local-test"
-	RequiredTemplateRef = "c91ac4fd250e8ae0e87fea4d9d2cc96c5cf4cd55"
+	RequiredTemplateRef = "ef05a3f1606cc865c0628dce1871afa3aef270b8"
 )
 
 // GetMyBranch возвращает ветку репозитория для загрузки ассетов, у которых нет

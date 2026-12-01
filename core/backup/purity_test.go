@@ -371,8 +371,8 @@ func TestExport10FileShape(t *testing.T) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if v, _ := doc["lx_backup"].(float64); int(v) != FormatVersion11 {
-		t.Errorf("lx_backup = %v, ожидалось %d", doc["lx_backup"], FormatVersion11)
+	if v, _ := doc["lx_backup"].(float64); int(v) != FormatVersion12 {
+		t.Errorf("lx_backup = %v, ожидалось %d", doc["lx_backup"], FormatVersion12)
 	}
 	for _, key := range []string{"sources", "rules", "dns", "vars", "route", "warp"} {
 		if _, ok := doc[key]; !ok {

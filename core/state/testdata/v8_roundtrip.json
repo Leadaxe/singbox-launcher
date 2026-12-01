@@ -1,9 +1,9 @@
 {
   "meta": {
-    "version": 9,
+    "version": 10,
     "schema": {
-      "name": "sources_v9",
-      "min_reader": 9
+      "name": "sources_v10",
+      "min_reader": 10
     },
     "comment": "SPEC 118 v7 roundtrip fixture",
     "created_at": "2026-08-01T00:00:00Z",
@@ -99,9 +99,7 @@
       "replace": {
         "mode": "both",
         "tag": "личные",
-        "auto": {
-          "mode": "least_test"
-        }
+        "auto": {}
       }
     },
     {
@@ -237,9 +235,7 @@
   "directions": [
     {
       "tag": "proxy-out",
-      "auto": {
-        "mode": "least_test"
-      },
+      "auto": {},
       "ref": "#TEMPLATE#",
       "updates": [
         {

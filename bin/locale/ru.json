@@ -623,35 +623,11 @@
   "STUN [UDP]": {
     "value": "STUN [UDP]"
   },
-  "STUN Check": {
-    "value": "Проверка STUN"
-  },
-  "Checking, please wait...": {
-    "value": "Проверка, подождите..."
-  },
-  "Your External IP: %s\n%s": {
-    "value": "Ваш внешний IP: %s\n%s"
-  },
-  "Copy IP": {
-    "value": "Копировать IP"
-  },
   "Copied": {
     "value": "Скопировано"
   },
-  "IP address copied to clipboard.": {
-    "value": "IP-адрес скопирован в буфер обмена."
-  },
-  "STUN Check Result": {
-    "value": "Результат STUN"
-  },
-  "STUN server (host:port):": {
-    "value": "STUN-сервер (хост:порт):"
-  },
   "Use system SOCKS5 proxy": {
     "value": "Использовать системный SOCKS5 прокси"
-  },
-  "STUN settings": {
-    "value": "Настройки STUN"
   },
   "Save": {
     "value": "Сохранить"
@@ -670,9 +646,6 @@
   },
   "Removed %d unused rule-set file(s).": {
     "value": "Удалено неиспользуемых rule-set файлов: %d."
-  },
-  "Traffic Profiler": {
-    "value": "Профайлер трафика"
   },
   "Disable Mesa3D (use hardware OpenGL)": {
     "value": "Отключить Mesa3D (аппаратный OpenGL)"
@@ -1906,9 +1879,6 @@
   "fastest node": {
     "value": "самый быстрый узел"
   },
-  "spread across a pool": {
-    "value": "распределять по пулу"
-  },
   "Invert: keep nodes that do NOT match": {
     "value": "Инверсия: оставить узлы, которые НЕ совпали"
   },
@@ -2179,9 +2149,6 @@
   "Add WARP": {
     "value": "Добавить WARP"
   },
-  "Generate Cloudflare WARP": {
-    "value": "Генерация Cloudflare WARP"
-  },
   "Registers a new anonymous WARP account. The key is generated on this device — only the public key is sent to Cloudflare.": {
     "value": "Регистрирует новый анонимный аккаунт WARP. Ключ генерируется на этом устройстве — в Cloudflare уходит только публичный ключ."
   },
@@ -2325,9 +2292,6 @@
   },
   "Copy tag": {
     "value": "Копировать тег"
-  },
-  "balanced": {
-    "value": "по кругу"
   },
   "fastest": {
     "value": "быстрейший"
@@ -4913,15 +4877,6 @@
   "The node is not running in the core.": {
     "value": "Узел не запущен в ядре."
   },
-  "hold until it fails": {
-    "value": "держаться до отказа"
-  },
-  "held": {
-    "value": "удержание"
-  },
-  "How the paired auto group picks a node: the single fastest one, a rotating pool of the fastest, or the fastest at the moment of choice held until it fails (only that node is probed, others sleep; a manual group test re-probes everyone and re-picks the fastest).": {
-    "value": "Как парная автогруппа выбирает узел: один самый быстрый, ротация по пулу самых быстрых или самый быстрый на момент выбора с удержанием до отказа (пробуется только он, остальные спят; ручной тест группы меряет всех и перевыбирает самого быстрого)."
-  },
   "Settings changed outside the Configurator": {
     "value": "Настройки изменены вне Конфигуратора"
   },
@@ -6394,5 +6349,503 @@
   },
   "Hide until the config changes": {
     "value": "Скрыть до изменения конфига"
+  },
+  "Enter an http or https address.": {
+    "value": "Введите адрес http или https."
+  },
+  "Update the core to see the check stages.": {
+    "value": "Обновите ядро, чтобы видеть этапы проверки."
+  },
+  "Stages": {
+    "value": "Этапы"
+  },
+  "connection test of the running core": {
+    "value": "проверка соединения работающим ядром"
+  },
+  "failed": {
+    "value": "сбой"
+  },
+  "skipped": {
+    "value": "пропущен"
+  },
+  "reused": {
+    "value": "готовое"
+  },
+  "not confirmed": {
+    "value": "не подтверждён"
+  },
+  "not evaluated": {
+    "value": "не вычислен"
+  },
+  "Checking…": {
+    "value": "Проверка…"
+  },
+  "Too many stages — the tree is incomplete.": {
+    "value": "Этапов слишком много — дерево неполное."
+  },
+  "Headers were longer and got cut off.": {
+    "value": "Заголовки были длиннее и обрезаны."
+  },
+  "Headers (%d)": {
+    "value": "Заголовки (%d)"
+  },
+  "Binary body, %s bytes — not shown.": {
+    "value": "Двоичное тело, %s байт — не показано."
+  },
+  "Get WARP": {
+    "value": "Получить WARP"
+  },
+  "Auto": {
+    "value": "Авто"
+  },
+  "Manual": {
+    "value": "Вручную"
+  },
+  "By using WARP you agree to the Cloudflare terms.": {
+    "value": "Используя WARP, вы принимаете условия Cloudflare."
+  },
+  "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection.": {
+    "value": "Одно нажатие: регистрирует бесплатный WARP, проверяет адреса и оставляет по одному рабочему серверу AmneziaWG и MASQUE в папке WARP с автовыбором."
+  },
+  "Registration is blocked on this network. WARP itself may still work — add a WARP server from another device.": {
+    "value": "Регистрация в этой сети заблокирована. Сам WARP может работать — добавьте WARP-сервер с другого устройства."
+  },
+  "Try another network, or add your own servers.": {
+    "value": "Попробуйте другую сеть или добавьте свои серверы."
+  },
+  "Not ready: no working WARP server on this network": {
+    "value": "Не готово: в этой сети нет рабочего сервера WARP"
+  },
+  "Not ready: couldn't register with Cloudflare": {
+    "value": "Не готово: не удалось зарегистрироваться в Cloudflare"
+  },
+  "Save the configuration to use the new servers.": {
+    "value": "Сохраните конфигурацию, чтобы пользоваться новыми серверами."
+  },
+  "Turn off the VPN to check WARP servers.": {
+    "value": "Выключите VPN, чтобы проверить серверы WARP."
+  },
+  "Registering WireGuard account": {
+    "value": "Регистрация аккаунта WireGuard"
+  },
+  "Registering MASQUE account": {
+    "value": "Регистрация аккаунта MASQUE"
+  },
+  "Testing candidates": {
+    "value": "Проверка кандидатов"
+  },
+  "Adding servers": {
+    "value": "Добавление серверов"
+  },
+  "Try again": {
+    "value": "Попробовать снова"
+  },
+  "(saved account)": {
+    "value": "(сохранённый аккаунт)"
+  },
+  "Bypassed a network restriction.": {
+    "value": "Ограничение сети обойдено."
+  },
+  "Ready": {
+    "value": "Готово"
+  },
+  "Partly ready": {
+    "value": "Готово частично"
+  },
+  "Not ready": {
+    "value": "Не готово"
+  },
+  "Try again (%s)": {
+    "value": "Попробовать снова (%s)"
+  },
+  "Get free WARP servers": {
+    "value": "Получить бесплатные серверы WARP"
+  },
+  "%s: none of %d answered": {
+    "value": "%s: не ответил ни один из %d"
+  },
+  "%s: #%d answered (%d ms)": {
+    "value": "%s: ответил №%d (%d мс)"
+  },
+  "#1 silent": {
+    "value": "№1 молчит"
+  },
+  "#1–#%d silent": {
+    "value": "№1–№%d молчат"
+  },
+  "name did not resolve": {
+    "value": "имя не разрешилось"
+  },
+  "connection timed out": {
+    "value": "таймаут соединения"
+  },
+  "connection refused or reset": {
+    "value": "соединение отвергнуто или сброшено"
+  },
+  "no answer after ClientHello": {
+    "value": "нет ответа после ClientHello"
+  },
+  "no response": {
+    "value": "нет ответа"
+  },
+  "Route": {
+    "value": "Маршрут"
+  },
+  "Show never matched": {
+    "value": "Показывать и несработавшие"
+  },
+  "Action": {
+    "value": "Действие"
+  },
+  "Matches": {
+    "value": "Срабатывания"
+  },
+  "Traffic ↑/↓": {
+    "value": "Трафик ↑/↓"
+  },
+  "Everything else (final)": {
+    "value": "Всё остальное (финал)"
+  },
+  "Counts appear while the VPN is on.": {
+    "value": "Счётчики видны, пока VPN включён."
+  },
+  "Update the core to see match counts.": {
+    "value": "Обновите ядро, чтобы видеть счётчики срабатываний."
+  },
+  "Matches since the core started": {
+    "value": "Срабатывания с момента старта ядра"
+  },
+  "Since core start %s (%s)": {
+    "value": "С момента старта ядра %s (%s)"
+  },
+  "just started, zeros mean little yet": {
+    "value": "ядро только что стартовало, нули пока мало что значат"
+  },
+  "%d h %d m": {
+    "value": "%d ч %d мин"
+  },
+  "%d m": {
+    "value": "%d мин"
+  },
+  "By rule": {
+    "value": "По правилам"
+  },
+  "Match counts need the daemon mode.": {
+    "value": "Счётчикам срабатываний нужен режим демона."
+  },
+  "Stages (%d)": {
+    "value": "Этапы (%d)"
+  },
+  "Checking NAT filtering…": {
+    "value": "Проверка фильтрации NAT…"
+  },
+  "Checking NAT mapping…": {
+    "value": "Проверка отображения NAT…"
+  },
+  "Core: routing rules": {
+    "value": "Ядро: по правилам маршрутизации"
+  },
+  "External address": {
+    "value": "Внешний адрес"
+  },
+  "Latency": {
+    "value": "Задержка"
+  },
+  "NAT filtering": {
+    "value": "Фильтрация NAT"
+  },
+  "NAT mapping": {
+    "value": "Отображение NAT"
+  },
+  "NAT type is measured by the core in the daemon mode.": {
+    "value": "Тип NAT измеряет ядро в режиме демона."
+  },
+  "NAT type is unknown.": {
+    "value": "Тип NAT неизвестен."
+  },
+  "NAT type was not determined: the server or the path does not support it.": {
+    "value": "Тип NAT не определён: сервер или путь это не поддерживают."
+  },
+  "No response from the server.": {
+    "value": "Сервер не ответил."
+  },
+  "Open NAT: peer-to-peer calls and games work.": {
+    "value": "Открытый NAT: прямые звонки и игры работают."
+  },
+  "Request goes by the routing rules of the running core": {
+    "value": "Запрос идёт по правилам маршрутизации работающего ядра"
+  },
+  "Restricted NAT: calls and games usually work.": {
+    "value": "Ограниченный NAT: звонки и игры обычно работают."
+  },
+  "Symmetric NAT: peer-to-peer calls and games may fail or go through relays.": {
+    "value": "Симметричный NAT: прямые звонки и игры могут не работать или идти через ретрансляторы."
+  },
+  "Through": {
+    "value": "Через"
+  },
+  "URL check needs the daemon mode.": {
+    "value": "Для URL check нужен режим демона."
+  },
+  "URL check": {
+    "value": "URL check"
+  },
+  "address and port dependent": {
+    "value": "зависит от адреса и порта"
+  },
+  "address-dependent": {
+    "value": "зависит от адреса"
+  },
+  "by the routing rules of the running core": {
+    "value": "по правилам маршрутизации работающего ядра"
+  },
+  "direct connection": {
+    "value": "напрямую"
+  },
+  "endpoint-independent": {
+    "value": "не зависит от адресата"
+  },
+  "through the system SOCKS5 proxy": {
+    "value": "через системный SOCKS5-прокси"
+  },
+  "This computer (without the core)": {
+    "value": "Этот компьютер (без ядра)"
+  },
+  "The core could not run the STUN test through %s: %v": {
+    "value": "Ядро не смогло выполнить STUN-проверку через %s: %v"
+  },
+  "The machine's core does not answer.": {
+    "value": "Ядро машины не отвечает."
+  },
+  "Fetch from server": {
+    "value": "Получить с сервера"
+  },
+  "Fetching…": {
+    "value": "Получаю…"
+  },
+  "Enter the server address first.": {
+    "value": "Сначала укажите адрес сервера."
+  },
+  "Server not found.": {
+    "value": "Сервер не найден."
+  },
+  "Timed out.": {
+    "value": "Нет ответа вовремя."
+  },
+  "The server did not answer with TLS.": {
+    "value": "Сервер ответил не по TLS."
+  },
+  "Issued to": {
+    "value": "Кому выдан"
+  },
+  "Issued by": {
+    "value": "Кем выдан"
+  },
+  "Valid until": {
+    "value": "Действует до"
+  },
+  "Fingerprint": {
+    "value": "Отпечаток"
+  },
+  "Pin this certificate?": {
+    "value": "Закрепить этот сертификат?"
+  },
+  "Use": {
+    "value": "Использовать"
+  },
+  "State": {
+    "value": "Состояние"
+  },
+  "Connecting…": {
+    "value": "Подключение…"
+  },
+  "Connected": {
+    "value": "Подключено"
+  },
+  "Connected · since %s": {
+    "value": "Подключено · с %s"
+  },
+  "How the paired auto group picks a node. The line under the mode says how the selected mode works.": {
+    "value": "Как парная автогруппа выбирает узел. Строка под режимом говорит, как работает выбранный."
+  },
+  "load balance pool": {
+    "value": "пул балансировки"
+  },
+  "hold until failure": {
+    "value": "держать до отказа"
+  },
+  "priority failover": {
+    "value": "приоритетный failover"
+  },
+  "First alive node in list order. Returns to a higher node once it recovers. Last = reserve.": {
+    "value": "Первый живой узел по порядку списка. Возвращается на узел выше, как только он оживёт. Последний — резерв."
+  },
+  "balancer": {
+    "value": "balancer"
+  },
+  "hold": {
+    "value": "hold"
+  },
+  "failover": {
+    "value": "failover"
+  },
+  "Lowest URL-test delay. Switches when another node is faster by more than tolerance.": {
+    "value": "Наименьшая задержка URL-теста. Переключается, когда другой узел быстрее больше чем на допуск."
+  },
+  "Connections spread over a pool of the N best nodes.": {
+    "value": "Соединения распределяются по пулу из N лучших узлов."
+  },
+  "Keeps the selected node until its check fails, then takes the fastest.": {
+    "value": "Держит выбранный узел, пока его проверка не провалится, потом берёт самый быстрый."
+  },
+  "A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
+    "value": "Настройки сертификата узла только что изменены из его окна Info, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
+  },
+  "Applied. Waiting for the core…": {
+    "value": "Применено. Ждём ядро…"
+  },
+  "Applying…": {
+    "value": "Применяется…"
+  },
+  "Certificate chain incomplete": {
+    "value": "Неполная цепочка сертификатов"
+  },
+  "Certificate check failed": {
+    "value": "Ошибка проверки сертификата"
+  },
+  "Certificate expired": {
+    "value": "Сертификат истёк"
+  },
+  "Certificate from a private authority": {
+    "value": "Сертификат частного центра"
+  },
+  "Certificate name mismatch": {
+    "value": "Сертификат выдан на другое имя"
+  },
+  "Checked: it signed the server certificate and leads to a trusted root.": {
+    "value": "Проверено: он подписал сертификат сервера и ведёт к доверенному корню."
+  },
+  "Checking the server certificate…": {
+    "value": "Проверяем сертификат сервера…"
+  },
+  "Could not get the certificate from this computer: %s": {
+    "value": "Не удалось получить сертификат с этого компьютера: %s"
+  },
+  "Edit the node in the Configurator.": {
+    "value": "Измените узел в Конфигураторе."
+  },
+  "It is added to the node's trusted certificates. Certificate checks stay on and survive the server's certificate renewal.": {
+    "value": "Он добавится к доверенным сертификатам узла. Проверка сертификата остаётся включённой и переживёт перевыпуск сертификата сервера."
+  },
+  "Pin new certificate": {
+    "value": "Закрепить новый сертификат"
+  },
+  "Pin server certificate": {
+    "value": "Закрепить сертификат сервера"
+  },
+  "Root certificate missing on the core's machine": {
+    "value": "На машине ядра нет корневого сертификата"
+  },
+  "Self-signed certificate": {
+    "value": "Самоподписанный сертификат"
+  },
+  "Server certificate changed": {
+    "value": "Сертификат сервера сменился"
+  },
+  "Skip certificate verification?": {
+    "value": "Не проверять сертификат?"
+  },
+  "Skip verification": {
+    "value": "Не проверять"
+  },
+  "The certificate is issued by %s, which is not a public certificate authority.": {
+    "value": "Сертификат выдан центром %s, который не входит в число публичных."
+  },
+  "The certificate is issued for other names than the server address.": {
+    "value": "Сертификат выдан на другие имена, не на адрес сервера."
+  },
+  "The core does not trust the authority that issued the server certificate.": {
+    "value": "Ядро не доверяет центру, выдавшему сертификат сервера."
+  },
+  "The core rejected the server certificate.": {
+    "value": "Ядро отвергло сертификат сервера."
+  },
+  "The node comes from a subscription: ask the provider to fix the server certificate.": {
+    "value": "Узел пришёл из подписки: попросите провайдера исправить сертификат сервера."
+  },
+  "The node has no server address.": {
+    "value": "У узла нет адреса сервера."
+  },
+  "The node uses a CA file path: edit it in the Configurator.": {
+    "value": "У узла задан путь к файлу УЦ: измените его в Конфигураторе."
+  },
+  "The node will check the certificate against %s and send it as SNI.": {
+    "value": "Узел будет сверять сертификат с именем %s и отправлять его как SNI."
+  },
+  "The node will connect to whatever answers at this address, including an interceptor. Use only if you trust the network path.": {
+    "value": "Узел подключится к любому, кто ответит по этому адресу, в том числе к перехватчику. Только если вы доверяете сетевому пути."
+  },
+  "The pin stops matching when the server gets a new certificate; then pin it again.": {
+    "value": "Отпечаток перестанет совпадать, когда сервер получит новый сертификат; тогда закрепите его заново."
+  },
+  "The pinned fingerprint no longer matches: the server has a new certificate.": {
+    "value": "Закреплённый отпечаток больше не совпадает: у сервера новый сертификат."
+  },
+  "The server certificate is outside its validity period. This has to be fixed on the server.": {
+    "value": "Срок действия сертификата сервера истёк или ещё не начался. Исправлять это нужно на сервере."
+  },
+  "The server certificate is signed by itself, not by a certificate authority.": {
+    "value": "Сертификат сервера подписан им самим, а не центром сертификации."
+  },
+  "The server did not send the intermediate certificate (%s). Browsers fetch it themselves; the VPN core does not. The proper fix is on the server; on this side the node can trust the intermediate certificate explicitly.": {
+    "value": "Сервер не прислал промежуточный сертификат (%s). Браузеры докачивают его сами, VPN-ядро — нет. Правильно это исправляется на сервере; со своей стороны узел может доверять промежуточному сертификату явно."
+  },
+  "The server sends a complete chain and this computer trusts it, but the core's machine does not have the root certificate (%s).": {
+    "value": "Сервер присылает полную цепочку, и этот компьютер ей доверяет, но на машине ядра нет корневого сертификата (%s)."
+  },
+  "The server did not send the issuer certificate, and it could not be fetched: %s": {
+    "value": "Сервер не прислал сертификат издателя, и скачать его не удалось: %s"
+  },
+  "The server did not send the issuer certificate, and its certificate does not say where to get it.": {
+    "value": "Сервер не прислал сертификат издателя, и в его сертификате не указано, где его взять."
+  },
+  "Trust": {
+    "value": "Доверять"
+  },
+  "Trust %s": {
+    "value": "Доверять %s"
+  },
+  "Trust intermediate certificate": {
+    "value": "Доверять промежуточному сертификату"
+  },
+  "Trust root certificate": {
+    "value": "Доверять корневому сертификату"
+  },
+  "Trust this certificate?": {
+    "value": "Доверять этому сертификату?"
+  },
+  "Untrusted server certificate": {
+    "value": "Недоверенный сертификат сервера"
+  },
+  "Use name %s": {
+    "value": "Использовать имя %s"
+  },
+  "Use name %s?": {
+    "value": "Использовать имя %s?"
+  },
+  "%d more — in the Servers window…": {
+    "value": "Ещё %d — в окне Servers…"
+  },
+  "Config check timed out": {
+    "value": "Проверка конфига не уложилась во время"
+  },
+  "sing-box did not finish checking the newly built config within %d s.\n\nconfig.json was NOT replaced — the previous working config is still on disk. Try Rebuild again; if it keeps timing out, see logs.": {
+    "value": "sing-box не закончил проверку нового конфига за %d с.\n\nconfig.json НЕ заменён — на диске остался прежний рабочий конфиг. Нажмите Rebuild ещё раз; если проверка снова не уложится, смотрите журнал."
+  },
+  "UDP request is sent through this node": {
+    "value": "UDP-запрос идёт через этот узел"
+  },
+  "Each header line is Name: value.": {
+    "value": "Каждая строка заголовка — «Имя: значение»."
   }
 }

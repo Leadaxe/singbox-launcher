@@ -148,6 +148,11 @@ func (s *canvasTextSetter) SetText(v string) {
 	s.text.Refresh()
 }
 
+// serversCoreDelayPrefix — пометка задержки, которую намерило ядро (авто-группа
+// по своему тестовому адресу), а не лаунчер по цели из настроек. Тот же знак,
+// что в LxBox; цифра при этом приглушена.
+const serversCoreDelayPrefix = "~"
+
 // serversDelayPendingText — что стоит в ячейке, пока идёт замер. Отдельная
 // константа, потому что по ней же canvasTextSetter узнаёт состояние ожидания
 // и красит его нейтрально.
@@ -360,8 +365,15 @@ func groupModeLabel(node *wizardbusiness.ConfigNode) (icon, mode string) {
 	}
 
 	raw, _ := node.Raw["mode"].(string)
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "round_robin":
+	return urltestModeIconLabel(raw, node.Raw["tolerance"])
+}
+
+// urltestModeIconLabel — значок и подпись режима urltest по телу группы
+// (SPEC 195: обе пары имён ядра, «держать» = fastest + tolerance:false).
+// Общая для списка серверов и превью визарда.
+func urltestModeIconLabel(raw string, tolerance interface{}) (icon, mode string) {
+	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
+	case configtypes.GroupModeKindBalancer:
 		// Балансировка по пулу: трафик расходится между узлами.
 		//
 		// «⭐» U+2B50 — подобрана в каталоге глифов (вкладка 🔤): силуэт
@@ -371,16 +383,20 @@ func groupModeLabel(node *wizardbusiness.ConfigNode) (icon, mode string) {
 		// схлопывался в неразличимое пятно. НЕ «⚡» U+26A1: не рисуется
 		// вовсе — узкий глиф режет баг прямоугольника в go-text/render,
 		// см. tailscalePathGlyphDirect в servers_node_info_tailscale.go.
-		return "\U00002B50", locale.T("balanced")
-	case "failover":
-		// Удержание (ядро SPEC 116): группа держится за выбранный узел до
-		// его отказа, пробуется только он.
+		return "\U00002B50", locale.T("balancer")
+	case configtypes.GroupModeKindHold:
+		// Удержание: группа держится за выбранный узел до его отказа,
+		// пробуется только он.
 		//
-		// «📌» U+1F4CC — кнопка-булавка: «приколот к узлу». Глиф не
-		// проверялся в каталоге (вкладка 🔤) — если на кегле подзаголовка
-		// не читается, заменить из каталога.
-		return "\U0001F4CC", locale.T("held")
-	case "least_test", "":
+		// «📌» U+1F4CC — кнопка-булавка: «приколот к узлу».
+		return "\U0001F4CC", locale.T("hold")
+	case configtypes.GroupModeKindOrdered:
+		// priority failover (ядро lx.40): первый живой узел списка с
+		// возвратом наверх, резерв последним. «🔢» U+1F522 — из Unicode 6, есть в цветном шрифте;
+		// «🪜» (Unicode 13) там может не найтись. Глиф не проверялся в
+		// каталоге (вкладка 🔤).
+		return "\U0001F522", locale.T("failover")
+	case configtypes.GroupModeKindFastest:
 		// Умолчание urltest — один самый быстрый по замерам.
 		return "\U0001F6A9", locale.T("fastest")
 	default:

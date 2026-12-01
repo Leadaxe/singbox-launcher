@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"singbox-launcher/core/config/configtypes"
 )
@@ -500,6 +501,40 @@ type PresetNode struct {
 	Tag    string
 	Body   map[string]interface{}
 	Record configtypes.NodeRecordFlags
+
+	// scope — однажды посчитанная область узла (SPEC 197). Узел обходится
+	// циклами нескольких пресетов и несколькими проходами сборки (route,
+	// DNS, наборы правил), и раскладка тела в плоскую карту на каждом
+	// проходе занимала около половины BuildConfig на 6 тыс. узлов. Указатель
+	// общий у копий узла: область зависит только от Tag/Body/Record, а их
+	// после CollectPresetNodes никто не меняет. nil — считать на месте.
+	scope *nodeScopeMemo
+}
+
+type nodeScopeMemo struct {
+	once sync.Once
+	s    *NodeScope
+}
+
+// MemoizeNodeScopes заводит узлам память области: Scope() посчитает её
+// один раз на узел. Звать на свежем списке, тела которого дальше не
+// меняются.
+func MemoizeNodeScopes(nodes []PresetNode) {
+	for i := range nodes {
+		nodes[i].scope = &nodeScopeMemo{}
+	}
+}
+
+// Scope — область узла для #filter / тела цикла. Область только читается
+// (EvalNodeFilter и слияние с переменными пресета копируют её карты), поэтому
+// одна на все проходы.
+func (n PresetNode) Scope() *NodeScope {
+	if n.scope == nil {
+		return NewNodeScope(n)
+	}
+	m := n.scope
+	m.once.Do(func() { m.s = NewNodeScope(n) })
+	return m.s
 }
 
 // PresetNodeRecordFields — поля записи узла, видимые пресету как
@@ -601,6 +636,61 @@ func EvalNodeFilter(filter interface{}, scope *NodeScope, varsMap map[string]str
 		types[k] = v
 	}
 	return evaluateCond(filter, types, resolved, target.Normalized())
+}
+
+// NodeFilterEval — `#filter` одного пресета над списком узлов (SPEC 197).
+// Тот же результат, что EvalNodeFilter на каждом узле, но карта переменных
+// пресета строится один раз, а имена узла накладываются на неё на время
+// вычисления и снимаются после: на 6 тыс. узлов две копии карт на узел
+// стоили сборке около 0,1 с на проход. Не для параллельного использования.
+type NodeFilterEval struct {
+	filter   interface{}
+	resolved map[string]ResolvedVar
+	target   TargetSpec
+	saved    []nodeFilterSaved
+}
+
+type nodeFilterSaved struct {
+	name string
+	prev ResolvedVar
+	had  bool
+}
+
+// NewNodeFilterEval — вычислитель фильтра с переменными varsMap.
+func NewNodeFilterEval(filter interface{}, varsMap map[string]string, target TargetSpec) *NodeFilterEval {
+	e := &NodeFilterEval{filter: filter, target: target.Normalized()}
+	if filter == nil {
+		return e
+	}
+	e.resolved = make(map[string]ResolvedVar, len(varsMap)+64)
+	for k, v := range varsMap {
+		e.resolved[k] = ResolvedVar{Scalar: v}
+	}
+	return e
+}
+
+// Eval — значение фильтра на узле; nil-фильтр истинен. Имена узла
+// перекрывают одноимённые переменные, как в EvalNodeFilter. Карты области
+// только читаются.
+func (e *NodeFilterEval) Eval(scope *NodeScope) bool {
+	if e.filter == nil {
+		return true
+	}
+	e.saved = e.saved[:0]
+	for k, v := range scope.Resolved {
+		prev, had := e.resolved[k]
+		e.saved = append(e.saved, nodeFilterSaved{name: k, prev: prev, had: had})
+		e.resolved[k] = v
+	}
+	ok := evaluateCond(e.filter, scope.Types, e.resolved, e.target)
+	for _, sv := range e.saved {
+		if sv.had {
+			e.resolved[sv.name] = sv.prev
+		} else {
+			delete(e.resolved, sv.name)
+		}
+	}
+	return ok
 }
 
 // NodeDoValue — значение операции `#do` на одном узле (TEMPLATE_LANG §6.7.1):

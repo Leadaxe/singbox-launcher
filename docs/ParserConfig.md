@@ -18,7 +18,7 @@
 
 > **Where this lives (schema v6).** Parser settings live in **`state.json`**, not in `config.json`. Subscriptions are in `connections.sources[]`, shared selectors in `connections.outbounds[]` (see [`WIZARD_STATE.md`](WIZARD_STATE.md)); the per-source `tag_prefix`, `tag_postfix`, `tag_mask`, `skip`, `outbounds`, `disabled` live on the Source.
 >
-> ⚠️ **The `/** @ParserConfig ... */` block in `config.json` is gone** — removed in SPEC 045, `state.json` is now the single (canonical) store. Into `config.json` the parser writes only the nodes themselves, between the `@ParserSTART`/`@ParserEND` markers (and `@ParserSTART_E`/`@ParserEND_E` for endpoints).
+> ⚠️ **The `/** @ParserConfig ... */` block in `config.json` is gone** — removed in SPEC 045, `state.json` is now the single (canonical) store. `config.json` is plain JSON with no comments: the nodes go first in `outbounds` / `endpoints`, then the static entries of the template. The old `@ParserSTART`/`@ParserEND` markers are no longer written (30.11.2026).
 >
 > The document below describes the **field format and the parsing logic** — it applies to `connections.sources[]` / `connections.outbounds[]` 1:1.
 

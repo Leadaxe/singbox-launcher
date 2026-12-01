@@ -187,7 +187,23 @@ func materializeParsedNodeBody(node *configtypes.ParsedNode) (json.RawMessage, [
 		drop := configtypes.Warning{Code: "parse_error", Params: map[string]string{"error": "nil node"}}
 		return nil, nil, &drop
 	}
-	body, sanWarns, drop := materializeBody(node.Scheme, node.Source, node.Authored, outboundMapOf(node))
+	input := outboundMapOf(node)
+	// SPEC 197 (волна 2): второй вызов на тех же входах (хэш дедупа → узел
+	// состояния) берёт тело из памяти разбора — parsed_body_memo.go.
+	if e, ok := parsedBodyMemoGet(node, input); ok {
+		return append(json.RawMessage(nil), e.body...), mergeWarnings(node.Warnings, e.warns), e.drop
+	}
+	snapshot, copyable := copyJSONTree(input)
+	body, sanWarns, drop := materializeBody(node.Scheme, node.Source, node.Authored, input)
+	if copyable {
+		parsedBodyMemoPut(node, &parsedBodyMemoEntry{
+			scheme: node.Scheme, source: node.Source, authored: node.Authored,
+			input: snapshot.(map[string]interface{}),
+			body:  append(json.RawMessage(nil), body...),
+			warns: append([]configtypes.Warning(nil), sanWarns...),
+			drop:  drop,
+		})
+	}
 	return body, mergeWarnings(node.Warnings, sanWarns), drop
 }
 
@@ -300,6 +316,20 @@ func mergeWarnings(layers ...[]configtypes.Warning) []configtypes.Warning {
 // идёт по байтам после одинаковой нормализации, иначе «изменилось тело»
 // показал бы каждый узел на первом же апгрейде.
 func sanitizeStoredNodeBody(req state.SanitizeBodyRequest) (*state.SanitizeBodyResult, error) {
+	// SPEC 197: «посчитан, чист, тело без изменений» по тем же входам —
+	// тот же исход без второго прохода санитайзера.
+	key := cleanVerdictKey("stored", []string{req.OriginKind, boolKey(req.Authored)}, req.Body)
+	if cleanVerdicts.has(key) {
+		return &state.SanitizeBodyResult{Warnings: []state.NodeWarning{}}, nil
+	}
+	res, err := sanitizeStoredNodeBodyUncached(req)
+	if err == nil && res != nil && !res.Drop && len(res.Warnings) == 0 && len(res.Body) == 0 {
+		cleanVerdicts.add(key)
+	}
+	return res, err
+}
+
+func sanitizeStoredNodeBodyUncached(req state.SanitizeBodyRequest) (*state.SanitizeBodyResult, error) {
 	var outbound map[string]interface{}
 	if err := json.Unmarshal(req.Body, &outbound); err != nil {
 		return nil, fmt.Errorf("тело узла не разбирается: %w", err)

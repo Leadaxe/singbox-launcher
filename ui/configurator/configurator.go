@@ -946,7 +946,7 @@ func watchExternalStateChanges(
 
 	cancel := ac.EventBus.Subscribe(events.StateChanged, func(ev events.Event) {
 		p, ok := ev.Payload.(events.StateChangedPayload)
-		if !ok || p.Source != events.StateSourceDebugAPI {
+		if !ok || (p.Source != events.StateSourceDebugAPI && p.Source != events.StateSourceNodeFix) {
 			return
 		}
 		fyne.Do(func() {
@@ -960,9 +960,13 @@ func watchExternalStateChanges(
 				return
 			}
 			popupOpen = true
+			text := locale.T("The settings of this configuration were just changed through the debug API while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the external change.")
+			if p.Source == events.StateSourceNodeFix {
+				text = locale.T("A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
+			}
 			d := dialog.NewConfirm(
 				locale.T("Settings changed outside the Configurator"),
-				locale.T("The settings of this configuration were just changed through the debug API while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the external change."),
+				text,
 				func(reload bool) {
 					popupOpen = false
 					if !reload || closed {

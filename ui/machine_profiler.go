@@ -135,6 +135,7 @@ func OpenMachineProfiler(ac *core.AppController, d services.RemoteDaemon) {
 		// у машины он свой, и править его отсюда нельзя. Оставляем nil:
 		// окно скрывает эти элементы само.
 		SingBoxRunning: func() bool { return true },
+		RuleStats:      transport.RuleStats,
 		RemoteMachine:  true,
 		// Справочник устройств машины: аренды DHCP, ARP, порты моста, Wi-Fi
 		// и свои метки. Кэш живёт в транспорте — здесь только перевод формы.

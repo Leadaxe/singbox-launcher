@@ -17,6 +17,7 @@ package configtypes
 import (
 	"regexp"
 	"strings"
+	"sync"
 
 	"singbox-launcher/internal/debuglog"
 )
@@ -78,11 +79,44 @@ func trimRegexPattern(pattern string) (regexStr string, caseInsensitive bool, ok
 	return "", false, false
 }
 
+// filterRegexCache — скомпилированные регэкспы фильтров (SPEC 197). Фильтр
+// Направления сверяется с каждым узлом, и компиляция на каждый вызов
+// стоила сборке на 6 тыс. узлов десятки миллисекунд на Направление.
+// Ошибка компиляции кэшируется тоже: результат регэкспа зависит только от
+// текста. *regexp.Regexp безопасен для параллельного использования.
+// Размер ограничен: паттерны пишет человек, их единицы, но набранный в поле
+// фильтра текст не должен копить память без предела.
+var filterRegexCache = struct {
+	sync.Mutex
+	m map[string]filterRegexEntry
+}{m: map[string]filterRegexEntry{}}
+
+type filterRegexEntry struct {
+	re  *regexp.Regexp
+	err error
+}
+
+const filterRegexCacheMax = 1024
+
 func compileFilterRegex(regexStr string, caseInsensitive bool) (*regexp.Regexp, error) {
+	expr := regexStr
 	if caseInsensitive {
-		return regexp.Compile("(?i)" + regexStr)
+		expr = "(?i)" + regexStr
 	}
-	return regexp.Compile(regexStr)
+	filterRegexCache.Lock()
+	e, ok := filterRegexCache.m[expr]
+	filterRegexCache.Unlock()
+	if ok {
+		return e.re, e.err
+	}
+	re, err := regexp.Compile(expr)
+	filterRegexCache.Lock()
+	if len(filterRegexCache.m) >= filterRegexCacheMax {
+		filterRegexCache.m = map[string]filterRegexEntry{}
+	}
+	filterRegexCache.m[expr] = filterRegexEntry{re: re, err: err}
+	filterRegexCache.Unlock()
+	return re, err
 }
 
 // PatternCompiles сообщает, разбирается ли паттерн фильтра.

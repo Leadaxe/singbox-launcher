@@ -327,8 +327,8 @@ func (p *WizardPresenter) showSaveSuccessDialog(configPath string) {
 }
 
 // completeSaveOperation завершает операцию сохранения с небольшой задержкой.
-// Config.json already contains outbounds populated via PopulateParserMarkers —
-// no immediate parser run needed. Subscriptions will refresh on the next auto-update cycle.
+// Конфиг пересобирается из state (core/build) — отдельный прогон парсера не
+// нужен; подписки обновятся в цикле автообновления.
 func (p *WizardPresenter) completeSaveOperation() {
 	debuglog.InfoLog("SaveConfig: save complete, config.json contains populated outbounds")
 	<-time.After(100 * time.Millisecond)

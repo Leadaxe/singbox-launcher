@@ -23,6 +23,16 @@ type ProxyInfo struct {
 	ClashType string
 	Traffic   [2]int64 // [up, down]
 	Delay     int64    // Last known delay in ms
+	// DelayFromCore — Delay намерил не лаунчер, а ядро: это задержка
+	// авто-группы по её тестовому адресу (или история Clash API), взятая как
+	// запасная, пока своего пинга по цели из настроек не было. Нулевое
+	// значение = свой замер. Свой пинг (и удачный, и с ошибкой) признак
+	// снимает; при обновлении списка он переносится вместе с Delay.
+	DelayFromCore bool
+	// CoreDelay — последняя задержка, которую намерило ядро (0 = не мерило).
+	// Живёт рядом с Delay и своим пингом не затирается: окно Info показывает
+	// обе цифры, свою и ядра.
+	CoreDelay int64
 	// Now — тег узла, который группа выбрала прямо сейчас (поле "now" из
 	// Clash API). Пусто у обычных узлов и у групп, которые ещё не выбрали.
 	//
@@ -64,14 +74,40 @@ func (p ProxyInfo) ContextMenuTypeLine(unknownLabel string) string {
 
 // GetProxiesInGroup retrieves proxies from a group, their traffic stats, and last delay from the Clash API. Returns ErrPlatformInterrupt when the system is sleeping or context is cancelled.
 func GetProxiesInGroup(baseURL, token, groupName string) ([]ProxyInfo, string, error) {
-	ctx, err := requestContext()
+	proxiesMap, err := fetchClashProxiesMap(baseURL, token, groupName)
 	if err != nil {
 		return nil, "", err
 	}
-	logMsg := func(level debuglog.Level, format string, a ...interface{}) {
-		timestamp := time.Now().Format("2006-01-02 15:04:05")
-		writeLog(level, "[%s] "+format+"\n", append([]interface{}{timestamp}, a...)...)
+	return proxiesFromClashGroup(proxiesMap, groupName)
+}
+
+// GetProxiesSnapshot — один GET /proxies на все группы (SPEC 197, волна 2):
+// окно Core runtime показывает несколько групп и вложенные, и запрос на
+// каждую тянул один и тот же ответ целиком по многу раз. Возвращённая
+// функция разворачивает группу из этого ответа ровно так, как это сделал бы
+// GetProxiesInGroup, с теми же ошибками.
+func GetProxiesSnapshot(baseURL, token string) (func(groupName string) ([]ProxyInfo, string, error), error) {
+	proxiesMap, err := fetchClashProxiesMap(baseURL, token, "*")
+	if err != nil {
+		return nil, err
 	}
+	return func(groupName string) ([]ProxyInfo, string, error) {
+		return proxiesFromClashGroup(proxiesMap, groupName)
+	}, nil
+}
+
+func clashProxyLog(level debuglog.Level, format string, a ...interface{}) {
+	timestamp := time.Now().Format("2006-01-02 15:04:05")
+	writeLog(level, "[%s] "+format+"\n", append([]interface{}{timestamp}, a...)...)
+}
+
+// fetchClashProxiesMap — GET /proxies и разбор ответа до карты "proxies".
+func fetchClashProxiesMap(baseURL, token, groupName string) (map[string]interface{}, error) {
+	ctx, err := requestContext()
+	if err != nil {
+		return nil, err
+	}
+	logMsg := clashProxyLog
 
 	logMsg(debuglog.LevelVerbose, "GetProxiesInGroup: Starting request for group '%s'", groupName)
 
@@ -83,7 +119,7 @@ func GetProxiesInGroup(baseURL, token, groupName string) ([]ProxyInfo, string, e
 	req, err := http.NewRequestWithContext(reqCtx, "GET", url, nil)
 	if err != nil {
 		logMsg(debuglog.LevelInfo, "GetProxiesInGroup: ERROR: Failed to create request: %v", err)
-		return nil, "", fmt.Errorf("failed to create /proxies request: %w", err)
+		return nil, fmt.Errorf("failed to create /proxies request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 
@@ -95,7 +131,7 @@ func GetProxiesInGroup(baseURL, token, groupName string) ([]ProxyInfo, string, e
 	}()
 	if err != nil {
 		logMsg(debuglog.LevelInfo, "GetProxiesInGroup: ERROR: Failed to execute request: %v", err)
-		return nil, "", classifyRequestError(err, "failed to execute /proxies request: %w")
+		return nil, classifyRequestError(err, "failed to execute /proxies request: %w")
 	}
 
 	logMsg(debuglog.LevelVerbose, "GetProxiesInGroup: Response status: %s", resp.Status)
@@ -103,7 +139,7 @@ func GetProxiesInGroup(baseURL, token, groupName string) ([]ProxyInfo, string, e
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		logMsg(debuglog.LevelInfo, "GetProxiesInGroup: ERROR: Failed to read response body: %v", err)
-		return nil, "", fmt.Errorf("failed to read /proxies response: %w", err)
+		return nil, fmt.Errorf("failed to read /proxies response: %w", err)
 	}
 
 	logMsg(debuglog.LevelTrace, "GetProxiesInGroup: Raw response body:\n%s", string(body))
@@ -114,26 +150,32 @@ func GetProxiesInGroup(baseURL, token, groupName string) ([]ProxyInfo, string, e
 		if err := json.Unmarshal(body, &errorResp); err == nil {
 			if message, ok := errorResp["message"].(string); ok {
 				logMsg(debuglog.LevelInfo, "GetProxiesInGroup: ERROR: API returned error: %s (status: %d)", message, resp.StatusCode)
-				return nil, "", fmt.Errorf("API error (status %d): %s", resp.StatusCode, message)
+				return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, message)
 			}
 		}
 		logMsg(debuglog.LevelInfo, "GetProxiesInGroup: ERROR: Unexpected status code: %d, body: %s", resp.StatusCode, string(body))
-		return nil, "", fmt.Errorf("unexpected status code: %d, body: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("unexpected status code: %d, body: %s", resp.StatusCode, string(body))
 	}
 
 	// Теперь безопасно парсим успешный ответ
 	var raw map[string]map[string]interface{}
 	if err := json.Unmarshal(body, &raw); err != nil {
 		logMsg(debuglog.LevelInfo, "GetProxiesInGroup: ERROR: Failed to unmarshal JSON: %v", err)
-		return nil, "", fmt.Errorf("failed to unmarshal /proxies response: %w", err)
+		return nil, fmt.Errorf("failed to unmarshal /proxies response: %w", err)
 	}
 
 	proxiesMap, ok := raw["proxies"]
 	if !ok {
 		logMsg(debuglog.LevelInfo, "GetProxiesInGroup: ERROR: 'proxies' key not found in the response.")
-		return nil, "", fmt.Errorf("'proxies' key not found in the response")
+		return nil, fmt.Errorf("'proxies' key not found in the response")
 	}
 
+	return proxiesMap, nil
+}
+
+// proxiesFromClashGroup — строки группы groupName из карты ответа /proxies.
+func proxiesFromClashGroup(proxiesMap map[string]interface{}, groupName string) ([]ProxyInfo, string, error) {
+	logMsg := clashProxyLog
 	group, ok := proxiesMap[groupName].(map[string]interface{})
 	if !ok {
 		var availableGroups []string
@@ -191,6 +233,8 @@ func GetProxiesInGroup(baseURL, token, groupName string) ([]ProxyInfo, string, e
 				if lastCheck, ok := history[0].(map[string]interface{}); ok {
 					if delay, ok := lastCheck["delay"].(float64); ok {
 						pi.Delay = int64(delay)
+						pi.DelayFromCore = pi.Delay > 0
+						pi.CoreDelay = pi.Delay
 					}
 				}
 			}

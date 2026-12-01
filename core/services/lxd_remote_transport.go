@@ -219,6 +219,30 @@ func (t *LxdRemoteTransport) GroupProxies(group string) ([]api.ProxyInfo, string
 	return proxies, selected, nil
 }
 
+// GroupsSnapshot implements GroupsSnapshotSource: один GetGroups (RPC есть
+// у любого демона, поэтому со старыми машинами совместимо).
+func (t *LxdRemoteTransport) GroupsSnapshot() (func(group string) ([]api.ProxyInfo, string, error), error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	groups, err := client.GetGroups(ctx, &emptypb.Empty{})
+	if err != nil {
+		return nil, fmt.Errorf("lxd remote GetGroups: %w", err)
+	}
+	return func(group string) ([]api.ProxyInfo, string, error) {
+		if strings.TrimSpace(group) == "" {
+			return nil, "", errRemoteGroupUnknown
+		}
+		proxies, selected, ok := ProxyInfosFromGroups(groups, group)
+		if !ok {
+			return nil, "", fmt.Errorf("lxd remote: group %q not found", group)
+		}
+		return proxies, selected, nil
+	}, nil
+}
+
 // ProxyInfosFromGroups разворачивает ответ GetGroups в строки группы group;
 // ok=false — такой группы в ответе нет.
 //
@@ -252,6 +276,9 @@ func ProxyInfosFromGroups(groups *daemonpb.Groups, group string) (proxies []api.
 			ClashType: item.GetType(),
 			Delay:     int64(item.GetUrlTestDelay()),
 		}
+		// Задержка в ответе GetGroups — замер ядра, не пинг лаунчера.
+		info.DelayFromCore = info.Delay > 0
+		info.CoreDelay = info.Delay
 		if now := selectedByTag[item.GetTag()]; now != "" {
 			info.Now = now
 			info.NowDisplay = textnorm.NormalizeProxyDisplay(now)
@@ -326,7 +353,26 @@ func (t *LxdRemoteTransport) SubscribeGroupSelection(group string, onSelected fu
 	if err != nil {
 		return nil, err
 	}
+	return SubscribeGroupSelectionOn(conn, group, onSelected), nil
+}
 
+// SubscribeGroupsChanged зовёт onChange на каждый кадр SubscribeGroups: ядро
+// шлёт его при перевыборе узла и при каждом обновлении задержек своих
+// url-тестов. Окна, показывающие замеры ядра, перечитывают их по этому
+// сигналу, а не только при открытии. Отмена — как у SubscribeGroupSelection.
+func (t *LxdRemoteTransport) SubscribeGroupsChanged(onChange func()) (cancel func(), err error) {
+	conn, err := t.streamConn()
+	if err != nil {
+		return nil, err
+	}
+	return SubscribeGroupsOn(conn, func(*daemonpb.Groups) { onChange() }), nil
+}
+
+// SubscribeGroupsOn держит стрим SubscribeGroups на готовом соединении и
+// отдаёт каждый кадр в onGroups. Общий для удалённой машины и своего демона
+// (core/backend_daemon.go): RPC один и тот же. Стрим переподписывается после
+// обрыва сам; единственный выход — вызов возвращённой отмены.
+func SubscribeGroupsOn(conn *grpc.ClientConn, onGroups func(*daemonpb.Groups)) (cancel func()) {
 	// Собственный контекст: стрим живёт, пока открыто окно, и не связан с
 	// дедлайном одиночного RPC.
 	ctx, cancelCtx := context.WithCancel(context.Background())
@@ -340,15 +386,23 @@ func (t *LxdRemoteTransport) SubscribeGroupSelection(group string, onSelected fu
 			if recvErr != nil {
 				return recvErr
 			}
-			for _, g := range groups.GetGroup() {
-				if g.GetTag() == group {
-					onSelected(g.GetSelected())
-					break
-				}
-			}
+			onGroups(groups)
 		}
 	}, nil)
-	return cancelCtx, nil
+	return cancelCtx
+}
+
+// SubscribeGroupSelectionOn — SubscribeGroupsOn, суженный до выбранного узла
+// одной группы.
+func SubscribeGroupSelectionOn(conn *grpc.ClientConn, group string, onSelected func(string)) (cancel func()) {
+	return SubscribeGroupsOn(conn, func(groups *daemonpb.Groups) {
+		for _, g := range groups.GetGroup() {
+			if g.GetTag() == group {
+				onSelected(g.GetSelected())
+				break
+			}
+		}
+	})
 }
 
 // ChainPositionInfo / ChainInfo — состояние цепочки удалённого ядра
@@ -908,19 +962,52 @@ func SetEndpointEnabledRPC(ctx context.Context, client daemonpb.StartedServiceCl
 // URLViaOutboundResult — ответ GET через узел (вкладка Diagnostics окна узла).
 // Не-2xx — результат, а не сбой; Error — запрос не дошёл.
 type URLViaOutboundResult struct {
+	Status      int
+	Body        []byte
+	Truncated   bool
+	ContentType string
+	RemoteAddr  string
+	Elapsed     time.Duration
+	Error       string
+	// Headers — заголовки итогового ответа (ядро с SPEC 058 §2.4; у старого
+	// ядра пусто). HeadersTruncated — общий бюджет заголовков исчерпан.
+	Headers          []HTTPHeader
+	HeadersTruncated bool
+	// Redirects — цепочка редиректов, приведшая к итоговому ответу, по порядку.
+	Redirects []URLRedirect
+}
+
+// HTTPHeader — одна пара заголовка ответа в порядке сервера.
+type HTTPHeader struct {
+	Name  string
+	Value string
+}
+
+// URLRedirect — один хоп редиректа: запрошенный адрес, его статус и Location.
+type URLRedirect struct {
+	Link       string
 	Status     int
-	Body       []byte
-	Truncated  bool
+	Location   string
 	RemoteAddr string
-	Elapsed    time.Duration
-	Error      string
+	Headers    []HTTPHeader
+}
+
+func headerPairs(in []*daemonpb.HttpHeaderPair) []HTTPHeader {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]HTTPHeader, 0, len(in))
+	for _, h := range in {
+		out = append(out, HTTPHeader{Name: h.GetKey(), Value: h.GetValue()})
+	}
+	return out
 }
 
 // URLViaOutboundSource — транспорт, умеющий сделать GET через узел работающего
 // ядра (gRPC GetURLViaOutbound: локальный демон или удалённая машина; у Clash
 // API этого нет).
 type URLViaOutboundSource interface {
-	GetURLViaOutbound(tag, url string) (URLViaOutboundResult, error)
+	GetURLViaOutbound(tag, url string, headers []HTTPHeader) (URLViaOutboundResult, error)
 }
 
 // URLViaOutboundTimeout и URLViaOutboundMaxBytes — бюджет запроса и потолок
@@ -934,12 +1021,14 @@ const (
 var ErrURLViaOutboundUnsupported = errors.New("core does not support requests through a node — update the core")
 
 // GetURLViaOutboundRPC — GET через узел tag. Активный selector не меняется.
-func GetURLViaOutboundRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, url string) (URLViaOutboundResult, error) {
+// headers — заголовки запроса (Origin и т. п.); nil — без них.
+func GetURLViaOutboundRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, url string, headers []HTTPHeader) (URLViaOutboundResult, error) {
 	resp, err := client.GetURLViaOutbound(ctx, &daemonpb.GetURLViaOutboundRequest{
 		OutboundTag: tag,
 		Link:        url,
 		Timeout:     uint32(URLViaOutboundTimeout / time.Millisecond),
 		MaxBytes:    URLViaOutboundMaxBytes,
+		Headers:     requestHeaderPairs(headers),
 	})
 	if err != nil {
 		if st, ok := status.FromError(err); ok {
@@ -950,18 +1039,32 @@ func GetURLViaOutboundRPC(ctx context.Context, client daemonpb.StartedServiceCli
 		}
 		return URLViaOutboundResult{}, err
 	}
+	redirects := make([]URLRedirect, 0, len(resp.GetRedirects()))
+	for _, r := range resp.GetRedirects() {
+		redirects = append(redirects, URLRedirect{
+			Link:       r.GetLink(),
+			Status:     int(r.GetHttpStatus()),
+			Location:   r.GetLocation(),
+			RemoteAddr: r.GetRemoteAddr(),
+			Headers:    headerPairs(r.GetResponseHeaders()),
+		})
+	}
 	return URLViaOutboundResult{
-		Status:     int(resp.GetHttpStatus()),
-		Body:       resp.GetBody(),
-		Truncated:  resp.GetTruncated(),
-		RemoteAddr: resp.GetRemoteAddr(),
-		Elapsed:    time.Duration(resp.GetElapsedMs()) * time.Millisecond,
-		Error:      resp.GetError(),
+		Status:           int(resp.GetHttpStatus()),
+		Body:             resp.GetBody(),
+		Truncated:        resp.GetTruncated(),
+		ContentType:      resp.GetContentType(),
+		RemoteAddr:       resp.GetRemoteAddr(),
+		Elapsed:          time.Duration(resp.GetElapsedMs()) * time.Millisecond,
+		Error:            resp.GetError(),
+		Headers:          headerPairs(resp.GetResponseHeaders()),
+		HeadersTruncated: resp.GetHeadersTruncated(),
+		Redirects:        redirects,
 	}, nil
 }
 
 // GetURLViaOutbound — GET через узел УДАЛЁННОГО ядра.
-func (t *LxdRemoteTransport) GetURLViaOutbound(tag, url string) (URLViaOutboundResult, error) {
+func (t *LxdRemoteTransport) GetURLViaOutbound(tag, url string, headers []HTTPHeader) (URLViaOutboundResult, error) {
 	client, _, cancel, err := t.rpc()
 	if err != nil {
 		return URLViaOutboundResult{}, err
@@ -969,7 +1072,19 @@ func (t *LxdRemoteTransport) GetURLViaOutbound(tag, url string) (URLViaOutboundR
 	cancel()
 	ctx, longCancel := context.WithTimeout(context.Background(), URLViaOutboundTimeout+5*time.Second)
 	defer longCancel()
-	return GetURLViaOutboundRPC(ctx, client, tag, url)
+	return GetURLViaOutboundRPC(ctx, client, tag, url, headers)
+}
+
+// requestHeaderPairs — заголовки запроса в форме ядра.
+func requestHeaderPairs(headers []HTTPHeader) []*daemonpb.HttpHeaderPair {
+	if len(headers) == 0 {
+		return nil
+	}
+	out := make([]*daemonpb.HttpHeaderPair, 0, len(headers))
+	for _, h := range headers {
+		out = append(out, &daemonpb.HttpHeaderPair{Key: h.Name, Value: h.Value})
+	}
+	return out
 }
 
 // EndpointStatuses — состояния WG/AWG-узлов УДАЛЁННОГО ядра.

@@ -1,0 +1,5 @@
+# Авторское тело masque с голым ipv6 (без маски). Ядро трактует его как /128
+# (protocol/masque/outbound.go parsePrefixes), значение законно: кода нет,
+# тело уходит как написано (PARSING_PRINCIPLES §10). До контракта 1.1.188
+# здесь стоял ложный type_invalid с applied:false.
+{"type":"masque","tag":"own-masque-bare","server":"192.0.2.45","server_port":443,"profile":"cloudflare","vhttp":"h3","private_key":"MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==","public_key":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==","ipv6":"2001:db8:110:84f0::2","tls":{"server_name":"masque.example-16.com"}}

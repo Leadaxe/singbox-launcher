@@ -36,15 +36,21 @@ const (
 	warpNewKeysNoteText = "By default the node reuses the registration you already have, so H2 and H3 share one key. Tick this if you need a new account — the old one is replaced."
 )
 
-// ShowAddWarpDialog открывает WARP-конфигуратор. onURI получает готовый URI
-// (wireguard:// или masque://) в главном потоке Fyne — обычно applyAddedSources.
+// ShowAddWarpDialog открывает мастер «Get WARP» с вкладками Auto (SPEC 191,
+// быстрый старт без полей) и Manual (WARP-конфигуратор со всеми полями).
+// onURI получает готовый URI ручной вкладки (wireguard:// или masque://) в
+// главном потоке Fyne — обычно applyAddedSources.
 //
 // owner — окно, которому принадлежит диалог; nil означает главное окно
 // визарда. Параметр появился в SPEC 116 W6: наполнение папки зовёт эту же
 // форму из ОТДЕЛЬНОГО окна источника (app.NewWindow), и диалог, прибитый к
 // главному окну, всплыл бы за спиной у пользователя — он нажал бы «Add WARP»
 // и не увидел ничего.
-func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne.Window, onURI func(string)) {
+//
+// onQuick — куда быстрый старт кладёт узлы (новая папка WARP); nil — вкладки
+// Auto нет (окно папки: быстрый старт заводит свою папку, а не наполняет
+// открытую). autoRun — сразу запустить Auto (кнопки пустого списка).
+func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne.Window, onURI func(string), onQuick WarpQuickStartAddFunc, autoRun bool) {
 	guiState := presenter.GUIState()
 	if guiState == nil || guiState.Window == nil || onURI == nil {
 		return
@@ -53,7 +59,57 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 	if owner != nil {
 		win = owner
 	}
+	controller := presenter.Controller()
+	if controller == nil || controller.UIService == nil {
+		return
+	}
+	warpWindow := controller.UIService.Application.NewWindow(locale.T("Get WARP"))
 
+	manual := buildWarpManualTab(presenter, win, onURI, func() { warpWindow.Close() })
+
+	var body fyne.CanvasObject = manual
+	var quick *warpQuickStartTab
+	busy := false
+	if onQuick != nil {
+		var tabs *container.AppTabs
+		quick = newWarpQuickStartTab(presenter, onQuick, func(b bool) {
+			busy = b
+			// Переключить вкладку во время прогона нельзя.
+			if b {
+				tabs.DisableIndex(1)
+			} else {
+				tabs.EnableIndex(1)
+			}
+		}, func() { warpWindow.Close() })
+		quickScroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), quick.content))
+		tabs = container.NewAppTabs(
+			container.NewTabItem(locale.T("Auto"), quickScroll),
+			container.NewTabItem(locale.T("Manual"), manual),
+		)
+		tabs.SelectIndex(0)
+		body = tabs
+	}
+
+	warpWindow.Resize(fyne.NewSize(600, 640))
+	fynewidget.CenterOnScreen(warpWindow)
+	warpWindow.SetContent(body)
+	warpWindow.SetCloseIntercept(func() {
+		// Прогон не прерывается закрытием: регистрации уже в кэше, а узлы
+		// должны лечь целиком или не лечь вовсе.
+		if busy {
+			return
+		}
+		warpWindow.Close()
+	})
+	warpWindow.Show()
+	if quick != nil && autoRun {
+		quick.run(map[warp.Transport]bool{warp.TransportAWG: true, warp.TransportMasque: true})
+	}
+}
+
+// buildWarpManualTab — вкладка Manual: WARP-конфигуратор со всеми полями и
+// строкой условий над кнопкой регистрации.
+func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.Window, onURI func(string), closeWindow func()) fyne.CanvasObject {
 	wg := newWarpWGSection()
 	mq := newWarpMasqueSection()
 
@@ -106,23 +162,12 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 	// потолок → форма либо раздувалась на всё окно, либо вылезала без скролла.
 	// Окно фиксированного размера с обычным VScroll внутри решает это — тот же
 	// паттерн, что add_rule_dialog / preset_ref_edit (Edit Rule).
-	controller := presenter.Controller()
-	if controller == nil || controller.UIService == nil {
-		return
-	}
-	warpWindow := controller.UIService.Application.NewWindow(locale.T("Generate Cloudflare WARP"))
-
-	// Точь-в-точь как preset_ref_edit (Edit Rule), который работает: контент в
-	// VScroll + gutter внутри, ширину держит само окно (Resize ниже). Никаких
-	// GridWrap/HBox-капов — они и ломали раскладку в прошлых итерациях.
 	scrollInner := container.NewBorder(nil, nil, nil, components.NewScrollGutter(), content)
 	scroll := container.NewVScroll(scrollInner)
 
-	cancelButton := widget.NewButton(locale.T("Cancel"), func() {
-		warpWindow.Close()
-	})
+	cancelButton := widget.NewButton(locale.T("Cancel"), closeWindow)
 	createButton := widget.NewButton(locale.T("Create"), func() {
-		warpWindow.Close()
+		closeWindow()
 		if transport.Selected == locale.T("MASQUE") {
 			runMasqueRegistration(win, presenter, onURI, mq.collect(), newKeys.Checked)
 		} else {
@@ -130,14 +175,12 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 		}
 	})
 	createButton.Importance = widget.HighImportance
-	buttons := container.NewHBox(layout.NewSpacer(), cancelButton, createButton)
+	buttons := container.NewVBox(
+		warpTermsLine(),
+		container.NewHBox(layout.NewSpacer(), cancelButton, createButton),
+	)
 
-	dialogContent := container.NewBorder(nil, buttons, nil, nil, scroll)
-	warpWindow.Resize(fyne.NewSize(600, 640))
-	fynewidget.CenterOnScreen(warpWindow)
-	warpWindow.SetContent(dialogContent)
-	warpWindow.SetCloseIntercept(func() { warpWindow.Close() })
-	warpWindow.Show()
+	return container.NewBorder(nil, buttons, nil, nil, scroll)
 }
 
 // ---- WireGuard / AmneziaWG section ----
@@ -172,7 +215,7 @@ func newWarpWGSection() *warpWGSection {
 	ipSel := widget.NewSelect(registryEnum("wireguard", "ip"), nil)
 	ipSel.SetSelected("quic")
 	idEntry := widget.NewSelectEntry(warp.SNIPool)
-	idEntry.SetText("www.google.com") // l10n-exempt: sample host
+	idEntry.SetText("www.microsoft.com") // l10n-exempt: sample host; решение владельца 29.11 — не www.google.com
 	randIDBtn := widget.NewButton("🎲", func() { idEntry.SetText(warp.RandomSNI(nil)) })
 	ibSel := widget.NewSelect(registryEnum("wireguard", "ib"), nil)
 	ibSel.SetSelected("chrome")
@@ -348,11 +391,21 @@ func runWarpRegistration(win fyne.Window, presenter *wizardpresentation.WizardPr
 			// их UI задаёт заново на каждую сборку (пресет, кубик 🎲).
 			client.ApplyNodeOptions(acc, opts)
 		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			acc, err = client.Register(ctx, opts)
+			var rep warp.RegReport
+			rep, err = warp.RegisterViaHosts(ctx, nil, func(ctx context.Context, c *warp.Client) error {
+				a, rerr := c.Register(ctx, opts)
+				if rerr == nil {
+					acc = a
+				}
+				return rerr
+			})
+			logRegReport("wireguard", rep, err)
 			if err == nil {
 				storeWG(presenter, acc)
+			} else {
+				err = withRegLines(err, rep)
 			}
 		}
 
@@ -371,12 +424,21 @@ func runMasqueRegistration(win fyne.Window, presenter *wizardpresentation.Wizard
 		var err error
 
 		if acc = cachedMasque(presenter, forceNew); acc == nil {
-			client := warp.NewClient(nil)
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			acc, err = client.RegisterMasque(ctx, time.Now().UTC(), p.vhttp, p.sni)
+			var rep warp.RegReport
+			rep, err = warp.RegisterViaHosts(ctx, nil, func(ctx context.Context, c *warp.Client) error {
+				a, rerr := c.RegisterMasque(ctx, time.Now().UTC(), p.vhttp, p.sni)
+				if rerr == nil {
+					acc = a
+				}
+				return rerr
+			})
+			logRegReport("masque", rep, err)
 			if err == nil {
 				storeMasque(presenter, acc)
+			} else {
+				err = withRegLines(err, rep)
 			}
 		}
 		if err == nil {
@@ -391,6 +453,19 @@ func runMasqueRegistration(win fyne.Window, presenter *wizardpresentation.Wizard
 		}
 		fyne.Do(func() { finishWarp(win, loading, onURI, uri, err) })
 	}()
+}
+
+// withRegLines дописывает к ошибке регистрации строки по хостам со стадией
+// сбоя (SPEC 191 P23: диагностика во всех путях регистрации).
+func withRegLines(err error, rep warp.RegReport) error {
+	lines := regLines(rep)
+	if rep.AllTLS {
+		lines += "\n" + locale.T(warpRegBlockedText)
+	}
+	if lines == "" {
+		return err
+	}
+	return fmt.Errorf("%w\n%s", err, lines)
 }
 
 // cachedWG возвращает кешированную WG-регистрацию или nil (промах кеша либо

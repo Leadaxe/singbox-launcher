@@ -37,6 +37,7 @@ path or an environment that the user's account can change.
 | Platform and mode | Who runs the core | What is executed |
 |---|---|---|
 | Any platform, proxy mode without TUN | the user | the launcher's core from the data folder |
+| Any platform, WARP quick start candidate check (SPEC 191) | the user | the launcher's core from the data folder, short-lived, without inbounds and TUN; config in a temporary folder, Clash API on loopback with a secret |
 | macOS, classic with TUN | `root`, through the system password prompt | the protected copy `/Library/PrivilegedHelperTools/sing-box-lxd` |
 | macOS, daemon service | `root`, through launchd | the same protected copy |
 | Windows x64/arm64, classic with TUN | an administrator, through UAC | the protected copy `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` |
@@ -247,6 +248,7 @@ the release page in the browser. Every release carries `checksums.txt`.
   `X-Device-OS`, `X-Ver-OS`, `X-Device-Model`. The HWID is a random UUID, not
   derived from the hardware. Sending is turned off in the settings, for all
   subscriptions or for one.
+- To Cloudflare, only when the user asks for WARP: the registration request with a public key generated on the device (`api.devices.cloudflare.com`, then `api.cloudflareclient.com`). Private keys stay on the device.
 - There is no telemetry and no analytics.
 
 ### 9.4 Files of the user

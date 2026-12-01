@@ -330,6 +330,7 @@
       "ip": {
         "type": "string",
         "format": "cidr",
+        "normalize": "cidr_prefix",
         "on_invalid": {
           "action": "drop",
           "code": "type_invalid"
@@ -339,11 +340,12 @@
         },
         "desc_en": "IPv4 address assigned inside the tunnel.",
         "desc_ru": "Адрес IPv4, назначенный внутри туннеля.",
-        "impl": "Без маски трактуется как /32. Минимум один из ip/ipv6 обязателен, иначе ошибка parsePrefixes (protocol/masque/outbound.go)."
+        "impl": "Без маски трактуется как /32 (protocol/masque/outbound.go parsePrefixes), поэтому голый адрес законен: normalize cidr_prefix достраивает /32 до проверки format cidr на всех входах (контракт 1.1.188; прежде голый адрес тела sing-box получал ложный type_invalid). Минимум один из ip/ipv6 обязателен, иначе ошибка parsePrefixes."
       },
       "ipv6": {
         "type": "string",
         "format": "cidr",
+        "normalize": "cidr_prefix",
         "on_invalid": {
           "action": "drop",
           "code": "type_invalid"
@@ -353,7 +355,7 @@
         },
         "desc_en": "IPv6 address assigned inside the tunnel.",
         "desc_ru": "Адрес IPv6, назначенный внутри туннеля.",
-        "impl": "Без маски трактуется как /128. Минимум один из ip/ipv6 обязателен."
+        "impl": "Без маски трактуется как /128 (protocol/masque/outbound.go parsePrefixes), поэтому голый адрес законен: normalize cidr_prefix достраивает /128 до проверки format cidr на всех входах (контракт 1.1.188; прежде голый адрес тела sing-box получал ложный type_invalid). Минимум один из ip/ipv6 обязателен."
       },
       "uri": {
         "type": "string",

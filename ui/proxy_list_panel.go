@@ -354,13 +354,19 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				}
 
 				// Preserve local ping state (Delay / Error) when refreshing from API so switching tabs does not reset button text.
-				oldProxies := ac.ProxiesListIn(scope)
+				// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
+				// узлов это 25 млн сравнений на главном потоке. Первое
+				// вхождение имени — как у прежнего обхода с break.
+				oldProxies := ac.ProxiesViewIn(scope)
+				oldByName := make(map[string]int, len(oldProxies))
+				for j := range oldProxies {
+					if _, seen := oldByName[oldProxies[j].Name]; !seen {
+						oldByName[oldProxies[j].Name] = j
+					}
+				}
 				for i := range proxies {
-					for _, old := range oldProxies {
-						if old.Name == proxies[i].Name {
-							proxies[i].Delay = old.Delay
-							break
-						}
+					if j, ok := oldByName[proxies[i].Name]; ok {
+						keepOwnDelay(&proxies[i], oldProxies[j])
 					}
 				}
 				// Keep "direct-out" and active proxy at the top regardless of sort.
@@ -710,6 +716,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					if proxies[i].Name == proxyName {
 						if err != nil {
 							proxies[i].Delay = -1
+							proxies[i].DelayFromCore = false
 							if ac.APIService != nil {
 								ac.APIService.SetLastPingErrorIn(scope, proxyName, err.Error())
 							}
@@ -721,6 +728,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 							status.SetText(locale.Tf("Delay error: %s", err.Error()))
 						} else {
 							proxies[i].Delay = delay
+							proxies[i].DelayFromCore = false
 							if ac.APIService != nil {
 								ac.APIService.SetLastPingErrorIn(scope, proxyName, "")
 							}
@@ -786,7 +794,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if networksOpen {
 			return networksRows(networksTags)
 		}
-		all := ac.ProxiesListIn(scope)
+		// Без копии (SPEC 197): функцию зовут Length и каждая видимая
+		// строка на каждой перерисовке, а срез здесь только читается.
+		all := ac.ProxiesViewIn(scope)
 		key := serversViewCacheKey{
 			total:     len(all),
 			filterRev: serversFilterRev,
@@ -798,6 +808,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			// длине; имена в неё не входят намеренно — состав без замеров
 			// меняется только вместе с длиной либо активным узлом.
 			key.delaySum += all[i].Delay
+			// Свой пинг может вернуть то же число, что стояло от ядра: сумма
+			// не сдвинется, а пометка обязана уйти.
+			if all[i].DelayFromCore {
+				key.fromCore++
+			}
 		}
 		if serversViewCacheValid && serversViewCacheState == key {
 			return serversViewCache
@@ -1010,6 +1025,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// запускает новый замер (обработчик ниже).
 		delayText.Text = serversDelayText(proxyInfo.Delay)
 		delayText.Color = serversDelayColor(proxyInfo.Delay)
+		// Задержку намерило ядро, своего пинга ещё не было: «~» и приглушённый
+		// цвет, как в LxBox. После своего замера пометка уходит.
+		if proxyInfo.DelayFromCore && proxyInfo.Delay > 0 {
+			delayText.Text = serversCoreDelayPrefix + delayText.Text
+			delayText.Color = theme.Color(theme.ColorNamePlaceHolder)
+		}
 		// Выключенный вручную узел — не сломанный: вместо красного Error.
 		if hasEndpointState && endpointState.State == services.EndpointStateDisabled {
 			delayText.Text = locale.T("off")
@@ -1264,7 +1285,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if proxiesListWidget == nil {
 			return
 		}
-		all := ac.ProxiesListIn(scope)
+		all := ac.ProxiesViewIn(scope)
 		for name := range selectedProxyNames {
 			found := false
 			for i := range all {
@@ -1520,11 +1541,13 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 							if updatedProxies[j].Name == job.Name {
 								if err != nil {
 									updatedProxies[j].Delay = -1
+									updatedProxies[j].DelayFromCore = false
 									if ac.APIService != nil {
 										ac.APIService.SetLastPingErrorIn(scope, job.Name, err.Error())
 									}
 								} else {
 									updatedProxies[j].Delay = delay
+									updatedProxies[j].DelayFromCore = false
 									if ac.APIService != nil {
 										ac.APIService.SetLastPingErrorIn(scope, job.Name, "")
 									}

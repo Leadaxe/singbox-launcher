@@ -20,6 +20,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/certpin"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
@@ -488,6 +489,11 @@ func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag 
 	case st.State == services.OpenConnectStateAuthPending || pending:
 		return locale.T("Waiting for sign-in"), pending
 	case st.State == services.OpenConnectStateError:
+		// Ошибка сертификата — коротким классом, а не обрезком текста ядра
+		// (SPEC 196 §2): суть стоит в конце длинной строки.
+		if title := openConnectCertErrorTitle(certpin.ClassifyText(st.Error)); title != "" {
+			return title, false
+		}
 		msg := strings.TrimSpace(st.Error)
 		if msg == "" {
 			msg = strings.TrimSpace(st.StateText)

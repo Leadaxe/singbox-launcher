@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
@@ -168,6 +170,33 @@ func applyDNSSource(ac *core.AppController, p *tprof.TrafficProfiler) {
 	p.SetDNSFromStream(true)
 }
 
+// newTrafficProfilerButton — кнопка профайлера своего ядра (SPEC 059). Живёт
+// в блоке Core Status вкладки Local — там же, где у машины на Remote
+// (решение владельца 29.11.2026; раньше — вкладка Diagnostics). Значок ⚡ в
+// подписи — идёт запись; обновляется и при закрытом окне. Повторное нажатие
+// поднимает уже открытое окно.
+func newTrafficProfilerButton(ac *core.AppController) *widget.Button {
+	var btn *widget.Button
+	refresh := func() {
+		if btn == nil {
+			return
+		}
+		label := locale.T("Traffic profiler")
+		if trafficManager != nil && trafficManager.IsRecording() {
+			label += " ⚡"
+		}
+		btn.SetText(label)
+	}
+	btn = widget.NewButton(locale.T("Traffic profiler"), func() {
+		mgr := trafficWindowManager(ac, func() { fyne.Do(refresh) })
+		mgr.Show()
+		refresh()
+	})
+	wireTrafficBadgeToProfiler(func() { fyne.Do(refresh) })
+	refresh()
+	return btn
+}
+
 // trafficWindowManager lazily creates the window-singleton manager and
 // (re)populates its dependency bundle with the current AppController.
 // Called by the Diagnostics tab Traffic Profiler button.
@@ -202,6 +231,9 @@ func trafficWindowManager(ac *core.AppController, parentRefresh func()) *uitraff
 			return readFindProcessFromConfig(ac.FileService.ConfigPath)
 		},
 		ParentRefresh: parentRefresh,
+		// SPEC 193: вкладка By rule — только в daemon-режиме (в classic у
+		// Clash API счётчиков нет).
+		RuleStats: localRuleStats(ac),
 		SingBoxRunning: func() bool {
 			if ac == nil || ac.RunningState == nil {
 				return false
@@ -210,6 +242,20 @@ func trafficWindowManager(ac *core.AppController, parentRefresh func()) *uitraff
 		},
 	})
 	return trafficManager
+}
+
+// localRuleStats — счётчики правил своего ядра; nil вне daemon-режима.
+func localRuleStats(ac *core.AppController) func() (services.RuleStatsSnapshot, error) {
+	if ac == nil || ac.BackendMode() != core.BackendDaemon {
+		return nil
+	}
+	return func() (services.RuleStatsSnapshot, error) {
+		src, ok := ac.LocalProxyTransport().(services.RuleStatsSource)
+		if !ok {
+			return services.RuleStatsSnapshot{}, errors.New(locale.T("Match counts need the daemon mode."))
+		}
+		return src.RuleStats()
+	}
 }
 
 // readFindProcessFromConfig reads config.json and returns the value of

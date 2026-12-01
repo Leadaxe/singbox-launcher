@@ -50,7 +50,7 @@ func Export10(s *state.State, opts ExportOptions) (*Backup10, []Warning, error) 
 	}
 
 	b := &Backup10{
-		LxBackup: FormatVersion11,
+		LxBackup: FormatVersion12,
 		ExportedBy: ExportedBy{
 			App:      AppLauncher,
 			Version:  opts.AppVersion,

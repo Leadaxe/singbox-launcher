@@ -116,6 +116,22 @@ func proxyClashTypeSkippedForShareExport(p api.ProxyInfo) bool {
 	}
 }
 
+// keepOwnDelay решает, чья задержка остаётся у строки после обновления из
+// ядра. Свой пинг (и его ошибка) есть только у лаунчера — он сохраняется.
+// Цифра ядра, наоборот, обновляется свежей: иначе «~N ms» застывала бы на
+// значении первого показа. Ядро замера не прислало — остаётся прежняя.
+func keepOwnDelay(updated *api.ProxyInfo, old api.ProxyInfo) {
+	// Замер ядра обновляется всегда; ядро его не прислало — остаётся прежний.
+	if updated.CoreDelay <= 0 {
+		updated.CoreDelay = old.CoreDelay
+	}
+	own := old.Delay != 0 && !old.DelayFromCore
+	if own || updated.Delay <= 0 {
+		updated.Delay = old.Delay
+		updated.DelayFromCore = old.DelayFromCore
+	}
+}
+
 // mergePreservingOrder накладывает свежий ответ машины на список, который уже
 // стоит на экране, сохраняя ПОРЯДОК СТРОК и локальные пинги.
 //
@@ -146,8 +162,7 @@ func mergePreservingOrder(current, fresh []api.ProxyInfo) []api.ProxyInfo {
 			// Узла больше нет на машине — выпадает из списка.
 			continue
 		}
-		// Пинг локальный: он есть только у нас, из ответа его брать нечего.
-		updated.Delay = old.Delay
+		keepOwnDelay(&updated, old)
 		result = append(result, updated)
 		kept[old.Name] = struct{}{}
 	}

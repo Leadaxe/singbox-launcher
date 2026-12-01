@@ -45,6 +45,9 @@ type chainBanner struct {
 	// dismissed — подпись config.json (время изменения и размер), при которой
 	// пользователь нажал «Скрыть»; другой конфиг — баннер снова виден.
 	dismissed string
+	// gen — номер последнего refresh: фоновое чтение старого вызова, пришедшее
+	// позже нового, не перерисовывает баннер. Только UI-поток.
+	gen uint64
 }
 
 func newChainBanner(ac *core.AppController) *chainBanner {
@@ -138,14 +141,31 @@ func chainBuildReason(tag string) string {
 	return ""
 }
 
-// refresh перечитывает состояние и конфиг и перерисовывает баннер. Только
-// UI-поток.
+// refresh перечитывает состояние и конфиг и перерисовывает баннер. Зовётся
+// из UI-потока; чтение файлов идёт в фоне (SPEC 197, волна 2): полный
+// state.json на тысячах узлов — десятки и сотни миллисекунд, и баннер после
+// каждой пересборки держал на них окно. Отрисовывается только итог
+// последнего вызова.
 func (b *chainBanner) refresh() {
 	if b == nil || b.ac == nil || b.ac.FileService == nil {
 		return
 	}
-	sig := configSignature(b.ac.FileService.ConfigPath)
-	broken := brokenChains(b.ac)
+	b.gen++
+	gen := b.gen
+	go func() {
+		sig := configSignature(b.ac.FileService.ConfigPath)
+		broken := brokenChains(b.ac)
+		fyne.Do(func() {
+			if gen != b.gen {
+				return
+			}
+			b.render(sig, broken)
+		})
+	}()
+}
+
+// render рисует баннер по уже прочитанному итогу. Только UI-поток.
+func (b *chainBanner) render(sig string, broken []brokenChain) {
 	b.box.Objects = nil
 	if len(broken) == 0 || (b.dismissed != "" && b.dismissed == sig) {
 		b.box.Hide()

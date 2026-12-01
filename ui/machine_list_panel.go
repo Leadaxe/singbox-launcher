@@ -507,6 +507,11 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	// Телеметрия ХОСТА — рядом с профайлером, потому что это соседний вопрос
 	// с другим ответом: профайлер показывает трафик ядра, а «почему роутер
 	// тормозит» решается только описанием машины (CPU, память, диски, темп.).
+	// Diagnostics ядра машины (URL check, STUN) — рядом с профайлером, как у
+	// своего ядра на Local.
+	diagBtn := widget.NewButton(locale.T("Diagnostics"), func() {
+		openCoreDiagnosticsWindow(p.ac, core.CoreTarget{Scope: services.ScopeRemote, MachineID: d.ID}, d.Name)
+	})
 	hostBtn := widget.NewButton(locale.T("Host telemetry"), func() {
 		OpenMachineHostWindow(p.ac, d)
 	})
@@ -550,7 +555,7 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 		// Раскрытие с анимацией высоты: мгновенный скачок содержимого не
 		// показывает, ЧТО раскрылось, — глаз теряет связь между стрелкой и
 		// появившимся блоком.
-		rows = append(rows, newRevealBox(container.NewHBox(profilerBtn, hostBtn)))
+		rows = append(rows, newRevealBox(container.NewHBox(profilerBtn, diagBtn, hostBtn)))
 	}
 	rows = append(rows, widget.NewSeparator())
 	return container.NewVBox(rows...)

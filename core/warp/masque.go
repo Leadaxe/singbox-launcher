@@ -137,7 +137,7 @@ func (c *Client) RegisterMasque(ctx context.Context, now time.Time, vhttp, sni s
 		"key": wgPub, "install_id": "", "fcm_token": "", "tos": nowISO,
 		"model": "PC", "serial_number": "", "locale": "en_US",
 	})
-	regResp, status, err := c.do(ctx, http.MethodPost, regURL(), "", regBody)
+	regResp, status, err := c.do(ctx, http.MethodPost, c.regURL(), "", regBody)
 	if err != nil {
 		return nil, fmt.Errorf("warp masque: reg request: %w", err)
 	}
@@ -160,7 +160,7 @@ func (c *Client) RegisterMasque(ctx context.Context, now time.Time, vhttp, sni s
 	enrollBody, _ := json.Marshal(map[string]string{
 		"key": pubDER, "key_type": "secp256r1", "tunnel_type": "masque",
 	})
-	enrollResp, status, err := c.do(ctx, http.MethodPatch, deviceURL(reg.ID), reg.Token, enrollBody)
+	enrollResp, status, err := c.do(ctx, http.MethodPatch, c.deviceURL(reg.ID), reg.Token, enrollBody)
 	if err != nil {
 		return nil, fmt.Errorf("warp masque: enroll request: %w", err)
 	}
@@ -314,8 +314,8 @@ func normalizePEMToBase64DER(raw string) string {
 	return b.String()
 }
 
-func deviceURL(deviceID string) string {
-	return fmt.Sprintf("%s/%s/reg/%s", apiBase, apiVersion, deviceID)
+func (c *Client) deviceURL(deviceID string) string {
+	return fmt.Sprintf("%s/%s/reg/%s", c.apiRoot(), apiVersion, deviceID)
 }
 
 // ensureCIDR appends a /32 (v4) or /128 (v6) mask to a bare address.

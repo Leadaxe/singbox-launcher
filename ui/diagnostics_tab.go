@@ -25,11 +25,6 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// Длинные тексты локализации: ключ = английский текст (SPEC 111).
-const (
-	externalIpFormatText = "Your External IP: %s\n%s"
-)
-
 // killSingBoxPanic — force-kill всех sing-box процессов на машине.
 // На Darwin использует AuthorizationExecuteWithPrivileges (тот же механизм
 // что запуск sing-box с TUN, и тот же что в "Sing-Box already running"
@@ -171,88 +166,6 @@ func effectiveSTUNServer() string {
 
 // CreateDiagnosticsTab creates and returns the content for the "Diagnostics" tab.
 func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
-	stunButton := widget.NewButton(locale.T("STUN [UDP]"), func() {
-		waitDialog := dialogs.NewCustom(locale.T("STUN Check"), widget.NewLabel(locale.T("Checking, please wait...")), nil, "", ac.UIService.MainWindow)
-		waitDialog.Show()
-
-		server := effectiveSTUNServer()
-		useProxy := stunUseSOCKS5OnMac
-
-		go func() {
-			ip, usedProxy, err := checkSTUN(server, useProxy)
-
-			fyne.Do(func() {
-				waitDialog.Hide()
-				if err != nil {
-					debuglog.ErrorLog("diagnosticsTab: STUN check failed: %v", err)
-					ShowError(ac.UIService.MainWindow, err)
-				} else {
-					var connectionInfo string
-					if usedProxy {
-						debuglog.InfoLog("diagnosticsTab: STUN check successful via SOCKS5 proxy, IP: %s", ip)
-						connectionInfo = fmt.Sprintf("(determined via [UDP]%s)\nvia system proxy SOCKS5", server)
-					} else {
-						debuglog.InfoLog("diagnosticsTab: STUN check successful, IP: %s", ip)
-						connectionInfo = fmt.Sprintf("(determined via [UDP]%s, direct connection)", server)
-					}
-					resultLabel := widget.NewLabel(locale.Tf(externalIpFormatText, ip, connectionInfo))
-					copyButton := widget.NewButton(locale.T("Copy IP"), func() {
-						fyne.CurrentApp().Clipboard().SetContent(ip)
-						dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow, locale.T("Copied"), locale.T("IP address copied to clipboard."))
-					})
-					ShowCustom(ac.UIService.MainWindow, locale.T("STUN Check Result"), locale.T("Close"), container.NewVBox(resultLabel, copyButton))
-				}
-			})
-		}()
-	})
-
-	const alwaysOnlineSTUNURL = "https://github.com/pradt2/always-online-stun?tab=readme-ov-file#always-online-stun-servers"
-
-	stunSettingsButton := widget.NewButton("⚙", func() {
-		serverEntry := widget.NewEntry()
-		serverEntry.SetPlaceHolder(constants.DefaultSTUNServer)
-		serverEntry.SetText(stunServerAddr)
-
-		stunHelpButton := widget.NewButton("?", func() {
-			if err := platform.OpenURL(alwaysOnlineSTUNURL); err != nil {
-				debuglog.ErrorLog("diagnosticsTab: Failed to open STUN list URL: %v", err)
-				ShowError(ac.UIService.MainWindow, err)
-			}
-		})
-
-		content := container.NewVBox(
-			widget.NewLabel(locale.T("STUN server (host:port):")),
-			container.NewBorder(nil, nil, nil, stunHelpButton, serverEntry),
-		)
-		var socksCheck *widget.Check
-		if runtime.GOOS == "darwin" {
-			socksCheck = widget.NewCheck(locale.T("Use system SOCKS5 proxy"), func(bool) {})
-			socksCheck.SetChecked(stunUseSOCKS5OnMac)
-			content.Add(socksCheck)
-		}
-		content.Add(widget.NewLabel(" "))
-
-		d := dialog.NewCustomConfirm(locale.T("STUN settings"), locale.T("Save"), locale.T("Cancel"), content, func(ok bool) {
-			if !ok {
-				return
-			}
-			stunServerAddr = strings.TrimSpace(serverEntry.Text)
-			if stunServerAddr == "" {
-				stunServerAddr = constants.DefaultSTUNServer
-			}
-			if socksCheck != nil {
-				stunUseSOCKS5OnMac = socksCheck.Checked
-			}
-		}, ac.UIService.MainWindow)
-		// Fyne auto-sizes to content, which clips the URL entry on Windows
-		// (issue #54). Force a readable width so a 40-char STUN URL fits.
-		d.Resize(fyne.NewSize(520, 0))
-		d.Show()
-	})
-
-	// STUN button fills width, gear on the right
-	stunRow := container.NewBorder(nil, nil, nil, stunSettingsButton, stunButton)
-
 	// IP check services — Select + Open кнопка вместо 6 отдельных rows
 	// (раньше каждый сервис был отдельной кнопкой, занимали полэкрана).
 	ipCheckServices := []struct{ Label, URL string }{
@@ -291,36 +204,6 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 		OpenLogViewerWindow(ac)
 	})
 
-	// Traffic Profiler button (SPEC 059). The ⚡ badge in the label
-	// indicates an active recording session — refreshed by the
-	// ParentRefresh callback the window manager invokes on session
-	// start/stop. Button itself is a singleton-window opener: repeat
-	// click focuses the existing window rather than spawning a second.
-	var trafficProfilerBtn *widget.Button
-	refreshTrafficBtn := func() {
-		if trafficProfilerBtn == nil {
-			return
-		}
-		label := locale.T("Traffic Profiler")
-		if trafficManager != nil && trafficManager.IsRecording() {
-			label += " ⚡"
-		}
-		trafficProfilerBtn.SetText(label)
-	}
-	trafficProfilerBtn = widget.NewButtonWithIcon(locale.T("Traffic Profiler"), theme.SearchIcon(), func() {
-		mgr := trafficWindowManager(ac, func() {
-			fyne.Do(refreshTrafficBtn)
-		})
-		mgr.Show()
-		refreshTrafficBtn()
-	})
-	// Hook profiler session change → button label refresh so the ⚡
-	// badge appears/disappears even when the Traffic Profiler window is
-	// closed (recording continues in the background per SPEC §"Lifecycle").
-	wireTrafficBadgeToProfiler(func() {
-		fyne.Do(refreshTrafficBtn)
-	})
-	refreshTrafficBtn()
 	openLogsFolderButton := widget.NewButtonWithIcon(locale.T("Logs folder"), theme.FolderOpenIcon(), func() {
 		if err := platform.OpenFolder(string(ac.FileService.Layout.Logs)); err != nil {
 			debuglog.ErrorLog("diagnosticsTab: Failed to open logs folder: %v", err)
@@ -391,14 +274,12 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 		foldersRow,
 		cleanRuleSetsButton,
 		killRow,
-		trafficProfilerBtn,
 	}
 	if mesaBtn != nil {
 		rows = append(rows, mesaBtn)
 	}
 	rows = append(rows,
 		widget.NewLabel(locale.T("IP Check Services:")),
-		stunRow,
 		ipServicesRow,
 	)
 	return container.NewVBox(rows...)

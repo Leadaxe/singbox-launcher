@@ -326,6 +326,7 @@ func Import(s *state.State, b *Backup, opts ImportOptions) (*ImportResult, error
 	if err != nil {
 		return nil, err
 	}
+	normalizeDecodedAutoModes(dec, true) // SPEC 195: 0.x — прежние имена
 	res, err := applyDecoded(s, dec, opts)
 	if err == nil {
 		// Контракт 1.1.165 (PARSING_PRINCIPLES §11 п.6): старый вид `json`
@@ -347,14 +348,17 @@ func Import10(s *state.State, b *Backup10, opts ImportOptions) (*ImportResult, e
 	if b == nil {
 		return nil, fmt.Errorf("nil backup")
 	}
-	if b.LxBackup > FormatVersion11 {
+	if b.LxBackup > FormatVersion12 {
 		return nil, fmt.Errorf("backup format v%d is newer than supported v%d — update the app",
-			b.LxBackup, FormatVersion11)
+			b.LxBackup, FormatVersion12)
 	}
 	dec, err := decode10(b, opts)
 	if err != nil {
 		return nil, err
 	}
+	// SPEC 195: до lx_backup 4 режимы автовыбора — прежние имена, и
+	// `failover` там значит «держать до отказа».
+	normalizeDecodedAutoModes(dec, b.LxBackup < FormatVersion12)
 	res, err := applyDecoded(s, dec, opts)
 	if err == nil {
 		// Контракт 1.1.165 (PARSING_PRINCIPLES §11 п.6): старый вид `json`

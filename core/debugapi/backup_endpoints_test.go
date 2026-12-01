@@ -156,7 +156,7 @@ func TestBackupExportImportRoundTripOverAPI(t *testing.T) {
 		t.Fatalf("тело ответа — не файл бэкапа: %v\n%s", err, first)
 	}
 	// Формат 1.0 пишется мажором 3 (контракт 1.1.179, BACKUP.md §8).
-	if head.LxBackup != backup.FormatVersion11 {
+	if head.LxBackup != backup.FormatVersion12 {
 		t.Fatalf("?format=1.0 отдал файл с lx_backup=%d", head.LxBackup)
 	}
 
@@ -271,7 +271,7 @@ func TestBackupFormatsWriteOnly10(t *testing.T) {
 	}
 	// Читаются все маркеры (файлы 0.x и 1.0 до контракта 1.1.179 у
 	// пользователей на руках), пишется один (BACKUP.md §8).
-	if !reflect.DeepEqual(formats.Reads, []int{backup.FormatVersion, backup.FormatVersion10, backup.FormatVersion11}) {
+	if !reflect.DeepEqual(formats.Reads, []int{backup.FormatVersion, backup.FormatVersion10, backup.FormatVersion11, backup.FormatVersion12}) {
 		t.Errorf("reads = %v, ожидалось [1 2 3]", formats.Reads)
 	}
 	if len(formats.Writes) != 1 || formats.Writes[0] != "1.0" || formats.Default != "1.0" {
@@ -285,7 +285,7 @@ func TestBackupFormatsWriteOnly10(t *testing.T) {
 	var head struct {
 		LxBackup int `json:"lx_backup"`
 	}
-	if err := json.Unmarshal(implicit, &head); err != nil || head.LxBackup != backup.FormatVersion11 {
+	if err := json.Unmarshal(implicit, &head); err != nil || head.LxBackup != backup.FormatVersion12 {
 		t.Fatalf("экспорт без ?format отдал не файл 1.0: %v lx_backup=%d", err, head.LxBackup)
 	}
 	explicit, _ := fetchBackup(t, base, "?format=1.0")

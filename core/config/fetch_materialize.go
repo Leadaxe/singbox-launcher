@@ -52,6 +52,8 @@ type SubscriptionFetchMaterial struct {
 // парсера). Ошибка (пустое тело / обрыв разбора) возвращается вызывающему —
 // это признак НЕДОСТОВЕРНОГО ответа: nodes[] трогать нельзя (SPEC 113-A).
 func MaterializeSubscriptionBody(subID string, decodedBody []byte, skip []map[string]string, capN int) (*SubscriptionFetchMaterial, error) {
+	// Память тел разбора (parsed_body_memo.go) живёт до конца этого вызова.
+	defer parsedBodyMemoReset()
 	pb, parseErr := subscription.ParseSubscriptionBody(decodedBody, skip, capN)
 	if pb == nil {
 		return nil, parseErr

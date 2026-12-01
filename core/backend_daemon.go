@@ -925,15 +925,47 @@ func (t *daemonProxyTransport) SetEndpointEnabled(tag string, enabled bool) (str
 	return services.SetEndpointEnabledRPC(ctx, client, tag, enabled)
 }
 
+// RuleStats implements services.RuleStatsSource (GetRules, SPEC 167 ядра).
+func (t *daemonProxyTransport) RuleStats() (services.RuleStatsSnapshot, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return services.RuleStatsSnapshot{}, err
+	}
+	defer cancel()
+	return services.RuleStatsRPC(ctx, client)
+}
+
 // GetURLViaOutbound implements services.URLViaOutboundSource.
-func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string) (services.URLViaOutboundResult, error) {
+func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string, headers []services.HTTPHeader) (services.URLViaOutboundResult, error) {
 	client, err := t.b.grpcClient()
 	if err != nil {
 		return services.URLViaOutboundResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(t.b.ctx, services.URLViaOutboundTimeout+5*time.Second)
 	defer cancel()
-	return services.GetURLViaOutboundRPC(ctx, client, tag, url)
+	return services.GetURLViaOutboundRPC(ctx, client, tag, url, headers)
+}
+
+// STUNTest implements services.STUNTestSource.
+func (t *daemonProxyTransport) STUNTest(ctx context.Context, server, tag string, onProgress func(services.STUNProgress)) (services.STUNProgress, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.STUNProgress{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.STUNTestTimeout)
+	defer cancel()
+	return services.STUNTestRPC(cctx, client, server, tag, onProgress)
+}
+
+// ConnectionTest implements services.ConnectionTestSource.
+func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url string, headers []services.HTTPHeader, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.ConnectionTestResult{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout+5*time.Second)
+	defer cancel()
+	return services.ConnectionTestRPC(cctx, client, tag, url, headers, onStage)
 }
 
 // GroupProxies implements services.ProxyTransport через GetGroups.
@@ -952,6 +984,46 @@ func (t *daemonProxyTransport) GroupProxies(group string) ([]api.ProxyInfo, stri
 		return nil, "", fmt.Errorf("daemon: group %q not found", group)
 	}
 	return proxies, selected, nil
+}
+
+// GroupsSnapshot implements services.GroupsSnapshotSource: один GetGroups.
+func (t *daemonProxyTransport) GroupsSnapshot() (func(group string) ([]api.ProxyInfo, string, error), error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	groups, err := client.GetGroups(ctx, &emptypb.Empty{})
+	if err != nil {
+		return nil, fmt.Errorf("daemon GetGroups: %w", err)
+	}
+	return func(group string) ([]api.ProxyInfo, string, error) {
+		proxies, selected, ok := services.ProxyInfosFromGroups(groups, group)
+		if !ok {
+			return nil, "", fmt.Errorf("daemon: group %q not found", group)
+		}
+		return proxies, selected, nil
+	}, nil
+}
+
+// SubscribeGroupSelection — подписка на выбранный узел группы у своего
+// демона; тот же стрим, что у удалённой машины.
+func (t *daemonProxyTransport) SubscribeGroupSelection(group string, onSelected func(string)) (cancel func(), err error) {
+	conn, err := t.b.grpcConn()
+	if err != nil {
+		return nil, err
+	}
+	return services.SubscribeGroupSelectionOn(conn, group, onSelected), nil
+}
+
+// SubscribeGroupsChanged — сигнал «группы или их задержки изменились» от
+// своего демона (см. LxdRemoteTransport.SubscribeGroupsChanged).
+func (t *daemonProxyTransport) SubscribeGroupsChanged(onChange func()) (cancel func(), err error) {
+	conn, err := t.b.grpcConn()
+	if err != nil {
+		return nil, err
+	}
+	return services.SubscribeGroupsOn(conn, func(*daemonpb.Groups) { onChange() }), nil
 }
 
 // SwitchProxy implements services.ProxyTransport через SelectOutbound.

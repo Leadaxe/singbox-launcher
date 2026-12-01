@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.5](docs/release_notes/2-4-5.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.6](docs/release_notes/2-4-6.md)
 
 ---
+
+### Выжимка (RU) — v2.4.6
+
+Патч после v2.4.5, ядро `sing-box-lx 1.14.6-lx.42` (было 1.14.4-lx.37), контракт 1.1.190. **Режимы автовыбора как в ядре:** fastest node, load balance pool, hold until failure и новый **priority failover** — первый ответивший узел списка с возвратом наверх, последний — резерв. **Окно Diagnostics** для каждого ядра: URL check по правилам маршрутизации с правкой заголовков и STUN — в том числе по правилам, со стадиями маршрута, со списком серверов. **Диагностика узла** с STUN через узел. **WARP одной кнопкой** на пустом Sources. **Счётчики правил** во вкладке By rule. **OpenConnect:** ошибка сертификата чинится кнопкой, Fetch from server, вкладка Network. **Большие подписки** грузятся и собираются вдвое быстрее, Servers не тормозит под Ping all. `state.json` v10 и бэкап `lx_backup: 4` старые версии не читают; прежнее состояние остаётся как `state.json.v9.bak`. Полностью — [docs/release_notes/2-4-6.md](docs/release_notes/2-4-6.md).
+
+### Highlights (EN) — v2.4.6
+
+A patch release after v2.4.5, core `sing-box-lx 1.14.6-lx.42` (was 1.14.4-lx.37), contract 1.1.190. **Auto-select modes named as in the core:** fastest node, load balance pool, hold until failure and the new **priority failover** — the first node of the list that answers, going back up once the nodes above recover; the last is the reserve. **A Diagnostics window** per core: URL check by the routing rules with editable headers, and STUN — also by the routing rules, with route stages and a server list. **Node diagnostics** with STUN through the node. **WARP in one press** on an empty Sources list. **Rule match counts** on the By rule tab. **OpenConnect:** a certificate error is fixed with a button, Fetch from server, a Network tab. **Large subscriptions** load and build about twice as fast, Servers stays smooth during Ping all. `state.json` v10 and backup `lx_backup: 4` are not read by older versions; the previous state is kept as `state.json.v9.bak`. Full notes — [docs/release_notes/2-4-6.md](docs/release_notes/2-4-6.md).
 
 ### Выжимка (RU) — v2.4.5
 

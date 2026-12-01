@@ -280,7 +280,7 @@ func (f *folderAddNodes) humanError(err error) error {
 func (f *folderAddNodes) addWarp() {
 	wizarddialogs.ShowAddWarpDialog(f.ops.presenter, f.win, func(uri string) {
 		f.applyInput(uri, "")
-	})
+	}, nil, false)
 }
 
 // addServer — ручная форма источника. У неё два исхода, и оба обязаны

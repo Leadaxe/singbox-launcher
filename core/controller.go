@@ -762,6 +762,15 @@ func (ac *AppController) ProxiesListIn(scope services.ProxyScope) []api.ProxyInf
 	return []api.ProxyInfo{}
 }
 
+// ProxiesViewIn — список области без копии, только для чтения
+// (services.APIService.ProxiesViewIn).
+func (ac *AppController) ProxiesViewIn(scope services.ProxyScope) []api.ProxyInfo {
+	if ac.APIService != nil {
+		return ac.APIService.ProxiesViewIn(scope)
+	}
+	return nil
+}
+
 // SetProxiesListIn sets the proxies list of scope.
 func (ac *AppController) SetProxiesListIn(scope services.ProxyScope, proxies []api.ProxyInfo) {
 	if ac.APIService != nil {

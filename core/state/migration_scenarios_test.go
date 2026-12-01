@@ -540,7 +540,7 @@ func TestMigrationScenario8PurgeAndIdempotency(t *testing.T) {
 			} `json:"schema"`
 		} `json:"meta"`
 	}
-	if err := json.Unmarshal(after, &head); err != nil || head.Meta.Version != state.SchemaVersion || head.Meta.Schema.Name != state.SchemaNameV9 {
+	if err := json.Unmarshal(after, &head); err != nil || head.Meta.Version != state.SchemaVersion || head.Meta.Schema.Name != state.SchemaNameV10 {
 		t.Fatalf("файл после миграции не в нынешней схеме (v%d, %q, %v):\n%s", head.Meta.Version, head.Meta.Schema.Name, err, after)
 	}
 	bak, err := os.ReadFile(statePath + ".v6.bak")

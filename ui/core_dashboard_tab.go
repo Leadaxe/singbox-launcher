@@ -23,6 +23,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
@@ -417,12 +418,19 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	buttonsContainer := container.NewCenter(
 		container.NewHBox(startButton, restartButton, stopButton),
 	)
+	// Инструменты своего ядра — под Start/Stop, как у машины на Remote:
+	// профайлер (с вкладкой By rule) и Diagnostics (URL check, STUN).
+	diagBtn := widget.NewButton(locale.T("Diagnostics"), func() {
+		openCoreDiagnosticsWindow(tab.controller, core.CoreIn(services.ScopeLocal), locale.T("This computer"))
+	})
+	toolsContainer := container.NewCenter(container.NewHBox(newTrafficProfilerButton(tab.controller), diagBtn))
 
 	// Return container with status and buttons, with empty lines before and after buttons
 	return container.NewVBox(
 		statusContainer,
 		widget.NewLabel(""), // Empty line before buttons
 		buttonsContainer,
+		toolsContainer,
 		widget.NewLabel(""), // Empty line after buttons
 	)
 }

@@ -81,12 +81,13 @@
       "properties": {
         "mode": {
           "enum": [
-            "least_test",
-            "round_robin",
+            "fastest",
+            "balancer",
+            "hold",
             "failover"
           ],
-          "default": "least_test",
-          "description": "least_test — один самый быстрый узел (апстрим). round_robin — ротация по пулу; только он эмитит balancer. failover (ядро SPEC 116) — самый быстрый на момент выбора, удерживается до своего отказа, пробуется только он; tolerance не действует и в тело не эмитится, balancer — ошибка старта ядра."
+          "default": "fastest",
+          "description": "fastest — самый быстрый с допуском tolerance (умолчание; хранится отсутствием ключа, mode в конфиг не пишется). balancer — соединения по пулу из N лучших: mode balancer + balancer{}, tolerance не пишется. hold — держать узел до отказа, потом самый быстрый: mode fastest + tolerance false. failover — первый живой узел по порядку членов с возвратом наверх, резерв последним: mode failover, tolerance не пишется. Контракт 1.1.190 (lx_backup 4, state v10): до него значения были least_test | round_robin | failover, и failover значил hold — читатель переводит их по маркеру формата. Ядру исполнителя старше 1.14.4-lx.40-rc.1 пишутся прежние имена (balancer → round_robin, hold → failover); failover там уходит в прежний failover (держать до отказа)."
         },
         "url": {
           "type": "string",

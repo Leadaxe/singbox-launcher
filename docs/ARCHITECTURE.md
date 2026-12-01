@@ -689,6 +689,22 @@ Key properties:
   (`business.PresetNodesForView`, `build.PresetForEachNodes` for the
   "served nodes" label and the node's Skip Tailscale presets toggle). The legacy
   `for_each` key is a load error (preset skipped).
+- **Large subscriptions (SPEC 197).** Three in-process memos keep a rebuild on
+  thousands of nodes cheap without changing its output. (1) "Clean by the
+  registry" verdicts (`core/config/clean_verdict_cache.go`): a frozen body
+  that the stored-body sanitizer (state load) or the build repairs found
+  nothing in is not walked again; only the clean outcome is remembered, keyed
+  by sha256 of the check kind, its inputs and the body (the registry is
+  embedded, so it cannot change within the process). (2) Filter regexes are
+  compiled once (`configtypes.compileFilterRegex`). (3) A node's flattened
+  `@node` scope is computed once per build (`CollectPresetNodes` →
+  `template.MemoizeNodeScopes`, `PresetNode.Scope`), and a loop's `#filter`
+  is evaluated by `template.NodeFilterEval` over one preset-vars map with the
+  node names overlaid. `state.Load` sniffs the schema version once. The
+  Servers list reads the proxy list without copying
+  (`APIService.ProxiesViewIn`): the list in state is only ever replaced
+  whole, never edited in place. `core/perf_stand_test.go` is the stand that
+  measures these phases on corpora kept outside git.
 - **Node record fields (SPEC 170, contract 1.1.126).** `skip_tailscale_presets`,
   `allow_local`, `allow_lan`, `allow_gateway` of an own server / folder member
   travel as one `configtypes.NodeRecordFlags`: `state.Node` (embedded, JSON
@@ -760,6 +776,17 @@ Key properties:
   for the target's core (`build.CoreVersionForTarget` — installed core for Local,
   the machine's cached passport version for a remote) and before the daemon apply
   for the service core (`config.GateConfigJSONForCore`). Unknown version — no gate.
+  The same two points rewrite `urltest` group modes for the executing core
+  (`nodeflow.DowngradeGroupModesRaw`, SPEC 195): the config carries the lx.40
+  names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until
+  it fails" = `fastest` + `tolerance: false`); a core older than
+  `1.14.4-lx.40-rc.1` gets `least_test` (no `mode`), `round_robin` and the old
+  `failover`, the ordered mode falling back to the old `failover` with a WARN.
+  Unknown version — only `balancer` → `round_robin`, a name both cores load.
+  The state stores `auto.mode` as `fastest` (no key) | `balancer` | `hold` |
+  `failover` (state v10, `lx_backup: 4`; older files are translated on read —
+  their `failover` meant hold), mapped to the core form in
+  `core/config/direction_twins.go` (`hold` → `fastest` + `tolerance: false`).
 
 See [DATA_FLOW.md §3](DATA_FLOW.md) for the build flow with the SPEC 057/058 outbound
 `Ref`/`Updates` resolution detail.
@@ -1564,6 +1591,29 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   the stream lazily on first read, `stopOpenConnectStream` runs from `Close`).
   The UI addresses them through `core.OpenConnectTarget` (= `CoreTarget`), so
   Local and a machine take the same path; the cache is shared code.
+- **Network tab (SPEC 194).** The same cache carries the endpoint's
+  `TunnelInfo` (`services.OpenConnectTunnel`: server, flavor, transport,
+  addresses, DNS, MTU, connected-since). `ui/servers_node_openconnect_tab.go`
+  re-reads it once a second while the node Info window is open; it is not
+  part of the `changed` signal, so the Servers list does not redraw on it.
+- **Pinning the gateway certificate (SPEC 194).** `core/certpin` dials the
+  node's `server` from the launcher process (also for remote machines — the
+  core has no RPC for an arbitrary TLS dial) and returns
+  `pin-sha256:<base64 SHA-256 of the leaf SPKI>`. The node form shows it as a
+  field action (`ui/configurator/dialogs/node_form_action.go`: a table by
+  scheme and field key, filled from `node_form_certpin.go`), so the
+  registry-driven form stays free of scheme names.
+- **Certificate error fix (SPEC 196).** `certpin.ClassifyText` reads the
+  core's `error` text (unknown authority, expired, name, pin mismatch);
+  for unknown authority `certpin.FetchChain` + `certpin.Diagnose` look at the
+  chain the server sends to the launcher (missing issuer → fetched by AIA
+  and accepted only if it signed the leaf and the leaf then verifies; full
+  chain trusted here → root missing on the core's machine; self-signed;
+  private CA). The Network tab block (`ui/servers_openconnect_certfix.go`)
+  offers the fixes; `core/openconnect_certfix.go` edits `tls` of the node in
+  the target's state (own server or folder member; subscription nodes are
+  refused) and applies it: local — dirty markers and a restart; machine —
+  `MachineConfigRebuildFunc` + `RemoteRegistry.Deploy`, the auto-deploy path.
 - **Unimplemented stops the stream.** A core built without `with_openconnect`
   (or an older daemon) answers `Unimplemented`; `MarkUnsupported` is set and
   the subscription ends for that backend/transport instead of resubscribing
@@ -1699,3 +1749,30 @@ object). The first `Save` that turns an older file into v9 keeps the original
 beside it as `<state>.v8.bak` (`.v7.bak` / `.v6.bak` for older files) —
 `keepPreV9File` in `core/state/save.go`, once, atomically, for the local and
 every remote machine state.
+
+### 11.10 WARP quick start and core diagnostics over gRPC (SPEC 191–193)
+
+**WARP quick start** (`core/warp`, `core/warp_probe.go`,
+`ui/configurator/dialogs/warp_quickstart.go`). Registration goes through
+`warp.RegisterViaHosts`: every API host plainly, then a second round with the
+ClientHello split into two TLS records for hosts that failed at the TLS stage;
+each attempt is classified `DNS / TCP / TLS / HTTP / Response` by its own HTTP
+transport (`diagTransport`). Candidates (10 per transport) are checked one by
+one with a short-lived user core: `ProbeWARPCandidate` writes a config with only
+the candidate node, `direct` and a Clash API on loopback, runs
+`sing-box -c … -D … run` (global flags before the subcommand, so the macOS
+`pgrep -f` detector does not see it; on Windows/Linux the probe PID is excluded
+from `isSingBoxProcessRunning`), asks `/proxies/{tag}/delay` and stops it. The
+winners land in a new `WARP` folder with `replace = auto`
+(`business.AddWarpQuickStartNodes`).
+
+**Diagnostics and rule counters** read the running core over gRPC
+`StartedService` only — the local daemon (`daemonProxyTransport`) and remote
+machines (`LxdRemoteTransport`); classic's Clash API has neither:
+`GetURLViaOutbound` (reply, headers, redirects), `StartConnectionTest` (stage
+tree, `core/services/connection_test_rpc.go`), `GetRules` with match counters
+(`core/services/rule_stats.go`, core ≥ 1.14.4-lx.39) — the By rule tab of the
+Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats`, nil in
+classic, so the tab is absent there). The local profiler opens from the Core
+Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
+`scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.
