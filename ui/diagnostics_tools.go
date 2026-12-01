@@ -431,7 +431,9 @@ type stunSaved struct {
 	IP, How string
 }
 
-// stunResultText — итог прогона строкой истории: внешний адрес и тип NAT.
+// stunResultText — итог прогона строкой истории: внешний адрес и тип NAT
+// (формат общий с LxBox 778). Тип не определён — предупреждение; путь без
+// ядра тип NAT не меряет по устройству, там успех.
 func stunResultText(s stunSaved) (string, int) {
 	switch {
 	case s.ErrText != "":
@@ -441,7 +443,7 @@ func stunResultText(s stunSaved) (string, int) {
 	}
 	text := s.Res.ExternalAddr
 	if !s.Res.NATTypeSupported {
-		return text, diagLevelSuccess
+		return text, diagLevelWarning
 	}
 	m := s.Res.NATMapping
 	switch {
@@ -452,7 +454,7 @@ func stunResultText(s stunSaved) (string, int) {
 	case m == services.NATMappingAddressDependent || m == services.NATMappingAddressAndPortDependent:
 		return text + " · " + locale.T("Symmetric NAT"), diagLevelWarning
 	}
-	return text, diagLevelSuccess
+	return text, diagLevelWarning
 }
 
 // fillSTUNDirectResult — итог пути без ядра: внешний адрес и способ.

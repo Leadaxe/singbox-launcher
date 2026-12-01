@@ -250,7 +250,7 @@ type nqSaved struct {
 }
 
 // networkQualityResultText — итог прогона строкой истории: скорость вниз и
-// вверх и RPM.
+// вверх (формат общий с LxBox 778). Цифра с низкой точностью — предупреждение.
 func networkQualityResultText(s nqSaved) (string, int) {
 	switch {
 	case s.ErrText != "":
@@ -258,8 +258,23 @@ func networkQualityResultText(s nqSaved) (string, int) {
 	case s.Stopped:
 		return locale.T("Stopped"), diagLevelStopped
 	}
-	return fmt.Sprintf("↓ %.1f · ↑ %.1f Mbps · %d / %d RPM",
-		float64(s.Res.DownloadCapacity)/1e6, float64(s.Res.UploadCapacity)/1e6, s.Res.DownloadRPM, s.Res.UploadRPM), diagLevelSuccess
+	text := locale.Tf("↓ %s · ↑ %s", formatBitrate(s.Res.DownloadCapacity), formatBitrate(s.Res.UploadCapacity))
+	low := services.NetworkQualityAccuracyLow
+	r := s.Res
+	if r.DownloadCapacityAccuracy == int32(low) || r.UploadCapacityAccuracy == int32(low) ||
+		r.DownloadRPMAccuracy == int32(low) || r.UploadRPMAccuracy == int32(low) {
+		return text, diagLevelWarning
+	}
+	return text, diagLevelSuccess
+}
+
+// formatBitrate — бит/с как «84.2 Mbps», от 1000 Мбит/с — «1.2 Gbps».
+func formatBitrate(bps int64) string {
+	mbps := float64(bps) / 1e6
+	if mbps >= 1000 {
+		return fmt.Sprintf("%.1f Gbps", mbps/1000)
+	}
+	return fmt.Sprintf("%.1f Mbps", mbps)
 }
 
 // fillNetworkQualityResult — строки итога; ноль в ходе теста = ещё не
@@ -273,7 +288,7 @@ func fillNetworkQualityResult(box *fyne.Container, p services.NetworkQualityProg
 		}
 		return text
 	}
-	mbit := func(bps int64) string { return fmt.Sprintf("%.1f Mbps", float64(bps)/1e6) }
+	mbit := formatBitrate
 	if p.DownloadCapacity > 0 || p.Final {
 		box.Add(stunRow(locale.T("Download speed"), mark(mbit(p.DownloadCapacity), p.DownloadCapacityAccuracy), false))
 	}

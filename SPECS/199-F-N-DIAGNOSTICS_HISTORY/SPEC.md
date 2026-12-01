@@ -30,8 +30,10 @@ URL check, STUN [UDP] and Network Quality tabs of the Diagnostics window keep th
 | Tab | First line | Result |
 |---|---|---|
 | URL check | address | `HTTP 200 · 132 ms` (✓; HTTP ≥ 400 — ⚠) · `Failed at <stage>: <error>` (✗) · core error (✗) |
-| STUN [UDP] | `server · path` | `<external address> · Open NAT / Restricted NAT / Symmetric NAT` (✓, symmetric ⚠); no NAT type — address only; error (✗) |
-| Network Quality | `path` | `↓ 25.9 · ↑ 45.8 Mbps · 205 / 323 RPM` (✓) · `Stopped` (■) · error (✗) |
+| STUN [UDP] | `server · path` (`Core: routing rules` for the routing path) | `<external address> · Open NAT / Restricted NAT / Symmetric NAT` (open/restricted ✓, symmetric ⚠); NAT type not determined — address only, ⚠; path without the core (launcher only, never measures NAT) — address, ✓; error (✗) |
+| Network Quality | `path` | `↓ 84.2 Mbps · ↑ 21.7 Mbps`, from 1000 Mbit/s `1.2 Gbps` (✓; any number of low accuracy ⚠) · `Stopped` (■, muted) · error (✗) |
+
+Row format agreed with LxBox 778 (commit 5deac9ef9, section «История проверок»).
 
 ## Tap on a row
 
@@ -50,6 +52,7 @@ If the path of a saved STUN or Network Quality entry is no longer in the list (n
 | Open NAT | Открытый NAT |
 | Restricted NAT | Ограниченный NAT |
 | Symmetric NAT | Симметричный NAT |
+| ↓ %s · ↑ %s | ↓ %s · ↑ %s |
 
 `HTTP %d`, `Mbps`, `RPM`, `ms` are not translated.
 
