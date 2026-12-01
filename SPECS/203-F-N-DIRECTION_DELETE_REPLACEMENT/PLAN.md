@@ -10,3 +10,6 @@
 - `configurator.go` — кнопка Del зовёт окно; прежнее информационное окно убрано,
   `ClearDirectionMemberLinks` больше не нужна и удалена.
 - Тест данных: `TestDeleteDirectionSwitchesTargetsAndDropsLinks`.
+- Группа: `RootNodeSingleTargets`, `RootNodeReplacementTargets`,
+  `SwitchRootNodeSingleTargets` (до `ClearRootNodeRefs`); общий блок выбора
+  `outbounds_configurator.NewSwitchTargetBlock` зовёт `tabs/source_tab.go`.

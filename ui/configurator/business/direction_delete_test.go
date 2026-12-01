@@ -86,4 +86,18 @@ func TestDeleteDirectionSwitchesTargetsAndDropsLinks(t *testing.T) {
 	if opts := m.GlobalOutbounds[1].AddOutbounds; len(opts) != 1 || opts[0] != "direct-out" {
 		t.Errorf("опция Направления не снята: %v", opts)
 	}
+
+	// Группа (верхний узел auto): одиночные цели переходят на выбранную, затем
+	// ClearRootNodeRefs снимает остальное.
+	m.CustomRules[2].SelectedOutbound = "grp"
+	m.SelectedFinalOutbound, m.SettingsVars["route_final"] = "grp", "grp"
+	if rules, final, _ := RootNodeSingleTargets(m, "grp"); len(rules) != 1 || !final {
+		t.Fatalf("ссылки на группу не найдены: %v %v", rules, final)
+	}
+	m.Sources = m.Sources[:2]
+	SwitchRootNodeSingleTargets(m, "grp", "vpn-1")
+	ClearRootNodeRefs(m, "grp")
+	if m.CustomRules[2].SelectedOutbound != "vpn-1" || m.SelectedFinalOutbound != "vpn-1" || m.SettingsVars["route_final"] != "vpn-1" {
+		t.Errorf("цели группы не переведены: %q, %q / %q", m.CustomRules[2].SelectedOutbound, m.SelectedFinalOutbound, m.SettingsVars["route_final"])
+	}
 }

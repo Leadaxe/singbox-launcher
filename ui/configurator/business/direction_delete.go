@@ -18,6 +18,7 @@
 package business
 
 import (
+	"strconv"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
@@ -57,7 +58,15 @@ func directionNames(tag string) map[string]bool {
 // удаляемого Направления: всё, что предлагается целью правила, кроме него
 // самого, его `-auto` и действий reject/drop (они не годятся DNS-серверу).
 func DirectionReplacementTargets(model *wizardmodels.WizardModel, tag string) []string {
-	gone := directionNames(strings.TrimSpace(tag))
+	return replacementTargets(model, directionNames(strings.TrimSpace(tag)))
+}
+
+// RootNodeReplacementTargets — то же для удаляемого верхнего узла (группы).
+func RootNodeReplacementTargets(model *wizardmodels.WizardModel, tag string) []string {
+	return replacementTargets(model, map[string]bool{strings.TrimSpace(tag): true})
+}
+
+func replacementTargets(model *wizardmodels.WizardModel, gone map[string]bool) []string {
 	var out []string
 	for _, t := range GetAvailableOutbounds(model) {
 		if gone[t] || t == wizardmodels.RejectActionName || t == "drop" {
@@ -66,6 +75,34 @@ func DirectionReplacementTargets(model *wizardmodels.WizardModel, tag string) []
 		out = append(out, t)
 	}
 	return out
+}
+
+// RootNodeSingleTargets — одиночные цели по имени tag верхнего узла
+// (группы): правила и пресеты, route.final, DNS-серверы. Модель не меняется.
+// Решение 02.12.2026: удаление группы, на которую они смотрят, переводит их на
+// одну цель, как удаление Направления (SPEC 203).
+func RootNodeSingleTargets(model *wizardmodels.WizardModel, tag string) (rules []string, final bool, dns []string) {
+	tag = strings.TrimSpace(tag)
+	if model == nil || tag == "" {
+		return nil, false, nil
+	}
+	return editDirectionTargets(model, rootNameIs(tag, rootRefName))
+}
+
+// SwitchRootNodeSingleTargets переводит одиночные цели по имени tag на
+// target. Зовётся ДО ClearRootNodeRefs: тот одиночные цели только называет.
+func SwitchRootNodeSingleTargets(model *wizardmodels.WizardModel, tag, target string) {
+	tag = strings.TrimSpace(tag)
+	target = strings.TrimSpace(target)
+	if model == nil || tag == "" || target == "" || tag == target {
+		return
+	}
+	editDirectionTargets(model, func(name string) (string, rootRefAction) {
+		if name == tag {
+			return target, rootRefRename
+		}
+		return name, rootRefMiss
+	})
 }
 
 // DefaultReplacementTarget — цель по умолчанию: vpn-1, если она есть среди
@@ -187,9 +224,10 @@ func editDirectionTargets(model *wizardmodels.WizardModel, decide rootRefDecide)
 		}
 		return true
 	}
-	for _, rs := range model.CustomRules {
+	for i, rs := range model.CustomRules {
+		// Правило без имени называется номером в списке Rules.
 		if rs != nil && apply(&rs.SelectedOutbound) {
-			rules = appendUnique(rules, firstNonEmptyRefName(rs.Rule.Label, rs.Rule.Description))
+			rules = appendUnique(rules, firstNonEmptyRefName(rs.Rule.Label, rs.Rule.Description, "#"+strconv.Itoa(i+1)))
 		}
 	}
 	for _, ref := range model.PresetRefs {

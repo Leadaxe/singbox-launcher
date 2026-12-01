@@ -1426,46 +1426,67 @@ func showSourceRowDeleteDialog(
 		showFolderDeleteDialog(presenter, guiState, sourceID, shortLabel, folderNodeCount)
 		return
 	}
-	// Confirm before removing — deletion drops the source (and its nodes) from
-	// the config; matches the Rules-tab delete UX.
-	dialog.ShowConfirm(
-		locale.T("Confirmation"),
-		locale.Tf("Delete \"%s\"? The source and its nodes are removed from the configuration.", shortLabel),
-		func(ok bool) {
-			if !ok {
-				return
-			}
-			m := presenter.Model()
-			if m == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
-				return
-			}
-			// Верхний узел: его имя берётся ДО выреза — после него взять негде.
-			// У контейнера (папки, подписки) имени-адреса нет, и его удаление
-			// ссылок не гасит (NODE_LINK.md §6).
-			rootNodeTag := ""
-			if sourceRowNodeOpsAllowed(m.Sources[sourceIndex].Kind) {
-				rootNodeTag = strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
-			}
-			// SPEC 122 норма 1: строка уходит ВМЕСТЕ с составом — корневой
-			// узел tailnet либо контейнер со своими tailnet-узлами; каталоги
-			// их состояния уходят следом.
-			wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[sourceIndex])
-			containerID := m.Sources[sourceIndex].ID
-			m.Sources = append(m.Sources[:sourceIndex], m.Sources[sourceIndex+1:]...)
-			// SPEC 201: группы, ссылавшиеся на контейнер целиком, теряют этого
-			// члена вместе с ним — и называются.
-			groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
-			// Ссылки на удалённый верхний узел гаснут вместе с ним (решение
-			// владельца 15.09.2026). ДО applySourceMutation: её обновление
-			// опций сбрасывает осиротевшие цели правил, и назвать их после
-			// было бы уже не по чему.
-			affected := wizardbusiness.ClearRootNodeRefs(m, rootNodeTag)
-			applySourceMutation(presenter, guiState)
-			showNodeRefsClearedDialog(guiState.Window, rootNodeTag, affected)
-			showContainerRefsClearedDialog(guiState.Window, shortLabel, groupsHit)
-		},
-		guiState.Window,
-	)
+	message := locale.Tf("Delete \"%s\"? The source and its nodes are removed from the configuration.", shortLabel)
+	// SPEC 203 (решение 02.12.2026, как в L×Box): если на группу смотрят
+	// правила, route.final или DNS, подтверждение спрашивает одну цель
+	// замены — висячая цель правила роняла бы старт.
+	switchTarget := ""
+	var switchBlock fyne.CanvasObject
+	if m := presenter.Model(); m != nil && sourceIndex >= 0 && sourceIndex < len(m.Sources) &&
+		m.Sources[sourceIndex].Kind == corestate.SourceKindAuto {
+		groupTag := strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
+		if rules, final, dns := wizardbusiness.RootNodeSingleTargets(m, groupTag); len(rules) > 0 || final || len(dns) > 0 {
+			switchBlock, switchTarget = outbounds_configurator.NewSwitchTargetBlock(
+				wizardbusiness.RootNodeReplacementTargets(m, groupTag), rules, final, dns,
+				func(v string) { switchTarget = v })
+		}
+	}
+	onConfirm := func(ok bool) {
+		if !ok {
+			return
+		}
+		m := presenter.Model()
+		if m == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
+			return
+		}
+		// Верхний узел: его имя берётся ДО выреза — после него взять негде.
+		// У контейнера (папки, подписки) имени-адреса нет, и его удаление
+		// ссылок не гасит (NODE_LINK.md §6).
+		rootNodeTag := ""
+		if sourceRowNodeOpsAllowed(m.Sources[sourceIndex].Kind) {
+			rootNodeTag = strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
+		}
+		// SPEC 122 норма 1: строка уходит ВМЕСТЕ с составом — корневой
+		// узел tailnet либо контейнер со своими tailnet-узлами; каталоги
+		// их состояния уходят следом.
+		wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[sourceIndex])
+		containerID := m.Sources[sourceIndex].ID
+		m.Sources = append(m.Sources[:sourceIndex], m.Sources[sourceIndex+1:]...)
+		// SPEC 201: группы, ссылавшиеся на контейнер целиком, теряют этого
+		// члена вместе с ним — и называются.
+		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
+		// Ссылки на удалённый верхний узел гаснут вместе с ним (решение
+		// владельца 15.09.2026). ДО applySourceMutation: её обновление
+		// опций сбрасывает осиротевшие цели правил, и назвать их после
+		// было бы уже не по чему.
+		if switchBlock != nil {
+			wizardbusiness.SwitchRootNodeSingleTargets(m, rootNodeTag, switchTarget)
+		}
+		affected := wizardbusiness.ClearRootNodeRefs(m, rootNodeTag)
+		applySourceMutation(presenter, guiState)
+		showNodeRefsClearedDialog(guiState.Window, rootNodeTag, affected)
+		showContainerRefsClearedDialog(guiState.Window, shortLabel, groupsHit)
+	}
+	if switchBlock == nil {
+		dialog.ShowConfirm(locale.T("Confirmation"), message, onConfirm, guiState.Window)
+		return
+	}
+	msg := widget.NewLabel(message)
+	msg.Wrapping = fyne.TextWrapWord
+	d := dialog.NewCustomConfirm(locale.T("Confirmation"), locale.T("Delete"), locale.T("Cancel"),
+		container.NewVBox(msg, switchBlock), onConfirm, guiState.Window)
+	d.Resize(fyne.NewSize(460, d.MinSize().Height))
+	d.Show()
 }
 
 // showFolderDeleteDialog — удаление НЕПУСТОЙ папки (SPEC 116 сценарий С7).

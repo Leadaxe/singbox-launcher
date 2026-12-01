@@ -28,41 +28,17 @@ func showDeleteDirectionDialog(parent fyne.Window, model *wizardmodels.WizardMod
 		return
 	}
 
-	line := func(text string) *widget.Label {
-		l := widget.NewLabel(text)
-		l.Wrapping = fyne.TextWrapWord
-		return l
-	}
-	header := func(text string) *widget.Label {
-		l := line(text)
-		l.TextStyle = fyne.TextStyle{Bold: true}
-		return l
-	}
-	list := func(format string, names []string) *widget.Label {
-		return line("• " + locale.Tf(format, strings.Join(names, ", ")))
-	}
-
+	line, header, list := deleteDialogLine, deleteDialogHeader, deleteDialogList
 	box := container.NewVBox(line(locale.Tf("Direction %s will be deleted.", tag)))
 	target := ""
 	if imp.Empty() {
 		box.Add(line(locale.T("Nothing refers to it.")))
 	}
 	if imp.NeedsTarget() {
-		targets := wizardbusiness.DirectionReplacementTargets(model, tag)
-		target = wizardbusiness.DefaultReplacementTarget(targets)
-		sel := widget.NewSelect(targets, func(v string) { target = v })
-		sel.SetSelected(target)
-		box.Add(container.NewBorder(nil, nil, widget.NewLabel(locale.T("Switch to")), nil, sel))
-		box.Add(header(locale.T("These will switch to the chosen target:")))
-		if len(imp.Rules) > 0 {
-			box.Add(list("Rules: %s", imp.Rules))
-		}
-		if imp.RouteFinal {
-			box.Add(line("• " + locale.T("Default route")))
-		}
-		if len(imp.DNS) > 0 {
-			box.Add(list("DNS servers: %s", imp.DNS))
-		}
+		var block fyne.CanvasObject
+		block, target = NewSwitchTargetBlock(wizardbusiness.DirectionReplacementTargets(model, tag),
+			imp.Rules, imp.RouteFinal, imp.DNS, func(v string) { target = v })
+		box.Add(block)
 	}
 	if len(imp.Detours) > 0 || len(imp.Groups) > 0 || len(imp.Directions) > 0 {
 		box.Add(header(locale.T("These lose the link:")))
@@ -85,4 +61,45 @@ func showDeleteDirectionDialog(parent fyne.Window, model *wizardmodels.WizardMod
 		}, parent)
 	d.Resize(fyne.NewSize(460, d.MinSize().Height))
 	d.Show()
+}
+
+// NewSwitchTargetBlock — выбор «Switch to» одной цели замены и перечень
+// одиночных целей, которые на неё перейдут (SPEC 203). Общий для удаления
+// Направления и группы. Возвращает блок и цель по умолчанию (vpn-1 или
+// первая); onPick узнаёт о смене выбора.
+func NewSwitchTargetBlock(targets, rules []string, final bool, dns []string, onPick func(string)) (fyne.CanvasObject, string) {
+	def := wizardbusiness.DefaultReplacementTarget(targets)
+	sel := widget.NewSelect(targets, onPick)
+	sel.SetSelected(def)
+	box := container.NewVBox(
+		container.NewBorder(nil, nil, widget.NewLabel(locale.T("Switch to")), nil, sel),
+		deleteDialogHeader(locale.T("These will switch to the chosen target:")),
+	)
+	if len(rules) > 0 {
+		box.Add(deleteDialogList("Rules: %s", rules))
+	}
+	if final {
+		box.Add(deleteDialogLine("• " + locale.T("Default route")))
+	}
+	if len(dns) > 0 {
+		box.Add(deleteDialogList("DNS servers: %s", dns))
+	}
+	return box, def
+}
+
+// Ловушка Fyne: текст без Wrapping задаёт окну min-width по длине строки.
+func deleteDialogLine(text string) *widget.Label {
+	l := widget.NewLabel(text)
+	l.Wrapping = fyne.TextWrapWord
+	return l
+}
+
+func deleteDialogHeader(text string) *widget.Label {
+	l := deleteDialogLine(text)
+	l.TextStyle = fyne.TextStyle{Bold: true}
+	return l
+}
+
+func deleteDialogList(format string, names []string) *widget.Label {
+	return deleteDialogLine("• " + locale.Tf(format, strings.Join(names, ", ")))
 }
