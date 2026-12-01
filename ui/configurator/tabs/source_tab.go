@@ -788,7 +788,21 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// «[chain: N]» — счётчик рядом с ней был лишним блоком.
 				singleNode := src.Kind != corestate.SourceKindFolder &&
 					src.Kind != corestate.SourceKindSubscription
-				if c, ok := m.SourceNodeCounts[sourceIndex]; ok && c.Total > 0 && !singleNode {
+				c, ok := m.SourceNodeCounts[sourceIndex]
+				if m.SourceNodeCounts == nil && !singleNode {
+					// Кэша ещё нет: он считается при ПЕРЕХОДЕ на вкладку, а
+					// Sources открыта первой, и перехода не случается — папка
+					// с узлами показывала «0 nodes». Состав лежит в самой
+					// записи, счёт дешёвый — берём его здесь.
+					c.Total = len(src.Nodes)
+					for i := range src.Nodes {
+						if src.Nodes[i].Enabled {
+							c.Enabled++
+						}
+					}
+					ok = c.Total > 0
+				}
+				if ok && c.Total > 0 && !singleNode {
 					if c.Enabled == c.Total {
 						label += "  " + locale.Tf("· %d nodes", c.Total)
 					} else {
