@@ -1140,9 +1140,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					wl.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, wl))
 				}
+				// Подстрока подтянута к имени: строка заголовка выше своего
+				// текста (галка, кнопки), и без подтяжки зазор выходил вдвое
+				// больше, чем в списке серверов (слово владельца 01.12.2026).
+				const sourceRowSubtitlePull = 9
 				var rowInner fyne.CanvasObject = titleRow
 				if len(lines) > 1 {
-					rowInner = container.New(tightVBox{}, lines...)
+					rowInner = container.New(tightVBox{pullFirst: sourceRowSubtitlePull}, lines...)
 				}
 
 				// Подсветка строки — половина перехода «показать источник» из
