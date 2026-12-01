@@ -514,8 +514,17 @@ func (f *groupForm) pickMember() {
 		groupBranchNodes:      locale.T("Nodes"),
 	}
 	var containerOrder []string
+	// standalone — встроенные цели шаблона (direct-out): не узлы, поэтому
+	// стоят отдельными строками под ветками, а не внутри «Nodes» (решение
+	// владельца 01.12.2026).
+	var standalone []*groupMemberCandidate
+	builtin := locale.T("built-in")
 	for i := range f.cands {
 		c := &f.cands[i]
+		if c.Kind == builtin && c.Link.Type == configtypes.LinkTypeNode && c.Link.FolderID == "" {
+			standalone = append(standalone, c)
+			continue
+		}
 		b := candBranch(c)
 		if c.Link.IsContainerLink() {
 			// Строка «все узлы» открывает ветку своего контейнера.
@@ -570,6 +579,9 @@ func (f *groupForm) pickMember() {
 					rows = append(rows, groupPickRow{cand: c})
 				}
 			}
+		}
+		for _, c := range standalone {
+			rows = append(rows, groupPickRow{cand: c})
 		}
 	}
 	rebuild()
