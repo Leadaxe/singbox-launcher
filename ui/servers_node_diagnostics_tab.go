@@ -881,29 +881,39 @@ func showGroupMember(l *widget.Label, text string) {
 	l.Show()
 }
 
-// groupStageMember — участник группы из дерева этапов ядра: selected у
-// последней стадии group (у повтора failover — вторая попытка). У вложенной
-// группы стадия стоит на внутренней — тогда цепочка «внутренняя → узел».
-// "" — стадии group нет (старое ядро, сбой до выбора).
+// groupStageMember — участник группы из дерева этапов ядра.
+//
+// Первый источник — selected у последней стадии group (у повтора failover —
+// вторая попытка). У вложенной группы стадия стоит на внутренней — тогда
+// цепочка «внутренняя → узел». У ручной группы прямо на узлах стадии group
+// нет (lx.43): тогда узел из attr inside последней стадии, что его несёт
+// (tcp_connect внутри туннеля узла). "" — ядро участника не назвало.
 func groupStageMember(stages map[uint32]services.ConnectionTestStage, tag string) string {
-	var last services.ConnectionTestStage
-	var lastID uint32
-	found := false
-	for id, st := range stages {
-		if st.Kind != "group" || st.Attrs["selected"] == "" {
-			continue
+	last := func(ok func(services.ConnectionTestStage) bool) (services.ConnectionTestStage, bool) {
+		var out services.ConnectionTestStage
+		var outID uint32
+		found := false
+		for id, st := range stages {
+			if ok(st) && (!found || id > outID) {
+				out, outID, found = st, id, true
+			}
 		}
-		if !found || id > lastID {
-			last, lastID, found = st, id, true
+		return out, found
+	}
+	if g, ok := last(func(st services.ConnectionTestStage) bool {
+		return st.Kind == "group" && st.Attrs["selected"] != ""
+	}); ok {
+		if g.Subject != "" && g.Subject != tag {
+			return g.Subject + groupChainSep + g.Attrs["selected"]
 		}
+		return g.Attrs["selected"]
 	}
-	if !found {
-		return ""
+	if in, ok := last(func(st services.ConnectionTestStage) bool {
+		return st.Attrs["inside"] != "" && st.Attrs["inside"] != tag
+	}); ok {
+		return in.Attrs["inside"]
 	}
-	if last.Subject != "" && last.Subject != tag {
-		return last.Subject + groupChainSep + last.Attrs["selected"]
-	}
-	return last.Attrs["selected"]
+	return ""
 }
 
 // groupSelectionAtStart — выбор группы перед прогоном по GetGroups:
