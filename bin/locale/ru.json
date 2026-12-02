@@ -6947,9 +6947,6 @@
   "Network quality test needs the daemon mode.": {
     "value": "Тесту качества сети нужен daemon-режим."
   },
-  "No nodes or groups to test through.": {
-    "value": "Нет узлов и групп для теста."
-  },
   "Network Quality": {
     "value": "Качество сети"
   },

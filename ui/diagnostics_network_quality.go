@@ -67,14 +67,14 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 	if !ok || !canTest {
 		return note(locale.T("Network quality test needs the daemon mode.")), stop
 	}
-	var opts []string
+	// Пустой тег — тест по правилам маршрутизации (ядро с 1.14.7-lx.44; старое
+	// ядро шло в route.final мимо правил). Первым и по умолчанию, как у STUN.
+	defaultPath := locale.T("Core: routing rules")
+	opts := []string{defaultPath}
 	if ac.APIService != nil {
 		for _, p := range ac.APIService.ProxiesListIn(target.Scope) {
 			opts = append(opts, p.Name)
 		}
-	}
-	if len(opts) == 0 {
-		return note(locale.T("No nodes or groups to test through.")), stop
 	}
 	pathSel := widget.NewSelect(opts, nil)
 	pathSel.SetSelected(opts[0])
@@ -150,7 +150,11 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 			return
 		}
 		networkQualityConfigURL = configURL
-		tag := pathSel.Selected
+		through := pathSel.Selected
+		tag := ""
+		if through != defaultPath {
+			tag = through
+		}
 		ctx, c := context.WithCancel(context.Background())
 		cancel = c
 		errL.Hide()
@@ -190,10 +194,10 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 			c()
 			fyne.Do(func() {
 				finish()
-				saved := nqSaved{ConfigURL: configURL, Path: tag, Res: res}
+				saved := nqSaved{ConfigURL: configURL, Path: through, Res: res}
 				defer func() {
 					text, level := networkQualityResultText(saved)
-					history.add(&diagHistoryEntry{At: time.Now(), Title: tag, Result: text, Level: level, Payload: saved})
+					history.add(&diagHistoryEntry{At: time.Now(), Title: through, Result: text, Level: level, Payload: saved})
 				}()
 				if stopped {
 					saved.Stopped = true
@@ -205,8 +209,8 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 				}
 				if err != nil {
 					status.Hide()
-					debuglog.WarnLog("network quality: %s: %v", tag, err)
-					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", tag, err))
+					debuglog.WarnLog("network quality: %s: %v", through, err)
+					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", through, err))
 					errL.Show()
 					saved.ErrText = errL.Text
 					return

@@ -64,11 +64,11 @@ type NetworkQualityTestSource interface {
 // ErrNetworkQualityUnsupported — ядро не знает StartNetworkQualityTest.
 var ErrNetworkQualityUnsupported = errors.New("core does not support the network quality test — update the core")
 
-// NetworkQualityTestRPC — тест через исходящий tag (обязателен).
+// NetworkQualityTestRPC — тест через исходящий tag. Пустой тег: ядро с
+// 1.14.7-lx.44 ведёт каждое соединение теста по правилам маршрутизации (RPM
+// там на 21–38 % ниже, чем с тегом узла, — установка соединения с узлом
+// попадает во время TLS); старое ядро шло в route.final мимо правил.
 func NetworkQualityTestRPC(ctx context.Context, client daemonpb.StartedServiceClient, configURL, tag string, onProgress func(NetworkQualityProgress)) (NetworkQualityProgress, error) {
-	if strings.TrimSpace(tag) == "" {
-		return NetworkQualityProgress{}, errors.New("network quality test needs a node or a group")
-	}
 	if strings.TrimSpace(configURL) == "" {
 		configURL = DefaultNetworkQualityConfigURL()
 	}

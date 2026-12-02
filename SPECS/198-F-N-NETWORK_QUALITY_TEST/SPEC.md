@@ -44,7 +44,7 @@ Idle latency       38 ms
 - Rows appear as numbers arrive; zero during the run = not measured yet, row hidden.
 - Stop cancels the stream (context); closing the window also cancels a running test.
 - Error: red label «The core could not run the network quality test through %s: %v».
-- Classic Local / no core: «Network quality test needs the daemon mode.»; machine without nodes: «No nodes or groups to test through.»
+- Classic Local / no core: «Network quality test needs the daemon mode.»; machine without nodes: «No nodes or groups to test through.» (removed with the addendum: «Core: routing rules» is always there)
 
 ## UI strings (for approval)
 
@@ -76,4 +76,12 @@ Known difference from LxBox 778 (accepted by ai PM 01.12): result rows are «Dow
 ## Out of scope
 
 - Node Info → Diagnostics section (not asked).
-- «Core: routing rules» path — after core SPEC 139 release.
+- ~~«Core: routing rules» path — after core SPEC 139 release.~~ Done, see the addendum below.
+
+## Addendum 02.12.2026: «Core: routing rules» (core 1.14.7-lx.44)
+
+- The Through list starts with «Core: routing rules», selected by default, as on the STUN tab; nodes and groups follow. The item sends an empty `outboundTag`; the RPC layer no longer refuses it.
+- Core 1.14.7-lx.44 (SPEC 139 §3.6 of the core) runs every connection of the test through the router: rules, sniffing, group selection, detours. An older core runs an empty tag on `route.final` without the rules — no version gate, as for STUN; the release notes name the core version.
+- History rows and the error text name the item («Core: routing rules»), not the empty tag.
+- RPM by rules is 21–38 % lower than through a node (the node connection setup lands in the TLS time); speed and idle latency match. Said in the release notes, not in the UI.
+- The key «No nodes or groups to test through.» is gone with its branch.
