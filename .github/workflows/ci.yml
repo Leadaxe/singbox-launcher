@@ -335,14 +335,33 @@ jobs:
           mkdir -p dist
           mv -f singbox-launcher.app dist/
 
-      - name: Build macOS .app bundle (Catalina target, Intel-only)
+      # Intel legacy build (minimum macOS 10.13): Go patched the way sing-box
+      # upstream does for its legacy-macos-10.13 core.
+      - name: Cache Go for macOS 10.13
+        id: cache-go-osx
+        uses: actions/cache@v4
+        with:
+          path: ~/go/go_osx
+          key: go_osx-${{ hashFiles('build/setup_go_for_macos1013.sh') }}
+
+      - name: Set up Go for macOS 10.13
+        if: steps.cache-go-osx.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./build/setup_go_for_macos1013.sh "$HOME/go/go_osx"
+
+      - name: Build macOS .app bundle (legacy, Intel-only, macOS 10.13+)
         shell: bash
         env:
           CGO_ENABLED: 1
           GOOS: darwin
+          GOTOOLCHAIN: local
           APP_VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          ./build/build_darwin.sh catalina
+          export GOROOT="$HOME/go/go_osx" PATH="$HOME/go/go_osx/bin:$PATH"
+          ./build/build_darwin.sh legacy
+          otool -l singbox-launcher.app/Contents/MacOS/singbox-launcher | grep -A2 LC_VERSION_MIN_MACOSX | grep -q "version 10.13"
           mkdir -p dist
           if [ -d "singbox-launcher.app" ]; then
             mv -f singbox-launcher.app dist/singbox-launcher-macos-catalina.app

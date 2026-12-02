@@ -29,13 +29,14 @@ COPY_TO_APPLICATIONS=false
 BUILD_TYPE_SET=false
 
 print_usage() {
-    echo "Usage: $0 [options] [universal|intel|arm64|catalina]"
+    echo "Usage: $0 [options] [universal|intel|arm64|legacy]"
     echo ""
     echo "Build types (default: this Mac's architecture — ${HOST_BUILD_TYPE}):"
     echo "  universal - Universal binary (arm64 + amd64), slower; use for releases"
-    echo "  intel     - amd64 only (macOS 11.0+)"
-    echo "  arm64     - Apple Silicon only (macOS 11.0+), fast on M-series Macs"
-    echo "  catalina  - amd64 only, minimum macOS 10.15"
+    echo "  intel     - amd64 only (macOS 12.0+)"
+    echo "  arm64     - Apple Silicon only (macOS 12.0+), fast on M-series Macs"
+    echo "  legacy    - amd64 only, minimum macOS 10.13 (alias: catalina); needs the"
+    echo "              patched Go from build/setup_go_for_macos1013.sh in GOROOT"
     echo ""
     echo "Options:"
     echo "  -i                                  Install/update in /Applications: if the app already"
@@ -60,12 +61,13 @@ for arg in "$@"; do
         -i)
             COPY_TO_APPLICATIONS=true
             ;;
-        universal|intel|arm64|catalina)
+        universal|intel|arm64|legacy|catalina)
             if [ "$BUILD_TYPE_SET" = true ]; then
                 echo "ERROR: build type specified more than once (already: $BUILD_TYPE)"
                 exit 1
             fi
             BUILD_TYPE="$arg"
+            [ "$BUILD_TYPE" = "catalina" ] && BUILD_TYPE="legacy"
             BUILD_TYPE_SET=true
             ;;
         *)
@@ -124,16 +126,26 @@ if [ "$BUILD_TYPE" = "universal" ]; then
         exit 1
     fi
     echo "Building universal binary for both architectures (arm64 + amd64)..."
-    MIN_MACOS_VERSION="11.0"
+    MIN_MACOS_VERSION="12.0"
 elif [ "$BUILD_TYPE" = "intel" ]; then
     echo "Building Intel-only binary (amd64)..."
-    MIN_MACOS_VERSION="11.0"
+    MIN_MACOS_VERSION="12.0"
 elif [ "$BUILD_TYPE" = "arm64" ]; then
     echo "Building Apple Silicon-only binary (arm64)..."
-    MIN_MACOS_VERSION="11.0"
+    MIN_MACOS_VERSION="12.0"
 else
-    echo "Building Intel-only Catalina binary (amd64) targeting macOS 10.15..."
-    MIN_MACOS_VERSION="10.15"
+    echo "Building Intel-only legacy binary (amd64) targeting macOS 10.13..."
+    MIN_MACOS_VERSION="10.13"
+    # Stock Go 1.26 binds crypto/x509 to SecTrustCopyCertificateChain
+    # (macOS 12+): such a binary dies at the first TLS check on older macOS.
+    # The patched toolchain (build/setup_go_for_macos1013.sh, the recipe of
+    # sing-box upstream) reverts that; refuse to build without it.
+    if grep -q "macos.SecTrustCopyCertificateChain(" "$(go env GOROOT)/src/crypto/x509/root_darwin.go" 2>/dev/null; then
+        echo "ERROR: the legacy build needs the Go toolchain patched for macOS 10.13."
+        echo "  build/setup_go_for_macos1013.sh"
+        echo "  GOROOT=\$HOME/go/go_osx PATH=\$HOME/go/go_osx/bin:\$PATH $0 legacy"
+        exit 1
+    fi
 fi
 
 # Check if full Xcode is required (Command Line Tools have incomplete SDK)
@@ -219,6 +231,9 @@ echo "Template ref: $TEMPLATE_REF"
 
 LDFLAGS="-s -w -X singbox-launcher/internal/constants.AppVersion=$VERSION -X singbox-launcher/internal/constants.RequiredTemplateRef=$TEMPLATE_REF"
 
+# Stock Go 1.26 needs macOS 12 (crypto/x509 calls SecTrustCopyCertificateChain,
+# macOS 12+), so regular builds target 12.0; older Intel Macs get the 'legacy'
+# build with the patched toolchain. History of the flags below (SPEC 081):
 # macOS 11 (Big Sur) compatibility: force the external (Xcode) linker and pass
 # the deployment target through to it. Go's internal linker hardcodes the
 # minimum macOS version to the SDK's (12.0 on a modern SDK) and ignores
@@ -227,7 +242,15 @@ LDFLAGS="-s -w -X singbox-launcher/internal/constants.AppVersion=$VERSION -X sin
 # symbol (_SecTrustCopyCertificateChain, macOS 12+) bind eagerly and the app
 # aborts before main() on Big Sur. The external linker honors the flag and
 # stamps the correct minos, restoring lazy binding. See SPEC 081.
-LDFLAGS="$LDFLAGS -linkmode=external -extldflags=-mmacosx-version-min=$MIN_MACOS_VERSION"
+EXTLDFLAGS="-mmacosx-version-min=$MIN_MACOS_VERSION"
+if [ "$BUILD_TYPE" = "legacy" ]; then
+    # Fyne links UserNotifications (macOS 10.14+). Weak linking lets the app
+    # load on 10.13: the classes resolve to nil there and Fyne's notification
+    # calls become no-ops; the launcher's own notifications go through
+    # NSUserNotificationCenter (internal/platform/notify_darwin.go).
+    EXTLDFLAGS="$EXTLDFLAGS -Wl,-weak_framework,UserNotifications"
+fi
+LDFLAGS="$LDFLAGS -linkmode=external '-extldflags=$EXTLDFLAGS'"
 
 if [ "$BUILD_TYPE" = "universal" ]; then
     echo ""
@@ -296,11 +319,9 @@ else
     file "$OUTPUT_FILENAME"
 fi
 
-# Note: For the 'catalina' build type the script runs the same amd64 build
-# but sets the minimum supported macOS version to 10.15 earlier, so the
-# produced binary and .app will target macOS 10.15 (Catalina). If you need
-# to sign or notarize the binary on Catalina, run the corresponding steps
-# on a machine with Xcode and proper certificates.
+# Note: the 'legacy' build type runs the same amd64 build with the minimum
+# macOS set to 10.13 earlier (binary minos and LSMinimumSystemVersion), the
+# patched Go toolchain and UserNotifications linked weakly.
 
 echo ""
 echo "=== Creating .app bundle ==="
@@ -386,18 +407,18 @@ echo "========================================"
 echo "  Build completed successfully!"
 if [ "$BUILD_TYPE" = "universal" ]; then
     echo "  Output: $APP_NAME (universal binary: arm64 + amd64)"
-    echo "  Minimum macOS: $MIN_MACOS_VERSION (Big Sur+)"
+    echo "  Minimum macOS: $MIN_MACOS_VERSION (Monterey+)"
     echo "  Supports: Apple Silicon and Intel Macs"
 elif [ "$BUILD_TYPE" = "arm64" ]; then
     echo "  Output: $APP_NAME (Apple Silicon-only: arm64)"
-    echo "  Minimum macOS: $MIN_MACOS_VERSION (Big Sur+)"
+    echo "  Minimum macOS: $MIN_MACOS_VERSION (Monterey+)"
     echo "  Supports: Apple Silicon Macs only"
 else
     echo "  Output: $APP_NAME (Intel-only binary: amd64)"
-    if [ "$BUILD_TYPE" = "catalina" ]; then
-        echo "  Minimum macOS: $MIN_MACOS_VERSION (Catalina+)"
+    if [ "$BUILD_TYPE" = "legacy" ]; then
+        echo "  Minimum macOS: $MIN_MACOS_VERSION (High Sierra+)"
     else
-        echo "  Minimum macOS: $MIN_MACOS_VERSION (Big Sur+)"
+        echo "  Minimum macOS: $MIN_MACOS_VERSION (Monterey+)"
     fi
     echo "  Supports: Intel Macs only"
 fi

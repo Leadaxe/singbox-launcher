@@ -550,7 +550,7 @@ func (tab *CoreDashboardTab) createVersionBlock() fyne.CanvasObject {
 			msg += locale.Tf(singboxHelpLookForText, fileName)
 		}
 		if core.LegacyMacOSCore() {
-			msg += locale.T("On macOS older than 13 the launcher installs the legacy core build: the naive protocol is not available on this macOS, and naive nodes are left out of the config.") + "\n"
+			msg += locale.T("On an Intel Mac with macOS older than 13 the launcher installs the legacy core build: the naive protocol is not available on this macOS, and naive nodes are left out of the config.") + "\n"
 		}
 		msg += locale.T(singboxHelpExtractText) +
 			locale.T("You can download with the button above, or manually from:")

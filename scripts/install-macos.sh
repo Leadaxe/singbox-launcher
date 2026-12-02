@@ -109,11 +109,13 @@ if [[ ! -w "$INSTALL_DIR" ]]; then
 fi
 
 # Detect macOS version when target is auto
+# The "catalina" asset is the Intel legacy build (minimum macOS 10.13): the
+# universal build needs macOS 12, so Intel Macs on 10.13–11 get the legacy one.
 IS_CATALINA=false
 if [[ "$TARGET" == "auto" ]]; then
   OSVER="$(sw_vers -productVersion)"
-  MAJOR_MINOR="$(echo "$OSVER" | awk -F. '{print $1"."$2}')"
-  if [[ "$MAJOR_MINOR" == "10.15" ]]; then
+  MAJOR="$(echo "$OSVER" | awk -F. '{print $1}')"
+  if [[ "$(uname -m)" == "x86_64" && "$MAJOR" -lt 12 ]]; then
     IS_CATALINA=true
   fi
 fi
@@ -134,7 +136,7 @@ else
 fi
 
 if [[ "$ASSET" == "$ASSET_CATALINA" ]]; then
-  echo "Note: Catalina build is best-effort compatibility."
+  echo "Note: the Intel legacy build (macOS 10.13+) is best-effort compatibility; the naive protocol needs macOS 13."
   echo "If the app does not start, please update macOS or use the universal build." 
 fi
 

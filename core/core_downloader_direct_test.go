@@ -158,27 +158,33 @@ func TestGhproxyIsNotAMirror(t *testing.T) {
 	}
 }
 
-// TestLocalAssetSuffixLegacyMacOS — на macOS ниже 13 ядро этого компьютера
-// берётся legacy-сборкой (без naive, minos 12), на 13+ и вне darwin — обычной.
+// TestLocalAssetSuffixLegacyMacOS — Intel на macOS ниже 13 берёт legacy-сборку
+// ядра (как апстрим: minos 10.13, без naive); Apple Silicon ниже 13 — отказ;
+// на 13+ и вне darwin — обычная сборка.
 func TestLocalAssetSuffixLegacyMacOS(t *testing.T) {
 	cases := []struct {
 		goos, goarch, osVersion, want string
+		needsNewer                    bool
 	}{
-		{"darwin", "amd64", "12.7.6", "darwin-amd64-legacy-macos-12.tar.gz"},
-		{"darwin", "arm64", "12.0", "darwin-arm64-legacy-macos-12.tar.gz"},
-		{"darwin", "amd64", "13.0", "darwin-amd64.tar.gz"},
-		{"darwin", "arm64", "26.1", "darwin-arm64.tar.gz"},
-		{"darwin", "arm64", "", "darwin-arm64.tar.gz"}, // версия не разобрана — без ложной деградации
-		{"windows", "amd64", "12.0", "windows-amd64.zip"},
+		{"darwin", "amd64", "10.13.6", "darwin-amd64-legacy-macos-10.13.tar.gz", false},
+		{"darwin", "amd64", "12.7.6", "darwin-amd64-legacy-macos-10.13.tar.gz", false},
+		{"darwin", "amd64", "13.0", "darwin-amd64.tar.gz", false},
+		{"darwin", "arm64", "12.7", "darwin-arm64.tar.gz", true},
+		{"darwin", "arm64", "26.1", "darwin-arm64.tar.gz", false},
+		{"darwin", "amd64", "", "darwin-amd64.tar.gz", false}, // версия не разобрана — без ложной деградации
+		{"windows", "amd64", "12.0", "windows-amd64.zip", false},
 	}
 	for _, c := range cases {
 		if got := localAssetSuffix(c.goos, c.goarch, c.osVersion); got != c.want {
 			t.Errorf("localAssetSuffix(%s, %s, %q) = %q, want %q", c.goos, c.goarch, c.osVersion, got, c.want)
 		}
+		if got := coreNeedsNewerMacOS(c.goos, c.goarch, c.osVersion); got != c.needsNewer {
+			t.Errorf("coreNeedsNewerMacOS(%s, %s, %q) = %v, want %v", c.goos, c.goarch, c.osVersion, got, c.needsNewer)
+		}
 	}
 	// findPlatformAsset ищет подстрокой: обычный суффикс не должен цеплять
 	// legacy-архив той же архитектуры.
-	if strings.Contains("sing-box-1.14.7-lx.46-darwin-amd64-legacy-macos-12.tar.gz", "darwin-amd64.tar.gz") {
+	if strings.Contains("sing-box-1.14.7-lx.46-darwin-amd64-legacy-macos-10.13.tar.gz", "darwin-amd64.tar.gz") {
 		t.Fatal("regular darwin suffix matches the legacy asset name")
 	}
 }

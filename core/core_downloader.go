@@ -20,6 +20,7 @@ import (
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
 
@@ -70,6 +71,11 @@ func (ac *AppController) DownloadCore(ctx context.Context, version string, progr
 
 	if version == "" {
 		version = constants.RequiredCoreVersion
+	}
+	if CoreNeedsNewerMacOS() {
+		err := errors.New(locale.T("On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer."))
+		progressChan <- DownloadProgress{Progress: 0, Message: err.Error(), Status: "error", Error: err}
+		return
 	}
 
 	// 1. Get release information
@@ -332,26 +338,37 @@ func SingboxAssetSuffix() string {
 	return localAssetSuffix(runtime.GOOS, runtime.GOARCH, platform.DeviceOSVersion())
 }
 
-// legacyMacOSCoreBelow — major macOS, ниже которой ядро — legacy-сборка
-// форка: обычные darwin-сборки с libcronet объявляют minos 13.0 (lx.45),
-// legacy — без naive, с minos 12.0.
+// legacyMacOSCoreBelow — major macOS, ниже которой обычная darwin-сборка
+// ядра не грузится (libcronet, minos 13.0 с lx.45). Intel ниже неё получает
+// legacy-сборку форка (как апстрим: minos 10.13, без naive), Apple Silicon —
+// отказ: legacy для arm64 форк не выпускает.
 const legacyMacOSCoreBelow = 13
 
-// LegacyMacOSCore — ядро этого компьютера ставится legacy-сборкой (macOS
-// ниже 13): протокола naive в нём нет, узлы naive снимает узловой гейт
-// сборки по тегу with_naive_outbound.
+// legacyMacOSCoreSuffix — ассет legacy-сборки ядра (только amd64).
+const legacyMacOSCoreSuffix = "darwin-amd64-legacy-macos-10.13.tar.gz"
+
+// LegacyMacOSCore — ядро этого компьютера ставится legacy-сборкой (Intel,
+// macOS ниже 13): протокола naive в нём нет, узлы naive снимает узловой
+// гейт сборки по тегу with_naive_outbound.
 func LegacyMacOSCore() bool {
-	return runtime.GOOS == "darwin" && macOSOlderThan(platform.DeviceOSVersion(), legacyMacOSCoreBelow)
+	return localAssetSuffix(runtime.GOOS, runtime.GOARCH, platform.DeviceOSVersion()) == legacyMacOSCoreSuffix
+}
+
+// CoreNeedsNewerMacOS — Apple Silicon на macOS ниже 13: подходящего ядра
+// нет, загрузка отказывает с понятным текстом.
+func CoreNeedsNewerMacOS() bool {
+	return coreNeedsNewerMacOS(runtime.GOOS, runtime.GOARCH, platform.DeviceOSVersion())
+}
+
+func coreNeedsNewerMacOS(goos, goarch, osVersion string) bool {
+	return goos == "darwin" && goarch == "arm64" && macOSOlderThan(osVersion, legacyMacOSCoreBelow)
 }
 
 // localAssetSuffix — чистая часть SingboxAssetSuffix: osVersion —
 // productVersion macOS ("12.7.6"); на других ОС не читается.
 func localAssetSuffix(goos, goarch, osVersion string) string {
-	if goos == "darwin" && macOSOlderThan(osVersion, legacyMacOSCoreBelow) {
-		switch goarch {
-		case "amd64", "arm64":
-			return "darwin-" + goarch + "-legacy-macos-12.tar.gz"
-		}
+	if goos == "darwin" && goarch == "amd64" && macOSOlderThan(osVersion, legacyMacOSCoreBelow) {
+		return legacyMacOSCoreSuffix
 	}
 	return SingboxAssetSuffixFor(goos, goarch)
 }
