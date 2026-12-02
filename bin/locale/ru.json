@@ -4664,6 +4664,9 @@
   "This core is too old to clear its DNS cache — update the core to 1.14.7-lx.45 or newer.": {
     "value": "Это ядро слишком старое для очистки кэша DNS — обновите ядро до 1.14.7-lx.45 или новее."
   },
+  "%s (needs macOS 13)": {
+    "value": "%s (нужна macOS 13)"
+  },
   "On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer.": {
     "value": "На Apple Silicon ядру sing-box нужна macOS 13 (Ventura) или новее."
   },

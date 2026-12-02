@@ -326,9 +326,19 @@ func (tab *CoreDashboardTab) updateVersionInfo() error {
 	go func() {
 		installedVersion, err := tab.controller.GetInstalledCoreVersion()
 		required := constants.RequiredCoreVersion
+		wrongBuild := err == nil && tab.controller.InstalledCoreUnfitForThisMacOS()
 		fyne.Do(func() {
 			tab.singboxStatusLabel.Importance = widget.MediumImportance
 			switch {
+			case wrongBuild:
+				// Intel ниже macOS 13 с обычной сборкой ядра (например, от
+				// установщика старой версии): подталкиваем к legacy-сборке.
+				tab.downloadButton.Importance = widget.HighImportance
+				tab.setSingboxState(
+					locale.Tf("%s (needs macOS 13)", installedVersion),
+					locale.Tf("Reinstall v%s", required),
+					-1,
+				)
 			case err != nil:
 				// Бинарника нет — синяя «Download vX.Y.Z», подталкиваем к
 				// первичной установке.

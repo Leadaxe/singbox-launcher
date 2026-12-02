@@ -239,12 +239,30 @@ core_installed=""
 raw_base="https://raw.githubusercontent.com/${REPO}/${VERSION}"
 core_ver="$(curl -fsSL "${raw_base}/internal/constants/constants.go" 2>/dev/null | sed -n 's/.*RequiredCoreVersion = "\([^"]*\)".*/\1/p' | head -n 1 || true)"
 arch="$(uname -m)"
+# Regular darwin cores need macOS 13 (libcronet). Below 13 an Intel Mac gets
+# the legacy core (minimum macOS 10.13, no naive) — the same asset the launcher
+# picks (core/core_downloader.go: legacyMacOSCoreSuffix); Apple Silicon gets
+# none: the fork publishes no legacy arm64 core.
+os_major="$(sw_vers -productVersion | awk -F. '{print $1}')"
+core_skip_reason=""
 case "$arch" in
-  arm64)  core_suffix="darwin-arm64" ;;
-  x86_64) core_suffix="darwin-amd64" ;;
+  arm64)
+    if [[ "$os_major" -lt 13 ]]; then
+      core_suffix=""; core_skip_reason="Apple Silicon needs macOS 13 for the core"
+    else
+      core_suffix="darwin-arm64"
+    fi ;;
+  x86_64)
+    if [[ "$os_major" -lt 13 ]]; then
+      core_suffix="darwin-amd64-legacy-macos-10.13"
+    else
+      core_suffix="darwin-amd64"
+    fi ;;
   *)      core_suffix="" ;;
 esac
-if [[ -n "$core_ver" && -n "$core_suffix" ]]; then
+if [[ -n "$core_skip_reason" ]]; then
+  echo "$core_skip_reason"
+elif [[ -n "$core_ver" && -n "$core_suffix" ]]; then
   core_url="https://github.com/Leadaxe/sing-box-lx/releases/download/v${core_ver}/sing-box-${core_ver}-${core_suffix}.tar.gz"
   echo "Downloading core sing-box ${core_ver} (${core_suffix})..."
   if curl -fL "$core_url" -o "$tmp/core.tgz" && tar -xzf "$tmp/core.tgz" -C "$tmp" 2>/dev/null; then

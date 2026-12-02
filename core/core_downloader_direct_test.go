@@ -188,3 +188,27 @@ func TestLocalAssetSuffixLegacyMacOS(t *testing.T) {
 		t.Fatal("regular darwin suffix matches the legacy asset name")
 	}
 }
+
+// TestCoreBuildUnfitForLegacyMacOS — на Intel ниже macOS 13 обычная сборка
+// ядра (с with_naive_outbound) требует переустановки legacy-сборкой; legacy
+// (без тега), неизвестные теги и macOS 13+ — нет.
+func TestCoreBuildUnfitForLegacyMacOS(t *testing.T) {
+	regular := []string{"with_gvisor", "with_naive_outbound", "with_purego"}
+	legacy := []string{"with_gvisor", "with_quic", "with_openconnect"}
+	cases := []struct {
+		name   string
+		legacy bool
+		tags   []string
+		want   bool
+	}{
+		{"regular build on old macOS", true, regular, true},
+		{"legacy build on old macOS", true, legacy, false},
+		{"tags unknown", true, nil, false},
+		{"regular build on macOS 13+", false, regular, false},
+	}
+	for _, c := range cases {
+		if got := coreBuildUnfitForLegacyMacOS(c.legacy, c.tags); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
