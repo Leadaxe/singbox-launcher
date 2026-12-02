@@ -4664,8 +4664,14 @@
   "This core is too old to clear its DNS cache — update the core to 1.14.7-lx.45 or newer.": {
     "value": "Это ядро слишком старое для очистки кэша DNS — обновите ядро до 1.14.7-lx.45 или новее."
   },
-  "The sing-box core needs macOS 13 (Ventura) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.": {
-    "value": "Ядру sing-box нужна macOS 13 (Ventura) или новее; на этой версии macOS оно не запускается. Сам лаунчер стартует, но VPN работать не будет."
+  "The sing-box core needs macOS 12 (Monterey) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.": {
+    "value": "Ядру sing-box нужна macOS 12 (Monterey) или новее; на этой версии macOS оно не запускается. Сам лаунчер стартует, но VPN работать не будет."
+  },
+  "This core build needs macOS 13 or newer. Download the core again: on macOS 12 the launcher installs the legacy build, without the naive protocol.": {
+    "value": "Этой сборке ядра нужна macOS 13 или новее. Скачайте ядро заново: на macOS 12 лаунчер ставит legacy-сборку без протокола naive."
+  },
+  "On macOS older than 13 the launcher installs the legacy core build: the naive protocol is not available on this macOS, and naive nodes are left out of the config.": {
+    "value": "На macOS ниже 13 лаунчер ставит legacy-сборку ядра: протокол naive на этой macOS недоступен, узлы naive в конфиг не попадают."
   },
   "Clear DNS cache": {
     "value": "Очистить кэш DNS"

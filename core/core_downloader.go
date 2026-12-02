@@ -204,7 +204,11 @@ func (ac *AppController) getReleaseInfo(ctx context.Context, version string) (*R
 // Note the asymmetry, which is easy to get wrong: the git tag carries a leading
 // "v" ("v1.14.0-lx.27-rc.6") but the filename does not.
 func directAssetName(version string) (string, error) {
-	return directAssetNameFor(version, runtime.GOOS, runtime.GOARCH)
+	suffix := SingboxAssetSuffix()
+	if suffix == "" {
+		return "", fmt.Errorf("directAssetName: unsupported platform: %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	return fmt.Sprintf("sing-box-%s-%s", version, suffix), nil
 }
 
 // directAssetNameFor — directAssetName for an arbitrary platform: the core of
@@ -221,7 +225,11 @@ func directAssetNameFor(version, goos, goarch string) (string, error) {
 // DirectAssetURL returns the CDN download URL for the pinned core version on
 // this platform, bypassing api.github.com entirely.
 func DirectAssetURL(version string) (string, error) {
-	return DirectAssetURLFor(version, runtime.GOOS, runtime.GOARCH)
+	name, err := directAssetName(version)
+	if err != nil {
+		return "", err
+	}
+	return releaseDownloadURL(version, name), nil
 }
 
 // DirectAssetURLFor — DirectAssetURL for an arbitrary platform.
@@ -317,10 +325,35 @@ func (ac *AppController) fetchReleaseInfo(ctx context.Context, url string) (*Rel
 	return &release, nil
 }
 
-// SingboxAssetSuffix returns the asset filename suffix for current platform (e.g. "windows-amd64.zip").
-// Used for UI hints when user downloads manually.
+// SingboxAssetSuffix returns the asset filename suffix for this computer
+// (e.g. "windows-amd64.zip"): the core the launcher itself runs. On macOS
+// older than 13 it is the legacy build (see LegacyMacOSCore).
 func SingboxAssetSuffix() string {
-	return SingboxAssetSuffixFor(runtime.GOOS, runtime.GOARCH)
+	return localAssetSuffix(runtime.GOOS, runtime.GOARCH, platform.DeviceOSVersion())
+}
+
+// legacyMacOSCoreBelow — major macOS, ниже которой ядро — legacy-сборка
+// форка: обычные darwin-сборки с libcronet объявляют minos 13.0 (lx.45),
+// legacy — без naive, с minos 12.0.
+const legacyMacOSCoreBelow = 13
+
+// LegacyMacOSCore — ядро этого компьютера ставится legacy-сборкой (macOS
+// ниже 13): протокола naive в нём нет, узлы naive снимает узловой гейт
+// сборки по тегу with_naive_outbound.
+func LegacyMacOSCore() bool {
+	return runtime.GOOS == "darwin" && macOSOlderThan(platform.DeviceOSVersion(), legacyMacOSCoreBelow)
+}
+
+// localAssetSuffix — чистая часть SingboxAssetSuffix: osVersion —
+// productVersion macOS ("12.7.6"); на других ОС не читается.
+func localAssetSuffix(goos, goarch, osVersion string) string {
+	if goos == "darwin" && macOSOlderThan(osVersion, legacyMacOSCoreBelow) {
+		switch goarch {
+		case "amd64", "arm64":
+			return "darwin-" + goarch + "-legacy-macos-12.tar.gz"
+		}
+	}
+	return SingboxAssetSuffixFor(goos, goarch)
 }
 
 // SingboxAssetSuffixFor — the release asset suffix for goos/goarch; "" when

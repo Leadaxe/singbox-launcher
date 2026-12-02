@@ -529,7 +529,12 @@ func coreOSTooOldHint(err error) string {
 	if !strings.Contains(msg, "dyld") && !strings.Contains(msg, "Library not loaded") && !strings.Contains(msg, "Symbol not found") {
 		return ""
 	}
-	return "\n\n" + locale.T("The sing-box core needs macOS 13 (Ventura) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.")
+	if !macOSOlderThan(platform.DeviceOSVersion(), 12) {
+		// macOS 12: обычная сборка ядра (minos 13) не грузится, но у форка
+		// есть legacy-сборка без naive — её ставит повторная загрузка ядра.
+		return "\n\n" + locale.T("This core build needs macOS 13 or newer. Download the core again: on macOS 12 the launcher installs the legacy build, without the naive protocol.")
+	}
+	return "\n\n" + locale.T("The sing-box core needs macOS 12 (Monterey) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.")
 }
 
 // macOSOlderThan — major версии productVersion ("12.7.6") меньше major;

@@ -157,3 +157,28 @@ func TestGhproxyIsNotAMirror(t *testing.T) {
 		t.Error("GitHubDownloadMirrors is empty: the CDN would have no fallback at all")
 	}
 }
+
+// TestLocalAssetSuffixLegacyMacOS — на macOS ниже 13 ядро этого компьютера
+// берётся legacy-сборкой (без naive, minos 12), на 13+ и вне darwin — обычной.
+func TestLocalAssetSuffixLegacyMacOS(t *testing.T) {
+	cases := []struct {
+		goos, goarch, osVersion, want string
+	}{
+		{"darwin", "amd64", "12.7.6", "darwin-amd64-legacy-macos-12.tar.gz"},
+		{"darwin", "arm64", "12.0", "darwin-arm64-legacy-macos-12.tar.gz"},
+		{"darwin", "amd64", "13.0", "darwin-amd64.tar.gz"},
+		{"darwin", "arm64", "26.1", "darwin-arm64.tar.gz"},
+		{"darwin", "arm64", "", "darwin-arm64.tar.gz"}, // версия не разобрана — без ложной деградации
+		{"windows", "amd64", "12.0", "windows-amd64.zip"},
+	}
+	for _, c := range cases {
+		if got := localAssetSuffix(c.goos, c.goarch, c.osVersion); got != c.want {
+			t.Errorf("localAssetSuffix(%s, %s, %q) = %q, want %q", c.goos, c.goarch, c.osVersion, got, c.want)
+		}
+	}
+	// findPlatformAsset ищет подстрокой: обычный суффикс не должен цеплять
+	// legacy-архив той же архитектуры.
+	if strings.Contains("sing-box-1.14.7-lx.46-darwin-amd64-legacy-macos-12.tar.gz", "darwin-amd64.tar.gz") {
+		t.Fatal("regular darwin suffix matches the legacy asset name")
+	}
+}

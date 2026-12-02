@@ -113,7 +113,7 @@
 
 ### Дистрибуция
 
-- **Кросс-платформенность** — Windows 10/11 (полностью протестировано), Windows 7 через legacy-сборку, macOS 13+ universal (Apple Silicon + Intel), Linux (сборка из исходников).
+- **Кросс-платформенность** — Windows 10/11 (полностью протестировано), Windows 7 через legacy-сборку, macOS 12+ universal (Apple Silicon + Intel; naive — на macOS 13+), Linux (сборка из исходников).
 - **Английский и русский интерфейс** — английский текст в месте вызова *и есть* ключ перевода (SPEC 111): английский живёт в коде, русский каталог — `bin/locale/ru.json`.
 - **Self-update** — pinned версия ядра (форк sing-box-lx с XHTTP + AmneziaWG, на всех платформах включая Win7/386) автоматически перекачивается при mismatch; проверка self-update лаунчера при старте с уведомлением (без тихой установки).
 
@@ -293,8 +293,8 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Контроли при�
 
 ### macOS
 
-- **Universal** (рекомендуется): Apple Silicon и Intel. Лаунчер запускается на macOS 11 (Big Sur) и новее, но ядру sing-box нужна macOS 13 (Ventura) или новее, поэтому VPN работает на macOS 13+.
-- **Intel-only legacy build**: лаунчер запускается на macOS 10.15 (Catalina), но ядру sing-box нужна macOS 13 (Ventura) или новее, поэтому на Catalina VPN не работает.
+- **Universal** (рекомендуется): Apple Silicon и Intel. VPN работает на macOS 12 (Monterey) и новее. На macOS 12 лаунчер ставит legacy-сборку ядра без протокола naive: узлы naive в конфиг не попадают. На macOS 13 (Ventura) и новее доступны все протоколы.
+- **Intel-only legacy build**: лаунчер запускается на macOS 10.15 (Catalina), но ядру sing-box нужна macOS 12 (Monterey) или новее, поэтому на Catalina и Big Sur VPN не работает.
 - **Daemon-режим** (опционально; macOS, Windows 10/11 x64 и arm64) дополнительно требует ядра, собранного с сабкомандой `lxd` (`with_lx_command`). Пин `RequiredCoreVersion` её включает (актуальное значение — в `internal/constants/constants.go`, единственный источник истины). См. [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
 - [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — форк-ядро (XHTTP + AmneziaWG), авто-загрузка через вкладку Локально.
 
