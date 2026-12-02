@@ -228,15 +228,6 @@ func buildSinglePresetRefRow(
 		}
 		pr.Enabled = on
 		presenter.MarkAsChanged()
-		// Sync inline outbound selector enable-state с preset toggle (как в
-		// legacy custom rule tile: outboundSelect.Enable/Disable в callback'е).
-		if outSel != nil {
-			if on {
-				outSel.Enable()
-			} else {
-				outSel.Disable()
-			}
-		}
 		// Единая точка для всех аftermath'ов preset toggle:
 		// DNS UI refresh + outbounds eager sync + outbounds UI + available
 		// outbounds для Rules/Final selects (см. RefreshAfterPresetToggle docstring).
@@ -253,8 +244,9 @@ func buildSinglePresetRefRow(
 	if brokenRef {
 		enableCh.Disable()
 	}
-	// Initial disable если preset выключен.
-	if outSel != nil && (brokenRef || !pr.Enabled) {
+	// Цель выключенного пресета выбирается (решение владельца 03.12.2026);
+	// гаснет только у пресета, которого нет в шаблоне.
+	if outSel != nil && brokenRef {
 		outSel.Disable()
 	}
 

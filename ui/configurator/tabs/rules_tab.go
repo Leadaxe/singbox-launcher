@@ -417,10 +417,9 @@ func buildSingleCustomRuleRow(
 	outboundSelect := createOutboundSelectorForCustomRule(
 		presenter, model, guiState, customRule, customIdx, availableOutbounds,
 	)
+	// Цель выбирается и у выключенного правила, и до загрузки наборов
+	// (решение владельца 03.12.2026): выбор не включает правило.
 	outboundWidget := outboundSelect.Widget()
-	if isSRSRule && len(srsEntries) > 0 && !services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
-		outboundSelect.Disable()
-	}
 
 	var srsButton *ttwidget.Button
 	enableRuleOnSRSSuccess := new(bool)
@@ -504,12 +503,6 @@ func createRuleEnableCheckbox(
 
 		model.CustomRules[idx].Enabled = val
 
-		if val {
-			outboundSelect.Enable()
-		} else {
-			outboundSelect.Disable()
-		}
-
 		if !guiState.UpdatingOutboundOptions {
 			presenter.MarkAsChanged()
 		}
@@ -540,9 +533,6 @@ func createOutboundSelectorForCustomRule(
 		}
 		model.CustomRules[idx].SelectedOutbound = value
 		presenter.MarkAsChanged()
-	}
-	if !customRule.Enabled {
-		sel.Disable()
 	}
 
 	return sel
