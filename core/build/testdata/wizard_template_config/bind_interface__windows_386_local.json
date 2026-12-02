@@ -141,12 +141,11 @@
     {"tag":"block-out","type":"block"}
   ],
   "route": {
-    "auto_detect_interface": false,
+    "auto_detect_interface": true,
     "default_domain_resolver": {
       "disable_optimistic_cache": true,
       "server": "direct_dns_resolver"
     },
-    "default_interface": "en9",
     "final": "proxy-out",
     "find_process": true,
     "rule_set": [

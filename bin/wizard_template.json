@@ -261,7 +261,7 @@
           "type": "bool",
           "wizard_ui": "edit",
           "title": "Auto-detect outbound interface",
-          "tooltip": "sing-box route.auto_detect_interface: detect default interface for outbound; turn off if routing is wrong with multiple uplinks. Ignored when an outbound network interface is set: the config then turns auto-detection off, otherwise the core (from 1.14.7) would ignore the chosen interface.",
+          "tooltip": "sing-box route.auto_detect_interface: detect default interface for outbound; turn off if routing is wrong with multiple uplinks. While auto-detect is on, the chosen outbound network interface is ignored (core 1.14.7+).",
           "default_value": "true"
         },
         {
@@ -269,7 +269,7 @@
           "type": "interface",
           "wizard_ui": "edit",
           "title": "Outbound network interface",
-          "tooltip": "sing-box route.default_interface: force all outbound traffic through this interface. Leave empty to follow the system default route. Set it when the machine has several uplinks (Wi-Fi plus a LAN cable) and only one of them actually reaches the internet. Setting it turns auto-detection of the outbound interface off.",
+          "tooltip": "sing-box route.default_interface: force all outbound traffic through this interface. Leave empty to follow the system default route. Set it when the machine has several uplinks (Wi-Fi plus a LAN cable) and only one of them actually reaches the internet. While auto-detect is on, the chosen interface is ignored (core 1.14.7+).",
           "default_value": ""
         },
         {
@@ -688,11 +688,11 @@
       "default_domain_resolver": {"server": "@dns_default_domain_resolver", "disable_optimistic_cache": "@dns_resolver_no_stale"},
       "rules": [],
       "final": "@route_final",
+      "auto_detect_interface": "@auto_detect_interface",
       "#if": [{"#not": "@gateway_mode"}, {"find_process": true}, {"find_process": false}],
       "#if bind_interface": [
-        {"@bind_interface": "#notEmpty"},
-        {"auto_detect_interface": false, "default_interface": "@bind_interface"},
-        {"auto_detect_interface": "@auto_detect_interface"}
+        {"#and": [{"@bind_interface": "#notEmpty"}, {"#not": "@auto_detect_interface"}]},
+        {"default_interface": "@bind_interface"}
       ]
     },
     "experimental": {
