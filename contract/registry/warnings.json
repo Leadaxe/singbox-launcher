@@ -621,7 +621,7 @@
         "Или пустите DNS-сервер через Направление."
       ],
       "desc": "Пара к rule_target_not_root для DNS-серверов (контракт 1.1.200; находка L×Box, решение AI PM 03.12.2026): detour DNS-сервера — финальный тег узла подписки или папки. Сервер выпадает из конфига (как при пропавшей цели), запись с этим кодом на каждый; хранилище не трогается. Свой код, а не rule_target_not_root: заголовок «Rule {rule}» с тегом DNS-сервера читался бы неверно.",
-      "dart": "задача LxBox 790",
+      "dart": "app/lib/services/builder/build_config.dart (ruleTargetNotRootWarning, ветка c.dns), app/lib/services/builder/post_steps/drop_dangling_rule_targets.dart (findCapturedTargets); выпадение сервера — app/lib/services/builder/post_steps/heal_detour_dropped_dns.dart (healLateDanglingDnsDetours); LxBox ca88f66e5",
       "go": "ставит core/build/dns_detour_sanitize.go:sanitizeDNSSectionWith (вызов — core/build/build.go); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
     },
     "detour_to_group": {
