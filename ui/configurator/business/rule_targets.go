@@ -110,10 +110,18 @@ func GetRuleTargetOptions(model *wizardmodels.WizardModel) []string {
 	return opts
 }
 
+// RuleTargetSystemTags — системные цели в порядке показа: прямой выход,
+// блокировка шаблона, отказ, отказ без ответа (решение владельца 03.12.2026:
+// «директ, блок и реджект — как системные»).
+var RuleTargetSystemTags = []string{wizardmodels.DefaultOutboundTag, "block-out", wizardmodels.RejectActionName, "drop"}
+
 // RuleTargetChoices — смысл опций для пикера с ветками: корневые узлы — в
 // ветке Servers с видом справа, остальное — листья верхнего уровня.
 func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice {
 	choices := map[string]DetourChoice{}
+	for _, tag := range RuleTargetSystemTags {
+		choices[tag] = DetourChoice{Label: tag, Display: tag, System: true}
+	}
 	for _, t := range RuleTargetServers(model) {
 		choices[t.Tag] = DetourChoice{Link: &corestate.NodeLink{Tag: t.Tag}, Label: t.Tag,
 			Kind: DetourKindServer, Display: t.Tag, Detail: RuleTargetDetail(t.Source)}

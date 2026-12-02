@@ -208,24 +208,66 @@ func (p *Picker) show() {
 	if cnv == nil {
 		return
 	}
-	branches := []wizardbusiness.DetourKind{wizardbusiness.DetourKindDirection,
-		wizardbusiness.DetourKindReplaceGroup, wizardbusiness.DetourKindNode,
-		wizardbusiness.DetourKindServer}
+	branches := []wizardbusiness.DetourKind{wizardbusiness.DetourKindSystem,
+		wizardbusiness.DetourKindDirection, wizardbusiness.DetourKindReplaceGroup,
+		wizardbusiness.DetourKindNode, wizardbusiness.DetourKindServer}
 	children := map[wizardbusiness.DetourKind][]string{}
 	// Опции без ветки — листья верхнего уровня в порядке опций: «без
 	// detour», а у цели правила — direct/reject/drop, Направления, пресеты.
+	//
+	// Цель правила (есть системные опции): двухуровневый список — ветви
+	// System и Directions (остальные теги без ветки) раскрыты всегда и не
+	// сворачиваются, сворачивается только Servers.
+	grouped := false
+	for _, c := range p.choices {
+		if c.System {
+			grouped = true
+			break
+		}
+	}
 	var top []string
 	for _, opt := range p.options {
 		if opt == p.none {
 			continue
 		}
-		if k := p.choices[opt].Kind; k != wizardbusiness.DetourKindNone {
-			children[k] = append(children[k], opt)
-		} else {
+		c := p.choices[opt]
+		switch {
+		case c.Kind != wizardbusiness.DetourKindNone:
+			children[c.Kind] = append(children[c.Kind], opt)
+		case grouped && c.System:
+			children[wizardbusiness.DetourKindSystem] = append(children[wizardbusiness.DetourKindSystem], opt)
+		case grouped:
+			children[wizardbusiness.DetourKindDirection] = append(children[wizardbusiness.DetourKindDirection], opt)
+		default:
 			top = append(top, opt)
 		}
 	}
+	// В двухуровневом списке системные — по фиксированному порядку.
+	if sys := children[wizardbusiness.DetourKindSystem]; len(sys) > 1 {
+		ordered := make([]string, 0, len(sys))
+		for _, t := range wizardbusiness.RuleTargetSystemTags {
+			for _, o := range sys {
+				if o == t {
+					ordered = append(ordered, o)
+				}
+			}
+		}
+		for _, o := range sys {
+			if !containsString(ordered, o) {
+				ordered = append(ordered, o)
+			}
+		}
+		children[wizardbusiness.DetourKindSystem] = ordered
+	}
+	fixed := map[wizardbusiness.DetourKind]bool{}
+	if grouped {
+		fixed[wizardbusiness.DetourKindSystem] = true
+		fixed[wizardbusiness.DetourKindDirection] = true
+	}
 	open := map[wizardbusiness.DetourKind]bool{p.choices[p.selected].Kind: true}
+	for k := range fixed {
+		open[k] = true
+	}
 
 	var rows []treeRow
 	rebuild := func() {
@@ -260,6 +302,11 @@ func (p *Picker) show() {
 			title = locale.T("Replace groups")
 		case wizardbusiness.DetourKindServer:
 			title = locale.T("Servers")
+		case wizardbusiness.DetourKindSystem:
+			title = locale.T("System")
+		}
+		if fixed[b] {
+			return title
 		}
 		return title + " (" + strconv.Itoa(len(children[b])) + ")"
 	}
@@ -293,9 +340,12 @@ func (p *Picker) show() {
 			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
 			if row.branch != wizardbusiness.DetourKindNone {
 				indent.Hide()
-				if open[row.branch] {
+				switch {
+				case fixed[row.branch]:
+					icon.SetResource(nil) // не сворачивается — без уголка
+				case open[row.branch]:
 					icon.SetResource(ChevronDown)
-				} else {
+				default:
 					icon.SetResource(ChevronRight)
 				}
 				label.TextStyle = fyne.TextStyle{Bold: true}
@@ -357,6 +407,9 @@ func (p *Picker) show() {
 		}
 		row := rows[id]
 		if row.branch != wizardbusiness.DetourKindNone {
+			if fixed[row.branch] {
+				return
+			}
 			open[row.branch] = !open[row.branch]
 			rebuild()
 			list.Refresh()
@@ -392,4 +445,13 @@ func (p *Picker) hide() {
 		p.popup.Hide()
 		p.popup = nil
 	}
+}
+
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
