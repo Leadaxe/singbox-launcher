@@ -1283,6 +1283,21 @@ override is what made the remote connection drag the Local tab onto an empty
 base URL (fixed in `fe575b6`): resolvers must ask for the scope's transport, and
 the gRPC gate must consult the remote override rather than the backend mode.
 
+**The heartbeat owns the machine's gRPC socket.** A machine's gRPC `ClientConn`
+has no keepalive of its own (the daemon's ping policy is not ours to assume), so
+a socket whose route is gone — Wi-Fi changed, router rebooted — stays "open" for
+the OS for minutes and every call on it hangs to its 25 s deadline. The machine
+heartbeat (`ui/machine_heartbeat.go`, plain HTTPS to `/admin/status`) is the one
+place that knows the truth, so it drives the channel through
+`LxdRemoteTransport.Reconnect`: on the "not answering" verdict it drops the TCP
+socket under the conn (`lxdclient.Client.DropGRPCSockets` — the client dials
+gRPC through its own tracked dialer); on the first answer after that verdict it
+resets the reconnect backoff, waits for the channel and reloads the nodes. The
+`ClientConn` object is never replaced: status streams hold it and resubscribe on
+it (`runResilientStream`). Errors of the node list never open a dialog — they go
+to the line under the list and to Diagnostics → Errors (`reportGRPCError` in
+`ui/proxy_list_panel.go`).
+
 **Scope, not the visible tab.** `APIService` holds one transport slot
 (`SetTransport` / `TransportOverride`) whose content follows the main window's
 tab: the own engine's transport on Local (`RestoreOwnTransport`), the selected

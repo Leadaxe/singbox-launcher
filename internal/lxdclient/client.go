@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -57,6 +58,59 @@ type Client struct {
 	cfg    Config
 	httpc  *http.Client
 	logKey string
+
+	// grpcSocks — живые TCP-сокеты под gRPC-соединениями клиента (см.
+	// DropGRPCSockets).
+	grpcSocks *socketSet
+}
+
+// socketSet — набор открытых сокетов, которые можно оборвать разом.
+type socketSet struct {
+	mu    sync.Mutex
+	conns map[*trackedConn]struct{}
+}
+
+func (s *socketSet) add(raw net.Conn) net.Conn {
+	tc := &trackedConn{Conn: raw, set: s}
+	s.mu.Lock()
+	if s.conns == nil {
+		s.conns = make(map[*trackedConn]struct{})
+	}
+	s.conns[tc] = struct{}{}
+	s.mu.Unlock()
+	return tc
+}
+
+// closeAll обрывает все сокеты набора и возвращает их число.
+func (s *socketSet) closeAll() int {
+	s.mu.Lock()
+	conns := make([]*trackedConn, 0, len(s.conns))
+	for tc := range s.conns {
+		conns = append(conns, tc)
+	}
+	s.mu.Unlock()
+	// Close зовём без блокировки: он сам берёт её, чтобы вычеркнуть сокет.
+	for _, tc := range conns {
+		_ = tc.Close()
+	}
+	return len(conns)
+}
+
+// trackedConn вычёркивает себя из набора при закрытии — кем бы оно ни было
+// вызвано (gRPC при штатном разрыве или closeAll).
+type trackedConn struct {
+	net.Conn
+	set  *socketSet
+	once sync.Once
+}
+
+func (c *trackedConn) Close() error {
+	c.once.Do(func() {
+		c.set.mu.Lock()
+		delete(c.set.conns, c)
+		c.set.mu.Unlock()
+	})
+	return c.Conn.Close()
 }
 
 const restTimeout = 30 * time.Second
@@ -69,9 +123,10 @@ func New(cfg Config) *Client {
 		transport.TLSClientConfig = cfg.tlsConfig()
 	}
 	return &Client{
-		cfg:    cfg,
-		httpc:  &http.Client{Timeout: restTimeout, Transport: transport},
-		logKey: cfg.LogKey,
+		cfg:       cfg,
+		httpc:     &http.Client{Timeout: restTimeout, Transport: transport},
+		logKey:    cfg.LogKey,
+		grpcSocks: &socketSet{},
 	}
 }
 
@@ -616,7 +671,39 @@ func (c *Client) DialGRPC() (*grpc.ClientConn, error) {
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(grpcMaxRecvMsgSize)),
 		grpc.WithUnaryInterceptor(c.authUnaryInterceptor()),
 		grpc.WithStreamInterceptor(c.authStreamInterceptor()),
+		grpc.WithContextDialer(c.dialGRPCSocket),
 	)
+}
+
+// grpcSocketKeepAlive — период TCP keepalive сокета под gRPC (тот же, что у
+// штатного dialer'а gRPC).
+const grpcSocketKeepAlive = 15 * time.Second
+
+// dialGRPCSocket открывает TCP-сокет под gRPC и берёт его на учёт.
+//
+// Свой dialer нужен ради DropGRPCSockets. Побочное следствие: канал
+// управления не ходит через HTTPS_PROXY из окружения — для адреса машины в
+// LAN и для loopback своего демона это и есть правильное поведение.
+func (c *Client) dialGRPCSocket(ctx context.Context, addr string) (net.Conn, error) {
+	d := net.Dialer{KeepAlive: grpcSocketKeepAlive}
+	raw, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return c.grpcSocks.add(raw), nil
+}
+
+// DropGRPCSockets обрывает TCP-сокеты под всеми gRPC-соединениями клиента и
+// возвращает их число. Сами ClientConn остаются живыми: gRPC видит разрыв
+// транспорта, завершает висящие вызовы ошибкой и набирает сокет заново.
+//
+// Зачем: сокет, чей маршрут пропал (сменился Wi-Fi, машина перезагрузилась
+// без FIN), для ядра ОС ещё долго «открыт» — keepalive хоронит его через
+// минуты, и всё это время вызовы висят до своего дедлайна. Закрыть ClientConn
+// целиком нельзя: стримы статуса держат его объект и переподписываются на
+// нём же (runResilientStream) — на закрытом они крутились бы вхолостую.
+func (c *Client) DropGRPCSockets() int {
+	return c.grpcSocks.closeAll()
 }
 
 func (c *Client) authUnaryInterceptor() grpc.UnaryClientInterceptor {

@@ -319,6 +319,82 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// --- Логика обновления и сброса ---
 
+	// grpcPath — панель говорит с ядром по gRPC: свой демон или подключённая
+	// машина lxd. У remote-конфига Clash API нет, хотя локальный бэкенд при
+	// этом может оставаться classic.
+	grpcPath := func() bool {
+		_, _, lxdConnected := GetLxdRemoteOverride()
+		return ac.BackendMode() == core.BackendDaemon || (scope == services.ScopeRemote && lxdConnected)
+	}
+
+	// reportGRPCError раскладывает ошибку gRPC-пути по строке состояния,
+	// строке под списком и журналу Diagnostics → Errors. Общий для проверки
+	// связи и загрузки списка.
+	//
+	// Диалога нет нигде: запрос к машине живёт до 25 секунд и возвращается,
+	// когда пользователь уже на другой вкладке, — окно с сырым «rpc error:
+	// code = DeadlineExceeded» вставало поверх чужого экрана и ничего ему не
+	// объясняло.
+	//
+	// lanHint считается заранее и вне UI-потока (внутри контрольный dial).
+	reportGRPCError := func(err error, lanHint string) {
+		// FailedPrecondition = канал и сопряжение живы, но ядро внутри демона
+		// не запущено. Это штатное состояние, а не сбой. Состояние связи с
+		// демоном показывает кружок у «Core Status», а строка говорит, что
+		// канал в порядке, стоит ядро.
+		//
+		// Проверка стоит ДО «❌ gRPC unavailable»: иначе крестик успевал
+		// мигнуть перед правильным текстом.
+		if strings.Contains(err.Error(), "service is not started") {
+			errorLine.Hide()
+			panel.apiStatusLabel.SetText(locale.T("✅ gRPC (daemon) · core stopped"))
+			if panel.listStatusLabel != nil {
+				panel.listStatusLabel.SetText(locale.T("The core is stopped — press Start to load the node list."))
+			}
+			return
+		}
+		// Группа машины ещё не прочитана — это не сбой, а момент до первого
+		// чтения списка; хватает строки состояния.
+		if services.IsRemoteGroupUnknown(err) {
+			if panel.listStatusLabel != nil {
+				panel.listStatusLabel.SetText(locale.T("Reading the machine's selector groups…"))
+			}
+			return
+		}
+		panel.apiStatusLabel.SetText(locale.T("❌ gRPC unavailable"))
+		// Машина недоступна по сети (роутер перезагружается, сменился Wi-Fi,
+		// кабель): показывать сырой «rpc error: code = Unavailable desc =
+		// transport: Error while dialing…» — значит пугать текстом, из
+		// которого пользователю нечего извлечь.
+		if isUnreachableErr(err) {
+			// Мгновенный EHOSTUNREACH к LAN-адресу — не про «включена ли
+			// машина»: это блокировка macOS «Локальная сеть» (NECP при
+			// сломанной подписи бандла). Общий текст здесь вредит —
+			// отправляет проверять не то.
+			msg := lanHint
+			if msg == "" {
+				msg = locale.T("The machine is not answering. Check that it is powered on and reachable on the network, then press Connect again.")
+			}
+			RecordBackgroundError(errorTopicDaemon, locale.T("Daemon"), errors.New(msg))
+			errorLine.Show(errorTopicDaemon)
+			if panel.listStatusLabel != nil {
+				// Текст про машину и Connect — только списку машины: у своего
+				// демона нет ни того, ни другого.
+				if scope == services.ScopeRemote {
+					panel.listStatusLabel.SetText(msg)
+				} else {
+					panel.listStatusLabel.SetText("Error: " + err.Error())
+				}
+			}
+			return
+		}
+		RecordBackgroundError(errorTopicDaemon, "gRPC", err) // l10n-exempt: protocol name
+		errorLine.Show(errorTopicDaemon)
+		if panel.listStatusLabel != nil {
+			panel.listStatusLabel.SetText("Error: " + err.Error())
+		}
+	}
+
 	onLoadAndRefreshProxies := func() {
 		if ac.APIService == nil {
 			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
@@ -349,18 +425,36 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			gen := CurrentGeneration()
 			transport := EffectiveProxyTransportIn(ac, scope)
 			proxies, now, err := transport.GroupProxies(group)
+			// Диагноз «no route to host» ходит в сеть — считаем до fyne.Do.
+			viaGRPC := grpcPath()
+			lanHint := ""
+			if err != nil && viaGRPC {
+				lanHint = lanDenialHint(diagnoseLanDenialFromErr(err))
+			}
 			fyne.Do(func() {
 				if gen != CurrentGeneration() {
 					// Endpoint override сменился — результат stale, drop без write в UI.
 					return
 				}
 				if err != nil {
-					ShowError(ac.UIService.MainWindow, err)
+					// Без диалога: загрузку зовут и фоновые пути (смена
+					// группы при перечитывании, возврат связи), а ответ
+					// недоступной машины приходит через 25 секунд — поверх
+					// вкладки, на которой пользователь уже занят другим.
+					// Ошибка — в строке под списком и в журнале.
+					if viaGRPC {
+						reportGRPCError(err, lanHint)
+						return
+					}
+					RecordBackgroundError(errorTopicClashAPI, "Clash API", err) // l10n-exempt: product name
+					errorLine.Show(errorTopicClashAPI)
 					if panel.listStatusLabel != nil {
 						panel.listStatusLabel.SetText("Error: " + err.Error())
 					}
 					return
 				}
+				// Список пришёл — связь есть, прежняя ошибка неактуальна.
+				errorLine.Hide()
 
 				// Preserve local ping state (Delay / Error) when refreshing from API so switching tabs does not reset button text.
 				// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
@@ -540,8 +634,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// Подключённая машина lxd — тот же gRPC-путь, хотя локальный бэкенд
 		// остаётся classic: у remote-конфига Clash API нет, и HTTP-ветка ушла
 		// бы на пустой baseURL (`unsupported protocol scheme ""`).
-		_, _, lxdConnected := GetLxdRemoteOverride()
-		if ac.BackendMode() == core.BackendDaemon || (scope == services.ScopeRemote && lxdConnected) {
+		if grpcPath() {
 			go func() {
 				_, _, err := EffectiveProxyTransportIn(ac, scope).GroupProxies(ac.APIService.SelectedClashGroupIn(scope))
 				// Диагноз «no route to host» ходит в сеть (контрольный dial с
@@ -549,54 +642,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				lanHint := lanDenialHint(diagnoseLanDenialFromErr(err))
 				fyne.Do(func() {
 					if err != nil {
-						// FailedPrecondition = канал и сопряжение живы, но
-						// ядро внутри демона не запущено. Это штатное
-						// состояние, а не сбой: диалога здесь нет — он всплывал
-						// при каждом входе на вкладку. Состояние связи с
-						// демоном показывает кружок у «Core Status», а строка
-						// говорит, что канал в порядке, стоит ядро.
-						//
-						// Проверка стоит ДО «❌ gRPC unavailable»: иначе крестик
-						// успевал мигнуть перед правильным текстом.
-						if strings.Contains(err.Error(), "service is not started") {
-							errorLine.Hide()
-							panel.apiStatusLabel.SetText(locale.T("✅ gRPC (daemon) · core stopped"))
-							if panel.listStatusLabel != nil {
-								panel.listStatusLabel.SetText(locale.T("The core is stopped — press Start to load the node list."))
-							}
-							return
-						}
-						panel.apiStatusLabel.SetText(locale.T("❌ gRPC unavailable"))
-						// Машина недоступна по сети (роутер перезагружается,
-						// сменился Wi-Fi, кабель): показывать сырой
-						// «rpc error: code = Unavailable desc = transport:
-						// Error while dialing…» — значит пугать текстом, из
-						// которого пользователю нечего извлечь.
-						if isUnreachableErr(err) {
-							// Мгновенный EHOSTUNREACH к LAN-адресу — не про
-							// «включена ли машина»: это блокировка macOS
-							// «Локальная сеть» (NECP при сломанной подписи
-							// бандла). Общий текст здесь вредит — отправляет
-							// проверять не то.
-							msg := lanHint
-							if msg == "" {
-								msg = locale.T("The machine is not answering. Check that it is powered on and reachable on the network, then press Connect again.")
-							}
-							RecordBackgroundError(errorTopicDaemon, locale.T("Daemon"), errors.New(msg))
-							errorLine.Show(errorTopicDaemon)
-							return
-						}
-						// Группа машины ещё не прочитана — это не сбой, а
-						// момент до первого чтения списка. Диалог тут пугает
-						// на ровном месте; хватает строки состояния.
-						if services.IsRemoteGroupUnknown(err) {
-							if panel.listStatusLabel != nil {
-								panel.listStatusLabel.SetText(locale.T("Reading the machine's selector groups…"))
-							}
-							return
-						}
-						RecordBackgroundError(errorTopicDaemon, "gRPC", err) // l10n-exempt: protocol name
-						errorLine.Show(errorTopicDaemon)
+						reportGRPCError(err, lanHint)
 						return
 					}
 					panel.apiStatusLabel.SetText(locale.T("✅ gRPC (daemon)"))
@@ -2293,6 +2339,13 @@ func isUnreachableErr(err error) bool {
 		"network is unreachable",
 		"context deadline exceeded",
 		"Error while dialing",
+		// Установленное соединение оборвалось: сокет со старого адреса
+		// после смены сети, перезагрузка машины, наш же сброс сокета по
+		// heartbeat (LxdRemoteTransport.Reconnect).
+		"error reading from server",
+		"connection reset by peer",
+		"can't assign requested address",
+		"use of closed network connection",
 	} {
 		if strings.Contains(msg, marker) {
 			return true
