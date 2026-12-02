@@ -257,6 +257,8 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 	}
 	corepkg.FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
 	corepkg.FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
+	// SPEC 204: снятые правила, route.final на vpn-1, выпавшие DNS-серверы.
+	corepkg.FeedBuildReportFromRouteLosses(gen, res)
 	text := string(res.ConfigJSON)
 	if !config.FinishBuildReport(gen) {
 		// Попытку обогнали, пока шла сборка: правка модели (инвалидация) или

@@ -255,56 +255,101 @@ func cloneOptions(m map[string]interface{}) map[string]interface{} {
 	return out
 }
 
+// RuleTargetMissing — правило маршрута, снятое сборкой: его цели нет в
+// собранном конфиге (контракт 1.1.194, `rule_target_missing`).
+type RuleTargetMissing struct {
+	// Rule — имя правила (имя записи inline/srs, подпись пресета); без
+	// имени — «Route rule #N», N — позиция в route.rules[] с нуля, как в L×Box.
+	Rule string
+	// Target — тег цели, как он стоял в правиле.
+	Target string
+}
+
+// DanglingRuleOptions — вход CleanDanglingOutboundsInRouteRules.
+type DanglingRuleOptions struct {
+	// Names — имена правил по позиции в route.rules[]; пустое или короче
+	// списка — правило без имени.
+	Names []string
+	// DroppedGroups — группы, которые конфиг собирался выпустить, но сборка
+	// не написала (опустели, кольцо, висячий detour). Правило на такую
+	// группу уводится на Final, как в L×Box (правило на группу, которая не
+	// собралась, — фича 565 / 033 там); прочие висячие цели снимаются.
+	DroppedGroups map[string]bool
+	// Final — route.final собранного конфига; пусто или не в finalTags —
+	// увести некуда, правило снимается.
+	Final string
+}
+
 // CleanDanglingOutboundsInRouteRules чистит rule.outbound ссылки в
 // route.rules[], которых нет в finalTags (т.е. tag отсутствует в финальном
 // config.outbounds[]).
 //
-// Сценарий: юзер сохранил кастом-rule с outbound="ru VPN 🇷🇺", потом
-// disable ru-inside preset → tag "ru VPN 🇷🇺" исчез из outbounds[]. Без
-// cleanup'а sing-box валится на unknown outbound. Cleanup либо подменяет
-// на fallback (если непустой и сам валидный), либо drop'ает rule.
+// Решение владельца 02.12.2026 («как в L×Box», задача L×Box 784): правило с
+// целью, которой нет в конфиге, СНИМАЕТСЯ — даже когда route.final есть, —
+// и на каждое снятое правило возвращается RuleTargetMissing (код реестра
+// `rule_target_missing`). Прежний увод на route.final молча менял маршрут
+// трафика, о котором пользователь не просил. Исключение то же, что у L×Box:
+// цель — группа, которую сборка собиралась выпустить, но не написала
+// (opts.DroppedGroups), — правило уводится на route.final, если тот жив.
 //
-// Параметры:
-//   - routeRaw — раскрытая route-секция (после MergeRouteSection + MergePresetsIntoRoute);
-//   - finalTags — set всех outbound-тегов которые попадут в финальный config;
-//   - fallback — обычно route.final; non-empty И ∈ finalTags → подменяется,
-//     иначе rule drop'ается.
-//
-// Возвращает (newRoute, warnings, err). routeRaw НЕ мутируется.
-// Sentinel-теги (reject/block/drop/direct/dns-out) и rules без outbound
-// (action-based) пропускаются без изменений.
+// Возвращает (newRoute, строки лога, снятые правила, err). routeRaw НЕ
+// мутируется. Sentinel-теги (reject/block/drop/direct/dns-out) и rules без
+// outbound (action-based) пропускаются без изменений.
 //
 // Skip в preview mode — caller отвечает за условие (наследие 0c3dce5 / P8:
 // ctx.Cache в preview может быть неполный, false-positive dangling).
-func CleanDanglingOutboundsInRouteRules(routeRaw json.RawMessage, finalTags map[string]bool, fallback string) (json.RawMessage, []string, error) {
+func CleanDanglingOutboundsInRouteRules(routeRaw json.RawMessage, finalTags map[string]bool, opts DanglingRuleOptions) (json.RawMessage, []string, []RuleTargetMissing, error) {
 	if len(routeRaw) == 0 {
-		return routeRaw, nil, nil
+		return routeRaw, nil, nil, nil
 	}
 	var route map[string]interface{}
 	if err := json.Unmarshal(routeRaw, &route); err != nil {
-		return nil, nil, fmt.Errorf("clean dangling outbounds: parse route: %w", err)
+		return nil, nil, nil, fmt.Errorf("clean dangling outbounds: parse route: %w", err)
 	}
 	rulesRaw, _ := route["rules"].([]interface{})
 	if len(rulesRaw) == 0 {
-		return routeRaw, nil, nil
+		return routeRaw, nil, nil, nil
 	}
 
 	var warnings []string
+	var dropped []RuleTargetMissing
 	kept := make([]interface{}, 0, len(rulesRaw))
-	for _, item := range rulesRaw {
+	for i, item := range rulesRaw {
 		m, ok := item.(map[string]interface{})
 		if !ok {
 			// Не-объект rule — пропускаем как есть (defensive).
 			kept = append(kept, item)
 			continue
 		}
-		cleaned, drop, warn := cleanDanglingOutboundRefInRule(m, finalTags, fallback)
-		if warn != "" {
-			warnings = append(warnings, warn)
+		target, dangling := danglingRuleTarget(m, finalTags)
+		if !dangling {
+			kept = append(kept, m)
+			continue
 		}
-		if !drop {
-			kept = append(kept, cleaned)
+		name := ""
+		if i < len(opts.Names) {
+			name = strings.TrimSpace(opts.Names[i])
 		}
+		if name == "" {
+			name = fmt.Sprintf("Route rule #%d", i)
+		}
+		if opts.DroppedGroups[target] && opts.Final != "" && finalTags[opts.Final] {
+			cloned := make(map[string]interface{}, len(m))
+			for k, v := range m {
+				cloned[k] = v
+			}
+			cloned["outbound"] = opts.Final
+			kept = append(kept, cloned)
+			warnings = append(warnings, fmt.Sprintf(
+				"route.rules: %s: group %q was not built → rule sent to route.final %q", name, target, opts.Final))
+			continue
+		}
+		dropped = append(dropped, RuleTargetMissing{Rule: name, Target: target})
+		warnings = append(warnings, fmt.Sprintf(
+			"route.rules: %s: target %q does not exist → rule dropped (rule_target_missing)", name, target))
+	}
+	if len(dropped) == 0 && len(warnings) == 0 {
+		return routeRaw, nil, nil, nil
 	}
 	if len(kept) > 0 {
 		route["rules"] = kept
@@ -314,48 +359,20 @@ func CleanDanglingOutboundsInRouteRules(routeRaw json.RawMessage, finalTags map[
 
 	out, err := json.MarshalIndent(route, "", "  ")
 	if err != nil {
-		return nil, warnings, fmt.Errorf("clean dangling outbounds: marshal: %w", err)
+		return nil, warnings, dropped, fmt.Errorf("clean dangling outbounds: marshal: %w", err)
 	}
-	return out, warnings, nil
+	return out, warnings, dropped, nil
 }
 
-// cleanDanglingOutboundRefInRule — per-rule cleanup. Возвращает:
-//   - (rule, false, "")            — rule keep'ается без изменений (no outbound,
-//     sentinel, или outbound ∈ finalTags)
-//   - (clonedRule, false, warning) — rule keep'ается, outbound подменён на fallback
-//   - (nil, true, warning)         — rule drop'ается (fallback пуст или сам dangling)
-//
-// Pure: не мутирует rule на месте — clone'ит когда нужно подменить outbound.
-func cleanDanglingOutboundRefInRule(rule map[string]interface{}, finalTags map[string]bool, fallback string) (map[string]interface{}, bool, string) {
-	outRaw, has := rule["outbound"]
-	if !has {
-		return rule, false, "" // action-based rule (reject/block через "action") — не трогаем
+// danglingRuleTarget — цель правила, которой нет в finalTags. Правило без
+// outbound (action-based) и sentinel-литералы (reject/block/direct/dns-out —
+// преобразуются upstream) висячими не бывают.
+func danglingRuleTarget(rule map[string]interface{}, finalTags map[string]bool) (string, bool) {
+	outStr, _ := rule["outbound"].(string)
+	if outStr == "" || outboundSentinelLiterals[outStr] || finalTags[outStr] {
+		return "", false
 	}
-	outStr, _ := outRaw.(string)
-	if outStr == "" {
-		return rule, false, ""
-	}
-	if outboundSentinelLiterals[outStr] {
-		return rule, false, "" // reject/block/direct/dns-out literal — преобразуется upstream
-	}
-	if finalTags[outStr] {
-		return rule, false, "" // valid
-	}
-
-	// Dangling. Подменяем на fallback если он сам валидный.
-	if fallback != "" && finalTags[fallback] {
-		cloned := make(map[string]interface{}, len(rule))
-		for k, v := range rule {
-			cloned[k] = v
-		}
-		cloned["outbound"] = fallback
-		return cloned, false, fmt.Sprintf(
-			"route.rules: dangling outbound %q → replaced with fallback %q",
-			outStr, fallback)
-	}
-	return nil, true, fmt.Sprintf(
-		"route.rules: dangling outbound %q → rule dropped (no valid fallback)",
-		outStr)
+	return outStr, true
 }
 
 // collectAllFinalOutboundTags — set всех outbound-тегов, которые попадут
@@ -370,7 +387,7 @@ func cleanDanglingOutboundRefInRule(rule map[string]interface{}, finalTags map[s
 //     "ru VPN 🇷🇺", etc.).
 //
 // Sentinel-теги (reject/block/drop) НЕ включены — они обрабатываются отдельно
-// в cleanDanglingOutboundRefInRule через outboundSentinelLiterals lookup.
+// в danglingRuleTarget через outboundSentinelLiterals lookup.
 func collectAllFinalOutboundTags(ctx BuildContext, cfg map[string]json.RawMessage) map[string]bool {
 	tags := make(map[string]bool, 32)
 

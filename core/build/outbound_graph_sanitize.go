@@ -288,6 +288,7 @@ type graphLosses struct {
 	excluded []SourceExclusion
 	stripped []DetourStripped
 	warnings []GraphWarning
+	route    routeLosses
 }
 
 // sanitizeEntryRefs — правила 1–3 для одной записи. Возвращает true, если

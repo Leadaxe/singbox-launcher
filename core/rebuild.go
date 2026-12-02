@@ -231,6 +231,8 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
 	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
 	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
+	// SPEC 204: снятые правила, route.final на vpn-1, выпавшие DNS-серверы.
+	FeedBuildReportFromRouteLosses(gen, res)
 	// SPEC 143: мусор в переменных шаблона и директивы новее приложения —
 	// та же попытка, конфиг собран, Save не блокируется.
 	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)

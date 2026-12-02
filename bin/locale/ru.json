@@ -7054,5 +7054,14 @@
   },
   "Direction options: %s": {
     "value": "Опции Направлений: %s"
+  },
+  "Rule \"%s\" was left out: its target \"%s\" does not exist.": {
+    "value": "Правило «%s» не вошло в конфиг: его цели «%s» не существует."
+  },
+  "Default route \"%s\" does not exist — traffic goes to vpn-1.": {
+    "value": "Маршрута по умолчанию «%s» не существует — трафик идёт в vpn-1."
+  },
+  "DNS server \"%s\" was left out: its detour \"%s\" does not exist.": {
+    "value": "DNS-сервер «%s» не вошёл в конфиг: его detour «%s» не существует."
   }
 }
