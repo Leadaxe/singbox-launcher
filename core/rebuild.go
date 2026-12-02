@@ -314,7 +314,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 					// this is fixed» стало бы прямой неправдой — config.json НЕ
 					// заменён, на диске лежит предыдущий рабочий конфиг, и
 					// Connect как раз будет работать, на нём.
-					fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr))
+					fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr)+coreOSTooOldHint(checkErr))
 			}
 		}
 		if ac.EventBus != nil {
@@ -513,4 +513,19 @@ func cleanupLegacyOutboundsCache(d paths.DataDir) {
 			debuglog.WarnLog("cleanupLegacyOutboundsCache: failed to remove %s: %v", path, remErr)
 		}
 	}
+}
+
+// coreOSTooOldHint — пояснение к отказу ядра на macOS старше 11 (issue #162):
+// ядро sing-box-lx для macOS слинковано с UniformTypeIdentifiers.framework,
+// которого до Big Sur нет, и dyld падает до проверки конфига. "" — не тот
+// случай.
+func coreOSTooOldHint(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "Library not loaded") || !strings.Contains(msg, "UniformTypeIdentifiers") {
+		return ""
+	}
+	return "\n\n" + locale.T("The sing-box core needs macOS 11 (Big Sur) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.")
 }

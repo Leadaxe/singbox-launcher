@@ -294,7 +294,7 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Контроли при�
 ### macOS
 
 - **Universal** (рекомендуется): macOS 11+ (Big Sur), поддерживает Apple Silicon и Intel.
-- **Intel-only legacy build**: macOS 10.15+ (Catalina).
+- **Intel-only legacy build**: лаунчер запускается на macOS 10.15 (Catalina), но ядру sing-box нужна macOS 11 (Big Sur) или новее, поэтому на Catalina VPN не работает.
 - **Daemon-режим** (опционально; macOS, Windows 10/11 x64 и arm64) дополнительно требует ядра, собранного с сабкомандой `lxd` (`with_lx_command`). Пин `RequiredCoreVersion` её включает (актуальное значение — в `internal/constants/constants.go`, единственный источник истины). См. [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
 - [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — форк-ядро (XHTTP + AmneziaWG), авто-загрузка через вкладку Локально.
 

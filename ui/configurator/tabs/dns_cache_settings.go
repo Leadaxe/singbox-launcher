@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/api"
+	"singbox-launcher/core"
 	"singbox-launcher/core/build"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/dialogs"
@@ -135,9 +136,25 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 // ядре после подтверждения чистит кэш вызовом Clash API POST /cache/dns/flush;
 // при остановленном ядре только сообщает, что очистка возможна при
 // работающем ядре. Файл cache.db не трогается.
+//
+// Clash API есть только у ядра classic-режима этого компьютера: в daemon-режиме
+// лаунчер вырезает clash_api из конфига, а у ядра удалённой машины его адреса
+// у мастера нет. RPC очистки кэша DNS у демона нет — там честный отказ вместо
+// «connection refused» от 127.0.0.1:9090 (issue #158).
 func showClearDNSCache(presenter *wizardpresentation.WizardPresenter) {
 	parent := presenter.DialogParent()
 	ac := presenter.Controller()
+	title := locale.T("Clear DNS cache")
+	if m := presenter.Model(); m != nil && m.Target.Normalized().IsRemote() {
+		dialogs.ShowInfo(parent, title, locale.T("Clearing the DNS cache of a remote machine's core is not supported yet. Restarting its core with «Keep DNS cache after restart» off starts with an empty cache."))
+		return
+	}
+	if ac != nil && ac.BackendMode() == core.BackendDaemon {
+		if _, _, ok := ac.DaemonClashEndpoint(); !ok {
+			dialogs.ShowInfo(parent, title, locale.T("In daemon mode the core has no Clash API, so the DNS cache cannot be cleared from here yet. Restarting the core with «Keep DNS cache after restart» off starts with an empty cache."))
+			return
+		}
+	}
 	running := ac != nil && ac.RunningState != nil && ac.RunningState.IsRunning()
 	var baseURL, token string
 	var apiEnabled bool
@@ -148,7 +165,6 @@ func showClearDNSCache(presenter *wizardpresentation.WizardPresenter) {
 			baseURL, token, apiEnabled = ac.APIService.GetClashAPIConfig()
 		}
 	}
-	title := locale.T("Clear DNS cache")
 	if !running {
 		_, msg := clearDNSCacheOutcome(false, apiEnabled, baseURL, token, nil)
 		dialogs.ShowInfo(parent, title, msg)

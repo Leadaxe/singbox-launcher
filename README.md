@@ -286,7 +286,7 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Privacy controls in Sett
 ### macOS
 
 - **Universal** (recommended): macOS 11+ (Big Sur), supports Apple Silicon and Intel.
-- **Intel-only legacy build**: macOS 10.15+ (Catalina).
+- **Intel-only legacy build**: the launcher starts on macOS 10.15 (Catalina), but the sing-box core needs macOS 11 (Big Sur) or newer, so the VPN does not run on Catalina.
 - [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — fork core (XHTTP + AmneziaWG 2.0) auto-downloaded via the Local tab.
 - **Daemon mode** (optional; macOS, Windows 10/11 x64 and arm64) additionally needs a core built with the `lxd` subcommand (`with_lx_command`). The pinned `RequiredCoreVersion` ships it (the current value lives in `internal/constants/constants.go` — the single source of truth). See [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
 
