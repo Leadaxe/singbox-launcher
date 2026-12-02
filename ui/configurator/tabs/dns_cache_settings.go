@@ -123,13 +123,6 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 	})
 	clearHint := widget.NewLabel(locale.T("Drops cached answers of the running core, including those kept after restart."))
 	clearHint.Importance = widget.LowImportance
-	// Кнопка, которая заведомо не сработает, погашена, а подпись говорит
-	// почему — как строка интерфейса при автоопределении (issue #158).
-	if reason := dnsCacheClearUnavailable(presenter); reason != "" {
-		clearBtn.Disable()
-		clearHint.SetText(reason)
-		clearHint.Wrapping = fyne.TextWrapWord
-	}
 
 	return container.NewVBox(
 		capRow,
@@ -152,10 +145,15 @@ func showClearDNSCache(presenter *wizardpresentation.WizardPresenter) {
 	parent := presenter.DialogParent()
 	ac := presenter.Controller()
 	title := locale.T("Clear DNS cache")
-	// Режим движка мог смениться после сборки вкладки — проверка и здесь.
-	if reason := dnsCacheClearUnavailable(presenter); reason != "" {
-		dialogs.ShowInfo(parent, title, reason)
+	if m := presenter.Model(); m != nil && m.Target.Normalized().IsRemote() {
+		dialogs.ShowInfo(parent, title, locale.T("Clearing the DNS cache of a remote machine's core is not supported yet. Restarting its core with «Keep DNS cache after restart» off starts with an empty cache."))
 		return
+	}
+	if ac != nil && ac.BackendMode() == core.BackendDaemon {
+		if _, _, ok := ac.DaemonClashEndpoint(); !ok {
+			dialogs.ShowInfo(parent, title, locale.T("In daemon mode the core has no Clash API, so the DNS cache cannot be cleared from here yet. Restarting the core with «Keep DNS cache after restart» off starts with an empty cache."))
+			return
+		}
 	}
 	running := ac != nil && ac.RunningState != nil && ac.RunningState.IsRunning()
 	var baseURL, token string
@@ -205,21 +203,4 @@ func clearDNSCacheOutcome(running, apiEnabled bool, baseURL, token string, flush
 		return false, locale.Tf("Could not clear DNS cache: %s", err.Error())
 	}
 	return true, locale.T("DNS cache cleared.")
-}
-
-// dnsCacheClearUnavailable — почему очистить кэш DNS отсюда нельзя; "" —
-// можно. Clash API есть только у ядра classic-режима этого компьютера: в
-// daemon-режиме лаунчер вырезает clash_api из конфига, адреса API ядра
-// удалённой машины у мастера нет, а RPC очистки у демона нет (issue #158).
-func dnsCacheClearUnavailable(presenter *wizardpresentation.WizardPresenter) string {
-	if m := presenter.Model(); m != nil && m.Target.Normalized().IsRemote() {
-		return locale.T("Clearing the DNS cache of a remote machine's core is not supported yet. Restarting its core with «Keep DNS cache after restart» off starts with an empty cache.")
-	}
-	ac := presenter.Controller()
-	if ac != nil && ac.BackendMode() == core.BackendDaemon {
-		if _, _, ok := ac.DaemonClashEndpoint(); !ok {
-			return locale.T("In daemon mode the core has no Clash API, so the DNS cache cannot be cleared from here yet. Restarting the core with «Keep DNS cache after restart» off starts with an empty cache.")
-		}
-	}
-	return ""
 }
