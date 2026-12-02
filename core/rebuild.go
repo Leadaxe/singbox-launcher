@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -515,17 +517,28 @@ func cleanupLegacyOutboundsCache(d paths.DataDir) {
 	}
 }
 
-// coreOSTooOldHint — пояснение к отказу ядра на macOS старше 11 (issue #162):
-// ядро sing-box-lx для macOS слинковано с UniformTypeIdentifiers.framework,
-// которого до Big Sur нет, и dyld падает до проверки конфига. "" — не тот
-// случай.
+// coreOSTooOldHint — пояснение к отказу ядра на macOS старше 13 (issue #162):
+// ядро sing-box-lx для macOS собрано под 13.0 (libcronet), и на старой
+// системе dyld падает до проверки конфига (нет фреймворка или символа). ""
+// — не тот случай.
 func coreOSTooOldHint(err error) string {
-	if err == nil {
+	if err == nil || runtime.GOOS != "darwin" || !macOSOlderThan(platform.DeviceOSVersion(), 13) {
 		return ""
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "Library not loaded") || !strings.Contains(msg, "UniformTypeIdentifiers") {
+	if !strings.Contains(msg, "dyld") && !strings.Contains(msg, "Library not loaded") && !strings.Contains(msg, "Symbol not found") {
 		return ""
 	}
-	return "\n\n" + locale.T("The sing-box core needs macOS 11 (Big Sur) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.")
+	return "\n\n" + locale.T("The sing-box core needs macOS 13 (Ventura) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.")
+}
+
+// macOSOlderThan — major версии productVersion ("12.7.6") меньше major;
+// неразобранная версия — false (без ложной тревоги).
+func macOSOlderThan(version string, major int) bool {
+	head := version
+	if i := strings.IndexByte(head, '.'); i >= 0 {
+		head = head[:i]
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(head))
+	return err == nil && n < major
 }

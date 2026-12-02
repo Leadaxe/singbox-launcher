@@ -105,7 +105,7 @@ Four layers that together define the product:
 
 ### Distribution
 
-- **Cross-platform** — Windows 10/11 (fully tested), Windows 7 via legacy build, macOS 11+ universal (Apple Silicon + Intel), Linux (build from source).
+- **Cross-platform** — Windows 10/11 (fully tested), Windows 7 via legacy build, macOS 13+ universal (Apple Silicon + Intel), Linux (build from source).
 - **English and Russian UI** — the English text at the call site *is* the translation key (SPEC 111), so English lives in the code and `bin/locale/ru.json` carries the Russian catalogue.
 - **Self-update** — pinned sing-box version auto-downloaded on mismatch; launcher self-update check at startup with notification (no silent installation).
 
@@ -285,8 +285,8 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Privacy controls in Sett
 
 ### macOS
 
-- **Universal** (recommended): macOS 11+ (Big Sur), supports Apple Silicon and Intel.
-- **Intel-only legacy build**: the launcher starts on macOS 10.15 (Catalina), but the sing-box core needs macOS 11 (Big Sur) or newer, so the VPN does not run on Catalina.
+- **Universal** (recommended): Apple Silicon and Intel. The launcher starts on macOS 11 (Big Sur) and newer, but the sing-box core needs macOS 13 (Ventura) or newer, so the VPN runs on macOS 13+.
+- **Intel-only legacy build**: the launcher starts on macOS 10.15 (Catalina), but the sing-box core needs macOS 13 (Ventura) or newer, so the VPN does not run on Catalina.
 - [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — fork core (XHTTP + AmneziaWG 2.0) auto-downloaded via the Local tab.
 - **Daemon mode** (optional; macOS, Windows 10/11 x64 and arm64) additionally needs a core built with the `lxd` subcommand (`with_lx_command`). The pinned `RequiredCoreVersion` ships it (the current value lives in `internal/constants/constants.go` — the single source of truth). See [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
 

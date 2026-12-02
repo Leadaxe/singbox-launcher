@@ -4661,8 +4661,8 @@
   "In daemon mode the core has no Clash API, so the DNS cache cannot be cleared from here yet. Restarting the core with «Keep DNS cache after restart» off starts with an empty cache.": {
     "value": "В daemon-режиме у ядра нет Clash API, поэтому очистить кэш DNS отсюда пока нельзя. Если перезапустить ядро с выключенным «Keep DNS cache after restart», оно стартует с пустым кэшем."
   },
-  "The sing-box core needs macOS 11 (Big Sur) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.": {
-    "value": "Ядру sing-box нужна macOS 11 (Big Sur) или новее; на этой версии macOS оно не запускается. Сам лаунчер стартует, но VPN работать не будет."
+  "The sing-box core needs macOS 13 (Ventura) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.": {
+    "value": "Ядру sing-box нужна macOS 13 (Ventura) или новее; на этой версии macOS оно не запускается. Сам лаунчер стартует, но VPN работать не будет."
   },
   "Clear DNS cache": {
     "value": "Очистить кэш DNS"
