@@ -43,6 +43,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`detour_with_tls_fragment`](#detour_with_tls_fragment) · `info` — {tag}: TLS fragmentation removed for the hop
 - [`dialer_proxy_unusable`](#dialer_proxy_unusable) · `error` — Preceding proxy {target} is unusable
 - [`direction_filter_matched_nothing`](#direction_filter_matched_nothing) · `warning` — Direction {direction}: filter matched no nodes
+- [`dns_detour_not_root`](#dns_detour_not_root) · `warning` — DNS server {server} dropped: detour {target} is a subscription node
 - [`duplicates_collapsed`](#duplicates_collapsed) · `info` — Repeats of this server in the subscription: {count}
 - [`ech_ignored`](#ech_ignored) · `info` — ECH from the link removed
 - [`field_conflict`](#field_conflict) · `warning` — Field {path} removed: conflicts with {with}
@@ -728,6 +729,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **Why it happens:** The filter no longer matches the node names — typically the provider renamed its servers, or the filter was written for another subscription.
 - **What you can do:**
   - Check the node filter of the direction against the current node names.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="dns_detour_not_root"></a>
+### dns_detour_not_root
+
+**severity:** `warning` · **params:** `server`, `target`
+
+**DNS server {server} dropped: detour {target} is a subscription node**
+
+- **What happened:** DNS server {server} goes through {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the server was left out of the config; DNS rules that used it now reject their queries. The server stays in your settings.
+- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or the detour came from a backup.
+- **What you can do:**
+  - Rename your server so its tag is unique and pick it as the DNS server's detour again.
+  - Or route the DNS server through a Direction.
 
 **Where it comes from:**
 

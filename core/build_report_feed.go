@@ -431,15 +431,19 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 	// подписки под запретом»): правило и сервер сняты из конфига.
 	for _, d := range res.TargetsNotRoot {
 		reason := locale.Tf("Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
+		code, params := "rule_target_not_root", map[string]string{"rule": d.Rule, "target": d.Target}
 		if d.DNS {
+			// Свой код: заголовок rule_target_not_root называет правило
+			// (контракт 1.1.200).
 			reason = locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
+			code, params = "dns_detour_not_root", map[string]string{"server": d.Rule, "target": d.Target}
 		}
-		debuglog.WarnLog("build report: %s (rule_target_not_root)", reason)
+		debuglog.WarnLog("build report: %s (%s)", reason, code)
 		entries = append(entries, config.BuildReportEntry{
 			Kind:   config.BuildReportEmitDegraded,
 			Reason: reason,
-			Code:   "rule_target_not_root",
-			Params: map[string]string{"rule": d.Rule, "target": d.Target},
+			Code:   code,
+			Params: params,
 		})
 	}
 	config.AddBuildReportEntries(gen, entries)

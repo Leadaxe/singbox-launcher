@@ -596,9 +596,33 @@
         "Переименуйте свой сервер, чтобы тег был уникальным, и выберите его в правиле заново.",
         "Или направьте правило в Направление."
       ],
-      "desc": "SPEC 205 лаунчера / задача L×Box 790 (контракт 1.1.198; решение владельца 03.12.2026 «вообще узлы подписки под запретом»). Цель правила маршрута (route.rules[].outbound) или detour DNS-сервера — финальный тег узла подписки или папки, а не Направления и не корневого узла. Пикер такие цели не предлагает, поэтому это перехват тега (источник выше выпустил узел с тем же тегом, корневой сервер получил суффикс коллизии) или импорт. Обе стороны: правило снимается из конфига, DNS-сервер с таким detour выпадает — как при пропавшей цели (rule_target_missing); запись с этим кодом на каждое; у DNS-сервера в {rule} — его тег. Хранилище не трогается. Резервирования тегов нет.",
+      "desc": "SPEC 205 лаунчера / задача L×Box 790 (контракт 1.1.198; решение владельца 03.12.2026 «вообще узлы подписки под запретом»). Цель правила маршрута (route.rules[].outbound) — финальный тег узла подписки или папки, а не Направления и не корневого узла (detour DNS-сервера — свой код dns_detour_not_root с 1.1.200). Пикер такие цели не предлагает, поэтому это перехват тега (источник выше выпустил узел с тем же тегом, корневой сервер получил суффикс коллизии) или импорт. Обе стороны: правило снимается из конфига — как при пропавшей цели (rule_target_missing); запись с этим кодом на каждое. Хранилище не трогается. Резервирования тегов нет.",
       "dart": "app/lib/services/builder/build_config.dart (ruleTargetNotRootWarning), app/lib/services/builder/post_steps/drop_dangling_rule_targets.dart (findCapturedTargets); задача LxBox 790, bd542ee83",
       "go": "ставит core/build/target_not_root.go:dropRouteTargetsNotRoot (правила) и core/build/dns_detour_sanitize.go:sanitizeDNSSectionWith (DNS-серверы; вызовы — core/build/build.go); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
+    },
+    "dns_detour_not_root": {
+      "severity": "warning",
+      "params": [
+        "server",
+        "target"
+      ],
+      "title_en": "DNS server {server} dropped: detour {target} is a subscription node",
+      "title_ru": "DNS-сервер {server} снят: detour {target} — узел подписки",
+      "text_en": "DNS server {server} goes through {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the server was left out of the config; DNS rules that used it now reject their queries. The server stays in your settings.",
+      "text_ru": "DNS-сервер {server} идёт через {target}, а в этом конфиге это узел подписки или папки, а не Направление и не ваш собственный сервер. Такой тег при обновлении подписки может перейти к другому узлу, поэтому сервер не вошёл в конфиг; DNS-правила, которые на него ссылались, теперь отклоняют запросы. В настройках сервер остался.",
+      "cause_en": "A source above your server released a node with the same tag, so your server got a numbered tag; or the detour came from a backup.",
+      "cause_ru": "Источник выше вашего сервера выпустил узел с тем же тегом, и сервер получил тег с номером; либо detour пришёл из бэкапа.",
+      "fix_en": [
+        "Rename your server so its tag is unique and pick it as the DNS server's detour again.",
+        "Or route the DNS server through a Direction."
+      ],
+      "fix_ru": [
+        "Переименуйте свой сервер, чтобы тег был уникальным, и выберите его в detour DNS-сервера заново.",
+        "Или пустите DNS-сервер через Направление."
+      ],
+      "desc": "Пара к rule_target_not_root для DNS-серверов (контракт 1.1.200; находка L×Box, решение AI PM 03.12.2026): detour DNS-сервера — финальный тег узла подписки или папки. Сервер выпадает из конфига (как при пропавшей цели), запись с этим кодом на каждый; хранилище не трогается. Свой код, а не rule_target_not_root: заголовок «Rule {rule}» с тегом DNS-сервера читался бы неверно.",
+      "dart": "задача LxBox 790",
+      "go": "ставит core/build/dns_detour_sanitize.go:sanitizeDNSSectionWith (вызов — core/build/build.go); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
     },
     "detour_to_group": {
       "severity": "error",
