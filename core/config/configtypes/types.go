@@ -1144,13 +1144,45 @@ const SchemeTailscale = "tailscale"
 // канал» для проверок. В UI его нет, создаётся только debug API (SPEC 190).
 const SchemeImpair = "impair"
 
-// ProtocolDisplay — подпись протокола узла для показа: у impair — «☠ impair»
-// (решение владельца 26.11, как в LxBox), чтобы тестовый канал сразу
-// отличался от настоящих узлов. Тег узла не меняется никогда; остальные
-// протоколы показываются как есть.
+// protocolDisplayNames — принятое написание протоколов (решение владельца
+// 03.12.2026: «как протоколы — OpenConnect, MASQUE»). Неизвестный тип
+// показывается как есть.
+var protocolDisplayNames = map[string]string{
+	"anytls":         "AnyTLS",
+	"http":           "HTTP",
+	"hysteria":       "Hysteria",
+	"hysteria2":      "Hysteria2",
+	"masque":         "MASQUE",
+	"naive":          "Naive",
+	"openconnect":    "OpenConnect",
+	"openvpn":        "OpenVPN",
+	"openvpn-client": "OpenVPN",
+	"shadowsocks":    "Shadowsocks",
+	"shadowtls":      "ShadowTLS",
+	"socks":          "SOCKS",
+	"ssh":            "SSH",
+	"tailscale":      "Tailscale",
+	"trojan":         "Trojan",
+	"trusttunnel":    "TrustTunnel",
+	"tuic":           "TUIC",
+	"vless":          "VLESS",
+	"vmess":          "VMess",
+	"wireguard":      "WireGuard",
+	"awg":            "AmneziaWG",
+	"amneziawg":      "AmneziaWG",
+}
+
+// ProtocolDisplay — подпись протокола узла для показа: принятое написание
+// (VLESS, OpenConnect, MASQUE…); у impair — «☠ impair» (решение владельца
+// 26.11, как в LxBox), чтобы тестовый канал сразу отличался от настоящих
+// узлов. Тег узла не меняется никогда.
 func ProtocolDisplay(typ string) string {
-	if strings.EqualFold(strings.TrimSpace(typ), SchemeImpair) {
+	t := strings.ToLower(strings.TrimSpace(typ))
+	if t == SchemeImpair {
 		return "☠ " + SchemeImpair
+	}
+	if name, ok := protocolDisplayNames[t]; ok {
+		return name
 	}
 	return typ
 }
