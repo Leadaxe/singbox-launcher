@@ -94,8 +94,9 @@ func TestBuildKeepsRootNodeRuleAndDNSTargets(t *testing.T) {
 
 // SPEC 205 / L×Box 790: перехват тега. Правило и DNS-сервер выбрали корневой
 // сервер «NL», потом подписка выше выпустила свой узел «NL», и сервер ушёл в
-// «NL-2». Тег «NL» в конфиге есть — правило и сервер остаются, но сборка
-// предупреждает `rule_target_not_root`: трафик ушёл бы на чужой узел.
+// «NL-2». «Узлы подписки под запретом» (владелец 03.12.2026): правило на
+// «NL» в конфиг не попадает, DNS-сервер с detour «NL» выпадает, обе записи —
+// `rule_target_not_root`; правило на «NL-2» (корневой сервер) остаётся.
 func TestBuildWarnsWhenRuleTargetIsCapturedBySubscriptionNode(t *testing.T) {
 	td := &template.TemplateData{
 		RawConfig: json.RawMessage(`{}`),
@@ -136,7 +137,8 @@ func TestBuildWarnsWhenRuleTargetIsCapturedBySubscriptionNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildConfig: %v", err)
 	}
-	want := []TargetNotRoot{{Rule: "Work", Target: "NL"}, {Rule: "work_dns", Target: "NL", DNS: true}}
+	// Секция dns собирается первой (SPEC 129 Н10) — её запись идёт раньше.
+	want := []TargetNotRoot{{Rule: "work_dns", Target: "NL", DNS: true}, {Rule: "Work", Target: "NL"}}
 	if len(res.TargetsNotRoot) != len(want) {
 		t.Fatalf("TargetsNotRoot = %+v, want %+v", res.TargetsNotRoot, want)
 	}
@@ -145,10 +147,13 @@ func TestBuildWarnsWhenRuleTargetIsCapturedBySubscriptionNode(t *testing.T) {
 			t.Errorf("TargetsNotRoot[%d] = %+v, want %+v", i, res.TargetsNotRoot[i], want[i])
 		}
 	}
-	if len(res.RuleTargetsMissing) != 0 {
-		t.Errorf("captured target must not drop the rule: %+v", res.RuleTargetsMissing)
+	if len(res.RuleTargetsMissing) != 0 || len(res.DNSDetoursMissing) != 0 {
+		t.Errorf("captured target is not «missing»: rules %+v, dns %+v", res.RuleTargetsMissing, res.DNSDetoursMissing)
 	}
 	var cfg struct {
+		DNS struct {
+			Servers []map[string]interface{} `json:"servers"`
+		} `json:"dns"`
 		Route struct {
 			Rules []map[string]interface{} `json:"rules"`
 		} `json:"route"`
@@ -156,13 +161,16 @@ func TestBuildWarnsWhenRuleTargetIsCapturedBySubscriptionNode(t *testing.T) {
 	if err := json.Unmarshal(res.ConfigJSON, &cfg); err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	kept := 0
+	var targets []interface{}
 	for _, rr := range cfg.Route.Rules {
-		if rr["outbound"] == "NL" || rr["outbound"] == "NL-2" {
-			kept++
-		}
+		targets = append(targets, rr["outbound"])
 	}
-	if kept != 2 {
-		t.Errorf("both rules must stay, got %+v", cfg.Route.Rules)
+	if len(targets) != 1 || targets[0] != "NL-2" {
+		t.Errorf("only the rule to the root server NL-2 must stay, got %+v", cfg.Route.Rules)
+	}
+	for _, srv := range cfg.DNS.Servers {
+		if srv["tag"] == "work_dns" {
+			t.Errorf("DNS server through a subscription node must be dropped: %+v", srv)
+		}
 	}
 }

@@ -5678,11 +5678,11 @@
   "Nodes": {
     "value": "Узлы"
   },
-  "Rule \"%s\" goes to \"%s\", a node of a subscription or folder: its tag can move to another node on update.": {
-    "value": "Правило «%s» ведёт в «%s» — узел подписки или папки: при обновлении его тег может перейти к другому узлу."
+  "Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.": {
+    "value": "Правило «%s» снято: его цель «%s» — узел подписки или папки."
   },
-  "DNS server \"%s\" goes through \"%s\", a node of a subscription or folder: its tag can move to another node on update.": {
-    "value": "DNS-сервер «%s» идёт через «%s» — узел подписки или папки: при обновлении его тег может перейти к другому узлу."
+  "DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.": {
+    "value": "DNS-сервер «%s» снят: его detour «%s» — узел подписки или папки."
   },
   "Servers": {
     "value": "Серверы"

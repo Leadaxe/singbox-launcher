@@ -427,12 +427,12 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			Reason: locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" does not exist.", d.Server, d.Detour),
 		})
 	}
-	// SPEC 205: цель — узел подписки или папки, а не корневой узел. Правило
-	// и сервер остаются, запись предупреждает о перехвате тега.
+	// SPEC 205: цель — узел подписки или папки, а не корневой узел («узлы
+	// подписки под запретом»): правило и сервер сняты из конфига.
 	for _, d := range res.TargetsNotRoot {
-		reason := locale.Tf("Rule \"%s\" goes to \"%s\", a node of a subscription or folder: its tag can move to another node on update.", d.Rule, d.Target)
+		reason := locale.Tf("Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
 		if d.DNS {
-			reason = locale.Tf("DNS server \"%s\" goes through \"%s\", a node of a subscription or folder: its tag can move to another node on update.", d.Rule, d.Target)
+			reason = locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
 		}
 		debuglog.WarnLog("build report: %s (rule_target_not_root)", reason)
 		entries = append(entries, config.BuildReportEntry{

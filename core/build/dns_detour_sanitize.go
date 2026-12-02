@@ -88,6 +88,13 @@ func SanitizeDNSDetours(dnsRaw json.RawMessage, finalTags map[string]bool) json.
 // переписывать её ради несделанной правки нельзя — это меняло бы порядок
 // ключей на ровном месте.
 func sanitizeDNSSection(dnsRaw json.RawMessage, finalTags map[string]bool, defaultResolver string) (json.RawMessage, *dnsFailClosed) {
+	return sanitizeDNSSectionWith(dnsRaw, finalTags, nil, defaultResolver)
+}
+
+// sanitizeDNSSectionWith — то же, плюс forbidden: detour на такой тег тоже
+// выбрасывает сервер, хотя тег в конфиге есть, — узел подписки или папки
+// (SPEC 205, «узлы подписки под запретом»; rule_target_not_root).
+func sanitizeDNSSectionWith(dnsRaw json.RawMessage, finalTags, forbidden map[string]bool, defaultResolver string) (json.RawMessage, *dnsFailClosed) {
 	if len(dnsRaw) == 0 || len(finalTags) == 0 {
 		return dnsRaw, nil
 	}
@@ -124,7 +131,7 @@ func sanitizeDNSSection(dnsRaw json.RawMessage, finalTags map[string]bool, defau
 			continue
 		}
 
-		if detour, ok := servers[i]["detour"].(string); ok && detour != "" && !finalTags[detour] {
+		if detour, ok := servers[i]["detour"].(string); ok && detour != "" && (!finalTags[detour] || forbidden[detour]) {
 			debuglog.WarnLog("build: DNS server %q routes through %q, which is missing from the final config — "+
 				"the server is dropped (fail-closed: resolving it directly would bypass the chosen route); "+
 				"rules aimed at it now reject their queries", tag, detour)
