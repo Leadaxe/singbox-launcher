@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/api"
 	"singbox-launcher/core"
 	"singbox-launcher/core/build"
+	"singbox-launcher/core/services"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
@@ -132,61 +133,75 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 	)
 }
 
-// showClearDNSCache — кнопка «Clear DNS cache» (SPEC 147): при работающем
-// ядре после подтверждения чистит кэш вызовом Clash API POST /cache/dns/flush;
-// при остановленном ядре только сообщает, что очистка возможна при
-// работающем ядре. Файл cache.db не трогается.
-//
-// Clash API есть только у ядра classic-режима этого компьютера: в daemon-режиме
-// лаунчер вырезает clash_api из конфига, а у ядра удалённой машины его адреса
-// у мастера нет. RPC очистки кэша DNS у демона нет — там честный отказ вместо
-// «connection refused» от 127.0.0.1:9090 (issue #158).
+// showClearDNSCache — кнопка «Clear DNS cache» (SPEC 147, issue #158): после
+// подтверждения сбрасывает кэш DNS работающего ядра, включая cache.db.
+// Путь выбирается по цели визарда: ядро удалённой машины и своё ядро в
+// daemon-режиме чистятся gRPC ClearDNSCache демона (ядро lx.45+), своё ядро
+// classic-режима — Clash API POST /cache/dns/flush.
 func showClearDNSCache(presenter *wizardpresentation.WizardPresenter) {
 	parent := presenter.DialogParent()
 	ac := presenter.Controller()
 	title := locale.T("Clear DNS cache")
-	if m := presenter.Model(); m != nil && m.Target.Normalized().IsRemote() {
-		dialogs.ShowInfo(parent, title, locale.T("Clearing the DNS cache of a remote machine's core is not supported yet. Restarting its core with «Keep DNS cache after restart» off starts with an empty cache."))
-		return
+	confirm := func(clear func() (bool, string)) {
+		dialogs.ShowConfirm(parent, locale.T("Clear DNS cache?"),
+			locale.T("Cached DNS answers are dropped, including those kept in cache.db. The connection stays up."),
+			func(ok bool) {
+				if !ok {
+					return
+				}
+				go func() {
+					done, msg := clear()
+					fyne.Do(func() {
+						if done {
+							dialogs.ShowInfo(parent, title, msg)
+						} else {
+							dialogs.ShowErrorText(parent, title, msg)
+						}
+					})
+				}()
+			})
 	}
-	if ac != nil && ac.BackendMode() == core.BackendDaemon {
-		if _, _, ok := ac.DaemonClashEndpoint(); !ok {
-			dialogs.ShowInfo(parent, title, locale.T("In daemon mode the core has no Clash API, so the DNS cache cannot be cleared from here yet. Restarting the core with «Keep DNS cache after restart» off starts with an empty cache."))
+	viaRPC := func(t core.CoreTarget) func() (bool, string) {
+		return func() (bool, string) {
+			if err := ac.ClearDNSCache(t); err != nil {
+				return false, locale.Tf("Could not clear DNS cache: %s", err.Error())
+			}
+			return true, locale.T("DNS cache cleared.")
+		}
+	}
+
+	if m := presenter.Model(); m != nil && m.Target.Normalized().IsRemote() {
+		t := core.CoreTarget{Scope: services.ScopeRemote, MachineID: presenter.ConfigMachineID()}
+		if ac == nil || !ac.DNSCacheRPCAvailable(t) {
+			dialogs.ShowInfo(parent, title, locale.T("Connect to the machine to clear its core's DNS cache."))
 			return
 		}
+		confirm(viaRPC(t))
+		return
 	}
 	running := ac != nil && ac.RunningState != nil && ac.RunningState.IsRunning()
+	local := core.CoreTarget{Scope: services.ScopeLocal}
+	if ac != nil && ac.DNSCacheRPCAvailable(local) {
+		if !running {
+			dialogs.ShowInfo(parent, title, locale.T("DNS cache can be cleared only while the core is running."))
+			return
+		}
+		confirm(viaRPC(local))
+		return
+	}
 	var baseURL, token string
 	var apiEnabled bool
-	if ac != nil {
-		if b, t, ok := ac.DaemonClashEndpoint(); ok {
-			baseURL, token, apiEnabled = b, t, true
-		} else if ac.APIService != nil {
-			baseURL, token, apiEnabled = ac.APIService.GetClashAPIConfig()
-		}
+	if ac != nil && ac.APIService != nil {
+		baseURL, token, apiEnabled = ac.APIService.GetClashAPIConfig()
 	}
 	if !running {
 		_, msg := clearDNSCacheOutcome(false, apiEnabled, baseURL, token, nil)
 		dialogs.ShowInfo(parent, title, msg)
 		return
 	}
-	dialogs.ShowConfirm(parent, locale.T("Clear DNS cache?"),
-		locale.T("Cached DNS answers are dropped, including those kept in cache.db. The connection stays up."),
-		func(ok bool) {
-			if !ok {
-				return
-			}
-			go func() {
-				done, msg := clearDNSCacheOutcome(true, apiEnabled, baseURL, token, api.FlushDNSCache)
-				fyne.Do(func() {
-					if done {
-						dialogs.ShowInfo(parent, title, msg)
-					} else {
-						dialogs.ShowErrorText(parent, title, msg)
-					}
-				})
-			}()
-		})
+	confirm(func() (bool, string) {
+		return clearDNSCacheOutcome(true, apiEnabled, baseURL, token, api.FlushDNSCache)
+	})
 }
 
 // clearDNSCacheOutcome — логика кнопки очистки кэша DNS без интерфейса:

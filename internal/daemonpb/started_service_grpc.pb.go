@@ -78,6 +78,7 @@ const (
 	StartedService_SetImpair_FullMethodName                      = "/daemon.StartedService/SetImpair"
 	StartedService_ScheduleImpair_FullMethodName                 = "/daemon.StartedService/ScheduleImpair"
 	StartedService_GetImpairStatus_FullMethodName                = "/daemon.StartedService/GetImpairStatus"
+	StartedService_ClearDNSCache_FullMethodName                  = "/daemon.StartedService/ClearDNSCache"
 )
 
 // StartedServiceClient is the client API for StartedService service.
@@ -153,6 +154,9 @@ type StartedServiceClient interface {
 	SetImpair(ctx context.Context, in *SetImpairRequest, opts ...grpc.CallOption) (*ImpairStatus, error)
 	ScheduleImpair(ctx context.Context, in *ScheduleImpairRequest, opts ...grpc.CallOption) (*ImpairStatus, error)
 	GetImpairStatus(ctx context.Context, in *ImpairStatusRequest, opts ...grpc.CallOption) (*ImpairStatus, error)
+	// Clears the DNS cache of the running instance, as Clash API
+	// /cache/dns/flush does (SPEC 172).
+	ClearDNSCache(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
 type startedServiceClient struct {
@@ -973,6 +977,16 @@ func (c *startedServiceClient) GetImpairStatus(ctx context.Context, in *ImpairSt
 	return out, nil
 }
 
+func (c *startedServiceClient) ClearDNSCache(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, StartedService_ClearDNSCache_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StartedServiceServer is the server API for StartedService service.
 // All implementations must embed UnimplementedStartedServiceServer
 // for forward compatibility.
@@ -1046,6 +1060,9 @@ type StartedServiceServer interface {
 	SetImpair(context.Context, *SetImpairRequest) (*ImpairStatus, error)
 	ScheduleImpair(context.Context, *ScheduleImpairRequest) (*ImpairStatus, error)
 	GetImpairStatus(context.Context, *ImpairStatusRequest) (*ImpairStatus, error)
+	// Clears the DNS cache of the running instance, as Clash API
+	// /cache/dns/flush does (SPEC 172).
+	ClearDNSCache(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
 	mustEmbedUnimplementedStartedServiceServer()
 }
 
@@ -1306,6 +1323,10 @@ func (UnimplementedStartedServiceServer) ScheduleImpair(context.Context, *Schedu
 
 func (UnimplementedStartedServiceServer) GetImpairStatus(context.Context, *ImpairStatusRequest) (*ImpairStatus, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetImpairStatus not implemented")
+}
+
+func (UnimplementedStartedServiceServer) ClearDNSCache(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClearDNSCache not implemented")
 }
 func (UnimplementedStartedServiceServer) mustEmbedUnimplementedStartedServiceServer() {}
 func (UnimplementedStartedServiceServer) testEmbeddedByValue()                        {}
@@ -2296,6 +2317,24 @@ func _StartedService_GetImpairStatus_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StartedService_ClearDNSCache_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).ClearDNSCache(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_ClearDNSCache_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).ClearDNSCache(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // StartedService_ServiceDesc is the grpc.ServiceDesc for StartedService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2466,6 +2505,10 @@ var StartedService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetImpairStatus",
 			Handler:    _StartedService_GetImpairStatus_Handler,
+		},
+		{
+			MethodName: "ClearDNSCache",
+			Handler:    _StartedService_ClearDNSCache_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

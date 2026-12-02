@@ -4655,11 +4655,14 @@
   "From %d to %d": {
     "value": "От %d до %d"
   },
-  "Clearing the DNS cache of a remote machine's core is not supported yet. Restarting its core with «Keep DNS cache after restart» off starts with an empty cache.": {
-    "value": "Очистка кэша DNS ядра удалённой машины пока не поддерживается. Если перезапустить её ядро с выключенным «Keep DNS cache after restart», оно стартует с пустым кэшем."
+  "Connect to the machine to clear its core's DNS cache.": {
+    "value": "Чтобы очистить кэш DNS ядра машины, подключитесь к ней."
   },
-  "In daemon mode the core has no Clash API, so the DNS cache cannot be cleared from here yet. Restarting the core with «Keep DNS cache after restart» off starts with an empty cache.": {
-    "value": "В daemon-режиме у ядра нет Clash API, поэтому очистить кэш DNS отсюда пока нельзя. Если перезапустить ядро с выключенным «Keep DNS cache after restart», оно стартует с пустым кэшем."
+  "The core of this target has no daemon API.": {
+    "value": "У ядра этой цели нет API демона."
+  },
+  "This core is too old to clear its DNS cache — update the core to 1.14.7-lx.45 or newer.": {
+    "value": "Это ядро слишком старое для очистки кэша DNS — обновите ядро до 1.14.7-lx.45 или новее."
   },
   "The sing-box core needs macOS 13 (Ventura) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.": {
     "value": "Ядру sing-box нужна macOS 13 (Ventura) или новее; на этой версии macOS оно не запускается. Сам лаунчер стартует, но VPN работать не будет."

@@ -79,6 +79,15 @@
    cleared only while the core is running.» без подтверждения. Файл
    `cache.db` лаунчер не удаляет.
 
+Дополнение 02.12.2026 (issue #158, ядро 1.14.7-lx.45): в daemon-режиме и у
+ядра удалённой машины Clash API нет, поэтому кнопка зовёт gRPC
+`StartedService.ClearDNSCache` демона (`core/dns_cache.go`,
+`AppController.ClearDNSCache`). Путь выбирается по цели визарда: удалённая
+машина → её транспорт (не подключена — сообщение «Connect to the machine…»);
+своё ядро с gRPC-бэкендом → RPC с теми же условиями пункта 3; classic —
+Clash API по пунктам 1–3. Ядро без метода (`Unimplemented`, до lx.45) —
+сообщение с просьбой обновить ядро. Действие то же, что у `flushDNS`.
+
 Что делает ядро (`sing-box-lx`): `experimental/clashapi/cache.go`
 `flushDNS` → `DNSRouter.ClearCache` (`dns/router.go`) →
 `Client.ClearCache` (`dns/client.go`): чистит кэш в памяти и, если задан
