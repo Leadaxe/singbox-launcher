@@ -597,7 +597,7 @@
         "Или направьте правило в Направление."
       ],
       "desc": "SPEC 205 лаунчера / задача L×Box 790 (контракт 1.1.198; решение владельца 03.12.2026 «вообще узлы подписки под запретом»). Цель правила маршрута (route.rules[].outbound) или detour DNS-сервера — финальный тег узла подписки или папки, а не Направления и не корневого узла. Пикер такие цели не предлагает, поэтому это перехват тега (источник выше выпустил узел с тем же тегом, корневой сервер получил суффикс коллизии) или импорт. Обе стороны: правило снимается из конфига, DNS-сервер с таким detour выпадает — как при пропавшей цели (rule_target_missing); запись с этим кодом на каждое; у DNS-сервера в {rule} — его тег. Хранилище не трогается. Резервирования тегов нет.",
-      "dart": "задача LxBox 790",
+      "dart": "app/lib/services/builder/build_config.dart (ruleTargetNotRootWarning), app/lib/services/builder/post_steps/drop_dangling_rule_targets.dart (findCapturedTargets); задача LxBox 790, bd542ee83",
       "go": "ставит core/build/target_not_root.go:dropRouteTargetsNotRoot (правила) и core/build/dns_detour_sanitize.go:sanitizeDNSSectionWith (DNS-серверы; вызовы — core/build/build.go); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
     },
     "detour_to_group": {
