@@ -13,6 +13,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -130,7 +131,7 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 }
 
 // RuleTargetDetail — вид цели: протокол сервера, «Tailscale», «chain · N»
-// или «<значок режима> auto · N» (значки — как в списке серверов).
+// или «<значок> <режим> · N» у группы (как в списке серверов).
 func RuleTargetDetail(s *wizardmodels.Source) string {
 	if s == nil {
 		return ""
@@ -139,15 +140,17 @@ func RuleTargetDetail(s *wizardmodels.Source) string {
 	case corestate.SourceKindChain:
 		return "chain · " + strconv.Itoa(len(s.Hops)) // l10n-exempt: kind word, as in the Servers list
 	case corestate.SourceKindAuto:
+		// Вид группы — её режим, а не общее «auto» (решение владельца
+		// 03.12.2026): значок и подпись — как в списке серверов.
 		n := 0
-		icon := "\U0001F590" // selector
+		icon, mode := "\U0001F590", "selector" // l10n-exempt: group type, as in the Servers list
 		if s.Group != nil {
 			n = len(s.Group.Members)
 			if s.Group.GroupType != "selector" {
-				icon = autoModeIcon(s.Group.Strategy.Mode)
+				icon, mode = autoModeIconLabel(s.Group.Strategy.Mode)
 			}
 		}
-		return icon + " auto · " + strconv.Itoa(n) // l10n-exempt: kind word
+		return icon + " " + mode + " · " + strconv.Itoa(n)
 	case corestate.SourceKindServer:
 		var body map[string]interface{}
 		if len(s.Body) == 0 || json.Unmarshal(s.Body, &body) != nil {
@@ -169,10 +172,10 @@ func configtypesProtocolDisplay(typ string) string {
 	return configtypes.ProtocolDisplay(typ)
 }
 
-// autoModeIcon — значок режима авто-группы по имени из состояния; те же, что
-// у группы в списке серверов и в Sources (groupRowSubtitle): «держать» —
-// fastest с tolerance:false.
-func autoModeIcon(mode string) string {
+// autoModeIconLabel — значок и подпись режима авто-группы по имени из
+// состояния; те же, что у группы в списке серверов и в Sources
+// (groupRowSubtitle): «держать» — fastest с tolerance:false.
+func autoModeIconLabel(mode string) (icon, label string) {
 	raw := strings.TrimSpace(mode)
 	var tolerance interface{}
 	if raw == "hold" {
@@ -180,11 +183,13 @@ func autoModeIcon(mode string) string {
 	}
 	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
 	case configtypes.GroupModeKindBalancer:
-		return "\U0001F6A6"
+		return "\U0001F6A6", locale.T("balancer")
 	case configtypes.GroupModeKindHold:
-		return "\U0001F4CC"
+		return "\U0001F4CC", locale.T("hold")
 	case configtypes.GroupModeKindOrdered:
-		return "\U0001F53B"
+		return "\U0001F53B", locale.T("failover")
+	case configtypes.GroupModeKindFastest:
+		return "\U0001F6A9", locale.T("fastest")
 	}
-	return "\U0001F6A9"
+	return "\U0001F6A9", raw
 }

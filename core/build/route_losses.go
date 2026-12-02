@@ -41,6 +41,8 @@ type routeLosses struct {
 	finalMissing  string
 	dnsDetours    []DNSDetourMissing
 	droppedGroups []string
+	// notRoot — правила с целью-узлом подписки или папки (SPEC 205).
+	notRoot []TargetNotRoot
 }
 
 func (r *routeLosses) noteRules(list []RuleTargetMissing) {

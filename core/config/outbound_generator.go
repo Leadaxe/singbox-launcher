@@ -164,6 +164,8 @@ type OutboundGenerationResult struct {
 type NodeOrigin struct {
 	SourceID    string
 	SourceLabel string
+	// Container — узел подписки или папки, а не корневой (SPEC 205).
+	Container bool
 }
 
 // SourceExclusion — один исключённый источник и почему.
@@ -1205,6 +1207,7 @@ func GenerateOutboundsFromParserConfig(
 		nodeOrigins[node.Tag] = NodeOrigin{
 			SourceID:    strings.TrimSpace(ps.ID),
 			SourceLabel: sourceDisplayName(ps, node.SourceIndex),
+			Container:   ps.Canonical != nil && ps.Canonical.IsContainer,
 		}
 	}
 

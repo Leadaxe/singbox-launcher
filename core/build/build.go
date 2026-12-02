@@ -160,6 +160,11 @@ type Result struct {
 	// конфиге (контракт 1.1.194, `rule_target_missing`; как в L×Box).
 	RuleTargetsMissing []RuleTargetMissing
 
+	// TargetsNotRoot — правила и DNS-серверы, чья цель — узел подписки или
+	// папки, а не корневой узел: перехват тега или импорт (SPEC 205). Не
+	// снимаются, только предупреждение `rule_target_not_root`.
+	TargetsNotRoot []TargetNotRoot
+
 	// RouteFinalMissing — route.final указывал на тег, которого нет в
 	// конфиге, и переведён на vpn-1; пусто — замены не было.
 	RouteFinalMissing string
@@ -260,6 +265,7 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 	b.WriteString("\n}\n")
 
 	res.ConfigJSON = []byte(b.String())
+	res.TargetsNotRoot = append(losses.route.notRoot, dnsTargetsNotRoot(res.ConfigJSON, containerNodeTags(ctx.Cache))...)
 	return res, nil
 }
 
@@ -588,6 +594,10 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// Висячие ссылки маршрута (как в L×Box, задача 784; решение
 		// владельца 02.12.2026). Skip в preview (finalOutboundTags=nil) —
 		// наследие 0c3dce5 / P8, cache может быть неполный.
+		if ctx.routeLosses != nil {
+			ctx.routeLosses.notRoot = append(ctx.routeLosses.notRoot,
+				routeTargetsNotRoot(merged, ruleNames, containerNodeTags(ctx.Cache))...)
+		}
 		if !ctx.ForPreview && len(finalOutboundTags) > 0 {
 			merged = healRouteFinal(merged, finalOutboundTags, ctx.routeLosses)
 			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, finalOutboundTags, DanglingRuleOptions{

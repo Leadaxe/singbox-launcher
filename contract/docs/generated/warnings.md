@@ -92,6 +92,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`replace_group_empty`](#replace_group_empty) · `warning` — Swap group {tag} is not built
 - [`replace_tag_conflict`](#replace_tag_conflict) · `error` — Swap group {tag}: the tag is already declared
 - [`rule_target_missing`](#rule_target_missing) · `warning` — Rule {rule} dropped: target {target} not found
+- [`rule_target_not_root`](#rule_target_not_root) · `warning` — Rule {rule} targets a subscription node {target}
 - [`scheme_unsupported`](#scheme_unsupported) · `error` — Link: scheme {scheme} is not supported
 - [`service_record_ignored`](#service_record_ignored) · `info` — Subscription: service record {scheme} skipped
 - [`source_detour_cycle`](#source_detour_cycle) · `error` — Node {tag} excluded: hops form a loop
@@ -1683,6 +1684,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **Why it happens:** The target was deleted, switched off or renamed after the rule was set up, or it came from a backup or preset that does not have it.
 - **What you can do:**
   - Open the rule and pick another target.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="rule_target_not_root"></a>
+### rule_target_not_root
+
+**severity:** `warning` · **params:** `rule`, `target`
+
+**Rule {rule} targets a subscription node {target}**
+
+- **What happened:** {rule} goes to {target}, which in this config is a node of a subscription or folder, not a server of your own. Such a tag can move to another node when the subscription updates, and the traffic would quietly follow it. The rule was kept.
+- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or the target came from a backup.
+- **What you can do:**
+  - Rename your server so its tag is unique and pick it in the rule again.
+  - Or point the rule at a Direction.
 
 **Where it comes from:**
 

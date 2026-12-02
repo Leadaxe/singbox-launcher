@@ -576,6 +576,30 @@
       "dart": "задача LxBox 784 (develop 7818b52bb, 771910fa4)",
       "go": "ставит core/build/preset_outbounds.go:CleanDanglingOutboundsInRouteRules (вызов — core/build/build.go:buildSection); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
     },
+    "rule_target_not_root": {
+      "severity": "warning",
+      "params": [
+        "rule",
+        "target"
+      ],
+      "title_en": "Rule {rule} targets a subscription node {target}",
+      "title_ru": "Цель правила {rule} — узел подписки {target}",
+      "text_en": "{rule} goes to {target}, which in this config is a node of a subscription or folder, not a server of your own. Such a tag can move to another node when the subscription updates, and the traffic would quietly follow it. The rule was kept.",
+      "text_ru": "{rule} ведёт в {target}, а в этом конфиге это узел подписки или папки, а не ваш собственный сервер. Такой тег при обновлении подписки может перейти к другому узлу, и трафик молча уйдёт за ним. Правило оставлено.",
+      "cause_en": "A source above your server released a node with the same tag, so your server got a numbered tag; or the target came from a backup.",
+      "cause_ru": "Источник выше вашего сервера выпустил узел с тем же тегом, и сервер получил тег с номером; либо цель пришла из бэкапа.",
+      "fix_en": [
+        "Rename your server so its tag is unique and pick it in the rule again.",
+        "Or point the rule at a Direction."
+      ],
+      "fix_ru": [
+        "Переименуйте свой сервер, чтобы тег был уникальным, и выберите его в правиле заново.",
+        "Или направьте правило в Направление."
+      ],
+      "desc": "SPEC 205 лаунчера / задача L×Box 790 (контракт 1.1.198, решение AI PM 03.12.2026). Цель правила маршрута (route.rules[].outbound) или detour DNS-сервера — финальный тег узла подписки или папки, а не Направления и не корневого узла. Пикер такие цели не предлагает, поэтому это перехват тега (источник выше выпустил узел с тем же тегом, корневой сервер получил суффикс коллизии) или импорт. Правило и сервер НЕ снимаются (тег в конфиге есть), запись с этим кодом на каждое; у DNS-сервера в {rule} — его тег. Резервирования тегов нет.",
+      "dart": "задача LxBox 790",
+      "go": "ставит core/build/target_not_root.go (routeTargetsNotRoot, dnsTargetsNotRoot; вызов — core/build/build.go); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
+    },
     "detour_to_group": {
       "severity": "error",
       "params": [

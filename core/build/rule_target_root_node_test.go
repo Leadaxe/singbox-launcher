@@ -91,3 +91,78 @@ func TestBuildKeepsRootNodeRuleAndDNSTargets(t *testing.T) {
 		t.Errorf("DNS detours = %+v, want via_server→my-vless, via_group→my-auto", detours)
 	}
 }
+
+// SPEC 205 / L×Box 790: перехват тега. Правило и DNS-сервер выбрали корневой
+// сервер «NL», потом подписка выше выпустила свой узел «NL», и сервер ушёл в
+// «NL-2». Тег «NL» в конфиге есть — правило и сервер остаются, но сборка
+// предупреждает `rule_target_not_root`: трафик ушёл бы на чужой узел.
+func TestBuildWarnsWhenRuleTargetIsCapturedBySubscriptionNode(t *testing.T) {
+	td := &template.TemplateData{
+		RawConfig: json.RawMessage(`{}`),
+		Config: map[string]json.RawMessage{
+			"outbounds": json.RawMessage(`[{"tag":"direct-out","type":"direct"},{"tag":"vpn-1","type":"selector","outbounds":["direct-out"]}]`),
+			"dns":       json.RawMessage(`{"servers":[]}`),
+			"route":     json.RawMessage(`{"rules":[],"final":"vpn-1"}`),
+		},
+		ConfigOrder: []string{"outbounds", "dns", "route"},
+	}
+	cache := &ParsedCache{
+		Outbounds: []json.RawMessage{
+			json.RawMessage(`{"tag":"NL","type":"vless","server":"198.51.100.7","server_port":443,"uuid":"00000000-0000-0000-0000-000000000001"}`),
+			json.RawMessage(`{"tag":"NL-2","type":"vless","server":"203.0.113.9","server_port":443,"uuid":"00000000-0000-0000-0000-000000000002"}`),
+		},
+		NodeOrigins: map[string]NodeOrigin{
+			"NL":   {SourceID: "sub", SourceLabel: "Provider", Container: true},
+			"NL-2": {SourceID: "mine", SourceLabel: "NL"},
+		},
+	}
+	r := state.NewInlineRule("Work", map[string]interface{}{"domain_suffix": []interface{}{"corp.example"}}, "NL")
+	r.Enabled = true
+	ok := state.NewInlineRule("Mine", map[string]interface{}{"domain_suffix": []interface{}{"mine.example"}}, "NL-2")
+	ok.Enabled = true
+
+	res, err := BuildConfig(BuildContext{
+		Template: td,
+		Cache:    cache,
+		Preset: PresetMergeContext{
+			Rules: []state.Rule{r, ok},
+			DNS: state.DNSOptions{Servers: []state.DNSServer{
+				{Kind: state.DNSServerKindUser, Tag: "work_dns", Enabled: true, Body: map[string]interface{}{
+					"tag": "work_dns", "type": "udp", "server": "1.1.1.1", "detour": "NL",
+				}},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("BuildConfig: %v", err)
+	}
+	want := []TargetNotRoot{{Rule: "Work", Target: "NL"}, {Rule: "work_dns", Target: "NL", DNS: true}}
+	if len(res.TargetsNotRoot) != len(want) {
+		t.Fatalf("TargetsNotRoot = %+v, want %+v", res.TargetsNotRoot, want)
+	}
+	for i := range want {
+		if res.TargetsNotRoot[i] != want[i] {
+			t.Errorf("TargetsNotRoot[%d] = %+v, want %+v", i, res.TargetsNotRoot[i], want[i])
+		}
+	}
+	if len(res.RuleTargetsMissing) != 0 {
+		t.Errorf("captured target must not drop the rule: %+v", res.RuleTargetsMissing)
+	}
+	var cfg struct {
+		Route struct {
+			Rules []map[string]interface{} `json:"rules"`
+		} `json:"route"`
+	}
+	if err := json.Unmarshal(res.ConfigJSON, &cfg); err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	kept := 0
+	for _, rr := range cfg.Route.Rules {
+		if rr["outbound"] == "NL" || rr["outbound"] == "NL-2" {
+			kept++
+		}
+	}
+	if kept != 2 {
+		t.Errorf("both rules must stay, got %+v", cfg.Route.Rules)
+	}
+}
