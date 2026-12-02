@@ -1017,7 +1017,17 @@
         {
           "#if": ["@sniff_enabled", {"network": ["tcp", "udp"], "action": "sniff", "timeout": "@sniff_timeout"}]
         },
-        {"#if": ["@hijack_dns_enabled", {"type": "logical", "mode": "or", "rules": [{"protocol": "dns"}, {"port": 53}], "action": "hijack-dns"}]},
+        {
+          "#if": [
+            "@hijack_dns_enabled",
+            {
+              "type": "logical",
+              "mode": "or",
+              "rules": [{"protocol": "dns"}, {"port": 53}],
+              "action": "hijack-dns"
+            }
+          ]
+        },
         {
           "#if": [
             "@resolve_enabled",
