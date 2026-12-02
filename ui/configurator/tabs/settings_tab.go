@@ -22,6 +22,7 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -902,8 +903,11 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 		var picks []string
 		if typ == "outbound" {
+			// Цели — как у правила, с корневыми узлами в ветке Servers
+			// (SPEC 205): переменные выходов шаблонных DNS-серверов и
+			// пресетов маршрута.
 			picks = wizardbusiness.EnsureDefaultAvailableOutbounds(
-				wizardbusiness.GetAvailableOutbounds(model))
+				wizardbusiness.GetRuleTargetOptions(model))
 		} else {
 			picks = wizardbusiness.DNSEnabledTagOptions(model)
 		}
@@ -915,6 +919,22 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		// иначе выбор молча слетит на первый пункт при открытии вкладки.
 		if disp != "" && !enumListContains(picks, disp) {
 			picks = append([]string{disp}, picks...)
+		}
+		if typ == "outbound" {
+			pick := treepick.New(nil, "")
+			pick.SetOptions(picks, disp, wizardbusiness.RuleTargetChoices(model))
+			pick.OnChanged = func(picked string) {
+				changed := store.set(name, picked)
+				if changed {
+					presenter.MarkAsChanged()
+				}
+				store.afterChange(name, changed, true)
+			}
+			row := container.NewBorder(nil, nil, titleLab, resetBtn, pick.Widget())
+			setVarFieldToolTip(toolTip, titleLab)
+			applySettingsRowDisabled(rowEnabled, resetBtn, pick)
+			bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, pick)
+			return row
 		}
 		sel := widget.NewSelect(picks, func(picked string) {
 			changed := store.set(name, picked)

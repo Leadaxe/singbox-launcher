@@ -124,8 +124,11 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 	p.cancelOutboundOptionsDebounce()
 
 	options := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(p.model))
-	optionsMap := make(map[string]bool, len(options))
-	for _, opt := range options {
+	// Цели правил шире списка route.final: корневые узлы (SPEC 205).
+	ruleOptions := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(p.model))
+	ruleChoices := wizardbusiness.RuleTargetChoices(p.model)
+	optionsMap := make(map[string]bool, len(ruleOptions))
+	for _, opt := range ruleOptions {
 		optionsMap[opt] = true
 	}
 
@@ -138,7 +141,7 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 		}
 		candidate := ruleState.Rule.DefaultOutbound
 		if candidate == "" || !optionsMap[candidate] {
-			candidate = options[0]
+			candidate = ruleOptions[0]
 		}
 		ruleState.SelectedOutbound = candidate
 	}
@@ -157,11 +160,19 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 				continue
 			}
 			ruleState, ok := ruleWidget.RuleState.(*wizardmodels.RuleState)
-			if !ok || !ruleState.Rule.HasOutbound || ruleWidget.Select == nil {
+			if !ok || !ruleState.Rule.HasOutbound {
+				continue
+			}
+			if ruleWidget.Picker != nil {
+				ensureSelected(ruleState)
+				ruleWidget.Picker.SetOptions(ruleOptions, ruleState.SelectedOutbound, ruleChoices)
+				continue
+			}
+			if ruleWidget.Select == nil {
 				continue
 			}
 			ensureSelected(ruleState)
-			ruleWidget.Select.Options = options
+			ruleWidget.Select.Options = ruleOptions
 			ruleWidget.Select.SetSelected(ruleState.SelectedOutbound)
 			ruleWidget.Select.Refresh()
 		}
@@ -190,8 +201,9 @@ func (p *WizardPresenter) InitializeTemplateState() {
 	p.model.SelectableRuleStates = nil
 	p.model.RulesLibraryMerged = true
 	options := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(p.model))
+	ruleOptions := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(p.model))
 	for _, ruleState := range p.model.CustomRules {
-		wizardmodels.EnsureDefaultOutbound(ruleState, options)
+		wizardmodels.EnsureDefaultOutbound(ruleState, ruleOptions)
 	}
 	wizardbusiness.EnsureFinalSelected(p.model, options)
 	wizardbusiness.MaterializeSecretsIfNeeded(p.model)

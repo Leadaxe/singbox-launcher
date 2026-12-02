@@ -1048,7 +1048,7 @@ func showSourceEditWindowAt(
 			rebuildSettingsAfterDetour()
 		}
 	}
-	detourSelect.onChanged = detourOnChanged
+	detourSelect.OnChanged = detourOnChanged
 	refreshDetourOptions := func() {
 		opts, sel, choices := wizardbusiness.DetourOptionsWithNodes(presenter.Model(), srcRef(), detourNone)
 		detourChoices = choices
@@ -1305,7 +1305,7 @@ func showSourceEditWindowAt(
 
 	detourBlock := func() {
 		settingsContent.Add(widget.NewLabel(locale.T("Detour server (chain)")))
-		settingsContent.Add(detourSelect.widget)
+		settingsContent.Add(detourSelect.Widget())
 		settingsContent.Add(detourHint)
 	}
 

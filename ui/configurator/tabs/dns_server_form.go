@@ -33,6 +33,7 @@ import (
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // Типы DNS-серверов, для которых есть форма (constant/dns.go ядра).
@@ -92,7 +93,7 @@ type dnsServerForm struct {
 	portEntry      *widget.Entry
 	pathEntry      *widget.Entry
 	sniEntry       *widget.Entry
-	detourSelect   *widget.Select
+	detourSelect   *treepick.Picker
 	resolverSelect *widget.Select
 
 	// Группа: участники — не текстовое поле, а список выбранных тегов с
@@ -178,9 +179,11 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 	// Детур — тот же список, что цель правила: без групп подписок (SPEC 108)
 	// и без парных auto-групп (SPEC 104). Писать тег руками пользователь не
 	// обязан — в правилах он его выбирает.
-	detourOpts := append([]string{dnsNoDetour()}, wizardbusiness.GetAvailableOutbounds(p.Model())...)
-	f.detourSelect = widget.NewSelect(detourOpts, nil)
-	f.detourSelect.SetSelected(dnsNoDetour())
+	// SPEC 205: и корневые узлы — в свёрнутой ветке Servers. Окно попапа
+	// выдаёт showDNSServerDialog (окно правки создаётся после формы).
+	f.detourSelect = treepick.New(nil, dnsNoDetour())
+	f.detourSelect.SetOptions(wizardbusiness.GetRuleTargetOptions(p.Model()), dnsNoDetour(),
+		wizardbusiness.RuleTargetChoices(p.Model()))
 
 	f.resolverSelect = widget.NewSelect(
 		append([]string{dnsNoDetour()}, dnsResolverCandidates(p, selfTag)...), nil)
@@ -201,7 +204,7 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 	f.rows["port"] = dnsFormRow(locale.T("Port"), f.portEntry)
 	f.rows["path"] = dnsFormRow(locale.T("Path"), f.pathEntry)
 	f.rows["sni"] = dnsFormRow(locale.T("TLS server name (SNI)"), f.sniEntry)
-	f.rows["detour"] = dnsFormRow(locale.T("Direction"), f.detourSelect)
+	f.rows["detour"] = dnsFormRow(locale.T("Direction"), f.detourSelect.Widget())
 	f.rows["resolver"] = dnsFormRow(locale.T("Resolve name via"), f.resolverSelect)
 	// Кнопка «+» лежит отдельным объектом: в режиме чтения она не гасится,
 	// а убирается совсем — погашенная кнопка занимает строку и предлагает
@@ -329,7 +332,7 @@ func (f *dnsServerForm) SetReadOnly() {
 	replace("port", f.portEntry.Text)
 	replace("path", f.pathEntry.Text)
 	replace("sni", f.sniEntry.Text)
-	replace("detour", selectedOrDash(f.detourSelect))
+	replace("detour", pickerSelectedOrDash(f.detourSelect))
 	replace("resolver", selectedOrDash(f.resolverSelect))
 	replace("mode", selectedOrDash(f.modeSelect))
 	replace("error_ttl", f.errorTTLEntry.Text)
@@ -375,6 +378,14 @@ func dnsSelectHasOption(sel *widget.Select, want string) bool {
 }
 
 // selectedOrDash — выбранное значение списка либо прочерк.
+// pickerSelectedOrDash — то же для пикера с ветками.
+func pickerSelectedOrDash(p *treepick.Picker) string {
+	if p == nil || p.Selected() == "" || p.Selected() == dnsNoDetour() {
+		return ""
+	}
+	return p.Selected()
+}
+
 func selectedOrDash(sel *widget.Select) string {
 	if sel == nil || sel.Selected == "" || sel.Selected == dnsNoDetour() {
 		return ""
@@ -530,7 +541,7 @@ func (f *dnsServerForm) Collect() map[string]interface{} {
 	if dnsTypeHasTLS(typ) {
 		setTLS(strings.TrimSpace(f.sniEntry.Text))
 	}
-	if d := f.detourSelect.Selected; d != "" && d != dnsNoDetour() {
+	if d := f.detourSelect.Selected(); d != "" && d != dnsNoDetour() {
 		out["detour"] = d
 	}
 	if r := f.resolverSelect.Selected; r != "" && r != dnsNoDetour() {

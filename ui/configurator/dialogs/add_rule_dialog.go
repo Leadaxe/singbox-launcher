@@ -39,6 +39,7 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -100,17 +101,20 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	if len(availableOutbounds) == 0 {
 		availableOutbounds = []string{wizardmodels.DefaultOutboundTag, wizardmodels.RejectActionName}
 	}
-	outboundMap := make(map[string]bool, len(availableOutbounds))
-	for _, opt := range availableOutbounds {
+	// Цель правила — с корневыми узлами в ветке Servers (SPEC 205); выход
+	// загрузки наборов (srsOptionsForm) — прежний список.
+	targetOptions := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(model))
+	outboundMap := make(map[string]bool, len(targetOptions))
+	for _, opt := range targetOptions {
 		outboundMap[opt] = true
 	}
-	outboundSelect := widget.NewSelect(availableOutbounds, nil)
-	outboundSelect.SetSelected(availableOutbounds[0])
+	outboundSelect := treepick.New(nil, "")
+	outboundSelect.SetOptions(targetOptions, targetOptions[0], wizardbusiness.RuleTargetChoices(model))
 	selectedOutbound := func() string {
-		if outboundSelect.Selected != "" {
-			return outboundSelect.Selected
+		if outboundSelect.Selected() != "" {
+			return outboundSelect.Selected()
 		}
-		return availableOutbounds[0]
+		return targetOptions[0]
 	}
 
 	// SPEC 185: настройки наборов правила (режим, период, выход загрузки) —
@@ -387,7 +391,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		formHolder,
 		widget.NewSeparator(),
 		widget.NewLabel(locale.T("Direction:")),
-		outboundSelect,
+		outboundSelect.Widget(),
 		srsOptionsRow,
 	)
 	formScroll := components.WrapInScrollWithGutter(formContent)
@@ -506,6 +510,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 
 	dialogWindow = app.NewWindow(dialogTitle)
 	ctx.win = dialogWindow
+	outboundSelect.SetWindow(dialogWindow)
 	dialogWindow.Resize(fyne.NewSize(560, 700))
 	fynewidget.CenterOnScreen(dialogWindow)
 	dialogWindow.SetContent(mainContent)

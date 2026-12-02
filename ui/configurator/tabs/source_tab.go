@@ -1429,11 +1429,12 @@ func showSourceRowDeleteDialog(
 	message := locale.Tf("Delete \"%s\"? The source and its nodes are removed from the configuration.", shortLabel)
 	// SPEC 203 (решение 02.12.2026, как в L×Box): если на группу смотрят
 	// правила, route.final или DNS, подтверждение спрашивает одну цель
-	// замены — висячая цель правила роняла бы старт.
+	// замены — висячая цель правила роняла бы старт. SPEC 205: то же у
+	// корневого сервера (в том числе Tailscale) и цепочки — они тоже цели.
 	switchTarget := ""
 	var switchBlock fyne.CanvasObject
 	if m := presenter.Model(); m != nil && sourceIndex >= 0 && sourceIndex < len(m.Sources) &&
-		m.Sources[sourceIndex].Kind == corestate.SourceKindAuto {
+		sourceRowNodeOpsAllowed(m.Sources[sourceIndex].Kind) {
 		groupTag := strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
 		if rules, final, dns := wizardbusiness.RootNodeSingleTargets(m, groupTag); len(rules) > 0 || final || len(dns) > 0 {
 			switchBlock, switchTarget = outbounds_configurator.NewSwitchTargetBlock(

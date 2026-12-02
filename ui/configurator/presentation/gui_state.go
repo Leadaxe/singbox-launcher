@@ -31,11 +31,15 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // RuleWidget связывает виджеты Select, Check и SRS button с правилом из модели.
 type RuleWidget struct {
-	Select    *widget.Select
+	Select *widget.Select
+	// Picker — выбор цели пикером с ветками (SPEC 205); у такой строки
+	// Select пуст.
+	Picker    *treepick.Picker
 	Checkbox  *widget.Check    // Может быть nil, если правило не имеет чекбокса
 	SRSButton *ttwidget.Button // ⬇/🔄/✔️ для SRS: тот же виджет, что fynewidget.HoverForwardTTButton (см. TTWidget)
 	RuleState interface{}      // *models.RuleState - используется interface{} чтобы избежать циклических зависимостей
