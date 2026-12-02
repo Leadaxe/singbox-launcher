@@ -190,9 +190,9 @@ func TestNodeSubtitleFormat(t *testing.T) {
 		tag  string
 		want string
 	}{
-		{tag: "reality", want: "vless·tcp·Reality+Vision"},
-		{tag: "ws", want: "vmess·ws·TLS"},
-		{tag: "plain", want: "socks"},
+		{tag: "reality", want: "VLESS·tcp·Reality+Vision"},
+		{tag: "ws", want: "VMess·ws·TLS"},
+		{tag: "plain", want: "SOCKS"},
 	}
 
 	for _, tt := range tests {
