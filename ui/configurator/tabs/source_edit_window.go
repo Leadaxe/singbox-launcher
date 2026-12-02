@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"reflect"
 	"strings"
+	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -689,9 +692,19 @@ func showSourceEditWindowAt(
 	}
 	win := app.NewWindow(title)
 	presenter.SetViewWindow(win)
+	// stopDirtyWatch гасит тикер признака «есть изменения» (ставится ниже,
+	// когда собрана форма).
+	var stopDirtyWatch func()
 	win.SetOnClosed(func() {
+		if stopDirtyWatch != nil {
+			stopDirtyWatch()
+		}
 		fynetooltip.DestroyWindowToolTipLayer(win.Canvas())
-		presenter.ClearViewWindow()
+		// Reset переоткрывает окно: к этому моменту слот уже может занимать
+		// новое окно — его не трогаем.
+		if presenter.OpenViewWindow() == win {
+			presenter.ClearViewWindow()
+		}
 		presenter.UpdateChildOverlay()
 	})
 
@@ -1634,6 +1647,9 @@ func showSourceEditWindowAt(
 	// применяются к модели немедленно (см. шапку preview_node_ops.go). После
 	// такой мутации снимок окна устарел, и Save записал бы его поверх
 	// операции — значит копию обязательно перечитать из живой записи.
+	// rebaseline — новый эталон признака «есть изменения» (ставится ниже):
+	// после операции, уже применённой к модели, эталоном становится модель.
+	var rebaseline func()
 	nodeOps := &previewNodeOps{
 		presenter:   presenter,
 		guiState:    guiState,
@@ -1646,6 +1662,9 @@ func showSourceEditWindowAt(
 				return
 			}
 			scratch = cloneSource(&mm.Sources[sourceIndex])
+			if rebaseline != nil {
+				rebaseline()
+			}
 		},
 	}
 
@@ -2572,6 +2591,13 @@ func showSourceEditWindowAt(
 			refreshJSONTab()
 		}
 	}
+	// Reset переоткрывает окно на той же вкладке.
+	if idx := sourceEditReopenTab; idx >= 0 {
+		sourceEditReopenTab = -1
+		if idx < len(tabs.Items) {
+			tabs.SelectIndex(idx)
+		}
+	}
 	// Стартовая вкладка OnSelected НЕ поднимает (Fyne зовёт его только на
 	// смену), а с заходом 3 первой стоит Preview — без явного вызова окно
 	// открывалось бы на вечном «Loading…».
@@ -2579,44 +2605,74 @@ func showSourceEditWindowAt(
 		refreshPreviewTab()
 	}
 
-	cancelBtn := widget.NewButton(locale.T("Cancel"), func() {
-		win.Close()
-	})
-	saveBtn := widget.NewButton(locale.T("Save"), func() {
-		// Свёртка собирается ЗДЕСЬ, а не только по событиям отдельных
-		// виджетов: у Interval/URL/Tolerance/липкости обработчиков нет, и
-		// правка «зайти на Группу, поменять интервал, Save» молча терялась —
-		// applyFoldFromForm срабатывал лишь на галку и селект режима.
-		if p := srcRef(); p != nil && foldCheck.Checked {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, sourceIndex))
+	// SPEC 117, решение владельца 02.12.2026 (паритет с L×Box 788): кнопок
+	// Save и Cancel нет. Закрытие окна (Back, крестик, Esc) проверяет рабочую
+	// копию и применяет её одной записью; без изменений окно просто
+	// закрывается. Ошибка проверки — диалог «Discard changes / Stay». Reset
+	// возвращает окно к состоянию на момент открытия.
+	//
+	// finalizeForm — дособирание копии с форм, у полей которых нет своих
+	// обработчиков: свёртка (Interval/URL/Tolerance — правка «поменять
+	// интервал и закрыть» иначе терялась), цепочка (пустое поле тега =
+	// «тега нет», посимвольный обработчик его не стирал), группа (SPEC 201).
+	// Только читает формы, поэтому годится и для признака изменений.
+	finalizeForm := func(dst *wizardmodels.Source) {
+		if dst == nil {
+			return
 		}
-		// Тег цепочки финализируется с формы: пустое поле = «тега нет»
-		// (откат на подпись через NodeTagOrLabel) — посимвольный обработчик
-		// его намеренно не стирал. Пустой состав — всё же цепочка: тип
-		// обязан остаться консистентным, а сборка сама объяснит, чего не
-		// хватает (прежний контракт applyProxyEditToSource).
-		if isChainSource {
-			if chainTabBody != nil {
-				// SPEC 189: кольцо или конфликт цепочки — сохранить нельзя
-				// (решение владельца 26.11); текст подсказывает, что скопировать.
-				if problems := chainTabBody.blockingProblems(); len(problems) > 0 {
-					dialog.ShowError(errors.New(strings.Join(problems, "\n\n")), win)
-					return
-				}
-				scratch.Tag = strings.TrimSpace(chainTabBody.Tag())
-				applyChainFormToSource(&scratch, chainTabBody.Collect(), chainTabBody.CollectLinks())
-			}
+		if srcRef() != nil && foldCheck.Checked {
+			dst.Replace = foldTabBody.Collect(defaultReplaceTag(dst, sourceIndex))
 		}
-		// SPEC 201: группа финализируется с формы — у полей автовыбора
-		// (интервал, URL, tolerance) своих обработчиков нет.
+		if isChainSource && chainTabBody != nil {
+			dst.Tag = strings.TrimSpace(chainTabBody.Tag())
+			applyChainFormToSource(dst, chainTabBody.Collect(), chainTabBody.CollectLinks())
+		}
 		if groupTabBody != nil {
-			if groupTabBody.Tag() == "" {
-				dialog.ShowError(errors.New(locale.T("The group needs a name: Directions and other groups reference it.")), win)
-				return
-			}
-			scratch.Tag = groupTabBody.Tag()
-			scratch.Group = groupTabBody.Collect()
+			dst.Tag = groupTabBody.Tag()
+			dst.Group = groupTabBody.Collect()
 		}
+	}
+	formState := func() wizardmodels.Source {
+		c := cloneSource(&scratch)
+		finalizeForm(&c)
+		return c
+	}
+	var baseline wizardmodels.Source
+	rebaseline = func() { baseline = formState() }
+	// isDirty — форма разошлась с эталоном или в редакторе окна лежит
+	// неприменённый текст. Сравнение — reflect.DeepEqual двух копий одной
+	// сборки: JSON пропустил бы поля вне сериализации.
+	isDirty := func() bool {
+		if jsonEditor != nil && lastSetJSON != "" && jsonEditor.Text() != lastSetJSON {
+			return true
+		}
+		if originEditing && strings.TrimSpace(uriEntry.Text) != strings.TrimSpace(originTextAtOpen) {
+			return true
+		}
+		return !reflect.DeepEqual(formState(), baseline)
+	}
+	// commit — проверка и запись копии в модель. errText != "" — запись не
+	// сделана; after — диалоги после закрытия (на родительском окне).
+	commit := func() (errText string, after func()) {
+		// Правка, набранная в редакторе окна, но не применённая им самим,
+		// молча пропала бы — закрытие о ней спрашивает.
+		if jsonEditor != nil && lastSetJSON != "" && jsonEditor.Text() != lastSetJSON {
+			return locale.T("The JSON tab has edits that were not applied. Press Apply JSON, or discard them."), nil
+		}
+		if originEditing && strings.TrimSpace(uriEntry.Text) != strings.TrimSpace(originTextAtOpen) {
+			return locale.T("The origin was edited but the node was not rebuilt from it. Press Regen, or discard the edit."), nil
+		}
+		if isChainSource && chainTabBody != nil {
+			// SPEC 189: кольцо или конфликт цепочки — сохранить нельзя
+			// (решение владельца 26.11); текст подсказывает, что скопировать.
+			if problems := chainTabBody.blockingProblems(); len(problems) > 0 {
+				return strings.Join(problems, "\n\n"), nil
+			}
+		}
+		if groupTabBody != nil && groupTabBody.Tag() == "" {
+			return locale.T("The group needs a name: Directions and other groups reference it."), nil
+		}
+		finalizeForm(&scratch)
 		// SPEC 117 (Т4): вся правка одной записью — копия в m.Sources[i];
 		// runtime-поля fetch'а берутся из живой записи, оконные тумблеры —
 		// журналом enabledEdits (блокер 2 ревью W3).
@@ -2639,9 +2695,7 @@ func showSourceEditWindowAt(
 			// Без этой проверки форма молча заводила второй узел с чужим
 			// именем, а перепись ссылок уводила их на произвольный из двух.
 			if newTag != "" && newTag != nodeTagAtOpen && nodeTagTakenInContainer(presenter.Model(), nodeLink, newTag) {
-				dialog.ShowError(fmt.Errorf("%s", locale.Tf(
-					"Tag %q is already taken in this container.", newTag)), win)
-				return
+				return locale.Tf("Tag %q is already taken in this container.", newTag), nil
 			}
 			renamed = nodeIdentityOwner && nodeTagAtOpen != "" && newTag != "" && newTag != nodeTagAtOpen
 			// Д5, критерий A4: ручная правка тега — «ручной чих» по копии узла
@@ -2680,9 +2734,7 @@ func showSourceEditWindowAt(
 			// ЧУЖУЮ цель — Направление, свёртку или другой узел под тем же
 			// именем (NODE_LINK.md §6 правило 3).
 			if renamed && wizardbusiness.RootNodeTagTaken(presenter.Model(), newRootTag, nodeTagAtOpen) {
-				dialog.ShowError(fmt.Errorf("%s", locale.Tf(
-					"tag %q is already taken — directions, nodes and service outbounds share one namespace", newRootTag)), win)
-				return
+				return locale.Tf("tag %q is already taken — directions, nodes and service outbounds share one namespace", newRootTag), nil
 			}
 			// SPEC 179, норма 2 для КОРНЕВОГО узла: тег-политики у корня нет, финальный
 			// тег = сырой. До записи в модель: параметр каталога едет в той же записи.
@@ -2711,20 +2763,83 @@ func showSourceEditWindowAt(
 			// ядра адресован СТАРЫМ именем; переписать его лаунчер не может.
 			stale.NodesRenamed = true
 		}
+		return "", func() {
+			if repointed && len(affected) > 0 {
+				// Владелец окна — родительское, а не win: то закрывается прямо
+				// сейчас, и диалог на нём умер бы вместе с ним, не показавшись.
+				showNodeRefsRepointedDialog(parent, affected)
+			}
+			if dereferenced {
+				notifyNodeDereferenced(parent, strings.TrimSpace(scratch.Tag))
+			}
+			if !stale.Empty() {
+				showStaleSelectionDialog(parent, stale)
+			}
+		}
+	}
+
+	var (
+		closing     bool
+		confirmOpen bool
+	)
+	closeNow := func() {
+		closing = true
 		win.Close()
-		if repointed && len(affected) > 0 {
-			// Владелец окна — родительское, а не win: то закрывается прямо
-			// сейчас, и диалог на нём умер бы вместе с ним, не показавшись.
-			showNodeRefsRepointedDialog(parent, affected)
+	}
+	tryClose := func() {
+		if closing || confirmOpen {
+			return
 		}
-		if dereferenced {
-			notifyNodeDereferenced(parent, strings.TrimSpace(scratch.Tag))
+		if !isDirty() {
+			closeNow()
+			return
 		}
-		if !stale.Empty() {
-			showStaleSelectionDialog(parent, stale)
+		errText, after := commit()
+		if errText == "" {
+			closeNow()
+			if after != nil {
+				after()
+			}
+			return
+		}
+		msg := widget.NewLabel(errText)
+		msg.Wrapping = fyne.TextWrapWord
+		confirmOpen = true
+		d := dialog.NewCustomConfirm(locale.T("Changes cannot be applied"),
+			locale.T("Discard changes"), locale.T("Stay"), msg, func(discard bool) {
+				confirmOpen = false
+				if discard {
+					closeNow()
+				}
+			}, win)
+		d.Resize(fyne.NewSize(480, 0))
+		d.Show()
+	}
+	win.SetCloseIntercept(tryClose)
+	win.Canvas().SetOnTypedKey(func(k *fyne.KeyEvent) {
+		// Поверх окна попап или диалог — Esc его, а не окна.
+		if k.Name == fyne.KeyEscape && len(win.Canvas().Overlays().List()) == 0 {
+			tryClose()
 		}
 	})
-	buttonsRow := container.NewHBox(layout.NewSpacer(), cancelBtn, saveBtn)
+	backBtn := widget.NewButtonWithIcon(locale.T("Back"), theme.NavigateBackIcon(), tryClose)
+	var resetBtn *widget.Button
+	resetBtn = widget.NewButtonWithIcon(locale.T("Reset"), theme.ViewRefreshIcon(), func() {
+		if closing {
+			return
+		}
+		// Модель до закрытия окна не тронута, поэтому переоткрытие и есть
+		// «состояние на момент открытия». Операции над составом (Move/Copy/
+		// Delete узла) применяются к модели сразу и Reset не откатываются.
+		sourceEditReopenTab = tabs.SelectedIndex()
+		closeNow()
+		if presenter.OpenViewWindow() == win {
+			presenter.ClearViewWindow()
+		}
+		showSourceEditWindowAt(presenter, guiState, parent, sourceIndex, nodeLink, shortLabel)
+	})
+	resetBtn.Disable()
+	buttonsRow := container.NewHBox(backBtn, layout.NewSpacer(), resetBtn)
 	root := container.NewBorder(nil, buttonsRow, nil, nil, tabs)
 
 	// fynetooltip layer обязателен для каждого окна — без него
@@ -2735,9 +2850,44 @@ func showSourceEditWindowAt(
 	win.Resize(fyne.NewSize(880, 600))
 	fynewidget.CenterOnScreen(win)
 	syncFormFromModel()
+	rebaseline()
+	// Признак «есть изменения» — тикером: у части полей формы нет своих
+	// обработчиков. Reset активна только при изменениях.
+	stopCh := make(chan struct{})
+	var stopOnce sync.Once
+	stopDirtyWatch = func() { stopOnce.Do(func() { close(stopCh) }) }
+	go func() {
+		t := time.NewTicker(sourceEditDirtyPoll)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopCh:
+				return
+			case <-t.C:
+				fyne.Do(func() {
+					if closing {
+						return
+					}
+					if isDirty() {
+						resetBtn.Enable()
+					} else {
+						resetBtn.Disable()
+					}
+				})
+			}
+		}
+	}()
 	win.Show()
 	presenter.UpdateChildOverlay()
 }
+
+// sourceEditDirtyPoll — период пересчёта признака «есть изменения» окна
+// источника (кнопка Reset).
+const sourceEditDirtyPoll = 700 * time.Millisecond
+
+// sourceEditReopenTab — вкладка, на которой Reset переоткрывает окно
+// (-1 — по умолчанию). Читается и сбрасывается сборкой окна, UI-поток.
+var sourceEditReopenTab = -1
 
 // applyClearedNodeTag (SPEC 113-E) упразднён вместе со scratch-паттерном
 // (SPEC 117): рабочая копия несёт Node.Tag напрямую, и очистка поля — такая

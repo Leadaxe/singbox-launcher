@@ -4664,6 +4664,24 @@
   "The sing-box core needs macOS 13 (Ventura) or newer; it cannot run on this macOS version. The launcher itself starts, but the VPN will not.": {
     "value": "Ядру sing-box нужна macOS 13 (Ventura) или новее; на этой версии macOS оно не запускается. Сам лаунчер стартует, но VPN работать не будет."
   },
+  "Back": {
+    "value": "Назад"
+  },
+  "Discard changes": {
+    "value": "Отменить изменения"
+  },
+  "Stay": {
+    "value": "Остаться"
+  },
+  "Changes cannot be applied": {
+    "value": "Изменения не применить"
+  },
+  "The JSON tab has edits that were not applied. Press Apply JSON, or discard them.": {
+    "value": "На вкладке JSON есть неприменённые правки. Нажмите Apply JSON или отмените их."
+  },
+  "The origin was edited but the node was not rebuilt from it. Press Regen, or discard the edit.": {
+    "value": "Исходник изменён, но узел из него не пересобран. Нажмите Regen или отмените правку."
+  },
   "Clear DNS cache": {
     "value": "Очистить кэш DNS"
   },
