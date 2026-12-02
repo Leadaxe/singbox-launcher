@@ -139,6 +139,11 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 		if ruleState.SelectedOutbound != "" && optionsMap[ruleState.SelectedOutbound] {
 			return
 		}
+		// Выключенный корневой узел целью не предлагается, но уже выбранный
+		// остаётся и показывается тегом (SPEC 205, паритет с L×Box).
+		if wizardbusiness.RuleTargetTag(p.model, ruleState.SelectedOutbound) {
+			return
+		}
 		candidate := ruleState.Rule.DefaultOutbound
 		if candidate == "" || !optionsMap[candidate] {
 			candidate = ruleOptions[0]

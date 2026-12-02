@@ -24,7 +24,10 @@ type RuleTargetServer struct {
 
 // RuleTargetServers — включённые корневые сервер, цепочка и авто-группа с
 // непустым тегом, в порядке Sources. Выключенный узел в конфиг не идёт и
-// целью не предлагается (как выключенное Направление).
+// целью не предлагается (как выключенное Направление). Узел, чей финальный
+// тег получил суффикс коллизии (-2… из-за одноимённого узла в другом
+// источнике), тоже не предлагается: тег зависит от порядка источников
+// (паритет с L×Box, задача 790).
 func RuleTargetServers(model *wizardmodels.WizardModel) []RuleTargetServer {
 	if model == nil {
 		return nil
@@ -42,13 +45,51 @@ func RuleTargetServers(model *wizardmodels.WizardModel) []RuleTargetServer {
 			continue
 		}
 		tag := strings.TrimSpace(s.NodeTagOrLabel())
-		if tag == "" || seen[tag] {
+		if tag == "" || seen[tag] || rootTagSuffixed(model, i, tag) {
 			continue
 		}
 		seen[tag] = true
 		out = append(out, RuleTargetServer{Tag: tag, Source: s})
 	}
 	return out
+}
+
+// rootTagSuffixed — пул узлов (та же эмиссия, что у сборки) выдал узлам
+// источника i финальные теги, и среди них нет собственного тега: значит,
+// сборка его уникализировала. Пул не построен или у источника в нём нет
+// узлов — свидетельства нет, false.
+func rootTagSuffixed(model *wizardmodels.WizardModel, i int, tag string) bool {
+	found, own := false, false
+	for _, n := range model.NodePool {
+		if n == nil || n.SourceIndex != i {
+			continue
+		}
+		found = true
+		if n.Tag == tag {
+			own = true
+		}
+	}
+	return found && !own
+}
+
+// RuleTargetTag — тег корневого узла (сервер, цепочка, авто-группа), в том
+// числе выключенного: такая уже выбранная цель остаётся выбранной и
+// показывается тегом, а не сбрасывается.
+func RuleTargetTag(model *wizardmodels.WizardModel, tag string) bool {
+	tag = strings.TrimSpace(tag)
+	if model == nil || tag == "" {
+		return false
+	}
+	for i := range model.Sources {
+		s := &model.Sources[i]
+		switch s.Kind {
+		case corestate.SourceKindServer, corestate.SourceKindChain, corestate.SourceKindAuto:
+			if strings.TrimSpace(s.NodeTagOrLabel()) == tag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // GetRuleTargetOptions — цели правила и detour DNS-сервера: те же, что
