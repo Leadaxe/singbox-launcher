@@ -988,7 +988,7 @@
           "type": "bool",
           "default": "true",
           "title": "Protocol and domain detection",
-          "tooltip": "Extracts the protocol and domain from packets for accurate routing.\nTurning this off stops protocol matching (BitTorrent, TLS, QUIC) and domain matching — domain rules will no longer fire, and DNS hijack, which finds DNS queries by protocol, stops catching them (core 1.14.7+ no longer catches port 53 by itself)."
+          "tooltip": "Extracts the protocol and domain from packets for accurate routing.\nTurning this off stops protocol matching (BitTorrent, TLS, QUIC) and domain matching — domain rules will no longer fire."
         },
         {
           "name": "sniff_timeout",
@@ -1017,7 +1017,7 @@
         {
           "#if": ["@sniff_enabled", {"network": ["tcp", "udp"], "action": "sniff", "timeout": "@sniff_timeout"}]
         },
-        {"#if": ["@hijack_dns_enabled", {"protocol": "dns", "action": "hijack-dns"}]},
+        {"#if": ["@hijack_dns_enabled", {"type": "logical", "mode": "or", "rules": [{"protocol": "dns"}, {"port": 53}], "action": "hijack-dns"}]},
         {
           "#if": [
             "@resolve_enabled",

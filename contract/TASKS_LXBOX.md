@@ -10922,3 +10922,9 @@ UI лаунчера: галка «Block HTTPS/SVCB records (no ECH)» в DNS-в�
 Строки EN совпадают с вашими, перевод RU взят из ваших `ui.json`.
 
 Задачи вам: синк 1.1.195 — текстовый, реестр поменялся только в `desc` и `go`.
+
+## 199. Контракт 1.1.196 — `traffic-processing`: `in: both`, hijack-dns и порт 53 (02.12.2026)
+
+В `registry/presets.json` у пресета `traffic-processing` метка `in` теперь `both`: у лаунчера он есть с SPEC 106. В `note` записана форма правила DNS hijack, одинаковая на обеих сторонах: логическое ИЛИ `protocol: dns` | `port: 53`, как в вашем `475186645`. Лаунчер перешёл на неё тем же днём (`bin/wizard_template.json`, тест `core/build/hijack_dns_port53_test.go`).
+
+Задачи вам: синк 1.1.196 — текстовый, реестр поменялся только в `in` и `note`.

@@ -246,7 +246,16 @@
     "rules": [
       {
         "action": "hijack-dns",
-        "protocol": "dns"
+        "mode": "or",
+        "rules": [
+          {
+            "protocol": "dns"
+          },
+          {
+            "port": 53
+          }
+        ],
+        "type": "logical"
       },
       {
         "ip_is_private": true,
