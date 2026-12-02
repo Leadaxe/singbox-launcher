@@ -96,6 +96,9 @@ func TestServiceRecipes(t *testing.T) {
 			SSH: services.SSHTarget{User: "root", Host: "router", Port: 2222}, Running: "unknown", Today: today})
 		systemd := BuildServiceRecipes(ServiceRecipeInput{Platform: vps, Paths: DefaultServicePaths(vps),
 			SSH: services.SSHTarget{User: "admin", Host: "vps"}, Running: "1.14.2-lx.11", Today: today})
+		fromWindows := BuildServiceRecipes(ServiceRecipeInput{Platform: router, Paths: DefaultServicePaths(router),
+			SSH: services.SSHTarget{User: "root", Host: "router", Port: 2222}, Running: "unknown", Today: today,
+			Uploaded: `C:\Users\Me Too\Downloads\sing-box-1.14.7-lx.44-linux-arm64`, LocalGOOS: "windows"})
 		launchd := BuildServiceRecipes(ServiceRecipeInput{Platform: mac, Paths: DefaultServicePaths(mac)})
 		scm := BuildServiceRecipes(ServiceRecipeInput{Platform: win, Paths: DefaultServicePaths(win)})
 
@@ -115,19 +118,23 @@ func TestServiceRecipes(t *testing.T) {
 			{"procd last-good default", withoutPassport, ServiceStepLastGood,
 				"/etc/init.d/sing-box-lxd stop && /usr/bin/sing-box lxd --state-dir /etc/sing-box-lxd/state --config-force /etc/sing-box-lxd/state/last_good.json", true},
 			{"procd swap by version", withPassport, ServiceStepCoreSwap,
-				"cp /root/sing-box /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /root/sing-box && chmod 755 /root/sing-box && /etc/init.d/sing-box-lxd start", false},
+				"cp /root/sing-box /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /root/sing-box && chmod 755 /root/sing-box && /etc/init.d/sing-box-lxd start && sleep 2 && /root/sing-box version | head -n 1 && /etc/init.d/sing-box-lxd status", false},
 			{"procd swap by date", withoutPassport, ServiceStepCoreSwap,
-				"cp /usr/bin/sing-box /root/sing-box.20261010.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /usr/bin/sing-box && chmod 755 /usr/bin/sing-box && /etc/init.d/sing-box-lxd start", true},
+				"cp /usr/bin/sing-box /root/sing-box.20261010.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /usr/bin/sing-box && chmod 755 /usr/bin/sing-box && /etc/init.d/sing-box-lxd start && sleep 2 && /usr/bin/sing-box version | head -n 1 && /etc/init.d/sing-box-lxd status", true},
 			{"procd upload", withPassport, ServiceStepCoreUpload,
 				"ssh root@192.168.10.1 'cat > /tmp/sing-box.new' < /Users/me/Downloads/sing-box-1.14.3-lx.15-linux-arm64", false},
 			{"procd upload port", withoutPassport, ServiceStepCoreUpload,
 				"ssh -p 2222 root@router 'cat > /tmp/sing-box.new' < <downloaded sing-box>", false},
+			{"procd upload from Windows", fromWindows, ServiceStepCoreUpload,
+				`ssh -p 2222 root@router "cat > /tmp/sing-box.new" < "C:\Users\Me Too\Downloads\sing-box-1.14.7-lx.44-linux-arm64"`, false},
+			{"procd check", withPassport, ServiceStepCoreCheck,
+				"chmod +x /tmp/sing-box.new && sha256sum /tmp/sing-box.new && /tmp/sing-box.new version && /tmp/sing-box.new check -c /etc/sing-box-lxd/state/last_good.json && echo OK", false},
 			{"procd port owner", withPassport, ServiceStepPortOwner, "netstat -lnp | grep :19091", false},
 			{"systemd status", systemd, ServiceStepStatus, "systemctl status sing-box-lxd --no-pager", false},
 			{"systemd restart non-root", systemd, ServiceStepRestart, "sudo systemctl restart sing-box-lxd", false},
 			{"systemd log non-root", systemd, ServiceStepLogTail, "sudo tail -n 100 /var/lib/sing-box-lxd/lxd.log", true},
 			{"systemd swap non-root", systemd, ServiceStepCoreSwap,
-				"sudo sh -c 'cp /usr/local/bin/sing-box /usr/local/bin/sing-box.1.14.2-lx.11.bak && systemctl stop sing-box-lxd && mv /tmp/sing-box.new /usr/local/bin/sing-box && chmod 755 /usr/local/bin/sing-box && systemctl start sing-box-lxd'", true},
+				"sudo sh -c 'cp /usr/local/bin/sing-box /usr/local/bin/sing-box.1.14.2-lx.11.bak && systemctl stop sing-box-lxd && mv /tmp/sing-box.new /usr/local/bin/sing-box && chmod 755 /usr/local/bin/sing-box && systemctl start sing-box-lxd && sleep 2 && /usr/local/bin/sing-box version | head -n 1 && systemctl is-active sing-box-lxd'", true},
 			{"launchd status", launchd, ServiceStepStatus, "launchctl print system/com.leadaxe.sing-box-lxd", false},
 			{"launchd restart", launchd, ServiceStepRestart, "sudo launchctl kickstart -k system/com.leadaxe.sing-box-lxd", false},
 			{"launchd log", launchd, ServiceStepLogTail, "sudo tail -n 100 '/Library/Application Support/sing-box-lxd/lxd.log'", true},
@@ -154,6 +161,9 @@ func TestServiceRecipes(t *testing.T) {
 		}
 		if up := withPassport.Steps[ServiceStepCoreUpload]; !up.RunsLocally || up.Placeholder {
 			t.Errorf("core_upload with a file: RunsLocally=%v Placeholder=%v, want true/false", up.RunsLocally, up.Placeholder)
+		}
+		if up := fromWindows.Steps[ServiceStepCoreUpload]; !up.ForCmd || withPassport.Steps[ServiceStepCoreUpload].ForCmd {
+			t.Errorf("core_upload ForCmd: from Windows %v, from a POSIX shell %v — want true/false", up.ForCmd, withPassport.Steps[ServiceStepCoreUpload].ForCmd)
 		}
 		if up := withoutPassport.Steps[ServiceStepCoreUpload]; !up.Placeholder {
 			t.Errorf("core_upload without a file must be a placeholder")

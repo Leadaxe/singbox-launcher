@@ -620,22 +620,36 @@ router. The example is OpenWrt on `root@192.168.10.1`, `linux/arm64`, from
 
    A non-standard ssh port: `ssh -p 2222 root@…`. `/tmp` is RAM; `df -h /tmp` shows
    whether the binary fits.
+
+   From Windows run it in **Command Prompt (cmd)**, not PowerShell: PowerShell does not
+   support the `<` redirection. cmd does not treat single quotes as quotes, so the remote
+   command and the path go in double quotes:
+
+   ```bat
+   ssh root@192.168.10.1 "cat > /tmp/sing-box.new" < "C:\Users\me\Downloads\sing-box-1.14.3-lx.14-linux-arm64"
+   ```
 3. **Check it before swapping**, with the new binary against the current config:
 
    ```sh
-   chmod +x /tmp/sing-box.new && sha256sum /tmp/sing-box.new && /tmp/sing-box.new version && /tmp/sing-box.new check -c /etc/sing-box-lxd/state/last_good.json
+   chmod +x /tmp/sing-box.new && sha256sum /tmp/sing-box.new && /tmp/sing-box.new version && /tmp/sing-box.new check -c /etc/sing-box-lxd/state/last_good.json && echo OK
    ```
 
    Expect the sha256 shown in step 1, the new version with `with_lxd` among the tags, and
-   no output from `check`. Anything else — stop here; the running service is untouched
-   (`rm /tmp/sing-box.new`).
+   `OK` on the last line (`check` itself prints nothing when the config passes). No `OK` —
+   stop here; the running service is untouched. Remove the upload, or it keeps about
+   74 MB of the router's RAM in `/tmp`:
+
+   ```sh
+   rm -f /tmp/sing-box.new
+   ```
 4. **Back up, swap, restart:**
 
    ```sh
-   cp /usr/bin/sing-box /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /usr/bin/sing-box && chmod 755 /usr/bin/sing-box && /etc/init.d/sing-box-lxd start
+   cp /usr/bin/sing-box /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /usr/bin/sing-box && chmod 755 /usr/bin/sing-box && /etc/init.d/sing-box-lxd start && sleep 2 && /usr/bin/sing-box version | head -n 1 && /etc/init.d/sing-box-lxd status
    ```
 
-   The backup goes to `/root` because `/tmp` does not survive a reboot. Router flash is
+   The last two lines are the new core's version and the service state, `running`. `mv`
+   moves the upload, so nothing is left in `/tmp`. The backup goes to `/root` because `/tmp` does not survive a reboot. Router flash is
    small: delete the backup once the new core has proven itself.
 5. **Check:** within a few seconds the Service header shows `1.14.3-lx.14 · started`;
    on the machine — `/etc/init.d/sing-box-lxd status`.
@@ -646,7 +660,8 @@ router. The example is OpenWrt on `root@192.168.10.1`, `linux/arm64`, from
    ```
 
 systemd: the binary is `/usr/local/bin/sing-box`, the service commands are
-`systemctl stop|start|restart sing-box-lxd`, the backup sits next to the binary
+`systemctl stop|start|restart sing-box-lxd` (the swap ends with `systemctl is-active
+sing-box-lxd`, expect `active`), the backup sits next to the binary
 (`/usr/local/bin/sing-box.1.14.2-lx.11.bak`), the check uses
 `/var/lib/sing-box-lxd/state/last_good.json`. The `version` step matters on routers: a
 binary for the wrong architecture or a glibc build on a musl router will not start at all.

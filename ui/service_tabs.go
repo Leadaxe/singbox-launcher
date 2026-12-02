@@ -29,8 +29,9 @@ const (
 	serviceLogHintText        = "\"refusing to run\" → Core · \"bind: address in use\" → Reference"
 	serviceNothingHelpsText   = "Nothing helps? Reinstall the core (Core section)."
 	serviceUploadOpenWrtText  = "Upload it (streamed over ssh — scp does not work on OpenWrt)"
-	serviceCheckHintText      = "Expect with_lxd among the build tags, the same sha256 as in step 1 and no error from check."
-	serviceSwapHintText       = "The current core is kept as %s."
+	serviceCheckHintText      = "Expect with_lxd among the build tags, the same sha256 as in step 1 and OK on the last line: check prints nothing when the config passes. No OK — do not swap; remove the upload to free the memory (about 74 MB, on OpenWrt /tmp is RAM): rm -f %s"
+	serviceSwapHintText       = "The current core is kept as %s. The last lines show the new core's version and the service state: running (procd) or active (systemd)."
+	serviceUploadCmdText      = "Run it in Command Prompt (cmd), not PowerShell: PowerShell does not support the < redirection."
 	serviceHeaderAfterText    = "The header should now say %s · started."
 	serviceRollbackDangerText = "Puts the backed-up core back and restarts the service."
 	serviceScratchHintText    = "Save this as %s on the machine, then enable and start it:"
@@ -242,11 +243,15 @@ func buildLinuxCore(c *serviceTabCtx, box *fyne.Container, current bool) {
 	if procd {
 		upload = locale.T(serviceUploadOpenWrtText)
 	}
+	uploadHint := ""
+	if c.rec.Steps[core.ServiceStepCoreUpload].ForCmd {
+		uploadHint = locale.T(serviceUploadCmdText)
+	}
 	recipe := serviceVBox(
 		serviceStepTitle(serviceNumbered(1, locale.Tf("Get the core for %s/%s", s.Platform.GOOS, s.Platform.GOARCH))),
 		c.v.coreDownload(s.Platform).object(),
-		c.step(2, upload, "", core.ServiceStepCoreUpload, false),
-		c.step(3, locale.T("Check before swapping: build tags and the current config"), locale.T(serviceCheckHintText), core.ServiceStepCoreCheck, false),
+		c.step(2, upload, uploadHint, core.ServiceStepCoreUpload, false),
+		c.step(3, locale.T("Check before swapping: build tags and the current config"), locale.Tf(serviceCheckHintText, core.CoreUploadPath), core.ServiceStepCoreCheck, false),
 		c.step(4, locale.T("Back up, swap, restart"), locale.Tf(serviceSwapHintText, c.rec.BackupPath), core.ServiceStepCoreSwap, true),
 		serviceStepTitle(serviceNumbered(5, locale.Tf(serviceHeaderAfterText, constants.RequiredCoreVersion))),
 	)

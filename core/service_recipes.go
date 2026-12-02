@@ -145,8 +145,8 @@ const (
 	// serviceDefaultPort — порт управляющего канала, который install
 	// выбирает первым; адрес без паспорта неизвестен, порт — почти всегда он.
 	serviceDefaultPort = "19091"
-	// coreUploadPath — куда шаг загрузки кладёт новое ядро на машине.
-	coreUploadPath = "/tmp/sing-box.new"
+	// CoreUploadPath — куда шаг загрузки кладёт новое ядро на машине.
+	CoreUploadPath = "/tmp/sing-box.new"
 	// scmRestartCommand — перезапуск службы Windows (PowerShell). Не пара
 	// sc.exe stop + start: stop асинхронен, и немедленный start падает с
 	// 1056 «already running». Её же исполняет DaemonRestartService.
@@ -249,6 +249,9 @@ type ServiceStep struct {
 	// RunsLocally — команда выполняется на ЭТОМ компьютере (загрузка ядра
 	// на машину): ▶ без ssh-обёртки.
 	RunsLocally bool
+	// ForCmd — команда записана для «Командной строки» Windows (cmd.exe):
+	// перенаправление < в PowerShell не работает, окно так и подписывает.
+	ForCmd bool
 	// NeedsRoot — команде нужен root на машине. Для ssh-пользователя не root
 	// на Linux sudo уже добавлен в Command.
 	NeedsRoot bool
@@ -275,6 +278,10 @@ type ServiceRecipeInput struct {
 	// Uploaded — локальный путь скачанного ядра для шага загрузки; "" —
 	// плейсхолдер.
 	Uploaded string
+	// LocalGOOS — ОС ЭТОГО компьютера (шаги RunsLocally): "windows" — шаг
+	// загрузки для cmd.exe; "" и прочее — POSIX-шелл. Параметром, а не
+	// runtime.GOOS, чтобы обе формы проверялись тестом на любой ОС.
+	LocalGOOS string
 	// Today — дата в имени бэкапа, когда версия неизвестна; нуль — сейчас.
 	Today time.Time
 }
@@ -423,19 +430,38 @@ func (b *recipeBuilder) linux() {
 		dest, upload.Placeholder = "<user@host>", true
 	}
 	src := "<downloaded sing-box>"
-	if b.in.Uploaded != "" {
-		src = PosixQuote(b.in.Uploaded)
-	} else {
+	if b.in.Uploaded == "" {
 		upload.Placeholder = true
 	}
-	upload.Command = sshCommand(b.in.SSH, dest, false) + " " + singleQuote("cat > "+coreUploadPath) + " < " + src
+	if b.in.LocalGOOS == "windows" {
+		// cmd.exe: одинарные кавычки ему не кавычки — удалённая команда и
+		// путь в двойных; путь уже в виде Windows (filepath на этой машине).
+		if b.in.Uploaded != "" {
+			src = b.in.Uploaded
+		}
+		upload.ForCmd = true
+		upload.Command = sshCommand(b.in.SSH, dest, false) + ` "cat > ` + CoreUploadPath + `" < "` + src + `"`
+	} else {
+		if b.in.Uploaded != "" {
+			src = PosixQuote(b.in.Uploaded)
+		}
+		upload.Command = sshCommand(b.in.SSH, dest, false) + " " + singleQuote("cat > "+CoreUploadPath) + " < " + src
+	}
 	b.add(upload)
-	b.add(ServiceStep{ID: ServiceStepCoreCheck, Command: "chmod +x " + coreUploadPath + " && sha256sum " + coreUploadPath + " && " +
-		coreUploadPath + " version && " + coreUploadPath + " check -c " + lastGoodFile, NeedsRoot: true}, p.StateDir)
+	// check при успехе молчит — OK в конце и есть «проверка прошла».
+	b.add(ServiceStep{ID: ServiceStepCoreCheck, Command: "chmod +x " + CoreUploadPath + " && sha256sum " + CoreUploadPath + " && " +
+		CoreUploadPath + " version && " + CoreUploadPath + " check -c " + lastGoodFile + " && echo OK", NeedsRoot: true}, p.StateDir)
 	backup := b.backupPath(procd, exeRaw)
 	b.out.BackupPath = backup
-	b.add(ServiceStep{ID: ServiceStepCoreSwap, Command: "cp " + exe + " " + PosixQuote(backup) + " && " + initCmd("stop") + " && mv " + coreUploadPath + " " + exe +
-		" && chmod 755 " + exe + " && " + initCmd("start"), NeedsRoot: true}, p.Executable)
+	// После start — версия нового бинаря и состояние службы (procd: running,
+	// systemd: active); пауза — чтобы падение на старте успело показаться.
+	serviceState := initCmd("status")
+	if !procd {
+		serviceState = "systemctl is-active " + ServiceName
+	}
+	b.add(ServiceStep{ID: ServiceStepCoreSwap, Command: "cp " + exe + " " + PosixQuote(backup) + " && " + initCmd("stop") + " && mv " + CoreUploadPath + " " + exe +
+		" && chmod 755 " + exe + " && " + initCmd("start") + " && sleep 2 && " + exe + " version | head -n 1 && " + serviceState,
+		NeedsRoot: true}, p.Executable)
 	b.add(ServiceStep{ID: ServiceStepCoreRollback, Command: "cp " + PosixQuote(backup) + " " + exe + " && " + initCmd("restart"), NeedsRoot: true}, p.Executable)
 
 	// Установка с нуля и удаление службы.

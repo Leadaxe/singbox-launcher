@@ -4976,8 +4976,11 @@
   "Enable and start it": {
     "value": "Включить и запустить"
   },
-  "Expect with_lxd among the build tags, the same sha256 as in step 1 and no error from check.": {
-    "value": "Ожидается with_lxd среди тегов сборки, тот же sha256, что в шаге 1, и check без ошибок."
+  "Expect with_lxd among the build tags, the same sha256 as in step 1 and OK on the last line: check prints nothing when the config passes. No OK — do not swap; remove the upload to free the memory (about 74 MB, on OpenWrt /tmp is RAM): rm -f %s": {
+    "value": "Ожидается with_lxd среди тегов сборки, тот же sha256, что в шаге 1, и OK последней строкой: check при успехе ничего не пишет. Нет OK — не заменяйте; удалите загруженный файл, чтобы освободить память (около 74 МБ, на OpenWrt /tmp — это оперативная память): rm -f %s"
+  },
+  "Run it in Command Prompt (cmd), not PowerShell: PowerShell does not support the < redirection.": {
+    "value": "Запускайте в «Командной строке» (cmd), не в PowerShell: в PowerShell перенаправление < не работает."
   },
   "Follow the log": {
     "value": "Следить за логом"
@@ -5174,8 +5177,8 @@
   "The core's log, live, while the daemon answers": {
     "value": "Лог ядра вживую, пока демон отвечает"
   },
-  "The current core is kept as %s.": {
-    "value": "Текущее ядро сохраняется как %s."
+  "The current core is kept as %s. The last lines show the new core's version and the service state: running (procd) or active (systemd).": {
+    "value": "Текущее ядро сохраняется как %s. Последние строки — версия нового ядра и состояние службы: running (procd) или active (systemd)."
   },
   "The daemon has not been checked yet: connect to the machine to see whether it answers. The steps below use the last known paths.": {
     "value": "Демон ещё не проверялся: подключитесь к машине, чтобы узнать, отвечает ли он. Шаги ниже используют последние известные пути."

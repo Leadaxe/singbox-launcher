@@ -123,10 +123,14 @@ func BuildServiceRecipes(in ServiceRecipeInput) ServiceRecipes
   `start` падает с 1056 «already running». Одно окно UAC.
 - Ядро на машине (Linux):
   - `core_upload` (`RunsLocally`): `ssh [-p N] <user@host> 'cat > /tmp/sing-box.new' < '<путь скачанного>'`.
-  - `core_check`: `chmod +x /tmp/sing-box.new && sha256sum /tmp/sing-box.new && /tmp/sing-box.new version && /tmp/sing-box.new check -c <s>/last_good.json`
-    (**[решение]** `sha256sum` всегда — сверка с показанным в шаге 1 sha бинаря;
+    Лаунчер на Windows (`LocalGOOS`, дополнение 02.12.2026): `ssh [-p N] <user@host> "cat > /tmp/sing-box.new" < "<путь Windows>"`,
+    `ForCmd` — окно подписывает «Command Prompt (cmd), не PowerShell».
+  - `core_check`: `chmod +x /tmp/sing-box.new && sha256sum /tmp/sing-box.new && /tmp/sing-box.new version && /tmp/sing-box.new check -c <s>/last_good.json && echo OK`
+    (`check` при успехе молчит — `OK` и есть успех; без `OK` — `rm -f /tmp/sing-box.new`, подсказка шага;
+    **[решение]** `sha256sum` всегда — сверка с показанным в шаге 1 sha бинаря;
     busybox на OpenWrt его имеет).
-  - `core_swap`: `cp <exe> <bak> && <init stop> && mv /tmp/sing-box.new <exe> && chmod 755 <exe> && <init start>`;
+  - `core_swap`: `cp <exe> <bak> && <init stop> && mv /tmp/sing-box.new <exe> && chmod 755 <exe> && <init start> && sleep 2 && <exe> version | head -n 1 && <состояние>`;
+    `<состояние>` = procd `<init> status`, systemd `systemctl is-active sing-box-lxd`;
     `<bak>` = procd `/root/sing-box.<версия>.bak`, systemd `<exe>.<версия>.bak`;
     версия неизвестна → `YYYYMMDD` от `Today`.
   - `core_rollback`: `cp <bak> <exe> && <init restart>`.
