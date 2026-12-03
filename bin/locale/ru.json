@@ -6926,6 +6926,12 @@
   "unknown link type %q": {
     "value": "неизвестный вид ссылки %q"
   },
+  "invalid filter": {
+    "value": "фильтр — невалидная регулярка"
+  },
+  "no nodes match the filter": {
+    "value": "под фильтр не подходит ни один узел"
+  },
   "it leads back to this group": {
     "value": "он ведёт обратно в эту группу"
   },

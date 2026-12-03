@@ -57,6 +57,8 @@ const (
 	emitLinkContainerKindText  = "the link says %s, but the source is a %s"
 	emitLinkContainerEmptyText = "it has no enabled nodes"
 	emitLinkTypeUnknownText    = "unknown link type %q"
+	emitLinkFilterInvalidText  = "invalid filter"
+	emitLinkFilterNoMatchText  = "no nodes match the filter"
 	emitMemberRingReasonText   = "it leads back to this group"
 	emitMemberGroupGoneText    = "the group it points to is not emitted"
 )
@@ -329,29 +331,66 @@ func (t *NodeLinkTargets) ResolveMember(link configtypes.NodeLink) ([]NodeLinkRe
 		if c.kind != "" && c.kind != link.Type {
 			return nil, locale.Tf(emitLinkContainerKindText, link.Type, c.kind)
 		}
+		// Фильтр по имени (контракт 1.1.201): компиляция — ДО матча, иначе
+		// invert с битой регуляркой совпал бы со всеми узлами. Невалидный
+		// фильтр выкидывает члена целиком: «все узлы» в failover-список не
+		// подставляются.
+		pattern := ContainerMemberPattern(link)
+		if pattern != "" && !configtypes.PatternCompiles(pattern) {
+			return nil, locale.T(emitLinkFilterInvalidText)
+		}
 		out := make([]NodeLinkResolution, 0, len(c.nodes))
+		total := 0
 		for _, n := range c.nodes {
 			if n == nil || n.Tag == "" || n.Scheme == configtypes.SchemeGroup || n.Scheme == "chain" {
 				continue
 			}
+			total++
+			if pattern != "" && !configtypes.MatchesPattern(n.Tag, pattern) {
+				continue
+			}
 			out = append(out, NodeLinkResolution{Node: n, Tag: n.Tag})
 		}
-		if len(out) == 0 {
+		if total == 0 {
 			return nil, locale.T(emitLinkContainerEmptyText)
+		}
+		if len(out) == 0 {
+			return nil, locale.T(emitLinkFilterNoMatchText)
 		}
 		return out, ""
 	}
 	return nil, locale.Tf(emitLinkTypeUnknownText, link.Type)
 }
 
+// ContainerMemberPattern — паттерн matcher'а для фильтра члена folder |
+// subscription: тело регулярки → `/тело/i` (с инверсией — `!/тело/i`), как
+// у Направления. Пусто — фильтра нет, член берёт весь контейнер. Одно место
+// для сборки и для окна члена в форме группы: счётчик окна обязан совпадать
+// со сборкой.
+func ContainerMemberPattern(link configtypes.NodeLink) string {
+	if !configtypes.IsContainerLinkType(link.Type) {
+		return ""
+	}
+	return configtypes.DirectionFilterPattern(link.Filter, link.Invert)
+}
+
 // memberLinkName — как член называется в предупреждении: тег, а у ссылки на
-// весь контейнер — её вид и id.
+// весь контейнер — её вид и id, а при фильтре ещё и фильтр: один контейнер
+// бывает членом несколько раз, и ⚠ обязан попасть на свою строку.
 func memberLinkName(link configtypes.NodeLink) string {
 	if tag := strings.TrimSpace(link.Tag); tag != "" {
 		return tag
 	}
 	if configtypes.IsContainerLinkType(link.Type) {
-		return link.Type + " " + strings.TrimSpace(link.FolderID)
+		name := link.Type + " " + strings.TrimSpace(link.FolderID)
+		if body := strings.TrimSpace(link.Filter); body != "" {
+			if link.Invert {
+				name += " except /" + body + "/"
+			} else {
+				name += " only /" + body + "/"
+			}
+		}
+		return name
 	}
 	return link.Type
 }
