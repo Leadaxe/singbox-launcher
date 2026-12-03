@@ -6926,6 +6926,48 @@
   "unknown link type %q": {
     "value": "неизвестный вид ссылки %q"
   },
+  "Nodes of this folder…": {
+    "value": "Узлы этой папки…"
+  },
+  "Nodes of this subscription…": {
+    "value": "Узлы этой подписки…"
+  },
+  "Nodes from %s": {
+    "value": "Узлы из %s"
+  },
+  "Invalid filter": {
+    "value": "Невалидный фильтр"
+  },
+  "No nodes match now": {
+    "value": "Сейчас не подходит ни один узел"
+  },
+  "Invalid regex": {
+    "value": "Невалидная регулярка"
+  },
+  "Loading nodes…": {
+    "value": "Загрузка узлов…"
+  },
+  "Empty = all nodes. New matching nodes join on every rebuild.": {
+    "value": "Пусто = все узлы. Новые подходящие узлы входят при каждой пересборке."
+  },
+  "This folder or subscription is already in the group with the same filter.": {
+    "value": "Эта папка или подписка уже есть в группе с тем же фильтром."
+  },
+  "all nodes": {
+    "value": "все узлы"
+  },
+  "except %s": {
+    "value": "кроме %s"
+  },
+  "only %s": {
+    "value": "только %s"
+  },
+  "matched: %d / %d nodes": {
+    "value": "совпало: %d / %d узлов"
+  },
+  "regex, e.g. 🇳🇱|NL — empty takes all nodes": {
+    "value": "регулярка, напр. 🇳🇱|NL — пусто берёт все узлы"
+  },
   "invalid filter": {
     "value": "фильтр — невалидная регулярка"
   },
@@ -7039,12 +7081,6 @@
   },
   "Went through: %s — after %s failed": {
     "value": "Прошёл через: %s — после сбоя %s"
-  },
-  "All nodes of this folder": {
-    "value": "Все узлы этой папки"
-  },
-  "All nodes of this subscription": {
-    "value": "Все узлы этой подписки"
   },
   "folder": {
     "value": "папка"
