@@ -35,3 +35,12 @@
 - [x] показ интерфейса владельцу (принят 01.12.2026)
 - [x] живая проверка failover (владелец, 01.12.2026: работает)
 - [x] `IMPLEMENTATION_REPORT.md`
+
+## Волна 5 — фильтр члена «папка / подписка» (03.12.2026, контракт 1.1.201)
+- [x] контракт: схема `groupMember` + `filter` / `invert`, BACKUP.md §2, NODE_LINK.md §2/§5, причины `group_member_dropped`, корпус `backup/v10_group_filter`, VERSION 1.1.201, changelog, `TASKS_LXBOX.md` §204
+- [x] `NodeLink.Filter` / `Invert` (состояние и сборка), адаптер, нормализация
+- [x] резолв: фильтр после раскрытия, 0 совпадений и невалидная регулярка — `group_member_dropped` с причиной
+- [x] тест `TestManualAutoGroupBuild` — фильтр, инверсия, повтор, `(`, 0 совпадений
+- [x] окно «Nodes from …», строки членов, ⚠, перевод
+- [ ] CI `run_mode=tests`
+- [ ] показ интерфейса владельцу
