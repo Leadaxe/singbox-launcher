@@ -261,16 +261,19 @@ func (nz *linkNormalizer) run() {
 func (nz *linkNormalizer) node(n *Node, space string) {
 	if n.Detour != nil {
 		n.Detour.Type = "" // вид несут только члены группы (SPEC 201)
+		n.Detour.ClearFilter()
 		nz.link(n.Detour)
 	}
 	for i := range n.Hops {
 		n.Hops[i].Type = ""
+		n.Hops[i].ClearFilter()
 		nz.link(&n.Hops[i])
 	}
 	if n.Group != nil {
 		g := n.Group
 		if g.Default != nil {
 			g.Default.Type = ""
+			g.Default.ClearFilter()
 		}
 		if space != "" {
 			for i := range g.Members {
@@ -302,6 +305,7 @@ func (nz *linkNormalizer) node(n *Node, space string) {
 		// Вид члена — последним: адрес к этому шагу уже в норме.
 		for i := range g.Members {
 			nz.memberType(&g.Members[i])
+			g.Members[i].NormalizeFilter()
 		}
 	}
 }
@@ -371,6 +375,7 @@ func (nz *linkNormalizer) groupDefault(g *AutoGroup, space string) {
 	for _, m := range g.Members {
 		if m.Tag == def.Tag && !m.IsContainerLink() {
 			m.Type = "" // умолчание вида не несёт
+			m.ClearFilter()
 			hits = append(hits, m)
 		}
 	}

@@ -1,0 +1,59 @@
+{
+  "rules": [],
+  "warnings": [],
+  "folders": {
+    "Work": [
+      "🇳🇱 nl-1",
+      "de-1",
+      "NL-2"
+    ]
+  },
+  "groups": {
+    "Filtered": {
+      "members": [
+        {
+          "type": "subscription",
+          "tag": "",
+          "subscription": "https://sub.example-5.com/list",
+          "filter": "🇳🇱|NL",
+          "invert": false
+        },
+        {
+          "type": "subscription",
+          "tag": "",
+          "subscription": "https://sub.example-5.com/list",
+          "filter": "🇳🇱|NL",
+          "invert": true
+        },
+        {
+          "type": "folder",
+          "tag": "",
+          "folder": "Work",
+          "filter": "nl",
+          "invert": true
+        },
+        {
+          "type": "folder",
+          "tag": "",
+          "folder": "Work",
+          "filter": "(",
+          "invert": false
+        },
+        {
+          "type": "folder",
+          "tag": "",
+          "folder": "Work",
+          "filter": "^zz-nothing",
+          "invert": false
+        },
+        {
+          "type": "folder",
+          "tag": "",
+          "folder": "Work",
+          "filter": "",
+          "invert": false
+        }
+      ]
+    }
+  }
+}

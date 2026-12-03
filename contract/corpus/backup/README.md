@@ -29,8 +29,12 @@
                          "replace_tags": {...}, "replaces": {...},
                          "extensions_dropped": true|false}
 
-ссылка = {"tag", "type"?, "folder"? | "subscription"? | "folder_id"?}
+ссылка = {"tag", "type"?, "filter"?, "invert"?,
+          "folder"? | "subscription"? | "folder_id"?}
          type — вид ссылки члена группы (контракт 1.1.191); нет ключа — не проверяем
+         filter / invert — фильтр члена folder / subscription (контракт 1.1.201):
+         filter сверяется дословно ("" = фильтра нет), invert — как есть;
+         нет ключа — не проверяем
 ```
 
 Все ключи, кроме `rules` и `warnings`, **необязательны**: отсутствие ключа

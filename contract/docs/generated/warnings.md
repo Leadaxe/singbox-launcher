@@ -1041,10 +1041,11 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Group {tag}: {member} left the group**
 
 - **What happened:** Member {member} of group {tag} did not resolve to a node when the config was built: the node is gone, disabled, or was excluded from the config itself. The group was kept without it; the other members work as before.
-- **Why it happens:** The group lists its members by reference, and this reference found no live node at build time: the node disappeared from its subscription after an update, was renamed or deleted, was turned off by you or by the application, or was itself dropped from the config because of a problem of its own.
+- **Why it happens:** The group lists its members by reference, and this reference found no live node at build time: the node disappeared from its subscription after an update, was renamed or deleted, was turned off by you or by the application, or was itself dropped from the config because of a problem of its own. A folder or subscription member with a name filter also leaves the group when no node matches the filter now (no nodes match the filter) or when the filter is not a valid regular expression (invalid filter): then the member is dropped whole, not replaced with all nodes.
 - **What you can do:**
   - Nothing to do if the group still has the servers you need.
   - If you need this member, turn the node back on or fix the problem that excluded it; after a subscription update, check that the node still exists.
+  - For a folder or subscription member with a filter, open the member and fix the regular expression or clear it to take all nodes.
 
 **Where it comes from:**
 
