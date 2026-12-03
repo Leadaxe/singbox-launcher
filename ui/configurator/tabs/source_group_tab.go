@@ -50,11 +50,28 @@ type groupMemberCandidate struct {
 	Loop bool
 }
 
-// groupMemberKey — ключ ссылки члена для сравнения и карт. Вид входит в ключ
-// только у ссылки на весь контейнер: тег у неё пуст, и без вида она совпала
-// бы с «никем» в том же контейнере. Узел и Направление в корне делят одно
-// пространство имён, их различает сам тег.
+// groupMemberKey — ключ члена для равенства: один и тот же член второй раз в
+// группу не встаёт. У члена-контейнера в ключ входит фильтр (контракт
+// 1.1.201): один контейнер бывает членом несколько раз с разными фильтрами.
 func groupMemberKey(l corestate.NodeLink) string {
+	key := groupMemberTargetKey(l)
+	if l.IsContainerLink() {
+		if body := strings.TrimSpace(l.Filter); body != "" {
+			key += "\x02" + body
+			if l.Invert {
+				key += "\x03"
+			}
+		}
+	}
+	return key
+}
+
+// groupMemberTargetKey — ключ ЦЕЛИ члена (без фильтра): по нему член
+// находит своего кандидата. Вид входит в ключ только у ссылки на весь
+// контейнер: тег у неё пуст, и без вида она совпала бы с «никем» в том же
+// контейнере. Узел и Направление в корне делят одно пространство имён, их
+// различает сам тег.
+func groupMemberTargetKey(l corestate.NodeLink) string {
 	if l.IsContainerLink() {
 		return "\x01" + strings.TrimSpace(l.FolderID)
 	}
@@ -264,6 +281,7 @@ func groupLoopTargets(model *wizardmodels.WizardModel, selfTag string) map[strin
 
 // groupForm — вкладка «Group» окна ручной авто-группы.
 type groupForm struct {
+	model    *wizardmodels.WizardModel
 	parent   fyne.Window
 	onChange func()
 
@@ -283,7 +301,7 @@ type groupForm struct {
 }
 
 func newGroupForm(model *wizardmodels.WizardModel, cands []groupMemberCandidate, onChange func()) *groupForm {
-	f := &groupForm{onChange: onChange, membersBox: container.NewVBox()}
+	f := &groupForm{model: model, onChange: onChange, membersBox: container.NewVBox()}
 	f.autoForm = autogroupform.New(replaceAutoChoices(model))
 	f.setCandidates(cands)
 	return f
@@ -293,7 +311,7 @@ func (f *groupForm) setCandidates(cands []groupMemberCandidate) {
 	f.cands = cands
 	f.lookup = make(map[string]groupMemberCandidate, len(cands))
 	for _, c := range cands {
-		f.lookup[groupMemberKey(c.Link)] = c
+		f.lookup[groupMemberTargetKey(c.Link)] = c
 	}
 }
 
@@ -382,7 +400,7 @@ func (f *groupForm) Content() fyne.CanvasObject {
 
 // describe — как член выглядит в списке; missing — цели больше нет.
 func (f *groupForm) describe(link corestate.NodeLink) (cand groupMemberCandidate, missing, pending bool) {
-	if c, ok := f.lookup[groupMemberKey(link)]; ok {
+	if c, ok := f.lookup[groupMemberTargetKey(link)]; ok {
 		// Вид ссылки обязан совпасть с видом цели: под тегом Направления
 		// теперь может стоять узел — сборка такую ссылку не разрешит.
 		typ := link.Type
@@ -434,6 +452,31 @@ func (f *groupForm) rebuildMembers() {
 		}
 		kind := widget.NewLabel(kindText)
 		kind.Importance = widget.LowImportance
+		var edit *widget.Button
+		if link.IsContainerLink() && !missing {
+			// Член-контейнер: справа — что он берёт и сколько узлов сейчас;
+			// фильтр правится тем же окном, что при добавлении.
+			pool, known := f.containerPool(link.FolderID)
+			matched, valid := memberFilterMatch(link, pool)
+			switch {
+			case !valid:
+				name.SetText("⚠️ " + cand.Name)
+				name.Importance = widget.DangerImportance
+				kind.SetText(locale.T("Invalid filter"))
+				kind.Importance = widget.DangerImportance
+			case known && len(matched) == 0:
+				name.SetText("⚠️ " + cand.Name)
+				name.Importance = widget.WarningImportance
+				kind.SetText(containerMemberSummary(link, 0, true) + " · " + locale.T("No nodes match now"))
+				kind.Importance = widget.WarningImportance
+			default:
+				kind.SetText(containerMemberSummary(link, len(matched), known))
+			}
+			edit = widget.NewButtonWithIcon("", theme.DocumentCreateIcon(), func() {
+				f.editContainerMember(f.members[idx], idx)
+			})
+			edit.Importance = widget.LowImportance
+		}
 
 		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
 			f.members = append(f.members[:idx:idx], f.members[idx+1:]...)
@@ -443,9 +486,13 @@ func (f *groupForm) rebuildMembers() {
 		del.Importance = widget.LowImportance
 
 		handle := fynewidget.NewDragHandle(dragGroup, idx, nil)
+		right := container.NewHBox(kind, del)
+		if edit != nil {
+			right = container.NewHBox(kind, edit, del)
+		}
 		row := container.NewBorder(nil, nil,
 			container.NewHBox(handle, num),
-			container.NewHBox(kind, del),
+			right,
 			name)
 		dragGroup.Register(idx, row)
 		f.membersBox.Add(row)
@@ -557,9 +604,9 @@ func (f *groupForm) pickMember() {
 		text := c.Name
 		switch {
 		case c.Link.Type == configtypes.LinkTypeFolder:
-			text = locale.T("All nodes of this folder")
+			text = locale.T("Nodes of this folder…")
 		case c.Link.Type == configtypes.LinkTypeSubscription:
-			text = locale.T("All nodes of this subscription")
+			text = locale.T("Nodes of this subscription…")
 		case c.Link.Type == configtypes.LinkTypeNode && c.Kind != locale.T("node"):
 			text += "   —   " + c.Kind
 		}
@@ -632,7 +679,9 @@ func (f *groupForm) pickMember() {
 			} else {
 				indent.Show()
 			}
-			taken := chosen[groupMemberKey(row.cand.Link)]
+			// Контейнер не «занят»: его можно добавить ещё раз с другим
+			// фильтром.
+			taken := !row.cand.Link.IsContainerLink() && chosen[groupMemberKey(row.cand.Link)]
 			if taken {
 				icon.SetResource(detourCheck)
 			} else {
@@ -687,6 +736,12 @@ func (f *groupForm) pickMember() {
 			rebuild()
 			list.Refresh()
 			resize()
+			return
+		}
+		if row.cand.Link.IsContainerLink() {
+			// Член-контейнер добавляется через окно с фильтром.
+			f.hidePopup()
+			f.editContainerMember(row.cand.Link, -1)
 			return
 		}
 		if row.cand.Loop || chosen[groupMemberKey(row.cand.Link)] {
@@ -752,6 +807,14 @@ func groupRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) s
 				if sources[j].ID == name {
 					name = containerShortName(&sources[j])
 					break
+				}
+			}
+			// Фильтр — частью имени: один контейнер бывает членом дважды.
+			if body := strings.TrimSpace(m.Filter); body != "" {
+				if m.Invert {
+					name += " !/" + body + "/"
+				} else {
+					name += " /" + body + "/"
 				}
 			}
 		}

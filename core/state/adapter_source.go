@@ -211,7 +211,7 @@ func canonicalNodeProjection(n *Node) configtypes.CanonicalNode {
 		}
 		g.Members = make([]configtypes.NodeLink, 0, len(n.Group.Members))
 		for _, m := range n.Group.Members {
-			g.Members = append(g.Members, configtypes.NodeLink{Type: m.Type, FolderID: m.FolderID, Tag: m.Tag})
+			g.Members = append(g.Members, configtypes.NodeLink{Type: m.Type, FolderID: m.FolderID, Tag: m.Tag, Filter: m.Filter, Invert: m.Invert})
 		}
 		out.Group = g
 	}

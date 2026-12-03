@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"singbox-launcher/core/config/configtypes"
@@ -39,6 +40,9 @@ func TestManualAutoGroupBuild(t *testing.T) {
 	link := func(typ, folder, tag string) configtypes.NodeLink {
 		return configtypes.NodeLink{Type: typ, FolderID: folder, Tag: tag}
 	}
+	flink := func(typ, folder, filter string, invert bool) configtypes.NodeLink {
+		return configtypes.NodeLink{Type: typ, FolderID: folder, Filter: filter, Invert: invert}
+	}
 
 	// Цепочка собирается только под ядром, которое её умеет.
 	prevProbe := CoreVersionProbe
@@ -72,6 +76,19 @@ func TestManualAutoGroupBuild(t *testing.T) {
 		root(chain("via", link("", "S1", "s1"), link("", "", "solo"))),
 		root(chain("through", link("", "", "inherit"), link("", "", "solo"))),
 		root(withInherit),
+		// Фильтр члена-контейнера (контракт 1.1.201): матч по итоговому тегу
+		// без учёта регистра, повтор — первое вхождение, битая регулярка —
+		// член выпадает целиком (и с инверсией тоже), 0 совпадений — выпадает.
+		container("F2", "folder", server("🇳🇱 nl-1", 1091, true), server("de-1", 1092, true),
+			server("NL-2", 1093, true), server("de-2", 1094, true)),
+		root(group("filtered", configtypes.AutoModeFailover,
+			flink(configtypes.LinkTypeFolder, "F2", "nl", false),
+			flink(configtypes.LinkTypeFolder, "F2", "2", false), // NL-2 уже есть, de-2 — новый
+			flink(configtypes.LinkTypeFolder, "F2", "nl", true),
+			flink(configtypes.LinkTypeFolder, "F2", "(", false),
+			flink(configtypes.LinkTypeFolder, "F2", "(", true),
+			flink(configtypes.LinkTypeFolder, "F2", "^zz", false),
+		)),
 		root(group("inner", configtypes.AutoModeHold,
 			link(configtypes.LinkTypeSubscription, "S1", ""),
 			link(configtypes.LinkTypeNode, "", "main"), // группа членом группы
@@ -159,12 +176,18 @@ func TestManualAutoGroupBuild(t *testing.T) {
 		t.Errorf("proxy-out потерял законных кандидатов: %v", po)
 	}
 
+	if got, want := members("filtered"), []string{"🇳🇱 nl-1", "NL-2", "de-2", "de-1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("filtered: состав %v, ждали %v", got, want)
+	}
+
 	lost := map[string]bool{}
+	lostText := map[string]string{}
 	excluded := map[string]bool{}
 	for _, w := range res.EmissionWarnings {
 		switch w.Code {
 		case codeGroupMemberDropped:
 			lost[w.Params["tag"]+"/"+w.Params["member"]] = true
+			lostText[w.Params["tag"]+"/"+w.Params["member"]] = w.Text
 		case codeGroupCycleThroughDirection:
 			excluded[w.Params["group"]] = true
 			if w.Params["direction"] != "proxy-out" || w.DirectionTag != "proxy-out" {
@@ -175,6 +198,15 @@ func TestManualAutoGroupBuild(t *testing.T) {
 	for _, want := range []string{"main/solo", "main/proxy-out", "main/subscription F1", "main/inner", "inherit/through"} {
 		if !lost[want] {
 			t.Errorf("нет предупреждения group_member_dropped для %s: %v", want, lost)
+		}
+	}
+	for member, why := range map[string]string{
+		"filtered/folder F2 only /(/":   emitLinkFilterInvalidText,
+		"filtered/folder F2 except /(/": emitLinkFilterInvalidText,
+		"filtered/folder F2 only /^zz/": emitLinkFilterNoMatchText,
+	} {
+		if !strings.Contains(lostText[member], why) {
+			t.Errorf("group_member_dropped для %s: текст %q, ждали причину %q", member, lostText[member], why)
 		}
 	}
 	if len(excluded) != 2 || !excluded["main"] || !excluded["inner"] {

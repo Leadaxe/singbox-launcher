@@ -727,17 +727,19 @@
       "title_ru": "Группа {tag}: {member} выбыл из состава",
       "text_en": "Member {member} of group {tag} did not resolve to a node when the config was built: the node is gone, disabled, or was excluded from the config itself. The group was kept without it; the other members work as before.",
       "text_ru": "Член {member} группы {tag} при сборке конфига не разрешился в узел: узла нет, он выключен или сам исключён из конфига. Группа сохранена без него, остальные члены работают как прежде.",
-      "cause_en": "The group lists its members by reference, and this reference found no live node at build time: the node disappeared from its subscription after an update, was renamed or deleted, was turned off by you or by the application, or was itself dropped from the config because of a problem of its own.",
-      "cause_ru": "Группа перечисляет членов ссылками, и эта ссылка при сборке не нашла живого узла: узел пропал из подписки после обновления, был переименован или удалён, выключен вами или приложением, либо сам исключён из конфига из-за собственной проблемы.",
+      "cause_en": "The group lists its members by reference, and this reference found no live node at build time: the node disappeared from its subscription after an update, was renamed or deleted, was turned off by you or by the application, or was itself dropped from the config because of a problem of its own. A folder or subscription member with a name filter also leaves the group when no node matches the filter now (no nodes match the filter) or when the filter is not a valid regular expression (invalid filter): then the member is dropped whole, not replaced with all nodes.",
+      "cause_ru": "Группа перечисляет членов ссылками, и эта ссылка при сборке не нашла живого узла: узел пропал из подписки после обновления, был переименован или удалён, выключен вами или приложением, либо сам исключён из конфига из-за собственной проблемы. Член «папка» или «подписка» с фильтром по имени тоже выбывает, когда под фильтр сейчас не подходит ни один узел (no nodes match the filter) или фильтр — невалидная регулярка (invalid filter): тогда член выпадает целиком, а не заменяется всеми узлами.",
       "fix_en": [
         "Nothing to do if the group still has the servers you need.",
-        "If you need this member, turn the node back on or fix the problem that excluded it; after a subscription update, check that the node still exists."
+        "If you need this member, turn the node back on or fix the problem that excluded it; after a subscription update, check that the node still exists.",
+        "For a folder or subscription member with a filter, open the member and fix the regular expression or clear it to take all nodes."
       ],
       "fix_ru": [
         "Если нужные серверы в группе остались, делать ничего не нужно.",
-        "Если этот член нужен, включите узел обратно или устраните проблему, из-за которой он исключён; после обновления подписки проверьте, что узел ещё существует."
+        "Если этот член нужен, включите узел обратно или устраните проблему, из-за которой он исключён; после обновления подписки проверьте, что узел ещё существует.",
+        "У члена «папка» или «подписка» с фильтром откройте члена и исправьте регулярку или очистите её, чтобы брать все узлы."
       ],
-      "desc": "Контракт 1.1.67. Член Auto-группы (kind=auto) не разрешился на СБОРКЕ — ссылки нет, цель выключена или отброшена сборкой; группа живёт без него (prune). Запись отчёта сборки, одна на потерянного члена; не путать с group_member_missing (потеря при разборе, код на узле-группе с count). Опустевшая группа — group_empty.",
+      "desc": "Контракт 1.1.67. Член Auto-группы (kind=auto) не разрешился на СБОРКЕ — ссылки нет, цель выключена или отброшена сборкой; группа живёт без него (prune). Запись отчёта сборки, одна на потерянного члена; не путать с group_member_missing (потеря при разборе, код на узле-группе с count). Опустевшая группа — group_empty. С контракта 1.1.201 ещё две причины у члена folder/subscription с filter: «no nodes match the filter» (после фильтра 0 узлов) и «invalid filter» (регулярка не компилируется; член выпадает целиком).",
       "dart": null,
       "go": "запись отчёта сборки (EmissionWarning.Code): core/config/nodelink_resolve.go:resolveCanonicalGroup → core/config/nodelink_resolve.go:ApplyCanonicalNodeLinks"
     },
