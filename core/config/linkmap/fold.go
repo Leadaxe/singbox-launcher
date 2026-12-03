@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"singbox-launcher/core/config/registry"
 )
@@ -42,6 +43,9 @@ func (st *execState) applyFold(e *Entry) {
 		seen      bool
 	}
 	stats := map[*registry.FoldStats]*stat{}
+	// statsOrder — порядок первой встречи в массиве: несколько stats одной
+	// записи пишутся в нём (§4b), а не в порядке обхода карты.
+	var statsOrder []*registry.FoldStats
 	slotsUsed := map[*registry.FoldSpread]int{}
 
 	for _, it := range items {
@@ -69,7 +73,8 @@ func (st *execState) applyFold(e *Entry) {
 				lost = true
 				continue
 			}
-			if sp.MaxLen > 0 && len(val) > sp.MaxLen {
+			// max_len — в символах (code point), не в байтах (§4b).
+			if sp.MaxLen > 0 && utf8.RuneCountInString(val) > sp.MaxLen {
 				invalid = true
 				continue
 			}
@@ -90,6 +95,7 @@ func (st *execState) applyFold(e *Entry) {
 			if s == nil {
 				s = &stat{}
 				stats[c.Stats] = s
+				statsOrder = append(statsOrder, c.Stats)
 			}
 			if !s.seen || lo < s.lo {
 				s.lo = lo
@@ -104,7 +110,8 @@ func (st *execState) applyFold(e *Entry) {
 		}
 	}
 
-	for spec, s := range stats {
+	for _, spec := range statsOrder {
+		s := stats[spec]
 		if !s.seen {
 			continue
 		}

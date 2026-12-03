@@ -2761,7 +2761,7 @@
         "Делать ничего не нужно: узел работает; если серверу нужен точный шум, проверьте поля AmneziaWG узла."
       ],
       "desc": "Контракт 1.1.202, задача L×Box 791. Свёртка fold записи wireguard xray `noises_via_dialer` (MAPPER_ENGINE §4b): потеря — элемент без случая (str, base64), ключ вне carry (delay и прочие), нечитаемый packet, hex сверх i1…i5. Один код на узел.",
-      "dart": "задача LxBox 791",
+      "dart": "app/lib/services/parser/engine/interpreter.dart:_Run._applyFold",
       "go": "core/config/linkmap/fold.go:applyFold (on_lost)"
     },
     "xray_noise_out_of_range": {
@@ -2780,7 +2780,7 @@
         "Задайте поля AmneziaWG узла вручную, если они нужны серверу."
       ],
       "desc": "Контракт 1.1.202, задача L×Box 791. Свёртка fold записи wireguard xray `noises_via_dialer`: hex длиннее 2560 знаков — поле iN не пишется; тройка jc/jmin/jmax вне 1 ≤ jc ≤ 128, jmin ≤ jmax ≤ 1280 — не пишется целиком. Ядро lx.45 само отвергает только jmin > jmax (проверено sing-box check); остальные границы — политика реестра.",
-      "dart": "задача LxBox 791",
+      "dart": "app/lib/services/parser/engine/interpreter.dart:_Run._applyFold",
       "go": "core/config/linkmap/fold.go:applyFold (on_invalid)"
     },
     "xray_domain_strategy_ignored": {
