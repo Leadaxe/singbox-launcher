@@ -942,6 +942,13 @@ func (st *execState) applyEntry(e *Entry) {
 		return
 	}
 
+	// fold — свёртка массива объектов в поля тела (§4b): своя ветка, значение
+	// записи (dialerProxy) лишь ведёт к массиву через deref.
+	if p.Fold != nil {
+		st.applyFold(e)
+		return
+	}
+
 	// on_len_gt — массив в источнике длиннее порога: первый элемент уже в
 	// base формы, остальные отброшены; код называет запись и число элементов.
 	st.applyOnLenGt(e)

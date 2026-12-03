@@ -440,6 +440,52 @@
             }
           }
         },
+        "fold": {
+          "description": "Контракт 1.1.202 (MAPPER_ENGINE §4b): свёртка МАССИВА объектов `from` в поля тела. Элемент относится к случаю `cases[<значение ключа key>]` (без учёта регистра), его значение — ключ `item`. `spread` раскладывает значения по порядку в СЛЕДУЮЩЕЕ СВОБОДНОЕ поле `to` по шаблону `template` (`{}` — значение); `pattern` — регулярка значения, `max_len` — потолок длины в символах. `stats` сводит значения «N» / «A-B»: в `count` — число элементов, в `min` — наименьшая нижняя граница, в `max` — наибольшая верхняя; тройка пишется целиком или не пишется. Потеря (элемент без случая, ключ вне `carry`, нечитаемое значение, лишний сверх `to`) — один код `on_lost` на узел; значение вне границ — код `on_invalid`, поле (тройка) не пишется, узел остаётся. Первый потребитель — wireguard xray `noises_via_dialer`.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "key", "item", "cases"],
+          "properties": {
+            "from": {"type": "string", "description": "Путь массива (`ref.dialer.settings.noises`)."},
+            "key": {"type": "string", "description": "Ключ-дискриминатор элемента (`type`)."},
+            "item": {"type": "string", "description": "Ключ значения элемента (`packet`)."},
+            "carry": {"type": "array", "items": {"type": "string"}, "description": "Ключи элемента, которые переносятся; прочие — потеря."},
+            "cases": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "spread": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["to", "template"],
+                    "properties": {
+                      "to": {"type": "array", "items": {"type": "string"}},
+                      "template": {"type": "string"},
+                      "pattern": {"type": "string"},
+                      "max_len": {"type": "integer", "minimum": 0}
+                    }
+                  },
+                  "stats": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": {"type": "string"},
+                      "min": {"type": "string"},
+                      "max": {"type": "string"},
+                      "count_min": {"type": "integer", "minimum": 0},
+                      "count_max": {"type": "integer", "minimum": 0},
+                      "max_value": {"type": "integer", "minimum": 0}
+                    }
+                  }
+                }
+              }
+            },
+            "on_lost": {"type": "object"},
+            "on_invalid": {"type": "object"}
+          }
+        },
         "substitute": {
           "description": "Контракт 1.1.63: плейсхолдеры в значении записи, разрешаемые из других источников. Значение режется по `sep` (по умолчанию «,»), элементы обрезаются; элемент, дословно равный плейсхолдеру из `tokens`, заменяется значением своего источника, а при пустом или отсутствующем источнике снимается. Остаток склеивается `join` (по умолчанию `sep`); не осталось ничего — значения нет, как если бы источник молчал (on_present не сработает). Значение без единого плейсхолдера не трогается — написание автора не переписывается. Подстановка идёт ДО всего остального: и код on_present, и запись в тело видят подставленное. Первый потребитель — wireguard `conf` `dns`: `$PRIMARY_DNS`/`$SECONDARY_DNS` контейнера Amnezia из `context.profile.dns1/dns2`.",
           "type": "object",

@@ -1689,6 +1689,64 @@
             "code": "xray_extra_entries_dropped"
           },
           "impl": "Узлом становится первый пир: тело узла лаунчера несёт один peers[]-элемент, как и у формы .conf."
+        },
+        "noises_via_dialer": {
+          "source": "json.streamSettings.sockopt.dialerProxy",
+          "deref": {
+            "key": "tag",
+            "as": "dialer"
+          },
+          "maps_to": null,
+          "when": {
+            "ref.dialer.protocol": "freedom",
+            "ref.dialer.settings.noises": {
+              "type_of": "array"
+            }
+          },
+          "fold": {
+            "from": "ref.dialer.settings.noises",
+            "key": "type",
+            "item": "packet",
+            "carry": [
+              "type",
+              "packet"
+            ],
+            "cases": {
+              "hex": {
+                "spread": {
+                  "to": [
+                    "i1",
+                    "i2",
+                    "i3",
+                    "i4",
+                    "i5"
+                  ],
+                  "template": "<b 0x{}>",
+                  "pattern": "^(?:[0-9A-Fa-f]{2})+$",
+                  "max_len": 2560
+                }
+              },
+              "rand": {
+                "stats": {
+                  "count": "jc",
+                  "min": "jmin",
+                  "max": "jmax",
+                  "count_min": 1,
+                  "count_max": 128,
+                  "max_value": 1280
+                }
+              }
+            },
+            "on_lost": {
+              "action": "note",
+              "code": "xray_noise_partial"
+            },
+            "on_invalid": {
+              "action": "drop",
+              "code": "xray_noise_out_of_range"
+            }
+          },
+          "impl": "Контракт 1.1.202 (задача L×Box 791, решение владельца 03.12.2026). WARP-конфиги генератора nellimonix/warp-config-generator-vercel: у outbound wireguard `streamSettings.sockopt.dialerProxy` указывает на служебный freedom с `settings.noises` — шум перед рукопожатием. У ядра это поля AmneziaWG того же узла: `type hex` по порядку — в следующий свободный из i1…i5 как `<b 0x…>`; `type rand` с `packet` «N» или «A-B» — jc = число таких элементов, jmin — наименьшая нижняя граница, jmax — наибольшая верхняя. Не переносится и даёт один код xray_noise_partial на узел: delay и прочие ключи элемента, типы str и base64, шестой и далее hex, нечитаемый packet. Границы (политика реестра; ядро lx.45 само отвергает только jmin > jmax, проверено sing-box check, jmin == jmax принимает): hex до 1280 байт (2560 знаков), тройка — только при 1 ≤ jc ≤ 128 и jmin ≤ jmax ≤ 1280; вне границ поле (тройка) снимается с кодом xray_noise_out_of_range, узел остаётся. Запись только у wireguard: у другого владельца с той же целью полей AWG нет. Механизм — `fold` (MAPPER_ENGINE §4b). Freedom звеном не заводится (attachXrayDialerChain)."
         }
       },
       "include": [

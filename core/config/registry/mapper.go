@@ -411,6 +411,12 @@ type Param struct {
 	// служебный freedom с `fragment`, и это фрагментация ClientHello самого
 	// узла (tls.fragment), а не звено цепочки.
 	Deref *Deref `json:"deref"`
+
+	// Fold — свёртка МАССИВА объектов в поля тела (контракт 1.1.202): обход
+	// всех элементов, разбор по дискриминатору, раскладка по свободным полям
+	// и сводка диапазонов. Первый потребитель — шум Xray freedom (noises) →
+	// поля AmneziaWG у wireguard (MAPPER_ENGINE §4b).
+	Fold *Fold `json:"fold"`
 	// Substitute — плейсхолдеры в значении записи, разрешаемые из других
 	// источников (контракт 1.1.63): значение режется по Sep, элемент-
 	// плейсхолдер заменяется значением своего источника, неразрешённый
@@ -1463,3 +1469,54 @@ func (s *MapperSet) SourceKindsByPriority() []SourceKind {
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Priority < out[j].Priority })
 	return out
 }
+
+// Fold — свёртка массива объектов источника `From` (MAPPER_ENGINE §4b).
+//
+// Элемент относится к случаю `Cases[<значение ключа Key>]` (без учёта
+// регистра); его значение — ключ `Item`. Что не перенесено (элемент без
+// случая, ключ вне `Carry`, нечитаемое значение, лишний элемент сверх `to`),
+// даёт ОДИН код `OnLost` на узел. Значение вне границ снимает поле (или
+// тройку сводки) с кодом `OnInvalid`; узел остаётся.
+type Fold struct {
+	From      string                 `json:"from"`
+	Key       string                 `json:"key"`
+	Item      string                 `json:"item"`
+	Carry     []string               `json:"carry"`
+	Cases     map[string]*FoldCase   `json:"cases"`
+	OnLost    map[string]interface{} `json:"on_lost"`
+	OnInvalid map[string]interface{} `json:"on_invalid"`
+}
+
+// FoldCase — что делать с элементами одного вида: разложить по полям
+// (`spread`) или свести диапазоны (`stats`).
+type FoldCase struct {
+	Spread *FoldSpread `json:"spread"`
+	Stats  *FoldStats  `json:"stats"`
+}
+
+// FoldSpread — каждый элемент по порядку — в СЛЕДУЮЩЕЕ СВОБОДНОЕ поле из
+// `To` (свободное = в теле ещё не задано), значением `Template` с `{}` на
+// месте значения. `Pattern` — регулярка значения (не совпало — нечитаемо,
+// потеря); `MaxLen` — потолок длины значения в символах (больше — поле не
+// пишется, код on_invalid). Элементы сверх `To` — потеря.
+type FoldSpread struct {
+	To       []string `json:"to"`
+	Template string   `json:"template"`
+	Pattern  string   `json:"pattern"`
+	MaxLen   int      `json:"max_len"`
+}
+
+// FoldStats — сводка диапазонов: значение элемента — «N» или «A-B»
+// (иное — нечитаемо, потеря). В `Count` пишется число прочитанных
+// элементов, в `Min` — наименьшая нижняя граница, в `Max` — наибольшая
+// верхняя. Тройка пишется целиком или не пишется вовсе (код on_invalid):
+// при Count вне [CountMin, CountMax], при Min > Max, при Max > MaxValue.
+type FoldStats struct {
+	Count    string `json:"count"`
+	Min      string `json:"min"`
+	Max      string `json:"max"`
+	CountMin int    `json:"count_min"`
+	CountMax int    `json:"count_max"`
+	MaxValue int    `json:"max_value"`
+}
+
