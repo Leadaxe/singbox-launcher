@@ -259,8 +259,10 @@ func richState10() *state.State {
 					// контейнера — dev-форма, её поднимает чтение, и круг
 					// начинался бы с правки.
 					Members: []state.NodeLink{
-						{FolderID: "01FLD0000000000000000000", Tag: "Amsterdam"},
-						{FolderID: "01FLD0000000000000000000", Tag: "Zurich"},
+						// Вид члена пишется всегда (контракт 1.1.191): без него
+						// чтение дописало бы его, и круг начинался бы с правки.
+						{Type: "node", FolderID: "01FLD0000000000000000000", Tag: "Amsterdam"},
+						{Type: "node", FolderID: "01FLD0000000000000000000", Tag: "Zurich"},
 					},
 				},
 			},

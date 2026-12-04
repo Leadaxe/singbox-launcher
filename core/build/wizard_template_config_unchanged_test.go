@@ -58,6 +58,12 @@ func wizardTemplateCases() []wizardTemplateCase {
 			"enable_proxy_in": "true",
 		}},
 		{name: "empty_mtu", vars: map[string]string{"tun_mtu": ""}},
+		// Ядро с 1.14.7 при auto_detect_interface=true route.default_interface
+		// не применяет. Решает галка (как и погашенная строка в Settings):
+		// включена — default_interface не пишется, даже если имя осталось в
+		// хранилище; выключена — пишется.
+		{name: "bind_interface", vars: map[string]string{"bind_interface": "en9", "auto_detect_interface": "true"}},
+		{name: "bind_interface_manual", vars: map[string]string{"bind_interface": "en9", "auto_detect_interface": "false"}},
 		// Выключенные глобали и переменные пресетов (PLAN «Риски»): DNS
 		// override снят, sniff/resolve выключены, resolve_strategy пуст.
 		{name: "globals_off", vars: map[string]string{"resolve_strategy": "", "dns_resolver_no_stale": "false"},

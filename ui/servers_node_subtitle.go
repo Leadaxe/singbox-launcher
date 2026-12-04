@@ -376,14 +376,14 @@ func urltestModeIconLabel(raw string, tolerance interface{}) (icon, mode string)
 	case configtypes.GroupModeKindBalancer:
 		// Балансировка по пулу: трафик расходится между узлами.
 		//
-		// «⭐» U+2B50 — подобрана в каталоге глифов (вкладка 🔤): силуэт
-		// простой и читается на кегле подзаголовка.
+		// «🚦» U+1F6A6 — светофор: трафик разводится по узлам (выбор
+		// владельца 01.12.2026; прежде стояла «⭐» U+2B50).
 		//
 		// НЕ «🔀» U+1F500: мелкий рисунок из переплетённых стрелок на 10pt
 		// схлопывался в неразличимое пятно. НЕ «⚡» U+26A1: не рисуется
 		// вовсе — узкий глиф режет баг прямоугольника в go-text/render,
 		// см. tailscalePathGlyphDirect в servers_node_info_tailscale.go.
-		return "\U00002B50", locale.T("balancer")
+		return "\U0001F6A6", locale.T("balancer")
 	case configtypes.GroupModeKindHold:
 		// Удержание: группа держится за выбранный узел до его отказа,
 		// пробуется только он.
@@ -392,10 +392,11 @@ func urltestModeIconLabel(raw string, tolerance interface{}) (icon, mode string)
 		return "\U0001F4CC", locale.T("hold")
 	case configtypes.GroupModeKindOrdered:
 		// priority failover (ядро lx.40): первый живой узел списка с
-		// возвратом наверх, резерв последним. «🔢» U+1F522 — из Unicode 6, есть в цветном шрифте;
-		// «🪜» (Unicode 13) там может не найтись. Глиф не проверялся в
-		// каталоге (вкладка 🔤).
-		return "\U0001F522", locale.T("failover")
+		// возвратом наверх, резерв последним. «🔻» U+1F53B — спуск по
+		// списку; одноцветный треугольник читается на кегле подзаголовка.
+		// НЕ «🔢» U+1F522: цифры в квадрате на 10pt сливались в пятно
+		// (замена по слову владельца 01.12.2026).
+		return "\U0001F53B", locale.T("failover")
 	case configtypes.GroupModeKindFastest:
 		// Умолчание urltest — один самый быстрый по замерам.
 		return "\U0001F6A9", locale.T("fastest")

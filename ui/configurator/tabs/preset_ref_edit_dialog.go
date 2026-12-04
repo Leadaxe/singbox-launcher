@@ -42,6 +42,7 @@ import (
 	"singbox-launcher/ui/configurator/dialogs"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // numberEntryNotANumberText — подпись ошибки поля числа (ключ = английский
@@ -106,9 +107,13 @@ func showEditPresetRefDialog(
 		working[k] = v
 	}
 
+	// Цель пресета — как у правила: с корневыми узлами (SPEC 205).
 	availableOutbounds := wizardbusiness.EnsureDefaultAvailableOutbounds(
-		wizardbusiness.GetAvailableOutbounds(model),
+		wizardbusiness.GetRuleTargetOptions(model),
 	)
+	// Пикеры целей: окно редактирования создаётся ниже — окно попапа им
+	// выдаётся после.
+	var targetPickers []*treepick.Picker
 
 	// ===== Form tab: vars rendering — vertical layout (Label сверху, control под ним),
 	// как в обычном add_rule_dialog. Каждая var → 2 widget'а в VBox: label + control.
@@ -224,7 +229,22 @@ func showEditPresetRefDialog(
 			if tags != nil {
 				opts = append(opts, tags...)
 			} else {
+				// Список шаблоном не задан — пикер целей правила (SPEC 205).
 				opts = append(opts, availableOutbounds...)
+				pick := treepick.New(nil, "")
+				targetPickers = append(targetPickers, pick)
+				cur := curVal
+				if cur == "" && len(opts) > 0 {
+					cur = opts[0]
+				}
+				pick.SetOptions(opts, cur, wizardbusiness.RuleTargetChoices(model))
+				name := v.Name
+				pick.OnChanged = func(picked string) {
+					working[name] = picked
+					refreshJSON()
+				}
+				wid = pick.Widget()
+				break
 			}
 			sel := widget.NewSelect(opts, func(picked string) {
 				working[v.Name] = picked
@@ -425,6 +445,9 @@ func showEditPresetRefDialog(
 		return
 	}
 	editWindow := controller.UIService.Application.NewWindow(locale.T("Edit Rule"))
+	for _, pick := range targetPickers {
+		pick.SetWindow(editWindow)
+	}
 
 	cancelButton.OnTapped = func() {
 		editWindow.Close()

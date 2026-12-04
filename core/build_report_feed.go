@@ -391,3 +391,60 @@ func FeedBuildReportFromTemplate(gen config.BuildGeneration, warnings []template
 	}
 	config.AddBuildReportEntries(gen, entries)
 }
+
+// FeedBuildReportFromRouteLosses кладёт в отчёт ссылки маршрута и DNS на тег,
+// которого нет в собранном конфиге (SPEC 204; как в L×Box, задача 784):
+//
+//   - снятое правило — запись с кодом `rule_target_missing` {rule, target}
+//     (контракт 1.1.194), текст UI из реестра по коду;
+//   - route.final, переведённый на vpn-1, — строка как в L×Box;
+//   - DNS-сервер, выпавший из-за detour, — строка как в L×Box.
+//
+// Источника у записей нет (правило и DNS-сервер — не узлы источника), Subject
+// пуст: строка причины уже называет и правило, и цель.
+func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result) {
+	var entries []config.BuildReportEntry
+	for _, d := range res.RuleTargetsMissing {
+		debuglog.WarnLog("build report: rule %q dropped: target %q does not exist (rule_target_missing)", d.Rule, d.Target)
+		entries = append(entries, config.BuildReportEntry{
+			Kind:   config.BuildReportEmitDegraded,
+			Reason: locale.Tf("Rule \"%s\" was left out: its target \"%s\" does not exist.", d.Rule, d.Target),
+			Code:   "rule_target_missing",
+			Params: map[string]string{"rule": d.Rule, "target": d.Target},
+		})
+	}
+	if fin := res.RouteFinalMissing; fin != "" {
+		debuglog.WarnLog("build report: route.final %q does not exist — switched to %s", fin, build.RouteFinalFallbackTag)
+		entries = append(entries, config.BuildReportEntry{
+			Kind:   config.BuildReportEmitDegraded,
+			Reason: locale.Tf("Default route \"%s\" does not exist — traffic goes to vpn-1.", fin),
+		})
+	}
+	for _, d := range res.DNSDetoursMissing {
+		debuglog.WarnLog("build report: DNS server %q dropped: detour %q does not exist", d.Server, d.Detour)
+		entries = append(entries, config.BuildReportEntry{
+			Kind:   config.BuildReportEmitDegraded,
+			Reason: locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" does not exist.", d.Server, d.Detour),
+		})
+	}
+	// SPEC 205: цель — узел подписки или папки, а не корневой узел («узлы
+	// подписки под запретом»): правило и сервер сняты из конфига.
+	for _, d := range res.TargetsNotRoot {
+		reason := locale.Tf("Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
+		code, params := "rule_target_not_root", map[string]string{"rule": d.Rule, "target": d.Target}
+		if d.DNS {
+			// Свой код: заголовок rule_target_not_root называет правило
+			// (контракт 1.1.200).
+			reason = locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
+			code, params = "dns_detour_not_root", map[string]string{"server": d.Rule, "target": d.Target}
+		}
+		debuglog.WarnLog("build report: %s (%s)", reason, code)
+		entries = append(entries, config.BuildReportEntry{
+			Kind:   config.BuildReportEmitDegraded,
+			Reason: reason,
+			Code:   code,
+			Params: params,
+		})
+	}
+	config.AddBuildReportEntries(gen, entries)
+}

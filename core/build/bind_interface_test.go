@@ -11,8 +11,8 @@ import (
 )
 
 // substituteRouteForBindIface прогоняет route-секцию боевого шаблона через
-// подстановку с заданным значением bind_interface.
-func substituteRouteForBindIface(t *testing.T, value string) map[string]interface{} {
+// подстановку с заданным значением bind_interface и галкой автоопределения.
+func substituteRouteForBindIface(t *testing.T, value, autoDetect string) map[string]interface{} {
 	t.Helper()
 	// Шаблон берётся БОЕВОЙ, а не переписанный в тесте: копия проверяла бы
 	// сама себя и осталась бы зелёной, если условный ключ выпадет из
@@ -38,7 +38,7 @@ func substituteRouteForBindIface(t *testing.T, value string) map[string]interfac
 		{Name: "bind_interface", Type: "interface"},
 	}
 	resolved := map[string]template.ResolvedVar{
-		"auto_detect_interface": {Scalar: "true"},
+		"auto_detect_interface": {Scalar: autoDetect},
 		"bind_interface":        {Scalar: value},
 	}
 	out, _, err := template.SubstituteVarsInJSONCanon([]byte(tpl), vars, resolved, template.LocalTarget())
@@ -53,9 +53,26 @@ func substituteRouteForBindIface(t *testing.T, value string) map[string]interfac
 }
 
 func TestBindInterfaceEmittedWhenSet(t *testing.T) {
-	route := substituteRouteForBindIface(t, "en0")
+	route := substituteRouteForBindIface(t, "en0", "false")
 	if got := route["default_interface"]; got != "en0" {
 		t.Fatalf("route.default_interface = %v, want en0", got)
+	}
+	if got := route["auto_detect_interface"]; got != false {
+		t.Fatalf("route.auto_detect_interface = %v, want false", got)
+	}
+}
+
+// Решает галка (решение владельца 02.12.2026): при включённом
+// автоопределении строка интерфейса в Settings погашена, а имя в хранилище
+// живо. Конфиг пишет auto_detect_interface: true и default_interface не
+// пишет — ядро 1.14.7 его в этом случае и не применяет.
+func TestBindInterfaceSuppressedByAutoDetect(t *testing.T) {
+	route := substituteRouteForBindIface(t, "en0", "true")
+	if v, ok := route["default_interface"]; ok {
+		t.Fatalf("route.default_interface = %v при включённом автоопределении", v)
+	}
+	if got := route["auto_detect_interface"]; got != true {
+		t.Fatalf("route.auto_detect_interface = %v, want true", got)
 	}
 }
 
@@ -63,7 +80,7 @@ func TestBindInterfaceKeyAbsentWhenEmpty(t *testing.T) {
 	// Пустое значение обязано УБИРАТЬ ключ, а не писать "": sing-box
 	// отвергает пустую строку в default_interface, и весь конфиг падает
 	// на старте у каждого, кто ни разу не трогал эту настройку.
-	route := substituteRouteForBindIface(t, "")
+	route := substituteRouteForBindIface(t, "", "false")
 	if v, ok := route["default_interface"]; ok {
 		t.Fatalf("route.default_interface присутствует (%q) при пустой переменной", v)
 	}

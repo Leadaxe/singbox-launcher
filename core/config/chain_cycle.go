@@ -22,8 +22,14 @@
 package config
 
 import (
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
+
+// emitGroupThroughDirText — запасной текст записи group_cycle_through_direction
+// (SPEC 201), когда реестр не дал своего.
+const emitGroupThroughDirText = "group %q is not offered in Direction %q: it links to this Direction"
 
 // chainHopsByTag — карта «тег цепочки → её позиции», по узлам пула.
 //
@@ -49,6 +55,42 @@ func chainHopsByTag(allNodes []*ParsedNode) map[string][]string {
 			out = make(map[string][]string, 4)
 		}
 		out[n.Tag] = hops
+	}
+	return out
+}
+
+// passEdgesByTag — карта «тег → куда через него уходит трафик» для проверки
+// колец (SPEC 201): позиции цепочек, члены узлов-групп и detour узлов.
+//
+// Обобщение chainHopsByTag: с ручными группами кольцо замыкается не только
+// цепочкой. extra — рёбра, которых у узлов нет: состав Направлений (их опции
+// и отобранные фильтром группы и цепочки); может быть nil.
+func passEdgesByTag(allNodes []*ParsedNode, extra ...map[string][]string) map[string][]string {
+	out := chainHopsByTag(allNodes)
+	if out == nil {
+		out = make(map[string][]string, 4)
+	}
+	for _, n := range allNodes {
+		if n == nil || n.Tag == "" || n.Outbound == nil {
+			continue
+		}
+		if n.Scheme == configtypes.SchemeGroup {
+			if members := groupMemberTags(n); len(members) > 0 {
+				out[n.Tag] = members
+			}
+			continue
+		}
+		if n.Scheme == "chain" {
+			continue
+		}
+		if target := nodeDetourTarget(n); target != "" {
+			out[n.Tag] = []string{target}
+		}
+	}
+	for _, m := range extra {
+		for tag, to := range m {
+			out[tag] = append(out[tag], to...)
+		}
 	}
 	return out
 }
@@ -94,7 +136,9 @@ func dropChainsThroughDirection(nodes []*ParsedNode, directionTag string, hopsBy
 	// и конфиги без цепочек собираются байт-в-байт как раньше.
 	cyclic := make(map[string]bool, 2)
 	for _, n := range nodes {
-		if n == nil || n.Scheme != "chain" || cyclic[n.Tag] {
+		// SPEC 201: узел-группа — тот же случай: её член может вести обратно
+		// в это Направление.
+		if n == nil || (n.Scheme != "chain" && n.Scheme != configtypes.SchemeGroup) || cyclic[n.Tag] {
 			continue
 		}
 		if chainPassesThrough(n.Tag, directionTag, hopsByTag, make(map[string]bool, 4)) {
@@ -108,8 +152,8 @@ func dropChainsThroughDirection(nodes []*ParsedNode, directionTag string, hopsBy
 	var dropped []string
 	for _, n := range nodes {
 		if n != nil && cyclic[n.Tag] {
-			debuglog.WarnLog("chain: chain %q is not among %q members — it passes through it",
-				n.Tag, directionTag)
+			debuglog.WarnLog("chain: %s %q is not among %q members — it passes through it",
+				n.Scheme, n.Tag, directionTag)
 			dropped = append(dropped, n.Tag)
 			continue
 		}
@@ -127,6 +171,19 @@ func chainCycleWarnings(cycles []ChainCycle) []EmissionWarning {
 	}
 	out := make([]EmissionWarning, 0, len(cycles))
 	for _, c := range cycles {
+		if c.Group {
+			// SPEC 201: группа со ссылкой на это Направление в его состав не
+			// идёт — и об этом говорится, а не молчится.
+			params := map[string]string{"group": c.Chain, "direction": c.Direction}
+			out = append(out, EmissionWarning{
+				Text: registryWarningText(codeGroupCycleThroughDirection, params,
+					locale.Tf(emitGroupThroughDirText, c.Chain, c.Direction)),
+				DirectionTag: c.Direction,
+				Code:         codeGroupCycleThroughDirection,
+				Params:       params,
+			})
+			continue
+		}
 		params := map[string]string{"chain": c.Chain, "direction": c.Direction}
 		out = append(out, EmissionWarning{
 			Text: registryWarningText(codeChainCycleThroughDirection, params,

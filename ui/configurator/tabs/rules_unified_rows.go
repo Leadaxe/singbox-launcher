@@ -29,6 +29,7 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -150,7 +151,7 @@ func buildSinglePresetRefRow(
 			soloOutVar = nil
 		}
 	}
-	var outSel *fynewidget.HoverForwardSelect
+	var outSel *treepick.Picker
 	if soloOutVar != nil {
 		options := append([]string(nil), availableOutbounds...)
 		currentVal := pr.Vars[soloOutVar.Name]
@@ -175,8 +176,9 @@ func buildSinglePresetRefRow(
 		// когда value меняется), потом назначаем OnChanged. Без этого initial
 		// render каждого preset-ряда триггерил бы MarkAsChanged + (для presetов
 		// с outbounds) refreshRulesTabFromPresenter → rebuild → infinite cascade.
-		outSel = fynewidget.NewHoverForwardSelect(options, nil, rowGetter)
-		outSel.Selected = currentVal
+		// Пикер целей правила (SPEC 205): корневые узлы — в ветке Servers.
+		outSel = treepick.NewFit(nil, "")
+		outSel.SetOptions(options, currentVal, wizardbusiness.RuleTargetChoices(model))
 		outSel.OnChanged = func(value string) {
 			// SPEC 129 Н4: выбор умолчания — сброс к нему, ключ снимается;
 			// пустое значение — тоже «нет ключа» (Н3).
@@ -226,15 +228,6 @@ func buildSinglePresetRefRow(
 		}
 		pr.Enabled = on
 		presenter.MarkAsChanged()
-		// Sync inline outbound selector enable-state с preset toggle (как в
-		// legacy custom rule tile: outboundSelect.Enable/Disable в callback'е).
-		if outSel != nil {
-			if on {
-				outSel.Enable()
-			} else {
-				outSel.Disable()
-			}
-		}
 		// Единая точка для всех аftermath'ов preset toggle:
 		// DNS UI refresh + outbounds eager sync + outbounds UI + available
 		// outbounds для Rules/Final selects (см. RefreshAfterPresetToggle docstring).
@@ -251,8 +244,9 @@ func buildSinglePresetRefRow(
 	if brokenRef {
 		enableCh.Disable()
 	}
-	// Initial disable если preset выключен.
-	if outSel != nil && (brokenRef || !pr.Enabled) {
+	// Цель выключенного пресета выбирается (решение владельца 03.12.2026);
+	// гаснет только у пресета, которого нет в шаблоне.
+	if outSel != nil && brokenRef {
 		outSel.Disable()
 	}
 
@@ -332,7 +326,7 @@ func buildSinglePresetRefRow(
 	}
 	var rightCluster *fyne.Container
 	if outSel != nil {
-		rightCluster = container.NewHBox(editDel, outSel)
+		rightCluster = container.NewHBox(editDel, outSel.Widget())
 	} else {
 		rightCluster = container.NewHBox(editDel)
 	}

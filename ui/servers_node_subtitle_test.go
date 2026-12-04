@@ -130,7 +130,7 @@ func TestGroupSubtitle(t *testing.T) {
 				GroupMembers: []string{"a", "b"},
 				Raw:          map[string]interface{}{"mode": "round_robin"},
 			},
-			want: "⭐ [2] balancer",
+			want: "🚦 [2] balancer",
 		},
 		{
 			// Ядро отчиталось о выборе — показываем ЕГО, а не флаги: состав
@@ -190,9 +190,9 @@ func TestNodeSubtitleFormat(t *testing.T) {
 		tag  string
 		want string
 	}{
-		{tag: "reality", want: "vless·tcp·Reality+Vision"},
-		{tag: "ws", want: "vmess·ws·TLS"},
-		{tag: "plain", want: "socks"},
+		{tag: "reality", want: "VLESS·tcp·Reality+Vision"},
+		{tag: "ws", want: "VMess·ws·TLS"},
+		{tag: "plain", want: "SOCKS"},
 	}
 
 	for _, tt := range tests {

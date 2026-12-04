@@ -1,0 +1,66 @@
+{
+  "rules": [],
+  "warnings": [],
+  "folders": {
+    "Work": [
+      "local-at",
+      "de-1",
+      "de-2"
+    ]
+  },
+  "folder_ids": {
+    "Work": "01FLDRGLOCAL0000000000000A"
+  },
+  "root_servers": [
+    "relay-root"
+  ],
+  "groups": {
+    "Failover": {
+      "members": [
+        {
+          "type": "node",
+          "tag": "de-2",
+          "folder": "Work"
+        },
+        {
+          "type": "folder",
+          "tag": "",
+          "folder": "Work"
+        },
+        {
+          "type": "subscription",
+          "tag": "",
+          "subscription": "https://sub.example-5.com/list"
+        },
+        {
+          "type": "direction",
+          "tag": "vpn-main"
+        },
+        {
+          "type": "node",
+          "tag": "relay-root"
+        },
+        {
+          "type": "node",
+          "tag": "direct-out"
+        }
+      ]
+    },
+    "Legacy": {
+      "members": [
+        {
+          "type": "node",
+          "tag": "relay-root"
+        },
+        {
+          "type": "direction",
+          "tag": "vpn-main"
+        },
+        {
+          "type": "node",
+          "tag": "direct-out"
+        }
+      ]
+    }
+  }
+}

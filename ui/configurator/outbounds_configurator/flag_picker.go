@@ -386,3 +386,14 @@ func showFlagPickerPopup(
 	// как получил настоящую ширину в первой раскладке.
 	time.AfterFunc(120*time.Millisecond, func() { fyne.Do(fitHeight) })
 }
+
+// ShowFlagPicker — то же окно пикера для чужих форм с фильтром по имени
+// (член «папка / подписка» ручной авто-группы, SPEC 201): nodes — пул, по
+// которому считаются совпадения, onApply получает тело и инверсию.
+func ShowFlagPicker(parent fyne.Window, nodes []*config.ParsedNode, body string, invert bool, onApply func(body string, invert bool)) {
+	showFlagPickerPopup(parent, nodes, body, invert, onApply)
+}
+
+// FilterDocURL — справка по синтаксису фильтра по имени (общая с формой
+// Направления).
+const FilterDocURL = directionFilterDocURL

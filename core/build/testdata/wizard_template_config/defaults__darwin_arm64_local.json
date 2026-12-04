@@ -296,7 +296,16 @@
       },
       {
         "action": "hijack-dns",
-        "protocol": "dns"
+        "mode": "or",
+        "rules": [
+          {
+            "protocol": "dns"
+          },
+          {
+            "port": 53
+          }
+        ],
+        "type": "logical"
       },
       {
         "action": "resolve",

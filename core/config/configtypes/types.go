@@ -229,6 +229,10 @@ type CanonicalSource struct {
 	// IsContainer — источник является папкой/подпиской (у корневого узла
 	// тег-политики нет, финальный тег = сырой).
 	IsContainer bool
+	// ContainerKind — вид контейнера: "folder" | "subscription" (значения
+	// state.SourceKind). Сверяется со ссылкой члена группы на весь контейнер
+	// (SPEC 201).
+	ContainerKind string
 	// TagPrefix / TagPostfix — тег-политика контейнера (переменные живут).
 	TagPrefix  string
 	TagPostfix string
@@ -353,10 +357,41 @@ type CanonicalAutoGroup struct {
 // NodeLink — ссылка «через кого» в сборочной форме (зеркало state.NodeLink;
 // state сюда импортировать нельзя — цикл).
 type NodeLink struct {
+	// Type — вид цели у ЧЛЕНА группы (SPEC 201): LinkTypeNode |
+	// LinkTypeDirection | LinkTypeFolder | LinkTypeSubscription. У detour,
+	// позиций цепочки и умолчания группы пуст.
+	Type string `json:"type,omitempty"`
 	// FolderID: "" → корневое пространство ФИНАЛЬНЫХ тегов.
 	FolderID string `json:"folder_id,omitempty"`
-	// Tag — сырой тег узла папки | финальный тег корня.
-	Tag string `json:"tag"`
+	// Tag — сырой тег узла папки | финальный тег корня. У ссылки на весь
+	// контейнер (folder, subscription) пуст.
+	Tag string `json:"tag,omitempty"`
+	// Filter — ТЕЛО регулярки по итоговому тегу узла (без учёта регистра) у
+	// члена вида folder | subscription (контракт 1.1.201): после раскрытия
+	// контейнера остаются совпавшие узлы. Пусто — весь контейнер. У других
+	// видов и у detour, позиций цепочки, умолчания группы поля нет.
+	Filter string `json:"filter,omitempty"`
+	// Invert — «кроме совпавших»; имеет смысл только при непустом Filter.
+	Invert bool `json:"invert,omitempty"`
+}
+
+// Виды цели члена группы (SPEC 201, контракт 1.1.191). Ссылка разрешается
+// только среди сущностей своего вида: подмены по совпавшему имени нет.
+const (
+	// LinkTypeNode — один узел: сервер, эндпоинт, цепочка, другая группа; в
+	// корне также тег свёртки и системный тег шаблона.
+	LinkTypeNode = "node"
+	// LinkTypeDirection — Направление или его двойник `<tag>-auto`.
+	LinkTypeDirection = "direction"
+	// LinkTypeFolder / LinkTypeSubscription — весь контейнер: его включённые
+	// узлы на момент сборки. Адрес — FolderID, Tag пуст.
+	LinkTypeFolder       = "folder"
+	LinkTypeSubscription = "subscription"
+)
+
+// IsContainerLinkType — ссылка на весь контейнер, а не на один узел.
+func IsContainerLinkType(t string) bool {
+	return t == LinkTypeFolder || t == LinkTypeSubscription
 }
 
 // FolderReplace — свёртка папки в сборочной форме (зеркало
@@ -538,6 +573,52 @@ func NormalizeAutoMode(mode string) string {
 		return AutoModeBalancer
 	default:
 		return m
+	}
+}
+
+// ApplyAutoModeOptions дописывает в опции urltest-группы режим автовыбора —
+// одно правило для двойника Направления, авто-свёртки и узла-группы
+// `kind: auto` (SPEC 195, SPEC 201).
+//
+// SPEC 088: balancer — тот же wire-тип urltest плюс `mode` и `balancer{}`.
+// При fastest не пишется ничего: конфиг остаётся бит-в-бит апстримным.
+// SPEC 195 (ядро lx.40, SPEC 168 форка): имена режимов в конфиге — fastest /
+// balancer / failover; ядру старше lx.40 их понижает
+// nodeflow.GateGroupModesForCore. `tolerance` ядро читает только в fastest —
+// у balancer и упорядоченного failover ключ снимается, иначе предупреждение
+// на старте.
+func ApplyAutoModeOptions(options map[string]interface{}, a *DirectionAuto) {
+	if options == nil || a == nil {
+		return
+	}
+	switch NormalizeAutoMode(a.Mode) {
+	case AutoModeHold:
+		// «Держать до отказа» = fastest без переключений по скорости.
+		options["mode"] = CoreGroupModeFastest
+		options["tolerance"] = false
+	case AutoModeFailover:
+		options["mode"] = CoreGroupModeFailover
+		delete(options, "tolerance")
+	case AutoModeBalancer:
+		options["mode"] = CoreGroupModeBalancer
+		delete(options, "tolerance")
+		sticky := a.StickyHash
+		if len(sticky) == 0 {
+			// Контракт ядра: пустой список неотличим от отсутствия поля и
+			// схлопывается в дефолт ["process","domain"]. Чтобы ВЫКЛЮЧИТЬ
+			// липкость, нужен sentinel ["none"].
+			sticky = []string{"none"}
+		}
+		balancer := map[string]interface{}{
+			"pool":        a.Pool,
+			"sticky_hash": sticky,
+		}
+		if v := a.PoolTolerance.Value(); v != nil {
+			balancer["pool_tolerance"] = v
+		} else {
+			balancer["pool_tolerance"] = 0
+		}
+		options["balancer"] = balancer
 	}
 }
 
@@ -1070,13 +1151,45 @@ const SchemeTailscale = "tailscale"
 // канал» для проверок. В UI его нет, создаётся только debug API (SPEC 190).
 const SchemeImpair = "impair"
 
-// ProtocolDisplay — подпись протокола узла для показа: у impair — «☠ impair»
-// (решение владельца 26.11, как в LxBox), чтобы тестовый канал сразу
-// отличался от настоящих узлов. Тег узла не меняется никогда; остальные
-// протоколы показываются как есть.
+// protocolDisplayNames — принятое написание протоколов (решение владельца
+// 03.12.2026: «как протоколы — OpenConnect, MASQUE»). Неизвестный тип
+// показывается как есть.
+var protocolDisplayNames = map[string]string{
+	"anytls":         "AnyTLS",
+	"http":           "HTTP",
+	"hysteria":       "Hysteria",
+	"hysteria2":      "Hysteria2",
+	"masque":         "MASQUE",
+	"naive":          "Naive",
+	"openconnect":    "OpenConnect",
+	"openvpn":        "OpenVPN",
+	"openvpn-client": "OpenVPN",
+	"shadowsocks":    "Shadowsocks",
+	"shadowtls":      "ShadowTLS",
+	"socks":          "SOCKS",
+	"ssh":            "SSH",
+	"tailscale":      "Tailscale",
+	"trojan":         "Trojan",
+	"trusttunnel":    "TrustTunnel",
+	"tuic":           "TUIC",
+	"vless":          "VLESS",
+	"vmess":          "VMess",
+	"wireguard":      "WireGuard",
+	"awg":            "AmneziaWG",
+	"amneziawg":      "AmneziaWG",
+}
+
+// ProtocolDisplay — подпись протокола узла для показа: принятое написание
+// (VLESS, OpenConnect, MASQUE…); у impair — «☠ impair» (решение владельца
+// 26.11, как в LxBox), чтобы тестовый канал сразу отличался от настоящих
+// узлов. Тег узла не меняется никогда.
 func ProtocolDisplay(typ string) string {
-	if strings.EqualFold(strings.TrimSpace(typ), SchemeImpair) {
+	t := strings.ToLower(strings.TrimSpace(typ))
+	if t == SchemeImpair {
 		return "☠ " + SchemeImpair
+	}
+	if name, ok := protocolDisplayNames[t]; ok {
+		return name
 	}
 	return typ
 }

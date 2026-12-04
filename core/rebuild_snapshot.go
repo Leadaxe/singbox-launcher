@@ -124,7 +124,7 @@ func buildNodeOrigins(src map[string]config.NodeOrigin) map[string]build.NodeOri
 	}
 	out := make(map[string]build.NodeOrigin, len(src))
 	for tag, o := range src {
-		out[tag] = build.NodeOrigin{SourceID: o.SourceID, SourceLabel: o.SourceLabel}
+		out[tag] = build.NodeOrigin{SourceID: o.SourceID, SourceLabel: o.SourceLabel, Container: o.Container}
 	}
 	return out
 }

@@ -261,7 +261,7 @@
           "type": "bool",
           "wizard_ui": "edit",
           "title": "Auto-detect outbound interface",
-          "tooltip": "sing-box route.auto_detect_interface: detect default interface for outbound; turn off if routing is wrong with multiple uplinks.",
+          "tooltip": "sing-box route.auto_detect_interface: detect default interface for outbound; turn off if routing is wrong with multiple uplinks. While auto-detect is on, the chosen outbound network interface is ignored (core 1.14.7+).",
           "default_value": "true"
         },
         {
@@ -269,7 +269,7 @@
           "type": "interface",
           "wizard_ui": "edit",
           "title": "Outbound network interface",
-          "tooltip": "sing-box route.default_interface: force all outbound traffic through this interface. Leave empty to follow the system default route. Set it when the machine has several uplinks (Wi-Fi plus a LAN cable) and only one of them actually reaches the internet.",
+          "tooltip": "sing-box route.default_interface: force all outbound traffic through this interface. Leave empty to follow the system default route. Set it when the machine has several uplinks (Wi-Fi plus a LAN cable) and only one of them actually reaches the internet. While auto-detect is on, the chosen interface is ignored (core 1.14.7+).",
           "default_value": ""
         },
         {
@@ -690,7 +690,10 @@
       "final": "@route_final",
       "auto_detect_interface": "@auto_detect_interface",
       "#if": [{"#not": "@gateway_mode"}, {"find_process": true}, {"find_process": false}],
-      "#if bind_interface": [{"@bind_interface": "#notEmpty"}, {"default_interface": "@bind_interface"}]
+      "#if bind_interface": [
+        {"#and": [{"@bind_interface": "#notEmpty"}, {"#not": "@auto_detect_interface"}]},
+        {"default_interface": "@bind_interface"}
+      ]
     },
     "experimental": {
       "#if": [
@@ -1014,7 +1017,17 @@
         {
           "#if": ["@sniff_enabled", {"network": ["tcp", "udp"], "action": "sniff", "timeout": "@sniff_timeout"}]
         },
-        {"#if": ["@hijack_dns_enabled", {"protocol": "dns", "action": "hijack-dns"}]},
+        {
+          "#if": [
+            "@hijack_dns_enabled",
+            {
+              "type": "logical",
+              "mode": "or",
+              "rules": [{"protocol": "dns"}, {"port": 53}],
+              "action": "hijack-dns"
+            }
+          ]
+        },
         {
           "#if": [
             "@resolve_enabled",

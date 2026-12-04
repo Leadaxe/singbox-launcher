@@ -464,7 +464,9 @@ func normalizeCanonicalLinks(links []configtypes.NodeLink, ownerFolderID string)
 	}
 	out := make([]configtypes.NodeLink, 0, len(links))
 	for _, l := range links {
-		if l.FolderID == "" && ownerFolderID != "" {
+		// Ссылка на Направление (SPEC 201) — всегда корневая: своего
+		// контейнера у неё нет.
+		if l.FolderID == "" && ownerFolderID != "" && l.Type != configtypes.LinkTypeDirection {
 			// Члены провайдерской группы адресуют СВОЮ подписку (fetch их
 			// так и резолвит); пустой folderId у такой ссылки — форма из
 			// ручной правки состояния, и трактовать её как корень значило бы

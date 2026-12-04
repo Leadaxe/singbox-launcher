@@ -197,17 +197,20 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 				}
 				r2 := rowsNow[rowIdx]
 				model := editPresenter.Model()
-				if model == nil {
+				if model == nil || !r2.IsGlobal || r2.IndexInSlice < 0 || r2.IndexInSlice >= len(model.GlobalOutbounds) {
 					return
 				}
-				if r2.IsGlobal {
-					model.GlobalOutbounds = append(model.GlobalOutbounds[:r2.IndexInSlice], model.GlobalOutbounds[r2.IndexInSlice+1:]...)
-				}
-				model.BumpRevision()
-				refreshList()
-				if onApply != nil {
-					onApply()
-				}
+				// SPEC 203: подтверждение с перечнем задетого и одной целью
+				// замены — как в L×Box.
+				deletedTag := model.GlobalOutbounds[r2.IndexInSlice].Tag
+				showDeleteDirectionDialog(parent, model, deletedTag, func(target string) {
+					wizardbusiness.DeleteDirection(model, deletedTag, target)
+					model.BumpRevision()
+					refreshList()
+					if onApply != nil {
+						onApply()
+					}
+				})
 			}, rowGetter)
 
 			// Reset button — clear USER patch для referenced entries (SPEC 058-R-N).

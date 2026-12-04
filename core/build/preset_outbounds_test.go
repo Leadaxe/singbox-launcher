@@ -2,7 +2,6 @@ package build
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"singbox-launcher/core/config/configtypes"
@@ -132,51 +131,46 @@ func TestApplyOutboundUpdate_TagAndTypeImmutable(t *testing.T) {
 
 // === CleanDanglingOutboundsInRouteRules ===================================
 
-func TestClean_DanglingFallback(t *testing.T) {
+// Как в L×Box (задача 784, решение владельца 02.12.2026): правило с целью,
+// которой нет в конфиге, снимается даже при живом route.final и называется
+// своим именем в rule_target_missing; правило на группу, которую сборка не
+// написала, уводится на route.final.
+func TestClean_DanglingRuleDroppedEvenWithFinal(t *testing.T) {
 	routeRaw := json.RawMessage(`{
 		"rules": [
-			{"domain": "example.com", "outbound": "missing"}
+			{"domain": "example.com", "outbound": "missing"},
+			{"domain": "good.com",    "outbound": "direct-out"},
+			{"domain": "nameless.com", "outbound": "gone-too"},
+			{"domain": "grp.com",     "outbound": "empty-group"}
 		],
 		"final": "direct-out"
 	}`)
 	finalTags := map[string]bool{"direct-out": true}
-	out, warns, err := CleanDanglingOutboundsInRouteRules(routeRaw, finalTags, "direct-out")
+	out, _, dropped, err := CleanDanglingOutboundsInRouteRules(routeRaw, finalTags, DanglingRuleOptions{
+		Names:         []string{"My rule"},
+		DroppedGroups: map[string]bool{"empty-group": true},
+		Final:         "direct-out",
+	})
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "replaced with fallback") {
-		t.Fatalf("expected fallback warning, got %v", warns)
+	want := []RuleTargetMissing{{Rule: "My rule", Target: "missing"}, {Rule: "Route rule #2", Target: "gone-too"}}
+	if len(dropped) != len(want) || dropped[0] != want[0] || dropped[1] != want[1] {
+		t.Fatalf("dropped = %+v, want %+v", dropped, want)
 	}
 	var got map[string]interface{}
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	rules := got["rules"].([]interface{})
-	if len(rules) != 1 {
-		t.Fatalf("expected 1 rule kept, got %d", len(rules))
+	if len(rules) != 2 {
+		t.Fatalf("expected 2 rules kept, got %d: %v", len(rules), rules)
 	}
-	if rules[0].(map[string]interface{})["outbound"] != "direct-out" {
-		t.Fatalf("expected outbound rewritten to direct-out, got %+v", rules[0])
+	if r := rules[0].(map[string]interface{}); r["domain"] != "good.com" {
+		t.Fatalf("rule kept by mistake: %+v", r)
 	}
-}
-
-func TestClean_DanglingDropWhenNoFallback(t *testing.T) {
-	routeRaw := json.RawMessage(`{
-		"rules": [
-			{"domain": "example.com", "outbound": "missing"},
-			{"domain": "good.com",    "outbound": "direct-out"}
-		]
-	}`)
-	finalTags := map[string]bool{"direct-out": true}
-	out, warns, _ := CleanDanglingOutboundsInRouteRules(routeRaw, finalTags, "")
-	if len(warns) != 1 || !strings.Contains(warns[0], "rule dropped") {
-		t.Fatalf("expected drop warning, got %v", warns)
-	}
-	var got map[string]interface{}
-	_ = json.Unmarshal(out, &got)
-	rules := got["rules"].([]interface{})
-	if len(rules) != 1 {
-		t.Fatalf("expected 1 rule kept (only good one), got %d", len(rules))
+	if r := rules[1].(map[string]interface{}); r["domain"] != "grp.com" || r["outbound"] != "direct-out" {
+		t.Fatalf("rule on a group that was not built must go to route.final: %+v", r)
 	}
 }
 
@@ -189,7 +183,7 @@ func TestClean_SentinelPreserved(t *testing.T) {
 		]
 	}`)
 	finalTags := map[string]bool{"direct-out": true} // none of the sentinels included
-	out, warns, _ := CleanDanglingOutboundsInRouteRules(routeRaw, finalTags, "direct-out")
+	out, warns, _, _ := CleanDanglingOutboundsInRouteRules(routeRaw, finalTags, DanglingRuleOptions{Final: "direct-out"})
 	if len(warns) != 0 {
 		t.Fatalf("sentinel-tagged rules should not warn, got %v", warns)
 	}
@@ -209,7 +203,7 @@ func TestClean_RuleWithoutOutbound_KeptUntouched(t *testing.T) {
 		]
 	}`)
 	finalTags := map[string]bool{"direct-out": true}
-	out, warns, _ := CleanDanglingOutboundsInRouteRules(routeRaw, finalTags, "direct-out")
+	out, warns, _, _ := CleanDanglingOutboundsInRouteRules(routeRaw, finalTags, DanglingRuleOptions{Final: "direct-out"})
 	if len(warns) != 0 {
 		t.Fatalf("rules without outbound should be untouched, got warnings %v", warns)
 	}

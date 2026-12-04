@@ -384,7 +384,7 @@ func (p *WizardPresenter) LoadState(stateFile *wizardmodels.WizardStateFile) err
 	p.restoreCustomRules(stateFile.CustomRules)
 	// Fill SelectedOutbound for any custom rules missing it (single-pass after restore).
 	{
-		opts := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(p.model))
+		opts := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(p.model))
 		for _, rs := range p.model.CustomRules {
 			wizardmodels.EnsureDefaultOutbound(rs, opts)
 		}

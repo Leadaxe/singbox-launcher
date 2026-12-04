@@ -4655,6 +4655,27 @@
   "From %d to %d": {
     "value": "От %d до %d"
   },
+  "Connect to the machine to clear its core's DNS cache.": {
+    "value": "Чтобы очистить кэш DNS ядра машины, подключитесь к ней."
+  },
+  "The core of this target has no daemon API.": {
+    "value": "У ядра этой цели нет API демона."
+  },
+  "This core is too old to clear its DNS cache — update the core to 1.14.7-lx.45 or newer.": {
+    "value": "Это ядро слишком старое для очистки кэша DNS — обновите ядро до 1.14.7-lx.45 или новее."
+  },
+  "%s (needs macOS 13)": {
+    "value": "%s (нужна macOS 13)"
+  },
+  "On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer.": {
+    "value": "На Apple Silicon ядру sing-box нужна macOS 13 (Ventura) или новее."
+  },
+  "This core build needs macOS 13 or newer. Download the core again: on an Intel Mac with an older macOS the launcher installs the legacy build, without the naive protocol.": {
+    "value": "Этой сборке ядра нужна macOS 13 или новее. Скачайте ядро заново: на Intel-маке со старой macOS лаунчер ставит legacy-сборку без протокола naive."
+  },
+  "On an Intel Mac with macOS older than 13 the launcher installs the legacy core build: the naive protocol is not available on this macOS, and naive nodes are left out of the config.": {
+    "value": "На Intel-маке с macOS ниже 13 лаунчер ставит legacy-сборку ядра: протокол naive на этой macOS недоступен, узлы naive в конфиг не попадают."
+  },
   "Clear DNS cache": {
     "value": "Очистить кэш DNS"
   },
@@ -4786,9 +4807,6 @@
   },
   "Diagnostics needs the daemon mode or a remote machine.": {
     "value": "Диагностике нужен режим демона или удалённая машина."
-  },
-  "This is a group — it has no connection of its own. Check its members.": {
-    "value": "Это группа — своего соединения у неё нет. Проверьте её участников."
   },
   "Check": {
     "value": "Проверка"
@@ -4979,8 +4997,11 @@
   "Enable and start it": {
     "value": "Включить и запустить"
   },
-  "Expect with_lxd among the build tags, the same sha256 as in step 1 and no error from check.": {
-    "value": "Ожидается with_lxd среди тегов сборки, тот же sha256, что в шаге 1, и check без ошибок."
+  "Expect with_lxd among the build tags, the same sha256 as in step 1 and OK on the last line: check prints nothing when the config passes. No OK — do not swap; remove the upload to free the memory (about 74 MB, on OpenWrt /tmp is RAM): rm -f %s": {
+    "value": "Ожидается with_lxd среди тегов сборки, тот же sha256, что в шаге 1, и OK последней строкой: check при успехе ничего не пишет. Нет OK — не заменяйте; удалите загруженный файл, чтобы освободить память (около 74 МБ, на OpenWrt /tmp — это оперативная память): rm -f %s"
+  },
+  "Run it in Command Prompt (cmd), not PowerShell: PowerShell does not support the < redirection.": {
+    "value": "Запускайте в «Командной строке» (cmd), не в PowerShell: в PowerShell перенаправление < не работает."
   },
   "Follow the log": {
     "value": "Следить за логом"
@@ -5177,8 +5198,8 @@
   "The core's log, live, while the daemon answers": {
     "value": "Лог ядра вживую, пока демон отвечает"
   },
-  "The current core is kept as %s.": {
-    "value": "Текущее ядро сохраняется как %s."
+  "The current core is kept as %s. The last lines show the new core's version and the service state: running (procd) or active (systemd).": {
+    "value": "Текущее ядро сохраняется как %s. Последние строки — версия нового ядра и состояние службы: running (procd) или active (systemd)."
   },
   "The daemon has not been checked yet: connect to the machine to see whether it answers. The steps below use the last known paths.": {
     "value": "Демон ещё не проверялся: подключитесь к машине, чтобы узнать, отвечает ли он. Шаги ниже используют последние известные пути."
@@ -5656,6 +5677,15 @@
   },
   "Nodes": {
     "value": "Узлы"
+  },
+  "Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.": {
+    "value": "Правило «%s» снято: его цель «%s» — узел подписки или папки."
+  },
+  "DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.": {
+    "value": "DNS-сервер «%s» снят: его detour «%s» — узел подписки или папки."
+  },
+  "Servers": {
+    "value": "Серверы"
   },
   "(missing)": {
     "value": "(нет в конфиге)"
@@ -6845,7 +6875,265 @@
   "UDP request is sent through this node": {
     "value": "UDP-запрос идёт через этот узел"
   },
+  "%q was deleted. Groups that linked to it as a whole lost that member: %s": {
+    "value": "%q удалён. Группы, ссылавшиеся на него целиком, потеряли этого члена: %s"
+  },
+  "Links to the deleted source": {
+    "value": "Ссылки на удалённый источник"
+  },
+  "whole folder": {
+    "value": "вся папка"
+  },
+  "whole subscription": {
+    "value": "вся подписка"
+  },
+  "Members are links: a node stays where it is, the group only points at it. The order matters in priority failover — the first live member is used.": {
+    "value": "Члены — это ссылки: узел остаётся на своём месте, группа только указывает на него. В режиме priority failover важен порядок — берётся первый живой член."
+  },
+  "Group name": {
+    "value": "Имя группы"
+  },
+  "No members yet — add at least one. An empty group is not put into the config.": {
+    "value": "Членов пока нет — добавьте хотя бы одного. Пустая группа в конфиг не идёт."
+  },
+  "Nothing left to add: every available target is already in the group.": {
+    "value": "Добавлять больше нечего: все доступные цели уже в группе."
+  },
+  "Read-only: the group as it is built from its settings. Members are resolved when the config is built — see the build report for the final list.": {
+    "value": "Только чтение: группа, как она собирается из своих настроек. Состав разрешается при сборке конфига — итоговый список смотрите в отчёте сборки."
+  },
+  "The group needs a name: Directions and other groups reference it.": {
+    "value": "Группе нужно имя: на него ссылаются Направления и другие группы."
+  },
+  "Add auto group": {
+    "value": "Добавить авто-группу"
+  },
+  "there is no Direction %q": {
+    "value": "Направления %q нет"
+  },
+  "there is no node %q in the root list": {
+    "value": "узла %q в корневом списке нет"
+  },
+  "the folder or subscription is gone or switched off": {
+    "value": "папки или подписки нет либо она выключена"
+  },
+  "the link says %s, but the source is a %s": {
+    "value": "ссылка вида %s, а источник — %s"
+  },
+  "it has no enabled nodes": {
+    "value": "в нём нет включённых узлов"
+  },
+  "unknown link type %q": {
+    "value": "неизвестный вид ссылки %q"
+  },
+  "Nodes of this folder…": {
+    "value": "Узлы этой папки…"
+  },
+  "Nodes of this subscription…": {
+    "value": "Узлы этой подписки…"
+  },
+  "Nodes from %s": {
+    "value": "Узлы из %s"
+  },
+  "Invalid filter": {
+    "value": "Невалидный фильтр"
+  },
+  "No nodes match now": {
+    "value": "Сейчас не подходит ни один узел"
+  },
+  "Invalid regex": {
+    "value": "Невалидная регулярка"
+  },
+  "Loading nodes…": {
+    "value": "Загрузка узлов…"
+  },
+  "Empty = all nodes. New matching nodes join on every rebuild.": {
+    "value": "Пусто = все узлы. Новые подходящие узлы входят при каждой пересборке."
+  },
+  "This folder or subscription is already in the group with the same filter.": {
+    "value": "Эта папка или подписка уже есть в группе с тем же фильтром."
+  },
+  "all nodes": {
+    "value": "все узлы"
+  },
+  "except %s": {
+    "value": "кроме %s"
+  },
+  "only %s": {
+    "value": "только %s"
+  },
+  "matched: %d / %d nodes": {
+    "value": "совпало: %d / %d узлов"
+  },
+  "regex, e.g. 🇳🇱|NL — empty takes all nodes": {
+    "value": "регулярка, напр. 🇳🇱|NL — пусто берёт все узлы"
+  },
+  "invalid filter": {
+    "value": "фильтр — невалидная регулярка"
+  },
+  "no nodes match the filter": {
+    "value": "под фильтр не подходит ни один узел"
+  },
+  "it leads back to this group": {
+    "value": "он ведёт обратно в эту группу"
+  },
+  "the group it points to is not emitted": {
+    "value": "группа, на которую он указывает, не выпущена"
+  },
+  "group %q is not offered in Direction %q: it links to this Direction": {
+    "value": "группа %q не предлагается в Направлении %q: она ссылается на это Направление"
+  },
+  "direction, auto-pick": {
+    "value": "направление, автовыбор"
+  },
   "Each header line is Name: value.": {
     "value": "Каждая строка заголовка — «Имя: значение»."
+  },
+  "Fetching the test config…": {
+    "value": "Загрузка конфига теста…"
+  },
+  "Measuring idle latency…": {
+    "value": "Замер задержки в покое…"
+  },
+  "Measuring download and upload…": {
+    "value": "Замер скорости вниз и вверх…"
+  },
+  "Done in %d s": {
+    "value": "Готово за %d с"
+  },
+  "Stopped.": {
+    "value": "Остановлено."
+  },
+  "Download speed": {
+    "value": "Скорость вниз"
+  },
+  "Upload speed": {
+    "value": "Скорость вверх"
+  },
+  "Download RPM": {
+    "value": "RPM вниз"
+  },
+  "Upload RPM": {
+    "value": "RPM вверх"
+  },
+  "Idle latency": {
+    "value": "Задержка в покое"
+  },
+  "low accuracy": {
+    "value": "низкая точность"
+  },
+  "The core could not run the network quality test through %s: %v": {
+    "value": "Ядру не удалось провести тест качества сети через %s: %v"
+  },
+  "Network quality test needs the daemon mode.": {
+    "value": "Тесту качества сети нужен daemon-режим."
+  },
+  "Network Quality": {
+    "value": "Качество сети"
+  },
+  "The test downloads and uploads for up to %d s — noticeable on mobile data.": {
+    "value": "Тест качает вниз и вверх до %d с — заметно на мобильном трафике."
+  },
+  "Config must be an http(s) address.": {
+    "value": "Config — адрес http(s)."
+  },
+  "Needs a Responsiveness server (Apple networkQuality format).": {
+    "value": "Нужен сервер Responsiveness (формат Apple networkQuality)."
+  },
+  "History": {
+    "value": "История"
+  },
+  "Saved result from %s": {
+    "value": "Сохранённый результат от %s"
+  },
+  "Stopped": {
+    "value": "Остановлено"
+  },
+  "Failed at %s": {
+    "value": "Сбой на этапе %s"
+  },
+  "Open NAT": {
+    "value": "Открытый NAT"
+  },
+  "Restricted NAT": {
+    "value": "Ограниченный NAT"
+  },
+  "Symmetric NAT": {
+    "value": "Симметричный NAT"
+  },
+  "↓ %s · ↑ %s": {
+    "value": "↓ %s · ↑ %s"
+  },
+  "Went through: %s": {
+    "value": "Прошёл через: %s"
+  },
+  "Selected at start: %s": {
+    "value": "Выбор на старте: %s"
+  },
+  "Request is sent through the group's current selection": {
+    "value": "Запрос идёт через текущий выбор группы"
+  },
+  "UDP request is sent through the group's current selection": {
+    "value": "UDP-запрос идёт через текущий выбор группы"
+  },
+  "through this group in the running core": {
+    "value": "через эту группу в работающем ядре"
+  },
+  "Went through: %s — after %s failed": {
+    "value": "Прошёл через: %s — после сбоя %s"
+  },
+  "folder": {
+    "value": "папка"
+  },
+  "folded into %d node(s): %s": {
+    "value": "свёрнута в узлы (%d): %s"
+  },
+  "subscription": {
+    "value": "подписка"
+  },
+  "Delete Direction?": {
+    "value": "Удалить Направление?"
+  },
+  "Direction %s will be deleted.": {
+    "value": "Направление %s будет удалено."
+  },
+  "Nothing refers to it.": {
+    "value": "На него ничего не ссылается."
+  },
+  "Switch to": {
+    "value": "Перевести на"
+  },
+  "These will switch to the chosen target:": {
+    "value": "Перейдут на выбранную цель:"
+  },
+  "Rules: %s": {
+    "value": "Правила: %s"
+  },
+  "Default route": {
+    "value": "Маршрут по умолчанию"
+  },
+  "DNS servers: %s": {
+    "value": "DNS-серверы: %s"
+  },
+  "These lose the link:": {
+    "value": "Потеряют ссылку:"
+  },
+  "Detour and chains: %s": {
+    "value": "Detour и цепочки: %s"
+  },
+  "Groups: %s": {
+    "value": "Группы: %s"
+  },
+  "Direction options: %s": {
+    "value": "Опции Направлений: %s"
+  },
+  "Rule \"%s\" was left out: its target \"%s\" does not exist.": {
+    "value": "Правило «%s» не вошло в конфиг: его цели «%s» не существует."
+  },
+  "Default route \"%s\" does not exist — traffic goes to vpn-1.": {
+    "value": "Маршрута по умолчанию «%s» не существует — трафик идёт в vpn-1."
+  },
+  "DNS server \"%s\" was left out: its detour \"%s\" does not exist.": {
+    "value": "DNS-сервер «%s» не вошёл в конфиг: его detour «%s» не существует."
   }
 }

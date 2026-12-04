@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
@@ -153,6 +154,78 @@ func (t *LxdRemoteTransport) Close() error {
 	err := t.conn.Close()
 	t.conn = nil
 	return err
+}
+
+// Reconnect заставляет транспорт набрать соединение с машиной заново, не
+// дожидаясь, пока прежнее умрёт само. Зовёт heartbeat на двух переходах.
+//
+// force=true — машина замолчала: сокет рвётся безусловно. Его маршрут мог
+// пропасть (сменился Wi-Fi, роутер перезагрузился), а для ОС он ещё минуты
+// «открыт» до TCP keepalive, и вызовы на нём висят по 25 секунд.
+//
+// force=false — машина ответила снова: готовый канал не трогаем — после
+// срыва на первом переходе это уже новый рабочий сокет, и рвать его значило
+// бы ронять только что прошедшие запросы и стримы. Иначе gRPC либо держит
+// недонабранный сокет, либо пережидает backoff, который растёт до двух
+// минут: сбрасываем и набираем сразу.
+//
+// Объект соединения остаётся прежним: рвётся только сокет под ним, поэтому
+// стримы статуса переподписываются сами (runResilientStream), а висящие
+// вызовы сразу получают ошибку. Может ждать до reconnectNoticeTimeout —
+// не звать с UI-потока.
+func (t *LxdRemoteTransport) Reconnect(force bool) {
+	t.mu.Lock()
+	conn := t.conn
+	t.mu.Unlock()
+	if conn == nil {
+		return
+	}
+	ready := conn.GetState() == connectivity.Ready
+	if ready && !force {
+		return
+	}
+	dropped := t.client.DropGRPCSockets()
+	debuglog.DebugLog("lxd remote: reconnect %s (%d socket(s) dropped)", t.client.AddrString(), dropped)
+	// gRPC замечает обрыв сокета не мгновенно: долю секунды канал ещё числится
+	// готовым, и вызов, ушедший в этот зазор, попал бы на умирающий транспорт.
+	// Дожидаемся, пока канал сам признает разрыв.
+	if dropped > 0 && ready {
+		ctx, cancel := context.WithTimeout(context.Background(), reconnectNoticeTimeout)
+		conn.WaitForStateChange(ctx, connectivity.Ready)
+		cancel()
+	}
+	// Сокета могло и не быть — соединение пережидает backoff после неудачных
+	// наборов. Сбрасываем ожидание и набираем сразу.
+	conn.ResetConnectBackoff()
+	conn.Connect()
+}
+
+// reconnectNoticeTimeout — сколько Reconnect ждёт, пока канал заметит обрыв
+// своего сокета. Обычно это миллисекунды; срок — страховка от вечного
+// ожидания, поэтому Reconnect зовут вне UI-потока.
+const reconnectNoticeTimeout = time.Second
+
+// WaitReady ждёт, пока соединение с машиной будет готово к вызовам, не дольше
+// timeout; true — готово. Соединения ещё нет (ни одного вызова не было) —
+// ждать нечего: первый же вызов наберёт его сам.
+func (t *LxdRemoteTransport) WaitReady(timeout time.Duration) bool {
+	t.mu.Lock()
+	conn := t.conn
+	t.mu.Unlock()
+	if conn == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	for {
+		state := conn.GetState()
+		if state == connectivity.Ready {
+			return true
+		}
+		if !conn.WaitForStateChange(ctx, state) {
+			return false
+		}
+	}
 }
 
 // rpc возвращает клиента StartedService с контекстом под один вызов.

@@ -113,7 +113,7 @@
 
 ### Дистрибуция
 
-- **Кросс-платформенность** — Windows 10/11 (полностью протестировано), Windows 7 через legacy-сборку, macOS 11+ universal (Apple Silicon + Intel), Linux (сборка из исходников).
+- **Кросс-платформенность** — Windows 10/11 (полностью протестировано), Windows 7 через legacy-сборку, macOS: Intel от 10.13, Apple Silicon от 13 (naive — на macOS 13+), Linux (сборка из исходников).
 - **Английский и русский интерфейс** — английский текст в месте вызова *и есть* ключ перевода (SPEC 111): английский живёт в коде, русский каталог — `bin/locale/ru.json`.
 - **Self-update** — pinned версия ядра (форк sing-box-lx с XHTTP + AmneziaWG, на всех платформах включая Win7/386) автоматически перекачивается при mismatch; проверка self-update лаунчера при старте с уведомлением (без тихой установки).
 
@@ -293,8 +293,9 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Контроли при�
 
 ### macOS
 
-- **Universal** (рекомендуется): macOS 11+ (Big Sur), поддерживает Apple Silicon и Intel.
-- **Intel-only legacy build**: macOS 10.15+ (Catalina).
+- **Universal** (рекомендуется): Apple Silicon и Intel, macOS 12 (Monterey) и новее. На Apple Silicon ядру нужна macOS 13 (Ventura).
+- **Intel-only legacy build** (`macos-catalina.zip`): Intel-маки на macOS от 10.13 (High Sierra) до 11 (Big Sur).
+- На Intel-маке с macOS ниже 13 лаунчер ставит legacy-сборку ядра (минимум macOS 10.13, как у апстрима sing-box), в ней нет протокола naive: узлы naive снимаются из конфига с предупреждением. На macOS 13 и новее доступны все протоколы.
 - **Daemon-режим** (опционально; macOS, Windows 10/11 x64 и arm64) дополнительно требует ядра, собранного с сабкомандой `lxd` (`with_lx_command`). Пин `RequiredCoreVersion` её включает (актуальное значение — в `internal/constants/constants.go`, единственный источник истины). См. [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
 - [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — форк-ядро (XHTTP + AmneziaWG), авто-загрузка через вкладку Локально.
 
@@ -405,7 +406,7 @@ chmod +x singbox-launcher
 См. платформо-специфичные гайды:
 
 - **Windows** — [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) (Go 1.24+, требуется GCC, опционально `rsrc` для иконки)
-- **macOS** — `./build/build_darwin.sh [universal|arm64|intel|catalina]`, опционально `-i` для установки/обновления в `/Applications`. Без типа сборки собирает **под архитектуру этого Mac** — быстрый путь для локальной работы; для релизной сборки передайте `universal`
+- **macOS** — `./build/build_darwin.sh [universal|arm64|intel|legacy]` (`legacy` — Intel, macOS 10.13+, нужен Go из `build/setup_go_for_macos1013.sh`), опционально `-i` для установки/обновления в `/Applications`. Без типа сборки собирает **под архитектуру этого Mac** — быстрый путь для локальной работы; для релизной сборки передайте `universal`
 - **Linux** — [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) (Go 1.24+, OpenGL + X11 dev-пакеты, или Docker-сборка)
 
 Quick reference:

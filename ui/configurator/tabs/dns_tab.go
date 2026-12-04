@@ -1234,6 +1234,9 @@ func showDNSServerDialog(
 		return
 	}
 	editWin := controller.UIService.Application.NewWindow(title)
+	if form != nil && form.detourSelect != nil {
+		form.detourSelect.SetWindow(editWin)
+	}
 
 	if readOnly {
 		form.SetReadOnly()

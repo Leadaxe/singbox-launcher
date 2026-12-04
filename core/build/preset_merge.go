@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
@@ -352,16 +353,26 @@ func hasNonSortablePreset(presets []template.Preset) bool {
 // Skipped rule_sets (remote .srs не cached) пропускаются; dangling rule_set
 // refs в routing rule уже очищены resolver'ом через cleanDanglingRuleSetInRule.
 func MergePresetsIntoRoute(routeRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, error) {
+	out, _, err := mergePresetsIntoRouteNamed(routeRaw, ctx)
+	return out, err
+}
+
+// mergePresetsIntoRouteNamed — MergePresetsIntoRoute плюс имена правил по
+// позиции в итоговом route.rules[]: имя записи inline/srs, подпись (или id)
+// пресета; правила шаблона и legacy-проекции — пустая строка. Имена нужны
+// записи `rule_target_missing` (контракт 1.1.194): снятое правило
+// называется так, как пользователь видит его в списке Rules.
+func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, []string, error) {
 	// SPEC 106: пустой список правил больше не повод выйти сразу — в шаблоне
 	// могут быть неотчуждаемые пресеты, которые обязан вернуть re-seed
 	// (D-050). Выходим, только если и правил нет, и сеять нечего.
 	if !hasAnyV6Rule(ctx.Rules) && !hasNonSortablePreset(ctx.Presets) {
-		return routeRaw, nil
+		return routeRaw, nil, nil
 	}
 
 	var route map[string]interface{}
 	if err := json.Unmarshal(routeRaw, &route); err != nil {
-		return nil, fmt.Errorf("preset merge: parse route: %w", err)
+		return nil, nil, fmt.Errorf("preset merge: parse route: %w", err)
 	}
 
 	rules, _ := route["rules"].([]interface{})
@@ -411,18 +422,24 @@ func MergePresetsIntoRoute(routeRaw json.RawMessage, ctx PresetMergeContext) (js
 	// из шаблона: sniff должен отработать до матчинга роутинга, иначе домен не
 	// извлечён. Простой append оставлял бы их в хвосте — там от них нет толку.
 	var head []interface{}
+	var headNames []string
+	names := make([]string, len(rules)) // правила шаблона — без имени
 	for _, r := range resolved.Rules {
 		if !r.Active || !r.Enabled {
 			continue
 		}
+		name := resolvedRouteRuleName(r)
 		if r.Num < state.UserRuleNumStart {
 			head = append(head, r.Body)
+			headNames = append(headNames, name)
 			continue
 		}
 		rules = append(rules, r.Body)
+		names = append(names, name)
 	}
 	if len(head) > 0 {
 		rules = append(head, rules...)
+		names = append(headNames, names...)
 	}
 
 	if len(rules) > 0 {
@@ -434,9 +451,20 @@ func MergePresetsIntoRoute(routeRaw json.RawMessage, ctx PresetMergeContext) (js
 
 	out, err := json.MarshalIndent(route, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("preset merge: marshal route: %w", err)
+		return nil, nil, fmt.Errorf("preset merge: marshal route: %w", err)
 	}
-	return out, nil
+	return out, names, nil
+}
+
+// resolvedRouteRuleName — имя правила для пользователя: имя записи
+// inline/srs, у пресета — подпись, иначе id.
+func resolvedRouteRuleName(r ResolvedRouteRule) string {
+	for _, s := range []string{r.Name, r.PresetLabel, r.PresetID} {
+		if s = strings.TrimSpace(s); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // MergePresetsIntoDNS — единый emit-путь DNS через ResolveDNS() (SPEC 056-R-N

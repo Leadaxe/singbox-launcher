@@ -103,6 +103,11 @@ type BuildContext struct {
 	// Н10): выпавшие DNS-серверы и резолвер замены. Заполняет сама сборка
 	// (секция dns собирается первой), читают route/outbounds/endpoints.
 	dnsFailClosed *dnsFailClosed
+
+	// routeLosses — что сборка сняла или увела в маршруте и DNS из-за цели,
+	// которой нет в конфиге (как в L×Box, задача 784). Заводит
+	// buildOrderedSections, пишут секции dns и route.
+	routeLosses *routeLosses
 }
 
 // TargetSpecFromState (SPEC 097) — TargetSpec из meta-полей state'а.
@@ -150,6 +155,23 @@ type Result struct {
 	// SPEC 189): цепочка снята конфликтом перехвата, поля сокета сняты с узлов
 	// позиций ≥ 1.
 	GraphWarnings []GraphWarning
+
+	// RuleTargetsMissing — правила маршрута, снятые сборкой: их цели нет в
+	// конфиге (контракт 1.1.194, `rule_target_missing`; как в L×Box).
+	RuleTargetsMissing []RuleTargetMissing
+
+	// TargetsNotRoot — правила и DNS-серверы, чья цель — узел подписки или
+	// папки, а не корневой узел: перехват тега или импорт (SPEC 205). Сняты
+	// из конфига («узлы подписки под запретом»), запись `rule_target_not_root`.
+	TargetsNotRoot []TargetNotRoot
+
+	// RouteFinalMissing — route.final указывал на тег, которого нет в
+	// конфиге, и переведён на vpn-1; пусто — замены не было.
+	RouteFinalMissing string
+
+	// DNSDetoursMissing — DNS-серверы, выпавшие из-за detour на тег, которого
+	// нет в конфиге (вторая линия fail-closed, SPEC 129 Н10).
+	DNSDetoursMissing []DNSDetourMissing
 
 	// TemplateWarnings — предупреждения подстановки шаблона (SPEC 143):
 	// мусор в числовой переменной, необъявленное имя, неизвестная директива.
@@ -227,6 +249,9 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 	res.ExcludedSources = losses.excluded
 	res.DetourStripped = losses.stripped
 	res.GraphWarnings = losses.warnings
+	res.RuleTargetsMissing = losses.route.rules
+	res.RouteFinalMissing = losses.route.finalMissing
+	res.DNSDetoursMissing = losses.route.dnsDetours
 	res.TemplateWarnings = mergeTemplateWarnings(res.TemplateWarnings, presetWarnings)
 
 	// Шаг 3: финальная конкатенация. Раньше тут ещё писался блок-комментарий
@@ -240,6 +265,7 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 	b.WriteString("\n}\n")
 
 	res.ConfigJSON = []byte(b.String())
+	res.TargetsNotRoot = losses.route.notRoot
 	return res, nil
 }
 
@@ -372,6 +398,8 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 
 	var finalOutboundTags map[string]bool
 	var excluded graphLosses
+	rl := &routeLosses{}
+	ctx.routeLosses = rl
 	if !ctx.ForPreview {
 		finalOutboundTags = collectAllFinalOutboundTags(ctx, cfg)
 		// Финальный рубеж по всему графу зависимостей (висячие ссылки,
@@ -383,7 +411,16 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		if CoreVersionForTarget != nil {
 			version = CoreVersionForTarget(ctx.Target)
 		}
+		groups := groupOutboundTags(ctx.Cache, cfg)
 		ctx.Cache, excluded = sanitizeOutboundGraph(ctx.Cache, finalOutboundTags, chainDetourRewriteActive(version))
+		// Группы, которые сборка собиралась выпустить, но санитайзер снял
+		// (опустели, кольцо): правило на такую группу уводится на
+		// route.final, а не снимается (как в L×Box).
+		for tag := range groups {
+			if !finalOutboundTags[tag] {
+				rl.droppedGroups = append(rl.droppedGroups, tag)
+			}
+		}
 	}
 
 	// SPEC 118 (Р-DNS-2): множество тегов, реально уезжающих в
@@ -423,6 +460,18 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		}
 		dnsFormatted, dnsBuilt = formatted, true
 		ctx.dnsFailClosed = fc
+		if fc != nil {
+			// Сервер, выпавший из-за detour на узел подписки или папки, —
+			// не «цели нет», а rule_target_not_root (SPEC 205).
+			container := containerNodeTags(ctx.Cache)
+			for _, d := range fc.detours {
+				if container[d.Detour] {
+					rl.notRoot = append(rl.notRoot, TargetNotRoot{Rule: d.Server, Target: d.Detour, DNS: true})
+				} else {
+					rl.dnsDetours = append(rl.dnsDetours, d)
+				}
+			}
+		}
 	}
 
 	for _, key := range order {
@@ -445,6 +494,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		}
 		out = append(out, fmt.Sprintf(`  "%s": %s`, key, formatted))
 	}
+	excluded.route = *rl
 	return out, excluded, nil
 }
 
@@ -473,7 +523,7 @@ func buildDNSSection(ctx BuildContext, raw json.RawMessage, finalOutboundTags ma
 		if ctx.Template != nil {
 			defaultResolver = ctx.Template.DefaultDomainResolver
 		}
-		merged, fc = sanitizeDNSSection(merged, finalOutboundTags, defaultResolver)
+		merged, fc = sanitizeDNSSectionWith(merged, finalOutboundTags, containerNodeTags(ctx.Cache), defaultResolver)
 	}
 	formatted, err := FormatSectionJSON(merged, 2)
 	return formatted, fc, err
@@ -545,17 +595,30 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			return "", err
 		}
 		// SPEC 053: append preset-ref fragments (rule_set + routing rule).
-		merged, err = MergePresetsIntoRoute(merged, ctx.Preset)
+		var ruleNames []string
+		merged, ruleNames, err = mergePresetsIntoRouteNamed(merged, ctx.Preset)
 		if err != nil {
 			return "", err
 		}
-		// SPEC 056: drop/fallback dangling outbound refs. Skip в preview
-		// (finalOutboundTags=nil) — наследие 0c3dce5 / P8, cache может быть
-		// неполный. Save/Update path: fallback = route.final (читается из
-		// уже-merged route после substitution).
+		// Висячие ссылки маршрута (как в L×Box, задача 784; решение
+		// владельца 02.12.2026). Skip в preview (finalOutboundTags=nil) —
+		// наследие 0c3dce5 / P8, cache может быть неполный.
+		// SPEC 205: правило на узел подписки или папки снимается («узлы
+		// подписки под запретом»), запись rule_target_not_root.
+		if !ctx.ForPreview {
+			var notRoot []TargetNotRoot
+			merged, ruleNames, notRoot = dropRouteTargetsNotRoot(merged, ruleNames, containerNodeTags(ctx.Cache))
+			if ctx.routeLosses != nil {
+				ctx.routeLosses.notRoot = append(ctx.routeLosses.notRoot, notRoot...)
+			}
+		}
 		if !ctx.ForPreview && len(finalOutboundTags) > 0 {
-			fallback := extractRouteFinal(merged)
-			cleaned, warnings, cerr := CleanDanglingOutboundsInRouteRules(merged, finalOutboundTags, fallback)
+			merged = healRouteFinal(merged, finalOutboundTags, ctx.routeLosses)
+			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, finalOutboundTags, DanglingRuleOptions{
+				Names:         ruleNames,
+				DroppedGroups: ctx.routeLosses.droppedGroupSet(),
+				Final:         extractRouteFinal(merged),
+			})
 			if cerr != nil {
 				debuglog.WarnLog("build: dangling outbound cleanup failed: %v", cerr)
 			} else {
@@ -563,6 +626,7 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 					debuglog.WarnLog("build: %s", w)
 				}
 				merged = cleaned
+				ctx.routeLosses.noteRules(dropped)
 			}
 		}
 		// SPEC 129 Н10: `route.default_domain_resolver` на DNS-сервер, выпавший

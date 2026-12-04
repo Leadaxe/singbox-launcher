@@ -1,0 +1,195 @@
+// File rule_targets.go — корневые узлы Sources как цель правила маршрута и
+// detour DNS-сервера (SPEC 205): одиночный сервер (в том числе Tailscale),
+// цепочка и авто-группа. Узлы подписок и папок целью не бывают — их теги
+// плывут при обновлении. Тег корневого узла и есть его финальный тег в
+// config.json (политика тегов действует только на контейнеры), поэтому
+// сборка пишет выбор как есть.
+package business
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	"singbox-launcher/core/config/configtypes"
+	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/locale"
+	wizardmodels "singbox-launcher/ui/configurator/models"
+)
+
+// RuleTargetServer — корневой узел-цель.
+type RuleTargetServer struct {
+	Tag    string
+	Source *wizardmodels.Source
+}
+
+// RuleTargetServers — включённые корневые сервер, цепочка и авто-группа с
+// непустым тегом, в порядке Sources. Выключенный узел в конфиг не идёт и
+// целью не предлагается (как выключенное Направление). Узел, чей финальный
+// тег получил суффикс коллизии (-2… из-за одноимённого узла в другом
+// источнике), тоже не предлагается: тег зависит от порядка источников
+// (паритет с L×Box, задача 790).
+func RuleTargetServers(model *wizardmodels.WizardModel) []RuleTargetServer {
+	if model == nil {
+		return nil
+	}
+	var out []RuleTargetServer
+	seen := map[string]bool{}
+	for i := range model.Sources {
+		s := &model.Sources[i]
+		switch s.Kind {
+		case corestate.SourceKindServer, corestate.SourceKindChain, corestate.SourceKindAuto:
+		default:
+			continue
+		}
+		if !s.Enabled {
+			continue
+		}
+		tag := strings.TrimSpace(s.NodeTagOrLabel())
+		if tag == "" || seen[tag] || rootTagSuffixed(model, i, tag) {
+			continue
+		}
+		seen[tag] = true
+		out = append(out, RuleTargetServer{Tag: tag, Source: s})
+	}
+	return out
+}
+
+// rootTagSuffixed — пул узлов (та же эмиссия, что у сборки) выдал узлам
+// источника i финальные теги, и среди них нет собственного тега: значит,
+// сборка его уникализировала. Пул не построен или у источника в нём нет
+// узлов — свидетельства нет, false.
+func rootTagSuffixed(model *wizardmodels.WizardModel, i int, tag string) bool {
+	found, own := false, false
+	for _, n := range model.NodePool {
+		if n == nil || n.SourceIndex != i {
+			continue
+		}
+		found = true
+		if n.Tag == tag {
+			own = true
+		}
+	}
+	return found && !own
+}
+
+// RuleTargetTag — тег корневого узла (сервер, цепочка, авто-группа), в том
+// числе выключенного: такая уже выбранная цель остаётся выбранной и
+// показывается тегом, а не сбрасывается.
+func RuleTargetTag(model *wizardmodels.WizardModel, tag string) bool {
+	tag = strings.TrimSpace(tag)
+	if model == nil || tag == "" {
+		return false
+	}
+	for i := range model.Sources {
+		s := &model.Sources[i]
+		switch s.Kind {
+		case corestate.SourceKindServer, corestate.SourceKindChain, corestate.SourceKindAuto:
+			if strings.TrimSpace(s.NodeTagOrLabel()) == tag {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// GetRuleTargetOptions — цели правила и detour DNS-сервера: те же, что
+// GetAvailableOutbounds (direct/reject/drop, Направления, пресеты), и следом
+// корневые узлы (SPEC 205). route.final этот список не берёт.
+func GetRuleTargetOptions(model *wizardmodels.WizardModel) []string {
+	opts := GetAvailableOutbounds(model)
+	have := make(map[string]bool, len(opts))
+	for _, o := range opts {
+		have[o] = true
+	}
+	for _, t := range RuleTargetServers(model) {
+		if !have[t.Tag] {
+			opts = append(opts, t.Tag)
+			have[t.Tag] = true
+		}
+	}
+	return opts
+}
+
+// RuleTargetSystemTags — системные цели в порядке показа: прямой выход,
+// блокировка шаблона, отказ, отказ без ответа (решение владельца 03.12.2026:
+// «директ, блок и реджект — как системные»).
+var RuleTargetSystemTags = []string{wizardmodels.DefaultOutboundTag, "block-out", wizardmodels.RejectActionName, "drop"}
+
+// RuleTargetChoices — смысл опций для пикера с ветками: корневые узлы — в
+// ветке Servers с видом справа, остальное — листья верхнего уровня.
+func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice {
+	choices := map[string]DetourChoice{}
+	for _, tag := range RuleTargetSystemTags {
+		choices[tag] = DetourChoice{Label: tag, Display: tag, System: true}
+	}
+	for _, t := range RuleTargetServers(model) {
+		choices[t.Tag] = DetourChoice{Link: &corestate.NodeLink{Tag: t.Tag}, Label: t.Tag,
+			Kind: DetourKindServer, Display: t.Tag, Detail: RuleTargetDetail(t.Source)}
+	}
+	return choices
+}
+
+// RuleTargetDetail — вид цели: протокол сервера, «Tailscale», «chain · N»
+// или «<значок> <режим> · N» у группы (как в списке серверов).
+func RuleTargetDetail(s *wizardmodels.Source) string {
+	if s == nil {
+		return ""
+	}
+	switch s.Kind {
+	case corestate.SourceKindChain:
+		return "chain · " + strconv.Itoa(len(s.Hops)) // l10n-exempt: kind word, as in the Servers list
+	case corestate.SourceKindAuto:
+		// Вид группы — её режим, а не общее «auto» (решение владельца
+		// 03.12.2026): значок и подпись — как в списке серверов.
+		n := 0
+		icon, mode := "\U0001F590", "selector" // l10n-exempt: group type, as in the Servers list
+		if s.Group != nil {
+			n = len(s.Group.Members)
+			if s.Group.GroupType != "selector" {
+				icon, mode = autoModeIconLabel(s.Group.Strategy.Mode)
+			}
+		}
+		return icon + " " + mode + " · " + strconv.Itoa(n)
+	case corestate.SourceKindServer:
+		var body map[string]interface{}
+		if len(s.Body) == 0 || json.Unmarshal(s.Body, &body) != nil {
+			return ""
+		}
+		typ, _ := body["type"].(string)
+		if typ == "tailscale" {
+			return "Tailscale" // l10n-exempt: product name
+		}
+		return configtypesProtocolDisplay(typ)
+	}
+	return ""
+}
+
+func configtypesProtocolDisplay(typ string) string {
+	if typ == "" {
+		return ""
+	}
+	return configtypes.ProtocolDisplay(typ)
+}
+
+// autoModeIconLabel — значок и подпись режима авто-группы по имени из
+// состояния; те же, что у группы в списке серверов и в Sources
+// (groupRowSubtitle): «держать» — fastest с tolerance:false.
+func autoModeIconLabel(mode string) (icon, label string) {
+	raw := strings.TrimSpace(mode)
+	var tolerance interface{}
+	if raw == "hold" {
+		raw, tolerance = "fastest", false
+	}
+	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
+	case configtypes.GroupModeKindBalancer:
+		return "\U0001F6A6", locale.T("balancer")
+	case configtypes.GroupModeKindHold:
+		return "\U0001F4CC", locale.T("hold")
+	case configtypes.GroupModeKindOrdered:
+		return "\U0001F53B", locale.T("failover")
+	case configtypes.GroupModeKindFastest:
+		return "\U0001F6A9", locale.T("fastest")
+	}
+	return "\U0001F6A9", raw
+}

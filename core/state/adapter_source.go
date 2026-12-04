@@ -14,6 +14,8 @@
 package state
 
 import (
+	"strings"
+
 	"singbox-launcher/core/config/configtypes"
 )
 
@@ -96,10 +98,11 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 	switch s.Kind {
 	case SourceKindFolder, SourceKindSubscription:
 		cs := &configtypes.CanonicalSource{
-			FolderID:     s.ID,
-			IsContainer:  true,
-			FolderDetour: canonicalLink(s.Detour),
-			Replace:      canonicalReplace(s.Replace),
+			FolderID:      s.ID,
+			IsContainer:   true,
+			ContainerKind: string(s.Kind),
+			FolderDetour:  canonicalLink(s.Detour),
+			Replace:       canonicalReplace(s.Replace),
 			// Галка «релеи в Направлениях» нужна не только пикеру формы:
 			// состав Направления считает ещё и сборка (по фильтрам), и без
 			// этого поля она забирала бы служебные узлы вопреки настройке.
@@ -194,9 +197,21 @@ func canonicalNodeProjection(n *Node) configtypes.CanonicalNode {
 			Default:   canonicalLink(n.Group.Default),
 			Options:   AutoStrategyOptions(n.Group.Strategy),
 		}
+		// Режим — только у urltest: selector о нём не знает, и ядро отвергло
+		// бы группу на неизвестном ключе.
+		if strings.TrimSpace(n.Group.GroupType) == "urltest" {
+			if g.Options == nil {
+				g.Options = map[string]interface{}{}
+			}
+			strategy := n.Group.Strategy
+			configtypes.ApplyAutoModeOptions(g.Options, &strategy)
+			if len(g.Options) == 0 {
+				g.Options = nil
+			}
+		}
 		g.Members = make([]configtypes.NodeLink, 0, len(n.Group.Members))
 		for _, m := range n.Group.Members {
-			g.Members = append(g.Members, configtypes.NodeLink{FolderID: m.FolderID, Tag: m.Tag})
+			g.Members = append(g.Members, configtypes.NodeLink{Type: m.Type, FolderID: m.FolderID, Tag: m.Tag, Filter: m.Filter, Invert: m.Invert})
 		}
 		out.Group = g
 	}
@@ -227,14 +242,13 @@ func canonicalReplace(r *FolderReplace) *configtypes.FolderReplace {
 // sing-box-группы — тем же allowlist'ом, каким миграция/fetch их собирали
 // (config.autoStrategyFromGroupOptions, обратная сторона).
 //
-// Симметрия НЕ полная, и это надо знать при правках. Пул-поля AutoStrategy —
-// `mode`, `pool`, `pool_tolerance`, `sticky_hash` — не выражаются ни в одну
-// сторону: провайдерская группа их не приносит (autoStrategyFromGroupOptions
-// их не читает), и в опции sing-box-группы они тоже не уезжают. Это не
-// пропуск: они настройка НАШЕГО отбора внутри Направления, а не ключ
-// outbound'а ядра — положи мы их сюда, ядро отвергло бы группу на неизвестном
-// поле. Общими у двух функций остаются ровно url / interval / idle_timeout /
-// tolerance / interrupt_exist_connections.
+// Режим автовыбора (`mode`, `balancer{}`, `tolerance: false` у hold) сюда не
+// входит: его дописывает проекция узла (canonicalNodeProjection) общим
+// правилом configtypes.ApplyAutoModeOptions и только urltest-группе — тем же,
+// что у двойника Направления (SPEC 201; до неё режим узла-группы в конфиг не
+// попадал, и группа всегда собиралась как fastest). Обратная сторона
+// (autoStrategyFromGroupOptions) режим не читает: провайдерская группа его не
+// приносит.
 //
 // Живёт здесь, а не в config: проекция обязана быть рядом с типом, из
 // которого читает, иначе пакет config получил бы вторую точку знания о форме

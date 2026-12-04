@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.6](docs/release_notes/2-4-6.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.7](docs/release_notes/2-4-7.md)
 
 ---
+
+### Выжимка (RU) — v2.4.7
+
+Патч после v2.4.6, ядро `sing-box-lx 1.14.7-lx.46` (было 1.14.6-lx.42, база sing-box 1.14.7), контракт 1.1.201. **Авто-группы, собранные вручную:** члены — ссылки на узлы, папки, подписки и Направления, порядок — приоритет в failover; у папки и подписки — фильтр узлов по имени; окно группы — вкладки Settings и Members. **Удаление Направления и группы** спрашивает и переводит правила, маршрут по умолчанию и DNS на одну цель (по умолчанию vpn-1). **Правило без цели не входит в конфиг**, как в L×Box, и видно в отчёте сборки. **Network Quality** — новая вкладка Diagnostics, по умолчанию по правилам маршрутизации (RPM там на 21–38 % ниже, чем через узел, — это ожидаемо). Диагностика группы называет узел, через который прошёл запрос; история проверок; задержки остаются за своей группой. Инструкция замены ядра на удалённой машине: команда для cmd на Windows, OK после проверки, версия и состояние службы после замены. Outbound network interface пишется в конфиг только при выключенном автоопределении интерфейса — как и показывает экран Settings. **Clear DNS cache** работает в daemon-режиме и у удалённой машины (#158). **Старые маки:** Intel — с macOS 10.13 (legacy-сборки лаунчера и ядра, без naive), Apple Silicon — с macOS 13 (#162). DNS hijack ловит и порт 53 — DNS-правила работают при выключенном sniff. **Сервер как цель:** правило и DNS-сервер могут идти через конкретный корневой сервер, Tailscale-узел, цепочку или авто-группу — раздел Servers в списке целей. Полностью — [docs/release_notes/2-4-7.md](docs/release_notes/2-4-7.md).
+
+### Highlights (EN) — v2.4.7
+
+A patch release after v2.4.6, core `sing-box-lx 1.14.7-lx.46` (was 1.14.6-lx.42, base sing-box 1.14.7), contract 1.1.201. **Auto groups you build yourself:** members are links to nodes, folders, subscriptions and Directions; their order is the failover priority; a folder or subscription member can filter its nodes by name; the group window has Settings and Members tabs. **Deleting a Direction or a group** asks first and moves rules, the default route and DNS to one target (vpn-1 by default). **A rule whose target is gone is left out**, as in L×Box, and listed in the build report. **Network Quality** — a new Diagnostics tab, by the routing rules by default (RPM there is 21–38 % lower than through a node, as expected). Group diagnostics name the node the request went through; history of checks; delays stay with their group. Replacing the core on a remote machine: a cmd command on Windows, OK after the check, the version and service state after the swap. The Outbound network interface goes into the config only with interface auto-detection off — as the Settings screen shows. **Clear DNS cache** works in daemon mode and for a remote machine (#158). **Older Macs:** Intel from macOS 10.13 (legacy launcher and core builds, no naive), Apple Silicon from macOS 13 (#162). DNS hijack also catches port 53 — DNS rules work with sniffing off. **A server as a target:** a rule or a DNS server can go through a root server, Tailscale node, chain or auto group — the Servers section of the target list. Full notes — [docs/release_notes/2-4-7.md](docs/release_notes/2-4-7.md).
 
 ### Выжимка (RU) — v2.4.6
 
@@ -844,7 +852,7 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
-| **v2.4.5** | [docs/release_notes/2-4-5.md](docs/release_notes/2-4-5.md) |
+| **v2.4.7** | [docs/release_notes/2-4-7.md](docs/release_notes/2-4-7.md) |
 | **v2.4.4** | [docs/release_notes/2-4-4.md](docs/release_notes/2-4-4.md) |
 | **v2.4.3** | [docs/release_notes/2-4-3.md](docs/release_notes/2-4-3.md) |
 | **v2.4.2** | [docs/release_notes/2-4-2.md](docs/release_notes/2-4-2.md) |

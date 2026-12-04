@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -231,6 +233,8 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
 	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
 	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
+	// SPEC 204: снятые правила, route.final на vpn-1, выпавшие DNS-серверы.
+	FeedBuildReportFromRouteLosses(gen, res)
 	// SPEC 143: мусор в переменных шаблона и директивы новее приложения —
 	// та же попытка, конфиг собран, Save не блокируется.
 	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
@@ -312,7 +316,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 					// this is fixed» стало бы прямой неправдой — config.json НЕ
 					// заменён, на диске лежит предыдущий рабочий конфиг, и
 					// Connect как раз будет работать, на нём.
-					fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr))
+					fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr)+coreOSTooOldHint(checkErr))
 			}
 		}
 		if ac.EventBus != nil {
@@ -511,4 +515,35 @@ func cleanupLegacyOutboundsCache(d paths.DataDir) {
 			debuglog.WarnLog("cleanupLegacyOutboundsCache: failed to remove %s: %v", path, remErr)
 		}
 	}
+}
+
+// coreOSTooOldHint — пояснение к отказу ядра на macOS старше 13 (issue #162):
+// ядро sing-box-lx для macOS собрано под 13.0 (libcronet), и на старой
+// системе dyld падает до проверки конфига (нет фреймворка или символа). ""
+// — не тот случай.
+func coreOSTooOldHint(err error) string {
+	if err == nil || runtime.GOOS != "darwin" || !macOSOlderThan(platform.DeviceOSVersion(), 13) {
+		return ""
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "dyld") && !strings.Contains(msg, "Library not loaded") && !strings.Contains(msg, "Symbol not found") {
+		return ""
+	}
+	if runtime.GOARCH == "arm64" {
+		return "\n\n" + locale.T("On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer.")
+	}
+	// Intel: обычная сборка ядра (minos 13) не грузится, но у форка есть
+	// legacy-сборка без naive — её ставит повторная загрузка ядра.
+	return "\n\n" + locale.T("This core build needs macOS 13 or newer. Download the core again: on an Intel Mac with an older macOS the launcher installs the legacy build, without the naive protocol.")
+}
+
+// macOSOlderThan — major версии productVersion ("12.7.6") меньше major;
+// неразобранная версия — false (без ложной тревоги).
+func macOSOlderThan(version string, major int) bool {
+	head := version
+	if i := strings.IndexByte(head, '.'); i >= 0 {
+		head = head[:i]
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(head))
+	return err == nil && n < major
 }

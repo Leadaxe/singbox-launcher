@@ -106,6 +106,7 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 		NodesRemoved: []string{}, LinksRemoved: []string{}, DirectionsUpdated: []string{}, Dangling: []string{},
 	}
 	fid := strings.TrimSpace(folder.ID)
+	res.LinksRemoved = append(res.LinksRemoved, dropContainerLinks(st, fid)...)
 	for i := range folder.Nodes {
 		n := &folder.Nodes[i]
 		res.NodesRemoved = append(res.NodesRemoved, n.Tag)

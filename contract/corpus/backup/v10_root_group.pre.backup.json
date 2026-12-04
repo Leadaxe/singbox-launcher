@@ -1,0 +1,30 @@
+{
+  "lx_backup": 4,
+  "exported_by": {
+    "app": "launcher",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-01T00:00:00Z",
+  "sources": [
+    {
+      "kind": "folder",
+      "id": "01FLDRGLOCAL0000000000000A",
+      "name": "Work",
+      "enabled": true,
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "local-at",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-9.com",
+            "server_port": 443,
+            "password": "testpass901"
+          }
+        }
+      ]
+    }
+  ]
+}

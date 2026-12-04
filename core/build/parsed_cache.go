@@ -53,6 +53,9 @@ type ParsedCache struct {
 type NodeOrigin struct {
 	SourceID    string
 	SourceLabel string
+	// Container — узел подписки или папки (не корневой): цель правила на
+	// него — перехват тега (SPEC 205, TargetNotRoot).
+	Container bool
 }
 
 // SourceExclusion — источник, чьи узлы выброшены на последнем рубеже

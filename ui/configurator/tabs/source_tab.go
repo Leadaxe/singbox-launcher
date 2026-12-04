@@ -355,6 +355,37 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		showSourceEditWindow(presenter, guiState, guiState.Window, idx, m.Sources[idx].Label)
 	}
 
+	// SPEC 201: «Add auto group» — корневой узел-группа из ссылок. Как и
+	// цепочка, создаётся и сразу открывается: пустая группа в конфиг не идёт.
+	addGroupAction := func() {
+		presenter.MergeGUIToModel()
+		m := presenter.Model()
+		m.Sources = append(m.Sources, corestate.Source{
+			Node: corestate.Node{
+				Kind: corestate.SourceKindAuto, Enabled: true,
+				Group: &corestate.AutoGroup{
+					GroupType: "urltest",
+					// Режим по умолчанию — priority failover: ради своего
+					// порядка запасных маршрутов группу и собирают руками.
+					Strategy: corestate.AutoStrategy{Mode: "failover"},
+				},
+			},
+			ID: corestate.MakeULID(),
+		})
+		m.Sources[len(m.Sources)-1].Tag = wizardbusiness.NextGroupLabel(m.Sources)
+		m.BumpRevision()
+		m.PreviewNeedsParse = true
+		wizardbusiness.InvalidateNodePool(m)
+		wizardbusiness.InvalidateSourceNodeCounts(m)
+		presenter.RefreshOutboundsConfiguratorList()
+		if guiState.RefreshSourcesList != nil {
+			guiState.RefreshSourcesList()
+		}
+		presenter.MarkAsChanged()
+		idx := len(m.Sources) - 1
+		showSourceEditWindow(presenter, guiState, guiState.Window, idx, m.Sources[idx].Label)
+	}
+
 	// SPEC 116 этап 3 (сценарий С1): «Add folder» — пустой контейнер под
 	// собственные узлы пользователя. Папка создаётся ПУСТОЙ и окно правки
 	// НЕ открывается: в отличие от цепочки, пустая папка — законное
@@ -465,6 +496,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				fyne.NewMenuItem(locale.T("Add folder"), addFolderAction),
 				fyne.NewMenuItem(locale.T("Add server"), addServerAction),
 				fyne.NewMenuItem(locale.T("Add hop chain"), addChainAction),
+				fyne.NewMenuItem(locale.T("Add auto group"), addGroupAction),
 				fyne.NewMenuItem(locale.T("Add WARP"), addWarpAction),
 				fyne.NewMenuItem(locale.T("Add from file"), addFromFileAction),
 				fyne.NewMenuItem(locale.T("Free community servers"), getFreeVPNAction),
@@ -756,7 +788,21 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// «[chain: N]» — счётчик рядом с ней был лишним блоком.
 				singleNode := src.Kind != corestate.SourceKindFolder &&
 					src.Kind != corestate.SourceKindSubscription
-				if c, ok := m.SourceNodeCounts[sourceIndex]; ok && c.Total > 0 && !singleNode {
+				c, ok := m.SourceNodeCounts[sourceIndex]
+				if m.SourceNodeCounts == nil && !singleNode {
+					// Кэша ещё нет: он считается при ПЕРЕХОДЕ на вкладку, а
+					// Sources открыта первой, и перехода не случается — папка
+					// с узлами показывала «0 nodes». Состав лежит в самой
+					// записи, счёт дешёвый — берём его здесь.
+					c.Total = len(src.Nodes)
+					for i := range src.Nodes {
+						if src.Nodes[i].Enabled {
+							c.Enabled++
+						}
+					}
+					ok = c.Total > 0
+				}
+				if ok && c.Total > 0 && !singleNode {
 					if c.Enabled == c.Total {
 						label += "  " + locale.Tf("· %d nodes", c.Total)
 					} else {
@@ -1040,6 +1086,15 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
 					}
 				}
+				// Вторая строка «что это»: у сервера протокол, у группы режим
+				// и состав, у папки и свёртки — их вид. Тот же плотный вид,
+				// что у подзаголовка в списке серверов (слово владельца
+				// 01.12.2026).
+				if subtitle := sourceRowSubtitle(srcPtr, m.Sources); subtitle != "" {
+					subtitleText := canvas.NewText(subtitle, theme.Color(theme.ColorNamePlaceHolder))
+					subtitleText.TextSize = theme.CaptionTextSize()
+					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
+				}
 				if exclusionReason != "" {
 					// Wrapping обязателен: Label без него отдаёт всю строку как
 					// min-width и раздувает окно визарда на весь экран
@@ -1099,9 +1154,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					wl.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, wl))
 				}
+				// Подстрока подтянута к имени: строка заголовка выше своего
+				// текста (галка, кнопки), и без подтяжки зазор выходил вдвое
+				// больше, чем в списке серверов (слово владельца 01.12.2026).
+				const sourceRowSubtitlePull = 9
 				var rowInner fyne.CanvasObject = titleRow
 				if len(lines) > 1 {
-					rowInner = container.New(tightVBox{}, lines...)
+					rowInner = container.New(tightVBox{pullFirst: sourceRowSubtitlePull}, lines...)
 				}
 
 				// Подсветка строки — половина перехода «показать источник» из
@@ -1367,41 +1426,68 @@ func showSourceRowDeleteDialog(
 		showFolderDeleteDialog(presenter, guiState, sourceID, shortLabel, folderNodeCount)
 		return
 	}
-	// Confirm before removing — deletion drops the source (and its nodes) from
-	// the config; matches the Rules-tab delete UX.
-	dialog.ShowConfirm(
-		locale.T("Confirmation"),
-		locale.Tf("Delete \"%s\"? The source and its nodes are removed from the configuration.", shortLabel),
-		func(ok bool) {
-			if !ok {
-				return
-			}
-			m := presenter.Model()
-			if m == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
-				return
-			}
-			// Верхний узел: его имя берётся ДО выреза — после него взять негде.
-			// У контейнера (папки, подписки) имени-адреса нет, и его удаление
-			// ссылок не гасит (NODE_LINK.md §6).
-			rootNodeTag := ""
-			if sourceRowNodeOpsAllowed(m.Sources[sourceIndex].Kind) {
-				rootNodeTag = strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
-			}
-			// SPEC 122 норма 1: строка уходит ВМЕСТЕ с составом — корневой
-			// узел tailnet либо контейнер со своими tailnet-узлами; каталоги
-			// их состояния уходят следом.
-			wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[sourceIndex])
-			m.Sources = append(m.Sources[:sourceIndex], m.Sources[sourceIndex+1:]...)
-			// Ссылки на удалённый верхний узел гаснут вместе с ним (решение
-			// владельца 15.09.2026). ДО applySourceMutation: её обновление
-			// опций сбрасывает осиротевшие цели правил, и назвать их после
-			// было бы уже не по чему.
-			affected := wizardbusiness.ClearRootNodeRefs(m, rootNodeTag)
-			applySourceMutation(presenter, guiState)
-			showNodeRefsClearedDialog(guiState.Window, rootNodeTag, affected)
-		},
-		guiState.Window,
-	)
+	message := locale.Tf("Delete \"%s\"? The source and its nodes are removed from the configuration.", shortLabel)
+	// SPEC 203 (решение 02.12.2026, как в L×Box): если на группу смотрят
+	// правила, route.final или DNS, подтверждение спрашивает одну цель
+	// замены — висячая цель правила роняла бы старт. SPEC 205: то же у
+	// корневого сервера (в том числе Tailscale) и цепочки — они тоже цели.
+	switchTarget := ""
+	var switchBlock fyne.CanvasObject
+	if m := presenter.Model(); m != nil && sourceIndex >= 0 && sourceIndex < len(m.Sources) &&
+		sourceRowNodeOpsAllowed(m.Sources[sourceIndex].Kind) {
+		groupTag := strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
+		if rules, final, dns := wizardbusiness.RootNodeSingleTargets(m, groupTag); len(rules) > 0 || final || len(dns) > 0 {
+			switchBlock, switchTarget = outbounds_configurator.NewSwitchTargetBlock(
+				wizardbusiness.RootNodeReplacementTargets(m, groupTag), rules, final, dns,
+				func(v string) { switchTarget = v })
+		}
+	}
+	onConfirm := func(ok bool) {
+		if !ok {
+			return
+		}
+		m := presenter.Model()
+		if m == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
+			return
+		}
+		// Верхний узел: его имя берётся ДО выреза — после него взять негде.
+		// У контейнера (папки, подписки) имени-адреса нет, и его удаление
+		// ссылок не гасит (NODE_LINK.md §6).
+		rootNodeTag := ""
+		if sourceRowNodeOpsAllowed(m.Sources[sourceIndex].Kind) {
+			rootNodeTag = strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
+		}
+		// SPEC 122 норма 1: строка уходит ВМЕСТЕ с составом — корневой
+		// узел tailnet либо контейнер со своими tailnet-узлами; каталоги
+		// их состояния уходят следом.
+		wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[sourceIndex])
+		containerID := m.Sources[sourceIndex].ID
+		m.Sources = append(m.Sources[:sourceIndex], m.Sources[sourceIndex+1:]...)
+		// SPEC 201: группы, ссылавшиеся на контейнер целиком, теряют этого
+		// члена вместе с ним — и называются.
+		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
+		// Ссылки на удалённый верхний узел гаснут вместе с ним (решение
+		// владельца 15.09.2026). ДО applySourceMutation: её обновление
+		// опций сбрасывает осиротевшие цели правил, и назвать их после
+		// было бы уже не по чему.
+		if switchBlock != nil {
+			wizardbusiness.SwitchRootNodeSingleTargets(m, rootNodeTag, switchTarget)
+		}
+		affected := wizardbusiness.ClearRootNodeRefs(m, rootNodeTag)
+		applySourceMutation(presenter, guiState)
+		showNodeRefsClearedDialog(guiState.Window, rootNodeTag, affected)
+		showContainerRefsClearedDialog(guiState.Window, shortLabel, groupsHit)
+	}
+	if switchBlock == nil {
+		dialog.ShowConfirm(locale.T("Confirmation"), message, onConfirm, guiState.Window)
+		return
+	}
+	msg := widget.NewLabel(message)
+	msg.Wrapping = fyne.TextWrapWord
+	d := dialog.NewCustomConfirm(locale.T("Confirmation"), locale.T("Delete"), locale.T("Cancel"),
+		container.NewVBox(msg, switchBlock), onConfirm, guiState.Window)
+	d.Resize(fyne.NewSize(460, d.MinSize().Height))
+	d.Show()
 }
 
 // showFolderDeleteDialog — удаление НЕПУСТОЙ папки (SPEC 116 сценарий С7).
@@ -1472,8 +1558,11 @@ func showFolderDeleteDialog(
 		// SPEC 122 норма 1: «Delete with nodes» уносит и узлы папки —
 		// каталоги их состояния уходят вместе с ними.
 		wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[idx])
+		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
+		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 		applySourceMutation(presenter, guiState)
+		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 	})
 	deleteBtn.Importance = widget.DangerImportance
 
@@ -1498,8 +1587,11 @@ func showFolderDeleteDialog(
 		// пользователь обязан узнать, где именно, а не обнаружить чужую
 		// правку в чужом источнике при следующем открытии.
 		affected := wizardbusiness.ExtractFolderNodesToRoot(m, idx)
+		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
+		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 		applySourceMutation(presenter, guiState)
+		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 		if len(affected) > 0 {
 			showNodeRefsRepointedDialog(guiState.Window, affected)
 		}

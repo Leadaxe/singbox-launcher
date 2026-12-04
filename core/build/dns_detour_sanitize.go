@@ -57,6 +57,9 @@ type dnsFailClosed struct {
 	// fallback — следующий пригодный сервер после resolver: им заменяется
 	// ссылка у самого сервера-замены, которому сослаться на себя нельзя.
 	fallback string
+	// detours — серверы, выпавшие из-за висячего detour, с этим detour: итог
+	// для отчёта сборки (SPEC 204, как в L×Box).
+	detours []DNSDetourMissing
 }
 
 // active — сработала ли вторая линия.
@@ -85,6 +88,13 @@ func SanitizeDNSDetours(dnsRaw json.RawMessage, finalTags map[string]bool) json.
 // переписывать её ради несделанной правки нельзя — это меняло бы порядок
 // ключей на ровном месте.
 func sanitizeDNSSection(dnsRaw json.RawMessage, finalTags map[string]bool, defaultResolver string) (json.RawMessage, *dnsFailClosed) {
+	return sanitizeDNSSectionWith(dnsRaw, finalTags, nil, defaultResolver)
+}
+
+// sanitizeDNSSectionWith — то же, плюс forbidden: detour на такой тег тоже
+// выбрасывает сервер, хотя тег в конфиге есть, — узел подписки или папки
+// (SPEC 205, «узлы подписки под запретом»; rule_target_not_root).
+func sanitizeDNSSectionWith(dnsRaw json.RawMessage, finalTags, forbidden map[string]bool, defaultResolver string) (json.RawMessage, *dnsFailClosed) {
 	if len(dnsRaw) == 0 || len(finalTags) == 0 {
 		return dnsRaw, nil
 	}
@@ -107,6 +117,7 @@ func sanitizeDNSSection(dnsRaw json.RawMessage, finalTags map[string]bool, defau
 	// server not found»), но лечатся ссылки по-разному (Н10).
 	byEndpoint := make(map[string]bool)
 	byDetour := make(map[string]bool)
+	var detourPairs []DNSDetourMissing // в порядке серверов
 	for i := range servers {
 		tag, _ := servers[i]["tag"].(string)
 
@@ -120,11 +131,12 @@ func sanitizeDNSSection(dnsRaw json.RawMessage, finalTags map[string]bool, defau
 			continue
 		}
 
-		if detour, ok := servers[i]["detour"].(string); ok && detour != "" && !finalTags[detour] {
+		if detour, ok := servers[i]["detour"].(string); ok && detour != "" && (!finalTags[detour] || forbidden[detour]) {
 			debuglog.WarnLog("build: DNS server %q routes through %q, which is missing from the final config — "+
 				"the server is dropped (fail-closed: resolving it directly would bypass the chosen route); "+
 				"rules aimed at it now reject their queries", tag, detour)
 			byDetour[tag] = true
+			detourPairs = append(detourPairs, DNSDetourMissing{Server: tag, Detour: detour})
 			continue
 		}
 		kept = append(kept, servers[i])
@@ -142,6 +154,9 @@ func sanitizeDNSSection(dnsRaw json.RawMessage, finalTags map[string]bool, defau
 		debuglog.WarnLog("build: DNS repair after dropping %d server(s) failed: %v — section left as is",
 			len(byEndpoint)+len(byDetour), err)
 		return dnsRaw, nil
+	}
+	if fc != nil {
+		fc.detours = detourPairs
 	}
 
 	encoded, err := json.Marshal(kept)

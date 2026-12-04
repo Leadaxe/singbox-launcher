@@ -109,11 +109,13 @@ if [[ ! -w "$INSTALL_DIR" ]]; then
 fi
 
 # Detect macOS version when target is auto
+# The "catalina" asset is the Intel legacy build (minimum macOS 10.13): the
+# universal build needs macOS 12, so Intel Macs on 10.13–11 get the legacy one.
 IS_CATALINA=false
 if [[ "$TARGET" == "auto" ]]; then
   OSVER="$(sw_vers -productVersion)"
-  MAJOR_MINOR="$(echo "$OSVER" | awk -F. '{print $1"."$2}')"
-  if [[ "$MAJOR_MINOR" == "10.15" ]]; then
+  MAJOR="$(echo "$OSVER" | awk -F. '{print $1}')"
+  if [[ "$(uname -m)" == "x86_64" && "$MAJOR" -lt 12 ]]; then
     IS_CATALINA=true
   fi
 fi
@@ -134,7 +136,7 @@ else
 fi
 
 if [[ "$ASSET" == "$ASSET_CATALINA" ]]; then
-  echo "Note: Catalina build is best-effort compatibility."
+  echo "Note: the Intel legacy build (macOS 10.13+) is best-effort compatibility; the naive protocol needs macOS 13."
   echo "If the app does not start, please update macOS or use the universal build." 
 fi
 
@@ -237,12 +239,30 @@ core_installed=""
 raw_base="https://raw.githubusercontent.com/${REPO}/${VERSION}"
 core_ver="$(curl -fsSL "${raw_base}/internal/constants/constants.go" 2>/dev/null | sed -n 's/.*RequiredCoreVersion = "\([^"]*\)".*/\1/p' | head -n 1 || true)"
 arch="$(uname -m)"
+# Regular darwin cores need macOS 13 (libcronet). Below 13 an Intel Mac gets
+# the legacy core (minimum macOS 10.13, no naive) — the same asset the launcher
+# picks (core/core_downloader.go: legacyMacOSCoreSuffix); Apple Silicon gets
+# none: the fork publishes no legacy arm64 core.
+os_major="$(sw_vers -productVersion | awk -F. '{print $1}')"
+core_skip_reason=""
 case "$arch" in
-  arm64)  core_suffix="darwin-arm64" ;;
-  x86_64) core_suffix="darwin-amd64" ;;
+  arm64)
+    if [[ "$os_major" -lt 13 ]]; then
+      core_suffix=""; core_skip_reason="Apple Silicon needs macOS 13 for the core"
+    else
+      core_suffix="darwin-arm64"
+    fi ;;
+  x86_64)
+    if [[ "$os_major" -lt 13 ]]; then
+      core_suffix="darwin-amd64-legacy-macos-10.13"
+    else
+      core_suffix="darwin-amd64"
+    fi ;;
   *)      core_suffix="" ;;
 esac
-if [[ -n "$core_ver" && -n "$core_suffix" ]]; then
+if [[ -n "$core_skip_reason" ]]; then
+  echo "$core_skip_reason"
+elif [[ -n "$core_ver" && -n "$core_suffix" ]]; then
   core_url="https://github.com/Leadaxe/sing-box-lx/releases/download/v${core_ver}/sing-box-${core_ver}-${core_suffix}.tar.gz"
   echo "Downloading core sing-box ${core_ver} (${core_suffix})..."
   if curl -fL "$core_url" -o "$tmp/core.tgz" && tar -xzf "$tmp/core.tgz" -C "$tmp" 2>/dev/null; then

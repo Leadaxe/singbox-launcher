@@ -20,6 +20,7 @@ import (
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
 
@@ -70,6 +71,11 @@ func (ac *AppController) DownloadCore(ctx context.Context, version string, progr
 
 	if version == "" {
 		version = constants.RequiredCoreVersion
+	}
+	if CoreNeedsNewerMacOS() {
+		err := errors.New(locale.T("On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer."))
+		progressChan <- DownloadProgress{Progress: 0, Message: err.Error(), Status: "error", Error: err}
+		return
 	}
 
 	// 1. Get release information
@@ -204,7 +210,11 @@ func (ac *AppController) getReleaseInfo(ctx context.Context, version string) (*R
 // Note the asymmetry, which is easy to get wrong: the git tag carries a leading
 // "v" ("v1.14.0-lx.27-rc.6") but the filename does not.
 func directAssetName(version string) (string, error) {
-	return directAssetNameFor(version, runtime.GOOS, runtime.GOARCH)
+	suffix := SingboxAssetSuffix()
+	if suffix == "" {
+		return "", fmt.Errorf("directAssetName: unsupported platform: %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	return fmt.Sprintf("sing-box-%s-%s", version, suffix), nil
 }
 
 // directAssetNameFor — directAssetName for an arbitrary platform: the core of
@@ -221,7 +231,11 @@ func directAssetNameFor(version, goos, goarch string) (string, error) {
 // DirectAssetURL returns the CDN download URL for the pinned core version on
 // this platform, bypassing api.github.com entirely.
 func DirectAssetURL(version string) (string, error) {
-	return DirectAssetURLFor(version, runtime.GOOS, runtime.GOARCH)
+	name, err := directAssetName(version)
+	if err != nil {
+		return "", err
+	}
+	return releaseDownloadURL(version, name), nil
 }
 
 // DirectAssetURLFor — DirectAssetURL for an arbitrary platform.
@@ -317,10 +331,46 @@ func (ac *AppController) fetchReleaseInfo(ctx context.Context, url string) (*Rel
 	return &release, nil
 }
 
-// SingboxAssetSuffix returns the asset filename suffix for current platform (e.g. "windows-amd64.zip").
-// Used for UI hints when user downloads manually.
+// SingboxAssetSuffix returns the asset filename suffix for this computer
+// (e.g. "windows-amd64.zip"): the core the launcher itself runs. On macOS
+// older than 13 it is the legacy build (see LegacyMacOSCore).
 func SingboxAssetSuffix() string {
-	return SingboxAssetSuffixFor(runtime.GOOS, runtime.GOARCH)
+	return localAssetSuffix(runtime.GOOS, runtime.GOARCH, platform.DeviceOSVersion())
+}
+
+// legacyMacOSCoreBelow — major macOS, ниже которой обычная darwin-сборка
+// ядра не грузится (libcronet, minos 13.0 с lx.45). Intel ниже неё получает
+// legacy-сборку форка (как апстрим: minos 10.13, без naive), Apple Silicon —
+// отказ: legacy для arm64 форк не выпускает.
+const legacyMacOSCoreBelow = 13
+
+// legacyMacOSCoreSuffix — ассет legacy-сборки ядра (только amd64).
+const legacyMacOSCoreSuffix = "darwin-amd64-legacy-macos-10.13.tar.gz"
+
+// LegacyMacOSCore — ядро этого компьютера ставится legacy-сборкой (Intel,
+// macOS ниже 13): протокола naive в нём нет, узлы naive снимает узловой
+// гейт сборки по тегу with_naive_outbound.
+func LegacyMacOSCore() bool {
+	return localAssetSuffix(runtime.GOOS, runtime.GOARCH, platform.DeviceOSVersion()) == legacyMacOSCoreSuffix
+}
+
+// CoreNeedsNewerMacOS — Apple Silicon на macOS ниже 13: подходящего ядра
+// нет, загрузка отказывает с понятным текстом.
+func CoreNeedsNewerMacOS() bool {
+	return coreNeedsNewerMacOS(runtime.GOOS, runtime.GOARCH, platform.DeviceOSVersion())
+}
+
+func coreNeedsNewerMacOS(goos, goarch, osVersion string) bool {
+	return goos == "darwin" && goarch == "arm64" && macOSOlderThan(osVersion, legacyMacOSCoreBelow)
+}
+
+// localAssetSuffix — чистая часть SingboxAssetSuffix: osVersion —
+// productVersion macOS ("12.7.6"); на других ОС не читается.
+func localAssetSuffix(goos, goarch, osVersion string) string {
+	if goos == "darwin" && goarch == "amd64" && macOSOlderThan(osVersion, legacyMacOSCoreBelow) {
+		return legacyMacOSCoreSuffix
+	}
+	return SingboxAssetSuffixFor(goos, goarch)
 }
 
 // SingboxAssetSuffixFor — the release asset suffix for goos/goarch; "" when

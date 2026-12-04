@@ -52,6 +52,13 @@ type DetourChoice struct {
 	// Loop — группа свёртки, из которой переходы ведут обратно к носителю:
 	// показывается, но выбрать её нельзя (SPEC 182).
 	Loop bool
+	// System — системная цель (direct-out, block-out, reject, drop). Есть
+	// хоть одна — пикер цели правила раскладывает листья по несворачиваемым
+	// ветвям System и Directions (решение владельца 03.12.2026).
+	System bool
+	// Detail — вид цели справа от имени («VLESS», «Tailscale», «auto · 3»);
+	// в закрытом поле — «имя · вид» (SPEC 205). Пусто — без колонки.
+	Detail string
 }
 
 // DetourKind — ветка дерева, в которой стоит опция.
@@ -66,6 +73,12 @@ const (
 	DetourKindNode
 	// DetourKindReplaceGroup — группа свёртки источника (SPEC 182).
 	DetourKindReplaceGroup
+	// DetourKindServer — корневой узел Sources (сервер, цепочка, авто-группа)
+	// как цель правила или detour DNS-сервера (SPEC 205).
+	DetourKindServer
+	// DetourKindSystem — системные цели правила (direct-out, block-out,
+	// reject, drop): своя несворачиваемая ветка.
+	DetourKindSystem
 )
 
 // detourNodeMarker prefixes single-node option keys so a node labelled like a

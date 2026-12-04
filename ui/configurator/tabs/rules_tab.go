@@ -48,6 +48,7 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // ShowAddRuleDialogFunc is a function type for showing the add rule dialog.
@@ -190,7 +191,7 @@ func runSRSDownloadAsync(
 	guiState *wizardpresentation.GUIState,
 	srsEntries []services.SRSEntry,
 	btn *ttwidget.Button,
-	outboundSelect *widget.Select,
+	outboundSelect fyne.Disableable,
 	onSuccess func(),
 	silent bool,
 ) {
@@ -275,7 +276,8 @@ func CreateRulesTab(presenter *wizardpresentation.WizardPresenter, showAddRuleDi
 	}
 
 	initializeRulesTabState(presenter, model, guiState)
-	availableOutbounds := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(model))
+	// Цели правил — с корневыми узлами (SPEC 205); route.final — без них.
+	availableOutbounds := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(model))
 
 	// Ensure RuleOrder synced with current CustomRules/PresetRefs.
 	wizardmodels.ReconcileRuleOrder(model)
@@ -412,13 +414,12 @@ func buildSingleCustomRuleRow(
 	var row *fynewidget.HoverRow
 	rowGetter := func() *fynewidget.HoverRow { return row }
 
-	outboundWidget := createOutboundSelectorForCustomRule(
-		presenter, model, guiState, customRule, customIdx, availableOutbounds, rowGetter,
+	outboundSelect := createOutboundSelectorForCustomRule(
+		presenter, model, guiState, customRule, customIdx, availableOutbounds,
 	)
-	outboundSelect := &outboundWidget.Select
-	if isSRSRule && len(srsEntries) > 0 && !services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
-		outboundSelect.Disable()
-	}
+	// Цель выбирается и у выключенного правила, и до загрузки наборов
+	// (решение владельца 03.12.2026): выбор не включает правило.
+	outboundWidget := outboundSelect.Widget()
 
 	var srsButton *ttwidget.Button
 	enableRuleOnSRSSuccess := new(bool)
@@ -455,7 +456,7 @@ func buildSingleCustomRuleRow(
 	setTooltip(dragHandle, locale.T("Drag to reorder"))
 
 	customRuleWidget := &wizardpresentation.RuleWidget{
-		Select:    outboundSelect,
+		Picker:    outboundSelect,
 		Checkbox:  checkbox,
 		SRSButton: srsButton,
 		RuleState: customRule,
@@ -482,7 +483,7 @@ func createRuleEnableCheckbox(
 	guiState *wizardpresentation.GUIState,
 	customRule *wizardmodels.RuleState,
 	idx int,
-	outboundSelect *widget.Select,
+	outboundSelect fyne.Disableable,
 	srsButtonRef **ttwidget.Button,
 	enableRuleOnSRSSuccess *bool,
 ) *widget.Check {
@@ -502,12 +503,6 @@ func createRuleEnableCheckbox(
 
 		model.CustomRules[idx].Enabled = val
 
-		if val {
-			outboundSelect.Enable()
-		} else {
-			outboundSelect.Disable()
-		}
-
 		if !guiState.UpdatingOutboundOptions {
 			presenter.MarkAsChanged()
 		}
@@ -517,7 +512,9 @@ func createRuleEnableCheckbox(
 	return ch
 }
 
-// createOutboundSelectorForCustomRule создает селектор outbound для custom rule.
+// createOutboundSelectorForCustomRule создает выбор цели custom rule: пикер
+// с ветками — Направления сверху, корневые узлы в свёрнутой ветке Servers
+// (SPEC 205).
 func createOutboundSelectorForCustomRule(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
@@ -525,20 +522,17 @@ func createOutboundSelectorForCustomRule(
 	customRule *wizardmodels.RuleState,
 	idx int,
 	availableOutbounds []string,
-	rowGetter fynewidget.RowHoverGetter,
-) *fynewidget.HoverForwardSelect {
+) *treepick.Picker {
 	wizardmodels.EnsureDefaultOutbound(customRule, availableOutbounds)
 
-	sel := fynewidget.NewHoverForwardSelect(availableOutbounds, func(value string) {
+	sel := treepick.NewFit(guiState.Window, "")
+	sel.SetOptions(availableOutbounds, customRule.SelectedOutbound, wizardbusiness.RuleTargetChoices(model))
+	sel.OnChanged = func(value string) {
 		if guiState.UpdatingOutboundOptions {
 			return
 		}
 		model.CustomRules[idx].SelectedOutbound = value
 		presenter.MarkAsChanged()
-	}, rowGetter)
-	sel.SetSelected(customRule.SelectedOutbound)
-	if !customRule.Enabled {
-		sel.Disable()
 	}
 
 	return sel
@@ -622,7 +616,7 @@ func createCustomRuleSRSButton(
 	idx int,
 	srsEntries []services.SRSEntry,
 	checkbox *widget.Check,
-	outboundSelect *widget.Select,
+	outboundSelect fyne.Disableable,
 	enableRuleOnSRSSuccess *bool,
 	rowGetter fynewidget.RowHoverGetter,
 ) *fynewidget.HoverForwardTTButton {

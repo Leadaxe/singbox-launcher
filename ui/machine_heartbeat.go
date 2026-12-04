@@ -150,9 +150,19 @@ func (p *machineListPanel) pollActive() {
 			if live.FailStreak == 1 || live.FailStreak == heartbeatFailThreshold {
 				p.redrawRows()
 			}
+			// Вердикт «не отвечает» вынесен — рвём сокет gRPC: висящие на нём
+			// вызовы получают ошибку сразу, а не по 25-секундному дедлайну.
+			if live.FailStreak == heartbeatFailThreshold {
+				reconnectMachineTransport(id)
+			}
 			return
 		}
 		recovered := live.FailStreak > 0
+		// Машина вернулась после вердикта «не отвечает». gRPC об этом не
+		// знает: он может пережидать backoff переподключения. Будим его и
+		// перечитываем узлы — иначе список и строка ошибки под ним
+		// оставались бы прежними до ручного ↻.
+		wasDown := live.FailStreak >= heartbeatFailThreshold
 		live.FailStreak = 0
 		live.LastErr = ""
 		live.FailSince = time.Time{}
@@ -173,11 +183,56 @@ func (p *machineListPanel) pollActive() {
 		// Ядро сменило состояние без нашего участия (упало, или его подняли
 		// с самой машины) — левая колонка обязана догнать: при остановленном
 		// ядре узлов на той стороне физически нет.
-		if had && prev.CoreStatus != h.CoreStatus {
+		coreChanged := had && prev.CoreStatus != h.CoreStatus
+		if wasDown {
+			// Смена состояния ядра перечитывает узлы сама (ниже) — второй
+			// запрос поверх неё не нужен.
+			p.reconnectAfterRecovery(id, !coreChanged && h.CoreStatus == "started")
+		}
+		if coreChanged {
 			debuglog.InfoLog("machine heartbeat: %q core %q → %q", id, prev.CoreStatus, h.CoreStatus)
 			p.onCoreStatusChanged(h)
 		}
 	})
+}
+
+// reconnectReadyTimeout — сколько ждём готовности канала после возврата
+// машины, прежде чем перечитать узлы. Машина только что ответила на
+// heartbeat, так что набор занимает доли секунды; срок — страховка.
+const reconnectReadyTimeout = 5 * time.Second
+
+// reconnectMachineTransport рвёт сокет gRPC активной машины id (см.
+// LxdRemoteTransport.Reconnect). Вне UI-потока: Reconnect ждёт, пока канал
+// заметит обрыв.
+func reconnectMachineTransport(id string) {
+	if t, ok := lxdOverrideTransportForID(id); ok {
+		go t.Reconnect(true)
+	}
+}
+
+// reconnectAfterRecovery будит канал к вернувшейся машине (готовый не
+// трогает) и, если refresh, перечитывает её узлы, когда канал готов. Порядок важен: запрос,
+// ушедший раньше набора, попал бы в backoff прежнего соединения и вернул бы
+// ту самую ошибку, которую возврат машины должен снять.
+func (p *machineListPanel) reconnectAfterRecovery(id string, refresh bool) {
+	t, ok := lxdOverrideTransportForID(id)
+	if !ok {
+		return
+	}
+	go func() {
+		t.Reconnect(false)
+		if !refresh {
+			return
+		}
+		t.WaitReady(reconnectReadyTimeout)
+		fyne.Do(func() {
+			// Пока набирали, машину могли отключить или сменить.
+			if nowID, _, stillOK := GetLxdRemoteOverride(); !stillOK || nowID != id {
+				return
+			}
+			p.proxies.Refresh()
+		})
+	}()
 }
 
 // healthChanged — ответ машины изменился так, что строку надо перерисовать.

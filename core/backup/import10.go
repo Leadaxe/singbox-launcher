@@ -145,7 +145,7 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 	// §2) — лаунчер её молча отбрасывает: сборка её и так не применила бы, а
 	// в состоянии она жила бы полем-призраком до следующей загрузки и уезжала
 	// бы обратно следующим экспортом.
-	if in.Kind == state.SourceKindServer || in.Kind == state.SourceKindChain {
+	if in.Kind == state.SourceKindServer || in.Kind == state.SourceKindChain || in.Kind == state.SourceKindAuto {
 		src.TagPolicy = nil
 	}
 
@@ -195,6 +195,17 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 		return decodedSource{Kind: decodedServer, Src: src, FullSettings: true}, warns, true
 	case state.SourceKindChain:
 		return decodedSource{Kind: decodedChain, Src: src, FullSettings: true}, warns, true
+	case state.SourceKindAuto:
+		// Корневая группа (контракт 1.1.191): ссылочная запись, как цепочка, —
+		// сливается по тегу тем же правилом. Без состава применять нечего.
+		if in.Group != nil {
+			return decodedSource{Kind: decodedChain, Src: src, FullSettings: true}, warns, true
+		}
+		return decodedSource{}, append(warns, Warning{
+			Code:   WarnBackupSourceKindUnsupported,
+			Detail: sourceExportName(src),
+			Kind:   string(in.Kind),
+		}), false
 	default:
 		// Вид, которого union не знает: применить его нечем, но и ронять
 		// файл из-за одной записи нельзя (П3 — непонятое отбрасывается с

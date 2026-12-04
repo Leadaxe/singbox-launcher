@@ -554,6 +554,76 @@
       "dart": "DetourTargetMissingWarning",
       "go": "core/config/subscription/detour_chain.go:singboxChainInfo.attachChain — отказ сборки цепочки (цель не найдена или не разобралась); отбраковку записывает core/config/subscription/singbox_import.go:parseSingboxConfig (rejected.addCoded)"
     },
+    "rule_target_missing": {
+      "severity": "warning",
+      "params": [
+        "rule",
+        "target"
+      ],
+      "title_en": "Rule {rule} dropped: target {target} not found",
+      "title_ru": "Правило {rule} снято: нет цели {target}",
+      "text_en": "Rule {rule} sends traffic to {target}, but there is no outbound with that tag in the config. The rule was left out of the config so that the VPN still starts; its traffic goes by the remaining rules and the default route.",
+      "text_ru": "Правило {rule} направляет трафик в {target}, но outbound с таким тегом в конфиге нет. Правило не вошло в конфиг, чтобы VPN запустился; его трафик идёт по остальным правилам и маршруту по умолчанию.",
+      "cause_en": "The target was deleted, switched off or renamed after the rule was set up, or it came from a backup or preset that does not have it.",
+      "cause_ru": "Цель удалили, выключили или переименовали после настройки правила, либо она пришла из бэкапа или пресета, где её нет.",
+      "fix_en": [
+        "Open the rule and pick another target."
+      ],
+      "fix_ru": [
+        "Откройте правило и выберите другую цель."
+      ],
+      "desc": "Цель правила маршрута (route.rules[].outbound) — тег, которого в собираемом конфиге нет (Направление удалено или выключено, узел удалён, тег из чужого бэкапа). Ядро отвергло бы весь конфиг. Обе стороны (L×Box задача 784, решение AI PM 02.12.2026; лаунчер SPEC 204, решение владельца 02.12.2026 «как в lxbox»): правило снимается всегда, даже когда route.final есть, запись с этим кодом на правило; хранилище не трогается. Исключение у обеих: цель — группа, которую сборка собиралась выпустить, но не написала (опустела, выключена), — правило уводится на route.final. Удаление Направления или группы с целью замены (SPEC 203 лаунчера, контракт 1.1.194) такой случай в обычной работе не создаёт.",
+      "dart": "задача LxBox 784 (develop 7818b52bb, 771910fa4)",
+      "go": "ставит core/build/preset_outbounds.go:CleanDanglingOutboundsInRouteRules (вызов — core/build/build.go:buildSection); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
+    },
+    "rule_target_not_root": {
+      "severity": "warning",
+      "params": [
+        "rule",
+        "target"
+      ],
+      "title_en": "Rule {rule} dropped: target {target} is a subscription node",
+      "title_ru": "Правило {rule} снято: цель {target} — узел подписки",
+      "text_en": "{rule} goes to {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the rule was left out of the config; its traffic goes by the remaining rules and the default route. The rule stays in your settings.",
+      "text_ru": "{rule} ведёт в {target}, а в этом конфиге это узел подписки или папки, а не Направление и не ваш собственный сервер. Такой тег при обновлении подписки может перейти к другому узлу, поэтому правило не вошло в конфиг; его трафик идёт по остальным правилам и маршруту по умолчанию. В настройках правило осталось.",
+      "cause_en": "A source above your server released a node with the same tag, so your server got a numbered tag; or the target came from a backup.",
+      "cause_ru": "Источник выше вашего сервера выпустил узел с тем же тегом, и сервер получил тег с номером; либо цель пришла из бэкапа.",
+      "fix_en": [
+        "Rename your server so its tag is unique and pick it in the rule again.",
+        "Or point the rule at a Direction."
+      ],
+      "fix_ru": [
+        "Переименуйте свой сервер, чтобы тег был уникальным, и выберите его в правиле заново.",
+        "Или направьте правило в Направление."
+      ],
+      "desc": "SPEC 205 лаунчера / задача L×Box 790 (контракт 1.1.198; решение владельца 03.12.2026 «вообще узлы подписки под запретом»). Цель правила маршрута (route.rules[].outbound) — финальный тег узла подписки или папки, а не Направления и не корневого узла (detour DNS-сервера — свой код dns_detour_not_root с 1.1.200). Пикер такие цели не предлагает, поэтому это перехват тега (источник выше выпустил узел с тем же тегом, корневой сервер получил суффикс коллизии) или импорт. Обе стороны: правило снимается из конфига — как при пропавшей цели (rule_target_missing); запись с этим кодом на каждое. Хранилище не трогается. Резервирования тегов нет.",
+      "dart": "app/lib/services/builder/build_config.dart (ruleTargetNotRootWarning), app/lib/services/builder/post_steps/drop_dangling_rule_targets.dart (findCapturedTargets); задача LxBox 790, bd542ee83",
+      "go": "ставит core/build/target_not_root.go:dropRouteTargetsNotRoot (правила) и core/build/dns_detour_sanitize.go:sanitizeDNSSectionWith (DNS-серверы; вызовы — core/build/build.go); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
+    },
+    "dns_detour_not_root": {
+      "severity": "warning",
+      "params": [
+        "server",
+        "target"
+      ],
+      "title_en": "DNS server {server} dropped: detour {target} is a subscription node",
+      "title_ru": "DNS-сервер {server} снят: detour {target} — узел подписки",
+      "text_en": "DNS server {server} goes through {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the server was left out of the config; DNS rules that used it now reject their queries. The server stays in your settings.",
+      "text_ru": "DNS-сервер {server} идёт через {target}, а в этом конфиге это узел подписки или папки, а не Направление и не ваш собственный сервер. Такой тег при обновлении подписки может перейти к другому узлу, поэтому сервер не вошёл в конфиг; DNS-правила, которые на него ссылались, теперь отклоняют запросы. В настройках сервер остался.",
+      "cause_en": "A source above your server released a node with the same tag, so your server got a numbered tag; or the detour came from a backup.",
+      "cause_ru": "Источник выше вашего сервера выпустил узел с тем же тегом, и сервер получил тег с номером; либо detour пришёл из бэкапа.",
+      "fix_en": [
+        "Rename your server so its tag is unique and pick it as the DNS server's detour again.",
+        "Or route the DNS server through a Direction."
+      ],
+      "fix_ru": [
+        "Переименуйте свой сервер, чтобы тег был уникальным, и выберите его в detour DNS-сервера заново.",
+        "Или пустите DNS-сервер через Направление."
+      ],
+      "desc": "Пара к rule_target_not_root для DNS-серверов (контракт 1.1.200; находка L×Box, решение AI PM 03.12.2026): detour DNS-сервера — финальный тег узла подписки или папки. Сервер выпадает из конфига (как при пропавшей цели), запись с этим кодом на каждый; хранилище не трогается. Свой код, а не rule_target_not_root: заголовок «Rule {rule}» с тегом DNS-сервера читался бы неверно.",
+      "dart": "app/lib/services/builder/build_config.dart (ruleTargetNotRootWarning, ветка c.dns), app/lib/services/builder/post_steps/drop_dangling_rule_targets.dart (findCapturedTargets); выпадение сервера — app/lib/services/builder/post_steps/heal_detour_dropped_dns.dart (healLateDanglingDnsDetours); LxBox ca88f66e5",
+      "go": "ставит core/build/dns_detour_sanitize.go:sanitizeDNSSectionWith (вызов — core/build/build.go); запись отчёта сборки — core/build_report_feed.go:FeedBuildReportFromRouteLosses"
+    },
     "detour_to_group": {
       "severity": "error",
       "params": [
@@ -657,17 +727,19 @@
       "title_ru": "Группа {tag}: {member} выбыл из состава",
       "text_en": "Member {member} of group {tag} did not resolve to a node when the config was built: the node is gone, disabled, or was excluded from the config itself. The group was kept without it; the other members work as before.",
       "text_ru": "Член {member} группы {tag} при сборке конфига не разрешился в узел: узла нет, он выключен или сам исключён из конфига. Группа сохранена без него, остальные члены работают как прежде.",
-      "cause_en": "The group lists its members by reference, and this reference found no live node at build time: the node disappeared from its subscription after an update, was renamed or deleted, was turned off by you or by the application, or was itself dropped from the config because of a problem of its own.",
-      "cause_ru": "Группа перечисляет членов ссылками, и эта ссылка при сборке не нашла живого узла: узел пропал из подписки после обновления, был переименован или удалён, выключен вами или приложением, либо сам исключён из конфига из-за собственной проблемы.",
+      "cause_en": "The group lists its members by reference, and this reference found no live node at build time: the node disappeared from its subscription after an update, was renamed or deleted, was turned off by you or by the application, or was itself dropped from the config because of a problem of its own. A folder or subscription member with a name filter also leaves the group when no node matches the filter now (no nodes match the filter) or when the filter is not a valid regular expression (invalid filter): then the member is dropped whole, not replaced with all nodes.",
+      "cause_ru": "Группа перечисляет членов ссылками, и эта ссылка при сборке не нашла живого узла: узел пропал из подписки после обновления, был переименован или удалён, выключен вами или приложением, либо сам исключён из конфига из-за собственной проблемы. Член «папка» или «подписка» с фильтром по имени тоже выбывает, когда под фильтр сейчас не подходит ни один узел (no nodes match the filter) или фильтр — невалидная регулярка (invalid filter): тогда член выпадает целиком, а не заменяется всеми узлами.",
       "fix_en": [
         "Nothing to do if the group still has the servers you need.",
-        "If you need this member, turn the node back on or fix the problem that excluded it; after a subscription update, check that the node still exists."
+        "If you need this member, turn the node back on or fix the problem that excluded it; after a subscription update, check that the node still exists.",
+        "For a folder or subscription member with a filter, open the member and fix the regular expression or clear it to take all nodes."
       ],
       "fix_ru": [
         "Если нужные серверы в группе остались, делать ничего не нужно.",
-        "Если этот член нужен, включите узел обратно или устраните проблему, из-за которой он исключён; после обновления подписки проверьте, что узел ещё существует."
+        "Если этот член нужен, включите узел обратно или устраните проблему, из-за которой он исключён; после обновления подписки проверьте, что узел ещё существует.",
+        "У члена «папка» или «подписка» с фильтром откройте члена и исправьте регулярку или очистите её, чтобы брать все узлы."
       ],
-      "desc": "Контракт 1.1.67. Член Auto-группы (kind=auto) не разрешился на СБОРКЕ — ссылки нет, цель выключена или отброшена сборкой; группа живёт без него (prune). Запись отчёта сборки, одна на потерянного члена; не путать с group_member_missing (потеря при разборе, код на узле-группе с count). Опустевшая группа — group_empty.",
+      "desc": "Контракт 1.1.67. Член Auto-группы (kind=auto) не разрешился на СБОРКЕ — ссылки нет, цель выключена или отброшена сборкой; группа живёт без него (prune). Запись отчёта сборки, одна на потерянного члена; не путать с group_member_missing (потеря при разборе, код на узле-группе с count). Опустевшая группа — group_empty. С контракта 1.1.201 ещё две причины у члена folder/subscription с filter: «no nodes match the filter» (после фильтра 0 узлов) и «invalid filter» (регулярка не компилируется; член выпадает целиком).",
       "dart": null,
       "go": "запись отчёта сборки (EmissionWarning.Code): core/config/nodelink_resolve.go:resolveCanonicalGroup → core/config/nodelink_resolve.go:ApplyCanonicalNodeLinks"
     },
@@ -1894,6 +1966,30 @@
       "desc": "Направление не взяло в состав цепочку, которая через это же Направление проходит (SPEC 110 T9). Самый частый случай: цепочка [proxy-out, exit] при фильтре «все узлы» у proxy-out. Ядро на таком не падает — оно развернёт позицию в то, что группа выбрала сейчас, — но пользователь получил бы маршрут, которого не задумывал: выбрав цепочку внутри группы, он замкнул бы трафик на неё же. Проверяется транзитивно, включая цепочку через цепочку. МЕХАНИЗМ DART: не NodeWarning-класс, а строковый код в ChainDegradation (цепочка деградирует ЦЕЛИКОМ до сборки конфига, а не помечается предупреждением на живом узле) и/или находка формы ChainIssueCode. Прежняя запись называла *Warning-класс, которого в коде нет.",
       "dart": "services/builder/chain_nodes.dart (T9) + screens/chain_edit/chain_form_validation.dart",
       "go": "EmissionWarning.Code в отчёт сборки (адресат — Направление): core/config/chain_cycle.go:chainCycleWarnings; цепочку из состава снимает core/config/chain_cycle.go:dropChainsThroughDirection"
+    },
+    "group_cycle_through_direction": {
+      "severity": "warning",
+      "params": [
+        "group",
+        "direction"
+      ],
+      "title_en": "Group {group} excluded from {direction}",
+      "title_ru": "Группа {group} исключена из {direction}",
+      "text_en": "Direction {direction} did not take group {group} into its members, because that group links to this direction. Otherwise the direction and the group would contain each other, and the core refuses to start such a config.",
+      "text_ru": "Направление {direction} не взяло в состав группу {group}, потому что эта группа ссылается на это Направление. Иначе Направление и группа содержали бы друг друга, а ядро такой конфиг не запускает.",
+      "cause_en": "The group lists this direction among its members — directly, or through another group or a chain. The direction picks its members by a filter such as \"all nodes\" and would have taken the group in.",
+      "cause_ru": "Группа держит это Направление среди своих членов — напрямую либо через другую группу или цепочку. Направление набирает состав по фильтру вроде «все узлы» и взяло бы группу в себя.",
+      "fix_en": [
+        "Nothing to do if the group is meant to fall back to this direction.",
+        "If the group has to be selectable inside the direction, remove the link to this direction from the group."
+      ],
+      "fix_ru": [
+        "Если группа и должна уходить в это Направление, делать ничего не нужно.",
+        "Если группа обязана быть в составе Направления, уберите из группы ссылку на это Направление."
+      ],
+      "desc": "Контракт 1.1.191 (SPEC 201 лаунчера, решение владельца 01.12.2026). Узел-группа kind=auto, от которой путь ведёт в это Направление (член вида direction, либо член-группа или член-цепочка, ведущие в него), в состав Направления не берётся; запись отчёта сборки, одна на пару группа → Направление, адресат — Направление. Проверяется транзитивно теми же рёбрами, что chain_cycle_through_direction: члены групп, позиции цепочек, detour узлов, опции и отобранные группы и цепочки Направлений. Ссылка группы на двойник <tag>-auto кольца не даёт (двойник групп в состав не берёт) и кода не ставит.",
+      "dart": null,
+      "go": "EmissionWarning.Code в отчёт сборки (адресат — Направление): core/config/chain_cycle.go:chainCycleWarnings; группу из состава снимает core/config/chain_cycle.go:dropChainsThroughDirection по рёбрам core/config/chain_cycle.go:passEdgesByTag"
     },
     "node_detour_through_group": {
       "severity": "warning",

@@ -388,3 +388,24 @@ LxBox, и если да — поля добавляются в форме кон
 8. `docs/TROUBLESHOOTING` содержит раздел «Daemon».
 9. Тесты: UI без тестов. Логика «версия старее требуемой» и построение
    команд по платформе — один табличный тест в `core`.
+
+## Дополнение 02.12.2026: замена ядра на удалённой машине (жалоба из чата поддержки)
+
+Утверждено владельцем, тексты — ai PM. Рецепт — `core/service_recipes.go`, тест —
+`TestServiceRecipes`.
+
+1. **Шаг загрузки с Windows.** `core_upload` выполняется на компьютере пользователя
+   (`RunsLocally`). Лаунчер на Windows (`ServiceRecipeInput.LocalGOOS`) строит команду для
+   cmd.exe: удалённая команда и путь в двойных кавычках, путь в виде Windows —
+   `ssh -p 2222 root@router "cat > /tmp/sing-box.new" < "C:\Users\…\sing-box-…"`. Шаг
+   помечен `ForCmd`, подпись: «Run it in Command Prompt (cmd), not PowerShell: PowerShell
+   does not support the < redirection.» На macOS и Linux команда прежняя.
+2. **Проверка говорит OK.** `core_check` кончается `&& echo OK`: `check` при успехе молчит,
+   успех — строка `OK`.
+3. **Замена показывает итог.** `core_swap` после `start`: `sleep 2 && <exe> version | head -n 1`
+   и состояние службы — procd `/etc/init.d/sing-box-lxd status` (`running`), systemd
+   `systemctl is-active sing-box-lxd` (`active`). В том же шаге: отдельный шаг повторял бы
+   ssh и sudo ради двух строк.
+4. **Очистка после провала проверки.** Подсказка шага проверки: без `OK` не заменять и
+   удалить загруженный файл — `rm -f /tmp/sing-box.new` (около 74 МБ, на OpenWrt `/tmp` —
+   оперативная память). После успешной замены файла нет: `mv` его переносит.

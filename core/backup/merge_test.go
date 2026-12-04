@@ -1037,7 +1037,9 @@ func TestImportLinksFollowMergeAddresses(t *testing.T) {
 			t.Errorf("ссылка финальным тегом на уникализированный член: %+v, ожидалось %+v", d, wantDe1)
 		}
 		g := member(t, work, "grp").Group
-		if !reflect.DeepEqual(g.Members, []state.NodeLink{wantDe1, wantFr}) || g.Default == nil || *g.Default != wantDe1 {
+		// Члены несут вид node (контракт 1.1.191); умолчание — нет.
+		asMember := func(l state.NodeLink) state.NodeLink { l.Type = "node"; return l }
+		if !reflect.DeepEqual(g.Members, []state.NodeLink{asMember(wantDe1), asMember(wantFr)}) || g.Default == nil || *g.Default != wantDe1 {
 			t.Errorf("группа: члены %+v, умолчание %+v", g.Members, g.Default)
 		}
 		wantHops := []state.NodeLink{{FolderID: "01SUBLOCAL", Tag: "US-1"}, wantFr, {Tag: "tokyo-2"}, {Tag: "osaka-local"}}

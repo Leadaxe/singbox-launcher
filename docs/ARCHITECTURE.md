@@ -1283,6 +1283,21 @@ override is what made the remote connection drag the Local tab onto an empty
 base URL (fixed in `fe575b6`): resolvers must ask for the scope's transport, and
 the gRPC gate must consult the remote override rather than the backend mode.
 
+**The heartbeat owns the machine's gRPC socket.** A machine's gRPC `ClientConn`
+has no keepalive of its own (the daemon's ping policy is not ours to assume), so
+a socket whose route is gone — Wi-Fi changed, router rebooted — stays "open" for
+the OS for minutes and every call on it hangs to its 25 s deadline. The machine
+heartbeat (`ui/machine_heartbeat.go`, plain HTTPS to `/admin/status`) is the one
+place that knows the truth, so it drives the channel through
+`LxdRemoteTransport.Reconnect`: on the "not answering" verdict it drops the TCP
+socket under the conn (`lxdclient.Client.DropGRPCSockets` — the client dials
+gRPC through its own tracked dialer); on the first answer after that verdict it
+resets the reconnect backoff, waits for the channel and reloads the nodes. The
+`ClientConn` object is never replaced: status streams hold it and resubscribe on
+it (`runResilientStream`). Errors of the node list never open a dialog — they go
+to the line under the list and to Diagnostics → Errors (`reportGRPCError` in
+`ui/proxy_list_panel.go`).
+
 **Scope, not the visible tab.** `APIService` holds one transport slot
 (`SetTransport` / `TransportOverride`) whose content follows the main window's
 tab: the own engine's transport on Local (`RestoreOwnTransport`), the selected
@@ -1456,7 +1471,7 @@ by window.
 | Layer | File | What it holds |
 |---|---|---|
 | core, untagged | `core/core_build.go` | fork build versions: `parseCoreBuild`/`compareCoreBuilds` (moved out of the tagged `daemon_service_state.go` — remote machines are served from every platform), `CompareCoreVersion(running, required)` (`Unknown` never warns), `CoreBuildShort`, `CoreVersionPairLabels` |
-| core, untagged | `core/service_recipes.go` | `ServicePlatform`/`ServiceInit` (`procd`/`systemd`/`launchd`/`scm`), default paths, `MergeServicePaths` (passport over defaults, `Default` flag per path), `BuildServiceRecipes` → `ServiceStep{ID, Command, RunsLocally, NeedsRoot, UsesDefault, Interactive, Placeholder}`, `WrapSSH`/`PosixQuote`, `ClassifyDaemonReachError` (the substrings also drive `diagnoseReachError`) |
+| core, untagged | `core/service_recipes.go` | `ServicePlatform`/`ServiceInit` (`procd`/`systemd`/`launchd`/`scm`), default paths, `MergeServicePaths` (passport over defaults, `Default` flag per path), `BuildServiceRecipes` → `ServiceStep{ID, Command, RunsLocally, ForCmd, NeedsRoot, UsesDefault, Interactive, Placeholder}` (`ServiceRecipeInput.LocalGOOS` = "windows" → the upload step for cmd.exe, `ForCmd`), `WrapSSH`/`PosixQuote`, `ClassifyDaemonReachError` (the substrings also drive `diagnoseReachError`) |
 | core, untagged | `core/services/ssh_target.go` | `SSHTarget`, `ParseSSHTarget`, `DefaultSSHTarget(addr)` — here because the registry's `SetSSH` validates and `core/services` cannot import `core` |
 | core, untagged | `core/core_download_target.go` | `DownloadCoreForTarget` — the core for the **machine's** GOOS/GOARCH into `~/Downloads`, checked against the release's `SHA256SUMS`, a `.sha256` sidecar as the "already downloaded" mark; never touches the launcher's own core |
 | core data | `core/services/lxd_remote_registry.go` | `RemoteDaemon.SSH/InitSystem/CoreWarnAck/Passport` (`omitempty`, no migration; the registry is in neither LX Backup nor the contract); `SetPassport` writes the file only on change or every 10 min; `RemoteHealth` carries the full passport |

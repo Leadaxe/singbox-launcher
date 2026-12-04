@@ -756,8 +756,11 @@ func showSourceEditWindowAt(
 	} else {
 		nodeTagAtOpen = strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
 		containerIDAtOpen = m.Sources[sourceIndex].ID
+		// Корневая группа (SPEC 201) — такой же владелец имени: на её тег
+		// ссылаются другие группы, цепочки и фильтры Направлений.
 		nodeIdentityOwner = m.Sources[sourceIndex].Kind == wizardmodels.SourceKindServer ||
-			m.Sources[sourceIndex].Kind == wizardmodels.SourceKindChain
+			m.Sources[sourceIndex].Kind == wizardmodels.SourceKindChain ||
+			m.Sources[sourceIndex].Kind == wizardmodels.SourceKindAuto
 		// SPEC 118 Т8: форма тегов на момент открытия. Правка тег-политики или
 		// тега замены переименовывает то, чем адресован ручной выбор в кэше
 		// живого ядра (cache.db) — переписать его лаунчер не может и обязан
@@ -925,6 +928,39 @@ func showSourceEditWindowAt(
 		}
 	}
 
+	// SPEC 201: форма ручной авто-группы — у КОРНЕВОГО узла-группы. Группа
+	// внутри подписки принадлежит провайдеру: её состав окно не правит.
+	var groupTabBody *groupForm
+	if view.isAuto && !editingNode {
+		selfTag := m.Sources[sourceIndex].NodeTagOrLabel()
+		groupTabBody = newGroupForm(presenter.Model(),
+			collectGroupMemberCandidates(presenter.Model(), selfTag), func() {
+				// SPEC 117: правка буферизуется в копии, модель правит Save.
+				if p := srcRef(); p != nil {
+					p.Group = groupTabBody.Collect()
+					if tag := groupTabBody.Tag(); tag != "" {
+						p.Tag = tag
+					}
+				}
+			})
+		groupTabBody.Build()
+		groupTabBody.nodesKnown = chainNodesKnown(presenter.Model())
+		groupTabBody.Load(scratch.NodeTagOrLabel(), scratch.Group)
+		groupTabBody.parent = win
+		if !groupTabBody.nodesKnown {
+			go func() {
+				mm := presenter.Model()
+				if _, err := wizardbusiness.RebuildNodePool(mm); err != nil {
+					return
+				}
+				cands := collectGroupMemberCandidates(mm, selfTag)
+				fyne.Do(func() {
+					groupTabBody.SetCandidates(cands, chainNodesKnown(mm))
+				})
+			}()
+		}
+	}
+
 	applyFoldFromForm = func() {
 		p := srcRef()
 		if p == nil {
@@ -1012,7 +1048,7 @@ func showSourceEditWindowAt(
 			rebuildSettingsAfterDetour()
 		}
 	}
-	detourSelect.onChanged = detourOnChanged
+	detourSelect.OnChanged = detourOnChanged
 	refreshDetourOptions := func() {
 		opts, sel, choices := wizardbusiness.DetourOptionsWithNodes(presenter.Model(), srcRef(), detourNone)
 		detourChoices = choices
@@ -1269,7 +1305,7 @@ func showSourceEditWindowAt(
 
 	detourBlock := func() {
 		settingsContent.Add(widget.NewLabel(locale.T("Detour server (chain)")))
-		settingsContent.Add(detourSelect.widget)
+		settingsContent.Add(detourSelect.Widget())
 		settingsContent.Add(detourHint)
 	}
 
@@ -2401,6 +2437,8 @@ func showSourceEditWindowAt(
 		jsonHintKey = "The chain object exactly as it will reach the config. This is also where rewrite is edited — per-protocol overrides of node options; everything else is easier to change on the Chain tab." // l10n-key
 	case isServerSource:
 		jsonHintKey = "The sing-box outbound this node is built from. Edit and press Apply to store it; Regen from raw rebuilds it from the original URI/JSON. Tag and detour are restamped by the launcher at build time." // l10n-key
+	case view.isAuto:
+		jsonHintKey = "Read-only: the group as it is built from its settings. Members are resolved when the config is built — see the build report for the final list." // l10n-key
 	case isFolderSource:
 		// SPEC 116 W4: текст подписки говорил про провайдера и обновление —
 		// у папки нет ни того, ни другого. Read-only вкладка остаётся:
@@ -2453,6 +2491,24 @@ func showSourceEditWindowAt(
 		chainTab := container.NewTabItem(locale.T("Chain"),
 			container.NewVScroll(chainTabBody.built))
 		tabs = container.NewAppTabs(chainTab, jsonTab)
+	case groupTabBody != nil:
+		// SPEC 201: у ручной группы две главные вкладки — Settings (имя и
+		// автовыбор) и Members · N (состав). Открывается Settings, у новой
+		// пустой группы — Members: настраивать ей нечего, пока нет членов.
+		groupSettingsTab := container.NewTabItem(locale.T("Settings"),
+			container.NewVScroll(groupTabBody.settingsView))
+		groupMembersTab := container.NewTabItem(MembersTabTitle(groupTabBody.MemberCount()),
+			container.NewVScroll(groupTabBody.membersView))
+		tabs = container.NewAppTabs(groupSettingsTab, groupMembersTab, jsonTab)
+		groupTabBody.onMembersCount = func(n int) {
+			if title := MembersTabTitle(n); groupMembersTab.Text != title {
+				groupMembersTab.Text = title
+				tabs.Refresh()
+			}
+		}
+		if groupTabBody.MemberCount() == 0 {
+			tabs.Select(groupMembersTab)
+		}
 	case view.isContainer:
 		// Обкатка заход 3: у КОНТЕЙНЕРА Preview — первая вкладка. К подписке и
 		// папке приходят смотреть состав; Settings открывают, когда что-то
@@ -2563,6 +2619,16 @@ func showSourceEditWindowAt(
 				scratch.Tag = strings.TrimSpace(chainTabBody.Tag())
 				applyChainFormToSource(&scratch, chainTabBody.Collect(), chainTabBody.CollectLinks())
 			}
+		}
+		// SPEC 201: группа финализируется с формы — у полей автовыбора
+		// (интервал, URL, tolerance) своих обработчиков нет.
+		if groupTabBody != nil {
+			if groupTabBody.Tag() == "" {
+				dialog.ShowError(errors.New(locale.T("The group needs a name: Directions and other groups reference it.")), win)
+				return
+			}
+			scratch.Tag = groupTabBody.Tag()
+			scratch.Group = groupTabBody.Collect()
 		}
 		// SPEC 117 (Т4): вся правка одной записью — копия в m.Sources[i];
 		// runtime-поля fetch'а берутся из живой записи, оконные тумблеры —
@@ -2754,6 +2820,21 @@ func showNodeRefsClearedDialog(parent fyne.Window, nodeTag string, affected []st
 	content := container.NewVScroll(body)
 	content.SetMinSize(fyne.NewSize(460, 120))
 	dialog.ShowCustom(locale.T("Links to the deleted node"), locale.T("OK"), content, parent)
+}
+
+// showContainerRefsClearedDialog — после удаления папки или подписки: какие
+// группы ссылались на неё целиком и потеряли этого члена (SPEC 201).
+func showContainerRefsClearedDialog(parent fyne.Window, name string, groups []string) {
+	if parent == nil || len(groups) == 0 {
+		return
+	}
+	body := widget.NewLabel(locale.Tf(
+		"%q was deleted. Groups that linked to it as a whole lost that member: %s",
+		name, strings.Join(groups, ", ")))
+	body.Wrapping = fyne.TextWrapWord
+	content := container.NewVScroll(body)
+	content.SetMinSize(fyne.NewSize(460, 120))
+	dialog.ShowCustom(locale.T("Links to the deleted source"), locale.T("OK"), content, parent)
 }
 
 // nodeTagTakenInContainer — занят ли сырой тег другим узлом того же

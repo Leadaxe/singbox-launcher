@@ -164,6 +164,8 @@ type OutboundGenerationResult struct {
 type NodeOrigin struct {
 	SourceID    string
 	SourceLabel string
+	// Container — узел подписки или папки, а не корневой (SPEC 205).
+	Container bool
 }
 
 // SourceExclusion — один исключённый источник и почему.
@@ -385,7 +387,11 @@ func GenerateSelectorWithFilteredAddOutbounds(
 	// SPEC 110 T9: тот же запрет, что на проходе 1 — состав считается здесь
 	// заново, и без повторной проверки цепочка вернулась бы в группу,
 	// через которую сама и проходит.
-	filteredNodes, _ = dropChainsThroughDirection(filteredNodes, outboundConfig.Tag, chainHopsByTag(allNodes))
+	passEdges := chainHopsByTag(allNodes)
+	if info := outboundsInfo[outboundConfig.Tag]; info != nil && info.passEdges != nil {
+		passEdges = info.passEdges // те же рёбра, что судили состав на проходе 1 (SPEC 201)
+	}
+	filteredNodes, _ = dropChainsThroughDirection(filteredNodes, outboundConfig.Tag, passEdges)
 	// SPEC 077 follow-up: тот же запрет для detour — состав считается здесь
 	// заново, и без повторной проверки узел вернулся бы в группу, через
 	// которую сам ходит.
@@ -1082,11 +1088,15 @@ func GenerateOutboundsFromParserConfig(
 	// SPEC 116 W12 фикс 3: предупреждения эмиссии едут с адресатом
 	// (SourceID/Направление), чтобы ⚠ встал у виновной строки Sources — так же,
 	// как у деградаций подписок.
+	linkTargets.SetDirectionNames(directionLinkNames(parserConfig))
 	emissionWarnings := ResolveCanonicalChainHops(parserConfig, linkTargets)
 	emissionWarnings = append(emissionWarnings, replaceWarnings...)
 
 	allNodes, brokenChains, chainNotes := ResolveChainSources(parserConfig, allNodes, nodesBySource, directionTagsForChains)
 	emissionWarnings = append(emissionWarnings, chainNotes...)
+	// SPEC 201: цепочка — законный член группы; резолв членов узнаёт о
+	// цепочках только теперь, когда они стали узлами.
+	linkTargets.AddLateNodes(parserConfig.ParserConfig.Proxies, nodesBySource)
 	// Вердикт по источникам-цепочкам, отложенный с прохода 1: пуст только тот,
 	// у кого не собралась ни одна цепочка.
 	for _, i := range chainOnlySources {
@@ -1197,6 +1207,7 @@ func GenerateOutboundsFromParserConfig(
 		nodeOrigins[node.Tag] = NodeOrigin{
 			SourceID:    strings.TrimSpace(ps.ID),
 			SourceLabel: sourceDisplayName(ps, node.SourceIndex),
+			Container:   ps.Canonical != nil && ps.Canonical.IsContainer,
 		}
 	}
 

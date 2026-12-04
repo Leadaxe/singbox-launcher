@@ -615,22 +615,36 @@ systemd — заметки после него.
 
    Нестандартный порт ssh: `ssh -p 2222 root@…`. `/tmp` — в памяти; `df -h /tmp` покажет,
    поместится ли бинарь.
+
+   С Windows запускайте в **«Командной строке» (cmd)**, не в PowerShell: в PowerShell
+   перенаправление `<` не работает. Одинарные кавычки cmd кавычками не считает, поэтому
+   удалённая команда и путь — в двойных:
+
+   ```bat
+   ssh root@192.168.10.1 "cat > /tmp/sing-box.new" < "C:\Users\me\Downloads\sing-box-1.14.3-lx.14-linux-arm64"
+   ```
 3. **Проверьте до замены** — новым бинарём на текущем конфиге:
 
    ```sh
-   chmod +x /tmp/sing-box.new && sha256sum /tmp/sing-box.new && /tmp/sing-box.new version && /tmp/sing-box.new check -c /etc/sing-box-lxd/state/last_good.json
+   chmod +x /tmp/sing-box.new && sha256sum /tmp/sing-box.new && /tmp/sing-box.new version && /tmp/sing-box.new check -c /etc/sing-box-lxd/state/last_good.json && echo OK
    ```
 
-   Ожидается: sha256 из шага 1, новая версия с `with_lxd` среди тегов и пустой вывод
-   `check`. Что-то другое — остановитесь; работающая служба не тронута
-   (`rm /tmp/sing-box.new`).
+   Ожидается: sha256 из шага 1, новая версия с `with_lxd` среди тегов и `OK` последней
+   строкой (сам `check` при успехе ничего не пишет). Нет `OK` — остановитесь; работающая
+   служба не тронута. Удалите загруженный файл, иначе он держит около 74 МБ оперативной
+   памяти роутера в `/tmp`:
+
+   ```sh
+   rm -f /tmp/sing-box.new
+   ```
 4. **Бэкап, замена, перезапуск:**
 
    ```sh
-   cp /usr/bin/sing-box /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /usr/bin/sing-box && chmod 755 /usr/bin/sing-box && /etc/init.d/sing-box-lxd start
+   cp /usr/bin/sing-box /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && mv /tmp/sing-box.new /usr/bin/sing-box && chmod 755 /usr/bin/sing-box && /etc/init.d/sing-box-lxd start && sleep 2 && /usr/bin/sing-box version | head -n 1 && /etc/init.d/sing-box-lxd status
    ```
 
-   Бэкап кладётся в `/root`, потому что `/tmp` не переживает перезагрузку. Флеш у роутера
+   Последние две строки — версия нового ядра и состояние службы, `running`. `mv` переносит
+   загруженный файл, в `/tmp` ничего не остаётся. Бэкап кладётся в `/root`, потому что `/tmp` не переживает перезагрузку. Флеш у роутера
    маленький: удалите бэкап, когда новое ядро себя покажет.
 5. **Проверка:** через несколько секунд шапка Service показывает
    `1.14.3-lx.14 · started`; на машине — `/etc/init.d/sing-box-lxd status`.
@@ -641,7 +655,8 @@ systemd — заметки после него.
    ```
 
 systemd: бинарь — `/usr/local/bin/sing-box`, команды службы —
-`systemctl stop|start|restart sing-box-lxd`, бэкап лежит рядом с бинарём
+`systemctl stop|start|restart sing-box-lxd` (замена заканчивается `systemctl is-active
+sing-box-lxd`, ожидается `active`), бэкап лежит рядом с бинарём
 (`/usr/local/bin/sing-box.1.14.2-lx.11.bak`), проверка — на
 `/var/lib/sing-box-lxd/state/last_good.json`. Шаг `version` на роутерах важен: бинарь не
 той архитектуры или glibc-сборка на musl-роутере не запустится вовсе.

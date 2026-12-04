@@ -211,3 +211,29 @@ func (ac *AppController) coreVersionForTarget(target template.TargetSpec) string
 	}
 	return strings.TrimSpace(d.Passport.Version)
 }
+
+// InstalledCoreUnfitForThisMacOS — на Intel с macOS ниже 13 стоит обычная
+// darwin-сборка ядра (её узнать по тегу with_naive_outbound: у legacy его нет),
+// а не legacy: такое ядро той же версии может не загрузиться (libcronet,
+// minos 13), и сравнение версий его не заменит. Теги неизвестны — false:
+// деградируем только по положительному свидетельству.
+func (ac *AppController) InstalledCoreUnfitForThisMacOS() bool {
+	if !LegacyMacOSCore() {
+		return false
+	}
+	tags, _ := ac.CoreBuildTags()
+	return coreBuildUnfitForLegacyMacOS(true, tags)
+}
+
+// coreBuildUnfitForLegacyMacOS — чистая часть InstalledCoreUnfitForThisMacOS.
+func coreBuildUnfitForLegacyMacOS(legacyMacOS bool, tags []string) bool {
+	if !legacyMacOS {
+		return false
+	}
+	for _, t := range tags {
+		if t == naiveBuildTag {
+			return true
+		}
+	}
+	return false
+}

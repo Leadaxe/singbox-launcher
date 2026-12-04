@@ -353,6 +353,14 @@ type corpusGroupExpectation struct {
 // ожидания хопов читаются ровно как раньше.
 type corpusLinkExpectation struct {
 	Tag string `json:"tag"`
+	// Type — вид ссылки члена группы (контракт 1.1.191): node | direction |
+	// folder | subscription. Пусто — «не проверяем».
+	Type string `json:"type"`
+	// Filter / Invert — фильтр члена folder | subscription (контракт
+	// 1.1.201). Указатели: нет ключа — «не проверяем», "" и false — «фильтра
+	// нет», и это тоже проверяется.
+	Filter *string `json:"filter"`
+	Invert *bool   `json:"invert"`
 	// Folder — ИМЯ папки, на которую обязан указывать folder_id после
 	// импорта. Имя, а не ULID: ULID у новой папки берётся из файла, у
 	// совпавшей — локальный, и записать в ожидание можно только то, что от
@@ -1337,6 +1345,15 @@ func checkLinkExpectation(t *testing.T, idx corpusContainerIndex, where string, 
 	t.Helper()
 	if got.Tag != w.Tag {
 		t.Errorf("%s: тег %q, ожидался %q", where, got.Tag, w.Tag)
+	}
+	if w.Type != "" && got.Type != w.Type {
+		t.Errorf("%s: вид ссылки %q, ожидался %q", where, got.Type, w.Type)
+	}
+	if w.Filter != nil && got.Filter != *w.Filter {
+		t.Errorf("%s: filter %q, ожидался %q (переносится дословно)", where, got.Filter, *w.Filter)
+	}
+	if w.Invert != nil && got.Invert != *w.Invert {
+		t.Errorf("%s: invert %v, ожидался %v", where, got.Invert, *w.Invert)
 	}
 	addresses := 0
 	for _, v := range []string{w.Folder, w.Subscription, w.FolderID} {

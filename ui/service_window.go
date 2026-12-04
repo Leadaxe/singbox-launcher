@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 	"sync"
 
@@ -224,7 +225,7 @@ func (v *serviceView) render() {
 	v.renderHeader()
 
 	ssh, remote := v.src.SSH()
-	in := core.ServiceRecipeInput{Platform: s.Platform, Paths: s.Paths, Running: s.Running}
+	in := core.ServiceRecipeInput{Platform: s.Platform, Paths: s.Paths, Running: s.Running, LocalGOOS: runtime.GOOS}
 	if remote {
 		in.SSH = ssh
 	}
