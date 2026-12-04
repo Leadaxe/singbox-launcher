@@ -2745,6 +2745,44 @@
       "dart": null,
       "go": "core/config/subscription/node_parser_core.go:ParseNode"
     },
+    "xray_noise_partial": {
+      "severity": "info",
+      "params": [],
+      "title_en": "WireGuard: part of the Xray noise not carried over",
+      "title_ru": "WireGuard: часть шума Xray не перенесена",
+      "text_en": "The node's Xray noise was turned into AmneziaWG junk packets, but not all of it: delays, str and base64 noise, more than five hex packets and unreadable packet sizes have no equivalent and were left out.",
+      "text_ru": "Шум Xray этого узла переведён в мусорные пакеты AmneziaWG, но не весь: задержки, шум str и base64, больше пяти hex-пакетов и нечитаемые размеры пакетов эквивалента не имеют и не перенесены.",
+      "cause_en": "The config sends noise through a freedom outbound (dialerProxy) with settings.noises; the core has AmneziaWG fields for it instead.",
+      "cause_ru": "Конфиг шлёт шум через freedom (dialerProxy) с settings.noises; у ядра вместо этого поля AmneziaWG.",
+      "fix_en": [
+        "Nothing to do: the node works; check the AmneziaWG fields in the node if the server needs exact noise."
+      ],
+      "fix_ru": [
+        "Делать ничего не нужно: узел работает; если серверу нужен точный шум, проверьте поля AmneziaWG узла."
+      ],
+      "desc": "Контракт 1.1.202, задача L×Box 791. Свёртка fold записи wireguard xray `noises_via_dialer` (MAPPER_ENGINE §4b): потеря — элемент без случая (str, base64), ключ вне carry (delay и прочие), нечитаемый packet, hex сверх i1…i5. Один код на узел.",
+      "dart": "app/lib/services/parser/engine/interpreter.dart:_Run._applyFold",
+      "go": "core/config/linkmap/fold.go:applyFold (on_lost)"
+    },
+    "xray_noise_out_of_range": {
+      "severity": "warning",
+      "params": [],
+      "title_en": "WireGuard: Xray noise out of range dropped",
+      "title_ru": "WireGuard: шум Xray вне границ снят",
+      "text_en": "Part of the node's Xray noise is outside the AmneziaWG limits (a hex packet over 1280 bytes, more than 128 random packets, a size over 1280 or a minimum above the maximum) and was not written. The node works without it.",
+      "text_ru": "Часть шума Xray этого узла вне границ AmneziaWG (hex-пакет больше 1280 байт, больше 128 случайных пакетов, размер больше 1280 или минимум больше максимума) и не записана. Узел работает без неё.",
+      "cause_en": "The noise settings of the config's freedom outbound exceed what a junk packet can be.",
+      "cause_ru": "Настройки шума у freedom в конфиге выходят за то, каким может быть мусорный пакет.",
+      "fix_en": [
+        "Set the AmneziaWG fields of the node by hand if the server needs them."
+      ],
+      "fix_ru": [
+        "Задайте поля AmneziaWG узла вручную, если они нужны серверу."
+      ],
+      "desc": "Контракт 1.1.202, задача L×Box 791. Свёртка fold записи wireguard xray `noises_via_dialer`: hex длиннее 2560 знаков — поле iN не пишется; тройка jc/jmin/jmax вне 1 ≤ jc ≤ 128, jmin ≤ jmax ≤ 1280 — не пишется целиком. Ядро lx.45 само отвергает только jmin > jmax (проверено sing-box check); остальные границы — политика реестра.",
+      "dart": "app/lib/services/parser/engine/interpreter.dart:_Run._applyFold",
+      "go": "core/config/linkmap/fold.go:applyFold (on_invalid)"
+    },
     "xray_domain_strategy_ignored": {
       "severity": "info",
       "params": [

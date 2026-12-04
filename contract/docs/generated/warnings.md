@@ -142,6 +142,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
 - [`xray_extra_entries_dropped`](#xray_extra_entries_dropped) · `warning` — Configuration: extra entries dropped
 - [`xray_mux_unsupported`](#xray_mux_unsupported) · `info` — Xray mux not applied
+- [`xray_noise_out_of_range`](#xray_noise_out_of_range) · `warning` — WireGuard: Xray noise out of range dropped
+- [`xray_noise_partial`](#xray_noise_partial) · `info` — WireGuard: part of the Xray noise not carried over
 - [`xray_reserved_base64_unsupported`](#xray_reserved_base64_unsupported) · `warning` — WireGuard: reserved bytes written as text not applied
 
 <a id="alias_shadowed"></a>
@@ -2666,6 +2668,38 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **Why it happens:** Xray mux is the Mux.Cool protocol, while sing-box multiplexing is h2mux, smux or yamux. They are different protocols on the wire: an Xray server does not understand sing-box multiplexing and would refuse every connection. An Xray server always accepts plain connections too, so the node works without mux.
 - **What you can do:**
   - Nothing needs doing: the node works without mux.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="xray_noise_out_of_range"></a>
+### xray_noise_out_of_range
+
+**severity:** `warning`
+
+**WireGuard: Xray noise out of range dropped**
+
+- **What happened:** Part of the node's Xray noise is outside the AmneziaWG limits (a hex packet over 1280 bytes, more than 128 random packets, a size over 1280 or a minimum above the maximum) and was not written. The node works without it.
+- **Why it happens:** The noise settings of the config's freedom outbound exceed what a junk packet can be.
+- **What you can do:**
+  - Set the AmneziaWG fields of the node by hand if the server needs them.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="xray_noise_partial"></a>
+### xray_noise_partial
+
+**severity:** `info`
+
+**WireGuard: part of the Xray noise not carried over**
+
+- **What happened:** The node's Xray noise was turned into AmneziaWG junk packets, but not all of it: delays, str and base64 noise, more than five hex packets and unreadable packet sizes have no equivalent and were left out.
+- **Why it happens:** The config sends noise through a freedom outbound (dialerProxy) with settings.noises; the core has AmneziaWG fields for it instead.
+- **What you can do:**
+  - Nothing to do: the node works; check the AmneziaWG fields in the node if the server needs exact noise.
 
 **Where it comes from:**
 

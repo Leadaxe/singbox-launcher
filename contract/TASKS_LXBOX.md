@@ -10988,3 +10988,17 @@ UI лаунчера (утверждён владельцем): в выборе �
 Лаунчер: `core/config/nodelink_resolve.go` (раскрытие контейнера), `ui/configurator/tabs/source_group_tab.go` (окно «Nodes from …»).
 
 Задачи вам: синк 1.1.201; `GroupMember` + `filter` / `invert`, раскрытие с фильтром, окно члена.
+## 205. Контракт 1.1.202 — шум Xray у WireGuard-узла → поля AmneziaWG (03.12.2026)
+
+По вашей задаче 791 (решение владельца, через AI PM). Ветка лаунчера `feat/xray-noise-awg`, в develop — после тега 2.4.7.
+
+Новая конструкция записи `fold` (`docs/MAPPER_ENGINE.md` §4b, схема `schema/registry_mapper.schema.json`): свёртка массива объектов в поля тела — обход по порядку, вид по ключу `key`, `spread` в следующее свободное поле из `to` по шаблону, `stats` «N»/«A-B» → count/min/max целиком или никак, один код потери `on_lost` и один код границ `on_invalid` на узел. Порядок нормативен — сделайте так же, чтобы движки совпали.
+
+Запись `noises_via_dialer` в `protocols/wireguard.json` (mappers.xray.params): `deref` dialerProxy → `ref.dialer`, `when` freedom и noises-массив, `fold` по `ref.dialer.settings.noises`: hex → i1…i5 `<b 0x…>` (pattern пар hex-цифр, max_len 2560), rand → jc/jmin/jmax (1 ≤ jc ≤ 128, max_value 1280). Коды `xray_noise_partial` (info) и `xray_noise_out_of_range` (warning) — в `registry/warnings.json`, в их `dart` стоит «задача LxBox 791» — замените путём.
+
+Проверено ядром lx.45 (`sing-box check`): отвергается только jmin > jmax («amneziawg: jmin (900) must be <= jmax (100)»), jmin == jmax принимается, jc до 200, jmax до 2000 и hex на 5000 байт ядро само не режет — наши границы строже. Тела трёх кейсов (генератор, rand «100», шесть hex) ядро lx.45 принимает.
+
+Корпус `body/xray/wireguard_noises_*`: generator, rand_only, six_hex, str, empty, non_wireguard_owner, rand_over_max («23-2000»), rand_200, hex_1281, rand_inverted («900-100»), rand_equal («100»).
+
+Задачи вам: синк 1.1.202; `fold` в Dart-движке по §4b.
+
