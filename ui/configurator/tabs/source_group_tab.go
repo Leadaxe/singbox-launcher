@@ -290,7 +290,14 @@ type groupForm struct {
 	popup      *widget.PopUp
 	membersBox *fyne.Container
 	autoForm   *autogroupform.Form
-	built      fyne.CanvasObject
+	// settingsView / membersView — две вкладки окна группы (Settings и
+	// Members · N, решение владельца 04.12.2026): одна форма, одно
+	// сохранение, правки при переключении вкладок живут в самой форме.
+	settingsView fyne.CanvasObject
+	membersView  fyne.CanvasObject
+	// onMembersCount — число членов сменилось: окно переписывает заголовок
+	// вкладки «Members · N».
+	onMembersCount func(n int)
 
 	members []corestate.NodeLink
 	cands   []groupMemberCandidate
@@ -361,8 +368,17 @@ func (f *groupForm) Collect() *corestate.AutoGroup {
 	return g
 }
 
-// Content — содержимое вкладки.
-func (f *groupForm) Content() fyne.CanvasObject {
+// MembersTabTitle — заголовок вкладки состава: «Members · N».
+func MembersTabTitle(n int) string {
+	return locale.T("Members") + " · " + strconv.Itoa(n)
+}
+
+// MemberCount — сколько членов сейчас в форме.
+func (f *groupForm) MemberCount() int { return len(f.members) }
+
+// Build создаёт виджеты обеих вкладок: Settings — имя и параметры
+// автовыбора, Members — порядок, список и Add member.
+func (f *groupForm) Build() {
 	f.tagEntry = widget.NewEntry()
 	f.tagEntry.SetPlaceHolder(locale.T("Directions and rules reference this name"))
 	f.tagEntry.OnChanged = func(string) { f.changed() }
@@ -387,14 +403,15 @@ func (f *groupForm) Content() fyne.CanvasObject {
 		f.changed()
 	}
 
-	return container.NewVBox(
+	f.settingsView = container.NewVBox(
 		chainFormRow(locale.T("Group name"), f.tagEntry),
 		widget.NewSeparator(),
+		autoContent,
+	)
+	f.membersView = container.NewVBox(
 		hint,
 		f.membersBox,
 		container.NewCenter(addBtn),
-		widget.NewSeparator(),
-		autoContent,
 	)
 }
 
@@ -504,6 +521,9 @@ func (f *groupForm) rebuildMembers() {
 		f.membersBox.Add(empty)
 	}
 	f.membersBox.Refresh()
+	if f.onMembersCount != nil {
+		f.onMembersCount(len(f.members))
+	}
 }
 
 func (f *groupForm) moveMember(from, to int) {

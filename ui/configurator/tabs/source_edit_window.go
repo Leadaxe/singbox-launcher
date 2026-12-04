@@ -943,7 +943,7 @@ func showSourceEditWindowAt(
 					}
 				}
 			})
-		groupTabBody.built = groupTabBody.Content()
+		groupTabBody.Build()
 		groupTabBody.nodesKnown = chainNodesKnown(presenter.Model())
 		groupTabBody.Load(scratch.NodeTagOrLabel(), scratch.Group)
 		groupTabBody.parent = win
@@ -2492,10 +2492,23 @@ func showSourceEditWindowAt(
 			container.NewVScroll(chainTabBody.built))
 		tabs = container.NewAppTabs(chainTab, jsonTab)
 	case groupTabBody != nil:
-		// SPEC 201: у ручной группы главная вкладка — её состав и параметры.
-		groupTab := container.NewTabItem(locale.T("Group"),
-			container.NewVScroll(groupTabBody.built))
-		tabs = container.NewAppTabs(groupTab, jsonTab)
+		// SPEC 201: у ручной группы две главные вкладки — Settings (имя и
+		// автовыбор) и Members · N (состав). Открывается Settings, у новой
+		// пустой группы — Members: настраивать ей нечего, пока нет членов.
+		groupSettingsTab := container.NewTabItem(locale.T("Settings"),
+			container.NewVScroll(groupTabBody.settingsView))
+		groupMembersTab := container.NewTabItem(MembersTabTitle(groupTabBody.MemberCount()),
+			container.NewVScroll(groupTabBody.membersView))
+		tabs = container.NewAppTabs(groupSettingsTab, groupMembersTab, jsonTab)
+		groupTabBody.onMembersCount = func(n int) {
+			if title := MembersTabTitle(n); groupMembersTab.Text != title {
+				groupMembersTab.Text = title
+				tabs.Refresh()
+			}
+		}
+		if groupTabBody.MemberCount() == 0 {
+			tabs.Select(groupMembersTab)
+		}
 	case view.isContainer:
 		// Обкатка заход 3: у КОНТЕЙНЕРА Preview — первая вкладка. К подписке и
 		// папке приходят смотреть состав; Settings открывают, когда что-то
