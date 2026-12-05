@@ -3,7 +3,7 @@ module singbox-launcher
 go 1.26.0
 
 require (
-	fyne.io/fyne/v2 v2.8.2
+	fyne.io/fyne/v2 v2.8.3
 	fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4
 	github.com/dweymouth/fyne-tooltip v0.4.0
 	github.com/fsnotify/fsnotify v1.10.1
