@@ -80,17 +80,15 @@ func carveSingboxJSONMulti(body string, kind subscription.BodyKind) ([]singboxJS
 		return nil, true, fmt.Errorf("no outbounds found")
 	}
 
-	nodes := make([]singboxJSONNode, 0, len(res.Nodes))
-	for _, n := range res.Nodes {
-		if n == nil || len(n.Outbound) == 0 {
-			continue
-		}
-		raw, merr := json.Marshal(n.Outbound)
-		if merr != nil {
-			debuglog.WarnLog("Parser: skipping pasted outbound %q: %v", n.Tag, merr)
-			continue
-		}
-		nodes = append(nodes, singboxJSONNode{Label: n.Tag, ConfigJSON: raw})
+	// SPEC 206: цель detour — хоп цепочки владельца, а не узел верхнего
+	// уровня. Каждый хоп ложится своим узлом, владелец звонит через него.
+	pasted, skipped := config.MaterializePastedSingboxNodes(res.Nodes)
+	for _, s := range skipped {
+		debuglog.WarnLog("Parser: skipping pasted outbound %q: %s", s.Tag, s.Reason)
+	}
+	nodes := make([]singboxJSONNode, 0, len(pasted))
+	for _, p := range pasted {
+		nodes = append(nodes, singboxJSONNode{Label: p.Tag, Mat: p.Material, Detour: p.Detour})
 	}
 	if len(nodes) == 0 {
 		return nil, true, fmt.Errorf("no outbounds found")
@@ -103,6 +101,12 @@ func carveSingboxJSONMulti(body string, kind subscription.BodyKind) ([]singboxJS
 type singboxJSONNode struct {
 	Label      string
 	ConfigJSON []byte
+	// Mat — уже материализованное тело (многоузловой документ, SPEC 206);
+	// nil — материализует вызывающий из ConfigJSON.
+	Mat *config.ServerNodeMaterial
+	// Detour — Label другого узла этой же вставки, через который узел
+	// звонит; "" — напрямую.
+	Detour string
 }
 
 // NodeInputDroppedText — сообщение (ключ locale.T) о несохранённом остатке

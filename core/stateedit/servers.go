@@ -113,6 +113,8 @@ type AddServersResult struct {
 type parsedServer struct {
 	node state.Node
 	line int
+	// detour — тег (во вставке) соседа, через которого узел звонит (SPEC 206).
+	detour string
 }
 
 // AddServers разбирает ввод и кладёт узлы в корень или в папку.
@@ -165,15 +167,26 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		parsed[0].node.Tag = tag
 	}
 	if detour != nil {
+		// Узел цепочки вставки звонит через соседа (SPEC 206); detour запроса
+		// получают остальные — последний хоп и одиночные узлы, так что вся
+		// цепочка идёт через него.
 		for i := range parsed {
+			if parsed[i].detour != "" {
+				continue
+			}
 			link := *detour
 			parsed[i].node.Detour = &link
 		}
 	}
 
 	res := &AddServersResult{Skipped: skipped, Added: []AddedServer{}}
+	// Легшие узлы: detour соседей по вставке ставится ПОСЛЕ уникализации
+	// тегов, по тегам, под которыми они легли (SPEC 206).
+	var placed []placedServer
+	folderID := ""
 	if folderIdx >= 0 {
 		folder := &st.Sources[folderIdx]
+		folderID = folder.ID
 		taken := make(map[string]bool, len(folder.Nodes)+len(parsed))
 		for i := range folder.Nodes {
 			taken[folder.Nodes[i].Tag] = true
@@ -184,35 +197,57 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 			n.Tag = state.UniqueTag(taken, n.Tag)
 			taken[n.Tag] = true
 			folder.Nodes = append(folder.Nodes, n)
-			res.Added = append(res.Added, addedView(n, folder.ID))
+			placed = append(placed, placedServer{p: p, at: len(folder.Nodes) - 1})
 		}
-		return res, nil
-	}
-
-	taken := KnownRuleTargets(st, td)
-	existing := map[string]bool{}
-	for i := range st.Sources {
-		src := &st.Sources[i]
-		if src.Kind == state.SourceKindServer && src.Origin != nil && src.Origin.Kind == state.OriginKindURI && src.Origin.Raw != "" {
-			existing[src.Origin.Raw] = true
-		}
-	}
-	for _, p := range parsed {
-		n := p.node
-		if n.Origin != nil && n.Origin.Kind == state.OriginKindURI {
-			if existing[n.Origin.Raw] {
-				res.Skipped = append(res.Skipped, SkippedInput{Line: p.line, Tag: n.Tag, Reason: SkipDuplicate})
-				continue
+	} else {
+		taken := KnownRuleTargets(st, td)
+		existing := map[string]bool{}
+		for i := range st.Sources {
+			src := &st.Sources[i]
+			if src.Kind == state.SourceKindServer && src.Origin != nil && src.Origin.Kind == state.OriginKindURI && src.Origin.Raw != "" {
+				existing[src.Origin.Raw] = true
 			}
-			existing[n.Origin.Raw] = true
 		}
-		config.SeedTailscaleStateDir(&n)
-		n.Tag = state.UniqueTag(taken, n.Tag)
-		taken[n.Tag] = true
-		st.Sources = append(st.Sources, state.Source{Node: n, ID: state.MakeULID()})
-		res.Added = append(res.Added, addedView(n, ""))
+		for _, p := range parsed {
+			n := p.node
+			if n.Origin != nil && n.Origin.Kind == state.OriginKindURI {
+				if existing[n.Origin.Raw] {
+					res.Skipped = append(res.Skipped, SkippedInput{Line: p.line, Tag: n.Tag, Reason: SkipDuplicate})
+					continue
+				}
+				existing[n.Origin.Raw] = true
+			}
+			config.SeedTailscaleStateDir(&n)
+			n.Tag = state.UniqueTag(taken, n.Tag)
+			taken[n.Tag] = true
+			st.Sources = append(st.Sources, state.Source{Node: n, ID: state.MakeULID()})
+			placed = append(placed, placedServer{p: p, at: len(st.Sources) - 1})
+		}
+	}
+	nodeAt := func(at int) *state.Node {
+		if folderIdx >= 0 {
+			return &st.Sources[folderIdx].Nodes[at]
+		}
+		return &st.Sources[at].Node
+	}
+	final := make(map[string]string, len(placed))
+	for _, pl := range placed {
+		final[pl.p.node.Tag] = nodeAt(pl.at).Tag
+	}
+	for _, pl := range placed {
+		n := nodeAt(pl.at)
+		if pl.p.detour != "" {
+			n.Detour = config.PastedDetourLink(pl.p.detour, final, folderID)
+		}
+		res.Added = append(res.Added, addedView(*n, folderID))
 	}
 	return res, nil
+}
+
+// placedServer — узел ввода и его индекс там, куда он лёг.
+type placedServer struct {
+	p  parsedServer
+	at int
 }
 
 func addedView(n state.Node, folderID string) AddedServer {
@@ -293,12 +328,21 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 	if isJSON {
 		for _, jn := range jsonNodes {
 			tag := nameOr(jn.tag)
-			mat, merr := config.MaterializeServerNode("", jn.body)
-			if merr != nil {
-				skipped = append(skipped, SkippedInput{Tag: tag, Reason: merr.Error()})
+			if jn.skip != "" {
+				skipped = append(skipped, SkippedInput{Tag: tag, Reason: jn.skip})
 				continue
 			}
+			mat := jn.mat
+			if mat == nil {
+				var merr error
+				mat, merr = config.MaterializeServerNode("", jn.body)
+				if merr != nil {
+					skipped = append(skipped, SkippedInput{Tag: tag, Reason: merr.Error()})
+					continue
+				}
+			}
 			add(0, tag, mat)
+			out[len(out)-1].detour = jn.detour
 		}
 		for _, t := range unsupported {
 			skipped = append(skipped, SkippedInput{Reason: "unsupported outbound type: " + t})
@@ -380,6 +424,13 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 type jsonNode struct {
 	tag  string
 	body json.RawMessage
+	// mat — уже материализованное тело (многоузловой документ, SPEC 206);
+	// nil — материализует parseServerInput из body.
+	mat *config.ServerNodeMaterial
+	// detour — tag другого узла этой же вставки, через который узел звонит.
+	detour string
+	// skip — узел документа не ляжет (fail-closed цепочки), причина.
+	skip string
 }
 
 // carveSingboxJSON — ветка sing-box JSON (как carveSingboxJSON UI): isJSON
@@ -413,15 +464,14 @@ func carveSingboxJSON(input string) (nodes []jsonNode, unsupported []string, isJ
 		if perr != nil {
 			return nil, nil, true, perr
 		}
-		for _, n := range res.Nodes {
-			if n == nil || len(n.Outbound) == 0 {
-				continue
-			}
-			raw, merr := json.Marshal(n.Outbound)
-			if merr != nil {
-				return nil, nil, true, merr
-			}
-			nodes = append(nodes, jsonNode{tag: n.Tag, body: raw})
+		// SPEC 206: цель detour — хоп цепочки владельца; каждый хоп ложится
+		// своим узлом, владелец звонит через него.
+		pasted, dropped := config.MaterializePastedSingboxNodes(res.Nodes)
+		for _, p := range pasted {
+			nodes = append(nodes, jsonNode{tag: p.Tag, mat: p.Material, detour: p.Detour})
+		}
+		for _, d := range dropped {
+			nodes = append(nodes, jsonNode{tag: d.Tag, skip: d.Reason})
 		}
 		if len(nodes) == 0 && len(res.UnsupportedTypes) == 0 {
 			return nil, nil, true, fmt.Errorf("no outbounds found")

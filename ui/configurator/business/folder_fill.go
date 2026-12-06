@@ -106,7 +106,9 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 		taken[folder.Nodes[i].Tag] = true
 	}
 
+	placedAt := make([]int, len(parsed.Nodes))
 	for i := range parsed.Nodes {
+		placedAt[i] = -1
 		node := parsed.Nodes[i]
 		// Имя из внешнего источника (имя файла) — только безымянному узлу:
 		// собственный `#fragment` пользователь написал сам, и подменять его
@@ -121,8 +123,18 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 		taken[node.Tag] = true
 		reseedTailscaleStateDir(&node)
 		folder.Nodes = append(folder.Nodes, node)
+		placedAt[i] = len(folder.Nodes) - 1
 		res.Added++
 	}
+	// SPEC 206: detour'ы соседей по вставке — по тегам, под которыми они
+	// легли в папку, и с id этой папки.
+	placed := make([]*corestate.Node, len(placedAt))
+	for i, at := range placedAt {
+		if at >= 0 {
+			placed[i] = &folder.Nodes[at]
+		}
+	}
+	pastedDetours(parsed, placed, folder.ID)
 
 	if res.Added == 0 && res.SkippedSubscriptions > 0 {
 		return FolderFillResult{}, ErrSubscriptionInFolder

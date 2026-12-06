@@ -119,7 +119,11 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 	// Дедупа для JSON-узлов нет (у них `URIOf == ""`): два одинаковых
 	// outbound'а — осознанная вставка, а сравнивать документы побайтово
 	// смысла мало.
+	// Индекс легшего Source по узлу вставки (-1 — дубль): detour'ы соседей
+	// по вставке ставятся ПОСЛЕ уникализации тегов (SPEC 206).
+	placedAt := make([]int, len(parsed.Nodes))
 	for i := range parsed.Nodes {
+		placedAt[i] = -1
 		uri := parsed.URIOf[i]
 		if uri != "" {
 			if _, ok := existingURIs[uri]; ok {
@@ -135,9 +139,17 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 			Node: node,
 			ID:   corestate.MakeULID(),
 		})
+		placedAt[i] = len(model.Sources) - 1
 		res.Nodes++
 		added++
 	}
+	placed := make([]*corestate.Node, len(placedAt))
+	for i, at := range placedAt {
+		if at >= 0 {
+			placed[i] = &model.Sources[at].Node
+		}
+	}
+	pastedDetours(parsed, placed, "")
 
 	// Контейнеры из вставленной записи хранения (source_record_paste.go):
 	// папка ложится папкой (ULID уже свежий, ссылки внутри переписаны),
