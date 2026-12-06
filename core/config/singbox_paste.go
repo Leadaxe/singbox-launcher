@@ -42,8 +42,9 @@ type PastedSingboxSkip struct {
 // плоский список узлов вставки.
 //
 //   - Хоп, на который смотрят два владельца, ложится ОДИН раз (одно
-//     устройство tailnet, а не два). Совпадение — по тегу И телу: тот же тег
-//     с другим телом (массив конфигов) получает тег `X-2`.
+//     устройство tailnet, а не два). Совпадение — по тегу, телу и остатку
+//     цепочки: тот же тег с другим телом или другим продолжением (массив
+//     конфигов) получает тег `X-2`.
 //   - Fail-closed: хоп, который не материализовался, не ложится, и вместе с
 //     ним все, кто дозванивается через него, — владелец не уходит напрямую
 //     вместо хопа.
@@ -74,11 +75,7 @@ func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 		}
 		return strings.TrimSpace(n.Tag) + "\x00" + string(raw), raw, nil
 	}
-	add := func(n *ParsedNode) string {
-		key, raw, err := keyOf(n)
-		if err != nil {
-			key = fmt.Sprintf("\x01%p", n)
-		}
+	add := func(n *ParsedNode, key string, raw json.RawMessage, err error) string {
 		if _, seen := byKey[key]; seen {
 			return key
 		}
@@ -103,9 +100,24 @@ func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 				path = append(path, hop)
 			}
 		}
+		// Ключ звена включает ключ следующего: одинаковый хоп с другим
+		// продолжением цепочки (массив конфигов) — другой узел, иначе detour
+		// первого молча переписал бы второй.
 		keys := make([]string, len(path))
+		raws := make([]json.RawMessage, len(path))
+		errs := make([]error, len(path))
+		for i := len(path) - 1; i >= 0; i-- {
+			key, raw, err := keyOf(path[i])
+			if err != nil {
+				key = fmt.Sprintf("\x01%p", path[i])
+			}
+			if i+1 < len(path) {
+				key += "\x00>" + keys[i+1]
+			}
+			keys[i], raws[i], errs[i] = key, raw, err
+		}
 		for i, p := range path {
-			keys[i] = add(p)
+			add(p, keys[i], raws[i], errs[i])
 		}
 		for i := 0; i+1 < len(keys); i++ {
 			byKey[keys[i]].detour = keys[i+1]

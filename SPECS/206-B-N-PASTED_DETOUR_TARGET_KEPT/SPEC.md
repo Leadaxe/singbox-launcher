@@ -29,11 +29,13 @@ Checked and not a defect here:
 A pasted document is stored the way a subscription stores relays: every hop of a detour chain becomes its own server node, and its owner gets `detour` on it (NodeLink). One shared function in `core/config` does this for all paste inputs.
 
 - The hop keeps **its own tag from the document** (`State-Record-Probe`), not `<owner> · relay`: the user wrote that name, and rules or detours may refer to it. It is an ordinary node, not a service one.
-- Two owners with `detour` on the same entry share **one** node (one Tailscale device, not two). Equal tag with a different body (an array of configs) gets a unique tag `X-2`.
+- Two owners with `detour` on the same entry share **one** node (one Tailscale device, not two). Equal tag with a different body or a different rest of the chain (an array of configs) gets a unique tag `X-2`.
 - A node of the paste and its detour are placed together: after the caller makes tags unique in the target container, the detour follows the final tag. In a folder the link carries the folder id.
 - Fail-closed: if a hop cannot be materialized, its owner (and every earlier hop of the chain) is not added, with the reason. The owner never goes direct instead of through the hop.
 - `detour` of the debug API request applies only to nodes without a detour of their own (the last hop and standalone nodes): the chain keeps its route and the whole chain dials through the requested detour.
 - A Tailscale node gets `state_dir_id` at insert (SPEC 179, already done by the callers). Its directory survives a rename and a move; removing the node removes its directory; GC keeps it while the node is stored.
+
+No adoption of an old directory is needed (L×Box 794 adopts the final-tag directory of a link that had no record). Before this fix a paste did not create the endpoint at all, so there is no enrollment to carry over; the subscription relay already had a stored node and keeps its directory as before.
 
 UX change: pasting such a document adds two nodes instead of one. This is the workaround the issue reporter verified by hand, made the default.
 

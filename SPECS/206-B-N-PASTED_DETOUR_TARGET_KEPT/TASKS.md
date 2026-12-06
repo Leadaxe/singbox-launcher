@@ -6,4 +6,5 @@
 - [x] Debug API `POST /state/servers`
 - [x] Integration test: issue scenario, standalone endpoint, source removal
 - [x] `docs/release_notes/upcoming.md`
-- [ ] `go build ./...`, CI green
+- [x] `go build ./...`, CI green
+- [x] `IMPLEMENTATION_REPORT.md`
