@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Type | B (bug) |
-| Status | N — in progress; macOS waits for core lx.51 |
-| Core | `GET`/`DELETE /admin/tailscale-state` (sing-box-lx SPEC 176, lx.50); second root for the launcher's DataDir — lx.51 |
+| Status | N — in progress; waits for core lx.51 |
+| Core | sing-box-lx SPEC 176: `GET`/`DELETE /admin/tailscale-state` (lx.50); path set by the daemon, auto-collection after 7 days of daemon uptime, `POST …/touch`, `DELETE ?tag=` (lx.51) |
 
 ## 1. Problem
 
@@ -13,15 +13,20 @@
 
 ## 2. Decision
 
-- The cleanup of the local root runs only for a local build (`BuildTarget == nil`, no `TailscaleRemoteStateDirRoot`).
-- The expected set of the last local build is kept (`config.LastTailscaleStateExpected`).
-- After every successful apply to the local daemon, when the platform moves state directories under the daemon's root (Windows today), the launcher lists `GET /admin/tailscale-state` and deletes one by one the directories that are neither in the expected set nor `in_use`. A directory still held by the active or last-good config (409) goes on a later apply.
-- After every successful Deploy to a remote machine — the same, with the expected set built from the machine's profile on disk (all stored Tailscale nodes, disabled ones included).
-- A daemon older than lx.50 answers 404 on the list: skipped, logged at debug.
+- The cleanup of the local root (SPEC 122 norm 3) runs only for a local build (`BuildTarget == nil`, no `TailscaleRemoteStateDirRoot`). Classic mode is otherwise unchanged.
+- Under a daemon (local or a remote machine) the launcher names nodes by tag only; the daemon owns the directory names and collects directories unused for 7 days of its uptime by itself (core lx.51).
+  - **Node deleted** in the wizard (or `DELETE /state/servers` of the local state): its final tag is queued for the target (`""` — this machine, else the machine id). After the next successful apply (local daemon) or Deploy (machine) the queue goes out as `DELETE /admin/tailscale-state?tag=`. 409 (still held by the active or last-good config) — the tag stays queued; 404 — nothing to remove; any other refusal — dropped, auto-collection takes it. The queue lives in memory: a tag lost on exit is collected by the daemon after a week.
+  - **Stored nodes kept alive:** the tags of all stored Tailscale nodes, disabled ones included, go to `POST /admin/tailscale-state/touch` after every apply / Deploy and at least once a day (local daemon: hourly check while the backend runs; machine: from its health check while it answers).
+  - The orphan sweep by directory names under the daemon (lx.50 routes) is removed: the names are the daemon's now.
+- A profile delete in the wizard of a remote machine no longer removes a same-named LOCAL directory.
+- Which paths the launcher stops writing (`state_directory`, `taildrop_directory`) under the daemon — §4, open.
 
 ## 3. Out of scope / limits
 
-- **macOS local daemon:** directories live in the launcher's DataDir, outside `<state_dir>/tailscale`; the core adds a second root in lx.51 (root-owned daemon config, no symlink following). Until then — unchanged.
-- **macOS classic mode:** the core runs as root through the privileged script; nobody to ask. See IMPLEMENTATION_REPORT for the proposal.
-- **A machine shared by two launchers:** each launcher's set covers only its own profile; a disabled node of the other launcher's profile is not protected by `in_use`. Not a supported setup today.
-- The node-delete path (`RemoveTailscaleStateDir`) is not routed to the daemon: the directory is `in_use` until the next apply, and the post-apply cleanup removes it then.
+- **macOS classic mode:** the core runs as root through the privileged script; old directories are not removed yet. Separate SPEC after 2.4.8.
+- **A machine shared by two launchers:** each launcher touches only its own profile's nodes; a disabled node of the other launcher's profile expires after a week. Not a supported setup today.
+- Debug API `DELETE /state/folders` does not queue tags (names only); auto-collection covers it.
+
+## 4. Open
+
+- Under the daemon the launcher should not write `state_directory` / `taildrop_directory` (core lx.51 substitutes them). Existing nodes on Windows and routers have `<state_dir>/tailscale/<sanitized tag or state_dir_id>`, which the daemon keeps as is; dropping the key would move them to `<tag>-<hash8>` and force a re-login. Decision requested from the PM.
