@@ -927,7 +927,27 @@ type Group struct {
 	// The node UDP goes through, set only when it differs from selected: a urltest group
 	// in mode: fastest selects the node for UDP apart, among the nodes that take UDP.
 	// Empty in the other modes and for a selector. lx: SPEC 168.
-	SelectedUdp   string `protobuf:"bytes,8,opt,name=selected_udp,json=selectedUdp,proto3" json:"selected_udp,omitempty"`
+	SelectedUdp string `protobuf:"bytes,8,opt,name=selected_udp,json=selectedUdp,proto3" json:"selected_udp,omitempty"`
+	// urltest mode: fastest — the tolerance in ms; 0 in the other modes and in the hold.
+	// lx: SPEC 168.
+	Tolerance int32 `protobuf:"varint,9,opt,name=tolerance,proto3" json:"tolerance,omitempty"`
+	// urltest mode: fastest with tolerance: false — the group holds its node until it
+	// dies or gets penalized. lx: SPEC 168.
+	Hold bool `protobuf:"varint,10,opt,name=hold,proto3" json:"hold,omitempty"`
+	// The interval of the runs of a urltest group, in seconds; the penalties of a
+	// member halve once per interval. 0 for a selector. lx: SPEC 168.
+	IntervalSeconds int64 `protobuf:"varint,11,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
+	// A run of the urltest group is in flight. lx: SPEC 168.
+	CheckRunning bool `protobuf:"varint,12,opt,name=check_running,json=checkRunning,proto3" json:"check_running,omitempty"`
+	// The run in flight is forced (a manual test, a network change, the valve).
+	// lx: SPEC 168.
+	CheckForced bool `protobuf:"varint,13,opt,name=check_forced,json=checkForced,proto3" json:"check_forced,omitempty"`
+	// The run in flight moved the selection urgently: the selected node had no
+	// history (died or cold start). Only in mode: fastest. lx: SPEC 168.
+	CheckUrgent bool `protobuf:"varint,14,opt,name=check_urgent,json=checkUrgent,proto3" json:"check_urgent,omitempty"`
+	// The end of the last run over every member, unix seconds; 0 before the first.
+	// lx: SPEC 168.
+	LastCheckTime int64 `protobuf:"varint,15,opt,name=last_check_time,json=lastCheckTime,proto3" json:"last_check_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1018,6 +1038,55 @@ func (x *Group) GetSelectedUdp() string {
 	return ""
 }
 
+func (x *Group) GetTolerance() int32 {
+	if x != nil {
+		return x.Tolerance
+	}
+	return 0
+}
+
+func (x *Group) GetHold() bool {
+	if x != nil {
+		return x.Hold
+	}
+	return false
+}
+
+func (x *Group) GetIntervalSeconds() int64 {
+	if x != nil {
+		return x.IntervalSeconds
+	}
+	return 0
+}
+
+func (x *Group) GetCheckRunning() bool {
+	if x != nil {
+		return x.CheckRunning
+	}
+	return false
+}
+
+func (x *Group) GetCheckForced() bool {
+	if x != nil {
+		return x.CheckForced
+	}
+	return false
+}
+
+func (x *Group) GetCheckUrgent() bool {
+	if x != nil {
+		return x.CheckUrgent
+	}
+	return false
+}
+
+func (x *Group) GetLastCheckTime() int64 {
+	if x != nil {
+		return x.LastCheckTime
+	}
+	return 0
+}
+
 type GroupItem struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Tag          string                 `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
@@ -1031,8 +1100,12 @@ type GroupItem struct {
 	// Seconds since the last dial through the endpoint; 0 for every other
 	// outbound. lx: SPEC 097.
 	IdleSinceSeconds int64 `protobuf:"varint,6,opt,name=idleSinceSeconds,proto3" json:"idleSinceSeconds,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The penalties of the member in its urltest group (mode: fastest), the halving
+	// applied; from 3 the member is bad. Filled by GetGroups / SubscribeGroups only.
+	// lx: SPEC 168.
+	Penalties     int32 `protobuf:"varint,8,opt,name=penalties,proto3" json:"penalties,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GroupItem) Reset() {
@@ -1103,6 +1176,13 @@ func (x *GroupItem) GetEndpointState() string {
 func (x *GroupItem) GetIdleSinceSeconds() int64 {
 	if x != nil {
 		return x.IdleSinceSeconds
+	}
+	return 0
+}
+
+func (x *GroupItem) GetPenalties() int32 {
+	if x != nil {
+		return x.Penalties
 	}
 	return 0
 }
@@ -11004,7 +11084,7 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\rmemoryRuntime\x18\n" +
 	" \x01(\x04R\rmemoryRuntime\"-\n" +
 	"\x06Groups\x12#\n" +
-	"\x05group\x18\x01 \x03(\v2\r.daemon.GroupR\x05group\"\xe5\x01\n" +
+	"\x05group\x18\x01 \x03(\v2\r.daemon.GroupR\x05group\"\xd5\x03\n" +
 	"\x05Group\x12\x10\n" +
 	"\x03tag\x18\x01 \x01(\tR\x03tag\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x1e\n" +
@@ -11015,14 +11095,23 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\bisExpand\x18\x05 \x01(\bR\bisExpand\x12'\n" +
 	"\x05items\x18\x06 \x03(\v2\x11.daemon.GroupItemR\x05items\x12\x12\n" +
 	"\x04mode\x18\a \x01(\tR\x04mode\x12!\n" +
-	"\fselected_udp\x18\b \x01(\tR\vselectedUdp\"\xcf\x01\n" +
+	"\fselected_udp\x18\b \x01(\tR\vselectedUdp\x12\x1c\n" +
+	"\ttolerance\x18\t \x01(\x05R\ttolerance\x12\x12\n" +
+	"\x04hold\x18\n" +
+	" \x01(\bR\x04hold\x12)\n" +
+	"\x10interval_seconds\x18\v \x01(\x03R\x0fintervalSeconds\x12#\n" +
+	"\rcheck_running\x18\f \x01(\bR\fcheckRunning\x12!\n" +
+	"\fcheck_forced\x18\r \x01(\bR\vcheckForced\x12!\n" +
+	"\fcheck_urgent\x18\x0e \x01(\bR\vcheckUrgent\x12&\n" +
+	"\x0flast_check_time\x18\x0f \x01(\x03R\rlastCheckTime\"\xed\x01\n" +
 	"\tGroupItem\x12\x10\n" +
 	"\x03tag\x18\x01 \x01(\tR\x03tag\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12 \n" +
 	"\vurlTestTime\x18\x03 \x01(\x03R\vurlTestTime\x12\"\n" +
 	"\furlTestDelay\x18\x04 \x01(\x05R\furlTestDelay\x12$\n" +
 	"\rendpointState\x18\x05 \x01(\tR\rendpointState\x12*\n" +
-	"\x10idleSinceSeconds\x18\x06 \x01(\x03R\x10idleSinceSecondsJ\x04\b\a\x10\b\"2\n" +
+	"\x10idleSinceSeconds\x18\x06 \x01(\x03R\x10idleSinceSeconds\x12\x1c\n" +
+	"\tpenalties\x18\b \x01(\x05R\tpenaltiesJ\x04\b\a\x10\b\"2\n" +
 	"\x0eURLTestRequest\x12 \n" +
 	"\voutboundTag\x18\x01 \x01(\tR\voutboundTag\"U\n" +
 	"\x15SelectOutboundRequest\x12\x1a\n" +
