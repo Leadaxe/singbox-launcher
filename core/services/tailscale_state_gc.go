@@ -1,17 +1,21 @@
 package services
 
-// Уборка каталогов состояния tailscale под демоном (SPEC 207).
+// Каталоги состояния tailscale под демоном (SPEC 207, SPEC 176 ядра lx.51).
 //
-// Под демоном каталоги `<state_dir>/tailscale/<имя>` создаёт пользователь
-// демона (root, SYSTEM), и лаунчер не может их удалить сам. После успешного
-// apply лаунчер спрашивает у демона список (GET /admin/tailscale-state, ядро
-// lx.50+) и удаляет по одному каталоги, которых нет в ожидаемом наборе:
-// имена всех хранимых узлов tailnet профиля, включая выключенные. Занятые
-// активным или last-good конфигом демон не отдаёт (in_use, 409) — такой
-// каталог уходит на одном из следующих apply.
+// Под демоном каталоги `<state_dir>/tailscale/<имя>` создаёт и называет
+// демон (root, SYSTEM), а незанятые дольше недели своей работы удаляет сам.
+// Лаунчер говорит с ним только тегами узлов:
+//
+//   - удалённый узел — `DELETE /admin/tailscale-state?tag=` после apply
+//     (Deploy), когда конфиг без узла уже применён;
+//   - узлы, которые лаунчер хранит, в том числе выключенные, — `touch`
+//     после apply (Deploy) и не реже раза в сутки, чтобы автоуборка их не
+//     тронула.
 
 import (
 	"errors"
+	"sync"
+	"time"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
@@ -21,73 +25,98 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// TailscaleStateAdmin — то, что уборке нужно от admin-клиента демона.
+// TailscaleStateTouchEvery — как часто продлевать каталоги: с запасом
+// меньше недельного срока автоуборки демона.
+const TailscaleStateTouchEvery = 24 * time.Hour
+
+// TailscaleStateAdmin — то, что нужно от admin-клиента демона.
 type TailscaleStateAdmin interface {
-	TailscaleStates() (lxdclient.TailscaleStateList, error)
-	DeleteTailscaleState(name string) error
+	DeleteTailscaleStateByTag(tag string) error
+	TouchTailscaleState(tags []string) (lxdclient.TailscaleStateTouch, error)
 }
 
-// RemoveTailscaleStateOrphans удаляет каталоги демона, которых нет в expected
-// и которые демон не считает занятыми. Возвращает удалённые имена. where —
-// для лога (машина или «local daemon»).
-func RemoveTailscaleStateOrphans(admin TailscaleStateAdmin, expected map[string]bool, where string) []string {
+// SyncTailscaleState удаляет каталоги узлов из очереди цели machineID и
+// продлевает каталоги узлов touchTags. Тег, чей каталог ещё занят (409),
+// возвращается в очередь до следующего apply. where — для лога.
+func SyncTailscaleState(admin TailscaleStateAdmin, machineID string, touchTags []string, where string) {
 	if admin == nil {
-		return nil
+		return
 	}
-	list, err := admin.TailscaleStates()
+	for _, tag := range config.TakeTailscaleStateDeletes(machineID) {
+		err := admin.DeleteTailscaleStateByTag(tag)
+		if err == nil {
+			debuglog.InfoLog("tailscale state (%s): removed the directory of deleted node %q", where, tag)
+			continue
+		}
+		var tsErr *lxdclient.TailscaleStateError
+		switch {
+		case errors.As(err, &tsErr) && tsErr.NotFound():
+			// Узел ни разу не поднимался — удалять нечего.
+		case errors.As(err, &tsErr) && tsErr.InUse():
+			config.QueueTailscaleStateDelete(machineID, tag)
+			debuglog.DebugLog("tailscale state (%s): %q is still in use — retry after the next apply", where, tag)
+		default:
+			// Прочие отказы (ядро старше lx.51 и т.п.) не повторяем:
+			// каталог уберёт автоуборка демона.
+			debuglog.WarnLog("tailscale state (%s): remove %q: %v", where, tag, err)
+		}
+	}
+	if len(touchTags) == 0 {
+		return
+	}
+	res, err := admin.TouchTailscaleState(touchTags)
 	if err != nil {
 		var tsErr *lxdclient.TailscaleStateError
 		if errors.As(err, &tsErr) && tsErr.NotFound() {
-			debuglog.DebugLog("tailscale state GC (%s): skipped — the daemon has no /admin/tailscale-state (core older than lx.50)", where)
-			return nil
+			// Ядро старше lx.51: маршрута нет, автоуборки тоже.
+			debuglog.DebugLog("tailscale state (%s): touch: the daemon has no route (core older than lx.51)", where)
+			return
 		}
-		debuglog.WarnLog("tailscale state GC (%s): list: %v", where, err)
-		return nil
+		debuglog.WarnLog("tailscale state (%s): touch: %v", where, err)
+		return
 	}
-	var removed []string
-	for _, d := range list.Directories {
-		if d.Name == "" || expected[d.Name] || d.InUse {
-			continue
-		}
-		if err := admin.DeleteTailscaleState(d.Name); err != nil {
-			var tsErr *lxdclient.TailscaleStateError
-			if errors.As(err, &tsErr) && (tsErr.InUse() || tsErr.NotFound()) {
-				continue
-			}
-			debuglog.WarnLog("tailscale state GC (%s): remove %q: %v", where, d.Name, err)
-			continue
-		}
-		removed = append(removed, d.Name)
-		debuglog.InfoLog("tailscale state GC (%s): removed orphan %q under %s", where, d.Name, list.Root)
-	}
-	return removed
+	markTailscaleTouched(machineID)
+	debuglog.DebugLog("tailscale state (%s): touched %d, missing %d", where, len(res.Touched), len(res.Missing))
 }
 
-// remoteTailscaleExpected — ожидаемый набор по профилю машины с диска.
-// ok=false — профиль не читается: уборка пропускается целиком.
-//
-// Финальных тегов эмиссии (суффикс уникализации `-2`) здесь нет: такие узлы
-// дошли до конфига, и их каталоги демон и так держит как занятые.
-func remoteTailscaleExpected(r *RemoteRegistry, id string) (map[string]bool, bool) {
+var (
+	tailscaleTouchedAt   = map[string]time.Time{}
+	tailscaleTouchedAtMu sync.Mutex
+)
+
+func markTailscaleTouched(machineID string) {
+	tailscaleTouchedAtMu.Lock()
+	tailscaleTouchedAt[machineID] = time.Now()
+	tailscaleTouchedAtMu.Unlock()
+}
+
+// TailscaleTouchDue — с последнего удачного touch цели прошло больше суток.
+func TailscaleTouchDue(machineID string) bool {
+	tailscaleTouchedAtMu.Lock()
+	defer tailscaleTouchedAtMu.Unlock()
+	at, ok := tailscaleTouchedAt[machineID]
+	return !ok || time.Since(at) >= TailscaleStateTouchEvery
+}
+
+// remoteTailscaleTags — теги узлов tailnet профиля машины с диска.
+func remoteTailscaleTags(r *RemoteRegistry, id string) []string {
 	st, err := state.Load(platform.GetWizardStatePathFor(r.dataDir, constants.ConfigTargetRemote, id))
 	if err != nil {
-		debuglog.WarnLog("tailscale state GC (%s): profile not readable — skipped: %v", id, err)
-		return nil, false
+		debuglog.DebugLog("tailscale state (%s): profile not readable — touch skipped: %v", id, err)
+		return nil
 	}
 	pc := config.ParserConfig(st.ParserConfig)
-	return config.CollectTailscaleStateDirNames(&pc, nil)
+	tags, _ := config.CollectTailscaleNodeTags(&pc, nil)
+	return tags
 }
 
-// gcRemoteTailscaleState — уборка на машине после успешного Deploy.
-func (r *RemoteRegistry) gcRemoteTailscaleState(id string) {
-	expected, ok := remoteTailscaleExpected(r, id)
-	if !ok {
-		return
-	}
+// syncRemoteTailscaleState — удаления из очереди машины и touch её узлов.
+// Зовётся после Deploy и из проверки здоровья машины раз в сутки.
+func (r *RemoteRegistry) syncRemoteTailscaleState(id string) {
 	client, err := r.adminClient(id)
 	if err != nil {
-		debuglog.WarnLog("tailscale state GC (%s): %v", id, err)
+		debuglog.DebugLog("tailscale state (%s): %v", id, err)
 		return
 	}
-	RemoveTailscaleStateOrphans(client, expected, id)
+	SyncTailscaleState(client, id, remoteTailscaleTags(r, id), id)
 }

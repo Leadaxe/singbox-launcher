@@ -55,6 +55,9 @@ type DaemonBackend struct {
 	// rejectTries — сколько узлов выключено за текущий заход Start/Restart
 	// по второму источнику сигнала (422 / FATAL). Сбрасывается при STARTED.
 	rejectTries int32
+	// tailscaleTouchLoop — 1, когда суточный touch каталогов tailscale
+	// запущен (SPEC 207).
+	tailscaleTouchLoop int32
 
 	// Кольцевой буфер логов ядра из gRPC SubscribeLog: в daemon-режиме
 	// stdout/stderr ядра принадлежат службе (файл в root-каталоге 0700),
@@ -437,8 +440,9 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 	ac.RunningState.Set(true) // стрим статусов подтвердит
 	ac.StateService.ResetAutoUpdateFailedAttempts()
 	debuglog.InfoLog("daemon.%s: config applied, core is up", caller)
-	// SPEC 207: каталоги tailscale удалённых узлов под корнем демона.
-	go gcDaemonTailscaleState(b.admin, daemonPlatformPrepOptions().tailscaleLocalRoot != "")
+	// SPEC 207: каталоги tailscale удалённых узлов и продление остальных.
+	go b.syncTailscaleState()
+	b.startTailscaleTouchLoop()
 	b.refreshUI()
 
 	go func() {

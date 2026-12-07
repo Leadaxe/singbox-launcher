@@ -143,7 +143,6 @@ func RemoveTailscaleStateDir(name string) {
 // снести ВСЁ, а «данных нет» и «узлов нет» — разные вещи (ловушка ленивого
 // кэша).
 func GCTailscaleStateDirs(expected map[string]bool, ok bool) {
-	rememberTailscaleStateExpected(expected, ok)
 	root := TailscaleStateDirRoot()
 	if root == "" {
 		return
@@ -291,41 +290,108 @@ func tailscaleBodyHasExplicitStateDir(body map[string]interface{}) bool {
 	return present
 }
 
-// Ожидаемый набор последней ЛОКАЛЬНОЙ сборки (SPEC 207). Под демоном
-// каталоги лежат под `<state_dir>/tailscale` и принадлежат пользователю
-// демона: убирает их демон по просьбе лаунчера после apply, а решение «что
-// лишнее» — этот набор. Тот же набор, что у локальной уборки выше.
-var (
-	lastTailscaleExpected   map[string]bool
-	lastTailscaleExpectedOK bool
-	lastTailscaleExpectedMu sync.Mutex
-)
-
-func rememberTailscaleStateExpected(expected map[string]bool, ok bool) {
-	var copied map[string]bool
-	if ok {
-		copied = make(map[string]bool, len(expected))
-		for name, v := range expected {
-			copied[name] = v
-		}
-	}
-	lastTailscaleExpectedMu.Lock()
-	lastTailscaleExpected, lastTailscaleExpectedOK = copied, ok
-	lastTailscaleExpectedMu.Unlock()
-}
-
-// LastTailscaleStateExpected — копия ожидаемого набора последней локальной
-// сборки. ok=false — сборки ещё не было или набор построить не удалось:
-// уборку пропускают целиком.
-func LastTailscaleStateExpected() (map[string]bool, bool) {
-	lastTailscaleExpectedMu.Lock()
-	defer lastTailscaleExpectedMu.Unlock()
-	if !lastTailscaleExpectedOK {
+// CollectTailscaleNodeTags — теги всех хранимых узлов tailnet сборки,
+// включая выключенные и снятые гейтом ядра (SPEC 207). Под демоном каталог
+// узла называет демон, а лаунчер говорит с ним только тегами: продление
+// срока автоуборки (`touch`) и удаление каталога узла.
+//
+// Источники те же, что у CollectTailscaleStateDirNames: финальные теги
+// эмиссии и канон без суффикса уникализации. Лишний тег в наборе стоит
+// только строки в `missing` ответа демона.
+func CollectTailscaleNodeTags(parserConfig *ParserConfig, emitted []*ParsedNode) ([]string, bool) {
+	if parserConfig == nil {
 		return nil, false
 	}
-	out := make(map[string]bool, len(lastTailscaleExpected))
-	for name, v := range lastTailscaleExpected {
-		out[name] = v
+	seen := make(map[string]bool)
+	var tags []string
+	add := func(tag string) {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || seen[tag] {
+			return
+		}
+		seen[tag] = true
+		tags = append(tags, tag)
 	}
-	return out, true
+	for _, n := range emitted {
+		if n != nil && n.Scheme == SchemeTailscale {
+			add(n.Tag)
+		}
+	}
+	for _, ps := range parserConfig.ParserConfig.Proxies {
+		cs := ps.Canonical
+		if cs == nil {
+			continue
+		}
+		for i := range cs.Nodes {
+			cn := &cs.Nodes[i]
+			if cn.Kind != canonicalKindServer || len(cn.Body) == 0 || !bodyIsTailscale(cn.Body) {
+				continue
+			}
+			add(canonicalStateDirTag(cs, cn))
+		}
+	}
+	return tags, true
+}
+
+// Теги последней ЛОКАЛЬНОЙ сборки: их продлевает локальный демон после
+// apply и раз в сутки.
+var (
+	lastTailscaleTags   []string
+	lastTailscaleTagsOK bool
+	lastTailscaleTagsMu sync.Mutex
+)
+
+// RememberTailscaleNodeTags запоминает теги локальной сборки.
+func RememberTailscaleNodeTags(tags []string, ok bool) {
+	lastTailscaleTagsMu.Lock()
+	defer lastTailscaleTagsMu.Unlock()
+	lastTailscaleTagsOK = ok
+	lastTailscaleTags = append([]string(nil), tags...)
+}
+
+// LastTailscaleNodeTags — копия тегов последней локальной сборки. ok=false —
+// сборки ещё не было.
+func LastTailscaleNodeTags() ([]string, bool) {
+	lastTailscaleTagsMu.Lock()
+	defer lastTailscaleTagsMu.Unlock()
+	if !lastTailscaleTagsOK {
+		return nil, false
+	}
+	return append([]string(nil), lastTailscaleTags...), true
+}
+
+// Очередь удалений каталогов под демоном (SPEC 207). Узел удаляют в модели
+// до apply, а пока его конфиг активен, демон каталог не отдаёт (409). Тег
+// ждёт здесь и уходит в `DELETE ?tag=` после следующего apply (Deploy для
+// машины). Очередь в памяти: потерянный при выходе тег уберёт автоуборка
+// демона через неделю.
+var (
+	pendingTailscaleDeletes   = map[string][]string{}
+	pendingTailscaleDeletesMu sync.Mutex
+)
+
+// QueueTailscaleStateDelete ставит тег удалённого узла в очередь цели:
+// machineID "" — локальный демон, иначе id удалённой машины.
+func QueueTailscaleStateDelete(machineID, tag string) {
+	tag = strings.TrimSpace(tag)
+	if tag == "" {
+		return
+	}
+	pendingTailscaleDeletesMu.Lock()
+	defer pendingTailscaleDeletesMu.Unlock()
+	for _, t := range pendingTailscaleDeletes[machineID] {
+		if t == tag {
+			return
+		}
+	}
+	pendingTailscaleDeletes[machineID] = append(pendingTailscaleDeletes[machineID], tag)
+}
+
+// TakeTailscaleStateDeletes забирает очередь цели целиком.
+func TakeTailscaleStateDeletes(machineID string) []string {
+	pendingTailscaleDeletesMu.Lock()
+	defer pendingTailscaleDeletesMu.Unlock()
+	tags := pendingTailscaleDeletes[machineID]
+	delete(pendingTailscaleDeletes, machineID)
+	return tags
 }

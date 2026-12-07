@@ -1271,6 +1271,7 @@ func GenerateOutboundsFromParserConfig(
 	// узлов, которых в профиле машины нет (SPEC 207).
 	if parserConfig.BuildTarget == nil && strings.TrimSpace(parserConfig.TailscaleRemoteStateDirRoot) == "" {
 		GCTailscaleStateDirs(CollectTailscaleStateDirNames(parserConfig, allNodes))
+		RememberTailscaleNodeTags(CollectTailscaleNodeTags(parserConfig, allNodes))
 	}
 
 	globalPool := FilterDirectionCandidatePool(allNodes, parserConfig.ParserConfig.Proxies)

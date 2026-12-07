@@ -27,8 +27,12 @@ func TestRemoteBuildKeepsLocalTailscaleState(t *testing.T) {
 		return []*ParsedNode{testTailscaleNode(t, "ts-remote", map[string]interface{}{"auth_key": "tskey-auth-example"})}
 	}
 
+	RememberTailscaleNodeTags(nil, false)
 	if _, err := generateWithCanonicalNodes(t, remoteProfile(), nodes(), DirectionBuildOptions{}); err != nil {
 		t.Fatalf("remote build: %v", err)
+	}
+	if _, ok := LastTailscaleNodeTags(); ok {
+		t.Fatalf("сборка для машины записала теги локального демона")
 	}
 	if got := stateDirMarker(t, root, "ts-local"); got != "key-local" {
 		t.Fatalf("сборка для машины удалила каталог локального узла (маркер %q)", got)
@@ -51,7 +55,7 @@ func TestRemoteBuildKeepsLocalTailscaleState(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "ts-local")); !os.IsNotExist(err) {
 		t.Fatalf("локальная сборка не убрала сироту (%v)", err)
 	}
-	if exp, ok := LastTailscaleStateExpected(); !ok || exp["ts-local"] {
-		t.Fatalf("набор последней локальной сборки: ok=%v %v", ok, exp)
+	if tags, ok := LastTailscaleNodeTags(); !ok || len(tags) != 1 || tags[0] != "ts-remote" {
+		t.Fatalf("теги последней локальной сборки: ok=%v %v", ok, tags)
 	}
 }

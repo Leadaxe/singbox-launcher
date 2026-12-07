@@ -261,6 +261,8 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 		// локальная машина, у профиля удалённой одноимённый каталог чужой.
 		if acc.local && res.TailscaleStateDir != "" {
 			config.RemoveTailscaleStateDir(res.TailscaleStateDir)
+			// Под демоном каталог удалит демон по тегу после apply (SPEC 207).
+			config.QueueTailscaleStateDelete("", res.Tag)
 		}
 		writeJSON(w, http.StatusOK, out)
 

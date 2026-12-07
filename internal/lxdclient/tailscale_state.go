@@ -8,6 +8,7 @@
 package lxdclient
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -82,4 +83,51 @@ func (c *Client) DeleteTailscaleState(name string) error {
 		return &TailscaleStateError{StatusCode: resp.StatusCode, Name: name, Message: decodeError(resp)}
 	}
 	return nil
+}
+
+// DeleteTailscaleStateByTag удаляет каталог узла по его тегу
+// (`DELETE /admin/tailscale-state?tag=`, lx.51): каталог демон находит сам —
+// по своей записи «тег → каталог», без неё по имени из тега.
+func (c *Client) DeleteTailscaleStateByTag(tag string) error {
+	if strings.TrimSpace(tag) == "" {
+		return fmt.Errorf("lxdclient: tailscale state tag is empty")
+	}
+	resp, err := c.do(http.MethodDelete, "/admin/tailscale-state?tag="+url.QueryEscape(tag), nil, "")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return &TailscaleStateError{StatusCode: resp.StatusCode, Name: tag, Message: decodeError(resp)}
+	}
+	return nil
+}
+
+// TailscaleStateTouch — ответ POST /admin/tailscale-state/touch.
+type TailscaleStateTouch struct {
+	Touched map[string]string `json:"touched"`
+	Missing []string          `json:"missing"`
+}
+
+// TouchTailscaleState продлевает срок автоуборки каталогов узлов, которых нет
+// в конфиге (выключенных): без продления демон удалит их через неделю своей
+// работы (SPEC 176 ядра, lx.51).
+func (c *Client) TouchTailscaleState(tags []string) (TailscaleStateTouch, error) {
+	body, err := json.Marshal(map[string][]string{"tags": tags})
+	if err != nil {
+		return TailscaleStateTouch{}, err
+	}
+	resp, err := c.do(http.MethodPost, "/admin/tailscale-state/touch", bytes.NewReader(body), "application/json")
+	if err != nil {
+		return TailscaleStateTouch{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return TailscaleStateTouch{}, &TailscaleStateError{StatusCode: resp.StatusCode, Message: decodeError(resp)}
+	}
+	var out TailscaleStateTouch
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
+		return TailscaleStateTouch{}, fmt.Errorf("lxdclient: tailscale state touch: parse: %w", err)
+	}
+	return out, nil
 }

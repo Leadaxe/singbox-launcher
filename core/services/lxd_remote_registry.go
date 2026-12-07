@@ -1143,6 +1143,13 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		LastGoodSHA:      status.LastGoodSHA,
 		InterruptedApply: status.InterruptedApply,
 	}
+	// SPEC 207: раз в сутки продлить каталоги tailscale узлов машины, пока
+	// она отвечает. Отметка ставится до запуска, чтобы частые проверки
+	// здоровья не плодили параллельные вызовы.
+	if TailscaleTouchDue(id) {
+		markTailscaleTouched(id)
+		go r.syncRemoteTailscaleState(id)
+	}
 	// Паспорт — best-effort: машина уже отвечает, и отсутствие /admin/info
 	// (старый демон) не повод считать её недоступной.
 	if info, infoErr := client.InfoCtx(ctx); infoErr == nil {
