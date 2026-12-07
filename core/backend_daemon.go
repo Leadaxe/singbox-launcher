@@ -396,7 +396,9 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 			caller, check.Detail, daemonBootstrapCommand())
 	}
 	var proxyServer string
-	config, proxyServer, err = prepareConfigForDaemonWith(config, runtimeDir, daemonPlatformPrepOptions())
+	prepOpts := daemonPlatformPrepOptions()
+	prepOpts.tailscaleExisting = b.tailscaleExistingDirs(prepOpts)
+	config, proxyServer, err = prepareConfigForDaemonWith(config, runtimeDir, prepOpts)
 	if err != nil {
 		ac.ShowStartupError(fmt.Errorf("daemon apply: prepare config: %w", err))
 		return false

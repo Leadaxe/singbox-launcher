@@ -3,11 +3,13 @@
 package core
 
 import (
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/debuglog"
 )
 
 // syncTailscaleState — каталоги tailscale под локальным демоном (SPEC 207):
@@ -42,4 +44,23 @@ func (b *DaemonBackend) startTailscaleTouchLoop() {
 			}
 		}
 	}()
+}
+
+// tailscaleExistingDirs — каталоги под <state_dir>/tailscale демона в нижнем
+// регистре (SPEC 207 §4). nil — шаг не нужен или список не прочитан: тогда
+// путь переезжает как раньше и повторного входа нет.
+func (b *DaemonBackend) tailscaleExistingDirs(opts daemonPrepOptions) map[string]bool {
+	if b == nil || b.admin == nil || opts.tailscaleLocalRoot == "" || opts.tailscaleDropAll {
+		return nil
+	}
+	list, err := b.admin.TailscaleStates()
+	if err != nil {
+		debuglog.DebugLog("daemon: tailscale state list: %v — paths kept", err)
+		return nil
+	}
+	out := make(map[string]bool, len(list.Directories))
+	for _, d := range list.Directories {
+		out[strings.ToLower(d.Name)] = true
+	}
+	return out
 }

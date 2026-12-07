@@ -82,14 +82,24 @@ type daemonPrepOptions struct {
 	// в профиле пользователя, демону каждый set_system_proxy: true уходит
 	// как false, адрес первого возвращается вызывающему.
 	launcherSetsProxy bool
-	// tailscaleLocalRoot — шаг (4), Windows: state_directory узлов tailscale
-	// под этим корнем (DataDir) → <runtimeDir>/tailscale/<тег>; "" — шага нет.
+	// tailscaleLocalRoot — шаг (4): state_directory узлов tailscale под этим
+	// корнем (DataDir); "" — шага нет.
 	tailscaleLocalRoot string
+	// tailscaleExisting — шаг (4), SPEC 207 §4: имена каталогов, которые уже
+	// лежат под <runtimeDir>/tailscale (GET /admin/tailscale-state), в нижнем
+	// регистре. Узел с таким каталогом переезжает туда, как раньше; узел без
+	// него пути не получает — путь подставит демон (ядро lx.51). nil — список
+	// неизвестен: переезжают все.
+	tailscaleExisting map[string]bool
+	// tailscaleDropAll — шаг (4), macOS: путь не пишется никому, каталоги
+	// прежних узлов лежат вне зоны демона (повторный вход принят владельцем).
+	tailscaleDropAll bool
 }
 
 // daemonPlatformPrepOptions — шаги (3)–(4) этой платформы.
 func daemonPlatformPrepOptions() daemonPrepOptions {
-	return daemonPrepOptions{launcherSetsProxy: daemonLauncherSetsSystemProxy, tailscaleLocalRoot: daemonTailscaleLocalRoot()}
+	return daemonPrepOptions{launcherSetsProxy: daemonLauncherSetsSystemProxy, tailscaleLocalRoot: daemonTailscaleLocalRoot(),
+		tailscaleDropAll: daemonTailscaleDropAll}
 }
 
 // prepareConfigForDaemonWith — шаги (1)–(2) и платформенные (3)–(4).
@@ -160,7 +170,7 @@ func prepareConfigForDaemonWith(config []byte, runtimeDir string, opts daemonPre
 
 	// (4) state_directory tailscale из DataDir → <StateDir>/tailscale/<тег>.
 	if raw, ok := root["endpoints"]; ok && opts.tailscaleLocalRoot != "" && runtimeDir != "" {
-		updated, epChanged, err := daemonEndpointsTailscaleStateDir(raw, opts.tailscaleLocalRoot, runtimeDir)
+		updated, epChanged, err := daemonEndpointsTailscaleStateDir(raw, opts, runtimeDir)
 		if err != nil {
 			return nil, "", err
 		}
@@ -226,18 +236,45 @@ func daemonInboundsWithoutSystemProxy(raw json.RawMessage) (json.RawMessage, str
 }
 
 // daemonEndpointsTailscaleStateDir — шаг (4): state_directory и taildrop_directory узла tailscale
-// под localRoot (DataDir лаунчера) → <runtimeDir>/tailscale/<тот же
-// относительный путь>; явный каталог пользователя вне корня не трогается.
-func daemonEndpointsTailscaleStateDir(raw json.RawMessage, localRoot, runtimeDir string) (json.RawMessage, bool, error) {
+// под корнем DataDir лаунчера. Каталог уже есть под демоном (или список
+// неизвестен) → <runtimeDir>/tailscale/<тот же относительный путь>; иначе оба
+// ключа снимаются, и путь подставляет демон (SPEC 207 §4). Явный каталог
+// пользователя вне корня не трогается.
+func daemonEndpointsTailscaleStateDir(raw json.RawMessage, opts daemonPrepOptions, runtimeDir string) (json.RawMessage, bool, error) {
+	localRoot := opts.tailscaleLocalRoot
 	var endpoints []map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &endpoints); err != nil {
 		return nil, false, fmt.Errorf("parse endpoints: %w", err)
 	}
 	changed := false
 	for _, ep := range endpoints {
-		var typ string
+		var typ, tag string
 		_ = json.Unmarshal(ep["type"], &typ)
 		if typ != "tailscale" {
+			continue
+		}
+		_ = json.Unmarshal(ep["tag"], &tag)
+		// Каталог узла под корнем лаунчера: первый сегмент пути.
+		var stateDir string
+		_ = json.Unmarshal(ep["state_directory"], &stateDir)
+		name := ""
+		if stateDir != "" {
+			if rel, err := filepath.Rel(localRoot, stateDir); err == nil && rel != "." && rel != ".." &&
+				!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+				name = strings.SplitN(rel, string(filepath.Separator), 2)[0]
+			}
+		}
+		if name != "" && (opts.tailscaleDropAll || (opts.tailscaleExisting != nil && !opts.tailscaleExisting[strings.ToLower(name)])) {
+			delete(ep, "state_directory")
+			var taildrop string
+			if json.Unmarshal(ep["taildrop_directory"], &taildrop) == nil && taildrop != "" {
+				if rel, err := filepath.Rel(stateDir, taildrop); err == nil && !filepath.IsAbs(rel) && rel != ".." &&
+					!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					delete(ep, "taildrop_directory")
+				}
+			}
+			changed = true
+			debuglog.InfoLog("daemon: tailscale %q: no directory under the daemon yet — the daemon sets the path", tag)
 			continue
 		}
 		// taildrop_directory сборка кладёт внутрь state_directory (SPEC 175

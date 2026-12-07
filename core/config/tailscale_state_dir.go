@@ -395,3 +395,54 @@ func TakeTailscaleStateDeletes(machineID string) []string {
 	delete(pendingTailscaleDeletes, machineID)
 	return tags
 }
+
+// Каталоги, которые уже лежат под корнем демона удалённой машины (SPEC 207
+// §4). Под демоном lx.51 путь узла подставляет демон, и лаунчер пишет
+// `state_directory` только узлу, чей каталог `<корень>/<имя>` уже есть:
+// узлы роутеров и Windows, поднятые прежним лаунчером, остаются без
+// повторного входа. Новый узел пути не получает.
+//
+// Ключ — корень машины, как его видит сборка (TailscaleRemoteStateDirRoot),
+// и id машины: у двух машин бывает один и тот же путь корня, и тогда
+// наборы объединяются. Лишнее имя стоит лишь того, что новый узел получит
+// путь в зоне демона — демон его оставит.
+var (
+	remoteTailscaleDirs   = map[string]map[string]map[string]bool{}
+	remoteTailscaleDirsMu sync.Mutex
+)
+
+// SetTailscaleRemoteExistingDirs запоминает список каталогов демона машины.
+func SetTailscaleRemoteExistingDirs(root, machineID string, names []string) {
+	root = strings.TrimRight(strings.TrimSpace(root), "/")
+	if root == "" {
+		return
+	}
+	set := make(map[string]bool, len(names))
+	for _, n := range names {
+		set[n] = true
+	}
+	remoteTailscaleDirsMu.Lock()
+	defer remoteTailscaleDirsMu.Unlock()
+	if remoteTailscaleDirs[root] == nil {
+		remoteTailscaleDirs[root] = map[string]map[string]bool{}
+	}
+	remoteTailscaleDirs[root][machineID] = set
+}
+
+// remoteTailscaleExistingDir — известен ли список корня и есть ли в нём имя.
+// known=false — список ещё не читался: путь пишется как раньше.
+func remoteTailscaleExistingDir(root, name string) (exists, known bool) {
+	root = strings.TrimRight(strings.TrimSpace(root), "/")
+	remoteTailscaleDirsMu.Lock()
+	defer remoteTailscaleDirsMu.Unlock()
+	byMachine, ok := remoteTailscaleDirs[root]
+	if !ok || len(byMachine) == 0 {
+		return false, false
+	}
+	for _, set := range byMachine {
+		if set[name] {
+			return true, true
+		}
+	}
+	return false, true
+}

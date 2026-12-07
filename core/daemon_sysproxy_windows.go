@@ -29,6 +29,10 @@ const daemonLauncherSetsSystemProxy = true
 // (SPEC 141 §7 шаг 4, §13 п. 5) — SYSTEM не пишет в каталог пользователя.
 func daemonTailscaleLocalRoot() string { return config.TailscaleStateDirRoot() }
 
+// daemonTailscaleDropAll — Windows: узлы с каталогом под демоном держат
+// путь (SPEC 207 §4).
+const daemonTailscaleDropAll = false
+
 // sameProxyServer — строка сервера в HKCU и метка: без схемы http://, без
 // учёта регистра.
 func sameProxyServer(a, b string) bool {

@@ -72,3 +72,60 @@ func TestPrepareConfigForDaemonSystemProxy(t *testing.T) {
 		t.Fatalf("without platform steps the config must stay as is (server %q)", server)
 	}
 }
+
+// TestPrepareConfigForDaemonTailscaleExisting — SPEC 207 §4: путь узла
+// уходит демону, только если его каталог уже лежит под демоном; новый узел
+// и любой узел на macOS идут без state_directory и taildrop_directory —
+// путь подставит демон (ядро lx.51). Явный каталог вне корня не трогается.
+func TestPrepareConfigForDaemonTailscaleExisting(t *testing.T) {
+	localRoot := filepath.Join(testRuntimeDir, "..", "user-data", "tailscale")
+	path := func(p ...string) string {
+		b, _ := json.Marshal(filepath.Join(append([]string{localRoot}, p...)...))
+		return string(b)
+	}
+	outside, _ := json.Marshal(filepath.Join(testRuntimeDir, "..", "custom", "ts"))
+	in := []byte(`{"endpoints": [
+    {"type": "tailscale", "tag": "ts-home", "state_directory": ` + path("TS-Home") + `, "taildrop_directory": ` + path("TS-Home", "taildrop") + `},
+    {"type": "tailscale", "tag": "ts-new", "state_directory": ` + path("ts-new") + `, "taildrop_directory": ` + path("ts-new", "taildrop") + `},
+    {"type": "tailscale", "tag": "ts-custom", "state_directory": ` + string(outside) + `}
+  ]}`)
+	type ep struct {
+		Tag      string  `json:"tag"`
+		State    *string `json:"state_directory"`
+		Taildrop *string `json:"taildrop_directory"`
+	}
+	run := func(opts daemonPrepOptions) map[string]ep {
+		out, _, err := prepareConfigForDaemonWith(in, testRuntimeDir, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg struct {
+			Endpoints []ep `json:"endpoints"`
+		}
+		if err := json.Unmarshal(out, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]ep{}
+		for _, e := range cfg.Endpoints {
+			m[e.Tag] = e
+		}
+		return m
+	}
+
+	got := run(daemonPrepOptions{tailscaleLocalRoot: localRoot, tailscaleExisting: map[string]bool{"ts-home": true}})
+	if e := got["ts-home"]; e.State == nil || *e.State != filepath.Join(testRuntimeDir, "tailscale", "TS-Home") ||
+		e.Taildrop == nil || *e.Taildrop != filepath.Join(testRuntimeDir, "tailscale", "TS-Home", "taildrop") {
+		t.Fatalf("existing directory (case-insensitive) must move under the daemon: %+v", e)
+	}
+	if e := got["ts-new"]; e.State != nil || e.Taildrop != nil {
+		t.Fatalf("a node without a directory under the daemon must go without paths: %+v", e)
+	}
+	if e := got["ts-custom"]; e.State == nil || *e.State != filepath.Join(testRuntimeDir, "..", "custom", "ts") {
+		t.Fatalf("explicit path outside the root changed: %+v", e)
+	}
+
+	got = run(daemonPrepOptions{tailscaleLocalRoot: localRoot, tailscaleDropAll: true})
+	if got["ts-home"].State != nil || got["ts-new"].State != nil || got["ts-home"].Taildrop != nil {
+		t.Fatalf("macOS: no path under the launcher root goes to the daemon: %+v", got)
+	}
+}

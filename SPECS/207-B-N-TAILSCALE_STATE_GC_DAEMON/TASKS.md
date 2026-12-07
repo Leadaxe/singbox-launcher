@@ -7,7 +7,7 @@
 - [x] Orphan sweep under the daemon removed
 - [x] Test `TestRemoteBuildKeepsLocalTailscaleState`
 - [x] Pin core lx.50
-- [ ] §4: stop writing `state_directory` / `taildrop_directory` under the daemon (decision pending)
+- [x] §4: path only for a node whose directory exists under the daemon; none on macOS
 - [ ] Pin core lx.51
 - [ ] Live check on the owner's Mac
 - [ ] CI green

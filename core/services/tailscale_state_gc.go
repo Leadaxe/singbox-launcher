@@ -118,5 +118,31 @@ func (r *RemoteRegistry) syncRemoteTailscaleState(id string) {
 		debuglog.DebugLog("tailscale state (%s): %v", id, err)
 		return
 	}
+	r.refreshRemoteTailscaleDirs(id, client)
 	SyncTailscaleState(client, id, remoteTailscaleTags(r, id), id)
+}
+
+// refreshRemoteTailscaleDirs — список каталогов под корнем демона машины
+// для сборки её профиля (SPEC 207 §4): путь пишется только узлам, чей
+// каталог там уже есть. Ошибка — список остаётся прежним (или неизвестным,
+// и путь пишется как раньше).
+func (r *RemoteRegistry) refreshRemoteTailscaleDirs(id string, client *lxdclient.Client) {
+	d, ok, err := r.Get(id)
+	if err != nil || !ok {
+		return
+	}
+	root := d.TailscaleStateDir()
+	if root == "" {
+		return
+	}
+	list, err := client.TailscaleStates()
+	if err != nil {
+		debuglog.DebugLog("tailscale state (%s): list: %v", id, err)
+		return
+	}
+	names := make([]string, 0, len(list.Directories))
+	for _, dir := range list.Directories {
+		names = append(names, dir.Name)
+	}
+	config.SetTailscaleRemoteExistingDirs(root, id, names)
 }
