@@ -61,6 +61,10 @@ func SyncTailscaleState(admin TailscaleStateAdmin, machineID string, touchTags [
 			debuglog.WarnLog("tailscale state (%s): remove %q: %v", where, tag, err)
 		}
 	}
+	// Отметка при любом исходе: пустой список и отказ демона не повторяются
+	// каждые 10 минут — следующая попытка при новом подключении или через
+	// сутки, с запасом до недельного срока автоуборки.
+	markTailscaleTouched(machineID)
 	if len(touchTags) == 0 {
 		return
 	}
@@ -70,13 +74,11 @@ func SyncTailscaleState(admin TailscaleStateAdmin, machineID string, touchTags [
 		if errors.As(err, &tsErr) && tsErr.NotFound() {
 			// Ядро старше lx.51: маршрута нет, автоуборки тоже.
 			debuglog.DebugLog("tailscale state (%s): touch: the daemon has no route (core older than lx.51)", where)
-			markTailscaleTouched(machineID)
 			return
 		}
 		debuglog.WarnLog("tailscale state (%s): touch: %v", where, err)
 		return
 	}
-	markTailscaleTouched(machineID)
 	debuglog.DebugLog("tailscale state (%s): touched %d, missing %d", where, len(res.Touched), len(res.Missing))
 }
 
