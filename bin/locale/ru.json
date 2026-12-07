@@ -7135,5 +7135,44 @@
   },
   "DNS server \"%s\" was left out: its detour \"%s\" does not exist.": {
     "value": "DNS-сервер «%s» не вошёл в конфиг: его detour «%s» не существует."
+  },
+  "Last check": {
+    "value": "Последняя проверка"
+  },
+  "Next check": {
+    "value": "Следующая проверка"
+  },
+  "Never": {
+    "value": "Никогда"
+  },
+  "%d s ago": {
+    "value": "%d с назад"
+  },
+  "%d min ago": {
+    "value": "%d мин назад"
+  },
+  "in %d s": {
+    "value": "через %d с"
+  },
+  "in %d min": {
+    "value": "через %d мин"
+  },
+  "Checking… · forced": {
+    "value": "Проверка… · принудительная"
+  },
+  "Checking… · urgent switch": {
+    "value": "Проверка… · срочное переключение"
+  },
+  "Paused, group idle": {
+    "value": "Пауза: группа без трафика"
+  },
+  "1 penalty": {
+    "value": "1 штраф"
+  },
+  "%d penalties": {
+    "value": "штрафов: %d"
+  },
+  "timeout": {
+    "value": "таймаут"
   }
 }
