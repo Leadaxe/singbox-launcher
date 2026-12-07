@@ -1094,8 +1094,9 @@ type GroupItem struct {
 	UrlTestTime  int64                  `protobuf:"varint,3,opt,name=urlTestTime,proto3" json:"urlTestTime,omitempty"`
 	UrlTestDelay int32                  `protobuf:"varint,4,opt,name=urlTestDelay,proto3" json:"urlTestDelay,omitempty"`
 	// WG/AWG endpoint state: never_built / building / up / asleep / torn_down /
-	// down / disabled; empty for every other outbound. Filled by GetOutbounds
-	// only. lx: SPEC 097, disabled — SPEC 106.
+	// down / disabled; a Tailscale endpoint: up / down / disabled / failed;
+	// empty for every other outbound. Filled by GetOutbounds only. lx: SPEC 097,
+	// disabled — SPEC 106, failed (the start failed) — SPEC 175.
 	EndpointState string `protobuf:"bytes,5,opt,name=endpointState,proto3" json:"endpointState,omitempty"`
 	// Seconds since the last dial through the endpoint; 0 for every other
 	// outbound. lx: SPEC 097.
