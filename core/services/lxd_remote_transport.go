@@ -286,7 +286,7 @@ func (t *LxdRemoteTransport) GroupProxies(group string) ([]api.ProxyInfo, string
 		return nil, "", errRemoteGroupUnknown
 	}
 	proxies, selected, ok, err := ProxyInfosFromGroups(groups, group, func(tag string) (*daemonpb.Group, error) {
-		return fetchGroup(ctx, client, tag)
+		return FetchGroup(ctx, client, tag)
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("lxd remote: %w", err)
@@ -304,7 +304,7 @@ func (t *LxdRemoteTransport) GroupDetail(tag string) (*daemonpb.Group, error) {
 		return nil, err
 	}
 	defer cancel()
-	g, err := fetchGroup(ctx, client, tag)
+	g, err := FetchGroup(ctx, client, tag)
 	if err != nil {
 		return nil, fmt.Errorf("lxd remote: %w", err)
 	}

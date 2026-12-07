@@ -9,8 +9,8 @@ package services
 //   - удалённый узел — `DELETE /admin/tailscale-state?tag=` после apply
 //     (Deploy), когда конфиг без узла уже применён;
 //   - узлы, которые лаунчер хранит, в том числе выключенные, — `touch`
-//     после apply (Deploy) и не реже раза в сутки, чтобы автоуборка их не
-//     тронула.
+//     после apply (Deploy), при каждом подключении к демону и не реже раза
+//     в сутки, пока лаунчер работает, чтобы автоуборка их не тронула.
 
 import (
 	"errors"
@@ -70,6 +70,7 @@ func SyncTailscaleState(admin TailscaleStateAdmin, machineID string, touchTags [
 		if errors.As(err, &tsErr) && tsErr.NotFound() {
 			// Ядро старше lx.51: маршрута нет, автоуборки тоже.
 			debuglog.DebugLog("tailscale state (%s): touch: the daemon has no route (core older than lx.51)", where)
+			markTailscaleTouched(machineID)
 			return
 		}
 		debuglog.WarnLog("tailscale state (%s): touch: %v", where, err)
@@ -87,6 +88,14 @@ var (
 func markTailscaleTouched(machineID string) {
 	tailscaleTouchedAtMu.Lock()
 	tailscaleTouchedAt[machineID] = time.Now()
+	tailscaleTouchedAtMu.Unlock()
+}
+
+// forgetTailscaleTouched — цель перестала отвечать: при следующем ответе
+// продлить сразу.
+func forgetTailscaleTouched(machineID string) {
+	tailscaleTouchedAtMu.Lock()
+	delete(tailscaleTouchedAt, machineID)
 	tailscaleTouchedAtMu.Unlock()
 }
 

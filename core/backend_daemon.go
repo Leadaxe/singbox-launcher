@@ -191,6 +191,7 @@ func newDaemonBackend(ac *AppController) (CoreBackend, error) {
 	go b.superviseConnections()
 	go b.superviseTailscale()
 	go b.superviseOpenConnect()
+	b.startTailscaleTouchLoop()
 	return b, nil
 }
 
@@ -444,7 +445,6 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 	debuglog.InfoLog("daemon.%s: config applied, core is up", caller)
 	// SPEC 207: каталоги tailscale удалённых узлов и продление остальных.
 	go b.syncTailscaleState()
-	b.startTailscaleTouchLoop()
 	b.refreshUI()
 
 	go func() {
@@ -1021,9 +1021,9 @@ func (t *daemonProxyTransport) GroupDetail(tag string) (*daemonpb.Group, error) 
 		return nil, err
 	}
 	defer cancel()
-	g, err := client.GetGroup(ctx, &daemonpb.GetGroupRequest{Tag: tag})
+	g, err := services.FetchGroup(ctx, client, tag)
 	if err != nil {
-		return nil, fmt.Errorf("daemon GetGroup %q: %w", tag, err)
+		return nil, fmt.Errorf("daemon: %w", err)
 	}
 	return g, nil
 }

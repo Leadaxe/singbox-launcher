@@ -1133,6 +1133,8 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 	}
 	status, err := client.StatusCtx(ctx)
 	if err != nil {
+		// Следующий ответ машины — новое подключение: продлить сразу.
+		forgetTailscaleTouched(id)
 		return RemoteHealth{Err: err.Error()}
 	}
 	out := RemoteHealth{
@@ -1143,8 +1145,8 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		LastGoodSHA:      status.LastGoodSHA,
 		InterruptedApply: status.InterruptedApply,
 	}
-	// SPEC 207: раз в сутки продлить каталоги tailscale узлов машины, пока
-	// она отвечает. Отметка ставится до запуска, чтобы частые проверки
+	// SPEC 207: продлить каталоги tailscale узлов машины при подключении к
+	// ней и раз в сутки, пока она отвечает. Отметка ставится до запуска, чтобы частые проверки
 	// здоровья не плодили параллельные вызовы.
 	if TailscaleTouchDue(id) {
 		markTailscaleTouched(id)

@@ -9,38 +9,69 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/services"
+	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/platform"
 )
 
 // syncTailscaleState — каталоги tailscale под локальным демоном (SPEC 207):
-// удаления из очереди и продление каталогов узлов последней локальной
-// сборки, в том числе выключенных.
+// удаления из очереди и продление каталогов узлов этой машины, в том числе
+// выключенных. Теги — из последней локальной сборки, до неё — из state.json.
 func (b *DaemonBackend) syncTailscaleState() {
 	if b == nil || b.admin == nil {
 		return
 	}
-	tags, _ := config.LastTailscaleNodeTags()
+	tags, ok := config.LastTailscaleNodeTags()
+	if !ok {
+		tags = b.localTailscaleTags()
+	}
 	services.SyncTailscaleState(b.admin, "", tags, "local daemon")
 }
 
-// startTailscaleTouchLoop — раз в час проверить, не пора ли продлить
-// каталоги: без apply неделю автоуборка демона снесла бы каталоги
-// выключенных узлов. Один цикл на backend, до его остановки.
+// localTailscaleTags — теги узлов tailnet локального профиля с диска.
+func (b *DaemonBackend) localTailscaleTags() []string {
+	if b.ac == nil || b.ac.FileService == nil {
+		return nil
+	}
+	st, err := state.Load(platform.GetWizardStatePath(b.ac.FileService.Layout.Data))
+	if err != nil {
+		debuglog.DebugLog("tailscale state (local daemon): profile not readable — touch skipped: %v", err)
+		return nil
+	}
+	pc := config.ParserConfig(st.ParserConfig)
+	tags, _ := config.CollectTailscaleNodeTags(&pc, nil)
+	return tags
+}
+
+// tailscaleTouchCheckEvery — как часто проверять, отвечает ли демон.
+const tailscaleTouchCheckEvery = 10 * time.Minute
+
+// startTailscaleTouchLoop — продлевать каталоги, пока лаунчер работает:
+// при каждом подключении к демону (первый ответ и ответ после перерыва) и
+// раз в сутки. Без продления автоуборка демона через неделю его работы
+// снесла бы каталоги выключенных узлов. VPN для этого поднимать не нужно.
+// Один цикл на backend, до его остановки.
 func (b *DaemonBackend) startTailscaleTouchLoop() {
 	if b == nil || !atomic.CompareAndSwapInt32(&b.tailscaleTouchLoop, 0, 1) {
 		return
 	}
 	go func() {
-		t := time.NewTicker(time.Hour)
+		t := time.NewTicker(tailscaleTouchCheckEvery)
 		defer t.Stop()
+		reachable := false
 		for {
+			_, err := b.admin.Status()
+			switch {
+			case err != nil:
+				reachable = false
+			case !reachable || services.TailscaleTouchDue(""):
+				reachable = true
+				b.syncTailscaleState()
+			}
 			select {
 			case <-b.ctx.Done():
 				return
 			case <-t.C:
-				if b.isActive() && services.TailscaleTouchDue("") {
-					b.syncTailscaleState()
-				}
 			}
 		}
 	}()

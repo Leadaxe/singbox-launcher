@@ -12,6 +12,10 @@ import (
 	"context"
 	"fmt"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
+
 	daemonpb "singbox-launcher/internal/daemonpb"
 )
 
@@ -30,11 +34,24 @@ func groupTruncated(g *daemonpb.Group) bool {
 	return g != nil && int(g.GetItemsTotal()) > len(g.GetItems())
 }
 
-// fetchGroup — GetGroup одним вызовом.
-func fetchGroup(ctx context.Context, client daemonpb.StartedServiceClient, tag string) (*daemonpb.Group, error) {
+// FetchGroup — одна группа целиком. Ядро старше lx.51 не знает GetGroup
+// (Unimplemented), зато его GetGroups ещё не урезан: группа берётся оттуда.
+func FetchGroup(ctx context.Context, client daemonpb.StartedServiceClient, tag string) (*daemonpb.Group, error) {
 	g, err := client.GetGroup(ctx, &daemonpb.GetGroupRequest{Tag: tag})
-	if err != nil {
+	if err == nil {
+		return g, nil
+	}
+	if status.Code(err) != codes.Unimplemented {
 		return nil, fmt.Errorf("GetGroup %q: %w", tag, err)
 	}
-	return g, nil
+	groups, lerr := client.GetGroups(ctx, &emptypb.Empty{})
+	if lerr != nil {
+		return nil, fmt.Errorf("GetGroups for %q: %w", tag, lerr)
+	}
+	for _, g := range groups.GetGroup() {
+		if g.GetTag() == tag {
+			return g, nil
+		}
+	}
+	return nil, fmt.Errorf("group %q not found", tag)
 }
