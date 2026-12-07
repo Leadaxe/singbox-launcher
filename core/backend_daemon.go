@@ -998,11 +998,34 @@ func (t *daemonProxyTransport) GroupProxies(group string) ([]api.ProxyInfo, stri
 	if err != nil {
 		return nil, "", fmt.Errorf("daemon GetGroups: %w", err)
 	}
-	proxies, selected, ok := services.ProxyInfosFromGroups(groups, group)
+	proxies, selected, ok, err := services.ProxyInfosFromGroups(groups, group, func(tag string) (*daemonpb.Group, error) {
+		g, gerr := client.GetGroup(ctx, &daemonpb.GetGroupRequest{Tag: tag})
+		if gerr != nil {
+			return nil, fmt.Errorf("daemon GetGroup %q: %w", tag, gerr)
+		}
+		return g, nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
 	if !ok {
 		return nil, "", fmt.Errorf("daemon: group %q not found", group)
 	}
 	return proxies, selected, nil
+}
+
+// GroupDetail implements services.GroupDetailSource: одна группа целиком.
+func (t *daemonProxyTransport) GroupDetail(tag string) (*daemonpb.Group, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	g, err := client.GetGroup(ctx, &daemonpb.GetGroupRequest{Tag: tag})
+	if err != nil {
+		return nil, fmt.Errorf("daemon GetGroup %q: %w", tag, err)
+	}
+	return g, nil
 }
 
 // GroupsSnapshot implements services.GroupsSnapshotSource: один GetGroups.
@@ -1017,7 +1040,12 @@ func (t *daemonProxyTransport) GroupsSnapshot() (func(group string) ([]api.Proxy
 		return nil, fmt.Errorf("daemon GetGroups: %w", err)
 	}
 	return func(group string) ([]api.ProxyInfo, string, error) {
-		proxies, selected, ok := services.ProxyInfosFromGroups(groups, group)
+		// Урезанная группа дочитывается своим вызовом: контекст снимка к
+		// этому моменту уже закрыт.
+		proxies, selected, ok, err := services.ProxyInfosFromGroups(groups, group, t.GroupDetail)
+		if err != nil {
+			return nil, "", err
+		}
 		if !ok {
 			return nil, "", fmt.Errorf("daemon: group %q not found", group)
 		}
