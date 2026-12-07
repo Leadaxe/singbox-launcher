@@ -40,6 +40,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
@@ -142,6 +143,7 @@ func RemoveTailscaleStateDir(name string) {
 // снести ВСЁ, а «данных нет» и «узлов нет» — разные вещи (ловушка ленивого
 // кэша).
 func GCTailscaleStateDirs(expected map[string]bool, ok bool) {
+	rememberTailscaleStateExpected(expected, ok)
 	root := TailscaleStateDirRoot()
 	if root == "" {
 		return
@@ -287,4 +289,43 @@ func tailscaleBodyHasExplicitStateDir(body map[string]interface{}) bool {
 	// `state_directory` получил бы каталог под корнем, которого GC не ждёт.
 	_, present := body["state_directory"]
 	return present
+}
+
+// Ожидаемый набор последней ЛОКАЛЬНОЙ сборки (SPEC 207). Под демоном
+// каталоги лежат под `<state_dir>/tailscale` и принадлежат пользователю
+// демона: убирает их демон по просьбе лаунчера после apply, а решение «что
+// лишнее» — этот набор. Тот же набор, что у локальной уборки выше.
+var (
+	lastTailscaleExpected   map[string]bool
+	lastTailscaleExpectedOK bool
+	lastTailscaleExpectedMu sync.Mutex
+)
+
+func rememberTailscaleStateExpected(expected map[string]bool, ok bool) {
+	var copied map[string]bool
+	if ok {
+		copied = make(map[string]bool, len(expected))
+		for name, v := range expected {
+			copied[name] = v
+		}
+	}
+	lastTailscaleExpectedMu.Lock()
+	lastTailscaleExpected, lastTailscaleExpectedOK = copied, ok
+	lastTailscaleExpectedMu.Unlock()
+}
+
+// LastTailscaleStateExpected — копия ожидаемого набора последней локальной
+// сборки. ok=false — сборки ещё не было или набор построить не удалось:
+// уборку пропускают целиком.
+func LastTailscaleStateExpected() (map[string]bool, bool) {
+	lastTailscaleExpectedMu.Lock()
+	defer lastTailscaleExpectedMu.Unlock()
+	if !lastTailscaleExpectedOK {
+		return nil, false
+	}
+	out := make(map[string]bool, len(lastTailscaleExpected))
+	for name, v := range lastTailscaleExpected {
+		out[name] = v
+	}
+	return out, true
 }

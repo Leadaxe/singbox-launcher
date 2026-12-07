@@ -437,6 +437,8 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 	ac.RunningState.Set(true) // стрим статусов подтвердит
 	ac.StateService.ResetAutoUpdateFailedAttempts()
 	debuglog.InfoLog("daemon.%s: config applied, core is up", caller)
+	// SPEC 207: каталоги tailscale удалённых узлов под корнем демона.
+	go gcDaemonTailscaleState(b.admin, daemonPlatformPrepOptions().tailscaleLocalRoot != "")
 	b.refreshUI()
 
 	go func() {
