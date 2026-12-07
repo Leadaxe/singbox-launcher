@@ -27,20 +27,17 @@
 - **A machine shared by two launchers:** each launcher touches only its own profile's nodes; a disabled node of the other launcher's profile expires after a week. Not a supported setup today.
 - Debug API `DELETE /state/folders` does not queue tags (names only); auto-collection covers it.
 
-## 4. Paths under the daemon (decision 2026-12-07: variant (b))
+## 4. Paths under the daemon (decision 2026-12-07: variant (a))
 
-Owner's condition: routers and Windows driven by the current launcher keep working without a new login; a new login is acceptable on macOS only.
+The owner dropped the "no new login" condition ("пусть зайдут заново"). Under the daemon (core lx.51) the daemon substitutes `state_directory` / `taildrop_directory` itself (`tailscale/<tag>-<hash8>`), so the launcher writes neither of them anywhere:
 
-Under the daemon (core lx.51) the daemon substitutes `state_directory` / `taildrop_directory` itself (`tailscale/<tag>-<hash8>`) and keeps any path already inside `<state_dir>/tailscale`. The launcher therefore writes the path only for a node whose directory already exists under the daemon:
+| Target | What the daemon gets |
+|---|---|
+| Local daemon, any OS (apply, step 4 of the config prepared for the daemon) | both keys dropped when the build put them under the launcher's root (DataDir) |
+| Remote machine (profile build) | neither key is written |
+| Classic mode (no daemon) | unchanged: `<launcher root>/<name>` as before |
 
-| Target | Directory `<root>/<name>` in `GET /admin/tailscale-state` | List unknown (not read yet, error, old core) |
-|---|---|---|
-| Windows local daemon (apply, step 4 of the config prepared for the daemon) | present → path moved to `<StateDir>/tailscale/<name>` as before; absent → both keys dropped | path moved as before |
-| Remote machine (profile build) | present → `<root>/<name>` as before; absent → no path | path written as before |
-| macOS local daemon | never written: old directories are in the launcher's DataDir, outside the daemon's zone; one new login | same |
-
-- `<name>` is the launcher's own directory name of the node: `state_dir_id`, else the sanitized final tag (SPEC 122/179). Windows compares names case-insensitively.
-- Local: the list is read right before each apply. Machine: read after every Deploy and on the first health check of the session, then daily with `touch`; kept in memory per machine root (two machines with the same root path share the union).
-- An explicit `state_directory` outside the launcher's root is passed as is; the daemon replaces it by its own rule.
-- A renamed node keeps its directory while its `state_dir_id` holds the name; a node without one gets a new directory from the daemon (new login), as in the daemon's own rule.
-- Test: `TestPrepareConfigForDaemonTailscaleExisting`.
+- Every Tailscale node under the daemon logs in once after the update (macOS, Windows, routers).
+- An explicit `state_directory` set by the user is passed as is; the daemon replaces it by its own rule.
+- A node whose tag changes gets a new directory from the daemon (new login).
+- Tests: `TestPrepareConfigForDaemonTailscalePaths`, `TestTailscaleStateDirRemoteRootWins`.

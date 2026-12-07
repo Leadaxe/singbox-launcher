@@ -241,7 +241,7 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// Конфиг для ЧУЖОЙ машины несёт её путь, а не наш.
+// Конфиг для ЧУЖОЙ машины не несёт пути состояния: ни нашего, ни её.
 //
 // Дыра, которую закрывает тест: state_directory штамповался из глобального
 // корня `<execDir>/bin/tailscale`, посчитанного на машине лаунчера, и уезжал
@@ -255,17 +255,13 @@ func TestTailscaleStateDirRemoteRootWins(t *testing.T) {
 	ep := map[string]interface{}{"type": SchemeTailscale}
 	applyTailscaleStateDirectory(ep, SchemeTailscale, "Tailscale LexNet", remote)
 
-	got, _ := ep["state_directory"].(string)
-	if want := remote + "/Tailscale_LexNet"; got != want {
-		t.Fatalf("state_directory = %q, want %q", got, want)
+	// SPEC 207 §4: путь узла на машине подставляет её демон — сборка не
+	// пишет ни state_directory, ни taildrop_directory.
+	if got, present := ep["state_directory"]; present {
+		t.Fatalf("в конфиг чужой машины ушёл state_directory: %v", got)
 	}
-	if strings.Contains(got, local) {
-		t.Fatalf("в конфиг чужой машины уехал локальный путь: %q", got)
-	}
-	// Разделитель пути — целевой машины, не нашей: собранный на Windows
-	// конфиг для linux-роутера не должен нести обратные слэши.
-	if strings.Contains(got, `\`) {
-		t.Fatalf("в пути чужой машины обратные слэши: %q", got)
+	if got, present := ep["taildrop_directory"]; present {
+		t.Fatalf("в конфиг чужой машины ушёл taildrop_directory: %v", got)
 	}
 
 	// Local (пустой remote-корень) возвращается к локальному корню — иначе
