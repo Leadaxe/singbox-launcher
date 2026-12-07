@@ -7171,8 +7171,5 @@
   },
   "%d penalties": {
     "value": "штрафов: %d"
-  },
-  "timeout": {
-    "value": "таймаут"
   }
 }

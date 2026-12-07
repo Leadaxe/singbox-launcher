@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"sync"
 	"time"
 
@@ -105,16 +104,17 @@ func penaltiesText(n int32) string {
 	return text
 }
 
-// memberDelayText — задержка участника из замера ядра: «N ms»; «timeout»,
-// если ядро мерило и ответа не было; «—», если не мерило.
+// memberDelayText — задержка участника из замера ядра в формате окна
+// (formatDelay): «N ms»; «Error», если ядро мерило и ответа не было; «—»,
+// если не мерило.
 func memberDelayText(item *daemonpb.GroupItem) string {
 	switch {
 	case item.GetUrlTestTime() <= 0:
-		return "—"
+		return formatDelay(0)
 	case item.GetUrlTestDelay() > 0:
-		return fmt.Sprintf("%d ms", item.GetUrlTestDelay())
+		return formatDelay(int64(item.GetUrlTestDelay()))
 	default:
-		return locale.T("timeout")
+		return formatDelay(-1)
 	}
 }
 

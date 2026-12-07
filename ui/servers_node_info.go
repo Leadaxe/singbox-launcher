@@ -207,7 +207,15 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		// Задержки участников ядро меряет само и в любой момент: окно
 		// перечитывает их по его событию, а не только при открытии.
 		var onClosed []func()
-		if tr, ok := proxyTransportFor(ac, target); ok {
+		// Авто-группу на gRPC-транспорте с GetGroup ведёт опрос состояния
+		// проверки (ниже): задержки пишет он один, кадры подписки не нужны.
+		pollCheck := false
+		if node.Type == "urltest" && bound {
+			if tr, ok := proxyTransportFor(ac, target); ok {
+				_, pollCheck = tr.(services.GroupDetailSource)
+			}
+		}
+		if tr, ok := proxyTransportFor(ac, target); ok && !pollCheck {
 			if src, ok := tr.(groupsChangeSource); ok {
 				trigger, stop := newThrottled(coreDelaysRefreshMinGap, fetchMemberDelays)
 				if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
@@ -219,7 +227,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		}
 		// Состояние проверки и штрафы: GetGroup раз в groupCheckPollEvery с,
 		// время тикает раз в секунду, пока окно открыто.
-		if bound {
+		if pollCheck {
 			detailSource := func() (services.GroupDetailSource, bool) {
 				tr, ok := proxyTransportFor(ac, target)
 				if !ok {

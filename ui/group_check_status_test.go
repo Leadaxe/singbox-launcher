@@ -36,7 +36,7 @@ func TestGroupCheckTexts(t *testing.T) {
 		{"bad", penaltiesText(3), "⚠ 3 penalties"},
 		{"untested", memberDelayText(&daemonpb.GroupItem{}), "—"},
 		{"delay", memberDelayText(&daemonpb.GroupItem{UrlTestTime: 9, UrlTestDelay: 167}), "167 ms"},
-		{"timeout", memberDelayText(&daemonpb.GroupItem{UrlTestTime: 9}), "timeout"},
+		{"failed", memberDelayText(&daemonpb.GroupItem{UrlTestTime: 9}), "Error"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
