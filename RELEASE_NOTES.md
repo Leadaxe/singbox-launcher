@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.7](docs/release_notes/2-4-7.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.8](docs/release_notes/2-4-8.md)
 
 ---
+
+### Выжимка (RU) — v2.4.8
+
+Патч после v2.4.7, ядро `sing-box-lx 1.14.7-lx.49` (было 1.14.7-lx.46), контракт 1.1.202. **Группа fastest** уходит с мёртвого узла за одну пробу, а не через минуты; ошибка соединения даёт вторую попытку через другой узел и штраф вместо «узел мёртв». Декои AmneziaWG уходят дословно при заданном `reserved` (WARP). **Вставка sing-box документа с detour** больше не теряет цель: она ложится своим узлом, прокси идёт через неё, Tailscale-endpoint сохраняет регистрацию (L×Box #242). Шум Xray у WireGuard-узла переносится в поля AmneziaWG. Известное ограничение: в daemon-режиме на macOS каталоги удалённых Tailscale-узлов не удаляются. Полностью — [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md).
+
+### Highlights (EN) — v2.4.8
+
+A patch release after v2.4.7, core `sing-box-lx 1.14.7-lx.49` (was 1.14.7-lx.46), contract 1.1.202. **A fastest group** leaves a dead node within one probe instead of minutes; a failed connection gets a second attempt through another node and a penalty instead of marking the node dead. AmneziaWG decoys are sent verbatim when `reserved` is set (WARP). **Pasting a sing-box document with a detour** no longer loses the target: it becomes its own node, the proxy goes through it, and a Tailscale endpoint keeps its enrollment (L×Box #242). Xray noise on WireGuard nodes becomes AmneziaWG fields. Known limitation: in macOS daemon mode the state directories of deleted Tailscale nodes are not removed. Full notes — [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md).
 
 ### Выжимка (RU) — v2.4.7
 
