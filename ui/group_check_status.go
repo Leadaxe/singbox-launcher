@@ -93,7 +93,13 @@ func nextCheckText(now int64, g *daemonpb.Group) string {
 	}
 	left := last + g.GetIntervalSeconds() - now
 	if left < -groupCheckOverdueSeconds {
-		return locale.T("Paused, group idle")
+		// Тик, пришедший слишком скоро после прошлой проверки (срочное
+		// переключение между тиками), ядро пропускает: следующая проверка — на
+		// интервал позже. Один пропуск — ещё не простой группы.
+		left += g.GetIntervalSeconds()
+		if left < -groupCheckOverdueSeconds {
+			return locale.T("Paused, group idle")
+		}
 	}
 	if left < 0 {
 		left = 0
