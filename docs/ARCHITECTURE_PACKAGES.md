@@ -326,7 +326,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `proxy_transport.go` | `ProxyTransport` seam: proxy-group operations (list, select, latency test, balancer pool) resolved **per scope** — Clash HTTP for the local core, gRPC for the daemon or a selected machine. |
 | `lxd_remote_registry.go` | Machine registry (`bin/remote-daemons.json`): `RemoteDaemon` entries (id / name / addr / fingerprint / GOOS / GOARCH), per-machine client-identity directories, add / edit / remove with directory cleanup. |
 | `lxd_remote_transport.go` | gRPC transport to a selected machine (connect / disconnect, streams, admin calls). |
-| `lxd_remote_resources.go` | `CollectDeployResources` — gathers the local rule-sets and subscription bodies a machine's config references, for Deploy to ship alongside the JSON. Widget-free, hence unit-tested. |
+| `lxd_remote_resources.go` | `CollectDeployResources` — gathers the local rule-sets a machine's config references, for Deploy to ship alongside the JSON. Widget-free, hence unit-tested. |
 | `lxd_remote_migration.go` | One-time migration of the pre-SPEC-098 singleton remote profile into the owning machine's directory; refuses (with a warning) when several machines are paired. |
 
 ### `core/uiservice`
@@ -361,28 +361,61 @@ semantics: `contract/docs/BACKUP.md`.
 | `backend.go` | `CoreBackend` — the engine seam every caller above it uses instead of touching the process manager or Clash client directly. |
 | `backend_legacy.go` | `LegacyBackend` — classic engine: spawn + supervise `sing-box run`, Clash HTTP control plane. |
 | `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — lxd engine: gRPC control plane, structured DNS, connection and tailnet streams for the profiler. Daemon platforms: `darwin \|\| (windows && !386)` (SPEC 141). |
+| `backend_daemon_openconnect.go` | OpenConnect status stream of the local daemon and answers to second-factor / SSO challenges; resubscribes with backoff, stops for good when the core is built without `with_openconnect`. |
 | `chain_probe.go` | **SPEC 110.** Shared plumbing for the layered chain probe. Lives in `core`, not in a transport: the local daemon and a remote machine ask the core over the very same RPCs, and a disagreement about which tag is sent or how the answer is read would produce different diagnoses for one chain. |
+| `core_chain_capability.go` | `CoreSupportsChain` — whether the installed core has the `chain` outbound (build tag `with_lx_chain`), read from `sing-box version`; a core without it rejects the whole config. |
 | `backend_daemon_stub.go` (+ `debugapi_wiring_daemon_stub.go`, `purge_other.go`) | Stubs for Linux and Win7 (`!darwin && (!windows \|\| 386)`) so the rest of the code compiles without the engine (this is what keeps the Win7 build clean). |
 | `daemon_manager.go` (+ `_darwin.go`, `_windows.go`) | Daemon lifecycle from the launcher's side: the command strings it hands the user (`--service=install` / `=uninstall [--purge]` / `lxd client add`), pairing, daemon passport (`GET /admin/info`), config preparation, the dialog after a core update. `_darwin.go`: launchd label and plist, bootstrap / kickstart, sudo rendering, Terminal; `_windows.go`: extension-point stubs, the engine closed (SPEC 141). Runs nothing privileged itself. |
 | `daemon_service_state.go` (+ `_darwin.go`, `_windows.go`) | **SPEC 136.** Service classifier: reads the launchd plist, checks the root-owned copy of the core and its ownership chain (`/Library` → `PrivilegedHelperTools` → the flat copy file), compares sha256 with the launcher core (cached by dev/inode/size/mtime) and with the running daemon's passport. Verdicts: not installed / unsafe / stale / process stale / ok, and core too old — the install and copy commands are gated on the launcher core version (≥ 1.14.1-lx.12, its release candidates included). Reads only, no sudo. Shared: states, version gate, sha and process verdicts, hash and version caches; `_darwin.go`: `/Library` layout, plist, the uid chain link (`Stat_t`), the cache key, launchd; `_windows.go`: stubs (the service is "not installed"). |
+| `daemon_sysproxy_darwin.go` (+ `_windows.go`) | System proxy in daemon mode: on macOS the core sets it; on Windows the launcher sets and clears the user's WinINet proxy itself, with an ownership mark in `settings.json`. |
+| `daemon_tailscale_gc.go` | `syncTailscaleState` — tailnet node directories under the local daemon: queued removals and keep-alive of this machine's node directories (disabled nodes included); `startTailscaleTouchLoop` repeats it on every daemon connect and once a day and refreshes the daemon passport. |
+| `service_recipes.go` | Daemon service maintenance recipes: status / restart / log / last-good / core replacement / pairing commands per init system, the ssh wrapper and the daemon-link error classifier. Pure functions, used for the local service and for remote machines. |
+| `tailscale_status.go` | Tailnet state of the running core from the daemon's `SubscribeTailscaleStatus` stream (one stream per process, all tailscale endpoints); tailnet commands (exit node, logout) go to the core whose devices are on screen. |
+| `tailscale_exit_save.go` | Save choice on the Network tab: writes the current exit node into `exit_node` of the node body in the profile of the shown scope (Local or a remote machine) and rebuilds; only own nodes (free servers, folder members). |
+| `taildrop.go` | Taildrop files of a tailnet node on the target core (local daemon or the selected machine): subscribe, send, download, delete, cancel. Classic cores have no gRPC and no Taildrop. |
+| `taildrop_autosave.go` | Saves received Taildrop files to `~/Downloads` on Save and automatically unless the node turns it off; the same background loop handles service files of the own core and notifies about received files. |
+| `taildrop_service.go` | Taildrop service files on this computer: settings from the node record, parsing of incoming frames of the own core, `clipboard` / `open_url` execution, sending text to a device. |
+| `taildrop_double_copy.go` | Double copy: text copied twice in a row goes as a `clipboard` service file to the device chosen in the node settings; content the OS marks as sensitive is never sent. |
+| `openconnect_status.go` | OpenConnect endpoint state of the running core from the `SubscribeOpenConnectStatus` stream and answers to second-factor / SSO challenges; gRPC paths only (local daemon, remote machine transport). |
+| `openconnect_sso_callback.go` | Temporary `127.0.0.1` listener for OpenConnect SSO in callback mode: catches the gateway redirect after the browser login and passes the URL to the core; lives while the login dialog is open. |
+| `openconnect_certfix.go` | Buttons for an OpenConnect certificate error: edit the node's `tls` in the target's state and apply it (this computer: rebuild and restart; remote machine: rebuild and deploy). |
+| `dns_cache.go` | `ClearDNSCache` — clears the DNS cache of a running core through the daemon's gRPC (own core in daemon mode or a remote machine); `DNSCacheRPCAvailable` says whether that path applies. |
 | `classic_privileged.go` (+ `_darwin.go`, `_windows.go`, `_other.go`) | **SPEC 137.** Gate of the classic privileged (TUN) start: the root-owned copy of the core must exist, pass the ownership chain and match the launcher core by sha256 (functions and hash cache of `daemon_service_state.go`); dialog texts in `_darwin.go`; otherwise a dialog with one sudo command (`lxd --service=copy`, or `--service=install` when the daemon service is installed) and Retry; a WARN after a core download when the copy falls behind. Reads only, no sudo. |
 | `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, crash/restart state machine, privileged-shell exit handling (the TUN start goes through the copy gate, SPEC 137), TUN/phantom-adapter cleanup before Start (SPEC 065). |
+| `crash_handler.go` | `decideCrashAction` — the single decision of what to do after sing-box exits (normal and privileged paths); pure logic over flags and the restart counter, side effects stay with the callers. |
+| `process_detect_darwin.go` (+ `process_detect_stub.go`) | Finds a running `sing-box run` by its full command line (`pgrep -f`), so the `sing-box lxd` daemon and `sing-box check` do not match; the stub sends other platforms to the name-based scan and finds the elevated core copy in the user session on Windows. |
+| `own_tun_names.go` | `refreshOwnTunNames` — passes the exact TUN interface names of the freshly built `config.json` to `netiface`, so a foreign system tunnel stays a valid `bind_interface` uplink. |
 | `config_service.go` (+ `_context.go`, `_subscriptions.go`) | `ConfigService`: `RunParserProcess`, `UpdateConfigFromSubscriptions` (cache-refresh pipeline), `buildContextFromState`, per-source refresh. Split from 1066 → ~538 LOC; promoting the peeled files to real `SubscriptionFetcher` / `ConfigContextBuilder` seams is still deferred. |
+| `source_identity.go` | `SourceIdentityOf` — the identification overrides of a subscription (`state.Source`) applied to its fetch request; shared by the refresh pipeline and the diagnostic Reload of the source window. |
 | `rebuild.go` | `RebuildConfigIfDirty` — **sole `config.json` writer** (ADR-070-4); validate via `sing-box check`; publishes `ConfigBuilt`; `cleanupLegacyOutboundsCache`. |
 | `rebuild_snapshot.go` | `buildSnapshotFromState` — emits the outbounds from materialized `nodes[]` without network or body parsing; `ErrNoMaterializedNodes` triggers the auto-Update. |
 | `rebuild_corereject.go` | Core rejected a node → the app disables that node, rebuilds and runs `sing-box check` again (`RunRejectLoop`, `DisableNodeNamedByCore`). |
+| `build_report_feed.go` | Turns pipeline results (parser, fetch status, sanitizer, stripped detours, graph warnings) into build report entries; shared by the real build (`rebuild.go`) and the configurator's in-memory build (`ui/configurator/business`). |
 | `auto_update.go` | SPEC 052 per-source event-driven auto-update: heartbeat loop, retry timers, subscribes `VpnStateChanged`. |
+| `srs_refresh.go` | Refresh of local rule-sets (`.srs`): the hourly loop of `auto_update.go` re-downloads files whose period expired, build and core start download only missing files; freshness is the file's modification time. |
+| `machine_auto_deploy.go` | Auto-update of remote machines' subscriptions and auto-deploy when only the nodes changed: runs after the local sweep for machines with `AutoDeploySubscriptions`; `AutoDeployMachine` serves the Debug API run. |
 | `log_level.go` | Headless log-level apply (Load→mutate→Save). |
 | `elevation.go` | **SPEC 139.** Windows elevation on demand: TUN gate in `ProcessService.Start` and its dialog (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (`flag.Visit` args + `-handoff`, `platform.RunElevated`, then `GracefulExit`), `SwitchToProxyMode`, Kill of an elevated core without rights, `setLocalStateVars` (shared with `log_level.go`), the INFO line of skipped admin-only cleanups. |
 | `autostart.go` | **SPEC 139 §8.** Start with Windows: state for Settings, `SetAutostart`, `AutostartCLI` (`-autostart=on|off`), removal in Remove all data / `-purge-data` only when the value points to this exe. |
+| `paths_info.go` | `PathsInfo` — the layout paths block for Settings → Storage, Copy paths and `GET /debug/paths`; `PathsInfoFor` builds it before the controller exists (`-paths` flag). |
+| `storage_switch.go` | The Portable switch in Settings → Storage: availability per platform and layout, the switch target, leftovers, `SwitchPortable` and the restart into the new layout. |
+| `purge.go` (+ `purge_daemon.go`) | Remove all data: the plan and its execution for Settings → Storage and the `-purge-data` flag; network cleanup; the daemon uninstall hint when the service is installed. |
 | `core_downloader.go` / `core_version.go` | sing-box download + version (pinned via `constants.RequiredCoreVersion`); launcher self-update check. |
+| `core_build.go` | Fork core versions (`X.Y.Z-lx.N[-rcM]`) and their comparison (`CompareCoreVersion`); no build tag, used by the local service classifier and by remote machine maintenance. |
+| `core_capabilities.go` | Facts about the installed core binary for the node gate of the build: build tags from `sing-box version`, the cronet library, core fitness for the running macOS. |
+| `core_download_target.go` | Core for a remote machine's platform: downloads the fork release archive for its GOOS/GOARCH, checks sha256 against `SHA256SUMS`, unpacks the binary to `~/Downloads`; the launcher's own core is not touched. |
+| `version_marks.go` | `CheckVersionMarks` — the launcher and core versions seen last time (marks in `settings.json`) and the change events raised from them. |
 | `wintun_downloader.go` | wintun.dll download (Windows). |
-| `template_migration.go` | `InvalidateTemplateIfStale` — drop local template on launcher upgrade. |
+| `warp_probe.go` | `ProbeWARPCandidate` — checks a quick-start WARP candidate while the VPN is off: a temporary core without TUN and inbounds, only the candidate node and the Clash API on a free loopback port, a URL test, then the core stops and its directory is removed. |
+| `template_migration.go` | `RefreshTemplateIfStale` — brings the wizard template up to the one pinned for this launcher version when the `LastTemplateLauncherVersion` mark is older; the stale file stays in place until the new one is fetched; skipped for dev builds. |
 | `tray_menu.go` | System-tray menu construction. |
 | `network_utils.go` | Shared HTTP client + network-error classification + URL redaction. |
 | `error_handler.go` | Unified error-to-UI surface. |
 | `debugapi_wiring.go` | Wire the Debug API `ControllerFacade` to `AppController`. |
-| `main.go` | Entry point: `NewAppController`, template-stale check, locale load, UI init, power-resume registration. |
+| `debugapi_wiring_daemon.go` | `debugAPIDaemonWiring` — adapts `AppController` to `debugapi.DaemonFacade`; nil on platforms without the daemon engine, so the `/daemon/*` group is not registered. |
+| `debugapi_ui.go` | `fyneUIInspector` — `debugapi.UIInspector` over the running Fyne app: widget tree snapshot, minimum-size tree, overlays; every canvas access goes through `fyne.DoAndWait`. |
+| `ui_watchdog.go` | `StartUIWatchdog` — pings the Fyne main loop and writes a full goroutine dump to `<LogDir>/ui-freeze-*.txt` when it stops answering. |
+| `tls_roots_darwin.go` (+ `tls_roots_other.go`) | macOS 11 compatibility: a custom root pool for TLS, because Go's darwin verifier calls an API that exists only on macOS 12+; no-op elsewhere. |
 
 ---
 
@@ -486,6 +519,14 @@ semantics: `contract/docs/BACKUP.md`.
 
 ## L6 — ui-views (tabs / dialogs / root)
 
+### `main` (repository root)
+
+**Responsibility:** the program entry point; lives in the repository root, not in `core`.
+
+| File | Purpose |
+|------|---------|
+| `main.go` | Entry point: CLI flags answered before the controller (`-paths`, `-purge-data`, `-autostart`, `-gl-probe`), `core.NewAppController`, settings and locale load, first-run and hidden-data notices, `ui.NewApp`, UI watchdog, power-resume callback. |
+
 ### `ui` (root tabs + main views)
 
 **Responsibility:** Root tab strip + main tabs (Core dashboard, Clash API, diagnostics, settings, help) + remote Clash API resolver + traffic bootstrap.
@@ -506,7 +547,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `command_row.go` (+ `_darwin.go`) | The row that hands a privileged command to the user — copy / open in Terminal, no privileged execution of its own. |
 | `machine_profiler.go` | Per-machine Traffic Profiler instance + window (SPEC 099); one per machine, dies with its channel. |
 | `machine_host_window.go` / `machine_host_format.go` | Host-telemetry window (CPU, load, memory, temperature, FDs, disks, interfaces) with fixed-width table formatting. |
-| `machine_resources_window.go` | The machine's resource store (rule-sets, subscription bodies). |
+| `machine_resources_window.go` | The machine's resource store (rule-sets). |
 | `servers_node_subtitle.go` / `servers_node_info.go` / `servers_row_layout.go` | SPEC 095 node subtitle, info window and row layout. |
 | `diagnostics_tab.go` | STUN/DNS tests, sing-box panic kill, settings persistence. |
 | `settings_tab.go` / `settings_window.go` | Settings UI (language, log level, …) in standalone window. |

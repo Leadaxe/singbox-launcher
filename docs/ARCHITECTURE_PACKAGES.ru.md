@@ -328,7 +328,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `proxy_transport.go` | Шов `ProxyTransport`: операции с группами прокси (список, выбор, тест задержки, пул балансировщика) резолвятся **по области** — Clash HTTP для локального ядра, gRPC для демона или выбранной машины. |
 | `lxd_remote_registry.go` | Реестр машин (`bin/remote-daemons.json`): записи `RemoteDaemon` (id / имя / адрес / отпечаток / GOOS / GOARCH), каталоги клиентской идентичности на машину, добавление/правка/удаление с чисткой директорий. |
 | `lxd_remote_transport.go` | gRPC-транспорт к выбранной машине (подключение/отключение, стримы, admin-вызовы). |
-| `lxd_remote_resources.go` | `CollectDeployResources` — собирает локальные rule-set'ы и тела подписок, на которые ссылается конфиг машины, чтобы Deploy отправил их вместе с конфигом. Без виджетов, поэтому покрыт юнит-тестами. |
+| `lxd_remote_resources.go` | `CollectDeployResources` — собирает локальные rule-set'ы, на которые ссылается конфиг машины, чтобы Deploy отправил их вместе с конфигом. Без виджетов, поэтому покрыт юнит-тестами. |
 | `lxd_remote_migration.go` | Одноразовая миграция singleton-профиля до SPEC 098 в директорию машины-владельца; при нескольких сопряжённых машинах отказывается работать с предупреждением. |
 
 ### `core/uiservice`
@@ -363,28 +363,61 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `backend.go` | `CoreBackend` — шов движка, которым пользуются все вызывающие сверху вместо прямого обращения к процесс-менеджеру или Clash-клиенту. |
 | `backend_legacy.go` | `LegacyBackend` — классический движок: спавн и супервизия `sing-box run`, управляющая плоскость Clash HTTP. |
 | `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — движок lxd: управляющая плоскость gRPC, структурные стримы DNS, соединений и tailnet для профайлера. Daemon-платформы: `darwin \|\| (windows && !386)` (SPEC 141). |
+| `backend_daemon_openconnect.go` | Стрим статуса OpenConnect локального демона и ответы на челленджи второго фактора / SSO; переподписка с бэкоффом, остановка насовсем, если ядро собрано без `with_openconnect`. |
 | `chain_probe.go` | **SPEC 110.** Общее для послойной пробы цепочки. Живёт в `core`, а не в одном из транспортов: локальный демон и удалённая машина спрашивают ядро одними и теми же RPC, и расхождение в том, какой тег отправлен или как истолкован ответ, дало бы разные диагнозы на одной и той же цепочке. |
+| `core_chain_capability.go` | `CoreSupportsChain` — есть ли у установленного ядра outbound `chain` (тег сборки `with_lx_chain`), по выводу `sing-box version`; ядро без него отвергает весь конфиг. |
 | `backend_daemon_stub.go` (+ `debugapi_wiring_daemon_stub.go`, `purge_other.go`) | Заглушки для Linux и Win7 (`!darwin && (!windows \|\| 386)`), чтобы остальной код компилировался без движка (именно они держат сборку под Win7 чистой). |
 | `daemon_manager.go` (+ `_darwin.go`, `_windows.go`) | Жизненный цикл демона со стороны лаунчера: строки команд, которые он отдаёт пользователю (`--service=install` / `=uninstall [--purge]` / `lxd client add`), сопряжение, паспорт демона (`GET /admin/info`), подготовка конфига, диалог после обновления ядра. `_darwin.go`: метка и plist launchd, bootstrap / kickstart, рендер sudo, Terminal; `_windows.go`: заглушки точек расширения, движок закрыт (SPEC 141). Сам ничего привилегированного не запускает. |
 | `daemon_service_state.go` (+ `_darwin.go`, `_windows.go`) | **SPEC 136.** Классификатор службы: читает plist launchd, проверяет root-owned копию ядра и цепочку владения (`/Library` → `PrivilegedHelperTools` → плоский файл копии), сверяет sha256 с ядром лаунчера (кэш по dev/inode/size/mtime) и с паспортом работающего демона. Вердикты: не установлена / небезопасна / устарела / процесс устарел / в порядке и «ядро лаунчера ниже lx.12» — команды install и copy гейтятся версией ядра лаунчера (≥ 1.14.1-lx.12, включая его rc). Только чтение, без sudo. Общее: состояния, гейт версий, вердикты sha и процесса, кэши хэшей и версий; `_darwin.go`: раскладка `/Library`, plist, звено цепочки по uid (`Stat_t`), ключ кэша, launchd; `_windows.go`: заглушки (служба «не установлена»). |
+| `daemon_sysproxy_darwin.go` (+ `_windows.go`) | Системный прокси в daemon-режиме: на macOS его ставит ядро; на Windows лаунчер сам ставит и снимает WinINet-прокси пользователя с меткой владения в `settings.json`. |
+| `daemon_tailscale_gc.go` | `syncTailscaleState` — каталоги узлов tailnet под локальным демоном: удаления из очереди и продление каталогов узлов этой машины, включая выключенные; `startTailscaleTouchLoop` повторяет это при каждом подключении к демону и раз в сутки и освежает паспорт демона. |
+| `service_recipes.go` | Рецепты обслуживания службы демона: команды status / restart / лог / last-good / замена ядра / сопряжение под init-систему, ssh-обёртка и классификатор ошибки связи с демоном. Чистые функции; нужны и локальной службе, и удалённым машинам. |
+| `tailscale_status.go` | Состояние tailnet у работающего ядра из стрима демона `SubscribeTailscaleStatus` (один стрим на процесс, все tailscale-endpoint'ы); команды tailnet (exit node, logout) уходят в то ядро, чьи устройства на экране. |
+| `tailscale_exit_save.go` | Save choice на вкладке Network: пишет действующий exit node в `exit_node` тела узла в профиле показанной области (Local или удалённая машина) и пересобирает конфиг; только свои узлы (свободные серверы, члены папок). |
+| `taildrop.go` | Файлы Taildrop узла tailnet у ядра цели (локальный демон или выбранная машина): подписка, отправка, скачивание, удаление, отмена. У classic-ядра нет gRPC и нет Taildrop. |
+| `taildrop_autosave.go` | Сохраняет принятые файлы Taildrop в `~/Downloads` по Save и автоматически, если узел это не выключил; тот же фоновый поток разбирает служебные файлы своего ядра и уведомляет о принятых. |
+| `taildrop_service.go` | Служебные файлы Taildrop на этом компьютере: настройки из записи узла, разбор кадра входящих своего ядра, выполнение `clipboard` / `open_url`, отправка текста устройству. |
+| `taildrop_double_copy.go` | Двойное копирование: текст, скопированный дважды подряд, уходит служебным файлом `clipboard` на устройство из настроек узла; содержимое, помеченное ОС как чувствительное, не отправляется никогда. |
+| `openconnect_status.go` | Состояние endpoint'ов OpenConnect у работающего ядра из стрима `SubscribeOpenConnectStatus` и ответы на челленджи второго фактора / SSO; только gRPC-пути (локальный демон, транспорт удалённой машины). |
+| `openconnect_sso_callback.go` | Временный слушатель на `127.0.0.1` для SSO OpenConnect в callback-режиме: ловит редирект шлюза после входа в браузере и передаёт URL ядру; живёт, пока открыт диалог входа. |
+| `openconnect_certfix.go` | Кнопки для ошибки сертификата OpenConnect: правка `tls` узла в состоянии цели и применение (этот компьютер — пересборка и перезапуск; удалённая машина — пересборка и деплой). |
+| `dns_cache.go` | `ClearDNSCache` — очистка кэша DNS работающего ядра через gRPC демона (своё ядро в daemon-режиме или удалённая машина); `DNSCacheRPCAvailable` говорит, подходит ли этот путь. |
 | `classic_privileged.go` (+ `_darwin.go`, `_windows.go`, `_other.go`) | **SPEC 137.** Гейт привилегированного старта classic (TUN): root-owned копия ядра есть, проходит цепочку владения и совпадает с ядром лаунчера по sha256 (функции и кэш хэшей `daemon_service_state.go`); тексты диалога — в `_darwin.go`; иначе — диалог с одной sudo-командой (`lxd --service=copy`, при установленной службе — `--service=install`) и Retry; WARN после скачивания ядра, если копия отстала. Только чтение, без sudo. |
 | `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, машина состояний crash/restart, обработка выхода привилегированного шелла (старт TUN — через гейт копии, SPEC 137), чистка TUN и фантомных адаптеров перед стартом (SPEC 065). |
+| `crash_handler.go` | `decideCrashAction` — единое решение, что делать после завершения sing-box (обычный и privileged пути); чистая логика по флагам и счётчику перезапусков, побочные эффекты остаются у вызывающих. |
+| `process_detect_darwin.go` (+ `process_detect_stub.go`) | Ищет запущенный `sing-box run` по полной командной строке (`pgrep -f`), поэтому демон `sing-box lxd` и `sing-box check` не совпадают; заглушка уводит остальные платформы на скан по имени и на Windows находит повышенную копию ядра в сессии пользователя. |
+| `own_tun_names.go` | `refreshOwnTunNames` — передаёт в `netiface` точные имена TUN-интерфейсов из свежесобранного `config.json`, чтобы чужой системный туннель оставался законным аплинком для `bind_interface`. |
 | `config_service.go` (+ `_context.go`, `_subscriptions.go`) | `ConfigService`: `RunParserProcess`, `UpdateConfigFromSubscriptions` (пайплайн обновления кеша), `buildContextFromState`, обновление по источникам. Разбит с 1066 до ~538 строк; поднятие отпочковавшихся файлов до настоящих швов `SubscriptionFetcher` / `ConfigContextBuilder` пока отложено. |
+| `source_identity.go` | `SourceIdentityOf` — переопределения идентификации подписки (`state.Source`) в её запросе fetch; общий для конвейера обновления и диагностического Reload в окне источника. |
 | `rebuild.go` | `RebuildConfigIfDirty` — **единственный писатель `config.json`** (ADR-070-4); валидация через `sing-box check`; публикует `ConfigBuilt`; `cleanupLegacyOutboundsCache`. |
 | `rebuild_snapshot.go` | `buildSnapshotFromState` — эмиссия outbound'ов из материализованных `nodes[]` без сети и без разбора тел; `ErrNoMaterializedNodes` запускает авто-Update. |
 | `rebuild_corereject.go` | Ядро отвергло узел → приложение выключает этот узел, пересобирает и снова зовёт `sing-box check` (`RunRejectLoop`, `DisableNodeNamedByCore`). |
+| `build_report_feed.go` | Переводит итоги конвейера (парсер, статус загрузки, санитайзер, срезанные detour'ы, предупреждения графа) в записи отчёта сборки; общий для боевой сборки (`rebuild.go`) и сборки в памяти конфигуратора (`ui/configurator/business`). |
 | `auto_update.go` | Событийное авто-обновление по источникам (SPEC 052): цикл heartbeat, таймеры повторов, подписка на `VpnStateChanged`. |
+| `srs_refresh.go` | Обновление локальных наборов правил (`.srs`): часовой цикл `auto_update.go` перекачивает файлы с истёкшим периодом, сборка и старт ядра докачивают только отсутствующие; свежесть — время изменения файла. |
+| `machine_auto_deploy.go` | Автообновление подписок удалённых машин и автодеплой, когда изменились только узлы: идёт после локального обхода по машинам с `AutoDeploySubscriptions`; `AutoDeployMachine` обслуживает запуск через Debug API. |
 | `log_level.go` | Headless-применение уровня логов (Load→мутация→Save). |
 | `elevation.go` | **SPEC 139.** Права по требованию на Windows: гейт TUN в `ProcessService.Start` и его диалог (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (аргументы из `flag.Visit` + `-handoff`, `platform.RunElevated`, затем `GracefulExit`), `SwitchToProxyMode`, Kill ядра повышенного экземпляра без прав, `setLocalStateVars` (общий с `log_level.go`), строка INFO о пропущенных без прав очистках. |
 | `autostart.go` | **SPEC 139 §8.** Автозапуск с Windows: состояние для Settings, `SetAutostart`, `AutostartCLI` (`-autostart=on|off`), удаление в Remove all data / `-purge-data` — только если значение указывает на этот exe. |
+| `paths_info.go` | `PathsInfo` — блок путей раскладки для Settings → Storage, Copy paths и `GET /debug/paths`; `PathsInfoFor` собирает его до контроллера (флаг `-paths`). |
+| `storage_switch.go` | Переключатель Portable в Settings → Storage: доступность по платформе и раскладке, цель переключения, остатки, `SwitchPortable` и перезапуск в новой раскладке. |
+| `purge.go` (+ `purge_daemon.go`) | Удаление всех данных: план и выполнение для Settings → Storage и флага `-purge-data`; очистка сети; подсказка удалить службу демона, если она установлена. |
 | `core_downloader.go` / `core_version.go` | Загрузка sing-box и версия (пин через `constants.RequiredCoreVersion`); проверка самообновления лаунчера. |
+| `core_build.go` | Версии ядра форка (`X.Y.Z-lx.N[-rcM]`) и их сравнение (`CompareCoreVersion`); без build-тега, нужен классификатору локальной службы и обслуживанию удалённых машин. |
+| `core_capabilities.go` | Факты об установленном бинаре ядра для узлового гейта сборки: теги сборки из `sing-box version`, библиотека cronet, пригодность ядра для текущей macOS. |
+| `core_download_target.go` | Ядро под платформу удалённой машины: скачивает архив релиза форка под её GOOS/GOARCH, сверяет sha256 с `SHA256SUMS`, распаковывает бинарь в `~/Downloads`; своё ядро лаунчера не трогается. |
+| `version_marks.go` | `CheckVersionMarks` — версии лаунчера и ядра, виденные в прошлый раз (отметки в `settings.json`), и события смены по ним. |
 | `wintun_downloader.go` | Загрузка wintun.dll (Windows). |
-| `template_migration.go` | `InvalidateTemplateIfStale` — удаление локального шаблона при апгрейде лаунчера. |
+| `warp_probe.go` | `ProbeWARPCandidate` — проверка WARP-кандидата быстрого старта при выключенном VPN: временное ядро без TUN и входящих, только узел кандидата и Clash API на свободном порту loopback, URL-тест, затем ядро гасится, каталог удаляется. |
+| `template_migration.go` | `RefreshTemplateIfStale` — подтягивает шаблон визарда до закреплённого за этой версией лаунчера, когда отметка `LastTemplateLauncherVersion` старее; устаревший файл остаётся на месте, пока не скачан новый; для dev-сборок пропускается. |
 | `tray_menu.go` | Построение меню в системном трее. |
 | `network_utils.go` | Общий HTTP-клиент, классификация сетевых ошибок и редакция URL. |
 | `error_handler.go` | Единая точка вывода ошибок в UI. |
 | `debugapi_wiring.go` | Разводка `ControllerFacade` для Debug API к `AppController`. |
-| `main.go` | Точка входа: `NewAppController`, проверка устаревания шаблона, загрузка локали, инициализация UI, регистрация power-resume. |
+| `debugapi_wiring_daemon.go` | `debugAPIDaemonWiring` — адаптер `AppController` к `debugapi.DaemonFacade`; nil на платформах без daemon-движка, тогда группа `/daemon/*` не регистрируется. |
+| `debugapi_ui.go` | `fyneUIInspector` — `debugapi.UIInspector` поверх работающего приложения Fyne: снимок дерева виджетов, дерево минимальных размеров, оверлеи; любое обращение к канвасу — через `fyne.DoAndWait`. |
+| `ui_watchdog.go` | `StartUIWatchdog` — пингует главный цикл Fyne и пишет полный дамп горутин в `<LogDir>/ui-freeze-*.txt`, когда цикл перестаёт отвечать. |
+| `tls_roots_darwin.go` (+ `tls_roots_other.go`) | Совместимость с macOS 11: свой пул корневых сертификатов для TLS, потому что верификатор Go на darwin зовёт API, которого нет до macOS 12; на других платформах ничего не делает. |
 
 ---
 
@@ -488,6 +521,14 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 ## L6 — ui-views (вкладки / диалоги / корень)
 
+### `main` (корень репозитория)
+
+**Ответственность:** точка входа программы; лежит в корне репозитория, не в `core`.
+
+| Файл | Назначение |
+|------|---------|
+| `main.go` | Точка входа: флаги командной строки, на которые ответ даётся до контроллера (`-paths`, `-purge-data`, `-autostart`, `-gl-probe`), `core.NewAppController`, загрузка настроек и локали, уведомления первого запуска и найденных данных, `ui.NewApp`, сторож UI, колбэк power-resume. |
+
 ### `ui` (корневые вкладки и основные представления)
 
 **Ответственность:** корневая полоса вкладок и главные вкладки (Локально, Удалённые, диагностика, настройки, справка), резолвер удалённого Clash API и bootstrap профайлера трафика.
@@ -508,7 +549,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `command_row.go` (+ `_darwin.go`) | Строка, отдающая привилегированную команду пользователю — копировать или открыть в Терминале, без собственного привилегированного запуска. |
 | `machine_profiler.go` | Экземпляр профайлера трафика и окно на машину (SPEC 099); по одному на машину, гаснет вместе с каналом. |
 | `machine_host_window.go` / `machine_host_format.go` | Окно телеметрии хоста (CPU, load, память, температура, файловые дескрипторы, диски, интерфейсы) с табличным форматированием фиксированной ширины. |
-| `machine_resources_window.go` | Ресурсное хранилище машины (rule-set'ы, тела подписок). |
+| `machine_resources_window.go` | Ресурсное хранилище машины (rule-set'ы). |
 | `servers_node_subtitle.go` / `servers_node_info.go` / `servers_row_layout.go` | Подзаголовок узла, окно информации и раскладка строки (SPEC 095). |
 | `diagnostics_tab.go` | Тесты STUN/DNS, аварийное завершение sing-box, сохранение настроек. |
 | `settings_tab.go` / `settings_window.go` | UI настроек (язык, уровень логов, …) в отдельном окне. |

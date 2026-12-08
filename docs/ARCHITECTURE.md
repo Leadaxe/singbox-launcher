@@ -271,55 +271,63 @@ including while recording.
 
 ## 5. State model
 
-### 5.1 Current reality: canonical-v6 + legacy projection (dual-state)
+### 5.1 Current state model: canonical v10 + Load-only legacy view
 
-`core/state.State` currently carries **two parallel views** of the same data:
+`core/state.State` (`state.go`) holds the canonical data and a set of legacy fields.
 
-- **Canonical fields:** `Sources[]` (subscriptions, servers, folders with their
-  materialized `nodes[]`), `Directions[]`, `Rules[]` (kind = preset / inline / srs),
-  `Vars`, `DNS` (`servers[]` / `rules[]` with a kind discriminator) and `WarpAccounts`.
-  This is what `Save` writes to disk (`meta.version = 10`, `schema.name = sources_v10`).
-- **Legacy view:** `ParserConfig` (proxies), `CustomRules`, `DNSOptions`,
-  `SelectableRuleStates`. These mirror the canonical data for backward-compat UI
-  paths that still read the legacy shape.
+- **Canonical fields:** `Sources[]` (a union by `kind`: server / chain / auto /
+  folder / subscription, with materialized `nodes[]`; types in `sources_v7.go`),
+  `Directions[]`, `Rules[]` (kind = preset / inline / srs), `Vars`, `DNS`
+  (`servers[]` / `rules[]` with a kind discriminator), `WarpAccounts` and the meta
+  fields. They are the only source of truth.
+- **Save** (`save.go`) serializes only the canonical fields through `marshalDisk`:
+  `meta.version = 10`, `meta.schema.name = sources_v10`. Save reads no legacy field;
+  there is no reverse sync from a legacy view into the canonical fields. Every
+  mutation goes to the canonical fields.
+- **Load** (`load_router.go`) reads the schema version once (`sniffSchema`) and
+  routes the file. v8 and newer go to `parseV8` (`disk_v8.go`;
+  `disk_v8_flat_identity.go` lifts flat subscription identity keys into the
+  source). v7 goes through `migrateV7DocToV8` and then `parseV8`. v2–v6 go through
+  the legacy parsers (`load_v6.go`, `load_v5.go`, `load_v2_v3_v4.go`) and the
+  migrations to the current shape. Before Load migrates a v2–v6 or v7 file it writes
+  a copy next to it (`<path>.v6.bak`, `<path>.v7.bak`). Every parser ends with
+  `syncLegacyFromCanonical` (`sync_to_legacy.go`) and `normalizeNilSlices`
+  (`load_normalize.go`).
+- **`ParserConfig`** is a read-only projection built once on Load:
+  `syncLegacyFromCanonical` converts `Sources[i]` into `ParserConfig.Proxies[i]`
+  one to one and copies `Directions` into `ParserConfig.Outbounds`. Build paths that
+  re-read the state from disk use it (`loadParserConfigForUpdate` in
+  `core/config_service.go`, `core/rebuild_snapshot.go`). After an in-memory mutation
+  of `Sources` the projection of the same instance is stale, so mutating code does
+  not read it.
+- **Legacy rule and DNS fields.** `CustomRules` is derived from `Rules` on Load
+  (`legacyCustomRulesFromV6`, `RebuildLegacyRuleView` in `load_v6.go`); outside
+  `core/state` only counters read it (`main.go`, `ui/core_dashboard_tab.go`).
+  `DNSOptions`, `SelectableRuleStates` and `RulesLibraryMerged` are filled only when
+  a v2–v5 file is parsed. For such a file `deriveV6FromLegacy` (`load_v5.go`) fills
+  empty `Rules`/`DNS` from `CustomRules`/`DNSOptions`, so the next Save keeps the
+  user's rules and DNS.
+- **Schema gate** (`schema_gate.go`). `SchemaVersionOfFile` / `SchemaVersionOfBytes`
+  read the schema major without Load. The Debug API paths that copy a state between
+  machines or patch a remote machine's rules and DNS refuse a file whose major is
+  newer than `SchemaMajor` (`SchemaMismatchError`); a file of an older major goes
+  through the migration.
 
-The two views are kept in sync by **adapters**:
+### 5.2 Remaining legacy fields (ADR-070-2)
 
-- On **Save**: nothing. `Save` (`save.go`) serializes only the canonical fields;
-  `ParserConfig` is never read back, so every mutation goes to the canonical fields.
-- On **Load**: `syncLegacyFromCanonical` (`sync_to_legacy.go`) fills the read-only
-  `ParserConfig` projection from `Sources`/`Directions`; `legacyCustomRulesFromV6`
-  (in `load_v6.go`) derives `CustomRules` from `Rules`.
-- For headless `Load → mutate → Save` paths (auto-update, log-level, config_service),
-  `deriveV6FromLegacy` (in `load_v5.go` / `load_v2_v3_v4.go`) backfills empty
-  canonical `Rules`/`DNS` from the legacy view — the **"BUG1" workaround**.
+The write path has one shape. The dual state remains only in memory: `State` still
+carries `ParserConfig`, `CustomRules`, `DNSOptions`, `SelectableRuleStates` and
+`RulesLibraryMerged` (layering violation **V4** above).
 
-**The dual-state problem.** Because both views are stored and runtime-backfilled,
-headless paths that mutate one view without re-emitting from the configurator can
-diverge from the UI. `deriveV6FromLegacy` and `legacyCustomRulesFromV6` exist purely
-to paper over having two sources of truth. (This is layering-violation **V4** above.)
+The target of ADR-070-2:
 
-### 5.2 Designed target (ADR-070-2) — not yet implemented
+- the legacy views become projections computed by their readers, not fields of
+  `State`;
+- the conversion from legacy fields stays only as a migration step for v2–v5 files;
+- `deriveV6FromLegacy`, `legacyCustomRulesFromV6` and the legacy fields are removed.
 
-`core/state.State` stores **only** canonical `Rules`/`DNS`/`Connections`. Legacy
-`CustomRules`/`DNSOptions`/`ParserConfig.Proxies` become **on-demand projections**
-computed in the UI/business layer (e.g. a `wizardmodels` helper), not fields on
-`State` and not runtime-backfilled. The bidirectional adapter survives **only** as a
-read-time migration shim for old (v2–v5) disk files. Once the UI Rules/DNS tabs read
-canonical fields directly, `deriveV6FromLegacy`, `legacyCustomRulesFromV6`, and
-`State.CustomRules`/`DNSOptions`/`SelectableRuleStates` can be deleted.
-
-> **Accurate status:** dual-state is **still present**. The schema *write path* is
-> already single (canonical v6 only, since SPEC 060 removed dual-write); what remains
-> is removing the in-memory legacy fields and runtime backfill. Deferred to SPEC 070
-> P6 (see §10) because it requires migrating the UI Rules/DNS/source tabs and
-> verifying every headless callsite under the GUI runtime.
->
-> **Reversion note:** the elimination was actually landed once (commit `43a5f11`,
-> canonical v6 as the sole stored truth) and then **reverted** (`a58a176`) after a
-> GUI round-trip test surfaced a DNS-save regression. The approach is sound but
-> re-landing requires supervised GUI save/load verification of the Rules/DNS/source
-> tabs — hence it remains deferred and documented rather than in-flight.
+The work is deferred to SPEC 070 P6 (see §10): it needs a GUI check of save and load
+on the Rules, DNS and source tabs.
 
 ### 5.3 On-disk schema migration
 
@@ -1070,14 +1078,14 @@ implemented** · **Planned (deferred)**.
 - **Status:** **Partially implemented.** Layers are documented and largely honored;
   the CI import-graph check is **planned**; violation V2 remains open (V1 is fixed, see §3).
 
-### ADR-070-2 — Canonical v6 state is the single source of truth; legacy views are derived projections
-- **Decision:** `State` stores only canonical `Rules`/`DNS`/`Connections`. Legacy
+### ADR-070-2 — Canonical state is the single source of truth; legacy views are derived projections
+- **Decision:** `State` stores only canonical `Sources`/`Directions`/`Rules`/`DNS`. Legacy
   `CustomRules`/`DNSOptions`/`ParserConfig` are computed on-demand in the UI/business
   layer, not stored or runtime-backfilled. The adapter survives solely as a read-time
   migration shim for v2–v5 disk files.
 - **Rationale:** Eliminates the BUG1 dual-state problem where headless
   `Load → mutate → Save` paths diverge from the UI.
-- **Status:** **Planned (deferred).** Write path is already single-canonical (v6),
+- **Status:** **Planned (deferred).** Write path is already single-canonical (v10),
   but the in-memory legacy fields and `deriveV6FromLegacy`/`legacyCustomRulesFromV6`
   backfill are still present (SPEC 070 P6).
 
@@ -1205,7 +1213,7 @@ above did not.
 | Target | ADR | Why deferred |
 |--------|-----|--------------|
 | **Controller field/lock extraction** — split `controller.go` into `ProcessLifecycleManager` + `CacheManager` + thin `AppController`; unify `Monitor` + `onPrivilegedScriptExited` via one `CrashHandler`. (The `GetController` fallback deletion, the other half of this ADR, is **done**.) | ADR-070-7 | **High concurrency risk.** Re-partitioning four independent mutexes (`CmdMutex`, `RunningState`, `SubscriptionMu`, parser/version locks) under concurrent Update+Start can introduce deadlocks/races that unit tests won't catch — needs GUI runtime verification of the crash/restart and connect/disconnect paths. |
-| **Dual-state elimination** — make canonical `Rules`/`DNS`/`Connections` the sole stored truth; delete `deriveV6FromLegacy`, `legacyCustomRulesFromV6`, `State.CustomRules`/`DNSOptions`/`SelectableRuleStates`; migrate UI Rules/DNS/source tabs to canonical fields. | ADR-070-2 | **Needs GUI runtime verification.** Every headless `Load → mutate → Save` callsite and every UI tab that reads the legacy view must be migrated and re-verified against real state files (v5 upgrades + native v6). |
+| **Dual-state elimination** — make canonical `Sources`/`Directions`/`Rules`/`DNS` the sole stored truth; delete `deriveV6FromLegacy`, `legacyCustomRulesFromV6`, `State.CustomRules`/`DNSOptions`/`SelectableRuleStates`; migrate UI Rules/DNS/source tabs to canonical fields. | ADR-070-2 | **Needs GUI runtime verification.** Every headless `Load → mutate → Save` callsite and every UI tab that reads the legacy view must be migrated and re-verified against real state files (v2–v6 upgrades + native v10). |
 | **Full callback → event retirement** — wire `ConfigBuilt`/`StateChanged` subscriptions in the Core dashboard; retire `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc`; make `VpnStateChanged` single-mechanism. | ADR-070-3 | **Needs GUI runtime verification.** UI status refresh is timing-sensitive (`fyne.Do` dispatch, dirty-marker styling); swapping the delivery mechanism must be observed live. Publishers are already in place so this is low-code-risk but high-verification-cost. |
 | **`JSONBuilder` full adoption** — migrate every protocol field generator in `GenerateNodeJSON` / selector generation onto `JSONBuilder` (insertion-order-safe), behind golden tests. | ADR-070-5 | **Partially done.** The builder exists and is used; finishing the migration is incremental and golden-test-guarded, but not blocking. |
 | ~~**Transport/TLS unification** — merge `uriTransportFromQuery` + `xrayTransportFromStreamSettings` into one `TransportSpec` builder, and the three TLS builders into one `TLSSpec` builder.~~ | ADR-070-6 | **No longer deferred — removed by SPEC 133.** Both hand-written paths are gone: the URI input and the Xray input are led by the same registry table through `core/config/linkmap`, so there is nothing left to merge. The round-trip risk the row describes is now covered by two runners — a byte-for-byte snapshot of the link and `parse(emit(body)) == body` over the whole corpus. |

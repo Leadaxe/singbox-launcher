@@ -43,7 +43,9 @@ model.TemplateData (immutable for session)
      │                                                       │
      │   core/state.Load(path)                               │
      │     probe meta.version                                │
-     │     parseV6 / parseV5 / parseLegacyAndMigrate         │
+     │     parseV8 / migrateV7DocToV8 → parseV8              │
+     │     parseV6Legacy / parseV5Legacy /                   │
+     │       parseLegacyAndMigrate                           │
      │     legacyDevDNSToOptions (if dev-shape `dns.{...}`)  │
      │     MigrateOutboundsToReferencedShape(state, tpl)    │  ◄── SPEC 058 one-shot
      │       walk outbounds with empty Ref:                  │      empty Ref + tag in template
@@ -51,7 +53,7 @@ model.TemplateData (immutable for session)
      │           → Ref="#TEMPLATE#", diff→USER patch,        │      stripped to {tag, ref, updates}
      │             strip body fields                         │      idempotent on re-load
      │         else keep direct (ref="", body inline)        │
-     │   → state.State {Connections, Rules, DNS, Vars}        │
+     │   → State {Sources, Directions, Rules, DNS, Vars}     │
      │                                                       │
      │   presenter.LoadState(stateFile)                      │
      │     restoreParserConfig (legacy view)                 │

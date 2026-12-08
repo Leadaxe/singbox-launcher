@@ -324,8 +324,8 @@ bin/
 │           ├── state.json          — its wizard state
 │           ├── config.json         — its built config
 │           ├── srs/*.srs           — its rule-sets
-│           └── subscriptions/*.raw — its subscription bodies
-├── subscriptions/<id>.raw          — local subscription raw cache
+│           └── subscriptions/*.raw — retired body cache, read only by the v6 → v7 migration
+├── subscriptions/<id>.raw          — retired body cache, read only by the v6 → v7 migration
 └── rule-sets/*.srs                 — local SRS
 ```
 
@@ -338,8 +338,8 @@ are left untouched and a warning is logged, because ownership cannot be determin
 ### 4.4 Deploy
 
 Deploy ships more than JSON. Before sending, the resources the config references are
-collected — local rule-sets (`route.rule_set` entries of `type: local`) and
-subscription bodies — and travel into the machine's resource store together with the
+collected — local rule-sets (`route.rule_set` entries of `type: local` whose path
+points into `/resources/`) — and travel into the machine's resource store together with the
 config (`services.CollectDeployResources`).
 
 The config is adapted for the daemon before it is sent: relative paths the core
@@ -373,7 +373,7 @@ is impossible by construction.
 | Proxy list | gRPC (`ProxyTransport`) | groups, node selection, latencies, balancer pool |
 | Traffic profiler | gRPC streams (`SubscribeConnections`, `SubscribeDNSQueries`, `SubscribeStatus`) | connections and domains of the machine's **core**; a per-client breakdown instead of a per-process one |
 | Host telemetry | admin REST | CPU, memory, storage, network of the **machine itself** |
-| Resources | admin REST | the machine's resource store (rule-sets, subscription bodies) |
+| Resources | admin REST | the machine's resource store (rule-sets) |
 
 The profiler and the telemetry window are **one instance per machine**: two machines
 must be openable side by side, which is exactly why one looks at these. Re-opening

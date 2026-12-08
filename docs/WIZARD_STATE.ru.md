@@ -889,8 +889,9 @@ dropped через `_ = raw.IndependentCache` в `legacyDevDNSToOptions`),
 
 Order = order рендера в UI Rules tab (включая drag-reordering) = order эмита
 в `config.json::route.rules[]`. Сохраняется через
-`SyncRulesByOrderToStateRulesV6(model.RuleOrder, ...)` в `CreateStateFromModel`
-(имя функции легасийное; результат пишется в `state.Rules`).
+`EmitStateRulesInAxisOrder(model.RuleOrder, ...)` в `CreateStateFromModel` после
+`ReconcileRuleOrder`; `CarryRuleMetadata` сохраняет метаданные существующих
+записей, результат пишется в `state.Rules`.
 
 Match-поля и rule_set'ы для kind=preset живут **в template** — bump
 `RequiredTemplateRef` → юзеры автоматически получают новые match-поля.
@@ -910,11 +911,12 @@ disk: bin/wizard_states/state.json
         │
         ▼
 core/state.Load(path)
-        │   probe meta.version  →  parseV6 (или parseV5 / parseLegacy)
+        │   probe meta.version  →  parseV8 (v7: migrateV7DocToV8 → parseV8;
+        │     v2–v6: parseV6Legacy / parseV5Legacy / parseLegacyAndMigrate)
         │   legacyDevDNSToOptions if старый dev-shape `dns.{template_servers,extras}`
         │   sanitizeOutboundRefs (SPEC 058: reject невалидные ref по позиции)
         ▼
-state.State{Connections, Rules, DNS, Vars, ...}
+state.State{Sources, Directions, Rules, DNS, Vars, ...}
         │
         ▼
 presenter.LoadState(stateFile)

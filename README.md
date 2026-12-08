@@ -7,7 +7,7 @@
 [![Go Version](https://img.shields.io/badge/Go-1.25%2B-blue)](https://golang.org/)
 [![Version](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Leadaxe/singbox-launcher/releases)
 
-**Desktop platform for network routing and traffic analysis. 13 VPN protocols, configuration depth and API at enterprise level. Built on top of the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) fork (upstream sing-box + XHTTP transport + AmneziaWG 2.0) as execution engine — on every platform, including the Windows 7 32-bit legacy build. Drives its own core and, over a mutually-authenticated channel, the cores of remote machines — a router or a VPS — each with its own config.**
+**Desktop platform for network routing and traffic analysis. 18 connection protocols, configuration depth and API at enterprise level. Built on top of the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) fork (upstream sing-box + XHTTP transport + AmneziaWG 2.0) as execution engine — on every platform, including the Windows 7 32-bit legacy build. Drives its own core and, over a mutually-authenticated channel, the cores of remote machines — a router or a VPS — each with its own config.**
 
 **Repository**: [https://github.com/Leadaxe/singbox-launcher](https://github.com/Leadaxe/singbox-launcher)
 
@@ -30,7 +30,7 @@ Four layers that together define the product:
 
 ### Connectivity
 
-- **13 connection protocols** — vless, vmess, trojan, shadowsocks, hysteria2, tuic, anytls, masque, ssh, socks / socks5, naive (https / quic), wireguard / AmneziaWG, plus Amnezia `vpn://` profiles.
+- **18 connection protocols** — vless, vmess, trojan, shadowsocks, hysteria, hysteria2, tuic, anytls, trusttunnel, masque, naive (https / quic), http, socks / socks5, ssh, wireguard / AmneziaWG, OpenVPN, OpenConnect, Tailscale, plus Amnezia `vpn://` profiles.
 - **XHTTP transport** — `type=xhttp` on vless/vmess/trojan nodes is parsed, generated into `config.json`, and round-tripped back to share URIs (no longer degraded to httpupgrade). Runs on the bundled sing-box-lx core.
 - **AmneziaWG 2.0 (AWG2)** — obfuscation params on wireguard endpoints (`jc` / `jmin` / `jmax`, `s1`-`s4`, `h1`-`h4`, plus CPS packets `i1`-`i5`), parsed from both `wireguard://` and `awg://` URIs and emitted into `endpoints[]`. `h1`-`h4` accept AWG 2.0 randomization **ranges** (`lo-hi`) — the core picks a fresh in-range value on every handshake (core ≥ `1.14.0-lx.1-rc.17`). AWG endpoint MTU is auto-clamped to 1280.
 - **Amnezia import** — paste an Amnezia `vpn://…` link (the `.vpn` file content) or the raw `[Interface]/[Peer]` text of a WireGuard/AmneziaWG `.conf` straight into Sources: the launcher decodes the profile / detects the conf blocks and imports them as regular WG/AWG endpoints.
@@ -43,7 +43,7 @@ Four layers that together define the product:
 - **Get free WARP servers** — on an empty Sources list the Configurator offers a button that registers Cloudflare WARP accounts, checks candidate endpoints with a temporary core and puts the first working AmneziaWG and MASQUE nodes into a new `WARP` folder shown as an auto-select group.
 - **Multiple sources per profile** — subscription URLs and direct links (`vless://`, `vmess://`, …) can be mixed in a single configuration.
 - **Subscription provider compatibility** — first-class support for HWID-binding panels (Marzban, Marzneshin, Remnawave, NashVPN, V2Board / Xboard) via the canonical XTLS subscription-header protocol (`X-Hwid`, `X-Hwid-Limit`, `Announce`, `Subscription-Userinfo`).
-- **Per-source raw cache** — last working subscription body preserved on fetch failure (no broken config when provider is down).
+- **Nodes survive a failed fetch** — a subscription's nodes are stored in the state. A failed fetch, or a body where records fail and none parses, leaves them as they were, so the config still builds while the provider is down.
 - **TUN inbound** — system-wide VPN driver on Windows / macOS / Linux with `auto-route`, `auto-redirect`, and `find_process` enabled by default.
 
 ### Core engines and remote machines
@@ -51,7 +51,7 @@ Four layers that together define the product:
 - **Two core engines behind one seam.** *Classic* (default, all platforms) spawns and supervises `sing-box run` and talks to it over the Clash API. *Daemon* (macOS; Windows 10/11 x64 and arm64) drives the core inside a long-lived system service (`sing-box lxd`) over gRPC + admin REST — the same in-process model the Android line uses. UI, tray, shortcuts and the Debug API all go through the active engine, so nothing above the seam knows which one is running.
 - **Daemon mode benefits** — sudo once (the launcher prepares the install command for **your own** Terminal and never runs anything privileged itself), the VPN keeps running after you quit the launcher (opt-out toggle), config changes swap the core in place with subprocess validation and auto-rollback to the last working config, plus richer observability: live status, connections, core logs and a **balancer pool** view over gRPC.
 - **Remote machines** — pair a router / VPS / another Mac over mTLS with a one-time invite (`address#fingerprint#code`). Each machine gets its own registry entry (name, platform, architecture, address), its own wizard profile and built `config.json`, and its own Start / Stop / Deploy — a config built for the router can no longer be deployed to the VPS.
-- **Deploy delivers resources, not just JSON** — rule-sets and subscription bodies the machine's config references are shipped into its resource store alongside the config.
+- **Deploy delivers resources, not just JSON** — local rule-sets the machine's config references are shipped into its resource store alongside the config.
 - **Host telemetry window** — per-machine CPU / memory / storage / network tables answering "why is the router slow" independently of the core's own traffic view.
 
 ### Routing & rules
@@ -82,7 +82,7 @@ Four layers that together define the product:
 - **Three-stream Log Viewer** — Internal launcher logs / Core sing-box log file / Clash API client log, with level filter and log-rotation safety.
 - **Diagnostics window** — one per core (Local tab and each remote machine): **URL check** by the routing rules with the core's stage tree (daemon mode or a remote machine), and **STUN [UDP]** from this computer, through a chosen node or by the routing rules.
 - **Node and group diagnostics** — the **Diagnostics** tab of a node or group window runs the URL check and STUN [UDP] through that node or group; for a group the URL check shows which member the request went through.
-- **Network Quality** — a Diagnostics tab that loads the link down and up for about 20 s by the routing rules or through a node or group, and shows download/upload speed, RPM under load and idle latency. Needs daemon mode or a remote machine.
+- **Network Quality** — a Diagnostics tab that loads the link down and up for up to 20 s by the routing rules or through a node or group, and shows download/upload speed, RPM under load and idle latency. Needs daemon mode or a remote machine.
 - **Diagnostics history** — the last 20 runs of URL check, STUN [UDP] and Network Quality per core in the **History** block; a row opens the saved result without a new request. Kept until the launcher quits.
 - **IP-check tools** — STUN (UDP) and HTTPS providers (2ip.ru and others) for external IP verification.
 
@@ -139,7 +139,7 @@ Useful for OS-level autostart (`LaunchAgents` / `Task Scheduler` / `systemd --us
 
 ![Server switching across subscriptions](docs/screenshots/02-server-switching.png)
 
-Add multiple subscription sources, each with its own update schedule and per-source raw cache. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined in your ParserConfig and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window.
+Add multiple subscription sources, each with its own update schedule; the nodes of each source are stored in the state. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined in your ParserConfig and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window.
 
 Per-source `SubscriptionMeta` surfaces upstream state — profile title, support URL, traffic usage (`UploadBytes` / `DownloadBytes` / `TotalBytes`), expiration date, last-fetch status, and provider announcements (`📢` on success-with-announce, `⚠` on error-with-announce — actionable URL in the UI).
 
@@ -257,7 +257,7 @@ Toggle in **Settings → Debug API (localhost)**. The same `snapshot.Build()` po
 
 - **Process supervision** — 3 restart attempts, 180-second stability window resets the counter, graceful shutdown with 2-second deadline. UI shows `[restart 2/3]` during recovery. Same pattern as `systemd RestartSec` + `StartLimitBurst`.
 - **Per-source heartbeat** (every hour) — refreshes only stale subscriptions, 15-second retry on failure, immediate retry on VPN-event with 5-second anti-storm cooldown.
-- **Atomic writes** — `stage → rename` for config, state, settings, and per-source raw cache. Kill -9 or power loss never leaves a half-written file. A failed fetch never overwrites the last working cached subscription body.
+- **Atomic writes** — `stage → rename` for config, state and settings. Kill -9 or power loss never leaves a half-written file. A failed fetch leaves the stored nodes of the subscription as they were.
 - **Power-event aware** — sleep/resume listener; no HTTP request hangs after wake.
 - **Self-update** — pinned sing-box version auto-downloaded on mismatch (SPEC 046); launcher self-update checks once at startup with a popup notification.
 

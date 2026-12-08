@@ -7,7 +7,7 @@
 [![Go Version](https://img.shields.io/badge/Go-1.25%2B-blue)](https://golang.org/)
 [![Version](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Leadaxe/singbox-launcher/releases)
 
-**Десктоп-платформа сетевой маршрутизации и анализа трафика. 13 VPN-протоколов, глубина настроек и API уровня Enterprise. Поверх форка [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) (upstream sing-box + XHTTP + AmneziaWG 2.0) как execution-engine — на всех платформах, включая Windows 7 32-бит. Управляет своим ядром и — по взаимно аутентифицированному каналу — ядрами удалённых машин (роутер, VPS), у каждой свой конфиг.**
+**Десктоп-платформа сетевой маршрутизации и анализа трафика. 18 протоколов соединений, глубина настроек и API уровня Enterprise. Поверх форка [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) (upstream sing-box + XHTTP + AmneziaWG 2.0) как execution-engine — на всех платформах, включая Windows 7 32-бит. Управляет своим ядром и — по взаимно аутентифицированному каналу — ядрами удалённых машин (роутер, VPS), у каждой свой конфиг.**
 
 **Репозиторий**: [https://github.com/Leadaxe/singbox-launcher](https://github.com/Leadaxe/singbox-launcher)
 
@@ -36,7 +36,7 @@
 
 ### Подключение
 
-- **13 протоколов соединений** — vless, vmess, trojan, shadowsocks, hysteria2, tuic, anytls, masque, ssh, socks / socks5, naive (https / quic), wireguard / AmneziaWG, плюс профили Amnezia `vpn://`.
+- **18 протоколов соединений** — vless, vmess, trojan, shadowsocks, hysteria, hysteria2, tuic, anytls, trusttunnel, masque, naive (https / quic), http, socks / socks5, ssh, wireguard / AmneziaWG, OpenVPN, OpenConnect, Tailscale, плюс профили Amnezia `vpn://`.
 - **XHTTP-транспорт** — `type=xhttp` ноды (VLESS / VMess / Trojan) парсятся, генерируются в `config.json` и round-trip'ятся обратно в share URI (без деградации в httpupgrade). Работает на bundled-ядре sing-box-lx.
 - **AmneziaWG 2.0 (AWG2)** — обфускация на wireguard-endpoint'ах: параметры `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4` и CPS-пакеты `i1`–`i5`, парсятся из `wireguard://` и `awg://` URI; `h1`–`h4` принимают **диапазоны** рандомизации AWG 2.0 (`lo-hi`) — ядро само выбирает свежее значение на каждый handshake (ядро ≥ `1.14.0-lx.1-rc.17`); MTU AWG-endpoint авто-клампится до 1280.
 - **Импорт Amnezia** — вставьте ссылку Amnezia `vpn://…` (содержимое `.vpn`-файла) или голый `[Interface]/[Peer]`-текст из `.conf` WireGuard/AmneziaWG прямо в Sources: лаунчер сам декодирует профиль / распознаёт conf-блоки и импортирует их как обычные WG/AWG-узлы.
@@ -49,7 +49,7 @@
 - **Get free WARP servers** — на пустом списке Sources Configurator предлагает кнопку, которая регистрирует аккаунты Cloudflare WARP, проверяет кандидатов временным ядром и кладёт первые рабочие узлы AmneziaWG и MASQUE в новую папку `WARP`, показанную группой автовыбора.
 - **Несколько источников в одном профиле** — subscription URL и direct links (`vless://`, `vmess://`, …) можно смешивать в одной конфигурации.
 - **Совместимость с VPN-провайдерами** — first-class поддержка HWID-binding панелей (Marzban, Marzneshin, Remnawave, NashVPN, V2Board / Xboard) через канонический XTLS subscription-header протокол (`X-Hwid`, `X-Hwid-Limit`, `Announce`, `Subscription-Userinfo`).
-- **Per-source raw cache** — последнее работающее тело подписки сохраняется при failure (никакого сломанного конфига при недоступности провайдера).
+- **Узлы переживают сбой загрузки** — узлы подписки хранятся в состоянии. Неудачная загрузка или тело, в котором записи не разобрались и нет ни одного узла, оставляют их как были, и конфиг собирается, пока провайдер недоступен.
 - **TUN inbound** — системный VPN-драйвер на Windows / macOS / Linux с `auto-route`, `auto-redirect` и `find_process` по умолчанию.
 
 ### Движки ядра и удалённые машины
@@ -57,7 +57,7 @@
 - **Два движка ядра за одним швом.** *Classic* (по умолчанию, все платформы) спавнит и супервизит `sing-box run` и говорит с ним по Clash API. *Daemon* (macOS; Windows 10/11 x64 и arm64) управляет ядром внутри долгоживущей системной службы (`sing-box lxd`) по gRPC + admin REST — та же модель «ядро внутри процесса», что и в Android-линии. UI, трей, горячие клавиши и Debug API ходят к ядру только через активный движок, поэтому ничто выше шва не знает, какой из них работает.
 - **Что даёт daemon-режим** — sudo один раз (лаунчер готовит команду установки для **вашего** терминала и сам ничего привилегированного не запускает), выход из лаунчера может оставлять VPN работать (отключаемо галочкой), смена конфига подменяет ядро на месте с валидацией сабпроцессом и автооткатом на последний рабочий конфиг, плюс богатая наблюдаемость: живой статус, соединения, логи ядра и экран **пула балансировщика** по gRPC.
 - **Удалённые машины** — роутер / VPS / другой Mac сопрягаются по mTLS одноразовым приглашением (`адрес#отпечаток#код`). У каждой машины своя запись в реестре (имя, платформа, архитектура, адрес), свой профиль визарда и собранный `config.json`, свои Start / Stop / Deploy — конфиг, собранный для роутера, больше нельзя задеплоить на VPS.
-- **Deploy везёт не только JSON** — rule-set'ы и тела подписок, на которые ссылается конфиг машины, уезжают в её ресурсное хранилище вместе с конфигом.
+- **Deploy везёт не только JSON** — локальные rule-set'ы, на которые ссылается конфиг машины, уезжают в её ресурсное хранилище вместе с конфигом.
 - **Окно телеметрии хоста** — таблицы CPU / память / хранилище / сеть по каждой машине: отвечает на вопрос «почему тормозит роутер» отдельно от картины трафика ядра.
 
 Подробности: [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
@@ -90,7 +90,7 @@
 - **Three-stream Log Viewer** — Internal логи лаунчера / Core лог-файл sing-box / Clash API клиент, фильтр по уровню, rotation-safe.
 - **Окно Diagnostics** — своё у каждого ядра (вкладка Local и каждая удалённая машина): **URL check** по правилам маршрутизации с деревом этапов ядра (daemon-режим или удалённая машина) и **STUN [UDP]** с этого компьютера, через выбранный узел или по правилам маршрутизации.
 - **Диагностика узла и группы** — вкладка **Diagnostics** в окне узла или группы запускает URL check и STUN [UDP] через этот узел или группу; у группы URL check показывает, через какого участника прошёл запрос.
-- **Network Quality** — вкладка Diagnostics: около 20 с нагружает канал вниз и вверх по правилам маршрутизации или через узел или группу и показывает скорость вниз и вверх, RPM под нагрузкой и задержку в покое. Нужен daemon-режим или удалённая машина.
+- **Network Quality** — вкладка Diagnostics: до 20 с нагружает канал вниз и вверх по правилам маршрутизации или через узел или группу и показывает скорость вниз и вверх, RPM под нагрузкой и задержку в покое. Нужен daemon-режим или удалённая машина.
 - **История проверок** — последние 20 прогонов URL check, STUN [UDP] и Network Quality каждого ядра в блоке **History**; строка открывает сохранённый результат без нового запроса. Хранится до выхода из лаунчера.
 - **IP-check tools** — STUN (UDP) и HTTPS-провайдеры (2ip.ru и др.) для внешней проверки IP.
 
@@ -147,7 +147,7 @@ singbox-launcher -start -tray   # комбинация — headless autostart-с
 
 ![Переключение серверов между подписками](docs/screenshots/02-server-switching.png)
 
-Подключайте несколько источников подписок, у каждой — свой график обновления и per-source raw cache. Список серверов вкладки **Локально** показывает selector-группы (`proxy-out`, `vpn ①`, `ru VPN` и т. д.), определённые в ParserConfig, и пинг каждого сервера с переключением в один клик. Активный outbound отражается в трее — быстрая смена без открытия главного окна.
+Подключайте несколько источников подписок, у каждой — свой график обновления; узлы каждого источника хранятся в состоянии. Список серверов вкладки **Локально** показывает selector-группы (`proxy-out`, `vpn ①`, `ru VPN` и т. д.), определённые в ParserConfig, и пинг каждого сервера с переключением в один клик. Активный outbound отражается в трее — быстрая смена без открытия главного окна.
 
 `SubscriptionMeta` каждой подписки раскрывает состояние провайдера — название профиля, support URL, использование трафика (`UploadBytes` / `DownloadBytes` / `TotalBytes`), дата окончания, статус последнего fetch, announce-сообщения от провайдера (`📢` при success-with-announce, `⚠` при error-with-announce — actionable URL в UI).
 
@@ -265,7 +265,7 @@ Use cases: скрипты автоматизации (`bash` + `curl`), MCP-об
 
 - **Process supervision** — 3 попытки restart, окно стабильности 180 секунд сбрасывает счётчик, graceful shutdown с deadline 2 секунды. UI показывает `[restart 2/3]` во время recovery. Тот же паттерн, что у `systemd RestartSec` + `StartLimitBurst`.
 - **Per-source heartbeat** (раз в час) — обновляются только просроченные подписки, retry через 15 секунд при failure, immediate retry на VPN-event с cooldown 5 секунд против шторма.
-- **Atomic writes** — `stage → rename` для config, state, settings, per-source raw cache. Kill -9 или потеря питания никогда не оставит полузаписанный файл. Failed fetch никогда не перезапишет последний рабочий cached subscription body.
+- **Atomic writes** — `stage → rename` для config, state и settings. Kill -9 или потеря питания никогда не оставит полузаписанный файл. Неудачная загрузка оставляет сохранённые узлы подписки как были.
 - **Power-event aware** — sleep/resume listener; HTTP-запросы не висят после wake.
 - **Self-update** — pinned версия ядра-форка sing-box-lx (Leadaxe/sing-box-lx, с XHTTP + AmneziaWG) автоматически перекачивается при mismatch (SPEC 046); self-update лаунчера проверяется один раз при старте, popup при новой версии.
 

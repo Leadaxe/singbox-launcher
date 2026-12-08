@@ -903,9 +903,9 @@ not write the field.
 
 The order is the render order in the UI Rules tab (drag-reordering included),
 which is also the emission order in `config.json::route.rules[]`. It is persisted
-by `SyncRulesByOrderToStateRulesV6(model.RuleOrder, ...)` inside
-`CreateStateFromModel` (the function name is legacy; the result goes into
-`state.Rules`).
+by `EmitStateRulesInAxisOrder(model.RuleOrder, ...)` inside
+`CreateStateFromModel`, after `ReconcileRuleOrder`; `CarryRuleMetadata` keeps the
+metadata of existing records, and the result goes into `state.Rules`.
 
 The match fields and rule_sets for kind=preset live **in the template** — bump
 `RequiredTemplateRef` and users automatically get the new match fields. The body
@@ -926,11 +926,12 @@ disk: bin/wizard_states/state.json
         │
         ▼
 core/state.Load(path)
-        │   probe meta.version  →  parseV6 (or parseV5 / parseLegacy)
+        │   probe meta.version  →  parseV8 (v7: migrateV7DocToV8 → parseV8;
+        │     v2–v6: parseV6Legacy / parseV5Legacy / parseLegacyAndMigrate)
         │   legacyDevDNSToOptions if the old dev shape `dns.{template_servers,extras}`
         │   sanitizeOutboundRefs (SPEC 058: rejects refs invalid for their position)
         ▼
-state.State{Connections, Rules, DNS, Vars, ...}
+state.State{Sources, Directions, Rules, DNS, Vars, ...}
         │
         ▼
 presenter.LoadState(stateFile)

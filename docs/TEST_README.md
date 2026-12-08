@@ -61,9 +61,9 @@ environment.
 | `core/config/subscription` | 34 | ~240 | per-protocol URI parsers, share-URI round-trips, subscription-body classification, Xray JSON, sing-box JSON import, deduplication |
 | `core/config` (all of it, `subscription` included) | 53 | ~335 | plus outbound generation, node identity, the group contract, per-scheme emission |
 | `core/build` | 20 | ~141 | config assembly: DNS/route resolvers, preset expansion, outbound sync, SRS filenames |
-| `core/state` | 13 | ~72 | the state schema, v2–v6 load and migration, atomic save, legacy↔canonical adapters |
+| `core/state` | 13 | ~72 | the state schema, v2–v6 load and migration, atomic save, the Load-time legacy projection of the canonical state |
 | `core/services` | 9 | ~48 | the remote-machine registry, Deploy resources, the proxy-operation transport, the SRS downloader |
-| `core` (root) | — | — | core engines (`CoreBackend`), downloaders, rebuild from the raw cache, metadata refresh, integration tests |
+| `core` (root) | — | — | core engines (`CoreBackend`), downloaders, rebuild from the nodes stored in the state, metadata refresh, integration tests |
 | `internal` | 23 | ~79 | leaf utilities: locales, the traffic profiler, platform helpers, `wizardsync` |
 | `ui` | 40 | ~181 | **excluded from the scripts** — wizard business logic, models, machine-row formatting |
 | `api` | 3 | 4 | the Clash API client |

@@ -370,11 +370,14 @@ API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon
 | Метод | Путь | Что делает |
 |---|---|---|
 | GET/POST | `/remote/machines` | Список / сопряжение `{invite, name?, addr?, secret?}` (приглашение `адрес#отпечаток#код`) |
-| GET/PATCH/DELETE | `/remote/machines/{id}` | Запись / правка `{name?,addr?,goos?,goarch?,ssh?,init_system?}` / удаление (ответ предупреждает: доступ на стороне демона не отозван). `ssh` — `user@host[:port]` для команд окна Service, `""` — сброс к `root@<хост addr>`; `init_system` — `""` (дефолт по архитектуре) \| `systemd` \| `procd`; неразборчивое значение → `400` |
+| GET/PATCH/DELETE | `/remote/machines/{id}` | Запись / правка `{name?,addr?,goos?,goarch?,ssh?,init_system?,auto_deploy_subscriptions?}` / удаление (ответ предупреждает: доступ на стороне демона не отозван). `ssh` — `user@host[:port]` для команд окна Service, `""` — сброс к `root@<хост addr>`; `init_system` — `""` (дефолт по архитектуре) \| `systemd` \| `procd`; неразборчивое значение → `400` |
 | POST | `/remote/machines/{id}/repair` | Пере-сопряжение `{invite, addr?, secret?}` с перевыпуском ключа; профиль машины сохраняется |
 | POST | `/remote/machines/{id}/profile/copy-from` | Копия настроек `{source_id, overwrite?}`; существующий state без `overwrite=true` → `409` |
 
 Запись машины (список, `GET`, `PATCH`, сопряжение) несёт и поля окна Service (SPEC 161), каждое опускается, пока пустое: `ssh`, `init_system`, `core_warn_ack` (версия ядра, для которой Deploy больше не предупреждает, что ядро старее требуемого) и `passport` — последний паспорт демона из кэша реестра (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`), чтобы пути были известны и когда демон лёг. State dir — по-прежнему в `state_dir`.
+Запись машины несёт и поля автодеплоя: `auto_deploy_subscriptions` (bool, есть всегда)
+и `last_auto_deploy` (`{at, result, sha?, note?}`, опускается, пока машина не прошла
+через обход автодеплоя; `result` ∈ `applied | skipped | failed | build_failed | unreachable | not_configured`).
 
 **Ядро и деплой:**
 

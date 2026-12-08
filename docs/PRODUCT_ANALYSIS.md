@@ -8,7 +8,7 @@
 
 ## Positioning
 
-**A desktop platform for network routing and traffic analysis. 13 VPN protocols, enterprise-level configuration depth and API, with sing-box as the execution engine.**
+**A desktop platform for network routing and traffic analysis. 18 connection protocols, enterprise-level configuration depth and API, with sing-box as the execution engine.**
 
 Seven theses that describe the product:
 
