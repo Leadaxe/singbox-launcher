@@ -50,3 +50,15 @@ func TestGroupCheckTexts(t *testing.T) {
 		t.Error("staleTest: older than two intervals only")
 	}
 }
+
+func TestGroupLastCheckHold(t *testing.T) {
+	g := &daemonpb.Group{Hold: true, LastCheckTime: 1000, Selected: "a",
+		Items: []*daemonpb.GroupItem{{Tag: "a", UrlTestTime: 1500}, {Tag: "b", UrlTestTime: 2000}}}
+	if got := groupLastCheck(g); got != 1500 {
+		t.Fatalf("hold: want 1500 (held node test), got %d", got)
+	}
+	g.Hold = false
+	if got := groupLastCheck(g); got != 1000 {
+		t.Fatalf("not hold: want core time 1000, got %d", got)
+	}
+}

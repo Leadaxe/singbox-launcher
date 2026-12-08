@@ -34,11 +34,28 @@ func groupHasCheckStatus(g *daemonpb.Group) bool {
 	return g != nil && g.GetIntervalSeconds() > 0
 }
 
+// groupLastCheck — конец последней проверки группы. В hold ядро (lx.51)
+// двигает last_check_time только на срочном переключении: плановая проверка
+// удерживаемого узла, который ответил, видна лишь в его url_test_time.
+// Поэтому в hold — позднее из двух.
+func groupLastCheck(g *daemonpb.Group) int64 {
+	last := g.GetLastCheckTime()
+	if !g.GetHold() {
+		return last
+	}
+	for _, item := range g.GetItems() {
+		if item.GetTag() == g.GetSelected() && item.GetUrlTestTime() > last {
+			last = item.GetUrlTestTime()
+		}
+	}
+	return last
+}
+
 // lastCheckText — «Never» до первой проверки; «just now» до 5 с; «N s ago» до
 // минуты; «N min ago» до часа; «Nh ago». Время в будущем (часы удалённого
 // демона впереди) — «just now».
 func lastCheckText(now int64, g *daemonpb.Group) string {
-	last := g.GetLastCheckTime()
+	last := groupLastCheck(g)
 	if last <= 0 {
 		return locale.T("Never")
 	}
@@ -70,7 +87,7 @@ func nextCheckText(now int64, g *daemonpb.Group) string {
 			return locale.T("Checking…")
 		}
 	}
-	last := g.GetLastCheckTime()
+	last := groupLastCheck(g)
 	if last <= 0 {
 		return ""
 	}
