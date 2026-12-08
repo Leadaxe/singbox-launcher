@@ -8,6 +8,6 @@
 - [x] Test `TestRemoteBuildKeepsLocalTailscaleState`
 - [x] Pin core lx.50
 - [x] §4: no `state_directory` / `taildrop_directory` under the daemon on any OS, local or remote
-- [ ] Pin core lx.51
+- [x] Pin core lx.51 (1.14.8-lx.51)
 - [ ] Live check on the owner's Mac
-- [ ] CI green
+- [x] CI green

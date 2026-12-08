@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Type | B (breaking core API) |
-| Status | N — in progress; pin waits for the lx.51 tag |
+| Status | C — closed 2026-12-08 (core 1.14.8-lx.51) |
 | Core | sing-box-lx SPEC 168 §6.1, §7 (lx.51) |
 
 ## 1. Problem

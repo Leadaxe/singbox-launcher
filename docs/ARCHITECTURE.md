@@ -1270,6 +1270,18 @@ name; renaming a node without the field stores the current directory name in it,
 so the directory never moves and the tailnet device stays the same
 (`core/config/tailscale_state_dir.go`, `ui/configurator/business/tailscale_state_dir.go`).
 
+That naming holds in classic mode only. Under a daemon (the local `lxd` service on
+any OS, a remote machine) the launcher writes neither `state_directory` nor
+`taildrop_directory`: the daemon puts each node in `<state_dir>/tailscale/<name>`
+itself (core lx.51). A remote build leaves both keys out, and the config prepared
+for the local daemon drops the ones the build placed under the launcher's root
+(`core/daemon_manager.go`, step 4). The launcher talks to the daemon in node tags
+(SPEC 207): a deleted node is queued per target and goes out as
+`DELETE /admin/tailscale-state?tag=` after the next apply / Deploy; the tags of all
+stored nodes, disabled ones included, go to `POST /admin/tailscale-state/touch` on
+every connection to the daemon and daily, so the daemon's 7-day auto-collection
+spares them (`core/services/tailscale_state_gc.go`, `core/daemon_tailscale_gc.go`).
+
 ### 11.2 `ProxyTransport` — the proxy-operation seam
 
 Proxy-group operations (list groups, select a node, latency test, balancer pool)
@@ -1282,6 +1294,13 @@ selected remote machine), never from a global "backend mode" flag. A global
 override is what made the remote connection drag the Local tab onto an empty
 base URL (fixed in `fe575b6`): resolvers must ask for the scope's transport, and
 the gRPC gate must consult the remote override rather than the backend mode.
+
+**Group lists are cut.** From core lx.51 `GetGroups` and `SubscribeGroups` carry at
+most 10 nodes per group plus `items_total`; the whole group is `GetGroup(tag)`.
+`services.ProxyInfosFromGroups` is the only reader of group items and reads a cut
+group whole; `GroupDetailSource.GroupDetail` serves the full group (penalties, check
+state) to the telemetry UI. A core without `GetGroup` answers `Unimplemented`, and
+`services.FetchGroup` takes the group from `GetGroups` instead (SPEC 208).
 
 **The heartbeat owns the machine's gRPC socket.** A machine's gRPC `ClientConn`
 has no keepalive of its own (the daemon's ping policy is not ours to assume), so

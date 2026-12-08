@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Type | B (bug) |
-| Status | N — in progress; waits for core lx.51 |
+| Status | C — closed 2026-12-08 (core 1.14.8-lx.51) |
 | Core | sing-box-lx SPEC 176: `GET`/`DELETE /admin/tailscale-state` (lx.50); path set by the daemon, auto-collection after 7 days of daemon uptime, `POST …/touch`, `DELETE ?tag=` (lx.51) |
 
 ## 1. Problem
