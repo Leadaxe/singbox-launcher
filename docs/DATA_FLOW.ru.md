@@ -107,48 +107,47 @@ trigger: Save button / autosave hook
      ▼
 presenter.CreateStateFromModel(comment, id)
      │   SyncGUIToModel                       — flush GUI widget values into model
-     │   build WizardStateFile                — legacy ParserConfig + canonical Connections
+     │   build WizardStateFile                — canonical Sources / Directions (ParserConfig stays empty)
      │   extractConfigParams                  — empty in v6 (vars moved to state.vars)
      │
      │   ReconcileRuleOrder(model)            — collapse RuleOrder vs PresetRefs/CustomRules
-     │   SyncRulesByOrderToStateRulesV6       — produces state.Rules (preserves UI order; helper name is legacy)
+     │   EmitStateRulesInAxisOrder + CarryRuleMetadata — produces state.Rules (UI order, keeps id/name)
      │
-     │   extractTemplateDNSTags(TemplateData)
-     │   SyncDNSFullToStateV6(...)            — DNS UI list → flat state.DNS.servers/rules
+     │   ExtractTemplateDNSTags(TemplateData)
+     │   ReconcileDNSRuleOrder + SyncDNSByOrderToState — DNS UI list → state.DNS.servers/rules
      │
      │   state.SyncDNSOptionsWithActivePresets — ensure kind=preset DNS entries match active preset-refs
      │     (state.Rules, &state.DNS, presetMap)
      │   applyPresetEnabledOverrides          — UI toggle for kind=preset → entry.Enabled
      │
-     │   build.SyncOutboundsWithActivePresets — TWICE: on both views
-     │     ×1: state.Connections.Outbounds
-     │     ×2: state.ParserConfig.ParserConfig.Outbounds   ◄── обязательно!
+     │   build.SyncOutboundsWithTemplate      — ONCE, on the canonical view
+     │     state.Directions                    (ParserConfig — проекция, только Load)
      │
      ▼
 state.State.Save(path)
-     │   syncConnectionsFromLegacy             — copies ParserConfig.Outbounds → Connections
-     │                                          (synced version wins; не затирает updates[])
-     │   hasReferencedOutbounds(Connections) ? maybeBackupPre058(path) : skip
+     │   meta.version = 10                    — Save не читает ParserConfig
+     │                                          (обратного синка нет; мутации — в canonical-поля)
+     │   hasReferencedOutbounds(s) ? maybeBackupSPEC058(path) : skip
      │                                          ◄── SPEC 058 one-shot state.json.pre-058.bak
      │                                          (на первом save после migration)
-     │   marshalDisk                          — single canonical (v6) write path
-     │                                          (meta.version=6, schema=presets_v1)
-     │                                          dual write path удалён в SPEC 060
+     │   marshalDisk                          — single canonical write path
+     │                                          (meta.version=10, schema={name: sources_v10, min_reader: 10})
+     │   keepPreV9File                        — разовая копия файла ниже v10 (.v9.bak / .v8.bak / …)
      │
      │   atomic write: open .tmp, write+fsync, Rename .tmp → path, fsync(dir)
      ▼
 disk: bin/wizard_states/state.json
 ```
 
-**Почему Sync на обе view'а?** `state.Save → syncConnectionsFromLegacy`
-копирует `ParserConfig.Outbounds → Connections.Outbounds`. Если sync
-наложили только на `Connections` — адаптер затрёт sync'нутые `updates[]`.
-Решение: sync обе view'а в `CreateStateFromModel`, тогда адаптер копирует
-уже-корректную версию.
+**Почему sync один?** Save сериализует только canonical-поля. `ParserConfig`
+— read-only проекция, которую один раз заполняет Load (`syncLegacyFromCanonical`);
+Save её не читает, поэтому достаточно sync'а `state.Directions`, и устаревшая
+view не перетирает свежие `updates[]`.
 
-После SPEC 060 Save всегда пишет canonical (v6) shape. Legacy v5 файлы
-читаются `parseV5Legacy` на load и нормализуются в `State`; ближайший
-Save перезаписывает их в v6 layout.
+Save всегда пишет canonical v10 shape. Старые файлы (v2–v9) читает `Load`
+(`load_router.go` → `parseV8` / `migrateV7DocToV8` / `parseV6Legacy` /
+`parseV5Legacy` / `parseLegacyAndMigrate`) и нормализует в `State`; ближайший
+Save перезаписывает их в v10 layout.
 
 ---
 
@@ -215,7 +214,7 @@ GenerateOutboundsFromParserConfig
      │             `<tag>-auto` (core/config/direction_twins.go, SPEC 104);
      │             пустое Направление получает запас [block, direct]
      │     resolve filters / addOutbounds / preferredDefault
-     │     append per-source proxies (parsed from .raw cache)
+     │     append per-source proxies (from materialized nodes[])
      │     источники-цепочки материализуются в ОДИН узел `type: chain`
      │             каждый (core/config/chain_nodes.go, SPEC 110); цепочка,
      │             не прошедшая ChainEmitError, не становится узлом вовсе —
@@ -255,7 +254,7 @@ atomic write: bin/config.json
 
 **Headless vs UI paths.** В UI-сессии `CreateStateFromModel` уже sync'нул
 state перед Save, и build читает только. В headless path'ах
-(`rebuild_raw_cache`, `UpdateConfigFromSubscriptions`, `parseAndPreview`) —
+(`buildSnapshotFromState`, `UpdateConfigFromSubscriptions`, `ParseAndPreview`) —
 state читается с диска, sync вызывается defensively, потом
 `MergeOutboundUpdatesInPlace` для generator'а.
 

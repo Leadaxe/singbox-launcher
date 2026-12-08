@@ -275,21 +275,21 @@ including while recording.
 
 `core/state.State` currently carries **two parallel views** of the same data:
 
-- **Canonical v6 fields:** `Connections` (sources / outbounds / defaults),
-  `Rules[]` (kind = preset / inline / srs), and `DNS` (flat `servers[]` / `rules[]`
-  with a kind discriminator). This is what `Save` writes to disk (`meta.version = 6`,
-  `schema = presets_v1`).
+- **Canonical fields:** `Sources[]` (subscriptions, servers, folders with their
+  materialized `nodes[]`), `Directions[]`, `Rules[]` (kind = preset / inline / srs),
+  `Vars`, `DNS` (`servers[]` / `rules[]` with a kind discriminator) and `WarpAccounts`.
+  This is what `Save` writes to disk (`meta.version = 10`, `schema.name = sources_v10`).
 - **Legacy view:** `ParserConfig` (proxies), `CustomRules`, `DNSOptions`,
   `SelectableRuleStates`. These mirror the canonical data for backward-compat UI
   paths that still read the legacy shape.
 
 The two views are kept in sync by **adapters**:
 
-- On **Save**: `syncConnectionsFromLegacy` (`sync_to_connections.go`) copies
-  `ParserConfig.Outbounds → Connections.Outbounds` (the "synced" version wins).
-- On **Load**: `syncLegacyFromConnections` (`sync_to_legacy.go`) fills `ParserConfig`
-  from `Connections`; `legacyCustomRulesFromV6` (in `load_v6.go`) derives
-  `CustomRules` from `Rules`.
+- On **Save**: nothing. `Save` (`save.go`) serializes only the canonical fields;
+  `ParserConfig` is never read back, so every mutation goes to the canonical fields.
+- On **Load**: `syncLegacyFromCanonical` (`sync_to_legacy.go`) fills the read-only
+  `ParserConfig` projection from `Sources`/`Directions`; `legacyCustomRulesFromV6`
+  (in `load_v6.go`) derives `CustomRules` from `Rules`.
 - For headless `Load → mutate → Save` paths (auto-update, log-level, config_service),
   `deriveV6FromLegacy` (in `load_v5.go` / `load_v2_v3_v4.go`) backfills empty
   canonical `Rules`/`DNS` from the legacy view — the **"BUG1" workaround**.
@@ -323,10 +323,11 @@ canonical fields directly, `deriveV6FromLegacy`, `legacyCustomRulesFromV6`, and
 
 ### 5.3 On-disk schema migration
 
-`Load` parses any v2..v6 disk shape and normalizes forward to the canonical
-in-memory `State`; `Save` always writes v6. Schema detection routes to per-version
-parsers (`load_router.go` → `load_v6.go` / `load_v5.go` / `load_v2_v3_v4.go`), each
-followed by a shared `normalizeAfterLoad` (`load_normalize.go`). See
+`Load` parses any v2..v10 disk shape and normalizes forward to the canonical
+in-memory `State`; `Save` always writes v10. Schema detection routes to per-version
+parsers (`load_router.go` → `parseV8` in `disk_v8.go` for v8+, `migrateV7DocToV8`,
+`load_v6.go` / `load_v5.go` / `load_v2_v3_v4.go`), each ending with
+`syncLegacyFromCanonical` and `normalizeNilSlices` (`load_normalize.go`). See
 [WIZARD_STATE.md](WIZARD_STATE.md) for the full schema.
 
 ---
@@ -518,25 +519,31 @@ latter for nodes saved before the pipeline existed.
    members resolved to raw tags) plus the config sections the parser deliberately
    ignores.
 
-   Within a single source, nodes are deduplicated by identity (SPEC 094 D3)
+   Within a single source, nodes are deduplicated by content signature (SPEC 094 D3)
    **before** tags are assigned, otherwise `MakeTagUnique` would hand a duplicate
-   a `…-2` tag first. Identity is `config.NodeIdentityHash`: sha256 over the
+   a `…-2` tag first. The key is `config.LegacyNodeIdentityHash`: sha256 over the
    emitted outbound JSON with `tag` and `detour` removed and keys sorted. The
    emitter lives in `config` while the parser lives in `subscription`, so the
-   dependency is injected top-down via `subscription.NodeIdentityHashFunc` (wired
-   in `core/controller.go`) — the same pattern as `LookupCachedBody`, and for the
-   same reason: a direct call would close an import cycle. With the hook unset the
-   parser still works, it simply does not deduplicate.
-2. **CACHE.** Per-source raw body written atomically via `state.WriteRawBody`
-   (`.tmp` + `Sync` + `Rename`); outbound JSON produced by
-   `config.GenerateOutboundsFromParserConfig` (three passes: `buildOutboundsInfo` →
-   `computeOutboundValidity` topological sort → `generateSelectorJSONs`) → `[]string`
-   held in `BuildContext.Cache`. `ClearCacheStale` + `MarkConfigStale` set.
-3. **STATE WRITE.** `config_service` mutates the `*State` subscription `Meta`, then
-   `state.Save` → `syncConnectionsFromLegacy` → `marshalDisk` (v6 layout) → atomic
-   write. **`config.json` is NOT written here.**
+   dependency is injected top-down via `subscription.LegacyNodeIdentityHashFunc`
+   (wired in `core/controller.go`): a direct call would close an import cycle.
+   The hash is only a dedup key within one parse; a node's identity is its tag.
+   With the hook unset the parser still works, it simply does not deduplicate.
+2. **MATERIALIZE + STATE WRITE.** `refreshOneSubscriptionSource` merges the parsed
+   nodes into the source's `nodes[]` by raw tag (`state.MergeSubscriptionNodes`) and
+   replaces `Meta`/`updateStatus`; a failed fetch or an untrusted parse leaves
+   `nodes[]` untouched. No subscription body is kept on disk: the materialized nodes
+   are the cache. After the sweep
+   `state.Save` → `marshalDisk` (v10 layout) → atomic write (`.tmp` + `Sync` + `Rename`).
+3. **OUTBOUNDS CHECK.** `config.GenerateOutboundsFromParserConfig` (three passes:
+   `buildOutboundsInfo` → `computeOutboundValidity` topological sort →
+   `generateSelectorJSONs`) runs over the materialized nodes for the build report;
+   an empty result fails the Update. `ClearCacheStale` + `MarkConfigStale` set.
+   **`config.json` is NOT written here**; the Update then calls `RebuildConfigIfDirty`
+   (not when it runs as that function's own auto-Update fallback).
 4. **BUILD (state → sing-box config).** `rebuild.RebuildConfigIfDirty` (the sole
    `config.json` writer; noop fast-path when clean and not forced) →
+   `buildSnapshotFromState` emits the outbounds from `nodes[]` with no network and
+   no body parsing (no nodes in any enabled subscription → auto-Update first) →
    `config_service.buildContextFromState` assembles
    `BuildContext{Template, Vars, Cache, DNS, Route, Preset}` → `build.BuildConfig`
    (pure) dispatches per section: `BuildOutboundsSection`,
@@ -552,8 +559,8 @@ latter for nodes saved before the pipeline existed.
 
 User edits the `WizardModel` (Sources / GlobalOutbounds / Rules / DNS) in the
 configurator tabs → presenter syncs GUI → model (`ReconcileRuleOrder`,
-`SyncRulesByOrderToStateRulesV6`, `SyncDNSByOrderToState`) on Save → `presenter_save`
-validates → `state.Save` (v6) → publish `StateChanged` + auto-`RebuildConfigIfDirty`
+`EmitStateRulesInAxisOrder`, `SyncDNSByOrderToState`) on Save → `presenter_save`
+validates → `state.Save` (v10) → publish `StateChanged` + auto-`RebuildConfigIfDirty`
 → success dialog. The next Start re-applies via the pre-start rebuild hook.
 
 ### 6.2.1 config.json → node details in the UI (SPEC 095)
@@ -595,7 +602,7 @@ The build pipeline is a **pure resolver pipeline** (ADR-070-5): impure concerns
 actual JSON assembly is a pure function over an explicit `BuildContext`.
 
 ```
-state.json (+ per-source .raw cache)  +  wizard_template.json
+state.json (materialized nodes[])  +  wizard_template.json
             │
             ▼
 config_service.buildContextFromState

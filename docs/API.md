@@ -20,7 +20,7 @@ export API="http://127.0.0.1:9263"
 # 4. Check
 curl -s "$API/ping"                                    # → {"ok":true}    (no auth)
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
-# → {"launcher":"v1.2.2","singbox":"1.14.0-lx.27-rc.6","api":"debugapi/v1"}
+# → {"launcher":"v2.4.7","singbox":"1.14.8-lx.51","api":"debugapi/v1"}
 ```
 
 ---
@@ -51,7 +51,7 @@ The API is **self-describing** (SPEC 078): point an agent at the base URL with t
 | GET | `/ping` | — | `{"ok":true}` |
 | GET | `/` | ✓ | **Manifest** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (version-pinned link to this file), `hint`, `endpoints[]` (method/path/summary). |
 | GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — just the endpoint list. |
-| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.0-lx.27-rc.6","api":"debugapi/v1"}` |
+| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.8-lx.51","api":"debugapi/v1"}` |
 
 An authed request to any **unknown** path returns `404` with a `docs` pointer, so an agent that guessed wrong is nudged back to `/` and this file.
 
@@ -345,8 +345,8 @@ Response shape:
 ```json
 {
   "captured_at": "2026-05-28T12:00:00Z",
-  "launcher_version": "v1.2.2",
-  "singbox_version": "1.14.0-lx.27-rc.6",
+  "launcher_version": "v2.4.7",
+  "singbox_version": "1.14.8-lx.51",
   "files": { "state.json": "...", "config.json": "...", "wizard_template.json": "..." },
   "missing": ["cache.json"],
   "errors": { "config.json": "read: permission denied" }
@@ -387,7 +387,7 @@ auto-deploy sweep; `result` ∈ `applied | skipped | failed | build_failed | unr
 | GET | `/remote/machines/{id}/health` | `{reachable, core_status, active_sha, last_good_sha, …}` — comparing SHAs is the honest "did it land" check. Also the rest of the passport — `executable`, `log_path`, `listen`, `tls`, `uptime_seconds` (`null` when the daemon did not answer `/admin/info`) — and `core_required` (the core version this launcher builds configs for) with `core_outdated` (`true` only when `version` is provably older; an unparsable version → `false`) |
 | POST | `/remote/machines/{id}/core/start` \| `stop` \| `rollback` | Core control (stop drops the VPN of the machine's clients — the API does not ask for confirmation) |
 | GET | `/remote/machines/{id}/config/active` \| `built` | Running config fetched from the machine / locally built one |
-| POST | `/remote/machines/{id}/config/rebuild` | Builds the machine's `config.json` from its current profile — the same step as Save in the machine's wizard, so profile edits made through the API reach the config without the UI. Answers `{ok, path, config_sha, changed, deployed}`; `config_sha` is the sha256 of the built file, `changed` — whether the build changed it. `check_error` — the file is written but the launcher's bundled core rejected it (the machine's core may be newer). `?deploy=1` then deploys it through the same chain as `…/deploy` (also when `check_error` is set — the machine's daemon decides) and adds `resources_uploaded`, `resources_kept`, `deployed_sha`; a failed deploy answers its own status (`422`, `502`, …) with `ok:false`, `error` and the build fields. `404` — the machine has no profile yet; `422` — the build failed; `503` — headless launcher (the builder lives in the wizard) |
+| POST | `/remote/machines/{id}/config/rebuild` | Builds the machine's `config.json` from its current profile — the same step as Save in the machine's wizard, so profile edits made through the API reach the config without the UI. Answers `{ok, path, config_sha, changed, deployed}`; `config_sha` is the sha256 of the built file, `changed` — whether the build changed it. `check_error` — the file is written but the launcher's bundled core rejected it (the machine's core may be newer). `?deploy=1` then deploys it through the same chain as `…/deploy` (also when `check_error` is set — the machine's daemon decides) and adds `resources_uploaded`, `resources_kept`, `resources_rejected`, `deployed_sha`; a failed deploy answers its own status (`422`, `502`, …) with `ok:false`, `error` and the build fields. `404` — the machine has no profile yet; `422` — the build failed; `503` — headless launcher (the builder lives in the wizard) |
 | POST | `/remote/machines/{id}/deploy` | Resources → config (the same chain as the Deploy button). Optional body `{config:{…}}`. Answers `{ok, resources_uploaded, resources_kept, resources_rejected, config_sha}`; `resources_kept` — changed rule-sets the daemon refused to overwrite because the machine's active or last-good config references them: they stay at the previous version and the config is applied anyway; `resources_rejected` — rule-sets whose content the daemon did not accept (entries `name: reason`), the previous files stay. `422` = daemon rejected the config, running instance untouched |
 | POST | `/remote/machines/{id}/auto-deploy/run` | SPEC 164: consider the machine by the auto-deploy sweep right now, regardless of its flag — refresh the stale subscriptions of its profile (`?force_refresh=1` refreshes all of them), rebuild its config and, when the built sha256 matched the active one before the refresh and changed after it, deploy through the same chain as the button. Answers `{result, sha_before?, sha_after?, deployed, note?}`; a deploy that happened is already applied (the machine's core restarted). `503` when the launcher runs headless |
 

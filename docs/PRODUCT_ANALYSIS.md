@@ -18,7 +18,7 @@ Seven theses that describe the product:
 
 3. **Configuration overlay.** State stores references to the community template plus the diff of the user's changes (SPEC 058). A template bump delivers updates automatically while personal edits ride on top. The dotfile-manager pattern (chezmoi / yadm) applied to VPN configs.
 
-4. **Reliability first.** Auto-restart with a stability window (3 attempts × 180s), atomic writes (`stage → rename`), a per-source raw cache that falls back on failure, and power-event-aware HTTP transports.
+4. **Reliability first.** Auto-restart with a stability window (3 attempts × 180s), atomic writes (`stage → rename`), subscription nodes that stay in the state when a fetch fails, and power-event-aware HTTP transports.
 
 5. **Self-service support through snapshots.** `GET /debug/snapshot` plus the "Copy snapshot" button in Diagnostics → one click packs template + state + cache + config into the clipboard for a bug report.
 
@@ -301,7 +301,7 @@ No desktop client in this category offers a public, documented, scriptable HTTP 
 
 - `type: remote` rule_sets are forbidden in the final `config.json` (SPEC 045 phase 9) — otherwise a cold start tries to download through a VPN proxy that isn't up yet, which is fatal
 - atomic file writes (SPEC 041): `stage → rename` with `.tmp`/`.swap` suffixes — protection against zeroing out `config.json` / `settings.json` on kill -9 or power loss
-- the per-source raw body is written atomically via `.tmp + Rename`; a failure never overwrites the last working `.raw` (SPEC 052)
+- `state.json` is written atomically via `.tmp + Rename`; a failed fetch never touches a subscription's materialized `nodes[]`
 
 Privacy:
 
@@ -334,7 +334,7 @@ The `Monitor()` loop:
 
 ### The pre-start config rebuild
 
-`process_service.go`: before every `Start`, `RebuildConfigIfDirty()` runs — if a wizard Save raised the `CacheStale` / `ConfigStale` markers, config.json is rebuilt from state + raw cache + template. On error it is best-effort: log it and start with the old config. The SPEC 045 invariant: state.json is the source of truth, config.json is a derived view, and the rebuild detects a stale state.
+`process_service.go`: before every `Start`, `RebuildConfigIfDirty()` runs — if a wizard Save raised the `CacheStale` / `ConfigStale` markers, config.json is rebuilt from state (materialized nodes) + template. On error it is best-effort: log it and start with the old config. The SPEC 045 invariant: state.json is the source of truth, config.json is a derived view, and the rebuild detects a stale state.
 
 ### The per-source heartbeat (SPEC 052 phase 8)
 
@@ -376,9 +376,9 @@ Subscription parsing → normalization (`core/config/configtypes/`) → a three-
 
 ## Typed State Engine
 
-`core/state/`: `state.go`, `connections.go`, `rule_types.go`, `dns_options.go`, `diff.go`, `migration_v5_to_v6.go`, `legacy_migration.go`, `raw_cache.go`, `disk_v6.go`, `adapter.go`, `provider_announce.go`, `ulid.go`.
+`core/state/`: `state.go`, `sources_v7.go`, `rule_types.go`, `dns_options.go`, `diff.go`, `save.go`, `load_router.go`, `disk_v8.go`, `migration_v6_to_v7.go`, `migration_v7_to_v8.go`, `subscription_merge.go`, `provider_announce.go`, `ulid.go`.
 
-A full domain model with discriminators (`SourceType`, `RuleKind`, `DNSSource`), a chain of migrations (v2 → v3 → v4 → v5 → v6) and diffs (SPEC 058).
+A full domain model with discriminators (`SourceKind`, `RuleKind`, `DNSServerKind`/`DNSRuleKind`), a chain of migrations (v2–v4 → v5 → v6 → v7 → v8; Save writes v10) and diffs (SPEC 058).
 
 ## Typed EventBus (SPEC 047)
 
@@ -401,7 +401,7 @@ The SRE features (auto-update on a VPN event, SPEC 052) and observability (the t
 - `config.json` — sing-box runtime config (derived)
 - `wizard_template.json` — the community template
 - `wizard_states/<name>.json` — named state snapshots
-- `subscriptions/<source_id>.raw` — per-source raw body cache (SPEC 052)
+- `subscriptions/<source_id>.raw` — retired raw body cache, read and deleted by the v6 → v7 migration
 - `rule-sets/*.srs` — cached SRS files
 - `logs/sing-box.log[.old]` — engine logs
 
@@ -421,7 +421,7 @@ The contract: external tools (backup scripts, MCP servers, CI) know where to loo
 8. Remote access to the Debug API. 127.0.0.1 only; any remote access goes explicitly through adb-forward or an ssh tunnel.
 9. Telemetry / implicit collection. Constitution §6.3.
 10. Bundling sing-box / wintun. For licence hygiene the launcher downloads both binaries itself, at a pinned version (SPEC 046).
-11. A single settings file. State is split: settings.json (language, the debug API token, theme), state.json (the wizard), config.json (the sing-box runtime), wizard_states/ (named snapshots), subscriptions/*.raw (the per-source cache), rule-sets/*.srs (the SRS cache), logs/. The split is intentional.
+11. A single settings file. State is split: settings.json (language, the debug API token, theme), state.json (the wizard), config.json (the sing-box runtime), wizard_states/ (named snapshots), rule-sets/*.srs (the SRS cache), logs/. The split is intentional.
 
 ---
 

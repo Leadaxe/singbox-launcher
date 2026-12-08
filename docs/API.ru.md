@@ -20,7 +20,7 @@ export API="http://127.0.0.1:9263"
 # 4. Проверить
 curl -s "$API/ping"                                    # → {"ok":true}    (без auth)
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
-# → {"launcher":"v1.2.2","singbox":"1.14.0-lx.27-rc.6","api":"debugapi/v1"}
+# → {"launcher":"v2.4.7","singbox":"1.14.8-lx.51","api":"debugapi/v1"}
 ```
 
 ---
@@ -51,7 +51,7 @@ API **самоописываемый** (SPEC 078): дайте агенту base 
 | GET | `/ping` | — | `{"ok":true}` |
 | GET | `/` | ✓ | **Манифест** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (ссылка на этот файл, привязанная к версии), `hint`, `endpoints[]` (метод/путь/описание). |
 | GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — только список эндпоинтов. |
-| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.0-lx.27-rc.6","api":"debugapi/v1"}` |
+| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.8-lx.51","api":"debugapi/v1"}` |
 
 Авторизованный запрос к **неизвестному** пути возвращает `404` с указателем `docs` — агент, промахнувшийся с путём, возвращается к `/` и к этому файлу.
 
@@ -114,7 +114,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 | DELETE | `/state/dns/rules?index=` | — | Удаляет пользовательское DNS-правило по `index` в `dns.rules` — позиции, что показывает `GET /state/dns`. Ответ: `deleted:` запись. Запись пресета → `422` (пресеты следуют за своим правилом маршрута); индекс вне диапазона → `404`. |
 | PATCH | `/state/log-level` | `{"level":"trace"\|"debug"\|"info"\|"warn"\|"error"\|"fatal"\|"panic"}` | Пишет `vars[log_level]` → forced rebuild `config.json` → **restart sing-box** (активные соединения рвутся). Отвечает `202` + `{"ok":true,"level":"...","warning":"active connections reset"}`, а не общим `{"ok":true,"diff_summary":[...]}`. Поле `level` обязательно; невалидный уровень → `400` со списком `allowed` (ядро не трогается). |
 
-Каждый `POST`/`DELETE` выше (SPEC 160) отвечает `{"ok":true,"diff_summary":["…"], …}` плюс собственное поле операции и работает как кнопки Конфигуратора: после сохранения локальный `config.json` пересобирается — `config_rebuilt:true`, либо `config_rebuilt:false` с `config_rebuild_error`, если пересборка не удалась (правка уже на диске, вызов не повторять). Зеркала `/remote/machines/{id}/state/*` не пересобирают никогда: `config_rebuilt` всегда `false`.
+Каждый `POST`/`DELETE` выше (SPEC 160) отвечает `{"ok":true,"diff_summary":["…"], …}` плюс собственное поле операции и работает как кнопки Конфигуратора: после сохранения локальный `config.json` пересобирается — `config_rebuilt:true`, либо `config_rebuilt:false` с `config_rebuild_error`, если пересборка не удалась (правка уже на диске, вызов не повторять). Зеркала `/remote/machines/{id}/state/*` не пересобирают конфиг машины (`config_rebuilt` всегда `false`): его собирает `POST /remote/machines/{id}/config/rebuild` по окончании правок (см. **Удалённые машины**).
 
 ```bash
 # Добавить один узел ссылкой — остальные настройки (правила, DNS) не трогаются
@@ -250,7 +250,7 @@ curl -sD- -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/backup/export" | 
 curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json "$API/backup/import" | jq
 ```
 
-У машин, сопряжённых через `/remote/*`, есть зеркала экспорта и импорта: `GET /remote/machines/{id}/backup/export` (то же правило `?format=` — только 1.0) и `POST /remote/machines/{id}/backup/import` работают с профилем визарда этой машины. Действует известное ограничение SPEC 100 §3.3: `config.json` машины собирает её собственный визард, поэтому удалённый импорт отвечает `config_rebuilt:false`, и для доставки по-прежнему нужен шаг Save в UI.
+У машин, сопряжённых через `/remote/*`, есть зеркала экспорта и импорта: `GET /remote/machines/{id}/backup/export` (то же правило `?format=` — только 1.0) и `POST /remote/machines/{id}/backup/import` работают с профилем визарда этой машины. Удалённый импорт отвечает `config_rebuilt:false` — `config.json` машины не трогается; его собирает `POST /remote/machines/{id}/config/rebuild` (с `?deploy=1` — и деплоит тем же вызовом).
 
 На **свежей установке** (файла `state.json` ещё нет) импорт всё равно работает: файл описывает настройку целиком, поэтому он сливается в чистое состояние и сохраняется. Экспорт в той же ситуации отвечает `404` — снимать нечего, и пустой файл был бы враньём о содержимом машины.
 
@@ -345,8 +345,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/debug/ui/overlays/clear"
 ```json
 {
   "captured_at": "2026-05-28T12:00:00Z",
-  "launcher_version": "v1.2.2",
-  "singbox_version": "1.14.0-lx.27-rc.6",
+  "launcher_version": "v2.4.7",
+  "singbox_version": "1.14.8-lx.51",
   "files": { "state.json": "...", "config.json": "...", "wizard_template.json": "..." },
   "missing": ["cache.json"],
   "errors": { "config.json": "read: permission denied" }
@@ -383,6 +383,7 @@ API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon
 | GET | `/remote/machines/{id}/health` | `{reachable, core_status, active_sha, last_good_sha, …}` — сверка SHA = проверка «доехало». Плюс остальной паспорт — `executable`, `log_path`, `listen`, `tls`, `uptime_seconds` (`null`, если демон не ответил на `/admin/info`), — и `core_required` (версия ядра, под которую лаунчер собирает конфиги) с `core_outdated` (`true` только при доказуемо старшей `version`; неразборчивая версия → `false`) |
 | POST | `/remote/machines/{id}/core/start` \| `stop` \| `rollback` | Управление ядром машины (stop рвёт VPN её клиентов — подтверждения на стороне API нет) |
 | GET | `/remote/machines/{id}/config/active` \| `built` | Работающий конфиг с машины / локально собранный |
+| POST | `/remote/machines/{id}/config/rebuild` | Собирает `config.json` машины из её текущего профиля — тот же шаг, что Save в визарде машины, поэтому правки профиля через API доходят до конфига без UI. Ответ `{ok, path, config_sha, changed, deployed}`; `config_sha` — sha256 собранного файла, `changed` — изменила ли его сборка. `check_error` — файл записан, но встроенное ядро лаунчера его отвергло (ядро машины может быть новее). `?deploy=1` затем деплоит его той же цепочкой, что `…/deploy` (и при `check_error` — решает демон машины), и добавляет `resources_uploaded`, `resources_kept`, `resources_rejected`, `deployed_sha`; неудачный деплой отвечает своим статусом (`422`, `502`, …) с `ok:false`, `error` и полями сборки. `404` — у машины ещё нет профиля; `422` — сборка не удалась; `503` — лаунчер работает headless (сборщик живёт в визарде) |
 | POST | `/remote/machines/{id}/deploy` | Ресурсы → конфиг (та же цепочка, что кнопка Deploy). Body `{config:{…}}` опционален. Ответ `{ok, resources_uploaded, resources_kept, resources_rejected, config_sha}`; `resources_kept` — изменившиеся наборы, которые демон отказался перезаписать, потому что на них ссылается активный или last-good конфиг машины: они остаются прежней версии, конфиг всё равно применяется; `resources_rejected` — наборы, содержимое которых демон не принял (записи «имя: причина»), на машине прежние файлы. `422` = демон отклонил конфиг, инстанс не тронут |
 | POST | `/remote/machines/{id}/auto-deploy/run` | SPEC 164: прогнать машину через обход автодеплоя прямо сейчас, независимо от её флага — обновить устаревшие подписки её профиля (`?force_refresh=1` обновляет все), пересобрать конфиг и, если собранный sha256 до обновления совпадал с активным, а после изменился, задеплоить той же цепочкой, что кнопка. Ответ `{result, sha_before?, sha_after?, deployed, note?}`; состоявшийся деплой уже применён (ядро машины перезапущено). `503`, если лаунчер работает headless |
 
@@ -392,14 +393,15 @@ API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon
 Правки по одной записи зеркалятся тоже: `GET/POST/DELETE …/state/servers`,
 `GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, `POST`/`DELETE` на `…/state/rules` и
 `…/state/dns/rules`.
-**Ограничение:** PATCH, POST и DELETE меняют state машины, но её `config.json`
-собирает только визард (Configure → Save) — программной пересборки пока нет,
-поэтому каждая удалённая мутация отвечает `config_rebuilt:false`.
+PATCH, POST и DELETE меняют только state машины — каждая удалённая мутация
+отвечает `config_rebuilt:false`, и `config.json` машины остаётся таким, каким его
+оставила последняя сборка. После серии правок конфиг собирает `POST …/config/rebuild` (шаг
+Save визарда), доставляет `POST …/deploy`; оба сразу — `…/config/rebuild?deploy=1`.
 
 **Перенос настроек (зеркала `/backup/*`):** `GET /remote/machines/{id}/backup/export`,
 `POST /remote/machines/{id}/backup/import` — те же контракты, что у локальных
-ручек, но над профилем этой машины. Ограничение выше действует и здесь:
-удалённый импорт отвечает `config_rebuilt:false`.
+ручек, но над профилем этой машины. Как и зеркала состояния, удалённый
+импорт отвечает `config_rebuilt:false`; конфиг после него собирает `…/config/rebuild`.
 
 **Наблюдаемость:** `GET …/groups`, `GET …/proxies?group=`,
 `POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name}`,
@@ -440,6 +442,11 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routerich/proxie
 # Деплой и проверка «доехало»
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routerich/deploy" | jq .config_sha
 curl -s -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routerich/health" | jq .active_sha
+
+# Правка профиля машины, затем сборка её конфига, как это делает Save визарда, и деплой
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/remote/machines/routerich/state/servers" -d '{"input":"vless://…#copy","folder":"lx-test","detour":{"tag":"hop"}}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routerich/config/rebuild?deploy=1" | jq '{changed, deployed, deployed_sha}'
 ```
 
 ---

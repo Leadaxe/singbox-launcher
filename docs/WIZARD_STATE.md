@@ -79,8 +79,8 @@ saved, where it goes at build time.
   By default Save As also makes the snapshot current (writes `state.json`
   and rebuilds `config.json`); untick the checkbox in the dialog to keep the
   current state untouched. Without a `state.json` the checkbox is locked on.
-- **`bin/subscriptions/<source_id>.raw`** — the per-source raw subscription body
-  cache (atomic .tmp + rename). The read path parses `.raw` directly, no network.
+- **`bin/subscriptions/<source_id>.raw`** — the retired raw-body cache of v6 and
+  older. Only the v6 → v7 migration reads it, then deletes each file it materialized.
 - **`bin/rule-sets/<tag>.srs`** (source-format sets: `<name>-<hash>.json`) — rule-set copies: downloaded by URL or copied from a `file://` ref (SPEC 187).
 
 **A remote machine** (SPEC 098): everything it owns lives under one directory,
@@ -91,7 +91,7 @@ where `<id>` is the ID of its entry in the `bin/remote-daemons.json` registry:
 - **`bin/wizard_states/remote/<id>/config.json`** — its built config (this is the
   file Deploy in its row ships);
 - **`bin/wizard_states/remote/<id>/srs/`**, **`…/subscriptions/`** — its `.srs`
-  files and subscription bodies.
+  files and the retired raw bodies (read only by the v6 → v7 migration).
 
 Machines share no files: the GC of live tags and Source.IDs is computed from
 **that** machine's states and deletes only inside its own directories. Removing a
@@ -181,7 +181,7 @@ The `type` discriminator: `subscription` (a URL → a batch of nodes) or `server
 
 | Field | Type | When | Description |
 |------|-----|-------|----------|
-| `id` | string | always | A ULID (Crockford base32, 26 chars). Stable — survives Save/Load. The filename is `bin/subscriptions/<id>.raw`. |
+| `id` | string | always | A ULID (Crockford base32, 26 chars). Stable — survives Save/Load. The retired raw cache named its file `bin/subscriptions/<id>.raw`. |
 | `type` | string | always | `subscription` \| `server` \| `chain` (SPEC 110). |
 | `enabled` | bool | always | The source is active. Disabled → its outbounds never reach the final config. |
 | `label` | string | opt. | Display name (effectively required for a server; for a subscription it falls back to `meta.profile_title`). |
@@ -762,14 +762,13 @@ What matters for the lifecycle:
 The single place where referenced entries are added and removed. Idempotent.
 
 Called from:
-- On Load after `parseV6` (the presenter's `LoadState`)
+- On Load, in the presenter's `LoadState`
 - On every preset toggle in the Rules tab (via `RefreshAfterPresetToggle`)
-- Before Save in `CreateStateFromModel` — over **both views**
-  (`state.Connections.Outbounds` and `state.ParserConfig.ParserConfig.Outbounds`),
-  because `syncConnectionsFromLegacy` copies the legacy view → canonical, so
-  otherwise the synced `updates[]` would be clobbered by the adapter
-- On headless runtime paths: `rebuild_raw_cache`,
-  `UpdateConfigFromSubscriptions`, `parseAndPreview`
+- Before Save in `CreateStateFromModel` — once, over the canonical
+  `state.Directions`; Save serializes them as they are and copies nothing
+  back from the legacy `ParserConfig` view
+- On headless runtime paths: `buildSnapshotFromState` (`core/rebuild_snapshot.go`),
+  `UpdateConfigFromSubscriptions`, `ParseAndPreview`
 
 The semantics (see `core/build/sync_outbounds.go`):
 
@@ -958,25 +957,25 @@ model.WizardModel
         ▼
 presenter.CreateStateFromModel(comment, id)
         │   SyncGUIToModel
-        │   build WizardStateFile (legacy view + Connections canonical)
-        │   ReconcileRuleOrder + SyncRulesByOrderToStateRulesV6  → state.Rules
-        │   SyncDNSFullToStateV6                                  → state.DNS
+        │   build WizardStateFile (canonical Sources / Directions; ParserConfig stays empty)
+        │   ReconcileRuleOrder + EmitStateRulesInAxisOrder + CarryRuleMetadata  → state.Rules
+        │   ReconcileDNSRuleOrder + SyncDNSByOrderToState                  → state.DNS
         │   state.SyncDNSOptionsWithActivePresets(state.Rules, &state.DNS, presets)
         │   applyPresetEnabledOverrides (UI toggle → entry.Enabled)
-        │   build.SyncOutboundsWithActivePresets ×2 views (Connections + ParserConfig)  ◄── both are mandatory!
+        │   build.SyncOutboundsWithTemplate(state.Rules, &state.Directions, …)  ◄── once, canonical only
         ▼
 state.State.Save(path)
         │   maybeBackupSPEC058 (SPEC 058: .pre-058.bak on the first save after the migration)
-        │   syncConnectionsFromLegacy (ParserConfig → Connections; the already-synced version wins)
-        │   marshalDisk (a single canonical-v6 path since SPEC 060; the dual write is gone)
+        │   marshalDisk (the only write shape: meta.version = 10; older shapes are read-only)
+        │   keepPreV9File (copy of a pre-v10 file before its first v10 overwrite)
         │   atomic write (.tmp + Rename) + fsync
         ▼
 disk: bin/wizard_states/state.json
 ```
 
-Syncing both views (`Connections.Outbounds` + `ParserConfig.Outbounds`) is the
-crux: without it, `syncConnectionsFromLegacy` would clobber the `updates[]` stacks
-that were just computed.
+There is no reverse sync on Save: `ParserConfig` is a read-only projection
+filled on Load (`syncLegacyFromCanonical`), Save does not read it, and the
+`updates[]` stacks computed on `state.Directions` reach the disk unchanged.
 
 ### 8.3 Build/Emit: state → `bin/config.json`
 
@@ -1047,7 +1046,7 @@ kept beside the new one as a `.bak` for the version it came from.
 | `core/state/load_v5.go` | `parseV5Legacy` |
 | `core/state/load_v2_v3_v4.go` | `parseLegacyAndMigrate` |
 | `core/state/load_normalize.go` | `sanitizeOutboundRefs` (SPEC 058: drops entries whose `ref` is invalid for its position) |
-| `core/state/save.go` | `Save` / `marshalDisk` (a single canonical-v6 write path since SPEC 060) / `maybeBackupSPEC058` (SPEC 058: `.pre-058.bak` on the first save after the referenced-shape migration) |
+| `core/state/save.go` | `Save` / `marshalDisk` (the only write shape, `meta.version = 10`) / `keepPreV9File` (a `.vN.bak` copy before the first v10 overwrite) / `maybeBackupSPEC058` (SPEC 058: `.pre-058.bak` on the first save after the referenced-shape migration) |
 | `core/state/sync_to_legacy.go` | `syncLegacyFromCanonical` (fills the read-only legacy `ParserConfig.Proxies` projection from the canonical sources on load) |
 | `core/state/disk_v6.go` | `diskStateV6` (private write-shape) + `MetaSection` + `SchemaVersionV6` |
 | `core/state/disk_v8.go` | `diskStateV8` (the current write shape: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`) + `SchemaVersionV8` / `SchemaNameV8` + `parseV8` |

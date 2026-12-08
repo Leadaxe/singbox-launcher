@@ -279,21 +279,21 @@ bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPa
 
 `core/state.State` сейчас несёт **два параллельных представления** одних и тех же данных:
 
-- **Канонические поля v6:** `Connections` (источники / outbound'ы / дефолты),
-  `Rules[]` (kind = preset / inline / srs) и `DNS` (плоские `servers[]` / `rules[]`
-  с дискриминатором kind). Именно это `Save` пишет на диск (`meta.version = 6`,
-  `schema = presets_v1`).
+- **Канонические поля:** `Sources[]` (подписки, серверы, папки с материализованными
+  `nodes[]`), `Directions[]`, `Rules[]` (kind = preset / inline / srs), `Vars`,
+  `DNS` (`servers[]` / `rules[]` с дискриминатором kind) и `WarpAccounts`. Именно это
+  `Save` пишет на диск (`meta.version = 10`, `schema.name = sources_v10`).
 - **Легаси-представление:** `ParserConfig` (прокси), `CustomRules`, `DNSOptions`,
   `SelectableRuleStates`. Они зеркалят канонические данные для UI-путей обратной
   совместимости, которые всё ещё читают легаси-форму.
 
 Два представления синхронизируются **адаптерами**:
 
-- На **Save**: `syncConnectionsFromLegacy` (`sync_to_connections.go`) копирует
-  `ParserConfig.Outbounds → Connections.Outbounds` (побеждает «синхронизированная» версия).
-- На **Load**: `syncLegacyFromConnections` (`sync_to_legacy.go`) заполняет
-  `ParserConfig` из `Connections`; `legacyCustomRulesFromV6` (в `load_v6.go`)
-  выводит `CustomRules` из `Rules`.
+- На **Save**: ничего. `Save` (`save.go`) сериализует только канонические поля;
+  `ParserConfig` обратно не читается, поэтому любая мутация идёт в канонические поля.
+- На **Load**: `syncLegacyFromCanonical` (`sync_to_legacy.go`) заполняет read-only
+  проекцию `ParserConfig` из `Sources`/`Directions`; `legacyCustomRulesFromV6`
+  (в `load_v6.go`) выводит `CustomRules` из `Rules`.
 - Для headless-путей `Load → мутация → Save` (авто-обновление, log-level,
   config_service) `deriveV6FromLegacy` (в `load_v5.go` / `load_v2_v3_v4.go`)
   добивает пустые канонические `Rules`/`DNS` из легаси-представления — это
@@ -331,10 +331,11 @@ bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPa
 
 ### 5.3 Миграция схемы на диске
 
-`Load` разбирает любую дисковую форму v2..v6 и нормализует вперёд к каноническому
-`State` в памяти; `Save` всегда пишет v6. Определение схемы направляет в парсеры
-по версиям (`load_router.go` → `load_v6.go` / `load_v5.go` / `load_v2_v3_v4.go`), за
-каждым из которых следует общий `normalizeAfterLoad` (`load_normalize.go`). Полная
+`Load` разбирает любую дисковую форму v2..v10 и нормализует вперёд к каноническому
+`State` в памяти; `Save` всегда пишет v10. Определение схемы направляет в парсеры
+по версиям (`load_router.go` → `parseV8` в `disk_v8.go` для v8+, `migrateV7DocToV8`,
+`load_v6.go` / `load_v5.go` / `load_v2_v3_v4.go`), каждый из которых заканчивается
+`syncLegacyFromCanonical` и `normalizeNilSlices` (`load_normalize.go`). Полная
 схема — в [WIZARD_STATE.ru.md](WIZARD_STATE.ru.md).
 
 ---
@@ -497,18 +498,22 @@ skip-фильтр и дедупликация → `[]ParsedNode`.
 ссылаются, состав не редактируется пользователем — эта вкладка остаётся за
 собственными **каналами** лаунчера, которые и управляют маршрутизацией.
 
-Внутри одного источника узлы дедуплицируются по идентичности (SPEC 094 D3)
+Внутри одного источника узлы дедуплицируются по подписи содержимого (SPEC 094 D3)
 **до** назначения тегов, иначе `MakeTagUnique` выдал бы дубликату тег с `…-2`
-первым. Идентичность — `config.NodeIdentityHash`: sha256 по эмитированному JSON
+первым. Ключ — `config.LegacyNodeIdentityHash`: sha256 по эмитированному JSON
 outbound'а с удалёнными `tag` и `detour` и отсортированными ключами. Эмиттер живёт
 в `config`, а парсер — в `subscription`, поэтому зависимость инжектится сверху вниз
-через `subscription.NodeIdentityHashFunc` (разводка в `core/controller.go`): прямой
-вызов замкнул бы цикл импортов.
+через `subscription.LegacyNodeIdentityHashFunc` (разводка в `core/controller.go`):
+прямой вызов замкнул бы цикл импортов. Хеш — только ключ дедупа в одном разборе;
+идентичность узла — его тег.
 
-Дальше: запись raw-тела источника атомарно, генерация JSON outbound'ов в кеш,
-мутация состояния и `state.Save`, затем **сборка** — `rebuild.RebuildConfigIfDirty`
-(единственный писатель `config.json`) собирает `BuildContext` и вызывает чистую
-`build.BuildConfig`, после чего конфиг атомарно пишется на диск. При запуске
+Дальше: `state.MergeSubscriptionNodes` вливает узлы в `nodes[]` источника (неудачный
+fetch их не трогает; тел подписок на диске нет — кэш это и есть материализованные
+узлы), `state.Save`, проверочная генерация JSON outbound'ов для отчёта сборки, затем
+**сборка** — `rebuild.RebuildConfigIfDirty` (единственный писатель `config.json`)
+эмитит outbound'ы из `nodes[]` без сети (`buildSnapshotFromState`), собирает
+`BuildContext` и вызывает чистую `build.BuildConfig`, после чего конфиг атомарно
+пишется на диск. При запуске
 (`ProcessService.Start`) сначала отрабатывает пред-стартовый хук пересборки, потом
 поднимается sing-box с горутиной `Monitor`, публикуется `VpnStateChanged`.
 
@@ -516,8 +521,8 @@ outbound'а с удалёнными `tag` и `detour` и отсортирова�
 
 Пользователь правит `WizardModel` (Sources / GlobalOutbounds / Rules / DNS) во
 вкладках конфигуратора → на Save презентер синхронизирует GUI → модель
-(`ReconcileRuleOrder`, `SyncRulesByOrderToStateRulesV6`, `SyncDNSByOrderToState`) →
-`presenter_save` валидирует → `state.Save` (v6) → публикация `StateChanged` и
+(`ReconcileRuleOrder`, `EmitStateRulesInAxisOrder`, `SyncDNSByOrderToState`) →
+`presenter_save` валидирует → `state.Save` (v10) → публикация `StateChanged` и
 авто-`RebuildConfigIfDirty` → диалог успеха. Следующий Start переприменяет всё
 через пред-стартовый хук пересборки.
 
@@ -559,7 +564,7 @@ outbound'а с удалёнными `tag` и `detour` и отсортирова�
 а собственно сборка JSON — чистая функция над явным `BuildContext`.
 
 ```
-state.json (+ raw-кеш на источник)  +  wizard_template.json
+state.json (материализованные nodes[])  +  wizard_template.json
             │
             ▼
 config_service.buildContextFromState

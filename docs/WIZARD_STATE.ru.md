@@ -80,8 +80,8 @@
   пересобирает `config.json`); чтобы не трогать текущее состояние, снимите
   чекбокс в диалоге. Без `state.json` чекбокс заблокирован во включённом
   положении.
-- **`bin/subscriptions/<source_id>.raw`** — per-source raw body cache подписки
-  (atomic .tmp + rename). Read-path парсит .raw напрямую без сети.
+- **`bin/subscriptions/<source_id>.raw`** — упразднённый raw-кэш тел v6 и старше.
+  Его читает только миграция v6 → v7 и удаляет каждый файл, из которого получила узлы.
 - **`bin/rule-sets/<tag>.srs`** (наборы исходного формата: `<имя>-<хеш>.json`) — копии наборов правил: скачанные по URL или скопированные по ссылке `file://` (SPEC 187).
 
 **Удалённая машина** (SPEC 098): всё её имущество — под одной директорией,
@@ -92,7 +92,7 @@
 - **`bin/wizard_states/remote/<id>/config.json`** — её собранный конфиг
   (именно этот файл отправляет Deploy в её строке);
 - **`bin/wizard_states/remote/<id>/srs/`**, **`…/subscriptions/`** — её `.srs`
-  и тела подписок.
+  и упразднённые raw-тела (их читает только миграция v6 → v7).
 
 Машины не делят файлы: GC живых тегов и Source.ID считается по состояниям
 **этой** машины и удаляет только в её каталогах. Удаление машины = удаление её
@@ -180,7 +180,7 @@ Top-level keys, отсутствующие в v6 (vs предыдущих рев
 
 | Поле | Тип | Когда | Описание |
 |------|-----|-------|----------|
-| `id` | string | всегда | ULID (Crockford-base32, 26 символов). Стабильный — переживает Save/Load. Имя файла `bin/subscriptions/<id>.raw`. |
+| `id` | string | всегда | ULID (Crockford-base32, 26 символов). Стабильный — переживает Save/Load. Упразднённый raw-кэш называл по нему файл `bin/subscriptions/<id>.raw`. |
 | `type` | string | всегда | `subscription` \| `server` \| `chain` (SPEC 110). |
 | `enabled` | bool | всегда | Source активен. Disabled → его outbound'ы не попадают в финальный config. |
 | `label` | string | опц. | Display name (для server обязательно для UX; для subscription — fallback из `meta.profile_title`). |
@@ -752,14 +752,13 @@ field-level diff в `updates[]` с `ref=#USER#`.
 Единая точка добавления/удаления referenced entries. Idempotent.
 
 Вызывается:
-- На Load после `parseV6` (presenter `LoadState`)
+- На Load, в `LoadState` презентера
 - На каждый preset toggle в Rules tab (через `RefreshAfterPresetToggle`)
-- Перед Save в `CreateStateFromModel` — на **обе view'а**
-  (`state.Connections.Outbounds` и `state.ParserConfig.ParserConfig.Outbounds`),
-  потому что `syncConnectionsFromLegacy` копирует legacy view → canonical,
-  иначе sync'нутые `updates[]` затирались бы адаптером
-- В headless runtime path'ах: `rebuild_raw_cache`,
-  `UpdateConfigFromSubscriptions`, `parseAndPreview`
+- Перед Save в `CreateStateFromModel` — один раз, по каноническим
+  `state.Directions`; Save сериализует их как есть и ничего не копирует
+  обратно из легаси-представления `ParserConfig`
+- В headless runtime path'ах: `buildSnapshotFromState` (`core/rebuild_snapshot.go`),
+  `UpdateConfigFromSubscriptions`, `ParseAndPreview`
 
 Семантика (см. `core/build/sync_outbounds.go`):
 
@@ -942,25 +941,25 @@ model.WizardModel
         ▼
 presenter.CreateStateFromModel(comment, id)
         │   SyncGUIToModel
-        │   build WizardStateFile (legacy view + Connections canonical)
-        │   ReconcileRuleOrder + SyncRulesByOrderToStateRulesV6  → state.Rules
-        │   SyncDNSFullToStateV6                                  → state.DNS
+        │   build WizardStateFile (канонические Sources / Directions; ParserConfig пуст)
+        │   ReconcileRuleOrder + EmitStateRulesInAxisOrder + CarryRuleMetadata  → state.Rules
+        │   ReconcileDNSRuleOrder + SyncDNSByOrderToState                  → state.DNS
         │   state.SyncDNSOptionsWithActivePresets(state.Rules, &state.DNS, presets)
         │   applyPresetEnabledOverrides (UI toggle → entry.Enabled)
-        │   build.SyncOutboundsWithActivePresets ×2 view (Connections + ParserConfig)  ◄── обязательно на обе!
+        │   build.SyncOutboundsWithTemplate(state.Rules, &state.Directions, …)  ◄── один раз, только canonical
         ▼
 state.State.Save(path)
         │   maybeBackupSPEC058 (SPEC 058: .pre-058.bak на первом save после migration)
-        │   syncConnectionsFromLegacy (ParserConfig → Connections; уже sync'нутая версия побеждает)
-        │   marshalDisk (single canonical-v6 path после SPEC 060; dual write убран)
+        │   marshalDisk (единственная форма записи: meta.version = 10; старые формы — только чтение)
+        │   keepPreV9File (копия файла схемы ниже v10 перед первой перезаписью в v10)
         │   atomic write (.tmp + Rename) + fsync
         ▼
 disk: bin/wizard_states/state.json
 ```
 
-Двойной sync на обе view (`Connections.Outbounds` + `ParserConfig.Outbounds`)
-— ключевой момент: без него `syncConnectionsFromLegacy` затирал бы только что
-вычисленные `updates[]` стеки.
+Обратного синка на Save нет: `ParserConfig` — read-only проекция, которую
+заполняет Load (`syncLegacyFromCanonical`); Save её не читает, и стеки
+`updates[]`, вычисленные на `state.Directions`, уходят на диск без изменений.
 
 ### 8.3 Build/Emit: state → `bin/config.json`
 
@@ -1030,7 +1029,7 @@ v5 → v6 → v7 → v8 → v9 и переписывается ближайши�
 | `core/state/load_v5.go` | `parseV5Legacy` |
 | `core/state/load_v2_v3_v4.go` | `parseLegacyAndMigrate` |
 | `core/state/load_normalize.go` | `sanitizeOutboundRefs` (SPEC 058: drops entries с невалидным `ref` по позиции) |
-| `core/state/save.go` | `Save` / `marshalDisk` (single canonical-v6 write path после SPEC 060) / `maybeBackupSPEC058` (SPEC 058: `.pre-058.bak` на первом save после referenced-shape migration) |
+| `core/state/save.go` | `Save` / `marshalDisk` (единственная форма записи, `meta.version = 10`) / `keepPreV9File` (копия `.vN.bak` перед первой перезаписью в v10) / `maybeBackupSPEC058` (SPEC 058: `.pre-058.bak` на первом save после referenced-shape migration) |
 | `core/state/sync_to_legacy.go` | `syncLegacyFromCanonical` (при загрузке заполняет read-only легаси-проекцию `ParserConfig.Proxies` из canonical-источников) |
 | `core/state/disk_v6.go` | `diskStateV6` (private write-shape) + `MetaSection` + `SchemaVersionV6` |
 | `core/state/disk_v8.go` | `diskStateV8` (текущая форма записи: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`) + `SchemaVersionV8` / `SchemaNameV8` + `parseV8` |

@@ -18,7 +18,7 @@
 
 3. **Configuration overlay.** State хранит ссылки на community template + diff пользовательских изменений (SPEC 058). Bump шаблона приносит обновления автоматически, персональные правки переезжают сверху. Паттерн дотфайл-менеджеров (chezmoi / yadm), применённый к VPN-конфигам.
 
-4. **Reliability-first.** Auto-restart with stability window (3 attempts × 180s), atomic writes (`stage → rename`), per-source raw cache с резервированием на failure, power-event aware HTTP transports.
+4. **Reliability-first.** Auto-restart with stability window (3 attempts × 180s), atomic writes (`stage → rename`), узлы подписки остаются в состоянии при неудачном fetch, power-event aware HTTP transports.
 
 5. **Self-service support через snapshot.** `GET /debug/snapshot` + кнопка «Copy snapshot» в Diagnostics → один клик упаковывает template + state + cache + config в clipboard для bug-report.
 
@@ -301,7 +301,7 @@ Per-subscription observability: «у меня осталось 23 GB, до 2027-
 
 - запрет `type: remote` rule_set в финальном `config.json` (SPEC 045 фаза 9) — иначе cold-start пытается скачать через ещё не поднятый VPN-прокси, fatal
 - atomic file writes (SPEC 041): `stage → rename` с `.tmp`/`.swap` суффиксами — защита от обнуления `config.json` / `settings.json` при kill -9 / power loss
-- per-source raw body атомарно через `.tmp + Rename`; failure не перезаписывает старый working .raw (SPEC 052)
+- `state.json` пишется атомарно через `.tmp + Rename`; неудачный fetch не трогает материализованные `nodes[]` подписки
 
 Privacy:
 
@@ -334,7 +334,7 @@ Bump шаблона (новые домены в block-листе, новые TLD
 
 ### Pre-start config rebuild
 
-`process_service.go:83`: перед каждым `Start` дёргается `RebuildConfigIfDirty()` — если wizard Save поднял `CacheStale` / `ConfigStale` маркеры, config.json пересобирается из state + raw cache + template. На ошибке — best-effort, лог + старт со старым конфигом. Invariant SPEC 045: state.json — source of truth, config.json — derived view, ребилд detects stale-state.
+`process_service.go:83`: перед каждым `Start` дёргается `RebuildConfigIfDirty()` — если wizard Save поднял `CacheStale` / `ConfigStale` маркеры, config.json пересобирается из state (материализованные узлы) + template. На ошибке — best-effort, лог + старт со старым конфигом. Invariant SPEC 045: state.json — source of truth, config.json — derived view, ребилд detects stale-state.
 
 ### Per-source heartbeat (SPEC 052 фаза 8)
 
@@ -376,9 +376,9 @@ Bump шаблона (новые домены в block-листе, новые TLD
 
 ## Typed State Engine
 
-`core/state/`: `state.go`, `connections.go`, `rule_types.go`, `dns_options.go`, `diff.go`, `migration_v5_to_v6.go`, `legacy_migration.go`, `raw_cache.go`, `disk_v6.go`, `adapter.go`, `provider_announce.go`, `ulid.go`.
+`core/state/`: `state.go`, `sources_v7.go`, `rule_types.go`, `dns_options.go`, `diff.go`, `save.go`, `load_router.go`, `disk_v8.go`, `migration_v6_to_v7.go`, `migration_v7_to_v8.go`, `subscription_merge.go`, `provider_announce.go`, `ulid.go`.
 
-Полноценная модель домена с дискриминаторами (`SourceType`, `RuleKind`, `DNSSource`), множественными миграциями (v2 → v3 → v4 → v5 → v6), диффами (SPEC 058).
+Полноценная модель домена с дискриминаторами (`SourceKind`, `RuleKind`, `DNSServerKind`/`DNSRuleKind`), множественными миграциями (v2–v4 → v5 → v6 → v7 → v8; Save пишет v10), диффами (SPEC 058).
 
 ## Typed EventBus (SPEC 047)
 
@@ -401,7 +401,7 @@ SRE-фичи (auto-update on VPN-event, SPEC 052) и observability (UI icon Core
 - `config.json` — sing-box runtime config (derived)
 - `wizard_template.json` — community template (1432 строки)
 - `wizard_states/<name>.json` — named state snapshots
-- `subscriptions/<source_id>.raw` — per-source raw body cache (SPEC 052)
+- `subscriptions/<source_id>.raw` — упразднённый raw-кэш тел; его читает и удаляет миграция v6 → v7
 - `rule_sets/*.srs` — cached SRS files
 - `logs/sing-box.log[.old]` — engine logs
 
@@ -421,7 +421,7 @@ SRE-фичи (auto-update on VPN-event, SPEC 052) и observability (UI icon Core
 8. Remote доступ к Debug API. 127.0.0.1 only, любой remote — через adb-forward или ssh-tunnel явно.
 9. Телеметрия / неявный сбор. Constitution §6.3.
 10. Bundling sing-box / wintun. Лицензионная чистота — отдельный лаунчер скачивает обе binary по версии, pinned (SPEC 046).
-11. Один файл с настройками. State разделён: settings.json (язык, debug API token, theme), state.json (wizard), config.json (sing-box runtime), wizard_states/ (named snapshots), subscriptions/*.raw (per-source cache), rule_sets/*.srs (SRS cache), logs/. Разделение интенциональное.
+11. Один файл с настройками. State разделён: settings.json (язык, debug API token, theme), state.json (wizard), config.json (sing-box runtime), wizard_states/ (named snapshots), rule_sets/*.srs (SRS cache), logs/. Разделение интенциональное.
 
 ---
 

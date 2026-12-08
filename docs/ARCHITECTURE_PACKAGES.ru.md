@@ -73,11 +73,17 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 | `internal/wizardsync` | Предикаты слияния GUI→модель без Fyne (`GuiTextAwaitingProgrammaticFill`, `FinalOutboundSelectReadLooksStale`) — тестируются без CGO/GL. | `guards.go` |
 | `internal/dialogs` | Общие примитивы диалогов, не зависящие от `ui` (кастомный диалог, диалог неудачной загрузки, авто-скрывающееся уведомление, диалог «команда + Retry», список действий со строкой статуса — `ShowActions`, SPEC 139). | `dialogs.go` |
 | `internal/lxdclient` | mTLS-клиент демона `sing-box lxd` (SPEC 096/097): вызовы admin REST, пиннинг сертификата (никогда не опционален), разбор одноразовых приглашений (`адрес#отпечаток#код`), клиентская идентичность на машину, определение канала, чтение телеметрии хоста и clients-info. Без состояния приложения. | `client.go`, `identity.go`, `invite.go`, `host.go` |
+| `internal/daemonpb` | Сгенерированные protobuf/gRPC-стабы протокола демона `sing-box lxd`, вендорятся из форка sing-box-lx скриптом `scripts/sync_daemonpb.sh` (ревизия в `SYNC_REV`); руками не правятся. | `started_service*.pb.go`, `managed_service*.pb.go` |
+| `internal/emojitag` | Эмодзи в именах узлов: поиск (флаг — пара regional indicator) и сборка/переключение OR-регулярки по ним; общий для пикера флагов Направления и окна фильтров серверов. | `emojitag.go` |
+| `internal/jsonfmt` | Печать JSON в компактном каноне (короткие контейнеры в строку, длинные — по элементу на строку; порядок ключей сохраняется) и `StripComments`. | `jsonfmt.go`, `comments.go` |
+| `internal/nodewarn` | Предупреждения узла на языке пользователя, один текст на все поверхности: тексты из реестра контракта (`registry.WarningText`), знаки, подзаголовки, тултип, Fyne-секция и инфо-иконка. Зависит от `core/state`, `core/config/registry` и Fyne. | `nodewarn.go`, `section.go`, `info_icon.go` |
 
 > Замечание: и `internal/dialogs`, и `internal/fynewidget` зависят от Fyne.
 > `dialogs` отнесён сюда как листовая утилита (без внутренних перекрёстных
 > зависимостей); `fynewidget` отнесён к L7 как пакет виджетного яруса. Оба
 > переиспользуются во всех слоях UI.
+> `internal/nodewarn` тоже не листовой: он импортирует Fyne, `core/state` и
+> `core/config/registry`; он здесь, потому что общий для всех слоёв UI.
 
 ---
 
@@ -87,38 +93,59 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 
 ### `core/state` — схема состояния, загрузка/сохранение, миграции
 
-**Ответственность:** канонический `State` v6 (Connections / Rules / DNS / Vars),
-загрузка v2–v6 с миграцией вперёд, атомарное сохранение, адаптеры
-легаси↔канонический, ULID и идентичность, raw-кеш тела на источник.
+**Ответственность:** канонический `State` (Sources с материализованными `nodes[]` /
+Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с миграцией вперёд, атомарное
+сохранение (всегда v10), read-only легаси-проекция `ParserConfig`, ULID и идентичность,
+слияние узлов подписки.
 
 | Файл | Назначение |
 |------|---------|
-| `state.go` | Корневая структура `State` (идентичность + легаси-представление `ParserConfig` + канонические `Connections`/`Rules`/`DNS`) и хелперы доступа. |
-| `connections.go` | `ConnectionsSection`: источники, Направления (`direction_outbounds`) и defaults. `adoptLegacyDirections` переносит ключ `outbounds`, оставшийся от версий до SPEC 104; при наличии обоих побеждает канонический. |
+| `state.go` | Корневая структура `State` (идентичность + канонические `Sources`/`Directions`/`Rules`/`Vars`/`DNS`/`WarpAccounts` + read-only легаси-проекция `ParserConfig`) и хелперы доступа. |
+| `sources_v7.go` | Каноническое дерево источников: `Source` (плоский юнион с дискриминатором `kind`: server / chain / auto / folder / subscription), `Node`, `NodeLink`, `Origin`, `TagPolicy`, `SubMeta`. |
+| `subscription_identity.go` | `SubscriptionIdentity`: user agent, HWID и модель устройства, которыми подписка представляется провайдеру. |
+| `subscription_merge.go` | `MergeSubscriptionNodes` / `MergeFolderNodesFromSubscription`: слияние свежего разбора в материализованные `nodes[]` по сырому тегу; недостоверный ответ `nodes[]` не трогает. |
+| `node_enabled.go` | Единый сеттер «включить/выключить узел» и хранимая причина, когда узел выключило приложение, а не пользователь (`SetCoreRejected`). |
+| `authored.go` | `Node.Authored` (тело узла — авторское) и `MigrateLegacyOriginKinds`. |
+| `tags.go` | `TakenRootTags` / `UniqueTag`: занятость корневого пространства финальных тегов. |
+| `nodelink_normalize.go` | Терпимое чтение `NodeLink`, записанных старыми сборками; `NormalizeNodeLinks`, `NodeLinkFinalTag`. |
 | `rule_order.go` | Числовая ось порядка правил (SPEC 106): ленивый сдвиг до первой дырки, re-seed несортируемых, нормализация состояний, записанных до появления оси. |
-| `save.go` | Память→диск: `syncConnectionsFromLegacy`, `marshalDisk` (раскладка v6), атомарные fsync+rename, бэкап SPEC 058. |
-| `load_router.go` | `Load`/`Parse`: определение схемы (top-level против `meta.version`), маршрутизация в парсеры v6/v5/v2-v4. |
-| `load_v6.go` | `parseCurrent` (канонический v6), фоллбэк `legacyDevDNSToOptions` и `legacyCustomRulesFromV6` (вывод легаси-представления). |
-| `load_v5.go` | `parseV5Legacy` и `deriveV6FromLegacy` (добивание BUG1 для headless-путей). |
-| `load_v2_v3_v4.go` | `parseLegacyAndMigrate` (v2/v3/v4 → v5 → канонический). |
-| `load_normalize.go` | Общий `normalizeAfterLoad` (`syncLegacyFromConnections`, нормализация nil-срезов, санитайз ссылок outbound'ов), вызывается всеми путями разбора. |
-| `sync_to_connections.go` | `syncConnectionsFromLegacy` (путь Save: ParserConfig→Connections, сопоставление по URL/URI, сохранение ID/Meta, ULID для новых источников). |
-| `sync_to_legacy.go` | `syncLegacyFromConnections` (путь Load: заполняет ParserConfig из Connections для UI обратной совместимости). |
-| `connections.go` | Каноническая схема v5: `ConnectionsSection`, `Source` (подписка/сервер), `SubscriptionMeta`. |
-| `connections_helpers.go` | Вынесенные общие хелперы `buildTagSpec`, меток сервера и фрагментов URI (дедуплицированы из адаптера и миграции). |
-| `rule_types.go` | `Rule` v6 (kind = preset/inline/srs), тела и валидация `DecodeBody`. |
-| `rule_identity.go` | Чистая функция `StableRuleID` (preset→Ref, inline/srs→очищенное имя); идентичность вычисляется, а не хранится. |
+| `rule_types.go` | `Rule` (kind = preset/inline/srs), тело — правило sing-box как есть; `DecodeBody` и конструкторы. |
+| `rule_tree.go` | Тело правила как дерево условий (простое или `type: logical`). |
+| `rule_tags.go` | `RuleTags`: одна раздача тегов собственных наборов правил на сборку и миграцию ссылок на теги. |
+| `rule_set_options.go` | `RuleSetOptions`: кто качает `.srs` и как часто он обновляется. |
+| `rule_identity.go` | Чистая функция `StableRuleID` (preset→Ref, inline/srs→очищенное имя); идентичность вычисляется, а не хранится. `CarryRuleMetadata` / `CarryDNSRuleMetadata`. |
+| `record_vars.go` | Переменные записей шаблонных DNS-серверов и пресетов правил; `SeedDNSTemplateCatalog`. |
+| `record_clone.go` | `CloneRule` / `CloneDNSServer` / `CloneDNSRule` для тех, кто уносит записи за пределы состояния (экспорт бэкапа). |
 | `dns_options.go` | Записи DNS: дискриминатор kind (template/preset/user) и `body` (state v8; плоской формы v6 с собственными Marshal/Unmarshal больше нет). SPEC 173: `TemplateCatalog` (засевает `SeedDNSTemplateCatalog` в `record_vars.go`), `DNSServerHolders` (кто держит сервер, `used_by` контракта). |
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (идемпотентное добавление и удаление DNS-записей пресета при переключении правила). |
+| `save.go` | Память→диск: `marshalDisk` (раскладка v10, только канонические поля; `ParserConfig` не читается), `keepPreV9File` (`.vN.bak` перед первой перезаписью в v10), атомарные fsync+rename, бэкап SPEC 058; `MarshalV8` для отладочных поверхностей. |
+| `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: мажор схемы без загрузки и миграции. |
+| `load_router.go` | `Load`/`Parse`: определение схемы (top-level против `meta.version`), маршрутизация в `parseV8` (v8+), миграцию документа v7 или парсеры v6/v5/v2-v4. |
+| `disk_v8.go` | `diskStateV8` (форма записи: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |
+| `disk_v8_flat_identity.go` | Терпимое чтение ранних файлов v8 с плоскими ключами идентичности подписки. |
+| `disk_v7.go` | Константы v7; файл v7 читает `migration_v7_to_v8.go`. |
+| `disk_v6.go` | Константы v6, `MetaSection`, типы аккаунтов WARP. |
+| `load_v6.go` | `parseV6Legacy`, фоллбэк `legacyDevDNSToOptions` и `legacyCustomRulesFromV6` / `RebuildLegacyRuleView` (вывод легаси-представления). |
+| `load_v5.go` | `parseV5Legacy` и `deriveV6FromLegacy` (добивание BUG1 для headless-путей). |
+| `load_v2_v3_v4.go` | `parseLegacyAndMigrate` (v2/v3/v4 → v5 → канонический). |
+| `load_normalize.go` | `normalizeNilSlices`, `sanitizeOutboundRefs` (выбрасывает записи с недопустимым для позиции `ref`), `normalizeNodeRecordFlags`. |
+| `sync_to_legacy.go` | `syncLegacyFromCanonical` (путь Load: заполняет read-only проекцию `ParserConfig` из `Sources`/`Directions`). |
+| `adapter_source.go` | `Source.ToProxySourceV4`: канонический источник в форме, которую читает конвейер сборки. |
+| `connections.go` | `ConnectionsSection` и `adoptConnectionsV6`: приватная форма `connections` схем v2–v6, её читают только парсеры и миграция; `adoptLegacyDirections` переносит ключ `outbounds`, оставшийся от версий до SPEC 104. |
+| `connections_helpers.go` | `buildTagSpecFromLegacy` для перевода легаси → канон на Load. |
+| `migration_v7_to_v8.go` | `migrateV7DocToV8` — проход v7 → v8 по сырому документу. |
+| `migration_v6_to_v7.go` | `migrateLegacyStateToV7`: разовая миграция v2–v6 → v7 в восемь шагов (материализация узлов, цепочки, детуры, свёртки, переименования, зачистка). |
+| `migration_hooks.go` | `SetMigrationHooks`: хуки парсера и эмиттера, нужные миграции без цикла импорта. |
+| `migration_legacy_source.go` / `migration_legacy_v4_proxy.go` | Входы миграции: легаси-поля источника v6 и форма `parser_config.proxies[]` схем v2–v4. |
+| `migration_raw_cache.go` | `readLegacyRawBody` / `legacyRawPath` — только чтение упразднённого кэша `bin/subscriptions/<id>.raw`, нужно лишь миграции v6 → v7. |
+| `migration_report.go` | `MigrationReport`: все потери миграции одним списком предупреждений; сохраняется и показывается пользователю. |
 | `migration_v5_to_v6.go` | Хелперы v5→v6 (эвристика kind в `migrateCustomRule`, `migrateDNS`). |
 | `legacy_migration.go` | Миграция v2/v3/v4→v5 (`migrateV4ToV5`, `migrateLegacySources`). |
 | `legacy_types.go` / `legacy_v4.go` | Легаси-типы v4 в памяти и на диске (прослойки только на чтение). |
+| `source_fold_migrate.go` / `auto_mode_migrate.go` / `node_warnings_migration.go` | Разовые проходы загрузки: старые флаги подписки → свёртка, `auto.mode` → форма v10, пересчёт кодов предупреждений узлов. |
 | `diff.go` | Обнаружение изменений: `CacheStale` (влияние на парсер) / `ConfigStale` (влияние на шаблон). |
 | `ulid.go` | Монотонный генератор ULID в Crockford-base32. |
-| `raw_cache.go` | `WriteRawBody` (атомарно) / `ReadRawBody` / `DeleteOrphans` для `bin/subscriptions/<id>.raw`. |
 | `provider_announce.go` | Разобранные announce-заголовки (SPEC 061): статус HWID-привязки, лимит устройств. |
-| `adapter_source.go` | Конвертер `Source → ProxySource` для легаси-кода парсера. |
-| `disk_v6.go` | Константы дисковой схемы v6 и приватная структура `diskStateV6`. |
 
 ### `core/snapshot`
 
@@ -184,6 +211,16 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 
 **Ответственность:** извлечение и нормализация блока `ParserConfig` из `config.json`.
 - `factory.go` — `ExtractParserConfig`, `NormalizeParserConfig`, duplicate-tag stats.
+
+### `core/config/registry`
+
+**Ответственность:** читает реестр контракта (`contract/registry/*.json`) и отдаёт его санитайзеру и эмиттеру узла в разрешённом виде (`ref` подставлены, `__dialer` влит, вариантные транспорты собраны). Только загрузка и индексы; ни одной схемы по имени код не знает.
+- `registry.go` — загрузка и индексы; `form.go` — атрибут `form` для форм узлов; `mapper.go`; `rule_conditions.go` — таблица условий для формы правила.
+
+### `core/config/nodeflow`
+
+**Ответственность:** ядро конвейера узла: санитайзер по реестру, тупой эмиттер и гейт сборки по версии ядра и платформе. Ветвлений `if scheme == …` нет; предупреждения идут в порядке `body.order`.
+- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — движок разбора источников узла
 
@@ -254,6 +291,26 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 | `preset_lite.go` | Адаптер, реализующий интерфейс `state.PresetLite` (сам интерфейс живёт в `core/state`, чтобы разорвать цикл импортов), и `PresetLiteMap` для `state.SyncDNSOptionsWithActivePresets`. |
 | `rule_utils.go` | Хелперы правил (`HasOutbound`, `GetDefaultOutbound`, `CloneRuleRaw`). |
 
+### `core/corereject`
+
+**Ответственность:** чистый разбор отказа ядра: по тексту ошибки ядра и финальным тегам собранного конфига говорит, назван ли узел и какой. Две формы: ошибка outbound'а с тегом и ошибка декодирования конфига. Ни файлов, ни состояния, ни UI.
+- `parse.go` — `Parse`, `TagsOf`; `decode.go` — `ParseSent`, `SentConfigFromJSON`.
+
+### `core/certpin`
+
+**Ответственность:** закрепление и диагностика сертификата узла: TCP+TLS к `server` узла, отпечаток листа `pin-sha256:<base64 SHA-256 от SPKI>`; класс ошибки сертификата, присланная сервером цепочка, докачка издателя по AIA.
+- `certpin.go` — `Fetch`, `FetchChain`, `PinOf`; `diagnose.go` — `ClassifyText`, `Diagnose`, `FetchIssuer`.
+
+### `core/netiface`
+
+**Ответственность:** перечисляет сетевые интерфейсы машины для исходящего аплинка (`bind_interface` / `default_interface`) и выбора LAN; нужен и выпадашке UI, и проверке сохранённого значения на сборке. Отличает свои туннели от чужих.
+- `interfaces.go` — `List`, `Exists`, `Fitness`, `ListLANCandidates`, `FromRemote`; `own_tun.go`; `friendly_darwin.go` / `friendly_other.go` — понятные имена.
+
+### `core/warp`
+
+**Ответственность:** регистрирует аккаунты Cloudflare WARP (пара ключей создаётся на устройстве, наружу уходит только публичный) и строит из них узлы sing-box WireGuard / MASQUE; списки endpoint'ов, пресеты обфускации, быстрый старт (поиск рабочего endpoint'а). HTTP-клиент внедряется; от контроллера не зависит.
+- `account.go`, `client.go`, `masque.go`, `endpoints.go` / `endpoints_asset.go`, `obfuscation.go`, `presets.go`, `quickstart.go`, `regdiag.go`, `cache.go`.
+
 ---
 
 ## L3 — сервисы и жизненный цикл
@@ -286,6 +343,16 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 - `payloads.go` — `StateChangedPayload`, `ConfigBuiltPayload`, `VpnStateChangedPayload`.
 - `memory_bus.go` — `MemoryBus`: `RWMutex`-guarded handler map, panic-isolated sync `Publish`.
 
+### `core/stateedit`
+
+**Ответственность:** правка `state.State` так же, как это делает Конфигуратор, — добавить и удалить сервер, папку, правило, DNS-сервер и DNS-правило — для Debug API, которому `ui/*` недоступен. Использует те же функции разбора core, что и ветки UI.
+- `servers.go`, `folders.go`, `rules.go`, `dns.go`.
+
+### `core/maintenance`
+
+**Ответственность:** крючок для сервисных работ по событиям «обновился лаунчер» и «обновилось ядро» (`OnLauncherVersionChanged`, `OnCoreVersionChanged`); смена версии пишется в лог как WARN. Списки работ пусты намеренно.
+- `versions.go`.
+
 ### `core` (жизненный цикл приложения, процесса и конфига)
 
 **Ответственность:** оркестрация жизненного цикла приложения, супервизия процесса, пайплайн обновления конфига, загрузчики. Владелец DI-разводки и EventBus.
@@ -304,7 +371,8 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 | `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, машина состояний crash/restart, обработка выхода привилегированного шелла (старт TUN — через гейт копии, SPEC 137), чистка TUN и фантомных адаптеров перед стартом (SPEC 065). |
 | `config_service.go` (+ `_context.go`, `_subscriptions.go`) | `ConfigService`: `RunParserProcess`, `UpdateConfigFromSubscriptions` (пайплайн обновления кеша), `buildContextFromState`, обновление по источникам. Разбит с 1066 до ~538 строк; поднятие отпочковавшихся файлов до настоящих швов `SubscriptionFetcher` / `ConfigContextBuilder` пока отложено. |
 | `rebuild.go` | `RebuildConfigIfDirty` — **единственный писатель `config.json`** (ADR-070-4); валидация через `sing-box check`; публикует `ConfigBuilt`; `cleanupLegacyOutboundsCache`. |
-| `rebuild_raw_cache.go` | `buildSnapshotFromRawCache` — пересборка из `.raw`-тел без сети. |
+| `rebuild_snapshot.go` | `buildSnapshotFromState` — эмиссия outbound'ов из материализованных `nodes[]` без сети и без разбора тел; `ErrNoMaterializedNodes` запускает авто-Update. |
+| `rebuild_corereject.go` | Ядро отвергло узел → приложение выключает этот узел, пересобирает и снова зовёт `sing-box check` (`RunRejectLoop`, `DisableNodeNamedByCore`). |
 | `auto_update.go` | Событийное авто-обновление по источникам (SPEC 052): цикл heartbeat, таймеры повторов, подписка на `VpnStateChanged`. |
 | `log_level.go` | Headless-применение уровня логов (Load→мутация→Save). |
 | `elevation.go` | **SPEC 139.** Права по требованию на Windows: гейт TUN в `ProcessService.Start` и его диалог (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (аргументы из `flag.Visit` + `-handoff`, `platform.RunElevated`, затем `GracefulExit`), `SwitchToProxyMode`, Kill ядра повышенного экземпляра без прав, `setLocalStateVars` (общий с `log_level.go`), строка INFO о пропущенных без прав очистках. |
@@ -493,6 +561,16 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 | `configurator.go` / `configurator_helpers.go` | UI списка outbound'ов (добавление/правка/удаление/сброс, глобальная область против источника, значок preset-ссылки). |
 | `edit_dialog.go` / `edit_dialog_helpers.go` | Окно создания и правки outbound'а (тег/тип/комментарий, опции urltest, селектор области, слияние ref и пресета). (Всё ещё ~1095 строк; декомпозиция отложена.) |
 | `flag_picker.go` | Пикер флагов стран. |
+
+### `ui/configurator/autogroupform`
+
+**Ответственность:** форма настроек автогруппы (`configtypes.DirectionAuto`), общая для вкладки автовыбора Направления и вкладки «Группа» свёрнутой подписки: виджеты, разметка, чтение и запись.
+- `form.go`.
+
+### `ui/configurator/treepick`
+
+**Ответственность:** выбор цели двухуровневым деревом (кнопка + попап): detour источника, цель правила, detour DNS-сервера. Вынесен из `tabs`, чтобы им пользовалось и окно правила (`dialogs`).
+- `picker.go`.
 
 ### `ui/traffic`
 

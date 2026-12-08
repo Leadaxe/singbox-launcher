@@ -73,10 +73,16 @@ Each package is self-contained and dependency-free (or depends only on `debuglog
 | `internal/wizardsync` | Fyne-free predicates for GUI→model merge (`GuiTextAwaitingProgrammaticFill`, `FinalOutboundSelectReadLooksStale`) — unit-testable without CGO/GL. | `guards.go` |
 | `internal/dialogs` | Shared dialog primitives independent of `ui` (custom dialog, download-failed dialog, auto-hide info, command + Retry dialog, action list with a status line — `ShowActions`, SPEC 139). | `dialogs.go` |
 | `internal/lxdclient` | mTLS client for the `sing-box lxd` daemon (SPEC 096/097): admin REST calls, certificate pinning (never optional), one-time invite parsing (`address#fingerprint#code`), per-machine client identity, channel detection, host telemetry + clients-info readers. No app state. | `client.go`, `identity.go`, `invite.go`, `host.go` |
+| `internal/daemonpb` | Generated protobuf/gRPC stubs of the `sing-box lxd` daemon protocol, vendored from the sing-box-lx fork by `scripts/sync_daemonpb.sh` (revision in `SYNC_REV`); not edited by hand. | `started_service*.pb.go`, `managed_service*.pb.go` |
+| `internal/emojitag` | Emoji in node names: finding them (a flag is a pair of regional indicators) and building/toggling the OR-regex over them; shared by the Direction flag picker and the server filter window. | `emojitag.go` |
+| `internal/jsonfmt` | Compact canonical JSON printing (short containers on one line, long ones one element per line; key order kept) + `StripComments`. | `jsonfmt.go`, `comments.go` |
+| `internal/nodewarn` | Node warnings in the user's language, one text for every surface: texts from the contract registry (`registry.WarningText`), marks, subtitles, tooltip, Fyne section and info icon. Depends on `core/state`, `core/config/registry` and Fyne. | `nodewarn.go`, `section.go`, `info_icon.go` |
 
 > Note: `internal/dialogs` and `internal/fynewidget` both depend on Fyne. `dialogs`
 > is grouped here as a leaf utility (no internal cross-deps); `fynewidget` is grouped
 > at L7 as a widget-tier package. Both are reused across the UI layers.
+> `internal/nodewarn` is not a leaf either: it imports Fyne, `core/state` and
+> `core/config/registry`; it sits here because every UI layer shares it.
 
 ---
 
@@ -86,38 +92,58 @@ Pure domain. No Fyne, no `AppController`.
 
 ### `core/state` — state schema, load/save, migration
 
-**Responsibility:** Canonical v6 `State` (Connections / Rules / DNS / Vars), v2–v6
-load + forward-migration, atomic save, legacy↔canonical adapters, ULID/identity,
-per-source raw-body cache.
+**Responsibility:** Canonical `State` (Sources with materialized `nodes[]` / Directions /
+Rules / DNS / Vars / WARP), v2–v10 load + forward-migration, atomic save (always v10),
+the read-only legacy `ParserConfig` projection, ULID/identity, subscription node merge.
 
 | File | Purpose |
 |------|---------|
-| `state.go` | Root `State` struct (identity + legacy `ParserConfig` view + canonical `Connections`/`Rules`/`DNS`) + accessor helpers. |
-| `connections.go` | `ConnectionsSection`: sources + Directions (`direction_outbounds`) + defaults. `adoptLegacyDirections` carries the pre-SPEC-104 `outbounds` key forward on load; the canonical key wins when both are present. |
+| `state.go` | Root `State` struct (identity + canonical `Sources`/`Directions`/`Rules`/`Vars`/`DNS`/`WarpAccounts` + read-only legacy `ParserConfig` projection) + accessor helpers. |
+| `sources_v7.go` | Canonical source tree: `Source` (flat union with a `kind` discriminator: server / chain / auto / folder / subscription), `Node`, `NodeLink`, `Origin`, `TagPolicy`, `SubMeta`. |
+| `subscription_identity.go` | `SubscriptionIdentity`: user agent, HWID and device-model settings a subscription presents to its provider. |
+| `subscription_merge.go` | `MergeSubscriptionNodes` / `MergeFolderNodesFromSubscription`: merge a fresh parse into materialized `nodes[]` by raw tag; an untrusted response leaves `nodes[]` untouched. |
+| `node_enabled.go` | The single node on/off setter and the stored reason when the app (not the user) disabled a node (`SetCoreRejected`). |
+| `authored.go` | `Node.Authored` (the body is the user's own) + `MigrateLegacyOriginKinds`. |
+| `tags.go` | `TakenRootTags` / `UniqueTag`: occupancy of the root final-tag namespace. |
+| `nodelink_normalize.go` | Tolerant read of `NodeLink`s written by older builds; `NormalizeNodeLinks`, `NodeLinkFinalTag`. |
 | `rule_order.go` | The numeric rule-order axis (SPEC 106): lazy shift up to the first gap, re-seed of non-sortable rules, normalization of states written before the axis existed. |
-| `save.go` | Memory→disk: `syncConnectionsFromLegacy`, `marshalDisk` (v6 layout), atomic fsync+rename, SPEC 058 backup. |
-| `load_router.go` | `Load`/`Parse`: schema detection (top-level vs `meta.version`), routes to v6/v5/v2-v4 parsers. |
-| `load_v6.go` | `parseCurrent` (v6 canonical) + `legacyDevDNSToOptions` fallback + `legacyCustomRulesFromV6` (legacy-view derivation). |
-| `load_v5.go` | `parseV5Legacy` + `deriveV6FromLegacy` (BUG1 backfill for headless paths). |
-| `load_v2_v3_v4.go` | `parseLegacyAndMigrate` (v2/v3/v4 → v5 → canonical). |
-| `load_normalize.go` | Shared `normalizeAfterLoad` (`syncLegacyFromConnections` + nil-slice normalize + outbound-ref sanitize) called by all parse paths. |
-| `sync_to_connections.go` | `syncConnectionsFromLegacy` (Save path: ParserConfig→Connections, match by URL/URI, preserve ID/Meta, ULID new sources). |
-| `sync_to_legacy.go` | `syncLegacyFromConnections` (Load path: fills ParserConfig from Connections for backward-compat UI). |
-| `connections.go` | v5 canonical schema: `ConnectionsSection`, `Source` (subscription/server), `SubscriptionMeta`. |
-| `connections_helpers.go` | Hoisted shared `buildTagSpec` / server-label / URI-fragment helpers (deduped from adapter + migration). |
-| `rule_types.go` | v6 `Rule` (kind = preset/inline/srs) + bodies + `DecodeBody` validation. |
-| `rule_identity.go` | `StableRuleID` pure function (preset→Ref, inline/srs→sanitized name); identity is computed, not stored. |
+| `rule_types.go` | `Rule` (kind = preset/inline/srs), body = the sing-box rule as is; `DecodeBody` + constructors. |
+| `rule_tree.go` | The rule body as a condition tree (simple or `type: logical`). |
+| `rule_tags.go` | `RuleTags`: one tag assignment for own rule-sets, shared by the build and the tag-reference migration. |
+| `rule_set_options.go` | `RuleSetOptions`: who downloads an `.srs` and how often it is refreshed. |
+| `rule_identity.go` | `StableRuleID` pure function (preset→Ref, inline/srs→sanitized name); identity is computed, not stored. `CarryRuleMetadata` / `CarryDNSRuleMetadata`. |
+| `record_vars.go` | Record variables of template DNS servers and preset rules; `SeedDNSTemplateCatalog`. |
+| `record_clone.go` | `CloneRule` / `CloneDNSServer` / `CloneDNSRule` for callers that carry records out of the state (backup export). |
 | `dns_options.go` | DNS records: kind discriminator (template/preset/user) + `body` (state v8; the v6 flat shape with custom Marshal/Unmarshal is gone). SPEC 173: `TemplateCatalog` (seeded by `SeedDNSTemplateCatalog` in `record_vars.go`), `DNSServerHolders` (who holds a server, `used_by` of the contract). |
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (idempotent add/remove preset DNS entries on Rule toggle). |
+| `save.go` | Memory→disk: `marshalDisk` (v10 layout, canonical fields only; `ParserConfig` is not read), `keepPreV9File` (`.vN.bak` before the first v10 overwrite), atomic fsync+rename, SPEC 058 backup; `MarshalV8` for debug surfaces. |
+| `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: the schema major read without loading or migrating. |
+| `load_router.go` | `Load`/`Parse`: schema detection (top-level vs `meta.version`), routes to `parseV8` (v8+), the v7 document migration, or the v6/v5/v2-v4 parsers. |
+| `disk_v8.go` | `diskStateV8` (the write shape: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |
+| `disk_v8_flat_identity.go` | Tolerant read of early v8 files with flat subscription identity keys. |
+| `disk_v7.go` | v7 constants; a v7 file is read by `migration_v7_to_v8.go`. |
+| `disk_v6.go` | v6 constants, `MetaSection`, WARP account types. |
+| `load_v6.go` | `parseV6Legacy` + `legacyDevDNSToOptions` fallback + `legacyCustomRulesFromV6` / `RebuildLegacyRuleView` (legacy-view derivation). |
+| `load_v5.go` | `parseV5Legacy` + `deriveV6FromLegacy` (BUG1 backfill for headless paths). |
+| `load_v2_v3_v4.go` | `parseLegacyAndMigrate` (v2/v3/v4 → v5 → canonical). |
+| `load_normalize.go` | `normalizeNilSlices`, `sanitizeOutboundRefs` (drops entries whose `ref` is invalid for its position), `normalizeNodeRecordFlags`. |
+| `sync_to_legacy.go` | `syncLegacyFromCanonical` (Load path: fills the read-only `ParserConfig` projection from `Sources`/`Directions`). |
+| `adapter_source.go` | `Source.ToProxySourceV4`: the canonical source in the shape the build pipeline reads. |
+| `connections.go` | `ConnectionsSection` + `adoptConnectionsV6`: the private `connections` shape of v2–v6, read only by the parsers and migration; `adoptLegacyDirections` carries the pre-SPEC-104 `outbounds` key forward. |
+| `connections_helpers.go` | `buildTagSpecFromLegacy` for the legacy → canonical conversion on Load. |
+| `migration_v7_to_v8.go` | `migrateV7DocToV8` — the v7 → v8 pass over the raw document. |
+| `migration_v6_to_v7.go` | `migrateLegacyStateToV7`: the one-time eight-step v2–v6 → v7 migration (materialize nodes, chains, detours, folds, renames, purge). |
+| `migration_hooks.go` | `SetMigrationHooks`: parser/emitter hooks the migration needs without an import cycle. |
+| `migration_legacy_source.go` / `migration_legacy_v4_proxy.go` | Migration inputs: legacy v6 source fields and the v2–v4 `parser_config.proxies[]` shape. |
+| `migration_raw_cache.go` | `readLegacyRawBody` / `legacyRawPath` — read-only access to the retired `bin/subscriptions/<id>.raw` cache, used only by the v6 → v7 migration. |
+| `migration_report.go` | `MigrationReport`: every migration loss in one warning list; persisted and shown to the user. |
 | `migration_v5_to_v6.go` | v5→v6 helpers (`migrateCustomRule` kind heuristic, `migrateDNS`). |
 | `legacy_migration.go` | v2/v3/v4→v5 migration (`migrateV4ToV5`, `migrateLegacySources`). |
 | `legacy_types.go` / `legacy_v4.go` | Legacy in-memory + on-disk v4 types (read-only shims). |
+| `source_fold_migrate.go` / `auto_mode_migrate.go` / `node_warnings_migration.go` | One-time load passes: old subscription flags → fold, `auto.mode` → the v10 form, recount of node warning codes. |
 | `diff.go` | Change detection: `CacheStale` (parser impact) / `ConfigStale` (template impact). |
 | `ulid.go` | Monotonic Crockford-base32 ULID generator. |
-| `raw_cache.go` | `WriteRawBody` (atomic) / `ReadRawBody` / `DeleteOrphans` for `bin/subscriptions/<id>.raw`. |
 | `provider_announce.go` | Parsed announcement headers (SPEC 061): HWID-binding status, max-devices. |
-| `adapter_source.go` | `Source → ProxySource` converter for legacy parser code. |
-| `disk_v6.go` | On-disk v6 schema constants + private `diskStateV6` struct. |
 
 ### `core/snapshot`
 
@@ -183,6 +209,16 @@ handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
 
 **Responsibility:** Extract/normalize the `ParserConfig` block from `config.json`.
 - `factory.go` — `ExtractParserConfig`, `NormalizeParserConfig`, duplicate-tag stats.
+
+### `core/config/registry`
+
+**Responsibility:** Loads the contract registry (`contract/registry/*.json`) and hands it to the node sanitizer and emitter resolved (`ref` substituted, `__dialer` merged, variant transports assembled). Loading and indexes only; no scheme is known by name in code.
+- `registry.go` — load + indexes; `form.go` — the `form` attribute for node forms; `mapper.go`; `rule_conditions.go` — the rule-condition table for the rule form.
+
+### `core/config/nodeflow`
+
+**Responsibility:** Node pipeline core: registry-driven sanitizer, plain emitter and build gate by core version and platform. No `if scheme == …` branches; warnings come in `body.order` order.
+- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — the source-mapping engine
 
@@ -253,6 +289,26 @@ semantics: `contract/docs/BACKUP.md`.
 | `preset_lite.go` | Adapter implementing the `state.PresetLite` interface (the interface itself lives in `core/state` to break the import cycle) + `PresetLiteMap` for `state.SyncDNSOptionsWithActivePresets`. |
 | `rule_utils.go` | Rule helpers (`HasOutbound`, `GetDefaultOutbound`, `CloneRuleRaw`). |
 
+### `core/corereject`
+
+**Responsibility:** Pure parse of a core rejection: given the core's error text and the final tags of the built config, says whether a node is named and which one. Two forms: the outbound error with a tag and the config decode error. No files, state or UI.
+- `parse.go` — `Parse`, `TagsOf`; `decode.go` — `ParseSent`, `SentConfigFromJSON`.
+
+### `core/certpin`
+
+**Responsibility:** Certificate pinning and diagnosis for a node: TCP+TLS to the node's `server`, leaf fingerprint as `pin-sha256:<base64 SHA-256 of SPKI>`; classifying a certificate error, the chain the server sent, issuer download by AIA.
+- `certpin.go` — `Fetch`, `FetchChain`, `PinOf`; `diagnose.go` — `ClassifyText`, `Diagnose`, `FetchIssuer`.
+
+### `core/netiface`
+
+**Responsibility:** Lists the machine's network interfaces for the outgoing uplink (`bind_interface` / `default_interface`) and LAN choices; used by the UI dropdown and by build-time validation of the saved value. Tells own and foreign tunnels apart.
+- `interfaces.go` — `List`, `Exists`, `Fitness`, `ListLANCandidates`, `FromRemote`; `own_tun.go`; `friendly_darwin.go` / `friendly_other.go` — friendly names.
+
+### `core/warp`
+
+**Responsibility:** Registers Cloudflare WARP accounts (key pair generated on the device, only the public key is sent) and builds sing-box WireGuard / MASQUE nodes from them; endpoint lists, obfuscation presets, quick start (find a working endpoint). Takes an injected HTTP client; no controller dependency.
+- `account.go`, `client.go`, `masque.go`, `endpoints.go` / `endpoints_asset.go`, `obfuscation.go`, `presets.go`, `quickstart.go`, `regdiag.go`, `cache.go`.
+
 ---
 
 ## L3 — services + lifecycle
@@ -285,6 +341,16 @@ semantics: `contract/docs/BACKUP.md`.
 - `payloads.go` — `StateChangedPayload`, `ConfigBuiltPayload`, `VpnStateChangedPayload`.
 - `memory_bus.go` — `MemoryBus`: `RWMutex`-guarded handler map, panic-isolated sync `Publish`.
 
+### `core/stateedit`
+
+**Responsibility:** Edits `state.State` the way the Configurator does — add/delete servers, folders, rules, DNS servers and DNS rules — for the Debug API, which cannot import `ui/*`. Reuses the same core parsing functions as the UI branches.
+- `servers.go`, `folders.go`, `rules.go`, `dns.go`.
+
+### `core/maintenance`
+
+**Responsibility:** Hook for service work on "launcher updated" and "core updated" (`OnLauncherVersionChanged`, `OnCoreVersionChanged`); the version change is logged as WARN. The work lists are empty by design.
+- `versions.go`.
+
 ### `core` (app + process + config lifecycle)
 
 **Responsibility:** App-lifecycle orchestration, process supervision, config update pipeline, downloaders. The DI wiring + EventBus owner.
@@ -303,7 +369,8 @@ semantics: `contract/docs/BACKUP.md`.
 | `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, crash/restart state machine, privileged-shell exit handling (the TUN start goes through the copy gate, SPEC 137), TUN/phantom-adapter cleanup before Start (SPEC 065). |
 | `config_service.go` (+ `_context.go`, `_subscriptions.go`) | `ConfigService`: `RunParserProcess`, `UpdateConfigFromSubscriptions` (cache-refresh pipeline), `buildContextFromState`, per-source refresh. Split from 1066 → ~538 LOC; promoting the peeled files to real `SubscriptionFetcher` / `ConfigContextBuilder` seams is still deferred. |
 | `rebuild.go` | `RebuildConfigIfDirty` — **sole `config.json` writer** (ADR-070-4); validate via `sing-box check`; publishes `ConfigBuilt`; `cleanupLegacyOutboundsCache`. |
-| `rebuild_raw_cache.go` | `buildSnapshotFromRawCache` — rebuild from `.raw` bodies without network. |
+| `rebuild_snapshot.go` | `buildSnapshotFromState` — emits the outbounds from materialized `nodes[]` without network or body parsing; `ErrNoMaterializedNodes` triggers the auto-Update. |
+| `rebuild_corereject.go` | Core rejected a node → the app disables that node, rebuilds and runs `sing-box check` again (`RunRejectLoop`, `DisableNodeNamedByCore`). |
 | `auto_update.go` | SPEC 052 per-source event-driven auto-update: heartbeat loop, retry timers, subscribes `VpnStateChanged`. |
 | `log_level.go` | Headless log-level apply (Load→mutate→Save). |
 | `elevation.go` | **SPEC 139.** Windows elevation on demand: TUN gate in `ProcessService.Start` and its dialog (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (`flag.Visit` args + `-handoff`, `platform.RunElevated`, then `GracefulExit`), `SwitchToProxyMode`, Kill of an elevated core without rights, `setLocalStateVars` (shared with `log_level.go`), the INFO line of skipped admin-only cleanups. |
@@ -492,6 +559,16 @@ semantics: `contract/docs/BACKUP.md`.
 | `configurator.go` / `configurator_helpers.go` | Outbound list UI (add/edit/delete/reset, global vs source scope, preset-ref badge). |
 | `edit_dialog.go` / `edit_dialog_helpers.go` | Outbound create/edit window (tag/type/comment, urltest options, scope selector, ref+preset merge). (Still ~975 LOC; decomposition deferred.) |
 | `flag_picker.go` | Country-flag picker. |
+
+### `ui/configurator/autogroupform`
+
+**Responsibility:** The auto-group settings form (`configtypes.DirectionAuto`), shared by the Direction's auto-select tab and the folded subscription's Group tab: widgets, layout, read/write.
+- `form.go`.
+
+### `ui/configurator/treepick`
+
+**Responsibility:** Two-level tree target picker (button + popup): source detour, rule target, DNS-server detour. Split out of `tabs` so the rule dialog (`dialogs`) can use it too.
+- `picker.go`.
 
 ### `ui/traffic`
 
