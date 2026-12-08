@@ -7135,5 +7135,14 @@
   },
   "DNS server \"%s\" was left out: its detour \"%s\" does not exist.": {
     "value": "DNS-сервер «%s» не вошёл в конфиг: его detour «%s» не существует."
+  },
+  "Update": {
+    "value": "Обновить"
+  },
+  "The service updates itself: Update downloads the new core and restarts the service. Progress and the log are in the Daemon command row above.": {
+    "value": "Служба обновляется сама: «Обновить» скачивает новое ядро и перезапускает службу. Ход и лог — в строке команд демона выше."
+  },
+  "This service has no update command (installed by an older launcher or core): install or update it once below, after that Update works from here.": {
+    "value": "У этой службы нет команды update (её ставил старый лаунчер или старое ядро): один раз установите или обновите её ниже, после этого «Обновить» работает отсюда."
   }
 }

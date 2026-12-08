@@ -40,6 +40,8 @@ const (
 	serviceRemoveStateText    = "Also wipe the state — keys, clients and last-good are lost, and every client has to pair again:"
 	serviceDesktopCoreText    = "On %s the service is installed on the machine itself: run the core's `lxd --service=install` there as administrator — it installs or updates the service in place."
 	serviceLocalCoreText      = "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Core tab of the dashboard, then install or update the service."
+	serviceLocalUpdateText    = "The service updates itself: Update downloads the new core and restarts the service. Progress and the log are in the Daemon command row above."
+	serviceLocalNoUpdateText  = "This service has no update command (installed by an older launcher or core): install or update it once below, after that Update works from here."
 	serviceRepairWhenText     = "Re-pair when the error says \"certificate changed\" or \"not paired\", the service was reinstalled or its state dir was wiped."
 	serviceRevokeDangerText   = "The client loses access at once. Replace <name> with a name from the list above."
 	serviceSecretHintText     = "Only for a daemon with tls:false in daemon.json: the Bearer secret is the whole authentication."
@@ -197,14 +199,15 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 		lead = serviceNoteLabel(locale.Tf("Core %s cannot be compared with the required %s.", s.Running, req), widget.MediumImportance)
 	}
 	box := serviceVBox(lead)
-	if serviceHasCommand(s, serviceCommandUpdate) {
+	selfUpdate := serviceHasCommand(s, serviceCommandUpdate)
+	if selfUpdate && s.Local == nil {
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceSelfUpdateText), widget.MediumImportance))
 	}
 	switch {
 	case c.rec.Unsupported:
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceOpenRCText), widget.MediumImportance))
 	case s.Local != nil:
-		buildLocalCore(c, box)
+		buildLocalCore(c, box, selfUpdate)
 	case s.Platform.GOOS == "linux":
 		buildLinuxCore(c, box, verdict == core.CoreVersionCurrent || verdict == core.CoreVersionNewer)
 	default:
@@ -214,11 +217,27 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	return box
 }
 
-// buildLocalCore — локальная служба: ядро лаунчера и «Install or update
-// service» (копия ставится тем же install, отката нет).
-func buildLocalCore(c *serviceTabCtx, box *fyne.Container) {
+// buildLocalCore — локальная служба. Демон с командой update (macOS) —
+// кнопка Update: тот же путь, что update в строке команд (статус, лог,
+// ожидание рестарта). Без неё — ядро лаунчера и «Install or update service»
+// (копия ставится тем же install, отката нет); на macOS — как разовая
+// переустановка, после которой появится Update.
+func buildLocalCore(c *serviceTabCtx, box *fyne.Container, selfUpdate bool) {
 	l := c.s.Local
+	if selfUpdate {
+		upd := widget.NewButton(locale.T("Update"), c.v.cmdBar.runUpdate)
+		upd.Importance = widget.HighImportance
+		serviceAdd(box, serviceNoteLabel(locale.T(serviceLocalUpdateText), widget.MediumImportance),
+			container.NewHBox(upd))
+		if c.v.rows.Uninstall != nil {
+			serviceAdd(box, c.goTo(locale.T("Open Uninstall"), serviceTabUninstall))
+		}
+		return
+	}
 	serviceAdd(box, serviceNoteLabel(locale.Tf(serviceLocalCoreText, l.LauncherVersion, constants.RequiredCoreVersion), widget.MediumImportance))
+	if c.v.cmdBar.cm() != nil {
+		serviceAdd(box, serviceNoteLabel(locale.T(serviceLocalNoUpdateText), widget.MediumImportance))
+	}
 	if l.CoreHint != "" {
 		serviceAdd(box, serviceNoteLabel(l.CoreHint, widget.WarningImportance))
 	}
