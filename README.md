@@ -40,6 +40,7 @@ Four layers that together define the product:
   - **NETWORKS** — the last item of the group list on the Servers tab — lists the nodes without an exit and shows their state: starting, running, sign-in needed, stopped.
   - **Network tab** of the node window: state, sign in and log out, this device, devices of the tailnet, exit node choice (**Save choice** writes it into your own node), ping of a device with the path (direct or relay).
   - NETWORKS and the Network tab commands work with the local daemon engine (macOS) and with a connected Remote machine. On Remote, **Save choice** writes into that machine's own node and rebuilds its config; send it with **Deploy config**. The local classic engine has neither.
+- **Get free WARP servers** — on an empty Sources list the Configurator offers a button that registers Cloudflare WARP accounts, checks candidate endpoints with a temporary core and puts the first working AmneziaWG and MASQUE nodes into a new `WARP` folder shown as an auto-select group.
 - **Multiple sources per profile** — subscription URLs and direct links (`vless://`, `vmess://`, …) can be mixed in a single configuration.
 - **Subscription provider compatibility** — first-class support for HWID-binding panels (Marzban, Marzneshin, Remnawave, NashVPN, V2Board / Xboard) via the canonical XTLS subscription-header protocol (`X-Hwid`, `X-Hwid-Limit`, `Announce`, `Subscription-Userinfo`).
 - **Per-source raw cache** — last working subscription body preserved on fetch failure (no broken config when provider is down).
@@ -62,6 +63,8 @@ Four layers that together define the product:
 - **Hop chains** — a route through several hops in a row (`you → hop 1 → hop 2 → the site`), added from the ⋮ menu on *Sources* as a third source kind next to a subscription and a single server. A position may be a node, a subscription group or a Direction, so switching a group changes the path without a restart. The chain then behaves like any other server: Directions pick it up and an auto-select group measures the whole multi-hop route. The **Info** window probes it layer by layer, so the `(+N)` delta names the hop that costs the latency. Needs a core built with `with_lx_chain`; on an older one the chain simply does not appear and the launcher says which core you have.
 - **Directions** — a named routing target with its own node filter and an optional auto-select twin. A rule points at the Direction, not at a node tag: provider tags are regenerated on every subscription update, so a node-targeted rule breaks the moment the provider renames it.
 - **Fold a subscription into a group** — one checkbox instead of the old four flags: a fifty-node subscription arrives as one entry (selector, auto-select, or a selector with an auto-select default).
+- **Auto-select modes** — an auto-select group runs in one of four modes: **fastest node**, **load balance pool**, **hold until failure** (stays on a node until it stops answering) and **priority failover** (the first answering node of the list, back to the higher ones once they recover).
+- **Add auto group** — Sources → ⋮ → **Add auto group** builds a group from links to existing nodes, folders, subscriptions and Directions instead of copies; the order of members is the priority in **priority failover**.
 - **SRS auto-download** — missing-file `⚠` badge on Wizard open; engine never tries to fetch SRS over a not-yet-up VPN.
 
 ### DNS
@@ -77,6 +80,10 @@ Four layers that together define the product:
 - **Issue classification** — `⚠ DnsTimeout` / `⚠ TcpRstEarly` surfacing concrete diagnostic signals.
 - **Pre-session backfill** — last 60 seconds of matching events copied into a fresh recording session.
 - **Three-stream Log Viewer** — Internal launcher logs / Core sing-box log file / Clash API client log, with level filter and log-rotation safety.
+- **Diagnostics window** — one per core (Local tab and each remote machine): **URL check** by the routing rules with the core's stage tree (daemon mode or a remote machine), and **STUN [UDP]** from this computer, through a chosen node or by the routing rules.
+- **Node and group diagnostics** — the **Diagnostics** tab of a node or group window runs the URL check and STUN [UDP] through that node or group; for a group the URL check shows which member the request went through.
+- **Network Quality** — a Diagnostics tab that loads the link down and up for about 20 s by the routing rules or through a node or group, and shows download/upload speed, RPM under load and idle latency. Needs daemon mode or a remote machine.
+- **Diagnostics history** — the last 20 runs of URL check, STUN [UDP] and Network Quality per core in the **History** block; a row opens the saved result without a new request. Kept until the launcher quits.
 - **IP-check tools** — STUN (UDP) and HTTPS providers (2ip.ru and others) for external IP verification.
 
 ### Reliability

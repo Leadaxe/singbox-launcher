@@ -1061,7 +1061,7 @@ implemented** · **Planned (deferred)**.
   real package-edge violations (V1, V2) visible and fixable and prevents regressions
   as monoliths are split.
 - **Status:** **Partially implemented.** Layers are documented and largely honored;
-  the CI import-graph check is **planned**; violations V1/V2 remain open.
+  the CI import-graph check is **planned**; violation V2 remains open (V1 is fixed, see §3).
 
 ### ADR-070-2 — Canonical v6 state is the single source of truth; legacy views are derived projections
 - **Decision:** `State` stores only canonical `Rules`/`DNS`/`Connections`. Legacy
@@ -1784,7 +1784,7 @@ beside it as `<state>.v8.bak` (`.v7.bak` / `.v6.bak` for older files) —
 `keepPreV9File` in `core/state/save.go`, once, atomically, for the local and
 every remote machine state.
 
-### 11.10 WARP quick start and core diagnostics over gRPC (SPEC 191–193)
+### 11.13 WARP quick start and core diagnostics over gRPC (SPEC 191–193)
 
 **WARP quick start** (`core/warp`, `core/warp_probe.go`,
 `ui/configurator/dialogs/warp_quickstart.go`). Registration goes through

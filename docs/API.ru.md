@@ -100,6 +100,9 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 | GET | `/state/servers` | — | `{"servers":[{tag, kind, type?, enabled, folder_id?, folder?}]}` — корневые `kind=server` и члены папок. По нему находят `tag` для `DELETE`. |
 | POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…"}` | Добавляет узлы так же, как поле добавления источника в Конфигураторе. `input` — ссылки по одной в строке; текст `.conf` WireGuard/AWG; `vpn://`; JSON sing-box (один outbound, массив или документ с `outbounds`). Ответ: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` — номер строки ввода с 1 (`0` — запись из JSON); `reason` — `subscription_url` (подписки здесь **не** добавляются), `duplicate` (такая ссылка уже лежит корневым сервером), `unrecognized: …`, `unsupported outbound type: X` либо текст ошибки разбора. `tag` принимается, только если из ввода получился ровно один узел (иначе `422`). Тег уникализируется против корневого пространства имён (`X`, `X-2`, …), в папке — против состава папки. `folder` ищется по ULID, затем по имени (`kind=folder`; подписка → `422`). В документе sing-box запись, на которую другая ссылается через `detour` (например, Tailscale-endpoint), ложится своим узлом, а ссылающаяся получает на неё `detour` по итоговому тегу (`added[].detour`); если цель не легла, пропускаются и записи, идущие через неё. `detour` запроса ставится только узлам без своего detour — вставленная цепочка целиком идёт через него. Ничего не добавлено → `200` с `added:[]`, состояние не сохраняется. |
 | DELETE | `/state/servers?tag=&folder=` | — | Удаляет корневой `kind=server` (без `folder`) или члена папки. Ответ: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Ссылки снимаются: `detour`, хопы цепочек, члены и `default` групп и (у корневого узла) списки `include` Направлений. Ссылки **по имени** (`outbound` правил, `route_final`, `detour` DNS, `vars`, `options.default` Направления) не переписываются, а перечисляются в `dangling` (только у корневых узлов — у члена папки корневого имени нет) — как в Конфигураторе: сообщает, не чистит. У узла Tailscale удаляется и каталог состояния. |
+| GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?}]}` — все источники `kind=folder`, пустые тоже (`GET /state/servers` перечисляет узлы, пустой папки там нет); `nodes` — число членов, `replace` — тег свёртки. |
+| POST | `/state/folders` | `{"name":"…", "enabled"?:bool}` | Создаёт пустую папку в конце списка источников, как **Add folder** в Конфигураторе (`enabled` по умолчанию `true`). `name` обязателен и не должен совпадать с именем папки или подписки (`422`, `field: name`) — API ищет папки и по имени, и вторая с тем же именем сделала бы `folder=<name>` неоднозначным. Ответ: `folder:{id, name, enabled, nodes}`; наполнять через `POST /state/servers` с `"folder":"<id или имя>"`. |
+| DELETE | `/state/folders?folder=&with_nodes=` | — | Удаляет папку, найденную по ULID, затем по имени (подписка → `422`). Папка с узлами удаляется только с `with_nodes=1` (иначе `422`, `field: with_nodes`, ничего не меняется): её узлы уходят вместе с ней, а ссылки на них в других местах снимаются так же, как `DELETE /state/servers` снимает их для каждого узла. Тег `replace` свёрнутой папки (и его `-auto`) — корневое имя: ссылки и записи `include` Направлений на него снимаются, ссылки по имени перечисляются в `dangling`. Ответ: `deleted:{id, name, nodes_removed:[], links_removed:[], directions_updated:[], dangling:[]}`. |
 | PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Заменяет / добавляет правила. Каждое валидируется через `r.DecodeBody()` (kind discriminator: preset/inline/srs). |
 | POST | `/state/rules` | одна запись правила state v8: `kind`, `id?`, `ref?`, `name?`, `enabled?` (по умолчанию `true`), `num?`, `refs?`, `vars?`, `body?` | Добавляет одно правило. `inline`/`srs`: `body` — сырое правило sing-box, обязано нести `outbound` или `action`; неизвестный `outbound` → `422`, `field: body.outbound`. `preset`: `ref` — пресет шаблона, которого ещё нет среди правил. `num` не задан → следующий номер пользовательской зоны (inline/srs) или якорь пресета из шаблона (preset); список остаётся отсортированным. Ответ: `num`. Добавление пресета синхронизирует секции DNS и outbound, как Save в Конфигураторе. |
 | DELETE | `/state/rules?num=\|name=\|ref=` | — | Удаляет ровно одно правило (один селектор). Ответ: `deleted:` запись правила. Совпало несколько → `409` с `nums:[…]` — повторить по `num`. Пресет-голова (несортируемый) → `422`. Удаление пресета синхронизирует DNS/outbound, как добавление. |
@@ -128,6 +131,14 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 curl -s -H "Authorization: Bearer $TOKEN" "$API/state/servers" | jq
 curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "$API/state/servers?tag=My%20node" | jq .deleted
 curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "$API/state/servers?tag=work-1&folder=Work"
+
+# Тестовая папка: создать, положить туда копию узла, идущую через
+# корневой узел "hop", затем удалить папку вместе с узлами
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/state/folders" -d '{"name":"lx-test"}' | jq .folder.id
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/state/servers" -d '{"input":"vless://…#copy","folder":"lx-test","detour":{"tag":"hop"}}'
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "$API/state/folders?folder=lx-test&with_nodes=1" | jq .deleted
 
 # Inline-правило маршрута (запись state v8: name/vars/refs — поля записи,
 # body — сырое правило sing-box), затем удаление по имени
@@ -312,6 +323,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/traffic/live?last=30s" | jq '.ev
 |---|---|---|
 | GET | `/debug/snapshot` | `core.snapshot.Build()` — template + state + cache + config.json в одном JSON-е. Идеально для bug-report'а |
 | GET | `/debug/paths` | Раскладка данных (SPEC 135): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, ядро в работе (`core_path`, `core_source`, `core_version`, `shadowed_core`), шаблон (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) и `text` — тот же блок, что Settings → Storage → Copy paths и `singbox-launcher -paths` |
+| POST | `/debug/notify` | Тестовое системное уведомление тем же путём, каким лаунчер шлёт свои. Тело `{"title"?, "body"?}`; пустые поля заменяются на `singbox-launcher` и `Test notification from the debug API`. Ответ: `{"ok":true,"via":"system"\|"fyne","title":"…","body":"…"}` — `system` на macOS (собственный путь уведомлений лаунчера, при отказе — через `osascript`), `fyne` на остальных платформах (уведомление Fyne). Нужен, чтобы проверить, доходят ли уведомления до центра уведомлений (на macOS приложению нужно разрешение) |
 | GET | `/debug/goroutines` | `runtime.Stack(all)` — дамп стеков всех горутин как `text/plain`, тот же текст, что Go печатает по SIGQUIT, но без остановки процесса. Заголовок `X-Goroutines` — их число. При зависшем UI: `goroutine 1` — главный цикл Fyne/GLFW |
 | GET | `/debug/ui` | Окна Fyne: размер канваса, тип контента, виджет в фокусе и **стек overlay-ев** каждого окна (тип, позиция, размер, дети). Capability `ui`. Fyne отдаёт любой клик только верхнему overlay-у, поэтому забытый overlay делает окно глухим к вводу при живом процессе — здесь это видно |
 | POST | `/debug/ui/overlays/clear` | Снять все overlay-и во всех окнах — размораживает окно, заблокированное забытым overlay-ем, без перезапуска. Закроет и открытые диалоги/попапы. `504 ui loop unresponsive` = заблокирован сам главный цикл Fyne |
@@ -372,12 +384,13 @@ API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon
 | POST | `/remote/machines/{id}/core/start` \| `stop` \| `rollback` | Управление ядром машины (stop рвёт VPN её клиентов — подтверждения на стороне API нет) |
 | GET | `/remote/machines/{id}/config/active` \| `built` | Работающий конфиг с машины / локально собранный |
 | POST | `/remote/machines/{id}/deploy` | Ресурсы → конфиг (та же цепочка, что кнопка Deploy). Body `{config:{…}}` опционален. Ответ `{ok, resources_uploaded, resources_kept, resources_rejected, config_sha}`; `resources_kept` — изменившиеся наборы, которые демон отказался перезаписать, потому что на них ссылается активный или last-good конфиг машины: они остаются прежней версии, конфиг всё равно применяется; `resources_rejected` — наборы, содержимое которых демон не принял (записи «имя: причина»), на машине прежние файлы. `422` = демон отклонил конфиг, инстанс не тронут |
+| POST | `/remote/machines/{id}/auto-deploy/run` | SPEC 164: прогнать машину через обход автодеплоя прямо сейчас, независимо от её флага — обновить устаревшие подписки её профиля (`?force_refresh=1` обновляет все), пересобрать конфиг и, если собранный sha256 до обновления совпадал с активным, а после изменился, задеплоить той же цепочкой, что кнопка. Ответ `{result, sha_before?, sha_after?, deployed, note?}`; состоявшийся деплой уже применён (ядро машины перезапущено). `503`, если лаунчер работает headless |
 
 **Состояние (зеркала `/state/*`):** `GET /remote/machines/{id}/state/full`,
 `GET/PATCH …/state/rules`, `…/state/dns`, `…/state/dns/rules`,
 `GET …/state/outbounds/resolved` — те же контракты, что у локальных ручек.
 Правки по одной записи зеркалятся тоже: `GET/POST/DELETE …/state/servers`,
-`POST/DELETE …/state/dns/servers`, `POST`/`DELETE` на `…/state/rules` и
+`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, `POST`/`DELETE` на `…/state/rules` и
 `…/state/dns/rules`.
 **Ограничение:** PATCH, POST и DELETE меняют state машины, но её `config.json`
 собирает только визард (Configure → Save) — программной пересборки пока нет,
@@ -597,9 +610,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 | Файл | Что внутри |
 |---|---|
-| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*` |
+| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
-| `core/debugapi/state_crud_endpoints.go` | SPEC 160: `GET/POST/DELETE /state/servers`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
+| `core/debugapi/state_crud_endpoints.go` | SPEC 160: `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` и их зеркала `/remote/machines/{id}/backup/*` |

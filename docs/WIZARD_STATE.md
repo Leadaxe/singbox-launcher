@@ -331,7 +331,7 @@ positional:
 
 The `^[a-z0-9_-]+$` regex for Preset.id cannot by construction overlap with the
 UPPERCASE+`#` constants — a collision is impossible. `sanitizeOutboundRefs` in
-`core/state/load.go` drops entries with an invalid `ref` at load time.
+`core/state/load_normalize.go` drops entries with an invalid `ref` at load time.
 
 #### Schema
 
@@ -1042,9 +1042,13 @@ kept beside the new one as a `.bak` for the version it came from.
 
 | File | What |
 |------|-----|
-| `core/state/load.go` | `Load` / `Parse` / `parseCurrent` / `parseV5Legacy` / `parseLegacyAndMigrate` / `legacyDevDNSToOptions` + `sanitizeOutboundRefs` (SPEC 058: drops entries whose `ref` is invalid for its position) |
+| `core/state/load_router.go` | `Load` / `Parse` / `parseWithContext` (sniffs the schema version and routes to the parser of that version) |
+| `core/state/load_v6.go` | `parseV6Legacy` / `legacyDevDNSToOptions` |
+| `core/state/load_v5.go` | `parseV5Legacy` |
+| `core/state/load_v2_v3_v4.go` | `parseLegacyAndMigrate` |
+| `core/state/load_normalize.go` | `sanitizeOutboundRefs` (SPEC 058: drops entries whose `ref` is invalid for its position) |
 | `core/state/save.go` | `Save` / `marshalDisk` (a single canonical-v6 write path since SPEC 060) / `maybeBackupSPEC058` (SPEC 058: `.pre-058.bak` on the first save after the referenced-shape migration) |
-| `core/state/adapter.go` | `syncConnectionsFromLegacy` / `syncLegacyFromConnections` (the legacy ParserConfig ↔ canonical Connections exchange) |
+| `core/state/sync_to_legacy.go` | `syncLegacyFromCanonical` (fills the read-only legacy `ParserConfig.Proxies` projection from the canonical sources on load) |
 | `core/state/disk_v6.go` | `diskStateV6` (private write-shape) + `MetaSection` + `SchemaVersionV6` |
 | `core/state/disk_v8.go` | `diskStateV8` (the current write shape: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`) + `SchemaVersionV8` / `SchemaNameV8` + `parseV8` |
 | `core/state/migration_v7_to_v8.go` | `migrateV7DocToV8` — the v7 → v8 pass over the **raw document** (SPEC 127) |
@@ -1056,7 +1060,7 @@ kept beside the new one as a `.bak` for the version it came from.
 | `core/state/legacy_v4.go` | `v4File` (private) + `parseV4File` |
 | `core/state/legacy_types.go` | `LegacyDNSOptionsV5` (for the backward-compat parse path and the UI's `PersistedDNSState`) |
 | `core/state/connections.go` | `ConnectionsSection`/`Source`/`Defaults`/`TagSpec`/`SubscriptionMeta`/`UserInfo` |
-| `core/state/raw_cache.go` | `WriteRawBody`/`ReadRawBody`/`DeleteOrphans` |
+| `core/state/migration_raw_cache.go` | `readLegacyRawBody` / `legacyRawPath` — read-only access to the retired raw subscription cache, used only by the v6 → v7 migration |
 | `core/state/ulid.go` | `MakeULID` |
 | `core/build/sync_outbounds.go` | `SyncOutboundsWithActivePresets` (lifecycle) + `stripReferencedBody` + `reorderUpdates` + `outboundConfigToPatchMap` |
 | `core/build/migrate_outbounds_spec058.go` | **SPEC 058.** `MigrateOutboundsToReferencedShape` — the one-shot direct→referenced conversion + USER patch on the first load |

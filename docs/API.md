@@ -323,6 +323,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/traffic/live?last=30s" | jq '.ev
 |---|---|---|
 | GET | `/debug/snapshot` | `core.snapshot.Build()` — template + state + cache + config.json in a single JSON. Ideal for a bug report |
 | GET | `/debug/paths` | Data layout (SPEC 135): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, the core in use (`core_path`, `core_source`, `core_version`, `shadowed_core`), the template (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) and `text` — the same block as Settings → Storage → Copy paths and `singbox-launcher -paths` |
+| POST | `/debug/notify` | Show a test system notification through the same path the launcher uses for its own notifications. Body `{"title"?, "body"?}`; empty fields fall back to `singbox-launcher` and `Test notification from the debug API`. Response: `{"ok":true,"via":"system"\|"fyne","title":"…","body":"…"}` — `system` on macOS (the launcher's own notification path, falling back to `osascript`), `fyne` on other platforms (Fyne's notification). Checks whether notifications reach the notification centre (on macOS the app needs the permission) |
 | GET | `/debug/goroutines` | `runtime.Stack(all)` — stack dump of every goroutine as `text/plain`, the same text Go prints on SIGQUIT, without stopping the process. Header `X-Goroutines` carries the count. For a frozen UI: `goroutine 1` is the Fyne/GLFW main loop |
 | GET | `/debug/ui` | Fyne windows: canvas size, content type, focused widget and the **overlay stack** of each window (type, position, size, children). Capability `ui`. Fyne routes every click to the top overlay only, so a stale overlay makes a window ignore input while the process stays alive: this is where you see it |
 | POST | `/debug/ui/overlays/clear` | Remove every canvas overlay in every window — unfreezes a window blocked by a stale overlay without restarting. Also closes any open dialog/popup. `504 ui loop unresponsive` means the Fyne main loop itself is blocked |
@@ -625,7 +626,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 | File | What's inside |
 |---|---|
-| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*` |
+| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | SPEC 160: `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |

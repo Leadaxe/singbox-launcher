@@ -326,7 +326,7 @@ const (
 | `outbounds[].updates[].ref` (patch-level) | `#USER#` / `<preset_id>` | `""`, `#TEMPLATE#` |
 
 Preset.id regex `^[a-z0-9_-]+$` by construction не пересекается с UPPERCASE+`#`
-константами — collision невозможна. `sanitizeOutboundRefs` в `core/state/load.go`
+константами — collision невозможна. `sanitizeOutboundRefs` в `core/state/load_normalize.go`
 дропает entries с невалидным `ref` на load.
 
 #### Schema
@@ -1025,9 +1025,13 @@ v5 → v6 → v7 → v8 → v9 и переписывается ближайши�
 
 | Файл | Что |
 |------|-----|
-| `core/state/load.go` | `Load` / `Parse` / `parseCurrent` / `parseV5Legacy` / `parseLegacyAndMigrate` / `legacyDevDNSToOptions` + `sanitizeOutboundRefs` (SPEC 058: drops entries с невалидным `ref` по позиции) |
+| `core/state/load_router.go` | `Load` / `Parse` / `parseWithContext` (определяет версию схемы и передаёт разбор парсеру этой версии) |
+| `core/state/load_v6.go` | `parseV6Legacy` / `legacyDevDNSToOptions` |
+| `core/state/load_v5.go` | `parseV5Legacy` |
+| `core/state/load_v2_v3_v4.go` | `parseLegacyAndMigrate` |
+| `core/state/load_normalize.go` | `sanitizeOutboundRefs` (SPEC 058: drops entries с невалидным `ref` по позиции) |
 | `core/state/save.go` | `Save` / `marshalDisk` (single canonical-v6 write path после SPEC 060) / `maybeBackupSPEC058` (SPEC 058: `.pre-058.bak` на первом save после referenced-shape migration) |
-| `core/state/adapter.go` | `syncConnectionsFromLegacy` / `syncLegacyFromConnections` (обмен legacy ParserConfig ↔ canonical Connections) |
+| `core/state/sync_to_legacy.go` | `syncLegacyFromCanonical` (при загрузке заполняет read-only легаси-проекцию `ParserConfig.Proxies` из canonical-источников) |
 | `core/state/disk_v6.go` | `diskStateV6` (private write-shape) + `MetaSection` + `SchemaVersionV6` |
 | `core/state/disk_v8.go` | `diskStateV8` (текущая форма записи: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`) + `SchemaVersionV8` / `SchemaNameV8` + `parseV8` |
 | `core/state/migration_v7_to_v8.go` | `migrateV7DocToV8` — проход v7 → v8 по **сырому документу** (SPEC 127) |
@@ -1039,7 +1043,7 @@ v5 → v6 → v7 → v8 → v9 и переписывается ближайши�
 | `core/state/legacy_v4.go` | `v4File` (private) + `parseV4File` |
 | `core/state/legacy_types.go` | `LegacyDNSOptionsV5` (для backward-compat parse path и UI `PersistedDNSState`) |
 | `core/state/connections.go` | `ConnectionsSection`/`Source`/`Defaults`/`TagSpec`/`SubscriptionMeta`/`UserInfo` |
-| `core/state/raw_cache.go` | `WriteRawBody`/`ReadRawBody`/`DeleteOrphans` |
+| `core/state/migration_raw_cache.go` | `readLegacyRawBody` / `legacyRawPath` — только чтение упразднённого raw-кэша подписок, нужно лишь миграции v6 → v7 |
 | `core/state/ulid.go` | `MakeULID` |
 | `core/build/sync_outbounds.go` | `SyncOutboundsWithActivePresets` (lifecycle) + `stripReferencedBody` + `reorderUpdates` + `outboundConfigToPatchMap` |
 | `core/build/migrate_outbounds_spec058.go` | **SPEC 058.** `MigrateOutboundsToReferencedShape` — one-shot direct→referenced + USER patch на первом load |
