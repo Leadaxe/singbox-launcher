@@ -7144,5 +7144,8 @@
   },
   "This service has no update command (installed by an older launcher or core): install or update it once below, after that Update works from here.": {
     "value": "У этой службы нет команды update (её ставил старый лаунчер или старое ядро): один раз установите или обновите её ниже, после этого «Обновить» работает отсюда."
+  },
+  "The daemon core is older than required — open Connection settings → Core to update it": {
+    "value": "Ядро демона старее требуемого — откройте Connection settings → Core, чтобы обновить"
   }
 }

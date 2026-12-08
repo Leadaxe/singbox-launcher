@@ -3,12 +3,17 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"runtime"
 
 	"fyne.io/fyne/v2/theme"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/locale"
 )
+
+// daemonCoreOlderTip — подсказка ⚙ на дашборде, когда ядро демона старее.
+const daemonCoreOlderTip = "The daemon core is older than required — open Connection settings → Core to update it"
 
 // Маркер канала к ЛОКАЛЬНОМУ демону в строке «Core Status».
 //
@@ -76,6 +81,7 @@ func (tab *CoreDashboardTab) updateDaemonMarker(coreRunning bool) {
 		return
 	}
 	link, ok := tab.controller.DaemonLink()
+	tab.updateDaemonCoreNotice(ok)
 	if !ok {
 		tab.daemonMarkerBox.Hide()
 		return
@@ -92,4 +98,28 @@ func (tab *CoreDashboardTab) updateDaemonMarker(coreRunning bool) {
 		markerColor = theme.Color(theme.ColorNameError)
 	}
 	tab.daemonMarker.setState(markerColor, daemonMarkerTooltip(state, link, coreRunning))
+}
+
+// updateDaemonCoreNotice — ядро локального демона старее требуемого (macOS,
+// daemon-режим): жёлтая точка на ⚙ и строка под статусом, как у машины на
+// Remote; лечится в Connection settings → Core (Update или переустановка).
+func (tab *CoreDashboardTab) updateDaemonCoreNotice(daemonMode bool) {
+	if tab.connBtn == nil || tab.connDot == nil || tab.coreOldLine == nil {
+		return
+	}
+	version := ""
+	if daemonMode && runtime.GOOS == "darwin" {
+		version = core.DaemonCachedVersion()
+	}
+	if version == "" || core.CompareCoreVersion(version, constants.RequiredCoreVersion) != core.CoreVersionOlder {
+		tab.connDot.Hide()
+		tab.coreOldLine.Hide()
+		tab.connBtn.SetToolTip(locale.T("Connection settings: core engine and daemon pairing"))
+		return
+	}
+	running, required := core.CoreVersionPairLabels(version, constants.RequiredCoreVersion)
+	tab.coreOldLine.SetText(locale.Tf(serviceCoreOlderLineText, running, required))
+	tab.coreOldLine.Show()
+	tab.connDot.Show()
+	tab.connBtn.SetToolTip(locale.T(daemonCoreOlderTip))
 }

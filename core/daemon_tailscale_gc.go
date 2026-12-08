@@ -47,7 +47,8 @@ const tailscaleTouchCheckEvery = 10 * time.Minute
 
 // startTailscaleTouchLoop — продлевать каталоги, пока лаунчер работает:
 // при каждом подключении к демону (первый ответ и ответ после перерыва) и
-// раз в сутки. Без продления автоуборка демона через неделю его работы
+// раз в сутки. Заодно освежает паспорт демона: по его версии дашборд
+// показывает «ядро старее требуемого» (как строка машины у роутера). Без продления автоуборка демона через неделю его работы
 // снесла бы каталоги выключенных узлов. VPN для этого поднимать не нужно.
 // Один цикл на backend, до его остановки.
 func (b *DaemonBackend) startTailscaleTouchLoop() {
@@ -67,6 +68,9 @@ func (b *DaemonBackend) startTailscaleTouchLoop() {
 				reachable = true
 				b.syncTailscaleState()
 			}
+			if err == nil {
+				b.refreshPassport()
+			}
 			select {
 			case <-b.ctx.Done():
 				return
@@ -74,4 +78,14 @@ func (b *DaemonBackend) startTailscaleTouchLoop() {
 			}
 		}
 	}()
+}
+
+// refreshPassport — /admin/info в кэш сессии; сменилась версия — UI
+// перерисовывает статус ядра. Старый демон без /admin/info — молча.
+func (b *DaemonBackend) refreshPassport() {
+	info, err := b.admin.Info()
+	if err != nil || !NoteDaemonPassport(info) {
+		return
+	}
+	b.refreshUI()
 }

@@ -331,6 +331,24 @@ func rememberDaemonPassport(status *DaemonUIStatus, info lxdclient.InfoData) {
 	status.Passport, status.PassportSeenAt = info, now
 }
 
+// NoteDaemonPassport кладёт паспорт в кэш сессии без снимка (фоновый
+// опрос); true — версия демона сменилась.
+func NoteDaemonPassport(info lxdclient.InfoData) bool {
+	daemonPassportCache.mu.Lock()
+	defer daemonPassportCache.mu.Unlock()
+	changed := daemonPassportCache.info.Version != info.Version
+	daemonPassportCache.info, daemonPassportCache.seen = info, time.Now()
+	return changed
+}
+
+// DaemonCachedVersion — версия ядра локального демона из кэша паспорта;
+// "" — паспорта за сессию не было.
+func DaemonCachedVersion() string {
+	daemonPassportCache.mu.Lock()
+	defer daemonPassportCache.mu.Unlock()
+	return daemonPassportCache.info.Version
+}
+
 // cachedDaemonPassport подставляет в снимок паспорт из кэша, если он есть.
 func cachedDaemonPassport(status *DaemonUIStatus) {
 	daemonPassportCache.mu.Lock()
