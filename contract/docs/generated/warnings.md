@@ -87,6 +87,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`reality_fp_not_chrome`](#reality_fp_not_chrome) · `info` — REALITY: fingerprint {value} may not connect
 - [`reality_fp_random_pinned`](#reality_fp_random_pinned) · `info` — REALITY: fingerprint random pinned to chrome
 - [`reality_key_share_invalid`](#reality_key_share_invalid) · `info` — REALITY: key_share removed
+- [`reality_mldsa65_not_verified`](#reality_mldsa65_not_verified) · `warning` — REALITY: ML-DSA-65 signature not checked
 - [`reality_pbk_invalid`](#reality_pbk_invalid) · `warning` — REALITY disabled: invalid public key
 - [`reality_short_id_invalid`](#reality_short_id_invalid) · `info` — REALITY: short_id cleaned up
 - [`reality_utls_enabled`](#reality_utls_enabled) · `info` — REALITY: uTLS switched on
@@ -1604,6 +1605,22 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`tls`](protocols/_tls.md)
   - [`reality.key_share`](protocols/_tls.md#body-reality-key-share) — the value does not fit the field → removed
+
+<a id="reality_mldsa65_not_verified"></a>
+### reality_mldsa65_not_verified
+
+**severity:** `warning` · **params:** `value`
+
+**REALITY: ML-DSA-65 signature not checked**
+
+- **What happened:** The server signs its REALITY certificate with ML-DSA-65 as well, and the node carries the key to check that signature. This application does not check it: the node connects and the regular REALITY check still applies.
+- **Why it happens:** The core of this application has no ML-DSA-65 verification for REALITY, and it is not planned. The server puts the signature into a separate certificate extension and does not require the client to check it, the same as Xray without mldsa65Verify.
+- **What you can do:**
+  - Nothing to do if the node connects: the regular REALITY check still applies.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="reality_pbk_invalid"></a>
 ### reality_pbk_invalid

@@ -1322,6 +1322,17 @@
           "tls.reality.enabled": true
         }
       },
+      "pqv": {
+        "source": "query.pqv",
+        "maps_to": null,
+        "on_present": {
+          "action": "note",
+          "code": "reality_mldsa65_not_verified"
+        },
+        "impl": "Ключ проверки ML-DSA-65 у ссылки REALITY (Xray пишет его как pqv). Ядро подпись не проверяет, и это не планируется (LxBox#240, 09.12.2026): узел подключается с обычной проверкой REALITY. Объявленное чтение без записи с кодом (1.1.203) — раньше параметр падал в uri_param_unknown. Пара — xray mldsa65Verify.",
+        "desc_en": "REALITY ML-DSA-65 verification key. Read and not written: the core does not verify this signature.",
+        "desc_ru": "Ключ проверки ML-DSA-65 у REALITY. Читается и не пишется: ядро эту подпись не проверяет."
+      },
       "key_share": {
         "source": "query.key_share",
         "maps_to": "tls.reality.key_share",
@@ -1524,7 +1535,11 @@
       "mldsa65Verify": {
         "source": "json.streamSettings.realitySettings.mldsa65Verify",
         "maps_to": null,
-        "impl": "Пост-квантовая верификация REALITY (ML-DSA-65): ядром пока не поддержана, поля нет. Чтение без записи."
+        "on_present": {
+          "action": "note",
+          "code": "reality_mldsa65_not_verified"
+        },
+        "impl": "Пост-квантовая верификация REALITY (ML-DSA-65): у ядра поля нет, и она не планируется (LxBox#240, 09.12.2026). Сервер с mldsa65Seed кладёт подпись в отдельное расширение сертификата и не требует её проверки: узел подключается с обычной проверкой REALITY. Потеря объявлена кодом (1.1.203), а не молчанием: человек должен знать, что дополнительная проверка не идёт. Пара — query.pqv в uri_reality."
       },
       "realityPassword": {
         "source": "json.streamSettings.realitySettings.password",

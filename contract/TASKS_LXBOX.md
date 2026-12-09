@@ -11002,3 +11002,16 @@ UI лаунчера (утверждён владельцем): в выборе �
 
 Задачи вам: синк 1.1.202; `fold` в Dart-движке по §4b.
 
+## 206. Контракт 1.1.203 — REALITY ML-DSA-65: потеря с кодом (09.12.2026)
+
+По вашему LxBox#240 (ответ владельца: проверка ML-DSA-65 не планируется). Сейчас ключ теряется без слова у обеих сторон: `mldsa65Verify` из Xray-конфига читается молча, `pqv` у ссылки падает в общий `uri_param_unknown`.
+
+Что в контракте:
+- `tls.json` blocks.uri_reality — новая запись `pqv`: `query.pqv`, `maps_to: null`, `on_present` note `reality_mldsa65_not_verified`.
+- `tls.json` blocks.xray.mldsa65Verify — тот же `on_present`.
+- `warnings.json` — код `reality_mldsa65_not_verified`, severity `warning` (норма та же, что у `xray_cert_chain_pin_unsupported`: дополнительная проверка не идёт, человек должен знать), параметр `value`. Смысл: сервер подписывает сертификат REALITY подписью ML-DSA-65, это приложение её не проверяет, узел подключается с обычной проверкой REALITY.
+- Тело узла не меняется, узел не отбраковывается.
+
+Корпус: `uri/vless/reality_pqv_not_verified` (ссылка), `body/xray/reality_mldsa65_verify_not_verified` (Xray JSON).
+
+Задачи вам: синк 1.1.203; в `dart` кода `reality_mldsa65_not_verified` поставьте свой путь.

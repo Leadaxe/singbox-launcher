@@ -2852,6 +2852,27 @@
       "dart": null,
       "go": "правило реестра contract/registry/tls.json blocks.xray.pinnedPeerCertificateChainSha256.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },
+    "reality_mldsa65_not_verified": {
+      "severity": "warning",
+      "params": [
+        "value"
+      ],
+      "title_en": "REALITY: ML-DSA-65 signature not checked",
+      "title_ru": "REALITY: подпись ML-DSA-65 не проверяется",
+      "text_en": "The server signs its REALITY certificate with ML-DSA-65 as well, and the node carries the key to check that signature. This application does not check it: the node connects and the regular REALITY check still applies.",
+      "text_ru": "Сервер подписывает сертификат REALITY ещё и подписью ML-DSA-65, а узел несёт ключ для её проверки. Это приложение её не проверяет: узел подключается, обычная проверка REALITY действует.",
+      "cause_en": "The core of this application has no ML-DSA-65 verification for REALITY, and it is not planned. The server puts the signature into a separate certificate extension and does not require the client to check it, the same as Xray without mldsa65Verify.",
+      "cause_ru": "У ядра этого приложения нет проверки ML-DSA-65 для REALITY, и она не планируется. Сервер кладёт подпись в отдельное расширение сертификата и не требует от клиента её проверять — так же, как Xray без mldsa65Verify.",
+      "fix_en": [
+        "Nothing to do if the node connects: the regular REALITY check still applies."
+      ],
+      "fix_ru": [
+        "Если узел подключается, делать ничего не нужно: обычная проверка REALITY действует."
+      ],
+      "desc": "query.pqv ссылки REALITY и realitySettings.mldsa65Verify Xray-элемента (1.1.203, LxBox#240). Ядро подпись ML-DSA-65 не проверяет; тело узла не меняется, узел не отбраковывается.",
+      "dart": null,
+      "go": "правила реестра contract/registry/tls.json blocks.uri_reality.pqv.on_present и blocks.xray.mldsa65Verify.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
     "grpc_multi_mode_ignored": {
       "severity": "warning",
       "params": [],
