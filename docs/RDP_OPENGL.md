@@ -97,7 +97,7 @@ the renderer can only change with the process. The button is hidden when there
 is nothing to toggle.
 
 **Installed from the Windows installer** (`C:\Program Files\singbox-launcher`,
-SPEC 140): the program folder is read-only for the launcher, so it cannot put
+[SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md)): the program folder is read-only for the launcher, so it cannot put
 the DLLs next to the exe itself. Select the installer task *Software OpenGL
 (Mesa3D) for RDP / VM without GPU* (run the installer again to change it); when
 hardware OpenGL is missing, the start-up check says exactly that instead of

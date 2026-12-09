@@ -3,7 +3,7 @@
 **🌐 Язык**: [English](DATA_FLOW.md) | Русский
 
 Сводные диаграммы load / save / build / preset-toggle для Configurator'а
-после SPEC 053 + 056-R-N + 057-R-N + 058-R-N. Дополняет
+после [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + 056-R-N + 057-R-N + 058-R-N. Дополняет
 [WIZARD_STATE.ru.md](WIZARD_STATE.ru.md) и [TEMPLATE_REFERENCE.ru.md](TEMPLATE_REFERENCE.ru.md)
 (там — спецификация секций state и template; здесь — как они вместе
 двигаются по времени).
@@ -90,7 +90,7 @@ UI renders (Sources / Directions / Rules / DNS / Settings tabs)
 жили как обычные globals) получает корректный `Ref` без юзерского
 вмешательства.
 
-**SPEC 058 migration** работает на load до presenter'а: legacy SPEC 057
+**[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** работает на load до presenter'а: legacy [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)
 state хранит template-derived outbound с пустым `ref` и snapshot'нутым
 body — `MigrateOutboundsToReferencedShape` переводит такие entries в
 referenced shape (`ref="#TEMPLATE#"` + diff поверх template defaults в
@@ -159,7 +159,7 @@ Save перезаписывает их в v10 layout.
 
 > **Single-writer invariant (ADR-070-4).** `config.json` has **exactly one writer**:
 > `AppController.RebuildConfigIfDirty` (`core/rebuild.go` → `atomicWriteConfig(ConfigPath, …)`).
-> `Start()` rebuilds before launching sing-box (pre-start hook, SPEC 068 dirty
+> `Start()` rebuilds before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) dirty
 > markers); `Update()` auto-rebuilds on cache-refresh success; `RebuildConfigIfDirty`
 > noop-skips when clean and not forced. Neither `Start` nor `Update` writes
 > `config.json` directly. See [ARCHITECTURE.md §6.3 / §7](ARCHITECTURE.md).
@@ -308,9 +308,9 @@ Eager sync (а не lazy на Save) — потому что юзеру нужн�
 
 ---
 
-## 5. Edit dialog flow (SPEC 058)
+## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-Outbound Edit dialog с SPEC 058 учитывает три класса entries (direct /
+Outbound Edit dialog с [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) учитывает три класса entries (direct /
 referenced template / referenced preset) и хранит USER edit как
 field-level diff поверх merged base.
 

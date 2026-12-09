@@ -79,8 +79,8 @@ sides. Layout and current sizes:
 |---|---:|---|
 | `uri/` | 282 | share-URI → canonical node, per protocol |
 | `template/` | 94 | the template language: `#if` / `#enable`, substitution, `#on_change` |
-| `direction/` | — | Direction materialization (SPEC 104) |
-| `dns/` | — | DNS server materialization (SPEC 109) |
+| `direction/` | — | Direction materialization ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
+| `dns/` | — | DNS server materialization ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)) |
 | `body/` | — | subscription-body classification |
 | `backup/` | — | LX Backup round-trip |
 

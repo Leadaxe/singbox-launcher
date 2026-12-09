@@ -5,7 +5,7 @@
 > Спутник **[ARCHITECTURE.ru.md](ARCHITECTURE.ru.md)** (§8). По одной строке
 > ответственности на пакет плюс ключевые файлы с однострочным назначением,
 > сгруппированные по слоям L0–L7. Отражает **текущую** раскладку файлов после
-> SPEC 070 (разбиения монолитов уже внедрены). Тестовые файлы (`*_test.go`) в
+> [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) (разбиения монолитов уже внедрены). Тестовые файлы (`*_test.go`) в
 > пофайловых списках опущены.
 
 Легенда заголовков слоёв совпадает с ARCHITECTURE.ru.md §2.
@@ -27,17 +27,17 @@
 | `device_info_darwin.go` / `_linux.go` / `_windows.go` | Извлечение HWID (sw_vers / `/etc/os-release` / wmic), кешируется на процесс. |
 | `proclist.go` + `proclist_darwin.go` / `_linux.go` / `_windows.go` | Кросс-платформенный интерфейс перечисления процессов и `ProcessEntry` (пикер профайлера трафика). |
 | `wintun_cleanup.go` / `wintun_cleanup_other.go` | Общие константы режимов чистки призрачных адаптеров и чистый предикат `ghostTunDecision` (платформонезависимый, покрыт юнит-тестами). |
-| `wintun_cleanup_windows_device.go` | SPEC 065: перечисление устройств через SetupAPI и `DIF_REMOVE` фантомных адаптеров. |
+| `wintun_cleanup_windows_device.go` | [SPEC 065](../SPECS/065-B-N-CLEANUP_GHOST_WINTUN_ADAPTERS/SPEC.md): перечисление устройств через SetupAPI и `DIF_REMOVE` фантомных адаптеров. |
 | `wintun_cleanup_windows_nla_profiles.go` / `_nla_sigs.go` | Чистка сетевых профилей и сигнатур NLA. |
 | `wintun_cleanup_windows_syscall.go` | Ленивые привязки DLL и константы GUID, общие для файлов чистки. |
 | `fs_unix.go` / `fs_windows.go` | Хелперы атомарной записи и fsync по ОС. |
 | `dock_handler.go` / `dock_handler_stub.go` | Скрытие иконки в Dock на macOS; на остальных — заглушка. |
-| `privileged_darwin.go` / `privileged_stub.go` | Привилегированное исполнение на macOS через AEWP (SPEC 137): старт TUN с root-owned копии ядра через `env -i` и постоянное тело `sh`, лог ядра `/Library/Logs/sing-box-lxd/classic.log` (каталог root, файл пользователя лаунчера `0600`), который готовит и ротирует то же тело (137.1), kill / pkill по абсолютным путям без шелла, флаг времени жизни авторизации `privilegedAuthReuse`; на остальных — заглушка. |
-| `elevation.go` / `elevation_windows.go` / `elevation_other.go` | **SPEC 139.** `IsElevated` (`TokenElevation` или членство в Administrators, один раз на процесс), `ElevationAsksOtherAccount`, `AdminCleanupTasks`; `RunElevated` — `ShellExecuteExW` `runas`, возвращает `*ElevatedProcess` (pid, `Wait`, `Close`; его берёт SPEC 141), `ErrElevationCancelled`; `WaitForProcessExit` для `-handoff`. Вне Windows: `euid == 0` и «not supported». |
-| `autostart.go` / `autostart_windows.go` / `autostart_other.go` | **SPEC 139 §8.** Значение `HKCU\…\Run\singbox-launcher`: формат `"<exe>" -tray [-start]` и разбор (общий файл), чтение/запись/удаление в реестре (Windows). |
-| `singbox_exec_path.go` | Разрешение пути к исполняемому файлу sing-box: `SINGBOX_LAUNCHER_CORE` → `DataDir/bin` → `AppDir/bin` → `PATH` (SPEC 135 §3.3; порядок единый для всех платформ, `PATH` теперь последний везде — раньше был первым и только на Linux). |
+| `privileged_darwin.go` / `privileged_stub.go` | Привилегированное исполнение на macOS через AEWP ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)): старт TUN с root-owned копии ядра через `env -i` и постоянное тело `sh`, лог ядра `/Library/Logs/sing-box-lxd/classic.log` (каталог root, файл пользователя лаунчера `0600`), который готовит и ротирует то же тело (137.1), kill / pkill по абсолютным путям без шелла, флаг времени жизни авторизации `privilegedAuthReuse`; на остальных — заглушка. |
+| `elevation.go` / `elevation_windows.go` / `elevation_other.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md).** `IsElevated` (`TokenElevation` или членство в Administrators, один раз на процесс), `ElevationAsksOtherAccount`, `AdminCleanupTasks`; `RunElevated` — `ShellExecuteExW` `runas`, возвращает `*ElevatedProcess` (pid, `Wait`, `Close`; его берёт [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)), `ErrElevationCancelled`; `WaitForProcessExit` для `-handoff`. Вне Windows: `euid == 0` и «not supported». |
+| `autostart.go` / `autostart_windows.go` / `autostart_other.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §8.** Значение `HKCU\…\Run\singbox-launcher`: формат `"<exe>" -tray [-start]` и разбор (общий файл), чтение/запись/удаление в реестре (Windows). |
+| `singbox_exec_path.go` | Разрешение пути к исполняемому файлу sing-box: `SINGBOX_LAUNCHER_CORE` → `DataDir/bin` → `AppDir/bin` → `PATH` ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) §3.3; порядок единый для всех платформ, `PATH` теперь последний везде — раньше был первым и только на Linux). |
 
-### `internal/paths` (SPEC 135)
+### `internal/paths` ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md))
 
 **Ответственность:** раскладка данных AppDir/DataDir/LogDir — лист-пакет (только
 stdlib и `internal/constants`), лежит **ниже** `internal/platform` (тот его
@@ -45,11 +45,11 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 
 | Файл | Назначение |
 |------|---------|
-| `paths.go` | Типы `AppDir`/`DataDir`/`LogDir`/`Mode`/`Layout`, `Resolve` (env → маркер `portable.txt` → детект legacy → платформенный дефолт), `AppDirUserWritable` (проба + защищённые каталоги Windows, SPEC 139 §7), `Layout.Handoff` / `ParseHandoff` (`-handoff`), `ProbeWritable`, `Executable` (`EvalSymlinks`), `IsAppBundle`, `Layout.LogLine()`, `PathsInfo` (блок для Settings/`-paths`/`/debug/paths`). |
+| `paths.go` | Типы `AppDir`/`DataDir`/`LogDir`/`Mode`/`Layout`, `Resolve` (env → маркер `portable.txt` → детект legacy → платформенный дефолт), `AppDirUserWritable` (проба + защищённые каталоги Windows, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7), `Layout.Handoff` / `ParseHandoff` (`-handoff`), `ProbeWritable`, `Executable` (`EvalSymlinks`), `IsAppBundle`, `Layout.LogLine()`, `PathsInfo` (блок для Settings/`-paths`/`/debug/paths`). |
 | `copytree.go` | `CopyTree` — общий копировщик для миграции и переключателя Portable: временный `dst.migrating`, нормализация прав владельца (rwx/rw), пропуск нечитаемого со счётчиком, атомарное продвижение переименованием. |
 | `migrate.go` | `MigrateLegacyData` — копирует `AppDir/bin` → `DataDir/bin` при первом старте, если раскладка system/env и `state.json` есть только в унаследованном месте; маркер `.migrated_from` пишется последним. |
 | `switch.go` | `SwitchToPortable` / `SwitchToSystem` / `SystemDefault` для чекбокса Portable в Settings → Storage; `MovedBinPrefix` для остатков неудачного переключения. |
-| `purge.go` | `BuildPurgePlan` / `ExecutePurge` для диалога «Remove all data…» и `-purge-data [-yes]`: что считается данными, а что поставляемым и не удаляется, поиск остатков, подсчёт байт/файлов; остатки под AppDir, куда процесс писать не может, — `NeedsAdmin` (пропуск, SPEC 139 §6). |
+| `purge.go` | `BuildPurgePlan` / `ExecutePurge` для диалога «Remove all data…» и `-purge-data [-yes]`: что считается данными, а что поставляемым и не удаляется, поиск остатков, подсчёт байт/файлов; остатки под AppDir, куда процесс писать не может, — `NeedsAdmin` (пропуск, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §6). |
 
 ---
 
@@ -62,7 +62,7 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 | `internal/constants` | Константы уровня приложения (имена файлов, пины ядра и шаблона, строки UA, лимиты). | `constants.go` |
 | `internal/debuglog` | Уровневое логирование (Off/Error/Warn/Info/Verbose/Trace), опциональный in-memory sink для вьюера логов, хелперы замера времени. | `debuglog.go`, `close.go` |
 | `internal/locale` | i18n: английский встроен, внешние/удалённые JSON по языкам, поиск `T`/`Tf` с фоллбэком на английский. | `locale.go`, `settings.go` |
-| `internal/traffic` | Развязанный профайлер трафика (только stdlib): сшивка Clash-поллера и хвоста лога (хвост умеет следовать за меняющимся путём — `StartFollowing`, SPEC 137.1), кольцевой буфер, запись сессий, атрибуция по процессам. | `profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `http_client.go`, `singleton.go`, `inode_unix.go`/`inode_windows.go` |
+| `internal/traffic` | Развязанный профайлер трафика (только stdlib): сшивка Clash-поллера и хвоста лога (хвост умеет следовать за меняющимся путём — `StartFollowing`, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).1), кольцевой буфер, запись сессий, атрибуция по процессам. | `profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `http_client.go`, `singleton.go`, `inode_unix.go`/`inode_windows.go` |
 | `internal/outboundutil` | Единый источник истины для маппинга литералов `reject`/`drop` → `action`/`method` правила (общий для сборки и UI). | `outbound.go` |
 | `internal/srstag` | Контент-адресуемая генерация имён локальных SRS-файлов (`name-<hash8>`) для дедупликации. | `srstag.go` |
 | `internal/urlsafe` | Allowlist URL-схем для кликабельных элементов (http/https/tg разрешены; javascript/file/data заблокированы). | `url.go` |
@@ -71,8 +71,8 @@ stdlib и `internal/constants`), лежит **ниже** `internal/platform` (т
 | `internal/ctxutil` | Хелпер контекста, учитывающий сон системы. | `sleep.go` |
 | `internal/process` | Тонкая обёртка над списком процессов для рантайм-проверок. | `process.go` |
 | `internal/wizardsync` | Предикаты слияния GUI→модель без Fyne (`GuiTextAwaitingProgrammaticFill`, `FinalOutboundSelectReadLooksStale`) — тестируются без CGO/GL. | `guards.go` |
-| `internal/dialogs` | Общие примитивы диалогов, не зависящие от `ui` (кастомный диалог, диалог неудачной загрузки, авто-скрывающееся уведомление, диалог «команда + Retry», список действий со строкой статуса — `ShowActions`, SPEC 139). | `dialogs.go` |
-| `internal/lxdclient` | mTLS-клиент демона `sing-box lxd` (SPEC 096/097): вызовы admin REST, пиннинг сертификата (никогда не опционален), разбор одноразовых приглашений (`адрес#отпечаток#код`), клиентская идентичность на машину, определение канала, чтение телеметрии хоста и clients-info. Без состояния приложения. | `client.go`, `identity.go`, `invite.go`, `host.go` |
+| `internal/dialogs` | Общие примитивы диалогов, не зависящие от `ui` (кастомный диалог, диалог неудачной загрузки, авто-скрывающееся уведомление, диалог «команда + Retry», список действий со строкой статуса — `ShowActions`, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). | `dialogs.go` |
+| `internal/lxdclient` | mTLS-клиент демона `sing-box lxd` ([SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md)/097): вызовы admin REST, пиннинг сертификата (никогда не опционален), разбор одноразовых приглашений (`адрес#отпечаток#код`), клиентская идентичность на машину, определение канала, чтение телеметрии хоста и clients-info. Без состояния приложения. | `client.go`, `identity.go`, `invite.go`, `host.go` |
 | `internal/daemonpb` | Сгенерированные protobuf/gRPC-стабы протокола демона `sing-box lxd`, вендорятся из форка sing-box-lx скриптом `scripts/sync_daemonpb.sh` (ревизия в `SYNC_REV`); руками не правятся. | `started_service*.pb.go`, `managed_service*.pb.go` |
 | `internal/emojitag` | Эмодзи в именах узлов: поиск (флаг — пара regional indicator) и сборка/переключение OR-регулярки по ним; общий для пикера флагов Направления и окна фильтров серверов. | `emojitag.go` |
 | `internal/jsonfmt` | Печать JSON в компактном каноне (короткие контейнеры в строку, длинные — по элементу на строку; порядок ключей сохраняется) и `StripComments`. | `jsonfmt.go`, `comments.go` |
@@ -108,7 +108,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `authored.go` | `Node.Authored` (тело узла — авторское) и `MigrateLegacyOriginKinds`. |
 | `tags.go` | `TakenRootTags` / `UniqueTag`: занятость корневого пространства финальных тегов. |
 | `nodelink_normalize.go` | Терпимое чтение `NodeLink`, записанных старыми сборками; `NormalizeNodeLinks`, `NodeLinkFinalTag`. |
-| `rule_order.go` | Числовая ось порядка правил (SPEC 106): ленивый сдвиг до первой дырки, re-seed несортируемых, нормализация состояний, записанных до появления оси. |
+| `rule_order.go` | Числовая ось порядка правил ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md)): ленивый сдвиг до первой дырки, re-seed несортируемых, нормализация состояний, записанных до появления оси. |
 | `rule_types.go` | `Rule` (kind = preset/inline/srs), тело — правило sing-box как есть; `DecodeBody` и конструкторы. |
 | `rule_tree.go` | Тело правила как дерево условий (простое или `type: logical`). |
 | `rule_tags.go` | `RuleTags`: одна раздача тегов собственных наборов правил на сборку и миграцию ссылок на теги. |
@@ -116,9 +116,9 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `rule_identity.go` | Чистая функция `StableRuleID` (preset→Ref, inline/srs→очищенное имя); идентичность вычисляется, а не хранится. `CarryRuleMetadata` / `CarryDNSRuleMetadata`. |
 | `record_vars.go` | Переменные записей шаблонных DNS-серверов и пресетов правил; `SeedDNSTemplateCatalog`. |
 | `record_clone.go` | `CloneRule` / `CloneDNSServer` / `CloneDNSRule` для тех, кто уносит записи за пределы состояния (экспорт бэкапа). |
-| `dns_options.go` | Записи DNS: дискриминатор kind (template/preset/user) и `body` (state v8; плоской формы v6 с собственными Marshal/Unmarshal больше нет). SPEC 173: `TemplateCatalog` (засевает `SeedDNSTemplateCatalog` в `record_vars.go`), `DNSServerHolders` (кто держит сервер, `used_by` контракта). |
+| `dns_options.go` | Записи DNS: дискриминатор kind (template/preset/user) и `body` (state v8; плоской формы v6 с собственными Marshal/Unmarshal больше нет). [SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md): `TemplateCatalog` (засевает `SeedDNSTemplateCatalog` в `record_vars.go`), `DNSServerHolders` (кто держит сервер, `used_by` контракта). |
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (идемпотентное добавление и удаление DNS-записей пресета при переключении правила). |
-| `save.go` | Память→диск: `marshalDisk` (раскладка v10, только канонические поля; `ParserConfig` не читается), `keepPreV9File` (`.vN.bak` перед первой перезаписью в v10), атомарные fsync+rename, бэкап SPEC 058; `MarshalV8` для отладочных поверхностей. |
+| `save.go` | Память→диск: `marshalDisk` (раскладка v10, только канонические поля; `ParserConfig` не читается), `keepPreV9File` (`.vN.bak` перед первой перезаписью в v10), атомарные fsync+rename, бэкап [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md); `MarshalV8` для отладочных поверхностей. |
 | `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: мажор схемы без загрузки и миграции. |
 | `load_router.go` | `Load`/`Parse`: определение схемы (top-level против `meta.version`), маршрутизация в `parseV8` (v8+), миграцию документа v7 или парсеры v6/v5/v2-v4. |
 | `disk_v8.go` | `diskStateV8` (форма записи: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |
@@ -131,7 +131,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `load_normalize.go` | `normalizeNilSlices`, `sanitizeOutboundRefs` (выбрасывает записи с недопустимым для позиции `ref`), `normalizeNodeRecordFlags`. |
 | `sync_to_legacy.go` | `syncLegacyFromCanonical` (путь Load: заполняет read-only проекцию `ParserConfig` из `Sources`/`Directions`). |
 | `adapter_source.go` | `Source.ToProxySourceV4`: канонический источник в форме, которую читает конвейер сборки. |
-| `connections.go` | `ConnectionsSection` и `adoptConnectionsV6`: приватная форма `connections` схем v2–v6, её читают только парсеры и миграция; `adoptLegacyDirections` переносит ключ `outbounds`, оставшийся от версий до SPEC 104. |
+| `connections.go` | `ConnectionsSection` и `adoptConnectionsV6`: приватная форма `connections` схем v2–v6, её читают только парсеры и миграция; `adoptLegacyDirections` переносит ключ `outbounds`, оставшийся от версий до [SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md). |
 | `connections_helpers.go` | `buildTagSpecFromLegacy` для перевода легаси → канон на Load. |
 | `migration_v7_to_v8.go` | `migrateV7DocToV8` — проход v7 → v8 по сырому документу. |
 | `migration_v6_to_v7.go` | `migrateLegacyStateToV7`: разовая миграция v2–v6 → v7 в восемь шагов (материализация узлов, цепочки, детуры, свёртки, переименования, зачистка). |
@@ -145,7 +145,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `source_fold_migrate.go` / `auto_mode_migrate.go` / `node_warnings_migration.go` | Разовые проходы загрузки: старые флаги подписки → свёртка, `auto.mode` → форма v10, пересчёт кодов предупреждений узлов. |
 | `diff.go` | Обнаружение изменений: `CacheStale` (влияние на парсер) / `ConfigStale` (влияние на шаблон). |
 | `ulid.go` | Монотонный генератор ULID в Crockford-base32. |
-| `provider_announce.go` | Разобранные announce-заголовки (SPEC 061): статус HWID-привязки, лимит устройств. |
+| `provider_announce.go` | Разобранные announce-заголовки ([SPEC 061](../SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)): статус HWID-привязки, лимит устройств. |
 
 ### `core/snapshot`
 
@@ -164,18 +164,18 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `format.go` | Хелперы отступов и форматирования JSON (`Indent`, `FormatSectionJSON`). |
 | `dns_merge.go` | `MergeDNSSection` — наложение DNS-серверов, правил, final и strategy поверх DNS шаблона; вырезание полей, нужных только визарду. |
 | `route_merge.go` | `MergeRouteSection` — добавление включённых пользовательских правил и SRS rule_set'ов; конвертация remote→local rule_set. |
-| `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` (SPEC 053) — второй проход, добавляющий фрагменты из пресетов через резолверы; дедупликация по тегу. |
-| `preset_expand.go` | `ExpandPreset` — подстановка `@vars`, вычисление `if`/`if_or`, префиксы тегов, чистка висячих ссылок rule_set → `PresetFragments`. (Единый `evalIf` — стадия 3b SPEC 070.) |
-| `preset_outbounds.go` | Раскрытие outbound'ов пресета (режимы add/update, SPEC 055/057). |
+| `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)) — второй проход, добавляющий фрагменты из пресетов через резолверы; дедупликация по тегу. |
+| `preset_expand.go` | `ExpandPreset` — подстановка `@vars`, вычисление `if`/`if_or`, префиксы тегов, чистка висячих ссылок rule_set → `PresetFragments`. (Единый `evalIf` — стадия 3b [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md).) |
+| `preset_outbounds.go` | Раскрытие outbound'ов пресета (режимы add/update, [SPEC 055](../SPECS/055-F-S-PRESET_OUTBOUNDS/SPEC.md)/057). |
 | `resolve_dns.go` | Чистый резолвер `ResolveDNS`: сведение template/preset/user DNS с метаданными Active/Enabled/Locked. |
 | `resolve_route.go` | Чистый резолвер `ResolveRoute`: сведение маршрутизации preset/inline/srs из `state.Rules`. |
-| `resolve_outbounds.go` | Резолвер outbound'а по записи (слияние `Ref`/`Updates`, SPEC 057/058). |
+| `resolve_outbounds.go` | Резолвер outbound'а по записи (слияние `Ref`/`Updates`, [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058). |
 | `rules_pipeline.go` | Хелперы пайплайна порядка правил, общие для разрешения маршрутов. |
 | `sync_outbounds.go` | `SyncOutboundsWithActivePresets` (adopt-on-first-sync; жизненный цикл outbound'ов, привязанных к пресетам). |
 | `migrate_outbounds_spec058.go` | `MigrateOutboundsToReferencedShape` — одноразовая миграция outbound'ов v5→v6. |
 | `outbound_diff.go` | Хелпер `OutboundFieldDiff` (вычисление USER-патча для диалога правки). |
 | `outbound_graph_sanitize.go` | **Финальный проход по графу зависимостей.** Один обход всех видов рёбер (участник группы / detour / позиция цепочки) до фикспойнта: висячие ссылки, кольца через рёбра разных видов, опустевшие группы, `default` вне состава и инварианты цепочек, которые ядро проверяет только на `run`. Деградирует один элемент с warning, вместо того чтобы отдать ядру конфиг, который оно отвергнет целиком. **Новый вид ребра добавляется сюда, а не четвёртой частной проверкой.** |
-| `tls_transforms.go` | **SPEC 092.** Опциональные анти-DPI TLS-преобразования (fragment / record fragment / смешанный регистр SNI) для outbound'ов первого хопа перед эмиссией. |
+| `tls_transforms.go` | **[SPEC 092](../SPECS/092-F-O-TLS_ANTIDPI_TRANSFORMS/SPEC.md).** Опциональные анти-DPI TLS-преобразования (fragment / record fragment / смешанный регистр SNI) для outbound'ов первого хопа перед эмиссией. |
 | `sync_dns.go` | Синхронизация списка DNS между UI-моделью и каноническим состоянием. |
 | `parsed_cache.go` | Кеш разобранных узлов в памяти, используемый сборкой. |
 | `secrets.go` | Материализация и редакция секретных полей во время сборки. |
@@ -186,16 +186,16 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 | Файл | Назначение |
 |------|---------|
-| `outbound_generator.go` | Оркестратор `GenerateOutboundsFromParserConfig` плюс `GenerateNodeJSON`/`GenerateEndpointJSON`/`GenerateSelectorWithFilteredAddOutbounds` (утончён после разбиений SPEC 070). |
+| `outbound_generator.go` | Оркестратор `GenerateOutboundsFromParserConfig` плюс `GenerateNodeJSON`/`GenerateEndpointJSON`/`GenerateSelectorWithFilteredAddOutbounds` (утончён после разбиений [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)). |
 | `outbound_validity.go` | Трёхпроходный алгоритм: `buildOutboundsInfo` → `computeOutboundValidity` (топологическая сортировка, детект циклов) → `generateSelectorJSONs`. |
 | `outbound_jsonbuilder.go` | `JSONBuilder{parts}` с безопасным по порядку вставки `AppendField` (заменяет связку `fmt.Sprintf`+`strings.Join`). |
 | `outbound_filter.go` | Фильтрация узлов для селекторов (`filterNodesForSelector`, `FilterNodesExcludeFromGlobal`, синтетический узел expose, хелперы предпросмотра). Ключ фильтра с некорректной регуляркой отбрасывается как отсутствующий: опечатка не должна лишать пользователя всех узлов, а чинить это в `MatchesPattern` нельзя — тот же матчер обслуживает skip-фильтры подписок, где «битый = совпало всё» выбросил бы все узлы разом. |
-| `direction_twins.go` | Проход 0 генератора (SPEC 104): выкидывает выключенные Направления, разворачивает `auto` в парную группу `<tag>-auto`, содержит запасной состав пустого Направления (`[block, direct]`, умолчание — block) и предупреждение «отбор никого не поймал». Двойники существуют только на сборке: хранить их значило бы держать две сущности в ручном согласии. |
-| `chain_nodes.go` | **SPEC 110.** Источники-цепочки превращаются в узлы здесь, когда весь пул уже загружен: позиции ссылаются на теги, окончательные только после разбора всех источников. Цепочка ссылается лишь на цепочку, объявленную ВЫШЕ, — так циклы невозможны по построению. Не прошедшая проверку цепочка не становится узлом вовсе. |
+| `direction_twins.go` | Проход 0 генератора ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)): выкидывает выключенные Направления, разворачивает `auto` в парную группу `<tag>-auto`, содержит запасной состав пустого Направления (`[block, direct]`, умолчание — block) и предупреждение «отбор никого не поймал». Двойники существуют только на сборке: хранить их значило бы держать две сущности в ручном согласии. |
+| `chain_nodes.go` | **[SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md).** Источники-цепочки превращаются в узлы здесь, когда весь пул уже загружен: позиции ссылаются на теги, окончательные только после разбора всех источников. Цепочка ссылается лишь на цепочку, объявленную ВЫШЕ, — так циклы невозможны по построению. Не прошедшая проверку цепочка не становится узлом вовсе. |
 | `chain_generator.go` | Эмиссия объекта `type: chain` (позиции в порядке пакета, `strip`, `rewrite`, `idle_timeout`). |
 | `chain_validate.go` | Инварианты, которые `sing-box check` не ловит (падает только `run`): ключ `strip`, который тело звена требует (`ChainUnstripRequired` — `on_hop_required` реестра, судит `nodeflow.StripBlocked`; `tls.utls` у REALITY-звена не снимается, цепочка собирается), вложенная цепочка не на позиции 0. Плюс `ChainLayerTag` — схема служебного тега `<chain>#<i>` для послойной пробы. |
-| `chain_cycle.go` / `detour_group_cycle.go` | Кольца «Направление ↔ цепочка» и «узел ↔ группа, через которую он ходит»: элемент выпадает из СОСТАВА группы, а не роняет конфиг. Detour при этом **не снимается** — узел остаётся в конфиге и продолжает ходить своим переходом (SPEC 113-B: снятие ключа = тихий прямой дозвон, запрещено). Недоступная цель detour разбирается отдельно: ключ снимается с предупреждением `detour_unavailable`, узел остаётся (контракт 1.1.171). |
-| `folder_replaces.go` | **SPEC 118.** Разворачивание свёртки папки/подписки (`replace {mode: manual\|auto\|both, tag, auto?}`) в локальные группы на сборке — селектор, автогруппа или селектор с двойником `<tag>-auto` (тот же суффикс, что у твинов Направлений); в состоянии они не хранятся. Тег свёртки, уже объявленный Направлением, свёрткой выше или тегом шаблона, не собирается (`replace_tag_conflict`); теги построенных свёрток занимаются в счётчике финальных тегов раньше узлов, и узел-тёзка получает `-2`. |
+| `chain_cycle.go` / `detour_group_cycle.go` | Кольца «Направление ↔ цепочка» и «узел ↔ группа, через которую он ходит»: элемент выпадает из СОСТАВА группы, а не роняет конфиг. Detour при этом **не снимается** — узел остаётся в конфиге и продолжает ходить своим переходом ([SPEC 113](../SPECS/113-F-C-AUDIT_FIXES/SPEC.md)-B: снятие ключа = тихий прямой дозвон, запрещено). Недоступная цель detour разбирается отдельно: ключ снимается с предупреждением `detour_unavailable`, узел остаётся (контракт 1.1.171). |
+| `folder_replaces.go` | **[SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md).** Разворачивание свёртки папки/подписки (`replace {mode: manual\|auto\|both, tag, auto?}`) в локальные группы на сборке — селектор, автогруппа или селектор с двойником `<tag>-auto` (тот же суффикс, что у твинов Направлений); в состоянии они не хранятся. Тег свёртки, уже объявленный Направлением, свёрткой выше или тегом шаблона, не собирается (`replace_tag_conflict`); теги построенных свёрток занимаются в счётчике финальных тегов раньше узлов, и узел-тёзка получает `-2`. |
 | `outbound_share.go` | Поиск share-URI по записанному `config.json` (`GetOutboundMapByTag`, `ShareProxyURIForOutboundTag`). |
 | `config_loader.go` | Чтение `config.json` (с поддержкой JSONC): группы селекторов, имя TUN-интерфейса, `experimental.cache_file`. |
 | `varsubst.go` | `SubstituteParserConfigPlaceholders` — разрешение плейсхолдеров `@name` в опциях outbound'а (дефолты шаблона + override состояния). |
@@ -251,18 +251,18 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `node_parser_core.go` | `ParseNode` — три ветки: профиль Amnezia `vpn://`, движок реестра и «схема не поддержана» для текста, который не опознала ни одна секция. Плюс общие хелперы (`extractTagAndComment`, `generateDefaultTag`, `normalizeFlagTag`, `IsDirectLink` — ссылкой узла считается то, что опознаёт `detect` секции `uri` реестра, плюс контейнер Amnezia `vpn://` — skip-фильтры). |
 | `node_parser_engine.go` | Единственный вход в движок: `parseURIByEngine` отдаёт `core/config/linkmap` СЫРОЙ ТЕКСТ; какая секция ведёт ссылку, решает `detect` реестра, а не список имён здесь. `ParseWGConfByEngine` / `…Hint` — пара для входа, который приезжает файлом wg-quick `.conf` (секция `mappers.conf`; вызывающий может передать имя, которого в самом тексте нет). |
 | `hysteria2_ports.go` | Диапазоны multi-port hysteria2 — таблицы, нужные и обратному ходу, и hysteria v1. |
-| `node_parser_amnezia.go` | Импорт профиля Amnezia `vpn://`: декодирование base64url + qCompress → контейнер WG/AWG (`last_config`) → текст wg-quick, который дальше ведёт секция `mappers.conf` (SPEC 075). |
-| `wgconf_text.go` | Вставленный текст конфига `[Interface]/[Peer]`: выемка блоков и узел на каждый блок (`ExtractWGConfBlocks`, `WGConfBodyToConvertedBlocks`, `WGConfBodyToURIs`). Промежуточная ссылка `wireguard://` больше не строится — блок несёт СВОЙ узел, потому что обратный перевод терял то, чего в ссылке нет по построению: код `wgconf_dns_ignored` и метку из комментария `[Peer]` (SPEC 076, 133). |
+| `node_parser_amnezia.go` | Импорт профиля Amnezia `vpn://`: декодирование base64url + qCompress → контейнер WG/AWG (`last_config`) → текст wg-quick, который дальше ведёт секция `mappers.conf` ([SPEC 075](../SPECS/075-F-C-AMNEZIA_VPN_IMPORT/SPEC.md)). |
+| `wgconf_text.go` | Вставленный текст конфига `[Interface]/[Peer]`: выемка блоков и узел на каждый блок (`ExtractWGConfBlocks`, `WGConfBodyToConvertedBlocks`, `WGConfBodyToURIs`). Промежуточная ссылка `wireguard://` больше не строится — блок несёт СВОЙ узел, потому что обратный перевод терял то, чего в ссылке нет по построению: код `wgconf_dns_ignored` и метку из комментария `[Peer]` ([SPEC 076](../SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md), 133). |
 | `xray_json_array.go` / `xray_element_engine.go` / `xray_outbound_convert.go` / `xray_protocols.go` / `xray_balancer.go` | JSON-массив Xray на уровне ДОКУМЕНТА: какой элемент становится узлом, какой звеном цепочки (`xrayChainHopFromOutbound`; звено переводит та же секция движка, что и узел), какой группой-балансером; `remarks`→Label, slug-теги, владение сервером. Сам элемент переводит движок (`parseXrayElementByEngine`). |
 | `share_uri.go` | `ShareURIFromOutbound` / `ShareURIFromWireGuardEndpoint` — обратное направление: тело узла в форме `config.json` → share-ссылка (`contract/docs/MAPPER_ENGINE.md` §9). |
 | `share_uri_secret.go` | `ShareURICarriesPrivateKey` — один предикат на все точки выдачи ссылки: ссылка с ПРИВАТНЫМ КЛЮЧОМ отдаётся только после явного подтверждения. Судим по телу узла и схеме, а не грепом по готовой ссылке. |
-| `utf8_utils.go` | Сведённые воедино валидация и починка UTF-8 (`FixUTF8*`, `HasControlChars`) — дедупликация SPEC 070. |
-| `encoding_utils.go` | Сведённое воедино декодирование base64 в нескольких вариантах — дедупликация SPEC 070. |
+| `utf8_utils.go` | Сведённые воедино валидация и починка UTF-8 (`FixUTF8*`, `HasControlChars`) — дедупликация [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md). |
+| `encoding_utils.go` | Сведённое воедино декодирование base64 в нескольких вариантах — дедупликация [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md). |
 
 ### `core/backup` — LX Backup v1 (переносимый обмен настройками)
 
 **Ответственность:** экспорт и импорт настроек в формате, общем с мобильным
-приложением LxBox (SPEC 103, фаза 4). Схема — `contract/schema/backup.schema.json`,
+приложением LxBox ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md), фаза 4). Схема — `contract/schema/backup.schema.json`,
 семантика — `contract/docs/BACKUP.md`.
 
 | Файл | Назначение |
@@ -277,17 +277,17 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 ### `core/template` — загрузка шаблона, пресеты и язык выражений
 
-**Ответственность:** загрузка `wizard_template.json`, применение платформенных params, извлечение пресетов (SPEC 053), подстановка `@var`/`#if` (SPEC 067), валидация.
+**Ответственность:** загрузка `wizard_template.json`, применение платформенных params, извлечение пресетов ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)), подстановка `@var`/`#if` ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)), валидация.
 
 | Файл | Назначение |
 |------|---------|
 | `loader.go` | `LoadTemplateData`: чтение и валидация шаблона, применение params по GOOS, извлечение пресетов, возврат `TemplateData`. |
 | `template_validate.go` | `ValidateWizardTemplate` (уникальность, ссылки, тело `#if`, внешний `@`-only). |
-| `substitute.go` | `SubstituteVarsInJSONCanonWarnings` (обходчик в `substitute_canon.go`): единственная подстановка `@var` и walker `#if` (map-spread / array-element) для главного конфига, `on_change.set`, тел пресетов и шаблонных DNS-серверов; runtime-глобалы `@runtime.platform`/`@runtime.arch`/`@runtime.target`; `CastIntValue` (int по объявленному `type`, clamp [0, 65535]). Предупреждения возвращаются как `[]TemplateWarning{Code, Params}` (SPEC 143). |
+| `substitute.go` | `SubstituteVarsInJSONCanonWarnings` (обходчик в `substitute_canon.go`): единственная подстановка `@var` и walker `#if` (map-spread / array-element) для главного конфига, `on_change.set`, тел пресетов и шаблонных DNS-серверов; runtime-глобалы `@runtime.platform`/`@runtime.arch`/`@runtime.target`; `CastIntValue` (int по объявленному `type`, clamp [0, 65535]). Предупреждения возвращаются как `[]TemplateWarning{Code, Params}` ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md)). |
 | `ifexpr.go` | Формы вычисления предикатов `#if` (равенство, `#in`/`#matches`/`#not`, короткое замыкание AND/OR). |
 | `vars_resolve.go` / `vars_default.go` | Разрешение переменных (`VarAppliesOnGOOS`, `ParamBoolVarTrue`) и выбор объектного `default_value` (GOOS/win7/default). |
 | `preset_loader.go` / `preset_types.go` / `preset_outbounds.go` | Разбор пресетов и типы (rules / dns / outbounds / vars). |
-| `cond_deps.go` | Статическое извлечение зависимостей условия (SPEC 107) — индекс, на котором стоит построчное обновление Settings; сам по себе часть общего контракта. |
+| `cond_deps.go` | Статическое извлечение зависимостей условия ([SPEC 107](../SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md)) — индекс, на котором стоит построчное обновление Settings; сам по себе часть общего контракта. |
 | `preset_lite.go` | Адаптер, реализующий интерфейс `state.PresetLite` (сам интерфейс живёт в `core/state`, чтобы разорвать цикл импортов), и `PresetLiteMap` для `state.SyncDNSOptionsWithActivePresets`. |
 | `rule_utils.go` | Хелперы правил (`HasOutbound`, `GetDefaultOutbound`, `CloneRuleRaw`). |
 
@@ -329,7 +329,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `lxd_remote_registry.go` | Реестр машин (`bin/remote-daemons.json`): записи `RemoteDaemon` (id / имя / адрес / отпечаток / GOOS / GOARCH), каталоги клиентской идентичности на машину, добавление/правка/удаление с чисткой директорий. |
 | `lxd_remote_transport.go` | gRPC-транспорт к выбранной машине (подключение/отключение, стримы, admin-вызовы). |
 | `lxd_remote_resources.go` | `CollectDeployResources` — собирает локальные rule-set'ы, на которые ссылается конфиг машины, чтобы Deploy отправил их вместе с конфигом. Без виджетов, поэтому покрыт юнит-тестами. |
-| `lxd_remote_migration.go` | Одноразовая миграция singleton-профиля до SPEC 098 в директорию машины-владельца; при нескольких сопряжённых машинах отказывается работать с предупреждением. |
+| `lxd_remote_migration.go` | Одноразовая миграция singleton-профиля до [SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md) в директорию машины-владельца; при нескольких сопряжённых машинах отказывается работать с предупреждением. |
 
 ### `core/uiservice`
 
@@ -338,7 +338,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 ### `core/events`
 
-**Ответственность:** типизированная синхронная шина событий (SPEC 047) — см. ARCHITECTURE.ru.md §4.
+**Ответственность:** типизированная синхронная шина событий ([SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md)) — см. ARCHITECTURE.ru.md §4.
 - `events.go` — `EventKind` enum (3 kinds) + `Event`/`Handler`/`Cancel` + `Bus` interface.
 - `payloads.go` — `StateChangedPayload`, `ConfigBuiltPayload`, `VpnStateChangedPayload`.
 - `memory_bus.go` — `MemoryBus`: `RWMutex`-guarded handler map, panic-isolated sync `Publish`.
@@ -362,13 +362,13 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `controller.go` | Синглтон `AppController`: `NewAppController` (теперь **единственный** конструктор — полусобранный фоллбэк `GetController` удалён) плюс `GetController`/`GetControllerOrPanic`; держит сервисы, EventBus и UI-колбэки; публикует `VpnStateChanged`; идемпотентный `GracefulExit` (`sync.Once`). (Всё ещё ~827 строк; извлечение полей и блокировок отложено — ADR-070-7.) |
 | `backend.go` | `CoreBackend` — шов движка, которым пользуются все вызывающие сверху вместо прямого обращения к процесс-менеджеру или Clash-клиенту. |
 | `backend_legacy.go` | `LegacyBackend` — классический движок: спавн и супервизия `sing-box run`, управляющая плоскость Clash HTTP. |
-| `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — движок lxd: управляющая плоскость gRPC, структурные стримы DNS, соединений и tailnet для профайлера. Daemon-платформы: `darwin \|\| (windows && !386)` (SPEC 141). |
+| `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — движок lxd: управляющая плоскость gRPC, структурные стримы DNS, соединений и tailnet для профайлера. Daemon-платформы: `darwin \|\| (windows && !386)` ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)). |
 | `backend_daemon_openconnect.go` | Стрим статуса OpenConnect локального демона и ответы на челленджи второго фактора / SSO; переподписка с бэкоффом, остановка насовсем, если ядро собрано без `with_openconnect`. |
-| `chain_probe.go` | **SPEC 110.** Общее для послойной пробы цепочки. Живёт в `core`, а не в одном из транспортов: локальный демон и удалённая машина спрашивают ядро одними и теми же RPC, и расхождение в том, какой тег отправлен или как истолкован ответ, дало бы разные диагнозы на одной и той же цепочке. |
+| `chain_probe.go` | **[SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md).** Общее для послойной пробы цепочки. Живёт в `core`, а не в одном из транспортов: локальный демон и удалённая машина спрашивают ядро одними и теми же RPC, и расхождение в том, какой тег отправлен или как истолкован ответ, дало бы разные диагнозы на одной и той же цепочке. |
 | `core_chain_capability.go` | `CoreSupportsChain` — есть ли у установленного ядра outbound `chain` (тег сборки `with_lx_chain`), по выводу `sing-box version`; ядро без него отвергает весь конфиг. |
 | `backend_daemon_stub.go` (+ `debugapi_wiring_daemon_stub.go`, `purge_other.go`) | Заглушки для Linux и Win7 (`!darwin && (!windows \|\| 386)`), чтобы остальной код компилировался без движка (именно они держат сборку под Win7 чистой). |
-| `daemon_manager.go` (+ `_darwin.go`, `_windows.go`) | Жизненный цикл демона со стороны лаунчера: строки команд, которые он отдаёт пользователю (`--service=install` / `=uninstall [--purge]` / `lxd client add`), сопряжение, паспорт демона (`GET /admin/info`), подготовка конфига, диалог после обновления ядра. `_darwin.go`: метка и plist launchd, bootstrap / kickstart, рендер sudo, Terminal; `_windows.go`: заглушки точек расширения, движок закрыт (SPEC 141). Сам ничего привилегированного не запускает. |
-| `daemon_service_state.go` (+ `_darwin.go`, `_windows.go`) | **SPEC 136.** Классификатор службы: читает plist launchd, проверяет root-owned копию ядра и цепочку владения (`/Library` → `PrivilegedHelperTools` → плоский файл копии), сверяет sha256 с ядром лаунчера (кэш по dev/inode/size/mtime) и с паспортом работающего демона. Вердикты: не установлена / небезопасна / устарела / процесс устарел / в порядке и «ядро лаунчера ниже lx.12» — команды install и copy гейтятся версией ядра лаунчера (≥ 1.14.1-lx.12, включая его rc). Только чтение, без sudo. Общее: состояния, гейт версий, вердикты sha и процесса, кэши хэшей и версий; `_darwin.go`: раскладка `/Library`, plist, звено цепочки по uid (`Stat_t`), ключ кэша, launchd; `_windows.go`: заглушки (служба «не установлена»). |
+| `daemon_manager.go` (+ `_darwin.go`, `_windows.go`) | Жизненный цикл демона со стороны лаунчера: строки команд, которые он отдаёт пользователю (`--service=install` / `=uninstall [--purge]` / `lxd client add`), сопряжение, паспорт демона (`GET /admin/info`), подготовка конфига, диалог после обновления ядра. `_darwin.go`: метка и plist launchd, bootstrap / kickstart, рендер sudo, Terminal; `_windows.go`: заглушки точек расширения, движок закрыт ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)). Сам ничего привилегированного не запускает. |
+| `daemon_service_state.go` (+ `_darwin.go`, `_windows.go`) | **[SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md).** Классификатор службы: читает plist launchd, проверяет root-owned копию ядра и цепочку владения (`/Library` → `PrivilegedHelperTools` → плоский файл копии), сверяет sha256 с ядром лаунчера (кэш по dev/inode/size/mtime) и с паспортом работающего демона. Вердикты: не установлена / небезопасна / устарела / процесс устарел / в порядке и «ядро лаунчера ниже lx.12» — команды install и copy гейтятся версией ядра лаунчера (≥ 1.14.1-lx.12, включая его rc). Только чтение, без sudo. Общее: состояния, гейт версий, вердикты sha и процесса, кэши хэшей и версий; `_darwin.go`: раскладка `/Library`, plist, звено цепочки по uid (`Stat_t`), ключ кэша, launchd; `_windows.go`: заглушки (служба «не установлена»). |
 | `daemon_sysproxy_darwin.go` (+ `_windows.go`) | Системный прокси в daemon-режиме: на macOS его ставит ядро; на Windows лаунчер сам ставит и снимает WinINet-прокси пользователя с меткой владения в `settings.json`. |
 | `daemon_tailscale_gc.go` | `syncTailscaleState` — каталоги узлов tailnet под локальным демоном: удаления из очереди и продление каталогов узлов этой машины, включая выключенные; `startTailscaleTouchLoop` повторяет это при каждом подключении к демону и раз в сутки и освежает паспорт демона. |
 | `service_recipes.go` | Рецепты обслуживания службы демона: команды status / restart / лог / last-good / замена ядра / сопряжение под init-систему, ssh-обёртка и классификатор ошибки связи с демоном. Чистые функции; нужны и локальной службе, и удалённым машинам. |
@@ -382,8 +382,8 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `openconnect_sso_callback.go` | Временный слушатель на `127.0.0.1` для SSO OpenConnect в callback-режиме: ловит редирект шлюза после входа в браузере и передаёт URL ядру; живёт, пока открыт диалог входа. |
 | `openconnect_certfix.go` | Кнопки для ошибки сертификата OpenConnect: правка `tls` узла в состоянии цели и применение (этот компьютер — пересборка и перезапуск; удалённая машина — пересборка и деплой). |
 | `dns_cache.go` | `ClearDNSCache` — очистка кэша DNS работающего ядра через gRPC демона (своё ядро в daemon-режиме или удалённая машина); `DNSCacheRPCAvailable` говорит, подходит ли этот путь. |
-| `classic_privileged.go` (+ `_darwin.go`, `_windows.go`, `_other.go`) | **SPEC 137.** Гейт привилегированного старта classic (TUN): root-owned копия ядра есть, проходит цепочку владения и совпадает с ядром лаунчера по sha256 (функции и кэш хэшей `daemon_service_state.go`); тексты диалога — в `_darwin.go`; иначе — диалог с одной sudo-командой (`lxd --service=copy`, при установленной службе — `--service=install`) и Retry; WARN после скачивания ядра, если копия отстала. Только чтение, без sudo. |
-| `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, машина состояний crash/restart, обработка выхода привилегированного шелла (старт TUN — через гейт копии, SPEC 137), чистка TUN и фантомных адаптеров перед стартом (SPEC 065). |
+| `classic_privileged.go` (+ `_darwin.go`, `_windows.go`, `_other.go`) | **[SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).** Гейт привилегированного старта classic (TUN): root-owned копия ядра есть, проходит цепочку владения и совпадает с ядром лаунчера по sha256 (функции и кэш хэшей `daemon_service_state.go`); тексты диалога — в `_darwin.go`; иначе — диалог с одной sudo-командой (`lxd --service=copy`, при установленной службе — `--service=install`) и Retry; WARN после скачивания ядра, если копия отстала. Только чтение, без sudo. |
+| `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, машина состояний crash/restart, обработка выхода привилегированного шелла (старт TUN — через гейт копии, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)), чистка TUN и фантомных адаптеров перед стартом ([SPEC 065](../SPECS/065-B-N-CLEANUP_GHOST_WINTUN_ADAPTERS/SPEC.md)). |
 | `crash_handler.go` | `decideCrashAction` — единое решение, что делать после завершения sing-box (обычный и privileged пути); чистая логика по флагам и счётчику перезапусков, побочные эффекты остаются у вызывающих. |
 | `process_detect_darwin.go` (+ `process_detect_stub.go`) | Ищет запущенный `sing-box run` по полной командной строке (`pgrep -f`), поэтому демон `sing-box lxd` и `sing-box check` не совпадают; заглушка уводит остальные платформы на скан по имени и на Windows находит повышенную копию ядра в сессии пользователя. |
 | `own_tun_names.go` | `refreshOwnTunNames` — передаёт в `netiface` точные имена TUN-интерфейсов из свежесобранного `config.json`, чтобы чужой системный туннель оставался законным аплинком для `bind_interface`. |
@@ -393,12 +393,12 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `rebuild_snapshot.go` | `buildSnapshotFromState` — эмиссия outbound'ов из материализованных `nodes[]` без сети и без разбора тел; `ErrNoMaterializedNodes` запускает авто-Update. |
 | `rebuild_corereject.go` | Ядро отвергло узел → приложение выключает этот узел, пересобирает и снова зовёт `sing-box check` (`RunRejectLoop`, `DisableNodeNamedByCore`). |
 | `build_report_feed.go` | Переводит итоги конвейера (парсер, статус загрузки, санитайзер, срезанные detour'ы, предупреждения графа) в записи отчёта сборки; общий для боевой сборки (`rebuild.go`) и сборки в памяти конфигуратора (`ui/configurator/business`). |
-| `auto_update.go` | Событийное авто-обновление по источникам (SPEC 052): цикл heartbeat, таймеры повторов, подписка на `VpnStateChanged`. |
+| `auto_update.go` | Событийное авто-обновление по источникам ([SPEC 052](../SPECS/052-F-C-CONNECTIONS_REDESIGN/SPEC.md)): цикл heartbeat, таймеры повторов, подписка на `VpnStateChanged`. |
 | `srs_refresh.go` | Обновление локальных наборов правил (`.srs`): часовой цикл `auto_update.go` перекачивает файлы с истёкшим периодом, сборка и старт ядра докачивают только отсутствующие; свежесть — время изменения файла. |
 | `machine_auto_deploy.go` | Автообновление подписок удалённых машин и автодеплой, когда изменились только узлы: идёт после локального обхода по машинам с `AutoDeploySubscriptions`; `AutoDeployMachine` обслуживает запуск через Debug API. |
 | `log_level.go` | Headless-применение уровня логов (Load→мутация→Save). |
-| `elevation.go` | **SPEC 139.** Права по требованию на Windows: гейт TUN в `ProcessService.Start` и его диалог (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (аргументы из `flag.Visit` + `-handoff`, `platform.RunElevated`, затем `GracefulExit`), `SwitchToProxyMode`, Kill ядра повышенного экземпляра без прав, `setLocalStateVars` (общий с `log_level.go`), строка INFO о пропущенных без прав очистках. |
-| `autostart.go` | **SPEC 139 §8.** Автозапуск с Windows: состояние для Settings, `SetAutostart`, `AutostartCLI` (`-autostart=on|off`), удаление в Remove all data / `-purge-data` — только если значение указывает на этот exe. |
+| `elevation.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md).** Права по требованию на Windows: гейт TUN в `ProcessService.Start` и его диалог (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (аргументы из `flag.Visit` + `-handoff`, `platform.RunElevated`, затем `GracefulExit`), `SwitchToProxyMode`, Kill ядра повышенного экземпляра без прав, `setLocalStateVars` (общий с `log_level.go`), строка INFO о пропущенных без прав очистках. |
+| `autostart.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §8.** Автозапуск с Windows: состояние для Settings, `SetAutostart`, `AutostartCLI` (`-autostart=on|off`), удаление в Remove all data / `-purge-data` — только если значение указывает на этот exe. |
 | `paths_info.go` | `PathsInfo` — блок путей раскладки для Settings → Storage, Copy paths и `GET /debug/paths`; `PathsInfoFor` собирает его до контроллера (флаг `-paths`). |
 | `storage_switch.go` | Переключатель Portable в Settings → Storage: доступность по платформе и раскладке, цель переключения, остатки, `SwitchPortable` и перезапуск в новой раскладке. |
 | `purge.go` (+ `purge_daemon.go`) | Удаление всех данных: план и выполнение для Settings → Storage и флага `-purge-data`; очистка сети; подсказка удалить службу демона, если она установлена. |
@@ -425,7 +425,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 ### `api` — клиент Clash API
 
-**Ответственность:** исходящий HTTP-клиент Clash API (список прокси / переключение / задержка). Разбит по зонам ответственности в SPEC 070.
+**Ответственность:** исходящий HTTP-клиент Clash API (список прокси / переключение / задержка). Разбит по зонам ответственности в [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md).
 
 | Файл | Назначение |
 |------|---------|
@@ -447,7 +447,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `server.go` | Каркас HTTP-сервера: Bearer-аутентификация, таблица маршрутов, фасад к `AppController`. |
 | `state_endpoints.go` | Эндпоинты `/state/*` на чтение и атомарные мутации (правила, DNS-правила, уровень логов). |
 | `settings_endpoints.go` | Чтение и запись `/settings/*`. |
-| `traffic_endpoints.go` | `/traffic/*` (статус/live/сессии) поверх `internal/traffic` (SPEC 059). |
+| `traffic_endpoints.go` | `/traffic/*` (статус/live/сессии) поверх `internal/traffic` ([SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md)). |
 | `snapshot.go` | Эндпоинт `/snapshot` поверх `core/snapshot.Build`. |
 
 ---
@@ -464,7 +464,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `wizard_state_file.go` | Схема сохраняемого состояния v6 и миграции (`MigrateCustomRules`, `MigrateSelectableRuleStates`), `ValidateStateID` и `NewWizardStateFile`. |
 | `rule_slot.go` / `dns_rule_slot.go` | Контейнеры порядка правил и DNS-правил (чередование строк пресетов и пользователя по порядку). |
 | `rule_state.go` / `rule_state_utils.go` | Состояние правил маршрутизации и хелперы эффективного outbound'а. |
-| `rule_conditions.go` | Модель стопки условий формы правила (SPEC 188): `StackFromBody` / `Body`, при неизменной стопке сохраняет исходное тело. |
+| `rule_conditions.go` | Модель стопки условий формы правила ([SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md)): `StackFromBody` / `Body`, при неизменной стопке сохраняет исходное тело. |
 | `preset_ref_state.go` / `preset_ref_sync.go` | Жизненный цикл preset-ссылок (`SyncDNSByOrderToState`, `ReconcileDNSRuleOrder`, kind=preset против user). |
 | `dns_state.go` / `dns_user_rule.go` / `dns_vars.go` | Состояние модели DNS, типизированная структура пользовательского правила (текст↔JSON) и DNS-переменные. |
 | `wizard_settings_migrate.go` | Миграция переменных настроек из легаси `ConfigParams`. |
@@ -478,9 +478,9 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `parser.go` | `ParseAndPreview`, `ApplyURLToParserConfig` (классификация строк, построение ProxySource, восстановление префикса/постфикса тега). |
 | `create_config.go` | `BuildPreviewConfig`/`BuildTemplateConfig`, конфиг маршрутов из модели, материализация секретов (предпросмотр против продакшена). |
 | `wizard_dns.go` | Публичный API DNS (`ApplyWizardDNSTemplate`, `LoadPersistedWizardDNS`, `DNSTagLocked`, `DNSTagFromTemplate`). |
-| `reconcilers.go` | Согласование DNS-серверов (вынесено из `wizard_dns.go`, стадия F SPEC 070). |
-| `fillers.go` | Вспомогательное заполнение DNS и выбор дефолтов (вынесено, стадия F SPEC 070). |
-| `validators.go` | Валидация DNS (`ValidateDNSModel`) (вынесено, стадия F SPEC 070). |
+| `reconcilers.go` | Согласование DNS-серверов (вынесено из `wizard_dns.go`, стадия F [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)). |
+| `fillers.go` | Вспомогательное заполнение DNS и выбор дефолтов (вынесено, стадия F [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)). |
+| `validators.go` | Валидация DNS (`ValidateDNSModel`) (вынесено, стадия F [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)). |
 | `dns_helpers.go` | Вынесенные `parseTemplateDNSOptions`/`extractTemplateDNSTags` (убирают дубль из-за цикла импортов). |
 | `template_helpers.go` | Объединённый `effectiveTemplate` (были `effectiveWizardConfig` + `effectiveTemplateConfig`). |
 | `dns_settings_vars.go` / `preset_bundled_dns.go` | Скалярные DNS-переменные (strategy/final/resolver) и материализация DNS из пресетов. |
@@ -504,8 +504,8 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `gui_state.go` | Чистый контейнер состояния GUI (только виджеты Fyne), `ChildWindowsOverlay` и `RuleWidget`. |
 | `presenter_sync.go` | Двунаправленная синхронизация модель↔GUI (`SyncModelToGUI`/`SyncGUIToModel`/`MergeGUIToModel`) с защитой от устаревших чтений. |
 | `presenter_state.go` | `CreateStateFromModel`, `SaveCurrentState`/`SaveStateAs`, `LoadState` (восстановление в 9 шагов), синхронизация порядка правил и DNS. |
-| `presenter_state_helpers.go` | Хелперы восстановления, вынесенные из `presenter_state.go` (стадия F SPEC 070). |
-| `presenter_save.go` | Пайплайн сохранения (после SPEC 045 — только состояние): валидация → GUI→модель → `state.Save` → публикация `StateChanged` → авто-пересборка → диалог успеха. |
+| `presenter_state_helpers.go` | Хелперы восстановления, вынесенные из `presenter_state.go` (стадия F [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)). |
+| `presenter_save.go` | Пайплайн сохранения (после [SPEC 045](../SPECS/045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md) — только состояние): валидация → GUI→модель → `state.Save` → публикация `StateChanged` → авто-пересборка → диалог успеха. |
 | `presenter_methods.go` | `SetSaveState`, `RefreshOutboundOptions` (с дебаунсом ~300 мс), `InitializeTemplateState`. |
 | `presenter_async.go` | `TriggerParseForPreview`, `UpdateTemplatePreviewAsync`. |
 | `presenter_rules.go` | Обновление вкладки правил (включая пересоздание после `LoadState` через DI). |
@@ -536,21 +536,21 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | Файл | Назначение |
 |------|---------|
 | `app.go` | Корневой контейнер вкладок (Локально / Удалённые / Диагностика / Настройки / Справка); подписан на `VpnStateChanged`. |
-| `local_remote_tabs.go` | Двухколоночная композиция, общая для обеих главных вкладок: слева список прокси, справа управление (SPEC 098). |
+| `local_remote_tabs.go` | Двухколоночная композиция, общая для обеих главных вкладок: слева список прокси, справа управление ([SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md)). |
 | `core_dashboard_tab.go` | Дашборд ядра: статус sing-box, блоки версии/загрузки/wintun, статус конфига, селектор состояния, панель тостов подписок. |
-| `core_dashboard_tab_helpers.go` / `_status.go` / `core_dashboard_subs_status.go` | Суб-билдеры дашборда, обновление статусов и панель статуса подписок (разбиение SPEC 070). |
+| `core_dashboard_tab_helpers.go` / `_status.go` / `core_dashboard_subs_status.go` | Суб-билдеры дашборда, обновление статусов и панель статуса подписок (разбиение [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)). |
 | `clash_api_tab.go` | Список прокси, общий для обеих вкладок: сортировка/фильтрация/пинг, отслеживание активного прокси, дропдаун селектора, экспорт share-URI, пул балансировщика. (Всё ещё ~1701 строка; декомпозиция отложена.) |
 | `clash_api_tab_helpers.go` / `_render.go` / `_autorefresh.go` | Хелперы списка прокси, отрисовка строк, цикл авто-обновления. |
-| `clash_remote.go` | Резолвер эндпоинта удалённого Clash API (SPEC 064). |
+| `clash_remote.go` | Резолвер эндпоинта удалённого Clash API ([SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)). |
 | `lxd_remote_override.go` | Резолвинг remote-override с учётом области, чтобы Локально продолжало говорить с локальным ядром, а Удалённые следовали за выбранной машиной. |
 | `machine_list_panel.go` | Правая колонка вкладки Удалённые: по строке на машину (имя, платформа, адрес, состояние ядра) с кнопками «Настроить» / Start-Stop / Deploy / правка / удаление и блоком «Ещё». |
 | `machine_add_window.go` | Окно добавления машины (вставка приглашения, сопряжение). |
-| `connection_window.go` / `connection_local.go` / `connection_local_daemon_darwin.go` / `_stub.go` | Окно настроек подключения: вкладка **Remote** — Clash-override SPEC 064, вкладка **Local** — движок ядра (радио Process / Daemon, команды установки и сопряжения). |
+| `connection_window.go` / `connection_local.go` / `connection_local_daemon_darwin.go` / `_stub.go` | Окно настроек подключения: вкладка **Remote** — Clash-override [SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md), вкладка **Local** — движок ядра (радио Process / Daemon, команды установки и сопряжения). |
 | `command_row.go` (+ `_darwin.go`) | Строка, отдающая привилегированную команду пользователю — копировать или открыть в Терминале, без собственного привилегированного запуска. |
-| `machine_profiler.go` | Экземпляр профайлера трафика и окно на машину (SPEC 099); по одному на машину, гаснет вместе с каналом. |
+| `machine_profiler.go` | Экземпляр профайлера трафика и окно на машину ([SPEC 099](../SPECS/099-F-C-REMOTE_TRAFFIC_PROFILER/SPEC.md)); по одному на машину, гаснет вместе с каналом. |
 | `machine_host_window.go` / `machine_host_format.go` | Окно телеметрии хоста (CPU, load, память, температура, файловые дескрипторы, диски, интерфейсы) с табличным форматированием фиксированной ширины. |
 | `machine_resources_window.go` | Ресурсное хранилище машины (rule-set'ы). |
-| `servers_node_subtitle.go` / `servers_node_info.go` / `servers_row_layout.go` | Подзаголовок узла, окно информации и раскладка строки (SPEC 095). |
+| `servers_node_subtitle.go` / `servers_node_info.go` / `servers_row_layout.go` | Подзаголовок узла, окно информации и раскладка строки ([SPEC 095](../SPECS/095-F-C-NODE_SUBTITLE_AND_INFO/SPEC.md)). |
 | `diagnostics_tab.go` | Тесты STUN/DNS, аварийное завершение sing-box, сохранение настроек. |
 | `settings_tab.go` / `settings_window.go` | UI настроек (язык, уровень логов, …) в отдельном окне. |
 | `help_tab.go` | Вкладка справки. |
@@ -568,16 +568,16 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `source_tab.go` | Вкладка источников: ввод URL, список источников, запуск окна предпросмотра всех узлов. |
 | `source_edit_window.go` + `source_edit_overview.go` / `_raw.go` / `_misc.go` | Окно правки источника (настройки / предпросмотр / сырой JSON; маркеры exclude и expose). |
 | `source_meta_format.go` / `source_support_link.go` | Форматирование метаданных источника, ссылка на поддержку и веб-страницу. |
-| `source_replace_tab.go` | **SPEC 118.** Вкладка «Группа» окна источника: свёртка (`replace`) — селектор / автогруппа / селектор с автогруппой по умолчанию, плюс явный тег замены (позиционного тега больше нет). |
-| `source_chain_tab.go` / `source_chain_hops.go` / `source_chain_rewrite.go` | **SPEC 110.** Форма цепочки хопов: позиции в порядке пакета (перетаскивание), пикер кандидатов (узел / группа / Направление / служебный тег), таблица `rewrite` (протокол · ключ · JSON-значение, `null` удаляет). Форма отвергает комбинации, которые ядро отвергает только на `run`, — здесь она единственный рубеж. |
-| `target_tab.go` | Вкладка Target удалённой машины (SPEC 097): режим gateway и LAN-интерфейсы. |
+| `source_replace_tab.go` | **[SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md).** Вкладка «Группа» окна источника: свёртка (`replace`) — селектор / автогруппа / селектор с автогруппой по умолчанию, плюс явный тег замены (позиционного тега больше нет). |
+| `source_chain_tab.go` / `source_chain_hops.go` / `source_chain_rewrite.go` | **[SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md).** Форма цепочки хопов: позиции в порядке пакета (перетаскивание), пикер кандидатов (узел / группа / Направление / служебный тег), таблица `rewrite` (протокол · ключ · JSON-значение, `null` удаляет). Форма отвергает комбинации, которые ядро отвергает только на `run`, — здесь она единственный рубеж. |
+| `target_tab.go` | Вкладка Target удалённой машины ([SPEC 097](../SPECS/097-F-C-REMOTE_CONFIG_TARGET/SPEC.md)): режим gateway и LAN-интерфейсы. |
 | `files_tab.go` | Вкладка Files: сборка `config.json` в файл, просмотр в отдельном окне только для чтения. |
-| `settings_reactive.go` | **SPEC 107.** Точечный пересчёт гейтов на вкладке Settings: статический индекс зависимостей обновляет только те строки, чьё условие реально изменилось. |
-| `settings_backup.go` | UI экспорта и импорта LX Backup (SPEC 103, фаза 4). |
-| `dns_server_form.go` / `dns_template_vars.go` | **SPEC 109.** Формы DNS-сервера по видам (UDP/TCP/DoT/DoH/группа) и параметры шаблонного сервера. |
+| `settings_reactive.go` | **[SPEC 107](../SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md).** Точечный пересчёт гейтов на вкладке Settings: статический индекс зависимостей обновляет только те строки, чьё условие реально изменилось. |
+| `settings_backup.go` | UI экспорта и импорта LX Backup ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md), фаза 4). |
+| `dns_server_form.go` / `dns_template_vars.go` | **[SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md).** Формы DNS-сервера по видам (UDP/TCP/DoT/DoH/группа) и параметры шаблонного сервера. |
 | `rules_tab.go` / `rules_unified_rows.go` | Список правил маршрутизации (добавление/правка/удаление, авто-загрузка SRS, выбор outbound'а на правило). |
 | `dns_tab.go` / `dns_unified_rules.go` / `dns_user_rules.go` / `dns_preset_bundled.go` | DNS-серверы и единый редактор правил (пресетные и пользовательские). |
-| `settings_tab.go` + `settings_tun_darwin.go` / `settings_tun_stub.go` | Настройки переменных шаблона; чистка root-owned остатков при выключении TUN на darwin правами лаунчера (без AEWP, SPEC 137.1). |
+| `settings_tab.go` + `settings_tun_darwin.go` / `settings_tun_stub.go` | Настройки переменных шаблона; чистка root-owned остатков при выключении TUN на darwin правами лаунчера (без AEWP, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).1). |
 | `preset_ref_edit_dialog.go` / `preset_ref_convert.go` / `preset_ref_srs.go` | Правка, конвертация и обработка SRS для preset-ссылок. |
 | `library_rules_dialog.go` | Пикер библиотеки пресетов шаблона (Add selected → CustomRules). |
 | `tight_vbox.go` / `tight_hbox.go` | Компактные хелперы раскладки vbox/hbox (`tight_hbox.go` пакует иконки строки с отрицательным зазором `rowIconGap`). |
@@ -587,7 +587,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 | Файл | Назначение |
 |------|---------|
-| `add_rule_dialog.go` | Окно добавления и правки правила маршрутизации (SPEC 188): имя, выход, вкладки Form / JSON / DNS / Preview, сохранение; JSON ↔ форма через модель стопки условий. |
+| `add_rule_dialog.go` | Окно добавления и правки правила маршрутизации ([SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md)): имя, выход, вкладки Form / JSON / DNS / Preview, сохранение; JSON ↔ форма через модель стопки условий. |
 | `rule_cond_stack.go` / `rule_cond_frame.go` / `rule_cond_group.go` / `rule_cond_refs.go` | Форма правила — стопка условий по таблице реестра (`contract/registry/rule_conditions.json`): стопка с «AND» и «+ Condition», рамка условия (поля по виду, «any of»), группа правил (all of / any of, Not, вложенные правила), поле наборов (URL или файл). |
 | `rule_dialog_dns.go` / `rule_dialog_preview.go` / `rule_process_picker.go` / `rule_set_options.go` | Вкладка DNS правила (опции, ⚠ при пустом зеркале), Preview, пикер процессов, настройки наборов (режим / период / маршрут загрузки). |
 | `rule_dialog.go` | Хелперы полей (`ParseLines`). |
@@ -637,7 +637,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `check_with_content.go` | `CheckWithContent`: чекбокс и контент, переключающий его по нажатию. |
 | `hover_forward.go` | `HoverForwardButton`/`Select`/`TTButton`: проброс наведения с дочернего элемента на родительскую строку. |
 | `tap_wrap.go` / `secondary_tap_wrap.go` | Обёртки обычного и контекстного нажатия с захватом модификаторов. |
-| `tooltip.go` | Хелпер `SetToolTipSafe` (сведённое воедино приведение типа тултипа, дедупликация SPEC 070). |
+| `tooltip.go` | Хелпер `SetToolTipSafe` (сведённое воедино приведение типа тултипа, дедупликация [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)). |
 | `doc.go` | Документация пакета: правила встраивания, паттерны проброса наведения. |
 
 ### `ui/icons`

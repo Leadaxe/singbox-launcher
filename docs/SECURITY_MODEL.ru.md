@@ -81,10 +81,10 @@ Linux, администратор или `SYSTEM` на Windows. Такие пр�
   окружение, список утилит), принимается после живого старта с настоящими
   высокими правами на целевой платформе. Тесты без таких прав потерю прав не
   показывают: эффективный и реальный uid там равны
-  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), SPEC 151).
+  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [SPEC 151](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
 - Отчёт о реализации перечисляет, что запускалось вживую, а что нет.
 - Новое место, где лаунчер собирает или исполняет команду, добавляется в
-  таблицу аудита SPEC 137 §12.
+  таблицу аудита [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
 
 ## 4. macOS
 
@@ -262,20 +262,20 @@ Windows 7 всегда работает от администратора.
 
 | Риск | Где записан |
 |---|---|
-| Ядро с высокими правами читает `config.json` пользователя и пишет по путям из него (кэш, `log.output`) | SPEC 137 §8 |
-| Команды `copy` и `install` исполняют под `sudo` или UAC ядро лаунчера, файл пользователя. Пароль пользователь вводит в своём терминале, диалог показывает оба хэша | SPEC 137 §8, SPEC 136 |
-| **Run anyway** на Windows исполняет файл или пишет в каталог, которые может подменить программа пользователя | SPEC 150 §4 |
-| Скачанное ядро не сверяется с контрольной суммой | SPEC 072 |
+| Ядро с высокими правами читает `config.json` пользователя и пишет по путям из него (кэш, `log.output`) | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| Команды `copy` и `install` исполняют под `sudo` или UAC ядро лаунчера, файл пользователя. Пароль пользователь вводит в своём терминале, диалог показывает оба хэша | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
+| **Run anyway** на Windows исполняет файл или пишет в каталог, которые может подменить программа пользователя | [SPEC 150](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) §4 |
+| Скачанное ядро не сверяется с контрольной суммой | [SPEC 072](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
 | У Debug API нет TLS | [API.ru.md](API.ru.md) |
 | Удаление машины в лаунчере не отзывает её доступ | [DAEMON_AND_REMOTE.ru.md](DAEMON_AND_REMOTE.ru.md) |
-| В лог ядра под `root` попадает stderr ядра, включая фрагменты ошибок конфига. Файл `0600`, владелец — пользователь | SPEC 137 §8 |
+| В лог ядра под `root` попадает stderr ядра, включая фрагменты ошибок конфига. Файл `0600`, владелец — пользователь | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
 
 ## 11. Известные случаи
 
 | Случай | Что произошло | Исправление |
 |---|---|---|
-| [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | На Windows проверка каталога лога отклоняла старт из-за записи для «Все» на `C:\ProgramData` | SPEC 150: предки каталога лога не проверяются; предупреждение с **Run anyway** |
-| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | На macOS `env -i` стирал переменную, которая удерживает bash от сброса прав; шелл старта и ядро работали без `root` с версии 2.1.0 | SPEC 151: `/bin/bash -p` и проверка прав в теле |
+| [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | На Windows проверка каталога лога отклоняла старт из-за записи для «Все» на `C:\ProgramData` | [SPEC 150](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md): предки каталога лога не проверяются; предупреждение с **Run anyway** |
+| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | На macOS `env -i` стирал переменную, которая удерживает bash от сброса прав; шелл старта и ядро работали без `root` с версии 2.1.0 | [SPEC 151](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` и проверка прав в теле |
 
 ## 12. Связанные спеки
 

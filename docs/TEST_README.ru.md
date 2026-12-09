@@ -78,8 +78,8 @@ GUI-пакеты (`ui/...`) требуют `CGO_ENABLED=1` и компилято
 |---|---:|---|
 | `uri/` | 282 | share-URI → канонический узел, по протоколам |
 | `template/` | 94 | язык шаблонов: `#if` / `#enable`, подстановка, `#on_change` |
-| `direction/` | — | материализация Направлений (SPEC 104) |
-| `dns/` | — | материализация DNS-сервера (SPEC 109) |
+| `direction/` | — | материализация Направлений ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
+| `dns/` | — | материализация DNS-сервера ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)) |
 | `body/` | — | классификация тела подписки |
 | `backup/` | — | roundtrip LX Backup |
 

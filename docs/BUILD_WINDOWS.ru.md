@@ -65,7 +65,7 @@ go mod tidy
 rsrc -ico assets/app.ico -manifest app.manifest -o rsrc.syso
 ```
 `app.manifest` запрашивает `asInvoker`: лаунчер стартует без прав администратора и
-просит их только для TUN (SPEC 139). Манифест всё равно встраивайте — 32-битная
+просит их только для TUN ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Манифест всё равно встраивайте — 32-битная
 сборка без `requestedExecutionLevel` попадает под UAC-виртуализацию файлов, и запись в
 Program Files молча уходит в `VirtualStore`.
 Сборка для Windows 7 (win7-32, CI) вшивает вместо него `app.win7.manifest`:
@@ -175,7 +175,7 @@ go build -ldflags="-H windowsgui -s -w" -o singbox-launcher.exe
    ```batch
    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=v-local-test /DAppVersionNumeric=2.1.0.20 /DStageDir=%CD%\installer-stage /O%CD%\dist build\installer\singbox-launcher.iss
    ```
-   Результат — `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` добавляет задачу службы sing-box-lxd (после SPEC 141).
+   Результат — `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` добавляет задачу службы sing-box-lxd (после [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)).
 
 Логи: установка и удаление пишут `Setup Log *.txt` / `Uninstall Log *.txt` в `%TEMP%` (`SetupLogging`, `UninstallLogging`); туда же попадает вывод `-purge-data`.
 

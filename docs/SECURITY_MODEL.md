@@ -37,7 +37,7 @@ path or an environment that the user's account can change.
 | Platform and mode | Who runs the core | What is executed |
 |---|---|---|
 | Any platform, proxy mode without TUN | the user | the launcher's core from the data folder |
-| Any platform, WARP quick start candidate check (SPEC 191) | the user | the launcher's core from the data folder, short-lived, without inbounds and TUN; config in a temporary folder, Clash API on loopback with a secret |
+| Any platform, WARP quick start candidate check ([SPEC 191](../SPECS/191-F-C-WARP_QUICK_START/SPEC.md)) | the user | the launcher's core from the data folder, short-lived, without inbounds and TUN; config in a temporary folder, Clash API on loopback with a secret |
 | macOS, classic with TUN | `root`, through the system password prompt | the protected copy `/Library/PrivilegedHelperTools/sing-box-lxd` |
 | macOS, daemon service | `root`, through launchd | the same protected copy |
 | Windows x64/arm64, classic with TUN | an administrator, through UAC | the protected copy `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` |
@@ -82,10 +82,10 @@ owner's decision recorded in a spec.
   environment, the list of tools) is accepted after a live start with real
   higher rights on the target platform. Tests without such rights do not show
   a loss of rights: the effective and the real uid are equal there
-  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), SPEC 151).
+  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [SPEC 151](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
 - The implementation report lists what was started live and what was not.
 - A new place where the launcher builds or runs a command is added to the
-  audit table in SPEC 137 §12.
+  audit table in [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
 
 ## 4. macOS
 
@@ -265,20 +265,20 @@ Each item is a recorded decision, not an oversight.
 
 | Risk | Where recorded |
 |---|---|
-| The core under higher rights reads the user's `config.json` and writes to the paths named there (cache, `log.output`) | SPEC 137 §8 |
-| The `copy` and `install` commands run the launcher's core, a file of the user, under `sudo` or UAC. The user enters the password in their own terminal; the dialog shows both hashes | SPEC 137 §8, SPEC 136 |
-| **Run anyway** on Windows runs a file, or writes to a folder, that a program of the user can replace | SPEC 150 §4 |
-| The downloaded core is not verified by a checksum | SPEC 072 |
+| The core under higher rights reads the user's `config.json` and writes to the paths named there (cache, `log.output`) | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| The `copy` and `install` commands run the launcher's core, a file of the user, under `sudo` or UAC. The user enters the password in their own terminal; the dialog shows both hashes | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
+| **Run anyway** on Windows runs a file, or writes to a folder, that a program of the user can replace | [SPEC 150](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) §4 |
+| The downloaded core is not verified by a checksum | [SPEC 072](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
 | The Debug API has no TLS | [API.md](API.md) |
 | Removing a machine in the launcher does not revoke its access | [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md) |
-| The log of the core under `root` gets the core's stderr, including fragments of config errors. The file is `0600` and owned by the user | SPEC 137 §8 |
+| The log of the core under `root` gets the core's stderr, including fragments of config errors. The file is `0600` and owned by the user | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
 
 ## 11. Known cases
 
 | Case | What happened | Fix |
 |---|---|---|
-| [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | On Windows the log folder check refused the start because of an entry for Everyone on `C:\ProgramData` | SPEC 150: parents of the log folder are not checked; a warning with **Run anyway** |
-| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | On macOS `env -i` removed the variable that keeps bash from dropping rights; the start shell and the core ran without `root` since 2.1.0 | SPEC 151: `/bin/bash -p` and a check of rights in the body |
+| [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | On Windows the log folder check refused the start because of an entry for Everyone on `C:\ProgramData` | [SPEC 150](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md): parents of the log folder are not checked; a warning with **Run anyway** |
+| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | On macOS `env -i` removed the variable that keeps bash from dropping rights; the start shell and the core ran without `root` since 2.1.0 | [SPEC 151](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` and a check of rights in the body |
 
 ## 12. Related specs
 

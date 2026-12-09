@@ -27,8 +27,8 @@ developers and for understanding the template ↔ state relationship.
   the next launch retries. Config builds wait for this refresh, so the first
   core start after an upgrade is rebuilt from the new template.
   Dev builds (`v-local-test`, `unnamed-dev`, `*-dirty`) skip the check —
-  otherwise local development would break on every run. See SPEC 046 (the
-  mechanism) and SPEC 067 (the breaking template format — `#if` plus `@`-only
+  otherwise local development would break on every run. See [SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md) (the
+  mechanism) and [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) (the breaking template format — `#if` plus `@`-only
   outer `if[]` — triggered by the same `AppVersion` bump).
 - **Formatting:** the file is kept in `tplfmt` form — two-space indent, an
   object or array on one line (`{"a": 1, "b": ["x", "y"]}`) when that line is
@@ -64,14 +64,14 @@ developers and for understanding the template ↔ state relationship.
 
 | Top-level key | Contains | Where it lands at runtime | UI tab it shows in |
 |---------------|----------|--------------------------|------------------|
-| `parser_config` | The default ParserConfig skeleton: outbounds (`proxy-out` with its `auto{}` twin, `vpn ①`, `vpn ②`) with top-level `required: true` markers (see §5). Since SPEC 058 it is the **live source of truth** for the bodies of referenced template outbounds (state holds only the thin `{tag, ref: "#TEMPLATE#"}`). | On a fresh install it goes into `model.ParserConfigJSON`. During LoadState the body of `ref="#TEMPLATE#"` entries is resolved from here on every render/build. | Directions tab (renders model.GlobalOutbounds) |
+| `parser_config` | The default ParserConfig skeleton: outbounds (`proxy-out` with its `auto{}` twin, `vpn ①`, `vpn ②`) with top-level `required: true` markers (see §5). Since [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) it is the **live source of truth** for the bodies of referenced template outbounds (state holds only the thin `{tag, ref: "#TEMPLATE#"}`). | On a fresh install it goes into `model.ParserConfigJSON`. During LoadState the body of `ref="#TEMPLATE#"` entries is resolved from here on every render/build. | Directions tab (renders model.GlobalOutbounds) |
 | `config` | The sing-box config skeleton: `log`, `dns`, `inbounds`, `outbounds`, `route`, `experimental`. Contains `@var` placeholders. | After `applyParams(GOOS) + substitute @vars` → `TemplateData.Config` (per section). At build time it is merged with the state-derived sections. | None directly; previewed through the Edit dialog | 
 | `params` | Platform-conditional patches (`if`/`if_or` + `replace`/`prepend`/`append`) | Applied in `LoadTemplateData` (GetEffectiveConfig) — they produce the `Config` for the current runtime.GOOS | — |
-| `dns_options.servers` | The **catalog** of template DNS servers (cloudflare, google, yandex, ...) plus the mandatory `required:true` entries (`local_dns_resolver`, `direct_dns_resolver`). Seeded into the state list once (SPEC 173): a server the user deleted is not brought back; a new server of an updated template is added once | `TemplateData.DNSOptionsRaw` → `state.SeedDNSTemplateCatalog` seeds `kind=template` entries; `ResolveDNS` resolves their bodies and emits only listed servers (`required` — always) | DNS tab (renders kind=template entries; Del, "Add from template", "Add all defaults") |
+| `dns_options.servers` | The **catalog** of template DNS servers (cloudflare, google, yandex, ...) plus the mandatory `required:true` entries (`local_dns_resolver`, `direct_dns_resolver`). Seeded into the state list once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)): a server the user deleted is not brought back; a new server of an updated template is added once | `TemplateData.DNSOptionsRaw` → `state.SeedDNSTemplateCatalog` seeds `kind=template` entries; `ResolveDNS` resolves their bodies and emits only listed servers (`required` — always) | DNS tab (renders kind=template entries; Del, "Add from template", "Add all defaults") |
 | `dns_options.rules` | Default template DNS rules (optional) | An auxiliary fill for the DNS rules editor when state is empty | DNS tab |
 | `selectable_rules` | **Legacy.** The library from the v3+ era, fully superseded by `presets[]`. | Kept for backwards compatibility: loaded into `TemplateData.SelectableRules` and filtered by platform | Not shown (the Library shows only `presets[]`) |
-| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rule / rules / outbounds (SPEC 053 + 055 + 057; `rules` is a `[]map`, SPEC 067 Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns_options.servers/rules` and `state.connections.outbounds` through the Sync* functions | Library dialog (add to Rules) → Rules tab (preset rows) |
-| `vars` | Declarations of typed template variables (`name`, `type`, `default_value`, `options`, `wizard_ui`, `title`, `tooltip`, `if`/`if_or`, `platforms`) | `TemplateData.Vars`. The defaults apply when `state.vars[]` has no override. `@var` literals in `config`/`params` are substituted at build time. The outer `if[]`/`if_or[]` accept the **`@`-form only** (SPEC 067). | Settings tab (auto-rendered) + the DNS scalars (`dns_*` hidden vars) |
+| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rule / rules / outbounds ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + 055 + 057; `rules` is a `[]map`, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns_options.servers/rules` and `state.connections.outbounds` through the Sync* functions | Library dialog (add to Rules) → Rules tab (preset rows) |
+| `vars` | Declarations of typed template variables (`name`, `type`, `default_value`, `options`, `wizard_ui`, `title`, `tooltip`, `if`/`if_or`, `platforms`) | `TemplateData.Vars`. The defaults apply when `state.vars[]` has no override. `@var` literals in `config`/`params` are substituted at build time. The outer `if[]`/`if_or[]` accept the **`@`-form only** ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)). | Settings tab (auto-rendered) + the DNS scalars (`dns_*` hidden vars) |
 
 "UI tab it shows in" means where the user interacts with that section. Output
 into `config.json` always goes through the build pipeline; no template section
@@ -79,12 +79,12 @@ reaches config.json directly without passing through `state + resolve*`.
 
 ---
 
-## 4. Presets (SPEC 053 + SPEC 055 + SPEC 057-R-N)
+## 4. Presets ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + [SPEC 055](../SPECS/055-F-S-PRESET_OUTBOUNDS/SPEC.md) + [SPEC 057-R-N](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md))
 
 A preset is a parameterized, self-contained bundle. Each component has its own
 referencing mechanism in state.
 
-### 4.1 `presets[].outbounds[]` — SPEC 055 + SPEC 057-R-N
+### 4.1 `presets[].outbounds[]` — [SPEC 055](../SPECS/055-F-S-PRESET_OUTBOUNDS/SPEC.md) + [SPEC 057-R-N](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)
 
 Entries carry a `mode` discriminator:
 
@@ -97,7 +97,7 @@ Lifecycle: `core/build/sync_outbounds.go::SyncOutboundsWithActivePresets`.
 Adopt-on-first-sync: pre-SPEC-057 globals without a `Ref` whose tag matches an
 expected preset add are adopted (the body is preserved and a `Ref` is added).
 
-### 4.2 `presets[].dns_servers[]` — SPEC 053 + SPEC 056-R-N
+### 4.2 `presets[].dns_servers[]` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + [SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)
 
 Bundled DNS server definitions with local tags. Enabling the preset makes
 `SyncDNSOptionsWithActivePresets` create entries in `state.dns_options.servers[]`
@@ -107,14 +107,14 @@ template with `@var` substitution from `preset.body.vars` on every build/render.
 The user can toggle individual servers (preserved in state.entries.Enabled).
 Disabling the preset removes the entries (re-enabling gives fresh defaults).
 
-### 4.3 `presets[].dns_rule` — SPEC 053
+### 4.3 `presets[].dns_rule` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)
 
 An optional object (at most one per preset). Enabling the preset adds an entry to
 `state.dns_options.rules[]` with `kind=preset, ref="<preset_id>"`. The body is
 resolved from the template plus vars plus the tag prefix (a `@dns_server` var may
 reference a bundled `dns_servers[].tag`).
 
-### 4.4 `presets[].rules` — SPEC 053 (`[]map`, SPEC 067 Phase 9)
+### 4.4 `presets[].rules` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) (`[]map`, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9)
 
 A preset's routing rules — a slice (`[]map[string]interface{}`); every entry is a
 separate routing rule with its own `if`/`if_or`. Enabling the preset creates one
@@ -126,7 +126,7 @@ into `route.rules[]` in order (preset entries keep the order they have in
 `state.rules[]`). An empty / nil `rules` means a preset with no routing rule (just
 rule_set / dns_servers / outbounds), which is valid.
 
-### 4.5 `presets[].vars[]` — SPEC 053 + SPEC 048
+### 4.5 `presets[].vars[]` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + [SPEC 048](../SPECS/048-F-C-PARSER_CONFIG_VAR_SUBSTITUTION/SPEC.md)
 
 A preset's typed local variables.
 
@@ -156,7 +156,7 @@ substituting its literal fails → the preset is skipped with a warning.
 State stores **only the diff** against the template defaults in `rule.body.vars`
 (an empty `vars: {}` means the preset runs on template defaults).
 
-### 4.5.1 Node loops — `for_each_node` / `for_each_node_do` (SPEC 166)
+### 4.5.1 Node loops — `for_each_node` / `for_each_node_do` ([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md))
 
 A preset may walk the nodes of the built config (enabled, not dropped, in
 config order); the node is `@node` (`@node.body.<path>`, record fields
@@ -216,7 +216,7 @@ preset's DNS part. TEMPLATE_LANG §6.5.3.
 
 ---
 
-### 4.6 `group_templates` — how a Direction materializes (SPEC 104)
+### 4.6 `group_templates` — how a Direction materializes ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md))
 
 The shape a Direction turns into is described **by the template**, not
 hard-coded, so the launcher and LxBox read one description.
@@ -244,7 +244,7 @@ hard-coded, so the launcher and LxBox read one description.
   engine's job, and doing it here would be a second implementation of it. A
   Direction's own `auto` fields override these.
 - **`channel`** — the key name is historical (the model was called "channels"
-  during SPEC 104's first draft). The template language is shared with LxBox,
+  during [SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)'s first draft). The template language is shared with LxBox,
   and renaming the key would break templates already in the wild for no gain.
 
 A template without this section still works: Directions are built from what
@@ -257,15 +257,15 @@ launcher seeds from `parser_config.outbounds`).
 
 ## 5. Template-owned vs user-editable
 
-The `"required": true` marker (SPEC 056-R-N Phase C/E) is a template-only flag
+The `"required": true` marker ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md) Phase C/E) is a template-only flag
 that state never persists. It applies to:
 
 | Where | Effect in the UI |
 |-----|-------------|
 | `parser_config.outbounds[].required` | Directions tab: Up/Down + Edit + Reset; Delete is not rendered |
-| `dns_options.servers[].required` | DNS tab: enabled + locked (the toggle is blocked); Edit/Delete are blocked; the entry is re-seeded if missing (SPEC 173). Other template servers can be deleted unless a reference holds them |
+| `dns_options.servers[].required` | DNS tab: enabled + locked (the toggle is blocked); Edit/Delete are blocked; the entry is re-seeded if missing ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)). Other template servers can be deleted unless a reference holds them |
 
-**Shape (since SPEC 058):** `required` is a top-level field directly on the
+**Shape (since [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)):** `required` is a top-level field directly on the
 outbound entry, not nested inside a wrapper:
 
 ```jsonc
@@ -325,7 +325,7 @@ model.TemplateData (in-memory, immutable)
 
 TemplateData is immutable after load; modifying the template requires an app restart.
 
-**SPEC 058 — the template body as a live source.** Outbound entries in
+**[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) — the template body as a live source.** Outbound entries in
 `state.connections.outbounds[]` are stored as **thin refs**
 (`{tag, ref: "#TEMPLATE#", updates: [...]}`) with no body. On every render/build
 the body is resolved from `template.parser_config.outbounds[tag]` through
@@ -333,7 +333,7 @@ the body is resolved from `template.parser_config.outbounds[tag]` through
 author: an edit to `parser_config.outbounds[].options` / `addOutbounds` /
 `comment` in a new build reaches users automatically (no manual Reset on every
 referenced entry). User edits are stored as a field-level diff in
-`updates[].patch` with `ref="#USER#"`. See SPEC 058 and
+`updates[].patch` with `ref="#USER#"`. See [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) and
 [DATA_FLOW.md](DATA_FLOW.md) for the resolver pipeline in detail.
 
 ---
@@ -392,7 +392,7 @@ are declared as hidden `dns_*` vars. The UI DNS tab writes into
 before Save, and the build substitutes the `@dns_*` literals in `config.dns`.
 `route.default_domain_resolver` is the core's object form
 `{"server": "@dns_default_domain_resolver", "disable_optimistic_cache": "@dns_resolver_no_stale"}`
-(SPEC 166 wave 3, TEMPLATE_LANG §6.9): the bool `dns_resolver_no_stale` (DNS tab
+([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md) wave 3, TEMPLATE_LANG §6.9): the bool `dns_resolver_no_stale` (DNS tab
 checkbox under the resolver) substitutes as a JSON `true`/`false`; the build
 replaces only `server` when the DNS tab picks another resolver, the other fields
 stay.
@@ -452,22 +452,22 @@ Implementation: `core/template_migration.go::RefreshTemplateIfStale` /
 `internal/locale/settings.go::LastTemplateLauncherVersion` /
 `MarkTemplateInstalled` + `core/template/loader.go::LoadTemplateData`.
 
-Breaking template format changes (SPEC 067's `#if` + `@`-only outer `if[]`, for
+Breaking template format changes ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)'s `#if` + `@`-only outer `if[]`, for
 instance) ride the same mechanism: after an `AppVersion` bump the new template
 replaces the old one before the first core start.
 
 ---
 
-## 9. `#if` construct (SPEC 067)
+## 9. `#if` construct ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md))
 
 Template expressions v1 — declarative conditional field inclusion right inside the
 template, with no post-substitution Go hooks. Implemented in
-`core/template/substitute_canon.go` (the single canonical walker, entry point `SubstituteVarsInJSONCanonWarnings`, SPEC 143) and
+`core/template/substitute_canon.go` (the single canonical walker, entry point `SubstituteVarsInJSONCanonWarnings`, [SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md)) and
 `core/template/template_validate.go::validateIfConstruct` (load-time
 validation). It covers cases of the form "one field inside an already-emitted
 object depends on a bool var / the runtime platform".
 
-> **Mobile parity (SPEC 103):** `#if` is implemented on both sides — the
+> **Mobile parity ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md)):** `#if` is implemented on both sides — the
 > launcher (`core/template/substitute.go`) and LxBox
 > (`app/lib/services/builder/if_engine.dart`) — and the normative description of
 > the shared language lives in `contract/docs/TEMPLATE_LANG.md`. Where this
@@ -487,7 +487,7 @@ key — with any suffix.
 
 ### 9.1 Naming discipline — `#` vs `@` vs data
 
-**The rule in one sentence (SPEC 107, D-073):**
+**The rule in one sentence ([SPEC 107](../SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md), D-073):**
 
 > `#` marks an engine keyword. `@` marks a variable reference. Everything else is data.
 
@@ -500,7 +500,7 @@ key — with any suffix.
 The first character of a key is self-describing: the parser needs no context,
 and the template author needs not remember which construct they are inside.
 
-**Legacy spellings are read indefinitely.** Before SPEC 107 the rule held only
+**Legacy spellings are read indefinitely.** Before [SPEC 107](../SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md) the rule held only
 half the time: `#not`/`#in`/`#matches` were marked, while `and`/`or`/`value`/
 `else`/`on_change`/`set` were not — although the same engine interprets them.
 Unmarked forms stay valid, existing templates keep working, and a mixed
@@ -513,7 +513,7 @@ caught by that same mechanism.
 
 ### 9.2 Shape
 
-The body of `#if…` is read **by its JSON type** (SPEC 169, contract 1.1.125,
+The body of `#if…` is read **by its JSON type** ([SPEC 169](../SPECS/169-F-C-TEMPLATE_IF_SHORT_FORM/SPEC.md), contract 1.1.125,
 D-133):
 
 | Body | Form | Status |
@@ -866,7 +866,7 @@ An example of urltest `options`:
 | **A scalar** | `"#if": [cond, "…", "…"]` — a single line |
 | **An object** | `"#if": [cond, {` on line 1; the object body below; closing with `}]` |
 
-A map-spread example (short form, the canon since SPEC 169):
+A map-spread example (short form, the canon since [SPEC 169](../SPECS/169-F-C-TEMPLATE_IF_SHORT_FORM/SPEC.md)):
 
 ```jsonc
 "#if": [{"@runtime.platform": {"#in": ["windows", "linux"]}}, {
@@ -910,9 +910,9 @@ A map-spread example (short form, the canon since SPEC 169):
 | `core/template/preset_loader.go` | `LoadPresets` + validation |
 | `core/template/preset_types.go` | Preset / PresetVar / PresetRuleSet / PresetDNSServer / PresetOutbound types |
 | `core/template/preset_lite.go` | The `PresetLite` interface + `PresetLiteMap` (for sync_dns without cyclic deps) |
-| `core/template/vars_resolve.go` | varsMap build + outer `if`/`if_or` eval (strict `@`-prefix, SPEC 067) |
-| `core/template/substitute.go` | recursive `@var` substitution + `#if` walker / predicate engine / runtime globals `@runtime.platform`/`@runtime.arch` (SPEC 067) |
-| `core/template/template_validate.go` | template-side validation (uniqueness, refs resolvable, `#if` construct + outer `@`-only refs — SPEC 067) |
+| `core/template/vars_resolve.go` | varsMap build + outer `if`/`if_or` eval (strict `@`-prefix, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)) |
+| `core/template/substitute.go` | recursive `@var` substitution + `#if` walker / predicate engine / runtime globals `@runtime.platform`/`@runtime.arch` ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)) |
+| `core/template/template_validate.go` | template-side validation (uniqueness, refs resolvable, `#if` construct + outer `@`-only refs — [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)) |
 | `internal/constants/constants.go` | `RequiredTemplateRef` + `WizardTemplateFileName` |
 | `core/template_migration.go` | `RefreshTemplateIfStale` / `StartTemplateRefresh` (stale template refresh before the first core start) |
 | `core/build/preset_expand.go` | preset expand at build time (substitute + tag prefix + filter) |

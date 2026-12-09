@@ -2,7 +2,7 @@
 
 **🌐 Язык**: [English](DAEMON_AND_REMOTE.md) | Русский
 
-> Статус: актуально для SPEC 096 (daemon core engine), 097 (remote config target),
+> Статус: актуально для [SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md) (daemon core engine), 097 (remote config target),
 > 098 (вкладки Local/Remote, профиль на машину), 099 (профайлер машины),
 > 100 (remote/daemon в Debug API), 136 (служба на root-owned копии ядра),
 > 137 (старт TUN в classic на той же копии), 161 (окно Service: обслуживание
@@ -27,7 +27,7 @@
 
 | | **Classic** | **Daemon (lxd)** |
 |---|---|---|
-| Платформы | Windows, macOS, Linux | **только macOS** (Windows x64/arm64 — SPEC 141, с ядром v1.14.2-lx.2) |
+| Платформы | Windows, macOS, Linux | **только macOS** (Windows x64/arm64 — [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md), с ядром v1.14.2-lx.2) |
 | По умолчанию | да | нет, включается вручную |
 | Как живёт ядро | дочерний процесс `sing-box run` | внутри долгоживущей системной службы `sing-box lxd` |
 | Управление | Clash HTTP API | gRPC (`daemon.StartedService`) + admin REST |
@@ -40,7 +40,7 @@
 с группами прокси абстрагированы швом `ProxyTransport` (Clash HTTP для classic,
 gRPC для daemon), поэтому список серверов одинаков в обоих режимах.
 
-Build-теги (SPEC 141). Код движка — `DaemonBackend` со стримами DNS, трафика и
+Build-теги ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)). Код движка — `DaemonBackend` со стримами DNS, трафика и
 tailscale, проба цепочки, классификатор службы и его гейт версий, вердикты
 гейта привилегированного старта classic, сопряжение, подготовка конфига,
 сборка команд, разводка Debug API — общий для *daemon-платформ*:
@@ -62,7 +62,7 @@ gRPC-клиент (`internal/lxdclient`, `internal/daemonpb`) и код удал
 в статусе секции). Переключать движок можно только при остановленном VPN.
 
 Вкладка **REMOTE** того же окна — это прежний remote-override Clash API
-(SPEC 064), отдельная от daemon-режима вещь.
+([SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)), отдельная от daemon-режима вещь.
 
 ---
 
@@ -93,7 +93,7 @@ gRPC-клиент (`internal/lxdclient`, `internal/daemonpb`) и код удал
 
 После установки запуск/остановка VPN и применение конфига пароля не требуют.
 
-### 2.1 Служба запускает root-owned копию ядра (SPEC 136)
+### 2.1 Служба запускает root-owned копию ядра ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md))
 
 launchd запускает службу от root. Прежние ядра записывали в
 `/Library/LaunchDaemons/com.leadaxe.sing-box-lxd.plist` путь к тому бинарю, которым
@@ -131,13 +131,13 @@ launchd запускает службу от root. Прежние ядра за�
 вы не выполните команду. `<ядро-лаунчера> lxd --service=status` (sudo не нужен)
 печатает ту же проверку со стороны ядра и сверяет копию с бинарём, который её
 запустил: exit 0 — в порядке, 2 — расхождение или небезопасна, 3 — не установлена,
-4 — только копия (копия без службы, SPEC 137), 5 — не запущена (состояние у launchd),
+4 — только копия (копия без службы, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)), 5 — не запущена (состояние у launchd),
 1 — ошибка. Установка может занять до ~20 с: ядро ждёт выгрузки старой службы до
 10 с и повторяет `bootstrap`. Копия лежит
 вне папки данных лаунчера, поэтому **Remove all data…** службу не трогает и
 предлагает команду удаления через копию.
 
-### 2.2 Старт TUN в classic запускает ту же копию (SPEC 137)
+### 2.2 Старт TUN в classic запускает ту же копию ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md))
 
 В classic-движке на macOS конфиг с TUN поднимает ядро от root через системный
 запрос пароля (раз за сессию лаунчера). Root запускает только root-owned копию из
@@ -184,7 +184,7 @@ sha256 копии против ядра лаунчера. Нет копии, о�
 покажет диалог. При копии без службы `<ядро-лаунчера> lxd --service=status`
 выходит с кодом 4 (только копия).
 
-### 2.3 Вид Service этого компьютера (SPEC 161)
+### 2.3 Вид Service этого компьютера ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
 
 Servers → ⚙ → **LOCAL**, движок Daemon: под радио движка и **Stop VPN when
 quitting** (оба остались на месте) стоит то же окно Service, что у удалённой машины
@@ -262,7 +262,7 @@ quitting** (оба остались на месте) стоит то же окн
 выбор группы пуст. Пустой список после Stop/Start — переходное состояние на
 секунды, а не повод для Disconnect/Connect.
 
-**⚙ — окно Service машины (SPEC 161).** Рядом с ⓘ («что демон сообщает о себе»)
+**⚙ — окно Service машины ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** Рядом с ⓘ («что демон сообщает о себе»)
 стоит ⚙ — открывает окно Service этой машины (§4.6); до Connect она слева от Connect,
 без точки: окно работает и по кэшу паспорта. Когда есть что чинить, на ⚙ появляется
 точка, а под строкой статуса — строка предупреждения, без своей кнопки:
@@ -321,7 +321,7 @@ bin/
 └── rule-sets/*.srs                 — SRS local
 ```
 
-До SPEC 098 профиль был один на всех (`wizard_states/remote/state.json` и
+До [SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md) профиль был один на всех (`wizard_states/remote/state.json` и
 `bin/remote-config.json`): настройка второй машины молча затирала первую.
 Существующие установки мигрируют автоматически, если сопряжена **ровно одна**
 машина; если их несколько — старые файлы остаются нетронутыми с предупреждением
@@ -343,7 +343,7 @@ by design.
 до того, как тронуть работающий инстанс, и автоматически откатывается на последний
 рабочий конфиг, если новый не стартовал. Start/Stop — через `/admin`.
 
-**Ядро на машине старее (SPEC 161).** Если ядро машины доказуемо старее того, под
+**Ядро на машине старее ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** Если ядро машины доказуемо старее того, под
 которое этот лаунчер собирает конфиги (`constants.RequiredCoreVersion`), Deploy сначала
 спрашивает: старое ядро может отвергнуть конфиг и тогда откатится на последний рабочий.
 Диалог предлагает **How to update** (окно Service на вкладке Core), **Deploy anyway** и
@@ -354,7 +354,7 @@ Deploy не запрещается никогда; неизвестная вер
 
 Вся цепочка «ресурсы строго раньше конфига» — одна функция
 `services.RemoteRegistry.Deploy`: её зовут и кнопка Deploy, и Debug API
-(SPEC 100), поэтому «через API деплоится не так, как кнопкой» невозможно по
+([SPEC 100](../SPECS/100-F-C-REMOTE_API_COVERAGE/SPEC.md)), поэтому «через API деплоится не так, как кнопкой» невозможно по
 построению.
 
 ### 4.5 Наблюдаемость машины
@@ -381,7 +381,7 @@ gRPC-подписки переживают Deploy/Start/Stop. Пересозда
 роутера выключен, потому что трафик идёт от устройств сети, а не от процессов
 этого компьютера.
 
-### 4.6 Окно Service (SPEC 161)
+### 4.6 Окно Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
 
 Один раннбук обслуживания демона, одинаковый для каждой удалённой машины и для этого
 компьютера (§2.3). Не справочник: шапка ставит диагноз, а окно открывается на вкладке,
@@ -423,7 +423,7 @@ PowerShell от администратора; удалённым macOS и Window
 
 ---
 
-## 5. Remote в Debug API (SPEC 100)
+## 5. Remote в Debug API ([SPEC 100](../SPECS/100-F-C-REMOTE_API_COVERAGE/SPEC.md))
 
 Весь remote/daemon-функционал доступен и без UI — через тот же Debug API
 лаунчера (loopback + bearer). Полный справочник с примерами — в
@@ -446,7 +446,7 @@ PowerShell от администратора; удалённым macOS и Window
 - **`/daemon/*` (darwin).** Статус, сопряжение и движок локального демона,
   плюс готовые строки привилегированных команд (`/daemon/commands`) — API их
   никогда не исполняет: «sudo только в вашем терминале» действует и здесь.
-- **Паритет с окном Service (SPEC 161).** Поля, которые читает окно Service, есть и в
+- **Паритет с окном Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** Поля, которые читает окно Service, есть и в
   API: пути паспорта и ошибка связи — в `/daemon/status`, `restart` и `client_list` — в
   `/daemon/commands`, `ssh`/`init_system`/`core_warn_ack`/`passport` — в записи машины
   (`ssh` и `init_system` пишутся через `PATCH`), `core_required`/`core_outdated` — в
@@ -461,7 +461,7 @@ PowerShell от администратора; удалённым macOS и Window
 - **Classic не меняется.** Тот же spawn, тот же Clash API, то же поведение.
 - **Daemon — пока только macOS.** Код движка общий для daemon-платформ
   (`darwin || (windows && !386)`, §1); на Windows он закрыт до слоя службы
-  SPEC 141 и ядра v1.14.2-lx.2; Linux и Win7 собирают заглушки.
+  [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) и ядра v1.14.2-lx.2; Linux и Win7 собирают заглушки.
 - **Ядро должно уметь `lxd`** (`with_lx_command`). Пин `constants.RequiredCoreVersion`
   (актуальный пин — в `internal/constants/constants.go`) эту сборку включает. Проверять границу фичи следует
   запуском бинаря (`sing-box lxd --help`), а не по номеру релиза.

@@ -110,7 +110,7 @@ gh run watch <RUN_ID> --exit-status
 ```
 
 At the finish line expect:
-- 6 artifacts: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (Inno Setup installer, SPEC 140: the same set as `win64-full` without `portable.txt`, built by the `build-windows-installer` job), `win64.zip`, `win64-full.zip` (exe + pinned core + wintun + template + Mesa3D in `mesa3d/`, staged by `build/installer/stage_win64_full.sh` from the source constants), `win7-32.zip` + `checksums.txt` (covers the installer too).
+- 6 artifacts: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (Inno Setup installer, [SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md): the same set as `win64-full` without `portable.txt`, built by the `build-windows-installer` job), `win64.zip`, `win64-full.zip` (exe + pinned core + wintun + template + Mesa3D in `mesa3d/`, staged by `build/installer/stage_win64_full.sh` from the source constants), `win7-32.zip` + `checksums.txt` (covers the installer too).
 - The release is published (`isDraft=false`, `isPrerelease=false`).
 - The body contains Downloads + Checksums + your `X-Y-Z.md` and no foreign blocks.
 
@@ -303,10 +303,10 @@ Every launcher version is tested against one specific pair of (sing-box core, wi
 ### 5.1 `RequiredCoreVersion` (manual)
 
 - **Where:** a constant in `internal/constants/constants.go`.
-- **Core source (SPEC 072):** the **`Leadaxe/sing-box-lx`** fork (`constants.SingboxCoreRepo`), which builds XHTTP (`with_xhttp`) and AmneziaWG (`with_awg`). The version is a fork tag shaped `X.Y.Z-lx.N` (the fork binary prints the full tag in `sing-box version`, so the strict comparison in the Core Dashboard works). **Windows 7 (`windows/386`)** is built by the fork as well (the `windows-386-legacy-windows-7` asset, since `v1.14.0-lx.1-rc.17`) → also on the fork, with no separate upstream path (the SourceForge/legacy machinery is gone). The core is downloaded straight from the GitHub release over HTTPS — there is no separate SHA256 verification (the source is trusted and TLS covers channel integrity).
+- **Core source ([SPEC 072](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** the **`Leadaxe/sing-box-lx`** fork (`constants.SingboxCoreRepo`), which builds XHTTP (`with_xhttp`) and AmneziaWG (`with_awg`). The version is a fork tag shaped `X.Y.Z-lx.N` (the fork binary prints the full tag in `sing-box version`, so the strict comparison in the Core Dashboard works). **Windows 7 (`windows/386`)** is built by the fork as well (the `windows-386-legacy-windows-7` asset, since `v1.14.0-lx.1-rc.17`) → also on the fork, with no separate upstream path (the SourceForge/legacy machinery is gone). The core is downloaded straight from the GitHub release over HTTPS — there is no separate SHA256 verification (the source is trusted and TLS covers channel integrity).
 - **What it means:** the sing-box version `DownloadCore` installs on "Download / Reinstall" from the Core Dashboard. The UI no longer offers "Update to latest".
 - **Who changes it:** the release maintainer. The bump is a separate commit before a stable tag, or before `gh workflow run` for a pre-release.
-- **When to change it:** when a new fork release `vX.Y.Z-lx.N` ships (new XHTTP/AWG features or fixes, a rebase onto an upstream tag) — there is no auto-discovery (by design, SPEC 046), so raise the constant by hand. Win7 (`windows/386`) rides the same `RequiredCoreVersion` (the separate Win7 constant is gone).
+- **When to change it:** when a new fork release `vX.Y.Z-lx.N` ships (new XHTTP/AWG features or fixes, a rebase onto an upstream tag) — there is no auto-discovery (by design, [SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)), so raise the constant by hand. Win7 (`windows/386`) rides the same `RequiredCoreVersion` (the separate Win7 constant is gone).
 - **How to change it:**
   ```bash
   # editor: internal/constants/constants.go → RequiredCoreVersion = "X.Y.Z-lx.N"

@@ -113,7 +113,7 @@ Four layers that together define the product:
 ### Distribution
 
 - **Cross-platform** — Windows 10/11 (fully tested), Windows 7 via legacy build, macOS: Intel from 10.13, Apple Silicon from 13 (naive needs macOS 13+), Linux (build from source).
-- **English and Russian UI** — the English text at the call site *is* the translation key (SPEC 111), so English lives in the code and `bin/locale/ru.json` carries the Russian catalogue.
+- **English and Russian UI** — the English text at the call site *is* the translation key ([SPEC 111](SPECS/111-F-N-L10N_NATURAL_KEYS/SPEC.md)), so English lives in the code and `bin/locale/ru.json` carries the Russian catalogue.
 - **Self-update** — pinned sing-box version auto-downloaded on mismatch; launcher self-update check at startup with notification (no silent installation).
 
 ## Quick start
@@ -259,13 +259,13 @@ Toggle in **Settings → Debug API (localhost)**. The same `snapshot.Build()` po
 - **Per-source heartbeat** (every hour) — refreshes only stale subscriptions, 15-second retry on failure, immediate retry on VPN-event with 5-second anti-storm cooldown.
 - **Atomic writes** — `stage → rename` for config, state and settings. Kill -9 or power loss never leaves a half-written file. A failed fetch leaves the stored nodes of the subscription as they were.
 - **Power-event aware** — sleep/resume listener; no HTTP request hangs after wake.
-- **Self-update** — pinned sing-box version auto-downloaded on mismatch (SPEC 046); launcher self-update checks once at startup with a popup notification.
+- **Self-update** — pinned sing-box version auto-downloaded on mismatch ([SPEC 046](SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)); launcher self-update checks once at startup with a popup notification.
 
 ## Subscription provider compatibility
 
 Verified to work with the canonical subscription-header protocol used by these panels:
 
-| Panel | Subscription URL format | HWID-binding (SPEC 061) |
+| Panel | Subscription URL format | HWID-binding ([SPEC 061](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) |
 | --- | --- | --- |
 | **Marzban** | `https://panel.example.com/sub/<token>` | yes — `X-Hwid` + `X-Hwid-Limit` |
 | **Marzneshin** | `https://panel.example.com/sub/<token>` | yes |
@@ -441,9 +441,10 @@ To run GUI tests locally, set `TEST_PACKAGE` manually inside the script or invok
 
 ## Documentation
 
+- **[docs/README.md](docs/README.md)** — index of every document in `docs/`.
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — full project architecture map.
 - **[SPECS/CONSTITUTION.md](SPECS/CONSTITUTION.md)** — architectural invariants.
-- **[SPECS/](SPECS/)** — 90+ feature specs (HWID protocol, traffic profiler, debug API, preset bundles, state-as-template-diff, atomic writes, typed event bus, daemon core engine, remote machines, …).
+- **[SPECS/](SPECS/)** — 200+ feature and task specs (HWID protocol, traffic profiler, debug API, preset bundles, state-as-template-diff, atomic writes, typed event bus, daemon core engine, remote machines, …).
 - **[docs/API.md](docs/API.md)** — Debug API reference with a curl cookbook.
 - **[docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md)** — daemon core engine, pairing, and remote-machine management.
 - **[docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md)** — what runs with higher rights and by which rules; how to report a vulnerability — [SECURITY.md](SECURITY.md).

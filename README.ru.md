@@ -121,7 +121,7 @@
 ### Дистрибуция
 
 - **Кросс-платформенность** — Windows 10/11 (полностью протестировано), Windows 7 через legacy-сборку, macOS: Intel от 10.13, Apple Silicon от 13 (naive — на macOS 13+), Linux (сборка из исходников).
-- **Английский и русский интерфейс** — английский текст в месте вызова *и есть* ключ перевода (SPEC 111): английский живёт в коде, русский каталог — `bin/locale/ru.json`.
+- **Английский и русский интерфейс** — английский текст в месте вызова *и есть* ключ перевода ([SPEC 111](SPECS/111-F-N-L10N_NATURAL_KEYS/SPEC.md)): английский живёт в коде, русский каталог — `bin/locale/ru.json`.
 - **Self-update** — pinned версия ядра (форк sing-box-lx с XHTTP + AmneziaWG, на всех платформах включая Win7/386) автоматически перекачивается при mismatch; проверка self-update лаунчера при старте с уведомлением (без тихой установки).
 
 ## Быстрый старт
@@ -267,13 +267,13 @@ Use cases: скрипты автоматизации (`bash` + `curl`), MCP-об
 - **Per-source heartbeat** (раз в час) — обновляются только просроченные подписки, retry через 15 секунд при failure, immediate retry на VPN-event с cooldown 5 секунд против шторма.
 - **Atomic writes** — `stage → rename` для config, state и settings. Kill -9 или потеря питания никогда не оставит полузаписанный файл. Неудачная загрузка оставляет сохранённые узлы подписки как были.
 - **Power-event aware** — sleep/resume listener; HTTP-запросы не висят после wake.
-- **Self-update** — pinned версия ядра-форка sing-box-lx (Leadaxe/sing-box-lx, с XHTTP + AmneziaWG) автоматически перекачивается при mismatch (SPEC 046); self-update лаунчера проверяется один раз при старте, popup при новой версии.
+- **Self-update** — pinned версия ядра-форка sing-box-lx (Leadaxe/sing-box-lx, с XHTTP + AmneziaWG) автоматически перекачивается при mismatch ([SPEC 046](SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)); self-update лаунчера проверяется один раз при старте, popup при новой версии.
 
 ## Совместимость с VPN-провайдерами
 
 Подтверждённая работа с каноническим subscription-header протоколом для следующих панелей:
 
-| Панель | Формат subscription URL | HWID-binding (SPEC 061) |
+| Панель | Формат subscription URL | HWID-binding ([SPEC 061](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) |
 | --- | --- | --- |
 | **Marzban** | `https://panel.example.com/sub/<token>` | да — `X-Hwid` + `X-Hwid-Limit` |
 | **Marzneshin** | `https://panel.example.com/sub/<token>` | да |
@@ -449,9 +449,10 @@ build\test_windows.bat   # Windows
 
 ## Документация
 
+- **[docs/README.ru.md](docs/README.ru.md)** — оглавление всех документов из `docs/`.
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — полная карта архитектуры проекта.
 - **[SPECS/CONSTITUTION.md](SPECS/CONSTITUTION.md)** — архитектурные инварианты.
-- **[SPECS/](SPECS/)** — 90+ спецификаций фич (HWID protocol, traffic profiler, debug API, preset bundles, state-as-template-diff, atomic writes, typed event bus, daemon-режим ядра, удалённые машины, …).
+- **[SPECS/](SPECS/)** — 200+ спецификаций фич и задач (HWID protocol, traffic profiler, debug API, preset bundles, state-as-template-diff, atomic writes, typed event bus, daemon-режим ядра, удалённые машины, …).
 - **[docs/API.md](docs/API.md)** — референс Debug API с curl-рецептами.
 - **[docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md)** — daemon-режим ядра, сопряжение, управление удалёнными машинами.
 - **[docs/SECURITY_MODEL.ru.md](docs/SECURITY_MODEL.ru.md)** — что исполняется с высокими правами и по каким правилам; как сообщить об уязвимости — [SECURITY.md](SECURITY.md).
