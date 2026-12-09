@@ -137,6 +137,14 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		if interval, ok := node.Raw["interval"].(string); ok && interval != "" {
 			body.Add(infoRow(locale.T("Test interval"), interval))
 		}
+		// Состояние проверки авто-группы (GetGroup): строки скрыты, пока ядро
+		// его не отдало — Clash-транспорт, ядро старше lx.51, селектор.
+		lastCheckRow, lastCheckLbl := infoRowLabel(locale.T("Last check"), "")
+		nextCheckRow, nextCheckLbl := infoRowLabel(locale.T("Next check"), "")
+		lastCheckRow.Hide()
+		nextCheckRow.Hide()
+		body.Add(lastCheckRow)
+		body.Add(nextCheckRow)
 		if def, ok := node.Raw["default"].(string); ok && def != "" {
 			body.Add(infoRow(locale.T("Default"), def))
 		}
@@ -150,6 +158,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		// горутину — сеть, и для удалённой машины это RTT до роутера.
 		memberRows := make(map[string]*widget.Label, len(node.GroupMembers))
 		memberDelays := make(map[string]*widget.Label, len(node.GroupMembers))
+		memberPenalties := make(map[string]*widget.Label, len(node.GroupMembers))
 		for _, member := range node.GroupMembers {
 			row := memberRow(member, nodes)
 			memberRows[member] = row
@@ -159,7 +168,13 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 			delay := widget.NewLabel(formatDelay(0))
 			delay.Alignment = fyne.TextAlignTrailing
 			memberDelays[member] = delay
-			body.Add(container.NewBorder(nil, nil, nil, delay, row))
+			// Штрафы участника (GetGroup, только fastest / hold) — между
+			// именем и задержкой; пусто, пока их нет.
+			penalties := widget.NewLabel("")
+			penalties.Hide()
+			memberPenalties[member] = penalties
+			body.Add(container.NewBorder(nil, nil, nil,
+				container.NewHBox(penalties, delay), row))
 		}
 
 		// Последние известные задержки участников — из того же списка, что
@@ -192,7 +207,15 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		// Задержки участников ядро меряет само и в любой момент: окно
 		// перечитывает их по его событию, а не только при открытии.
 		var onClosed []func()
-		if tr, ok := proxyTransportFor(ac, target); ok {
+		// Авто-группу на gRPC-транспорте с GetGroup ведёт опрос состояния
+		// проверки (ниже): задержки пишет он один, кадры подписки не нужны.
+		pollCheck := false
+		if node.Type == "urltest" && bound {
+			if tr, ok := proxyTransportFor(ac, target); ok {
+				_, pollCheck = tr.(services.GroupDetailSource)
+			}
+		}
+		if tr, ok := proxyTransportFor(ac, target); ok && !pollCheck {
 			if src, ok := tr.(groupsChangeSource); ok {
 				trigger, stop := newThrottled(coreDelaysRefreshMinGap, fetchMemberDelays)
 				if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
@@ -200,6 +223,30 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 				} else {
 					debuglog.WarnLog("node info: subscribe groups: %v", err)
 				}
+			}
+		}
+		// Состояние проверки и штрафы: GetGroup раз в groupCheckPollEvery с,
+		// время тикает раз в секунду, пока окно открыто.
+		if pollCheck {
+			detailSource := func() (services.GroupDetailSource, bool) {
+				tr, ok := proxyTransportFor(ac, target)
+				if !ok {
+					return nil, false
+				}
+				src, ok := tr.(services.GroupDetailSource)
+				return src, ok
+			}
+			{
+				stop := startGroupCheckPoll(detailSource, proxy.Name, groupCheckWidgets{
+					lastRow:   lastCheckRow,
+					lastLbl:   lastCheckLbl,
+					nextRow:   nextCheckRow,
+					nextLbl:   nextCheckLbl,
+					rows:      memberRows,
+					delays:    memberDelays,
+					penalties: memberPenalties,
+				})
+				onClosed = append(onClosed, stop)
 			}
 		}
 		win.SetOnClosed(func() {
