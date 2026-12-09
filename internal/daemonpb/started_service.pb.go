@@ -948,8 +948,9 @@ type Group struct {
 	// The run in flight moved the selection urgently: the selected node had no
 	// history (died or cold start). Only in mode: fastest. lx: SPEC 168.
 	CheckUrgent bool `protobuf:"varint,14,opt,name=check_urgent,json=checkUrgent,proto3" json:"check_urgent,omitempty"`
-	// The end of the last check, unix seconds; 0 before the first. In mode: fastest and
-	// the hold the run over every member; in failover and balancer their scheduled or
+	// The end of the last check, unix seconds; 0 before the first. In mode: fastest the
+	// run over every member; in the hold that run or the scheduled check of the held
+	// members, whichever ended later; in failover and balancer their scheduled or
 	// forced run (a tick skipped as too soon and a complaint do not count). lx: SPEC 168.
 	LastCheckTime int64 `protobuf:"varint,15,opt,name=last_check_time,json=lastCheckTime,proto3" json:"last_check_time,omitempty"`
 	// The number of members of the group. items of GetGroups / SubscribeGroups carry
