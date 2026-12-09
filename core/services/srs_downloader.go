@@ -5,6 +5,7 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -177,7 +178,7 @@ func copyFileRef(ctx context.Context, ref, destPath string, conditional bool) (b
 		return false, fmt.Errorf("DownloadSRS: %s: %w", srcPath, ErrSRSSourceMissing)
 	}
 	defer func() { _ = in.Close() }()
-	if _, err := installRuleSetFile(ctx, in, destPath); err != nil {
+	if _, _, err := installRuleSetFile(ctx, in, destPath, false); err != nil {
 		return false, err
 	}
 	if err := os.Chtimes(destPath, time.Now(), src.ModTime()); err != nil {
@@ -190,16 +191,22 @@ func copyFileRef(ctx context.Context, ref, destPath string, conditional bool) (b
 // installRuleSetFile пишет тело набора во временный файл, проверяет содержимое
 // и атомарно ставит на место destPath. Общий хвост HTTP-загрузки и копии
 // file://-набора.
-func installRuleSetFile(ctx context.Context, body io.Reader, destPath string) (int64, error) {
+//
+// keepIfSame — условное обновление: тело, побайтно равное уже лежащему файлу,
+// файл не заменяет (replaced=false), а только продлевает его свежесть, как
+// ответ 304. Сервер без If-Modified-Since (GitHub raw) отвечает 200 тем же
+// телом на каждой проверке, и без этой сверки каждая проверка считалась бы
+// обновлением набора.
+func installRuleSetFile(ctx context.Context, body io.Reader, destPath string, keepIfSame bool) (int64, bool, error) {
 	dir := filepath.Dir(destPath)
 	if err := os.MkdirAll(dir, platform.DefaultDirMode); err != nil {
-		return 0, fmt.Errorf("DownloadSRS: failed to create directory: %w", err)
+		return 0, false, fmt.Errorf("DownloadSRS: failed to create directory: %w", err)
 	}
 
 	tmpPath := destPath + ".tmp"
 	destFile, err := os.Create(tmpPath)
 	if err != nil {
-		return 0, fmt.Errorf("DownloadSRS: failed to create file: %w", err)
+		return 0, false, fmt.Errorf("DownloadSRS: failed to create file: %w", err)
 	}
 
 	// defer гарантирует закрытие файла и удаление tmp при любом выходе (включая панику)
@@ -215,26 +222,56 @@ func installRuleSetFile(ctx context.Context, body io.Reader, destPath string) (i
 
 	written, err := io.Copy(destFile, body)
 	if err != nil {
-		return 0, fmt.Errorf("DownloadSRS: write error: %w", err)
+		return 0, false, fmt.Errorf("DownloadSRS: write error: %w", err)
 	}
 
 	if err := destFile.Close(); err != nil {
-		return 0, fmt.Errorf("DownloadSRS: failed to close file: %w", err)
+		return 0, false, fmt.Errorf("DownloadSRS: failed to close file: %w", err)
 	}
 	closed = true
 
 	if ctx.Err() != nil {
-		return 0, ctx.Err()
+		return 0, false, ctx.Err()
 	}
 
 	if err := ValidateRuleSetFile(tmpPath, srstag.Format(filepath.Base(destPath))); err != nil {
-		return 0, fmt.Errorf("DownloadSRS: %w", err)
+		return 0, false, fmt.Errorf("DownloadSRS: %w", err)
+	}
+
+	if keepIfSame && sameFileBytes(tmpPath, destPath) {
+		now := time.Now()
+		if err := os.Chtimes(destPath, now, now); err != nil {
+			debuglog.WarnLog("RefreshSRS: touch %s: %v", destPath, err)
+		}
+		debuglog.DebugLog("RefreshSRS: same bytes, kept: %s", destPath)
+		return written, false, nil
 	}
 
 	if err := os.Rename(tmpPath, destPath); err != nil {
-		return 0, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
+		return 0, false, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
 	}
-	return written, nil
+	return written, true, nil
+}
+
+// sameFileBytes — true, если оба файла есть и побайтно равны.
+func sameFileBytes(a, b string) bool {
+	ia, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	ib, err := os.Stat(b)
+	if err != nil || ia.Size() != ib.Size() {
+		return false
+	}
+	da, err := os.ReadFile(a)
+	if err != nil {
+		return false
+	}
+	db, err := os.ReadFile(b)
+	if err != nil {
+		return false
+	}
+	return bytes.Equal(da, db)
 }
 
 func fetchSRS(ctx context.Context, url string, destPath string, conditional bool) (bool, error) {
@@ -287,13 +324,13 @@ func fetchSRS(ctx context.Context, url string, destPath string, conditional bool
 		return false, fmt.Errorf("DownloadSRS: HTTP %d", resp.StatusCode)
 	}
 
-	written, err := installRuleSetFile(ctx, resp.Body, destPath)
+	written, replaced, err := installRuleSetFile(ctx, resp.Body, destPath, conditional)
 	if err != nil {
 		return false, err
 	}
 
-	debuglog.DebugLog("DownloadSRS: downloaded %d bytes to %s", written, destPath)
-	return true, nil
+	debuglog.DebugLog("DownloadSRS: downloaded %d bytes to %s (replaced=%v)", written, destPath, replaced)
+	return replaced, nil
 }
 
 // SRSEntry — один rule_set, требующий загрузки (tag + url)

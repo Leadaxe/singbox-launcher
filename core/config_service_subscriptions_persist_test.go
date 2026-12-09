@@ -59,7 +59,7 @@ func TestPersistFetchResultTargetsConfiguratorState(t *testing.T) {
 
 	fetched := &state.Source{Node: state.Node{Kind: state.SourceKindSubscription}, ID: sharedID,
 		URL: "https://example.invalid/sub", Nodes: []state.Node{node("machine-new")}}
-	svc.persistFetchResultForSource(fetched, dataDir, constants.ConfigTargetRemote, "m1")
+	svc.persistFetchResultForSource(fetched, dataDir, constants.ConfigTargetRemote, "m1", true)
 	if got := firstTag(machinePath); got != "machine-new" {
 		t.Fatalf("machine state not updated: %q", got)
 	}
@@ -68,7 +68,7 @@ func TestPersistFetchResultTargetsConfiguratorState(t *testing.T) {
 	}
 
 	fetched.Nodes = []state.Node{node("local-new")}
-	svc.persistFetchResultForSource(fetched, dataDir, constants.ConfigTargetLocal, "")
+	svc.persistFetchResultForSource(fetched, dataDir, constants.ConfigTargetLocal, "", true)
 	if got := firstTag(localPath); got != "local-new" {
 		t.Fatalf("local state not updated: %q", got)
 	}

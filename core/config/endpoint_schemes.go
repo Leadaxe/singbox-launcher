@@ -91,9 +91,8 @@ func applyTailscaleStateDirectory(endpoint map[string]interface{}, scheme, tag, 
 		return
 	}
 	if remoteRoot != "" {
-		// Разделитель "/" литералом: путь ЧУЖОЙ машины, и filepath.Join на
-		// Windows-лаунчере дал бы обратные слэши в пути linux-роутера.
-		endpoint["state_directory"] = strings.TrimRight(remoteRoot, "/") + "/" + sanitizeStateDirName(tag)
+		// SPEC 207 §4: удалённая машина — всегда демон lxd, и путь узла
+		// (с входящими Taildrop) подставляет он сам (ядро lx.51).
 		return
 	}
 	root := TailscaleStateDirRoot()

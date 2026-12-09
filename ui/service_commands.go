@@ -340,6 +340,16 @@ func (b *serviceCommandBar) onRun() {
 	})
 }
 
+// runUpdate — кнопка Update вкладки Core локальной службы: тот же путь,
+// что выбор update в строке и Run (подтверждение, лог, ожидание рестарта).
+func (b *serviceCommandBar) runUpdate() {
+	if b.disposed || b.watching != "" || b.upd != nil || b.starting {
+		return
+	}
+	b.onSelect(serviceCommandUpdate)
+	b.onRun()
+}
+
 // onStarted — ответ на POST: 202 и 409 ведут к наблюдению, 404 —
 // перечитать список, иное — ошибка в исход.
 func (b *serviceCommandBar) onStarted(name string, c lxdclient.Command, err error) {

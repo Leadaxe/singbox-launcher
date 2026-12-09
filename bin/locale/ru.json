@@ -7135,5 +7135,62 @@
   },
   "DNS server \"%s\" was left out: its detour \"%s\" does not exist.": {
     "value": "DNS-сервер «%s» не вошёл в конфиг: его detour «%s» не существует."
+  },
+  "Update": {
+    "value": "Обновить"
+  },
+  "The service updates itself: Update downloads the new core and restarts the service. Progress and the log are in the Daemon command row above.": {
+    "value": "Служба обновляется сама: «Обновить» скачивает новое ядро и перезапускает службу. Ход и лог — в строке команд демона выше."
+  },
+  "This service cannot update itself yet (its core is older than 1.14.8-lx.52 or it was installed without the update command): install or update it once below with a core of 1.14.8-lx.52 or newer, after that Update works from here.": {
+    "value": "Эта служба пока не умеет обновляться сама (её ядро старше 1.14.8-lx.52 или её поставили без команды update): один раз установите или обновите её ниже ядром 1.14.8-lx.52 или новее, после этого «Обновить» работает отсюда."
+  },
+  "The daemon core is older than required — open Connection settings → Core to update it": {
+    "value": "Ядро демона старее требуемого — откройте Connection settings → Core, чтобы обновить"
+  },
+  "Last check": {
+    "value": "Последняя проверка"
+  },
+  "Next check": {
+    "value": "Следующая проверка"
+  },
+  "Never": {
+    "value": "Никогда"
+  },
+  "%d s ago": {
+    "value": "%d с назад"
+  },
+  "%d min ago": {
+    "value": "%d мин назад"
+  },
+  "in %d s": {
+    "value": "через %d с"
+  },
+  "in %d min": {
+    "value": "через %d мин"
+  },
+  "Checking… · forced": {
+    "value": "Проверка… · принудительная"
+  },
+  "Checking… · urgent switch": {
+    "value": "Проверка… · срочное переключение"
+  },
+  "Paused, group idle": {
+    "value": "Пауза: группа без трафика"
+  },
+  "1 penalty": {
+    "value": "1 штраф"
+  },
+  "%d penalties": {
+    "value": "штрафов: %d"
+  },
+  "Subscriptions and rule sets updated: %d servers": {
+    "value": "Подписки и наборы правил обновлены: серверов %d"
+  },
+  "Subscriptions updated: %d servers": {
+    "value": "Подписки обновлены: серверов %d"
+  },
+  "Rule sets updated": {
+    "value": "Наборы правил обновлены"
   }
 }

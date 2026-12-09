@@ -56,6 +56,11 @@ type parsedSourceInput struct {
 	// вправе дать имя извне — например, из имени импортируемого файла
 	// (features/sources.md §«Наполнение папки» п.1).
 	Unnamed []bool
+	// DetourOf[i] — тег (во вставке) узла, через который звонит Nodes[i]
+	// (SPEC 206: цель detour вставленного sing-box документа); "" — напрямую.
+	// Короче Nodes, если хвост — не JSON-узлы. Вызывающий ставит Detour
+	// ПОСЛЕ уникализации тегов: см. pastedDetours.
+	DetourOf []string
 	// Containers — папки и подписки, вставленные ЗАПИСЬЮ ХРАНЕНИЯ
 	// (source_record_paste.go): «Copy JSON» строки источника отдаёт запись
 	// целиком, и она возвращается сюда контейнером, а не узлом. Куда её
@@ -189,10 +194,14 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 			next++
 			tag = fmt.Sprintf("server-%d", next)
 		}
-		mat, matErr := config.MaterializeServerNode("", jn.ConfigJSON)
-		if matErr != nil {
-			debuglog.WarnLog("AddSources: JSON node %q not parsed: %v — node not added", tag, matErr)
-			continue
+		mat := jn.Mat
+		if mat == nil {
+			var matErr error
+			mat, matErr = config.MaterializeServerNode("", jn.ConfigJSON)
+			if matErr != nil {
+				debuglog.WarnLog("AddSources: JSON node %q not parsed: %v — node not added", tag, matErr)
+				continue
+			}
 		}
 		res.Nodes = append(res.Nodes, corestate.Node{
 			Kind:     corestate.SourceKindServer,
@@ -204,6 +213,7 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 		})
 		res.URIOf = append(res.URIOf, "")
 		res.Unnamed = append(res.Unnamed, unnamed)
+		res.DetourOf = append(res.DetourOf, jn.Detour)
 	}
 
 	return res, nil
@@ -217,3 +227,21 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 type silentTiming struct{}
 
 func (silentTiming) LogTiming(string, time.Duration) {}
+
+// pastedDetours ставит узлам вставки detour на соседей по вставке (SPEC 206)
+// по тегам, под которыми они легли. placed[i] — легший узел Nodes[i] или nil,
+// если он не лёг (дубль); folderID — id папки ("" — корень).
+func pastedDetours(parsed *parsedSourceInput, placed []*corestate.Node, folderID string) {
+	final := make(map[string]string, len(placed))
+	for i, n := range placed {
+		if n != nil && i < len(parsed.DetourOf) {
+			final[parsed.Nodes[i].Tag] = n.Tag
+		}
+	}
+	for i, n := range placed {
+		if n == nil || i >= len(parsed.DetourOf) || parsed.DetourOf[i] == "" {
+			continue
+		}
+		n.Detour = config.PastedDetourLink(parsed.DetourOf[i], final, folderID)
+	}
+}

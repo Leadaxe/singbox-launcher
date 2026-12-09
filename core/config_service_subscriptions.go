@@ -363,9 +363,10 @@ func (svc *ConfigService) RefreshSourceInPlaceFor(src *state.Source, target, mac
 	// cold-start нормально: парсер клэмпит своим потолком.
 	settings := locale.LoadSettings(dataDir.Bin())
 
+	before := nodesDigest(src.Nodes)
 	changed := refreshOneSubscriptionSource(src, settings)
 	if changed {
-		svc.persistFetchResultForSource(src, dataDir, target, machineID)
+		svc.persistFetchResultForSource(src, dataDir, target, machineID, nodesDigest(src.Nodes) != before)
 	}
 	return changed, nil
 }
@@ -388,7 +389,10 @@ func (svc *ConfigService) RefreshSourceInPlaceFor(src *state.Source, target, mac
 // SubscriptionMu и локальный state.json для Local, MachineStateLock(id) и
 // файл машины для remote. Признак «локальный конфиг устарел» поднимается
 // только для Local: устаревание машины выражает sha-сравнение её строки.
-func (svc *ConfigService) persistFetchResultForSource(src *state.Source, dataDir paths.DataDir, target, machineID string) {
+//
+// nodesChanged — сменился ли состав nodes[]: провал загрузки и тот же состав
+// конфиг не старят (обновлён только статус подписки).
+func (svc *ConfigService) persistFetchResultForSource(src *state.Source, dataDir paths.DataDir, target, machineID string, nodesChanged bool) {
 	if src == nil || src.ID == "" || svc == nil || svc.ac == nil {
 		return
 	}
@@ -425,8 +429,9 @@ func (svc *ConfigService) persistFetchResultForSource(src *state.Source, dataDir
 	}
 	// «Конфиг устарел» (SPEC Т4): состав узлов на диске сменился, но сборку
 	// отсюда не запускаем — это решение пользователя, как и у
-	// RefreshSingleSubscription. Только для Local (SPEC 165).
-	if !remote && svc.ac.StateService != nil {
+	// RefreshSingleSubscription. Только для Local (SPEC 165) и только при
+	// сменившемся составе: провал и тот же ответ не дают ложного «restart».
+	if !remote && nodesChanged && svc.ac.StateService != nil {
 		svc.ac.StateService.MarkConfigStale()
 	}
 }
@@ -441,8 +446,15 @@ func (svc *ConfigService) persistFetchResultForSource(src *state.Source, dataDir
 // Возвращает обновлённый Source (его Meta) для отображения в UI без
 // повторного Load.
 func (svc *ConfigService) RefreshSingleSubscription(sourceID string) (*state.Source, error) {
+	src, _, err := svc.refreshSingleSubscription(sourceID)
+	return src, err
+}
+
+// refreshSingleSubscription — RefreshSingleSubscription с признаком
+// «состав узлов сменился» (для плашки автообновления).
+func (svc *ConfigService) refreshSingleSubscription(sourceID string) (*state.Source, bool, error) {
 	if sourceID == "" {
-		return nil, fmt.Errorf("RefreshSingleSubscription: empty source id")
+		return nil, false, fmt.Errorf("RefreshSingleSubscription: empty source id")
 	}
 	dataDir := svc.ac.FileService.Layout.Data
 	statePath := platform.GetWizardStatePath(dataDir)
@@ -455,31 +467,36 @@ func (svc *ConfigService) RefreshSingleSubscription(sourceID string) (*state.Sou
 
 	s, err := state.Load(statePath)
 	if err != nil {
-		return nil, fmt.Errorf("load state: %w", err)
+		return nil, false, fmt.Errorf("load state: %w", err)
 	}
 
 	src := s.FindSource(sourceID)
 	if src == nil {
-		return nil, fmt.Errorf("source not found: %s", sourceID)
+		return nil, false, fmt.Errorf("source not found: %s", sourceID)
 	}
 	if src.Kind != state.SourceKindSubscription {
-		return nil, fmt.Errorf("source %s is not a subscription (type=%q)", sourceID, src.Kind)
+		return nil, false, fmt.Errorf("source %s is not a subscription (type=%q)", sourceID, src.Kind)
 	}
 
 	settings := locale.LoadSettings(dataDir.Bin())
+	before := nodesDigest(src.Nodes)
 	dirty := refreshOneSubscriptionSource(src, settings)
+	nodesChanged := false
 	if dirty {
 		if err := s.Save(statePath); err != nil {
-			return src, fmt.Errorf("save state after refresh: %w", err)
+			return src, false, fmt.Errorf("save state after refresh: %w", err)
 		}
 		// «Конфиг устарел» (SPEC Т4): fetch-merge поднимает признак, но
 		// НИКОГДА не запускает пересборку сам — это решение пользователя
-		// (Rebuild рядом либо AutoRebuildOnChange).
-		if svc.ac.StateService != nil {
+		// (Rebuild рядом либо AutoRebuildOnChange). Только при сменившемся
+		// составе узлов: провал загрузки и тот же ответ обновляют лишь статус
+		// подписки, и синяя 🔄 «restart to apply» была бы ложной.
+		nodesChanged = nodesDigest(src.Nodes) != before
+		if nodesChanged && svc.ac.StateService != nil {
 			svc.ac.StateService.MarkConfigStale()
 		}
 	}
-	return src, nil
+	return src, nodesChanged, nil
 }
 
 // machineSubscriptionsRefresh — итог обхода подписок одного файла состояния

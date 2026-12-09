@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"runtime"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -154,14 +153,6 @@ func checkSTUN(serverAddr string, useProxy bool) (ip string, usedProxy bool, err
 	case <-ctx.Done():
 		return "", usedProxy, fmt.Errorf("STUN request timed out")
 	}
-}
-
-func effectiveSTUNServer() string {
-	s := strings.TrimSpace(stunServerAddr)
-	if s == "" {
-		return constants.DefaultSTUNServer
-	}
-	return s
 }
 
 // CreateDiagnosticsTab creates and returns the content for the "Diagnostics" tab.

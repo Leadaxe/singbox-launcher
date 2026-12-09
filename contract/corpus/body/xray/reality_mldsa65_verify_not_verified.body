@@ -1,0 +1,4 @@
+# Xray-элемент REALITY с realitySettings.mldsa65Verify. Ядро подпись ML-DSA-65 не
+# проверяет (LxBox#240, 09.12.2026): тело как без ключа, плюс код
+# reality_mldsa65_not_verified (контракт 1.1.203). Раньше ключ читался молча.
+[{"remarks": "reality mldsa65", "outbounds": [{"tag": "proxy", "protocol": "vless", "settings": {"vnext": [{"address": "r.example", "port": 443, "users": [{"id": "11111111-2222-3333-4444-555555555555", "encryption": "none", "flow": "xtls-rprx-vision"}]}]}, "streamSettings": {"network": "tcp", "security": "reality", "realitySettings": {"serverName": "www.example-3.com", "publicKey": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw", "shortId": "abcd", "fingerprint": "chrome", "mldsa65Verify": "QUJDREVGR0hJSktMTU5PUA"}}}]}]

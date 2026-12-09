@@ -285,11 +285,30 @@ func (t *LxdRemoteTransport) GroupProxies(group string) ([]api.ProxyInfo, string
 	if strings.TrimSpace(group) == "" {
 		return nil, "", errRemoteGroupUnknown
 	}
-	proxies, selected, ok := ProxyInfosFromGroups(groups, group)
+	proxies, selected, ok, err := ProxyInfosFromGroups(groups, group, func(tag string) (*daemonpb.Group, error) {
+		return FetchGroup(ctx, client, tag)
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("lxd remote: %w", err)
+	}
 	if !ok {
 		return nil, "", fmt.Errorf("lxd remote: group %q not found", group)
 	}
 	return proxies, selected, nil
+}
+
+// GroupDetail implements GroupDetailSource: одна группа целиком (GetGroup).
+func (t *LxdRemoteTransport) GroupDetail(tag string) (*daemonpb.Group, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	g, err := FetchGroup(ctx, client, tag)
+	if err != nil {
+		return nil, fmt.Errorf("lxd remote: %w", err)
+	}
+	return g, nil
 }
 
 // GroupsSnapshot implements GroupsSnapshotSource: один GetGroups (RPC есть
@@ -308,7 +327,12 @@ func (t *LxdRemoteTransport) GroupsSnapshot() (func(group string) ([]api.ProxyIn
 		if strings.TrimSpace(group) == "" {
 			return nil, "", errRemoteGroupUnknown
 		}
-		proxies, selected, ok := ProxyInfosFromGroups(groups, group)
+		// Урезанная группа дочитывается своим вызовом: контекст снимка к
+		// этому моменту уже закрыт.
+		proxies, selected, ok, err := ProxyInfosFromGroups(groups, group, t.GroupDetail)
+		if err != nil {
+			return nil, "", err
+		}
 		if !ok {
 			return nil, "", fmt.Errorf("lxd remote: group %q not found", group)
 		}
@@ -330,7 +354,11 @@ func (t *LxdRemoteTransport) GroupsSnapshot() (func(group string) ([]api.ProxyIn
 // «🚩 [3] fastest ‣ proxy-out-auto» — вложенная группа показывала саму себя
 // вместо узла, через который идёт трафик. GetGroups отдаёт все группы разом,
 // поэтому выбор вложенной берётся из того же ответа, без запроса на строку.
-func ProxyInfosFromGroups(groups *daemonpb.Groups, group string) (proxies []api.ProxyInfo, selected string, ok bool) {
+//
+// Урезанную группу (lx.51: в списке не больше 10 узлов) дочитывает full;
+// ошибка дочитывания — ошибка вызова: показать первые 10 как всю группу
+// нельзя. full = nil — дочитывать нечем, отдаётся то, что пришло.
+func ProxyInfosFromGroups(groups *daemonpb.Groups, group string, full GroupFetcher) (proxies []api.ProxyInfo, selected string, ok bool, err error) {
 	selectedByTag := make(map[string]string, len(groups.GetGroup()))
 	var target *daemonpb.Group
 	for _, g := range groups.GetGroup() {
@@ -340,7 +368,14 @@ func ProxyInfosFromGroups(groups *daemonpb.Groups, group string) (proxies []api.
 		}
 	}
 	if target == nil {
-		return nil, "", false
+		return nil, "", false, nil
+	}
+	if groupTruncated(target) && full != nil {
+		whole, ferr := full(group)
+		if ferr != nil {
+			return nil, "", true, ferr
+		}
+		target = whole
 	}
 	proxies = make([]api.ProxyInfo, 0, len(target.GetItems()))
 	for _, item := range target.GetItems() {
@@ -358,7 +393,7 @@ func ProxyInfosFromGroups(groups *daemonpb.Groups, group string) (proxies []api.
 		}
 		proxies = append(proxies, info)
 	}
-	return proxies, target.GetSelected(), true
+	return proxies, target.GetSelected(), true, nil
 }
 
 // SwitchProxy implements ProxyTransport через SelectOutbound.
@@ -407,6 +442,7 @@ func (t *LxdRemoteTransport) Delay(proxyName string) (int64, error) {
 
 // Убедимся на компиляции, что транспорт реализует интерфейс.
 var _ ProxyTransport = (*LxdRemoteTransport)(nil)
+var _ GroupDetailSource = (*LxdRemoteTransport)(nil)
 
 // SubscribeGroupSelection следит за выбранным узлом группы (SPEC 097).
 //

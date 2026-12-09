@@ -43,8 +43,8 @@ func TestPrepareConfigForDaemonSystemProxy(t *testing.T) {
 			SetSystemProxy *bool  `json:"set_system_proxy"`
 		} `json:"inbounds"`
 		Endpoints []struct {
-			Tag            string `json:"tag"`
-			StateDirectory string `json:"state_directory"`
+			Tag            string  `json:"tag"`
+			StateDirectory *string `json:"state_directory"`
 		} `json:"endpoints"`
 	}
 	if err := json.Unmarshal(out, &cfg); err != nil {
@@ -55,13 +55,13 @@ func TestPrepareConfigForDaemonSystemProxy(t *testing.T) {
 			t.Fatalf("inbound %s still asks the daemon for the system proxy", ib.Tag)
 		}
 	}
-	if got, want := cfg.Endpoints[0].StateDirectory, filepath.Join(testRuntimeDir, "tailscale", "ts-home"); got != want {
-		t.Fatalf("tailscale state_directory = %q, want %q", got, want)
+	if got := cfg.Endpoints[0].StateDirectory; got != nil {
+		t.Fatalf("tailscale state_directory under the launcher root went to the daemon: %q", *got)
 	}
 	var wantOutside string
 	_ = json.Unmarshal(outside, &wantOutside)
-	if got := cfg.Endpoints[1].StateDirectory; got != wantOutside {
-		t.Fatalf("explicit state_directory moved: %q", got)
+	if got := cfg.Endpoints[1].StateDirectory; got == nil || *got != wantOutside {
+		t.Fatalf("explicit state_directory changed: %v", got)
 	}
 
 	same, server, err := prepareConfigForDaemonWith(in, testRuntimeDir, daemonPrepOptions{})
@@ -70,5 +70,55 @@ func TestPrepareConfigForDaemonSystemProxy(t *testing.T) {
 	}
 	if server != "" || string(same) != string(in) {
 		t.Fatalf("without platform steps the config must stay as is (server %q)", server)
+	}
+}
+
+// TestPrepareConfigForDaemonTailscalePaths — SPEC 207 §4: под демоном
+// state_directory и taildrop_directory, поставленные сборкой, не уходят ни
+// одному узлу — путь подставит демон (ядро lx.51). Явный каталог вне корня
+// не трогается.
+func TestPrepareConfigForDaemonTailscalePaths(t *testing.T) {
+	localRoot := filepath.Join(testRuntimeDir, "..", "user-data", "tailscale")
+	path := func(p ...string) string {
+		b, _ := json.Marshal(filepath.Join(append([]string{localRoot}, p...)...))
+		return string(b)
+	}
+	outside, _ := json.Marshal(filepath.Join(testRuntimeDir, "..", "custom", "ts"))
+	in := []byte(`{"endpoints": [
+    {"type": "tailscale", "tag": "ts-home", "state_directory": ` + path("TS-Home") + `, "taildrop_directory": ` + path("TS-Home", "taildrop") + `},
+    {"type": "tailscale", "tag": "ts-new", "state_directory": ` + path("ts-new") + `, "taildrop_directory": ` + path("ts-new", "taildrop") + `},
+    {"type": "tailscale", "tag": "ts-custom", "state_directory": ` + string(outside) + `}
+  ]}`)
+	type ep struct {
+		Tag      string  `json:"tag"`
+		State    *string `json:"state_directory"`
+		Taildrop *string `json:"taildrop_directory"`
+	}
+	run := func(opts daemonPrepOptions) map[string]ep {
+		out, _, err := prepareConfigForDaemonWith(in, testRuntimeDir, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg struct {
+			Endpoints []ep `json:"endpoints"`
+		}
+		if err := json.Unmarshal(out, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]ep{}
+		for _, e := range cfg.Endpoints {
+			m[e.Tag] = e
+		}
+		return m
+	}
+
+	got := run(daemonPrepOptions{tailscaleLocalRoot: localRoot})
+	for _, tag := range []string{"ts-home", "ts-new"} {
+		if e := got[tag]; e.State != nil || e.Taildrop != nil {
+			t.Fatalf("%s: a path under the launcher root went to the daemon: %+v", tag, e)
+		}
+	}
+	if e := got["ts-custom"]; e.State == nil || *e.State != filepath.Join(testRuntimeDir, "..", "custom", "ts") {
+		t.Fatalf("explicit path outside the root changed: %+v", e)
 	}
 }

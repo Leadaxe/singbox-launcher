@@ -3,7 +3,7 @@
 **🌐 Language**: English | [Русский](DATA_FLOW.ru.md)
 
 Summary diagrams of the Configurator's load / save / build / preset-toggle flows
-after SPEC 053 + 056-R-N + 057-R-N + 058-R-N. A companion to
+after [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + 056-R-N + 057-R-N + 058-R-N. A companion to
 [WIZARD_STATE.md](WIZARD_STATE.md) and [TEMPLATE_REFERENCE.md](TEMPLATE_REFERENCE.md)
 (those specify the state and template sections; this one shows how they move
 together over time).
@@ -43,7 +43,9 @@ model.TemplateData (immutable for session)
      │                                                       │
      │   core/state.Load(path)                               │
      │     probe meta.version                                │
-     │     parseV6 / parseV5 / parseLegacyAndMigrate         │
+     │     parseV8 / migrateV7DocToV8 → parseV8              │
+     │     parseV6Legacy / parseV5Legacy /                   │
+     │       parseLegacyAndMigrate                           │
      │     legacyDevDNSToOptions (if dev-shape `dns.{...}`)  │
      │     MigrateOutboundsToReferencedShape(state, tpl)    │  ◄── SPEC 058 one-shot
      │       walk outbounds with empty Ref:                  │      empty Ref + tag in template
@@ -51,7 +53,7 @@ model.TemplateData (immutable for session)
      │           → Ref="#TEMPLATE#", diff→USER patch,        │      stripped to {tag, ref, updates}
      │             strip body fields                         │      idempotent on re-load
      │         else keep direct (ref="", body inline)        │
-     │   → state.State {Connections, Rules, DNS, Vars}        │
+     │   → State {Sources, Directions, Rules, DNS, Vars}     │
      │                                                       │
      │   presenter.LoadState(stateFile)                      │
      │     restoreParserConfig (legacy view)                 │
@@ -88,7 +90,7 @@ The key point: `SyncOutboundsWithActivePresets` on Load performs
 lived as ordinary globals) gets the correct `Ref` without any user
 intervention.
 
-**The SPEC 058 migration** runs on load, before the presenter: a legacy SPEC 057
+**The [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** runs on load, before the presenter: a legacy [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)
 state stores a template-derived outbound with an empty `ref` and a snapshotted
 body — `MigrateOutboundsToReferencedShape` converts such entries into the
 referenced shape (`ref="#TEMPLATE#"` plus the diff over template defaults in
@@ -107,48 +109,47 @@ trigger: Save button / autosave hook
      ▼
 presenter.CreateStateFromModel(comment, id)
      │   SyncGUIToModel                       — flush GUI widget values into model
-     │   build WizardStateFile                — legacy ParserConfig + canonical Connections
+     │   build WizardStateFile                — canonical Sources / Directions (ParserConfig stays empty)
      │   extractConfigParams                  — empty in v6 (vars moved to state.vars)
      │
      │   ReconcileRuleOrder(model)            — collapse RuleOrder vs PresetRefs/CustomRules
-     │   SyncRulesByOrderToStateRulesV6       — produces state.Rules (preserves UI order; helper name is legacy)
+     │   EmitStateRulesInAxisOrder + CarryRuleMetadata — produces state.Rules (UI order, keeps id/name)
      │
-     │   extractTemplateDNSTags(TemplateData)
-     │   SyncDNSFullToStateV6(...)            — DNS UI list → flat state.DNS.servers/rules
+     │   ExtractTemplateDNSTags(TemplateData)
+     │   ReconcileDNSRuleOrder + SyncDNSByOrderToState — DNS UI list → state.DNS.servers/rules
      │
      │   state.SyncDNSOptionsWithActivePresets — ensure kind=preset DNS entries match active preset-refs
      │     (state.Rules, &state.DNS, presetMap)
      │   applyPresetEnabledOverrides          — UI toggle for kind=preset → entry.Enabled
      │
-     │   build.SyncOutboundsWithActivePresets — TWICE: on both views
-     │     ×1: state.Connections.Outbounds
-     │     ×2: state.ParserConfig.ParserConfig.Outbounds   ◄── mandatory!
+     │   build.SyncOutboundsWithTemplate      — ONCE, on the canonical view
+     │     state.Directions                    (ParserConfig is a Load-only projection)
      │
      ▼
 state.State.Save(path)
-     │   syncConnectionsFromLegacy             — copies ParserConfig.Outbounds → Connections
-     │                                          (synced version wins; does not clobber updates[])
-     │   hasReferencedOutbounds(Connections) ? maybeBackupPre058(path) : skip
+     │   meta.version = 10                    — Save does not read ParserConfig
+     │                                          (no reverse sync; mutations go to canonical fields)
+     │   hasReferencedOutbounds(s) ? maybeBackupSPEC058(path) : skip
      │                                          ◄── SPEC 058 one-shot state.json.pre-058.bak
      │                                          (on the first save after the migration)
-     │   marshalDisk                          — single canonical (v6) write path
-     │                                          (meta.version=6, schema=presets_v1)
-     │                                          the dual write path was removed in SPEC 060
+     │   marshalDisk                          — single canonical write path
+     │                                          (meta.version=10, schema={name: sources_v10, min_reader: 10})
+     │   keepPreV9File                        — one-shot copy of a pre-v10 file (.v9.bak / .v8.bak / …)
      │
      │   atomic write: open .tmp, write+fsync, Rename .tmp → path, fsync(dir)
      ▼
 disk: bin/wizard_states/state.json
 ```
 
-**Why sync both views?** `state.Save → syncConnectionsFromLegacy` copies
-`ParserConfig.Outbounds → Connections.Outbounds`. If the sync were applied to
-`Connections` alone, the adapter would overwrite the synced `updates[]`. The
-solution: sync both views in `CreateStateFromModel`, so the adapter copies an
-already-correct version.
+**Why one sync?** Save serializes only the canonical fields. `ParserConfig`
+is a read-only projection that Load fills once (`syncLegacyFromCanonical`);
+Save does not read it, so syncing `state.Directions` is enough and nothing
+copies a stale view back over the fresh `updates[]`.
 
-Since SPEC 060, Save always writes the canonical (v6) shape. Legacy v5 files are
-read by `parseV5Legacy` on load and normalized into `State`; the next Save
-rewrites them in the v6 layout.
+Save always writes the canonical v10 shape. Older files (v2–v9) are read by
+`Load` (`load_router.go` → `parseV8` / `migrateV7DocToV8` / `parseV6Legacy` /
+`parseV5Legacy` / `parseLegacyAndMigrate`) and normalized into `State`; the
+next Save rewrites them in the v10 layout.
 
 ---
 
@@ -158,7 +159,7 @@ rewrites them in the v6 layout.
 
 > **Single-writer invariant (ADR-070-4).** `config.json` has **exactly one writer**:
 > `AppController.RebuildConfigIfDirty` (`core/rebuild.go` → `atomicWriteConfig(ConfigPath, …)`).
-> `Start()` rebuilds before launching sing-box (pre-start hook, SPEC 068 dirty
+> `Start()` rebuilds before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) dirty
 > markers); `Update()` auto-rebuilds on cache-refresh success; `RebuildConfigIfDirty`
 > noop-skips when clean and not forced. Neither `Start` nor `Update` writes
 > `config.json` directly. See [ARCHITECTURE.md §6.3 / §7](ARCHITECTURE.md).
@@ -216,7 +217,7 @@ GenerateOutboundsFromParserConfig
      │             (core/config/direction_twins.go, SPEC 104); an empty
      │             Direction falls back to [block, direct]
      │     resolve filters / addOutbounds / preferredDefault
-     │     append per-source proxies (parsed from .raw cache)
+     │     append per-source proxies (from materialized nodes[])
      │     materialize chain sources into one `type: chain` node each
      │             (core/config/chain_nodes.go, SPEC 110); a chain failing
      │             ChainEmitError does not become a node at all — the core
@@ -256,7 +257,7 @@ between the preview and the final config.
 
 **Headless vs UI paths.** In a UI session `CreateStateFromModel` has already
 synced the state before Save, and the build only reads. On headless paths
-(`rebuild_raw_cache`, `UpdateConfigFromSubscriptions`, `parseAndPreview`) the
+(`buildSnapshotFromState`, `UpdateConfigFromSubscriptions`, `ParseAndPreview`) the
 state is read from disk, the sync is called defensively, and then
 `MergeOutboundUpdatesInPlace` runs for the generator.
 
@@ -308,9 +309,9 @@ stale state until Save.
 
 ---
 
-## 5. Edit dialog flow (SPEC 058)
+## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-Since SPEC 058 the outbound Edit dialog handles three classes of entry (direct /
+Since [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) the outbound Edit dialog handles three classes of entry (direct /
 referenced template / referenced preset) and stores the USER edit as a
 field-level diff over the merged base.
 

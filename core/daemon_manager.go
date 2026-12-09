@@ -82,8 +82,9 @@ type daemonPrepOptions struct {
 	// в профиле пользователя, демону каждый set_system_proxy: true уходит
 	// как false, адрес первого возвращается вызывающему.
 	launcherSetsProxy bool
-	// tailscaleLocalRoot — шаг (4), Windows: state_directory узлов tailscale
-	// под этим корнем (DataDir) → <runtimeDir>/tailscale/<тег>; "" — шага нет.
+	// tailscaleLocalRoot — шаг (4): state_directory и taildrop_directory
+	// узлов tailscale, которые сборка поставила под этим корнем (DataDir),
+	// демону не уходят; "" — шага нет.
 	tailscaleLocalRoot string
 }
 
@@ -158,9 +159,10 @@ func prepareConfigForDaemonWith(config []byte, runtimeDir string, opts daemonPre
 		}
 	}
 
-	// (4) state_directory tailscale из DataDir → <StateDir>/tailscale/<тег>.
-	if raw, ok := root["endpoints"]; ok && opts.tailscaleLocalRoot != "" && runtimeDir != "" {
-		updated, epChanged, err := daemonEndpointsTailscaleStateDir(raw, opts.tailscaleLocalRoot, runtimeDir)
+	// (4) пути tailscale, поставленные сборкой, снимаются: путь узла
+	// подставляет демон (SPEC 207 §4, ядро lx.51).
+	if raw, ok := root["endpoints"]; ok && opts.tailscaleLocalRoot != "" {
+		updated, epChanged, err := daemonEndpointsWithoutTailscalePaths(raw, opts.tailscaleLocalRoot)
 		if err != nil {
 			return nil, "", err
 		}
@@ -225,38 +227,40 @@ func daemonInboundsWithoutSystemProxy(raw json.RawMessage) (json.RawMessage, str
 	return out, server, true, nil
 }
 
-// daemonEndpointsTailscaleStateDir — шаг (4): state_directory и taildrop_directory узла tailscale
-// под localRoot (DataDir лаунчера) → <runtimeDir>/tailscale/<тот же
-// относительный путь>; явный каталог пользователя вне корня не трогается.
-func daemonEndpointsTailscaleStateDir(raw json.RawMessage, localRoot, runtimeDir string) (json.RawMessage, bool, error) {
+// daemonEndpointsWithoutTailscalePaths — шаг (4): state_directory узла
+// tailscale под корнем DataDir лаунчера (его поставила сборка) и
+// taildrop_directory внутри него снимаются — путь подставляет демон
+// (SPEC 207 §4, ядро lx.51). Явный каталог пользователя вне корня не
+// трогается.
+func daemonEndpointsWithoutTailscalePaths(raw json.RawMessage, localRoot string) (json.RawMessage, bool, error) {
 	var endpoints []map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &endpoints); err != nil {
 		return nil, false, fmt.Errorf("parse endpoints: %w", err)
 	}
+	within := func(base, p string) bool {
+		rel, err := filepath.Rel(base, p)
+		return err == nil && rel != "." && rel != ".." && !filepath.IsAbs(rel) &&
+			!strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
 	changed := false
 	for _, ep := range endpoints {
-		var typ string
+		var typ, tag, stateDir string
 		_ = json.Unmarshal(ep["type"], &typ)
 		if typ != "tailscale" {
 			continue
 		}
-		// taildrop_directory сборка кладёт внутрь state_directory (SPEC 175
-		// §2) — переезжает тем же правилом, иначе демон писал бы входящие в
-		// каталог пользователя от root.
-		for _, key := range []string{"state_directory", "taildrop_directory"} {
-			var dir string
-			if json.Unmarshal(ep[key], &dir) != nil || dir == "" {
-				continue
-			}
-			rel, err := filepath.Rel(localRoot, dir)
-			if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-				continue
-			}
-			moved := filepath.Join(runtimeDir, "tailscale", rel)
-			ep[key], _ = json.Marshal(moved)
-			changed = true
-			debuglog.InfoLog("daemon: tailscale %s %q → %q", key, dir, moved)
+		_ = json.Unmarshal(ep["tag"], &tag)
+		_ = json.Unmarshal(ep["state_directory"], &stateDir)
+		if stateDir == "" || !within(localRoot, stateDir) {
+			continue
 		}
+		delete(ep, "state_directory")
+		var taildrop string
+		if json.Unmarshal(ep["taildrop_directory"], &taildrop) == nil && taildrop != "" && within(stateDir, taildrop) {
+			delete(ep, "taildrop_directory")
+		}
+		changed = true
+		debuglog.DebugLog("daemon: tailscale %q: the daemon sets the state path", tag)
 	}
 	if !changed {
 		return raw, false, nil
@@ -325,6 +329,24 @@ func rememberDaemonPassport(status *DaemonUIStatus, info lxdclient.InfoData) {
 	daemonPassportCache.info, daemonPassportCache.seen = info, now
 	daemonPassportCache.mu.Unlock()
 	status.Passport, status.PassportSeenAt = info, now
+}
+
+// NoteDaemonPassport кладёт паспорт в кэш сессии без снимка (фоновый
+// опрос); true — версия демона сменилась.
+func NoteDaemonPassport(info lxdclient.InfoData) bool {
+	daemonPassportCache.mu.Lock()
+	defer daemonPassportCache.mu.Unlock()
+	changed := daemonPassportCache.info.Version != info.Version
+	daemonPassportCache.info, daemonPassportCache.seen = info, time.Now()
+	return changed
+}
+
+// DaemonCachedVersion — версия ядра локального демона из кэша паспорта;
+// "" — паспорта за сессию не было.
+func DaemonCachedVersion() string {
+	daemonPassportCache.mu.Lock()
+	defer daemonPassportCache.mu.Unlock()
+	return daemonPassportCache.info.Version
 }
 
 // cachedDaemonPassport подставляет в снимок паспорт из кэша, если он есть.

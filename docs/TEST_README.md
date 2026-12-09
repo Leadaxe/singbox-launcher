@@ -61,9 +61,9 @@ environment.
 | `core/config/subscription` | 34 | ~240 | per-protocol URI parsers, share-URI round-trips, subscription-body classification, Xray JSON, sing-box JSON import, deduplication |
 | `core/config` (all of it, `subscription` included) | 53 | ~335 | plus outbound generation, node identity, the group contract, per-scheme emission |
 | `core/build` | 20 | ~141 | config assembly: DNS/route resolvers, preset expansion, outbound sync, SRS filenames |
-| `core/state` | 13 | ~72 | the state schema, v2–v6 load and migration, atomic save, legacy↔canonical adapters |
+| `core/state` | 13 | ~72 | the state schema, v2–v6 load and migration, atomic save, the Load-time legacy projection of the canonical state |
 | `core/services` | 9 | ~48 | the remote-machine registry, Deploy resources, the proxy-operation transport, the SRS downloader |
-| `core` (root) | — | — | core engines (`CoreBackend`), downloaders, rebuild from the raw cache, metadata refresh, integration tests |
+| `core` (root) | — | — | core engines (`CoreBackend`), downloaders, rebuild from the nodes stored in the state, metadata refresh, integration tests |
 | `internal` | 23 | ~79 | leaf utilities: locales, the traffic profiler, platform helpers, `wizardsync` |
 | `ui` | 40 | ~181 | **excluded from the scripts** — wizard business logic, models, machine-row formatting |
 | `api` | 3 | 4 | the Clash API client |
@@ -79,8 +79,8 @@ sides. Layout and current sizes:
 |---|---:|---|
 | `uri/` | 282 | share-URI → canonical node, per protocol |
 | `template/` | 94 | the template language: `#if` / `#enable`, substitution, `#on_change` |
-| `direction/` | — | Direction materialization (SPEC 104) |
-| `dns/` | — | DNS server materialization (SPEC 109) |
+| `direction/` | — | Direction materialization ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
+| `dns/` | — | DNS server materialization ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)) |
 | `body/` | — | subscription-body classification |
 | `backup/` | — | LX Backup round-trip |
 
@@ -128,7 +128,7 @@ The invariants the suite exists to protect:
 
 ## Requirements
 
-- **Go 1.25** or newer (`go.mod`). The legacy Win7 build pins Go 1.20 separately via
+- **Go 1.26** or newer (`go.mod`). The legacy Win7 build pins Go 1.20 separately via
   `go.win7.mod` — its dependencies resolve differently, see [BUILD_WINDOWS.md](BUILD_WINDOWS.md).
 - Dependencies downloaded (`go mod download`).
 - For the GUI packages — `CGO_ENABLED=1` and GCC (MinGW-w64 / TDM-GCC on Windows).

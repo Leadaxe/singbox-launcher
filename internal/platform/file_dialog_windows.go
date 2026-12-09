@@ -3,6 +3,7 @@
 package platform
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -23,6 +24,15 @@ func runDialogPS(script string) (string, error) {
 		return "", err
 	}
 	return psDecodeOutput(out)
+}
+
+// psDecodeOutput раскодирует stdout скрипта диалога (см. psEmit).
+func psDecodeOutput(out []byte) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(out)))
+	if err != nil {
+		return "", fmt.Errorf("file dialog: unexpected output: %w", err)
+	}
+	return string(raw), nil
 }
 
 // pickOpenFileNative uses PowerShell + System.Windows.Forms.OpenFileDialog —

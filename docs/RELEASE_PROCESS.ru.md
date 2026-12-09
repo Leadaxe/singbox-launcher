@@ -110,7 +110,7 @@ gh run watch <RUN_ID> --exit-status
 ```
 
 На финише ожидаем:
-- 6 артефактов: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (установщик Inno Setup, SPEC 140: тот же набор, что `win64-full`, без `portable.txt`; собирает job `build-windows-installer`), `win64.zip`, `win64-full.zip` (exe + запиненное ядро + wintun + шаблон + Mesa3D в `mesa3d/`; набор готовит `build/installer/stage_win64_full.sh` из констант кода), `win7-32.zip` + `checksums.txt` (со строкой установщика).
+- 6 артефактов: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (установщик Inno Setup, [SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md): тот же набор, что `win64-full`, без `portable.txt`; собирает job `build-windows-installer`), `win64.zip`, `win64-full.zip` (exe + запиненное ядро + wintun + шаблон + Mesa3D в `mesa3d/`; набор готовит `build/installer/stage_win64_full.sh` из констант кода), `win7-32.zip` + `checksums.txt` (со строкой установщика).
 - Release опубликован (`isDraft=false`, `isPrerelease=false`).
 - Тело содержит Downloads + Checksums + вашу `X-Y-Z.md` без посторонних блоков.
 
@@ -303,10 +303,10 @@ git tag -d vX.Y.Z
 ### 5.1 `RequiredCoreVersion` (manual)
 
 - **Где:** константа в `internal/constants/constants.go`.
-- **Источник ядра (SPEC 072):** теперь форк **`Leadaxe/sing-box-lx`** (`constants.SingboxCoreRepo`) — он собирает XHTTP (`with_xhttp`) и AmneziaWG (`with_awg`). Версия — fork-тег вида `X.Y.Z-lx.N` (форк-бинарь печатает полный тег в `sing-box version`, поэтому строгое сравнение в Core Dashboard работает). **Windows 7 (`windows/386`)** форк теперь собирает (ассет `windows-386-legacy-windows-7`, с `v1.14.0-lx.1-rc.17`) → тоже на форке, без отдельного upstream-пути (SourceForge/legacy-машинерия удалена). Ядро качается напрямую из GitHub-релиза по HTTPS — отдельной SHA256-сверки нет (источник доверенный, целостность канала обеспечивает TLS).
+- **Источник ядра ([SPEC 072](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** теперь форк **`Leadaxe/sing-box-lx`** (`constants.SingboxCoreRepo`) — он собирает XHTTP (`with_xhttp`) и AmneziaWG (`with_awg`). Версия — fork-тег вида `X.Y.Z-lx.N` (форк-бинарь печатает полный тег в `sing-box version`, поэтому строгое сравнение в Core Dashboard работает). **Windows 7 (`windows/386`)** форк теперь собирает (ассет `windows-386-legacy-windows-7`, с `v1.14.0-lx.1-rc.17`) → тоже на форке, без отдельного upstream-пути (SourceForge/legacy-машинерия удалена). Ядро качается напрямую из GitHub-релиза по HTTPS — отдельной SHA256-сверки нет (источник доверенный, целостность канала обеспечивает TLS).
 - **Что значит:** версия sing-box, которую `DownloadCore` поставит при «Download / Reinstall» из Core Dashboard. UI больше не предлагает «Update to latest».
 - **Кто меняет:** maintainer релиза. Бамп — отдельным коммитом перед тегом stable, или перед `gh workflow run` для пререлиза.
-- **Когда менять:** при выходе нового форк-релиза `vX.Y.Z-lx.N` (новые фичи/фиксы XHTTP/AWG, ребейз на upstream-тег) — авто-дискавери нет (by design SPEC 046), поднимать константу вручную. Win7 (`windows/386`) — на той же `RequiredCoreVersion` (отдельной Win7-константы больше нет).
+- **Когда менять:** при выходе нового форк-релиза `vX.Y.Z-lx.N` (новые фичи/фиксы XHTTP/AWG, ребейз на upstream-тег) — авто-дискавери нет (by design [SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)), поднимать константу вручную. Win7 (`windows/386`) — на той же `RequiredCoreVersion` (отдельной Win7-константы больше нет).
 - **Как менять:**
   ```bash
   # editor: internal/constants/constants.go → RequiredCoreVersion = "X.Y.Z-lx.N"

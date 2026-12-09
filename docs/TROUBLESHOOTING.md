@@ -29,8 +29,8 @@ the cause; the frequent ones:
   The config points at a group, node or server that is not in it. Typical
   causes: a group got no nodes at all (the subscription came back empty or failed, or
   a filter left nothing), a Direction or node that a rule or another node refers to was
-  removed, or `config.json` was edited by hand or taken from another program. Current
-  versions guard against all of these when they build the config: a group's default
+  removed, or `config.json` was edited by hand or taken from another program. The launcher guards
+  against all of these when it builds the config: a group's default
   that is not in its list is dropped, an empty Directions list is refilled from the
   template, a hop through a missing node is removed. So first update the launcher.
   Then open **⚙️ Configurator**: check on **Sources** that the subscription brings

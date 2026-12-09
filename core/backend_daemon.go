@@ -55,6 +55,9 @@ type DaemonBackend struct {
 	// rejectTries — сколько узлов выключено за текущий заход Start/Restart
 	// по второму источнику сигнала (422 / FATAL). Сбрасывается при STARTED.
 	rejectTries int32
+	// tailscaleTouchLoop — 1, когда суточный touch каталогов tailscale
+	// запущен (SPEC 207).
+	tailscaleTouchLoop int32
 
 	// Кольцевой буфер логов ядра из gRPC SubscribeLog: в daemon-режиме
 	// stdout/stderr ядра принадлежат службе (файл в root-каталоге 0700),
@@ -188,6 +191,7 @@ func newDaemonBackend(ac *AppController) (CoreBackend, error) {
 	go b.superviseConnections()
 	go b.superviseTailscale()
 	go b.superviseOpenConnect()
+	b.startTailscaleTouchLoop()
 	return b, nil
 }
 
@@ -393,7 +397,8 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 			caller, check.Detail, daemonBootstrapCommand())
 	}
 	var proxyServer string
-	config, proxyServer, err = prepareConfigForDaemonWith(config, runtimeDir, daemonPlatformPrepOptions())
+	prepOpts := daemonPlatformPrepOptions()
+	config, proxyServer, err = prepareConfigForDaemonWith(config, runtimeDir, prepOpts)
 	if err != nil {
 		ac.ShowStartupError(fmt.Errorf("daemon apply: prepare config: %w", err))
 		return false
@@ -437,6 +442,8 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 	ac.RunningState.Set(true) // стрим статусов подтвердит
 	ac.StateService.ResetAutoUpdateFailedAttempts()
 	debuglog.InfoLog("daemon.%s: config applied, core is up", caller)
+	// SPEC 207: каталоги tailscale удалённых узлов и продление остальных.
+	go b.syncTailscaleState()
 	b.refreshUI()
 
 	go func() {
@@ -990,11 +997,34 @@ func (t *daemonProxyTransport) GroupProxies(group string) ([]api.ProxyInfo, stri
 	if err != nil {
 		return nil, "", fmt.Errorf("daemon GetGroups: %w", err)
 	}
-	proxies, selected, ok := services.ProxyInfosFromGroups(groups, group)
+	proxies, selected, ok, err := services.ProxyInfosFromGroups(groups, group, func(tag string) (*daemonpb.Group, error) {
+		g, gerr := client.GetGroup(ctx, &daemonpb.GetGroupRequest{Tag: tag})
+		if gerr != nil {
+			return nil, fmt.Errorf("daemon GetGroup %q: %w", tag, gerr)
+		}
+		return g, nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
 	if !ok {
 		return nil, "", fmt.Errorf("daemon: group %q not found", group)
 	}
 	return proxies, selected, nil
+}
+
+// GroupDetail implements services.GroupDetailSource: одна группа целиком.
+func (t *daemonProxyTransport) GroupDetail(tag string) (*daemonpb.Group, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	g, err := services.FetchGroup(ctx, client, tag)
+	if err != nil {
+		return nil, fmt.Errorf("daemon: %w", err)
+	}
+	return g, nil
 }
 
 // GroupsSnapshot implements services.GroupsSnapshotSource: один GetGroups.
@@ -1009,7 +1039,12 @@ func (t *daemonProxyTransport) GroupsSnapshot() (func(group string) ([]api.Proxy
 		return nil, fmt.Errorf("daemon GetGroups: %w", err)
 	}
 	return func(group string) ([]api.ProxyInfo, string, error) {
-		proxies, selected, ok := services.ProxyInfosFromGroups(groups, group)
+		// Урезанная группа дочитывается своим вызовом: контекст снимка к
+		// этому моменту уже закрыт.
+		proxies, selected, ok, err := services.ProxyInfosFromGroups(groups, group, t.GroupDetail)
+		if err != nil {
+			return nil, "", err
+		}
 		if !ok {
 			return nil, "", fmt.Errorf("daemon: group %q not found", group)
 		}

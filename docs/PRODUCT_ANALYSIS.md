@@ -8,23 +8,23 @@
 
 ## Positioning
 
-**A desktop platform for network routing and traffic analysis. 13 VPN protocols, enterprise-level configuration depth and API, with sing-box as the execution engine.**
+**A desktop platform for network routing and traffic analysis. 18 connection protocols, enterprise-level configuration depth and API, with sing-box as the execution engine.**
 
 Seven theses that describe the product:
 
 1. **A VPN observability platform.** The Traffic Profiler + the Debug API give full visibility into traffic and state — within 30 seconds you can see which outbound the router picked, which DNS resolve produced which IP, and which rule the connection matched.
 
-2. **Headless mode out of the box.** A bearer-auth HTTP API of 28 paths (27 protected + the unauthenticated `/ping`) with a documented MCP integration path (SPEC 038 §6.5). Suitable for DevOps scripts and AI agents: Claude reads `/state` over MCP, switches proxies and restarts the engine — without opening the UI.
+2. **Headless mode out of the box.** A bearer-auth HTTP API of 28 paths (27 protected + the unauthenticated `/ping`) with a documented MCP integration path ([SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §6.5). Suitable for DevOps scripts and AI agents: Claude reads `/state` over MCP, switches proxies and restarts the engine — without opening the UI.
 
-3. **Configuration overlay.** State stores references to the community template plus the diff of the user's changes (SPEC 058). A template bump delivers updates automatically while personal edits ride on top. The dotfile-manager pattern (chezmoi / yadm) applied to VPN configs.
+3. **Configuration overlay.** State stores references to the community template plus the diff of the user's changes ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)). A template bump delivers updates automatically while personal edits ride on top. The dotfile-manager pattern (chezmoi / yadm) applied to VPN configs.
 
-4. **Reliability first.** Auto-restart with a stability window (3 attempts × 180s), atomic writes (`stage → rename`), a per-source raw cache that falls back on failure, and power-event-aware HTTP transports.
+4. **Reliability first.** Auto-restart with a stability window (3 attempts × 180s), atomic writes (`stage → rename`), subscription nodes that stay in the state when a fetch fails, and power-event-aware HTTP transports.
 
 5. **Self-service support through snapshots.** `GET /debug/snapshot` plus the "Copy snapshot" button in Diagnostics → one click packs template + state + cache + config into the clipboard for a bug report.
 
 6. **A complete per-process traffic map with CNAME-chain reconstruction.** On par with Little Snitch ($59, macOS) / GlassWire ($39, Windows) — cross-platform, free, and integrated with the routing engine.
 
-7. **Declarative routing for non-programmers.** Preset bundles (SPEC 053) with `if`/`if_or` conditions, local SRS rule-sets and typed vars (`enum`, `dns_server`, `outbound` with whitelists) turn writing pfSense-grade rules into checkboxes and dropdowns.
+7. **Declarative routing for non-programmers.** Preset bundles ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)) with `if`/`if_or` conditions, local SRS rule-sets and typed vars (`enum`, `dns_server`, `outbound` with whitelists) turn writing pfSense-grade rules into checkboxes and dropdowns.
 
 ---
 
@@ -65,7 +65,7 @@ Files: `core/state/rule_types.go`, `SPECS/053-F-N-PRESET_BUNDLES/SPEC.md`, `SPEC
 
 ### The two-level rule model
 
-**Level 1 — preset bundles** (SPEC 053, the `presets_v1` schema). `wizard_template.json` holds self-contained presets with:
+**Level 1 — preset bundles** ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md), the `presets_v1` schema). `wizard_template.json` holds self-contained presets with:
 
 - `vars` — parameters (types: `outbound | dns_server | enum | text | number | bool`) with UI controls (dropdown, checkbox, text entry)
 - `rule_set[]` — local SRS rule-sets (inline or a remote URL); tags are prefixed `<preset_id>:<tag>`
@@ -76,7 +76,7 @@ Files: `core/state/rule_types.go`, `SPECS/053-F-N-PRESET_BUNDLES/SPEC.md`, `SPEC
 
 Every var has either `options` (a whitelist) or `select: "local"|"global"` (a scope shortcut). `default` is mandatory.
 
-**Level 2 — user rules** (SPEC 188; the five typed rule kinds of SPEC 018 are gone). A rule is a stack of conditions joined by AND, each condition's fields joined by "any of": Destination / Rule sets (domains, CIDR, private IP and set links — `.srs` / `.json` by URL or file — in one condition), Port, Source, Source port, Process, Protocol, Network, Inbound, Wi-Fi, plus rule groups (all of / any of, Not) nested without limit. The condition table lives in the contract registry; a body with keys outside it opens on the JSON tab.
+**Level 2 — user rules** ([SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md); the five typed rule kinds of [SPEC 018](../SPECS/018-F-C-CUSTOM_RULE_SUBSYSTEM_REFACTOR/SPEC.md) are gone). A rule is a stack of conditions joined by AND, each condition's fields joined by "any of": Destination / Rule sets (domains, CIDR, private IP and set links — `.srs` / `.json` by URL or file — in one condition), Port, Source, Source port, Process, Protocol, Network, Inbound, Wi-Fi, plus rule groups (all of / any of, Not) nested without limit. The condition table lives in the contract registry; a body with keys outside it opens on the JSON tab.
 
 ### Supported matchers
 
@@ -97,10 +97,10 @@ Per-rule action: `route(outbound)`, `route-options`, `reject`, `direct`.
 
 ### SRS — Sing-box Rule Sets
 
-`core/state/rule_types.go::SrsBody{Name, SrsURL, Outbound}` + SPEC 014 + SPEC 020 (local download). The launcher:
+`core/state/rule_types.go::SrsBody{Name, SrsURL, Outbound}` + [SPEC 014](../SPECS/014-F-C-RULE_TYPE_SRS_URL/SPEC.md) + [SPEC 020](../SPECS/020-F-C-CUSTOM_SRS_LOCAL_DOWNLOAD/SPEC.md) (local download). The launcher:
 
 - caches `.srs` files in `bin/rule-sets/`
-- forbids `type: remote` in the final `config.json` (`convertRuleSetToLocalRequired()` in `core/build/route_merge.go`, SPEC 045 phase 9) — otherwise sing-box on a cold start tries to download the rule-set through a VPN proxy that isn't up yet → fatal. The invariant catches a real bug
+- forbids `type: remote` in the final `config.json` (`convertRuleSetToLocalRequired()` in `core/build/route_merge.go`, [SPEC 045](../SPECS/045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md) phase 9) — otherwise sing-box on a cold start tries to download the rule-set through a VPN proxy that isn't up yet → fatal. The invariant catches a real bug
 - auto-downloads an SRS when the Configurator opens (if the file is missing)
 - shows a ⚠ badge when an SRS file is missing
 
@@ -129,7 +129,7 @@ A two-loop system with a typed multi-sink architecture.
 
 Through `SetInternalLogSink` the launcher's log channel is fanned out to the UI viewer in real time. Dev builds are verbose, release builds warn-only, decided automatically by the build branch.
 
-### Log Viewer Window (SPEC 007)
+### Log Viewer Window ([SPEC 007](../SPECS/007-F-C-DIAGNOSTICS_LOG_VIEWER/SPEC.md))
 
 `ui/log_viewer_window.go` (a singleton window). Three parallel tabs:
 
@@ -240,7 +240,7 @@ Among VPN clients there is no counterpart: neither NekoBox, nor V2RayN, nor Clas
 - `UserInfo{UploadBytes, DownloadBytes, TotalBytes, ExpireUnix}` — the parsed `subscription-userinfo` (V2Board / Xboard formats)
 - `LastStatus` (`ok`/`err`), `ErrorCount`, `LastErrorMsg`, `HTTPStatusCode`, `RawBodyBytes`
 - `NodesCountFetched`, `Truncated` (when cut off at `max_nodes`), `PreviewNodes` (the first 50)
-- `ProviderAnnounce` (SPEC 061) — providers send announce headers even on failure (HWID limit / quota exceeded / IP-bind violation) → the UI shows 📢 for success-with-announce and ⚠ for error-with-announce. The provider's URL is actionable in the UI
+- `ProviderAnnounce` ([SPEC 061](../SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) — providers send announce headers even on failure (HWID limit / quota exceeded / IP-bind violation) → the UI shows 📢 for success-with-announce and ⚠ for error-with-announce. The provider's URL is actionable in the UI
 
 Per-subscription observability: "I have 23 GB left, valid until 2027-01-15, the last fetch failed on the HWID limit, and the provider said 'renew via https://...'".
 
@@ -278,7 +278,7 @@ No desktop client in this category offers a public, documented, scriptable HTTP 
 ### Use cases
 
 - **Automation scripts**: "run update-subs against three different DNS configs and measure the latency" — plain bash + curl
-- **MCP wrappers for AI agents**: Claude reads `/state` over MCP, switches proxies and restarts — without touching the UI (SPEC 038 §6.5)
+- **MCP wrappers for AI agents**: Claude reads `/state` over MCP, switches proxies and restarts — without touching the UI ([SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §6.5)
 - **Regression fixtures**: snapshot capture for reproducing problems
 - **CI/CD**: validating new templates through `/action/rebuild-config`
 - **Headless deployment**: start the launcher, script the setup, never open the UI
@@ -299,27 +299,27 @@ No desktop client in this category offers a public, documented, scriptable HTTP 
 
 `core/state/`:
 
-- `type: remote` rule_sets are forbidden in the final `config.json` (SPEC 045 phase 9) — otherwise a cold start tries to download through a VPN proxy that isn't up yet, which is fatal
-- atomic file writes (SPEC 041): `stage → rename` with `.tmp`/`.swap` suffixes — protection against zeroing out `config.json` / `settings.json` on kill -9 or power loss
-- the per-source raw body is written atomically via `.tmp + Rename`; a failure never overwrites the last working `.raw` (SPEC 052)
+- `type: remote` rule_sets are forbidden in the final `config.json` ([SPEC 045](../SPECS/045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md) phase 9) — otherwise a cold start tries to download through a VPN proxy that isn't up yet, which is fatal
+- atomic file writes ([SPEC 041](../SPECS/041-F-C-ATOMIC_FILE_WRITES/SPEC.md)): `stage → rename` with `.tmp`/`.swap` suffixes — protection against zeroing out `config.json` / `settings.json` on kill -9 or power loss
+- `state.json` is written atomically via `.tmp + Rename`; a failed fetch never touches a subscription's materialized `nodes[]`
 
 Privacy:
 
 - Constitution §6.3 — telemetry and implicit collection are forbidden
-- The HWID UUID is random, not derived from a system serial; the user can regenerate it (SPEC 061)
+- The HWID UUID is random, not derived from a system serial; the user can regenerate it ([SPEC 061](../SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md))
 - Opt-outs for sending the HWID and for hashing the device model live in Settings
 
 ---
 
 # Architectural decisions
 
-## State-as-template-diff (SPEC 058)
+## State-as-template-diff ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
 `SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md` + `core/state/rule_types.go`. State stores thin references to the template plus the diff of the user's changes. A `Rule` carries a `Kind` (`preset|inline|srs`), a `Ref` (for presets), an `ID` (for user rules) and a `Body` (the kind-specific payload). For a preset, `PresetBody.Vars` maps only the vars the user changed relative to the template default.
 
 A template bump (new domains in the block list, new TLDs) reaches the user without any action on their part. The configuration-overlay pattern.
 
-## Auto-update + supervision (SPEC 052)
+## Auto-update + supervision ([SPEC 052](../SPECS/052-F-C-CONNECTIONS_REDESIGN/SPEC.md))
 
 ### Process supervision with a stability window
 
@@ -334,9 +334,9 @@ The `Monitor()` loop:
 
 ### The pre-start config rebuild
 
-`process_service.go`: before every `Start`, `RebuildConfigIfDirty()` runs — if a wizard Save raised the `CacheStale` / `ConfigStale` markers, config.json is rebuilt from state + raw cache + template. On error it is best-effort: log it and start with the old config. The SPEC 045 invariant: state.json is the source of truth, config.json is a derived view, and the rebuild detects a stale state.
+`process_service.go`: before every `Start`, `RebuildConfigIfDirty()` runs — if a wizard Save raised the `CacheStale` / `ConfigStale` markers, config.json is rebuilt from state (materialized nodes) + template. On error it is best-effort: log it and start with the old config. The [SPEC 045](../SPECS/045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md) invariant: state.json is the source of truth, config.json is a derived view, and the rebuild detects a stale state.
 
-### The per-source heartbeat (SPEC 052 phase 8)
+### The per-source heartbeat ([SPEC 052](../SPECS/052-F-C-CONNECTIONS_REDESIGN/SPEC.md) phase 8)
 
 `core/auto_update.go`. Parameters: a 1-hour heartbeat, a 15-second retry delay, a default 1-hour reload interval, and a 5-second anti-storm cooldown for event triggers.
 
@@ -352,7 +352,7 @@ The algorithm:
 
 `core/core_version.go` + `auto_update.go`:
 
-- the sing-box version is pinned through `constants.RequiredCoreVersion` (SPEC 046) — on a mismatch it is re-downloaded automatically
+- the sing-box version is pinned through `constants.RequiredCoreVersion` ([SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)) — on a mismatch it is re-downloaded automatically
 - the template ref is pinned through `constants.RequiredTemplateRef` — CI ldflags inject a specific commit's SHA, so the template is vouched for by git
 - launcher self-update — checked once at startup, with a popup for a new version (no auto-installation — the user decides)
 
@@ -372,27 +372,27 @@ A contract, not a habit.
 
 ## The parse-and-build pipeline
 
-Subscription parsing → normalization (`core/config/configtypes/`) → a three-pass outbound generator with a topological sort of the selectors (`core/config/outbound_generator.go`) → preset resolution (`core/state/`, SPEC 057/058) → an atomic write of `config.json` (SPEC 041) → `sing-box check` validation before the commit → a supervised launch (`core/process_service.go`).
+Subscription parsing → normalization (`core/config/configtypes/`) → a three-pass outbound generator with a topological sort of the selectors (`core/config/outbound_generator.go`) → preset resolution (`core/state/`, [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058) → an atomic write of `config.json` ([SPEC 041](../SPECS/041-F-C-ATOMIC_FILE_WRITES/SPEC.md)) → `sing-box check` validation before the commit → a supervised launch (`core/process_service.go`).
 
 ## Typed State Engine
 
-`core/state/`: `state.go`, `connections.go`, `rule_types.go`, `dns_options.go`, `diff.go`, `migration_v5_to_v6.go`, `legacy_migration.go`, `raw_cache.go`, `disk_v6.go`, `adapter.go`, `provider_announce.go`, `ulid.go`.
+`core/state/`: `state.go`, `sources_v7.go`, `rule_types.go`, `dns_options.go`, `diff.go`, `save.go`, `load_router.go`, `disk_v8.go`, `migration_v6_to_v7.go`, `migration_v7_to_v8.go`, `subscription_merge.go`, `provider_announce.go`, `ulid.go`.
 
-A full domain model with discriminators (`SourceType`, `RuleKind`, `DNSSource`), a chain of migrations (v2 → v3 → v4 → v5 → v6) and diffs (SPEC 058).
+A full domain model with discriminators (`SourceKind`, `RuleKind`, `DNSServerKind`/`DNSRuleKind`), a chain of migrations (v2–v4 → v5 → v6 → v7 → v8; Save writes v10) and diffs ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)).
 
-## Typed EventBus (SPEC 047)
+## Typed EventBus ([SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md))
 
 `core/events/`. A `MemoryBus` with `Subscribe(kind, handler) Cancel` and typed payloads (`StateChanged`, `ConfigBuilt`, `VpnStateChanged`). The contract: a panic in one handler does not break delivery to the others.
 
-The SRE features (auto-update on a VPN event, SPEC 052) and observability (the tab icon subscribes to `VpnStateChanged`) are decoupled from core.
+The SRE features (auto-update on a VPN event, [SPEC 052](../SPECS/052-F-C-CONNECTIONS_REDESIGN/SPEC.md)) and observability (the tab icon subscribes to `VpnStateChanged`) are decoupled from core.
 
-## Atomic file writes (SPEC 041)
+## Atomic file writes ([SPEC 041](../SPECS/041-F-C-ATOMIC_FILE_WRITES/SPEC.md))
 
 `core/config_service.go`, `internal/locale/settings.go`, `core/state/save.go`. The `stage → rename` pattern with `.tmp`/`.swap` suffixes. On macOS/Linux a POSIX rename is atomic; on Windows it goes through `MoveFileEx` (Go 1.22+).
 
 ## Power-events
 
-`internal/platform/`. A sleep/resume listener with an `IsSleeping()` contract that the tray timers, AutoLoadProxies, HTTP requests (PowerContext, ErrPlatformInterrupt) and the proxy list subscribe to. SPEC 011 fixed "launcher freeze after sleep": network requests no longer hang after a resume.
+`internal/platform/`. A sleep/resume listener with an `IsSleeping()` contract that the tray timers, AutoLoadProxies, HTTP requests (PowerContext, ErrPlatformInterrupt) and the proxy list subscribe to. [SPEC 011](../SPECS/011-B-C-launcher-freeze-after-sleep/SPEC.md) fixed "launcher freeze after sleep": network requests no longer hang after a resume.
 
 ## The bin layout as an ABI
 
@@ -401,7 +401,7 @@ The SRE features (auto-update on a VPN event, SPEC 052) and observability (the t
 - `config.json` — sing-box runtime config (derived)
 - `wizard_template.json` — the community template
 - `wizard_states/<name>.json` — named state snapshots
-- `subscriptions/<source_id>.raw` — per-source raw body cache (SPEC 052)
+- `subscriptions/<source_id>.raw` — retired raw body cache, read and deleted by the v6 → v7 migration
 - `rule-sets/*.srs` — cached SRS files
 - `logs/sing-box.log[.old]` — engine logs
 
@@ -412,16 +412,16 @@ The contract: external tools (backup scripts, MCP servers, CI) know where to loo
 # Anti-features (deliberately absent)
 
 1. An editor for sing-box config.json. The config is a derived view of state + template; editing it by hand is possible but not a first-class supported path.
-2. Subscription CRUD over the API (SPEC 038 §5). The desktop wizard covers it fully; duplicating it over HTTP is extra surface for bugs. Mobile LxBox offers full CRUD; on desktop it is trimmed deliberately.
+2. Subscription CRUD over the API ([SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §5). The desktop wizard covers it fully; duplicating it over HTTP is extra surface for bugs. Mobile LxBox offers full CRUD; on desktop it is trimmed deliberately.
 3. A log-streaming endpoint in the Debug API. There is no in-memory log ring in `debuglog`, and no streaming / SSE / WebSocket.
 4. Packet capture / pcap. sing-box works at L4, and the launcher works on L4 events.
 5. TLS fingerprinting (JA3/JA4). sing-box does not expose it.
 6. Persisting Traffic Profiler sessions across a restart. In-memory only (as in LxBox §044).
-7. Auth roles. The bearer token is all-powerful. SPEC 050: "whoever holds the token can do everything".
+7. Auth roles. The bearer token is all-powerful. [SPEC 050](../SPECS/050-F-N-DEBUG_API_STATE_MUTATIONS/SPEC.md): "whoever holds the token can do everything".
 8. Remote access to the Debug API. 127.0.0.1 only; any remote access goes explicitly through adb-forward or an ssh tunnel.
 9. Telemetry / implicit collection. Constitution §6.3.
-10. Bundling sing-box / wintun. For licence hygiene the launcher downloads both binaries itself, at a pinned version (SPEC 046).
-11. A single settings file. State is split: settings.json (language, the debug API token, theme), state.json (the wizard), config.json (the sing-box runtime), wizard_states/ (named snapshots), subscriptions/*.raw (the per-source cache), rule-sets/*.srs (the SRS cache), logs/. The split is intentional.
+10. Bundling sing-box / wintun. For licence hygiene the launcher downloads both binaries itself, at a pinned version ([SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)).
+11. A single settings file. State is split: settings.json (language, the debug API token, theme), state.json (the wizard), config.json (the sing-box runtime), wizard_states/ (named snapshots), rule-sets/*.srs (the SRS cache), logs/. The split is intentional.
 
 ---
 

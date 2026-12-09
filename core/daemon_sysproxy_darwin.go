@@ -2,6 +2,8 @@
 
 package core
 
+import "singbox-launcher/core/config"
+
 // Системный прокси в daemon-режиме (SPEC 141 §7): на macOS его ставит ядро
 // под root системно — лаунчеру делать нечего. Windows —
 // daemon_sysproxy_windows.go.
@@ -11,9 +13,10 @@ package core
 // адрес для setDaemonSystemProxy. На macOS — нет.
 const daemonLauncherSetsSystemProxy = false
 
-// daemonTailscaleLocalRoot — на macOS state_directory tailscale остаётся в
-// DataDir (долг SPEC 141 §11): переносить нечего.
-func daemonTailscaleLocalRoot() string { return "" }
+// daemonTailscaleLocalRoot — корень state_directory узлов tailscale в
+// DataDir. Под демоном путь из него не уходит: путь подставляет демон
+// (SPEC 207 §4, ядро lx.51).
+func daemonTailscaleLocalRoot() string { return config.TailscaleStateDirRoot() }
 
 // setDaemonSystemProxy — no-op: прокси ставит ядро.
 func (ac *AppController) setDaemonSystemProxy(server string) { _ = server }

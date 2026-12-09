@@ -4,10 +4,10 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-Leadaxe%2Fsingbox--launcher-blue)](https://github.com/Leadaxe/singbox-launcher)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Go Version](https://img.shields.io/badge/Go-1.25%2B-blue)](https://golang.org/)
+[![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://golang.org/)
 [![Version](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Leadaxe/singbox-launcher/releases)
 
-**Desktop platform for network routing and traffic analysis. 13 VPN protocols, configuration depth and API at enterprise level. Built on top of the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) fork (upstream sing-box + XHTTP transport + AmneziaWG 2.0) as execution engine — on every platform, including the Windows 7 32-bit legacy build. Drives its own core and, over a mutually-authenticated channel, the cores of remote machines — a router or a VPS — each with its own config.**
+**Desktop platform for network routing and traffic analysis. 18 connection protocols, configuration depth and API at enterprise level. Built on top of the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) fork (upstream sing-box + XHTTP transport + AmneziaWG 2.0) as execution engine — on every platform, including the Windows 7 32-bit legacy build. Drives its own core and, over a mutually-authenticated channel, the cores of remote machines — a router or a VPS — each with its own config.**
 
 **Repository**: [https://github.com/Leadaxe/singbox-launcher](https://github.com/Leadaxe/singbox-launcher)
 
@@ -30,19 +30,25 @@ Four layers that together define the product:
 
 ### Connectivity
 
-- **13 connection protocols** — vless, vmess, trojan, shadowsocks, hysteria2, tuic, anytls, masque, ssh, socks / socks5, naive (https / quic), wireguard / AmneziaWG, plus Amnezia `vpn://` profiles.
+- **18 connection protocols** — vless, vmess, trojan, shadowsocks, hysteria, hysteria2, tuic, anytls, trusttunnel, masque, naive (https / quic), http, socks / socks5, ssh, wireguard / AmneziaWG, OpenVPN, OpenConnect, Tailscale, plus Amnezia `vpn://` profiles.
 - **XHTTP transport** — `type=xhttp` on vless/vmess/trojan nodes is parsed, generated into `config.json`, and round-tripped back to share URIs (no longer degraded to httpupgrade). Runs on the bundled sing-box-lx core.
 - **AmneziaWG 2.0 (AWG2)** — obfuscation params on wireguard endpoints (`jc` / `jmin` / `jmax`, `s1`-`s4`, `h1`-`h4`, plus CPS packets `i1`-`i5`), parsed from both `wireguard://` and `awg://` URIs and emitted into `endpoints[]`. `h1`-`h4` accept AWG 2.0 randomization **ranges** (`lo-hi`) — the core picks a fresh in-range value on every handshake (core ≥ `1.14.0-lx.1-rc.17`). AWG endpoint MTU is auto-clamped to 1280.
-- **Amnezia import** — paste an Amnezia `vpn://…` link (the `.vpn` file content) or the raw `[Interface]/[Peer]` text of a WireGuard/AmneziaWG `.conf` straight into Sources: the launcher decodes the profile / detects the conf blocks and imports them as regular WG/AWG endpoints.
-- **Tailscale** — the launcher joins your tailnet as a node: **Add server → Tailscale** builds a `tailscale` endpoint (auth key, control URL, hostname, ephemeral, accept routes, exit node). The node runs inside the core; the Tailscale app is not needed. The auth key is one-off: it is consumed at first login, after which the node identity lives in the node's state directory under `bin/tailscale/`, named after the tag. Requires a core built with `with_tailscale` — `1.14.0-lx.31` or newer; on an older core such a node is dropped with a warning in the build report instead of failing the whole config.
-  - **Preset "Tailscale networks"** serves every Tailscale node in the config, subscription nodes included: tailnet addresses go through the node, tailnet names are resolved by the node's own MagicDNS. A node is excluded by its **Skip presets** switch.
+- **Amnezia import** — paste an Amnezia `vpn://…` link (the `.vpn` file content) or the raw `[Interface]/[Peer]` text of a WireGuard/AmneziaWG `.conf` straight into Sources: the launcher decodes the profile / detects the conf blocks and imports them as regular WG/AWG endpoints. A `.conf` with several `[Peer]` sections becomes one node that keeps every peer in file order. A peer without `PublicKey` or `Endpoint`, or with a broken key, is left out on its own, and the node keeps the other peers.
+- **Tailscale** — the launcher joins your tailnet as a node: **Add server → Tailscale** builds a `tailscale` endpoint (auth key, control URL, hostname, ephemeral, accept routes, exit node). The node runs inside the core; the Tailscale app is not needed. The auth key is one-off: it is consumed at first login, after which the node identity lives in the node's state directory: in classic mode under `bin/tailscale/`, named after the tag; in daemon mode the `lxd` daemon keeps each node in its own folder. Requires a core built with `with_tailscale` — `1.14.0-lx.31` or newer; on an older core such a node is dropped with a warning in the build report instead of failing the whole config.
+  - **Preset "Tailscale networks"** serves every Tailscale node in the config, subscription nodes included: tailnet addresses go through the node, tailnet names are resolved by the node's own MagicDNS. A node is excluded by its **Skip Tailscale presets** switch.
   - **Exit node**: a node with `exit_node` set is an ordinary exit and can be picked in a Direction. A node without it gives access to the tailnet only.
   - **NETWORKS** — the last item of the group list on the Servers tab — lists the nodes without an exit and shows their state: starting, running, sign-in needed, stopped.
   - **Network tab** of the node window: state, sign in and log out, this device, devices of the tailnet, exit node choice (**Save choice** writes it into your own node), ping of a device with the path (direct or relay).
-  - NETWORKS and the Network tab commands work with the local daemon engine (macOS) and with a connected Remote machine. On Remote, **Save choice** writes into that machine's own node and rebuilds its config; send it with **Deploy config**. The local classic engine has neither.
+  - **Taildrop and clipboard** — with **Allow Taildrop (send and receive files)** on in the node settings, the node's Network tab has a **Files** section: received files with their size and sender, **Save** to Downloads, **Delete**. A device's **…** menu has **Send file…** and **Send text…** (into that device's clipboard, or a link to open there). On the node's Settings tab, **Accept clipboard and links from my devices** and **Save received files to Downloads** control what comes in, and **Send double copy to** picks one device: copying the same text twice within a second sends it there (macOS and Windows; text from a password manager is not sent). Taildrop is off by default on every node.
+  - NETWORKS and the Network tab commands work with the local daemon engine (the macOS daemon or the 64-bit Windows service) and with a connected Remote machine. On Remote, **Save choice** writes into that machine's own node and rebuilds its config; send it with **Deploy config**. The local classic engine has neither.
+- **Add server forms** — Sources → ⋮ → **Add server** has a form for VLESS, Hysteria2, Trojan, WireGuard (AWG), Naive, MASQUE, TrustTunnel, SOCKS5, HTTP, OpenConnect (SSL VPN) and Tailscale; the same form edits an existing node of these types. A node can also be pasted as sing-box or Xray JSON on the node's JSON tab. Comments (`//`, `#`, `/* */`) in JSON pasted on the JSON tab or into the **Origin** field stay in the node's origin as typed; **Regen** reads past them. A WireGuard node in Xray JSON whose `dialerProxy` points to a `freedom` outbound with `noises` gets AmneziaWG fields: `hex` noise becomes `i1`–`i5`, `rand` noise becomes `jc` / `jmin` / `jmax`. Delays, `str` and `base64` noise have no AmneziaWG equivalent; they are left out, and the node carries a warning.
+- **OpenConnect** — FortiGate, Cisco AnyConnect, GlobalProtect, F5, Pulse and Juniper gateways. In daemon mode and on remote machines a gateway's code request opens a dialog with the gateway's own fields (**Not now**, **Request a new code**), and FortiGate browser (SAML) sign-in works through a link. A certificate error is named in the node row; the node's **Network** tab shows the certificate and offers **Trust intermediate certificate**, **Trust root certificate**, **Pin server certificate** or **Skip verification**. **Fetch from server** under the pinned fingerprint takes the server's certificate.
+- **TrustTunnel links** — a `tt://` link from AdGuard TrustTunnel becomes a node, and **Copy link** gives it back; a TrustTunnel subscription URL is read like any other subscription.
+- **Tunnel ingress protection** — connections that the server of a WireGuard, AWG, OpenVPN or OpenConnect node opens towards you are rejected by the **Tunnel ingress** preset (on by default). The node's Settings tab lets in only what you allow: **Allow access to this device**, **Expose local network**, **Allow as gateway**. **Only its own networks** on the same tab sends into the tunnel only the networks it announces (WireGuard allowed IPs, routes pushed by the OpenVPN or OpenConnect server); the **Tunnel routes** preset does this.
+- **Get free WARP servers** — on an empty Sources list the Configurator offers a button that registers Cloudflare WARP accounts, checks candidate endpoints with a temporary core and puts the first working AmneziaWG and MASQUE nodes into a new `WARP` folder shown as an auto-select group. WARP nodes are built without `reserved` (the account's `client_id`): on some networks DPI recognises WARP by it and cuts the tunnel, so there is no "Bind to this device (reserved)" checkbox. A WARP node made before 2.4.5 keeps its `reserved` until you create it again with **Get WARP**; `reserved` in links and configs from elsewhere is kept as given.
 - **Multiple sources per profile** — subscription URLs and direct links (`vless://`, `vmess://`, …) can be mixed in a single configuration.
 - **Subscription provider compatibility** — first-class support for HWID-binding panels (Marzban, Marzneshin, Remnawave, NashVPN, V2Board / Xboard) via the canonical XTLS subscription-header protocol (`X-Hwid`, `X-Hwid-Limit`, `Announce`, `Subscription-Userinfo`).
-- **Per-source raw cache** — last working subscription body preserved on fetch failure (no broken config when provider is down).
+- **Nodes survive a failed fetch** — a subscription's nodes are stored in the state. A failed fetch, or a body where records fail and none parses, leaves them as they were, so the config still builds while the provider is down.
 - **TUN inbound** — system-wide VPN driver on Windows / macOS / Linux with `auto-route`, `auto-redirect`, and `find_process` enabled by default.
 
 ### Core engines and remote machines
@@ -50,23 +56,33 @@ Four layers that together define the product:
 - **Two core engines behind one seam.** *Classic* (default, all platforms) spawns and supervises `sing-box run` and talks to it over the Clash API. *Daemon* (macOS; Windows 10/11 x64 and arm64) drives the core inside a long-lived system service (`sing-box lxd`) over gRPC + admin REST — the same in-process model the Android line uses. UI, tray, shortcuts and the Debug API all go through the active engine, so nothing above the seam knows which one is running.
 - **Daemon mode benefits** — sudo once (the launcher prepares the install command for **your own** Terminal and never runs anything privileged itself), the VPN keeps running after you quit the launcher (opt-out toggle), config changes swap the core in place with subprocess validation and auto-rollback to the last working config, plus richer observability: live status, connections, core logs and a **balancer pool** view over gRPC.
 - **Remote machines** — pair a router / VPS / another Mac over mTLS with a one-time invite (`address#fingerprint#code`). Each machine gets its own registry entry (name, platform, architecture, address), its own wizard profile and built `config.json`, and its own Start / Stop / Deploy — a config built for the router can no longer be deployed to the VPS.
-- **Deploy delivers resources, not just JSON** — rule-sets and subscription bodies the machine's config references are shipped into its resource store alongside the config.
+- **Deploy delivers resources, not just JSON** — local rule-sets the machine's config references are shipped into its resource store alongside the config.
 - **Host telemetry window** — per-machine CPU / memory / storage / network tables answering "why is the router slow" independently of the core's own traffic view.
 
 ### Routing & rules
 
-- **Preset bundles** — community-maintained rule packs with typed variables, local SRS rule-sets, and conditional fragments (`if` / `if_or`). Toggle as checkboxes.
-- **User rules** — five typed kinds: IP / CIDR, domain (suffix / keyword / regex), process (name or path regex), SRS URL, raw JSON.
+- **Preset bundles** — community-maintained rule packs with typed variables, local SRS rule-sets, and conditional fragments (`if` / `if_or`). Toggle as checkboxes. The window of a preset that works per node (**Tunnel ingress**, **Tunnel routes**, **Tailscale networks**) starts with **Applies to nodes**: one node per line, followed by the node switches this preset reads that are on, for example **Allow access to this device** for Tunnel ingress.
+- **User rules from conditions** — a rule is a stack of conditions joined by AND: **+ Condition** adds Destination / Rule sets, Port, Source, Source port, Process, Protocol, Network, Inbound or Wi-Fi, and the fields inside one condition mean "any of". **Rule group** nests a group with **all of** / **any of** and **Not**. A rule with a key the form does not know opens on the JSON tab. The Wi-Fi condition works on Windows and Linux.
+- **DNS options of a rule** — the rule window's **DNS** tab: **Answer** sends the rule's DNS queries to a **Dedicated server** or answers them with a **Fixed IP** (one address per line, hosts-style); **Force IPv4 (drop AAAA)** answers AAAA queries empty; **Block HTTPS/SVCB records (no ECH)** keeps the site name of the rule's domains visible to domain rules. The options apply to the rule's domains on any port and protocol.
+- **A server as a rule target** — a rule, a preset rule and a DNS server can go through a Direction or through one server from the root of Sources (a single server, a Tailscale node, a hop chain or an auto group), listed in the **Servers** section of the target list. Nodes of subscriptions and folders are not offered: their tags change on update.
+- **A rule whose target is gone is left out** — a rule that points at a Direction or a server missing from the config (deleted, switched off, renamed) is not written into the config, and the **Final** tab of the Configurator lists it with the missing target; its traffic follows the remaining rules and the default route. A rule aimed at a group that came out empty goes to the default route instead. A default route aimed at a missing target goes to vpn-1. A DNS server whose detour points at a target missing from the config is left out and listed on **Final**.
+- **Detour picker** — the **Detour server (chain)** field on the Settings tab of a server, subscription, folder or auto group opens a tree: **(none — direct)** on top, then the **Directions**, **Replace groups** and **Nodes** branches; the branch with the current choice opens by itself. **Replace groups** lists the groups of other folded subscriptions and folders; a group whose own nodes connect through this entry is marked ⚠ **leads back here** and cannot be picked. A chosen target that is not in the config stays in the list with ⚠ **(missing)**.
+- **An unavailable hop is removed, not the nodes** — when the detour target is not in the built config (the Direction is switched off; the node was deleted, renamed or left its subscription), the build removes the hop: the nodes stay in the config and connect directly, and the source row on **Sources** shows ⚠ with the target and the nodes. A detour onto the node itself and a loop of detours leave those nodes out; a hop chain with a missing position is left out whole.
+- **Deleting a Direction** — Del on the Directions tab lists what refers to the Direction; **Switch to** (vpn-1 by default) moves its rules, the default route and DNS servers to the chosen target.
 - **17+ matchers** — domain, IP CIDR, ports, network, protocol, process, package name, GeoSite / GeoIP via SRS, composite rules with `invert`.
 - **Per-rule outbound chains** through selectors (urltest / failover).
-- **Hop chains** — a route through several hops in a row (`you → hop 1 → hop 2 → the site`), added from the ⋮ menu on *Sources* as a third source kind next to a subscription and a single server. A position may be a node, a subscription group or a Direction, so switching a group changes the path without a restart. The chain then behaves like any other server: Directions pick it up and an auto-select group measures the whole multi-hop route. The **Info** window probes it layer by layer, so the `(+N)` delta names the hop that costs the latency. Needs a core built with `with_lx_chain`; on an older one the chain simply does not appear and the launcher says which core you have.
+- **Hop chains** — a route through several hops in a row (`you → hop 1 → hop 2 → the site`), added from the ⋮ menu on *Sources* as a third source kind next to a subscription and a single server. A position may be a node, a subscription group or a Direction, so switching a group changes the path without a restart. The chain then behaves like any other server: Directions pick it up and an auto-select group measures the whole multi-hop route. The **Info** window probes it layer by layer, so the `(+N)` delta names the hop that costs the latency. Needs a core built with `with_lx_chain`; on an older one the chain simply does not appear and the launcher says which core you have. A chain the build leaves out shows a banner on the **Local** tab: ⚠ **Hop chain "X" is not built**, the reason, and **Open chain**, which opens its editor; **Hide until the config changes** hides the banner. Three chains are named, the rest are counted in one line.
 - **Directions** — a named routing target with its own node filter and an optional auto-select twin. A rule points at the Direction, not at a node tag: provider tags are regenerated on every subscription update, so a node-targeted rule breaks the moment the provider renames it.
 - **Fold a subscription into a group** — one checkbox instead of the old four flags: a fifty-node subscription arrives as one entry (selector, auto-select, or a selector with an auto-select default).
-- **SRS auto-download** — missing-file `⚠` badge on Wizard open; engine never tries to fetch SRS over a not-yet-up VPN.
+- **Auto-select modes** — an auto-select group runs in one of four modes: **fastest node**, **load balance pool**, **hold until failure** (stays on a node until it stops answering) and **priority failover** (the first answering node of the list, back to the higher ones once they recover). In daemon mode and on a remote machine, the **Node info…** window (right-click the group in the server list) of a **load balance pool** group has a **Live balancer pool (gRPC)** section: while the core heals the pool, a line shows shifted keys, address problems and a freeze with its time left; under a node, **quarantine** and its connection and failure counts. ↻ re-reads the pool.
+- **Add auto group** — Sources → ⋮ → **Add auto group** builds a group from links to existing nodes, folders, subscriptions and Directions instead of copies; the order of members is the priority in **priority failover**. The group window has a **Settings** tab (name and auto-select options) and a **Members · N** tab; a new empty group opens on Members. A folder or subscription member can take only the nodes that match a name filter: [the same filter in an auto group](docs/DIRECTION_FILTERS.md#the-same-filter-in-an-auto-group).
+- **Rule-sets update themselves** — `.srs` and `.json` rule-sets are refreshed by the hourly loop that updates subscriptions: a file older than its interval (168 hours by default) is downloaded again and the running core picks it up without a restart. The **Rule-sets** section of the Settings tab sets **Rule-set mode** (Local: the launcher downloads; Remote: the core downloads), the update interval and the download route; the **Rule-set updates** block of a rule overrides them. A missing file is downloaded before the core starts; if that fails, the rule is left out and the core still starts.
+- **Rule sets from a file** — the **Rule sets** list of a rule takes `.srs` and `.json` links and files from your disk (**Add file…** or a pasted path). The launcher keeps a copy of the file, so the core and remote machines read the copy; **⬇ upd** on the rule row re-reads it.
 
 ### DNS
 
-- **DNS servers set up with a form, not raw JSON** — one form per kind that people actually use (UDP, TCP, DoT, DoH and a group), with the fields that kind needs and nothing else. The channel a query travels through is picked from the list of Directions. Raw JSON stays on its own tab for the types without a form (hosts, fakeip, dhcp, quic/h3).
+- **DNS servers set up with a form, not raw JSON** — one form per kind that people actually use (UDP, TCP, DoT, DoH, DoQ, DoH3 and a group), with the fields that kind needs and nothing else. The channel a query travels through is picked from the list of Directions. Raw JSON stays on its own tab for the types without a form (hosts, fakeip, dhcp).
+- **Template DNS servers are yours to delete** — the template's servers are added to your list once; **Del** removes one for good, **Add from template** brings back a deleted one or adds a copy of an existing one, **Add all defaults** returns all deleted ones. A server that something still uses cannot be deleted; its tooltip says what uses it.
 - **DNS groups** — several resolvers behind one name: the group queries its members and takes the fastest answer, so one dead resolver no longer stalls name resolution.
 - **Per-domain DNS rules** routing specific names to specific servers.
 - **Resolve strategy**: `prefer_ipv4` / `prefer_ipv6` / `ipv4_only` / `ipv6_only`.
@@ -77,6 +93,12 @@ Four layers that together define the product:
 - **Issue classification** — `⚠ DnsTimeout` / `⚠ TcpRstEarly` surfacing concrete diagnostic signals.
 - **Pre-session backfill** — last 60 seconds of matching events copied into a fresh recording session.
 - **Three-stream Log Viewer** — Internal launcher logs / Core sing-box log file / Clash API client log, with level filter and log-rotation safety.
+- **Diagnostics window** — one per core (Local tab and each remote machine): **URL check** by the routing rules with the core's stage tree (daemon mode or a remote machine), and **STUN [UDP]** from this computer, through a chosen node or by the routing rules.
+- **Node and group diagnostics** — the **Diagnostics** tab of a node or group window runs the URL check and STUN [UDP] through that node or group; for a group the URL check shows which member the request went through.
+- **Network Quality** — a Diagnostics tab that loads the link down and up for up to 20 s by the routing rules or through a node or group, and shows download/upload speed, RPM under load and idle latency. Needs daemon mode or a remote machine.
+- **Diagnostics history** — the last 20 runs of URL check, STUN [UDP] and Network Quality per core in the **History** block; a row opens the saved result without a new request. Kept until the launcher quits.
+- **Rule match counts** — the Traffic profiler's **By rule** tab lists every route and DNS rule of the running core with its matches and traffic, plus the final of each list; **Show never matched** adds the rules that never fired. Clicking a route rule opens Live filtered by it. Needs daemon mode or a remote machine.
+- **Core runtime window** — the **⇄** button above the server list: the core's Directions, **Nodes** with every node's delay as the core measures it, Endpoints, and **Effective config** — the config as the core runs it. In the server list a delay measured by the core is shown muted with `~` until the launcher pings the node itself.
 - **IP-check tools** — STUN (UDP) and HTTPS providers (2ip.ru and others) for external IP verification.
 
 ### Reliability
@@ -98,7 +120,7 @@ Four layers that together define the product:
 ### Power tools
 
 - **Debug API** — local HTTP API (~30 local endpoints plus the `/remote/*` and `/daemon/*` groups; bearer-auth, off by default) for state read/write, action triggers, traffic capture control. See [Headless control plane](#headless-control-plane--debug-api).
-- **Configurator** — 7-tab visual editor (Target / Sources / Directions / Rules / DNS / Settings / Files) with schema validation, named state snapshots, atomic save. The **Target** tab decides which machine the config is built for — this one, or a paired remote machine with its own OS/architecture and optional gateway role.
+- **Configurator** — visual editor with the tabs Sources / Directions / Rules / DNS / Settings / Final, schema validation, named state snapshots and atomic save. The Configurator of a paired remote machine starts with a **Target** tab: the machine's OS, architecture and gateway mode.
 - **LX Backup** — carry settings between the desktop launcher and LxBox on your phone: *Settings → Backup* exports subscriptions, servers, rules, DNS and portable variables into one file and imports one back. Anything the other side has no place for travels along untouched, so a backup that passed through the phone does not come back impoverished.
 - **Snapshot for support** — `GET /debug/snapshot` or **Copy snapshot** button packages template + state + cache + config into a single JSON for bug reports.
 - **Verbose toggle** — `🔬 dbg` button in Traffic Profiler flips sing-box `log_level=debug` with atomic rebuild and revert.
@@ -106,7 +128,7 @@ Four layers that together define the product:
 ### Distribution
 
 - **Cross-platform** — Windows 10/11 (fully tested), Windows 7 via legacy build, macOS: Intel from 10.13, Apple Silicon from 13 (naive needs macOS 13+), Linux (build from source).
-- **English and Russian UI** — the English text at the call site *is* the translation key (SPEC 111), so English lives in the code and `bin/locale/ru.json` carries the Russian catalogue.
+- **English and Russian UI** — the English text at the call site *is* the translation key ([SPEC 111](SPECS/111-F-N-L10N_NATURAL_KEYS/SPEC.md)), so English lives in the code and `bin/locale/ru.json` carries the Russian catalogue.
 - **Self-update** — pinned sing-box version auto-downloaded on mismatch; launcher self-update check at startup with notification (no silent installation).
 
 ## Quick start
@@ -114,7 +136,7 @@ Four layers that together define the product:
 1. Download from [GitHub Releases](https://github.com/Leadaxe/singbox-launcher/releases) and install (see [Installation](#installation)).
 2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork (XHTTP + AmneziaWG 2.0) from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked).
 3. Click **⚙️ Configurator** → paste your subscription URL on the **Sources** tab → look through Directions / Rules / DNS / Settings / Final → **Save**. Which rule presets to tick: [what each preset does](#declarative-routing-with-preset-bundles).
-4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via the **Traffic Profiler** button in Diagnostics.
+4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via the **Traffic profiler** button under Start/Stop.
 
 ### Command-line flags
 
@@ -132,7 +154,9 @@ Useful for OS-level autostart (`LaunchAgents` / `Task Scheduler` / `systemd --us
 
 ![Server switching across subscriptions](docs/screenshots/02-server-switching.png)
 
-Add multiple subscription sources, each with its own update schedule and per-source raw cache. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined in your ParserConfig and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window.
+Add multiple subscription sources, each with its own update schedule; the nodes of each source are stored in the state. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined in your ParserConfig and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window. Each group keeps its last delays (the launcher's own ping and the core's) for every node until the launcher quits, so switching to another group and back does not reset them to **Ping**. A node in two Directions with different check URLs keeps a separate figure in each.
+
+On the Configurator's **Sources** tab the rows of servers, auto groups, folders and folded subscriptions have a second line: a server shows its protocol, transport and security; an auto group shows its mode, the member count and the first four members; a folder says it is a folder; a folded folder or subscription names the groups it is folded into.
 
 Per-source `SubscriptionMeta` surfaces upstream state — profile title, support URL, traffic usage (`UploadBytes` / `DownloadBytes` / `TotalBytes`), expiration date, last-fetch status, and provider announcements (`📢` on success-with-announce, `⚠` on error-with-announce — actionable URL in the UI).
 
@@ -145,13 +169,14 @@ Per-source `SubscriptionMeta` surfaces upstream state — profile title, support
 Two-level rule model:
 
 - **Preset bundles** (community-maintained template) — self-contained rule packs with typed variables (`enum`, `dns_server`, `outbound` with whitelists), local SRS rule-sets, conditional fragments (`if` / `if_or`), and DNS-server definitions. Toggle as checkboxes. Includes ready-made bundles like `ru-direct` (Russian traffic → direct), `ads-all` (ad-block via SRS), Telegram routing, BitTorrent splitting, and more.
-- **User rules** — your own rules with 5 typed kinds: IP/CIDR, domains (suffix/keyword/regex), processes (name or path regex), SRS URLs, raw JSON.
+- **User rules** — your own rules built from conditions (domains, IP/CIDR, rule sets, ports, source, process, protocol, network, inbound, Wi-Fi), with nested groups and raw JSON for the rest.
 
 **What each preset does.** Configurator → **Rules** → **📚 Add from library** adds a copy of a preset to your list; each rule has a checkbox and its own **Direction:**. Rules are checked top to bottom, and traffic that matches none goes to **Default direction:** at the bottom of the tab (`proxy-out` — the VPN — by default). Preset names, settings and hints come from the template and are in English in both UI languages.
 
 | Preset | New profile | What it does (default direction) |
 | --- | --- | --- |
 | Traffic Processing | on | Detects protocol and domain, sends DNS into the tunnel; always first. Without it domain rules do not fire |
+| Block HTTPS/SVCB records | off | Answers HTTPS/SVCB DNS queries empty for every domain, so Chrome does not use ECH and domain rules see the site name. The rule window has the same option for the rule's own domains |
 | Tailscale networks, Tunnel ingress, Tunnel routes | on | Matter only with Tailscale or client-tunnel nodes (WireGuard, AWG, OpenVPN, OpenConnect) |
 | Private IPs · Local/LAN domains | on | LAN addresses and `.local`/`.lan` names → `direct-out` |
 | Block Ads (ads-all, soft) | on | Ad domains → `reject` |
@@ -167,7 +192,7 @@ Two-level rule model:
 
 The three Russian presets bring the `ru VPN 🇷🇺` group (nodes with 🇷🇺 in the name) and keep such nodes out of `proxy-out` / `auto-proxy-out`, so traffic meant for the VPN does not exit in Russia.
 
-**Games.** Online games often connect by IP and to their own ports, so a domain rule alone (**Games**) misses part of the traffic. To keep a game off the VPN reliably, add a rule by program: **➕ Add Rule** → **Processes** → pick the game's process, or tick **Match by path** and give the game folder (`*\Steam\*`, `*/steam/*`) — every program inside it matches — then set its **Direction** to `direct-out`. **Gaming ports** covers popular ports on top of that.
+**Games.** Online games often connect by IP and to their own ports, so a domain rule alone (**Games**) misses part of the traffic. To keep a game off the VPN reliably, add a rule by program: **➕ Add Rule** → **+ Condition** → **Process** → the game's process in **Name**, or the game folder in **Path regex** (`.*steam.*`) — every program inside it matches — then set its **Direction** to `direct-out`. **Gaming ports** covers popular ports on top of that.
 
 Matchers cover the full sing-box surface: domain (4 variants), IP CIDR, ports, network, protocol, process, package name, GeoSite / GeoIP via SRS, composite rules with `invert`, per-rule outbound chains through selectors (urltest / failover).
 
@@ -184,6 +209,14 @@ Per-DNS-server enable/disable, multiple transports (UDP / DoH / local), strategy
 ![TUN settings and diagnostics tools](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
 TUN inbound (system VPN driver), MTU, stack selection (system / gvisor), TLS root certificate store, URLTest target and interval, custom proxy-in inbound — all in the wizard, no JSON editing required.
+
+The Configurator's Settings tab is split into sections: TUN, Local proxy, Network, TLS Fragmentation, Sniff guard, QUIC, WireGuard, Auto Proxy, General, Rule-sets, Clash API, DNS. Options that do not exist in plain sing-box:
+
+- **TUN auto redirect (Linux)** — TCP enters the core through nftables/iptables rules instead of the `system` stack's local forwarder, so a host firewall such as firewalld does not block the VPN. On by default on this computer, off for remote machines.
+- **Tunnel MTU alignment** (Network) — Clamp (default), Fill or Off.
+- **Sniff guard** — **TLS method** and **QUIC method** keep a relay or router that reads the server name from the first handshake packet from redirecting a node; **Only nodes with a masked SNI** and **Remember relays across restarts** narrow it. Needs core `1.14.4-lx.34` or newer.
+- **MASQUE idle timeout** (QUIC) — closes an idle MASQUE tunnel and reopens it on demand; off by default.
+- **WireGuard** — **Datagrams per read**, **Connected socket** and **Send buffers by MTU (diagnostics)** for WireGuard and AmneziaWG tunnels without a detour; they take effect on Linux, routers included.
 
 Power tools on the right:
 
@@ -214,7 +247,7 @@ Issue classification surfaces concrete problems: `DnsTimeout` (DNS resolver did 
 The tray icon stays visible after the main window is closed and provides:
 
 - **Start / Stop** sing-box.
-- **Proxy switcher** — when Clash API is on, the active group's proxies appear as a submenu with current selection marked. Switching from the tray triggers the same path as switching from the server list.
+- **Proxy switcher** — when Clash API is on, the active group's proxies appear as a submenu with current selection marked. Switching from the tray triggers the same path as switching from the server list. On a large group the submenu shows the active node and the first 50 others, then **N more — in the Servers window…**, which opens the server list.
 - **Show main window** / **Exit**.
 
 Combined with `-tray` CLI flag, this is the headless-style operating mode: launcher starts hidden, you control everything from the tray, the main window opens only when you need to configure.
@@ -250,15 +283,15 @@ Toggle in **Settings → Debug API (localhost)**. The same `snapshot.Build()` po
 
 - **Process supervision** — 3 restart attempts, 180-second stability window resets the counter, graceful shutdown with 2-second deadline. UI shows `[restart 2/3]` during recovery. Same pattern as `systemd RestartSec` + `StartLimitBurst`.
 - **Per-source heartbeat** (every hour) — refreshes only stale subscriptions, 15-second retry on failure, immediate retry on VPN-event with 5-second anti-storm cooldown.
-- **Atomic writes** — `stage → rename` for config, state, settings, and per-source raw cache. Kill -9 or power loss never leaves a half-written file. A failed fetch never overwrites the last working cached subscription body.
+- **Atomic writes** — `stage → rename` for config, state and settings. Kill -9 or power loss never leaves a half-written file. A failed fetch leaves the stored nodes of the subscription as they were.
 - **Power-event aware** — sleep/resume listener; no HTTP request hangs after wake.
-- **Self-update** — pinned sing-box version auto-downloaded on mismatch (SPEC 046); launcher self-update checks once at startup with a popup notification.
+- **Self-update** — pinned sing-box version auto-downloaded on mismatch ([SPEC 046](SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)); launcher self-update checks once at startup with a popup notification.
 
 ## Subscription provider compatibility
 
 Verified to work with the canonical subscription-header protocol used by these panels:
 
-| Panel | Subscription URL format | HWID-binding (SPEC 061) |
+| Panel | Subscription URL format | HWID-binding ([SPEC 061](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) |
 | --- | --- | --- |
 | **Marzban** | `https://panel.example.com/sub/<token>` | yes — `X-Hwid` + `X-Hwid-Limit` |
 | **Marzneshin** | `https://panel.example.com/sub/<token>` | yes |
@@ -434,9 +467,10 @@ To run GUI tests locally, set `TEST_PACKAGE` manually inside the script or invok
 
 ## Documentation
 
+- **[docs/README.md](docs/README.md)** — index of every document in `docs/`.
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — full project architecture map.
 - **[SPECS/CONSTITUTION.md](SPECS/CONSTITUTION.md)** — architectural invariants.
-- **[SPECS/](SPECS/)** — 90+ feature specs (HWID protocol, traffic profiler, debug API, preset bundles, state-as-template-diff, atomic writes, typed event bus, daemon core engine, remote machines, …).
+- **[SPECS/](SPECS/)** — 200+ feature and task specs (HWID protocol, traffic profiler, debug API, preset bundles, state-as-template-diff, atomic writes, typed event bus, daemon core engine, remote machines, …).
 - **[docs/API.md](docs/API.md)** — Debug API reference with a curl cookbook.
 - **[docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md)** — daemon core engine, pairing, and remote-machine management.
 - **[docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md)** — what runs with higher rights and by which rules; how to report a vulnerability — [SECURITY.md](SECURITY.md).

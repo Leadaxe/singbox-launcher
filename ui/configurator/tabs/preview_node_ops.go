@@ -450,7 +450,7 @@ func (o *previewNodeOps) applyDelete(rawTag string) {
 	}
 	// SPEC 122 норма 1: каталог состояния узла tailnet уходит вместе с узлом.
 	// До выреза из состава — после него тег узла взять уже неоткуда.
-	wizardbusiness.RemoveTailscaleStateDirForNode(src, &src.Nodes[found])
+	wizardbusiness.RemoveTailscaleStateDirForNode(m.MachineID, src, &src.Nodes[found])
 	src.Nodes = append(src.Nodes[:found], src.Nodes[found+1:]...)
 	// Тег "" целью переписи означает «цели больше нет»: реестр W2 гасит
 	// ссылку, а не уводит её на чужой узел.

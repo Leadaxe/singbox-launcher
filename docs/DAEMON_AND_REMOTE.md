@@ -2,7 +2,7 @@
 
 **🌐 Language**: English | [Русский](DAEMON_AND_REMOTE.ru.md)
 
-> Status: current for SPEC 096 (daemon core engine), 097 (remote config target),
+> Status: current for [SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md) (daemon core engine), 097 (remote config target),
 > 098 (Local/Remote tabs, one profile per machine), 099 (machine traffic profiler),
 > 100 (remote/daemon coverage in the Debug API), 136 (the service runs a root-owned
 > copy of the core), 137 (the classic TUN start runs the same copy), 161 (the Service
@@ -27,7 +27,7 @@ through the active engine (`CoreBackend`).
 
 | | **Classic** | **Daemon (lxd)** |
 |---|---|---|
-| Platforms | Windows, macOS, Linux | **macOS only** (Windows x64/arm64 — SPEC 141, with core v1.14.2-lx.2) |
+| Platforms | Windows, macOS, Linux | **macOS only** (Windows x64/arm64 — [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md), with core v1.14.2-lx.2) |
 | Default | yes | no, opt-in |
 | How the core lives | child process `sing-box run` | inside the long-lived system service `sing-box lxd` |
 | Control plane | Clash HTTP API | gRPC (`daemon.StartedService`) + admin REST |
@@ -40,7 +40,7 @@ Implementation: `LegacyBackend` — the classic spawn; `DaemonBackend` — lxd. 
 group operations are abstracted behind the `ProxyTransport` seam (Clash HTTP for
 classic, gRPC for daemon), so the server list is identical in both modes.
 
-Build tags (SPEC 141). The engine code — `DaemonBackend` with its DNS, traffic
+Build tags ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)). The engine code — `DaemonBackend` with its DNS, traffic
 and tailscale streams, the chain probe, the service classifier and its version
 gate, the classic privileged-start gate verdicts, pairing, config preparation,
 command assembly, the Debug API wiring — is shared by the *daemon platforms*:
@@ -64,7 +64,7 @@ status line reflects this). The engine can only be switched while the VPN is
 stopped.
 
 The **REMOTE** tab of the same window is the older remote Clash API override
-(SPEC 064) — a separate thing from daemon mode.
+([SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)) — a separate thing from daemon mode.
 
 ---
 
@@ -95,7 +95,7 @@ forces mTLS on, and prints a **one-time invite** at the end.
 
 After that, starting/stopping the VPN and applying configs need no password.
 
-### 2.1 The service runs a root-owned copy of the core (SPEC 136)
+### 2.1 The service runs a root-owned copy of the core ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md))
 
 launchd starts the service as root. Earlier cores wrote into
 `/Library/LaunchDaemons/com.leadaxe.sing-box-lxd.plist` the path of whatever binary
@@ -134,13 +134,13 @@ An unsafe service is warned about loudly but not blocked: the VPN keeps working 
 you run the command. `<launcher-core> lxd --service=status` (no sudo needed) prints
 the same check from the core's side, comparing the copy with the binary that runs it:
 exit 0 — ok, 2 — mismatch or unsafe, 3 — not installed, 4 — copy only (a copy without
-the service, SPEC 137), 5 — not running (loaded state at launchd), 1 — error. The install
+the service, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)), 5 — not running (loaded state at launchd), 1 — error. The install
 command may take up to ~20 s: the core waits up to 10 s for the old service to unload
 and retries `bootstrap`. The copy lives outside the
 launcher's data folder, so **Remove all data…** leaves the service in place and offers
 its uninstall command through the copy.
 
-### 2.2 The classic TUN start runs the same copy (SPEC 137)
+### 2.2 The classic TUN start runs the same copy ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md))
 
 In the classic engine on macOS a config with TUN starts the core as root through the
 system password prompt (once per launcher session). Root runs only the root-owned
@@ -188,7 +188,7 @@ After a core download the log gets a WARN with both sha256 values, and the next 
 start shows the dialog. With a copy and no service, `<launcher-core> lxd --service=status`
 exits with 4 (copy only).
 
-### 2.3 The Service view of this computer (SPEC 161)
+### 2.3 The Service view of this computer ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
 
 Servers → ⚙ → **LOCAL**, Daemon engine: under the engine radio and **Stop VPN when
 quitting** (both stay where they were) sits the same Service window a remote machine
@@ -214,6 +214,16 @@ and **Install or update service** puts it into the protected copy (§2.1); Roll 
 not offered (the same install restores it), Remove leads to the Uninstall tab. On
 Windows the steps that change the service run through "Run as administrator"; the
 others are copy-only.
+
+On macOS a service whose core is `1.14.8-lx.52` or newer updates itself: the Core
+tab shows **Update**, the daemon downloads the new core and restarts the service, and
+progress and the log are in the Daemon command row. A service with an older core, or
+one installed without the update command, gets **Update** after one more **Install or
+update service** with a core of `1.14.8-lx.52` or newer. When the daemon's core is
+older than the launcher needs, ⚙ next to the core status on the dashboard gets a
+yellow dot. After **Update** the service's core can be newer than the launcher's own
+core; a manual reinstall from Terminal with the launcher's core then puts the older
+core back, so download the new core on the dashboard's Core tab first.
 
 ---
 
@@ -260,6 +270,12 @@ the same row carries **Configure** (the wizard rooted on its profile), Start/Sto
 VPN clients blink during the restart), **Deploy**, edit, remove, and a **More**
 block (traffic profiler, host telemetry, resources, diagnostics).
 
+Each machine's Configurator is a window of its own and stays open next to the
+local one. The window title names the target — `Config Wizard — This computer` or
+`Config Wizard — <machine>` — and **Configure** on a machine whose window is
+already open brings that window forward. The traffic profiler title names its
+target the same way: `Traffic Profiler — <machine>`, also while recording.
+
 The machine's node list heals itself. Right after Start the daemon already
 reports "started", but the core inside is still coming up and returns no groups
 yet — so groups are polled in the background with retries, and the auto-refresh
@@ -267,7 +283,7 @@ tick re-reads them whenever the group selection is empty. An empty list right
 after Stop/Start is a transient state measured in seconds, not a reason to
 Disconnect/Connect.
 
-**⚙ — the machine's Service window (SPEC 161).** Next to ⓘ (what the daemon says
+**⚙ — the machine's Service window ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** Next to ⓘ (what the daemon says
 about itself) sits ⚙, which opens the machine's Service window (§4.6); before Connect
 it sits left of Connect, without a dot — the window works from the cached passport.
 When there is something to fix, ⚙ carries a dot and a warning line appears under the
@@ -324,12 +340,12 @@ bin/
 │           ├── state.json          — its wizard state
 │           ├── config.json         — its built config
 │           ├── srs/*.srs           — its rule-sets
-│           └── subscriptions/*.raw — its subscription bodies
-├── subscriptions/<id>.raw          — local subscription raw cache
+│           └── subscriptions/*.raw — retired body cache, read only by the v6 → v7 migration
+├── subscriptions/<id>.raw          — retired body cache, read only by the v6 → v7 migration
 └── rule-sets/*.srs                 — local SRS
 ```
 
-Before SPEC 098 there was a single profile for all machines
+Before [SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md) there was a single profile for all machines
 (`wizard_states/remote/state.json` and `bin/remote-config.json`): configuring a
 second machine silently overwrote the first. Existing installs migrate
 automatically when **exactly one** machine is paired; with several, the old files
@@ -338,8 +354,8 @@ are left untouched and a warning is logged, because ownership cannot be determin
 ### 4.4 Deploy
 
 Deploy ships more than JSON. Before sending, the resources the config references are
-collected — local rule-sets (`route.rule_set` entries of `type: local`) and
-subscription bodies — and travel into the machine's resource store together with the
+collected — local rule-sets (`route.rule_set` entries of `type: local` whose path
+points into `/resources/`) — and travel into the machine's resource store together with the
 config (`services.CollectDeployResources`).
 
 The config is adapted for the daemon before it is sent: relative paths the core
@@ -352,7 +368,7 @@ Delivery is the admin REST call `POST /admin/apply`: the daemon validates the co
 back to the last working config if the new one fails to start. Start/Stop go through
 `/admin`.
 
-**An older core on the machine (SPEC 161).** If the machine's core is provably older
+**An older core on the machine ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** If the machine's core is provably older
 than the one this launcher builds configs for (`constants.RequiredCoreVersion`), Deploy
 asks first: the old core may reject the config, and then it rolls back to the last
 working one. The dialog offers **How to update** (the Service window on the Core tab),
@@ -363,7 +379,7 @@ an upstream core) gives no warning.
 
 The whole "resources strictly before the config" chain is one function,
 `services.RemoteRegistry.Deploy`: both the Deploy button and the Debug API
-(SPEC 100) call it, so "deploying via the API works differently from the button"
+([SPEC 100](../SPECS/100-F-C-REMOTE_API_COVERAGE/SPEC.md)) call it, so "deploying via the API works differently from the button"
 is impossible by construction.
 
 ### 4.5 Observing a machine
@@ -373,7 +389,7 @@ is impossible by construction.
 | Proxy list | gRPC (`ProxyTransport`) | groups, node selection, latencies, balancer pool |
 | Traffic profiler | gRPC streams (`SubscribeConnections`, `SubscribeDNSQueries`, `SubscribeStatus`) | connections and domains of the machine's **core**; a per-client breakdown instead of a per-process one |
 | Host telemetry | admin REST | CPU, memory, storage, network of the **machine itself** |
-| Resources | admin REST | the machine's resource store (rule-sets, subscription bodies) |
+| Resources | admin REST | the machine's resource store (rule-sets) |
 
 The profiler and the telemetry window are **one instance per machine**: two machines
 must be openable side by side, which is exactly why one looks at these. Re-opening
@@ -390,7 +406,7 @@ A machine has no per-process breakdown and cannot have one: `find_process` is of
 a router's config because traffic comes from network devices, not from processes of
 this computer.
 
-### 4.6 The Service window (SPEC 161)
+### 4.6 The Service window ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
 
 One runbook for keeping a daemon running, the same for each remote machine and for this
 computer (§2.3). It is not a reference sheet: the header gives the diagnosis, and the
@@ -433,7 +449,7 @@ The same recipes, for when the launcher is not at hand:
 
 ---
 
-## 5. Remote in the Debug API (SPEC 100)
+## 5. Remote in the Debug API ([SPEC 100](../SPECS/100-F-C-REMOTE_API_COVERAGE/SPEC.md))
 
 The entire remote/daemon feature set is also available without the UI — through
 the launcher's own Debug API (loopback + bearer). The full reference with
@@ -458,7 +474,7 @@ examples lives in [API.md](API.md); this section is about the principles.
 - **`/daemon/*` (darwin).** Status, pairing and engine of the local daemon, plus
   ready-made privileged command strings (`/daemon/commands`) — the API never
   executes them: "sudo only in your own terminal" applies here too.
-- **Service window parity (SPEC 161).** The fields the Service window reads are in the
+- **Service window parity ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** The fields the Service window reads are in the
   API too: the passport paths and the reach error in `/daemon/status`, `restart` and
   `client_list` in `/daemon/commands`, `ssh`/`init_system`/`core_warn_ack`/`passport`
   in the machine entry (`ssh` and `init_system` are writable via `PATCH`), and
@@ -474,7 +490,7 @@ examples lives in [API.md](API.md); this section is about the principles.
 - **Classic does not change.** The same spawn, the same Clash API, the same behavior.
 - **Daemon is macOS-only for now.** Its engine code is shared by the daemon
   platforms (`darwin || (windows && !386)`, §1); on Windows it stays closed until
-  the service layer of SPEC 141 and core v1.14.2-lx.2; Linux and Win7 compile
+  the service layer of [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) and core v1.14.2-lx.2; Linux and Win7 compile
   stubs.
 - **The core must support `lxd`** (`with_lx_command`). The pinned
   `constants.RequiredCoreVersion` includes that build (the current pin lives in `internal/constants/constants.go`).

@@ -124,12 +124,22 @@ func freezeTailscaleStateDirTo(
 // следом.
 //
 // `container` = nil для КОРНЕВОГО узла: у корня тег-политики нет вовсе, и
-// финальный тег равен сырому.
-func RemoveTailscaleStateDirForNode(container *wizardmodels.Source, n *corestate.Node) {
+// финальный тег равен сырому. `machineID` — цель профиля: "" — эта машина.
+//
+// Локальный каталог (classic-режим) удаляется сразу и только у профиля этой
+// машины: у профиля удалённой одноимённый локальный каталог чужой. Каталог
+// под демоном (локальным или машины) удалит демон по тегу после следующего
+// apply (Deploy), когда конфиг без узла применён (SPEC 207).
+func RemoveTailscaleStateDirForNode(machineID string, container *wizardmodels.Source, n *corestate.Node) {
 	if !NodeIsTailscale(n) {
 		return
 	}
-	config.RemoveTailscaleStateDir(config.TailscaleStateDirNameFor(n.StateDirID, tailscaleFinalTag(container, n.Tag)))
+	finalTag := tailscaleFinalTag(container, n.Tag)
+	config.QueueTailscaleStateDelete(strings.TrimSpace(machineID), finalTag)
+	if strings.TrimSpace(machineID) != "" {
+		return
+	}
+	config.RemoveTailscaleStateDir(config.TailscaleStateDirNameFor(n.StateDirID, finalTag))
 }
 
 // RemoveTailscaleStateDirsForSource — норма 1 для источника целиком: папку
@@ -137,17 +147,17 @@ func RemoveTailscaleStateDirForNode(container *wizardmodels.Source, n *corestate
 //
 // Берёт и сам источник (у корневого узла Node встроен в Source), и его
 // состав: у папки удаляются каталоги всех её tailnet-узлов.
-func RemoveTailscaleStateDirsForSource(src *wizardmodels.Source) {
+func RemoveTailscaleStateDirsForSource(machineID string, src *wizardmodels.Source) {
 	if src == nil {
 		return
 	}
 	if sourceKindIsNode(src.Kind) {
 		// Корневой узел: политики нет, финальный тег = сырой.
-		RemoveTailscaleStateDirForNode(nil, &src.Node)
+		RemoveTailscaleStateDirForNode(machineID, nil, &src.Node)
 		return
 	}
 	for i := range src.Nodes {
-		RemoveTailscaleStateDirForNode(src, &src.Nodes[i])
+		RemoveTailscaleStateDirForNode(machineID, src, &src.Nodes[i])
 	}
 }
 

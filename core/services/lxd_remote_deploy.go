@@ -94,6 +94,8 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 		ResourcesRejected: rejected,
 	}
 	debuglog.InfoLog("remote deploy: %q done (%d resource(s), %d kept, config %s…)", id, res.ResourcesUploaded, len(kept), res.ConfigSHA[:12])
+	// SPEC 207: каталоги tailscale удалённых узлов и продление остальных.
+	go r.syncRemoteTailscaleState(id)
 	return res, nil
 }
 

@@ -3,7 +3,6 @@ package platform
 import (
 	"encoding/base64"
 	"encoding/binary"
-	"fmt"
 	"strings"
 	"unicode/utf16"
 )
@@ -46,15 +45,6 @@ func psEncodedCommand(script string) string {
 // русским именем не открывался. Обратно — psDecodeOutput.
 func psEmit(expr string) string {
 	return "[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(" + expr + ")))"
-}
-
-// psDecodeOutput раскодирует stdout скрипта диалога (см. psEmit).
-func psDecodeOutput(out []byte) (string, error) {
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(out)))
-	if err != nil {
-		return "", fmt.Errorf("file dialog: unexpected output: %w", err)
-	}
-	return string(raw), nil
 }
 
 // psDialogArgs — аргументы powershell для скрипта диалога. -STA нужен

@@ -43,12 +43,12 @@ const (
 	ruleCondPortErrText  = "Not a port number (0–65535): %s"
 )
 
-// ruleCondRegistryTexts — подписи и подсказки таблицы условий реестра
+// Подписи и подсказки таблицы условий реестра
 // (rule_conditions.json, `label`, `placeholder`), которые форма лаунчера
 // показывает через locale.T. Список только для проверки каталога
 // переводов (tools/l10n/l10n_check): ключи приходят из реестра, сканер их
 // не видит. Новая подпись в таблице — строка здесь и перевод в ru.json.
-var ruleCondRegistryTexts = []string{
+var _ = []string{
 	"Destination / Rule sets",                // l10n-key
 	"Rule sets — URL or file (one per line)", // l10n-key
 	"Domains",                                // l10n-key

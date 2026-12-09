@@ -10988,3 +10988,42 @@ UI лаунчера (утверждён владельцем): в выборе �
 Лаунчер: `core/config/nodelink_resolve.go` (раскрытие контейнера), `ui/configurator/tabs/source_group_tab.go` (окно «Nodes from …»).
 
 Задачи вам: синк 1.1.201; `GroupMember` + `filter` / `invert`, раскрытие с фильтром, окно члена.
+## 205. Контракт 1.1.202 — шум Xray у WireGuard-узла → поля AmneziaWG (03.12.2026)
+
+По вашей задаче 791 (решение владельца, через AI PM). Ветка лаунчера `feat/xray-noise-awg`, в develop — после тега 2.4.7.
+
+Новая конструкция записи `fold` (`docs/MAPPER_ENGINE.md` §4b, схема `schema/registry_mapper.schema.json`): свёртка массива объектов в поля тела — обход по порядку, вид по ключу `key`, `spread` в следующее свободное поле из `to` по шаблону, `stats` «N»/«A-B» → count/min/max целиком или никак, один код потери `on_lost` и один код границ `on_invalid` на узел. Порядок нормативен — сделайте так же, чтобы движки совпали.
+
+Запись `noises_via_dialer` в `protocols/wireguard.json` (mappers.xray.params): `deref` dialerProxy → `ref.dialer`, `when` freedom и noises-массив, `fold` по `ref.dialer.settings.noises`: hex → i1…i5 `<b 0x…>` (pattern пар hex-цифр, max_len 2560), rand → jc/jmin/jmax (1 ≤ jc ≤ 128, max_value 1280). Коды `xray_noise_partial` (info) и `xray_noise_out_of_range` (warning) — в `registry/warnings.json`, в их `dart` стоит «задача LxBox 791» — замените путём.
+
+Проверено ядром lx.45 (`sing-box check`): отвергается только jmin > jmax («amneziawg: jmin (900) must be <= jmax (100)»), jmin == jmax принимается, jc до 200, jmax до 2000 и hex на 5000 байт ядро само не режет — наши границы строже. Тела трёх кейсов (генератор, rand «100», шесть hex) ядро lx.45 принимает.
+
+Корпус `body/xray/wireguard_noises_*`: generator, rand_only, six_hex, str, empty, non_wireguard_owner, rand_over_max («23-2000»), rand_200, hex_1281, rand_inverted («900-100»), rand_equal («100»).
+
+Задачи вам: синк 1.1.202; `fold` в Dart-движке по §4b.
+
+## 206. Контракт 1.1.203 — REALITY ML-DSA-65: потеря с кодом (09.12.2026)
+
+По вашему LxBox#240 (ответ владельца: проверка ML-DSA-65 не планируется). Сейчас ключ теряется без слова у обеих сторон: `mldsa65Verify` из Xray-конфига читается молча, `pqv` у ссылки падает в общий `uri_param_unknown`.
+
+Что в контракте:
+- `tls.json` blocks.uri_reality — новая запись `pqv`: `query.pqv`, `maps_to: null`, `on_present` note `reality_mldsa65_not_verified`.
+- `tls.json` blocks.xray.mldsa65Verify — тот же `on_present`.
+- `warnings.json` — код `reality_mldsa65_not_verified`, severity `warning` (норма та же, что у `xray_cert_chain_pin_unsupported`: дополнительная проверка не идёт, человек должен знать), параметр `value`. Смысл: сервер подписывает сертификат REALITY подписью ML-DSA-65, это приложение её не проверяет, узел подключается с обычной проверкой REALITY.
+- Тело узла не меняется, узел не отбраковывается.
+
+Корпус: `uri/vless/reality_pqv_not_verified` (ссылка), `body/xray/reality_mldsa65_verify_not_verified` (Xray JSON).
+
+Задачи вам: синк 1.1.203; в `dart` кода `reality_mldsa65_not_verified` поставьте свой путь.
+
+## 207. Контракт 1.1.204 — пресет локальной сети: чтение пары `private-ip` ↔ `private-ips` (09.12.2026)
+
+По issue лаунчера #171 (решение владельца через AI PM). Один и тот же пресет (`ip_is_private` → выбранный выход) у вас зовётся `private-ip` с переменной `outbound`, у лаунчера — `private-ips` с `out`. Бэкап LxBox в лаунчере давал выключенное правило «Preset 'private-ip' not found», трафик в локальную сеть шёл в прокси; в обратную сторону то же.
+
+Что в контракте:
+- `registry/presets.json` — у обеих записей пары поле `read_as {ref, vars}`: `private-ip` → `{ref: private-ips, vars: {outbound: out}}`, `private-ips` → `{ref: private-ip, vars: {out: outbound}}`.
+- `BACKUP.md` §5 (строка `ref` у `rules[]`) и §9 п. 7: правило применяется, только если у приёмника нет id из файла, а `read_as.ref` есть; до проверки пресета и до норм записи; своё имя переменной, уже заданное в файле, не перетирается; писатель пишет свой id.
+
+Лаунчер: читает по таблице реестра (`core/backup/preset_read_as.go`), без имён пресетов в коде; тест импорта бэкапа LxBox с `private-ip` на боевом шаблоне.
+
+Задачи вам: синк 1.1.204; зеркальное чтение `private-ips` → `private-ip` (`out` → `outbound`) по `read_as` реестра.

@@ -7,7 +7,7 @@ remote machines: [SPECS/099-F-C-REMOTE_TRAFFIC_PROFILER/SPEC.md](../SPECS/099-F-
 
 The Traffic Profiler is a live diagnostic tool that shows what your apps are actually doing on the network, who they're talking to, through which outbound, and whether the connection succeeded. Use it when "Slack works but Telegram doesn't go through VPN" or when you want a privacy audit of a closed application.
 
-It is a **separate window** opened from the Diagnostics tab — not a configurator tab — so you can keep it side-by-side with the application you're investigating.
+It is a **separate window** opened from the Local tab — not a configurator tab — so you can keep it side-by-side with the application you're investigating.
 
 ## When to use it
 
@@ -18,7 +18,7 @@ It is a **separate window** opened from the Diagnostics tab — not a configurat
 
 ## Opening the window
 
-Diagnostics tab → **Traffic Profiler** button. The button shows a ⚡ badge whenever a recording session is active, even if the window itself is closed (recording continues in the background and you can re-open the window any time to see it).
+Local tab → **Traffic profiler** button under Start/Stop. The button shows a ⚡ badge whenever a recording session is active, even if the window itself is closed (recording continues in the background and you can re-open the window any time to see it).
 
 Re-clicking the button focuses the existing window rather than spawning a duplicate.
 
@@ -30,7 +30,7 @@ the engine driving the core:
 | Engine | Connections | DNS |
 |---|---|---|
 | **Classic** (default) | Clash API `/connections` poller | parsed out of the sing-box log tail — the only DNS source available, hence the Verbose-logs toggle below |
-| **Daemon** (macOS, `sing-box lxd`) | gRPC `SubscribeConnections` | gRPC `SubscribeDNSQueries` — a **structured** stream, so DNS arrives complete without switching the core to debug |
+| **Daemon** (macOS, Windows; `sing-box lxd`) | gRPC `SubscribeConnections` | gRPC `SubscribeDNSQueries` — a **structured** stream, so DNS arrives complete without switching the core to debug |
 
 The switch is automatic: when the backend changes, the profiler's sources are
 re-installed and the stale subscription is dropped. In daemon mode the config
@@ -46,6 +46,12 @@ System-wide stream of every DNS / TCP / UDP event sing-box sees. New events appe
 - Each row carries the process name when sing-box was able to attribute it (`route.find_process: true` is on by default in the bundled template).
 
 If you see most rows without a process tag, your template likely has process detection off — a banner inside the window tells you so. Re-run the Configurator wizard and Save; the new template has `route.find_process: true`.
+
+## By rule tab
+
+Every route rule and DNS rule of the running core, with its matches and traffic (↑/↓); the switch at the top picks Route or DNS. The last row of each list is **Everything else (final)**. By default only rules that matched at least once are listed; **Show never matched** adds the rest. Clicking a route rule opens the Live tab filtered by that rule.
+
+The tab is shown in daemon mode and for a remote machine: the counts come from the core over gRPC.
 
 ## Per-process recording
 

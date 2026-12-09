@@ -51,7 +51,7 @@
 - `httpupgrade` теперь **отдельный** транспорт (HTTP/1.1 Upgrade) — больше не путается с xhttp ни на входе, ни на выходе share-URI.
 - Детали: `SPECS/071-F-N-XHTTP_TRANSPORT/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
 
-**✅ AmneziaWG 2.0 (AWG2) — обфускация WireGuard (build-tag `with_awg`).** WireGuard-endpoint (`wireguard://`) может нести promoted-поля AWG: числа `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4` и CPS-строки `i1`–`i5` (AWG 2.0, case-sensitive tag-формат). `h1`–`h4` — одиночное число **или диапазон** `lo-hi` (header randomization AWG 2.0; ядро ≥ `1.13.13-lx.6` само выбирает значение per-handshake — сабтаска 073.2). Источники импорта: `wireguard://`/`awg://`-URI, `vpn://`-профили Amnezia (SPEC 075) и вставленный `.conf`-текст (SPEC 076); эмиссия в `endpoints[]`, round-trip в share-URI без потерь. Endpoint **без** AWG-полей — обычный WireGuard (byte-identical с апстримом). Детали полей — на сгенерированной странице [`wireguard`](../contract/docs/generated/protocols/wireguard.md); `SPECS/073-F-N-AMNEZIAWG_PARAMS/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
+**✅ AmneziaWG 2.0 (AWG2) — обфускация WireGuard (build-tag `with_awg`).** WireGuard-endpoint (`wireguard://`) может нести promoted-поля AWG: числа `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4` и CPS-строки `i1`–`i5` (AWG 2.0, case-sensitive tag-формат). `h1`–`h4` — одиночное число **или диапазон** `lo-hi` (header randomization AWG 2.0; ядро ≥ `1.13.13-lx.6` само выбирает значение per-handshake — сабтаска 073.2). Источники импорта: `wireguard://`/`awg://`-URI, `vpn://`-профили Amnezia ([SPEC 075](../SPECS/075-F-C-AMNEZIA_VPN_IMPORT/SPEC.md)) и вставленный `.conf`-текст ([SPEC 076](../SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md)); эмиссия в `endpoints[]`, round-trip в share-URI без потерь. Endpoint **без** AWG-полей — обычный WireGuard (byte-identical с апстримом). Детали полей — на сгенерированной странице [`wireguard`](../contract/docs/generated/protocols/wireguard.md); `SPECS/073-F-N-AMNEZIAWG_PARAMS/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
 
 Подробности по каждой схеме (query-параметры, TLS, transport, edge cases) — на сгенерированных страницах: [`contract/docs/generated/index.md`](../contract/docs/generated/index.md).
 
@@ -76,7 +76,7 @@
 
 **Цепочка `dialerProxy`**
 
-При **`streamSettings.sockopt.dialerProxy`** (или **`dialer`**) → outbound с тем же **`tag`**: поддерживаются hop’ы **`protocol: socks`** и **`protocol: vless`**; в `config.json` сначала генерируется outbound hop’а, затем основной (VLESS и т.д.) с полем **`detour`** на тег hop’а. Если outbound по тегу не найден или **`protocol`** hop’а не **socks** / не **vless** — элемент массива **не** даёт ноды (`WarnLog`). Детали и расширение на другие типы: **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`**. Массив конфигов **только в формате sing-box** (`type` в outbounds без Xray-`protocol`) в MVP **не** разбирается (follow-up **016**).
+При **`streamSettings.sockopt.dialerProxy`** (или **`dialer`**) → outbound с тем же **`tag`**: поддерживаются hop’ы **`protocol: socks`** и **`protocol: vless`**; в `config.json` сначала генерируется outbound hop’а, затем основной (VLESS и т.д.) с полем **`detour`** на тег hop’а. Если outbound по тегу не найден или **`protocol`** hop’а не **socks** / не **vless** — элемент массива **не** даёт ноды (`WarnLog`). Одно исключение: у outbound **WireGuard**, чей `dialerProxy` ведёт на `freedom` с `settings.noises`, hop’а нет — шум становится полями AmneziaWG узла: каждый элемент `hex` идёт в следующий свободный из `i1`–`i5`, элементы `rand` дают `jc` (их число), `jmin` (наименьшую нижнюю границу) и `jmax` (наибольшую верхнюю). То, чему нет аналога (задержки, шум `str` и `base64`, шестой элемент `hex`), отмечается кодом `xray_noise_partial`; значения вне границ AmneziaWG не пишутся и отмечаются кодом `xray_noise_out_of_range`. Детали и расширение на другие типы: **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`**. Массив конфигов **только в формате sing-box** (`type` в outbounds без Xray-`protocol`) в MVP **не** разбирается (follow-up **016**).
 
 **Пример и код**
 
@@ -120,7 +120,7 @@
 | Документ / место | Содержание |
 |------------------|------------|
 | **Этот файл** (`docs/ParserConfig.md`) | Форматы прямых ссылок в `connections`, Share URI, структура ParserConfig, пайплайн обновления. |
-| **`contract/registry/protocols/<scheme>.json`** | **Нормативный справочник полей**, общий с мобильным приложением LxBox (SPEC 103): query-параметры каждой схемы, алиасы, allowlist'ы, правила деградации и пометки, что где реализовано. При расхождении этого файла с реестром прав реестр. |
+| **`contract/registry/protocols/<scheme>.json`** | **Нормативный справочник полей**, общий с мобильным приложением LxBox ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md)): query-параметры каждой схемы, алиасы, allowlist'ы, правила деградации и пометки, что где реализовано. При расхождении этого файла с реестром прав реестр. |
 | **`contract/docs/PARSING_PRINCIPLES.md`, `IDENTITY.md`** | Как канонизируется разобранный узел (без дефолтов, без `tag`/`detour`, сортировка ключей) и как считается его identity-хеш — оба документа общие с LxBox. |
 | **`contract/corpus/uri/`** | Конформанс-фикстуры, которые гоняют оба проекта (`core/config/contract_test.go` здесь, `test/contract/` там). Правка парсера, меняющая поведение, видна как дифф корпуса. |
 | **`SPECS/023-F-C-SUBSCRIPTION_TRANSPORT_VLESS_TROJAN/SUBSCRIPTION_PARAMS_REPORT.md`** | Таблицы: query VLESS/Trojan → поля sing-box; примеры из публичных подписок; ключи query. |
@@ -201,22 +201,23 @@ Round-trip и выборочные сценарии: `core/config/subscription/s
 
 ### Голый `.conf`-текст (`[Interface]/[Peer]`)
 
-Содержимое `.conf`-файла WireGuard/AmneziaWG можно вставить в поле Add вкладки Sources **как есть** — классификатор сам выделяет `[Interface]`-блоки из вставленного текста до построчного разбора, и каждый блок ведёт секция `mappers.conf` реестра. Несколько блоков за одну вставку → несколько узлов; ссылки в том же тексте продолжают работать. Имя узла — комментарий сразу под `[Peer]`, если провайдер его написал (в `.conf` это единственное человекочитаемое имя), иначе хост из `Endpoint`. AWG-поля и кламп MTU — как у `vpn://` выше. Невалидный блок пропускается с предупреждением в лог, не срывая вставку. Реализация: `core/config/subscription/wgconf_text.go` + врезка в `classifyInputLines` (`ui/configurator/business/parser.go`); спека: `SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md`.
+Содержимое `.conf`-файла WireGuard/AmneziaWG можно вставить в поле Add вкладки Sources **как есть** — классификатор сам выделяет `[Interface]`-блоки из вставленного текста до построчного разбора, и каждый блок ведёт секция `mappers.conf` реестра. Несколько блоков за одну вставку → несколько узлов, а несколько секций `[Peer]` внутри одного блока остаются в узле этого блока в порядке файла: секция без `PublicKey` или `Endpoint` пропускается одна (`wgconf_peer_dropped`), пир с битым ключом снимается один (`wg_peer_dropped`). Ссылки в том же тексте продолжают работать. Имя узла — комментарий сразу под `[Peer]`, если провайдер его написал (в `.conf` это единственное человекочитаемое имя), иначе хост из `Endpoint`. AWG-поля и кламп MTU — как у `vpn://` выше. Невалидный блок пропускается с предупреждением в лог, не срывая вставку. Реализация: `core/config/subscription/wgconf_text.go` + врезка в `classifyInputLines` (`ui/configurator/business/parser.go`); спека: `SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md`.
 
 ### Подписка, отдающая `.conf` или профиль `vpn://`
 
 Выше описано то, что пользователь может **вставить** руками. Но подписка по
-ссылке может и *отдавать* такое тело, и до фазы 2 SPEC 103 оно давало ноль
+ссылке может и *отдавать* такое тело, и до фазы 2 [SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md) оно давало ноль
 узлов без единого сообщения: всё, что не JSON, уходило в построчный разбор
 ссылок, который не находил ни одной.
 
 Обе формы теперь распознаются как отдельные виды тела:
 
-- **wg-quick `.conf`** (`BodyKindWGConf`) — тело сводится к каноническим
-  `wireguard://`-URI *до* ветвления, поэтому AWG-поля и кламп MTU продолжают
-  работать через единственный парсер, где они уже реализованы. Несколько
-  секций `[Interface]` в одном файле дают несколько узлов; блок без
-  `[Peer] Endpoint` пропускается со счётчиком, а не обнуляет подписку целиком.
+- **wg-quick `.conf`** (`BodyKindWGConf`) — каждый блок `[Interface]` ведёт та
+  же секция `mappers.conf`, что и вставленный `.conf`, поэтому AWG-поля, кламп
+  MTU и все секции `[Peer]` остаются в узле, а сам блок становится его
+  исходником. Несколько секций `[Interface]` в одном файле дают несколько
+  узлов; блок без `[Peer] Endpoint` становится отбракованной записью на своей
+  позиции, а не обнуляет подписку целиком.
 - **Amnezia `vpn://`** (`BodyKindVPNLink`) — распознаётся раньше base64-эвристики
   (`:` не входит в base64-алфавит). Импортируются **все** WG/AWG-контейнеры
   профиля, а не только дефолтный: профиль с несколькими локациями — штатный
@@ -233,4 +234,4 @@ Round-trip и выборочные сценарии: `core/config/subscription/s
 
 ### Добавление из файла (Add from file)
 
-Конфиги WG/AmneziaWG часто раздают файлом — кнопка **«Add from file»** на вкладке Sources (рядом с Get free) открывает **нативное системное окно** выбора файла (`.conf` / `.vpn` / `.txt`) и прогоняет его содержимое через тот же путь, что и поле Add: `.conf` → WG/AWG-узел, `.vpn` → профиль Amnezia, текст со ссылками → узлы. Лимит файла — 1 МБ. Нативный диалог: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); если на Linux ни того, ни другого нет — fallback на встроенный Fyne-диалог. Реализация: `platform.PickOpenFile` (SPEC 082) + `business.ReadSourceFileText` в `ui/configurator/tabs/source_tab.go`; спеки: `SPECS/079-F-N-ADD_SOURCE_FROM_FILE/`, `SPECS/082-F-N-NATIVE_FILE_PICKER/`.
+Конфиги WG/AmneziaWG часто раздают файлом — кнопка **«Add from file»** на вкладке Sources (рядом с Get free) открывает **нативное системное окно** выбора файла (`.conf` / `.vpn` / `.txt`) и прогоняет его содержимое через тот же путь, что и поле Add: `.conf` → WG/AWG-узел, `.vpn` → профиль Amnezia, текст со ссылками → узлы. Лимит файла — 1 МБ. Нативный диалог: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); если на Linux ни того, ни другого нет — fallback на встроенный Fyne-диалог. Реализация: `platform.PickOpenFile` ([SPEC 082](../SPECS/082-F-N-NATIVE_FILE_PICKER/SPEC.md)) + `business.ReadSourceFileText` в `ui/configurator/tabs/source_tab.go`; спеки: `SPECS/079-F-N-ADD_SOURCE_FROM_FILE/`, `SPECS/082-F-N-NATIVE_FILE_PICKER/`.

@@ -88,6 +88,12 @@ type CoreDashboardTab struct {
 	// вкладке Remote. Виден только в daemon-режиме (в classic демона нет).
 	daemonMarker    *machineMarker
 	daemonMarkerBox fyne.CanvasObject
+	// connBtn / connDot / coreOldLine — ⚙ настроек подключения, жёлтая
+	// точка на нём и строка «ядро демона старее требуемого» (macOS, daemon):
+	// то же, что ⚙ и строка предупреждения у машины на Remote.
+	connBtn     *ttwidget.Button
+	connDot     *canvas.Circle
+	coreOldLine *widget.Label
 
 	// Subscription operation panel — single in-place toast under Exit
 	// button. Updates as progress changes; final state (✓/✗ + ×) auto-hides
@@ -126,7 +132,9 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 
 	tab.chainBanner = newChainBanner(ac)
 	tab.chainBanner.refresh()
+	sourceBanner := newSourceUpdateBanner(ac)
 	contentItems := []fyne.CanvasObject{
+		sourceBanner.box,
 		tab.chainBanner.box,
 		statusRow,
 		widget.NewSeparator(),
@@ -162,6 +170,24 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 		// Вызываем наш callback
 		fyne.Do(func() {
 			tab.updateRunningStatus()
+		})
+	}
+
+	// Признак «конфиг устарел» поднимает и фон (автообновление подписки,
+	// появившийся набор правил): без перерисовки по событию 🔄 меняла цвет
+	// только при следующем изменении статуса ядра.
+	if ac.EventBus != nil {
+		ac.EventBus.Subscribe(events.StateChanged, func(ev events.Event) {
+			p, ok := ev.Payload.(events.StateChangedPayload)
+			if !ok {
+				return
+			}
+			for _, c := range p.Changed {
+				if c == "restart_dirty" || c == "restart_dirty_cleared" {
+					fyne.Do(tab.updateRunningStatus)
+					return
+				}
+			}
 		})
 	}
 
@@ -397,6 +423,14 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	connBtn := ttwidget.NewButton("⚙", openConn)
 	connBtn.SetToolTip(locale.T("Connection settings: core engine and daemon pairing"))
 	connBtn.Importance = widget.LowImportance
+	tab.connBtn = connBtn
+	tab.connDot = canvas.NewCircle(theme.Color(theme.ColorNameWarning))
+	tab.connDot.Hide()
+	connObj := container.New(&cornerDotLayout{size: 8}, connBtn, tab.connDot)
+	tab.coreOldLine = widget.NewLabel("")
+	tab.coreOldLine.Wrapping = fyne.TextWrapWord
+	tab.coreOldLine.Importance = widget.WarningImportance
+	tab.coreOldLine.Hide()
 
 	// Кружок состояния канала к демону — в начале строки, перед «Core Status»,
 	// ровно там, где у машин на Remote он стоит перед именем: одинаковое
@@ -412,7 +446,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	tab.daemonMarkerBox.Hide()
 
 	statusContainer := container.NewBorder(nil, nil,
-		container.NewHBox(tab.daemonMarkerBox, tab.statusLabel), connBtn,
+		container.NewHBox(tab.daemonMarkerBox, tab.statusLabel), connObj,
 	)
 
 	buttonsContainer := container.NewCenter(
@@ -428,6 +462,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	// Return container with status and buttons, with empty lines before and after buttons
 	return container.NewVBox(
 		statusContainer,
+		tab.coreOldLine,
 		widget.NewLabel(""), // Empty line before buttons
 		buttonsContainer,
 		toolsContainer,

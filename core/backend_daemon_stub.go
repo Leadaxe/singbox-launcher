@@ -19,3 +19,6 @@ func (ac *AppController) notifyDaemonServiceAfterCoreUpdate() {}
 func (ac *AppController) DaemonUnsafeServiceNotice() (servicePath, command, coreHint string, due bool) {
 	return "", "", "", false
 }
+
+// DaemonCachedVersion — демона на этой платформе нет.
+func DaemonCachedVersion() string { return "" }

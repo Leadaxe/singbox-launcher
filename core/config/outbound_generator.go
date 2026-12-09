@@ -1264,7 +1264,15 @@ func GenerateOutboundsFromParserConfig(
 	// шире эмиссии — в него входят и выключенные узлы, и снятые гейтом ядра
 	// (их состояние живёт, пока живёт узел), поэтому он строится из канона
 	// источников, а не из allNodes.
-	GCTailscaleStateDirs(CollectTailscaleStateDirNames(parserConfig, allNodes))
+	//
+	// Только для сборки ЭТОГО компьютера: у сборки для удалённой машины
+	// (BuildTarget, SPEC 186) набор — узлы чужого профиля, а корень
+	// TailscaleStateDirRoot локальный, и уборка снесла бы каталоги локальных
+	// узлов, которых в профиле машины нет (SPEC 207).
+	if parserConfig.BuildTarget == nil && strings.TrimSpace(parserConfig.TailscaleRemoteStateDirRoot) == "" {
+		GCTailscaleStateDirs(CollectTailscaleStateDirNames(parserConfig, allNodes))
+		RememberTailscaleNodeTags(CollectTailscaleNodeTags(parserConfig, allNodes))
+	}
 
 	globalPool := FilterDirectionCandidatePool(allNodes, parserConfig.ParserConfig.Proxies)
 	exposeCandidates := collectExposeTagCandidates(parserConfig)

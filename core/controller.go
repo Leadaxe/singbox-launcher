@@ -165,6 +165,14 @@ type AppController struct {
 	// в рамках 5-сек окна. Защищён той же autoUpdateRetryMu.
 	autoUpdateEventLastFetch map[string]time.Time
 
+	// sourceNotice — плашка «подписки / наборы правил обновились» после
+	// автообновления (см. source_update_notice.go). Только в памяти.
+	sourceNotice   SourceUpdateNotice
+	sourceNoticeMu sync.Mutex
+	// OnSourceUpdateNotice — подписчик UI на смену плашки; зовётся из любой
+	// горутины (UI сам переходит в свой поток).
+	OnSourceUpdateNotice func()
+
 	// SubscriptionMu — state-level lock на load→mutate→save цикл при
 	// мутации Meta подписок. Любые конкурентные пути (heartbeat refresh
 	// всех source'ов, UI per-source Refresh, VPN-event triggered retry,

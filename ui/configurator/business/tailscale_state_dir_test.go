@@ -74,7 +74,7 @@ func TestTailscaleStateDirFollowsNodeUI(t *testing.T) {
 	tsUIMkDir(t, root, "F-ts-doomed", "key-doomed")
 	tsUIMkDir(t, root, "F-ts-keep", "key-keep")
 
-	RemoveTailscaleStateDirForNode(&folder, &folder.Nodes[0])
+	RemoveTailscaleStateDirForNode("", &folder, &folder.Nodes[0])
 	if tsUIExists(root, "F-ts-doomed") {
 		t.Fatalf("норма 1: каталог удалённого узла остался")
 	}
@@ -83,7 +83,7 @@ func TestTailscaleStateDirFollowsNodeUI(t *testing.T) {
 	}
 
 	// --- Норма 1: удаление папки вместе с узлами ---
-	RemoveTailscaleStateDirsForSource(&folder)
+	RemoveTailscaleStateDirsForSource("", &folder)
 	if tsUIExists(root, "F-ts-keep") {
 		t.Fatalf("норма 1: каталог узла удалённой папки остался")
 	}
@@ -207,7 +207,7 @@ func TestTailscaleStateDirIgnoresForeignNodes(t *testing.T) {
 	// не «носит», это чужая папка.
 	tsUIMkDir(t, root, "ts-own", "not-ours")
 	src := corestate.Source{Node: own, ID: "01OWN"}
-	RemoveTailscaleStateDirsForSource(&src)
+	RemoveTailscaleStateDirsForSource("", &src)
 	if tsUIMarker(root, "ts-own") != "not-ours" {
 		t.Fatalf("каталог узла с явным state_directory снесён")
 	}

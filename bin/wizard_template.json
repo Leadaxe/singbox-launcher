@@ -768,12 +768,37 @@
         "enabled": true
       },
       {
-        "type": "udp",
-        "tag": "cloudflare_udp",
-        "server": "1.1.1.1",
-        "server_port": 53,
         "description": "Cloudflare DNS resolver",
-        "enabled": false
+        "enabled": false,
+        "vars": [
+          {
+            "name": "outbound",
+            "type": "outbound",
+            "default_value": "direct-out",
+            "title": "Outbound",
+            "tooltip": "Which channel carries DNS queries to this server"
+          },
+          {
+            "name": "dns_ip",
+            "type": "enum",
+            "title": "UDP server IP",
+            "tooltip": "Cloudflare Public DNS address. IPv4 — universal; IPv6 — if your network supports it.",
+            "default_value": "1.1.1.1",
+            "options": [
+              {"title": "1.1.1.1 · Primary v4", "value": "1.1.1.1"},
+              {"title": "1.0.0.1 · Secondary v4", "value": "1.0.0.1"},
+              {"title": "2606:4700:4700::1111 · Primary v6", "value": "2606:4700:4700::1111"},
+              {"title": "2606:4700:4700::1001 · Secondary v6", "value": "2606:4700:4700::1001"}
+            ]
+          }
+        ],
+        "server": {
+          "type": "udp",
+          "tag": "cloudflare_udp",
+          "server_port": 53,
+          "server": "@dns_ip",
+          "detour": "@outbound"
+        }
       },
       {
         "type": "https",

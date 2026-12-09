@@ -4,7 +4,7 @@
 
 ## 📋 Requirements
 
-1. **Go 1.25 or newer**
+1. **Go 1.26 or newer**
    - Download from [https://go.dev/dl/](https://go.dev/dl/)
    - Install into the default folder `C:\Program Files\Go`
    - Verify the installation: `go version`
@@ -65,7 +65,7 @@ go mod tidy
 rsrc -ico assets/app.ico -manifest app.manifest -o rsrc.syso
 ```
 `app.manifest` requests `asInvoker`: the launcher starts without administrator
-rights and asks for them only for TUN (SPEC 139). Keep the manifest embedded
+rights and asks for them only for TUN ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Keep the manifest embedded
 anyway — a 32-bit build without `requestedExecutionLevel` falls under UAC file
 virtualization, and writes to Program Files silently land in `VirtualStore`.
 The Windows 7 build (win7-32, CI) embeds `app.win7.manifest` instead:
@@ -175,7 +175,7 @@ Releases also ship `singbox-launcher-<version>-win64-setup.exe` ([SPEC 140](../S
    ```batch
    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=v-local-test /DAppVersionNumeric=2.1.0.20 /DStageDir=%CD%\installer-stage /O%CD%\dist build\installer\singbox-launcher.iss
    ```
-   The result is `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` adds the sing-box-lxd service task (after SPEC 141).
+   The result is `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` adds the sing-box-lxd service task (after [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)).
 
 Logs: Setup and Uninstall write `Setup Log *.txt` / `Uninstall Log *.txt` to `%TEMP%` (`SetupLogging`, `UninstallLogging`); the output of `-purge-data` goes there too.
 

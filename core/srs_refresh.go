@@ -203,6 +203,9 @@ func (ac *AppController) runScheduledSRSRefresh(trigger string, ignoreBackoff bo
 		// конфиг помечается устаревшим и пересоберётся при ближайшем старте.
 		ac.StateService.MarkConfigStale()
 	}
+	if res.appeared+res.updated > 0 {
+		ac.noteRuleSetsUpdated()
+	}
 	if res.failed > 0 && !ignoreBackoff {
 		ac.scheduleSRSRetry()
 	}

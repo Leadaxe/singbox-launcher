@@ -331,11 +331,15 @@ func disabledTags10(in map[string]int64) []string {
 func decode10Rule(r state.Rule, presets tagSet) (state.Rule, []Warning) {
 	var warns []Warning
 	out := state.CloneRule(r)
+	// Пара пресетов с разными id у сторон (registry/presets.json read_as) —
+	// до проверки пресета и до норм записи: переменные нормируются уже по
+	// своим именам.
+	applyPresetReadAs(&out, presets)
 	state.NormalizeRuleRecord(&out)
 
-	if r.Kind == state.RuleKindPreset && !presets.empty() && !presets.has(r.Ref) {
+	if out.Kind == state.RuleKindPreset && !presets.empty() && !presets.has(out.Ref) {
 		out.Enabled = false
-		warns = append(warns, Warning{Code: WarnBackupUnknownPreset, Detail: r.Ref})
+		warns = append(warns, Warning{Code: WarnBackupUnknownPreset, Detail: out.Ref})
 	}
 	return out, warns
 }

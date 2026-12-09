@@ -185,7 +185,7 @@ func FetchChain(ctx context.Context, server, sni string) ([]*x509.Certificate, e
 	if err != nil {
 		return nil, classifyDial(err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 
 	conn := tls.Client(raw, &tls.Config{
 		ServerName: name,

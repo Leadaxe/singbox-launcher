@@ -1460,7 +1460,7 @@ func showSourceRowDeleteDialog(
 		// SPEC 122 норма 1: строка уходит ВМЕСТЕ с составом — корневой
 		// узел tailnet либо контейнер со своими tailnet-узлами; каталоги
 		// их состояния уходят следом.
-		wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[sourceIndex])
+		wizardbusiness.RemoveTailscaleStateDirsForSource(m.MachineID, &m.Sources[sourceIndex])
 		containerID := m.Sources[sourceIndex].ID
 		m.Sources = append(m.Sources[:sourceIndex], m.Sources[sourceIndex+1:]...)
 		// SPEC 201: группы, ссылавшиеся на контейнер целиком, теряют этого
@@ -1557,7 +1557,7 @@ func showFolderDeleteDialog(
 		}
 		// SPEC 122 норма 1: «Delete with nodes» уносит и узлы папки —
 		// каталоги их состояния уходят вместе с ними.
-		wizardbusiness.RemoveTailscaleStateDirsForSource(&m.Sources[idx])
+		wizardbusiness.RemoveTailscaleStateDirsForSource(m.MachineID, &m.Sources[idx])
 		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
 		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)

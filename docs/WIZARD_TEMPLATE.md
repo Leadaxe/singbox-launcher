@@ -30,13 +30,13 @@ choices.
 |---|---|---|
 | `parser_config` | object | Subscription parser settings + static outbound groups (selector/urltest). Subscription nodes are injected here. |
 | `config` | object | Base sing-box config skeleton (`route`, `experimental`, `inbounds`, …) into which `@var` are substituted and `params` are applied. |
-| `dns_options` | object | DNS tab: `servers[]` — the template server catalog, seeded into the state list once (SPEC 173); `rules[]` — default rules. |
+| `dns_options` | object | DNS tab: `servers[]` — the template server catalog, seeded into the state list once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)); `rules[]` — default rules. |
 | `sections` | array | Sections of typed template variables (§3.5) → headed groups of **Settings** rows; the variables are the sources for `@`-placeholders. |
-| `vars` | array | The same variables as a flat list, without sections — the form of templates shipped before SPEC 183; still read. A template carries one of the two, both together is a load error. |
+| `vars` | array | The same variables as a flat list, without sections — the form of templates shipped before [SPEC 183](../SPECS/183-F-C-TEMPLATE_VAR_SECTIONS/SPEC.md); still read. A template carries one of the two, both together is a load error. |
 | `params` | array | Patches to `config` by dot-path with conditions (`if`) and a merge mode. |
 | `presets` | array | Presets for the **Rules** tab (rules, rule_set, DNS, outbounds). |
 
-> Deprecated: the `selectable_rules` key was removed (SPEC 053) — rules go only through `presets[]`.
+> Deprecated: the `selectable_rules` key was removed ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)) — rules go only through `presets[]`.
 
 ---
 
@@ -48,14 +48,14 @@ replaced with the value of variable `name` from `vars[]` (or a preset var in the
 - **Scalar:** `"mtu": "@tun_mtu"` → the value (for an int var — as a number, not a string).
 - **List element:** `["@dns_list", ...]` where `dns_list` is `text_list` → its strings are
   spliced into the parent array. A single-element array `["@name"]` is **not** collapsed into a
-  scalar (SPEC 143): the author's brackets stay, only the declared `type` decides what replaces
+  scalar ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md)): the author's brackets stay, only the declared `type` decides what replaces
   the reference — `["@tun_address"]` with a `text` var gives `["172.16.0.1/30"]`.
 - **Result type** is determined only by the declared var `type`: `bool` → `true/false`,
   `text_list` → array, `int` → number (clamped to [0, 65535]; a non-number stays a string and
   the build report shows a warning), the rest → string. There is no hard-coded list of numeric
   var names: a port or MTU declared as `text` is substituted as a string.
 - `"@runtime.platform"` / `"@runtime.arch"` / `"@runtime.target"` are allowed as values in
-  `config` (SPEC 143); an unknown `@runtime.*` field is a load error.
+  `config` ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md)); an unknown `@runtime.*` field is a load error.
 - The name after `@` contains no spaces; an unknown `@var` in `config` → load error.
 
 `@var` as an object **key** is used only in `#if` predicates (§4); in ordinary JSON keys
@@ -93,7 +93,7 @@ root `vars[]`. Each element describes one variable (a row on the **Settings** ta
 | `text_list` | multiline field | array of strings (by line) |
 | `secret` | masked field (dots) + eye + regenerate button; always pre-filled with a random value | string |
 
-`options` are orthogonal to `type` (SPEC 143): `type` says what goes into JSON, `options` —
+`options` are orthogonal to `type` ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md)): `type` says what goes into JSON, `options` —
 which values are allowed. With `options` the row is a dropdown (the object form shows `title`,
 stores `value`); with `options_open: true` it is a combo box with free input. `int` is checked as
 a number in both the plain field and the combo box.
@@ -110,7 +110,7 @@ a number in both the plain field and the combo box.
 (`windows`/`linux`/`darwin`) → `default`.
 
 **`#if`** (§4) is evaluated at runtime; inside it `@runtime.*` globals and variables
-declared **above** this one are allowed (SPEC 097). Defaults are resolved in one pass in
+declared **above** this one are allowed ([SPEC 097](../SPECS/097-F-C-REMOTE_CONFIG_TARGET/SPEC.md)). Defaults are resolved in one pass in
 declaration order — sections in order, variables in order inside a section — so a
 reference to a variable declared below, or to an unknown name, is a load error. It may
 also appear in a platform key: `{"default": {"#if": {...}}}`.
@@ -352,7 +352,7 @@ sing-box outbound (`options`, `filters`, `addOutbounds`, `preferredDefault`, `co
 - **`config`** — the sing-box skeleton: `route` (rules, rule_set, final, …), `experimental` (clash_api, cache),
   `inbounds`, `log`, etc. Accepts `@var`, is patched by `params`, is walked for `#if`.
 - **`dns_options`** — `servers[]` (the catalog: seeded into the state list once, the user deletes template
-  servers and returns them from the catalog — SPEC 173) and `rules[]` (DNS-tab defaults). DNS scalars are set by
+  servers and returns them from the catalog — [SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) and `rules[]` (DNS-tab defaults). DNS scalars are set by
   `vars` with `wizard_ui: "fix"` (`dns_strategy` → `config.dns.strategy`, `dns_final` → `config.dns.final`,
   `dns_default_domain_resolver` → `config.route.default_domain_resolver.server`,
   `dns_resolver_no_stale` → `config.route.default_domain_resolver.disable_optimistic_cache`).

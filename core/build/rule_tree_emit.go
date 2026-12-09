@@ -441,16 +441,6 @@ func nodeHasAnyKey(node map[string]interface{}, keys map[string]bool) bool {
 	return false
 }
 
-// treeRuleSetTags — все теги rule_set тела и его под-правил.
-func treeRuleSetTags(body map[string]interface{}) []string {
-	var out []string
-	corestate.WalkRuleTree(body, func(_ []int, node map[string]interface{}, _ bool) bool {
-		out = append(out, ruleSetTags(node[ruleTreeKeyRuleSet])...)
-		return true
-	})
-	return out
-}
-
 // ReservedRuleSetTags — теги, занятые до раздачи тегов правилам (§6.13 п. 1):
 // route.rule_set шаблона и наборы всех пресетов, стоящих в rules[]
 // (включённых и нет, без раскрытия #if) — `<preset_id>:<tag>`.

@@ -5,7 +5,16 @@
 The Configurator's declarative model: where it lives, how it is loaded, how it is
 saved, where it goes at build time.
 
-> **Schema v9 (SPEC 188) is what the launcher writes today.** It differs from v8
+> **Schema v10 ([SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)) is what the launcher writes today** (since 2.4.6).
+> It differs from v9 only in `auto.mode` of directions and folded subscriptions:
+> `fastest` (key absent), `balancer`, `hold` or `failover`. Before v10 the
+> values were `least_test`, `round_robin` or `failover`, and `failover` meant
+> "hold until failure"; in v10 that is `hold`, and `failover` is the first live
+> node in list order. Only the file version tells the two apart, hence the major
+> bump. The first save of a v9 file keeps it as `state.json.v9.bak`, like the
+> older migrations below.
+>
+> **Schema v9 ([SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md)).** It differs from v8
 > in two places:
 >
 > - `meta.version` is `9`, and `meta.schema` is an **object**
@@ -24,7 +33,7 @@ saved, where it goes at build time.
 > The same applies to every remote machine state
 > (`wizard_states/remote/<id>/state.json`).
 >
-> **Schema v8 (SPEC 127).** Every record is
+> **Schema v8 ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md)).** Every record is
 > *application metadata + `body` = the sing-box object as it is* — one namespace
 > shared by the launcher state, the LxBox state and the backup file
 > (`contract/docs/ONE_NAMESPACE.md`). Compared with v7:
@@ -44,7 +53,7 @@ saved, where it goes at build time.
 > v7 files migrate automatically on first launch; the previous file is kept next
 > to the new one as `state.json.v7.bak`.
 >
-> **Schema v7 (SPEC 118).** The per-section descriptions below still document
+> **Schema v7 ([SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md)).** The per-section descriptions below still document
 > **v6** in places and are kept because v6 files are read and migrated forever.
 > v7 changed the shape as follows:
 >
@@ -79,11 +88,11 @@ saved, where it goes at build time.
   By default Save As also makes the snapshot current (writes `state.json`
   and rebuilds `config.json`); untick the checkbox in the dialog to keep the
   current state untouched. Without a `state.json` the checkbox is locked on.
-- **`bin/subscriptions/<source_id>.raw`** — the per-source raw subscription body
-  cache (atomic .tmp + rename). The read path parses `.raw` directly, no network.
-- **`bin/rule-sets/<tag>.srs`** (source-format sets: `<name>-<hash>.json`) — rule-set copies: downloaded by URL or copied from a `file://` ref (SPEC 187).
+- **`bin/subscriptions/<source_id>.raw`** — the retired raw-body cache of v6 and
+  older. Only the v6 → v7 migration reads it, then deletes each file it materialized.
+- **`bin/rule-sets/<tag>.srs`** (source-format sets: `<name>-<hash>.json`) — rule-set copies: downloaded by URL or copied from a `file://` ref ([SPEC 187](../SPECS/187-F-C-RULE_SET_FILE_AND_JSON/SPEC.md)).
 
-**A remote machine** (SPEC 098): everything it owns lives under one directory,
+**A remote machine** ([SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md)): everything it owns lives under one directory,
 where `<id>` is the ID of its entry in the `bin/remote-daemons.json` registry:
 
 - **`bin/wizard_states/remote/<id>/state.json`** — its current snapshot;
@@ -91,7 +100,7 @@ where `<id>` is the ID of its entry in the `bin/remote-daemons.json` registry:
 - **`bin/wizard_states/remote/<id>/config.json`** — its built config (this is the
   file Deploy in its row ships);
 - **`bin/wizard_states/remote/<id>/srs/`**, **`…/subscriptions/`** — its `.srs`
-  files and subscription bodies.
+  files and the retired raw bodies (read only by the v6 → v7 migration).
 
 Machines share no files: the GC of live tags and Source.IDs is computed from
 **that** machine's states and deletes only inside its own directories. Removing a
@@ -181,18 +190,18 @@ The `type` discriminator: `subscription` (a URL → a batch of nodes) or `server
 
 | Field | Type | When | Description |
 |------|-----|-------|----------|
-| `id` | string | always | A ULID (Crockford base32, 26 chars). Stable — survives Save/Load. The filename is `bin/subscriptions/<id>.raw`. |
-| `type` | string | always | `subscription` \| `server` \| `chain` (SPEC 110). |
+| `id` | string | always | A ULID (Crockford base32, 26 chars). Stable — survives Save/Load. The retired raw cache named its file `bin/subscriptions/<id>.raw`. |
+| `type` | string | always | `subscription` \| `server` \| `chain` ([SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md)). |
 | `enabled` | bool | always | The source is active. Disabled → its outbounds never reach the final config. |
 | `label` | string | opt. | Display name (effectively required for a server; for a subscription it falls back to `meta.profile_title`). |
-| `exclude_from_global` | bool | opt. | Keep this source's nodes out of the directions pool. **Read-only as of SPEC 108:** a fold sets it itself at build time and the UI no longer exposes it. The field survives for states where nodes bypassed the shared list with no groups at all — a fold cannot express that. |
+| `exclude_from_global` | bool | opt. | Keep this source's nodes out of the directions pool. **Read-only as of [SPEC 108](../SPECS/108-F-N-SUBSCRIPTION_GROUP_FOLD/SPEC.md):** a fold sets it itself at build time and the UI no longer exposes it. The field survives for states where nodes bypassed the shared list with no groups at all — a fold cannot express that. |
 | `url` | string | subscription | The subscription URL. |
 | `skip` | `[]map[string]string` | subscription | Skip rules (names of nodes not to parse). |
 | `tag` | `{prefix, postfix, mask}` | subscription | Node tag transformation (`BL:` prefixes and the like). `mask` overrides prefix+postfix. |
-| `outbounds` | `[]OutboundConfig` | subscription | Former per-source groups. **No longer written as of SPEC 108:** a folded subscription's groups are expanded at build time from `fold`, and entries carrying the old `WIZARD:*` markers are dropped on load. |
-| `expose_group_tags_to_global` | bool | subscription | The former SPEC 026 flag. **Read-only as of SPEC 108:** it is expanded into `fold` on load and never written back. |
-| `fold` | `{mode, auto}` | subscription | **SPEC 108** — folds the subscription into a single group. Absent means not folded: its nodes enter the directions individually. `mode`: `select` \| `auto` \| `select_auto`. `auto` holds the auto-group settings, in the same canonical shape as a direction's `outbounds[].auto`. The groups themselves (`<prefix>auto`, `<prefix>select`) are NOT stored: they are expanded on every build, so renaming the subscription's prefix renames them automatically. |
-| `chain` | `{hops, …}` | chain | **SPEC 110** — a hop chain: `hops` (positions in PACKET order), `interrupt_exist_connections`, `rewrite`; `idle_timeout`, `strip_evasion`, `strip` are removed by SPEC 189 (the core with SPEC 165 rejects them) and dropped on load. Only for `type: chain`; such a source has neither `url` nor `uri`. It materializes into ONE outbound of type `chain` whose tag comes from `label`. A chain describes a ROUTE while a Direction is the choice *between* routes, hence a source rather than a Direction; it enters Directions as a node, like any subscription server. |
+| `outbounds` | `[]OutboundConfig` | subscription | Former per-source groups. **No longer written as of [SPEC 108](../SPECS/108-F-N-SUBSCRIPTION_GROUP_FOLD/SPEC.md):** a folded subscription's groups are expanded at build time from `fold`, and entries carrying the old `WIZARD:*` markers are dropped on load. |
+| `expose_group_tags_to_global` | bool | subscription | The former [SPEC 026](../SPECS/026-F-C-WIZARD_SOURCE_EDIT_LOCAL_OUTBOUNDS/SPEC.md) flag. **Read-only as of [SPEC 108](../SPECS/108-F-N-SUBSCRIPTION_GROUP_FOLD/SPEC.md):** it is expanded into `fold` on load and never written back. |
+| `fold` | `{mode, auto}` | subscription | **[SPEC 108](../SPECS/108-F-N-SUBSCRIPTION_GROUP_FOLD/SPEC.md)** — folds the subscription into a single group. Absent means not folded: its nodes enter the directions individually. `mode`: `select` \| `auto` \| `select_auto`. `auto` holds the auto-group settings, in the same canonical shape as a direction's `outbounds[].auto`. The groups themselves (`<prefix>auto`, `<prefix>select`) are NOT stored: they are expanded on every build, so renaming the subscription's prefix renames them automatically. |
+| `chain` | `{hops, …}` | chain | **[SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md)** — a hop chain: `hops` (positions in PACKET order), `interrupt_exist_connections`, `rewrite`; `idle_timeout`, `strip_evasion`, `strip` are removed by [SPEC 189](../SPECS/189-F-N-CHAIN_DETOUR_REWRITE/SPEC.md) (the core with [SPEC 165](../SPECS/165-B-C-MACHINE_REFRESH_PERSISTS_TO_LOCAL_STATE/SPEC.md) rejects them) and dropped on load. Only for `type: chain`; such a source has neither `url` nor `uri`. It materializes into ONE outbound of type `chain` whose tag comes from `label`. A chain describes a ROUTE while a Direction is the choice *between* routes, hence a source rather than a Direction; it enters Directions as a node, like any subscription server. |
 | `update` | `{interval_hours, auto_refresh}` | subscription | Per-source override of the default reload interval. |
 | `max_nodes` | int | subscription | Per-source override `defaults.max_nodes`. |
 | `meta` | `SubscriptionMeta` | subscription | Runtime data (see below), filled in by Update. |
@@ -250,7 +259,7 @@ The `type` discriminator: `subscription` (a URL → a batch of nodes) or `server
 | `url_at_fetch`, `last_fetched_at`, `last_status`, `error_count`, `last_error_msg`, `http_status_code`, `raw_body_bytes` | Fetch history. |
 | `nodes_count_fetched`, `truncated`, `preview_nodes` | The parse result. `truncated` means it was cut off at `max_nodes`. |
 
-**Hop chains (`type: chain`, SPEC 110).** `hops` lists positions in PACKET
+**Hop chains (`type: chain`, [SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md)).** `hops` lists positions in PACKET
 order: the first is the hop closest to you, the last is the address the
 destination sees. `detour` reads the other way round ("who dials through
 whom"), and mixing them up builds a route that works but is not the one you
@@ -289,7 +298,7 @@ lands in the log and in the source's row.
 
 ### 3.2 `connections.outbounds[i]` — `OutboundConfig`
 
-A top-level entry in the global outbounds. **SPEC 058-R-N** splits entries into two
+A top-level entry in the global outbounds. **[SPEC 058-R-N](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)** splits entries into two
 classes by storage shape:
 
 - **Direct** — a self-contained body lives entirely in state. The `ref` field is
@@ -331,7 +340,7 @@ positional:
 
 The `^[a-z0-9_-]+$` regex for Preset.id cannot by construction overlap with the
 UPPERCASE+`#` constants — a collision is impossible. `sanitizeOutboundRefs` in
-`core/state/load.go` drops entries with an invalid `ref` at load time.
+`core/state/load_normalize.go` drops entries with an invalid `ref` at load time.
 
 #### Schema
 
@@ -344,11 +353,11 @@ UPPERCASE+`#` constants — a collision is impossible. `sanitizeOutboundRefs` in
 | `addOutbounds` | `[]string` (omitempty) | UI/build only: unioned with the nodes matching the filter. |
 | `preferredDefault` | `map[string]interface{}` (omitempty) | UI/build only: default metadata. |
 | `comment` | string (omitempty) | UI/build only: the `// <comment>\n` comment prefix. |
-| `required` | bool (omitempty) | **SPEC 058.** A top-level flag (formerly inside `wizard.required`). A template-level marker — the UI locks Delete. The template is the source of truth; it reaches state through the legacy `wizard.required` migration. |
-| `ref` | string (omitempty) | **SPEC 058.** `""` (direct) / `#TEMPLATE#` (referenced template) / `<preset_id>` (referenced preset add). |
+| `required` | bool (omitempty) | **[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md).** A top-level flag (formerly inside `wizard.required`). A template-level marker — the UI locks Delete. The template is the source of truth; it reaches state through the legacy `wizard.required` migration. |
+| `ref` | string (omitempty) | **[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md).** `""` (direct) / `#TEMPLATE#` (referenced template) / `<preset_id>` (referenced preset add). |
 | `updates` | `[]OutboundUpdate` (omitempty) | The patch stack: preset patches in rule order + an optional USER patch (always last). |
 
-**Removed by SPEC 058:** the `wizard interface{}` field (which used to hold the
+**Removed by [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md):** the `wizard interface{}` field (which used to hold the
 `{hide}` / `{required}` map). `required` became a separate top-level `bool`;
 `hide` is not used in the state shape (template only).
 
@@ -427,7 +436,7 @@ Merge semantics (`core/build/resolve_outbounds.go::applyOutboundUpdatePatch`
 { "reload": "4h", "max_nodes": 3000 }
 ```
 
-### 3.4 `rules[i]` — `v6.Rule` (SPEC 053)
+### 3.4 `rules[i]` — `v6.Rule` ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md))
 
 The `kind` discriminator: `preset` / `inline` / `srs`. A single ordered array; the order is the emission order in `config.json::route.rules[]`.
 
@@ -438,10 +447,10 @@ The `kind` discriminator: `preset` / `inline` / `srs`. A single ordered array; t
 | `ref` | string | `kind=preset` | A reference to `template.presets[].id`. |
 | `name` | string | `kind=inline` \| `srs` | The display name. The source of `StableRuleID` — the same string that lived in `body.name` before v8. |
 | `enabled` | bool | always | The common toggle. |
-| `num` | int | optional | The position on the sparse order axis (SPEC 106; `order_num` before v8). Absent = not yet placed — `MarkRuleOrder` assigns a number on the next load. |
+| `num` | int | optional | The position on the sparse order axis ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md); `order_num` before v8). Absent = not yet placed — `MarkRuleOrder` assigns a number on the next load. |
 | `refs` | string[] | old form, read only | Before v9 — the rule's set links (`http(s)://` or `file://`). Since v9 they live in `body.refs` of a simple rule (below); a record `refs` is lifted into the root of the body on load and never written. |
 | `vars` | object | `kind=preset` | Preset var values (`body.vars` before v8) — **the diff only** against the template defaults. An empty map means everything is default. Bump the template → the user automatically gets the new defaults for vars they never touched. |
-| `srs_mode`, `update_interval_hours`, `download_detour` | string, int, string | `kind=srs` \| `preset`, optional | Rule-set settings of the rule (SPEC 185): who downloads the sets (`local` — the launcher, `remote` — the core), the refresh interval in hours (`0` — never) and the outbound the core downloads through in remote mode. Absent = the global value (template vars `srs_mode`, `srs_update_interval_hours`, `srs_download_detour`). |
+| `srs_mode`, `update_interval_hours`, `download_detour` | string, int, string | `kind=srs` \| `preset`, optional | Rule-set settings of the rule ([SPEC 185](../SPECS/185-F-O-SRS_AUTO_UPDATE/SPEC.md)): who downloads the sets (`local` — the launcher, `remote` — the core), the refresh interval in hours (`0` — never) and the outbound the core downloads through in remote mode. Absent = the global value (template vars `srs_mode`, `srs_update_interval_hours`, `srs_download_detour`). |
 | `body` | raw JSON | `kind=inline` \| `srs` | **The sing-box route rule as it is**, as a condition tree: a simple rule (conditions) or `type: logical` with `mode: and \| or`, `rules[]`, `invert`, nested without limit. The target — `"outbound": "<tag>"`, or `"action": "reject"` (+ `"method": "drop"`) — sits at the root only. A simple rule may carry `refs` (its set links). A preset record has no body — its rule lives in the template. |
 
 **`kind` is derived** (since v9): `srs` when any simple rule of the tree has
@@ -449,7 +458,7 @@ The `kind` discriminator: `preset` / `inline` / `srs`. A single ordered array; t
 `logical and`: plain conditions first, then each group; a single group with no
 other conditions is the group itself.
 
-**Rule-set tags come from the rule name** (contract §6.13, SPEC 188). The build
+**Rule-set tags come from the rule name** (contract §6.13, [SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md)). The build
 walks the tree: each link of `refs` becomes a `rule_set` entry, and the domain
 and address keys of a simple rule that has links (`domain*`, `ip_cidr`) go into
 the rule's own inline set. Tags: `B` = the rule name with edges trimmed
@@ -570,11 +579,11 @@ written back.
 | `strategy` | string (omitempty) | An in-memory fallback duplicate of `vars["dns_strategy"]`. `vars` is the source of truth. Not written to disk when zero. |
 | `final` | string (omitempty) | The same, duplicating `vars["dns_final"]`. |
 | `default_domain_resolver` | string (omitempty) | The same, duplicating `vars["dns_default_domain_resolver"]`. |
-| `servers` | `[]DNSServer` | Entries with a `kind` discriminator (see below). The list belongs to the user: template servers are seeded into it once (SPEC 173, below). |
+| `servers` | `[]DNSServer` | Entries with a `kind` discriminator (see below). The list belongs to the user: template servers are seeded into it once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), below). |
 | `rules` | `[]DNSRule` | Entries with a `kind` discriminator. |
-| `template_catalog` | `[]string` (omitempty) | **SPEC 173, contract 1.1.135.** The tags of `template.dns_options.servers[]` the list has already been seeded with, in template order. Absent — the list was never seeded (a pre-173 state; the first load seeds it). The backup file carries the same field as the source's catalog. |
+| `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), contract 1.1.135.** The tags of `template.dns_options.servers[]` the list has already been seeded with, in template order. Absent — the list was never seeded (a pre-173 state; the first load seeds it). The backup file carries the same field as the source's catalog. |
 
-**`servers[i]` — `v6.DNSServer` (SPEC 056-R-N):**
+**`servers[i]` — `v6.DNSServer` ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
 | Field | Type | Description |
 |------|-----|----------|
@@ -582,10 +591,10 @@ written back.
 | `tag` | string | For `kind=template` (the lookup key in `template.dns_options.servers[tag]`) and `kind=user` (the display tag in the final `config.dns.servers[].tag`). Empty for `preset`. |
 | `ref` | string | For `kind=preset` only, shaped `"<preset_id>:<local_tag>"`. Empty otherwise. |
 | `enabled` | bool | Toggle. The build pipeline skips the entry when `false`. |
-| `vars` | `map[string]string` (omitempty) | For `kind=template` only (SPEC 129) — the values of the server's own variables, by the local names its template entry declares (`outbound`, `dns_ip`, …). Only declared names, only values that differ from the template default, stored trimmed; no key means "follow the template". |
+| `vars` | `map[string]string` (omitempty) | For `kind=template` only ([SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md)) — the values of the server's own variables, by the local names its template entry declares (`outbound`, `dns_ip`, …). Only declared names, only values that differ from the template default, stored trimmed; no key means "follow the template". |
 | `body` | `map[string]interface{}` | For `kind=user` only — **the sing-box DNS server as it is** (type / server / server_port / tls / detour / ...), **without `tag`**: the tag is metadata and is written back into the emitted body by the build. nil for `template` / `preset` (the body resolves from the template). Before v8 these fields lay flat next to `kind`. |
 
-**`rules[i]` — `v6.DNSRule` (SPEC 056-R-N):**
+**`rules[i]` — `v6.DNSRule` ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
 | Field | Type | Description |
 |------|-----|----------|
@@ -596,7 +605,7 @@ written back.
 | `enabled` | bool | Toggle. |
 | `body` | `map[string]interface{}` | For `kind=user` only — **the sing-box dns rule as it is** (rule_set / server / domain_* / ip_cidr / port / network / ...), `server` inside. nil for preset. Before v8 these fields lay flat next to `kind`. |
 
-**Template servers are a catalog (SPEC 173).** `template.dns_options.servers[]`
+**Template servers are a catalog ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)).** `template.dns_options.servers[]`
 is the catalog, not the list. `state.SeedDNSTemplateCatalog` adds a
 `{kind: template, tag, enabled: <template default>}` entry for every catalog tag
 missing from `template_catalog` (a new template server, or every server on the
@@ -607,13 +616,13 @@ emit it, the Configurator does not bring it back, and the DNS tab returns it wit
 "Add from template" / "Add all defaults". `required` servers and servers held by
 a reference (`state.DNSServerHolders`) cannot be deleted.
 
-**Template entries: two shapes (SPEC 109).** `template.dns_options.servers[]`
+**Template entries: two shapes ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)).** `template.dns_options.servers[]`
 accepts an entry in two forms — flat (ours) and nested
 `{description, enabled, vars[], server{}}` (LxBox). The nested one is expanded
 into the flat one when the template loads (`template.NormalizeDNSOptions`), so
 in `state.json` and everywhere downstream an entry is always flat.
 
-The `vars[]` an entry declares stay with the server (SPEC 129):
+The `vars[]` an entry declares stay with the server ([SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md)):
 `TemplateData.DNSServerVars[tag]`, with the local names, and the body keeps
 `@outbound`, `@dns_ip`. Their values live in the server's state record,
 `dns.servers[kind=template].vars` — the same record the backup file carries and
@@ -622,7 +631,7 @@ Settings tab. A placeholder in the body must be declared by the server or, as a
 launcher extension, by the template's top-level `vars`; anything else fails
 template validation.
 
-Before SPEC 129 these variables were glued into template variables named
+Before [SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md) these variables were glued into template variables named
 `dns_<tag>_<var>` and stored in the state's root `vars[]`. Such names are still
 read: loading, building, exporting and importing move them into the server's
 record (the longest tag wins when a tag with underscores makes the name
@@ -639,7 +648,7 @@ through servers they never picked.
 
 **Removed:**
 - `independent_cache` — deprecated in sing-box 1.14.0 (the cache is always per-transport). A legacy state carrying this key still parses (the unknown field is ignored); new saves don't write it.
-- `extra_servers[]`, `extra_rules[]`, the `template_servers` map — the old SPEC 053 dev schema, replaced by a flat list with a kind discriminator (SPEC 056-R-N).
+- `extra_servers[]`, `extra_rules[]`, the `template_servers` map — the old [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) dev schema, replaced by a flat list with a kind discriminator ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)).
 
 **JSON example — a complete `dns` block:**
 ```jsonc
@@ -685,7 +694,7 @@ through servers they never picked.
 
 ---
 
-### 3.7 `connections.direction_outbounds[i]` — Directions (SPEC 104)
+### 3.7 `connections.direction_outbounds[i]` — Directions ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md))
 
 A **Direction** is a named routing target rules point at. Rules cannot point
 at a subscription node directly: node tags are regenerated on every refresh,
@@ -703,13 +712,13 @@ into a `selector` plus, when auto-select is on, a paired `urltest` named
 | `preferredDefault` | object | Same language; the first matching node becomes the selector's `default`. |
 | `addOutbounds` | array | Extra options: `direct-out`, `block-out`, and Directions **above** in the list. Never a `<tag>-auto` twin — that is an option only inside its own Direction. |
 | `auto` | object \| null | Twin parameters: `mode` (`least_test` \| `round_robin`), `url`, `interval`, `tolerance`, `idle_timeout`, `interrupt_exist_connections`, plus `pool` / `pool_tolerance` / `sticky_hash` for round-robin. **null means no twin at all.** |
-| `options`, `comment`, `required`, `ref`, `updates` | | As before (SPEC 057/058): template/preset binding and the patch stack. |
+| `options`, `comment`, `required`, `ref`, `updates` | | As before ([SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058): template/preset binding and the patch stack. |
 
 **The twin is not stored.** `<tag>-auto` is expanded on every build from
 `auto`. Keeping it in state would mean two objects a user has to keep in sync
 by hand.
 
-**The old key is read forever.** State written before SPEC 104 keeps its
+**The old key is read forever.** State written before [SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md) keeps its
 Directions under `connections.outbounds`; it is adopted on load and never
 written back. When both keys are present the canonical one wins — otherwise
 state touched by an older version after a newer one would glue two sets
@@ -739,12 +748,12 @@ build/render time.
 
 ---
 
-## 5. Outbound preset/template binding lifecycle (SPEC 057-R-N + SPEC 058-R-N)
+## 5. Outbound preset/template binding lifecycle ([SPEC 057-R-N](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md) + [SPEC 058-R-N](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
 Outbound entries in `connections.outbounds[]` exist in one of two shapes (see
 §3.2): **direct** (body inline, empty ref) or **referenced** (external body; the
-state holds only `tag + ref + updates[]`). SPEC 057 introduced preset binding via
-`ref=<preset_id>`; SPEC 058 extended the same model to template entries via
+state holds only `tag + ref + updates[]`). [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md) introduced preset binding via
+`ref=<preset_id>`; [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) extended the same model to template entries via
 `ref=#TEMPLATE#` and formalized the USER edit as a field-level diff in `updates[]`
 with `ref=#USER#`.
 
@@ -762,14 +771,13 @@ What matters for the lifecycle:
 The single place where referenced entries are added and removed. Idempotent.
 
 Called from:
-- On Load after `parseV6` (the presenter's `LoadState`)
+- On Load, in the presenter's `LoadState`
 - On every preset toggle in the Rules tab (via `RefreshAfterPresetToggle`)
-- Before Save in `CreateStateFromModel` — over **both views**
-  (`state.Connections.Outbounds` and `state.ParserConfig.ParserConfig.Outbounds`),
-  because `syncConnectionsFromLegacy` copies the legacy view → canonical, so
-  otherwise the synced `updates[]` would be clobbered by the adapter
-- On headless runtime paths: `rebuild_raw_cache`,
-  `UpdateConfigFromSubscriptions`, `parseAndPreview`
+- Before Save in `CreateStateFromModel` — once, over the canonical
+  `state.Directions`; Save serializes them as they are and copies nothing
+  back from the legacy `ParserConfig` view
+- On headless runtime paths: `buildSnapshotFromState` (`core/rebuild_snapshot.go`),
+  `UpdateConfigFromSubscriptions`, `ParseAndPreview`
 
 The semantics (see `core/build/sync_outbounds.go`):
 
@@ -794,9 +802,9 @@ silent drop). Adding template entries happens separately, through the UI's
 "Restore missing" button (not automatically during sync, so the user controls
 which template tags live in their state).
 
-### 5.3 Migration legacy state — `MigrateOutboundsToReferencedShape` (SPEC 058)
+### 5.3 Migration legacy state — `MigrateOutboundsToReferencedShape` ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-A one-shot on the first load after the upgrade: SPEC 057 stored template-derived
+A one-shot on the first load after the upgrade: [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md) stored template-derived
 entries with an empty `ref` and a snapshotted body — the migration converts them
 into the referenced shape. See `core/build/migrate_outbounds_spec058.go`.
 
@@ -818,7 +826,7 @@ For each direct entry (`ref=""`):
 skips entries that are already referenced).
 
 **Backup:** `state.json.pre-058.bak` on the first save after the migration, via
-`maybeBackupSPEC058` in `core/state/save.go` (mirroring SPEC 053's `.v5.bak`).
+`maybeBackupSPEC058` in `core/state/save.go` (mirroring [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)'s `.v5.bak`).
 Lossless rollback is guaranteed.
 
 ### 5.4 Runtime merge: `MergeOutboundUpdatesInPlace`
@@ -838,7 +846,7 @@ from the merged one (`parserConfigForGen` — the generator gets a flattened cop
 
 ---
 
-## 6. DNS preset binding lifecycle (SPEC 056-R-N)
+## 6. DNS preset binding lifecycle ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md))
 
 Symmetrical to the outbound binding. `dns.servers[]` and `dns.rules[]` are
 arrays with a `kind` discriminator (`dns_options.*` before v8).
@@ -892,7 +900,7 @@ not write the field.
 
 ---
 
-## 7. Rule preset binding lifecycle (SPEC 053)
+## 7. Rule preset binding lifecycle ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md))
 
 `rules[]` is a single ordered array behind a `kind` discriminator.
 
@@ -904,9 +912,9 @@ not write the field.
 
 The order is the render order in the UI Rules tab (drag-reordering included),
 which is also the emission order in `config.json::route.rules[]`. It is persisted
-by `SyncRulesByOrderToStateRulesV6(model.RuleOrder, ...)` inside
-`CreateStateFromModel` (the function name is legacy; the result goes into
-`state.Rules`).
+by `EmitStateRulesInAxisOrder(model.RuleOrder, ...)` inside
+`CreateStateFromModel`, after `ReconcileRuleOrder`; `CarryRuleMetadata` keeps the
+metadata of existing records, and the result goes into `state.Rules`.
 
 The match fields and rule_sets for kind=preset live **in the template** — bump
 `RequiredTemplateRef` and users automatically get the new match fields. The body
@@ -927,11 +935,12 @@ disk: bin/wizard_states/state.json
         │
         ▼
 core/state.Load(path)
-        │   probe meta.version  →  parseV6 (or parseV5 / parseLegacy)
+        │   probe meta.version  →  parseV8 (v7: migrateV7DocToV8 → parseV8;
+        │     v2–v6: parseV6Legacy / parseV5Legacy / parseLegacyAndMigrate)
         │   legacyDevDNSToOptions if the old dev shape `dns.{template_servers,extras}`
         │   sanitizeOutboundRefs (SPEC 058: rejects refs invalid for their position)
         ▼
-state.State{Connections, Rules, DNS, Vars, ...}
+state.State{Sources, Directions, Rules, DNS, Vars, ...}
         │
         ▼
 presenter.LoadState(stateFile)
@@ -958,25 +967,25 @@ model.WizardModel
         ▼
 presenter.CreateStateFromModel(comment, id)
         │   SyncGUIToModel
-        │   build WizardStateFile (legacy view + Connections canonical)
-        │   ReconcileRuleOrder + SyncRulesByOrderToStateRulesV6  → state.Rules
-        │   SyncDNSFullToStateV6                                  → state.DNS
+        │   build WizardStateFile (canonical Sources / Directions; ParserConfig stays empty)
+        │   ReconcileRuleOrder + EmitStateRulesInAxisOrder + CarryRuleMetadata  → state.Rules
+        │   ReconcileDNSRuleOrder + SyncDNSByOrderToState                  → state.DNS
         │   state.SyncDNSOptionsWithActivePresets(state.Rules, &state.DNS, presets)
         │   applyPresetEnabledOverrides (UI toggle → entry.Enabled)
-        │   build.SyncOutboundsWithActivePresets ×2 views (Connections + ParserConfig)  ◄── both are mandatory!
+        │   build.SyncOutboundsWithTemplate(state.Rules, &state.Directions, …)  ◄── once, canonical only
         ▼
 state.State.Save(path)
         │   maybeBackupSPEC058 (SPEC 058: .pre-058.bak on the first save after the migration)
-        │   syncConnectionsFromLegacy (ParserConfig → Connections; the already-synced version wins)
-        │   marshalDisk (a single canonical-v6 path since SPEC 060; the dual write is gone)
+        │   marshalDisk (the only write shape: meta.version = 10; older shapes are read-only)
+        │   keepPreV9File (copy of a pre-v10 file before its first v10 overwrite)
         │   atomic write (.tmp + Rename) + fsync
         ▼
 disk: bin/wizard_states/state.json
 ```
 
-Syncing both views (`Connections.Outbounds` + `ParserConfig.Outbounds`) is the
-crux: without it, `syncConnectionsFromLegacy` would clobber the `updates[]` stacks
-that were just computed.
+There is no reverse sync on Save: `ParserConfig` is a read-only projection
+filled on Load (`syncLegacyFromCanonical`), Save does not read it, and the
+`updates[]` stacks computed on `state.Directions` reach the disk unchanged.
 
 ### 8.3 Build/Emit: state → `bin/config.json`
 
@@ -1006,13 +1015,13 @@ Three classes of entry in the UI, with different management semantics:
 
 | Class | Where the marker is | Meaning | UI controls |
 |-------|------------|------------|-------------|
-| **Required (template)** | `template.*.entries[].required = true`. For outbounds: the top-level `required bool` in state (SPEC 058, populated from the template on load/sync); for DNS it is read live from the template at render time. | A mandatory entry — it cannot be toggled or deleted. The body is editable through a USER patch (referenced) or inline (direct). | Reset (clears the USER patch, reverting to template defaults), Edit. **Delete is not rendered.** |
-| **Referenced template** (SPEC 058) | `ref == "#TEMPLATE#"` | The body lives in `template.parser_config.outbounds[tag]`. The user can layer a USER patch on top through Edit (a field-level diff in `updates[]`). | Edit (opens the merged_base view; Save computes the diff), Reset (clears the USER patch — disabled when there is none), Delete (removes the entry — restorable via "Restore missing") |
+| **Required (template)** | `template.*.entries[].required = true`. For outbounds: the top-level `required bool` in state ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md), populated from the template on load/sync); for DNS it is read live from the template at render time. | A mandatory entry — it cannot be toggled or deleted. The body is editable through a USER patch (referenced) or inline (direct). | Reset (clears the USER patch, reverting to template defaults), Edit. **Delete is not rendered.** |
+| **Referenced template** ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)) | `ref == "#TEMPLATE#"` | The body lives in `template.parser_config.outbounds[tag]`. The user can layer a USER patch on top through Edit (a field-level diff in `updates[]`). | Edit (opens the merged_base view; Save computes the diff), Reset (clears the USER patch — disabled when there is none), Delete (removes the entry — restorable via "Restore missing") |
 | **Preset-locked** | `entry.ref` = `<preset_id>` (for outbounds) or `kind=preset` (for DNS/rules) | The entry was created by a preset; the body resolves from the template/preset. | Toggle enabled (the user can hide an individual bundle item), View (a read-only modal) or Edit with a USER patch. **Delete is not rendered** — the lifecycle runs through the preset toggle on the Rules tab. |
 | **Direct** | `ref == ""` (the field is absent) and the tag is absent from the template/presets | Full control, a self-contained body. | Toggle, Edit (writes the body directly, no USER patch), Up/Down, Delete |
 
 "Required" is about a **delete lock**; "preset-locked" is about an **edit-body
-lock**; "referenced template" is the promoted class (SPEC 058) where the edit goes
+lock**; "referenced template" is the promoted class ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)) where the edit goes
 through a USER patch over the template body, which is what gives template
 auto-upgrade for free.
 
@@ -1024,14 +1033,14 @@ auto-upgrade for free.
 |-----------|---------------|--------|
 | v2/v3/v4 → v5 | `selectable_rule_states` + `custom_rules` → a single `custom_rules[]` (rules library merge); wrapped `parser_config` → simplified; `enable_tun_macos` → `vars["tun"]`; `route.default_domain_resolver` → `vars["dns_default_domain_resolver"]` | none (in-memory; v5 is written on the first Save) |
 | v5 → v6 | `custom_rules[]` → `rules[]` (kind=inline/srs derived from the rule_set type); legacy `dns_options.servers/rules` → the flat kind-discriminated `dns_options.servers/rules`; meta bump | **`state.json.v5.bak`** on the first upgrade (once at least one kind=preset rule appears) |
-| v6 dev shape → v6 flat | `dns.{template_servers, extra_servers, extra_rules}` (the intermediate SPEC 053 shape) → flat `dns_options.servers[]/rules[]` (SPEC 056-R-N) | none (lossless, dev-only, never released) |
-| SPEC 057 outbounds → SPEC 058 | Direct entries with a full body whose `tag` matches the template/a preset → thin referenced entries (`ref=#TEMPLATE#` / `ref=<preset_id>`) plus a USER patch holding the field-level diff against merged_base. Idempotent and lossless. Also: the legacy `wizard.required` map → a top-level `required bool`; the `wizard interface{}` field was removed from the struct. | **`state.json.pre-058.bak`** on the first save after the migration |
+| v6 dev shape → v6 flat | `dns.{template_servers, extra_servers, extra_rules}` (the intermediate [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) shape) → flat `dns_options.servers[]/rules[]` ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)) | none (lossless, dev-only, never released) |
+| [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md) outbounds → [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) | Direct entries with a full body whose `tag` matches the template/a preset → thin referenced entries (`ref=#TEMPLATE#` / `ref=<preset_id>`) plus a USER patch holding the field-level diff against merged_base. Idempotent and lossless. Also: the legacy `wizard.required` map → a top-level `required bool`; the `wizard interface{}` field was removed from the struct. | **`state.json.pre-058.bak`** on the first save after the migration |
 | sing-box 1.14 | `dns_options.independent_cache` is silently dropped (a legacy state still reads, new ones don't write it) | none |
-| v6 → v7 | sources to the top level, containers with `nodes[]`, links as `{folder_id, tag}`, per-node `enabled` (SPEC 118) | **`state.json.v6.bak`** before the first v7 write |
-| v7 → v8 | One namespace (SPEC 127): rules — `order_num` → `num`, `name` / `refs[]` / `vars` out of the body onto the record, `body` = the sing-box rule itself (target as `outbound` \| `action`); DNS — the flat body into `body`, `tag` stays outside; root `dns_options` → `dns`, `warp_accounts` → `warp`; node `sections` by the same rules. Runs on the raw document, so matcher keys and their order survive byte for byte. | **`state.json.v7.bak`** before the first v8 write |
-| v8 → v9 | SPEC 188: `refs` of the record → `body.refs` of the root simple rule (a `logical` root is wrapped in `and`); `meta.schema` becomes the object `{name: "sources_v9", min_reader: 9}`; handwritten `rule_set` references to the old `user:<id>` tags inside rule bodies → the rule-name tags. | **`state.json.v8.bak`** on the first v9 save |
+| v6 → v7 | sources to the top level, containers with `nodes[]`, links as `{folder_id, tag}`, per-node `enabled` ([SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md)) | **`state.json.v6.bak`** before the first v7 write |
+| v7 → v8 | One namespace ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md)): rules — `order_num` → `num`, `name` / `refs[]` / `vars` out of the body onto the record, `body` = the sing-box rule itself (target as `outbound` \| `action`); DNS — the flat body into `body`, `tag` stays outside; root `dns_options` → `dns`, `warp_accounts` → `warp`; node `sections` by the same rules. Runs on the raw document, so matcher keys and their order survive byte for byte. | **`state.json.v7.bak`** before the first v8 write |
+| v8 → v9 | [SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md): `refs` of the record → `body.refs` of the root simple rule (a `logical` root is wrapped in `and`); `meta.schema` becomes the object `{name: "sources_v9", min_reader: 9}`; handwritten `rule_set` references to the old `user:<id>` tags inside rule bodies → the rule-name tags. | **`state.json.v8.bak`** on the first v9 save |
 
-Save always writes the current shape — v9 today (SPEC 060 removed the dual write
+Save always writes the current shape — v9 today ([SPEC 060](../SPECS/060-R-N-STATE_NAMESPACE_COLLAPSE/SPEC.md) removed the dual write
 path long ago). Every older file is read by its own parser, migrated in the chain
 v5 → v6 → v7 → v8 → v9 and rewritten by the next Save; the file that was on disk is
 kept beside the new one as a `.bak` for the version it came from.
@@ -1042,12 +1051,16 @@ kept beside the new one as a `.bak` for the version it came from.
 
 | File | What |
 |------|-----|
-| `core/state/load.go` | `Load` / `Parse` / `parseCurrent` / `parseV5Legacy` / `parseLegacyAndMigrate` / `legacyDevDNSToOptions` + `sanitizeOutboundRefs` (SPEC 058: drops entries whose `ref` is invalid for its position) |
-| `core/state/save.go` | `Save` / `marshalDisk` (a single canonical-v6 write path since SPEC 060) / `maybeBackupSPEC058` (SPEC 058: `.pre-058.bak` on the first save after the referenced-shape migration) |
-| `core/state/adapter.go` | `syncConnectionsFromLegacy` / `syncLegacyFromConnections` (the legacy ParserConfig ↔ canonical Connections exchange) |
+| `core/state/load_router.go` | `Load` / `Parse` / `parseWithContext` (sniffs the schema version and routes to the parser of that version) |
+| `core/state/load_v6.go` | `parseV6Legacy` / `legacyDevDNSToOptions` |
+| `core/state/load_v5.go` | `parseV5Legacy` |
+| `core/state/load_v2_v3_v4.go` | `parseLegacyAndMigrate` |
+| `core/state/load_normalize.go` | `sanitizeOutboundRefs` ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md): drops entries whose `ref` is invalid for its position) |
+| `core/state/save.go` | `Save` / `marshalDisk` (the only write shape, `meta.version = 10`) / `keepPreV9File` (a `.vN.bak` copy before the first v10 overwrite) / `maybeBackupSPEC058` ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md): `.pre-058.bak` on the first save after the referenced-shape migration) |
+| `core/state/sync_to_legacy.go` | `syncLegacyFromCanonical` (fills the read-only legacy `ParserConfig.Proxies` projection from the canonical sources on load) |
 | `core/state/disk_v6.go` | `diskStateV6` (private write-shape) + `MetaSection` + `SchemaVersionV6` |
 | `core/state/disk_v8.go` | `diskStateV8` (the current write shape: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`) + `SchemaVersionV8` / `SchemaNameV8` + `parseV8` |
-| `core/state/migration_v7_to_v8.go` | `migrateV7DocToV8` — the v7 → v8 pass over the **raw document** (SPEC 127) |
+| `core/state/migration_v7_to_v8.go` | `migrateV7DocToV8` — the v7 → v8 pass over the **raw document** ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md)) |
 | `core/state/rule_types.go` | `Rule` + the views `PresetBody`/`InlineBody`/`SrsBody` + `DecodeBody` (the only reader) + `NewPresetRule`/`NewInlineRule`/`NewSrsRule`/`SetOutbound` (the only writers) |
 | `core/state/dns_options.go` | `DNSServer` + `DNSRule` — plain struct tags, the sing-box object in `body` (the flat v6/v7 `MarshalJSON`/`UnmarshalJSON` were removed in v8) |
 | `core/state/sync_dns.go` | `SyncDNSOptionsWithActivePresets` |
@@ -1056,11 +1069,11 @@ kept beside the new one as a `.bak` for the version it came from.
 | `core/state/legacy_v4.go` | `v4File` (private) + `parseV4File` |
 | `core/state/legacy_types.go` | `LegacyDNSOptionsV5` (for the backward-compat parse path and the UI's `PersistedDNSState`) |
 | `core/state/connections.go` | `ConnectionsSection`/`Source`/`Defaults`/`TagSpec`/`SubscriptionMeta`/`UserInfo` |
-| `core/state/raw_cache.go` | `WriteRawBody`/`ReadRawBody`/`DeleteOrphans` |
+| `core/state/migration_raw_cache.go` | `readLegacyRawBody` / `legacyRawPath` — read-only access to the retired raw subscription cache, used only by the v6 → v7 migration |
 | `core/state/ulid.go` | `MakeULID` |
 | `core/build/sync_outbounds.go` | `SyncOutboundsWithActivePresets` (lifecycle) + `stripReferencedBody` + `reorderUpdates` + `outboundConfigToPatchMap` |
-| `core/build/migrate_outbounds_spec058.go` | **SPEC 058.** `MigrateOutboundsToReferencedShape` — the one-shot direct→referenced conversion + USER patch on the first load |
-| `core/build/outbound_diff.go` | **SPEC 058.** `OutboundFieldDiff` (a field-level diff against merged_base) + `UpsertUserPatch` |
+| `core/build/migrate_outbounds_spec058.go` | **[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md).** `MigrateOutboundsToReferencedShape` — the one-shot direct→referenced conversion + USER patch on the first load |
+| `core/build/outbound_diff.go` | **[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md).** `OutboundFieldDiff` (a field-level diff against merged_base) + `UpsertUserPatch` |
 | `core/build/resolve_outbounds.go` | `resolveBaseBody` (honours `ref` for the base lookup) + `MergeOutboundUpdates` / `MergeOutboundUpdatesInPlace` (runtime helpers) + `applyUpdatesToBase` + `applyOutboundUpdatePatch` (map patch → `preset_outbounds.go::applyOutboundUpdate`) |
 | `core/build/resolve_dns.go` | `ResolveDNS` (the pure DNS view for both UI and build) |
 | `core/build/resolve_route.go` | `ResolveRoute` (pure route view) |

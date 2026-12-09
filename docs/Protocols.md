@@ -53,7 +53,7 @@ The launcher is built against the **[sing-box-lx](https://github.com/Leadaxe/sin
 - `httpupgrade` is now a **separate** transport (HTTP/1.1 Upgrade) — no longer confused with xhttp on either input or share-URI output.
 - Details: `SPECS/071-F-N-XHTTP_TRANSPORT/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
 
-**✅ AmneziaWG 2.0 (AWG2) — WireGuard obfuscation (build tag `with_awg`).** A WireGuard endpoint (`wireguard://`) may carry promoted AWG fields: the numbers `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4` and the CPS strings `i1`–`i5` (AWG 2.0, case-sensitive tag format). `h1`–`h4` may be a single number **or a range** `lo-hi` (AWG 2.0 header randomization; a core ≥ `1.13.13-lx.6` picks a value per handshake itself — subtask 073.2). Import sources: `wireguard://`/`awg://` URIs, Amnezia `vpn://` profiles (SPEC 075) and pasted `.conf` text (SPEC 076); emitted into `endpoints[]`, round-tripped through share URIs without loss. An endpoint with **no** AWG field at all is plain WireGuard (byte-identical to upstream). Field details are on the generated [`wireguard`](../contract/docs/generated/protocols/wireguard.md) page; `SPECS/073-F-N-AMNEZIAWG_PARAMS/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
+**✅ AmneziaWG 2.0 (AWG2) — WireGuard obfuscation (build tag `with_awg`).** A WireGuard endpoint (`wireguard://`) may carry promoted AWG fields: the numbers `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4` and the CPS strings `i1`–`i5` (AWG 2.0, case-sensitive tag format). `h1`–`h4` may be a single number **or a range** `lo-hi` (AWG 2.0 header randomization; a core ≥ `1.13.13-lx.6` picks a value per handshake itself — subtask 073.2). Import sources: `wireguard://`/`awg://` URIs, Amnezia `vpn://` profiles ([SPEC 075](../SPECS/075-F-C-AMNEZIA_VPN_IMPORT/SPEC.md)) and pasted `.conf` text ([SPEC 076](../SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md)); emitted into `endpoints[]`, round-tripped through share URIs without loss. An endpoint with **no** AWG field at all is plain WireGuard (byte-identical to upstream). Field details are on the generated [`wireguard`](../contract/docs/generated/protocols/wireguard.md) page; `SPECS/073-F-N-AMNEZIAWG_PARAMS/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
 
 Per-scheme details (query parameters, TLS, transport, edge cases) are on the generated pages: [`contract/docs/generated/index.md`](../contract/docs/generated/index.md).
 
@@ -78,7 +78,7 @@ If the subscription body (plain, or after Base64 decoding) is a **valid JSON arr
 
 **The `dialerProxy` chain**
 
-With **`streamSettings.sockopt.dialerProxy`** (or **`dialer`**) pointing at an outbound with the same **`tag`**, hops with **`protocol: socks`** and **`protocol: vless`** are supported; in `config.json` the hop's outbound is generated first, then the main one (VLESS etc.) with a **`detour`** to the hop's tag. If no outbound matches the tag, or the hop's **`protocol`** is neither socks nor vless, the array element yields **no** node (`WarnLog`). Details and the extension to other types: **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`**. An array of configs **in the sing-box format only** (`type` in outbounds without the Xray `protocol`) is **not** parsed in the MVP (follow-up **016**).
+With **`streamSettings.sockopt.dialerProxy`** (or **`dialer`**) pointing at an outbound with the same **`tag`**, hops with **`protocol: socks`** and **`protocol: vless`** are supported; in `config.json` the hop's outbound is generated first, then the main one (VLESS etc.) with a **`detour`** to the hop's tag. If no outbound matches the tag, or the hop's **`protocol`** is neither socks nor vless, the array element yields **no** node (`WarnLog`). One exception: a **WireGuard** outbound whose `dialerProxy` points at a `freedom` outbound with `settings.noises` gets no hop — the noise becomes the node's AmneziaWG fields: each `hex` element goes into the next free `i1`–`i5`, the `rand` elements give `jc` (their number), `jmin` (the smallest lower bound) and `jmax` (the largest upper bound). What has no equivalent (delays, `str` and `base64` noise, a sixth `hex` element) is reported as `xray_noise_partial`; values outside the AmneziaWG limits are not written and are reported as `xray_noise_out_of_range`. Details and the extension to other types: **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`**. An array of configs **in the sing-box format only** (`type` in outbounds without the Xray `protocol`) is **not** parsed in the MVP (follow-up **016**).
 
 **Example and code**
 
@@ -123,7 +123,7 @@ declared `severity: error`.
 | Document / location | Contents |
 |------------------|------------|
 | **This file** (`docs/ParserConfig.md`) | Direct-link formats in `connections`, share URIs, the ParserConfig structure, the update pipeline. |
-| **`contract/registry/protocols/<scheme>.json`** | **The normative field reference** shared with the LxBox mobile app (SPEC 103): per-scheme query parameters, aliases, allowlists, degradation rules, and which side implements what. When this file and the registry disagree, the registry wins. |
+| **`contract/registry/protocols/<scheme>.json`** | **The normative field reference** shared with the LxBox mobile app ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md)): per-scheme query parameters, aliases, allowlists, degradation rules, and which side implements what. When this file and the registry disagree, the registry wins. |
 | **`contract/docs/PARSING_PRINCIPLES.md`, `IDENTITY.md`** | How a parsed node is canonicalized (no defaults, no `tag`/`detour`, sorted keys) and how its identity hash is computed — both shared with LxBox. |
 | **`contract/corpus/uri/`** | Conformance fixtures both projects run (`core/config/contract_test.go` here, `test/contract/` there). A parser change that alters behaviour shows up as a corpus diff. |
 | **`SPECS/023-F-C-SUBSCRIPTION_TRANSPORT_VLESS_TROJAN/SUBSCRIPTION_PARAMS_REPORT.md`** | Tables: VLESS/Trojan query → sing-box fields; examples from public subscriptions; query keys. |
@@ -206,23 +206,23 @@ Limits: a link up to 512 KB, an unpacked profile up to 8 MB (zlib-bomb protectio
 
 ### Raw `.conf` text (`[Interface]/[Peer]`)
 
-The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add field of the Sources tab **as is** — the classifier picks `[Interface]` blocks out of the pasted text before line-by-line parsing, and each block is led by the `mappers.conf` section of the registry. Several blocks in one paste produce several nodes; links in the same text keep working. The node name is the comment right under `[Peer]` when the provider wrote one there (that is the only human-readable name a `.conf` has), otherwise the host from `Endpoint`. AWG fields and the MTU clamp behave as with `vpn://` above. An invalid block is skipped with a log warning instead of failing the whole paste. Implementation: `core/config/subscription/wgconf_text.go` plus the hook in `classifyInputLines` (`ui/configurator/business/parser.go`); spec: `SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md`.
+The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add field of the Sources tab **as is** — the classifier picks `[Interface]` blocks out of the pasted text before line-by-line parsing, and each block is led by the `mappers.conf` section of the registry. Several blocks in one paste produce several nodes, and several `[Peer]` sections inside one block stay in that block's node, in file order: a section without `PublicKey` or `Endpoint` is skipped on its own (`wgconf_peer_dropped`), a peer with a broken key is dropped on its own (`wg_peer_dropped`). Links in the same text keep working. The node name is the comment right under `[Peer]` when the provider wrote one there (that is the only human-readable name a `.conf` has), otherwise the host from `Endpoint`. AWG fields and the MTU clamp behave as with `vpn://` above. An invalid block is skipped with a log warning instead of failing the whole paste. Implementation: `core/config/subscription/wgconf_text.go` plus the hook in `classifyInputLines` (`ui/configurator/business/parser.go`); spec: `SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md`.
 
 ### A subscription that serves a `.conf` or a `vpn://` profile
 
 The two forms above describe what a user can **paste**. A subscription URL may
-also *serve* them, and until SPEC 103 phase 2 such a body produced zero nodes
+also *serve* them, and until [SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md) phase 2 such a body produced zero nodes
 without a single message: anything that was not JSON fell through to
 line-by-line URI parsing, which found no links.
 
 Both are now recognised as body kinds of their own:
 
-- **wg-quick `.conf`** (`BodyKindWGConf`) — the body is reduced to canonical
-  `wireguard://` URIs *before* branching, so AWG fields and the MTU clamp keep
-  working through the one parser that already implements them. Several
-  `[Interface]` sections in one file give several nodes; a block without a
-  `[Peer]` endpoint is skipped with a count rather than voiding the whole
-  subscription.
+- **wg-quick `.conf`** (`BodyKindWGConf`) — each `[Interface]` block is led by
+  the same `mappers.conf` section as a pasted `.conf`, so AWG fields, the MTU
+  clamp and every `[Peer]` section stay in the node, and the block itself is the
+  node's origin. Several `[Interface]` sections in one file give several nodes;
+  a block without a `[Peer]` endpoint becomes a rejected entry at its position
+  rather than voiding the whole subscription.
 - **Amnezia `vpn://`** (`BodyKindVPNLink`) — detected before the base64
   heuristic (`:` is outside the base64 alphabet). **All** WG/AWG containers of
   the profile are imported, not just the default one: a profile carrying
@@ -239,4 +239,4 @@ Implementation: `core/config/subscription/body_classify.go`,
 
 ### Add from file
 
-WG/AmneziaWG configs are often handed out as files — the **"Add from file"** button on the Sources tab (next to Get free) opens a **native system dialog** for picking a file (`.conf` / `.vpn` / `.txt`) and runs its contents through the same path as the Add field: `.conf` → a WG/AWG node, `.vpn` → an Amnezia profile, text with links → nodes. The file limit is 1 MB. The native dialog: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); if neither is present on Linux, it falls back to the built-in Fyne dialog. Implementation: `platform.PickOpenFile` (SPEC 082) + `business.ReadSourceFileText` in `ui/configurator/tabs/source_tab.go`; specs: `SPECS/079-F-N-ADD_SOURCE_FROM_FILE/`, `SPECS/082-F-N-NATIVE_FILE_PICKER/`.
+WG/AmneziaWG configs are often handed out as files — the **"Add from file"** button on the Sources tab (next to Get free) opens a **native system dialog** for picking a file (`.conf` / `.vpn` / `.txt`) and runs its contents through the same path as the Add field: `.conf` → a WG/AWG node, `.vpn` → an Amnezia profile, text with links → nodes. The file limit is 1 MB. The native dialog: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); if neither is present on Linux, it falls back to the built-in Fyne dialog. Implementation: `platform.PickOpenFile` ([SPEC 082](../SPECS/082-F-N-NATIVE_FILE_PICKER/SPEC.md)) + `business.ReadSourceFileText` in `ui/configurator/tabs/source_tab.go`; specs: `SPECS/079-F-N-ADD_SOURCE_FROM_FILE/`, `SPECS/082-F-N-NATIVE_FILE_PICKER/`.

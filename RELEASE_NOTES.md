@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.7](docs/release_notes/2-4-7.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.8](docs/release_notes/2-4-8.md)
 
 ---
+
+### Выжимка (RU) — v2.4.8
+
+Патч после v2.4.7, ядро `sing-box-lx 1.14.8-lx.52` (было 1.14.7-lx.46, база sing-box 1.14.8), контракт 1.1.204. **Группа fastest** уходит с мёртвого узла за одну пробу, а не через минуты; ошибка соединения даёт вторую попытку через другой узел и штраф вместо «узел мёртв». **Неотвеченный DNS-запрос** по UDP повторяется через 1, 2 и 4 с, а не ждёт 10 с. Испорченное состояние одного Tailscale-узла больше не роняет ядро; uTLS-отпечаток Chrome без `h2` не шлёт ALPS с `h2`; masque с неприменимыми ключами `tls` (`utls`, `reality`, `ech` и др.) больше не роняет ядро. **Tailscale под демоном:** состояние узлов держит демон, папки удалённых узлов убираются; **каждый Tailscale-узел под демоном один раз попросит вход** на всех системах. Группы больше 10 узлов показываются целиком на новом ядре. **Вставка sing-box документа с detour** больше не теряет цель (L×Box #242). Шум Xray у WireGuard-узла переносится в поля AmneziaWG. **Окно авто-группы** показывает последнюю и следующую проверку, задержки и штрафы участников; узел REALITY с ML-DSA-65 получает предупреждение, что эта подпись не проверяется. **Бэкап L×Box** больше не выключает правило «Private IPs» (трафик в локальную сеть шёл через прокси); у Cloudflare DNS появился выбор выхода, как у Google DNS. **Автообновление подписок и наборов правил** сообщает о себе синей строкой с крестиком, только когда что-то изменилось; 🔄 больше не синеет, если загрузка не удалась или список тот же. **Служба macOS обновляет ядро сама** — кнопка «Обновить» на вкладке Core (после одной переустановки службы); балансер больше не теряет слот пула посреди проверки. Известное ограничение: в classic-режиме на macOS каталоги удалённых Tailscale-узлов пока не удаляются. Полностью — [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md).
+
+### Highlights (EN) — v2.4.8
+
+A patch release after v2.4.7, core `sing-box-lx 1.14.8-lx.52` (was 1.14.7-lx.46, base sing-box 1.14.8), contract 1.1.204. **A fastest group** leaves a dead node within one probe instead of minutes; a failed connection gets a second attempt through another node and a penalty instead of marking the node dead. **An unanswered DNS query** over UDP is retried after 1, 2 and 4 s instead of waiting 10 s. A corrupt state of one Tailscale node no longer stops the core; a Chrome uTLS fingerprint without `h2` no longer sends ALPS for `h2`; masque with `tls` keys it does not apply (`utls`, `reality`, `ech` and others) no longer stops the core. **Tailscale under the daemon:** the daemon keeps the node state and removes the folders of deleted nodes; **every Tailscale node under the daemon asks for a login once** on every system. Groups of more than 10 nodes show in full on the new core. **Pasting a sing-box document with a detour** no longer loses the target (L×Box #242). Xray noise on WireGuard nodes becomes AmneziaWG fields. **The auto group window** shows the last and next check, member delays and penalties; a REALITY node with ML-DSA-65 gets a warning that this signature is not checked. **An L×Box backup** no longer switches off the "Private IPs" rule (local network traffic went through the proxy); Cloudflare DNS gets the outbound choice, like Google DNS. **Automatic subscription and rule-set updates** report themselves with a blue line with a close button, only when something changed; 🔄 no longer turns blue when the download failed or the list is the same. **The macOS service updates its core itself** — the Update button on the Core tab (after one reinstall of the service); a balancer no longer loses a pool slot mid-check. Known limitation: in macOS classic mode the state directories of deleted Tailscale nodes are not removed yet. Full notes — [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md).
 
 ### Выжимка (RU) — v2.4.7
 
@@ -852,7 +860,10 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
+| **v2.4.8** | [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md) |
 | **v2.4.7** | [docs/release_notes/2-4-7.md](docs/release_notes/2-4-7.md) |
+| **v2.4.6** | [docs/release_notes/2-4-6.md](docs/release_notes/2-4-6.md) |
+| **v2.4.5** | [docs/release_notes/2-4-5.md](docs/release_notes/2-4-5.md) |
 | **v2.4.4** | [docs/release_notes/2-4-4.md](docs/release_notes/2-4-4.md) |
 | **v2.4.3** | [docs/release_notes/2-4-3.md](docs/release_notes/2-4-3.md) |
 | **v2.4.2** | [docs/release_notes/2-4-2.md](docs/release_notes/2-4-2.md) |

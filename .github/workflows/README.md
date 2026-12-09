@@ -91,7 +91,7 @@
   gh workflow run golangci-lint.yml --ref develop
 - Автоматически при PR: workflow настроен на срабатывание при событиях `opened`, `reopened`, `synchronize` на pull request — ничего дополнительно делать не нужно.
 
-> Примечание: workflow выполняется по matrix (`ubuntu-24.04`, `macos-latest`, `windows-latest`) и использует Go 1.25; для локальной проверки можно запустить `golangci-lint` локально (`golangci-lint run`) после `go mod tidy`.
+> Примечание: workflow выполняется по matrix (`ubuntu-24.04`, `macos-latest`, `windows-latest`) и использует Go из go.mod (1.26); для локальной проверки можно запустить `golangci-lint` локально (`golangci-lint run`) после `go mod tidy`.
 
 ### 🤖 Dependabot
 

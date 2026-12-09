@@ -25,8 +25,8 @@ import (
 const daemonLauncherSetsSystemProxy = true
 
 // daemonTailscaleLocalRoot — корень state_directory узлов tailscale в
-// DataDir: в daemon-режиме их переносят в <StateDir>\tailscale\<тег>
-// (SPEC 141 §7 шаг 4, §13 п. 5) — SYSTEM не пишет в каталог пользователя.
+// DataDir. Под демоном путь из него не уходит: путь подставляет демон
+// (SPEC 207 §4, ядро lx.51).
 func daemonTailscaleLocalRoot() string { return config.TailscaleStateDirRoot() }
 
 // sameProxyServer — строка сервера в HKCU и метка: без схемы http://, без

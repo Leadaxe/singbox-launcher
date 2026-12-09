@@ -4,7 +4,7 @@
 
 ## Requirements
 
-1. **Go 1.25** (or whatever `go.mod` says)
+1. **Go 1.26** (or whatever `go.mod` says)
    - Install: [https://go.dev/dl/](https://go.dev/dl/) or your distro's package
    - Verify: `go version`
 

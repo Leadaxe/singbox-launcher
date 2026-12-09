@@ -2745,6 +2745,44 @@
       "dart": null,
       "go": "core/config/subscription/node_parser_core.go:ParseNode"
     },
+    "xray_noise_partial": {
+      "severity": "info",
+      "params": [],
+      "title_en": "WireGuard: part of the Xray noise not carried over",
+      "title_ru": "WireGuard: часть шума Xray не перенесена",
+      "text_en": "The node's Xray noise was turned into AmneziaWG junk packets, but not all of it: delays, str and base64 noise, more than five hex packets and unreadable packet sizes have no equivalent and were left out.",
+      "text_ru": "Шум Xray этого узла переведён в мусорные пакеты AmneziaWG, но не весь: задержки, шум str и base64, больше пяти hex-пакетов и нечитаемые размеры пакетов эквивалента не имеют и не перенесены.",
+      "cause_en": "The config sends noise through a freedom outbound (dialerProxy) with settings.noises; the core has AmneziaWG fields for it instead.",
+      "cause_ru": "Конфиг шлёт шум через freedom (dialerProxy) с settings.noises; у ядра вместо этого поля AmneziaWG.",
+      "fix_en": [
+        "Nothing to do: the node works; check the AmneziaWG fields in the node if the server needs exact noise."
+      ],
+      "fix_ru": [
+        "Делать ничего не нужно: узел работает; если серверу нужен точный шум, проверьте поля AmneziaWG узла."
+      ],
+      "desc": "Контракт 1.1.202, задача L×Box 791. Свёртка fold записи wireguard xray `noises_via_dialer` (MAPPER_ENGINE §4b): потеря — элемент без случая (str, base64), ключ вне carry (delay и прочие), нечитаемый packet, hex сверх i1…i5. Один код на узел.",
+      "dart": "app/lib/services/parser/engine/interpreter.dart:_Run._applyFold",
+      "go": "core/config/linkmap/fold.go:applyFold (on_lost)"
+    },
+    "xray_noise_out_of_range": {
+      "severity": "warning",
+      "params": [],
+      "title_en": "WireGuard: Xray noise out of range dropped",
+      "title_ru": "WireGuard: шум Xray вне границ снят",
+      "text_en": "Part of the node's Xray noise is outside the AmneziaWG limits (a hex packet over 1280 bytes, more than 128 random packets, a size over 1280 or a minimum above the maximum) and was not written. The node works without it.",
+      "text_ru": "Часть шума Xray этого узла вне границ AmneziaWG (hex-пакет больше 1280 байт, больше 128 случайных пакетов, размер больше 1280 или минимум больше максимума) и не записана. Узел работает без неё.",
+      "cause_en": "The noise settings of the config's freedom outbound exceed what a junk packet can be.",
+      "cause_ru": "Настройки шума у freedom в конфиге выходят за то, каким может быть мусорный пакет.",
+      "fix_en": [
+        "Set the AmneziaWG fields of the node by hand if the server needs them."
+      ],
+      "fix_ru": [
+        "Задайте поля AmneziaWG узла вручную, если они нужны серверу."
+      ],
+      "desc": "Контракт 1.1.202, задача L×Box 791. Свёртка fold записи wireguard xray `noises_via_dialer`: hex длиннее 2560 знаков — поле iN не пишется; тройка jc/jmin/jmax вне 1 ≤ jc ≤ 128, jmin ≤ jmax ≤ 1280 — не пишется целиком. Ядро lx.45 само отвергает только jmin > jmax (проверено sing-box check); остальные границы — политика реестра.",
+      "dart": "app/lib/services/parser/engine/interpreter.dart:_Run._applyFold",
+      "go": "core/config/linkmap/fold.go:applyFold (on_invalid)"
+    },
     "xray_domain_strategy_ignored": {
       "severity": "info",
       "params": [
@@ -2813,6 +2851,27 @@
       "desc": "tlsSettings.pinnedPeerCertificateChainSha256 (алиас pinnedPeerCertSha256) Xray-элемента. НЕ маппится в certificate_public_key_sha256: прообраз хеша РАЗНЫЙ — ядро хеширует SPKI ЛИСТОВОГО сертификата (common/tls/std_client.go:278 VerifyPublicKeySHA256: x509.MarshalPKIXPublicKey от leaf → sha256), Xray — сырой DER сертификатов ЦЕПОЧКИ. Значение, годное в Xray, в sing-box не совпадёт никогда, и перенос сломал бы рукопожатие у каждого узла с пином. Проверено по коду ядра, а не по имени поля (имена похожи, семантика нет).",
       "dart": null,
       "go": "правило реестра contract/registry/tls.json blocks.xray.pinnedPeerCertificateChainSha256.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "reality_mldsa65_not_verified": {
+      "severity": "warning",
+      "params": [
+        "value"
+      ],
+      "title_en": "REALITY: ML-DSA-65 signature not checked",
+      "title_ru": "REALITY: подпись ML-DSA-65 не проверяется",
+      "text_en": "The server signs its REALITY certificate with ML-DSA-65 as well, and the node carries the key to check that signature. This application does not check it: the node connects and the regular REALITY check still applies.",
+      "text_ru": "Сервер подписывает сертификат REALITY ещё и подписью ML-DSA-65, а узел несёт ключ для её проверки. Это приложение её не проверяет: узел подключается, обычная проверка REALITY действует.",
+      "cause_en": "The core of this application has no ML-DSA-65 verification for REALITY, and it is not planned. The server puts the signature into a separate certificate extension and does not require the client to check it, the same as Xray without mldsa65Verify.",
+      "cause_ru": "У ядра этого приложения нет проверки ML-DSA-65 для REALITY, и она не планируется. Сервер кладёт подпись в отдельное расширение сертификата и не требует от клиента её проверять — так же, как Xray без mldsa65Verify.",
+      "fix_en": [
+        "Nothing to do if the node connects: the regular REALITY check still applies."
+      ],
+      "fix_ru": [
+        "Если узел подключается, делать ничего не нужно: обычная проверка REALITY действует."
+      ],
+      "desc": "query.pqv ссылки REALITY и realitySettings.mldsa65Verify Xray-элемента (1.1.203, LxBox#240). Ядро подпись ML-DSA-65 не проверяет; тело узла не меняется, узел не отбраковывается.",
+      "dart": null,
+      "go": "правила реестра contract/registry/tls.json blocks.uri_reality.pqv.on_present и blocks.xray.mldsa65Verify.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },
     "grpc_multi_mode_ignored": {
       "severity": "warning",
