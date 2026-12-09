@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "note": "Реестр preset id обоих проектов. Источники: singbox-launcher bin/wizard_template.json (presets[].id) и LxBox app/assets/wizard_template.json (selectable_rules[].preset_id). in=both — id совпадает буквально и семантика одна: только такие id переносимы ссылкой {kind:'preset', ref:'<id>'} в бэкапе (PLAN §7); неизвестный id при импорте — правило выключено + warning. Тело пресета живёт в шаблоне каждого приложения и НЕ переносится. Теги внутри пресета при сборке получают префикс <preset_id>:<tag> (D-012).",
+  "note": "Реестр preset id обоих проектов. Источники: singbox-launcher bin/wizard_template.json (presets[].id) и LxBox app/assets/wizard_template.json (selectable_rules[].preset_id). in=both — id совпадает буквально и семантика одна: только такие id переносимы ссылкой {kind:'preset', ref:'<id>'} в бэкапе (PLAN §7); неизвестный id при импорте — правило выключено + warning. read_as (контракт 1.1.204) — правило чтения пары с разными id: {ref, vars{имя в файле: имя у читателя}}; применяется до проверки пресета и только когда у читателя нет id из файла, но есть read_as.ref; запись не меняется — пишется свой id. Тело пресета живёт в шаблоне каждого приложения и НЕ переносится. Теги внутри пресета при сборке получают префикс <preset_id>:<tag> (D-012).",
   "presets": {
     "block-ads": {"in": "both", "label": "Block Ads", "note": "Один и тот же geosite-category-ads-all.srs; desktop даёт выбор действия var out (default reject), mobile — фиксированный action:reject. Ссылка переносима"},
     "ru-inside": {"in": "both", "label": "Russia-only services", "note": "Один и тот же geosite-ru-available-only-inside.srs; desktop дефолтит out='ru VPN 🇷🇺' и несёт outbounds add/update (desktop-расширение), mobile дефолтит direct-out + var force_ipv4. Ссылка переносима, локальные vars различаются"},
@@ -10,8 +10,8 @@
     "bittorrent": {"in": "both", "label": "BitTorrent", "note": "protocol=bittorrent → выбранный outbound; семантика идентична (имя var расходится: out vs outbound — как N1 для preset-vars)"},
     "fakeip": {"in": "both", "label": "FakeIP", "note": "FakeIP DNS + блок HTTPS/SVCB (var force у обоих); desktop даёт vars inet4_range/inet6_range, mobile — dns_enable/rule_enable c on_change (mobile-расширение). Ссылка переносима"},
 
-    "private-ips": {"in": "desktop", "label": "Private IPs", "note": "РАЗРЫВ N2: на mobile тот же пресет (ip_is_private → outbound) под id 'private-ip' — id надо выравнивать, до того ссылка непереносима"},
-    "private-ip": {"in": "mobile", "label": "Private IPs", "note": "РАЗРЫВ N2: пара к 'private-ips' (desktop)"},
+    "private-ips": {"in": "desktop", "label": "Private IPs", "read_as": {"ref": "private-ip", "vars": {"out": "outbound"}}, "note": "РАЗРЫВ N2: на mobile тот же пресет (ip_is_private → outbound) под id 'private-ip'. Контракт 1.1.204 (лаунчер #171): ссылка переносима через read_as — сторона без 'private-ips', у которой есть 'private-ip', читает ссылку как 'private-ip', а var 'out' как 'outbound'"},
+    "private-ip": {"in": "mobile", "label": "Private IPs", "read_as": {"ref": "private-ips", "vars": {"outbound": "out"}}, "note": "РАЗРЫВ N2: пара к 'private-ips' (desktop). Контракт 1.1.204 (лаунчер #171): сторона без 'private-ip', у которой есть 'private-ips', читает ссылку как 'private-ips', а var 'outbound' как 'out'"},
     "russian": {"in": "desktop", "label": "Russian domains & IPs", "note": "РАЗРЫВ N2: на mobile та же семантика (RU-домены/сервисы/geoip-ru + Yandex DNS) под id 'ru-direct'; наборы rule_set-тегов совпадают (ru-domains/ru-services/geoip-ru)"},
     "ru-direct": {"in": "mobile", "label": "Russian domains & IPs", "note": "РАЗРЫВ N2: пара к 'russian' (desktop); дополнительно force_ipv4 и DNS-группа dns_ru (mobile-модель DNS)"},
 
