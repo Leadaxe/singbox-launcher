@@ -70,6 +70,17 @@ func TestRefreshSRS(t *testing.T) {
 		t.Fatalf("refresh: content %q", read())
 	}
 
+	// Сервер без If-Modified-Since отвечает 200 тем же телом: это не
+	// обновление (как 304), файл продлевается, а не заменяется.
+	age(200 * time.Hour)
+	changed, err = RefreshSRS(context.Background(), srv.URL, path)
+	if err != nil || changed {
+		t.Fatalf("same bytes: changed=%v err=%v", changed, err)
+	}
+	if mod, ok := SRSFileModTime(path); !ok || time.Since(mod) > time.Hour {
+		t.Fatalf("same bytes: freshness not extended: %v", mod)
+	}
+
 	// Битый ответ со статусом 200 прежний файл не трогает.
 	body = "<html>blocked</html>"
 	changed, err = RefreshSRS(context.Background(), srv.URL, path)

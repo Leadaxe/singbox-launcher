@@ -40,11 +40,11 @@ func newSourceUpdateBanner(ac *core.AppController) *sourceUpdateBanner {
 func sourceUpdateText(n core.SourceUpdateNotice) string {
 	switch {
 	case n.Subscriptions && n.RuleSets:
-		return "🔄 " + locale.Tf("Subscriptions and rule sets updated: %d servers", n.Servers)
+		return locale.Tf("Subscriptions and rule sets updated: %d servers", n.Servers)
 	case n.Subscriptions:
-		return "🔄 " + locale.Tf("Subscriptions updated: %d servers", n.Servers)
+		return locale.Tf("Subscriptions updated: %d servers", n.Servers)
 	case n.RuleSets:
-		return "🔄 " + locale.T("Rule sets updated")
+		return locale.T("Rule sets updated")
 	}
 	return ""
 }
