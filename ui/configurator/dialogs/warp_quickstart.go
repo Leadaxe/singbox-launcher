@@ -414,7 +414,7 @@ func (t *warpQuickStartTab) finish(transports, missing map[warp.Transport]bool, 
 		t.mu.Unlock()
 
 		var res string
-		imp := widget.MediumImportance
+		var imp widget.Importance
 		switch {
 		case added && left == 0:
 			res, imp = locale.T("Ready"), widget.SuccessImportance

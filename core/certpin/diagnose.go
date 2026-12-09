@@ -188,7 +188,7 @@ func FetchIssuer(ctx context.Context, rawURL string) (*x509.Certificate, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: HTTP %d", u.Host, resp.StatusCode)
 	}

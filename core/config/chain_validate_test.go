@@ -7,26 +7,6 @@ import (
 	"singbox-launcher/core/config/configtypes"
 )
 
-// realityHop — живой REALITY-узел vless: тело проходит санитайзер реестра,
-// иначе проверка «звено требует tls.utls» судила бы не то.
-func realityHop(tag string) *ParsedNode {
-	return &ParsedNode{Tag: tag, Scheme: "vless", Outbound: map[string]interface{}{
-		"type": "vless", "tag": tag,
-		"server": "example-1.com", "server_port": 443,
-		"uuid": "11111111-1111-1111-1111-111111111111",
-		"tls": map[string]interface{}{
-			"enabled":     true,
-			"server_name": "example-1.com",
-			"utls":        map[string]interface{}{"enabled": true, "fingerprint": "chrome"},
-			"reality": map[string]interface{}{
-				"enabled":    true,
-				"public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
-				"short_id":   "ab",
-			},
-		},
-	}}
-}
-
 func TestChainNestedConflict(t *testing.T) {
 	chains := map[string]bool{"inner": true}
 	// Позиция 0 — единственная разрешённая для вложенной цепочки.

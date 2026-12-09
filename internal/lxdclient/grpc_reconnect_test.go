@@ -30,7 +30,7 @@ func TestDropGRPCSocketsKeepsClientConnUsable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	hc := healthpb.NewHealthClient(conn)
 
 	// Watch — вызов, который сам не завершается: стоит в Recv, как стрим
