@@ -52,10 +52,14 @@ func sourceUpdateText(n core.SourceUpdateNotice) string {
 // refresh — перерисовать по снимку. Только UI-поток.
 func (b *sourceUpdateBanner) refresh() {
 	text := sourceUpdateText(b.ac.SourceUpdateNotice())
+	// Container.Show/Hide окно не перерисовывают: без Refresh строка не
+	// появлялась до следующей перерисовки вкладки.
 	if text == "" {
 		b.box.Hide()
+		b.box.Refresh()
 		return
 	}
 	b.label.SetText(text)
 	b.box.Show()
+	b.box.Refresh()
 }
