@@ -173,6 +173,24 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 		})
 	}
 
+	// Признак «конфиг устарел» поднимает и фон (автообновление подписки,
+	// появившийся набор правил): без перерисовки по событию 🔄 меняла цвет
+	// только при следующем изменении статуса ядра.
+	if ac.EventBus != nil {
+		ac.EventBus.Subscribe(events.StateChanged, func(ev events.Event) {
+			p, ok := ev.Payload.(events.StateChangedPayload)
+			if !ok {
+				return
+			}
+			for _, c := range p.Changed {
+				if c == "restart_dirty" || c == "restart_dirty_cleared" {
+					fyne.Do(tab.updateRunningStatus)
+					return
+				}
+			}
+		})
+	}
+
 	// Start вернул управление без старта ядра (диалог «TUN без прав», SPEC
 	// 139): состояние не изменится, и ждать его 12 с незачем — «Запуск…»
 	// снимается сразу. Колбэк зовут и из UI-потока (кнопка Start), и из
