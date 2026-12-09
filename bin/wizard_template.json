@@ -792,7 +792,13 @@
             ]
           }
         ],
-        "server": {"type": "udp", "tag": "cloudflare_udp", "server_port": 53, "server": "@dns_ip", "detour": "@outbound"}
+        "server": {
+          "type": "udp",
+          "tag": "cloudflare_udp",
+          "server_port": 53,
+          "server": "@dns_ip",
+          "detour": "@outbound"
+        }
       },
       {
         "type": "https",
