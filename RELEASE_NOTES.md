@@ -860,6 +860,7 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
+| **v2.4.8** | [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md) |
 | **v2.4.7** | [docs/release_notes/2-4-7.md](docs/release_notes/2-4-7.md) |
 | **v2.4.6** | [docs/release_notes/2-4-6.md](docs/release_notes/2-4-6.md) |
 | **v2.4.5** | [docs/release_notes/2-4-5.md](docs/release_notes/2-4-5.md) |
