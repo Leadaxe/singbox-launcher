@@ -78,7 +78,7 @@ If the subscription body (plain, or after Base64 decoding) is a **valid JSON arr
 
 **The `dialerProxy` chain**
 
-With **`streamSettings.sockopt.dialerProxy`** (or **`dialer`**) pointing at an outbound with the same **`tag`**, hops with **`protocol: socks`** and **`protocol: vless`** are supported; in `config.json` the hop's outbound is generated first, then the main one (VLESS etc.) with a **`detour`** to the hop's tag. If no outbound matches the tag, or the hop's **`protocol`** is neither socks nor vless, the array element yields **no** node (`WarnLog`). Details and the extension to other types: **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`**. An array of configs **in the sing-box format only** (`type` in outbounds without the Xray `protocol`) is **not** parsed in the MVP (follow-up **016**).
+With **`streamSettings.sockopt.dialerProxy`** (or **`dialer`**) pointing at an outbound with the same **`tag`**, hops with **`protocol: socks`** and **`protocol: vless`** are supported; in `config.json` the hop's outbound is generated first, then the main one (VLESS etc.) with a **`detour`** to the hop's tag. If no outbound matches the tag, or the hop's **`protocol`** is neither socks nor vless, the array element yields **no** node (`WarnLog`). One exception: a **WireGuard** outbound whose `dialerProxy` points at a `freedom` outbound with `settings.noises` gets no hop — the noise becomes the node's AmneziaWG fields: each `hex` element goes into the next free `i1`–`i5`, the `rand` elements give `jc` (their number), `jmin` (the smallest lower bound) and `jmax` (the largest upper bound). What has no equivalent (delays, `str` and `base64` noise, a sixth `hex` element) is reported as `xray_noise_partial`; values outside the AmneziaWG limits are not written and are reported as `xray_noise_out_of_range`. Details and the extension to other types: **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`**. An array of configs **in the sing-box format only** (`type` in outbounds without the Xray `protocol`) is **not** parsed in the MVP (follow-up **016**).
 
 **Example and code**
 
@@ -206,7 +206,7 @@ Limits: a link up to 512 KB, an unpacked profile up to 8 MB (zlib-bomb protectio
 
 ### Raw `.conf` text (`[Interface]/[Peer]`)
 
-The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add field of the Sources tab **as is** — the classifier picks `[Interface]` blocks out of the pasted text before line-by-line parsing, and each block is led by the `mappers.conf` section of the registry. Several blocks in one paste produce several nodes; links in the same text keep working. The node name is the comment right under `[Peer]` when the provider wrote one there (that is the only human-readable name a `.conf` has), otherwise the host from `Endpoint`. AWG fields and the MTU clamp behave as with `vpn://` above. An invalid block is skipped with a log warning instead of failing the whole paste. Implementation: `core/config/subscription/wgconf_text.go` plus the hook in `classifyInputLines` (`ui/configurator/business/parser.go`); spec: `SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md`.
+The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add field of the Sources tab **as is** — the classifier picks `[Interface]` blocks out of the pasted text before line-by-line parsing, and each block is led by the `mappers.conf` section of the registry. Several blocks in one paste produce several nodes, and several `[Peer]` sections inside one block stay in that block's node, in file order: a section without `PublicKey` or `Endpoint` is skipped on its own (`wgconf_peer_dropped`), a peer with a broken key is dropped on its own (`wg_peer_dropped`). Links in the same text keep working. The node name is the comment right under `[Peer]` when the provider wrote one there (that is the only human-readable name a `.conf` has), otherwise the host from `Endpoint`. AWG fields and the MTU clamp behave as with `vpn://` above. An invalid block is skipped with a log warning instead of failing the whole paste. Implementation: `core/config/subscription/wgconf_text.go` plus the hook in `classifyInputLines` (`ui/configurator/business/parser.go`); spec: `SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md`.
 
 ### A subscription that serves a `.conf` or a `vpn://` profile
 
@@ -217,12 +217,12 @@ line-by-line URI parsing, which found no links.
 
 Both are now recognised as body kinds of their own:
 
-- **wg-quick `.conf`** (`BodyKindWGConf`) — the body is reduced to canonical
-  `wireguard://` URIs *before* branching, so AWG fields and the MTU clamp keep
-  working through the one parser that already implements them. Several
-  `[Interface]` sections in one file give several nodes; a block without a
-  `[Peer]` endpoint is skipped with a count rather than voiding the whole
-  subscription.
+- **wg-quick `.conf`** (`BodyKindWGConf`) — each `[Interface]` block is led by
+  the same `mappers.conf` section as a pasted `.conf`, so AWG fields, the MTU
+  clamp and every `[Peer]` section stay in the node, and the block itself is the
+  node's origin. Several `[Interface]` sections in one file give several nodes;
+  a block without a `[Peer]` endpoint becomes a rejected entry at its position
+  rather than voiding the whole subscription.
 - **Amnezia `vpn://`** (`BodyKindVPNLink`) — detected before the base64
   heuristic (`:` is outside the base64 alphabet). **All** WG/AWG containers of
   the profile are imported, not just the default one: a profile carrying

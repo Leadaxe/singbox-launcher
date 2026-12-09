@@ -71,3 +71,23 @@ happens and names the Direction.
 
 A **broken** expression — an unclosed bracket, a stray `(` — is ignored
 entirely, as if the field were empty, so a typo never costs you every node.
+
+## The same filter in an auto group
+
+A group built with **Add auto group** on the Sources tab can take a folder or a
+subscription as a member, and the member can take only some of its nodes. Adding
+such a member, or the edit button on its row, opens **Nodes from <name>**:
+
+- **Regex** takes the same expression as a Direction's filter, matched the same
+  way; empty takes every node;
+- **!** inverts it, like **Invert** above;
+- 🌐 picks flags from the nodes of that folder or subscription;
+- the list shows the matching nodes, and the line above it counts them:
+  `matched: N / M nodes`.
+
+The same folder can be added again with another filter. New nodes that match
+join the group on every rebuild.
+
+Unlike a Direction, a member with a broken expression is not read as empty: its row
+shows ⚠ and **Invalid filter**, and the member is left out of the config. A member
+that matches nothing shows ⚠ and **No nodes match now** and is left out too.

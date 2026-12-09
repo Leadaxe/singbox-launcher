@@ -270,6 +270,12 @@ the same row carries **Configure** (the wizard rooted on its profile), Start/Sto
 VPN clients blink during the restart), **Deploy**, edit, remove, and a **More**
 block (traffic profiler, host telemetry, resources, diagnostics).
 
+Each machine's Configurator is a window of its own and stays open next to the
+local one. The window title names the target — `Config Wizard — This computer` or
+`Config Wizard — <machine>` — and **Configure** on a machine whose window is
+already open brings that window forward. The traffic profiler title names its
+target the same way: `Traffic Profiler — <machine>`, also while recording.
+
 The machine's node list heals itself. Right after Start the daemon already
 reports "started", but the core inside is still coming up and returns no groups
 yet — so groups are polled in the background with retries, and the auto-refresh
