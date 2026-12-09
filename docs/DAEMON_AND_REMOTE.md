@@ -215,6 +215,16 @@ not offered (the same install restores it), Remove leads to the Uninstall tab. O
 Windows the steps that change the service run through "Run as administrator"; the
 others are copy-only.
 
+On macOS a service whose core is `1.14.8-lx.52` or newer updates itself: the Core
+tab shows **Update**, the daemon downloads the new core and restarts the service, and
+progress and the log are in the Daemon command row. A service with an older core, or
+one installed without the update command, gets **Update** after one more **Install or
+update service** with a core of `1.14.8-lx.52` or newer. When the daemon's core is
+older than the launcher needs, ⚙ next to the core status on the dashboard gets a
+yellow dot. After **Update** the service's core can be newer than the launcher's own
+core; a manual reinstall from Terminal with the launcher's core then puts the older
+core back, so download the new core on the dashboard's Core tab first.
+
 ---
 
 ## 3. Pairing (mTLS)
