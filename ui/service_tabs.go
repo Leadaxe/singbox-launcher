@@ -41,7 +41,7 @@ const (
 	serviceDesktopCoreText    = "On %s the service is installed on the machine itself: run the core's `lxd --service=install` there as administrator — it installs or updates the service in place."
 	serviceLocalCoreText      = "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Core tab of the dashboard, then install or update the service."
 	serviceLocalUpdateText    = "The service updates itself: Update downloads the new core and restarts the service. Progress and the log are in the Daemon command row above."
-	serviceLocalNoUpdateText  = "This service has no update command (installed by an older launcher or core): install or update it once below, after that Update works from here."
+	serviceLocalNoUpdateText  = "This service cannot update itself yet (its core is older than 1.14.8-lx.52 or it was installed without the update command): install or update it once below with a core of 1.14.8-lx.52 or newer, after that Update works from here."
 	serviceRepairWhenText     = "Re-pair when the error says \"certificate changed\" or \"not paired\", the service was reinstalled or its state dir was wiped."
 	serviceRevokeDangerText   = "The client loses access at once. Replace <name> with a name from the list above."
 	serviceSecretHintText     = "Only for a daemon with tls:false in daemon.json: the Bearer secret is the whole authentication."
@@ -207,7 +207,7 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	case c.rec.Unsupported:
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceOpenRCText), widget.MediumImportance))
 	case s.Local != nil:
-		buildLocalCore(c, box, selfUpdate)
+		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running))
 	case s.Platform.GOOS == "linux":
 		buildLinuxCore(c, box, verdict == core.CoreVersionCurrent || verdict == core.CoreVersionNewer)
 	default:
@@ -215,6 +215,20 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	}
 	serviceAdd(box, serviceGuidesRow(c.v.win, locale.T("Guide:"), serviceCoreGuides(s.Platform)...))
 	return box
+}
+
+// localSelfUpdateMinCore — первое ядро, у которого `lxd update` работает на
+// macOS (lx.52, SPEC 129 ядра). Ядро старше отвечает на update ошибкой
+// «linux only», даже если команда записана в daemon.json.
+const localSelfUpdateMinCore = "1.14.8-lx.52"
+
+// localCoreSelfUpdates — ядро локальной службы умеет обновлять себя само.
+func localCoreSelfUpdates(running string) bool {
+	switch core.CompareCoreVersion(running, localSelfUpdateMinCore) {
+	case core.CoreVersionCurrent, core.CoreVersionNewer:
+		return true
+	}
+	return false
 }
 
 // buildLocalCore — локальная служба. Демон с командой update (macOS) —
