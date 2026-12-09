@@ -69,7 +69,12 @@ func (ac *AppController) startAutoUpdateLoop() {
 
 	// Subscribe to VPN events — trigger immediate retry for failed source'ов.
 	if ac.EventBus != nil {
-		ac.EventBus.Subscribe(events.VpnStateChanged, func(_ events.Event) {
+		ac.EventBus.Subscribe(events.VpnStateChanged, func(ev events.Event) {
+			// VPN поднялся — обновлённые подписки и наборы уже в нём:
+			// плашка «обновились» больше не нужна.
+			if p, ok := ev.Payload.(events.VpnStateChangedPayload); ok && p.Running {
+				ac.DismissSourceUpdateNotice()
+			}
 			ac.triggerRetryForFailedSources("vpn-state-changed")
 			ac.retryFailedRuleSets("vpn-state-changed")
 		})
@@ -207,7 +212,10 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 		return
 	}
 	debuglog.DebugLog("Auto-update[%s]: refreshing source %s", trigger, sourceID)
-	_, err := ac.ConfigService.RefreshSingleSubscription(sourceID)
+	_, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
+	if changed {
+		ac.noteSubscriptionsUpdated()
+	}
 	if err == nil {
 		ac.cancelRetryTimer(sourceID) // на success отменяем pending retry
 		return
@@ -236,7 +244,11 @@ func (ac *AppController) scheduleSourceRetry(sourceID string) {
 			return
 		}
 		debuglog.InfoLog("Auto-update[retry-15s]: refreshing source %s", sourceID)
-		if _, err := ac.ConfigService.RefreshSingleSubscription(sourceID); err != nil {
+		_, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
+		if changed {
+			ac.noteSubscriptionsUpdated()
+		}
+		if err != nil {
 			debuglog.WarnLog("Auto-update[retry-15s]: source %s still failing: %v "+
 				"(next attempt at next heartbeat or VPN event)", sourceID, err)
 		}

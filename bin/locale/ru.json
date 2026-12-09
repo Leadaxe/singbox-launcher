@@ -7183,5 +7183,14 @@
   },
   "%d penalties": {
     "value": "штрафов: %d"
+  },
+  "Subscriptions and rule sets updated: %d servers": {
+    "value": "Подписки и наборы правил обновлены: серверов %d"
+  },
+  "Subscriptions updated: %d servers": {
+    "value": "Подписки обновлены: серверов %d"
+  },
+  "Rule sets updated": {
+    "value": "Наборы правил обновлены"
   }
 }

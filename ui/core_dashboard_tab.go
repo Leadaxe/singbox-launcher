@@ -132,7 +132,9 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 
 	tab.chainBanner = newChainBanner(ac)
 	tab.chainBanner.refresh()
+	sourceBanner := newSourceUpdateBanner(ac)
 	contentItems := []fyne.CanvasObject{
+		sourceBanner.box,
 		tab.chainBanner.box,
 		statusRow,
 		widget.NewSeparator(),
