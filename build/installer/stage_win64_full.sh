@@ -27,10 +27,25 @@ if [ ! -s "$WIN_EXE" ]; then
   echo "::error::stage_win64_full: $WIN_EXE not found or empty" >&2
   exit 1
 fi
-if ! command -v unzip >/dev/null 2>&1; then
-  echo "::error::stage_win64_full: unzip is not available" >&2
+# extract_junk <zip> <dest> <unzip-pattern> <7z-pattern> [recurse]: pull the
+# matching entries out without their folders. unzip where it exists (ubuntu);
+# 7z otherwise — the windows-2025 runner image of 2026-12-07 dropped unzip
+# from Git Bash, 7-Zip stays on that image.
+if command -v unzip >/dev/null 2>&1; then
+  extract_junk() { unzip -q -j "$1" "$3" -d "$2"; }
+elif command -v 7z >/dev/null 2>&1; then
+  extract_junk() { 7z e -y -bso0 -bsp0 -o"$2" "$1" "$4" ${5:+-r}; }
+else
+  echo "::error::stage_win64_full: neither unzip nor 7z is available" >&2
   exit 1
 fi
+# require_file <path>: 7z reports success when no entry matched.
+require_file() {
+  if [ ! -s "$1" ]; then
+    echo "::error::stage_win64_full: $1 was not extracted" >&2
+    exit 1
+  fi
+}
 
 CORE_VER=$(sed -n 's/.*RequiredCoreVersion = "\([^"]*\)".*/\1/p' "$REPO_ROOT/internal/constants/constants.go" | head -1)
 WINTUN_VER=$(sed -n 's/.*WinTunVersion = "\([^"]*\)".*/\1/p' "$REPO_ROOT/core/wintun_downloader.go" | head -1)
@@ -49,14 +64,20 @@ DL_TMP="$(mktemp -d)"
 trap 'rm -rf "$DL_TMP"' EXIT
 curl -fsSL --retry 3 -o "$DL_TMP/core.zip" \
   "https://github.com/Leadaxe/sing-box-lx/releases/download/v${CORE_VER}/sing-box-${CORE_VER}-windows-amd64.zip"
-unzip -q -j "$DL_TMP/core.zip" '*/sing-box.exe' -d "$OUT_DIR/bin"
+extract_junk "$DL_TMP/core.zip" "$OUT_DIR/bin" '*/sing-box.exe' 'sing-box.exe' r
+require_file "$OUT_DIR/bin/sing-box.exe"
 # libcronet.dll accompanies the naive outbound; the core archive may not carry it.
-unzip -q -j "$DL_TMP/core.zip" '*/libcronet.dll' -d "$OUT_DIR/bin" || true
-unzip -q -j "$REPO_ROOT/assets/wintun-${WINTUN_VER}.zip" "wintun/bin/amd64/wintun.dll" -d "$OUT_DIR/bin"
+extract_junk "$DL_TMP/core.zip" "$OUT_DIR/bin" '*/libcronet.dll' 'libcronet.dll' r || true
+extract_junk "$REPO_ROOT/assets/wintun-${WINTUN_VER}.zip" "$OUT_DIR/bin" 'wintun/bin/amd64/wintun.dll' 'wintun/bin/amd64/wintun.dll'
+require_file "$OUT_DIR/bin/wintun.dll"
 cp "$REPO_ROOT/bin/wizard_template.json" "$OUT_DIR/bin/wizard_template.json"
 printf '%s\n' "$VERSION" > "$OUT_DIR/bin/wizard_template.version"
 curl -fsSL --retry 3 -o "$DL_TMP/mesa.zip" \
   "https://github.com/Leadaxe/singbox-launcher/releases/download/${MESA_TAG}/${MESA_ASSET}"
-unzip -q -j "$DL_TMP/mesa.zip" '*.dll' -d "$OUT_DIR/mesa3d"
+extract_junk "$DL_TMP/mesa.zip" "$OUT_DIR/mesa3d" '*.dll' '*.dll' r
+if ! ls "$OUT_DIR"/mesa3d/*.dll >/dev/null 2>&1; then
+  echo "::error::stage_win64_full: no Mesa3D DLLs were extracted" >&2
+  exit 1
+fi
 
 echo "✓ Staged win64-full in $OUT_DIR"
