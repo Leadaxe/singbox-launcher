@@ -4,7 +4,7 @@
 
 ## 📋 Requirements
 
-1. **Go 1.25 or newer**
+1. **Go 1.26 or newer**
    - Download from [https://go.dev/dl/](https://go.dev/dl/)
    - Install into the default folder `C:\Program Files\Go`
    - Verify the installation: `go version`

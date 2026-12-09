@@ -127,7 +127,7 @@ GUI-пакеты (`ui/...`) требуют `CGO_ENABLED=1` и компилято
 
 ## Требования
 
-- **Go 1.25** или новее (`go.mod`). Legacy-сборка под Win7 отдельно пинит Go 1.20
+- **Go 1.26** или новее (`go.mod`). Legacy-сборка под Win7 отдельно пинит Go 1.20
   через `go.win7.mod` — её зависимости резолвятся иначе, см. `docs/BUILD_WINDOWS.ru.md`.
 - Зависимости загружены (`go mod download`).
 - Для GUI-пакетов — `CGO_ENABLED=1` и GCC (MinGW-w64 / TDM-GCC на Windows). Скрипт

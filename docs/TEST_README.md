@@ -128,7 +128,7 @@ The invariants the suite exists to protect:
 
 ## Requirements
 
-- **Go 1.25** or newer (`go.mod`). The legacy Win7 build pins Go 1.20 separately via
+- **Go 1.26** or newer (`go.mod`). The legacy Win7 build pins Go 1.20 separately via
   `go.win7.mod` — its dependencies resolve differently, see [BUILD_WINDOWS.md](BUILD_WINDOWS.md).
 - Dependencies downloaded (`go mod download`).
 - For the GUI packages — `CGO_ENABLED=1` and GCC (MinGW-w64 / TDM-GCC on Windows).
