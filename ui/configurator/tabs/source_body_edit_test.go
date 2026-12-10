@@ -242,3 +242,63 @@ func TestApplyServerBodyJSON(t *testing.T) {
 		}
 	})
 }
+
+// Save окна узла с неприменённой правкой JSON: вопрос задаётся, «Discard
+// changes» сохраняет прежнее тело, «Apply and save» — новое, неверный JSON
+// не сохраняет ничего. Путь данных настоящий: рабочая копия окна →
+// applyServerBodyJSON (Apply) → mergeEditedSourceIntoModel (Save).
+func TestUnappliedJSONAskedBeforeSave(t *testing.T) {
+	const edited = `{"type":"trojan","server":"a.example","server_port":8443,"password":"p"}`
+
+	type outcome struct {
+		asked, saved bool
+		port         float64
+	}
+	run := func(editorText string, choice pendingEditChoice) outcome {
+		m := &wizardmodels.WizardModel{Sources: []wizardmodels.Source{*serverWithBody(wizardmodels.OriginKindSingbox, workingBody)}}
+		scratch := cloneSource(&m.Sources[0])
+		applied := workingBody // последний текст, показанный редактором
+		var o outcome
+		g := pendingEditGuard{
+			pending: func() bool { return editPending(editorText, applied) },
+			ask: func(answer func(pendingEditChoice)) {
+				o.asked = true
+				answer(choice)
+			},
+			apply: func(onApplied func()) {
+				if err := applyServerBodyJSON(&scratch.Node, editorText, true); err != nil {
+					return // ошибку показывает окно; Save не продолжается
+				}
+				applied = editorText
+				onApplied()
+			},
+			discard: func() { editorText = applied },
+		}
+		runPendingEditGuards([]pendingEditGuard{g}, func() {
+			o.saved = true
+			mergeEditedSourceIntoModel(m, 0, &scratch, nil)
+		}, nil)
+		var ob map[string]interface{}
+		if err := json.Unmarshal(m.Sources[0].Body, &ob); err != nil {
+			t.Fatalf("тело в модели не JSON: %v", err)
+		}
+		o.port, _ = ob["server_port"].(float64)
+		return o
+	}
+
+	if o := run(workingBody+"\n", pendingEditApply); o.asked || !o.saved || o.port != 443 {
+		t.Errorf("без правки: %+v, ожидали Save без вопроса", o)
+	}
+	if o := run(edited, pendingEditDiscard); !o.asked || !o.saved || o.port != 443 {
+		t.Errorf("Discard: %+v, ожидали вопрос, Save и прежний порт 443", o)
+	}
+	if o := run(edited, pendingEditApply); !o.asked || !o.saved || o.port != 8443 {
+		t.Errorf("Apply and save: %+v, ожидали вопрос, Save и новый порт 8443", o)
+	}
+	if o := run(edited, pendingEditCancel); !o.asked || o.saved {
+		t.Errorf("Cancel: %+v, ожидали вопрос и без Save", o)
+	}
+	if o := run(`{"type":"trojan",`, pendingEditApply); !o.asked || o.saved || o.port != 443 {
+		t.Errorf("неверный JSON: %+v, ожидали вопрос, без Save, порт 443", o)
+	}
+}

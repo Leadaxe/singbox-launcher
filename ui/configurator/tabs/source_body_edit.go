@@ -22,6 +22,7 @@ package tabs
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/subscription"
@@ -202,4 +203,77 @@ func regenServerBodyFromRawText(node *wizardmodels.Node, raw string) error {
 	node.RevalidateCoreVerdictAfterBodyChange(bodyBefore)
 	node.Origin = &wizardmodels.Origin{Kind: mat.OriginKind, Raw: mat.OriginRaw}
 	return nil
+}
+
+// pendingEditChoice — ответ на вопрос о неприменённой правке редактора окна
+// узла (вкладка JSON, поле Origin в режиме правки).
+type pendingEditChoice int
+
+const (
+	// pendingEditApply — применить правку так же, как кнопкой Apply/Regen,
+	// и продолжить начатое действие.
+	pendingEditApply pendingEditChoice = iota
+	// pendingEditDiscard — вернуть редактор к применённому значению и
+	// продолжить начатое действие.
+	pendingEditDiscard
+	// pendingEditCancel — остаться в редакторе: начатое действие отменяется.
+	pendingEditCancel
+)
+
+// editPending — отличается ли текст редактора от последнего применённого.
+// Пробелы по краям правкой не считаются: редактор может их добавить сам, и
+// вопрос без правки был бы ложным.
+func editPending(current, applied string) bool {
+	return strings.TrimSpace(current) != strings.TrimSpace(applied)
+}
+
+// pendingEditGuard — неприменённая правка одного редактора окна узла.
+//
+// Окно правит рабочую копию, а текст редактора становится частью копии
+// только по Apply. Save, Cancel, закрытие окна и уход с вкладки, где форма
+// перерисует редактор, иначе молча выбрасывали набранное. Guard ставит
+// вопрос перед любым из этих действий.
+type pendingEditGuard struct {
+	// pending — есть ли сейчас неприменённая правка.
+	pending func() bool
+	// ask показывает вопрос и отдаёт ответ в callback.
+	ask func(answer func(pendingEditChoice))
+	// apply применяет правку; onApplied зовётся только при успехе. Ошибку
+	// apply показывает сам и onApplied не зовёт: действие не продолжается,
+	// набранный текст остаётся в редакторе.
+	apply func(onApplied func())
+	// discard возвращает редактор к применённому значению.
+	discard func()
+}
+
+// run выполняет proceed, если правки нет; иначе — после ответа на вопрос.
+// onCancel (может быть nil) зовётся, когда человек выбрал остаться.
+func (g pendingEditGuard) run(proceed, onCancel func()) {
+	if g.pending == nil || !g.pending() {
+		proceed()
+		return
+	}
+	g.ask(func(c pendingEditChoice) {
+		switch c {
+		case pendingEditApply:
+			g.apply(proceed)
+		case pendingEditDiscard:
+			g.discard()
+			proceed()
+		default:
+			if onCancel != nil {
+				onCancel()
+			}
+		}
+	})
+}
+
+// runPendingEditGuards проверяет guards по очереди: каждый следующий — после
+// того, как предыдущий пропустил действие.
+func runPendingEditGuards(guards []pendingEditGuard, proceed, onCancel func()) {
+	if len(guards) == 0 {
+		proceed()
+		return
+	}
+	guards[0].run(func() { runPendingEditGuards(guards[1:], proceed, onCancel) }, onCancel)
 }

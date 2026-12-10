@@ -7192,5 +7192,20 @@
   },
   "Rule sets updated": {
     "value": "Наборы правил обновлены"
+  },
+  "Unsaved changes": {
+    "value": "Несохранённые изменения"
+  },
+  "JSON has changes that were not applied.": {
+    "value": "В JSON есть изменения, которые не применены."
+  },
+  "Origin has changes that were not applied.": {
+    "value": "В поле Origin есть изменения, которые не применены."
+  },
+  "Apply and save": {
+    "value": "Применить и сохранить"
+  },
+  "Discard changes": {
+    "value": "Отменить изменения"
   }
 }
