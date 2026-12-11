@@ -225,7 +225,8 @@
             "```"
           ],
           "empty": [
-            "—"
+            "—",
+            "null"
           ],
           "missing_code": "field_missing",
           "fields": [
@@ -287,9 +288,6 @@
             {
               "from": "Active relay address",
               "after": "Current connection",
-              "unless": [
-                "null"
-              ],
               "code": "adguard_relay_connected"
             },
             {

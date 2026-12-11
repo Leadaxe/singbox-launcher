@@ -13,16 +13,19 @@ import (
 // строки отказа, а не текст отчёта (контракт 1.1.211, LxBox §805).
 func TestLabelRecordsNoAccountData(t *testing.T) {
 	var body strings.Builder
-	for _, name := range []string{"report_license_not_valid", "report_not_connected"} {
+	for _, name := range []string{"report_basic", "report_not_connected"} {
 		raw, err := os.ReadFile("../../../contract/corpus/body/adguard/" + name + ".body")
 		if err != nil {
 			t.Fatal(err)
 		}
 		body.Write(raw)
 	}
-	// Вставка из буфера Windows — с переводами строк CRLF.
-	text := strings.ReplaceAll(body.String(), "\n", "\r\n")
-	for _, secret := range []string{"someone@example.com", "0000000000000099"} {
+	// Вставка из буфера Windows — с переводами строк CRLF; лицензия первого
+	// отчёта не VALID — проверка параметра кода (значения в корпус не
+	// выдумываются, поэтому правка здесь).
+	text := strings.Replace(body.String(), "License status: VALID", "License status: EXPIRED", 1)
+	text = strings.ReplaceAll(text, "\n", "\r\n")
+	for _, secret := range []string{"someone＠example.com", "0000000000000099"} {
 		if !strings.Contains(text, secret) {
 			t.Fatalf("корпус без %q — тест ничего не проверяет", secret)
 		}
@@ -51,7 +54,7 @@ func TestLabelRecordsNoAccountData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"someone@example.com", "0000000000000099", "Username", "Application id"} {
+	for _, secret := range []string{"someone", "0000000000000099", "Username", "Application id"} {
 		if strings.Contains(string(dump), secret) {
 			t.Errorf("в результате разбора есть %q", secret)
 		}

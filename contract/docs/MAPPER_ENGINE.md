@@ -170,7 +170,7 @@ JSON с ключами бинарного контейнера (§4a). Расп�
                     {"regex": "(^|\\n)[ \\t]*Current connection[ \\t]*\\r?(\\n|$)"}]},
  "unwrap": "label_records",
  "records": {"start": "Tokens", "separator": ":", "skip_prefixes": ["```"],
-   "empty": ["—"], "missing_code": "field_missing",
+   "empty": ["—", "null"], "missing_code": "field_missing",
    "fields": [{"key": "address", "from": "Connected IPv4",
                "after": "Current connection", "required": true, "format": "{}:443"}, …],
    "warnings": [{"from": "License status", "unless": ["VALID"],

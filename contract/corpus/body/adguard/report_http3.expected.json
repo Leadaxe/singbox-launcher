@@ -6,6 +6,7 @@
     {
       "entry": {
         "password": "authtoken-example-0001",
+        "quic": true,
         "server": "203.0.113.10",
         "server_port": 443,
         "tls": {
@@ -20,9 +21,6 @@
       "label": "🇬🇧 Лондон",
       "scheme": "trusttunnel",
       "warnings": [
-        {
-          "code": "adguard_license_invalid"
-        },
         {
           "code": "tls_insecure",
           "path": "tls.insecure",

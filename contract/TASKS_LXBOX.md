@@ -11075,3 +11075,5 @@ UI лаунчера (утверждён владельцем): в выборе �
 **Решено без вашей спеки, поправим по слову:** нет Domain name — отказ `field_missing` (без SNI сервер не ответит); нет ни City, ни Location ID — имя «AdGuard VPN»; Location ID не декодируется — имя из City.
 
 **Работа LxBox.** Синк реестра; распаковщик `label_records` по §2.2 на вход тела подписки и вставки (Add server, папка); коды узла и тексты из `warnings.json`; `dart` у двух новых кодов после синка.
+
+**Уточнение 1.1.212 (11.12.2026, по двум полным отчётам от L×Box).** `records.empty` — `—` и `null` (пустое значение — «нет» всегда): `Connected IPv4: null` даёт отказ `field_missing`, `adguard_relay_connected` ставится при любом значении Active relay address, кроме пустого, `null` и `—`. `License status` ищется по всей записи (у предупреждения нет `after` — так и было в 1.1.211; строка стоит между Credentials и Current connection без своего заголовка). Корпус переписан по структуре настоящего отчёта; тела relay и «лицензия не VALID» убраны (значения были бы выдуманы), вместо них `report_no_connected_ipv4`, `report_http3`, `report_milan_padded_location`.
