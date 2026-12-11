@@ -109,7 +109,11 @@ func (s *localServiceSource) Snapshot() serviceSnapshot {
 		passport = core.ServicePassport{Version: p.Version, StateDir: p.StateDir, Executable: p.Executable,
 			LogPath: p.LogPath, Listen: p.Listen, TLS: &tls,
 			CoreDir: p.CoreDir, ResourcesDir: p.ResourcesDir, TailscaleDir: p.TailscaleDir, TaildropDir: p.TaildropDir}
-		snap.PathProblems = p.PathProblems
+		// Выключенное демоном — только из живого ответа: паспорт из кэша
+		// сессии (демон молчит) показал бы то, что уже могли починить.
+		if !st.PassportCached {
+			snap.PathProblems = p.PathProblems
+		}
 		snap.PassportAt = st.PassportSeenAt
 	}
 	snap.Paths = core.MergeServicePaths(passport, s.ac.DaemonServicePaths())
