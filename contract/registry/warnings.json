@@ -3053,6 +3053,50 @@
       "dart": null,
       "go": "правило реестра contract/registry/protocols/trusttunnel.json mappers.uri.params.subscription_only.on_invalid (drop у селектора); исполнение — core/config/linkmap/exec.go:execOne; адрес подписки из отказа — core/config/subscription/source_loader.go:SubscriptionURLOfLink"
     },
+    "adguard_relay_connected": {
+      "severity": "warning",
+      "params": [],
+      "title_en": "AdGuard VPN report taken through a relay",
+      "title_ru": "Отчёт AdGuard VPN снят через relay",
+      "text_en": "When the report was taken, AdGuard VPN was connected through a relay. The server was made from Connected IPv4 and may not answer directly.",
+      "text_ru": "Когда снимался отчёт, AdGuard VPN был подключён через relay. Сервер собран по Connected IPv4 и напрямую может не ответить.",
+      "cause_en": "AdGuard VPN can reach a location through an intermediate relay; the report then names the relay in Active relay address, and the location address in the report is not the one the app actually used.",
+      "cause_ru": "AdGuard VPN может ходить к локации через промежуточный relay; тогда отчёт называет его в Active relay address, и адрес локации в отчёте — не тот, через который приложение на самом деле шло.",
+      "fix_en": [
+        "Nothing to do if the server connects.",
+        "If it does not: in AdGuard VPN connect to the location without a relay, take the report again and paste it."
+      ],
+      "fix_ru": [
+        "Если сервер соединяется, делать ничего не нужно.",
+        "Если нет: подключитесь в AdGuard VPN к локации без relay, снимите отчёт заново и вставьте его."
+      ],
+      "desc": "Вид источника adguard_vpn_report (контракт 1.1.211, LxBox §805): Active relay address не null. Узел создан, код на узле.",
+      "dart": "код — задача LxBox §805",
+      "go": "правило реестра contract/registry/source_kinds.json adguard_vpn_report.records.warnings; исполнение — core/config/linkmap/records.go:buildRecord, на узел — core/config/subscription/label_records.go"
+    },
+    "adguard_license_invalid": {
+      "severity": "warning",
+      "params": [
+        "status"
+      ],
+      "title_en": "AdGuard VPN license: {status}",
+      "title_ru": "Лицензия AdGuard VPN: {status}",
+      "text_en": "The report says the AdGuard VPN license status is {status}, not VALID. The server was made, but the account may be cut off.",
+      "text_ru": "В отчёте статус лицензии AdGuard VPN — {status}, а не VALID. Сервер создан, но доступ аккаунта может быть закрыт.",
+      "cause_en": "The report carries the account's license status at the time it was taken. Anything other than VALID means the subscription ended, was suspended or was not confirmed.",
+      "cause_ru": "Отчёт несёт статус лицензии аккаунта на момент снятия. Всё, кроме VALID, значит, что подписка кончилась, приостановлена или не подтверждена.",
+      "fix_en": [
+        "Nothing to do if the server connects.",
+        "If it answers with 407 or does not connect: check the account in AdGuard VPN, then take the report again and paste it."
+      ],
+      "fix_ru": [
+        "Если сервер соединяется, делать ничего не нужно.",
+        "Если он отвечает 407 или не соединяется: проверьте аккаунт в AdGuard VPN, снимите отчёт заново и вставьте его."
+      ],
+      "desc": "Вид источника adguard_vpn_report (контракт 1.1.211, LxBox §805): License status не VALID. Узел создан, код на узле, status — значение из отчёта.",
+      "dart": "код — задача LxBox §805",
+      "go": "правило реестра contract/registry/source_kinds.json adguard_vpn_report.records.warnings; исполнение — core/config/linkmap/records.go:buildRecord, на узел — core/config/subscription/label_records.go"
+    },
     "chain_detour_conflict": {
       "severity": "error",
       "params": [

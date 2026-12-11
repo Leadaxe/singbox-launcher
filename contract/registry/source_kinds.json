@@ -205,6 +205,117 @@
         "impl": "Контракт 1.1.176. Узел AdGuard TrustTunnel отдаёт по адресу подписки (`[subscription]` в vpn.toml, HTTP Basic Auth из userinfo адреса) объект `{version: 1, hostname, address, username, password, has_ipv6, upstream_protocol, anti_dpi, skip_verification, certificate?, custom_sni?, client_random_prefix?, name?, dns_upstreams?}` (TrustTunnel lib/src/subscription.rs SubscriptionResponse). Имена ключей — те же, что у полей контейнера ссылки `tt://`, поэтому второй таблицы записей нет: распаковщик `container_link` печатает объект ссылкой по диалекту `tlv` секции, ведущей написание `container.scheme`, и текст уходит на повторный детект (`uri_lines`). `omit: [version]` — версия ответа подписки (1) версией контейнера не является; `set: {version: 2}` — версия контейнера, которую обязан писать энкодер. `address` — одна строка `host:port`, `certificate` — PEM. Признак — четыре обязательных ключа и отсутствие `type`/`protocol`/`outbounds`/`endpoints`: объект sing-box и Xray их несёт. Приоритет 36 — между видами Xray и одиночным sing-box outbound; предикаты с ними не пересекаются."
       },
       {
+        "source_kind": "adguard_vpn_report",
+        "priority": 37,
+        "detect": {
+          "all": [
+            {
+              "regex": "(^|\\n)[ \\t]*Tokens[ \\t]*\\r?(\\n|$)"
+            },
+            {
+              "regex": "(^|\\n)[ \\t]*Current connection[ \\t]*\\r?(\\n|$)"
+            }
+          ]
+        },
+        "unwrap": "label_records",
+        "records": {
+          "start": "Tokens",
+          "separator": ":",
+          "skip_prefixes": [
+            "```"
+          ],
+          "empty": [
+            "—"
+          ],
+          "missing_code": "field_missing",
+          "fields": [
+            {
+              "key": "address",
+              "from": "Connected IPv4",
+              "after": "Current connection",
+              "required": true,
+              "format": "{}:443"
+            },
+            {
+              "key": "hostname",
+              "from": "Domain name",
+              "after": "Current connection",
+              "required": true
+            },
+            {
+              "key": "username",
+              "from": "Token",
+              "after": "Tokens",
+              "required": true
+            },
+            {
+              "key": "password",
+              "from": "Auth token",
+              "after": "Credentials",
+              "required": true
+            },
+            {
+              "key": "upstream_protocol",
+              "from": "Protocol",
+              "after": "Current connection",
+              "map": {
+                "HTTP/3": "http3"
+              }
+            },
+            {
+              "key": "name",
+              "parts": [
+                {
+                  "from": "Location ID",
+                  "after": "Current connection",
+                  "decode": [
+                    "base64",
+                    "before:_",
+                    "flag"
+                  ]
+                },
+                {
+                  "from": "City",
+                  "after": "Current connection"
+                }
+              ],
+              "join": " ",
+              "fallback": "AdGuard VPN"
+            }
+          ],
+          "warnings": [
+            {
+              "from": "Active relay address",
+              "after": "Current connection",
+              "unless": [
+                "null"
+              ],
+              "code": "adguard_relay_connected"
+            },
+            {
+              "from": "License status",
+              "unless": [
+                "VALID"
+              ],
+              "code": "adguard_license_invalid",
+              "param": "status"
+            }
+          ]
+        },
+        "container": {
+          "scheme": "tt",
+          "set": {
+            "version": 2,
+            "skip_verification": true
+          }
+        },
+        "mapper": "uri",
+        "elements": "texts",
+        "desc_en": "AdGuard VPN diagnostics report (Settings → General → Advanced → Diagnostic data), pasted whole, with or without the ``` lines around it. Every report, opened by the `Tokens` line, becomes one TrustTunnel server: Connected IPv4 on port 443, Token as username, Auth token as password, Domain name as SNI, certificate not checked, QUIC only for HTTP/3, the name is the country flag from Location ID and the City. The account e-mail, Application id, IPv6 and expiry times are not read. A report taken while not connected (no Connected IPv4) gives no server.",
+        "desc_ru": "Отчёт диагностики AdGuard VPN (Settings → General → Advanced → Diagnostic data), вставленный целиком, с строками ``` вокруг или без них. Каждый отчёт, открытый строкой `Tokens`, даёт один сервер TrustTunnel: Connected IPv4 на порту 443, Token — логин, Auth token — пароль, Domain name — SNI, сертификат не проверяется, QUIC только при HTTP/3, имя — флаг страны из Location ID и City. Почта аккаунта, Application id, IPv6 и сроки не читаются. Отчёт, снятый без подключения (нет Connected IPv4), сервера не даёт.",
+        "impl": "Контракт 1.1.211, LxBox §805. Распаковщик `label_records` (MAPPER_ENGINE §2.2) собирает из записи объект ключей контейнера `tt://` (те же имена, что у ответа подписки TrustTunnel, вид `trusttunnel_endpoint_json`) и печатает его ссылкой по диалекту `tlv`; ссылка уходит на повторный детект (`uri_lines`) и становится origin узла — почты и Application id в ней нет. `skip_verification: true` и версия контейнера — в `container.set`: сертификат выдан на имя службы (Remote identifier), а не на Domain name. Метки английские в любом языке приложения; значения (город, страна) — на языке приложения. Метка ищется после строки заголовка блока (`after`), первое вхождение. Отказ записи — `field_missing` с меткой в `field`, исходник отказа — только прочитанные строки записи. Приоритет 37 — сразу за видами JSON; признак — две строки-заголовка блоков, `Tokens` и `Current connection` (не значения: отчёт без Token или Auth token обязан опознаться и получить отказ `field_missing`), `\\r` перед переводом строки допускается — вставка из буфера Windows; с JSON и ini не пересекаются."
+      },
+      {
         "source_kind": "singbox_outbound",
         "priority": 40,
         "detect": {

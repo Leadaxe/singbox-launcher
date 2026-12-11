@@ -10,6 +10,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 ## Contents
 
+- [`adguard_license_invalid`](#adguard_license_invalid) · `warning` — AdGuard VPN license: {status}
+- [`adguard_relay_connected`](#adguard_relay_connected) · `warning` — AdGuard VPN report taken through a relay
 - [`alias_shadowed`](#alias_shadowed) · `info` — Duplicate field removed: {path}
 - [`amnezia_container_choice`](#amnezia_container_choice) · `info` — Profile holds {count} containers, took {chosen}
 - [`anytls_min_idle_invalid`](#anytls_min_idle_invalid) · `warning` — Field removed: invalid min_idle_session
@@ -147,6 +149,40 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`xray_noise_out_of_range`](#xray_noise_out_of_range) · `warning` — WireGuard: Xray noise out of range dropped
 - [`xray_noise_partial`](#xray_noise_partial) · `info` — WireGuard: part of the Xray noise not carried over
 - [`xray_reserved_base64_unsupported`](#xray_reserved_base64_unsupported) · `warning` — WireGuard: reserved bytes written as text not applied
+
+<a id="adguard_license_invalid"></a>
+### adguard_license_invalid
+
+**severity:** `warning` · **params:** `status`
+
+**AdGuard VPN license: {status}**
+
+- **What happened:** The report says the AdGuard VPN license status is {status}, not VALID. The server was made, but the account may be cut off.
+- **Why it happens:** The report carries the account's license status at the time it was taken. Anything other than VALID means the subscription ended, was suspended or was not confirmed.
+- **What you can do:**
+  - Nothing to do if the server connects.
+  - If it answers with 407 or does not connect: check the account in AdGuard VPN, then take the report again and paste it.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="adguard_relay_connected"></a>
+### adguard_relay_connected
+
+**severity:** `warning`
+
+**AdGuard VPN report taken through a relay**
+
+- **What happened:** When the report was taken, AdGuard VPN was connected through a relay. The server was made from Connected IPv4 and may not answer directly.
+- **Why it happens:** AdGuard VPN can reach a location through an intermediate relay; the report then names the relay in Active relay address, and the location address in the report is not the one the app actually used.
+- **What you can do:**
+  - Nothing to do if the server connects.
+  - If it does not: in AdGuard VPN connect to the location without a relay, take the report again and paste it.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="alias_shadowed"></a>
 ### alias_shadowed

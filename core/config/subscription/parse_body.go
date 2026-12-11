@@ -332,12 +332,15 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 		dedup:    newSourceDedup(),
 	}
 
-	// Ответ-объект с ключами контейнера (вид источника с распаковщиком
-	// `container_link`, контракт 1.1.176) печатается ссылкой и дальше идёт
-	// обычной строкой списка: происхождение узла — эта ссылка.
+	// Документ, который распаковщик движка печатает ссылками: ответ-объект
+	// с ключами контейнера (`container_link`, контракт 1.1.176) и записи
+	// «Метка: значение» (`label_records`, контракт 1.1.211). Узел на ссылку,
+	// происхождение узла — эта ссылка; отказ записи — на своей позиции.
 	if plans, err := linkmap.Planes(); err == nil {
-		if link, ok := linkmap.UnwrapContainerDocument(plans.Mappers(), contentStr); ok {
-			contentStr = link
+		if recs, ok := linkmap.DocumentLinks(plans.Mappers(), contentStr); ok {
+			st.acceptLabelRecords(recs, skip)
+			st.finish()
+			return res, nil
 		}
 	}
 

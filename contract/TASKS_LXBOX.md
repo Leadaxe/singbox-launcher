@@ -11057,3 +11057,21 @@ UI лаунчера (утверждён владельцем): в выборе �
 
 **Закрыто 11.12.2026 при открытии.** LxBox держит цепочку в папке (решение владельца 11.12.2026; LxBox d7a83014e, 2e66c86b2): член папки `kind: chain` из бэкапа применяется, Transfer и полный бэкап цепочку папки не теряют. Ожидание `corpus/backup/v10_sources_union.expected.lxbox.json` взято из копии контракта LxBox на develop: `de-via-nl` третьим в `folders.Europe`, `warnings` пусты. Различие «у LxBox цепочки только в корне» в `corpus/backup/README.md` снято. Работы LxBox нет.
 
+
+## 210. Контракт 1.1.211 — отчёт диагностики AdGuard VPN (11.12.2026)
+
+**Что.** Вставленный целиком отчёт AdGuard VPN (Settings → General → Advanced → Diagnostic data) даёт по узлу TrustTunnel на отчёт — ваша спека `docs/spec/tasks/805-adguard-vpn-report-import.md`. Новый распаковщик документа `label_records` (MAPPER_ENGINE §2.2, ключ `records` вида источника, схема `registry_mapper.schema.json`) и вид `adguard_vpn_report` в `registry/source_kinds.json`.
+
+**Норма** (MAPPER_ENGINE §2.2 — исполнять по таблице, меток в коде нет).
+1. Запись — от строки `Tokens` до следующей или конца текста; строки с началом ``` пропускаются; строка без `:` — заголовок блока, метка ищется после заголовка `after`, первое вхождение; `—` и пустое — «нет значения».
+2. Объект: `address` = Connected IPv4 + `:443`, `hostname` = Domain name, `username` = Token, `password` = Auth token, `upstream_protocol` = `http3` только при `Protocol: HTTP/3`, `name` = флаг (Location ID → base64 → часть до `_` → две буквы → региональные индикаторы) + пробел + City; ни того ни другого — «AdGuard VPN». `container.set`: `version: 2`, `skip_verification: true`. Печать ссылкой `tt://` — как `container_link` (1.1.176); **origin узла — эта ссылка**, почта и Application id нигде не хранятся.
+3. Отказ записи — `field_missing`, параметр `field` = метка (Connected IPv4, Domain name, Token, Auth token). Исходник отказа — строка `Tokens` и прочитанные строки записи, он же элемент нарезки (`elements: texts`) и `ref` в корпусе.
+4. Коды на узле: `adguard_relay_connected` (Active relay address не `null`), `adguard_license_invalid` с параметром `status` (License status не `VALID`). Плюс штатный `tls_insecure` от тела.
+
+**Корпус.** `body/adguard/`: `report_basic` (в ограде ```), `report_http3_padded_location` (Милан, `=` в Location ID, quic), `report_two_in_one_paste`, `report_not_connected` (отказ), `report_relay`, `report_license_not_valid`, `report_no_token`, `report_no_auth_token` (отказы). Значения выдуманные.
+
+**Признак вида** — две строки-заголовка блоков, `Tokens` и `Current connection`, а не значения: отчёт без Token или Auth token обязан опознаться и получить отказ. `\r` перед переводом строки допускается (вставка из буфера Windows).
+
+**Решено без вашей спеки, поправим по слову:** нет Domain name — отказ `field_missing` (без SNI сервер не ответит); нет ни City, ни Location ID — имя «AdGuard VPN»; Location ID не декодируется — имя из City.
+
+**Работа LxBox.** Синк реестра; распаковщик `label_records` по §2.2 на вход тела подписки и вставки (Add server, папка); коды узла и тексты из `warnings.json`; `dart` у двух новых кодов после синка.

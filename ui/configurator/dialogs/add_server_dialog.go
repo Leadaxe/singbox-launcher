@@ -470,6 +470,20 @@ func parseAddServerInput(input string) []*config.ParsedNode {
 		}
 	}
 
+	// Отчёт из записей «Метка: значение» (контракт 1.1.211): узел на запись.
+	if recs, ok := subscription.LabelRecordInput(input); ok {
+		var nodes []*config.ParsedNode
+		for _, r := range recs {
+			if r.Refused() {
+				continue
+			}
+			if n, err := subscription.ParseNode(r.Link, nil); err == nil {
+				nodes = append(nodes, n)
+			}
+		}
+		return nodes
+	}
+
 	// WG-conf и share-URI: тот же порядок, что у общего пути Add.
 	rest, blocks := subscription.ExtractWGConfBlocks(input)
 	nodes := make([]*config.ParsedNode, 0, 4)

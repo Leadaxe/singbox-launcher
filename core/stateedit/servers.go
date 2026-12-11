@@ -350,6 +350,32 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 		return out, skipped, nil
 	}
 
+	// Отчёт из записей «Метка: значение» (контракт 1.1.211): узел на запись,
+	// происхождение — ссылка записи, предупреждения записи — на узел.
+	if recs, ok := subscription.LabelRecordInput(input); ok {
+		for _, r := range recs {
+			if r.Refused() {
+				skipped = append(skipped, SkippedInput{Reason: subscription.LabelRecordRefusal(r)})
+				continue
+			}
+			// Имя записи едет внутри контейнера ссылки, а не фрагментом.
+			tag := ""
+			if n, perr := subscription.ParseNode(r.Link, nil); perr == nil && n != nil {
+				tag = n.Label
+			}
+			mat, merr := config.MaterializeServerNode(r.Link, nil)
+			if merr != nil {
+				skipped = append(skipped, SkippedInput{Tag: tag, Reason: merr.Error()})
+				continue
+			}
+			for _, w := range r.Warnings {
+				mat.Warnings = append(mat.Warnings, state.NodeWarning{Code: w.Code, Params: w.Params})
+			}
+			add(0, nameOr(tag), mat)
+		}
+		return out, skipped, nil
+	}
+
 	lines := strings.Split(strings.ReplaceAll(input, "\r\n", "\n"), "\n")
 	// Блоки `.conf` режет ExtractWGConfBlocks; номер строки начала блока
 	// находится тем же признаком (строка `[Interface]`), блоки идут подряд до

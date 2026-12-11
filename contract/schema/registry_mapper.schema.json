@@ -1436,7 +1436,159 @@
         },
         "unwrap": {
           "type": "string",
-          "description": "Оболочка-декодер: base64_utf8, amnezia_vpn, container_link (контракт 1.1.176: документ — объект JSON с ключами контейнера; печатается ссылкой по диалекту `tlv` секции, ведущей написание `container.scheme`)."
+          "description": "Оболочка-декодер: base64_utf8, amnezia_vpn, container_link (контракт 1.1.176: документ — объект JSON с ключами контейнера; печатается ссылкой по диалекту `tlv` секции, ведущей написание `container.scheme`), label_records (контракт 1.1.211: записи «Метка: значение» по объявлению `records`, каждая — объект ключей контейнера и ссылка)."
+        },
+        "records": {
+          "type": "object",
+          "description": "Объявление распаковщика label_records (контракт 1.1.211, MAPPER_ENGINE §2.2): документ — записи «Метка: значение», каждая собирается в объект ключей контейнера `container.scheme` и печатается ссылкой. Элемент нарезки (`elements: texts`) — запись: ссылка узла либо прочитанные строки отвергнутой записи.",
+          "additionalProperties": false,
+          "required": [
+            "start",
+            "separator",
+            "missing_code",
+            "fields"
+          ],
+          "properties": {
+            "start": {
+              "type": "string",
+              "description": "Строка, открывающая запись (после обрезки краёв); она же заголовок первого блока."
+            },
+            "separator": {
+              "type": "string",
+              "description": "Разделитель метки и значения; режется первое вхождение. Строка без него — заголовок блока."
+            },
+            "skip_prefixes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Начала строк, которые в записи не участвуют (ограда блока кода)."
+            },
+            "empty": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Значения, означающие «значения нет» (кроме пустой строки)."
+            },
+            "missing_code": {
+              "type": "string",
+              "description": "Код отказа записи без обязательной метки (параметр field — метка)."
+            },
+            "fields": {
+              "type": "array",
+              "description": "Ключи объекта контейнера.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "Ключ объекта — имя поля диалекта контейнера."
+                  },
+                  "from": {
+                    "type": "string",
+                    "description": "Метка значения."
+                  },
+                  "after": {
+                    "type": "string",
+                    "description": "Заголовок блока (строка записи без разделителя), после которого метку искать; пусто — с начала записи."
+                  },
+                  "required": {
+                    "type": "boolean",
+                    "description": "Без значения запись отвергается кодом missing_code."
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "Шаблон значения; `{}` заменяется значением метки."
+                  },
+                  "map": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Значение метки → значение ключа; значение вне карты ключа не даёт."
+                  },
+                  "parts": {
+                    "type": "array",
+                    "description": "Составное значение: части по порядку.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "from"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "description": "Метка значения."
+                        },
+                        "after": {
+                          "type": "string",
+                          "description": "Заголовок блока (строка записи без разделителя), после которого метку искать; пусто — с начала записи."
+                        },
+                        "decode": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Шаги над значением: base64 (стандартный или url-алфавит, `=` необязательны), before:<разделитель> (часть до первого вхождения), flag (двухбуквенный код страны → флаг из региональных индикаторов). Неудавшийся шаг снимает часть."
+                        }
+                      }
+                    }
+                  },
+                  "join": {
+                    "type": "string",
+                    "description": "Чем соединять непустые части."
+                  },
+                  "fallback": {
+                    "type": "string",
+                    "description": "Значение, когда ни одной части нет; пусто — ключа нет."
+                  }
+                }
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "description": "Предупреждения узла: значение метки есть и не входит в unless.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "code"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "description": "Метка значения."
+                  },
+                  "after": {
+                    "type": "string",
+                    "description": "Заголовок блока (строка записи без разделителя), после которого метку искать; пусто — с начала записи."
+                  },
+                  "unless": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Значения, при которых предупреждения нет."
+                  },
+                  "code": {
+                    "type": "string",
+                    "description": "Код warnings.json."
+                  },
+                  "param": {
+                    "type": "string",
+                    "description": "Имя параметра кода, в который едет значение."
+                  }
+                }
+              }
+            }
+          }
         },
         "container": {
           "type": "object",

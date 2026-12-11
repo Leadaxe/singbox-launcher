@@ -1,0 +1,28 @@
+Tokens
+VPN Token
+Token: 00000000-0000-4000-8000-000000000001
+Expiration time: 17.11.2126 14:29:02
+
+Credentials
+Auth token: authtoken-example-0001
+Expiration time: 17.11.2126 14:29:02
+License status: VALID
+
+Current connection
+Location
+Location ID: aXRfbWlsYW4=
+Country: Италия
+City: Милан
+Premium only: false
+Domain name: asset-9.example.com
+Connected IPv4: 198.51.100.20
+Connected IPv6: —
+Active relay address: null
+Remote identifier: dtpt-gb-lhr-04-example.adguard.io
+
+Protocol: HTTP/3
+
+General info
+Username: someone@example.com
+Application id: 0000000000000099
+Operating mode: VPN
