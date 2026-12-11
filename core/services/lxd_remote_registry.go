@@ -1375,6 +1375,15 @@ func (r *RemoteRegistry) ApplyConfig(id string, config []byte) error {
 	return nil
 }
 
+// InfoCtx — паспорт демона машины id (GET /admin/info) со сроком ctx.
+func (r *RemoteRegistry) InfoCtx(ctx context.Context, id string) (lxdclient.InfoData, error) {
+	client, err := r.adminClient(id)
+	if err != nil {
+		return lxdclient.InfoData{}, err
+	}
+	return client.InfoCtx(ctx)
+}
+
 // adminClient собирает REST-клиента к записи реестра (адрес + пин + ключ).
 func (r *RemoteRegistry) adminClient(id string) (*lxdclient.Client, error) {
 	entry, ok, err := r.Get(id)

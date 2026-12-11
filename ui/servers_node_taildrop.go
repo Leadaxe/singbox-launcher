@@ -60,11 +60,14 @@ type taildropView struct {
 	off   bool
 	have  bool
 	inbox services.TaildropInbox
+	// pathProblem — Taildrop узла выключил демон из-за папки
+	// (core.TaildropPathProblemText); "" — не выключал или не сообщает.
+	pathProblem string
 }
 
 // key — ключ перерисовки секции.
 func (v taildropView) key() string {
-	return fmt.Sprintf("%v|%v|%v|%+v", v.available, v.off, v.have, v.inbox)
+	return fmt.Sprintf("%v|%v|%v|%+v|%s", v.available, v.off, v.have, v.inbox, v.pathProblem)
 }
 
 // superviseTaildropInbox держит подписку на входящие до отмены ctx:
@@ -116,7 +119,7 @@ func buildTaildropSection(cmd tailscaleCommands, win fyne.Window, box *fyne.Cont
 		return
 	}
 	if !st.CanShareFiles {
-		note(locale.T("File sharing is off for this tailnet. Turn on Taildrop in the Tailscale admin console."))
+		note(taildropSharingOffText(v.pathProblem))
 		return
 	}
 	if !v.have {
@@ -445,4 +448,14 @@ func taildropSendTextError(err error, rules services.TaildropServiceRules) error
 		return errors.New(locale.T("The text is not valid UTF-8."))
 	}
 	return err
+}
+
+// taildropSharingOffText — почему узел не принимает файлы. Демон, выключивший
+// Taildrop из-за папки, называет причину своим текстом — она и показывается;
+// иначе файлы запрещены в админке tailnet.
+func taildropSharingOffText(pathProblem string) string {
+	if pathProblem != "" {
+		return pathProblem
+	}
+	return locale.T("File sharing is off for this tailnet. Turn on Taildrop in the Tailscale admin console.")
 }
