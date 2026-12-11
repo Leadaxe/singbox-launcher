@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.8](docs/release_notes/2-4-8.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.9](docs/release_notes/2-4-9.md)
 
 ---
+
+### Выжимка (RU) — v2.4.9
+
+Патч после v2.4.8, ядро `sing-box-lx 1.14.9-lx.54` (было 1.14.8-lx.52, база sing-box 1.14.9), контракт 1.1.214. **Демон lxd** работает из своей папки и сам называет, что выключил из-за непригодной папки: строки в окне Service, причина выключенного Taildrop в окне узла, красная точка у машины. **REALITY** — версия клиента на узле (`tls.reality.client_version`). **Отчёт AdGuard VPN**, вставленный целиком, даёт сервер TrustTunnel. **Detour из папки**, крутящийся индикатор и «Overdue» в строке Next check авто-группы, неприменённая правка JSON узла больше не теряется, Windows 11 24H2 снова передаёт версию системы в запросах подписок. Перед обновлением прочитайте раздел «Перед обновлением»: выбор узлов в группах на роутерах сбрасывается один раз, несохранённые файлы Taildrop не видны. Полностью — [docs/release_notes/2-4-9.md](docs/release_notes/2-4-9.md).
+
+### Highlights (EN) — v2.4.9
+
+A patch release after v2.4.8, core `sing-box-lx 1.14.9-lx.54` (was 1.14.8-lx.52, base sing-box 1.14.9), contract 1.1.214. **The lxd daemon** works from its own folder and names what it turned off because of an unusable folder: lines in the Service window, the reason for Taildrop being off in the node window, a red dot on the machine. **REALITY** client version per node (`tls.reality.client_version`). **An AdGuard VPN report** pasted whole becomes a TrustTunnel server. **Detour from a folder**, a spinner and "Overdue" in the auto group's Next check line, an unapplied node JSON edit is no longer lost, Windows 11 24H2 sends the system version in subscription requests again. Read "Before upgrading" first: group selections on routers reset once, unsaved Taildrop files are not shown. Full notes — [docs/release_notes/2-4-9.md](docs/release_notes/2-4-9.md).
 
 ### Выжимка (RU) — v2.4.8
 
@@ -860,6 +868,7 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
+| **v2.4.9** | [docs/release_notes/2-4-9.md](docs/release_notes/2-4-9.md) |
 | **v2.4.8** | [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md) |
 | **v2.4.7** | [docs/release_notes/2-4-7.md](docs/release_notes/2-4-7.md) |
 | **v2.4.6** | [docs/release_notes/2-4-6.md](docs/release_notes/2-4-6.md) |
