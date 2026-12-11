@@ -4,14 +4,17 @@
 
 ## EN
 ### Before upgrading
-- **Core 1.14.8-lx.53.** The launcher now downloads core `sing-box-lx 1.14.8-lx.53` (was 1.14.8-lx.52). The macOS and Windows service keeps its own copy of the core: on macOS it moves to lx.53 with Update on the Core tab of the service window, on Windows with Install or update service. Routers move with `lxd update` or the Update button of the machine.
+- **Core 1.14.9-lx.54.** The launcher now downloads core `sing-box-lx 1.14.9-lx.54` (was 1.14.8-lx.52). The macOS and Windows service keeps its own copy of the core: on macOS it moves to lx.54 with Update on the Core tab of the service window, on Windows with Install or update service. Routers move with `lxd update` or the Update button of the machine.
 - **Routers and other remote machines: group selections and the rule-set cache reset once.** The core of lx.53 works from its own folder, so the `cache.db` of a remote machine moves there and starts empty: the node picked by hand in a group goes back to the group's default once, and rule sets are read again. The macOS and Windows service of this computer is not affected: the launcher gives it the same `cache.db` as before.
 - **A Tailscale node with its own `state_directory` may sign in again.** Only a node whose JSON sets `state_directory` by hand: the daemon now uses that path instead of moving the node into its own folder, and a relative path now counts from the core's folder. If such a node signed in with a one-time auth key, put a new key into the node. Nodes without `state_directory` keep their login.
 - **Taildrop files you have not saved yet are not shown after the update.** Received files now go to the system temporary folder of the daemon (`/tmp/sing-box-lxd/taildrop` on macOS and routers, `C:\Windows\SystemTemp\sing-box-lxd\taildrop` on Windows), one folder per node; files received before the update stay in the old folder on the machine and no longer show in the node window. Save them before the update. On macOS and routers the temporary folder is emptied when the machine restarts, so a file not saved by then is lost: keep "Save received files to Downloads" on.
 - **A daemon whose state directory is in a folder another user can write does not start on lx.53** (for example `sudo sing-box lxd` run from a home folder, or a USB disk writable by all), and `lxd update` does not roll this back: the control channel stays silent. Give the folder to root (`chown root <folder>`, `chmod go-w <folder>`) or run the daemon with another `--state-dir`. The default service folders on macOS, Windows, OpenWrt and Linux pass.
 
 ### Highlights
-- **Core 1.14.8-lx.53** (base sing-box 1.14.8). No config changes are needed.
+- **Core 1.14.9-lx.54** (base sing-box 1.14.9; lx.53 and lx.54 together). No config changes are needed.
+  - A REALITY node can set the client version it declares to the server (`tls.reality.client_version`, for example `"0.0.1"`); without it the core declares `26.3.27` as before.
+  - A MASQUE node fails after 15 seconds when the server never answers CONNECT-IP, instead of hanging; a DNS query over UDP is sent again when the shared connection is reset under it (most often the first A + AAAA pair on a fresh transport).
+  - macOS: `auto_route` no longer removes the routes of other interfaces.
   - The `lxd` daemon no longer writes files to `/`: its core works from `<state dir>/core`. `daemon.json` is grouped by sections (`api`, `daemon`, `core`, `resources`, `tailscale`, `clients`, `commands`, `hooks`); the old flat file is read and rewritten by sections after the first core start, the old one is kept as `daemon.json.bak`.
   - Received Taildrop files under a root daemon belong to `nobody`. A folder another user can write turns off only the function that uses it, with a `WARN` in the daemon's log.
   - A core that does not close within 30 seconds ends the daemon, and the service starts it again with the last working config. Before, an apply hung and there was no tunnel until the service was restarted by hand.
@@ -36,14 +39,17 @@
 
 ## RU
 ### Перед обновлением
-- **Ядро 1.14.8-lx.53.** Лаунчер теперь скачивает ядро `sing-box-lx 1.14.8-lx.53` (было 1.14.8-lx.52). Служба macOS и Windows держит свою копию ядра: на macOS она переходит на lx.53 кнопкой Update на вкладке Core окна службы, на Windows — через Install or update service. Роутеры — через `lxd update` или кнопку Update машины.
+- **Ядро 1.14.9-lx.54.** Лаунчер теперь скачивает ядро `sing-box-lx 1.14.9-lx.54` (было 1.14.8-lx.52). Служба macOS и Windows держит свою копию ядра: на macOS она переходит на lx.54 кнопкой Update на вкладке Core окна службы, на Windows — через Install or update service. Роутеры — через `lxd update` или кнопку Update машины.
 - **Роутеры и другие удалённые машины: выбор узлов в группах и кеш наборов правил один раз сбросятся.** Ядро lx.53 работает из своей папки, `cache.db` удалённой машины переезжает туда и начинается пустым: выбранный вручную узел группы один раз вернётся к узлу по умолчанию, наборы правил прочитаются заново. Служба macOS и Windows на этом компьютере не затронута: лаунчер отдаёт ей тот же `cache.db`, что и раньше.
 - **Узлу Tailscale со своим `state_directory` может понадобиться новый вход.** Только узлу, у которого в JSON `state_directory` задан руками: демон теперь берёт этот путь, а не переносит узел в свою папку, а относительный путь считается от папки ядра. Если такой узел входил одноразовым ключом, впишите в узел новый ключ. Узлы без `state_directory` вход сохраняют.
 - **Несохранённые файлы Taildrop после обновления не видны.** Входящие файлы теперь ложатся во временную папку системы демона (`/tmp/sing-box-lxd/taildrop` на macOS и роутерах, `C:\Windows\SystemTemp\sing-box-lxd\taildrop` на Windows), по папке на узел; файлы, принятые до обновления, остаются в старой папке на машине и в окне узла больше не показываются. Сохраните их до обновления. На macOS и роутерах временная папка очищается при перезагрузке машины, и несохранённый к тому времени файл пропадает: оставьте включённым «Save received files to Downloads».
 - **Демон, чей каталог состояния лежит в папке, куда может писать другой пользователь, на lx.53 не стартует** (например, `sudo sing-box lxd`, запущенный из домашней папки, или USB-диск с записью для всех), и `lxd update` это не откатывает: канал управления молчит. Отдайте папку root (`chown root <папка>`, `chmod go-w <папка>`) или запустите демон с другим `--state-dir`. Папки служб по умолчанию на macOS, Windows, OpenWrt и Linux проверку проходят.
 
 ### Основное
-- **Ядро 1.14.8-lx.53** (база sing-box 1.14.8). Правка конфига не нужна.
+- **Ядро 1.14.9-lx.54** (база sing-box 1.14.9; lx.53 и lx.54 вместе). Правка конфига не нужна.
+  - У REALITY-узла можно задать версию клиента, которую он объявляет серверу (`tls.reality.client_version`, например `"0.0.1"`); без поля ядро объявляет `26.3.27`, как раньше.
+  - Узел MASQUE через 15 секунд выдаёт ошибку, если сервер не отвечает на CONNECT-IP, а не виснет; DNS-запрос по UDP уходит заново, когда общее соединение сбрасывается под ним (чаще всего первая пара A + AAAA на свежем транспорте).
+  - macOS: `auto_route` больше не удаляет маршруты других интерфейсов.
   - Демон `lxd` больше не пишет файлы в `/`: его ядро работает из `<state dir>/core`. `daemon.json` сгруппирован по секциям (`api`, `daemon`, `core`, `resources`, `tailscale`, `clients`, `commands`, `hooks`); старый плоский файл читается и после первого старта ядра переписывается по секциям, старый сохраняется как `daemon.json.bak`.
   - Файлы Taildrop, принятые под демоном от root, принадлежат `nobody`. Папка, куда может писать другой пользователь, выключает только ту функцию, которая ею пользуется, с `WARN` в журнале демона.
   - Ядро, которое не закрылось за 30 секунд, завершает демон, и служба поднимает его с последним рабочим конфигом. Раньше применение конфига зависало, и туннеля не было до ручного перезапуска службы.
