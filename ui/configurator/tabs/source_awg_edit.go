@@ -303,6 +303,19 @@ func writeAWGBody(node *wizardmodels.Node, ob map[string]interface{}, keep []str
 		return err
 	}
 	node.Body = stamped
+	// Источник JSON-узла — тело, которое форма собрала, как у формы схемы
+	// узла (writeNodeFormBody): иначе «Regen from raw» пересобрал бы тело из
+	// прежнего текста и молча откатил правку обфускации. Комментарии
+	// прежнего текста при этом не сохраняются: форма пишет тело, а не текст.
+	if node.Origin == nil || node.Origin.IsJSON() {
+		o := wizardmodels.Origin{}
+		if node.Origin != nil {
+			o = *node.Origin
+		}
+		o.Kind = wizardmodels.OriginKindSingbox
+		o.Raw = string(stamped)
+		node.Origin = &o
+	}
 	// Замещаются ПРОИЗВОДНЫЕ коды: вердикт ядра поставил не пересчёт, и
 	// стирать его пересчётом нельзя (SPEC 132).
 	node.ReplaceDerivedWarnings(nodewarn.FromParsed(res.Warnings))

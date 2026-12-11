@@ -247,3 +247,37 @@ func TestWriteAWGBody_KeepsTypeOnCleanPipeline(t *testing.T) {
 		t.Fatalf("type lost after clear: body=%s", string(node.Body))
 	}
 }
+
+// Правка обфускации у узла, написанного в JSON, обновляет и его исходник:
+// «Regen from raw» после неё не откатывает набранное к прежнему тексту.
+// У узла из ссылки исходник — ссылка, и форма его не трогает.
+func TestApplyAWGSettings_JSONSourceFollowsBody(t *testing.T) {
+	raw, err := json.Marshal(wgBody(map[string]interface{}{"jc": 4, "jmin": 40, "jmax": 70, "id": "a.example", "ip": awgFixedIP}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := wgNodeWithBody(t, wgBody(nil))
+	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindSingbox, Raw: "// written by hand\n" + string(raw)}
+	if err := regenServerBodyFromRaw(node); err != nil {
+		t.Fatalf("regen: %v", err)
+	}
+	if err := applyAWGSettings(node, awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if err := regenServerBodyFromRaw(node); err != nil {
+		t.Fatalf("regen after form: %v", err)
+	}
+	ob := bodyOf(t, node)
+	if ob["jc"] != float64(6) || ob["id"] != "b.example" {
+		t.Errorf("Regen from raw откатил правку формы: jc=%v id=%v", ob["jc"], ob["id"])
+	}
+
+	link := wgNodeWithBody(t, wgBody(nil))
+	link.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: "wireguard://x@1.2.3.4:51820"}
+	if err := applyAWGSettings(link, awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
+		t.Fatalf("apply link: %v", err)
+	}
+	if link.Origin.Kind != wizardmodels.OriginKindURI || link.Origin.Raw != "wireguard://x@1.2.3.4:51820" {
+		t.Errorf("исходник-ссылка изменён формой: %+v", link.Origin)
+	}
+}
