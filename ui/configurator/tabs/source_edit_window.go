@@ -796,6 +796,8 @@ func showSourceEditWindowAt(
 	var refreshNodeFormAfterRegen func()
 	var originBtnRow *fyne.Container
 	var setOriginMode func(editing bool)
+	var applyOriginEdit func(owner fyne.Window, onApplied func())
+	var discardOriginEdit func()
 
 	// SPEC 052 phase 8: URL/URI/Label/Postfix editors живут в Settings tab.
 	// URL/Prefix/Postfix — только у подписки; URI/Label — только у server.
@@ -1050,7 +1052,22 @@ func showSourceEditWindowAt(
 	}
 	detourSelect.OnChanged = detourOnChanged
 	refreshDetourOptions := func() {
-		opts, sel, choices := wizardbusiness.DetourOptionsWithNodes(presenter.Model(), srcRef(), detourNone)
+		// Узел контейнера — свой носитель (адрес «папка + тег»): по нему
+		// пикер исключает сам узел и ищет кольца (у scratch узла ID нет).
+		var (
+			opts    []string
+			sel     string
+			choices map[string]wizardbusiness.DetourChoice
+		)
+		if editingNode {
+			var node *wizardmodels.Node
+			if p := srcRef(); p != nil {
+				node = &p.Node
+			}
+			opts, sel, choices = wizardbusiness.DetourOptionsForNode(presenter.Model(), node, containerIDAtOpen, nodeTagAtOpen, detourNone)
+		} else {
+			opts, sel, choices = wizardbusiness.DetourOptionsWithNodes(presenter.Model(), srcRef(), detourNone)
+		}
 		detourChoices = choices
 		detourSelect.SetOptions(opts, sel, choices) // onChanged не зовётся
 	}
@@ -1222,14 +1239,19 @@ func showSourceEditWindowAt(
 	originEditBtn := widget.NewButton(locale.T("Edit"), func() {
 		setOriginMode(true)
 	})
-	originCancelBtn := widget.NewButton(locale.T("Cancel"), func() {
+	discardOriginEdit = func() {
 		// Возврат к тексту, с которым вошли в режим правки: набранное
 		// отменяется целиком, узел не трогался — Regen ещё не звали.
 		uriEntry.SetText(originTextAtOpen)
 		setSourceOriginURI(&scratch, originTextAtOpen)
 		setOriginMode(false)
+	}
+	originCancelBtn := widget.NewButton(locale.T("Cancel"), func() {
+		discardOriginEdit()
 	})
-	originRegenBtn := widget.NewButton(locale.T("Regen"), func() {
+	// applyOriginEdit — Regen поля Origin. onApplied (может быть nil) — только
+	// при успехе, как у applyJSONEdit; owner — окно для сообщений после успеха.
+	applyOriginEdit = func(owner fyne.Window, onApplied func()) {
 		raw := strings.TrimSpace(uriEntry.Text)
 		if raw == "" {
 			dialog.ShowError(errors.New(locale.T("Origin is empty.")), win)
@@ -1245,7 +1267,7 @@ func showSourceEditWindowAt(
 			return
 		}
 		if dereferenceEditedSourceNode(&scratch) || hadSubURL {
-			notifyNodeDereferenced(win, scratch.NodeTagOrLabel())
+			notifyNodeDereferenced(owner, scratch.NodeTagOrLabel())
 		}
 		// Тело пересобрано — вкладка JSON обязана показать новое.
 		if refreshJSONAfterOriginRegen != nil {
@@ -1270,6 +1292,12 @@ func showSourceEditWindowAt(
 		if rebuildSettingsAfterDetour != nil {
 			rebuildSettingsAfterDetour()
 		}
+		if onApplied != nil {
+			onApplied()
+		}
+	}
+	originRegenBtn := widget.NewButton(locale.T("Regen"), func() {
+		applyOriginEdit(win, nil)
 	})
 	originRegenBtn.Importance = widget.HighImportance
 
@@ -2112,7 +2140,17 @@ func showSourceEditWindowAt(
 	// установленного → пользователь редактирует).
 	var doRefreshJSONTab func()
 
-	jsonApplyBtn := widget.NewButton(locale.T("Apply JSON"), func() {
+	// applyJSONEdit — Apply вкладки JSON. onApplied (может быть nil) зовётся
+	// только при успехе: так «Apply and save» вопроса о неприменённой правке
+	// продолжает Save лишь после того, как правка легла в копию. owner —
+	// окно для сообщений после успеха: при Save окно узла тут же закрывается,
+	// и сообщение на нём умерло бы, не показавшись.
+	applyJSONEdit := func(owner fyne.Window, onApplied func()) {
+		done := func() {
+			if onApplied != nil {
+				onApplied()
+			}
+		}
 		text := strings.TrimSpace(jsonEditor.Text())
 		if text == "" {
 			dialog.ShowError(errors.New(locale.T("JSON is empty.")), win)
@@ -2196,6 +2234,7 @@ func showSourceEditWindowAt(
 				chainTabBody.Load(c, jsonHops)
 			}
 			doRefreshJSONTab()
+			done()
 			// SPEC 117: правка буферизуется в копии — модель тронет Save.
 			return
 		}
@@ -2225,13 +2264,13 @@ func showSourceEditWindowAt(
 			// быть выполнено явно, иначе первая же правка материализатора,
 			// научившаяся переносить поля Origin, тихо его отменит.
 			if dereferenceEditedSourceNode(&scratch) || hadSubURL {
-				notifyNodeDereferenced(win, scratch.NodeTagOrLabel())
+				notifyNodeDereferenced(owner, scratch.NodeTagOrLabel())
 			}
 			// Документ и массив — формы ввода (контракт 1.1.88): сохранено
 			// только тело узла, об остатке — одно сообщение на сохранение.
 			if (isDoc || isArray) && jsonInputDropsRest(text) {
 				dialog.ShowInformation(locale.T("Node saved"),
-					wizardbusiness.NodeInputDroppedMessage(), win)
+					wizardbusiness.NodeInputDroppedMessage(), owner)
 			}
 			// Раскладка пересобирается всегда: источник мог смениться со
 			// ссылки/INI на JSON (другая подпись поля), а блоки, читающие
@@ -2239,6 +2278,7 @@ func showSourceEditWindowAt(
 			// узле после правки.
 			rebuildSettingsLayout()
 			doRefreshJSONTab()
+			done()
 		}
 		// Свой узел из ссылки или INI после правки JSON теряет исходник и
 		// становится авторским (контракт 1.1.88, LxBox §576): спросить до.
@@ -2254,6 +2294,9 @@ func showSourceEditWindowAt(
 			return
 		}
 		apply()
+	}
+	jsonApplyBtn := widget.NewButton(locale.T("Apply JSON"), func() {
+		applyJSONEdit(win, nil)
 	})
 	// «Regen from raw» (SPEC 118 Т8): тело пересоздаётся из origin.raw.
 	// Неразбираемый raw = ошибка и ОТКАТ — узел не портится.
@@ -2575,6 +2618,79 @@ func showSourceEditWindowAt(
 			refreshJSONTab()
 		}
 	}
+	// Неприменённые правки редакторов окна (вкладка JSON, поле Origin в
+	// режиме правки). Текст редактора становится частью копии только по
+	// Apply/Regen; Save, Cancel и закрытие окна без вопроса молча его
+	// выбрасывали (жалоба владельца 10.12: «поменять json и нажать save —
+	// данные просто теряются»).
+	jsonGuard := func(applyLabel string, owner fyne.Window) pendingEditGuard {
+		return pendingEditGuard{
+			pending: func() bool {
+				return jsonEditor != nil && editPending(jsonEditor.Text(), lastSetJSON)
+			},
+			ask: func(answer func(pendingEditChoice)) {
+				showPendingEditDialog(win, locale.T("JSON has changes that were not applied."), applyLabel, answer)
+			},
+			apply:   func(onApplied func()) { applyJSONEdit(owner, onApplied) },
+			discard: func() { doRefreshJSONTab() },
+		}
+	}
+	originGuard := func(applyLabel string, owner fyne.Window) pendingEditGuard {
+		return pendingEditGuard{
+			pending: func() bool {
+				return originEditing && editPending(uriEntry.Text, originTextAtOpen)
+			},
+			ask: func(answer func(pendingEditChoice)) {
+				showPendingEditDialog(win, locale.T("Origin has changes that were not applied."), applyLabel, answer)
+			},
+			apply:   func(onApplied func()) { applyOriginEdit(owner, onApplied) },
+			discard: func() { discardOriginEdit() },
+		}
+	}
+	// Перед Save и закрытием окна: сообщения после применения — на
+	// родительском окне, окно узла закроется следом.
+	closeGuards := func() []pendingEditGuard {
+		return []pendingEditGuard{
+			jsonGuard(locale.T("Apply and save"), parent),
+			originGuard(locale.T("Apply and save"), parent),
+		}
+	}
+
+	// Уход с вкладки JSON с неприменённой правкой. Сама смена вкладки текст
+	// не стирает, но любая правка формы на Settings (обфускация, Tailscale,
+	// поля узла, Regen источника, detour) перерисовывает JSON из тела —
+	// поверх набранного. Поэтому вопрос здесь, а не на каждой правке формы.
+	leavingJSONTab := false
+	tabs.OnUnselected = func(ti *container.TabItem) {
+		if ti != jsonTab || leavingJSONTab {
+			return
+		}
+		g := jsonGuard(locale.T("Apply JSON"), win)
+		if !g.pending() {
+			return
+		}
+		// Повторный уход с JSON во время этого Select вопроса не ставит.
+		selectQuietly := func(ti *container.TabItem) {
+			leavingJSONTab = true
+			tabs.Select(ti)
+			leavingJSONTab = false
+		}
+		g.ask(func(c pendingEditChoice) {
+			switch c {
+			case pendingEditApply:
+				// Применение может не пройти (ошибка, отказ во втором
+				// вопросе) — тогда человек остаётся у своего текста. Поэтому
+				// сначала назад на JSON, а на выбранную вкладку — по успеху.
+				target := tabs.Selected()
+				selectQuietly(jsonTab)
+				applyJSONEdit(win, func() { selectQuietly(target) })
+			case pendingEditDiscard:
+				doRefreshJSONTab()
+			default:
+				selectQuietly(jsonTab)
+			}
+		})
+	}
 	tabs.OnSelected = func(ti *container.TabItem) {
 		switch ti {
 		case overviewTab:
@@ -2593,9 +2709,17 @@ func showSourceEditWindowAt(
 	}
 
 	cancelBtn := widget.NewButton(locale.T("Cancel"), func() {
-		win.Close()
+		runPendingEditGuards(closeGuards(), win.Close, nil)
 	})
+	// Крестик окна — тот же Cancel. win.Close() из кода перехват не зовёт.
+	win.SetCloseIntercept(func() {
+		runPendingEditGuards(closeGuards(), win.Close, nil)
+	})
+	var doSave func()
 	saveBtn := widget.NewButton(locale.T("Save"), func() {
+		runPendingEditGuards(closeGuards(), doSave, nil)
+	})
+	doSave = func() {
 		// Свёртка собирается ЗДЕСЬ, а не только по событиям отдельных
 		// виджетов: у Interval/URL/Tolerance/липкости обработчиков нет, и
 		// правка «зайти на Группу, поменять интервал, Save» молча терялась —
@@ -2736,7 +2860,7 @@ func showSourceEditWindowAt(
 		if !stale.Empty() {
 			showStaleSelectionDialog(parent, stale)
 		}
-	})
+	}
 	buttonsRow := container.NewHBox(layout.NewSpacer(), cancelBtn, saveBtn)
 	root := container.NewBorder(nil, buttonsRow, nil, nil, tabs)
 
@@ -2924,4 +3048,34 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// showPendingEditDialog — вопрос о неприменённой правке редактора окна узла.
+// Три кнопки в dialog.ShowConfirm не помещаются — окно собрано тем же
+// приёмом, что диалог удаления папки (NewCustomWithoutButtons). Диалог
+// закрывается ДО ответа: применение может показать свой вопрос или ошибку,
+// и они не должны лечь под этот.
+func showPendingEditDialog(win fyne.Window, message, applyLabel string, answer func(pendingEditChoice)) {
+	body := widget.NewLabel(message)
+	body.Wrapping = fyne.TextWrapWord
+	var d *dialog.CustomDialog
+	reply := func(c pendingEditChoice) func() {
+		return func() {
+			if d != nil {
+				d.Hide()
+			}
+			answer(c)
+		}
+	}
+	cancelBtn := widget.NewButton(locale.T("Cancel"), reply(pendingEditCancel))
+	discardBtn := widget.NewButton(locale.T("Discard changes"), reply(pendingEditDiscard))
+	applyBtn := widget.NewButton(applyLabel, reply(pendingEditApply))
+	applyBtn.Importance = widget.HighImportance
+	content := container.NewVBox(
+		body,
+		container.NewHBox(layout.NewSpacer(), cancelBtn, discardBtn, applyBtn),
+	)
+	d = dialog.NewCustomWithoutButtons(locale.T("Unsaved changes"), content, win)
+	d.Resize(fyne.NewSize(480, 160))
+	d.Show()
 }

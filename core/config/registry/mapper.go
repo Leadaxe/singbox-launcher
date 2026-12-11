@@ -762,6 +762,82 @@ type SourceContainer struct {
 	Set map[string]interface{} `json:"set"`
 }
 
+// SourceRecords — объявление распаковщика `label_records` (контракт 1.1.211,
+// MAPPER_ENGINE §2.2).
+//
+// Документ — текст из одной или нескольких записей. Запись открывается
+// строкой Start и идёт до следующей такой строки или конца текста. Строка
+// записи — «Метка<Separator>значение» либо заголовок блока (строка без
+// разделителя). Значение метки ищется с начала записи или после строки
+// заголовка `after`; заголовка `after` в записи нет — по всей записи (с
+// 1.1.214); первое вхождение побеждает.
+type SourceRecords struct {
+	// Start — строка, открывающая запись (сравнивается после обрезки краёв).
+	Start string `json:"start"`
+	// StartLabel — метка, строка которой открывает запись, когда строки Start
+	// в документе нет ни одной (контракт 1.1.214): документ без строк-
+	// заголовков. Сама строка метки — строка данных записи.
+	StartLabel string `json:"start_label"`
+	// Separator — разделитель метки и значения; режется ПЕРВОЕ вхождение.
+	Separator string `json:"separator"`
+	// SkipPrefixes — строки с этими началами в записи не участвуют
+	// (ограда блока кода вокруг вставки).
+	SkipPrefixes []string `json:"skip_prefixes"`
+	// Empty — значения, которые означают «значения нет».
+	Empty []string `json:"empty"`
+	// MissingCode — код отказа записи без обязательной метки; параметр
+	// `field` — сама метка.
+	MissingCode string `json:"missing_code"`
+	// Fields — ключи объекта контейнера и откуда их брать.
+	Fields []RecordField `json:"fields"`
+	// Warnings — предупреждения узла по значениям записи.
+	Warnings []RecordWarning `json:"warnings"`
+}
+
+// RecordField — один ключ объекта контейнера.
+type RecordField struct {
+	// Key — ключ объекта (имя поля диалекта контейнера).
+	Key string `json:"key"`
+	// From / After — метка значения и заголовок, после которого её искать.
+	From  string `json:"from"`
+	After string `json:"after"`
+	// Required — без значения запись отвергается кодом MissingCode.
+	Required bool `json:"required"`
+	// MissingCode — свой код отказа для этого поля вместо
+	// SourceRecords.MissingCode (контракт 1.1.214); параметр `field` тот же.
+	MissingCode string `json:"missing_code"`
+	// Format — шаблон значения, `{}` заменяется значением метки.
+	Format string `json:"format"`
+	// Map — значение метки → значение ключа; значение вне карты ключа не даёт.
+	Map map[string]string `json:"map"`
+	// Parts / Join / Fallback — значение из нескольких частей: непустые
+	// части через Join; ни одной — Fallback (пусто — ключа нет).
+	Parts    []RecordPart `json:"parts"`
+	Join     string       `json:"join"`
+	Fallback string       `json:"fallback"`
+}
+
+// RecordPart — часть составного значения.
+type RecordPart struct {
+	From  string `json:"from"`
+	After string `json:"after"`
+	// Decode — шаги над значением по порядку: `base64`, `before:<разделитель>`,
+	// `flag`. Шаг, который не удался, снимает часть целиком.
+	Decode []string `json:"decode"`
+}
+
+// RecordWarning — предупреждение узла: значение метки есть и не входит в
+// Unless.
+type RecordWarning struct {
+	From   string   `json:"from"`
+	After  string   `json:"after"`
+	Unless []string `json:"unless"`
+	Code   string   `json:"code"`
+	// Param — имя параметра кода, в который едет значение (пусто — без
+	// параметров).
+	Param string `json:"param"`
+}
+
 // TLVDialect — бинарный контейнер «тег–длина–значение» (контракт 1.1.175).
 //
 // Заведён таблицей, а не именованным декодером под схему: формат отличается
@@ -1218,6 +1294,11 @@ type SourceKind struct {
 	// есть ОБЪЕКТ JSON с ключами контейнера, и распаковка печатает его
 	// ссылкой той секции, что ведёт написание схемы `Container.Scheme`.
 	Container *SourceContainer `json:"container"`
+
+	// Records — у распаковщика `label_records` (контракт 1.1.211): документ
+	// есть текст из записей «Метка: значение», каждая запись собирается в
+	// объект с ключами контейнера `Container.Scheme` и печатается ссылкой.
+	Records *SourceRecords `json:"records"`
 
 	// Elements — НАРЕЗКА: откуда брать элементы. Выражение читает движок
 	// (core/config/linkmap), имён схем в нём нет:

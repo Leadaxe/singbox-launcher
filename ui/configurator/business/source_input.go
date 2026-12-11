@@ -24,14 +24,18 @@
 package business
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/linkmap"
+	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
 
 // parsedSourceInput — результат разбора одного вставленного текста.
@@ -87,6 +91,12 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 
 	res := &parsedSourceInput{}
 	next := fallbackIndex
+
+	// Отчёт из записей «Метка: значение» (контракт 1.1.211) — документ
+	// целиком: построчный классификатор раскрошил бы его на строки.
+	if recs, ok := subscription.LabelRecordInput(input); ok {
+		return parseLabelRecordInput(recs, res, next)
+	}
 
 	// Запись хранения (kind: folder/server/…) — раньше sing-box JSON: у неё
 	// нет `type`, и carveSingboxJSON отдал бы её построчному классификатору,
@@ -244,4 +254,84 @@ func pastedDetours(parsed *parsedSourceInput, placed []*corestate.Node, folderID
 		}
 		n.Detour = config.PastedDetourLink(parsed.DetourOf[i], final, folderID)
 	}
+}
+
+// parseLabelRecordInput — узел на запись отчёта: тело из ссылки записи, она
+// же происхождение; имя — подпись, которую ссылка несёт в контейнере;
+// предупреждения записи — на узел. Ни одного узла — ошибка с причинами
+// отказов: молча вернуть пустой результат значило бы спрятать, почему отчёт
+// ничего не дал.
+func parseLabelRecordInput(recs []linkmap.RecordLink, res *parsedSourceInput, next int) (*parsedSourceInput, error) {
+	var refused []string
+	for _, r := range recs {
+		if r.Refused() {
+			refused = append(refused, subscription.LabelRecordRefusal(r))
+			continue
+		}
+		mat, err := config.MaterializeServerNode(r.Link, nil)
+		if err != nil {
+			refused = append(refused, err.Error())
+			continue
+		}
+		tag := ""
+		if n, perr := subscription.ParseNode(r.Link, nil); perr == nil && n != nil {
+			tag = strings.TrimSpace(n.Label)
+		}
+		unnamed := tag == ""
+		if unnamed {
+			next++
+			tag = fmt.Sprintf("server-%d", next)
+		}
+		warnings := mat.Warnings
+		for _, w := range r.Warnings {
+			warnings = append(warnings, corestate.NodeWarning{Code: w.Code, Params: w.Params})
+		}
+		res.Nodes = append(res.Nodes, corestate.Node{
+			Kind:     corestate.SourceKindServer,
+			Enabled:  true,
+			Tag:      tag,
+			Body:     mat.Body,
+			Origin:   &corestate.Origin{Kind: mat.OriginKind, Raw: mat.OriginRaw},
+			Warnings: warnings,
+		})
+		res.URIOf = append(res.URIOf, r.Link)
+		res.Unnamed = append(res.Unnamed, unnamed)
+	}
+	if len(refused) > 0 {
+		debuglog.WarnLog("AddSources: report records skipped: %s", strings.Join(refused, "; "))
+	}
+	if len(res.Nodes) == 0 {
+		// Пользователю — текст кода отказа из реестра на языке UI (у
+		// `adguard_not_connected` он и говорит, что делать); кода в реестре
+		// нет — машинная строка, как в журнале.
+		var texts []string
+		for _, r := range recs {
+			if !r.Refused() {
+				continue
+			}
+			text := subscription.LabelRecordRefusal(r)
+			if reg, err := registry.Get(); err == nil {
+				if _, t, ok := reg.WarningText(r.Code, locale.GetLang(), map[string]string{"field": r.Field}); ok && strings.TrimSpace(t) != "" {
+					text = t
+				}
+			}
+			if !containsText(texts, text) {
+				texts = append(texts, text)
+			}
+		}
+		if len(texts) == 0 {
+			texts = refused
+		}
+		return nil, errors.New(strings.Join(texts, "\n"))
+	}
+	return res, nil
+}
+
+func containsText(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
 }

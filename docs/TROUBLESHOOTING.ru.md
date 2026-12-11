@@ -467,7 +467,7 @@ Save, а в логе лаунчера рядом с Save стоит строка
 Service тогда появляется строка **Daemon command**: выбрать имя, увидеть текст команды и
 последний исход, нажать **Run**, прочитать лог. Лаунчер ничего не передаёт команде: ни
 аргументов, ни тела — только `POST /admin/commands/<имя>`. Готовый набор для роутера на
-OpenWrt (вставить в `daemon.json` рядом с `"listen"` и перезапустить службу; раздел
+OpenWrt (вставить на верхний уровень `daemon.json`, не внутрь секции, и перезапустить службу; раздел
 **Suggested commands** окна собирает его с вашими путями):
 
 ```json
@@ -519,10 +519,17 @@ sing-box-lxd`. Неверное имя команды не даст демону
 [DAEMON_AND_REMOTE.ru.md §2.1](DAEMON_AND_REMOTE.ru.md#21-служба-запускает-root-owned-копию-ядра-spec-136).
 
 Ключи `daemon.json` (гайд форка
-[§3](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.ru.md#3-daemonjson--настройки-демона)):
-`listen` (адрес канала, `"host:port"` или `{"address": [...], "port": N}`), `tls` (mTLS
-вкл/выкл), `secret` (Bearer-секрет, единственная защита при `tls: false`), `log_file`,
-`log_max_size_mb` / `log_max_backups` / `log_max_age_hours` (по умолчанию 1 / 1 / 24).
+[§3](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.ru.md#3-daemonjson--настройки-демона)),
+с ядра `1.14.8-lx.53` по секциям: `api.listen` (адрес канала, `"host:port"` или
+`{"address": [...], "port": N}`), `api.tls` (mTLS вкл/выкл), `api.secret`
+(Bearer-секрет, единственная защита при `api.tls` = `false`), `daemon.log.file`,
+`daemon.log.max_size_mb` / `max_backups` / `max_age_hours` (по умолчанию 1 / 1 / 24);
+`commands` и `hooks` остаются на верхнем уровне. У ядра старше те же ключи без секций
+(`listen`, `tls`, `secret`, `log_file`, `log_max_*`); lx.53 такой файл читает, после
+старта ядра переписывает по секциям и сохраняет старый как `daemon.json.bak`. Папки
+демона (`core_dir`, `resources_dir`, `tailscale_dir`, `taildrop_dir`) — в
+`GET /admin/info`, там же `path_problems`: что демон выключил из-за папки, куда может
+писать другой пользователь.
 **Настройка меняется правкой файла и перезапуском службы — никогда не переустановкой.**
 Посмотреть файл: `cat <state dir>/daemon.json` (macOS — `sudo cat`, Windows —
 `Get-Content`).
@@ -550,7 +557,7 @@ macOS: если `launchctl print` не находит службу — она у
 - `lxd: refusing to run as …` — служба запускается из незащищённого бинаря (macOS,
   Windows). Переустановите её из защищённой копии: шаг 5.
 - `bind: address already in use` — порт занят кем-то другим; см. «Кто держит порт» или
-  смените `listen` в `daemon.json`.
+  смените `api.listen` (до lx.53 — `listen`) в `daemon.json`.
 - Ошибка конфига сразу после старта ядра — шаг 4.
 
 **4. Сломал последний конфиг?** Один раз загрузите последний рабочий на переднем плане —
@@ -712,8 +719,8 @@ sing-box-lxd && rm /etc/systemd/system/sing-box-lxd.service && systemctl daemon-
 - Кому доверяет демон: `… lxd client list --state-dir …`; отзыв: `… lxd client remove
   <имя-или-отпечаток> --state-dir …`. Удаление машины из списка лаунчера доступ **не**
   отзывает — только `client remove` на самой машине.
-- Plain-режим (`"tls": false`, только loopback/dev): единственный мандат — Bearer
-  `secret` из `daemon.json`; его вводят на вкладке Pairing.
+- Plain-режим (`api.tls` = `false`, только loopback/dev): единственный мандат — Bearer
+  `api.secret` из `daemon.json` (до lx.53 — `tls` и `secret`); его вводят на вкладке Pairing.
 
 Подробнее об окне Service и реестре машин —
 [DAEMON_AND_REMOTE.ru.md](DAEMON_AND_REMOTE.ru.md).

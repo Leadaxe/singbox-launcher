@@ -44,7 +44,7 @@ func TestCollectDeployResourcesPicksReferenced(t *testing.T) {
 		}
 	}`)
 
-	got, err := CollectDeployResources(paths.DataDir(execDir), machineID, config)
+	got, err := CollectDeployResources(paths.DataDir(execDir), machineID, "", config)
 	if err != nil {
 		t.Fatalf("CollectDeployResources: %v", err)
 	}
@@ -56,6 +56,27 @@ func TestCollectDeployResourcesPicksReferenced(t *testing.T) {
 	}
 }
 
+// Ядро lx.53: каталог ресурсов переносится (`resources.dir` в daemon.json),
+// и путь набора в конфиге не содержит `/resources/`. Набор из этого
+// каталога всё равно заливается; путь вне его — нет.
+func TestCollectDeployResourcesMovedResourceDir(t *testing.T) {
+	execDir := t.TempDir()
+	const machineID = "m1"
+	writeMachineRuleSet(t, execDir, machineID, "geosite-ru.srs", "RU")
+	config := []byte(`{"route":{"rule_set":[
+		{"tag":"ru","type":"local","path":"/mnt/usb/rs/geosite-ru.srs"},
+		{"tag":"manual","type":"local","path":"/opt/custom/manual.srs"}
+	]}}`)
+
+	got, err := CollectDeployResources(paths.DataDir(execDir), machineID, "/mnt/usb/rs", config)
+	if err != nil {
+		t.Fatalf("CollectDeployResources: %v", err)
+	}
+	if len(got) != 1 || string(got["geosite-ru.srs"]) != "RU" {
+		t.Fatalf("собрано %v, ожидался один geosite-ru.srs", keysOf(got))
+	}
+}
+
 // Ссылка на отсутствующий файл — ошибка, а не тихий пропуск: конфиг со
 // ссылкой в пустоту уронил бы ядро на той стороне.
 func TestCollectDeployResourcesMissingFileFails(t *testing.T) {
@@ -64,7 +85,7 @@ func TestCollectDeployResourcesMissingFileFails(t *testing.T) {
 		{"tag":"ru","type":"local","path":"/etc/sing-box/resources/absent.srs"}
 	]}}`)
 
-	if _, err := CollectDeployResources(paths.DataDir(execDir), "m1", config); err == nil {
+	if _, err := CollectDeployResources(paths.DataDir(execDir), "m1", "", config); err == nil {
 		t.Fatal("ожидалась ошибка на отсутствующий rule-set, получено nil")
 	}
 }
@@ -72,7 +93,7 @@ func TestCollectDeployResourcesMissingFileFails(t *testing.T) {
 // Битый конфиг: разбор обязан вернуть ошибку, а не пустой набор — иначе
 // деплой прошёл бы «успешно», не залив ничего.
 func TestCollectDeployResourcesBrokenConfigFails(t *testing.T) {
-	if _, err := CollectDeployResources(paths.DataDir(t.TempDir()), "m1", []byte("{not json")); err == nil {
+	if _, err := CollectDeployResources(paths.DataDir(t.TempDir()), "m1", "", []byte("{not json")); err == nil {
 		t.Fatal("ожидалась ошибка разбора конфига, получено nil")
 	}
 }

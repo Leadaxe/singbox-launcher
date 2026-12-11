@@ -1,0 +1,41 @@
+```
+Tokens
+VPN Token
+Token: 00000000-0000-4000-8000-000000000001
+Expiration time: 17.11.2126 14:29:02
+Expiration time, sec: 4950588542000
+
+Credentials
+Auth token: authtoken-example-0001
+Expiration time: 17.11.2126 14:29:02
+Expiration time, sec: 4950588542
+
+License status: VALID
+
+Current connection
+Location
+Location ID: —
+Country: —
+City: —
+Premium only: —
+Ping bonus: —
+Domain name: —
+Connected IPv4: —
+Connected IPv6: —
+Available relay address: —
+Active relay address: null
+Remote identifier: —
+
+Protocol: —
+Last connection at: 11.12.2026 21:15:04
+Data received: 383 кБ
+Date sent: 23,29 кБ
+Estimate RTT: —
+Estimate packet loss: —
+Kex group: —
+
+General info
+Username: someone＠example.com
+Application id: 0000000000000099
+Operating mode: VPN
+```

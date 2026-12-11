@@ -133,6 +133,13 @@ type ServicePaths struct {
 	// ядра службы и сайдкар установки.
 	ServiceBinary ServicePath
 	InstallRecord ServicePath
+	// Каталоги демона из паспорта (ядро lx.53+): рабочий каталог ядра,
+	// ресурсы, зона Tailscale, входящие Taildrop. Дефолтов нет: пусто —
+	// демон не сообщил, строки справки нет.
+	CoreDir      ServicePath
+	ResourcesDir ServicePath
+	TailscaleDir ServicePath
+	TaildropDir  ServicePath
 }
 
 // Платформенные пути службы по умолчанию (гайд форка lxd-daemon §7, §7a, §8).
@@ -185,6 +192,8 @@ func DefaultServicePaths(p ServicePlatform) ServicePaths {
 type ServicePassport struct {
 	Version, StateDir, Executable, LogPath, Listen string
 	TLS                                            *bool
+	// Каталоги демона (lx.53+), см. ServicePaths.
+	CoreDir, ResourcesDir, TailscaleDir, TaildropDir string
 }
 
 // RemoteServicePassport — паспорт машины из её записи в реестре: кэш
@@ -193,6 +202,7 @@ func RemoteServicePassport(d services.RemoteDaemon) ServicePassport {
 	out := ServicePassport{StateDir: d.StateDir}
 	if p := d.Passport; p != nil {
 		out.Version, out.Executable, out.LogPath, out.Listen, out.TLS = p.Version, p.Executable, p.LogPath, p.Listen, p.TLS
+		out.CoreDir, out.ResourcesDir, out.TailscaleDir, out.TaildropDir = p.CoreDir, p.ResourcesDir, p.TailscaleDir, p.TaildropDir
 	}
 	return out
 }
@@ -210,6 +220,10 @@ func MergeServicePaths(reported ServicePassport, def ServicePaths) ServicePaths 
 	pick(&out.StateDir, reported.StateDir)
 	pick(&out.LogPath, reported.LogPath)
 	pick(&out.Listen, reported.Listen)
+	pick(&out.CoreDir, reported.CoreDir)
+	pick(&out.ResourcesDir, reported.ResourcesDir)
+	pick(&out.TailscaleDir, reported.TailscaleDir)
+	pick(&out.TaildropDir, reported.TaildropDir)
 	if reported.TLS != nil {
 		out.TLS = reported.TLS
 	}
@@ -470,14 +484,23 @@ func (b *recipeBuilder) linux() {
 		b.out.ScratchScript = "#!/bin/sh /etc/rc.common\nSTART=95\nUSE_PROCD=1\n\nstart_service() {\n" +
 			"    procd_open_instance\n" +
 			"    procd_set_param command " + exe + " lxd --state-dir " + state + "\n" +
-			"    procd_set_param respawn\n    procd_set_param stdout 1\n    procd_set_param stderr 1\n" +
+			// Лимит рестартов — как у юнита ядра (lx.53, SPEC 183 §4.11 ядра):
+			// выход в первые 600 с после старта считается, 10 подряд
+			// останавливают службу; выход по сроку закрытия ядра (SPEC 182)
+			// служба должна поднять.
+			"    procd_set_param respawn 600 5 10\n" +
+			// Потолок дескрипторов — как у юнита ядра (SPEC 057 ядра): мягкий
+			// лимит 1024 — это несколько сотен TCP-соединений через tun.
+			"    procd_set_param limits nofile=\"" + serviceNofile + " " + serviceNofile + "\"\n" +
+			"    procd_set_param stdout 1\n    procd_set_param stderr 1\n" +
 			"    procd_close_instance\n}\n"
 		b.add(ServiceStep{ID: ServiceStepScratchEnable, Command: "chmod +x " + procdInitScript + " && " + initCmd("enable") + " && " + initCmd("start"), NeedsRoot: true})
 		b.add(ServiceStep{ID: ServiceStepRemoveService, Command: initCmd("disable") + " && " + initCmd("stop") + " && rm " + procdInitScript, NeedsRoot: true})
 	} else {
 		b.out.ScratchPath = systemdUnitPath
-		b.out.ScratchScript = "[Unit]\nDescription=sing-box-lx daemon\nAfter=network-online.target\nWants=network-online.target\n\n" +
-			"[Service]\nExecStart=" + exe + " lxd --state-dir " + state + "\nRestart=always\nRestartSec=2\n\n" +
+		b.out.ScratchScript = "[Unit]\nDescription=sing-box-lx daemon\nAfter=network-online.target\nWants=network-online.target\n" +
+			"StartLimitIntervalSec=600\nStartLimitBurst=10\n\n" +
+			"[Service]\nExecStart=" + exe + " lxd --state-dir " + state + "\nRestart=always\nRestartSec=2\nLimitNOFILE=" + serviceNofile + "\n\n" +
 			"[Install]\nWantedBy=multi-user.target\n"
 		b.add(ServiceStep{ID: ServiceStepScratchEnable, Command: "systemctl daemon-reload && systemctl enable --now " + ServiceName, NeedsRoot: true})
 		b.add(ServiceStep{ID: ServiceStepRemoveService, Command: "systemctl disable --now " + ServiceName + " && rm " + systemdUnitPath + " && systemctl daemon-reload", NeedsRoot: true})
@@ -488,6 +511,10 @@ func (b *recipeBuilder) linux() {
 		b.sudoAll()
 	}
 }
+
+// serviceNofile — потолок дескрипторов службы в заготовках procd/systemd,
+// как у установщика ядра (lxd/nofile.go форка).
+const serviceNofile = "1000000"
 
 // CommandsRecipe — фрагмент daemon.json с именованными командами демона
 // (SPEC 162 §4.5, SPEC 128/129 ядра) под init-систему машины: update /

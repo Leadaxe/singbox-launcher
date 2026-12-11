@@ -57,8 +57,11 @@ const (
 
 // prepareConfigForDaemon готовит config.json перед отправкой демону:
 //  1. cache_file.path → абсолютный в runtimeDir — каталоге, которым владеет
-//     демон (state_dir из /admin/info; демон cwd="/", иначе относительный
-//     путь уходит в read-only корень и валит старт);
+//     демон (state_dir из /admin/info). До ядра lx.53 демон работал из "/",
+//     и относительный путь уходил в read-only корень и валил старт. С lx.53
+//     относительный путь лёг бы в core_dir (`<state_dir>/core`), но путь
+//     остаётся прежним: переезд cache.db один раз сбросил бы выбор узлов в
+//     группах и кеш наборов правил;
 //  2. experimental.clash_api УДАЛЯЕТСЯ — в daemon-режиме управление и ноды
 //     идут по gRPC (GetGroups/SelectOutbound/URLTestOutbound), а трафик — по
 //     gRPC SubscribeConnections. Clash API демону не нужен вовсе: убираем его,
@@ -291,6 +294,9 @@ type DaemonUIStatus struct {
 	// InterruptedApply — демон обнаружил, что предыдущий apply был прерван
 	// смертью процесса (загрузился last-good). Информационный сигнал.
 	InterruptedApply bool
+	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
+	// не закрылось в срок (ядро lx.53+); nil — не было.
+	CoreCloseTimeout *lxdclient.CoreCloseTimeout
 	// DaemonVersion/StateDir — паспорт демона (/admin/info); пусто, если
 	// демон недостижим или собран до появления info-эндпоинта.
 	DaemonVersion string
@@ -397,11 +403,14 @@ func (ac *AppController) DaemonStatusSnapshot() DaemonUIStatus {
 	status.CoreStatus = info.Status
 	status.LastError = info.LastError
 	status.InterruptedApply = info.InterruptedApply
+	status.CoreCloseTimeout = info.CoreCloseTimeout
+	services.LogDaemonCloseTimeout("local", info.CoreCloseTimeout)
 	// Паспорт демона — best-effort: старый демон без /admin/info не делает
 	// снапшот ошибочным, поля просто остаются пустыми.
 	if passport, infoErr := client.Info(); infoErr == nil {
 		status.DaemonVersion = passport.Version
 		status.StateDir = passport.StateDir
+		services.LogDaemonPathProblems("local", passport.PathProblems)
 		rememberDaemonPassport(&status, passport)
 		addDaemonProcessVerdict(&status.Service, passport, cfg.Addr)
 	} else {

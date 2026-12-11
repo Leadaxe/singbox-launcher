@@ -1,0 +1,41 @@
+```
+Tokens
+VPN Token
+Token: 00000000-0000-4000-8000-000000000001
+Expiration time: 17.11.2126 14:29:02
+Expiration time, sec: 4950588542000
+
+Credentials
+Auth token: authtoken-example-0001
+Expiration time: 17.11.2126 14:29:02
+Expiration time, sec: 4950588542
+
+License status: VALID
+
+Current connection
+Location
+Location ID: Z2JfbG9uZG9u
+Country: Великобритания
+City: Лондон
+Premium only: false
+Ping bonus: -40
+Domain name: asset-7.example.com
+Connected IPv4: 203.0.113.10
+Connected IPv6: —
+Available relay address: 
+Active relay address: null
+Remote identifier: dtpt-gb-lhr-04-xxxxxxxx.adguard.io
+
+Protocol: HTTP/3
+Last connection at: 11.12.2026 20:53:57
+Data received: 300 кБ
+Date sent: 46,08 кБ
+Estimate RTT: 114,987 ms
+Estimate packet loss: 0,00%
+Kex group: X25519MLKEM768
+
+General info
+Username: someone＠example.com
+Application id: 0000000000000099
+Operating mode: VPN
+```

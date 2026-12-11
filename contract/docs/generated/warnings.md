@@ -10,6 +10,9 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 ## Contents
 
+- [`adguard_license_invalid`](#adguard_license_invalid) · `warning` — AdGuard VPN license: {status}
+- [`adguard_not_connected`](#adguard_not_connected) · `error` — AdGuard VPN was not connected when the report was taken
+- [`adguard_relay_connected`](#adguard_relay_connected) · `warning` — AdGuard VPN report taken through a relay
 - [`alias_shadowed`](#alias_shadowed) · `info` — Duplicate field removed: {path}
 - [`amnezia_container_choice`](#amnezia_container_choice) · `info` — Profile holds {count} containers, took {chosen}
 - [`anytls_min_idle_invalid`](#anytls_min_idle_invalid) · `warning` — Field removed: invalid min_idle_session
@@ -84,6 +87,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`protocol_extension_unsupported`](#protocol_extension_unsupported) · `error` — Protocol {scheme} is not supported in this app
 - [`protocol_unsupported`](#protocol_unsupported) · `error` — Protocol {scheme} is not supported
 - [`provider_banner_link`](#provider_banner_link) · `info` — Subscription: provider notice instead of a server
+- [`reality_client_version_invalid`](#reality_client_version_invalid) · `info` — REALITY: client_version removed
 - [`reality_fp_not_chrome`](#reality_fp_not_chrome) · `info` — REALITY: fingerprint {value} may not connect
 - [`reality_fp_random_pinned`](#reality_fp_random_pinned) · `info` — REALITY: fingerprint random pinned to chrome
 - [`reality_key_share_invalid`](#reality_key_share_invalid) · `info` — REALITY: key_share removed
@@ -146,6 +150,56 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`xray_noise_out_of_range`](#xray_noise_out_of_range) · `warning` — WireGuard: Xray noise out of range dropped
 - [`xray_noise_partial`](#xray_noise_partial) · `info` — WireGuard: part of the Xray noise not carried over
 - [`xray_reserved_base64_unsupported`](#xray_reserved_base64_unsupported) · `warning` — WireGuard: reserved bytes written as text not applied
+
+<a id="adguard_license_invalid"></a>
+### adguard_license_invalid
+
+**severity:** `warning` · **params:** `status`
+
+**AdGuard VPN license: {status}**
+
+- **What happened:** The report says the AdGuard VPN license status is {status}, not VALID. The server was made, but the account may be cut off.
+- **Why it happens:** The report carries the account's license status at the time it was taken. Anything other than VALID means the subscription ended, was suspended or was not confirmed.
+- **What you can do:**
+  - Nothing to do if the server connects.
+  - If it answers with 407 or does not connect: check the account in AdGuard VPN, then take the report again and paste it.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="adguard_not_connected"></a>
+### adguard_not_connected
+
+**severity:** `error` · **params:** `field`
+
+**AdGuard VPN was not connected when the report was taken**
+
+- **What happened:** AdGuard VPN was not connected when the report was taken. Connect to a location in AdGuard VPN, then copy the report again.
+- **Why it happens:** The report has no {field}: AdGuard VPN fills Connected IPv4 and Domain name only while it is connected to a location, so a report taken without a connection has no server address.
+- **What you can do:**
+  - Connect to a location in AdGuard VPN, then copy the report again and paste it.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="adguard_relay_connected"></a>
+### adguard_relay_connected
+
+**severity:** `warning`
+
+**AdGuard VPN report taken through a relay**
+
+- **What happened:** When the report was taken, AdGuard VPN was connected through a relay. The server was made from Connected IPv4 and may not answer directly.
+- **Why it happens:** AdGuard VPN can reach a location through an intermediate relay; the report then names the relay in Active relay address, and the location address in the report is not the one the app actually used.
+- **What you can do:**
+  - Nothing to do if the server connects.
+  - If it does not: in AdGuard VPN connect to the location without a relay, take the report again and paste it.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="alias_shadowed"></a>
 ### alias_shadowed
@@ -923,6 +977,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`tls`](protocols/_tls.md)
   - [`client_certificate`](protocols/_tls.md#body-client-certificate) — set without `tls.client_key` → removed
   - [`client_key`](protocols/_tls.md#body-client-key) — set without `tls.client_certificate` → removed
+  - [`reality.client_version`](protocols/_tls.md#body-reality-client-version) — set without `tls.reality.public_key` → removed
   - [`reality.key_share`](protocols/_tls.md#body-reality-key-share) — set without `tls.reality.public_key` → removed
   - [`reality.short_id`](protocols/_tls.md#body-reality-short-id) — set without `tls.reality.public_key` → removed
   - [`spoof_method`](protocols/_tls.md#body-spoof-method) — set without `tls.spoof` → removed
@@ -1550,6 +1605,24 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Where it comes from:**
 
 - Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="reality_client_version_invalid"></a>
+### reality_client_version_invalid
+
+**severity:** `info` · **params:** `value`
+
+**REALITY: client_version removed**
+
+- **What happened:** The REALITY client_version at {path} is not a version of the form A.B.C with numbers 0–255 and no leading zeros ({value}). The field was removed, because the core rejects such a value and would refuse to start the whole config; the node connects without its own client version.
+- **Why it happens:** The core reads three numbers 0–255 separated by dots here, written without leading zeros (0 itself is fine). Anything else is a typo in a hand-written body.
+- **What you can do:**
+  - If the server limits clients by version, set client_version to a version it accepts, for example 26.1.0.
+  - The field only reaches the config on core 1.14.9-lx.54 or newer.
+
+**Where it comes from:**
+
+- [`tls`](protocols/_tls.md)
+  - [`reality.client_version`](protocols/_tls.md#body-reality-client-version) — the value does not fit the field → removed
 
 <a id="reality_fp_not_chrome"></a>
 ### reality_fp_not_chrome

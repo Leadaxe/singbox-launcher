@@ -483,6 +483,11 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - If invalid: removed → [`reality_key_share_invalid`](../warnings.md#reality_key_share_invalid)
   - Meaningless without: `tls.reality.public_key`
   - Only written when: core ≥ `1.14.1-lx.4`, lx fork only
+- <a id="body-tls-reality-client-version"></a>**`tls.reality.client_version`** — Client version the REALITY ClientHello presents to the server (A.B.C, each 0–255, no leading zeros).
+  - Type: string, must match `^(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$`, normalized: `trim`
+  - If invalid: removed → [`reality_client_version_invalid`](../warnings.md#reality_client_version_invalid)
+  - Meaningless without: `tls.reality.public_key`
+  - Only written when: core ≥ `1.14.9-lx.54`, lx fork only
 - <a id="body-multiplex"></a>**`multiplex`** — Stream multiplexing settings.
   - Shared sub-schema, expanded below · reference page: [_multiplex](_multiplex.md)
 - <a id="body-multiplex-enabled"></a>**`multiplex.enabled`** — Enable stream multiplexing.
@@ -791,6 +796,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.spoof_method`](#body-tls-spoof-method) — set without `tls.spoof` → removed
   - [`tls.reality.short_id`](#body-tls-reality-short-id) — set without `tls.reality.public_key` → removed
   - [`tls.reality.key_share`](#body-tls-reality-key-share) — set without `tls.reality.public_key` → removed
+  - [`tls.reality.client_version`](#body-tls-reality-client-version) — set without `tls.reality.public_key` → removed
   - [`transport.xhttp.session_table`](#body-transport-xhttp-session-table) — set without `transport.session_length` → removed
   - [`transport.xhttp.session_length`](#body-transport-xhttp-session-length) — set without `transport.session_table` → removed
 - [`flow_deprecated`](../warnings.md#flow_deprecated)
@@ -802,6 +808,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`packet_encoding`](#body-packet-encoding) — the value does not fit the field → removed
 - [`port_invalid`](../warnings.md#port_invalid)
   - [`server_port`](#body-server-port) — the value does not fit the field → node dropped
+- [`reality_client_version_invalid`](../warnings.md#reality_client_version_invalid)
+  - [`tls.reality.client_version`](#body-tls-reality-client-version) — the value does not fit the field → removed
 - [`reality_fp_not_chrome`](../warnings.md#reality_fp_not_chrome)
   - [`tls.utls.fingerprint`](#body-tls-utls-fingerprint) — the value is anything except `chrome`, `chrome_psk`, `chrome_psk_shuffle`, `chrome_padding_psk_shuffle`, `chrome_pq`, `chrome_pq_psk`, `chrome_155`, `firefox`, `safari`, `random` → kept with a notice
 - [`reality_fp_random_pinned`](../warnings.md#reality_fp_random_pinned)
@@ -877,6 +885,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `tls.reality.public_key` — normalized: `base64_rawurl`
 - `tls.reality.short_id` — normalized: `hex_only` → [`reality_short_id_invalid`](../warnings.md#reality_short_id_invalid)
 - `tls.reality.key_share` — normalized: `trim_lower`
+- `tls.reality.client_version` — normalized: `trim`
 - `multiplex.protocol` — normalized: `trim_lower`
 - `transport.xhttp.mode` — when absent, filled in with `packet-up` when `transport.uplink_data_placement` is one of `header`, `cookie` → [`xhttp_mode_forced_packet_up`](../warnings.md#xhttp_mode_forced_packet_up)
 - `tcp_keep_alive` — normalized: `duration_bare_seconds`
@@ -942,6 +951,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `tls.fragment` — conflicts with another field of the same node
 - `tls.max_version` — invalid value
 - `tls.min_version` — invalid value
+- `tls.reality.client_version` — conflicts with another field of the same node
+- `tls.reality.client_version` — invalid value
 - `tls.reality.enabled` — conflicts with another field of the same node
 - `tls.reality.key_share` — conflicts with another field of the same node
 - `tls.reality.key_share` — invalid value
@@ -983,6 +994,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `encryption` — needs core ≥ `1.14.0-lx.18`, lx fork only
 - `tls.kernel_rx` — needs OS `linux`
 - `tls.kernel_tx` — needs OS `linux`
+- `tls.reality.client_version` — needs core ≥ `1.14.9-lx.54`, lx fork only
 - `tls.reality.key_share` — needs core ≥ `1.14.1-lx.4`, lx fork only
 - `transport.xhttp.xmux` — needs core ≥ `1.13.13-lx.1`, lx fork only
 

@@ -2,6 +2,7 @@ package nodeflow
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -489,5 +490,37 @@ func TestSamePathValueNumericTypes(t *testing.T) {
 				t.Errorf("samePathValue = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// tls.reality.client_version доезжает до конфига только с ядра 1.14.9-lx.54
+// (min_core, контракт 1.1.210): на 1.14.9-lx.53 и на любой 1.14.8 ключ ядру
+// неизвестен и отверг бы весь конфиг — сборка снимает поле, узел остаётся
+// REALITY. Держит и сравнение версий через смену базы 1.14.8 → 1.14.9.
+func TestGateRealityClientVersion(t *testing.T) {
+	body := []byte(`{"type":"vless","server":"example.com","server_port":443,"uuid":"11111111-1111-1111-1111-111111111111",` +
+		`"tls":{"enabled":true,"server_name":"example.com","utls":{"enabled":true,"fingerprint":"chrome"},` +
+		`"reality":{"enabled":true,"public_key":"` + testPBK + `","client_version":"26.1.0"}}}`)
+	for _, c := range []struct {
+		core string
+		keep bool
+	}{
+		{"1.14.8-lx.54", false},
+		{"1.14.8-lx.60", false},
+		{"1.14.9-lx.53", false},
+		{"1.14.9-lx.54", true},
+		{"1.14.10-lx.1", true},
+	} {
+		out, _, err := GateForCore("vless", body, CoreInfo{Version: c.core})
+		if err != nil {
+			t.Fatalf("%s: %v", c.core, err)
+		}
+		has := strings.Contains(string(out), `"client_version"`)
+		if has != c.keep {
+			t.Errorf("ядро %s: client_version в теле %v, ждали %v: %s", c.core, has, c.keep, out)
+		}
+		if !strings.Contains(string(out), `"public_key"`) {
+			t.Errorf("ядро %s: снят REALITY целиком: %s", c.core, out)
+		}
 	}
 }

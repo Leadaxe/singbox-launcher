@@ -382,6 +382,52 @@ The whole "resources strictly before the config" chain is one function,
 ([SPEC 100](../SPECS/100-F-C-REMOTE_API_COVERAGE/SPEC.md)) call it, so "deploying via the API works differently from the button"
 is impossible by construction.
 
+### 4.4a Auto-deploy subscription updates ([SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md))
+
+A machine's subscriptions do not refresh on the machine: the daemon has no
+subscription parser, and the router on its own keeps the nodes of the last
+Deploy. The launcher on your computer can do it for the machine.
+
+**Where.** The machine's row on the Remote tab → **✎** (Edit name, address and
+platform) → the **Auto-deploy subscription updates** checkbox → **Save**. It is
+off by default and set per machine. The machine's ⓘ window shows `Auto-deploy`
+(on/off) and `Last auto-deploy` — when the last check ran and how it ended.
+
+**When.** While the launcher runs: 30 seconds after it starts, then once an hour,
+together with the local subscription refresh. It needs **Auto-update
+subscriptions** on in Settings and the computer awake. The launcher does not have
+to be connected to the machine.
+
+**What it does,** for each machine with the checkbox:
+
+1. Checks that the machine's daemon answers.
+2. Refreshes the machine's subscriptions that are due: the interval set in the
+   subscription, else the provider's, else the app's default. Only the machine's
+   own profile is touched, not the local one.
+3. If no subscription changed, stops there.
+4. Rebuilds the machine's config the way **Save** in its Configurator does.
+5. Sends it with the same chain as **Deploy**, when the config changed and the
+   machine is in a quiet state: the config that was running matches the one the
+   launcher had built before the refresh (nothing built by hand is waiting for a
+   Deploy), the core is started and runs its last working config, the previous
+   apply was not interrupted, and the core is not older than required (unless
+   Deploy was told not to ask again for that version, §4.4). The core of the machine
+   restarts for a moment, as with Deploy.
+
+Otherwise nothing is sent, and the reason is in `Last auto-deploy`; the Deploy
+dot keeps asking for a manual Deploy. A machine without a built config (never
+configured) is skipped. If a subscription fails to download, the launcher tries
+it again in 15 seconds and sends the config at the next hourly check.
+
+**Notification** `Auto-deploy: <machine>`: "Config updated from subscriptions and
+applied.", "Machine unreachable: …" or "Failed: …". A skipped check gives no
+notification. A Configurator of that machine left open offers to reload the
+changed profile instead of overwriting it.
+
+**What it does not do.** The router does not refresh subscriptions by itself:
+with the computer off or the launcher closed, the machine keeps the nodes of the
+last deploy.
+
 ### 4.5 Observing a machine
 
 | Tool | Source | What it shows |

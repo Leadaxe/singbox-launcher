@@ -105,3 +105,6 @@ core/build/testdata/golden/*/actual.config.json
 
 # Эталон v6mig: раннер пишет outbounds.actual.json при расхождении.
 SPECS/118-F-N-STATE_V7/etalon/v6mig/outbounds.actual.json
+
+# Project management (AI PM): card, board, decisions — never commit
+.aipm/

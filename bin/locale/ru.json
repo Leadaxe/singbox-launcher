@@ -5033,6 +5033,18 @@
   "Install record": {
     "value": "Запись установки"
   },
+  "Core dir": {
+    "value": "Папка ядра"
+  },
+  "Resources": {
+    "value": "Ресурсы"
+  },
+  "Taildrop inbox": {
+    "value": "Входящие Taildrop"
+  },
+  "Turned off: %s — %s: %s": {
+    "value": "Выключено: %s — %s: %s"
+  },
   "Is it running?": {
     "value": "Запущен ли он?"
   },
@@ -5213,6 +5225,12 @@
   "The last config broke it? Boot the last working one once": {
     "value": "Сломал последний конфиг? Загрузите разово последний рабочий"
   },
+  "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied.": {
+    "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён."
+  },
+  "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details under ⓘ.": {
+    "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён. Подробности под ⓘ."
+  },
   "The last deploy did not start: the core rolled back to the last-good config.": {
     "value": "Последний деплой не запустился: ядро откатилось на последний рабочий конфиг (last-good)."
   },
@@ -5375,8 +5393,8 @@
   "Open Uninstall": {
     "value": "Открыть Uninstall"
   },
-  "Paste into the top level of daemon.json next to \"listen\". The daemon validates names on start: a bad name keeps it from starting.": {
-    "value": "Вставьте на верхний уровень daemon.json рядом с \"listen\". Демон проверяет имена при старте: неверное имя не даст ему запуститься."
+  "Paste at the top level of daemon.json, not inside a section. The daemon validates names on start: a bad name keeps it from starting.": {
+    "value": "Вставьте на верхний уровень daemon.json, не внутрь секции. Демон проверяет имена при старте: неверное имя не даст ему запуститься."
   },
   "Restart the service": {
     "value": "Перезапустить службу"
@@ -7175,8 +7193,8 @@
   "Checking… · urgent switch": {
     "value": "Проверка… · срочное переключение"
   },
-  "Paused, group idle": {
-    "value": "Пауза: группа без трафика"
+  "Overdue": {
+    "value": "Просрочена"
   },
   "1 penalty": {
     "value": "1 штраф"
@@ -7192,5 +7210,20 @@
   },
   "Rule sets updated": {
     "value": "Наборы правил обновлены"
+  },
+  "Unsaved changes": {
+    "value": "Несохранённые изменения"
+  },
+  "JSON has changes that were not applied.": {
+    "value": "В JSON есть изменения, которые не применены."
+  },
+  "Origin has changes that were not applied.": {
+    "value": "В поле Origin есть изменения, которые не применены."
+  },
+  "Apply and save": {
+    "value": "Применить и сохранить"
+  },
+  "Discard changes": {
+    "value": "Отменить изменения"
   }
 }

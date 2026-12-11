@@ -94,6 +94,9 @@ const (
 	serviceLevelCore
 	// serviceLevelDown — демон не отвечает (красный).
 	serviceLevelDown
+	// serviceLevelPaths — демон выключил функцию из-за папки (красный,
+	// path_problems).
+	serviceLevelPaths
 )
 
 // serviceSnapshot — всё, что окно показывает, на один момент. Источник
@@ -140,6 +143,12 @@ type serviceSnapshot struct {
 	Paired bool
 	// InterruptedApply — последнее применение конфига откатилось.
 	InterruptedApply bool
+	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
+	// не закрылось в срок (ядро lx.53+); nil — не было.
+	CoreCloseTimeout *lxdclient.CoreCloseTimeout
+	// PathProblems — что демон выключил из-за непригодной папки
+	// (/admin/info.path_problems, ядро lx.53+): строка на запись в шапке.
+	PathProblems []lxdclient.PathProblem
 	// LiveLog — окно живого лога ядра доступно (удалённо — только у
 	// подключённой машины).
 	LiveLog bool

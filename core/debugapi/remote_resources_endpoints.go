@@ -74,7 +74,11 @@ func (s *Server) handleRemoteResourcesSync(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	files, err := services.CollectDeployResources(s.remote.DataDir, id, config)
+	resourceDir := ""
+	if d, found, _ := s.remote.Registry.Get(id); found {
+		resourceDir = d.ResourceDir()
+	}
+	files, err := services.CollectDeployResources(s.remote.DataDir, id, resourceDir, config)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return

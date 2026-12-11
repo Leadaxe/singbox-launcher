@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "body_kind": "uri-list"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "password": "authtoken-example-0001",
+        "server": "203.0.113.10",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "insecure": true,
+          "server_name": "asset-7.example.com"
+        },
+        "type": "trusttunnel",
+        "username": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "🇬🇧 Лондон",
+      "scheme": "trusttunnel",
+      "warnings": [
+        {
+          "code": "tls_insecure",
+          "path": "tls.insecure",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "password": "authtoken-example-0001",
+        "server": "198.51.100.206",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "insecure": true,
+          "server_name": "artifacts-395.api.example.net"
+        },
+        "type": "trusttunnel",
+        "username": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "🇮🇹 Милан",
+      "scheme": "trusttunnel",
+      "warnings": [
+        {
+          "code": "tls_insecure",
+          "path": "tls.insecure",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

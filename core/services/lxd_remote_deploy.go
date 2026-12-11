@@ -75,7 +75,11 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 		PreDeployFunc(id)
 	}
 
-	resources, err := CollectDeployResources(r.dataDir, id, config)
+	resourceDir := ""
+	if d, found, _ := r.Get(id); found {
+		resourceDir = d.ResourceDir()
+	}
+	resources, err := CollectDeployResources(r.dataDir, id, resourceDir, config)
 	if err != nil {
 		return DeployResult{}, err
 	}

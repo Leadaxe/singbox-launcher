@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/lxdclient"
 	"singbox-launcher/ui/components"
 )
 
@@ -326,7 +327,10 @@ func (v *serviceView) renderHeader() {
 		objs = append(objs, v.stateLabel)
 	}
 	if s.InterruptedApply {
-		objs = append(objs, serviceNoteLabel(locale.T("The last deploy did not start: the core rolled back to the last-good config."), widget.WarningImportance))
+		objs = append(objs, serviceNoteLabel(interruptedApplyText(s.CoreCloseTimeout), widget.WarningImportance))
+	}
+	for _, line := range servicePathProblemLines(s.PathProblems) {
+		objs = append(objs, serviceNoteLabel(line, widget.WarningImportance))
 	}
 	if s.ServiceNote != "" {
 		importance := widget.WarningImportance
@@ -545,4 +549,34 @@ func (v *serviceView) secretEntryFor() *widget.Entry {
 		v.secret.SetPlaceHolder(locale.T("Bearer secret (only for a daemon without TLS)"))
 	}
 	return v.secret
+}
+
+// interruptedApplyText — строка шапки окна Service при interrupted_apply.
+// Демон lx.53 сообщает core_close_timeout, когда новый конфиг не применён
+// потому, что старое ядро не закрылось в срок, а не потому, что новое не
+// стартовало: тогда «rolled back» было бы ложью.
+func interruptedApplyText(t *lxdclient.CoreCloseTimeout) string {
+	if t == nil {
+		return locale.T("The last deploy did not start: the core rolled back to the last-good config.")
+	}
+	return locale.Tf("The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied.", t.WaitedSeconds, t.Operation)
+}
+
+// interruptedApplyTip — то же для подсказки красной точки на Configure.
+func interruptedApplyTip(t *lxdclient.CoreCloseTimeout) string {
+	if t == nil {
+		return locale.T("The last deploy did not start: the core rolled back to the last-good config. Details under ⓘ.")
+	}
+	return locale.Tf("The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details under ⓘ.", t.WaitedSeconds, t.Operation)
+}
+
+// servicePathProblemLines — строки шапки окна Service о выключенном демоном
+// (path_problems): «Turned off: <что выключено> — <папка>: <что не так>»,
+// тексты демона как есть.
+func servicePathProblemLines(problems []lxdclient.PathProblem) []string {
+	out := make([]string, 0, len(problems))
+	for _, p := range problems {
+		out = append(out, locale.Tf("Turned off: %s — %s: %s", p.Off, p.Path, p.Problem))
+	}
+	return out
 }

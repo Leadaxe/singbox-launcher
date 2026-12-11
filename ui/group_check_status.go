@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/services"
@@ -20,9 +21,8 @@ import (
 // groupCheckPollEvery — раз во сколько секунд окно спрашивает GetGroup.
 const groupCheckPollEvery = 2
 
-// groupCheckOverdueSeconds — срок, после которого просроченная проверка
-// читается как простой группы: ядро останавливает таймер группы без трафика
-// (idle_timeout), признака этого в статусе нет.
+// groupCheckOverdueSeconds — опоздание плановой проверки, после которого
+// «Next check» пишет «Overdue» вместо «in 0 s».
 const groupCheckOverdueSeconds = 30
 
 // badNodePenalties — с какого числа штрафов узел плохой (SPEC 168 §2).
@@ -74,8 +74,11 @@ func lastCheckText(now int64, g *daemonpb.Group) string {
 
 // nextCheckText — "" (строку не показывать), пока проверки не было и она не
 // идёт; «Checking…» с пометкой forced / urgent switch во время проверки;
-// «in N s» / «in N min»; «Paused, group idle», если срок прошёл больше
-// groupCheckOverdueSeconds назад.
+// «in N s» / «in N min»; срок прошёл не больше groupCheckOverdueSeconds
+// назад — «in 0 s»; дальше — «Overdue» без срока: когда придёт проверка,
+// лаунчер не знает (простой группы без трафика, тик, пропущенный после
+// срочной проверки, группа вне пути) — решение владельца 11.12.2026,
+// паритет с L×Box.
 func nextCheckText(now int64, g *daemonpb.Group) string {
 	if g.GetCheckRunning() {
 		switch {
@@ -93,13 +96,7 @@ func nextCheckText(now int64, g *daemonpb.Group) string {
 	}
 	left := last + g.GetIntervalSeconds() - now
 	if left < -groupCheckOverdueSeconds {
-		// Тик, пришедший слишком скоро после прошлой проверки (срочное
-		// переключение между тиками), ядро пропускает: следующая проверка — на
-		// интервал позже. Один пропуск — ещё не простой группы.
-		left += g.GetIntervalSeconds()
-		if left < -groupCheckOverdueSeconds {
-			return locale.T("Paused, group idle")
-		}
+		return locale.T("Overdue")
 	}
 	if left < 0 {
 		left = 0
@@ -151,9 +148,46 @@ func staleTest(now, urlTestTime, intervalSeconds int64) bool {
 type groupCheckWidgets struct {
 	lastRow, nextRow fyne.CanvasObject
 	lastLbl, nextLbl *widget.Label
-	rows             map[string]*widget.Label // строка участника (имя)
-	delays           map[string]*widget.Label
-	penalties        map[string]*widget.Label
+	// nextSpin — крутящийся индикатор рядом с «Checking…»: виден и крутится,
+	// пока проверка идёт, после неё скрыт (решение владельца 11.12.2026,
+	// паритет с L×Box). nil — строка без индикатора.
+	nextSpin  *widget.Activity
+	rows      map[string]*widget.Label // строка участника (имя)
+	delays    map[string]*widget.Label
+	penalties map[string]*widget.Label
+}
+
+// nextCheckRowWithSpinner — строка «Next check»: ключ, текст и за ним
+// индикатор проверки размером со строку (inline-иконка темы).
+//
+// Текст без усечения: индикатор стоит сразу за ним, а Label с усечением в
+// HBox сжался бы до «…». Тексты строки короткие («Checking… · urgent
+// switch» — самый длинный), окно они не раздувают.
+func nextCheckRowWithSpinner(key string) (*fyne.Container, *widget.Label, *widget.Activity) {
+	lbl := widget.NewLabel("")
+	lbl.Selectable = true
+	spin := widget.NewActivity()
+	spin.Hide()
+	value := container.NewHBox(lbl, container.NewCenter(spin))
+	return container.NewBorder(nil, nil, infoKeyCell(key), nil, value), lbl, spin
+}
+
+// setCheckSpinner — индикатор крутится и виден только во время проверки.
+func (w groupCheckWidgets) setCheckSpinner(running bool) {
+	if w.nextSpin == nil {
+		return
+	}
+	if running {
+		if !w.nextSpin.Visible() {
+			w.nextSpin.Show()
+			w.nextSpin.Start()
+		}
+		return
+	}
+	if w.nextSpin.Visible() {
+		w.nextSpin.Stop()
+		w.nextSpin.Hide()
+	}
 }
 
 // startGroupCheckPoll — опрос GetGroup группы tag раз в groupCheckPollEvery
@@ -208,6 +242,7 @@ func (w groupCheckWidgets) apply(now int64, g *daemonpb.Group) {
 	if !groupHasCheckStatus(g) {
 		w.lastRow.Hide()
 		w.nextRow.Hide()
+		w.setCheckSpinner(false)
 		for _, l := range w.penalties {
 			l.Hide()
 		}
@@ -218,8 +253,10 @@ func (w groupCheckWidgets) apply(now int64, g *daemonpb.Group) {
 	if next := nextCheckText(now, g); next != "" {
 		w.nextLbl.SetText(next)
 		w.nextRow.Show()
+		w.setCheckSpinner(g.GetCheckRunning())
 	} else {
 		w.nextRow.Hide()
+		w.setCheckSpinner(false)
 	}
 	for _, item := range g.GetItems() {
 		tag := item.GetTag()

@@ -840,6 +840,29 @@
       "dart": null,
       "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.key_share (normalize trim_lower + enum, on_invalid drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.1-lx.4) снимает валидное поле БЕЗ этого кода — core/config/nodeflow/gate.go:GateForCore"
     },
+    "reality_client_version_invalid": {
+      "severity": "info",
+      "params": [
+        "value"
+      ],
+      "title_en": "REALITY: client_version removed",
+      "title_ru": "REALITY: client_version снят",
+      "text_en": "The REALITY client_version at {path} is not a version of the form A.B.C with numbers 0–255 and no leading zeros ({value}). The field was removed, because the core rejects such a value and would refuse to start the whole config; the node connects without its own client version.",
+      "text_ru": "Значение client_version REALITY в поле {path} — не версия вида A.B.C с числами 0–255 без ведущих нулей ({value}). Поле снято: ядро отвергает такое значение и не запустит весь конфиг. Узел подключается без своей версии клиента.",
+      "cause_en": "The core reads three numbers 0–255 separated by dots here, written without leading zeros (0 itself is fine). Anything else is a typo in a hand-written body.",
+      "cause_ru": "Ядро читает здесь три числа от 0 до 255 через точку, без ведущих нулей (сам 0 можно). Всё остальное — опечатка в написанном руками теле.",
+      "fix_en": [
+        "If the server limits clients by version, set client_version to a version it accepts, for example 26.1.0.",
+        "The field only reaches the config on core 1.14.9-lx.54 or newer."
+      ],
+      "fix_ru": [
+        "Если сервер ограничивает клиентов по версии, задайте в client_version версию, которую он принимает, например 26.1.0.",
+        "Поле доезжает до конфига только на ядре 1.14.9-lx.54 или новее."
+      ],
+      "desc": "tls.reality.client_version не по pattern «A.B.C», числа 0–255, только ASCII-цифры, без ведущих нулей (ядро sing-box-lx 1.14.9-lx.54, контракт 1.1.209): ключ снят, узел жив с REALITY. Значение вне формы ядро считает ошибкой загрузки всего конфига. Пустая строка кода НЕ даёт: она «не задано» и снимается молча (ядру пустое значение — тоже ошибка, поэтому в конфиг не уходит). ГЕЙТ ВЕРСИИ — отдельная история: на ядре младше 1.14.9-lx.54 валидное поле снимается сборкой без этого кода, причина — в WARN лога.",
+      "dart": null,
+      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.client_version (normalize trim + pattern, on_invalid drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.9-lx.54) снимает валидное поле без этого кода — core/config/nodeflow/gate.go:GateForCore"
+    },
     "packet_encoding_unknown": {
       "severity": "warning",
       "params": [
@@ -3029,6 +3052,71 @@
       "desc": "Ссылка-подписка tt://: есть subscription_url, нет ни hostname, ни address, ни username, ни password (правило 6 DEEP_LINK.md). Узел не строится — отказ разбора (dropped). Параметр subscription_url несёт адрес подписки (контракт 1.1.176): сторона, принимающая вставленный источник, заводит по нему подписку вместо отказа; в списке ссылок и в теле подписки строка остаётся отказом с этим кодом. Ответ по адресу — вид источника trusttunnel_endpoint_json.",
       "dart": null,
       "go": "правило реестра contract/registry/protocols/trusttunnel.json mappers.uri.params.subscription_only.on_invalid (drop у селектора); исполнение — core/config/linkmap/exec.go:execOne; адрес подписки из отказа — core/config/subscription/source_loader.go:SubscriptionURLOfLink"
+    },
+    "adguard_relay_connected": {
+      "severity": "warning",
+      "params": [],
+      "title_en": "AdGuard VPN report taken through a relay",
+      "title_ru": "Отчёт AdGuard VPN снят через relay",
+      "text_en": "When the report was taken, AdGuard VPN was connected through a relay. The server was made from Connected IPv4 and may not answer directly.",
+      "text_ru": "Когда снимался отчёт, AdGuard VPN был подключён через relay. Сервер собран по Connected IPv4 и напрямую может не ответить.",
+      "cause_en": "AdGuard VPN can reach a location through an intermediate relay; the report then names the relay in Active relay address, and the location address in the report is not the one the app actually used.",
+      "cause_ru": "AdGuard VPN может ходить к локации через промежуточный relay; тогда отчёт называет его в Active relay address, и адрес локации в отчёте — не тот, через который приложение на самом деле шло.",
+      "fix_en": [
+        "Nothing to do if the server connects.",
+        "If it does not: in AdGuard VPN connect to the location without a relay, take the report again and paste it."
+      ],
+      "fix_ru": [
+        "Если сервер соединяется, делать ничего не нужно.",
+        "Если нет: подключитесь в AdGuard VPN к локации без relay, снимите отчёт заново и вставьте его."
+      ],
+      "desc": "Вид источника adguard_vpn_report (контракт 1.1.211, LxBox §805): Active relay address не null. Узел создан, код на узле.",
+      "dart": "код — задача LxBox §805",
+      "go": "правило реестра contract/registry/source_kinds.json adguard_vpn_report.records.warnings; исполнение — core/config/linkmap/records.go:buildRecord, на узел — core/config/subscription/label_records.go"
+    },
+    "adguard_license_invalid": {
+      "severity": "warning",
+      "params": [
+        "status"
+      ],
+      "title_en": "AdGuard VPN license: {status}",
+      "title_ru": "Лицензия AdGuard VPN: {status}",
+      "text_en": "The report says the AdGuard VPN license status is {status}, not VALID. The server was made, but the account may be cut off.",
+      "text_ru": "В отчёте статус лицензии AdGuard VPN — {status}, а не VALID. Сервер создан, но доступ аккаунта может быть закрыт.",
+      "cause_en": "The report carries the account's license status at the time it was taken. Anything other than VALID means the subscription ended, was suspended or was not confirmed.",
+      "cause_ru": "Отчёт несёт статус лицензии аккаунта на момент снятия. Всё, кроме VALID, значит, что подписка кончилась, приостановлена или не подтверждена.",
+      "fix_en": [
+        "Nothing to do if the server connects.",
+        "If it answers with 407 or does not connect: check the account in AdGuard VPN, then take the report again and paste it."
+      ],
+      "fix_ru": [
+        "Если сервер соединяется, делать ничего не нужно.",
+        "Если он отвечает 407 или не соединяется: проверьте аккаунт в AdGuard VPN, снимите отчёт заново и вставьте его."
+      ],
+      "desc": "Вид источника adguard_vpn_report (контракт 1.1.211, LxBox §805): License status не VALID. Узел создан, код на узле, status — значение из отчёта.",
+      "dart": "код — задача LxBox §805",
+      "go": "правило реестра contract/registry/source_kinds.json adguard_vpn_report.records.warnings; исполнение — core/config/linkmap/records.go:buildRecord, на узел — core/config/subscription/label_records.go"
+    },
+    "adguard_not_connected": {
+      "severity": "error",
+      "params": [
+        "field"
+      ],
+      "title_en": "AdGuard VPN was not connected when the report was taken",
+      "title_ru": "Отчёт снят, когда AdGuard VPN не был подключён",
+      "text_en": "AdGuard VPN was not connected when the report was taken. Connect to a location in AdGuard VPN, then copy the report again.",
+      "text_ru": "Отчёт снят, когда AdGuard VPN не был подключён. Подключитесь к локации в AdGuard VPN и скопируйте отчёт снова.",
+      "cause_en": "The report has no {field}: AdGuard VPN fills Connected IPv4 and Domain name only while it is connected to a location, so a report taken without a connection has no server address.",
+      "cause_ru": "В отчёте нет {field}: Connected IPv4 и Domain name AdGuard VPN заполняет только при подключении к локации, и в отчёте, снятом без подключения, адреса сервера нет.",
+      "fix_en": [
+        "Connect to a location in AdGuard VPN, then copy the report again and paste it."
+      ],
+      "fix_ru": [
+        "Подключитесь к локации в AdGuard VPN, скопируйте отчёт снова и вставьте его."
+      ],
+      "desc": "Отказ записи вида источника adguard_vpn_report (контракт 1.1.214, LxBox §805; решение владельца 11.12.2026 «пиши нормальную ошибку»): нет Connected IPv4 или Domain name — строки нет, пусто, `—` или `null`. field — недостающая метка. Пустые Token или Auth token остаются field_missing.",
+      "dart": "код — задача LxBox §805",
+      "go": "правило реестра contract/registry/source_kinds.json adguard_vpn_report.records.fields[].missing_code; исполнение — core/config/linkmap/records.go:buildRecord, отказ — core/config/subscription/label_records.go:acceptLabelRecords"
     },
     "chain_detour_conflict": {
       "severity": "error",

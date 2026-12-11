@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "field_missing",
+      "index": 0,
+      "reason": "record rejected: field_missing: Auth token",
+      "ref": "Tokens\nToken: 00000000-0000-4000-8000-000000000001\nAuth token: —\nLicense status: VALID\nLocation ID: Z2JfbG9uZG9u\nCity: Лондон\nDomain name: asset-7.example.com\nConnected IPv4: 203.0.113.10\nActive relay address: null\nProtocol: HTTP/2"
+    }
+  ],
+  "meta": {
+    "body_kind": "uri-list"
+  },
+  "nodes": [],
+  "v": 1
+}

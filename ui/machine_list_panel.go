@@ -37,7 +37,6 @@ const (
 	machinesRemoveBodyText    = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
 	powerDeployBodyText       = "Send the config to %s (%d bytes)? The daemon validates it before swapping the instance and rolls back to last-good if the new one fails to start."
 	machinesDriftTip          = "The machine runs a different config than the one saved here. Press Deploy to send it."
-	machinesRolledBackTip     = "The last deploy did not start: the core rolled back to the last-good config. Details under ⓘ."
 	powerRestartBodyText      = "Restart the core on %s? Everyone routing through that machine loses VPN for a moment; if the start fails, the machine is left without a core."
 	machinesDeployOldCoreText = "⚠ %s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config."
 )
@@ -403,7 +402,7 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	var configureObj fyne.CanvasObject = configureBtn
 	if health.InterruptedApply {
 		configureObj = withCornerDot(configureBtn, theme.Color(theme.ColorNameError))
-		configureBtn.SetToolTip(locale.T(machinesRolledBackTip))
+		configureBtn.SetToolTip(interruptedApplyTip(health.CoreCloseTimeout))
 	}
 
 	// Соединились: показываем настоящий статус ядра и открываем управление.
@@ -1190,7 +1189,8 @@ func (p *machineListPanel) confirmDeployOldCore(d services.RemoteDaemon, version
 }
 
 // serviceButton — ⚙ строки машины: окно Service. level — точка в углу
-// (жёлтая — ядро старее требуемого, красная — демон не отвечает), tip —
+// (жёлтая — ядро старее требуемого, красная — демон не отвечает или
+// выключил функцию из-за папки), tip —
 // что чинить словами.
 func (p *machineListPanel) serviceButton(d services.RemoteDaemon, level serviceLevel, tip string) fyne.CanvasObject {
 	btn := ttwidget.NewButton("⚙", func() {
@@ -1202,7 +1202,7 @@ func (p *machineListPanel) serviceButton(d services.RemoteDaemon, level serviceL
 	}
 	btn.SetToolTip(tip)
 	switch level {
-	case serviceLevelDown:
+	case serviceLevelDown, serviceLevelPaths:
 		return withCornerDot(btn, theme.Color(theme.ColorNameError))
 	case serviceLevelCore:
 		return withCornerDot(btn, theme.Color(theme.ColorNameWarning))

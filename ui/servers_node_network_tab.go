@@ -96,6 +96,16 @@ func writtenTaildropOff(cfgPath, tag string) bool {
 	return off
 }
 
+// writtenTaildropOwnDir — у узла в собранном конфиге свой taildrop_directory,
+// который уйдёт демону (core.TaildropOwnDirectory).
+func writtenTaildropOwnDir(cfgPath, tag string, remote bool) bool {
+	node := wizardbusiness.LoadConfigNodes(cfgPath).Lookup(tag)
+	if node == nil {
+		return false
+	}
+	return core.TaildropOwnDirectory(node.Raw, remote)
+}
+
 // tailscaleNetworkTab строит вкладку и запускает её обновление; обновление
 // останавливается, когда окно закрыто.
 //
@@ -133,6 +143,10 @@ func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath s
 		polledAt time.Time
 		noPaths  bool   // ядро без GetTailscaleStatus — только стрим
 		lastErr  string // в журнал — только смена ошибки, не каждый опрос
+		// Taildrop, выключенный демоном из-за папки: паспорт опрашивается
+		// с тем же шагом, что статус.
+		pathProblem   string
+		problemPolled time.Time
 	)
 	// Раскрытые адреса устройств (по StableID) переживают перерисовку;
 	// трогается только из UI-потока (fyne.Do и тап).
@@ -173,6 +187,14 @@ func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath s
 		}
 		written := writtenExitNode(cfgPath, tag)
 		files := taildropView{available: taildropOn && running, off: writtenTaildropOff(cfgPath, tag)}
+		if files.available && !files.off && time.Since(problemPolled) >= tailnetPollInterval {
+			problemPolled = time.Now()
+			if problems, ok := ac.TaildropPathProblems(cmd.target); ok {
+				pathProblem = core.TaildropPathProblemText(problems,
+					writtenTaildropOwnDir(cfgPath, tag, cmd.target.Scope == services.ScopeRemote))
+			}
+		}
+		files.pathProblem = pathProblem
 		files.inbox, files.have = inbox.get()
 		key := snapKey{view: tailscaleNetworkViewFor(running, live, ok), state: tailscaleNetworkKey(st), written: written, haveCtrl: haveCtrl, files: files.key()}
 		if last != nil && *last == key {

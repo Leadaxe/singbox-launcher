@@ -284,6 +284,10 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Default: `""`
   - Meaningless without: `tls.reality.public_key`
   - Only written when: core ≥ `1.14.1-lx.4`, lx fork only
+- <a id="body-tls-reality-client-version"></a>**`tls.reality.client_version`** — Client version the REALITY ClientHello presents to the server (A.B.C, each 0–255, no leading zeros).
+  - Type: string, must match `^(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$`, normalized: `trim`
+  - Meaningless without: `tls.reality.public_key`
+  - Only written when: core ≥ `1.14.9-lx.54`, lx fork only
 - <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
   - Type: string, set by config build
 - <a id="body-bind-interface"></a>**`bind_interface`** — Network interface the connection is bound to.
@@ -387,6 +391,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `tls.reality.public_key` — normalized: `base64_rawurl`
 - `tls.reality.short_id` — normalized: `hex_only` → [`reality_short_id_invalid`](../warnings.md#reality_short_id_invalid)
 - `tls.reality.key_share` — normalized: `trim_lower`
+- `tls.reality.client_version` — normalized: `trim`
 - `tcp_keep_alive` — normalized: `duration_bare_seconds`
 - `tcp_keep_alive_interval` — normalized: `duration_bare_seconds`
 

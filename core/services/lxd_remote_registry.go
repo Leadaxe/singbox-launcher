@@ -68,6 +68,11 @@ type RemoteDaemon struct {
 	// config build не требовала живой сети — Configure должен работать и с
 	// выключенным роутером.
 	StateDir string `json:"state_dir,omitempty"`
+	// ResourcesDir — АБСОЛЮТНЫЙ каталог ресурсов демона (`resources_dir`
+	// паспорта, ядро lx.53+: `resources.dir` в daemon.json можно перенести).
+	// Пусто — ядро старше или не сообщало: каталог `<StateDir>/resources`.
+	// Кешируется вместе с StateDir и по той же причине.
+	ResourcesDir string `json:"resources_dir,omitempty"`
 	// AddedAt — когда сопряглись (RFC3339, для UI-списка).
 	AddedAt string `json:"added_at,omitempty"`
 	// SSH — ssh-цель для команд обслуживания (user@host[:port], SPEC 161);
@@ -160,6 +165,12 @@ type RemotePassport struct {
 	// Packed — работающий бинарь сжат UPX (lx.21+): Download core берёт
 	// .upx.tar.gz-копию релиза.
 	Packed bool `json:"packed,omitempty"`
+	// Каталоги демона (lx.53+): рабочий каталог ядра, ресурсы, зона
+	// Tailscale, входящие Taildrop. У ядер старше пусто.
+	CoreDir      string `json:"core_dir,omitempty"`
+	ResourcesDir string `json:"resources_dir,omitempty"`
+	TailscaleDir string `json:"tailscale_dir,omitempty"`
+	TaildropDir  string `json:"taildrop_dir,omitempty"`
 	// SeenAt — когда демон сообщил паспорт (RFC3339).
 	SeenAt string `json:"seen_at,omitempty"`
 }
@@ -175,6 +186,9 @@ func samePassportFields(a, b RemotePassport) bool {
 		return false
 	}
 	if a.GOOS != b.GOOS || a.GOARCH != b.GOARCH || a.Platform != b.Platform || a.InitSystem != b.InitSystem || a.Packed != b.Packed {
+		return false
+	}
+	if a.CoreDir != b.CoreDir || a.ResourcesDir != b.ResourcesDir || a.TailscaleDir != b.TailscaleDir || a.TaildropDir != b.TaildropDir {
 		return false
 	}
 	return sameBoolPtr(a.TLS, b.TLS) && sameBoolPtr(a.Service, b.Service)
@@ -448,6 +462,7 @@ func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemo
 	// Оставить прежний значило бы собирать конфиг с путями к ресурс-стору,
 	// которого на машине больше нет.
 	list[idx].StateDir = ""
+	list[idx].ResourcesDir = ""
 	if err := r.saveLocked(list); err != nil {
 		return RemoteDaemon{}, err
 	}
@@ -694,12 +709,15 @@ func (r *RemoteRegistry) SetPlatform(id, goos, goarch string) error {
 	return fmt.Errorf("remote registry: unknown id %q", id)
 }
 
-// SetStateDir кеширует state-каталог демона, полученный из /admin/info.
+// SetStateDir кеширует state-каталог демона и его каталог ресурсов,
+// полученные из /admin/info. resourcesDir пуст у ядер старше lx.53 — тогда
+// каталог ресурсов `<state_dir>/resources`.
 //
-// Тихо no-op при пустом значении и при совпадении: зовётся на каждом
+// Тихо no-op при пустом state-каталоге и при совпадении: зовётся на каждом
 // health-опросе, и перезаписывать файл реестра ради того же самого не нужно.
-func (r *RemoteRegistry) SetStateDir(id, stateDir string) error {
+func (r *RemoteRegistry) SetStateDir(id, stateDir, resourcesDir string) error {
 	stateDir = strings.TrimSpace(stateDir)
+	resourcesDir = strings.TrimSpace(resourcesDir)
 	if stateDir == "" {
 		return nil
 	}
@@ -713,10 +731,11 @@ func (r *RemoteRegistry) SetStateDir(id, stateDir string) error {
 		if list[i].ID != id {
 			continue
 		}
-		if list[i].StateDir == stateDir {
+		if list[i].StateDir == stateDir && list[i].ResourcesDir == resourcesDir {
 			return nil
 		}
 		list[i].StateDir = stateDir
+		list[i].ResourcesDir = resourcesDir
 		return r.saveLocked(list)
 	}
 	return fmt.Errorf("remote registry: unknown id %q", id)
@@ -849,11 +868,23 @@ func (r *RemoteRegistry) SetPassport(id string, p RemotePassport) error {
 	})
 }
 
-// ResourceDir — каталог ресурсов машины: `<state_dir>/resources` (SPEC 063).
-// Пусто, если state_dir ещё не известен (ни одного успешного соединения).
+// ResourceDir — каталог ресурсов машины: `resources_dir` паспорта (lx.53+),
+// иначе `<state_dir>/resources` (SPEC 063). Пусто, если state_dir ещё не
+// известен (ни одного успешного соединения).
+//
+// Каталог по умолчанию (`<state_dir>/resources` с любым разделителем)
+// остаётся в прежнем написании `<state_dir>/resources`: так путь в конфиге
+// машины не меняется побайтно, и обновление ядра не вызывает лишнего Deploy.
 func (d RemoteDaemon) ResourceDir() string {
-	if s := strings.TrimSpace(d.StateDir); s != "" {
-		return s + "/resources"
+	state := strings.TrimSpace(d.StateDir)
+	if s := strings.TrimRight(strings.TrimSpace(d.ResourcesDir), `/\`); s != "" {
+		base := strings.TrimRight(state, `/\`)
+		if state == "" || (s != base+"/resources" && s != base+`\resources`) {
+			return s
+		}
+	}
+	if state != "" {
+		return state + "/resources"
 	}
 	return ""
 }
@@ -1086,6 +1117,12 @@ type RemoteHealth struct {
 	// InterruptedApply — предыдущее применение конфига прервалось (демон
 	// упал или его убили в процессе). Ядро при этом работает на last-good.
 	InterruptedApply bool
+	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
+	// не закрылось в срок (ядро lx.53+); nil — не было.
+	CoreCloseTimeout *lxdclient.CoreCloseTimeout
+	// PathProblems — что демон выключил из-за непригодной папки (lx.53+,
+	// /admin/info.path_problems); пусто — ничего или паспорт не получен.
+	PathProblems []lxdclient.PathProblem
 	// Executable / LogPath / Listen / TLS / UptimeSeconds — остальной
 	// паспорт (/admin/info) для окна Service (SPEC 161). TLS nil — паспорт
 	// не получен. UptimeSeconds меняется каждый тик — сравнивать здоровье
@@ -1144,7 +1181,9 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		ActiveSHA:        status.ActiveSHA,
 		LastGoodSHA:      status.LastGoodSHA,
 		InterruptedApply: status.InterruptedApply,
+		CoreCloseTimeout: status.CoreCloseTimeout,
 	}
+	logDaemonCloseTimeout("remote "+id, status.CoreCloseTimeout)
 	// SPEC 207: продлить каталоги tailscale узлов машины при подключении к
 	// ней и раз в сутки, пока она отвечает. Отметка ставится до запуска, чтобы частые проверки
 	// здоровья не плодили параллельные вызовы.
@@ -1173,12 +1212,15 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		// Кешируем в реестр: генерация конфига берёт отсюда путь ресурс-стора
 		// и не зависит от того, доступна ли машина в этот момент; окно
 		// Service — пути для рецептов, когда демон лёг.
-		if err := r.SetStateDir(id, info.StateDir); err != nil {
+		logDaemonPathProblems("remote "+id, info.PathProblems)
+		out.PathProblems = info.PathProblems
+		if err := r.SetStateDir(id, info.StateDir, info.ResourcesDir); err != nil {
 			debuglog.WarnLog("remote registry: cache state_dir for %q: %v", id, err)
 		}
 		passport := RemotePassport{Version: info.Version, Executable: info.Executable, LogPath: info.LogPath, Listen: info.Listen, TLS: &tls,
 			GOOS: info.GOOS, GOARCH: info.GOARCH, Platform: info.Platform, InitSystem: info.InitSystem, Service: out.Service,
-			Packed: info.Packed}
+			Packed: info.Packed, CoreDir: info.CoreDir, ResourcesDir: info.ResourcesDir,
+			TailscaleDir: info.TailscaleDir, TaildropDir: info.TaildropDir}
 		if err := r.SetPassport(id, passport); err != nil {
 			debuglog.WarnLog("remote registry: cache passport for %q: %v", id, err)
 		}
@@ -1345,6 +1387,15 @@ func (r *RemoteRegistry) ApplyConfig(id string, config []byte) error {
 	}
 	debuglog.InfoLog("remote apply: config delivered to %q (%d bytes)", id, len(config))
 	return nil
+}
+
+// InfoCtx — паспорт демона машины id (GET /admin/info) со сроком ctx.
+func (r *RemoteRegistry) InfoCtx(ctx context.Context, id string) (lxdclient.InfoData, error) {
+	client, err := r.adminClient(id)
+	if err != nil {
+		return lxdclient.InfoData{}, err
+	}
+	return client.InfoCtx(ctx)
 }
 
 // adminClient собирает REST-клиента к записи реестра (адрес + пин + ключ).
