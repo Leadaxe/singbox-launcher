@@ -11,6 +11,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 ## Contents
 
 - [`adguard_license_invalid`](#adguard_license_invalid) · `warning` — AdGuard VPN license: {status}
+- [`adguard_not_connected`](#adguard_not_connected) · `error` — AdGuard VPN was not connected when the report was taken
 - [`adguard_relay_connected`](#adguard_relay_connected) · `warning` — AdGuard VPN report taken through a relay
 - [`alias_shadowed`](#alias_shadowed) · `info` — Duplicate field removed: {path}
 - [`amnezia_container_choice`](#amnezia_container_choice) · `info` — Profile holds {count} containers, took {chosen}
@@ -162,6 +163,22 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What you can do:**
   - Nothing to do if the server connects.
   - If it answers with 407 or does not connect: check the account in AdGuard VPN, then take the report again and paste it.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="adguard_not_connected"></a>
+### adguard_not_connected
+
+**severity:** `error` · **params:** `field`
+
+**AdGuard VPN was not connected when the report was taken**
+
+- **What happened:** AdGuard VPN was not connected when the report was taken. Connect to a location in AdGuard VPN, then copy the report again.
+- **Why it happens:** The report has no {field}: AdGuard VPN fills Connected IPv4 and Domain name only while it is connected to a location, so a report taken without a connection has no server address.
+- **What you can do:**
+  - Connect to a location in AdGuard VPN, then copy the report again and paste it.
 
 **Where it comes from:**
 

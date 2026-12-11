@@ -1,9 +1,9 @@
 {
   "dropped": [
     {
-      "code": "field_missing",
+      "code": "adguard_not_connected",
       "index": 0,
-      "reason": "record rejected: field_missing: Connected IPv4",
+      "reason": "record rejected: adguard_not_connected: Connected IPv4",
       "ref": "Tokens\nToken: 00000000-0000-4000-8000-000000000001\nAuth token: authtoken-example-0001\nLicense status: VALID\nLocation ID: —\nCity: —\nDomain name: —\nConnected IPv4: —\nActive relay address: null\nProtocol: —"
     }
   ],

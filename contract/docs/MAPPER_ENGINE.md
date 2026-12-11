@@ -166,13 +166,14 @@ JSON с ключами бинарного контейнера (§4a). Расп�
 
 ```json
 {"source_kind": "adguard_vpn_report",
- "detect": {"all": [{"regex": "(^|\\n)[ \\t]*Tokens[ \\t]*\\r?(\\n|$)"},
-                    {"regex": "(^|\\n)[ \\t]*Current connection[ \\t]*\\r?(\\n|$)"}]},
+ "detect": {"all": [{"regex": "(^|\\n)[ \\t]*Token:"},
+                    {"regex": "(^|\\n)[ \\t]*Auth token:"}]},
  "unwrap": "label_records",
- "records": {"start": "Tokens", "separator": ":", "skip_prefixes": ["```"],
+ "records": {"start": "Tokens", "start_label": "Token", "separator": ":", "skip_prefixes": ["```"],
    "empty": ["—", "null"], "missing_code": "field_missing",
    "fields": [{"key": "address", "from": "Connected IPv4",
-               "after": "Current connection", "required": true, "format": "{}:443"}, …],
+               "after": "Current connection", "required": true,
+               "missing_code": "adguard_not_connected", "format": "{}:443"}, …],
    "warnings": [{"from": "License status", "unless": ["VALID"],
                  "code": "adguard_license_invalid", "param": "status"}, …]},
  "container": {"scheme": "tt", "set": {"version": 2, "skip_verification": true}},
@@ -181,17 +182,22 @@ JSON с ключами бинарного контейнера (§4a). Расп�
 
 1. **Запись** открывается строкой `start` (после обрезки краёв) и идёт до
    следующей такой строки или конца текста; текст до первой — не запись.
+   Нет в документе ни одной строки `start` — запись открывает строка метки
+   `start_label` (сама она — строка данных записи; документ без заголовков,
+   1.1.214).
    Пустые строки и строки с началом из `skip_prefixes` пропускаются.
 2. **Строка записи** — «метка`separator`значение» (режется первое вхождение,
    края обрезаются) либо **заголовок блока** — строка без разделителя.
    Строка `start` — заголовок первого блока.
 3. **Значение метки** — первое вхождение метки `from` после заголовка `after`
-   (нет `after` — с начала записи; заголовка нет — метки нет). Пустое и
+   (нет `after` или заголовка `after` в записи нет — по всей записи, 1.1.214). Пустое и
    значения из `empty` — «нет значения».
 4. **Поле** `fields[]` даёт ключ `key`: значение метки; `map` — замена по
    карте (значение вне карты ключа не даёт); `format` — шаблон, `{}` —
    значение. `required` без значения — **отказ записи** кодом
-   `missing_code`, параметр `field` — метка.
+   `missing_code` записи, а если у поля свой `missing_code` (1.1.214) — им;
+   параметр `field` — метка. Отказ один: на первое недостающее поле в
+   порядке `fields`.
 5. **Составное поле** (`parts`): части по порядку, у каждой — свои
    `from`/`after` и шаги `decode`: `base64` (стандартный или url-алфавит,
    `=` необязательны, результат — UTF-8), `before:<разделитель>` (часть до

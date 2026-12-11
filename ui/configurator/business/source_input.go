@@ -24,15 +24,18 @@
 package business
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/linkmap"
+	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
 
 // parsedSourceInput — результат разбора одного вставленного текста.
@@ -298,7 +301,37 @@ func parseLabelRecordInput(recs []linkmap.RecordLink, res *parsedSourceInput, ne
 		debuglog.WarnLog("AddSources: report records skipped: %s", strings.Join(refused, "; "))
 	}
 	if len(res.Nodes) == 0 {
-		return nil, fmt.Errorf("no server made from the pasted report: %s", strings.Join(refused, "; "))
+		// Пользователю — текст кода отказа из реестра на языке UI (у
+		// `adguard_not_connected` он и говорит, что делать); кода в реестре
+		// нет — машинная строка, как в журнале.
+		var texts []string
+		for _, r := range recs {
+			if !r.Refused() {
+				continue
+			}
+			text := subscription.LabelRecordRefusal(r)
+			if reg, err := registry.Get(); err == nil {
+				if _, t, ok := reg.WarningText(r.Code, locale.GetLang(), map[string]string{"field": r.Field}); ok && strings.TrimSpace(t) != "" {
+					text = t
+				}
+			}
+			if !containsText(texts, text) {
+				texts = append(texts, text)
+			}
+		}
+		if len(texts) == 0 {
+			texts = refused
+		}
+		return nil, errors.New(strings.Join(texts, "\n"))
 	}
 	return res, nil
+}
+
+func containsText(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
 }

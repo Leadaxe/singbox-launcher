@@ -210,16 +210,17 @@
         "detect": {
           "all": [
             {
-              "regex": "(^|\\n)[ \\t]*Tokens[ \\t]*\\r?(\\n|$)"
+              "regex": "(^|\\n)[ \\t]*Token:"
             },
             {
-              "regex": "(^|\\n)[ \\t]*Current connection[ \\t]*\\r?(\\n|$)"
+              "regex": "(^|\\n)[ \\t]*Auth token:"
             }
           ]
         },
         "unwrap": "label_records",
         "records": {
           "start": "Tokens",
+          "start_label": "Token",
           "separator": ":",
           "skip_prefixes": [
             "```"
@@ -235,13 +236,15 @@
               "from": "Connected IPv4",
               "after": "Current connection",
               "required": true,
+              "missing_code": "adguard_not_connected",
               "format": "{}:443"
             },
             {
               "key": "hostname",
               "from": "Domain name",
               "after": "Current connection",
-              "required": true
+              "required": true,
+              "missing_code": "adguard_not_connected"
             },
             {
               "key": "username",
@@ -309,9 +312,9 @@
         },
         "mapper": "uri",
         "elements": "texts",
-        "desc_en": "AdGuard VPN diagnostics report (Settings → General → Advanced → Diagnostic data), pasted whole, with or without the ``` lines around it. Every report, opened by the `Tokens` line, becomes one TrustTunnel server: Connected IPv4 on port 443, Token as username, Auth token as password, Domain name as SNI, certificate not checked, QUIC only for HTTP/3, the name is the country flag from Location ID and the City. The account e-mail, Application id, IPv6 and expiry times are not read. A report taken while not connected (no Connected IPv4) gives no server.",
-        "desc_ru": "Отчёт диагностики AdGuard VPN (Settings → General → Advanced → Diagnostic data), вставленный целиком, с строками ``` вокруг или без них. Каждый отчёт, открытый строкой `Tokens`, даёт один сервер TrustTunnel: Connected IPv4 на порту 443, Token — логин, Auth token — пароль, Domain name — SNI, сертификат не проверяется, QUIC только при HTTP/3, имя — флаг страны из Location ID и City. Почта аккаунта, Application id, IPv6 и сроки не читаются. Отчёт, снятый без подключения (нет Connected IPv4), сервера не даёт.",
-        "impl": "Контракт 1.1.211, LxBox §805. Распаковщик `label_records` (MAPPER_ENGINE §2.2) собирает из записи объект ключей контейнера `tt://` (те же имена, что у ответа подписки TrustTunnel, вид `trusttunnel_endpoint_json`) и печатает его ссылкой по диалекту `tlv`; ссылка уходит на повторный детект (`uri_lines`) и становится origin узла — почты и Application id в ней нет. `skip_verification: true` и версия контейнера — в `container.set`: сертификат выдан на имя службы (Remote identifier), а не на Domain name. Метки английские в любом языке приложения; значения (город, страна) — на языке приложения. Метка ищется после строки заголовка блока (`after`), первое вхождение. Отказ записи — `field_missing` с меткой в `field`, исходник отказа — только прочитанные строки записи. Приоритет 37 — сразу за видами JSON; признак — две строки-заголовка блоков, `Tokens` и `Current connection` (не значения: отчёт без Token или Auth token обязан опознаться и получить отказ `field_missing`), `\\r` перед переводом строки допускается — вставка из буфера Windows; с JSON и ini не пересекаются."
+        "desc_en": "AdGuard VPN diagnostics report (Settings → General → Advanced → Diagnostic data), pasted whole, with or without the ``` lines around it. The report is recognised by its `Token:` and `Auth token:` lines; every report, opened by the `Tokens` line (or by the `Token:` line when the report has no block headers), becomes one TrustTunnel server: Connected IPv4 on port 443, Token as username, Auth token as password, Domain name as SNI, certificate not checked, QUIC only for HTTP/3, the name is the country flag from Location ID and the City. The account e-mail, Application id, IPv6 and expiry times are not read. A report taken while AdGuard VPN was not connected (no Connected IPv4 or Domain name) gives no server and says so: `adguard_not_connected`.",
+        "desc_ru": "Отчёт диагностики AdGuard VPN (Settings → General → Advanced → Diagnostic data), вставленный целиком, с строками ``` вокруг или без них. Отчёт узнаётся по строкам `Token:` и `Auth token:`; каждый отчёт, открытый строкой `Tokens` (или строкой `Token:`, если заголовков блоков нет), даёт один сервер TrustTunnel: Connected IPv4 на порту 443, Token — логин, Auth token — пароль, Domain name — SNI, сертификат не проверяется, QUIC только при HTTP/3, имя — флаг страны из Location ID и City. Почта аккаунта, Application id, IPv6 и сроки не читаются. Отчёт, снятый, когда AdGuard VPN не был подключён (нет Connected IPv4 или Domain name), сервера не даёт и говорит об этом: `adguard_not_connected`.",
+        "impl": "Контракт 1.1.211, LxBox §805. Распаковщик `label_records` (MAPPER_ENGINE §2.2) собирает из записи объект ключей контейнера `tt://` (те же имена, что у ответа подписки TrustTunnel, вид `trusttunnel_endpoint_json`) и печатает его ссылкой по диалекту `tlv`; ссылка уходит на повторный детект (`uri_lines`) и становится origin узла — почты и Application id в ней нет. `skip_verification: true` и версия контейнера — в `container.set`: сертификат выдан на имя службы (Remote identifier), а не на Domain name. Метки английские в любом языке приложения; значения (город, страна) — на языке приложения. Метка ищется после строки заголовка блока (`after`), а если заголовка в записи нет — по всей записи; первое вхождение. Запись открывается строкой `Tokens`, а в документе без неё — строкой метки `Token` (`start_label`, 1.1.214). Отказ записи: нет Connected IPv4 или Domain name — `adguard_not_connected` (`missing_code` поля, 1.1.214: приложение не было подключено), нет значения Token или Auth token — `field_missing`; код — на первое недостающее поле в порядке `fields`, исходник отказа — только прочитанные строки записи. Приоритет 37 — сразу за видами JSON; признак (решение владельца 11.12.2026) — строки, начинающиеся с меток `Token:` и `Auth token:`, а не заголовки блоков: AdGuard может их переименовать или убрать; с JSON и ini не пересекаются."
       },
       {
         "source_kind": "singbox_outbound",

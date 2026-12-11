@@ -11079,3 +11079,11 @@ UI лаунчера (утверждён владельцем): в выборе �
 **Уточнение 1.1.212 (11.12.2026, по двум полным отчётам от L×Box).** `records.empty` — `—` и `null` (пустое значение — «нет» всегда): `Connected IPv4: null` даёт отказ `field_missing`, `adguard_relay_connected` ставится при любом значении Active relay address, кроме пустого, `null` и `—`. `License status` ищется по всей записи (у предупреждения нет `after` — так и было в 1.1.211; строка стоит между Credentials и Current connection без своего заголовка). Корпус переписан по структуре настоящего отчёта; тела relay и «лицензия не VALID» убраны (значения были бы выдуманы), вместо них `report_no_connected_ipv4`, `report_http3`, `report_milan_padded_location`.
 
 **Уточнение 1.1.213 (11.12.2026).** `report_not_connected` — настоящий отчёт без подключения (`—` во всём блоке Current connection). Отказ записи один: `field_missing` с `field` первого недостающего обязательного поля в порядке `records.fields` (address → hostname → username → password), здесь `Connected IPv4`; остальные недостающие поля не перечисляются.
+
+**Уточнение 1.1.214 (11.12.2026, решение владельца: «тип понимай по Token: Auth token:», «пиши нормальную ошибку»).**
+- Признак вида — строки, начинающиеся с `Token:` и `Auth token:` (после пробелов); заголовки `Tokens`/`Current connection` не обязательны.
+- Граница записи: строка `Tokens`, если она есть в документе хоть раз; иначе — строка `Token:` (`records.start_label`, она сама — строка данных).
+- Заголовок `after` есть в записи — метка ищется после него; нет — по всей записи.
+- Нет Connected IPv4 или Domain name (строки нет, пусто, `—`, `null`) — отказ `adguard_not_connected` (`missing_code` у поля), тексты EN/RU — ваши, в `warnings.json`. Пустые Token или Auth token при найденных метках — `field_missing`. Отказ один, на первое недостающее поле в порядке `fields` (address, hostname, username, password).
+- Корпус: `report_no_headers`, `report_two_no_headers` (настоящие отчёты без строк-заголовков), `report_no_domain_name`; `report_not_connected` и `report_no_connected_ipv4` ждут `adguard_not_connected`; `report_no_token` (`Token: ` пусто), `report_no_auth_token` (`Auth token: —`) — `field_missing`.
+- Лаунчер: когда ни одного сервера из вставки нет, окно показывает текст кода отказа из реестра на языке интерфейса.

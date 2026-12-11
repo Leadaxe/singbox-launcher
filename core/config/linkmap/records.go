@@ -116,47 +116,57 @@ func labelRecordLinks(set *registry.MapperSet, kind registry.SourceKind, text st
 	return out, nil
 }
 
-// splitRecords режет текст на записи по строке Start.
+// splitRecords режет текст на записи по строке Start; когда её в документе
+// нет ни одной — по строке метки StartLabel (документ без заголовков).
 func splitRecords(spec *registry.SourceRecords, text string) [][]recordLine {
-	var (
-		out [][]recordLine
-		cur []recordLine
-		in  bool
-	)
+	var lines []recordLine
+	hasStart := false
 	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || hasAnyPrefix(line, spec.SkipPrefixes) {
 			continue
 		}
-		if line == spec.Start {
-			if in {
-				out = append(out, cur)
-			}
-			// Строка начала — заголовок первого блока записи: `after` может
-			// назвать и её.
-			cur, in = []recordLine{{raw: line, header: true}}, true
-			continue
-		}
-		if !in {
-			continue
-		}
 		rl := recordLine{raw: line}
-		if i := strings.Index(line, spec.Separator); spec.Separator != "" && i > 0 {
+		if line == spec.Start {
+			rl.header, hasStart = true, true
+		} else if i := strings.Index(line, spec.Separator); spec.Separator != "" && i > 0 {
 			rl.label = strings.TrimSpace(line[:i])
 			rl.value = strings.TrimSpace(line[i+len(spec.Separator):])
 		} else {
 			rl.header = true
 		}
-		cur = append(cur, rl)
+		lines = append(lines, rl)
 	}
-	if in {
+	opens := func(l recordLine) bool {
+		if hasStart {
+			// Строка начала — заголовок первого блока записи: `after` может
+			// назвать и её.
+			return l.header && l.raw == spec.Start
+		}
+		return spec.StartLabel != "" && !l.header && l.label == spec.StartLabel
+	}
+	var (
+		out [][]recordLine
+		cur []recordLine
+	)
+	for _, l := range lines {
+		if opens(l) {
+			if cur != nil {
+				out = append(out, cur)
+			}
+			cur = []recordLine{l}
+			continue
+		}
+		if cur != nil {
+			cur = append(cur, l)
+		}
+	}
+	if cur != nil {
 		out = append(out, cur)
 	}
 	return out
 }
 
-// lookup — значение метки from (после заголовка after, если задан) и индекс
-// строки; -1 — метки нет.
 func lookup(rec []recordLine, from, after string) (string, int) {
 	start := 0
 	if after != "" {
@@ -168,7 +178,9 @@ func lookup(rec []recordLine, from, after string) (string, int) {
 			}
 		}
 		if start < 0 {
-			return "", -1
+			// Заголовка в записи нет (документ без заголовков) — метка
+			// ищется по всей записи.
+			start = 0
 		}
 	}
 	for i := start; i < len(rec); i++ {
@@ -232,6 +244,9 @@ func buildRecord(m *registry.Mapper, scheme string, kind registry.SourceKind, sp
 		if !ok {
 			if f.Required && res.Code == "" {
 				res.Code, res.Field = spec.MissingCode, f.From
+				if f.MissingCode != "" {
+					res.Code = f.MissingCode
+				}
 			}
 			continue
 		}
@@ -263,9 +278,9 @@ func buildRecord(m *registry.Mapper, scheme string, kind registry.SourceKind, sp
 		res.Warnings = append(res.Warnings, rw)
 	}
 
-	ex := []string{spec.Start}
+	var ex []string
 	for i, l := range rec {
-		if used[i] {
+		if used[i] || (i == 0 && l.header) {
 			ex = append(ex, l.raw)
 		}
 	}

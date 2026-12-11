@@ -47,8 +47,8 @@ func TestLabelRecordsNoAccountData(t *testing.T) {
 	if status != "EXPIRED" {
 		t.Errorf("adguard_license_invalid: status = %q, ждали EXPIRED", status)
 	}
-	if res.Rejected[0].Code != "field_missing" {
-		t.Errorf("код отказа %q, ждали field_missing", res.Rejected[0].Code)
+	if res.Rejected[0].Code != "adguard_not_connected" {
+		t.Errorf("код отказа %q, ждали adguard_not_connected", res.Rejected[0].Code)
 	}
 	dump, err := json.Marshal(res)
 	if err != nil {

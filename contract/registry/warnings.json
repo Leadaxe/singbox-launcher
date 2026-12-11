@@ -3097,6 +3097,27 @@
       "dart": "код — задача LxBox §805",
       "go": "правило реестра contract/registry/source_kinds.json adguard_vpn_report.records.warnings; исполнение — core/config/linkmap/records.go:buildRecord, на узел — core/config/subscription/label_records.go"
     },
+    "adguard_not_connected": {
+      "severity": "error",
+      "params": [
+        "field"
+      ],
+      "title_en": "AdGuard VPN was not connected when the report was taken",
+      "title_ru": "Отчёт снят, когда AdGuard VPN не был подключён",
+      "text_en": "AdGuard VPN was not connected when the report was taken. Connect to a location in AdGuard VPN, then copy the report again.",
+      "text_ru": "Отчёт снят, когда AdGuard VPN не был подключён. Подключитесь к локации в AdGuard VPN и скопируйте отчёт снова.",
+      "cause_en": "The report has no {field}: AdGuard VPN fills Connected IPv4 and Domain name only while it is connected to a location, so a report taken without a connection has no server address.",
+      "cause_ru": "В отчёте нет {field}: Connected IPv4 и Domain name AdGuard VPN заполняет только при подключении к локации, и в отчёте, снятом без подключения, адреса сервера нет.",
+      "fix_en": [
+        "Connect to a location in AdGuard VPN, then copy the report again and paste it."
+      ],
+      "fix_ru": [
+        "Подключитесь к локации в AdGuard VPN, скопируйте отчёт снова и вставьте его."
+      ],
+      "desc": "Отказ записи вида источника adguard_vpn_report (контракт 1.1.214, LxBox §805; решение владельца 11.12.2026 «пиши нормальную ошибку»): нет Connected IPv4 или Domain name — строки нет, пусто, `—` или `null`. field — недостающая метка. Пустые Token или Auth token остаются field_missing.",
+      "dart": "код — задача LxBox §805",
+      "go": "правило реестра contract/registry/source_kinds.json adguard_vpn_report.records.fields[].missing_code; исполнение — core/config/linkmap/records.go:buildRecord, отказ — core/config/subscription/label_records.go:acceptLabelRecords"
+    },
     "chain_detour_conflict": {
       "severity": "error",
       "params": [
