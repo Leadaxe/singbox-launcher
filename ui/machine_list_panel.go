@@ -172,10 +172,15 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 	})
 	addBtn.Importance = widget.MediumImportance
 
+	// «Order» — окно ручного порядка машин (machine_order_window.go).
+	orderBtn := widget.NewButton(locale.T("Order"), func() { p.showMachineOrderWindow() })
+	orderBtn.Importance = widget.LowImportance
+	fynewidget.SetToolTipSafe(orderBtn, locale.T("Change the order of machines"))
+
 	header := container.NewBorder(nil, nil,
 		widget.NewLabelWithStyle(locale.T("MACHINES"), fyne.TextAlignLeading,
 			fyne.TextStyle{Bold: true}),
-		addBtn,
+		container.NewHBox(orderBtn, addBtn),
 	)
 
 	scroll := container.NewVScroll(p.list)

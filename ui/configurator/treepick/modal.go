@@ -27,6 +27,8 @@ const (
 // Modal — открытое окно выбора.
 type Modal struct {
 	pop *widget.PopUp
+	// OnHide — после закрытия окна любым путём (крестик, Esc, выбор).
+	OnHide func()
 }
 
 // Hide закрывает окно.
@@ -34,6 +36,9 @@ func (m *Modal) Hide() {
 	if m != nil && m.pop != nil {
 		m.pop.Hide()
 		m.pop = nil
+		if m.OnHide != nil {
+			m.OnHide()
+		}
 	}
 }
 
