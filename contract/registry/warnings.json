@@ -853,15 +853,15 @@
       "cause_ru": "Ядро читает здесь три числа от 0 до 255 через точку. Всё остальное — опечатка в написанном руками теле.",
       "fix_en": [
         "If the server limits clients by version, set client_version to a version it accepts, for example 26.1.0.",
-        "The field only reaches the config on core 1.14.8-lx.54 or newer."
+        "The field only reaches the config on core 1.14.9-lx.55 or newer."
       ],
       "fix_ru": [
         "Если сервер ограничивает клиентов по версии, задайте в client_version версию, которую он принимает, например 26.1.0.",
-        "Поле доезжает до конфига только на ядре 1.14.8-lx.54 или новее."
+        "Поле доезжает до конфига только на ядре 1.14.9-lx.55 или новее."
       ],
-      "desc": "tls.reality.client_version не по pattern «A.B.C», числа 0–255 (ядро sing-box-lx lx.54): ключ снят, узел жив с REALITY. Значение вне формы ядро считает ошибкой загрузки всего конфига. Пустая строка — тоже не версия и снимается этим кодом. ГЕЙТ ВЕРСИИ — отдельная история: на ядре старше lx.54 валидное поле снимается сборкой без этого кода, причина — в WARN лога.",
+      "desc": "tls.reality.client_version не по pattern «A.B.C», числа 0–255 (ядро sing-box-lx 1.14.9-lx.55): ключ снят, узел жив с REALITY. Значение вне формы ядро считает ошибкой загрузки всего конфига. Пустая строка — тоже не версия и снимается этим кодом. ГЕЙТ ВЕРСИИ — отдельная история: на ядре младше 1.14.9-lx.55 валидное поле снимается сборкой без этого кода, причина — в WARN лога.",
       "dart": null,
-      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.client_version (normalize trim + pattern, on_invalid drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.8-lx.54) снимает валидное поле без этого кода — core/config/nodeflow/gate.go:GateForCore"
+      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.client_version (normalize trim + pattern, on_invalid drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.9-lx.55) снимает валидное поле без этого кода — core/config/nodeflow/gate.go:GateForCore"
     },
     "packet_encoding_unknown": {
       "severity": "warning",

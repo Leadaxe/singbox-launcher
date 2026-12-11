@@ -1,4 +1,4 @@
-# sing-box: tls.reality.client_version (контракт 1.1.206, ядро lx.54).
+# sing-box: tls.reality.client_version (контракт 1.1.206; ядро 1.14.9-lx.55 — контракт 1.1.208).
 #
 # Поле хранится в теле узла и не теряется при импорте: значение — «A.B.C»,
 # три числа 0–255 (pattern), края срезаются (normalize trim).

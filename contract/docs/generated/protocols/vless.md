@@ -487,7 +487,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: string, must match `^(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$`, normalized: `trim`
   - If invalid: removed → [`reality_client_version_invalid`](../warnings.md#reality_client_version_invalid)
   - Meaningless without: `tls.reality.public_key`
-  - Only written when: core ≥ `1.14.8-lx.54`, lx fork only
+  - Only written when: core ≥ `1.14.9-lx.55`, lx fork only
 - <a id="body-multiplex"></a>**`multiplex`** — Stream multiplexing settings.
   - Shared sub-schema, expanded below · reference page: [_multiplex](_multiplex.md)
 - <a id="body-multiplex-enabled"></a>**`multiplex.enabled`** — Enable stream multiplexing.
@@ -994,7 +994,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `encryption` — needs core ≥ `1.14.0-lx.18`, lx fork only
 - `tls.kernel_rx` — needs OS `linux`
 - `tls.kernel_tx` — needs OS `linux`
-- `tls.reality.client_version` — needs core ≥ `1.14.8-lx.54`, lx fork only
+- `tls.reality.client_version` — needs core ≥ `1.14.9-lx.55`, lx fork only
 - `tls.reality.key_share` — needs core ≥ `1.14.1-lx.4`, lx fork only
 - `transport.xhttp.xmux` — needs core ≥ `1.13.13-lx.1`, lx fork only
 

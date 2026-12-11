@@ -1165,7 +1165,7 @@
               "core_rejects": true
             },
             "lx_only": true,
-            "min_core": "1.14.8-lx.54",
+            "min_core": "1.14.9-lx.55",
             "requires": [
               {
                 "path": "tls.reality.public_key",
@@ -1174,7 +1174,7 @@
             ],
             "desc_en": "Client version the REALITY ClientHello presents to the server (A.B.C, each 0–255).",
             "desc_ru": "Версия клиента, которую ClientHello REALITY предъявляет серверу (A.B.C, каждое число 0–255).",
-            "impl": "Контракт 1.1.206 (11.12.2026, решение владельца: «ну да новое поле в контракте я понял»). Ядро sing-box-lx вводит поле в lx.54 (OutboundRealityOptions); Xray-серверы REALITY умеют ограничивать клиентов по версии (minClientVer/maxClientVer), и ClientHello несёт её тремя байтами. Задача контракта — чтобы обе стороны не теряли поле при импорте JSON-тела и при правке узла; формы и ссылки нет (параметра URI у поля нет ни у кого, Xray-JSON конвертер его не читает). Значение — строка «A.B.C», три десятичных числа 0–255 без ведущих нулей (pattern, общее подмножество RE2/ECMAScript); пробелы по краям срезаются (normalize trim). Иное значение снимается с кодом reality_client_version_invalid, узел остаётся REALITY: ядро разбирает строку в три байта, и негодная строка — отказ всего конфига (core_rejects). ГЕЙТ ВЕРСИИ ЯДРА: на ядре младше 1.14.8-lx.54 ключ неизвестен и отвергается всем конфигом, поэтому сборка снимает поле без кода, причина — в WARN лога (min_core, core/config/nodeflow/gate.go:GateForCore, как key_share). В теле узла поле хранится всегда. Порядок в блоке reality: enabled, public_key, short_id, key_share, client_version."
+            "impl": "Контракт 1.1.206 (11.12.2026, решение владельца: «ну да новое поле в контракте я понял»). Ядро sing-box-lx вводит поле в 1.14.9-lx.55 (OutboundRealityOptions; контракт 1.1.208 — в 1.14.9-lx.54, первом на базе апстрима 1.14.9, поля ещё нет); Xray-серверы REALITY умеют ограничивать клиентов по версии (minClientVer/maxClientVer), и ClientHello несёт её тремя байтами. Задача контракта — чтобы обе стороны не теряли поле при импорте JSON-тела и при правке узла; формы и ссылки нет (параметра URI у поля нет ни у кого, Xray-JSON конвертер его не читает). Значение — строка «A.B.C», три десятичных числа 0–255 без ведущих нулей (pattern, общее подмножество RE2/ECMAScript); пробелы по краям срезаются (normalize trim). Иное значение снимается с кодом reality_client_version_invalid, узел остаётся REALITY: ядро разбирает строку в три байта, и негодная строка — отказ всего конфига (core_rejects). ГЕЙТ ВЕРСИИ ЯДРА: на ядре младше 1.14.9-lx.55 ключ неизвестен и отвергается всем конфигом, поэтому сборка снимает поле без кода, причина — в WARN лога (min_core, core/config/nodeflow/gate.go:GateForCore, как key_share). В теле узла поле хранится всегда. Порядок в блоке reality: enabled, public_key, short_id, key_share, client_version."
           }
         },
         "desc_en": "REALITY settings.",

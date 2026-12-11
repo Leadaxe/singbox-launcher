@@ -1564,7 +1564,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **Why it happens:** The core reads three numbers 0–255 separated by dots here. Anything else is a typo in a hand-written body.
 - **What you can do:**
   - If the server limits clients by version, set client_version to a version it accepts, for example 26.1.0.
-  - The field only reaches the config on core 1.14.8-lx.54 or newer.
+  - The field only reaches the config on core 1.14.9-lx.55 or newer.
 
 **Where it comes from:**
 

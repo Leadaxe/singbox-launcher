@@ -327,7 +327,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-tls-reality-client-version"></a>**`tls.reality.client_version`** — Client version the REALITY ClientHello presents to the server (A.B.C, each 0–255).
   - Type: string, must match `^(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$`, normalized: `trim`
   - Meaningless without: `tls.reality.public_key`
-  - Only written when: core ≥ `1.14.8-lx.54`, lx fork only
+  - Only written when: core ≥ `1.14.9-lx.55`, lx fork only
 - <a id="body-fragment"></a>**`fragment`** — Deprecated alias of tls.fragment.
   - Type: bool, deprecated
   - Conflicts with: `vhttp` when `vhttp` is `h3`

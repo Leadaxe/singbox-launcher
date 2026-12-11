@@ -220,5 +220,5 @@ These are repeated on the page of every scheme that carries a TLS block, togethe
   - Type: string, must match `^(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$`, normalized: `trim`
   - If invalid: removed → [`reality_client_version_invalid`](../warnings.md#reality_client_version_invalid)
   - Meaningless without: `tls.reality.public_key`
-  - Only written when: core ≥ `1.14.8-lx.54`, lx fork only
+  - Only written when: core ≥ `1.14.9-lx.55`, lx fork only
 
