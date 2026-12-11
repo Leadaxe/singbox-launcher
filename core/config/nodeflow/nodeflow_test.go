@@ -493,8 +493,8 @@ func TestSamePathValueNumericTypes(t *testing.T) {
 	}
 }
 
-// tls.reality.client_version доезжает до конфига только с ядра 1.14.9-lx.55
-// (min_core, контракт 1.1.208): на 1.14.9-lx.54 и на любой 1.14.8 ключ ядру
+// tls.reality.client_version доезжает до конфига только с ядра 1.14.9-lx.54
+// (min_core, контракт 1.1.210): на 1.14.9-lx.53 и на любой 1.14.8 ключ ядру
 // неизвестен и отверг бы весь конфиг — сборка снимает поле, узел остаётся
 // REALITY. Держит и сравнение версий через смену базы 1.14.8 → 1.14.9.
 func TestGateRealityClientVersion(t *testing.T) {
@@ -507,8 +507,8 @@ func TestGateRealityClientVersion(t *testing.T) {
 	}{
 		{"1.14.8-lx.54", false},
 		{"1.14.8-lx.60", false},
-		{"1.14.9-lx.54", false},
-		{"1.14.9-lx.55", true},
+		{"1.14.9-lx.53", false},
+		{"1.14.9-lx.54", true},
 		{"1.14.10-lx.1", true},
 	} {
 		out, _, err := GateForCore("vless", body, CoreInfo{Version: c.core})
