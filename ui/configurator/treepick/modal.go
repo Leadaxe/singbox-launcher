@@ -5,7 +5,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/locale"
@@ -67,8 +67,8 @@ func (e *searchEntry) TypedKey(k *fyne.KeyEvent) {
 	e.Entry.TypedKey(k)
 }
 
-// ShowModal — окно выбора на холсте cnv: заголовок (если задан), поиск,
-// список, Cancel. onFilter зовётся на каждую правку поиска со строкой в
+// ShowModal — окно выбора на холсте cnv: шапка (заголовок и крестик),
+// поиск, список. onFilter зовётся на каждую правку поиска со строкой в
 // нижнем регистре — вызывающий перестраивает строки и обновляет list сам.
 // onEnter — Enter в поиске (обычно: взять единственное совпадение).
 func ShowModal(cnv fyne.Canvas, title string, list *widget.List, onFilter func(q string), onEnter func()) *Modal {
@@ -82,20 +82,39 @@ func ShowModal(cnv fyne.Canvas, title string, list *widget.List, onFilter func(q
 			onFilter(strings.ToLower(strings.TrimSpace(s)))
 		}
 	}
+	body := container.NewBorder(search, nil, nil, nil, list)
+	m.show(cnv, title, body, fyne.NewSize(modalWidth, modalHeight))
+	cnv.Focus(search)
+	return m
+}
 
-	cancel := widget.NewButton(locale.T("Cancel"), m.Hide)
-	footer := container.NewHBox(layout.NewSpacer(), cancel)
+// ShowPanel — то же модальное окно с шапкой, но с произвольным
+// содержимым (окошко имени папки). Высота — по содержимому, если h = 0.
+func ShowPanel(cnv fyne.Canvas, title string, content fyne.CanvasObject, w, h float32) *Modal {
+	m := &Modal{}
+	m.show(cnv, title, content, fyne.NewSize(w, h))
+	return m
+}
 
-	var header fyne.CanvasObject = search
-	if title != "" {
-		head := widget.NewLabel(title)
-		head.TextStyle = fyne.TextStyle{Bold: true}
-		header = container.NewVBox(head, search)
-	}
-	body := container.NewBorder(header, footer, nil, nil, list)
+// Header — шапка окна: заголовок слева, крестик справа (решение владельца
+// 12.12.2026: у всплывающих окон закрытие — крестиком в шапке, а не
+// кнопкой Cancel внизу).
+func Header(title string, onClose func()) fyne.CanvasObject {
+	head := widget.NewLabel(title)
+	head.TextStyle = fyne.TextStyle{Bold: true}
+	head.Truncation = fyne.TextTruncateEllipsis
+	closeBtn := widget.NewButtonWithIcon("", theme.CancelIcon(), onClose)
+	closeBtn.Importance = widget.LowImportance
+	return container.NewBorder(nil, nil, nil, closeBtn, head)
+}
 
+func (m *Modal) show(cnv fyne.Canvas, title string, content fyne.CanvasObject, size fyne.Size) {
+	body := container.NewBorder(Header(title, m.Hide), nil, nil, nil, content)
 	m.pop = widget.NewModalPopUp(body, cnv)
-	w, h := float32(modalWidth), float32(modalHeight)
+	w, h := size.Width, size.Height
+	if h <= 0 {
+		h = body.MinSize().Height
+	}
 	cs := cnv.Size()
 	if lim := cs.Width - 2*modalMargin; lim > 0 && w > lim {
 		w = lim
@@ -105,8 +124,6 @@ func ShowModal(cnv fyne.Canvas, title string, list *widget.List, onFilter func(q
 	}
 	m.pop.Resize(fyne.NewSize(w, h))
 	m.pop.Show()
-	cnv.Focus(search)
-	return m
 }
 
 // matches — совпадает ли текст с запросом (запрос уже в нижнем регистре).

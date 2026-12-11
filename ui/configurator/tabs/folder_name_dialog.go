@@ -5,12 +5,13 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // showFolderNameDialog — окошко имени папки: при создании («New folder»,
@@ -19,7 +20,7 @@ import (
 // Раньше «Add folder» молча создавал «Folder 1», а имя менялось только через
 // карандаш → вкладку Settings → Save (жалоба владельца 11.12.2026: «при
 // создании название не ввести»). Образец — окно имени папки в L×Box: поле с
-// уже выделенным именем, Enter подтверждает, Esc и Cancel отменяют.
+// уже выделенным именем, Enter подтверждает, Esc и крестик в шапке отменяют.
 //
 // onOK получает непустое имя без пробелов по краям; стёртое поле значит
 // прежнее имя (initial).
@@ -30,7 +31,7 @@ func showFolderNameDialog(win fyne.Window, title, okLabel, initial string, onOK 
 	entry := newEscEntry()
 	entry.SetText(initial)
 
-	var d dialog.Dialog
+	var m *treepick.Modal
 	done := false
 	submit := func() {
 		if done {
@@ -44,20 +45,20 @@ func showFolderNameDialog(win fyne.Window, title, okLabel, initial string, onOK 
 			return
 		}
 		done = true
-		d.Hide()
+		m.Hide()
 		onOK(name)
 	}
-	form := container.NewVBox(widget.NewLabel(locale.T("Folder name")), entry)
-	cd := dialog.NewCustomConfirm(title, okLabel, locale.T("Cancel"), form, func(ok bool) {
-		if ok {
-			submit()
-		}
-	}, win)
-	d = cd
+	okBtn := widget.NewButton(okLabel, submit)
+	okBtn.Importance = widget.HighImportance
+	content := container.NewVBox(
+		widget.NewLabel(locale.T("Folder name")),
+		entry,
+		container.NewHBox(layout.NewSpacer(), okBtn),
+	)
+	// Тот же вид, что у окна выбора: шапка с крестиком, Esc закрывает.
+	m = treepick.ShowPanel(win.Canvas(), title, content, 420, 0)
 	entry.OnSubmitted = func(string) { submit() }
-	entry.onEsc = cd.Hide
-	cd.Resize(fyne.NewSize(420, cd.MinSize().Height))
-	cd.Show()
+	entry.onEsc = m.Hide
 	win.Canvas().Focus(entry)
 	// Имя выделено целиком: печать сразу заменяет его, Enter оставляет.
 	entry.TypedShortcut(&fyne.ShortcutSelectAll{})
