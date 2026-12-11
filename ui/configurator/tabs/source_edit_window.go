@@ -24,6 +24,7 @@ import (
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
@@ -2167,27 +2168,19 @@ func showSourceEditWindowAt(
 		// `type` на верхнем уровне и не может быть: тип живёт у записи внутри
 		// `outbounds`/`endpoints`, и проверяет его разбор документа. У цепочки
 		// документов не бывает — там своя ветка ниже.
-		isDoc := !isChainSource && config.IsNodeDocument([]byte(text))
+		//
 		// Контракт 1.1.88: массив тел — тоже форма ввода; в источник уходит
 		// первый элемент, его `type` проверяет разбор массива.
-		isArray := !isChainSource && !isDoc && config.IsNodeBodyArray([]byte(text))
-		if !isDoc && !isArray {
-			var ob map[string]interface{}
-			if err := json.Unmarshal([]byte(text), &ob); err != nil {
-				dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", err.Error())), win)
-				return
-			}
-			// Непустой `type` — требование ЦЕПОЧКИ (её объект — sing-box
-			// outbound). У сервера диалект решает реестр (контракт
-			// 1.1.165): Xray outbound несёт `protocol`, а не `type`, и
-			// проверка ключа здесь отвергала бы его до разбора (LxBox #209).
-			if isChainSource {
-				if t, _ := ob["type"].(string); strings.TrimSpace(t) == "" {
-					dialog.ShowError(errors.New(locale.T("The outbound object must have a non-empty \"type\" field.")), win)
-					return
-				}
-			}
+		//
+		// Комментарии `//`, `#`, `/* */` (контракт 1.1.172) разбору не нужны:
+		// проверки идут по тексту без них, а в applyServerBodyJSON уходит
+		// текст как набран — исходник узла хранит его с комментариями.
+		isDoc, isArray, err := classifyJSONEditInput(text, isChainSource)
+		if err != nil {
+			dialog.ShowError(err, win)
+			return
 		}
+		parseText := jsonfmt.StripComments(text)
 		// SPEC 110: у цепочки правится СВОЙ объект, а не ConfigJSON —
 		// последнего у неё нет, и правка ушла бы в никуда. Обратно
 		// разбираем только то, чем цепочка является: позиции и настройки
@@ -2199,14 +2192,14 @@ func showSourceEditWindowAt(
 				InterruptExistConnections bool                   `json:"interrupt_exist_connections"`
 				Rewrite                   map[string]interface{} `json:"rewrite"`
 			}
-			if err := json.Unmarshal([]byte(text), &parsed); err != nil {
+			if err := json.Unmarshal([]byte(parseText), &parsed); err != nil {
 				dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", err.Error())), win)
 				return
 			}
 			// SPEC 189: ключи звеньев сняты из ядра (SPEC 165) — их запись
 			// здесь не настройка, а отказ загрузки всего конфига.
 			var keys map[string]json.RawMessage
-			_ = json.Unmarshal([]byte(text), &keys)
+			_ = json.Unmarshal([]byte(parseText), &keys)
 			for _, key := range []string{"idle_timeout", "strip_evasion", "strip"} {
 				if _, has := keys[key]; has {
 					dialog.ShowError(errors.New(locale.Tf("The chain key %s is removed from the core: a chain no longer creates link copies, and strip filters moved to lx.detour.strip. Remove the key.", key)), win)

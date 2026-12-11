@@ -302,3 +302,44 @@ func TestUnappliedJSONAskedBeforeSave(t *testing.T) {
 		t.Errorf("неверный JSON: %+v, ожидали вопрос, без Save, порт 443", o)
 	}
 }
+
+// Apply вкладки JSON с закомментированными строками (`#`, `//`, `/* */`):
+// принимается так же, как исходник узла в остальном лаунчере (контракт
+// 1.1.172). Закомментированное в тело не попадает, а исходник своего узла
+// хранит текст как набран — с комментариями.
+func TestApplyJSONAcceptsComments(t *testing.T) {
+	const text = `{
+  "type": "trojan",
+  # "server": "old.example",
+  "server": "a.example", // основной
+  /* "server_port": 8443, */
+  "server_port": 443,
+  "password": "p#1//x"
+}`
+	isDoc, isArray, err := classifyJSONEditInput(text, false)
+	if err != nil {
+		t.Fatalf("текст с комментариями отвергнут: %v", err)
+	}
+	if isDoc || isArray {
+		t.Fatalf("голое тело распознано как документ/массив: doc=%v array=%v", isDoc, isArray)
+	}
+	src := serverWithBody(wizardmodels.OriginKindSingbox, workingBody)
+	if err := applyServerBodyJSON(&src.Node, text, true); err != nil {
+		t.Fatalf("Apply с комментариями: %v", err)
+	}
+	var ob map[string]interface{}
+	if err := json.Unmarshal(src.Body, &ob); err != nil {
+		t.Fatalf("тело после Apply не JSON: %v", err)
+	}
+	if ob["server"] != "a.example" || ob["server_port"] != float64(443) || ob["password"] != "p#1//x" {
+		t.Errorf("тело взяло закомментированное или испортило строку: %s", src.Body)
+	}
+	if src.Origin == nil || src.Origin.Raw != text {
+		t.Errorf("исходник не сохранил текст как набран: %+v", src.Origin)
+	}
+
+	// Цепочка: тот же разбор, комментарий не ломает проверку `type`.
+	if _, _, err := classifyJSONEditInput("{\n # x\n \"type\": \"selector\" // y\n}", true); err != nil {
+		t.Errorf("цепочка с комментариями отвергнута: %v", err)
+	}
+}

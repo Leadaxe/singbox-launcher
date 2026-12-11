@@ -21,13 +21,48 @@ package tabs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/subscription"
+	"singbox-launcher/internal/jsonfmt"
+	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
+
+// classifyJSONEditInput — первая проверка текста Apply вкладки JSON, до
+// ветвления на цепочку и сервер: документ ли это узла, массив ли тел, и
+// разбирается ли он вообще.
+//
+// Комментарии `//`, `#`, `/* */` снимаются той же функцией, что у
+// исходника узла (jsonfmt.StripComments, контракт 1.1.172): строгий разбор
+// сырого текста отвергал на вкладке то, что лаунчер принимает везде, где
+// читает JSON узла. Текст как набран вызывающий отдаёт дальше сам.
+//
+// Непустой `type` — требование ЦЕПОЧКИ (её объект — sing-box outbound). У
+// сервера диалект решает реестр (контракт 1.1.165): Xray outbound несёт
+// `protocol`, а не `type`, и проверка ключа здесь отвергала бы его до
+// разбора (LxBox #209). У цепочки документов и массивов не бывает.
+func classifyJSONEditInput(text string, isChain bool) (isDoc, isArray bool, err error) {
+	parse := []byte(jsonfmt.StripComments(text))
+	isDoc = !isChain && config.IsNodeDocument(parse)
+	isArray = !isChain && !isDoc && config.IsNodeBodyArray(parse)
+	if isDoc || isArray {
+		return isDoc, isArray, nil
+	}
+	var ob map[string]interface{}
+	if err := json.Unmarshal(parse, &ob); err != nil {
+		return false, false, errors.New(locale.Tf("Invalid JSON: %s", err.Error()))
+	}
+	if isChain {
+		if t, _ := ob["type"].(string); strings.TrimSpace(t) == "" {
+			return false, false, errors.New(locale.T("The outbound object must have a non-empty \"type\" field."))
+		}
+	}
+	return false, false, nil
+}
 
 // applyServerBodyJSON — Apply вкладки JSON: текст → тело узла.
 //
