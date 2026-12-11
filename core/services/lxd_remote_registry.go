@@ -862,12 +862,20 @@ func (r *RemoteRegistry) SetPassport(id string, p RemotePassport) error {
 // ResourceDir — каталог ресурсов машины: `resources_dir` паспорта (lx.53+),
 // иначе `<state_dir>/resources` (SPEC 063). Пусто, если state_dir ещё не
 // известен (ни одного успешного соединения).
+//
+// Каталог по умолчанию (`<state_dir>/resources` с любым разделителем)
+// остаётся в прежнем написании `<state_dir>/resources`: так путь в конфиге
+// машины не меняется побайтно, и обновление ядра не вызывает лишнего Deploy.
 func (d RemoteDaemon) ResourceDir() string {
-	if s := strings.TrimRight(strings.TrimSpace(d.ResourcesDir), "/"); s != "" {
-		return s
+	state := strings.TrimSpace(d.StateDir)
+	if s := strings.TrimRight(strings.TrimSpace(d.ResourcesDir), `/\`); s != "" {
+		base := strings.TrimRight(state, `/\`)
+		if state == "" || (s != base+"/resources" && s != base+`\resources`) {
+			return s
+		}
 	}
-	if s := strings.TrimSpace(d.StateDir); s != "" {
-		return s + "/resources"
+	if state != "" {
+		return state + "/resources"
 	}
 	return ""
 }

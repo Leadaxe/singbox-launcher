@@ -85,9 +85,13 @@ func (r *RemoteRegistry) ResourceOverview(id string) ([]ResourceEntry, error) {
 		if d, found, _ := r.Get(id); found {
 			resourceDir = d.ResourceDir()
 		}
+		// Каталог, перенесённый в daemon.json (lx.53), ищется по разобранным
+		// путям rule_set: в сыром JSON обратные слэши Windows экранированы.
+		for _, name := range activeResourceNames(cfg, resourceDir) {
+			inUse[name] = true
+		}
 		for _, res := range remote {
-			if strings.Contains(text, "/resources/"+res.Name) ||
-				(resourceDir != "" && strings.Contains(text, resourceDir+"/"+res.Name)) {
+			if strings.Contains(text, "/resources/"+res.Name) {
 				inUse[res.Name] = true
 			}
 		}
@@ -269,4 +273,26 @@ func deployResourceName(path, resourceDir string) (string, bool) {
 		return "", false
 	}
 	return name, true
+}
+
+// activeResourceNames — имена ресурсов, на которые ссылаются rule_set[]
+// конфига (по deployResourceName). Битый конфиг — пустой список.
+func activeResourceNames(config []byte, resourceDir string) []string {
+	var parsed struct {
+		Route struct {
+			RuleSet []struct {
+				Path string `json:"path"`
+			} `json:"rule_set"`
+		} `json:"route"`
+	}
+	if json.Unmarshal(jsonc.ToJSON(config), &parsed) != nil {
+		return nil
+	}
+	var out []string
+	for _, rs := range parsed.Route.RuleSet {
+		if name, ok := deployResourceName(rs.Path, resourceDir); ok {
+			out = append(out, name)
+		}
+	}
+	return out
 }
