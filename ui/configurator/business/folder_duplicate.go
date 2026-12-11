@@ -1,0 +1,101 @@
+package business
+
+import (
+	"fmt"
+	"strings"
+
+	corestate "singbox-launcher/core/state"
+	wizardmodels "singbox-launcher/ui/configurator/models"
+)
+
+// DuplicateFolder — копия папки с её серверами (паритет L×Box, задача 806;
+// решение владельца 12.12.2026: «копирования папок с узлами — это просят
+// юзеры»). Копия встаёт сразу под оригиналом и возвращается её индекс.
+//
+// Что в копии:
+//   - серверы и авто-узлы — все, по порядку, со всеми полями записи
+//     (включённость, тег, origin, тело, личный detour, флаги);
+//   - тег-политика (prefix/postfix) и detour папки — как у оригинала;
+//   - ссылки ВНУТРЬ папки (detour узла или папки на соседа, явный состав и
+//     умолчание авто-узла, член «вся папка») указывают на копию; ссылки
+//     наружу остаются как были.
+//
+// Чего в копии нет:
+//   - включённости: копия ВЫКЛЮЧЕНА — включённая сразу встала бы во все
+//     Направления и группы рядом с оригиналом;
+//   - свёртки в группу (replace): имя группы в конфиге одно на группу;
+//   - цепочек, стоящих в папке: у цепочки своё имя в конфиге;
+//   - каталога Tailscale (state_dir_id): общий каталог сделал бы два узла
+//     одной машиной — узел копии входит как новая машина.
+//
+// Оригинал и внешние ссылки на его серверы не меняются.
+func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, error) {
+	if m == nil {
+		return -1, fmt.Errorf("duplicate folder: no model")
+	}
+	idx, err := lookupFolderIndex(m, folderID)
+	if err != nil {
+		return -1, err
+	}
+	orig := &m.Sources[idx]
+	if orig.Kind != corestate.SourceKindFolder {
+		return -1, fmt.Errorf("duplicate folder: %q is not a folder", SourceDisplayName(*orig))
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = orig.Name
+	}
+
+	cp := corestate.NewFolderSource(name)
+	cp.Enabled = false
+	newID := cp.ID
+	oldID := orig.ID
+	if orig.TagPolicy != nil {
+		tp := *orig.TagPolicy
+		cp.TagPolicy = &tp
+	}
+	if orig.Detour != nil {
+		d := repointFolderLink(*orig.Detour, oldID, newID)
+		cp.Detour = &d
+	}
+	for _, n := range orig.Nodes {
+		if n.Kind == corestate.SourceKindChain {
+			continue // у цепочки своё имя в конфиге — остаётся в оригинале
+		}
+		c := cloneCanonicalNodeForMove(n)
+		c.StateDirID = ""
+		if NodeIsTailscale(&c) {
+			reseedTailscaleStateDir(&c)
+		}
+		if c.Detour != nil {
+			d := repointFolderLink(*c.Detour, oldID, newID)
+			c.Detour = &d
+		}
+		if c.Group != nil {
+			for i := range c.Group.Members {
+				c.Group.Members[i] = repointFolderLink(c.Group.Members[i], oldID, newID)
+			}
+			if c.Group.Default != nil {
+				d := repointFolderLink(*c.Group.Default, oldID, newID)
+				c.Group.Default = &d
+			}
+		}
+		cp.Nodes = append(cp.Nodes, c)
+	}
+
+	pos := idx + 1
+	m.Sources = append(m.Sources, corestate.Source{})
+	copy(m.Sources[pos+1:], m.Sources[pos:])
+	m.Sources[pos] = cp
+	InvalidateNodePool(m)
+	return pos, nil
+}
+
+// repointFolderLink — ссылка на папку oldID (её узел или её целиком)
+// переводится на newID; прочие ссылки — как были.
+func repointFolderLink(l corestate.NodeLink, oldID, newID string) corestate.NodeLink {
+	if oldID != "" && strings.TrimSpace(l.FolderID) == oldID {
+		l.FolderID = newID
+	}
+	return l
+}

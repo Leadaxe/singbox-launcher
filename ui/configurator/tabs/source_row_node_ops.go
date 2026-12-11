@@ -243,6 +243,14 @@ func showSourceContainerContextMenu(
 					renameFolder(presenter, guiState, id, name)
 				})
 		}))
+		// «Duplicate…» — копия папки с серверами под оригиналом, выключенная
+		// (паритет L×Box 806, решение владельца 12.12.2026).
+		items = append(items, fyne.NewMenuItem(locale.T("Duplicate…"), func() {
+			showFolderNameDialog(guiState.Window, locale.T("Duplicate folder"), locale.T("Create"),
+				locale.Tf("%s copy", src.Name), func(name string) {
+					duplicateFolder(presenter, guiState, id, name)
+				})
+		}))
 	}
 	items = append(items,
 		fyne.NewMenuItem(locale.T("Copy JSON"), func() {

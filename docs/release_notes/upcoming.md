@@ -6,6 +6,7 @@
 ### Highlights
 - **Target pickers open as a window with search.** Detour server, the outbound of a rule, the DNS server detour and «Add member» of an auto group used to drop down a list that the window edge cut to a few rows when the field sat low (the folder Detour showed three rows with a tiny scrollbar). Now they open a centered window with a search field: typing filters every branch at once, Enter takes the only match; the × in the header or Esc closes. Branches, check mark and counters are as before.
 - **A new folder asks for its name.** «Add folder» opens a small «New folder» window with the suggested name selected — type over it or press Enter; × or Esc creates nothing. Folders also get **Rename…** in the right-click menu (before, the name changed only through Edit → Settings → Save).
+- **Duplicate a folder with its servers.** «Duplicate…» in a folder's right-click menu asks for a name («<name> copy») and puts the copy right under the original, turned off — turned on, its servers would at once join every Direction and group next to the original's. Servers and auto nodes, tag prefix/postfix and the folder detour are copied; links inside the folder (a server's detour to a sibling, an auto node's members) point into the copy, links from outside keep pointing at the original. Not copied: Replace with a group, hop chains in the folder, Tailscale state directories (a Tailscale node of the copy signs in as a new machine). Same as L×Box.
 - Folder settings: the tag variables hint is readable in the dark theme, and the Detour hint is one line.
 
 ### Technical / Internal
@@ -15,6 +16,7 @@
 ### Основное
 - **Выбор цели — окном с поиском.** Detour server, outbound правила, detour DNS-сервера и «Add member» авто-группы раньше открывали выпадающий список, который край окна обрезал до нескольких строк, если поле стояло низко (Detour папки — три строки с микропрокруткой). Теперь открывается окно по центру с поиском: ввод фильтрует все ветки сразу, Enter берёт единственное совпадение; закрывает крестик в шапке или Esc. Ветки, галка и счётчики — как были.
 - **Новая папка спрашивает имя.** «Add folder» открывает окошко «New folder» с выделенным предложенным именем — печатайте поверх или Enter; крестик или Esc — папка не создаётся. У папки в меню правого клика появился **Rename…** (раньше имя менялось только через Edit → Settings → Save).
+- **Копия папки с серверами.** «Duplicate…» в меню правого клика по папке спрашивает имя («<имя> copy») и ставит копию сразу под оригиналом, выключенной — включённая сразу встала бы во все Направления и группы рядом с оригиналом. Копируются серверы и авто-узлы, префикс/постфикс тега и detour папки; ссылки внутри папки (detour сервера на соседа, состав авто-узла) ведут в копию, ссылки снаружи — по-прежнему в оригинал. Не копируются: свёртка в группу, цепочки в папке, каталоги Tailscale (узел Tailscale копии входит как новая машина). Как в L×Box.
 - Настройки папки: подсказка про переменные тега читается в тёмной теме, подсказка под Detour — одна строка.
 
 ### Техническое / Внутреннее

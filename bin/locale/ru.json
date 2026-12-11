@@ -7234,5 +7234,14 @@
   },
   "Rename…": {
     "value": "Переименовать…"
+  },
+  "Duplicate…": {
+    "value": "Дублировать…"
+  },
+  "Duplicate folder": {
+    "value": "Дублировать папку"
+  },
+  "%s copy": {
+    "value": "%s (копия)"
   }
 }

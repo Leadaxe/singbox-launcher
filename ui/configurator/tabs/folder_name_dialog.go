@@ -5,11 +5,13 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 	"singbox-launcher/ui/configurator/treepick"
 )
@@ -106,4 +108,23 @@ func renameFolder(presenter *wizardpresentation.WizardPresenter, guiState *wizar
 			return
 		}
 	}
+}
+
+// duplicateFolder — копия папки под оригиналом (business.DuplicateFolder).
+func duplicateFolder(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, folderID, name string) {
+	if presenter == nil {
+		return
+	}
+	presenter.MergeGUIToModel()
+	m := presenter.Model()
+	if m == nil {
+		return
+	}
+	if _, err := wizardbusiness.DuplicateFolder(m, folderID, name); err != nil {
+		if guiState != nil && guiState.Window != nil {
+			dialog.ShowError(err, guiState.Window)
+		}
+		return
+	}
+	applySourceMutation(presenter, guiState)
 }
