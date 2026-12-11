@@ -473,7 +473,7 @@ This section holds the same recipes for when the launcher is not at hand.
 shows a **Daemon command** row: pick a name, see the command text and its last outcome,
 press **Run**, read the log. The launcher never passes anything to a command: no
 arguments, no body — only `POST /admin/commands/<name>`. The ready-made set for an
-OpenWrt router (paste into `daemon.json` next to `"listen"`, then restart the service;
+OpenWrt router (paste at the top level of `daemon.json`, not inside a section, then restart the service;
 the **Suggested commands** section of the window builds it with your paths):
 
 ```json
@@ -523,11 +523,17 @@ service's protected copy of the launcher's core, with its install record beside 
 (`sing-box-lxd.install.json`); see [DAEMON_AND_REMOTE.md §2.1](DAEMON_AND_REMOTE.md#21-the-service-runs-a-root-owned-copy-of-the-core-spec-136).
 
 `daemon.json` keys (fork guide
-[§3](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.md#3-daemonjson--the-daemons-settings)):
-`listen` (channel address, `"host:port"` or `{"address": [...], "port": N}`), `tls`
-(mTLS on/off), `secret` (Bearer secret, the only gate when `tls` is `false`),
-`log_file`, `log_max_size_mb` / `log_max_backups` / `log_max_age_hours` (1 / 1 / 24 by
-default). **Change a setting by editing the file and restarting the service — never by
+[§3](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.md#3-daemonjson--the-daemons-settings)),
+by sections from core `1.14.8-lx.53`: `api.listen` (channel address, `"host:port"` or
+`{"address": [...], "port": N}`), `api.tls` (mTLS on/off), `api.secret` (Bearer secret,
+the only gate when `api.tls` is `false`), `daemon.log.file`,
+`daemon.log.max_size_mb` / `max_backups` / `max_age_hours` (1 / 1 / 24 by default);
+`commands` and `hooks` stay at the top level. An older core has the same keys without
+sections (`listen`, `tls`, `secret`, `log_file`, `log_max_*`); lx.53 reads that file,
+rewrites it by sections after its core has started and keeps the old one as
+`daemon.json.bak`. The folders the daemon uses (`core_dir`, `resources_dir`,
+`tailscale_dir`, `taildrop_dir`) are in `GET /admin/info`, and so is `path_problems`:
+what the daemon turned off because of a folder another user can write. **Change a setting by editing the file and restarting the service — never by
 reinstalling.** To read it: `cat <state dir>/daemon.json` (macOS: `sudo cat`, Windows:
 `Get-Content`).
 
@@ -554,7 +560,7 @@ What the log says:
 - `lxd: refusing to run as …` — the service runs from an unprotected binary (macOS,
   Windows). Reinstall it from a protected copy: step 5.
 - `bind: address already in use` — something else holds the port; see "Who holds the
-  port", or change `listen` in `daemon.json`.
+  port", or change `api.listen` (`listen` before lx.53) in `daemon.json`.
 - A config error right after the core starts — go to step 4.
 
 **4. The last config broke it?** Boot the last working one once, in the foreground —
@@ -715,8 +721,8 @@ Gotchas, all seen on a real router:
 - Who is trusted: `… lxd client list --state-dir …`; revoke: `… lxd client remove
   <name-or-fingerprint> --state-dir …`. Removing a machine from the launcher's list does
   **not** revoke its access — only `client remove` on the machine does.
-- Plain mode (`"tls": false`, loopback/dev only): the only credential is the Bearer
-  `secret` from `daemon.json`; enter it in the Pairing tab.
+- Plain mode (`api.tls` `false`, loopback/dev only): the only credential is the Bearer
+  `api.secret` from `daemon.json` (`tls` and `secret` before lx.53); enter it in the Pairing tab.
 
 More on the Service window and the machine registry:
 [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md).
