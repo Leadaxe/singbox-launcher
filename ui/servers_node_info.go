@@ -140,7 +140,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		// Состояние проверки авто-группы (GetGroup): строки скрыты, пока ядро
 		// его не отдало — Clash-транспорт, ядро старше lx.51, селектор.
 		lastCheckRow, lastCheckLbl := infoRowLabel(locale.T("Last check"), "")
-		nextCheckRow, nextCheckLbl := infoRowLabel(locale.T("Next check"), "")
+		nextCheckRow, nextCheckLbl, nextCheckSpin := nextCheckRowWithSpinner(locale.T("Next check"))
 		lastCheckRow.Hide()
 		nextCheckRow.Hide()
 		body.Add(lastCheckRow)
@@ -242,11 +242,14 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 					lastLbl:   lastCheckLbl,
 					nextRow:   nextCheckRow,
 					nextLbl:   nextCheckLbl,
+					nextSpin:  nextCheckSpin,
 					rows:      memberRows,
 					delays:    memberDelays,
 					penalties: memberPenalties,
 				})
-				onClosed = append(onClosed, stop)
+				// Анимация индикатора живёт своим тикером — окно закрыто,
+				// крутить нечего.
+				onClosed = append(onClosed, stop, nextCheckSpin.Stop)
 			}
 		}
 		win.SetOnClosed(func() {

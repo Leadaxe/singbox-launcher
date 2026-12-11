@@ -28,6 +28,7 @@
 - **Windows 11 24H2:** subscription requests carry the real Windows version and device model again. Both are read from the registry; on 24H2, which ships without wmic, they used to go out as `unknown`.
 - **Detour from a folder.** The Detour server list (a standalone server, a folder member, folder and subscription settings) now has a collapsed branch per enabled folder after Nodes, for example "Work (2)", with that folder's enabled servers inside. The choice is stored as the folder and the server's name, follows the server when it is renamed or moved, and the field shows it as "Work / name". A folder choosing its own detour does not see its own branch. A server whose path would come back to the one being set up is shown grey with "leads back here" and cannot be picked; standalone servers get the same check. Subscriptions are not listed: their servers change with every update.
 - **Auto group window, Next check:** a scheduled check more than 30 s late reads "Overdue" with no time, instead of a made-up "in N min" (one more interval added) and then "Paused, group idle". A check that is running still reads "Checking…", a time ahead or up to 30 s late still reads "in N s" / "in N min".
+- **Auto group window, Next check:** while a check is running, a small spinner turns next to "Checking…"; it is gone once the check ends.
 
 ### Technical / Internal
 -
@@ -58,6 +59,7 @@
 - **Windows 11 24H2:** запросы подписок снова передают настоящую версию Windows и модель устройства. Обе читаются из реестра; на 24H2, где нет wmic, раньше уходило `unknown`.
 - **Detour из папки.** В списке Detour server (одиночный сервер, член папки, настройки папки и подписки) после Nodes теперь по свёрнутой ветке на каждую включённую папку, например «Work (2)», внутри — её включённые серверы. Выбор хранится как папка и имя сервера, идёт за сервером при переименовании и переносе, в поле показан как «Work / имя». Папка, выбирающая свой общий detour, своей ветки не видит. Сервер, через который путь вернётся к настраиваемому, серый с «leads back here» и не выбирается; одиночные серверы проверяются так же. Подписок в списке нет: их серверы меняются с каждым обновлением.
 - **Окно авто-группы, Next check:** плановая проверка, опоздавшая больше чем на 30 с, пишет «Просрочена» без срока, вместо выдуманного «in N min» (прибавка ещё одного интервала) и затем «Пауза: группа без трафика». Идущая проверка — по-прежнему «Checking…», срок впереди или опоздание до 30 с — «in N s» / «in N min».
+- **Окно авто-группы, Next check:** пока идёт проверка, рядом с «Checking…» крутится маленький индикатор; после проверки его нет.
 
 ### Техническое / Внутреннее
 -
