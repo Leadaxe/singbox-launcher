@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"sort"
+	"strings"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
@@ -16,8 +19,8 @@ import (
 // «сортировать список удаленных машин … в отдельном попапе», «ручной порядок
 // перетаскиванием»). Машины двигаются за ручку ⠿ — так же, как строки
 // Sources/Rules/DNS; порядок пишется в реестр сразу, и список панели за окном
-// перестраивается на каждом броске. [A–Z] сбрасывает ручной порядок к
-// алфавиту. Шапка с крестиком и Esc — как у окон выбора (treepick).
+// перестраивается на каждом броске. Без ручного порядка — порядок
+// добавления; [A–Z] — разовая расстановка по имени. Шапка с крестиком и Esc — как у окон выбора (treepick).
 func (p *machineListPanel) showMachineOrderWindow() {
 	if p.ac == nil || p.ac.UIService == nil || p.ac.UIService.MainWindow == nil {
 		return
@@ -61,7 +64,23 @@ func (p *machineListPanel) showMachineOrderWindow() {
 	}
 	rebuild()
 
-	az := widget.NewButton(locale.T("A–Z"), func() { save(nil) })
+	// [A–Z] — разовая расстановка по имени: дальше порядок ручной, и новая
+	// машина всё равно встаёт в конец.
+	az := widget.NewButton(locale.T("A–Z"), func() {
+		list, err := p.registry.List()
+		if err != nil {
+			dialog.ShowError(err, win)
+			return
+		}
+		sort.SliceStable(list, func(i, j int) bool {
+			return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name)
+		})
+		ids := make([]string, len(list))
+		for i, d := range list {
+			ids[i] = d.ID
+		}
+		save(ids)
+	})
 	az.Importance = widget.LowImportance
 	fynewidget.SetToolTipSafe(az, locale.T("Sort by name"))
 	content := container.NewBorder(

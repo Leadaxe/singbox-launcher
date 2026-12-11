@@ -77,8 +77,8 @@ type RemoteDaemon struct {
 	AddedAt string `json:"added_at,omitempty"`
 	// Order — место машины в списке, заданное вручную окном «Machine order»
 	// (решение владельца 12.12.2026): 1, 2, 3… Ноль — порядка нет: такие
-	// машины идут после упорядоченных, по имени. Пока никто не двигал,
-	// список — по алфавиту, как прежде.
+	// машины идут после упорядоченных в порядке добавления (AddedAt) —
+	// «не по алфавиту а по порядку добавления», новая машина всегда в конце.
 	Order int `json:"order,omitempty"`
 	// SSH — ssh-цель для команд обслуживания (user@host[:port], SPEC 161);
 	// пусто — DefaultSSHTarget(Addr).
@@ -277,7 +277,8 @@ func (r *RemoteRegistry) listLocked() ([]RemoteDaemon, error) {
 }
 
 // sortRemoteDaemons — ручной порядок (Order > 0) первым, остальные после него
-// по имени: новая машина встаёт в конец упорядоченного списка.
+// в порядке добавления (AddedAt, RFC3339 UTC сравнивается строкой; без даты —
+// самые старые), при равенстве — по имени. Новая машина встаёт в конец.
 func sortRemoteDaemons(list []RemoteDaemon) {
 	sort.SliceStable(list, func(i, j int) bool {
 		oi, oj := list[i].Order, list[j].Order
@@ -289,13 +290,16 @@ func sortRemoteDaemons(list []RemoteDaemon) {
 		case oi <= 0 && oj > 0:
 			return false
 		}
+		if ai, aj := list[i].AddedAt, list[j].AddedAt; ai != aj {
+			return ai < aj
+		}
 		return list[i].Name < list[j].Name
 	})
 }
 
 // SetOrder — ручной порядок по списку ID (окно «Machine order»). Машины,
-// которых нет в ids, теряют место и идут в конец по имени. Пустой ids —
-// сброс к алфавиту.
+// которых нет в ids, теряют место и идут в конец в порядке добавления.
+// Пустой ids — сброс к порядку добавления.
 func (r *RemoteRegistry) SetOrder(ids []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
