@@ -97,6 +97,7 @@ func (s *remoteServiceSource) Snapshot() serviceSnapshot {
 	snap.PassportLive = snap.Reachable && h.TLS != nil
 	snap.InterruptedApply = h.InterruptedApply
 	snap.CoreCloseTimeout = h.CoreCloseTimeout
+	snap.PathProblems = h.PathProblems
 	snap.CommandsState, snap.Commands = serviceCommandsFor(snap.Reachable, s.p.commands[s.id])
 	return snap
 }
@@ -287,7 +288,12 @@ func machineServiceVerdict(h services.RemoteHealth, live machineLiveness, connec
 	}
 	if core.CompareCoreVersion(h.Version, constants.RequiredCoreVersion) == core.CoreVersionOlder {
 		running, required := core.CoreVersionPairLabels(h.Version, constants.RequiredCoreVersion)
-		return serviceLevelCore, locale.Tf(serviceCoreOlderLineText, running, required), locale.T(serviceCoreOlderTip)
+		level, line, tip = serviceLevelCore, locale.Tf(serviceCoreOlderLineText, running, required), locale.T(serviceCoreOlderTip)
 	}
-	return serviceLevelOK, "", ""
+	// Выключенное демоном из-за папки (path_problems) — красная точка на ⚙,
+	// записи в подсказке; строка о старом ядре, если есть, остаётся.
+	if len(h.PathProblems) > 0 {
+		level, tip = serviceLevelPaths, strings.Join(servicePathProblemLines(h.PathProblems), "\n")
+	}
+	return level, line, tip
 }

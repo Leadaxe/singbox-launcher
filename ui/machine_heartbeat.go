@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"reflect"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -245,7 +246,8 @@ func healthChanged(a, b services.RemoteHealth) bool {
 	a.UptimeSeconds, b.UptimeSeconds = 0, 0
 	a.TLS, b.TLS = nil, nil
 	a.Service, b.Service = nil, nil
-	return a != b
+	// PathProblems — срез, `!=` по структуре со срезом не компилируется.
+	return !reflect.DeepEqual(a, b)
 }
 
 // storeCommands кладёт ответ GET /admin/commands в кэш машины (UI-поток):

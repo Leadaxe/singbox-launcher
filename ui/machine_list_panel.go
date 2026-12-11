@@ -1189,7 +1189,8 @@ func (p *machineListPanel) confirmDeployOldCore(d services.RemoteDaemon, version
 }
 
 // serviceButton — ⚙ строки машины: окно Service. level — точка в углу
-// (жёлтая — ядро старее требуемого, красная — демон не отвечает), tip —
+// (жёлтая — ядро старее требуемого, красная — демон не отвечает или
+// выключил функцию из-за папки), tip —
 // что чинить словами.
 func (p *machineListPanel) serviceButton(d services.RemoteDaemon, level serviceLevel, tip string) fyne.CanvasObject {
 	btn := ttwidget.NewButton("⚙", func() {
@@ -1201,7 +1202,7 @@ func (p *machineListPanel) serviceButton(d services.RemoteDaemon, level serviceL
 	}
 	btn.SetToolTip(tip)
 	switch level {
-	case serviceLevelDown:
+	case serviceLevelDown, serviceLevelPaths:
 		return withCornerDot(btn, theme.Color(theme.ColorNameError))
 	case serviceLevelCore:
 		return withCornerDot(btn, theme.Color(theme.ColorNameWarning))

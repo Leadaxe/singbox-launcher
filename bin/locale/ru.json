@@ -5033,6 +5033,18 @@
   "Install record": {
     "value": "Запись установки"
   },
+  "Core dir": {
+    "value": "Папка ядра"
+  },
+  "Resources": {
+    "value": "Ресурсы"
+  },
+  "Taildrop inbox": {
+    "value": "Входящие Taildrop"
+  },
+  "Turned off: %s — %s: %s": {
+    "value": "Выключено: %s — %s: %s"
+  },
   "Is it running?": {
     "value": "Запущен ли он?"
   },

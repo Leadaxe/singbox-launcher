@@ -497,6 +497,20 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 	if p.InstallRecord.Value != "" {
 		paths.Append(locale.T("Install record"), serviceRefPathValue(p.InstallRecord))
 	}
+	// Каталоги демона (lx.53+): строка — только когда демон их сообщил.
+	for _, d := range []struct {
+		name string
+		path core.ServicePath
+	}{
+		{locale.T("Core dir"), p.CoreDir},
+		{locale.T("Resources"), p.ResourcesDir},
+		{locale.T("Tailscale"), p.TailscaleDir},
+		{locale.T("Taildrop inbox"), p.TaildropDir},
+	} {
+		if d.path.Value != "" {
+			paths.Append(d.name, serviceRefPathValue(d.path))
+		}
+	}
 
 	tls := locale.T("not reported")
 	if p.TLS != nil {

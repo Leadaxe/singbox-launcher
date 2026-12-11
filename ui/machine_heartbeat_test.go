@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/lxdclient"
 )
 
 // Маркер — единственное, что сообщает о падении удалённой машины, и вся его
@@ -71,5 +74,39 @@ func TestMarkerFor(t *testing.T) {
 				t.Errorf("markerFor() = %v, ожидалось %v", got, c.want)
 			}
 		})
+	}
+}
+
+// Выключенное демоном из-за папки (path_problems) доходит до строки машины:
+// новая запись перерисовывает строку, ⚙ получает красную точку, а строка о
+// старом ядре при этом не теряется.
+func TestMachinePathProblemsReachRow(t *testing.T) {
+	prob := lxdclient.PathProblem{Key: "tailscale.dir", Path: "/var/lib/x", Problem: "not writable", Off: "Taildrop"}
+	base := services.RemoteHealth{CoreStatus: "started", Version: constants.RequiredCoreVersion}
+	withProb := base
+	withProb.PathProblems = []lxdclient.PathProblem{prob}
+
+	if !healthChanged(base, withProb) {
+		t.Fatal("появившаяся запись path_problems не перерисовывает строку")
+	}
+	same := base
+	same.PathProblems = []lxdclient.PathProblem{prob}
+	if healthChanged(withProb, same) {
+		t.Fatal("одинаковые path_problems перерисовывают строку каждый тик")
+	}
+
+	if level, _, _ := machineServiceVerdict(base, machineLiveness{}, true); level != serviceLevelOK {
+		t.Fatalf("без проблем: level %v", level)
+	}
+	level, _, tip := machineServiceVerdict(withProb, machineLiveness{}, true)
+	if level != serviceLevelPaths || !strings.Contains(tip, "/var/lib/x") || !strings.Contains(tip, "Taildrop") {
+		t.Fatalf("с проблемой: level %v tip %q", level, tip)
+	}
+
+	old := withProb
+	old.Version = "1.14.7-lx.40"
+	level, line, _ := machineServiceVerdict(old, machineLiveness{}, true)
+	if level != serviceLevelPaths || line == "" {
+		t.Fatalf("старое ядро + проблема: level %v, строка о ядре %q", level, line)
 	}
 }

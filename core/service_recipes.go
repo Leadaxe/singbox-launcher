@@ -133,6 +133,13 @@ type ServicePaths struct {
 	// ядра службы и сайдкар установки.
 	ServiceBinary ServicePath
 	InstallRecord ServicePath
+	// Каталоги демона из паспорта (ядро lx.53+): рабочий каталог ядра,
+	// ресурсы, зона Tailscale, входящие Taildrop. Дефолтов нет: пусто —
+	// демон не сообщил, строки справки нет.
+	CoreDir      ServicePath
+	ResourcesDir ServicePath
+	TailscaleDir ServicePath
+	TaildropDir  ServicePath
 }
 
 // Платформенные пути службы по умолчанию (гайд форка lxd-daemon §7, §7a, §8).
@@ -185,6 +192,8 @@ func DefaultServicePaths(p ServicePlatform) ServicePaths {
 type ServicePassport struct {
 	Version, StateDir, Executable, LogPath, Listen string
 	TLS                                            *bool
+	// Каталоги демона (lx.53+), см. ServicePaths.
+	CoreDir, ResourcesDir, TailscaleDir, TaildropDir string
 }
 
 // RemoteServicePassport — паспорт машины из её записи в реестре: кэш
@@ -193,6 +202,7 @@ func RemoteServicePassport(d services.RemoteDaemon) ServicePassport {
 	out := ServicePassport{StateDir: d.StateDir}
 	if p := d.Passport; p != nil {
 		out.Version, out.Executable, out.LogPath, out.Listen, out.TLS = p.Version, p.Executable, p.LogPath, p.Listen, p.TLS
+		out.CoreDir, out.ResourcesDir, out.TailscaleDir, out.TaildropDir = p.CoreDir, p.ResourcesDir, p.TailscaleDir, p.TaildropDir
 	}
 	return out
 }
@@ -210,6 +220,10 @@ func MergeServicePaths(reported ServicePassport, def ServicePaths) ServicePaths 
 	pick(&out.StateDir, reported.StateDir)
 	pick(&out.LogPath, reported.LogPath)
 	pick(&out.Listen, reported.Listen)
+	pick(&out.CoreDir, reported.CoreDir)
+	pick(&out.ResourcesDir, reported.ResourcesDir)
+	pick(&out.TailscaleDir, reported.TailscaleDir)
+	pick(&out.TaildropDir, reported.TaildropDir)
 	if reported.TLS != nil {
 		out.TLS = reported.TLS
 	}

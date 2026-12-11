@@ -329,6 +329,9 @@ func (v *serviceView) renderHeader() {
 	if s.InterruptedApply {
 		objs = append(objs, serviceNoteLabel(interruptedApplyText(s.CoreCloseTimeout), widget.WarningImportance))
 	}
+	for _, line := range servicePathProblemLines(s.PathProblems) {
+		objs = append(objs, serviceNoteLabel(line, widget.WarningImportance))
+	}
 	if s.ServiceNote != "" {
 		importance := widget.WarningImportance
 		if s.ServiceNoteDanger {
@@ -565,4 +568,15 @@ func interruptedApplyTip(t *lxdclient.CoreCloseTimeout) string {
 		return locale.T("The last deploy did not start: the core rolled back to the last-good config. Details under ⓘ.")
 	}
 	return locale.Tf("The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details under ⓘ.", t.WaitedSeconds, t.Operation)
+}
+
+// servicePathProblemLines — строки шапки окна Service о выключенном демоном
+// (path_problems): «Turned off: <что выключено> — <папка>: <что не так>»,
+// тексты демона как есть.
+func servicePathProblemLines(problems []lxdclient.PathProblem) []string {
+	out := make([]string, 0, len(problems))
+	for _, p := range problems {
+		out = append(out, locale.Tf("Turned off: %s — %s: %s", p.Off, p.Path, p.Problem))
+	}
+	return out
 }

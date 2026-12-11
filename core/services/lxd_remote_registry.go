@@ -165,6 +165,12 @@ type RemotePassport struct {
 	// Packed — работающий бинарь сжат UPX (lx.21+): Download core берёт
 	// .upx.tar.gz-копию релиза.
 	Packed bool `json:"packed,omitempty"`
+	// Каталоги демона (lx.53+): рабочий каталог ядра, ресурсы, зона
+	// Tailscale, входящие Taildrop. У ядер старше пусто.
+	CoreDir      string `json:"core_dir,omitempty"`
+	ResourcesDir string `json:"resources_dir,omitempty"`
+	TailscaleDir string `json:"tailscale_dir,omitempty"`
+	TaildropDir  string `json:"taildrop_dir,omitempty"`
 	// SeenAt — когда демон сообщил паспорт (RFC3339).
 	SeenAt string `json:"seen_at,omitempty"`
 }
@@ -180,6 +186,9 @@ func samePassportFields(a, b RemotePassport) bool {
 		return false
 	}
 	if a.GOOS != b.GOOS || a.GOARCH != b.GOARCH || a.Platform != b.Platform || a.InitSystem != b.InitSystem || a.Packed != b.Packed {
+		return false
+	}
+	if a.CoreDir != b.CoreDir || a.ResourcesDir != b.ResourcesDir || a.TailscaleDir != b.TailscaleDir || a.TaildropDir != b.TaildropDir {
 		return false
 	}
 	return sameBoolPtr(a.TLS, b.TLS) && sameBoolPtr(a.Service, b.Service)
@@ -1111,6 +1120,9 @@ type RemoteHealth struct {
 	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
 	// не закрылось в срок (ядро lx.53+); nil — не было.
 	CoreCloseTimeout *lxdclient.CoreCloseTimeout
+	// PathProblems — что демон выключил из-за непригодной папки (lx.53+,
+	// /admin/info.path_problems); пусто — ничего или паспорт не получен.
+	PathProblems []lxdclient.PathProblem
 	// Executable / LogPath / Listen / TLS / UptimeSeconds — остальной
 	// паспорт (/admin/info) для окна Service (SPEC 161). TLS nil — паспорт
 	// не получен. UptimeSeconds меняется каждый тик — сравнивать здоровье
@@ -1201,12 +1213,14 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		// и не зависит от того, доступна ли машина в этот момент; окно
 		// Service — пути для рецептов, когда демон лёг.
 		logDaemonPathProblems("remote "+id, info.PathProblems)
+		out.PathProblems = info.PathProblems
 		if err := r.SetStateDir(id, info.StateDir, info.ResourcesDir); err != nil {
 			debuglog.WarnLog("remote registry: cache state_dir for %q: %v", id, err)
 		}
 		passport := RemotePassport{Version: info.Version, Executable: info.Executable, LogPath: info.LogPath, Listen: info.Listen, TLS: &tls,
 			GOOS: info.GOOS, GOARCH: info.GOARCH, Platform: info.Platform, InitSystem: info.InitSystem, Service: out.Service,
-			Packed: info.Packed}
+			Packed: info.Packed, CoreDir: info.CoreDir, ResourcesDir: info.ResourcesDir,
+			TailscaleDir: info.TailscaleDir, TaildropDir: info.TaildropDir}
 		if err := r.SetPassport(id, passport); err != nil {
 			debuglog.WarnLog("remote registry: cache passport for %q: %v", id, err)
 		}
