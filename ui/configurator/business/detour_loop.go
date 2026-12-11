@@ -1,0 +1,176 @@
+// File detour_loop.go — «путь вернётся сюда» для целей detour: узлы корня и
+// узлы папок (решение владельца 11.12.2026, паритет с L×Box §239).
+//
+// Цель помечается Loop, если от неё переходы, которые реально получит сборка,
+// приходят в узел, который получит выбираемую ссылку. Следующий хоп узла —
+// как у сборки (core/config/canonical_emit.go:applyCanonicalDetourLink):
+// личный detour узла, а без него — общий detour папки, и общий только у
+// server-узла; у цепочки — её позиции. Группы свёртки и Направления здесь
+// не раскрываются: кольцо через них ловит linkGraphReaches (SPEC 182) и
+// сборка.
+package business
+
+import (
+	"strings"
+
+	corestate "singbox-launcher/core/state"
+	wizardmodels "singbox-launcher/ui/configurator/models"
+)
+
+// detourGraph — индекс модели для поиска колец: строится один раз на
+// список целей (папки бывают на сотни узлов).
+type detourGraph struct {
+	model     *wizardmodels.WizardModel
+	rootOwner map[string]int // корневое имя → индекс источника
+	byID      map[string]int // ULID источника → индекс
+}
+
+func newDetourGraph(model *wizardmodels.WizardModel) *detourGraph {
+	g := &detourGraph{model: model, rootOwner: map[string]int{}, byID: map[string]int{}}
+	if model == nil {
+		return g
+	}
+	for i := range model.Sources {
+		s := &model.Sources[i]
+		if s.ID != "" {
+			g.byID[s.ID] = i
+		}
+		if !s.Enabled {
+			continue
+		}
+		switch s.Kind {
+		case corestate.SourceKindServer, corestate.SourceKindChain, corestate.SourceKindAuto:
+			if tag := strings.TrimSpace(s.NodeTagOrLabel()); tag != "" {
+				if _, dup := g.rootOwner[tag]; !dup {
+					g.rootOwner[tag] = i
+				}
+			}
+		}
+	}
+	// Свёртка главнее тёзки-узла (узел на сборке получает суффикс).
+	for i := range model.Sources {
+		s := &model.Sources[i]
+		if !s.Enabled || s.Replace == nil {
+			continue
+		}
+		if tag := strings.TrimSpace(s.Replace.Tag); tag != "" {
+			g.rootOwner[tag] = i
+			if s.Replace.Mode == corestate.FolderReplaceBoth {
+				g.rootOwner[tag+"-auto"] = i
+			}
+		}
+	}
+	return g
+}
+
+// detourEntity — источник idx целиком (raw == "") или узел raw в нём.
+type detourEntity struct {
+	idx int
+	raw string
+}
+
+func (g *detourGraph) resolve(link *corestate.NodeLink) (detourEntity, bool) {
+	if link == nil || strings.TrimSpace(link.Tag) == "" {
+		return detourEntity{}, false
+	}
+	if link.FolderID != "" {
+		idx, ok := g.byID[link.FolderID]
+		if !ok || !g.model.Sources[idx].Enabled {
+			return detourEntity{}, false
+		}
+		return detourEntity{idx: idx, raw: link.Tag}, true
+	}
+	idx, ok := g.rootOwner[strings.TrimSpace(link.Tag)]
+	if !ok {
+		return detourEntity{}, false
+	}
+	return detourEntity{idx: idx}, true
+}
+
+func (g *detourGraph) node(idx int, raw string) *corestate.Node {
+	s := &g.model.Sources[idx]
+	for i := range s.Nodes {
+		if s.Nodes[i].Tag == raw {
+			return &s.Nodes[i]
+		}
+	}
+	return nil
+}
+
+// reachesHolder — получит ли сущность e ссылку, которую выбирает носитель h.
+func (g *detourGraph) reachesHolder(h LinkHolder, e detourEntity) bool {
+	s := &g.model.Sources[e.idx]
+	switch {
+	case h.SourceID != "":
+		if s.ID != h.SourceID {
+			return false
+		}
+		if e.raw == "" || (s.Kind != corestate.SourceKindFolder && s.Kind != corestate.SourceKindSubscription) {
+			return true
+		}
+		// Общий detour папки достаётся только server-узлу без личного.
+		n := g.node(e.idx, e.raw)
+		return n != nil && n.Detour == nil && n.Kind == corestate.SourceKindServer
+	case h.FolderID != "":
+		return s.ID == h.FolderID && (e.raw == "" || e.raw == h.RawTag)
+	case h.RawTag != "":
+		return e.raw == "" && strings.TrimSpace(s.NodeTagOrLabel()) == h.RawTag
+	}
+	return false
+}
+
+// next — ссылки, по которым сборка пойдёт дальше от сущности e.
+func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
+	s := &g.model.Sources[e.idx]
+	var out []*corestate.NodeLink
+	addNode := func(n *corestate.Node) {
+		for i := range n.Hops {
+			out = append(out, &n.Hops[i])
+		}
+		switch {
+		case n.Detour != nil:
+			out = append(out, n.Detour)
+		case n.Kind == corestate.SourceKindServer && s.Kind != corestate.SourceKindServer:
+			out = append(out, s.Detour)
+		}
+	}
+	if e.raw != "" {
+		if n := g.node(e.idx, e.raw); n != nil && n.Enabled {
+			addNode(n)
+		}
+		return out
+	}
+	out = append(out, s.Detour)
+	for i := range s.Hops {
+		out = append(out, &s.Hops[i])
+	}
+	for i := range s.Nodes {
+		if s.Nodes[i].Enabled {
+			addNode(&s.Nodes[i])
+		}
+	}
+	return out
+}
+
+// leadsBack — вернётся ли путь от цели target к носителю h.
+func (g *detourGraph) leadsBack(h LinkHolder, target *corestate.NodeLink) bool {
+	if g.model == nil || (h.SourceID == "" && h.FolderID == "" && h.RawTag == "") {
+		return false
+	}
+	seen := map[detourEntity]bool{}
+	stack := []*corestate.NodeLink{target}
+	for len(stack) > 0 {
+		link := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		e, ok := g.resolve(link)
+		if !ok || seen[e] {
+			continue
+		}
+		seen[e] = true
+		if g.reachesHolder(h, e) {
+			return true
+		}
+		stack = append(stack, g.next(e)...)
+	}
+	return false
+}

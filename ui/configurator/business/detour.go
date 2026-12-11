@@ -59,6 +59,10 @@ type DetourChoice struct {
 	// Detail — вид цели справа от имени («VLESS», «Tailscale», «auto · 3»);
 	// в закрытом поле — «имя · вид» (SPEC 205). Пусто — без колонки.
 	Detail string
+	// Branch / BranchTitle — у узла папки (DetourKindFolder): ULID папки,
+	// своя ветка на папку, и её заголовок (имя папки). В закрытом поле узел
+	// папки показывается Label — «папка / тег».
+	Branch, BranchTitle string
 }
 
 // DetourKind — ветка дерева, в которой стоит опция.
@@ -79,6 +83,9 @@ const (
 	// DetourKindSystem — системные цели правила (direct-out, block-out,
 	// reject, drop): своя несворачиваемая ветка.
 	DetourKindSystem
+	// DetourKindFolder — узел папки: по ветке на папку (DetourChoice.Branch)
+	// после корневых узлов (решение владельца 11.12.2026).
+	DetourKindFolder
 )
 
 // detourNodeMarker prefixes single-node option keys so a node labelled like a
@@ -217,6 +224,8 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 
 	cur := holder.cur
 	selectedDisplay := ""
+	graph := newDetourGraph(model)
+	linkHolder := LinkHolder{SourceID: holder.selfID, FolderID: holder.selfFolderID, RawTag: holder.selfRawTag}
 
 	// Верхние узлы-серверы: они тоже законные цели (SPEC 112-A) — их тег
 	// корневой, уникализация ему не нужна.
@@ -257,10 +266,56 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 			}
 			display := uniqueNodeDisplay(choices, label)
 			options = append(options, display)
-			choices[display] = DetourChoice{Link: &corestate.NodeLink{Tag: nodeTag}, Label: label,
-				Kind: DetourKindNode, Display: strings.TrimPrefix(display, detourNodeMarker)}
+			link := &corestate.NodeLink{Tag: nodeTag}
+			choices[display] = DetourChoice{Link: link, Label: label,
+				Kind: DetourKindNode, Display: strings.TrimPrefix(display, detourNodeMarker),
+				Loop: graph.leadsBack(linkHolder, link)}
 			if selectedDisplay == "" && cur != nil && cur.FolderID == "" && cur.Tag == nodeTag {
 				selectedDisplay = display
+			}
+		}
+
+		// Узлы папок — по ветке на включённую папку (решение владельца
+		// 11.12.2026: «detour выбрать как стендэлон так и из папки»).
+		// Ссылка — пара «id папки + сырой тег», сборка её разрешает у любого
+		// носителя (NODE_LINK.md §5.1 № 1). Подписки не предлагаются: их
+		// состав меняется с каждым обновлением. Папке, которая выбирает
+		// общий detour, своя ветка не показывается: её узлы без личного
+		// detour получили бы ссылку на самих себя.
+		for i := range model.Sources {
+			f := &model.Sources[i]
+			if f.Kind != wizardmodels.SourceKindFolder || !f.Enabled || f.ID == "" {
+				continue
+			}
+			if holder.selfID != "" && f.ID == holder.selfID {
+				continue
+			}
+			name := strings.TrimSpace(f.Name)
+			if name == "" {
+				name = strings.TrimSpace(f.Label)
+			}
+			if name == "" {
+				name = f.ID
+			}
+			for j := range f.Nodes {
+				n := &f.Nodes[j]
+				tag := strings.TrimSpace(n.Tag)
+				if !n.Enabled || n.Kind != wizardmodels.SourceKindServer || tag == "" {
+					continue
+				}
+				if holder.selfFolderID == f.ID && holder.selfRawTag == tag {
+					continue // через себя цепочку не строят
+				}
+				label := name + " / " + tag
+				display := uniqueNodeDisplay(choices, label)
+				options = append(options, display)
+				link := &corestate.NodeLink{FolderID: f.ID, Tag: tag}
+				choices[display] = DetourChoice{Link: link, Label: label, Kind: DetourKindFolder,
+					Display: tag, Branch: f.ID, BranchTitle: name,
+					Loop: graph.leadsBack(linkHolder, link)}
+				if selectedDisplay == "" && cur != nil && cur.FolderID == f.ID && cur.Tag == tag {
+					selectedDisplay = display
+				}
 			}
 		}
 	}

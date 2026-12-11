@@ -108,9 +108,19 @@ func (p *Picker) Disabled() bool { return p.btn.Disabled() }
 
 // detourTreeRow — строка попапа: ветка или опция (лист).
 type treeRow struct {
-	branch wizardbusiness.DetourKind // ≠ DetourKindNone — строка-ветка
-	opt    string                    // ключ опции у листа
+	branch string // ≠ "" — строка-ветка (её ключ, branchKey)
+	opt    string // ключ опции у листа
 }
+
+// branchKey — ключ ветки: вид цели, а у узла папки — своя ветка на папку.
+func branchKey(c wizardbusiness.DetourChoice) string {
+	if c.Kind == wizardbusiness.DetourKindFolder {
+		return "folder:" + c.Branch
+	}
+	return kindKey(c.Kind)
+}
+
+func kindKey(k wizardbusiness.DetourKind) string { return "kind:" + strconv.Itoa(int(k)) }
 
 const (
 	// MaxRows — сколько строк попап показывает без прокрутки.
@@ -173,23 +183,38 @@ func (p *Picker) display(opt string) string {
 	if !ok || c.Display == "" {
 		return opt
 	}
-	if c.Missing {
-		return c.Display + " ⚠ " + locale.T("(missing)")
+	// Узел папки в закрытом поле — «папка / тег»: тег один не говорит,
+	// из какой он папки.
+	base := c.Display
+	if c.Kind == wizardbusiness.DetourKindFolder && c.Label != "" {
+		base = c.Label
 	}
-	if c.Loop {
-		return c.Display + " ⚠ " + locale.T("leads back here")
-	}
-	if c.Detail != "" {
-		return c.Display + " · " + c.Detail
-	}
-	return c.Display
+	return p.decorate(c, base)
 }
 
-// rowText — подпись строки в попапе: вид цели стоит отдельной колонкой.
+// decorate — пометки к подписи: пропавшая цель, кольцо, вид цели.
+func (p *Picker) decorate(c wizardbusiness.DetourChoice, base string) string {
+	if c.Missing {
+		return base + " ⚠ " + locale.T("(missing)")
+	}
+	if c.Loop {
+		return base + " ⚠ " + locale.T("leads back here")
+	}
+	if c.Detail != "" {
+		return base + " · " + c.Detail
+	}
+	return base
+}
+
+// rowText — подпись строки в попапе: вид цели стоит отдельной колонкой, узел
+// папки — без имени папки (оно в заголовке ветки).
 func (p *Picker) rowText(opt string) string {
 	c, ok := p.choices[opt]
-	if !ok || c.Display == "" || c.Detail == "" || c.Missing || c.Loop {
+	if !ok || c.Display == "" {
 		return p.display(opt)
+	}
+	if c.Detail == "" || c.Missing || c.Loop {
+		return p.decorate(c, c.Display)
 	}
 	return c.Display
 }
@@ -208,10 +233,30 @@ func (p *Picker) show() {
 	if cnv == nil {
 		return
 	}
-	branches := []wizardbusiness.DetourKind{wizardbusiness.DetourKindSystem,
+	// Ветки по порядку: виды целей, а после корневых узлов — по ветке на
+	// папку в порядке опций (решение владельца 11.12.2026).
+	var branches []string
+	for _, k := range []wizardbusiness.DetourKind{wizardbusiness.DetourKindSystem,
 		wizardbusiness.DetourKindDirection, wizardbusiness.DetourKindReplaceGroup,
-		wizardbusiness.DetourKindNode, wizardbusiness.DetourKindServer}
-	children := map[wizardbusiness.DetourKind][]string{}
+		wizardbusiness.DetourKindNode} {
+		branches = append(branches, kindKey(k))
+	}
+	folderTitle := map[string]string{}
+	for _, opt := range p.options {
+		c := p.choices[opt]
+		if c.Kind != wizardbusiness.DetourKindFolder {
+			continue
+		}
+		key := branchKey(c)
+		if _, seen := folderTitle[key]; !seen {
+			folderTitle[key] = c.BranchTitle
+			branches = append(branches, key)
+		}
+	}
+	branches = append(branches, kindKey(wizardbusiness.DetourKindServer))
+	children := map[string][]string{}
+	sysKey := kindKey(wizardbusiness.DetourKindSystem)
+	dirKey := kindKey(wizardbusiness.DetourKindDirection)
 	// Опции без ветки — листья верхнего уровня в порядке опций: «без
 	// detour», а у цели правила — direct/reject/drop, Направления, пресеты.
 	//
@@ -233,17 +278,17 @@ func (p *Picker) show() {
 		c := p.choices[opt]
 		switch {
 		case c.Kind != wizardbusiness.DetourKindNone:
-			children[c.Kind] = append(children[c.Kind], opt)
+			children[branchKey(c)] = append(children[branchKey(c)], opt)
 		case grouped && c.System:
-			children[wizardbusiness.DetourKindSystem] = append(children[wizardbusiness.DetourKindSystem], opt)
+			children[sysKey] = append(children[sysKey], opt)
 		case grouped:
-			children[wizardbusiness.DetourKindDirection] = append(children[wizardbusiness.DetourKindDirection], opt)
+			children[dirKey] = append(children[dirKey], opt)
 		default:
 			top = append(top, opt)
 		}
 	}
 	// В двухуровневом списке системные — по фиксированному порядку.
-	if sys := children[wizardbusiness.DetourKindSystem]; len(sys) > 1 {
+	if sys := children[sysKey]; len(sys) > 1 {
 		ordered := make([]string, 0, len(sys))
 		for _, t := range wizardbusiness.RuleTargetSystemTags {
 			for _, o := range sys {
@@ -257,14 +302,17 @@ func (p *Picker) show() {
 				ordered = append(ordered, o)
 			}
 		}
-		children[wizardbusiness.DetourKindSystem] = ordered
+		children[sysKey] = ordered
 	}
-	fixed := map[wizardbusiness.DetourKind]bool{}
+	fixed := map[string]bool{}
 	if grouped {
-		fixed[wizardbusiness.DetourKindSystem] = true
-		fixed[wizardbusiness.DetourKindDirection] = true
+		fixed[sysKey] = true
+		fixed[dirKey] = true
 	}
-	open := map[wizardbusiness.DetourKind]bool{p.choices[p.selected].Kind: true}
+	open := map[string]bool{}
+	if c, ok := p.choices[p.selected]; ok {
+		open[branchKey(c)] = true
+	}
 	for k := range fixed {
 		open[k] = true
 	}
@@ -293,17 +341,20 @@ func (p *Picker) show() {
 	}
 	rebuild()
 
-	branchTitle := func(b wizardbusiness.DetourKind) string {
+	branchTitle := func(b string) string {
 		title := locale.T("Directions")
 		switch b {
-		case wizardbusiness.DetourKindNode:
+		case kindKey(wizardbusiness.DetourKindNode):
 			title = locale.T("Nodes")
-		case wizardbusiness.DetourKindReplaceGroup:
+		case kindKey(wizardbusiness.DetourKindReplaceGroup):
 			title = locale.T("Replace groups")
-		case wizardbusiness.DetourKindServer:
+		case kindKey(wizardbusiness.DetourKindServer):
 			title = locale.T("Servers")
-		case wizardbusiness.DetourKindSystem:
+		case sysKey:
 			title = locale.T("System")
+		}
+		if t, ok := folderTitle[b]; ok {
+			title = t
 		}
 		if fixed[b] {
 			return title
@@ -338,7 +389,7 @@ func (p *Picker) show() {
 			detail.Hide()
 			indent := left.Objects[0]
 			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
-			if row.branch != wizardbusiness.DetourKindNone {
+			if row.branch != "" {
 				indent.Hide()
 				switch {
 				case fixed[row.branch]:
@@ -406,7 +457,7 @@ func (p *Picker) show() {
 			return
 		}
 		row := rows[id]
-		if row.branch != wizardbusiness.DetourKindNone {
+		if row.branch != "" {
 			if fixed[row.branch] {
 				return
 			}
@@ -433,7 +484,7 @@ func (p *Picker) show() {
 	resize()
 	p.popup.ShowAtPosition(pos)
 	for i, row := range rows {
-		if row.branch == wizardbusiness.DetourKindNone && row.opt == p.selected {
+		if row.branch == "" && row.opt == p.selected {
 			list.ScrollTo(i)
 			break
 		}

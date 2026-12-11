@@ -1052,7 +1052,22 @@ func showSourceEditWindowAt(
 	}
 	detourSelect.OnChanged = detourOnChanged
 	refreshDetourOptions := func() {
-		opts, sel, choices := wizardbusiness.DetourOptionsWithNodes(presenter.Model(), srcRef(), detourNone)
+		// Узел контейнера — свой носитель (адрес «папка + тег»): по нему
+		// пикер исключает сам узел и ищет кольца (у scratch узла ID нет).
+		var (
+			opts    []string
+			sel     string
+			choices map[string]wizardbusiness.DetourChoice
+		)
+		if editingNode {
+			var node *wizardmodels.Node
+			if p := srcRef(); p != nil {
+				node = &p.Node
+			}
+			opts, sel, choices = wizardbusiness.DetourOptionsForNode(presenter.Model(), node, containerIDAtOpen, nodeTagAtOpen, detourNone)
+		} else {
+			opts, sel, choices = wizardbusiness.DetourOptionsWithNodes(presenter.Model(), srcRef(), detourNone)
+		}
 		detourChoices = choices
 		detourSelect.SetOptions(opts, sel, choices) // onChanged не зовётся
 	}
