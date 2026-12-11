@@ -14,25 +14,25 @@ License status: VALID
 
 Current connection
 Location
-Location ID: Z2JfbG9uZG9u
-Country: Великобритания
-City: Лондон
-Premium only: false
-Ping bonus: -40
-Domain name: asset-7.example.com
+Location ID: —
+Country: —
+City: —
+Premium only: —
+Ping bonus: —
+Domain name: —
 Connected IPv4: —
 Connected IPv6: —
-Available relay address: 
+Available relay address: —
 Active relay address: null
-Remote identifier: dtpt-gb-lhr-04-xxxxxxxx.adguard.io
+Remote identifier: —
 
-Protocol: HTTP/2
-Last connection at: 11.12.2026 20:53:57
-Data received: 300 кБ
-Date sent: 46,08 кБ
-Estimate RTT: 114,987 ms
-Estimate packet loss: 0,00%
-Kex group: X25519MLKEM768
+Protocol: —
+Last connection at: 11.12.2026 21:15:04
+Data received: 383 кБ
+Date sent: 23,29 кБ
+Estimate RTT: —
+Estimate packet loss: —
+Kex group: —
 
 General info
 Username: someone＠example.com
