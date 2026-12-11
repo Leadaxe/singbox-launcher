@@ -7193,8 +7193,8 @@
   "Checking… · urgent switch": {
     "value": "Проверка… · срочное переключение"
   },
-  "Paused, group idle": {
-    "value": "Пауза: группа без трафика"
+  "Overdue": {
+    "value": "Просрочена"
   },
   "1 penalty": {
     "value": "1 штраф"

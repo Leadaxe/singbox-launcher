@@ -20,9 +20,8 @@ import (
 // groupCheckPollEvery — раз во сколько секунд окно спрашивает GetGroup.
 const groupCheckPollEvery = 2
 
-// groupCheckOverdueSeconds — срок, после которого просроченная проверка
-// читается как простой группы: ядро останавливает таймер группы без трафика
-// (idle_timeout), признака этого в статусе нет.
+// groupCheckOverdueSeconds — опоздание плановой проверки, после которого
+// «Next check» пишет «Overdue» вместо «in 0 s».
 const groupCheckOverdueSeconds = 30
 
 // badNodePenalties — с какого числа штрафов узел плохой (SPEC 168 §2).
@@ -74,8 +73,11 @@ func lastCheckText(now int64, g *daemonpb.Group) string {
 
 // nextCheckText — "" (строку не показывать), пока проверки не было и она не
 // идёт; «Checking…» с пометкой forced / urgent switch во время проверки;
-// «in N s» / «in N min»; «Paused, group idle», если срок прошёл больше
-// groupCheckOverdueSeconds назад.
+// «in N s» / «in N min»; срок прошёл не больше groupCheckOverdueSeconds
+// назад — «in 0 s»; дальше — «Overdue» без срока: когда придёт проверка,
+// лаунчер не знает (простой группы без трафика, тик, пропущенный после
+// срочной проверки, группа вне пути) — решение владельца 11.12.2026,
+// паритет с L×Box.
 func nextCheckText(now int64, g *daemonpb.Group) string {
 	if g.GetCheckRunning() {
 		switch {
@@ -93,13 +95,7 @@ func nextCheckText(now int64, g *daemonpb.Group) string {
 	}
 	left := last + g.GetIntervalSeconds() - now
 	if left < -groupCheckOverdueSeconds {
-		// Тик, пришедший слишком скоро после прошлой проверки (срочное
-		// переключение между тиками), ядро пропускает: следующая проверка — на
-		// интервал позже. Один пропуск — ещё не простой группы.
-		left += g.GetIntervalSeconds()
-		if left < -groupCheckOverdueSeconds {
-			return locale.T("Paused, group idle")
-		}
+		return locale.T("Overdue")
 	}
 	if left < 0 {
 		left = 0
