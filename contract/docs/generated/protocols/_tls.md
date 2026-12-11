@@ -216,4 +216,9 @@ These are repeated on the page of every scheme that carries a TLS block, togethe
   - If invalid: removed → [`reality_key_share_invalid`](../warnings.md#reality_key_share_invalid)
   - Meaningless without: `tls.reality.public_key`
   - Only written when: core ≥ `1.14.1-lx.4`, lx fork only
+- <a id="body-reality-client-version"></a>**`reality.client_version`** — Client version the REALITY ClientHello presents to the server (A.B.C, each 0–255).
+  - Type: string, must match `^(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$`, normalized: `trim`
+  - If invalid: removed → [`reality_client_version_invalid`](../warnings.md#reality_client_version_invalid)
+  - Meaningless without: `tls.reality.public_key`
+  - Only written when: core ≥ `1.14.8-lx.54`, lx fork only
 

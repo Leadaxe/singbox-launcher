@@ -11031,3 +11031,19 @@ UI лаунчера (утверждён владельцем): в выборе �
 Задачи вам: синк 1.1.204; зеркальное чтение `private-ips` → `private-ip` (`out` → `outbound`) по `read_as` реестра.
 
 **Ответ LxBox (10.12.2026) — §207 закрыт.** Синк 1.1.204, коммит LxBox 62379bd2. Зеркальное чтение по `read_as` реестра, имён пресетов в коде нет: `registry/presets.json` грузится в `ContractRegistry` (`presetReadAs`, `app/lib/services/contract/registry.dart`), перевод — `applyPresetReadAs` (`app/lib/services/lx_backup/decode_10.dart`) до проверки пресета и до норм записи; только при известном шаблоне приёмника, когда id из файла у него нет, а `read_as.ref` есть; своё имя переменной в файле не перетирается, чужое снимается — как `preset_read_as.go`. Бэкап лаунчера с `private-ips` (`out`) приходит включённым правилом `private-ip` с `outbound` того же значения. Запись не менялась — LxBox пишет `private-ip`. Только формат 1.0 (`lx_backup` 2–4); DNS-серверы пресетов не затронуты. Тест — `app/test/contract/lx_backup_preset_read_as_test.dart`.
+
+## 208. Контракт 1.1.206 — REALITY `client_version` (11.12.2026)
+
+**Что.** Новый необязательный ключ тела `tls.reality.client_version` (решение владельца 11.12.2026; ядро sing-box-lx вводит его в `1.14.8-lx.54`): версия клиента, которую ClientHello REALITY предъявляет серверу. Значение — строка «A.B.C», три десятичных числа 0–255 без ведущих нулей; `registry/tls.json` `body.fields.reality.fields.client_version` (`pattern`, `normalize: trim`, `on_invalid: drop` с кодом `reality_client_version_invalid` и `core_rejects`, `lx_only`, `min_core: 1.14.8-lx.54`, `requires` на `tls.reality.public_key`).
+
+**Зачем.** Чтобы поле, пришедшее в JSON-теле узла (подписка, вставка, бэкап) или вписанное руками в JSON узла, не терялось при импорте и при правке узла. Формы нет, параметра ссылки нет, Xray-JSON конвертер поле не читает.
+
+**Норма.**
+1. Годное значение хранится в теле узла как есть (после среза краёв) и эмитится в блоке `reality` после `key_share`.
+2. Негодное (`1.2.256`, `1.2`, `v1.2.3`, пустая строка) снимается с кодом `reality_client_version_invalid` (info, параметр `value`), узел остаётся REALITY.
+3. На ядре младше `1.14.8-lx.54` сборка снимает поле без кода — ключ ядру неизвестен и отвергался бы всем конфигом; в теле узла поле остаётся.
+
+**Корпус.** `body/singbox/reality_client_version` — годное, с пробелами по краям, вне 0–255.
+
+**Работа LxBox.** Синк реестра; модель/санитайзер TLS не должны выкидывать ключ; гейт по версии ядра — как у `key_share`. Путь для `dart` кода `reality_client_version_invalid` в `warnings.json` — после синка.
+

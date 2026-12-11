@@ -84,6 +84,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`protocol_extension_unsupported`](#protocol_extension_unsupported) · `error` — Protocol {scheme} is not supported in this app
 - [`protocol_unsupported`](#protocol_unsupported) · `error` — Protocol {scheme} is not supported
 - [`provider_banner_link`](#provider_banner_link) · `info` — Subscription: provider notice instead of a server
+- [`reality_client_version_invalid`](#reality_client_version_invalid) · `info` — REALITY: client_version removed
 - [`reality_fp_not_chrome`](#reality_fp_not_chrome) · `info` — REALITY: fingerprint {value} may not connect
 - [`reality_fp_random_pinned`](#reality_fp_random_pinned) · `info` — REALITY: fingerprint random pinned to chrome
 - [`reality_key_share_invalid`](#reality_key_share_invalid) · `info` — REALITY: key_share removed
@@ -923,6 +924,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`tls`](protocols/_tls.md)
   - [`client_certificate`](protocols/_tls.md#body-client-certificate) — set without `tls.client_key` → removed
   - [`client_key`](protocols/_tls.md#body-client-key) — set without `tls.client_certificate` → removed
+  - [`reality.client_version`](protocols/_tls.md#body-reality-client-version) — set without `tls.reality.public_key` → removed
   - [`reality.key_share`](protocols/_tls.md#body-reality-key-share) — set without `tls.reality.public_key` → removed
   - [`reality.short_id`](protocols/_tls.md#body-reality-short-id) — set without `tls.reality.public_key` → removed
   - [`spoof_method`](protocols/_tls.md#body-spoof-method) — set without `tls.spoof` → removed
@@ -1550,6 +1552,24 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Where it comes from:**
 
 - Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="reality_client_version_invalid"></a>
+### reality_client_version_invalid
+
+**severity:** `info` · **params:** `value`
+
+**REALITY: client_version removed**
+
+- **What happened:** The REALITY client_version at {path} is not a version of the form A.B.C with numbers 0–255 ({value}). The field was removed, because the core rejects such a value and would refuse to start the whole config; the node connects without its own client version.
+- **Why it happens:** The core reads three numbers 0–255 separated by dots here. Anything else is a typo in a hand-written body.
+- **What you can do:**
+  - If the server limits clients by version, set client_version to a version it accepts, for example 26.1.0.
+  - The field only reaches the config on core 1.14.8-lx.54 or newer.
+
+**Where it comes from:**
+
+- [`tls`](protocols/_tls.md)
+  - [`reality.client_version`](protocols/_tls.md#body-reality-client-version) — the value does not fit the field → removed
 
 <a id="reality_fp_not_chrome"></a>
 ### reality_fp_not_chrome
