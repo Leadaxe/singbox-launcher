@@ -182,6 +182,7 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 	// SPEC 205: и корневые узлы — в свёрнутой ветке Servers. Окно попапа
 	// выдаёт showDNSServerDialog (окно правки создаётся после формы).
 	f.detourSelect = treepick.New(nil, dnsNoDetour())
+	f.detourSelect.Title = locale.T("Detour")
 	f.detourSelect.SetOptions(wizardbusiness.GetRuleTargetOptions(p.Model()), dnsNoDetour(),
 		wizardbusiness.RuleTargetChoices(p.Model()))
 

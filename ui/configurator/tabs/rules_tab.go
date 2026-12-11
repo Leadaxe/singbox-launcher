@@ -526,6 +526,7 @@ func createOutboundSelectorForCustomRule(
 	wizardmodels.EnsureDefaultOutbound(customRule, availableOutbounds)
 
 	sel := treepick.NewFit(guiState.Window, "")
+	sel.Title = locale.T("Outbound")
 	sel.SetOptions(availableOutbounds, customRule.SelectedOutbound, wizardbusiness.RuleTargetChoices(model))
 	sel.OnChanged = func(value string) {
 		if guiState.UpdatingOutboundOptions {

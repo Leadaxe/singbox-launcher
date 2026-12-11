@@ -109,6 +109,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		outboundMap[opt] = true
 	}
 	outboundSelect := treepick.New(nil, "")
+	outboundSelect.Title = locale.T("Outbound")
 	outboundSelect.SetOptions(targetOptions, targetOptions[0], wizardbusiness.RuleTargetChoices(model))
 	selectedOutbound := func() string {
 		if outboundSelect.Selected() != "" {

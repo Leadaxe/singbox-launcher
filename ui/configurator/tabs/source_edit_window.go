@@ -34,7 +34,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	sourceDetourHintText         = "Dial this source's nodes through another outbound to build a proxy chain. Directions chain through a selector; Nodes chain through one concrete server, tracked by that server and its node tag — editing the server's settings or tag prefix keeps the link, renaming its node tag clears it."
+	sourceDetourHintText         = "Connections go through the chosen server first — a proxy chain."
 	sourcePreviewNoCacheHintText = "Disabled subscriptions are not auto-fetched, so this one has no nodes yet. Click below to fetch it once without enabling it."
 	sourceTagVarsHintText        = "Variables (work in both fields): {$tag} original node tag · {$server} address · {$port} port · {$scheme} protocol (also {$protocol}) · {$label} name from the link's #fragment · {$comment} comment · {$num} node number from 1"
 )
@@ -1012,6 +1012,7 @@ func showSourceEditWindowAt(
 
 	detourNone := locale.T("(none — direct)")
 	detourSelect := newDetourTreePicker(win, detourNone)
+	detourSelect.Title = locale.T("Detour server (chain)")
 	detourHint := widget.NewLabel(locale.T(sourceDetourHintText))
 	detourHint.Wrapping = fyne.TextWrapWord
 	detourChoices := map[string]wizardbusiness.DetourChoice{}
@@ -1215,7 +1216,8 @@ func showSourceEditWindowAt(
 		// переменные работают в обоих.
 		tagVarsHint := widget.NewLabel(locale.T(sourceTagVarsHintText))
 		tagVarsHint.Wrapping = fyne.TextWrapWord
-		tagVarsHint.Importance = widget.LowImportance
+		// Обычным цветом, не приглушённым: в тёмной теме LowImportance почти
+		// не читался (жалоба владельца 11.12.2026).
 		settingsContent.Add(tagVarsHint)
 	}
 	// --- Origin: чтение по умолчанию, правка по кнопке ----------------------

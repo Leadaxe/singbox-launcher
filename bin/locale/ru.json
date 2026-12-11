@@ -1267,8 +1267,8 @@
   "(none — direct)": {
     "value": "(нет — напрямую)"
   },
-  "Dial this source's nodes through another outbound to build a proxy chain. Directions chain through a selector; Nodes chain through one concrete server, tracked by that server and its node tag — editing the server's settings or tag prefix keeps the link, renaming its node tag clears it.": {
-    "value": "Пускать узлы этого источника через другой outbound, чтобы построить цепочку прокси. Направления ведут через селектор; Узлы — через один конкретный сервер; ссылка держится за сам сервер и за его тег узла: правка настроек сервера или префикса тегов её не рвёт, а переименование тега узла сбрасывает."
+  "Connections go through the chosen server first — a proxy chain.": {
+    "value": "Соединения сначала идут через выбранный сервер — цепочка прокси."
   },
   "Tag postfix": {
     "value": "Суффикс тэга"
@@ -7225,5 +7225,14 @@
   },
   "Discard changes": {
     "value": "Отменить изменения"
+  },
+  "New folder": {
+    "value": "Новая папка"
+  },
+  "Rename folder": {
+    "value": "Переименовать папку"
+  },
+  "Rename…": {
+    "value": "Переименовать…"
   }
 }

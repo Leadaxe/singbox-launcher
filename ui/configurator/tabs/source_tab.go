@@ -395,13 +395,29 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// Конструктор — существующий corestate.NewFolderSource: он же минтит
 	// ULID, а ULID у папки единственная идентификация (на него смотрит
 	// NodeLink.FolderID). Своего создания папки не заводить.
+	var addFolderNamed func(name string)
+	//
+	// Имя спрашивается окошком (жалоба владельца 11.12.2026, паритет с L×Box):
+	// предложенное «Folder N» стоит выделенным, Enter его оставляет, Cancel
+	// папку не создаёт.
 	addFolderAction := func() {
 		presenter.MergeGUIToModel()
 		m := presenter.Model()
 		if m == nil {
 			return
 		}
-		folder := corestate.NewFolderSource(wizardbusiness.NextFolderName(m.Sources))
+		showFolderNameDialog(guiState.Window, locale.T("New folder"), locale.T("Create"),
+			wizardbusiness.NextFolderName(m.Sources), func(name string) {
+				addFolderNamed(name)
+			})
+	}
+	addFolderNamed = func(name string) {
+		presenter.MergeGUIToModel()
+		m := presenter.Model()
+		if m == nil {
+			return
+		}
+		folder := corestate.NewFolderSource(name)
 		m.Sources = append(m.Sources, folder)
 		// Созданная папка ОТКРЫВАЕТСЯ сразу (обкатка заход 3): её заводят,
 		// чтобы тут же наполнить, и лишний клик по строке был работой на
