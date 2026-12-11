@@ -140,6 +140,9 @@ type serviceSnapshot struct {
 	Paired bool
 	// InterruptedApply — последнее применение конфига откатилось.
 	InterruptedApply bool
+	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
+	// не закрылось в срок (ядро lx.53+); nil — не было.
+	CoreCloseTimeout *lxdclient.CoreCloseTimeout
 	// LiveLog — окно живого лога ядра доступно (удалённо — только у
 	// подключённой машины).
 	LiveLog bool

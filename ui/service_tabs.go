@@ -52,7 +52,7 @@ const (
 	serviceOpenRCText         = "No recipes for openrc yet — see the lxd guide"
 	serviceSelfUpdateText     = "The daemon can update itself: choose update above and press Run. The steps below are the manual way."
 	serviceNoServiceText      = "The daemon runs, but not as a service: install the service first."
-	serviceSuggestedNoteText  = "Paste into the top level of daemon.json next to \"listen\". The daemon validates names on start: a bad name keeps it from starting."
+	serviceSuggestedNoteText  = "Paste at the top level of daemon.json, not inside a section. The daemon validates names on start: a bad name keeps it from starting."
 	serviceSuggestedLeadText  = "Named commands let this window run them on the daemon (the Daemon command row above). Add this to daemon.json:"
 	serviceSuggestedExeText   = "The core binary path is the default — the daemon has not reported it yet."
 )
@@ -502,12 +502,13 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 	if p.TLS != nil {
 		tls = fmt.Sprintf("%t", *p.TLS)
 	}
+	keys := serviceDaemonJSONKeys(s.Running)
 	daemonJSON := widget.NewForm(
-		serviceRefValue("listen", locale.T("where it answers"), p.Listen.Value),                            // l10n-exempt: daemon.json key
-		serviceRefValue("tls", locale.T("mTLS on/off"), tls),                                               // l10n-exempt: daemon.json key
-		serviceRefValue("secret", locale.T("Bearer for tls:false"), locale.T("shown on the machine only")), // l10n-exempt: daemon.json key
-		serviceRefValue("log_file", locale.T("log path"), p.LogPath.Value),                                 // l10n-exempt: daemon.json key
-		serviceRefValue("log_max_*", locale.T("rotation: size MB / backups / age h"), "1 / 1 / 24"),        // l10n-exempt: daemon.json key
+		serviceRefValue(keys.listen, locale.T("where it answers"), p.Listen.Value),
+		serviceRefValue(keys.tls, locale.T("mTLS on/off"), tls),
+		serviceRefValue(keys.secret, locale.T("Bearer for tls:false"), locale.T("shown on the machine only")),
+		serviceRefValue(keys.logFile, locale.T("log path"), p.LogPath.Value),
+		serviceRefValue(keys.logMax, locale.T("rotation: size MB / backups / age h"), "1 / 1 / 24"),
 	)
 
 	liveLog := ttwidget.NewButton(locale.T("Live log window"), func() { c.v.src.OpenLiveLog(c.v.win) })
@@ -532,6 +533,24 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 		c.step(0, locale.T("Who holds the port"), "", core.ServiceStepPortOwner, false),
 		serviceGuidesRow(c.v.win, locale.T("Guide:"), guideDaemonRemote, guideLxdConfig),
 	)
+}
+
+// serviceDaemonJSONSections — первое ядро, у которого daemon.json по секциям
+// (SPEC 180 ядра): старый плоский файл оно читает и переписывает само.
+const serviceDaemonJSONSections = "1.14.8-lx.53"
+
+// daemonJSONKeys — имена ключей daemon.json для справки окна.
+type daemonJSONKeys struct {
+	listen, tls, secret, logFile, logMax string
+}
+
+// serviceDaemonJSONKeys — ключи под версию ядра демона: у ядра старше lx.53
+// плоские, иначе (и когда версия не известна) — по секциям.
+func serviceDaemonJSONKeys(running string) daemonJSONKeys {
+	if core.CompareCoreVersion(running, serviceDaemonJSONSections) == core.CoreVersionOlder {
+		return daemonJSONKeys{listen: "listen", tls: "tls", secret: "secret", logFile: "log_file", logMax: "log_max_*"} // l10n-exempt: daemon.json keys
+	}
+	return daemonJSONKeys{listen: "api.listen", tls: "api.tls", secret: "api.secret", logFile: "daemon.log.file", logMax: "daemon.log.max_*"} // l10n-exempt: daemon.json keys
 }
 
 // serviceRefPath — строка пути: значение, пометка default и ⧉.

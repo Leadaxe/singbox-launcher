@@ -294,6 +294,9 @@ type DaemonUIStatus struct {
 	// InterruptedApply — демон обнаружил, что предыдущий apply был прерван
 	// смертью процесса (загрузился last-good). Информационный сигнал.
 	InterruptedApply bool
+	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
+	// не закрылось в срок (ядро lx.53+); nil — не было.
+	CoreCloseTimeout *lxdclient.CoreCloseTimeout
 	// DaemonVersion/StateDir — паспорт демона (/admin/info); пусто, если
 	// демон недостижим или собран до появления info-эндпоинта.
 	DaemonVersion string
@@ -400,6 +403,7 @@ func (ac *AppController) DaemonStatusSnapshot() DaemonUIStatus {
 	status.CoreStatus = info.Status
 	status.LastError = info.LastError
 	status.InterruptedApply = info.InterruptedApply
+	status.CoreCloseTimeout = info.CoreCloseTimeout
 	services.LogDaemonCloseTimeout("local", info.CoreCloseTimeout)
 	// Паспорт демона — best-effort: старый демон без /admin/info не делает
 	// снапшот ошибочным, поля просто остаются пустыми.

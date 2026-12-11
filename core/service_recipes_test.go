@@ -171,8 +171,9 @@ func TestServiceRecipes(t *testing.T) {
 		if withPassport.BackupPath != "/root/sing-box.1.14.2-lx.11.bak" {
 			t.Errorf("BackupPath = %q", withPassport.BackupPath)
 		}
-		if !strings.Contains(withPassport.ScratchScript, "procd_set_param respawn 600 5 10\n") {
-			t.Errorf("procd scratch script: the restart limit must match the core's unit (lx.53):\n%s", withPassport.ScratchScript)
+		if !strings.Contains(withPassport.ScratchScript, "procd_set_param respawn 600 5 10\n") ||
+			!strings.Contains(withPassport.ScratchScript, "procd_set_param limits nofile=\"1000000 1000000\"\n") {
+			t.Errorf("procd scratch script: the restart and descriptor limits must match the core's unit (lx.53):\n%s", withPassport.ScratchScript)
 		}
 		if !strings.Contains(withPassport.ScratchScript, "procd_set_param command /root/sing-box lxd --state-dir /etc/sing-box-lxd/state") ||
 			withPassport.ScratchPath != "/etc/init.d/sing-box-lxd" {

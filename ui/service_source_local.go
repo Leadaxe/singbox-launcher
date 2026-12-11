@@ -128,6 +128,7 @@ func (s *localServiceSource) Snapshot() serviceSnapshot {
 	}
 	snap.CoreStatus = st.CoreStatus
 	snap.InterruptedApply = st.InterruptedApply
+	snap.CoreCloseTimeout = st.CoreCloseTimeout
 	snap.Running = passport.Version
 	if snap.Running == "" {
 		snap.Running = st.DaemonVersion

@@ -1108,6 +1108,9 @@ type RemoteHealth struct {
 	// InterruptedApply — предыдущее применение конфига прервалось (демон
 	// упал или его убили в процессе). Ядро при этом работает на last-good.
 	InterruptedApply bool
+	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
+	// не закрылось в срок (ядро lx.53+); nil — не было.
+	CoreCloseTimeout *lxdclient.CoreCloseTimeout
 	// Executable / LogPath / Listen / TLS / UptimeSeconds — остальной
 	// паспорт (/admin/info) для окна Service (SPEC 161). TLS nil — паспорт
 	// не получен. UptimeSeconds меняется каждый тик — сравнивать здоровье
@@ -1166,6 +1169,7 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		ActiveSHA:        status.ActiveSHA,
 		LastGoodSHA:      status.LastGoodSHA,
 		InterruptedApply: status.InterruptedApply,
+		CoreCloseTimeout: status.CoreCloseTimeout,
 	}
 	logDaemonCloseTimeout("remote "+id, status.CoreCloseTimeout)
 	// SPEC 207: продлить каталоги tailscale узлов машины при подключении к

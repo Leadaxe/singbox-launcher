@@ -474,7 +474,11 @@ func (b *recipeBuilder) linux() {
 			// выход в первые 600 с после старта считается, 10 подряд
 			// останавливают службу; выход по сроку закрытия ядра (SPEC 182)
 			// служба должна поднять.
-			"    procd_set_param respawn 600 5 10\n    procd_set_param stdout 1\n    procd_set_param stderr 1\n" +
+			"    procd_set_param respawn 600 5 10\n" +
+			// Потолок дескрипторов — как у юнита ядра (SPEC 057 ядра): мягкий
+			// лимит 1024 — это несколько сотен TCP-соединений через tun.
+			"    procd_set_param limits nofile=\"" + serviceNofile + " " + serviceNofile + "\"\n" +
+			"    procd_set_param stdout 1\n    procd_set_param stderr 1\n" +
 			"    procd_close_instance\n}\n"
 		b.add(ServiceStep{ID: ServiceStepScratchEnable, Command: "chmod +x " + procdInitScript + " && " + initCmd("enable") + " && " + initCmd("start"), NeedsRoot: true})
 		b.add(ServiceStep{ID: ServiceStepRemoveService, Command: initCmd("disable") + " && " + initCmd("stop") + " && rm " + procdInitScript, NeedsRoot: true})
@@ -482,7 +486,7 @@ func (b *recipeBuilder) linux() {
 		b.out.ScratchPath = systemdUnitPath
 		b.out.ScratchScript = "[Unit]\nDescription=sing-box-lx daemon\nAfter=network-online.target\nWants=network-online.target\n" +
 			"StartLimitIntervalSec=600\nStartLimitBurst=10\n\n" +
-			"[Service]\nExecStart=" + exe + " lxd --state-dir " + state + "\nRestart=always\nRestartSec=2\n\n" +
+			"[Service]\nExecStart=" + exe + " lxd --state-dir " + state + "\nRestart=always\nRestartSec=2\nLimitNOFILE=" + serviceNofile + "\n\n" +
 			"[Install]\nWantedBy=multi-user.target\n"
 		b.add(ServiceStep{ID: ServiceStepScratchEnable, Command: "systemctl daemon-reload && systemctl enable --now " + ServiceName, NeedsRoot: true})
 		b.add(ServiceStep{ID: ServiceStepRemoveService, Command: "systemctl disable --now " + ServiceName + " && rm " + systemdUnitPath + " && systemctl daemon-reload", NeedsRoot: true})
@@ -493,6 +497,10 @@ func (b *recipeBuilder) linux() {
 		b.sudoAll()
 	}
 }
+
+// serviceNofile — потолок дескрипторов службы в заготовках procd/systemd,
+// как у установщика ядра (lxd/nofile.go форка).
+const serviceNofile = "1000000"
 
 // CommandsRecipe — фрагмент daemon.json с именованными командами демона
 // (SPEC 162 §4.5, SPEC 128/129 ядра) под init-систему машины: update /

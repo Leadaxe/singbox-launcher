@@ -96,6 +96,7 @@ func (s *remoteServiceSource) Snapshot() serviceSnapshot {
 	snap.Uptime = time.Duration(h.UptimeSeconds) * time.Second
 	snap.PassportLive = snap.Reachable && h.TLS != nil
 	snap.InterruptedApply = h.InterruptedApply
+	snap.CoreCloseTimeout = h.CoreCloseTimeout
 	snap.CommandsState, snap.Commands = serviceCommandsFor(snap.Reachable, s.p.commands[s.id])
 	return snap
 }

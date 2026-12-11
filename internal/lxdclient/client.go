@@ -55,8 +55,10 @@ func (c *Client) AddrString() string { return c.cfg.Addr }
 
 // Client — REST-клиент admin-плоскости + фабрика gRPC-соединений.
 type Client struct {
-	cfg    Config
-	httpc  *http.Client
+	cfg   Config
+	httpc *http.Client
+	// applyc — клиент apply со своим сроком applyTimeout (Transport общий).
+	applyc *http.Client
 	logKey string
 
 	// grpcSocks — живые TCP-сокеты под gRPC-соединениями клиента (см.
@@ -115,6 +117,12 @@ func (c *trackedConn) Close() error {
 
 const restTimeout = 30 * time.Second
 
+// applyTimeout — срок POST /admin/apply. Ядро lx.53 (SPEC 182) ждёт закрытия
+// старого ядра до 30 с и завершает демон не позже 31 с от начала закрытия;
+// с запасом на проверку конфига клиент должен ждать дольше, иначе человек
+// видит «таймаут», а не обрыв ответа и не причину в статусе демона.
+const applyTimeout = 45 * time.Second
+
 // New создаёт клиента. Все REST-вызовы идут с общим таймаутом restTimeout;
 // стримы gRPC живут на собственном соединении без таймаута.
 func New(cfg Config) *Client {
@@ -125,6 +133,7 @@ func New(cfg Config) *Client {
 	return &Client{
 		cfg:       cfg,
 		httpc:     &http.Client{Timeout: restTimeout, Transport: transport},
+		applyc:    &http.Client{Timeout: applyTimeout, Transport: transport},
 		logKey:    cfg.LogKey,
 		grpcSocks: &socketSet{},
 	}
@@ -227,6 +236,14 @@ func (c *Client) do(method, path string, body io.Reader, contentType string) (*h
 // вызов, но Transport в нём общий, и трогать поле http.Client параллельным
 // вызовам нельзя.
 func (c *Client) doCtx(ctx context.Context, method, path string, body io.Reader, contentType string) (*http.Response, error) {
+	return c.doWith(ctx, c.httpc, method, path, body, contentType)
+}
+
+// doWith — doCtx через клиента hc (свой общий срок вызова).
+func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path string, body io.Reader, contentType string) (*http.Response, error) {
+	if hc == nil {
+		hc = c.httpc
+	}
 	started := time.Now()
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL()+path, body)
 	if err != nil {
@@ -239,7 +256,7 @@ func (c *Client) doCtx(ctx context.Context, method, path string, body io.Reader,
 	if c.cfg.Secret != "" {
 		req.Header.Set("Authorization", "Bearer "+c.cfg.Secret)
 	}
-	resp, err := c.httpc.Do(req)
+	resp, err := hc.Do(req)
 	status := 0
 	if resp != nil {
 		status = resp.StatusCode
@@ -288,7 +305,7 @@ func (c *Client) StatusCtx(ctx context.Context) (StatusInfo, error) {
 // Apply отправляет конфиг демону: валидация сабпроцессом → подмена инстанса
 // → last-good, с автооткатом на провале старта. 422 → ApplyError.Rejected().
 func (c *Client) Apply(config []byte) error {
-	resp, err := c.do(http.MethodPost, "/admin/apply", bytes.NewReader(config), "application/json")
+	resp, err := c.doWith(context.Background(), c.applyc, http.MethodPost, "/admin/apply", bytes.NewReader(config), "application/json")
 	if err != nil {
 		return err
 	}
