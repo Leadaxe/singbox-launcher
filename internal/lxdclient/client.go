@@ -174,6 +174,20 @@ type StatusInfo struct {
 	LastGoodSHA      string `json:"last_good_sha256"`
 	LastError        string `json:"last_error"`
 	InterruptedApply bool   `json:"interrupted_apply"`
+	// CoreCloseTimeout — прошлый процесс демона вышел, потому что ядро не
+	// закрылось в срок (lx.53+, SPEC 182 ядра); держится до успешного apply,
+	// start или rollback. nil — записи нет или ядро старше.
+	CoreCloseTimeout *CoreCloseTimeout `json:"core_close_timeout,omitempty"`
+}
+
+// CoreCloseTimeout — поле core_close_timeout ответа /admin/status.
+type CoreCloseTimeout struct {
+	// Operation — что закрывало ядро: apply, stop, rollback…
+	Operation string `json:"operation"`
+	// At — когда (RFC3339, UTC).
+	At string `json:"at"`
+	// WaitedSeconds — сколько демон ждал закрытия.
+	WaitedSeconds int `json:"waited_seconds"`
 }
 
 // ApplyError — типизированная ошибка применения конфига.
@@ -625,6 +639,31 @@ type InfoData struct {
 	// ассет <platform>.upx.tar.gz, как его берёт lxd update. У ядер старше
 	// поля нет — false.
 	Packed bool `json:"packed,omitempty"`
+	// Каталоги демона (lx.53+, SPEC 180 ядра): рабочий каталог ядра (туда
+	// ложится относительный путь конфига), ресурсы, зона Tailscale и
+	// входящие Taildrop — абсолютные, после проверок старта. У ядер старше
+	// полей нет — пустые строки, ресурсы и Tailscale тогда лежат под
+	// <state_dir>.
+	CoreDir      string `json:"core_dir,omitempty"`
+	ResourcesDir string `json:"resources_dir,omitempty"`
+	TailscaleDir string `json:"tailscale_dir,omitempty"`
+	TaildropDir  string `json:"taildrop_dir,omitempty"`
+	// PathProblems — что демон выключил из-за непригодной папки (lx.53+,
+	// SPEC 183 ядра), по записи на функцию; пусто — всё работает.
+	PathProblems []PathProblem `json:"path_problems,omitempty"`
+}
+
+// PathProblem — запись /admin/info.path_problems.
+type PathProblem struct {
+	// Key — ключ daemon.json или конфига: core.dir, resources.dir,
+	// tailscale.dir, log.output, daemon.log.file.
+	Key string `json:"key"`
+	// Path — папка или файл.
+	Path string `json:"path"`
+	// Problem — что с ней не так.
+	Problem string `json:"problem"`
+	// Off — что выключено.
+	Off string `json:"off"`
 }
 
 // Info возвращает паспорт демона.

@@ -470,13 +470,18 @@ func (b *recipeBuilder) linux() {
 		b.out.ScratchScript = "#!/bin/sh /etc/rc.common\nSTART=95\nUSE_PROCD=1\n\nstart_service() {\n" +
 			"    procd_open_instance\n" +
 			"    procd_set_param command " + exe + " lxd --state-dir " + state + "\n" +
-			"    procd_set_param respawn\n    procd_set_param stdout 1\n    procd_set_param stderr 1\n" +
+			// Лимит рестартов — как у юнита ядра (lx.53, SPEC 183 §4.11 ядра):
+			// выход в первые 600 с после старта считается, 10 подряд
+			// останавливают службу; выход по сроку закрытия ядра (SPEC 182)
+			// служба должна поднять.
+			"    procd_set_param respawn 600 5 10\n    procd_set_param stdout 1\n    procd_set_param stderr 1\n" +
 			"    procd_close_instance\n}\n"
 		b.add(ServiceStep{ID: ServiceStepScratchEnable, Command: "chmod +x " + procdInitScript + " && " + initCmd("enable") + " && " + initCmd("start"), NeedsRoot: true})
 		b.add(ServiceStep{ID: ServiceStepRemoveService, Command: initCmd("disable") + " && " + initCmd("stop") + " && rm " + procdInitScript, NeedsRoot: true})
 	} else {
 		b.out.ScratchPath = systemdUnitPath
-		b.out.ScratchScript = "[Unit]\nDescription=sing-box-lx daemon\nAfter=network-online.target\nWants=network-online.target\n\n" +
+		b.out.ScratchScript = "[Unit]\nDescription=sing-box-lx daemon\nAfter=network-online.target\nWants=network-online.target\n" +
+			"StartLimitIntervalSec=600\nStartLimitBurst=10\n\n" +
 			"[Service]\nExecStart=" + exe + " lxd --state-dir " + state + "\nRestart=always\nRestartSec=2\n\n" +
 			"[Install]\nWantedBy=multi-user.target\n"
 		b.add(ServiceStep{ID: ServiceStepScratchEnable, Command: "systemctl daemon-reload && systemctl enable --now " + ServiceName, NeedsRoot: true})

@@ -81,8 +81,13 @@ func (r *RemoteRegistry) ResourceOverview(id string) ([]ResourceEntry, error) {
 	inUse := map[string]bool{}
 	if cfg, cfgErr := client.ActiveConfig(); cfgErr == nil {
 		text := string(cfg)
+		resourceDir := ""
+		if d, found, _ := r.Get(id); found {
+			resourceDir = d.ResourceDir()
+		}
 		for _, res := range remote {
-			if strings.Contains(text, "/resources/"+res.Name) {
+			if strings.Contains(text, "/resources/"+res.Name) ||
+				(resourceDir != "" && strings.Contains(text, resourceDir+"/"+res.Name)) {
 				inUse[res.Name] = true
 			}
 		}
@@ -160,14 +165,15 @@ func localResourceFiles(dataDir paths.DataDir, id string) (map[string]localResou
 // через её ресурс-стор (SPEC 063).
 //
 // Источник истины — сам конфиг: пробегаем его rule_set[] и берём те записи,
-// чей path указывает в `/resources/<name>`. Так список заливаемого не может
+// чей path указывает в каталог ресурсов машины resourceDir (`resources_dir`
+// паспорта, ядро lx.53+) или, как раньше, в `/resources/<name>`. Так список заливаемого не может
 // разойтись с тем, что реально нужно ядру: имя в path и имя в PUT берутся из
 // одной строки.
 //
 // Файл ищется в каталоге .srs ЭТОЙ машины (SPEC 098 §2.3). Отсутствие —
 // ошибка, а не пропуск: залить конфиг со ссылкой на файл, которого нет,
 // значит уронить ядро на той стороне.
-func CollectDeployResources(dataDir paths.DataDir, machineID string, config []byte) (map[string][]byte, error) {
+func CollectDeployResources(dataDir paths.DataDir, machineID, resourceDir string, config []byte) (map[string][]byte, error) {
 	var parsed struct {
 		Route struct {
 			RuleSet []struct {
@@ -190,13 +196,9 @@ func CollectDeployResources(dataDir paths.DataDir, machineID string, config []by
 		if rs.Type != "local" || rs.Path == "" {
 			continue
 		}
-		idx := strings.LastIndex(rs.Path, "/resources/")
-		if idx < 0 {
+		name, ours := deployResourceName(rs.Path, resourceDir)
+		if !ours {
 			continue // не наш стор — путь оператор прописал руками
-		}
-		name := rs.Path[idx+len("/resources/"):]
-		if name == "" || strings.Contains(name, "/") {
-			continue
 		}
 		body, readErr := os.ReadFile(filepath.Join(srsDir, name))
 		if readErr != nil {
@@ -249,4 +251,22 @@ func (r *RemoteRegistry) DeleteRemoteResource(id, name string) error {
 		return err
 	}
 	return client.DeleteResource(name)
+}
+
+// deployResourceName — имя ресурса в path rule_set'а: файл прямо в каталоге
+// ресурсов машины resourceDir или в `…/resources/`. false — путь не в
+// ресурс-сторе.
+func deployResourceName(path, resourceDir string) (string, bool) {
+	name := ""
+	if dir := strings.TrimRight(resourceDir, "/"); dir != "" && strings.HasPrefix(path, dir+"/") {
+		name = path[len(dir)+1:]
+	} else if idx := strings.LastIndex(path, "/resources/"); idx >= 0 {
+		name = path[idx+len("/resources/"):]
+	} else {
+		return "", false
+	}
+	if name == "" || strings.Contains(name, "/") {
+		return "", false
+	}
+	return name, true
 }

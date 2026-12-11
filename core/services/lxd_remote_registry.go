@@ -68,6 +68,11 @@ type RemoteDaemon struct {
 	// config build не требовала живой сети — Configure должен работать и с
 	// выключенным роутером.
 	StateDir string `json:"state_dir,omitempty"`
+	// ResourcesDir — АБСОЛЮТНЫЙ каталог ресурсов демона (`resources_dir`
+	// паспорта, ядро lx.53+: `resources.dir` в daemon.json можно перенести).
+	// Пусто — ядро старше или не сообщало: каталог `<StateDir>/resources`.
+	// Кешируется вместе с StateDir и по той же причине.
+	ResourcesDir string `json:"resources_dir,omitempty"`
 	// AddedAt — когда сопряглись (RFC3339, для UI-списка).
 	AddedAt string `json:"added_at,omitempty"`
 	// SSH — ssh-цель для команд обслуживания (user@host[:port], SPEC 161);
@@ -448,6 +453,7 @@ func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemo
 	// Оставить прежний значило бы собирать конфиг с путями к ресурс-стору,
 	// которого на машине больше нет.
 	list[idx].StateDir = ""
+	list[idx].ResourcesDir = ""
 	if err := r.saveLocked(list); err != nil {
 		return RemoteDaemon{}, err
 	}
@@ -694,12 +700,15 @@ func (r *RemoteRegistry) SetPlatform(id, goos, goarch string) error {
 	return fmt.Errorf("remote registry: unknown id %q", id)
 }
 
-// SetStateDir кеширует state-каталог демона, полученный из /admin/info.
+// SetStateDir кеширует state-каталог демона и его каталог ресурсов,
+// полученные из /admin/info. resourcesDir пуст у ядер старше lx.53 — тогда
+// каталог ресурсов `<state_dir>/resources`.
 //
-// Тихо no-op при пустом значении и при совпадении: зовётся на каждом
+// Тихо no-op при пустом state-каталоге и при совпадении: зовётся на каждом
 // health-опросе, и перезаписывать файл реестра ради того же самого не нужно.
-func (r *RemoteRegistry) SetStateDir(id, stateDir string) error {
+func (r *RemoteRegistry) SetStateDir(id, stateDir, resourcesDir string) error {
 	stateDir = strings.TrimSpace(stateDir)
+	resourcesDir = strings.TrimSpace(resourcesDir)
 	if stateDir == "" {
 		return nil
 	}
@@ -713,10 +722,11 @@ func (r *RemoteRegistry) SetStateDir(id, stateDir string) error {
 		if list[i].ID != id {
 			continue
 		}
-		if list[i].StateDir == stateDir {
+		if list[i].StateDir == stateDir && list[i].ResourcesDir == resourcesDir {
 			return nil
 		}
 		list[i].StateDir = stateDir
+		list[i].ResourcesDir = resourcesDir
 		return r.saveLocked(list)
 	}
 	return fmt.Errorf("remote registry: unknown id %q", id)
@@ -849,9 +859,13 @@ func (r *RemoteRegistry) SetPassport(id string, p RemotePassport) error {
 	})
 }
 
-// ResourceDir — каталог ресурсов машины: `<state_dir>/resources` (SPEC 063).
-// Пусто, если state_dir ещё не известен (ни одного успешного соединения).
+// ResourceDir — каталог ресурсов машины: `resources_dir` паспорта (lx.53+),
+// иначе `<state_dir>/resources` (SPEC 063). Пусто, если state_dir ещё не
+// известен (ни одного успешного соединения).
 func (d RemoteDaemon) ResourceDir() string {
+	if s := strings.TrimRight(strings.TrimSpace(d.ResourcesDir), "/"); s != "" {
+		return s
+	}
 	if s := strings.TrimSpace(d.StateDir); s != "" {
 		return s + "/resources"
 	}
@@ -1145,6 +1159,7 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		LastGoodSHA:      status.LastGoodSHA,
 		InterruptedApply: status.InterruptedApply,
 	}
+	logDaemonCloseTimeout("remote "+id, status.CoreCloseTimeout)
 	// SPEC 207: продлить каталоги tailscale узлов машины при подключении к
 	// ней и раз в сутки, пока она отвечает. Отметка ставится до запуска, чтобы частые проверки
 	// здоровья не плодили параллельные вызовы.
@@ -1173,7 +1188,8 @@ func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth 
 		// Кешируем в реестр: генерация конфига берёт отсюда путь ресурс-стора
 		// и не зависит от того, доступна ли машина в этот момент; окно
 		// Service — пути для рецептов, когда демон лёг.
-		if err := r.SetStateDir(id, info.StateDir); err != nil {
+		logDaemonPathProblems("remote "+id, info.PathProblems)
+		if err := r.SetStateDir(id, info.StateDir, info.ResourcesDir); err != nil {
 			debuglog.WarnLog("remote registry: cache state_dir for %q: %v", id, err)
 		}
 		passport := RemotePassport{Version: info.Version, Executable: info.Executable, LogPath: info.LogPath, Listen: info.Listen, TLS: &tls,
