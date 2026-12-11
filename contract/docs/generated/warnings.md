@@ -1560,8 +1560,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **REALITY: client_version removed**
 
-- **What happened:** The REALITY client_version at {path} is not a version of the form A.B.C with numbers 0–255 ({value}). The field was removed, because the core rejects such a value and would refuse to start the whole config; the node connects without its own client version.
-- **Why it happens:** The core reads three numbers 0–255 separated by dots here. Anything else is a typo in a hand-written body.
+- **What happened:** The REALITY client_version at {path} is not a version of the form A.B.C with numbers 0–255 and no leading zeros ({value}). The field was removed, because the core rejects such a value and would refuse to start the whole config; the node connects without its own client version.
+- **Why it happens:** The core reads three numbers 0–255 separated by dots here, written without leading zeros (0 itself is fine). Anything else is a typo in a hand-written body.
 - **What you can do:**
   - If the server limits clients by version, set client_version to a version it accepts, for example 26.1.0.
   - The field only reaches the config on core 1.14.9-lx.55 or newer.

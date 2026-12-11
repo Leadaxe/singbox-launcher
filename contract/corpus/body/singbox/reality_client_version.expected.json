@@ -84,6 +84,179 @@
           "value": "1.2.256"
         }
       ]
+    },
+    {
+      "entry": {
+        "server": "example-4.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+            "short_id": "abcd"
+          },
+          "server_name": "example-4.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333"
+      },
+      "kind": "outbound",
+      "label": "reality-cv-leading-zero",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "reality_client_version_invalid",
+          "path": "tls.reality.client_version",
+          "value": "01.2.3"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "server": "example-5.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+            "short_id": "abcd"
+          },
+          "server_name": "example-5.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333"
+      },
+      "kind": "outbound",
+      "label": "reality-cv-two-parts",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "reality_client_version_invalid",
+          "path": "tls.reality.client_version",
+          "value": "1.2"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "server": "example-6.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+            "short_id": "abcd"
+          },
+          "server_name": "example-6.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333"
+      },
+      "kind": "outbound",
+      "label": "reality-cv-256",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "reality_client_version_invalid",
+          "path": "tls.reality.client_version",
+          "value": "256.0.0"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "server": "example-7.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+            "short_id": "abcd"
+          },
+          "server_name": "example-7.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333"
+      },
+      "kind": "outbound",
+      "label": "reality-cv-empty",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "server": "example-8.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "client_version": "0.0.1",
+            "enabled": true,
+            "public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+            "short_id": "abcd"
+          },
+          "server_name": "example-8.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333"
+      },
+      "kind": "outbound",
+      "label": "reality-cv-zeros",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "server": "example-9.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+            "short_id": "abcd"
+          },
+          "server_name": "example-9.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333"
+      },
+      "kind": "outbound",
+      "label": "reality-cv-non-ascii",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "reality_client_version_invalid",
+          "path": "tls.reality.client_version",
+          "value": "1.2.٣"
+        }
+      ]
     }
   ],
   "v": 1
