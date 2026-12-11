@@ -2397,6 +2397,15 @@ func showSourceEditWindowAt(
 			if adds != "" {
 				status = locale.T("The node as stored. The build adds the fields below to the config.")
 			}
+			// Исходник с комментариями показывается как набран: иначе
+			// закомментированная строка пропадала с экрана после Apply.
+			if authored, ok := authoredJSONWithComments(&scratch.Node); ok {
+				text = authored
+				status = locale.T("The node as you wrote it. Commented-out lines do not reach the config.")
+				if adds != "" {
+					status = locale.T("The node as you wrote it. Commented-out lines do not reach the config; the build adds the fields below.")
+				}
+			}
 			setJSONAdds(adds)
 			setJSONText(text)
 			jsonStatus.SetText(status)

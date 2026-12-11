@@ -3725,6 +3725,12 @@
   "The node as stored. The build adds the fields below to the config.": {
     "value": "Узел в том виде, как он хранится. При сборке в конфиг добавятся поля ниже."
   },
+  "The node as you wrote it. Commented-out lines do not reach the config.": {
+    "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают."
+  },
+  "The node as you wrote it. Commented-out lines do not reach the config; the build adds the fields below.": {
+    "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают; при сборке добавятся поля ниже."
+  },
   "The sing-box outbound this node is built from. Edit and press Apply to store it; Regen from raw rebuilds it from the original URI/JSON. Tag and detour are restamped by the launcher at build time.": {
     "value": "Outbound sing-box, из которого собран этот узел. Правьте и нажмите Apply, чтобы сохранить; «Пересобрать из исходника» вернёт его к исходному URI/JSON. Тег и detour лаунчер проставляет заново на сборке."
   },

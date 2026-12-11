@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"singbox-launcher/core/config"
@@ -62,6 +63,37 @@ func classifyJSONEditInput(text string, isChain bool) (isDoc, isArray bool, err 
 		}
 	}
 	return false, false, nil
+}
+
+// authoredJSONWithComments — текст, который вкладка JSON показывает вместо
+// тела: исходник узла, если он JSON и в нём есть комментарии (`//`, `#`,
+// `/* */`, контракт 1.1.172).
+//
+// Тело комментариев не хранит, и вкладка, показывающая тело, после Apply и
+// повторного открытия теряла закомментированную строку с экрана, хотя
+// исходник её хранит (решение владельца 12.12: показывать текст как
+// набран). Узел без комментариев и узел из ссылки или INI — как раньше,
+// тело: там исходник и тело расходятся по форме, и показ исходника на
+// вкладке «outbound» сбивал бы с толку.
+func authoredJSONWithComments(node *wizardmodels.Node) (string, bool) {
+	if node == nil || !node.Origin.IsJSON() {
+		return "", false
+	}
+	raw := strings.TrimSpace(node.Origin.Raw)
+	stripped := jsonfmt.StripComments(raw)
+	if raw == "" || stripped == raw {
+		return "", false
+	}
+	// Исходник показывается, только пока он описывает то же тело: правка
+	// формой (обфускация AWG) меняет тело, не трогая исходник, и показ
+	// прежнего текста выдал бы старые значения за текущие.
+	var fromRaw, fromBody interface{}
+	if json.Unmarshal([]byte(stripped), &fromRaw) != nil ||
+		json.Unmarshal(node.Body, &fromBody) != nil ||
+		!reflect.DeepEqual(fromRaw, fromBody) {
+		return "", false
+	}
+	return raw, true
 }
 
 // applyServerBodyJSON — Apply вкладки JSON: текст → тело узла.

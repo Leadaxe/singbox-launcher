@@ -9,7 +9,7 @@
 - **Duplicate a folder with its servers.** «Duplicate…» in a folder's right-click menu asks for a name («<name> copy») and puts the copy right under the original, turned off — turned on, its servers would at once join every Direction and group next to the original's. Servers and auto nodes, tag prefix/postfix and the folder detour are copied; links inside the folder (a server's detour to a sibling, an auto node's members) point into the copy, links from outside keep pointing at the original. Not copied: Replace with a group, hop chains in the folder, Tailscale state directories (a Tailscale node of the copy signs in as a new machine). Same as L×Box.
 - **Order of remote machines.** «Order» next to «+ Add» in MACHINES opens a «Machine order» window: drag a machine by its ⠿ grip, the list behind it follows at once and the order is kept; «A–Z» sorts by name once. The list is now in the order machines were added (it was alphabetical), and a new machine always goes to the end.
 - Folder settings: the tag variables hint is readable in the dark theme, and the Detour hint is one line.
-- **Comments in a node's JSON.** «Apply JSON» in a server's window accepts lines commented out with `#`, `//` or `/* */`, the same as the rest of the launcher. Before, it refused with «Invalid JSON: invalid character '#'». A commented-out line does not reach the config; the node's source keeps the text as typed, comments included.
+- **Comments in a node's JSON.** «Apply JSON» in a server's window accepts lines commented out with `#`, `//` or `/* */`, the same as the rest of the launcher. Before, it refused with «Invalid JSON: invalid character '#'». A commented-out line does not reach the config. The JSON tab then shows the node as you wrote it, comments included («The node as you wrote it. Commented-out lines do not reach the config.»).
 
 ### Technical / Internal
 -
@@ -21,7 +21,7 @@
 - **Копия папки с серверами.** «Duplicate…» в меню правого клика по папке спрашивает имя («<имя> copy») и ставит копию сразу под оригиналом, выключенной — включённая сразу встала бы во все Направления и группы рядом с оригиналом. Копируются серверы и авто-узлы, префикс/постфикс тега и detour папки; ссылки внутри папки (detour сервера на соседа, состав авто-узла) ведут в копию, ссылки снаружи — по-прежнему в оригинал. Не копируются: свёртка в группу, цепочки в папке, каталоги Tailscale (узел Tailscale копии входит как новая машина). Как в L×Box.
 - **Порядок удалённых машин.** «Order» рядом с «+ Add» в панели MACHINES открывает окно «Machine order»: машина перетаскивается за ручку ⠿, список за окном переставляется сразу, порядок сохраняется; «A–Z» — разово расставить по имени. Список теперь в порядке добавления (раньше был по алфавиту), новая машина всегда встаёт в конец.
 - Настройки папки: подсказка про переменные тега читается в тёмной теме, подсказка под Detour — одна строка.
-- **Комментарии в JSON узла.** «Apply JSON» в окне сервера принимает строки, закомментированные `#`, `//` или `/* */`, как и остальной лаунчер. Раньше отвечал «Invalid JSON: invalid character '#'». Закомментированная строка в конфиг не попадает; исходник узла хранит текст как набран, с комментариями.
+- **Комментарии в JSON узла.** «Apply JSON» в окне сервера принимает строки, закомментированные `#`, `//` или `/* */`, как и остальной лаунчер. Раньше отвечал «Invalid JSON: invalid character '#'». Закомментированная строка в конфиг не попадает, а вкладка JSON после этого показывает узел так, как вы его написали, с комментариями.
 
 ### Техническое / Внутреннее
 -

@@ -343,3 +343,59 @@ func TestApplyJSONAcceptsComments(t *testing.T) {
 		t.Errorf("цепочка с комментариями отвергнута: %v", err)
 	}
 }
+
+// После Apply с комментариями вкладка JSON показывает текст как набран
+// (решение владельца 12.12): закомментированная строка не пропадает с
+// экрана. Узел без комментариев и узел из ссылки — тело, как раньше.
+func TestJSONTabShowsAuthoredTextWithComments(t *testing.T) {
+	const text = "{\n  \"type\": \"trojan\",\n  // \"server\": \"old.example\",\n  \"server\": \"a.example\",\n  \"server_port\": 443,\n  \"password\": \"p\"\n}"
+	src := serverWithBody(wizardmodels.OriginKindSingbox, workingBody)
+	if err := applyServerBodyJSON(&src.Node, text, true); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got, ok := authoredJSONWithComments(&src.Node); !ok || got != text {
+		t.Errorf("вкладка не покажет текст с комментарием: ok=%v %q", ok, got)
+	}
+	plain := serverWithBody(wizardmodels.OriginKindSingbox, workingBody)
+	if _, ok := authoredJSONWithComments(&plain.Node); ok {
+		t.Error("узел без комментариев показан исходником, а не телом")
+	}
+	link := serverWithBody(wizardmodels.OriginKindURI, "trojan://p@a.example:443#x // y")
+	if _, ok := authoredJSONWithComments(&link.Node); ok {
+		t.Error("узел из ссылки показан исходником")
+	}
+}
+
+// Узел AWG (WireGuard с обфускацией) с закомментированным адресом: тело
+// совпадает с текстом без комментариев — вкладка показывает текст; после
+// правки тела в обход исходника (форма обфускации) — тело.
+func TestJSONTabAuthoredAWGAndStaleSource(t *testing.T) {
+	const text = `{
+  "type": "wireguard",
+  "address": [
+    // "172.16.0.2/32",
+    "2606:4700:110:8c68:cd26:dea:77b:8db3/128"
+  ],
+  "h1": 1, "h2": 2, "h3": 3, "h4": 4,
+  "jc": 6, "jmax": 50, "jmin": 10,
+  "mtu": 1280,
+  "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "peers": [{"address": "8.34.70.9", "port": 8886,
+    "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+    "allowed_ips": ["0.0.0.0/0", "::/0"]}]
+}`
+	src := serverWithBody(wizardmodels.OriginKindSingbox, workingBody)
+	if err := applyServerBodyJSON(&src.Node, text, true); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if strings.Contains(string(src.Body), "172.16.0.2") {
+		t.Errorf("закомментированный адрес попал в тело: %s", src.Body)
+	}
+	if got, ok := authoredJSONWithComments(&src.Node); !ok || got != text {
+		t.Fatalf("вкладка не покажет текст с комментарием, тело: %s", src.Body)
+	}
+	src.Body = json.RawMessage(strings.Replace(string(src.Body), `"jc":6`, `"jc":7`, 1))
+	if _, ok := authoredJSONWithComments(&src.Node); ok {
+		t.Error("после правки тела в обход исходника показан прежний текст")
+	}
+}
