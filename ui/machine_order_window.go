@@ -87,7 +87,13 @@ func (p *machineListPanel) showMachineOrderWindow() {
 		container.NewHBox(az), nil, nil, nil,
 		container.NewVScroll(rowsBox),
 	)
-	m := treepick.ShowPanel(win.Canvas(), locale.T("Machine order"), content, 420, 420)
+	// Высота — по числу машин (не выше 420): у трёх машин окно на пол-экрана
+	// было пустым снизу.
+	h := rowsBox.MinSize().Height + az.MinSize().Height + 80
+	if h > 420 {
+		h = 420
+	}
+	m := treepick.ShowPanel(win.Canvas(), locale.T("Machine order"), content, 420, h)
 	// Esc закрывает окно: фокуса в нём нет, ловим клавишу холста на время показа.
 	prev := win.Canvas().OnTypedKey()
 	win.Canvas().SetOnTypedKey(func(k *fyne.KeyEvent) {

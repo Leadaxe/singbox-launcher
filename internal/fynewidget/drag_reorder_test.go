@@ -9,7 +9,7 @@ import (
 )
 
 // rowsAt builds a group whose rows are laid out in a test window, so the
-// geometry lookups in targetForY resolve against a real canvas: the midpoint
+// geometry lookups in targetForY resolve against a real canvas: the contact
 // rule is the part worth pinning down, and it only works on positioned objects.
 func rowsAt(t *testing.T, n int, rowHeight float32) (*DragReorderGroup, fyne.Window) {
 	t.Helper()
@@ -40,29 +40,34 @@ func bandY(t *testing.T, g *DragReorderGroup, idx int, frac float32) float32 {
 	return top + (bottom-top)*frac
 }
 
-// Dragging down only claims the target slot past its midpoint — below that the
-// row stays put. Swapping on first contact makes a slow drag oscillate.
-func TestTargetForYMidpointDown(t *testing.T) {
+// Правило касания (решение владельца 12.12.2026): тащимая строка занимает
+// слот соседа, как только её край зашёл на соседа, — не нужно протаскивать
+// курсор через середину соседней строки. Захват взят посередине строки.
+func TestTargetForYContactDown(t *testing.T) {
 	g, w := rowsAt(t, 4, 30)
 	defer w.Close()
+	g.grabOff, g.dragH = 15, 30
 
-	if got := g.targetForY(bandY(t, g, 1, 0.2), 0); got != 0 {
-		t.Errorf("верхняя половина соседней строки: target = %d, ожидалось 0", got)
+	mid0 := bandY(t, g, 0, 0.5)
+	if got := g.targetForY(mid0+2, 0); got != 0 {
+		t.Errorf("край едва коснулся соседа: target = %d, ожидалось 0", got)
 	}
-	if got := g.targetForY(bandY(t, g, 1, 0.8), 0); got != 1 {
-		t.Errorf("нижняя половина соседней строки: target = %d, ожидалось 1", got)
+	if got := g.targetForY(mid0+6, 0); got != 1 {
+		t.Errorf("нижний край зашёл на соседа: target = %d, ожидалось 1", got)
 	}
 }
 
-func TestTargetForYMidpointUp(t *testing.T) {
+func TestTargetForYContactUp(t *testing.T) {
 	g, w := rowsAt(t, 4, 30)
 	defer w.Close()
+	g.grabOff, g.dragH = 15, 30
 
-	if got := g.targetForY(bandY(t, g, 2, 0.8), 3); got != 3 {
-		t.Errorf("нижняя половина строки выше: target = %d, ожидалось 3", got)
+	mid3 := bandY(t, g, 3, 0.5)
+	if got := g.targetForY(mid3-2, 3); got != 3 {
+		t.Errorf("край едва коснулся соседа: target = %d, ожидалось 3", got)
 	}
-	if got := g.targetForY(bandY(t, g, 2, 0.2), 3); got != 2 {
-		t.Errorf("верхняя половина строки выше: target = %d, ожидалось 2", got)
+	if got := g.targetForY(mid3-6, 3); got != 2 {
+		t.Errorf("верхний край зашёл на соседа: target = %d, ожидалось 2", got)
 	}
 }
 

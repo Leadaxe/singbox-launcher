@@ -116,6 +116,10 @@ type DragReorderGroup struct {
 
 	dropTarget int
 
+	// grabOff / dragH — где внутри строки взяли захват и высота строки: по
+	// ним считаются края «тащимой» строки, а не одна точка курсора.
+	grabOff, dragH float32
+
 	// dragging — сейчас тащат строку ЭТОЙ группы.
 	//
 	// Нужен списку, который перестраивает свои строки по прокрутке (окно строк
@@ -245,26 +249,47 @@ func (g *DragReorderGroup) rowBand(idx int) (top, bottom float32, ok bool) {
 // targetForY maps an absolute pointer Y to the slot index the dragged row would
 // take.
 //
-// The rule is midpoint-based: the dragged row claims a neighbour's slot only
-// once the pointer passes that row's middle. Swapping on first contact instead
-// makes a slow drag oscillate between two slots.
+// Правило — касание (решение владельца 12.12.2026: «натащил полоску на
+// полоску — сразу должна подсвечиваться», а не «тащить аж через неё»):
+// тащимая строка занимает слот соседа, как только её край заходит на соседа.
+// Край считается по месту захвата (grabOff) и высоте строки (dragH); без них
+// (захват не начат) — по самой точке курсора. Строки во время броска стоят на
+// месте (двигается только линия вставки), поэтому дребезга между двумя
+// слотами, ради которого раньше ждали середину строки, здесь нет.
 func (g *DragReorderGroup) targetForY(y float32, from int) int {
 	n := g.slots()
+	if n == 0 {
+		return from
+	}
+	top, bottom := y, y
+	if g.dragH > 0 {
+		top = y - g.grabOff
+		bottom = top + g.dragH
+	}
+	// Вверх: самый верхний сосед выше исходной строки, на которого зашёл
+	// верхний край. Вниз: самый нижний сосед ниже неё под нижним краем.
+	best := from
 	for idx := range g.rows {
-		top, bottom, ok := g.rowBand(idx)
-		if !ok || y < top || y > bottom {
+		if idx == from {
 			continue
 		}
-		mid := (top + bottom) / 2
-		switch {
-		case idx < from && y > mid:
-			// Moving up, but only into this row's lower half: stop just below it.
-			return clampIndex(idx+1, n)
-		case idx > from && y < mid:
-			return clampIndex(idx-1, n)
-		default:
-			return clampIndex(idx, n)
+		rt, rb, ok := g.rowBand(idx)
+		if !ok {
+			continue
 		}
+		switch {
+		case idx < from && top < rb-dragContactSlop && bottom > rt:
+			if best >= from || idx < best {
+				best = idx
+			}
+		case idx > from && bottom > rt+dragContactSlop && top < rb:
+			if best <= from || idx > best {
+				best = idx
+			}
+		}
+	}
+	if best != from {
+		return clampIndex(best, n)
 	}
 	// Past either end of the list: pin to that end, so a drag that overshoots
 	// still lands instead of silently cancelling.
@@ -280,6 +305,10 @@ func (g *DragReorderGroup) targetForY(y float32, from int) int {
 	}
 	return from
 }
+
+// dragContactSlop — на сколько точек край должен зайти на соседа, чтобы
+// случайное касание на старте броска не переставляло строку.
+const dragContactSlop = 4
 
 // topmostBand / bottommostBand — крайние ИЗ ЗАРЕГИСТРИРОВАННЫХ строк по
 // вертикали. У VBox-списка это ровно слоты 0 и n-1 (прежнее поведение), у
@@ -517,6 +546,11 @@ func (h *DragHandle) Dragged(e *fyne.DragEvent) {
 		// строк замораживает перестройку (см. поле dragging).
 		h.group.dragging = true
 		h.group.dropTarget = h.index
+		h.group.grabOff, h.group.dragH = 0, 0
+		if top, bottom, ok := h.group.rowBand(h.index); ok {
+			h.group.grabOff = e.AbsolutePosition.Y - top
+			h.group.dragH = bottom - top
+		}
 		h.refreshGrip()
 	}
 
