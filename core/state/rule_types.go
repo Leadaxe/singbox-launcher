@@ -12,7 +12,7 @@
 //	{ "kind": "srs", "name": "…", "enabled": true, "num": 1010,
 //	  "body": { "refs": ["https://…/a.srs"], "port": [443], "outbound": "proxy-out" } }
 //	{ "kind": "preset", "ref": "block-ads", "enabled": true, "num": 960,
-//	  "vars": { "out": "reject" } }
+//	  "vars": { "outbound": "reject" } }
 //
 // До v8 тело было разобрано на части (`body{name,match,outbound}`,
 // `body{name,srs_url,srs_urls,outbound}`, `body{vars}`), а номер звался
@@ -71,7 +71,7 @@ const (
 //	  "enabled": true,
 //	  "num":     1000,             // позиция на оси; nil = не размечено
 //	  "refs":    ["https://…"],    // старая форма (до v9): читается, не пишется
-//	  "vars":    {"out":"direct"}, // только preset
+//	  "vars":    {"outbound":"direct"}, // preset; у inline из частей — только outbound (1.1.216)
 //	  "srs_mode": "remote", "update_interval_hours": 24, "download_detour": "…", // srs|preset, SPEC 185
 //	  "body":    { … },            // inline|srs: правило sing-box как есть
 //	  "dns":     { … }             // inline|srs: DNS-зеркало, RuleDNS

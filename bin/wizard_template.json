@@ -1250,8 +1250,8 @@
       "label": "Private IPs",
       "description": "Route private IP ranges (LAN, etc.) directly to guarantee local network access.",
       "default_enabled": true,
-      "vars": [{"name": "out", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
-      "rules": [{"ip_is_private": true, "outbound": "@out"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
+      "rules": [{"ip_is_private": true, "outbound": "@outbound"}],
       "num": 950
     },
     {
@@ -1259,7 +1259,7 @@
       "label": "Local/LAN domains",
       "description": "Route .local and .lan domains directly for LAN access.",
       "default_enabled": true,
-      "vars": [{"name": "out", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
       "rule_set": [
         {
           "tag": "lan",
@@ -1268,7 +1268,7 @@
           "rules": [{"domain_suffix": ["local", "lan"]}]
         }
       ],
-      "rules": [{"rule_set": "lan", "outbound": "@out"}],
+      "rules": [{"rule_set": "lan", "outbound": "@outbound"}],
       "num": 955
     },
     {
@@ -1276,7 +1276,7 @@
       "label": "Block Ads (ads-all, soft)",
       "description": "Soft-block ads by rejecting connections instead of dropping packets.",
       "default_enabled": true,
-      "vars": [{"name": "out", "type": "outbound", "default": "reject", "title": "Action"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "reject", "title": "Action"}],
       "rule_set": [
         {
           "tag": "ads",
@@ -1285,7 +1285,7 @@
           "url": "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/rule-set-geosite/geosite-category-ads-all.srs"
         }
       ],
-      "rules": [{"rule_set": "ads", "outbound": "@out"}],
+      "rules": [{"rule_set": "ads", "outbound": "@outbound"}],
       "num": 960
     },
     {
@@ -1294,7 +1294,7 @@
       "description": "Route Russian TLDs (.ru/.su/IDN), service CDNs (Yandex/VK/Avito/2GIS/banks/etc) and Russian IP ranges directly. Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so Russian traffic doesn't accidentally exit through a Russian proxy when the main proxy group is used.",
       "vars": [
         {
-          "name": "out",
+          "name": "outbound",
           "type": "outbound",
           "title": "Outbound",
           "tooltip": "Where to route traffic for Russian domains and IPs.",
@@ -1411,7 +1411,7 @@
           "type": "udp",
           "server": "@dns_ip",
           "server_port": 53,
-          "detour": "@out",
+          "detour": "@outbound",
           "title": "Yandex UDP",
           "description": "Yandex public DNS over UDP (port 53). IP from var dns_ip.",
           "#enable": ["@use_dns_override"]
@@ -1423,7 +1423,7 @@
           "server_port": 443,
           "path": "/dns-query",
           "tls": {"enabled": true, "server_name": "safe.dot.dns.yandex.net"},
-          "detour": "@out",
+          "detour": "@outbound",
           "title": "Yandex DoH",
           "description": "Yandex Safe DoH (77.88.8.88, SNI safe.dot.dns.yandex.net).",
           "#enable": ["@use_dns_override"]
@@ -1434,7 +1434,7 @@
           "server": "77.88.8.88",
           "server_port": 853,
           "tls": {"enabled": true, "server_name": "safe.dot.dns.yandex.net"},
-          "detour": "@out",
+          "detour": "@outbound",
           "title": "Yandex DoT",
           "description": "Yandex Safe DoT (77.88.8.88:853, SNI safe.dot.dns.yandex.net).",
           "#enable": ["@use_dns_override"]
@@ -1451,7 +1451,7 @@
           "comment": "RU-only proxy selector (preset.outbounds mode=add; identical body shared with ru-inside when both enabled)"
         }
       ],
-      "rules": [{"rule_set": ["ru-domains", "ru-services", "geoip-ru"], "outbound": "@out"}],
+      "rules": [{"rule_set": ["ru-domains", "ru-services", "geoip-ru"], "outbound": "@outbound"}],
       "dns_rule": {
         "rule_set": ["ru-domains", "ru-services"],
         "server": "@dns_server",
@@ -1463,7 +1463,7 @@
       "id": "ru-inside",
       "label": "Russia-only services",
       "description": "Services available only inside Russia — direct (geosite-ru-available-only-inside). Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so RU traffic goes through ru VPN, not the main proxy.",
-      "vars": [{"name": "out", "type": "outbound", "default": "ru VPN 🇷🇺", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "ru VPN 🇷🇺", "title": "Outbound"}],
       "rule_set": [
         {
           "tag": "ru-inside",
@@ -1483,14 +1483,14 @@
           "comment": "RU-only proxy selector (preset.outbounds mode=add, emitted by ru-inside preset)"
         }
       ],
-      "rules": [{"rule_set": "ru-inside", "outbound": "@out"}],
+      "rules": [{"rule_set": "ru-inside", "outbound": "@outbound"}],
       "num": 1115
     },
     {
       "id": "ru-blocked",
       "label": "Russian blocked resources",
       "description": "Detour resources blocked in Russia (geoip-ru-blocked + community list) through proxy selector. Also adds an !RU filter to proxy-out/auto-proxy-out so traffic doesn't accidentally exit through a Russian proxy — that would hit the same blocks you're trying to escape.",
-      "vars": [{"name": "out", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
       "rule_set": [
         {
           "tag": "main",
@@ -1506,14 +1506,14 @@
         }
       ],
       "outbounds": [{"mode": "update", "tag": "proxy-out", "filters": {"tag": "!/(🇷🇺)/i"}}],
-      "rules": [{"rule_set": ["main", "community"], "network": ["tcp", "udp"], "outbound": "@out"}],
+      "rules": [{"rule_set": ["main", "community"], "network": ["tcp", "udp"], "outbound": "@outbound"}],
       "num": 1125
     },
     {
       "id": "israel-sites",
       "label": "Israel-specific sites",
       "description": "Send Israel-focused traffic via main proxy selector (geoip-il).",
-      "vars": [{"name": "out", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
       "rule_set": [
         {
           "tag": "il",
@@ -1522,7 +1522,7 @@
           "url": "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/rule-set-geoip/geoip-il.srs"
         }
       ],
-      "rules": [{"rule_set": "il", "outbound": "@out"}],
+      "rules": [{"rule_set": "il", "outbound": "@outbound"}],
       "num": 1110
     },
     {
@@ -1530,15 +1530,15 @@
       "label": "BitTorrent",
       "description": "Route BitTorrent traffic directly to avoid VPN throttling.",
       "default_enabled": true,
-      "vars": [{"name": "out", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
-      "rules": [{"protocol": ["bittorrent"], "outbound": "@out"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
+      "rules": [{"protocol": ["bittorrent"], "outbound": "@outbound"}],
       "num": 970
     },
     {
       "id": "ai-services",
       "label": "AI services (Claude, ChatGPT, Perplexity, Gemini)",
       "description": "Route major AI chat services (Anthropic Claude, OpenAI ChatGPT, Perplexity, Google Gemini) through selected outbound. Useful when these services are geo-restricted or require clean IP.",
-      "vars": [{"name": "out", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
       "rule_set": [
         {
           "tag": "ai-services",
@@ -1566,7 +1566,7 @@
           ]
         }
       ],
-      "rules": [{"rule_set": "ai-services", "network": ["tcp", "udp"], "outbound": "@out"}],
+      "rules": [{"rule_set": "ai-services", "network": ["tcp", "udp"], "outbound": "@outbound"}],
       "num": 990
     },
     {
@@ -1574,7 +1574,7 @@
       "label": "Messengers",
       "description": "Send messenger traffic (Telegram, WhatsApp, Discord, Signal, Zoom) through proxy. Process names adapt per OS automatically.",
       "platforms": ["windows", "darwin", "linux"],
-      "vars": [{"name": "out", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "proxy-out", "title": "Outbound"}],
       "rule_set": [
         {
           "tag": "messengers",
@@ -1614,14 +1614,14 @@
           ]
         }
       ],
-      "rules": [{"rule_set": "messengers", "network": ["tcp", "udp"], "outbound": "@out"}],
+      "rules": [{"rule_set": "messengers", "network": ["tcp", "udp"], "outbound": "@outbound"}],
       "num": 995
     },
     {
       "id": "games",
       "label": "Games",
       "description": "Send gaming rule set traffic directly for lower latency.",
-      "vars": [{"name": "out", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
       "rule_set": [
         {
           "tag": "games",
@@ -1630,20 +1630,20 @@
           "url": "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/rule-set-geosite/geosite-category-games.srs"
         }
       ],
-      "rules": [{"rule_set": "games", "network": ["tcp", "udp"], "outbound": "@out"}],
+      "rules": [{"rule_set": "games", "network": ["tcp", "udp"], "outbound": "@outbound"}],
       "num": 985
     },
     {
       "id": "gaming-ports",
       "label": "Gaming ports",
       "description": "Keep popular gaming ports and Steam ranges outside VPN.",
-      "vars": [{"name": "out", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
       "rules": [
         {
           "port": [3659, 1935, 5001, 5795, 5796, 7000, 7777, 9000, 10039, 10040],
           "port_range": "27000:27100",
           "network": ["tcp", "udp"],
-          "outbound": "@out"
+          "outbound": "@outbound"
         }
       ],
       "num": 975
@@ -1652,8 +1652,8 @@
       "id": "stop-http3",
       "label": "Stop HTTP/3",
       "description": "QUIC does not support UDP traffic proxying — drop HTTP/3 (UDP/443). May reduce speed for Google/YouTube/Cloudflare.",
-      "vars": [{"name": "out", "type": "outbound", "default": "drop", "title": "Action"}],
-      "rules": [{"network": ["udp"], "port": [443], "outbound": "@out"}],
+      "vars": [{"name": "outbound", "type": "outbound", "default": "drop", "title": "Action"}],
+      "rules": [{"network": ["udp"], "port": [443], "outbound": "@outbound"}],
       "num": 980
     },
     {

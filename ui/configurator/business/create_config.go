@@ -310,7 +310,7 @@ func routeConfigFromModel(model *wizardmodels.WizardModel) build.RouteConfig {
 		parts := rs.Rule.Rules
 		if wizardmodels.IsMultiPartRule(rs) {
 			// Правило из частей: направление в части не подставляется, кроме
-			// частей с `@out` — они ведут в Направление правила (1.1.216).
+			// частей с `@outbound` — они ведут в Направление правила (1.1.216).
 			if wizardmodels.RulePartsUseOut(rs) {
 				parts = wizardmodels.RulePartsWithOut(rs)
 			}

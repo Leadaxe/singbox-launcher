@@ -267,7 +267,7 @@
       "enabled": true,
       "num": 960,
       "vars": {
-        "out": "direct-out"
+        "outbound": "direct-out"
       }
     },
     {

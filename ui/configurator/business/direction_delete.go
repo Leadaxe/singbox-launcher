@@ -236,7 +236,7 @@ func editDirectionTargets(model *wizardmodels.WizardModel, decide rootRefDecide)
 		if wizardmodels.IsMultiPartRule(rs) {
 			// Правило из частей: называется, если задета любая часть.
 			hit := wizardmodels.EditPartOutbounds(rs, apply)
-			// Направление частей с `@out` — выбор правила (1.1.216).
+			// Направление частей с `@outbound` — выбор правила (1.1.216).
 			if wizardmodels.RulePartsUseOut(rs) && apply(&rs.SelectedOutbound) {
 				hit = true
 			}

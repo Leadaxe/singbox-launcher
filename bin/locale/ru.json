@@ -1786,8 +1786,8 @@
   "This rule holds %d core rules: Direction does not apply.": {
     "value": "Правило состоит из %d правил ядра: Direction к нему не применяется."
   },
-  "This rule holds %d core rules: those with \"outbound\": \"@out\" go to the Direction.": {
-    "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@out\" ведут в выбранное Direction."
+  "This rule holds %d core rules: those with \"outbound\": \"@outbound\" go to the Direction.": {
+    "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@outbound\" ведут в выбранное Direction."
   },
   "Enter at least one rule object.": {
     "value": "Введите хотя бы один объект правила."

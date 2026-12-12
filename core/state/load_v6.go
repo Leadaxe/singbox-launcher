@@ -225,8 +225,8 @@ func legacyCustomRulesFromV6(rules []Rule) []CustomRule {
 		}
 		// Правило из нескольких частей (контракт 1.1.215): части как есть,
 		// без цели и Direction; DNS и настройки наборов у него не действуют.
-		// Части с `@out` ведут в Направление правила (контракт 1.1.216):
-		// выбор — vars.out записи.
+		// Части с `@outbound` ведут в Направление правила (контракт 1.1.216):
+		// выбор — vars.outbound записи.
 		if pb, ok := body.(*PartsBody); ok {
 			cr := CustomRule{
 				Label:   pb.Name,

@@ -516,6 +516,11 @@ func NormalizePresetRuleVars(rules []Rule, decls *RecordVarDecls, report *[]Reco
 		if r.Kind != RuleKindPreset || len(r.Vars) == 0 {
 			continue
 		}
+		// Прежнее имя `out` — до проверки объявлений, иначе выбор снялся бы
+		// как необъявленный (контракт 1.1.216).
+		if renamePresetOutVar(r) {
+			changed = true
+		}
 		declared, ok := decls.Presets[r.Ref]
 		if !ok {
 			continue

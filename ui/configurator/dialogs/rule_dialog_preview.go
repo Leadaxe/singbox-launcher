@@ -65,7 +65,7 @@ func rulePreviewText(model *wizardmodels.WizardModel, in rulePreviewInput) strin
 			Rule:    wizardtemplate.TemplateSelectableRule{Label: in.label, Rule: map[string]interface{}{}, Rules: in.parts},
 			Enabled: true,
 		}
-		// Части с `@out` ведут в Направление правила (контракт 1.1.216).
+		// Части с `@outbound` ведут в Направление правила (контракт 1.1.216).
 		if corestate.PartsUseOut(in.parts) {
 			rs.Rule.HasOutbound = true
 			rs.SelectedOutbound = outbound

@@ -329,7 +329,7 @@ Self-contained sets of rules/rule-sets/DNS/outbounds. A preset's variables have 
 ### 6.3 `PresetDNSServer`
 
 ```json
-{"tag": "yandex", "type": "https", "server": "dns.yandex", "detour": "@out", "if": ["@use_dns_override"]}
+{"tag": "yandex", "type": "https", "server": "dns.yandex", "detour": "@outbound", "if": ["@use_dns_override"]}
 ```
 `type`: `udp`/`https`/`tls`/`h3`. Fields `server`, `server_port`, `path`, `tls`, `detour` (may be `@var`),
 `description`. Reaches the config only if selected via a `@dns_server` var or referenced in `dns_rule.server`.
@@ -382,7 +382,7 @@ expressions (`@…`, `#if`, outer `if[]`) and long lists.
 | outer `if` / `if_or` | its own line, **at the end** of the object |
 | `{"separator": true}` | one line |
 | section — `id`, `name`, `description` | each on its own line, then `vars` |
-| simple preset var (`out`, …) — whole thing (including `default`) | one line |
+| simple preset var (`outbound`, …) — whole thing (including `default`) | one line |
 
 ```jsonc
 {"name": "tun_mtu", "type": "text", "wizard_ui": "edit",

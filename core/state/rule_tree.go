@@ -292,6 +292,9 @@ func RuleRefs(r Rule) []string {
 // оставляется как есть — о нём скажет DecodeBody. Идемпотентна; changed —
 // запись изменилась.
 func NormalizeRuleRecord(r *Rule) (changed bool) {
+	if r != nil && r.Kind == RuleKindPreset {
+		return renamePresetOutVar(r)
+	}
 	if r == nil || (r.Kind != RuleKindInline && r.Kind != RuleKindSrs) {
 		return false
 	}
@@ -389,6 +392,29 @@ func stripEmptyRefs(raw json.RawMessage, body map[string]interface{}) (json.RawM
 		return nil, false
 	}
 	return out, true
+}
+
+// PresetOutVarLegacy — прежнее имя переменной направления у пресетов
+// лаунчера; с 12.12.2026 (решение владельца, контракт 1.1.216) имя одно на
+// обе стороны — `outbound`, как у пресетов L×Box и DNS-серверов шаблона.
+const PresetOutVarLegacy = "out"
+
+// PresetOutVar — имя переменной направления пресета.
+const PresetOutVar = "outbound"
+
+// renamePresetOutVar — значение `vars.out` записи пресета переезжает в
+// `vars.outbound` (вход старой записи: state.json, бэкап, Debug API). Уже
+// заданное `outbound` главнее, `out` тогда снимается.
+func renamePresetOutVar(r *Rule) bool {
+	v, ok := r.Vars[PresetOutVarLegacy]
+	if !ok {
+		return false
+	}
+	delete(r.Vars, PresetOutVarLegacy)
+	if _, taken := r.Vars[PresetOutVar]; !taken {
+		r.Vars[PresetOutVar] = v
+	}
+	return true
 }
 
 // NormalizeRuleRecords — NormalizeRuleRecord по всем записям; число

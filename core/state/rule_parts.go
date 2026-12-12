@@ -21,7 +21,7 @@ import (
 type PartsBody struct {
 	Name  string
 	Parts []map[string]interface{}
-	// Out — выбранное Направление (`vars.out`) для частей с `@out`.
+	// Out — выбранное Направление (`vars.outbound`) для частей с `@outbound`.
 	Out string
 }
 
@@ -29,12 +29,12 @@ const (
 	// RulePartOutRef — значение `outbound` части, ведущей в Направление
 	// правила (контракт 1.1.216). Ровно эта строка, целиком; другие
 	// `@имена` в частях не подставляются.
-	RulePartOutRef = "@out"
+	RulePartOutRef = "@outbound"
 	// RulePartOutVar — имя переменной записи с выбранным Направлением.
-	RulePartOutVar = "out"
+	RulePartOutVar = "outbound"
 )
 
-// PartsUseOut — хоть одна часть ведёт в Направление правила (`@out`).
+// PartsUseOut — хоть одна часть ведёт в Направление правила (`@outbound`).
 func PartsUseOut(parts []map[string]interface{}) bool {
 	for _, p := range parts {
 		if ob, _ := p["outbound"].(string); ob == RulePartOutRef {
@@ -44,7 +44,7 @@ func PartsUseOut(parts []map[string]interface{}) bool {
 	return false
 }
 
-// PartsOut — выбранное Направление записи для частей с `@out` (`vars.out`).
+// PartsOut — выбранное Направление записи для частей с `@outbound` (`vars.outbound`).
 func (r *Rule) PartsOut() string {
 	if r == nil {
 		return ""
@@ -52,7 +52,7 @@ func (r *Rule) PartsOut() string {
 	return r.Vars[RulePartOutVar]
 }
 
-// SetPartsOut — записать выбранное Направление (пустое — снять `vars.out`).
+// SetPartsOut — записать выбранное Направление (пустое — снять `vars.outbound`).
 func (r *Rule) SetPartsOut(out string) {
 	if out == "" {
 		if r.Vars != nil {
@@ -69,7 +69,7 @@ func (r *Rule) SetPartsOut(out string) {
 	r.Vars[RulePartOutVar] = out
 }
 
-// SubstitutePartsOut — `@out` в `outbound` частей заменяется на out (части
+// SubstitutePartsOut — `@outbound` в `outbound` частей заменяется на out (части
 // меняются на месте). Пустой out — части не трогаются.
 func SubstitutePartsOut(parts []map[string]interface{}, out string) {
 	if out == "" {
@@ -186,8 +186,8 @@ func NormalizeRuleParts(r *Rule) (changed bool, dropped []int, empty bool) {
 	}
 	if len(kept) == 1 {
 		r.Body = append(json.RawMessage(nil), bytes.TrimSpace(kept[0])...)
-		// Одна часть — обычное правило: `@out` становится выбранным
-		// Направлением прямо в теле, `vars.out` больше не нужен.
+		// Одна часть — обычное правило: `@outbound` становится выбранным
+		// Направлением прямо в теле, `vars.outbound` больше не нужен.
 		if out := r.PartsOut(); out != "" {
 			_, _ = r.RewritePartOutboundsIn(func(tag string) (string, bool) {
 				return out, tag == RulePartOutRef
@@ -273,7 +273,7 @@ func RulePartHasRefs(part map[string]interface{}) bool {
 func (r *Rule) RewritePartOutbounds(rename func(tag string) (string, bool)) (bool, error) {
 	return r.RewritePartOutboundsIn(func(tag string) (string, bool) {
 		if tag == RulePartOutRef {
-			return tag, false // `@out` — не тег; его значение — vars.out
+			return tag, false // `@outbound` — не тег; его значение — vars.outbound
 		}
 		return rename(tag)
 	}, false)

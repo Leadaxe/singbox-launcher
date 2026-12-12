@@ -328,7 +328,7 @@ Control-construct: включает/исключает поля или элем�
 ### 6.3 `PresetDNSServer`
 
 ```json
-{"tag": "yandex", "type": "https", "server": "dns.yandex", "detour": "@out", "if": ["@use_dns_override"]}
+{"tag": "yandex", "type": "https", "server": "dns.yandex", "detour": "@outbound", "if": ["@use_dns_override"]}
 ```
 `type`: `udp`/`https`/`tls`/`h3`. Поля `server`, `server_port`, `path`, `tls`, `detour` (может быть `@var`),
 `description`. В config попадает только если выбран через `@dns_server`-var или упомянут в `dns_rule.server`.
@@ -381,7 +381,7 @@ diff'ы. Кастомные шаблоны могут игнорировать �
 | outer `if` / `if_or` | отдельная строка, **в конце** объекта |
 | `{"separator": true}` | одна строка |
 | раздел — `id`, `name`, `description` | каждое на своей строке, затем `vars` |
-| простой preset-var (`out`, …) — всё целиком (включая `default`) | одна строка |
+| простой preset-var (`outbound`, …) — всё целиком (включая `default`) | одна строка |
 
 ```jsonc
 {"name": "tun_mtu", "type": "text", "wizard_ui": "edit",

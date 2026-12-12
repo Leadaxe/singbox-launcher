@@ -259,10 +259,10 @@ func jsonEqualRaw(t *testing.T, a, b json.RawMessage) bool {
 	return string(xa) == string(ya)
 }
 
-// TestRulePartsOutDirection — `"outbound": "@out"` в части ведёт в
+// TestRulePartsOutDirection — `"outbound": "@outbound"` в части ведёт в
 // Направление правила (контракт 1.1.216, решение владельца 12.12.2026):
-// выбор хранится в vars.out записи, переживает сохранение → открытие →
-// сохранение, в конфиге на месте `@out` выбранный тег, переименование
+// выбор хранится в vars.outbound записи, переживает сохранение → открытие →
+// сохранение, в конфиге на месте `@outbound` выбранный тег, переименование
 // Направления правит выбор, а не части.
 func TestRulePartsOutDirection(t *testing.T) {
 	m := partsTestModel(t, ownerRuleParts(t, corestate.RulePartOutRef))
@@ -277,9 +277,9 @@ func TestRulePartsOutDirection(t *testing.T) {
 
 	saved := wizardmodels.EmitStateRulesWithoutOrder(nil, m.CustomRules)
 	if got := saved[1].PartsOut(); got != "direct-out" {
-		t.Fatalf("vars.out в state = %q, ожидалось direct-out (vars=%v)", got, saved[1].Vars)
+		t.Fatalf("vars.outbound в state = %q, ожидалось direct-out (vars=%v)", got, saved[1].Vars)
 	}
-	if !strings.Contains(string(saved[1].Body), `"outbound":"@out"`) {
+	if !strings.Contains(string(saved[1].Body), `"outbound":"@outbound"`) {
 		t.Fatalf("в теле state нет @out — подставлено при сохранении: %s", saved[1].Body)
 	}
 	// Через файл состояния тем же путём, что сохранение и открытие.
@@ -292,8 +292,8 @@ func TestRulePartsOutDirection(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(back.Rules) != 3 || back.Rules[1].PartsOut() != "direct-out" ||
-		!strings.Contains(string(back.Rules[1].Body), `"@out"`) {
-		t.Fatalf("vars.out или @out не пережили файл состояния: %s", blob)
+		!strings.Contains(string(back.Rules[1].Body), `"@outbound"`) {
+		t.Fatalf("vars.outbound или @out не пережили файл состояния: %s", blob)
 	}
 
 	re := reopenModel(t, m, back.Rules)
@@ -321,7 +321,7 @@ func TestRulePartsOutDirection(t *testing.T) {
 		}
 	}
 
-	// Без выбора `@out` висит: правило снято целиком, в конфиг не попадает.
+	// Без выбора `@outbound` висит: правило снято целиком, в конфиг не попадает.
 	parts.SelectedOutbound = ""
 	cfg := buildPartsModel(t, re, false)
 	if idx, _, _ := partsRun(cfg.Route.Rules); len(idx) != 0 {
@@ -335,5 +335,45 @@ func TestRulePartsOutDirection(t *testing.T) {
 	editRootNameRefs(re, rootRenames(map[string]string{"direct-out": "direct2"}))
 	if parts.SelectedOutbound != "direct2" || parts.Rule.Rules[6]["outbound"] != corestate.RulePartOutRef {
 		t.Fatalf("переименование: выбор %q, часть %v", parts.SelectedOutbound, parts.Rule.Rules[6]["outbound"])
+	}
+}
+
+// TestPresetLegacyOutVarKeepsChoice — переменная направления пресетов
+// переименована `out` → `outbound` (решение владельца 12.12.2026, контракт
+// 1.1.216). Сохранённая раньше запись пресета с `vars.out` после открытия
+// несёт выбор в `vars.outbound`, и сборка ведёт правило пресета туда же.
+func TestPresetLegacyOutVarKeepsChoice(t *testing.T) {
+	m := partsTestModel(t, ownerRuleParts(t, "direct-out"))
+	num := 900
+	old := corestate.Rule{Kind: corestate.RuleKindPreset, Ref: "stop-http3", Enabled: true, Num: &num,
+		Vars: map[string]string{"out": "direct-out"}}
+	blob, err := (&corestate.State{Rules: []corestate.Rule{old}}).MarshalV8()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := corestate.Parse(blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Rules) != 1 || back.Rules[0].Vars["outbound"] != "direct-out" || back.Rules[0].Vars["out"] != "" {
+		t.Fatalf("vars после открытия: %+v", back.Rules)
+	}
+	m.PresetRefs = wizardmodels.SyncStateRulesToPresetRefs(back.Rules)
+	if len(m.PresetRefs) != 1 || m.PresetRefs[0].Vars["outbound"] != "direct-out" {
+		t.Fatalf("пресет в модели: %+v", m.PresetRefs)
+	}
+	m.RuleOrder = append(m.RuleOrder, wizardmodels.RuleSlot{Kind: wizardmodels.SlotKindPresetRef, Index: 0})
+	cfg := buildPartsModel(t, m, false)
+	found := false
+	for _, r := range cfg.Route.Rules {
+		if ports, _ := r["port"].([]interface{}); len(ports) == 1 && ports[0] == float64(443) && r["network"] != nil {
+			found = true
+			if r["outbound"] != "direct-out" {
+				t.Errorf("правило пресета: %v — ожидался выбор direct-out", r)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("правила пресета stop-http3 нет в конфиге: %v", cfg.Route.Rules)
 	}
 }

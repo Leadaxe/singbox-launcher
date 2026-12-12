@@ -56,7 +56,7 @@ func EditPartOutbounds(rs *RuleState, edit func(target *string) bool) bool {
 	for _, part := range rs.Rule.Rules {
 		ob, ok := part["outbound"].(string)
 		if !ok || ob == "" || ob == state.RulePartOutRef {
-			// `@out` — не тег: его значение — SelectedOutbound правила.
+			// `@outbound` — не тег: его значение — SelectedOutbound правила.
 			continue
 		}
 		v := ob
@@ -77,7 +77,7 @@ func RulePartsSummary(parts []map[string]interface{}) string {
 	return RulePartsSummaryOut(parts, "")
 }
 
-// RulePartsSummaryOut — как RulePartsSummary; цель `@out` подписана
+// RulePartsSummaryOut — как RulePartsSummary; цель `@outbound` подписана
 // выбранным Направлением out (пустое — как есть).
 func RulePartsSummaryOut(parts []map[string]interface{}, out string) string {
 	type run struct {

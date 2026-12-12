@@ -762,7 +762,7 @@ func (m *migrationV7) applyRenames() {
 		switch b := body.(type) {
 		case *PartsBody:
 			// Правило из частей: цель — в каждой части своя; Направление
-			// частей с `@out` — vars.out записи.
+			// частей с `@outbound` — vars.outbound записи.
 			_, _ = r.RewritePartOutbounds(rename)
 			if to, ok := rename(r.PartsOut()); ok && r.PartsOut() != "" {
 				r.SetPartsOut(to)

@@ -430,7 +430,7 @@ func buildSingleCustomRuleRow(
 	}
 	// Правило из нескольких частей (контракт 1.1.215): Direction нет — серым
 	// число частей, в подсказке их действия по порядку.
-	// Части с `@out` ведут в Направление правила (контракт 1.1.216): выбор
+	// Части с `@outbound` ведут в Направление правила (контракт 1.1.216): выбор
 	// остаётся, число частей — в подписи правила.
 	partsUseOut := wizardmodels.RulePartsUseOut(customRule)
 	if wizardmodels.IsMultiPartRule(customRule) && !partsUseOut {
