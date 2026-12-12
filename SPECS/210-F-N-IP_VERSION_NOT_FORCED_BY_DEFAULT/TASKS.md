@@ -7,3 +7,4 @@
 - [x] 5. Т6: `contract/registry/vars.json`, `contract/registry/presets.json`, `contract/corpus/template/on_change/multiple_targets.template.json`, `contract/VERSION`, `contract/README.md`, `contract/TASKS_LXBOX.md`; `docs/WIZARD_STATE*.md` (ключ `meta.migrations`).
 - [x] 6. Интеграционный тест `core/ip_version_default_test.go`; `sing-box check` конфигов по умолчанию.
 - [x] 7. `docs/release_notes/upcoming.md`, `IMPLEMENTATION_REPORT.md`.
+- [x] 8. Сопутствующее: золотые конфиги `core/build/testdata/wizard_template_config`, фикстура `core/state/testdata/v8_roundtrip.json`, `core/template/tun_address_test.go`, `contract/docs/generated/index.md`.
