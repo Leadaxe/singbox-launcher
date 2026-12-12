@@ -34,9 +34,31 @@
     },
     {
       "kind": "inline",
-      "name": "After",
+      "name": "Via Direction",
       "enabled": true,
       "num": 1003,
+      "vars": { "out": "proxy" },
+      "body": [
+        { "ip_cidr": ["203.0.113.60/32"], "action": "route-options", "override_address": "2001:db8:f23d:f006::a" },
+        { "ip_cidr": ["2001:db8:f23e::/48"], "action": "route", "outbound": "@out" }
+      ]
+    },
+    {
+      "kind": "inline",
+      "name": "Stray out",
+      "enabled": true,
+      "num": 1004,
+      "vars": { "out": "proxy" },
+      "body": [
+        { "ip_cidr": ["203.0.113.70/32"], "action": "route-options", "override_address": "2001:db8:f23d:f007::a" },
+        { "ip_cidr": ["2001:db8:f23f::/48"], "action": "route", "outbound": "direct" }
+      ]
+    },
+    {
+      "kind": "inline",
+      "name": "After",
+      "enabled": true,
+      "num": 1005,
       "body": { "domain_suffix": ["after.example-3.com"], "outbound": "proxy" }
     }
   ]

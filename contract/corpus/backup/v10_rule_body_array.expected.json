@@ -21,6 +21,24 @@
       "body": { "domain_suffix": ["single.example-2.com"], "action": "reject" }
     },
     {
+      "name": "Via Direction",
+      "enabled": true,
+      "vars": { "out": "proxy" },
+      "body": [
+        { "ip_cidr": ["203.0.113.60/32"], "action": "route-options", "override_address": "2001:db8:f23d:f006::a" },
+        { "ip_cidr": ["2001:db8:f23e::/48"], "action": "route", "outbound": "@out" }
+      ]
+    },
+    {
+      "name": "Stray out",
+      "enabled": true,
+      "vars": {},
+      "body": [
+        { "ip_cidr": ["203.0.113.70/32"], "action": "route-options", "override_address": "2001:db8:f23d:f007::a" },
+        { "ip_cidr": ["2001:db8:f23f::/48"], "action": "route", "outbound": "direct" }
+      ]
+    },
+    {
       "name": "After",
       "enabled": true,
       "outbound": "proxy"
