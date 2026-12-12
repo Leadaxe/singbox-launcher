@@ -126,9 +126,10 @@ func TestBuildShieldEmptiedKeepsNoDanglingRefs(t *testing.T) {
 				continue
 			}
 			seen++
+			// Узел переводится на резолвер по умолчанию этого конфига.
 			r, _ := resolverTarget(node["domain_resolver"])
-			if r == "" || !tags[r] {
-				t.Errorf("узел %v: domain_resolver %q не в конфиге", node["tag"], r)
+			if r == "" || r != resolver {
+				t.Errorf("узел %v: domain_resolver %q, want резолвер маршрута %q", node["tag"], r, resolver)
 			}
 		}
 	}
@@ -140,7 +141,8 @@ func TestBuildShieldEmptiedKeepsNoDanglingRefs(t *testing.T) {
 // Секция шаблона (массив узлов): запись с резолвером на сервер вне конфига
 // лечится, остальные и нетронутая секция — теми же байтами.
 func TestNodeResolversInSectionNotEmitted(t *testing.T) {
-	dns := dnsEmittedServersOf(`{"servers":[{"tag":"local_dns_resolver","type":"local"}]}`)
+	dns := dnsEmittedServersOf(`{"servers":[{"tag":"first","type":"udp"},{"tag":"local_dns_resolver","type":"local"}]}`)
+	dns.routeResolver = "local_dns_resolver"
 	raw := json.RawMessage(`[{"tag":"a","domain_resolver":"dns_shield"},{"tag":"b","domain_resolver":"local_dns_resolver"},{"tag":"c"}]`)
 	var got []map[string]interface{}
 	if err := json.Unmarshal(dns.healNodeResolversInSection(raw, "outbounds"), &got); err != nil {
@@ -152,5 +154,14 @@ func TestNodeResolversInSectionNotEmitted(t *testing.T) {
 	clean := json.RawMessage(`[{"tag":"b","domain_resolver":"local_dns_resolver"}]`)
 	if out := dns.healNodeResolversInSection(clean, "outbounds"); string(out) != string(clean) {
 		t.Errorf("нетронутая секция изменилась: %s", out)
+	}
+	// Резолвера по умолчанию в конфиге нет — ключ узла снимается.
+	dns.routeResolver = ""
+	got = nil
+	if err := json.Unmarshal(dns.healNodeResolversInSection(raw, "outbounds"), &got); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := got[0]["domain_resolver"]; has || got[1]["domain_resolver"] != "local_dns_resolver" {
+		t.Errorf("без резолвера маршрута: %v", got)
 	}
 }

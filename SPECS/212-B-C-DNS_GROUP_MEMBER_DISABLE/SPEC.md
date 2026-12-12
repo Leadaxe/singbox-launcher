@@ -63,7 +63,11 @@ Established by reading the build and by tests (`TestContractCorpusDNS`,
   its members on (existing behaviour).
 - **Resolver references to a server that is not in the config.**
   `domain_resolver` of a node (outbounds and endpoints, generated and of the
-  template) is treated the same way as the route key below.
+  template) that points at a DNS server absent from the built `dns` section
+  moves to `route.default_domain_resolver` of the same config, the form of
+  the value (string or object) kept; no default resolver in the config — the
+  key is removed. The node's saved settings are not changed. The same rule
+  as in L×Box, so both clients build the same config.
   `route.default_domain_resolver` pointing at a group the build dropped (or
   at any DNS server absent from the built `dns` section) used to stay as it
   was, and the core refuses such a config. The build now moves it the way it

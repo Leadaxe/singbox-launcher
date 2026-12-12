@@ -466,6 +466,20 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		dnsFormatted, dnsBuilt = formatted, true
 		ctx.dnsFailClosed = fc
 		ctx.dnsServers = dnsEmittedServersOf(formatted)
+		// Резолвер по умолчанию этого конфига — им заменяется висячий
+		// `domain_resolver` узла (как в L×Box). Секции outbounds/endpoints
+		// могут собираться раньше route, поэтому считается здесь: то же
+		// слияние и то же лечение, что у секции route.
+		if rawRoute := cfg["route"]; len(rawRoute) > 0 {
+			if merged, err := MergeRouteSection(rawRoute, ctx.Route); err == nil {
+				merged = fc.healResolversInSection(merged, "route")
+				merged = ctx.dnsServers.healRouteResolver(merged)
+				var route map[string]interface{}
+				if json.Unmarshal(merged, &route) == nil {
+					ctx.dnsServers.routeResolver, _ = resolverTarget(route["default_domain_resolver"])
+				}
+			}
+		}
 		if fc != nil {
 			// Сервер, выпавший из-за detour на узел подписки или папки, —
 			// не «цели нет», а rule_target_not_root (SPEC 205).
@@ -539,6 +553,9 @@ func buildDNSSection(ctx BuildContext, raw json.RawMessage, finalOutboundTags ma
 type dnsEmittedServers struct {
 	present map[string]bool
 	first   string
+	// routeResolver — `route.default_domain_resolver` этого конфига после
+	// лечения; пусто — ключа в конфиге нет.
+	routeResolver string
 }
 
 // dnsEmittedServersOf — теги серверов собранной секции dns и первый из них.
@@ -567,11 +584,11 @@ func dnsEmittedServersOf(dnsJSON string) dnsEmittedServers {
 // healKey — ключ-резолвер (`default_domain_resolver` у route,
 // `domain_resolver` у узла) на DNS-сервер, которого в собранной секции dns
 // нет (SPEC 212): сервер выключен либо это группа, в которой не осталось
-// участников. Ядро на такой ссылке не стартует. Лечится как `dns.final` в
-// repairDanglingDNSRefs: первый сервер списка, серверов нет — ключ снимается.
-// Возвращает true, если объект изменён; секция dns не собиралась — ничего
-// не делается.
-func (d dnsEmittedServers) healKey(m map[string]interface{}, key, where string) bool {
+// участников. Ядро на такой ссылке не стартует. Ссылка переводится на
+// replacement с сохранением формы значения (строка или объект); replacement
+// пуст — ключ снимается. Возвращает true, если объект изменён; секция dns
+// не собиралась — ничего не делается.
+func (d dnsEmittedServers) healKey(m map[string]interface{}, key, where, replacement string) bool {
 	if d.present == nil || m == nil {
 		return false
 	}
@@ -579,18 +596,19 @@ func (d dnsEmittedServers) healKey(m map[string]interface{}, key, where string) 
 	if target == "" || d.present[target] {
 		return false
 	}
-	if d.first != "" {
-		setResolverTarget(m, key, d.first, isObject)
-		debuglog.WarnLog("build: %s: %s %q did not reach the config — replaced with %q", where, key, target, d.first)
+	if replacement != "" {
+		setResolverTarget(m, key, replacement, isObject)
+		debuglog.WarnLog("build: %s: %s %q did not reach the config — replaced with %q", where, key, target, replacement)
 		return true
 	}
 	delete(m, key)
-	debuglog.WarnLog("build: %s: %s %q did not reach the config and there are no DNS servers — key removed", where, key, target)
+	debuglog.WarnLog("build: %s: %s %q did not reach the config and there is nothing to replace it with — key removed", where, key, target)
 	return true
 }
 
-// healRouteResolver — `route.default_domain_resolver` (healKey). Нетронутая
-// секция — теми же байтами.
+// healRouteResolver — `route.default_domain_resolver`: как `dns.final` в
+// repairDanglingDNSRefs — на первый сервер списка, серверов нет — ключ
+// снимается. Нетронутая секция — теми же байтами.
 func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessage {
 	if d.present == nil || len(raw) == 0 || !strings.Contains(string(raw), "default_domain_resolver") {
 		return raw
@@ -599,7 +617,7 @@ func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessag
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return raw
 	}
-	if !d.healKey(m, "default_domain_resolver", "route") {
+	if !d.healKey(m, "default_domain_resolver", "route", d.first) {
 		return raw
 	}
 	out, err := json.Marshal(m)
@@ -609,8 +627,9 @@ func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessag
 	return out
 }
 
-// healNodeResolvers — `domain_resolver` узлов (outbounds/endpoints) —
-// healKey по каждой записи. Записи без такой ссылки и нетронутый список
+// healNodeResolvers — `domain_resolver` узлов (outbounds/endpoints): на
+// резолвер по умолчанию этого конфига (routeResolver), как в L×Box; его нет
+// — ключ снимается, и узел резолвится по умолчанию ядра. Записи без такой ссылки и нетронутый список
 // возвращаются теми же байтами.
 func (d dnsEmittedServers) healNodeResolvers(entries []json.RawMessage, section string) []json.RawMessage {
 	if d.present == nil {
@@ -623,7 +642,7 @@ func (d dnsEmittedServers) healNodeResolvers(entries []json.RawMessage, section 
 			var m map[string]interface{}
 			if json.Unmarshal(raw, &m) == nil {
 				tag, _ := m["tag"].(string)
-				if d.healKey(m, "domain_resolver", section+" "+tag) {
+				if d.healKey(m, "domain_resolver", section+" "+tag, d.routeResolver) {
 					if encoded, err := json.Marshal(m); err == nil {
 						healed = encoded
 						if out == nil {

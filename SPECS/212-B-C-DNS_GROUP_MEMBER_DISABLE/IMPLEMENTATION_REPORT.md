@@ -25,8 +25,11 @@ Date: 12.12.2026.
   (`dnsEmittedServers.healRouteResolver`).
 - The same for `domain_resolver` of a node: reproduced by the full-build test
   (an outbound and an endpoint pointing at the emptied group kept the
-  reference), healed by the same rule (`healNodeResolvers`,
-  `healNodeResolversInSection`).
+  reference), healed (`healNodeResolvers`, `healNodeResolversInSection`) to
+  the default domain resolver of the same config, as L×Box does; the route
+  resolver is computed right after the `dns` section (the same merge and
+  healing as in the route section), because node sections may be built
+  before `route`.
 
 ## Checked
 
