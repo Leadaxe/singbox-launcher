@@ -11094,8 +11094,9 @@ UI лаунчера (утверждён владельцем): в выборе �
 записи правила маршрута `kind: inline` — объект-дерево ЛИБО непустой массив
 объектов правил sing-box. Запись одна: одно имя, `enabled`, `num`, `id`.
 Норма — `docs/BACKUP.md` §2 «Правило из нескольких частей», §11;
-`ONE_NAMESPACE.md` §1; схема `backup.schema.json` (`rule.body`). Проект и
-разбор по L×Box — `research/rules-multi-format/design.md` репозитория L×Box.
+`ONE_NAMESPACE.md` §1; схема `backup.schema.json` (`rule.body`). Основание —
+решение владельца 12.12.2026; спека L×Box —
+`docs/spec/tasks/225-raw-json-routing-rule.md`.
 
 **Норма коротко.**
 1. Части — правила ядра как есть, цель у каждой своя; не разбираются; `kind`
@@ -11122,4 +11123,4 @@ UI лаунчера (утверждён владельцем): в выборе �
 хранилища; редактор (ошибки `Enter at least one rule object.`, `Element N is
 not a JSON object.`, `Element N: "refs" works only in a single-rule body.`);
 сборка снимает все части правила при висячей цели; Debug API; подпись строки
-списка. Подробно — п. 5–7 проекта.
+списка. Подробно — `docs/spec/tasks/225-raw-json-routing-rule.md`.
