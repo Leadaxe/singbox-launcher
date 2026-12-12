@@ -104,6 +104,11 @@ type BuildContext struct {
 	// (секция dns собирается первой), читают route/outbounds/endpoints.
 	dnsFailClosed *dnsFailClosed
 
+	// dnsServers — серверы собранной секции dns: теги и первый из них
+	// (SPEC 212). Заполняет сама сборка, читает route: резолвер по умолчанию
+	// на сервер, которого в конфиге нет, переводится на первый.
+	dnsServers dnsEmittedServers
+
 	// routeLosses — что сборка сняла или увела в маршруте и DNS из-за цели,
 	// которой нет в конфиге (как в L×Box, задача 784). Заводит
 	// buildOrderedSections, пишут секции dns и route.
@@ -460,6 +465,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		}
 		dnsFormatted, dnsBuilt = formatted, true
 		ctx.dnsFailClosed = fc
+		ctx.dnsServers = dnsEmittedServersOf(formatted)
 		if fc != nil {
 			// Сервер, выпавший из-за detour на узел подписки или папки, —
 			// не «цели нет», а rule_target_not_root (SPEC 205).
@@ -527,6 +533,67 @@ func buildDNSSection(ctx BuildContext, raw json.RawMessage, finalOutboundTags ma
 	}
 	formatted, err := FormatSectionJSON(merged, 2)
 	return formatted, fc, err
+}
+
+// dnsEmittedServers — серверы собранной секции dns.
+type dnsEmittedServers struct {
+	present map[string]bool
+	first   string
+}
+
+// dnsEmittedServersOf — теги серверов собранной секции dns и первый из них.
+func dnsEmittedServersOf(dnsJSON string) dnsEmittedServers {
+	var d struct {
+		Servers []struct {
+			Tag string `json:"tag"`
+		} `json:"servers"`
+	}
+	out := dnsEmittedServers{present: map[string]bool{}}
+	if json.Unmarshal([]byte(dnsJSON), &d) != nil {
+		return dnsEmittedServers{}
+	}
+	for _, s := range d.Servers {
+		if s.Tag == "" {
+			continue
+		}
+		out.present[s.Tag] = true
+		if out.first == "" {
+			out.first = s.Tag
+		}
+	}
+	return out
+}
+
+// healRouteResolver — `route.default_domain_resolver` на DNS-сервер, которого
+// в собранной секции dns нет (SPEC 212): сервер выключен либо это группа, в
+// которой не осталось участников. Ядро на такой ссылке не стартует. Лечится
+// как `dns.final` в repairDanglingDNSRefs: первый сервер списка, серверов
+// нет — ключ снимается. Нетронутая секция — теми же байтами; секция dns не
+// собиралась — ничего не делается.
+func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessage {
+	if d.present == nil || len(raw) == 0 || !strings.Contains(string(raw), "default_domain_resolver") {
+		return raw
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return raw
+	}
+	target, isObject := resolverTarget(m["default_domain_resolver"])
+	if target == "" || d.present[target] {
+		return raw
+	}
+	if d.first != "" {
+		setResolverTarget(m, "default_domain_resolver", d.first, isObject)
+		debuglog.WarnLog("build: route: default_domain_resolver %q did not reach the config — replaced with %q", target, d.first)
+	} else {
+		delete(m, "default_domain_resolver")
+		debuglog.WarnLog("build: route: default_domain_resolver %q did not reach the config and there are no DNS servers — key removed", target)
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // buildSection — диспетчер для одной секции. Pure: state хранится только
@@ -634,6 +701,7 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// SPEC 129 Н10: `route.default_domain_resolver` на DNS-сервер, выпавший
 		// второй линией, — замена (без резолвера ядро не стартует).
 		merged = ctx.dnsFailClosed.healResolversInSection(merged, "route")
+		merged = ctx.dnsServers.healRouteResolver(merged)
 		return FormatSectionJSON(merged, 2)
 	default:
 		formatted, err := FormatSectionJSON(raw, 2)

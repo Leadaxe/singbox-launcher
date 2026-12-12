@@ -61,6 +61,12 @@ Established by reading the build and by tests (`TestContractCorpusDNS`,
   write such a group to the config; a Final that pointed at it moves to the
   first server of the list (both logged). Turning the group on again turns all
   its members on (existing behaviour).
+- **Default domain resolver on a server that is not in the config.**
+  `route.default_domain_resolver` pointing at a group the build dropped (or
+  at any DNS server absent from the built `dns` section) used to stay as it
+  was, and the core refuses such a config. The build now moves it the way it
+  moves `dns.final`: to the first server of the list, with a log line; no
+  servers at all — the key is removed.
 - **Marks before the member list.** In a group's row the marks (🔒 template
   entry, ⚙ parameters, 📎, ⚠) stand right after «tag · group», and the member
   list follows after « · »: the list is long and clipped by the window width,
