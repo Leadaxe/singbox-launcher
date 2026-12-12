@@ -123,17 +123,19 @@ func TestSpec127UIStateRoundTripV8(t *testing.T) {
 	if _, has := inlineBody["domain_suffix"]; !has {
 		t.Errorf("rules[0].body потерял матчер: %v", inlineBody)
 	}
-	// srs: ОБА набора полем записи, цель reject — в форме sing-box.
-	var refs []string
-	if err := json.Unmarshal(disk.Rules[1]["refs"], &refs); err != nil {
-		t.Fatalf("rules[1].refs: %v", err)
-	}
-	if len(refs) != 2 || refs[0] != "https://example.com/a.srs" || refs[1] != "https://example.com/b.srs" {
-		t.Errorf("rules[1].refs = %v — оба набора и их порядок обязаны пережить эмиссию", refs)
+	// srs: ОБА набора — ссылками `refs` в теле (контракт 1.1.179, SPEC 188:
+	// поле записи `refs` — старая форма, читается, не пишется), цель
+	// reject — в форме sing-box.
+	if _, has := disk.Rules[1]["refs"]; has {
+		t.Errorf("rules[1] несёт refs полем записи — старая форма, её не пишут")
 	}
 	var srsBody map[string]interface{}
 	if err := json.Unmarshal(disk.Rules[1]["body"], &srsBody); err != nil {
 		t.Fatalf("rules[1].body: %v", err)
+	}
+	refs, _ := srsBody["refs"].([]interface{})
+	if len(refs) != 2 || refs[0] != "https://example.com/a.srs" || refs[1] != "https://example.com/b.srs" {
+		t.Errorf("rules[1].body.refs = %v — оба набора и их порядок обязаны пережить эмиссию", srsBody["refs"])
 	}
 	if got, _ := srsBody["action"].(string); got != "reject" {
 		t.Errorf("rules[1].body = %v, ожидалась цель action=reject", srsBody)

@@ -273,17 +273,17 @@ func TestSubtitleParts(t *testing.T) {
 		{
 			name: "full",
 			node: &ConfigNode{Type: "vless", Transport: "ws", Security: "Reality"},
-			want: "vless·ws·Reality",
+			want: "VLESS·ws·Reality",
 		},
 		{
 			name: "no security",
 			node: &ConfigNode{Type: "socks", Transport: "tcp"},
-			want: "socks·tcp",
+			want: "SOCKS·tcp",
 		},
 		{
 			name: "protocol only",
 			node: &ConfigNode{Type: "wireguard"},
-			want: "wireguard",
+			want: "WireGuard",
 		},
 		{name: "nil node", node: nil, want: ""},
 	}
