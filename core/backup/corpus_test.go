@@ -20,6 +20,7 @@ package backup
 // Parse на нём отказывает, обязан пропустить кейс, а не завалить прогон.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -79,9 +80,9 @@ type corpusRuleExpectation struct {
 	// Body — тело правила (форма sing-box: матчеры вместе с целью) deep-equal.
 	//
 	// Нужен там, где тело собирает сам импорт, а не копирует готовую запись:
-	// сырое правило `kind: json` и тело-массив раскладываются по норме «одно
-	// правило — одно тело» (D-111, BACKUP.md §2), и каждая получившаяся
-	// запись обязана нести свой элемент КАК ЕСТЬ. Вид цели (`outbound` выше)
+	// сырое правило `kind: json` и тело-массив (правило из нескольких частей,
+	// D-159, BACKUP.md §2) обязаны доехать частями КАК ЕСТЬ, массив из одного
+	// — объектом. Вид цели (`outbound` выше)
 	// этого не видит: `"action": "reject"` и `"outbound": "reject"` дают один
 	// и тот же вид, а в конфиг уходят разные правила; потерянный или чужой
 	// матчер вид не видит вовсе.
@@ -468,6 +469,7 @@ func TestBackupCorpus(t *testing.T) {
 
 			checkWarningReasons(t, append(parseWarns, res.Warnings...), exp)
 			checkRules(t, dst, exp)
+			checkRulePartsRoundtrip(t, dst, exp)
 			checkDNS(t, dst, exp)
 			checkVars(t, dst, exp)
 			checkRouteFinal(t, dst, exp)
@@ -1520,4 +1522,43 @@ func checkOriginKind(t *testing.T, dst *state.State, exp corpusExpectation) {
 			t.Errorf("origin_kind %q: %q, ожидалось %q", key, node.Origin.Kind, want)
 		}
 	}
+}
+
+// checkRulePartsRoundtrip — круговой прогон кейса с правилом из нескольких
+// частей (контракт 1.1.215, `v10_rule_body_array`): экспорт → разбор →
+// импорт в пустое состояние даёт те же правила оси (имена, enabled, тела).
+// Только у кейсов, где ожидание несёт тело-массив.
+func checkRulePartsRoundtrip(t *testing.T, dst *state.State, exp corpusExpectation) {
+	t.Helper()
+	has := false
+	for _, r := range exp.Rules {
+		if b := bytes.TrimSpace(r.Body); len(b) > 0 && b[0] == '[' {
+			has = true
+		}
+	}
+	if !has {
+		return
+	}
+	back, _, err := Export10(dst, ExportOptions{AppVersion: "corpus"})
+	if err != nil {
+		t.Fatalf("круг: Export10: %v", err)
+	}
+	raw, err := json.Marshal(back)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, err := Parse(raw)
+	if err != nil {
+		t.Fatalf("круг: Parse: %v", err)
+	}
+	again := &state.State{}
+	if _, err := ImportFile(again, f, ImportOptions{KnownOutbounds: []string{"proxy", "direct"}}); err != nil {
+		t.Fatalf("круг: Import: %v", err)
+	}
+	for _, r := range again.Rules {
+		if r.IsMultiPart() && r.DNS != nil {
+			t.Errorf("круг: у правила из частей %q осталось поле dns", r.Name)
+		}
+	}
+	checkRules(t, again, exp)
 }

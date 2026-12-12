@@ -36,6 +36,7 @@ var ruleDNSBlockHTTPSQueryTypes = []interface{}{"HTTPS", "SVCB"}
 // Тело глушилки AAAA: пустой авторитетный ответ, приложение берёт A.
 const (
 	ruleDNSForceIPv4Version = 6
+	ruleDNSForceIPv6Version = 4
 	ruleDNSForceIPv4Action  = "predefined"
 	ruleDNSForceIPv4Rcode   = "NOERROR"
 )
@@ -152,9 +153,16 @@ func collectRuleDNSMirrors(route ResolvedRoute) []ruleDNSMirror {
 			out = append(out, m)
 			continue
 		}
-		if r.DNS.ForceIPv4 {
+		// IP version of the rule (SPEC 210): the other version's query gets
+		// an empty answer — IPv6 for ipv4_only (the former Force IPv4), IPv4
+		// for ipv6_only. The prefer_* values add only the route resolve rule.
+		switch corestate.RuleIPStrategy(r.DNS) {
+		case "ipv4_only":
 			m.ForceIPv4 = ruleDNSMirrorBody(match,
 				map[string]interface{}{"ip_version": ruleDNSForceIPv4Version}, predefined)
+		case "ipv6_only":
+			m.ForceIPv4 = ruleDNSMirrorBody(match,
+				map[string]interface{}{"ip_version": ruleDNSForceIPv6Version}, predefined)
 		}
 		if r.DNS.Enabled && r.DNS.ServerTag != "" {
 			m.Server = cloneDNSRuleMap(match)

@@ -10,6 +10,7 @@
 package models
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"time"
@@ -139,6 +140,19 @@ func PersistedCustomRuleToRuleState(pcr *PersistedCustomRule) *RuleState {
 	if ruleType == RuleTypeSRS && len(pcr.RuleSet) > 0 {
 		tsr.RuleSets = pcr.RuleSet
 	}
+	// Правило из нескольких частей (контракт 1.1.215): части едут в модель
+	// как есть; выхода, DNS и наборов у него нет.
+	if len(pcr.Rules) > 0 {
+		tsr.Rules = cloneRuleParts(pcr.Rules)
+		// Части с `@outbound` ведут в Направление правила (контракт 1.1.216):
+		// у такого правила обычный выбор Direction.
+		if corestate.PartsUseOut(tsr.Rules) {
+			tsr.HasOutbound = true
+			return &RuleState{Rule: tsr, Enabled: pcr.Enabled, SelectedOutbound: pcr.SelectedOutbound}
+		}
+		tsr.HasOutbound = false
+		return &RuleState{Rule: tsr, Enabled: pcr.Enabled}
+	}
 	return &RuleState{
 		Rule:             tsr,
 		Enabled:          pcr.Enabled,
@@ -172,7 +186,73 @@ func ToPersistedCustomRule(ruleState *RuleState) PersistedCustomRule {
 	if ruleType == RuleTypeSRS && len(ruleState.Rule.RuleSets) > 0 {
 		p.RuleSet = ruleState.Rule.RuleSets
 	}
+	if IsMultiPartRule(ruleState) {
+		p.Rules = cloneRuleParts(ruleState.Rule.Rules)
+		p.SelectedOutbound = ""
+		p.HasOutbound = false
+		if RulePartsUseOut(ruleState) {
+			p.SelectedOutbound = ruleState.SelectedOutbound
+			p.HasOutbound = true
+		}
+		p.DNS = nil
+		p.SrsOptions = corestate.RuleSetOptions{}
+	}
 	return p
+}
+
+// IsMultiPartRule — пользовательское правило из нескольких частей (контракт
+// 1.1.215): тело — массив правил ядра (Rule.Rules), Direction, DNS-зеркала и
+// наборов по ссылке у него нет. Части как есть уходят в state и в конфиг.
+func IsMultiPartRule(rs *RuleState) bool {
+	return rs != nil && len(rs.Rule.Rules) > 0
+}
+
+// RulePartsUseOut — правило из частей, где хоть одна часть ведёт в
+// Направление правила (`"outbound": "@outbound"`, контракт 1.1.216): у него
+// обычный выбор Direction, значение уходит в vars.outbound записи.
+func RulePartsUseOut(rs *RuleState) bool {
+	return IsMultiPartRule(rs) && corestate.PartsUseOut(rs.Rule.Rules)
+}
+
+// RulePartsOutChoice — выбранное Направление частей с `@outbound`; негодный
+// выбор (пусто, reject, drop) — пусто: такое правило не выпускается, а строка
+// списка его помечает.
+func RulePartsOutChoice(rs *RuleState) string {
+	if !RulePartsUseOut(rs) {
+		return ""
+	}
+	if out := GetEffectiveOutbound(rs); corestate.PartsOutUsable(out) {
+		return out
+	}
+	return ""
+}
+
+// RulePartsWithOut — копия частей с выбранным Направлением на месте `@outbound`.
+func RulePartsWithOut(rs *RuleState) []map[string]interface{} {
+	parts := cloneRuleParts(rs.Rule.Rules)
+	corestate.SubstitutePartsOut(parts, RulePartsOutChoice(rs))
+	return parts
+}
+
+// cloneRuleParts — глубокая копия частей (модель и state не делят карты).
+func cloneRuleParts(in []map[string]interface{}) []map[string]interface{} {
+	if in == nil {
+		return nil
+	}
+	out := make([]map[string]interface{}, 0, len(in))
+	for _, p := range in {
+		b, err := json.Marshal(p)
+		if err != nil {
+			out = append(out, p)
+			continue
+		}
+		var c map[string]interface{}
+		if json.Unmarshal(b, &c) != nil {
+			c = p
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // Известные константы типов правил (мост на corestate.RuleType*).

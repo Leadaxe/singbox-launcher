@@ -13,7 +13,4 @@ var (
 	detourCheck         = treepick.Check
 )
 
-const (
-	detourIconSize    = treepick.IconSize
-	detourTreeMaxRows = treepick.MaxRows
-)
+const detourIconSize = treepick.IconSize

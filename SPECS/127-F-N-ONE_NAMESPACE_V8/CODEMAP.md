@@ -2315,6 +2315,8 @@ Go-теста, валидирующего `registry/protocols/*.json` проти
 
 ## 22. Одно правило — одно тело; ссылка без `folder_id` на член папки (D-111, релиз 1.6.0)
 
+> §22.1 заменён §28 (D-159, контракт 1.1.215): массив в `body` — одна запись из нескольких частей; `splitRuleBodies` и `ruleArrayPastedError` сняты.
+
 Ветка `fix/rules-array-and-folder-links`. Две правки импорта, обе входят в
 1.6.0. Слияние §9 не тронуто; писатель 1.0 не тронут.
 
@@ -2641,3 +2643,29 @@ dev-формы читаются терпимо.
 `contract/schema/backup.schema.json` (`rules[].num` — номера файла сохраняются,
 D-116/D-117; `dnsServer.vars`), `contract/README.md` (строка 1.0.1, VERSION не
 поднят), `DECISIONS.md` D-117, `docs/release_notes/1-6-0.md`, `CHANGELOG.md` v1.6.0.
+
+## 28. Правило из нескольких частей (D-159, контракт 1.1.215)
+
+Решение владельца 12.12.2026: `body` записи правила маршрута — объект-дерево
+либо непустой массив объектов правил ядра; запись одна. Заменяет §22.1.
+
+| Адрес | Что |
+|---|---|
+| `core/state/rule_parts.go` | `PartsBody` (вид DecodeBody), `NormalizeRuleParts` (не-объекты прочь, массив из одного → объект, `kind: inline`, `dns`/наборы сняты), `NewPartsRule`, `RulePartHasRefs`, `RewritePartOutbounds`, `RulePartOutbounds` |
+| `core/state/rule_tree.go:294` | `NormalizeRuleRecord` — тело-массив сначала через `NormalizeRuleParts` |
+| `core/state/rule_types.go` | `DecodeBody` → `*PartsBody`; `decodeRuleBodyMap` на массив — ошибка (`BodyMap` массива не читает) |
+| `core/state/load_v6.go:219` | `legacyCustomRulesFromV6` — `CustomRule.Rules` (части), без цели |
+| `core/state/migration_v6_to_v7.go` | `applyRenames` — цели частей |
+| `core/backup/import10.go:435` | `readRuleBody` — одна функция на вход 1.0 и `kind: json` 0.x (`legacy_read_0x.go` `importJSONRule`); раскладки нет |
+| `core/build/resolve_route.go:435` | `resolvePartsRouteRule` — части подряд, `group` = номер записи; `refs` в части — правило не выпускается (журнал) |
+| `core/build/resolve_route.go:482` | `dropDanglingHandwrittenRuleSets` — висячий рукописный `rule_set` части снимает группу |
+| `core/build/preset_merge.go:367` | `mergePresetsIntoRouteNamed` — группы по позиции рядом с именами |
+| `core/build/target_not_root.go:52`, `preset_outbounds.go:306` | цель части — узел контейнера / висячая: снимается вся группа, одна запись |
+| `core/stateedit/rules.go:228`, `servers.go` `nameRefs`, `core/debugapi/state_endpoints.go` | проверка записи-массива (`refs` в части, известные цели), удаление называет правило по любой части |
+| `ui/configurator/models/wizard_state_file.go:196` | `IsMultiPartRule`; части в `TemplateSelectableRule.Rules` туда и обратно |
+| `ui/configurator/models/preset_ref_sync.go:252` | `customRuleStateToV6Rule` — `NewPartsRule`, без Direction/DNS/наборов |
+| `ui/configurator/models/rule_state_utils.go` | `EnsureDefaultOutbound` пропускает; `EditPartOutbounds`, `RulePartsSummary` |
+| `ui/configurator/business/root_name_refs.go`, `direction_delete.go` | переименование переписывает цели частей; удаление называет правило |
+| `ui/configurator/dialogs/add_rule_dialog.go:771` | `rulePartsOfText`, `ruleObjectOfText`, `applyRuleParts`; вкладка DNS скрыта, форма — «The form cannot show this rule.» |
+| `ui/configurator/tabs/rules_tab.go` | серое «%d rules», подсказка `RulePartsSummary` |
+| тесты | `core/state/rule_parts_test.go`, `core/build/rule_parts_test.go`, `core/backup/backup_test.go` (`TestImport10RuleBodyArray*`), корпус `v10_rule_body_array` + круг (`checkRulePartsRoundtrip`), `ui/configurator/business/rule_parts_test.go`, `ui/configurator/dialogs/rule_parts_text_test.go`, круг state через диск `TestRulePartsStateDiskRoundtrip` |

@@ -124,7 +124,7 @@
 | `import10.go:33` `decode10`, `:316` `decode10Rule` | ввоз записи правила копией + `NormalizeRuleRecord` (`:323`); 0.x `kind: json` идёт сюда же |
 | `import.go:343` `Import10` | отказ на `lx_backup` > 3 (`:350`) |
 | `import10.go:335` `checkImportedRuleTargets`, `:370` `ruleTarget10` | цель через `DecodeBody` |
-| `import10.go:431` `splitRuleBodies`, `:479` `ruleBodyPresent` | норма «одно правило — одно тело» |
+| `import10.go:435` `readRuleBody`, `ruleBodyPresent` | тело-объект или массив частей (D-159, контракт 1.1.215; до него — раскладка D-111) |
 | `legacy_read_0x.go:408` `importRule` | 0.x → `NewInlineRule` / `NewSrsRule` (`:443`, `:451`) |
 | `import.go:314` `Import`; `:416-425`, `:516-518` | `rules[]` — полная замена |
 | `corpus_test.go:373` `TestBackupCorpus` | раннер `contract/corpus/backup`; файл с `lx_backup` выше 3 — пропуск кейса; `refs` правила — `state.RuleRefs` |
@@ -249,7 +249,7 @@ ShowAddRuleDialog (add_rule_dialog.go)
 
 ```
 экспорт: Export10 (export10.go:41) → export10Rules (:228) — копии записей
-импорт:  Parse (file.go:154) → decode10 (import10.go:33) → splitRuleBodies → decode10Rule (:316, NormalizeRuleRecord)
+импорт:  Parse (file.go:154) → decode10 (import10.go:33) → readRuleBody → decode10Rule (:316, NormalizeRuleRecord)
          → Import (import.go:314): rules[] замена → checkImportedRuleTargets (import10.go:335)
 0.x:     importRule (legacy_read_0x.go:408) → NewInlineRule / NewSrsRule
 Debug API: stateRulesWith (state_endpoints.go:184) / stateedit.AddRule (rules.go:64)

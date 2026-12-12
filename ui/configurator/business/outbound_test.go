@@ -166,3 +166,29 @@ func TestEnsureFinalSelected(t *testing.T) {
 		})
 	}
 }
+
+// Направления идут в порядке вкладки Directions (порядок состояния), а не по
+// алфавиту: пикер целей показывает их в порядке опций. Перестановка с
+// подъёмом ревизии меняет порядок; дублей нет.
+func TestGetAvailableOutbounds_DirectionsInStateOrder(t *testing.T) {
+	model := &wizardmodels.WizardModel{
+		GlobalOutbounds: []config.Direction{
+			{Tag: "proxy-out", Type: "selector"},
+			{Tag: "Youtube", Type: "selector", AddOutbounds: []string{"proxy-out"}},
+			{Tag: "Ad and trash", Type: "selector"},
+		},
+	}
+	model.BumpRevision()
+	want := []string{"direct-out", "reject", "drop", "proxy-out", "Youtube", "Ad and trash"}
+	if got := GetAvailableOutbounds(model); !reflect.DeepEqual(got, want) {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+
+	o := model.GlobalOutbounds
+	model.GlobalOutbounds = []config.Direction{o[2], o[0], o[1]}
+	model.BumpRevision()
+	want = []string{"direct-out", "reject", "drop", "Ad and trash", "proxy-out", "Youtube"}
+	if got := GetAvailableOutbounds(model); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after reorder = %v, want %v", got, want)
+	}
+}

@@ -7,7 +7,11 @@
     },
     "comment": "SPEC 118 v7 roundtrip fixture",
     "created_at": "2026-08-01T00:00:00Z",
-    "updated_at": "2026-08-01T00:00:00Z"
+    "updated_at": "2026-08-01T00:00:00Z",
+    "migrations": [
+      "ip_version_not_forced",
+      "ip_version_prefer_ipv4_unset"
+    ]
   },
   "sources": [
     {
@@ -267,7 +271,7 @@
       "enabled": true,
       "num": 960,
       "vars": {
-        "out": "direct-out"
+        "outbound": "direct-out"
       }
     },
     {
@@ -319,7 +323,7 @@
     }
   ],
   "dns": {
-    "strategy": "prefer_ipv4",
+    "strategy": "prefer_ipv6",
     "final": "google_doh",
     "servers": [
       {

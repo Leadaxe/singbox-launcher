@@ -231,6 +231,28 @@ func showSourceContainerContextMenu(
 			}
 			showSourceEditWindow(presenter, guiState, guiState.Window, sourceIndex, shortLabel)
 		}),
+	}
+	// «Rename…» — у папки: имя у неё своё и ни на что не ссылается
+	// (ссылки идут по ULID), правится сразу, без окна источника. У подписки
+	// имя приезжает от провайдера — пункта нет.
+	if src.Kind == corestate.SourceKindFolder {
+		id := src.ID
+		items = append(items, fyne.NewMenuItem(locale.T("Rename…"), func() {
+			showFolderNameDialog(guiState.Window, locale.T("Rename folder"), locale.T("Save"),
+				src.Name, func(name string) {
+					renameFolder(presenter, guiState, id, name)
+				})
+		}))
+		// «Duplicate…» — копия папки с серверами под оригиналом, выключенная
+		// (паритет L×Box 806, решение владельца 12.12.2026).
+		items = append(items, fyne.NewMenuItem(locale.T("Duplicate…"), func() {
+			showFolderNameDialog(guiState.Window, locale.T("Duplicate folder"), locale.T("Create"),
+				locale.Tf("%s copy", src.Name), func(name string) {
+					duplicateFolder(presenter, guiState, id, name)
+				})
+		}))
+	}
+	items = append(items,
 		fyne.NewMenuItem(locale.T("Copy JSON"), func() {
 			b, err := json.MarshalIndent(src, "", "  ")
 			if err != nil {
@@ -243,7 +265,7 @@ func showSourceContainerContextMenu(
 			showSourceRowDeleteDialog(presenter, guiState, sourceIndex,
 				src.ID, shortLabel, nodeCount)
 		}),
-	}
+	)
 	widget.ShowPopUpMenuAtPosition(
 		fyne.NewMenu("", items...), guiState.Window.Canvas(), pe.AbsolutePosition)
 }

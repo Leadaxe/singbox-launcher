@@ -552,6 +552,7 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 		}
 	}
 
+	importRootResolveStrategy(s, dec.Vars)
 	res.Warnings = append(res.Warnings, importVars(s, dec.Vars)...)
 
 	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, known)...)
@@ -1334,4 +1335,21 @@ func importWarp(s *state.State, warp []json.RawMessage) {
 			}
 		}
 	}
+}
+
+// importRootResolveStrategy — root resolve_strategy (writers before contract
+// 1.1.220, L×Box with its shared variable) is a tolerated read form: after the
+// IP version rule (prefer_ipv4, or ipv4_only with ipv6_enabled off or absent
+// in the file, read as not set) the value moves into the traffic-processing
+// preset record, unless the record from the file has its own. The name is
+// taken out of vars, so importVars does not see it.
+func importRootResolveStrategy(s *state.State, vars map[string]string) {
+	v, ok := vars[state.ResolveStrategyVar]
+	if !ok {
+		return
+	}
+	delete(vars, state.ResolveStrategyVar)
+	ipv6On := strings.EqualFold(strings.TrimSpace(vars["ipv6_enabled"]), "true")
+	s.Vars = append(s.Vars, state.SettingVar{Name: state.ResolveStrategyVar, Value: v})
+	state.MoveResolveStrategyToPreset(s, func(x string) bool { return state.IPVersionForcedStrategy(x, ipv6On) })
 }

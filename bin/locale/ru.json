@@ -1267,8 +1267,8 @@
   "(none — direct)": {
     "value": "(нет — напрямую)"
   },
-  "Dial this source's nodes through another outbound to build a proxy chain. Directions chain through a selector; Nodes chain through one concrete server, tracked by that server and its node tag — editing the server's settings or tag prefix keeps the link, renaming its node tag clears it.": {
-    "value": "Пускать узлы этого источника через другой outbound, чтобы построить цепочку прокси. Направления ведут через селектор; Узлы — через один конкретный сервер; ссылка держится за сам сервер и за его тег узла: правка настроек сервера или префикса тегов её не рвёт, а переименование тега узла сбрасывает."
+  "Connections go through the chosen server first — a proxy chain.": {
+    "value": "Соединения сначала идут через выбранный сервер — цепочка прокси."
   },
   "Tag postfix": {
     "value": "Суффикс тэга"
@@ -1783,8 +1783,26 @@
   "SRS rule-sets": {
     "value": "Наборы правил SRS"
   },
-  "Paste one rule at a time: the editor keeps one sing-box rule per entry": {
-    "value": "Вставляйте правила по одному: в одной записи редактора — одно правило sing-box"
+  "This rule holds %d core rules: Direction does not apply.": {
+    "value": "Правило состоит из %d правил ядра: Direction к нему не применяется."
+  },
+  "This rule holds %d core rules: those with \"outbound\": \"@outbound\" go to the Direction.": {
+    "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@outbound\" ведут в выбранное Direction."
+  },
+  "Choose a Direction for the parts with \"outbound\": \"@outbound\".": {
+    "value": "Выберите Direction для частей с \"outbound\": \"@outbound\"."
+  },
+  "Enter at least one rule object.": {
+    "value": "Введите хотя бы один объект правила."
+  },
+  "Element %d is not a JSON object.": {
+    "value": "Элемент %d — не JSON-объект."
+  },
+  "Element %d: \"refs\" works only in a single-rule body.": {
+    "value": "Элемент %d: \"refs\" работает только в теле из одного правила."
+  },
+  "%d rules": {
+    "value": "правил: %d"
   },
   "Save State": {
     "value": "Сохранить состояние"
@@ -1848,9 +1866,6 @@
   },
   "e.g. vpn-1": {
     "value": "например, vpn-1"
-  },
-  "Source ": {
-    "value": "Источник "
   },
   "tag": {
     "value": "тег"
@@ -1923,9 +1938,6 @@
   },
   "No nodes available for preview. Please configure sources and try again.": {
     "value": "Нет узлов для превью. Настройте источники и попробуйте снова."
-  },
-  "Unknown source": {
-    "value": "Неизвестный источник"
   },
   "%d node(s) total, %d matched filters": {
     "value": "%d узел(ов) всего, %d совпало с фильтрами"
@@ -3724,6 +3736,21 @@
   },
   "The node as stored. The build adds the fields below to the config.": {
     "value": "Узел в том виде, как он хранится. При сборке в конфиг добавятся поля ниже."
+  },
+  "This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version.": {
+    "value": "Этот сервер из подписки. Правки действуют до следующего обновления подписки, которое заменит его версией провайдера."
+  },
+  "This rule has its own action %q: Direction does not apply.": {
+    "value": "У правила своё действие %q: Direction к нему не применяется."
+  },
+  "A rule with the action %q has no Direction: remove \"outbound\".": {
+    "value": "У правила с действием %q нет Direction: уберите \"outbound\"."
+  },
+  "The node as you wrote it. Commented-out lines do not reach the config.": {
+    "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают."
+  },
+  "The node as you wrote it. Commented-out lines do not reach the config; the build adds the fields below.": {
+    "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают; при сборке добавятся поля ниже."
   },
   "The sing-box outbound this node is built from. Edit and press Apply to store it; Regen from raw rebuilds it from the original URI/JSON. Tag and detour are restamped by the launcher at build time.": {
     "value": "Outbound sing-box, из которого собран этот узел. Правьте и нажмите Apply, чтобы сохранить; «Пересобрать из исходника» вернёт его к исходному URI/JSON. Тег и detour лаунчер проставляет заново на сборке."
@@ -5831,9 +5858,6 @@
   "The form for this server type is unavailable": {
     "value": "Форма для этого типа сервера недоступна"
   },
-  "Force IPv4 (drop AAAA)": {
-    "value": "Только IPv4 (сбрасывать AAAA)"
-  },
   "Works only if the rule set contains domains.": {
     "value": "Работает, только если в наборе правил есть домены."
   },
@@ -7225,5 +7249,59 @@
   },
   "Discard changes": {
     "value": "Отменить изменения"
+  },
+  "New folder": {
+    "value": "Новая папка"
+  },
+  "Rename folder": {
+    "value": "Переименовать папку"
+  },
+  "Rename…": {
+    "value": "Переименовать…"
+  },
+  "Duplicate…": {
+    "value": "Дублировать…"
+  },
+  "Duplicate folder": {
+    "value": "Дублировать папку"
+  },
+  "%s copy": {
+    "value": "%s (копия)"
+  },
+  "Order": {
+    "value": "Порядок"
+  },
+  "Change the order of machines": {
+    "value": "Изменить порядок машин"
+  },
+  "Machine order": {
+    "value": "Порядок машин"
+  },
+  "A–Z": {
+    "value": "А–Я"
+  },
+  "Sort by name": {
+    "value": "По имени"
+  },
+  "IP version": {
+    "value": "Версия IP"
+  },
+  "Not set (default)": {
+    "value": "Не задано (по умолчанию)"
+  },
+  "IPv6 only": {
+    "value": "только IPv6"
+  },
+  "Prefer IPv4": {
+    "value": "Сначала IPv4"
+  },
+  "Prefer IPv6": {
+    "value": "Сначала IPv6"
+  },
+  "Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply.": {
+    "value": "Домены правила перед маршрутизацией ищутся в выбранной версии IP. «Только IPv4» и «только IPv6» ещё и отвечают пусто на DNS-запросы другой версии."
+  },
+  "Tailscale documentation on this setting": {
+    "value": "Документация Tailscale об этой настройке"
   }
 }

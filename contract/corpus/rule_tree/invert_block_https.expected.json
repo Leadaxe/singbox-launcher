@@ -6,6 +6,14 @@
         "example-12.com"
       ],
       "invert": true,
+      "action": "resolve",
+      "strategy": "ipv4_only"
+    },
+    {
+      "domain_suffix": [
+        "example-12.com"
+      ],
+      "invert": true,
       "outbound": "proxy-out"
     }
   ],

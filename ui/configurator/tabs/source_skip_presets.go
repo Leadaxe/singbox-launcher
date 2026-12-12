@@ -74,10 +74,14 @@ func skipPresetsBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, n
 		node.SkipTailscalePresets = on
 	})
 	check.SetChecked(node.SkipTailscalePresets)
+	// Пояснение серым в той же строке, справа от галки (владелец 12.12: «тут
+	// в одну строку бы сделать»), как у остальных галок блока Tailscale.
+	// Перенос строк в центре Border высоту не растит, поэтому узкое окно
+	// обрезает хвост многоточием.
 	hint := widget.NewLabel(locale.T(skipPresetsHint))
-	hint.Wrapping = fyne.TextWrapWord
+	hint.Truncation = fyne.TextTruncateEllipsis
 	hint.Importance = widget.LowImportance
-	return container.NewVBox(check, hint)
+	return container.NewBorder(nil, nil, check, nil, hint)
 }
 
 // presetRefVars — значения переменных пресета из его правила в модели; правила

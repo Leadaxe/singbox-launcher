@@ -234,8 +234,8 @@ func TestSpec129RecordVarsKeepConfigByteIdentical(t *testing.T) {
 				t.Errorf("private-ips: vars %v — умолчание записано", r.Vars)
 			}
 		case "local-lan-domains":
-			if !stringMapsEqual(r.Vars, map[string]string{"out": "proxy-out"}) {
-				t.Errorf("local-lan-domains: vars %v, ожидалось только out=proxy-out", r.Vars)
+			if !stringMapsEqual(r.Vars, map[string]string{"outbound": "proxy-out"}) {
+				t.Errorf("local-lan-domains: vars %v, ожидалось только outbound=proxy-out", r.Vars)
 			}
 		}
 	}

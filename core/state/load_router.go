@@ -160,6 +160,7 @@ func parseWithContextSniffed(data []byte, lc LoadContext, sn schemaSniff) (*Stat
 	if n := normalizeAutoModes(s, meta < SchemaVersionV10); n > 0 {
 		debuglog.InfoLog("state: %d auto-select modes moved to the core names (state v%d)", n, meta)
 	}
+	applyStateMigrations(s)
 	return s, nil
 }
 

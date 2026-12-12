@@ -34,7 +34,7 @@ func TestBackupImportIntoEmptyKeepsRuleTargets(t *testing.T) {
 		// Пресет объявляет свою цель (SPEC 129 Н2: значение необъявленного
 		// имени приёмник снимает), умолчание другое — выбор файла едет.
 		Presets: []template.Preset{{ID: "russian", Vars: []template.PresetVar{
-			{Name: "out", Type: "outbound", Default: "proxy-out"},
+			{Name: "outbound", Type: "outbound", Default: "proxy-out"},
 		}}},
 	}
 
@@ -126,7 +126,7 @@ func TestBackupImportIntoEmptyKeepsRuleTargets(t *testing.T) {
 	}
 	for _, r := range got.Rules {
 		if r.Kind == state.RuleKindPreset {
-			if !r.Enabled || r.Vars["out"] != "direct-out" {
+			if !r.Enabled || r.Vars["outbound"] != "direct-out" {
 				t.Errorf("пресет %q: enabled=%v vars=%v — выбор цели пресета не доехал", r.Ref, r.Enabled, r.Vars)
 			}
 			continue

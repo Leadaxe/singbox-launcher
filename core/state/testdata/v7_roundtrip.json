@@ -316,7 +316,7 @@
     }
   ],
   "dns_options": {
-    "strategy": "prefer_ipv4",
+    "strategy": "prefer_ipv6",
     "final": "google_doh",
     "servers": [
       {

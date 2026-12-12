@@ -100,7 +100,9 @@ func writeNodeFormBody(node *wizardmodels.Node, scheme string, ob map[string]int
 	// Источник JSON-узла — тело, которое форма собрала: оно в форме
 	// sing-box, вид `singbox` (у узла `xray` прежний текст Xray заменяется —
 	// правка другим диалектом меняет вид, контракт 1.1.165 §11 п.4).
-	if node.Origin == nil || node.Origin.IsJSON() {
+	// Запись без смены тела исходник не трогает: набранный текст с
+	// комментариями иначе стал бы голым телом от повторного коммита формы.
+	if (node.Origin == nil || node.Origin.IsJSON()) && !sameJSONValue(bodyBefore, stamped) {
 		o := wizardmodels.Origin{}
 		if node.Origin != nil {
 			o = *node.Origin
@@ -110,6 +112,40 @@ func writeNodeFormBody(node *wizardmodels.Node, scheme string, ob map[string]int
 		node.Origin = &o
 	}
 	return nil
+}
+
+// replaceSourceWithBody — исходник своего узла после правки формой: тело,
+// которое форма записала, целиком (решение владельца 12.12: любая правка
+// узла — новый источник, «всегда полная замена», вид `singbox`). Ссылка или
+// INI больше не хранятся, и «Regen from raw» пересобирает ровно
+// отредактированное. Связь с подпиской (origin.subUrl узла папки) снимается
+// вместе с прежним исходником — правку не перепишет следующая заливка.
+//
+// Вызывается через sourceAfterFormWrite — только для своего узла (сервер в корне, член папки): узел
+// подписки живёт по правилам подписки.
+//
+// Возвращает true, если связь с подпиской была снята, — вызывающий сообщает
+// об этом один раз.
+func replaceSourceWithBody(node *wizardmodels.Node) bool {
+	if node == nil || len(node.Body) == 0 {
+		return false
+	}
+	unlinked := node.Origin != nil && node.Origin.SubURL != ""
+	// Новый экземпляр, а не правка на месте: копии узла делят *Origin.
+	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindSingbox, Raw: string(node.Body)}
+	return unlinked
+}
+
+// sourceAfterFormWrite — исходник после записи тела любой формой окна узла
+// (схема, обфускация, Tailscale). settled — тело, которое окно видело до
+// записи. Свой узел (own) со сменившимся телом получает новый исходник
+// (replaceSourceWithBody); запись без смены тела и узел подписки — без
+// изменений. Возвращает true, если узел отвязан от подписки.
+func sourceAfterFormWrite(node *wizardmodels.Node, settled json.RawMessage, own bool) bool {
+	if !own || node == nil || sameJSONValue(node.Body, settled) {
+		return false
+	}
+	return replaceSourceWithBody(node)
 }
 
 // nodeFormBlock — блок правки узла формой его схемы.

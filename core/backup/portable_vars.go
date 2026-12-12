@@ -19,7 +19,6 @@ var portableVars = map[string]struct{}{
 	"dns_strategy":                {},
 	"ipv6_enabled":                {},
 	"log_level":                   {},
-	"resolve_strategy":            {},
 	"tls_fragment":                {},
 	"tls_fragment_fallback_delay": {},
 	"tls_mixed_case_sni":          {},

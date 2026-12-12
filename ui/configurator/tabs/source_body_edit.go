@@ -20,14 +20,96 @@
 package tabs
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/subscription"
+	"singbox-launcher/internal/jsonfmt"
+	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
+
+// classifyJSONEditInput — первая проверка текста Apply вкладки JSON, до
+// ветвления на цепочку и сервер: документ ли это узла, массив ли тел, и
+// разбирается ли он вообще.
+//
+// Комментарии `//`, `#`, `/* */` снимаются той же функцией, что у
+// исходника узла (jsonfmt.StripComments, контракт 1.1.172): строгий разбор
+// сырого текста отвергал на вкладке то, что лаунчер принимает везде, где
+// читает JSON узла. Текст как набран вызывающий отдаёт дальше сам.
+//
+// Непустой `type` — требование ЦЕПОЧКИ (её объект — sing-box outbound). У
+// сервера диалект решает реестр (контракт 1.1.165): Xray outbound несёт
+// `protocol`, а не `type`, и проверка ключа здесь отвергала бы его до
+// разбора (LxBox #209). У цепочки документов и массивов не бывает.
+func classifyJSONEditInput(text string, isChain bool) (isDoc, isArray bool, err error) {
+	parse := []byte(jsonfmt.StripComments(text))
+	isDoc = !isChain && config.IsNodeDocument(parse)
+	isArray = !isChain && !isDoc && config.IsNodeBodyArray(parse)
+	if isDoc || isArray {
+		return isDoc, isArray, nil
+	}
+	var ob map[string]interface{}
+	if err := json.Unmarshal(parse, &ob); err != nil {
+		return false, false, errors.New(locale.Tf("Invalid JSON: %s", err.Error()))
+	}
+	if isChain {
+		if t, _ := ob["type"].(string); strings.TrimSpace(t) == "" {
+			return false, false, errors.New(locale.T("The outbound object must have a non-empty \"type\" field."))
+		}
+	}
+	return false, false, nil
+}
+
+// authoredJSONWithComments — текст, который вкладка JSON показывает вместо
+// тела: исходник узла, если он JSON и в нём есть комментарии (`//`, `#`,
+// `/* */`, контракт 1.1.172).
+//
+// Тело комментариев не хранит, и вкладка, показывающая тело, после Apply и
+// повторного открытия теряла закомментированную строку с экрана, хотя
+// исходник её хранит (решение владельца 12.12: показывать текст как
+// набран). Узел без комментариев и узел из ссылки или INI — как раньше,
+// тело: там исходник и тело расходятся по форме, и показ исходника на
+// вкладке «outbound» сбивал бы с толку.
+func authoredJSONWithComments(node *wizardmodels.Node) (string, bool) {
+	if node == nil || !node.Origin.IsJSON() {
+		return "", false
+	}
+	raw := strings.TrimSpace(node.Origin.Raw)
+	stripped := jsonfmt.StripComments(raw)
+	if raw == "" || stripped == raw {
+		return "", false
+	}
+	// Исходник показывается, только пока он описывает то же тело: правка
+	// формой (обфускация AWG) меняет тело, не трогая исходник, и показ
+	// прежнего текста выдал бы старые значения за текущие.
+	var fromRaw, fromBody interface{}
+	if json.Unmarshal([]byte(stripped), &fromRaw) != nil ||
+		json.Unmarshal(node.Body, &fromBody) != nil ||
+		!reflect.DeepEqual(fromRaw, fromBody) {
+		return "", false
+	}
+	return raw, true
+}
+
+// sameJSONValue — одно ли значение у двух JSON-текстов (порядок ключей и
+// пробелы не в счёт). Нужен записи формой: эмиттер может переставить ключи
+// при тех же значениях, и такая запись — не правка узла.
+func sameJSONValue(a, b []byte) bool {
+	if bytes.Equal(a, b) {
+		return true
+	}
+	var va, vb interface{}
+	if json.Unmarshal(a, &va) != nil || json.Unmarshal(b, &vb) != nil {
+		return false
+	}
+	return reflect.DeepEqual(va, vb)
+}
 
 // applyServerBodyJSON — Apply вкладки JSON: текст → тело узла.
 //

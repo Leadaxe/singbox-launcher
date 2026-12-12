@@ -17,6 +17,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
@@ -52,7 +53,9 @@ type ruleDNSTab struct {
 	fixedRow      fyne.CanvasObject
 	fixedNote     *widget.Label
 	fixedError    *widget.Label
-	forceIPv4     *widget.Check
+	ipVersion     *widget.Select
+	ipVersionRow  fyne.CanvasObject
+	ipVersionNote *widget.Label
 	blockHTTPS    *widget.Check
 	narrowNote    *widget.Label
 	noEffect      *widget.Label
@@ -90,7 +93,16 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	d.fixedError.Wrapping = fyne.TextWrapWord
 	d.fixedError.Importance = widget.DangerImportance
 	d.fixedError.Hide()
-	d.forceIPv4 = widget.NewCheck(locale.T("Force IPv4 (drop AAAA)"), nil)
+	// IP version of the rule (SPEC 210) — in place of the former
+	// «Force IPv4 (drop AAAA)» checkbox, whose saved state reads as IPv4 only.
+	d.ipVersion = widget.NewSelect(ruleIPVersionTitles(), nil)
+	// Ширина списка — по самой длинной подписи в текущем языке: без неё
+	// Select ужимает «Not set (default)» до многоточия.
+	d.ipVersionRow = container.NewHBox(widget.NewLabel(locale.T("IP version")),
+		container.NewGridWrap(fyne.NewSize(selectWidthFor(ruleIPVersionTitles()), d.ipVersion.MinSize().Height), d.ipVersion))
+	d.ipVersionNote = widget.NewLabel(locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."))
+	d.ipVersionNote.Wrapping = fyne.TextWrapWord
+	d.ipVersionNote.Importance = widget.LowImportance
 	// Block HTTPS (контракт 1.1.173): HTTPS/SVCB под правило — пустым
 	// ответом, чтобы браузер не взял ECH и SNI остался открытым.
 	d.blockHTTPS = widget.NewCheck(locale.T("Block HTTPS/SVCB records (no ECH)"), nil)
@@ -108,9 +120,9 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	d.hint.Hide()
 
 	d.answer.SetSelected(d.answerDefault)
+	d.ipVersion.SetSelected(ruleIPVersionTitle(corestate.RuleIPStrategy(initial)))
 	if initial != nil {
 		d.server.SetSelected(initial.ServerTag)
-		d.forceIPv4.SetChecked(initial.ForceIPv4)
 		d.blockHTTPS.SetChecked(initial.BlockHTTPS)
 		d.fixed.SetText(strings.Join(initial.FixedIPs, "\n"))
 		switch {
@@ -127,15 +139,22 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 			onChange()
 		}
 	}
+	// Ответ при открытии — как сохранён; Block HTTPS ставится сам только
+	// при переключении Default → Dedicated server в этом окне.
+	prevMode := d.answer.Selected
 	d.answer.OnChanged = func(mode string) {
 		if mode == d.answerServer && d.server.Selected == "" && len(d.serverOptions) > 0 {
 			d.server.SetSelected(d.serverOptions[0])
 		}
+		if ruleDNSAutoBlockHTTPS(prevMode == d.answerDefault, mode == d.answerServer) && !d.blockHTTPS.Disabled() {
+			d.blockHTTPS.SetChecked(true)
+		}
+		prevMode = mode
 		changed()
 	}
 	d.fixed.OnChanged = func(string) { changed() }
 	d.server.OnChanged = func(string) { changed() }
-	d.forceIPv4.OnChanged = func(bool) { changed() }
+	d.ipVersion.OnChanged = func(string) { changed() }
 	d.blockHTTPS.OnChanged = func(bool) { changed() }
 	// Поле адресов растёт по содержимому; колесо над ним двигает вкладку
 	// (WheelThrough окна); прячется и показывается строка целиком, со слоем.
@@ -149,7 +168,8 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 		d.fixedRow,
 		d.fixedNote,
 		d.fixedError,
-		d.forceIPv4,
+		d.ipVersionRow,
+		d.ipVersionNote,
 		d.blockHTTPS,
 		d.noEffect,
 		d.narrowNote,
@@ -194,8 +214,8 @@ func (d *ruleDNSTab) value() *corestate.RuleDNS {
 	v := &corestate.RuleDNS{
 		Enabled:    d.answer.Selected == d.answerServer,
 		ServerTag:  d.server.Selected,
-		ForceIPv4:  d.forceIPv4.Checked,
 		BlockHTTPS: d.blockHTTPS.Checked,
+		Strategy:   ruleIPVersionValue(d.ipVersion.Selected),
 	}
 	if d.answer.Selected == d.answerFixed {
 		v.FixedIPs, _ = d.fixedIPs()
@@ -239,11 +259,11 @@ func (d *ruleDNSTab) update(body map[string]interface{}) {
 		d.fixedRow.Show()
 		d.fixedNote.Show()
 		// Ответ при Fixed IP даёт само правило: глушилке AAAA нечего глушить.
-		d.forceIPv4.Disable()
+		d.ipVersion.Disable()
 	} else {
 		d.fixedRow.Hide()
 		d.fixedNote.Hide()
-		d.forceIPv4.Enable()
+		d.ipVersion.Enable()
 	}
 	if msg := d.answerError(); msg != "" {
 		d.fixedError.SetText(msg)
@@ -282,4 +302,64 @@ func ruleBodyHasDomainKeys(body map[string]interface{}) bool {
 		return true
 	})
 	return found
+}
+
+// ruleIPVersionChoices — values of the IP version list and their titles, in
+// list order; "" is not set.
+func ruleIPVersionChoices() []struct{ value, title string } {
+	return []struct{ value, title string }{
+		{"", locale.T("Not set (default)")},
+		{"ipv4_only", locale.T("IPv4 only")},
+		{"ipv6_only", locale.T("IPv6 only")},
+		{"prefer_ipv4", locale.T("Prefer IPv4")},
+		{"prefer_ipv6", locale.T("Prefer IPv6")},
+	}
+}
+
+func ruleIPVersionTitles() []string {
+	choices := ruleIPVersionChoices()
+	out := make([]string, len(choices))
+	for i, c := range choices {
+		out[i] = c.title
+	}
+	return out
+}
+
+func ruleIPVersionTitle(value string) string {
+	choices := ruleIPVersionChoices()
+	for _, c := range choices {
+		if c.value == value {
+			return c.title
+		}
+	}
+	return choices[0].title
+}
+
+func ruleIPVersionValue(title string) string {
+	for _, c := range ruleIPVersionChoices() {
+		if c.title == title {
+			return c.value
+		}
+	}
+	return ""
+}
+
+// ruleDNSAutoBlockHTTPS — Block HTTPS ставится сам, когда ответ в окне
+// переключили с Default на Dedicated server. Открытие правила и прочие
+// переключения (с Fixed IP, на Fixed IP) галку не трогают, снятая руками
+// не возвращается, пока ответ снова не пройдёт Default → Dedicated server.
+func ruleDNSAutoBlockHTTPS(fromDefault, toServer bool) bool {
+	return fromDefault && toServer
+}
+
+// selectWidthFor — ширина Select, в которую помещается самая длинная из
+// подписей: текст, внутренние отступы и значок раскрытия.
+func selectWidthFor(titles []string) float32 {
+	w := float32(0)
+	for _, t := range titles {
+		if tw := fyne.MeasureText(t, theme.TextSize(), fyne.TextStyle{}).Width; tw > w {
+			w = tw
+		}
+	}
+	return w + theme.InnerPadding()*2 + theme.IconInlineSize() + theme.Padding()*2
 }

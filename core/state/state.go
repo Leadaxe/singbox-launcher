@@ -84,6 +84,11 @@ type State struct {
 	// (LxBox §578, SeedLateDefaultRules); meta.late_presets_seeded.
 	LatePresetsSeeded []string
 
+	// Migrations — one-time migrations recorded in meta.migrations of the
+	// file this state was read from (vars_migrate.go). Read-only input of
+	// the load step; Save always writes the full known list.
+	Migrations []string
+
 	// === Legacy proxies-view (UI / dashboard / parser callsite'ы) ===
 
 	// ParserConfig — proxies (sources) + global outbounds в legacy-форме

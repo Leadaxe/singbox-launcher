@@ -50,6 +50,21 @@ const ruleKeyRuleSet = "rule_set"
 // ruleModeOr — режим «любое из» узла `logical`.
 const ruleModeOr = "or"
 
+// RuleOwnAction — собственное действие правила: `action` корня, которое не
+// маршрут и не отказ (`route-options`, `sniff`, `resolve`, `hijack-dns`…).
+// У такого правила нет выхода: Direction к нему не применяется, и тело
+// хранится и уходит в конфиг с этим действием как написано. Пусто — правило
+// маршрутное (цель — выход или reject/drop). Та же граница, что у
+// isTargetKey: действие reject — цель, прочие — эффект правила.
+func RuleOwnAction(body map[string]interface{}) string {
+	a, _ := body["action"].(string)
+	switch a {
+	case "", "route", "reject":
+		return ""
+	}
+	return a
+}
+
 // IsRuleTargetKey — ключ цели правила (`outbound`, `action`, `method`): цель
 // стоит только у корня тела (SPEC 188 §2).
 func IsRuleTargetKey(key string) bool {
@@ -277,12 +292,28 @@ func RuleRefs(r Rule) []string {
 // оставляется как есть — о нём скажет DecodeBody. Идемпотентна; changed —
 // запись изменилась.
 func NormalizeRuleRecord(r *Rule) (changed bool) {
+	if r != nil && r.Kind == RuleKindPreset {
+		return renamePresetOutVar(r)
+	}
 	if r == nil || (r.Kind != RuleKindInline && r.Kind != RuleKindSrs) {
 		return false
 	}
+	// Тело-массив (контракт 1.1.215): правило из частей — части не
+	// разбираются; массив из одного объекта становится объектом и идёт
+	// дальше обычной нормой.
+	if RuleBodyIsArray(r.Body) {
+		pc, dropped, _ := NormalizeRuleParts(r)
+		if len(dropped) > 0 {
+			debuglog.WarnLog("state: rule %q: body elements %v are not JSON objects, dropped", r.Name, dropped)
+		}
+		changed = pc
+		if RuleBodyIsArray(r.Body) {
+			return changed
+		}
+	}
 	body, err := decodeRuleBodyMap(r.Body)
 	if err != nil {
-		return false
+		return changed
 	}
 	// Пустой `refs` (`[]`, `""`) — не ссылки: ключ снимается, иначе он уехал
 	// бы ядру в config.json (неизвестное поле — ядро не стартует).
@@ -297,7 +328,7 @@ func NormalizeRuleRecord(r *Rule) (changed bool) {
 		lifted, err := liftRefsIntoBody(r.Body, body, recRefs)
 		if err != nil {
 			debuglog.WarnLog("state: rule %q: refs kept on the record, body not rewritten: %v", r.Name, err)
-			return false
+			return changed
 		}
 		r.Body = lifted
 		treeRefs = recRefs
@@ -361,6 +392,29 @@ func stripEmptyRefs(raw json.RawMessage, body map[string]interface{}) (json.RawM
 		return nil, false
 	}
 	return out, true
+}
+
+// PresetOutVarLegacy — прежнее имя переменной направления у пресетов
+// лаунчера; с 12.12.2026 (решение владельца, контракт 1.1.216) имя одно на
+// обе стороны — `outbound`, как у пресетов L×Box и DNS-серверов шаблона.
+const PresetOutVarLegacy = "out"
+
+// PresetOutVar — имя переменной направления пресета.
+const PresetOutVar = "outbound"
+
+// renamePresetOutVar — значение `vars.out` записи пресета переезжает в
+// `vars.outbound` (вход старой записи: state.json, бэкап, Debug API). Уже
+// заданное `outbound` главнее, `out` тогда снимается.
+func renamePresetOutVar(r *Rule) bool {
+	v, ok := r.Vars[PresetOutVarLegacy]
+	if !ok {
+		return false
+	}
+	delete(r.Vars, PresetOutVarLegacy)
+	if _, taken := r.Vars[PresetOutVar]; !taken {
+		r.Vars[PresetOutVar] = v
+	}
+	return true
 }
 
 // NormalizeRuleRecords — NormalizeRuleRecord по всем записям; число

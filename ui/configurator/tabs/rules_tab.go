@@ -420,6 +420,25 @@ func buildSingleCustomRuleRow(
 	// Цель выбирается и у выключенного правила, и до загрузки наборов
 	// (решение владельца 03.12.2026): выбор не включает правило.
 	outboundWidget := outboundSelect.Widget()
+	// Правило со своим действием (route-options, sniff…) выхода не имеет:
+	// вместо выбора цели — имя действия, иначе выбор заменил бы действие
+	// маршрутом.
+	if a := corestate.RuleOwnAction(customRule.Rule.Rule); a != "" {
+		actionLabel := widget.NewLabel(a)
+		actionLabel.Importance = widget.LowImportance
+		outboundWidget = actionLabel
+	}
+	// Правило из нескольких частей (контракт 1.1.215): Direction нет — серым
+	// число частей, в подсказке их действия по порядку.
+	// Части с `@outbound` ведут в Направление правила (контракт 1.1.216): выбор
+	// остаётся, число частей — в подписи правила.
+	partsUseOut := wizardmodels.RulePartsUseOut(customRule)
+	if wizardmodels.IsMultiPartRule(customRule) && !partsUseOut {
+		partsLabel := ttwidget.NewLabel(locale.Tf("%d rules", len(customRule.Rule.Rules)))
+		partsLabel.Importance = widget.LowImportance
+		partsLabel.SetToolTip(wizardmodels.RulePartsSummary(customRule.Rule.Rules))
+		outboundWidget = partsLabel
+	}
 
 	var srsButton *ttwidget.Button
 	enableRuleOnSRSSuccess := new(bool)
@@ -431,11 +450,24 @@ func buildSingleCustomRuleRow(
 	if mark != "" {
 		labelText += "  ·  " + mark
 	}
+	partsOutMissing := partsUseOut && wizardmodels.RulePartsOutChoice(customRule) == ""
+	if partsUseOut {
+		labelText += "  ·  " + locale.Tf("%d rules", len(customRule.Rule.Rules))
+	}
+	if partsOutMissing {
+		// Как у пресета с потерянной целью (паритет с L×Box): без выбора
+		// правило не выпускается.
+		labelText = "⚠ " + labelText
+	}
 	label := ttwidget.NewLabel(labelText)
 	label.Wrapping = fyne.TextWrapOff
 	label.Truncation = fyne.TextTruncateEllipsis
 	if d := strings.TrimSpace(customRule.Rule.Description); d != "" {
 		label.SetToolTip(d)
+	} else if partsOutMissing {
+		label.SetToolTip(locale.T("Choose a Direction for the parts with \"outbound\": \"@outbound\"."))
+	} else if partsUseOut {
+		label.SetToolTip(wizardmodels.RulePartsSummaryOut(customRule.Rule.Rules, wizardmodels.GetEffectiveOutbound(customRule)))
 	} else if ruleDNSMirrorIsEmpty(customRule) {
 		label.SetToolTip(mark)
 	}
@@ -526,7 +558,20 @@ func createOutboundSelectorForCustomRule(
 	wizardmodels.EnsureDefaultOutbound(customRule, availableOutbounds)
 
 	sel := treepick.NewFit(guiState.Window, "")
-	sel.SetOptions(availableOutbounds, customRule.SelectedOutbound, wizardbusiness.RuleTargetChoices(model))
+	sel.Title = locale.T("Outbound")
+	options, selected := availableOutbounds, customRule.SelectedOutbound
+	// Части с `@outbound` (контракт 1.1.216): только теги outbound'ов, без
+	// reject/drop; негодный выбор показан пустым, а строка помечена ⚠.
+	if wizardmodels.RulePartsUseOut(customRule) {
+		options = make([]string, 0, len(availableOutbounds))
+		for _, o := range availableOutbounds {
+			if corestate.PartsOutUsable(o) {
+				options = append(options, o)
+			}
+		}
+		selected = wizardmodels.RulePartsOutChoice(customRule)
+	}
+	sel.SetOptions(options, selected, wizardbusiness.RuleTargetChoices(model))
 	sel.OnChanged = func(value string) {
 		if guiState.UpdatingOutboundOptions {
 			return

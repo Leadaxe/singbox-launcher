@@ -24,6 +24,7 @@ import (
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
@@ -34,7 +35,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	sourceDetourHintText         = "Dial this source's nodes through another outbound to build a proxy chain. Directions chain through a selector; Nodes chain through one concrete server, tracked by that server and its node tag — editing the server's settings or tag prefix keeps the link, renaming its node tag clears it."
+	sourceDetourHintText         = "Connections go through the chosen server first — a proxy chain."
 	sourcePreviewNoCacheHintText = "Disabled subscriptions are not auto-fetched, so this one has no nodes yet. Click below to fetch it once without enabling it."
 	sourceTagVarsHintText        = "Variables (work in both fields): {$tag} original node tag · {$server} address · {$port} port · {$scheme} protocol (also {$protocol}) · {$label} name from the link's #fragment · {$comment} comment · {$num} node number from 1"
 )
@@ -709,6 +710,16 @@ func showSourceEditWindowAt(
 	// JSON такого узла делает тело авторским (контракт 1.1.88).
 	ownContainer := (!editingNode && m.Sources[sourceIndex].Kind == wizardmodels.SourceKindServer) ||
 		(editingNode && m.Sources[sourceIndex].Kind == wizardmodels.SourceKindFolder)
+	// Узел подписки правится, но правка живёт до следующего обновления
+	// подписки: merge освежает его из тела провайдера (решение владельца
+	// 12.12 — правку оставить и предупредить).
+	inSubscription := editingNode && m.Sources[sourceIndex].Kind == wizardmodels.SourceKindSubscription
+	subscriptionEditNote := func() fyne.CanvasObject {
+		l := widget.NewLabel(locale.T("This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version."))
+		l.Wrapping = fyne.TextWrapWord
+		l.Importance = widget.WarningImportance
+		return l
+	}
 	var scratch wizardmodels.Source
 	if editingNode {
 		node := wizardbusiness.NodeByLink(m, nodeLink)
@@ -1012,6 +1023,7 @@ func showSourceEditWindowAt(
 
 	detourNone := locale.T("(none — direct)")
 	detourSelect := newDetourTreePicker(win, detourNone)
+	detourSelect.Title = locale.T("Detour server (chain)")
 	detourHint := widget.NewLabel(locale.T(sourceDetourHintText))
 	detourHint.Wrapping = fyne.TextWrapWord
 	detourChoices := map[string]wizardbusiness.DetourChoice{}
@@ -1201,6 +1213,9 @@ func showSourceEditWindowAt(
 	// новый вид контейнера обязан заводить свою, а не доставаться ветке
 	// подписки по остаточному принципу.
 	settingsContent := container.NewVBox()
+	if inSubscription {
+		settingsContent.Add(subscriptionEditNote())
+	}
 	// tagPolicyBlock — общий для контейнеров блок «префикс/постфикс +
 	// подсказка переменных». Он одинаков у подписки и папки по построению:
 	// тег-политика — свойство контейнера, а не источника состава.
@@ -1215,7 +1230,8 @@ func showSourceEditWindowAt(
 		// переменные работают в обоих.
 		tagVarsHint := widget.NewLabel(locale.T(sourceTagVarsHintText))
 		tagVarsHint.Wrapping = fyne.TextWrapWord
-		tagVarsHint.Importance = widget.LowImportance
+		// Обычным цветом, не приглушённым: в тёмной теме LowImportance почти
+		// не читался (жалоба владельца 11.12.2026).
 		settingsContent.Add(tagVarsHint)
 	}
 	// --- Origin: чтение по умолчанию, правка по кнопке ----------------------
@@ -1345,28 +1361,33 @@ func showSourceEditWindowAt(
 	// Запись идёт в тело рабочей копии, как и все правки этого окна, поэтому
 	// после неё нужно ровно то же, что после Regen происхождения: перерисовать
 	// вкладку JSON и пометить состояние изменённым.
-	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, func() {
+	bodySettled := append(json.RawMessage(nil), scratch.Body...)
+	//
+	// afterFormWrite — общий хвост записи тела ЛЮБОЙ формой окна (схема узла,
+	// обфускация, роль Tailscale, снятие обфускации при detour). Правка своего
+	// узла — новый источник (решение владельца 12.12, «всегда полная замена»):
+	// исходник заменяется записанным телом, и «Regen from raw» даёт ровно
+	// отредактированное, а не прежние значения ссылки или INI. Узел папки,
+	// залитый из подписки, при этом от неё отвязывается — иначе следующая
+	// заливка переписала бы правку.
+	//
+	// Исходник меняется, только когда форма действительно сменила тело
+	// (bodySettled — тело, которое окно видело последним: при открытии, после
+	// Apply/Regen и прошлой записи формой). Записи без изменений — повторный
+	// коммит формы, настройки записи Tailscale мимо тела — исходник не
+	// трогают: иначе открытие окна или галочка вне тела превращали бы ссылку
+	// в JSON, а набранный с комментариями текст — в голое тело.
+	afterFormWrite := func() {
+		if sourceAfterFormWrite(&scratch.Node, bodySettled, ownContainer) {
+			notifyNodeDereferenced(win, scratch.NodeTagOrLabel())
+		}
+		bodySettled = append(json.RawMessage(nil), scratch.Body...)
 		if refreshJSONAfterOriginRegen != nil {
 			refreshJSONAfterOriginRegen()
 		}
-		presenter.MarkAsChanged()
-	})
-	awgUI.load(&scratch.Node)
-	refreshAWGAfterRegen = func() { awgUI.load(&scratch.Node) }
-	// Блок роли Tailscale (source_tailscale_edit.go, SPEC 157). В отличие от
-	// обфускации detour ему не мешает: выход в tailnet — свойство самого
-	// узла, а не его транспорта.
-	tsUI := newTailscaleBlock(func() *wizardmodels.Node { return &scratch.Node }, win, presenter.Model().Target.IsRemote(), func() ([]corestate.TaildropPeer, bool) {
-		return presenter.TaildropDoubleCopyChoices(
-			wizardbusiness.TailscaleNodeFinalTag(presenter.Model(), containerIDAtOpen, nodeTagAtOpen))
-	}, func() {
-		if refreshJSONAfterOriginRegen != nil {
-			refreshJSONAfterOriginRegen()
-		}
-		// У узла с источником-телом блок правит и источник: поле Origin
-		// обязано показать его новый текст, иначе Edit → Regen вернул бы
-		// прежнюю роль. Только в режиме чтения — набранное в режиме правки
-		// не трогаем.
+		// Поле Origin обязано показать новый исходник, иначе Edit → Regen
+		// вернул бы прежнее. Только в режиме чтения — набранное в режиме
+		// правки не трогаем.
 		if !originEditing {
 			if raw := sourceOriginURI(&scratch); raw != uriEntry.Text {
 				uriEntry.OnChanged = nil
@@ -1376,7 +1397,17 @@ func showSourceEditWindowAt(
 			}
 		}
 		presenter.MarkAsChanged()
-	})
+	}
+	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, afterFormWrite)
+	awgUI.load(&scratch.Node)
+	refreshAWGAfterRegen = func() { awgUI.load(&scratch.Node) }
+	// Блок роли Tailscale (source_tailscale_edit.go, SPEC 157). В отличие от
+	// обфускации detour ему не мешает: выход в tailnet — свойство самого
+	// узла, а не его транспорта.
+	tsUI := newTailscaleBlock(func() *wizardmodels.Node { return &scratch.Node }, win, presenter.Model().Target.IsRemote(), func() ([]corestate.TaildropPeer, bool) {
+		return presenter.TaildropDoubleCopyChoices(
+			wizardbusiness.TailscaleNodeFinalTag(presenter.Model(), containerIDAtOpen, nodeTagAtOpen))
+	}, afterFormWrite)
 	tsUI.load(&scratch.Node)
 	refreshTailscaleAfterRegen = func() { tsUI.load(&scratch.Node) }
 	// Форма схемы узла (source_form_edit.go, SPEC 167/168): те же поля, что
@@ -1391,20 +1422,7 @@ func showSourceEditWindowAt(
 		if ui, ok := formUIs[scheme]; ok {
 			return ui
 		}
-		ui := newNodeFormBlock(scheme, func() *wizardmodels.Node { return &scratch.Node }, func() {
-			if refreshJSONAfterOriginRegen != nil {
-				refreshJSONAfterOriginRegen()
-			}
-			if !originEditing {
-				if raw := sourceOriginURI(&scratch); raw != uriEntry.Text {
-					uriEntry.OnChanged = nil
-					uriEntry.SetText(raw)
-					originTextAtOpen = raw
-					setOriginMode(false)
-				}
-			}
-			presenter.MarkAsChanged()
-		})
+		ui := newNodeFormBlock(scheme, func() *wizardmodels.Node { return &scratch.Node }, afterFormWrite)
 		formUIs[scheme] = ui
 		return ui
 	}
@@ -1425,10 +1443,7 @@ func showSourceEditWindowAt(
 			return
 		}
 		awgUI.load(&scratch.Node)
-		if refreshJSONAfterOriginRegen != nil {
-			refreshJSONAfterOriginRegen()
-		}
-		presenter.MarkAsChanged()
+		afterFormWrite()
 	}
 
 	// awgConflictsWithDetour — у узла есть И detour, И живые поля обфускации.
@@ -2165,27 +2180,19 @@ func showSourceEditWindowAt(
 		// `type` на верхнем уровне и не может быть: тип живёт у записи внутри
 		// `outbounds`/`endpoints`, и проверяет его разбор документа. У цепочки
 		// документов не бывает — там своя ветка ниже.
-		isDoc := !isChainSource && config.IsNodeDocument([]byte(text))
+		//
 		// Контракт 1.1.88: массив тел — тоже форма ввода; в источник уходит
 		// первый элемент, его `type` проверяет разбор массива.
-		isArray := !isChainSource && !isDoc && config.IsNodeBodyArray([]byte(text))
-		if !isDoc && !isArray {
-			var ob map[string]interface{}
-			if err := json.Unmarshal([]byte(text), &ob); err != nil {
-				dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", err.Error())), win)
-				return
-			}
-			// Непустой `type` — требование ЦЕПОЧКИ (её объект — sing-box
-			// outbound). У сервера диалект решает реестр (контракт
-			// 1.1.165): Xray outbound несёт `protocol`, а не `type`, и
-			// проверка ключа здесь отвергала бы его до разбора (LxBox #209).
-			if isChainSource {
-				if t, _ := ob["type"].(string); strings.TrimSpace(t) == "" {
-					dialog.ShowError(errors.New(locale.T("The outbound object must have a non-empty \"type\" field.")), win)
-					return
-				}
-			}
+		//
+		// Комментарии `//`, `#`, `/* */` (контракт 1.1.172) разбору не нужны:
+		// проверки идут по тексту без них, а в applyServerBodyJSON уходит
+		// текст как набран — исходник узла хранит его с комментариями.
+		isDoc, isArray, err := classifyJSONEditInput(text, isChainSource)
+		if err != nil {
+			dialog.ShowError(err, win)
+			return
 		}
+		parseText := jsonfmt.StripComments(text)
 		// SPEC 110: у цепочки правится СВОЙ объект, а не ConfigJSON —
 		// последнего у неё нет, и правка ушла бы в никуда. Обратно
 		// разбираем только то, чем цепочка является: позиции и настройки
@@ -2197,14 +2204,14 @@ func showSourceEditWindowAt(
 				InterruptExistConnections bool                   `json:"interrupt_exist_connections"`
 				Rewrite                   map[string]interface{} `json:"rewrite"`
 			}
-			if err := json.Unmarshal([]byte(text), &parsed); err != nil {
+			if err := json.Unmarshal([]byte(parseText), &parsed); err != nil {
 				dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", err.Error())), win)
 				return
 			}
 			// SPEC 189: ключи звеньев сняты из ядра (SPEC 165) — их запись
 			// здесь не настройка, а отказ загрузки всего конфига.
 			var keys map[string]json.RawMessage
-			_ = json.Unmarshal([]byte(text), &keys)
+			_ = json.Unmarshal([]byte(parseText), &keys)
 			for _, key := range []string{"idle_timeout", "strip_evasion", "strip"} {
 				if _, has := keys[key]; has {
 					dialog.ShowError(errors.New(locale.Tf("The chain key %s is removed from the core: a chain no longer creates link copies, and strip filters moved to lx.detour.strip. Remove the key.", key)), win)
@@ -2388,6 +2395,9 @@ func showSourceEditWindowAt(
 	}
 
 	refreshServerJSONTab := func() {
+		// Тело, которое окно сейчас показывает, — точка отсчёта для записи
+		// формой (afterFormWrite): Apply и Regen свой исходник уже записали.
+		bodySettled = append(json.RawMessage(nil), scratch.Body...)
 		// SPEC 118 Т8: вкладка показывает ТЕЛО узла — ровно то, что уедет в
 		// config.json (плюс tag/detour, которые штампует сборка). Разбора
 		// здесь нет: тело материализовано и лежит в состоянии.
@@ -2401,6 +2411,15 @@ func showSourceEditWindowAt(
 			adds := tailscaleBuildAdditionsJSON(scratch.Body, scratch.NodeTagOrLabel(), scratch.StateDirID, wizardbusiness.TailscaleRemoteRootOf(presenter.Model()))
 			if adds != "" {
 				status = locale.T("The node as stored. The build adds the fields below to the config.")
+			}
+			// Исходник с комментариями показывается как набран: иначе
+			// закомментированная строка пропадала с экрана после Apply.
+			if authored, ok := authoredJSONWithComments(&scratch.Node); ok {
+				text = authored
+				status = locale.T("The node as you wrote it. Commented-out lines do not reach the config.")
+				if adds != "" {
+					status = locale.T("The node as you wrote it. Commented-out lines do not reach the config; the build adds the fields below.")
+				}
 			}
 			setJSONAdds(adds)
 			setJSONText(text)
@@ -2496,6 +2515,9 @@ func showSourceEditWindowAt(
 	case isServerSource || isChainSource:
 		jsonButtonsRow := container.NewHBox(jsonApplyBtn, jsonResetBtn, layout.NewSpacer())
 		jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter, jsonButtonsRow, jsonAddsBox)
+		if inSubscription {
+			jsonCol.Objects = append([]fyne.CanvasObject{subscriptionEditNote()}, jsonCol.Objects...)
+		}
 	default:
 		// SPEC 116 W8 (С6/A6): «взять всю папку → JSON». Кнопка живёт здесь, а
 		// не в «Add nodes…»: там наполнение, тут обратное направление —

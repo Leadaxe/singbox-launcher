@@ -32,6 +32,7 @@ import (
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
+	"singbox-launcher/ui/configurator/treepick"
 	wizardutils "singbox-launcher/ui/configurator/utils"
 )
 
@@ -287,7 +288,7 @@ type groupForm struct {
 
 	tagEntry   *widget.Entry
 	addBtn     *widget.Button
-	popup      *widget.PopUp
+	popup      *treepick.Modal
 	membersBox *fyne.Container
 	autoForm   *autogroupform.Form
 	// settingsView / membersView — две вкладки окна группы (Settings и
@@ -637,6 +638,12 @@ func (f *groupForm) pickMember() {
 	}
 
 	open := map[string]bool{groupBranchDirections: true}
+	// query — строка поиска окна выбора (нижний регистр): видны только
+	// совпавшие строки, их ветки раскрыты; совпало имя ветки — видна вся.
+	query := ""
+	candMatches := func(c *groupMemberCandidate) bool {
+		return treepick.Matches(query, leafText(c), c.Name, c.Kind)
+	}
 	var rows []groupPickRow
 	rebuild := func() {
 		rows = rows[:0]
@@ -644,15 +651,31 @@ func (f *groupForm) pickMember() {
 			if len(children[b]) == 0 {
 				continue
 			}
-			rows = append(rows, groupPickRow{branch: b})
-			if open[b] {
-				for _, c := range children[b] {
-					rows = append(rows, groupPickRow{cand: c})
+			if query == "" {
+				rows = append(rows, groupPickRow{branch: b})
+				if open[b] {
+					for _, c := range children[b] {
+						rows = append(rows, groupPickRow{cand: c})
+					}
 				}
+				continue
+			}
+			whole := treepick.Matches(query, titles[b])
+			var hit []groupPickRow
+			for _, c := range children[b] {
+				if whole || candMatches(c) {
+					hit = append(hit, groupPickRow{cand: c})
+				}
+			}
+			if len(hit) > 0 {
+				rows = append(rows, groupPickRow{branch: b})
+				rows = append(rows, hit...)
 			}
 		}
 		for _, c := range standalone {
-			rows = append(rows, groupPickRow{cand: c, top: true})
+			if candMatches(c) {
+				rows = append(rows, groupPickRow{cand: c, top: true})
+			}
 		}
 	}
 	rebuild()
@@ -684,7 +707,7 @@ func (f *groupForm) pickMember() {
 			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
 			if row.branch != "" {
 				indent.Hide()
-				if open[row.branch] {
+				if open[row.branch] || query != "" {
 					icon.SetResource(detourChevronDown)
 				} else {
 					icon.SetResource(detourChevronRight)
@@ -716,33 +739,22 @@ func (f *groupForm) pickMember() {
 		},
 	)
 
-	f.hidePopup()
-	f.popup = widget.NewPopUp(list, f.parent.Canvas())
-	driver := fyne.CurrentApp().Driver()
-	pos := driver.AbsolutePositionForObject(f.addBtn)
-	pos.Y += f.addBtn.Size().Height
-	// Ширина и левый край — по списку членов: кнопка узкая и стоит по центру.
-	width := f.addBtn.Size().Width
-	if f.membersBox != nil && f.membersBox.Size().Width > width {
-		width = f.membersBox.Size().Width
-		pos.X = driver.AbsolutePositionForObject(f.membersBox).X
-	}
-
-	pad := theme.Padding()
-	rowH := list.CreateItem().MinSize().Height + pad
-	resize := func() {
-		if f.popup == nil {
-			return
+	// takeRow — выбор листа; false — строка видна, но не выбирается.
+	takeRow := func(row groupPickRow) bool {
+		if row.cand.Link.IsContainerLink() {
+			// Член-контейнер добавляется через окно с фильтром.
+			f.hidePopup()
+			f.editContainerMember(row.cand.Link, -1)
+			return true
 		}
-		n := len(rows)
-		if n > detourTreeMaxRows {
-			n = detourTreeMaxRows
+		if row.cand.Loop || chosen[groupMemberKey(row.cand.Link)] {
+			return false
 		}
-		h := float32(n)*rowH + pad
-		if room := f.parent.Canvas().Size().Height - pos.Y - pad; room > rowH && h > room {
-			h = room
-		}
-		f.popup.Resize(fyne.NewSize(width, h))
+		f.hidePopup()
+		f.members = append(f.members, row.cand.Link)
+		f.rebuildMembers()
+		f.changed()
+		return true
 	}
 
 	list.OnSelected = func(id widget.ListItemID) {
@@ -752,29 +764,43 @@ func (f *groupForm) pickMember() {
 		}
 		row := rows[id]
 		if row.branch != "" {
+			if query != "" {
+				return // при поиске ветки раскрыты все
+			}
 			open[row.branch] = !open[row.branch]
 			rebuild()
 			list.Refresh()
-			resize()
 			return
 		}
-		if row.cand.Link.IsContainerLink() {
-			// Член-контейнер добавляется через окно с фильтром.
-			f.hidePopup()
-			f.editContainerMember(row.cand.Link, -1)
-			return
-		}
-		if row.cand.Loop || chosen[groupMemberKey(row.cand.Link)] {
-			return // строка видна, но не выбирается
-		}
-		f.hidePopup()
-		f.members = append(f.members, row.cand.Link)
-		f.rebuildMembers()
-		f.changed()
+		takeRow(row)
 	}
 
-	resize()
-	f.popup.ShowAtPosition(pos)
+	// Окно выбора — модальное, с поиском (то же, что у выбора detour,
+	// treepick/modal.go): попап под кнопкой обрезался краем окна.
+	f.hidePopup()
+	f.popup = treepick.ShowModal(f.parent.Canvas(), locale.T("Add member"), list, func(q string) {
+		query = q
+		rebuild()
+		list.Refresh()
+		list.ScrollToTop()
+	}, func() {
+		// Enter — единственная выбираемая строка среди совпадений.
+		var only *groupPickRow
+		for i := range rows {
+			r := rows[i]
+			if r.branch != "" || (!r.cand.Link.IsContainerLink() &&
+				(r.cand.Loop || chosen[groupMemberKey(r.cand.Link)])) {
+				continue
+			}
+			if only != nil {
+				return
+			}
+			only = &rows[i]
+		}
+		if only != nil {
+			takeRow(*only)
+		}
+	})
 }
 
 func (f *groupForm) hidePopup() {

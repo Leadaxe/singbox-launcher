@@ -20,14 +20,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"sort"
 	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
@@ -156,6 +159,11 @@ func showEditPresetRefDialog(
 		}
 	}
 
+	// #enable переменной пресета (как строка Settings под своей галкой):
+	// ложное условие гасит контрол и приглушает подпись; пересчёт — при
+	// каждом изменении формы, до сохранения.
+	gateControls := map[string]fyne.Disableable{}
+	gateLabels := map[string]*widget.Label{}
 	refreshVisibility := func() {
 		for i := range tplPreset.Vars {
 			v := &tplPreset.Vars[i]
@@ -168,10 +176,30 @@ func showEditPresetRefDialog(
 			} else {
 				block.Hide()
 			}
+			enabled := wizardbusiness.PresetVarEnabled(model, tplPreset, v, working)
+			if c := gateControls[v.Name]; c != nil {
+				if enabled {
+					c.Enable()
+				} else {
+					c.Disable()
+				}
+			}
+			if l := gateLabels[v.Name]; l != nil {
+				if enabled {
+					l.Importance = widget.MediumImportance
+				} else {
+					l.Importance = widget.LowImportance
+				}
+				l.Refresh()
+			}
 		}
 		refreshJSON()
 	}
 
+	// Вложенность полей по цепочке условий (#enable, if, if_or) на
+	// переменные этого пресета: подчинённое поле — без разделителя над ним,
+	// с отступом на уровень глубже родителя.
+	varLevels, _ := wizardbusiness.PresetVarLevels(tplPreset)
 	for i := range tplPreset.Vars {
 		v := &tplPreset.Vars[i]
 		if v.IsInternal() {
@@ -216,7 +244,7 @@ func showEditPresetRefDialog(
 			sel := widget.NewSelect(titles, func(picked string) {
 				if val, ok := titleToValue[picked]; ok {
 					working[v.Name] = val
-					refreshJSON()
+					refreshVisibility()
 				}
 			})
 			if selectedTitle != "" {
@@ -307,6 +335,10 @@ func showEditPresetRefDialog(
 		} else {
 			labelWidget := widget.NewLabel(title + ":")
 			blockChildren = []fyne.CanvasObject{labelWidget, wid}
+			gateLabels[v.Name] = labelWidget
+		}
+		if c, ok := wid.(fyne.Disableable); ok {
+			gateControls[v.Name] = c
 		}
 		if v.Tooltip != "" {
 			// Tooltip — italic для visual differentiation; цвет обычный
@@ -316,7 +348,11 @@ func showEditPresetRefDialog(
 			blockChildren = append(blockChildren, hint)
 		}
 		block := container.NewVBox(blockChildren...)
-		// Spacer-separator между var'ами для визуального дыхания
+		if lvl := varLevels[v.Name]; lvl > 0 && len(formItems) > 0 {
+			formItems = formItems[:len(formItems)-1]
+			block = container.NewBorder(nil, nil, presetSubFieldIndent(lvl), nil, block)
+		}
+		// Spacer-separator между группами для визуального дыхания
 		formItems = append(formItems, block, widget.NewSeparator())
 		itemRefs[v.Name] = block
 	}
@@ -747,4 +783,12 @@ func resolveDNSServerOptions(v *wizardtemplate.PresetVar, tpl *wizardtemplate.Pr
 	}
 	sort.Strings(dedup)
 	return dedup
+}
+
+// presetSubFieldIndent — отступ подчинённого поля формы пресета: шаг —
+// ширина галки, чтобы поле стояло под подписью своей галки; level шагов.
+func presetSubFieldIndent(level int) fyne.CanvasObject {
+	sp := canvas.NewRectangle(color.Transparent)
+	sp.SetMinSize(fyne.NewSize(float32(level)*(theme.IconInlineSize()+theme.Padding()*2), 0))
+	return sp
 }

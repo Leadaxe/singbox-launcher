@@ -12,7 +12,7 @@
 //	{ "kind": "srs", "name": "…", "enabled": true, "num": 1010,
 //	  "body": { "refs": ["https://…/a.srs"], "port": [443], "outbound": "proxy-out" } }
 //	{ "kind": "preset", "ref": "block-ads", "enabled": true, "num": 960,
-//	  "vars": { "out": "reject" } }
+//	  "vars": { "outbound": "reject" } }
 //
 // До v8 тело было разобрано на части (`body{name,match,outbound}`,
 // `body{name,srs_url,srs_urls,outbound}`, `body{vars}`), а номер звался
@@ -71,7 +71,7 @@ const (
 //	  "enabled": true,
 //	  "num":     1000,             // позиция на оси; nil = не размечено
 //	  "refs":    ["https://…"],    // старая форма (до v9): читается, не пишется
-//	  "vars":    {"out":"direct"}, // только preset
+//	  "vars":    {"outbound":"direct"}, // preset; у inline из частей — только outbound (1.1.216)
 //	  "srs_mode": "remote", "update_interval_hours": 24, "download_detour": "…", // srs|preset, SPEC 185
 //	  "body":    { … },            // inline|srs: правило sing-box как есть
 //	  "dns":     { … }             // inline|srs: DNS-зеркало, RuleDNS
@@ -159,12 +159,90 @@ type RuleDNS struct {
 	// (FixedActive); тогда Enabled/ServerTag и ForceIPv4 не эмитятся, но
 	// хранятся. Флага режима нет — пустой список и есть «выключено».
 	FixedIPs []string `json:"fixedIps,omitempty"`
+	// Strategy — IP version of the rule (SPEC 210): "" not set, otherwise
+	// prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only. Lives in memory
+	// next to the other DNS options; on disk and in a backup it is the
+	// record field `resolve.strategy` (the L×Box form, see Rule.MarshalJSON).
+	// A saved ForceIPv4 without it reads as ipv4_only (RuleIPStrategy).
+	Strategy string `json:"-"`
+}
+
+// RuleResolve — record field `resolve` (L×Box form, contract 1.1.219): the
+// IP version of the rule. Only `strategy` is read and written here; the
+// other keys of the L×Box object are its own.
+type RuleResolve struct {
+	Strategy string `json:"strategy,omitempty"`
+}
+
+// RuleIPStrategies — the values of RuleDNS.Strategy besides "".
+var RuleIPStrategies = []string{"ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6"}
+
+func validRuleIPStrategy(s string) bool {
+	for _, v := range RuleIPStrategies {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// RuleIPStrategy — the IP version of the rule: Strategy, or ipv4_only for a
+// saved ForceIPv4 (the checkbox it replaced); "" — not set.
+func RuleIPStrategy(d *RuleDNS) string {
+	switch {
+	case d == nil:
+		return ""
+	case d.Strategy != "":
+		return d.Strategy
+	case d.ForceIPv4:
+		return "ipv4_only"
+	}
+	return ""
+}
+
+// ruleJSON — the on-disk form of Rule: its fields plus `resolve`.
+type ruleJSON struct {
+	rulePlain
+	Resolve *RuleResolve `json:"resolve,omitempty"`
+}
+
+type rulePlain Rule
+
+// MarshalJSON writes the IP version as `resolve.strategy`; ipv4_only also
+// keeps `dns.forceIpv4`, so builds that only know the checkbox do the same.
+func (r Rule) MarshalJSON() ([]byte, error) {
+	out := ruleJSON{rulePlain: rulePlain(r)}
+	if r.DNS != nil && r.DNS.Strategy != "" {
+		d := *r.DNS
+		out.Resolve = &RuleResolve{Strategy: d.Strategy}
+		d.ForceIPv4 = d.Strategy == "ipv4_only"
+		d.Strategy = ""
+		out.DNS = CloneRuleDNS(&d)
+	}
+	return json.Marshal(out)
+}
+
+// UnmarshalJSON reads `resolve.strategy` into DNS.Strategy; an unknown
+// value is dropped (the rule keeps its other options).
+func (r *Rule) UnmarshalJSON(b []byte) error {
+	var in ruleJSON
+	if err := json.Unmarshal(b, &in); err != nil {
+		return err
+	}
+	*r = Rule(in.rulePlain)
+	if in.Resolve != nil && validRuleIPStrategy(in.Resolve.Strategy) {
+		if r.DNS == nil {
+			r.DNS = &RuleDNS{}
+		}
+		r.DNS.Strategy = in.Resolve.Strategy
+	}
+	return nil
 }
 
 // IsZero — ни одна опция не включена, тег и адреса пусты: объект можно не
 // писать.
 func (d *RuleDNS) IsZero() bool {
-	return d == nil || (!d.Enabled && !d.ForceIPv4 && !d.BlockHTTPS && d.ServerTag == "" && len(d.FixedIPs) == 0)
+	return d == nil || (!d.Enabled && !d.ForceIPv4 && !d.BlockHTTPS && d.ServerTag == "" && len(d.FixedIPs) == 0 && d.Strategy == "")
 }
 
 // FixedAddrs — адреса локального ответа по семействам, в порядке записи;
@@ -478,7 +556,9 @@ func isTargetKey(key string, body map[string]interface{}) bool {
 }
 
 // DecodeBody — единственный читатель тела: возвращает ВИД записи, собранный
-// из полей записи и body. Один из {*PresetBody, *InlineBody, *SrsBody}.
+// из полей записи и body. Один из {*PresetBody, *InlineBody, *SrsBody,
+// *PartsBody}; *PartsBody — inline с телом-массивом (правило из нескольких
+// частей, контракт 1.1.215, rule_parts.go).
 //
 // Валидация по kind:
 //
@@ -509,6 +589,13 @@ func (r *Rule) DecodeBody() (interface{}, error) {
 		}
 		if r.Name == "" {
 			return nil, fmt.Errorf("rule kind=inline requires name")
+		}
+		if RuleBodyIsArray(r.Body) {
+			parts, ok := r.RuleParts()
+			if !ok || len(parts) == 0 {
+				return nil, fmt.Errorf("decode inline body: rule parts must be a non-empty array of JSON objects")
+			}
+			return &PartsBody{Name: r.Name, Parts: parts, Out: r.PartsOut()}, nil
 		}
 		body, err := decodeRuleBodyMap(r.Body)
 		if err != nil {
@@ -558,10 +645,18 @@ func (r *Rule) BodyMap() (map[string]interface{}, error) {
 	return decodeRuleBodyMap(r.Body)
 }
 
+// errRuleBodyParts — тело записи — массив частей, картой его не прочитать.
+var errRuleBodyParts = fmt.Errorf("rule body holds several core rules")
+
 // decodeRuleBodyMap — тело правила картой; пустое тело — пустая карта.
+// Тело-массив (правило из частей) картой не читается — ошибка: читатель,
+// которому нужны части, спрашивает RuleParts.
 func decodeRuleBodyMap(raw json.RawMessage) (map[string]interface{}, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return map[string]interface{}{}, nil
+	}
+	if RuleBodyIsArray(raw) {
+		return nil, errRuleBodyParts
 	}
 	var out map[string]interface{}
 	if err := json.Unmarshal(raw, &out); err != nil {

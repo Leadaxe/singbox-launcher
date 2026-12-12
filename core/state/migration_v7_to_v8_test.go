@@ -124,7 +124,7 @@ func TestMigrateV7ToV8_NothingLost(t *testing.T) {
 		t.Fatalf("правил: %d, ожидалось 4", len(s.Rules))
 	}
 	// preset: vars наружу, тела нет.
-	if s.Rules[0].Kind != RuleKindPreset || s.Rules[0].Vars["out"] != "direct-out" {
+	if s.Rules[0].Kind != RuleKindPreset || s.Rules[0].Vars["outbound"] != "direct-out" {
 		t.Errorf("preset: %+v", s.Rules[0])
 	}
 	if len(s.Rules[0].Body) != 0 {

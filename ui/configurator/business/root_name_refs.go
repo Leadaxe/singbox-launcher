@@ -136,9 +136,24 @@ func editRootNameRefs(model *wizardmodels.WizardModel, decide rootRefDecide) ([]
 
 	// 2. Цели правил.
 	for _, rs := range model.CustomRules {
-		if rs != nil {
-			single(&rs.SelectedOutbound, firstNonEmptyRefName(rs.Rule.Label, rs.Rule.Description))
+		if rs == nil {
+			continue
 		}
+		if wizardmodels.IsMultiPartRule(rs) {
+			// Правило из частей: цель — в каждой части своя.
+			holder := firstNonEmptyRefName(rs.Rule.Label, rs.Rule.Description)
+			wizardmodels.EditPartOutbounds(rs, func(v *string) bool {
+				before := count
+				single(v, holder)
+				return count > before
+			})
+			if wizardmodels.RulePartsUseOut(rs) {
+				// Направление частей с `@outbound` — выбор правила (1.1.216).
+				single(&rs.SelectedOutbound, holder)
+			}
+			continue
+		}
+		single(&rs.SelectedOutbound, firstNonEmptyRefName(rs.Rule.Label, rs.Rule.Description))
 	}
 
 	// 3. Маршрут по умолчанию. Два места хранения одного значения

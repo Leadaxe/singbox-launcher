@@ -771,7 +771,15 @@ func nameRefs(st *state.State, tag string) []string {
 		}
 		switch r.Kind {
 		case state.RuleKindInline, state.RuleKindSrs:
-			if body, err := r.BodyMap(); err == nil {
+			if r.IsMultiPart() {
+				// Правило из частей: цель — у каждой части своя.
+				for _, o := range r.RulePartOutbounds() {
+					if o == tag {
+						out = append(out, fmt.Sprintf("rule %q (num %d) outbound", r.Name, num))
+						break
+					}
+				}
+			} else if body, err := r.BodyMap(); err == nil {
 				if o, _ := body["outbound"].(string); o == tag {
 					out = append(out, fmt.Sprintf("rule %q (num %d) outbound", r.Name, num))
 				}

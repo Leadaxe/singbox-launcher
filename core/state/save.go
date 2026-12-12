@@ -155,6 +155,7 @@ func (s *State) marshalDisk() ([]byte, error) {
 			TargetArch:     s.TargetArch,
 
 			LatePresetsSeeded: s.LatePresetsSeeded,
+			Migrations:        KnownStateMigrations(),
 		},
 		Sources:    s.Sources,
 		Directions: s.Directions,

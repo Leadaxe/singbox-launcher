@@ -229,6 +229,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	if len(selectorOptions) == 0 && scope == services.ScopeLocal {
 		selectorOptions = []string{"proxy-out"}
 	}
+	// Порядок — Направления, затем папки, как в их списках (12.12).
+	if ordered := orderSelectorSnapshot(selectorGroupsSnapshot{options: selectorOptions, defaultGroup: defaultSelector}, effectiveNodeStatePath(ac, scope)); scope == services.ScopeRemote {
+		selectorOptions, defaultSelector = ordered.options, ordered.defaultGroup
+	} else {
+		selectorOptions = ordered.options
+	}
 	selectedGroup := defaultSelector
 	// loadedGroup — группа, чей список сейчас на экране (только UI-поток).
 	// Цифры уходящей группы запоминаются по паре (группа, узел), SPEC 202.
@@ -554,7 +560,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	reloader.collect = func() selectorGroupsSnapshot {
 		snap := collectSelectorGroups(scope, ac.FileService.ConfigPath)
 		logSelectorConfigErr(snap.err)
-		return snap
+		// Порядок — Направления, затем папки, как в их списках (12.12).
+		return orderSelectorSnapshot(snap, effectiveNodeStatePath(ac, scope))
 	}
 	reloader.apply = func(snap selectorGroupsSnapshot) {
 		// Все переменные замыкания (groupSelect, selectorOptions,
@@ -2055,7 +2062,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if groupSelect != nil && len(groupSelect.Options) > 0 {
 			currentSelectorOptions = groupSelect.Options
 		} else if updated, _, err := config.GetSelectorGroupsFromConfig(ac.FileService.ConfigPath); err == nil && len(updated) > 0 {
-			currentSelectorOptions = updated
+			currentSelectorOptions = orderSelectorGroups(updated, loadSelectorOrderState(effectiveNodeStatePath(ac, scope)))
 		} else if err != nil && !os.IsNotExist(err) {
 			debuglog.ErrorLog("proxy_list_panel: failed to get selector groups for runtime window: %v", err)
 		}

@@ -247,3 +247,91 @@ func TestWriteAWGBody_KeepsTypeOnCleanPipeline(t *testing.T) {
 		t.Fatalf("type lost after clear: body=%s", string(node.Body))
 	}
 }
+
+// Правка обфускации у узла, написанного в JSON, обновляет и его исходник:
+// «Regen from raw» после неё не откатывает набранное к прежнему тексту.
+// У узла из ссылки исходник — ссылка, и форма его не трогает.
+func TestApplyAWGSettings_JSONSourceFollowsBody(t *testing.T) {
+	raw, err := json.Marshal(wgBody(map[string]interface{}{"jc": 4, "jmin": 40, "jmax": 70, "id": "a.example", "ip": awgFixedIP}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := wgNodeWithBody(t, wgBody(nil))
+	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindSingbox, Raw: "// written by hand\n" + string(raw)}
+	if err := regenServerBodyFromRaw(node); err != nil {
+		t.Fatalf("regen: %v", err)
+	}
+	if err := applyAWGSettings(node, awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if err := regenServerBodyFromRaw(node); err != nil {
+		t.Fatalf("regen after form: %v", err)
+	}
+	ob := bodyOf(t, node)
+	if ob["jc"] != float64(6) || ob["id"] != "b.example" {
+		t.Errorf("Regen from raw откатил правку формы: jc=%v id=%v", ob["jc"], ob["id"])
+	}
+
+	link := wgNodeWithBody(t, wgBody(nil))
+	link.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: "wireguard://x@1.2.3.4:51820"}
+	if err := applyAWGSettings(link, awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
+		t.Fatalf("apply link: %v", err)
+	}
+	if link.Origin.Kind != wizardmodels.OriginKindURI || link.Origin.Raw != "wireguard://x@1.2.3.4:51820" {
+		t.Errorf("исходник-ссылка изменён формой: %+v", link.Origin)
+	}
+}
+
+// Правка формой своего узла из ссылки — новый источник (решение владельца
+// 12.12, «всегда полная замена»): исходник становится записанным телом,
+// узел папки отвязывается от подписки, «Regen from raw» даёт ровно
+// отредактированное. Запись без смены тела и узел подписки исходник не
+// трогают.
+func TestFormEditReplacesOwnNodeSource(t *testing.T) {
+	const link = "wireguard://x@1.2.3.4:51820?jc=4"
+	node := wgNodeWithBody(t, wgBody(nil))
+	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: link, SubURL: "https://sub.example/list"}
+	settled := append(json.RawMessage(nil), node.Body...)
+	edit := awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}
+
+	// Узел подписки: исходник и связь как были.
+	sub := wgNodeWithBody(t, wgBody(nil))
+	sub.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: link}
+	subSettled := append(json.RawMessage(nil), sub.Body...)
+	if err := applyAWGSettings(sub, edit); err != nil {
+		t.Fatalf("apply sub: %v", err)
+	}
+	if sourceAfterFormWrite(sub, subSettled, false) || sub.Origin.Raw != link {
+		t.Errorf("узел подписки получил новый исходник: %+v", sub.Origin)
+	}
+
+	if err := applyAWGSettings(node, edit); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if !sourceAfterFormWrite(node, settled, true) {
+		t.Error("связь узла папки с подпиской не снята")
+	}
+	if node.Origin.Kind != wizardmodels.OriginKindSingbox || node.Origin.Raw != string(node.Body) || node.Origin.SubURL != "" {
+		t.Fatalf("исходник после правки формой = %+v, ожидали тело целиком", node.Origin)
+	}
+	if err := regenServerBodyFromRaw(node); err != nil {
+		t.Fatalf("regen: %v", err)
+	}
+	if ob := bodyOf(t, node); ob["jc"] != float64(6) || ob["id"] != "b.example" {
+		t.Errorf("Regen from raw вернул прежнее: jc=%v id=%v", ob["jc"], ob["id"])
+	}
+
+	// Запись без смены тела (повторный коммит формы) не трогает исходник —
+	// набранный текст с комментариями не превращается в голое тело.
+	const typed = "// mine\n{\"type\":\"wireguard\"}"
+	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindSingbox, Raw: typed}
+	if sourceAfterFormWrite(node, append(json.RawMessage(nil), node.Body...), true) || node.Origin.Raw != typed {
+		t.Errorf("запись без смены тела заменила исходник: %+v", node.Origin)
+	}
+	if err := applyAWGSettings(node, edit); err != nil {
+		t.Fatalf("repeat apply: %v", err)
+	}
+	if node.Origin.Raw != typed {
+		t.Errorf("повторная запись тех же значений заменила текст с комментариями: %q", node.Origin.Raw)
+	}
+}

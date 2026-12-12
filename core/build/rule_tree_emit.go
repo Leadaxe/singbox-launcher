@@ -52,6 +52,7 @@ const (
 	ruleSkipDetour         = "download_detour unavailable"
 	ruleSkipRefsOnGroup    = "rule set refs on a rule group (refs belong to a simple rule)"
 	ruleSkipDanglingPrefix = "rule_set not in the config: "
+	ruleSkipRefsInPart     = "rule set refs in a part of a several-rule body (refs work only in a single-rule body)"
 )
 
 // ruleTreeKeys — списки реестра, по которым идёт обход.
@@ -384,7 +385,8 @@ func ruleDNSOptionOn(d *corestate.RuleDNS) bool {
 	if d == nil {
 		return false
 	}
-	return (d.Enabled && d.ServerTag != "") || d.ForceIPv4 || d.BlockHTTPS || d.FixedActive()
+	s := corestate.RuleIPStrategy(d)
+	return (d.Enabled && d.ServerTag != "") || s == "ipv4_only" || s == "ipv6_only" || d.BlockHTTPS || d.FixedActive()
 }
 
 // ruleSetTags — теги значения rule_set (строка или список).

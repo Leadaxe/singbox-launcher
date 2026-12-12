@@ -14,7 +14,6 @@
 package business
 
 import (
-	"sort"
 	"strings"
 
 	"singbox-launcher/core/build"
@@ -66,15 +65,20 @@ func ResolveMergedOutbound(model *wizardmodels.WizardModel, tag string) *config.
 // GetAvailableOutbounds возвращает список доступных outbound тегов из модели.
 // Читает canonical `model.GlobalOutbounds` (SPEC 117); результат кэшируется
 // по ревизии модели (сброс — InvalidateNodePool / любая мутация).
+//
+// Порядок: direct-out, reject, drop; затем Направления в порядке вкладки
+// Directions (порядок состояния, с ручной перестановкой); затем их опции из
+// addOutbounds, теги пресетов и системные outbound'ы шаблона. Не по
+// алфавиту: пикер целей показывает ветку Directions в порядке опций, и она
+// обязана совпадать с вкладкой.
 func GetAvailableOutbounds(model *wizardmodels.WizardModel) []string {
-	tags := map[string]struct{}{
-		wizardmodels.DefaultOutboundTag: {},
-		wizardmodels.RejectActionName:   {},
-		"drop":                          {}, // Always include "drop" in available options
-	}
+	tags := newOrderedOutboundTags()
+	tags.add(wizardmodels.DefaultOutboundTag)
+	tags.add(wizardmodels.RejectActionName)
+	tags.add("drop") // Always include "drop" in available options
 
 	if model == nil {
-		return sortedOutboundTagSlice(tags)
+		return tags.list
 	}
 
 	// Мемо валидно, пока ревизия модели не ушла вперёд (0 = пусто): любая
@@ -113,16 +117,18 @@ func GetAvailableOutbounds(model *wizardmodels.WizardModel) []string {
 		}
 	}
 	for i := range model.GlobalOutbounds {
+		if outbound := &model.GlobalOutbounds[i]; !outbound.Disabled {
+			tags.add(outbound.Tag)
+		}
+	}
+	for i := range model.GlobalOutbounds {
 		outbound := &model.GlobalOutbounds[i]
 		if outbound.Disabled {
 			continue
 		}
-		if outbound.Tag != "" {
-			tags[outbound.Tag] = struct{}{}
-		}
 		for _, extra := range outbound.AddOutbounds {
 			if name := strings.TrimSpace(extra); declared[name] && !disabled[name] {
-				tags[extra] = struct{}{}
+				tags.add(extra)
 			}
 		}
 	}
@@ -138,7 +144,7 @@ func GetAvailableOutbounds(model *wizardmodels.WizardModel) []string {
 	// существующие). Без этого UI Rules tab не предложит "ru VPN 🇷🇺" из
 	// ru-inside, и пользователь не сможет выбрать его в своих правилах.
 	for _, tag := range collectActivePresetOutboundTags(model) {
-		tags[tag] = struct{}{}
+		tags.add(tag)
 	}
 
 	// Системные outbound'ы ШАБЛОНА (`config.outbounds` / `config.endpoints`
@@ -158,11 +164,11 @@ func GetAvailableOutbounds(model *wizardmodels.WizardModel) []string {
 	// map сам снимет дубль.
 	if model.TemplateData != nil {
 		for _, tag := range model.TemplateData.SystemOutboundTags() {
-			tags[tag] = struct{}{}
+			tags.add(tag)
 		}
 	}
 
-	result := sortedOutboundTagSlice(tags)
+	result := tags.list
 	model.AvailableOutboundsMemoRev = model.Revision
 	model.AvailableOutboundsMemoTags = append([]string(nil), result...)
 	return result
@@ -177,7 +183,7 @@ func GetAvailableOutbounds(model *wizardmodels.WizardModel) []string {
 //   - Per-entry if/if_or фильтруется по varsMap (user override + preset.vars[].Default).
 //   - @var в Tag-поле резолвится (rare, обычно tag — литерал).
 //
-// Дедуп делает caller (sortedOutboundTagSlice). Возвращает nil если нет
+// Дедуп делает caller (orderedOutboundTags). Возвращает nil если нет
 // active preset-refs или ни один не имеет preset.outbounds[].
 func collectActivePresetOutboundTags(model *wizardmodels.WizardModel) []string {
 	if model == nil || model.TemplateData == nil || len(model.PresetRefs) == 0 {
@@ -240,19 +246,31 @@ func evalPresetOutboundIf(ifList, ifOrList []string, varsMap map[string]string) 
 	return wizardtemplate.EvalIf(ifList, ifOrList, varsMap)
 }
 
-func sortedOutboundTagSlice(tags map[string]struct{}) []string {
-	result := make([]string, 0, len(tags))
-	for tag := range tags {
-		// SPEC 110 T6: `<chain>#<i>` — рантайм-звенья цепочки. В конфиге их
-		// нет, и правило на такой тег не даст ядру стартовать. Прийти сюда
-		// они могут из импортированного конфига или чужого шаблона.
-		if config.ChainInternalTag(tag) {
-			continue
-		}
-		result = append(result, tag)
+type orderedOutboundTags struct {
+	list []string
+	seen map[string]struct{}
+}
+
+func newOrderedOutboundTags() *orderedOutboundTags {
+	return &orderedOutboundTags{seen: map[string]struct{}{}}
+}
+
+// add — тег в конец списка, если его ещё нет; пустой пропускается.
+func (o *orderedOutboundTags) add(tag string) {
+	if tag == "" {
+		return
 	}
-	sort.Strings(result)
-	return result
+	if _, dup := o.seen[tag]; dup {
+		return
+	}
+	// SPEC 110 T6: `<chain>#<i>` — рантайм-звенья цепочки. В конфиге их
+	// нет, и правило на такой тег не даст ядру стартовать. Прийти сюда
+	// они могут из импортированного конфига или чужого шаблона.
+	if config.ChainInternalTag(tag) {
+		return
+	}
+	o.seen[tag] = struct{}{}
+	o.list = append(o.list, tag)
 }
 
 // AllDirectionTags — теги ВСЕХ Направлений, включая выключенные.

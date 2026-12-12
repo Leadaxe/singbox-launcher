@@ -1163,11 +1163,19 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "preset only: значения переменных пресета."
+          "description": "preset: значения переменных пресета. inline с телом-массивом (контракт 1.1.216): только `outbound` — Направление частей с \"outbound\": \"@outbound\"; у правила без `@outbound` в частях снимается молча."
         },
         "body": {
-          "$ref": "#/$defs/rule_body",
-          "description": "inline | srs, обязателен: правило sing-box как есть — матчеры плюс цель; с контракта 1.1.179 — дерево (rule_body). У preset тела нет."
+          "oneOf": [
+            { "$ref": "#/$defs/rule_body" },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "object" },
+              "description": "Правило из нескольких частей (контракт 1.1.215, D-159; docs/BACKUP.md §2): непустой массив объектов правил sing-box, каждая часть со своей целью, части не разбираются; kind — inline."
+            }
+          ],
+          "description": "inline | srs, обязателен: правило sing-box как есть — матчеры плюс цель; с контракта 1.1.179 — дерево (rule_body); с контракта 1.1.215 — либо непустой массив объектов правил sing-box (правило из нескольких частей). У preset тела нет."
         },
         "dns": {
           "type": "object",
@@ -1202,7 +1210,14 @@
         "resolve": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Поддержка: LxBox. Объявленное поле их формы; лаунчер игнорирует молча и не пишет."
+          "properties": {
+            "strategy": {
+              "type": "string",
+              "enum": ["prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"],
+              "description": "Поддержка: обе (контракт 1.1.219). Версия IP правила: resolve с этим strategy перед правилом маршрута; ipv4_only / ipv6_only — ещё пустой ответ на DNS-запрос другой версии. Нет ключа — не задано. Норма — BACKUP.md §2, таблица rules[]."
+            }
+          },
+          "description": "inline | srs. Ключ strategy — обе стороны (контракт 1.1.219); прочие ключи — поля LxBox, лаунчер их не читает и не пишет."
         },
         "update_interval_hours": {
           "type": "integer",

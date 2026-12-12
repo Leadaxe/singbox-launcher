@@ -24,7 +24,7 @@
       "type": "enum",
       "portable": true,
       "in": "both",
-      "note": "dns.strategy. Значение ведётся галкой ipv6_enabled через on_change (D-043): prefer_ipv4 при IPv6, иначе ipv4_only."
+      "note": "dns.strategy. С контракта 1.1.218 (лаунчер, SPEC 210): умолчание — пусто («не задано»), ключ strategy в config.dns тогда не пишется; явное значение (prefer_ipv4/prefer_ipv6/ipv4_only/ipv6_only) пишется как есть. Галкой ipv6_enabled больше не ведётся. Пустая строка в бэкапе — «не задано»."
     },
     "dns_final": {
       "type": "text",
@@ -94,9 +94,9 @@
     },
     "resolve_strategy": {
       "type": "enum",
-      "portable": true,
+      "portable": false,
       "in": "both",
-      "note": "strategy route-правила action=resolve. Ведётся галкой ipv6_enabled через on_change (D-043), как и dns_strategy."
+      "note": "Терпимая форма чтения с контракта 1.1.220 (решение владельца 12.12.2026): стратегия общего route-правила action=resolve стала переменной пресета traffic-processing `resolve_strategy` (registry/presets.json). Писатель это имя в корне не пишет. Читатель (состояние и бэкап) снимает корневое значение и переносит его в vars записи пресета traffic-processing, если у записи своего значения нет; записи нет — значение снимается. До переноса — правило версии IP (SPEC 210 Т5): prefer_ipv4 всегда и ipv4_only при выключенном или отсутствующем ipv6_enabled читаются как «не задано» и не переносятся. Пустая строка — «не задано». С 1.1.218 по 1.1.219 — общая переменная, умолчание «не задано»."
     },
     "urltest_url": {
       "type": "text",
@@ -354,7 +354,7 @@
       "type": "bool",
       "portable": true,
       "in": "both",
-      "note": "Включение IPv6 в туннеле (default false). Перенесено в лаунчер (D-043): добавляет IPv6-адрес в TUN и переводит dns_strategy/resolve_strategy в prefer_ipv4, при выключении — ipv4_only (через on_change)."
+      "note": "IPv6-адрес у туннеля (tun_address6). С контракта 1.1.218 (лаунчер, SPEC 210): умолчание true и ничем, кроме адреса, не управляет — on_change на dns_strategy/resolve_strategy снят. Состояние лаунчера, записанное раньше, переводится один раз при загрузке (meta.migrations: ip_version_not_forced): значения, которые ставила галка (ipv4_only при false, prefer_ipv4 при true), становятся «не задано», false — true. К импорту бэкапа перевод не применяется."
     },
     "tun_address6": {
       "type": "text",

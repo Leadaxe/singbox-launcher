@@ -136,8 +136,11 @@ func ruleDNSMirrorText(cr *wizardmodels.RuleState) string {
 	if cr.DNS.Enabled && cr.DNS.ServerTag != "" {
 		parts = append(parts, fmt.Sprintf(locale.T("DNS: %s"), cr.DNS.ServerTag))
 	}
-	if cr.DNS.ForceIPv4 {
+	switch corestate.RuleIPStrategy(cr.DNS) {
+	case "ipv4_only":
 		parts = append(parts, locale.T("IPv4 only"))
+	case "ipv6_only":
+		parts = append(parts, locale.T("IPv6 only"))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -158,6 +161,10 @@ func ruleDNSMirrorIsEmpty(cr *wizardmodels.RuleState) bool {
 // зеркало, а при пустом зеркале — ⚠ «DNS options have no effect…»; пусто —
 // опций нет.
 func ruleDNSMirrorRowText(cr *wizardmodels.RuleState) string {
+	// У правила из нескольких частей DNS-зеркала нет (контракт 1.1.215).
+	if wizardmodels.IsMultiPartRule(cr) {
+		return ""
+	}
 	if t := ruleDNSMirrorText(cr); t != "" {
 		return t
 	}

@@ -81,8 +81,8 @@ func TestBackupImportLxBoxPresetAndDNSParity(t *testing.T) {
 	if !lan.Enabled {
 		t.Errorf("private-ips выключено после импорта")
 	}
-	if lan.Vars["out"] != "vpn-1" || lan.Vars["outbound"] != "" {
-		t.Errorf("vars private-ips: %v, ожидалось out=vpn-1", lan.Vars)
+	if lan.Vars["outbound"] != "vpn-1" || lan.Vars["out"] != "" {
+		t.Errorf("vars private-ips: %v, ожидалось outbound=vpn-1", lan.Vars)
 	}
 
 	var cf *state.DNSServer

@@ -378,8 +378,8 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 			presenter.MarkAsChanged()
 		}
 	}
-	markStrategyChanged := func(value string) {
-		v := strings.TrimSpace(value)
+	markStrategyChanged := func(title string) {
+		v := wizardpresentation.DNSStrategyValueForTitle(mod.TemplateData, title)
 		if mod.DNSStrategy != v {
 			mod.DNSStrategy = v
 			presenter.MarkAsChanged()
@@ -431,7 +431,9 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	// by transport name). UI checkbox удалён, поле не персистится, не эмитится.
 	strategyAndCacheRow := container.NewHBox(
 		strategyLabel,
-		guiState.DNSStrategySelect,
+		// The options arrive after the row is laid out, so the select would keep
+		// the width of an empty list: fixed width that fits «Not set (default)».
+		container.NewGridWrap(fyne.NewSize(220, guiState.DNSStrategySelect.MinSize().Height), guiState.DNSStrategySelect),
 	)
 
 	cacheBlock := buildDNSCacheSettings(presenter)

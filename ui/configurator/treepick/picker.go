@@ -1,4 +1,5 @@
-// Package treepick — выбор цели двухуровневым деревом (кнопка + попап):
+// Package treepick — выбор цели двухуровневым деревом (кнопка + окно выбора
+// с поиском, modal.go):
 // detour источника (SPEC 118/182) и цель правила / detour DNS-сервера
 // (SPEC 205). Вынесен из tabs, чтобы им пользовалось и окно правила
 // (пакет dialogs, который tabs импортирует).
@@ -19,14 +20,14 @@ import (
 )
 
 // detourTreePicker — выбор цели detour двухуровневым деревом: кнопка с
-// подписью текущего выбора открывает под собой попап, где «без detour»
+// подписью текущего выбора открывает окно выбора с поиском, где «без detour»
 // стоит первым, а цели разложены по веткам «Направления», «Группы свёртки»
 // и «Узлы».
 //
 // Плоский Select смешивал группы и узлы в одну простыню, и отличал их только
 // маркер «» » перед узлом. Принадлежность теперь показывает ветка.
 //
-// Попап — плоский список строк с отступом, а не widget.Tree: стрелки дерева
+// Список — плоский, строки с отступом, а не widget.Tree: стрелки дерева
 // Fyne рисуются треугольниками в полный размер иконки и не настраиваются.
 // Здесь у веток тонкий уголок, у выбора — галка, обе по IconSize.
 //
@@ -41,10 +42,13 @@ type Picker struct {
 	// OnChanged — выбор пользователя (не зовётся из SetOptions/SetSelected).
 	OnChanged func(string)
 
+	// Title — заголовок окна выбора (пусто — без заголовка).
+	Title string
+
 	btn    *widget.Button
 	label  *widget.Label
 	widget fyne.CanvasObject
-	popup  *widget.PopUp
+	modal  *Modal
 	// sizer — ширина по самой длинной подписи (NewFit): как у Select в
 	// строке, где пикеру никто не задаёт ширину.
 	sizer *canvas.Rectangle
@@ -84,7 +88,7 @@ func (p *Picker) fit() {
 	p.sizer.SetMinSize(fyne.NewSize(w, 0))
 }
 
-// SetWindow — окно попапа, если пикер создан раньше окна.
+// SetWindow — окно выбора, если пикер создан раньше окна.
 func (p *Picker) SetWindow(w fyne.Window) { p.win = w }
 
 // Widget — объект для раскладки.
@@ -99,14 +103,14 @@ func (p *Picker) SetSelected(opt string) {
 	p.label.SetText(p.display(opt))
 }
 
-// Enable / Disable — как у Select: погашенная кнопка попап не открывает.
+// Enable / Disable — как у Select: погашенная кнопка окно выбора не открывает.
 func (p *Picker) Enable()  { p.btn.Enable() }
 func (p *Picker) Disable() { p.btn.Disable(); p.hide() }
 
 // Disabled — погашен ли пикер.
 func (p *Picker) Disabled() bool { return p.btn.Disabled() }
 
-// detourTreeRow — строка попапа: ветка или опция (лист).
+// detourTreeRow — строка окна выбора: ветка или опция (лист).
 type treeRow struct {
 	branch string // ≠ "" — строка-ветка (её ключ, branchKey)
 	opt    string // ключ опции у листа
@@ -123,8 +127,6 @@ func branchKey(c wizardbusiness.DetourChoice) string {
 func kindKey(k wizardbusiness.DetourKind) string { return "kind:" + strconv.Itoa(int(k)) }
 
 const (
-	// MaxRows — сколько строк попап показывает без прокрутки.
-	MaxRows = 12
 	// IconSize — уголки и галка: мельче штатной иконки строки.
 	IconSize = 14
 )
@@ -206,7 +208,7 @@ func (p *Picker) decorate(c wizardbusiness.DetourChoice, base string) string {
 	return base
 }
 
-// rowText — подпись строки в попапе: вид цели стоит отдельной колонкой, узел
+// rowText — подпись строки в окне выбора: вид цели стоит отдельной колонкой, узел
 // папки — без имени папки (оно в заголовке ветки).
 func (p *Picker) rowText(opt string) string {
 	c, ok := p.choices[opt]
@@ -219,7 +221,7 @@ func (p *Picker) rowText(opt string) string {
 	return c.Display
 }
 
-// show — попап под кнопкой; раскрыта ветка текущего выбора.
+// show — окно выбора с поиском; раскрыта ветка текущего выбора.
 func (p *Picker) show() {
 	// Холст — тот, на котором стоит кнопка: пикер живёт и в дочерних окнах
 	// (правка DNS-сервера, правила), окно задавать не обязательно.
@@ -317,31 +319,7 @@ func (p *Picker) show() {
 		open[k] = true
 	}
 
-	var rows []treeRow
-	rebuild := func() {
-		rows = rows[:0]
-		if p.none != "" {
-			rows = append(rows, treeRow{opt: p.none})
-		}
-		for _, opt := range top {
-			rows = append(rows, treeRow{opt: opt})
-		}
-		// Пустая ветка не показывается вовсе.
-		for _, b := range branches {
-			if len(children[b]) == 0 {
-				continue
-			}
-			rows = append(rows, treeRow{branch: b})
-			if open[b] {
-				for _, opt := range children[b] {
-					rows = append(rows, treeRow{opt: opt})
-				}
-			}
-		}
-	}
-	rebuild()
-
-	branchTitle := func(b string) string {
+	branchName := func(b string) string {
 		title := locale.T("Directions")
 		switch b {
 		case kindKey(wizardbusiness.DetourKindNode):
@@ -356,11 +334,60 @@ func (p *Picker) show() {
 		if t, ok := folderTitle[b]; ok {
 			title = t
 		}
-		if fixed[b] {
-			return title
-		}
-		return title + " (" + strconv.Itoa(len(children[b])) + ")"
+		return title
 	}
+	branchTitle := func(b string) string {
+		if fixed[b] {
+			return branchName(b)
+		}
+		return branchName(b) + " (" + strconv.Itoa(len(children[b])) + ")"
+	}
+	optMatches := func(q, opt string) bool {
+		return matches(q, p.rowText(opt), p.display(opt), p.choices[opt].Detail)
+	}
+
+	// query — строка поиска (нижний регистр). При поиске видны только
+	// совпавшие строки, их ветки раскрыты; совпало имя ветки — видна вся.
+	query := ""
+	var rows []treeRow
+	rebuild := func() {
+		rows = rows[:0]
+		if p.none != "" && optMatches(query, p.none) {
+			rows = append(rows, treeRow{opt: p.none})
+		}
+		for _, opt := range top {
+			if optMatches(query, opt) {
+				rows = append(rows, treeRow{opt: opt})
+			}
+		}
+		// Пустая ветка не показывается вовсе.
+		for _, b := range branches {
+			if len(children[b]) == 0 {
+				continue
+			}
+			if query == "" {
+				rows = append(rows, treeRow{branch: b})
+				if open[b] {
+					for _, opt := range children[b] {
+						rows = append(rows, treeRow{opt: opt})
+					}
+				}
+				continue
+			}
+			whole := matches(query, branchName(b))
+			var hit []treeRow
+			for _, opt := range children[b] {
+				if whole || optMatches(query, opt) {
+					hit = append(hit, treeRow{opt: opt})
+				}
+			}
+			if len(hit) > 0 {
+				rows = append(rows, treeRow{branch: b})
+				rows = append(rows, hit...)
+			}
+		}
+	}
+	rebuild()
 
 	// Строка: [отступ][иконка] подпись. У ветки отступа нет, иконка —
 	// уголок; у листа отступ на ширину уголка, иконка — галка или пусто.
@@ -394,7 +421,7 @@ func (p *Picker) show() {
 				switch {
 				case fixed[row.branch]:
 					icon.SetResource(nil) // не сворачивается — без уголка
-				case open[row.branch]:
+				case open[row.branch] || query != "":
 					icon.SetResource(ChevronDown)
 				default:
 					icon.SetResource(ChevronRight)
@@ -425,28 +452,19 @@ func (p *Picker) show() {
 		},
 	)
 
-	p.hide()
-	p.popup = widget.NewPopUp(list, cnv)
-	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(p.btn)
-	pos.Y += p.btn.Size().Height
-
-	// Высота — по числу видимых строк, не больше MaxRows и не
-	// ниже края окна; растёт и сжимается при раскрытии веток.
-	pad := theme.Padding()
-	rowH := list.CreateItem().MinSize().Height + pad
-	resize := func() {
-		if p.popup == nil {
+	pick := func(opt string) {
+		if p.choices[opt].Loop && opt != p.selected {
+			return // кольцо: строка видна, но не выбирается
+		}
+		p.hide()
+		if opt == p.selected {
 			return
 		}
-		n := len(rows)
-		if n > MaxRows {
-			n = MaxRows
+		p.selected = opt
+		p.label.SetText(p.display(opt))
+		if p.OnChanged != nil {
+			p.OnChanged(opt)
 		}
-		h := float32(n)*rowH + pad
-		if room := cnv.Size().Height - pos.Y - pad; room > rowH && h > room {
-			h = room
-		}
-		p.popup.Resize(fyne.NewSize(p.btn.Size().Width, h))
 	}
 
 	list.OnSelected = func(id widget.ListItemID) {
@@ -458,31 +476,40 @@ func (p *Picker) show() {
 		}
 		row := rows[id]
 		if row.branch != "" {
-			if fixed[row.branch] {
+			// При поиске ветки раскрыты все: сворачивать там нечего.
+			if fixed[row.branch] || query != "" {
 				return
 			}
 			open[row.branch] = !open[row.branch]
 			rebuild()
 			list.Refresh()
-			resize()
 			return
 		}
-		if p.choices[row.opt].Loop && row.opt != p.selected {
-			return // кольцо: строка видна, но не выбирается
-		}
-		p.hide()
-		if row.opt == p.selected {
-			return
-		}
-		p.selected = row.opt
-		p.label.SetText(p.display(row.opt))
-		if p.OnChanged != nil {
-			p.OnChanged(row.opt)
-		}
+		pick(row.opt)
 	}
 
-	resize()
-	p.popup.ShowAtPosition(pos)
+	p.hide()
+	p.modal = ShowModal(cnv, p.Title, list, func(q string) {
+		query = q
+		rebuild()
+		list.Refresh()
+		list.ScrollToTop()
+	}, func() {
+		// Enter — единственная выбираемая строка среди совпадений.
+		only := ""
+		for _, row := range rows {
+			if row.branch != "" || (p.choices[row.opt].Loop && row.opt != p.selected) {
+				continue
+			}
+			if only != "" {
+				return
+			}
+			only = row.opt
+		}
+		if only != "" {
+			pick(only)
+		}
+	})
 	for i, row := range rows {
 		if row.branch == "" && row.opt == p.selected {
 			list.ScrollTo(i)
@@ -492,9 +519,9 @@ func (p *Picker) show() {
 }
 
 func (p *Picker) hide() {
-	if p.popup != nil {
-		p.popup.Hide()
-		p.popup = nil
+	if p.modal != nil {
+		p.modal.Hide()
+		p.modal = nil
 	}
 }
 
