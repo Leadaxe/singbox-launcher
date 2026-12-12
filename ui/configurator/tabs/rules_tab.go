@@ -420,6 +420,14 @@ func buildSingleCustomRuleRow(
 	// Цель выбирается и у выключенного правила, и до загрузки наборов
 	// (решение владельца 03.12.2026): выбор не включает правило.
 	outboundWidget := outboundSelect.Widget()
+	// Правило со своим действием (route-options, sniff…) выхода не имеет:
+	// вместо выбора цели — имя действия, иначе выбор заменил бы действие
+	// маршрутом.
+	if a := corestate.RuleOwnAction(customRule.Rule.Rule); a != "" {
+		actionLabel := widget.NewLabel(a)
+		actionLabel.Importance = widget.LowImportance
+		outboundWidget = actionLabel
+	}
 
 	var srsButton *ttwidget.Button
 	enableRuleOnSRSSuccess := new(bool)

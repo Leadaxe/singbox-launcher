@@ -50,6 +50,21 @@ const ruleKeyRuleSet = "rule_set"
 // ruleModeOr — режим «любое из» узла `logical`.
 const ruleModeOr = "or"
 
+// RuleOwnAction — собственное действие правила: `action` корня, которое не
+// маршрут и не отказ (`route-options`, `sniff`, `resolve`, `hijack-dns`…).
+// У такого правила нет выхода: Direction к нему не применяется, и тело
+// хранится и уходит в конфиг с этим действием как написано. Пусто — правило
+// маршрутное (цель — выход или reject/drop). Та же граница, что у
+// isTargetKey: действие reject — цель, прочие — эффект правила.
+func RuleOwnAction(body map[string]interface{}) string {
+	a, _ := body["action"].(string)
+	switch a {
+	case "", "route", "reject":
+		return ""
+	}
+	return a
+}
+
 // IsRuleTargetKey — ключ цели правила (`outbound`, `action`, `method`): цель
 // стоит только у корня тела (SPEC 188 §2).
 func IsRuleTargetKey(key string) bool {

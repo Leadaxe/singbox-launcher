@@ -3728,6 +3728,12 @@
   "This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version.": {
     "value": "Этот сервер из подписки. Правки действуют до следующего обновления подписки, которое заменит его версией провайдера."
   },
+  "This rule has its own action %q: Direction does not apply.": {
+    "value": "У правила своё действие %q: Direction к нему не применяется."
+  },
+  "A rule with the action %q has no Direction: remove \"outbound\".": {
+    "value": "У правила с действием %q нет Direction: уберите \"outbound\"."
+  },
   "The node as you wrote it. Commented-out lines do not reach the config.": {
     "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают."
   },

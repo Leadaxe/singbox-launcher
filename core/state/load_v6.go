@@ -211,6 +211,11 @@ func RebuildLegacyRuleView(s *State) {
 // Только kind=inline/srs конвертируются. kind=preset пропускается (не имеет
 // сериализованных match-полей — они в template; UI Phase 6 будет работать
 // с RulesV6 напрямую через новый edit dialog).
+// LegacyCustomRulesFromRules — legacy-вид пользовательских правил оси, как
+// при открытии состояния (Parse): нужен проверкам пути «сохранение →
+// открытие» без файла состояния.
+func LegacyCustomRulesFromRules(rules []Rule) []CustomRule { return legacyCustomRulesFromV6(rules) }
+
 func legacyCustomRulesFromV6(rules []Rule) []CustomRule {
 	out := make([]CustomRule, 0, len(rules))
 	for _, r := range rules {
@@ -229,11 +234,18 @@ func legacyCustomRulesFromV6(rules []Rule) []CustomRule {
 				Rule:             cloneJSONMap(ib.Match),
 				DNS:              CloneRuleDNS(r.DNS),
 			}
-			// Restore outbound в Rule для legacy build-pipeline (он ожидает rule.outbound).
 			if cr.Rule == nil {
 				cr.Rule = map[string]interface{}{}
 			}
-			cr.Rule["outbound"] = ib.Outbound
+			// Правило со своим действием (route-options, sniff…) выхода не
+			// имеет: пустой outbound в тело не пишется, и цель ему не
+			// подставляется — иначе действие заменилось бы маршрутом.
+			if RuleOwnAction(cr.Rule) != "" && ib.Outbound == "" {
+				cr.HasOutbound = false
+			} else {
+				// Restore outbound в Rule для legacy build-pipeline (он ожидает rule.outbound).
+				cr.Rule["outbound"] = ib.Outbound
+			}
 			out = append(out, cr)
 		case RuleKindSrs:
 			sb := body.(*SrsBody)
@@ -273,7 +285,12 @@ func legacyCustomRulesFromV6(rules []Rule) []CustomRule {
 					cr.Rule[k] = v
 				}
 			}
-			cr.Rule["outbound"] = sb.Outbound
+			// Своё действие — без выхода, как у inline выше.
+			if RuleOwnAction(cr.Rule) != "" && sb.Outbound == "" {
+				cr.HasOutbound = false
+			} else {
+				cr.Rule["outbound"] = sb.Outbound
+			}
 			out = append(out, cr)
 		case RuleKindPreset:
 			// preset-ref пропускается в legacy view (UI Phase 6 покажет через новый dialog).

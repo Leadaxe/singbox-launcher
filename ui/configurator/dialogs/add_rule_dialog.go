@@ -145,6 +145,11 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		}
 	}
 	activeTabIsRaw := !formOK
+	// formOwnAction — своё действие правила (route-options, sniff…), пока
+	// источник тела — форма: форма его не показывает, а держать обязана —
+	// иначе сохранение заменило бы действие выходом Direction. С вкладки
+	// JSON действие читается из её текста (ownActionNow).
+	formOwnAction := corestate.RuleOwnAction(initialBody)
 
 	var dialogWindow fyne.Window
 	var refreshState func()
@@ -216,14 +221,35 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		if ruleHasNestedTarget(obj) {
 			return nil, errors.New(locale.T(addRuleNestedTargetText))
 		}
+		if a := corestate.RuleOwnAction(obj); a != "" {
+			if _, has := obj["outbound"]; has {
+				return nil, errors.New(locale.Tf("A rule with the action %q has no Direction: remove \"outbound\".", a))
+			}
+		}
 		if ob, _ := obj["outbound"].(string); ob != "" && !outboundMap[ob] {
 			return nil, errors.New(locale.Tf("Unknown direction %q.", ob))
 		}
 		return ruleMatchOf(obj), nil
 	}
-	// targetOutbound — цель корня: с вкладки JSON — из её тела (если выход
-	// известен), иначе — выбор Direction.
+	// ownActionNow — своё действие правила в текущем источнике тела: с
+	// вкладки JSON — из её текста, с формы — formOwnAction.
+	ownActionNow := func() string {
+		if activeTabIsRaw {
+			var obj map[string]interface{}
+			if json.Unmarshal([]byte(strings.TrimSpace(rawTabEntry.Text())), &obj) == nil {
+				return corestate.RuleOwnAction(obj)
+			}
+			return ""
+		}
+		return formOwnAction
+	}
+	// targetOutbound — цель корня: у правила со своим действием выхода нет;
+	// с вкладки JSON — из её тела (если выход известен), иначе — выбор
+	// Direction.
 	targetOutbound := func() string {
+		if ownActionNow() != "" {
+			return ""
+		}
 		if activeTabIsRaw {
 			var obj map[string]interface{}
 			if json.Unmarshal([]byte(strings.TrimSpace(rawTabEntry.Text())), &obj) == nil {
@@ -246,7 +272,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		if err != nil || len(m) == 0 {
 			return nil
 		}
-		return ruleWithTarget(m, targetOutbound())
+		return ruleBodyWithTarget(m, ownActionNow(), targetOutbound())
 	}
 
 	dnsWheel := components.NewWheelThrough()
@@ -327,8 +353,9 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			dialog.ShowError(errors.New(locale.T(addRuleNoConditionText)), dialogWindow)
 			return
 		}
+		ownAction := ownActionNow()
 		outbound := targetOutbound()
-		ruleRaw := ruleWithTarget(match, outbound)
+		ruleRaw := ruleBodyWithTarget(match, ownAction, outbound)
 		ruleSets := wizardmodels.RuleSetsFromBody(ruleRaw)
 		var srsOptions corestate.RuleSetOptions
 		if len(ruleSets) > 0 {
@@ -341,7 +368,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			editRule.SrsOptions = srsOptions
 			editRule.Rule.Label = label
 			editRule.Rule.Rule = ruleRaw
-			editRule.Rule.HasOutbound = true
+			editRule.Rule.HasOutbound = ownAction == ""
 			editRule.Rule.DefaultOutbound = outbound
 			editRule.Rule.Params = nil
 			editRule.Rule.RuleSets = ruleSets
@@ -352,7 +379,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 					Label:           label,
 					Rule:            ruleRaw,
 					RuleSets:        ruleSets,
-					HasOutbound:     true,
+					HasOutbound:     ownAction == "",
 					DefaultOutbound: outbound,
 					IsDefault:       true,
 				},
@@ -388,11 +415,32 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	})
 
 	ruleNameBlock := container.NewVBox(widget.NewLabel(locale.T("Rule Name:")), wheelEntry(ctx.wheel, labelEntry))
+	// У правила со своим действием Direction нет: вместо выбора — строка о
+	// действии (решение 12.12: действие из JSON сохраняется как написано).
+	ownActionNote := widget.NewLabel("")
+	ownActionNote.Wrapping = fyne.TextWrapWord
+	ownActionNote.Importance = widget.LowImportance
+	syncDirection := func() {
+		if a := ownActionNow(); a != "" {
+			ownActionNote.SetText(locale.Tf("This rule has its own action %q: Direction does not apply.", a))
+			ownActionNote.Show()
+			outboundSelect.Widget().Hide()
+			return
+		}
+		ownActionNote.Hide()
+		outboundSelect.Widget().Show()
+	}
+	syncDirection()
+	rawTabEntry.SetOnChanged(func(string) {
+		syncDirection()
+		refreshState()
+	})
 	formContent := container.NewVBox(
 		formHolder,
 		widget.NewSeparator(),
 		widget.NewLabel(locale.T("Direction:")),
 		outboundSelect.Widget(),
+		ownActionNote,
 		srsOptionsRow,
 	)
 	formScroll := components.WrapInScrollWithGutter(formContent)
@@ -425,7 +473,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	tabs := container.NewAppTabs(formTabItem, dnsTabItem, rawTabItem, previewTabItem)
 	// JSON-вкладка показывает тело записи (с `refs`); теги наборов — в Preview.
 	setRawText := func(match map[string]interface{}) {
-		if b, e := json.MarshalIndent(ruleWithTarget(match, selectedOutbound()), "", "  "); e == nil {
+		if b, e := json.MarshalIndent(ruleBodyWithTarget(match, formOwnAction, selectedOutbound()), "", "  "); e == nil {
 			rawTabEntry.SetText(string(b))
 		}
 	}
@@ -467,7 +515,10 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			askDiscardRaw(locale.T("Rule not recognized"), locale.T("The form cannot show this rule."), target)
 			return false
 		}
-		outboundSelect.SetSelected(targetOutbound())
+		formOwnAction = ownActionNow()
+		if formOwnAction == "" {
+			outboundSelect.SetSelected(targetOutbound())
+		}
 		if ok {
 			loadForm(st.ForForm(), match)
 			activeTabIsRaw = false
@@ -493,6 +544,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 				refreshPreview()
 			}
 		}
+		syncDirection()
 		refreshState()
 	}
 
@@ -501,6 +553,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	} else if b, e := json.MarshalIndent(initialBody, "", "  "); e == nil {
 		rawTabEntry.SetText(string(b))
 	}
+	syncDirection()
 
 	mainContent := container.NewBorder(
 		ruleNameBlock,
@@ -553,6 +606,21 @@ func ruleWithTarget(match map[string]interface{}, outbound string) map[string]in
 		out[k] = v
 	}
 	return outboundutil.ApplyOutboundToRule(out, outbound)
+}
+
+// ruleBodyWithTarget — тело правила к сохранению: у правила со своим
+// действием (ownAction) — условия и это действие, без выхода; иначе —
+// цель по выбору Direction (ruleWithTarget).
+func ruleBodyWithTarget(match map[string]interface{}, ownAction, outbound string) map[string]interface{} {
+	if ownAction == "" {
+		return ruleWithTarget(match, outbound)
+	}
+	out := make(map[string]interface{}, len(match)+1)
+	for k, v := range match {
+		out[k] = v
+	}
+	out["action"] = ownAction
+	return out
 }
 
 // ruleTargetName — выбор Direction по цели тела: outbound, иначе действие

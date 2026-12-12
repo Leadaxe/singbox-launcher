@@ -12,6 +12,7 @@
 - **Comments in a node's JSON.** «Apply JSON» in a server's window accepts lines commented out with `#`, `//` or `/* */`, the same as the rest of the launcher. Before, it refused with «Invalid JSON: invalid character '#'». A commented-out line does not reach the config. The JSON tab then shows the node as you wrote it, comments included («The node as you wrote it. Commented-out lines do not reach the config.»).
 - Any edit of your own server in Settings (protocol fields, obfuscation, Tailscale) makes the edited node its new source: a node added from a link or a WireGuard config is stored as JSON from then on, and «Regen from raw» gives exactly what you edited. Before, Regen rebuilt the node from the old link or JSON and quietly brought back the old values. A folder node filled from a subscription is unlinked from it on such an edit, so the next fill does not overwrite it.
 - A server inside a subscription can still be edited, and its window now says so plainly: «This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version.» Before, the next update replaced the edit without a word.
+- A user rule with its own action (`route-options`, `sniff`, `resolve`, `hijack-dns` and others) keeps it as written. Before, saving from the rule's JSON tab quietly turned it into «route to the Direction». Such a rule has no Direction: the rule window says «This rule has its own action "route-options": Direction does not apply.», and the rules list shows the action's name instead of the target.
 
 ### Technical / Internal
 -
@@ -26,6 +27,7 @@
 - **Комментарии в JSON узла.** «Apply JSON» в окне сервера принимает строки, закомментированные `#`, `//` или `/* */`, как и остальной лаунчер. Раньше отвечал «Invalid JSON: invalid character '#'». Закомментированная строка в конфиг не попадает, а вкладка JSON после этого показывает узел так, как вы его написали, с комментариями.
 - Любая правка своего сервера в Settings (поля протокола, обфускация, Tailscale) делает отредактированный узел его новым исходником: узел из ссылки или конфига WireGuard дальше хранится как JSON, и «Regen from raw» даёт ровно отредактированное. Раньше Regen пересобирал узел из прежней ссылки или JSON и молча возвращал старые значения. Узел папки, залитый из подписки, при такой правке отвязывается от неё, и следующая заливка его не перезапишет.
 - Сервер внутри подписки по-прежнему можно править, и окно теперь прямо говорит об этом: «This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version.» Раньше следующее обновление молча заменяло правку.
+- Пользовательское правило со своим действием (`route-options`, `sniff`, `resolve`, `hijack-dns` и другие) сохраняет его как написано. Раньше сохранение с вкладки JSON правила молча превращало его в «отправить в Direction». У такого правила нет Direction: окно правила пишет «This rule has its own action "route-options": Direction does not apply.», а список правил вместо цели показывает имя действия.
 
 ### Техническое / Внутреннее
 -

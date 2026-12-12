@@ -255,6 +255,11 @@ func customRuleStateToV6Rule(rs *RuleState) *state.Rule {
 	}
 	label := rs.Rule.Label
 	outbound := rs.SelectedOutbound
+	// Своё действие (route-options, sniff…) — выхода нет, Direction не
+	// применяется: тело уходит в state с действием как написано.
+	if state.RuleOwnAction(rs.Rule.Rule) != "" {
+		outbound = ""
+	}
 
 	// SPEC 188: тело держит наборы ссылками `refs` в дереве (форма правила
 	// пишет их туда) — запись строится из тела, вид выводится по дереву, а
@@ -314,9 +319,15 @@ func stripOutboundAction(rule map[string]interface{}) map[string]interface{} {
 		return nil
 	}
 	out := make(map[string]interface{}, len(rule))
+	own := state.RuleOwnAction(rule) != ""
 	for k, v := range rule {
 		switch k {
-		case "outbound", "action", "method":
+		case "action":
+			// Своё действие — эффект правила, а не цель: остаётся в теле.
+			if own {
+				out[k] = v
+			}
+		case "outbound", "method":
 			// drop
 		default:
 			out[k] = v

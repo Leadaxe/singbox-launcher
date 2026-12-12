@@ -14,6 +14,8 @@
 //   - presentation/presenter_methods.go - EnsureDefaultOutbound вызывается при инициализации правил
 package models
 
+import "singbox-launcher/core/state"
+
 // GetEffectiveOutbound возвращает эффективный outbound для правила (SelectedOutbound или DefaultOutbound).
 func GetEffectiveOutbound(ruleState *RuleState) string {
 	if ruleState.SelectedOutbound != "" {
@@ -24,6 +26,11 @@ func GetEffectiveOutbound(ruleState *RuleState) string {
 
 // EnsureDefaultOutbound обеспечивает, что правило имеет выбранный outbound.
 func EnsureDefaultOutbound(ruleState *RuleState, availableOutbounds []string) {
+	// Правилу со своим действием выход не нужен: подставленный, он заменил
+	// бы действие маршрутом при сохранении.
+	if state.RuleOwnAction(ruleState.Rule.Rule) != "" {
+		return
+	}
 	if ruleState.SelectedOutbound == "" {
 		if ruleState.Rule.DefaultOutbound != "" {
 			ruleState.SelectedOutbound = ruleState.Rule.DefaultOutbound
