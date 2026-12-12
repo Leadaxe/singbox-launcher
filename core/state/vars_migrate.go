@@ -83,7 +83,15 @@ func migrateIPVersionNotForced(s *State) []string {
 	for _, v := range s.Vars {
 		val := strings.TrimSpace(v.Value)
 		switch v.Name {
-		case varDNSStrategy, varResolveStrategy:
+		case varDNSStrategy:
+			// Kept as an explicit "" ("not set"), the form the DNS tab
+			// writes: an absent key would let the dns.strategy duplicate
+			// stand in for it.
+			if val == forced {
+				changed = append(changed, v.Name+"="+val)
+				v.Value = ""
+			}
+		case varResolveStrategy:
 			if val == forced {
 				changed = append(changed, v.Name+"="+val)
 				continue

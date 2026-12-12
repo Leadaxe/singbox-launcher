@@ -255,7 +255,8 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		if _, ok := commonResolve(t, cfg)["strategy"]; ok {
 			t.Errorf("resolve strategy kept after the upgrade")
 		}
-		if !reflect.DeepEqual(loaded.Vars, []state.SettingVar{{Name: "log_level", Value: "warn"}}) {
+		want := []state.SettingVar{{Name: "dns_strategy", Value: ""}, {Name: "log_level", Value: "warn"}}
+		if !reflect.DeepEqual(loaded.Vars, want) {
 			t.Errorf("vars after migration = %v", loaded.Vars)
 		}
 		// Once: after a save the same values are the user's own.
@@ -303,13 +304,53 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 	})
 
 	// ── Т6. Backup: "not set" goes there and back; an old ipv4_only stays explicit.
+	// dnsTab — the DNS tab picking value for Strategy: the same write the
+	// wizard does before a save (SyncDNSModelToSettingsVars).
+	dnsTab := func(s *state.State, value string) {
+		vars := make(map[string]string, len(s.Vars))
+		for _, v := range s.Vars {
+			vars[v.Name] = v.Value
+		}
+		build.ApplyDNSScalarsToVars(td, build.DNSScalars{Strategy: value}, vars)
+		s.Vars = s.Vars[:0]
+		for name, v := range vars {
+			s.Vars = append(s.Vars, state.SettingVar{Name: name, Value: v})
+		}
+	}
+	strategyOf := func(s *state.State) (string, bool) {
+		for _, v := range s.Vars {
+			if v.Name == "dns_strategy" {
+				return v.Value, true
+			}
+		}
+		return "", false
+	}
+
+	// ── 3. "Not set (default)" on the DNS tab beats a dns.strategy duplicate
+	// with another value (an older state, a backup import).
+	t.Run("dns_tab_not_set", func(t *testing.T) {
+		s := profile([]state.SettingVar{{Name: "dns_strategy", Value: "prefer_ipv6"}})
+		s.DNS.Strategy = "prefer_ipv6"
+		dnsTab(s, "")
+		if v, ok := strategyOf(s); !ok || v != "" {
+			t.Fatalf("DNS tab not set: dns_strategy = %q (stored %v), want an explicit empty value", v, ok)
+		}
+		cfg, _, _ := buildFrom(t, saved(t, s))
+		if got, ok := section(cfg, "dns")["strategy"]; ok {
+			t.Errorf("dns.strategy = %v after Not set, want no key", got)
+		}
+	})
+
+	// ── Т6. Backup: "not set" goes there and back; an old ipv4_only stays explicit.
 	t.Run("backup", func(t *testing.T) {
-		src := profile([]state.SettingVar{{Name: "dns_strategy", Value: ""}, {Name: "resolve_strategy", Value: ""}})
+		src := profile([]state.SettingVar{{Name: "resolve_strategy", Value: ""}})
+		dnsTab(src, "")
 		file, _, err := backup.Export10(src, backup.ExportOptions{})
 		if err != nil {
 			t.Fatalf("export: %v", err)
 		}
-		dst := profile([]state.SettingVar{{Name: "dns_strategy", Value: "ipv6_only"}, {Name: "resolve_strategy", Value: "ipv6_only"}})
+		dst := profile([]state.SettingVar{{Name: "dns_strategy", Value: "ipv4_only"}, {Name: "resolve_strategy", Value: "ipv4_only"}})
+		dst.DNS.Strategy = "ipv4_only"
 		if _, err := backup.Import10(dst, file, backup.ImportOptions{}); err != nil {
 			t.Fatalf("import: %v", err)
 		}
@@ -318,6 +359,14 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 				t.Errorf("after import %s = %q, want not set", v.Name, v.Value)
 			}
 		}
+		cfg, _, _ := buildFrom(t, saved(t, dst))
+		if got, ok := section(cfg, "dns")["strategy"]; ok {
+			t.Errorf("dns.strategy = %v after restoring not set", got)
+		}
+		if _, ok := commonResolve(t, cfg)["strategy"]; ok {
+			t.Errorf("resolve strategy present after restoring not set")
+		}
+
 		old := profile([]state.SettingVar{{Name: "dns_strategy", Value: "ipv4_only"}})
 		file, _, err = backup.Export10(old, backup.ExportOptions{})
 		if err != nil {
@@ -327,7 +376,7 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		if _, err := backup.Import10(dst, file, backup.ImportOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		cfg, _, _ := buildFrom(t, saved(t, dst))
+		cfg, _, _ = buildFrom(t, saved(t, dst))
 		if got := section(cfg, "dns")["strategy"]; got != "ipv4_only" {
 			t.Errorf("imported ipv4_only lost: dns.strategy = %v", got)
 		}

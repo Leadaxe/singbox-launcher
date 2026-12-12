@@ -451,13 +451,16 @@ func ResolveDNS(state *corestate.State, td *template.TemplateData, templateVars 
 	}
 
 	// 5. Scalars. state.Vars[dns_*] перебивает template default.
-	out.Strategy = templateVars["dns_strategy"]
+	strategy, strategySet := templateVars["dns_strategy"]
+	out.Strategy = strategy
 	out.Final = templateVars["dns_final"]
 	out.DefaultDomainResolver = templateVars["dns_default_domain_resolver"]
 	// SPEC: dns_independent_cache УДАЛЕНО (sing-box 1.14 deprecation).
 	// State.DNSOptions scalars (для in-memory работы — обычно дублируют vars).
 	if state != nil {
-		if out.Strategy == "" {
+		// An explicit "" is the user's "not set" (SPEC 210): the duplicate
+		// is read only when the variable is absent.
+		if !strategySet && out.Strategy == "" {
 			out.Strategy = state.DNS.Strategy
 		}
 		if out.Final == "" {

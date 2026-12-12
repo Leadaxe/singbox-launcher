@@ -50,9 +50,15 @@ func ApplyDNSScalarsToVars(td *template.TemplateData, cfg DNSScalars, vars map[s
 	}
 
 	if templateDeclaresVar(td.Vars, varDNSStrategy) {
-		if v := strings.TrimSpace(cfg.Strategy); v != "" {
+		switch v := strings.TrimSpace(cfg.Strategy); {
+		case v != "":
 			vars[varDNSStrategy] = v
-		} else {
+		case templateOffersEmptyOption(td.Vars, varDNSStrategy):
+			// "Not set" is a choice of its own (SPEC 210): stored as an
+			// explicit "", so neither the dns.strategy duplicate nor a
+			// backup import of another value can stand in for it.
+			vars[varDNSStrategy] = ""
+		default:
 			delete(vars, varDNSStrategy)
 		}
 	}
@@ -90,6 +96,20 @@ func templateDeclaresVar(vars []template.TemplateVar, name string) bool {
 			continue
 		}
 		if v.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// templateOffersEmptyOption — the template lists "" among the var's options.
+func templateOffersEmptyOption(vars []template.TemplateVar, name string) bool {
+	v, ok := template.VarByName(vars, name)
+	if !ok {
+		return false
+	}
+	for _, o := range v.Options {
+		if o == "" {
 			return true
 		}
 	}
