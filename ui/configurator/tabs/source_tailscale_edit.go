@@ -30,6 +30,9 @@
 // строку «пользоваться выходом» и снимает её поля с тела, как и
 // конструктор.
 //
+// `accept_routes` — галка под строкой Exit node, та же, что в окне
+// добавления: пропущенную там иначе включали бы только правкой JSON.
+//
 // Остальные поля узла (ключ, hostname, маршруты, теги ACL) здесь не
 // правятся: они задаются при создании или в JSON, и менять их у живого узла
 // значит перерегистрировать машину — не то, что делают походя из Settings.
@@ -70,6 +73,9 @@ const (
 	tailscaleKeyAdvertiseExit   = "advertise_exit_node"
 	tailscaleKeyExitNode        = "exit_node"
 	tailscaleKeyDisableTaildrop = "disable_taildrop"
+	// tailscaleKeyAcceptRoutes — принимать подсети, анонсированные другими
+	// машинами tailnet (как галка окна добавления); выкл — поле снимается.
+	tailscaleKeyAcceptRoutes = "accept_routes"
 )
 
 // tailscaleKeyExitLAN — спутник exit_node из JSON; форма его не пишет, только
@@ -78,7 +84,7 @@ const tailscaleKeyExitLAN = "exit_node_allow_lan_access"
 
 // tailscaleRoleKeys — те же ключи списком: порядок = порядок проверки
 // отказа санитайзера.
-var tailscaleRoleKeys = []string{tailscaleKeyAdvertiseExit, tailscaleKeyExitNode, tailscaleKeyDisableTaildrop}
+var tailscaleRoleKeys = []string{tailscaleKeyAdvertiseExit, tailscaleKeyExitNode, tailscaleKeyDisableTaildrop, tailscaleKeyAcceptRoutes}
 
 // tailscaleRole — роль узла в tailnet в виде, пригодном для формы.
 type tailscaleRole struct {
@@ -87,6 +93,8 @@ type tailscaleRole struct {
 	// AllowTaildrop — «Allow Taildrop» (контракт 1.1.150): в теле явное
 	// `disable_taildrop: false`. Поля нет — выключено: сборка эмитит true.
 	AllowTaildrop bool
+	// AcceptRoutes — `accept_routes: true` в теле; поля нет — выключено.
+	AcceptRoutes bool
 }
 
 // tailscaleSchemeOfBody — схема реестра по типу тела, если это Tailscale.
@@ -161,6 +169,7 @@ func readTailscaleRole(node *wizardmodels.Node) tailscaleRole {
 	if v, ok := ob[tailscaleKeyDisableTaildrop].(bool); ok && !v {
 		out.AllowTaildrop = true
 	}
+	out.AcceptRoutes, _ = ob[tailscaleKeyAcceptRoutes].(bool)
 	return out
 }
 
@@ -201,6 +210,10 @@ func applyTailscaleRole(node *wizardmodels.Node, r tailscaleRole) error {
 	delete(ob, tailscaleKeyDisableTaildrop)
 	if r.AllowTaildrop {
 		ob[tailscaleKeyDisableTaildrop] = false
+	}
+	delete(ob, tailscaleKeyAcceptRoutes)
+	if r.AcceptRoutes {
+		ob[tailscaleKeyAcceptRoutes] = true
 	}
 	return writeTailscaleBody(node, ob)
 }
@@ -271,7 +284,9 @@ func writeTailscaleBody(node *wizardmodels.Node, ob map[string]interface{}) erro
 type tailscaleBlock struct {
 	advExit  *widget.Check
 	exitNode *widget.Entry
-	taildrop *widget.Check
+	// acceptRts — «Accept routes» под строкой Exit node; от роли выхода не зависит.
+	acceptRts *widget.Check
+	taildrop  *widget.Check
 	// Настройки Taildrop записи узла (SPEC 179): действуют при разрешённом Taildrop.
 	commands   *widget.Check
 	autosave   *widget.Check
@@ -335,6 +350,8 @@ func newTailscaleBlock(
 		commit()
 	})
 
+	b.acceptRts = widget.NewCheck(locale.T("Accept routes advertised by other nodes"), func(bool) { commit() })
+
 	b.taildrop = widget.NewCheck(locale.T("Allow Taildrop (send and receive files)"), func(bool) {
 		b.syncTaildrop()
 		commit()
@@ -385,6 +402,7 @@ func newTailscaleBlock(
 		sectionHeader(locale.T("Tailscale")),
 		b.advExit,
 		b.exitRow,
+		b.acceptRts,
 		b.taildrop,
 		b.commands,
 		b.autosave,
@@ -400,6 +418,7 @@ func (b *tailscaleBlock) values() tailscaleRole {
 		AdvertiseExit: b.advExit.Checked,
 		ExitNode:      b.exitNode.Text,
 		AllowTaildrop: b.taildrop.Checked,
+		AcceptRoutes:  b.acceptRts.Checked,
 	}
 }
 
@@ -411,6 +430,7 @@ func (b *tailscaleBlock) load(node *wizardmodels.Node) {
 	b.advExit.SetChecked(r.AdvertiseExit)
 	b.exitNode.SetText(r.ExitNode)
 	b.taildrop.SetChecked(r.AllowTaildrop)
+	b.acceptRts.SetChecked(r.AcceptRoutes)
 	if node != nil {
 		b.commands.SetChecked(!node.DisableTaildropCommands)
 		b.autosave.SetChecked(!node.DisableTaildropAutosave)
