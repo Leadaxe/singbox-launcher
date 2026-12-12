@@ -5864,9 +5864,6 @@
   "The form for this server type is unavailable": {
     "value": "Форма для этого типа сервера недоступна"
   },
-  "Force IPv4 (drop AAAA)": {
-    "value": "Только IPv4 (сбрасывать AAAA)"
-  },
   "Works only if the rule set contains domains.": {
     "value": "Работает, только если в наборе правил есть домены."
   },

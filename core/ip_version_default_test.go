@@ -181,10 +181,9 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 	t.Run("explicit", func(t *testing.T) {
 		vars := []state.SettingVar{
 			{Name: "dns_strategy", Value: "prefer_ipv6"},
-			{Name: "resolve_strategy", Value: "ipv4_only"},
 			{Name: "ipv6_enabled", Value: "false"},
 		}
-		cfg, _, _ := buildFrom(t, saved(t, profile(vars)))
+		cfg, _, _ := buildFrom(t, saved(t, withResolveStrategy(profile(vars), "ipv4_only")))
 		if got := section(cfg, "dns")["strategy"]; got != "prefer_ipv6" {
 			t.Errorf("dns.strategy = %v, want prefer_ipv6", got)
 		}
@@ -194,9 +193,8 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		if addr := tunAddresses(t, cfg); len(addr) != 1 {
 			t.Errorf("tun address with IPv6 off = %v, want IPv4 only", addr)
 		}
-		// Back to "not set": the Settings row stores "" and the DNS tab drops the key.
-		vars = []state.SettingVar{{Name: "resolve_strategy", Value: ""}}
-		cfg, _, _ = buildFrom(t, saved(t, profile(vars)))
+		// Back to "not set": the preset field stores "", the DNS tab drops the key.
+		cfg, _, _ = buildFrom(t, saved(t, withResolveStrategy(profile(nil), "")))
 		if _, ok := section(cfg, "dns")["strategy"]; ok {
 			t.Errorf("dns.strategy present after reset")
 		}
@@ -331,6 +329,74 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		cfg, _, _ = buildFrom(t, saved(t, profile(vars)))
 		if got := section(cfg, "dns")["strategy"]; got != "prefer_ipv4" {
 			t.Errorf("migration repeated on a file with both marks: dns.strategy = %v", got)
+		}
+	})
+
+	// Resolve strategy is a variable of the Traffic Processing preset; the
+	// root resolve_strategy of older files moves into it on read and import.
+	t.Run("resolve_strategy_preset", func(t *testing.T) {
+		cfg, _, _ := buildFrom(t, saved(t, withResolveStrategy(profile(nil), "prefer_ipv6")))
+		if got := commonResolve(t, cfg)["strategy"]; got != "prefer_ipv6" {
+			t.Errorf("preset prefer_ipv6: resolve strategy = %v", got)
+		}
+		cfg, _, _ = buildFrom(t, saved(t, withResolveStrategy(profile(nil), "")))
+		if got, ok := commonResolve(t, cfg)["strategy"]; ok {
+			t.Errorf("preset not set: resolve strategy = %v, want no key", got)
+		}
+		// Old state with the root variable: the value moves into the preset.
+		wantCfg, _, _ := buildFrom(t, saved(t, withResolveStrategy(profile(nil), "prefer_ipv6")))
+		gotCfg, _, loaded := buildFrom(t, legacyFile(t, []state.SettingVar{{Name: "resolve_strategy", Value: "prefer_ipv6"}}))
+		if got := presetVar(loaded, "resolve_strategy"); got != "prefer_ipv6" {
+			t.Errorf("old root prefer_ipv6: preset value = %q", got)
+		}
+		for _, v := range loaded.Vars {
+			if v.Name == "resolve_strategy" {
+				t.Errorf("root resolve_strategy kept: %v", v)
+			}
+		}
+		// Same route and DNS (the rest differs by a random clash secret).
+		for _, sec := range []string{"route", "dns"} {
+			if !reflect.DeepEqual(section(gotCfg, sec), section(wantCfg, sec)) {
+				t.Errorf("%s differs after the move", sec)
+			}
+		}
+		// Saved again: no root key in the file.
+		p := filepath.Join(t.TempDir(), "state.json")
+		if err := loaded.Save(p); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(p); strings.Contains(string(b), `"name": "resolve_strategy"`) || strings.Contains(string(b), `"name":"resolve_strategy"`) {
+			t.Errorf("root resolve_strategy written back")
+		}
+		// A backup with the old root key: a manual value moves, prefer_ipv4 reads as not set.
+		for _, tc := range []struct{ val, want string }{{"ipv6_only", "ipv6_only"}, {"prefer_ipv4", ""}} {
+			file, _, err := backup.Export10(profile(nil), backup.ExportOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if file.Vars == nil {
+				file.Vars = map[string]string{}
+			}
+			file.Vars["resolve_strategy"] = tc.val
+			fb, _ := json.Marshal(file)
+			var back backup.Backup10
+			if err := json.Unmarshal(fb, &back); err != nil {
+				t.Fatal(err)
+			}
+			dst := profile(nil)
+			if _, err := backup.Import10(dst, &back, backup.ImportOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if got := presetVar(dst, "resolve_strategy"); got != tc.want {
+				t.Errorf("backup root %s: preset value = %q, want %q", tc.val, got, tc.want)
+			}
+			out, _, err := backup.Export10(dst, backup.ExportOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := out.Vars["resolve_strategy"]; ok {
+				t.Errorf("export writes the root resolve_strategy")
+			}
 		}
 	})
 
@@ -488,13 +554,13 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 
 	// ── Т6. Backup: "not set" goes there and back; an old ipv4_only stays explicit.
 	t.Run("backup", func(t *testing.T) {
-		src := profile([]state.SettingVar{{Name: "resolve_strategy", Value: ""}})
+		src := profile(nil)
 		dnsTab(src, "")
 		file, _, err := backup.Export10(src, backup.ExportOptions{})
 		if err != nil {
 			t.Fatalf("export: %v", err)
 		}
-		dst := profile([]state.SettingVar{{Name: "dns_strategy", Value: "ipv4_only"}, {Name: "resolve_strategy", Value: "ipv4_only"}})
+		dst := withResolveStrategy(profile([]state.SettingVar{{Name: "dns_strategy", Value: "ipv4_only"}}), "ipv4_only")
 		dst.DNS.Strategy = "ipv4_only"
 		if _, err := backup.Import10(dst, file, backup.ImportOptions{}); err != nil {
 			t.Fatalf("import: %v", err)
@@ -638,4 +704,29 @@ func dnsRuleStrategy(rules []map[string]interface{}) (interface{}, bool) {
 func ytFragment(route, dns []map[string]interface{}) []byte {
 	b, _ := json.MarshalIndent(map[string]interface{}{"route.rules": route, "dns.rules": dns}, "", "  ")
 	return b
+}
+
+func trafficProcessing(s *state.State) *state.Rule {
+	for i := range s.Rules {
+		if s.Rules[i].Kind == state.RuleKindPreset && s.Rules[i].Ref == state.TrafficProcessingPresetID {
+			return &s.Rules[i]
+		}
+	}
+	return nil
+}
+
+func withResolveStrategy(s *state.State, v string) *state.State {
+	r := trafficProcessing(s)
+	if r.Vars == nil {
+		r.Vars = map[string]string{}
+	}
+	r.Vars["resolve_strategy"] = v
+	return s
+}
+
+func presetVar(s *state.State, name string) string {
+	if r := trafficProcessing(s); r != nil {
+		return r.Vars[name]
+	}
+	return ""
 }

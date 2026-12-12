@@ -63,7 +63,70 @@ func applyStateMigrations(s *State) {
 				strings.Join(changed, ", "))
 		}
 	}
+	if val, ok := MoveResolveStrategyToPreset(s, nil); ok {
+		debuglog.InfoLog("state: route resolve strategy %q moved into the Traffic Processing preset", val)
+	}
 	s.Migrations = KnownStateMigrations()
+}
+
+// Resolve strategy lives in the Traffic Processing preset (contract 1.1.220):
+// its own variable resolve_strategy, next to resolve_enabled. The root
+// variable of the same name is a tolerated read form: a reader moves the
+// value into the preset record, a writer never writes it.
+const (
+	TrafficProcessingPresetID = "traffic-processing"
+	ResolveStrategyVar        = "resolve_strategy"
+)
+
+// IPVersionForcedStrategy — a strategy value that the Enable IPv6 checkbox
+// used to write (SPEC 210 Т5): prefer_ipv4 always, ipv4_only with IPv6 off
+// or unset. It reads as "not set".
+func IPVersionForcedStrategy(val string, ipv6On bool) bool {
+	val = strings.TrimSpace(val)
+	return val == "prefer_ipv4" || (!ipv6On && val == "ipv4_only")
+}
+
+// MoveResolveStrategyToPreset drops the root resolve_strategy and, when it
+// holds a value (not "", not one forced() rejects), puts it into
+// vars.resolve_strategy of the traffic-processing preset record — unless
+// the record has its own value already. No record — the value goes (there
+// is no resolve rule to carry it). Returns the moved value and whether the
+// root key was there.
+func MoveResolveStrategyToPreset(s *State, forced func(string) bool) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	val, found := "", false
+	kept := s.Vars[:0:0]
+	for _, v := range s.Vars {
+		if v.Name == ResolveStrategyVar {
+			val, found = strings.TrimSpace(v.Value), true
+			continue
+		}
+		kept = append(kept, v)
+	}
+	if !found {
+		return "", false
+	}
+	s.Vars = kept
+	if val == "" || (forced != nil && forced(val)) {
+		return "", true
+	}
+	for i := range s.Rules {
+		r := &s.Rules[i]
+		if r.Kind != RuleKindPreset || r.Ref != TrafficProcessingPresetID {
+			continue
+		}
+		if strings.TrimSpace(r.Vars[ResolveStrategyVar]) != "" {
+			return "", true
+		}
+		if r.Vars == nil {
+			r.Vars = map[string]string{}
+		}
+		r.Vars[ResolveStrategyVar] = val
+		return val, true
+	}
+	return "", true
 }
 
 // migrateIPVersionNotForced moves values the Enable IPv6 checkbox used to
@@ -85,8 +148,10 @@ func migrateIPVersionNotForced(s *State, full bool) []string {
 		}
 	}
 	isForced := func(v string) bool {
-		v = strings.TrimSpace(v)
-		return v == "prefer_ipv4" || (full && !ipv6On && v == "ipv4_only")
+		if !full {
+			return strings.TrimSpace(v) == "prefer_ipv4"
+		}
+		return IPVersionForcedStrategy(v, ipv6On)
 	}
 
 	var changed []string

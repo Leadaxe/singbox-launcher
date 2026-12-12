@@ -242,21 +242,6 @@
       "description": "Connection and routing behavior",
       "vars": [
         {
-          "name": "resolve_strategy",
-          "type": "enum",
-          "wizard_ui": "edit",
-          "title": "Route resolve strategy",
-          "tooltip": "IP version for the route rule with action resolve, applied to connections from every inbound and endpoint. Not set: the core looks up both IPv4 and IPv6 addresses and tries IPv4 first. A value set here applies to every destination at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead.",
-          "default_value": "",
-          "options": [
-            {"title": "Not set (default)", "value": ""},
-            {"title": "prefer_ipv4", "value": "prefer_ipv4"},
-            {"title": "prefer_ipv6", "value": "prefer_ipv6"},
-            {"title": "ipv4_only", "value": "ipv4_only"},
-            {"title": "ipv6_only", "value": "ipv6_only"}
-          ]
-        },
-        {
           "name": "auto_detect_interface",
           "type": "bool",
           "wizard_ui": "edit",
@@ -1042,6 +1027,21 @@
           "default": "true",
           "title": "Destination address resolution",
           "tooltip": "Resolves the domain to an IP before matching, so IP-based rules work on domain traffic too.\nTurning this off makes ip_cidr and geoip rules miss connections that arrive as a domain."
+        },
+        {
+          "name": "resolve_strategy",
+          "type": "enum",
+          "default": "",
+          "options": [
+            {"title": "Not set (default)", "value": ""},
+            {"title": "prefer_ipv4", "value": "prefer_ipv4"},
+            {"title": "prefer_ipv6", "value": "prefer_ipv6"},
+            {"title": "ipv4_only", "value": "ipv4_only"},
+            {"title": "ipv6_only", "value": "ipv6_only"}
+          ],
+          "#enable": ["@resolve_enabled"],
+          "title": "Resolve strategy",
+          "tooltip": "IP version for destination address resolution, applied to connections from every inbound and endpoint. Not set: the core looks up both IPv4 and IPv6 addresses and tries IPv4 first. A value set here applies to every destination at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead."
         }
       ],
       "rules": [

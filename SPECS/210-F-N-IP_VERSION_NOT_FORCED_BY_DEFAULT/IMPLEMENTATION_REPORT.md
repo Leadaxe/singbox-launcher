@@ -49,3 +49,12 @@
 - Удалённые машины: их `wizard_states/remote/<id>/state.json` читается тем же `state.Load` (сборка конфига машины, обновление подписок и наборов, Debug API, окно мастера) → `parseWithContextSniffed` → `applyStateMigrations`; другого пути чтения состояния нет.
 - Фикстура `v7_roundtrip.json` / `v8_roundtrip.json`: значение `dns.strategy` сменено с `prefer_ipv4` на `prefer_ipv6` — фикстура проверяет перевод v7→v8 байт в байт, а `prefer_ipv4` теперь снимал бы новый перевод.
 - Тесты: `existing_prefer_ipv4_ipv6_absent`, `old_migration_mark`.
+
+## Стратегия resolve в пресете Traffic Processing (12.12.2026)
+
+- Шаблон: переменная `resolve_strategy` снята из секции Network и объявлена в vars пресета `traffic-processing` сразу после `resolve_enabled`: enum, умолчание "", варианты «Not set (default)» / prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only, `#enable: ["@resolve_enabled"]`, подпись «Resolve strategy». Тело правила resolve не менялось (`@resolve_strategy` теперь берётся из пресета — локальная сильнее глобали). В Network остались auto_detect_interface, bind_interface, mtu_align, route_final.
+- Перенос (по образцу отменённого коммита с переносом в пресет, без Auto): `state.MoveResolveStrategyToPreset` — при каждом чтении состояния после перевода версии IP; при импорте бэкапа — `importRootResolveStrategy` до `importVars`, с правилом Т5 по `ipv6_enabled` файла. Корневой ключ снимается всегда; в записи пресета своё значение сильнее. В `portable_vars` имя снято, в реестре `portable: false` — экспорт его не пишет.
+- Золотые конфиги не изменились (умолчание то же — «не задано»).
+- Тест `resolve_strategy_preset`: значение пресета → strategy общего resolve; «Not set» — без ключа; старое состояние с корневой prefer_ipv6 → значение в пресете, route и dns те же, корневой ключ не пишется; бэкап с корневой ipv6_only → в пресете, с prefer_ipv4 → «не задано», экспорт корневое имя не пишет. Подтесты explicit и backup переведены на значение пресета.
+- Контракт 1.1.220: registry/vars.json (терпимая форма), registry/presets.json (переменная пресета), README, TASKS_LXBOX.md §215.
+- l10n: орфан «Force IPv4 (drop AAAA)» снят из ru.json; подписи списка версии IP в окне правила — прямые `locale.T("…")` литералы (проверка видит их). l10n_check, hardcoded_check, paths_guard — проходят.

@@ -11210,3 +11210,24 @@ Not set (default) / IPv4 only / IPv6 only / Prefer IPv4 / Prefer IPv6.
 (`ip_version: 4`), как `forceIpv4` делает для IPv6; при `ipv4_only` в файле
 стоит и `dns.forceIpv4: true` — не задваивать глушилку.
 
+## 215. Контракт 1.1.220 — стратегия resolve в пресете Traffic Processing (12.12.2026)
+
+**Что.** Решение владельца 12.12.2026: `resolve_strategy` — локальная
+переменная пресета `traffic-processing` (в его vars, рядом с
+`resolve_enabled`), а не общая переменная со ссылкой `{"ref": "resolve_strategy"}`.
+Варианты: «Not set (default)» (пусто, ключ `strategy` у правила resolve не
+пишется), `prefer_ipv4`, `prefer_ipv6`, `ipv4_only`, `ipv6_only`. Подпись
+«Resolve strategy», поле недоступно при выключенном `resolve_enabled`.
+
+**Хранение и обмен.** Значение — в `vars` записи пресета `traffic-processing`
+(`rules[]` бэкапа). Корневая `resolve_strategy` — терпимая форма чтения
+(`registry/vars.json`): писатель её не пишет; читатель переносит значение в
+запись пресета, если у записи своего нет; `prefer_ipv4`, а также `ipv4_only`
+при выключенном или отсутствующем `ipv6_enabled` читаются как «не задано» и
+не переносятся.
+
+**Работа LxBox.** Перевести общую переменную на локальную пресета: объявить
+`resolve_strategy` в vars пресета вместо `ref`, перенос корневого значения
+при чтении состояния и импорте бэкапа по правилу выше, бэкап писать без
+корневого имени.
+

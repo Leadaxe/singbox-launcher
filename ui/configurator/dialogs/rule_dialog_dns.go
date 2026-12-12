@@ -295,34 +295,38 @@ func ruleBodyHasDomainKeys(body map[string]interface{}) bool {
 
 // ruleIPVersionChoices — values of the IP version list and their titles, in
 // list order; "" is not set.
-var ruleIPVersionChoices = []struct{ value, title string }{
-	{"", "Not set (default)"},
-	{"ipv4_only", "IPv4 only"},
-	{"ipv6_only", "IPv6 only"},
-	{"prefer_ipv4", "Prefer IPv4"},
-	{"prefer_ipv6", "Prefer IPv6"},
+func ruleIPVersionChoices() []struct{ value, title string } {
+	return []struct{ value, title string }{
+		{"", locale.T("Not set (default)")},
+		{"ipv4_only", locale.T("IPv4 only")},
+		{"ipv6_only", locale.T("IPv6 only")},
+		{"prefer_ipv4", locale.T("Prefer IPv4")},
+		{"prefer_ipv6", locale.T("Prefer IPv6")},
+	}
 }
 
 func ruleIPVersionTitles() []string {
-	out := make([]string, len(ruleIPVersionChoices))
-	for i, c := range ruleIPVersionChoices {
-		out[i] = locale.T(c.title)
+	choices := ruleIPVersionChoices()
+	out := make([]string, len(choices))
+	for i, c := range choices {
+		out[i] = c.title
 	}
 	return out
 }
 
 func ruleIPVersionTitle(value string) string {
-	for _, c := range ruleIPVersionChoices {
+	choices := ruleIPVersionChoices()
+	for _, c := range choices {
 		if c.value == value {
-			return locale.T(c.title)
+			return c.title
 		}
 	}
-	return locale.T(ruleIPVersionChoices[0].title)
+	return choices[0].title
 }
 
 func ruleIPVersionValue(title string) string {
-	for _, c := range ruleIPVersionChoices {
-		if locale.T(c.title) == title {
+	for _, c := range ruleIPVersionChoices() {
+		if c.title == title {
 			return c.value
 		}
 	}
