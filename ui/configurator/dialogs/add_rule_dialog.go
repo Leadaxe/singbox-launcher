@@ -575,10 +575,22 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		container.NewScroll(previewView.Object()),
 	)
 	previewTabItem := container.NewTabItem(locale.T("Preview"), previewContent)
+	// previewOutbound — цель для Preview; у частей с `@outbound` — только
+	// явный годный выбор: пока Direction не выбран, Preview не подставляет
+	// первый вариант списка (паритет с L×Box).
+	previewOutbound := func() string {
+		if partsOutMode {
+			if out := outboundSelect.Selected(); corestate.PartsOutUsable(out) {
+				return out
+			}
+			return ""
+		}
+		return targetOutbound()
+	}
 	refreshPreview := func() {
 		previewView.SetText(rulePreviewText(model, rulePreviewInput{
 			label:    strings.TrimSpace(labelEntry.Text),
-			outbound: targetOutbound(),
+			outbound: previewOutbound(),
 			body:     currentBody(),
 			parts:    previewParts(rawParts),
 			dns:      dnsTab.value(),
