@@ -1,0 +1,43 @@
+{
+  "lx_backup": 2,
+  "exported_by": { "app": "launcher", "version": "corpus", "platform": "test" },
+  "exported_at": "2026-12-12T00:00:00Z",
+  "rules": [
+    {
+      "kind": "inline",
+      "name": "Before",
+      "enabled": true,
+      "num": 1000,
+      "body": { "domain_suffix": ["before.example-1.com"], "outbound": "direct" }
+    },
+    {
+      "kind": "inline",
+      "name": "Telegram v6",
+      "enabled": true,
+      "num": 1001,
+      "id": "rule-parts-1",
+      "dns": { "enabled": true, "serverTag": "local-dns" },
+      "body": [
+        { "ip_cidr": ["203.0.113.53/32", "203.0.113.50/32"], "action": "route-options", "override_address": "2001:db8:f23d:f001::a" },
+        { "ip_cidr": ["198.51.100.51/32"], "action": "route-options", "override_address": "2001:db8:4e8:f002::a" },
+        { "ip_cidr": ["2001:db8:f23d::/48", "2001:db8:4e8::/48"], "action": "route", "outbound": "proxy" }
+      ]
+    },
+    {
+      "kind": "inline",
+      "name": "Single",
+      "enabled": false,
+      "num": 1002,
+      "body": [
+        { "domain_suffix": ["single.example-2.com"], "action": "reject" }
+      ]
+    },
+    {
+      "kind": "inline",
+      "name": "After",
+      "enabled": true,
+      "num": 1003,
+      "body": { "domain_suffix": ["after.example-3.com"], "outbound": "proxy" }
+    }
+  ]
+}

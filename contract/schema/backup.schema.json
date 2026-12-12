@@ -1166,8 +1166,16 @@
           "description": "preset only: значения переменных пресета."
         },
         "body": {
-          "$ref": "#/$defs/rule_body",
-          "description": "inline | srs, обязателен: правило sing-box как есть — матчеры плюс цель; с контракта 1.1.179 — дерево (rule_body). У preset тела нет."
+          "oneOf": [
+            { "$ref": "#/$defs/rule_body" },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "object" },
+              "description": "Правило из нескольких частей (контракт 1.1.215, D-159; docs/BACKUP.md §2): непустой массив объектов правил sing-box, каждая часть со своей целью, части не разбираются; kind — inline."
+            }
+          ],
+          "description": "inline | srs, обязателен: правило sing-box как есть — матчеры плюс цель; с контракта 1.1.179 — дерево (rule_body); с контракта 1.1.215 — либо непустой массив объектов правил sing-box (правило из нескольких частей). У preset тела нет."
         },
         "dns": {
           "type": "object",

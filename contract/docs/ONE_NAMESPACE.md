@@ -110,7 +110,7 @@ sing-box), тогда всё будет проще и отлаживать, и �
 srs (контракт 1.1.179): `{ "kind": "srs", "name": "…", "enabled": true, "num": 1010, "body": { "refs": ["https://…/a.srs", "https://…/b.srs"], "domain_suffix": ["example.org"], "port": [443], "outbound": "proxy" } }` — теги в `rule_set` пишет сборка;
 дерево: `{ "kind": "srs", "name": "…", "body": { "type": "logical", "mode": "and", "rules": [ { "port": [443] }, { "type": "logical", "mode": "or", "rules": [ { "refs": ["https://…/a.srs"] }, { "source_ip_is_private": true } ] } ], "outbound": "proxy" } }` — цель (`outbound` | `action`) только у корня.
 Ключи простого правила и их условия формы — `registry/rule_conditions.json`.
-`body` — ровно один объект правила sing-box; массив на входе раскладывается на записи `name`, `name #2`… (норма «одно правило — одно тело», `BACKUP.md` §2, D-111).
+`body` — объект правила sing-box (дерево, выше) либо непустой массив таких объектов: правило из нескольких частей (норма «Правило из нескольких частей», `BACKUP.md` §2, D-159). Части идут в `route.rules` подряд на месте записи; имя, `enabled`, `num` — одни на запись.
 
 ### DNS-сервер и DNS-правило
 

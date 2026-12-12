@@ -1,0 +1,30 @@
+{
+  "rules": [
+    {
+      "name": "Before",
+      "enabled": true,
+      "outbound": "direct"
+    },
+    {
+      "name": "Telegram v6",
+      "enabled": true,
+      "body": [
+        { "ip_cidr": ["203.0.113.53/32", "203.0.113.50/32"], "action": "route-options", "override_address": "2001:db8:f23d:f001::a" },
+        { "ip_cidr": ["198.51.100.51/32"], "action": "route-options", "override_address": "2001:db8:4e8:f002::a" },
+        { "ip_cidr": ["2001:db8:f23d::/48", "2001:db8:4e8::/48"], "action": "route", "outbound": "proxy" }
+      ]
+    },
+    {
+      "name": "Single",
+      "enabled": false,
+      "outbound": "reject",
+      "body": { "domain_suffix": ["single.example-2.com"], "action": "reject" }
+    },
+    {
+      "name": "After",
+      "enabled": true,
+      "outbound": "proxy"
+    }
+  ],
+  "warnings": []
+}
