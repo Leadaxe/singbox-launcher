@@ -23,10 +23,10 @@
     {
       "name": "Via Direction",
       "enabled": true,
-      "vars": { "out": "proxy" },
+      "vars": { "outbound": "proxy" },
       "body": [
         { "ip_cidr": ["203.0.113.60/32"], "action": "route-options", "override_address": "2001:db8:f23d:f006::a" },
-        { "ip_cidr": ["2001:db8:f23e::/48"], "action": "route", "outbound": "@out" }
+        { "ip_cidr": ["2001:db8:f23e::/48"], "action": "route", "outbound": "@outbound" }
       ]
     },
     {

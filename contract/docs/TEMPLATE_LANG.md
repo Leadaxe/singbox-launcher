@@ -705,9 +705,9 @@ Sentinel `Dropped` (`if_engine.dart:21-24`) — «этого значения б
   "label": "Block Ads",
   "description": "…",
   "default_enabled": true,
-  "vars":        [ { "name": "out", "type": "outbound", "default_value": "reject", "title": "…" } ],
+  "vars":        [ { "name": "outbound", "type": "outbound", "default_value": "reject", "title": "…" } ],
   "rule_set":    [ { "tag": "ads", "type": "remote", "format": "binary", "url": "…" } ],
-  "rules":       [ { "rule_set": "ads", "outbound": "@out" } ],
+  "rules":       [ { "rule_set": "ads", "outbound": "@outbound" } ],
   "dns_rules":   [ { "…": "…" } ],
   "dns_servers": [ { "tag": "…", "type": "udp", "…": "…" } ]
 }
