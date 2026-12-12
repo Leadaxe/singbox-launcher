@@ -144,6 +144,12 @@ func PersistedCustomRuleToRuleState(pcr *PersistedCustomRule) *RuleState {
 	// как есть; выхода, DNS и наборов у него нет.
 	if len(pcr.Rules) > 0 {
 		tsr.Rules = cloneRuleParts(pcr.Rules)
+		// Части с `@out` ведут в Направление правила (контракт 1.1.216):
+		// у такого правила обычный выбор Direction.
+		if corestate.PartsUseOut(tsr.Rules) {
+			tsr.HasOutbound = true
+			return &RuleState{Rule: tsr, Enabled: pcr.Enabled, SelectedOutbound: pcr.SelectedOutbound}
+		}
 		tsr.HasOutbound = false
 		return &RuleState{Rule: tsr, Enabled: pcr.Enabled}
 	}
@@ -184,6 +190,10 @@ func ToPersistedCustomRule(ruleState *RuleState) PersistedCustomRule {
 		p.Rules = cloneRuleParts(ruleState.Rule.Rules)
 		p.SelectedOutbound = ""
 		p.HasOutbound = false
+		if RulePartsUseOut(ruleState) {
+			p.SelectedOutbound = ruleState.SelectedOutbound
+			p.HasOutbound = true
+		}
 		p.DNS = nil
 		p.SrsOptions = corestate.RuleSetOptions{}
 	}
@@ -195,6 +205,20 @@ func ToPersistedCustomRule(ruleState *RuleState) PersistedCustomRule {
 // наборов по ссылке у него нет. Части как есть уходят в state и в конфиг.
 func IsMultiPartRule(rs *RuleState) bool {
 	return rs != nil && len(rs.Rule.Rules) > 0
+}
+
+// RulePartsUseOut — правило из частей, где хоть одна часть ведёт в
+// Направление правила (`"outbound": "@out"`, контракт 1.1.216): у него
+// обычный выбор Direction, значение уходит в vars.out записи.
+func RulePartsUseOut(rs *RuleState) bool {
+	return IsMultiPartRule(rs) && corestate.PartsUseOut(rs.Rule.Rules)
+}
+
+// RulePartsWithOut — копия частей с выбранным Направлением на месте `@out`.
+func RulePartsWithOut(rs *RuleState) []map[string]interface{} {
+	parts := cloneRuleParts(rs.Rule.Rules)
+	corestate.SubstitutePartsOut(parts, GetEffectiveOutbound(rs))
+	return parts
 }
 
 // cloneRuleParts — глубокая копия частей (модель и state не делят карты).

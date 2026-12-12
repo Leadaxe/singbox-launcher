@@ -65,6 +65,11 @@ func rulePreviewText(model *wizardmodels.WizardModel, in rulePreviewInput) strin
 			Rule:    wizardtemplate.TemplateSelectableRule{Label: in.label, Rule: map[string]interface{}{}, Rules: in.parts},
 			Enabled: true,
 		}
+		// Части с `@out` ведут в Направление правила (контракт 1.1.216).
+		if corestate.PartsUseOut(in.parts) {
+			rs.Rule.HasOutbound = true
+			rs.SelectedOutbound = outbound
+		}
 	}
 	own := wizardmodels.EmitStateRulesWithoutOrder(nil, []*wizardmodels.RuleState{rs})
 	if (body == nil && len(in.parts) == 0) || len(own) == 0 {

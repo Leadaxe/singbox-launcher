@@ -517,7 +517,7 @@ func (r *Rule) DecodeBody() (interface{}, error) {
 			if !ok || len(parts) == 0 {
 				return nil, fmt.Errorf("decode inline body: rule parts must be a non-empty array of JSON objects")
 			}
-			return &PartsBody{Name: r.Name, Parts: parts}, nil
+			return &PartsBody{Name: r.Name, Parts: parts, Out: r.PartsOut()}, nil
 		}
 		body, err := decodeRuleBodyMap(r.Body)
 		if err != nil {

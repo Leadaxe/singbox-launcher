@@ -225,14 +225,21 @@ func legacyCustomRulesFromV6(rules []Rule) []CustomRule {
 		}
 		// Правило из нескольких частей (контракт 1.1.215): части как есть,
 		// без цели и Direction; DNS и настройки наборов у него не действуют.
+		// Части с `@out` ведут в Направление правила (контракт 1.1.216):
+		// выбор — vars.out записи.
 		if pb, ok := body.(*PartsBody); ok {
-			out = append(out, CustomRule{
+			cr := CustomRule{
 				Label:   pb.Name,
 				Type:    RuleTypeRaw,
 				Enabled: r.Enabled,
 				Rule:    map[string]interface{}{},
 				Rules:   pb.Parts,
-			})
+			}
+			if PartsUseOut(pb.Parts) {
+				cr.SelectedOutbound = pb.Out
+				cr.HasOutbound = true
+			}
+			out = append(out, cr)
 			continue
 		}
 		switch r.Kind {

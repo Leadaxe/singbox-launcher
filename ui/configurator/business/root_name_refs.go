@@ -147,6 +147,10 @@ func editRootNameRefs(model *wizardmodels.WizardModel, decide rootRefDecide) ([]
 				single(v, holder)
 				return count > before
 			})
+			if wizardmodels.RulePartsUseOut(rs) {
+				// Направление частей с `@out` — выбор правила (1.1.216).
+				single(&rs.SelectedOutbound, holder)
+			}
 			continue
 		}
 		single(&rs.SelectedOutbound, firstNonEmptyRefName(rs.Rule.Label, rs.Rule.Description))

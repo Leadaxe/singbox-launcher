@@ -430,7 +430,10 @@ func buildSingleCustomRuleRow(
 	}
 	// Правило из нескольких частей (контракт 1.1.215): Direction нет — серым
 	// число частей, в подсказке их действия по порядку.
-	if wizardmodels.IsMultiPartRule(customRule) {
+	// Части с `@out` ведут в Направление правила (контракт 1.1.216): выбор
+	// остаётся, число частей — в подписи правила.
+	partsUseOut := wizardmodels.RulePartsUseOut(customRule)
+	if wizardmodels.IsMultiPartRule(customRule) && !partsUseOut {
 		partsLabel := ttwidget.NewLabel(locale.Tf("%d rules", len(customRule.Rule.Rules)))
 		partsLabel.Importance = widget.LowImportance
 		partsLabel.SetToolTip(wizardmodels.RulePartsSummary(customRule.Rule.Rules))
@@ -446,6 +449,9 @@ func buildSingleCustomRuleRow(
 	mark := ruleDNSMirrorRowText(customRule)
 	if mark != "" {
 		labelText += "  ·  " + mark
+	}
+	if partsUseOut {
+		labelText += "  ·  " + locale.Tf("%d rules", len(customRule.Rule.Rules))
 	}
 	label := ttwidget.NewLabel(labelText)
 	label.Wrapping = fyne.TextWrapOff

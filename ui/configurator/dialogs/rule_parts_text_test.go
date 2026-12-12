@@ -58,11 +58,11 @@ func TestApplyRuleParts(t *testing.T) {
 		SelectedOutbound: "direct-out",
 		DNS:              &corestate.RuleDNS{Enabled: true, ServerTag: "d"},
 	}
-	applyRuleParts(model, edit, "New", parts)
+	applyRuleParts(model, edit, "New", parts, "")
 	if !wizardmodels.IsMultiPartRule(edit) || edit.Rule.Label != "New" || edit.SelectedOutbound != "" || edit.DNS != nil || edit.Rule.HasOutbound || len(edit.Rule.Rule) != 0 {
 		t.Fatalf("правка: %+v", edit)
 	}
-	applyRuleParts(model, nil, "Added", parts)
+	applyRuleParts(model, nil, "Added", parts, "")
 	if len(model.CustomRules) != 1 || !wizardmodels.IsMultiPartRule(model.CustomRules[0]) || model.CustomRules[0].Num == nil {
 		t.Fatalf("новое правило: %+v", model.CustomRules)
 	}

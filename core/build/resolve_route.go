@@ -428,7 +428,8 @@ func resolveUserRouteRule(
 
 // resolvePartsRouteRule — правило из нескольких частей (контракт 1.1.215,
 // BACKUP.md §2): части — правила ядра как есть, подряд на месте записи, без
-// подстановки направления, без наборов и DNS-зеркала. Часть с `refs` (ключ
+// наборов и DNS-зеркала; `@out` в `outbound` части — Направление правила
+// (vars.out, контракт 1.1.216). Часть с `refs` (ключ
 // приложения, ядро на нём не стартует) снимает всё правило (журнал). Все части — одна
 // группа (group = owner): висячая цель или рукописный rule_set любой части
 // снимают всю группу (dropDanglingHandwrittenRuleSets, сборка маршрута).
@@ -442,6 +443,10 @@ func resolvePartsRouteRule(out *ResolvedRoute, rule corestate.Rule, owner int, p
 			return
 		}
 	}
+	// Части с `@out` ведут в Направление правила (контракт 1.1.216): его тег
+	// встаёт до проверок цели, чтобы висячую цель видели они же. Без выбора
+	// `@out` остаётся висячей целью — правило снимается целиком.
+	corestate.SubstitutePartsOut(pb.Parts, pb.Out)
 	id := corestate.StableRuleID(rule)
 	for _, part := range pb.Parts {
 		var handwritten []string

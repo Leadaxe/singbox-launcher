@@ -21,6 +21,65 @@ import (
 type PartsBody struct {
 	Name  string
 	Parts []map[string]interface{}
+	// Out — выбранное Направление (`vars.out`) для частей с `@out`.
+	Out string
+}
+
+const (
+	// RulePartOutRef — значение `outbound` части, ведущей в Направление
+	// правила (контракт 1.1.216). Ровно эта строка, целиком; другие
+	// `@имена` в частях не подставляются.
+	RulePartOutRef = "@out"
+	// RulePartOutVar — имя переменной записи с выбранным Направлением.
+	RulePartOutVar = "out"
+)
+
+// PartsUseOut — хоть одна часть ведёт в Направление правила (`@out`).
+func PartsUseOut(parts []map[string]interface{}) bool {
+	for _, p := range parts {
+		if ob, _ := p["outbound"].(string); ob == RulePartOutRef {
+			return true
+		}
+	}
+	return false
+}
+
+// PartsOut — выбранное Направление записи для частей с `@out` (`vars.out`).
+func (r *Rule) PartsOut() string {
+	if r == nil {
+		return ""
+	}
+	return r.Vars[RulePartOutVar]
+}
+
+// SetPartsOut — записать выбранное Направление (пустое — снять `vars.out`).
+func (r *Rule) SetPartsOut(out string) {
+	if out == "" {
+		if r.Vars != nil {
+			delete(r.Vars, RulePartOutVar)
+			if len(r.Vars) == 0 {
+				r.Vars = nil
+			}
+		}
+		return
+	}
+	if r.Vars == nil {
+		r.Vars = map[string]string{}
+	}
+	r.Vars[RulePartOutVar] = out
+}
+
+// SubstitutePartsOut — `@out` в `outbound` частей заменяется на out (части
+// меняются на месте). Пустой out — части не трогаются.
+func SubstitutePartsOut(parts []map[string]interface{}, out string) {
+	if out == "" {
+		return
+	}
+	for _, p := range parts {
+		if ob, _ := p["outbound"].(string); ob == RulePartOutRef {
+			p["outbound"] = out
+		}
+	}
 }
 
 // RuleBodyIsArray — тело записи — JSON-массив (сырые байты, без разбора).
@@ -127,6 +186,14 @@ func NormalizeRuleParts(r *Rule) (changed bool, dropped []int, empty bool) {
 	}
 	if len(kept) == 1 {
 		r.Body = append(json.RawMessage(nil), bytes.TrimSpace(kept[0])...)
+		// Одна часть — обычное правило: `@out` становится выбранным
+		// Направлением прямо в теле, `vars.out` больше не нужен.
+		if out := r.PartsOut(); out != "" {
+			_, _ = r.RewritePartOutboundsIn(func(tag string) (string, bool) {
+				return out, tag == RulePartOutRef
+			}, true)
+		}
+		r.SetPartsOut("")
 		return true, dropped, false
 	}
 	// Тело переписывается, только когда элемент выброшен: иначе байты
@@ -138,6 +205,12 @@ func NormalizeRuleParts(r *Rule) (changed bool, dropped []int, empty bool) {
 	if r.Kind != RuleKindInline {
 		r.Kind = RuleKindInline
 		changed = true
+	}
+	if r.PartsOut() != "" {
+		if parts, ok := r.RuleParts(); ok && !PartsUseOut(parts) {
+			r.SetPartsOut("")
+			changed = true
+		}
 	}
 	if r.Refs != nil {
 		r.Refs = nil
@@ -198,9 +271,24 @@ func RulePartHasRefs(part map[string]interface{}) bool {
 // не трогая остальные ключи и их порядок. changed — хоть одна часть
 // изменилась. Тело не массив — ничего не делает.
 func (r *Rule) RewritePartOutbounds(rename func(tag string) (string, bool)) (bool, error) {
+	return r.RewritePartOutboundsIn(func(tag string) (string, bool) {
+		if tag == RulePartOutRef {
+			return tag, false // `@out` — не тег; его значение — vars.out
+		}
+		return rename(tag)
+	}, false)
+}
+
+// RewritePartOutboundsIn — как RewritePartOutbounds; single — тело-объект
+// тоже переписывается (одна часть после нормализации).
+func (r *Rule) RewritePartOutboundsIn(rename func(tag string) (string, bool), single bool) (bool, error) {
 	raws, ok := RuleBodyPartsRaw(r.Body)
+	isObject := false
 	if !ok {
-		return false, nil
+		if !single || RuleBodyIsArray(r.Body) || len(bytes.TrimSpace(r.Body)) == 0 {
+			return false, nil
+		}
+		raws, isObject = []json.RawMessage{bytes.TrimSpace(r.Body)}, true
 	}
 	changed := false
 	for i, p := range raws {
@@ -232,7 +320,11 @@ func (r *Rule) RewritePartOutbounds(rename func(tag string) (string, bool)) (boo
 		changed = true
 	}
 	if changed {
-		r.Body = joinRuleParts(raws)
+		if isObject {
+			r.Body = raws[0]
+		} else {
+			r.Body = joinRuleParts(raws)
+		}
 	}
 	return changed, nil
 }
@@ -246,6 +338,12 @@ func (r *Rule) RulePartOutbounds() []string {
 	var out []string
 	for _, p := range parts {
 		if ob, _ := p["outbound"].(string); ob != "" {
+			if ob == RulePartOutRef {
+				ob = r.PartsOut()
+				if ob == "" {
+					continue
+				}
+			}
 			out = append(out, ob)
 		}
 	}

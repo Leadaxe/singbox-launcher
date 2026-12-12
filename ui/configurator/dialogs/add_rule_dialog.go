@@ -45,6 +45,7 @@ import (
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	addRulePartsNoteText    = "This rule holds %d core rules: Direction does not apply."
+	addRulePartsOutNoteText = "This rule holds %d core rules: those with \"outbound\": \"@out\" go to the Direction."
 	addRulePartsEmptyText   = "Enter at least one rule object."
 	addRulePartNotObjText   = "Element %d is not a JSON object."
 	addRulePartRefsText     = "Element %d: \"refs\" works only in a single-rule body."
@@ -254,7 +255,9 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 				return nil, errors.New(locale.Tf("A rule with the action %q has no Direction: remove \"outbound\".", a))
 			}
 		}
-		if ob, _ := obj["outbound"].(string); ob != "" && !outboundMap[ob] {
+		// `@out` — Направление правила (контракт 1.1.216): берётся выбор
+		// Direction.
+		if ob, _ := obj["outbound"].(string); ob != "" && ob != corestate.RulePartOutRef && !outboundMap[ob] {
 			return nil, errors.New(locale.Tf("Unknown direction %q.", ob))
 		}
 		return ruleMatchOf(obj), nil
@@ -385,7 +388,11 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 				dialog.ShowError(perr, dialogWindow)
 				return
 			}
-			applyRuleParts(model, editRule, label, parts)
+			out := ""
+			if corestate.PartsUseOut(parts) {
+				out = selectedOutbound()
+			}
+			applyRuleParts(model, editRule, label, parts, out)
 			presenter.MarkAsChanged()
 			if createRulesTab != nil {
 				presenter.RefreshRulesTab(createRulesTab)
@@ -474,6 +481,13 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	ownActionNote.Importance = widget.LowImportance
 	syncDirection := func() {
 		if parts, isParts, err := rawParts(); isParts && err == nil {
+			// Части с `@out` ведут в Направление правила (1.1.216).
+			if corestate.PartsUseOut(parts) {
+				ownActionNote.SetText(locale.Tf(addRulePartsOutNoteText, len(parts)))
+				ownActionNote.Show()
+				outboundSelect.Widget().Show()
+				return
+			}
 			ownActionNote.SetText(locale.Tf(addRulePartsNoteText, len(parts)))
 			ownActionNote.Show()
 			outboundSelect.Widget().Hide()
@@ -825,31 +839,35 @@ func ruleObjectOfText(trimmed string) (map[string]interface{}, bool) {
 }
 
 // applyRuleParts — сохранение правила из нескольких частей из окна: части в
-// Rule.Rules, тела-объекта, Direction, DNS и настроек наборов нет.
-// editRule == nil — новое правило в конец пользовательской зоны.
-func applyRuleParts(model *wizardmodels.WizardModel, editRule *wizardmodels.RuleState, label string, parts []map[string]interface{}) {
+// Rule.Rules, тела-объекта, DNS и настроек наборов нет. out — выбранное
+// Направление для частей с `@out` (контракт 1.1.216); без `@out` — пусто, и
+// Direction у правила нет. editRule == nil — новое правило в конец
+// пользовательской зоны.
+func applyRuleParts(model *wizardmodels.WizardModel, editRule *wizardmodels.RuleState, label string, parts []map[string]interface{}, out string) {
 	if editRule != nil {
 		editRule.Rule.Label = label
 		editRule.Rule.Rule = map[string]interface{}{}
 		editRule.Rule.Rules = parts
-		editRule.Rule.HasOutbound = false
+		editRule.Rule.HasOutbound = out != ""
 		editRule.Rule.DefaultOutbound = ""
 		editRule.Rule.Params = nil
 		editRule.Rule.RuleSets = nil
-		editRule.SelectedOutbound = ""
+		editRule.SelectedOutbound = out
 		editRule.DNS = nil
 		editRule.SrsOptions = corestate.RuleSetOptions{}
 		return
 	}
 	model.CustomRules = append(model.CustomRules, &wizardmodels.RuleState{
 		Rule: wizardtemplate.TemplateSelectableRule{
-			Label:     label,
-			Rule:      map[string]interface{}{},
-			Rules:     parts,
-			IsDefault: true,
+			Label:       label,
+			Rule:        map[string]interface{}{},
+			Rules:       parts,
+			IsDefault:   true,
+			HasOutbound: out != "",
 		},
-		Enabled: true,
-		Num:     wizardmodels.NextRuleNum(model),
+		Enabled:          true,
+		SelectedOutbound: out,
+		Num:              wizardmodels.NextRuleNum(model),
 	})
 }
 

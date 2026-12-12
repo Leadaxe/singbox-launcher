@@ -235,7 +235,12 @@ func editDirectionTargets(model *wizardmodels.WizardModel, decide rootRefDecide)
 		// Правило без имени называется номером в списке Rules.
 		if wizardmodels.IsMultiPartRule(rs) {
 			// Правило из частей: называется, если задета любая часть.
-			if wizardmodels.EditPartOutbounds(rs, apply) {
+			hit := wizardmodels.EditPartOutbounds(rs, apply)
+			// Направление частей с `@out` — выбор правила (1.1.216).
+			if wizardmodels.RulePartsUseOut(rs) && apply(&rs.SelectedOutbound) {
+				hit = true
+			}
+			if hit {
 				rules = appendUnique(rules, firstNonEmptyRefName(rs.Rule.Label, rs.Rule.Description, "#"+strconv.Itoa(i+1)))
 			}
 			continue

@@ -236,6 +236,13 @@ func checkRuleParts(st *state.State, td *template.TemplateData, r state.Rule) er
 			return fieldErr("body", "body[%d]: \"refs\" works only in a single-rule body", i)
 		}
 		if out, _ := p["outbound"].(string); out != "" {
+			if out == state.RulePartOutRef {
+				// Направление правила (контракт 1.1.216): выбор — vars.out.
+				out = r.PartsOut()
+				if out == "" {
+					return fieldErr("vars.out", "body[%d].outbound is %q: choose the rule's outbound in vars.out", i, state.RulePartOutRef)
+				}
+			}
 			if known == nil {
 				known = KnownRuleTargets(st, td)
 			}

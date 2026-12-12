@@ -32,7 +32,7 @@ func GetEffectiveOutbound(ruleState *RuleState) string {
 func EnsureDefaultOutbound(ruleState *RuleState, availableOutbounds []string) {
 	// Правилу со своим действием выход не нужен: подставленный, он заменил
 	// бы действие маршрутом при сохранении.
-	if state.RuleOwnAction(ruleState.Rule.Rule) != "" || IsMultiPartRule(ruleState) {
+	if state.RuleOwnAction(ruleState.Rule.Rule) != "" || (IsMultiPartRule(ruleState) && !RulePartsUseOut(ruleState)) {
 		return
 	}
 	if ruleState.SelectedOutbound == "" {
@@ -55,7 +55,8 @@ func EditPartOutbounds(rs *RuleState, edit func(target *string) bool) bool {
 	hit := false
 	for _, part := range rs.Rule.Rules {
 		ob, ok := part["outbound"].(string)
-		if !ok || ob == "" {
+		if !ok || ob == "" || ob == state.RulePartOutRef {
+			// `@out` — не тег: его значение — SelectedOutbound правила.
 			continue
 		}
 		v := ob
@@ -73,6 +74,12 @@ func EditPartOutbounds(rs *RuleState, edit func(target *string) bool) bool {
 // порядку, одинаковые подряд свёрнуты («route-options ×6»), у маршрута — цель
 // («route → warp-v6»). Действие части без `action` — `route`.
 func RulePartsSummary(parts []map[string]interface{}) string {
+	return RulePartsSummaryOut(parts, "")
+}
+
+// RulePartsSummaryOut — как RulePartsSummary; цель `@out` подписана
+// выбранным Направлением out (пустое — как есть).
+func RulePartsSummaryOut(parts []map[string]interface{}, out string) string {
 	type run struct {
 		label string
 		n     int
@@ -86,6 +93,9 @@ func RulePartsSummary(parts []map[string]interface{}) string {
 		label := a
 		if a == "route" {
 			if ob, _ := p["outbound"].(string); ob != "" {
+				if ob == state.RulePartOutRef && out != "" {
+					ob = out
+				}
 				label = a + " → " + ob
 			}
 		}
@@ -95,15 +105,15 @@ func RulePartsSummary(parts []map[string]interface{}) string {
 		}
 		runs = append(runs, run{label: label, n: 1})
 	}
-	out := ""
+	res := ""
 	for i, r := range runs {
 		if i > 0 {
-			out += ", "
+			res += ", "
 		}
-		out += r.label
+		res += r.label
 		if r.n > 1 {
-			out += " ×" + strconv.Itoa(r.n)
+			res += " ×" + strconv.Itoa(r.n)
 		}
 	}
-	return out
+	return res
 }

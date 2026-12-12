@@ -258,3 +258,66 @@ func jsonEqualRaw(t *testing.T, a, b json.RawMessage) bool {
 	ya, _ := json.Marshal(y)
 	return string(xa) == string(ya)
 }
+
+// TestRulePartsOutDirection — `"outbound": "@out"` в части ведёт в
+// Направление правила (контракт 1.1.216, решение владельца 12.12.2026):
+// выбор хранится в vars.out записи, переживает сохранение → открытие →
+// сохранение, в конфиге на месте `@out` выбранный тег, переименование
+// Направления правит выбор, а не части.
+func TestRulePartsOutDirection(t *testing.T) {
+	m := partsTestModel(t, ownerRuleParts(t, corestate.RulePartOutRef))
+	rs := m.CustomRules[1]
+	if !wizardmodels.RulePartsUseOut(rs) {
+		t.Fatal("правило с @out не узнано")
+	}
+	wizardmodels.EnsureDefaultOutbound(rs, []string{"direct-out"})
+	if rs.SelectedOutbound != "direct-out" {
+		t.Fatalf("правилу с @out не выбрано Направление: %q", rs.SelectedOutbound)
+	}
+
+	saved := wizardmodels.EmitStateRulesWithoutOrder(nil, m.CustomRules)
+	if got := saved[1].PartsOut(); got != "direct-out" {
+		t.Fatalf("vars.out в state = %q, ожидалось direct-out (vars=%v)", got, saved[1].Vars)
+	}
+	if !strings.Contains(string(saved[1].Body), `"outbound":"@out"`) {
+		t.Fatalf("в теле state нет @out — подставлено при сохранении: %s", saved[1].Body)
+	}
+	blob, err := json.Marshal(saved[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var disk corestate.Rule
+	if err := json.Unmarshal(blob, &disk); err != nil || disk.PartsOut() != "direct-out" {
+		t.Fatalf("vars.out не пережил файл: %s (%v)", blob, err)
+	}
+
+	re := reopenModel(t, m, saved)
+	parts := re.CustomRules[1]
+	if !wizardmodels.RulePartsUseOut(parts) || parts.SelectedOutbound != "direct-out" {
+		t.Fatalf("после открытия выбор потерян: %q", parts.SelectedOutbound)
+	}
+	again := wizardmodels.EmitStateRulesWithoutOrder(nil, re.CustomRules)
+	if again[1].PartsOut() != "direct-out" || !jsonEqualRaw(t, again[1].Body, saved[1].Body) {
+		t.Fatalf("повторное сохранение: vars=%v body=%s", again[1].Vars, again[1].Body)
+	}
+
+	for _, preview := range []bool{true, false} {
+		cfg := buildPartsModel(t, re, preview)
+		idx, _, _ := partsRun(cfg.Route.Rules)
+		if len(idx) != 7 {
+			t.Fatalf("preview=%v: частей в route.rules %d, ожидалось 7", preview, len(idx))
+		}
+		if last := cfg.Route.Rules[idx[6]]; last["outbound"] != "direct-out" {
+			t.Errorf("preview=%v: седьмая часть: %v — на месте @out ожидался direct-out", preview, last)
+		}
+		b, _ := json.Marshal(cfg.Route.Rules)
+		if strings.Contains(string(b), corestate.RulePartOutRef) {
+			t.Errorf("preview=%v: @out попал в конфиг", preview)
+		}
+	}
+
+	editRootNameRefs(re, rootRenames(map[string]string{"direct-out": "direct2"}))
+	if parts.SelectedOutbound != "direct2" || parts.Rule.Rules[6]["outbound"] != corestate.RulePartOutRef {
+		t.Fatalf("переименование: выбор %q, часть %v", parts.SelectedOutbound, parts.Rule.Rules[6]["outbound"])
+	}
+}
