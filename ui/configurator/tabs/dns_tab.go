@@ -378,8 +378,8 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 			presenter.MarkAsChanged()
 		}
 	}
-	markStrategyChanged := func(value string) {
-		v := strings.TrimSpace(value)
+	markStrategyChanged := func(title string) {
+		v := wizardpresentation.DNSStrategyValueForTitle(mod.TemplateData, title)
 		if mod.DNSStrategy != v {
 			mod.DNSStrategy = v
 			presenter.MarkAsChanged()

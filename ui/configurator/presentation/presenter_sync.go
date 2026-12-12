@@ -167,11 +167,8 @@ func (p *WizardPresenter) refreshDNSSelectsFromModel() {
 		p.guiState.DNSDefaultResolverSelect.Refresh()
 	}
 	if p.guiState.DNSStrategySelect != nil {
-		strOpts := []string{"ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6"}
-		if vd, ok := wizardtemplate.VarByName(p.model.TemplateData.Vars, wizardmodels.VarDNSStrategy); ok && len(vd.Options) > 0 {
-			strOpts = append([]string(nil), vd.Options...)
-		}
-		p.guiState.DNSStrategySelect.Options = strOpts
+		titles, strOpts := DNSStrategyChoices(p.model.TemplateData)
+		p.guiState.DNSStrategySelect.Options = titles
 		sel := strings.TrimSpace(p.model.DNSStrategy)
 		if sel == "" && p.model.TemplateData != nil {
 			sel = strings.TrimSpace(wizardtemplate.DisplaySettingValueFor(
@@ -185,8 +182,10 @@ func (p *WizardPresenter) refreshDNSSelectsFromModel() {
 		if len(strOpts) > 0 && !stringSliceContains(strOpts, sel) {
 			sel = strOpts[0]
 		}
-		if sel != "" {
-			p.guiState.DNSStrategySelect.SetSelected(sel)
+		// The empty value is a real choice ("not set") once the template
+		// lists it, so the select shows it by its title.
+		if sel != "" || stringSliceContains(strOpts, sel) {
+			p.guiState.DNSStrategySelect.SetSelected(dnsStrategyTitle(titles, strOpts, sel))
 			p.model.DNSStrategy = sel
 		}
 		p.guiState.DNSStrategySelect.Refresh()
@@ -279,6 +278,46 @@ func dnsSelectReadLooksStale(widgetSelected, modelTag string, model *wizardmodel
 		return false
 	}
 	return stringSliceContains(wizardbusiness.DNSEnabledTagOptions(model), mt)
+}
+
+// DNSStrategyChoices — titles shown by the DNS tab Strategy select and the
+// values they stand for, in template order. Object-form options carry a title
+// distinct from the value (the empty value is shown as "not set"); without a
+// template declaration the four sing-box values are listed as is.
+func DNSStrategyChoices(td *wizardtemplate.TemplateData) (titles, values []string) {
+	values = []string{"ipv4_only", "ipv6_only", "prefer_ipv4", "prefer_ipv6"}
+	if td != nil {
+		if vd, ok := wizardtemplate.VarByName(td.Vars, wizardmodels.VarDNSStrategy); ok && len(vd.Options) > 0 {
+			values = append([]string(nil), vd.Options...)
+			titles = make([]string, len(values))
+			for i := range values {
+				titles[i] = vd.OptionTitle(i)
+			}
+			return titles, values
+		}
+	}
+	return append([]string(nil), values...), values
+}
+
+// DNSStrategyValueForTitle maps the title picked in the Strategy select back
+// to the value stored in the model; an unknown title is taken as a value.
+func DNSStrategyValueForTitle(td *wizardtemplate.TemplateData, title string) string {
+	titles, values := DNSStrategyChoices(td)
+	for i, t := range titles {
+		if t == title {
+			return values[i]
+		}
+	}
+	return strings.TrimSpace(title)
+}
+
+func dnsStrategyTitle(titles, values []string, value string) string {
+	for i, v := range values {
+		if v == value {
+			return titles[i]
+		}
+	}
+	return value
 }
 
 func stringSliceContains(slice []string, s string) bool {
@@ -423,8 +462,9 @@ func (p *WizardPresenter) syncGUIToModelDNS(ready bool) bool {
 		}
 	}
 	if gs.DNSStrategySelect != nil {
-		sel := gs.DNSStrategySelect.Selected
-		if wizardsync.GuiTextAwaitingProgrammaticFill(ready, sel, p.model.DNSStrategy) {
+		shown := gs.DNSStrategySelect.Selected
+		sel := DNSStrategyValueForTitle(p.model.TemplateData, shown)
+		if wizardsync.GuiTextAwaitingProgrammaticFill(ready, shown, p.model.DNSStrategy) {
 			// выпадающий список ещё не получил SetSelected
 		} else if p.model.DNSStrategy != sel {
 			p.model.DNSStrategy = sel
