@@ -118,9 +118,16 @@ func extractFlags(nodes []*config.ParsedNode) []emojitag.Entry {
 //
 // `nodes` = model.NodePool (если nil/empty — чипы и список пусты, поле
 // регулярки всё равно работает).
+//
+// `proxies` — источники сборки для свёртки папок (config.DirectionPoolUnits):
+// свёрнутая папка в отборе Направления одна строка тега замены, и пикер
+// считает и показывает её так же — её узлы идут вторым уровнем,
+// приглушённо, вне счёта и без чипов. nil — свёртки нет (чужие формы с
+// фильтром по имени, где её и не бывает).
 func showFlagPickerPopup(
 	parent fyne.Window,
 	nodes []*config.ParsedNode,
+	proxies []config.ProxySource,
 	currentBody string,
 	currentInvert bool,
 	onApply func(body string, invert bool),
@@ -133,8 +140,14 @@ func showFlagPickerPopup(
 		return
 	}
 
-	flags := extractFlags(nodes)
-	total := len(nodes)
+	units := config.DirectionPoolUnits(nodes, proxies)
+	candidates := make([]*config.ParsedNode, 0, len(units))
+	for _, u := range units {
+		candidates = append(candidates, u.Node)
+	}
+	flags := extractFlags(candidates)
+	total := len(candidates)
+	memberColor := theme.Color(theme.ColorNamePlaceHolder)
 	invert := currentInvert
 
 	win := app.NewWindow(locale.T("Emoji picker"))
@@ -195,7 +208,7 @@ func showFlagPickerPopup(
 			Filters: configtypes.SetDirectionFilterTag(nil, regexEntry.Text, invert),
 		}
 
-		filtered, _ := config.PreviewSelectorNodes(nodes, cfg)
+		filtered, _ := config.PreviewSelectorNodes(candidates, cfg)
 		filteredSet := make(map[*config.ParsedNode]bool, len(filtered))
 		for _, n := range filtered {
 			filteredSet[n] = true
@@ -208,10 +221,7 @@ func showFlagPickerPopup(
 
 		// Сперва попавшие, затем отсеянные — как в Preview.
 		var inRows, outRows []listRow
-		for _, n := range nodes {
-			if n == nil {
-				continue
-			}
+		nodeText := func(n *config.ParsedNode) string {
 			text := n.Tag
 			if text == "" {
 				if n.Label != "" {
@@ -222,12 +232,24 @@ func showFlagPickerPopup(
 					text = n.Scheme
 				}
 			}
-			text = textnorm.NormalizeProxyDisplay(text)
-
-			if filteredSet[n] {
-				inRows = append(inRows, listRow{text: "✓ " + text, color: pickerRowInColor})
+			return textnorm.NormalizeProxyDisplay(text)
+		}
+		for _, u := range units {
+			var row listRow
+			in := filteredSet[u.Node]
+			if in {
+				row = listRow{text: "✓ " + nodeText(u.Node), color: pickerRowInColor}
 			} else {
-				outRows = append(outRows, listRow{text: "✗ " + text, color: pickerRowOutColor})
+				row = listRow{text: "✗ " + nodeText(u.Node), color: pickerRowOutColor}
+			}
+			group := []listRow{row}
+			for _, m := range u.Members {
+				group = append(group, listRow{text: "      " + nodeText(m), color: memberColor})
+			}
+			if in {
+				inRows = append(inRows, group...)
+			} else {
+				outRows = append(outRows, group...)
 			}
 		}
 		rows = append(rows, inRows...)
@@ -391,7 +413,7 @@ func showFlagPickerPopup(
 // (член «папка / подписка» ручной авто-группы, SPEC 201): nodes — пул, по
 // которому считаются совпадения, onApply получает тело и инверсию.
 func ShowFlagPicker(parent fyne.Window, nodes []*config.ParsedNode, body string, invert bool, onApply func(body string, invert bool)) {
-	showFlagPickerPopup(parent, nodes, body, invert, onApply)
+	showFlagPickerPopup(parent, nodes, nil, body, invert, onApply)
 }
 
 // FilterDocURL — справка по синтаксису фильтра по имени (общая с формой

@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
@@ -28,7 +29,6 @@ import (
 	"singbox-launcher/internal/textnorm"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
-	wizardutils "singbox-launcher/ui/configurator/utils"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -159,6 +159,7 @@ func ShowEditDialog(
 	}
 	filterPickerBtn := widget.NewButton("🌐", func() {
 		var nodes []*config.ParsedNode
+		var pickerProxies []config.ProxySource
 		if editPresenter != nil {
 			if m := editPresenter.Model(); m != nil {
 				// Same path as Preview tab: rebuild the preview cache before
@@ -174,9 +175,11 @@ func ShowEditDialog(
 				// RelaysInDirections: тогда её релеи предлагаются как обычные узлы.
 				// В конфиге и в хопах цепочки они есть при любом значении.
 				nodes = wizardbusiness.NodesForDirectionPicker(m)
+				// Свёртка папок — той же раскладкой, что на вкладке Preview.
+				pickerProxies = m.AsParserConfig().ParserConfig.Proxies
 			}
 		}
-		showFlagPickerPopup(parent, nodes, filterValEntry.Text, filterInvertCheck.Checked,
+		showFlagPickerPopup(parent, nodes, pickerProxies, filterValEntry.Text, filterInvertCheck.Checked,
 			func(body string, invert bool) {
 				filterValEntry.SetText(body)
 				filterInvertCheck.SetChecked(invert)
@@ -746,38 +749,13 @@ func ShowEditDialog(
 			filteredSet[n] = true
 		}
 
-		// Map node pointer to source label using NodePoolBySource; подписи
-		// источников — из canonical model.Sources (индексный инвариант Р1:
-		// Proxies[i] ↔ Sources[i]).
-		sourceLabels := make(map[*config.ParsedNode]string)
-		if model.NodePoolBySource != nil {
-			for si, nodes := range model.NodePoolBySource {
-				if si < 0 || si >= len(model.Sources) {
-					continue
-				}
-				label := model.Sources[si].URL
-				if label == "" {
-					label = locale.T("Source ") + fmt.Sprintf("%d", si+1)
-				}
-				label = wizardutils.TruncateStringEllipsis(label, wizardutils.MaxLabelRunes, "...")
-				for _, n := range nodes {
-					sourceLabels[n] = label
-				}
-			}
-		}
-
-		// Build rows: default node first, then the rest in original allNodes order.
-		defaultRows := make([]previewRow, 0)
-		otherRows := make([]previewRow, 0, len(allNodes))
-
-		for _, node := range allNodes {
-			inSelector := filteredSet[node]
-			isDefault := inSelector && node.Tag == defaultTag
-
-			src := sourceLabels[node]
-			if src == "" {
-				src = locale.T("Unknown source")
-			}
+		// Единицы отбора: свёрнутая папка — одной строкой тега замены, её
+		// узлы — вторым уровнем, приглушённо: в Направление они не идут
+		// поштучно, и это не провал фильтра. Группу фильтр проверяет так
+		// же, как сборка (SelectorFiltersAcceptNode по тегу замены); у
+		// двойника Направления групп нет.
+		units := config.DirectionPoolUnits(allNodes, previewProxies)
+		nodeText := func(node *config.ParsedNode) string {
 			text := node.Tag
 			if text == "" {
 				if node.Label != "" {
@@ -788,8 +766,27 @@ func ShowEditDialog(
 					text = node.Scheme
 				}
 			}
-			text = textnorm.NormalizeProxyDisplay(text)
-			text = fmt.Sprintf("%s — %s", text, src)
+			return textnorm.NormalizeProxyDisplay(text)
+		}
+		memberColor := theme.Color(theme.ColorNamePlaceHolder)
+
+		// Build rows: default node first, then the rest in original order.
+		defaultRows := make([]previewRow, 0)
+		otherRows := make([]previewRow, 0, len(allNodes)+len(units))
+		matchedUnits := 0
+
+		for _, u := range units {
+			node := u.Node
+			inSelector := filteredSet[node]
+			if u.Group {
+				inSelector = cfg.TwinOf == "" && config.SelectorFiltersAcceptNode(cfg.Filters, node)
+			}
+			if inSelector {
+				matchedUnits++
+			}
+			isDefault := !u.Group && inSelector && node.Tag == defaultTag
+
+			text := nodeText(node)
 			if isDefault {
 				text = "[default] " + text
 			}
@@ -810,12 +807,16 @@ func ShowEditDialog(
 			} else {
 				otherRows = append(otherRows, row)
 			}
+			for _, m := range u.Members {
+				otherRows = append(otherRows, previewRow{text: "    " + nodeText(m), color: memberColor})
+			}
 		}
 
 		previewRows = append(defaultRows, otherRows...)
 		previewList.Refresh()
 
-		status := locale.Tf("%d node(s) total, %d matched filters", len(allNodes), len(filteredNodes))
+		// Счёт — по единицам отбора: свёрнутая папка одна, её узлы не в счёте.
+		status := locale.Tf("%d node(s) total, %d matched filters", len(units), matchedUnits)
 		if defaultTag != "" {
 			status += locale.Tf(", default: %s", defaultTag)
 		}

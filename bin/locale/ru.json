@@ -1867,9 +1867,6 @@
   "e.g. vpn-1": {
     "value": "например, vpn-1"
   },
-  "Source ": {
-    "value": "Источник "
-  },
   "tag": {
     "value": "тег"
   },
@@ -1941,9 +1938,6 @@
   },
   "No nodes available for preview. Please configure sources and try again.": {
     "value": "Нет узлов для превью. Настройте источники и попробуйте снова."
-  },
-  "Unknown source": {
-    "value": "Неизвестный источник"
   },
   "%d node(s) total, %d matched filters": {
     "value": "%d узел(ов) всего, %d совпало с фильтрами"

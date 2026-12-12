@@ -237,3 +237,57 @@ func SelectorFiltersAcceptNode(filter interface{}, node *ParsedNode) bool {
 	matched := filterNodesForSelector([]*ParsedNode{node}, filter)
 	return len(matched) > 0
 }
+
+// DirectionPoolUnit — одна единица отбора Направления, как её видит
+// человек в списках формы (вкладка Preview, эмодзи-пикер фильтра).
+//
+// Обычный узел — сам по себе. Свёрнутая папка/подписка (replace) в отбор
+// идёт ОДНОЙ строкой — тегом замены, а её узлы по отдельности не
+// кандидаты (FilterDirectionCandidatePool); они лежат в Members, чтобы
+// список мог показать их под группой как «не участвуют», а не как «не
+// прошли фильтр».
+type DirectionPoolUnit struct {
+	// Node — узел; у группы — синтетический узел тега замены
+	// (ExposeTagSyntheticNode), тот самый, что фильтр проверяет на сборке.
+	Node *ParsedNode
+	// Group — строка свёрнутой папки.
+	Group bool
+	// Members — узлы свёрнутой папки в порядке пула (только у Group).
+	Members []*ParsedNode
+}
+
+// DirectionPoolUnits раскладывает узлы в единицы отбора Направления.
+//
+// Порядок — порядок nodes; группа встаёт на место первого своего узла.
+// Отбор не меняется: функция только группирует для показа. Папка без
+// узлов в nodes строки не получает. При proxies == nil свёртки нет —
+// каждый узел сам по себе.
+func DirectionPoolUnits(nodes []*ParsedNode, proxies []ProxySource) []DirectionPoolUnit {
+	out := make([]DirectionPoolUnit, 0, len(nodes))
+	groupAt := make(map[int]int)
+	for _, n := range nodes {
+		if n == nil {
+			continue
+		}
+		idx := n.SourceIndex
+		tag := ""
+		if idx >= 0 && idx < len(proxies) && !proxies[idx].Disabled {
+			if cs := proxies[idx].Canonical; cs != nil && cs.IsContainer && cs.Replace != nil {
+				tag = FolderReplacePoolTag(cs.Replace)
+			}
+		}
+		if tag == "" {
+			out = append(out, DirectionPoolUnit{Node: n})
+			continue
+		}
+		if at, ok := groupAt[idx]; ok {
+			out[at].Members = append(out[at].Members, n)
+			continue
+		}
+		g := ExposeTagSyntheticNode(tag, "")
+		g.SourceIndex = idx
+		groupAt[idx] = len(out)
+		out = append(out, DirectionPoolUnit{Node: g, Group: true, Members: []*ParsedNode{n}})
+	}
+	return out
+}
