@@ -10,6 +10,11 @@ Date: 12.12.2026.
 - Tests: `TestDNSServerDisableHoldersSkipGroupMembership`,
   `TestDNSShieldSkipsDisabledMembers`; `TestContractCorpusDNS` passes.
 
+- Follow-up the same day (owner's word): ⚠ on an enabled group with no enabled
+  members (`dnsGroupHasNoEnabledMembers`, the same "enabled" map as the
+  strike-through of members), marks moved before the member list
+  (`dnsGroupMembersAfterMarks`). One new UI string, translated.
+
 ## Checked
 
 - `go build ./...`; tests of `core/state`, `core/build` (by name),

@@ -47,11 +47,17 @@ Established by reading the build and by tests (`TestContractCorpusDNS`,
   is in the list (Del disabled, «Used by DNS group …»).
 - **Backup import is unchanged:** group membership still keeps a template
   entry from being removed (`backup_dns_entry_kept`, `used_by: group:<tag>`).
-- **Enabled group with no enabled members.** Nothing new on screen: the group
-  is not written to the config and the build log says so («dns: group … has
-  no members left — not emitted»); a Final that pointed at it moves to the
-  first server of the list, with a log line as well. Turning the group on
-  again turns all its members on (existing behaviour).
+- **Enabled group with no enabled members** (owner, 12.12.2026: «да пометку
+  сделать»). The group's row gets the mark ⚠ and the tooltip line «No enabled
+  servers in this group: it is not written to the config.» The build does not
+  write such a group to the config; a Final that pointed at it moves to the
+  first server of the list (both logged). Turning the group on again turns all
+  its members on (existing behaviour).
+- **Marks before the member list.** In a group's row the marks (🔒 template
+  entry, ⚙ parameters, 📎, ⚠) stand right after «tag · group», and the member
+  list follows after « · »: the list is long and clipped by the window width,
+  so marks at its end — the template lock of `dns_shield` among them — were
+  not visible. A group without marks keeps «tag · group: members».
 
 ## 4. Where the rule lives
 
@@ -76,5 +82,8 @@ editable copy `dns_shield_2`.
 1. `dns_shield` off: clearing the check of `cloudflare_udp` works, no hint.
 2. `dns_shield` on: the same; the saved config lists the group without
    `cloudflare_udp`.
-3. The server chosen as Final still springs back with «Locked: used by final…».
-4. Del of a group member is still disabled with «Used by DNS group …».
+3. All seven members of an enabled `dns_shield` off: its row shows ⚠, the
+   tooltip explains; with one member back on the mark is gone.
+4. The row of `dns_shield` shows 🔒 before the member list.
+5. The server chosen as Final still springs back with «Locked: used by final…».
+6. Del of a group member is still disabled with «Used by DNS group …».

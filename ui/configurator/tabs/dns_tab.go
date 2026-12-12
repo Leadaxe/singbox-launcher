@@ -141,7 +141,9 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 				}
 				// У группы показываем состав: выключенные участники
 				// зачёркнуты — на сборке они из состава выпадут.
-				sum += dnsGroupMembersSummary(obj, enabledByTag)
+				// Состав дописывается ПОСЛЕ меток (ниже): он длинный и
+				// обрезается по ширине окна, метки в его хвосте не видны.
+				members := dnsGroupMembersSummary(obj, enabledByTag)
 				tag := ""
 				if obj != nil {
 					tag = dnsJSONStringField(obj, "tag")
@@ -180,6 +182,17 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 					}
 					desc += note
 				}
+
+				// ⚠ — включённая группа без единого включённого участника
+				// (SPEC 212): сборка такую группу не выпускает.
+				if wizardbusiness.DNSServerWizardEnabledRaw(raw) && dnsGroupHasNoEnabledMembers(obj, enabledByTag) {
+					sum += "  ⚠"
+					if desc != "" {
+						desc += "\n"
+					}
+					desc += locale.T("No enabled servers in this group: it is not written to the config.")
+				}
+				sum += dnsGroupMembersAfterMarks(members, sum)
 
 				// Замок по удерживающим ссылкам (SPEC 173, как у LxBox) — у
 				// любого сервера списка, шаблонного и своего.
@@ -658,6 +671,43 @@ func dnsServerSummaryFromObj(obj map[string]interface{}, vars map[string]string)
 // U+0336 (combining long stroke overlay) — зачёркивание символами, а не
 // стилем: строка списка рисуется одним Label, отдельного стиля на кусок
 // текста у него нет.
+// dnsGroupHasNoEnabledMembers — группа с составом, в котором нет ни одного
+// включённого сервера списка: на сборке она опустеет и в конфиг не попадёт
+// (pruneDNSGroupMembers). Тот же признак включённости, что у зачёркивания.
+func dnsGroupHasNoEnabledMembers(obj map[string]interface{}, enabledByTag map[string]bool) bool {
+	if obj == nil || obj["type"] != "group" {
+		return false
+	}
+	members, _ := obj["servers"].([]interface{})
+	named := false
+	for _, m := range members {
+		tag, _ := m.(string)
+		if tag == "" {
+			continue
+		}
+		if enabledByTag[tag] {
+			return false
+		}
+		named = true
+	}
+	return named
+}
+
+// dnsGroupMembersAfterMarks — состав группы в виде, который дописывается к
+// строке: после метки (🔒 ⚙ ⚠) двоеточие читалось бы как часть метки, там
+// состав отделяется точкой, как остальные части строки.
+func dnsGroupMembersAfterMarks(members, line string) string {
+	if members == "" {
+		return ""
+	}
+	for _, mark := range []string{"🔒", "⚙", "⚠", "📎"} {
+		if strings.HasSuffix(line, mark) {
+			return "  ·  " + strings.TrimPrefix(members, ":  ")
+		}
+	}
+	return members
+}
+
 func dnsGroupMembersSummary(obj map[string]interface{}, enabledByTag map[string]bool) string {
 	if obj == nil || obj["type"] != "group" {
 		return ""

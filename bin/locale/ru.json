@@ -5954,6 +5954,9 @@
   "in list · copy": {
     "value": "в списке · копия"
   },
+  "No enabled servers in this group: it is not written to the config.": {
+    "value": "В группе нет включённых серверов: в конфиг она не попадает."
+  },
   "Locked: used by %s. Remove the reference first.": {
     "value": "Заблокировано: используется (%s). Сначала уберите ссылку."
   },
