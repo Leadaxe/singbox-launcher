@@ -17,6 +17,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
@@ -95,7 +96,10 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	// IP version of the rule (SPEC 210) — in place of the former
 	// «Force IPv4 (drop AAAA)» checkbox, whose saved state reads as IPv4 only.
 	d.ipVersion = widget.NewSelect(ruleIPVersionTitles(), nil)
-	d.ipVersionRow = container.NewHBox(widget.NewLabel(locale.T("IP version")), d.ipVersion)
+	// Ширина списка — по самой длинной подписи в текущем языке: без неё
+	// Select ужимает «Not set (default)» до многоточия.
+	d.ipVersionRow = container.NewHBox(widget.NewLabel(locale.T("IP version")),
+		container.NewGridWrap(fyne.NewSize(selectWidthFor(ruleIPVersionTitles()), d.ipVersion.MinSize().Height), d.ipVersion))
 	d.ipVersionNote = widget.NewLabel(locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."))
 	d.ipVersionNote.Wrapping = fyne.TextWrapWord
 	d.ipVersionNote.Importance = widget.LowImportance
@@ -135,10 +139,17 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 			onChange()
 		}
 	}
+	// Ответ при открытии — как сохранён; Block HTTPS ставится сам только
+	// при переключении Default → Dedicated server в этом окне.
+	prevMode := d.answer.Selected
 	d.answer.OnChanged = func(mode string) {
 		if mode == d.answerServer && d.server.Selected == "" && len(d.serverOptions) > 0 {
 			d.server.SetSelected(d.serverOptions[0])
 		}
+		if ruleDNSAutoBlockHTTPS(prevMode == d.answerDefault, mode == d.answerServer) && !d.blockHTTPS.Disabled() {
+			d.blockHTTPS.SetChecked(true)
+		}
+		prevMode = mode
 		changed()
 	}
 	d.fixed.OnChanged = func(string) { changed() }
@@ -331,4 +342,24 @@ func ruleIPVersionValue(title string) string {
 		}
 	}
 	return ""
+}
+
+// ruleDNSAutoBlockHTTPS — Block HTTPS ставится сам, когда ответ в окне
+// переключили с Default на Dedicated server. Открытие правила и прочие
+// переключения (с Fixed IP, на Fixed IP) галку не трогают, снятая руками
+// не возвращается, пока ответ снова не пройдёт Default → Dedicated server.
+func ruleDNSAutoBlockHTTPS(fromDefault, toServer bool) bool {
+	return fromDefault && toServer
+}
+
+// selectWidthFor — ширина Select, в которую помещается самая длинная из
+// подписей: текст, внутренние отступы и значок раскрытия.
+func selectWidthFor(titles []string) float32 {
+	w := float32(0)
+	for _, t := range titles {
+		if tw := fyne.MeasureText(t, theme.TextSize(), fyne.TextStyle{}).Width; tw > w {
+			w = tw
+		}
+	}
+	return w + theme.InnerPadding()*2 + theme.IconInlineSize() + theme.Padding()*2
 }
