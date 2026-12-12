@@ -710,6 +710,16 @@ func showSourceEditWindowAt(
 	// JSON такого узла делает тело авторским (контракт 1.1.88).
 	ownContainer := (!editingNode && m.Sources[sourceIndex].Kind == wizardmodels.SourceKindServer) ||
 		(editingNode && m.Sources[sourceIndex].Kind == wizardmodels.SourceKindFolder)
+	// Узел подписки правится, но правка живёт до следующего обновления
+	// подписки: merge освежает его из тела провайдера (решение владельца
+	// 12.12 — правку оставить и предупредить).
+	inSubscription := editingNode && m.Sources[sourceIndex].Kind == wizardmodels.SourceKindSubscription
+	subscriptionEditNote := func() fyne.CanvasObject {
+		l := widget.NewLabel(locale.T("This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version."))
+		l.Wrapping = fyne.TextWrapWord
+		l.Importance = widget.WarningImportance
+		return l
+	}
 	var scratch wizardmodels.Source
 	if editingNode {
 		node := wizardbusiness.NodeByLink(m, nodeLink)
@@ -1203,6 +1213,9 @@ func showSourceEditWindowAt(
 	// новый вид контейнера обязан заводить свою, а не доставаться ветке
 	// подписки по остаточному принципу.
 	settingsContent := container.NewVBox()
+	if inSubscription {
+		settingsContent.Add(subscriptionEditNote())
+	}
 	// tagPolicyBlock — общий для контейнеров блок «префикс/постфикс +
 	// подсказка переменных». Он одинаков у подписки и папки по построению:
 	// тег-политика — свойство контейнера, а не источника состава.
@@ -2502,6 +2515,9 @@ func showSourceEditWindowAt(
 	case isServerSource || isChainSource:
 		jsonButtonsRow := container.NewHBox(jsonApplyBtn, jsonResetBtn, layout.NewSpacer())
 		jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter, jsonButtonsRow, jsonAddsBox)
+		if inSubscription {
+			jsonCol.Objects = append([]fyne.CanvasObject{subscriptionEditNote()}, jsonCol.Objects...)
+		}
 	default:
 		// SPEC 116 W8 (С6/A6): «взять всю папку → JSON». Кнопка живёт здесь, а
 		// не в «Add nodes…»: там наполнение, тут обратное направление —

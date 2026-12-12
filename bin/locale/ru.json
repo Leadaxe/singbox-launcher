@@ -3725,6 +3725,9 @@
   "The node as stored. The build adds the fields below to the config.": {
     "value": "Узел в том виде, как он хранится. При сборке в конфиг добавятся поля ниже."
   },
+  "This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version.": {
+    "value": "Этот сервер из подписки. Правки действуют до следующего обновления подписки, которое заменит его версией провайдера."
+  },
   "The node as you wrote it. Commented-out lines do not reach the config.": {
     "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают."
   },
