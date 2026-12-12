@@ -250,9 +250,9 @@
         {
           "name": "resolve_strategy",
           "type": "enum",
-          "wizard_ui": "edit",
+          "wizard_ui": "hidden",
           "title": "Route resolve strategy",
-          "tooltip": "Resolution strategy for the route rule with action resolve, applied to connections from every inbound and endpoint (sing-box: prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only).",
+          "tooltip": "Strategy of the Traffic Processing resolve rule when its Resolve strategy is Auto; follows Enable IPv6. Set in the Traffic Processing preset.",
           "default_value": "ipv4_only",
           "options": ["prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"]
         },
@@ -1036,6 +1036,22 @@
           "default": "true",
           "title": "Destination address resolution",
           "tooltip": "Resolves the domain to an IP before matching, so IP-based rules work on domain traffic too.\nTurning this off makes ip_cidr and geoip rules miss connections that arrive as a domain."
+        },
+        {
+          "name": "strategy",
+          "type": "enum",
+          "default": "auto",
+          "options": [
+            {"title": "Auto (follows Enable IPv6)", "value": "auto"},
+            {"title": "Not set", "value": "none"},
+            {"title": "prefer_ipv4", "value": "prefer_ipv4"},
+            {"title": "prefer_ipv6", "value": "prefer_ipv6"},
+            {"title": "ipv4_only", "value": "ipv4_only"},
+            {"title": "ipv6_only", "value": "ipv6_only"}
+          ],
+          "#enable": ["@resolve_enabled"],
+          "title": "Resolve strategy",
+          "tooltip": "Address family for destination resolution. Auto: IPv4 only, or prefer IPv4 when Enable IPv6 is on. Not set: the rule fixes no strategy, so a resolve rule of your own below can set its own."
         }
       ],
       "rules": [
@@ -1056,7 +1072,18 @@
         {
           "#if": [
             "@resolve_enabled",
-            {"network": ["tcp", "udp"], "action": "resolve", "strategy": "@resolve_strategy"}
+            {
+              "network": ["tcp", "udp"],
+              "action": "resolve",
+              "#if fixed": [
+                {"@strategy": {"#in": ["prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"]}},
+                {"strategy": "@strategy"}
+              ],
+              "#if auto": [
+                {"@strategy": {"#notIn": ["none", "prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"]}},
+                {"strategy": "@resolve_strategy"}
+              ]
+            }
           ]
         }
       ]

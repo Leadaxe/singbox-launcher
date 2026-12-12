@@ -96,7 +96,7 @@
       "type": "enum",
       "portable": true,
       "in": "both",
-      "note": "strategy route-правила action=resolve. Ведётся галкой ipv6_enabled через on_change (D-043), как и dns_strategy."
+      "note": "strategy route-правила action=resolve при strategy=auto пресета traffic-processing (D-161, TEMPLATE_LANG §6.14). Ведётся галкой ipv6_enabled через on_change (D-043), как и dns_strategy; в форме настроек не показывается (wizard_ui hidden). Значение, отличное от значения галки, читатель переносит в vars.strategy записи пресета traffic-processing и ставит корневую в значение галки (контракт 1.1.217)."
     },
     "urltest_url": {
       "type": "text",
