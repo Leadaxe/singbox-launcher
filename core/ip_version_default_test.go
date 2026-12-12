@@ -343,6 +343,24 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		if got, ok := commonResolve(t, cfg)["strategy"]; ok {
 			t.Errorf("preset not set: resolve strategy = %v, want no key", got)
 		}
+		// Resolution off: no resolve rule, the chosen strategy is kept and
+		// comes back when resolution is turned on again.
+		off := withResolveStrategy(profile(nil), "prefer_ipv6")
+		trafficProcessing(off).Vars["resolve_enabled"] = "false"
+		cfg, _, loadedOff := buildFrom(t, saved(t, off))
+		for _, r := range sectionRules(cfg, "route") {
+			if _, ok := r["network"]; ok && r["action"] == "resolve" {
+				t.Errorf("resolution off: resolve rule emitted: %v", r)
+			}
+		}
+		if got := presetVar(loadedOff, "resolve_strategy"); got != "prefer_ipv6" {
+			t.Errorf("resolution off: stored strategy = %q, want prefer_ipv6 kept", got)
+		}
+		trafficProcessing(loadedOff).Vars["resolve_enabled"] = "true"
+		cfg, _, _ = buildFrom(t, saved(t, loadedOff))
+		if got := commonResolve(t, cfg)["strategy"]; got != "prefer_ipv6" {
+			t.Errorf("resolution back on: resolve strategy = %v, want prefer_ipv6", got)
+		}
 		// Old state with the root variable: the value moves into the preset.
 		wantCfg, _, _ := buildFrom(t, saved(t, withResolveStrategy(profile(nil), "prefer_ipv6")))
 		gotCfg, _, loaded := buildFrom(t, legacyFile(t, []state.SettingVar{{Name: "resolve_strategy", Value: "prefer_ipv6"}}))
