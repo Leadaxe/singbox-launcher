@@ -10,6 +10,12 @@
 //   - ui/configurator/business/rule_utils.go (UI при формировании rule из vars)
 package outboundutil
 
+// IsActionTarget — значение выбора цели, которое не тег outbound'а, а
+// действие (`reject`, `drop`): в поле `outbound` оно не подставляется.
+func IsActionTarget(outbound string) bool {
+	return outbound == "reject" || outbound == "drop"
+}
+
 // ApplyOutboundToRule applies outbound selection to a (cloned) rule map.
 //
 // Handles three cases:

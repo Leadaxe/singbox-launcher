@@ -268,19 +268,37 @@ func TestRulePartsOutDirection(t *testing.T) {
 	m := partsTestModel(t, ownerRuleParts(t, corestate.RulePartOutRef))
 	rs := m.CustomRules[1]
 	if !wizardmodels.RulePartsUseOut(rs) {
-		t.Fatal("правило с @out не узнано")
+		t.Fatal("правило с @outbound не узнано")
 	}
+	// Выбор не подставляется молча (паритет с L×Box): без выбора правило
+	// помечено и не выпускается.
 	wizardmodels.EnsureDefaultOutbound(rs, []string{"direct-out"})
-	if rs.SelectedOutbound != "direct-out" {
-		t.Fatalf("правилу с @out не выбрано Направление: %q", rs.SelectedOutbound)
+	if rs.SelectedOutbound != "" {
+		t.Fatalf("правилу с @outbound молча подставлен выбор %q", rs.SelectedOutbound)
 	}
+	// reject/drop — не тег outbound'а: выбором частей не считаются, в state
+	// не пишутся, правило в конфиг не идёт.
+	for _, action := range []string{"reject", "drop"} {
+		rs.SelectedOutbound = action
+		if got := wizardmodels.RulePartsOutChoice(rs); got != "" {
+			t.Errorf("%s принят выбором частей: %q", action, got)
+		}
+		if st := wizardmodels.EmitStateRulesWithoutOrder(nil, m.CustomRules); st[1].PartsOut() != "" {
+			t.Errorf("%s записан в vars.outbound: %v", action, st[1].Vars)
+		}
+		cfg := buildPartsModel(t, m, false)
+		if idx, _, _ := partsRun(cfg.Route.Rules); len(idx) != 0 {
+			t.Errorf("%s: правило с @outbound осталось в конфиге: %v", action, idx)
+		}
+	}
+	rs.SelectedOutbound = "direct-out"
 
 	saved := wizardmodels.EmitStateRulesWithoutOrder(nil, m.CustomRules)
 	if got := saved[1].PartsOut(); got != "direct-out" {
 		t.Fatalf("vars.outbound в state = %q, ожидалось direct-out (vars=%v)", got, saved[1].Vars)
 	}
 	if !strings.Contains(string(saved[1].Body), `"outbound":"@outbound"`) {
-		t.Fatalf("в теле state нет @out — подставлено при сохранении: %s", saved[1].Body)
+		t.Fatalf("в теле state нет @outbound — подставлено при сохранении: %s", saved[1].Body)
 	}
 	// Через файл состояния тем же путём, что сохранение и открытие.
 	blob, err := (&corestate.State{Rules: saved}).MarshalV8()
@@ -293,7 +311,7 @@ func TestRulePartsOutDirection(t *testing.T) {
 	}
 	if len(back.Rules) != 3 || back.Rules[1].PartsOut() != "direct-out" ||
 		!strings.Contains(string(back.Rules[1].Body), `"@outbound"`) {
-		t.Fatalf("vars.outbound или @out не пережили файл состояния: %s", blob)
+		t.Fatalf("vars.outbound или @outbound не пережили файл состояния: %s", blob)
 	}
 
 	re := reopenModel(t, m, back.Rules)
@@ -313,11 +331,11 @@ func TestRulePartsOutDirection(t *testing.T) {
 			t.Fatalf("preview=%v: частей в route.rules %d, ожидалось 7", preview, len(idx))
 		}
 		if last := cfg.Route.Rules[idx[6]]; last["outbound"] != "direct-out" {
-			t.Errorf("preview=%v: седьмая часть: %v — на месте @out ожидался direct-out", preview, last)
+			t.Errorf("preview=%v: седьмая часть: %v — на месте @outbound ожидался direct-out", preview, last)
 		}
 		b, _ := json.Marshal(cfg.Route.Rules)
 		if strings.Contains(string(b), corestate.RulePartOutRef) {
-			t.Errorf("preview=%v: @out попал в конфиг", preview)
+			t.Errorf("preview=%v: @outbound попал в конфиг", preview)
 		}
 	}
 
@@ -325,10 +343,10 @@ func TestRulePartsOutDirection(t *testing.T) {
 	parts.SelectedOutbound = ""
 	cfg := buildPartsModel(t, re, false)
 	if idx, _, _ := partsRun(cfg.Route.Rules); len(idx) != 0 {
-		t.Errorf("правило с @out без выбора осталось в конфиге: %v", idx)
+		t.Errorf("правило с @outbound без выбора осталось в конфиге: %v", idx)
 	}
 	if b, _ := json.Marshal(cfg.Route.Rules); strings.Contains(string(b), corestate.RulePartOutRef) {
-		t.Errorf("@out без выбора попал в конфиг")
+		t.Errorf("@outbound без выбора попал в конфиг")
 	}
 	parts.SelectedOutbound = "direct-out"
 

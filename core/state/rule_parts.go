@@ -14,6 +14,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+
+	"singbox-launcher/internal/outboundutil"
 )
 
 // PartsBody — ВИД записи kind=inline с телом-массивом (правило из нескольких
@@ -69,10 +71,18 @@ func (r *Rule) SetPartsOut(out string) {
 	r.Vars[RulePartOutVar] = out
 }
 
+// PartsOutUsable — out годится Направлением частей с `@outbound`: не пусто и
+// не действие (`reject`/`drop` — не тег outbound'а; на месте `@outbound` они
+// дали бы висячую цель).
+func PartsOutUsable(out string) bool {
+	return out != "" && !outboundutil.IsActionTarget(out)
+}
+
 // SubstitutePartsOut — `@outbound` в `outbound` частей заменяется на out (части
-// меняются на месте). Пустой out — части не трогаются.
+// меняются на месте). Негодный out (PartsOutUsable) — части не трогаются:
+// `@outbound` остаётся висячей целью, и правило снимается целиком.
 func SubstitutePartsOut(parts []map[string]interface{}, out string) {
-	if out == "" {
+	if !PartsOutUsable(out) {
 		return
 	}
 	for _, p := range parts {

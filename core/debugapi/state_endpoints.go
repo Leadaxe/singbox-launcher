@@ -231,6 +231,15 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 						return
 					}
 				}
+				// Части с `@outbound` (контракт 1.1.216): выбор — тег
+				// outbound'а; пусто, reject, drop — отказ, как у L×Box.
+				if state.PartsUseOut(pb.Parts) && !state.PartsOutUsable(pb.Out) {
+					writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+						"error": fmt.Sprintf("rules[%d].vars.outbound: %q is not an outbound tag; the parts with \"outbound\": \"@outbound\" need one (not reject or drop)", i, pb.Out),
+						"field": fmt.Sprintf("rules[%d].vars.outbound", i),
+					})
+					return
+				}
 			}
 		}
 		acc.mu.Lock()

@@ -239,8 +239,8 @@ func checkRuleParts(st *state.State, td *template.TemplateData, r state.Rule) er
 			if out == state.RulePartOutRef {
 				// Направление правила (контракт 1.1.216): выбор — vars.outbound.
 				out = r.PartsOut()
-				if out == "" {
-					return fieldErr("vars.outbound", "body[%d].outbound is %q: choose the rule's outbound in vars.outbound", i, state.RulePartOutRef)
+				if !state.PartsOutUsable(out) {
+					return fieldErr("vars.outbound", "body[%d].outbound is %q: choose the rule's outbound in vars.outbound (an outbound tag, not reject or drop)", i, state.RulePartOutRef)
 				}
 			}
 			if known == nil {

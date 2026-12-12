@@ -214,10 +214,23 @@ func RulePartsUseOut(rs *RuleState) bool {
 	return IsMultiPartRule(rs) && corestate.PartsUseOut(rs.Rule.Rules)
 }
 
+// RulePartsOutChoice — выбранное Направление частей с `@outbound`; негодный
+// выбор (пусто, reject, drop) — пусто: такое правило не выпускается, а строка
+// списка его помечает.
+func RulePartsOutChoice(rs *RuleState) string {
+	if !RulePartsUseOut(rs) {
+		return ""
+	}
+	if out := GetEffectiveOutbound(rs); corestate.PartsOutUsable(out) {
+		return out
+	}
+	return ""
+}
+
 // RulePartsWithOut — копия частей с выбранным Направлением на месте `@outbound`.
 func RulePartsWithOut(rs *RuleState) []map[string]interface{} {
 	parts := cloneRuleParts(rs.Rule.Rules)
-	corestate.SubstitutePartsOut(parts, GetEffectiveOutbound(rs))
+	corestate.SubstitutePartsOut(parts, RulePartsOutChoice(rs))
 	return parts
 }
 

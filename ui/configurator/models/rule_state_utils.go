@@ -32,7 +32,10 @@ func GetEffectiveOutbound(ruleState *RuleState) string {
 func EnsureDefaultOutbound(ruleState *RuleState, availableOutbounds []string) {
 	// Правилу со своим действием выход не нужен: подставленный, он заменил
 	// бы действие маршрутом при сохранении.
-	if state.RuleOwnAction(ruleState.Rule.Rule) != "" || (IsMultiPartRule(ruleState) && !RulePartsUseOut(ruleState)) {
+	// Правилу из частей выбор не подставляется и при `@outbound`: без выбора
+	// оно помечено в списке и не сохраняется окном (как у L×Box), а не
+	// молча берёт первый вариант.
+	if state.RuleOwnAction(ruleState.Rule.Rule) != "" || IsMultiPartRule(ruleState) {
 		return
 	}
 	if ruleState.SelectedOutbound == "" {

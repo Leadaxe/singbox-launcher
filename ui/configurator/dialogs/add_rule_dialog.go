@@ -45,6 +45,7 @@ import (
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	addRulePartsNoteText    = "This rule holds %d core rules: Direction does not apply."
+	addRulePartsOutNeedText = "Choose a Direction for the parts with \"outbound\": \"@outbound\"."
 	addRulePartsOutNoteText = "This rule holds %d core rules: those with \"outbound\": \"@outbound\" go to the Direction."
 	addRulePartsEmptyText   = "Enter at least one rule object."
 	addRulePartNotObjText   = "Element %d is not a JSON object."
@@ -115,6 +116,10 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	outboundSelect := treepick.New(nil, "")
 	outboundSelect.Title = locale.T("Outbound")
 	outboundSelect.SetOptions(targetOptions, targetOptions[0], wizardbusiness.RuleTargetChoices(model))
+	// outboundPicked — Direction выбран явно: открытым правилом с выбором или
+	// рукой в этом окне. Частям с `@outbound` подставляется только явный
+	// выбор, не первый вариант списка.
+	outboundPicked := isEdit && editRule.SelectedOutbound != ""
 	selectedOutbound := func() string {
 		if outboundSelect.Selected() != "" {
 			return outboundSelect.Selected()
@@ -362,7 +367,10 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		}
 	}
 	labelEntry.OnChanged = func(string) { refreshState() }
-	outboundSelect.OnChanged = func(string) { refreshState() }
+	outboundSelect.OnChanged = func(string) {
+		outboundPicked = true
+		refreshState()
+	}
 	rawTabEntry.SetOnChanged(func(string) { refreshState() })
 
 	saveRule := func() {
@@ -390,7 +398,14 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			}
 			out := ""
 			if corestate.PartsUseOut(parts) {
-				out = selectedOutbound()
+				// Без годного выбора не сохраняется (как у L×Box): первый
+				// вариант молча не подставляется, reject/drop целью частей
+				// не бывают.
+				out = outboundSelect.Selected()
+				if !corestate.PartsOutUsable(out) {
+					dialog.ShowError(errors.New(locale.T(addRulePartsOutNeedText)), dialogWindow)
+					return
+				}
 			}
 			applyRuleParts(model, editRule, label, parts, out)
 			presenter.MarkAsChanged()
@@ -479,8 +494,37 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	ownActionNote := widget.NewLabel("")
 	ownActionNote.Wrapping = fyne.TextWrapWord
 	ownActionNote.Importance = widget.LowImportance
+	// partsOutMode — выбор Direction показан для частей с `@outbound`: в нём
+	// нет reject/drop (на месте `@outbound` они дали бы висячую цель).
+	partsOutMode := false
+	partsOutOptions := make([]string, 0, len(targetOptions))
+	for _, o := range targetOptions {
+		if corestate.PartsOutUsable(o) {
+			partsOutOptions = append(partsOutOptions, o)
+		}
+	}
+	setPartsOutMode := func(on bool) {
+		if on == partsOutMode {
+			return
+		}
+		partsOutMode = on
+		cur := outboundSelect.Selected()
+		if on {
+			if !outboundPicked || !corestate.PartsOutUsable(cur) {
+				cur = ""
+			}
+			outboundSelect.SetOptions(partsOutOptions, cur, wizardbusiness.RuleTargetChoices(model))
+			return
+		}
+		if cur == "" {
+			cur = targetOptions[0]
+		}
+		outboundSelect.SetOptions(targetOptions, cur, wizardbusiness.RuleTargetChoices(model))
+	}
 	syncDirection := func() {
-		if parts, isParts, err := rawParts(); isParts && err == nil {
+		parts, isParts, perr := rawParts()
+		setPartsOutMode(isParts && perr == nil && corestate.PartsUseOut(parts))
+		if isParts && perr == nil {
 			// Части с `@outbound` ведут в Направление правила (1.1.216).
 			if corestate.PartsUseOut(parts) {
 				ownActionNote.SetText(locale.Tf(addRulePartsOutNoteText, len(parts)))

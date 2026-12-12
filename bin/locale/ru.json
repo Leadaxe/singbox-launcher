@@ -1789,6 +1789,9 @@
   "This rule holds %d core rules: those with \"outbound\": \"@outbound\" go to the Direction.": {
     "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@outbound\" ведут в выбранное Direction."
   },
+  "Choose a Direction for the parts with \"outbound\": \"@outbound\".": {
+    "value": "Выберите Direction для частей с \"outbound\": \"@outbound\"."
+  },
   "Enter at least one rule object.": {
     "value": "Введите хотя бы один объект правила."
   },

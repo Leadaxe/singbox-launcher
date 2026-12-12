@@ -450,14 +450,22 @@ func buildSingleCustomRuleRow(
 	if mark != "" {
 		labelText += "  ·  " + mark
 	}
+	partsOutMissing := partsUseOut && wizardmodels.RulePartsOutChoice(customRule) == ""
 	if partsUseOut {
 		labelText += "  ·  " + locale.Tf("%d rules", len(customRule.Rule.Rules))
+	}
+	if partsOutMissing {
+		// Как у пресета с потерянной целью (паритет с L×Box): без выбора
+		// правило не выпускается.
+		labelText = "⚠ " + labelText
 	}
 	label := ttwidget.NewLabel(labelText)
 	label.Wrapping = fyne.TextWrapOff
 	label.Truncation = fyne.TextTruncateEllipsis
 	if d := strings.TrimSpace(customRule.Rule.Description); d != "" {
 		label.SetToolTip(d)
+	} else if partsOutMissing {
+		label.SetToolTip(locale.T("Choose a Direction for the parts with \"outbound\": \"@outbound\"."))
 	} else if partsUseOut {
 		label.SetToolTip(wizardmodels.RulePartsSummaryOut(customRule.Rule.Rules, wizardmodels.GetEffectiveOutbound(customRule)))
 	} else if ruleDNSMirrorIsEmpty(customRule) {
@@ -551,7 +559,19 @@ func createOutboundSelectorForCustomRule(
 
 	sel := treepick.NewFit(guiState.Window, "")
 	sel.Title = locale.T("Outbound")
-	sel.SetOptions(availableOutbounds, customRule.SelectedOutbound, wizardbusiness.RuleTargetChoices(model))
+	options, selected := availableOutbounds, customRule.SelectedOutbound
+	// Части с `@outbound` (контракт 1.1.216): только теги outbound'ов, без
+	// reject/drop; негодный выбор показан пустым, а строка помечена ⚠.
+	if wizardmodels.RulePartsUseOut(customRule) {
+		options = make([]string, 0, len(availableOutbounds))
+		for _, o := range availableOutbounds {
+			if corestate.PartsOutUsable(o) {
+				options = append(options, o)
+			}
+		}
+		selected = wizardmodels.RulePartsOutChoice(customRule)
+	}
+	sel.SetOptions(options, selected, wizardbusiness.RuleTargetChoices(model))
 	sel.OnChanged = func(value string) {
 		if guiState.UpdatingOutboundOptions {
 			return

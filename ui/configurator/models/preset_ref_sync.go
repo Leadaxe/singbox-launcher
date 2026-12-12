@@ -264,7 +264,7 @@ func customRuleStateToV6Rule(rs *RuleState) *state.Rule {
 		r.Enabled = rs.Enabled
 		r.Num = copyNum(rs.Num)
 		if RulePartsUseOut(rs) {
-			r.SetPartsOut(GetEffectiveOutbound(rs))
+			r.SetPartsOut(RulePartsOutChoice(rs))
 		}
 		return &r
 	}
