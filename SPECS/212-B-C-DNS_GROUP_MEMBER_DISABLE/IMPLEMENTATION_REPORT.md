@@ -22,8 +22,11 @@ Date: 12.12.2026.
   off, `route.default_domain_resolver` stayed on the dropped group (only
   servers dropped by the fail-closed line were healed). `BuildConfig` now
   keeps the tags of the built `dns` section and heals the route key
-  (`dnsEmittedServers.healRouteResolver`). Not covered: `domain_resolver` of
-  a node pointing at a DNS server that is off — the same class, not asked.
+  (`dnsEmittedServers.healRouteResolver`).
+- The same for `domain_resolver` of a node: reproduced by the full-build test
+  (an outbound and an endpoint pointing at the emptied group kept the
+  reference), healed by the same rule (`healNodeResolvers`,
+  `healNodeResolversInSection`).
 
 ## Checked
 

@@ -66,10 +66,17 @@ func TestBuildShieldEmptiedKeepsNoDanglingRefs(t *testing.T) {
 	for _, m := range []string{"google_udp", "cloudflare_udp", "opendns_udp", "google_doh", "google_dot", "cloudflare_dot", "quad9_doh"} {
 		dns.Servers = append(dns.Servers, corestate.DNSServer{Kind: corestate.DNSServerKindTemplate, Tag: m, Enabled: false})
 	}
+	// Узел и endpoint со своим `domain_resolver` на ту же группу — строкой и
+	// объектом.
+	cache := wizardTemplateCache()
+	cache.Outbounds = append(cache.Outbounds,
+		json.RawMessage(`{"type":"vless","tag":"node-b","server":"example.com","server_port":443,"uuid":"00000000-0000-0000-0000-000000000002","domain_resolver":"dns_shield"}`))
+	cache.Endpoints = append(cache.Endpoints,
+		json.RawMessage(`{"type":"wireguard","tag":"wg-b","address":["10.0.0.2/32"],"private_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","peers":[{"address":"example.org","port":51820,"public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","allowed_ips":["0.0.0.0/0"]}],"domain_resolver":{"server":"dns_shield","strategy":"ipv4_only"}}`))
 	res, err := BuildConfig(BuildContext{
 		Template: td,
 		Vars:     vars,
-		Cache:    wizardTemplateCache(),
+		Cache:    cache,
 		DNS:      DNSConfig{Final: "dns_shield"},
 		Target:   target,
 		Preset: PresetMergeContext{
@@ -90,7 +97,9 @@ func TestBuildShieldEmptiedKeepsNoDanglingRefs(t *testing.T) {
 			Final   string                   `json:"final"`
 			Servers []map[string]interface{} `json:"servers"`
 		} `json:"dns"`
-		Route map[string]interface{} `json:"route"`
+		Route     map[string]interface{}   `json:"route"`
+		Outbounds []map[string]interface{} `json:"outbounds"`
+		Endpoints []map[string]interface{} `json:"endpoints"`
 	}
 	if err := json.Unmarshal(res.ConfigJSON, &cfg); err != nil {
 		t.Fatalf("конфиг не разобрался: %v", err)
@@ -109,5 +118,39 @@ func TestBuildShieldEmptiedKeepsNoDanglingRefs(t *testing.T) {
 	resolver, _ := resolverTarget(cfg.Route["default_domain_resolver"])
 	if resolver == "" || !tags[resolver] {
 		t.Errorf("route.default_domain_resolver %q не в конфиге (серверы: %v)", resolver, tags)
+	}
+	seen := 0
+	for _, list := range [][]map[string]interface{}{cfg.Outbounds, cfg.Endpoints} {
+		for _, node := range list {
+			if node["tag"] != "node-b" && node["tag"] != "wg-b" {
+				continue
+			}
+			seen++
+			r, _ := resolverTarget(node["domain_resolver"])
+			if r == "" || !tags[r] {
+				t.Errorf("узел %v: domain_resolver %q не в конфиге", node["tag"], r)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("фикстура: в конфиге %d из 2 узлов с domain_resolver", seen)
+	}
+}
+
+// Секция шаблона (массив узлов): запись с резолвером на сервер вне конфига
+// лечится, остальные и нетронутая секция — теми же байтами.
+func TestNodeResolversInSectionNotEmitted(t *testing.T) {
+	dns := dnsEmittedServersOf(`{"servers":[{"tag":"local_dns_resolver","type":"local"}]}`)
+	raw := json.RawMessage(`[{"tag":"a","domain_resolver":"dns_shield"},{"tag":"b","domain_resolver":"local_dns_resolver"},{"tag":"c"}]`)
+	var got []map[string]interface{}
+	if err := json.Unmarshal(dns.healNodeResolversInSection(raw, "outbounds"), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0]["domain_resolver"] != "local_dns_resolver" || got[1]["domain_resolver"] != "local_dns_resolver" || got[2]["tag"] != "c" {
+		t.Errorf("секция: %v", got)
+	}
+	clean := json.RawMessage(`[{"tag":"b","domain_resolver":"local_dns_resolver"}]`)
+	if out := dns.healNodeResolversInSection(clean, "outbounds"); string(out) != string(clean) {
+		t.Errorf("нетронутая секция изменилась: %s", out)
 	}
 }

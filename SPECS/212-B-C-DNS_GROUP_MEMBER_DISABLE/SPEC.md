@@ -61,7 +61,9 @@ Established by reading the build and by tests (`TestContractCorpusDNS`,
   write such a group to the config; a Final that pointed at it moves to the
   first server of the list (both logged). Turning the group on again turns all
   its members on (existing behaviour).
-- **Default domain resolver on a server that is not in the config.**
+- **Resolver references to a server that is not in the config.**
+  `domain_resolver` of a node (outbounds and endpoints, generated and of the
+  template) is treated the same way as the route key below.
   `route.default_domain_resolver` pointing at a group the build dropped (or
   at any DNS server absent from the built `dns` section) used to stay as it
   was, and the core refuses such a config. The build now moves it the way it

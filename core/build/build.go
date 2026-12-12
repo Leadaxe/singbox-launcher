@@ -564,12 +564,33 @@ func dnsEmittedServersOf(dnsJSON string) dnsEmittedServers {
 	return out
 }
 
-// healRouteResolver — `route.default_domain_resolver` на DNS-сервер, которого
-// в собранной секции dns нет (SPEC 212): сервер выключен либо это группа, в
-// которой не осталось участников. Ядро на такой ссылке не стартует. Лечится
-// как `dns.final` в repairDanglingDNSRefs: первый сервер списка, серверов
-// нет — ключ снимается. Нетронутая секция — теми же байтами; секция dns не
-// собиралась — ничего не делается.
+// healKey — ключ-резолвер (`default_domain_resolver` у route,
+// `domain_resolver` у узла) на DNS-сервер, которого в собранной секции dns
+// нет (SPEC 212): сервер выключен либо это группа, в которой не осталось
+// участников. Ядро на такой ссылке не стартует. Лечится как `dns.final` в
+// repairDanglingDNSRefs: первый сервер списка, серверов нет — ключ снимается.
+// Возвращает true, если объект изменён; секция dns не собиралась — ничего
+// не делается.
+func (d dnsEmittedServers) healKey(m map[string]interface{}, key, where string) bool {
+	if d.present == nil || m == nil {
+		return false
+	}
+	target, isObject := resolverTarget(m[key])
+	if target == "" || d.present[target] {
+		return false
+	}
+	if d.first != "" {
+		setResolverTarget(m, key, d.first, isObject)
+		debuglog.WarnLog("build: %s: %s %q did not reach the config — replaced with %q", where, key, target, d.first)
+		return true
+	}
+	delete(m, key)
+	debuglog.WarnLog("build: %s: %s %q did not reach the config and there are no DNS servers — key removed", where, key, target)
+	return true
+}
+
+// healRouteResolver — `route.default_domain_resolver` (healKey). Нетронутая
+// секция — теми же байтами.
 func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessage {
 	if d.present == nil || len(raw) == 0 || !strings.Contains(string(raw), "default_domain_resolver") {
 		return raw
@@ -578,18 +599,67 @@ func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessag
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return raw
 	}
-	target, isObject := resolverTarget(m["default_domain_resolver"])
-	if target == "" || d.present[target] {
+	if !d.healKey(m, "default_domain_resolver", "route") {
 		return raw
 	}
-	if d.first != "" {
-		setResolverTarget(m, "default_domain_resolver", d.first, isObject)
-		debuglog.WarnLog("build: route: default_domain_resolver %q did not reach the config — replaced with %q", target, d.first)
-	} else {
-		delete(m, "default_domain_resolver")
-		debuglog.WarnLog("build: route: default_domain_resolver %q did not reach the config and there are no DNS servers — key removed", target)
-	}
 	out, err := json.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// healNodeResolvers — `domain_resolver` узлов (outbounds/endpoints) —
+// healKey по каждой записи. Записи без такой ссылки и нетронутый список
+// возвращаются теми же байтами.
+func (d dnsEmittedServers) healNodeResolvers(entries []json.RawMessage, section string) []json.RawMessage {
+	if d.present == nil {
+		return entries
+	}
+	var out []json.RawMessage
+	for i, raw := range entries {
+		healed := raw
+		if strings.Contains(string(raw), "domain_resolver") {
+			var m map[string]interface{}
+			if json.Unmarshal(raw, &m) == nil {
+				tag, _ := m["tag"].(string)
+				if d.healKey(m, "domain_resolver", section+" "+tag) {
+					if encoded, err := json.Marshal(m); err == nil {
+						healed = encoded
+						if out == nil {
+							// make, а не append к nil: при i == 0 срез обязан
+							// стать не-nil, иначе запись потеряется.
+							out = append(make([]json.RawMessage, 0, len(entries)), entries[:i]...)
+						}
+					}
+				}
+			}
+		}
+		if out != nil {
+			out = append(out, healed)
+		}
+	}
+	if out == nil {
+		return entries
+	}
+	return out
+}
+
+// healNodeResolversInSection — то же для секции шаблона (массив объектов
+// outbounds/endpoints). Нетронутая секция — теми же байтами.
+func (d dnsEmittedServers) healNodeResolversInSection(raw json.RawMessage, section string) json.RawMessage {
+	if d.present == nil || len(raw) == 0 || !strings.Contains(string(raw), "domain_resolver") {
+		return raw
+	}
+	var list []json.RawMessage
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return raw
+	}
+	healed := d.healNodeResolvers(list, section)
+	if len(list) == 0 || &healed[0] == &list[0] {
+		return raw
+	}
+	out, err := json.Marshal(healed)
 	if err != nil {
 		return raw
 	}
@@ -638,6 +708,16 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			cache = &c
 		}
 		raw = ctx.dnsFailClosed.healResolversInSection(raw, "outbounds")
+		// SPEC 212: то же для сервера, которого в секции dns нет вовсе
+		// (выключен, группа опустела).
+		if cache != nil {
+			if healed := ctx.dnsServers.healNodeResolvers(cache.Outbounds, "outbound"); len(healed) > 0 && &healed[0] != &cache.Outbounds[0] {
+				c := *cache
+				c.Outbounds = healed
+				cache = &c
+			}
+		}
+		raw = ctx.dnsServers.healNodeResolversInSection(raw, "outbounds")
 		// Висячие ссылки и кольца уже вычищены sanitizeOutboundGraph
 		// (buildOrderedSections) — по всему графу разом, а не по одной секции.
 		gen := cacheOutboundsAsStrings(cache)
@@ -651,6 +731,14 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			cache = &c
 		}
 		raw = ctx.dnsFailClosed.healResolversInSection(raw, "endpoints")
+		if cache != nil {
+			if healed := ctx.dnsServers.healNodeResolvers(cache.Endpoints, "endpoint"); len(healed) > 0 && &healed[0] != &cache.Endpoints[0] {
+				c := *cache
+				c.Endpoints = healed
+				cache = &c
+			}
+		}
+		raw = ctx.dnsServers.healNodeResolversInSection(raw, "endpoints")
 		genEP := cacheEndpointsAsStrings(cache)
 		return BuildEndpointsSection(raw, genEP, ctx.ForPreview, ctx.Stats)
 	case "dns":
