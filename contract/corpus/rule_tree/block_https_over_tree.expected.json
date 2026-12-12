@@ -16,6 +16,24 @@
           ]
         }
       ],
+      "action": "resolve",
+      "strategy": "ipv4_only"
+    },
+    {
+      "type": "logical",
+      "mode": "or",
+      "rules": [
+        {
+          "domain_suffix": [
+            "example-7.com"
+          ]
+        },
+        {
+          "process_name": [
+            "app.exe"
+          ]
+        }
+      ],
       "outbound": "proxy-out"
     },
     {

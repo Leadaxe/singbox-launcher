@@ -52,7 +52,9 @@ type ruleDNSTab struct {
 	fixedRow      fyne.CanvasObject
 	fixedNote     *widget.Label
 	fixedError    *widget.Label
-	forceIPv4     *widget.Check
+	ipVersion     *widget.Select
+	ipVersionRow  fyne.CanvasObject
+	ipVersionNote *widget.Label
 	blockHTTPS    *widget.Check
 	narrowNote    *widget.Label
 	noEffect      *widget.Label
@@ -90,7 +92,13 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	d.fixedError.Wrapping = fyne.TextWrapWord
 	d.fixedError.Importance = widget.DangerImportance
 	d.fixedError.Hide()
-	d.forceIPv4 = widget.NewCheck(locale.T("Force IPv4 (drop AAAA)"), nil)
+	// IP version of the rule (SPEC 210) — in place of the former
+	// «Force IPv4 (drop AAAA)» checkbox, whose saved state reads as IPv4 only.
+	d.ipVersion = widget.NewSelect(ruleIPVersionTitles(), nil)
+	d.ipVersionRow = container.NewHBox(widget.NewLabel(locale.T("IP version")), d.ipVersion)
+	d.ipVersionNote = widget.NewLabel(locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."))
+	d.ipVersionNote.Wrapping = fyne.TextWrapWord
+	d.ipVersionNote.Importance = widget.LowImportance
 	// Block HTTPS (контракт 1.1.173): HTTPS/SVCB под правило — пустым
 	// ответом, чтобы браузер не взял ECH и SNI остался открытым.
 	d.blockHTTPS = widget.NewCheck(locale.T("Block HTTPS/SVCB records (no ECH)"), nil)
@@ -108,9 +116,9 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	d.hint.Hide()
 
 	d.answer.SetSelected(d.answerDefault)
+	d.ipVersion.SetSelected(ruleIPVersionTitle(corestate.RuleIPStrategy(initial)))
 	if initial != nil {
 		d.server.SetSelected(initial.ServerTag)
-		d.forceIPv4.SetChecked(initial.ForceIPv4)
 		d.blockHTTPS.SetChecked(initial.BlockHTTPS)
 		d.fixed.SetText(strings.Join(initial.FixedIPs, "\n"))
 		switch {
@@ -135,7 +143,7 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	}
 	d.fixed.OnChanged = func(string) { changed() }
 	d.server.OnChanged = func(string) { changed() }
-	d.forceIPv4.OnChanged = func(bool) { changed() }
+	d.ipVersion.OnChanged = func(string) { changed() }
 	d.blockHTTPS.OnChanged = func(bool) { changed() }
 	// Поле адресов растёт по содержимому; колесо над ним двигает вкладку
 	// (WheelThrough окна); прячется и показывается строка целиком, со слоем.
@@ -149,7 +157,8 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 		d.fixedRow,
 		d.fixedNote,
 		d.fixedError,
-		d.forceIPv4,
+		d.ipVersionRow,
+		d.ipVersionNote,
 		d.blockHTTPS,
 		d.noEffect,
 		d.narrowNote,
@@ -194,8 +203,8 @@ func (d *ruleDNSTab) value() *corestate.RuleDNS {
 	v := &corestate.RuleDNS{
 		Enabled:    d.answer.Selected == d.answerServer,
 		ServerTag:  d.server.Selected,
-		ForceIPv4:  d.forceIPv4.Checked,
 		BlockHTTPS: d.blockHTTPS.Checked,
+		Strategy:   ruleIPVersionValue(d.ipVersion.Selected),
 	}
 	if d.answer.Selected == d.answerFixed {
 		v.FixedIPs, _ = d.fixedIPs()
@@ -239,11 +248,11 @@ func (d *ruleDNSTab) update(body map[string]interface{}) {
 		d.fixedRow.Show()
 		d.fixedNote.Show()
 		// Ответ при Fixed IP даёт само правило: глушилке AAAA нечего глушить.
-		d.forceIPv4.Disable()
+		d.ipVersion.Disable()
 	} else {
 		d.fixedRow.Hide()
 		d.fixedNote.Hide()
-		d.forceIPv4.Enable()
+		d.ipVersion.Enable()
 	}
 	if msg := d.answerError(); msg != "" {
 		d.fixedError.SetText(msg)
@@ -282,4 +291,40 @@ func ruleBodyHasDomainKeys(body map[string]interface{}) bool {
 		return true
 	})
 	return found
+}
+
+// ruleIPVersionChoices — values of the IP version list and their titles, in
+// list order; "" is not set.
+var ruleIPVersionChoices = []struct{ value, title string }{
+	{"", "Not set (default)"},
+	{"ipv4_only", "IPv4 only"},
+	{"ipv6_only", "IPv6 only"},
+	{"prefer_ipv4", "Prefer IPv4"},
+	{"prefer_ipv6", "Prefer IPv6"},
+}
+
+func ruleIPVersionTitles() []string {
+	out := make([]string, len(ruleIPVersionChoices))
+	for i, c := range ruleIPVersionChoices {
+		out[i] = locale.T(c.title)
+	}
+	return out
+}
+
+func ruleIPVersionTitle(value string) string {
+	for _, c := range ruleIPVersionChoices {
+		if c.value == value {
+			return locale.T(c.title)
+		}
+	}
+	return locale.T(ruleIPVersionChoices[0].title)
+}
+
+func ruleIPVersionValue(title string) string {
+	for _, c := range ruleIPVersionChoices {
+		if locale.T(c.title) == title {
+			return c.value
+		}
+	}
+	return ""
 }

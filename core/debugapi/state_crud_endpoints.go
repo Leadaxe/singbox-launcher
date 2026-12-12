@@ -374,6 +374,22 @@ type addRuleReq struct {
 	Enabled *bool `json:"enabled"`
 }
 
+// UnmarshalJSON — state.Rule has its own decoder (record field `resolve`),
+// which the embedding would promote over Enabled: decode both explicitly.
+func (q *addRuleReq) UnmarshalJSON(b []byte) error {
+	if err := json.Unmarshal(b, &q.Rule); err != nil {
+		return err
+	}
+	var e struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(b, &e); err != nil {
+		return err
+	}
+	q.Enabled = e.Enabled
+	return nil
+}
+
 func (s *Server) stateRuleAddWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 	if !guardStateSchema(w, acc) {
 		return

@@ -30,3 +30,13 @@
 - Перевод Т5 пишет `dns_strategy` = пустая строка вместо снятия ключа; `resolve_strategy` по-прежнему снимается (дубля у него нет).
 - Мастер дубль не сохраняет: раздел DNS состояния при сохранении собирается заново без `strategy`. Дубль живёт в несохранённом старом состоянии и после импорта бэкапа.
 - Тест идёт путём вкладки DNS: выбор «не задано» при дубле `prefer_ipv6` → сборка без `dns.strategy`; бэкап с «не задано» → восстановление на профиль с `ipv4_only` (и тем же дублем) → «не задано», в конфиге поля нет.
+
+## Версия IP у своего правила (решение владельца 12.12.2026)
+
+- Окно правила, вкладка DNS: галка «Force IPv4 (drop AAAA)» заменена на том же месте списком «IP version»: Not set (default) / IPv4 only / IPv6 only / Prefer IPv4 / Prefer IPv6. Как галка, список недоступен в режиме Fixed IP; от Dedicated server и Block HTTPS не зависит (и раньше не зависел).
+- Хранение: в памяти `RuleDNS.Strategy`; в файле состояния и бэкапе — поле записи `resolve.strategy`, как у L×Box (`RuleResolve`, `strategy` нет — не задано). При `ipv4_only` пишется и `dns.forceIpv4: true` для сборок без `resolve.strategy`. Сохранённый `dns.forceIpv4` без `resolve.strategy` читается как `ipv4_only`. Прочие ключи `resolve` L×Box лаунчер не читает и не пишет (как и раньше).
+- Сборка: перед правилом маршрута — `resolve` с тем же условием (ключи действия сняты) и `strategy`; правила идут парой (снимаются вместе). `ipv4_only` — пустой ответ на запрос IPv6 (`ip_version: 6`, как галка), `ipv6_only` — на запрос IPv4 (`ip_version: 4`), по доменным условиям через то же DNS-зеркало. `prefer_*` — только `resolve`. В DNS-правила `strategy` не пишется.
+- Следствие: у правил с включённой галкой теперь добавляется `resolve` `ipv4_only` перед правилом маршрута (так задано для «IPv4 only»); корпус `rule_tree` (два случая с галкой) дополнен этим правилом.
+- Контракт 1.1.219: BACKUP.md §2 (строка `resolve`), backup.schema.json (`rule.resolve.strategy`), README, TASKS_LXBOX.md §214.
+- Debug API: `POST /state/rules` встраивал `state.Rule`; у записи теперь свой разбор JSON, который перекрыл бы поле `enabled` запроса — разбор запроса сделан явным.
+- Тест `TestIPVersionNotForcedByDefault/rule_ip_version`: ipv6_only / ipv4_only / prefer_ipv6 / не задано, сохранённая галка, запись `resolve.strategy` + `dns.forceIpv4`, бэкап туда и обратно.

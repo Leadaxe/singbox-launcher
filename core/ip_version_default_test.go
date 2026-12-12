@@ -304,6 +304,97 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 	})
 
 	// ── Т6. Backup: "not set" goes there and back; an old ipv4_only stays explicit.
+	// ── Т4. IP version of a rule of the user's own (rule window, DNS tab).
+	ytRule := func(dns *state.RuleDNS) state.Rule {
+		num := 2000
+		return state.Rule{Kind: state.RuleKindInline, Name: "yt", Enabled: true, Num: &num,
+			Body: json.RawMessage(`{"domain_suffix":["youtube.com"],"outbound":"proxy-out"}`), DNS: dns}
+	}
+	ytRoute := func(cfg map[string]interface{}) (out []map[string]interface{}) {
+		for _, r := range sectionRules(cfg, "route") {
+			if d, _ := r["domain_suffix"].([]interface{}); len(d) == 1 && d[0] == "youtube.com" {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	ytDNS := func(cfg map[string]interface{}) (out []map[string]interface{}) {
+		for _, r := range sectionRules(cfg, "dns") {
+			if d, _ := r["domain_suffix"].([]interface{}); len(d) == 1 && d[0] == "youtube.com" {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	t.Run("rule_ip_version", func(t *testing.T) {
+		for _, tc := range []struct {
+			strategy string
+			dnsVer   interface{} // ip_version of the empty answer; nil — none
+		}{
+			{"ipv6_only", float64(4)},
+			{"ipv4_only", float64(6)},
+			{"prefer_ipv6", nil},
+			{"", nil},
+		} {
+			cfg, _, loaded := buildFrom(t, saved(t, profile(nil, ytRule(&state.RuleDNS{Strategy: tc.strategy}))))
+			route := ytRoute(cfg)
+			if tc.strategy == "" {
+				if len(route) != 1 || route[0]["action"] == "resolve" {
+					t.Errorf("not set: route = %v, want only the rule", route)
+				}
+			} else {
+				want := map[string]interface{}{"domain_suffix": []interface{}{"youtube.com"}, "action": "resolve", "strategy": tc.strategy}
+				if len(route) != 2 || !reflect.DeepEqual(route[0], want) || route[1]["outbound"] != "proxy-out" {
+					t.Errorf("%s: route = %v, want resolve then the rule", tc.strategy, route)
+				}
+			}
+			dns := ytDNS(cfg)
+			if tc.dnsVer == nil {
+				if len(dns) != 0 {
+					t.Errorf("%q: DNS rules = %v, want none", tc.strategy, dns)
+				}
+			} else if len(dns) != 1 || dns[0]["ip_version"] != tc.dnsVer || dns[0]["action"] != "predefined" || dns[0]["rcode"] != "NOERROR" {
+				t.Errorf("%s: DNS rules = %v, want an empty answer to ip_version %v", tc.strategy, dns, tc.dnsVer)
+			}
+			if _, ok := dnsRuleStrategy(dns); ok {
+				t.Errorf("%s: strategy in a DNS rule", tc.strategy)
+			}
+			if got := state.RuleIPStrategy(ruleNamed(loaded, "yt").DNS); got != tc.strategy {
+				t.Errorf("state round trip: strategy = %q, want %q", got, tc.strategy)
+			}
+			if tc.strategy == "ipv6_only" || tc.strategy == "prefer_ipv6" {
+				dump(t, "yt_"+tc.strategy+".json", ytFragment(route, dns))
+			}
+		}
+		// The former checkbox reads as IPv4 only.
+		cfg, _, _ := buildFrom(t, saved(t, profile(nil, ytRule(&state.RuleDNS{ForceIPv4: true}))))
+		if r := ytRoute(cfg); len(r) != 2 || r[0]["strategy"] != "ipv4_only" {
+			t.Errorf("saved Force IPv4: route = %v, want resolve ipv4_only first", r)
+		}
+		// On disk and in a backup: resolve.strategy (L×Box form); ipv4_only keeps dns.forceIpv4.
+		raw, _ := json.Marshal(ytRule(&state.RuleDNS{Strategy: "ipv4_only"}))
+		if !strings.Contains(string(raw), `"resolve":{"strategy":"ipv4_only"}`) || !strings.Contains(string(raw), `"forceIpv4":true`) {
+			t.Errorf("record = %s, want resolve.strategy and dns.forceIpv4", raw)
+		}
+		src := profile(nil, ytRule(&state.RuleDNS{Strategy: "prefer_ipv6"}))
+		file, _, err := backup.Export10(src, backup.ExportOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fb, _ := json.Marshal(file)
+		var back backup.Backup10
+		if err := json.Unmarshal(fb, &back); err != nil {
+			t.Fatal(err)
+		}
+		dst := profile(nil)
+		if _, err := backup.Import10(dst, &back, backup.ImportOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := state.RuleIPStrategy(ruleNamed(dst, "yt").DNS); got != "prefer_ipv6" {
+			t.Errorf("backup round trip: strategy = %q, want prefer_ipv6", got)
+		}
+	})
+
 	// dnsTab — the DNS tab picking value for Strategy: the same write the
 	// wizard does before a save (SyncDNSModelToSettingsVars).
 	dnsTab := func(s *state.State, value string) {
@@ -470,4 +561,27 @@ func tunAddresses(t *testing.T, cfg map[string]interface{}) []string {
 	}
 	t.Fatalf("tun inbound not found")
 	return nil
+}
+
+func ruleNamed(s *state.State, name string) state.Rule {
+	for _, r := range s.Rules {
+		if r.Name == name {
+			return r
+		}
+	}
+	return state.Rule{}
+}
+
+func dnsRuleStrategy(rules []map[string]interface{}) (interface{}, bool) {
+	for _, r := range rules {
+		if v, ok := r["strategy"]; ok {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+func ytFragment(route, dns []map[string]interface{}) []byte {
+	b, _ := json.MarshalIndent(map[string]interface{}{"route.rules": route, "dns.rules": dns}, "", "  ")
+	return b
 }

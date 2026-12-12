@@ -385,7 +385,8 @@ func ruleDNSOptionOn(d *corestate.RuleDNS) bool {
 	if d == nil {
 		return false
 	}
-	return (d.Enabled && d.ServerTag != "") || d.ForceIPv4 || d.BlockHTTPS || d.FixedActive()
+	s := corestate.RuleIPStrategy(d)
+	return (d.Enabled && d.ServerTag != "") || s == "ipv4_only" || s == "ipv6_only" || d.BlockHTTPS || d.FixedActive()
 }
 
 // ruleSetTags — теги значения rule_set (строка или список).

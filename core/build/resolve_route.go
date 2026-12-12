@@ -423,7 +423,43 @@ func resolveUserRouteRule(
 	} else {
 		r.InlineID = corestate.StableRuleID(rule)
 	}
+	// IP version of the rule (SPEC 210): a resolve rule with the same
+	// condition goes right before it; both are emitted and dropped together.
+	if strategy := corestate.RuleIPStrategy(rule.DNS); strategy != "" && !rule.DNS.FixedActive() {
+		res := r
+		res.Body = ruleResolveBody(e.Body, strategy)
+		res.DNS = nil
+		res.Mirror = nil
+		res.MirrorDomains = false
+		res.group = owner
+		r.group = owner
+		out.Rules = append(out.Rules, res)
+	}
 	out.Rules = append(out.Rules, r)
+}
+
+// ruleRouteActionKeys — keys of a route rule that are its action, not its
+// condition (sing-box route rule actions).
+var ruleRouteActionKeys = []string{
+	"action", "outbound", "override_address", "override_port", "network_strategy",
+	"network_type", "fallback_network_type", "fallback_delay", "udp_disable_domain_unmapping",
+	"udp_connect", "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay",
+	"tls_record_fragment", "method", "no_drop", "sniffer", "timeout", "server",
+	"strategy", "disable_cache", "rewrite_ttl", "client_subnet",
+}
+
+// ruleResolveBody — the rule's condition with action resolve and strategy.
+func ruleResolveBody(body map[string]interface{}, strategy string) map[string]interface{} {
+	out := make(map[string]interface{}, len(body)+2)
+	for k, v := range body {
+		out[k] = v
+	}
+	for _, k := range ruleRouteActionKeys {
+		delete(out, k)
+	}
+	out["action"] = "resolve"
+	out["strategy"] = strategy
+	return out
 }
 
 // resolvePartsRouteRule — правило из нескольких частей (контракт 1.1.215,

@@ -1210,7 +1210,14 @@
         "resolve": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Поддержка: LxBox. Объявленное поле их формы; лаунчер игнорирует молча и не пишет."
+          "properties": {
+            "strategy": {
+              "type": "string",
+              "enum": ["prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"],
+              "description": "Поддержка: обе (контракт 1.1.219). Версия IP правила: resolve с этим strategy перед правилом маршрута; ipv4_only / ipv6_only — ещё пустой ответ на DNS-запрос другой версии. Нет ключа — не задано. Норма — BACKUP.md §2, таблица rules[]."
+            }
+          },
+          "description": "inline | srs. Ключ strategy — обе стороны (контракт 1.1.219); прочие ключи — поля LxBox, лаунчер их не читает и не пишет."
         },
         "update_interval_hours": {
           "type": "integer",

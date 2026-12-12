@@ -11185,3 +11185,28 @@ not a JSON object.`, `Element N: "refs" works only in a single-rule body.`);
 `dns_strategy`, `resolve_strategy` и снятие каскада галки; пустое значение
 стратегий в форме и бэкапе; `force_ipv4` у `ru-inside` с DNS-правилом, как у
 `ru-direct`; перевод значений у действующих пользователей.
+
+## 214. Контракт 1.1.219 — версия IP у своего правила (12.12.2026)
+
+**Что.** Решение владельца 12.12.2026: у своего правила — выбор версии IP на
+вкладке DNS окна правила. Поле записи — `resolve.strategy`, имя и значения
+L×Box (`prefer_ipv4` / `prefer_ipv6` / `ipv4_only` / `ipv6_only`; нет ключа —
+не задано). Норма — `docs/BACKUP.md` §2, таблица `rules[]`.
+
+**Сборка (обе стороны).** Перед правилом маршрута — `resolve` с тем же
+условием и этим `strategy`. При `ipv4_only` / `ipv6_only` ещё DNS-правило по
+доменным условиям правила: `ip_version` 6 / 4, `predefined`, `NOERROR`.
+`strategy` в DNS-правилах не пишется (устарело в ядре 1.14, с FakeIP — отказ
+старта).
+
+**Лаунчер.** Галка «Force IPv4 (drop AAAA)» заменена списком «IP version»:
+Not set (default) / IPv4 only / IPv6 only / Prefer IPv4 / Prefer IPv6.
+Сохранённый `dns.forceIpv4` без `resolve.strategy` читается как `ipv4_only`;
+при `ipv4_only` лаунчер пишет и `dns.forceIpv4: true`. Прочие ключи `resolve`
+(`only`, `server`, …) лаунчер не читает и не пишет.
+
+**Работа LxBox.** Сверить: `resolve.strategy` без `only` у правила с выходом —
+режим route + resolve; при `ipv6_only` добавить пустой ответ на запрос IPv4
+(`ip_version: 4`), как `forceIpv4` делает для IPv6; при `ipv4_only` в файле
+стоит и `dns.forceIpv4: true` — не задваивать глушилку.
+

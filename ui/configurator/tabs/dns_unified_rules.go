@@ -136,8 +136,11 @@ func ruleDNSMirrorText(cr *wizardmodels.RuleState) string {
 	if cr.DNS.Enabled && cr.DNS.ServerTag != "" {
 		parts = append(parts, fmt.Sprintf(locale.T("DNS: %s"), cr.DNS.ServerTag))
 	}
-	if cr.DNS.ForceIPv4 {
+	switch corestate.RuleIPStrategy(cr.DNS) {
+	case "ipv4_only":
 		parts = append(parts, locale.T("IPv4 only"))
+	case "ipv6_only":
+		parts = append(parts, locale.T("IPv6 only"))
 	}
 	return strings.Join(parts, " · ")
 }
