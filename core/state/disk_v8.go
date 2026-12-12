@@ -160,12 +160,6 @@ func parseV8(data []byte) (*State, error) {
 		debuglog.InfoLog("state: %d rule_set references moved to the rule-name tags", n)
 	}
 
-	// Стратегия resolve, выбранная руками в Settings, — в пресет
-	// traffic-processing (контракт 1.1.217); файл перепишет ближайшее сохранение.
-	if MigrateResolveStrategyToPreset(s) {
-		debuglog.InfoLog("state: route resolve strategy moved into the Traffic Processing preset")
-	}
-
 	// Legacy CustomRules view — как в v6/v7-парсе: UI-код до Phase 6 читает его.
 	s.CustomRules = legacyCustomRulesFromV6(s.Rules)
 

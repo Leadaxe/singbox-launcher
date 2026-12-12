@@ -557,10 +557,6 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, known)...)
 	importWarp(s, dec.Warp)
 
-	// Файл писателя до 1.1.217 держит ручную стратегию resolve в корне —
-	// она переезжает в пресет traffic-processing, как при чтении состояния.
-	state.MigrateResolveStrategyToPreset(s)
-
 	return res, nil
 }
 

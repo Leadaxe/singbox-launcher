@@ -11161,23 +11161,3 @@ not a JSON object.`, `Element N: "refs" works only in a single-rule body.`);
 `inline` с телом-массивом; редактор — выбор Direction у правила с `@outbound`;
 сборка — подстановка до проверки целей; переименование Направления; подпись
 строки списка (`route → <выбранное>` вместо `route → @outbound`).
-
-## 213. Контракт 1.1.217 — стратегия resolve в пресете `traffic-processing` (12.12.2026)
-
-**Что.** Решение владельца 12.12.2026 (D-161): стратегия правила `resolve`
-пресета `traffic-processing` задаётся в самом пресете, у неё есть вариант
-«не задавать». Норма — `docs/TEMPLATE_LANG.md` §6.14.
-
-**Норма коротко.**
-1. Переменная пресета `strategy`: `auto` (по умолчанию, берёт корневую
-   `resolve_strategy`, её ведёт `ipv6_enabled`), `none` (у правила нет поля
-   `strategy`), `prefer_ipv4` | `prefer_ipv6` | `ipv4_only` | `ipv6_only`.
-2. Корневая `resolve_strategy` из формы настроек убрана, хранится и
-   переносится, как прежде.
-3. Перенос: корневая, отличная от значения галки, уходит в `vars.strategy`
-   записи пресета, корневая встаёт в значение галки (при чтении состояния и
-   импорте бэкапа). Конфиг тот же.
-
-**Лаунчер.** Шаблон `bin/wizard_template.json`, перенос
-`core/state/resolve_strategy.go` (`MigrateResolveStrategyToPreset`), тест
-`TestResolveStrategyInPreset`.
