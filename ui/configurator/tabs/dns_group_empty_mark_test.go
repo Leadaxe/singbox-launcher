@@ -1,27 +1,62 @@
 package tabs
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
 
-// SPEC 212: пометка включённой группы без включённых участников и место
-// состава в строке — после меток.
-func TestDNSGroupHasNoEnabledMembers(t *testing.T) {
-	group := map[string]interface{}{"type": "group", "servers": []interface{}{"a", "b"}}
-	cases := []struct {
-		name    string
-		obj     map[string]interface{}
-		enabled map[string]bool
-		want    bool
-	}{
-		{"все выключены", group, map[string]bool{"a": false, "b": false}, true},
-		{"участников нет в списке", group, map[string]bool{}, true},
-		{"один включён", group, map[string]bool{"a": false, "b": true}, false},
-		{"не группа", map[string]interface{}{"type": "udp"}, nil, false},
-		{"группа без состава", map[string]interface{}{"type": "group"}, nil, false},
-	}
-	for _, c := range cases {
-		if got := dnsGroupHasNoEnabledMembers(c.obj, c.enabled); got != c.want {
-			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+	corestate "singbox-launcher/core/state"
+	wizardmodels "singbox-launcher/ui/configurator/models"
+)
+
+// SPEC 212: ⚠ стоит ровно у той группы, которую сборка не выпустит, а
+// зачёркнут ровно тот участник, который в конфиг не попадёт.
+func TestDNSConfigServerTags(t *testing.T) {
+	model := func(servers ...string) *wizardmodels.WizardModel {
+		m := &wizardmodels.WizardModel{}
+		for _, s := range servers {
+			m.DNSServers = append(m.DNSServers, json.RawMessage(s))
 		}
+		return m
+	}
+	const group = `{"tag":"g","type":"group","enabled":true,"servers":["a","b"]}`
+
+	// Все участники выключены — группа снимается.
+	live, emptied := dnsConfigServerTags(model(group,
+		`{"tag":"a","type":"udp","enabled":false}`, `{"tag":"b","type":"udp","enabled":false}`))
+	if !emptied["g"] || live["g"] || live["a"] {
+		t.Errorf("все выключены: live=%v emptied=%v", live, emptied)
+	}
+
+	// Один включён — группа остаётся, выключенный не «живой».
+	live, emptied = dnsConfigServerTags(model(group,
+		`{"tag":"a","type":"udp","enabled":false}`, `{"tag":"b","type":"udp","enabled":true}`))
+	if emptied["g"] || !live["g"] || live["a"] || !live["b"] {
+		t.Errorf("один включён: live=%v emptied=%v", live, emptied)
+	}
+
+	// Выключенный участник нужен DNS-опции правила маршрута: сборка его
+	// выпускает, значит группа не пуста и пометки нет.
+	m := model(group, `{"tag":"a","type":"udp","enabled":false}`, `{"tag":"b","type":"udp","enabled":false}`)
+	rule := &wizardmodels.RuleState{Enabled: true, DNS: &corestate.RuleDNS{Enabled: true, ServerTag: "a"}}
+	rule.Rule.Label = "My rule"
+	rule.Rule.Rule = map[string]interface{}{"domain_suffix": []interface{}{"example.com"}, "outbound": "direct-out"}
+	m.CustomRules = []*wizardmodels.RuleState{rule}
+	if len(ruleDNSServerUsers(m, "a")) == 0 {
+		t.Fatal("фикстура: правило не даёт DNS-зеркала на сервер a")
+	}
+	live, emptied = dnsConfigServerTags(m)
+	if emptied["g"] || !live["a"] || live["b"] {
+		t.Errorf("участник нужен правилу: live=%v emptied=%v", live, emptied)
+	}
+
+	// Выключенная группа пометку не получает; вложенная опустевшая группа
+	// опустошает и внешнюю.
+	live, emptied = dnsConfigServerTags(model(
+		`{"tag":"off","type":"group","enabled":false,"servers":["a"]}`,
+		`{"tag":"outer","type":"group","enabled":true,"servers":["g"]}`, group,
+		`{"tag":"a","type":"udp","enabled":false}`, `{"tag":"b","type":"udp","enabled":false}`))
+	if emptied["off"] || !emptied["g"] || !emptied["outer"] {
+		t.Errorf("вложенные: live=%v emptied=%v", live, emptied)
 	}
 }
 

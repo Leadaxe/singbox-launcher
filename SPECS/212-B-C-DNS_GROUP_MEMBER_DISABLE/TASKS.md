@@ -7,4 +7,5 @@
 - [x] T5 `go build ./...`, touched tests by name
 - [x] T6 CI on `develop` — run 48981994733, success (ubuntu, macOS, Windows)
 - [x] T7 ⚠ mark and tooltip on an enabled group with no enabled members; marks before the member list; RU string; test
-- [ ] T8 CI on `develop` for T7
+- [x] T8 the mark follows the build's own check (`build.EmptiedDNSGroups`), not the checks of the rows; strike-through of members uses the same calculation
+- [ ] T9 CI on `develop` for T7–T8

@@ -49,7 +49,15 @@ Established by reading the build and by tests (`TestContractCorpusDNS`,
   entry from being removed (`backup_dns_entry_kept`, `used_by: group:<tag>`).
 - **Enabled group with no enabled members** (owner, 12.12.2026: «да пометку
   сделать»). The group's row gets the mark ⚠ and the tooltip line «No enabled
-  servers in this group: it is not written to the config.» The build does not
+  servers in this group: it is not written to the config.» The mark is shown
+  exactly when the build drops the group, by the build's own check
+  (`build.EmptiedDNSGroups`, the pass of `pruneDNSGroupMembers`): a server
+  reaches the config when its check is on, when the template requires it, or
+  when the DNS option of a routing rule needs it (📎); servers of an enabled
+  preset — by their own check and the preset's condition; a group whose
+  members are all absent is dropped, nested groups included. A group that is
+  off gets no mark. Members that do not reach the config are struck through
+  by the same calculation. The build does not
   write such a group to the config; a Final that pointed at it moves to the
   first server of the list (both logged). Turning the group on again turns all
   its members on (existing behaviour).

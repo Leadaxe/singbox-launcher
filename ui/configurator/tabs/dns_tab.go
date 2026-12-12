@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	"singbox-launcher/core/build"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
@@ -115,15 +116,14 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 		bundledRows := renderPresetBundledDNSRows(m, dialogParent(), func() {
 			presenter.MarkAsChanged()
 		})
-		// Карта включённости инвариантна в пределах одной пересборки —
-		// считается ДО цикла: внутри него она заново анмаршалила бы весь
-		// список серверов на КАЖДУЮ строку (O(n²) на десятках строк).
-		// Значения переменных — свои у каждого сервера (SPEC 129): их
-		// объявления и выбор живут в записи, и считаются по тегу строки.
-		enabledByTag := dnsEnabledByTag(m.DNSServers)
-		// Удерживающие ссылки (SPEC 173) — тоже одним расчётом на пересборку:
+		// Расчёты, инвариантные в пределах одной пересборки, — ДО цикла: внутри
+		// него они шли бы заново на КАЖДУЮ строку (O(n²) на десятках строк).
+		// Удерживающие ссылки (SPEC 173):
 		// шаблонный сервер, который что-то держит, удалить нельзя.
 		holders := presenter.DNSServerHolders()
+		// Что из списка попадёт в конфиг и какие группы сборка снимет пустыми
+		// (SPEC 212) — тоже одним расчётом: зачёркивание участников и ⚠.
+		liveTags, emptiedGroups := dnsConfigServerTags(m)
 
 		for i := range m.DNSServers {
 			func(idx int) {
@@ -143,7 +143,7 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 				// зачёркнуты — на сборке они из состава выпадут.
 				// Состав дописывается ПОСЛЕ меток (ниже): он длинный и
 				// обрезается по ширине окна, метки в его хвосте не видны.
-				members := dnsGroupMembersSummary(obj, enabledByTag)
+				members := dnsGroupMembersSummary(obj, liveTags)
 				tag := ""
 				if obj != nil {
 					tag = dnsJSONStringField(obj, "tag")
@@ -183,9 +183,9 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 					desc += note
 				}
 
-				// ⚠ — включённая группа без единого включённого участника
-				// (SPEC 212): сборка такую группу не выпускает.
-				if wizardbusiness.DNSServerWizardEnabledRaw(raw) && dnsGroupHasNoEnabledMembers(obj, enabledByTag) {
+				// ⚠ — группа, которую сборка не выпустит: в её составе не
+				// осталось ни одного сервера, попадающего в конфиг (SPEC 212).
+				if emptiedGroups[tag] {
 					sum += "  ⚠"
 					if desc != "" {
 						desc += "\n"
@@ -660,8 +660,8 @@ func dnsServerSummaryFromObj(obj map[string]interface{}, vars map[string]string)
 	return sum
 }
 
-// dnsGroupMembersSummary — состав группы строкой, где ВЫКЛЮЧЕННЫЕ участники
-// зачёркнуты.
+// dnsGroupMembersSummary — состав группы строкой, где участники, которые в
+// конфиг не попадут (liveTags — dnsConfigServerTags), зачёркнуты.
 //
 // Без этого включённая группа выглядит рабочей, а на сборке ужимается до
 // тех, кто реально попал в конфиг (pruneDNSGroupMembers): «Shield DNS
@@ -671,26 +671,53 @@ func dnsServerSummaryFromObj(obj map[string]interface{}, vars map[string]string)
 // U+0336 (combining long stroke overlay) — зачёркивание символами, а не
 // стилем: строка списка рисуется одним Label, отдельного стиля на кусок
 // текста у него нет.
-// dnsGroupHasNoEnabledMembers — группа с составом, в котором нет ни одного
-// включённого сервера списка: на сборке она опустеет и в конфиг не попадёт
-// (pruneDNSGroupMembers). Тот же признак включённости, что у зачёркивания.
-func dnsGroupHasNoEnabledMembers(obj map[string]interface{}, enabledByTag map[string]bool) bool {
-	if obj == nil || obj["type"] != "group" {
-		return false
+// dnsConfigServerTags — какие серверы списка попадут в конфиг (live) и какие
+// группы сборка снимет пустыми (emptied) — SPEC 212. Сервер попадает в
+// конфиг по правилу сборки (MergePresetsIntoDNS): включён, обязателен
+// шаблону (`required`) или нужен DNS-опции правила маршрута (📎); серверы
+// включённых пресетов — по их галке и условию пресета. Опустевшие группы
+// считает сама сборка (build.EmptiedDNSGroups), вложенные тоже; они из live
+// вычтены.
+func dnsConfigServerTags(m *wizardmodels.WizardModel) (live, emptied map[string]bool) {
+	live = map[string]bool{}
+	if m == nil {
+		return live, map[string]bool{}
 	}
-	members, _ := obj["servers"].([]interface{})
-	named := false
-	for _, m := range members {
-		tag, _ := m.(string)
-		if tag == "" {
+	var emitted []map[string]interface{}
+	add := func(body map[string]interface{}, tag string) {
+		if tag == "" || live[tag] {
+			return
+		}
+		live[tag] = true
+		emitted = append(emitted, map[string]interface{}{"tag": tag, "type": body["type"], "servers": body["servers"]})
+	}
+	for _, raw := range m.DNSServers {
+		var obj map[string]interface{}
+		if json.Unmarshal(raw, &obj) != nil {
 			continue
 		}
-		if enabledByTag[tag] {
-			return false
+		tag := dnsJSONStringField(obj, "tag")
+		if wizardbusiness.DNSServerWizardEnabledRaw(raw) || wizardbusiness.DNSTagLocked(m, tag) || len(ruleDNSServerUsers(m, tag)) > 0 {
+			add(obj, tag)
 		}
-		named = true
 	}
-	return named
+	if m.TemplateData != nil {
+		td := *m.TemplateData
+		td.PresetNodes = wizardbusiness.PresetNodesForView(m)
+		for _, srv := range build.ResolveDNS(buildShadowStateForResolve(m), &td, gatherTemplateVars(m), m.Target).Servers {
+			if srv.Source != build.DNSSourcePreset || !srv.Active {
+				continue
+			}
+			if srv.Enabled || len(ruleDNSServerUsers(m, srv.Tag)) > 0 {
+				add(srv.Body, srv.Tag)
+			}
+		}
+	}
+	emptied = build.EmptiedDNSGroups(emitted)
+	for tag := range emptied {
+		delete(live, tag)
+	}
+	return live, emptied
 }
 
 // dnsGroupMembersAfterMarks — состав группы в виде, который дописывается к
@@ -708,7 +735,7 @@ func dnsGroupMembersAfterMarks(members, line string) string {
 	return members
 }
 
-func dnsGroupMembersSummary(obj map[string]interface{}, enabledByTag map[string]bool) string {
+func dnsGroupMembersSummary(obj map[string]interface{}, liveTags map[string]bool) string {
 	if obj == nil || obj["type"] != "group" {
 		return ""
 	}
@@ -722,7 +749,7 @@ func dnsGroupMembersSummary(obj map[string]interface{}, enabledByTag map[string]
 		if tag == "" {
 			continue
 		}
-		if enabledByTag[tag] {
+		if liveTags[tag] {
 			parts = append(parts, tag)
 			continue
 		}

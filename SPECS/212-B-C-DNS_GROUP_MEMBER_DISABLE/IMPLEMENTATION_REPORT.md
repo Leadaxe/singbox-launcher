@@ -10,10 +10,13 @@ Date: 12.12.2026.
 - Tests: `TestDNSServerDisableHoldersSkipGroupMembership`,
   `TestDNSShieldSkipsDisabledMembers`; `TestContractCorpusDNS` passes.
 
-- Follow-up the same day (owner's word): ⚠ on an enabled group with no enabled
-  members (`dnsGroupHasNoEnabledMembers`, the same "enabled" map as the
-  strike-through of members), marks moved before the member list
-  (`dnsGroupMembersAfterMarks`). One new UI string, translated.
+- Follow-up the same day (owner's word): ⚠ on a group the build will drop and
+  marks before the member list (`dnsGroupMembersAfterMarks`). The condition is
+  the build's own: `dnsConfigServerTags` lists the servers that reach the
+  config and asks `build.EmptiedDNSGroups` (the pass of `pruneDNSGroupMembers`
+  without logging). The first version counted row checks only and marked a
+  group whose disabled member was still emitted for a rule's DNS option —
+  a false text, fixed. One new UI string, translated.
 
 ## Checked
 
