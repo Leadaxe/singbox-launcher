@@ -52,6 +52,7 @@ const (
 	ruleSkipDetour         = "download_detour unavailable"
 	ruleSkipRefsOnGroup    = "rule set refs on a rule group (refs belong to a simple rule)"
 	ruleSkipDanglingPrefix = "rule_set not in the config: "
+	ruleSkipRefsInPart     = "rule set refs in a part of a several-rule body (refs work only in a single-rule body)"
 )
 
 // ruleTreeKeys — списки реестра, по которым идёт обход.

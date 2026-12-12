@@ -270,6 +270,11 @@ type DanglingRuleOptions struct {
 	// Names — имена правил по позиции в route.rules[]; пустое или короче
 	// списка — правило без имени.
 	Names []string
+	// Groups — по той же позиции: номер группы у части правила из
+	// нескольких частей (контракт 1.1.215), иначе 0. Висячая цель любой части
+	// снимает всю группу одной записью RuleTargetMissing; на Final части не
+	// уводятся (остаток без одной части меняет смысл правила).
+	Groups []int
 	// DroppedGroups — группы, которые конфиг собирался выпустить, но сборка
 	// не написала (опустели, кольцо, висячий detour). Правило на такую
 	// группу уводится на Final, как в L×Box (правило на группу, которая не
@@ -313,8 +318,41 @@ func CleanDanglingOutboundsInRouteRules(routeRaw json.RawMessage, finalTags map[
 
 	var warnings []string
 	var dropped []RuleTargetMissing
+	// Группы правил из нескольких частей с висячей целью хоть в одной части:
+	// группа → первая висячая цель.
+	badGroup := map[int]string{}
+	for i, item := range rulesRaw {
+		g := groupAt(opts.Groups, i)
+		if g == 0 {
+			continue
+		}
+		if m, ok := item.(map[string]interface{}); ok {
+			if target, dangling := danglingRuleTarget(m, finalTags); dangling {
+				if _, seen := badGroup[g]; !seen {
+					badGroup[g] = target
+				}
+			}
+		}
+	}
+	reported := map[int]bool{}
 	kept := make([]interface{}, 0, len(rulesRaw))
 	for i, item := range rulesRaw {
+		if g := groupAt(opts.Groups, i); g != 0 {
+			if target, bad := badGroup[g]; bad {
+				if !reported[g] {
+					reported[g] = true
+					name := ""
+					if i < len(opts.Names) {
+						name = opts.Names[i]
+					}
+					name = routeRuleLabel(name, i)
+					dropped = append(dropped, RuleTargetMissing{Rule: name, Target: target})
+					warnings = append(warnings, fmt.Sprintf(
+						"route.rules: %s: target %q does not exist → rule dropped with all its parts (rule_target_missing)", name, target))
+				}
+				continue
+			}
+		}
 		m, ok := item.(map[string]interface{})
 		if !ok {
 			// Не-объект rule — пропускаем как есть (defensive).

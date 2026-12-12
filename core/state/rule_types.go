@@ -478,7 +478,9 @@ func isTargetKey(key string, body map[string]interface{}) bool {
 }
 
 // DecodeBody — единственный читатель тела: возвращает ВИД записи, собранный
-// из полей записи и body. Один из {*PresetBody, *InlineBody, *SrsBody}.
+// из полей записи и body. Один из {*PresetBody, *InlineBody, *SrsBody,
+// *PartsBody}; *PartsBody — inline с телом-массивом (правило из нескольких
+// частей, контракт 1.1.215, rule_parts.go).
 //
 // Валидация по kind:
 //
@@ -509,6 +511,13 @@ func (r *Rule) DecodeBody() (interface{}, error) {
 		}
 		if r.Name == "" {
 			return nil, fmt.Errorf("rule kind=inline requires name")
+		}
+		if RuleBodyIsArray(r.Body) {
+			parts, ok := r.RuleParts()
+			if !ok || len(parts) == 0 {
+				return nil, fmt.Errorf("decode inline body: rule parts must be a non-empty array of JSON objects")
+			}
+			return &PartsBody{Name: r.Name, Parts: parts}, nil
 		}
 		body, err := decodeRuleBodyMap(r.Body)
 		if err != nil {
@@ -558,10 +567,18 @@ func (r *Rule) BodyMap() (map[string]interface{}, error) {
 	return decodeRuleBodyMap(r.Body)
 }
 
+// errRuleBodyParts — тело записи — массив частей, картой его не прочитать.
+var errRuleBodyParts = fmt.Errorf("rule body holds several core rules")
+
 // decodeRuleBodyMap — тело правила картой; пустое тело — пустая карта.
+// Тело-массив (правило из частей) картой не читается — ошибка: читатель,
+// которому нужны части, спрашивает RuleParts.
 func decodeRuleBodyMap(raw json.RawMessage) (map[string]interface{}, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return map[string]interface{}{}, nil
+	}
+	if RuleBodyIsArray(raw) {
+		return nil, errRuleBodyParts
 	}
 	var out map[string]interface{}
 	if err := json.Unmarshal(raw, &out); err != nil {

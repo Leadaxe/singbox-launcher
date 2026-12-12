@@ -42,6 +42,10 @@ type CustomRule struct {
 	HasOutbound      bool                   `json:"has_outbound"`
 	Params           map[string]interface{} `json:"params,omitempty"`
 	RuleSet          []json.RawMessage      `json:"rule_set,omitempty"`
+	// Rules — части правила из нескольких частей (контракт 1.1.215): тело
+	// записи — массив правил ядра, Rule при этом пуст. На пути state v8 →
+	// модель Конфигуратора и обратно; в легаси-форматы файла не пишется.
+	Rules []map[string]interface{} `json:"-"`
 	// DNS — поле записи правила v8 (state.Rule.DNS) на пути в модель
 	// Конфигуратора и обратно; в легаси-форматы файла не пишется.
 	DNS *RuleDNS `json:"-"`

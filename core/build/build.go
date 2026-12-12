@@ -596,7 +596,8 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		}
 		// SPEC 053: append preset-ref fragments (rule_set + routing rule).
 		var ruleNames []string
-		merged, ruleNames, err = mergePresetsIntoRouteNamed(merged, ctx.Preset)
+		var ruleGroups []int
+		merged, ruleNames, ruleGroups, err = mergePresetsIntoRouteNamed(merged, ctx.Preset)
 		if err != nil {
 			return "", err
 		}
@@ -607,7 +608,7 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// подписки под запретом»), запись rule_target_not_root.
 		if !ctx.ForPreview {
 			var notRoot []TargetNotRoot
-			merged, ruleNames, notRoot = dropRouteTargetsNotRoot(merged, ruleNames, containerNodeTags(ctx.Cache))
+			merged, ruleNames, ruleGroups, notRoot = dropRouteTargetsNotRoot(merged, ruleNames, ruleGroups, containerNodeTags(ctx.Cache))
 			if ctx.routeLosses != nil {
 				ctx.routeLosses.notRoot = append(ctx.routeLosses.notRoot, notRoot...)
 			}
@@ -616,6 +617,7 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			merged = healRouteFinal(merged, finalOutboundTags, ctx.routeLosses)
 			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, finalOutboundTags, DanglingRuleOptions{
 				Names:         ruleNames,
+				Groups:        ruleGroups,
 				DroppedGroups: ctx.routeLosses.droppedGroupSet(),
 				Final:         extractRouteFinal(merged),
 			})

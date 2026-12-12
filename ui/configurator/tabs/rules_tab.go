@@ -428,6 +428,14 @@ func buildSingleCustomRuleRow(
 		actionLabel.Importance = widget.LowImportance
 		outboundWidget = actionLabel
 	}
+	// Правило из нескольких частей (контракт 1.1.215): Direction нет — серым
+	// число частей, в подсказке их действия по порядку.
+	if wizardmodels.IsMultiPartRule(customRule) {
+		partsLabel := ttwidget.NewLabel(locale.Tf("%d rules", len(customRule.Rule.Rules)))
+		partsLabel.Importance = widget.LowImportance
+		partsLabel.SetToolTip(wizardmodels.RulePartsSummary(customRule.Rule.Rules))
+		outboundWidget = partsLabel
+	}
 
 	var srsButton *ttwidget.Button
 	enableRuleOnSRSSuccess := new(bool)

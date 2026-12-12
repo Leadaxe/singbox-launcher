@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -375,14 +374,13 @@ func TestImport10UnknownOutboundDisablesRule(t *testing.T) {
 	}
 }
 
-// Норма «одно правило — одно тело» (D-111) на входе 1.0: запись с массивом в
-// `body` обязана дать РОВНО то состояние, что те же правила, развёрнутые в
-// файле подряд, — тогда и config.json из них байт-в-байт тот же. Заодно
-// проверяется, что части — обычные записи: у каждой своя проверка цели
-// (выключена только часть с мёртвой целью), `id` другой стороны остаётся у
-// первой, не-объект отбрасывается прежним кодом, соседние записи не
-// перемешиваются с частями по оси.
-func TestImport10RuleBodyArrayEqualsExpandedRecords(t *testing.T) {
+// Правило из нескольких частей (контракт 1.1.215, D-159) на входе 1.0:
+// запись с массивом в `body` остаётся ОДНОЙ записью — имя, `enabled`, `id`,
+// номер одни; части — как есть, без проверки цели (висячую цель ловит
+// сборка); не-объект отбрасывается прежним кодом, соседи на своих местах;
+// `dns` записи снят молча. Затем круговой прогон: экспорт → импорт даёт ту
+// же запись.
+func TestImport10RuleBodyArrayIsOneRecord(t *testing.T) {
 	num := func(n int) *int { return &n }
 	rule := func(name, id string, n int, body string) state.Rule {
 		return state.Rule{Kind: state.RuleKindInline, ID: id, Name: name, Enabled: true, Num: num(n), Body: json.RawMessage(body)}
@@ -391,42 +389,88 @@ func TestImport10RuleBodyArrayEqualsExpandedRecords(t *testing.T) {
 		first  = `{"domain_suffix":["m.example-1.com"],"outbound":"vpn-3"}`
 		second = `{"ip_cidr":["203.0.113.0/24"],"action":"reject","method":"drop"}`
 	)
+	mixed := rule("Mixed", "lx-1", 1001, `[`+first+`, `+second+`,42]`)
+	mixed.DNS = &state.RuleDNS{Enabled: true, ServerTag: "local-dns"}
 	arrayFile := &Backup10{LxBackup: FormatVersion10, Rules: []state.Rule{
 		rule("After", "", 1002, `{"domain_suffix":["a.example-1.com"],"outbound":"proxy"}`),
-		rule("Mixed", "lx-1", 1001, `[`+first+`,`+second+`,42]`),
-	}}
-	expandedFile := &Backup10{LxBackup: FormatVersion10, Rules: []state.Rule{
-		rule("After", "", 1002, `{"domain_suffix":["a.example-1.com"],"outbound":"proxy"}`),
-		rule("Mixed", "lx-1", 1001, first),
-		rule("Mixed #2", "", 1001, second),
+		mixed,
 	}}
 	opts := ImportOptions{KnownOutbounds: []string{"proxy", "direct"}}
 
-	fromArray := &state.State{}
-	res, err := Import10(fromArray, arrayFile, opts)
+	dst := &state.State{}
+	res, err := Import10(dst, arrayFile, opts)
 	if err != nil {
-		t.Fatalf("Import10 (массив): %v", err)
+		t.Fatalf("Import10: %v", err)
 	}
-	fromExpanded := &state.State{}
-	if _, err := Import10(fromExpanded, expandedFile, opts); err != nil {
-		t.Fatalf("Import10 (развёрнутые записи): %v", err)
-	}
-
-	if !reflect.DeepEqual(fromArray.Rules, fromExpanded.Rules) {
-		t.Fatalf("массив в body дал не то же состояние, что развёрнутые записи:\n%+v\n%+v", fromArray.Rules, fromExpanded.Rules)
-	}
-	names := make([]string, 0, len(fromArray.Rules))
-	for _, r := range fromArray.Rules {
+	names := make([]string, 0, len(dst.Rules))
+	for _, r := range dst.Rules {
 		names = append(names, r.Name)
 	}
-	if want := []string{"Mixed", "Mixed #2", "After"}; !equalStrings(names, want) {
-		t.Errorf("порядок оси %v, ожидался %v", names, want)
+	if want := []string{"Mixed", "After"}; !equalStrings(names, want) {
+		t.Fatalf("правила %v, ожидались %v", names, want)
 	}
-	if fromArray.Rules[0].Enabled || !fromArray.Rules[1].Enabled {
-		t.Errorf("проверка цели не по частям: enabled %v / %v", fromArray.Rules[0].Enabled, fromArray.Rules[1].Enabled)
+	got := dst.Rules[0]
+	if !got.Enabled || got.ID != "lx-1" || got.DNS != nil || got.Kind != state.RuleKindInline {
+		t.Errorf("запись: enabled=%v id=%q dns=%v kind=%q", got.Enabled, got.ID, got.DNS, got.Kind)
 	}
-	if !hasWarn(res.Warnings, WarnBackupUnknownField) || !hasWarn(res.Warnings, WarnBackupUnknownOutbound) {
-		t.Errorf("не названы отброшенный элемент и мёртвая цель: %v", res.Warnings)
+	if !jsonDeepEqual(got.Body, json.RawMessage(`[`+first+`,`+second+`]`)) {
+		t.Errorf("тело %s", got.Body)
+	}
+	if !hasWarn(res.Warnings, WarnBackupUnknownField) || hasWarn(res.Warnings, WarnBackupUnknownOutbound) {
+		t.Errorf("ожидался только отброшенный элемент (части цели не проверяются): %v", res.Warnings)
+	}
+
+	// Круговой прогон.
+	back, _, err := Export10(dst, ExportOptions{AppVersion: "test"})
+	if err != nil {
+		t.Fatalf("Export10: %v", err)
+	}
+	raw, err := json.Marshal(back)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, _, err := Parse(raw)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	again := &state.State{}
+	res2, err := ImportFile(again, b2, opts)
+	if err != nil {
+		t.Fatalf("Import (круг): %v", err)
+	}
+	if len(res2.Warnings) != 0 {
+		t.Errorf("круг: предупреждения %v", res2.Warnings)
+	}
+	if len(again.Rules) != 2 || again.Rules[0].Name != "Mixed" || !jsonDeepEqual(again.Rules[0].Body, got.Body) || again.Rules[0].DNS != nil {
+		t.Fatalf("круг: %+v", again.Rules)
+	}
+}
+
+// Пустой массив и массив без объектов — запись отбрасывается с
+// backup_unknown_field; массив из одного объекта читается объектом.
+func TestImport10RuleBodyArrayEdgeCases(t *testing.T) {
+	num := func(n int) *int { return &n }
+	rule := func(name string, n int, body string) state.Rule {
+		return state.Rule{Kind: state.RuleKindInline, Name: name, Enabled: true, Num: num(n), Body: json.RawMessage(body)}
+	}
+	file := &Backup10{LxBackup: FormatVersion10, Rules: []state.Rule{
+		rule("Empty", 1000, `[]`),
+		rule("NoObjects", 1001, `[1,"x"]`),
+		rule("Single", 1002, `[{"domain_suffix":["s.example-1.com"],"outbound":"proxy"}]`),
+	}}
+	dst := &state.State{}
+	res, err := Import10(dst, file, ImportOptions{KnownOutbounds: []string{"proxy"}})
+	if err != nil {
+		t.Fatalf("Import10: %v", err)
+	}
+	if len(dst.Rules) != 1 || dst.Rules[0].Name != "Single" {
+		t.Fatalf("правила %+v", dst.Rules)
+	}
+	if !jsonDeepEqual(dst.Rules[0].Body, json.RawMessage(`{"domain_suffix":["s.example-1.com"],"outbound":"proxy"}`)) {
+		t.Errorf("массив из одного не стал объектом: %s", dst.Rules[0].Body)
+	}
+	if !hasWarn(res.Warnings, WarnBackupUnknownField) {
+		t.Errorf("не названо: %v", res.Warnings)
 	}
 }
 

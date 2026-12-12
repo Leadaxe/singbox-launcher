@@ -211,12 +211,26 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 		// разошлись бы с тем, что читает загрузка.
 		for i := range req.Rules {
 			state.NormalizeRuleRecord(&req.Rules[i])
-			if _, err := (&req.Rules[i]).DecodeBody(); err != nil {
+			decoded, err := (&req.Rules[i]).DecodeBody()
+			if err != nil {
 				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 					"error": fmt.Sprintf("rules[%d]: %s", i, err.Error()),
 					"field": fmt.Sprintf("rules[%d]", i),
 				})
 				return
+			}
+			// Правило из частей (контракт 1.1.215): `refs` в части не
+			// поддерживается — та же проверка, что у окна правила.
+			if pb, ok := decoded.(*state.PartsBody); ok {
+				for j, part := range pb.Parts {
+					if state.RulePartHasRefs(part) {
+						writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+							"error": fmt.Sprintf("rules[%d].body[%d]: \"refs\" works only in a single-rule body", i, j),
+							"field": fmt.Sprintf("rules[%d].body[%d]", i, j),
+						})
+						return
+					}
+				}
 			}
 		}
 		acc.mu.Lock()

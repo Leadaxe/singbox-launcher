@@ -760,6 +760,9 @@ func (m *migrationV7) applyRenames() {
 			continue
 		}
 		switch b := body.(type) {
+		case *PartsBody:
+			// Правило из частей: цель — в каждой части своя.
+			_, _ = r.RewritePartOutbounds(rename)
 		case *InlineBody:
 			if to, ok := rename(b.Outbound); ok {
 				// Через SetOutbound, а не пересборкой тела: ключи матчеров

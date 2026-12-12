@@ -74,6 +74,12 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 	}
 	switch r.Kind {
 	case state.RuleKindInline, state.RuleKindSrs:
+		if r.IsMultiPart() {
+			if err := checkRuleParts(st, td, r); err != nil {
+				return 0, err
+			}
+			break
+		}
 		body, err := r.BodyMap()
 		if err != nil {
 			return 0, fieldErr("body", "body: %s", err.Error())
@@ -214,4 +220,29 @@ func sortedSet(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// checkRuleParts — проверка записи-правила из частей (контракт 1.1.215):
+// части не разбираются, но `refs` в части не поддерживается, а цель
+// `outbound` части — известное корневое имя, как у тела-объекта.
+func checkRuleParts(st *state.State, td *template.TemplateData, r state.Rule) error {
+	parts, ok := r.RuleParts()
+	if !ok || len(parts) == 0 {
+		return fieldErr("body", "body: enter at least one rule object")
+	}
+	var known map[string]bool
+	for i, p := range parts {
+		if state.RulePartHasRefs(p) {
+			return fieldErr("body", "body[%d]: \"refs\" works only in a single-rule body", i)
+		}
+		if out, _ := p["outbound"].(string); out != "" {
+			if known == nil {
+				known = KnownRuleTargets(st, td)
+			}
+			if !known[out] {
+				return fieldErr(fmt.Sprintf("body[%d].outbound", i), "unknown outbound %q; known: %s", out, strings.Join(sortedSet(known), ", "))
+			}
+		}
+	}
+	return nil
 }

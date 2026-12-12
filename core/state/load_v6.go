@@ -223,6 +223,18 @@ func legacyCustomRulesFromV6(rules []Rule) []CustomRule {
 		if err != nil {
 			continue
 		}
+		// Правило из нескольких частей (контракт 1.1.215): части как есть,
+		// без цели и Direction; DNS и настройки наборов у него не действуют.
+		if pb, ok := body.(*PartsBody); ok {
+			out = append(out, CustomRule{
+				Label:   pb.Name,
+				Type:    RuleTypeRaw,
+				Enabled: r.Enabled,
+				Rule:    map[string]interface{}{},
+				Rules:   pb.Parts,
+			})
+			continue
+		}
 		switch r.Kind {
 		case RuleKindInline:
 			ib := body.(*InlineBody)

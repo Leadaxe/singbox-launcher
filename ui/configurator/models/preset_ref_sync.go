@@ -254,6 +254,17 @@ func customRuleStateToV6Rule(rs *RuleState) *state.Rule {
 		return nil
 	}
 	label := rs.Rule.Label
+	// Правило из нескольких частей (контракт 1.1.215): части как есть, без
+	// подстановки направления; DNS и настройки наборов не пишутся.
+	if IsMultiPartRule(rs) {
+		r, err := state.NewPartsRule(label, cloneRuleParts(rs.Rule.Rules))
+		if err != nil {
+			return nil
+		}
+		r.Enabled = rs.Enabled
+		r.Num = copyNum(rs.Num)
+		return &r
+	}
 	outbound := rs.SelectedOutbound
 	// Своё действие (route-options, sniff…) — выхода нет, Direction не
 	// применяется: тело уходит в state с действием как написано.

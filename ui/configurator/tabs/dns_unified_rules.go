@@ -158,6 +158,10 @@ func ruleDNSMirrorIsEmpty(cr *wizardmodels.RuleState) bool {
 // зеркало, а при пустом зеркале — ⚠ «DNS options have no effect…»; пусто —
 // опций нет.
 func ruleDNSMirrorRowText(cr *wizardmodels.RuleState) string {
+	// У правила из нескольких частей DNS-зеркала нет (контракт 1.1.215).
+	if wizardmodels.IsMultiPartRule(cr) {
+		return ""
+	}
 	if t := ruleDNSMirrorText(cr); t != "" {
 		return t
 	}

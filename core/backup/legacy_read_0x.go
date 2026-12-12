@@ -11,7 +11,7 @@ package backup
 //	config_json / uri          → Node.Body / Origin
 //	servers[].folder           → папка, собранная ПО ИМЕНИ
 //	rules[]: match + outbound  → Rule.Body (конструкторами состояния)
-//	rules[]: kind=json, match  → inline-записи, тело как есть (splitRuleBodies)
+//	rules[]: kind=json, match  → inline-запись, тело как есть (readRuleBody)
 //	rules[]: ref / refs        → Rule.Refs
 //	dnsRef: name + value       → DNSServer.Tag + Body
 //	chains[].chain             → Node.Body + Node.Hops
@@ -475,10 +475,10 @@ func importRule(r Rule, index int, presets tagSet) ([]state.Rule, []Warning, err
 // чужая». Чужой она не была: это правило sing-box как есть, то есть ровно
 // запись 1.0 (BACKUP.md §11: вид json снят, «это был тот же inline»), и
 // пропуск стоил пользователю рабочего правила. Теперь запись становится
-// inline-записью с телом как есть и проходит норму «одно правило — одно тело»
-// ТОЙ ЖЕ функцией, что вход 1.0 (splitRuleBodies): объект — одна запись,
-// массив — по записи на элемент, не-объект и битый JSON — отброс с прежним
-// кодом backup_unknown_field.
+// inline-записью с телом как есть и читается ТОЙ ЖЕ функцией, что вход 1.0
+// (readRuleBody): объект — одна запись, массив — одна запись из нескольких
+// частей (контракт 1.1.215, D-159), элемент-не-объект и битый JSON — отброс
+// с прежним кодом backup_unknown_field.
 //
 // Цель остаётся В ТЕЛЕ: `outbound` | `action` правила sing-box. Плоский
 // `outbound` записи к json-правилу не применяется — вторая цель рядом с телом
@@ -494,14 +494,12 @@ func importJSONRule(r Rule, index int, presets tagSet) ([]state.Rule, []Warning)
 		Num:     legacyRuleNum(r),
 		Body:    append(json.RawMessage(nil), r.Match...),
 	}
-	parts, warns := splitRuleBodies(rec, "rules["+ruleEntryLabel(r.Name, index)+"].match")
-	out := make([]state.Rule, 0, len(parts))
-	for _, part := range parts {
-		rule, w := decode10Rule(part, presets)
-		warns = append(warns, w...)
-		out = append(out, rule)
+	read, ok, warns := readRuleBody(rec, "rules["+ruleEntryLabel(r.Name, index)+"].match")
+	if !ok {
+		return nil, warns
 	}
-	return out, warns
+	rule, w := decode10Rule(read, presets)
+	return []state.Rule{rule}, append(warns, w...)
 }
 
 // legacyRuleNum — номер оси записи 0.x: бэкап несёт его как float64 (схема

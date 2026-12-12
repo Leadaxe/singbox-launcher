@@ -353,7 +353,7 @@ func hasNonSortablePreset(presets []template.Preset) bool {
 // Skipped rule_sets (remote .srs не cached) пропускаются; dangling rule_set
 // refs в routing rule уже очищены resolver'ом через cleanDanglingRuleSetInRule.
 func MergePresetsIntoRoute(routeRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, error) {
-	out, _, err := mergePresetsIntoRouteNamed(routeRaw, ctx)
+	out, _, _, err := mergePresetsIntoRouteNamed(routeRaw, ctx)
 	return out, err
 }
 
@@ -361,18 +361,20 @@ func MergePresetsIntoRoute(routeRaw json.RawMessage, ctx PresetMergeContext) (js
 // позиции в итоговом route.rules[]: имя записи inline/srs, подпись (или id)
 // пресета; правила шаблона и legacy-проекции — пустая строка. Имена нужны
 // записи `rule_target_missing` (контракт 1.1.194): снятое правило
-// называется так, как пользователь видит его в списке Rules.
-func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, []string, error) {
+// называется так, как пользователь видит его в списке Rules. groups — по той
+// же позиции: номер группы у части правила из нескольких частей (контракт
+// 1.1.215), иначе 0; части одной группы снимаются только вместе.
+func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, []string, []int, error) {
 	// SPEC 106: пустой список правил больше не повод выйти сразу — в шаблоне
 	// могут быть неотчуждаемые пресеты, которые обязан вернуть re-seed
 	// (D-050). Выходим, только если и правил нет, и сеять нечего.
 	if !hasAnyV6Rule(ctx.Rules) && !hasNonSortablePreset(ctx.Presets) {
-		return routeRaw, nil, nil
+		return routeRaw, nil, nil, nil
 	}
 
 	var route map[string]interface{}
 	if err := json.Unmarshal(routeRaw, &route); err != nil {
-		return nil, nil, fmt.Errorf("preset merge: parse route: %w", err)
+		return nil, nil, nil, fmt.Errorf("preset merge: parse route: %w", err)
 	}
 
 	rules, _ := route["rules"].([]interface{})
@@ -423,7 +425,9 @@ func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext
 	// извлечён. Простой append оставлял бы их в хвосте — там от них нет толку.
 	var head []interface{}
 	var headNames []string
+	var headGroups []int
 	names := make([]string, len(rules)) // правила шаблона — без имени
+	groups := make([]int, len(rules))
 	for _, r := range resolved.Rules {
 		if !r.Active || !r.Enabled {
 			continue
@@ -432,14 +436,17 @@ func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext
 		if r.Num < state.UserRuleNumStart {
 			head = append(head, r.Body)
 			headNames = append(headNames, name)
+			headGroups = append(headGroups, r.group)
 			continue
 		}
 		rules = append(rules, r.Body)
 		names = append(names, name)
+		groups = append(groups, r.group)
 	}
 	if len(head) > 0 {
 		rules = append(head, rules...)
 		names = append(headNames, names...)
+		groups = append(headGroups, groups...)
 	}
 
 	if len(rules) > 0 {
@@ -451,9 +458,9 @@ func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext
 
 	out, err := json.MarshalIndent(route, "", "  ")
 	if err != nil {
-		return nil, nil, fmt.Errorf("preset merge: marshal route: %w", err)
+		return nil, nil, nil, fmt.Errorf("preset merge: marshal route: %w", err)
 	}
-	return out, names, nil
+	return out, names, groups, nil
 }
 
 // resolvedRouteRuleName — имя правила для пользователя: имя записи

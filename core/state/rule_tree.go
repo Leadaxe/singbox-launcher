@@ -295,9 +295,22 @@ func NormalizeRuleRecord(r *Rule) (changed bool) {
 	if r == nil || (r.Kind != RuleKindInline && r.Kind != RuleKindSrs) {
 		return false
 	}
+	// Тело-массив (контракт 1.1.215): правило из частей — части не
+	// разбираются; массив из одного объекта становится объектом и идёт
+	// дальше обычной нормой.
+	if RuleBodyIsArray(r.Body) {
+		pc, dropped, _ := NormalizeRuleParts(r)
+		if len(dropped) > 0 {
+			debuglog.WarnLog("state: rule %q: body elements %v are not JSON objects, dropped", r.Name, dropped)
+		}
+		changed = pc
+		if RuleBodyIsArray(r.Body) {
+			return changed
+		}
+	}
 	body, err := decodeRuleBodyMap(r.Body)
 	if err != nil {
-		return false
+		return changed
 	}
 	// Пустой `refs` (`[]`, `""`) — не ссылки: ключ снимается, иначе он уехал
 	// бы ядру в config.json (неизвестное поле — ядро не стартует).
@@ -312,7 +325,7 @@ func NormalizeRuleRecord(r *Rule) (changed bool) {
 		lifted, err := liftRefsIntoBody(r.Body, body, recRefs)
 		if err != nil {
 			debuglog.WarnLog("state: rule %q: refs kept on the record, body not rewritten: %v", r.Name, err)
-			return false
+			return changed
 		}
 		r.Body = lifted
 		treeRefs = recRefs

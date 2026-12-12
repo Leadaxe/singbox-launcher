@@ -25,8 +25,11 @@ type rulePreviewInput struct {
 	// body — тело правила с целью (с вкладки JSON или из формы, `refs`
 	// внутри); nil — правило не заполнено.
 	body map[string]interface{}
-	dns  *corestate.RuleDNS
-	srs  corestate.RuleSetOptions // настройки наборов (SPEC 185)
+	// parts — части правила из нескольких частей (контракт 1.1.215); тогда
+	// body пусто, а Direction, DNS и наборов у правила нет.
+	parts []map[string]interface{}
+	dns   *corestate.RuleDNS
+	srs   corestate.RuleSetOptions // настройки наборов (SPEC 185)
 	// editing — правило модели, которое правит окно (nil — новое). Теги
 	// наборов зависят от всех правил оси и шаблона (SPEC 188, §6.13): превью
 	// собирает ось целиком, подставив правило окна на место editing.
@@ -57,8 +60,14 @@ func rulePreviewText(model *wizardmodels.WizardModel, in rulePreviewInput) strin
 		DNS:              in.dns,
 		SrsOptions:       in.srs,
 	}
+	if len(in.parts) > 0 {
+		rs = &wizardmodels.RuleState{
+			Rule:    wizardtemplate.TemplateSelectableRule{Label: in.label, Rule: map[string]interface{}{}, Rules: in.parts},
+			Enabled: true,
+		}
+	}
 	own := wizardmodels.EmitStateRulesWithoutOrder(nil, []*wizardmodels.RuleState{rs})
-	if body == nil || len(own) == 0 {
+	if (body == nil && len(in.parts) == 0) || len(own) == 0 {
 		return "// " + locale.T("Fill in the rule to see what it adds to the config.")
 	}
 	rules, ownNum := rulePreviewAxis(model, in.editing, rs, own[0])

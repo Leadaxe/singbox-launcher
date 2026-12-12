@@ -1,0 +1,260 @@
+package business
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/muhammadmuzzammil1998/jsonc"
+
+	corestate "singbox-launcher/core/state"
+	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/paths"
+	wizardmodels "singbox-launcher/ui/configurator/models"
+)
+
+// ownerRuleParts — пример владельца (12.12.2026): шесть подмен адреса и
+// маршрут IPv6-подсетей в target — одно правило из семи частей.
+func ownerRuleParts(t *testing.T, target string) []map[string]interface{} {
+	t.Helper()
+	text := `[
+	 {"ip_cidr":["149.154.175.53/32","149.154.175.50/32"],"action":"route-options","override_address":"2001:b28:f23d:f001::a"},
+	 {"ip_cidr":["149.154.167.51/32","149.154.167.50/32"],"action":"route-options","override_address":"2001:67c:4e8:f002::a"},
+	 {"ip_cidr":["149.154.167.151/32"],"action":"route-options","override_address":"2001:67c:4e8:f002::b"},
+	 {"ip_cidr":["149.154.175.100/32"],"action":"route-options","override_address":"2001:b28:f23d:f003::a"},
+	 {"ip_cidr":["149.154.167.91/32","149.154.167.92/32"],"action":"route-options","override_address":"2001:67c:4e8:f004::a"},
+	 {"ip_cidr":["91.108.56.130/32","91.108.56.100/32"],"action":"route-options","override_address":"2001:b28:f23f:f005::a"},
+	 {"ip_cidr":["2001:b28:f23d::/48","2001:b28:f23c::/48","2001:b28:f23f::/48","2001:67c:4e8::/48","2a0a:f280::/32"],"action":"route","outbound":"` + target + `"}
+	]`
+	var parts []map[string]interface{}
+	if err := json.Unmarshal([]byte(text), &parts); err != nil {
+		t.Fatal(err)
+	}
+	return parts
+}
+
+// partsTestModel — модель с шаблоном проекта и тремя правилами: Before,
+// правило из частей, After (как их пишет окно правила).
+func partsTestModel(t *testing.T, parts []map[string]interface{}) *wizardmodels.WizardModel {
+	t.Helper()
+	execDir := findProjectRoot(t)
+	templateData, err := wizardtemplate.LoadTemplateData(paths.Layout{App: paths.AppDir(execDir), Data: paths.DataDir(execDir)})
+	if err != nil {
+		t.Fatalf("load template: %v", err)
+	}
+	m := wizardmodels.NewWizardModel()
+	m.TemplateData = templateData
+	m.DataDir = paths.DataDir(execDir)
+	m.RulesLibraryMerged = true
+	m.Sources = append(m.Sources, wizardmodels.Source{
+		ID:   "01TESTRULEPARTS00000000000",
+		Node: wizardmodels.Node{Kind: wizardmodels.SourceKindSubscription, Enabled: true},
+		URL:  "https://example.com/sub.txt",
+	})
+	num := func(n int) *int { return &n }
+	m.CustomRules = []*wizardmodels.RuleState{
+		{
+			Rule:             wizardtemplate.TemplateSelectableRule{Label: "Before", Rule: map[string]interface{}{"domain_suffix": []interface{}{"before.example.com"}, "outbound": "direct-out"}, HasOutbound: true},
+			Enabled:          true,
+			SelectedOutbound: "direct-out",
+			Num:              num(1000),
+		},
+		{
+			Rule:    wizardtemplate.TemplateSelectableRule{Label: "Telegram v6", Rule: map[string]interface{}{}, Rules: parts},
+			Enabled: true,
+			Num:     num(1001),
+		},
+		{
+			Rule:             wizardtemplate.TemplateSelectableRule{Label: "After", Rule: map[string]interface{}{"domain_suffix": []interface{}{"after.example.com"}, "outbound": "direct-out"}, HasOutbound: true},
+			Enabled:          true,
+			SelectedOutbound: "direct-out",
+			Num:              num(1002),
+		},
+	}
+	return m
+}
+
+// reopenModel — state → модель тем же путём, что открытие сохранённого
+// состояния: Parse (legacy-вид) → restoreCustomRules → restorePresetRefs.
+func reopenModel(t *testing.T, base *wizardmodels.WizardModel, rules []corestate.Rule) *wizardmodels.WizardModel {
+	t.Helper()
+	m := wizardmodels.NewWizardModel()
+	m.TemplateData = base.TemplateData
+	m.DataDir = base.DataDir
+	m.RulesLibraryMerged = true
+	m.Sources = base.Sources
+	st := &corestate.State{Rules: rules}
+	st.CustomRules = corestate.LegacyCustomRulesFromRules(rules)
+	for i := range st.CustomRules {
+		m.CustomRules = append(m.CustomRules, wizardmodels.PersistedCustomRuleToRuleState(&st.CustomRules[i]))
+	}
+	// Как restorePresetRefs (presentation/presenter_state_helpers.go): ось
+	// раздаёт номера модели сама.
+	m.RuleOrder = wizardmodels.RuleOrderFromAxis(st.Rules, m.PresetRefs, m.CustomRules)
+	wizardmodels.ReconcileRuleOrder(m)
+	wizardmodels.SortRuleOrderByAxis(m)
+	wizardmodels.EnsureRuleNums(m)
+	return m
+}
+
+type partsTestRoute struct {
+	Route struct {
+		Rules []map[string]interface{} `json:"rules"`
+	} `json:"route"`
+}
+
+func buildPartsModel(t *testing.T, m *wizardmodels.WizardModel, preview bool) partsTestRoute {
+	t.Helper()
+	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(m))
+	EnsureFinalSelected(m, options)
+	ApplyWizardDNSTemplate(m)
+	text, err := buildConfigFromModel(m, preview)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	var cfg partsTestRoute
+	if err := json.Unmarshal(jsonc.ToJSON([]byte(text)), &cfg); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	return cfg
+}
+
+// partsRun — индексы правил примера в route.rules (по override_address / IPv6
+// подсети) и соседей.
+func partsRun(rules []map[string]interface{}) (idx []int, before, after int) {
+	before, after = -1, -1
+	for i, r := range rules {
+		if _, ok := r["override_address"]; ok {
+			idx = append(idx, i)
+		}
+		if cidr, _ := r["ip_cidr"].([]interface{}); len(cidr) > 0 && cidr[0] == "2001:b28:f23d::/48" {
+			idx = append(idx, i)
+		}
+		if ds, _ := r["domain_suffix"].([]interface{}); len(ds) > 0 {
+			switch ds[0] {
+			case "before.example.com":
+				before = i
+			case "after.example.com":
+				after = i
+			}
+		}
+	}
+	return idx, before, after
+}
+
+// TestRulePartsSaveReopenBuild — правило из нескольких частей (контракт
+// 1.1.215, пример владельца): сохранение → открытие → сохранение → сборка.
+// Остаётся одним правилом, части не теряются при повторном сохранении, в
+// конфиге — 7 правил подряд на месте записи, действия частей как написаны,
+// направление не подставлено.
+func TestRulePartsSaveReopenBuild(t *testing.T) {
+	m := partsTestModel(t, ownerRuleParts(t, "direct-out"))
+
+	saved := wizardmodels.EmitStateRulesWithoutOrder(nil, m.CustomRules)
+	if len(saved) != 3 {
+		t.Fatalf("state rules = %d, ожидалось 3", len(saved))
+	}
+	var body []map[string]interface{}
+	if err := json.Unmarshal(saved[1].Body, &body); err != nil || len(body) != 7 {
+		t.Fatalf("тело правила из частей в state: %s (%v)", saved[1].Body, err)
+	}
+	if saved[1].Kind != corestate.RuleKindInline || saved[1].DNS != nil {
+		t.Errorf("запись: kind=%q dns=%v", saved[1].Kind, saved[1].DNS)
+	}
+
+	re := reopenModel(t, m, saved)
+	if len(re.CustomRules) != 3 {
+		t.Fatalf("после открытия правил %d, ожидалось 3", len(re.CustomRules))
+	}
+	parts := re.CustomRules[1]
+	if !wizardmodels.IsMultiPartRule(parts) || len(parts.Rule.Rules) != 7 || parts.Rule.Label != "Telegram v6" {
+		t.Fatalf("после открытия: %+v", parts.Rule)
+	}
+	wizardmodels.EnsureDefaultOutbound(parts, []string{"direct-out"})
+	if parts.SelectedOutbound != "" {
+		t.Fatalf("правилу из частей подставлен выход %q", parts.SelectedOutbound)
+	}
+
+	// Повторное сохранение неизменённого правила частей не теряет.
+	again := wizardmodels.EmitStateRulesWithoutOrder(nil, re.CustomRules)
+	if len(again) != 3 || !jsonEqualRaw(t, again[1].Body, saved[1].Body) {
+		t.Fatalf("повторное сохранение изменило правило: %s → %s", saved[1].Body, again[1].Body)
+	}
+
+	for _, preview := range []bool{true, false} {
+		cfg := buildPartsModel(t, re, preview)
+		idx, before, after := partsRun(cfg.Route.Rules)
+		if len(idx) != 7 {
+			t.Fatalf("preview=%v: частей в route.rules %d, ожидалось 7: %v", preview, len(idx), cfg.Route.Rules)
+		}
+		for k := 1; k < len(idx); k++ {
+			if idx[k] != idx[0]+k {
+				t.Fatalf("preview=%v: части не подряд: %v", preview, idx)
+			}
+		}
+		if before < 0 || after < 0 || before != idx[0]-1 || after != idx[6]+1 {
+			t.Errorf("preview=%v: соседи не на месте: before=%d parts=%v after=%d", preview, before, idx, after)
+		}
+		for k, i := range idx[:6] {
+			r := cfg.Route.Rules[i]
+			if r["action"] != "route-options" || r["outbound"] != nil {
+				t.Errorf("preview=%v: часть %d переписана: %v", preview, k+1, r)
+			}
+		}
+		last := cfg.Route.Rules[idx[6]]
+		if last["action"] != "route" || last["outbound"] != "direct-out" {
+			t.Errorf("preview=%v: седьмая часть: %v", preview, last)
+		}
+	}
+}
+
+// TestRulePartsDanglingTargetDropsWholeRule — цели седьмой части нет в
+// конфиге: не выпускается всё правило (шесть подмен без маршрута меняют
+// смысл), соседи на месте. Одна запись о снятом правиле —
+// core/build TestCleanDanglingRulePartsGroup.
+func TestRulePartsDanglingTargetDropsWholeRule(t *testing.T) {
+	m := partsTestModel(t, ownerRuleParts(t, "warp-v6"))
+	cfg := buildPartsModel(t, m, false)
+	idx, before, after := partsRun(cfg.Route.Rules)
+	if len(idx) != 0 {
+		t.Fatalf("части правила с висячей целью остались в конфиге: %v", idx)
+	}
+	if before < 0 || after < 0 {
+		t.Errorf("соседи сняты: before=%d after=%d", before, after)
+	}
+}
+
+// TestRulePartsRenameAndDeleteDirection — переименование Направления
+// переписывает `outbound` в части; удаление называет правило, если ссылается
+// любая часть.
+func TestRulePartsRenameAndDeleteDirection(t *testing.T) {
+	m := partsTestModel(t, ownerRuleParts(t, "warp-v6"))
+	parts := m.CustomRules[1]
+	if got, _, _ := RootNodeSingleTargets(m, "warp-v6"); len(got) != 1 || got[0] != "Telegram v6" {
+		t.Errorf("удаление: названы %v, ожидалось [Telegram v6]", got)
+	}
+	editRootNameRefs(m, rootRenames(map[string]string{"warp-v6": "warp6"}))
+	if ob := parts.Rule.Rules[6]["outbound"]; ob != "warp6" {
+		t.Fatalf("переименование не дошло до части: %v", ob)
+	}
+	for _, p := range parts.Rule.Rules[:6] {
+		if _, has := p["outbound"]; has {
+			t.Errorf("части без цели дописан outbound: %v", p)
+		}
+	}
+	saved := wizardmodels.EmitStateRulesWithoutOrder(nil, m.CustomRules)
+	if !strings.Contains(string(saved[1].Body), `"outbound":"warp6"`) {
+		t.Errorf("в state старая цель: %s", saved[1].Body)
+	}
+}
+
+func jsonEqualRaw(t *testing.T, a, b json.RawMessage) bool {
+	t.Helper()
+	var x, y interface{}
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	xa, _ := json.Marshal(x)
+	ya, _ := json.Marshal(y)
+	return string(xa) == string(ya)
+}

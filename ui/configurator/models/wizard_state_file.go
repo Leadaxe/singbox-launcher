@@ -10,6 +10,7 @@
 package models
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"time"
@@ -139,6 +140,13 @@ func PersistedCustomRuleToRuleState(pcr *PersistedCustomRule) *RuleState {
 	if ruleType == RuleTypeSRS && len(pcr.RuleSet) > 0 {
 		tsr.RuleSets = pcr.RuleSet
 	}
+	// Правило из нескольких частей (контракт 1.1.215): части едут в модель
+	// как есть; выхода, DNS и наборов у него нет.
+	if len(pcr.Rules) > 0 {
+		tsr.Rules = cloneRuleParts(pcr.Rules)
+		tsr.HasOutbound = false
+		return &RuleState{Rule: tsr, Enabled: pcr.Enabled}
+	}
 	return &RuleState{
 		Rule:             tsr,
 		Enabled:          pcr.Enabled,
@@ -172,7 +180,42 @@ func ToPersistedCustomRule(ruleState *RuleState) PersistedCustomRule {
 	if ruleType == RuleTypeSRS && len(ruleState.Rule.RuleSets) > 0 {
 		p.RuleSet = ruleState.Rule.RuleSets
 	}
+	if IsMultiPartRule(ruleState) {
+		p.Rules = cloneRuleParts(ruleState.Rule.Rules)
+		p.SelectedOutbound = ""
+		p.HasOutbound = false
+		p.DNS = nil
+		p.SrsOptions = corestate.RuleSetOptions{}
+	}
 	return p
+}
+
+// IsMultiPartRule — пользовательское правило из нескольких частей (контракт
+// 1.1.215): тело — массив правил ядра (Rule.Rules), Direction, DNS-зеркала и
+// наборов по ссылке у него нет. Части как есть уходят в state и в конфиг.
+func IsMultiPartRule(rs *RuleState) bool {
+	return rs != nil && len(rs.Rule.Rules) > 0
+}
+
+// cloneRuleParts — глубокая копия частей (модель и state не делят карты).
+func cloneRuleParts(in []map[string]interface{}) []map[string]interface{} {
+	if in == nil {
+		return nil
+	}
+	out := make([]map[string]interface{}, 0, len(in))
+	for _, p := range in {
+		b, err := json.Marshal(p)
+		if err != nil {
+			out = append(out, p)
+			continue
+		}
+		var c map[string]interface{}
+		if json.Unmarshal(b, &c) != nil {
+			c = p
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // Известные константы типов правил (мост на corestate.RuleType*).

@@ -1783,8 +1783,20 @@
   "SRS rule-sets": {
     "value": "Наборы правил SRS"
   },
-  "Paste one rule at a time: the editor keeps one sing-box rule per entry": {
-    "value": "Вставляйте правила по одному: в одной записи редактора — одно правило sing-box"
+  "This rule holds %d core rules: Direction does not apply.": {
+    "value": "Правило состоит из %d правил ядра: Direction к нему не применяется."
+  },
+  "Enter at least one rule object.": {
+    "value": "Введите хотя бы один объект правила."
+  },
+  "Element %d is not a JSON object.": {
+    "value": "Элемент %d — не JSON-объект."
+  },
+  "Element %d: \"refs\" works only in a single-rule body.": {
+    "value": "Элемент %d: \"refs\" работает только в теле из одного правила."
+  },
+  "%d rules": {
+    "value": "правил: %d"
   },
   "Save State": {
     "value": "Сохранить состояние"

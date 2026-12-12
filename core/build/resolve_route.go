@@ -114,6 +114,11 @@ type ResolvedRouteRule struct {
 	// owner — номер записи на оси + 1 (0 — пресет).
 	owner int
 
+	// group — номер записи на оси + 1 у части правила из нескольких частей
+	// (контракт 1.1.215), иначе 0: части группы выпускаются и снимаются
+	// только вместе.
+	group int
+
 	// Active — прошёл if/if_or (только для preset; inline/srs всегда true).
 	Active bool
 
@@ -369,8 +374,13 @@ func resolveUserRouteRule(
 	finalTags map[string]bool,
 	keys ruleTreeKeys,
 ) {
-	if _, err := rule.DecodeBody(); err != nil {
+	decoded, err := rule.DecodeBody()
+	if err != nil {
 		debuglog.WarnLog("route resolve: decode %s body: %v", rule.Kind, err)
+		return
+	}
+	if pb, ok := decoded.(*corestate.PartsBody); ok {
+		resolvePartsRouteRule(out, rule, owner, pb)
 		return
 	}
 	policy := RulePolicy(rule, globalVars)
@@ -416,6 +426,46 @@ func resolveUserRouteRule(
 	out.Rules = append(out.Rules, r)
 }
 
+// resolvePartsRouteRule — правило из нескольких частей (контракт 1.1.215,
+// BACKUP.md §2): части — правила ядра как есть, подряд на месте записи, без
+// подстановки направления, без наборов и DNS-зеркала. Часть с `refs` (ключ
+// приложения, ядро на нём не стартует) снимает всё правило (журнал). Все части — одна
+// группа (group = owner): висячая цель или рукописный rule_set любой части
+// снимают всю группу (dropDanglingHandwrittenRuleSets, сборка маршрута).
+func resolvePartsRouteRule(out *ResolvedRoute, rule corestate.Rule, owner int, pb *corestate.PartsBody) {
+	for i, part := range pb.Parts {
+		if corestate.RulePartHasRefs(part) {
+			// Только журнал, как у прочих невыпущенных собственных правил:
+			// кода реестра с правдивым текстом для этого случая нет (у
+			// template_fragment_dropped текст «нет {reason} после подстановки»).
+			debuglog.WarnLog("route resolve: rule %q skipped: %s (part %d)", rule.Name, ruleSkipRefsInPart, i+1)
+			return
+		}
+	}
+	id := corestate.StableRuleID(rule)
+	for _, part := range pb.Parts {
+		var handwritten []string
+		corestate.WalkRuleTree(part, func(_ []int, node map[string]interface{}, logical bool) bool {
+			if !logical {
+				handwritten = append(handwritten, ruleSetTags(node[ruleTreeKeyRuleSet])...)
+			}
+			return true
+		})
+		out.Rules = append(out.Rules, ResolvedRouteRule{
+			Body:        part,
+			Source:      RouteSourceInline,
+			Name:        rule.Name,
+			InlineID:    id,
+			Active:      true,
+			Enabled:     rule.Enabled,
+			Num:         ruleNum(rule),
+			handwritten: handwritten,
+			owner:       owner,
+			group:       owner,
+		})
+	}
+}
+
 func userRouteSource(rule corestate.Rule) RouteSource {
 	if rule.Kind == corestate.RuleKindSrs {
 		return RouteSourceSrs
@@ -441,8 +491,28 @@ func dropDanglingHandwrittenRuleSets(out *ResolvedRoute, templateTags []string) 
 			}
 		}
 		changed := false
+		// Правило из нескольких частей снимается целиком: висячий набор в
+		// одной части снимает все части группы (контракт 1.1.215).
+		badGroup := map[int]bool{}
+		for _, r := range out.Rules {
+			if r.group == 0 || !r.Enabled {
+				continue
+			}
+			for _, t := range r.handwritten {
+				if !valid[t] {
+					badGroup[r.group] = true
+				}
+			}
+		}
 		kept := out.Rules[:0]
 		for _, r := range out.Rules {
+			if r.group != 0 && badGroup[r.group] {
+				changed = true
+				if len(r.handwritten) > 0 {
+					debuglog.WarnLog("route resolve: rule %q skipped: %s", r.Name, ruleSkipDanglingPrefix+joinTags(dedupStrings(r.handwritten)))
+				}
+				continue
+			}
 			if !r.Enabled || len(r.handwritten) == 0 {
 				kept = append(kept, r)
 				continue

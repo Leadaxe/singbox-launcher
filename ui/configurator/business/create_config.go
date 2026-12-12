@@ -307,6 +307,10 @@ func routeConfigFromModel(model *wizardmodels.WizardModel) build.RouteConfig {
 	rules := make([]build.RouteRule, 0, len(model.CustomRules))
 	for _, rs := range model.CustomRules {
 		outbound := wizardmodels.GetEffectiveOutbound(rs)
+		if wizardmodels.IsMultiPartRule(rs) {
+			// Правило из частей: направление в части не подставляется.
+			outbound = ""
+		}
 		rules = append(rules, build.RouteRule{
 			Enabled:     rs.Enabled,
 			Outbound:    outbound,

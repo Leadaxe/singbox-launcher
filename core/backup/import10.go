@@ -59,20 +59,20 @@ func decode10(b *Backup10, opts ImportOptions) (*decodedFile, error) {
 	presets := newTagSet(opts.KnownPresets)
 
 	for i, r := range b.Rules {
-		// Тело массивом раскладывается на записи (норма «одно правило — одно
-		// тело», splitRuleBodies); запись без тела нормой не затронута и
-		// едет как раньше.
-		parts := []state.Rule{r}
+		// Тело — объект или массив частей (правило из нескольких частей,
+		// контракт 1.1.215, readRuleBody); запись без тела нормой не
+		// затронута и едет как раньше.
 		if ruleBodyPresent(r) {
-			var sw []Warning
-			parts, sw = splitRuleBodies(r, "rules["+ruleEntryLabel(r.Name, i)+"].body")
+			read, ok, sw := readRuleBody(r, "rules["+ruleEntryLabel(r.Name, i)+"].body")
 			out.Warnings = append(out.Warnings, sw...)
+			if !ok {
+				continue
+			}
+			r = read
 		}
-		for _, part := range parts {
-			rule, warns := decode10Rule(part, presets)
-			out.Warnings = append(out.Warnings, warns...)
-			out.Rules = append(out.Rules, rule)
-		}
+		rule, warns := decode10Rule(r, presets)
+		out.Warnings = append(out.Warnings, warns...)
+		out.Rules = append(out.Rules, rule)
 	}
 	out.RulesPresent = b.rulesPresent || len(b.Rules) > 0
 
@@ -411,86 +411,62 @@ func rule10Label(r state.Rule) string {
 	return string(r.Kind)
 }
 
-// splitRuleBodies — норма «одно правило — одно тело» (D-111, BACKUP.md §2).
-// ОДНА функция на оба входа: запись 1.0 (decode10) и `kind: json` файла 0.x
-// (importJSONRule). Две реализации одной нормы разошлись бы на первой правке,
-// и один и тот же массив дал бы у пользователя разный набор правил в
-// зависимости от того, каким писателем снят файл.
+// readRuleBody — тело записи правила на входе: объект либо, с контракта
+// 1.1.215, массив частей (норма «Правило из нескольких частей», D-159,
+// BACKUP.md §2). ОДНА функция на оба входа: запись 1.0 (decode10) и `kind:
+// json` файла 0.x (importJSONRule) — один и тот же массив даёт у
+// пользователя одно и то же правило, каким бы писателем ни снят файл.
 //
-// Запись правила маршрута несёт в `body` РОВНО ОДИН объект правила sing-box.
-// Массив формой записи не является, но на входе встречается (сырое
-// json-правило держало и массив; рукописная или чужая запись 1.0). Такой вход
-// не отбрасывается целиком, а раскладывается на записи так, как если бы
-// массив был развёрнут в файле подряд, — поэтому и config.json из них
-// байт-в-байт тот же:
+// Запись остаётся ОДНА (до 1.1.215 массив раскладывался на «name», «name
+// #2»… — D-111, снято): одно имя, `enabled`, `num`, `id`.
 //
-//   - по записи на элемент-объект, в порядке массива; тело — элемент как
-//     есть, цель правила (`outbound` | `action`) остаётся в нём;
-//   - имена `name`, `name #2`, `name #3`… — по порядку получившихся записей.
-//     Безымянная запись даёт безымянные: к пустому имени суффикс не
-//     приклеивается, у лаунчера безымянное правило так и остаётся
-//     безымянным (идентичность `unnamed`), а « #2» было бы именем без имени;
-//   - `enabled` общий: тумблер у тела был один;
-//   - `num` — номер исходной записи у всех частей. Равный номер держит части
-//     вместе и в порядке массива (перенумерация импорта сортирует
-//     устойчиво), а сплошная перенумерация раздаёт им номера подряд. Номера
-//     N+1, N+2… здесь столкнулись бы с номером СЛЕДУЮЩЕЙ записи файла и
-//     перемешали бы части с ней;
-//   - `id` (метаданные другой стороны) — только у первой части: две записи с
-//     одним id дали бы ему двух владельцев;
-//   - `refs`/`vars` — у каждой части свои копии.
-//
-// Элемент, который не объект, отбрасывается кодом непонятого правила
-// (backup_unknown_field), соседи живут. Тело не объект и не массив (строка,
-// число, пусто, битый JSON) и пустой массив — запись отбрасывается тем же
-// кодом: применять нечего, а терять запись молча нельзя (П6). Новых кодов
-// норма не заводит.
+//   - объект — запись как есть;
+//   - массив: элемент, который не объект, отбрасывается кодом непонятого
+//     правила (backup_unknown_field), остальные части живут; массив из одного
+//     объекта читается объектом; поля `dns` и настройки наборов у правила из
+//     частей не действуют и снимаются молча (state.NormalizeRuleParts);
+//   - тело не объект и не массив (строка, число, битый JSON), пустой массив и
+//     массив без объектов — запись отбрасывается тем же кодом: применять
+//     нечего, а терять запись молча нельзя (П6). Новых кодов норма не
+//     заводит.
 //
 // where — путь тела в предупреждении: `rules[<имя>].body` у 1.0,
-// `rules[<имя>].match` у json-правила 0.x.
-func splitRuleBodies(r state.Rule, where string) ([]state.Rule, []Warning) {
+// `rules[<имя>].match` у json-правила 0.x. ok=false — запись отброшена.
+func readRuleBody(r state.Rule, where string) (state.Rule, bool, []Warning) {
 	raw := bytes.TrimSpace(r.Body)
 	if !json.Valid(raw) {
-		return nil, []Warning{{Code: WarnBackupUnknownField, Detail: where}}
+		return r, false, []Warning{{Code: WarnBackupUnknownField, Detail: where}}
 	}
 	switch raw[0] {
 	case '{':
-		return []state.Rule{r}, nil
+		return r, true, nil
 	case '[':
 		var elems []json.RawMessage
-		if err := json.Unmarshal(raw, &elems); err != nil || len(elems) == 0 {
-			return nil, []Warning{{Code: WarnBackupUnknownField, Detail: where}}
+		if err := json.Unmarshal(raw, &elems); err != nil {
+			return r, false, []Warning{{Code: WarnBackupUnknownField, Detail: where}}
 		}
-		var (
-			out   []state.Rule
-			warns []Warning
-		)
+		var warns []Warning
 		for i, el := range elems {
 			if el = bytes.TrimSpace(el); len(el) == 0 || el[0] != '{' {
 				warns = append(warns, Warning{
 					Code:   WarnBackupUnknownField,
 					Detail: where + "[#" + strconv.Itoa(i+1) + "]",
 				})
-				continue
 			}
-			part := state.CloneRule(r)
-			part.Body = append(json.RawMessage(nil), el...)
-			if len(out) > 0 {
-				part.ID = ""
-				if r.Name != "" {
-					part.Name = r.Name + " #" + strconv.Itoa(len(out)+1)
-				}
-			}
-			out = append(out, part)
 		}
-		return out, warns
+		out := state.CloneRule(r)
+		out.Kind = state.RuleKindInline
+		if _, _, empty := state.NormalizeRuleParts(&out); empty {
+			return r, false, append(warns, Warning{Code: WarnBackupUnknownField, Detail: where})
+		}
+		return out, true, warns
 	default:
-		return nil, []Warning{{Code: WarnBackupUnknownField, Detail: where}}
+		return r, false, []Warning{{Code: WarnBackupUnknownField, Detail: where}}
 	}
 }
 
-// ruleBodyPresent — у записи 1.0 есть тело, которое норма splitRuleBodies
-// обязана посмотреть.
+// ruleBodyPresent — у записи 1.0 есть тело, которое readRuleBody обязана
+// посмотреть.
 //
 // Только у видов с телом (inline, srs): у preset тела нет по форме записи.
 // Отсутствующее тело и `null` нормой не затронуты — это не «массив вместо

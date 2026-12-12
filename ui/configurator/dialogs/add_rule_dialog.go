@@ -44,7 +44,10 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	addRuleArrayPastedText  = "Paste one rule at a time: the editor keeps one sing-box rule per entry"
+	addRulePartsNoteText    = "This rule holds %d core rules: Direction does not apply."
+	addRulePartsEmptyText   = "Enter at least one rule object."
+	addRulePartNotObjText   = "Element %d is not a JSON object."
+	addRulePartRefsText     = "Element %d: \"refs\" works only in a single-rule body."
 	addRuleNestedTargetText = "Only the rule itself has a target (outbound or action): remove it from the rules inside groups."
 	addRuleNoConditionText  = "Add at least one condition."
 )
@@ -123,6 +126,12 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	var srsOptionsInitial corestate.RuleSetOptions
 	var initialDNS *corestate.RuleDNS
 	var initialBody map[string]interface{}
+	// initialParts — части правила из нескольких частей (контракт 1.1.215):
+	// такое правило открывается вкладкой JSON, формы у него нет.
+	var initialParts []map[string]interface{}
+	if isEdit && wizardmodels.IsMultiPartRule(editRule) {
+		initialParts = editRule.Rule.Rules
+	}
 	if isEdit {
 		srsOptionsInitial = editRule.SrsOptions
 		initialDNS = editRule.DNS
@@ -138,7 +147,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	startStack := wizardmodels.RuleCondStack{}
 	formOK := true
 	if isEdit {
-		if st, ok := table.StackFromBody(initialBody); ok {
+		if st, ok := table.StackFromBody(initialBody); ok && len(initialParts) == 0 {
 			startStack = st.ForForm()
 		} else {
 			formOK = false
@@ -202,18 +211,37 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	}
 
 	rawTabEntry := fynewidget.NewJSONEditor("")
+	// rawParts — текст вкладки JSON как правило из нескольких частей
+	// (контракт 1.1.215): isParts — текст массив из двух и более объектов или
+	// массив с ошибкой (err); массив из одного объекта идёт путём объекта.
+	rawParts := func() (parts []map[string]interface{}, isParts bool, err error) {
+		if !activeTabIsRaw {
+			return nil, false, nil
+		}
+		return rulePartsOfText(strings.TrimSpace(rawTabEntry.Text()))
+	}
+	// rawObject — объект с вкладки JSON (массив из одного объекта — этот
+	// объект); ok=false — текст не объект.
+	rawObject := func() (map[string]interface{}, bool) {
+		return ruleObjectOfText(strings.TrimSpace(rawTabEntry.Text()))
+	}
 	// rawMatch — тело с вкладки JSON без цели корня.
 	rawMatch := func() (map[string]interface{}, error) {
 		trimmed := strings.TrimSpace(rawTabEntry.Text())
 		if trimmed == "" {
 			return nil, errors.New(locale.T("Raw JSON is empty"))
 		}
-		if err := ruleArrayPastedError(trimmed); err != nil {
+		if parts, isParts, err := rulePartsOfText(trimmed); err != nil {
 			return nil, err
+		} else if isParts {
+			return nil, errors.New(locale.Tf(addRulePartsNoteText, len(parts)))
 		}
-		var obj map[string]interface{}
-		if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
-			return nil, fmt.Errorf("invalid JSON: %w", err)
+		obj, ok := rawObject()
+		if !ok {
+			var probe map[string]interface{}
+			if err := json.Unmarshal([]byte(trimmed), &probe); err != nil {
+				return nil, fmt.Errorf("invalid JSON: %w", err)
+			}
 		}
 		if obj == nil {
 			return nil, errors.New(locale.T("rule must be a JSON object"))
@@ -235,8 +263,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	// вкладки JSON — из её текста, с формы — formOwnAction.
 	ownActionNow := func() string {
 		if activeTabIsRaw {
-			var obj map[string]interface{}
-			if json.Unmarshal([]byte(strings.TrimSpace(rawTabEntry.Text())), &obj) == nil {
+			if obj, ok := rawObject(); ok {
 				return corestate.RuleOwnAction(obj)
 			}
 			return ""
@@ -251,8 +278,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			return ""
 		}
 		if activeTabIsRaw {
-			var obj map[string]interface{}
-			if json.Unmarshal([]byte(strings.TrimSpace(rawTabEntry.Text())), &obj) == nil {
+			if obj, ok := rawObject(); ok {
 				if ob := ruleTargetName(obj); ob != "" && outboundMap[ob] {
 					return ob
 				}
@@ -290,9 +316,13 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			return
 		}
 		body := currentBody()
+		parts, isParts, partsErr := rawParts()
 		dnsTab.update(body)
 		refs := corestate.BodyRefs(body)
-		if len(refs) > 0 {
+		if isParts {
+			// Правило из частей: наборов по ссылке и DNS-зеркала у него нет.
+			srsOptionsRow.Hide()
+		} else if len(refs) > 0 {
 			srsOptionsRow.Show()
 			srsOptionsForm.SetModeLocked(ruleRefsHaveFile(refs))
 		} else {
@@ -307,6 +337,10 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		switch {
 		case strings.TrimSpace(labelEntry.Text) == "":
 			reason = locale.T("Rule name is required")
+		case isParts && partsErr != nil:
+			reason = partsErr.Error()
+		case isParts && len(parts) > 1:
+			// Части не разбираются: сохраняются как есть.
 		case body == nil:
 			reason = locale.T(addRuleNoConditionText)
 			if _, err := currentMatch(false); err != nil {
@@ -344,6 +378,23 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 				return
 			}
 		}
+		// Правило из нескольких частей (контракт 1.1.215): части как есть,
+		// без Direction, DNS и настроек наборов.
+		if parts, isParts, perr := rawParts(); isParts {
+			if perr != nil {
+				dialog.ShowError(perr, dialogWindow)
+				return
+			}
+			applyRuleParts(model, editRule, label, parts)
+			presenter.MarkAsChanged()
+			if createRulesTab != nil {
+				presenter.RefreshRulesTab(createRulesTab)
+			}
+			delete(openDialogs, dialogKey)
+			updateChildOverlay()
+			dialogWindow.Close()
+			return
+		}
 		match, err := currentMatch(true)
 		if err != nil {
 			dialog.ShowError(err, dialogWindow)
@@ -368,6 +419,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			editRule.SrsOptions = srsOptions
 			editRule.Rule.Label = label
 			editRule.Rule.Rule = ruleRaw
+			editRule.Rule.Rules = nil
 			editRule.Rule.HasOutbound = ownAction == ""
 			editRule.Rule.DefaultOutbound = outbound
 			editRule.Rule.Params = nil
@@ -421,6 +473,12 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	ownActionNote.Wrapping = fyne.TextWrapWord
 	ownActionNote.Importance = widget.LowImportance
 	syncDirection := func() {
+		if parts, isParts, err := rawParts(); isParts && err == nil {
+			ownActionNote.SetText(locale.Tf(addRulePartsNoteText, len(parts)))
+			ownActionNote.Show()
+			outboundSelect.Widget().Hide()
+			return
+		}
 		if a := ownActionNow(); a != "" {
 			ownActionNote.SetText(locale.Tf("This rule has its own action %q: Direction does not apply.", a))
 			ownActionNote.Show()
@@ -464,6 +522,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			label:    strings.TrimSpace(labelEntry.Text),
 			outbound: targetOutbound(),
 			body:     currentBody(),
+			parts:    previewParts(rawParts),
 			dns:      dnsTab.value(),
 			srs:      srsOptionsForm.Value(),
 			editing:  editRule,
@@ -471,6 +530,31 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	}
 
 	tabs := container.NewAppTabs(formTabItem, dnsTabItem, rawTabItem, previewTabItem)
+	// syncPartsTabs — у правила из нескольких частей DNS-зеркала нет: вкладка
+	// DNS скрыта, пока текст JSON — массив частей. Выбранная вкладка
+	// остаётся выбранной (SetItems держит номер, а не вкладку).
+	dnsTabShown := true
+	syncPartsTabs := func() {
+		_, isParts, _ := rawParts()
+		if isParts != dnsTabShown {
+			return
+		}
+		cur := tabs.Selected()
+		if isParts {
+			tabs.SetItems([]*container.TabItem{formTabItem, rawTabItem, previewTabItem})
+		} else {
+			tabs.SetItems([]*container.TabItem{formTabItem, dnsTabItem, rawTabItem, previewTabItem})
+		}
+		dnsTabShown = !isParts
+		if cur != nil {
+			tabs.Select(cur)
+		}
+	}
+	rawTabEntry.SetOnChanged(func(string) {
+		syncDirection()
+		syncPartsTabs()
+		refreshState()
+	})
 	// JSON-вкладка показывает тело записи (с `refs`); теги наборов — в Preview.
 	setRawText := func(match map[string]interface{}) {
 		if b, e := json.MarshalIndent(ruleBodyWithTarget(match, formOwnAction, selectedOutbound()), "", "  "); e == nil {
@@ -505,6 +589,19 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	// задан вопрос, окно остаётся на JSON. Тело, которое форма не выражает,
 	// на DNS и Preview остаётся источником (activeTabIsRaw не сбрасывается).
 	leaveRaw := func(target *container.TabItem) bool {
+		// Правило из частей: форма его не выражает (как тело, которое форма
+		// не показывает); на Preview JSON остаётся источником.
+		if _, isParts, perr := rawParts(); isParts {
+			if perr != nil {
+				askDiscardRaw(locale.T("JSON error"), perr.Error(), target)
+				return false
+			}
+			if target == formTabItem {
+				askDiscardRaw(locale.T("Rule not recognized"), locale.T("The form cannot show this rule."), target)
+				return false
+			}
+			return true
+		}
 		match, e := rawMatch()
 		if e != nil {
 			askDiscardRaw(locale.T("JSON error"), e.Error(), target)
@@ -545,11 +642,16 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			}
 		}
 		syncDirection()
+		syncPartsTabs()
 		refreshState()
 	}
 
 	if formOK {
 		syncFormToRaw()
+	} else if len(initialParts) > 0 {
+		if b, e := json.MarshalIndent(initialParts, "", "  "); e == nil {
+			rawTabEntry.SetText(string(b))
+		}
 	} else if b, e := json.MarshalIndent(initialBody, "", "  "); e == nil {
 		rawTabEntry.SetText(string(b))
 	}
@@ -571,6 +673,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	if activeTabIsRaw {
 		tabs.Select(rawTabItem)
 	}
+	syncPartsTabs()
 
 	openDialogs[dialogKey] = dialogWindow
 	updateChildOverlay()
@@ -671,17 +774,92 @@ func cloneRuleMap(m map[string]interface{}) map[string]interface{} {
 	return out
 }
 
-// ruleArrayPastedError — вставлен МАССИВ правил, а запись правила держит
-// ровно одно правило sing-box (норма «одно правило — одно тело», D-111,
-// contract/docs/BACKUP.md §2). Раскладывать массив на записи умеет только
-// импорт бэкапа; редактор одну запись в несколько не превращает, а без этой
-// проверки массив доходил до разбора в объект и отвечал сырой ошибкой
-// encoding/json. nil — вставлено не массивом.
-func ruleArrayPastedError(trimmed string) error {
+// rulePartsOfText — текст вкладки JSON как правило из нескольких частей
+// (контракт 1.1.215, BACKUP.md §2). isParts=false — текст не массив или
+// массив из одного объекта (он идёт путём объекта). Ошибки — те, что
+// показывает окно: пустой массив, элемент не объект, `refs` в части (ключ
+// приложения, в частях не поддерживается). Части не разбираются.
+func rulePartsOfText(trimmed string) (parts []map[string]interface{}, isParts bool, err error) {
 	if !strings.HasPrefix(trimmed, "[") {
+		return nil, false, nil
+	}
+	var elems []json.RawMessage
+	if e := json.Unmarshal([]byte(trimmed), &elems); e != nil {
+		return nil, true, fmt.Errorf("invalid JSON: %w", e)
+	}
+	if len(elems) == 0 {
+		return nil, true, errors.New(locale.T(addRulePartsEmptyText))
+	}
+	for i, el := range elems {
+		var m map[string]interface{}
+		t := strings.TrimSpace(string(el))
+		if !strings.HasPrefix(t, "{") || json.Unmarshal(el, &m) != nil || m == nil {
+			return nil, true, errors.New(locale.Tf(addRulePartNotObjText, i+1))
+		}
+		if len(elems) > 1 && corestate.RulePartHasRefs(m) {
+			return nil, true, errors.New(locale.Tf(addRulePartRefsText, i+1))
+		}
+		parts = append(parts, m)
+	}
+	if len(parts) == 1 {
+		return nil, false, nil
+	}
+	return parts, true, nil
+}
+
+// ruleObjectOfText — текст вкладки JSON объектом; массив из одного объекта —
+// этот объект. ok=false — не объект.
+func ruleObjectOfText(trimmed string) (map[string]interface{}, bool) {
+	if strings.HasPrefix(trimmed, "[") {
+		var elems []map[string]interface{}
+		if json.Unmarshal([]byte(trimmed), &elems) != nil || len(elems) != 1 || elems[0] == nil {
+			return nil, false
+		}
+		return elems[0], true
+	}
+	var obj map[string]interface{}
+	if json.Unmarshal([]byte(trimmed), &obj) != nil || obj == nil {
+		return nil, false
+	}
+	return obj, true
+}
+
+// applyRuleParts — сохранение правила из нескольких частей из окна: части в
+// Rule.Rules, тела-объекта, Direction, DNS и настроек наборов нет.
+// editRule == nil — новое правило в конец пользовательской зоны.
+func applyRuleParts(model *wizardmodels.WizardModel, editRule *wizardmodels.RuleState, label string, parts []map[string]interface{}) {
+	if editRule != nil {
+		editRule.Rule.Label = label
+		editRule.Rule.Rule = map[string]interface{}{}
+		editRule.Rule.Rules = parts
+		editRule.Rule.HasOutbound = false
+		editRule.Rule.DefaultOutbound = ""
+		editRule.Rule.Params = nil
+		editRule.Rule.RuleSets = nil
+		editRule.SelectedOutbound = ""
+		editRule.DNS = nil
+		editRule.SrsOptions = corestate.RuleSetOptions{}
+		return
+	}
+	model.CustomRules = append(model.CustomRules, &wizardmodels.RuleState{
+		Rule: wizardtemplate.TemplateSelectableRule{
+			Label:     label,
+			Rule:      map[string]interface{}{},
+			Rules:     parts,
+			IsDefault: true,
+		},
+		Enabled: true,
+		Num:     wizardmodels.NextRuleNum(model),
+	})
+}
+
+// previewParts — части для Preview: только у правила из частей без ошибки.
+func previewParts(rawParts func() ([]map[string]interface{}, bool, error)) []map[string]interface{} {
+	parts, isParts, err := rawParts()
+	if !isParts || err != nil {
 		return nil
 	}
-	return errors.New(locale.T(addRuleArrayPastedText))
+	return parts
 }
 
 // conflictingRuleName — имя другого пользовательского правила с тем же
