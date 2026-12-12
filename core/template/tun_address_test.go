@@ -101,11 +101,12 @@ func assertAddressList(t *testing.T, got interface{}, want []string) {
 }
 
 // Один адрес в state (в том числе state, записанный старой версией лаунчера,
-// где tun_address был type=text) остаётся одноэлементным массивом.
+// где tun_address был type=text) остаётся одним элементом массива: IPv6
+// здесь выключен руками (по умолчанию он включён, SPEC 210).
 func TestTunAddress_SingleStaysOneElement(t *testing.T) {
 	raw := loadShippedTemplate(t)
 	got := tunAddressFromTemplate(t, raw, map[string]string{
-		"tun": "true", "tun_address": "172.16.0.1/30",
+		"tun": "true", "tun_address": "172.16.0.1/30", "ipv6_enabled": "false",
 	})
 	assertAddressList(t, got, []string{"172.16.0.1/30"})
 }
@@ -142,9 +143,10 @@ func TestTunAddress_IPv6DisabledOmitsAddress(t *testing.T) {
 	assertAddressList(t, got, []string{"172.16.0.1/30"})
 }
 
-// Дефолт шаблона (state пуст) тоже должен давать валидный одноэлементный массив.
+// Дефолт шаблона (state пуст) даёт массив из двух адресов: IPv6-адрес у
+// туннеля по умолчанию есть (SPEC 210).
 func TestTunAddress_DefaultIsArray(t *testing.T) {
 	raw := loadShippedTemplate(t)
 	got := tunAddressFromTemplate(t, raw, map[string]string{"tun": "true"})
-	assertAddressList(t, got, []string{"172.16.0.1/30"})
+	assertAddressList(t, got, []string{"172.16.0.1/30", "fdfe:dcba:9876::1/126"})
 }
