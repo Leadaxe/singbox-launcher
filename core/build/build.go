@@ -465,7 +465,11 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		}
 		dnsFormatted, dnsBuilt = formatted, true
 		ctx.dnsFailClosed = fc
-		ctx.dnsServers = dnsEmittedServersOf(formatted)
+		templateDefault := ""
+		if ctx.Template != nil {
+			templateDefault = ctx.Template.DefaultDomainResolver
+		}
+		ctx.dnsServers = dnsEmittedServersOf(formatted, templateDefault)
 		// Резолвер по умолчанию этого конфига — им заменяется висячий
 		// `domain_resolver` узла (как в L×Box). Секции outbounds/endpoints
 		// могут собираться раньше route, поэтому считается здесь: то же
@@ -552,32 +556,34 @@ func buildDNSSection(ctx BuildContext, raw json.RawMessage, finalOutboundTags ma
 // dnsEmittedServers — серверы собранной секции dns.
 type dnsEmittedServers struct {
 	present map[string]bool
-	first   string
+	// resolver — чем заменяется резолвер маршрута, указывающий в пустоту:
+	// резолвер по умолчанию шаблона, если он в конфиге, иначе первый сервер
+	// не fakeip/hosts (pickHealDNSResolver — тот же выбор, что у второй
+	// линии и у L×Box). Пусто — заменить нечем.
+	resolver string
 	// routeResolver — `route.default_domain_resolver` этого конфига после
 	// лечения; пусто — ключа в конфиге нет.
 	routeResolver string
 }
 
-// dnsEmittedServersOf — теги серверов собранной секции dns и первый из них.
-func dnsEmittedServersOf(dnsJSON string) dnsEmittedServers {
+// dnsEmittedServersOf — теги серверов собранной секции dns и замена для
+// резолвера маршрута; templateDefault — резолвер по умолчанию шаблона.
+func dnsEmittedServersOf(dnsJSON, templateDefault string) dnsEmittedServers {
 	var d struct {
-		Servers []struct {
-			Tag string `json:"tag"`
-		} `json:"servers"`
+		Servers []interface{} `json:"servers"`
 	}
-	out := dnsEmittedServers{present: map[string]bool{}}
 	if json.Unmarshal([]byte(dnsJSON), &d) != nil {
 		return dnsEmittedServers{}
 	}
-	for _, s := range d.Servers {
-		if s.Tag == "" {
-			continue
-		}
-		out.present[s.Tag] = true
-		if out.first == "" {
-			out.first = s.Tag
+	out := dnsEmittedServers{present: map[string]bool{}}
+	for _, raw := range d.Servers {
+		if m, ok := raw.(map[string]interface{}); ok {
+			if tag, _ := m["tag"].(string); tag != "" {
+				out.present[tag] = true
+			}
 		}
 	}
+	out.resolver, _ = pickHealDNSResolver(d.Servers, templateDefault, nil)
 	return out
 }
 
@@ -606,9 +612,10 @@ func (d dnsEmittedServers) healKey(m map[string]interface{}, key, where, replace
 	return true
 }
 
-// healRouteResolver — `route.default_domain_resolver`: как `dns.final` в
-// repairDanglingDNSRefs — на первый сервер списка, серверов нет — ключ
-// снимается. Нетронутая секция — теми же байтами.
+// healRouteResolver — `route.default_domain_resolver`: на резолвер по
+// умолчанию шаблона, если он в конфиге, иначе на первый сервер не
+// fakeip/hosts (те адресов узлам не дают); подходящего нет — ключ снимается.
+// Нетронутая секция — теми же байтами.
 func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessage {
 	if d.present == nil || len(raw) == 0 || !strings.Contains(string(raw), "default_domain_resolver") {
 		return raw
@@ -617,7 +624,7 @@ func (d dnsEmittedServers) healRouteResolver(raw json.RawMessage) json.RawMessag
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return raw
 	}
-	if !d.healKey(m, "default_domain_resolver", "route", d.first) {
+	if !d.healKey(m, "default_domain_resolver", "route", d.resolver) {
 		return raw
 	}
 	out, err := json.Marshal(m)

@@ -11,9 +11,10 @@ import (
 )
 
 // SPEC 212: резолвер по умолчанию на DNS-сервер, которого в собранной секции
-// dns нет (группа опустела, сервер выключен), переводится на первый сервер.
-func TestRouteResolverNotEmittedMovesToFirstServer(t *testing.T) {
-	dns := dnsEmittedServersOf(`{"servers":[{"tag":"local_dns_resolver","type":"local"},{"tag":"google_doh","type":"https"}]}`)
+// dns нет (группа опустела, сервер выключен), переводится на умолчание
+// шаблона, иначе на первый сервер не hosts/fakeip.
+func TestRouteResolverNotEmittedReplacement(t *testing.T) {
+	const servers = `{"servers":[{"tag":"my_hosts","type":"hosts"},{"tag":"fake","type":"fakeip"},{"tag":"google_doh","type":"https"},{"tag":"local_dns_resolver","type":"local"}]}`
 
 	got := func(route string, d dnsEmittedServers) map[string]interface{} {
 		var m map[string]interface{}
@@ -23,8 +24,10 @@ func TestRouteResolverNotEmittedMovesToFirstServer(t *testing.T) {
 		return m
 	}
 
+	// Умолчание шаблона в конфиге — берётся оно, хотя стоит не первым.
+	dns := dnsEmittedServersOf(servers, "local_dns_resolver")
 	if r, _ := got(`{"default_domain_resolver":"dns_shield"}`, dns)["default_domain_resolver"].(string); r != "local_dns_resolver" {
-		t.Errorf("строка: %q, want local_dns_resolver", r)
+		t.Errorf("умолчание шаблона: %q, want local_dns_resolver", r)
 	}
 	obj, _ := got(`{"default_domain_resolver":{"server":"dns_shield","disable_optimistic_cache":true}}`, dns)["default_domain_resolver"].(map[string]interface{})
 	if obj["server"] != "local_dns_resolver" || obj["disable_optimistic_cache"] != true {
@@ -33,8 +36,19 @@ func TestRouteResolverNotEmittedMovesToFirstServer(t *testing.T) {
 	if r, _ := got(`{"default_domain_resolver":"google_doh"}`, dns)["default_domain_resolver"].(string); r != "google_doh" {
 		t.Errorf("сервер в конфиге тронут: %q", r)
 	}
-	if _, has := got(`{"default_domain_resolver":"dns_shield"}`, dnsEmittedServersOf(`{"servers":[]}`))["default_domain_resolver"]; has {
-		t.Error("серверов нет: ключ должен сняться")
+
+	// Умолчания шаблона в конфиге нет — первый сервер не hosts и не fakeip.
+	for _, tmpl := range []string{"", "missing", "my_hosts"} {
+		dns = dnsEmittedServersOf(servers, tmpl)
+		if r, _ := got(`{"default_domain_resolver":"dns_shield"}`, dns)["default_domain_resolver"].(string); r != "google_doh" {
+			t.Errorf("умолчание шаблона %q: %q, want google_doh", tmpl, r)
+		}
+	}
+
+	// Подходящих серверов нет — ключ снимается.
+	dns = dnsEmittedServersOf(`{"servers":[{"tag":"my_hosts","type":"hosts"},{"tag":"fake","type":"fakeip"}]}`, "")
+	if _, has := got(`{"default_domain_resolver":"dns_shield"}`, dns)["default_domain_resolver"]; has {
+		t.Error("подходящих нет: ключ должен сняться")
 	}
 	// Секция dns не собиралась — route не трогается.
 	raw := json.RawMessage(`{"default_domain_resolver":"dns_shield"}`)
@@ -141,7 +155,7 @@ func TestBuildShieldEmptiedKeepsNoDanglingRefs(t *testing.T) {
 // Секция шаблона (массив узлов): запись с резолвером на сервер вне конфига
 // лечится, остальные и нетронутая секция — теми же байтами.
 func TestNodeResolversInSectionNotEmitted(t *testing.T) {
-	dns := dnsEmittedServersOf(`{"servers":[{"tag":"first","type":"udp"},{"tag":"local_dns_resolver","type":"local"}]}`)
+	dns := dnsEmittedServersOf(`{"servers":[{"tag":"first","type":"udp"},{"tag":"local_dns_resolver","type":"local"}]}`, "")
 	dns.routeResolver = "local_dns_resolver"
 	raw := json.RawMessage(`[{"tag":"a","domain_resolver":"dns_shield"},{"tag":"b","domain_resolver":"local_dns_resolver"},{"tag":"c"}]`)
 	var got []map[string]interface{}

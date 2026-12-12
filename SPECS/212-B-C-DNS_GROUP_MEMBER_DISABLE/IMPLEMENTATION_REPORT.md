@@ -31,6 +31,11 @@ Date: 12.12.2026.
   healing as in the route section), because node sections may be built
   before `route`.
 
+- The replacement for the route resolver is `pickHealDNSResolver` — the
+  choice the fail-closed line already used (template default, else the first
+  server not `fakeip`/`hosts`); the first version took the first server of
+  any type, which could hand nodes a fake address.
+
 ## Checked
 
 - `go build ./...`; tests of `core/state`, `core/build` (by name),

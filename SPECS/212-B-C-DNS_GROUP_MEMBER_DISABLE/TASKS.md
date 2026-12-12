@@ -12,3 +12,5 @@
 - [x] T10 CI on `develop` for T7–T9 — runs 49011683690, 49012302895, 49012700755, success (ubuntu, macOS, Windows)
 - [x] T11 `domain_resolver` of a node (outbounds, endpoints) on a DNS server absent from the built config moves to the config's default domain resolver, else the key is removed (the L×Box rule); reproduced by the full-build test first
 - [x] T12 CI on `develop` for T11 — runs 49013866604, 49014062432, success (ubuntu, macOS, Windows)
+- [x] T13 the replacement for a dangling `route.default_domain_resolver` is the template's default resolver, else the first server that is not `fakeip`/`hosts` (the L×Box rule)
+- [ ] T14 CI on `develop` for T13

@@ -70,9 +70,12 @@ Established by reading the build and by tests (`TestContractCorpusDNS`,
   as in L×Box, so both clients build the same config.
   `route.default_domain_resolver` pointing at a group the build dropped (or
   at any DNS server absent from the built `dns` section) used to stay as it
-  was, and the core refuses such a config. The build now moves it the way it
-  moves `dns.final`: to the first server of the list, with a log line; no
-  servers at all — the key is removed.
+  was, and the core refuses such a config. The build now moves it to the
+  template's default resolver if that server is in the config, otherwise to
+  the first server of the list that is neither `fakeip` nor `hosts` (those do
+  not give nodes a real address); no suitable server — the key is removed.
+  The same choice as for a server dropped by the fail-closed line and as in
+  L×Box. `dns.final` keeps its own rule (first server of the list).
 - **Marks before the member list.** In a group's row the marks (🔒 template
   entry, ⚙ parameters, 📎, ⚠) stand right after «tag · group», and the member
   list follows after « · »: the list is long and clipped by the window width,
