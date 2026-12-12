@@ -1302,21 +1302,86 @@
       "id": "tg-ipv6",
       "label": "Tg => ipv6",
       "description": "Swap Telegram's IPv4 server addresses for their IPv6 pairs and route Telegram's IPv6 networks to the chosen direction. Helps where Telegram does not answer over IPv4 through the tunnel. The direction must carry IPv6; plain WARP does.",
-      "vars": [{"name": "outbound", "type": "outbound", "default": "proxy-out", "title": "Outbound", "tooltip": "Where to send Telegram's IPv6 traffic. The direction must carry IPv6; plain WARP does."}],
+      "vars": [
+        {
+          "name": "outbound",
+          "type": "outbound",
+          "default": "proxy-out",
+          "title": "Outbound",
+          "tooltip": "Where to send Telegram's IPv6 traffic. The direction must carry IPv6; plain WARP does."
+        }
+      ],
       "rules": [
-        {"ip_cidr": ["149.154.175.100/32"], "action": "route-options", "override_address": "2001:b28:f23d:f003::a"},
-        {"ip_cidr": ["149.154.175.55/32", "149.154.175.50/32", "149.154.175.54/32"], "action": "route-options", "override_address": "2001:b28:f23d:f001::a"},
-        {"ip_cidr": ["149.154.167.151/32", "149.154.167.222/32"], "action": "route-options", "override_address": "2001:67c:4e8:f002::b"},
-        {"ip_cidr": ["149.154.167.91/32", "149.154.167.92/32"], "action": "route-options", "override_address": "2001:67c:4e8:f004::a"},
-        {"ip_cidr": ["149.154.166.120/32"], "action": "route-options", "override_address": "2001:67c:4e8:f004::b"},
-        {"ip_cidr": ["149.154.167.41/32", "149.154.167.51/32", "95.161.76.100/32"], "action": "route-options", "override_address": "2001:67c:4e8:f002::a"},
-        {"ip_cidr": ["91.108.56.185/32", "149.154.171.5/32"], "action": "route-options", "override_address": "2001:b28:f23f:f005::a"},
-        {"ip_cidr": ["149.154.167.99/32"], "action": "route-options", "override_address": "2001:67c:4e8:f004::9"},
-        {"ip_cidr": ["149.154.172.0/22", "91.108.12.0/22"], "action": "route-options", "override_address": "2001:b28:f23d:f001::a"},
-        {"ip_cidr": ["149.154.164.0/23", "149.154.166.0/24"], "action": "route-options", "override_address": "2001:67c:4e8:f004::a"},
-        {"ip_cidr": ["149.154.160.0/22", "149.154.167.0/24", "91.108.4.0/22", "91.108.8.0/22", "95.161.64.0/20"], "action": "route-options", "override_address": "2001:67c:4e8:f002::a"},
-        {"ip_cidr": ["149.154.168.0/22", "91.108.16.0/22", "91.108.56.0/22"], "action": "route-options", "override_address": "2001:b28:f23f:f005::a"},
-        {"ip_cidr": ["2001:b28:f23d::/48", "2001:67c:4e8::/48", "2001:b28:f23f::/48", "2001:b28:f23c::/48", "2a0a:f280::/32"], "outbound": "@outbound"}
+        {
+          "ip_cidr": ["149.154.175.100/32"],
+          "action": "route-options",
+          "override_address": "2001:b28:f23d:f003::a"
+        },
+        {
+          "ip_cidr": ["149.154.175.55/32", "149.154.175.50/32", "149.154.175.54/32"],
+          "action": "route-options",
+          "override_address": "2001:b28:f23d:f001::a"
+        },
+        {
+          "ip_cidr": ["149.154.167.151/32", "149.154.167.222/32"],
+          "action": "route-options",
+          "override_address": "2001:67c:4e8:f002::b"
+        },
+        {
+          "ip_cidr": ["149.154.167.91/32", "149.154.167.92/32"],
+          "action": "route-options",
+          "override_address": "2001:67c:4e8:f004::a"
+        },
+        {
+          "ip_cidr": ["149.154.166.120/32"],
+          "action": "route-options",
+          "override_address": "2001:67c:4e8:f004::b"
+        },
+        {
+          "ip_cidr": ["149.154.167.41/32", "149.154.167.51/32", "95.161.76.100/32"],
+          "action": "route-options",
+          "override_address": "2001:67c:4e8:f002::a"
+        },
+        {
+          "ip_cidr": ["91.108.56.185/32", "149.154.171.5/32"],
+          "action": "route-options",
+          "override_address": "2001:b28:f23f:f005::a"
+        },
+        {
+          "ip_cidr": ["149.154.167.99/32"],
+          "action": "route-options",
+          "override_address": "2001:67c:4e8:f004::9"
+        },
+        {
+          "ip_cidr": ["149.154.172.0/22", "91.108.12.0/22"],
+          "action": "route-options",
+          "override_address": "2001:b28:f23d:f001::a"
+        },
+        {
+          "ip_cidr": ["149.154.164.0/23", "149.154.166.0/24"],
+          "action": "route-options",
+          "override_address": "2001:67c:4e8:f004::a"
+        },
+        {
+          "ip_cidr": ["149.154.160.0/22", "149.154.167.0/24", "91.108.4.0/22", "91.108.8.0/22", "95.161.64.0/20"],
+          "action": "route-options",
+          "override_address": "2001:67c:4e8:f002::a"
+        },
+        {
+          "ip_cidr": ["149.154.168.0/22", "91.108.16.0/22", "91.108.56.0/22"],
+          "action": "route-options",
+          "override_address": "2001:b28:f23f:f005::a"
+        },
+        {
+          "ip_cidr": [
+            "2001:b28:f23d::/48",
+            "2001:67c:4e8::/48",
+            "2001:b28:f23f::/48",
+            "2001:b28:f23c::/48",
+            "2a0a:f280::/32"
+          ],
+          "outbound": "@outbound"
+        }
       ],
       "num": 965
     },
@@ -1375,7 +1440,13 @@
           "tooltip": "Match Russian-AS IPs as well as domains — catches CDN/QUIC/ECH cases where domain detection fails. Requires downloading geoip-ru.srs (~150 KB) via the cloud icon next to the rule.",
           "default": "true"
         },
-        {"name": "force_ipv4", "type": "bool", "title": "IPv4 only", "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.", "default": "true"}
+        {
+          "name": "force_ipv4",
+          "type": "bool",
+          "title": "IPv4 only",
+          "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.",
+          "default": "true"
+        }
       ],
       "rule_set": [
         {
@@ -1485,11 +1556,26 @@
         }
       ],
       "rules": [
-        {"#if": ["@force_ipv4", {"rule_set": ["ru-domains", "ru-services"], "action": "resolve", "strategy": "ipv4_only"}]},
+        {
+          "#if": [
+            "@force_ipv4",
+            {"rule_set": ["ru-domains", "ru-services"], "action": "resolve", "strategy": "ipv4_only"}
+          ]
+        },
         {"rule_set": ["ru-domains", "ru-services", "geoip-ru"], "outbound": "@outbound"}
       ],
       "dns_rules": [
-        {"#if": ["@force_ipv4", {"rule_set": ["ru-domains", "ru-services"], "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}]},
+        {
+          "#if": [
+            "@force_ipv4",
+            {
+              "rule_set": ["ru-domains", "ru-services"],
+              "ip_version": 6,
+              "action": "predefined",
+              "rcode": "NOERROR"
+            }
+          ]
+        },
         {
           "rule_set": ["ru-domains", "ru-services"],
           "server": "@dns_server",
@@ -1504,7 +1590,13 @@
       "description": "Services available only inside Russia — direct (geosite-ru-available-only-inside). Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so RU traffic goes through ru VPN, not the main proxy.",
       "vars": [
         {"name": "outbound", "type": "outbound", "default": "ru VPN 🇷🇺", "title": "Outbound"},
-        {"name": "force_ipv4", "type": "bool", "title": "IPv4 only", "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.", "default": "true"}
+        {
+          "name": "force_ipv4",
+          "type": "bool",
+          "title": "IPv4 only",
+          "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.",
+          "default": "true"
+        }
       ],
       "rule_set": [
         {
@@ -1530,7 +1622,12 @@
         {"rule_set": "ru-inside", "outbound": "@outbound"}
       ],
       "dns_rules": [
-        {"#if": ["@force_ipv4", {"rule_set": "ru-inside", "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}]}
+        {
+          "#if": [
+            "@force_ipv4",
+            {"rule_set": "ru-inside", "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}
+          ]
+        }
       ],
       "num": 1115
     },
@@ -1671,7 +1768,13 @@
       "description": "Send gaming rule set traffic directly for lower latency.",
       "vars": [
         {"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"},
-        {"name": "force_ipv4", "type": "bool", "title": "IPv4 only", "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.", "default": "true"}
+        {
+          "name": "force_ipv4",
+          "type": "bool",
+          "title": "IPv4 only",
+          "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.",
+          "default": "true"
+        }
       ],
       "rule_set": [
         {
@@ -1686,7 +1789,9 @@
         {"rule_set": "games", "network": ["tcp", "udp"], "outbound": "@outbound"}
       ],
       "dns_rules": [
-        {"#if": ["@force_ipv4", {"rule_set": "games", "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}]}
+        {
+          "#if": ["@force_ipv4", {"rule_set": "games", "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}]
+        }
       ],
       "num": 985
     },
