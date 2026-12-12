@@ -98,15 +98,9 @@
           "type": "bool",
           "wizard_ui": "edit",
           "title": "Enable IPv6",
-          "tooltip": "Add an IPv6 address to the tunnel and let name resolution return IPv6. Off by default: with no IPv6 address on the tunnel, an IPv6 answer has nowhere to go and the site fails to open. Turn on only if your network has working IPv6. On: resolution prefers IPv4 but IPv6 is allowed; off: IPv4 only.",
-          "default_value": "false",
-          "#enable": ["@tun"],
-          "#on_change": {
-            "#set": {
-              "@dns_strategy": {"#if": ["@ipv6_enabled", "prefer_ipv4", "ipv4_only"]},
-              "@resolve_strategy": {"#if": ["@ipv6_enabled", "prefer_ipv4", "ipv4_only"]}
-            }
-          }
+          "tooltip": "Give the tunnel an IPv6 address, so IPv6 traffic can reach an outbound that has IPv6 (WARP, for example) even when your own network has none. Which IP version a domain resolves to is not decided here: see DNS Strategy, Route resolve strategy and the IPv4 only option of the rule presets. Turned off, the tunnel has no IPv6 address: an app may still get an IPv6 answer, but its connection will not go through the tunnel over IPv6.",
+          "default_value": "true",
+          "#enable": ["@tun"]
         },
         {
           "name": "tun_address6",
@@ -252,9 +246,15 @@
           "type": "enum",
           "wizard_ui": "edit",
           "title": "Route resolve strategy",
-          "tooltip": "Resolution strategy for the route rule with action resolve, applied to connections from every inbound and endpoint (sing-box: prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only).",
-          "default_value": "ipv4_only",
-          "options": ["prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"]
+          "tooltip": "IP version for the route rule with action resolve, applied to connections from every inbound and endpoint. Not set: the core looks up both IPv4 and IPv6 addresses and tries IPv4 first. A value set here applies to every destination at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead.",
+          "default_value": "",
+          "options": [
+            {"title": "Not set (default)", "value": ""},
+            {"title": "prefer_ipv4", "value": "prefer_ipv4"},
+            {"title": "prefer_ipv6", "value": "prefer_ipv6"},
+            {"title": "ipv4_only", "value": "ipv4_only"},
+            {"title": "ipv6_only", "value": "ipv6_only"}
+          ]
         },
         {
           "name": "auto_detect_interface",
@@ -609,10 +609,16 @@
           "type": "enum",
           "wizard_ui": "fix",
           "title": "Strategy",
-          "tooltip": "sing-box config.dns.strategy.",
-          "comment": "DNS tab only: sing-box config.dns.strategy.",
-          "default_value": "ipv4_only",
-          "options": ["prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"]
+          "tooltip": "IP version of DNS answers (sing-box dns.strategy). Not set: an app gets the address type it asked for, and when the core looks up a name itself it takes both IPv4 and IPv6, IPv4 first. A value set here applies to every domain at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead.",
+          "comment": "DNS tab only: sing-box config.dns.strategy. Empty value: the key is left out of config.dns.",
+          "default_value": "",
+          "options": [
+            {"title": "Not set (default)", "value": ""},
+            {"title": "prefer_ipv4", "value": "prefer_ipv4"},
+            {"title": "prefer_ipv6", "value": "prefer_ipv6"},
+            {"title": "ipv4_only", "value": "ipv4_only"},
+            {"title": "ipv6_only", "value": "ipv6_only"}
+          ]
         },
         {
           "name": "dns_default_domain_resolver",
@@ -677,7 +683,7 @@
       "servers": [],
       "rules": [],
       "final": "@dns_final",
-      "strategy": "@dns_strategy",
+      "#if dns_strategy": [{"@dns_strategy": "#notEmpty"}, {"strategy": "@dns_strategy"}],
       "cache_capacity": "@dns_cache_capacity",
       "optimistic": "@dns_optimistic"
     },
@@ -1056,7 +1062,11 @@
         {
           "#if": [
             "@resolve_enabled",
-            {"network": ["tcp", "udp"], "action": "resolve", "strategy": "@resolve_strategy"}
+            {
+              "network": ["tcp", "udp"],
+              "action": "resolve",
+              "#if": [{"@resolve_strategy": "#notEmpty"}, {"strategy": "@resolve_strategy"}]
+            }
           ]
         }
       ]
@@ -1364,7 +1374,8 @@
           "title": "GeoIP IP-range fallback",
           "tooltip": "Match Russian-AS IPs as well as domains — catches CDN/QUIC/ECH cases where domain detection fails. Requires downloading geoip-ru.srs (~150 KB) via the cloud icon next to the rule.",
           "default": "true"
-        }
+        },
+        {"name": "force_ipv4", "type": "bool", "title": "IPv4 only", "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.", "default": "true"}
       ],
       "rule_set": [
         {
@@ -1473,19 +1484,28 @@
           "comment": "RU-only proxy selector (preset.outbounds mode=add; identical body shared with ru-inside when both enabled)"
         }
       ],
-      "rules": [{"rule_set": ["ru-domains", "ru-services", "geoip-ru"], "outbound": "@outbound"}],
-      "dns_rule": {
-        "rule_set": ["ru-domains", "ru-services"],
-        "server": "@dns_server",
-        "#enable": ["@use_dns_override"]
-      },
+      "rules": [
+        {"#if": ["@force_ipv4", {"rule_set": ["ru-domains", "ru-services"], "action": "resolve", "strategy": "ipv4_only"}]},
+        {"rule_set": ["ru-domains", "ru-services", "geoip-ru"], "outbound": "@outbound"}
+      ],
+      "dns_rules": [
+        {"#if": ["@force_ipv4", {"rule_set": ["ru-domains", "ru-services"], "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}]},
+        {
+          "rule_set": ["ru-domains", "ru-services"],
+          "server": "@dns_server",
+          "#enable": ["@use_dns_override"]
+        }
+      ],
       "num": 1120
     },
     {
       "id": "ru-inside",
       "label": "Russia-only services",
       "description": "Services available only inside Russia — direct (geosite-ru-available-only-inside). Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so RU traffic goes through ru VPN, not the main proxy.",
-      "vars": [{"name": "outbound", "type": "outbound", "default": "ru VPN 🇷🇺", "title": "Outbound"}],
+      "vars": [
+        {"name": "outbound", "type": "outbound", "default": "ru VPN 🇷🇺", "title": "Outbound"},
+        {"name": "force_ipv4", "type": "bool", "title": "IPv4 only", "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.", "default": "true"}
+      ],
       "rule_set": [
         {
           "tag": "ru-inside",
@@ -1505,7 +1525,13 @@
           "comment": "RU-only proxy selector (preset.outbounds mode=add, emitted by ru-inside preset)"
         }
       ],
-      "rules": [{"rule_set": "ru-inside", "outbound": "@outbound"}],
+      "rules": [
+        {"#if": ["@force_ipv4", {"rule_set": "ru-inside", "action": "resolve", "strategy": "ipv4_only"}]},
+        {"rule_set": "ru-inside", "outbound": "@outbound"}
+      ],
+      "dns_rules": [
+        {"#if": ["@force_ipv4", {"rule_set": "ru-inside", "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}]}
+      ],
       "num": 1115
     },
     {
@@ -1643,7 +1669,10 @@
       "id": "games",
       "label": "Games",
       "description": "Send gaming rule set traffic directly for lower latency.",
-      "vars": [{"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"}],
+      "vars": [
+        {"name": "outbound", "type": "outbound", "default": "direct-out", "title": "Outbound"},
+        {"name": "force_ipv4", "type": "bool", "title": "IPv4 only", "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.", "default": "true"}
+      ],
       "rule_set": [
         {
           "tag": "games",
@@ -1652,7 +1681,13 @@
           "url": "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/rule-set-geosite/geosite-category-games.srs"
         }
       ],
-      "rules": [{"rule_set": "games", "network": ["tcp", "udp"], "outbound": "@outbound"}],
+      "rules": [
+        {"#if": ["@force_ipv4", {"rule_set": "games", "action": "resolve", "strategy": "ipv4_only"}]},
+        {"rule_set": "games", "network": ["tcp", "udp"], "outbound": "@outbound"}
+      ],
+      "dns_rules": [
+        {"#if": ["@force_ipv4", {"rule_set": "games", "ip_version": 6, "action": "predefined", "rcode": "NOERROR"}]}
+      ],
       "num": 985
     },
     {
