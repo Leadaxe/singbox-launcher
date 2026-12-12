@@ -280,6 +280,60 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		}
 	})
 
+	// prefer_ipv4 without ipv6_enabled (the old default, IPv6 off): not set too.
+	t.Run("existing_prefer_ipv4_ipv6_absent", func(t *testing.T) {
+		vars := []state.SettingVar{
+			{Name: "dns_strategy", Value: "prefer_ipv4"},
+			{Name: "resolve_strategy", Value: "prefer_ipv4"},
+		}
+		cfg, _, loaded := buildFrom(t, legacyFile(t, vars))
+		if _, ok := section(cfg, "dns")["strategy"]; ok {
+			t.Errorf("dns.strategy prefer_ipv4 kept")
+		}
+		if _, ok := commonResolve(t, cfg)["strategy"]; ok {
+			t.Errorf("resolve prefer_ipv4 kept")
+		}
+		if addr := tunAddresses(t, cfg); len(addr) != 2 {
+			t.Errorf("tun address = %v, want IPv4 and IPv6 (Enable IPv6 on by the template default)", addr)
+		}
+		if want := []state.SettingVar{{Name: "dns_strategy", Value: ""}}; !reflect.DeepEqual(loaded.Vars, want) {
+			t.Errorf("vars after migration = %v, want %v", loaded.Vars, want)
+		}
+	})
+	// A file the first version of the migration already marked: only the
+	// prefer_ipv4 step runs; ipv4_only and ipv6_enabled=false set after it stay.
+	t.Run("old_migration_mark", func(t *testing.T) {
+		vars := []state.SettingVar{
+			{Name: "ipv6_enabled", Value: "false"},
+			{Name: "dns_strategy", Value: "prefer_ipv4"},
+			{Name: "resolve_strategy", Value: "ipv4_only"},
+		}
+		var doc map[string]interface{}
+		if err := json.Unmarshal(saved(t, profile(vars)), &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["meta"].(map[string]interface{})["migrations"] = []string{state.MigrationIPVersionNotForced}
+		b, _ := json.Marshal(doc)
+		cfg, _, loaded := buildFrom(t, b)
+		if _, ok := section(cfg, "dns")["strategy"]; ok {
+			t.Errorf("dns.strategy prefer_ipv4 kept under the old mark")
+		}
+		if got := commonResolve(t, cfg)["strategy"]; got != "ipv4_only" {
+			t.Errorf("resolve strategy = %v, want ipv4_only kept", got)
+		}
+		if addr := tunAddresses(t, cfg); len(addr) != 1 {
+			t.Errorf("tun address = %v, want IPv4 only (ipv6_enabled=false kept)", addr)
+		}
+		if !reflect.DeepEqual(loaded.Migrations, state.KnownStateMigrations()) {
+			t.Errorf("migrations = %v", loaded.Migrations)
+		}
+		// Both marks after a save: prefer_ipv4 chosen later stays.
+		cfg, _, _ = buildFrom(t, saved(t, profile(vars)))
+		if got := section(cfg, "dns")["strategy"]; got != "prefer_ipv4" {
+			t.Errorf("migration repeated on a file with both marks: dns.strategy = %v", got)
+		}
+	})
+
 	// ── Т4. A rule of the user's own with its IP version follows the common resolve.
 	t.Run("user_resolve_rule", func(t *testing.T) {
 		num := 2000

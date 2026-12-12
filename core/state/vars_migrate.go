@@ -25,9 +25,16 @@ import (
 // unset by default and the tunnel IPv6 address is on.
 const MigrationIPVersionNotForced = "ip_version_not_forced"
 
+// MigrationIPVersionPreferIPv4 — prefer_ipv4 becomes "not set" whatever
+// ipv6_enabled says. The first version of MigrationIPVersionNotForced kept
+// prefer_ipv4 with IPv6 off as a manual choice; a file it already marked
+// gets this step on its own. For the core prefer_ipv4 and "not set" give the
+// same address order, so nothing a user chose is lost.
+const MigrationIPVersionPreferIPv4 = "ip_version_prefer_ipv4_unset"
+
 // KnownStateMigrations — every migration this build knows, in order.
 func KnownStateMigrations() []string {
-	return []string{MigrationIPVersionNotForced}
+	return []string{MigrationIPVersionNotForced, MigrationIPVersionPreferIPv4}
 }
 
 // Template variable names the IP version migration reads and rewrites.
@@ -47,8 +54,11 @@ func applyStateMigrations(s *State) {
 	for _, m := range s.Migrations {
 		done[m] = true
 	}
-	if !done[MigrationIPVersionNotForced] {
-		if changed := migrateIPVersionNotForced(s); len(changed) > 0 {
+	if !done[MigrationIPVersionNotForced] || !done[MigrationIPVersionPreferIPv4] {
+		// A file marked by the first version of the IP version migration
+		// gets only the prefer_ipv4 step: its ipv4_only and ipv6_enabled
+		// were migrated already, and later values there are the user's.
+		if changed := migrateIPVersionNotForced(s, !done[MigrationIPVersionNotForced]); len(changed) > 0 {
 			debuglog.InfoLog("state: IP version is no longer forced by the Enable IPv6 checkbox — reset to the new defaults: %s",
 				strings.Join(changed, ", "))
 		}
@@ -60,22 +70,23 @@ func applyStateMigrations(s *State) {
 // write to the new defaults (the keys are dropped, the template default
 // applies):
 //   - dns_strategy, resolve_strategy and the dns.strategy duplicate equal to
-//     what the checkbox wrote (ipv4_only with IPv6 off, prefer_ipv4 with IPv6
-//     on) — become unset; any other value is the user's and stays;
+//     prefer_ipv4 (any ipv6_enabled), or to ipv4_only with IPv6 off — become
+//     unset; any other value is the user's and stays;
 //   - ipv6_enabled=false — becomes the new default true.
 //
-// A missing ipv6_enabled is the old default, false. Returns the names that
-// changed.
-func migrateIPVersionNotForced(s *State) []string {
+// A missing ipv6_enabled is the old default, false. full=false — only the
+// prefer_ipv4 step (MigrationIPVersionPreferIPv4 over a file the first
+// version already migrated). Returns the names that changed.
+func migrateIPVersionNotForced(s *State, full bool) []string {
 	ipv6On := false
 	for _, v := range s.Vars {
 		if v.Name == varIPv6Enabled {
 			ipv6On = strings.EqualFold(strings.TrimSpace(v.Value), "true")
 		}
 	}
-	forced := "ipv4_only"
-	if ipv6On {
-		forced = "prefer_ipv4"
+	isForced := func(v string) bool {
+		v = strings.TrimSpace(v)
+		return v == "prefer_ipv4" || (full && !ipv6On && v == "ipv4_only")
 	}
 
 	var changed []string
@@ -87,17 +98,17 @@ func migrateIPVersionNotForced(s *State) []string {
 			// Kept as an explicit "" ("not set"), the form the DNS tab
 			// writes: an absent key would let the dns.strategy duplicate
 			// stand in for it.
-			if val == forced {
+			if isForced(val) {
 				changed = append(changed, v.Name+"="+val)
 				v.Value = ""
 			}
 		case varResolveStrategy:
-			if val == forced {
+			if isForced(val) {
 				changed = append(changed, v.Name+"="+val)
 				continue
 			}
 		case varIPv6Enabled:
-			if !ipv6On {
+			if full && !ipv6On {
 				changed = append(changed, v.Name+"="+val)
 				continue
 			}
@@ -107,11 +118,11 @@ func migrateIPVersionNotForced(s *State) []string {
 	if len(changed) > 0 {
 		s.Vars = kept
 	}
-	if strings.TrimSpace(s.DNS.Strategy) == forced {
+	if isForced(s.DNS.Strategy) {
 		changed = append(changed, "dns.strategy="+s.DNS.Strategy)
 		s.DNS.Strategy = ""
 	}
-	if s.DNSOptions != nil && strings.TrimSpace(s.DNSOptions.Strategy) == forced {
+	if s.DNSOptions != nil && isForced(s.DNSOptions.Strategy) {
 		changed = append(changed, "dns_options.strategy="+s.DNSOptions.Strategy)
 		s.DNSOptions.Strategy = ""
 	}

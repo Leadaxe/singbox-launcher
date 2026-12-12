@@ -29,7 +29,7 @@ func TestParseV6_MetaAndConnections(t *testing.T) {
 		],
 		"vars": [{"name": "cert_store", "value": "mozilla"}],
 		"dns_options": {
-			"strategy": "prefer_ipv4",
+			"strategy": "prefer_ipv6",
 			"final":    "google_doh",
 			"servers": [
 				{"kind":"template", "tag":"cloudflare_udp", "enabled":true}
@@ -52,7 +52,7 @@ func TestParseV6_MetaAndConnections(t *testing.T) {
 	if len(s.Vars) != 1 || s.Vars[0].Name != "cert_store" {
 		t.Errorf("vars lost: %+v", s.Vars)
 	}
-	if s.DNS.Strategy != "prefer_ipv4" || s.DNS.Final != "google_doh" {
+	if s.DNS.Strategy != "prefer_ipv6" || s.DNS.Final != "google_doh" {
 		t.Errorf("DNS scalars: %+v", s.DNS)
 	}
 	if len(s.DNS.Servers) != 1 || s.DNS.Servers[0].Tag != "cloudflare_udp" || !s.DNS.Servers[0].Enabled {
@@ -80,7 +80,7 @@ func TestParseV6_LegacyDevShapeConversion(t *testing.T) {
 		"connections": {"sources": [], "outbounds": [], "defaults": {}},
 		"rules": [],
 		"dns": {
-			"strategy": "prefer_ipv4",
+			"strategy": "prefer_ipv6",
 			"template_servers": {"google_doh": {"enabled": true}, "cloudflare_udp": {"enabled": false}},
 			"extra_servers":    [{"tag": "my-pihole", "type": "udp", "server": "192.168.1.5", "server_port": 53}],
 			"extra_rules":      [{"server": "my-pihole", "domain_suffix": ["internal.local"]}]
@@ -90,7 +90,7 @@ func TestParseV6_LegacyDevShapeConversion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if s.DNS.Strategy != "prefer_ipv4" {
+	if s.DNS.Strategy != "prefer_ipv6" {
 		t.Errorf("strategy lost: %+v", s.DNS)
 	}
 	if len(s.DNS.Servers) != 3 {
@@ -208,7 +208,7 @@ func TestRoundTrip_V6_LoadSaveLoad(t *testing.T) {
 			Body: json.RawMessage(`{"name":"X","match":{"port":[443]},"outbound":"proxy-out"}`)},
 	}
 	original.DNS = DNSOptions{
-		Strategy: "prefer_ipv4",
+		Strategy: "prefer_ipv6",
 		Final:    "google_doh",
 		Servers: []DNSServer{
 			{Kind: DNSServerKindTemplate, Tag: "cloudflare_udp", Enabled: true},

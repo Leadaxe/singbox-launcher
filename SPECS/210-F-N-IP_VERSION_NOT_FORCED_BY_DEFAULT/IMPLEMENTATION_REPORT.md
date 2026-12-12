@@ -40,3 +40,12 @@
 - Контракт 1.1.219: BACKUP.md §2 (строка `resolve`), backup.schema.json (`rule.resolve.strategy`), README, TASKS_LXBOX.md §214.
 - Debug API: `POST /state/rules` встраивал `state.Rule`; у записи теперь свой разбор JSON, который перекрыл бы поле `enabled` запроса — разбор запроса сделан явным.
 - Тест `TestIPVersionNotForcedByDefault/rule_ip_version`: ipv6_only / ipv4_only / prefer_ipv6 / не задано, сохранённая галка, запись `resolve.strategy` + `dns.forceIpv4`, бэкап туда и обратно.
+
+## Перевод Т5: prefer_ipv4 всегда «не задано» (12.12.2026)
+
+- Случай с живого профиля: `dns_strategy` и `resolve_strategy` = `prefer_ipv4`, `ipv6_enabled` нет (старое умолчание false). Первая версия перевода считала это ручным выбором и оставляла.
+- Новое правило: `prefer_ipv4` → «не задано» при любом `ipv6_enabled`; `ipv4_only` → «не задано» при выключенном или отсутствующем `ipv6_enabled`; `ipv6_enabled=false` снимается. Отсутствующий `ipv6_enabled` после перевода остаётся без ключа — галка включена умолчанием шаблона (`true`), тест это проверяет по адресу туннеля.
+- Отметки: `ip_version_not_forced` (как было) и новая `ip_version_prefer_ipv4_unset`. Файл без отметок получает полный перевод; файл с одной старой отметкой (сохранён сборкой с первой версией) — только шаг про `prefer_ipv4`, его `ipv4_only` и `ipv6_enabled` уже переведены и дальше считаются выбором пользователя. Несохранённые профили отметки не имеют — к ним применяется новое правило целиком.
+- Удалённые машины: их `wizard_states/remote/<id>/state.json` читается тем же `state.Load` (сборка конфига машины, обновление подписок и наборов, Debug API, окно мастера) → `parseWithContextSniffed` → `applyStateMigrations`; другого пути чтения состояния нет.
+- Фикстура `v7_roundtrip.json` / `v8_roundtrip.json`: значение `dns.strategy` сменено с `prefer_ipv4` на `prefer_ipv6` — фикстура проверяет перевод v7→v8 байт в байт, а `prefer_ipv4` теперь снимал бы новый перевод.
+- Тесты: `existing_prefer_ipv4_ipv6_absent`, `old_migration_mark`.
