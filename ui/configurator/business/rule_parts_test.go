@@ -282,16 +282,21 @@ func TestRulePartsOutDirection(t *testing.T) {
 	if !strings.Contains(string(saved[1].Body), `"outbound":"@out"`) {
 		t.Fatalf("в теле state нет @out — подставлено при сохранении: %s", saved[1].Body)
 	}
-	blob, err := json.Marshal(saved[1])
+	// Через файл состояния тем же путём, что сохранение и открытие.
+	blob, err := (&corestate.State{Rules: saved}).MarshalV8()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var disk corestate.Rule
-	if err := json.Unmarshal(blob, &disk); err != nil || disk.PartsOut() != "direct-out" {
-		t.Fatalf("vars.out не пережил файл: %s (%v)", blob, err)
+	back, err := corestate.Parse(blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Rules) != 3 || back.Rules[1].PartsOut() != "direct-out" ||
+		!strings.Contains(string(back.Rules[1].Body), `"@out"`) {
+		t.Fatalf("vars.out или @out не пережили файл состояния: %s", blob)
 	}
 
-	re := reopenModel(t, m, saved)
+	re := reopenModel(t, m, back.Rules)
 	parts := re.CustomRules[1]
 	if !wizardmodels.RulePartsUseOut(parts) || parts.SelectedOutbound != "direct-out" {
 		t.Fatalf("после открытия выбор потерян: %q", parts.SelectedOutbound)
@@ -315,6 +320,17 @@ func TestRulePartsOutDirection(t *testing.T) {
 			t.Errorf("preview=%v: @out попал в конфиг", preview)
 		}
 	}
+
+	// Без выбора `@out` висит: правило снято целиком, в конфиг не попадает.
+	parts.SelectedOutbound = ""
+	cfg := buildPartsModel(t, re, false)
+	if idx, _, _ := partsRun(cfg.Route.Rules); len(idx) != 0 {
+		t.Errorf("правило с @out без выбора осталось в конфиге: %v", idx)
+	}
+	if b, _ := json.Marshal(cfg.Route.Rules); strings.Contains(string(b), corestate.RulePartOutRef) {
+		t.Errorf("@out без выбора попал в конфиг")
+	}
+	parts.SelectedOutbound = "direct-out"
 
 	editRootNameRefs(re, rootRenames(map[string]string{"direct-out": "direct2"}))
 	if parts.SelectedOutbound != "direct2" || parts.Rule.Rules[6]["outbound"] != corestate.RulePartOutRef {

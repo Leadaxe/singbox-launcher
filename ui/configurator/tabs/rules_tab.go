@@ -458,6 +458,8 @@ func buildSingleCustomRuleRow(
 	label.Truncation = fyne.TextTruncateEllipsis
 	if d := strings.TrimSpace(customRule.Rule.Description); d != "" {
 		label.SetToolTip(d)
+	} else if partsUseOut {
+		label.SetToolTip(wizardmodels.RulePartsSummaryOut(customRule.Rule.Rules, wizardmodels.GetEffectiveOutbound(customRule)))
 	} else if ruleDNSMirrorIsEmpty(customRule) {
 		label.SetToolTip(mark)
 	}
