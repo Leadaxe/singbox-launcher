@@ -24,7 +24,7 @@
       "type": "enum",
       "portable": true,
       "in": "both",
-      "note": "dns.strategy. Значение ведётся галкой ipv6_enabled через on_change (D-043): prefer_ipv4 при IPv6, иначе ipv4_only."
+      "note": "dns.strategy. С контракта 1.1.218 (лаунчер, SPEC 210): умолчание — пусто («не задано»), ключ strategy в config.dns тогда не пишется; явное значение (prefer_ipv4/prefer_ipv6/ipv4_only/ipv6_only) пишется как есть. Галкой ipv6_enabled больше не ведётся. Пустая строка в бэкапе — «не задано»."
     },
     "dns_final": {
       "type": "text",
@@ -96,7 +96,7 @@
       "type": "enum",
       "portable": true,
       "in": "both",
-      "note": "strategy route-правила action=resolve. Ведётся галкой ipv6_enabled через on_change (D-043), как и dns_strategy."
+      "note": "strategy общего route-правила action=resolve. С контракта 1.1.218 (лаунчер, SPEC 210): умолчание — пусто («не задано»), ключ strategy у правила тогда не пишется; явное значение пишется как есть. Галкой ipv6_enabled больше не ведётся. Пустая строка в бэкапе — «не задано»."
     },
     "urltest_url": {
       "type": "text",
@@ -354,7 +354,7 @@
       "type": "bool",
       "portable": true,
       "in": "both",
-      "note": "Включение IPv6 в туннеле (default false). Перенесено в лаунчер (D-043): добавляет IPv6-адрес в TUN и переводит dns_strategy/resolve_strategy в prefer_ipv4, при выключении — ipv4_only (через on_change)."
+      "note": "IPv6-адрес у туннеля (tun_address6). С контракта 1.1.218 (лаунчер, SPEC 210): умолчание true и ничем, кроме адреса, не управляет — on_change на dns_strategy/resolve_strategy снят. Состояние лаунчера, записанное раньше, переводится один раз при загрузке (meta.migrations: ip_version_not_forced): значения, которые ставила галка (ipv4_only при false, prefer_ipv4 при true), становятся «не задано», false — true. К импорту бэкапа перевод не применяется."
     },
     "tun_address6": {
       "type": "text",
