@@ -385,7 +385,7 @@ func validateVar(presetID string, v *PresetVar) []PresetWarning {
 	}
 
 	// default required
-	if v.Type != "bool" && v.Type != "text_list" && v.Default == "" {
+	if v.Type != "bool" && v.Type != "text_list" && v.Default == "" && !presetVarOffersEmpty(*v) {
 		// Для не-bool пустой default допустим только в редких случаях; warning информативный.
 		// У text_list пустой default — обычный пустой список (SPEC 166 §4: «Extra domains»).
 		warns = append(warns, PresetWarning{
@@ -646,4 +646,32 @@ func findDuplicateDNSTag(ds []PresetDNSServer) string {
 		seen[d.Tag] = true
 	}
 	return ""
+}
+
+// presetVarOffersEmpty reports whether the var lists an empty value among its
+// options: then an empty default is that option («Not set»), not an omission.
+func presetVarOffersEmpty(v PresetVar) bool {
+	if len(v.Options) == 0 {
+		return false
+	}
+	var opts []json.RawMessage
+	if json.Unmarshal(v.Options, &opts) != nil {
+		return false
+	}
+	for _, o := range opts {
+		var str string
+		if json.Unmarshal(o, &str) == nil {
+			if str == "" {
+				return true
+			}
+			continue
+		}
+		var obj struct {
+			Value *string `json:"value"`
+		}
+		if json.Unmarshal(o, &obj) == nil && obj.Value != nil && *obj.Value == "" {
+			return true
+		}
+	}
+	return false
 }
