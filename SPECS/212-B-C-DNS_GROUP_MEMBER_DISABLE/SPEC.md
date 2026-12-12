@@ -1,0 +1,80 @@
+# SPEC 212 — A DNS server that is a group member can be turned off
+
+| Field | Value |
+|---|---|
+| Type | B (bug) |
+| Status | C — implemented |
+| Source | Owner, 12.12.2026, DNS tab of the Config Wizard: the check of `cloudflare_udp` cannot be cleared — «Locked: used by group:dns_shield. Remove the reference first.» — while `dns_shield` itself is off and, being a template group, cannot be edited |
+| Owner decision | 12.12.2026: a defect. The group skips members that are off, so turning a member off breaks nothing and must be allowed. Replaces, for group membership only, the part of the 23.10.2026 decision recorded in [SPEC 173](../173-F-C-DNS_TEMPLATE_CATALOG/IMPLEMENTATION_REPORT.md) («a used enabled server is not turned off») |
+
+## 1. Problem
+
+On the DNS tab an enabled server that something refers to cannot be turned
+off: the check springs back and a hint names the holder. Membership in a DNS
+group counted as such a reference, whether the group was on or off. The seven
+members of the template group `dns_shield` were therefore impossible to turn
+off, although the group is off by default and its member list cannot be
+edited.
+
+## 2. Facts the decision rests on
+
+Established by reading the build and by tests (`TestContractCorpusDNS`,
+`TestDNSShieldSkipsDisabledMembers`):
+
+- a server that is off is not written to the config at all;
+- the build removes from a group's `servers` every member that did not reach
+  the config (off, or declared by an inactive preset) and cleans the group's
+  `hosts` key the same way;
+- a group left with no members is not written to the config; references to it
+  are repaired in the same pass — `dns.final` moves to the first server of the
+  list, a DNS rule pointing at it is dropped, `domain_resolver` pointing at it
+  is removed. The config stays valid in every case;
+- the contract has no norm about the check: the closed `used_by` list
+  (`BACKUP.md` §9 p. 5) governs removal of a template entry on backup import.
+  The lock on the check was UI behaviour only.
+
+## 3. Decision
+
+- **Turning off.** Group membership (`servers` and `hosts`, of an own group
+  and of a template group, the group on or off) does not keep the check of a
+  member from being cleared.
+- **Other holders keep the check as before:** Final, default domain resolver,
+  DNS rule of the list, DNS option of a routing rule, `domain_resolver` of
+  another server, DNS rule of an enabled preset, `required`. A server that is
+  both a group member and held by one of these stays locked, and the hint
+  names that holder, not the group.
+- **Deleting is unchanged:** a group member cannot be deleted while the group
+  is in the list (Del disabled, «Used by DNS group …»).
+- **Backup import is unchanged:** group membership still keeps a template
+  entry from being removed (`backup_dns_entry_kept`, `used_by: group:<tag>`).
+- **Enabled group with no enabled members.** Nothing new on screen: the group
+  is not written to the config and the build log says so («dns: group … has
+  no members left — not emitted»); a Final that pointed at it moves to the
+  first server of the list, with a log line as well. Turning the group on
+  again turns all its members on (existing behaviour).
+
+## 4. Where the rule lives
+
+| Place | Change |
+|---|---|
+| DNS tab, the enable check | uses the «keeps from turning off» list — changed |
+| DNS tab, Del and «Used by …» | full list — unchanged |
+| Hint «Locked: used by %s. Remove the reference first.» | text unchanged, no longer shown for `group:` |
+| Backup import | full list — unchanged |
+| Debug API | never had a lock on turning a server off (`PATCH /state/dns` replaces the section) — unchanged |
+| Contract and its corpus | no norm about the check — unchanged, version not bumped |
+| L×Box | has the same lock on its switch; to be made the same there, see IMPLEMENTATION_REPORT |
+
+## 5. Not in scope
+
+The member list of a template group stays read-only. An own group with another
+member list: «Add from template» → `dns_shield` («in list · copy») adds an
+editable copy `dns_shield_2`.
+
+## 6. Acceptance
+
+1. `dns_shield` off: clearing the check of `cloudflare_udp` works, no hint.
+2. `dns_shield` on: the same; the saved config lists the group without
+   `cloudflare_udp`.
+3. The server chosen as Final still springs back with «Locked: used by final…».
+4. Del of a group member is still disabled with «Used by DNS group …».

@@ -292,6 +292,23 @@ const (
 // decls nil — шаблона нет: ссылок тела шаблона, пресетов и `required` не
 // видно, остаются ссылки самого состояния.
 func DNSServerHolders(s *State, decls *RecordVarDecls) map[string]string {
+	return dnsServerHolders(s, decls, true)
+}
+
+// DNSServerDisableHolders — кто не даёт ВЫКЛЮЧИТЬ включённый сервер (галка
+// вкладки DNS, SPEC 212): тот же расчёт без членства в группе. Группа
+// выключенного участника пропускает сама (сборка чистит её состав и ключ
+// `hosts`, опустевшую группу не выпускает и чинит ссылки на неё), поэтому
+// выключению членство не мешает — ни у выключенной группы, ни у включённой.
+// Остальные ссылки держат как при удалении; у сервера, который и в группе,
+// и чей-то `domain_resolver`, названа будет вторая.
+func DNSServerDisableHolders(s *State, decls *RecordVarDecls) map[string]string {
+	return dnsServerHolders(s, decls, false)
+}
+
+// dnsServerHolders — общий расчёт удерживающих ссылок; groupMembership —
+// считать ли членство в группе (`servers` и `hosts`).
+func dnsServerHolders(s *State, decls *RecordVarDecls, groupMembership bool) map[string]string {
 	if s == nil {
 		return nil
 	}
@@ -343,7 +360,7 @@ func DNSServerHolders(s *State, decls *RecordVarDecls) map[string]string {
 	for _, srv := range s.DNS.Servers {
 		switch srv.Kind {
 		case DNSServerKindUser:
-			if t, _ := srv.Body["type"].(string); t == "group" {
+			if t, _ := srv.Body["type"].(string); t == "group" && groupMembership {
 				members, _ := srv.Body["servers"].([]interface{})
 				for _, m := range members {
 					if tag, _ := m.(string); tag != srv.Tag {
@@ -366,6 +383,9 @@ func DNSServerHolders(s *State, decls *RecordVarDecls) map[string]string {
 				continue
 			}
 			links := decls.DNSServerLinks[srv.Tag]
+			if !groupMembership {
+				links.Group = nil
+			}
 			for _, raw := range links.Group {
 				for _, tag := range decls.dnsServerLinkValues(srv, raw) {
 					if tag != srv.Tag {
