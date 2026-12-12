@@ -196,7 +196,10 @@ func showEditPresetRefDialog(
 		refreshJSON()
 	}
 
-	prevVar := ""
+	// Вложенность полей по цепочке условий (#enable, if, if_or) на
+	// переменные этого пресета: подчинённое поле — без разделителя над ним,
+	// с отступом на уровень глубже родителя.
+	varLevels, _ := wizardbusiness.PresetVarLevels(tplPreset)
 	for i := range tplPreset.Vars {
 		v := &tplPreset.Vars[i]
 		if v.IsInternal() {
@@ -345,17 +348,13 @@ func showEditPresetRefDialog(
 			blockChildren = append(blockChildren, hint)
 		}
 		block := container.NewVBox(blockChildren...)
-		// Поле, чей #enable зависит от переменной прямо над ним, — её
-		// подчинённое поле: без разделителя между ними и с отступом слева,
-		// как вложенные строки списков приложения.
-		if wizardbusiness.PresetVarGateParent(v, prevVar) != "" && len(formItems) > 0 {
+		if lvl := varLevels[v.Name]; lvl > 0 && len(formItems) > 0 {
 			formItems = formItems[:len(formItems)-1]
-			block = container.NewBorder(nil, nil, presetSubFieldIndent(), nil, block)
+			block = container.NewBorder(nil, nil, presetSubFieldIndent(lvl), nil, block)
 		}
-		// Spacer-separator между var'ами для визуального дыхания
+		// Spacer-separator между группами для визуального дыхания
 		formItems = append(formItems, block, widget.NewSeparator())
 		itemRefs[v.Name] = block
-		prevVar = v.Name
 	}
 
 	// Узлы, на которые сработает пресет с обходом узлов: первым блоком формы.
@@ -786,10 +785,10 @@ func resolveDNSServerOptions(v *wizardtemplate.PresetVar, tpl *wizardtemplate.Pr
 	return dedup
 }
 
-// presetSubFieldIndent — отступ подчинённого поля формы пресета (ширина
-// галки, чтобы поле стояло под подписью своей галки).
-func presetSubFieldIndent() fyne.CanvasObject {
+// presetSubFieldIndent — отступ подчинённого поля формы пресета: шаг —
+// ширина галки, чтобы поле стояло под подписью своей галки; level шагов.
+func presetSubFieldIndent(level int) fyne.CanvasObject {
 	sp := canvas.NewRectangle(color.Transparent)
-	sp.SetMinSize(fyne.NewSize(theme.IconInlineSize()+theme.Padding()*2, 0))
+	sp.SetMinSize(fyne.NewSize(float32(level)*(theme.IconInlineSize()+theme.Padding()*2), 0))
 	return sp
 }

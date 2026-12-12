@@ -44,21 +44,50 @@ func PresetVarEnabled(model *wizardmodels.WizardModel, tpl *wizardtemplate.Prese
 	return gate.SatisfiedVars(PresetVarGateValues(model, tpl, working), target)
 }
 
-// PresetVarGateParent — the name of the preset variable right before v in the
-// form when v's `#enable` depends on it: the form shows v as its sub-field.
-// "" — no such parent.
-func PresetVarGateParent(v *wizardtemplate.PresetVar, prev string) string {
-	if prev == "" {
-		return ""
+// PresetVarLevels — nesting of the preset form fields (wizard_ui internal
+// fields are not in the form and are skipped). A field whose condition
+// (#enable, if, if_or) names a variable of this preset is a sub-field of it
+// when it follows that variable within the same group — the top-level field
+// and the sub-fields after it, in a row. Several such names: the nearest one
+// above is the parent. Level = parent's level + 1; 0 — top level, a new group.
+// Returns level and parent ("" at top level) by variable name.
+func PresetVarLevels(tpl *wizardtemplate.Preset) (levels map[string]int, parents map[string]string) {
+	levels = map[string]int{}
+	parents = map[string]string{}
+	if tpl == nil {
+		return levels, parents
 	}
-	gate := wizardtemplate.NormalizeGate(v.EnableRaw(), nil, nil)
-	if gate == nil {
-		return ""
+	own := map[string]bool{}
+	for _, v := range tpl.Vars {
+		own[v.Name] = true
 	}
-	for _, d := range gate.Deps() {
-		if strings.TrimPrefix(d, "@") == prev {
-			return prev
+	// group — fields of the current group in form order with their position.
+	group := map[string]int{}
+	pos := 0
+	for i := range tpl.Vars {
+		v := &tpl.Vars[i]
+		if v.IsInternal() {
+			continue
 		}
+		pos++
+		parent, best := "", -1
+		for _, d := range wizardtemplate.NormalizeGate(v.EnableRaw(), v.If, v.IfOr).Deps() {
+			name := strings.TrimPrefix(d, "@")
+			if !own[name] || name == v.Name {
+				continue
+			}
+			if at, ok := group[name]; ok && at > best {
+				parent, best = name, at
+			}
+		}
+		if parent == "" {
+			group = map[string]int{}
+			levels[v.Name] = 0
+		} else {
+			levels[v.Name] = levels[parent] + 1
+			parents[v.Name] = parent
+		}
+		group[v.Name] = pos
 	}
-	return ""
+	return levels, parents
 }
