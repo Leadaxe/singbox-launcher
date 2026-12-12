@@ -15,6 +15,15 @@
         "rcode": "NOERROR"
       },
       {
+        "action": "predefined",
+        "ip_version": 6,
+        "rcode": "NOERROR",
+        "rule_set": [
+          "russian:ru-domains",
+          "russian:ru-services"
+        ]
+      },
+      {
         "rule_set": [
           "russian:ru-domains",
           "russian:ru-services"
@@ -81,8 +90,7 @@
         "tag": "fakeip:fakeip",
         "type": "fakeip"
       }
-    ],
-    "strategy": "ipv4_only"
+    ]
   },
   "endpoints": [
   ],
@@ -316,8 +324,7 @@
         "network": [
           "tcp",
           "udp"
-        ],
-        "strategy": "ipv4_only"
+        ]
       },
       {
         "ip_is_private": true,
@@ -487,6 +494,14 @@
         ],
         "outbound": "proxy-out",
         "rule_set": "messengers:messengers"
+      },
+      {
+        "action": "resolve",
+        "rule_set": [
+          "russian:ru-domains",
+          "russian:ru-services"
+        ],
+        "strategy": "ipv4_only"
       },
       {
         "outbound": "direct-out",

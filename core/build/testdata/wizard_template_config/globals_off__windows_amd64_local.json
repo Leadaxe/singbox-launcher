@@ -15,6 +15,15 @@
         "rcode": "NOERROR"
       },
       {
+        "action": "predefined",
+        "ip_version": 6,
+        "rcode": "NOERROR",
+        "rule_set": [
+          "russian:ru-domains",
+          "russian:ru-services"
+        ]
+      },
+      {
         "query_type": [
           "A",
           "AAAA"
@@ -39,8 +48,7 @@
         "tag": "fakeip:fakeip",
         "type": "fakeip"
       }
-    ],
-    "strategy": "ipv4_only"
+    ]
   },
   "endpoints": [
   ],
@@ -59,7 +67,8 @@
   "inbounds": [
     {
       "address": [
-        "172.16.0.1/30"
+        "172.16.0.1/30",
+        "fdfe:dcba:9876::1/126"
       ],
       "auto_route": true,
       "interface_name": "singbox-tun0",
@@ -419,6 +428,14 @@
         ],
         "outbound": "proxy-out",
         "rule_set": "messengers:messengers"
+      },
+      {
+        "action": "resolve",
+        "rule_set": [
+          "russian:ru-domains",
+          "russian:ru-services"
+        ],
+        "strategy": "ipv4_only"
       },
       {
         "outbound": "direct-out",
