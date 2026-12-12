@@ -7300,5 +7300,8 @@
   },
   "Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply.": {
     "value": "Домены правила перед маршрутизацией ищутся в выбранной версии IP. «Только IPv4» и «только IPv6» ещё и отвечают пусто на DNS-запросы другой версии."
+  },
+  "Tailscale documentation on this setting": {
+    "value": "Документация Tailscale об этой настройке"
   }
 }

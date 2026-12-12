@@ -55,6 +55,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	wizardmodels "singbox-launcher/ui/configurator/models"
+	"singbox-launcher/ui/configurator/tailscaledoc"
 )
 
 // tailscaleBlockNoteText — пояснение под полями блока (ключ = английский
@@ -395,15 +396,15 @@ func newTailscaleBlock(
 	note.Wrapping = fyne.TextWrapWord
 	note.Importance = widget.LowImportance
 
-	b.exitRow = container.NewBorder(nil, nil, widget.NewLabel(locale.T("Exit node")), nil, b.exitNode)
+	b.exitRow = container.NewBorder(nil, nil, widget.NewLabel(locale.T("Exit node")), tailscaledoc.Button(tailscaledoc.UseExitNodeURL), b.exitNode)
 	// Галка-переключатель роли стоит НАД тем, что от неё зависит: скрытая ею
 	// строка лежит ниже, и переключение не двигает саму галку под курсором.
 	b.content = container.NewVBox(
 		sectionHeader(locale.T("Tailscale")),
-		b.advExit,
+		tailscaledoc.With(b.advExit, tailscaledoc.AdvertiseExitURL),
 		b.exitRow,
-		b.acceptRts,
-		b.taildrop,
+		tailscaledoc.With(b.acceptRts, tailscaledoc.SubnetRoutesURL),
+		tailscaledoc.With(b.taildrop, tailscaledoc.TaildropURL),
 		b.commands,
 		b.autosave,
 		b.doubleCopyRow,

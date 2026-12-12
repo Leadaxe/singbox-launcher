@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/ui/configurator/tailscaledoc"
 )
 
 // addServerTailscaleNoteText — подсказка под полем ключа. Текст нормативный
@@ -116,23 +117,23 @@ func buildTailscaleFields(onChange func()) *tailscaleFields {
 	advNote := widget.NewLabel(locale.T(addServerTailscaleAdvertiseNoteText))
 	advNote.Wrapping = fyne.TextWrapWord
 
-	t.exitNodeRow = labeledRow(locale.T("Exit node"), t.exitNode)
+	t.exitNodeRow = labeledRow(locale.T("Exit node"), tailscaledoc.With(t.exitNode, tailscaledoc.UseExitNodeURL))
 
 	t.box = container.NewVBox(
-		labeledRow(locale.T("Auth key"), t.authKey),
+		labeledRow(locale.T("Auth key"), tailscaledoc.With(t.authKey, tailscaledoc.AuthKeyURL)),
 		note,
-		labeledRow(locale.T("Control URL"), t.controlURL),
-		labeledRow(locale.T("Hostname"), t.hostname),
-		t.ephemeral,
-		t.acceptRts,
-		t.taildrop,
+		labeledRow(locale.T("Control URL"), tailscaledoc.With(t.controlURL, tailscaledoc.ControlURLURL)),
+		labeledRow(locale.T("Hostname"), tailscaledoc.With(t.hostname, tailscaledoc.HostnameURL)),
+		tailscaledoc.With(t.ephemeral, tailscaledoc.EphemeralURL),
+		tailscaledoc.With(t.acceptRts, tailscaledoc.SubnetRoutesURL),
+		tailscaledoc.With(t.taildrop, tailscaledoc.TaildropURL),
 		widget.NewSeparator(),
 		// Галка-переключатель роли стоит НАД тем, что от неё зависит: скрытые
 		// ею строки лежат ниже, поэтому переключение не двигает саму галку
 		// под курсором — уезжает только хвост формы.
-		t.advExit,
-		labeledRow(locale.T("Advertise routes"), t.advRoutes),
-		labeledRow(locale.T("ACL tags"), t.advTags),
+		tailscaledoc.With(t.advExit, tailscaledoc.AdvertiseExitURL),
+		labeledRow(locale.T("Advertise routes"), tailscaledoc.With(t.advRoutes, tailscaledoc.SubnetRoutesURL)),
+		labeledRow(locale.T("ACL tags"), tailscaledoc.With(t.advTags, tailscaledoc.TagsURL)),
 		t.exitNodeRow,
 		advNote,
 	)
