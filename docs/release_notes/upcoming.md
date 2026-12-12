@@ -10,7 +10,7 @@
 - **Order of remote machines.** «Order» next to «+ Add» in MACHINES opens a «Machine order» window: drag a machine by its ⠿ grip, the list behind it follows at once and the order is kept; «A–Z» sorts by name once. The list is now in the order machines were added (it was alphabetical), and a new machine always goes to the end.
 - Folder settings: the tag variables hint is readable in the dark theme, and the Detour hint is one line.
 - **Comments in a node's JSON.** «Apply JSON» in a server's window accepts lines commented out with `#`, `//` or `/* */`, the same as the rest of the launcher. Before, it refused with «Invalid JSON: invalid character '#'». A commented-out line does not reach the config. The JSON tab then shows the node as you wrote it, comments included («The node as you wrote it. Commented-out lines do not reach the config.»).
-- A node written in JSON keeps the obfuscation you set in Settings after «Regen from raw». Before, Regen rebuilt the node from the old JSON and quietly brought back the old values.
+- Any edit of your own server in Settings (protocol fields, obfuscation, Tailscale) makes the edited node its new source: a node added from a link or a WireGuard config is stored as JSON from then on, and «Regen from raw» gives exactly what you edited. Before, Regen rebuilt the node from the old link or JSON and quietly brought back the old values. A folder node filled from a subscription is unlinked from it on such an edit, so the next fill does not overwrite it.
 
 ### Technical / Internal
 -
@@ -23,7 +23,7 @@
 - **Порядок удалённых машин.** «Order» рядом с «+ Add» в панели MACHINES открывает окно «Machine order»: машина перетаскивается за ручку ⠿, список за окном переставляется сразу, порядок сохраняется; «A–Z» — разово расставить по имени. Список теперь в порядке добавления (раньше был по алфавиту), новая машина всегда встаёт в конец.
 - Настройки папки: подсказка про переменные тега читается в тёмной теме, подсказка под Detour — одна строка.
 - **Комментарии в JSON узла.** «Apply JSON» в окне сервера принимает строки, закомментированные `#`, `//` или `/* */`, как и остальной лаунчер. Раньше отвечал «Invalid JSON: invalid character '#'». Закомментированная строка в конфиг не попадает, а вкладка JSON после этого показывает узел так, как вы его написали, с комментариями.
-- У узла, написанного в JSON, обфускация из Settings переживает «Regen from raw». Раньше Regen пересобирал узел из прежнего JSON и молча возвращал старые значения.
+- Любая правка своего сервера в Settings (поля протокола, обфускация, Tailscale) делает отредактированный узел его новым исходником: узел из ссылки или конфига WireGuard дальше хранится как JSON, и «Regen from raw» даёт ровно отредактированное. Раньше Regen пересобирал узел из прежней ссылки или JSON и молча возвращал старые значения. Узел папки, залитый из подписки, при такой правке отвязывается от неё, и следующая заливка его не перезапишет.
 
 ### Техническое / Внутреннее
 -

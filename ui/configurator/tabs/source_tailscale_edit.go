@@ -251,7 +251,9 @@ func writeTailscaleBody(node *wizardmodels.Node, ob map[string]interface{}) erro
 	// Источник JSON-узла — тело, которое форма собрала: оно в форме
 	// sing-box, вид `singbox` (у узла `xray` прежний текст Xray заменяется —
 	// правка другим диалектом меняет вид, контракт 1.1.165 §11 п.4).
-	if node.Origin == nil || node.Origin.IsJSON() {
+	// Запись без смены тела исходник не трогает: набранный текст с
+	// комментариями иначе стал бы голым телом от повторного коммита формы.
+	if (node.Origin == nil || node.Origin.IsJSON()) && !sameJSONValue(bodyBefore, stamped) {
 		o := wizardmodels.Origin{}
 		if node.Origin != nil {
 			o = *node.Origin
@@ -372,7 +374,7 @@ func newTailscaleBlock(
 		b.autosave.Hide()
 	}
 
-	note :=widget.NewLabel(locale.T(tailscaleBlockNoteText))
+	note := widget.NewLabel(locale.T(tailscaleBlockNoteText))
 	note.Wrapping = fyne.TextWrapWord
 	note.Importance = widget.LowImportance
 

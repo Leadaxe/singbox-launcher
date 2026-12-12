@@ -281,3 +281,57 @@ func TestApplyAWGSettings_JSONSourceFollowsBody(t *testing.T) {
 		t.Errorf("исходник-ссылка изменён формой: %+v", link.Origin)
 	}
 }
+
+// Правка формой своего узла из ссылки — новый источник (решение владельца
+// 12.12, «всегда полная замена»): исходник становится записанным телом,
+// узел папки отвязывается от подписки, «Regen from raw» даёт ровно
+// отредактированное. Запись без смены тела и узел подписки исходник не
+// трогают.
+func TestFormEditReplacesOwnNodeSource(t *testing.T) {
+	const link = "wireguard://x@1.2.3.4:51820?jc=4"
+	node := wgNodeWithBody(t, wgBody(nil))
+	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: link, SubURL: "https://sub.example/list"}
+	settled := append(json.RawMessage(nil), node.Body...)
+	edit := awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}
+
+	// Узел подписки: исходник и связь как были.
+	sub := wgNodeWithBody(t, wgBody(nil))
+	sub.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: link}
+	subSettled := append(json.RawMessage(nil), sub.Body...)
+	if err := applyAWGSettings(sub, edit); err != nil {
+		t.Fatalf("apply sub: %v", err)
+	}
+	if sourceAfterFormWrite(sub, subSettled, false) || sub.Origin.Raw != link {
+		t.Errorf("узел подписки получил новый исходник: %+v", sub.Origin)
+	}
+
+	if err := applyAWGSettings(node, edit); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if !sourceAfterFormWrite(node, settled, true) {
+		t.Error("связь узла папки с подпиской не снята")
+	}
+	if node.Origin.Kind != wizardmodels.OriginKindSingbox || node.Origin.Raw != string(node.Body) || node.Origin.SubURL != "" {
+		t.Fatalf("исходник после правки формой = %+v, ожидали тело целиком", node.Origin)
+	}
+	if err := regenServerBodyFromRaw(node); err != nil {
+		t.Fatalf("regen: %v", err)
+	}
+	if ob := bodyOf(t, node); ob["jc"] != float64(6) || ob["id"] != "b.example" {
+		t.Errorf("Regen from raw вернул прежнее: jc=%v id=%v", ob["jc"], ob["id"])
+	}
+
+	// Запись без смены тела (повторный коммит формы) не трогает исходник —
+	// набранный текст с комментариями не превращается в голое тело.
+	const typed = "// mine\n{\"type\":\"wireguard\"}"
+	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindSingbox, Raw: typed}
+	if sourceAfterFormWrite(node, append(json.RawMessage(nil), node.Body...), true) || node.Origin.Raw != typed {
+		t.Errorf("запись без смены тела заменила исходник: %+v", node.Origin)
+	}
+	if err := applyAWGSettings(node, edit); err != nil {
+		t.Fatalf("repeat apply: %v", err)
+	}
+	if node.Origin.Raw != typed {
+		t.Errorf("повторная запись тех же значений заменила текст с комментариями: %q", node.Origin.Raw)
+	}
+}

@@ -307,7 +307,9 @@ func writeAWGBody(node *wizardmodels.Node, ob map[string]interface{}, keep []str
 	// узла (writeNodeFormBody): иначе «Regen from raw» пересобрал бы тело из
 	// прежнего текста и молча откатил правку обфускации. Комментарии
 	// прежнего текста при этом не сохраняются: форма пишет тело, а не текст.
-	if node.Origin == nil || node.Origin.IsJSON() {
+	// Запись без смены тела исходник не трогает: набранный текст с
+	// комментариями иначе стал бы голым телом от повторного коммита формы.
+	if (node.Origin == nil || node.Origin.IsJSON()) && !sameJSONValue(bodyBefore, stamped) {
 		o := wizardmodels.Origin{}
 		if node.Origin != nil {
 			o = *node.Origin

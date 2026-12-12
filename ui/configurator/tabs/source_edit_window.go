@@ -1348,28 +1348,33 @@ func showSourceEditWindowAt(
 	// Запись идёт в тело рабочей копии, как и все правки этого окна, поэтому
 	// после неё нужно ровно то же, что после Regen происхождения: перерисовать
 	// вкладку JSON и пометить состояние изменённым.
-	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, func() {
+	bodySettled := append(json.RawMessage(nil), scratch.Body...)
+	//
+	// afterFormWrite — общий хвост записи тела ЛЮБОЙ формой окна (схема узла,
+	// обфускация, роль Tailscale, снятие обфускации при detour). Правка своего
+	// узла — новый источник (решение владельца 12.12, «всегда полная замена»):
+	// исходник заменяется записанным телом, и «Regen from raw» даёт ровно
+	// отредактированное, а не прежние значения ссылки или INI. Узел папки,
+	// залитый из подписки, при этом от неё отвязывается — иначе следующая
+	// заливка переписала бы правку.
+	//
+	// Исходник меняется, только когда форма действительно сменила тело
+	// (bodySettled — тело, которое окно видело последним: при открытии, после
+	// Apply/Regen и прошлой записи формой). Записи без изменений — повторный
+	// коммит формы, настройки записи Tailscale мимо тела — исходник не
+	// трогают: иначе открытие окна или галочка вне тела превращали бы ссылку
+	// в JSON, а набранный с комментариями текст — в голое тело.
+	afterFormWrite := func() {
+		if sourceAfterFormWrite(&scratch.Node, bodySettled, ownContainer) {
+			notifyNodeDereferenced(win, scratch.NodeTagOrLabel())
+		}
+		bodySettled = append(json.RawMessage(nil), scratch.Body...)
 		if refreshJSONAfterOriginRegen != nil {
 			refreshJSONAfterOriginRegen()
 		}
-		presenter.MarkAsChanged()
-	})
-	awgUI.load(&scratch.Node)
-	refreshAWGAfterRegen = func() { awgUI.load(&scratch.Node) }
-	// Блок роли Tailscale (source_tailscale_edit.go, SPEC 157). В отличие от
-	// обфускации detour ему не мешает: выход в tailnet — свойство самого
-	// узла, а не его транспорта.
-	tsUI := newTailscaleBlock(func() *wizardmodels.Node { return &scratch.Node }, win, presenter.Model().Target.IsRemote(), func() ([]corestate.TaildropPeer, bool) {
-		return presenter.TaildropDoubleCopyChoices(
-			wizardbusiness.TailscaleNodeFinalTag(presenter.Model(), containerIDAtOpen, nodeTagAtOpen))
-	}, func() {
-		if refreshJSONAfterOriginRegen != nil {
-			refreshJSONAfterOriginRegen()
-		}
-		// У узла с источником-телом блок правит и источник: поле Origin
-		// обязано показать его новый текст, иначе Edit → Regen вернул бы
-		// прежнюю роль. Только в режиме чтения — набранное в режиме правки
-		// не трогаем.
+		// Поле Origin обязано показать новый исходник, иначе Edit → Regen
+		// вернул бы прежнее. Только в режиме чтения — набранное в режиме
+		// правки не трогаем.
 		if !originEditing {
 			if raw := sourceOriginURI(&scratch); raw != uriEntry.Text {
 				uriEntry.OnChanged = nil
@@ -1379,7 +1384,17 @@ func showSourceEditWindowAt(
 			}
 		}
 		presenter.MarkAsChanged()
-	})
+	}
+	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, afterFormWrite)
+	awgUI.load(&scratch.Node)
+	refreshAWGAfterRegen = func() { awgUI.load(&scratch.Node) }
+	// Блок роли Tailscale (source_tailscale_edit.go, SPEC 157). В отличие от
+	// обфускации detour ему не мешает: выход в tailnet — свойство самого
+	// узла, а не его транспорта.
+	tsUI := newTailscaleBlock(func() *wizardmodels.Node { return &scratch.Node }, win, presenter.Model().Target.IsRemote(), func() ([]corestate.TaildropPeer, bool) {
+		return presenter.TaildropDoubleCopyChoices(
+			wizardbusiness.TailscaleNodeFinalTag(presenter.Model(), containerIDAtOpen, nodeTagAtOpen))
+	}, afterFormWrite)
 	tsUI.load(&scratch.Node)
 	refreshTailscaleAfterRegen = func() { tsUI.load(&scratch.Node) }
 	// Форма схемы узла (source_form_edit.go, SPEC 167/168): те же поля, что
@@ -1394,20 +1409,7 @@ func showSourceEditWindowAt(
 		if ui, ok := formUIs[scheme]; ok {
 			return ui
 		}
-		ui := newNodeFormBlock(scheme, func() *wizardmodels.Node { return &scratch.Node }, func() {
-			if refreshJSONAfterOriginRegen != nil {
-				refreshJSONAfterOriginRegen()
-			}
-			if !originEditing {
-				if raw := sourceOriginURI(&scratch); raw != uriEntry.Text {
-					uriEntry.OnChanged = nil
-					uriEntry.SetText(raw)
-					originTextAtOpen = raw
-					setOriginMode(false)
-				}
-			}
-			presenter.MarkAsChanged()
-		})
+		ui := newNodeFormBlock(scheme, func() *wizardmodels.Node { return &scratch.Node }, afterFormWrite)
 		formUIs[scheme] = ui
 		return ui
 	}
@@ -1428,10 +1430,7 @@ func showSourceEditWindowAt(
 			return
 		}
 		awgUI.load(&scratch.Node)
-		if refreshJSONAfterOriginRegen != nil {
-			refreshJSONAfterOriginRegen()
-		}
-		presenter.MarkAsChanged()
+		afterFormWrite()
 	}
 
 	// awgConflictsWithDetour — у узла есть И detour, И живые поля обфускации.
@@ -2383,6 +2382,9 @@ func showSourceEditWindowAt(
 	}
 
 	refreshServerJSONTab := func() {
+		// Тело, которое окно сейчас показывает, — точка отсчёта для записи
+		// формой (afterFormWrite): Apply и Regen свой исходник уже записали.
+		bodySettled = append(json.RawMessage(nil), scratch.Body...)
 		// SPEC 118 Т8: вкладка показывает ТЕЛО узла — ровно то, что уедет в
 		// config.json (плюс tag/detour, которые штампует сборка). Разбора
 		// здесь нет: тело материализовано и лежит в состоянии.

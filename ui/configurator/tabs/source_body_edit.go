@@ -20,6 +20,7 @@
 package tabs
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -94,6 +95,20 @@ func authoredJSONWithComments(node *wizardmodels.Node) (string, bool) {
 		return "", false
 	}
 	return raw, true
+}
+
+// sameJSONValue — одно ли значение у двух JSON-текстов (порядок ключей и
+// пробелы не в счёт). Нужен записи формой: эмиттер может переставить ключи
+// при тех же значениях, и такая запись — не правка узла.
+func sameJSONValue(a, b []byte) bool {
+	if bytes.Equal(a, b) {
+		return true
+	}
+	var va, vb interface{}
+	if json.Unmarshal(a, &va) != nil || json.Unmarshal(b, &vb) != nil {
+		return false
+	}
+	return reflect.DeepEqual(va, vb)
 }
 
 // applyServerBodyJSON — Apply вкладки JSON: текст → тело узла.
