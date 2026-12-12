@@ -131,6 +131,7 @@ func parseV8(data []byte) (*State, error) {
 		TargetPlatform:     raw.Meta.TargetPlatform,
 		TargetArch:         raw.Meta.TargetArch,
 		LatePresetsSeeded:  raw.Meta.LatePresetsSeeded,
+		Migrations:         raw.Meta.Migrations,
 		Sources:            raw.Sources,
 		Directions:         raw.Directions,
 		Vars:               raw.Vars,

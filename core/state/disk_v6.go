@@ -117,4 +117,8 @@ type MetaSection struct {
 	// LatePresetsSeeded — id поздних дефолтных пресетов, уже засеянных
 	// (LxBox §578, SeedLateDefaultRules). Пустой список не пишется.
 	LatePresetsSeeded []string `json:"late_presets_seeded,omitempty"`
+	// Migrations — one-time state migrations already applied to this file
+	// (vars_migrate.go). Save writes the full known list; a missing name
+	// means the migration still has to run on load.
+	Migrations []string `json:"migrations,omitempty"`
 }
