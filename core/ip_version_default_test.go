@@ -11,6 +11,7 @@ import (
 	"singbox-launcher/core/backup"
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
@@ -38,6 +39,16 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		t.Fatalf("shipped template: %v", err)
 	}
 	specs := template.RuleOrderSpecs(td.Presets)
+	// Directions of a new profile: the template's parser_config outbounds
+	// (proxy-out and the rest), so the built config is one the core accepts.
+	var tplHead struct {
+		ParserConfig struct {
+			Outbounds []configtypes.Direction `json:"outbounds"`
+		} `json:"parser_config"`
+	}
+	if err := json.Unmarshal(tplRaw, &tplHead); err != nil || len(tplHead.ParserConfig.Outbounds) == 0 {
+		t.Fatalf("template directions: %v", err)
+	}
 
 	// rules — the required presets plus russian / ru-inside / games enabled,
 	// as a profile that turned them on.
@@ -107,6 +118,7 @@ func TestIPVersionNotForcedByDefault(t *testing.T) {
 		s := state.New()
 		s.Vars = vars
 		s.Rules = rules(extra...)
+		s.Directions = append([]configtypes.Direction(nil), tplHead.ParserConfig.Outbounds...)
 		s.Sources = []state.Source{state.NewServerSource("n1", json.RawMessage(
 			`{"type":"vless","tag":"n1","server":"a.example.com","server_port":443,`+
 				`"uuid":"11111111-2222-4333-8444-555555555555",`+
