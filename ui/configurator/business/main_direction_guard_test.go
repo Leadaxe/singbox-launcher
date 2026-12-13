@@ -225,8 +225,11 @@ func TestEmptiedDirectionCodesAddressAllRiders(t *testing.T) {
 					{ID: "01C", Label: "C", Node: renameNode(t, "nC", uri("c", "nC"), &corestate.NodeLink{Tag: "G"})},
 					// nX — detour на цель, которой нет: снят, узел идёт напрямую.
 					{ID: "01X", Label: "X", Node: renameNode(t, "nX", uri("x", "nX"), &corestate.NodeLink{Tag: "missing"})},
-					// nE — через E, пустое из-за фильтра (колец нет).
+					// nE — через E, пустое из-за фильтра (колец нет): с 1.1.224
+					// тоже запись (E — запасной состав, трафик в block).
 					{ID: "01E", Label: "E", Node: renameNode(t, "nE", uri("e", "nE"), &corestate.NodeLink{Tag: "E"})},
+					// nF — через F, пустое из-за фильтра, в опциях один direct.
+					{ID: "01F", Label: "F", Node: renameNode(t, "nF", uri("f", "nF"), &corestate.NodeLink{Tag: "F"})},
 					// nS — сервер proxy-out, чтобы главное Направление было живым.
 					{ID: "01S", Label: "S", Node: renameNode(t, "nS", uri("s", "nS"), nil)},
 					// nM — через смешанную группу M (D и живой nS): трафик может
@@ -238,6 +241,9 @@ func TestEmptiedDirectionCodesAddressAllRiders(t *testing.T) {
 					{Tag: "D", Type: "selector", AddOutbounds: c.add, Filters: map[string]interface{}{"tag": "nA"}},
 					{Tag: "G", Type: "selector", AddOutbounds: []string{"D"}, Filters: map[string]interface{}{"tag": "nothing-matches"}},
 					{Tag: "E", Type: "selector", Filters: map[string]interface{}{"tag": "nothing-matches"}},
+					{Tag: "F", Type: "selector", AddOutbounds: []string{"direct-out"}, Filters: map[string]interface{}{"tag": "nothing-matches"}},
+					// Z — пустое по фильтру, через него никто не ходит: записей нет.
+					{Tag: "Z", Type: "selector", Filters: map[string]interface{}{"tag": "nothing-matches"}},
 					{Tag: "M", Type: "selector", AddOutbounds: []string{"D"}, Filters: map[string]interface{}{"tag": "nS"}},
 				},
 			}
@@ -256,12 +262,17 @@ func TestEmptiedDirectionCodesAddressAllRiders(t *testing.T) {
 					bySource[w.SourceID] = w
 				}
 			}
-			want := []struct{ src, tags string }{{"01A", "nA"}, {"01B", "nB"}}
-			absent := []string{"01X", "01E", "01S", "01M"}
+			type rec struct{ src, tags, dir, code string }
+			want := []rec{{"01A", "nA", "D", c.code}, {"01B", "nB", "D", c.code},
+				{"01E", "nE", "E", "node_detour_through_blocked_direction"},
+				{"01F", "nF", "F", "node_detour_direction_now_direct"}}
+			absent := []string{"01X", "01S", "01M"}
 			if c.viaGroup {
-				want = append(want, struct{ src, tags string }{"01C", "nC"})
+				want = append(want, rec{"01C", "nC", "D", c.code})
 			} else {
-				absent = append(absent, "01C")
+				// Заблокированное D опцией в G не берётся: G пусто само (фильтр
+				// никого не отобрал) — nC ходит через пустое G.
+				want = append(want, rec{"01C", "nC", "G", "node_detour_through_blocked_direction"})
 			}
 			for _, want := range want {
 				w, ok := bySource[want.src]
@@ -269,8 +280,13 @@ func TestEmptiedDirectionCodesAddressAllRiders(t *testing.T) {
 					t.Errorf("нет записи у %s: %+v", want.src, res.EmissionWarnings)
 					continue
 				}
-				if w.Code != c.code || w.Params["direction"] != "D" || w.Params["tags"] != want.tags || w.Params["count"] != "1" {
-					t.Errorf("%s: code=%q params=%v, ждали %q по D", want.src, w.Code, w.Params, c.code)
+				if w.Code != want.code || w.Params["direction"] != want.dir || w.Params["tags"] != want.tags || w.Params["count"] != "1" {
+					t.Errorf("%s: code=%q params=%v, ждали %q по %s", want.src, w.Code, w.Params, want.code, want.dir)
+				}
+			}
+			for _, w := range res.EmissionWarnings {
+				if w.DirectionTag == "Z" {
+					t.Errorf("запись о Z, через которое никто не ходит: %+v", w)
 				}
 			}
 			for _, src := range absent {

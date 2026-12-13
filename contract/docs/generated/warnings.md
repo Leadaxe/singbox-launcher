@@ -1329,7 +1329,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Direction {direction} has no servers: {count} node(s) go directly**
 
 - **What happened:** {tags}: now directly — direction "{direction}" has no servers left.
-- **Why it happens:** These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. {direction} now sends traffic directly: its traffic and the traffic of every node that goes through it connect directly, without VPN.
+- **Why it happens:** No server is left in {direction}: its filter selects none, or the servers it selects dial through it by detour and so cannot be its members. {direction} now sends traffic directly: its traffic and the traffic of every node that goes through it connect directly, without VPN.
 - **What you can do:**
   - Keep at least one server in {direction} that does not use it as detour: add one, or widen the direction's filter.
   - Or choose another detour for these nodes or their source.
@@ -1346,7 +1346,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Direction {direction} is blocked: {count} node(s) blocked too**
 
 - **What happened:** {tags}: through direction "{direction}", which is now blocked — the traffic is blocked too.
-- **Why it happens:** These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. A direction without servers blocks its traffic, and the traffic of every node that goes through it.
+- **Why it happens:** No server is left in {direction}: its filter selects none, or the servers it selects dial through it by detour and so cannot be its members. A direction without servers blocks its traffic, and the traffic of every node that goes through it.
 - **What you can do:**
   - Keep at least one server in {direction} that does not use it as detour: add one, or widen the direction's filter.
   - Or choose another detour for these nodes or their source.

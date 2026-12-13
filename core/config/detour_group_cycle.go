@@ -56,29 +56,29 @@ const (
 	directionStateDirect  = "direct"
 )
 
-// emptiedDirectionStates — Направления из колец detour→группа, у которых в
-// собранном составе не осталось ни одного сервера.
+// emptiedDirectionStates — Направления, у которых в собранном составе не
+// осталось ни одного сервера, по любой причине (контракт 1.1.224): фильтр
+// никого не отобрал, отобранные вынуты из состава (ходят через само
+// Направление), или то и другое.
 //
-//   - blocked: сборка поставила запасной состав [block, direct] с
-//     default=block (emptyDirectionFallbackJSON) — трафик блокируется;
-//   - direct: в составе только direct (у proxy-out шаблона он стоит в
-//     addOutbounds) — трафик идёт напрямую.
+//   - blocked: трафик идёт в block — запасной состав [block, direct] с
+//     default=block (emptyDirectionFallbackJSON) или block первой опцией;
+//   - direct: трафик идёт в direct (у proxy-out шаблона он стоит в
+//     addOutbounds).
 //
 // Судится по выпущенному JSON селектора, а не по счётчикам прохода 2:
 // состав там уже окончательный, со всеми исключениями. Только глобальные
 // Направления без двойников: группа свёртки папки и `-auto` остаются на
-// node_detour_through_group.
-func emptiedDirectionStates(cycles []DetourCycle, parserConfig *ParserConfig, selectorJSONs []string, opts DirectionBuildOptions) map[string]string {
-	if len(cycles) == 0 || parserConfig == nil {
+// node_detour_through_group. Записи о Направлении появляются, только если
+// через него кто-то ходит (emptiedDirectionRiders) или из него вынуты узлы;
+// пустое Направление без таких узлов остаётся на строке про фильтр.
+func emptiedDirectionStates(parserConfig *ParserConfig, selectorJSONs []string, opts DirectionBuildOptions) map[string]string {
+	if parserConfig == nil {
 		return nil
-	}
-	wanted := map[string]bool{}
-	for _, c := range cycles {
-		wanted[c.Group] = true
 	}
 	directions := map[string]bool{}
 	for _, d := range parserConfig.ParserConfig.Outbounds {
-		if d.TwinOf == "" && wanted[d.Tag] {
+		if d.TwinOf == "" {
 			directions[d.Tag] = true
 		}
 	}

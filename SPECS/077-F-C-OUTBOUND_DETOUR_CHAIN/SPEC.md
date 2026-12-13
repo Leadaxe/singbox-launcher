@@ -80,6 +80,14 @@
   «{tags}: now directly — direction … has no servers left.» (запасные
   строки `emitDetourThroughBlockedText` / `emitDetourNowDirectText` и перевод
   в `bin/locale/ru.json` — те же).
+- **1.1.224.** Коды ставятся у Направления без серверов по любой причине —
+  и пустого по фильтру (запасной состав `[block, direct]`, detour узлов на
+  него остаётся), — если через него ходит хотя бы один узел; пустое
+  Направление без таких узлов записей не даёт. Причина обоих кодов называет
+  обе причины пустоты. Проверено: `TestEmptiedDirectionCodesAddressAllRiders`
+  (пустое по фильтру с узлом через него — blocked и direct; пустое, через
+  которое никто не ходит, — записей нет; группа, ставшая пустой сама, —
+  запись по ней).
 
 Код: `core/config/detour_group_cycle.go` (`emptiedDirectionStates`,
 `selectorEmptyState`, `emptiedDirectionRiders`, `leadsOnlyIntoEmptied`,
