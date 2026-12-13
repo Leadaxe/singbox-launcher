@@ -71,6 +71,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`naive_extra_headers_invalid`](#naive_extra_headers_invalid) · `info` — naive: header {entry} discarded
 - [`naive_padding_ignored`](#naive_padding_ignored) · `info` — naive: padding parameter ignored
 - [`naive_unavailable`](#naive_unavailable) · `error` — naive is unavailable in this build
+- [`node_detour_direction_now_direct`](#node_detour_direction_now_direct) · `warning` — Direction {direction} has no servers: {count} node(s) go directly
+- [`node_detour_through_blocked_direction`](#node_detour_through_blocked_direction) · `warning` — Direction {direction} is blocked: {count} node(s) blocked too
 - [`node_detour_through_group`](#node_detour_through_group) · `warning` — {count} node(s) left out of {group}
 - [`obfs_object_flattened`](#obfs_object_flattened) · `info` — Obfuscation password taken from an object
 - [`obfs_password_missing`](#obfs_password_missing) · `warning` — Obfuscation removed: no password
@@ -1314,6 +1316,40 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What you can do:**
   - Update the application to a version that ships libcronet with the core.
   - Use another node from this subscription while naive is unavailable.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="node_detour_direction_now_direct"></a>
+### node_detour_direction_now_direct
+
+**severity:** `warning` · **params:** `direction`, `count`, `tags`
+
+**Direction {direction} has no servers: {count} node(s) go directly**
+
+- **What happened:** "{tags}" now goes directly: direction "{direction}" has no servers left.
+- **Why it happens:** These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. Only direct is left in {direction}: its traffic and the traffic of every node that goes through it connect directly, without VPN.
+- **What you can do:**
+  - Keep at least one server in {direction} that does not use it as detour: add one, or widen the direction's filter.
+  - Or choose another detour for these nodes or their source.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="node_detour_through_blocked_direction"></a>
+### node_detour_through_blocked_direction
+
+**severity:** `warning` · **params:** `direction`, `count`, `tags`
+
+**Direction {direction} is blocked: {count} node(s) blocked too**
+
+- **What happened:** "{tags}" still goes through direction "{direction}", which is now blocked — its traffic is blocked too.
+- **Why it happens:** These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. A direction without servers blocks its traffic, and the traffic of every node that goes through it.
+- **What you can do:**
+  - Keep at least one server in {direction} that does not use it as detour: add one, or widen the direction's filter.
+  - Or choose another detour for these nodes or their source.
 
 **Where it comes from:**
 

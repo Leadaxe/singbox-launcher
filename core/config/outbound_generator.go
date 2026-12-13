@@ -396,6 +396,9 @@ func GenerateSelectorWithFilteredAddOutbounds(
 	// заново, и без повторной проверки узел вернулся бы в группу, через
 	// которую сам ходит.
 	filteredNodes, _ = dropNodesDetouringThroughGroup(filteredNodes, outboundConfig.Tag)
+	// Двойник — член родителя: через родителя ходить и входить в двойник
+	// нельзя тем же кольцом (контракт 1.1.221).
+	filteredNodes, _ = dropNodesDetouringThroughGroup(filteredNodes, outboundConfig.TwinOf)
 	debuglog.DebugLog("Parser: filterNodesForSelector returned %d nodes for '%s'", len(filteredNodes), outboundConfig.Tag)
 
 	// Build outbounds list with unique tags

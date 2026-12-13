@@ -153,9 +153,11 @@ func TestDetourThroughEmptiedDirectionCodes(t *testing.T) {
 		},
 		GlobalOutbounds: []configtypes.Direction{
 			// Только direct-out в опциях — опустев, ведёт напрямую.
-			{Tag: "proxy-out", Type: "selector", AddOutbounds: []string{"direct-out"}, Filters: map[string]interface{}{"tag": "a"}},
+			{Tag: "proxy-out", Type: "selector", AddOutbounds: []string{"direct-out"}, Filters: map[string]interface{}{"tag": "a"},
+				Auto: &configtypes.DirectionAuto{}},
 			// Без опций — опустев, получает запасной [block, direct] с default=block.
-			{Tag: "vpn ②", Type: "selector", Filters: map[string]interface{}{"tag": "b"}},
+			{Tag: "vpn ②", Type: "selector", Filters: map[string]interface{}{"tag": "b"},
+				Auto: &configtypes.DirectionAuto{}},
 		},
 	}
 	res, err := config.GenerateOutboundsFromParserConfig(m.AsParserConfig(), map[string]int{}, nil,

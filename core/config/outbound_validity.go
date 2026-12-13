@@ -273,6 +273,10 @@ func buildOutboundsInfo(
 			filteredNodes, outboundConfig.Tag, chainHops)
 		filteredNodes, detourCycles = appendDetourCycles(detourCycles,
 			filteredNodes, outboundConfig.Tag)
+		// Двойник входит в состав родителя: узел, который ходит через
+		// родителя, в двойнике — то же кольцо (контракт 1.1.221). Запись
+		// в отчёт уже есть у родителя.
+		filteredNodes, _ = dropNodesDetouringThroughGroup(filteredNodes, outboundConfig.TwinOf)
 		logDuplicateTagIfExists(outboundsInfo, outboundConfig.Tag, "global", 0)
 		outboundsInfo[outboundConfig.Tag] = &outboundInfo{
 			config:        outboundConfig,
