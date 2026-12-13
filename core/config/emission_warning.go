@@ -69,6 +69,11 @@ const (
 	codeNodeDetourThroughGroup     = "node_detour_through_group"
 	codeReplaceTagConflict         = "replace_tag_conflict"
 	codeReplaceGroupEmpty          = "replace_group_empty"
+
+	// Контракт 1.1.221: уточнения node_detour_through_group, когда
+	// Направление осталось без серверов.
+	codeNodeDetourThroughBlockedDirection = "node_detour_through_blocked_direction"
+	codeNodeDetourDirectionNowDirect      = "node_detour_direction_now_direct"
 )
 
 // EmissionWarning — одна деградация эмиссии.

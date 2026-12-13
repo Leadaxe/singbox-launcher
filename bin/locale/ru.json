@@ -1003,6 +1003,12 @@
   "%d node(s) left out of group %q: they dial through this very group (%s)": {
     "value": "Не вошло узлов: %d — группа %q не берёт их, они ходят через неё же (%s)"
   },
+  "\"%s\" still goes through direction \"%s\", which is now blocked — its traffic is blocked too.": {
+    "value": "«%s» по-прежнему идёт через Направление «%s», которое теперь заблокировано, — его трафик тоже блокируется."
+  },
+  "\"%s\" now goes directly: direction \"%s\" has no servers left.": {
+    "value": "«%s» теперь подключается напрямую: в Направлении «%s» не осталось серверов."
+  },
   "%s (not applied)": {
     "value": "%s (не применено)"
   },
@@ -7306,5 +7312,8 @@
   },
   "Tailscale documentation on this setting": {
     "value": "Документация Tailscale об этой настройке"
+  },
+  "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
+    "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
   }
 }

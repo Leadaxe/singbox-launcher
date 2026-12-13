@@ -2041,6 +2041,56 @@
       "dart": "services/builder/ (состав групп) — код в отчёт сборки, если ваша сборка тоже рвёт кольцо узел→группа по членству",
       "go": "EmissionWarning.Code в отчёт сборки (адресат — источник, DirectionTag — группа): core/config/detour_group_cycle.go:detourCycleWarnings; узел из состава снимает core/config/detour_group_cycle.go:dropNodesDetouringThroughGroup"
     },
+    "node_detour_through_blocked_direction": {
+      "severity": "warning",
+      "params": [
+        "direction",
+        "count",
+        "tags"
+      ],
+      "title_en": "Direction {direction} is blocked: {count} node(s) blocked too",
+      "title_ru": "Направление {direction} заблокировано, узлов без связи — {count}",
+      "text_en": "\"{tags}\" still goes through direction \"{direction}\", which is now blocked — its traffic is blocked too.",
+      "text_ru": "«{tags}» по-прежнему идёт через Направление «{direction}», которое теперь заблокировано, — его трафик тоже блокируется.",
+      "cause_en": "These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. A direction without servers blocks its traffic, and the traffic of every node that goes through it.",
+      "cause_ru": "Эти узлы ходят через {direction} своим detour, поэтому войти в его состав не могут, а других серверов в нём не осталось. Направление без серверов блокирует свой трафик и трафик всех узлов, которые идут через него.",
+      "fix_en": [
+        "Keep at least one server in {direction} that does not use it as detour: add one, or widen the direction's filter.",
+        "Or choose another detour for these nodes or their source."
+      ],
+      "fix_ru": [
+        "Оставьте в Направлении {direction} хотя бы один сервер, который не ходит через него: добавьте сервер или расширьте фильтр Направления.",
+        "Или выберите этим узлам (или их источнику) другой detour."
+      ],
+      "desc": "Контракт 1.1.221, задача L×Box «главное направление как detour» (решение владельца 13.12.2026). Узлы, которые своим detour ходят через Направление, не берутся в его состав (как у node_detour_through_group), и Направление осталось без серверов: сборка поставила в него блокировку. Для этих узлов код ЗАМЕНЯЕТ node_detour_through_group, пока Направление заблокировано: прежний пункт fix «делать ничего не нужно, узлы работают» в этом случае ложен — их трафик блокируется. Одна запись на пару (источник, Направление); direction — тег Направления (у LxBox — его название), count — сколько узлов источника, tags — их теги через запятую; адресат — источник и каждый узел из tags, узел без источника — запись без адреса. Только Направления: группа свёртки папки и двойник -auto остаются на node_detour_through_group. Лаунчер: пустое Направление получает запасной состав [block, direct] с default=block — это и есть «заблокировано».",
+      "dart": "services/builder/ (состав Направлений, правило 4 граф-санитайзера) — код в отчёт сборки вместо node_detour_through_group, когда Направление ушло в block",
+      "go": "EmissionWarning.Code в отчёт сборки (адресат — источник, DirectionTag — Направление): core/config/detour_group_cycle.go:detourCycleWarnings; состояние Направления — core/config/detour_group_cycle.go:emptiedDirectionStates"
+    },
+    "node_detour_direction_now_direct": {
+      "severity": "warning",
+      "params": [
+        "direction",
+        "count",
+        "tags"
+      ],
+      "title_en": "Direction {direction} has no servers: {count} node(s) go directly",
+      "title_ru": "В Направлении {direction} нет серверов, узлов напрямую — {count}",
+      "text_en": "\"{tags}\" now goes directly: direction \"{direction}\" has no servers left.",
+      "text_ru": "«{tags}» теперь подключается напрямую: в Направлении «{direction}» не осталось серверов.",
+      "cause_en": "These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. Only direct is left in {direction}: its traffic and the traffic of every node that goes through it connect directly, without VPN.",
+      "cause_ru": "Эти узлы ходят через {direction} своим detour, поэтому войти в его состав не могут, а других серверов в нём не осталось. В {direction} остался только direct: его трафик и трафик всех узлов, которые идут через него, подключаются напрямую, без VPN.",
+      "fix_en": [
+        "Keep at least one server in {direction} that does not use it as detour: add one, or widen the direction's filter.",
+        "Or choose another detour for these nodes or their source."
+      ],
+      "fix_ru": [
+        "Оставьте в Направлении {direction} хотя бы один сервер, который не ходит через него: добавьте сервер или расширьте фильтр Направления.",
+        "Или выберите этим узлам (или их источнику) другой detour."
+      ],
+      "desc": "Контракт 1.1.221, задача L×Box «главное направление как detour» (решение владельца 13.12.2026). Узлы, которые своим detour ходят через Направление, не берутся в его состав, и в Направлении из выбираемого остался только direct (у LxBox — опция include_direct, у лаунчера — direct-out в addOutbounds, как у proxy-out шаблона). Для этих узлов код ЗАМЕНЯЕТ node_detour_through_group: прежний текст молчал о том, что сервер теперь подключается напрямую. Параметры, адресат и границы — как у node_detour_through_blocked_direction.",
+      "dart": "services/builder/ (состав Направлений) — код в отчёт сборки вместо node_detour_through_group, когда в Направлении остался только direct",
+      "go": "EmissionWarning.Code в отчёт сборки (адресат — источник, DirectionTag — Направление): core/config/detour_group_cycle.go:detourCycleWarnings; состояние Направления — core/config/detour_group_cycle.go:emptiedDirectionStates"
+    },
     "detour_unavailable": {
       "severity": "warning",
       "params": [

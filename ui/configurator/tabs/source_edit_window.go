@@ -402,6 +402,42 @@ func mergeEditedSourceIntoModel(
 	wizardbusiness.RenameFoldRefs(m, replaceBefore, edited.Replace)
 }
 
+// mainDirectionRefusalForSave — отказ сохранения, если правка оставит главное
+// Направление без серверов (wizardbusiness.MainDirectionDetourRefusal).
+// Судится копия модели с правкой; сама модель не меняется.
+func mainDirectionRefusalForSave(
+	m *wizardmodels.WizardModel,
+	editingNode bool,
+	link wizardmodels.NodeLink,
+	sourceIndex int,
+	edited *wizardmodels.Source,
+	enabledEdits map[string]bool,
+) string {
+	if m == nil || edited == nil {
+		return ""
+	}
+	var after *wizardmodels.WizardModel
+	if editingNode {
+		after = wizardbusiness.ModelWithNodeEdit(m, link, edited.Node)
+	} else {
+		if sourceIndex < 0 || sourceIndex >= len(m.Sources) {
+			return ""
+		}
+		// Состав контейнера — из живой записи, тумблеры окна поверх, как у
+		// mergeEditedSourceIntoModel.
+		probe := *edited
+		probe.Nodes = append([]wizardmodels.Node(nil), m.Sources[sourceIndex].Nodes...)
+		for tag, enabled := range enabledEdits {
+			setNodeEnabled(&probe, tag, enabled)
+		}
+		after = wizardbusiness.ModelWithSourceEdit(m, sourceIndex, probe)
+	}
+	if after == nil {
+		return ""
+	}
+	return wizardbusiness.MainDirectionDetourRefusal(m, after, edited)
+}
+
 // applySourceEditToModel — путь Save окна источника (SPEC 117, Т4).
 // До этого вызова ни одна правка формы модели не касается — Cancel
 // закрывает окно без следов.
@@ -2783,6 +2819,13 @@ func showSourceEditWindowAt(
 		// Узел контейнера пишется по СВОЕМУ адресу: строка-контейнер окну
 		// узла не принадлежит, и запись её снимком снесла бы состав и
 		// runtime fetch'а.
+		// Главное Направление как цель detour (решение владельца 13.12.2026):
+		// сохранение, после которого в нём не осталось бы ни одного сервера,
+		// отклоняется — прежнее значение остаётся в модели.
+		if refusal := mainDirectionRefusalForSave(presenter.Model(), editingNode, nodeLink, sourceIndex, &scratch, enabledEdits); refusal != "" {
+			dialog.ShowError(errors.New(refusal), win)
+			return
+		}
 		var (
 			affected     []string
 			repointed    bool

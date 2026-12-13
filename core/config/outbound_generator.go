@@ -1269,7 +1269,7 @@ func GenerateOutboundsFromParserConfig(
 	// (BuildTarget, SPEC 186) набор — узлы чужого профиля, а корень
 	// TailscaleStateDirRoot локальный, и уборка снесла бы каталоги локальных
 	// узлов, которых в профиле машины нет (SPEC 207).
-	if parserConfig.BuildTarget == nil && strings.TrimSpace(parserConfig.TailscaleRemoteStateDirRoot) == "" {
+	if !directions.DryRun && parserConfig.BuildTarget == nil && strings.TrimSpace(parserConfig.TailscaleRemoteStateDirRoot) == "" {
 		GCTailscaleStateDirs(CollectTailscaleStateDirNames(parserConfig, allNodes))
 		RememberTailscaleNodeTags(CollectTailscaleNodeTags(parserConfig, allNodes))
 	}
@@ -1285,7 +1285,8 @@ func GenerateOutboundsFromParserConfig(
 	emissionWarnings = append(emissionWarnings, chainCycleWarnings(chainCycles)...)
 	// Кольцо detour→группа — тем же каналом: до этого выброс жил только в
 	// логе, и в Мастере читался как «фильтр Направления не сработал».
-	emissionWarnings = append(emissionWarnings, detourCycleWarnings(detourCycles, parserConfig.ParserConfig.Proxies)...)
+	emissionWarnings = append(emissionWarnings, detourCycleWarnings(detourCycles, parserConfig.ParserConfig.Proxies,
+		emptiedDirectionStates(detourCycles, parserConfig, selectorJSONs, directions))...)
 
 	return &OutboundGenerationResult{
 		OutboundsJSON:        selectorsJSON,
