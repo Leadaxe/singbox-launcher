@@ -46,8 +46,8 @@ const emitDetourThroughGroupText = "%d node(s) left out of group %q: they dial t
 // Запасные тексты двух уточнений node_detour_through_group (контракт
 // 1.1.221): Направление, через которое ходят узлы, осталось без серверов.
 const (
-	emitDetourThroughBlockedText = "\"%s\" still goes through direction \"%s\", which is now blocked — its traffic is blocked too."
-	emitDetourNowDirectText      = "\"%s\" now goes directly: direction \"%s\" has no servers left."
+	emitDetourThroughBlockedText = "%s: through direction \"%s\", which is now blocked — the traffic is blocked too."
+	emitDetourNowDirectText      = "%s: now directly — direction \"%s\" has no servers left."
 )
 
 // Состояние Направления, которое осталось без серверов (контракт 1.1.221).

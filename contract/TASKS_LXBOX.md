@@ -11297,3 +11297,23 @@ through it. Keep at least one server in %s that does not use it as detour.»;
 **Работа LxBox.** Синк контракта 1.1.222; тот же адресат в отчёте сборки
 (все узлы, чей detour в итоговом конфиге ведёт в опустевшее Направление, без
 узлов со снятым detour); тексты — из реестра.
+
+## 218. Контракт 1.1.223 — тексты кодов опустевшего Направления при любом числе узлов (13.12.2026)
+
+**Что.** `text_en`/`text_ru` у `node_detour_through_blocked_direction` и
+`node_detour_direction_now_direct` переписаны так, чтобы читаться верно и при
+одном узле, и при нескольких (прежнее «"A, B" still goes… its traffic» —
+неверно при двух и более):
+
+- blocked: «{tags}: through direction "{direction}", which is now blocked —
+  the traffic is blocked too.» / «{tags}: через Направление «{direction}»,
+  которое теперь заблокировано, — трафик тоже блокируется.»
+- direct: «{tags}: now directly — direction "{direction}" has no servers
+  left.» / «{tags}: теперь напрямую — в Направлении «{direction}» не осталось
+  серверов.»
+
+Порядок подстановок прежний (теги, потом Направление); заголовки, причины и
+пункты fix не менялись.
+
+**Работа LxBox.** Синк контракта 1.1.223; тексты — из реестра, своих строк
+нет; обновить ожидания тестов, где текст карточки сверяется дословно.

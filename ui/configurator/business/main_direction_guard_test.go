@@ -170,8 +170,8 @@ func TestDetourThroughEmptiedDirectionCodes(t *testing.T) {
 		got[w.DirectionTag] = w
 	}
 	cases := []struct{ dir, code, text string }{
-		{"proxy-out", "node_detour_direction_now_direct", `"a" now goes directly: direction "proxy-out" has no servers left.`},
-		{"vpn ②", "node_detour_through_blocked_direction", `"b" still goes through direction "vpn ②", which is now blocked — its traffic is blocked too.`},
+		{"proxy-out", "node_detour_direction_now_direct", `a: now directly — direction "proxy-out" has no servers left.`},
+		{"vpn ②", "node_detour_through_blocked_direction", `b: through direction "vpn ②", which is now blocked — the traffic is blocked too.`},
 	}
 	for _, c := range cases {
 		w, ok := got[c.dir]

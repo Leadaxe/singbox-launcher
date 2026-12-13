@@ -75,6 +75,11 @@
   `default` получали прежний код). Причина у
   `node_detour_direction_now_direct`: «{direction} now sends traffic
   directly» вместо «Only direct is left».
+- **1.1.223.** Тексты обоих кодов читаются при любом числе узлов: «{tags}:
+  through direction …, which is now blocked — the traffic is blocked too.»,
+  «{tags}: now directly — direction … has no servers left.» (запасные
+  строки `emitDetourThroughBlockedText` / `emitDetourNowDirectText` и перевод
+  в `bin/locale/ru.json` — те же).
 
 Код: `core/config/detour_group_cycle.go` (`emptiedDirectionStates`,
 `selectorEmptyState`, `emptiedDirectionRiders`, `leadsOnlyIntoEmptied`,

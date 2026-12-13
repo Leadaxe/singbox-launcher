@@ -2050,8 +2050,8 @@
       ],
       "title_en": "Direction {direction} is blocked: {count} node(s) blocked too",
       "title_ru": "Направление {direction} заблокировано, узлов без связи — {count}",
-      "text_en": "\"{tags}\" still goes through direction \"{direction}\", which is now blocked — its traffic is blocked too.",
-      "text_ru": "«{tags}» по-прежнему идёт через Направление «{direction}», которое теперь заблокировано, — его трафик тоже блокируется.",
+      "text_en": "{tags}: through direction \"{direction}\", which is now blocked — the traffic is blocked too.",
+      "text_ru": "{tags}: через Направление «{direction}», которое теперь заблокировано, — трафик тоже блокируется.",
       "cause_en": "These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. A direction without servers blocks its traffic, and the traffic of every node that goes through it.",
       "cause_ru": "Эти узлы ходят через {direction} своим detour, поэтому войти в его состав не могут, а других серверов в нём не осталось. Направление без серверов блокирует свой трафик и трафик всех узлов, которые идут через него.",
       "fix_en": [
@@ -2075,8 +2075,8 @@
       ],
       "title_en": "Direction {direction} has no servers: {count} node(s) go directly",
       "title_ru": "В Направлении {direction} нет серверов, узлов напрямую — {count}",
-      "text_en": "\"{tags}\" now goes directly: direction \"{direction}\" has no servers left.",
-      "text_ru": "«{tags}» теперь подключается напрямую: в Направлении «{direction}» не осталось серверов.",
+      "text_en": "{tags}: now directly — direction \"{direction}\" has no servers left.",
+      "text_ru": "{tags}: теперь напрямую — в Направлении «{direction}» не осталось серверов.",
       "cause_en": "These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. {direction} now sends traffic directly: its traffic and the traffic of every node that goes through it connect directly, without VPN.",
       "cause_ru": "Эти узлы ходят через {direction} своим detour, поэтому войти в его состав не могут, а других серверов в нём не осталось. {direction} теперь ведёт напрямую: его трафик и трафик всех узлов, которые идут через него, подключаются напрямую, без VPN.",
       "fix_en": [
