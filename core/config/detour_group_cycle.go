@@ -98,10 +98,105 @@ func emptiedDirectionStates(cycles []DetourCycle, parserConfig *ParserConfig, se
 	return states
 }
 
+// leadsOnlyIntoEmptied — опустевшие Направления, в которые ведёт тег t, и
+// true, если других путей нет: t — само такое Направление либо группа, в
+// составе которой (вглубь) только они. Группа, где есть хоть что-то живое
+// (сервер, заглушка, другое Направление), — false: трафик узла может идти
+// туда, и «blocked too» / «goes directly» про него было бы ложью.
+func leadsOnlyIntoEmptied(t string, states map[string]string, members map[string][]string, visiting map[string]bool) ([]string, bool) {
+	if states[t] != "" {
+		return []string{t}, true
+	}
+	list, isGroup := members[t]
+	if !isGroup || len(list) == 0 || visiting[t] {
+		return nil, false
+	}
+	visiting[t] = true
+	defer delete(visiting, t)
+	var out []string
+	for _, m := range list {
+		r, ok := leadsOnlyIntoEmptied(m, states, members, visiting)
+		if !ok {
+			return nil, false
+		}
+		for _, dir := range r {
+			dup := false
+			for _, x := range out {
+				if x == dir {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				out = append(out, dir)
+			}
+		}
+	}
+	return out, true
+}
+
 type emittedSelector struct {
 	Tag       string   `json:"tag"`
+	Type      string   `json:"type"`
 	Default   string   `json:"default"`
+	Detour    string   `json:"detour"`
 	Outbounds []string `json:"outbounds"`
+}
+
+// emptiedDirectionRiders — все узлы, чей detour в собранных записях ведёт в
+// Направление из states (контракт 1.1.222): сама цель, либо группа, в
+// составе которой (вглубь) нет ничего живого, кроме таких Направлений. Не только вынутые из состава:
+// трафик узла, который в Направление и не входил, блокируется или идёт
+// напрямую точно так же. Узел без detour (снят резолвом ссылок) сюда не
+// попадает — он назван в detour_unavailable. Двойник `-auto` опустевшего
+// Направления не выпускается, поэтому через него не ведёт ничто.
+//
+// emitted — строки outbounds и endpoints прохода 3 (узлы, группы узлов,
+// селекторы); источник узла — по тегу в nodes. Group в ответе — тег
+// Направления; узел, ведущий в два таких Направления, даёт две записи.
+func emptiedDirectionRiders(states map[string]string, emitted []string, nodes []*ParsedNode) []DetourCycle {
+	if len(states) == 0 {
+		return nil
+	}
+	entries := make([]emittedSelector, 0, len(emitted))
+	members := make(map[string][]string, len(emitted))
+	for _, raw := range emitted {
+		e, ok := parseEmittedSelector(raw)
+		if !ok || e.Tag == "" {
+			continue
+		}
+		entries = append(entries, e)
+		if e.Type == "selector" || e.Type == "urltest" {
+			members[e.Tag] = e.Outbounds
+		}
+	}
+	sourceOf := make(map[string]int, len(nodes))
+	for _, n := range nodes {
+		if n != nil && n.Tag != "" {
+			if _, seen := sourceOf[n.Tag]; !seen {
+				sourceOf[n.Tag] = n.SourceIndex
+			}
+		}
+	}
+	var out []DetourCycle
+	for _, e := range entries {
+		d := strings.TrimSpace(e.Detour)
+		if d == "" {
+			continue
+		}
+		reached, ok := leadsOnlyIntoEmptied(d, states, members, map[string]bool{})
+		if !ok {
+			continue
+		}
+		src, known := sourceOf[e.Tag]
+		if !known {
+			src = UnsetSourceIndex
+		}
+		for _, dir := range reached {
+			out = append(out, DetourCycle{Node: e.Tag, Group: dir, SourceIndex: src})
+		}
+	}
+	return out
 }
 
 // parseEmittedSelector разбирает строку прохода 3: необязательная строка
@@ -123,28 +218,29 @@ func parseEmittedSelector(raw string) (emittedSelector, bool) {
 	return sel, true
 }
 
+// selectorEmptyState — куда идёт трафик Направления, в котором из
+// выбираемого остались одни заглушки (block / direct): по default, а без
+// него (или вне состава) — по первой опции, как у ядра. Направление с
+// любым другим участником — "".
 func selectorEmptyState(sel emittedSelector, opts DirectionBuildOptions) string {
 	if len(sel.Outbounds) == 0 {
 		return ""
 	}
-	onlyStubs, onlyDirect := true, true
+	isBlock := func(t string) bool { return opts.BlockTag != "" && t == opts.BlockTag }
+	isDirect := func(t string) bool { return opts.DirectTag != "" && t == opts.DirectTag }
+	effective := sel.Outbounds[0]
 	for _, t := range sel.Outbounds {
-		isBlock := opts.BlockTag != "" && t == opts.BlockTag
-		isDirect := opts.DirectTag != "" && t == opts.DirectTag
-		if !isBlock && !isDirect {
-			onlyStubs = false
+		if !isBlock(t) && !isDirect(t) {
+			return ""
 		}
-		if !isDirect {
-			onlyDirect = false
+		if t == sel.Default {
+			effective = t
 		}
 	}
-	switch {
-	case onlyStubs && opts.BlockTag != "" && sel.Default == opts.BlockTag:
+	if isBlock(effective) {
 		return directionStateBlocked
-	case onlyDirect:
-		return directionStateDirect
 	}
-	return ""
+	return directionStateDirect
 }
 
 // nodeDetourTarget — цель detour узла. Пусто, если её нет.
@@ -210,8 +306,11 @@ func dropNodesDetouringThroughGroup(nodes []*ParsedNode, groupTag string) ([]*Pa
 // Направление, оставшееся без серверов (states), получает вместо
 // node_detour_through_group правдивый код (контракт 1.1.221): прежний пункт
 // fix «делать ничего не нужно, узлы работают» там ложен — трафик узлов
-// заблокирован или идёт напрямую.
-func detourCycleWarnings(cycles []DetourCycle, proxies []ProxySource, states map[string]string) []EmissionWarning {
+// заблокирован или идёт напрямую. Запись такого Направления называет ВСЕ
+// узлы источника, что через него ходят (riders, контракт 1.1.222), а не
+// только вынутые из состава; источник, у которого вынутых нет, получает
+// свою запись. Порядок — сперва пары из cycles, как раньше.
+func detourCycleWarnings(cycles []DetourCycle, proxies []ProxySource, states map[string]string, riders []DetourCycle) []EmissionWarning {
 	if len(cycles) == 0 {
 		return nil
 	}
@@ -227,6 +326,26 @@ func detourCycleWarnings(cycles []DetourCycle, proxies []ProxySource, states map
 			order = append(order, k)
 		}
 		tags[k] = append(tags[k], c.Node)
+	}
+	for _, r := range riders {
+		if states[r.Group] == "" {
+			continue
+		}
+		k := key{source: r.SourceIndex, group: r.Group}
+		list, seen := tags[k]
+		if !seen {
+			order = append(order, k)
+		}
+		dup := false
+		for _, t := range list {
+			if t == r.Node {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			tags[k] = append(list, r.Node)
+		}
 	}
 	out := make([]EmissionWarning, 0, len(order))
 	for _, k := range order {

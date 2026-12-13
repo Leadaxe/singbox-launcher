@@ -51,3 +51,40 @@
 4. Узел с Xray-Jump игнорирует пользовательский detour (Jump побеждает).
 5. UI: дропдаун присутствует у server и subscription, не предлагает собственные теги источника, «(none)» сбрасывает; выбор переживает закрытие/переоткрытие окна (round-trip через state).
 6. `go build ./... && go test ./... && go vet ./...` зелёные.
+
+## Follow-up: узел через группу, в которую сам входит, — опустевшее Направление (контракт 1.1.221–1.1.222, 13.12.2026)
+
+Узел, чей detour ведёт в группу, в составе которой он сам, из состава
+вынимается (detour сохраняется) — код `node_detour_through_group`. Если
+группа — Направление и после этого в нём не осталось серверов, пункт fix
+этого кода «делать ничего не нужно, узлы работают» ложен. Решение владельца
+13.12.2026 и руководящей сессии L×Box:
+
+- **1.1.221.** Для таких Направлений вместо `node_detour_through_group` —
+  `node_detour_through_blocked_direction` (трафик в block) или
+  `node_detour_direction_now_direct` (трафик напрямую); `direction`, `count`,
+  `tags`, одна запись на пару источник × Направление. Только Направления:
+  свёртка и двойник `-auto` — прежний код. Detour, после которого в главном
+  Направлении (`proxy-out`) не осталось бы серверов, отклоняется на Save.
+- **1.1.222.** Запись получают все узлы, чей detour в собранном конфиге ведёт
+  в такое Направление: сама цель или группа, в составе которой (вглубь) нет
+  ничего живого, кроме опустевших Направлений; источник без вынутых узлов —
+  своей записью. Узел со снятым detour — нет (он в `detour_unavailable`).
+  Код выбирается по тому, куда идёт трафик Направления с одними заглушками:
+  `default`, без него — первая опция (раньше `[direct, block]` и `[block]` без
+  `default` получали прежний код). Причина у
+  `node_detour_direction_now_direct`: «{direction} now sends traffic
+  directly» вместо «Only direct is left».
+
+Код: `core/config/detour_group_cycle.go` (`emptiedDirectionStates`,
+`selectorEmptyState`, `emptiedDirectionRiders`, `leadsOnlyIntoEmptied`,
+`detourCycleWarnings`), `ui/configurator/business/main_direction_guard.go`.
+
+Проверено (13.12.2026), по имени: `TestEmptiedDirectionCodesAddressAllRiders`
+(составы `[block, direct]` с default block, `[direct]`, `[direct, block]` и
+`[block]` без default; вынутый узел, узел не из состава, узел через группу
+только с Направлением — запись; узел со снятым detour, узел через смешанную
+группу, Направление, пустое по фильтру, — записей нет),
+`TestDetourThroughEmptiedDirectionCodes`, `TestMainDirectionDetourRefusal`,
+`TestMainDirectionRefusalForSave`, `TestDetourCycle*`, проверка реестра
+`go test ./core/config/ -run Registry`. Полный прогон — CI.

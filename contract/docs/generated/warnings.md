@@ -1329,7 +1329,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Direction {direction} has no servers: {count} node(s) go directly**
 
 - **What happened:** "{tags}" now goes directly: direction "{direction}" has no servers left.
-- **Why it happens:** These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. Only direct is left in {direction}: its traffic and the traffic of every node that goes through it connect directly, without VPN.
+- **Why it happens:** These nodes dial through {direction} by detour, so they cannot be its members, and no other server is left in it. {direction} now sends traffic directly: its traffic and the traffic of every node that goes through it connect directly, without VPN.
 - **What you can do:**
   - Keep at least one server in {direction} that does not use it as detour: add one, or widen the direction's filter.
   - Or choose another detour for these nodes or their source.

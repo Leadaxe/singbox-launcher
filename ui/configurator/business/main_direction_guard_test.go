@@ -189,3 +189,95 @@ func TestDetourThroughEmptiedDirectionCodes(t *testing.T) {
 		}
 	}
 }
+
+// Адресат кодов опустевшего Направления (контракт 1.1.222): запись получают
+// ВСЕ узлы, чей detour ведёт в Направление, — вынутый из состава, узел, что
+// в состав не входил, и узел через группу, в составе которой это
+// Направление. Узел со снятым detour и Направление, пустое из-за фильтра,
+// записей не дают.
+func TestEmptiedDirectionCodesAddressAllRiders(t *testing.T) {
+	uri := func(host, tag string) string {
+		return "vless://b831381d-6324-4d53-ad4f-8cda48b30811@" + host +
+			".example.com:443?encryption=none&security=tls&sni=" + host + ".example.com#" + tag
+	}
+	// viaGroup — ведёт ли G в D в собранном конфиге. Заблокированное D (запасной
+	// состав) генератор опцией в G не берёт: G пустеет сам, и nC через D не
+	// ходит — записи о D у него быть не должно.
+	for _, c := range []struct {
+		name, code string
+		add        []string
+		viaGroup   bool
+	}{
+		{"blocked", "node_detour_through_blocked_direction", nil, false},
+		{"direct", "node_detour_direction_now_direct", []string{"direct-out"}, true},
+		// Обе заглушки без default: трафик идёт по первой опции, как у ядра.
+		{"direct then block", "node_detour_direction_now_direct", []string{"direct-out", "block-out"}, true},
+		{"block only", "node_detour_through_blocked_direction", []string{"block-out"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := &wizardmodels.WizardModel{
+				Sources: []corestate.Source{
+					// nA — в фильтре D и ходит через D: вынут, D опустело.
+					{ID: "01A", Label: "A", Node: renameNode(t, "nA", uri("a", "nA"), &corestate.NodeLink{Tag: "D"})},
+					// nB — в D не входит, но ходит через него.
+					{ID: "01B", Label: "B", Node: renameNode(t, "nB", uri("b", "nB"), &corestate.NodeLink{Tag: "D"})},
+					// nC — через группу G, в составе которой D.
+					{ID: "01C", Label: "C", Node: renameNode(t, "nC", uri("c", "nC"), &corestate.NodeLink{Tag: "G"})},
+					// nX — detour на цель, которой нет: снят, узел идёт напрямую.
+					{ID: "01X", Label: "X", Node: renameNode(t, "nX", uri("x", "nX"), &corestate.NodeLink{Tag: "missing"})},
+					// nE — через E, пустое из-за фильтра (колец нет).
+					{ID: "01E", Label: "E", Node: renameNode(t, "nE", uri("e", "nE"), &corestate.NodeLink{Tag: "E"})},
+					// nS — сервер proxy-out, чтобы главное Направление было живым.
+					{ID: "01S", Label: "S", Node: renameNode(t, "nS", uri("s", "nS"), nil)},
+					// nM — через смешанную группу M (D и живой nS): трафик может
+					// идти через nS, записи о D у него нет.
+					{ID: "01M", Label: "M", Node: renameNode(t, "nM", uri("m", "nM"), &corestate.NodeLink{Tag: "M"})},
+				},
+				GlobalOutbounds: []configtypes.Direction{
+					{Tag: "proxy-out", Type: "selector", Filters: map[string]interface{}{"tag": "nS"}},
+					{Tag: "D", Type: "selector", AddOutbounds: c.add, Filters: map[string]interface{}{"tag": "nA"}},
+					{Tag: "G", Type: "selector", AddOutbounds: []string{"D"}, Filters: map[string]interface{}{"tag": "nothing-matches"}},
+					{Tag: "E", Type: "selector", Filters: map[string]interface{}{"tag": "nothing-matches"}},
+					{Tag: "M", Type: "selector", AddOutbounds: []string{"D"}, Filters: map[string]interface{}{"tag": "nS"}},
+				},
+			}
+			res, err := config.GenerateOutboundsFromParserConfig(m.AsParserConfig(), map[string]int{}, nil,
+				config.DirectionBuildOptions{BlockTag: "block-out", DirectTag: "direct-out", DryRun: true})
+			if err != nil {
+				t.Fatalf("сборка: %v", err)
+			}
+			bySource := map[string]config.EmissionWarning{}
+			for _, w := range res.EmissionWarnings {
+				switch w.Code {
+				case "node_detour_through_blocked_direction", "node_detour_direction_now_direct", "node_detour_through_group":
+					if _, dup := bySource[w.SourceID]; dup {
+						t.Errorf("две записи у источника %s: %+v", w.SourceID, res.EmissionWarnings)
+					}
+					bySource[w.SourceID] = w
+				}
+			}
+			want := []struct{ src, tags string }{{"01A", "nA"}, {"01B", "nB"}}
+			absent := []string{"01X", "01E", "01S", "01M"}
+			if c.viaGroup {
+				want = append(want, struct{ src, tags string }{"01C", "nC"})
+			} else {
+				absent = append(absent, "01C")
+			}
+			for _, want := range want {
+				w, ok := bySource[want.src]
+				if !ok {
+					t.Errorf("нет записи у %s: %+v", want.src, res.EmissionWarnings)
+					continue
+				}
+				if w.Code != c.code || w.Params["direction"] != "D" || w.Params["tags"] != want.tags || w.Params["count"] != "1" {
+					t.Errorf("%s: code=%q params=%v, ждали %q по D", want.src, w.Code, w.Params, c.code)
+				}
+			}
+			for _, src := range absent {
+				if w, ok := bySource[src]; ok {
+					t.Errorf("лишняя запись у %s: %+v", src, w)
+				}
+			}
+		})
+	}
+}

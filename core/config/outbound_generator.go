@@ -1288,8 +1288,15 @@ func GenerateOutboundsFromParserConfig(
 	emissionWarnings = append(emissionWarnings, chainCycleWarnings(chainCycles)...)
 	// Кольцо detour→группа — тем же каналом: до этого выброс жил только в
 	// логе, и в Мастере читался как «фильтр Направления не сработал».
+	emptiedStates := emptiedDirectionStates(detourCycles, parserConfig, selectorJSONs, directions)
+	var emptiedRiders []DetourCycle
+	if len(emptiedStates) > 0 {
+		emitted := make([]string, 0, len(selectorsJSON)+len(endpointsJSON))
+		emitted = append(append(emitted, selectorsJSON...), endpointsJSON...)
+		emptiedRiders = emptiedDirectionRiders(emptiedStates, emitted, allNodes)
+	}
 	emissionWarnings = append(emissionWarnings, detourCycleWarnings(detourCycles, parserConfig.ParserConfig.Proxies,
-		emptiedDirectionStates(detourCycles, parserConfig, selectorJSONs, directions))...)
+		emptiedStates, emptiedRiders)...)
 
 	return &OutboundGenerationResult{
 		OutboundsJSON:        selectorsJSON,
