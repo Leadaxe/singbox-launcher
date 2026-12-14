@@ -672,7 +672,10 @@ returns them with "Add from template" / "Add all defaults". **Holders** are one
 pure function, `state.DNSServerHolders` (tag → `used_by` of the contract
 vocabulary: final, default resolver, DNS rule of the list, `rules[].dns`, group,
 `domain_resolver`, enabled preset, `required`), used by the DNS tab (Delete lock,
-"Used by …") and by the backup import. The backup carries
+"Used by …") and by the backup import. The enable check of the tab asks
+`state.DNSServerDisableHolders` — the same list without group membership: the
+build drops members that are off from a group and does not emit an emptied
+group, so a member can be turned off. The backup carries
 `dns.template_catalog` = `state.DNS.TemplateCatalog` (the same field); import
 (`importDNS`, BACKUP.md §9 p. 5) removes a recipient template entry whose tag is
 in the file's catalog with no file entry and no holder (`backup_dns_entry_kept`

@@ -396,6 +396,9 @@ func GenerateSelectorWithFilteredAddOutbounds(
 	// заново, и без повторной проверки узел вернулся бы в группу, через
 	// которую сам ходит.
 	filteredNodes, _ = dropNodesDetouringThroughGroup(filteredNodes, outboundConfig.Tag)
+	// Двойник — член родителя: через родителя ходить и входить в двойник
+	// нельзя тем же кольцом (контракт 1.1.221).
+	filteredNodes, _ = dropNodesDetouringThroughGroup(filteredNodes, outboundConfig.TwinOf)
 	debuglog.DebugLog("Parser: filterNodesForSelector returned %d nodes for '%s'", len(filteredNodes), outboundConfig.Tag)
 
 	// Build outbounds list with unique tags
@@ -1269,7 +1272,7 @@ func GenerateOutboundsFromParserConfig(
 	// (BuildTarget, SPEC 186) набор — узлы чужого профиля, а корень
 	// TailscaleStateDirRoot локальный, и уборка снесла бы каталоги локальных
 	// узлов, которых в профиле машины нет (SPEC 207).
-	if parserConfig.BuildTarget == nil && strings.TrimSpace(parserConfig.TailscaleRemoteStateDirRoot) == "" {
+	if !directions.DryRun && parserConfig.BuildTarget == nil && strings.TrimSpace(parserConfig.TailscaleRemoteStateDirRoot) == "" {
 		GCTailscaleStateDirs(CollectTailscaleStateDirNames(parserConfig, allNodes))
 		RememberTailscaleNodeTags(CollectTailscaleNodeTags(parserConfig, allNodes))
 	}
@@ -1285,7 +1288,15 @@ func GenerateOutboundsFromParserConfig(
 	emissionWarnings = append(emissionWarnings, chainCycleWarnings(chainCycles)...)
 	// Кольцо detour→группа — тем же каналом: до этого выброс жил только в
 	// логе, и в Мастере читался как «фильтр Направления не сработал».
-	emissionWarnings = append(emissionWarnings, detourCycleWarnings(detourCycles, parserConfig.ParserConfig.Proxies)...)
+	emptiedStates := emptiedDirectionStates(parserConfig, selectorJSONs, directions)
+	var emptiedRiders []DetourCycle
+	if len(emptiedStates) > 0 {
+		emitted := make([]string, 0, len(selectorsJSON)+len(endpointsJSON))
+		emitted = append(append(emitted, selectorsJSON...), endpointsJSON...)
+		emptiedRiders = emptiedDirectionRiders(emptiedStates, emitted, allNodes)
+	}
+	emissionWarnings = append(emissionWarnings, detourCycleWarnings(detourCycles, parserConfig.ParserConfig.Proxies,
+		emptiedStates, emptiedRiders)...)
 
 	return &OutboundGenerationResult{
 		OutboundsJSON:        selectorsJSON,

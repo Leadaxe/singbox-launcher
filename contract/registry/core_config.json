@@ -8,7 +8,7 @@
     },
     "lx.wg.idle": {
       "min_core": "1.14.4-lx.36-rc.1",
-      "note": "SPEC 098 форка (контракт 1.1.183): ключи сна WireGuard переехали из плоского lx.wg в подблок idle — suspend, suspend_reachable, teardown, lazy_build, build_max, build_overflow. Старые плоские имена с lx.36 — ошибка загрузки с подсказкой нового имени, периода совместимости нет. Действующий ключ в idle в сборке без with_lx_idle_suspend (все десктопные) — ошибка старта, поэтому лаунчер блок не пишет никогда; пишет только mobile (var wg_idle_suspend и соседи). Граница — на первом пре-релизе: v1.14.4-lx.36-rc.1 уже несёт новую раскладку."
+      "note": "SPEC 098 форка (контракт 1.1.183): ключи сна WireGuard переехали из плоского lx.wg в подблок idle — suspend, suspend_reachable, teardown, lazy_build, build_max, build_overflow. Старые плоские имена с lx.36 — ошибка загрузки с подсказкой нового имени, периода совместимости нет. Действующий ключ в idle в сборке без with_lx_idle_suspend (все десктопные): на ядре младше 1.14.9-lx.56 — ошибка старта; с 1.14.9-lx.56 (контракт 1.1.225) — одно предупреждение «lx.wg.idle.* is ignored: this build lacks idle-suspend support (mobile-only feature), WireGuard endpoints stay up», блок игнорируется целиком (lazy_build и build_max тоже), все endpoint'ы подняты. Лаунчер блок по-прежнему не пишет никогда; пишет только mobile (var wg_idle_suspend и соседи). Граница — на первом пре-релизе: v1.14.4-lx.36-rc.1 уже несёт новую раскладку."
     },
     "lx.wg.buffers": {
       "min_core": "1.14.4-lx.36-rc.1",

@@ -86,7 +86,7 @@ func TestDetourCycle_WarningsGroupedBySourceWithAddress(t *testing.T) {
 		{Node: "Tailscale LexNet", Group: "Jump server", SourceIndex: 1},
 		{Node: "manual-out", Group: "Jump server", SourceIndex: UnsetSourceIndex},
 	}
-	ws := detourCycleWarnings(cycles, proxies)
+	ws := detourCycleWarnings(cycles, proxies, nil, nil)
 	if len(ws) != 3 {
 		t.Fatalf("записей %d, ожидали 3 (Liberty, Tailscale, без источника): %+v", len(ws), ws)
 	}

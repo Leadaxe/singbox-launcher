@@ -1003,6 +1003,12 @@
   "%d node(s) left out of group %q: they dial through this very group (%s)": {
     "value": "Не вошло узлов: %d — группа %q не берёт их, они ходят через неё же (%s)"
   },
+  "%s: through direction \"%s\", which is now blocked — the traffic is blocked too.": {
+    "value": "%s: через Направление «%s», которое теперь заблокировано, — трафик тоже блокируется."
+  },
+  "%s: now directly — direction \"%s\" has no servers left.": {
+    "value": "%s: теперь напрямую — в Направлении «%s» не осталось серверов."
+  },
   "%s (not applied)": {
     "value": "%s (не применено)"
   },
@@ -5954,6 +5960,9 @@
   "in list · copy": {
     "value": "в списке · копия"
   },
+  "No enabled servers in this group: it is not written to the config.": {
+    "value": "В группе нет включённых серверов: в конфиг она не попадает."
+  },
   "Locked: used by %s. Remove the reference first.": {
     "value": "Заблокировано: используется (%s). Сначала уберите ссылку."
   },
@@ -7303,5 +7312,8 @@
   },
   "Tailscale documentation on this setting": {
     "value": "Документация Tailscale об этой настройке"
+  },
+  "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
+    "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
   }
 }

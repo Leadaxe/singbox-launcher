@@ -971,6 +971,43 @@ func repairDanglingDNSRefs(dns map[string]interface{}, servers []interface{}, dn
 // Пустая группа удаляется: без участников она ничего не резолвит, а ядру
 // нужна валидная ссылка.
 func pruneDNSGroupMembers(servers []interface{}) []interface{} {
+	return pruneDNSGroupMembersWarn(servers, debuglog.WarnLog)
+}
+
+// EmptiedDNSGroups — теги групп, которые сборка не выпустит, потому что в их
+// составе не осталось ни одного сервера из servers (SPEC 212): тот же проход,
+// что pruneDNSGroupMembers, без записи в журнал — для пометки на вкладке DNS.
+// servers — серверы, которые попадают в конфиг, в emit-форме (нужны `tag`,
+// `type`, у группы `servers`); список и тела не меняются.
+func EmptiedDNSGroups(servers []map[string]interface{}) map[string]bool {
+	list := make([]interface{}, 0, len(servers))
+	for _, srv := range servers {
+		c := make(map[string]interface{}, len(srv))
+		for k, v := range srv {
+			c[k] = v
+		}
+		list = append(list, c)
+	}
+	kept := map[string]bool{}
+	for _, raw := range pruneDNSGroupMembersWarn(list, func(string, ...interface{}) {}) {
+		if m, ok := raw.(map[string]interface{}); ok {
+			if tag, _ := m["tag"].(string); tag != "" {
+				kept[tag] = true
+			}
+		}
+	}
+	out := map[string]bool{}
+	for _, srv := range servers {
+		if tag, _ := srv["tag"].(string); tag != "" && srv["type"] == "group" && !kept[tag] {
+			out[tag] = true
+		}
+	}
+	return out
+}
+
+// pruneDNSGroupMembersWarn — проход pruneDNSGroupMembers; warn — куда писать
+// предупреждения о выпавших участниках и снятых группах.
+func pruneDNSGroupMembersWarn(servers []interface{}, warn func(format string, args ...interface{})) []interface{} {
 	if len(servers) == 0 {
 		return servers
 	}
@@ -1017,11 +1054,11 @@ func pruneDNSGroupMembers(servers []interface{}) []interface{} {
 			}
 			groupTag, _ := m["tag"].(string)
 			if len(dropped) > 0 {
-				debuglog.WarnLog("dns: group %q: members %v did not reach the config (disabled or declared by an inactive preset) — excluded from the members",
+				warn("dns: group %q: members %v did not reach the config (disabled or declared by an inactive preset) — excluded from the members",
 					groupTag, dropped)
 			}
 			if len(kept) == 0 {
-				debuglog.WarnLog("dns: group %q has no members left — not emitted", groupTag)
+				warn("dns: group %q has no members left — not emitted", groupTag)
 				removedGroup = true
 				continue
 			}

@@ -254,9 +254,24 @@ func (p *WizardPresenter) recordVarDecls(st *wizardmodels.WizardStateFile) *core
 // список DNS, DNS-правила, правила маршрута и скаляры DNS. Модель не
 // меняется.
 func (p *WizardPresenter) DNSServerHolders() map[string]string {
+	st, decls := p.dnsHoldersState()
+	return corestate.DNSServerHolders(st, decls)
+}
+
+// DNSServerDisableHolders — кто не даёт снять галку включённого сервера
+// (SPEC 212): те же ссылки без членства в группе
+// (state.DNSServerDisableHolders).
+func (p *WizardPresenter) DNSServerDisableHolders() map[string]string {
+	st, decls := p.dnsHoldersState()
+	return corestate.DNSServerDisableHolders(st, decls)
+}
+
+// dnsHoldersState — лёгкое состояние модели и объявления шаблона для расчёта
+// удерживающих ссылок; без модели или шаблона — nil (ссылок нет).
+func (p *WizardPresenter) dnsHoldersState() (*corestate.State, *corestate.RecordVarDecls) {
 	m := p.model
 	if m == nil || m.TemplateData == nil {
-		return nil
+		return nil, nil
 	}
 	st := &corestate.State{
 		Rules: wizardmodels.EmitStateRulesInAxisOrder(m.RuleOrder, m.PresetRefs, m.CustomRules),
@@ -269,7 +284,7 @@ func (p *WizardPresenter) DNSServerHolders() map[string]string {
 	if !m.DefaultDomainResolverUnset {
 		st.DNS.DefaultDomainResolver = m.DefaultDomainResolver
 	}
-	return corestate.DNSServerHolders(st, wizardtemplate.RecordVarDeclsFor(m.TemplateData, m.SettingsVars, m.Target))
+	return st, wizardtemplate.RecordVarDeclsFor(m.TemplateData, m.SettingsVars, m.Target)
 }
 
 // SaveCurrentState сохраняет текущее состояние в state.json.

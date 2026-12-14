@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.10](docs/release_notes/2-4-10.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.11](docs/release_notes/2-4-11.md)
 
 ---
+
+### Выжимка (RU) — v2.4.11
+
+Патч после v2.4.10, **ядро `sing-box-lx 1.14.9-lx.56`** (было lx.54), контракт 1.1.225 (был 1.1.220). **Ядро:** сертификат OpenVPN из файла с переводами строк Windows больше не мешает старту, старт не виснет на ленивых WireGuard/AWG-узлах в автогруппе, полузакрытые TCP-соединения не копятся в памяти, около 30 исправлений из основного sing-box. **DNS:** сервер из DNS-группы выключается галкой, группа без включённых серверов помечена ⚠ и в конфиг не попадает. **Направления:** detour, который оставил бы главное Направление без серверов, не сохраняется; предупреждение про опустевшее Направление честно говорит, что трафик заблокирован или идёт напрямую. Полностью — [docs/release_notes/2-4-11.md](docs/release_notes/2-4-11.md).
+
+### Highlights (EN) — v2.4.11
+
+A patch release after v2.4.10, **core `sing-box-lx 1.14.9-lx.56`** (was lx.54), contract 1.1.225 (was 1.1.220). **Core:** an OpenVPN certificate from a file with Windows line endings no longer stops the start, the start no longer hangs on lazy WireGuard/AWG nodes in an auto group, half-closed TCP connections no longer pile up in memory, about 30 fixes from upstream sing-box. **DNS:** a server in a DNS group can be turned off with its check; a group with no enabled servers is marked ⚠ and left out of the config. **Directions:** a detour that would leave the main Direction without servers is refused on Save; the warning about an emptied Direction says plainly that the traffic is blocked or goes directly. Full notes — [docs/release_notes/2-4-11.md](docs/release_notes/2-4-11.md).
 
 ### Выжимка (RU) — v2.4.10
 
@@ -876,6 +884,7 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
+| **v2.4.11** | [docs/release_notes/2-4-11.md](docs/release_notes/2-4-11.md) |
 | **v2.4.10** | [docs/release_notes/2-4-10.md](docs/release_notes/2-4-10.md) |
 | **v2.4.9** | [docs/release_notes/2-4-9.md](docs/release_notes/2-4-9.md) |
 | **v2.4.8** | [docs/release_notes/2-4-8.md](docs/release_notes/2-4-8.md) |
