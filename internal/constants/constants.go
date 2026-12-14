@@ -211,7 +211,7 @@ const RequiredCoreVersion = "1.14.9-lx.56"
 // HEAD. See docs/RELEASE_PROCESS.md §5.2.
 var (
 	AppVersion          = "v-local-test"
-	RequiredTemplateRef = "124e0f025780267e7a08a9b892a513a6e0b9223a"
+	RequiredTemplateRef = "469e207c4ba6cdc8c2efd1f19f85b6c48b7297c4"
 )
 
 // GetMyBranch возвращает ветку репозитория для загрузки ассетов, у которых нет
