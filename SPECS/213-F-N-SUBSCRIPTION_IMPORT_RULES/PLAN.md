@@ -1,14 +1,13 @@
 # PLAN 213 — Import rules of a subscription
 
-[SPEC](SPEC.md). Code starts only after the owner agrees on the window and §9.
+[SPEC](SPEC.md). Agreed by the owner 17.12.2026 (SPEC §9).
 
 ## 1. Engine — `core/config/importrules` (new package, pure)
 
 - `Rule`, `Condition`, enums; JSON form = contract (`import_rules` item),
   unknown keys kept in `Extra map[string]json.RawMessage` for round trip.
 - `FromJSON` with the legacy form conversion (L×Box `ImportRule.fromJson`).
-- `Usable()` / `InvalidReason()` (SPEC §3.4, RE2 compile, `tag` target per
-  §9 Q1).
+- `Usable()` / `InvalidReason()` (SPEC §3.4, RE2 compile).
 - `ReadPath` / `WritePath` / `coerceLike` — port of `readJsonPath`,
   `writeJsonPath`, `coerceJsonLike`. Decode bodies with `json.Decoder.UseNumber`
   so `52006` stays `52006`, not `52006.0`; keep key order of the body
@@ -39,6 +38,10 @@
 - Folders filled from a subscription (`MergeFolderNodesFromSubscription`):
   not touched.
 - Core verdict: nothing to add — `CarryCoreVerdict` already compares bodies.
+- Replace on `tag`: the patched `tag` of the body becomes the node's display
+  name for emission (the path of `applyCanonicalDisplay` /
+  `applyEmissionTagMachine`), `Node.Tag` (identity, merge key, NodeLink)
+  stays raw. Check that the build does not overwrite it with `node.Tag`.
 
 ## 4. UI — `ui/configurator/tabs`
 

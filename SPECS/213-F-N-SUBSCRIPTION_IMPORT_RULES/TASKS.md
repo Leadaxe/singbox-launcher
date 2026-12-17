@@ -1,7 +1,7 @@
 # TASKS 213 — Import rules of a subscription
 
 ## 0. Agreement
-- [ ] Owner agrees on the window (SPEC §4) and §9 questions
+- [x] Owner agrees on the window (SPEC §4) and §9 questions — 17.12.2026
 
 ## 1. Engine
 - [ ] `core/config/importrules`: model, legacy form, validity, paths, apply, field paths

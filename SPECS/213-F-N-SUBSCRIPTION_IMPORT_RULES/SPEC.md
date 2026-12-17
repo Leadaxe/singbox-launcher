@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Type | F (feature) |
-| Status | N — spec written, waits for the owner's agreement on the window and the open questions (§9); no code yet |
+| Status | N — spec agreed by the owner 17.12.2026 («all as in L×Box»); no code yet |
 | Source | issue [Leadaxe/singbox-launcher#169](https://github.com/Leadaxe/singbox-launcher/issues/169): 61 of 90 nodes of a subscription do not work, the provider sends no SNI, a manual edit is wiped by the next update |
 | Owner decision | 17.12.2026: bring L×Box import rules to the launcher |
 | L×Box source | `docs/spec/features/001-SUBSCRIPTIONS/FUNCTIONS/import-rules.md`, `app/lib/models/import_rule.dart`, `app/lib/services/subscription/import_rules.dart`, `app/lib/widgets/import_rule_editor.dart` |
@@ -83,7 +83,11 @@ then Disable | Enable | Replace <path> = <value>
 - Not applied to folders (including folders filled from a subscription) and
   to own servers — as in L×Box.
 - Merge key of a node is its raw tag from the provider; rules do not change
-  it (see §9 Q1 about replacing `tag`).
+  it. A Replace on `tag` renames the node as L×Box does (its task 400): the
+  new name goes to config.json and the lists, the node's identity — merge,
+  links from directions, groups and detour, on/off marks — stays the raw
+  provider tag, so a renaming rule breaks no reference. Name collisions are
+  resolved by the existing tag uniquification.
 
 ### 3.3. What the user sees on the node
 
@@ -103,7 +107,7 @@ then Disable | Enable | Replace <path> = <value>
 Skipped, marked «invalid pattern — skipped» in the list; the editor does not
 save them: no usable condition; empty pattern; a regex Go cannot compile;
 `set` without a target; whole-node substitute without a pattern; a target
-path segment empty or starting with `//`.
+path segment empty or starting with `//`. A target `tag` is allowed (§3.2).
 
 Go regex is RE2: no look-around and back-references. A rule from L×Box with
 such a regex arrives but is invalid here; it is kept as is (export returns it
@@ -227,13 +231,11 @@ All UI strings are English via `locale.T`, translated in `bin/locale/ru.json`.
 5. Test (one, data path): body → fetch materialize → rules → merge → built
    outbound holds the field; repeated run does not accumulate.
 
-## 9. Open questions for the owner
+## 9. Owner decisions (17.12.2026: «all as in L×Box»)
 
-1. **Replace on `tag`.** The node tag is its identity: directions, groups,
-   detour refer to it, and merge pairs old and new nodes by it. L×Box allows
-   it (its legacy rules rename tags). Proposal: in the launcher a Replace on
-   `tag` is refused (editor hint «Use the tag prefix / postfix of the
-   subscription»); a legacy L×Box rule on `tag` arrives, is kept and marked
-   invalid here.
-2. **Rule wins over the manual on/off.** As in L×Box. Alternative — the
-   manual mark wins. Proposal: as in L×Box, one behaviour on both sides.
+1. **Replace on `tag`** is allowed and renames the node as in L×Box; the
+   identity stays the raw tag (§3.2). Legacy L×Box rules on `tag` work.
+2. **Rule wins over the manual on/off**, last matched enable/disable wins —
+   as in L×Box (§3.1).
+3. Everything else — L×Box behaviour; the only forced difference is the
+   regex dialect (Go RE2, §3.4).
