@@ -1843,7 +1843,7 @@
           "type": "text",
           "title": "IPv6 fake range",
           "tooltip": "CIDR pool for synthetic IPv6 answers (sing-box dns fakeip inet6_range).",
-          "default": "fc00::/18"
+          "default": "2001:2::/48"
         },
         {
           "name": "force",
