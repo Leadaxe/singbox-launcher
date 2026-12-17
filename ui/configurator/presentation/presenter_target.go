@@ -219,7 +219,9 @@ func targetSpecFor(target string, prev wizardtemplate.TargetSpec) wizardtemplate
 // мы id внутрь state — копия несла бы чужой id и затирала настройки донора.
 func targetSpecFromStateMeta(sf *wizardmodels.WizardStateFile,
 	open wizardtemplate.TargetSpec) wizardtemplate.TargetSpec {
-	if sf == nil {
+	// Окно этой машины остаётся окном этой машины, что бы ни было записано
+	// в файле (issue #178): иначе Save уходил в bin/wizard_states/remote/.
+	if sf == nil || !open.Normalized().IsRemote() {
 		return wizardtemplate.LocalTarget()
 	}
 	next := wizardtemplate.TargetSpec{
