@@ -22,7 +22,7 @@
 
 ## 5. Check and close
 - [x] `go build ./...`; `TestImportRules_SubscriptionToBuiltOutbound`
-- [ ] CI `gh workflow run ci.yml --ref develop -f run_mode=tests` green
+- [x] CI `gh workflow run ci.yml --ref develop -f run_mode=tests` green
 - [ ] #169 scenario checked by hand (owner) — SPEC §8.1
 - [x] `docs/release_notes/upcoming.md`, `SPECS/features/subscriptions.md`, `docs/ARCHITECTURE.md`
 - [ ] IMPLEMENTATION_REPORT.md, folder → `213-F-C-…`
