@@ -10,7 +10,24 @@
       "prefix": "",
       "postfix": "",
       "enabled": true,
-      "nodes": []
+      "nodes": [],
+      "import_rules": [
+        {
+          "conditions": [
+            { "path": "tag", "op": "contains", "pattern": "PROMO", "case_sensitive": true },
+            { "path": "type", "op": "equals", "pattern": "wireguard", "negate": true }
+          ],
+          "action": "replace",
+          "target_path": "tag",
+          "replace_mode": "substitute",
+          "substitute": " PROMO"
+        },
+        {
+          "conditions": [{ "path": "tag", "op": "matches", "pattern": "^trial" }],
+          "action": "disable"
+        }
+      ],
+      "import_rules_enabled": false
     }
   },
   "root_servers": [

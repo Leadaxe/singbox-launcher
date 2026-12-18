@@ -218,6 +218,10 @@ func (n *Node) SetNodeEnabled(enabled bool) bool {
 		return false
 	}
 	changed := n.ClearCoreRejected()
+	// Решение человека замещает решение правила импорта: отметка больше не
+	// принадлежит правилу. Следующее обновление подписки применит правила
+	// заново (SPEC 213).
+	n.DisabledByRule = false
 	if n.Enabled != enabled {
 		n.Enabled = enabled
 		changed = true

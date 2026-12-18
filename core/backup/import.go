@@ -225,6 +225,12 @@ const (
 	// (GroupDegradedMembersRule); у LxBox selector с `default` становится
 	// urltest, умолчание отбрасывается. Detail — тег группы.
 	WarnBackupGroupDegraded = "backup_group_degraded"
+	// WarnBackupImportRuleInvalid — правило импорта подписки ввезено, но здесь
+	// не применяется (SPEC 213): чаще всего регулярка, которой RE2 не знает
+	// (просмотр вперёд, обратные ссылки). Запись хранится и уходит обратно на
+	// экспорте. Detail — «<подписка>: <номер правила>», Reason —
+	// importrules.Problem.
+	WarnBackupImportRuleInvalid = "backup_import_rule_invalid"
 )
 
 // GroupDegradedMembersRule — причина WarnBackupGroupDegraded у лаунчера:

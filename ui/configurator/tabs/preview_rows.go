@@ -55,6 +55,8 @@ type previewRow struct {
 	// текст отбракованной записи, Warnings — коды ВЫЖИВШЕГО узла, которые
 	// переводит реестр.
 	Warnings []corestate.NodeWarning
+	// DisabledByRule — узел выключило правило импорта подписки (SPEC 213).
+	DisabledByRule bool
 	// GroupAlive/GroupCounted — честный размер пула авто-группы: члены,
 	// которые СЕЙЧАС резолвятся по модели (annotatePreviewGroupRows).
 	// Counted=false — строку не считали (нет доступа к модели): подстрока
@@ -117,7 +119,8 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 		// Исходник берётся из СОСТОЯНИЯ, а не из эмитированного узла:
 		// ParsedNode происхождение не несёт (эмиссия читает его, но обратно не
 		// кладёт), а «из чего сделан узел» пользователю нужно у любой строки.
-		row := previewRow{Node: node, RawTag: raw, Service: sn.Service, Warnings: sn.Warnings}
+		row := previewRow{Node: node, RawTag: raw, Service: sn.Service, Warnings: sn.Warnings,
+			DisabledByRule: sn.DisabledByRule && !sn.Enabled}
 		if sn.Origin != nil {
 			row.OriginRaw = sn.Origin.Raw
 		}

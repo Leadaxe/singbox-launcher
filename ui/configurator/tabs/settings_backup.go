@@ -360,6 +360,9 @@ func warnText(w backup.Warning) string {
 			return fmt.Sprintf(locale.T("%s — this group picks its members by a rule, which the launcher does not support; it was not imported, and links to it will not resolve"), w.Detail)
 		}
 		return w.Code + ": " + w.Detail + " (" + w.Reason + ")"
+	case backup.WarnBackupImportRuleInvalid:
+		// Detail — «подписка: номер правила».
+		return fmt.Sprintf(locale.T("%s — this import rule does not work here and is skipped (a regular expression the launcher does not support, or an incomplete rule); it is kept in the subscription"), w.Detail)
 	case backup.WarnBackupSectionRecordDropped:
 		// Detail несёт «тег записи: sections». Секции узла упразднены
 		// (контракт 1.1.85): поле снимается у записи любого вида.

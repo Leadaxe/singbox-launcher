@@ -130,6 +130,7 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 			if s.Kind == SourceKindSubscription {
 				cn.Record = configtypes.NodeRecordFlags{}
 				cn.StateDirID = ""
+				cn.RuleTag = s.Nodes[i].RuleTag
 			} else {
 				cn.Authored = s.Nodes[i].Authored()
 			}

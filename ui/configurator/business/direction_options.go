@@ -124,7 +124,7 @@ func modelNodeNames(model *wizardmodels.WizardModel) map[string]bool {
 			if raw := strings.TrimSpace(n.Tag); raw != "" {
 				out[raw] = true
 			}
-			if final, ok := corestate.NodeLinkFinalTag(src.TagPolicy, n.Tag); ok {
+			if final, ok := corestate.NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(n)); ok {
 				out[final] = true
 			}
 		}

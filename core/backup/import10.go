@@ -22,10 +22,12 @@ package backup
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 
+	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/state"
 )
 
@@ -135,6 +137,8 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 		RelaysInDirections: in.RelaysInDirections,
 		Skip:               cloneSkip(in.Skip),
 		MaxNodes:           in.MaxNodes,
+		ImportRules:        in.ImportRules,
+		ImportRulesEnabled: in.ImportRulesEnabled,
 		Update:             cloneUpdateSpec(in.Update),
 		// Свёртка: только `replace` формы состояния. Прежняя пара `fold` +
 		// `fold_tag` не читается (контракт 1.1.79): это неизвестные ключи.
@@ -156,6 +160,19 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 		// достоверного fetch в PendingDisabled — тот же вердикт O2, что у
 		// 0.x. Слияние доливает их к своим (§9 п. 1).
 		src.PendingDisabled = disabledTags10(in.Disabled)
+		for i, r := range in.ImportRules {
+			if p := r.Problem(); r.Enabled && p != importrules.ProblemNone {
+				name := in.Name
+				if name == "" {
+					name = in.URL
+				}
+				warns = append(warns, Warning{
+					Code:   WarnBackupImportRuleInvalid,
+					Detail: fmt.Sprintf("%s: %d", name, i+1),
+					Reason: string(p),
+				})
+			}
+		}
 		return decodedSource{Kind: decodedSubscription, Src: src, FullSettings: true}, warns, true
 	case state.SourceKindFolder:
 		for j, n := range in.Nodes {
@@ -552,7 +569,7 @@ func normalizeMemberLinks10(s *state.State, merged *mergedInfo, rootNames []stri
 			if n.IsUnsupported() {
 				continue
 			}
-			final, ok := state.NodeLinkFinalTag(sub.TagPolicy, n.Tag)
+			final, ok := state.NodeLinkFinalTag(sub.TagPolicy, sub.NodeEmitTag(n))
 			if !ok {
 				continue
 			}

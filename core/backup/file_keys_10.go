@@ -115,7 +115,7 @@ var (
 		// tls — TLS-фрагментация по уровням узел → источник → глобальные vars
 		// (контракт 1.1.117, LxBox §636): у подписки и папки — общая для
 		// узлов контейнера, у сервера — своя.
-		"subscription": {"detour_policy": true, "import_rules": true, "import_rules_enabled": true, "on_update_action": true, "tls": true},
+		"subscription": {"detour_policy": true, "on_update_action": true, "tls": true},
 		// tag_policy у сервера — ключ записи и так (Source10.TagPolicy); у
 		// корневого сервера лаунчер его отбрасывает при разборе (decode10Source).
 		"server": {"detour_policy": true, "tls": true},

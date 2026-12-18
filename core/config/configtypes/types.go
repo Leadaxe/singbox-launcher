@@ -317,6 +317,9 @@ type CanonicalNode struct {
 	// Tag — СЫРОЙ тег: идентичность в контейнере, вход тег-политики.
 	Tag     string
 	Enabled bool
+	// RuleTag — имя от правила импорта подписки (SPEC 213): входит в
+	// тег-политику вместо Tag; идентичность остаётся за Tag.
+	RuleTag string
 	// Body — готовый sing-box outbound, чист от tag/detour (server only).
 	Body json.RawMessage
 	// OriginRaw / OriginKind — происхождение записи (диагностика, {$label}).

@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/state"
 )
 
@@ -163,6 +164,10 @@ type Source10 struct {
 	Skip               []map[string]string         `json:"skip,omitempty"`
 	MaxNodes           int                         `json:"max_nodes,omitempty"`
 	Update             *state.UpdateSpec           `json:"update,omitempty"`
+	// ImportRules — правила импорта подписки (SPEC 213), форма одна в файле,
+	// в состоянии и у LxBox. nil — ключа в файле нет: правила приёмника живут.
+	ImportRules        []importrules.Rule `json:"import_rules,omitempty"`
+	ImportRulesEnabled *bool              `json:"import_rules_enabled,omitempty"`
 
 	// ── формой контракта ──
 	//
@@ -187,4 +192,7 @@ var source10ExcludedStateKeys = map[string]string{
 	"meta":             "рантайм fetch'а этой машины",
 	"update_status":    "рантайм fetch'а этой машины",
 	"pending_disabled": "внутренний буфер отметок; в файле его роль играет disabled{}",
+	"rule_tag":         "след правил импорта на узле подписки: состав в файл не едет, обновление ставит заново",
+	"rule_changes":     "след правил импорта на узле подписки: состав в файл не едет, обновление ставит заново",
+	"disabled_by_rule": "след правил импорта на узле подписки: состав в файл не едет, обновление ставит заново",
 }

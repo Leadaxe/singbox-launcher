@@ -146,7 +146,7 @@ func buildNodeWarningIndex(path string) *NodeWarningIndex {
 			if len(n.Warnings) == 0 {
 				continue
 			}
-			final, ok := state.NodeLinkFinalTag(src.TagPolicy, n.Tag)
+			final, ok := state.NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(n))
 			if !ok {
 				// Политика с переменными ({$num}): финальный тег раскрывает
 				// только сборка. Молчим — см. шапку файла.

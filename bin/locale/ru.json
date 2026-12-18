@@ -7315,5 +7315,164 @@
   },
   "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
     "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
+  },
+  "Rules change or turn off the nodes of this subscription on every update.": {
+    "value": "Правила меняют или выключают узлы этой подписки при каждом обновлении."
+  },
+  "Rules changed. Update the subscription to apply them.": {
+    "value": "Правила изменились. Чтобы применить их, обновите подписку."
+  },
+  "No rules yet. Add one to fix wrong parameters or turn off nodes.": {
+    "value": "Правил пока нет. Добавьте правило, чтобы исправить неверные параметры или выключить узлы."
+  },
+  "The update did not bring nodes, the rules are not applied. The reason is on the Overview tab.": {
+    "value": "Обновление не принесло узлов, правила не применены. Причина — на вкладке «Обзор»."
+  },
+  "Enable import rules": {
+    "value": "Применять правила импорта"
+  },
+  "Update now": {
+    "value": "Обновить сейчас"
+  },
+  "Add rule": {
+    "value": "Добавить правило"
+  },
+  "invalid — skipped": {
+    "value": "не работает — пропускается"
+  },
+  "Move up": {
+    "value": "Выше"
+  },
+  "Move down": {
+    "value": "Ниже"
+  },
+  "Delete the rule \"%s\"?": {
+    "value": "Удалить правило «%s»?"
+  },
+  "The open import rule has unsaved changes.": {
+    "value": "В открытом правиле импорта есть несохранённые изменения."
+  },
+  "Fill in the value of at least one condition.": {
+    "value": "Заполните значение хотя бы одного условия."
+  },
+  "The regular expression is not valid. Look-around and back-references are not supported.": {
+    "value": "Регулярное выражение не работает. Просмотр вперёд и назад и обратные ссылки не поддерживаются."
+  },
+  "Set the target path: the field to write the new value to.": {
+    "value": "Укажите путь назначения: поле, в которое записать новое значение."
+  },
+  "Set what to find inside the value.": {
+    "value": "Укажите, что искать внутри значения."
+  },
+  "The target path has an empty part or a part that starts with //.": {
+    "value": "В пути назначения есть пустая часть или часть, которая начинается с //."
+  },
+  "Changed by import rules:": {
+    "value": "Изменено правилами импорта:"
+  },
+  "The path is a field of the node's JSON, for example server_port or tls.server_name. Leave it empty to search the whole node.": {
+    "value": "Путь — поле в JSON узла, например server_port или tls.server_name. Оставьте пустым, чтобы искать по всему узлу."
+  },
+  "$1…$9 insert the groups of the regular expression. An empty value clears what was found.": {
+    "value": "$1…$9 подставляют группы регулярного выражения. Пустое значение стирает найденное."
+  },
+  "Edit import rule": {
+    "value": "Правило импорта"
+  },
+  "New import rule": {
+    "value": "Новое правило импорта"
+  },
+  "The rule has changes that were not saved.": {
+    "value": "В правиле есть несохранённые изменения."
+  },
+  "Finish the rule to see what it matches.": {
+    "value": "Дополните правило, чтобы увидеть, какие узлы оно затронет."
+  },
+  "The subscription has no nodes yet. Update it to see what the rule matches.": {
+    "value": "В подписке ещё нет узлов. Обновите её, чтобы увидеть, какие узлы затронет правило."
+  },
+  "The rule matches %d of %d nodes as they are now.": {
+    "value": "Под правило попадает узлов: %d из %d, в их нынешнем виде."
+  },
+  "no change, the value is already set": {
+    "value": "без изменений, значение уже такое"
+  },
+  "will be turned off": {
+    "value": "будет выключен"
+  },
+  "will be turned on": {
+    "value": "будет включён"
+  },
+  "all conditions match": {
+    "value": "выполнены все условия"
+  },
+  "any condition matches": {
+    "value": "выполнено любое условие"
+  },
+  "Add condition": {
+    "value": "Добавить условие"
+  },
+  "Replace a field": {
+    "value": "Заменить поле"
+  },
+  "Turn the node off": {
+    "value": "Выключить узел"
+  },
+  "Turn the node on": {
+    "value": "Включить узел"
+  },
+  "Set the whole value": {
+    "value": "Записать значение целиком"
+  },
+  "Replace a part of the value": {
+    "value": "Заменить часть значения"
+  },
+  "empty — the value of the condition on the same path": {
+    "value": "пусто — значение условия по тому же пути"
+  },
+  "Find": {
+    "value": "Найти"
+  },
+  "Target path": {
+    "value": "Путь назначения"
+  },
+  "New value": {
+    "value": "Новое значение"
+  },
+  "If": {
+    "value": "Если"
+  },
+  "Then": {
+    "value": "То"
+  },
+  "whole node": {
+    "value": "весь узел"
+  },
+  "contains": {
+    "value": "содержит"
+  },
+  "equals": {
+    "value": "равно"
+  },
+  "matches regex": {
+    "value": "подходит под regex"
+  },
+  "Value": {
+    "value": "Значение"
+  },
+  "not": {
+    "value": "не"
+  },
+  "match case": {
+    "value": "с учётом регистра"
+  },
+  "Import rules": {
+    "value": "Правила импорта"
+  },
+  "Disabled by import rule": {
+    "value": "Выключен правилом импорта"
+  },
+  "%s — this import rule does not work here and is skipped (a regular expression the launcher does not support, or an incomplete rule); it is kept in the subscription": {
+    "value": "%s — это правило импорта здесь не работает и пропускается (регулярное выражение, которого лаунчер не поддерживает, или правило заполнено не до конца); в подписке оно сохранено"
   }
 }

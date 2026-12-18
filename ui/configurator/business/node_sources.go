@@ -170,7 +170,7 @@ func buildNodeSourceIndex(path string) *NodeSourceIndex {
 		}
 		for j := range src.Nodes {
 			n := &src.Nodes[j]
-			final, ok := state.NodeLinkFinalTag(src.TagPolicy, n.Tag)
+			final, ok := state.NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(n))
 			if n.Kind == state.SourceKindChain {
 				// Тег цепочки тег-политику не проходит: в конфиге она зовётся
 				// своим тегом (core/config/canonical_emit.go, проход 2).

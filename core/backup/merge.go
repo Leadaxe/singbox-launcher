@@ -109,6 +109,15 @@ func applySubscriptionSettings(dst *state.Source, src state.Source, fullSettings
 	// отсутствии объекта поля пусты — то самое «как в системе».
 	dst.Identity = src.Identity.Clone()
 
+	// Правила импорта (SPEC 213): один список, по одному не сливаются. Ключа
+	// в файле нет — свои остаются (BACKUP.md §2).
+	if src.ImportRules != nil {
+		dst.ImportRules = src.ImportRules
+	}
+	if src.ImportRulesEnabled != nil {
+		dst.ImportRulesEnabled = src.ImportRulesEnabled
+	}
+
 	mergeDisabledMarks(dst, src.PendingDisabled)
 }
 
@@ -142,6 +151,7 @@ func mergeDisabledMarks(dst *state.Source, incoming []string) {
 		}
 		if at, ok := byTag[tag]; ok {
 			dst.Nodes[at].Enabled = false
+			dst.Nodes[at].DisabledByRule = false
 			continue
 		}
 		if !have[tag] {

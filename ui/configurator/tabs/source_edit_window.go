@@ -726,7 +726,12 @@ func showSourceEditWindowAt(
 	}
 	win := app.NewWindow(title)
 	presenter.SetViewWindow(win)
+	// Вкладка правил импорта (SPEC 213); nil — окно открыто не на подписку.
+	var importRules *importRulesTab
 	win.SetOnClosed(func() {
+		if importRules != nil {
+			importRules.Close()
+		}
 		fynetooltip.DestroyWindowToolTipLayer(win.Canvas())
 		presenter.ClearViewWindow()
 		presenter.UpdateChildOverlay()
@@ -1251,6 +1256,9 @@ func showSourceEditWindowAt(
 	settingsContent := container.NewVBox()
 	if inSubscription {
 		settingsContent.Add(subscriptionEditNote())
+		if trail := importRulesTrail(&scratch.Node); trail != nil {
+			settingsContent.Add(trail)
+		}
 	}
 	// tagPolicyBlock — общий для контейнеров блок «префикс/постфикс +
 	// подсказка переменных». Он одинаков у подписки и папки по построению:
@@ -1788,6 +1796,11 @@ func showSourceEditWindowAt(
 			_, fetchErr := configService.RefreshSourceInPlace(&snapshot)
 			fyne.Do(func() {
 				fetchInProgress = false
+				defer func() {
+					if importRules != nil {
+						importRules.Fetched(fetchErr)
+					}
+				}()
 				if fetchErr != nil {
 					previewStatus.SetText(locale.Tf("Local outbounds: %d · Servers: load failed — %s", 0, fetchErr.Error()))
 					previewListHost.Objects = nil
@@ -2616,6 +2629,26 @@ func showSourceEditWindowAt(
 		// правят, а это заметно реже. Заодно снимается ленивость показа:
 		// первая вкладка активна на открытии и рисуется сразу.
 		tabs = container.NewAppTabs(previewTab, settingsTab, overviewTab, jsonTab)
+		if m.Sources[sourceIndex].Kind == wizardmodels.SourceKindSubscription {
+			importRules = newImportRulesTab(win, srcRef,
+				func() *wizardmodels.Source {
+					if mm := presenter.Model(); mm != nil && sourceIndex < len(mm.Sources) {
+						return &mm.Sources[sourceIndex]
+					}
+					return nil
+				},
+				func() {
+					// Правила уже записаны в модель: для снимка обновления
+					// это правка модели, как любая другая.
+					if mm := presenter.Model(); mm != nil {
+						presenter.MarkAsChanged()
+						mm.BumpRevision()
+					}
+					triggerOneShotFetch()
+				})
+			rulesTab := container.NewTabItem(locale.T("Import rules"), importRules.content)
+			tabs.SetItems([]*container.TabItem{previewTab, settingsTab, rulesTab, overviewTab, jsonTab})
+		}
 	case view.isUnsupport:
 		// Неразобранная запись: тела нет, и вкладка JSON была бы пустым
 		// редактором с кнопками в никуда (тот же расклад, что в окне узла
@@ -2708,10 +2741,14 @@ func showSourceEditWindowAt(
 	// Перед Save и закрытием окна: сообщения после применения — на
 	// родительском окне, окно узла закроется следом.
 	closeGuards := func() []pendingEditGuard {
-		return []pendingEditGuard{
+		guards := []pendingEditGuard{
 			jsonGuard(locale.T("Apply and save"), parent),
 			originGuard(locale.T("Apply and save"), parent),
 		}
+		if importRules != nil {
+			guards = append(guards, importRules.Guard(locale.T("Apply and save")))
+		}
+		return guards
 	}
 
 	// Уход с вкладки JSON с неприменённой правкой. Сама смена вкладки текст
@@ -2757,6 +2794,11 @@ func showSourceEditWindowAt(
 			refreshPreviewTab()
 		case jsonTab:
 			refreshJSONTab()
+		default:
+			// Подписку могло обновить расписание, пока окно открыто.
+			if importRules != nil {
+				importRules.syncBanner()
+			}
 		}
 	}
 	// Стартовая вкладка OnSelected НЕ поднимает (Fyne зовёт его только на

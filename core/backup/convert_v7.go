@@ -64,6 +64,11 @@ func exportDisabledMap(src state.Source) map[string]int64 {
 		if src.Nodes[i].IsUnsupported() {
 			continue
 		}
+		// Узел, выключенный правилом импорта, — не выбор пользователя: правило
+		// едет в файле само и выключит его у приёмника.
+		if src.Nodes[i].DisabledByRule {
+			continue
+		}
 		if !src.Nodes[i].Enabled && strings.TrimSpace(src.Nodes[i].Tag) != "" {
 			out[src.Nodes[i].Tag] = 0
 		}

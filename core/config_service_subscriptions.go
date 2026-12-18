@@ -187,11 +187,17 @@ func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) b
 
 	var mergeWarns []string
 	if trusted {
+		// SPEC 213: правила импорта — по свежим телам, до merge. Каждое
+		// обновление начинает с чистого узла, замены не накапливаются.
+		ruleMarks, ruleWarns := config.ApplyImportRules(material.Nodes, src.ActiveImportRules())
 		_, mergeWarns = state.MergeSubscriptionNodes(src, &state.SubFetchMaterial{
-			Nodes:     material.Nodes,
-			Truncated: material.Truncated,
+			Nodes:        material.Nodes,
+			Truncated:    material.Truncated,
+			RuleDisabled: ruleMarks,
 		}, true)
+		mergeWarns = append(mergeWarns, ruleWarns...)
 		src.UpdateStatus = successSubStatus(src.URL, now, res.HTTPStatus, res.RawBodyBytes, material, mergeWarns)
+		src.UpdateStatus.ImportRulesApplied = src.ImportRulesFingerprint()
 	} else {
 		reason := matErr
 		if reason == nil {
@@ -252,6 +258,7 @@ func failedSubStatus(prev *state.SubUpdateStatus, url, now string, err error, ht
 		st.RawBodyBytes = prev.RawBodyBytes
 		st.NodesCountFetched = prev.NodesCountFetched
 		st.Truncated = prev.Truncated
+		st.ImportRulesApplied = prev.ImportRulesApplied
 		st.Warnings = append([]state.FetchWarning(nil), prev.Warnings...)
 	}
 	return st

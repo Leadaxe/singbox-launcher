@@ -134,7 +134,7 @@ func RemoveTailscaleStateDirForNode(machineID string, container *wizardmodels.So
 	if !NodeIsTailscale(n) {
 		return
 	}
-	finalTag := tailscaleFinalTag(container, n.Tag)
+	finalTag := tailscaleFinalTag(container, container.NodeEmitTag(n))
 	config.QueueTailscaleStateDelete(strings.TrimSpace(machineID), finalTag)
 	if strings.TrimSpace(machineID) != "" {
 		return

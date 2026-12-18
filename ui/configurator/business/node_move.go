@@ -804,6 +804,8 @@ func uniqueTagIn(taken map[string]bool, tag string) string {
 //
 // go1.20-гард: без slices./maps. — ручные append и копии структур.
 func cloneCanonicalNodeForMove(n corestate.Node) corestate.Node {
+	// След правил импорта принадлежит подписке: копия живёт без них (SPEC 213).
+	n.NodeRuleMarks = corestate.NodeRuleMarks{}
 	c := n
 	if n.Origin != nil {
 		o := *n.Origin

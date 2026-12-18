@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Type | F (feature) |
-| Status | N — spec agreed by the owner 17.12.2026 («all as in L×Box»); no code yet |
+| Status | N — spec agreed by the owner 17.12.2026 («all as in L×Box»); code written 19.12.2026, waits for the owner's check of §8.1 |
 | Source | issue [Leadaxe/singbox-launcher#169](https://github.com/Leadaxe/singbox-launcher/issues/169): 61 of 90 nodes of a subscription do not work, the provider sends no SNI, a manual edit is wiped by the next update |
 | Owner decision | 17.12.2026: bring L×Box import rules to the launcher |
 | L×Box source | `docs/spec/features/001-SUBSCRIPTIONS/FUNCTIONS/import-rules.md`, `app/lib/models/import_rule.dart`, `app/lib/services/subscription/import_rules.dart`, `app/lib/widgets/import_rule_editor.dart` |
@@ -62,8 +62,8 @@ then Disable | Enable | Replace <path> = <value>
     - `replace_mode: set` (default) — write the whole value; the path is
       created if absent (`tls.server_name` on a node without it);
     - `replace_mode: substitute` — replace only what is found inside the
-      value: `substitute` regex, empty — the pattern of the condition on the
-      same path; empty `target_path` — in every leaf of the node.
+      value: `substitute` — plain text (as the L×Box code does), empty — the
+      pattern of the condition on the same path (a regex for `matches`); empty `target_path` — in every leaf of the node.
   - The value keeps the type of the old one (port stays a number, `true`
     stays bool).
 - Replace changes the node JSON, the next rule sees the changed form.
@@ -80,8 +80,19 @@ then Disable | Enable | Replace <path> = <value>
 - Changing the rules does not recompute nodes at once: the tab shows
   «Rules changed. Update the subscription to apply them.» with the button
   **Update now** (the same fetch as the subscription's update button).
+- Only server nodes of the subscription. Provider groups and service nodes
+  (relays of another node's route) are not touched, as in L×Box: «disable
+  all» would otherwise cut the route of a node a later Enable turned on.
+- An `enable` does not turn on a node the core rejected on the same body: the
+  core would reject it again and every update would break the next build. A
+  changed body clears the verdict (§3.3). L×Box has no such verdicts.
+- The patched body passes the registry rules like any body. A body no node can
+  be built from is not taken: the node stays as the provider sent it, the
+  reason goes to the update warnings.
 - Not applied to folders (including folders filled from a subscription) and
-  to own servers — as in L×Box.
+  to own servers — as in L×Box. A folder filled from a subscription copies its
+  current nodes, so it gets the already fixed bodies under the raw tags; the
+  rules themselves do not run on the folder.
 - Merge key of a node is its raw tag from the provider; rules do not change
   it. A Replace on `tag` renames the node as L×Box does (its task 400): the
   new name goes to config.json and the lists, the node's identity — merge,
@@ -110,7 +121,8 @@ save them: no usable condition; empty pattern; a regex Go cannot compile;
 path segment empty or starting with `//`. A target `tag` is allowed (§3.2).
 
 Go regex is RE2: no look-around and back-references. A rule from L×Box with
-such a regex arrives but is invalid here; it is kept as is (export returns it
+such a regex arrives but is invalid here as a whole (L×Box skips only the
+broken condition; here that would widen a rule that works on the phone); it is kept as is (export returns it
 unchanged), marked invalid, and the import warns `backup_import_rule_invalid`
 with the subscription label and rule number (§5).
 
@@ -142,7 +154,8 @@ same window and the Filters tab of L×Box.
 - The banner appears after any change of the rules or the switch and stays
   until the next trusted update.
 - The tab changes the working copy; Save of the window writes it, like other
-  tabs.
+  tabs. **Update now** writes the rules to the Configurator's model at once:
+  the update reads the model.
 
 ### 4.1. Rule editor (a separate window)
 
@@ -169,7 +182,7 @@ same window and the Filters tab of L×Box.
 - **Matches** — preview on the current nodes: node tag and, for Replace,
   «path: before → after». Same engine as the update, so the preview equals
   the result.
-- Save is disabled while the rule is invalid, the reason is shown under the
+- Save is disabled while the rule is invalid, the reason is shown above the
   buttons. Closing with changes — the common «Unsaved changes» dialog.
 
 All UI strings are English via `locale.T`, translated in `bin/locale/ru.json`.
@@ -199,9 +212,12 @@ All UI strings are English via `locale.T`, translated in `bin/locale/ru.json`.
 - New fields of a subscription source in `state.json`: `import_rules`
   (array, contract form), `import_rules_enabled` (bool, absent = true). No
   state version bump: fields are additive, an old launcher ignores them.
-- Trail of replacements and the «disabled by rule» reason are stored on the
-  node (`rule_changes []string`, `disabled_by_rule bool`) — local, not in the
+- Trail of replacements, the new name and the «disabled by rule» reason are
+  stored on the node (`rule_changes []string`, `rule_tag string`,
+  `disabled_by_rule bool`) — local, not in the
   backup; recomputed on every update.
+- `update_status.import_rules_applied` — fingerprint of the rules the current
+  nodes were fetched with; the banner compares it with the rules of the tab.
 
 ## 7. Edge cases
 

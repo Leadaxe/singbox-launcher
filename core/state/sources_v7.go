@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/importrules"
 )
 
 // SourceKind — дискриминатор элемента sources[] (и узла внутри папки).
@@ -392,6 +393,22 @@ type Node struct {
 	// Порядок = порядок обхода разбора (Л14), дубли по (Code, Path) сняты.
 	// SchemaVersion полем не двигается: оно аддитивное.
 	Warnings []NodeWarning `json:"warnings,omitempty"`
+
+	// NodeRuleMarks — след правил импорта подписки (SPEC 213). Осмыслен
+	// только у узла подписки и переписывается каждым её обновлением.
+	NodeRuleMarks
+}
+
+// NodeRuleMarks — что с узлом подписки сделали её правила импорта.
+type NodeRuleMarks struct {
+	// RuleTag — имя, данное правилом: уходит в конфиг и списки вместо Tag.
+	// Идентичность (merge, ссылки NodeLink, отметки) остаётся за Tag.
+	RuleTag string `json:"rule_tag,omitempty"`
+	// RuleChanges — следы замен «путь: было → стало».
+	RuleChanges []string `json:"rule_changes,omitempty"`
+	// DisabledByRule — узел выключило правило, а не человек: правило сняли —
+	// следующее обновление включит узел обратно.
+	DisabledByRule bool `json:"disabled_by_rule,omitempty"`
 }
 
 // NodeWarning — запись деградации узла в состоянии (PARSING_PRINCIPLES §6, контракт
@@ -541,11 +558,17 @@ type Source struct {
 	// галки: там он и должен быть виден.
 	RelaysInDirections bool `json:"relays_in_directions,omitempty"`
 
-	Skip         []map[string]string `json:"skip,omitempty"`
-	MaxNodes     int                 `json:"max_nodes,omitempty"`
-	Update       *UpdateSpec         `json:"update,omitempty"`
-	Meta         *SubMeta            `json:"meta,omitempty"`
-	UpdateStatus *SubUpdateStatus    `json:"update_status,omitempty"`
+	Skip     []map[string]string `json:"skip,omitempty"`
+	MaxNodes int                 `json:"max_nodes,omitempty"`
+	// ImportRules — правила правки узлов при каждом обновлении (SPEC 213),
+	// форма контракта. Срез не правится на месте: правка кладёт новый.
+	ImportRules []importrules.Rule `json:"import_rules,omitempty"`
+	// ImportRulesEnabled — общий тумблер набора; nil = включён.
+	ImportRulesEnabled *bool `json:"import_rules_enabled,omitempty"`
+
+	Update       *UpdateSpec      `json:"update,omitempty"`
+	Meta         *SubMeta         `json:"meta,omitempty"`
+	UpdateStatus *SubUpdateStatus `json:"update_status,omitempty"`
 	// PendingDisabled — одноразовые отметки выключения по сырым тегам
 	// (вердикт O2, SPEC 118): их пишет импорт бэкапа и миграция, когда
 	// nodes[] ещё пусты и применять отметку не к чему.
@@ -633,6 +656,9 @@ type SubUpdateStatus struct {
 	NodesCountFetched int            `json:"nodes_count_fetched,omitempty"`
 	Truncated         bool           `json:"truncated,omitempty"`
 	Warnings          []FetchWarning `json:"warnings,omitempty"`
+	// ImportRulesApplied — отпечаток правил импорта, с которыми получены
+	// живые nodes[] (Source.ImportRulesStale).
+	ImportRulesApplied string `json:"import_rules_applied,omitempty"`
 }
 
 // ── Конструкторы ─────────────────────────────────────────────────
@@ -682,6 +708,13 @@ func normalizeSourceShape(s *Source) ([]string, error) {
 	if s == nil {
 		return nil, nil
 	}
+	// След правил импорта бывает только у узла подписки (SPEC 213).
+	s.NodeRuleMarks = NodeRuleMarks{}
+	if s.Kind != SourceKindSubscription {
+		for i := range s.Nodes {
+			s.Nodes[i].NodeRuleMarks = NodeRuleMarks{}
+		}
+	}
 	var warns []string
 	drop := func(field string) {
 		warns = append(warns, fmt.Sprintf("source %s (kind=%s): field %q is not legal for this kind — dropped", sourceShapeName(s), s.Kind, field))
@@ -706,10 +739,11 @@ func normalizeSourceShape(s *Source) ([]string, error) {
 			drop("replace")
 			s.Replace = nil
 		}
-		if s.URL != "" || !s.Identity.IsEmpty() || len(s.Skip) > 0 || s.MaxNodes != 0 || s.Update != nil || s.Meta != nil || s.UpdateStatus != nil || len(s.PendingDisabled) > 0 {
-			drop("url/identity/skip/max_nodes/update/meta/update_status/pending_disabled")
+		if s.URL != "" || !s.Identity.IsEmpty() || len(s.Skip) > 0 || s.MaxNodes != 0 || s.Update != nil || s.Meta != nil || s.UpdateStatus != nil || len(s.PendingDisabled) > 0 || s.ImportRules != nil || s.ImportRulesEnabled != nil {
+			drop("url/identity/skip/max_nodes/update/meta/update_status/pending_disabled/import_rules")
 			s.URL, s.Identity = "", nil
 			s.Skip, s.MaxNodes, s.Update, s.Meta, s.UpdateStatus, s.PendingDisabled = nil, 0, nil, nil, nil, nil
+			s.ImportRules, s.ImportRulesEnabled = nil, nil
 		}
 		if ws := normalizeNodeShape(&s.Node, sourceShapeName(s)); len(ws) > 0 {
 			warns = append(warns, ws...)
@@ -739,10 +773,11 @@ func normalizeSourceShape(s *Source) ([]string, error) {
 			s.Group = nil
 		}
 		if s.Kind == SourceKindFolder {
-			if s.URL != "" || !s.Identity.IsEmpty() || len(s.Skip) > 0 || s.MaxNodes != 0 || s.Update != nil || s.Meta != nil || s.UpdateStatus != nil || len(s.PendingDisabled) > 0 {
-				drop("url/identity/skip/max_nodes/update/meta/update_status/pending_disabled")
+			if s.URL != "" || !s.Identity.IsEmpty() || len(s.Skip) > 0 || s.MaxNodes != 0 || s.Update != nil || s.Meta != nil || s.UpdateStatus != nil || len(s.PendingDisabled) > 0 || s.ImportRules != nil || s.ImportRulesEnabled != nil {
+				drop("url/identity/skip/max_nodes/update/meta/update_status/pending_disabled/import_rules")
 				s.URL, s.Identity = "", nil
 				s.Skip, s.MaxNodes, s.Update, s.Meta, s.UpdateStatus, s.PendingDisabled = nil, 0, nil, nil, nil, nil
+				s.ImportRules, s.ImportRulesEnabled = nil, nil
 			}
 		}
 		for i := range s.Nodes {

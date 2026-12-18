@@ -208,6 +208,8 @@ func export10Source(src state.Source) (Source10, bool) {
 		Skip:               cloneSkip(src.Skip),
 		MaxNodes:           src.MaxNodes,
 		Update:             cloneUpdateSpec(src.Update),
+		ImportRules:        src.ImportRules,
+		ImportRulesEnabled: src.ImportRulesEnabled,
 
 		// Свёртка — той же формой, что в состоянии (контракт 1.1.78);
 		// прежние `fold` + `fold_tag` писатель не пишет.

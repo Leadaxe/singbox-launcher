@@ -233,6 +233,9 @@ type corpusExpectation struct {
 		// Проверяются отсортированными: они объединение двух множеств, и
 		// порядок в нём смысла не несёт.
 		PendingDisabled []string `json:"pending_disabled"`
+		// ImportRules — правила импорта подписки в форме контракта (1.1.226).
+		ImportRules        []interface{} `json:"import_rules"`
+		ImportRulesEnabled *bool         `json:"import_rules_enabled"`
 	} `json:"subscriptions"`
 
 	// RootServers — теги корневых одиночных узлов В ПОРЯДКЕ состояния
@@ -596,6 +599,22 @@ func checkSubscriptions(t *testing.T, dst *state.State, exp corpusExpectation) {
 				t.Errorf("%s: состав %v, ожидался %v — узлы локальной подписки слияние терять не вправе",
 					url, tags, want.Nodes)
 			}
+		}
+		if want.ImportRules != nil {
+			raw, err := json.Marshal(got.ImportRules)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rules []interface{}
+			if err := json.Unmarshal(raw, &rules); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(rules, want.ImportRules) {
+				t.Errorf("%s: правила импорта %s, ожидались %v", url, raw, want.ImportRules)
+			}
+		}
+		if want.ImportRulesEnabled != nil && got.ImportRulesOn() != *want.ImportRulesEnabled {
+			t.Errorf("%s: import_rules_enabled=%v, ожидалось %v", url, got.ImportRulesOn(), *want.ImportRulesEnabled)
 		}
 		if want.PendingDisabled != nil {
 			pending := append([]string(nil), got.PendingDisabled...)

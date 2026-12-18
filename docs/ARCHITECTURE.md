@@ -536,8 +536,14 @@ latter for nodes saved before the pipeline existed.
    (wired in `core/controller.go`): a direct call would close an import cycle.
    The hash is only a dedup key within one parse; a node's identity is its tag.
    With the hook unset the parser still works, it simply does not deduplicate.
-2. **MATERIALIZE + STATE WRITE.** `refreshOneSubscriptionSource` merges the parsed
-   nodes into the source's `nodes[]` by raw tag (`state.MergeSubscriptionNodes`) and
+2. **MATERIALIZE + STATE WRITE.** `refreshOneSubscriptionSource` first runs the
+   subscription's import rules over the freshly parsed nodes
+   (`config.ApplyImportRules`, engine `core/config/importrules`,
+   [SPEC 213](../SPECS/213-F-N-SUBSCRIPTION_IMPORT_RULES/SPEC.md)): a patched body
+   passes the registry rules (`MaterializeEditedBody`), a rename goes to
+   `Node.RuleTag` (the raw tag stays the identity), enable/disable verdicts are
+   handed to the merge. Then it merges the nodes into the source's `nodes[]` by raw
+   tag (`state.MergeSubscriptionNodes`) and
    replaces `Meta`/`updateStatus`; a failed fetch or an untrusted parse leaves
    `nodes[]` untouched. No subscription body is kept on disk: the materialized nodes
    are the cache. After the sweep
