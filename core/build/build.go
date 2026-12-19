@@ -490,7 +490,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 			}
 		}
 		if fc != nil {
-			// Сервер, выпавший из-за detour на узел подписки или папки, —
+			// Сервер, выпавший из-за detour на узел подписки, —
 			// не «цели нет», а rule_target_not_root (SPEC 205).
 			container := containerNodeTags(ctx.Cache)
 			for _, d := range fc.detours {
@@ -790,7 +790,8 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// Висячие ссылки маршрута (как в L×Box, задача 784; решение
 		// владельца 02.12.2026). Skip в preview (finalOutboundTags=nil) —
 		// наследие 0c3dce5 / P8, cache может быть неполный.
-		// SPEC 205: правило на узел подписки или папки снимается («узлы
+		// SPEC 205: правило на узел подписки или на сервер папки с
+		// тёзкой снимается («узлы
 		// подписки под запретом»), запись rule_target_not_root.
 		if !ctx.ForPreview {
 			var notRoot []TargetNotRoot

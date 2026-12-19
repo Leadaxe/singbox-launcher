@@ -101,10 +101,7 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 	}
 	res.SkippedSubscriptions = subscriptions
 
-	taken := make(map[string]bool, len(folder.Nodes)+len(parsed.Nodes))
-	for i := range folder.Nodes {
-		taken[folder.Nodes[i].Tag] = true
-	}
+	names := NamesForServer(m, idx, -1)
 
 	placedAt := make([]int, len(parsed.Nodes))
 	for i := range parsed.Nodes {
@@ -116,11 +113,10 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 		if defaultTag != "" && i < len(parsed.Unnamed) && parsed.Unnamed[i] {
 			node.Tag = defaultTag
 		}
-		node.Tag = uniqueTagIn(taken, node.Tag)
+		node.Tag = names.Free(node.Tag)
 		if node.Tag == "" {
 			continue
 		}
-		taken[node.Tag] = true
 		reseedTailscaleStateDir(&node)
 		folder.Nodes = append(folder.Nodes, node)
 		placedAt[i] = len(folder.Nodes) - 1

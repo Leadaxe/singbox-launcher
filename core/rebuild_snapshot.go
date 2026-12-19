@@ -5,6 +5,7 @@ import (
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -110,7 +111,7 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 		Outbounds:   jsonStringsToRawMessages(result.OutboundsJSON),
 		Endpoints:   jsonStringsToRawMessages(result.EndpointsJSON),
 		Warnings:    warnings,
-		NodeOrigins: buildNodeOrigins(result.NodeOrigins),
+		NodeOrigins: markFolderRuleTargets(buildNodeOrigins(result.NodeOrigins), result.NodeLinks, s.Sources),
 		RecordFlags: result.RecordFlags,
 	}, result, nil
 }
@@ -127,6 +128,21 @@ func buildNodeOrigins(src map[string]config.NodeOrigin) map[string]build.NodeOri
 		out[tag] = build.NodeOrigin{SourceID: o.SourceID, SourceLabel: o.SourceLabel, Container: o.Container}
 	}
 	return out
+}
+
+// markFolderRuleTargets отмечает серверы папок, годные в цель правила и detour
+// DNS-сервера (SPEC 205 §13). links — чей финальный тег на этой сборке: занял
+// тег сервера узел источника выше — отметки нет, и цель снимается.
+func markFolderRuleTargets(origins map[string]build.NodeOrigin, links map[string]configtypes.NodeLink, sources []state.Source) map[string]build.NodeOrigin {
+	for tag, want := range state.FolderTargets(sources) {
+		o, ok := origins[tag]
+		if got := links[tag]; !ok || got.FolderID != want.FolderID || got.Tag != want.Tag {
+			continue
+		}
+		o.RuleTarget = true
+		origins[tag] = o
+	}
+	return origins
 }
 
 // ErrNoMaterializedNodes — sentinel: ни у одной включённой подписки нет

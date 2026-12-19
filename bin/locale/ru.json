@@ -3017,6 +3017,12 @@
   "%s — this backup format cannot carry it, the record did not make it into the file": {
     "value": "%s — формат копии этого не переносит, запись в файл не попала"
   },
+  "%s — it is unclear which of the servers with this name is meant, the rule is imported turned off": {
+    "value": "%s — неясно, какой из серверов с этим именем выбран, правило импортировано выключенным"
+  },
+  "%s — it is unclear which of the servers with this name is meant, the DNS server is imported turned off": {
+    "value": "%s — неясно, какой из серверов с этим именем выбран, DNS-сервер импортирован выключенным"
+  },
   "%s — target does not exist here, the rule is imported turned off": {
     "value": "%s — такой цели здесь нет, правило импортировано выключенным"
   },
@@ -3565,6 +3571,24 @@
   },
   "Create a folder first: Sources → ⋮ → Add folder.": {
     "value": "Сначала создайте папку: «Источники» → ⋮ → «Добавить папку»."
+  },
+  "“%s” is already in the folder “%s”.": {
+    "value": "«%s» уже есть в папке «%s»."
+  },
+  "“%s” is already the name of a server outside folders.": {
+    "value": "«%s» уже есть среди серверов вне папок."
+  },
+  "“%s” is already the name of a Direction, chain or group.": {
+    "value": "«%s» — уже имя Направления, цепочки или группы."
+  },
+  "Every server needs its own name.": {
+    "value": "У каждого сервера должно быть своё имя."
+  },
+  "New name:": {
+    "value": "Новое имя:"
+  },
+  "Name already taken": {
+    "value": "Имя уже занято"
   },
   "Tag %q is already taken in this container.": {
     "value": "Тег %q в этом контейнере уже занят."
@@ -5738,11 +5762,14 @@
   "Nodes": {
     "value": "Узлы"
   },
-  "Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.": {
-    "value": "Правило «%s» снято: его цель «%s» — узел подписки или папки."
+  "%s (choose a new target)": {
+    "value": "%s (выберите новую цель)"
   },
-  "DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.": {
-    "value": "DNS-сервер «%s» снят: его detour «%s» — узел подписки или папки."
+  "Rule \"%s\" was left out: its target \"%s\" is a subscription node or two of your servers.": {
+    "value": "Правило «%s» снято: его цель «%s» — узел подписки или сразу два ваших сервера."
+  },
+  "DNS server \"%s\" was left out: its detour \"%s\" is a subscription node or two of your servers.": {
+    "value": "DNS-сервер «%s» снят: его detour «%s» — узел подписки или сразу два ваших сервера."
   },
   "Servers": {
     "value": "Серверы"

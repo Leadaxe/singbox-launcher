@@ -487,6 +487,10 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	res.AppliedSources += cnt.AddedSubscriptions + cnt.UpdatedSubscriptions +
 		cnt.AddedServers + cnt.AddedFolders + cnt.UpdatedFolders + cnt.AddedChains
 
+	// Имена добавленных серверов — уникальны среди всех узлов, до переписи
+	// ссылок: те идут за сервером по той же карте адресов.
+	uniqueImportedNames(s, &merged, importRootNames(opts, dec, s))
+
 	// Ссылки файла несут адреса машины-ЭКСПОРТЁРА: id контейнеров (совпавшая
 	// папка или подписка здесь держит свой) и имена узлов (слияние вправе
 	// уникализировать узел или узнать его по телу под другим тегом).
@@ -522,8 +526,11 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	}
 
 	known := newTagSet(knownTags)
+	// Цель правила и detour DNS-сервера — ещё и сервер папки (BACKUP.md §3);
+	// route.final и ссылки корня его не берут.
+	targets := newImportTargets(opts, s, dec, &merged, knownTags)
 	if dec.RulesPresent {
-		res.Warnings = append(res.Warnings, checkImportedRuleTargets(dec.Rules, known)...)
+		res.Warnings = append(res.Warnings, checkImportedRuleTargets(dec.Rules, opts.RecordVars, targets)...)
 		s.Rules = append(s.Rules, dec.Rules...)
 		res.AppliedRules = len(dec.Rules)
 		// SPEC 129 §5.4: `vars` пресетов после замещения — необъявленные имена
@@ -561,7 +568,7 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	importRootResolveStrategy(s, dec.Vars)
 	res.Warnings = append(res.Warnings, importVars(s, dec.Vars)...)
 
-	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, known)...)
+	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, targets)...)
 	importWarp(s, dec.Warp)
 
 	return res, nil
@@ -660,8 +667,8 @@ func importRootNames(opts ImportOptions, dec *decodedFile, s *state.State) map[s
 	return names
 }
 
-// importKnownTags — ЕДИНСТВЕННЫЙ список известных целей импорта: цели правил
-// (checkImportedRuleTargets), route.final и корневые имена подъёма ссылок 1.0
+// importKnownTags — корневая часть известных целей импорта: цели правил
+// (importRuleTargets), route.final и корневые имена подъёма ссылок 1.0
 // (normalizeMemberLinks10).
 //
 // Состав: то, что знает принимающая сторона (opts.KnownOutbounds), объявленные корневые имена
@@ -898,7 +905,7 @@ func reservedTargetLiteral(tag string) bool {
 // списка сбрасываются, а приехавшая группа без членов выключается. fileVars —
 // корневые переменные файла: у лаунчера `dns_final` и
 // `dns_default_domain_resolver` едут ими.
-func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decls *state.RecordVarDecls, known tagSet) []Warning {
+func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decls *state.RecordVarDecls, targets *importTargets) []Warning {
 	if dns == nil {
 		// Нормы записи действуют и без секции в файле: приёмник мог нести
 		// сирот и умолчания — первая запись после импорта их снимает.
@@ -985,7 +992,7 @@ func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decl
 			}
 		}
 	}
-	warns = append(warns, checkImportedDNSTargets(s.DNS.Servers, touchedOrder, decls, known)...)
+	warns = append(warns, checkImportedDNSTargets(s.DNS.Servers, touchedOrder, dns.Servers, decls, targets)...)
 	// Остальные записи приёмника — те же нормы молча (сироты, умолчания).
 	if servers, changed, _ := state.NormalizeDNSServerVars(s.DNS.Servers, decls); changed {
 		s.DNS.Servers = servers
@@ -1214,18 +1221,24 @@ func overlayRecordVars(dst *state.DNSServer, vars map[string]string) bool {
 // файл, а сборка не уведёт резолв мимо выбранного маршрута. Канал шаблонного
 // сервера — значения переменных типа `outbound` (типы — из объявлений; без
 // них проверять нечем), у `user` — `body.detour`. Пустой список известных —
-// «проверять нечем», как у правил.
-func checkImportedDNSTargets(servers []state.DNSServer, touched []int, decls *state.RecordVarDecls, known tagSet) []Warning {
-	if known.empty() {
-		return nil
+// «проверять нечем», как у правил. Цель на сервер папки файла становится его
+// здешним именем; значение, которое запись держала до импорта, именем файла не
+// считается и проверяется только по известным целям.
+func checkImportedDNSTargets(servers []state.DNSServer, touched []int, fromFile []state.DNSServer, decls *state.RecordVarDecls, targets *importTargets) []Warning {
+	fileVars := map[string]map[string]string{}
+	for _, srv := range fromFile {
+		if srv.Kind == state.DNSServerKindTemplate {
+			fileVars[srv.Tag] = srv.Vars
+		}
 	}
 	var warns []Warning
-	fail := func(srv *state.DNSServer, target string) {
+	fail := func(srv *state.DNSServer, target string, why targetResult) {
 		srv.Enabled = false
 		warns = append(warns, Warning{
 			Code:   WarnBackupUnknownOutbound,
 			Detail: srv.Tag + " → " + target,
 			Kind:   warnKindDNSServer,
+			Reason: why.reason(),
 		})
 	}
 	for _, i := range touched {
@@ -1245,13 +1258,31 @@ func checkImportedDNSTargets(servers []state.DNSServer, touched []int, decls *st
 				if !ok || decl.Type != "outbound" {
 					continue
 				}
-				if v := strings.TrimSpace(srv.Vars[name]); v != "" && !known.has(v) {
-					fail(srv, v)
+				v := strings.TrimSpace(srv.Vars[name])
+				if v == "" {
+					continue
+				}
+				if strings.TrimSpace(fileVars[srv.Tag][name]) != v {
+					if !targets.isKnown(v) {
+						fail(srv, v, targetUnknown)
+					}
+					continue
+				}
+				if now, found := targets.resolve(v); found == targetFound {
+					srv.Vars[name] = now
+				} else {
+					fail(srv, v, found)
 				}
 			}
 		case state.DNSServerKindUser:
-			if det, _ := srv.Body["detour"].(string); strings.TrimSpace(det) != "" && !known.has(det) {
-				fail(srv, det)
+			det, _ := srv.Body["detour"].(string)
+			if strings.TrimSpace(det) == "" {
+				continue
+			}
+			if now, found := targets.resolve(det); found == targetFound {
+				srv.Body["detour"] = now
+			} else {
+				fail(srv, det, found)
 			}
 		}
 	}
@@ -1293,6 +1324,13 @@ const (
 // VarSkippedNotPortable — причина backup_var_skipped у корневой переменной вне
 // списка переносимых (registry/vars.json, portable=true).
 const VarSkippedNotPortable = "not_portable"
+
+// Причины backup_unknown_outbound (контракт 1.1.232): цели здесь нет либо
+// неясно, какой из серверов с этим именем выбран.
+const (
+	TargetReasonNotFound  = "not_found"
+	TargetReasonAmbiguous = "ambiguous"
+)
 
 // importWarp восстанавливает WG/MASQUE-регистрации из warp[].
 //

@@ -131,6 +131,7 @@ func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 	// Ссылки, которые переписать НЕЛЬЗЯ, считаем ДО правки модели: узел ещё
 	// на месте, и его прежний корневой тег читается однозначно.
 	orphans := rootOnlyRefsToTag(m, from)
+	own := captureOwnServers(m)
 
 	// Кладём ДО удаления: если целевая папка откажет (её больше нет), узел не
 	// должен пропасть из исходной.
@@ -150,15 +151,16 @@ func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 
 	to := nodeContainerRef{folderID: strings.TrimSpace(dstFolderID), tag: newTag}
 	affected := append(repointNodeLinks(m, from, to), orphans...)
+	affected = appendUniqueAll(affected, retargetOwnServers(m, own, map[ownServerKey]ownServerKey{from.key(): to.key()}))
 	InvalidateNodePool(m)
 	return affected, nil
 }
 
 // rootOnlyRefsToTag — ссылки КОРНЕВОГО пространства на тег уезжающего узла,
-// которые переписать невозможно: цели правил, маршрут по умолчанию, detour
-// DNS-серверов, опции и литеральное умолчание Направлений, переменные
-// пресетов адресуют только имена корня, и узел, уехавший В ПАПКУ, для них
-// перестаёт существовать.
+// которые переписать невозможно: маршрут по умолчанию, опции и литеральное
+// умолчание Направлений адресуют только имена корня, и узел, уехавший В
+// ПАПКУ, для них перестаёт существовать. Цели правил и detour DNS-серверов
+// за сервером идут (retargetOwnServers), но здесь тоже названы: они задеты.
 //
 // Молча потерять их нельзя (критерий A3: всякая ссылка, чья цель сменила
 // финальный тег, либо переписана реестром, либо НАЗВАНА в предупреждении),
@@ -212,6 +214,8 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 		return nil
 	}
 	folderID := strings.TrimSpace(folder.ID)
+	own := captureOwnServers(m)
+	relinked := make(map[ownServerKey]ownServerKey, len(folder.Nodes))
 
 	taken := rootTagSet(m)
 	promoted := make([]corestate.Source, 0, len(folder.Nodes))
@@ -225,6 +229,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 		FreezeTailscaleStateDirForNode(nil, oldStateDirTag, nil, &src.Node)
 		promoted = append(promoted, src)
 		repoints = append(repoints, [2]nodeContainerRef{from, to})
+		relinked[from.key()] = to.key()
 	}
 
 	folder.Nodes = nil
@@ -253,6 +258,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 			}
 		}
 	}
+	affected = appendUniqueAll(affected, retargetOwnServers(m, own, relinked))
 	InvalidateNodePool(m)
 	return affected
 }
@@ -326,6 +332,7 @@ func MoveNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	}
 
 	folderID := strings.TrimSpace(srcSource.ID)
+	own := captureOwnServers(m)
 	// SPEC 122 норма 2: прежний финальный тег — до правки модели (см.
 	// MoveNodeToFolder).
 	oldStateDirTag := tailscaleFinalTagOfSource(srcSource, node.Tag)
@@ -344,6 +351,7 @@ func MoveNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	// самого вынесенного узла (его хопы на соседей по папке) обязаны попасть под
 	// обход тоже.
 	affected := repointNodeLinks(m, from, to)
+	affected = appendUniqueAll(affected, retargetOwnServers(m, own, map[ownServerKey]ownServerKey{from.key(): to.key()}))
 	InvalidateNodePool(m)
 	return affected, nil
 }
@@ -409,11 +417,16 @@ func DereferenceNodeOrigin(node *corestate.Node) bool {
 // вызов repointNodeLinks у UI, потому что реестр — внутренний контракт этого
 // файла: новый вид ссылки добавляется сюда, и все входы получают его разом.
 //
-// Возвращает имена задетых источников (для предупреждения пользователю).
+// Зовётся ПОСЛЕ записи нового тега в узел. Цели правил и DNS на сервер папки
+// идут за ним же (SPEC 205 §13).
+//
+// Возвращает имена задетых источников и правил (для предупреждения
+// пользователю).
 func RepointContainerNodeLinks(m *wizardmodels.WizardModel, folderID, oldTag, newTag string) []string {
 	affected := repointNodeLinks(m,
 		nodeContainerRef{folderID: strings.TrimSpace(folderID), tag: oldTag},
 		nodeContainerRef{folderID: strings.TrimSpace(folderID), tag: newTag})
+	affected = appendUniqueAll(affected, retargetRenamedFolderServer(m, folderID, oldTag, newTag))
 	// Переименование = смена идентичности узла (SPEC 112), а значит и его
 	// финального тега в пуле: кэш обязан пересобраться.
 	InvalidateNodePool(m)

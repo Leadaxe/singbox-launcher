@@ -290,6 +290,12 @@ func warnText(w backup.Warning) string {
 	case backup.WarnBackupUnknownOutbound:
 		// SPEC 129 Н9: у DNS-сервера цель — канал запроса, и выключается
 		// сервер, а не правило.
+		if w.Reason == backup.TargetReasonAmbiguous {
+			if w.Kind == "dns_server" {
+				return fmt.Sprintf(locale.T("%s — it is unclear which of the servers with this name is meant, the DNS server is imported turned off"), w.Detail)
+			}
+			return fmt.Sprintf(locale.T("%s — it is unclear which of the servers with this name is meant, the rule is imported turned off"), w.Detail)
+		}
 		if w.Kind == "dns_server" {
 			return fmt.Sprintf(locale.T("%s — this DNS server's channel does not exist here, the server is imported turned off"), w.Detail)
 		}

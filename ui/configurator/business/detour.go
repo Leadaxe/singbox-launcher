@@ -61,7 +61,8 @@ type DetourChoice struct {
 	Detail string
 	// Branch / BranchTitle — у узла папки (DetourKindFolder): ULID папки,
 	// своя ветка на папку, и её заголовок (имя папки). В закрытом поле узел
-	// папки показывается Label — «папка / тег».
+	// папки показывается Label: у detour — «папка / тег», у цели правила —
+	// финальный тег.
 	Branch, BranchTitle string
 }
 

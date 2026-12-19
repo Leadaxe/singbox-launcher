@@ -56,6 +56,9 @@ type NodeOrigin struct {
 	// Container — узел подписки или папки (не корневой): цель правила на
 	// него — перехват тега (SPEC 205, TargetNotRoot).
 	Container bool
+	// RuleTarget — сервер папки, годный в цель правила и detour DNS-сервера
+	// (SPEC 205 §13): под запретом контейнера он не стоит.
+	RuleTarget bool
 }
 
 // SourceExclusion — источник, чьи узлы выброшены на последнем рубеже

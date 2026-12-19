@@ -92,8 +92,8 @@ func sanitizeDNSSection(dnsRaw json.RawMessage, finalTags map[string]bool, defau
 }
 
 // sanitizeDNSSectionWith — то же, плюс forbidden: detour на такой тег тоже
-// выбрасывает сервер, хотя тег в конфиге есть, — узел подписки или папки
-// (SPEC 205, «узлы подписки под запретом»; rule_target_not_root).
+// выбрасывает сервер, хотя тег в конфиге есть, — узел подписки или сервер
+// папки с тёзкой (containerNodeTags; SPEC 205, «узлы подписки под запретом»; rule_target_not_root).
 func sanitizeDNSSectionWith(dnsRaw json.RawMessage, finalTags, forbidden map[string]bool, defaultResolver string) (json.RawMessage, *dnsFailClosed) {
 	if len(dnsRaw) == 0 || len(finalTags) == 0 {
 		return dnsRaw, nil

@@ -1,0 +1,53 @@
+{
+  "lx_backup": 2,
+  "exported_by": { "app": "launcher", "version": "corpus", "platform": "test" },
+  "exported_at": "2026-12-19T00:00:00Z",
+  "sources": [
+    {
+      "kind": "folder",
+      "id": "01FLDTARGETSHOME0000000000",
+      "name": "Home",
+      "enabled": true,
+      "tag_policy": { "prefix": "[H] " },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DE",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-6.com",
+            "server_port": 443,
+            "password": "testpass606"
+          }
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "kind": "inline",
+      "name": "Home sites",
+      "enabled": true,
+      "num": 1000,
+      "body": { "domain_suffix": [".home.example-1.com"], "outbound": "[H] DE" }
+    },
+    {
+      "kind": "inline",
+      "name": "Lost server",
+      "enabled": true,
+      "num": 1001,
+      "body": { "domain_suffix": [".lost.example-1.com"], "outbound": "[H] FR" }
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "kind": "user",
+        "tag": "home-dns",
+        "enabled": true,
+        "body": { "type": "udp", "server": "1.1.1.1", "detour": "[H] DE" }
+      }
+    ]
+  }
+}

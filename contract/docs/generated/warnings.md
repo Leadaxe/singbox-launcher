@@ -45,7 +45,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`detour_with_tls_fragment`](#detour_with_tls_fragment) · `info` — {tag}: TLS fragmentation removed for the hop
 - [`dialer_proxy_unusable`](#dialer_proxy_unusable) · `error` — Preceding proxy {target} is unusable
 - [`direction_filter_matched_nothing`](#direction_filter_matched_nothing) · `warning` — Direction {direction}: filter matched no nodes
-- [`dns_detour_not_root`](#dns_detour_not_root) · `warning` — DNS server {server} dropped: detour {target} is a subscription node
+- [`dns_detour_not_root`](#dns_detour_not_root) · `warning` — DNS server {server} dropped: detour {target} is a subscription node or two of your servers
 - [`duplicates_collapsed`](#duplicates_collapsed) · `info` — Repeats of this server in the subscription: {count}
 - [`ech_ignored`](#ech_ignored) · `info` — ECH from the link removed
 - [`field_conflict`](#field_conflict) · `warning` — Field {path} removed: conflicts with {with}
@@ -99,7 +99,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`replace_group_empty`](#replace_group_empty) · `warning` — Swap group {tag} is not built
 - [`replace_tag_conflict`](#replace_tag_conflict) · `error` — Swap group {tag}: the tag is already declared
 - [`rule_target_missing`](#rule_target_missing) · `warning` — Rule {rule} dropped: target {target} not found
-- [`rule_target_not_root`](#rule_target_not_root) · `warning` — Rule {rule} dropped: target {target} is a subscription node
+- [`rule_target_not_root`](#rule_target_not_root) · `warning` — Rule {rule} dropped: target {target} is a subscription node or two of your servers
 - [`scheme_unsupported`](#scheme_unsupported) · `error` — Link: scheme {scheme} is not supported
 - [`service_record_ignored`](#service_record_ignored) · `info` — Subscription: service record {scheme} skipped
 - [`source_detour_cycle`](#source_detour_cycle) · `error` — Node {tag} excluded: hops form a loop
@@ -779,10 +779,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `server`, `target`
 
-**DNS server {server} dropped: detour {target} is a subscription node**
+**DNS server {server} dropped: detour {target} is a subscription node or two of your servers**
 
-- **What happened:** DNS server {server} goes through {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the server was left out of the config; DNS rules that used it now reject their queries. The server stays in your settings.
-- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or the detour came from a backup.
+- **What happened:** DNS server {server} goes through {target}. In this config that tag belongs to a subscription node, which can change when the subscription updates, or two of your own servers share it and it is unclear which one you meant. So the server was left out of the config; DNS rules that used it now reject their queries. The server stays in your settings.
+- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or two of your servers, alone or in folders, have the same name; or the detour came from a backup.
 - **What you can do:**
   - Rename your server so its tag is unique and pick it as the DNS server's detour again.
   - Or route the DNS server through a Direction.
@@ -1822,10 +1822,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `rule`, `target`
 
-**Rule {rule} dropped: target {target} is a subscription node**
+**Rule {rule} dropped: target {target} is a subscription node or two of your servers**
 
-- **What happened:** {rule} goes to {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the rule was left out of the config; its traffic goes by the remaining rules and the default route. The rule stays in your settings.
-- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or the target came from a backup.
+- **What happened:** {rule} goes to {target}. In this config that tag belongs to a subscription node, which can change when the subscription updates, or two of your own servers share it and it is unclear which one you meant. So the rule was left out of the config; its traffic goes by the remaining rules and the default route. The rule stays in your settings.
+- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or two of your servers, alone or in folders, have the same name; or the target came from a backup.
 - **What you can do:**
   - Rename your server so its tag is unique and pick it in the rule again.
   - Or point the rule at a Direction.

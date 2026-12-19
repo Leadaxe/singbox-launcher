@@ -1,0 +1,31 @@
+{
+  "rules": [
+    {
+      "name": "Home sites",
+      "enabled": true,
+      "outbound": "[H] DE"
+    },
+    {
+      "name": "Lost server",
+      "enabled": false,
+      "outbound": "[H] FR"
+    }
+  ],
+  "warnings": [
+    "backup_unknown_outbound"
+  ],
+  "dns": {
+    "servers": [
+      {
+        "kind": "user",
+        "tag": "home-dns",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "[H] DE"
+        }
+      }
+    ]
+  }
+}

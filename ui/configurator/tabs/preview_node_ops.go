@@ -51,6 +51,7 @@ import (
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
+	"singbox-launcher/ui/configurator/outbounds_configurator"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -367,6 +368,9 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 	}
 
 	applySourceMutation(o.presenter, o.guiState)
+	if len(affected) > 0 {
+		o.presenter.RefreshDNSListAndSelects()
+	}
 	o.afterModelMutation()
 
 	// Предупреждение о протухшем выборе — ТОЛЬКО у переноса: там финальный тег
@@ -414,15 +418,51 @@ func (o *previewNodeOps) moveIsNoop(m *wizardmodels.WizardModel, dstID string) b
 // Подтверждение обязательно: узел, добавленный руками, восстановить неоткуда
 // (у папки нет URL и нет «обновить»), а узел, залитый из подписки, вернётся
 // только повторной заливкой.
+//
+// На сервер смотрят правила или DNS — подтверждение спрашивает одну цель
+// замены, как у корневого сервера (SPEC 205 §13).
 func (o *previewNodeOps) showDeleteDialog(rawTag string) {
-	dialog.ShowConfirm(
-		locale.T("Delete node"),
-		locale.Tf("Delete node %q from this folder?", rawTag),
-		func(ok bool) {
-			if ok {
-				o.applyDelete(rawTag)
-			}
-		}, o.win)
+	title := locale.T("Delete node")
+	message := locale.Tf("Delete node %q from this folder?", rawTag)
+	m := o.presenter.Model()
+	if o.inFolder() && m != nil && o.sourceIndex >= 0 && o.sourceIndex < len(m.Sources) {
+		gone := wizardbusiness.FolderServerTargets(m, m.Sources[o.sourceIndex].ID, rawTag)
+		if block, target := newFolderTargetsBlock(m, gone); block != nil {
+			msg := widget.NewLabel(message)
+			msg.Wrapping = fyne.TextWrapWord
+			d := dialog.NewCustomConfirm(title, locale.T("Delete"), locale.T("Cancel"),
+				container.NewVBox(msg, block), func(ok bool) {
+					if ok {
+						wizardbusiness.SwitchTargets(o.presenter.Model(), gone, *target)
+						o.applyDelete(rawTag)
+						o.presenter.RefreshDNSListAndSelects()
+					}
+				}, o.win)
+			d.Resize(fyne.NewSize(460, d.MinSize().Height))
+			d.Show()
+			return
+		}
+	}
+	dialog.ShowConfirm(title, message, func(ok bool) {
+		if ok {
+			o.applyDelete(rawTag)
+		}
+	}, o.win)
+}
+
+// newFolderTargetsBlock — выбор замены для правил и DNS-серверов, чьи цели
+// tags уходят с серверами папки; nil — спрашивать не о чем. Второй
+// результат — выбранная цель, живая до закрытия диалога.
+func newFolderTargetsBlock(m *wizardmodels.WizardModel, tags map[string]bool) (fyne.CanvasObject, *string) {
+	rules, dns := wizardbusiness.TargetsNamed(m, tags)
+	if len(rules) == 0 && len(dns) == 0 {
+		return nil, nil
+	}
+	target := new(string)
+	block, def := outbounds_configurator.NewSwitchTargetBlock(
+		wizardbusiness.ReplacementTargetsFor(m, tags), rules, false, dns, func(v string) { *target = v })
+	*target = def
+	return block, target
 }
 
 // applyDelete убирает узел из контейнера.
