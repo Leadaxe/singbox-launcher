@@ -17,7 +17,7 @@ import (
 // HWIDNotSupportedNotice — заметка подписки, когда панель ответила заглушкой
 // с X-Hwid-Not-Supported. В состоянии хранится английский ключ, переводит
 // показ (locale.T).
-const HWIDNotSupportedNotice = "The panel answered: app not supported (X-Hwid-Not-Supported). Nodes already in the subscription are unchanged. Check that \"Send device ID\" is on."
+const HWIDNotSupportedNotice = "The panel answered: app not supported (X-Hwid-Not-Supported). Nodes already in the subscription are unchanged. Check that \"Send device ID\" is on." // l10n-key
 
 // maxHeaderValueRunes — предел длины показанного значения заголовка.
 const maxHeaderValueRunes = 200
