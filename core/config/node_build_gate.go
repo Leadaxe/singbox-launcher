@@ -21,6 +21,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"runtime"
 	"strings"
@@ -163,6 +164,34 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 			strings.Join(dropped, ", "), version)
 	}
 	return out
+}
+
+// StripFastFailForCore — config.json без ключей мгновенного отказа, если ядро
+// версии version их не знает или версия неизвестна (пустая); true — ключи
+// сняты. Последняя сверка перед отправкой исполнителю: между сборкой и
+// отправкой ядро на той стороне могли откатить. Остальное не меняется.
+func StripFastFailForCore(config []byte, version string) ([]byte, bool) {
+	if !HasFastFailKeys(config) || nodeflow.FastFailSupported(version) {
+		return config, false
+	}
+	var root map[string]json.RawMessage
+	if json.Unmarshal(jsonc.ToJSON(config), &root) != nil || !nodeflow.StripFastFail(root) {
+		return config, false
+	}
+	out, err := json.Marshal(root)
+	if err != nil {
+		return config, false
+	}
+	debuglog.WarnLog("Config gate: keys lx.%s, %s dropped — core %q is not known to accept them",
+		nodeflow.FastFailKey, nodeflow.TCPLookaheadKey, version)
+	return out, true
+}
+
+// HasFastFailKeys — в тексте конфига встречаются ключи мгновенного отказа:
+// дешёвый ответ «сверять версию незачем».
+func HasFastFailKeys(config []byte) bool {
+	return bytes.Contains(config, []byte(`"`+nodeflow.FastFailKey+`"`)) ||
+		bytes.Contains(config, []byte(`"`+nodeflow.TCPLookaheadKey+`"`))
 }
 
 // downgradeGroupModesInRoot переписывает режимы групп urltest в секции

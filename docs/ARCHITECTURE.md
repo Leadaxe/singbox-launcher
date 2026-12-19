@@ -815,7 +815,11 @@ Key properties:
   unknown version gets neither. The user's rules are not changed: a `reject` that
   matches before the site name is known is a real refusal. The preset variable
   `fast_fail_enabled` (on by default) turns both keys off; the preset form hides it
-  while the target's core does not know them.
+  while the target's core does not know them. Before sending, the version is asked
+  again: the service's `/admin/info`, and for a remote machine a fresh `/admin/info`
+  in `RemoteRegistry.Deploy`, not the cached passport. No answer or an old core — the
+  keys are dropped (`config.StripFastFailForCore`), and after a successful Deploy the
+  machine's built config is replaced with what was sent, so the hashes match.
   The same two points rewrite `urltest` group modes for the executing core
   (`nodeflow.DowngradeGroupModesRaw`, [SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)): the config carries the lx.40
   names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until

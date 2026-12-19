@@ -1,6 +1,8 @@
 package services
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -8,7 +10,9 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
+	coreconfig "singbox-launcher/core/config"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/lxdclient"
 	"singbox-launcher/internal/platform"
@@ -23,6 +27,9 @@ import (
 // выполнялся). Вызывающий отличает это от сетевых ошибок: API отвечает 404 с
 // подсказкой, UI показывает «настройте машину», а не сырую ошибку чтения.
 var ErrBuiltConfigMissing = errors.New("built config for this machine does not exist yet — run Configure first")
+
+// deployInfoTimeout — срок вопроса о версии ядра перед отправкой конфига.
+const deployInfoTimeout = 10 * time.Second
 
 // DeployResult — что реально уехало на машину.
 type DeployResult struct {
@@ -87,8 +94,13 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 	if err != nil {
 		return DeployResult{}, err
 	}
+	built := config
+	config, stripped := r.stripFastFailForMachine(id, config)
 	if err := r.ApplyConfig(id, config); err != nil {
 		return DeployResult{ResourcesUploaded: uploaded, ResourcesKept: kept, ResourcesRejected: rejected}, err
+	}
+	if stripped {
+		r.keepDeployedConfig(id, built, config)
 	}
 	sum := sha256.Sum256(config)
 	res := DeployResult{
@@ -101,6 +113,47 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 	// SPEC 207: каталоги tailscale удалённых узлов и продление остальных.
 	go r.syncRemoteTailscaleState(id)
 	return res, nil
+}
+
+// stripFastFailForMachine снимает ключи мгновенного отказа, если ядро машины
+// их не знает. Конфиг собран по версии из кэша паспорта, а ядро с тех пор
+// могли откатить, поэтому версия спрашивается у машины заново; не ответила —
+// версия неизвестна, ключи снимаются. Без ключей машину не спрашиваем.
+func (r *RemoteRegistry) stripFastFailForMachine(id string, config []byte) ([]byte, bool) {
+	if !coreconfig.HasFastFailKeys(config) {
+		return config, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deployInfoTimeout)
+	defer cancel()
+	version := ""
+	if info, err := r.InfoCtx(ctx, id); err != nil {
+		debuglog.WarnLog("remote deploy: %q did not report its core version: %v", id, err)
+	} else {
+		version = info.Version
+	}
+	return coreconfig.StripFastFailForCore(config, version)
+}
+
+// keepDeployedConfig записывает отправленный конфиг на место собранного: с
+// активным на машине сверяется хеш этого файла, и без записи машина вечно
+// числилась бы неразвёрнутой. Файл, который уже не равен built (пересобран за
+// время Deploy или отправляли не его), не трогается. Сбой записи Deploy не
+// отменяет: конфиг на машине уже применён.
+func (r *RemoteRegistry) keepDeployedConfig(id string, built, sent []byte) {
+	path := platform.GetRemoteConfigPathFor(r.dataDir, id)
+	onDisk, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(onDisk, built) {
+		return
+	}
+	tmp := path + ".tmp"
+	err = os.WriteFile(tmp, sent, platform.DefaultFileMode)
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		debuglog.WarnLog("remote deploy: %q: keep the deployed config: %v", id, err)
+	}
 }
 
 // syncResourcesCounted — тело SyncResources, возвращающее число залитых
