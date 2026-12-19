@@ -132,7 +132,7 @@ func gateBodyForCore(scheme, tag string, body []byte, target *configtypes.BuildT
 // (registry/core_config.json). Для путей, где исполнитель — не то ядро, под
 // которое конфиг собран: служба со своей копией ядра. Снимать нечего или
 // конфиг не разобрался — возвращается как есть; при неизвестной версии
-// снимаются только запрещённые ключи.
+// снимаются запрещённые ключи и ключи мгновенного отказа.
 func GateConfigJSONForCore(config []byte, version string) []byte {
 	// Пустая версия не выход: запрещённые ключи (forbidden) снимаются и при
 	// неизвестной версии ядра.
@@ -146,6 +146,11 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	}
 	// SPEC 195: режимы urltest — старыми именами для ядра старше lx.40.
 	lowered := downgradeGroupModesInRoot(root, version)
+	// Ключи мгновенного отказа — парой и только ядру, которое их знает; при
+	// неизвестной версии снимаются.
+	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
+		dropped = append(dropped, "lx."+nodeflow.FastFailKey, nodeflow.TCPLookaheadKey)
+	}
 	if len(dropped) == 0 && !lowered {
 		return config
 	}

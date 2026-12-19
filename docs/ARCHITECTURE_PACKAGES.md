@@ -218,7 +218,7 @@ handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
 ### `core/config/nodeflow`
 
 **Responsibility:** Node pipeline core: registry-driven sanitizer, plain emitter and build gate by core version and platform. No `if scheme == …` branches; warnings come in `body.order` order.
-- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go`, `authored.go`.
+- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — the source-mapping engine
 

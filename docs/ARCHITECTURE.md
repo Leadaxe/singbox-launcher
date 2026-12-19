@@ -803,6 +803,14 @@ Key properties:
   for the target's core (`build.CoreVersionForTarget` — installed core for Local,
   the machine's cached passport version for a remote) and before the daemon apply
   for the service core (`config.GateConfigJSONForCore`). Unknown version — no gate.
+  Tunnel fast-fail keys (`core/build/fast_fail.go`, `nodeflow/fast_fail_gate.go`):
+  `lx.fast_fail: true` and `tcp_lookahead: {"ip_version": [6]}` on the first `sniff`
+  line are written and dropped only as a pair. They go to an lx core not older than
+  `nodeflow.FastFailMinCore` of its line (1.14 and 1.15 separately); an empty
+  threshold, an upstream core or an unknown version gets neither. With the keys on,
+  a second `sniff` line goes before a `reject` that would refuse, while the site name
+  is still unknown, what a rule by name allows; a `reject` that matches most
+  connections gets `no_drop`. The order of the rules does not change.
   The same two points rewrite `urltest` group modes for the executing core
   (`nodeflow.DowngradeGroupModesRaw`, [SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)): the config carries the lx.40
   names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until

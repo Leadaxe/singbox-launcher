@@ -15,7 +15,7 @@
 - **Importing a backup no longer mixes up servers with the same name.** If a server from the file has a name already taken here, it gets “-2”, and the rules, DNS servers and detours of the file follow it. Before, such a rule could silently go through your other server. If it is unclear which server a rule means, the rule is imported turned off with a warning.
 
 ### Technical / Internal
--
+- The config builder can write `lx.fast_fail` with `tcp_lookahead` for IPv6: a tunnel without IPv6 refuses an IPv6 connection at once, and the app moves to IPv4. No released core knows the keys yet, so they are not written to any config.
 
 ## RU
 ### Основное
@@ -30,4 +30,4 @@
 - **Импорт бэкапа больше не путает серверы с одинаковыми именами.** Если имя сервера из файла здесь уже занято, он получает «-2», а правила, DNS-серверы и detour из файла идут за ним. Раньше такое правило могло молча пойти через другой ваш сервер. Если неясно, какой сервер выбран, правило приезжает выключенным с предупреждением.
 
 ### Техническое / Внутреннее
--
+- Сборка конфига умеет писать `lx.fast_fail` вместе с `tcp_lookahead` для IPv6: туннель без IPv6 сразу отказывает соединению по IPv6, и программа переходит на IPv4. Ни одно выпущенное ядро этих ключей пока не знает, поэтому в конфиги они не пишутся.
