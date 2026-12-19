@@ -409,7 +409,10 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 	var excluded graphLosses
 	rl := &routeLosses{}
 	ctx.routeLosses = rl
-	cfg, ctx.fastFail = withFastFail(cfg, ctx.Target)
+	if fastFailEnabled(ctx.Preset.Rules) {
+		cfg, ctx.fastFail = withFastFail(cfg, ctx.Target)
+	}
+	ctx.Preset.fastFail = ctx.fastFail
 	if !ctx.ForPreview {
 		finalOutboundTags = collectAllFinalOutboundTags(ctx, cfg)
 		// Финальный рубеж по всему графу зависимостей (висячие ссылки,

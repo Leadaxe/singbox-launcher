@@ -115,7 +115,9 @@ func buildSinglePresetRefRow(
 	// читается как баг («тяну — не двигается»). Кнопка редактирования
 	// ОСТАЁТСЯ: внутри переключатели sniff/hijack-dns/resolve, ради которых
 	// правило и сделано видимым.
+	// Двигать его можно с включённой «Allow moving this rule».
 	systemRule := tplPreset != nil && !tplPreset.IsSortable()
+	movable := tplPreset == nil || tplPreset.IsSortableWith(pr.Vars)
 
 	// HoverRow + rowGetter — тот же паттерн что в buildSingleCustomRuleRow
 	// (rules_tab.go::247): hover-подсветка всего ряда, label с tooltip,
@@ -281,7 +283,7 @@ func buildSinglePresetRefRow(
 	setTooltip(delBtn, locale.T("Delete rule"))
 
 	var dragHandle fyne.CanvasObject
-	if !systemRule {
+	if movable {
 		h := fynewidget.NewDragHandle(dragGroup, slotIdx, rowGetter)
 		setTooltip(h, locale.T("Drag to reorder"))
 		dragHandle = h

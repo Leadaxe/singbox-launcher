@@ -14,13 +14,50 @@ import (
 
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 )
+
+// FastFailVar — выключатель «Fast fail for unsupported traffic» пресета
+// Traffic Processing; выключен — не пишется ни один из двух ключей.
+const FastFailVar = "fast_fail_enabled"
+
+// trafficProcessingPreset — пресет, чья строка sniff несёт `tcp_lookahead`.
+const trafficProcessingPreset = "traffic-processing"
+
+// FastFailAvailable — ядро цели знает ключи мгновенного отказа.
+func FastFailAvailable(target template.TargetSpec) bool {
+	return CoreVersionForTarget != nil && nodeflow.FastFailSupported(CoreVersionForTarget(target))
+}
+
+// fastFailEnabled — выключатель в записи пресета; умолчание — включён, запись
+// хранит только отличие от него.
+func fastFailEnabled(rules []state.Rule) bool {
+	on := true
+	for i := range rules {
+		if rules[i].Kind == state.RuleKindPreset && rules[i].Ref == trafficProcessingPreset {
+			on = rules[i].Vars[FastFailVar] != "false"
+		}
+	}
+	return on
+}
+
+// markSniffLine ставит `tcp_lookahead` на строку sniff пресета Traffic
+// Processing. Строку узнаём по владельцу, а не по месту: правило можно
+// сдвинуть, а свои строки sniff бывают и у правил пользователя.
+func markSniffLine(r ResolvedRouteRule) map[string]interface{} {
+	if r.PresetID != trafficProcessingPreset || r.Body["action"] != "sniff" {
+		return r.Body
+	}
+	body := shallowCopyStringMap(r.Body)
+	body[nodeflow.TCPLookaheadKey] = map[string]interface{}{"ip_version": []int{6}}
+	return body
+}
 
 // withFastFail — копия секций с `lx.fast_fail` и признак, что route получает
 // парный ключ. Ядро ключей не знает или корневого lx нет — cfg как есть.
 func withFastFail(cfg map[string]json.RawMessage, target template.TargetSpec) (map[string]json.RawMessage, bool) {
-	if CoreVersionForTarget == nil || !nodeflow.FastFailSupported(CoreVersionForTarget(target)) {
+	if !FastFailAvailable(target) {
 		return cfg, false
 	}
 	var lx map[string]json.RawMessage
@@ -40,8 +77,8 @@ func withFastFail(cfg map[string]json.RawMessage, target template.TargetSpec) (m
 	return out, true
 }
 
-// applyFastFailToRoute дополняет готовую секцию route:
-//   - первая строка sniff получает `tcp_lookahead` для IPv6;
+// applyFastFailToRoute дополняет готовую секцию route, где строка sniff уже
+// помечена (markSniffLine); без неё ранний проход не идёт, границы не нужны:
 //   - перед первым отказом, который без имени запретил бы разрешённое по
 //     имени, встаёт «граница» — та же строка sniff без ключа: ниже неё
 //     решает основной проход, с именем;
@@ -68,10 +105,10 @@ func applyFastFailToRoute(raw json.RawMessage) json.RawMessage {
 		}
 		action, _ := rule["action"].(string)
 		switch {
-		case action == "sniff" && !sniffSeen:
+		case action == "sniff" && rule[nodeflow.TCPLookaheadKey] != nil && !sniffSeen:
 			sniffSeen = true
 			boundary = shallowCopyStringMap(rule)
-			rule[nodeflow.TCPLookaheadKey] = map[string]interface{}{"ip_version": []int{6}}
+			delete(boundary, nodeflow.TCPLookaheadKey)
 		case action == "reject":
 			broad := isBroadRule(rule)
 			if sniffSeen && !bounded && canMatchTCPv6(rule) &&

@@ -106,7 +106,7 @@ the read-only legacy `ParserConfig` projection, ULID/identity, subscription node
 | `authored.go` | `Node.Authored` (the body is the user's own) + `MigrateLegacyOriginKinds`. |
 | `tags.go` | `TakenRootTags` / `UniqueTag`: occupancy of the root final-tag namespace. |
 | `nodelink_normalize.go` | Tolerant read of `NodeLink`s written by older builds; `NormalizeNodeLinks`, `NodeLinkFinalTag`. |
-| `rule_order.go` | The numeric rule-order axis ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md)): lazy shift up to the first gap, re-seed of non-sortable rules, normalization of states written before the axis existed. |
+| `rule_order.go` | The numeric rule-order axis ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md)): lazy shift up to the first gap, re-seed of non-sortable rules (pinned to the template number unless the record has `vars.move_enabled`), normalization of states written before the axis existed. |
 | `rule_types.go` | `Rule` (kind = preset/inline/srs), body = the sing-box rule as is; `DecodeBody` + constructors. |
 | `rule_tree.go` | The rule body as a condition tree (simple or `type: logical`). |
 | `rule_tags.go` | `RuleTags`: one tag assignment for own rule-sets, shared by the build and the tag-reference migration. |

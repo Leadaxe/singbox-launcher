@@ -189,11 +189,12 @@ func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (s
 	i := hits[0]
 	r := st.Rules[i]
 	if r.Kind == state.RuleKindPreset {
+		// Без шаблона голову выдаёт номер; с шаблоном номер 0 может стоять и у
+		// обычного пресета, поднятого над головой («Allow moving this rule»).
 		head := ruleNum(r) < state.MinSortableRuleNum
 		if td != nil {
-			if spec, ok := template.RuleOrderSpecs(td.Presets)[r.Ref]; ok && !spec.Sortable {
-				head = true
-			}
+			spec, ok := template.RuleOrderSpecs(td.Presets)[r.Ref]
+			head = ok && !spec.Sortable
 		}
 		if head {
 			return state.Rule{}, fieldErr("selector", "preset %q is a fixed head of the rule axis; the loader seeds it back", r.Ref)

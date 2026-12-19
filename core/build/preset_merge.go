@@ -307,6 +307,10 @@ type PresetMergeContext struct {
 	// nil — вызывающий отчёт не собирает, предупреждения остаются в логе.
 	templateWarnings *[]template.TemplateWarning
 
+	// fastFail — строка sniff пресета Traffic Processing получает
+	// `tcp_lookahead` (fast_fail.go). Ставит сборка.
+	fastFail bool
+
 	// PresetNodes — узлы конфига для for_each_node* (LxBox §578): финальные теги,
 	// тела и поля записи (D-134). Заполняет BuildConfig после граф-санитайзера —
 	// состав узлов окончателен. nil — пресеты с for_each_node* пусты.
@@ -433,6 +437,9 @@ func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext
 			continue
 		}
 		name := resolvedRouteRuleName(r)
+		if ctx.fastFail {
+			r.Body = markSniffLine(r)
+		}
 		if r.Num < state.UserRuleNumStart {
 			head = append(head, r.Body)
 			headNames = append(headNames, name)

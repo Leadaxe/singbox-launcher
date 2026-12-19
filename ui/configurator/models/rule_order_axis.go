@@ -19,6 +19,7 @@ import (
 	"sort"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 )
 
 // slotNum — номер оси у правила, на которое ссылается slot.
@@ -52,7 +53,7 @@ func (m *WizardModel) setSlotNum(s RuleSlot, num *int) {
 
 // axisProxyRules — []state.Rule ровно по одному на slot в текущем порядке
 // RuleOrder. Это ПРОКСИ: тела правил не собираются (дорого и не нужно), только
-// то, что читает ось — Kind/Ref (чтобы отличить несортируемый пресет) и
+// то, что читает ось — Kind/Ref/Vars (чтобы отличить несортируемый пресет) и
 // Num. Значения номеров копируются, чтобы PlaceRuleAfter не правил модель
 // вживую до того, как мы решили принять результат.
 func (m *WizardModel) axisProxyRules() []corestate.Rule {
@@ -64,6 +65,7 @@ func (m *WizardModel) axisProxyRules() []corestate.Rule {
 			r.Kind = corestate.RuleKindPreset
 			if s.Index >= 0 && s.Index < len(m.PresetRefs) && m.PresetRefs[s.Index] != nil {
 				r.Ref = m.PresetRefs[s.Index].Ref
+				r.Vars = m.PresetRefs[s.Index].Vars
 			}
 		}
 		r.Num = copyNum(m.slotNum(s))
@@ -141,6 +143,23 @@ func markProxyGaps(proxy []corestate.Rule) {
 	}
 }
 
+// PinRequiredRules — возвращает закреплённые пресеты на номер шаблона: нужен
+// сразу после того, как «Allow moving this rule» выключили, иначе правило
+// вернулось бы наверх только при следующей загрузке.
+func PinRequiredRules(m *WizardModel) {
+	if m == nil || m.TemplateData == nil {
+		return
+	}
+	proxy := m.axisProxyRules()
+	if !corestate.PinRequiredRuleNums(proxy, template.RuleOrderSpecs(m.TemplateData.Presets)) {
+		return
+	}
+	for i, s := range m.RuleOrder {
+		m.setSlotNum(s, copyNum(proxy[i].Num))
+	}
+	SortRuleOrderByAxis(m)
+}
+
 // EnsureRuleNums — доразметка модели: правило без номера получает его по
 // текущей позиции в RuleOrder, соседи не трогаются.
 //
@@ -196,14 +215,14 @@ func axisNum(r corestate.Rule) int {
 
 // isSortableAxisRule — можно ли двигать правило и вытеснять его соседями.
 // Несортируемым объявлен только пресет с `sortable: false` в шаблоне
-// (SPEC 106, D-050): его номер часть инварианта.
+// (SPEC 106, D-050) без разрешения двигать: его номер часть инварианта.
 func (m *WizardModel) isSortableAxisRule(r corestate.Rule) bool {
 	if r.Kind != corestate.RuleKindPreset || m.TemplateData == nil {
 		return true
 	}
 	for i := range m.TemplateData.Presets {
 		if m.TemplateData.Presets[i].ID == r.Ref {
-			return m.TemplateData.Presets[i].IsSortable()
+			return m.TemplateData.Presets[i].IsSortableWith(r.Vars)
 		}
 	}
 	return true

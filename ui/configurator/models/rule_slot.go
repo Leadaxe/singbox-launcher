@@ -174,7 +174,8 @@ func CompactRuleOrderIndices(m *WizardModel, kind RuleSlotKind, removedIndex int
 }
 
 // isSystemSlot — slot ссылается на пресет, объявленный в шаблоне
-// несортируемым (`sortable: false`, SPEC 106).
+// несортируемым (`sortable: false`, SPEC 106), и двигать его пользователь не
+// разрешил («Allow moving this rule»).
 func (m *WizardModel) isSystemSlot(s RuleSlot) bool {
 	if s.Kind != SlotKindPresetRef || m.TemplateData == nil {
 		return false
@@ -185,7 +186,7 @@ func (m *WizardModel) isSystemSlot(s RuleSlot) bool {
 	ref := m.PresetRefs[s.Index].Ref
 	for i := range m.TemplateData.Presets {
 		if m.TemplateData.Presets[i].ID == ref {
-			return !m.TemplateData.Presets[i].IsSortable()
+			return !m.TemplateData.Presets[i].IsSortableWith(m.PresetRefs[s.Index].Vars)
 		}
 	}
 	return false

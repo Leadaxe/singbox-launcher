@@ -176,7 +176,7 @@ Two-level rule model:
 
 | Preset | New profile | What it does (default direction) |
 | --- | --- | --- |
-| Traffic Processing | on | Detects protocol and domain, sends DNS into the tunnel; always first. Without it domain rules do not fire |
+| Traffic Processing | on | Detects protocol and domain, sends DNS into the tunnel; first in the list unless you allow moving it. Without it domain rules do not fire |
 | Block HTTPS/SVCB records | off | Answers HTTPS/SVCB DNS queries empty for every domain, so Chrome does not use ECH and domain rules see the site name. The rule window has the same option for the rule's own domains |
 | Tailscale networks, Tunnel ingress, Tunnel routes | on | Matter only with Tailscale or client-tunnel nodes (WireGuard, AWG, OpenVPN, OpenConnect) |
 | Private IPs · Local/LAN domains | on | LAN addresses and `.local`/`.lan` names → `direct-out` |

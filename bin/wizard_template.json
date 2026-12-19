@@ -993,7 +993,7 @@
     {
       "id": "traffic-processing",
       "label": "Traffic Processing",
-      "description": "Basic packet handling: extract the domain from traffic, hijack DNS into the tunnel, and resolve destination addresses for routing. Applied first, before every other rule.",
+      "description": "Basic packet handling: extract the domain from traffic, hijack DNS into the tunnel, and resolve destination addresses for routing. Applied first, before every other rule, unless you allow moving it.",
       "default_enabled": true,
       "num": 0,
       "sortable": false,
@@ -1013,6 +1013,13 @@
           "options": ["100ms", "300ms", "500ms", "1s", "3s"],
           "title": "Detection timeout",
           "tooltip": "How long to wait for the domain to appear in the packet before continuing without it."
+        },
+        {
+          "name": "fast_fail_enabled",
+          "type": "bool",
+          "default": "true",
+          "title": "Fast fail for unsupported traffic",
+          "tooltip": "Refuse a connection at once when the selected tunnel cannot carry it, for example IPv6 through a tunnel without an IPv6 address. Apps can then switch to IPv4 without waiting. Off: such connections are accepted and then dropped."
         },
         {
           "name": "hijack_dns_enabled",
@@ -1042,6 +1049,13 @@
           "#enable": ["@resolve_enabled"],
           "title": "Resolve strategy",
           "tooltip": "IP version for destination address resolution, applied to connections from every inbound and endpoint. Not set: the core looks up both IPv4 and IPv6 addresses and tries IPv4 first. A value set here applies to every destination at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead."
+        },
+        {
+          "name": "move_enabled",
+          "type": "bool",
+          "default": "false",
+          "title": "Allow moving this rule",
+          "tooltip": "For advanced users: drag Traffic Processing in the rules list like any other rule. Rules placed above it run before sniffing and DNS hijacking: they do not see the domain or the protocol, and DNS queries they match do not reach the tunnel's DNS engine. Off: the rule returns to the top."
         }
       ],
       "rules": [
