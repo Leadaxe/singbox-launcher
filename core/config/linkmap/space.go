@@ -58,6 +58,11 @@ type Space struct {
 	// всех ключей — ровно то, на чём горит базовая тройка mode/path/host,
 	// где Xray затирает вложенный слой плоским (D-097).
 	overlays map[string]map[string]string
+
+	// overlayObjects — те же слои неразложенными. Плоский слой вложенных
+	// объектов не держит, а запись с `type: object` читает карту целиком
+	// (`extra.headers`), и её член адресуется путём (`extra.headers.Host`).
+	overlayObjects map[string]map[string]interface{}
 	// iniComments — первый комментарий секции: имя узла в .conf живёт под
 	// [Peer] и больше нигде (G7).
 	iniComments map[string]string
@@ -226,7 +231,12 @@ func (s *Space) Lookup(name string) (string, bool) {
 	// чтобы слой не мог перекрыть `host`/`port`/`query.*`.
 	if idx := strings.Index(name, "."); idx > 0 {
 		if layer, ok := s.overlays[name[:idx]]; ok {
-			return mapGetFold(layer, name[idx+1:])
+			if v, ok := mapGetFold(layer, name[idx+1:]); ok {
+				return v, true
+			}
+			if strings.Contains(name[idx+1:], ".") {
+				return jsonScalar(s.overlayObjects[name[:idx]], name[idx+1:])
+			}
 		}
 	}
 	return "", false
@@ -238,6 +248,14 @@ func (s *Space) SetOverlay(name string, values map[string]string) {
 		s.overlays = map[string]map[string]string{}
 	}
 	s.overlays[name] = values
+}
+
+// setOverlayObject кладёт рядом с плоским слоем его исходный объект.
+func (s *Space) setOverlayObject(name string, obj map[string]interface{}) {
+	if s.overlayObjects == nil {
+		s.overlayObjects = map[string]map[string]interface{}{}
+	}
+	s.overlayObjects[name] = obj
 }
 
 // mapGetFold читает ключ плоской карты регистронезависимо, точное совпадение
@@ -265,6 +283,13 @@ func (s *Space) LookupRaw(name string) (interface{}, bool) {
 	}
 	if v, path, ok := s.layerJSON(name); ok {
 		return lookupPath(v, path)
+	}
+	if idx := strings.Index(name, "."); idx > 0 {
+		if obj, ok := s.overlayObjects[name[:idx]]; ok {
+			if v, ok := lookupPath(obj, name[idx+1:]); ok {
+				return v, true
+			}
+		}
 	}
 	v, ok := s.Lookup(name)
 	if !ok {

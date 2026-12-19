@@ -520,6 +520,7 @@ func buildOverlays(specs []registry.Overlay, space *Space) {
 			}
 		}
 		space.SetOverlay(spec.Name, flat)
+		space.setOverlayObject(spec.Name, obj)
 	}
 }
 

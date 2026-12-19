@@ -1,0 +1,2 @@
+# Прежнее имя контейнера splithttpSettings: заголовки читаются и там.
+[{"remarks":"hdr split","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"a.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none"}]}]},"streamSettings":{"network":"splithttp","security":"none","splithttpSettings":{"mode":"packet-up","path":"/p","host":"cdn.example","extra":{"headers":{"Accept-Language":"en-US","X-Edge-Key":"k1"}}}}}]}]

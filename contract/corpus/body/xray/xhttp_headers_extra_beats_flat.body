@@ -1,0 +1,2 @@
+# Заголовки в обоих местах: побеждает карта из extra целиком, карты не сливаются.
+[{"remarks":"hdr both","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"a.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none"}]}]},"streamSettings":{"network":"xhttp","security":"none","xhttpSettings":{"mode":"packet-up","path":"/p","host":"cdn.example","headers":{"X-Edge-Key":"flat","X-Flat":"1"},"extra":{"headers":{"Accept-Language":"en-US","X-Edge-Key":"k1"}}}}}]}]

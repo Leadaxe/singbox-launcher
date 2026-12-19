@@ -1,0 +1,31 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "security": "auto",
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "example-1.com"
+        },
+        "transport": {
+          "headers": {
+            "Accept-Language": "en-US",
+            "X-Edge-Key": "k1"
+          },
+          "host": "cdn.example",
+          "mode": "packet-up",
+          "path": "/p",
+          "type": "xhttp"
+        },
+        "type": "vmess",
+        "uuid": "11111111-1111-1111-1111-111111111111"
+      },
+      "kind": "outbound",
+      "label": "vmess-xhttp-headers",
+      "scheme": "vmess"
+    }
+  ],
+  "v": 1
+}

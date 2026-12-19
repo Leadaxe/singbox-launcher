@@ -1,0 +1,3 @@
+# Заголовки XHTTP в xhttpSettings.extra.headers едут картой в transport.headers
+# (issue Leadaxe/LxBox#251: блок терялся целиком).
+[{"remarks":"hdr extra","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"a.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none"}]}]},"streamSettings":{"network":"xhttp","security":"none","xhttpSettings":{"mode":"packet-up","path":"/p","host":"cdn.example","extra":{"headers":{"Accept-Language":"en-US","X-Edge-Key":"k1"}}}}}]}]

@@ -23,6 +23,7 @@ package linkmap
 // go1.20-совместимо: без slices/maps/min/max.
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -76,6 +77,10 @@ type emitState struct {
 	// все её пути принадлежат другим записям напрямую — на чтении побеждает
 	// хозяин пути, и обратный ход обязан повторить тот же выбор.
 	consumed map[string]bool
+
+	// overlays — члены наложенных слоёв (`emit_as: "overlay"`), имя слоя →
+	// объект.
+	overlays map[string]map[string]interface{}
 
 	// userinfo — собранный userinfo (уже в выходной форме).
 	userinfo string
@@ -433,6 +438,80 @@ func (st *emitState) collect() {
 	for _, e := range entries {
 		st.emitEntry(e)
 	}
+	st.flushOverlays()
+}
+
+// emitOverlayMember кладёт значение тела членом наложенного слоя: запись с
+// `emit_as: "overlay"` читается из слоя, и в ссылку уезжает тем же местом
+// (`extra={"headers":{…}}`) — так её понимают и чужие клиенты. Имя слоя и
+// имя члена даёт первый источник записи.
+func (st *emitState) emitOverlayMember(p *registry.Param) {
+	srcs := p.Source.ForForm(st.spec.Form)
+	if len(srcs) == 0 {
+		srcs = p.Source.All()
+	}
+	if len(srcs) == 0 {
+		return
+	}
+	idx := strings.Index(srcs[0], ".")
+	if idx <= 0 {
+		return
+	}
+	// Путь тела у соседних блоков общий (`transport.headers` есть и у ws), а
+	// слой принадлежит одному из них: чужую карту в него класть нельзя.
+	for path, want := range p.When {
+		s, isText := want.(string)
+		if got, ok := getPath(st.in.Body, path); isText && ok && toString(got) != s {
+			return
+		}
+	}
+	v, ok := getPath(st.in.Body, st.emitPath(p))
+	if !ok || v == nil {
+		return
+	}
+	if m, isMap := v.(map[string]interface{}); isMap {
+		v = withoutKeys(m, p.OmitKeys)
+	}
+	if isEmptyValue(v) {
+		return
+	}
+	if st.overlays == nil {
+		st.overlays = map[string]map[string]interface{}{}
+	}
+	layer := srcs[0][:idx]
+	if st.overlays[layer] == nil {
+		st.overlays[layer] = map[string]interface{}{}
+	}
+	st.overlays[layer][srcs[0][idx+1:]] = v
+}
+
+// flushOverlays пишет собранные слои параметрами: имя параметра — источник
+// слоя у секции. Слой, которого секция не объявила, не пишется: прочесть его
+// она тоже не сможет.
+func (st *emitState) flushOverlays() {
+	for i := range st.plan.Mapper.Overlays {
+		spec := &st.plan.Mapper.Overlays[i]
+		obj := st.overlays[spec.Name]
+		if len(obj) == 0 {
+			continue
+		}
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(obj); err != nil {
+			continue
+		}
+		for _, src := range spec.Source.All() {
+			name, ok := paramTail(src, prefixQuery)
+			if !ok {
+				name, ok = paramTail(src, prefixJSON)
+			}
+			if ok {
+				st.put(name, strings.TrimSpace(buf.String()))
+				break
+			}
+		}
+	}
 }
 
 // orderedEntries — записи плана в порядке исполнения разбора.
@@ -464,6 +543,10 @@ func (st *emitState) emitEntry(e *Entry) {
 	// implicit — значение подставлено конвенцией, а не источником: в ссылку
 	// не пишется, хотя в теле присутствует.
 	if p.Implicit {
+		return
+	}
+	if p.EmitAs == emitAsOverlay {
+		st.emitOverlayMember(p)
 		return
 	}
 	// userinfo собирается отдельно: его источник — не query.
@@ -1002,6 +1085,8 @@ const (
 	emitAsBool01 = "bool01"
 	emitAsJSON   = "json"
 	emitAsRaw    = "raw"
+	// emitAsOverlay — значение пишется членом наложенного слоя.
+	emitAsOverlay = "overlay"
 )
 
 func listSep(p *registry.Param) string {

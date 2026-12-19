@@ -811,7 +811,8 @@
           "alpn": "$param.alpn",
           "fp": "$param.fp",
           "insecure": "$param.insecure",
-          "mode": "$param.mode"
+          "mode": "$param.mode",
+          "extra": "$param.extra"
         },
         "json_always": {
           "v": "2",

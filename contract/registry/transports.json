@@ -1371,11 +1371,30 @@
           "impl": "Путь берётся ДОСЛОВНО, вместе с хвостом '?…' (контракт 1.1.115, issue Leadaxe/sing-box-lx#36). Норма Xray (transport/internet/splithttp/config.go: GetNormalizedPath/GetNormalizedQuery): всё после первого '?' в path — query запроса, клиент шлёт его как есть; на этом держатся релеи Cloudflare Worker (edgetunnel берёт proxyip из query). Ядро sing-box-lx делает так же с SPEC 119. Прежний extract срезал хвост по образцу ws '?ed=N' с пометкой «иначе 404» (SPEC 002 §4.1) — у xhttp нет early data, а 404 давало ядро до SPEC 119: оно клеило хвост в путь ('/%3Fproxyip=…/'). На таком ядре узел с хвостом по-прежнему получает 404 — разбор старое ядро не обходит. Записи ws и httpupgrade хвост срезают как прежде. mode:path — оба прохода path-семантика, '+' литерален. Обратный ход пишет '?' внутри значения параметра закодированным (%3F), и хвост не смешивается с query самой ссылки."
         },
         "host": {
-          "source": "query.host",
+          "source": [
+            "query.host",
+            "extra.headers.Host",
+            "extra.headers.host"
+          ],
           "maps_to": "transport.host",
           "when": {
             "transport.type": "xhttp"
-          }
+          },
+          "impl": "Запасной источник — Host внутри extra.headers (контракт 1.1.228): зеркало записи host блока xray/xhttp, норма там."
+        },
+        "headers": {
+          "source": "extra.headers",
+          "maps_to": "transport.headers",
+          "type": "object",
+          "sort_keys": true,
+          "omit_keys": [
+            "host"
+          ],
+          "emit_as": "overlay",
+          "when": {
+            "transport.type": "xhttp"
+          },
+          "impl": "Контракт 1.1.228 (issue Leadaxe/LxBox#251). Зеркало записи headers блока xray/xhttp. Плоского написания у ссылки нет: ссылочная форма XHTTP у Xray — extra с JSON внутри. Обратный ход тем же местом, extra={\"headers\":{…}}: плоский параметр чужой клиент не прочёл бы."
         },
         "xPaddingBytes": {
           "source": [
@@ -2074,15 +2093,39 @@
         "host": {
           "source": [
             "json.streamSettings.xhttpSettings.host",
-            "json.streamSettings.xhttpSettings.host",
             "json.streamSettings.splithttpSettings.host",
-            "json.streamSettings.splithttpSettings.host"
+            "json.streamSettings.xhttpSettings.extra.headers.Host",
+            "json.streamSettings.splithttpSettings.extra.headers.Host",
+            "json.streamSettings.xhttpSettings.extra.headers.host",
+            "json.streamSettings.splithttpSettings.extra.headers.host",
+            "json.streamSettings.xhttpSettings.headers.Host",
+            "json.streamSettings.splithttpSettings.headers.Host",
+            "json.streamSettings.xhttpSettings.headers.host",
+            "json.streamSettings.splithttpSettings.headers.host"
           ],
           "maps_to": "transport.host",
           "when": {
             "transport.type": "xhttp"
           },
-          "impl": "Базовая тройка: читается ТОЛЬКО плоский слой, одноимённый ключ из extra игнорируется целиком — см. $note_extra."
+          "impl": "Базовая тройка: поле host читается ТОЛЬКО из плоского слоя, extra.host игнорируется целиком — см. $note_extra. Запасной источник — ключ Host внутри headers (контракт 1.1.228). Xray до v24.9.30 включительно брал его сам при пустом host (SplitHTTPConfig.Build: «Host field > headers field > address»), новее отвергает такой конфиг («headers can't contain host»). Узел мы не отвергаем и читаем по прежней норме."
+        },
+        "headers": {
+          "source": [
+            "json.streamSettings.xhttpSettings.extra.headers",
+            "json.streamSettings.splithttpSettings.extra.headers",
+            "json.streamSettings.xhttpSettings.headers",
+            "json.streamSettings.splithttpSettings.headers"
+          ],
+          "maps_to": "transport.headers",
+          "type": "object",
+          "sort_keys": true,
+          "omit_keys": [
+            "host"
+          ],
+          "when": {
+            "transport.type": "xhttp"
+          },
+          "impl": "Контракт 1.1.228 (issue Leadaxe/LxBox#251): блок не читался, заголовки терялись. option/v2ray_xhttp.go V2RayXHTTPOptions.Headers (badoption.HTTPHeader). Порядок источников как у соседей: extra впереди плоского; побеждает первая непустая карта ЦЕЛИКОМ, слияния нет. Xray при наличии extra внешние headers не читает вовсе; у нас пустой слой уступает плоскому — общая норма блока. Host в карту не едет: ядро берёт его из transport.host, а ключ из карты на HTTP/1.1 при написании строчными ушёл бы второй строкой Host."
         },
         "$extra_base_triple": {
           "source": [
