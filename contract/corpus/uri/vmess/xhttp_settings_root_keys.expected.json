@@ -1,0 +1,59 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "security": "auto",
+        "server": "a.example",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "a.example"
+        },
+        "transport": {
+          "headers": {
+            "X-Edge-Key": "k1"
+          },
+          "host": "cdn.example",
+          "mode": "packet-up",
+          "no_grpc_header": true,
+          "no_sse_header": true,
+          "path": "/p",
+          "sc_max_buffered_posts": 20,
+          "sc_max_each_post_bytes": "500000",
+          "sc_min_posts_interval_ms": "40-50",
+          "sc_stream_up_server_secs": "20-80",
+          "seq_key": "n",
+          "seq_placement": "query",
+          "session_key": "sid",
+          "session_length": "10-20",
+          "session_placement": "cookie",
+          "session_table": "base36",
+          "type": "xhttp",
+          "uplink_chunk_size": "3000",
+          "uplink_data_key": "X-D",
+          "uplink_data_placement": "header",
+          "uplink_http_method": "PUT",
+          "x_padding_bytes": "100-500",
+          "x_padding_header": "X-Pad",
+          "x_padding_key": "pad",
+          "x_padding_method": "tokenish",
+          "x_padding_obfs_mode": true,
+          "x_padding_placement": "cookie",
+          "xmux": {
+            "c_max_reuse_times": "64-128",
+            "h_keep_alive_period": 30,
+            "h_max_request_times": "600-900",
+            "h_max_reusable_secs": "1800-3000",
+            "max_concurrency": "8-16"
+          }
+        },
+        "type": "vmess",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "n",
+      "scheme": "vmess"
+    }
+  ],
+  "v": 1
+}
