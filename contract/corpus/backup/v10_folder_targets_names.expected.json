@@ -60,8 +60,11 @@
     },
     {
       "name": "Name taken here",
-      "enabled": false,
-      "outbound": "[N] NL"
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Taken",
+        "tag": "NL-2"
+      }
     },
     {
       "name": "Subscription node",
@@ -151,6 +154,48 @@
     "backup_unknown_outbound": [
       "ambiguous",
       "not_found"
+    ]
+  },
+  "folders": {
+    "Dup": [
+      "DE",
+      "DE-2"
+    ],
+    "Two A": [
+      "SE"
+    ],
+    "Two B": [
+      "SE-2"
+    ],
+    "Orig": [
+      "PL"
+    ],
+    "Orig copy": [
+      "PL-2"
+    ],
+    "Root namesake": [
+      "US-2"
+    ],
+    "Taken": [
+      "NL-2"
+    ],
+    "Work": [
+      "DE"
+    ],
+    "Post": [
+      "NL"
+    ],
+    "Both": [
+      "FI"
+    ],
+    "Off": [
+      "CZ"
+    ],
+    "Off A": [
+      "DK"
+    ],
+    "Off B": [
+      "DK-2"
     ]
   }
 }
