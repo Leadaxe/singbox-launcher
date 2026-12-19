@@ -157,9 +157,10 @@ func TestPastedDetourTargetKeepsTailscaleState(t *testing.T) {
 		t.Fatalf("add to folder: %v", err)
 	}
 	f := &st.Sources[len(st.Sources)-1]
+	// Имя прокси занято корневым: одно имя на все свои серверы (NODE_LINK.md §3).
 	var fProxy *state.Node
 	for i := range f.Nodes {
-		if f.Nodes[i].Tag == "State-Proxy-Probe" {
+		if f.Nodes[i].Tag == "State-Proxy-Probe-2" {
 			fProxy = &f.Nodes[i]
 		}
 	}

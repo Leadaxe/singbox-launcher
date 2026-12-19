@@ -75,18 +75,12 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 	// даёт второй `US-1` с другим телом, и две строки в пикере становятся
 	// неразличимы.
 	//
-	// Реестр — общий (rootTagSet → ModelTagOwners): считать своё сокращённое
+	// Реестр — общий (NamesForServer, с серверами папок): считать своё сокращённое
 	// множество здесь значило бы разъехаться с гардом сборки. Теги, выданные
 	// в ЭТОМ же вызове, тоже занимают место — иначе одна вставка из десяти
 	// одинаковых имён дала бы десять `US-1`.
-	rootTaken := rootTagSet(model)
-	claimRootTag := func(tag string) string {
-		tag = uniqueTagIn(rootTaken, tag)
-		if tag != "" {
-			rootTaken[tag] = true
-		}
-		return tag
-	}
+	names := NamesForServer(model, -1, -1)
+	claimRootTag := names.Free
 
 	for _, subURL := range subs {
 		if _, ok := existingURLs[subURL]; ok {
@@ -184,7 +178,7 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 			r := *c.Replace
 			r.Tag = claimRootTag(strings.TrimSpace(r.Tag))
 			if r.Mode == corestate.FolderReplaceBoth {
-				rootTaken[r.Tag+"-auto"] = true
+				names.Free(r.Tag + "-auto")
 			}
 			c.Replace = &r
 		}

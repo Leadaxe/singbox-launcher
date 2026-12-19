@@ -184,6 +184,12 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 	// тегов, по тегам, под которыми они легли (SPEC 206).
 	var placed []placedServer
 	folderID := ""
+	// Имя сервера одно на всех своих, в папках и выключенных тоже
+	// (NODE_LINK.md §3): сверяется финальный тег.
+	names := KnownRuleTargets(st, td)
+	for _, o := range state.OwnServers(st.Sources) {
+		names[o.Tag] = true
+	}
 	if folderIdx >= 0 {
 		folder := &st.Sources[folderIdx]
 		folderID = folder.ID
@@ -194,13 +200,11 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		for _, p := range parsed {
 			n := p.node
 			config.SeedTailscaleStateDir(&n)
-			n.Tag = state.UniqueTag(taken, n.Tag)
-			taken[n.Tag] = true
+			n.Tag = freeServerTag(names, taken, folder.TagPolicy, n.Tag)
 			folder.Nodes = append(folder.Nodes, n)
 			placed = append(placed, placedServer{p: p, at: len(folder.Nodes) - 1})
 		}
 	} else {
-		taken := KnownRuleTargets(st, td)
 		existing := map[string]bool{}
 		for i := range st.Sources {
 			src := &st.Sources[i]
@@ -218,8 +222,7 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 				existing[n.Origin.Raw] = true
 			}
 			config.SeedTailscaleStateDir(&n)
-			n.Tag = state.UniqueTag(taken, n.Tag)
-			taken[n.Tag] = true
+			n.Tag = freeServerTag(names, nil, nil, n.Tag)
 			st.Sources = append(st.Sources, state.Source{Node: n, ID: state.MakeULID()})
 			placed = append(placed, placedServer{p: p, at: len(st.Sources) - 1})
 		}
@@ -242,6 +245,26 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		res.Added = append(res.Added, addedView(*n, folderID))
 	}
 	return res, nil
+}
+
+// freeServerTag — raw или первое свободное «raw-2»…: свободен и финальный тег
+// среди names, и сырой среди узлов папки inFolder. Имя сразу занимается.
+func freeServerTag(names, inFolder map[string]bool, policy *state.TagPolicy, raw string) string {
+	tag := raw
+	for k := 2; tag != ""; k++ {
+		final, _ := state.NodeLinkFinalTag(policy, tag)
+		if !inFolder[tag] && !names[final] {
+			if inFolder != nil {
+				inFolder[tag] = true
+			}
+			if final != "" {
+				names[final] = true
+			}
+			break
+		}
+		tag = fmt.Sprintf("%s-%d", raw, k)
+	}
+	return tag
 }
 
 // placedServer — узел ввода и его индекс там, куда он лёг.

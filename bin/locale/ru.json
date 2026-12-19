@@ -3569,6 +3569,24 @@
   "Create a folder first: Sources → ⋮ → Add folder.": {
     "value": "Сначала создайте папку: «Источники» → ⋮ → «Добавить папку»."
   },
+  "“%s” is already in the folder “%s”.": {
+    "value": "«%s» уже есть в папке «%s»."
+  },
+  "“%s” is already the name of a server outside folders.": {
+    "value": "«%s» уже есть среди серверов вне папок."
+  },
+  "“%s” is already the name of a Direction, chain or group.": {
+    "value": "«%s» — уже имя Направления, цепочки или группы."
+  },
+  "Every server needs its own name.": {
+    "value": "У каждого сервера должно быть своё имя."
+  },
+  "New name:": {
+    "value": "Новое имя:"
+  },
+  "Name already taken": {
+    "value": "Имя уже занято"
+  },
   "Tag %q is already taken in this container.": {
     "value": "Тег %q в этом контейнере уже занят."
   },

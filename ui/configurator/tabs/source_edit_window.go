@@ -2874,6 +2874,18 @@ func showSourceEditWindowAt(
 			dialog.ShowError(errors.New(refusal), win)
 			return
 		}
+		// Имя сервера одно на всех своих (NODE_LINK.md §3): занятое меняется
+		// в окне, и Save повторяется уже с новым.
+		if names := serverNamesForSave(presenter.Model(), editingNode, nodeLink, sourceIndex, &scratch); names != nil {
+			raw := strings.TrimSpace(scratch.NodeTagOrLabel())
+			if holder, taken := names.Holder(raw); taken {
+				showNameTakenDialog(win, names, raw, holder, func(name string) {
+					scratch.Tag = name
+					doSave()
+				})
+				return
+			}
+		}
 		var (
 			affected     []string
 			repointed    bool
@@ -3076,6 +3088,27 @@ func showContainerRefsClearedDialog(parent fyne.Window, name string, groups []st
 	content := container.NewVScroll(body)
 	content.SetMinSize(fyne.NewSize(460, 120))
 	dialog.ShowCustom(locale.T("Links to the deleted source"), locale.T("OK"), content, parent)
+}
+
+// serverNamesForSave — имена, с которыми сверяется сохраняемый сервер; nil —
+// сверять нечего: не сервер или узел подписки.
+func serverNamesForSave(m *wizardmodels.WizardModel, editingNode bool, link wizardmodels.NodeLink, sourceIndex int, scratch *wizardmodels.Source) *wizardbusiness.ServerNames {
+	if m == nil || scratch.Kind != wizardmodels.SourceKindServer {
+		return nil
+	}
+	if !editingNode {
+		return wizardbusiness.NamesForServer(m, sourceIndex, -1)
+	}
+	idx := wizardbusiness.SourceIndexByLink(m, link)
+	if idx < 0 || idx >= len(m.Sources) || m.Sources[idx].Kind != corestate.SourceKindFolder {
+		return nil
+	}
+	for j := range m.Sources[idx].Nodes {
+		if m.Sources[idx].Nodes[j].Tag == link.Tag {
+			return wizardbusiness.NamesForServer(m, idx, j)
+		}
+	}
+	return nil
 }
 
 // nodeTagTakenInContainer — занят ли сырой тег другим узлом того же
