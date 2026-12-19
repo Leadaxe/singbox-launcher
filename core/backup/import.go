@@ -1228,12 +1228,13 @@ func checkImportedDNSTargets(servers []state.DNSServer, touched []int, fromFile 
 		}
 	}
 	var warns []Warning
-	fail := func(srv *state.DNSServer, target string) {
+	fail := func(srv *state.DNSServer, target string, why targetResult) {
 		srv.Enabled = false
 		warns = append(warns, Warning{
 			Code:   WarnBackupUnknownOutbound,
 			Detail: srv.Tag + " → " + target,
 			Kind:   warnKindDNSServer,
+			Reason: why.reason(),
 		})
 	}
 	for _, i := range touched {
@@ -1259,14 +1260,14 @@ func checkImportedDNSTargets(servers []state.DNSServer, touched []int, fromFile 
 				}
 				if strings.TrimSpace(fileVars[srv.Tag][name]) != v {
 					if !targets.isKnown(v) {
-						fail(srv, v)
+						fail(srv, v, targetUnknown)
 					}
 					continue
 				}
 				if now, found := targets.resolve(v); found == targetFound {
 					srv.Vars[name] = now
 				} else {
-					fail(srv, v)
+					fail(srv, v, found)
 				}
 			}
 		case state.DNSServerKindUser:
@@ -1277,7 +1278,7 @@ func checkImportedDNSTargets(servers []state.DNSServer, touched []int, fromFile 
 			if now, found := targets.resolve(det); found == targetFound {
 				srv.Body["detour"] = now
 			} else {
-				fail(srv, det)
+				fail(srv, det, found)
 			}
 		}
 	}
@@ -1319,6 +1320,13 @@ const (
 // VarSkippedNotPortable — причина backup_var_skipped у корневой переменной вне
 // списка переносимых (registry/vars.json, portable=true).
 const VarSkippedNotPortable = "not_portable"
+
+// Причины backup_unknown_outbound (контракт 1.1.232): цели здесь нет либо
+// неясно, какой из серверов с этим именем выбран.
+const (
+	TargetReasonNotFound  = "not_found"
+	TargetReasonAmbiguous = "ambiguous"
+)
 
 // importWarp восстанавливает WG/MASQUE-регистрации из warp[].
 //

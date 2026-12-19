@@ -446,6 +446,8 @@ type landings struct {
 	// здешнее имя такому члену дало слияние, и ссылка по этому имени называла
 	// кого-то другого.
 	renamed map[state.NodeLink]bool
+	// renamedRoots — то же для корневых узлов: имена, которые дало слияние.
+	renamedRoots map[string]bool
 	// folderServers — серверы папок файла 1.0 в его порядке: имена, под
 	// которыми их могла назвать цель правила, и адрес здесь (BACKUP.md §3).
 	folderServers []landedFolderServer
@@ -465,6 +467,8 @@ func newLandings() landings {
 		fileFinals: map[string][]state.NodeLink{},
 		legacyTags: map[string][]state.NodeLink{},
 		renamed:    map[state.NodeLink]bool{},
+
+		renamedRoots: map[string]bool{},
 	}
 }
 
@@ -823,6 +827,9 @@ func mergeServerItem(s *state.State, item decodedSource, rootBodies map[string]i
 		at := len(s.Sources) - 1
 		if key != "" {
 			rootBodies[key] = at
+		}
+		if here := s.Sources[at].NodeTagOrLabel(); here != fileTag {
+			info.landed.renamedRoots[here] = true
 		}
 		info.linked = append(info.linked, linkedNode{at: nodeAddr{src: at, node: -1}})
 		info.landedRoot(fileTag, fileID, s.Sources[at].NodeTagOrLabel(), item.FullSettings)

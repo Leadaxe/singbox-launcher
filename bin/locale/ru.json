@@ -3014,6 +3014,12 @@
   "%s — this backup format cannot carry it, the record did not make it into the file": {
     "value": "%s — формат копии этого не переносит, запись в файл не попала"
   },
+  "%s — it is unclear which of the servers with this name is meant, the rule is imported turned off": {
+    "value": "%s — неясно, какой из серверов с этим именем выбран, правило импортировано выключенным"
+  },
+  "%s — it is unclear which of the servers with this name is meant, the DNS server is imported turned off": {
+    "value": "%s — неясно, какой из серверов с этим именем выбран, DNS-сервер импортирован выключенным"
+  },
   "%s — target does not exist here, the rule is imported turned off": {
     "value": "%s — такой цели здесь нет, правило импортировано выключенным"
   },

@@ -1,5 +1,5 @@
-// File folder_targets.go — сервер папки как цель правила и detour DNS-сервера
-// на импорте (BACKUP.md §3, SPEC 205 §13).
+// File folder_targets.go — какой сервер назван целью правила и detour
+// DNS-сервера файла (BACKUP.md §3, SPEC 205 §13).
 package backup
 
 import (
@@ -45,11 +45,22 @@ const (
 	targetAmbiguous              // сервер папки файла, но неясно какой
 )
 
+// reason — Warning.Reason кода backup_unknown_outbound.
+func (r targetResult) reason() string {
+	if r == targetAmbiguous {
+		return TargetReasonAmbiguous
+	}
+	return TargetReasonNotFound
+}
+
 // importTargets ищет цель файла: корневые имена файла, серверы его папок,
-// имена приёмника — в этом порядке (BACKUP.md §3). Имена приёмника последние:
+// имена приёмника — в этом порядке (BACKUP.md §3). Найденный в файле сервер
+// называется здешним именем. Имена приёмника последние:
 // иначе правило молча ушло бы на здешний сервер, случайно названный так же.
 type importTargets struct {
 	fileRoot map[string]bool
+	// rootServer — корневой сервер файла: его тег там → тег здесь.
+	rootServer map[string]string
 	// folder — имя сервера папки в файле → финальный тег здесь; "" — неясно,
 	// какой это сервер.
 	folder map[string]string
@@ -57,7 +68,7 @@ type importTargets struct {
 }
 
 func newImportTargets(opts ImportOptions, s *state.State, dec *decodedFile, merged *mergedInfo, root []string) *importTargets {
-	t := &importTargets{folder: map[string]string{}}
+	t := &importTargets{folder: map[string]string{}, rootServer: map[string]string{}}
 
 	// Корневые имена файла — по самому файлу, без имён приёмника.
 	var fileSources state.State
@@ -67,21 +78,31 @@ func newImportTargets(opts ImportOptions, s *state.State, dec *decodedFile, merg
 	t.fileRoot = importRootNames(opts, dec, &fileSources)
 	for _, item := range dec.Sources {
 		if item.Folder == "" && (item.Kind == decodedServer || item.Kind == decodedChain) {
-			if tag := strings.TrimSpace(item.Src.NodeTagOrLabel()); tag != "" {
-				t.fileRoot[tag] = true
+			tag := strings.TrimSpace(item.Src.NodeTagOrLabel())
+			if tag == "" || t.fileRoot[tag] {
+				continue // имя объявлено Направлением, свёрткой или узлом выше
+			}
+			t.fileRoot[tag] = true
+			if here := merged.landed.roots[item.Src.NodeTagOrLabel()]; here != "" {
+				t.rootServer[tag] = here
 			}
 		}
 	}
 
 	own := state.OwnServers(s.Sources)
 	at := map[state.NodeLink]int{}
-	all := append([]string(nil), root...)
+	var all []string
+	for _, name := range root {
+		// Имя, которое узлу файла дало слияние, файлу не принадлежит.
+		if !merged.landed.renamedRoots[name] {
+			all = append(all, name)
+		}
+	}
 	for i, o := range own {
 		if !o.InFolder() {
 			continue
 		}
 		at[o.Link] = i
-		// Имя, которое члену файла дало слияние, файлу не принадлежит.
 		if !merged.landed.renamed[o.Link] {
 			all = append(all, o.Tag)
 		}
@@ -117,8 +138,9 @@ func newImportTargets(opts ImportOptions, s *state.State, dec *decodedFile, merg
 }
 
 // onlyFileServer — единственный сервер под именем файла. Выключенные рядом с
-// включённым не считаются, как и у тёзок (NODE_LINK.md §9.2): так в файле
-// стоит копия папки.
+// единственным включённым не считаются, как и у тёзок (NODE_LINK.md §9.2):
+// так в файле стоит копия папки. Один выключенный — он и есть; несколько, и
+// все выключены, — неясно какой.
 func onlyFileServer(hits []landedFolderServer) (landedFolderServer, bool) {
 	if len(hits) == 1 {
 		return hits[0], true
@@ -137,6 +159,9 @@ func onlyFileServer(hits []landedFolderServer) (landedFolderServer, bool) {
 
 // resolve — имя цели файла здесь.
 func (t *importTargets) resolve(name string) (string, targetResult) {
+	if here := t.rootServer[strings.TrimSpace(name)]; here != "" && !reservedTargetLiteral(name) {
+		return here, targetFound
+	}
 	key := textnorm.NormalizeProxyDisplay(strings.TrimSpace(name))
 	if !t.fileRoot[strings.TrimSpace(name)] && !reservedTargetLiteral(name) {
 		if here, ok := t.folder[key]; ok {

@@ -371,14 +371,14 @@ func decode10Rule(r state.Rule, presets tagSet) (state.Rule, []Warning) {
 // маршрут по умолчанию расходились. Пустой список — «проверять нечем», цели
 // не режутся. Предупреждения — в порядке правил.
 //
-// Цель на сервер папки файла становится его здешним именем (importTargets).
+// Цель на сервер файла становится его здешним именем (importTargets).
 // У частей правила и у переменных пресета проверяется только она: неизвестную
 // цель там разбирает сборка.
 func checkImportedRuleTargets(rules []state.Rule, decls *state.RecordVarDecls, targets *importTargets) []Warning {
 	var warns []Warning
 	for i := range rules {
 		r := &rules[i]
-		bad := ""
+		bad, why := "", targetFound
 		names := []string{"outbound"}
 		if r.Kind == state.RuleKindPreset {
 			names = presetOutboundVars(decls, r.Ref)
@@ -392,26 +392,26 @@ func checkImportedRuleTargets(rules []state.Rule, decls *state.RecordVarDecls, t
 			case found == targetFound && now != v:
 				r.Vars[name] = now
 			case found == targetAmbiguous && bad == "":
-				bad = v
+				bad, why = v, found
 			}
 		}
 		if r.Kind == state.RuleKindInline || r.Kind == state.RuleKindSrs {
 			if target := ruleTarget10(*r); target != "" {
 				if _, found := targets.resolve(target); found != targetFound {
-					bad = target
+					bad, why = target, found
 				}
 			}
 			body, ambiguous := retargetRuleBody(r.Body, targets)
 			r.Body = body
-			if bad == "" {
-				bad = ambiguous
+			if bad == "" && ambiguous != "" {
+				bad, why = ambiguous, targetAmbiguous
 			}
 		}
 		if bad == "" {
 			continue
 		}
 		r.Enabled = false
-		warns = append(warns, Warning{Code: WarnBackupUnknownOutbound, Detail: rule10Label(*r) + " → " + bad})
+		warns = append(warns, Warning{Code: WarnBackupUnknownOutbound, Detail: rule10Label(*r) + " → " + bad, Reason: why.reason()})
 	}
 	return warns
 }
