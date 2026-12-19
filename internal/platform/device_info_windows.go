@@ -71,7 +71,7 @@ func registryOSVersion() string {
 	if err != nil {
 		return ""
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	build, _, err := k.GetStringValue("CurrentBuildNumber")
 	if err != nil || strings.TrimSpace(build) == "" {
 		return ""
@@ -96,7 +96,7 @@ func registryString(path, name string) string {
 	if err != nil {
 		return ""
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	v, _, err := k.GetStringValue(name)
 	if err != nil {
 		return ""
