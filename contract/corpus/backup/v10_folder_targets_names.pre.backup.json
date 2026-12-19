@@ -36,6 +36,17 @@
         "server_port": 443,
         "password": "local-nl"
       }
+    },
+    {
+      "kind": "server",
+      "tag": "AT",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-4.com",
+        "server_port": 443,
+        "password": "local-at"
+      }
     }
   ]
 }

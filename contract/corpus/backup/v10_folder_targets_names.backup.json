@@ -237,6 +237,83 @@
       ]
     },
     {
+      "kind": "server",
+      "tag": "AT",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-22.com",
+        "server_port": 443,
+        "password": "p22"
+      }
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTOFF00000000000000000",
+      "name": "Off",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[O] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "CZ",
+          "enabled": false,
+          "body": {
+            "type": "trojan",
+            "server": "example-23.com",
+            "server_port": 443,
+            "password": "p23"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTOFFA0000000000000000",
+      "name": "Off A",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[Q] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DK",
+          "enabled": false,
+          "body": {
+            "type": "trojan",
+            "server": "example-24.com",
+            "server_port": 443,
+            "password": "p24"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTOFFB0000000000000000",
+      "name": "Off B",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[Q] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DK",
+          "enabled": false,
+          "body": {
+            "type": "trojan",
+            "server": "example-25.com",
+            "server_port": 443,
+            "password": "p25"
+          }
+        }
+      ]
+    },
+    {
       "kind": "subscription",
       "id": "01SUBTARGETS00000000000000",
       "name": "Provider JP",
@@ -367,6 +444,54 @@
         ],
         "outbound": "[S] JP"
       }
+    },
+    {
+      "kind": "inline",
+      "name": "Root renamed by the merge",
+      "enabled": true,
+      "num": 1010,
+      "body": {
+        "domain_suffix": [
+          ".r10.example-1.com"
+        ],
+        "outbound": "AT"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Name given by the merge",
+      "enabled": true,
+      "num": 1011,
+      "body": {
+        "domain_suffix": [
+          ".r11.example-1.com"
+        ],
+        "outbound": "AT-2"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "One disabled server",
+      "enabled": true,
+      "num": 1012,
+      "body": {
+        "domain_suffix": [
+          ".r12.example-1.com"
+        ],
+        "outbound": "[O] CZ"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Two disabled servers",
+      "enabled": true,
+      "num": 1013,
+      "body": {
+        "domain_suffix": [
+          ".r13.example-1.com"
+        ],
+        "outbound": "[Q] DK"
+      }
     }
   ],
   "dns": {
@@ -409,6 +534,16 @@
           "type": "udp",
           "server": "1.1.1.1",
           "detour": "[S] JP"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-root",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "AT"
         }
       }
     ]

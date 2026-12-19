@@ -67,6 +67,29 @@
       "name": "Subscription node",
       "enabled": false,
       "outbound": "[S] JP"
+    },
+    {
+      "name": "Root renamed by the merge",
+      "enabled": true,
+      "outbound": "AT-2"
+    },
+    {
+      "name": "Name given by the merge",
+      "enabled": false,
+      "outbound": "AT-2"
+    },
+    {
+      "name": "One disabled server",
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Off",
+        "tag": "CZ"
+      }
+    },
+    {
+      "name": "Two disabled servers",
+      "enabled": false,
+      "outbound": "[Q] DK"
     }
   ],
   "warnings": [
@@ -111,7 +134,23 @@
           "server": "1.1.1.1",
           "detour": "[S] JP"
         }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-root",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "AT-2"
+        }
       }
+    ]
+  },
+  "warning_reasons": {
+    "backup_unknown_outbound": [
+      "ambiguous",
+      "not_found"
     ]
   }
 }
