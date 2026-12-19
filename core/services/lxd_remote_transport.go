@@ -816,21 +816,24 @@ func IsRemoteGroupUnknown(err error) bool { return errors.Is(err, errRemoteGroup
 //
 // Стрим живёт до вызова cancel (закрытия окна), поэтому контекст собственный,
 // не связанный с дедлайном одиночного RPC.
-func (t *LxdRemoteTransport) SubscribeConnections() (snapshot func(context.Context) (map[string]traffic.ClashConn, bool), cancel func(), err error) {
+//
+// Трекер отдаёт снимок соединений (Snapshot) и отказы правил (Rejected).
+func (t *LxdRemoteTransport) SubscribeConnections() (tracker *traffic.ConnTracker, cancel func(), err error) {
 	conn, err := t.streamConn()
 	if err != nil {
 		return nil, nil, err
 	}
 
 	ctx, cancelCtx := context.WithCancel(context.Background())
-	tracker := traffic.NewConnTracker()
+	tracker = traffic.NewConnTracker()
 	runResilientStream(ctx, "conns", func() error {
 		stream, serr := daemonpb.NewStartedServiceClient(conn).SubscribeConnections(ctx,
 			&daemonpb.SubscribeConnectionsRequest{
 				// Интервал в НАНОСЕКУНДАХ (демон клампит снизу 200 мс). Прислать
 				// сюда «1000», подумав про миллисекунды, — значит попросить тикер
 				// раз в микросекунду и сжечь CPU на той стороне; так уже было.
-				Interval: int64(time.Second),
+				Interval:       int64(time.Second),
+				IncludeRefused: true, // отказы правил reject, SPEC 216
 			})
 		if serr != nil {
 			return serr
@@ -840,21 +843,13 @@ func (t *LxdRemoteTransport) SubscribeConnections() (snapshot func(context.Conte
 			if recvErr != nil {
 				return recvErr
 			}
-			// Reset = ядро перезапустилось (apply, Start/Stop): прежние
-			// соединения мертвы, и держать их в снимке значило бы показывать
-			// давно закрытые как живые.
-			if events.GetReset_() {
-				tracker.Reset()
-			}
-			for _, ev := range events.GetEvents() {
-				tracker.ApplyEvent(ev)
-			}
+			tracker.ApplyBatch(events)
 		}
 		// Обрыв стрима: соединения, которые мы помним, больше не
 		// подтверждены — Reset делает runResilientStream через onDrop.
 	}, tracker.Reset)
 
-	return tracker.Snapshot, cancelCtx, nil
+	return tracker, cancelCtx, nil
 }
 
 // SubscribeDNSQueries открывает стрим DNS-запросов машины.

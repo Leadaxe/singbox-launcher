@@ -1436,6 +1436,13 @@ replaced by a per-client one. Host telemetry (CPU / memory / storage / network o
 the machine itself) is a separate window over admin REST — the profiler describes
 the *core*, telemetry describes the *machine*.
 
+Refusals of `reject` rules ([SPEC 216](../SPECS/216-F-N-REJECTED_IN_PROFILER/SPEC.md)) arrive in the same
+`SubscribeConnections` stream, for this computer's daemon and for a machine alike.
+They are state, not events: `ConnTracker.ApplyBatch` keeps them in a separate set
+(`internal/traffic/rejected.go`), never among the connections, and the window polls
+the set's version once a second. They do not go through the profiler's ring and
+subscriber channels, which drop on overflow.
+
 ### 11.6 Privileged classic start on macOS ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
 
 The classic engine starts a TUN config as root through

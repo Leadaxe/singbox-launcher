@@ -17,6 +17,7 @@
 - **Traffic Processing can be moved.** Its settings have a new switch for advanced users, **Allow moving this rule**, off by default. With it on, the rule is dragged in the list like any other. Rules above it do not see the site name, so rules by domain may stop working there. Turn the switch off and the rule returns to the top.
 
 ### Technical / Internal
+- Traffic profiler shows connections and DNS queries refused by `reject` rules, with a counter and the rule: the **Rejected** chip in Live, a click on a `reject` rule in By rule, the Live sub-tab of a recording. It needs a core that reports refusals (made for the 1.15 line); with the current core the chip is grey and its tooltip says so.
 - TUN stack on a target with core 1.15 or newer: the list is `go` (default) and `system`, a saved `gvisor` or `mixed` shows as `go` and goes to the config under that name. That core has no gVisor and already ran its own stack for both. With core 1.14 nothing changes.
 - The config builder can write `lx.fast_fail` with `tcp_lookahead` for IPv6: a tunnel without IPv6 refuses an IPv6 connection at once, and the app moves to IPv4. No released core knows the keys yet, so they are not written to any config. The switch **Fast fail for unsupported traffic** in Traffic Processing turns it off; it is not shown until the core supports it.
 
@@ -35,5 +36,6 @@
 - **Правило Traffic Processing можно двигать.** В его настройках появился переключатель для опытных пользователей **Allow moving this rule**, по умолчанию выключен. Когда он включён, правило перетаскивается в списке, как любое другое. Правила выше него не видят имени сайта, поэтому правила по доменам там могут перестать срабатывать. Выключите переключатель, и правило вернётся наверх.
 
 ### Техническое / Внутреннее
+- Профайлер трафика показывает соединения и DNS-запросы, которым отказало правило `reject`, со счётчиком и правилом: чип **Rejected** в Live, щелчок по правилу `reject` на вкладке By rule, подвкладка Live записи. Нужно ядро, которое отдаёт отказы (сделано для линии 1.15); с нынешним чип серый, причина в подсказке.
 - «TUN stack» у цели с ядром 1.15 и новее: в списке `go` (по умолчанию) и `system`, сохранённые `gvisor` и `mixed` показываются как `go` и так же пишутся в конфиг. В этом ядре нет gVisor, и оба имени уже запускали его собственный стек. На ядре 1.14 ничего не меняется.
 - Сборка конфига умеет писать `lx.fast_fail` вместе с `tcp_lookahead` для IPv6: туннель без IPv6 сразу отказывает соединению по IPv6, и программа переходит на IPv4. Ни одно выпущенное ядро этих ключей пока не знает, поэтому в конфиги они не пишутся. Отключает это переключатель **Fast fail for unsupported traffic** в Traffic Processing; пока ядро этого не умеет, он не показывается.

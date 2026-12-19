@@ -40,7 +40,8 @@ func (b *DaemonBackend) superviseConnections() {
 			// голое число здесь означало бы наносекунды, а не миллисекунды, и
 			// загоняло бы демон в 100% CPU. Демон клампит значения < 200мс.
 			stream, err = client.SubscribeConnections(b.ctx, &daemonpb.SubscribeConnectionsRequest{
-				Interval: int64(time.Second),
+				Interval:       int64(time.Second),
+				IncludeRefused: true, // отказы правил reject, SPEC 216
 			})
 			if err == nil && b.consumeConnStream(stream) {
 				backoff = time.Second
@@ -77,15 +78,7 @@ func (b *DaemonBackend) consumeConnStream(stream grpc.ServerStreamingClient[daem
 		if !b.isActive() {
 			continue
 		}
-		if batch.GetReset_() {
-			b.connTracker.Reset()
-		}
-		// Кадр без событий тоже значит «источник жив»: пустой снимок после
-		// reset — это «соединений нет», а не «данных нет».
-		b.connTracker.MarkLive()
-		for _, ev := range batch.GetEvents() {
-			b.connTracker.ApplyEvent(ev)
-		}
+		b.connTracker.ApplyBatch(batch)
 	}
 }
 
@@ -99,4 +92,10 @@ func (b *DaemonBackend) ConnSnapshotFunc() tprof.SnapshotFunc {
 // обратно к traffic.SnapshotFunc.
 func (b *DaemonBackend) connSnapshotFuncAny() any {
 	return b.ConnSnapshotFunc()
+}
+
+// rejectedFuncAny реализует connSnapshotSource: отказы правил reject из того
+// же стрима (traffic.RejectedFunc).
+func (b *DaemonBackend) rejectedFuncAny() any {
+	return tprof.RejectedFunc(b.connTracker.Rejected)
 }

@@ -293,7 +293,7 @@ func (s *Server) handleRemoteConnections(w http.ResponseWriter, r *http.Request)
 	}
 	switch r.Method {
 	case http.MethodGet:
-		snapshot, cancel, err := t.SubscribeConnections()
+		tracker, cancel, err := t.SubscribeConnections()
 		if err != nil {
 			writeRemoteError(w, err)
 			return
@@ -304,7 +304,7 @@ func (s *Server) handleRemoteConnections(w http.ResponseWriter, r *http.Request)
 		// «соединений нет».
 		deadline := time.Now().Add(3 * time.Second)
 		for {
-			conns, ready := snapshot(context.Background())
+			conns, ready := tracker.Snapshot(context.Background())
 			if ready {
 				writeJSON(w, http.StatusOK, map[string]any{"connections": conns})
 				return

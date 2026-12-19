@@ -7510,5 +7510,35 @@
   },
   "%s — this import rule does not work here and is skipped (a regular expression the launcher does not support, or an incomplete rule); it is kept in the subscription": {
     "value": "%s — это правило импорта здесь не работает и пропускается (регулярное выражение, которого лаунчер не поддерживает, или правило заполнено не до конца); в подписке оно сохранено"
+  },
+  "Rejected": {
+    "value": "Отклонено"
+  },
+  "Rejected TCP": {
+    "value": "Отклонено TCP"
+  },
+  "Rejected UDP": {
+    "value": "Отклонено UDP"
+  },
+  "Rejected ICMP": {
+    "value": "Отклонено ICMP"
+  },
+  "Rejected DNS": {
+    "value": "Отклонено DNS"
+  },
+  "rule: %s": {
+    "value": "правило: %s"
+  },
+  "connection rejected": {
+    "value": "соединение отклонено"
+  },
+  "dropped without an answer": {
+    "value": "отброшено без ответа"
+  },
+  "Update the core to see rejected connections.": {
+    "value": "Обновите ядро, чтобы видеть отклонённые соединения."
+  },
+  "Rejected connections need the daemon mode.": {
+    "value": "Отклонённым соединениям нужен режим демона."
   }
 }

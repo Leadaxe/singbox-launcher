@@ -212,8 +212,14 @@ func (m *Manager) build() {
 
 	// SPEC 193: By rule — только где есть канал счётчиков (daemon, машина).
 	if deps.RuleStats != nil {
-		byRule := buildByRuleView(deps, func(rule string) {
-			live.SetRuleFilter(rule)
+		byRule := buildByRuleView(deps, func(r services.RuleStat) {
+			if isRejectRule(r) && live.rejectedSupported() {
+				live.SetRejectedFilter(r)
+			} else if r.IsDNS {
+				return // DNS-правила в соединениях не отмечены
+			} else {
+				live.SetRuleFilter(r.Payload)
+			}
 			tabs.SelectIndex(0)
 		})
 		ruleTab := container.NewTabItem(locale.T("By rule"), byRule.Content)
@@ -484,6 +490,8 @@ func formatEventRow(e tprof.TrafficEvent) string {
 		return fmt.Sprintf("%s  UDP   %s:%d", ts, dom, e.Port)
 	case tprof.EventUDPClose:
 		return fmt.Sprintf("%s  UDP·  closed", ts)
+	case tprof.EventRejected:
+		return formatRejectedRow(e)
 	}
 	return fmt.Sprintf("%s  %s", ts, e.Kind)
 }

@@ -41,15 +41,25 @@ switched off rather than left knocking on a port that isn't there.
 
 System-wide stream of every DNS / TCP / UDP event sing-box sees. New events appear at the top.
 
-- Filter chips (DNS / DNS× / TCP / TCP· / UDP) hide/show event kinds.
+- Filter chips (DNS / DNS× / TCP / TCP· / UDP / Rejected) hide/show event kinds.
 - Search box matches domain, IP, process path, process name.
 - Each row carries the process name when sing-box was able to attribute it (`route.find_process: true` is on by default in the bundled template).
 
 If you see most rows without a process tag, your template likely has process detection off — a banner inside the window tells you so. Re-run the Configurator wizard and Save; the new template has `route.find_process: true`.
 
+### Rejected connections
+
+When a rule with the `reject` action refuses a connection or a DNS query, the feed shows a **Rejected TCP** row (UDP, ICMP, DNS): the address, the app, how many times, and the rule that did it. Identical refusals are merged into one row; `×36` is their number since the core started. A new refusal moves the row to the top.
+
+The core keeps up to 1000 different refusals, and all of them are shown when you open the window. The list starts over when the core restarts. Click a row to see the first and the last refusal and what the core answered: `connection rejected` means the app got a refusal, `dropped without an answer` means it got nothing.
+
+**DNS×** is something else: the query went to a server and failed.
+
+The refusals come from the core, so they need the daemon mode or a remote machine, and a core that reports them. Otherwise the **Rejected** chip is grey and its tooltip says why.
+
 ## By rule tab
 
-Every route rule and DNS rule of the running core, with its matches and traffic (↑/↓); the switch at the top picks Route or DNS. The last row of each list is **Everything else (final)**. By default only rules that matched at least once are listed; **Show never matched** adds the rest. Clicking a route rule opens the Live tab filtered by that rule.
+Every route rule and DNS rule of the running core, with its matches and traffic (↑/↓); the switch at the top picks Route or DNS. The last row of each list is **Everything else (final)**. By default only rules that matched at least once are listed; **Show never matched** adds the rest. Clicking a route rule opens the Live tab filtered by that rule. Clicking a `reject` rule, DNS ones included, shows what it refused. The rule's match count can be higher than the sum of the rows: the core keeps up to 1000 refusals.
 
 The tab is shown in daemon mode and for a remote machine: the counts come from the core over gRPC.
 
