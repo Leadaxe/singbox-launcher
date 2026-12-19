@@ -289,22 +289,23 @@ func RetargetAfterFolderTagPolicy(m *wizardmodels.WizardModel, edit func()) []st
 // пишутся в relinked, возвращаются имена источников с переписанными ссылками.
 func freeFolderServerNames(m *wizardmodels.WizardModel, at int, relinked map[ownServerKey]ownServerKey) []string {
 	folder := &m.Sources[at]
-	names := namesExcept(m, at, func(i, j int) bool {
-		return i == at && j >= 0 && folder.Nodes[j].Kind == corestate.SourceKindServer
-	})
+	names := namesExcept(m, at, func(i, _ int) bool { return i == at })
 	var taken []int
 	for j := range folder.Nodes {
+		if n := &folder.Nodes[j]; n.Kind == corestate.SourceKindServer {
+			if _, busy := names.Holder(n.Tag); busy {
+				taken = append(taken, j)
+			}
+		}
+	}
+	// Имена самой папки — после сверки: тёзка внутри не повод менять имя, но
+	// суффикс в соседа не попадёт.
+	for j := range folder.Nodes {
 		n := &folder.Nodes[j]
-		if n.Kind != corestate.SourceKindServer {
-			continue
+		names.raw[n.Tag] = NameHolder{Name: n.Tag}
+		if final, ok := corestate.NodeLinkFinalTag(folder.TagPolicy, n.Tag); ok {
+			names.final[final] = NameHolder{Name: final}
 		}
-		if _, busy := names.Holder(n.Tag); busy {
-			taken = append(taken, j)
-			// Сырой тег ещё стоит в папке: суффикс соседа его не займёт.
-			names.raw[n.Tag] = NameHolder{Name: n.Tag}
-			continue
-		}
-		names.Free(n.Tag)
 	}
 	var affected []string
 	for _, j := range taken {
@@ -316,7 +317,9 @@ func freeFolderServerNames(m *wizardmodels.WizardModel, at int, relinked map[own
 		DereferenceNodeOrigin(n)
 		FreezeTailscaleStateDirForNode(folder, from.tag, folder, n)
 		affected = appendUniqueAll(affected, repointNodeLinks(m, from, to))
-		relinked[from.key()] = to.key()
+		if _, done := relinked[from.key()]; !done { // ссылки ушли за первым тёзкой
+			relinked[from.key()] = to.key()
+		}
 	}
 	return affected
 }

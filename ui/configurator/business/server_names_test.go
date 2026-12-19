@@ -212,3 +212,30 @@ func TestFolderPrefixChangeGivesFreeNames(t *testing.T) {
 		t.Errorf("without a prefix change: tags = %q", got)
 	}
 }
+
+// Тёзки внутри папки: имя, свободное вне её, смена префикса не трогает;
+// занятое снаружи меняется у обоих, ссылки идут за первым.
+func TestFolderPrefixChangeAndNamesakesInside(t *testing.T) {
+	node := func(kind corestate.SourceKind, tag string) corestate.Node {
+		return corestate.Node{Kind: kind, Tag: tag, Enabled: true}
+	}
+	for _, c := range []struct{ root, want, detour string }{
+		{"other", "DE DE NL NL", "DE"},
+		{"X-DE", "DE-2 DE-3 NL NL", "DE-2"},
+	} {
+		root := node(corestate.SourceKindServer, c.root)
+		root.Detour = &corestate.NodeLink{FolderID: "F", Tag: "DE"}
+		m := &wizardmodels.WizardModel{Sources: []corestate.Source{{ID: "r", Node: root},
+			{ID: "F", Name: "F", Node: node(corestate.SourceKindFolder, ""), Nodes: []corestate.Node{
+				node(corestate.SourceKindServer, "DE"), node(corestate.SourceKindServer, "DE"),
+				node(corestate.SourceKindAuto, "NL"), node(corestate.SourceKindServer, "NL")}}}}
+		RetargetAfterFolderTagPolicy(m, func() { m.Sources[1].TagPolicy = &corestate.TagPolicy{Prefix: "X-"} })
+		var got []string
+		for _, n := range m.Sources[1].Nodes {
+			got = append(got, n.Tag)
+		}
+		if s := strings.Join(got, " "); s != c.want || m.Sources[0].Detour.Tag != c.detour {
+			t.Errorf("root %q: %q, detour → %q, want %q, %q", c.root, s, m.Sources[0].Detour.Tag, c.want, c.detour)
+		}
+	}
+}
