@@ -37,7 +37,6 @@ func FastFailSupported(version string) bool {
 }
 
 // StripFastFail снимает оба ключа из корня готового конфига; true — снято.
-// Вторая строка sniff («граница») остаётся: без ключей она ничего не меняет.
 func StripFastFail(root map[string]json.RawMessage) bool {
 	stripped := deleteRawPath(root, []string{"lx", FastFailKey})
 

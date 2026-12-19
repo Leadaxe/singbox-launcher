@@ -809,14 +809,13 @@ Key properties:
   both core lines accept. A 1.14 core does not start with `go` and never gets it.
   Tunnel fast-fail keys (`core/build/fast_fail.go`, `nodeflow/fast_fail_gate.go`):
   `lx.fast_fail: true` and `tcp_lookahead: {"ip_version": [6]}` on the `sniff` line
-  of the Traffic Processing preset, wherever the rule stands, are written and dropped only as a pair. They go to an lx core not older than
-  `nodeflow.FastFailMinCore` of its line (1.14 and 1.15 separately); an empty
-  threshold, an upstream core or an unknown version gets neither. With the keys on,
-  a second `sniff` line goes before a `reject` that would refuse, while the site name
-  is still unknown, what a rule by name allows; a `reject` that matches most
-  connections gets `no_drop`. The order of the rules does not change. The preset
-  variable `fast_fail_enabled` (on by default) turns all of it off; the preset form
-  hides it while the target's core does not know the keys.
+  of the Traffic Processing preset, wherever the rule stands, are written and dropped
+  only as a pair. They go to an lx core not older than `nodeflow.FastFailMinCore` of
+  its line (1.14 and 1.15 separately); an empty threshold, an upstream core or an
+  unknown version gets neither. The user's rules are not changed: a `reject` that
+  matches before the site name is known is a real refusal. The preset variable
+  `fast_fail_enabled` (on by default) turns both keys off; the preset form hides it
+  while the target's core does not know them.
   The same two points rewrite `urltest` group modes for the executing core
   (`nodeflow.DowngradeGroupModesRaw`, [SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)): the config carries the lx.40
   names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until

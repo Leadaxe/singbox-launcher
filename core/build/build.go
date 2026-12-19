@@ -113,10 +113,6 @@ type BuildContext struct {
 	// которой нет в конфиге (как в L×Box, задача 784). Заводит
 	// buildOrderedSections, пишут секции dns и route.
 	routeLosses *routeLosses
-
-	// fastFail — ядро цели знает ключи мгновенного отказа, и `lx.fast_fail`
-	// уже записан: route получает парный `tcp_lookahead` (fast_fail.go).
-	fastFail bool
 }
 
 // TargetSpecFromState (SPEC 097) — TargetSpec из meta-полей state'а.
@@ -410,9 +406,8 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 	rl := &routeLosses{}
 	ctx.routeLosses = rl
 	if fastFailEnabled(ctx.Preset.Rules) {
-		cfg, ctx.fastFail = withFastFail(cfg, ctx.Target)
+		cfg, ctx.Preset.fastFail = withFastFail(cfg, ctx.Target)
 	}
-	ctx.Preset.fastFail = ctx.fastFail
 	if !ctx.ForPreview {
 		finalOutboundTags = collectAllFinalOutboundTags(ctx, cfg)
 		// Финальный рубеж по всему графу зависимостей (висячие ссылки,
@@ -825,10 +820,6 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// второй линией, — замена (без резолвера ядро не стартует).
 		merged = ctx.dnsFailClosed.healResolversInSection(merged, "route")
 		merged = ctx.dnsServers.healRouteResolver(merged)
-		// Последним: вставка строки сдвигает номера правил.
-		if ctx.fastFail {
-			merged = applyFastFailToRoute(merged)
-		}
 		return FormatSectionJSON(merged, 2)
 	default:
 		formatted, err := FormatSectionJSON(raw, 2)

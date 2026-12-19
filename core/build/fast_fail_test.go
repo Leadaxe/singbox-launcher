@@ -78,8 +78,8 @@ func TestFastFailKeysFollowCoreVersion(t *testing.T) {
 		}
 	}
 
-	// Строки sniff, граница и no_drop. Пометки: S — sniff с ключом, B —
-	// граница, N — отказ с no_drop, r — прочий отказ, o — остальное.
+	// Правила пользователя не меняются: ни вставок, ни новых ключей. Пометки:
+	// S — sniff с ключом, s — без него, r — отказ, o — остальное.
 	shape := func(rules string) string {
 		t.Helper()
 		var cfg struct {
@@ -100,12 +100,9 @@ func TestFastFailKeysFollowCoreVersion(t *testing.T) {
 				}
 				b.WriteString("S")
 			case r["action"] == "sniff":
-				if r["timeout"] != "1s" {
-					t.Errorf("boundary differs from the first sniff: %v", r)
-				}
-				b.WriteString("B")
-			case r["action"] == "reject" && r["no_drop"] == true:
-				b.WriteString("N")
+				b.WriteString("s")
+			case r["no_drop"] != nil:
+				t.Errorf("user's reject changed: %v", r)
 			case r["action"] == "reject":
 				b.WriteString("r")
 			default:
@@ -116,19 +113,10 @@ func TestFastFailKeysFollowCoreVersion(t *testing.T) {
 	}
 	const named = `{"domain_suffix":["example.com"],"outbound":"direct-out"},`
 	for rules, want := range map[string]string{
-		`{"inbound":["wg"],"action":"reject"}`:                                                                            "Sr",
-		named + `{"port":[25],"action":"reject"}`:                                                                         "Sor",
-		named + `{"network":["tcp","udp"],"action":"reject"}`:                                                             "SoBN",
-		named + `{"ip_cidr":["0.0.0.0/0","::/0"],"action":"reject"}`:                                                      "SoBN",
-		named + `{"ip_version":4,"action":"reject"}`:                                                                      "SoN",
-		`{"ip_version":6,"action":"reject"}`:                                                                              "SN",
-		`{"domain_suffix":["example.com"],"invert":true,"action":"reject"}`:                                               "SBr",
-		named + `{"network":["udp"],"port":[443],"action":"reject"}`:                                                      "SoN",
-		named + `{"network":["udp"],"port":[443],"action":"reject","method":"drop"}`:                                      "Sor",
-		`{"domain_suffix":["ads.example"],"action":"reject"}`:                                                             "Sr",
-		`{"type":"logical","mode":"or","rules":[{"domain":["a.example"],"invert":true},{"port":[25]}],"action":"reject"}`: "SBr",
+		named + `{"network":["tcp","udp"],"action":"reject"}`:               "Sor",
+		`{"domain_suffix":["example.com"],"invert":true,"action":"reject"}`: "Sr",
 		// Своя строка sniff пользователя ключа не получает.
-		`{"action":"sniff","timeout":"1s"},` + named: "SBo",
+		`{"action":"sniff","timeout":"1s"},` + named: "Sso",
 	} {
 		if got := shape(`[` + strings.TrimSuffix(rules, ",") + `]`); got != want {
 			t.Errorf("%s\n got %s, want %s", rules, got, want)
@@ -141,13 +129,13 @@ func TestFastFailKeysFollowCoreVersion(t *testing.T) {
 		t.Errorf("switch off: keys %v", got)
 	}
 	vars = map[string]string{"sniff_enabled": "false"}
-	if got := shape(`[` + named + `{"network":["tcp"],"action":"reject"}]`); got != "oN" {
+	if got := shape(`[` + named + `{"network":["tcp"],"action":"reject"}]`); got != "or" {
 		t.Errorf("sniffing off: got %s", got)
 	}
 
 	// Сдвинутое правило: ключ идёт за ним, чужая строка sniff выше — без него.
 	vars, num = map[string]string{"move_enabled": "true"}, 1500
-	if got := shape(`[{"action":"sniff","timeout":"1s"},` + named[:len(named)-1] + `]`); got != "BoS" {
+	if got := shape(`[{"action":"sniff","timeout":"1s"},` + named[:len(named)-1] + `]`); got != "soS" {
 		t.Errorf("moved rule: got %s", got)
 	}
 }
