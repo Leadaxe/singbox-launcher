@@ -1,0 +1,41 @@
+{
+  "lx_backup": 2,
+  "exported_by": {
+    "app": "launcher",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-19T00:00:00Z",
+  "sources": [
+    {
+      "kind": "folder",
+      "id": "01FLDTLOCALDUP000000000000",
+      "name": "Dup",
+      "enabled": true,
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DE",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-1.com",
+            "server_port": 443,
+            "password": "local-dup"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "[N] NL",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-2.com",
+        "server_port": 443,
+        "password": "local-nl"
+      }
+    }
+  ]
+}

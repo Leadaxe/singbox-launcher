@@ -1,0 +1,117 @@
+{
+  "rules": [
+    {
+      "name": "Glued prefix",
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Work",
+        "tag": "DE"
+      }
+    },
+    {
+      "name": "Spaced prefix",
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Work",
+        "tag": "DE"
+      }
+    },
+    {
+      "name": "Postfix",
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Post",
+        "tag": "NL"
+      }
+    },
+    {
+      "name": "Prefix and postfix",
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Both",
+        "tag": "FI"
+      }
+    },
+    {
+      "name": "Renamed by the merge",
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Dup",
+        "tag": "DE-2"
+      }
+    },
+    {
+      "name": "Two servers",
+      "enabled": false,
+      "outbound": "[T] SE"
+    },
+    {
+      "name": "Disabled copy",
+      "enabled": true,
+      "outbound_server": {
+        "folder": "Orig",
+        "tag": "PL"
+      }
+    },
+    {
+      "name": "Root name of the file",
+      "enabled": true,
+      "outbound": "[R] US"
+    },
+    {
+      "name": "Name taken here",
+      "enabled": false,
+      "outbound": "[N] NL"
+    },
+    {
+      "name": "Subscription node",
+      "enabled": false,
+      "outbound": "[S] JP"
+    }
+  ],
+  "warnings": [
+    "backup_unknown_outbound"
+  ],
+  "dns": {
+    "servers": [
+      {
+        "kind": "user",
+        "tag": "dns-glued",
+        "enabled": true,
+        "detour_server": {
+          "folder": "Work",
+          "tag": "DE"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-renamed",
+        "enabled": true,
+        "detour_server": {
+          "folder": "Dup",
+          "tag": "DE-2"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-two",
+        "enabled": false,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "[T] SE"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-lost",
+        "enabled": false,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "[S] JP"
+        }
+      }
+    ]
+  }
+}
