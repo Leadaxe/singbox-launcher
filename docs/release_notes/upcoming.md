@@ -12,7 +12,7 @@
 - **A panel's "app not supported" reply no longer touches the subscription.** When a panel answers with the `X-Hwid-Not-Supported` header and a stub instead of servers, the subscription keeps its nodes and shows a note with the reason; the response headers go to the launcher log. **Raw response** on the subscription's Overview tab now shows the response headers, with a **Copy headers** button. Only harmless values are shown (server, date, content type, `X-Hwid-…`); for the rest, names only.
 
 ### Technical / Internal
--
+- The config builder can write `lx.fast_fail` with `tcp_lookahead` for IPv6: a tunnel without IPv6 refuses an IPv6 connection at once, and the app moves to IPv4. No released core knows the keys yet, so they are not written to any config.
 
 ## RU
 ### Основное
@@ -24,4 +24,4 @@
 - **Ответ панели «приложение не поддерживается» больше не трогает подписку.** Если панель прислала заголовок `X-Hwid-Not-Supported` и заглушку вместо серверов, узлы подписки остаются прежними, а в ней появляется заметка с причиной; заголовки ответа пишутся в журнал лаунчера. В блоке **Raw response** на вкладке Overview подписки теперь видны заголовки ответа и есть кнопка **«Копировать заголовки»**. Значения показываются только безопасные (сервер, дата, тип содержимого, `X-Hwid-…`), у остальных – только имена.
 
 ### Техническое / Внутреннее
--
+- Сборка конфига умеет писать `lx.fast_fail` вместе с `tcp_lookahead` для IPv6: туннель без IPv6 сразу отказывает соединению по IPv6, и программа переходит на IPv4. Ни одно выпущенное ядро этих ключей пока не знает, поэтому в конфиги они не пишутся.
