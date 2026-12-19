@@ -61,9 +61,8 @@ type nodeContainerRef struct {
 // в будущей merge-заливке той же подписки, и обнулить связь здесь значило бы
 // сделать копию неотличимой от узла, созданного руками.
 //
-// Сырой тег копии уникализируется в пределах ЦЕЛЕВОЙ папки (суффикс -2, -3…):
-// сырой тег — идентичность узла в рамках контейнера, двух одинаковых там быть
-// не может.
+// Копия получает свободное имя (суффикс -2, -3…): сырой тег один в папке,
+// финальный — среди всех своих узлов (NODE_LINK.md §3, ServerNames).
 //
 // Возвращает список задетых переписью источников (для окна-предупреждения) —
 // у copy он ПУСТ по построению: оригинал остался на месте, ни одна живая
@@ -80,7 +79,7 @@ func CopyNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 	}
 	copied := cloneCanonicalNodeForMove(*node)
 	reseedTailscaleStateDir(&copied)
-	if _, err := placeNodeIntoFolder(m, dstIndex, copied); err != nil {
+	if _, err := placeNodeIntoFolder(m, dstIndex, copied, nil); err != nil {
 		return nil, err
 	}
 	InvalidateNodePool(m)
@@ -135,7 +134,7 @@ func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 
 	// Кладём ДО удаления: если целевая папка откажет (её больше нет), узел не
 	// должен пропасть из исходной.
-	newTag, err := placeNodeIntoFolder(m, dstIndex, moved)
+	newTag, err := placeNodeIntoFolder(m, dstIndex, moved, node)
 	if err != nil {
 		return nil, err
 	}
@@ -203,8 +202,8 @@ func firstNonEmptyRefName(vals ...string) string {
 // есть финальный тег меняется — ссылки переписываются, имена задетых
 // источников возвращаются для предупреждения о протухшем выборе.
 //
-// Сырой тег, уже занятый в корневом пространстве, уникализируется суффиксом:
-// корневой тег обязан быть уникален среди всего конфига.
+// Имя, которое уже носит корневая запись или узел другой папки, получает
+// суффикс.
 func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []string {
 	if m == nil || folderIndex < 0 || folderIndex >= len(m.Sources) {
 		return nil
@@ -217,7 +216,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 	own := captureOwnServers(m)
 	relinked := make(map[ownServerKey]ownServerKey, len(folder.Nodes))
 
-	taken := rootTagSet(m)
+	names := namesExcept(m, -1, func(i, _ int) bool { return i == folderIndex })
 	promoted := make([]corestate.Source, 0, len(folder.Nodes))
 	repoints := make([][2]nodeContainerRef, 0, len(folder.Nodes))
 
@@ -225,7 +224,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 		// SPEC 122 норма 2: прежний финальный тег — с политикой ПАПКИ,
 		// новый — сырой (у корня политики нет). Считается до folder.Nodes=nil.
 		oldStateDirTag := tailscaleFinalTagOfSource(folder, folder.Nodes[i].Tag)
-		src, from, to := promoteNodeToRoot(folder.Nodes[i], folderID, taken)
+		src, from, to := promoteNodeToRoot(folder.Nodes[i], folderID, names)
 		FreezeTailscaleStateDirForNode(nil, oldStateDirTag, nil, &src.Node)
 		promoted = append(promoted, src)
 		repoints = append(repoints, [2]nodeContainerRef{from, to})
@@ -264,9 +263,8 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 }
 
 // promoteNodeToRoot готовит ОДИН узел контейнера к жизни верхним Source:
-// клонирует его, уникализирует тег в корневом пространстве (занимая имя в
-// taken, чтобы следующий вызов с тем же набором не повторил его) и заворачивает
-// в новый Source со своим ULID.
+// клонирует его, даёт свободное имя (занимая его в names, чтобы следующий вызов
+// с тем же набором не повторил его) и заворачивает в новый Source со своим ULID.
 //
 // Общая механика выноса для обеих операций «папка → корень»: пакетной
 // (ExtractFolderNodesToRoot) и поштучной (MoveNodeToRoot). Держится одной
@@ -277,11 +275,10 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 // Модель НЕ трогает: вставку в m.Sources и удаление оригинала делает
 // вызывающий — у пакетного выноса это одна вставка на все узлы разом.
 // Возвращает готовый Source и пару адресов для переписи ссылок.
-func promoteNodeToRoot(node corestate.Node, folderID string, taken map[string]bool) (corestate.Source, nodeContainerRef, nodeContainerRef) {
+func promoteNodeToRoot(node corestate.Node, folderID string, names *ServerNames) (corestate.Source, nodeContainerRef, nodeContainerRef) {
 	n := cloneCanonicalNodeForMove(node)
 	oldTag := n.Tag
-	n.Tag = uniqueTagIn(taken, n.Tag)
-	taken[n.Tag] = true
+	n.Tag = names.Free(n.Tag)
 	return corestate.Source{Node: n, ID: corestate.MakeULID()},
 		nodeContainerRef{folderID: folderID, tag: oldTag},
 		nodeContainerRef{folderID: "", tag: n.Tag}
@@ -336,7 +333,7 @@ func MoveNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	// SPEC 122 норма 2: прежний финальный тег — до правки модели (см.
 	// MoveNodeToFolder).
 	oldStateDirTag := tailscaleFinalTagOfSource(srcSource, node.Tag)
-	promotedSrc, from, to := promoteNodeToRoot(*node, folderID, rootTagSet(m))
+	promotedSrc, from, to := promoteNodeToRoot(*node, folderID, namesExcept(m, -1, skipNode(m, node)))
 	// У корня тег-политики нет: финальный тег вынесенного узла = его сырой.
 	FreezeTailscaleStateDirForNode(nil, oldStateDirTag, nil, &promotedSrc.Node)
 
@@ -375,7 +372,7 @@ func CopyNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	if err != nil {
 		return nil, err
 	}
-	copySrc, _, _ := promoteNodeToRoot(*node, strings.TrimSpace(srcSource.ID), rootTagSet(m))
+	copySrc, _, _ := promoteNodeToRoot(*node, strings.TrimSpace(srcSource.ID), NamesForServer(m, -1, -1))
 	if copySrc.Tag == "" {
 		return nil, fmt.Errorf("node move: node has no tag")
 	}
@@ -727,19 +724,20 @@ func lookupFolderIndex(m *wizardmodels.WizardModel, folderID string) (int, error
 	return -1, fmt.Errorf("node move: folder %q not found", folderID)
 }
 
-// placeNodeIntoFolder кладёт узел в хвост папки, уникализируя сырой тег в её
-// пределах. Возвращает тег, под которым узел лёг.
+// placeNodeIntoFolder кладёт узел в хвост папки под свободным именем и
+// возвращает это имя. from — переносимый узел на прежнем месте (имени он не
+// занимает), nil — копия.
 //
 // Хвост, а не сортировка: порядок узлов папки задаёт пользователь
 // (features/sources.md §«Наполнение папки»), и приехавший узел не вправе
 // раздвигать чужие позиции.
-func placeNodeIntoFolder(m *wizardmodels.WizardModel, dstIndex int, node corestate.Node) (string, error) {
+func placeNodeIntoFolder(m *wizardmodels.WizardModel, dstIndex int, node corestate.Node, from *corestate.Node) (string, error) {
 	dst := &m.Sources[dstIndex]
-	taken := make(map[string]bool, len(dst.Nodes))
-	for i := range dst.Nodes {
-		taken[dst.Nodes[i].Tag] = true
+	names := namesExcept(m, dstIndex, skipNode(m, from))
+	if node.Kind == corestate.SourceKindChain {
+		names.policy = nil // цепочку политика папки не трогает
 	}
-	node.Tag = uniqueTagIn(taken, node.Tag)
+	node.Tag = names.Free(node.Tag)
 	if node.Tag == "" {
 		return "", fmt.Errorf("node move: node has no tag")
 	}
@@ -777,37 +775,13 @@ func containerRefOf(s *corestate.Source, node *corestate.Node) nodeContainerRef 
 	}
 }
 
-// rootTagSet — занятые имена корневого пространства.
-//
-// Реестр здесь ОДИН — ModelTagOwners (tag_guard_model.go): теги верхних узлов,
-// Направления и их `-auto`-твины, replace-теги свёрнутых папок с их
-// двойниками, системные теги шаблона и пресетов. Свой сокращённый список
-// (только узлы и включённые Направления) стоил уникальности: узел, вынесенный
-// из папки под именем свёрнутой соседки, вставал в корень её тегом — и в
-// сборке две сущности спорили за одно имя.
-//
-// Выключенные Направления добавляются сверху тем же списком, что у
-// KnownRuleTargetTags: тег временно снятого Направления занят — включат
-// обратно, и столкновение всплывёт уже задним числом.
-func rootTagSet(m *wizardmodels.WizardModel) map[string]bool {
-	if m == nil {
-		return map[string]bool{}
-	}
-	return KnownRuleTargetTags(m)
-}
-
-// uniqueTagIn подбирает свободное имя вида `X`, `X-2`, `X-3` — та же форма
-// суффикса, что у уникализации на эмиссии (subscription.uniquifyAgainstCounts),
-// чтобы имена из разных путей выглядели одинаково.
-func uniqueTagIn(taken map[string]bool, tag string) string {
-	if tag == "" || !taken[tag] {
-		return tag
-	}
-	for n := 2; ; n++ {
-		candidate := fmt.Sprintf("%s-%d", tag, n)
-		if !taken[candidate] {
-			return candidate
+// skipNode — место узла n в модели для namesExcept; nil — пропускать нечего.
+func skipNode(m *wizardmodels.WizardModel, n *corestate.Node) func(i, j int) bool {
+	return func(i, j int) bool {
+		if j < 0 {
+			return n == &m.Sources[i].Node
 		}
+		return n == &m.Sources[i].Nodes[j]
 	}
 }
 

@@ -37,6 +37,13 @@ type ServerNames struct {
 // в папке, у корневого -1. Своё прежнее имя сервер не занимает. Новому серверу
 // папки передают node = -1, новому корневому — source = -1.
 func NamesForServer(m *wizardmodels.WizardModel, source, node int) *ServerNames {
+	return namesExcept(m, source, func(i, j int) bool { return i == source && j == node })
+}
+
+// namesExcept — имена глазами узла, который ляжет в sources[at] (-1 — корень).
+// skip — чьи места имён не занимают: j — узел папки, у корневой записи -1. Так
+// переносимый узел не мешает сам себе на прежнем месте.
+func namesExcept(m *wizardmodels.WizardModel, at int, skip func(i, j int) bool) *ServerNames {
 	n := &ServerNames{final: map[string]NameHolder{}, raw: map[string]NameHolder{}}
 	if m == nil {
 		return n
@@ -56,16 +63,16 @@ func NamesForServer(m *wizardmodels.WizardModel, source, node int) *ServerNames 
 		switch s.Kind {
 		case corestate.SourceKindSubscription:
 		case corestate.SourceKindFolder:
-			if i == source {
+			if i == at {
 				n.policy = s.TagPolicy
 			}
 			h := NameHolder{Folder: SourceDisplayName(*s), InFolder: true}
 			for j := range s.Nodes {
 				nd := &s.Nodes[j]
-				if i == source && j == node {
+				if skip(i, j) {
 					continue
 				}
-				if i == source && nd.Tag != "" {
+				if i == at && nd.Tag != "" {
 					own := h
 					own.Name = nd.Tag
 					n.raw[nd.Tag] = own
@@ -80,7 +87,7 @@ func NamesForServer(m *wizardmodels.WizardModel, source, node int) *ServerNames 
 				claim(policy, s.NodeEmitTag(nd), h)
 			}
 		default:
-			if i != source {
+			if !skip(i, -1) {
 				claim(nil, s.NodeTagOrLabel(), NameHolder{Server: s.Kind == corestate.SourceKindServer})
 			}
 		}
