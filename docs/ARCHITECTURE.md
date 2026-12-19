@@ -37,7 +37,7 @@ conf text) — including the **XHTTP** transport (`type=xhttp` for VLESS/VMess/T
 parsed, generated into `config.json`, and round-tripped to share URIs) and
 **AmneziaWG 2.0** on WireGuard endpoints (obfuscation params `jc`/`jmin`/`jmax`,
 `s1`–`s4`, `h1`–`h4` — single values or `lo-hi` randomization ranges, CPS packets
-`i1`–`i5`; AWG endpoint MTU auto-clamped to 1280) —
+`i1`–`i5`; AWG endpoint MTU kept as written, 1360 when absent) —
 and assembles a working `config.json` from a user-edited **state** plus a
 versioned **template**. A configuration **wizard** (the "configurator") lets users
 edit subscription sources, global outbounds, routing rules, and DNS, all preview-
