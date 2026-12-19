@@ -448,12 +448,18 @@ func applySourceEditToModel(
 	sourceIndex int,
 	edited *wizardmodels.Source,
 	enabledEdits map[string]bool,
-) {
+) []string {
 	if m == nil || edited == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
-		return
+		return nil
 	}
-	mergeEditedSourceIntoModel(m, sourceIndex, edited, enabledEdits)
+	affected := wizardbusiness.RetargetAfterFolderTagPolicy(m, func() {
+		mergeEditedSourceIntoModel(m, sourceIndex, edited, enabledEdits)
+	})
 	afterSourceEditApplied(presenter, guiState, m)
+	if len(affected) > 0 {
+		presenter.RefreshDNSListAndSelects()
+	}
+	return affected
 }
 
 // mergeEditedNodeIntoModel — data-часть Save, когда окно открыто на УЗЕЛ
@@ -2913,6 +2919,9 @@ func showSourceEditWindowAt(
 				if mm := presenter.Model(); mm != nil {
 					affected = wizardbusiness.RepointContainerNodeLinks(mm, containerIDAtOpen, nodeTagAtOpen, newTag)
 					repointed = true
+					if len(affected) > 0 {
+						presenter.RefreshDNSListAndSelects()
+					}
 				}
 			}
 		} else {
@@ -2933,7 +2942,8 @@ func showSourceEditWindowAt(
 			if nodeIdentityOwner && nodeTagAtOpen != "" {
 				wizardbusiness.FreezeTailscaleStateDirForNode(nil, nodeTagAtOpen, nil, &scratch.Node)
 			}
-			applySourceEditToModel(presenter, guiState, presenter.Model(), sourceIndex, &scratch, enabledEdits)
+			affected = applySourceEditToModel(presenter, guiState, presenter.Model(), sourceIndex, &scratch, enabledEdits)
+			repointed = len(affected) > 0
 			// Верхний узел переименован — ссылки идут за ним тем же путём, что
 			// у узла контейнера: узел никуда не делся, у него сменилось имя.
 			// Порядок важен: сначала запись формы (тег уже новый), потом

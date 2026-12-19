@@ -14,6 +14,7 @@ import (
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	corestate "singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
@@ -906,8 +907,12 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 			// Цели — как у правила, с корневыми узлами в ветке Servers
 			// (SPEC 205): переменные выходов шаблонных DNS-серверов и
 			// пресетов маршрута.
-			picks = wizardbusiness.EnsureDefaultAvailableOutbounds(
-				wizardbusiness.GetRuleTargetOptions(model))
+			opts := wizardbusiness.GetRuleTargetOptions(model)
+			if name == corestate.VarSrsDownloadDetour {
+				// Загрузка наборов — не цель правила: серверов папок нет.
+				opts = wizardbusiness.GetRootTargetOptions(model)
+			}
+			picks = wizardbusiness.EnsureDefaultAvailableOutbounds(opts)
 		} else {
 			picks = wizardbusiness.DNSEnabledTagOptions(model)
 		}

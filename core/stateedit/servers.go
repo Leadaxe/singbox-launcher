@@ -641,6 +641,7 @@ func DeleteServer(st *state.State, tag, folder string) (*DeleteServerResult, err
 		res.Dangling = append(res.Dangling, dangling...)
 	} else {
 		res.LinksRemoved = append(res.LinksRemoved, dropNodeLinks(st, target)...)
+		res.Dangling = append(res.Dangling, folderTargetRefs(st, policy, removed)...)
 	}
 	if isTailscaleNode(&removed) {
 		res.TailscaleStateDir = config.TailscaleStateDirNameFor(removed.StateDirID, policy.FinalTag(tag))
@@ -817,6 +818,27 @@ func nameRefs(st *state.State, tag string) []string {
 		if def, _ := d.Options["default"].(string); def == tag {
 			out = append(out, fmt.Sprintf("direction %q options.default", d.Tag))
 		}
+	}
+	return out
+}
+
+// folderTargetRefs — ссылки по имени на серверы папки, которых в состоянии
+// уже нет (SPEC 205 §13). Тег, который держит корневое имя или другой свой
+// сервер, не называется: цель осталась.
+func folderTargetRefs(st *state.State, policy *state.TagPolicy, removed ...state.Node) []string {
+	held := state.TakenRootTags(st)
+	for _, o := range state.OwnServers(st.Sources) {
+		held[o.Tag] = true
+	}
+	out := []string{}
+	for i := range removed {
+		n := &removed[i]
+		tag, ok := state.NodeLinkFinalTag(policy, n.Tag)
+		if n.Kind != state.SourceKindServer || !ok || held[tag] {
+			continue
+		}
+		held[tag] = true
+		out = append(out, nameRefs(st, tag)...)
 	}
 	return out
 }

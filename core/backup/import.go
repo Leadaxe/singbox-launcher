@@ -522,8 +522,12 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	}
 
 	known := newTagSet(knownTags)
+	// Цель правила и detour DNS-сервера — ещё и сервер папки (BACKUP.md §3);
+	// route.final и ссылки корня его не берут.
+	targets := importRuleTargets(knownTags, s)
+	retargetFileFolderServers(s, dec, &merged, knownTags)
 	if dec.RulesPresent {
-		res.Warnings = append(res.Warnings, checkImportedRuleTargets(dec.Rules, known)...)
+		res.Warnings = append(res.Warnings, checkImportedRuleTargets(dec.Rules, targets)...)
 		s.Rules = append(s.Rules, dec.Rules...)
 		res.AppliedRules = len(dec.Rules)
 		// SPEC 129 §5.4: `vars` пресетов после замещения — необъявленные имена
@@ -561,7 +565,7 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	importRootResolveStrategy(s, dec.Vars)
 	res.Warnings = append(res.Warnings, importVars(s, dec.Vars)...)
 
-	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, known)...)
+	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, targets)...)
 	importWarp(s, dec.Warp)
 
 	return res, nil
@@ -660,8 +664,8 @@ func importRootNames(opts ImportOptions, dec *decodedFile, s *state.State) map[s
 	return names
 }
 
-// importKnownTags — ЕДИНСТВЕННЫЙ список известных целей импорта: цели правил
-// (checkImportedRuleTargets), route.final и корневые имена подъёма ссылок 1.0
+// importKnownTags — корневая часть известных целей импорта: цели правил
+// (importRuleTargets), route.final и корневые имена подъёма ссылок 1.0
 // (normalizeMemberLinks10).
 //
 // Состав: то, что знает принимающая сторона (opts.KnownOutbounds), объявленные корневые имена

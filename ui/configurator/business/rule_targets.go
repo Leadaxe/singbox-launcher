@@ -1,9 +1,9 @@
 // File rule_targets.go — корневые узлы Sources как цель правила маршрута и
 // detour DNS-сервера (SPEC 205): одиночный сервер (в том числе Tailscale),
-// цепочка и авто-группа. Узлы подписок и папок целью не бывают — их теги
-// плывут при обновлении. Тег корневого узла и есть его финальный тег в
-// config.json (политика тегов действует только на контейнеры), поэтому
-// сборка пишет выбор как есть.
+// цепочка и авто-группа. Узлы подписок целью не бывают — их теги плывут при
+// обновлении; серверы папок — folder_server_targets.go. Тег корневого узла и
+// есть его финальный тег в config.json (политика тегов действует только на
+// контейнеры), поэтому сборка пишет выбор как есть.
 package business
 
 import (
@@ -73,8 +73,8 @@ func rootTagSuffixed(model *wizardmodels.WizardModel, i int, tag string) bool {
 	return found && !own
 }
 
-// RuleTargetTag — тег корневого узла (сервер, цепочка, авто-группа), в том
-// числе выключенного: такая уже выбранная цель остаётся выбранной и
+// RuleTargetTag — тег корневого узла (сервер, цепочка, авто-группа) или
+// сервера папки, в том числе выключенного: такая уже выбранная цель остаётся выбранной и
 // показывается тегом, а не сбрасывается.
 func RuleTargetTag(model *wizardmodels.WizardModel, tag string) bool {
 	tag = strings.TrimSpace(tag)
@@ -90,13 +90,30 @@ func RuleTargetTag(model *wizardmodels.WizardModel, tag string) bool {
 			}
 		}
 	}
-	return false
+	return FolderServerTag(model, tag)
 }
 
-// GetRuleTargetOptions — цели правила и detour DNS-сервера: те же, что
-// GetAvailableOutbounds (direct/reject/drop, Направления, пресеты), и следом
-// корневые узлы (SPEC 205). route.final этот список не берёт.
+// GetRuleTargetOptions — цели правила и detour DNS-сервера: корневые
+// (GetRootTargetOptions) и следом серверы папок (§13). route.final этот
+// список не берёт.
 func GetRuleTargetOptions(model *wizardmodels.WizardModel) []string {
+	opts := GetRootTargetOptions(model)
+	have := make(map[string]bool, len(opts))
+	for _, o := range opts {
+		have[o] = true
+	}
+	for _, t := range FolderRuleTargets(model) {
+		if !have[t.Tag] {
+			opts = append(opts, t.Tag)
+		}
+	}
+	return opts
+}
+
+// GetRootTargetOptions — те же цели, что GetAvailableOutbounds
+// (direct/reject/drop, Направления, пресеты), и следом корневые узлы
+// (SPEC 205).
+func GetRootTargetOptions(model *wizardmodels.WizardModel) []string {
 	opts := GetAvailableOutbounds(model)
 	have := make(map[string]bool, len(opts))
 	for _, o := range opts {
@@ -117,7 +134,7 @@ func GetRuleTargetOptions(model *wizardmodels.WizardModel) []string {
 var RuleTargetSystemTags = []string{wizardmodels.DefaultOutboundTag, "block-out", wizardmodels.RejectActionName, "drop"}
 
 // RuleTargetChoices — смысл опций для пикера с ветками: корневые узлы — в
-// ветке Servers с видом справа, остальное — листья верхнего уровня.
+// ветке Servers с видом справа, серверы папок — в ветке своей папки, остальное — листья верхнего уровня.
 func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice {
 	choices := map[string]DetourChoice{}
 	for _, tag := range RuleTargetSystemTags {
@@ -126,6 +143,12 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 	for _, t := range RuleTargetServers(model) {
 		choices[t.Tag] = DetourChoice{Link: &corestate.NodeLink{Tag: t.Tag}, Label: t.Tag,
 			Kind: DetourKindServer, Display: t.Tag, Detail: RuleTargetDetail(t.Source)}
+	}
+	for _, t := range FolderRuleTargets(model) {
+		// Имя — финальный тег, как у корневого сервера: в закрытом поле
+		// «имя · вид», папку называет её префикс.
+		choices[t.Tag] = DetourChoice{Label: t.Tag, Kind: DetourKindFolder, Display: t.Tag,
+			Detail: serverBodyDetail(t.Node.Body), Branch: t.Folder.ID, BranchTitle: SourceDisplayName(*t.Folder)}
 	}
 	return choices
 }
@@ -152,17 +175,22 @@ func RuleTargetDetail(s *wizardmodels.Source) string {
 		}
 		return icon + " " + mode + " · " + strconv.Itoa(n)
 	case corestate.SourceKindServer:
-		var body map[string]interface{}
-		if len(s.Body) == 0 || json.Unmarshal(s.Body, &body) != nil {
-			return ""
-		}
-		typ, _ := body["type"].(string)
-		if typ == "tailscale" {
-			return "Tailscale" // l10n-exempt: product name
-		}
-		return configtypesProtocolDisplay(typ)
+		return serverBodyDetail(s.Body)
 	}
 	return ""
+}
+
+// serverBodyDetail — вид сервера по его телу.
+func serverBodyDetail(raw json.RawMessage) string {
+	var body map[string]interface{}
+	if len(raw) == 0 || json.Unmarshal(raw, &body) != nil {
+		return ""
+	}
+	typ, _ := body["type"].(string)
+	if typ == "tailscale" {
+		return "Tailscale" // l10n-exempt: product name
+	}
+	return configtypesProtocolDisplay(typ)
 }
 
 func configtypesProtocolDisplay(typ string) string {

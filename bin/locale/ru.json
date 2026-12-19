@@ -5735,11 +5735,11 @@
   "Nodes": {
     "value": "Узлы"
   },
-  "Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.": {
-    "value": "Правило «%s» снято: его цель «%s» — узел подписки или папки."
+  "Rule \"%s\" was left out: its target \"%s\" is a subscription node or two of your servers.": {
+    "value": "Правило «%s» снято: его цель «%s» — узел подписки или сразу два ваших сервера."
   },
-  "DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.": {
-    "value": "DNS-сервер «%s» снят: его detour «%s» — узел подписки или папки."
+  "DNS server \"%s\" was left out: its detour \"%s\" is a subscription node or two of your servers.": {
+    "value": "DNS-сервер «%s» снят: его detour «%s» — узел подписки или сразу два ваших сервера."
   },
   "Servers": {
     "value": "Серверы"

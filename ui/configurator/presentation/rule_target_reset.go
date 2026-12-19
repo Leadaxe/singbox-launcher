@@ -64,8 +64,10 @@ func (p *WizardPresenter) resetForeignRuleTargets() {
 		if rs == nil {
 			continue
 		}
+		// Сервер папки — цель правила, но не route.final (SPEC 205 §13):
+		// выключенный тоже не «чужая» цель.
 		target := rs.SelectedOutbound
-		if target == "" || known[target] {
+		if target == "" || known[target] || wizardbusiness.FolderServerTag(p.model, target) {
 			continue
 		}
 		debuglog.WarnLog("SPEC 108: rule %q targeted %q — no such target, reset to %q",
