@@ -41,8 +41,10 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/urlsafe"
 )
@@ -189,6 +191,15 @@ func httpStatusHint(code int) string {
 // pickBodyText returns the most user-actionable message body, in order:
 // provider's decoded announce → LastErrorMsg → generic "no details".
 func pickBodyText(meta *SourceDiag) string {
+	// Заметка о заглушке панели — первой: сообщение провайдера рядом с ней
+	// бывает обычной новостью и причину не объясняет.
+	if meta.Status.LastErrorMsg == subscription.HWIDNotSupportedNotice {
+		text := locale.T(subscription.HWIDNotSupportedNotice)
+		if meta.Meta.ProviderAnnounce != nil && meta.Meta.ProviderAnnounce.Message != "" {
+			text += "\n\n" + meta.Meta.ProviderAnnounce.Message
+		}
+		return text
+	}
 	if meta.Meta.ProviderAnnounce != nil && meta.Meta.ProviderAnnounce.Message != "" {
 		return meta.Meta.ProviderAnnounce.Message
 	}

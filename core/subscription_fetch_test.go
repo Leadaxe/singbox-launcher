@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 )
@@ -453,5 +454,60 @@ func TestFetchNeverSucceededLeavesNodesEmpty(t *testing.T) {
 	}
 	if src.UpdateStatus == nil || src.UpdateStatus.LastStatus != "err" || src.UpdateStatus.LastSuccessAt != "" {
 		t.Fatalf("updateStatus: %+v", src.UpdateStatus)
+	}
+}
+
+// Заглушка панели с X-Hwid-Not-Supported не переписывает подписку: узлы и
+// заголовки прежнего ответа на месте, в статусе заметка. Настоящие узлы с тем
+// же заголовком обновляются как обычно. Чужие значения в показ не попадают.
+func TestFetchHWIDNotSupportedStubKeepsSubscription(t *testing.T) {
+	var body string
+	var flagged bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if flagged {
+			w.Header().Set("X-Hwid-Not-Supported", "true")
+			w.Header().Set("Set-Cookie", "session=secret-value")
+			w.Header().Set("Profile-Title", "Stub")
+		} else {
+			w.Header().Set("Profile-Title", "Real")
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	src := newFetchTestSource(srv.URL)
+
+	body = vlessLine(1, "NL-1") + "\n" + vlessLine(2, "DE-1")
+	fetchOnce(t, src, locale.Settings{})
+
+	flagged = true
+	for name, stub := range map[string]string{
+		"uri":   "vless://00000000-0000-0000-0000-000000000000@0.0.0.0:1?type=tcp#App+not+supported",
+		"json":  b64Body(`{"outbounds": [{"type": "vless", "tag": "stub", "server": "0.0.0.0", "server_port": 1, "uuid": "11111111-1111-4111-8111-111111111111"}]}`),
+		"empty": "",
+	} {
+		body = stub
+		fetchOnce(t, src, locale.Settings{})
+		if nodeTags(src) != "NL-1,DE-1" || src.Meta.ProfileTitle != "Real" {
+			t.Fatalf("%s: заглушка переписала подписку: %s, %q", name, nodeTags(src), src.Meta.ProfileTitle)
+		}
+		if src.UpdateStatus.LastStatus != "err" || src.UpdateStatus.LastErrorMsg != subscription.HWIDNotSupportedNotice {
+			t.Fatalf("%s: нет заметки: %+v", name, src.UpdateStatus)
+		}
+	}
+
+	body = vlessLine(3, "FI-1")
+	fetchOnce(t, src, locale.Settings{})
+	if nodeTags(src) != "FI-1" || src.UpdateStatus.LastStatus != "ok" {
+		t.Fatalf("настоящие узлы не обновились: %s, %+v", nodeTags(src), src.UpdateStatus)
+	}
+
+	res, err := subscription.FetchSubscriptionWithMeta(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := strings.Join(res.Headers, "\n")
+	if strings.Contains(shown, "secret-value") || !strings.Contains(shown, "Set-Cookie") ||
+		!strings.Contains(shown, "X-Hwid-Not-Supported: true") {
+		t.Fatalf("заголовки: %s", shown)
 	}
 }

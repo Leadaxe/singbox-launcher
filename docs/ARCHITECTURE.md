@@ -545,7 +545,10 @@ latter for nodes saved before the pipeline existed.
    handed to the merge. Then it merges the nodes into the source's `nodes[]` by raw
    tag (`state.MergeSubscriptionNodes`) and
    replaces `Meta`/`updateStatus`; a failed fetch or an untrusted parse leaves
-   `nodes[]` untouched. No subscription body is kept on disk: the materialized nodes
+   `nodes[]` untouched. An answer with `X-Hwid-Not-Supported` and no real node in it
+   (`SubscriptionFetchMaterial.HasRealNodes`) keeps the previous headers too, writes
+   `HWIDNotSupportedNotice` to the status and the safe response headers to the log.
+   No subscription body is kept on disk: the materialized nodes
    are the cache. After the sweep
    `state.Save` → `marshalDisk` (v10 layout) → atomic write (`.tmp` + `Sync` + `Rename`).
 3. **OUTBOUNDS CHECK.** `config.GenerateOutboundsFromParserConfig` (three passes:

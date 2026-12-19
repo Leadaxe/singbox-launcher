@@ -237,7 +237,7 @@ const subUpdateStatusErr = "err"
 // не было вовсе, вторая половина опускается — врать про несуществующую дату
 // хуже, чем не сказать.
 func lastFetchFailedReason(st *state.SubUpdateStatus) string {
-	msg := strings.TrimSpace(st.LastErrorMsg)
+	msg := locale.T(strings.TrimSpace(st.LastErrorMsg))
 	if msg == "" {
 		msg = locale.T(reportReasonNotStoredText)
 	}

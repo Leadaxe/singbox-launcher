@@ -3458,6 +3458,12 @@
   "  Last answer at %s.": {
     "value": "  Последний ответ в %s."
   },
+  "The panel answered: app not supported (X-Hwid-Not-Supported). Nodes already in the subscription are unchanged. Check that \"Send device ID\" is on.": {
+    "value": "Панель ответила: приложение не поддерживается (X-Hwid-Not-Supported). Узлы, которые уже есть в подписке, не изменены. Проверьте, что включена настройка «Отправлять ID устройства»."
+  },
+  "Copy headers": {
+    "value": "Копировать заголовки"
+  },
   "Provider message": {
     "value": "Сообщение провайдера"
   },

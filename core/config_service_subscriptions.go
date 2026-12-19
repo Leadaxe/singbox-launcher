@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -155,8 +156,14 @@ func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) b
 			}
 		} else if res != nil {
 			httpCode = res.HTTPStatus
+			if meta.ProviderAnnounce == nil {
+				meta.ProviderAnnounce = res.Meta.ProviderAnnounce
+			}
 		}
 		src.Meta = &meta
+		if a := meta.ProviderAnnounce; a != nil && a.HWIDNotSupported {
+			fetchErr = errors.New(subscription.HWIDNotSupportedNotice)
+		}
 		// Канонический статус: nodes[] не тронуты вообще (SPEC 113-A).
 		src.UpdateStatus = failedSubStatus(src.UpdateStatus, src.URL, now, fetchErr, httpCode, errURL)
 		debuglog.WarnLog("refreshOneSubscriptionSource: source %s fetch failed: %v", src.ID, fetchErr)
@@ -168,6 +175,21 @@ func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) b
 	// 3000 клэмпится внутри парсера.
 	capN := resolveSubscriptionMaxNodes(src.MaxNodes, settings)
 	material, matErr := config.MaterializeSubscriptionBody(src.ID, res.Body, src.Skip, capN)
+
+	// Панель не увидела HWID и вместо состава прислала заглушку: подписка —
+	// узлы и заголовки прежнего ответа — не переписывается, человеку остаётся
+	// заметка. Настоящие узлы вместе с этим заголовком обновляются как обычно.
+	if a := res.Meta.ProviderAnnounce; a != nil && a.HWIDNotSupported && !material.HasRealNodes() {
+		meta := state.SubMeta{}
+		if src.Meta != nil {
+			meta = *src.Meta
+		}
+		meta.ProviderAnnounce = a
+		src.Meta = &meta
+		src.UpdateStatus = failedSubStatus(src.UpdateStatus, src.URL, now,
+			errors.New(subscription.HWIDNotSupportedNotice), res.HTTPStatus, a.URL)
+		return true
+	}
 
 	// Достоверность (SPEC 113-A): обрыв разбора — недостоверен. Тело, из
 	// которого не родилось НИ ОДНОЙ записи при наличии per-record деградаций,

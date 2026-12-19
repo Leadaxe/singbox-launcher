@@ -276,7 +276,7 @@ func metaTooltip(meta *sourceDiag) string {
 		lines = append(lines, "Support: "+u)
 	}
 	if meta.lastStatus() == "err" && meta.lastErrorMsg() != "" {
-		lines = append(lines, "⚠ Last error: "+meta.lastErrorMsg())
+		lines = append(lines, "⚠ Last error: "+locale.T(meta.lastErrorMsg()))
 		if c := meta.errorCount(); c > 0 {
 			lines = append(lines, fmt.Sprintf("Error count: %d", c))
 		}

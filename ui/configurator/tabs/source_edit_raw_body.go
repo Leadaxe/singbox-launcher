@@ -21,6 +21,7 @@ package tabs
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 
@@ -130,6 +131,27 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 	})
 	copyBtn.Disable()
 
+	// Заголовки ответа — те же, что в журнале: значения только безопасных, у
+	// остальных имена. Видны и при ошибке: заглушка бывает с пустым телом.
+	headersLabel := widget.NewLabel("")
+	headersLabel.Wrapping = fyne.TextWrapWord
+	headersLabel.Selectable = true
+	copyHeadersBtn := widget.NewButton(locale.T("Copy headers"), func() {
+		fynewidget.SetClipboard(headersLabel.Text)
+	})
+	// Кнопка в строке заголовков, а не в ряду галок: ряд задаёт минимальную
+	// ширину окна.
+	headersRow := container.NewBorder(nil, nil, nil, container.NewVBox(copyHeadersBtn), headersLabel)
+	headersRow.Hide()
+	showHeaders := func(res *subscription.FetchResult) {
+		if res == nil || len(res.Headers) == 0 {
+			headersRow.Hide()
+			return
+		}
+		headersLabel.SetText(fmt.Sprintf("HTTP %d\n", res.HTTPStatus) + strings.Join(res.Headers, "\n"))
+		headersRow.Show()
+	}
+
 	var reloadBtn *widget.Button
 	reloadBtn = widget.NewButton(locale.T("Reload"), func() {
 		reloadBtn.Disable()
@@ -138,6 +160,7 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 			res, err := subscription.FetchSubscriptionWithMetaFor(subURL, id)
 			fyne.Do(func() {
 				reloadBtn.Enable()
+				showHeaders(res)
 				if err != nil {
 					// Ошибка показывается здесь и НИКУДА не пишется: это
 					// разовый запрос диагностики, а счётчики ошибок подписки
@@ -160,6 +183,7 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 
 	body.Add(container.NewHBox(reloadBtn, unbase64, urldecode, pretty, copyBtn))
 	body.Add(status)
+	body.Add(headersRow)
 	body.Add(entryScroll)
 }
 
