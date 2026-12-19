@@ -803,6 +803,10 @@ Key properties:
   for the target's core (`build.CoreVersionForTarget` — installed core for Local,
   the machine's cached passport version for a remote) and before the daemon apply
   for the service core (`config.GateConfigJSONForCore`). Unknown version — no gate.
+  TUN stack (`core/build/tun_stack.go`, [SPEC 215](../SPECS/215-F-N-TUN_STACK_GO/SPEC.md)):
+  for a target core 1.15+ `gvisor`, `mixed` and an unset `tun_stack` are written as
+  `go`, the Settings row offers `go` and `system`; the state keeps `gvisor`, which
+  both core lines accept. A 1.14 core does not start with `go` and never gets it.
   Tunnel fast-fail keys (`core/build/fast_fail.go`, `nodeflow/fast_fail_gate.go`):
   `lx.fast_fail: true` and `tcp_lookahead: {"ip_version": [6]}` on the first `sniff`
   line are written and dropped only as a pair. They go to an lx core not older than

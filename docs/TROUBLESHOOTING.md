@@ -272,8 +272,8 @@ sing-box `auto_redirect`, which routes TCP into the core with nftables (or iptab
 instead of the local forwarder, so the firewall never sees that connection. It is on by
 default for this computer (off for remote machines) and needs `auto_route` plus nftables or
 iptables on the host; confirmed on the same openSUSE setup in issue #129. If it is off in
-your profile, turn it on and press Start again. "TUN stack" → `gvisor` also works, at the
-cost of CPU and throughput.
+your profile, turn it on and press Start again. "TUN stack" → `gvisor` (`go` on core 1.15 and
+newer) also works, at the cost of CPU and throughput.
 
 ### Start asks for Linux capabilities again and again
 

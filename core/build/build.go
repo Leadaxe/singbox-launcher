@@ -237,7 +237,7 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 	ctx.Vars = sanitizeDNSCacheVars(ctx.Vars, &res)
 
 	// Шаг 1: эффективный конфиг через GetEffectiveConfig.
-	cfg, order := effectiveConfig(ctx.Template, ctx.Vars, ctx.Target, &res)
+	cfg, order := effectiveConfig(ctx.Template, tunStackVarsForCore(ctx.Template, ctx.Vars, ctx.Target), ctx.Target, &res)
 	cfg = gateConfigForTargetCore(cfg, ctx.Target)
 
 	// Привязка аплинка к несуществующему интерфейсу — не ошибка сборки:

@@ -266,7 +266,7 @@ firewall-cmd --reload
 
 `--reload` сбрасывает runtime-настройки файрвола; для проверки достаточно той же команды
 без `--permanent` и без `--reload`. Без правки файрвола помогает Wizard → Settings →
-«TUN stack» → `gvisor` ценой CPU и пропускной способности.
+«TUN stack» → `gvisor` (на ядре 1.15 и новее — `go`) ценой CPU и пропускной способности.
 
 ### Start снова и снова просит Linux capabilities
 
