@@ -448,6 +448,9 @@ type landings struct {
 	renamed map[state.NodeLink]bool
 	// renamedRoots — то же для корневых узлов: имена, которые дало слияние.
 	renamedRoots map[string]bool
+	// added — серверы, которые файл ДОБАВИЛ: только им импорт вправе дать
+	// другое имя (uniqueImportedNames).
+	added []nodeAddr
 	// folderServers — серверы папок файла 1.0 в его порядке: имена, под
 	// которыми их могла назвать цель правила, и адрес здесь (BACKUP.md §3).
 	folderServers []landedFolderServer
@@ -832,6 +835,7 @@ func mergeServerItem(s *state.State, item decodedSource, rootBodies map[string]i
 			info.landed.renamedRoots[here] = true
 		}
 		info.linked = append(info.linked, linkedNode{at: nodeAddr{src: at, node: -1}})
+		info.landed.added = append(info.landed.added, nodeAddr{src: at, node: -1})
 		info.landedRoot(fileTag, fileID, s.Sources[at].NodeTagOrLabel(), item.FullSettings)
 		cnt.AddedServers++
 		return
@@ -987,6 +991,9 @@ func addFolderMember(s *state.State, folderAt int, node state.Node, fileContaine
 	folder.Nodes = append(folder.Nodes, node)
 	at := len(folder.Nodes) - 1
 	info.linked = append(info.linked, linkedNode{at: nodeAddr{src: folderAt, node: at}, fileContainer: fileContainer})
+	if node.Kind == state.SourceKindServer {
+		info.landed.added = append(info.landed.added, nodeAddr{src: folderAt, node: at})
+	}
 	cnt.AddedServers++
 	return state.NodeLink{FolderID: folder.ID, Tag: node.Tag}, true
 }

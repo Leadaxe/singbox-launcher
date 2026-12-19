@@ -487,6 +487,10 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	res.AppliedSources += cnt.AddedSubscriptions + cnt.UpdatedSubscriptions +
 		cnt.AddedServers + cnt.AddedFolders + cnt.UpdatedFolders + cnt.AddedChains
 
+	// Имена добавленных серверов — уникальны среди всех узлов, до переписи
+	// ссылок: те идут за сервером по той же карте адресов.
+	uniqueImportedNames(s, &merged, importRootNames(opts, dec, s))
+
 	// Ссылки файла несут адреса машины-ЭКСПОРТЁРА: id контейнеров (совпавшая
 	// папка или подписка здесь держит свой) и имена узлов (слияние вправе
 	// уникализировать узел или узнать его по телу под другим тегом).
