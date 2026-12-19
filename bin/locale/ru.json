@@ -5735,6 +5735,9 @@
   "Nodes": {
     "value": "Узлы"
   },
+  "%s (choose a new target)": {
+    "value": "%s (выберите новую цель)"
+  },
   "Rule \"%s\" was left out: its target \"%s\" is a subscription node or two of your servers.": {
     "value": "Правило «%s» снято: его цель «%s» — узел подписки или сразу два ваших сервера."
   },

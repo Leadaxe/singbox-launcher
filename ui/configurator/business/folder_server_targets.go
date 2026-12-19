@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -142,9 +143,11 @@ func captureOwnServers(m *wizardmodels.WizardModel) []corestate.OwnServer {
 // сменила правка; зовётся ПОСЛЕ неё. relinked — серверы, у которых сменился
 // адрес: старый → новый. Возвращает имена задетых правил и DNS-серверов.
 //
-// Цель остаётся на старом теге (сборка снимет правило), когда вести её некуда
-// или неясно за кем: прежний тег носил ещё один свой сервер или носит другая
-// цель, новый — занят. Переименование корневого сервера ведёт
+// Цель остаётся на старом теге, когда вести её некуда или неясно за кем:
+// прежний тег носил ещё один свой сервер или носит другая цель, новый — занят.
+// Не носит прежний тег больше никто — такое правило или DNS-сервер тоже
+// называется, с пометкой: правилу без цели список поставит умолчание, и
+// узнать об этом пользователь обязан сейчас. Переименование корневого сервера ведёт
 // RenameRootNodeRefs: у корневого имени ссылок больше.
 func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServer, relinked map[ownServerKey]ownServerKey) []string {
 	if m == nil || len(before) == 0 {
@@ -163,6 +166,7 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 	var owners map[string]string
 	var first map[string][2]int
 	renames := map[string]string{}
+	lost := map[string]bool{}
 	for i, was := range before {
 		if !used[was.Tag] {
 			continue
@@ -185,15 +189,24 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 		}
 		if heldEarlier(first, now) ||
 			now.InFolder() && (owners[now.Tag] != "" || corestate.HasNamesake(after, at)) {
+			lost[was.Tag] = true
 			continue
 		}
 		renames[was.Tag] = now.Tag
 	}
-	if len(renames) == 0 {
-		return nil
+	for _, o := range after {
+		delete(lost, o.Tag)
 	}
-	rules, dns := editRuleAndDNSTargets(m, rootRenames(renames))
-	return append(rules, dns...)
+	var names []string
+	if len(renames) > 0 {
+		rules, dns := editRuleAndDNSTargets(m, rootRenames(renames))
+		names = append(rules, dns...)
+	}
+	rules, dns := TargetsNamed(m, lost)
+	for _, name := range append(rules, dns...) {
+		names = append(names, locale.Tf("%s (choose a new target)", name))
+	}
+	return names
 }
 
 // retargetRenamedFolderServer — цели за сервером папки, чей сырой тег в

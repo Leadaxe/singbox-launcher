@@ -115,6 +115,17 @@ func TestFolderServerTargetsFollowTheServer(t *testing.T) {
 	}
 }
 
+// Новый тег занят, старого больше нет: цель не переписана, но правило и
+// DNS-сервер названы.
+func TestFolderServerTargetsLeftBehindAreNamed(t *testing.T) {
+	m := folderTargetsModel()
+	m.Sources[1].Nodes[0].Tag = "X-DE"
+	affected := RetargetAfterFolderTagPolicy(m, func() { m.Sources[0].TagPolicy = &corestate.TagPolicy{Prefix: "X-"} })
+	if len(affected) != 2 {
+		t.Errorf("affected = %v, want the rule and the DNS server", affected)
+	}
+}
+
 // Удаляемый сервер носит тег, который держит ещё один свой сервер: вопрос о
 // замене не задаётся, цель остаётся за ним.
 func TestFolderServerTargetsSharedTagIsNotGone(t *testing.T) {
