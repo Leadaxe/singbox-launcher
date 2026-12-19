@@ -55,7 +55,7 @@ func TestConvertWGConfText_AWG(t *testing.T) {
 	if got, _ := awgNum(node.Outbound["jc"]); got != 4 {
 		t.Errorf("jc = %v, want 4", node.Outbound["jc"])
 	}
-	// MTU из .conf доезжает как записан; потолок 1280 у AWG-узла накладывает
+	// MTU из .conf доезжает как записан; предупреждение выше 1360 у AWG-узла накладывает
 	// санитайзер по телу (wireguard.body.fields.mtu.max_when), а не конвертер.
 	if got, _ := node.Outbound["mtu"].(int); got != 1420 {
 		t.Errorf("mtu = %v, want 1420 verbatim (потолок — правило реестра)", node.Outbound["mtu"])

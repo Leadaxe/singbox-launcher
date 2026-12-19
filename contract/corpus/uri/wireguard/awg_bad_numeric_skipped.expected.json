@@ -5,7 +5,7 @@
         "address": [
           "10.10.10.2/32"
         ],
-        "mtu": 1280,
+        "mtu": 1360,
         "peers": [
           {
             "address": "wg.example-1.com",

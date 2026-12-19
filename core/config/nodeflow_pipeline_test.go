@@ -338,29 +338,28 @@ func TestPipelineAWGMTUCeiling(t *testing.T) {
 		wantMTU interface{} // nil = ключа mtu быть не должно
 		wantCod string      // "" = кодов по mtu быть не должно
 	}{
-		// Ссылка: значение сочинил генератор провайдера — правило заменяет.
-		{"ссылка awg без mtu", pipelineFromURI(t, uri("&jc=10")), float64(1280), ""},
-		{"ссылка awg mtu 1420", pipelineFromURI(t, uri("&jc=10&mtu=1420")), float64(1280), "awg_mtu_clamped"},
+		// Ссылка: значение остаётся как написано, выше 1360 — предупреждение.
+		{"ссылка awg без mtu", pipelineFromURI(t, uri("&jc=10")), float64(1360), ""},
+		{"ссылка awg mtu 1420", pipelineFromURI(t, uri("&jc=10&mtu=1420")), float64(1420), "awg_mtu_high"},
 		{"ссылка awg mtu 1200", pipelineFromURI(t, uri("&jc=10&mtu=1200")), float64(1200), ""},
 		// AWG3-маркер без единого поля AWG2 — тот же узел AmneziaWG.
-		{"ссылка awg3 mtu 1376", pipelineFromURI(t, uri("&randomtrailers=on&mtu=1376")), float64(1280), "awg_mtu_clamped"},
+		{"ссылка awg3 mtu 1376", pipelineFromURI(t, uri("&randomtrailers=on&mtu=1376")), float64(1376), "awg_mtu_high"},
 		// jc=0 — законное «мусор выключен», а не «поля нет»: условие правила
 		// смотрит на НАЛИЧИЕ ключа. Прочитай оно значение — с такого узла
-		// потолок снялся бы, и вернулась бы ровно та тихая поломка.
-		{"ссылка awg jc=0 mtu 1420", pipelineFromURI(t, uri("&jc=0&mtu=1420")), float64(1280), "awg_mtu_clamped"},
+		// предупреждение пропало бы.
+		{"ссылка awg jc=0 mtu 1420", pipelineFromURI(t, uri("&jc=0&mtu=1420")), float64(1420), "awg_mtu_high"},
 		// Обычный WireGuard правило не трогает вовсе.
 		{"ссылка plain wg mtu 1420", pipelineFromURI(t, uri("&mtu=1420")), float64(1420), ""},
 		{"ссылка plain wg без mtu", pipelineFromURI(t, uri("")), nil, ""},
 
-		// Тело sing-box: написано в форме ядра — значение СОХРАНЯЕТСЯ с info.
+		// Тело sing-box — то же, что у ссылки.
 		{"тело awg mtu 1420", pipelineFromOutbound(t, "wireguard", configtypes.NodeSourceSingbox, body(true, 1420)), float64(1420), "awg_mtu_high"},
 		// Дефолт при отсутствии mtu действует и здесь: это не замена
 		// написанного человеком, а дефолт.
-		{"тело awg без mtu", pipelineFromOutbound(t, "wireguard", configtypes.NodeSourceSingbox, body(true, nil)), float64(1280), ""},
+		{"тело awg без mtu", pipelineFromOutbound(t, "wireguard", configtypes.NodeSourceSingbox, body(true, nil)), float64(1360), ""},
 		{"тело plain wg mtu 1420", pipelineFromOutbound(t, "wireguard", configtypes.NodeSourceSingbox, body(false, 1420)), float64(1420), ""},
-		// Вход не назван — исключение не действует: молчать про завышенный
-		// MTU только потому, что вход забыли протянуть, нельзя.
-		{"тело awg mtu 1420, вход не назван", pipelineFromOutbound(t, "wireguard", "", body(true, 1420)), float64(1280), "awg_mtu_clamped"},
+		// Вход не назван — правило то же.
+		{"тело awg mtu 1420, вход не назван", pipelineFromOutbound(t, "wireguard", "", body(true, 1420)), float64(1420), "awg_mtu_high"},
 	}
 
 	for _, c := range cases {
@@ -421,17 +420,16 @@ func TestPipelineAWGMTUExceptionSurvivesStateReload(t *testing.T) {
 		wantCode   string
 	}{
 		// Авторское тело (свой узел, голое тело sing-box, контракт
-		// 1.1.87): тело остаётся байт в байт, код — info.
+		// 1.1.87): тело остаётся байт в байт.
 		{"origin=singbox authored", state.OriginKindSingbox, true, false, "awg_mtu_high"},
-		// sing-box JSON подписки авторским не бывает: вход `other`,
-		// значение заменяется (PARSING_PRINCIPLES §10.4).
-		{"origin=singbox", state.OriginKindSingbox, false, true, "awg_mtu_clamped"},
-		// Xray-источник: тело — перевод, вход `xray`, значение заменяется.
-		{"origin=xray", state.OriginKindXray, false, true, "awg_mtu_clamped"},
-		// Узел из ссылки: значение заменяется, тело переписывается.
-		{"origin=uri", state.OriginKindURI, false, true, "awg_mtu_clamped"},
+		// sing-box JSON подписки — то же (контракт 1.1.227).
+		{"origin=singbox", state.OriginKindSingbox, false, false, "awg_mtu_high"},
+		// Xray-источник.
+		{"origin=xray", state.OriginKindXray, false, false, "awg_mtu_high"},
+		// Узел из ссылки.
+		{"origin=uri", state.OriginKindURI, false, false, "awg_mtu_high"},
 		// .conf — ссылка того же рода.
-		{"origin=wg_ini", state.OriginKindWGIni, false, true, "awg_mtu_clamped"},
+		{"origin=wg_ini", state.OriginKindWGIni, false, false, "awg_mtu_high"},
 	}
 
 	for _, c := range cases {

@@ -17,7 +17,7 @@
         "jmin": 10,
         "keepalive_timeout": "5-15",
         "max_handshake_attempts": "15-20",
-        "mtu": 1280,
+        "mtu": 1376,
         "peers": [
           {
             "address": "host.example.com",
@@ -46,7 +46,7 @@
       "scheme": "wireguard",
       "warnings": [
         {
-          "code": "awg_mtu_clamped",
+          "code": "awg_mtu_high",
           "path": "mtu",
           "value": "1376"
         }

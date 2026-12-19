@@ -72,7 +72,7 @@ Everything a link of this scheme can carry. **Maps to** points at the body field
 - <a id="link-proto-mtu"></a>**`mtu`** — Tunnel MTU.
   - Type: int
   - Maps to: [`mtu`](#body-mtu)
-  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid) · If absent: filled in with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more) · Above `1280`: replaced with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → [`awg_mtu_clamped`](../warnings.md#awg_mtu_clamped). From `singbox`: kept as written, with a note → [`awg_mtu_high`](../warnings.md#awg_mtu_high)
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid) · If absent: filled in with `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more) · Above `1360`: kept with a notice when any of `jc`, `jmin`, `jmax` is set (and 25 more) → [`awg_mtu_high`](../warnings.md#awg_mtu_high)
 - <a id="link-proto-keepalive"></a>**`keepalive`** — Persistent keep-alive interval: N seconds, or an AmneziaWG 3.x range N-M.
   - Type: int
   - Maps to: `peers[].persistent_keepalive_interval`
@@ -217,8 +217,8 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Default: `1408`
   - Set by link parameter: [`mtu`](#link-proto-mtu)
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
-  - If absent: filled in with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
-  - Above `1280`: replaced with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → [`awg_mtu_clamped`](../warnings.md#awg_mtu_clamped). From `singbox`: kept as written, with a note → [`awg_mtu_high`](../warnings.md#awg_mtu_high)
+  - If absent: filled in with `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
+  - Above `1360`: kept with a notice when any of `jc`, `jmin`, `jmax` is set (and 25 more) → [`awg_mtu_high`](../warnings.md#awg_mtu_high)
   - Form: block `advanced`
 - <a id="body-address"></a>**`address`** — Addresses assigned to the tunnel interface.
   - Type: string_array, format `cidr`, normalized: `cidr_prefix`
@@ -566,10 +566,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`h2`](#body-h2) — the value does not fit the field → removed
   - [`h3`](#body-h3) — the value does not fit the field → removed
   - [`h4`](#body-h4) — the value does not fit the field → removed
-- [`awg_mtu_clamped`](../warnings.md#awg_mtu_clamped)
-  - [`mtu`](#body-mtu) — the value is above `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → replaced with `1280`
 - [`awg_mtu_high`](../warnings.md#awg_mtu_high)
-  - [`mtu`](#body-mtu) — the value is above `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more), but the body came from `singbox` → kept with a notice
+  - [`mtu`](#body-mtu) — the value is above `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → kept with a notice
 - [`detour_with_listen_port`](../warnings.md#detour_with_listen_port)
   - [`listen_port`](#body-listen-port) — conflicts with `detour` → removed
 - [`field_conflict`](../warnings.md#field_conflict)
@@ -612,8 +610,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **Values.** What the sanitizer does to a value before it reaches the node body.
 
-- `mtu` — when absent, filled in with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
-- `mtu` — above `1280`: replaced with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → [`awg_mtu_clamped`](../warnings.md#awg_mtu_clamped). From `singbox`: kept as written, with a note → [`awg_mtu_high`](../warnings.md#awg_mtu_high)
+- `mtu` — when absent, filled in with `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
+- `mtu` — above `1360`: kept with a notice when any of `jc`, `jmin`, `jmax` is set (and 25 more) → [`awg_mtu_high`](../warnings.md#awg_mtu_high)
 - `address` — normalized: `cidr_prefix`
 - `private_key` — normalized: `base64_std`
 - `peers.public_key` — normalized: `base64_std`
@@ -691,13 +689,12 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **The value is replaced, the node lives on**
 
-- `mtu` — a value above `1280` is replaced with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
-- `mtu` — absent value is filled in with `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
+- `mtu` — absent value is filled in with `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
 - `peers.allowed_ips` — absent value is filled in with `0.0.0.0/0`, `::/0`
 
 **Kept as is, with a notice**
 
-- `mtu` — a value above `1280` coming from `singbox` is kept, with a note
+- `mtu` — a value above `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more)
 
 **Left out when the running core is too old**
 

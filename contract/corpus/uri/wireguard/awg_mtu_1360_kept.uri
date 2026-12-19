@@ -1,0 +1,2 @@
+# Граница: AWG + mtu=1360 -> как написано, без предупреждения (контракт 1.1.227)
+wireguard://AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=@example-1.com:51820?publickey=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=&address=10.0.0.2/32&jc=10&mtu=1360#awg-1360

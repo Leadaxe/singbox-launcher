@@ -114,7 +114,7 @@ func TestParseNode_AmneziaVPN_AWG(t *testing.T) {
 	if got, _ := node.Outbound["i1"].(string); got != "<b 0x000100002112a442><r 12>" {
 		t.Errorf("i1 mismatch: %q", got)
 	}
-	// MTU из .conf Amnezia доезжает как записан; потолок 1280 у AWG-узла
+	// MTU из .conf Amnezia доезжает как записан; предупреждение выше 1360 у AWG-узла
 	// накладывает санитайзер по телу (max_when), а не конвертер .conf.
 	if got, _ := node.Outbound["mtu"].(int); got != 1420 {
 		t.Errorf("mtu = %v, want 1420 verbatim (потолок — правило реестра)", node.Outbound["mtu"])
@@ -354,7 +354,7 @@ func TestParseNode_AmneziaVPN_AWG3(t *testing.T) {
 		}
 	}
 	// MTU лежит в last_config, а не в [Interface] — и доезжает оттуда как
-	// записан (1376). Потолок 1280 накладывает уже санитайзер по телу.
+	// записан (1376). Предупреждение выше 1360 ставит уже санитайзер по телу.
 	if got, _ := node.Outbound["mtu"].(int); got != 1376 {
 		t.Errorf("mtu = %v (%T), want last_config 1376 verbatim", node.Outbound["mtu"], node.Outbound["mtu"])
 	}

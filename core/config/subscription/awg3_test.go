@@ -71,7 +71,7 @@ func TestShareURIFromWireGuardEndpoint_AWG3RoundTrip(t *testing.T) {
 	if got, _ := first.Outbound["header_protection_key"].(string); got != awg3ValidHeaderKey {
 		t.Fatalf("header_protection_key = %q, want %q ('+' must survive the query decode)", got, awg3ValidHeaderKey)
 	}
-	// MTU ссылки доезжает как записан: потолок 1280 накладывает уже санитайзер
+	// MTU ссылки доезжает как записан: предупреждение выше 1360 ставит уже санитайзер
 	// по телу (wireguard.body.fields.mtu.max_when, контракт 1.1.5), и здесь
 	// проверяется именно round-trip значения, а не правило.
 	if got, _ := first.Outbound["mtu"].(int); got != 1376 {

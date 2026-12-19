@@ -20,7 +20,7 @@
         "jmin": 48,
         "keepalive_timeout": "12-15",
         "max_handshake_attempts": "18-33",
-        "mtu": 1280,
+        "mtu": 1380,
         "peers": [
           {
             "address": "192.0.2.65",
@@ -54,7 +54,7 @@
           "value": "8.8.8.8, 1.1.1.1"
         },
         {
-          "code": "awg_mtu_clamped",
+          "code": "awg_mtu_high",
           "path": "mtu",
           "value": "1380"
         }
