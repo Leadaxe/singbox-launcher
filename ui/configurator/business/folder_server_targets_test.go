@@ -82,7 +82,7 @@ func TestFolderServerTargetsFollowTheServer(t *testing.T) {
 		{"the new tag belongs to another server", func(_ *testing.T, m *wizardmodels.WizardModel) {
 			m.Sources[1].Nodes[0].Tag = "X-DE"
 			setPrefix(m, "X-")
-		}, "W-DE"},
+		}, "X-DE-2"},
 		{"the old tag had a namesake", func(_ *testing.T, m *wizardmodels.WizardModel) {
 			m.Sources[1].Nodes[0].Tag = "W-DE"
 			setPrefix(m, "X-")
@@ -115,12 +115,13 @@ func TestFolderServerTargetsFollowTheServer(t *testing.T) {
 	}
 }
 
-// Новый тег занят, старого больше нет: цель не переписана, но правило и
-// DNS-сервер названы.
+// Новый тег занял узел подписки выше, старого больше нет: цель не переписана,
+// но правило и DNS-сервер названы.
 func TestFolderServerTargetsLeftBehindAreNamed(t *testing.T) {
 	m := folderTargetsModel()
-	m.Sources[1].Nodes[0].Tag = "X-DE"
-	affected := RetargetAfterFolderTagPolicy(m, func() { m.Sources[0].TagPolicy = &corestate.TagPolicy{Prefix: "X-"} })
+	m.Sources = append([]wizardmodels.Source{{ID: "01SUB", Node: corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true},
+		Nodes: []corestate.Node{{Kind: corestate.SourceKindServer, Tag: "X-DE", Enabled: true}}}}, m.Sources...)
+	affected := RetargetAfterFolderTagPolicy(m, func() { m.Sources[1].TagPolicy = &corestate.TagPolicy{Prefix: "X-"} })
 	if len(affected) != 2 {
 		t.Errorf("affected = %v, want the rule and the DNS server", affected)
 	}

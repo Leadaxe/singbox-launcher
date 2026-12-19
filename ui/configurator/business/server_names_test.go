@@ -165,3 +165,50 @@ func TestMovedServerTakesItsRulesToTheFreeName(t *testing.T) {
 		t.Errorf("rule → %q, dns → %q, want DE-2", rule, dns)
 	}
 }
+
+// Новый префикс папки даёт занятое имя: сервер получает свободное, ссылки идут
+// за ним; соседи и имена без столкновений не меняются, без смены префикса
+// старые тёзки остаются.
+func TestFolderPrefixChangeGivesFreeNames(t *testing.T) {
+	srv := func(tag string) corestate.Node {
+		return corestate.Node{Kind: corestate.SourceKindServer, Tag: tag, Enabled: true}
+	}
+	model := func() *wizardmodels.WizardModel {
+		dep := srv("dep")
+		dep.Detour = &corestate.NodeLink{FolderID: "F", Tag: "DE"}
+		filled := srv("DE")
+		filled.Origin = &corestate.Origin{SubURL: "https://example.com/sub"}
+		off := srv("X-DE")
+		off.Enabled = false
+		return &wizardmodels.WizardModel{Sources: []corestate.Source{
+			{ID: "r1", Node: off}, {ID: "r2", Node: dep}, {ID: "r3", Node: srv("W-NL")},
+			{ID: "F", Name: "F", Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true},
+				TagPolicy: &corestate.TagPolicy{Prefix: "W-"}, Nodes: []corestate.Node{filled, srv("DE-2"), srv("NL")}},
+		}}
+	}
+	tags := func(m *wizardmodels.WizardModel) string {
+		var out []string
+		for _, n := range m.Sources[3].Nodes {
+			out = append(out, n.Tag)
+		}
+		return strings.Join(out, " ")
+	}
+
+	m := model()
+	affected := RetargetAfterFolderTagPolicy(m, func() { m.Sources[3].TagPolicy = &corestate.TagPolicy{Prefix: "X-"} })
+	if got := tags(m); got != "DE-3 DE-2 NL" {
+		t.Errorf("tags = %q", got)
+	}
+	if d := m.Sources[1].Detour; d.Tag != "DE-3" || d.FolderID != "F" || !reflect.DeepEqual(affected, []string{"dep"}) {
+		t.Errorf("detour = %+v, affected = %v", d, affected)
+	}
+	if u := m.Sources[3].Nodes[0].Origin.SubURL; u != "" {
+		t.Errorf("a renamed copy is still linked to %q", u)
+	}
+
+	m = model()
+	RetargetAfterFolderTagPolicy(m, func() { m.Sources[3].Name = "G" })
+	if got := tags(m); got != "DE DE-2 NL" {
+		t.Errorf("without a prefix change: tags = %q", got)
+	}
+}

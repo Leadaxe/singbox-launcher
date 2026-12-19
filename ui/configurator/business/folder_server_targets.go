@@ -258,12 +258,67 @@ func anyNamesake(own []corestate.OwnServer, i int) bool {
 }
 
 // RetargetAfterFolderTagPolicy ведёт цели правил и DNS за серверами папки
-// после смены её префикса или постфикса. edit правит модель. Возвращает имена
-// задетых правил и DNS-серверов.
+// после смены её префикса или постфикса. edit правит модель. Сервер, чьё новое
+// финальное имя занято, получает свободное (NODE_LINK.md §3), ссылки идут за
+// ним. Возвращает имена задетых источников, правил и DNS-серверов.
 func RetargetAfterFolderTagPolicy(m *wizardmodels.WizardModel, edit func()) []string {
+	if m == nil {
+		edit()
+		return nil
+	}
 	before := captureOwnServers(m)
+	policies := make(map[string]corestate.TagPolicy, len(m.Sources))
+	for i := range m.Sources {
+		policies[m.Sources[i].ID] = tagPolicyOrZero(m.Sources[i].TagPolicy)
+	}
 	edit()
-	return retargetOwnServers(m, before, nil)
+	var affected []string
+	relinked := map[ownServerKey]ownServerKey{}
+	for i := range m.Sources {
+		s := &m.Sources[i]
+		was, known := policies[s.ID]
+		if s.Kind == corestate.SourceKindFolder && known && was != tagPolicyOrZero(s.TagPolicy) {
+			affected = appendUniqueAll(affected, freeFolderServerNames(m, i, relinked))
+		}
+	}
+	return appendUniqueAll(affected, retargetOwnServers(m, before, relinked))
+}
+
+// freeFolderServerNames даёт свободные имена серверам папки sources[at], чьи
+// финальные имена заняты вне её; остальные своих имён не меняют. Смены адресов
+// пишутся в relinked, возвращаются имена источников с переписанными ссылками.
+func freeFolderServerNames(m *wizardmodels.WizardModel, at int, relinked map[ownServerKey]ownServerKey) []string {
+	folder := &m.Sources[at]
+	names := namesExcept(m, at, func(i, j int) bool {
+		return i == at && j >= 0 && folder.Nodes[j].Kind == corestate.SourceKindServer
+	})
+	var taken []int
+	for j := range folder.Nodes {
+		n := &folder.Nodes[j]
+		if n.Kind != corestate.SourceKindServer {
+			continue
+		}
+		if _, busy := names.Holder(n.Tag); busy {
+			taken = append(taken, j)
+			// Сырой тег ещё стоит в папке: суффикс соседа его не займёт.
+			names.raw[n.Tag] = NameHolder{Name: n.Tag}
+			continue
+		}
+		names.Free(n.Tag)
+	}
+	var affected []string
+	for _, j := range taken {
+		n := &folder.Nodes[j]
+		from := nodeContainerRef{folderID: strings.TrimSpace(folder.ID), tag: n.Tag}
+		n.Tag = names.Free(n.Tag)
+		to := nodeContainerRef{folderID: from.folderID, tag: n.Tag}
+		// Как у ручного переименования: копия узла подписки отвязывается.
+		DereferenceNodeOrigin(n)
+		FreezeTailscaleStateDirForNode(folder, from.tag, folder, n)
+		affected = appendUniqueAll(affected, repointNodeLinks(m, from, to))
+		relinked[from.key()] = to.key()
+	}
+	return affected
 }
 
 // ReplacementTargetsFor — цели замены для удаляемых серверов папки.
