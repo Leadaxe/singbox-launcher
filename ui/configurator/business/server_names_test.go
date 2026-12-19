@@ -1,6 +1,8 @@
 package business
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	corestate "singbox-launcher/core/state"
@@ -47,5 +49,119 @@ func TestServerNamesAcrossContainers(t *testing.T) {
 		if got := names.Free(c.raw); got == c.want {
 			t.Errorf("%s: %q was given out twice", c.what, got)
 		}
+	}
+}
+
+// Копия и перенос дают серверу свободное имя среди всех своих; правило идёт за
+// перенесённым. На прежнем месте сервер имени не занимает.
+func TestCopiedAndMovedServersGetFreeNames(t *testing.T) {
+	srv := func(tag string) corestate.Node {
+		return corestate.Node{Kind: corestate.SourceKindServer, Tag: tag, Enabled: true}
+	}
+	folder := func(id, prefix string, nodes ...corestate.Node) corestate.Source {
+		return corestate.Source{ID: id, Name: id, Nodes: nodes, TagPolicy: &corestate.TagPolicy{Prefix: prefix},
+			Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true}}
+	}
+	off := srv("W-FR")
+	off.Enabled = false
+	for _, c := range []struct {
+		what string
+		op   func(m *wizardmodels.WizardModel) error
+		want string // финальные имена своих серверов по порядку
+	}{
+		{"copy to a folder", func(m *wizardmodels.WizardModel) error {
+			_, err := CopyNodeToFolder(m, 0, "DE", "W")
+			return err
+		}, "DE W-FR W-NL W-DE H-DE H-W-FR"},
+		{"copy to a folder under a name of a disabled root server", func(m *wizardmodels.WizardModel) error {
+			m.Sources[0].Tag = "FR"
+			_, err := CopyNodeToFolder(m, 0, "FR", "W")
+			return err
+		}, "FR W-FR W-NL W-FR-2 H-DE H-W-FR"},
+		{"copy to the root", func(m *wizardmodels.WizardModel) error {
+			_, err := CopyNodeToRoot(m, 3, "W-FR")
+			return err
+		}, "DE W-FR W-NL H-DE H-W-FR W-FR-2"},
+		{"move to a folder", func(m *wizardmodels.WizardModel) error {
+			m.Sources[0].Tag = "FR"
+			_, err := MoveNodeToFolder(m, 0, "FR", "W")
+			return err
+		}, "W-FR W-NL W-FR-2 H-DE H-W-FR"},
+		{"move keeps a name only the server itself had", func(m *wizardmodels.WizardModel) error {
+			m.Sources[2].TagPolicy = nil
+			m.Sources[0].Tag = "NL"
+			m.Sources[2].Nodes = nil
+			_, err := MoveNodeToFolder(m, 0, "NL", "W")
+			return err
+		}, "W-FR NL H-DE H-W-FR"},
+		{"move to the root", func(m *wizardmodels.WizardModel) error {
+			_, err := MoveNodeToRoot(m, 3, "DE")
+			return err
+		}, "DE W-FR W-NL H-W-FR DE-2"},
+		{"ungroup", func(m *wizardmodels.WizardModel) error {
+			ExtractFolderNodesToRoot(m, 3)
+			return nil
+		}, "DE W-FR W-NL DE-2 W-FR-2"},
+		{"duplicate a folder", func(m *wizardmodels.WizardModel) error {
+			_, err := DuplicateFolder(m, "H", "copy")
+			return err
+		}, "DE W-FR W-NL H-DE H-W-FR H-DE-2 H-W-FR-2"},
+	} {
+		m := &wizardmodels.WizardModel{Sources: []corestate.Source{
+			{ID: "r1", Node: srv("DE")}, {ID: "r2", Node: off},
+			folder("W", "W-", srv("NL")), folder("H", "H-", srv("DE"), srv("W-FR")),
+		}}
+		if err := c.op(m); err != nil {
+			t.Errorf("%s: %v", c.what, err)
+			continue
+		}
+		var got []string
+		for _, o := range corestate.OwnServers(m.Sources) {
+			got = append(got, o.Tag)
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("%s: %q, want %q", c.what, s, c.want)
+		}
+	}
+}
+
+// Группа в копии папки ведёт на переименованные серверы копии, в том числе
+// ссылкой без folder_id; своё имя и чужой член остаются.
+func TestDuplicateFolderGroupFollowsNewNames(t *testing.T) {
+	link := func(id, tag string) corestate.NodeLink { return corestate.NodeLink{FolderID: id, Tag: tag} }
+	def := link("", "DE")
+	m := &wizardmodels.WizardModel{Sources: []corestate.Source{{ID: "F", Name: "F",
+		Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true},
+		Nodes: []corestate.Node{
+			{Kind: corestate.SourceKindAuto, Tag: "Auto", Enabled: true, Group: &corestate.AutoGroup{
+				Members: []corestate.NodeLink{link("", "DE"), link("F", "NL"), link("X", "DE")}, Default: &def}},
+			{Kind: corestate.SourceKindServer, Tag: "DE", Enabled: true},
+			{Kind: corestate.SourceKindServer, Tag: "NL", Enabled: true},
+		}}}}
+	at, err := DuplicateFolder(m, "F", "copy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := m.Sources[at]
+	g := cp.Nodes[0]
+	want := []corestate.NodeLink{link("", "DE-2"), link(cp.ID, "NL-2"), link("X", "DE")}
+	if g.Tag != "Auto" || !reflect.DeepEqual(g.Group.Members, want) || *g.Group.Default != want[0] {
+		t.Errorf("group %q: members %+v, default %+v", g.Tag, g.Group.Members, g.Group.Default)
+	}
+	if o := m.Sources[0].Nodes[0].Group; o.Members[0].Tag != "DE" || o.Default.Tag != "DE" {
+		t.Errorf("the original changed: %+v", o)
+	}
+}
+
+// Правило на сервер идёт за ним под новое имя.
+func TestMovedServerTakesItsRulesToTheFreeName(t *testing.T) {
+	m := folderTargetsModel()
+	m.Sources = append(m.Sources, wizardmodels.Source{ID: "01ROOT",
+		Node: corestate.Node{Kind: corestate.SourceKindServer, Tag: "DE", Enabled: true}})
+	if _, err := MoveNodeToRoot(m, 0, "DE"); err != nil {
+		t.Fatal(err)
+	}
+	if rule, dns := folderTargetsNow(t, m); rule != "DE-2" || dns != "DE-2" {
+		t.Errorf("rule → %q, dns → %q, want DE-2", rule, dns)
 	}
 }
