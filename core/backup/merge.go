@@ -446,6 +446,9 @@ type landings struct {
 	// здешнее имя такому члену дало слияние, и ссылка по этому имени называла
 	// кого-то другого.
 	renamed map[state.NodeLink]bool
+	// folderServers — серверы папок файла 1.0 в его порядке: имена, под
+	// которыми их могла назвать цель правила, и адрес здесь (BACKUP.md §3).
+	folderServers []landedFolderServer
 }
 
 // memberKey — член контейнера адресом ФАЙЛА.
@@ -911,6 +914,13 @@ func mergeFolderItem(s *state.State, item decodedSource, folderAt *folderIndex, 
 		// folder_id называет член тем именем, которое он носил там.
 		fileFinal, _ := state.NodeLinkFinalTag(item.Src.TagPolicy, fileTag)
 		info.landed.member(item.FileFolderID, fileTag, fileFinal, here, added)
+		if n.Kind == state.SourceKindServer {
+			info.landed.folderServers = append(info.landed.folderServers, landedFolderServer{
+				forms: fileFinalForms(item.Src.TagPolicy, fileTag),
+				here:  here,
+				on:    item.Src.Enabled && n.Enabled,
+			})
+		}
 	}
 }
 

@@ -151,3 +151,22 @@ func TestFolderRuleTargetsOffered(t *testing.T) {
 		t.Errorf("choice = %+v", c)
 	}
 }
+
+// Правило действовало через одиночный сервер: цель идёт за ним в папку, а не
+// остаётся тёзке из папки ниже.
+func TestRootServerTargetIgnoresAFolderNamesake(t *testing.T) {
+	m := folderTargetsModel()
+	root := m.Sources[0].Nodes[0]
+	root.Tag = "W-DE"
+	m.Sources[0].TagPolicy.Prefix = ""
+	m.Sources[0].Nodes[0].Tag = "W-DE"
+	home := m.Sources[1]
+	home.TagPolicy = &corestate.TagPolicy{Prefix: "H-"}
+	m.Sources = []wizardmodels.Source{{ID: "01ROOT", Node: root}, m.Sources[0], home}
+	if _, err := MoveNodeToFolder(m, 0, "W-DE", "01HOME"); err != nil {
+		t.Fatal(err)
+	}
+	if rule, dns := folderTargetsNow(t, m); rule != "H-W-DE" || dns != "H-W-DE" {
+		t.Errorf("targets = %q, %q; want the moved server", rule, dns)
+	}
+}

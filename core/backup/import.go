@@ -524,10 +524,9 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	known := newTagSet(knownTags)
 	// Цель правила и detour DNS-сервера — ещё и сервер папки (BACKUP.md §3);
 	// route.final и ссылки корня его не берут.
-	targets := importRuleTargets(knownTags, s)
-	retargetFileFolderServers(s, dec, &merged, knownTags)
+	targets := newImportTargets(opts, s, dec, &merged, knownTags)
 	if dec.RulesPresent {
-		res.Warnings = append(res.Warnings, checkImportedRuleTargets(dec.Rules, targets)...)
+		res.Warnings = append(res.Warnings, checkImportedRuleTargets(dec.Rules, opts.RecordVars, targets)...)
 		s.Rules = append(s.Rules, dec.Rules...)
 		res.AppliedRules = len(dec.Rules)
 		// SPEC 129 §5.4: `vars` пресетов после замещения — необъявленные имена
@@ -902,7 +901,7 @@ func reservedTargetLiteral(tag string) bool {
 // списка сбрасываются, а приехавшая группа без членов выключается. fileVars —
 // корневые переменные файла: у лаунчера `dns_final` и
 // `dns_default_domain_resolver` едут ими.
-func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decls *state.RecordVarDecls, known tagSet) []Warning {
+func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decls *state.RecordVarDecls, targets *importTargets) []Warning {
 	if dns == nil {
 		// Нормы записи действуют и без секции в файле: приёмник мог нести
 		// сирот и умолчания — первая запись после импорта их снимает.
@@ -989,7 +988,7 @@ func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decl
 			}
 		}
 	}
-	warns = append(warns, checkImportedDNSTargets(s.DNS.Servers, touchedOrder, decls, known)...)
+	warns = append(warns, checkImportedDNSTargets(s.DNS.Servers, touchedOrder, dns.Servers, decls, targets)...)
 	// Остальные записи приёмника — те же нормы молча (сироты, умолчания).
 	if servers, changed, _ := state.NormalizeDNSServerVars(s.DNS.Servers, decls); changed {
 		s.DNS.Servers = servers
@@ -1218,10 +1217,15 @@ func overlayRecordVars(dst *state.DNSServer, vars map[string]string) bool {
 // файл, а сборка не уведёт резолв мимо выбранного маршрута. Канал шаблонного
 // сервера — значения переменных типа `outbound` (типы — из объявлений; без
 // них проверять нечем), у `user` — `body.detour`. Пустой список известных —
-// «проверять нечем», как у правил.
-func checkImportedDNSTargets(servers []state.DNSServer, touched []int, decls *state.RecordVarDecls, known tagSet) []Warning {
-	if known.empty() {
-		return nil
+// «проверять нечем», как у правил. Цель на сервер папки файла становится его
+// здешним именем; значение, которое запись держала до импорта, именем файла не
+// считается и проверяется только по известным целям.
+func checkImportedDNSTargets(servers []state.DNSServer, touched []int, fromFile []state.DNSServer, decls *state.RecordVarDecls, targets *importTargets) []Warning {
+	fileVars := map[string]map[string]string{}
+	for _, srv := range fromFile {
+		if srv.Kind == state.DNSServerKindTemplate {
+			fileVars[srv.Tag] = srv.Vars
+		}
 	}
 	var warns []Warning
 	fail := func(srv *state.DNSServer, target string) {
@@ -1249,12 +1253,30 @@ func checkImportedDNSTargets(servers []state.DNSServer, touched []int, decls *st
 				if !ok || decl.Type != "outbound" {
 					continue
 				}
-				if v := strings.TrimSpace(srv.Vars[name]); v != "" && !known.has(v) {
+				v := strings.TrimSpace(srv.Vars[name])
+				if v == "" {
+					continue
+				}
+				if strings.TrimSpace(fileVars[srv.Tag][name]) != v {
+					if !targets.isKnown(v) {
+						fail(srv, v)
+					}
+					continue
+				}
+				if now, found := targets.resolve(v); found == targetFound {
+					srv.Vars[name] = now
+				} else {
 					fail(srv, v)
 				}
 			}
 		case state.DNSServerKindUser:
-			if det, _ := srv.Body["detour"].(string); strings.TrimSpace(det) != "" && !known.has(det) {
+			det, _ := srv.Body["detour"].(string)
+			if strings.TrimSpace(det) == "" {
+				continue
+			}
+			if now, found := targets.resolve(det); found == targetFound {
+				srv.Body["detour"] = now
+			} else {
 				fail(srv, det)
 			}
 		}

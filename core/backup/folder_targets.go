@@ -7,99 +7,189 @@ import (
 	"strings"
 
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/textnorm"
 )
 
-// importRuleTargets — известные цели правила и detour DNS-сервера: корневые
-// (importKnownTags) и серверы папок результата под финальными тегами,
-// выключенные тоже. Корневых нет — проверять нечем.
-func importRuleTargets(root []string, s *state.State) tagSet {
-	if len(root) == 0 {
-		return newTagSet(nil)
+// landedFolderServer — сервер папки файла и то, чем он стал здесь.
+type landedFolderServer struct {
+	forms []string       // имена сервера в файле (fileFinalForms)
+	here  state.NodeLink // адрес здесь
+	on    bool           // в файле включены и он, и его папка
+}
+
+// fileFinalForms — финальные теги, под которыми сервер папки мог стоять в
+// файле: лаунчер склеивает префикс с тегом вплотную, LxBox — через пробел.
+// Политика с переменными имён не даёт (state.NodeLinkFinalTag).
+func fileFinalForms(policy *state.TagPolicy, raw string) []string {
+	tight, ok := state.NodeLinkFinalTag(policy, raw)
+	if !ok {
+		return nil
 	}
+	if policy == nil || policy.Prefix == "" {
+		return []string{tight}
+	}
+	spaced := *policy
+	spaced.Prefix += " "
+	if form, ok := state.NodeLinkFinalTag(&spaced, raw); ok && form != tight {
+		return []string{tight, form}
+	}
+	return []string{tight}
+}
+
+// targetResult — чем кончился поиск цели файла.
+type targetResult int
+
+const (
+	targetFound     targetResult = iota
+	targetUnknown                // такого имени здесь нет
+	targetAmbiguous              // сервер папки файла, но неясно какой
+)
+
+// importTargets ищет цель файла: корневые имена файла, серверы его папок,
+// имена приёмника — в этом порядке (BACKUP.md §3). Имена приёмника последние:
+// иначе правило молча ушло бы на здешний сервер, случайно названный так же.
+type importTargets struct {
+	fileRoot map[string]bool
+	// folder — имя сервера папки в файле → финальный тег здесь; "" — неясно,
+	// какой это сервер.
+	folder map[string]string
+	known  tagSet
+}
+
+func newImportTargets(opts ImportOptions, s *state.State, dec *decodedFile, merged *mergedInfo, root []string) *importTargets {
+	t := &importTargets{folder: map[string]string{}}
+
+	// Корневые имена файла — по самому файлу, без имён приёмника.
+	var fileSources state.State
+	for i := range dec.Sources {
+		fileSources.Sources = append(fileSources.Sources, dec.Sources[i].Src)
+	}
+	t.fileRoot = importRootNames(opts, dec, &fileSources)
+	for _, item := range dec.Sources {
+		if item.Folder == "" && (item.Kind == decodedServer || item.Kind == decodedChain) {
+			if tag := strings.TrimSpace(item.Src.NodeTagOrLabel()); tag != "" {
+				t.fileRoot[tag] = true
+			}
+		}
+	}
+
+	own := state.OwnServers(s.Sources)
+	at := map[state.NodeLink]int{}
 	all := append([]string(nil), root...)
-	for _, o := range state.OwnServers(s.Sources) {
-		if o.InFolder() {
+	for i, o := range own {
+		if !o.InFolder() {
+			continue
+		}
+		at[o.Link] = i
+		// Имя, которое члену файла дало слияние, файлу не принадлежит.
+		if !merged.landed.renamed[o.Link] {
 			all = append(all, o.Tag)
 		}
 	}
-	return newTagSet(all)
-}
+	if len(root) > 0 { // корневых имён нет — проверять нечем
+		t.known = newTagSet(all)
+	}
 
-// retargetFileFolderServers ведёт цели файла за серверами его папок. Цель
-// названа именем из ФАЙЛА, а здесь сервер мог получить другое: слияние
-// уникализировало его, узнало по телу или оставило папке свой префикс. Имя
-// ищется так же, как у ссылок (normalizeMemberLinks10, NODE_LINK.md §7.3):
-// корневое имя сильнее, в файле его носит ровно один член папки.
-func retargetFileFolderServers(s *state.State, dec *decodedFile, merged *mergedInfo, root []string) {
-	here := map[state.NodeLink]string{}
-	for _, o := range state.OwnServers(s.Sources) {
-		if o.InFolder() {
-			here[o.Link] = o.Tag
+	hereRoot := importRootNames(opts, dec, s)
+	for i := range s.Sources {
+		if k := s.Sources[i].Kind; k == state.SourceKindChain || k == state.SourceKindAuto {
+			hereRoot[strings.TrimSpace(s.Sources[i].NodeTagOrLabel())] = true
 		}
 	}
-	renames := map[string]string{}
-	known := newTagSet(root)
-	for was, hits := range merged.landed.fileFinals {
-		if len(hits) != 1 || known.has(was) || reservedTargetLiteral(was) {
+	byForm := map[string][]landedFolderServer{}
+	for _, srv := range merged.landed.folderServers {
+		for _, form := range srv.forms {
+			byForm[form] = append(byForm[form], srv)
+		}
+	}
+	for form, hits := range byForm {
+		t.folder[form] = ""
+		hit, ok := onlyFileServer(hits)
+		if !ok {
 			continue
 		}
-		if now := here[hits[0]]; now != "" && now != was {
-			renames[was] = now
+		i, ok := at[hit.here]
+		if ok && !hereRoot[own[i].Tag] && !state.HasNamesake(own, i) {
+			t.folder[form] = own[i].Tag
 		}
 	}
-	if len(renames) == 0 {
-		return
-	}
-	for i := range dec.Rules {
-		r := &dec.Rules[i]
-		retargetVars(r.Vars, renames)
-		r.Body = retargetRuleBody(r.Body, renames)
-	}
-	if dec.DNS == nil {
-		return
-	}
-	for i := range dec.DNS.Servers {
-		srv := &dec.DNS.Servers[i]
-		retargetVars(srv.Vars, renames)
-		if det, _ := srv.Body["detour"].(string); renames[det] != "" {
-			srv.Body["detour"] = renames[det]
-		}
-	}
+	return t
 }
 
-func retargetVars(vars, renames map[string]string) {
-	for name, v := range vars {
-		if now := renames[strings.TrimSpace(v)]; now != "" {
-			vars[name] = now
+// onlyFileServer — единственный сервер под именем файла. Выключенные рядом с
+// включённым не считаются, как и у тёзок (NODE_LINK.md §9.2): так в файле
+// стоит копия папки.
+func onlyFileServer(hits []landedFolderServer) (landedFolderServer, bool) {
+	if len(hits) == 1 {
+		return hits[0], true
+	}
+	var on []landedFolderServer
+	for _, h := range hits {
+		if h.on {
+			on = append(on, h)
 		}
 	}
+	if len(on) != 1 {
+		return landedFolderServer{}, false
+	}
+	return on[0], true
 }
 
-// retargetRuleBody — `outbound` тела-объекта или каждой части тела-массива.
-// Тело без таких целей возвращается теми же байтами.
-func retargetRuleBody(raw json.RawMessage, renames map[string]string) json.RawMessage {
+// resolve — имя цели файла здесь.
+func (t *importTargets) resolve(name string) (string, targetResult) {
+	key := textnorm.NormalizeProxyDisplay(strings.TrimSpace(name))
+	if !t.fileRoot[strings.TrimSpace(name)] && !reservedTargetLiteral(name) {
+		if here, ok := t.folder[key]; ok {
+			if here == "" {
+				return name, targetAmbiguous
+			}
+			return here, targetFound
+		}
+	}
+	if !t.isKnown(name) {
+		return name, targetUnknown
+	}
+	return name, targetFound
+}
+
+// isKnown — есть ли такая цель у приёмника; проверять нечем — есть.
+func (t *importTargets) isKnown(name string) bool {
+	return t.known.empty() || t.known.has(name)
+}
+
+// retargetRuleBody ставит здешние имена в `outbound` тела-объекта или каждой
+// части тела-массива. Тело без таких целей возвращается теми же байтами;
+// ambiguous — первая цель, по которой не понять, какой сервер выбран.
+func retargetRuleBody(raw json.RawMessage, targets *importTargets) (out json.RawMessage, ambiguous string) {
 	var body interface{}
 	if len(raw) == 0 || json.Unmarshal(raw, &body) != nil {
-		return raw
+		return raw, ""
 	}
 	parts, ok := body.([]interface{})
 	if !ok {
 		parts = []interface{}{body}
 	}
-	hit := false
+	changed := false
 	for _, p := range parts {
 		m, _ := p.(map[string]interface{})
-		if out, _ := m["outbound"].(string); renames[out] != "" {
-			m["outbound"] = renames[out]
-			hit = true
+		name, _ := m["outbound"].(string)
+		if strings.TrimSpace(name) == "" {
+			continue
+		}
+		switch now, found := targets.resolve(name); {
+		case found == targetAmbiguous && ambiguous == "":
+			ambiguous = name
+		case found == targetFound && now != name:
+			m["outbound"] = now
+			changed = true
 		}
 	}
-	if !hit {
-		return raw
+	if !changed {
+		return raw, ambiguous
 	}
-	out, err := json.Marshal(body)
+	enc, err := json.Marshal(body)
 	if err != nil {
-		return raw
+		return raw, ambiguous
 	}
-	return out
+	return enc, ambiguous
 }

@@ -361,7 +361,8 @@ func decode10Rule(r state.Rule, presets tagSet) (state.Rule, []Warning) {
 	return out, warns
 }
 
-// checkImportedRuleTargets выключает правила, чья цель здесь не существует.
+// checkImportedRuleTargets ставит правилам файла цели этой машины и выключает
+// правила, чья цель здесь не существует.
 //
 // Правило с целью, которой нет, приезжает ВЫКЛЮЧЕННЫМ с
 // backup_unknown_outbound, а не роняет конфиг ядра (BACKUP.md §3, §9 п. 7).
@@ -369,26 +370,65 @@ func decode10Rule(r state.Rule, presets tagSet) (state.Rule, []Warning) {
 // (importKnownTags) — тот же, что у route.final: у двух списков правила и
 // маршрут по умолчанию расходились. Пустой список — «проверять нечем», цели
 // не режутся. Предупреждения — в порядке правил.
-func checkImportedRuleTargets(rules []state.Rule, known tagSet) []Warning {
-	if known.empty() {
-		return nil
-	}
+//
+// Цель на сервер папки файла становится его здешним именем (importTargets).
+// У частей правила и у переменных пресета проверяется только она: неизвестную
+// цель там разбирает сборка.
+func checkImportedRuleTargets(rules []state.Rule, decls *state.RecordVarDecls, targets *importTargets) []Warning {
 	var warns []Warning
 	for i := range rules {
 		r := &rules[i]
-		if r.Kind != state.RuleKindInline && r.Kind != state.RuleKindSrs {
+		bad := ""
+		names := []string{"outbound"}
+		if r.Kind == state.RuleKindPreset {
+			names = presetOutboundVars(decls, r.Ref)
+		}
+		for _, name := range names {
+			v := strings.TrimSpace(r.Vars[name])
+			if v == "" {
+				continue
+			}
+			switch now, found := targets.resolve(v); {
+			case found == targetFound && now != v:
+				r.Vars[name] = now
+			case found == targetAmbiguous && bad == "":
+				bad = v
+			}
+		}
+		if r.Kind == state.RuleKindInline || r.Kind == state.RuleKindSrs {
+			if target := ruleTarget10(*r); target != "" {
+				if _, found := targets.resolve(target); found != targetFound {
+					bad = target
+				}
+			}
+			body, ambiguous := retargetRuleBody(r.Body, targets)
+			r.Body = body
+			if bad == "" {
+				bad = ambiguous
+			}
+		}
+		if bad == "" {
 			continue
 		}
-		target := ruleTarget10(*r)
-		if target == "" || known.has(target) {
-			continue
-		}
-		if r.Enabled {
-			r.Enabled = false
-		}
-		warns = append(warns, Warning{Code: WarnBackupUnknownOutbound, Detail: rule10Label(*r) + " → " + target})
+		r.Enabled = false
+		warns = append(warns, Warning{Code: WarnBackupUnknownOutbound, Detail: rule10Label(*r) + " → " + bad})
 	}
 	return warns
+}
+
+// presetOutboundVars — имена переменных типа `outbound` у пресета; объявлений
+// нет — вида переменной не узнать, и её значение не трогается.
+func presetOutboundVars(decls *state.RecordVarDecls, ref string) []string {
+	if decls == nil {
+		return nil
+	}
+	var out []string
+	for _, d := range decls.Presets[ref] {
+		if d.Type == "outbound" {
+			out = append(out, d.Name)
+		}
+	}
+	return out
 }
 
 // ruleTarget10 — символическая цель правила, какой её видит проверка.

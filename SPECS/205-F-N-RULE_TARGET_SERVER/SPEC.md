@@ -163,11 +163,14 @@ Directions
 - **Сборка** (§11): сервер папки без тёзок остаётся, с тёзкой — снимается
   теми же кодами. Отметка — `NodeOrigin.RuleTarget`, ставит
   `core/rebuild_snapshot.go` по фактическому владельцу тега.
-- **Импорт.** Цель файла ведётся за сервером файла, даже если слияние дало ему
-  другое имя (`core/backup/folder_targets.go`).
+- **Импорт** (`BACKUP.md` §3, `core/backup/folder_targets.go`). Цель ищется
+  среди корневых имён файла, затем серверов его папок («WorkDE» и «Work DE»),
+  последними — имён приёмника, и становится здешним именем сервера. Неясно,
+  какой сервер назван, — запись приезжает выключенной с предупреждением.
 - **Debug API.** Правило и DNS-сервер принимают сервер папки целью; удаление
   сервера папки или папки называет оставшиеся цели в `dangling`.
 
 Тесты: `core/rule_target_folder_server_test.go` (тёзки и перехват),
 `ui/configurator/business/folder_server_targets_test.go` (операции и список),
-`core/backup/folder_targets_test.go` и кейс `v10_folder_server_targets`.
+`core/backup/folder_targets_test.go`, кейсы `v10_folder_server_targets` и
+`v10_folder_targets_names`.

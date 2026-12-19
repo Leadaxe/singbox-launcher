@@ -144,7 +144,8 @@ func captureOwnServers(m *wizardmodels.WizardModel) []corestate.OwnServer {
 // адрес: старый → новый. Возвращает имена задетых правил и DNS-серверов.
 //
 // Цель остаётся на старом теге, когда вести её некуда или неясно за кем:
-// прежний тег носил ещё один свой сервер или носит другая цель, новый — занят.
+// прежний тег сервера папки носил ещё один свой сервер, прежний тег носит
+// другая цель, новый — занят.
 // Не носит прежний тег больше никто — такое правило или DNS-сервер тоже
 // называется, с пометкой: правилу без цели список поставит умолчание, и
 // узнать об этом пользователь обязан сейчас. Переименование корневого сервера ведёт
@@ -184,7 +185,8 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 			owners = ModelTagOwners(m)
 			first = firstTagHolders(m.Sources)
 		}
-		if corestate.HasNamesake(before, i) || !was.On && anyNamesake(before, i) || owners[was.Tag] != "" {
+		if owners[was.Tag] != "" || !holdsTag(before, i) &&
+			(corestate.HasNamesake(before, i) || !was.On && anyNamesake(before, i)) {
 			continue
 		}
 		if heldEarlier(first, now) ||
@@ -227,6 +229,21 @@ func retargetRenamedFolderServer(m *wizardmodels.WizardModel, folderID, oldTag, 
 		return retargetOwnServers(m, before, map[ownServerKey]ownServerKey{keyOfLink(o.Link): now})
 	}
 	return nil
+}
+
+// holdsTag — одиночный сервер держал свой тег: он шёл в конфиг, и выше него
+// тег никто из своих не носил. Правило действовало через него, тёзка в папке
+// ему не помеха (NODE_LINK.md §9.2).
+func holdsTag(own []corestate.OwnServer, i int) bool {
+	if own[i].InFolder() || !own[i].On {
+		return false
+	}
+	for j := 0; j < i; j++ {
+		if own[j].Tag == own[i].Tag && own[j].On {
+			return false
+		}
+	}
+	return true
 }
 
 // anyNamesake — тёзка среди всех своих серверов, выключенных в папках тоже:
