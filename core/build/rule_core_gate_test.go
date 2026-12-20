@@ -126,6 +126,11 @@ func TestConfigFitsCoreRuleKeysByKindAndVersion(t *testing.T) {
 		{"", "route", `{"gateway_mac_address":["m"],"action":"reject"}`, `{"gateway_mac_address":["m"],"action":"reject"}`},
 		{c14, "route", `{"gateway_mac_address":["m"],"action":"reject"}`, ``},
 		{c14, "route", `{"outbound":"d","action":"reject"}`, `{"action":"reject"}`},
+		{c14, "route", `{"rules":[{"domain":["a"]}],"action":"reject"}`, ``}, // забыт type: logical
+		{c14, "route", `{"query_type":["A"],"action":"reject"}`, ``},
+		{c14, "route", `{"query_type":["A"],"domain":["a"],"action":"reject"}`, `{"domain":["a"],"action":"reject"}`},
+		{c14, "dns", `{"client":["x"],"action":"reject"}`, ``},
+		{c14, "dns", `{"server":"l","action":"reject"}`, `{"action":"reject"}`},
 	} {
 		out := config.GateConfigJSONForCore([]byte(`{"`+c.section+`":{"rules":[`+c.rule+`]}}`), c.version)
 		var got, want map[string]interface{}
