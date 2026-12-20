@@ -189,28 +189,37 @@ func dropForeignActionKeys(section string, shape ruleSectionShape, rule map[stri
 			known[k] = true
 		}
 	}
+	reg, err := registry.Get()
+	if err != nil {
+		return true
+	}
+	conditions := reg.Allowlist(shape.conditions)
+	if len(conditions) == 0 {
+		return true
+	}
+	// Условие чужой секции (query_type у route) ядро не знает, но автор им
+	// сужал правило: его потеря — тоже потеря условия.
+	for _, other := range ruleSections {
+		for _, k := range reg.Allowlist(other.conditions) {
+			isCondition[k] = true
+		}
+	}
+	for k := range conditionsSince {
+		isCondition[k] = true
+	}
+	if section == "route" {
+		delete(isCondition, "outbound") // условие только у dns, здесь — цель
+	}
 	if rule["type"] == "logical" {
 		add(logicalRuleKeys)
 	} else {
-		reg, err := registry.Get()
-		if err != nil {
-			return true
-		}
-		conditions := reg.Allowlist(shape.conditions)
-		if len(conditions) == 0 {
-			return true
-		}
 		add(conditions)
-		for _, k := range conditions {
-			isCondition[k] = true
-		}
 		for _, k := range shape.notHere {
 			delete(known, k)
 		}
 		add(ruleServiceKeys)
 		add(shape.service)
 		for k, since := range conditionsSince {
-			isCondition[k] = true
 			known[k] = version == "" || CoreAtLeast(version, since)
 		}
 	}
