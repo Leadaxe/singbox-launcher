@@ -811,8 +811,8 @@ Key properties:
   `lx.fast_fail: true` and `tcp_lookahead: {"ip_version": [6]}` on the `sniff` line
   of the Traffic Processing preset, wherever the rule stands, are written and dropped
   only as a pair. They go to an lx core not older than `nodeflow.FastFailMinCore` of
-  its line (1.14 and 1.15 separately); an empty threshold, an upstream core or an
-  unknown version gets neither. The user's rules are not changed: a `reject` that
+  its line (1.14 from `1.14.10-lx.57`, 1.15 from `1.15.0-lx.1-rc.6`); a line outside
+  the table, an upstream core or an unknown version gets neither. The user's rules are not changed: a `reject` that
   matches before the site name is known is a real refusal. The preset variable
   `fast_fail_enabled` (on by default) turns both keys off; the preset form hides it
   while the target's core does not know them. Before sending, the version is asked
@@ -820,6 +820,13 @@ Key properties:
   in `RemoteRegistry.Deploy`, not the cached passport. No answer or an old core — the
   keys are dropped (`config.StripFastFailForCore`), and after a successful Deploy the
   machine's built config is replaced with what was sent, so the hashes match.
+  Rules the core would reject (`nodeflow/rule_core_gate.go`, norm in the `note` of
+  `core_config.json`): at the same two points foreign keys of `reject` and
+  `route-options` rules are dropped, the Tailscale sniffer gets the name the core
+  knows, and of `fragment` + `record_fragment` only `fragment` goes to a core from
+  `1.15.0-lx.1-rc.6`. The saved rule is not changed. `config_core_version` in
+  `settings.json` is the core `config.json` was built for: when the core differs,
+  the config is rebuilt before start (`configBuiltForOtherCore`).
   The same two points rewrite `urltest` group modes for the executing core
   (`nodeflow.DowngradeGroupModesRaw`, [SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)): the config carries the lx.40
   names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until

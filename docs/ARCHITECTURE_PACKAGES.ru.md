@@ -220,7 +220,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 ### `core/config/nodeflow`
 
 **Ответственность:** ядро конвейера узла: санитайзер по реестру, тупой эмиттер и гейт сборки по версии ядра и платформе. Ветвлений `if scheme == …` нет; предупреждения идут в порядке `body.order`.
-- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go`, `authored.go`.
+- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go` / `rule_core_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — движок разбора источников узла
 
