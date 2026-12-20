@@ -660,6 +660,7 @@ type Log struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Messages      []*Log_Message         `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
 	Reset_        bool                   `protobuf:"varint,2,opt,name=reset,proto3" json:"reset,omitempty"`
+	DefaultLevel  *LogLevel              `protobuf:"varint,3,opt,name=defaultLevel,proto3,enum=daemon.LogLevel,oneof" json:"defaultLevel,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -706,6 +707,13 @@ func (x *Log) GetReset_() bool {
 		return x.Reset_
 	}
 	return false
+}
+
+func (x *Log) GetDefaultLevel() LogLevel {
+	if x != nil && x.DefaultLevel != nil {
+		return *x.DefaultLevel
+	}
+	return LogLevel_PANIC
 }
 
 type DefaultLogLevel struct {
@@ -6178,6 +6186,7 @@ type USBIPServerStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ServerTag     string                 `protobuf:"bytes,1,opt,name=serverTag,proto3" json:"serverTag,omitempty"`
 	Devices       []*USBSharedDevice     `protobuf:"bytes,2,rep,name=devices,proto3" json:"devices,omitempty"`
+	ReadOnly      bool                   `protobuf:"varint,3,opt,name=readOnly,proto3" json:"readOnly,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6224,6 +6233,13 @@ func (x *USBIPServerStatus) GetDevices() []*USBSharedDevice {
 		return x.Devices
 	}
 	return nil
+}
+
+func (x *USBIPServerStatus) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
 }
 
 type USBSharedDevice struct {
@@ -6610,7 +6626,7 @@ func (x *OpenConnectAuthChallenge) GetChallenge() isOpenConnectAuthChallenge_Cha
 	return nil
 }
 
-func (x *OpenConnectAuthChallenge) GetForm() *OpenConnectAuthForm {
+func (x *OpenConnectAuthChallenge) GetForm() *VPNAuthForm {
 	if x != nil {
 		if x, ok := x.Challenge.(*OpenConnectAuthChallenge_Form); ok {
 			return x.Form
@@ -6633,7 +6649,7 @@ type isOpenConnectAuthChallenge_Challenge interface {
 }
 
 type OpenConnectAuthChallenge_Form struct {
-	Form *OpenConnectAuthForm `protobuf:"bytes,5,opt,name=form,proto3,oneof"`
+	Form *VPNAuthForm `protobuf:"bytes,5,opt,name=form,proto3,oneof"`
 }
 
 type OpenConnectAuthChallenge_Browser struct {
@@ -6643,186 +6659,6 @@ type OpenConnectAuthChallenge_Browser struct {
 func (*OpenConnectAuthChallenge_Form) isOpenConnectAuthChallenge_Challenge() {}
 
 func (*OpenConnectAuthChallenge_Browser) isOpenConnectAuthChallenge_Challenge() {}
-
-type OpenConnectAuthForm struct {
-	state         protoimpl.MessageState      `protogen:"open.v1"`
-	Fields        []*OpenConnectAuthFormField `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectAuthForm) Reset() {
-	*x = OpenConnectAuthForm{}
-	mi := &file_daemon_started_service_proto_msgTypes[84]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectAuthForm) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectAuthForm) ProtoMessage() {}
-
-func (x *OpenConnectAuthForm) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[84]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectAuthForm.ProtoReflect.Descriptor instead.
-func (*OpenConnectAuthForm) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{84}
-}
-
-func (x *OpenConnectAuthForm) GetFields() []*OpenConnectAuthFormField {
-	if x != nil {
-		return x.Fields
-	}
-	return nil
-}
-
-type OpenConnectAuthFormField struct {
-	state         protoimpl.MessageState       `protogen:"open.v1"`
-	SubmissionKey string                       `protobuf:"bytes,1,opt,name=submissionKey,proto3" json:"submissionKey,omitempty"`
-	Name          string                       `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Label         string                       `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
-	Kind          string                       `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
-	Value         string                       `protobuf:"bytes,5,opt,name=value,proto3" json:"value,omitempty"`
-	Options       []*OpenConnectAuthFormChoice `protobuf:"bytes,6,rep,name=options,proto3" json:"options,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectAuthFormField) Reset() {
-	*x = OpenConnectAuthFormField{}
-	mi := &file_daemon_started_service_proto_msgTypes[85]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectAuthFormField) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectAuthFormField) ProtoMessage() {}
-
-func (x *OpenConnectAuthFormField) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[85]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectAuthFormField.ProtoReflect.Descriptor instead.
-func (*OpenConnectAuthFormField) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{85}
-}
-
-func (x *OpenConnectAuthFormField) GetSubmissionKey() string {
-	if x != nil {
-		return x.SubmissionKey
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthFormField) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthFormField) GetLabel() string {
-	if x != nil {
-		return x.Label
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthFormField) GetKind() string {
-	if x != nil {
-		return x.Kind
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthFormField) GetValue() string {
-	if x != nil {
-		return x.Value
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthFormField) GetOptions() []*OpenConnectAuthFormChoice {
-	if x != nil {
-		return x.Options
-	}
-	return nil
-}
-
-type OpenConnectAuthFormChoice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Value         string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
-	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectAuthFormChoice) Reset() {
-	*x = OpenConnectAuthFormChoice{}
-	mi := &file_daemon_started_service_proto_msgTypes[86]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectAuthFormChoice) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectAuthFormChoice) ProtoMessage() {}
-
-func (x *OpenConnectAuthFormChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[86]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectAuthFormChoice.ProtoReflect.Descriptor instead.
-func (*OpenConnectAuthFormChoice) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{86}
-}
-
-func (x *OpenConnectAuthFormChoice) GetValue() string {
-	if x != nil {
-		return x.Value
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthFormChoice) GetLabel() string {
-	if x != nil {
-		return x.Label
-	}
-	return ""
-}
 
 type OpenConnectBrowserRequest struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
@@ -6839,7 +6675,7 @@ type OpenConnectBrowserRequest struct {
 
 func (x *OpenConnectBrowserRequest) Reset() {
 	*x = OpenConnectBrowserRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[87]
+	mi := &file_daemon_started_service_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6851,7 +6687,7 @@ func (x *OpenConnectBrowserRequest) String() string {
 func (*OpenConnectBrowserRequest) ProtoMessage() {}
 
 func (x *OpenConnectBrowserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[87]
+	mi := &file_daemon_started_service_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6864,7 +6700,7 @@ func (x *OpenConnectBrowserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenConnectBrowserRequest.ProtoReflect.Descriptor instead.
 func (*OpenConnectBrowserRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{87}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *OpenConnectBrowserRequest) GetUrl() string {
@@ -6916,364 +6752,6 @@ func (x *OpenConnectBrowserRequest) GetCacheID() string {
 	return ""
 }
 
-type OpenConnectBrowserCookie struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectBrowserCookie) Reset() {
-	*x = OpenConnectBrowserCookie{}
-	mi := &file_daemon_started_service_proto_msgTypes[88]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectBrowserCookie) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectBrowserCookie) ProtoMessage() {}
-
-func (x *OpenConnectBrowserCookie) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[88]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectBrowserCookie.ProtoReflect.Descriptor instead.
-func (*OpenConnectBrowserCookie) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{88}
-}
-
-func (x *OpenConnectBrowserCookie) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *OpenConnectBrowserCookie) GetValue() string {
-	if x != nil {
-		return x.Value
-	}
-	return ""
-}
-
-type OpenConnectBrowserHeader struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Values        []string               `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectBrowserHeader) Reset() {
-	*x = OpenConnectBrowserHeader{}
-	mi := &file_daemon_started_service_proto_msgTypes[89]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectBrowserHeader) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectBrowserHeader) ProtoMessage() {}
-
-func (x *OpenConnectBrowserHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[89]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectBrowserHeader.ProtoReflect.Descriptor instead.
-func (*OpenConnectBrowserHeader) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{89}
-}
-
-func (x *OpenConnectBrowserHeader) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *OpenConnectBrowserHeader) GetValues() []string {
-	if x != nil {
-		return x.Values
-	}
-	return nil
-}
-
-type OpenConnectAuthFormResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Values        map[string]string      `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectAuthFormResponse) Reset() {
-	*x = OpenConnectAuthFormResponse{}
-	mi := &file_daemon_started_service_proto_msgTypes[90]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectAuthFormResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectAuthFormResponse) ProtoMessage() {}
-
-func (x *OpenConnectAuthFormResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[90]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectAuthFormResponse.ProtoReflect.Descriptor instead.
-func (*OpenConnectAuthFormResponse) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{90}
-}
-
-func (x *OpenConnectAuthFormResponse) GetValues() map[string]string {
-	if x != nil {
-		return x.Values
-	}
-	return nil
-}
-
-type OpenConnectBrowserResult struct {
-	state         protoimpl.MessageState      `protogen:"open.v1"`
-	FinalURL      string                      `protobuf:"bytes,1,opt,name=finalURL,proto3" json:"finalURL,omitempty"`
-	Cookies       []*OpenConnectBrowserCookie `protobuf:"bytes,2,rep,name=cookies,proto3" json:"cookies,omitempty"`
-	Headers       []*OpenConnectBrowserHeader `protobuf:"bytes,3,rep,name=headers,proto3" json:"headers,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectBrowserResult) Reset() {
-	*x = OpenConnectBrowserResult{}
-	mi := &file_daemon_started_service_proto_msgTypes[91]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectBrowserResult) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectBrowserResult) ProtoMessage() {}
-
-func (x *OpenConnectBrowserResult) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[91]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectBrowserResult.ProtoReflect.Descriptor instead.
-func (*OpenConnectBrowserResult) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{91}
-}
-
-func (x *OpenConnectBrowserResult) GetFinalURL() string {
-	if x != nil {
-		return x.FinalURL
-	}
-	return ""
-}
-
-func (x *OpenConnectBrowserResult) GetCookies() []*OpenConnectBrowserCookie {
-	if x != nil {
-		return x.Cookies
-	}
-	return nil
-}
-
-func (x *OpenConnectBrowserResult) GetHeaders() []*OpenConnectBrowserHeader {
-	if x != nil {
-		return x.Headers
-	}
-	return nil
-}
-
-type OpenConnectAuthResponseSubmission struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	EndpointTag string                 `protobuf:"bytes,1,opt,name=endpointTag,proto3" json:"endpointTag,omitempty"`
-	ChallengeID string                 `protobuf:"bytes,2,opt,name=challengeID,proto3" json:"challengeID,omitempty"`
-	// Types that are valid to be assigned to Response:
-	//
-	//	*OpenConnectAuthResponseSubmission_Form
-	//	*OpenConnectAuthResponseSubmission_Browser
-	Response      isOpenConnectAuthResponseSubmission_Response `protobuf_oneof:"response"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectAuthResponseSubmission) Reset() {
-	*x = OpenConnectAuthResponseSubmission{}
-	mi := &file_daemon_started_service_proto_msgTypes[92]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectAuthResponseSubmission) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectAuthResponseSubmission) ProtoMessage() {}
-
-func (x *OpenConnectAuthResponseSubmission) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[92]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectAuthResponseSubmission.ProtoReflect.Descriptor instead.
-func (*OpenConnectAuthResponseSubmission) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{92}
-}
-
-func (x *OpenConnectAuthResponseSubmission) GetEndpointTag() string {
-	if x != nil {
-		return x.EndpointTag
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthResponseSubmission) GetChallengeID() string {
-	if x != nil {
-		return x.ChallengeID
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthResponseSubmission) GetResponse() isOpenConnectAuthResponseSubmission_Response {
-	if x != nil {
-		return x.Response
-	}
-	return nil
-}
-
-func (x *OpenConnectAuthResponseSubmission) GetForm() *OpenConnectAuthFormResponse {
-	if x != nil {
-		if x, ok := x.Response.(*OpenConnectAuthResponseSubmission_Form); ok {
-			return x.Form
-		}
-	}
-	return nil
-}
-
-func (x *OpenConnectAuthResponseSubmission) GetBrowser() *OpenConnectBrowserResult {
-	if x != nil {
-		if x, ok := x.Response.(*OpenConnectAuthResponseSubmission_Browser); ok {
-			return x.Browser
-		}
-	}
-	return nil
-}
-
-type isOpenConnectAuthResponseSubmission_Response interface {
-	isOpenConnectAuthResponseSubmission_Response()
-}
-
-type OpenConnectAuthResponseSubmission_Form struct {
-	Form *OpenConnectAuthFormResponse `protobuf:"bytes,3,opt,name=form,proto3,oneof"`
-}
-
-type OpenConnectAuthResponseSubmission_Browser struct {
-	Browser *OpenConnectBrowserResult `protobuf:"bytes,4,opt,name=browser,proto3,oneof"`
-}
-
-func (*OpenConnectAuthResponseSubmission_Form) isOpenConnectAuthResponseSubmission_Response() {}
-
-func (*OpenConnectAuthResponseSubmission_Browser) isOpenConnectAuthResponseSubmission_Response() {}
-
-type OpenConnectAuthChallengeCancel struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EndpointTag   string                 `protobuf:"bytes,1,opt,name=endpointTag,proto3" json:"endpointTag,omitempty"`
-	ChallengeID   string                 `protobuf:"bytes,2,opt,name=challengeID,proto3" json:"challengeID,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *OpenConnectAuthChallengeCancel) Reset() {
-	*x = OpenConnectAuthChallengeCancel{}
-	mi := &file_daemon_started_service_proto_msgTypes[93]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenConnectAuthChallengeCancel) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenConnectAuthChallengeCancel) ProtoMessage() {}
-
-func (x *OpenConnectAuthChallengeCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[93]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenConnectAuthChallengeCancel.ProtoReflect.Descriptor instead.
-func (*OpenConnectAuthChallengeCancel) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{93}
-}
-
-func (x *OpenConnectAuthChallengeCancel) GetEndpointTag() string {
-	if x != nil {
-		return x.EndpointTag
-	}
-	return ""
-}
-
-func (x *OpenConnectAuthChallengeCancel) GetChallengeID() string {
-	if x != nil {
-		return x.ChallengeID
-	}
-	return ""
-}
-
 type OpenVPNStatusUpdate struct {
 	state         protoimpl.MessageState   `protogen:"open.v1"`
 	Endpoints     []*OpenVPNEndpointStatus `protobuf:"bytes,1,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
@@ -7283,7 +6761,7 @@ type OpenVPNStatusUpdate struct {
 
 func (x *OpenVPNStatusUpdate) Reset() {
 	*x = OpenVPNStatusUpdate{}
-	mi := &file_daemon_started_service_proto_msgTypes[94]
+	mi := &file_daemon_started_service_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7295,7 +6773,7 @@ func (x *OpenVPNStatusUpdate) String() string {
 func (*OpenVPNStatusUpdate) ProtoMessage() {}
 
 func (x *OpenVPNStatusUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[94]
+	mi := &file_daemon_started_service_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7308,7 +6786,7 @@ func (x *OpenVPNStatusUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVPNStatusUpdate.ProtoReflect.Descriptor instead.
 func (*OpenVPNStatusUpdate) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{94}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *OpenVPNStatusUpdate) GetEndpoints() []*OpenVPNEndpointStatus {
@@ -7332,7 +6810,7 @@ type OpenVPNEndpointStatus struct {
 
 func (x *OpenVPNEndpointStatus) Reset() {
 	*x = OpenVPNEndpointStatus{}
-	mi := &file_daemon_started_service_proto_msgTypes[95]
+	mi := &file_daemon_started_service_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7344,7 +6822,7 @@ func (x *OpenVPNEndpointStatus) String() string {
 func (*OpenVPNEndpointStatus) ProtoMessage() {}
 
 func (x *OpenVPNEndpointStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[95]
+	mi := &file_daemon_started_service_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7357,7 +6835,7 @@ func (x *OpenVPNEndpointStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVPNEndpointStatus.ProtoReflect.Descriptor instead.
 func (*OpenVPNEndpointStatus) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{95}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *OpenVPNEndpointStatus) GetEndpointTag() string {
@@ -7418,7 +6896,7 @@ type OpenVPNTunnelInfo struct {
 
 func (x *OpenVPNTunnelInfo) Reset() {
 	*x = OpenVPNTunnelInfo{}
-	mi := &file_daemon_started_service_proto_msgTypes[96]
+	mi := &file_daemon_started_service_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7430,7 +6908,7 @@ func (x *OpenVPNTunnelInfo) String() string {
 func (*OpenVPNTunnelInfo) ProtoMessage() {}
 
 func (x *OpenVPNTunnelInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[96]
+	mi := &file_daemon_started_service_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7443,7 +6921,7 @@ func (x *OpenVPNTunnelInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVPNTunnelInfo.ProtoReflect.Descriptor instead.
 func (*OpenVPNTunnelInfo) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{96}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *OpenVPNTunnelInfo) GetServer() string {
@@ -7519,7 +6997,7 @@ type OpenVPNChallenge struct {
 
 func (x *OpenVPNChallenge) Reset() {
 	*x = OpenVPNChallenge{}
-	mi := &file_daemon_started_service_proto_msgTypes[97]
+	mi := &file_daemon_started_service_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7531,7 +7009,7 @@ func (x *OpenVPNChallenge) String() string {
 func (*OpenVPNChallenge) ProtoMessage() {}
 
 func (x *OpenVPNChallenge) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[97]
+	mi := &file_daemon_started_service_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7544,7 +7022,7 @@ func (x *OpenVPNChallenge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVPNChallenge.ProtoReflect.Descriptor instead.
 func (*OpenVPNChallenge) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{97}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *OpenVPNChallenge) GetId() string {
@@ -7623,7 +7101,7 @@ type OpenVPNChallengeSubmission struct {
 
 func (x *OpenVPNChallengeSubmission) Reset() {
 	*x = OpenVPNChallengeSubmission{}
-	mi := &file_daemon_started_service_proto_msgTypes[98]
+	mi := &file_daemon_started_service_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7635,7 +7113,7 @@ func (x *OpenVPNChallengeSubmission) String() string {
 func (*OpenVPNChallengeSubmission) ProtoMessage() {}
 
 func (x *OpenVPNChallengeSubmission) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[98]
+	mi := &file_daemon_started_service_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7648,7 +7126,7 @@ func (x *OpenVPNChallengeSubmission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVPNChallengeSubmission.ProtoReflect.Descriptor instead.
 func (*OpenVPNChallengeSubmission) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{98}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *OpenVPNChallengeSubmission) GetEndpointTag() string {
@@ -7686,7 +7164,1201 @@ func (x *OpenVPNChallengeSubmission) GetSecret() string {
 	return ""
 }
 
-type OpenVPNChallengeCancel struct {
+type VPNStatusUpdate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Endpoints     []*VPNEndpointStatus   `protobuf:"bytes,1,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNStatusUpdate) Reset() {
+	*x = VPNStatusUpdate{}
+	mi := &file_daemon_started_service_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNStatusUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNStatusUpdate) ProtoMessage() {}
+
+func (x *VPNStatusUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNStatusUpdate.ProtoReflect.Descriptor instead.
+func (*VPNStatusUpdate) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *VPNStatusUpdate) GetEndpoints() []*VPNEndpointStatus {
+	if x != nil {
+		return x.Endpoints
+	}
+	return nil
+}
+
+type VPNEndpointStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EndpointTag   string                 `protobuf:"bytes,1,opt,name=endpointTag,proto3" json:"endpointTag,omitempty"`
+	EndpointType  string                 `protobuf:"bytes,2,opt,name=endpointType,proto3" json:"endpointType,omitempty"`
+	ProtocolName  string                 `protobuf:"bytes,3,opt,name=protocolName,proto3" json:"protocolName,omitempty"`
+	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	StateText     string                 `protobuf:"bytes,5,opt,name=stateText,proto3" json:"stateText,omitempty"`
+	Error         string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	LastError     string                 `protobuf:"bytes,7,opt,name=lastError,proto3" json:"lastError,omitempty"`
+	TunnelInfo    *VPNTunnelInfo         `protobuf:"bytes,8,opt,name=tunnelInfo,proto3" json:"tunnelInfo,omitempty"`
+	AuthChallenge *VPNAuthChallenge      `protobuf:"bytes,9,opt,name=authChallenge,proto3" json:"authChallenge,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNEndpointStatus) Reset() {
+	*x = VPNEndpointStatus{}
+	mi := &file_daemon_started_service_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNEndpointStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNEndpointStatus) ProtoMessage() {}
+
+func (x *VPNEndpointStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNEndpointStatus.ProtoReflect.Descriptor instead.
+func (*VPNEndpointStatus) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{91}
+}
+
+func (x *VPNEndpointStatus) GetEndpointTag() string {
+	if x != nil {
+		return x.EndpointTag
+	}
+	return ""
+}
+
+func (x *VPNEndpointStatus) GetEndpointType() string {
+	if x != nil {
+		return x.EndpointType
+	}
+	return ""
+}
+
+func (x *VPNEndpointStatus) GetProtocolName() string {
+	if x != nil {
+		return x.ProtocolName
+	}
+	return ""
+}
+
+func (x *VPNEndpointStatus) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *VPNEndpointStatus) GetStateText() string {
+	if x != nil {
+		return x.StateText
+	}
+	return ""
+}
+
+func (x *VPNEndpointStatus) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *VPNEndpointStatus) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *VPNEndpointStatus) GetTunnelInfo() *VPNTunnelInfo {
+	if x != nil {
+		return x.TunnelInfo
+	}
+	return nil
+}
+
+func (x *VPNEndpointStatus) GetAuthChallenge() *VPNAuthChallenge {
+	if x != nil {
+		return x.AuthChallenge
+	}
+	return nil
+}
+
+type VPNTunnelInfo struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Server         string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	Transport      string                 `protobuf:"bytes,2,opt,name=transport,proto3" json:"transport,omitempty"`
+	Network        string                 `protobuf:"bytes,3,opt,name=network,proto3" json:"network,omitempty"`
+	Flavor         string                 `protobuf:"bytes,4,opt,name=flavor,proto3" json:"flavor,omitempty"`
+	Cipher         string                 `protobuf:"bytes,5,opt,name=cipher,proto3" json:"cipher,omitempty"`
+	AuthMethod     string                 `protobuf:"bytes,6,opt,name=authMethod,proto3" json:"authMethod,omitempty"`
+	LocalAddress   string                 `protobuf:"bytes,7,opt,name=localAddress,proto3" json:"localAddress,omitempty"`
+	RemoteAddress  string                 `protobuf:"bytes,8,opt,name=remoteAddress,proto3" json:"remoteAddress,omitempty"`
+	Ipv4           []string               `protobuf:"bytes,9,rep,name=ipv4,proto3" json:"ipv4,omitempty"`
+	Ipv6           []string               `protobuf:"bytes,10,rep,name=ipv6,proto3" json:"ipv6,omitempty"`
+	Dns            []string               `protobuf:"bytes,11,rep,name=dns,proto3" json:"dns,omitempty"`
+	Mtu            uint32                 `protobuf:"varint,12,opt,name=mtu,proto3" json:"mtu,omitempty"`
+	ConnectedSince int64                  `protobuf:"varint,13,opt,name=connectedSince,proto3" json:"connectedSince,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *VPNTunnelInfo) Reset() {
+	*x = VPNTunnelInfo{}
+	mi := &file_daemon_started_service_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNTunnelInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNTunnelInfo) ProtoMessage() {}
+
+func (x *VPNTunnelInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNTunnelInfo.ProtoReflect.Descriptor instead.
+func (*VPNTunnelInfo) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{92}
+}
+
+func (x *VPNTunnelInfo) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetTransport() string {
+	if x != nil {
+		return x.Transport
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetNetwork() string {
+	if x != nil {
+		return x.Network
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetFlavor() string {
+	if x != nil {
+		return x.Flavor
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetCipher() string {
+	if x != nil {
+		return x.Cipher
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetAuthMethod() string {
+	if x != nil {
+		return x.AuthMethod
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetLocalAddress() string {
+	if x != nil {
+		return x.LocalAddress
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetRemoteAddress() string {
+	if x != nil {
+		return x.RemoteAddress
+	}
+	return ""
+}
+
+func (x *VPNTunnelInfo) GetIpv4() []string {
+	if x != nil {
+		return x.Ipv4
+	}
+	return nil
+}
+
+func (x *VPNTunnelInfo) GetIpv6() []string {
+	if x != nil {
+		return x.Ipv6
+	}
+	return nil
+}
+
+func (x *VPNTunnelInfo) GetDns() []string {
+	if x != nil {
+		return x.Dns
+	}
+	return nil
+}
+
+func (x *VPNTunnelInfo) GetMtu() uint32 {
+	if x != nil {
+		return x.Mtu
+	}
+	return 0
+}
+
+func (x *VPNTunnelInfo) GetConnectedSince() int64 {
+	if x != nil {
+		return x.ConnectedSince
+	}
+	return 0
+}
+
+type VPNAuthChallenge struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Id      string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Banner  string                 `protobuf:"bytes,2,opt,name=banner,proto3" json:"banner,omitempty"`
+	Message string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	Error   string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	// Types that are valid to be assigned to Challenge:
+	//
+	//	*VPNAuthChallenge_Form
+	//	*VPNAuthChallenge_Browser
+	//	*VPNAuthChallenge_OpenURL
+	Challenge     isVPNAuthChallenge_Challenge `protobuf_oneof:"challenge"`
+	Deadline      int64                        `protobuf:"varint,8,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	Username      string                       `protobuf:"bytes,9,opt,name=username,proto3" json:"username,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNAuthChallenge) Reset() {
+	*x = VPNAuthChallenge{}
+	mi := &file_daemon_started_service_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNAuthChallenge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNAuthChallenge) ProtoMessage() {}
+
+func (x *VPNAuthChallenge) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNAuthChallenge.ProtoReflect.Descriptor instead.
+func (*VPNAuthChallenge) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *VPNAuthChallenge) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *VPNAuthChallenge) GetBanner() string {
+	if x != nil {
+		return x.Banner
+	}
+	return ""
+}
+
+func (x *VPNAuthChallenge) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *VPNAuthChallenge) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *VPNAuthChallenge) GetChallenge() isVPNAuthChallenge_Challenge {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+func (x *VPNAuthChallenge) GetForm() *VPNAuthForm {
+	if x != nil {
+		if x, ok := x.Challenge.(*VPNAuthChallenge_Form); ok {
+			return x.Form
+		}
+	}
+	return nil
+}
+
+func (x *VPNAuthChallenge) GetBrowser() *VPNBrowserRequest {
+	if x != nil {
+		if x, ok := x.Challenge.(*VPNAuthChallenge_Browser); ok {
+			return x.Browser
+		}
+	}
+	return nil
+}
+
+func (x *VPNAuthChallenge) GetOpenURL() string {
+	if x != nil {
+		if x, ok := x.Challenge.(*VPNAuthChallenge_OpenURL); ok {
+			return x.OpenURL
+		}
+	}
+	return ""
+}
+
+func (x *VPNAuthChallenge) GetDeadline() int64 {
+	if x != nil {
+		return x.Deadline
+	}
+	return 0
+}
+
+func (x *VPNAuthChallenge) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+type isVPNAuthChallenge_Challenge interface {
+	isVPNAuthChallenge_Challenge()
+}
+
+type VPNAuthChallenge_Form struct {
+	Form *VPNAuthForm `protobuf:"bytes,5,opt,name=form,proto3,oneof"`
+}
+
+type VPNAuthChallenge_Browser struct {
+	Browser *VPNBrowserRequest `protobuf:"bytes,6,opt,name=browser,proto3,oneof"`
+}
+
+type VPNAuthChallenge_OpenURL struct {
+	OpenURL string `protobuf:"bytes,7,opt,name=openURL,proto3,oneof"`
+}
+
+func (*VPNAuthChallenge_Form) isVPNAuthChallenge_Challenge() {}
+
+func (*VPNAuthChallenge_Browser) isVPNAuthChallenge_Challenge() {}
+
+func (*VPNAuthChallenge_OpenURL) isVPNAuthChallenge_Challenge() {}
+
+type VPNAuthForm struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Fields        []*VPNAuthFormField    `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNAuthForm) Reset() {
+	*x = VPNAuthForm{}
+	mi := &file_daemon_started_service_proto_msgTypes[94]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNAuthForm) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNAuthForm) ProtoMessage() {}
+
+func (x *VPNAuthForm) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[94]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNAuthForm.ProtoReflect.Descriptor instead.
+func (*VPNAuthForm) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{94}
+}
+
+func (x *VPNAuthForm) GetFields() []*VPNAuthFormField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+type VPNAuthFormField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SubmissionKey string                 `protobuf:"bytes,1,opt,name=submissionKey,proto3" json:"submissionKey,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	Kind          string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	Value         string                 `protobuf:"bytes,5,opt,name=value,proto3" json:"value,omitempty"`
+	Options       []*VPNAuthFormChoice   `protobuf:"bytes,6,rep,name=options,proto3" json:"options,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNAuthFormField) Reset() {
+	*x = VPNAuthFormField{}
+	mi := &file_daemon_started_service_proto_msgTypes[95]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNAuthFormField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNAuthFormField) ProtoMessage() {}
+
+func (x *VPNAuthFormField) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[95]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNAuthFormField.ProtoReflect.Descriptor instead.
+func (*VPNAuthFormField) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{95}
+}
+
+func (x *VPNAuthFormField) GetSubmissionKey() string {
+	if x != nil {
+		return x.SubmissionKey
+	}
+	return ""
+}
+
+func (x *VPNAuthFormField) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VPNAuthFormField) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *VPNAuthFormField) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *VPNAuthFormField) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *VPNAuthFormField) GetOptions() []*VPNAuthFormChoice {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+type VPNAuthFormChoice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNAuthFormChoice) Reset() {
+	*x = VPNAuthFormChoice{}
+	mi := &file_daemon_started_service_proto_msgTypes[96]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNAuthFormChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNAuthFormChoice) ProtoMessage() {}
+
+func (x *VPNAuthFormChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[96]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNAuthFormChoice.ProtoReflect.Descriptor instead.
+func (*VPNAuthFormChoice) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{96}
+}
+
+func (x *VPNAuthFormChoice) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *VPNAuthFormChoice) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+type VPNBrowserRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Url       string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	StorageID string                 `protobuf:"bytes,2,opt,name=storageID,proto3" json:"storageID,omitempty"`
+	// Types that are valid to be assigned to Mode:
+	//
+	//	*VPNBrowserRequest_Callback
+	//	*VPNBrowserRequest_Cookies
+	//	*VPNBrowserRequest_Headers
+	Mode          isVPNBrowserRequest_Mode `protobuf_oneof:"mode"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNBrowserRequest) Reset() {
+	*x = VPNBrowserRequest{}
+	mi := &file_daemon_started_service_proto_msgTypes[97]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNBrowserRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNBrowserRequest) ProtoMessage() {}
+
+func (x *VPNBrowserRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[97]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNBrowserRequest.ProtoReflect.Descriptor instead.
+func (*VPNBrowserRequest) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{97}
+}
+
+func (x *VPNBrowserRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *VPNBrowserRequest) GetStorageID() string {
+	if x != nil {
+		return x.StorageID
+	}
+	return ""
+}
+
+func (x *VPNBrowserRequest) GetMode() isVPNBrowserRequest_Mode {
+	if x != nil {
+		return x.Mode
+	}
+	return nil
+}
+
+func (x *VPNBrowserRequest) GetCallback() *VPNBrowserCallback {
+	if x != nil {
+		if x, ok := x.Mode.(*VPNBrowserRequest_Callback); ok {
+			return x.Callback
+		}
+	}
+	return nil
+}
+
+func (x *VPNBrowserRequest) GetCookies() *VPNBrowserCookies {
+	if x != nil {
+		if x, ok := x.Mode.(*VPNBrowserRequest_Cookies); ok {
+			return x.Cookies
+		}
+	}
+	return nil
+}
+
+func (x *VPNBrowserRequest) GetHeaders() *VPNBrowserHeaders {
+	if x != nil {
+		if x, ok := x.Mode.(*VPNBrowserRequest_Headers); ok {
+			return x.Headers
+		}
+	}
+	return nil
+}
+
+type isVPNBrowserRequest_Mode interface {
+	isVPNBrowserRequest_Mode()
+}
+
+type VPNBrowserRequest_Callback struct {
+	Callback *VPNBrowserCallback `protobuf:"bytes,3,opt,name=callback,proto3,oneof"`
+}
+
+type VPNBrowserRequest_Cookies struct {
+	Cookies *VPNBrowserCookies `protobuf:"bytes,4,opt,name=cookies,proto3,oneof"`
+}
+
+type VPNBrowserRequest_Headers struct {
+	Headers *VPNBrowserHeaders `protobuf:"bytes,5,opt,name=headers,proto3,oneof"`
+}
+
+func (*VPNBrowserRequest_Callback) isVPNBrowserRequest_Mode() {}
+
+func (*VPNBrowserRequest_Cookies) isVPNBrowserRequest_Mode() {}
+
+func (*VPNBrowserRequest_Headers) isVPNBrowserRequest_Mode() {}
+
+type VPNBrowserCallback struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Prefixes      []string               `protobuf:"bytes,1,rep,name=prefixes,proto3" json:"prefixes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNBrowserCallback) Reset() {
+	*x = VPNBrowserCallback{}
+	mi := &file_daemon_started_service_proto_msgTypes[98]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNBrowserCallback) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNBrowserCallback) ProtoMessage() {}
+
+func (x *VPNBrowserCallback) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[98]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNBrowserCallback.ProtoReflect.Descriptor instead.
+func (*VPNBrowserCallback) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *VPNBrowserCallback) GetPrefixes() []string {
+	if x != nil {
+		return x.Prefixes
+	}
+	return nil
+}
+
+type VPNBrowserCookies struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FinalURL      string                 `protobuf:"bytes,1,opt,name=finalURL,proto3" json:"finalURL,omitempty"`
+	Names         []string               `protobuf:"bytes,2,rep,name=names,proto3" json:"names,omitempty"`
+	EarlyNames    []string               `protobuf:"bytes,3,rep,name=earlyNames,proto3" json:"earlyNames,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNBrowserCookies) Reset() {
+	*x = VPNBrowserCookies{}
+	mi := &file_daemon_started_service_proto_msgTypes[99]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNBrowserCookies) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNBrowserCookies) ProtoMessage() {}
+
+func (x *VPNBrowserCookies) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[99]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNBrowserCookies.ProtoReflect.Descriptor instead.
+func (*VPNBrowserCookies) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{99}
+}
+
+func (x *VPNBrowserCookies) GetFinalURL() string {
+	if x != nil {
+		return x.FinalURL
+	}
+	return ""
+}
+
+func (x *VPNBrowserCookies) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+func (x *VPNBrowserCookies) GetEarlyNames() []string {
+	if x != nil {
+		return x.EarlyNames
+	}
+	return nil
+}
+
+type VPNBrowserHeaders struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Required      []string               `protobuf:"bytes,1,rep,name=required,proto3" json:"required,omitempty"`
+	Alternatives  []string               `protobuf:"bytes,2,rep,name=alternatives,proto3" json:"alternatives,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNBrowserHeaders) Reset() {
+	*x = VPNBrowserHeaders{}
+	mi := &file_daemon_started_service_proto_msgTypes[100]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNBrowserHeaders) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNBrowserHeaders) ProtoMessage() {}
+
+func (x *VPNBrowserHeaders) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[100]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNBrowserHeaders.ProtoReflect.Descriptor instead.
+func (*VPNBrowserHeaders) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{100}
+}
+
+func (x *VPNBrowserHeaders) GetRequired() []string {
+	if x != nil {
+		return x.Required
+	}
+	return nil
+}
+
+func (x *VPNBrowserHeaders) GetAlternatives() []string {
+	if x != nil {
+		return x.Alternatives
+	}
+	return nil
+}
+
+type VPNBrowserCookie struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNBrowserCookie) Reset() {
+	*x = VPNBrowserCookie{}
+	mi := &file_daemon_started_service_proto_msgTypes[101]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNBrowserCookie) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNBrowserCookie) ProtoMessage() {}
+
+func (x *VPNBrowserCookie) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[101]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNBrowserCookie.ProtoReflect.Descriptor instead.
+func (*VPNBrowserCookie) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{101}
+}
+
+func (x *VPNBrowserCookie) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VPNBrowserCookie) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type VPNBrowserHeader struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Values        []string               `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNBrowserHeader) Reset() {
+	*x = VPNBrowserHeader{}
+	mi := &file_daemon_started_service_proto_msgTypes[102]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNBrowserHeader) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNBrowserHeader) ProtoMessage() {}
+
+func (x *VPNBrowserHeader) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[102]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNBrowserHeader.ProtoReflect.Descriptor instead.
+func (*VPNBrowserHeader) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{102}
+}
+
+func (x *VPNBrowserHeader) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VPNBrowserHeader) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type VPNAuthFormResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Values        map[string]string      `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNAuthFormResponse) Reset() {
+	*x = VPNAuthFormResponse{}
+	mi := &file_daemon_started_service_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNAuthFormResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNAuthFormResponse) ProtoMessage() {}
+
+func (x *VPNAuthFormResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNAuthFormResponse.ProtoReflect.Descriptor instead.
+func (*VPNAuthFormResponse) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *VPNAuthFormResponse) GetValues() map[string]string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type VPNBrowserResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FinalURL      string                 `protobuf:"bytes,1,opt,name=finalURL,proto3" json:"finalURL,omitempty"`
+	Cookies       []*VPNBrowserCookie    `protobuf:"bytes,2,rep,name=cookies,proto3" json:"cookies,omitempty"`
+	Headers       []*VPNBrowserHeader    `protobuf:"bytes,3,rep,name=headers,proto3" json:"headers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNBrowserResult) Reset() {
+	*x = VPNBrowserResult{}
+	mi := &file_daemon_started_service_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNBrowserResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNBrowserResult) ProtoMessage() {}
+
+func (x *VPNBrowserResult) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNBrowserResult.ProtoReflect.Descriptor instead.
+func (*VPNBrowserResult) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{104}
+}
+
+func (x *VPNBrowserResult) GetFinalURL() string {
+	if x != nil {
+		return x.FinalURL
+	}
+	return ""
+}
+
+func (x *VPNBrowserResult) GetCookies() []*VPNBrowserCookie {
+	if x != nil {
+		return x.Cookies
+	}
+	return nil
+}
+
+func (x *VPNBrowserResult) GetHeaders() []*VPNBrowserHeader {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+type VPNAuthResponseSubmission struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	EndpointTag string                 `protobuf:"bytes,1,opt,name=endpointTag,proto3" json:"endpointTag,omitempty"`
+	ChallengeID string                 `protobuf:"bytes,2,opt,name=challengeID,proto3" json:"challengeID,omitempty"`
+	// Types that are valid to be assigned to Response:
+	//
+	//	*VPNAuthResponseSubmission_Form
+	//	*VPNAuthResponseSubmission_Browser
+	Response      isVPNAuthResponseSubmission_Response `protobuf_oneof:"response"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VPNAuthResponseSubmission) Reset() {
+	*x = VPNAuthResponseSubmission{}
+	mi := &file_daemon_started_service_proto_msgTypes[105]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VPNAuthResponseSubmission) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VPNAuthResponseSubmission) ProtoMessage() {}
+
+func (x *VPNAuthResponseSubmission) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[105]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VPNAuthResponseSubmission.ProtoReflect.Descriptor instead.
+func (*VPNAuthResponseSubmission) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{105}
+}
+
+func (x *VPNAuthResponseSubmission) GetEndpointTag() string {
+	if x != nil {
+		return x.EndpointTag
+	}
+	return ""
+}
+
+func (x *VPNAuthResponseSubmission) GetChallengeID() string {
+	if x != nil {
+		return x.ChallengeID
+	}
+	return ""
+}
+
+func (x *VPNAuthResponseSubmission) GetResponse() isVPNAuthResponseSubmission_Response {
+	if x != nil {
+		return x.Response
+	}
+	return nil
+}
+
+func (x *VPNAuthResponseSubmission) GetForm() *VPNAuthFormResponse {
+	if x != nil {
+		if x, ok := x.Response.(*VPNAuthResponseSubmission_Form); ok {
+			return x.Form
+		}
+	}
+	return nil
+}
+
+func (x *VPNAuthResponseSubmission) GetBrowser() *VPNBrowserResult {
+	if x != nil {
+		if x, ok := x.Response.(*VPNAuthResponseSubmission_Browser); ok {
+			return x.Browser
+		}
+	}
+	return nil
+}
+
+type isVPNAuthResponseSubmission_Response interface {
+	isVPNAuthResponseSubmission_Response()
+}
+
+type VPNAuthResponseSubmission_Form struct {
+	Form *VPNAuthFormResponse `protobuf:"bytes,3,opt,name=form,proto3,oneof"`
+}
+
+type VPNAuthResponseSubmission_Browser struct {
+	Browser *VPNBrowserResult `protobuf:"bytes,4,opt,name=browser,proto3,oneof"`
+}
+
+func (*VPNAuthResponseSubmission_Form) isVPNAuthResponseSubmission_Response() {}
+
+func (*VPNAuthResponseSubmission_Browser) isVPNAuthResponseSubmission_Response() {}
+
+type VPNAuthChallengeCancel struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EndpointTag   string                 `protobuf:"bytes,1,opt,name=endpointTag,proto3" json:"endpointTag,omitempty"`
 	ChallengeID   string                 `protobuf:"bytes,2,opt,name=challengeID,proto3" json:"challengeID,omitempty"`
@@ -7694,21 +8366,21 @@ type OpenVPNChallengeCancel struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *OpenVPNChallengeCancel) Reset() {
-	*x = OpenVPNChallengeCancel{}
-	mi := &file_daemon_started_service_proto_msgTypes[99]
+func (x *VPNAuthChallengeCancel) Reset() {
+	*x = VPNAuthChallengeCancel{}
+	mi := &file_daemon_started_service_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *OpenVPNChallengeCancel) String() string {
+func (x *VPNAuthChallengeCancel) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*OpenVPNChallengeCancel) ProtoMessage() {}
+func (*VPNAuthChallengeCancel) ProtoMessage() {}
 
-func (x *OpenVPNChallengeCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[99]
+func (x *VPNAuthChallengeCancel) ProtoReflect() protoreflect.Message {
+	mi := &file_daemon_started_service_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7719,259 +8391,23 @@ func (x *OpenVPNChallengeCancel) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OpenVPNChallengeCancel.ProtoReflect.Descriptor instead.
-func (*OpenVPNChallengeCancel) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{99}
+// Deprecated: Use VPNAuthChallengeCancel.ProtoReflect.Descriptor instead.
+func (*VPNAuthChallengeCancel) Descriptor() ([]byte, []int) {
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{106}
 }
 
-func (x *OpenVPNChallengeCancel) GetEndpointTag() string {
+func (x *VPNAuthChallengeCancel) GetEndpointTag() string {
 	if x != nil {
 		return x.EndpointTag
 	}
 	return ""
 }
 
-func (x *OpenVPNChallengeCancel) GetChallengeID() string {
+func (x *VPNAuthChallengeCancel) GetChallengeID() string {
 	if x != nil {
 		return x.ChallengeID
 	}
 	return ""
-}
-
-type IKEv2StatusUpdate struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Endpoints     []*IKEv2EndpointStatus `protobuf:"bytes,1,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *IKEv2StatusUpdate) Reset() {
-	*x = IKEv2StatusUpdate{}
-	mi := &file_daemon_started_service_proto_msgTypes[100]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *IKEv2StatusUpdate) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*IKEv2StatusUpdate) ProtoMessage() {}
-
-func (x *IKEv2StatusUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[100]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use IKEv2StatusUpdate.ProtoReflect.Descriptor instead.
-func (*IKEv2StatusUpdate) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{100}
-}
-
-func (x *IKEv2StatusUpdate) GetEndpoints() []*IKEv2EndpointStatus {
-	if x != nil {
-		return x.Endpoints
-	}
-	return nil
-}
-
-type IKEv2EndpointStatus struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EndpointTag   string                 `protobuf:"bytes,1,opt,name=endpointTag,proto3" json:"endpointTag,omitempty"`
-	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
-	StateText     string                 `protobuf:"bytes,3,opt,name=stateText,proto3" json:"stateText,omitempty"`
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
-	LastError     string                 `protobuf:"bytes,5,opt,name=lastError,proto3" json:"lastError,omitempty"`
-	TunnelInfo    *IKEv2TunnelInfo       `protobuf:"bytes,6,opt,name=tunnelInfo,proto3" json:"tunnelInfo,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *IKEv2EndpointStatus) Reset() {
-	*x = IKEv2EndpointStatus{}
-	mi := &file_daemon_started_service_proto_msgTypes[101]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *IKEv2EndpointStatus) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*IKEv2EndpointStatus) ProtoMessage() {}
-
-func (x *IKEv2EndpointStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[101]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use IKEv2EndpointStatus.ProtoReflect.Descriptor instead.
-func (*IKEv2EndpointStatus) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{101}
-}
-
-func (x *IKEv2EndpointStatus) GetEndpointTag() string {
-	if x != nil {
-		return x.EndpointTag
-	}
-	return ""
-}
-
-func (x *IKEv2EndpointStatus) GetState() string {
-	if x != nil {
-		return x.State
-	}
-	return ""
-}
-
-func (x *IKEv2EndpointStatus) GetStateText() string {
-	if x != nil {
-		return x.StateText
-	}
-	return ""
-}
-
-func (x *IKEv2EndpointStatus) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-func (x *IKEv2EndpointStatus) GetLastError() string {
-	if x != nil {
-		return x.LastError
-	}
-	return ""
-}
-
-func (x *IKEv2EndpointStatus) GetTunnelInfo() *IKEv2TunnelInfo {
-	if x != nil {
-		return x.TunnelInfo
-	}
-	return nil
-}
-
-type IKEv2TunnelInfo struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Server         string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
-	Transport      string                 `protobuf:"bytes,2,opt,name=transport,proto3" json:"transport,omitempty"`
-	LocalAddress   string                 `protobuf:"bytes,3,opt,name=localAddress,proto3" json:"localAddress,omitempty"`
-	RemoteAddress  string                 `protobuf:"bytes,4,opt,name=remoteAddress,proto3" json:"remoteAddress,omitempty"`
-	Ipv4           []string               `protobuf:"bytes,5,rep,name=ipv4,proto3" json:"ipv4,omitempty"`
-	Ipv6           []string               `protobuf:"bytes,6,rep,name=ipv6,proto3" json:"ipv6,omitempty"`
-	Dns            []string               `protobuf:"bytes,7,rep,name=dns,proto3" json:"dns,omitempty"`
-	Mtu            uint32                 `protobuf:"varint,8,opt,name=mtu,proto3" json:"mtu,omitempty"`
-	ConnectedSince int64                  `protobuf:"varint,9,opt,name=connectedSince,proto3" json:"connectedSince,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *IKEv2TunnelInfo) Reset() {
-	*x = IKEv2TunnelInfo{}
-	mi := &file_daemon_started_service_proto_msgTypes[102]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *IKEv2TunnelInfo) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*IKEv2TunnelInfo) ProtoMessage() {}
-
-func (x *IKEv2TunnelInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[102]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use IKEv2TunnelInfo.ProtoReflect.Descriptor instead.
-func (*IKEv2TunnelInfo) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{102}
-}
-
-func (x *IKEv2TunnelInfo) GetServer() string {
-	if x != nil {
-		return x.Server
-	}
-	return ""
-}
-
-func (x *IKEv2TunnelInfo) GetTransport() string {
-	if x != nil {
-		return x.Transport
-	}
-	return ""
-}
-
-func (x *IKEv2TunnelInfo) GetLocalAddress() string {
-	if x != nil {
-		return x.LocalAddress
-	}
-	return ""
-}
-
-func (x *IKEv2TunnelInfo) GetRemoteAddress() string {
-	if x != nil {
-		return x.RemoteAddress
-	}
-	return ""
-}
-
-func (x *IKEv2TunnelInfo) GetIpv4() []string {
-	if x != nil {
-		return x.Ipv4
-	}
-	return nil
-}
-
-func (x *IKEv2TunnelInfo) GetIpv6() []string {
-	if x != nil {
-		return x.Ipv6
-	}
-	return nil
-}
-
-func (x *IKEv2TunnelInfo) GetDns() []string {
-	if x != nil {
-		return x.Dns
-	}
-	return nil
-}
-
-func (x *IKEv2TunnelInfo) GetMtu() uint32 {
-	if x != nil {
-		return x.Mtu
-	}
-	return 0
-}
-
-func (x *IKEv2TunnelInfo) GetConnectedSince() int64 {
-	if x != nil {
-		return x.ConnectedSince
-	}
-	return 0
 }
 
 type NotificationEvent struct {
@@ -7987,7 +8423,7 @@ type NotificationEvent struct {
 
 func (x *NotificationEvent) Reset() {
 	*x = NotificationEvent{}
-	mi := &file_daemon_started_service_proto_msgTypes[103]
+	mi := &file_daemon_started_service_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7999,7 +8435,7 @@ func (x *NotificationEvent) String() string {
 func (*NotificationEvent) ProtoMessage() {}
 
 func (x *NotificationEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[103]
+	mi := &file_daemon_started_service_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8012,7 +8448,7 @@ func (x *NotificationEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotificationEvent.ProtoReflect.Descriptor instead.
 func (*NotificationEvent) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{103}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *NotificationEvent) GetEvent() isNotificationEvent_Event {
@@ -8071,7 +8507,7 @@ type Notification struct {
 
 func (x *Notification) Reset() {
 	*x = Notification{}
-	mi := &file_daemon_started_service_proto_msgTypes[104]
+	mi := &file_daemon_started_service_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8083,7 +8519,7 @@ func (x *Notification) String() string {
 func (*Notification) ProtoMessage() {}
 
 func (x *Notification) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[104]
+	mi := &file_daemon_started_service_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8096,7 +8532,7 @@ func (x *Notification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Notification.ProtoReflect.Descriptor instead.
 func (*Notification) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{104}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *Notification) GetIdentifier() string {
@@ -8158,7 +8594,7 @@ type NotificationCancel struct {
 
 func (x *NotificationCancel) Reset() {
 	*x = NotificationCancel{}
-	mi := &file_daemon_started_service_proto_msgTypes[105]
+	mi := &file_daemon_started_service_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8170,7 +8606,7 @@ func (x *NotificationCancel) String() string {
 func (*NotificationCancel) ProtoMessage() {}
 
 func (x *NotificationCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[105]
+	mi := &file_daemon_started_service_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8183,7 +8619,7 @@ func (x *NotificationCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotificationCancel.ProtoReflect.Descriptor instead.
 func (*NotificationCancel) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{105}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *NotificationCancel) GetIdentifier() string {
@@ -8211,7 +8647,7 @@ type URLTestOutboundRequest struct {
 
 func (x *URLTestOutboundRequest) Reset() {
 	*x = URLTestOutboundRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[106]
+	mi := &file_daemon_started_service_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8223,7 +8659,7 @@ func (x *URLTestOutboundRequest) String() string {
 func (*URLTestOutboundRequest) ProtoMessage() {}
 
 func (x *URLTestOutboundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[106]
+	mi := &file_daemon_started_service_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8236,7 +8672,7 @@ func (x *URLTestOutboundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use URLTestOutboundRequest.ProtoReflect.Descriptor instead.
 func (*URLTestOutboundRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{106}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *URLTestOutboundRequest) GetOutboundTag() string {
@@ -8270,7 +8706,7 @@ type URLTestOutboundResponse struct {
 
 func (x *URLTestOutboundResponse) Reset() {
 	*x = URLTestOutboundResponse{}
-	mi := &file_daemon_started_service_proto_msgTypes[107]
+	mi := &file_daemon_started_service_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8282,7 +8718,7 @@ func (x *URLTestOutboundResponse) String() string {
 func (*URLTestOutboundResponse) ProtoMessage() {}
 
 func (x *URLTestOutboundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[107]
+	mi := &file_daemon_started_service_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8295,7 +8731,7 @@ func (x *URLTestOutboundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use URLTestOutboundResponse.ProtoReflect.Descriptor instead.
 func (*URLTestOutboundResponse) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{107}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *URLTestOutboundResponse) GetDelay() uint32 {
@@ -8325,7 +8761,7 @@ type HttpHeaderPair struct {
 
 func (x *HttpHeaderPair) Reset() {
 	*x = HttpHeaderPair{}
-	mi := &file_daemon_started_service_proto_msgTypes[108]
+	mi := &file_daemon_started_service_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8337,7 +8773,7 @@ func (x *HttpHeaderPair) String() string {
 func (*HttpHeaderPair) ProtoMessage() {}
 
 func (x *HttpHeaderPair) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[108]
+	mi := &file_daemon_started_service_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8350,7 +8786,7 @@ func (x *HttpHeaderPair) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpHeaderPair.ProtoReflect.Descriptor instead.
 func (*HttpHeaderPair) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{108}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *HttpHeaderPair) GetKey() string {
@@ -8380,7 +8816,7 @@ type GetURLViaOutboundRequest struct {
 
 func (x *GetURLViaOutboundRequest) Reset() {
 	*x = GetURLViaOutboundRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[109]
+	mi := &file_daemon_started_service_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8392,7 +8828,7 @@ func (x *GetURLViaOutboundRequest) String() string {
 func (*GetURLViaOutboundRequest) ProtoMessage() {}
 
 func (x *GetURLViaOutboundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[109]
+	mi := &file_daemon_started_service_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8405,7 +8841,7 @@ func (x *GetURLViaOutboundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetURLViaOutboundRequest.ProtoReflect.Descriptor instead.
 func (*GetURLViaOutboundRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{109}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *GetURLViaOutboundRequest) GetOutboundTag() string {
@@ -8463,7 +8899,7 @@ type GetURLViaOutboundResponse struct {
 
 func (x *GetURLViaOutboundResponse) Reset() {
 	*x = GetURLViaOutboundResponse{}
-	mi := &file_daemon_started_service_proto_msgTypes[110]
+	mi := &file_daemon_started_service_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8475,7 +8911,7 @@ func (x *GetURLViaOutboundResponse) String() string {
 func (*GetURLViaOutboundResponse) ProtoMessage() {}
 
 func (x *GetURLViaOutboundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[110]
+	mi := &file_daemon_started_service_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8488,7 +8924,7 @@ func (x *GetURLViaOutboundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetURLViaOutboundResponse.ProtoReflect.Descriptor instead.
 func (*GetURLViaOutboundResponse) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{110}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *GetURLViaOutboundResponse) GetHttpStatus() uint32 {
@@ -8574,7 +9010,7 @@ type GetURLRedirect struct {
 
 func (x *GetURLRedirect) Reset() {
 	*x = GetURLRedirect{}
-	mi := &file_daemon_started_service_proto_msgTypes[111]
+	mi := &file_daemon_started_service_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8586,7 +9022,7 @@ func (x *GetURLRedirect) String() string {
 func (*GetURLRedirect) ProtoMessage() {}
 
 func (x *GetURLRedirect) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[111]
+	mi := &file_daemon_started_service_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8599,7 +9035,7 @@ func (x *GetURLRedirect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetURLRedirect.ProtoReflect.Descriptor instead.
 func (*GetURLRedirect) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{111}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *GetURLRedirect) GetLink() string {
@@ -8654,7 +9090,7 @@ type ConnectionTestSource struct {
 
 func (x *ConnectionTestSource) Reset() {
 	*x = ConnectionTestSource{}
-	mi := &file_daemon_started_service_proto_msgTypes[112]
+	mi := &file_daemon_started_service_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8666,7 +9102,7 @@ func (x *ConnectionTestSource) String() string {
 func (*ConnectionTestSource) ProtoMessage() {}
 
 func (x *ConnectionTestSource) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[112]
+	mi := &file_daemon_started_service_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8679,7 +9115,7 @@ func (x *ConnectionTestSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTestSource.ProtoReflect.Descriptor instead.
 func (*ConnectionTestSource) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{112}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *ConnectionTestSource) GetInbound() string {
@@ -8750,7 +9186,7 @@ type ConnectionTestRequest struct {
 
 func (x *ConnectionTestRequest) Reset() {
 	*x = ConnectionTestRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[113]
+	mi := &file_daemon_started_service_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8762,7 +9198,7 @@ func (x *ConnectionTestRequest) String() string {
 func (*ConnectionTestRequest) ProtoMessage() {}
 
 func (x *ConnectionTestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[113]
+	mi := &file_daemon_started_service_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8775,7 +9211,7 @@ func (x *ConnectionTestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTestRequest.ProtoReflect.Descriptor instead.
 func (*ConnectionTestRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{113}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ConnectionTestRequest) GetLink() string {
@@ -8865,7 +9301,7 @@ type ConnectionTestAttr struct {
 
 func (x *ConnectionTestAttr) Reset() {
 	*x = ConnectionTestAttr{}
-	mi := &file_daemon_started_service_proto_msgTypes[114]
+	mi := &file_daemon_started_service_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8877,7 +9313,7 @@ func (x *ConnectionTestAttr) String() string {
 func (*ConnectionTestAttr) ProtoMessage() {}
 
 func (x *ConnectionTestAttr) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[114]
+	mi := &file_daemon_started_service_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8890,7 +9326,7 @@ func (x *ConnectionTestAttr) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTestAttr.ProtoReflect.Descriptor instead.
 func (*ConnectionTestAttr) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{114}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *ConnectionTestAttr) GetKey() string {
@@ -8924,7 +9360,7 @@ type ConnectionTestStage struct {
 
 func (x *ConnectionTestStage) Reset() {
 	*x = ConnectionTestStage{}
-	mi := &file_daemon_started_service_proto_msgTypes[115]
+	mi := &file_daemon_started_service_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8936,7 +9372,7 @@ func (x *ConnectionTestStage) String() string {
 func (*ConnectionTestStage) ProtoMessage() {}
 
 func (x *ConnectionTestStage) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[115]
+	mi := &file_daemon_started_service_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8949,7 +9385,7 @@ func (x *ConnectionTestStage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTestStage.ProtoReflect.Descriptor instead.
 func (*ConnectionTestStage) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{115}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *ConnectionTestStage) GetId() uint32 {
@@ -9027,7 +9463,7 @@ type ConnectionTestFinding struct {
 
 func (x *ConnectionTestFinding) Reset() {
 	*x = ConnectionTestFinding{}
-	mi := &file_daemon_started_service_proto_msgTypes[116]
+	mi := &file_daemon_started_service_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9039,7 +9475,7 @@ func (x *ConnectionTestFinding) String() string {
 func (*ConnectionTestFinding) ProtoMessage() {}
 
 func (x *ConnectionTestFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[116]
+	mi := &file_daemon_started_service_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9052,7 +9488,7 @@ func (x *ConnectionTestFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTestFinding.ProtoReflect.Descriptor instead.
 func (*ConnectionTestFinding) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{116}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *ConnectionTestFinding) GetCode() string {
@@ -9102,7 +9538,7 @@ type ConnectionTestResult struct {
 
 func (x *ConnectionTestResult) Reset() {
 	*x = ConnectionTestResult{}
-	mi := &file_daemon_started_service_proto_msgTypes[117]
+	mi := &file_daemon_started_service_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9114,7 +9550,7 @@ func (x *ConnectionTestResult) String() string {
 func (*ConnectionTestResult) ProtoMessage() {}
 
 func (x *ConnectionTestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[117]
+	mi := &file_daemon_started_service_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9127,7 +9563,7 @@ func (x *ConnectionTestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTestResult.ProtoReflect.Descriptor instead.
 func (*ConnectionTestResult) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{117}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *ConnectionTestResult) GetError() string {
@@ -9220,7 +9656,7 @@ type ConnectionTestProgress struct {
 
 func (x *ConnectionTestProgress) Reset() {
 	*x = ConnectionTestProgress{}
-	mi := &file_daemon_started_service_proto_msgTypes[118]
+	mi := &file_daemon_started_service_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9232,7 +9668,7 @@ func (x *ConnectionTestProgress) String() string {
 func (*ConnectionTestProgress) ProtoMessage() {}
 
 func (x *ConnectionTestProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[118]
+	mi := &file_daemon_started_service_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9245,7 +9681,7 @@ func (x *ConnectionTestProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTestProgress.ProtoReflect.Descriptor instead.
 func (*ConnectionTestProgress) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{118}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *ConnectionTestProgress) GetEvent() isConnectionTestProgress_Event {
@@ -9310,7 +9746,7 @@ type Rule struct {
 
 func (x *Rule) Reset() {
 	*x = Rule{}
-	mi := &file_daemon_started_service_proto_msgTypes[119]
+	mi := &file_daemon_started_service_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9322,7 +9758,7 @@ func (x *Rule) String() string {
 func (*Rule) ProtoMessage() {}
 
 func (x *Rule) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[119]
+	mi := &file_daemon_started_service_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9335,7 +9771,7 @@ func (x *Rule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rule.ProtoReflect.Descriptor instead.
 func (*Rule) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{119}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *Rule) GetType() string {
@@ -9403,7 +9839,7 @@ type RuleList struct {
 
 func (x *RuleList) Reset() {
 	*x = RuleList{}
-	mi := &file_daemon_started_service_proto_msgTypes[120]
+	mi := &file_daemon_started_service_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9415,7 +9851,7 @@ func (x *RuleList) String() string {
 func (*RuleList) ProtoMessage() {}
 
 func (x *RuleList) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[120]
+	mi := &file_daemon_started_service_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9428,7 +9864,7 @@ func (x *RuleList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuleList.ProtoReflect.Descriptor instead.
 func (*RuleList) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{120}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *RuleList) GetRules() []*Rule {
@@ -9453,7 +9889,7 @@ type SubscribeDNSQueriesRequest struct {
 
 func (x *SubscribeDNSQueriesRequest) Reset() {
 	*x = SubscribeDNSQueriesRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[121]
+	mi := &file_daemon_started_service_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9465,7 +9901,7 @@ func (x *SubscribeDNSQueriesRequest) String() string {
 func (*SubscribeDNSQueriesRequest) ProtoMessage() {}
 
 func (x *SubscribeDNSQueriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[121]
+	mi := &file_daemon_started_service_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9478,7 +9914,7 @@ func (x *SubscribeDNSQueriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeDNSQueriesRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeDNSQueriesRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{121}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *SubscribeDNSQueriesRequest) GetIncludeAnswers() bool {
@@ -9522,7 +9958,7 @@ type DnsQueryEvent struct {
 
 func (x *DnsQueryEvent) Reset() {
 	*x = DnsQueryEvent{}
-	mi := &file_daemon_started_service_proto_msgTypes[122]
+	mi := &file_daemon_started_service_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9534,7 +9970,7 @@ func (x *DnsQueryEvent) String() string {
 func (*DnsQueryEvent) ProtoMessage() {}
 
 func (x *DnsQueryEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[122]
+	mi := &file_daemon_started_service_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9547,7 +9983,7 @@ func (x *DnsQueryEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsQueryEvent.ProtoReflect.Descriptor instead.
 func (*DnsQueryEvent) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{122}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *DnsQueryEvent) GetDomain() string {
@@ -9677,7 +10113,7 @@ type DnsGroupAttempt struct {
 
 func (x *DnsGroupAttempt) Reset() {
 	*x = DnsGroupAttempt{}
-	mi := &file_daemon_started_service_proto_msgTypes[123]
+	mi := &file_daemon_started_service_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9689,7 +10125,7 @@ func (x *DnsGroupAttempt) String() string {
 func (*DnsGroupAttempt) ProtoMessage() {}
 
 func (x *DnsGroupAttempt) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[123]
+	mi := &file_daemon_started_service_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9702,7 +10138,7 @@ func (x *DnsGroupAttempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsGroupAttempt.ProtoReflect.Descriptor instead.
 func (*DnsGroupAttempt) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{123}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *DnsGroupAttempt) GetServer() string {
@@ -9745,7 +10181,7 @@ type DnsAnswer struct {
 
 func (x *DnsAnswer) Reset() {
 	*x = DnsAnswer{}
-	mi := &file_daemon_started_service_proto_msgTypes[124]
+	mi := &file_daemon_started_service_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9757,7 +10193,7 @@ func (x *DnsAnswer) String() string {
 func (*DnsAnswer) ProtoMessage() {}
 
 func (x *DnsAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[124]
+	mi := &file_daemon_started_service_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9770,7 +10206,7 @@ func (x *DnsAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsAnswer.ProtoReflect.Descriptor instead.
 func (*DnsAnswer) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{124}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *DnsAnswer) GetName() string {
@@ -9814,7 +10250,7 @@ type GetPoolRequest struct {
 
 func (x *GetPoolRequest) Reset() {
 	*x = GetPoolRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[125]
+	mi := &file_daemon_started_service_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9826,7 +10262,7 @@ func (x *GetPoolRequest) String() string {
 func (*GetPoolRequest) ProtoMessage() {}
 
 func (x *GetPoolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[125]
+	mi := &file_daemon_started_service_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9839,7 +10275,7 @@ func (x *GetPoolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPoolRequest.ProtoReflect.Descriptor instead.
 func (*GetPoolRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{125}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *GetPoolRequest) GetGroupTag() string {
@@ -9859,7 +10295,7 @@ type GetGroupRequest struct {
 
 func (x *GetGroupRequest) Reset() {
 	*x = GetGroupRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[126]
+	mi := &file_daemon_started_service_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9871,7 +10307,7 @@ func (x *GetGroupRequest) String() string {
 func (*GetGroupRequest) ProtoMessage() {}
 
 func (x *GetGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[126]
+	mi := &file_daemon_started_service_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9884,7 +10320,7 @@ func (x *GetGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupRequest.ProtoReflect.Descriptor instead.
 func (*GetGroupRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{126}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *GetGroupRequest) GetTag() string {
@@ -9913,7 +10349,7 @@ type PoolSlot struct {
 
 func (x *PoolSlot) Reset() {
 	*x = PoolSlot{}
-	mi := &file_daemon_started_service_proto_msgTypes[127]
+	mi := &file_daemon_started_service_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9925,7 +10361,7 @@ func (x *PoolSlot) String() string {
 func (*PoolSlot) ProtoMessage() {}
 
 func (x *PoolSlot) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[127]
+	mi := &file_daemon_started_service_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9938,7 +10374,7 @@ func (x *PoolSlot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PoolSlot.ProtoReflect.Descriptor instead.
 func (*PoolSlot) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{127}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *PoolSlot) GetSlot() uint32 {
@@ -10001,7 +10437,7 @@ type PoolList struct {
 
 func (x *PoolList) Reset() {
 	*x = PoolList{}
-	mi := &file_daemon_started_service_proto_msgTypes[128]
+	mi := &file_daemon_started_service_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10013,7 +10449,7 @@ func (x *PoolList) String() string {
 func (*PoolList) ProtoMessage() {}
 
 func (x *PoolList) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[128]
+	mi := &file_daemon_started_service_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10026,7 +10462,7 @@ func (x *PoolList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PoolList.ProtoReflect.Descriptor instead.
 func (*PoolList) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{128}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *PoolList) GetSlots() []*PoolSlot {
@@ -10087,7 +10523,7 @@ type DnsGroupMember struct {
 
 func (x *DnsGroupMember) Reset() {
 	*x = DnsGroupMember{}
-	mi := &file_daemon_started_service_proto_msgTypes[129]
+	mi := &file_daemon_started_service_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10099,7 +10535,7 @@ func (x *DnsGroupMember) String() string {
 func (*DnsGroupMember) ProtoMessage() {}
 
 func (x *DnsGroupMember) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[129]
+	mi := &file_daemon_started_service_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10112,7 +10548,7 @@ func (x *DnsGroupMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsGroupMember.ProtoReflect.Descriptor instead.
 func (*DnsGroupMember) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{129}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *DnsGroupMember) GetTag() string {
@@ -10183,7 +10619,7 @@ type DnsGroupState struct {
 
 func (x *DnsGroupState) Reset() {
 	*x = DnsGroupState{}
-	mi := &file_daemon_started_service_proto_msgTypes[130]
+	mi := &file_daemon_started_service_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10195,7 +10631,7 @@ func (x *DnsGroupState) String() string {
 func (*DnsGroupState) ProtoMessage() {}
 
 func (x *DnsGroupState) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[130]
+	mi := &file_daemon_started_service_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10208,7 +10644,7 @@ func (x *DnsGroupState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsGroupState.ProtoReflect.Descriptor instead.
 func (*DnsGroupState) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{130}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *DnsGroupState) GetTag() string {
@@ -10248,7 +10684,7 @@ type DnsGroupList struct {
 
 func (x *DnsGroupList) Reset() {
 	*x = DnsGroupList{}
-	mi := &file_daemon_started_service_proto_msgTypes[131]
+	mi := &file_daemon_started_service_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10260,7 +10696,7 @@ func (x *DnsGroupList) String() string {
 func (*DnsGroupList) ProtoMessage() {}
 
 func (x *DnsGroupList) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[131]
+	mi := &file_daemon_started_service_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10273,7 +10709,7 @@ func (x *DnsGroupList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsGroupList.ProtoReflect.Descriptor instead.
 func (*DnsGroupList) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{131}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *DnsGroupList) GetGroups() []*DnsGroupState {
@@ -10297,7 +10733,7 @@ type RunningConfig struct {
 
 func (x *RunningConfig) Reset() {
 	*x = RunningConfig{}
-	mi := &file_daemon_started_service_proto_msgTypes[132]
+	mi := &file_daemon_started_service_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10309,7 +10745,7 @@ func (x *RunningConfig) String() string {
 func (*RunningConfig) ProtoMessage() {}
 
 func (x *RunningConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[132]
+	mi := &file_daemon_started_service_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10322,7 +10758,7 @@ func (x *RunningConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunningConfig.ProtoReflect.Descriptor instead.
 func (*RunningConfig) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{132}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *RunningConfig) GetContent() string {
@@ -10348,7 +10784,7 @@ type GetOutboundConfigRequest struct {
 
 func (x *GetOutboundConfigRequest) Reset() {
 	*x = GetOutboundConfigRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[133]
+	mi := &file_daemon_started_service_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10360,7 +10796,7 @@ func (x *GetOutboundConfigRequest) String() string {
 func (*GetOutboundConfigRequest) ProtoMessage() {}
 
 func (x *GetOutboundConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[133]
+	mi := &file_daemon_started_service_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10373,7 +10809,7 @@ func (x *GetOutboundConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOutboundConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetOutboundConfigRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{133}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *GetOutboundConfigRequest) GetTag() string {
@@ -10392,7 +10828,7 @@ type OutboundConfig struct {
 
 func (x *OutboundConfig) Reset() {
 	*x = OutboundConfig{}
-	mi := &file_daemon_started_service_proto_msgTypes[134]
+	mi := &file_daemon_started_service_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10404,7 +10840,7 @@ func (x *OutboundConfig) String() string {
 func (*OutboundConfig) ProtoMessage() {}
 
 func (x *OutboundConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[134]
+	mi := &file_daemon_started_service_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10417,7 +10853,7 @@ func (x *OutboundConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboundConfig.ProtoReflect.Descriptor instead.
 func (*OutboundConfig) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{134}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *OutboundConfig) GetContent() string {
@@ -10439,7 +10875,7 @@ type GetChainStatusRequest struct {
 
 func (x *GetChainStatusRequest) Reset() {
 	*x = GetChainStatusRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[135]
+	mi := &file_daemon_started_service_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10451,7 +10887,7 @@ func (x *GetChainStatusRequest) String() string {
 func (*GetChainStatusRequest) ProtoMessage() {}
 
 func (x *GetChainStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[135]
+	mi := &file_daemon_started_service_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10464,7 +10900,7 @@ func (x *GetChainStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChainStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetChainStatusRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{135}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *GetChainStatusRequest) GetTag() string {
@@ -10490,7 +10926,7 @@ type ChainPosition struct {
 
 func (x *ChainPosition) Reset() {
 	*x = ChainPosition{}
-	mi := &file_daemon_started_service_proto_msgTypes[136]
+	mi := &file_daemon_started_service_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10502,7 +10938,7 @@ func (x *ChainPosition) String() string {
 func (*ChainPosition) ProtoMessage() {}
 
 func (x *ChainPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[136]
+	mi := &file_daemon_started_service_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10515,7 +10951,7 @@ func (x *ChainPosition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChainPosition.ProtoReflect.Descriptor instead.
 func (*ChainPosition) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{136}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *ChainPosition) GetTag() string {
@@ -10572,7 +11008,7 @@ type ChainState struct {
 
 func (x *ChainState) Reset() {
 	*x = ChainState{}
-	mi := &file_daemon_started_service_proto_msgTypes[137]
+	mi := &file_daemon_started_service_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10584,7 +11020,7 @@ func (x *ChainState) String() string {
 func (*ChainState) ProtoMessage() {}
 
 func (x *ChainState) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[137]
+	mi := &file_daemon_started_service_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10597,7 +11033,7 @@ func (x *ChainState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChainState.ProtoReflect.Descriptor instead.
 func (*ChainState) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{137}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *ChainState) GetTag() string {
@@ -10643,7 +11079,7 @@ type SetChainPositionEnabledRequest struct {
 
 func (x *SetChainPositionEnabledRequest) Reset() {
 	*x = SetChainPositionEnabledRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[138]
+	mi := &file_daemon_started_service_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10655,7 +11091,7 @@ func (x *SetChainPositionEnabledRequest) String() string {
 func (*SetChainPositionEnabledRequest) ProtoMessage() {}
 
 func (x *SetChainPositionEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[138]
+	mi := &file_daemon_started_service_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10668,7 +11104,7 @@ func (x *SetChainPositionEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetChainPositionEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetChainPositionEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{138}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *SetChainPositionEnabledRequest) GetChainTag() string {
@@ -10700,7 +11136,7 @@ type SetChainPositionEnabledResponse struct {
 
 func (x *SetChainPositionEnabledResponse) Reset() {
 	*x = SetChainPositionEnabledResponse{}
-	mi := &file_daemon_started_service_proto_msgTypes[139]
+	mi := &file_daemon_started_service_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10712,7 +11148,7 @@ func (x *SetChainPositionEnabledResponse) String() string {
 func (*SetChainPositionEnabledResponse) ProtoMessage() {}
 
 func (x *SetChainPositionEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[139]
+	mi := &file_daemon_started_service_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10725,7 +11161,7 @@ func (x *SetChainPositionEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetChainPositionEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetChainPositionEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{139}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{143}
 }
 
 // SPEC 106 — manual on/off switch of a WG/AWG endpoint. Disable brings the
@@ -10742,7 +11178,7 @@ type SetEndpointEnabledRequest struct {
 
 func (x *SetEndpointEnabledRequest) Reset() {
 	*x = SetEndpointEnabledRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[140]
+	mi := &file_daemon_started_service_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10754,7 +11190,7 @@ func (x *SetEndpointEnabledRequest) String() string {
 func (*SetEndpointEnabledRequest) ProtoMessage() {}
 
 func (x *SetEndpointEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[140]
+	mi := &file_daemon_started_service_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10767,7 +11203,7 @@ func (x *SetEndpointEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetEndpointEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetEndpointEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{140}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *SetEndpointEnabledRequest) GetTag() string {
@@ -10793,7 +11229,7 @@ type SetEndpointEnabledResponse struct {
 
 func (x *SetEndpointEnabledResponse) Reset() {
 	*x = SetEndpointEnabledResponse{}
-	mi := &file_daemon_started_service_proto_msgTypes[141]
+	mi := &file_daemon_started_service_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10805,7 +11241,7 @@ func (x *SetEndpointEnabledResponse) String() string {
 func (*SetEndpointEnabledResponse) ProtoMessage() {}
 
 func (x *SetEndpointEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[141]
+	mi := &file_daemon_started_service_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10818,7 +11254,7 @@ func (x *SetEndpointEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetEndpointEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetEndpointEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{141}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *SetEndpointEnabledResponse) GetState() string {
@@ -10842,7 +11278,7 @@ type TailscaleLoginRequest struct {
 
 func (x *TailscaleLoginRequest) Reset() {
 	*x = TailscaleLoginRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[142]
+	mi := &file_daemon_started_service_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10854,7 +11290,7 @@ func (x *TailscaleLoginRequest) String() string {
 func (*TailscaleLoginRequest) ProtoMessage() {}
 
 func (x *TailscaleLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[142]
+	mi := &file_daemon_started_service_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10867,7 +11303,7 @@ func (x *TailscaleLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailscaleLoginRequest.ProtoReflect.Descriptor instead.
 func (*TailscaleLoginRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{142}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *TailscaleLoginRequest) GetEndpointTag() string {
@@ -10910,7 +11346,7 @@ type PeerStatus struct {
 
 func (x *PeerStatus) Reset() {
 	*x = PeerStatus{}
-	mi := &file_daemon_started_service_proto_msgTypes[143]
+	mi := &file_daemon_started_service_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10922,7 +11358,7 @@ func (x *PeerStatus) String() string {
 func (*PeerStatus) ProtoMessage() {}
 
 func (x *PeerStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[143]
+	mi := &file_daemon_started_service_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10935,7 +11371,7 @@ func (x *PeerStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeerStatus.ProtoReflect.Descriptor instead.
 func (*PeerStatus) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{143}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *PeerStatus) GetPublicKey() string {
@@ -10999,7 +11435,7 @@ type WireGuardStatusRequest struct {
 
 func (x *WireGuardStatusRequest) Reset() {
 	*x = WireGuardStatusRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[144]
+	mi := &file_daemon_started_service_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11011,7 +11447,7 @@ func (x *WireGuardStatusRequest) String() string {
 func (*WireGuardStatusRequest) ProtoMessage() {}
 
 func (x *WireGuardStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[144]
+	mi := &file_daemon_started_service_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11024,7 +11460,7 @@ func (x *WireGuardStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WireGuardStatusRequest.ProtoReflect.Descriptor instead.
 func (*WireGuardStatusRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{144}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *WireGuardStatusRequest) GetTag() string {
@@ -11050,7 +11486,7 @@ type WireGuardEndpointStatus struct {
 
 func (x *WireGuardEndpointStatus) Reset() {
 	*x = WireGuardEndpointStatus{}
-	mi := &file_daemon_started_service_proto_msgTypes[145]
+	mi := &file_daemon_started_service_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11062,7 +11498,7 @@ func (x *WireGuardEndpointStatus) String() string {
 func (*WireGuardEndpointStatus) ProtoMessage() {}
 
 func (x *WireGuardEndpointStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[145]
+	mi := &file_daemon_started_service_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11075,7 +11511,7 @@ func (x *WireGuardEndpointStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WireGuardEndpointStatus.ProtoReflect.Descriptor instead.
 func (*WireGuardEndpointStatus) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{145}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *WireGuardEndpointStatus) GetEndpointTag() string {
@@ -11117,7 +11553,7 @@ type TailscaleStatusRequest struct {
 
 func (x *TailscaleStatusRequest) Reset() {
 	*x = TailscaleStatusRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[146]
+	mi := &file_daemon_started_service_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11129,7 +11565,7 @@ func (x *TailscaleStatusRequest) String() string {
 func (*TailscaleStatusRequest) ProtoMessage() {}
 
 func (x *TailscaleStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[146]
+	mi := &file_daemon_started_service_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11142,7 +11578,7 @@ func (x *TailscaleStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailscaleStatusRequest.ProtoReflect.Descriptor instead.
 func (*TailscaleStatusRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{146}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *TailscaleStatusRequest) GetEndpointTag() string {
@@ -11167,7 +11603,7 @@ type SetImpairRequest struct {
 
 func (x *SetImpairRequest) Reset() {
 	*x = SetImpairRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[147]
+	mi := &file_daemon_started_service_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11179,7 +11615,7 @@ func (x *SetImpairRequest) String() string {
 func (*SetImpairRequest) ProtoMessage() {}
 
 func (x *SetImpairRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[147]
+	mi := &file_daemon_started_service_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11192,7 +11628,7 @@ func (x *SetImpairRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetImpairRequest.ProtoReflect.Descriptor instead.
 func (*SetImpairRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{147}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *SetImpairRequest) GetOutboundTag() string {
@@ -11225,7 +11661,7 @@ type ScheduleImpairRequest struct {
 
 func (x *ScheduleImpairRequest) Reset() {
 	*x = ScheduleImpairRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[148]
+	mi := &file_daemon_started_service_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11237,7 +11673,7 @@ func (x *ScheduleImpairRequest) String() string {
 func (*ScheduleImpairRequest) ProtoMessage() {}
 
 func (x *ScheduleImpairRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[148]
+	mi := &file_daemon_started_service_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11250,7 +11686,7 @@ func (x *ScheduleImpairRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleImpairRequest.ProtoReflect.Descriptor instead.
 func (*ScheduleImpairRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{148}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *ScheduleImpairRequest) GetOutboundTag() string {
@@ -11290,7 +11726,7 @@ type ImpairStatusRequest struct {
 
 func (x *ImpairStatusRequest) Reset() {
 	*x = ImpairStatusRequest{}
-	mi := &file_daemon_started_service_proto_msgTypes[149]
+	mi := &file_daemon_started_service_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11302,7 +11738,7 @@ func (x *ImpairStatusRequest) String() string {
 func (*ImpairStatusRequest) ProtoMessage() {}
 
 func (x *ImpairStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[149]
+	mi := &file_daemon_started_service_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11315,7 +11751,7 @@ func (x *ImpairStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImpairStatusRequest.ProtoReflect.Descriptor instead.
 func (*ImpairStatusRequest) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{149}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *ImpairStatusRequest) GetOutboundTag() string {
@@ -11336,7 +11772,7 @@ type ImpairStatus struct {
 
 func (x *ImpairStatus) Reset() {
 	*x = ImpairStatus{}
-	mi := &file_daemon_started_service_proto_msgTypes[150]
+	mi := &file_daemon_started_service_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11348,7 +11784,7 @@ func (x *ImpairStatus) String() string {
 func (*ImpairStatus) ProtoMessage() {}
 
 func (x *ImpairStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[150]
+	mi := &file_daemon_started_service_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11361,7 +11797,7 @@ func (x *ImpairStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImpairStatus.ProtoReflect.Descriptor instead.
 func (*ImpairStatus) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{150}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *ImpairStatus) GetJson() string {
@@ -11387,7 +11823,7 @@ type ConnectionRefusal struct {
 
 func (x *ConnectionRefusal) Reset() {
 	*x = ConnectionRefusal{}
-	mi := &file_daemon_started_service_proto_msgTypes[151]
+	mi := &file_daemon_started_service_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11399,7 +11835,7 @@ func (x *ConnectionRefusal) String() string {
 func (*ConnectionRefusal) ProtoMessage() {}
 
 func (x *ConnectionRefusal) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[151]
+	mi := &file_daemon_started_service_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11412,7 +11848,7 @@ func (x *ConnectionRefusal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionRefusal.ProtoReflect.Descriptor instead.
 func (*ConnectionRefusal) Descriptor() ([]byte, []int) {
-	return file_daemon_started_service_proto_rawDescGZIP(), []int{151}
+	return file_daemon_started_service_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *ConnectionRefusal) GetRuleIndex() uint32 {
@@ -11458,16 +11894,23 @@ func (x *ConnectionRefusal) GetQueryType() uint32 {
 }
 
 type Log_Message struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Level         LogLevel               `protobuf:"varint,1,opt,name=level,proto3,enum=daemon.LogLevel" json:"level,omitempty"`
-	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Level   LogLevel               `protobuf:"varint,1,opt,name=level,proto3,enum=daemon.LogLevel" json:"level,omitempty"`
+	Message string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// lx:begin platform-log-entry — SPEC 192: message is the text alone,
+	// without the colors and the prefixes upstream glues to it
+	TimeUnixMilli            int64  `protobuf:"varint,100,opt,name=timeUnixMilli,proto3" json:"timeUnixMilli,omitempty"`                       // when the line was logged; 0 — a core without these fields, message is the glued string
+	Tag                      string `protobuf:"bytes,101,opt,name=tag,proto3" json:"tag,omitempty"`                                            // the part of the core that logged it, may be empty
+	ConnectionID             uint32 `protobuf:"varint,102,opt,name=connectionID,proto3" json:"connectionID,omitempty"`                         // 0 — the line belongs to no connection
+	ConnectionStartUnixMilli int64  `protobuf:"varint,103,opt,name=connectionStartUnixMilli,proto3" json:"connectionStartUnixMilli,omitempty"` // when that connection began, 0 without one
+	SinceStartMilli          int64  `protobuf:"varint,104,opt,name=sinceStartMilli,proto3" json:"sinceStartMilli,omitempty"`                   // from the start of the core to the line; 0 — the line did not come through the log of the core
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Log_Message) Reset() {
 	*x = Log_Message{}
-	mi := &file_daemon_started_service_proto_msgTypes[152]
+	mi := &file_daemon_started_service_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11479,7 +11922,7 @@ func (x *Log_Message) String() string {
 func (*Log_Message) ProtoMessage() {}
 
 func (x *Log_Message) ProtoReflect() protoreflect.Message {
-	mi := &file_daemon_started_service_proto_msgTypes[152]
+	mi := &file_daemon_started_service_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11509,6 +11952,41 @@ func (x *Log_Message) GetMessage() string {
 	return ""
 }
 
+func (x *Log_Message) GetTimeUnixMilli() int64 {
+	if x != nil {
+		return x.TimeUnixMilli
+	}
+	return 0
+}
+
+func (x *Log_Message) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *Log_Message) GetConnectionID() uint32 {
+	if x != nil {
+		return x.ConnectionID
+	}
+	return 0
+}
+
+func (x *Log_Message) GetConnectionStartUnixMilli() int64 {
+	if x != nil {
+		return x.ConnectionStartUnixMilli
+	}
+	return 0
+}
+
+func (x *Log_Message) GetSinceStartMilli() int64 {
+	if x != nil {
+		return x.SinceStartMilli
+	}
+	return 0
+}
+
 var File_daemon_started_service_proto protoreflect.FileDescriptor
 
 const file_daemon_started_service_proto_rawDesc = "" +
@@ -11529,13 +12007,20 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\bSTOPPING\x10\x03\x12\t\n" +
 	"\x05FATAL\x10\x04\"4\n" +
 	"\x16SubscribeStatusRequest\x12\x1a\n" +
-	"\binterval\x18\x01 \x01(\x03R\binterval\"\x99\x01\n" +
+	"\binterval\x18\x01 \x01(\x03R\binterval\"\xa8\x03\n" +
 	"\x03Log\x12/\n" +
 	"\bmessages\x18\x01 \x03(\v2\x13.daemon.Log.MessageR\bmessages\x12\x14\n" +
-	"\x05reset\x18\x02 \x01(\bR\x05reset\x1aK\n" +
+	"\x05reset\x18\x02 \x01(\bR\x05reset\x129\n" +
+	"\fdefaultLevel\x18\x03 \x01(\x0e2\x10.daemon.LogLevelH\x00R\fdefaultLevel\x88\x01\x01\x1a\x8d\x02\n" +
 	"\aMessage\x12&\n" +
 	"\x05level\x18\x01 \x01(\x0e2\x10.daemon.LogLevelR\x05level\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"9\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12$\n" +
+	"\rtimeUnixMilli\x18d \x01(\x03R\rtimeUnixMilli\x12\x10\n" +
+	"\x03tag\x18e \x01(\tR\x03tag\x12\"\n" +
+	"\fconnectionID\x18f \x01(\rR\fconnectionID\x12:\n" +
+	"\x18connectionStartUnixMilli\x18g \x01(\x03R\x18connectionStartUnixMilli\x12(\n" +
+	"\x0fsinceStartMilli\x18h \x01(\x03R\x0fsinceStartMilliB\x0f\n" +
+	"\r_defaultLevel\"9\n" +
 	"\x0fDefaultLogLevel\x12&\n" +
 	"\x05level\x18\x01 \x01(\x0e2\x10.daemon.LogLevelR\x05level\"\xdc\x02\n" +
 	"\x06Status\x12\x16\n" +
@@ -11972,10 +12457,11 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\bdeviceId\x18\x01 \x01(\tR\bdeviceId\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"N\n" +
 	"\x17USBIPServerStatusUpdate\x123\n" +
-	"\aservers\x18\x01 \x03(\v2\x19.daemon.USBIPServerStatusR\aservers\"d\n" +
+	"\aservers\x18\x01 \x03(\v2\x19.daemon.USBIPServerStatusR\aservers\"\x80\x01\n" +
 	"\x11USBIPServerStatus\x12\x1c\n" +
 	"\tserverTag\x18\x01 \x01(\tR\tserverTag\x121\n" +
-	"\adevices\x18\x02 \x03(\v2\x17.daemon.USBSharedDeviceR\adevices\"\xdc\x01\n" +
+	"\adevices\x18\x02 \x03(\v2\x17.daemon.USBSharedDeviceR\adevices\x12\x1a\n" +
+	"\breadOnly\x18\x03 \x01(\bR\breadOnly\"\xdc\x01\n" +
 	"\x0fUSBSharedDevice\x12;\n" +
 	"\n" +
 	"descriptor\x18\x01 \x01(\v2\x1b.daemon.USBDeviceDescriptorR\n" +
@@ -12003,27 +12489,15 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\x04ipv6\x18\x05 \x03(\tR\x04ipv6\x12\x10\n" +
 	"\x03dns\x18\x06 \x03(\tR\x03dns\x12\x10\n" +
 	"\x03mtu\x18\a \x01(\rR\x03mtu\x12&\n" +
-	"\x0econnectedSince\x18\b \x01(\x03R\x0econnectedSince\"\xf1\x01\n" +
+	"\x0econnectedSince\x18\b \x01(\x03R\x0econnectedSince\"\xe9\x01\n" +
 	"\x18OpenConnectAuthChallenge\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06banner\x18\x02 \x01(\tR\x06banner\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\x121\n" +
-	"\x04form\x18\x05 \x01(\v2\x1b.daemon.OpenConnectAuthFormH\x00R\x04form\x12=\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12)\n" +
+	"\x04form\x18\x05 \x01(\v2\x13.daemon.VPNAuthFormH\x00R\x04form\x12=\n" +
 	"\abrowser\x18\x06 \x01(\v2!.daemon.OpenConnectBrowserRequestH\x00R\abrowserB\v\n" +
-	"\tchallenge\"O\n" +
-	"\x13OpenConnectAuthForm\x128\n" +
-	"\x06fields\x18\x01 \x03(\v2 .daemon.OpenConnectAuthFormFieldR\x06fields\"\xd1\x01\n" +
-	"\x18OpenConnectAuthFormField\x12$\n" +
-	"\rsubmissionKey\x18\x01 \x01(\tR\rsubmissionKey\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
-	"\x05label\x18\x03 \x01(\tR\x05label\x12\x12\n" +
-	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x14\n" +
-	"\x05value\x18\x05 \x01(\tR\x05value\x12;\n" +
-	"\aoptions\x18\x06 \x03(\v2!.daemon.OpenConnectAuthFormChoiceR\aoptions\"G\n" +
-	"\x19OpenConnectAuthFormChoice\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
-	"\x05label\x18\x02 \x01(\tR\x05label\"\x85\x02\n" +
+	"\tchallenge\"\x85\x02\n" +
 	"\x19OpenConnectBrowserRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\bfinalURL\x18\x02 \x01(\tR\bfinalURL\x12 \n" +
@@ -12031,32 +12505,7 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\vheaderNames\x18\x04 \x03(\tR\vheaderNames\x120\n" +
 	"\x13callbackURLPrefixes\x18\x05 \x03(\tR\x13callbackURLPrefixes\x12*\n" +
 	"\x10earlyCookieNames\x18\x06 \x03(\tR\x10earlyCookieNames\x12\x18\n" +
-	"\acacheID\x18\a \x01(\tR\acacheID\"D\n" +
-	"\x18OpenConnectBrowserCookie\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"F\n" +
-	"\x18OpenConnectBrowserHeader\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
-	"\x06values\x18\x02 \x03(\tR\x06values\"\xa1\x01\n" +
-	"\x1bOpenConnectAuthFormResponse\x12G\n" +
-	"\x06values\x18\x01 \x03(\v2/.daemon.OpenConnectAuthFormResponse.ValuesEntryR\x06values\x1a9\n" +
-	"\vValuesEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xae\x01\n" +
-	"\x18OpenConnectBrowserResult\x12\x1a\n" +
-	"\bfinalURL\x18\x01 \x01(\tR\bfinalURL\x12:\n" +
-	"\acookies\x18\x02 \x03(\v2 .daemon.OpenConnectBrowserCookieR\acookies\x12:\n" +
-	"\aheaders\x18\x03 \x03(\v2 .daemon.OpenConnectBrowserHeaderR\aheaders\"\xec\x01\n" +
-	"!OpenConnectAuthResponseSubmission\x12 \n" +
-	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12 \n" +
-	"\vchallengeID\x18\x02 \x01(\tR\vchallengeID\x129\n" +
-	"\x04form\x18\x03 \x01(\v2#.daemon.OpenConnectAuthFormResponseH\x00R\x04form\x12<\n" +
-	"\abrowser\x18\x04 \x01(\v2 .daemon.OpenConnectBrowserResultH\x00R\abrowserB\n" +
-	"\n" +
-	"\bresponse\"d\n" +
-	"\x1eOpenConnectAuthChallengeCancel\x12 \n" +
-	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12 \n" +
-	"\vchallengeID\x18\x02 \x01(\tR\vchallengeID\"R\n" +
+	"\acacheID\x18\a \x01(\tR\acacheID\"R\n" +
 	"\x13OpenVPNStatusUpdate\x12;\n" +
 	"\tendpoints\x18\x01 \x03(\v2\x1d.daemon.OpenVPNEndpointStatusR\tendpoints\"\xf6\x01\n" +
 	"\x15OpenVPNEndpointStatus\x12 \n" +
@@ -12092,31 +12541,104 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\vchallengeID\x18\x02 \x01(\tR\vchallengeID\x12\x1a\n" +
 	"\busername\x18\x03 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x04 \x01(\tR\bpassword\x12\x16\n" +
-	"\x06secret\x18\x05 \x01(\tR\x06secret\"\\\n" +
-	"\x16OpenVPNChallengeCancel\x12 \n" +
-	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12 \n" +
-	"\vchallengeID\x18\x02 \x01(\tR\vchallengeID\"N\n" +
-	"\x11IKEv2StatusUpdate\x129\n" +
-	"\tendpoints\x18\x01 \x03(\v2\x1b.daemon.IKEv2EndpointStatusR\tendpoints\"\xd8\x01\n" +
-	"\x13IKEv2EndpointStatus\x12 \n" +
-	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12\x14\n" +
-	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1c\n" +
-	"\tstateText\x18\x03 \x01(\tR\tstateText\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1c\n" +
-	"\tlastError\x18\x05 \x01(\tR\tlastError\x127\n" +
+	"\x06secret\x18\x05 \x01(\tR\x06secret\"J\n" +
+	"\x0fVPNStatusUpdate\x127\n" +
+	"\tendpoints\x18\x01 \x03(\v2\x19.daemon.VPNEndpointStatusR\tendpoints\"\xdc\x02\n" +
+	"\x11VPNEndpointStatus\x12 \n" +
+	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12\"\n" +
+	"\fendpointType\x18\x02 \x01(\tR\fendpointType\x12\"\n" +
+	"\fprotocolName\x18\x03 \x01(\tR\fprotocolName\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x1c\n" +
+	"\tstateText\x18\x05 \x01(\tR\tstateText\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12\x1c\n" +
+	"\tlastError\x18\a \x01(\tR\tlastError\x125\n" +
 	"\n" +
-	"tunnelInfo\x18\x06 \x01(\v2\x17.daemon.IKEv2TunnelInfoR\n" +
-	"tunnelInfo\"\x85\x02\n" +
-	"\x0fIKEv2TunnelInfo\x12\x16\n" +
+	"tunnelInfo\x18\b \x01(\v2\x15.daemon.VPNTunnelInfoR\n" +
+	"tunnelInfo\x12>\n" +
+	"\rauthChallenge\x18\t \x01(\v2\x18.daemon.VPNAuthChallengeR\rauthChallenge\"\xed\x02\n" +
+	"\rVPNTunnelInfo\x12\x16\n" +
 	"\x06server\x18\x01 \x01(\tR\x06server\x12\x1c\n" +
-	"\ttransport\x18\x02 \x01(\tR\ttransport\x12\"\n" +
-	"\flocalAddress\x18\x03 \x01(\tR\flocalAddress\x12$\n" +
-	"\rremoteAddress\x18\x04 \x01(\tR\rremoteAddress\x12\x12\n" +
-	"\x04ipv4\x18\x05 \x03(\tR\x04ipv4\x12\x12\n" +
-	"\x04ipv6\x18\x06 \x03(\tR\x04ipv6\x12\x10\n" +
-	"\x03dns\x18\a \x03(\tR\x03dns\x12\x10\n" +
-	"\x03mtu\x18\b \x01(\rR\x03mtu\x12&\n" +
-	"\x0econnectedSince\x18\t \x01(\x03R\x0econnectedSince\"~\n" +
+	"\ttransport\x18\x02 \x01(\tR\ttransport\x12\x18\n" +
+	"\anetwork\x18\x03 \x01(\tR\anetwork\x12\x16\n" +
+	"\x06flavor\x18\x04 \x01(\tR\x06flavor\x12\x16\n" +
+	"\x06cipher\x18\x05 \x01(\tR\x06cipher\x12\x1e\n" +
+	"\n" +
+	"authMethod\x18\x06 \x01(\tR\n" +
+	"authMethod\x12\"\n" +
+	"\flocalAddress\x18\a \x01(\tR\flocalAddress\x12$\n" +
+	"\rremoteAddress\x18\b \x01(\tR\rremoteAddress\x12\x12\n" +
+	"\x04ipv4\x18\t \x03(\tR\x04ipv4\x12\x12\n" +
+	"\x04ipv6\x18\n" +
+	" \x03(\tR\x04ipv6\x12\x10\n" +
+	"\x03dns\x18\v \x03(\tR\x03dns\x12\x10\n" +
+	"\x03mtu\x18\f \x01(\rR\x03mtu\x12&\n" +
+	"\x0econnectedSince\x18\r \x01(\x03R\x0econnectedSince\"\xad\x02\n" +
+	"\x10VPNAuthChallenge\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06banner\x18\x02 \x01(\tR\x06banner\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12)\n" +
+	"\x04form\x18\x05 \x01(\v2\x13.daemon.VPNAuthFormH\x00R\x04form\x125\n" +
+	"\abrowser\x18\x06 \x01(\v2\x19.daemon.VPNBrowserRequestH\x00R\abrowser\x12\x1a\n" +
+	"\aopenURL\x18\a \x01(\tH\x00R\aopenURL\x12\x1a\n" +
+	"\bdeadline\x18\b \x01(\x03R\bdeadline\x12\x1a\n" +
+	"\busername\x18\t \x01(\tR\busernameB\v\n" +
+	"\tchallenge\"?\n" +
+	"\vVPNAuthForm\x120\n" +
+	"\x06fields\x18\x01 \x03(\v2\x18.daemon.VPNAuthFormFieldR\x06fields\"\xc1\x01\n" +
+	"\x10VPNAuthFormField\x12$\n" +
+	"\rsubmissionKey\x18\x01 \x01(\tR\rsubmissionKey\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x14\n" +
+	"\x05value\x18\x05 \x01(\tR\x05value\x123\n" +
+	"\aoptions\x18\x06 \x03(\v2\x19.daemon.VPNAuthFormChoiceR\aoptions\"?\n" +
+	"\x11VPNAuthFormChoice\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\"\xf3\x01\n" +
+	"\x11VPNBrowserRequest\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1c\n" +
+	"\tstorageID\x18\x02 \x01(\tR\tstorageID\x128\n" +
+	"\bcallback\x18\x03 \x01(\v2\x1a.daemon.VPNBrowserCallbackH\x00R\bcallback\x125\n" +
+	"\acookies\x18\x04 \x01(\v2\x19.daemon.VPNBrowserCookiesH\x00R\acookies\x125\n" +
+	"\aheaders\x18\x05 \x01(\v2\x19.daemon.VPNBrowserHeadersH\x00R\aheadersB\x06\n" +
+	"\x04mode\"0\n" +
+	"\x12VPNBrowserCallback\x12\x1a\n" +
+	"\bprefixes\x18\x01 \x03(\tR\bprefixes\"e\n" +
+	"\x11VPNBrowserCookies\x12\x1a\n" +
+	"\bfinalURL\x18\x01 \x01(\tR\bfinalURL\x12\x14\n" +
+	"\x05names\x18\x02 \x03(\tR\x05names\x12\x1e\n" +
+	"\n" +
+	"earlyNames\x18\x03 \x03(\tR\n" +
+	"earlyNames\"S\n" +
+	"\x11VPNBrowserHeaders\x12\x1a\n" +
+	"\brequired\x18\x01 \x03(\tR\brequired\x12\"\n" +
+	"\falternatives\x18\x02 \x03(\tR\falternatives\"<\n" +
+	"\x10VPNBrowserCookie\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\">\n" +
+	"\x10VPNBrowserHeader\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06values\x18\x02 \x03(\tR\x06values\"\x91\x01\n" +
+	"\x13VPNAuthFormResponse\x12?\n" +
+	"\x06values\x18\x01 \x03(\v2'.daemon.VPNAuthFormResponse.ValuesEntryR\x06values\x1a9\n" +
+	"\vValuesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x96\x01\n" +
+	"\x10VPNBrowserResult\x12\x1a\n" +
+	"\bfinalURL\x18\x01 \x01(\tR\bfinalURL\x122\n" +
+	"\acookies\x18\x02 \x03(\v2\x18.daemon.VPNBrowserCookieR\acookies\x122\n" +
+	"\aheaders\x18\x03 \x03(\v2\x18.daemon.VPNBrowserHeaderR\aheaders\"\xd4\x01\n" +
+	"\x19VPNAuthResponseSubmission\x12 \n" +
+	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12 \n" +
+	"\vchallengeID\x18\x02 \x01(\tR\vchallengeID\x121\n" +
+	"\x04form\x18\x03 \x01(\v2\x1b.daemon.VPNAuthFormResponseH\x00R\x04form\x124\n" +
+	"\abrowser\x18\x04 \x01(\v2\x18.daemon.VPNBrowserResultH\x00R\abrowserB\n" +
+	"\n" +
+	"\bresponse\"\\\n" +
+	"\x16VPNAuthChallengeCancel\x12 \n" +
+	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12 \n" +
+	"\vchallengeID\x18\x02 \x01(\tR\vchallengeID\"~\n" +
 	"\x11NotificationEvent\x12*\n" +
 	"\x04send\x18\x01 \x01(\v2\x14.daemon.NotificationH\x00R\x04send\x124\n" +
 	"\x06cancel\x18\x02 \x01(\v2\x1a.daemon.NotificationCancelH\x00R\x06cancelB\a\n" +
@@ -12440,7 +12962,7 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\x18TAILSCALE_PEER_PATH_NONE\x10\x00\x12\x1e\n" +
 	"\x1aTAILSCALE_PEER_PATH_DIRECT\x10\x01\x12\"\n" +
 	"\x1eTAILSCALE_PEER_PATH_PEER_RELAY\x10\x02\x12\x1c\n" +
-	"\x18TAILSCALE_PEER_PATH_DERP\x10\x032\xc6)\n" +
+	"\x18TAILSCALE_PEER_PATH_DERP\x10\x032\xdc*\n" +
 	"\x0eStartedService\x127\n" +
 	"\n" +
 	"GetVersion\x12\x16.google.protobuf.Empty\x1a\x0f.daemon.Version\"\x00\x12K\n" +
@@ -12479,13 +13001,15 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\x17CancelTaildropReceiving\x12&.daemon.CancelTaildropReceivingRequest\x1a\x16.google.protobuf.Empty\"\x00\x12O\n" +
 	"\x11ProvideUSBDevices\x12\x1a.daemon.USBProviderMessage\x1a\x18.daemon.USBServerMessage\"\x00(\x010\x01\x12Y\n" +
 	"\x1aSubscribeUSBIPServerStatus\x12\x16.google.protobuf.Empty\x1a\x1f.daemon.USBIPServerStatusUpdate\"\x000\x01\x12Y\n" +
-	"\x1aSubscribeOpenConnectStatus\x12\x16.google.protobuf.Empty\x1a\x1f.daemon.OpenConnectStatusUpdate\"\x000\x01\x12d\n" +
-	"\x1dSubmitOpenConnectAuthResponse\x12).daemon.OpenConnectAuthResponseSubmission\x1a\x16.google.protobuf.Empty\"\x00\x12b\n" +
-	"\x1eCancelOpenConnectAuthChallenge\x12&.daemon.OpenConnectAuthChallengeCancel\x1a\x16.google.protobuf.Empty\"\x00\x12Q\n" +
+	"\x1aSubscribeOpenConnectStatus\x12\x16.google.protobuf.Empty\x1a\x1f.daemon.OpenConnectStatusUpdate\"\x000\x01\x12\\\n" +
+	"\x1dSubmitOpenConnectAuthResponse\x12!.daemon.VPNAuthResponseSubmission\x1a\x16.google.protobuf.Empty\"\x00\x12Z\n" +
+	"\x1eCancelOpenConnectAuthChallenge\x12\x1e.daemon.VPNAuthChallengeCancel\x1a\x16.google.protobuf.Empty\"\x00\x12Q\n" +
 	"\x16SubscribeOpenVPNStatus\x12\x16.google.protobuf.Empty\x1a\x1b.daemon.OpenVPNStatusUpdate\"\x000\x01\x12^\n" +
 	"\x1eSubmitOpenVPNChallengeResponse\x12\".daemon.OpenVPNChallengeSubmission\x1a\x16.google.protobuf.Empty\"\x00\x12R\n" +
-	"\x16CancelOpenVPNChallenge\x12\x1e.daemon.OpenVPNChallengeCancel\x1a\x16.google.protobuf.Empty\"\x00\x12M\n" +
-	"\x14SubscribeIKEv2Status\x12\x16.google.protobuf.Empty\x1a\x19.daemon.IKEv2StatusUpdate\"\x000\x01\x12O\n" +
+	"\x16CancelOpenVPNChallenge\x12\x1e.daemon.VPNAuthChallengeCancel\x1a\x16.google.protobuf.Empty\"\x00\x12I\n" +
+	"\x12SubscribeVPNStatus\x12\x16.google.protobuf.Empty\x1a\x17.daemon.VPNStatusUpdate\"\x000\x01\x12T\n" +
+	"\x15SubmitVPNAuthResponse\x12!.daemon.VPNAuthResponseSubmission\x1a\x16.google.protobuf.Empty\"\x00\x12R\n" +
+	"\x16CancelVPNAuthChallenge\x12\x1e.daemon.VPNAuthChallengeCancel\x1a\x16.google.protobuf.Empty\"\x00\x12O\n" +
 	"\x16SubscribeNotifications\x12\x16.google.protobuf.Empty\x1a\x19.daemon.NotificationEvent\"\x000\x01\x12T\n" +
 	"\x0fURLTestOutbound\x12\x1e.daemon.URLTestOutboundRequest\x1a\x1f.daemon.URLTestOutboundResponse\"\x00\x126\n" +
 	"\bGetRules\x12\x16.google.protobuf.Empty\x1a\x10.daemon.RuleList\"\x00\x125\n" +
@@ -12525,409 +13049,424 @@ func file_daemon_started_service_proto_rawDescGZIP() []byte {
 
 var (
 	file_daemon_started_service_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-	file_daemon_started_service_proto_msgTypes  = make([]protoimpl.MessageInfo, 154)
+	file_daemon_started_service_proto_msgTypes  = make([]protoimpl.MessageInfo, 158)
 	file_daemon_started_service_proto_goTypes   = []any{
-		LogLevel(0),                               // 0: daemon.LogLevel
-		ConnectionEventType(0),                    // 1: daemon.ConnectionEventType
-		USBDeviceState(0),                         // 2: daemon.USBDeviceState
-		USBBackend(0),                             // 3: daemon.USBBackend
-		ConnectionTestDepth(0),                    // 4: daemon.ConnectionTestDepth
-		ConnectionTestStageResult(0),              // 5: daemon.ConnectionTestStageResult
-		ConnectionTestFindingLevel(0),             // 6: daemon.ConnectionTestFindingLevel
-		TailscalePeerPath(0),                      // 7: daemon.TailscalePeerPath
-		ServiceStatus_Type(0),                     // 8: daemon.ServiceStatus.Type
-		(*Version)(nil),                           // 9: daemon.Version
-		(*ServiceStatus)(nil),                     // 10: daemon.ServiceStatus
-		(*SubscribeStatusRequest)(nil),            // 11: daemon.SubscribeStatusRequest
-		(*Log)(nil),                               // 12: daemon.Log
-		(*DefaultLogLevel)(nil),                   // 13: daemon.DefaultLogLevel
-		(*Status)(nil),                            // 14: daemon.Status
-		(*Groups)(nil),                            // 15: daemon.Groups
-		(*Group)(nil),                             // 16: daemon.Group
-		(*GroupItem)(nil),                         // 17: daemon.GroupItem
-		(*URLTestRequest)(nil),                    // 18: daemon.URLTestRequest
-		(*SelectOutboundRequest)(nil),             // 19: daemon.SelectOutboundRequest
-		(*SetGroupExpandRequest)(nil),             // 20: daemon.SetGroupExpandRequest
-		(*ClashMode)(nil),                         // 21: daemon.ClashMode
-		(*ClashModeStatus)(nil),                   // 22: daemon.ClashModeStatus
-		(*SubscribeConnectionsRequest)(nil),       // 23: daemon.SubscribeConnectionsRequest
-		(*ConnectionEvent)(nil),                   // 24: daemon.ConnectionEvent
-		(*ConnectionEvents)(nil),                  // 25: daemon.ConnectionEvents
-		(*Connection)(nil),                        // 26: daemon.Connection
-		(*ProcessInfo)(nil),                       // 27: daemon.ProcessInfo
-		(*CloseConnectionRequest)(nil),            // 28: daemon.CloseConnectionRequest
-		(*DeprecatedWarnings)(nil),                // 29: daemon.DeprecatedWarnings
-		(*DeprecatedWarning)(nil),                 // 30: daemon.DeprecatedWarning
-		(*StartedAt)(nil),                         // 31: daemon.StartedAt
-		(*OutboundList)(nil),                      // 32: daemon.OutboundList
-		(*NetworkQualityTestRequest)(nil),         // 33: daemon.NetworkQualityTestRequest
-		(*NetworkQualityTestProgress)(nil),        // 34: daemon.NetworkQualityTestProgress
-		(*STUNTestRequest)(nil),                   // 35: daemon.STUNTestRequest
-		(*STUNTestProgress)(nil),                  // 36: daemon.STUNTestProgress
-		(*TailscaleStatusUpdate)(nil),             // 37: daemon.TailscaleStatusUpdate
-		(*TailscaleEndpointStatus)(nil),           // 38: daemon.TailscaleEndpointStatus
-		(*TailscaleUserGroup)(nil),                // 39: daemon.TailscaleUserGroup
-		(*TailscalePeer)(nil),                     // 40: daemon.TailscalePeer
-		(*TailscalePingRequest)(nil),              // 41: daemon.TailscalePingRequest
-		(*TailscalePingResponse)(nil),             // 42: daemon.TailscalePingResponse
-		(*SetTailscaleExitNodeRequest)(nil),       // 43: daemon.SetTailscaleExitNodeRequest
-		(*TailscaleLogoutRequest)(nil),            // 44: daemon.TailscaleLogoutRequest
-		(*TailscaleReauthenticateRequest)(nil),    // 45: daemon.TailscaleReauthenticateRequest
-		(*TailscaleCertificateRequest)(nil),       // 46: daemon.TailscaleCertificateRequest
-		(*TailscaleCertificate)(nil),              // 47: daemon.TailscaleCertificate
-		(*TailscaleSSHClientMessage)(nil),         // 48: daemon.TailscaleSSHClientMessage
-		(*TailscaleSSHStart)(nil),                 // 49: daemon.TailscaleSSHStart
-		(*TailscaleSSHInput)(nil),                 // 50: daemon.TailscaleSSHInput
-		(*TailscaleSSHResize)(nil),                // 51: daemon.TailscaleSSHResize
-		(*TailscaleSSHServerMessage)(nil),         // 52: daemon.TailscaleSSHServerMessage
-		(*TailscaleSSHAuthBanner)(nil),            // 53: daemon.TailscaleSSHAuthBanner
-		(*TailscaleSSHReady)(nil),                 // 54: daemon.TailscaleSSHReady
-		(*TailscaleSSHOutput)(nil),                // 55: daemon.TailscaleSSHOutput
-		(*TailscaleSSHExit)(nil),                  // 56: daemon.TailscaleSSHExit
-		(*TailscaleSSHError)(nil),                 // 57: daemon.TailscaleSSHError
-		(*SubscribeTaildropInboxRequest)(nil),     // 58: daemon.SubscribeTaildropInboxRequest
-		(*MarkTaildropInboxReadRequest)(nil),      // 59: daemon.MarkTaildropInboxReadRequest
-		(*TaildropInbox)(nil),                     // 60: daemon.TaildropInbox
-		(*TaildropFile)(nil),                      // 61: daemon.TaildropFile
-		(*TaildropReceivingFile)(nil),             // 62: daemon.TaildropReceivingFile
-		(*TaildropSendClientMessage)(nil),         // 63: daemon.TaildropSendClientMessage
-		(*TaildropSendStart)(nil),                 // 64: daemon.TaildropSendStart
-		(*TaildropOutgoingFile)(nil),              // 65: daemon.TaildropOutgoingFile
-		(*TaildropFileChunk)(nil),                 // 66: daemon.TaildropFileChunk
-		(*TaildropFileDone)(nil),                  // 67: daemon.TaildropFileDone
-		(*TaildropSendServerMessage)(nil),         // 68: daemon.TaildropSendServerMessage
-		(*TaildropSendProgress)(nil),              // 69: daemon.TaildropSendProgress
-		(*DownloadTaildropFileRequest)(nil),       // 70: daemon.DownloadTaildropFileRequest
-		(*DownloadTaildropFileChunk)(nil),         // 71: daemon.DownloadTaildropFileChunk
-		(*DeleteTaildropFileRequest)(nil),         // 72: daemon.DeleteTaildropFileRequest
-		(*CancelTaildropReceivingRequest)(nil),    // 73: daemon.CancelTaildropReceivingRequest
-		(*USBProviderMessage)(nil),                // 74: daemon.USBProviderMessage
-		(*USBServerMessage)(nil),                  // 75: daemon.USBServerMessage
-		(*USBDeviceDescriptor)(nil),               // 76: daemon.USBDeviceDescriptor
-		(*USBDeviceAttach)(nil),                   // 77: daemon.USBDeviceAttach
-		(*USBInterface)(nil),                      // 78: daemon.USBInterface
-		(*USBDeviceDetach)(nil),                   // 79: daemon.USBDeviceDetach
-		(*USBDeviceReady)(nil),                    // 80: daemon.USBDeviceReady
-		(*USBURBRequest)(nil),                     // 81: daemon.USBURBRequest
-		(*USBURBResponse)(nil),                    // 82: daemon.USBURBResponse
-		(*USBIsoPacket)(nil),                      // 83: daemon.USBIsoPacket
-		(*USBEndpointAbort)(nil),                  // 84: daemon.USBEndpointAbort
-		(*USBError)(nil),                          // 85: daemon.USBError
-		(*USBIPServerStatusUpdate)(nil),           // 86: daemon.USBIPServerStatusUpdate
-		(*USBIPServerStatus)(nil),                 // 87: daemon.USBIPServerStatus
-		(*USBSharedDevice)(nil),                   // 88: daemon.USBSharedDevice
-		(*OpenConnectStatusUpdate)(nil),           // 89: daemon.OpenConnectStatusUpdate
-		(*OpenConnectEndpointStatus)(nil),         // 90: daemon.OpenConnectEndpointStatus
-		(*OpenConnectTunnelInfo)(nil),             // 91: daemon.OpenConnectTunnelInfo
-		(*OpenConnectAuthChallenge)(nil),          // 92: daemon.OpenConnectAuthChallenge
-		(*OpenConnectAuthForm)(nil),               // 93: daemon.OpenConnectAuthForm
-		(*OpenConnectAuthFormField)(nil),          // 94: daemon.OpenConnectAuthFormField
-		(*OpenConnectAuthFormChoice)(nil),         // 95: daemon.OpenConnectAuthFormChoice
-		(*OpenConnectBrowserRequest)(nil),         // 96: daemon.OpenConnectBrowserRequest
-		(*OpenConnectBrowserCookie)(nil),          // 97: daemon.OpenConnectBrowserCookie
-		(*OpenConnectBrowserHeader)(nil),          // 98: daemon.OpenConnectBrowserHeader
-		(*OpenConnectAuthFormResponse)(nil),       // 99: daemon.OpenConnectAuthFormResponse
-		(*OpenConnectBrowserResult)(nil),          // 100: daemon.OpenConnectBrowserResult
-		(*OpenConnectAuthResponseSubmission)(nil), // 101: daemon.OpenConnectAuthResponseSubmission
-		(*OpenConnectAuthChallengeCancel)(nil),    // 102: daemon.OpenConnectAuthChallengeCancel
-		(*OpenVPNStatusUpdate)(nil),               // 103: daemon.OpenVPNStatusUpdate
-		(*OpenVPNEndpointStatus)(nil),             // 104: daemon.OpenVPNEndpointStatus
-		(*OpenVPNTunnelInfo)(nil),                 // 105: daemon.OpenVPNTunnelInfo
-		(*OpenVPNChallenge)(nil),                  // 106: daemon.OpenVPNChallenge
-		(*OpenVPNChallengeSubmission)(nil),        // 107: daemon.OpenVPNChallengeSubmission
-		(*OpenVPNChallengeCancel)(nil),            // 108: daemon.OpenVPNChallengeCancel
-		(*IKEv2StatusUpdate)(nil),                 // 109: daemon.IKEv2StatusUpdate
-		(*IKEv2EndpointStatus)(nil),               // 110: daemon.IKEv2EndpointStatus
-		(*IKEv2TunnelInfo)(nil),                   // 111: daemon.IKEv2TunnelInfo
-		(*NotificationEvent)(nil),                 // 112: daemon.NotificationEvent
-		(*Notification)(nil),                      // 113: daemon.Notification
-		(*NotificationCancel)(nil),                // 114: daemon.NotificationCancel
-		(*URLTestOutboundRequest)(nil),            // 115: daemon.URLTestOutboundRequest
-		(*URLTestOutboundResponse)(nil),           // 116: daemon.URLTestOutboundResponse
-		(*HttpHeaderPair)(nil),                    // 117: daemon.HttpHeaderPair
-		(*GetURLViaOutboundRequest)(nil),          // 118: daemon.GetURLViaOutboundRequest
-		(*GetURLViaOutboundResponse)(nil),         // 119: daemon.GetURLViaOutboundResponse
-		(*GetURLRedirect)(nil),                    // 120: daemon.GetURLRedirect
-		(*ConnectionTestSource)(nil),              // 121: daemon.ConnectionTestSource
-		(*ConnectionTestRequest)(nil),             // 122: daemon.ConnectionTestRequest
-		(*ConnectionTestAttr)(nil),                // 123: daemon.ConnectionTestAttr
-		(*ConnectionTestStage)(nil),               // 124: daemon.ConnectionTestStage
-		(*ConnectionTestFinding)(nil),             // 125: daemon.ConnectionTestFinding
-		(*ConnectionTestResult)(nil),              // 126: daemon.ConnectionTestResult
-		(*ConnectionTestProgress)(nil),            // 127: daemon.ConnectionTestProgress
-		(*Rule)(nil),                              // 128: daemon.Rule
-		(*RuleList)(nil),                          // 129: daemon.RuleList
-		(*SubscribeDNSQueriesRequest)(nil),        // 130: daemon.SubscribeDNSQueriesRequest
-		(*DnsQueryEvent)(nil),                     // 131: daemon.DnsQueryEvent
-		(*DnsGroupAttempt)(nil),                   // 132: daemon.DnsGroupAttempt
-		(*DnsAnswer)(nil),                         // 133: daemon.DnsAnswer
-		(*GetPoolRequest)(nil),                    // 134: daemon.GetPoolRequest
-		(*GetGroupRequest)(nil),                   // 135: daemon.GetGroupRequest
-		(*PoolSlot)(nil),                          // 136: daemon.PoolSlot
-		(*PoolList)(nil),                          // 137: daemon.PoolList
-		(*DnsGroupMember)(nil),                    // 138: daemon.DnsGroupMember
-		(*DnsGroupState)(nil),                     // 139: daemon.DnsGroupState
-		(*DnsGroupList)(nil),                      // 140: daemon.DnsGroupList
-		(*RunningConfig)(nil),                     // 141: daemon.RunningConfig
-		(*GetOutboundConfigRequest)(nil),          // 142: daemon.GetOutboundConfigRequest
-		(*OutboundConfig)(nil),                    // 143: daemon.OutboundConfig
-		(*GetChainStatusRequest)(nil),             // 144: daemon.GetChainStatusRequest
-		(*ChainPosition)(nil),                     // 145: daemon.ChainPosition
-		(*ChainState)(nil),                        // 146: daemon.ChainState
-		(*SetChainPositionEnabledRequest)(nil),    // 147: daemon.SetChainPositionEnabledRequest
-		(*SetChainPositionEnabledResponse)(nil),   // 148: daemon.SetChainPositionEnabledResponse
-		(*SetEndpointEnabledRequest)(nil),         // 149: daemon.SetEndpointEnabledRequest
-		(*SetEndpointEnabledResponse)(nil),        // 150: daemon.SetEndpointEnabledResponse
-		(*TailscaleLoginRequest)(nil),             // 151: daemon.TailscaleLoginRequest
-		(*PeerStatus)(nil),                        // 152: daemon.PeerStatus
-		(*WireGuardStatusRequest)(nil),            // 153: daemon.WireGuardStatusRequest
-		(*WireGuardEndpointStatus)(nil),           // 154: daemon.WireGuardEndpointStatus
-		(*TailscaleStatusRequest)(nil),            // 155: daemon.TailscaleStatusRequest
-		(*SetImpairRequest)(nil),                  // 156: daemon.SetImpairRequest
-		(*ScheduleImpairRequest)(nil),             // 157: daemon.ScheduleImpairRequest
-		(*ImpairStatusRequest)(nil),               // 158: daemon.ImpairStatusRequest
-		(*ImpairStatus)(nil),                      // 159: daemon.ImpairStatus
-		(*ConnectionRefusal)(nil),                 // 160: daemon.ConnectionRefusal
-		(*Log_Message)(nil),                       // 161: daemon.Log.Message
-		nil,                                       // 162: daemon.OpenConnectAuthFormResponse.ValuesEntry
-		(*emptypb.Empty)(nil),                     // 163: google.protobuf.Empty
+		LogLevel(0),                             // 0: daemon.LogLevel
+		ConnectionEventType(0),                  // 1: daemon.ConnectionEventType
+		USBDeviceState(0),                       // 2: daemon.USBDeviceState
+		USBBackend(0),                           // 3: daemon.USBBackend
+		ConnectionTestDepth(0),                  // 4: daemon.ConnectionTestDepth
+		ConnectionTestStageResult(0),            // 5: daemon.ConnectionTestStageResult
+		ConnectionTestFindingLevel(0),           // 6: daemon.ConnectionTestFindingLevel
+		TailscalePeerPath(0),                    // 7: daemon.TailscalePeerPath
+		ServiceStatus_Type(0),                   // 8: daemon.ServiceStatus.Type
+		(*Version)(nil),                         // 9: daemon.Version
+		(*ServiceStatus)(nil),                   // 10: daemon.ServiceStatus
+		(*SubscribeStatusRequest)(nil),          // 11: daemon.SubscribeStatusRequest
+		(*Log)(nil),                             // 12: daemon.Log
+		(*DefaultLogLevel)(nil),                 // 13: daemon.DefaultLogLevel
+		(*Status)(nil),                          // 14: daemon.Status
+		(*Groups)(nil),                          // 15: daemon.Groups
+		(*Group)(nil),                           // 16: daemon.Group
+		(*GroupItem)(nil),                       // 17: daemon.GroupItem
+		(*URLTestRequest)(nil),                  // 18: daemon.URLTestRequest
+		(*SelectOutboundRequest)(nil),           // 19: daemon.SelectOutboundRequest
+		(*SetGroupExpandRequest)(nil),           // 20: daemon.SetGroupExpandRequest
+		(*ClashMode)(nil),                       // 21: daemon.ClashMode
+		(*ClashModeStatus)(nil),                 // 22: daemon.ClashModeStatus
+		(*SubscribeConnectionsRequest)(nil),     // 23: daemon.SubscribeConnectionsRequest
+		(*ConnectionEvent)(nil),                 // 24: daemon.ConnectionEvent
+		(*ConnectionEvents)(nil),                // 25: daemon.ConnectionEvents
+		(*Connection)(nil),                      // 26: daemon.Connection
+		(*ProcessInfo)(nil),                     // 27: daemon.ProcessInfo
+		(*CloseConnectionRequest)(nil),          // 28: daemon.CloseConnectionRequest
+		(*DeprecatedWarnings)(nil),              // 29: daemon.DeprecatedWarnings
+		(*DeprecatedWarning)(nil),               // 30: daemon.DeprecatedWarning
+		(*StartedAt)(nil),                       // 31: daemon.StartedAt
+		(*OutboundList)(nil),                    // 32: daemon.OutboundList
+		(*NetworkQualityTestRequest)(nil),       // 33: daemon.NetworkQualityTestRequest
+		(*NetworkQualityTestProgress)(nil),      // 34: daemon.NetworkQualityTestProgress
+		(*STUNTestRequest)(nil),                 // 35: daemon.STUNTestRequest
+		(*STUNTestProgress)(nil),                // 36: daemon.STUNTestProgress
+		(*TailscaleStatusUpdate)(nil),           // 37: daemon.TailscaleStatusUpdate
+		(*TailscaleEndpointStatus)(nil),         // 38: daemon.TailscaleEndpointStatus
+		(*TailscaleUserGroup)(nil),              // 39: daemon.TailscaleUserGroup
+		(*TailscalePeer)(nil),                   // 40: daemon.TailscalePeer
+		(*TailscalePingRequest)(nil),            // 41: daemon.TailscalePingRequest
+		(*TailscalePingResponse)(nil),           // 42: daemon.TailscalePingResponse
+		(*SetTailscaleExitNodeRequest)(nil),     // 43: daemon.SetTailscaleExitNodeRequest
+		(*TailscaleLogoutRequest)(nil),          // 44: daemon.TailscaleLogoutRequest
+		(*TailscaleReauthenticateRequest)(nil),  // 45: daemon.TailscaleReauthenticateRequest
+		(*TailscaleCertificateRequest)(nil),     // 46: daemon.TailscaleCertificateRequest
+		(*TailscaleCertificate)(nil),            // 47: daemon.TailscaleCertificate
+		(*TailscaleSSHClientMessage)(nil),       // 48: daemon.TailscaleSSHClientMessage
+		(*TailscaleSSHStart)(nil),               // 49: daemon.TailscaleSSHStart
+		(*TailscaleSSHInput)(nil),               // 50: daemon.TailscaleSSHInput
+		(*TailscaleSSHResize)(nil),              // 51: daemon.TailscaleSSHResize
+		(*TailscaleSSHServerMessage)(nil),       // 52: daemon.TailscaleSSHServerMessage
+		(*TailscaleSSHAuthBanner)(nil),          // 53: daemon.TailscaleSSHAuthBanner
+		(*TailscaleSSHReady)(nil),               // 54: daemon.TailscaleSSHReady
+		(*TailscaleSSHOutput)(nil),              // 55: daemon.TailscaleSSHOutput
+		(*TailscaleSSHExit)(nil),                // 56: daemon.TailscaleSSHExit
+		(*TailscaleSSHError)(nil),               // 57: daemon.TailscaleSSHError
+		(*SubscribeTaildropInboxRequest)(nil),   // 58: daemon.SubscribeTaildropInboxRequest
+		(*MarkTaildropInboxReadRequest)(nil),    // 59: daemon.MarkTaildropInboxReadRequest
+		(*TaildropInbox)(nil),                   // 60: daemon.TaildropInbox
+		(*TaildropFile)(nil),                    // 61: daemon.TaildropFile
+		(*TaildropReceivingFile)(nil),           // 62: daemon.TaildropReceivingFile
+		(*TaildropSendClientMessage)(nil),       // 63: daemon.TaildropSendClientMessage
+		(*TaildropSendStart)(nil),               // 64: daemon.TaildropSendStart
+		(*TaildropOutgoingFile)(nil),            // 65: daemon.TaildropOutgoingFile
+		(*TaildropFileChunk)(nil),               // 66: daemon.TaildropFileChunk
+		(*TaildropFileDone)(nil),                // 67: daemon.TaildropFileDone
+		(*TaildropSendServerMessage)(nil),       // 68: daemon.TaildropSendServerMessage
+		(*TaildropSendProgress)(nil),            // 69: daemon.TaildropSendProgress
+		(*DownloadTaildropFileRequest)(nil),     // 70: daemon.DownloadTaildropFileRequest
+		(*DownloadTaildropFileChunk)(nil),       // 71: daemon.DownloadTaildropFileChunk
+		(*DeleteTaildropFileRequest)(nil),       // 72: daemon.DeleteTaildropFileRequest
+		(*CancelTaildropReceivingRequest)(nil),  // 73: daemon.CancelTaildropReceivingRequest
+		(*USBProviderMessage)(nil),              // 74: daemon.USBProviderMessage
+		(*USBServerMessage)(nil),                // 75: daemon.USBServerMessage
+		(*USBDeviceDescriptor)(nil),             // 76: daemon.USBDeviceDescriptor
+		(*USBDeviceAttach)(nil),                 // 77: daemon.USBDeviceAttach
+		(*USBInterface)(nil),                    // 78: daemon.USBInterface
+		(*USBDeviceDetach)(nil),                 // 79: daemon.USBDeviceDetach
+		(*USBDeviceReady)(nil),                  // 80: daemon.USBDeviceReady
+		(*USBURBRequest)(nil),                   // 81: daemon.USBURBRequest
+		(*USBURBResponse)(nil),                  // 82: daemon.USBURBResponse
+		(*USBIsoPacket)(nil),                    // 83: daemon.USBIsoPacket
+		(*USBEndpointAbort)(nil),                // 84: daemon.USBEndpointAbort
+		(*USBError)(nil),                        // 85: daemon.USBError
+		(*USBIPServerStatusUpdate)(nil),         // 86: daemon.USBIPServerStatusUpdate
+		(*USBIPServerStatus)(nil),               // 87: daemon.USBIPServerStatus
+		(*USBSharedDevice)(nil),                 // 88: daemon.USBSharedDevice
+		(*OpenConnectStatusUpdate)(nil),         // 89: daemon.OpenConnectStatusUpdate
+		(*OpenConnectEndpointStatus)(nil),       // 90: daemon.OpenConnectEndpointStatus
+		(*OpenConnectTunnelInfo)(nil),           // 91: daemon.OpenConnectTunnelInfo
+		(*OpenConnectAuthChallenge)(nil),        // 92: daemon.OpenConnectAuthChallenge
+		(*OpenConnectBrowserRequest)(nil),       // 93: daemon.OpenConnectBrowserRequest
+		(*OpenVPNStatusUpdate)(nil),             // 94: daemon.OpenVPNStatusUpdate
+		(*OpenVPNEndpointStatus)(nil),           // 95: daemon.OpenVPNEndpointStatus
+		(*OpenVPNTunnelInfo)(nil),               // 96: daemon.OpenVPNTunnelInfo
+		(*OpenVPNChallenge)(nil),                // 97: daemon.OpenVPNChallenge
+		(*OpenVPNChallengeSubmission)(nil),      // 98: daemon.OpenVPNChallengeSubmission
+		(*VPNStatusUpdate)(nil),                 // 99: daemon.VPNStatusUpdate
+		(*VPNEndpointStatus)(nil),               // 100: daemon.VPNEndpointStatus
+		(*VPNTunnelInfo)(nil),                   // 101: daemon.VPNTunnelInfo
+		(*VPNAuthChallenge)(nil),                // 102: daemon.VPNAuthChallenge
+		(*VPNAuthForm)(nil),                     // 103: daemon.VPNAuthForm
+		(*VPNAuthFormField)(nil),                // 104: daemon.VPNAuthFormField
+		(*VPNAuthFormChoice)(nil),               // 105: daemon.VPNAuthFormChoice
+		(*VPNBrowserRequest)(nil),               // 106: daemon.VPNBrowserRequest
+		(*VPNBrowserCallback)(nil),              // 107: daemon.VPNBrowserCallback
+		(*VPNBrowserCookies)(nil),               // 108: daemon.VPNBrowserCookies
+		(*VPNBrowserHeaders)(nil),               // 109: daemon.VPNBrowserHeaders
+		(*VPNBrowserCookie)(nil),                // 110: daemon.VPNBrowserCookie
+		(*VPNBrowserHeader)(nil),                // 111: daemon.VPNBrowserHeader
+		(*VPNAuthFormResponse)(nil),             // 112: daemon.VPNAuthFormResponse
+		(*VPNBrowserResult)(nil),                // 113: daemon.VPNBrowserResult
+		(*VPNAuthResponseSubmission)(nil),       // 114: daemon.VPNAuthResponseSubmission
+		(*VPNAuthChallengeCancel)(nil),          // 115: daemon.VPNAuthChallengeCancel
+		(*NotificationEvent)(nil),               // 116: daemon.NotificationEvent
+		(*Notification)(nil),                    // 117: daemon.Notification
+		(*NotificationCancel)(nil),              // 118: daemon.NotificationCancel
+		(*URLTestOutboundRequest)(nil),          // 119: daemon.URLTestOutboundRequest
+		(*URLTestOutboundResponse)(nil),         // 120: daemon.URLTestOutboundResponse
+		(*HttpHeaderPair)(nil),                  // 121: daemon.HttpHeaderPair
+		(*GetURLViaOutboundRequest)(nil),        // 122: daemon.GetURLViaOutboundRequest
+		(*GetURLViaOutboundResponse)(nil),       // 123: daemon.GetURLViaOutboundResponse
+		(*GetURLRedirect)(nil),                  // 124: daemon.GetURLRedirect
+		(*ConnectionTestSource)(nil),            // 125: daemon.ConnectionTestSource
+		(*ConnectionTestRequest)(nil),           // 126: daemon.ConnectionTestRequest
+		(*ConnectionTestAttr)(nil),              // 127: daemon.ConnectionTestAttr
+		(*ConnectionTestStage)(nil),             // 128: daemon.ConnectionTestStage
+		(*ConnectionTestFinding)(nil),           // 129: daemon.ConnectionTestFinding
+		(*ConnectionTestResult)(nil),            // 130: daemon.ConnectionTestResult
+		(*ConnectionTestProgress)(nil),          // 131: daemon.ConnectionTestProgress
+		(*Rule)(nil),                            // 132: daemon.Rule
+		(*RuleList)(nil),                        // 133: daemon.RuleList
+		(*SubscribeDNSQueriesRequest)(nil),      // 134: daemon.SubscribeDNSQueriesRequest
+		(*DnsQueryEvent)(nil),                   // 135: daemon.DnsQueryEvent
+		(*DnsGroupAttempt)(nil),                 // 136: daemon.DnsGroupAttempt
+		(*DnsAnswer)(nil),                       // 137: daemon.DnsAnswer
+		(*GetPoolRequest)(nil),                  // 138: daemon.GetPoolRequest
+		(*GetGroupRequest)(nil),                 // 139: daemon.GetGroupRequest
+		(*PoolSlot)(nil),                        // 140: daemon.PoolSlot
+		(*PoolList)(nil),                        // 141: daemon.PoolList
+		(*DnsGroupMember)(nil),                  // 142: daemon.DnsGroupMember
+		(*DnsGroupState)(nil),                   // 143: daemon.DnsGroupState
+		(*DnsGroupList)(nil),                    // 144: daemon.DnsGroupList
+		(*RunningConfig)(nil),                   // 145: daemon.RunningConfig
+		(*GetOutboundConfigRequest)(nil),        // 146: daemon.GetOutboundConfigRequest
+		(*OutboundConfig)(nil),                  // 147: daemon.OutboundConfig
+		(*GetChainStatusRequest)(nil),           // 148: daemon.GetChainStatusRequest
+		(*ChainPosition)(nil),                   // 149: daemon.ChainPosition
+		(*ChainState)(nil),                      // 150: daemon.ChainState
+		(*SetChainPositionEnabledRequest)(nil),  // 151: daemon.SetChainPositionEnabledRequest
+		(*SetChainPositionEnabledResponse)(nil), // 152: daemon.SetChainPositionEnabledResponse
+		(*SetEndpointEnabledRequest)(nil),       // 153: daemon.SetEndpointEnabledRequest
+		(*SetEndpointEnabledResponse)(nil),      // 154: daemon.SetEndpointEnabledResponse
+		(*TailscaleLoginRequest)(nil),           // 155: daemon.TailscaleLoginRequest
+		(*PeerStatus)(nil),                      // 156: daemon.PeerStatus
+		(*WireGuardStatusRequest)(nil),          // 157: daemon.WireGuardStatusRequest
+		(*WireGuardEndpointStatus)(nil),         // 158: daemon.WireGuardEndpointStatus
+		(*TailscaleStatusRequest)(nil),          // 159: daemon.TailscaleStatusRequest
+		(*SetImpairRequest)(nil),                // 160: daemon.SetImpairRequest
+		(*ScheduleImpairRequest)(nil),           // 161: daemon.ScheduleImpairRequest
+		(*ImpairStatusRequest)(nil),             // 162: daemon.ImpairStatusRequest
+		(*ImpairStatus)(nil),                    // 163: daemon.ImpairStatus
+		(*ConnectionRefusal)(nil),               // 164: daemon.ConnectionRefusal
+		(*Log_Message)(nil),                     // 165: daemon.Log.Message
+		nil,                                     // 166: daemon.VPNAuthFormResponse.ValuesEntry
+		(*emptypb.Empty)(nil),                   // 167: google.protobuf.Empty
 	}
 )
 
 var file_daemon_started_service_proto_depIdxs = []int32{
 	8,   // 0: daemon.ServiceStatus.status:type_name -> daemon.ServiceStatus.Type
-	161, // 1: daemon.Log.messages:type_name -> daemon.Log.Message
-	0,   // 2: daemon.DefaultLogLevel.level:type_name -> daemon.LogLevel
-	16,  // 3: daemon.Groups.group:type_name -> daemon.Group
-	17,  // 4: daemon.Group.items:type_name -> daemon.GroupItem
-	1,   // 5: daemon.ConnectionEvent.type:type_name -> daemon.ConnectionEventType
-	26,  // 6: daemon.ConnectionEvent.connection:type_name -> daemon.Connection
-	24,  // 7: daemon.ConnectionEvents.events:type_name -> daemon.ConnectionEvent
-	27,  // 8: daemon.Connection.processInfo:type_name -> daemon.ProcessInfo
-	160, // 9: daemon.Connection.refused:type_name -> daemon.ConnectionRefusal
-	30,  // 10: daemon.DeprecatedWarnings.warnings:type_name -> daemon.DeprecatedWarning
-	17,  // 11: daemon.OutboundList.outbounds:type_name -> daemon.GroupItem
-	124, // 12: daemon.STUNTestProgress.stage:type_name -> daemon.ConnectionTestStage
-	38,  // 13: daemon.TailscaleStatusUpdate.endpoints:type_name -> daemon.TailscaleEndpointStatus
-	40,  // 14: daemon.TailscaleEndpointStatus.self:type_name -> daemon.TailscalePeer
-	39,  // 15: daemon.TailscaleEndpointStatus.userGroups:type_name -> daemon.TailscaleUserGroup
-	40,  // 16: daemon.TailscaleEndpointStatus.exitNode:type_name -> daemon.TailscalePeer
-	40,  // 17: daemon.TailscaleUserGroup.peers:type_name -> daemon.TailscalePeer
-	7,   // 18: daemon.TailscalePeer.path:type_name -> daemon.TailscalePeerPath
-	49,  // 19: daemon.TailscaleSSHClientMessage.start:type_name -> daemon.TailscaleSSHStart
-	50,  // 20: daemon.TailscaleSSHClientMessage.input:type_name -> daemon.TailscaleSSHInput
-	51,  // 21: daemon.TailscaleSSHClientMessage.resize:type_name -> daemon.TailscaleSSHResize
-	53,  // 22: daemon.TailscaleSSHServerMessage.authBanner:type_name -> daemon.TailscaleSSHAuthBanner
-	54,  // 23: daemon.TailscaleSSHServerMessage.ready:type_name -> daemon.TailscaleSSHReady
-	55,  // 24: daemon.TailscaleSSHServerMessage.output:type_name -> daemon.TailscaleSSHOutput
-	56,  // 25: daemon.TailscaleSSHServerMessage.exit:type_name -> daemon.TailscaleSSHExit
-	57,  // 26: daemon.TailscaleSSHServerMessage.error:type_name -> daemon.TailscaleSSHError
-	61,  // 27: daemon.TaildropInbox.files:type_name -> daemon.TaildropFile
-	62,  // 28: daemon.TaildropInbox.receiving:type_name -> daemon.TaildropReceivingFile
-	64,  // 29: daemon.TaildropSendClientMessage.start:type_name -> daemon.TaildropSendStart
-	66,  // 30: daemon.TaildropSendClientMessage.chunk:type_name -> daemon.TaildropFileChunk
-	67,  // 31: daemon.TaildropSendClientMessage.fileDone:type_name -> daemon.TaildropFileDone
-	65,  // 32: daemon.TaildropSendStart.files:type_name -> daemon.TaildropOutgoingFile
-	69,  // 33: daemon.TaildropSendServerMessage.progress:type_name -> daemon.TaildropSendProgress
-	77,  // 34: daemon.USBProviderMessage.attach:type_name -> daemon.USBDeviceAttach
-	79,  // 35: daemon.USBProviderMessage.detach:type_name -> daemon.USBDeviceDetach
-	82,  // 36: daemon.USBProviderMessage.urbResponse:type_name -> daemon.USBURBResponse
-	80,  // 37: daemon.USBServerMessage.ready:type_name -> daemon.USBDeviceReady
-	81,  // 38: daemon.USBServerMessage.urbRequest:type_name -> daemon.USBURBRequest
-	84,  // 39: daemon.USBServerMessage.abort:type_name -> daemon.USBEndpointAbort
-	85,  // 40: daemon.USBServerMessage.error:type_name -> daemon.USBError
-	78,  // 41: daemon.USBDeviceDescriptor.interfaces:type_name -> daemon.USBInterface
-	76,  // 42: daemon.USBDeviceAttach.descriptor:type_name -> daemon.USBDeviceDescriptor
-	83,  // 43: daemon.USBURBRequest.isoPackets:type_name -> daemon.USBIsoPacket
-	83,  // 44: daemon.USBURBResponse.isoPackets:type_name -> daemon.USBIsoPacket
-	87,  // 45: daemon.USBIPServerStatusUpdate.servers:type_name -> daemon.USBIPServerStatus
-	88,  // 46: daemon.USBIPServerStatus.devices:type_name -> daemon.USBSharedDevice
-	76,  // 47: daemon.USBSharedDevice.descriptor:type_name -> daemon.USBDeviceDescriptor
-	3,   // 48: daemon.USBSharedDevice.backend:type_name -> daemon.USBBackend
-	2,   // 49: daemon.USBSharedDevice.state:type_name -> daemon.USBDeviceState
-	90,  // 50: daemon.OpenConnectStatusUpdate.endpoints:type_name -> daemon.OpenConnectEndpointStatus
-	92,  // 51: daemon.OpenConnectEndpointStatus.authChallenge:type_name -> daemon.OpenConnectAuthChallenge
-	91,  // 52: daemon.OpenConnectEndpointStatus.tunnelInfo:type_name -> daemon.OpenConnectTunnelInfo
-	93,  // 53: daemon.OpenConnectAuthChallenge.form:type_name -> daemon.OpenConnectAuthForm
-	96,  // 54: daemon.OpenConnectAuthChallenge.browser:type_name -> daemon.OpenConnectBrowserRequest
-	94,  // 55: daemon.OpenConnectAuthForm.fields:type_name -> daemon.OpenConnectAuthFormField
-	95,  // 56: daemon.OpenConnectAuthFormField.options:type_name -> daemon.OpenConnectAuthFormChoice
-	162, // 57: daemon.OpenConnectAuthFormResponse.values:type_name -> daemon.OpenConnectAuthFormResponse.ValuesEntry
-	97,  // 58: daemon.OpenConnectBrowserResult.cookies:type_name -> daemon.OpenConnectBrowserCookie
-	98,  // 59: daemon.OpenConnectBrowserResult.headers:type_name -> daemon.OpenConnectBrowserHeader
-	99,  // 60: daemon.OpenConnectAuthResponseSubmission.form:type_name -> daemon.OpenConnectAuthFormResponse
-	100, // 61: daemon.OpenConnectAuthResponseSubmission.browser:type_name -> daemon.OpenConnectBrowserResult
-	104, // 62: daemon.OpenVPNStatusUpdate.endpoints:type_name -> daemon.OpenVPNEndpointStatus
-	106, // 63: daemon.OpenVPNEndpointStatus.challenge:type_name -> daemon.OpenVPNChallenge
-	105, // 64: daemon.OpenVPNEndpointStatus.tunnelInfo:type_name -> daemon.OpenVPNTunnelInfo
-	110, // 65: daemon.IKEv2StatusUpdate.endpoints:type_name -> daemon.IKEv2EndpointStatus
-	111, // 66: daemon.IKEv2EndpointStatus.tunnelInfo:type_name -> daemon.IKEv2TunnelInfo
-	113, // 67: daemon.NotificationEvent.send:type_name -> daemon.Notification
-	114, // 68: daemon.NotificationEvent.cancel:type_name -> daemon.NotificationCancel
-	117, // 69: daemon.GetURLViaOutboundRequest.headers:type_name -> daemon.HttpHeaderPair
-	117, // 70: daemon.GetURLViaOutboundResponse.responseHeaders:type_name -> daemon.HttpHeaderPair
-	120, // 71: daemon.GetURLViaOutboundResponse.redirects:type_name -> daemon.GetURLRedirect
-	117, // 72: daemon.GetURLRedirect.responseHeaders:type_name -> daemon.HttpHeaderPair
-	121, // 73: daemon.ConnectionTestRequest.source:type_name -> daemon.ConnectionTestSource
-	4,   // 74: daemon.ConnectionTestRequest.depth:type_name -> daemon.ConnectionTestDepth
-	117, // 75: daemon.ConnectionTestRequest.headers:type_name -> daemon.HttpHeaderPair
-	5,   // 76: daemon.ConnectionTestStage.result:type_name -> daemon.ConnectionTestStageResult
-	123, // 77: daemon.ConnectionTestStage.attrs:type_name -> daemon.ConnectionTestAttr
-	6,   // 78: daemon.ConnectionTestFinding.level:type_name -> daemon.ConnectionTestFindingLevel
-	123, // 79: daemon.ConnectionTestFinding.attrs:type_name -> daemon.ConnectionTestAttr
-	125, // 80: daemon.ConnectionTestResult.findings:type_name -> daemon.ConnectionTestFinding
-	117, // 81: daemon.ConnectionTestResult.responseHeaders:type_name -> daemon.HttpHeaderPair
-	124, // 82: daemon.ConnectionTestProgress.stage:type_name -> daemon.ConnectionTestStage
-	126, // 83: daemon.ConnectionTestProgress.result:type_name -> daemon.ConnectionTestResult
-	128, // 84: daemon.RuleList.rules:type_name -> daemon.Rule
-	27,  // 85: daemon.DnsQueryEvent.processInfo:type_name -> daemon.ProcessInfo
-	133, // 86: daemon.DnsQueryEvent.answers:type_name -> daemon.DnsAnswer
-	132, // 87: daemon.DnsQueryEvent.attempts:type_name -> daemon.DnsGroupAttempt
-	136, // 88: daemon.PoolList.slots:type_name -> daemon.PoolSlot
-	138, // 89: daemon.DnsGroupState.members:type_name -> daemon.DnsGroupMember
-	139, // 90: daemon.DnsGroupList.groups:type_name -> daemon.DnsGroupState
-	145, // 91: daemon.ChainState.positions:type_name -> daemon.ChainPosition
-	152, // 92: daemon.WireGuardEndpointStatus.peers:type_name -> daemon.PeerStatus
-	0,   // 93: daemon.Log.Message.level:type_name -> daemon.LogLevel
-	163, // 94: daemon.StartedService.GetVersion:input_type -> google.protobuf.Empty
-	163, // 95: daemon.StartedService.SubscribeServiceStatus:input_type -> google.protobuf.Empty
-	163, // 96: daemon.StartedService.SubscribeLog:input_type -> google.protobuf.Empty
-	163, // 97: daemon.StartedService.GetDefaultLogLevel:input_type -> google.protobuf.Empty
-	163, // 98: daemon.StartedService.ClearLogs:input_type -> google.protobuf.Empty
-	11,  // 99: daemon.StartedService.SubscribeStatus:input_type -> daemon.SubscribeStatusRequest
-	163, // 100: daemon.StartedService.SubscribeGroups:input_type -> google.protobuf.Empty
-	163, // 101: daemon.StartedService.GetClashModeStatus:input_type -> google.protobuf.Empty
-	163, // 102: daemon.StartedService.SubscribeClashMode:input_type -> google.protobuf.Empty
-	21,  // 103: daemon.StartedService.SetClashMode:input_type -> daemon.ClashMode
-	18,  // 104: daemon.StartedService.URLTest:input_type -> daemon.URLTestRequest
-	19,  // 105: daemon.StartedService.SelectOutbound:input_type -> daemon.SelectOutboundRequest
-	20,  // 106: daemon.StartedService.SetGroupExpand:input_type -> daemon.SetGroupExpandRequest
-	23,  // 107: daemon.StartedService.SubscribeConnections:input_type -> daemon.SubscribeConnectionsRequest
-	28,  // 108: daemon.StartedService.CloseConnection:input_type -> daemon.CloseConnectionRequest
-	163, // 109: daemon.StartedService.CloseAllConnections:input_type -> google.protobuf.Empty
-	163, // 110: daemon.StartedService.GetDeprecatedWarnings:input_type -> google.protobuf.Empty
-	163, // 111: daemon.StartedService.GetStartedAt:input_type -> google.protobuf.Empty
-	163, // 112: daemon.StartedService.SubscribeOutbounds:input_type -> google.protobuf.Empty
-	33,  // 113: daemon.StartedService.StartNetworkQualityTest:input_type -> daemon.NetworkQualityTestRequest
-	35,  // 114: daemon.StartedService.StartSTUNTest:input_type -> daemon.STUNTestRequest
-	163, // 115: daemon.StartedService.SubscribeTailscaleStatus:input_type -> google.protobuf.Empty
-	41,  // 116: daemon.StartedService.StartTailscalePing:input_type -> daemon.TailscalePingRequest
-	43,  // 117: daemon.StartedService.SetTailscaleExitNode:input_type -> daemon.SetTailscaleExitNodeRequest
-	44,  // 118: daemon.StartedService.TailscaleLogout:input_type -> daemon.TailscaleLogoutRequest
-	45,  // 119: daemon.StartedService.TailscaleReauthenticate:input_type -> daemon.TailscaleReauthenticateRequest
-	46,  // 120: daemon.StartedService.GetTailscaleCertificate:input_type -> daemon.TailscaleCertificateRequest
-	48,  // 121: daemon.StartedService.StartTailscaleSSHSession:input_type -> daemon.TailscaleSSHClientMessage
-	58,  // 122: daemon.StartedService.SubscribeTaildropInbox:input_type -> daemon.SubscribeTaildropInboxRequest
-	59,  // 123: daemon.StartedService.MarkTaildropInboxRead:input_type -> daemon.MarkTaildropInboxReadRequest
-	63,  // 124: daemon.StartedService.SendTaildropFiles:input_type -> daemon.TaildropSendClientMessage
-	70,  // 125: daemon.StartedService.DownloadTaildropFile:input_type -> daemon.DownloadTaildropFileRequest
-	72,  // 126: daemon.StartedService.DeleteTaildropFile:input_type -> daemon.DeleteTaildropFileRequest
-	73,  // 127: daemon.StartedService.CancelTaildropReceiving:input_type -> daemon.CancelTaildropReceivingRequest
-	74,  // 128: daemon.StartedService.ProvideUSBDevices:input_type -> daemon.USBProviderMessage
-	163, // 129: daemon.StartedService.SubscribeUSBIPServerStatus:input_type -> google.protobuf.Empty
-	163, // 130: daemon.StartedService.SubscribeOpenConnectStatus:input_type -> google.protobuf.Empty
-	101, // 131: daemon.StartedService.SubmitOpenConnectAuthResponse:input_type -> daemon.OpenConnectAuthResponseSubmission
-	102, // 132: daemon.StartedService.CancelOpenConnectAuthChallenge:input_type -> daemon.OpenConnectAuthChallengeCancel
-	163, // 133: daemon.StartedService.SubscribeOpenVPNStatus:input_type -> google.protobuf.Empty
-	107, // 134: daemon.StartedService.SubmitOpenVPNChallengeResponse:input_type -> daemon.OpenVPNChallengeSubmission
-	108, // 135: daemon.StartedService.CancelOpenVPNChallenge:input_type -> daemon.OpenVPNChallengeCancel
-	163, // 136: daemon.StartedService.SubscribeIKEv2Status:input_type -> google.protobuf.Empty
-	163, // 137: daemon.StartedService.SubscribeNotifications:input_type -> google.protobuf.Empty
-	115, // 138: daemon.StartedService.URLTestOutbound:input_type -> daemon.URLTestOutboundRequest
-	163, // 139: daemon.StartedService.GetRules:input_type -> google.protobuf.Empty
-	163, // 140: daemon.StartedService.GetGroups:input_type -> google.protobuf.Empty
-	135, // 141: daemon.StartedService.GetGroup:input_type -> daemon.GetGroupRequest
-	163, // 142: daemon.StartedService.GetOutbounds:input_type -> google.protobuf.Empty
-	130, // 143: daemon.StartedService.SubscribeDNSQueries:input_type -> daemon.SubscribeDNSQueriesRequest
-	134, // 144: daemon.StartedService.GetPool:input_type -> daemon.GetPoolRequest
-	163, // 145: daemon.StartedService.GetDNSGroups:input_type -> google.protobuf.Empty
-	163, // 146: daemon.StartedService.GetRunningConfig:input_type -> google.protobuf.Empty
-	118, // 147: daemon.StartedService.GetURLViaOutbound:input_type -> daemon.GetURLViaOutboundRequest
-	163, // 148: daemon.StartedService.GetEffectiveConfig:input_type -> google.protobuf.Empty
-	142, // 149: daemon.StartedService.GetOutboundConfig:input_type -> daemon.GetOutboundConfigRequest
-	144, // 150: daemon.StartedService.GetChainStatus:input_type -> daemon.GetChainStatusRequest
-	147, // 151: daemon.StartedService.SetChainPositionEnabled:input_type -> daemon.SetChainPositionEnabledRequest
-	149, // 152: daemon.StartedService.SetEndpointEnabled:input_type -> daemon.SetEndpointEnabledRequest
-	153, // 153: daemon.StartedService.GetWireGuardStatus:input_type -> daemon.WireGuardStatusRequest
-	155, // 154: daemon.StartedService.GetTailscaleStatus:input_type -> daemon.TailscaleStatusRequest
-	151, // 155: daemon.StartedService.TailscaleLogin:input_type -> daemon.TailscaleLoginRequest
-	122, // 156: daemon.StartedService.StartConnectionTest:input_type -> daemon.ConnectionTestRequest
-	156, // 157: daemon.StartedService.SetImpair:input_type -> daemon.SetImpairRequest
-	157, // 158: daemon.StartedService.ScheduleImpair:input_type -> daemon.ScheduleImpairRequest
-	158, // 159: daemon.StartedService.GetImpairStatus:input_type -> daemon.ImpairStatusRequest
-	163, // 160: daemon.StartedService.ClearDNSCache:input_type -> google.protobuf.Empty
-	9,   // 161: daemon.StartedService.GetVersion:output_type -> daemon.Version
-	10,  // 162: daemon.StartedService.SubscribeServiceStatus:output_type -> daemon.ServiceStatus
-	12,  // 163: daemon.StartedService.SubscribeLog:output_type -> daemon.Log
-	13,  // 164: daemon.StartedService.GetDefaultLogLevel:output_type -> daemon.DefaultLogLevel
-	163, // 165: daemon.StartedService.ClearLogs:output_type -> google.protobuf.Empty
-	14,  // 166: daemon.StartedService.SubscribeStatus:output_type -> daemon.Status
-	15,  // 167: daemon.StartedService.SubscribeGroups:output_type -> daemon.Groups
-	22,  // 168: daemon.StartedService.GetClashModeStatus:output_type -> daemon.ClashModeStatus
-	21,  // 169: daemon.StartedService.SubscribeClashMode:output_type -> daemon.ClashMode
-	163, // 170: daemon.StartedService.SetClashMode:output_type -> google.protobuf.Empty
-	163, // 171: daemon.StartedService.URLTest:output_type -> google.protobuf.Empty
-	163, // 172: daemon.StartedService.SelectOutbound:output_type -> google.protobuf.Empty
-	163, // 173: daemon.StartedService.SetGroupExpand:output_type -> google.protobuf.Empty
-	25,  // 174: daemon.StartedService.SubscribeConnections:output_type -> daemon.ConnectionEvents
-	163, // 175: daemon.StartedService.CloseConnection:output_type -> google.protobuf.Empty
-	163, // 176: daemon.StartedService.CloseAllConnections:output_type -> google.protobuf.Empty
-	29,  // 177: daemon.StartedService.GetDeprecatedWarnings:output_type -> daemon.DeprecatedWarnings
-	31,  // 178: daemon.StartedService.GetStartedAt:output_type -> daemon.StartedAt
-	32,  // 179: daemon.StartedService.SubscribeOutbounds:output_type -> daemon.OutboundList
-	34,  // 180: daemon.StartedService.StartNetworkQualityTest:output_type -> daemon.NetworkQualityTestProgress
-	36,  // 181: daemon.StartedService.StartSTUNTest:output_type -> daemon.STUNTestProgress
-	37,  // 182: daemon.StartedService.SubscribeTailscaleStatus:output_type -> daemon.TailscaleStatusUpdate
-	42,  // 183: daemon.StartedService.StartTailscalePing:output_type -> daemon.TailscalePingResponse
-	163, // 184: daemon.StartedService.SetTailscaleExitNode:output_type -> google.protobuf.Empty
-	163, // 185: daemon.StartedService.TailscaleLogout:output_type -> google.protobuf.Empty
-	163, // 186: daemon.StartedService.TailscaleReauthenticate:output_type -> google.protobuf.Empty
-	47,  // 187: daemon.StartedService.GetTailscaleCertificate:output_type -> daemon.TailscaleCertificate
-	52,  // 188: daemon.StartedService.StartTailscaleSSHSession:output_type -> daemon.TailscaleSSHServerMessage
-	60,  // 189: daemon.StartedService.SubscribeTaildropInbox:output_type -> daemon.TaildropInbox
-	163, // 190: daemon.StartedService.MarkTaildropInboxRead:output_type -> google.protobuf.Empty
-	68,  // 191: daemon.StartedService.SendTaildropFiles:output_type -> daemon.TaildropSendServerMessage
-	71,  // 192: daemon.StartedService.DownloadTaildropFile:output_type -> daemon.DownloadTaildropFileChunk
-	163, // 193: daemon.StartedService.DeleteTaildropFile:output_type -> google.protobuf.Empty
-	163, // 194: daemon.StartedService.CancelTaildropReceiving:output_type -> google.protobuf.Empty
-	75,  // 195: daemon.StartedService.ProvideUSBDevices:output_type -> daemon.USBServerMessage
-	86,  // 196: daemon.StartedService.SubscribeUSBIPServerStatus:output_type -> daemon.USBIPServerStatusUpdate
-	89,  // 197: daemon.StartedService.SubscribeOpenConnectStatus:output_type -> daemon.OpenConnectStatusUpdate
-	163, // 198: daemon.StartedService.SubmitOpenConnectAuthResponse:output_type -> google.protobuf.Empty
-	163, // 199: daemon.StartedService.CancelOpenConnectAuthChallenge:output_type -> google.protobuf.Empty
-	103, // 200: daemon.StartedService.SubscribeOpenVPNStatus:output_type -> daemon.OpenVPNStatusUpdate
-	163, // 201: daemon.StartedService.SubmitOpenVPNChallengeResponse:output_type -> google.protobuf.Empty
-	163, // 202: daemon.StartedService.CancelOpenVPNChallenge:output_type -> google.protobuf.Empty
-	109, // 203: daemon.StartedService.SubscribeIKEv2Status:output_type -> daemon.IKEv2StatusUpdate
-	112, // 204: daemon.StartedService.SubscribeNotifications:output_type -> daemon.NotificationEvent
-	116, // 205: daemon.StartedService.URLTestOutbound:output_type -> daemon.URLTestOutboundResponse
-	129, // 206: daemon.StartedService.GetRules:output_type -> daemon.RuleList
-	15,  // 207: daemon.StartedService.GetGroups:output_type -> daemon.Groups
-	16,  // 208: daemon.StartedService.GetGroup:output_type -> daemon.Group
-	32,  // 209: daemon.StartedService.GetOutbounds:output_type -> daemon.OutboundList
-	131, // 210: daemon.StartedService.SubscribeDNSQueries:output_type -> daemon.DnsQueryEvent
-	137, // 211: daemon.StartedService.GetPool:output_type -> daemon.PoolList
-	140, // 212: daemon.StartedService.GetDNSGroups:output_type -> daemon.DnsGroupList
-	141, // 213: daemon.StartedService.GetRunningConfig:output_type -> daemon.RunningConfig
-	119, // 214: daemon.StartedService.GetURLViaOutbound:output_type -> daemon.GetURLViaOutboundResponse
-	141, // 215: daemon.StartedService.GetEffectiveConfig:output_type -> daemon.RunningConfig
-	143, // 216: daemon.StartedService.GetOutboundConfig:output_type -> daemon.OutboundConfig
-	146, // 217: daemon.StartedService.GetChainStatus:output_type -> daemon.ChainState
-	148, // 218: daemon.StartedService.SetChainPositionEnabled:output_type -> daemon.SetChainPositionEnabledResponse
-	150, // 219: daemon.StartedService.SetEndpointEnabled:output_type -> daemon.SetEndpointEnabledResponse
-	154, // 220: daemon.StartedService.GetWireGuardStatus:output_type -> daemon.WireGuardEndpointStatus
-	38,  // 221: daemon.StartedService.GetTailscaleStatus:output_type -> daemon.TailscaleEndpointStatus
-	163, // 222: daemon.StartedService.TailscaleLogin:output_type -> google.protobuf.Empty
-	127, // 223: daemon.StartedService.StartConnectionTest:output_type -> daemon.ConnectionTestProgress
-	159, // 224: daemon.StartedService.SetImpair:output_type -> daemon.ImpairStatus
-	159, // 225: daemon.StartedService.ScheduleImpair:output_type -> daemon.ImpairStatus
-	159, // 226: daemon.StartedService.GetImpairStatus:output_type -> daemon.ImpairStatus
-	163, // 227: daemon.StartedService.ClearDNSCache:output_type -> google.protobuf.Empty
-	161, // [161:228] is the sub-list for method output_type
-	94,  // [94:161] is the sub-list for method input_type
-	94,  // [94:94] is the sub-list for extension type_name
-	94,  // [94:94] is the sub-list for extension extendee
-	0,   // [0:94] is the sub-list for field type_name
+	165, // 1: daemon.Log.messages:type_name -> daemon.Log.Message
+	0,   // 2: daemon.Log.defaultLevel:type_name -> daemon.LogLevel
+	0,   // 3: daemon.DefaultLogLevel.level:type_name -> daemon.LogLevel
+	16,  // 4: daemon.Groups.group:type_name -> daemon.Group
+	17,  // 5: daemon.Group.items:type_name -> daemon.GroupItem
+	1,   // 6: daemon.ConnectionEvent.type:type_name -> daemon.ConnectionEventType
+	26,  // 7: daemon.ConnectionEvent.connection:type_name -> daemon.Connection
+	24,  // 8: daemon.ConnectionEvents.events:type_name -> daemon.ConnectionEvent
+	27,  // 9: daemon.Connection.processInfo:type_name -> daemon.ProcessInfo
+	164, // 10: daemon.Connection.refused:type_name -> daemon.ConnectionRefusal
+	30,  // 11: daemon.DeprecatedWarnings.warnings:type_name -> daemon.DeprecatedWarning
+	17,  // 12: daemon.OutboundList.outbounds:type_name -> daemon.GroupItem
+	128, // 13: daemon.STUNTestProgress.stage:type_name -> daemon.ConnectionTestStage
+	38,  // 14: daemon.TailscaleStatusUpdate.endpoints:type_name -> daemon.TailscaleEndpointStatus
+	40,  // 15: daemon.TailscaleEndpointStatus.self:type_name -> daemon.TailscalePeer
+	39,  // 16: daemon.TailscaleEndpointStatus.userGroups:type_name -> daemon.TailscaleUserGroup
+	40,  // 17: daemon.TailscaleEndpointStatus.exitNode:type_name -> daemon.TailscalePeer
+	40,  // 18: daemon.TailscaleUserGroup.peers:type_name -> daemon.TailscalePeer
+	7,   // 19: daemon.TailscalePeer.path:type_name -> daemon.TailscalePeerPath
+	49,  // 20: daemon.TailscaleSSHClientMessage.start:type_name -> daemon.TailscaleSSHStart
+	50,  // 21: daemon.TailscaleSSHClientMessage.input:type_name -> daemon.TailscaleSSHInput
+	51,  // 22: daemon.TailscaleSSHClientMessage.resize:type_name -> daemon.TailscaleSSHResize
+	53,  // 23: daemon.TailscaleSSHServerMessage.authBanner:type_name -> daemon.TailscaleSSHAuthBanner
+	54,  // 24: daemon.TailscaleSSHServerMessage.ready:type_name -> daemon.TailscaleSSHReady
+	55,  // 25: daemon.TailscaleSSHServerMessage.output:type_name -> daemon.TailscaleSSHOutput
+	56,  // 26: daemon.TailscaleSSHServerMessage.exit:type_name -> daemon.TailscaleSSHExit
+	57,  // 27: daemon.TailscaleSSHServerMessage.error:type_name -> daemon.TailscaleSSHError
+	61,  // 28: daemon.TaildropInbox.files:type_name -> daemon.TaildropFile
+	62,  // 29: daemon.TaildropInbox.receiving:type_name -> daemon.TaildropReceivingFile
+	64,  // 30: daemon.TaildropSendClientMessage.start:type_name -> daemon.TaildropSendStart
+	66,  // 31: daemon.TaildropSendClientMessage.chunk:type_name -> daemon.TaildropFileChunk
+	67,  // 32: daemon.TaildropSendClientMessage.fileDone:type_name -> daemon.TaildropFileDone
+	65,  // 33: daemon.TaildropSendStart.files:type_name -> daemon.TaildropOutgoingFile
+	69,  // 34: daemon.TaildropSendServerMessage.progress:type_name -> daemon.TaildropSendProgress
+	77,  // 35: daemon.USBProviderMessage.attach:type_name -> daemon.USBDeviceAttach
+	79,  // 36: daemon.USBProviderMessage.detach:type_name -> daemon.USBDeviceDetach
+	82,  // 37: daemon.USBProviderMessage.urbResponse:type_name -> daemon.USBURBResponse
+	80,  // 38: daemon.USBServerMessage.ready:type_name -> daemon.USBDeviceReady
+	81,  // 39: daemon.USBServerMessage.urbRequest:type_name -> daemon.USBURBRequest
+	84,  // 40: daemon.USBServerMessage.abort:type_name -> daemon.USBEndpointAbort
+	85,  // 41: daemon.USBServerMessage.error:type_name -> daemon.USBError
+	78,  // 42: daemon.USBDeviceDescriptor.interfaces:type_name -> daemon.USBInterface
+	76,  // 43: daemon.USBDeviceAttach.descriptor:type_name -> daemon.USBDeviceDescriptor
+	83,  // 44: daemon.USBURBRequest.isoPackets:type_name -> daemon.USBIsoPacket
+	83,  // 45: daemon.USBURBResponse.isoPackets:type_name -> daemon.USBIsoPacket
+	87,  // 46: daemon.USBIPServerStatusUpdate.servers:type_name -> daemon.USBIPServerStatus
+	88,  // 47: daemon.USBIPServerStatus.devices:type_name -> daemon.USBSharedDevice
+	76,  // 48: daemon.USBSharedDevice.descriptor:type_name -> daemon.USBDeviceDescriptor
+	3,   // 49: daemon.USBSharedDevice.backend:type_name -> daemon.USBBackend
+	2,   // 50: daemon.USBSharedDevice.state:type_name -> daemon.USBDeviceState
+	90,  // 51: daemon.OpenConnectStatusUpdate.endpoints:type_name -> daemon.OpenConnectEndpointStatus
+	92,  // 52: daemon.OpenConnectEndpointStatus.authChallenge:type_name -> daemon.OpenConnectAuthChallenge
+	91,  // 53: daemon.OpenConnectEndpointStatus.tunnelInfo:type_name -> daemon.OpenConnectTunnelInfo
+	103, // 54: daemon.OpenConnectAuthChallenge.form:type_name -> daemon.VPNAuthForm
+	93,  // 55: daemon.OpenConnectAuthChallenge.browser:type_name -> daemon.OpenConnectBrowserRequest
+	95,  // 56: daemon.OpenVPNStatusUpdate.endpoints:type_name -> daemon.OpenVPNEndpointStatus
+	97,  // 57: daemon.OpenVPNEndpointStatus.challenge:type_name -> daemon.OpenVPNChallenge
+	96,  // 58: daemon.OpenVPNEndpointStatus.tunnelInfo:type_name -> daemon.OpenVPNTunnelInfo
+	100, // 59: daemon.VPNStatusUpdate.endpoints:type_name -> daemon.VPNEndpointStatus
+	101, // 60: daemon.VPNEndpointStatus.tunnelInfo:type_name -> daemon.VPNTunnelInfo
+	102, // 61: daemon.VPNEndpointStatus.authChallenge:type_name -> daemon.VPNAuthChallenge
+	103, // 62: daemon.VPNAuthChallenge.form:type_name -> daemon.VPNAuthForm
+	106, // 63: daemon.VPNAuthChallenge.browser:type_name -> daemon.VPNBrowserRequest
+	104, // 64: daemon.VPNAuthForm.fields:type_name -> daemon.VPNAuthFormField
+	105, // 65: daemon.VPNAuthFormField.options:type_name -> daemon.VPNAuthFormChoice
+	107, // 66: daemon.VPNBrowserRequest.callback:type_name -> daemon.VPNBrowserCallback
+	108, // 67: daemon.VPNBrowserRequest.cookies:type_name -> daemon.VPNBrowserCookies
+	109, // 68: daemon.VPNBrowserRequest.headers:type_name -> daemon.VPNBrowserHeaders
+	166, // 69: daemon.VPNAuthFormResponse.values:type_name -> daemon.VPNAuthFormResponse.ValuesEntry
+	110, // 70: daemon.VPNBrowserResult.cookies:type_name -> daemon.VPNBrowserCookie
+	111, // 71: daemon.VPNBrowserResult.headers:type_name -> daemon.VPNBrowserHeader
+	112, // 72: daemon.VPNAuthResponseSubmission.form:type_name -> daemon.VPNAuthFormResponse
+	113, // 73: daemon.VPNAuthResponseSubmission.browser:type_name -> daemon.VPNBrowserResult
+	117, // 74: daemon.NotificationEvent.send:type_name -> daemon.Notification
+	118, // 75: daemon.NotificationEvent.cancel:type_name -> daemon.NotificationCancel
+	121, // 76: daemon.GetURLViaOutboundRequest.headers:type_name -> daemon.HttpHeaderPair
+	121, // 77: daemon.GetURLViaOutboundResponse.responseHeaders:type_name -> daemon.HttpHeaderPair
+	124, // 78: daemon.GetURLViaOutboundResponse.redirects:type_name -> daemon.GetURLRedirect
+	121, // 79: daemon.GetURLRedirect.responseHeaders:type_name -> daemon.HttpHeaderPair
+	125, // 80: daemon.ConnectionTestRequest.source:type_name -> daemon.ConnectionTestSource
+	4,   // 81: daemon.ConnectionTestRequest.depth:type_name -> daemon.ConnectionTestDepth
+	121, // 82: daemon.ConnectionTestRequest.headers:type_name -> daemon.HttpHeaderPair
+	5,   // 83: daemon.ConnectionTestStage.result:type_name -> daemon.ConnectionTestStageResult
+	127, // 84: daemon.ConnectionTestStage.attrs:type_name -> daemon.ConnectionTestAttr
+	6,   // 85: daemon.ConnectionTestFinding.level:type_name -> daemon.ConnectionTestFindingLevel
+	127, // 86: daemon.ConnectionTestFinding.attrs:type_name -> daemon.ConnectionTestAttr
+	129, // 87: daemon.ConnectionTestResult.findings:type_name -> daemon.ConnectionTestFinding
+	121, // 88: daemon.ConnectionTestResult.responseHeaders:type_name -> daemon.HttpHeaderPair
+	128, // 89: daemon.ConnectionTestProgress.stage:type_name -> daemon.ConnectionTestStage
+	130, // 90: daemon.ConnectionTestProgress.result:type_name -> daemon.ConnectionTestResult
+	132, // 91: daemon.RuleList.rules:type_name -> daemon.Rule
+	27,  // 92: daemon.DnsQueryEvent.processInfo:type_name -> daemon.ProcessInfo
+	137, // 93: daemon.DnsQueryEvent.answers:type_name -> daemon.DnsAnswer
+	136, // 94: daemon.DnsQueryEvent.attempts:type_name -> daemon.DnsGroupAttempt
+	140, // 95: daemon.PoolList.slots:type_name -> daemon.PoolSlot
+	142, // 96: daemon.DnsGroupState.members:type_name -> daemon.DnsGroupMember
+	143, // 97: daemon.DnsGroupList.groups:type_name -> daemon.DnsGroupState
+	149, // 98: daemon.ChainState.positions:type_name -> daemon.ChainPosition
+	156, // 99: daemon.WireGuardEndpointStatus.peers:type_name -> daemon.PeerStatus
+	0,   // 100: daemon.Log.Message.level:type_name -> daemon.LogLevel
+	167, // 101: daemon.StartedService.GetVersion:input_type -> google.protobuf.Empty
+	167, // 102: daemon.StartedService.SubscribeServiceStatus:input_type -> google.protobuf.Empty
+	167, // 103: daemon.StartedService.SubscribeLog:input_type -> google.protobuf.Empty
+	167, // 104: daemon.StartedService.GetDefaultLogLevel:input_type -> google.protobuf.Empty
+	167, // 105: daemon.StartedService.ClearLogs:input_type -> google.protobuf.Empty
+	11,  // 106: daemon.StartedService.SubscribeStatus:input_type -> daemon.SubscribeStatusRequest
+	167, // 107: daemon.StartedService.SubscribeGroups:input_type -> google.protobuf.Empty
+	167, // 108: daemon.StartedService.GetClashModeStatus:input_type -> google.protobuf.Empty
+	167, // 109: daemon.StartedService.SubscribeClashMode:input_type -> google.protobuf.Empty
+	21,  // 110: daemon.StartedService.SetClashMode:input_type -> daemon.ClashMode
+	18,  // 111: daemon.StartedService.URLTest:input_type -> daemon.URLTestRequest
+	19,  // 112: daemon.StartedService.SelectOutbound:input_type -> daemon.SelectOutboundRequest
+	20,  // 113: daemon.StartedService.SetGroupExpand:input_type -> daemon.SetGroupExpandRequest
+	23,  // 114: daemon.StartedService.SubscribeConnections:input_type -> daemon.SubscribeConnectionsRequest
+	28,  // 115: daemon.StartedService.CloseConnection:input_type -> daemon.CloseConnectionRequest
+	167, // 116: daemon.StartedService.CloseAllConnections:input_type -> google.protobuf.Empty
+	167, // 117: daemon.StartedService.GetDeprecatedWarnings:input_type -> google.protobuf.Empty
+	167, // 118: daemon.StartedService.GetStartedAt:input_type -> google.protobuf.Empty
+	167, // 119: daemon.StartedService.SubscribeOutbounds:input_type -> google.protobuf.Empty
+	33,  // 120: daemon.StartedService.StartNetworkQualityTest:input_type -> daemon.NetworkQualityTestRequest
+	35,  // 121: daemon.StartedService.StartSTUNTest:input_type -> daemon.STUNTestRequest
+	167, // 122: daemon.StartedService.SubscribeTailscaleStatus:input_type -> google.protobuf.Empty
+	41,  // 123: daemon.StartedService.StartTailscalePing:input_type -> daemon.TailscalePingRequest
+	43,  // 124: daemon.StartedService.SetTailscaleExitNode:input_type -> daemon.SetTailscaleExitNodeRequest
+	44,  // 125: daemon.StartedService.TailscaleLogout:input_type -> daemon.TailscaleLogoutRequest
+	45,  // 126: daemon.StartedService.TailscaleReauthenticate:input_type -> daemon.TailscaleReauthenticateRequest
+	46,  // 127: daemon.StartedService.GetTailscaleCertificate:input_type -> daemon.TailscaleCertificateRequest
+	48,  // 128: daemon.StartedService.StartTailscaleSSHSession:input_type -> daemon.TailscaleSSHClientMessage
+	58,  // 129: daemon.StartedService.SubscribeTaildropInbox:input_type -> daemon.SubscribeTaildropInboxRequest
+	59,  // 130: daemon.StartedService.MarkTaildropInboxRead:input_type -> daemon.MarkTaildropInboxReadRequest
+	63,  // 131: daemon.StartedService.SendTaildropFiles:input_type -> daemon.TaildropSendClientMessage
+	70,  // 132: daemon.StartedService.DownloadTaildropFile:input_type -> daemon.DownloadTaildropFileRequest
+	72,  // 133: daemon.StartedService.DeleteTaildropFile:input_type -> daemon.DeleteTaildropFileRequest
+	73,  // 134: daemon.StartedService.CancelTaildropReceiving:input_type -> daemon.CancelTaildropReceivingRequest
+	74,  // 135: daemon.StartedService.ProvideUSBDevices:input_type -> daemon.USBProviderMessage
+	167, // 136: daemon.StartedService.SubscribeUSBIPServerStatus:input_type -> google.protobuf.Empty
+	167, // 137: daemon.StartedService.SubscribeOpenConnectStatus:input_type -> google.protobuf.Empty
+	114, // 138: daemon.StartedService.SubmitOpenConnectAuthResponse:input_type -> daemon.VPNAuthResponseSubmission
+	115, // 139: daemon.StartedService.CancelOpenConnectAuthChallenge:input_type -> daemon.VPNAuthChallengeCancel
+	167, // 140: daemon.StartedService.SubscribeOpenVPNStatus:input_type -> google.protobuf.Empty
+	98,  // 141: daemon.StartedService.SubmitOpenVPNChallengeResponse:input_type -> daemon.OpenVPNChallengeSubmission
+	115, // 142: daemon.StartedService.CancelOpenVPNChallenge:input_type -> daemon.VPNAuthChallengeCancel
+	167, // 143: daemon.StartedService.SubscribeVPNStatus:input_type -> google.protobuf.Empty
+	114, // 144: daemon.StartedService.SubmitVPNAuthResponse:input_type -> daemon.VPNAuthResponseSubmission
+	115, // 145: daemon.StartedService.CancelVPNAuthChallenge:input_type -> daemon.VPNAuthChallengeCancel
+	167, // 146: daemon.StartedService.SubscribeNotifications:input_type -> google.protobuf.Empty
+	119, // 147: daemon.StartedService.URLTestOutbound:input_type -> daemon.URLTestOutboundRequest
+	167, // 148: daemon.StartedService.GetRules:input_type -> google.protobuf.Empty
+	167, // 149: daemon.StartedService.GetGroups:input_type -> google.protobuf.Empty
+	139, // 150: daemon.StartedService.GetGroup:input_type -> daemon.GetGroupRequest
+	167, // 151: daemon.StartedService.GetOutbounds:input_type -> google.protobuf.Empty
+	134, // 152: daemon.StartedService.SubscribeDNSQueries:input_type -> daemon.SubscribeDNSQueriesRequest
+	138, // 153: daemon.StartedService.GetPool:input_type -> daemon.GetPoolRequest
+	167, // 154: daemon.StartedService.GetDNSGroups:input_type -> google.protobuf.Empty
+	167, // 155: daemon.StartedService.GetRunningConfig:input_type -> google.protobuf.Empty
+	122, // 156: daemon.StartedService.GetURLViaOutbound:input_type -> daemon.GetURLViaOutboundRequest
+	167, // 157: daemon.StartedService.GetEffectiveConfig:input_type -> google.protobuf.Empty
+	146, // 158: daemon.StartedService.GetOutboundConfig:input_type -> daemon.GetOutboundConfigRequest
+	148, // 159: daemon.StartedService.GetChainStatus:input_type -> daemon.GetChainStatusRequest
+	151, // 160: daemon.StartedService.SetChainPositionEnabled:input_type -> daemon.SetChainPositionEnabledRequest
+	153, // 161: daemon.StartedService.SetEndpointEnabled:input_type -> daemon.SetEndpointEnabledRequest
+	157, // 162: daemon.StartedService.GetWireGuardStatus:input_type -> daemon.WireGuardStatusRequest
+	159, // 163: daemon.StartedService.GetTailscaleStatus:input_type -> daemon.TailscaleStatusRequest
+	155, // 164: daemon.StartedService.TailscaleLogin:input_type -> daemon.TailscaleLoginRequest
+	126, // 165: daemon.StartedService.StartConnectionTest:input_type -> daemon.ConnectionTestRequest
+	160, // 166: daemon.StartedService.SetImpair:input_type -> daemon.SetImpairRequest
+	161, // 167: daemon.StartedService.ScheduleImpair:input_type -> daemon.ScheduleImpairRequest
+	162, // 168: daemon.StartedService.GetImpairStatus:input_type -> daemon.ImpairStatusRequest
+	167, // 169: daemon.StartedService.ClearDNSCache:input_type -> google.protobuf.Empty
+	9,   // 170: daemon.StartedService.GetVersion:output_type -> daemon.Version
+	10,  // 171: daemon.StartedService.SubscribeServiceStatus:output_type -> daemon.ServiceStatus
+	12,  // 172: daemon.StartedService.SubscribeLog:output_type -> daemon.Log
+	13,  // 173: daemon.StartedService.GetDefaultLogLevel:output_type -> daemon.DefaultLogLevel
+	167, // 174: daemon.StartedService.ClearLogs:output_type -> google.protobuf.Empty
+	14,  // 175: daemon.StartedService.SubscribeStatus:output_type -> daemon.Status
+	15,  // 176: daemon.StartedService.SubscribeGroups:output_type -> daemon.Groups
+	22,  // 177: daemon.StartedService.GetClashModeStatus:output_type -> daemon.ClashModeStatus
+	21,  // 178: daemon.StartedService.SubscribeClashMode:output_type -> daemon.ClashMode
+	167, // 179: daemon.StartedService.SetClashMode:output_type -> google.protobuf.Empty
+	167, // 180: daemon.StartedService.URLTest:output_type -> google.protobuf.Empty
+	167, // 181: daemon.StartedService.SelectOutbound:output_type -> google.protobuf.Empty
+	167, // 182: daemon.StartedService.SetGroupExpand:output_type -> google.protobuf.Empty
+	25,  // 183: daemon.StartedService.SubscribeConnections:output_type -> daemon.ConnectionEvents
+	167, // 184: daemon.StartedService.CloseConnection:output_type -> google.protobuf.Empty
+	167, // 185: daemon.StartedService.CloseAllConnections:output_type -> google.protobuf.Empty
+	29,  // 186: daemon.StartedService.GetDeprecatedWarnings:output_type -> daemon.DeprecatedWarnings
+	31,  // 187: daemon.StartedService.GetStartedAt:output_type -> daemon.StartedAt
+	32,  // 188: daemon.StartedService.SubscribeOutbounds:output_type -> daemon.OutboundList
+	34,  // 189: daemon.StartedService.StartNetworkQualityTest:output_type -> daemon.NetworkQualityTestProgress
+	36,  // 190: daemon.StartedService.StartSTUNTest:output_type -> daemon.STUNTestProgress
+	37,  // 191: daemon.StartedService.SubscribeTailscaleStatus:output_type -> daemon.TailscaleStatusUpdate
+	42,  // 192: daemon.StartedService.StartTailscalePing:output_type -> daemon.TailscalePingResponse
+	167, // 193: daemon.StartedService.SetTailscaleExitNode:output_type -> google.protobuf.Empty
+	167, // 194: daemon.StartedService.TailscaleLogout:output_type -> google.protobuf.Empty
+	167, // 195: daemon.StartedService.TailscaleReauthenticate:output_type -> google.protobuf.Empty
+	47,  // 196: daemon.StartedService.GetTailscaleCertificate:output_type -> daemon.TailscaleCertificate
+	52,  // 197: daemon.StartedService.StartTailscaleSSHSession:output_type -> daemon.TailscaleSSHServerMessage
+	60,  // 198: daemon.StartedService.SubscribeTaildropInbox:output_type -> daemon.TaildropInbox
+	167, // 199: daemon.StartedService.MarkTaildropInboxRead:output_type -> google.protobuf.Empty
+	68,  // 200: daemon.StartedService.SendTaildropFiles:output_type -> daemon.TaildropSendServerMessage
+	71,  // 201: daemon.StartedService.DownloadTaildropFile:output_type -> daemon.DownloadTaildropFileChunk
+	167, // 202: daemon.StartedService.DeleteTaildropFile:output_type -> google.protobuf.Empty
+	167, // 203: daemon.StartedService.CancelTaildropReceiving:output_type -> google.protobuf.Empty
+	75,  // 204: daemon.StartedService.ProvideUSBDevices:output_type -> daemon.USBServerMessage
+	86,  // 205: daemon.StartedService.SubscribeUSBIPServerStatus:output_type -> daemon.USBIPServerStatusUpdate
+	89,  // 206: daemon.StartedService.SubscribeOpenConnectStatus:output_type -> daemon.OpenConnectStatusUpdate
+	167, // 207: daemon.StartedService.SubmitOpenConnectAuthResponse:output_type -> google.protobuf.Empty
+	167, // 208: daemon.StartedService.CancelOpenConnectAuthChallenge:output_type -> google.protobuf.Empty
+	94,  // 209: daemon.StartedService.SubscribeOpenVPNStatus:output_type -> daemon.OpenVPNStatusUpdate
+	167, // 210: daemon.StartedService.SubmitOpenVPNChallengeResponse:output_type -> google.protobuf.Empty
+	167, // 211: daemon.StartedService.CancelOpenVPNChallenge:output_type -> google.protobuf.Empty
+	99,  // 212: daemon.StartedService.SubscribeVPNStatus:output_type -> daemon.VPNStatusUpdate
+	167, // 213: daemon.StartedService.SubmitVPNAuthResponse:output_type -> google.protobuf.Empty
+	167, // 214: daemon.StartedService.CancelVPNAuthChallenge:output_type -> google.protobuf.Empty
+	116, // 215: daemon.StartedService.SubscribeNotifications:output_type -> daemon.NotificationEvent
+	120, // 216: daemon.StartedService.URLTestOutbound:output_type -> daemon.URLTestOutboundResponse
+	133, // 217: daemon.StartedService.GetRules:output_type -> daemon.RuleList
+	15,  // 218: daemon.StartedService.GetGroups:output_type -> daemon.Groups
+	16,  // 219: daemon.StartedService.GetGroup:output_type -> daemon.Group
+	32,  // 220: daemon.StartedService.GetOutbounds:output_type -> daemon.OutboundList
+	135, // 221: daemon.StartedService.SubscribeDNSQueries:output_type -> daemon.DnsQueryEvent
+	141, // 222: daemon.StartedService.GetPool:output_type -> daemon.PoolList
+	144, // 223: daemon.StartedService.GetDNSGroups:output_type -> daemon.DnsGroupList
+	145, // 224: daemon.StartedService.GetRunningConfig:output_type -> daemon.RunningConfig
+	123, // 225: daemon.StartedService.GetURLViaOutbound:output_type -> daemon.GetURLViaOutboundResponse
+	145, // 226: daemon.StartedService.GetEffectiveConfig:output_type -> daemon.RunningConfig
+	147, // 227: daemon.StartedService.GetOutboundConfig:output_type -> daemon.OutboundConfig
+	150, // 228: daemon.StartedService.GetChainStatus:output_type -> daemon.ChainState
+	152, // 229: daemon.StartedService.SetChainPositionEnabled:output_type -> daemon.SetChainPositionEnabledResponse
+	154, // 230: daemon.StartedService.SetEndpointEnabled:output_type -> daemon.SetEndpointEnabledResponse
+	158, // 231: daemon.StartedService.GetWireGuardStatus:output_type -> daemon.WireGuardEndpointStatus
+	38,  // 232: daemon.StartedService.GetTailscaleStatus:output_type -> daemon.TailscaleEndpointStatus
+	167, // 233: daemon.StartedService.TailscaleLogin:output_type -> google.protobuf.Empty
+	131, // 234: daemon.StartedService.StartConnectionTest:output_type -> daemon.ConnectionTestProgress
+	163, // 235: daemon.StartedService.SetImpair:output_type -> daemon.ImpairStatus
+	163, // 236: daemon.StartedService.ScheduleImpair:output_type -> daemon.ImpairStatus
+	163, // 237: daemon.StartedService.GetImpairStatus:output_type -> daemon.ImpairStatus
+	167, // 238: daemon.StartedService.ClearDNSCache:output_type -> google.protobuf.Empty
+	170, // [170:239] is the sub-list for method output_type
+	101, // [101:170] is the sub-list for method input_type
+	101, // [101:101] is the sub-list for extension type_name
+	101, // [101:101] is the sub-list for extension extendee
+	0,   // [0:101] is the sub-list for field type_name
 }
 
 func init() { file_daemon_started_service_proto_init() }
@@ -12935,6 +13474,7 @@ func file_daemon_started_service_proto_init() {
 	if File_daemon_started_service_proto != nil {
 		return
 	}
+	file_daemon_started_service_proto_msgTypes[3].OneofWrappers = []any{}
 	file_daemon_started_service_proto_msgTypes[39].OneofWrappers = []any{
 		(*TailscaleSSHClientMessage_Start)(nil),
 		(*TailscaleSSHClientMessage_Input)(nil),
@@ -12971,15 +13511,25 @@ func file_daemon_started_service_proto_init() {
 		(*OpenConnectAuthChallenge_Form)(nil),
 		(*OpenConnectAuthChallenge_Browser)(nil),
 	}
-	file_daemon_started_service_proto_msgTypes[92].OneofWrappers = []any{
-		(*OpenConnectAuthResponseSubmission_Form)(nil),
-		(*OpenConnectAuthResponseSubmission_Browser)(nil),
+	file_daemon_started_service_proto_msgTypes[93].OneofWrappers = []any{
+		(*VPNAuthChallenge_Form)(nil),
+		(*VPNAuthChallenge_Browser)(nil),
+		(*VPNAuthChallenge_OpenURL)(nil),
 	}
-	file_daemon_started_service_proto_msgTypes[103].OneofWrappers = []any{
+	file_daemon_started_service_proto_msgTypes[97].OneofWrappers = []any{
+		(*VPNBrowserRequest_Callback)(nil),
+		(*VPNBrowserRequest_Cookies)(nil),
+		(*VPNBrowserRequest_Headers)(nil),
+	}
+	file_daemon_started_service_proto_msgTypes[105].OneofWrappers = []any{
+		(*VPNAuthResponseSubmission_Form)(nil),
+		(*VPNAuthResponseSubmission_Browser)(nil),
+	}
+	file_daemon_started_service_proto_msgTypes[107].OneofWrappers = []any{
 		(*NotificationEvent_Send)(nil),
 		(*NotificationEvent_Cancel)(nil),
 	}
-	file_daemon_started_service_proto_msgTypes[118].OneofWrappers = []any{
+	file_daemon_started_service_proto_msgTypes[122].OneofWrappers = []any{
 		(*ConnectionTestProgress_Stage)(nil),
 		(*ConnectionTestProgress_Result)(nil),
 	}
@@ -12989,7 +13539,7 @@ func file_daemon_started_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_daemon_started_service_proto_rawDesc), len(file_daemon_started_service_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   154,
+			NumMessages:   158,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

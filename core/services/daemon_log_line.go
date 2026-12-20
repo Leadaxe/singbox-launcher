@@ -5,8 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"google.golang.org/protobuf/encoding/protowire"
-
 	daemonpb "singbox-launcher/internal/daemonpb"
 )
 
@@ -19,26 +17,20 @@ import (
 // back together here by the rule of the core itself (log.PlatformEntry
 // GluedMessage), so the log looks the same on every core. A core without those
 // values (timeUnixMilli 0) already sent the glued string, it is taken as is.
-//
-// The vendored stubs do not know these fields (the stubs of the 1.15 line also
-// rename the OpenConnect messages the launcher uses), so they are read from the
-// unknown fields of the message; the field numbers are those of the core's
-// started_service.proto, Log.Message 100–104.
 func DaemonLogText(m *daemonpb.Log_Message) string {
 	if m == nil {
 		return ""
 	}
 	text := m.GetMessage()
-	entry := readDaemonLogEntry(m)
-	if entry.timeUnixMilli == 0 {
+	if m.GetTimeUnixMilli() == 0 {
 		return text
 	}
 	text = strings.TrimRight(text, "\r\n")
-	tag := entry.tag
-	connectionID := entry.connectionID
-	connectionStart := entry.connectionStartUnixMilli
+	tag := m.GetTag()
+	connectionID := m.GetConnectionID()
+	connectionStart := m.GetConnectionStartUnixMilli()
 	hasConnection := connectionID != 0 || connectionStart != 0
-	sinceStart := time.Duration(entry.sinceStartMilli) * time.Millisecond
+	sinceStart := time.Duration(m.GetSinceStartMilli()) * time.Millisecond
 	if sinceStart == 0 && tag == "" && !hasConnection {
 		// The line did not come through the log of the core: a start error, a
 		// line of the daemon. The core never glued anything to such a line.
@@ -63,7 +55,7 @@ func DaemonLogText(m *daemonpb.Log_Message) string {
 		b.WriteString(strconv.FormatUint(uint64(connectionID), 10))
 		b.WriteString("\x1b[0m")
 		b.WriteByte(' ')
-		age := time.Duration(entry.timeUnixMilli-connectionStart) * time.Millisecond
+		age := time.Duration(m.GetTimeUnixMilli()-connectionStart) * time.Millisecond
 		writeDaemonLogDuration(&b, age)
 		b.WriteString("] ")
 	}
@@ -73,61 +65,6 @@ func DaemonLogText(m *daemonpb.Log_Message) string {
 	}
 	b.WriteString(text)
 	return b.String()
-}
-
-// daemonLogEntry holds the separate values of a log line (core SPEC 192).
-type daemonLogEntry struct {
-	timeUnixMilli            int64  // 100; 0 — the core sent the glued string
-	tag                      string // 101
-	connectionID             uint32 // 102
-	connectionStartUnixMilli int64  // 103
-	sinceStartMilli          int64  // 104
-}
-
-// readDaemonLogEntry decodes fields 100–104 of Log.Message from the unknown
-// fields of the message. A broken tail stops the reading: what was read stays.
-func readDaemonLogEntry(m *daemonpb.Log_Message) daemonLogEntry {
-	var e daemonLogEntry
-	raw := m.ProtoReflect().GetUnknown()
-	for len(raw) > 0 {
-		num, typ, n := protowire.ConsumeTag(raw)
-		if n < 0 {
-			return e
-		}
-		raw = raw[n:]
-		switch {
-		case typ == protowire.VarintType && num >= 100 && num <= 104 && num != 101:
-			v, n := protowire.ConsumeVarint(raw)
-			if n < 0 {
-				return e
-			}
-			raw = raw[n:]
-			switch num {
-			case 100:
-				e.timeUnixMilli = int64(v)
-			case 102:
-				e.connectionID = uint32(v)
-			case 103:
-				e.connectionStartUnixMilli = int64(v)
-			case 104:
-				e.sinceStartMilli = int64(v)
-			}
-		case typ == protowire.BytesType && num == 101:
-			v, n := protowire.ConsumeBytes(raw)
-			if n < 0 {
-				return e
-			}
-			raw = raw[n:]
-			e.tag = string(v)
-		default:
-			n := protowire.ConsumeFieldValue(num, typ, raw)
-			if n < 0 {
-				return e
-			}
-			raw = raw[n:]
-		}
-	}
-	return e
 }
 
 // daemonLogLevelLabel is the coloured level label of the core's log formatter.

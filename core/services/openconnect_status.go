@@ -291,13 +291,17 @@ func IsUnimplementedRPC(err error) bool {
 	return status.Code(err) == codes.Unimplemented
 }
 
+// Сообщения ответа и отмены в ядре 1.15 названы VPNAuth*/VPNBrowserResult
+// (апстрим «Unify VPN endpoint status and authentication»), номера полей те же,
+// что у прежних OpenConnectAuth*: по проводу запрос одинаков для ядер 1.14 и 1.15.
+
 // OpenConnectSubmitFormRPC — ответ формы на челлендж.
 func OpenConnectSubmitFormRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, challengeID string, values map[string]string) error {
-	_, err := client.SubmitOpenConnectAuthResponse(ctx, &daemonpb.OpenConnectAuthResponseSubmission{
+	_, err := client.SubmitOpenConnectAuthResponse(ctx, &daemonpb.VPNAuthResponseSubmission{
 		EndpointTag: tag,
 		ChallengeID: challengeID,
-		Response: &daemonpb.OpenConnectAuthResponseSubmission_Form{
-			Form: &daemonpb.OpenConnectAuthFormResponse{Values: values},
+		Response: &daemonpb.VPNAuthResponseSubmission_Form{
+			Form: &daemonpb.VPNAuthFormResponse{Values: values},
 		},
 	})
 	if err != nil {
@@ -308,11 +312,11 @@ func OpenConnectSubmitFormRPC(ctx context.Context, client daemonpb.StartedServic
 
 // OpenConnectSubmitBrowserRPC — URL редиректа SSO на челлендж браузера.
 func OpenConnectSubmitBrowserRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, challengeID, finalURL string) error {
-	_, err := client.SubmitOpenConnectAuthResponse(ctx, &daemonpb.OpenConnectAuthResponseSubmission{
+	_, err := client.SubmitOpenConnectAuthResponse(ctx, &daemonpb.VPNAuthResponseSubmission{
 		EndpointTag: tag,
 		ChallengeID: challengeID,
-		Response: &daemonpb.OpenConnectAuthResponseSubmission_Browser{
-			Browser: &daemonpb.OpenConnectBrowserResult{FinalURL: finalURL},
+		Response: &daemonpb.VPNAuthResponseSubmission_Browser{
+			Browser: &daemonpb.VPNBrowserResult{FinalURL: finalURL},
 		},
 	})
 	if err != nil {
@@ -324,7 +328,7 @@ func OpenConnectSubmitBrowserRPC(ctx context.Context, client daemonpb.StartedSer
 // OpenConnectCancelRPC — отмена челленджа: ядро начинает новый логин
 // (новый код от шлюза) через 1 с с бэкоффом.
 func OpenConnectCancelRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, challengeID string) error {
-	_, err := client.CancelOpenConnectAuthChallenge(ctx, &daemonpb.OpenConnectAuthChallengeCancel{
+	_, err := client.CancelOpenConnectAuthChallenge(ctx, &daemonpb.VPNAuthChallengeCancel{
 		EndpointTag: tag,
 		ChallengeID: challengeID,
 	})
