@@ -823,7 +823,7 @@ Key properties:
   Rules the core would reject (`nodeflow/rule_core_gate.go`, norm in the `note` of
   `core_config.json`): at the same two points foreign keys of `reject` and
   `route-options` rules are dropped, the Tailscale sniffer gets the name the core
-  knows, and of `fragment` + `record_fragment` only `fragment` goes to a core from
+  knows, and of `fragment` + `record_fragment` only `record_fragment` goes to a core from
   `1.15.0-lx.1-rc.6`. The saved rule is not changed. `config_core_version` in
   `settings.json` is the core `config.json` was built for: when the core differs,
   the config is rebuilt before start (`configBuiltForOtherCore`).

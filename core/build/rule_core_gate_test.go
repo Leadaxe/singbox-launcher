@@ -60,7 +60,7 @@ func TestConfigFitsCoreRuleAndFragmentChanges(t *testing.T) {
 		newCore := proto != "tailscale"
 		wantRules := list(
 			m{"domain": list("a.com"), "invert": true, "rule_set_ip_cidr_match_source": true, "action": "reject", "method": "drop"},
-			m{"network_type": list("wifi"), "action": "route-options", "udp_timeout": "1m", "tls_fragment": true},
+			m{"network_type": list("wifi"), "action": "route-options", "udp_timeout": "1m", "tls_record_fragment": true},
 			m{"type": "logical", "mode": "or", "rules": list(m{"protocol": proto}, m{"port": list(53.0)}), "outbound": "direct-out"},
 			m{"action": "sniff", "sniffer": list("tls", proto)},
 			// Ключ чужого действия ядро отвергало и раньше — не трогается.
@@ -68,8 +68,8 @@ func TestConfigFitsCoreRuleAndFragmentChanges(t *testing.T) {
 		)
 		wantTLS := m{"enabled": true, "fragment": true, "record_fragment": true}
 		if newCore {
-			delete(wantTLS, "record_fragment")
-			delete(wantRules[4].(m), "tls_record_fragment")
+			delete(wantTLS, "fragment")
+			delete(wantRules[4].(m), "tls_fragment")
 		}
 		wantDNS := list(
 			m{"domain": list("a.com"), "action": "reject", "match_response": true},
@@ -106,7 +106,7 @@ func TestConfigFitsCoreRuleAndFragmentChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := string(res.ConfigJSON); !strings.Contains(s, `"fragment"`) || strings.Contains(s, "record_fragment") {
+	if s := string(res.ConfigJSON); !strings.Contains(s, `"record_fragment"`) || strings.Contains(s, `"fragment"`) {
 		t.Errorf("both switches on: %s", s)
 	}
 }

@@ -78,7 +78,8 @@ var ruleSections = map[string]ruleSectionShape{
 //     ошибка загрузки; правило работает как раньше. От версии не зависит.
 //   - route, dns: сниффер и протокол Tailscale — под именем, которое ядро знает.
 //   - везде: из пары `fragment` + `record_fragment` ядру с Core115Names остаётся
-//     `fragment` (оно берёт один способ). В правиле `route-options` такую пару
+//     `record_fragment` (оно берёт один способ, а `fragment` у узла под detour
+//     ядро снимает само — lx.detour.strip). В правиле `route-options` такую пару
 //     отвергает и ядро 1.14 — там она снимается всегда.
 //
 // Пустая version — правок по версии нет, как у прочих гейтов.
@@ -227,8 +228,8 @@ func dropDoubleFragment(v interface{}, notes map[string]bool) {
 
 func dropFragmentPair(m map[string]interface{}, prefix string, notes map[string]bool) {
 	if m[prefix+"record_fragment"] == true && fragmentOn(m[prefix+"fragment"]) {
-		delete(m, prefix+"record_fragment")
-		notes[prefix+"record_fragment dropped next to "+prefix+"fragment: the core takes one method"] = true
+		delete(m, prefix+"fragment")
+		notes[prefix+"fragment removed — the core takes only one of "+prefix+"fragment and "+prefix+"record_fragment"] = true
 	}
 }
 
