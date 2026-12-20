@@ -50,7 +50,7 @@ type ruleSectionShape struct {
 	conditions string
 	service    []string
 	// notHere — есть в списке условий реестра, но не в правиле этой секции:
-	// `rules` — только у логического, `client` — только у route.
+	// `rules` — только у логического.
 	notHere []string
 	actions map[string][]string
 }
@@ -73,7 +73,7 @@ var ruleSections = map[string]ruleSectionShape{
 	},
 	"dns": {
 		conditions: "dns_rule_conditions",
-		notHere:    []string{"rules", "client"},
+		notHere:    []string{"rules"},
 		service:    []string{"match_response", "rule_set_ip_cidr_accept_empty", "race"},
 		actions: map[string][]string{
 			"reject": rejectActionKeys,
