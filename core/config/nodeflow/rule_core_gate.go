@@ -24,13 +24,23 @@ const (
 	protocolTailscaleNew = "tailscale-disco"
 )
 
-// ruleServiceKeys — ключи правила сверх списков условий реестра: служебные и
-// модификаторы условий (allowlists.json держит их вне «условий» намеренно), а
-// также условия линии 1.15.
+// ruleServiceKeys — ключи обычного правила сверх списков условий реестра:
+// служебные и модификаторы условий (allowlists.json держит их вне «условий»
+// намеренно).
 var ruleServiceKeys = []string{
-	"action", "type", "mode", "rules", "invert",
+	"action", "type", "invert",
 	"rule_set_ip_cidr_match_source", "rule_set_ipcidr_match_source",
-	"gateway_mac_address", "dns_server_address", "dns_search_domain",
+}
+
+// logicalRuleKeys — всё, что ядро знает у логического правила, кроме ключей
+// действия: условия у него только внутри `rules`.
+var logicalRuleKeys = []string{"action", "type", "mode", "rules", "invert"}
+
+// conditionsSince — условия, которых нет в ядрах младше названного.
+var conditionsSince = map[string]string{
+	"dns_server_address":  "1.15.0-lx.1-rc.1",
+	"dns_search_domain":   "1.15.0-lx.1-rc.1",
+	"gateway_mac_address": "1.15.0-lx.1-rc.6",
 }
 
 // ruleSectionShape — секция правил: список условий реестра, свои служебные
@@ -39,7 +49,10 @@ var ruleServiceKeys = []string{
 type ruleSectionShape struct {
 	conditions string
 	service    []string
-	actions    map[string][]string
+	// notHere — есть в списке условий реестра, но не в правиле этой секции:
+	// `rules` — только у логического, `client` — только у route.
+	notHere []string
+	actions map[string][]string
 }
 
 var rejectActionKeys = []string{"method", "no_drop"}
@@ -47,6 +60,7 @@ var rejectActionKeys = []string{"method", "no_drop"}
 var ruleSections = map[string]ruleSectionShape{
 	"route": {
 		conditions: "route_rule_conditions",
+		notHere:    []string{"rules"},
 		actions: map[string][]string{
 			"reject": rejectActionKeys,
 			"route-options": {
@@ -59,6 +73,7 @@ var ruleSections = map[string]ruleSectionShape{
 	},
 	"dns": {
 		conditions: "dns_rule_conditions",
+		notHere:    []string{"rules", "client"},
 		service:    []string{"match_response", "rule_set_ip_cidr_accept_empty", "race"},
 		actions: map[string][]string{
 			"reject": rejectActionKeys,
@@ -74,8 +89,9 @@ var ruleSections = map[string]ruleSectionShape{
 // список правок для журнала. Правок нет — те же байты.
 //
 //   - route, dns: у правил `reject` и `route-options` снимаются ключи, которых
-//     у этих действий нет. До 1.14.10-lx.57 ядро их молча пропускало, с неё —
-//     ошибка загрузки; правило работает как раньше. От версии не зависит.
+//     у такого правила нет. До 1.14.10-lx.57 ядро их молча пропускало, с неё —
+//     ошибка загрузки; правило работает как раньше. От версии зависят только
+//     conditionsSince.
 //   - route, dns: сниффер и протокол Tailscale — под именем, которое ядро знает.
 //   - везде: из пары `fragment` + `record_fragment` ядру с Core115Names остаётся
 //     `fragment` (оно берёт один способ). В правиле `route-options` такую пару
@@ -100,9 +116,12 @@ func AdaptSectionForCore(section string, raw json.RawMessage, version string) (j
 	}
 	if m, ok := v.(map[string]interface{}); ok && hasRules {
 		rules, _ := m["rules"].([]interface{})
+		kept := make([]interface{}, 0, len(rules))
 		for _, r := range rules {
 			if rule, ok := r.(map[string]interface{}); ok {
-				dropForeignActionKeys(section, shape, rule, notes)
+				if !dropForeignActionKeys(section, shape, rule, version, notes) {
+					continue
+				}
 				if rule["action"] == "route-options" {
 					// Здесь пара запрещена и ядром 1.14.
 					dropFragmentPair(rule, "tls_", notes)
@@ -111,6 +130,10 @@ func AdaptSectionForCore(section string, raw json.RawMessage, version string) (j
 					renameTailscaleProtocol(rule, newNames, notes)
 				}
 			}
+			kept = append(kept, r)
+		}
+		if len(kept) < len(rules) {
+			m["rules"] = kept
 		}
 	}
 	if len(notes) == 0 {
@@ -150,32 +173,63 @@ func AdaptListForCore(entries []json.RawMessage, version string) ([]json.RawMess
 	return out, notes
 }
 
-func dropForeignActionKeys(section string, shape ruleSectionShape, rule map[string]interface{}, notes map[string]bool) {
+// dropForeignActionKeys снимает с правила ключи, которых ядро у него не знает.
+// false — вместе с ними ушло последнее условие: такое правило перехватило бы
+// всё, и в конфиг оно не идёт.
+func dropForeignActionKeys(section string, shape ruleSectionShape, rule map[string]interface{}, version string, notes map[string]bool) bool {
 	action, _ := rule["action"].(string)
 	own, ok := shape.actions[action]
 	if !ok {
-		return
-	}
-	reg, err := registry.Get()
-	if err != nil {
-		return
-	}
-	conditions := reg.Allowlist(shape.conditions)
-	if len(conditions) == 0 {
-		return
+		return true
 	}
 	known := map[string]bool{}
-	for _, list := range [][]string{conditions, ruleServiceKeys, shape.service, own} {
+	isCondition := map[string]bool{}
+	add := func(list []string) {
 		for _, k := range list {
 			known[k] = true
 		}
 	}
-	for k := range rule {
-		if !known[k] {
-			delete(rule, k)
-			notes[section+" rule with action "+action+": key "+k+" dropped, the action does not have it"] = true
+	if rule["type"] == "logical" {
+		add(logicalRuleKeys)
+	} else {
+		reg, err := registry.Get()
+		if err != nil {
+			return true
+		}
+		conditions := reg.Allowlist(shape.conditions)
+		if len(conditions) == 0 {
+			return true
+		}
+		add(conditions)
+		for _, k := range conditions {
+			isCondition[k] = true
+		}
+		for _, k := range shape.notHere {
+			delete(known, k)
+		}
+		add(ruleServiceKeys)
+		add(shape.service)
+		for k, since := range conditionsSince {
+			isCondition[k] = true
+			known[k] = version == "" || CoreAtLeast(version, since)
 		}
 	}
+	add(own)
+	lost, left := false, false
+	for k := range rule {
+		if known[k] {
+			left = left || isCondition[k]
+		} else {
+			lost = lost || isCondition[k]
+			delete(rule, k)
+			notes[section+" rule with action "+action+": key "+k+" dropped, the core does not take it there"] = true
+		}
+	}
+	if lost && !left {
+		notes[section+" rule with action "+action+" left out: the core does not know its only condition"] = true
+		return false
+	}
+	return true
 }
 
 // renameTailscaleProtocol меняет имя в `protocol` и `sniffer` правила и его

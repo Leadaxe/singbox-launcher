@@ -110,3 +110,30 @@ func TestConfigFitsCoreRuleAndFragmentChanges(t *testing.T) {
 		t.Errorf("both switches on: %s", s)
 	}
 }
+
+// Какие ключи ядро знает у правила, зависит от вида правила, секции и версии;
+// правило, потерявшее последнее условие, перехватило бы всё и не идёт вовсе.
+func TestConfigFitsCoreRuleKeysByKindAndVersion(t *testing.T) {
+	const c14, rc5, rc6 = "1.14.10-lx.57", "1.15.0-lx.1-rc.5", "1.15.0-lx.1-rc.6"
+	const sub = `"type":"logical","mode":"or","rules":[{"domain":["a"]},{"domain":["b"]}]`
+	for _, c := range []struct{ version, section, rule, want string }{
+		{c14, "route", `{` + sub + `,"invert":true,"action":"reject","domain":["z"],"rule_set_ip_cidr_match_source":true}`, `{` + sub + `,"invert":true,"action":"reject"}`},
+		{c14, "route", `{"domain":["a"],"mode":"or","rules":[],"client":["x"],"action":"reject"}`, `{"domain":["a"],"client":["x"],"action":"reject"}`},
+		{c14, "dns", `{"domain":["a"],"client":["x"],"action":"reject"}`, `{"domain":["a"],"action":"reject"}`},
+		{c14, "route", `{"domain":["a"],"gateway_mac_address":["m"],"dns_server_address":{},"action":"reject"}`, `{"domain":["a"],"action":"reject"}`},
+		{rc5, "route", `{"domain":["a"],"gateway_mac_address":["m"],"dns_server_address":{},"action":"reject"}`, `{"domain":["a"],"dns_server_address":{},"action":"reject"}`},
+		{rc6, "route", `{"gateway_mac_address":["m"],"action":"reject"}`, `{"gateway_mac_address":["m"],"action":"reject"}`},
+		{"", "route", `{"gateway_mac_address":["m"],"action":"reject"}`, `{"gateway_mac_address":["m"],"action":"reject"}`},
+		{c14, "route", `{"gateway_mac_address":["m"],"action":"reject"}`, ``},
+		{c14, "route", `{"outbound":"d","action":"reject"}`, `{"action":"reject"}`},
+	} {
+		out := config.GateConfigJSONForCore([]byte(`{"`+c.section+`":{"rules":[`+c.rule+`]}}`), c.version)
+		var got, want map[string]interface{}
+		if json.Unmarshal(out, &got) != nil || json.Unmarshal([]byte(`{"`+c.section+`":{"rules":[`+c.want+`]}}`), &want) != nil {
+			t.Fatalf("not JSON: %s", out)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("core %q %s %s\n got %s\nwant %s", c.version, c.section, c.rule, out, c.want)
+		}
+	}
+}
