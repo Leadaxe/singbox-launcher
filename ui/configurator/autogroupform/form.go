@@ -19,14 +19,34 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/locale"
 )
 
-// StickyHashKeys — компоненты sticky_hash в порядке отображения.
+// StickyHashKeys — галки sticky_hash в порядке отображения. Галка "domain"
+// пишет не полное имя хоста, а сайт: base_domain, а с галкой «+» под рядом —
+// base_domain|process|dest_ip (без домена — программа, без неё — адрес).
+// Решение владельца 21.12.2026, так же в L×Box.
 var StickyHashKeys = []string{"process", "domain", "source_ip", "dest_ip", "dest_port"}
+
+// Значения галки "domain" (контракт 1.1.240).
+const (
+	stickySite     = "base_domain"
+	stickySitePlus = "base_domain|process|dest_ip"
+	// stickyHost — прежнее значение галки, полное имя хоста. Группа с ним
+	// открывается галкой без «+» и при сохранении пишется по сайту.
+	stickyHost = "domain"
+)
+
+// stickyShown — элементы sticky_hash, которыми управляют галки формы
+// (MergeStickyHash): прочие остаются как записаны.
+var stickyShown = []string{"process", stickySite, stickySitePlus, "source_ip", "dest_ip", "dest_port", stickyHost}
+
+// stickyDefault — галки новой группы: программа и domain+, как в L×Box.
+var stickyDefault = []string{"process", stickySitePlus}
 
 // LabelWidth — ширина колонки подписей.
 //
@@ -78,6 +98,11 @@ type Form struct {
 	PoolEntry          *widget.Entry
 	PoolToleranceEntry *widget.Entry
 	StickyChecks       map[string]*widget.Check
+	// StickyPlus — галка «+» под рядом: галка "domain" пишет
+	// base_domain|process|dest_ip, без неё — base_domain. Видна, пока
+	// отмечена галка "domain".
+	StickyPlus    *widget.Check
+	stickyPlusRow *fyne.Container
 
 	balancerBlock *fyne.Container
 	// modeHint — как работает выбранный режим (SPEC 195): короткая строка
@@ -151,6 +176,24 @@ func New(choices Choices) *Form {
 			row2.Add(ch)
 		}
 	}
+	f.StickyPlus = widget.NewCheck(locale.T("+ no domain → by app, no app → by address"), nil)
+	f.StickyPlus.SetChecked(true)
+	plusSub := widget.NewLabel("+ = |process|dest_ip") // l10n-exempt: core keys
+	plusSub.Importance = widget.LowImportance
+	plusIndent := canvas.NewRectangle(color.Transparent)
+	plusIndent.SetMinSize(fyne.NewSize(theme.IconInlineSize()+theme.InnerPadding(), 0))
+	f.stickyPlusRow = container.NewVBox(
+		f.StickyPlus,
+		container.NewBorder(nil, nil, plusIndent, nil, plusSub),
+	)
+	f.StickyPlus.OnChanged = func(bool) { f.syncSticky() }
+	f.StickyChecks[stickyHost].OnChanged = func(on bool) {
+		if on {
+			// Заново включённая галка приходит с «+», как в L×Box.
+			f.StickyPlus.SetChecked(true)
+		}
+		f.syncSticky()
+	}
 
 	f.modeHint = widget.NewLabel("")
 	f.modeHint.Wrapping = fyne.TextWrapWord
@@ -162,7 +205,9 @@ func New(choices Choices) *Form {
 		TextRow("Pool tolerance (ms)", f.PoolToleranceEntry),
 		widget.NewLabel(locale.T("Sticky hash")),
 		container.NewVBox(row1, row2),
+		f.stickyPlusRow,
 	)
+	f.syncSticky()
 
 	return f
 }
@@ -303,9 +348,12 @@ func (f *Form) Load(a *configtypes.DirectionAuto) {
 	// подсказкой в пустом поле.
 	f.PoolEntry.SetText(strconv.Itoa(defaultPoolSize))
 	f.PoolToleranceEntry.SetText(strconv.Itoa(defaultPoolTolerance))
-	for _, ch := range f.StickyChecks {
-		ch.SetChecked(false)
+	sticky := stickyDefault
+	if a != nil && (len(a.StickyHash) > 0 || configtypes.NormalizeAutoMode(a.Mode) == configtypes.AutoModeBalancer) {
+		// У балансировщика пустой список — липкость выключена, не умолчание.
+		sticky = a.StickyHash
 	}
+	f.loadSticky(sticky)
 
 	if a != nil {
 		// Значение вне списка вариантов шаблона (миграция SPEC 108 переносит
@@ -343,13 +391,59 @@ func (f *Form) Load(a *configtypes.DirectionAuto) {
 		if n, ok := a.PoolTolerance.Int(); ok {
 			f.PoolToleranceEntry.SetText(strconv.Itoa(n))
 		}
-		for _, k := range a.StickyHash {
-			if ch := f.StickyChecks[k]; ch != nil {
-				ch.SetChecked(true)
-			}
-		}
 	}
 	f.syncBalancerVisible()
+}
+
+// loadSticky отмечает галки по sticky_hash: галка "domain" — по любому из
+// трёх её значений, «+» — по base_domain|process|dest_ip.
+func (f *Form) loadSticky(sticky []string) {
+	has := make(map[string]bool, len(sticky))
+	for _, e := range sticky {
+		has[e] = true
+	}
+	for k, ch := range f.StickyChecks {
+		if k != stickyHost {
+			ch.SetChecked(has[k])
+		}
+	}
+	site := has[stickySite] || has[stickySitePlus] || has[stickyHost]
+	f.StickyChecks[stickyHost].SetChecked(site)
+	// После галки "domain": её включение ставит «+» само.
+	f.StickyPlus.SetChecked(has[stickySitePlus] || !site)
+	f.syncSticky()
+}
+
+// syncSticky — подпись галки "domain" («domain+» с галкой «+») и видимость
+// строки «+».
+func (f *Form) syncSticky() {
+	site := f.StickyChecks[stickyHost]
+	label := stickyHost
+	if site.Checked && f.StickyPlus.Checked {
+		label = "domain+" // l10n-exempt: core key
+	}
+	if site.Text != label {
+		site.Text = label
+		site.Refresh()
+	}
+	if site.Checked {
+		f.stickyPlusRow.Show()
+	} else {
+		f.stickyPlusRow.Hide()
+	}
+}
+
+// stickyChecked — отмечен ли элемент stickyShown в форме.
+func (f *Form) stickyChecked(e string) bool {
+	switch e {
+	case stickySite, stickySitePlus:
+		site := f.StickyChecks[stickyHost].Checked
+		return site && (e == stickySitePlus) == f.StickyPlus.Checked
+	case stickyHost:
+		return false
+	}
+	ch := f.StickyChecks[e]
+	return ch != nil && ch.Checked
 }
 
 // Collect читает форму в DirectionAuto.
@@ -373,10 +467,7 @@ func (f *Form) Collect() *configtypes.DirectionAuto {
 		if n, err := strconv.Atoi(strings.TrimSpace(f.PoolToleranceEntry.Text)); err == nil {
 			auto.PoolTolerance = configtypes.NewTemplateInt(n)
 		}
-		auto.StickyHash = configtypes.MergeStickyHash(f.stickyLoaded, StickyHashKeys, func(k string) bool {
-			ch := f.StickyChecks[k]
-			return ch != nil && ch.Checked
-		})
+		auto.StickyHash = configtypes.MergeStickyHash(f.stickyLoaded, stickyShown, f.stickyChecked)
 	}
 	return auto
 }
