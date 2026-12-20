@@ -23,6 +23,7 @@
 - Traffic profiler shows connections and DNS queries refused by `reject` rules, with a counter and the rule: the **Rejected** chip in Live, a click on a `reject` rule in By rule, the Live sub-tab of a recording. It needs a core that reports refusals (made for the 1.15 line); with the current core the chip is grey and its tooltip says so.
 - TUN stack on a target with core 1.15 or newer: the list is `go` (default) and `system`, a saved `gvisor` or `mixed` shows as `go` and goes to the config under that name. That core has no gVisor and already ran its own stack for both. With core 1.14 nothing changes.
 - `config.json` is rebuilt before start when the core version has changed since the last build.
+- With core 1.15, if both **TLS fragment** and **TLS record fragment** are on, only record fragmentation goes to the config: that core does not start with both. With core 1.14 nothing changes.
 
 ## RU
 ### Основное
@@ -45,3 +46,4 @@
 - Профайлер трафика показывает соединения и DNS-запросы, которым отказало правило `reject`, со счётчиком и правилом: чип **Rejected** в Live, щелчок по правилу `reject` на вкладке By rule, подвкладка Live записи. Нужно ядро, которое отдаёт отказы (сделано для линии 1.15); с нынешним чип серый, причина в подсказке.
 - «TUN stack» у цели с ядром 1.15 и новее: в списке `go` (по умолчанию) и `system`, сохранённые `gvisor` и `mixed` показываются как `go` и так же пишутся в конфиг. В этом ядре нет gVisor, и оба имени уже запускали его собственный стек. На ядре 1.14 ничего не меняется.
 - `config.json` собирается заново перед запуском, если с прошлой сборки сменилась версия ядра.
+- С ядром 1.15, если включены и **TLS fragment**, и **TLS record fragment**, в конфиг идёт только второй: с обоими сразу это ядро не запускается. На ядре 1.14 ничего не меняется.
