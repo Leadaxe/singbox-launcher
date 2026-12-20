@@ -661,6 +661,39 @@ type DirectionAuto struct {
 	StickyHash    []string     `json:"sticky_hash,omitempty"`
 }
 
+// MergeStickyHash собирает balancer.sticky_hash из галок формы и сохраняет то,
+// чего форма не показывает. shown — компоненты, у которых есть галка; checked
+// говорит, отмечена ли она. Элементы original вне shown (компонент, которого
+// форма не знает, например base_domain ядра lx.58, или цепочка «a|b») остаются
+// на своих местах как есть и уходят ядру; сентинел "none" не переносится — его
+// заново ставит эмит, когда список пуст. Отмеченные галки, которых в original
+// не было, дописываются в конце в порядке shown. Пустой итог — nil.
+func MergeStickyHash(original, shown []string, checked func(string) bool) []string {
+	isShown := make(map[string]bool, len(shown))
+	for _, k := range shown {
+		isShown[k] = true
+	}
+	var out []string
+	seen := make(map[string]bool, len(original)+len(shown))
+	for _, e := range original {
+		if e == "" || e == "none" || seen[e] {
+			continue
+		}
+		if isShown[e] && !checked(e) {
+			continue
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	for _, k := range shown {
+		if !seen[k] && checked(k) {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // Clone — глубокая копия (SPEC 118, хвост ревью W1): указатели
 // Tolerance/PoolTolerance/InterruptExistConnections и слайс StickyHash не
 // разделяются с оригиналом — рабочие буферы форм и материализация миграции

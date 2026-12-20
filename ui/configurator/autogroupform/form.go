@@ -96,6 +96,10 @@ type Form struct {
 	// пользовательскую: diff сравнивает форму с шаблонной базой, и
 	// отсутствие поля читается как «пользователь его убрал».
 	keep configtypes.DirectionAuto
+	// stickyLoaded — sticky_hash, с которым форма открыта: элементы без
+	// галки (компонент, которого форма не знает, цепочка «a|b») Collect
+	// возвращает как есть, а не теряет.
+	stickyLoaded []string
 }
 
 // Row — ряд «подпись — поле» с подписью фиксированной ширины.
@@ -262,8 +266,10 @@ func (f *Form) Load(a *configtypes.DirectionAuto) {
 			IdleTimeout:               a.IdleTimeout,
 			InterruptExistConnections: a.InterruptExistConnections,
 		}
+		f.stickyLoaded = append([]string(nil), a.StickyHash...)
 	} else {
 		f.keep = configtypes.DirectionAuto{}
+		f.stickyLoaded = nil
 	}
 	// Обработчик снимается на время programmatic SetSelected (ловушка
 	// SetSelected→OnChanged) и ВОССТАНАВЛИВАЕТСЯ, а не заменяется своим:
@@ -367,11 +373,10 @@ func (f *Form) Collect() *configtypes.DirectionAuto {
 		if n, err := strconv.Atoi(strings.TrimSpace(f.PoolToleranceEntry.Text)); err == nil {
 			auto.PoolTolerance = configtypes.NewTemplateInt(n)
 		}
-		for _, k := range StickyHashKeys {
-			if ch := f.StickyChecks[k]; ch != nil && ch.Checked {
-				auto.StickyHash = append(auto.StickyHash, k)
-			}
-		}
+		auto.StickyHash = configtypes.MergeStickyHash(f.stickyLoaded, StickyHashKeys, func(k string) bool {
+			ch := f.StickyChecks[k]
+			return ch != nil && ch.Checked
+		})
 	}
 	return auto
 }
