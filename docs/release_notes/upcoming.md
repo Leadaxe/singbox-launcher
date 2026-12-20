@@ -18,6 +18,7 @@
 - **A tunnel without IPv6 refuses IPv6 at once.** If a WireGuard, AmneziaWG, OpenVPN or OpenConnect server has no IPv6 address, an app that tries IPv6 is refused at once and moves to IPv4. Before, the connection was accepted and then broken, and some apps stopped there. This works in TUN mode with core `1.14.10-lx.57` or newer. To turn it off, use **Fast fail for unsupported traffic** in the Traffic Processing settings.
 - **Old rules do not stop the new core from starting.** The new core refuses a config where a Reject rule or a connection options rule has an extra field, such as `outbound`. The launcher now leaves such fields out when it builds the config; the rule itself stays as you saved it.
 - **Core `sing-box-lx 1.14.10-lx.57`** (was 1.14.9-lx.56). A site banned by a Reject rule on its domain no longer opens over QUIC when the browser tries again. A MASQUE server in `auto` mode no longer gets stuck on HTTP/2 when ClientHello protection is on. Custom XHTTP headers match regardless of letter case.
+- **ip.wtf in the ready addresses of URL check** and of a server's Diagnostics tab. It shows the exit address with its country, city and provider, so the exit can be compared with IP info.
 
 ### Technical / Internal
 - Traffic profiler shows connections and DNS queries refused by `reject` rules, with a counter and the rule: the **Rejected** chip in Live, a click on a `reject` rule in By rule, the Live sub-tab of a recording. It needs a core that reports refusals (made for the 1.15 line); with the current core the chip is grey and its tooltip says so.
@@ -41,6 +42,7 @@
 - **Туннель без IPv6 сразу отказывает соединению по IPv6.** Если у сервера WireGuard, AmneziaWG, OpenVPN или OpenConnect нет адреса IPv6, программа, которая пробует IPv6, сразу получает отказ и переходит на IPv4. Раньше соединение принималось и тут же рвалось, и некоторые программы на этом останавливались. Работает в режиме TUN с ядром `1.14.10-lx.57` и новее. Отключается переключателем **Fast fail for unsupported traffic** в настройках Traffic Processing.
 - **Старые правила не мешают запуску нового ядра.** Новое ядро отвергает конфиг, если у правила Reject или правила с параметрами соединения есть лишнее поле, например `outbound`. Теперь лаунчер при сборке конфига такие поля пропускает, а само правило остаётся таким, как вы его сохранили.
 - **Ядро `sing-box-lx 1.14.10-lx.57`** (было 1.14.9-lx.56). Сайт, запрещённый правилом Reject по домену, больше не открывается по QUIC, когда браузер повторяет попытку. Сервер MASQUE в режиме `auto` больше не застревает на HTTP/2 при включённой защите ClientHello. Свои заголовки XHTTP подходят без учёта регистра букв.
+- **ip.wtf среди готовых адресов URL check** и вкладки Diagnostics у сервера. Показывает адрес выхода, страну, город и провайдера: выход можно сверить с IP info.
 
 ### Техническое / Внутреннее
 - Профайлер трафика показывает соединения и DNS-запросы, которым отказало правило `reject`, со счётчиком и правилом: чип **Rejected** в Live, щелчок по правилу `reject` на вкладке By rule, подвкладка Live записи. Нужно ядро, которое отдаёт отказы (сделано для линии 1.15); с нынешним чип серый, причина в подсказке.
