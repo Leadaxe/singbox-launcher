@@ -608,7 +608,8 @@ func ApplyAutoModeOptions(options map[string]interface{}, a *DirectionAuto) {
 		sticky := a.StickyHash
 		if len(sticky) == 0 {
 			// Контракт ядра: пустой список неотличим от отсутствия поля и
-			// схлопывается в дефолт ["process","domain"]. Чтобы ВЫКЛЮЧИТЬ
+			// схлопывается в умолчание ядра (до 1.14.10-lx.58 ["process","domain"],
+			// с lx.58 и 1.15.0-lx.1-rc.7 — по сайту). Чтобы ВЫКЛЮЧИТЬ
 			// липкость, нужен sentinel ["none"].
 			sticky = []string{"none"}
 		}

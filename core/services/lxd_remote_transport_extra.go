@@ -80,7 +80,7 @@ func (t *LxdRemoteTransport) SubscribeLogLines(onLine func(LogLine), onReset fun
 				onReset()
 			}
 			for _, m := range batch.GetMessages() {
-				onLine(LogLine{Level: m.GetLevel().String(), Message: m.GetMessage()})
+				onLine(LogLine{Level: m.GetLevel().String(), Message: DaemonLogText(m)})
 			}
 		}
 	}()

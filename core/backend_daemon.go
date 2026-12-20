@@ -744,7 +744,7 @@ func (b *DaemonBackend) consumeLogStream(stream grpc.ServerStreamingClient[daemo
 			b.logLines = b.logLines[:0]
 		}
 		for _, message := range batch.GetMessages() {
-			b.logLines = append(b.logLines, message.GetMessage())
+			b.logLines = append(b.logLines, services.DaemonLogText(message))
 		}
 		if overflow := len(b.logLines) - daemonLogMaxLines; overflow > 0 {
 			b.logLines = append(b.logLines[:0], b.logLines[overflow:]...)
