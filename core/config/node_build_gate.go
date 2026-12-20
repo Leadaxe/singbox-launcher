@@ -152,7 +152,8 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
 		dropped = append(dropped, "lx."+nodeflow.FastFailKey, nodeflow.TCPLookaheadKey)
 	}
-	if len(dropped) == 0 && !lowered {
+	adapted := adaptSectionsInRoot(root, version)
+	if len(dropped) == 0 && !lowered && !adapted {
 		return config
 	}
 	out, err := json.Marshal(root)
@@ -164,6 +165,22 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 			strings.Join(dropped, ", "), version)
 	}
 	return out
+}
+
+// adaptSectionsInRoot — секции готового конфига под ядро версии version
+// (nodeflow.AdaptSectionForCore); true — что-то изменено.
+func adaptSectionsInRoot(root map[string]json.RawMessage, version string) bool {
+	changed := false
+	for key, raw := range root {
+		out, notes := nodeflow.AdaptSectionForCore(key, raw, version)
+		if len(notes) == 0 {
+			continue
+		}
+		root[key] = out
+		changed = true
+		debuglog.WarnLog("Config gate: section %s for core %q: %s", key, version, strings.Join(notes, "; "))
+	}
+	return changed
 }
 
 // StripFastFailForCore — config.json без ключей мгновенного отказа, если ядро

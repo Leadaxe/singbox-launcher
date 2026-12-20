@@ -327,6 +327,34 @@ func gateConfigForTargetCore(cfg map[string]json.RawMessage, target template.Tar
 	return out
 }
 
+// adaptSectionForTarget — секция под ядро цели (nodeflow.AdaptSectionForCore).
+func adaptSectionForTarget(key string, raw json.RawMessage, target template.TargetSpec) json.RawMessage {
+	out, notes := nodeflow.AdaptSectionForCore(key, raw, targetCoreVersion(target))
+	logAdapted(key, notes, target)
+	return out
+}
+
+// adaptNodesForTarget — то же для тел узлов.
+func adaptNodesForTarget(entries []json.RawMessage, target template.TargetSpec) []json.RawMessage {
+	out, notes := nodeflow.AdaptListForCore(entries, targetCoreVersion(target))
+	logAdapted("nodes", notes, target)
+	return out
+}
+
+func logAdapted(key string, notes []string, target template.TargetSpec) {
+	if len(notes) > 0 {
+		debuglog.WarnLog("Build gate: %s for core %q: %s", key, targetCoreVersion(target), strings.Join(notes, "; "))
+	}
+}
+
+// targetCoreVersion — версия ядра цели; пусто — неизвестна.
+func targetCoreVersion(target template.TargetSpec) string {
+	if CoreVersionForTarget == nil {
+		return ""
+	}
+	return strings.TrimSpace(CoreVersionForTarget(target))
+}
+
 // effectiveConfig возвращает эффективные секции и их порядок. При неудаче
 // GetEffectiveConfig (например, неразрешимая var в `if`) — fallback на
 // предкэшированные td.Config / td.ConfigOrder + warning в Validation.
@@ -552,7 +580,7 @@ func buildDNSSection(ctx BuildContext, raw json.RawMessage, finalOutboundTags ma
 		}
 		merged, fc = sanitizeDNSSectionWith(merged, finalOutboundTags, containerNodeTags(ctx.Cache), defaultResolver)
 	}
-	formatted, err := FormatSectionJSON(merged, 2)
+	formatted, err := FormatSectionJSON(adaptSectionForTarget("dns", merged, ctx.Target), 2)
 	return formatted, fc, err
 }
 
@@ -747,6 +775,12 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			}
 		}
 		raw = ctx.dnsServers.healNodeResolversInSection(raw, "outbounds")
+		raw = adaptSectionForTarget("outbounds", raw, ctx.Target)
+		if cache != nil {
+			c := *cache
+			c.Outbounds = adaptNodesForTarget(c.Outbounds, ctx.Target)
+			cache = &c
+		}
 		// Висячие ссылки и кольца уже вычищены sanitizeOutboundGraph
 		// (buildOrderedSections) — по всему графу разом, а не по одной секции.
 		gen := cacheOutboundsAsStrings(cache)
@@ -768,6 +802,12 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			}
 		}
 		raw = ctx.dnsServers.healNodeResolversInSection(raw, "endpoints")
+		raw = adaptSectionForTarget("endpoints", raw, ctx.Target)
+		if cache != nil {
+			c := *cache
+			c.Endpoints = adaptNodesForTarget(c.Endpoints, ctx.Target)
+			cache = &c
+		}
 		genEP := cacheEndpointsAsStrings(cache)
 		return BuildEndpointsSection(raw, genEP, ctx.ForPreview, ctx.Stats)
 	case "dns":
@@ -820,7 +860,7 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// второй линией, — замена (без резолвера ядро не стартует).
 		merged = ctx.dnsFailClosed.healResolversInSection(merged, "route")
 		merged = ctx.dnsServers.healRouteResolver(merged)
-		return FormatSectionJSON(merged, 2)
+		return FormatSectionJSON(adaptSectionForTarget("route", merged, ctx.Target), 2)
 	default:
 		formatted, err := FormatSectionJSON(raw, 2)
 		if err != nil {

@@ -49,9 +49,14 @@ func TestFastFailKeysFollowCoreVersion(t *testing.T) {
 	const sniff = `[{"port":[25],"outbound":"direct-out"}]`
 	both, none := [2]bool{true, true}, [2]bool{false, false}
 
-	for _, v := range []string{"1.14.99-lx.99", "1.15.0-lx.9"} {
-		if got := keys(build(v, sniff)); got != none {
-			t.Errorf("no thresholds, core %q: keys %v", v, got)
+	// Выпущенные ядра: пороги как в коде.
+	for v, want := range map[string][2]bool{
+		"1.14.9-lx.56": none, "1.14.10-lx.57": both, "1.14.10": none,
+		"1.15.0-lx.1-rc.1": none, "1.15.0-lx.1-rc.5": none,
+		"1.15.0-lx.1-rc.6": both, "1.15.0-lx.1": both, "1.15.0-beta.4": none,
+	} {
+		if got := keys(build(v, sniff)); got != want {
+			t.Errorf("released core %q: keys %v, want %v", v, got, want)
 		}
 	}
 
