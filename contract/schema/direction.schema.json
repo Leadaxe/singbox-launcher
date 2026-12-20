@@ -124,16 +124,19 @@
         "sticky_hash": {
           "type": "array",
           "items": {
-            "enum": [
-              "process",
-              "domain",
-              "source_ip",
-              "dest_ip",
-              "dest_port",
-              "none"
+            "anyOf": [
+              {
+                "enum": [
+                  "none"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^(process|domain|base_domain|source_ip|dest_ip|dest_port)(\\|(process|domain|base_domain|source_ip|dest_ip|dest_port))*$"
+              }
             ]
           },
-          "description": "round_robin: поля соединения, привязывающие сессию к одному узлу пула. Пустой список НЕ выключает липкость — ядро схлопывает его в умолчание; выключение — это явный [\"none\"]."
+          "description": "round_robin: поля соединения, привязывающие сессию к одному узлу пула: process, domain, base_domain (основной домен сайта, ядро с 1.14.10-lx.58 и 1.15.0-lx.1-rc.7), source_ip, dest_ip, dest_port. Элемент может быть цепочкой через «|» — берётся первый непустой: \"process|source_ip\" — имя программы, а где его нет (роутер) — адрес устройства. Пустой список НЕ выключает липкость — ядро схлопывает его в умолчание; выключение — это явный [\"none\"]. Элементы, которых форма не показывает, сохраняются как есть (контракт 1.1.240)."
         }
       }
     }

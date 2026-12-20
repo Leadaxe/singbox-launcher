@@ -1,0 +1,31 @@
+{
+  "groups": [
+    {
+      "tag": "vpn-1-auto",
+      "type": "urltest",
+      "outbounds": [
+        "🇩🇪 Frankfurt",
+        "🇳🇱 Amsterdam"
+      ],
+      "mode": "balancer",
+      "balancer": {
+        "pool": 3,
+        "pool_tolerance": 0,
+        "sticky_hash": [
+          "process|source_ip",
+          "base_domain|process|dest_ip"
+        ]
+      }
+    },
+    {
+      "tag": "vpn-1",
+      "type": "selector",
+      "default": "vpn-1-auto",
+      "outbounds": [
+        "vpn-1-auto",
+        "🇩🇪 Frankfurt",
+        "🇳🇱 Amsterdam"
+      ]
+    }
+  ]
+}
