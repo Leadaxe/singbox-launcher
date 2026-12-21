@@ -37,20 +37,20 @@ const (
 // Тексты ошибок — общие с LxBox (BACKUP.md §12); UI пропускает их через
 // locale.T.
 const (
-	RuleLinkTextDamaged     = "This link has no rules or is damaged"
-	RuleLinkTextUnsupported = "This link is not supported by this app version"
-	RuleLinkTextOnlyHTTPS   = "Only https addresses are allowed"
-	RuleLinkTextTooLarge    = "The file is too large"
-	RuleLinkTextDownload    = "Could not download rules: %s"
+	RuleLinkTextDamaged     = "This link has no rules or is damaged"           // l10n-key
+	RuleLinkTextUnsupported = "This link is not supported by this app version" // l10n-key
+	RuleLinkTextOnlyHTTPS   = "Only https addresses are allowed"               // l10n-key
+	RuleLinkTextTooLarge    = "The file is too large"                          // l10n-key
+	RuleLinkTextDownload    = "Could not download rules: %s"                   // l10n-key
 
-	rulesFileTextNotJSON   = "Not a valid JSON file. Make sure you picked a LxBox rules file."
-	rulesFileTextRoot      = "Rules file root must be a JSON object."
-	rulesFileTextBackup    = "This is a backup file, not a rules file. Restore it from the backup settings."
-	rulesFileTextNotRules  = "Not a LxBox rules file (missing or invalid app/kind markers)."
-	rulesFileTextNoFormat  = "Rules file has no valid format version."
-	rulesFileTextNewer     = "Rules file is from a newer app version. Update the launcher and retry."
-	rulesFileTextOldFormat = "This rules file is from an older L×Box version. Export the rules again."
-	rulesFileTextNoRules   = "Rules file contains no rules."
+	rulesFileTextNotJSON   = "Not a valid JSON file. Make sure you picked a LxBox rules file."               // l10n-key
+	rulesFileTextRoot      = "Rules file root must be a JSON object."                                        // l10n-key
+	rulesFileTextBackup    = "This is a backup file, not a rules file. Restore it from the backup settings." // l10n-key
+	rulesFileTextNotRules  = "Not a LxBox rules file (missing or invalid app/kind markers)."                 // l10n-key
+	rulesFileTextNoFormat  = "Rules file has no valid format version."                                       // l10n-key
+	rulesFileTextNewer     = "Rules file is from a newer app version. Update the launcher and retry."        // l10n-key
+	rulesFileTextOldFormat = "This rules file is from an older L×Box version. Export the rules again."       // l10n-key
+	rulesFileTextNoRules   = "Rules file contains no rules."                                                 // l10n-key
 )
 
 // RuleLinkError — ошибка ссылки или файла правил с текстом для человека.
@@ -290,11 +290,11 @@ func RulesFileFor(rules []state.Rule, dnsServers []state.DNSServer, appVersion s
 
 // Причины, по которым запись не переносится (тексты для UI).
 const (
-	RuleSkipUnreadable = "not readable by this version"
-	RuleSkipPreset     = "presets are not transferred"
-	RuleSkipNameExists = "a rule with this name already exists"
-	DNSSkipExists      = "already exists"
-	DNSSkipManaged     = "template and preset entries are not transferred"
+	RuleSkipUnreadable = "not readable by this version"                    // l10n-key
+	RuleSkipPreset     = "presets are not transferred"                     // l10n-key
+	RuleSkipNameExists = "a rule with this name already exists"            // l10n-key
+	DNSSkipExists      = "already exists"                                  // l10n-key
+	DNSSkipManaged     = "template and preset entries are not transferred" // l10n-key
 )
 
 // RuleImportWarnKind — вид предупреждения у переносимого правила.

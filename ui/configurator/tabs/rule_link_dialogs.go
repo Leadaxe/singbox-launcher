@@ -70,7 +70,7 @@ func ShowPasteRulesDialog(p *wizardpresentation.WizardPresenter, showAddRuleDial
 	entry := widget.NewMultiLineEntry()
 	entry.Wrapping = fyne.TextWrapBreak
 	entry.SetMinRowsVisible(4)
-	entry.SetPlaceHolder("lxbox://rules:…  https://…")
+	entry.SetPlaceHolder("lxbox://rules:…  https://…") // l10n-exempt: link forms
 	if app := fyne.CurrentApp(); app != nil && app.Clipboard() != nil {
 		if clip := app.Clipboard().Content(); looksLikeRuleLink(clip) {
 			entry.SetText(strings.TrimSpace(clip))
