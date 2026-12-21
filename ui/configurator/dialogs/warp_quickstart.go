@@ -51,7 +51,11 @@ func warpTermsLine() fyne.CanvasObject {
 }
 
 type warpStepRow struct {
-	icon   *widget.Icon
+	icon *widget.Icon
+	// spin — крутилка на месте значка, пока шаг идёт: проверка адресов
+	// длится десятки секунд, и неподвижный значок выглядел как зависание
+	// (владелец 21.12.2026: «тут прелоадер нужен»).
+	spin   *widget.Activity
 	title  *widget.Label
 	detail *widget.Label
 	box    *fyne.Container
@@ -62,18 +66,28 @@ func newWarpStepRow(title string) *warpStepRow {
 		icon:   widget.NewIcon(theme.RadioButtonIcon()),
 		title:  widget.NewLabel(title),
 		detail: widget.NewLabel(""),
+		spin:   widget.NewActivity(),
 	}
+	r.spin.Hide()
 	r.detail.Wrapping = fyne.TextWrapWord
 	r.detail.Importance = widget.LowImportance
 	r.detail.Hide()
-	r.box = container.NewVBox(container.NewBorder(nil, nil, r.icon, nil, r.title), r.detail)
+	r.box = container.NewVBox(container.NewBorder(nil, nil, container.NewStack(r.icon, r.spin), nil, r.title), r.detail)
 	return r
 }
 
 func (r *warpStepRow) set(state string, detail string, imp widget.Importance) {
+	if state == "running" {
+		r.icon.Hide()
+		r.spin.Show()
+		r.spin.Start()
+	} else {
+		r.spin.Stop()
+		r.spin.Hide()
+		r.icon.Show()
+	}
 	switch state {
 	case "running":
-		r.icon.SetResource(theme.MediaPlayIcon())
 	case "done":
 		r.icon.SetResource(theme.ConfirmIcon())
 	case "failed":
