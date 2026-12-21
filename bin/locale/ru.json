@@ -3146,6 +3146,9 @@
   "Sticky hash": {
     "value": "Sticky hash"
   },
+  "+ no domain → by app, no app → by address": {
+    "value": "+ нет домена → по программе, нет программы → по адресу"
+  },
   "Reset — clear your changes, revert to defaults": {
     "value": "Сброс — отменяет ваши изменения, возвращает значения по умолчанию"
   },
