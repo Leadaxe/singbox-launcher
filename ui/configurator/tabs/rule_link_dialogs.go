@@ -259,6 +259,9 @@ func showRulesImportPreview(p *wizardpresentation.WizardPresenter, data []byte, 
 	for i, it := range plan.Rules {
 		ruleOn[i] = it.OK
 		var notes []string
+		if it.NewName != "" {
+			notes = append(notes, fmt.Sprintf(locale.T("will be added as %s"), it.NewName))
+		}
 		for _, wn := range it.Warnings {
 			notes = append(notes, ruleImportWarningText(wn))
 		}

@@ -7682,8 +7682,8 @@
   "presets are not transferred": {
     "value": "пресеты не переносятся"
   },
-  "a rule with this name already exists": {
-    "value": "правило с таким именем уже есть"
+  "will be added as %s": {
+    "value": "будет добавлено как %s"
   },
   "already exists": {
     "value": "уже есть"

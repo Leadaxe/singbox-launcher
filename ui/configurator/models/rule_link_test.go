@@ -99,7 +99,8 @@ func TestRuleLink_RoundTripThroughModel(t *testing.T) {
 			t.Fatalf("правило %d изменилось:\n было %s\nстало %s", i, a, b)
 		}
 	}
-	// Повторный импорт той же ссылки: все правила уже есть — не переносятся.
+	// Повторный импорт той же ссылки: все имена заняты — правила приезжают
+	// под «X #2» (BACKUP.md §12 п. 4).
 	ids := map[string]bool{}
 	for _, r := range records {
 		ids[corestate.StableRuleID(r)] = true
@@ -108,8 +109,8 @@ func TestRuleLink_RoundTripThroughModel(t *testing.T) {
 	f2, _ := backup.ParseRulesFile(target.Data)
 	again := backup.PlanRulesImport(f2, backup.RulesImportEnv{RuleIDs: ids, Targets: map[string]bool{"x": true}, Fallback: "proxy-out"})
 	for _, it := range again.Rules {
-		if it.OK || it.Skip != backup.RuleSkipNameExists {
-			t.Fatalf("повтор %q: ok=%v skip=%q", it.Label, it.OK, it.Skip)
+		if want := corestate.NumberedName(corestate.NumberedNameBase(it.Label)); !it.OK || it.NewName != want || it.Rule.Name != want {
+			t.Fatalf("повтор %q: ok=%v new=%q name=%q skip=%q", it.Label, it.OK, it.NewName, it.Rule.Name, it.Skip)
 		}
 	}
 	// Цели direct-out здесь нет: правило выключено, цель — главное Направление.

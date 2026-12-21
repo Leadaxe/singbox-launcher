@@ -292,7 +292,6 @@ func RulesFileFor(rules []state.Rule, dnsServers []state.DNSServer, appVersion s
 const (
 	RuleSkipUnreadable = "not readable by this version"                    // l10n-key
 	RuleSkipPreset     = "presets are not transferred"                     // l10n-key
-	RuleSkipNameExists = "a rule with this name already exists"            // l10n-key
 	DNSSkipExists      = "already exists"                                  // l10n-key
 	DNSSkipManaged     = "template and preset entries are not transferred" // l10n-key
 )
@@ -321,7 +320,11 @@ type RuleImportWarning struct {
 
 // RuleImportItem — одна запись rules[] файла.
 type RuleImportItem struct {
-	Label    string
+	Label string
+	// NewName — имя, под которым правило приезжает, когда его имя занято
+	// (правило получателя или запись файла раньше по порядку): «X» → «X #2»,
+	// «X #N» → «X #N+1» (BACKUP.md §12 п. 4). Пусто — имя прежнее.
+	NewName  string
 	Rule     state.Rule
 	OK       bool
 	Skip     string
@@ -422,13 +425,23 @@ func planRule(raw json.RawMessage, env RulesImportEnv, dnsTags, seen map[string]
 		return RuleImportItem{Label: label, Skip: RuleSkipUnreadable}
 	}
 	r.ID, r.Num = "", nil
+	it := RuleImportItem{Label: label, OK: true}
+	taken := func(id string) bool { return env.RuleIDs[id] || seen[id] }
 	id := state.StableRuleID(r)
-	if env.RuleIDs[id] || seen[id] {
-		return RuleImportItem{Label: label, Skip: RuleSkipNameExists}
+	if taken(id) {
+		// Занятое имя — следующее свободное по единому правилу имён
+		// (решение владельца 21.12.2026). Сравнение — по идентификатору из имени.
+		base, n := state.NumberedNameBase(r.Name)
+		for ; ; n++ {
+			r.Name = state.NumberedName(base, n)
+			if id = state.StableRuleID(r); !taken(id) {
+				break
+			}
+		}
+		it.NewName = r.Name
 	}
 	seen[id] = true
 
-	it := RuleImportItem{Label: label, OK: true}
 	if len(env.Targets) > 0 {
 		r = retargetMissing(r, env, &it)
 	}
