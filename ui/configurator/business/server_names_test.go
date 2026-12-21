@@ -30,14 +30,14 @@ func TestServerNamesAcrossContainers(t *testing.T) {
 		raw, want    string
 		holder       NameHolder
 	}{
-		{"folder server against a root one", 1, 0, "DE", "DE-2", NameHolder{Name: "W-DE", Server: true}},
-		{"root against a disabled folder server", 0, -1, "DE", "DE-2", NameHolder{Name: "DE", Folder: "Home", InFolder: true}},
-		{"root against a prefixed disabled one", 0, -1, "W-FR", "W-FR-2", NameHolder{Name: "W-FR", Folder: "Work", InFolder: true}},
-		{"neighbour in the same folder", 1, 0, "FR", "FR-2", NameHolder{Name: "FR", Folder: "Work", InFolder: true}},
+		{"folder server against a root one", 1, 0, "DE", "DE #2", NameHolder{Name: "W-DE", Server: true}},
+		{"root against a disabled folder server", 0, -1, "DE", "DE #2", NameHolder{Name: "DE", Folder: "Home", InFolder: true}},
+		{"root against a prefixed disabled one", 0, -1, "W-FR", "W-FR #2", NameHolder{Name: "W-FR", Folder: "Work", InFolder: true}},
+		{"neighbour in the same folder", 1, 0, "FR", "FR #2", NameHolder{Name: "FR", Folder: "Work", InFolder: true}},
 		{"its own name", 1, 0, "NL", "NL", NameHolder{}},
 		{"its own root name", 0, -1, "W-DE", "W-DE", NameHolder{}},
 		{"a subscription node", 0, -1, "JP", "JP", NameHolder{}},
-		{"a new root server", -1, -1, "W-DE", "W-DE-2", NameHolder{Name: "W-DE", Server: true}},
+		{"a new root server", -1, -1, "W-DE", "W-DE #2", NameHolder{Name: "W-DE", Server: true}},
 	} {
 		names := NamesForServer(m, c.source, c.node)
 		if h, _ := names.Holder(c.raw); h != c.holder {
@@ -86,7 +86,7 @@ func TestCopiedAndMovedServersGetFreeNames(t *testing.T) {
 			m.Sources[0].Tag = "FR"
 			_, err := MoveNodeToFolder(m, 0, "FR", "W")
 			return err
-		}, "W-FR W-NL W-FR-2 H-DE H-W-FR"},
+		}, "W-FR W-NL W-FR #2 H-DE H-W-FR"},
 		{"move keeps a name only the server itself had", func(m *wizardmodels.WizardModel) error {
 			m.Sources[2].TagPolicy = nil
 			m.Sources[0].Tag = "NL"
@@ -97,15 +97,15 @@ func TestCopiedAndMovedServersGetFreeNames(t *testing.T) {
 		{"move to the root", func(m *wizardmodels.WizardModel) error {
 			_, err := MoveNodeToRoot(m, 3, "DE")
 			return err
-		}, "DE W-FR W-NL H-W-FR DE-2"},
+		}, "DE W-FR W-NL H-W-FR DE #2"},
 		{"ungroup", func(m *wizardmodels.WizardModel) error {
 			ExtractFolderNodesToRoot(m, 3)
 			return nil
-		}, "DE W-FR W-NL DE-2 W-FR-2"},
+		}, "DE W-FR W-NL DE #2 W-FR #2"},
 		{"duplicate a folder", func(m *wizardmodels.WizardModel) error {
 			_, err := DuplicateFolder(m, "H", "copy")
 			return err
-		}, "DE W-FR W-NL H-DE H-W-FR H-DE-2 H-W-FR-2"},
+		}, "DE W-FR W-NL H-DE H-W-FR H-DE #2 H-W-FR #2"},
 	} {
 		m := &wizardmodels.WizardModel{Sources: []corestate.Source{
 			{ID: "r1", Node: srv("DE")}, {ID: "r2", Node: off},
@@ -144,7 +144,7 @@ func TestDuplicateFolderGroupFollowsNewNames(t *testing.T) {
 	}
 	cp := m.Sources[at]
 	g := cp.Nodes[0]
-	want := []corestate.NodeLink{link("", "DE-2"), link(cp.ID, "NL-2"), link("X", "DE")}
+	want := []corestate.NodeLink{link("", "DE #2"), link(cp.ID, "NL #2"), link("X", "DE")}
 	if g.Tag != "Auto" || !reflect.DeepEqual(g.Group.Members, want) || *g.Group.Default != want[0] {
 		t.Errorf("group %q: members %+v, default %+v", g.Tag, g.Group.Members, g.Group.Default)
 	}
@@ -161,8 +161,8 @@ func TestMovedServerTakesItsRulesToTheFreeName(t *testing.T) {
 	if _, err := MoveNodeToRoot(m, 0, "DE"); err != nil {
 		t.Fatal(err)
 	}
-	if rule, dns := folderTargetsNow(t, m); rule != "DE-2" || dns != "DE-2" {
-		t.Errorf("rule → %q, dns → %q, want DE-2", rule, dns)
+	if rule, dns := folderTargetsNow(t, m); rule != "DE #2" || dns != "DE #2" {
+		t.Errorf("rule → %q, dns → %q, want DE #2", rule, dns)
 	}
 }
 
@@ -183,7 +183,7 @@ func TestFolderPrefixChangeGivesFreeNames(t *testing.T) {
 		return &wizardmodels.WizardModel{Sources: []corestate.Source{
 			{ID: "r1", Node: off}, {ID: "r2", Node: dep}, {ID: "r3", Node: srv("W-NL")},
 			{ID: "F", Name: "F", Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true},
-				TagPolicy: &corestate.TagPolicy{Prefix: "W-"}, Nodes: []corestate.Node{filled, srv("DE-2"), srv("NL")}},
+				TagPolicy: &corestate.TagPolicy{Prefix: "W-"}, Nodes: []corestate.Node{filled, srv("DE #2"), srv("NL")}},
 		}}
 	}
 	tags := func(m *wizardmodels.WizardModel) string {
@@ -196,10 +196,10 @@ func TestFolderPrefixChangeGivesFreeNames(t *testing.T) {
 
 	m := model()
 	affected := RetargetAfterFolderTagPolicy(m, func() { m.Sources[3].TagPolicy = &corestate.TagPolicy{Prefix: "X-"} })
-	if got := tags(m); got != "DE-3 DE-2 NL" {
+	if got := tags(m); got != "DE #3 DE #2 NL" {
 		t.Errorf("tags = %q", got)
 	}
-	if d := m.Sources[1].Detour; d.Tag != "DE-3" || d.FolderID != "F" || !reflect.DeepEqual(affected, []string{"dep"}) {
+	if d := m.Sources[1].Detour; d.Tag != "DE #3" || d.FolderID != "F" || !reflect.DeepEqual(affected, []string{"dep"}) {
 		t.Errorf("detour = %+v, affected = %v", d, affected)
 	}
 	if u := m.Sources[3].Nodes[0].Origin.SubURL; u != "" {
@@ -208,7 +208,7 @@ func TestFolderPrefixChangeGivesFreeNames(t *testing.T) {
 
 	m = model()
 	RetargetAfterFolderTagPolicy(m, func() { m.Sources[3].Name = "G" })
-	if got := tags(m); got != "DE DE-2 NL" {
+	if got := tags(m); got != "DE DE #2 NL" {
 		t.Errorf("without a prefix change: tags = %q", got)
 	}
 }
@@ -221,7 +221,7 @@ func TestFolderPrefixChangeAndNamesakesInside(t *testing.T) {
 	}
 	for _, c := range []struct{ root, want, detour string }{
 		{"other", "DE DE NL NL", "DE"},
-		{"X-DE", "DE-2 DE-3 NL NL", "DE-2"},
+		{"X-DE", "DE #2 DE #3 NL NL", "DE #2"},
 	} {
 		root := node(corestate.SourceKindServer, c.root)
 		root.Detour = &corestate.NodeLink{FolderID: "F", Tag: "DE"}

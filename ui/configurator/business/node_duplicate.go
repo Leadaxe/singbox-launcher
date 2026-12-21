@@ -5,33 +5,19 @@ package business
 
 import (
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 
 	corestate "singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// copyNumRe — имя или префикс, уже несущие номер копии: «X #4» (пробел
-// перед «#» необязателен — так выглядели префиксы копий до 21.12.2026).
-var copyNumRe = regexp.MustCompile(`^(.*?)\s*#(\d+)$`)
-
 // nextCopyLabel — единое правило имени копии (решение владельца 21.12.2026:
 // «X или X #NN => X #NN+1»): «X» → «X #2», «X #4» → «X #5», пусто → «#2».
 // Номер, для которого taken истинно, пропускается.
 func nextCopyLabel(raw string, taken func(string) bool) string {
-	base, n := strings.TrimSpace(raw), 2
-	if mm := copyNumRe.FindStringSubmatch(base); mm != nil {
-		if v, err := strconv.Atoi(mm[2]); err == nil {
-			base, n = strings.TrimSpace(mm[1]), v+1
-		}
-	}
+	base, n := corestate.NumberedNameBase(raw)
 	for ; ; n++ {
-		label := "#" + strconv.Itoa(n)
-		if base != "" {
-			label = base + " " + label
-		}
+		label := corestate.NumberedName(base, n)
 		if taken == nil || !taken(label) {
 			return label
 		}

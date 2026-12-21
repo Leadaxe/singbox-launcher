@@ -77,8 +77,8 @@ func TestAppendNodesToFolder_UniquifiesRawTagWithinFolder(t *testing.T) {
 	if folder.Nodes[0].Tag != "NL-1" {
 		t.Fatalf("прежний узел переименован в %q — уникализируется приезжающий, а не сидящий", folder.Nodes[0].Tag)
 	}
-	if folder.Nodes[1].Tag != "NL-1-2" {
-		t.Fatalf("тег приехавшего %q, ожидался NL-1-2", folder.Nodes[1].Tag)
+	if folder.Nodes[1].Tag != "NL-1 #2" {
+		t.Fatalf("тег приехавшего %q, ожидался NL-1 #2", folder.Nodes[1].Tag)
 	}
 }
 
@@ -139,8 +139,8 @@ func TestAppendNodesToFolder_ManyUnnamedFromOneFile(t *testing.T) {
 		t.Fatalf("добавлено %d узлов, ожидалось 2", res.Added)
 	}
 	folder := findFolder(t, m, "01FOLDER")
-	if folder.Nodes[0].Tag != "Netherlands" || folder.Nodes[1].Tag != "Netherlands-2" {
-		t.Fatalf("теги %q/%q, ожидались Netherlands / Netherlands-2",
+	if folder.Nodes[0].Tag != "Netherlands" || folder.Nodes[1].Tag != "Netherlands #2" {
+		t.Fatalf("теги %q/%q, ожидались Netherlands / Netherlands #2",
 			folder.Nodes[0].Tag, folder.Nodes[1].Tag)
 	}
 }

@@ -69,7 +69,7 @@ func TestStateEditIncidentScenario(t *testing.T) {
 	if len(res.Added) != 2 {
 		t.Fatalf("added = %+v, want vless + wg", res.Added)
 	}
-	if res.Added[0].Tag != "old-node-2" {
+	if res.Added[0].Tag != "old-node #2" {
 		t.Errorf("root tag not uniquified: %q", res.Added[0].Tag)
 	}
 	if len(res.Skipped) != 1 || res.Skipped[0].Reason != SkipSubscriptionURL || res.Skipped[0].Line != 2 {

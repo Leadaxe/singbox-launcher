@@ -247,11 +247,12 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 	return res, nil
 }
 
-// freeServerTag — raw или первое свободное «raw-2»…: свободен и финальный тег
+// freeServerTag — raw или первое свободное «raw #2»…: свободен и финальный тег
 // среди names, и сырой среди узлов папки inFolder. Имя сразу занимается.
 func freeServerTag(names, inFolder map[string]bool, policy *state.TagPolicy, raw string) string {
 	tag := raw
-	for k := 2; tag != ""; k++ {
+	base, k := state.NumberedNameBase(raw)
+	for ; tag != ""; k++ {
 		final, _ := state.NodeLinkFinalTag(policy, tag)
 		if !inFolder[tag] && !names[final] {
 			if inFolder != nil {
@@ -262,7 +263,7 @@ func freeServerTag(names, inFolder map[string]bool, policy *state.TagPolicy, raw
 			}
 			break
 		}
-		tag = fmt.Sprintf("%s-%d", raw, k)
+		tag = state.NumberedName(base, k)
 	}
 	return tag
 }

@@ -466,7 +466,7 @@
         "domain_suffix": [
           ".r11.example-1.com"
         ],
-        "outbound": "AT-2"
+        "outbound": "AT #2"
       }
     },
     {

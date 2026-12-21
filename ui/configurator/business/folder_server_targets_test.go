@@ -82,7 +82,7 @@ func TestFolderServerTargetsFollowTheServer(t *testing.T) {
 		{"the new tag belongs to another server", func(_ *testing.T, m *wizardmodels.WizardModel) {
 			m.Sources[1].Nodes[0].Tag = "X-DE"
 			setPrefix(m, "X-")
-		}, "X-DE-2"},
+		}, "X-DE #2"},
 		{"the old tag had a namesake", func(_ *testing.T, m *wizardmodels.WizardModel) {
 			m.Sources[1].Nodes[0].Tag = "W-DE"
 			setPrefix(m, "X-")

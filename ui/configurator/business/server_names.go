@@ -3,7 +3,6 @@
 package business
 
 import (
-	"fmt"
 	"strings"
 
 	corestate "singbox-launcher/core/state"
@@ -127,13 +126,15 @@ func (n *ServerNames) Holder(raw string) (NameHolder, bool) {
 	return NameHolder{}, false
 }
 
-// Suggest — raw или первое свободное «raw-2», «raw-3»….
+// Suggest — raw или первое свободное «raw #2», «raw #3»… (решение владельца
+// 21.12.2026: «X или X #NN => X #NN+1»).
 func (n *ServerNames) Suggest(raw string) string {
 	raw = strings.TrimSpace(raw)
 	name := raw
 	_, taken := n.Holder(raw)
-	for k := 2; taken; k++ {
-		name = fmt.Sprintf("%s-%d", raw, k)
+	base, k := corestate.NumberedNameBase(raw)
+	for ; taken; k++ {
+		name = corestate.NumberedName(base, k)
 		_, taken = n.Holder(name)
 	}
 	return name

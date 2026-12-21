@@ -37,7 +37,7 @@
       "enabled": true,
       "outbound_server": {
         "folder": "Dup",
-        "tag": "DE-2"
+        "tag": "DE #2"
       }
     },
     {
@@ -63,7 +63,7 @@
       "enabled": true,
       "outbound_server": {
         "folder": "Taken",
-        "tag": "NL-2"
+        "tag": "NL #2"
       }
     },
     {
@@ -74,12 +74,12 @@
     {
       "name": "Root renamed by the merge",
       "enabled": true,
-      "outbound": "AT-2"
+      "outbound": "AT #2"
     },
     {
       "name": "Name given by the merge",
       "enabled": false,
-      "outbound": "AT-2"
+      "outbound": "AT #2"
     },
     {
       "name": "One disabled server",
@@ -115,7 +115,7 @@
         "enabled": true,
         "detour_server": {
           "folder": "Dup",
-          "tag": "DE-2"
+          "tag": "DE #2"
         }
       },
       {
@@ -145,7 +145,7 @@
         "body": {
           "type": "udp",
           "server": "1.1.1.1",
-          "detour": "AT-2"
+          "detour": "AT #2"
         }
       }
     ]
@@ -159,25 +159,25 @@
   "folders": {
     "Dup": [
       "DE",
-      "DE-2"
+      "DE #2"
     ],
     "Two A": [
       "SE"
     ],
     "Two B": [
-      "SE-2"
+      "SE #2"
     ],
     "Orig": [
       "PL"
     ],
     "Orig copy": [
-      "PL-2"
+      "PL #2"
     ],
     "Root namesake": [
-      "US-2"
+      "US #2"
     ],
     "Taken": [
-      "NL-2"
+      "NL #2"
     ],
     "Work": [
       "DE"
@@ -195,7 +195,7 @@
       "DK"
     ],
     "Off B": [
-      "DK-2"
+      "DK #2"
     ]
   }
 }
