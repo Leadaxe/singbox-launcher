@@ -92,11 +92,11 @@ func showPreviewNodeContextMenu(
 		// другое место = Duplicate, затем Move to….
 		// У узла подписки пункт зовётся «Duplicate to servers»: копия
 		// появляется не тут, а уровнем выше (решение владельца 21.12.2026).
-		dupLabel := "Duplicate"
+		dupLabel := locale.T("Duplicate")
 		if ops.kind == corestate.SourceKindSubscription && !ops.rootNode {
-			dupLabel = "Duplicate to servers"
+			dupLabel = locale.T("Duplicate to servers")
 		}
-		items = append(items, fyne.NewMenuItem(locale.T(dupLabel), func() {
+		items = append(items, fyne.NewMenuItem(dupLabel, func() {
 			ops.duplicate(rawTag)
 		}))
 		// Move / Delete правят СОСТАВ контейнера, а состав подписки принадлежит
