@@ -83,6 +83,40 @@ func TestRuleLinkCorpus(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if imp, err := os.ReadFile(filepath.Join(dir, name+".import.json")); err == nil {
+				var want struct{ Rules, DNSServers, DNSRules, Warnings int }
+				var raw map[string]int
+				if err := json.Unmarshal(imp, &raw); err != nil {
+					t.Fatal(err)
+				}
+				want.Rules, want.DNSServers, want.DNSRules, want.Warnings = raw["rules"], raw["dns_servers"], raw["dns_rules"], raw["warnings"]
+				plan := PlanRulesImport(f, RulesImportEnv{Targets: map[string]bool{"direct-out": true, "reject": true}})
+				var got struct{ Rules, DNSServers, DNSRules, Warnings int }
+				for _, it := range plan.Rules {
+					if it.OK {
+						got.Rules++
+						got.Warnings += len(it.Warnings)
+						if !it.Rule.Enabled {
+							t.Errorf("правило %q приехало выключенным", it.Label)
+						}
+					} else {
+						t.Errorf("правило %q не переносится: %s", it.Label, it.Skip)
+					}
+				}
+				for _, it := range plan.DNSServers {
+					if it.OK {
+						got.DNSServers++
+					}
+				}
+				for _, it := range plan.DNSRules {
+					if it.OK {
+						got.DNSRules++
+					}
+				}
+				if got != want {
+					t.Fatalf("импорт %+v, ждали %+v", got, want)
+				}
+			}
 			own, err := EncodeRuleLink(*f)
 			if err != nil {
 				t.Fatal(err)

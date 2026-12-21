@@ -1,0 +1,33 @@
+{
+  "app": "lxbox",
+  "kind": "rules",
+  "format": 2,
+  "source_app_version": "2.27.0+feat-rule-links",
+  "rules": [],
+  "dns_servers": [
+    {
+      "kind": "user",
+      "tag": "dns-quad9",
+      "enabled": true,
+      "body": {
+        "type": "https",
+        "server": "9.9.9.9",
+        "path": "/dns-query"
+      }
+    }
+  ],
+  "dns_rules": [
+    {
+      "kind": "user",
+      "name": "Local zone",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "lan",
+          "home.arpa"
+        ],
+        "server": "dns-quad9"
+      }
+    }
+  ]
+}

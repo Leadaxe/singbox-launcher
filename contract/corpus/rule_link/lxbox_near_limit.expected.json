@@ -1,0 +1,756 @@
+{
+  "app": "lxbox",
+  "kind": "rules",
+  "format": 2,
+  "source_app_version": "2.27.0+feat-rule-links",
+  "rules": [
+    {
+      "kind": "inline",
+      "id": "10e45f21-2a20-4231-afd8-d5b83ef27c3c",
+      "name": "Rule 0",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "0.example",
+          "5s5f0p.example",
+          "bkau1e.example",
+          "hcg923.example",
+          "n4lo2s.example",
+          "swr33h.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "1a1f2e06-090a-49f6-bdbc-1ac1f0b0820f",
+      "name": "Rule 1",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "ezwtvj.example",
+          "ks28w8.example",
+          "qk7nwx.example",
+          "wcd2xm.example",
+          "124ihyb.example",
+          "17wnwz0.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "aabbf5c9-3600-45f4-b76e-0ad4b6c40708",
+      "name": "Rule 2",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "tztnr2.example",
+          "zrz2rr.example",
+          "15k4hsg.example",
+          "1bc9wt5.example",
+          "1h4fbtu.example",
+          "1mwkquj.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "1030d8ec-10bb-4eb8-9045-38f9eacb59d5",
+      "name": "Rule 3",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "18zqhml.example",
+          "1ervwna.example",
+          "1kk1bnz.example",
+          "1qc6qoo.example",
+          "1w4c5pd.example",
+          "2vdiqy.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "d02d4369-9f2f-4815-8147-f752dbcac207",
+      "name": "Rule 4",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1nznbi4.example",
+          "1trsqit.example",
+          "iu3ke.example",
+          "6azil3.example",
+          "c34xls.example",
+          "hvacmh.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "5d3dcb43-77cc-41e3-82d5-e60e7044171f",
+      "name": "Rule 5",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "3yg3ej.example",
+          "9qlif8.example",
+          "fiqxfx.example",
+          "lawcgm.example",
+          "r31rhb.example",
+          "wv76i0.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "2bae902d-46aa-4b3a-88d3-c3c131e1445d",
+      "name": "Rule 6",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "iycxa2.example",
+          "oqicar.example",
+          "uinrbg.example",
+          "10at6c5.example",
+          "162ylcu.example",
+          "1bv40dj.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "b8843da5-d8ad-4dc4-a034-1ff8644ab35e",
+      "name": "Rule 7",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "xy9r5l.example",
+          "13qf66a.example",
+          "19ikl6z.example",
+          "1faq07o.example",
+          "1l2vf8d.example",
+          "1qv0u92.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "9c8745ae-5b95-48db-b94a-78ef594cf486",
+      "name": "Rule 8",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1cy6l14.example",
+          "1iqc01t.example",
+          "1oihf2i.example",
+          "1uamu37.example",
+          "11o74s.example",
+          "6ttm5h.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "533af5ad-dbe6-4318-8bab-d3b1d46528cb",
+      "name": "Rule 9",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1ry3ewn.example",
+          "1xq8txc.example",
+          "4ha6yx.example",
+          "a9flzm.example",
+          "g1l10b.example",
+          "ltqg10.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "2f259a7a-7980-4492-a071-e7abbc6fbcbf",
+      "name": "Rule 10",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "7ww6t2.example",
+          "dp1ltr.example",
+          "jh70ug.example",
+          "p9cfv5.example",
+          "v1huvu.example",
+          "10tn9wj.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "8937fc94-c03e-4a04-a920-1a98a643b35f",
+      "name": "Rule 11",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "mwt0ol.example",
+          "soyfpa.example",
+          "yh3upz.example",
+          "14999qo.example",
+          "1a1eord.example",
+          "1ftk3s2.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "ad04fc78-c031-4c37-9262-15fde339e6de",
+      "name": "Rule 12",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "11wpuk4.example",
+          "17ov9kt.example",
+          "1dh0oli.example",
+          "1j963m7.example",
+          "1p1bimw.example",
+          "1utgxnl.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "175cd0a3-21b8-45d7-9f39-fa433766148d",
+      "name": "Rule 13",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1gwmofn.example",
+          "1mos3gc.example",
+          "1sgxih1.example",
+          "1y92xhq.example",
+          "504ajb.example",
+          "as9pk0.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "2a71f1ef-0e4b-45ab-bf52-5e4e67cf765e",
+      "name": "Rule 14",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1vwjib6.example",
+          "2nkvcr.example",
+          "8fqadg.example",
+          "e7vpe5.example",
+          "k014eu.example",
+          "ps6jfj.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "d876dbf2-6935-46ff-bea0-3d5602679854",
+      "name": "Rule 15",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "bvca7l.example",
+          "hnhp8a.example",
+          "nfn48z.example",
+          "t7sj9o.example",
+          "yzxyad.example",
+          "14s3db2.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "e6fcedc1-c20c-4b10-b868-fd570bceed98",
+      "name": "Rule 16",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "qv9434.example",
+          "wnej3t.example",
+          "12fjy4i.example",
+          "187pd57.example",
+          "1dzus5w.example",
+          "1js076l.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "5df7834e-3b81-4479-8cdb-43c9b4977d7a",
+      "name": "Rule 17",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "15v5xyn.example",
+          "1bnbczc.example",
+          "1hfgs01.example",
+          "1n7m70q.example",
+          "1szrm1f.example",
+          "1yrx124.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "de937087-ebcc-47e0-813a-e1a909b0620a",
+      "name": "Rule 18",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1kv2ru6.example",
+          "1qn86uv.example",
+          "1wfdlvk.example",
+          "36eyx5.example",
+          "8ykdxu.example",
+          "eqpsyj.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "49fe2775-d80a-4740-a32d-ff9361da746d",
+      "name": "Rule 19",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "tvjql.example",
+          "6m0yra.example",
+          "ce6drz.example",
+          "i6bsso.example",
+          "nyh7td.example",
+          "tqmmu2.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "7b0351bf-e18a-4c1e-abd9-96acc89d3260",
+      "name": "Rule 20",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "ftsdm4.example",
+          "llxsmt.example",
+          "re37ni.example",
+          "x68mo7.example",
+          "12ye1ow.example",
+          "18qjgpl.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "89bc9f96-44e6-4a1a-9ff0-9198162e283a",
+      "name": "Rule 21",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "utp7hn.example",
+          "10lumic.example",
+          "16e01j1.example",
+          "1c65gjq.example",
+          "1hyavkf.example",
+          "1nqgal4.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "fbff07a0-7731-4ebb-b53b-f6edd9f9a28b",
+      "name": "Rule 22",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "19tm1d6.example",
+          "1flrgdv.example",
+          "1ldwvek.example",
+          "1r62af9.example",
+          "1wy7pfy.example",
+          "3p92hj.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "fbed4e68-d926-4770-817c-e06af78bf65b",
+      "name": "Rule 23",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1otiv8p.example",
+          "1uloa9e.example",
+          "1cpnaz.example",
+          "74v2bo.example",
+          "cx0hcd.example",
+          "ip5wd2.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "6af63141-7d5e-4e3c-837e-535f2b233585",
+      "name": "Rule 24",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "4sbn54.example",
+          "akh25t.example",
+          "gcmh6i.example",
+          "m4rw77.example",
+          "rwxb7w.example",
+          "xp2q8l.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "855f8e73-2b4e-4db0-880c-e45382f4d56b",
+      "name": "Rule 25",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "js8h0n.example",
+          "pkdw1c.example",
+          "vcjb21.example",
+          "114oq2q.example",
+          "16wu53f.example",
+          "1cozk44.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "c1a6c7ce-a9ed-4132-9d49-1164b67c739a",
+      "name": "Rule 26",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "ys5aw6.example",
+          "14kapwv.example",
+          "1acg4xk.example",
+          "1g4ljy9.example",
+          "1lwqyyy.example",
+          "1rowdzn.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "ed3a2de4-b152-4f3f-9c78-94ed3e204522",
+      "name": "Rule 27",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1ds24rp.example",
+          "1jk7jse.example",
+          "1pccyt3.example",
+          "1v4idts.example",
+          "1vjqvd.example",
+          "7np5w2.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "f239ac69-735f-43a7-bd28-a34d13cbfbf6",
+      "name": "Rule 28",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1sryyn8.example",
+          "1yk4dnx.example",
+          "5b5qpi.example",
+          "b3b5q7.example",
+          "gvgkqw.example",
+          "mnlzrl.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "6cc74678-be27-4282-83e7-dc53ae73017a",
+      "name": "Rule 29",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "8qrqjn.example",
+          "eix5kc.example",
+          "kb2kl1.example",
+          "q37zlq.example",
+          "vvdemf.example",
+          "11nitn4.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "75e6d246-7ec9-4b33-9c79-2439b5d9bf45",
+      "name": "Rule 30",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "nqokf6.example",
+          "titzfv.example",
+          "zazegk.example",
+          "1534th9.example",
+          "1ava8hy.example",
+          "1gnfnin.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "a7404e17-8393-4f61-8482-a24670084839",
+      "name": "Rule 31",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "12qleap.example",
+          "18iqtbe.example",
+          "1eaw8c3.example",
+          "1k31ncs.example",
+          "1pv72dh.example",
+          "1vnche6.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "0de05dc2-53ff-41ba-be15-1bf49d118bb0",
+      "name": "Rule 32",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1hqi868.example",
+          "1ninn6x.example",
+          "1tat27m.example",
+          "1uf97.example",
+          "5tzu9w.example",
+          "bm59al.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "a9c220fa-bfea-4291-96fc-e60dca7a3f2e",
+      "name": "Rule 33",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1wqf21r.example",
+          "3hgf3c.example",
+          "99lu41.example",
+          "f1r94q.example",
+          "ktwo5f.example",
+          "qm2364.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "4e6ec158-d781-456a-a4d3-376c8f62e9d6",
+      "name": "Rule 34",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "cp7ty6.example",
+          "ihd8yv.example",
+          "o9inzk.example",
+          "u1o309.example",
+          "ztti0y.example",
+          "15lyx1n.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "d109dba3-3c38-42a4-b953-8e8bae1e7ace",
+      "name": "Rule 35",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "rp4ntp.example",
+          "xha2ue.example",
+          "139fhv3.example",
+          "191kwvs.example",
+          "1etqbwh.example",
+          "1klvqx6.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "2b0e37f8-4f7f-4422-aa0e-c56fbba86007",
+      "name": "Rule 36",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "16p1hp8.example",
+          "1ch6wpx.example",
+          "1i9cbqm.example",
+          "1o1hqrb.example",
+          "1ttn5s0.example",
+          "koitl.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "c4362d23-82cb-4ea7-833a-a1913474e598",
+      "name": "Rule 37",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1loybkr.example",
+          "1rh3qlg.example",
+          "1x995m5.example",
+          "40ainq.example",
+          "9sfxof.example",
+          "fklcp4.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "6bb7c5c8-aa95-4188-9d3b-99dc4bde2405",
+      "name": "Rule 38",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1nr3h6.example",
+          "7fwihv.example",
+          "d81xik.example",
+          "j07cj9.example",
+          "oscrjy.example",
+          "uki6kn.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "e8a87752-a7f5-456b-849b-74134ed8e929",
+      "name": "Rule 39",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "gnnxcp.example",
+          "mftcde.example",
+          "s7yre3.example",
+          "y046es.example",
+          "13s9lfh.example",
+          "19kf0g6.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "7858f790-74cc-4c14-bf0d-26ebe3719cd4",
+      "name": "Rule 40",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "vnkr88.example",
+          "11fq68x.example",
+          "177vl9m.example",
+          "1d010ab.example",
+          "1is6fb0.example",
+          "1okbubp.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "023cc606-30c5-4092-b006-bac7f00344f3",
+      "name": "Rule 41",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1anhl3r.example",
+          "1gfn04g.example",
+          "1m7sf55.example",
+          "1rzxu5u.example",
+          "1xs396j.example",
+          "4j4m84.example"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "06cd593d-3d14-4880-8d37-1d0d784028c3",
+      "name": "Rule 42",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "1pneeza.example",
+          "1vfjtzz.example",
+          "26l71k.example",
+          "7yqm29.example",
+          "dqw12y.example",
+          "jj1g3n.example"
+        ],
+        "outbound": "direct-out"
+      }
+    },
+    {
+      "kind": "inline",
+      "id": "4385a05a-7344-4b16-996b-ff64645d43be",
+      "name": "Rule 43",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "5m76vp.example",
+          "beclwe.example",
+          "h6i0x3.example",
+          "mynfxs.example",
+          "sqsuyh.example",
+          "yiy9z6.example"
+        ],
+        "action": "reject"
+      }
+    }
+  ]
+}

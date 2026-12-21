@@ -1,0 +1,37 @@
+{
+  "app": "lxbox",
+  "kind": "rules",
+  "format": 2,
+  "source_app_version": "2.27.0+feat-rule-links",
+  "rules": [
+    {
+      "kind": "inline",
+      "id": "739cfe96-5a22-4739-9a95-e3be8481ea89",
+      "name": "Media via DNS",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "example-media.com",
+          "cdn.example-media.net"
+        ],
+        "outbound": "direct-out"
+      },
+      "dns": {
+        "enabled": true,
+        "serverTag": "dns-quad9"
+      }
+    }
+  ],
+  "dns_servers": [
+    {
+      "kind": "user",
+      "tag": "dns-quad9",
+      "enabled": true,
+      "body": {
+        "type": "https",
+        "server": "9.9.9.9",
+        "path": "/dns-query"
+      }
+    }
+  ]
+}
