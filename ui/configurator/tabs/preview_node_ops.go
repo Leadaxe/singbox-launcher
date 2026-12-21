@@ -559,7 +559,7 @@ func dereferenceEditedSourceNode(src *wizardmodels.Source) bool {
 }
 
 // duplicate — «Duplicate»: копия узла сразу под оригиналом, выключенная, с
-// именем «Copy <имя>» (business.DuplicateNode; решение владельца 21.12.2026).
+// именем «<имя> #2» (business.DuplicateNode; решение владельца 21.12.2026).
 // У узла подписки копия ложится корневым сервером под подпиской.
 func (o *previewNodeOps) duplicate(rawTag string) {
 	m := o.presenter.Model()

@@ -112,7 +112,7 @@ func renameFolder(presenter *wizardpresentation.WizardPresenter, guiState *wizar
 
 // showDuplicateFolderDialog — окно «Duplicate folder»: имя копии и префикс
 // тегов её серверов. Префикс подставлен сам (NextFolderCopyPrefix: «X» →
-// «X#2», «X#4» → «X#5»; решение владельца 21.12.2026), его можно поправить.
+// «X #2», «X #4» → «X #5»; решение владельца 21.12.2026), его можно поправить.
 // Вид и клавиши — как у showFolderNameDialog.
 func showDuplicateFolderDialog(win fyne.Window, initialName, initialPrefix string, onOK func(name, prefix string)) {
 	if win == nil || onOK == nil {

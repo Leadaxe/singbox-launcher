@@ -19,7 +19,7 @@ import (
 //     (NODE_LINK.md §3: имя одно на всех своих, выключенных
 //     тоже); ссылки внутри копии идут за новым именем;
 //   - тег-политика и detour папки — как у оригинала; префикс — тот, что
-//     передан в DuplicateFolderWithPrefix (из окна — «X#2», 21.12.2026);
+//     передан в DuplicateFolderWithPrefix (из окна — «X #2», 21.12.2026);
 //   - ссылки ВНУТРЬ папки (detour узла или папки на соседа, явный состав и
 //     умолчание авто-узла, член «вся папка») указывают на копию; ссылки
 //     наружу остаются как были.
@@ -38,7 +38,7 @@ func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, e
 }
 
 // DuplicateFolderWithPrefix — то же, с префиксом тегов копии prefix (окно
-// «Duplicate folder» подставляет NextFolderCopyPrefix: «X» → «X#2»). С другим
+// «Duplicate folder» подставляет NextFolderCopyPrefix: «X» → «X #2»). С другим
 // префиксом имена серверов копии свободны и остаются как у оригинала.
 func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, prefix string) (int, error) {
 	if m == nil {

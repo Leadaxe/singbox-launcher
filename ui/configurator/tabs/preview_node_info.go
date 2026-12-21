@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
@@ -86,10 +87,16 @@ func showPreviewNodeContextMenu(
 		// «Duplicate» есть ВСЕГДА, в том числе у подписки: копия ничего
 		// в источнике не меняет, а это ровно требование П2 — забрать узел
 		// провайдера себе. Копия встаёт под оригиналом; у подписки — корневым
-		// сервером под ней. Отдельного «Copy to…» нет (решение владельца
+		// сервером под ней («X» → «X #2», «X #4» → «X #5»). Отдельного «Copy to…» нет (решение владельца
 		// 21.12.2026: один пункт копирования в обоих клиентах) — копия в
 		// другое место = Duplicate, затем Move to….
-		items = append(items, fyne.NewMenuItem(locale.T("Duplicate"), func() {
+		// У узла подписки пункт зовётся «Duplicate to servers»: копия
+		// появляется не тут, а уровнем выше (решение владельца 21.12.2026).
+		dupLabel := "Duplicate"
+		if ops.kind == corestate.SourceKindSubscription && !ops.rootNode {
+			dupLabel = "Duplicate to servers"
+		}
+		items = append(items, fyne.NewMenuItem(locale.T(dupLabel), func() {
 			ops.duplicate(rawTag)
 		}))
 		// Move / Delete правят СОСТАВ контейнера, а состав подписки принадлежит

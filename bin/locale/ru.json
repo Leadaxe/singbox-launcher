@@ -7697,6 +7697,9 @@
   "DNS servers in the link, with their addresses: %s": {
     "value": "DNS-серверы в ссылке, вместе с адресами: %s"
   },
+  "Duplicate to servers": {
+    "value": "Дублировать в серверы"
+  },
   "Duplicate": {
     "value": "Дублировать"
   },

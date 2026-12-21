@@ -13,58 +13,60 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// copyNamePrefixRe — имя, уже несущее метку копии: «Copy X», «Copy2 X».
-var copyNamePrefixRe = regexp.MustCompile(`^Copy\d* (.+)$`)
+// copyNumRe — имя или префикс, уже несущие номер копии: «X #4» (пробел
+// перед «#» необязателен — так выглядели префиксы копий до 21.12.2026).
+var copyNumRe = regexp.MustCompile(`^(.*?)\s*#(\d+)$`)
 
-// copyNodeName — имя копии сервера: «Copy X», занято — «Copy2 X», «Copy3 X»….
-// Копия копии нумеруется от исходного имени, без «Copy Copy X».
-func copyNodeName(raw string, names *ServerNames) string {
-	base := strings.TrimSpace(raw)
-	if mm := copyNamePrefixRe.FindStringSubmatch(base); mm != nil {
-		base = mm[1]
-	}
-	for k := 1; ; k++ {
-		label := "Copy"
-		if k > 1 {
-			label = "Copy" + strconv.Itoa(k)
+// nextCopyLabel — единое правило имени копии (решение владельца 21.12.2026:
+// «X или X #NN => X #NN+1»): «X» → «X #2», «X #4» → «X #5», пусто → «#2».
+// Номер, для которого taken истинно, пропускается.
+func nextCopyLabel(raw string, taken func(string) bool) string {
+	base, n := strings.TrimSpace(raw), 2
+	if mm := copyNumRe.FindStringSubmatch(base); mm != nil {
+		if v, err := strconv.Atoi(mm[2]); err == nil {
+			base, n = strings.TrimSpace(mm[1]), v+1
 		}
-		name := label + " " + base
-		if _, taken := names.Holder(name); !taken {
-			return name // занимает вызывающий (placeNodeIntoFolder / promoteNodeToRoot)
+	}
+	for ; ; n++ {
+		label := "#" + strconv.Itoa(n)
+		if base != "" {
+			label = base + " " + label
+		}
+		if taken == nil || !taken(label) {
+			return label
 		}
 	}
 }
 
-// folderPrefixNumRe — префикс, кончающийся меткой копии «#N».
-var folderPrefixNumRe = regexp.MustCompile(`^(.*)#(\d+)$`)
+// copyNodeName — имя копии сервера по nextCopyLabel: «X» → «X #2», занято —
+// «X #3»…. Имя не занимается: это делает вызывающий
+// (placeNodeIntoFolder / promoteNodeToRoot).
+func copyNodeName(raw string, names *ServerNames) string {
+	return nextCopyLabel(raw, func(n string) bool {
+		_, taken := names.Holder(n)
+		return taken
+	})
+}
 
-// NextFolderCopyPrefix — префикс копии папки: «X» → «X#2», «X#4» → «X#5»;
-// номер, занятый префиксом другой папки, пропускается. Пробелы в конце
-// префикса (разделитель перед именем узла) остаются на месте. У папки без
-// префикса — «#2 », чтобы метка не слиплась с именем узла.
+// NextFolderCopyPrefix — префикс копии папки по nextCopyLabel: «X» → «X #2»,
+// «X #4» → «X #5»; номер, занятый префиксом другой папки, пропускается.
+// Пробелы в конце префикса (разделитель перед именем узла) остаются на месте.
+// У папки без префикса — «#2 », чтобы метка не слиплась с именем узла.
 func NextFolderCopyPrefix(m *wizardmodels.WizardModel, prefix string) string {
 	core := strings.TrimRight(prefix, " ")
 	tail := prefix[len(core):]
 	if core == "" {
 		tail = " "
 	}
-	base, n := core, 2
-	if mm := folderPrefixNumRe.FindStringSubmatch(core); mm != nil {
-		if v, err := strconv.Atoi(mm[2]); err == nil {
-			base, n = mm[1], v+1
-		}
-	}
 	taken := map[string]bool{}
 	if m != nil {
 		for i := range m.Sources {
 			if tp := m.Sources[i].TagPolicy; tp != nil {
-				taken[strings.TrimRight(tp.Prefix, " ")] = true
+				taken[strings.TrimSpace(tp.Prefix)] = true
 			}
 		}
 	}
-	for ; taken[base+"#"+strconv.Itoa(n)]; n++ {
-	}
-	return base + "#" + strconv.Itoa(n) + tail
+	return nextCopyLabel(core, func(p string) bool { return taken[p] }) + tail
 }
 
 // FolderTagPrefix — префикс тег-политики папки по ULID (пусто — нет политики
@@ -79,7 +81,7 @@ func FolderTagPrefix(m *wizardmodels.WizardModel, folderID string) string {
 }
 
 // DuplicateNode — копия узла (srcIndex, rawTag) сразу под оригиналом, в том же
-// месте, ВЫКЛЮЧЕННАЯ, с именем «Copy <имя>». Возвращает имя копии.
+// месте, ВЫКЛЮЧЕННАЯ, с именем «<имя> #2». Возвращает имя копии.
 //
 //   - узел папки — копия в той же папке, следующей строкой;
 //   - корневой узел — корневой источник сразу за оригиналом;

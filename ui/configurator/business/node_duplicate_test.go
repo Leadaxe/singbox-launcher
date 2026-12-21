@@ -11,14 +11,14 @@ func TestDuplicateNode_InFolderBelowOriginalOff(t *testing.T) {
 	m := &wizardmodels.WizardModel{Sources: []corestate.Source{
 		moveTestFolder("F", "Work", moveTestNode("DE", true, ""), moveTestNode("FR", true, "")),
 	}}
-	for _, want := range []string{"Copy DE", "Copy2 DE"} {
+	for _, want := range []string{"DE #2", "DE #3"} {
 		name, err := DuplicateNode(m, 0, "DE")
 		if err != nil || name != want {
 			t.Fatalf("duplicate: %q, %v; want %q", name, err, want)
 		}
 	}
-	// Копия копии — от исходного имени.
-	if name, _ := DuplicateNode(m, 0, "Copy DE"); name != "Copy3 DE" {
+	// Копия копии: «DE #2» → «DE #3» занят → «DE #4».
+	if name, _ := DuplicateNode(m, 0, "DE #2"); name != "DE #4" {
 		t.Fatalf("copy of a copy: %q", name)
 	}
 	got := ""
@@ -28,7 +28,7 @@ func TestDuplicateNode_InFolderBelowOriginalOff(t *testing.T) {
 			t.Fatalf("copy %q is on", n.Tag)
 		}
 	}
-	if got != "DE|Copy2 DE|Copy DE|Copy3 DE|FR|" {
+	if got != "DE|DE #3|DE #2|DE #4|FR|" {
 		t.Fatalf("order: %s", got)
 	}
 }
@@ -43,14 +43,14 @@ func TestDuplicateNode_SubscriptionNodeBecomesRootServerUnlinked(t *testing.T) {
 		{Node: moveTestNode("Other", true, ""), ID: "R"},
 	}}
 	name, err := DuplicateNode(m, 0, "NL-1")
-	if err != nil || name != "Copy NL-1" {
+	if err != nil || name != "NL-1 #2" {
 		t.Fatalf("duplicate: %q, %v", name, err)
 	}
 	if len(m.Sources[0].Nodes) != 1 {
 		t.Fatal("subscription changed")
 	}
 	cp := m.Sources[1]
-	if cp.Tag != "Copy NL-1" || cp.Enabled || cp.ID == "" || cp.Origin.SubURL != "" {
+	if cp.Tag != "NL-1 #2" || cp.Enabled || cp.ID == "" || cp.Origin.SubURL != "" {
 		t.Fatalf("copy: %+v", cp.Node)
 	}
 	if m.Sources[0].Nodes[0].Origin.SubURL == "" {
@@ -61,25 +61,26 @@ func TestDuplicateNode_SubscriptionNodeBecomesRootServerUnlinked(t *testing.T) {
 func TestDuplicateNode_RootServer(t *testing.T) {
 	m := &wizardmodels.WizardModel{Sources: []corestate.Source{
 		{Node: moveTestNode("DE", true, ""), ID: "A"},
-		{Node: moveTestNode("Copy DE", true, ""), ID: "B"}, // имя уже занято вручную
+		{Node: moveTestNode("DE #2", true, ""), ID: "B"}, // имя уже занято вручную
 	}}
 	name, err := DuplicateNode(m, 0, "DE")
-	if err != nil || name != "Copy2 DE" || m.Sources[1].Tag != "Copy2 DE" {
+	if err != nil || name != "DE #3" || m.Sources[1].Tag != "DE #3" {
 		t.Fatalf("duplicate: %q, %v", name, err)
 	}
 }
 
 func TestNextFolderCopyPrefix(t *testing.T) {
 	m := &wizardmodels.WizardModel{Sources: []corestate.Source{
-		{Node: corestate.Node{Kind: corestate.SourceKindFolder}, ID: "X", TagPolicy: &corestate.TagPolicy{Prefix: "W#2 "}},
+		{Node: corestate.Node{Kind: corestate.SourceKindFolder}, ID: "X", TagPolicy: &corestate.TagPolicy{Prefix: "W #2 "}},
 	}}
 	for in, want := range map[string]string{
-		"":     "#2 ",
-		"DE":   "DE#2",
-		"DE ":  "DE#2 ",
-		"DE#4": "DE#5",
-		"W":    "W#3", // «W#2» занят другой папкой
-		"W#2 ": "W#3 ",
+		"":      "#2 ",
+		"DE":    "DE #2",
+		"DE ":   "DE #2 ",
+		"DE #4": "DE #5",
+		"DE#4":  "DE #5", // старая запись без пробела
+		"W":     "W #3",  // «W #2» занят другой папкой
+		"W #2 ": "W #3 ",
 	} {
 		if got := NextFolderCopyPrefix(m, in); got != want {
 			t.Errorf("%q → %q, want %q", in, got, want)
