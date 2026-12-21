@@ -142,6 +142,9 @@ const (
 // запуска, а без него — что ядро остановилось и где подробности.
 // afterRestart — ядро упало и после единственной попытки перезапуска.
 func (ac *AppController) showCoreStopped(o coreRunOutcome, afterRestart bool) {
+	if o.fatal != "" && ac.showIPv6UnavailableIfMatches(o.fatal) {
+		return
+	}
 	cause := o.fatal
 	if cause == "" {
 		if afterRestart {

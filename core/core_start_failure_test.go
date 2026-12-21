@@ -43,3 +43,19 @@ func TestCoreStartFailureCauseFromThisRun(t *testing.T) {
 		t.Fatalf("after rotation fatal=%q", got.fatal)
 	}
 }
+
+// Ошибка IPv6 узнаётся по тексту ядра при любом языке Windows; прочие
+// отказы туннеля — нет (SPEC 219).
+func TestIPv6AddressErrorRecognized(t *testing.T) {
+	cases := map[string]bool{
+		"start service: start inbound: start inbound/tun[tun-in]: configure tun interface: set ipv6 address: Element not found.": true,
+		"start service: start inbound: start inbound/tun[tun-in]: configure tun interface: set ipv6 address: Элемент не найден.": true,
+		"start service: start inbound: start inbound/tun[tun-in]: configure tun interface: set ipv4 address: Element not found.": false,
+		"decode config: outbounds[2]: unknown outbound type: chain":                                                              false,
+	}
+	for text, want := range cases {
+		if got := isIPv6AddressError(text); got != want {
+			t.Errorf("isIPv6AddressError(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

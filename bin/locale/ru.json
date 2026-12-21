@@ -530,6 +530,42 @@
   "Could not stop sing-box with administrator rights (dialog cancelled or error). The core may still be running — try Stop again or quit sing-box in Activity Monitor.": {
     "value": "Не удалось остановить sing-box с правами администратора (отмена диалога или ошибка). Ядро может всё ещё работать — нажмите Stop ещё раз или завершите процесс в «Мониторинг системы»."
   },
+  "IPv6 is turned off in Windows": {
+    "value": "IPv6 выключен в Windows"
+  },
+  "The VPN did not start: IPv6 is turned off in Windows settings, so the tunnel could not get an IPv6 address.": {
+    "value": "VPN не запустился: IPv6 выключен в настройках Windows, и туннель не смог получить IPv6-адрес."
+  },
+  "The tunnel could not get an IPv6 address": {
+    "value": "Туннель не смог получить IPv6-адрес"
+  },
+  "The VPN did not start: Windows did not let the tunnel use IPv6.": {
+    "value": "VPN не запустился: Windows не дала туннелю IPv6."
+  },
+  "IPv6 is on in Windows settings, so something else blocks it, such as another network program.": {
+    "value": "В настройках Windows IPv6 включён, значит, его блокирует что-то другое, например другая сетевая программа."
+  },
+  "Start without IPv6 turns off Enable IPv6 in the launcher. You can turn it back on in Configurator → Settings.": {
+    "value": "«Start without IPv6» снимает в лаунчере галку Enable IPv6. Вернуть её можно в Configurator → Settings."
+  },
+  "Turn on IPv6 in Windows needs administrator rights and a Windows restart.": {
+    "value": "Чтобы включить IPv6 в Windows, нужны права администратора и перезагрузка Windows."
+  },
+  "Start without IPv6": {
+    "value": "Запустить без IPv6"
+  },
+  "Turn on IPv6 in Windows…": {
+    "value": "Включить IPv6 в Windows…"
+  },
+  "IPv6 is turned on in Windows": {
+    "value": "IPv6 в Windows включён"
+  },
+  "Restart Windows, then start the VPN.": {
+    "value": "Перезагрузите Windows, затем запустите VPN."
+  },
+  "Could not turn on IPv6 in Windows: %s": {
+    "value": "Не удалось включить IPv6 в Windows: %s"
+  },
   "The core stopped right after start. Details are in the core log.": {
     "value": "Ядро остановилось сразу после запуска. Подробности в журнале ядра."
   },
