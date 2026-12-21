@@ -28,7 +28,7 @@
 //   - «Copy JSON» / «Copy tag» — то же, что у одноимённых пунктов строки узла
 //     контейнера: тело, которое уедет в конфиг, и имя, которым узел зовут
 //     правила.
-//   - «Copy to…» / «Move to…» → `previewNodeOps`
+//   - «Duplicate» / «Move to…» → `previewNodeOps`
 //     (showMoveOrCopyDialog / applyMoveOrCopy) — тот же диалог, тот же
 //     showStaleSelectionDialog и тот же showNodeRefsRepointedDialog, что в
 //     Preview. Второй набор диалогов разъехался бы с первым текстами и
@@ -135,9 +135,6 @@ func showSourceRowNodeContextMenu(
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem(locale.T("Duplicate"), func() {
 			ops.duplicate(rawTag)
-		}),
-		fyne.NewMenuItem(locale.T("Copy to…"), func() {
-			ops.showMoveOrCopyDialog(rawTag, false)
 		}),
 		fyne.NewMenuItem(locale.T("Move to…"), func() {
 			ops.showMoveOrCopyDialog(rawTag, true)

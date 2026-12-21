@@ -3584,9 +3584,6 @@
   "Read-only: the sing-box outbounds this folder is built from. Edit a node through its own entry on the Preview tab.": {
     "value": "Только чтение: outbound'ы sing-box, из которых собирается папка. Узел правится своей записью на вкладке «Просмотр»."
   },
-  "Copy to…": {
-    "value": "Скопировать в…"
-  },
   "Move to…": {
     "value": "Перенести в…"
   },

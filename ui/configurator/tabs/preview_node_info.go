@@ -83,16 +83,14 @@ func showPreviewNodeContextMenu(
 		if len(items) > 0 {
 			items = append(items, fyne.NewMenuItemSeparator())
 		}
-		// «Copy to…» есть ВСЕГДА, в том числе у подписки: копия ничего
+		// «Duplicate» есть ВСЕГДА, в том числе у подписки: копия ничего
 		// в источнике не меняет, а это ровно требование П2 — забрать узел
-		// провайдера себе.
-		// «Duplicate» — копия на месте, под оригиналом; у подписки — корневым
-		// сервером под ней (решение владельца 21.12.2026).
+		// провайдера себе. Копия встаёт под оригиналом; у подписки — корневым
+		// сервером под ней. Отдельного «Copy to…» нет (решение владельца
+		// 21.12.2026: один пункт копирования в обоих клиентах) — копия в
+		// другое место = Duplicate, затем Move to….
 		items = append(items, fyne.NewMenuItem(locale.T("Duplicate"), func() {
 			ops.duplicate(rawTag)
-		}))
-		items = append(items, fyne.NewMenuItem(locale.T("Copy to…"), func() {
-			ops.showMoveOrCopyDialog(rawTag, false)
 		}))
 		// Move / Delete правят СОСТАВ контейнера, а состав подписки принадлежит
 		// провайдеру (features/sources.md §«Свобода и несвобода узлов»):
