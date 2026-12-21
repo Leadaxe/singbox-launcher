@@ -355,10 +355,9 @@ func ShowCopyRulesLinkDialog(p *wizardpresentation.WizardPresenter) {
 		dialogs.ShowInfo(w, locale.T("Copy rules as link"), locale.T("There are no rules of your own to copy. Presets from the library are not put in links."))
 		return
 	}
+	// По умолчанию ни одно правило не отмечено: человек сам выбирает, что
+	// отдать (владелец 21.12.2026: «по умолчанию все выключены галки»).
 	picked := make([]bool, len(rules))
-	for i := range picked {
-		picked[i] = true
-	}
 	templateTags := wizardbusiness.ExtractTemplateDNSTags(model.TemplateData)
 	note := widget.NewLabel("")
 	note.Wrapping = fyne.TextWrapWord
@@ -424,7 +423,6 @@ func ShowCopyRulesLinkDialog(p *wizardpresentation.WizardPresenter) {
 			picked[i] = on
 			recompute()
 		})
-		chk.Checked = true
 		list.Add(chk)
 	}
 	recompute()
