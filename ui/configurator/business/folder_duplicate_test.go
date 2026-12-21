@@ -52,8 +52,8 @@ func TestDuplicateFolder(t *testing.T) {
 	m.Sources[pos].Enabled = true
 	m.Sources[pos].TagPolicy.Prefix = "C:"
 	nodes := buildNodesByTag(t, m)
-	if got := nodes["C:b-2"]; got == nil || got["detour"] != "C:a-2" {
-		t.Errorf("C:b-2 → detour %v, ждали C:a-2", got)
+	if got := nodes["C:b #2"]; got == nil || got["detour"] != "C:a #2" {
+		t.Errorf("C:b #2 → detour %v, ждали C:a #2", got)
 	}
 	if got := nodes["W:b"]; got == nil || got["detour"] != "W:a" {
 		t.Errorf("W:b → detour %v, ждали W:a", got)

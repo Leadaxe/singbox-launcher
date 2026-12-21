@@ -105,8 +105,10 @@ type previewNodeOps struct {
 //     разъехался бы с первым (у формы есть сброс ссылок на Save, у меню его
 //     не было бы).
 //
-// «Copy to…» при этом есть ВЕЗДЕ: копия ничего в источнике не меняет —
-// это ровно требование П2 «забрать узел провайдера себе».
+// «Duplicate» при этом есть ВЕЗДЕ: копия ничего в источнике не меняет —
+// это ровно требование П2 «забрать узел провайдера себе». Пункта «Copy to…»
+// в меню нет (решение владельца 21.12.2026); ветка copy диалога осталась
+// для тестов механики W2.
 func (o *previewNodeOps) nodeOpsAllowed() bool {
 	if o == nil {
 		return false
@@ -554,4 +556,24 @@ func dereferenceEditedSourceNode(src *wizardmodels.Source) bool {
 		return false
 	}
 	return wizardbusiness.DereferenceNodeOrigin(&src.Node)
+}
+
+// duplicate — «Duplicate»: копия узла сразу под оригиналом, выключенная, с
+// именем «<имя> #2» (business.DuplicateNode; решение владельца 21.12.2026).
+// У узла подписки копия ложится корневым сервером под подпиской.
+func (o *previewNodeOps) duplicate(rawTag string) {
+	m := o.presenter.Model()
+	if m == nil {
+		return
+	}
+	name, err := wizardbusiness.DuplicateNode(m, o.sourceIndex, rawTag)
+	if err != nil {
+		dialog.ShowError(err, o.win)
+		return
+	}
+	applySourceMutation(o.presenter, o.guiState)
+	o.afterModelMutation()
+	dialogs.ShowAutoHideInfo(fyne.CurrentApp(), o.win,
+		locale.T("Copy added below, turned off"),
+		locale.Tf("%s — turn it on when it's ready.", name))
 }

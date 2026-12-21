@@ -21,7 +21,7 @@ import (
 	"singbox-launcher/internal/locale"
 )
 
-// rawBody — тело подписки фикстур: дубль тега (NL-1 дважды → NL-1-2),
+// rawBody — тело подписки фикстур: дубль тега (NL-1 дважды → NL-1 #2),
 // байтовый дубль (NL-1-copy схлопывается дедупом), RU-1 отсекается skip.
 const rawBody = `vless://11111111-1111-4111-8111-111111111111@nl.example:443?security=tls&sni=nl.example&type=ws&path=/ws#NL-1
 vless://22222222-2222-4222-8222-222222222222@de2.example:443?security=tls&sni=de2.example#DE-2
@@ -198,7 +198,7 @@ func TestMigrationScenario1Materialization(t *testing.T) {
 	for _, n := range sub.Nodes {
 		tags = append(tags, n.Tag)
 	}
-	want := []string{"NL-1", "DE-2", "NL-1-2"}
+	want := []string{"NL-1", "DE-2", "NL-1 #2"}
 	if !reflect.DeepEqual(tags, want) {
 		t.Fatalf("materialized raw tags = %v, want %v (skip/дедуп/уникализация)", tags, want)
 	}
@@ -269,8 +269,8 @@ func TestMigrationScenario2DisabledMarks(t *testing.T) {
 	if enabledByTag["NL-1"] {
 		t.Error("NL-1: отметка по legacy-hex не докручена")
 	}
-	if !enabledByTag["NL-1-2"] {
-		t.Error("NL-1-2 выключен без отметки")
+	if !enabledByTag["NL-1 #2"] {
+		t.Error("NL-1 #2 выключен без отметки")
 	}
 	if !hasWarningContaining(s.Migration, "ghost-mark") {
 		t.Errorf("несматченный ключ не в отчёте: %v", s.Migration.Warnings)
@@ -292,8 +292,8 @@ func TestMigrationScenario2DisabledMarks(t *testing.T) {
 	if canonEnabled["NL-1"] {
 		t.Error("проекция не получила переписанный hex → NL-1")
 	}
-	if !canonEnabled["NL-1-2"] {
-		t.Error("NL-1-2 выключен в проекции без отметки")
+	if !canonEnabled["NL-1 #2"] {
+		t.Error("NL-1 #2 выключен в проекции без отметки")
 	}
 }
 

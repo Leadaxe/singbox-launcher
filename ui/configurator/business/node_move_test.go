@@ -111,8 +111,8 @@ func TestCopyNodeToFolder_TagCollisionSuffixed(t *testing.T) {
 	if len(folder.Nodes) != 2 {
 		t.Fatalf("ожидалось два узла в папке, получено %d", len(folder.Nodes))
 	}
-	if folder.Nodes[0].Tag != "NL-1" || folder.Nodes[1].Tag != "NL-1-2" {
-		t.Fatalf("коллизия сырого тега не разрешена суффиксом: %q, %q",
+	if folder.Nodes[0].Tag != "NL-1" || folder.Nodes[1].Tag != "NL-1 #2" {
+		t.Fatalf("коллизия сырого тега не разрешена именем копии: %q, %q",
 			folder.Nodes[0].Tag, folder.Nodes[1].Tag)
 	}
 }
@@ -355,7 +355,7 @@ func TestExtractFolderNodesToRoot_UniquifiesAgainstRoot(t *testing.T) {
 	if len(m.Sources) != 3 {
 		t.Fatalf("ожидалось 3 источника, получено %d", len(m.Sources))
 	}
-	if m.Sources[2].Tag != "NL-1-2" {
+	if m.Sources[2].Tag != "NL-1 #2" {
 		t.Fatalf("коллизия корневого тега не разрешена суффиксом: %q", m.Sources[2].Tag)
 	}
 }
@@ -412,8 +412,8 @@ func TestExtractFolderNodesToRoot_UniqueAgainstFolderReplaceTag(t *testing.T) {
 	if promoted == nil {
 		t.Fatalf("узел не вынесен в корень: %+v", m.Sources)
 	}
-	if promoted.Tag != "NL-2" {
-		t.Fatalf("тег вынесенного узла = %q, ожидался NL-2 (NL занят заменой свёрнутой папки)", promoted.Tag)
+	if promoted.Tag != "NL #2" {
+		t.Fatalf("тег вынесенного узла = %q, ожидался NL #2 (NL занят заменой свёрнутой папки)", promoted.Tag)
 	}
 }
 
@@ -440,8 +440,8 @@ func TestExtractFolderNodesToRoot_UniqueAgainstAutoTwins(t *testing.T) {
 	if promoted == nil {
 		t.Fatalf("узел не вынесен в корень: %+v", m.Sources)
 	}
-	if promoted.Tag != "NL-auto-2" {
-		t.Fatalf("тег вынесенного узла = %q, ожидался NL-auto-2 (NL-auto занят двойником свёртки)", promoted.Tag)
+	if promoted.Tag != "NL-auto #2" {
+		t.Fatalf("тег вынесенного узла = %q, ожидался NL-auto #2 (NL-auto занят двойником свёртки)", promoted.Tag)
 	}
 }
 
@@ -466,8 +466,8 @@ func TestAppendURLsToSources_UniquifiesRootNodeTag(t *testing.T) {
 	if len(m.Sources) != 2 {
 		t.Fatalf("источников %d, ожидалось 2", len(m.Sources))
 	}
-	if got := m.Sources[1].Tag; got != "US-1-2" {
-		t.Fatalf("тег добавленного узла = %q, ожидался US-1-2", got)
+	if got := m.Sources[1].Tag; got != "US-1 #2" {
+		t.Fatalf("тег добавленного узла = %q, ожидался US-1 #2", got)
 	}
 }
 
@@ -485,8 +485,8 @@ func TestAppendURLsToSources_UniquifiesWithinOneCall(t *testing.T) {
 	if len(m.Sources) != 2 {
 		t.Fatalf("источников %d, ожидалось 2: %+v", len(m.Sources), m.Sources)
 	}
-	if m.Sources[0].Tag != "X" || m.Sources[1].Tag != "X-2" {
-		t.Fatalf("теги = %q,%q; ожидались X,X-2", m.Sources[0].Tag, m.Sources[1].Tag)
+	if m.Sources[0].Tag != "X" || m.Sources[1].Tag != "X #2" {
+		t.Fatalf("теги = %q,%q; ожидались X,X #2", m.Sources[0].Tag, m.Sources[1].Tag)
 	}
 }
 
@@ -563,7 +563,7 @@ func TestMoveNodeToRoot_RepointsLinksAndKeepsFolderIndex(t *testing.T) {
 	if promoted.Kind != corestate.SourceKindServer {
 		t.Fatalf("вынесенный узел не стал верхним server: kind=%q", promoted.Kind)
 	}
-	if promoted.Tag != "NL-1-2" {
+	if promoted.Tag != "NL-1 #2" {
 		t.Fatalf("коллизия с корневым тегом не разрешена суффиксом: %q", promoted.Tag)
 	}
 	if promoted.ID == "" {
@@ -579,7 +579,7 @@ func TestMoveNodeToRoot_RepointsLinksAndKeepsFolderIndex(t *testing.T) {
 		t.Fatalf("move не должен разыменовывать узел: %+v", promoted.Origin)
 	}
 
-	if h := m.Sources[3].Hops[0]; h.FolderID != "" || h.Tag != "NL-1-2" {
+	if h := m.Sources[3].Hops[0]; h.FolderID != "" || h.Tag != "NL-1 #2" {
 		t.Fatalf("хоп не переписан в корневое пространство: %+v", h)
 	}
 	if len(affected) != 1 || affected[0] != "Chain to NL" {

@@ -108,8 +108,8 @@ func TestPasteFolderRecord_IntoFolderFlattensNodes(t *testing.T) {
 	}
 	// Тег US занят — приехавший уникализирован; ссылка соседа переехала на
 	// ULID папки-адресата и на уникализированный тег.
-	if folder.Nodes[1].Tag != "US-2" {
-		t.Fatalf("тег %q, ожидался US-2", folder.Nodes[1].Tag)
+	if folder.Nodes[1].Tag != "US #2" {
+		t.Fatalf("тег %q, ожидался US #2", folder.Nodes[1].Tag)
 	}
 	if d := folder.Nodes[2].Detour; d == nil || d.FolderID != "01FOLDER" {
 		t.Fatalf("внутренняя ссылка не переехала в папку-адресат: %+v", d)

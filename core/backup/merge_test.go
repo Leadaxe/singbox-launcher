@@ -369,7 +369,7 @@ func TestMergeServerTagUniquifiedAgainstRootSpace(t *testing.T) {
 			tags = append(tags, src.Tag)
 		}
 	}
-	want := []string{"DE", "DE-2", "Work-2"}
+	want := []string{"DE", "DE #2", "Work #2"}
 	if !equalStrings(tags, want) {
 		t.Errorf("теги %v, ожидались %v — имя Направления тоже занято", tags, want)
 	}
@@ -926,8 +926,8 @@ func TestImport10FolderFromOtherMachineMatchesByName(t *testing.T) {
 //
 // Слияние меняет адрес цели четырьмя способами, и каждый здесь есть:
 // подписка, узнанная по URL, держит свой id; член папки уникализирован
-// (`de-1` → `de-1-2`) или узнан по телу под другим тегом (`fr-1` →
-// `fr-local`); корневой узел уникализирован (`tokyo` → `tokyo-2`) или узнан по
+// (`de-1` → `de-1 #2`) или узнан по телу под другим тегом (`fr-1` →
+// `fr-local`); корневой узел уникализирован (`tokyo` → `tokyo #2`) или узнан по
 // телу (`osaka` → `osaka-local`). Ссылки — всех видов: detour члена и корневого
 // узла, позиции цепочки, члены и умолчание группы, ссылка одним финальным
 // тегом (терпимость §7.3). Legacy 0.12 — id сервера как источник-цель.
@@ -1028,7 +1028,7 @@ func TestImportLinksFollowMergeAddresses(t *testing.T) {
 }`)
 
 		work := find(t, s, "Work")
-		wantDe1 := state.NodeLink{FolderID: "01FLDLOCAL", Tag: "de-1-2"}
+		wantDe1 := state.NodeLink{FolderID: "01FLDLOCAL", Tag: "de-1 #2"}
 		wantFr := state.NodeLink{FolderID: "01FLDLOCAL", Tag: "fr-local"}
 		if d := member(t, work, "de-2").Detour; d == nil || *d != wantDe1 {
 			t.Errorf("detour члена на уникализированный член: %+v, ожидалось %+v", d, wantDe1)
@@ -1042,22 +1042,22 @@ func TestImportLinksFollowMergeAddresses(t *testing.T) {
 		if !reflect.DeepEqual(g.Members, []state.NodeLink{asMember(wantDe1), asMember(wantFr)}) || g.Default == nil || *g.Default != wantDe1 {
 			t.Errorf("группа: члены %+v, умолчание %+v", g.Members, g.Default)
 		}
-		wantHops := []state.NodeLink{{FolderID: "01SUBLOCAL", Tag: "US-1"}, wantFr, {Tag: "tokyo-2"}, {Tag: "osaka-local"}}
+		wantHops := []state.NodeLink{{FolderID: "01SUBLOCAL", Tag: "US-1"}, wantFr, {Tag: "tokyo #2"}, {Tag: "osaka-local"}}
 		if hops := find(t, s, "route").Hops; !reflect.DeepEqual(hops, wantHops) {
 			t.Errorf("позиции цепочки %+v, ожидалось %+v", hops, wantHops)
 		}
 
 		out := emitted(t, s)
-		if got := out["[W] de-2"]; got == nil || got["detour"] != "[W] de-1-2" {
+		if got := out["[W] de-2"]; got == nil || got["detour"] != "[W] de-1 #2" {
 			t.Errorf("сборка: detour члена %v", got)
 		}
-		if got := out["via-final"]; got == nil || got["detour"] != "[W] de-1-2" {
+		if got := out["via-final"]; got == nil || got["detour"] != "[W] de-1 #2" {
 			t.Errorf("сборка: detour корневого узла %v", got)
 		}
-		if got := out["route"]; got == nil || !reflect.DeepEqual(got["outbounds"], []interface{}{"US-1", "[W] fr-local", "tokyo-2", "osaka-local"}) {
+		if got := out["route"]; got == nil || !reflect.DeepEqual(got["outbounds"], []interface{}{"US-1", "[W] fr-local", "tokyo #2", "osaka-local"}) {
 			t.Errorf("сборка: цепочка %v", got)
 		}
-		if got := out["[W] grp"]; got == nil || got["default"] != "[W] de-1-2" {
+		if got := out["[W] grp"]; got == nil || got["default"] != "[W] de-1 #2" {
 			t.Errorf("сборка: группа %v", got)
 		}
 	})
@@ -1082,8 +1082,8 @@ func TestImportLinksFollowMergeAddresses(t *testing.T) {
   "chains": [{"id": "01CHN", "tag": "legacy-route", "chain": {"hops": ["member", "hop"]}}]
 }`)
 
-		wantHop := state.NodeLink{Tag: "hop-2"}
-		wantMember := state.NodeLink{FolderID: "01BOXLOCAL", Tag: "member-2"}
+		wantHop := state.NodeLink{Tag: "hop #2"}
+		wantMember := state.NodeLink{FolderID: "01BOXLOCAL", Tag: "member #2"}
 		if d := find(t, s, "dep").Detour; d == nil || *d != wantHop {
 			t.Errorf("detour по id корневого сервера: %+v, ожидалось %+v", d, wantHop)
 		}
@@ -1095,13 +1095,13 @@ func TestImportLinksFollowMergeAddresses(t *testing.T) {
 		}
 
 		out := emitted(t, s)
-		if got := out["dep"]; got == nil || got["detour"] != "hop-2" {
+		if got := out["dep"]; got == nil || got["detour"] != "hop #2" {
 			t.Errorf("сборка: detour по id корневого сервера %v", got)
 		}
-		if got := out["dep2"]; got == nil || got["detour"] != "member-2" {
+		if got := out["dep2"]; got == nil || got["detour"] != "member #2" {
 			t.Errorf("сборка: detour по id сервера в папке %v", got)
 		}
-		if got := out["legacy-route"]; got == nil || !reflect.DeepEqual(got["outbounds"], []interface{}{"member-2", "hop-2"}) {
+		if got := out["legacy-route"]; got == nil || !reflect.DeepEqual(got["outbounds"], []interface{}{"member #2", "hop #2"}) {
 			t.Errorf("сборка: цепочка %v", got)
 		}
 	})

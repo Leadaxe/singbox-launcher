@@ -11,7 +11,8 @@
 package state
 
 import (
-	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -53,16 +54,41 @@ func TakenRootTags(s *State) map[string]bool {
 	return taken
 }
 
-// UniqueTag подбирает свободное имя вида `X`, `X-2`, `X-3` — та же форма
-// суффикса, что у ручного добавления узла в Конфигураторе и у уникализации
-// на эмиссии, чтобы имена из разных путей выглядели одинаково. Пустой тег
-// возвращается как есть.
+// numberedNameRe — имя, уже несущее номер повтора «X #4». Пробел перед «#»
+// необязателен: «X#4» тоже номер.
+var numberedNameRe = regexp.MustCompile(`^(.*?)\s*#(\d+)$`)
+
+// NumberedNameBase — основа имени и первый номер для повтора по единому
+// правилу (решение владельца 21.12.2026: «X или X #NN => X #NN+1», и для
+// копий, и для совпавших имён): «X» → («X», 2), «X #4» → («X», 5).
+func NumberedNameBase(raw string) (string, int) {
+	base := strings.TrimSpace(raw)
+	if mm := numberedNameRe.FindStringSubmatch(base); mm != nil {
+		if v, err := strconv.Atoi(mm[2]); err == nil {
+			return strings.TrimSpace(mm[1]), v + 1
+		}
+	}
+	return base, 2
+}
+
+// NumberedName — «base #n»; у пустой основы — «#n».
+func NumberedName(base string, n int) string {
+	if base == "" {
+		return "#" + strconv.Itoa(n)
+	}
+	return base + " #" + strconv.Itoa(n)
+}
+
+// UniqueTag подбирает свободное имя: `X`, занято — `X #2`, `X #3`… (то же
+// правило, что у добавления сервера и у копии). Пустой тег возвращается как
+// есть.
 func UniqueTag(taken map[string]bool, tag string) string {
 	if tag == "" || !taken[tag] {
 		return tag
 	}
-	for n := 2; ; n++ {
-		candidate := fmt.Sprintf("%s-%d", tag, n)
+	base, n := NumberedNameBase(tag)
+	for ; ; n++ {
+		candidate := NumberedName(base, n)
 		if !taken[candidate] {
 			return candidate
 		}

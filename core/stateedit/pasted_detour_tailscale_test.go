@@ -160,11 +160,11 @@ func TestPastedDetourTargetKeepsTailscaleState(t *testing.T) {
 	// Имя прокси занято корневым: одно имя на все свои серверы (NODE_LINK.md §3).
 	var fProxy *state.Node
 	for i := range f.Nodes {
-		if f.Nodes[i].Tag == "State-Proxy-Probe-2" {
+		if f.Nodes[i].Tag == "State-Proxy-Probe #2" {
 			fProxy = &f.Nodes[i]
 		}
 	}
-	if fProxy == nil || fProxy.Detour == nil || fProxy.Detour.FolderID != "01FOLDER" || fProxy.Detour.Tag != "State-Record-Probe-2" {
+	if fProxy == nil || fProxy.Detour == nil || fProxy.Detour.FolderID != "01FOLDER" || fProxy.Detour.Tag != "State-Record-Probe #2" {
 		t.Fatalf("в папке detour не пошёл за уникализированным тегом: %+v", fProxy)
 	}
 

@@ -3584,9 +3584,6 @@
   "Read-only: the sing-box outbounds this folder is built from. Edit a node through its own entry on the Preview tab.": {
     "value": "Только чтение: outbound'ы sing-box, из которых собирается папка. Узел правится своей записью на вкладке «Просмотр»."
   },
-  "Copy to…": {
-    "value": "Скопировать в…"
-  },
   "Move to…": {
     "value": "Перенести в…"
   },
@@ -7699,5 +7696,17 @@
   },
   "DNS servers in the link, with their addresses: %s": {
     "value": "DNS-серверы в ссылке, вместе с адресами: %s"
+  },
+  "Duplicate to servers": {
+    "value": "Дублировать в серверы"
+  },
+  "Duplicate": {
+    "value": "Дублировать"
+  },
+  "Copy added below, turned off": {
+    "value": "Копия добавлена ниже, выключена"
+  },
+  "%s — turn it on when it's ready.": {
+    "value": "%s — включите, когда будет готова."
   }
 }

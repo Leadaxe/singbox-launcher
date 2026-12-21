@@ -53,8 +53,8 @@ func TestFolderReplaceNamesakeNodeAndEmptyGroupCodes(t *testing.T) {
 	if sel == nil || sel["type"] != "selector" {
 		t.Fatalf("тег свёртки должен остаться за группой: %v", sel)
 	}
-	if n := byTag["AL:tokyo-2"]; n == nil || n["type"] != "socks" {
-		t.Fatalf("узел-тёзка должен получить суффикс -2: %v", byTag)
+	if n := byTag["AL:tokyo #2"]; n == nil || n["type"] != "socks" {
+		t.Fatalf("узел-тёзка должен получить суффикс « #2»: %v", byTag)
 	}
 	if _, has := byTag["EMPTY"]; has {
 		t.Errorf("пустая группа свёртки не должна попасть в конфиг")

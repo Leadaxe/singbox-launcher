@@ -3,9 +3,6 @@
 package backup
 
 import (
-	"fmt"
-	"strings"
-
 	"singbox-launcher/core/state"
 )
 
@@ -112,8 +109,9 @@ func freeName(policy *state.TagPolicy, raw string, taken, original, inFolder map
 		taken[final] = true
 		return raw
 	}
-	for k := 2; ; k++ {
-		next := fmt.Sprintf("%s-%d", strings.TrimSpace(raw), k)
+	base, k := state.NumberedNameBase(raw)
+	for ; ; k++ {
+		next := state.NumberedName(base, k)
 		final = finalName(policy, next)
 		if !taken[final] && !original[final] && !inFolder[next] {
 			taken[final] = true

@@ -2,12 +2,12 @@ package subscription
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/linkmap"
+	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -90,12 +90,14 @@ func MakeIdentityUnique(raw string, idCounts map[string]int) string {
 	return makeIdentityUnique(raw, idCounts)
 }
 
-// uniquifyAgainstCounts подбирает свободное имя вида `X`, `X-2`, `X-3` и
-// занимает его в счётчике.
+// uniquifyAgainstCounts подбирает свободное имя вида `X`, `X #2`, `X #3` и
+// занимает его в счётчике. Имя с номером продолжает его: второй `X #4` —
+// `X #5` (решение владельца 21.12.2026: одно правило с копиями и с
+// совпавшими именами своих серверов, контракт 1.1.244).
 //
 // Кандидат ПРОВЕРЯЕТСЯ на занятость (SPEC 113-A §5, находка аудита M2):
-// сгенерированное `X-2` может уже принадлежать настоящему имени из подписки.
-// Подписка `X, X-2, X` без этой проверки давала `X, X-2, X-2` — две
+// сгенерированное `X #2` может уже принадлежать настоящему имени из подписки.
+// Подписка `X, X #2, X` без этой проверки давала `X, X #2, X #2` — две
 // идентичности с одним ключом (отметка выключения гасила оба узла), а в
 // конфиговых тегах ядро отвергает весь outbounds на дубле тега.
 func uniquifyAgainstCounts(name string, counts map[string]int) string {
@@ -103,9 +105,10 @@ func uniquifyAgainstCounts(name string, counts map[string]int) string {
 		counts[name] = 1
 		return name
 	}
-	for {
-		counts[name]++
-		candidate := fmt.Sprintf("%s-%d", name, counts[name])
+	counts[name]++
+	base, n := state.NumberedNameBase(name)
+	for ; ; n++ {
+		candidate := state.NumberedName(base, n)
 		if counts[candidate] == 0 {
 			counts[candidate] = 1
 			return candidate
