@@ -688,6 +688,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// Смена режима обнуляет прокрутку: смещение от прошлого
 				// списка в новом указывает в пустоту.
 				resetScrollOnModeChange(drill.folderID)
+				scrollCopyHighlightIntoView(sourcesBox, sourcesScrollRef)
 				return
 			}
 			// Контейнера не стало, пока на него смотрели, — молча возвращаемся
@@ -1183,6 +1184,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// отчёта «Итога» (SPEC 115 §3): прокрутки мало, в списке из
 				// сорока подписок глаз без выделения не находит нужную.
 				rowSourceID := sourceID
+				// Свежая копия «Duplicate» — зелёная 3 секунды (copy_highlight.go).
+				// Контейнер копией не бывает: копия всегда узел.
+				var copyKey copyHighlightKey
+				if !drillContainerKind(src.Kind) {
+					copyKey = copyHighlightKey{name: src.Tag}
+				}
+				rowInner = withCopyHighlight(rowInner, copyKey)
 				row = fynewidget.NewHoverRow(rowInner, fynewidget.HoverRowConfig{
 					IsSelected: func() bool {
 						return rowSourceID != "" && rowSourceID == revealedSourceID
@@ -1269,6 +1277,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				if rowSourceID != "" && rowSourceID == revealedSourceID {
 					revealedRow = rowOuter
 				}
+				markCopyHighlightRow(rowOuter, copyKey)
 				// Регистрируем КАЖДУЮ строку: вычисление точки вставки
 				// просматривает полосы всех строк, не только перетаскиваемой.
 				dragGroup.Register(sourceIndex, rowOuter)
@@ -1281,6 +1290,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		}
 
 		sourcesBox.Refresh()
+		scrollCopyHighlightIntoView(sourcesBox, sourcesScrollRef)
 	}
 
 	// Ensure sources list is initialized from current model state

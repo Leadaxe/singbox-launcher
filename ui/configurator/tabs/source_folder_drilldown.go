@@ -614,6 +614,11 @@ func folderDrillNodeRow(
 			showPreviewRowContextMenu(guiState.Window, pr, identity, ops, pe)
 		},
 	}
+	// Копия узла папки ложится в ту же папку; у подписки копия уходит в
+	// корень, и адрес с ULID подписки с ней не совпадёт.
+	if !pr.Unsupported {
+		spec.CopyKey = copyHighlightKey{scope: folderID, name: identity}
+	}
 
 	// Галка. Неразобранная запись включению не подлежит (собирать из неё
 	// нечего); узел без идентичности пометить некуда — отметка поехала бы на
@@ -659,6 +664,7 @@ func folderDrillNodeRow(
 		wrap, row = newSourceNodeRow(spec)
 	}
 	_ = row
+	markCopyHighlightRow(wrap, spec.CopyKey)
 	return wrap
 }
 

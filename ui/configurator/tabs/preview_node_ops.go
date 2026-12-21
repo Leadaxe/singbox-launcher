@@ -49,6 +49,7 @@ import (
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	"singbox-launcher/ui/configurator/outbounds_configurator"
@@ -566,14 +567,28 @@ func (o *previewNodeOps) duplicate(rawTag string) {
 	if m == nil {
 		return
 	}
+	// Где ляжет копия: в составе папки — там же; иначе корневым сервером.
+	scope := ""
+	if !o.rootNode && o.sourceIndex >= 0 && o.sourceIndex < len(m.Sources) &&
+		m.Sources[o.sourceIndex].Kind == corestate.SourceKindFolder {
+		scope = m.Sources[o.sourceIndex].ID
+	}
 	name, err := wizardbusiness.DuplicateNode(m, o.sourceIndex, rawTag)
 	if err != nil {
 		dialog.ShowError(err, o.win)
 		return
 	}
+	// Вместо всплывающего окна — подсветка строки копии на 3 секунды и
+	// уведомление системы (решение владельца 21.12.2026). Подсветка ставится
+	// до пересборки списков, чтобы строка копии построилась уже зелёной.
+	startCopyHighlight(copyHighlightKey{scope: scope, name: name})
 	applySourceMutation(o.presenter, o.guiState)
 	o.afterModelMutation()
-	dialogs.ShowAutoHideInfo(fyne.CurrentApp(), o.win,
-		locale.T("Copy added below, turned off"),
-		locale.Tf("%s — turn it on when it's ready.", name))
+	title := locale.T("Copy added below, turned off")
+	body := locale.Tf("%s — turn it on when it's ready.", name)
+	if !platform.SendNotification(title, body) {
+		if app := fyne.CurrentApp(); app != nil {
+			app.SendNotification(&fyne.Notification{Title: title, Content: body})
+		}
+	}
 }
