@@ -7705,5 +7705,14 @@
   },
   "%s — turn it on when it's ready.": {
     "value": "%s — включите, когда будет готова."
+  },
+  "Keep going": {
+    "value": "Продолжить"
+  },
+  "Stop getting WARP?": {
+    "value": "Остановить получение WARP?"
+  },
+  "Checking stops and nothing is added. Accounts already registered stay saved.": {
+    "value": "Проверка остановится, ничего не добавится. Уже зарегистрированные аккаунты сохранятся."
   }
 }

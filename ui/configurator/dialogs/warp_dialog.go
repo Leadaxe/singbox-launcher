@@ -81,6 +81,7 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 				tabs.EnableIndex(1)
 			}
 		}, func() { warpWindow.Close() })
+		quick.win = warpWindow
 		quickScroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), quick.content))
 		tabs = container.NewAppTabs(
 			container.NewTabItem(locale.T("Auto"), quickScroll),
@@ -94,9 +95,11 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 	fynewidget.CenterOnScreen(warpWindow)
 	warpWindow.SetContent(body)
 	warpWindow.SetCloseIntercept(func() {
-		// Прогон не прерывается закрытием: регистрации уже в кэше, а узлы
-		// должны лечь целиком или не лечь вовсе.
-		if busy {
+		// Крестик во время прогона спрашивает «остановить?» и закрывает окно
+		// после остановки (владелец 21.12.2026). Узлы ложатся целиком или
+		// никак: остановленный прогон ничего не добавляет.
+		if busy && quick != nil && quick.isRunning() {
+			quick.confirmStop(true)
 			return
 		}
 		warpWindow.Close()
