@@ -515,12 +515,6 @@
   "Sing-Box already running (according to internal state).": {
     "value": "Sing-Box уже запущен (по внутреннему состоянию)."
   },
-  "Crash": {
-    "value": "Сбой"
-  },
-  "Sing-Box crashed, restarting... (attempt %d/%d)": {
-    "value": "Sing-Box аварийно завершился, перезапуск... (попытка %d/%d)"
-  },
   "Failed to start sing-box:\n\n%s\n\nPlease check:\n1. config.json is valid\n2. sing-box executable exists\n3. Check logs for details": {
     "value": "Не удалось запустить sing-box:\n\n%s\n\nПроверьте:\n1. config.json корректен\n2. Исполняемый файл sing-box существует\n3. Подробности в логах"
   },
@@ -536,8 +530,11 @@
   "Could not stop sing-box with administrator rights (dialog cancelled or error). The core may still be running — try Stop again or quit sing-box in Activity Monitor.": {
     "value": "Не удалось остановить sing-box с правами администратора (отмена диалога или ошибка). Ядро может всё ещё работать — нажмите Stop ещё раз или завершите процесс в «Мониторинг системы»."
   },
-  "Sing-Box failed to restart after %d attempts. Check sing-box.log for details.": {
-    "value": "Sing-Box не удалось перезапустить после %d попыток. Проверьте sing-box.log."
+  "The core stopped right after start. Details are in the core log.": {
+    "value": "Ядро остановилось сразу после запуска. Подробности в журнале ядра."
+  },
+  "The core stopped again after a restart. Details are in the core log.": {
+    "value": "Ядро снова остановилось после перезапуска. Подробности в журнале ядра."
   },
   "Open": {
     "value": "Открыть"

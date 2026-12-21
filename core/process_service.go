@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -27,8 +28,10 @@ const (
 )
 
 const (
-	// restartAttempts is the maximum number of consecutive crash restart attempts
-	restartAttempts = 3
+	// restartAttempts — сколько раз подряд перезапускать ядро, упавшее во
+	// время работы (SPEC 218: одна тихая попытка; ошибка запуска не
+	// перезапускается вовсе).
+	restartAttempts = 1
 
 	// stabilityThreshold is the duration a process must run without crashing
 	// before the crash counter is reset
@@ -132,6 +135,9 @@ type ProcessService struct {
 	// лаунчера (каталог classic.log не прошёл проверку). Не сохраняются.
 	runAnywayCopy atomic.Bool //nolint:unused // читается только в classic_privileged_windows.go (//go:build windows)
 	runAnywayLog  atomic.Bool //nolint:unused // читается только в classic_privileged_windows.go (//go:build windows)
+	// run — отметка журнала и время текущего запуска ядра (SPEC 218).
+	runMu sync.Mutex
+	run   coreRunMark
 }
 
 // Куда пишет вывод classic-ядро (ProcessService.coreLog).
@@ -318,6 +324,13 @@ func (svc *ProcessService) Start(skipRunningCheck ...bool) {
 	} else {
 		debuglog.WarnLog("startSingBox: Warning: sing-box log file not available, output will not be logged.")
 	}
+	logPath := ac.FileService.ChildLogPath
+	if privilegedLog != nil {
+		logPath = privilegedLog.Name()
+	} else if ac.FileService.ChildLogFile == nil {
+		logPath = ""
+	}
+	svc.markCoreRun(logPath)
 	startErr := ac.SingboxCmd.Start()
 	if privilegedLog != nil {
 		// У ядра свой дескриптор classic.log; наш больше не нужен.
@@ -385,6 +398,7 @@ func (svc *ProcessService) startSingBoxPrivileged() error {
 		Script, Singbox int
 		Err             error
 	}
+	svc.markCoreRun(platform.PrivilegedCoreLogPath())
 	pidCh := make(chan privilegedPids, 1)
 	go func() {
 		scriptPID, singboxPID, runErr := platform.StartPrivilegedCore(corePath, binDir, configName)
@@ -404,6 +418,7 @@ func (svc *ProcessService) startSingBoxPrivileged() error {
 			return
 		}
 		svc.coreLog.Store(coreLogPrivileged)
+		svc.coreRunStarted()
 		ac.CmdMutex.Lock()
 		ac.SingboxCmd = nil
 		ac.SingboxPrivilegedMode = true
@@ -453,7 +468,8 @@ func (svc *ProcessService) onPrivilegedScriptExited() {
 	// SPEC 070: shared crash/restart decision. Privileged путь не имеет err
 	// (скрипт ждёт sing-box; cmd.Wait отсутствует) → cleanExit=false, поэтому
 	// actionClean здесь не возникает.
-	action, newAttempts := decideCrashAction(ac.StoppedByUser, ac.RestartRequestedByUser, false, ac.ConsecutiveCrashAttempts, restartAttempts)
+	outcome := svc.coreRunExited()
+	action, newAttempts := decideCrashAction(ac.StoppedByUser, ac.RestartRequestedByUser, false, outcome.startFailed, ac.ConsecutiveCrashAttempts, restartAttempts)
 	ac.ConsecutiveCrashAttempts = newAttempts
 	switch action {
 	case actionStoppedByUser:
@@ -471,18 +487,17 @@ func (svc *ProcessService) onPrivilegedScriptExited() {
 		}
 		ac.CmdMutex.Lock()
 		return
+	case actionStartFailed:
+		debuglog.WarnLog("onPrivilegedScriptExited: the core did not start, no restart: %s", outcome.fatal)
+		ac.showCoreStopped(outcome, false)
+		return
 	case actionMaxAttempts:
-		debuglog.DebugLog("onPrivilegedScriptExited: Max restart attempts reached.")
-		if ac.UIService != nil && ac.UIService.MainWindow != nil {
-			dialogs.ShowError(ac.UIService.MainWindow, fmt.Errorf("%s", locale.Tf("Sing-Box failed to restart after %d attempts. Check sing-box.log for details.", restartAttempts)))
-		}
+		debuglog.WarnLog("onPrivilegedScriptExited: the core stopped again after a restart: %s", outcome.fatal)
+		ac.showCoreStopped(outcome, true)
 		return
 	}
-	// action == actionCrashRestart
+	// action == actionCrashRestart — одна тихая попытка (SPEC 218).
 	debuglog.WarnLog("onPrivilegedScriptExited: Sing-Box exited, auto-restart (attempt %d/%d)", ac.ConsecutiveCrashAttempts, restartAttempts)
-	if ac.UIService != nil && ac.UIService.Application != nil && ac.UIService.MainWindow != nil {
-		dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow, locale.T("Crash"), locale.Tf("Sing-Box crashed, restarting... (attempt %d/%d)", ac.ConsecutiveCrashAttempts, restartAttempts))
-	}
 	ac.CmdMutex.Unlock()
 	<-time.After(2 * time.Second)
 	svc.Start(true)
@@ -528,7 +543,8 @@ func (svc *ProcessService) Monitor(cmdToMonitor *exec.Cmd) {
 	// SPEC 070: shared crash/restart decision (steps 2-5). PID-check (step 1)
 	// stays above; err==nil graceful-exit is fed via cleanExit so the decision
 	// lives in one place but Monitor keeps its per-branch RunningState placement.
-	action, newAttempts := decideCrashAction(ac.StoppedByUser, ac.RestartRequestedByUser, err == nil, ac.ConsecutiveCrashAttempts, restartAttempts)
+	outcome := svc.coreRunExited()
+	action, newAttempts := decideCrashAction(ac.StoppedByUser, ac.RestartRequestedByUser, err == nil, outcome.startFailed, ac.ConsecutiveCrashAttempts, restartAttempts)
 
 	// 2. Then StoppedByUser (did user stop it?)
 	if action == actionStoppedByUser {
@@ -570,19 +586,22 @@ func (svc *ProcessService) Monitor(cmdToMonitor *exec.Cmd) {
 	ac.RunningState.Set(false)
 	ac.ConsecutiveCrashAttempts = newAttempts
 
-	if action == actionMaxAttempts {
-		debuglog.DebugLog("monitorSingBox: Maximum restart attempts (%d) reached. Stopping auto-restart.", restartAttempts)
-		if ac.UIService != nil && ac.UIService.MainWindow != nil {
-			dialogs.ShowError(ac.UIService.MainWindow, fmt.Errorf("%s", locale.Tf("Sing-Box failed to restart after %d attempts. Check sing-box.log for details.", restartAttempts)))
-		}
+	if action == actionStartFailed {
+		debuglog.WarnLog("monitorSingBox: the core did not start (%v), no restart: %s", err, outcome.fatal)
+		triggerGhostTunCleanup()
+		ac.showCoreStopped(outcome, false)
 		return
 	}
 
-	// action == actionCrashRestart
-	debuglog.WarnLog("monitorSingBox: Sing-Box crashed: %v, attempting auto-restart (attempt %d/%d)", err, ac.ConsecutiveCrashAttempts, restartAttempts)
-	if ac.UIService != nil && ac.UIService.Application != nil && ac.UIService.MainWindow != nil {
-		dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow, locale.T("Crash"), locale.Tf("Sing-Box crashed, restarting... (attempt %d/%d)", ac.ConsecutiveCrashAttempts, restartAttempts))
+	if action == actionMaxAttempts {
+		debuglog.WarnLog("monitorSingBox: the core stopped again after a restart (%v): %s", err, outcome.fatal)
+		triggerGhostTunCleanup()
+		ac.showCoreStopped(outcome, true)
+		return
 	}
+
+	// action == actionCrashRestart — одна тихая попытка (SPEC 218).
+	debuglog.WarnLog("monitorSingBox: Sing-Box crashed: %v, attempting auto-restart (attempt %d/%d)", err, ac.ConsecutiveCrashAttempts, restartAttempts)
 
 	ac.CmdMutex.Unlock()
 	<-time.After(2 * time.Second)
