@@ -79,3 +79,18 @@ func cloneSource(s corestate.Source) corestate.Source {
 	}
 	return c
 }
+
+// Имя копии папки — по общему правилу «X» → «X #2», «X #4» → «X #5»,
+// занятое имя пропускается (решение владельца 21.12.2026).
+func TestNextFolderCopyName(t *testing.T) {
+	m := &wizardmodels.WizardModel{Sources: []corestate.Source{
+		{Name: "Proton"}, {Name: "Proton #2"}, {Name: "Work #4"},
+	}}
+	for in, want := range map[string]string{
+		"Proton": "Proton #3", "Proton #2": "Proton #3", "Work #4": "Work #5", "Home": "Home #2",
+	} {
+		if got := NextFolderCopyName(m, in); got != want {
+			t.Errorf("NextFolderCopyName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

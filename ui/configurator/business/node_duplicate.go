@@ -55,6 +55,19 @@ func NextFolderCopyPrefix(m *wizardmodels.WizardModel, prefix string) string {
 	return nextCopyLabel(core, func(p string) bool { return taken[p] }) + tail
 }
 
+// NextFolderCopyName — имя копии папки по общему правилу: «X» → «X #2»,
+// «X #4» → «X #5», номер, занятый именем другого источника, пропускается
+// (решение владельца 21.12.2026: «тут copy а не логика #(n+1)»).
+func NextFolderCopyName(m *wizardmodels.WizardModel, name string) string {
+	taken := map[string]bool{}
+	if m != nil {
+		for i := range m.Sources {
+			taken[strings.TrimSpace(m.Sources[i].Name)] = true
+		}
+	}
+	return nextCopyLabel(strings.TrimSpace(name), func(n string) bool { return taken[n] })
+}
+
 // FolderTagPrefix — префикс тег-политики папки по ULID (пусто — нет политики
 // или папки).
 func FolderTagPrefix(m *wizardmodels.WizardModel, folderID string) string {
