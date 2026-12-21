@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.11](docs/release_notes/2-4-11.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.12](docs/release_notes/2-4-12.md)
 
 ---
+
+### Выжимка (RU) — v2.4.12
+
+Патч после v2.4.11, **ядро `sing-box-lx 1.14.10-lx.59`** (было lx.56), контракт 1.1.242 (был 1.1.225). **Правила ссылкой:** Copy as link и Paste rules на вкладке Rules, с предпросмотром перед импортом. **Правила импорта подписки:** замена поля, выключение и включение узлов при каждом обновлении. **Запуск:** если ядро не стартовало, сразу видна его ошибка, без трёх перезапусков; на Windows без IPv6 окно предлагает Start without IPv6. **Правило и DNS-сервер через сервер из папки**, у каждого сервера своё имя, импорт бэкапа не путает одноимённые серверы. **Балансировка** держит весь сайт на одном узле. MTU AmneziaWG больше не урезается, заголовки XHTTP не теряются, FakeIP раздаёт IPv6 из `2001:2::/48`. Полностью — [docs/release_notes/2-4-12.md](docs/release_notes/2-4-12.md).
+
+### Highlights (EN) — v2.4.12
+
+A patch release after v2.4.11, **core `sing-box-lx 1.14.10-lx.59`** (was lx.56), contract 1.1.242 (was 1.1.225). **Rules as a link:** Copy as link and Paste rules on the Rules tab, with a preview before import. **Subscription import rules:** replace a field, turn nodes off or on at every update. **Start:** when the core does not start, its own error shows at once, without three restarts; on Windows without IPv6 a window offers Start without IPv6. **A rule and a DNS server can go through a server in a folder**, every server has its own name, a backup import no longer mixes up servers with the same name. **Load balance** keeps a whole site on one node. The AmneziaWG MTU is no longer lowered, XHTTP headers are no longer lost, FakeIP hands out IPv6 from `2001:2::/48`. Full notes — [docs/release_notes/2-4-12.md](docs/release_notes/2-4-12.md).
 
 ### Выжимка (RU) — v2.4.11
 
@@ -884,6 +892,7 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
+| **v2.4.12** | [docs/release_notes/2-4-12.md](docs/release_notes/2-4-12.md) |
 | **v2.4.11** | [docs/release_notes/2-4-11.md](docs/release_notes/2-4-11.md) |
 | **v2.4.10** | [docs/release_notes/2-4-10.md](docs/release_notes/2-4-10.md) |
 | **v2.4.9** | [docs/release_notes/2-4-9.md](docs/release_notes/2-4-9.md) |
