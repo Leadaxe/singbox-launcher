@@ -113,3 +113,30 @@ func TestBuildPreviewRowsPairsGroupWithoutIdentity(t *testing.T) {
 		t.Errorf("строка группы без сырого тега (%q) — чекбокс останется задизейбленным", rows[1].RawTag)
 	}
 }
+
+// Повторяющийся сырой тег (два «QX» у провайдера; в конфиге второй —
+// «QX #2»): каждая строка получает свой узел и свою позицию. Иначе строка
+// второго «QX» показывала бы тег и JSON первого, а «Duplicate» копировал бы
+// его тело. Выключенный «QX» эмиссию не проходит и узел соседа не забирает.
+func TestBuildPreviewRowsRepeatedRawTag(t *testing.T) {
+	off := stateServer("QX")
+	off.Enabled = false
+	stateNodes := []corestate.Node{stateServer("QX"), off, stateServer("QX")}
+	emitted := []*config.ParsedNode{
+		emittedNode("QX", "QX"),
+		emittedNode("QX", "QX #2"),
+	}
+	rows := buildPreviewRows(stateNodes, emitted)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	if rows[0].Node == nil || rows[0].Node.Tag != "QX" || rows[0].Pos != 1 {
+		t.Errorf("row 1: %+v", rows[0])
+	}
+	if rows[1].Node != nil || rows[1].Pos != 2 {
+		t.Errorf("row 2 (off): %+v", rows[1])
+	}
+	if rows[2].Node == nil || rows[2].Node.Tag != "QX #2" || rows[2].Pos != 3 {
+		t.Errorf("row 3: %+v", rows[2])
+	}
+}
