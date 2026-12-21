@@ -298,6 +298,9 @@ func freeFolderServerNames(m *wizardmodels.WizardModel, at int, relinked map[own
 			}
 		}
 	}
+	// Узлы подписок повода менять имя не дают, но новое имя их итоговых тегов
+	// не берёт (контракт 1.1.246).
+	names.withSubscriptionNodes(m)
 	// Имена самой папки — после сверки: тёзка внутри не повод менять имя, но
 	// суффикс в соседа не попадёт.
 	for j := range folder.Nodes {
@@ -311,7 +314,7 @@ func freeFolderServerNames(m *wizardmodels.WizardModel, at int, relinked map[own
 	for _, j := range taken {
 		n := &folder.Nodes[j]
 		from := nodeContainerRef{folderID: strings.TrimSpace(folder.ID), tag: n.Tag}
-		n.Tag = names.Free(n.Tag)
+		n.Tag = names.forNode(n).Free(n.Tag)
 		to := nodeContainerRef{folderID: from.folderID, tag: n.Tag}
 		// Как у ручного переименования: копия узла подписки отвязывается.
 		DereferenceNodeOrigin(n)

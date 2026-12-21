@@ -1,6 +1,7 @@
 package business
 
 import (
+	"strings"
 	"testing"
 
 	corestate "singbox-launcher/core/state"
@@ -55,6 +56,42 @@ func TestDuplicateNode_SubscriptionNodeBecomesRootServerUnlinked(t *testing.T) {
 	}
 	if m.Sources[0].Nodes[0].Origin.SubURL == "" {
 		t.Fatal("original unlinked")
+	}
+}
+
+// Контракт 1.1.246 (решение владельца 21.12.2026): автоматический выбор имени
+// считает занятыми итоговые теги узлов подписок. Второй «QX» подписки в
+// конфиге — «QX #2», поэтому его копия — «QX #3», одно имя в списке и в
+// конфиге. Окно «Имя уже занято» узлы подписок по-прежнему не считает.
+func TestDuplicateNode_SubscriptionFinalTagsTaken(t *testing.T) {
+	m := &wizardmodels.WizardModel{Sources: []corestate.Source{
+		{
+			Node: corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true},
+			ID:   "SUB",
+			Nodes: []corestate.Node{
+				moveTestNode("QX", true, "https://example.com/sub"),
+				moveTestNode("QX", true, "https://example.com/sub"),
+			},
+		},
+	}}
+	if _, taken := NamesForServer(m, -1, -1).Holder("QX #2"); taken {
+		t.Fatal("name-taken window must not count subscription nodes")
+	}
+	name, err := DuplicateNode(m, 0, "QX")
+	if err != nil || name != "QX #3" {
+		t.Fatalf("duplicate to servers: %q, %v; want QX #3", name, err)
+	}
+	// Включённая копия идёт в конфиг под тем же именем, что в списке.
+	m.Sources[1].Enabled = true
+	if _, err := RebuildNodePool(m); err != nil {
+		t.Fatal(err)
+	}
+	var tags []string
+	for _, n := range m.NodePool {
+		tags = append(tags, n.Tag)
+	}
+	if got := strings.Join(tags, "|"); got != "QX|QX #2|QX #3" {
+		t.Fatalf("pool: %s", got)
 	}
 }
 

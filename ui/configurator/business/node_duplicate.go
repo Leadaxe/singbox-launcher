@@ -55,6 +55,19 @@ func NextFolderCopyPrefix(m *wizardmodels.WizardModel, prefix string) string {
 	return nextCopyLabel(core, func(p string) bool { return taken[p] }) + tail
 }
 
+// NextFolderCopyName — имя копии папки по общему правилу: «X» → «X #2»,
+// «X #4» → «X #5», номер, занятый именем другого источника, пропускается
+// (решение владельца 21.12.2026: «тут copy а не логика #(n+1)»).
+func NextFolderCopyName(m *wizardmodels.WizardModel, name string) string {
+	taken := map[string]bool{}
+	if m != nil {
+		for i := range m.Sources {
+			taken[strings.TrimSpace(m.Sources[i].Name)] = true
+		}
+	}
+	return nextCopyLabel(strings.TrimSpace(name), func(n string) bool { return taken[n] })
+}
+
 // FolderTagPrefix — префикс тег-политики папки по ULID (пусто — нет политики
 // или папки).
 func FolderTagPrefix(m *wizardmodels.WizardModel, folderID string) string {
@@ -89,11 +102,11 @@ func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (st
 	reseedTailscaleStateDir(&c)
 
 	if src.Kind == corestate.SourceKindFolder {
-		names := namesExcept(m, srcIndex, func(int, int) bool { return false })
+		names := autoNames(m, srcIndex, func(int, int) bool { return false })
 		if c.Kind == corestate.SourceKindChain {
 			names.policy = nil // цепочку политика папки не трогает
 		}
-		c.Tag = copyNodeName(rawTag, names)
+		c.Tag = copyNodeName(rawTag, names.forNode(&c))
 		pos := len(src.Nodes)
 		for i := range src.Nodes {
 			if src.Nodes[i].Tag == rawTag {
@@ -111,7 +124,7 @@ func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (st
 	if src.Kind == corestate.SourceKindSubscription {
 		DereferenceNodeOrigin(&c)
 	}
-	c.Tag = copyNodeName(rawTag, NamesForServer(m, -1, -1))
+	c.Tag = copyNodeName(rawTag, autoNamesForServer(m, -1, -1).forNode(&c))
 	if c.Tag == "" {
 		return "", fmt.Errorf("duplicate node: node has no tag")
 	}

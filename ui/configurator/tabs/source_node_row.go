@@ -88,6 +88,10 @@ type sourceNodeRowSpec struct {
 	OnMenu func(*fyne.PointEvent)
 	// OnDelete — корзина; nil = кнопки нет (узел подписки).
 	OnDelete func()
+
+	// CopyKey — адрес строки для подсветки свежей копии (copy_highlight.go);
+	// пусто = строка копией быть не может.
+	CopyKey rowKey
 }
 
 // newSourceNodeRow собирает строку узла по спецификации.
@@ -179,6 +183,7 @@ func newSourceNodeRow(spec sourceNodeRowSpec) (fyne.CanvasObject, *fynewidget.Ho
 		inner = container.New(tightVBox{}, lines...)
 	}
 
+	inner = withCopyHighlight(inner, spec.CopyKey)
 	row = fynewidget.NewHoverRow(inner,
 		fynewidget.HoverRowConfig{IsSelected: func() bool { return false }})
 	row.WireTooltipLabelHover(title)

@@ -101,7 +101,7 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 	}
 	res.SkippedSubscriptions = subscriptions
 
-	names := NamesForServer(m, idx, -1)
+	names := autoNamesForServer(m, idx, -1)
 
 	placedAt := make([]int, len(parsed.Nodes))
 	for i := range parsed.Nodes {
@@ -113,7 +113,7 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 		if defaultTag != "" && i < len(parsed.Unnamed) && parsed.Unnamed[i] {
 			node.Tag = defaultTag
 		}
-		node.Tag = names.Free(node.Tag)
+		node.Tag = names.forNode(&node).Free(node.Tag)
 		if node.Tag == "" {
 			continue
 		}

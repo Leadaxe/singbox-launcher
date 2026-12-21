@@ -7343,9 +7343,6 @@
   "Duplicate folder": {
     "value": "Дублировать папку"
   },
-  "%s copy": {
-    "value": "%s (копия)"
-  },
   "Order": {
     "value": "Порядок"
   },
@@ -7685,8 +7682,8 @@
   "presets are not transferred": {
     "value": "пресеты не переносятся"
   },
-  "a rule with this name already exists": {
-    "value": "правило с таким именем уже есть"
+  "will be added as %s": {
+    "value": "будет добавлено как %s"
   },
   "already exists": {
     "value": "уже есть"
@@ -7708,5 +7705,14 @@
   },
   "%s — turn it on when it's ready.": {
     "value": "%s — включите, когда будет готова."
+  },
+  "Keep going": {
+    "value": "Продолжить"
+  },
+  "Stop getting WARP?": {
+    "value": "Остановить получение WARP?"
+  },
+  "Checking stops and nothing is added. Accounts already registered stay saved.": {
+    "value": "Проверка остановится, ничего не добавится. Уже зарегистрированные аккаунты сохранятся."
   }
 }

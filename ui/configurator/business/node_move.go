@@ -81,11 +81,11 @@ func CopyNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 	copied := cloneCanonicalNodeForMove(*node)
 	reseedTailscaleStateDir(&copied)
 	// Имя занято — «X #2», как у «Duplicate» (решение владельца 21.12.2026).
-	names := namesExcept(m, dstIndex, func(int, int) bool { return false })
+	names := autoNames(m, dstIndex, func(int, int) bool { return false })
 	if copied.Kind == corestate.SourceKindChain {
 		names.policy = nil
 	}
-	if _, taken := names.Holder(copied.Tag); taken {
+	if _, taken := names.forNode(&copied).Holder(copied.Tag); taken {
 		copied.Tag = copyNodeName(copied.Tag, names)
 	}
 	if _, err := placeNodeIntoFolder(m, dstIndex, copied, nil); err != nil {
@@ -225,7 +225,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 	own := captureOwnServers(m)
 	relinked := make(map[ownServerKey]ownServerKey, len(folder.Nodes))
 
-	names := namesExcept(m, -1, func(i, _ int) bool { return i == folderIndex })
+	names := autoNames(m, -1, func(i, _ int) bool { return i == folderIndex })
 	promoted := make([]corestate.Source, 0, len(folder.Nodes))
 	repoints := make([][2]nodeContainerRef, 0, len(folder.Nodes))
 
@@ -287,7 +287,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 func promoteNodeToRoot(node corestate.Node, folderID string, names *ServerNames) (corestate.Source, nodeContainerRef, nodeContainerRef) {
 	n := cloneCanonicalNodeForMove(node)
 	oldTag := n.Tag
-	n.Tag = names.Free(n.Tag)
+	n.Tag = names.forNode(&n).Free(n.Tag)
 	return corestate.Source{Node: n, ID: corestate.MakeULID()},
 		nodeContainerRef{folderID: folderID, tag: oldTag},
 		nodeContainerRef{folderID: "", tag: n.Tag}
@@ -342,7 +342,7 @@ func MoveNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	// SPEC 122 норма 2: прежний финальный тег — до правки модели (см.
 	// MoveNodeToFolder).
 	oldStateDirTag := tailscaleFinalTagOfSource(srcSource, node.Tag)
-	promotedSrc, from, to := promoteNodeToRoot(*node, folderID, namesExcept(m, -1, skipNode(m, node)))
+	promotedSrc, from, to := promoteNodeToRoot(*node, folderID, autoNames(m, -1, skipNode(m, node)))
 	// У корня тег-политики нет: финальный тег вынесенного узла = его сырой.
 	FreezeTailscaleStateDirForNode(nil, oldStateDirTag, nil, &promotedSrc.Node)
 
@@ -381,10 +381,10 @@ func CopyNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	if err != nil {
 		return nil, err
 	}
-	names := NamesForServer(m, -1, -1)
+	names := autoNamesForServer(m, -1, -1)
 	c := *node
 	// Имя занято — «X #2», как у «Duplicate» (решение владельца 21.12.2026).
-	if _, taken := names.Holder(c.Tag); taken {
+	if _, taken := names.forNode(&c).Holder(c.Tag); taken {
 		c.Tag = copyNodeName(c.Tag, names)
 	}
 	copySrc, _, _ := promoteNodeToRoot(c, strings.TrimSpace(srcSource.ID), names)
@@ -748,11 +748,11 @@ func lookupFolderIndex(m *wizardmodels.WizardModel, folderID string) (int, error
 // раздвигать чужие позиции.
 func placeNodeIntoFolder(m *wizardmodels.WizardModel, dstIndex int, node corestate.Node, from *corestate.Node) (string, error) {
 	dst := &m.Sources[dstIndex]
-	names := namesExcept(m, dstIndex, skipNode(m, from))
+	names := autoNames(m, dstIndex, skipNode(m, from))
 	if node.Kind == corestate.SourceKindChain {
 		names.policy = nil // цепочку политика папки не трогает
 	}
-	node.Tag = names.Free(node.Tag)
+	node.Tag = names.forNode(&node).Free(node.Tag)
 	if node.Tag == "" {
 		return "", fmt.Errorf("node move: node has no tag")
 	}

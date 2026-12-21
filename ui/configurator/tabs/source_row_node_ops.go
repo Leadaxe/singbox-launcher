@@ -246,13 +246,13 @@ func showSourceContainerContextMenu(
 		}))
 		// «Duplicate…» — копия папки с серверами под оригиналом, выключенная
 		// (паритет L×Box 806, решение владельца 12.12.2026); префикс копии
-		// подставлен сам, «X» → «X #2» (решение владельца 21.12.2026).
+		// и имя подставлены сами, «X» → «X #2» (решение владельца 21.12.2026).
 		items = append(items, fyne.NewMenuItem(locale.T("Duplicate…"), func() {
 			prefix := ""
 			if src.TagPolicy != nil {
 				prefix = src.TagPolicy.Prefix
 			}
-			showDuplicateFolderDialog(guiState.Window, locale.Tf("%s copy", src.Name),
+			showDuplicateFolderDialog(guiState.Window, wizardbusiness.NextFolderCopyName(presenter.Model(), src.Name),
 				wizardbusiness.NextFolderCopyPrefix(presenter.Model(), prefix),
 				func(name, prefix string) {
 					duplicateFolder(presenter, guiState, id, name, prefix)

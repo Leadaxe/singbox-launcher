@@ -2011,7 +2011,13 @@ func showSourceEditWindowAt(
 								// «Info»: разобранные поля и JSON, который
 								// уйдёт в конфиг. Обработчик ставится в
 								// updateItem, где известен узел.
-								return fynewidget.NewSecondaryTapWrap(row)
+								//
+								// Под строкой — тень подсветки свежей копии
+								// «Duplicate» (copy_highlight.go): строки
+								// переиспользуются, поэтому она есть всегда и
+								// включается в updateItem.
+								return fynewidget.NewSecondaryTapWrap(
+									container.NewStack(newCopyHighlightRect(), row))
 							},
 							func(id int, o fyne.CanvasObject) {
 								wrap, ok := o.(*fynewidget.SecondaryTapWrap)
@@ -2039,7 +2045,13 @@ func showSourceEditWindowAt(
 									showPreviewRowContextMenu(win, pr, rawTag, nodeOps, pe)
 								}
 
-								row, ok := wrap.Content.(*fyne.Container)
+								stack, ok := wrap.Content.(*fyne.Container)
+								if !ok || len(stack.Objects) < 2 {
+									return
+								}
+								hl, _ := stack.Objects[0].(*fyne.Container)
+								setCopyHighlight(hl, rowKey{scope: scratch.ID, name: rawTag})
+								row, ok := stack.Objects[1].(*fyne.Container)
 								if !ok || len(row.Objects) < 2 {
 									return
 								}
@@ -2141,6 +2153,11 @@ func showSourceEditWindowAt(
 						} else {
 							previewListHost.Add(srvList)
 						}
+						// Новая строка (copy_highlight.go) — показать её
+						// прокруткой, один раз на подсветку.
+						scrollListToCopyHighlight(srvList, len(nn), func(i int) rowKey {
+							return rowKey{scope: scratch.ID, name: identities[i]}
+						})
 					}
 				}
 				previewListHost.Refresh()

@@ -49,6 +49,7 @@ import (
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	"singbox-launcher/ui/configurator/outbounds_configurator"
@@ -571,9 +572,16 @@ func (o *previewNodeOps) duplicate(rawTag string) {
 		dialog.ShowError(err, o.win)
 		return
 	}
+	// Вместо всплывающего окна — подсветка строки копии и уведомление
+	// системы (решение владельца 21.12.2026). Подсветку зовёт не эта
+	// функция: пересборка списка сама замечает новую строку (new_rows.go).
 	applySourceMutation(o.presenter, o.guiState)
 	o.afterModelMutation()
-	dialogs.ShowAutoHideInfo(fyne.CurrentApp(), o.win,
-		locale.T("Copy added below, turned off"),
-		locale.Tf("%s — turn it on when it's ready.", name))
+	title := locale.T("Copy added below, turned off")
+	body := locale.Tf("%s — turn it on when it's ready.", name)
+	if !platform.SendNotification(title, body) {
+		if app := fyne.CurrentApp(); app != nil {
+			app.SendNotification(&fyne.Notification{Title: title, Content: body})
+		}
+	}
 }

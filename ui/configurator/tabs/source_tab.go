@@ -56,6 +56,8 @@ const (
 // CreateSourcesTab creates the Sources tab UI (URLs, URL status and preview).
 func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObject {
 	guiState := presenter.GUIState()
+	// Новая вкладка — новый отсчёт состава для события новых строк (new_rows.go).
+	resetSourceRows()
 	const directLinksDocURL = "https://github.com/Leadaxe/singbox-launcher/blob/6beb136b9082823699c6509d32e62f212fd7ff90/docs/ParserConfig.md#%D1%84%D0%BE%D1%80%D0%BC%D0%B0%D1%82%D1%8B-uri-%D0%B4%D0%BB%D1%8F-%D0%BF%D1%80%D1%8F%D0%BC%D1%8B%D1%85-%D1%81%D1%81%D1%8B%D0%BB%D0%BE%D0%BA"
 
 	// Section 1: Subscription URL or Direct Links.
@@ -641,6 +643,12 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	}
 	refreshSourcesList = func() {
 		sourcesBox.Objects = sourcesBox.Objects[:0]
+		// Событие новых строк (new_rows.go) — до постройки строк: подписчик
+		// (подсветка) успевает отметить их, и строки строятся уже отмеченными.
+		beginCopyHighlightRows()
+		reload := guiState.SourcesReloaded
+		guiState.SourcesReloaded = false
+		noteSourceRows(presenter.Model(), reload)
 		// Ссылка на подсвеченную строку живёт ровно один набор строк:
 		// пересборка списка делает прежний виджет мусором, и прокрутка к
 		// нему увезла бы список в никуда.
@@ -688,6 +696,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// Смена режима обнуляет прокрутку: смещение от прошлого
 				// списка в новом указывает в пустоту.
 				resetScrollOnModeChange(drill.folderID)
+				scrollCopyHighlightIntoView(sourcesBox, sourcesScrollRef)
 				return
 			}
 			// Контейнера не стало, пока на него смотрели, — молча возвращаемся
@@ -1183,6 +1192,10 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// отчёта «Итога» (SPEC 115 §3): прокрутки мало, в списке из
 				// сорока подписок глаз без выделения не находит нужную.
 				rowSourceID := sourceID
+				// Новая строка (Duplicate, Add, папка, цепочка…) подсвечена
+				// (new_rows.go → copy_highlight.go); в корне адрес — ULID.
+				copyKey := rowKey{id: sourceID}
+				rowInner = withCopyHighlight(rowInner, copyKey)
 				row = fynewidget.NewHoverRow(rowInner, fynewidget.HoverRowConfig{
 					IsSelected: func() bool {
 						return rowSourceID != "" && rowSourceID == revealedSourceID
@@ -1269,6 +1282,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				if rowSourceID != "" && rowSourceID == revealedSourceID {
 					revealedRow = rowOuter
 				}
+				markCopyHighlightRow(rowOuter, copyKey)
 				// Регистрируем КАЖДУЮ строку: вычисление точки вставки
 				// просматривает полосы всех строк, не только перетаскиваемой.
 				dragGroup.Register(sourceIndex, rowOuter)
@@ -1281,6 +1295,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		}
 
 		sourcesBox.Refresh()
+		scrollCopyHighlightIntoView(sourcesBox, sourcesScrollRef)
 	}
 
 	// Ensure sources list is initialized from current model state

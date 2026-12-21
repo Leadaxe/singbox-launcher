@@ -16,6 +16,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -32,6 +33,7 @@ const (
 	warpQuickIntroText     = "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection."
 	warpRegBlockedText     = "Registration is blocked on this network. WARP itself may still work — add a WARP server from another device."
 	warpNoServerHintText   = "Try another network, or add your own servers."
+	warpStopConfirmText    = "Checking stops and nothing is added. Accounts already registered stay saved."
 	warpNotReadyNoServer   = "Not ready: no working WARP server on this network"
 	warpNotReadyRegister   = "Not ready: couldn't register with Cloudflare"
 	warpSaveHintText       = "Save the configuration to use the new servers."
@@ -51,7 +53,11 @@ func warpTermsLine() fyne.CanvasObject {
 }
 
 type warpStepRow struct {
-	icon   *widget.Icon
+	icon *widget.Icon
+	// spin — крутилка на месте значка, пока шаг идёт: проверка адресов
+	// длится десятки секунд, и неподвижный значок выглядел как зависание
+	// (владелец 21.12.2026: «тут прелоадер нужен»).
+	spin   *widget.Activity
 	title  *widget.Label
 	detail *widget.Label
 	box    *fyne.Container
@@ -62,18 +68,28 @@ func newWarpStepRow(title string) *warpStepRow {
 		icon:   widget.NewIcon(theme.RadioButtonIcon()),
 		title:  widget.NewLabel(title),
 		detail: widget.NewLabel(""),
+		spin:   widget.NewActivity(),
 	}
+	r.spin.Hide()
 	r.detail.Wrapping = fyne.TextWrapWord
 	r.detail.Importance = widget.LowImportance
 	r.detail.Hide()
-	r.box = container.NewVBox(container.NewBorder(nil, nil, r.icon, nil, r.title), r.detail)
+	r.box = container.NewVBox(container.NewBorder(nil, nil, container.NewStack(r.icon, r.spin), nil, r.title), r.detail)
 	return r
 }
 
 func (r *warpStepRow) set(state string, detail string, imp widget.Importance) {
+	if state == "running" {
+		r.icon.Hide()
+		r.spin.Show()
+		r.spin.Start()
+	} else {
+		r.spin.Stop()
+		r.spin.Hide()
+		r.icon.Show()
+	}
 	switch state {
 	case "running":
-		r.icon.SetResource(theme.MediaPlayIcon())
 	case "done":
 		r.icon.SetResource(theme.ConfirmIcon())
 	case "failed":
@@ -107,10 +123,17 @@ type warpQuickStartTab struct {
 	result, hint                      *widget.Label
 	startBtn, retryBtn, okBtn         *widget.Button
 	content                           fyne.CanvasObject
+	// win — окно WARP: родитель вопроса об остановке.
+	win fyne.Window
 
 	mu       sync.Mutex
 	running  bool
 	folderID string
+	// cancel обрывает текущий прогон; stopped — его оборвал пользователь;
+	// closeAfter — после остановки закрыть окно (остановка с крестика).
+	cancel     context.CancelFunc
+	stopped    bool
+	closeAfter bool
 	// missing — транспорты без узла после прогона: их чинит Try again.
 	missing map[warp.Transport]bool
 }
@@ -205,6 +228,8 @@ func (t *warpQuickStartTab) run(transports map[warp.Transport]bool) {
 		return
 	}
 	t.running = true
+	t.stopped = false
+	t.closeAfter = false
 	t.mu.Unlock()
 
 	t.startBtn.Hide()
@@ -219,9 +244,66 @@ func (t *warpQuickStartTab) run(transports map[warp.Transport]bool) {
 
 func (t *warpQuickStartTab) ui(f func()) { fyne.Do(f) }
 
+// isRunning — прогон идёт (крестик окна спрашивает, а не закрывает).
+func (t *warpQuickStartTab) isRunning() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.running
+}
+
+// confirmStop — крестик окна во время прогона: спрашивает «точно
+// остановить?» и обрывает прогон; отдельной кнопки нет (владелец 21.12.2026:
+// «без кнопки отдельной — крестик!»). Найденные
+// к этому моменту адреса не добавляются: узлы ложатся целиком или никак.
+// closeAfter — после остановки закрыть окно (вопрос задан крестиком).
+func (t *warpQuickStartTab) confirmStop(closeAfter bool) {
+	if !t.isRunning() {
+		return
+	}
+	text := widget.NewLabel(locale.T(warpStopConfirmText))
+	text.Wrapping = fyne.TextWrapWord
+	d := dialog.NewCustomConfirm(locale.T("Stop getting WARP?"), locale.T("Stop"), locale.T("Keep going"), text, func(stop bool) {
+		if stop {
+			t.stop(closeAfter)
+		}
+	}, t.win)
+	d.Resize(fyne.NewSize(420, 180))
+	d.Show()
+}
+
+func (t *warpQuickStartTab) stop(closeAfter bool) {
+	t.mu.Lock()
+	if !t.running {
+		t.mu.Unlock()
+		return
+	}
+	t.stopped = true
+	if closeAfter {
+		t.closeAfter = true
+	}
+	cancel := t.cancel
+	t.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (t *warpQuickStartTab) isStopped() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.stopped
+}
+
 func (t *warpQuickStartTab) work(transports map[warp.Transport]bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
+	t.mu.Lock()
+	t.cancel = cancel
+	stoppedEarly := t.stopped
+	t.mu.Unlock()
+	if stoppedEarly {
+		cancel()
+	}
 
 	if t.ac != nil && t.ac.RunningState != nil && t.ac.RunningState.IsRunning() {
 		t.finish(transports, transports, nil, false, false, locale.T(warpTurnOffVPNHintText))
@@ -361,6 +443,9 @@ func (t *warpQuickStartTab) work(transports map[warp.Transport]bool) {
 		uris = append(uris, mqWin.Candidate.URI)
 	}
 	added := false
+	if t.isStopped() {
+		uris = nil // остановлено: найденное не добавляется
+	}
 	if len(uris) > 0 {
 		done := make(chan error, 1)
 		t.ui(func() {
@@ -403,6 +488,9 @@ func (t *warpQuickStartTab) finish(transports, missing map[warp.Transport]bool, 
 	t.ui(func() {
 		t.mu.Lock()
 		t.running = false
+		t.cancel = nil
+		stopped := t.stopped
+		closeAfter := t.closeAfter
 		t.missing = map[warp.Transport]bool{}
 		for k, v := range missing {
 			if v {
@@ -427,6 +515,14 @@ func (t *warpQuickStartTab) finish(transports, missing map[warp.Transport]bool, 
 		}
 		if hint == locale.T(warpTurnOffVPNHintText) {
 			res, imp = locale.T("Not ready"), widget.DangerImportance
+		}
+		if stopped {
+			res, imp, hint = locale.T("Stopped"), widget.WarningImportance, ""
+			for _, r := range []*warpStepRow{t.regWG, t.regMasque, t.testing, t.adding} {
+				if r.spin.Visible() {
+					r.set("skipped", "", widget.LowImportance)
+				}
+			}
 		}
 		t.result.SetText(res)
 		t.result.Importance = imp
@@ -455,6 +551,9 @@ func (t *warpQuickStartTab) finish(transports, missing map[warp.Transport]bool, 
 		t.okBtn.Show()
 		if t.onBusy != nil {
 			t.onBusy(false)
+		}
+		if closeAfter && t.onOK != nil {
+			t.onOK()
 		}
 	})
 }
