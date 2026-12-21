@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net/url"
 	"reflect"
 	"strings"
 
@@ -105,6 +106,12 @@ func ParseRuleLink(text string) (RuleLinkTarget, error) {
 		return RuleLinkTarget{}, ruleLinkErr(RuleLinkTextUnsupported)
 	}
 	payload := strings.TrimSpace(rest[colon+1:])
+	// Адрес может прийти процент-закодированным (`https%3A%2F%2F…`).
+	if hasPrefixFold(payload, "https%3a") || hasPrefixFold(payload, "http%3a") {
+		if u, err := url.PathUnescape(payload); err == nil {
+			payload = u
+		}
+	}
 	if u, ok, err := httpsAddress(payload); ok {
 		return RuleLinkTarget{URL: u}, err
 	}
@@ -226,7 +233,7 @@ func ParseRulesFile(data []byte) (*RulesFile, error) {
 		// Секция не того типа (rules — не массив и т. п.).
 		return nil, ruleLinkErr(rulesFileTextNoRules)
 	}
-	if len(out.Rules) == 0 {
+	if len(out.Rules) == 0 && len(out.DNSServers) == 0 && len(out.DNSRules) == 0 {
 		return nil, ruleLinkErr(rulesFileTextNoRules)
 	}
 	return &out, nil
