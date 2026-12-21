@@ -96,6 +96,7 @@ func (p *WizardPresenter) applyWizardWidgetsFromModel() {
 		p.guiState.SourceURLsProgrammatic = false
 	}
 	if p.guiState.RefreshSourcesList != nil {
+		p.guiState.SourcesReloaded = true
 		p.guiState.RefreshSourcesList()
 	}
 	if p.guiState.RefreshOutboundsConfiguratorList != nil {

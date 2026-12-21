@@ -76,6 +76,13 @@ type GUIState struct {
 
 	// Optional refresh for Sources list (set by CreateSourcesTab); called from SyncModelToGUI.
 	RefreshSourcesList func()
+	// SourcesReloaded — список пересобирается после загрузки модели целиком
+	// (Read, смена конфига или цели, восстановление): всё в нём «не новое»,
+	// события новых строк такая пересборка не даёт. Ставит SyncModelToGUI,
+	// гасит сама пересборка списка. Правило: ЛЮБОЙ путь полной загрузки
+	// модели обязан ставить флаг перед RefreshSourcesList, иначе всё
+	// загруженное сверх прежнего состава подсветится как новое.
+	SourcesReloaded bool
 
 	// RevealSource подсвечивает и прокручивает к строке источника с данным
 	// ULID (SPEC 115 §3, переход «показать источник» из отчёта «Итога»).

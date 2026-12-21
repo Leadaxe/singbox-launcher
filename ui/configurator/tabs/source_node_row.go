@@ -91,7 +91,7 @@ type sourceNodeRowSpec struct {
 
 	// CopyKey — адрес строки для подсветки свежей копии (copy_highlight.go);
 	// пусто = строка копией быть не может.
-	CopyKey copyHighlightKey
+	CopyKey rowKey
 }
 
 // newSourceNodeRow собирает строку узла по спецификации.

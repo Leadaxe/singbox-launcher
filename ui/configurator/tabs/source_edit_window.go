@@ -2050,7 +2050,7 @@ func showSourceEditWindowAt(
 									return
 								}
 								hl, _ := stack.Objects[0].(*fyne.Container)
-								setCopyHighlight(hl, copyHighlightKey{scope: scratch.ID, name: rawTag})
+								setCopyHighlight(hl, rowKey{scope: scratch.ID, name: rawTag})
 								row, ok := stack.Objects[1].(*fyne.Container)
 								if !ok || len(row.Objects) < 2 {
 									return
@@ -2153,6 +2153,11 @@ func showSourceEditWindowAt(
 						} else {
 							previewListHost.Add(srvList)
 						}
+						// Новая строка (copy_highlight.go) — показать её
+						// прокруткой, один раз на подсветку.
+						scrollListToCopyHighlight(srvList, len(nn), func(i int) rowKey {
+							return rowKey{scope: scratch.ID, name: identities[i]}
+						})
 					}
 				}
 				previewListHost.Refresh()

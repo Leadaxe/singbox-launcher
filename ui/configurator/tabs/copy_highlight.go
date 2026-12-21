@@ -1,8 +1,15 @@
 // File copy_highlight.go — оранжевая подсветка строки свежей копии после
 // «Duplicate» (решение владельца 21.12.2026: вместо всплывающего окна —
 // уведомление системы и подсветка нового узла на 3,5 секунды: 1,5 с сжатие, 2 с угасание).
+// Тот же приём — на всё, что пользователь добавляет: узлы по ссылке, подписки,
+// папки, цепочки, группы (решение владельца 21.12.2026: «прием запомнить как
+// для новых узлов»). Тогда новых строк бывает много — подсвечиваются все,
+// прокрутка — к первой.
 //
-// Одно место на все списки, где копия может появиться: корень Sources,
+// Включает подсветку только подписка на событие новых строк onNewRows
+// (new_rows.go): ни места добавления, ни Duplicate её не зовут.
+//
+// Одно место на все списки, где новая строка может появиться: корень Sources,
 // состав папки в том же списке и Preview окна источника. Подсветка — это
 // состояние «какая строка и до какого момента», а не флаг на виджете:
 // списки пересобираются целиком (и не раз за одну мутацию), и строка,
@@ -17,6 +24,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 )
 
 const copyHighlightDuration = 1500 * time.Millisecond
@@ -33,18 +41,21 @@ const (
 	copyHighlightFade      = 2 * time.Second
 )
 
-// copyHighlightKey — адрес строки копии: scope — ULID папки, в составе
-// которой лежит копия; пусто — корень Sources. name — сырой тег узла.
-type copyHighlightKey struct {
-	scope string
-	name  string
+// Подсветка — единственный подписчик события новых строк (new_rows.go):
+// места добавления её не зовут, список сам сообщает, что в нём появилось.
+func init() {
+	onNewRows(func(keys []rowKey) { startCopyHighlight(keys...) })
 }
 
-// copyHL — текущая подсветка. Живёт только на UI-потоке: ставит её обработчик
-// меню, снимает таймер через fyne.Do.
+// copyHL — текущая подсветка. Живёт только на UI-потоке: ставит её событие
+// onNewRows, снимает таймер через fyne.Do.
 var copyHL struct {
-	key   copyHighlightKey
+	// keys — все подсвеченные строки одной операции (пачка узлов по ссылке).
+	keys  map[rowKey]bool
 	until time.Time
+	// recent — ключи последней подсветки; живут и в угасании, чтобы второе
+	// добавление в пределах 3,5 с не погасило первое, а подсветило оба.
+	recent map[rowKey]bool
 	// gen — номер подсветки: таймер прежней копии не гасит более новую.
 	gen uint64
 	// started — момент начала: толщина тени считается от него, так что и
@@ -56,21 +67,39 @@ var copyHL struct {
 	// fading — рамки прежней копии, которые ещё гаснут.
 	fading []*fyne.Container
 	// scrollPending / row — строку копии надо показать прокруткой один раз,
-	// на первой пересборке списка, где она построена.
+	// на первой пересборке списка, где она построена. Новых строк несколько —
+	// row первая из них в порядке постройки (сверху вниз).
 	scrollPending bool
 	row           fyne.CanvasObject
+	// listScrolledGen — подсветка, к строке которой уже прокручен
+	// виртуальный список (Preview окна источника).
+	listScrolledGen uint64
 }
 
-// startCopyHighlight включает подсветку копии. Звать ДО пересборки списков:
-// строки, построенные после, подсвечиваются сами.
-func startCopyHighlight(key copyHighlightKey) {
-	if key.name == "" {
+// startCopyHighlight включает подсветку строк keys; строки, построенные
+// после, подсвечиваются сами. Строки прошлой подсветки, ещё не погасшие,
+// подсвечиваются заново вместе с новыми. Без единого годного ключа ничего не
+// делает и текущую подсветку не трогает.
+func startCopyHighlight(keys ...rowKey) {
+	set := make(map[rowKey]bool, len(keys))
+	for _, k := range keys {
+		if k.valid() {
+			set[k] = true
+		}
+	}
+	if len(set) == 0 {
 		return
 	}
+	if time.Since(copyHL.started) < copyHighlightShrink+copyHighlightFade {
+		for k := range copyHL.recent {
+			set[k] = true
+		}
+	}
+	copyHL.recent = set
 	hideCopyHighlightRects()
 	copyHL.gen++
 	gen := copyHL.gen
-	copyHL.key = key
+	copyHL.keys = set
 	copyHL.until = time.Now().Add(copyHighlightDuration)
 	copyHL.started = time.Now()
 	shrink := fyne.NewAnimation(copyHighlightShrink, func(float32) {
@@ -94,7 +123,7 @@ func endCopyHighlight(gen uint64) {
 	if gen != copyHL.gen {
 		return
 	}
-	copyHL.key = copyHighlightKey{}
+	copyHL.keys = nil
 	copyHL.scrollPending = false
 	copyHL.row = nil
 	rects := copyHL.rects
@@ -133,9 +162,18 @@ func hideCopyHighlightRects() {
 	copyHL.fading = nil
 }
 
-// copyHighlightActive — строка с этим адресом сейчас подсвечена.
-func copyHighlightActive(key copyHighlightKey) bool {
-	return key.name != "" && key == copyHL.key && time.Now().Before(copyHL.until)
+// copyHighlightActive — строка с одним из этих адресов сейчас подсвечена
+// (у строки корня их два: тег узла и ULID источника).
+func copyHighlightActive(keys ...rowKey) bool {
+	if len(copyHL.keys) == 0 || !time.Now().Before(copyHL.until) {
+		return false
+	}
+	for _, k := range keys {
+		if k.valid() && copyHL.keys[k] {
+			return true
+		}
+	}
+	return false
 }
 
 func copyHighlightColor(alpha uint8) color.Color {
@@ -194,11 +232,11 @@ func paintCopyHighlight(l *fyne.Container, alpha uint8) {
 
 // setCopyHighlight показывает или гасит заливку строки по её адресу. Для
 // переиспользуемых строк widget.List зовётся на каждой привязке.
-func setCopyHighlight(r *fyne.Container, key copyHighlightKey) {
+func setCopyHighlight(r *fyne.Container, keys ...rowKey) {
 	if r == nil {
 		return
 	}
-	if copyHighlightActive(key) {
+	if copyHighlightActive(keys...) {
 		paintCopyHighlight(r, copyHighlightAlpha)
 		r.Show()
 		copyHL.rects = append(copyHL.rects, r)
@@ -210,19 +248,25 @@ func setCopyHighlight(r *fyne.Container, key copyHighlightKey) {
 
 // withCopyHighlight подкладывает заливку под содержимое строки, если строка —
 // подсвеченная копия; иначе возвращает содержимое как есть.
-func withCopyHighlight(content fyne.CanvasObject, key copyHighlightKey) fyne.CanvasObject {
-	if !copyHighlightActive(key) {
+func withCopyHighlight(content fyne.CanvasObject, keys ...rowKey) fyne.CanvasObject {
+	if !copyHighlightActive(keys...) {
 		return content
 	}
 	r := newCopyHighlightRect()
-	setCopyHighlight(r, key)
+	setCopyHighlight(r, keys...)
 	return container.NewStack(r, content)
 }
 
+// beginCopyHighlightRows — начало пересборки списка: строка прошлой
+// сборки для прокрутки больше не годится.
+func beginCopyHighlightRows() {
+	copyHL.row = nil
+}
+
 // markCopyHighlightRow запоминает строку списка (прямого потомка VBox
-// списка), которую надо показать прокруткой.
-func markCopyHighlightRow(row fyne.CanvasObject, key copyHighlightKey) {
-	if copyHL.scrollPending && copyHighlightActive(key) {
+// списка), которую надо показать прокруткой: первую подсвеченную в сборке.
+func markCopyHighlightRow(row fyne.CanvasObject, keys ...rowKey) {
+	if copyHL.scrollPending && copyHL.row == nil && copyHighlightActive(keys...) {
 		copyHL.row = row
 	}
 }
@@ -256,7 +300,36 @@ func scrollCopyHighlightIntoView(box *fyne.Container, scroll *container.Scroll) 
 	switch {
 	case y < top:
 		scroll.ScrollToOffset(fyne.NewPos(0, y))
+	case y+h > top+view && len(copyHL.keys) > 1:
+		// Новых строк пачка: первая встаёт к верху, под ней видны следующие.
+		scroll.ScrollToOffset(fyne.NewPos(0, y))
 	case y+h > top+view:
 		scroll.ScrollToOffset(fyne.NewPos(0, y+h-view))
 	}
+}
+
+// firstCopyHighlightIndex — индекс первой подсвеченной строки из n (адрес
+// строки i — keyAt(i)); -1, если подсвеченной нет.
+func firstCopyHighlightIndex(n int, keyAt func(int) rowKey) int {
+	for i := 0; i < n; i++ {
+		if copyHighlightActive(keyAt(i)) {
+			return i
+		}
+	}
+	return -1
+}
+
+// scrollListToCopyHighlight прокручивает виртуальный список к первой
+// подсвеченной строке — один раз на подсветку: список пересобирается не раз
+// за мутацию, и каждая пересборка не должна дёргать прокрутку заново.
+func scrollListToCopyHighlight(list *widget.List, n int, keyAt func(int) rowKey) {
+	if list == nil || copyHL.listScrolledGen == copyHL.gen {
+		return
+	}
+	i := firstCopyHighlightIndex(n, keyAt)
+	if i < 0 {
+		return
+	}
+	copyHL.listScrolledGen = copyHL.gen
+	list.ScrollTo(i)
 }

@@ -567,21 +567,14 @@ func (o *previewNodeOps) duplicate(rawTag string) {
 	if m == nil {
 		return
 	}
-	// Где ляжет копия: в составе папки — там же; иначе корневым сервером.
-	scope := ""
-	if !o.rootNode && o.sourceIndex >= 0 && o.sourceIndex < len(m.Sources) &&
-		m.Sources[o.sourceIndex].Kind == corestate.SourceKindFolder {
-		scope = m.Sources[o.sourceIndex].ID
-	}
 	name, err := wizardbusiness.DuplicateNode(m, o.sourceIndex, rawTag)
 	if err != nil {
 		dialog.ShowError(err, o.win)
 		return
 	}
-	// Вместо всплывающего окна — подсветка строки копии на 3 секунды и
-	// уведомление системы (решение владельца 21.12.2026). Подсветка ставится
-	// до пересборки списков, чтобы строка копии построилась уже зелёной.
-	startCopyHighlight(copyHighlightKey{scope: scope, name: name})
+	// Вместо всплывающего окна — подсветка строки копии и уведомление
+	// системы (решение владельца 21.12.2026). Подсветку зовёт не эта
+	// функция: пересборка списка сама замечает новую строку (new_rows.go).
 	applySourceMutation(o.presenter, o.guiState)
 	o.afterModelMutation()
 	title := locale.T("Copy added below, turned off")
