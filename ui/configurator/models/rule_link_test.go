@@ -99,6 +99,28 @@ func TestRuleLink_RoundTripThroughModel(t *testing.T) {
 			t.Fatalf("правило %d изменилось:\n было %s\nстало %s", i, a, b)
 		}
 	}
+	// Повторный импорт той же ссылки: все правила уже есть — не переносятся.
+	ids := map[string]bool{}
+	for _, r := range records {
+		ids[corestate.StableRuleID(r)] = true
+	}
+	target, _ := backup.ParseRuleLink(link)
+	f2, _ := backup.ParseRulesFile(target.Data)
+	again := backup.PlanRulesImport(f2, backup.RulesImportEnv{RuleIDs: ids, Targets: map[string]bool{"x": true}, Fallback: "proxy-out"})
+	for _, it := range again.Rules {
+		if it.OK || it.Skip != backup.RuleSkipNameExists {
+			t.Fatalf("повтор %q: ok=%v skip=%q", it.Label, it.OK, it.Skip)
+		}
+	}
+	// Цели direct-out здесь нет: правило выключено, цель — главное Направление.
+	moved := backup.PlanRulesImport(f2, backup.RulesImportEnv{Targets: map[string]bool{"proxy-out": true}, Fallback: "proxy-out"})
+	srs := moved.Rules[1]
+	if !srs.OK || srs.Rule.Enabled || len(srs.Warnings) == 0 || srs.Warnings[0].Tag != "direct-out" {
+		t.Fatalf("цель не заменена: %+v", srs)
+	}
+	if m, _ := srs.Rule.BodyMap(); m["outbound"] != "proxy-out" {
+		t.Fatalf("цель в теле %v, ждали proxy-out", m["outbound"])
+	}
 	for i := range first.DNSServers {
 		if !reflect.DeepEqual(first.DNSServers[i].Server, second.DNSServers[i].Server) {
 			t.Fatalf("DNS-сервер %d изменился: %+v → %+v", i, first.DNSServers[i].Server, second.DNSServers[i].Server)

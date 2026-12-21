@@ -137,7 +137,7 @@ func ruleImportEnv(m *wizardmodels.WizardModel) backup.RulesImportEnv {
 	for _, r := range wizardmodels.RuleStatesToRecords(m.CustomRules) {
 		env.RuleIDs[corestate.StableRuleID(r)] = true
 	}
-	for _, t := range wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(m)) {
+	for _, t := range wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(m)) {
 		env.Targets[t] = true
 	}
 	for i := range m.GlobalOutbounds {
@@ -180,9 +180,10 @@ func ruleImportWarningText(w backup.RuleImportWarning) string {
 }
 
 func greyLine(text string) fyne.CanvasObject {
-	t := canvas.NewText(text, color.NRGBA{R: 0x88, G: 0x88, B: 0x88, A: 0xff})
-	t.TextSize = 12
-	return container.NewPadded(t)
+	l := widget.NewLabel(text)
+	l.Wrapping = fyne.TextWrapWord
+	l.Importance = widget.LowImportance
+	return l
 }
 
 // ruleLinkPreviewRow — строка предпросмотра: галка, имя и строки под ним.
@@ -201,7 +202,7 @@ func ruleLinkPreviewRow(label, skip string, notes []string, on *bool, changed fu
 	}
 	box := container.NewVBox(chk)
 	for _, n := range notes {
-		box.Add(greyLine("    " + n))
+		box.Add(greyLine(n))
 	}
 	return box
 }
@@ -216,7 +217,8 @@ func showRulesImportPreview(p *wizardpresentation.WizardPresenter, data []byte, 
 		return
 	}
 	model := p.Model()
-	plan := backup.PlanRulesImport(f, ruleImportEnv(model))
+	env := ruleImportEnv(model)
+	plan := backup.PlanRulesImport(f, env)
 
 	ruleOn := make([]bool, len(plan.Rules))
 	srvOn := make([]bool, len(plan.DNSServers))
@@ -291,6 +293,22 @@ func showRulesImportPreview(p *wizardpresentation.WizardPresenter, data []byte, 
 				servers = append(servers, it.Server)
 			}
 		}
+		// Сервер файла, с которого сняли галку, не приедет: DNS-зеркало
+		// правила на него выключается, как на сервер, которого нет (§12 п. 6).
+		dnsTags := map[string]bool{}
+		for t := range env.DNSServerTags {
+			dnsTags[t] = true
+		}
+		for _, srv := range servers {
+			dnsTags[srv.Tag] = true
+		}
+		for i := range rules {
+			if d := rules[i].DNS; d != nil && d.ServerTag != "" && !dnsTags[d.ServerTag] {
+				off := *d
+				off.Enabled, off.ServerTag = false, ""
+				rules[i].DNS = &off
+			}
+		}
 		var dnsRules []corestate.DNSRule
 		for i, it := range plan.DNSRules {
 			if dnsOn[i] && it.OK {
@@ -362,7 +380,8 @@ func ShowCopyRulesLinkDialog(p *wizardpresentation.WizardPresenter) {
 				tags[r.DNS.ServerTag] = true
 			}
 		}
-		f, err := backup.RulesFileFor(records, wizardmodels.UserDNSServerRecords(model, tags, templateTags), constants.AppVersion)
+		servers := wizardmodels.UserDNSServerRecords(model, tags, templateTags)
+		f, err := backup.RulesFileFor(records, servers, constants.AppVersion)
 		if err == nil {
 			link, err = backup.EncodeRuleLink(f)
 		}
@@ -378,7 +397,15 @@ func ShowCopyRulesLinkDialog(p *wizardpresentation.WizardPresenter) {
 			link = ""
 			return
 		}
-		note.SetText(fmt.Sprintf(locale.T("%d of %d characters. Opens in L×Box and the launcher with the rules to review."), len(link), backup.RuleLinkMaxLen))
+		text := fmt.Sprintf(locale.T("%d of %d characters. Opens in L×Box and the launcher with the rules to review."), len(link), backup.RuleLinkMaxLen)
+		if len(servers) > 0 {
+			names := make([]string, 0, len(servers))
+			for _, srv := range servers {
+				names = append(names, srv.Tag)
+			}
+			text += "\n" + fmt.Sprintf(locale.T("DNS servers in the link, with their addresses: %s"), strings.Join(names, ", "))
+		}
+		note.SetText(text)
 		copyBtn.Enable()
 	}
 	list := container.NewVBox()

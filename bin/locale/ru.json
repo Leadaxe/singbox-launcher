@@ -7690,5 +7690,8 @@
   },
   "template and preset entries are not transferred": {
     "value": "записи шаблона и пресетов не переносятся"
+  },
+  "DNS servers in the link, with their addresses: %s": {
+    "value": "DNS-серверы в ссылке, вместе с адресами: %s"
   }
 }
