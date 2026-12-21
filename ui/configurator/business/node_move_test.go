@@ -485,8 +485,8 @@ func TestAppendURLsToSources_UniquifiesWithinOneCall(t *testing.T) {
 	if len(m.Sources) != 2 {
 		t.Fatalf("источников %d, ожидалось 2: %+v", len(m.Sources), m.Sources)
 	}
-	if m.Sources[0].Tag != "X" || m.Sources[1].Tag != "X-2" {
-		t.Fatalf("теги = %q,%q; ожидались X,X-2", m.Sources[0].Tag, m.Sources[1].Tag)
+	if m.Sources[0].Tag != "X" || m.Sources[1].Tag != "X #2" {
+		t.Fatalf("теги = %q,%q; ожидались X,X #2", m.Sources[0].Tag, m.Sources[1].Tag)
 	}
 }
 

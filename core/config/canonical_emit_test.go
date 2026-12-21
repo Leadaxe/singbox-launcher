@@ -777,7 +777,7 @@ func TestEmitE9_DisabledDirectionNotEmittedButKnown(t *testing.T) {
 
 // Выключенный узел ПРОХОДИТ тег-машину и выбрасывается после неё — ровно как
 // в старом движке (filterDisabledNodes шёл после раздачи тегов). Иначе третий
-// узел подписки [A, выключенный B, B] получил бы «B» вместо «B-2», и у
+// узел подписки [A, выключенный B, B] получил бы «B» вместо «B #2», и у
 // пользователя разом протухли бы выборы в cache.db ядра и ссылки на финальный
 // тег.
 func TestEmitDisabledNodeStillConsumesUniqueSlot(t *testing.T) {
@@ -792,7 +792,7 @@ func TestEmitDisabledNodeStillConsumesUniqueSlot(t *testing.T) {
 	}, nil)
 
 	tags := emittedTags(res)
-	if !hasTag(tags, "B-2") {
+	if !hasTag(tags, "B #2") {
 		t.Errorf("выключенный узел не съел слот уникализации — теги сдвинулись против старого движка: %v", tags)
 	}
 	if hasTag(tags, "B") {
@@ -800,11 +800,11 @@ func TestEmitDisabledNodeStillConsumesUniqueSlot(t *testing.T) {
 	}
 	// Выключенный именно выброшен, а не переименован: узла с адресом
 	// выключенной записи в конфиге быть не должно.
-	if obj := emittedObject(t, res, "B-2"); obj == nil || obj["server"] != "b2.example" {
-		t.Errorf("под тегом B-2 оказался не тот узел: %v", obj)
+	if obj := emittedObject(t, res, "B #2"); obj == nil || obj["server"] != "b2.example" {
+		t.Errorf("под тегом B #2 оказался не тот узел: %v", obj)
 	}
 	if len(tags) != 2 {
-		t.Errorf("ожидались ровно два узла (A и B-2), получено %v", tags)
+		t.Errorf("ожидались ровно два узла (A и B #2), получено %v", tags)
 	}
 }
 
@@ -1144,7 +1144,7 @@ func TestBodyEmit_IdentityCounterIsPerSource(t *testing.T) {
 	}
 	// А конфиговые теги обязаны разойтись — они глобальны.
 	tags := emittedTags(runCanonicalBuild(t, []ProxySource{firstPS, secondPS}, nil))
-	if !hasTag(tags, "🇳🇱 NL") || !hasTag(tags, "🇳🇱 NL-2") {
+	if !hasTag(tags, "🇳🇱 NL") || !hasTag(tags, "🇳🇱 NL #2") {
 		t.Fatalf("конфиговые теги не разведены глобальной уникализацией: %v", tags)
 	}
 }

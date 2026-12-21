@@ -54,8 +54,8 @@ func TestDuplicateTagsGetDistinctIdentities(t *testing.T) {
 	if a, b := res.Entries[0].RawTag, res.Entries[1].RawTag; a == b {
 		t.Fatalf("тёзки получили одну идентичность %q", a)
 	}
-	if got := res.Entries[1].RawTag; got != "🇳🇱 NL-2" {
-		t.Errorf("идентичность второго = %q, ожидалась «🇳🇱 NL-2»", got)
+	if got := res.Entries[1].RawTag; got != "🇳🇱 NL #2" {
+		t.Errorf("идентичность второго = %q, ожидалась «🇳🇱 NL #2»", got)
 	}
 }
 

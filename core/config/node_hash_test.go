@@ -147,7 +147,7 @@ func TestNodeIdentityUniquifiesDuplicatesWithinSource(t *testing.T) {
 	subscription.StampNodeIdentity(second, idCounts)
 	subscription.StampNodeIdentity(third, idCounts)
 
-	want := []string{"🇳🇱 NL", "🇳🇱 NL-2", "🇳🇱 NL-3"}
+	want := []string{"🇳🇱 NL", "🇳🇱 NL #2", "🇳🇱 NL #3"}
 	got := []string{NodeIdentity(first), NodeIdentity(second), NodeIdentity(third)}
 	for i := range want {
 		if got[i] != want[i] {

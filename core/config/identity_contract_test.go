@@ -71,11 +71,11 @@ func TestIdentityDistinguishesNodes(t *testing.T) {
 }
 
 // §1: одноимённые узлы ОДНОГО источника разводятся тем же правилом, что теги
-// конфига: первый «X», следующий «X-2».
+// конфига: первый «X», следующий «X #2».
 func TestIdentityUniquifiesWithinSource(t *testing.T) {
 	idCounts := map[string]int{}
 	base := "vless://11111111-1111-1111-1111-111111111111@example-%d.com:443?type=tcp&security=tls&sni=example-1.com#🇳🇱 NL"
-	want := []string{"🇳🇱 NL", "🇳🇱 NL-2", "🇳🇱 NL-3"}
+	want := []string{"🇳🇱 NL", "🇳🇱 NL #2", "🇳🇱 NL #3"}
 	for i, expect := range want {
 		uri := strings.Replace(base, "%d", string(rune('1'+i)), 1)
 		if got := identityOf(t, uri, idCounts); got != expect {

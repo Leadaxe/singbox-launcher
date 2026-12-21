@@ -8,20 +8,20 @@ import (
 // SPEC 113-A §5 — уникализация не должна занимать чужое имя (находка аудита
 // M2).
 //
-// Подписка `X, X-2, X`: второй `X` получал сгенерированное имя `X-2`, уже
+// Подписка `X, X #2, X`: второй `X` получал сгенерированное имя `X #2`, уже
 // занятое НАСТОЯЩИМ узлом из выдачи. Для идентичностей это значило две записи
 // с одним ключом — отметка выключения гасила оба узла разом. Для конфиговых
 // тегов это дубль тега в outbounds, на котором ядро отказывается стартовать.
 
-// Идентичности: `X, X-2, X` → `X, X-2, X-3`.
+// Идентичности: `X, X #2, X` → `X, X #2, X #3`.
 func TestIdentityUniquifySkipsTakenNames(t *testing.T) {
 	idCounts := map[string]int{}
 	got := []string{
 		makeIdentityUnique("X", idCounts),
-		makeIdentityUnique("X-2", idCounts),
+		makeIdentityUnique("X #2", idCounts),
 		makeIdentityUnique("X", idCounts),
 	}
-	want := []string{"X", "X-2", "X-3"}
+	want := []string{"X", "X #2", "X #3"}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("идентичность #%d = %q, ожидалась %q (все: %v)", i+1, got[i], want[i], got)
@@ -34,11 +34,11 @@ func TestMakeTagUniqueSkipsTakenNames(t *testing.T) {
 	tagCounts := map[string]int{}
 	got := []string{
 		MakeTagUnique("X", tagCounts, "Test"),
-		MakeTagUnique("X-2", tagCounts, "Test"),
+		MakeTagUnique("X #2", tagCounts, "Test"),
 		MakeTagUnique("X", tagCounts, "Test"),
 		MakeTagUnique("X", tagCounts, "Test"),
 	}
-	want := []string{"X", "X-2", "X-3", "X-4"}
+	want := []string{"X", "X #2", "X #3", "X #4"}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("тег #%d = %q, ожидался %q (все: %v)", i+1, got[i], want[i], got)
@@ -54,37 +54,37 @@ func TestMakeTagUniqueSkipsTakenNames(t *testing.T) {
 	}
 }
 
-// Занятое имя может встретиться и ПОСЛЕ генерации: `X, X, X-2` → третий узел
-// вынужден уступить, потому что `X-2` уже выдан.
+// Занятое имя может встретиться и ПОСЛЕ генерации: `X, X, X #2` → третий узел
+// вынужден уступить, потому что `X #2` уже выдан.
 func TestMakeTagUniqueHandlesLateCollision(t *testing.T) {
 	tagCounts := map[string]int{}
 	got := []string{
 		MakeTagUnique("X", tagCounts, "Test"),
 		MakeTagUnique("X", tagCounts, "Test"),
-		MakeTagUnique("X-2", tagCounts, "Test"),
+		MakeTagUnique("X #2", tagCounts, "Test"),
 	}
-	if got[1] != "X-2" {
-		t.Fatalf("второй тег = %q, ожидался X-2", got[1])
+	if got[1] != "X #2" {
+		t.Fatalf("второй тег = %q, ожидался X #2", got[1])
 	}
 	if got[2] == got[1] {
-		t.Fatalf("настоящий тег X-2 столкнулся со сгенерированным: %v", got)
+		t.Fatalf("настоящий тег X #2 столкнулся со сгенерированным: %v", got)
 	}
 }
 
-// Сквозной путь: подписка `X, X-2, X` даёт три РАЗНЫЕ идентичности, и отметка
-// на `X-2` гасит ровно один узел — второй.
+// Сквозной путь: подписка `X, X #2, X` даёт три РАЗНЫЕ идентичности, и отметка
+// на `X #2` гасит ровно один узел — второй.
 func TestSubscriptionXX2XKeepsIdentitiesDistinct(t *testing.T) {
 	const uuid = "b831381d-6324-4d53-ad4f-8cda48b30811"
 	body := strings.Join([]string{
 		"vless://" + uuid + "@one.com:443?security=tls&sni=one.com#X",
-		"vless://" + uuid + "@two.com:443?security=tls&sni=two.com#X-2",
+		"vless://" + uuid + "@two.com:443?security=tls&sni=two.com#X%20%232",
 		"vless://" + uuid + "@three.com:443?security=tls&sni=three.com#X",
 	}, "\n")
 
 	res := parseInlineBody(t, body, nil)
 
 	ids := rawTagsOf(res)
-	want := []string{"X", "X-2", "X-3"}
+	want := []string{"X", "X #2", "X #3"}
 	if len(ids) != len(want) {
 		t.Fatalf("получено %d узлов, ожидалось 3 (идентичности: %v)", len(ids), ids)
 	}

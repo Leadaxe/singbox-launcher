@@ -146,13 +146,13 @@ func TestFetchDedupCollapsesAndRebindsMembers(t *testing.T) {
 	}
 }
 
-// §4.D.3 — дубли тегов провайдера: X, X-2, X → оба живут (X, X-2, X-3).
+// §4.D.3 — дубли тегов провайдера: X, X #2, X → оба живут (X, X #2, X #3).
 func TestFetchUniquifiesDuplicateRawTags(t *testing.T) {
-	body := strings.Join([]string{vlessLine(1, "X"), vlessLine(2, "X-2"), vlessLine(3, "X")}, "\n")
+	body := strings.Join([]string{vlessLine(1, "X"), vlessLine(2, "X%20%232"), vlessLine(3, "X")}, "\n")
 	stub := newStubSub(t, body)
 	src := newFetchTestSource(stub.srv.URL)
 	fetchOnce(t, src, locale.Settings{})
-	if nodeTags(src) != "X,X-2,X-3" {
+	if nodeTags(src) != "X,X #2,X #3" {
 		t.Fatalf("теги: %s", nodeTags(src))
 	}
 }
@@ -345,8 +345,8 @@ func TestFetchAutoMaterialization(t *testing.T) {
 // IDENTITY.md §1.3 — сырые теги: сперва ВСЕ узлы, затем группы, одним
 // счётчиком. В Xray-массиве группа-балансировщик элемента «NL» стоит в теле
 // РАНЬШЕ узла следующего элемента с тем же именем; раньше она забирала `NL`, и
-// узел становился `NL-2`. Теперь узел держит своё имя, а группа получает
-// `NL-2`: на сыром теге узла живут ссылки и отметки выключения, и появление
+// узел становился `NL #2`. Теперь узел держит своё имя, а группа получает
+// `NL #2`: на сыром теге узла живут ссылки и отметки выключения, и появление
 // группы у провайдера их сдвигать не вправе.
 func TestFetchGroupNamesakeDoesNotShiftNodeTag(t *testing.T) {
 	body := `[
@@ -380,11 +380,11 @@ func TestFetchGroupNamesakeDoesNotShiftNodeTag(t *testing.T) {
 	if node == nil {
 		t.Fatalf("узел отдал своё имя группе-тёзке: %s", nodeTags(src))
 	}
-	if group == nil || group.Tag != "NL-2" {
-		t.Fatalf("группа-тёзка узла обязана получить NL-2: %s", nodeTags(src))
+	if group == nil || group.Tag != "NL #2" {
+		t.Fatalf("группа-тёзка узла обязана получить NL #2: %s", nodeTags(src))
 	}
 	for _, m := range group.Group.Members {
-		if m.FolderID != src.ID || m.Tag == "NL" || m.Tag == "NL-2" {
+		if m.FolderID != src.ID || m.Tag == "NL" || m.Tag == "NL #2" {
 			t.Fatalf("член группы = %+v: состав балансировщика — узлы его элемента", m)
 		}
 	}

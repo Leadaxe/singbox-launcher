@@ -33,12 +33,12 @@ func TestParseBodyDedupCollapsesFragmentCopies(t *testing.T) {
 	}
 }
 
-// Дубли сырых тегов у провайдера — норма: `X, X-2, X` живут как X, X-2, X-3
+// Дубли сырых тегов у провайдера — норма: `X, X #2, X` живут как X, X #2, X #3
 // (кандидат уникализации проверяется на занятость — SPEC 113-A §5).
 func TestParseBodyUniquifiesRawTags(t *testing.T) {
 	body := strings.Join([]string{
 		"vless://11111111-1111-4111-8111-111111111111@a.example:443?security=tls&sni=a.example#X",
-		"vless://22222222-2222-4222-8222-222222222222@b.example:443?security=tls&sni=b.example#X-2",
+		"vless://22222222-2222-4222-8222-222222222222@b.example:443?security=tls&sni=b.example#X%20%232",
 		"vless://33333333-3333-4333-8333-333333333333@c.example:443?security=tls&sni=c.example#X",
 	}, "\n")
 	res, err := ParseSubscriptionBody([]byte(body), nil, 0)
@@ -49,7 +49,7 @@ func TestParseBodyUniquifiesRawTags(t *testing.T) {
 	for _, e := range res.Entries {
 		tags = append(tags, e.RawTag)
 	}
-	want := "X,X-2,X-3"
+	want := "X,X #2,X #3"
 	if got := strings.Join(tags, ","); got != want {
 		t.Fatalf("raw tags = %s, want %s", got, want)
 	}
