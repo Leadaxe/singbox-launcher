@@ -86,6 +86,11 @@ func showPreviewNodeContextMenu(
 		// «Copy to…» есть ВСЕГДА, в том числе у подписки: копия ничего
 		// в источнике не меняет, а это ровно требование П2 — забрать узел
 		// провайдера себе.
+		// «Duplicate» — копия на месте, под оригиналом; у подписки — корневым
+		// сервером под ней (решение владельца 21.12.2026).
+		items = append(items, fyne.NewMenuItem(locale.T("Duplicate"), func() {
+			ops.duplicate(rawTag)
+		}))
 		items = append(items, fyne.NewMenuItem(locale.T("Copy to…"), func() {
 			ops.showMoveOrCopyDialog(rawTag, false)
 		}))

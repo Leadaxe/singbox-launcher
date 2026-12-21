@@ -110,8 +110,57 @@ func renameFolder(presenter *wizardpresentation.WizardPresenter, guiState *wizar
 	}
 }
 
-// duplicateFolder — копия папки под оригиналом (business.DuplicateFolder).
-func duplicateFolder(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, folderID, name string) {
+// showDuplicateFolderDialog — окно «Duplicate folder»: имя копии и префикс
+// тегов её серверов. Префикс подставлен сам (NextFolderCopyPrefix: «X» →
+// «X#2», «X#4» → «X#5»; решение владельца 21.12.2026), его можно поправить.
+// Вид и клавиши — как у showFolderNameDialog.
+func showDuplicateFolderDialog(win fyne.Window, initialName, initialPrefix string, onOK func(name, prefix string)) {
+	if win == nil || onOK == nil {
+		return
+	}
+	nameEntry := newEscEntry()
+	nameEntry.SetText(initialName)
+	prefixEntry := newEscEntry()
+	prefixEntry.SetText(initialPrefix)
+
+	var m *treepick.Modal
+	done := false
+	submit := func() {
+		if done {
+			return
+		}
+		name := strings.TrimSpace(nameEntry.Text)
+		if name == "" {
+			name = strings.TrimSpace(initialName)
+		}
+		if name == "" {
+			return
+		}
+		done = true
+		m.Hide()
+		onOK(name, prefixEntry.Text)
+	}
+	okBtn := widget.NewButton(locale.T("Create"), submit)
+	okBtn.Importance = widget.HighImportance
+	content := container.NewVBox(
+		widget.NewLabel(locale.T("Folder name")),
+		nameEntry,
+		widget.NewLabel(locale.T("Tag prefix")),
+		prefixEntry,
+		container.NewHBox(layout.NewSpacer(), okBtn),
+	)
+	m = treepick.ShowPanel(win.Canvas(), locale.T("Duplicate folder"), content, 420, 0)
+	nameEntry.OnSubmitted = func(string) { submit() }
+	prefixEntry.OnSubmitted = func(string) { submit() }
+	nameEntry.onEsc = m.Hide
+	prefixEntry.onEsc = m.Hide
+	win.Canvas().Focus(nameEntry)
+	nameEntry.TypedShortcut(&fyne.ShortcutSelectAll{})
+}
+
+// duplicateFolder — копия папки под оригиналом с префиксом prefix
+// (business.DuplicateFolderWithPrefix).
+func duplicateFolder(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, folderID, name, prefix string) {
 	if presenter == nil {
 		return
 	}
@@ -120,7 +169,7 @@ func duplicateFolder(presenter *wizardpresentation.WizardPresenter, guiState *wi
 	if m == nil {
 		return
 	}
-	if _, err := wizardbusiness.DuplicateFolder(m, folderID, name); err != nil {
+	if _, err := wizardbusiness.DuplicateFolderWithPrefix(m, folderID, name, prefix); err != nil {
 		if guiState != nil && guiState.Window != nil {
 			dialog.ShowError(err, guiState.Window)
 		}

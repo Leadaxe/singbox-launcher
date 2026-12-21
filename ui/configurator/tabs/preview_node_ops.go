@@ -555,3 +555,23 @@ func dereferenceEditedSourceNode(src *wizardmodels.Source) bool {
 	}
 	return wizardbusiness.DereferenceNodeOrigin(&src.Node)
 }
+
+// duplicate — «Duplicate»: копия узла сразу под оригиналом, выключенная, с
+// именем «Copy <имя>» (business.DuplicateNode; решение владельца 21.12.2026).
+// У узла подписки копия ложится корневым сервером под подпиской.
+func (o *previewNodeOps) duplicate(rawTag string) {
+	m := o.presenter.Model()
+	if m == nil {
+		return
+	}
+	name, err := wizardbusiness.DuplicateNode(m, o.sourceIndex, rawTag)
+	if err != nil {
+		dialog.ShowError(err, o.win)
+		return
+	}
+	applySourceMutation(o.presenter, o.guiState)
+	o.afterModelMutation()
+	dialogs.ShowAutoHideInfo(fyne.CurrentApp(), o.win,
+		locale.T("Copy added below, turned off"),
+		locale.Tf("%s — turn it on when it's ready.", name))
+}

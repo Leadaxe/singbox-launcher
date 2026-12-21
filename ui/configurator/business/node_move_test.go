@@ -111,8 +111,8 @@ func TestCopyNodeToFolder_TagCollisionSuffixed(t *testing.T) {
 	if len(folder.Nodes) != 2 {
 		t.Fatalf("ожидалось два узла в папке, получено %d", len(folder.Nodes))
 	}
-	if folder.Nodes[0].Tag != "NL-1" || folder.Nodes[1].Tag != "NL-1-2" {
-		t.Fatalf("коллизия сырого тега не разрешена суффиксом: %q, %q",
+	if folder.Nodes[0].Tag != "NL-1" || folder.Nodes[1].Tag != "Copy NL-1" {
+		t.Fatalf("коллизия сырого тега не разрешена именем копии: %q, %q",
 			folder.Nodes[0].Tag, folder.Nodes[1].Tag)
 	}
 }

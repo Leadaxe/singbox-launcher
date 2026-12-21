@@ -77,11 +77,11 @@ func TestCopiedAndMovedServersGetFreeNames(t *testing.T) {
 			m.Sources[0].Tag = "FR"
 			_, err := CopyNodeToFolder(m, 0, "FR", "W")
 			return err
-		}, "FR W-FR W-NL W-FR-2 H-DE H-W-FR"},
+		}, "FR W-FR W-NL W-Copy FR H-DE H-W-FR"},
 		{"copy to the root", func(m *wizardmodels.WizardModel) error {
 			_, err := CopyNodeToRoot(m, 3, "W-FR")
 			return err
-		}, "DE W-FR W-NL H-DE H-W-FR W-FR-2"},
+		}, "DE W-FR W-NL H-DE H-W-FR Copy W-FR"},
 		{"move to a folder", func(m *wizardmodels.WizardModel) error {
 			m.Sources[0].Tag = "FR"
 			_, err := MoveNodeToFolder(m, 0, "FR", "W")

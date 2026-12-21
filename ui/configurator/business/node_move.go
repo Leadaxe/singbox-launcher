@@ -61,7 +61,8 @@ type nodeContainerRef struct {
 // в будущей merge-заливке той же подписки, и обнулить связь здесь значило бы
 // сделать копию неотличимой от узла, созданного руками.
 //
-// Копия получает свободное имя (суффикс -2, -3…): сырой тег один в папке,
+// Копия с занятым именем получает «Copy X», «Copy2 X»… (решение владельца
+// 21.12.2026; раньше — суффикс -2): сырой тег один в папке,
 // финальный — среди всех своих узлов (NODE_LINK.md §3, ServerNames).
 //
 // Возвращает список задетых переписью источников (для окна-предупреждения) —
@@ -79,6 +80,14 @@ func CopyNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 	}
 	copied := cloneCanonicalNodeForMove(*node)
 	reseedTailscaleStateDir(&copied)
+	// Имя занято — «Copy X», как у «Duplicate» (решение владельца 21.12.2026).
+	names := namesExcept(m, dstIndex, func(int, int) bool { return false })
+	if copied.Kind == corestate.SourceKindChain {
+		names.policy = nil
+	}
+	if _, taken := names.Holder(copied.Tag); taken {
+		copied.Tag = copyNodeName(copied.Tag, names)
+	}
 	if _, err := placeNodeIntoFolder(m, dstIndex, copied, nil); err != nil {
 		return nil, err
 	}
@@ -372,7 +381,13 @@ func CopyNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	if err != nil {
 		return nil, err
 	}
-	copySrc, _, _ := promoteNodeToRoot(*node, strings.TrimSpace(srcSource.ID), NamesForServer(m, -1, -1))
+	names := NamesForServer(m, -1, -1)
+	c := *node
+	// Имя занято — «Copy X», как у «Duplicate» (решение владельца 21.12.2026).
+	if _, taken := names.Holder(c.Tag); taken {
+		c.Tag = copyNodeName(c.Tag, names)
+	}
+	copySrc, _, _ := promoteNodeToRoot(c, strings.TrimSpace(srcSource.ID), names)
 	if copySrc.Tag == "" {
 		return nil, fmt.Errorf("node move: node has no tag")
 	}

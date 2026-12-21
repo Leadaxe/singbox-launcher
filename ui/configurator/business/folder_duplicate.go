@@ -15,10 +15,11 @@ import (
 // Что в копии:
 //   - серверы и авто-узлы — все, по порядку, со всеми полями записи
 //     (включённость, тег, origin, тело, личный detour, флаги);
-//   - имена серверов — свободные: политика у копии та же, поэтому «DE»
-//     становится «DE-2» (NODE_LINK.md §3: имя одно на всех своих, выключенных
+//   - имена серверов — свободные: при той же политике «DE» становится «DE-2»
+//     (NODE_LINK.md §3: имя одно на всех своих, выключенных
 //     тоже); ссылки внутри копии идут за новым именем;
-//   - тег-политика (prefix/postfix) и detour папки — как у оригинала;
+//   - тег-политика и detour папки — как у оригинала; префикс — тот, что
+//     передан в DuplicateFolderWithPrefix (из окна — «X#2», 21.12.2026);
 //   - ссылки ВНУТРЬ папки (detour узла или папки на соседа, явный состав и
 //     умолчание авто-узла, член «вся папка») указывают на копию; ссылки
 //     наружу остаются как были.
@@ -33,6 +34,13 @@ import (
 //
 // Оригинал и внешние ссылки на его серверы не меняются.
 func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, error) {
+	return DuplicateFolderWithPrefix(m, folderID, name, FolderTagPrefix(m, folderID))
+}
+
+// DuplicateFolderWithPrefix — то же, с префиксом тегов копии prefix (окно
+// «Duplicate folder» подставляет NextFolderCopyPrefix: «X» → «X#2»). С другим
+// префиксом имена серверов копии свободны и остаются как у оригинала.
+func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, prefix string) (int, error) {
 	if m == nil {
 		return -1, fmt.Errorf("duplicate folder: no model")
 	}
@@ -53,13 +61,17 @@ func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, e
 	cp.Enabled = false
 	newID := cp.ID
 	oldID := orig.ID
+	tp := corestate.TagPolicy{}
 	if orig.TagPolicy != nil {
-		tp := *orig.TagPolicy
+		tp = *orig.TagPolicy
+	}
+	tp.Prefix = prefix
+	if !tp.IsZero() {
 		cp.TagPolicy = &tp
 	}
 	// Имена — до ссылок: сосед, на которого ведёт ссылка, может стоять ниже.
 	names := NamesForServer(m, -1, -1)
-	names.policy = orig.TagPolicy
+	names.policy = cp.TagPolicy
 	for _, n := range orig.Nodes {
 		if n.Kind != corestate.SourceKindServer && n.Kind != corestate.SourceKindChain {
 			names.raw[n.Tag] = NameHolder{Name: n.Tag} // группа имя не меняет

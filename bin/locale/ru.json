@@ -7699,5 +7699,14 @@
   },
   "DNS servers in the link, with their addresses: %s": {
     "value": "DNS-серверы в ссылке, вместе с адресами: %s"
+  },
+  "Duplicate": {
+    "value": "Дублировать"
+  },
+  "Copy added below, turned off": {
+    "value": "Копия добавлена ниже, выключена"
+  },
+  "%s — turn it on when it's ready.": {
+    "value": "%s — включите, когда будет готова."
   }
 }
