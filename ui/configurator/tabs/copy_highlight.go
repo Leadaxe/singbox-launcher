@@ -14,6 +14,9 @@
 // состояние «какая строка и до какого момента», а не флаг на виджете:
 // списки пересобираются целиком (и не раз за одну мутацию), и строка,
 // построенная заново до начала угасания, обязана подсветиться снова.
+//
+// Отсчёт 3,5 с идёт с момента, когда окно со строками в фокусе (владелец
+// 21.12.2026): до того тень полной высоты и не гаснет (copy_highlight_focus.go).
 package tabs
 
 import (
@@ -61,6 +64,11 @@ var copyHL struct {
 	// started — момент начала: толщина тени считается от него, так что и
 	// строка, построенная посреди сжатия, получает текущую толщину.
 	started time.Time
+	// waiting — отсчёт ещё не начат: окно со строками не в фокусе
+	// (pollCopyHighlightFocus). Тень полной высоты, не гаснет. waitSince —
+	// с какого момента ждём.
+	waiting   bool
+	waitSince time.Time
 	// rects — заливки, показанные под текущей подсветкой (в том числе в
 	// переиспользуемых строках widget.List); по истечении гасятся все.
 	rects []*fyne.Container
@@ -90,7 +98,7 @@ func startCopyHighlight(keys ...rowKey) {
 	if len(set) == 0 {
 		return
 	}
-	if time.Since(copyHL.started) < copyHighlightShrink+copyHighlightFade {
+	if copyHL.waiting || time.Since(copyHL.started) < copyHighlightShrink+copyHighlightFade {
 		for k := range copyHL.recent {
 			set[k] = true
 		}
@@ -100,6 +108,49 @@ func startCopyHighlight(keys ...rowKey) {
 	copyHL.gen++
 	gen := copyHL.gen
 	copyHL.keys = set
+	copyHL.scrollPending = true
+	copyHL.row = nil
+	// Отсчёт — с момента, когда окно со строками в фокусе (владелец
+	// 21.12.2026): новые строки могли появиться, пока пользователь в окне
+	// Add WARP или в другом приложении. До того тень полной высоты.
+	copyHL.waiting = true
+	copyHL.waitSince = time.Now()
+	fyne.Do(func() { pollCopyHighlightFocus(gen) })
+}
+
+// copyHighlightFocusPoll — шаг опроса фокуса окна, пока подсветка ждёт.
+const copyHighlightFocusPoll = 150 * time.Millisecond
+
+// copyHighlightFocusMaxWait — дольше не ждать: строки так и не построены
+// (список закрыт) — опрос не должен жить вечно.
+const copyHighlightFocusMaxWait = 30 * time.Minute
+
+// pollCopyHighlightFocus запускает отсчёт подсветки gen, как только окно с её
+// строками в фокусе; иначе проверяет снова через copyHighlightFocusPoll.
+// Новая подсветка (другой gen) или её конец опрос прекращают.
+func pollCopyHighlightFocus(gen uint64) {
+	if gen != copyHL.gen || !copyHL.waiting {
+		return
+	}
+	if copyHighlightFocused() || time.Since(copyHL.waitSince) > copyHighlightFocusMaxWait {
+		beginCopyHighlightCountdown(gen)
+		return
+	}
+	scheduleCopyHighlightPoll(func() { pollCopyHighlightFocus(gen) })
+}
+
+// scheduleCopyHighlightPoll — следующий шаг опроса на UI-потоке через
+// copyHighlightFocusPoll. Подменяется в тестах (без фонового таймера).
+var scheduleCopyHighlightPoll = func(f func()) {
+	time.AfterFunc(copyHighlightFocusPoll, func() { fyne.Do(f) })
+}
+
+// beginCopyHighlightCountdown — начало отсчёта: 1,5 с сжатие, потом угасание.
+func beginCopyHighlightCountdown(gen uint64) {
+	if gen != copyHL.gen || !copyHL.waiting {
+		return
+	}
+	copyHL.waiting = false
 	copyHL.until = time.Now().Add(copyHighlightDuration)
 	copyHL.started = time.Now()
 	shrink := fyne.NewAnimation(copyHighlightShrink, func(float32) {
@@ -112,8 +163,6 @@ func startCopyHighlight(keys ...rowKey) {
 	})
 	shrink.Curve = fyne.AnimationLinear // кривая — в copyHighlightHeight
 	shrink.Start()
-	copyHL.scrollPending = true
-	copyHL.row = nil
 	time.AfterFunc(copyHighlightDuration, func() {
 		fyne.Do(func() { endCopyHighlight(gen) })
 	})
@@ -124,6 +173,7 @@ func endCopyHighlight(gen uint64) {
 		return
 	}
 	copyHL.keys = nil
+	copyHL.waiting = false
 	copyHL.scrollPending = false
 	copyHL.row = nil
 	rects := copyHL.rects
@@ -165,7 +215,7 @@ func hideCopyHighlightRects() {
 // copyHighlightActive — строка с одним из этих адресов сейчас подсвечена
 // (у строки корня их два: тег узла и ULID источника).
 func copyHighlightActive(keys ...rowKey) bool {
-	if len(copyHL.keys) == 0 || !time.Now().Before(copyHL.until) {
+	if len(copyHL.keys) == 0 || (!copyHL.waiting && !time.Now().Before(copyHL.until)) {
 		return false
 	}
 	for _, k := range keys {
@@ -193,6 +243,9 @@ func newCopyHighlightRect() *fyne.Container {
 
 // copyHighlightHeight — толщина тени сейчас: 16 → 5 px за copyHighlightShrink.
 func copyHighlightHeight() float32 {
+	if copyHL.waiting {
+		return copyHighlightShadow
+	}
 	f := float32(time.Since(copyHL.started)) / float32(copyHighlightShrink)
 	if f > 1 {
 		f = 1
