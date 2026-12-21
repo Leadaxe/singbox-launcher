@@ -79,7 +79,7 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 	// множество здесь значило бы разъехаться с гардом сборки. Теги, выданные
 	// в ЭТОМ же вызове, тоже занимают место — иначе одна вставка из десяти
 	// одинаковых имён дала бы десять `US-1`.
-	names := NamesForServer(model, -1, -1)
+	names := autoNamesForServer(model, -1, -1)
 	claimRootTag := names.Free
 
 	for _, subURL := range subs {

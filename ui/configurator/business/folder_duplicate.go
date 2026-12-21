@@ -70,7 +70,7 @@ func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, pref
 		cp.TagPolicy = &tp
 	}
 	// Имена — до ссылок: сосед, на которого ведёт ссылка, может стоять ниже.
-	names := NamesForServer(m, -1, -1)
+	names := autoNamesForServer(m, -1, -1)
 	names.policy = cp.TagPolicy
 	for _, n := range orig.Nodes {
 		if n.Kind != corestate.SourceKindServer && n.Kind != corestate.SourceKindChain {
@@ -80,7 +80,7 @@ func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, pref
 	renamed := map[string]string{}
 	for _, n := range orig.Nodes {
 		if n.Kind == corestate.SourceKindServer {
-			renamed[n.Tag] = names.Free(n.Tag)
+			renamed[n.Tag] = names.forNode(&n).Free(n.Tag)
 		}
 	}
 	// own — ссылка без folder_id ведёт в саму папку (член группы, §5.1 № 8).

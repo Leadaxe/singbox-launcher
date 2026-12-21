@@ -19,6 +19,7 @@ import (
 	"sync"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/debuglog"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -60,8 +61,41 @@ func RebuildNodePool(model *wizardmodels.WizardModel) (int, error) {
 		return 0, nil
 	}
 
+	nodesBySource, allNodes, errorCount := emitPoolNodes(proxies)
+
+	debuglog.DebugLog("wizardNodePool: collected %d nodes from %d sources (empty: %d)", len(allNodes), totalSources, errorCount)
+
+	// SPEC 110: источники-цепочки становятся узлами ровно тем же вызовом,
+	// что и на сборке, — иначе пул показывал бы не тот состав, из которого
+	// собирается конфиг (баг #91: фильтр Направления «не брал» цепочку).
+	//
+	// Позиции цепочек резолвятся тем же единым резолвом NodeLink, что и на
+	// сборке: без него хоп на узел папки не превратился бы в финальный тег.
+	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, nodePoolRootTargets(model))
+	config.ResolveCanonicalChainHops(pc, linkTargets)
+	chainPool, broken, _ := config.ResolveChainSources(
+		pc, allNodes, nodesBySource, nodePoolDirectionTags(model))
+	for _, b := range broken {
+		debuglog.DebugLog("wizardNodePool: chain %q did not become a node: %s", b.Tag, b.Reason)
+	}
+	allNodes = chainPool
+
+	model.NodePool = allNodes
+	if len(nodesBySource) > 0 {
+		model.NodePoolBySource = nodesBySource
+	} else {
+		model.NodePoolBySource = nil
+	}
+
+	return errorCount, nil
+}
+
+// emitPoolNodes — проход 1 пула: узлы источников с финальными тегами, той же
+// эмиссией и тем же счётчиком уникализации, что у сборки. Цепочек здесь ещё
+// нет (их собирает ResolveChainSources). Ключ карты — индекс источника.
+func emitPoolNodes(proxies []configtypes.ProxySource) (map[int][]*config.ParsedNode, []*config.ParsedNode, int) {
 	tagCounts := make(map[string]int)
-	nodesBySource := make(map[int][]*config.ParsedNode, totalSources)
+	nodesBySource := make(map[int][]*config.ParsedNode, len(proxies))
 	allNodes := make([]*config.ParsedNode, 0)
 	errorCount := 0
 
@@ -89,31 +123,7 @@ func RebuildNodePool(model *wizardmodels.WizardModel) (int, error) {
 		allNodes = append(allNodes, nodes...)
 	}
 
-	debuglog.DebugLog("wizardNodePool: collected %d nodes from %d sources (empty: %d)", len(allNodes), totalSources, errorCount)
-
-	// SPEC 110: источники-цепочки становятся узлами ровно тем же вызовом,
-	// что и на сборке, — иначе пул показывал бы не тот состав, из которого
-	// собирается конфиг (баг #91: фильтр Направления «не брал» цепочку).
-	//
-	// Позиции цепочек резолвятся тем же единым резолвом NodeLink, что и на
-	// сборке: без него хоп на узел папки не превратился бы в финальный тег.
-	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, nodePoolRootTargets(model))
-	config.ResolveCanonicalChainHops(pc, linkTargets)
-	chainPool, broken, _ := config.ResolveChainSources(
-		pc, allNodes, nodesBySource, nodePoolDirectionTags(model))
-	for _, b := range broken {
-		debuglog.DebugLog("wizardNodePool: chain %q did not become a node: %s", b.Tag, b.Reason)
-	}
-	allNodes = chainPool
-
-	model.NodePool = allNodes
-	if len(nodesBySource) > 0 {
-		model.NodePoolBySource = nodesBySource
-	} else {
-		model.NodePoolBySource = nil
-	}
-
-	return errorCount, nil
+	return nodesBySource, allNodes, errorCount
 }
 
 // nodePoolDirectionTags — теги включённых Направлений: позиция цепочки

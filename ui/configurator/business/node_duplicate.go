@@ -102,11 +102,11 @@ func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (st
 	reseedTailscaleStateDir(&c)
 
 	if src.Kind == corestate.SourceKindFolder {
-		names := namesExcept(m, srcIndex, func(int, int) bool { return false })
+		names := autoNames(m, srcIndex, func(int, int) bool { return false })
 		if c.Kind == corestate.SourceKindChain {
 			names.policy = nil // цепочку политика папки не трогает
 		}
-		c.Tag = copyNodeName(rawTag, names)
+		c.Tag = copyNodeName(rawTag, names.forNode(&c))
 		pos := len(src.Nodes)
 		for i := range src.Nodes {
 			if src.Nodes[i].Tag == rawTag {
@@ -124,7 +124,7 @@ func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (st
 	if src.Kind == corestate.SourceKindSubscription {
 		DereferenceNodeOrigin(&c)
 	}
-	c.Tag = copyNodeName(rawTag, NamesForServer(m, -1, -1))
+	c.Tag = copyNodeName(rawTag, autoNamesForServer(m, -1, -1).forNode(&c))
 	if c.Tag == "" {
 		return "", fmt.Errorf("duplicate node: node has no tag")
 	}

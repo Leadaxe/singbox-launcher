@@ -25,11 +25,17 @@ type NameHolder struct {
 //
 // Сравнивается финальный тег: одно имя в конфиге дают и «DE» в папке с
 // префиксом «W-», и корневой «W-DE». Сырой тег сверяется ещё и внутри папки —
-// он адрес узла в ссылках. Узлы подписок не считаются: их состав меняется сам.
+// он адрес узла в ссылках. Узлы подписок окно «Имя уже занято» не считает: их
+// состав меняется сам. Автоматический выбор имени (копия, добавление, перенос)
+// берёт набор autoNames — с итоговыми тегами узлов подписок (контракт 1.1.246).
 type ServerNames struct {
 	policy *corestate.TagPolicy
 	final  map[string]NameHolder
 	raw    map[string]NameHolder
+	// subs — итоговые теги узлов подписок (withSubscriptionNodes); subsOn —
+	// считать ли их сейчас (forNode).
+	subs   map[string]NameHolder
+	subsOn bool
 }
 
 // NamesForServer собирает имена для сервера в sources[source]: node — его место
@@ -37,6 +43,57 @@ type ServerNames struct {
 // папки передают node = -1, новому корневому — source = -1.
 func NamesForServer(m *wizardmodels.WizardModel, source, node int) *ServerNames {
 	return namesExcept(m, source, func(i, j int) bool { return i == source && j == node })
+}
+
+// autoNamesForServer — NamesForServer для автоматического выбора имени: с
+// итоговыми тегами узлов подписок (контракт 1.1.246).
+func autoNamesForServer(m *wizardmodels.WizardModel, source, node int) *ServerNames {
+	return NamesForServer(m, source, node).withSubscriptionNodes(m)
+}
+
+// autoNames — namesExcept для автоматического выбора имени: с итоговыми тегами
+// узлов подписок (контракт 1.1.246).
+func autoNames(m *wizardmodels.WizardModel, at int, skip func(i, j int) bool) *ServerNames {
+	return namesExcept(m, at, skip).withSubscriptionNodes(m)
+}
+
+// withSubscriptionNodes занимает итоговые теги узлов подписок, которые попадут
+// в сборку (решение владельца 21.12.2026, контракт 1.1.246): копия второго
+// узла «QX» подписки — в конфиге «QX #2» — получает «QX #3», одно имя в списке
+// и в конфиге. Теги — из той же эмиссии, что у пула и сборки (emitPoolNodes),
+// своего пересчёта нет. Расхождение после смены состава подписки разрешает
+// уникализация сборки.
+func (n *ServerNames) withSubscriptionNodes(m *wizardmodels.WizardModel) *ServerNames {
+	n.subs = map[string]NameHolder{}
+	n.subsOn = true
+	if m == nil {
+		return n
+	}
+	bySource, _, _ := emitPoolNodes(m.AsParserConfig().ParserConfig.Proxies)
+	for i, nodes := range bySource {
+		if i >= len(m.Sources) || m.Sources[i].Kind != corestate.SourceKindSubscription {
+			continue
+		}
+		h := NameHolder{Folder: SourceDisplayName(m.Sources[i]), InFolder: true}
+		for _, nd := range nodes {
+			if nd == nil || nd.Tag == "" {
+				continue
+			}
+			if _, taken := n.subs[nd.Tag]; !taken {
+				h.Name = nd.Tag
+				n.subs[nd.Tag] = h
+			}
+		}
+	}
+	return n
+}
+
+// forNode настраивает набор под узел nd. Узел, связанный с подпиской
+// (origin.subUrl), держит её имя: сырой тег — его ключ заливки
+// (MergeFolderNodesFromSubscription), и тёзка в подписке не повод его менять.
+func (n *ServerNames) forNode(nd *corestate.Node) *ServerNames {
+	n.subsOn = n.subs != nil && (nd == nil || nd.Origin == nil || strings.TrimSpace(nd.Origin.SubURL) == "")
+	return n
 }
 
 // namesExcept — имена глазами узла, который ляжет в sources[at] (-1 — корень).
@@ -120,8 +177,13 @@ func (n *ServerNames) Holder(raw string) (NameHolder, bool) {
 		return h, true
 	}
 	if final, ok := corestate.NodeLinkFinalTag(n.policy, raw); ok {
-		h, taken := n.final[final]
-		return h, taken
+		if h, taken := n.final[final]; taken {
+			return h, true
+		}
+		if n.subsOn {
+			h, taken := n.subs[final]
+			return h, taken
+		}
 	}
 	return NameHolder{}, false
 }
