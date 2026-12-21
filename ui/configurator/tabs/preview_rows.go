@@ -35,12 +35,6 @@ type previewRow struct {
 	// RawTag — сырой тег: идентичность узла в контейнере, адрес всех
 	// операций и ключ отметки enabled.
 	RawTag string
-	// Pos — позиция узла в составе контейнера, считая с 1 (0 — неизвестна:
-	// узловой источник без состава). Сырые теги в подписке повторяются
-	// (два «QX» у провайдера), и тогда одного тега для адреса мало: копия
-	// второго «QX» взяла бы тело первого. Операции, которым нужен именно
-	// этот узел, сверяют Pos с сырым тегом и берут его.
-	Pos int
 	// Unsupported — запись, которую разобрать не удалось: чекбокса у неё нет,
 	// а вместо протокола в подстроке едет причина.
 	Unsupported bool
@@ -91,13 +85,7 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 	// её нет по построению, SPEC 112) кладутся в отдельную очередь и
 	// раздаются по порядку: состав контейнера и эмиссия идут одним порядком,
 	// поэтому n-я безымянная строка — это n-й безымянный узел.
-	//
-	// Сырой тег в подписке может повторяться (два «QX» у провайдера; в
-	// конфиге второй — «QX #2»). Тогда узлы с этим тегом раздаются по
-	// порядку: n-й ВКЛЮЧЁННЫЙ узел состава с тегом — n-й эмитированный с той
-	// же идентичностью (выключенный эмиссию не проходит). Иначе обе строки
-	// показывали бы первый узел — его тег, JSON и тело.
-	byRaw := make(map[string][]*config.ParsedNode, len(emitted))
+	byRaw := make(map[string]*config.ParsedNode, len(emitted))
 	var anonymous []*config.ParsedNode
 	for _, n := range emitted {
 		raw := config.NodeIdentity(n)
@@ -105,15 +93,10 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 			anonymous = append(anonymous, n)
 			continue
 		}
-		byRaw[raw] = append(byRaw[raw], n)
-	}
-	rawCount := make(map[string]int, len(stateNodes))
-	for i := range stateNodes {
-		if !stateNodes[i].IsUnsupported() {
-			rawCount[strings.TrimSpace(stateNodes[i].Tag)]++
+		if _, dup := byRaw[raw]; !dup {
+			byRaw[raw] = n
 		}
 	}
-	nextRaw := make(map[string]int)
 	nextAnonymous := 0
 
 	rows := make([]previewRow, 0, len(stateNodes))
@@ -121,23 +104,14 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 		sn := &stateNodes[i]
 		raw := strings.TrimSpace(sn.Tag)
 		if sn.IsUnsupported() {
-			row := previewRow{RawTag: raw, Pos: i + 1, Unsupported: true, Reason: sn.Reason}
+			row := previewRow{RawTag: raw, Unsupported: true, Reason: sn.Reason}
 			if sn.Origin != nil {
 				row.OriginRaw = sn.Origin.Raw
 			}
 			rows = append(rows, row)
 			continue
 		}
-		var node *config.ParsedNode
-		if queue := byRaw[raw]; len(queue) > 0 {
-			switch {
-			case rawCount[raw] <= 1:
-				node = queue[0]
-			case sn.Enabled && nextRaw[raw] < len(queue):
-				node = queue[nextRaw[raw]]
-				nextRaw[raw]++
-			}
-		}
+		node := byRaw[raw]
 		if node == nil && nextAnonymous < len(anonymous) {
 			node = anonymous[nextAnonymous]
 			nextAnonymous++
@@ -145,7 +119,7 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 		// Исходник берётся из СОСТОЯНИЯ, а не из эмитированного узла:
 		// ParsedNode происхождение не несёт (эмиссия читает его, но обратно не
 		// кладёт), а «из чего сделан узел» пользователю нужно у любой строки.
-		row := previewRow{Node: node, RawTag: raw, Pos: i + 1, Service: sn.Service, Warnings: sn.Warnings,
+		row := previewRow{Node: node, RawTag: raw, Service: sn.Service, Warnings: sn.Warnings,
 			DisabledByRule: sn.DisabledByRule && !sn.Enabled}
 		if sn.Origin != nil {
 			row.OriginRaw = sn.Origin.Raw

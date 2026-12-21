@@ -97,7 +97,7 @@ func showPreviewNodeContextMenu(
 			dupLabel = locale.T("Duplicate to servers")
 		}
 		items = append(items, fyne.NewMenuItem(dupLabel, func() {
-			ops.duplicate(r.Pos, rawTag)
+			ops.duplicate(rawTag)
 		}))
 		// Move / Delete правят СОСТАВ контейнера, а состав подписки принадлежит
 		// провайдеру (features/sources.md §«Свобода и несвобода узлов»):

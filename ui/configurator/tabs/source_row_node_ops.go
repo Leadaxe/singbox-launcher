@@ -134,7 +134,7 @@ func showSourceRowNodeContextMenu(
 		}),
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem(locale.T("Duplicate"), func() {
-			ops.duplicate(0, rawTag)
+			ops.duplicate(rawTag)
 		}),
 		fyne.NewMenuItem(locale.T("Move to…"), func() {
 			ops.showMoveOrCopyDialog(rawTag, true)

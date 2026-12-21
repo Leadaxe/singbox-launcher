@@ -562,15 +562,12 @@ func dereferenceEditedSourceNode(src *wizardmodels.Source) bool {
 // duplicate — «Duplicate»: копия узла сразу под оригиналом, выключенная, с
 // именем «<имя> #2» (business.DuplicateNode; решение владельца 21.12.2026).
 // У узла подписки копия ложится корневым сервером под подпиской.
-//
-// pos — позиция строки в составе (previewRow.Pos, с 1; 0 — неизвестна): при
-// повторяющемся сыром теге только она отличает второй «QX» от первого.
-func (o *previewNodeOps) duplicate(pos int, rawTag string) {
+func (o *previewNodeOps) duplicate(rawTag string) {
 	m := o.presenter.Model()
 	if m == nil {
 		return
 	}
-	name, err := wizardbusiness.DuplicateNodeAt(m, o.sourceIndex, pos, rawTag)
+	name, err := wizardbusiness.DuplicateNode(m, o.sourceIndex, rawTag)
 	if err != nil {
 		dialog.ShowError(err, o.win)
 		return

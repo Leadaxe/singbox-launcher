@@ -92,17 +92,7 @@ func FolderTagPrefix(m *wizardmodels.WizardModel, folderID string) string {
 // с оригиналом (то же, что у DuplicateFolder). Каталог Tailscale новый: общий
 // сделал бы два узла одной машиной. Ссылки на оригинал не меняются.
 func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (string, error) {
-	return DuplicateNodeAt(m, srcIndex, 0, rawTag)
-}
-
-// DuplicateNodeAt — то же, что DuplicateNode, но узел контейнера адресован
-// ещё и позицией pos в составе (с 1; 0 — неизвестна). Сырые теги в подписке
-// повторяются (два «QX» у провайдера), и по одному тегу нашёлся бы первый —
-// копия второго «QX» получила бы тело первого. Позиция принимается, только
-// если под ней лежит узел с тем же сырым тегом: состав мог поехать, пока
-// висело меню, — тогда поиск по тегу, как прежде.
-func DuplicateNodeAt(m *wizardmodels.WizardModel, srcIndex, pos int, rawTag string) (string, error) {
-	src, node, err := lookupNodeAt(m, srcIndex, pos, rawTag)
+	src, node, err := lookupNodeForMove(m, srcIndex, rawTag)
 	if err != nil {
 		return "", err
 	}
@@ -117,16 +107,16 @@ func DuplicateNodeAt(m *wizardmodels.WizardModel, srcIndex, pos int, rawTag stri
 			names.policy = nil // цепочку политика папки не трогает
 		}
 		c.Tag = copyNodeName(rawTag, names.forNode(&c))
-		at := len(src.Nodes)
+		pos := len(src.Nodes)
 		for i := range src.Nodes {
-			if &src.Nodes[i] == node {
-				at = i + 1
+			if src.Nodes[i].Tag == rawTag {
+				pos = i + 1
 				break
 			}
 		}
 		src.Nodes = append(src.Nodes, corestate.Node{})
-		copy(src.Nodes[at+1:], src.Nodes[at:])
-		src.Nodes[at] = c
+		copy(src.Nodes[pos+1:], src.Nodes[pos:])
+		src.Nodes[pos] = c
 		InvalidateNodePool(m)
 		return c.Tag, nil
 	}
@@ -141,16 +131,4 @@ func DuplicateNodeAt(m *wizardmodels.WizardModel, srcIndex, pos int, rawTag stri
 	insertSourceAfter(m, srcIndex, corestate.Source{Node: c, ID: corestate.MakeULID()})
 	InvalidateNodePool(m)
 	return c.Tag, nil
-}
-
-// lookupNodeAt — lookupNodeForMove с подсказкой позиции (см. DuplicateNodeAt).
-func lookupNodeAt(m *wizardmodels.WizardModel, srcIndex, pos int, rawTag string) (*corestate.Source, *corestate.Node, error) {
-	if m != nil && srcIndex >= 0 && srcIndex < len(m.Sources) && pos > 0 {
-		s := &m.Sources[srcIndex]
-		if (s.Kind == corestate.SourceKindFolder || s.Kind == corestate.SourceKindSubscription) &&
-			pos <= len(s.Nodes) && s.Nodes[pos-1].Tag == rawTag {
-			return s, &s.Nodes[pos-1], nil
-		}
-	}
-	return lookupNodeForMove(m, srcIndex, rawTag)
 }

@@ -1,7 +1,6 @@
 package business
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -93,39 +92,6 @@ func TestDuplicateNode_SubscriptionFinalTagsTaken(t *testing.T) {
 	}
 	if got := strings.Join(tags, "|"); got != "QX|QX #2|QX #3" {
 		t.Fatalf("pool: %s", got)
-	}
-}
-
-// Два «QX» в подписке с разными серверами: «Duplicate to servers» на втором
-// (позиция 2) копирует тело ВТОРОГО, а не первого найденного по тегу. Имя —
-// по прежнему правилу: «QX» и «QX #2» заняты, копия — «QX #3».
-func TestDuplicateNodeAt_SecondOfRepeatedSubscriptionTag(t *testing.T) {
-	first := moveTestNode("QX", true, "https://example.com/sub")
-	first.Body = json.RawMessage(`{"type":"vless","server":"1.1.1.1","server_port":443}`)
-	second := moveTestNode("QX", true, "https://example.com/sub")
-	second.Body = json.RawMessage(`{"type":"vless","server":"2.2.2.2","server_port":8443}`)
-	m := &wizardmodels.WizardModel{Sources: []corestate.Source{{
-		Node:  corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true},
-		ID:    "SUB",
-		Nodes: []corestate.Node{first, second},
-	}}}
-	name, err := DuplicateNodeAt(m, 0, 2, "QX")
-	if err != nil || name != "QX #3" {
-		t.Fatalf("duplicate: %q, %v; want QX #3", name, err)
-	}
-	if len(m.Sources) != 2 {
-		t.Fatalf("sources: %d", len(m.Sources))
-	}
-	var body map[string]any
-	if err := json.Unmarshal(m.Sources[1].Body, &body); err != nil {
-		t.Fatal(err)
-	}
-	if body["server"] != "2.2.2.2" || body["server_port"] != float64(8443) {
-		t.Fatalf("copy body is not the second node's: %s", m.Sources[1].Body)
-	}
-	// Позиция, под которой лежит другой тег (состав поехал), — поиск по тегу.
-	if _, err := DuplicateNodeAt(m, 0, 5, "QX"); err != nil {
-		t.Fatalf("stale position: %v", err)
 	}
 }
 
