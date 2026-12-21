@@ -90,14 +90,21 @@ func TestRuleLinkCorpus(t *testing.T) {
 					t.Fatal(err)
 				}
 				want.Rules, want.DNSServers, want.DNSRules, want.Warnings = raw["rules"], raw["dns_servers"], raw["dns_rules"], raw["warnings"]
-				plan := PlanRulesImport(f, RulesImportEnv{Targets: map[string]bool{"direct-out": true, "reject": true}})
+				// "disabled" — сколько правил приедет выключенными (цели нет):
+				// у каждого такого цель — Fallback. Без ключа — ни одного.
+				const fallback = "direct-out"
+				plan := PlanRulesImport(f, RulesImportEnv{Targets: map[string]bool{"direct-out": true, "reject": true}, Fallback: fallback})
 				var got struct{ Rules, DNSServers, DNSRules, Warnings int }
+				disabled := 0
 				for _, it := range plan.Rules {
 					if it.OK {
 						got.Rules++
 						got.Warnings += len(it.Warnings)
 						if !it.Rule.Enabled {
-							t.Errorf("правило %q приехало выключенным", it.Label)
+							disabled++
+							if tgt := ruleTarget10(it.Rule); tgt != fallback {
+								t.Errorf("правило %q: цель %q, ждали %q", it.Label, tgt, fallback)
+							}
 						}
 					} else {
 						t.Errorf("правило %q не переносится: %s", it.Label, it.Skip)
@@ -115,6 +122,9 @@ func TestRuleLinkCorpus(t *testing.T) {
 				}
 				if got != want {
 					t.Fatalf("импорт %+v, ждали %+v", got, want)
+				}
+				if disabled != raw["disabled"] {
+					t.Fatalf("выключенными приехали %d правил, ждали %d", disabled, raw["disabled"])
 				}
 			}
 			own, err := EncodeRuleLink(*f)

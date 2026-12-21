@@ -306,6 +306,10 @@ const (
 	RuleWarnTargetMissing RuleImportWarnKind = iota
 	// RuleWarnDNSServerMissing — сервера DNS-зеркала нет: опция выключена.
 	RuleWarnDNSServerMissing
+	// RuleWarnTargetAbsent — у правила нет цели вовсе (ни `outbound`, ни
+	// `action`, ни `vars.outbound`, или цель — пустая строка): правило
+	// выключено, цель — Fallback.
+	RuleWarnTargetAbsent
 )
 
 // RuleImportWarning — предупреждение у правила.
@@ -460,6 +464,25 @@ func retargetMissing(r state.Rule, env RulesImportEnv, it *RuleImportItem) state
 		if env.Fallback != "" {
 			if m, err := r.BodyMap(); err == nil {
 				if _, has := m["outbound"]; has {
+					m["outbound"] = env.Fallback
+					if b, err := json.Marshal(m); err == nil {
+						r.Body = b
+					}
+				}
+			}
+		}
+	}
+	// Цели нет вовсе: поля `outbound` нет или оно пустое, `action` нет,
+	// `vars.outbound` пуст. Тело-массив (правило из частей) не разбирается:
+	// цели частей лаунчер не трогает (rule_parts.go).
+	if strings.TrimSpace(r.Vars["outbound"]) == "" {
+		if m, err := r.BodyMap(); err == nil {
+			ob, _ := m["outbound"].(string)
+			_, hasAction := m["action"]
+			if strings.TrimSpace(ob) == "" && !hasAction {
+				it.Warnings = append(it.Warnings, RuleImportWarning{Kind: RuleWarnTargetAbsent, Fallback: env.Fallback})
+				r.Enabled = false
+				if env.Fallback != "" {
 					m["outbound"] = env.Fallback
 					if b, err := json.Marshal(m); err == nil {
 						r.Body = b

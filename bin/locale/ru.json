@@ -7613,6 +7613,12 @@
   "Direction %s does not exist here: the rule comes disabled": {
     "value": "Направления %s здесь нет: правило приедет выключенным"
   },
+  "The rule has no direction: set to %s, the rule comes disabled": {
+    "value": "У правила нет направления: поставлено %s, правило приедет выключенным"
+  },
+  "The rule has no direction: the rule comes disabled": {
+    "value": "У правила нет направления: правило приедет выключенным"
+  },
   "DNS server %s does not exist here: DNS option turned off": {
     "value": "DNS-сервера %s здесь нет: DNS-опция выключена"
   },

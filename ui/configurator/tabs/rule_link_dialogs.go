@@ -173,6 +173,11 @@ func ruleImportWarningText(w backup.RuleImportWarning) string {
 			return fmt.Sprintf(locale.T("Direction %s does not exist here: set to %s, the rule comes disabled"), w.Tag, w.Fallback)
 		}
 		return fmt.Sprintf(locale.T("Direction %s does not exist here: the rule comes disabled"), w.Tag)
+	case backup.RuleWarnTargetAbsent:
+		if w.Fallback != "" {
+			return fmt.Sprintf(locale.T("The rule has no direction: set to %s, the rule comes disabled"), w.Fallback)
+		}
+		return locale.T("The rule has no direction: the rule comes disabled")
 	case backup.RuleWarnDNSServerMissing:
 		return fmt.Sprintf(locale.T("DNS server %s does not exist here: DNS option turned off"), w.Tag)
 	}
