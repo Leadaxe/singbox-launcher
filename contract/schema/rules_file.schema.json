@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lx-contract/schema/rules_file.schema.json",
+  "title": "LX rules file",
+  "description": "Файл правил и данные ссылки lxbox://rules: (docs/BACKUP.md §12, контракт 1.1.241). Записи — те же, что в бэкапе: rules[] = $defs/rule, dns_servers[] = $defs/dnsServer, dns_rules[] = $defs/dnsRule из backup.schema.json.",
+  "type": "object",
+  "required": ["app", "kind", "format", "rules"],
+  "additionalProperties": true,
+  "properties": {
+    "app": {
+      "const": "lxbox",
+      "description": "Марка формата, одна у обеих сторон (не имя программы)."
+    },
+    "kind": {
+      "const": "rules",
+      "description": "Вид файла. kind=backup — бэкап, не файл правил."
+    },
+    "format": {
+      "const": 2,
+      "description": "Версия формата. Выше читаемой — файл отвергается целиком; format 1 — частная форма LxBox, в контракт не входит."
+    },
+    "source_app_version": {
+      "type": "string",
+      "description": "Версия программы, записавшей файл. Справочное."
+    },
+    "created_at": {
+      "type": "string",
+      "description": "Время записи, ISO 8601 UTC. Справочное; в данных ссылки не пишется."
+    },
+    "rules": {
+      "type": "array",
+      "description": "Пустой массив законен, только если есть dns_servers[] или dns_rules[].",
+      "items": { "$ref": "backup.schema.json#/$defs/rule" }
+    },
+    "dns_servers": {
+      "type": "array",
+      "items": { "$ref": "backup.schema.json#/$defs/dnsServer" }
+    },
+    "dns_rules": {
+      "type": "array",
+      "items": { "$ref": "backup.schema.json#/$defs/dnsRule" }
+    }
+  }
+}

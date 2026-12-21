@@ -412,6 +412,9 @@ func canonicalPolicyInput(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 // каноне не существует — её место занял сырой тег.
 func applyEmissionTagMachine(node *ParsedNode, cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, tagCounts map[string]int) string {
 	tag := canonicalPolicyInput(cs, cn, node)
+	if cn.RuleTag != "" {
+		tag = cn.RuleTag
+	}
 	if cs.IsContainer {
 		node.Tag = tag
 		tag = applyCanonicalTagPolicy(node, cs.TagPrefix, cs.TagPostfix, num)

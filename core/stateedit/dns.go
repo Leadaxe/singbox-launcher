@@ -20,7 +20,7 @@ const (
 // Тег — метаданные записи: он берётся из srv.Tag, а при пустом — из
 // body.tag, и из тела снимается. Тег обязан быть свободен среди
 // dns.servers и серверов шаблона; `body.detour`, если задан, — известное
-// корневое имя (KnownRuleTargets). template/preset так не заводятся:
+// цель правила (RuleTargets). template/preset так не заводятся:
 // шаблонный сервер включается в секции dns целиком, пресетный приходит со
 // своим правилом.
 func AddDNSServer(st *state.State, td *template.TemplateData, srv state.DNSServer) error {
@@ -57,7 +57,7 @@ func AddDNSServer(st *state.State, td *template.TemplateData, srv state.DNSServe
 		return fieldErr("tag", "dns server tag %q is taken", tag)
 	}
 	if detour, _ := srv.Body["detour"].(string); detour != "" {
-		if !KnownRuleTargets(st, td)[detour] {
+		if !RuleTargets(st, td)[detour] {
 			return fieldErr("body.detour", "unknown detour %q", detour)
 		}
 	}

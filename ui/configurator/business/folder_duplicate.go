@@ -15,6 +15,9 @@ import (
 // Что в копии:
 //   - серверы и авто-узлы — все, по порядку, со всеми полями записи
 //     (включённость, тег, origin, тело, личный detour, флаги);
+//   - имена серверов — свободные: политика у копии та же, поэтому «DE»
+//     становится «DE-2» (NODE_LINK.md §3: имя одно на всех своих, выключенных
+//     тоже); ссылки внутри копии идут за новым именем;
 //   - тег-политика (prefix/postfix) и detour папки — как у оригинала;
 //   - ссылки ВНУТРЬ папки (detour узла или папки на соседа, явный состав и
 //     умолчание авто-узла, член «вся папка») указывают на копию; ссылки
@@ -54,8 +57,33 @@ func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, e
 		tp := *orig.TagPolicy
 		cp.TagPolicy = &tp
 	}
+	// Имена — до ссылок: сосед, на которого ведёт ссылка, может стоять ниже.
+	names := NamesForServer(m, -1, -1)
+	names.policy = orig.TagPolicy
+	for _, n := range orig.Nodes {
+		if n.Kind != corestate.SourceKindServer && n.Kind != corestate.SourceKindChain {
+			names.raw[n.Tag] = NameHolder{Name: n.Tag} // группа имя не меняет
+		}
+	}
+	renamed := map[string]string{}
+	for _, n := range orig.Nodes {
+		if n.Kind == corestate.SourceKindServer {
+			renamed[n.Tag] = names.Free(n.Tag)
+		}
+	}
+	// own — ссылка без folder_id ведёт в саму папку (член группы, §5.1 № 8).
+	follow := func(l corestate.NodeLink, own bool) corestate.NodeLink {
+		inside := oldID != "" && strings.TrimSpace(l.FolderID) == oldID
+		if inside {
+			l.FolderID = newID
+		}
+		if tag := renamed[l.Tag]; tag != "" && (inside || own && strings.TrimSpace(l.FolderID) == "") {
+			l.Tag = tag
+		}
+		return l
+	}
 	if orig.Detour != nil {
-		d := repointFolderLink(*orig.Detour, oldID, newID)
+		d := follow(*orig.Detour, false)
 		cp.Detour = &d
 	}
 	for _, n := range orig.Nodes {
@@ -63,20 +91,23 @@ func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, e
 			continue // у цепочки своё имя в конфиге — остаётся в оригинале
 		}
 		c := cloneCanonicalNodeForMove(n)
+		if tag := renamed[n.Tag]; tag != "" {
+			c.Tag = tag
+		}
 		c.StateDirID = ""
 		if NodeIsTailscale(&c) {
 			reseedTailscaleStateDir(&c)
 		}
 		if c.Detour != nil {
-			d := repointFolderLink(*c.Detour, oldID, newID)
+			d := follow(*c.Detour, false)
 			c.Detour = &d
 		}
 		if c.Group != nil {
 			for i := range c.Group.Members {
-				c.Group.Members[i] = repointFolderLink(c.Group.Members[i], oldID, newID)
+				c.Group.Members[i] = follow(c.Group.Members[i], true)
 			}
 			if c.Group.Default != nil {
-				d := repointFolderLink(*c.Group.Default, oldID, newID)
+				d := follow(*c.Group.Default, true)
 				c.Group.Default = &d
 			}
 		}
@@ -89,13 +120,4 @@ func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, e
 	m.Sources[pos] = cp
 	InvalidateNodePool(m)
 	return pos, nil
-}
-
-// repointFolderLink — ссылка на папку oldID (её узел или её целиком)
-// переводится на newID; прочие ссылки — как были.
-func repointFolderLink(l corestate.NodeLink, oldID, newID string) corestate.NodeLink {
-	if oldID != "" && strings.TrimSpace(l.FolderID) == oldID {
-		l.FolderID = newID
-	}
-	return l
 }

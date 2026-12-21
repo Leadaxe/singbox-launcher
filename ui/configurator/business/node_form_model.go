@@ -903,7 +903,7 @@ func hostOfServer(server string) string {
 // `endpoints[]` (по схеме, как при эмиссии). Тело перед этим проверяется
 // (Verdict) и проходит санитайзер и эмиттер реестра — тот же конвейер, что
 // у правки готового узла формой: тело формы не авторское, и дефолты реестра
-// (default_when — allowed_ips пира, mtu 1280 у AmneziaWG) в нём
+// (default_when — allowed_ips пира, mtu 1360 у AmneziaWG) в нём
 // материализуются (контракт 1.1.123, TASKS_LXBOX §120 п. 11). Пустой tag —
 // DefaultTag.
 func (m *NodeFormModel) Document(tag string, body map[string]interface{}) ([]byte, string, error) {

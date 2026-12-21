@@ -6,7 +6,7 @@
           "10.0.0.2/32"
         ],
         "i1": "<r 24>",
-        "mtu": 1280,
+        "mtu": 1500,
         "peers": [
           {
             "address": "wg.example-1.com",
@@ -25,7 +25,7 @@
       "scheme": "wireguard",
       "warnings": [
         {
-          "code": "awg_mtu_clamped",
+          "code": "awg_mtu_high",
           "path": "mtu",
           "value": "1500"
         }

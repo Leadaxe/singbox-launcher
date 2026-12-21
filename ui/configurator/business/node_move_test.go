@@ -387,7 +387,7 @@ func TestDereferenceNodeOrigin(t *testing.T) {
 
 // Единый реестр корневого пространства (п.2 ревью diff v1.5.3..HEAD).
 //
-// Свой сокращённый rootTagSet не знал replace-тегов свёрнутых папок, и узел,
+// Свой сокращённый список не знал replace-тегов свёрнутых папок, и узел,
 // вынесенный из соседней папки под тем же именем, вставал в корень тегом
 // свёртки — две сущности спорили за одно имя уже на сборке.
 func TestExtractFolderNodesToRoot_UniqueAgainstFolderReplaceTag(t *testing.T) {

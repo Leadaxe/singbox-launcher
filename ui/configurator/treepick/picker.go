@@ -185,8 +185,8 @@ func (p *Picker) display(opt string) string {
 	if !ok || c.Display == "" {
 		return opt
 	}
-	// Узел папки в закрытом поле — «папка / тег»: тег один не говорит,
-	// из какой он папки.
+	// Узел папки в закрытом поле — «папка / тег» (Label): сырой тег один не
+	// говорит, из какой он папки.
 	base := c.Display
 	if c.Kind == wizardbusiness.DetourKindFolder && c.Label != "" {
 		base = c.Label
@@ -236,11 +236,12 @@ func (p *Picker) show() {
 		return
 	}
 	// Ветки по порядку: виды целей, а после корневых узлов — по ветке на
-	// папку в порядке опций (решение владельца 11.12.2026).
+	// папку в порядке опций (решение владельца 11.12.2026). Корневые узлы у
+	// detour — Nodes, у цели правила — Servers.
 	var branches []string
 	for _, k := range []wizardbusiness.DetourKind{wizardbusiness.DetourKindSystem,
 		wizardbusiness.DetourKindDirection, wizardbusiness.DetourKindReplaceGroup,
-		wizardbusiness.DetourKindNode} {
+		wizardbusiness.DetourKindNode, wizardbusiness.DetourKindServer} {
 		branches = append(branches, kindKey(k))
 	}
 	folderTitle := map[string]string{}
@@ -251,11 +252,10 @@ func (p *Picker) show() {
 		}
 		key := branchKey(c)
 		if _, seen := folderTitle[key]; !seen {
-			folderTitle[key] = c.BranchTitle
+			folderTitle[key] = "\U0001F4C1 " + c.BranchTitle
 			branches = append(branches, key)
 		}
 	}
-	branches = append(branches, kindKey(wizardbusiness.DetourKindServer))
 	children := map[string][]string{}
 	sysKey := kindKey(wizardbusiness.DetourKindSystem)
 	dirKey := kindKey(wizardbusiness.DetourKindDirection)
@@ -264,7 +264,7 @@ func (p *Picker) show() {
 	//
 	// Цель правила (есть системные опции): двухуровневый список — ветви
 	// System и Directions (остальные теги без ветки) раскрыты всегда и не
-	// сворачиваются, сворачивается только Servers.
+	// сворачиваются, сворачиваются Servers и ветки папок.
 	grouped := false
 	for _, c := range p.choices {
 		if c.System {

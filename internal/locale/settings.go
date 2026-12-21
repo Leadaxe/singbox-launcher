@@ -85,6 +85,13 @@ type Settings struct {
 	// каждой успешной сборки. Пусто — сборки ещё не было.
 	ConfigDataRoot string `json:"config_data_root,omitempty"`
 
+	// ConfigCoreVersion — версия ядра, под которую config.json собран в
+	// последний раз. Ядро сменилось (кнопка, файл положен руками) — перед
+	// запуском конфиг собирается заново: ключ, который одно ядро знает,
+	// другое отвергает вместе со всем конфигом. Пусто — не записана, сборка
+	// перед запуском тоже нужна.
+	ConfigCoreVersion string `json:"config_core_version,omitempty"`
+
 	// FirstRunNoticeShown — одноразовое уведомление «данных предыдущей
 	// версии не найдено» (SPEC 135 §3.4) уже показано. Ставится сразу после
 	// показа; до тех пор уведомление всплывает на каждом старте, где в
@@ -279,6 +286,17 @@ func MarkConfigDataRoot(binDir, root string) error {
 		return nil
 	}
 	s.ConfigDataRoot = root
+	return SaveSettings(binDir, s)
+}
+
+// MarkConfigCoreVersion persists the core version config.json was just built
+// for; no write when it is already recorded.
+func MarkConfigCoreVersion(binDir, version string) error {
+	s := LoadSettings(binDir)
+	if s.ConfigCoreVersion == version {
+		return nil
+	}
+	s.ConfigCoreVersion = version
 	return SaveSettings(binDir, s)
 }
 

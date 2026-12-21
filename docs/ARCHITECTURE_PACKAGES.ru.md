@@ -108,7 +108,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `authored.go` | `Node.Authored` (тело узла — авторское) и `MigrateLegacyOriginKinds`. |
 | `tags.go` | `TakenRootTags` / `UniqueTag`: занятость корневого пространства финальных тегов. |
 | `nodelink_normalize.go` | Терпимое чтение `NodeLink`, записанных старыми сборками; `NormalizeNodeLinks`, `NodeLinkFinalTag`. |
-| `rule_order.go` | Числовая ось порядка правил ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md)): ленивый сдвиг до первой дырки, re-seed несортируемых, нормализация состояний, записанных до появления оси. |
+| `rule_order.go` | Числовая ось порядка правил ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md)): ленивый сдвиг до первой дырки, re-seed несортируемых (номер шаблона, если в записи нет `vars.move_enabled`), нормализация состояний, записанных до появления оси. |
 | `rule_types.go` | `Rule` (kind = preset/inline/srs), тело — правило sing-box как есть; `DecodeBody` и конструкторы. |
 | `rule_tree.go` | Тело правила как дерево условий (простое или `type: logical`). |
 | `rule_tags.go` | `RuleTags`: одна раздача тегов собственных наборов правил на сборку и миграцию ссылок на теги. |
@@ -220,7 +220,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 ### `core/config/nodeflow`
 
 **Ответственность:** ядро конвейера узла: санитайзер по реестру, тупой эмиттер и гейт сборки по версии ядра и платформе. Ветвлений `if scheme == …` нет; предупреждения идут в порядке `body.order`.
-- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go`, `authored.go`.
+- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go` / `rule_core_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — движок разбора источников узла
 

@@ -264,7 +264,7 @@ func walkField(out map[string][]usage, scheme, path string, f *registry.Field) {
 	}
 	if mw := f.MaxWhen; mw != nil {
 		add(mw.Code, "the value is above "+scalar(mw.Max)+conditionPhrase(mw.When),
-			"replaced with "+scalar(mw.Max))
+			maxWhenAction(mw))
 		if mw.NoteCode != "" {
 			add(mw.NoteCode, "the value is above "+scalar(mw.Max)+conditionPhrase(mw.When)+
 				", but the body came from "+codeList(mw.ExceptSources), actionKept)

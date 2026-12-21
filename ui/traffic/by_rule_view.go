@@ -3,7 +3,8 @@
 // старта (gRPC GetRules, SPEC 167 sing-box-lx). Route- и DNS-правила
 // отдельно, финал списка внизу; несработавшие правила — по галке. Нажатие на
 // route-правило открывает Live с фильтром Rule по нему: строка правила в
-// соединении и payload GetRules — один и тот же rule.String() ядра.
+// соединении и payload GetRules — один и тот же rule.String() ядра. Нажатие
+// на правило reject, в том числе DNS, открывает его отказы.
 //
 // Вкладка есть только там, где есть канал: daemon-режим и удалённая машина.
 // В classic её нет (решение владельца 29.11.2026).
@@ -30,7 +31,7 @@ type byRuleView struct {
 	Content fyne.CanvasObject
 
 	deps   WindowDeps
-	onPick func(rule string)
+	onPick func(r services.RuleStat)
 
 	mu      sync.Mutex
 	snap    services.RuleStatsSnapshot
@@ -48,7 +49,7 @@ type byRuleView struct {
 	visible  bool
 }
 
-func buildByRuleView(deps WindowDeps, onPick func(rule string)) *byRuleView {
+func buildByRuleView(deps WindowDeps, onPick func(r services.RuleStat)) *byRuleView {
 	v := &byRuleView{deps: deps, onPick: onPick, stopCh: make(chan struct{})}
 
 	v.status = widget.NewLabel("")
@@ -125,12 +126,12 @@ func buildByRuleView(deps WindowDeps, onPick func(rule string)) *byRuleView {
 		}
 		r := v.rows[id.Row]
 		v.mu.Unlock()
-		// В Live соединения отмечены только route-правилами; финал и
-		// DNS-записи там не видны.
-		if r.IsDNS || r.IsFinal() || v.onPick == nil {
+		// Финал в Live не виден; что делать с DNS-правилом, решает onPick: у
+		// reject там есть отказы (SPEC 216), у прочих показывать нечего.
+		if r.IsFinal() || v.onPick == nil {
 			return
 		}
-		v.onPick(r.Payload)
+		v.onPick(r)
 	}
 
 	top := container.NewVBox(

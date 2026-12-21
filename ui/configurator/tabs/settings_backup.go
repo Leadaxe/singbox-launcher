@@ -290,6 +290,12 @@ func warnText(w backup.Warning) string {
 	case backup.WarnBackupUnknownOutbound:
 		// SPEC 129 Н9: у DNS-сервера цель — канал запроса, и выключается
 		// сервер, а не правило.
+		if w.Reason == backup.TargetReasonAmbiguous {
+			if w.Kind == "dns_server" {
+				return fmt.Sprintf(locale.T("%s — it is unclear which of the servers with this name is meant, the DNS server is imported turned off"), w.Detail)
+			}
+			return fmt.Sprintf(locale.T("%s — it is unclear which of the servers with this name is meant, the rule is imported turned off"), w.Detail)
+		}
 		if w.Kind == "dns_server" {
 			return fmt.Sprintf(locale.T("%s — this DNS server's channel does not exist here, the server is imported turned off"), w.Detail)
 		}
@@ -360,6 +366,9 @@ func warnText(w backup.Warning) string {
 			return fmt.Sprintf(locale.T("%s — this group picks its members by a rule, which the launcher does not support; it was not imported, and links to it will not resolve"), w.Detail)
 		}
 		return w.Code + ": " + w.Detail + " (" + w.Reason + ")"
+	case backup.WarnBackupImportRuleInvalid:
+		// Detail — «подписка: номер правила».
+		return fmt.Sprintf(locale.T("%s — this import rule does not work here and is skipped (a regular expression the launcher does not support, or an incomplete rule); it is kept in the subscription"), w.Detail)
 	case backup.WarnBackupSectionRecordDropped:
 		// Detail несёт «тег записи: sections». Секции узла упразднены
 		// (контракт 1.1.85): поле снимается у записи любого вида.

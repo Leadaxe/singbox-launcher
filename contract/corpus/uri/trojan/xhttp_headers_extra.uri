@@ -1,0 +1,2 @@
+# extra читается и у trojan: прежде слой не был объявлен, и все поля extra терялись.
+trojan://testpass123@example-1.com:443?type=xhttp&security=tls&sni=example-1.com&mode=packet-up&path=%2Fp&host=cdn.example&extra=%7B%22headers%22%3A%7B%22Accept-Language%22%3A%22en-US%22%2C%22X-Edge-Key%22%3A%22k1%22%7D%2C%22xPaddingBytes%22%3A%22100-1000%22%7D#trojan-xhttp-headers

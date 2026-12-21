@@ -49,11 +49,22 @@ func KnownRuleTargets(st *state.State, td *template.TemplateData) map[string]boo
 	return known
 }
 
+// RuleTargets — KnownRuleTargets и серверы папок, годные в цели (SPEC 205
+// §13). Только для цели правила и detour DNS-сервера: занятых имён и целей
+// route.final серверы папок не прибавляют.
+func RuleTargets(st *state.State, td *template.TemplateData) map[string]bool {
+	known := KnownRuleTargets(st, td)
+	for tag := range state.FolderTargets(st.Sources) {
+		known[tag] = true
+	}
+	return known
+}
+
 // AddRule ставит одно правило на ось и возвращает его номер.
 //
 // Проверки — те, что не пропускает форма правила Конфигуратора: запись
 // разбирается DecodeBody; у inline/srs тело несёт `outbound` или `action`, и
-// цель `outbound` — известное корневое имя (KnownRuleTargets); у preset `ref`
+// цель `outbound` — известная (RuleTargets); у preset `ref`
 // — пресет шаблона, которого ещё нет среди правил и который не голова оси.
 //
 // Номер без значения: у пресета — его якорь из шаблона (так пресет встаёт и
@@ -90,7 +101,7 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 			return 0, fieldErr("body", "body must carry outbound or action")
 		}
 		if out != "" {
-			if known := KnownRuleTargets(st, td); !known[out] {
+			if known := RuleTargets(st, td); !known[out] {
 				return 0, fieldErr("body.outbound", "unknown outbound %q; known: %s", out, strings.Join(sortedSet(known), ", "))
 			}
 		}
@@ -178,11 +189,12 @@ func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (s
 	i := hits[0]
 	r := st.Rules[i]
 	if r.Kind == state.RuleKindPreset {
+		// Без шаблона голову выдаёт номер; с шаблоном номер 0 может стоять и у
+		// обычного пресета, поднятого над головой («Allow moving this rule»).
 		head := ruleNum(r) < state.MinSortableRuleNum
 		if td != nil {
-			if spec, ok := template.RuleOrderSpecs(td.Presets)[r.Ref]; ok && !spec.Sortable {
-				head = true
-			}
+			spec, ok := template.RuleOrderSpecs(td.Presets)[r.Ref]
+			head = ok && !spec.Sortable
 		}
 		if head {
 			return state.Rule{}, fieldErr("selector", "preset %q is a fixed head of the rule axis; the loader seeds it back", r.Ref)
@@ -244,7 +256,7 @@ func checkRuleParts(st *state.State, td *template.TemplateData, r state.Rule) er
 				}
 			}
 			if known == nil {
-				known = KnownRuleTargets(st, td)
+				known = RuleTargets(st, td)
 			}
 			if !known[out] {
 				return fieldErr(fmt.Sprintf("body[%d].outbound", i), "unknown outbound %q; known: %s", out, strings.Join(sortedSet(known), ", "))

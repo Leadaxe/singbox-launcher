@@ -1562,6 +1562,11 @@ func showFolderDeleteDialog(
 		return -1
 	}
 
+	// На серверы папки смотрят правила или DNS — «Delete with nodes» переводит
+	// их на одну цель (SPEC 205 §13). «Move nodes to root» ведёт их следом сам.
+	goneTargets := wizardbusiness.FolderServerTargets(presenter.Model(), folderID, "")
+	switchBlock, switchTarget := newFolderTargetsBlock(presenter.Model(), goneTargets)
+
 	deleteBtn := widget.NewButton(locale.T("Delete with nodes"), func() {
 		if d != nil {
 			d.Hide()
@@ -1574,10 +1579,16 @@ func showFolderDeleteDialog(
 		// SPEC 122 норма 1: «Delete with nodes» уносит и узлы папки —
 		// каталоги их состояния уходят вместе с ними.
 		wizardbusiness.RemoveTailscaleStateDirsForSource(m.MachineID, &m.Sources[idx])
+		if switchBlock != nil {
+			wizardbusiness.SwitchTargets(m, goneTargets, *switchTarget)
+		}
 		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
 		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 		applySourceMutation(presenter, guiState)
+		if switchBlock != nil {
+			presenter.RefreshDNSListAndSelects()
+		}
 		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 	})
 	deleteBtn.Importance = widget.DangerImportance
@@ -1609,6 +1620,7 @@ func showFolderDeleteDialog(
 		applySourceMutation(presenter, guiState)
 		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 		if len(affected) > 0 {
+			presenter.RefreshDNSListAndSelects()
 			showNodeRefsRepointedDialog(guiState.Window, affected)
 		}
 		// Протухший выбор в ядре — только при тег-политике: без неё сырой тег
@@ -1624,12 +1636,17 @@ func showFolderDeleteDialog(
 		}
 	})
 
-	content := container.NewVBox(
-		body,
-		container.NewHBox(layout.NewSpacer(), cancelBtn, extractBtn, deleteBtn),
-	)
+	content := container.NewVBox(body)
+	if switchBlock != nil {
+		content.Add(switchBlock)
+	}
+	content.Add(container.NewHBox(layout.NewSpacer(), cancelBtn, extractBtn, deleteBtn))
 	d = dialog.NewCustomWithoutButtons(locale.T("Delete folder"), content, guiState.Window)
-	d.Resize(fyne.NewSize(520, 200))
+	height := float32(200)
+	if h := d.MinSize().Height; switchBlock != nil && h > height {
+		height = h
+	}
+	d.Resize(fyne.NewSize(520, height))
 	d.Show()
 }
 

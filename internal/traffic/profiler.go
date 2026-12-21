@@ -62,6 +62,11 @@ type TrafficProfiler struct {
 	// затрагивает, она обновляется до ветвления по Kind.
 	dnsFromStream bool
 
+	// rejectedFn — источник отказов; nil — его нет (classic).
+	rejectedFn RejectedFunc
+	// rejectedSeen — версия набора, уже перенесённая в активную запись.
+	rejectedSeen uint64
+
 	// background context for poller/tailer
 	bgCtx    context.Context
 	bgCancel context.CancelFunc
@@ -184,6 +189,7 @@ func (p *TrafficProfiler) runJoin(ctx context.Context) {
 			for _, e := range p.eventsFromPoller(delta) {
 				p.dispatch(e)
 			}
+			p.recordRejected()
 		case ll, ok := <-tailerCh:
 			if !ok {
 				return
@@ -476,8 +482,10 @@ func (p *TrafficProfiler) StartSession(target string, wasVerbose bool) (*Session
 		}
 	}
 	p.active = sess
+	p.rejectedSeen = 0
 	cb := p.onSessionChange
 	p.mu.Unlock()
+	p.recordRejected()
 
 	if cb != nil {
 		cb()
@@ -489,6 +497,7 @@ func (p *TrafficProfiler) StartSession(target string, wasVerbose bool) (*Session
 // completed sessions (FIFO max 5). Returns the finalized session for the
 // caller's convenience.
 func (p *TrafficProfiler) StopSession() (*Session, error) {
+	p.recordRejected() // отказы последней секунды
 	p.mu.Lock()
 	if p.active == nil {
 		p.mu.Unlock()
@@ -670,6 +679,55 @@ func (p *TrafficProfiler) PushEvent(e TrafficEvent) {
 func (p *TrafficProfiler) SetDNSFromStream(on bool) {
 	p.mu.Lock()
 	p.dnsFromStream = on
+	p.mu.Unlock()
+}
+
+// SetRejectedFunc задаёт источник отказов правил reject; nil — источника нет.
+// Переключается на ходу вместе с источником соединений.
+func (p *TrafficProfiler) SetRejectedFunc(fn RejectedFunc) {
+	p.mu.Lock()
+	p.rejectedFn = fn
+	p.rejectedSeen = 0
+	p.mu.Unlock()
+}
+
+// Rejected — текущий набор отказов ядра, за которым смотрит профайлер.
+func (p *TrafficProfiler) Rejected() RejectedSnapshot {
+	p.mu.Lock()
+	fn := p.rejectedFn
+	p.mu.Unlock()
+	if fn == nil {
+		return RejectedSnapshot{Support: RejectedNoStream}
+	}
+	return fn()
+}
+
+// recordRejected переносит отказы цели в активную запись. Запись заменяет
+// строку по id: счётчик растёт раз в секунду, и дописывание дало бы дубли.
+func (p *TrafficProfiler) recordRejected() {
+	p.mu.Lock()
+	sess, seen := p.active, p.rejectedSeen
+	p.mu.Unlock()
+	if sess == nil {
+		return
+	}
+	snap := p.Rejected()
+	if len(snap.Events) == 0 || snap.Version == seen {
+		return
+	}
+	// Граница та же, что у обычных событий: 60 секунд до START.
+	from := sess.StartedAt.Add(-rollingBufferWindow)
+	for _, e := range snap.Events {
+		if e.TS.Before(from) || !eventMatchesSession(e, sess.TargetProcess) {
+			continue
+		}
+		e.Backfilled = e.TS.Before(sess.StartedAt)
+		sess.PutRejected(e)
+	}
+	p.mu.Lock()
+	if p.active == sess {
+		p.rejectedSeen = snap.Version
+	}
 	p.mu.Unlock()
 }
 

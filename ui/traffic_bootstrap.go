@@ -107,6 +107,9 @@ func EnsureTrafficProfilerStarted(ac *core.AppController) {
 // daemon-режиме, снимает (nil → Clash HTTP) в classic. Заодно переключает
 // DNS-плоскость: daemon → структурный стрим, classic → разбор лога.
 func applyTrafficSource(ac *core.AppController, p *tprof.TrafficProfiler) {
+	// Отказы правил reject (SPEC 216) едут тем же стримом; в classic их нет.
+	rejected, _ := ac.DaemonRejectedFunc().(tprof.RejectedFunc)
+	p.SetRejectedFunc(rejected)
 	if fnAny := ac.DaemonConnSnapshotFunc(); fnAny != nil {
 		if fn, ok := fnAny.(tprof.SnapshotFunc); ok {
 			p.SetConnSnapshotFunc(fn)

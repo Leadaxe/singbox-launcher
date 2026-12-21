@@ -64,7 +64,7 @@ func OpenMachineProfiler(ac *core.AppController, d services.RemoteDaemon) {
 		return
 	}
 
-	snapshot, cancel, err := transport.SubscribeConnections()
+	tracker, cancel, err := transport.SubscribeConnections()
 	if err != nil {
 		debuglog.WarnLog("machine profiler: subscribe %q: %v", d.ID, err)
 		ShowError(ac.UIService.MainWindow, err)
@@ -78,7 +78,8 @@ func OpenMachineProfiler(ac *core.AppController, d services.RemoteDaemon) {
 	// Clash-конфиг тоже пуст: к удалённой машине Clash API не применяется
 	// by design, весь обмен идёт по gRPC.
 	p.Start(func() (string, string, bool) { return "", "", false }, "", profilerHTTPClient)
-	p.SetConnSnapshotFunc(tprof.SnapshotFunc(snapshot))
+	p.SetConnSnapshotFunc(tracker.Snapshot)
+	p.SetRejectedFunc(tracker.Rejected)
 
 	// DNS-события: отдельный стрим, события подаются профайлеру тем же путём,
 	// что у локального дают строки лога.

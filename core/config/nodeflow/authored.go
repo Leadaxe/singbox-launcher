@@ -68,8 +68,9 @@ func AuthoredResult(scheme string, raw map[string]interface{}, res Result) Resul
 		if apply && w.Path != "" {
 			patchFromClean(body, res.Clean, w.Path)
 		}
-		if !apply && w.Path != "" && isInfoCode(w.Code) && samePathValue(raw, res.Clean, w.Path) {
-			// Info-код, по пути которого тело не меняется (только сообщает,
+		if !apply && w.Path != "" && (isInfoCode(w.Code) || ruleKeepsValue(scheme, w)) &&
+			samePathValue(raw, res.Clean, w.Path) {
+			// Info-код либо правило `max_when` с `keep`, по пути которого тело не меняется (только сообщает,
 			// как о входящем пире WireGuard): «не применено» значило бы, что
 			// приложение что-то не сделало, — а делать было нечего. Только
 			// info: у error/warning отсутствие поля в обоих телах — это и
@@ -154,6 +155,13 @@ func patchFromClean(body, clean map[string]interface{}, path string) {
 		return
 	}
 	deleteBodyPath(body, parts)
+}
+
+// ruleKeepsValue — запись w дало правило, которое значение не меняет ни на
+// каком входе (`max_when` с `keep: true`).
+func ruleKeepsValue(scheme string, w Warning) bool {
+	reg, err := registry.Get()
+	return err == nil && reg.RuleKeepsValue(scheme, w.Code, w.Path)
 }
 
 // isInfoCode — объявлен ли код в реестре уровнем info.

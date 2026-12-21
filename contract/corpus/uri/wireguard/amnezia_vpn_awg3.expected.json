@@ -17,7 +17,7 @@
         "jmin": 10,
         "keepalive_timeout": "5-15",
         "max_handshake_attempts": "15-20",
-        "mtu": 1280,
+        "mtu": 1376,
         "peers": [
           {
             "address": "203.0.113.9",
@@ -52,7 +52,7 @@
           "value": "172.29.172.254, 1.0.0.1"
         },
         {
-          "code": "awg_mtu_clamped",
+          "code": "awg_mtu_high",
           "path": "mtu",
           "value": "1376"
         }

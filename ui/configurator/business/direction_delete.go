@@ -221,7 +221,24 @@ func DeleteDirection(model *wizardmodels.WizardModel, tag, target string) {
 // имена задетых правил и пресетов, задет ли route.final, имена задетых
 // DNS-серверов.
 func editDirectionTargets(model *wizardmodels.WizardModel, decide rootRefDecide) (rules []string, final bool, dns []string) {
-	apply := func(v *string) bool {
+	rules, dns = editRuleAndDNSTargets(model, decide)
+	apply := applyRootRef(decide)
+	if apply(&model.SelectedFinalOutbound) {
+		final = true
+	}
+	if model.SettingsVars != nil {
+		if v, ok := model.SettingsVars["route_final"]; ok && apply(&v) {
+			model.SettingsVars["route_final"] = v
+			final = true
+		}
+	}
+	return rules, final, dns
+}
+
+// applyRootRef — решение операции над одним значением: переписать его при
+// rename; true — значение задето.
+func applyRootRef(decide rootRefDecide) func(v *string) bool {
+	return func(v *string) bool {
 		next, act := decide(*v)
 		if act == rootRefMiss {
 			return false
@@ -231,6 +248,12 @@ func editDirectionTargets(model *wizardmodels.WizardModel, decide rootRefDecide)
 		}
 		return true
 	}
+}
+
+// editRuleAndDNSTargets — цели, которыми бывает и сервер папки: правила,
+// пресеты, DNS-серверы. route.final сюда не входит.
+func editRuleAndDNSTargets(model *wizardmodels.WizardModel, decide rootRefDecide) (rules, dns []string) {
+	apply := applyRootRef(decide)
 	for i, rs := range model.CustomRules {
 		// Правило без имени называется номером в списке Rules.
 		if wizardmodels.IsMultiPartRule(rs) {
@@ -261,19 +284,10 @@ func editDirectionTargets(model *wizardmodels.WizardModel, decide rootRefDecide)
 			}
 		}
 	}
-	if apply(&model.SelectedFinalOutbound) {
-		final = true
-	}
-	if model.SettingsVars != nil {
-		if v, ok := model.SettingsVars["route_final"]; ok && apply(&v) {
-			model.SettingsVars["route_final"] = v
-			final = true
-		}
-	}
 	note := func(name string) { dns = appendUnique(dns, name) }
 	editDNSDetours(model, decide, note)
 	editDNSTemplateVarRefs(model, decide, note)
-	return rules, final, dns
+	return rules, dns
 }
 
 // directionNodeLinkHolders — источники, чьи ссылки корневого пространства
@@ -327,4 +341,11 @@ func appendUnique(list []string, v string) []string {
 		}
 	}
 	return append(list, v)
+}
+
+func appendUniqueAll(list, more []string) []string {
+	for _, v := range more {
+		list = appendUnique(list, v)
+	}
+	return list
 }

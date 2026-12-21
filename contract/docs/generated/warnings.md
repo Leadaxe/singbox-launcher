@@ -23,8 +23,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`awg3_random_trailers_wide_headers`](#awg3_random_trailers_wide_headers) · `info` — AmneziaWG 3.x: wide headers with random trailers
 - [`awg_header_invalid`](#awg_header_invalid) · `warning` — AmneziaWG: magic header {path} not applied
 - [`awg_headers_overlap`](#awg_headers_overlap) · `error` — AmneziaWG: headers {a} and {b} overlap
-- [`awg_mtu_clamped`](#awg_mtu_clamped) · `warning` — AmneziaWG: MTU lowered to 1280
-- [`awg_mtu_high`](#awg_mtu_high) · `info` — AmneziaWG: MTU above 1280
+- [`awg_mtu_high`](#awg_mtu_high) · `warning` — AmneziaWG: MTU above 1360
 - [`chain_cycle_through_direction`](#chain_cycle_through_direction) · `warning` — Chain {chain} excluded from {direction}
 - [`chain_detour_conflict`](#chain_detour_conflict) · `error` — Chain {chain}: {node} is already used by chain {other}
 - [`chain_detour_ring`](#chain_detour_ring) · `error` — Chain {chain}: {node} is on the entry and inside {group}
@@ -46,7 +45,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`detour_with_tls_fragment`](#detour_with_tls_fragment) · `info` — {tag}: TLS fragmentation removed for the hop
 - [`dialer_proxy_unusable`](#dialer_proxy_unusable) · `error` — Preceding proxy {target} is unusable
 - [`direction_filter_matched_nothing`](#direction_filter_matched_nothing) · `warning` — Direction {direction}: filter matched no nodes
-- [`dns_detour_not_root`](#dns_detour_not_root) · `warning` — DNS server {server} dropped: detour {target} is a subscription node
+- [`dns_detour_not_root`](#dns_detour_not_root) · `warning` — DNS server {server} dropped: detour {target} is a subscription node or two of your servers
 - [`duplicates_collapsed`](#duplicates_collapsed) · `info` — Repeats of this server in the subscription: {count}
 - [`ech_ignored`](#ech_ignored) · `info` — ECH from the link removed
 - [`field_conflict`](#field_conflict) · `warning` — Field {path} removed: conflicts with {with}
@@ -100,7 +99,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`replace_group_empty`](#replace_group_empty) · `warning` — Swap group {tag} is not built
 - [`replace_tag_conflict`](#replace_tag_conflict) · `error` — Swap group {tag}: the tag is already declared
 - [`rule_target_missing`](#rule_target_missing) · `warning` — Rule {rule} dropped: target {target} not found
-- [`rule_target_not_root`](#rule_target_not_root) · `warning` — Rule {rule} dropped: target {target} is a subscription node
+- [`rule_target_not_root`](#rule_target_not_root) · `warning` — Rule {rule} dropped: target {target} is a subscription node or two of your servers
 - [`scheme_unsupported`](#scheme_unsupported) · `error` — Link: scheme {scheme} is not supported
 - [`service_record_ignored`](#service_record_ignored) · `info` — Subscription: service record {scheme} skipped
 - [`source_detour_cycle`](#source_detour_cycle) · `error` — Node {tag} excluded: hops form a loop
@@ -399,41 +398,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
-<a id="awg_mtu_clamped"></a>
-### awg_mtu_clamped
-
-**severity:** `warning` · **params:** `value`, `path`
-
-**AmneziaWG: MTU lowered to 1280**
-
-- **What happened:** The MTU at {path} was {value}, above the 1280 ceiling this launcher holds for AmneziaWG. The value was replaced with 1280, because AmneziaWG pads every packet and a higher MTU makes the tunnel connect and then carry no data.
-- **Why it happens:** AmneziaWG wraps every packet in junk and padding, so an obfuscated packet is bigger than the plain WireGuard one the MTU was calculated for. Once it exceeds the path MTU the system refuses to send it at all ("sendmsg: message too long") instead of fragmenting it: the handshake completes, the tunnel looks up, and nothing goes through. Link generators copy the MTU from the plain WireGuard profile (1420) or from the Amnezia export (1376) without accounting for that overhead.
-- **What you can do:**
-  - Nothing to do in most cases: 1280 is the MTU AmneziaWG itself recommends, and the tunnel works at it.
-  - If the node still carries no data, the MTU is not the cause — check the keys and the server.
-
-**Where it comes from:**
-
-- [`wireguard`](protocols/wireguard.md)
-  - [`mtu`](protocols/wireguard.md#body-mtu) — the value is above `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → replaced with `1280`
-
 <a id="awg_mtu_high"></a>
 ### awg_mtu_high
 
-**severity:** `info` · **params:** `value`, `path`
+**severity:** `warning` · **params:** `value`, `path`
 
-**AmneziaWG: MTU above 1280**
+**AmneziaWG: MTU above 1360**
 
-- **What happened:** The MTU at {path} is {value}, above the 1280 this launcher recommends for AmneziaWG. The value was kept as written, because the node was written by hand in the core's own form; be aware that a too-high MTU makes an AmneziaWG tunnel connect and then carry no data.
-- **Why it happens:** AmneziaWG pads every packet, so the obfuscated packet is bigger than the plain WireGuard one the MTU was calculated for; past the path MTU the system refuses to send it ("sendmsg: message too long") instead of fragmenting. The value is kept here because this node was written by hand in the core's own form, and the launcher does not silently rewrite what you wrote yourself.
+- **What happened:** The MTU is {value} and was kept as written. If the tunnel connects but no data goes through, lower it to 1360 or 1280.
+- **Why it happens:** AmneziaWG adds its own bytes to every packet. When the result does not fit the network, the system refuses to send it ("sendmsg: message too long"): the handshake completes, the tunnel looks up, and data does not go through. Links often carry the MTU of a plain WireGuard profile (1420) or of an Amnezia export (1376).
 - **What you can do:**
-  - Nothing to do if the tunnel carries data: your server accepts this MTU.
-  - If the handshake succeeds but nothing goes through, lower the MTU to 1280 in the node body.
+  - Nothing to do if the tunnel carries data.
+  - If no data goes through, set the node's MTU to 1360, and if that does not help, to 1280.
 
 **Where it comes from:**
 
 - [`wireguard`](protocols/wireguard.md)
-  - [`mtu`](protocols/wireguard.md#body-mtu) — the value is above `1280` when any of `jc`, `jmin`, `jmax` is set (and 25 more), but the body came from `singbox` → kept with a notice
+  - [`mtu`](protocols/wireguard.md#body-mtu) — the value is above `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → kept with a notice
 
 <a id="chain_cycle_through_direction"></a>
 ### chain_cycle_through_direction
@@ -798,10 +779,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `server`, `target`
 
-**DNS server {server} dropped: detour {target} is a subscription node**
+**DNS server {server} dropped: detour {target} is a subscription node or two of your servers**
 
-- **What happened:** DNS server {server} goes through {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the server was left out of the config; DNS rules that used it now reject their queries. The server stays in your settings.
-- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or the detour came from a backup.
+- **What happened:** DNS server {server} goes through {target}. In this config that tag belongs to a subscription node, which can change when the subscription updates, or two of your own servers share it and it is unclear which one you meant. So the server was left out of the config; DNS rules that used it now reject their queries. The server stays in your settings.
+- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or two of your servers, alone or in folders, have the same name; or the detour came from a backup.
 - **What you can do:**
   - Rename your server so its tag is unique and pick it as the DNS server's detour again.
   - Or route the DNS server through a Direction.
@@ -1841,10 +1822,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `rule`, `target`
 
-**Rule {rule} dropped: target {target} is a subscription node**
+**Rule {rule} dropped: target {target} is a subscription node or two of your servers**
 
-- **What happened:** {rule} goes to {target}, which in this config is a node of a subscription or folder, not a Direction or a server of your own. Such a tag can move to another node when the subscription updates, so the rule was left out of the config; its traffic goes by the remaining rules and the default route. The rule stays in your settings.
-- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or the target came from a backup.
+- **What happened:** {rule} goes to {target}. In this config that tag belongs to a subscription node, which can change when the subscription updates, or two of your own servers share it and it is unclear which one you meant. So the rule was left out of the config; its traffic goes by the remaining rules and the default route. The rule stays in your settings.
+- **Why it happens:** A source above your server released a node with the same tag, so your server got a numbered tag; or two of your servers, alone or in folders, have the same name; or the target came from a backup.
 - **What you can do:**
   - Rename your server so its tag is unique and pick it in the rule again.
   - Or point the rule at a Direction.

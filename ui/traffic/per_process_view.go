@@ -70,12 +70,9 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 		func() int { return len(v.liveItems) },
 		func() fyne.CanvasObject { return newLiveRow() },
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			label, obL, upL, downL := liveRowParts(o.(*fyne.Container))
+			row := liveRowParts(o.(*fyne.Container))
 			if i < 0 || i >= len(v.liveItems) {
-				label.SetText("")
-				obL.SetText("")
-				upL.SetText("")
-				downL.SetText("")
+				row.clear()
 				return
 			}
 			e := v.liveItems[len(v.liveItems)-1-i]
@@ -86,17 +83,7 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			if len(e.Issues) > 0 {
 				line = "⚠ " + line
 			}
-			label.SetText(line)
-			obL.SetText(eventOutbound(e))
-			// Байты есть только у событий закрытия: у открытия их ещё нет, и
-			// «0 B» там читалось бы как «ничего не передано».
-			if e.UpBytes > 0 || e.DownBytes > 0 {
-				upL.SetText(formatBytes(e.UpBytes))
-				downL.SetText(formatBytes(e.DownBytes))
-			} else {
-				upL.SetText("")
-				downL.SetText("")
-			}
+			setLiveRow(row, line, e)
 		},
 	)
 	// Click row → detail dialog. Unselect right away so the next click

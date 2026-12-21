@@ -106,7 +106,7 @@ the read-only legacy `ParserConfig` projection, ULID/identity, subscription node
 | `authored.go` | `Node.Authored` (the body is the user's own) + `MigrateLegacyOriginKinds`. |
 | `tags.go` | `TakenRootTags` / `UniqueTag`: occupancy of the root final-tag namespace. |
 | `nodelink_normalize.go` | Tolerant read of `NodeLink`s written by older builds; `NormalizeNodeLinks`, `NodeLinkFinalTag`. |
-| `rule_order.go` | The numeric rule-order axis ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md)): lazy shift up to the first gap, re-seed of non-sortable rules, normalization of states written before the axis existed. |
+| `rule_order.go` | The numeric rule-order axis ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md)): lazy shift up to the first gap, re-seed of non-sortable rules (pinned to the template number unless the record has `vars.move_enabled`), normalization of states written before the axis existed. |
 | `rule_types.go` | `Rule` (kind = preset/inline/srs), body = the sing-box rule as is; `DecodeBody` + constructors. |
 | `rule_tree.go` | The rule body as a condition tree (simple or `type: logical`). |
 | `rule_tags.go` | `RuleTags`: one tag assignment for own rule-sets, shared by the build and the tag-reference migration. |
@@ -218,7 +218,7 @@ handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
 ### `core/config/nodeflow`
 
 **Responsibility:** Node pipeline core: registry-driven sanitizer, plain emitter and build gate by core version and platform. No `if scheme == …` branches; warnings come in `body.order` order.
-- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go`, `authored.go`.
+- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go` / `rule_core_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — the source-mapping engine
 

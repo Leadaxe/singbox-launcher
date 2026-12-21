@@ -317,6 +317,9 @@ type CanonicalNode struct {
 	// Tag — СЫРОЙ тег: идентичность в контейнере, вход тег-политики.
 	Tag     string
 	Enabled bool
+	// RuleTag — имя от правила импорта подписки (SPEC 213): входит в
+	// тег-политику вместо Tag; идентичность остаётся за Tag.
+	RuleTag string
 	// Body — готовый sing-box outbound, чист от tag/detour (server only).
 	Body json.RawMessage
 	// OriginRaw / OriginKind — происхождение записи (диагностика, {$label}).
@@ -605,7 +608,8 @@ func ApplyAutoModeOptions(options map[string]interface{}, a *DirectionAuto) {
 		sticky := a.StickyHash
 		if len(sticky) == 0 {
 			// Контракт ядра: пустой список неотличим от отсутствия поля и
-			// схлопывается в дефолт ["process","domain"]. Чтобы ВЫКЛЮЧИТЬ
+			// схлопывается в умолчание ядра (до 1.14.10-lx.58 ["process","domain"],
+			// с lx.58 и 1.15.0-lx.1-rc.7 — по сайту). Чтобы ВЫКЛЮЧИТЬ
 			// липкость, нужен sentinel ["none"].
 			sticky = []string{"none"}
 		}
@@ -655,6 +659,39 @@ type DirectionAuto struct {
 	// пользователь не делал. У указателя omitempty работает.
 	PoolTolerance *TemplateInt `json:"pool_tolerance,omitempty"`
 	StickyHash    []string     `json:"sticky_hash,omitempty"`
+}
+
+// MergeStickyHash собирает balancer.sticky_hash из галок формы и сохраняет то,
+// чего форма не показывает. shown — компоненты, у которых есть галка; checked
+// говорит, отмечена ли она. Элементы original вне shown (компонент, которого
+// форма не знает, например base_domain ядра lx.58, или цепочка «a|b») остаются
+// на своих местах как есть и уходят ядру; сентинел "none" не переносится — его
+// заново ставит эмит, когда список пуст. Отмеченные галки, которых в original
+// не было, дописываются в конце в порядке shown. Пустой итог — nil.
+func MergeStickyHash(original, shown []string, checked func(string) bool) []string {
+	isShown := make(map[string]bool, len(shown))
+	for _, k := range shown {
+		isShown[k] = true
+	}
+	var out []string
+	seen := make(map[string]bool, len(original)+len(shown))
+	for _, e := range original {
+		if e == "" || e == "none" || seen[e] {
+			continue
+		}
+		if isShown[e] && !checked(e) {
+			continue
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	for _, k := range shown {
+		if !seen[k] && checked(k) {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // Clone — глубокая копия (SPEC 118, хвост ревью W1): указатели

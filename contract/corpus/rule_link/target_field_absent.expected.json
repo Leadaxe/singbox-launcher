@@ -1,0 +1,50 @@
+{
+  "app": "lxbox",
+  "kind": "rules",
+  "format": 2,
+  "rules": [
+    {
+      "kind": "inline",
+      "name": "No target field",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "example.org"
+        ]
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Empty target",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "example.net"
+        ],
+        "outbound": ""
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Sniff effect",
+      "enabled": true,
+      "body": {
+        "network": [
+          "tcp"
+        ],
+        "action": "sniff"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Direct",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "example.com"
+        ],
+        "outbound": "direct-out"
+      }
+    }
+  ]
+}

@@ -1,0 +1,551 @@
+{
+  "lx_backup": 2,
+  "exported_by": {
+    "app": "launcher",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-19T00:00:00Z",
+  "sources": [
+    {
+      "kind": "folder",
+      "id": "01FLDTWORK0000000000000000",
+      "name": "Work",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "Work"
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DE",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-11.com",
+            "server_port": 443,
+            "password": "p11"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTPOST0000000000000000",
+      "name": "Post",
+      "enabled": true,
+      "tag_policy": {
+        "postfix": "-p"
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "NL",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-12.com",
+            "server_port": 443,
+            "password": "p12"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTBOTH0000000000000000",
+      "name": "Both",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "X",
+        "postfix": "-p"
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "FI",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-13.com",
+            "server_port": 443,
+            "password": "p13"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTDUP00000000000000000",
+      "name": "Dup",
+      "enabled": true,
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DE",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-14.com",
+            "server_port": 443,
+            "password": "p14"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTTWOA0000000000000000",
+      "name": "Two A",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[T] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "SE",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-15.com",
+            "server_port": 443,
+            "password": "p15"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTTWOB0000000000000000",
+      "name": "Two B",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[T] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "SE",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-16.com",
+            "server_port": 443,
+            "password": "p16"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTORIG0000000000000000",
+      "name": "Orig",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[C] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "PL",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-17.com",
+            "server_port": 443,
+            "password": "p17"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTCOPY0000000000000000",
+      "name": "Orig copy",
+      "enabled": false,
+      "tag_policy": {
+        "prefix": "[C] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "PL",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-17.com",
+            "server_port": 443,
+            "password": "p17"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "[R] US",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-18.com",
+        "server_port": 443,
+        "password": "p18"
+      }
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTROOTNS00000000000000",
+      "name": "Root namesake",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[R] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "US",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-19.com",
+            "server_port": 443,
+            "password": "p19"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTTAKEN000000000000000",
+      "name": "Taken",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[N] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "NL",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-20.com",
+            "server_port": 443,
+            "password": "p20"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "AT",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-22.com",
+        "server_port": 443,
+        "password": "p22"
+      }
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTOFF00000000000000000",
+      "name": "Off",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[O] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "CZ",
+          "enabled": false,
+          "body": {
+            "type": "trojan",
+            "server": "example-23.com",
+            "server_port": 443,
+            "password": "p23"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTOFFA0000000000000000",
+      "name": "Off A",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[Q] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DK",
+          "enabled": false,
+          "body": {
+            "type": "trojan",
+            "server": "example-24.com",
+            "server_port": 443,
+            "password": "p24"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "folder",
+      "id": "01FLDTOFFB0000000000000000",
+      "name": "Off B",
+      "enabled": true,
+      "tag_policy": {
+        "prefix": "[Q] "
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "DK",
+          "enabled": false,
+          "body": {
+            "type": "trojan",
+            "server": "example-25.com",
+            "server_port": 443,
+            "password": "p25"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "subscription",
+      "id": "01SUBTARGETS00000000000000",
+      "name": "Provider JP",
+      "enabled": true,
+      "url": "https://example-21.com/sub",
+      "tag_policy": {
+        "prefix": "[S] "
+      }
+    }
+  ],
+  "rules": [
+    {
+      "kind": "inline",
+      "name": "Glued prefix",
+      "enabled": true,
+      "num": 1000,
+      "body": {
+        "domain_suffix": [
+          ".r0.example-1.com"
+        ],
+        "outbound": "WorkDE"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Spaced prefix",
+      "enabled": true,
+      "num": 1001,
+      "body": {
+        "domain_suffix": [
+          ".r1.example-1.com"
+        ],
+        "outbound": "Work DE"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Postfix",
+      "enabled": true,
+      "num": 1002,
+      "body": {
+        "domain_suffix": [
+          ".r2.example-1.com"
+        ],
+        "outbound": "NL-p"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Prefix and postfix",
+      "enabled": true,
+      "num": 1003,
+      "body": {
+        "domain_suffix": [
+          ".r3.example-1.com"
+        ],
+        "outbound": "X FI-p"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Renamed by the merge",
+      "enabled": true,
+      "num": 1004,
+      "body": {
+        "domain_suffix": [
+          ".r4.example-1.com"
+        ],
+        "outbound": "DE"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Two servers",
+      "enabled": true,
+      "num": 1005,
+      "body": {
+        "domain_suffix": [
+          ".r5.example-1.com"
+        ],
+        "outbound": "[T] SE"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Disabled copy",
+      "enabled": true,
+      "num": 1006,
+      "body": {
+        "domain_suffix": [
+          ".r6.example-1.com"
+        ],
+        "outbound": "[C] PL"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Root name of the file",
+      "enabled": true,
+      "num": 1007,
+      "body": {
+        "domain_suffix": [
+          ".r7.example-1.com"
+        ],
+        "outbound": "[R] US"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Name taken here",
+      "enabled": true,
+      "num": 1008,
+      "body": {
+        "domain_suffix": [
+          ".r8.example-1.com"
+        ],
+        "outbound": "[N] NL"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Subscription node",
+      "enabled": true,
+      "num": 1009,
+      "body": {
+        "domain_suffix": [
+          ".r9.example-1.com"
+        ],
+        "outbound": "[S] JP"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Root renamed by the merge",
+      "enabled": true,
+      "num": 1010,
+      "body": {
+        "domain_suffix": [
+          ".r10.example-1.com"
+        ],
+        "outbound": "AT"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Name given by the merge",
+      "enabled": true,
+      "num": 1011,
+      "body": {
+        "domain_suffix": [
+          ".r11.example-1.com"
+        ],
+        "outbound": "AT-2"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "One disabled server",
+      "enabled": true,
+      "num": 1012,
+      "body": {
+        "domain_suffix": [
+          ".r12.example-1.com"
+        ],
+        "outbound": "[O] CZ"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "Two disabled servers",
+      "enabled": true,
+      "num": 1013,
+      "body": {
+        "domain_suffix": [
+          ".r13.example-1.com"
+        ],
+        "outbound": "[Q] DK"
+      }
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "kind": "user",
+        "tag": "dns-glued",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "WorkDE"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-renamed",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "DE"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-two",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "[T] SE"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-lost",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "[S] JP"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dns-root",
+        "enabled": true,
+        "body": {
+          "type": "udp",
+          "server": "1.1.1.1",
+          "detour": "AT"
+        }
+      }
+    ]
+  }
+}

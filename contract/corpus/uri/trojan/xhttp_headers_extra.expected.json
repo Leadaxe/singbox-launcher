@@ -1,0 +1,31 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "password": "testpass123",
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "example-1.com"
+        },
+        "transport": {
+          "headers": {
+            "Accept-Language": "en-US",
+            "X-Edge-Key": "k1"
+          },
+          "host": "cdn.example",
+          "mode": "packet-up",
+          "path": "/p",
+          "type": "xhttp",
+          "x_padding_bytes": "100-1000"
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "trojan-xhttp-headers",
+      "scheme": "trojan"
+    }
+  ],
+  "v": 1
+}

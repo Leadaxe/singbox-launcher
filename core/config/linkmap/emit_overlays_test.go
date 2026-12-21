@@ -278,6 +278,61 @@ func TestEmitOverlays(t *testing.T) {
 		requireSameBody(t, h, "vless", body, got, uri)
 	})
 
+	// emit_as overlay — заголовки XHTTP уезжают в extra и возвращаются; Host
+	// из карты не уезжает; карта headers соседнего транспорта в extra не
+	// попадает; без заголовков extra в ссылке нет.
+	t.Run("xhttp_headers_overlay", func(t *testing.T) {
+		mk := func(scheme string, tr map[string]interface{}) map[string]interface{} {
+			tls := map[string]interface{}{"enabled": true, "server_name": "example-1.com"}
+			b := map[string]interface{}{
+				"type": scheme, "server": "example-1.com", "server_port": 443,
+				"tls": tls, "transport": tr,
+			}
+			switch scheme {
+			case "trojan":
+				b["password"] = "testpass123"
+			case "vmess":
+				b["uuid"] = "11111111-1111-1111-1111-111111111111"
+				b["security"] = "auto"
+			default:
+				b["uuid"] = "11111111-1111-1111-1111-111111111111"
+				tls["utls"] = map[string]interface{}{"enabled": true, "fingerprint": "random"}
+			}
+			return b
+		}
+		xhttp := func(headers map[string]interface{}) map[string]interface{} {
+			tr := map[string]interface{}{"type": "xhttp", "path": "/p", "mode": "packet-up", "host": "cdn.example"}
+			if headers != nil {
+				tr["headers"] = headers
+			}
+			return tr
+		}
+		// Значение со знаками, которые ломаются на лишнем проходе кодирования.
+		headers := map[string]interface{}{"Accept-Language": "en-US,en;q=0.9", "X-Edge-Key": `a+b %20 "<&>" #`}
+		for _, scheme := range []string{"vless", "trojan", "vmess"} {
+			want := mk(scheme, xhttp(headers))
+			uri, got := emitOverlayRoundTrip(t, h, scheme, want, "hdr")
+			requireSameBody(t, h, scheme, want, got, uri)
+
+			withHost := mk(scheme, xhttp(map[string]interface{}{"host": "x.example", "X-Edge-Key": "k1"}))
+			uri, got = emitOverlayRoundTrip(t, h, scheme, withHost, "hdr")
+			requireSameBody(t, h, scheme, mk(scheme, xhttp(map[string]interface{}{"X-Edge-Key": "k1"})), got, uri)
+		}
+		uri, _ := emitOverlayRoundTrip(t, h, "vless", mk("vless", xhttp(headers)), "hdr")
+		if got := emitOverlayQuery(t, uri).Get("extra"); got != `{"headers":{"Accept-Language":"en-US,en;q=0.9","X-Edge-Key":"a+b %20 \"<&>\" #"}}` {
+			t.Errorf("extra: %s", got)
+		}
+		for name, tr := range map[string]map[string]interface{}{
+			"без заголовков": xhttp(nil),
+			"ws":             {"type": "ws", "path": "/p", "headers": map[string]interface{}{"Host": "cdn.example", "X-Edge-Key": "k1"}},
+		} {
+			uri, _ := emitOverlayRoundTrip(t, h, "vless", mk("vless", tr), "hdr")
+			if emitOverlayQuery(t, uri).Has("extra") {
+				t.Errorf("%s: лишний extra: %s", name, uri)
+			}
+		}
+	})
+
 	// vmess json_map — форма-КОНТЕЙНЕР, а не query-ссылка; json_always —
 	// ключи, которые панели ждут даже пустыми.
 	t.Run("vmess_json_map", func(t *testing.T) {

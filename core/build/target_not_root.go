@@ -1,12 +1,13 @@
 // File target_not_root.go — цель правила или detour DNS-сервера, которая в
-// собранном конфиге оказалась узлом подписки или папки (SPEC 205, паритет с
-// L×Box 790; решение ai PM 03.12.2026).
+// собранном конфиге оказалась узлом подписки (SPEC 205, паритет с L×Box 790;
+// решение ai PM 03.12.2026).
 //
-// Пикер целей предлагает только Направления, литералы и корневые узлы
-// (их финальный тег равен сырому). Если цель всё же совпала с тегом узла
-// контейнера, это перехват: источник выше выпустил узел с тем же тегом, и
-// корневой сервер получил суффикс коллизии («NL» → «NL-2»), — либо такая
-// цель пришла импортом. Решение владельца 03.12.2026: «вообще узлы подписки
+// Пикер целей предлагает Направления, литералы, корневые узлы и серверы папок
+// (§13). Если цель всё же совпала с тегом другого узла контейнера, это
+// перехват: источник выше выпустил узел с тем же тегом, и сервер получил
+// суффикс коллизии («NL» → «NL-2»), — либо такая цель пришла импортом. Сервер
+// папки, чей тег носит ещё один свой сервер, снимается так же: по тегу не
+// понять, который из двух выбран. Решение владельца 03.12.2026: «вообще узлы подписки
 // под запретом» — правило снимается из конфига, DNS-сервер с таким detour
 // выпадает (как при пропавшей цели), запись rule_target_not_root; в
 // настройках правило остаётся. Резервирования тегов нет.
@@ -21,7 +22,8 @@ import (
 )
 
 // TargetNotRoot — правило (Rule — его имя) или DNS-сервер (Rule — его тег),
-// чья цель Target — узел подписки или папки.
+// чья цель Target — узел подписки или сервер
+// папки с тёзкой.
 type TargetNotRoot struct {
 	Rule   string
 	Target string
@@ -29,14 +31,15 @@ type TargetNotRoot struct {
 	DNS bool
 }
 
-// containerNodeTags — финальные теги узлов подписок и папок по кэшу.
+// containerNodeTags — финальные теги узлов подписок и папок по кэшу, целью
+// правила не годные.
 func containerNodeTags(cache *ParsedCache) map[string]bool {
 	if cache == nil || len(cache.NodeOrigins) == 0 {
 		return nil
 	}
 	out := map[string]bool{}
 	for tag, o := range cache.NodeOrigins {
-		if o.Container {
+		if o.Container && !o.RuleTarget {
 			out[tag] = true
 		}
 	}
@@ -93,7 +96,7 @@ func dropRouteTargetsNotRoot(routeRaw json.RawMessage, names []string, groups []
 				if !reported[g] {
 					reported[g] = true
 					label := routeRuleLabel(name, i)
-					debuglog.WarnLog("build: route.rules: %s: target %q is a subscription or folder node → rule dropped (rule_target_not_root)", label, gob)
+					debuglog.WarnLog("build: route.rules: %s: target %q is a subscription node or an ambiguous folder node → rule dropped (rule_target_not_root)", label, gob)
 					out = append(out, TargetNotRoot{Rule: label, Target: gob})
 				}
 				continue
@@ -106,7 +109,7 @@ func dropRouteTargetsNotRoot(routeRaw json.RawMessage, names []string, groups []
 			continue
 		}
 		label := routeRuleLabel(name, i)
-		debuglog.WarnLog("build: route.rules: %s: target %q is a subscription or folder node → rule dropped (rule_target_not_root)", label, ob)
+		debuglog.WarnLog("build: route.rules: %s: target %q is a subscription node or an ambiguous folder node → rule dropped (rule_target_not_root)", label, ob)
 		out = append(out, TargetNotRoot{Rule: label, Target: ob})
 	}
 	if len(out) == 0 {

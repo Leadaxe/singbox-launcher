@@ -25,7 +25,8 @@ type Session struct {
 	VerboseToggleTimes []time.Time // mid-session toggles
 
 	events        []TrafficEvent
-	eventsDropped int // counter shown in UI footer when events overflow
+	rejected      map[string]TrafficEvent // отказы цели по RejectedInfo.ID
+	eventsDropped int                     // counter shown in UI footer when events overflow
 
 	// aggregated views — rebuilt lazily on AggregateDomains/IPs/Conns.
 	// Kept inside the struct so the UI can hand back a snapshot pointer
@@ -64,9 +65,50 @@ func (s *Session) Append(e TrafficEvent) {
 	s.events = append(s.events, e)
 }
 
+// maxRejectedPerSession — предел отказов в записи. Ядро держит 1000 и
+// вытесняет старые, запись их сохраняет.
+const maxRejectedPerSession = 5000
+
+// PutRejected добавляет отказ или заменяет прежнюю запись с тем же ID.
+func (s *Session) PutRejected(e TrafficEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, known := s.rejected[e.Rejected.ID]; !known && len(s.rejected) >= maxRejectedPerSession {
+		oldest := ""
+		for id, r := range s.rejected {
+			if oldest == "" || r.TS.Before(s.rejected[oldest].TS) {
+				oldest = id
+			}
+		}
+		delete(s.rejected, oldest)
+		s.eventsDropped++
+	}
+	if s.rejected == nil {
+		s.rejected = make(map[string]TrafficEvent)
+	}
+	s.rejected[e.Rejected.ID] = e
+}
+
 // Events returns a copy so callers can iterate without holding the lock.
-// Cheap enough for ≤50k entries on UI refresh tick.
+// Cheap enough for ≤50k entries on UI refresh tick. Отказы стоят среди событий
+// по времени последнего отказа.
 func (s *Session) Events() []TrafficEvent {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.rejected) == 0 {
+		return append([]TrafficEvent{}, s.events...)
+	}
+	rejected := make([]TrafficEvent, 0, len(s.rejected))
+	for _, e := range s.rejected {
+		rejected = append(rejected, e)
+	}
+	SortRejected(rejected)
+	return MergeRejected(s.events, rejected)
+}
+
+// connEvents — события без отказов, для сводок по соединениям: отклонённого
+// соединения не было.
+func (s *Session) connEvents() []TrafficEvent {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]TrafficEvent, len(s.events))
@@ -148,7 +190,7 @@ type ConnRecord struct {
 // list. We rebuild on each UI refresh — simpler than maintaining indices,
 // and at ≤50k events the cost is microseconds.
 func (s *Session) AggregateDomains() []DomainStats {
-	evs := s.Events()
+	evs := s.connEvents()
 	byDomain := make(map[string]*DomainStats)
 	for _, e := range evs {
 		dom := e.Domain
@@ -189,7 +231,7 @@ func (s *Session) AggregateDomains() []DomainStats {
 
 // AggregateIPs computes IPs sub-tab rows.
 func (s *Session) AggregateIPs() []IPStats {
-	evs := s.Events()
+	evs := s.connEvents()
 	byIP := make(map[string]*IPStats)
 	for _, e := range evs {
 		if e.IP == "" {
@@ -224,7 +266,7 @@ func (s *Session) AggregateIPs() []IPStats {
 // AggregateConns computes Connections sub-tab rows. Multiple events per
 // conn_id collapse into one row.
 func (s *Session) AggregateConns() []ConnRecord {
-	evs := s.Events()
+	evs := s.connEvents()
 	byID := make(map[string]*ConnRecord)
 	order := make([]string, 0)
 	for _, e := range evs {

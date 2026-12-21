@@ -145,6 +145,9 @@ func formatDeviceDetail(d DeviceInfo) string {
 // output stays compact for sparse events (e.g. a TCP-open without
 // duration or close bytes).
 func formatEventDetail(e tprof.TrafficEvent) string {
+	if e.Kind == tprof.EventRejected {
+		return formatRejectedDetail(e)
+	}
 	var b strings.Builder
 
 	// Header block: time / kind / id.

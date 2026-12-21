@@ -52,6 +52,22 @@ func (p *Preset) IsSortable() bool {
 	return p.Sortable == nil || *p.Sortable
 }
 
+// DeclaresVar — пресет объявил переменную name.
+func (p *Preset) DeclaresVar(name string) bool {
+	for i := range p.Vars {
+		if p.Vars[i].Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// IsSortableWith — можно ли двигать правило пресета с переменными записи
+// vars: у несортируемого закрепление снимает «Allow moving this rule».
+func (p *Preset) IsSortableWith(vars map[string]string) bool {
+	return p.IsSortable() || (p.DeclaresVar(state.MoveEnabledVar) && state.MoveEnabled(vars))
+}
+
 // RuleOrderSpecs — собирает раскладку оси из пресетов шаблона для передачи в
 // state.NormalizeRuleOrder. Мост между шаблоном (где живут стартовые номера) и
 // состоянием (где живёт актуальный порядок).
@@ -63,6 +79,7 @@ func RuleOrderSpecs(presets []Preset) map[string]state.RuleOrderSpec {
 			Num:            p.StartNum(),
 			Sortable:       p.IsSortable(),
 			DefaultEnabled: p.DefaultEnabled,
+			Movable:        p.DeclaresVar(state.MoveEnabledVar),
 		}
 	}
 	return out

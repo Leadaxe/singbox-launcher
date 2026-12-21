@@ -68,6 +68,10 @@ type corpusRuleExpectation struct {
 	//
 	// Поле необязательное: пустая строка значит «не проверяем».
 	Outbound string `json:"outbound"`
+	// OutboundServer — цель правила сервером папки (контракт 1.1.231): имя
+	// папки и сырой тег. Финальный тег у сторон разный — лаунчер склеивает
+	// префикс вплотную, LxBox через пробел, — строкой его не записать.
+	OutboundServer *corpusLinkExpectation `json:"outbound_server"`
 	// Vars — переменные ЭТОГО правила (`kind: preset`): имя → значение.
 	//
 	// Сверяются именно они, а не глобальные `vars` состояния: у пресета
@@ -127,6 +131,9 @@ type corpusExpectation struct {
 			// пусто» — иначе сторона, не снявшая умолчание или
 			// необъявленное имя, проходила бы кейс зелёной.
 			Vars map[string]string `json:"vars"`
+			// DetourServer — `body.detour` сервером папки, как
+			// rules[].outbound_server.
+			DetourServer *corpusLinkExpectation `json:"detour_server"`
 		} `json:"servers"`
 		// Strategy и Final — одиночные значения секции; файл их ЗАМЕЩАЕТ
 		// (§9 п. 5). Пустая строка значит «не проверяем».
@@ -233,6 +240,9 @@ type corpusExpectation struct {
 		// Проверяются отсортированными: они объединение двух множеств, и
 		// порядок в нём смысла не несёт.
 		PendingDisabled []string `json:"pending_disabled"`
+		// ImportRules — правила импорта подписки в форме контракта (1.1.226).
+		ImportRules        []interface{} `json:"import_rules"`
+		ImportRulesEnabled *bool         `json:"import_rules_enabled"`
 	} `json:"subscriptions"`
 
 	// RootServers — теги корневых одиночных узлов В ПОРЯДКЕ состояния
@@ -597,6 +607,22 @@ func checkSubscriptions(t *testing.T, dst *state.State, exp corpusExpectation) {
 					url, tags, want.Nodes)
 			}
 		}
+		if want.ImportRules != nil {
+			raw, err := json.Marshal(got.ImportRules)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rules []interface{}
+			if err := json.Unmarshal(raw, &rules); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(rules, want.ImportRules) {
+				t.Errorf("%s: правила импорта %s, ожидались %v", url, raw, want.ImportRules)
+			}
+		}
+		if want.ImportRulesEnabled != nil && got.ImportRulesOn() != *want.ImportRulesEnabled {
+			t.Errorf("%s: import_rules_enabled=%v, ожидалось %v", url, got.ImportRulesOn(), *want.ImportRulesEnabled)
+		}
 		if want.PendingDisabled != nil {
 			pending := append([]string(nil), got.PendingDisabled...)
 			sort.Strings(pending)
@@ -689,6 +715,9 @@ func checkRules(t *testing.T, dst *state.State, exp corpusExpectation) {
 		if want.Outbound != "" && all[i].outbound != want.Outbound {
 			t.Errorf("правило %q: цель %q, ожидалась %q", want.Name, all[i].outbound, want.Outbound)
 		}
+		if want.OutboundServer != nil {
+			checkFolderServerTarget(t, dst, fmt.Sprintf("правило %q", want.Name), all[i].outbound, *want.OutboundServer)
+		}
 		if want.Vars != nil && !equalStringMaps(all[i].vars, want.Vars) {
 			t.Errorf("правило %q: переменные %v, ожидались %v", want.Name, all[i].vars, want.Vars)
 		}
@@ -696,6 +725,21 @@ func checkRules(t *testing.T, dst *state.State, exp corpusExpectation) {
 			t.Errorf("правило %q: тело %s, ожидалось %s", want.Name, all[i].body, want.Body)
 		}
 	}
+}
+
+// checkFolderServerTarget — цель got обязана быть финальным тегом сервера
+// want.Tag папки want.Folder.
+func checkFolderServerTarget(t *testing.T, dst *state.State, who, got string, want corpusLinkExpectation) {
+	t.Helper()
+	for _, o := range state.OwnServers(dst.Sources) {
+		if o.InFolder() && dst.Sources[o.Source].Name == want.Folder && o.Link.Tag == want.Tag {
+			if got != o.Tag {
+				t.Errorf("%s: цель %q, ожидалась %q (папка %q, сервер %q)", who, got, o.Tag, want.Folder, want.Tag)
+			}
+			return
+		}
+	}
+	t.Errorf("%s: сервера %q в папке %q после импорта нет", who, want.Tag, want.Folder)
 }
 
 // equalStringMaps — сравнение карт «имя → значение» по составу.
@@ -770,6 +814,10 @@ func checkDNS(t *testing.T, dst *state.State, exp corpusExpectation) {
 				t.Errorf("DNS-сервер %d (%s%s): тело %s, ожидалось %s",
 					i, got.Tag, got.Ref, string(gotBody), string(want.Body))
 			}
+		}
+		if want.DetourServer != nil {
+			det, _ := got.Body["detour"].(string)
+			checkFolderServerTarget(t, dst, fmt.Sprintf("DNS-сервер %q", want.Tag), det, *want.DetourServer)
 		}
 		// Отсутствие `vars` в ожидании — «ожидаем пусто» (контракт 1.0.2).
 		if !equalStringMaps(got.Vars, want.Vars) {

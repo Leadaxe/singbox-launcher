@@ -112,7 +112,8 @@ func stripLxBoxSideFields(t *testing.T, raw []byte) []byte {
 	sources := arr(doc["sources"])
 	for i, rawSrc := range sources {
 		src := obj(rawSrc)
-		drop(src, "detour_policy", "import_rules", "import_rules_enabled", "on_update_action",
+		// import_rules, import_rules_enabled — общие поля с контракта 1.1.226.
+		drop(src, "detour_policy", "on_update_action",
 			"ping_url", "ping_timeout_ms", "label", "tls")
 		if string(src["kind"]) == `"server"` {
 			drop(src, "tag_policy")

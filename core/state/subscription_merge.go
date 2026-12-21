@@ -42,6 +42,31 @@ type SubFetchMaterial struct {
 	// tag}`) переуказываются на их копии в папке (repointFolderDetours).
 	// Пусто — такие ссылки не трогаются. Обновлению самой подписки не нужен.
 	SourceID string
+	// RuleDisabled — итог правил импорта по сырому тегу (SPEC 213): true —
+	// выключить, false — включить. Узла нет в карте — правила его не касались.
+	RuleDisabled map[string]bool
+}
+
+// applyRuleVerdicts ставит итог enable/disable правил импорта поверх отметок
+// узлов: правило сильнее ручного выбора, как в L×Box.
+//
+// Узел, отвергнутый ядром, правило не включает: тело то же, ядро отвергло бы
+// его снова, и каждое обновление подписки ломало бы следующую сборку.
+func applyRuleVerdicts(nodes []Node, verdicts map[string]bool) {
+	for i := range nodes {
+		n := &nodes[i]
+		off, ok := verdicts[n.Tag]
+		if !ok || n.IsUnsupported() {
+			continue
+		}
+		switch {
+		case off && n.Enabled:
+			n.Enabled = false
+			n.DisabledByRule = true
+		case !off && n.CoreRejectedReason() == "":
+			n.Enabled = true
+		}
+	}
 }
 
 // refreshMergedNode переносит пользовательские пометки со старого узла на
@@ -131,6 +156,13 @@ func MergeSubscriptionNodes(sub *Source, res *SubFetchMaterial, trusted bool) (b
 		freshTags[n.Tag] = true
 		if old, ok := oldByTag[n.Tag]; ok {
 			// Совпавший: пользовательские пометки живут, содержимое — свежее.
+			// Отметка правила импорта — не выбор пользователя: она снимается
+			// здесь и ставится заново итогом правил ниже.
+			if old.DisabledByRule {
+				o := *old
+				o.Enabled = true
+				old = &o
+			}
 			if w := refreshMergedNode(&n, old); w != "" {
 				warns = append(warns, w)
 			}
@@ -172,6 +204,8 @@ func MergeSubscriptionNodes(sub *Source, res *SubFetchMaterial, trusted bool) (b
 		}
 		sub.PendingDisabled = remaining
 	}
+
+	applyRuleVerdicts(sub.Nodes, res.RuleDisabled)
 
 	after, _ := json.Marshal(sub.Nodes)
 	return !bytes.Equal(before, after), warns
@@ -235,6 +269,8 @@ func MergeFolderNodesFromSubscription(folder *Source, subURL string, res *SubFet
 		// важно: материал заливки — живые узлы подписки-источника, и правка
 		// origin на месте отвязала бы их от провайдера.
 		n := fresh
+		// След правил импорта остаётся у подписки (SPEC 213).
+		n.NodeRuleMarks = NodeRuleMarks{}
 		freshTags[n.Tag] = true
 		if idx, ok := ownedIdx[n.Tag]; ok {
 			// Совпавший: содержимое свежее, пометки и ПОЗИЦИЯ старые.

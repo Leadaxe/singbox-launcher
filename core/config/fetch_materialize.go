@@ -14,6 +14,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -42,6 +43,29 @@ type SubscriptionFetchMaterial struct {
 	// WarningCodes — машинные коды части Warnings по индексу строки
 	// (subscription.ParsedBody.WarningCodes).
 	WarningCodes []subscription.BodyWarningCode
+}
+
+// HasRealNodes — есть ли среди узлов хоть один, ведущий на сервер. Узлы на
+// адрес-заглушку (0.0.0.0, loopback) и группы таковыми не считаются: в URI-
+// списке заглушки отбраковывает парсер, а в JSON-теле они доходят сюда.
+func (m *SubscriptionFetchMaterial) HasRealNodes() bool {
+	if m == nil {
+		return false
+	}
+	for i := range m.Nodes {
+		n := &m.Nodes[i]
+		if n.IsUnsupported() || n.Kind == state.SourceKindAuto {
+			continue
+		}
+		var body struct {
+			Server string `json:"server"`
+		}
+		if err := json.Unmarshal(n.Body, &body); err == nil && subscription.IsProviderBannerHost(body.Server) {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 // MaterializeSubscriptionBody разбирает ДЕКОДИРОВАННОЕ тело подписки в

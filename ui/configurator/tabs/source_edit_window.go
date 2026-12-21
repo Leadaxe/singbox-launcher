@@ -448,12 +448,18 @@ func applySourceEditToModel(
 	sourceIndex int,
 	edited *wizardmodels.Source,
 	enabledEdits map[string]bool,
-) {
+) []string {
 	if m == nil || edited == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
-		return
+		return nil
 	}
-	mergeEditedSourceIntoModel(m, sourceIndex, edited, enabledEdits)
+	affected := wizardbusiness.RetargetAfterFolderTagPolicy(m, func() {
+		mergeEditedSourceIntoModel(m, sourceIndex, edited, enabledEdits)
+	})
 	afterSourceEditApplied(presenter, guiState, m)
+	if len(affected) > 0 {
+		presenter.RefreshDNSListAndSelects()
+	}
+	return affected
 }
 
 // mergeEditedNodeIntoModel — data-часть Save, когда окно открыто на УЗЕЛ
@@ -726,7 +732,12 @@ func showSourceEditWindowAt(
 	}
 	win := app.NewWindow(title)
 	presenter.SetViewWindow(win)
+	// Вкладка правил импорта (SPEC 213); nil — окно открыто не на подписку.
+	var importRules *importRulesTab
 	win.SetOnClosed(func() {
+		if importRules != nil {
+			importRules.Close()
+		}
 		fynetooltip.DestroyWindowToolTipLayer(win.Canvas())
 		presenter.ClearViewWindow()
 		presenter.UpdateChildOverlay()
@@ -1251,6 +1262,9 @@ func showSourceEditWindowAt(
 	settingsContent := container.NewVBox()
 	if inSubscription {
 		settingsContent.Add(subscriptionEditNote())
+		if trail := importRulesTrail(&scratch.Node); trail != nil {
+			settingsContent.Add(trail)
+		}
 	}
 	// tagPolicyBlock — общий для контейнеров блок «префикс/постфикс +
 	// подсказка переменных». Он одинаков у подписки и папки по построению:
@@ -1788,6 +1802,11 @@ func showSourceEditWindowAt(
 			_, fetchErr := configService.RefreshSourceInPlace(&snapshot)
 			fyne.Do(func() {
 				fetchInProgress = false
+				defer func() {
+					if importRules != nil {
+						importRules.Fetched(fetchErr)
+					}
+				}()
 				if fetchErr != nil {
 					previewStatus.SetText(locale.Tf("Local outbounds: %d · Servers: load failed — %s", 0, fetchErr.Error()))
 					previewListHost.Objects = nil
@@ -2616,6 +2635,26 @@ func showSourceEditWindowAt(
 		// правят, а это заметно реже. Заодно снимается ленивость показа:
 		// первая вкладка активна на открытии и рисуется сразу.
 		tabs = container.NewAppTabs(previewTab, settingsTab, overviewTab, jsonTab)
+		if m.Sources[sourceIndex].Kind == wizardmodels.SourceKindSubscription {
+			importRules = newImportRulesTab(win, srcRef,
+				func() *wizardmodels.Source {
+					if mm := presenter.Model(); mm != nil && sourceIndex < len(mm.Sources) {
+						return &mm.Sources[sourceIndex]
+					}
+					return nil
+				},
+				func() {
+					// Правила уже записаны в модель: для снимка обновления
+					// это правка модели, как любая другая.
+					if mm := presenter.Model(); mm != nil {
+						presenter.MarkAsChanged()
+						mm.BumpRevision()
+					}
+					triggerOneShotFetch()
+				})
+			rulesTab := container.NewTabItem(locale.T("Import rules"), importRules.content)
+			tabs.SetItems([]*container.TabItem{previewTab, settingsTab, rulesTab, overviewTab, jsonTab})
+		}
 	case view.isUnsupport:
 		// Неразобранная запись: тела нет, и вкладка JSON была бы пустым
 		// редактором с кнопками в никуда (тот же расклад, что в окне узла
@@ -2708,10 +2747,14 @@ func showSourceEditWindowAt(
 	// Перед Save и закрытием окна: сообщения после применения — на
 	// родительском окне, окно узла закроется следом.
 	closeGuards := func() []pendingEditGuard {
-		return []pendingEditGuard{
+		guards := []pendingEditGuard{
 			jsonGuard(locale.T("Apply and save"), parent),
 			originGuard(locale.T("Apply and save"), parent),
 		}
+		if importRules != nil {
+			guards = append(guards, importRules.Guard(locale.T("Apply and save")))
+		}
+		return guards
 	}
 
 	// Уход с вкладки JSON с неприменённой правкой. Сама смена вкладки текст
@@ -2757,6 +2800,11 @@ func showSourceEditWindowAt(
 			refreshPreviewTab()
 		case jsonTab:
 			refreshJSONTab()
+		default:
+			// Подписку могло обновить расписание, пока окно открыто.
+			if importRules != nil {
+				importRules.syncBanner()
+			}
 		}
 	}
 	// Стартовая вкладка OnSelected НЕ поднимает (Fyne зовёт его только на
@@ -2826,6 +2874,18 @@ func showSourceEditWindowAt(
 			dialog.ShowError(errors.New(refusal), win)
 			return
 		}
+		// Имя сервера одно на всех своих (NODE_LINK.md §3): занятое меняется
+		// в окне, и Save повторяется уже с новым.
+		if names := serverNamesForSave(presenter.Model(), editingNode, nodeLink, sourceIndex, &scratch); names != nil {
+			raw := strings.TrimSpace(scratch.NodeTagOrLabel())
+			if holder, taken := names.Holder(raw); taken {
+				showNameTakenDialog(win, names, raw, holder, func(name string) {
+					scratch.Tag = name
+					doSave()
+				})
+				return
+			}
+		}
 		var (
 			affected     []string
 			repointed    bool
@@ -2871,6 +2931,9 @@ func showSourceEditWindowAt(
 				if mm := presenter.Model(); mm != nil {
 					affected = wizardbusiness.RepointContainerNodeLinks(mm, containerIDAtOpen, nodeTagAtOpen, newTag)
 					repointed = true
+					if len(affected) > 0 {
+						presenter.RefreshDNSListAndSelects()
+					}
 				}
 			}
 		} else {
@@ -2891,7 +2954,8 @@ func showSourceEditWindowAt(
 			if nodeIdentityOwner && nodeTagAtOpen != "" {
 				wizardbusiness.FreezeTailscaleStateDirForNode(nil, nodeTagAtOpen, nil, &scratch.Node)
 			}
-			applySourceEditToModel(presenter, guiState, presenter.Model(), sourceIndex, &scratch, enabledEdits)
+			affected = applySourceEditToModel(presenter, guiState, presenter.Model(), sourceIndex, &scratch, enabledEdits)
+			repointed = len(affected) > 0
 			// Верхний узел переименован — ссылки идут за ним тем же путём, что
 			// у узла контейнера: узел никуда не делся, у него сменилось имя.
 			// Порядок важен: сначала запись формы (тег уже новый), потом
@@ -3024,6 +3088,27 @@ func showContainerRefsClearedDialog(parent fyne.Window, name string, groups []st
 	content := container.NewVScroll(body)
 	content.SetMinSize(fyne.NewSize(460, 120))
 	dialog.ShowCustom(locale.T("Links to the deleted source"), locale.T("OK"), content, parent)
+}
+
+// serverNamesForSave — имена, с которыми сверяется сохраняемый сервер; nil —
+// сверять нечего: не сервер или узел подписки.
+func serverNamesForSave(m *wizardmodels.WizardModel, editingNode bool, link wizardmodels.NodeLink, sourceIndex int, scratch *wizardmodels.Source) *wizardbusiness.ServerNames {
+	if m == nil || scratch.Kind != wizardmodels.SourceKindServer {
+		return nil
+	}
+	if !editingNode {
+		return wizardbusiness.NamesForServer(m, sourceIndex, -1)
+	}
+	idx := wizardbusiness.SourceIndexByLink(m, link)
+	if idx < 0 || idx >= len(m.Sources) || m.Sources[idx].Kind != corestate.SourceKindFolder {
+		return nil
+	}
+	for j := range m.Sources[idx].Nodes {
+		if m.Sources[idx].Nodes[j].Tag == link.Tag {
+			return wizardbusiness.NamesForServer(m, idx, j)
+		}
+	}
+	return nil
 }
 
 // nodeTagTakenInContainer — занят ли сырой тег другим узлом того же

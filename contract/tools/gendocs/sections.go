@@ -78,14 +78,21 @@ func valuesPhrase(values map[string]interface{}) string {
 	return " when " + strings.Join(parts, " and ")
 }
 
+// maxWhenAction — что происходит со значением выше потолка.
+func maxWhenAction(mw *registry.MaxWhen) string {
+	if mw.Keep {
+		return actionKept
+	}
+	return "replaced with " + scalar(mw.Max)
+}
+
 // maxWhenPhrase — английская запись условного потолка: что заменяется, когда
 // и с каким кодом.
 func maxWhenPhrase(mw *registry.MaxWhen, linkPrefix string) string {
 	if mw == nil {
 		return ""
 	}
-	out := "Above " + scalar(mw.Max) + ": replaced with " + scalar(mw.Max) +
-		conditionPhrase(mw.When)
+	out := "Above " + scalar(mw.Max) + ": " + maxWhenAction(mw) + conditionPhrase(mw.When)
 	if mw.Code != "" {
 		out += " → " + warnLink(mw.Code, linkPrefix)
 	}
@@ -212,7 +219,7 @@ func collectSchemeUsages(out map[string][]usage, scheme, path string, f *registr
 	}
 	if mw := f.MaxWhen; mw != nil {
 		add(mw.Code, "the value is above "+scalar(mw.Max)+conditionPhrase(mw.When),
-			"replaced with "+scalar(mw.Max))
+			maxWhenAction(mw))
 		if mw.NoteCode != "" {
 			add(mw.NoteCode, "the value is above "+scalar(mw.Max)+conditionPhrase(mw.When)+
 				", but the body came from "+codeList(mw.ExceptSources), actionKept)
@@ -555,8 +562,12 @@ func collectDegradation(out map[string][]string, scheme, path string, f *registr
 			conditionPhrase(dw.When))
 	}
 	if mw := f.MaxWhen; mw != nil {
-		put("replaced", "`"+path+"` — a value above "+scalar(mw.Max)+
-			" is replaced with "+scalar(mw.Max)+conditionPhrase(mw.When))
+		if mw.Keep {
+			put(actionKept, "`"+path+"` — a value above "+scalar(mw.Max)+conditionPhrase(mw.When))
+		} else {
+			put("replaced", "`"+path+"` — a value above "+scalar(mw.Max)+
+				" is replaced with "+scalar(mw.Max)+conditionPhrase(mw.When))
+		}
 		if mw.NoteCode != "" {
 			put(actionKept, "`"+path+"` — a value above "+scalar(mw.Max)+
 				" coming from "+codeList(mw.ExceptSources)+" is kept, with a note")

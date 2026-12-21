@@ -12,7 +12,7 @@
         "id": "Example.COM",
         "ip": "quic",
         "jc": 3,
-        "mtu": 1280,
+        "mtu": 1360,
         "peers": [
           {
             "address": "masq.example.com",

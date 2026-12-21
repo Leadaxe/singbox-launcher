@@ -7,6 +7,8 @@
 package tabs
 
 import (
+	"strings"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
@@ -148,7 +150,11 @@ func previewRowToolTip(r previewRow) string {
 		// что сказать — заголовки его деградаций. Подстрока показывает
 		// первый из них и «+N», тултип раскрывает все: иначе про второй и
 		// третий код узнать было бы негде, кроме окна узла.
-		return nodewarn.ToolTip(r.Warnings)
+		tip := nodewarn.ToolTip(r.Warnings)
+		if r.DisabledByRule {
+			tip = strings.TrimSpace(locale.T("Disabled by import rule") + "\n" + tip)
+		}
+		return tip
 	}
 	tip := previewRowReason(r)
 	if r.OriginRaw != "" {

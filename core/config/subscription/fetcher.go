@@ -158,6 +158,8 @@ const MaxSubscriptionResponseSize = 10 * 1024 * 1024 // 10 MB
 //   - HTTPStatus — код ответа сервера (200 на success);
 //   - RawBodyBytes — len(RawBody), pre-decoded размер для UI.
 type FetchResult struct {
+	// Headers — заголовки ответа для показа (summarizeResponseHeaders).
+	Headers      []string
 	Body         []byte
 	RawBody      []byte
 	Meta         state.SubMeta
@@ -229,7 +231,7 @@ func (e *FetchAnnounceError) Error() string {
 	case a.HWIDMaxDevicesReached || a.HWIDLimit:
 		b.WriteString("subscription provider reports HWID/device limit reached")
 	case a.HWIDNotSupported:
-		b.WriteString("subscription provider says HWID identification is missing — check 'Send device identification' in Settings")
+		b.WriteString(HWIDNotSupportedNotice)
 	default:
 		b.WriteString("subscription provider returned empty body with announce header")
 	}
@@ -282,9 +284,14 @@ func FetchSubscriptionWithMetaFor(url string, id SourceIdentity) (*FetchResult, 
 		debuglog.RunAndLog("FetchSubscriptionWithMeta: close body", resp.Body.Close)
 	}()
 
-	result := &FetchResult{HTTPStatus: resp.StatusCode}
+	sentHWID := req.Header.Get("X-Hwid")
+	result := &FetchResult{
+		HTTPStatus: resp.StatusCode,
+		Headers:    summarizeResponseHeaders(resp.Header, sentHWID),
+	}
 
 	if resp.StatusCode != http.StatusOK {
+		logHWIDNotSupported(resp, result.Headers, sentHWID != "", 0)
 		httpErr := &FetchHTTPError{
 			StatusCode: resp.StatusCode,
 			Hint:       explainHTTPStatus(resp.StatusCode),
@@ -304,6 +311,7 @@ func FetchSubscriptionWithMetaFor(url string, id SourceIdentity) (*FetchResult, 
 	if err != nil {
 		return result, fmt.Errorf("read body: %w", err)
 	}
+	logHWIDNotSupported(resp, result.Headers, sentHWID != "", len(rawBody))
 	if len(rawBody) == 0 {
 		// Provider gate: HTTP 200 + 0 байт + announce headers → не «пустая
 		// подписка», а явное сообщение от провайдера (HWID-лимит, expired,

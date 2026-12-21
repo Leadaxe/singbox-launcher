@@ -19,7 +19,7 @@ func TestResolveDNS_FakeIPPreset(t *testing.T) {
 		"vars": [
 			{"name": "dns_server", "type": "dns_server", "default": "fakeip"},
 			{"name": "inet4_range", "type": "text", "default": "198.18.0.0/15"},
-			{"name": "inet6_range", "type": "text", "default": "fc00::/18"}
+			{"name": "inet6_range", "type": "text", "default": "2001:2::/48"}
 		],
 		"dns_servers": [
 			{"tag": "fakeip", "type": "fakeip", "inet4_range": "@inet4_range", "inet6_range": "@inet6_range"}
@@ -30,8 +30,8 @@ func TestResolveDNS_FakeIPPreset(t *testing.T) {
 		]
 	}]`
 	presetsJSON = strings.Replace(presetsJSON,
-		`{"name": "inet6_range", "type": "text", "default": "fc00::/18"}`,
-		`{"name": "inet6_range", "type": "text", "default": "fc00::/18"},`+"\n\t\t\t"+`{"name": "force", "type": "bool", "default": "true"}`, 1)
+		`{"name": "inet6_range", "type": "text", "default": "2001:2::/48"}`,
+		`{"name": "inet6_range", "type": "text", "default": "2001:2::/48"},`+"\n\t\t\t"+`{"name": "force", "type": "bool", "default": "true"}`, 1)
 	td := makeTestTD(t, presetsJSON)
 	st := &state.State{
 		Rules: []state.Rule{
@@ -60,8 +60,8 @@ func TestResolveDNS_FakeIPPreset(t *testing.T) {
 	if got := fakeip.Body["inet4_range"]; got != "198.18.0.0/15" {
 		t.Errorf("inet4_range = %v, want 198.18.0.0/15", got)
 	}
-	if got := fakeip.Body["inet6_range"]; got != "fc00::/18" {
-		t.Errorf("inet6_range = %v, want fc00::/18", got)
+	if got := fakeip.Body["inet6_range"]; got != "2001:2::/48" {
+		t.Errorf("inet6_range = %v, want 2001:2::/48", got)
 	}
 
 	// Two preset DNS rules in order (SPEC 085.1): HTTPS/SVCB predefined block

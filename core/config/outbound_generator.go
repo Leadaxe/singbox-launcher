@@ -645,8 +645,9 @@ func GenerateSelectorWithFilteredAddOutbounds(
 
 // sanitizeBalancerOptions enforces the sing-box-lx urltest load-balancing
 // sentinel contract before emit (SPEC 088 / core SPEC 019). The core treats a
-// balancer.sticky_hash of length 0 as "omitted" → default stickiness
-// (["process","domain"]), NOT as "off". Stickiness is disabled only by the
+// balancer.sticky_hash of length 0 as "omitted" → the core's default stickiness
+// (["process","domain"] before 1.14.10-lx.58 and 1.15.0-lx.1-rc.7, by site
+// since), NOT as "off". Stickiness is disabled only by the
 // explicit sentinel ["none"]. So a bare empty sticky_hash ([]) in the options
 // is meaningless and misleading: drop it, letting the core apply its default.
 // A malformed balancer (not a map) is left untouched — sing-box check will

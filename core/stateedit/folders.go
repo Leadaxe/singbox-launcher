@@ -74,8 +74,8 @@ type DeleteFolderResult struct {
 	LinksRemoved []string `json:"links_removed"`
 	// DirectionsUpdated — Направления, из `include` которых ушёл тег свёртки.
 	DirectionsUpdated []string `json:"directions_updated"`
-	// Dangling — ссылки на тег свёртки по имени, оставленные как есть (как у
-	// DeleteServer корневого узла).
+	// Dangling — ссылки по имени на серверы папки и на тег её свёртки,
+	// оставленные как есть (как у DeleteServer).
 	Dangling []string `json:"dangling"`
 	// TailscaleStateDirs — каталоги состояния tailnet-узлов папки; сносит их
 	// вызывающий и только у локального состояния (см. DeleteServerResult).
@@ -115,6 +115,7 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 			res.TailscaleStateDirs = append(res.TailscaleStateDirs, config.TailscaleStateDirNameFor(n.StateDirID, folder.TagPolicy.FinalTag(n.Tag)))
 		}
 	}
+	res.Dangling = append(res.Dangling, folderTargetRefs(st, folder.TagPolicy, folder.Nodes...)...)
 	if folder.Replace != nil {
 		if tag := strings.TrimSpace(folder.Replace.Tag); tag != "" {
 			for _, name := range []string{tag, tag + "-auto"} {

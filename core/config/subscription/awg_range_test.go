@@ -150,7 +150,7 @@ PersistentKeepalive = 25
 			t.Errorf("empty %s line must not produce a key", k)
 		}
 	}
-	// .conf без MTU: ключа у тела на выходе ПАРСЕРА нет — дефолт 1280
+	// .conf без MTU: ключа у тела на выходе ПАРСЕРА нет — дефолт 1360
 	// AWG-узлу дописывает реестр (default_when), а не парсер.
 	if raw, ok := node.Outbound["mtu"]; ok {
 		t.Errorf("mtu = %v, want no key (дефолт AWG ставит реестр)", raw)

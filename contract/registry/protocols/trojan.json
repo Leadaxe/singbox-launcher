@@ -281,6 +281,19 @@
           "space": "url"
         }
       ],
+      "overlays": [
+        {
+          "name": "extra",
+          "source": "query.extra",
+          "decode": [
+            "percent"
+          ],
+          "flatten": [
+            "xmux"
+          ],
+          "impl": "Контракт 1.1.228: слой тот же, что у vless (норма там). Прежде у trojan он не был объявлен, и все поля extra терялись."
+        }
+      ],
       "userinfo": {
         "into": [
           "password"

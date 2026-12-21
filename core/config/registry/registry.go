@@ -163,12 +163,10 @@ type Field struct {
 	// MaxWhen — УСЛОВНЫЙ потолок значения: обычные `min`/`max` действуют на
 	// поле всегда, а этот — только когда выполнено `when`.
 	//
-	// Нужен ровно там, где потолок диктует не поле, а РОД узла: у AmneziaWG
-	// накладные расходы на пакет (junk/padding) делают mtu выше 1280
-	// нерабочим — рукопожатие проходит, а данные молча не идут («sendmsg:
-	// message too long», память awg-mtu-too-high). У plain WireGuard того же
-	// поля потолка нет. Выразить это обычным `max` нельзя: он снял бы mtu у
-	// каждого обычного WG-узла.
+	// Нужен ровно там, где порог диктует не поле, а РОД узла: у AmneziaWG
+	// накладные расходы на пакет (junk/padding) при большом mtu дают «sendmsg:
+	// message too long» — рукопожатие проходит, а данные не идут. У plain
+	// WireGuard того же поля порога нет, и обычный `max` тут не годится.
 	MaxWhen *MaxWhen `json:"max_when"`
 	// MinWhen — УСЛОВНЫЙ минимум значения, зеркало MaxWhen без исключения по
 	// входу: у AWG 3.x паддинг s1..s4 обязан быть не ниже 12 ТОЛЬКО когда
@@ -421,7 +419,7 @@ type Advisory struct {
 // `absent: true` — подставить, когда поля нет вовсе (единственная форма,
 // которая сегодня нужна). `value` — что подставить; `code` — код, которым об
 // этом сообщить, если сообщать стоит; `when` — условие, при котором правило
-// вообще применяется (у wireguard.mtu дефолт 1280 — только для AmneziaWG,
+// вообще применяется (у wireguard.mtu дефолт 1360 — только для AmneziaWG,
 // plain WG обходится дефолтом ядра и поля не получает вовсе).
 type DefaultWhen struct {
 	Absent      bool        `json:"absent"`
@@ -444,6 +442,9 @@ type MaxWhen struct {
 	Max  float64    `json:"max"`
 	Code string     `json:"code"`
 	When *Condition `json:"when"`
+	// Keep — значение выше потолка остаётся на любом входе, узел получает
+	// только Code (контракт 1.1.227).
+	Keep bool `json:"keep"`
 	// ExceptSources — имена входов из `sources` схемы (uri|singbox|xray|
 	// wgconf|amnezia).
 	ExceptSources []string `json:"except_sources"`
@@ -2139,6 +2140,23 @@ func (r *Registry) RuleCoreRejects(scheme, code, path string) bool {
 	fieldPath := strings.NewReplacer("[", ".", "]", "").Replace(path)
 	for _, f := range fieldsAtBodyPath(b.Fields, strings.Split(fieldPath, ".")) {
 		if f.ruleCoreRejects(code) {
+			return true
+		}
+	}
+	return false
+}
+
+// RuleKeepsValue — код code на пути path тела схемы scheme дало правило
+// `max_when` с `keep: true` (контракт 1.1.227): оно только сообщает, менять
+// ему нечего и на авторском теле «не применено» о нём не говорят.
+func (r *Registry) RuleKeepsValue(scheme, code, path string) bool {
+	b, ok := r.bodies[scheme]
+	if !ok || code == "" || path == "" {
+		return false
+	}
+	fieldPath := strings.NewReplacer("[", ".", "]", "").Replace(path)
+	for _, f := range fieldsAtBodyPath(b.Fields, strings.Split(fieldPath, ".")) {
+		if mw := f.MaxWhen; mw != nil && mw.Keep && mw.Code == code {
 			return true
 		}
 	}

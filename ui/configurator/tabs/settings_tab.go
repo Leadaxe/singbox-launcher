@@ -14,6 +14,8 @@ import (
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	"singbox-launcher/core/build"
+	corestate "singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
@@ -714,7 +716,35 @@ func settingsVarRowStore(presenter *wizardpresentation.WizardPresenter, model *w
 }
 
 func buildSettingsVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmodels.WizardModel, td *wizardtemplate.TemplateData, vd wizardtemplate.TemplateVar, title, toolTip string, rowEnabled bool, gs *wizardpresentation.GUIState) fyne.CanvasObject {
-	return buildVarRow(presenter, model, td, vd, title, toolTip, rowEnabled, gs, settingsVarRowStore(presenter, model, td, gs))
+	store := settingsVarRowStore(presenter, model, td, gs)
+	if vd.Name == build.TunStackVar && build.TunStackIsGo(model.Target.Normalized()) {
+		vd, toolTip, store = tunStackGoRow(vd, store)
+	}
+	return buildVarRow(presenter, model, td, vd, title, toolTip, rowEnabled, gs, store)
+}
+
+// tunStackGoRow — строка «TUN stack» для цели с ядром 1.15+ (SPEC 215): выбор
+// из go и system, без выбора — go. Хранится имя, которое понимают обе линии
+// ядра, `go` — только подпись; прежний `mixed` показывается тем же go.
+func tunStackGoRow(vd wizardtemplate.TemplateVar, store varRowStore) (wizardtemplate.TemplateVar, string, varRowStore) {
+	vd.Options = []string{build.TunStackOwn, build.TunStackSystem}
+	vd.OptionTitles = []string{build.TunStackGo, build.TunStackSystem}
+
+	values := make(map[string]string, len(store.values)+1)
+	for k, v := range store.values {
+		values[k] = v
+	}
+	values[build.TunStackVar] = build.TunStackStored(store.values[build.TunStackVar])
+	store.values = values
+	stored := store.stored
+	store.stored = func(name string) (string, bool) {
+		v, ok := stored(name)
+		if ok && name == build.TunStackVar {
+			v = build.TunStackStored(v)
+		}
+		return v, ok
+	}
+	return vd, locale.T("go (default) is the core's own TCP/IP stack; system uses the stack of the operating system."), store
 }
 
 // buildVarRow — строка переменной над хранилищем store (см. varRowStore).
@@ -906,8 +936,12 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 			// Цели — как у правила, с корневыми узлами в ветке Servers
 			// (SPEC 205): переменные выходов шаблонных DNS-серверов и
 			// пресетов маршрута.
-			picks = wizardbusiness.EnsureDefaultAvailableOutbounds(
-				wizardbusiness.GetRuleTargetOptions(model))
+			opts := wizardbusiness.GetRuleTargetOptions(model)
+			if name == corestate.VarSrsDownloadDetour {
+				// Загрузка наборов — не цель правила: серверов папок нет.
+				opts = wizardbusiness.GetRootTargetOptions(model)
+			}
+			picks = wizardbusiness.EnsureDefaultAvailableOutbounds(opts)
 		} else {
 			picks = wizardbusiness.DNSEnabledTagOptions(model)
 		}

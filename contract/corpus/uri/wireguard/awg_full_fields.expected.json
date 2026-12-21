@@ -15,7 +15,7 @@
         "jc": 10,
         "jmax": 100,
         "jmin": 50,
-        "mtu": 1280,
+        "mtu": 1408,
         "peers": [
           {
             "address": "wg.example-1.com",
@@ -40,7 +40,7 @@
       "scheme": "wireguard",
       "warnings": [
         {
-          "code": "awg_mtu_clamped",
+          "code": "awg_mtu_high",
           "path": "mtu",
           "value": "1408"
         }

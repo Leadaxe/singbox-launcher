@@ -93,7 +93,7 @@ func NodeLinkFinalIndex(sources []Source, skip func(NodeLink) bool) map[string][
 			if n.IsUnsupported() {
 				continue
 			}
-			final, ok := NodeLinkFinalTag(src.TagPolicy, n.Tag)
+			final, ok := NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(n))
 			if n.Kind == SourceKindChain {
 				// Тег цепочки тег-политику не проходит: в конфиге она зовётся
 				// своим тегом (core/config/canonical_emit.go, проход 2).

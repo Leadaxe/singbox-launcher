@@ -57,6 +57,23 @@ type RuleOrderSpec struct {
 	Sortable bool
 	// DefaultEnabled — состояние при seed'е отсутствующего правила.
 	DefaultEnabled bool
+	// Movable — несортируемый пресет объявил переменную MoveEnabledVar: с ней
+	// его номер ставит пользователь. Неотчуждаемым он остаётся (seed).
+	Movable bool
+}
+
+// MoveEnabledVar — переменная пресета «Allow moving this rule»: "true" снимает
+// закрепление номера с несортируемого пресета. Нет записи — закреплён.
+const MoveEnabledVar = "move_enabled"
+
+// MoveEnabled — пользователь разрешил двигать правило.
+func MoveEnabled(vars map[string]string) bool {
+	return vars[MoveEnabledVar] == "true"
+}
+
+// pinned — номер правила r держит шаблон, а не пользователь.
+func (s RuleOrderSpec) pinned(r Rule) bool {
+	return !s.Sortable && !(s.Movable && MoveEnabled(r.Vars))
 }
 
 // MarkRuleOrder проставляет Num правилам, у которых его ещё нет.
@@ -219,8 +236,11 @@ func DedupePresetRules(rules []Rule) []Rule {
 // тот же номер пользователь ставит перетаскиванием (правила встают свободно
 // между якорями), и отличить одно от другого по состоянию нечем.
 //
-// Меняется только номер несортируемого пресета: номера и взаимный порядок
-// остальных правил остаются. Возвращает true, если что-то поправлено.
+// Пресет, которому пользователь разрешил двигаться (MoveEnabledVar), держит
+// свой номер. Разрешение снято — он возвращается на номер шаблона, а правила,
+// вставшие на это место, уходят ниже: сплошной занятый блок сдвигается на +1
+// до первой дырки. Взаимный порядок остальных правил не меняется. Возвращает
+// true, если что-то поправлено.
 func PinRequiredRuleNums(rules []Rule, specs map[string]RuleOrderSpec) bool {
 	changed := false
 	for i := range rules {
@@ -228,14 +248,49 @@ func PinRequiredRuleNums(rules []Rule, specs map[string]RuleOrderSpec) bool {
 			continue
 		}
 		spec, ok := specs[rules[i].Ref]
-		if !ok || spec.Sortable {
+		if !ok || !spec.pinned(rules[i]) {
 			continue
 		}
-		if rules[i].Num != nil && *rules[i].Num == spec.Num {
+		if rules[i].Num == nil || *rules[i].Num != spec.Num {
+			n := spec.Num
+			rules[i].Num = &n
+			changed = true
+		}
+		if yieldNum(rules, i, specs) {
+			changed = true
+		}
+	}
+	return changed
+}
+
+// yieldNum освобождает номер закреплённого правила head: сплошной блок
+// остальных правил от этого номера уходит на +1.
+func yieldNum(rules []Rule, head int, specs map[string]RuleOrderSpec) bool {
+	var others []int
+	for i := range rules {
+		if i == head || rules[i].Num == nil {
 			continue
 		}
-		n := spec.Num
-		rules[i].Num = &n
+		if spec, ok := specs[rules[i].Ref]; ok && rules[i].Kind == RuleKindPreset && spec.pinned(rules[i]) {
+			continue
+		}
+		others = append(others, i)
+	}
+	sort.SliceStable(others, func(a, b int) bool {
+		return *rules[others[a]].Num < *rules[others[b]].Num
+	})
+	last, changed := *rules[head].Num, false
+	for _, i := range others {
+		n := *rules[i].Num
+		if n < *rules[head].Num {
+			continue
+		}
+		if n > last {
+			break
+		}
+		last++
+		next := last
+		rules[i].Num = &next
 		changed = true
 	}
 	return changed

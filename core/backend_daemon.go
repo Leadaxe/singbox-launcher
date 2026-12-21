@@ -406,8 +406,12 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 
 	// Ядро службы — своя копия и может быть старше ядра лаунчера, под
 	// которое собран config.json: ключи новее него снимаются по реестру.
+	// Паспорт не ответил — версия неизвестна: снимаются только ключи
+	// мгновенного отказа, остальное уходит как собрано.
 	if infoErr == nil {
 		config = coreconfig.GateConfigJSONForCore(config, passport.Version)
+	} else {
+		config, _ = coreconfig.StripFastFailForCore(config, "")
 	}
 
 	debuglog.InfoLog("daemon.%s: applying config.json (%d bytes) to %s", caller, len(config), b.admin.AddrString())
@@ -418,7 +422,10 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 			return true
 		}
 		debuglog.ErrorLog("daemon.%s: apply failed: %v", caller, err)
-		ac.ShowStartupError(fmt.Errorf("daemon apply: %w", err))
+		// SPEC 219: Windows не дала туннелю IPv6 — своё окно с выходом.
+		if !ac.showIPv6UnavailableIfMatches(err.Error()) {
+			ac.ShowStartupError(fmt.Errorf("daemon apply: %w", err))
+		}
 		// Статус мог смениться (откат/фатал) — supervisor подтянет.
 		b.refreshUI()
 		return false
@@ -740,7 +747,7 @@ func (b *DaemonBackend) consumeLogStream(stream grpc.ServerStreamingClient[daemo
 			b.logLines = b.logLines[:0]
 		}
 		for _, message := range batch.GetMessages() {
-			b.logLines = append(b.logLines, message.GetMessage())
+			b.logLines = append(b.logLines, services.DaemonLogText(message))
 		}
 		if overflow := len(b.logLines) - daemonLogMaxLines; overflow > 0 {
 			b.logLines = append(b.logLines[:0], b.logLines[overflow:]...)

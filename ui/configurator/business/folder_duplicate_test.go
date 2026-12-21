@@ -10,7 +10,7 @@ import (
 
 // Копия папки (паритет L×Box 806): копия под оригиналом и выключена, ссылки
 // внутрь папки ведут в копию, внешние — в оригинал, свёртка не копируется,
-// оригинал не меняется. Проверка — через сборку конфига.
+// оригинал не меняется. Серверы копии получают свободные имена. Проверка — через сборку конфига.
 func TestDuplicateFolder(t *testing.T) {
 	m := &wizardmodels.WizardModel{Sources: []corestate.Source{
 		{ID: "01DEP", Label: "dep", Node: renameNode(t, "dep", renameDependentURI,
@@ -52,8 +52,8 @@ func TestDuplicateFolder(t *testing.T) {
 	m.Sources[pos].Enabled = true
 	m.Sources[pos].TagPolicy.Prefix = "C:"
 	nodes := buildNodesByTag(t, m)
-	if got := nodes["C:b"]; got == nil || got["detour"] != "C:a" {
-		t.Errorf("C:b → detour %v, ждали C:a", got)
+	if got := nodes["C:b-2"]; got == nil || got["detour"] != "C:a-2" {
+		t.Errorf("C:b-2 → detour %v, ждали C:a-2", got)
 	}
 	if got := nodes["W:b"]; got == nil || got["detour"] != "W:a" {
 		t.Errorf("W:b → detour %v, ждали W:a", got)

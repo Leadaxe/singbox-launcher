@@ -55,6 +55,9 @@ const (
 	// We don't surface this kind directly in the UI; it feeds the rule label
 	// on the corresponding TCP/UDP event.
 	EventRouterMatch EventKind = "RouterMatch"
+	// EventRejected — соединение или DNS-запрос завершило правило reject. В
+	// отличие от прочих видов это запись со счётчиком, см. rejected.go.
+	EventRejected EventKind = "Rejected"
 )
 
 // Confidence reflects how sure we are that an event belongs to the target
@@ -124,6 +127,8 @@ type TrafficEvent struct {
 	Issues        []ConnectionIssue
 	RawLogLine    string // for diagnostics; not displayed by default
 	Backfilled    bool   // true if copied from pre-session rolling buffer
+	// Rejected заполнен только у EventRejected.
+	Rejected *RejectedInfo `json:",omitempty"`
 }
 
 // HasIssue returns true if the event carries an issue of the given kind.

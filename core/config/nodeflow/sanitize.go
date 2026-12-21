@@ -930,7 +930,9 @@ func isAbsentValue(f *registry.Field, v interface{}) bool {
 // примет в принципе (mtu 9000 при max 1500), снимает on_invalid, и клампить
 // там нечего.
 //
-// Два исхода, и разделяет их не техника, а владение телом:
+// При `keep: true` значение остаётся на любом входе, узел получает code (mtu
+// AmneziaWG, решение владельца 19.12.2026). Иначе два исхода, и разделяет их
+// не техника, а владение телом:
 //
 //   - вход из `except_sources` (sing-box JSON) — тело написано в форме ядра
 //     самим человеком или подпиской; значение остаётся как есть, узел
@@ -951,6 +953,11 @@ func (s *sanitizer) applyMaxWhen(path string, f *registry.Field, v interface{}) 
 		return v
 	}
 	params := map[string]string{"path": path, "value": displayValue(v)}
+	if mw.Keep {
+		// Предупредить и не менять: написанное в узле уходит в ядро.
+		s.warn(mw.Code, path, v, f.Secret, params)
+		return v
+	}
 	if s.sourceExcepted(mw.ExceptSources) {
 		// Значение остаётся; человеку сообщают, чем это грозит.
 		s.warn(mw.NoteCode, path, v, f.Secret, params)

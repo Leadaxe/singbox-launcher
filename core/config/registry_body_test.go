@@ -308,6 +308,7 @@ type bodyMaxWhen struct {
 	Max           *float64       `json:"max"`
 	Code          string         `json:"code"`
 	When          *bodyCondition `json:"when"`
+	Keep          bool           `json:"keep"`
 	ExceptSources []string       `json:"except_sources"`
 	NoteCode      string         `json:"note_code"`
 }
@@ -1544,6 +1545,9 @@ func checkField(t *testing.T, where, path string, f *bodyField, codes map[string
 		// Исключение по входу и код-уведомление ходят парой: без кода
 		// сохранение завышенного значения стало бы молчаливым, а код без
 		// исключения некому поставить.
+		if mw.Keep && len(mw.ExceptSources) > 0 {
+			t.Errorf("%s: max_when.keep вместе с except_sources — исключать нечего", full)
+		}
 		if len(mw.ExceptSources) > 0 && mw.NoteCode == "" {
 			t.Errorf("%s: max_when.except_sources без note_code — исключение было бы молчаливым", full)
 		}

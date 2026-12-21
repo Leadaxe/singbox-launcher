@@ -18,6 +18,7 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/state"
 )
 
@@ -44,6 +45,11 @@ func richState() *state.State {
 			PendingDisabled: []string{"node-a", "node-b"},
 			Skip:            []map[string]string{{"field": "tag", "contains": "trial"}},
 			Replace:         &state.FolderReplace{Mode: state.FolderReplaceManual, Tag: "1:select"},
+			ImportRules: []importrules.Rule{{
+				Conditions: []importrules.Condition{{Path: "server_port", Op: importrules.OpEquals, Pattern: "52006"}},
+				Match:      importrules.MatchAll, Action: importrules.ActionReplace, ReplaceMode: importrules.ModeSet,
+				TargetPath: "tls.server_name", Replacement: "host.example", Enabled: true,
+			}},
 		},
 		{
 			ID: "01SRV0000000000000000000",
@@ -589,6 +595,9 @@ func assertStateEquivalent10(t *testing.T, want, got *state.State) {
 			}
 			if len(w.Skip) != len(g.Skip) {
 				t.Errorf("sources[%d]: skip[] %d → %d", i, len(w.Skip), len(g.Skip))
+			}
+			if !reflect.DeepEqual(w.ImportRules, g.ImportRules) {
+				t.Errorf("sources[%d]: правила импорта %+v → %+v", i, w.ImportRules, g.ImportRules)
 			}
 			if w.RelaysInDirections != g.RelaysInDirections {
 				t.Errorf("sources[%d]: relays_in_directions %v → %v (список целей Направлений)",

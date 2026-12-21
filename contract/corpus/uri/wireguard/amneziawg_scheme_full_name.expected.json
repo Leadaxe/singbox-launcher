@@ -13,7 +13,7 @@
         "jc": 5,
         "jmax": 50,
         "jmin": 10,
-        "mtu": 1280,
+        "mtu": 1320,
         "peers": [
           {
             "address": "host.example.com",
@@ -41,11 +41,6 @@
           "code": "wgconf_dns_ignored",
           "path": "dns",
           "value": "1.1.1.1, 1.0.0.1"
-        },
-        {
-          "code": "awg_mtu_clamped",
-          "path": "mtu",
-          "value": "1320"
         }
       ]
     }

@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "a.example",
+        "server_port": 443,
+        "transport": {
+          "headers": {
+            "Accept-Language": "en-US",
+            "X-Edge-Key": "k1"
+          },
+          "host": "cdn.example",
+          "mode": "packet-up",
+          "path": "/p",
+          "type": "xhttp"
+        },
+        "type": "vless",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "hdr extra",
+      "scheme": "vless"
+    }
+  ],
+  "v": 1
+}

@@ -224,6 +224,8 @@ type connSnapshotSource interface {
 	// зависеть от traffic в этом интерфейсе — поэтому возвращаем any и
 	// приводим на UI-стороне. (traffic импортируется в backend_daemon.)
 	connSnapshotFuncAny() any
+	// rejectedFuncAny — набор отказов правил reject (traffic.RejectedFunc).
+	rejectedFuncAny() any
 }
 
 // DaemonConnSnapshotFunc возвращает gRPC-источник соединений активного
@@ -235,6 +237,16 @@ func (ac *AppController) DaemonConnSnapshotFunc() any {
 		return nil
 	}
 	return src.connSnapshotFuncAny()
+}
+
+// DaemonRejectedFunc возвращает источник отказов правил reject активного
+// бэкенда как any (traffic.RejectedFunc); nil — источника нет (classic).
+func (ac *AppController) DaemonRejectedFunc() any {
+	src, ok := ac.Backend().(connSnapshotSource)
+	if !ok {
+		return nil
+	}
+	return src.rejectedFuncAny()
 }
 
 // dnsQuerySource — бэкенд отдаёт DNS-плоскость структурным стримом (SPEC 018

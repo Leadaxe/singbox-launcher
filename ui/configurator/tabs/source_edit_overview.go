@@ -142,7 +142,7 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceIndex
 			body.Add(kvRow(locale.T("Error count"), fmt.Sprintf("%d", c)))
 		}
 		if msg := meta.lastErrorMsg(); msg != "" {
-			body.Add(kvRow(locale.T("Last error"), msg))
+			body.Add(kvRow(locale.T("Last error"), locale.T(msg)))
 		}
 
 		// === Headers ===

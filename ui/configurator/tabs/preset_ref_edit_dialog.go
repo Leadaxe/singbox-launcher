@@ -202,7 +202,8 @@ func showEditPresetRefDialog(
 	varLevels, _ := wizardbusiness.PresetVarLevels(tplPreset)
 	for i := range tplPreset.Vars {
 		v := &tplPreset.Vars[i]
-		if v.IsInternal() {
+		// Ядро цели быстрого отказа не умеет — выключатель ничего бы не менял.
+		if v.IsInternal() || (v.Name == build.FastFailVar && !build.FastFailAvailable(model.Target)) {
 			continue
 		}
 		title := v.Title
@@ -499,6 +500,7 @@ func showEditPresetRefDialog(
 		if srsOptionsForm != nil {
 			pr.SrsOptions = srsOptionsForm.Value()
 		}
+		wizardmodels.PinRequiredRules(model)
 		presenter.MarkAsChanged()
 		editWindow.Close()
 		refreshRulesTabFromPresenter(presenter, showAddRuleDialog)

@@ -72,6 +72,7 @@ func Load(path string) (*State, error) {
 	if s.Migration != nil && s.Migration.BackupPath == "" {
 		s.Migration.BackupPath = legacyBackupPath(path)
 	}
+	dropRemoteTargetOnLocalProfile(s, path)
 	// SPEC 131 W2c: разовый пересчёт кодов на узлах, сохранённых до
 	// конвейера (node_warnings_migration.go). Персистится ТОЛЬКО когда
 	// санитайзер переписал хотя бы одно тело: коды производные и считаются
@@ -297,4 +298,27 @@ func writeLegacyBackupOnce(path string, data []byte, suffix string) (string, err
 		return "", err
 	}
 	return bak, nil
+}
+
+// dropRemoteTargetOnLocalProfile снимает пометку «для удалённой машины» с
+// файла локального профиля (issue #178).
+//
+// Чей это профиль, решает каталог, а не meta: файлы прямо в
+// bin/wizard_states/ — профиль этой машины, профили машин живут в
+// bin/wizard_states/remote/<id>/. Пометка target=remote в локальном файле
+// (скопирован из профиля машины или остался от 1.4.x) уводила Save
+// Конфигуратора в remote/ и собирала bin/config.json как для чужой машины —
+// без Clash API. Снимается только в памяти: следующий Save запишет файл уже
+// без неё.
+func dropRemoteTargetOnLocalProfile(s *State, path string) {
+	if s == nil || s.Target != constants.ConfigTargetRemote {
+		return
+	}
+	if filepath.Base(filepath.Dir(path)) != constants.WizardStatesDirName {
+		return
+	}
+	debuglog.WarnLog("state: %s is the local profile but meta.target=%q — ignored, built for this machine", path, s.Target)
+	s.Target = ""
+	s.TargetPlatform = ""
+	s.TargetArch = ""
 }

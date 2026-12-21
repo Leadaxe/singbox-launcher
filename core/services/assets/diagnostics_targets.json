@@ -5,6 +5,7 @@
     {"label": "Cloudflare trace (hostname)", "url": "https://cloudflare.com/cdn-cgi/trace"},
     {"label": "IP & location", "url": "https://api.ip2location.io/"},
     {"label": "IP info", "url": "https://ipinfo.io/json"},
+    {"label": "IP & provider (ip.wtf)", "url": "https://ip.wtf/", "headers": {"Accept": "application/json"}},
     {"label": "Yandex IP (RU)", "url": "https://ipv4-internet.yandex.net/api/v0/ip", "headers": {"Origin": "https://yandex.ru"}}
   ],
   "stun_servers": [

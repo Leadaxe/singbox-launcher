@@ -1,0 +1,3 @@
+# Host внутри headers, отдельного host нет: значение едет в transport.host, в карте ключа нет.
+# Xray до v24.9.30 делал так же, новее отвергает такой конфиг; ядро Host из карты не берёт.
+[{"remarks":"hdr host","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"a.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none"}]}]},"streamSettings":{"network":"xhttp","security":"none","xhttpSettings":{"mode":"packet-up","path":"/p","extra":{"headers":{"host":"cdn.example","X-Edge-Key":"k1"}}}}}]}]

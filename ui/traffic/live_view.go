@@ -10,7 +10,9 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 )
@@ -21,13 +23,25 @@ import (
 // profiler streams everything to us.
 type liveView struct {
 	Content fyne.CanvasObject
+	deps    WindowDeps
 
-	mu      sync.Mutex
-	events  []tprof.TrafficEvent
+	mu     sync.Mutex
+	events []tprof.TrafficEvent
+	// rejected — отказы правил на экране, отдельно от events: это записи,
+	// которые обновляются на месте, а не события. cleared — счётчики строк,
+	// убранных кнопкой Clear: строка вернётся с новым отказом.
+	rejected   []tprof.TrafficEvent
+	rejVersion uint64
+	rejSupport tprof.RejectedSupport
+	cleared    map[string]int64
+	rejCheck   *ttwidget.Check
+	// shown — events и rejected по времени через фильтр; nil — пересобрать.
+	shown   []tprof.TrafficEvent
 	filter  liveFilter
 	list    *widget.List
 	statusL *widget.Label
 	unsub   func()
+	stopCh  chan struct{}
 
 	// Списки маршрутных фильтров и отпечаток их последнего набора:
 	// перезаполнять на каждом тике значило бы схлопывать раскрытый список
@@ -53,6 +67,7 @@ type liveFilter struct {
 	ShowTCP      bool
 	ShowTCPClose bool
 	ShowUDP      bool
+	ShowRejected bool
 	Search       string
 	Process      string // empty = all processes
 	// Три списка из вкладки By client: перечислимое отбирается точным
@@ -60,6 +75,8 @@ type liveFilter struct {
 	Client   string
 	Outbound string
 	Rule     string
+	// RejRule — только отказы одного правила: переход с вкладки By rule.
+	RejRule rejectedRule
 }
 
 func defaultLiveFilter() liveFilter {
@@ -69,6 +86,7 @@ func defaultLiveFilter() liveFilter {
 		ShowTCP:      true,
 		ShowTCPClose: true,
 		ShowUDP:      true,
+		ShowRejected: true,
 	}
 }
 
@@ -78,12 +96,12 @@ func defaultLiveFilter() liveFilter {
 const liveViewRingSize = 5000
 
 func buildLiveView(deps WindowDeps) *liveView {
-	v := &liveView{filter: defaultLiveFilter()}
+	v := &liveView{deps: deps, filter: defaultLiveFilter(), stopCh: make(chan struct{})}
 
 	v.statusL = widget.NewLabel("")
 	updateStatus := func() {
 		v.mu.Lock()
-		n := len(v.events)
+		n := len(v.events) + len(v.rejected)
 		v.mu.Unlock()
 		v.statusL.SetText("Events in buffer: " + itoa(n) + "  (newest first)")
 		v.syncOptions()
@@ -97,7 +115,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 		func() int {
 			v.mu.Lock()
 			defer v.mu.Unlock()
-			return len(v.filteredIndices())
+			return len(v.visible())
 		},
 		// Строка = текст события слева + колонки outbound/↑/↓ справа.
 		// Колонки фиксированной ширины, иначе при пропорциональном шрифте они
@@ -107,28 +125,19 @@ func buildLiveView(deps WindowDeps) *liveView {
 		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
 			v.mu.Lock()
-			idxs := v.filteredIndices()
-			row := o.(*fyne.Container)
-			label, obL, upL, downL := liveRowParts(row)
-			if i < 0 || i >= len(idxs) {
+			shown := v.visible()
+			row := liveRowParts(o.(*fyne.Container))
+			if i < 0 || i >= len(shown) {
 				v.mu.Unlock()
 				// Clear stale text — Fyne's List.Refresh() doesn't reliably
 				// re-query length when filter narrows the visible set, so
 				// previously-rendered rows can linger with old content.
 				// Defensive blank keeps the UI honest.
-				label.SetText("")
-				obL.SetText("")
-				upL.SetText("")
-				downL.SetText("")
+				row.clear()
 				return
 			}
-			// Newest-first display: reverse the FILTERED indices, not the
-			// whole events ring. Was previously `events[len(events)-1-idxs[i]]`
-			// which only happened to work when every event passed the filter
-			// — partial filters landed on the wrong indices (and on a 0-match
-			// filter, the early-return-without-clear above made it look like
-			// the filter did nothing at all).
-			e := v.events[idxs[len(idxs)-1-i]]
+			// Newest-first display: reverse the FILTERED list.
+			e := shown[len(shown)-1-i]
 			v.mu.Unlock()
 			line := formatEventRow(e)
 			if e.ProcessName != "" {
@@ -140,17 +149,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 				// клиента — по нему и различаются устройства в сети.
 				line += "   [" + hostOfAddr(e.SourceAddr) + "]"
 			}
-			label.SetText(line)
-			obL.SetText(eventOutbound(e))
-			// Байты есть только у событий закрытия: у открытия их ещё нет, и
-			// «0 B» там читалось бы как «ничего не передано».
-			if e.UpBytes > 0 || e.DownBytes > 0 {
-				upL.SetText(formatBytes(e.UpBytes))
-				downL.SetText(formatBytes(e.DownBytes))
-			} else {
-				upL.SetText("")
-				downL.SetText("")
-			}
+			setLiveRow(row, line, e)
 		},
 	)
 	// Click row → detail dialog with every field of the event. Same UX
@@ -158,11 +157,11 @@ func buildLiveView(deps WindowDeps) *liveView {
 	// the same row re-fires.
 	v.list.OnSelected = func(id widget.ListItemID) {
 		v.mu.Lock()
-		idxs := v.filteredIndices()
+		shown := v.visible()
 		var e tprof.TrafficEvent
-		ok := id >= 0 && int(id) < len(idxs)
+		ok := id >= 0 && int(id) < len(shown)
 		if ok {
-			e = v.events[idxs[len(idxs)-1-int(id)]]
+			e = shown[len(shown)-1-int(id)]
 		}
 		v.mu.Unlock()
 		v.list.UnselectAll()
@@ -179,6 +178,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 	searchEntry.OnChanged = func(s string) {
 		v.mu.Lock()
 		v.filter.Search = strings.ToLower(strings.TrimSpace(s))
+		v.shown = nil
 		v.mu.Unlock()
 		v.list.Refresh()
 	}
@@ -187,6 +187,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 		c := widget.NewCheck(label, func(b bool) {
 			v.mu.Lock()
 			*get(&v.filter) = b
+			v.shown = nil
 			v.mu.Unlock()
 			v.list.Refresh()
 		})
@@ -198,6 +199,17 @@ func buildLiveView(deps WindowDeps) *liveView {
 	chipTCP := mkCheck("TCP", func(f *liveFilter) *bool { return &f.ShowTCP })
 	chipTCPc := mkCheck("TCP·", func(f *liveFilter) *bool { return &f.ShowTCPClose })
 	chipUDP := mkCheck("UDP", func(f *liveFilter) *bool { return &f.ShowUDP })
+
+	// Свой чек, а не mkCheck: он гаснет, когда ядро отказов не отдаёт, и
+	// объясняет причину подсказкой.
+	v.rejCheck = ttwidget.NewCheck(locale.T("Rejected"), func(b bool) {
+		v.mu.Lock()
+		v.filter.ShowRejected = b
+		v.shown = nil
+		v.mu.Unlock()
+		v.list.Refresh()
+	})
+	v.rejCheck.Checked = true
 
 	// Pause/Resume — freezes the live-view buffer so the user can read the
 	// current snapshot without it scrolling away. The background profiler
@@ -220,13 +232,19 @@ func buildLiveView(deps WindowDeps) *liveView {
 	clearBtn := widget.NewButton(locale.T("🗑 Clear"), func() {
 		v.mu.Lock()
 		v.events = v.events[:0]
+		v.cleared = make(map[string]int64, len(v.rejected))
+		for _, e := range v.deps.Profiler.Rejected().Events {
+			v.cleared[e.Rejected.ID] = e.Rejected.Count
+		}
+		v.rejected = nil
+		v.shown = nil
 		v.mu.Unlock()
 		v.list.Refresh()
 		updateStatus()
 	})
 
 	filterRow := container.NewHBox(
-		chipDNS, chipDNSx, chipTCP, chipTCPc, chipUDP,
+		chipDNS, chipDNSx, chipTCP, chipTCPc, chipUDP, v.rejCheck,
 		layout.NewSpacer(),
 		pauseBtn, clearBtn,
 	)
@@ -239,6 +257,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 		s := widget.NewSelect(nil, func(val string) {
 			v.mu.Lock()
 			set(valueOrEmpty(val))
+			v.shown = nil
 			v.mu.Unlock()
 			v.list.Refresh()
 		})
@@ -247,7 +266,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 	}
 	v.clientSel = mkSelect(locale.T("Client"), func(s string) { v.filter.Client = s })
 	v.outboundSel = mkSelect(locale.T("Outbound"), func(s string) { v.filter.Outbound = s })
-	v.ruleSel = mkSelect(locale.T("Rule"), func(s string) { v.filter.Rule = s })
+	v.ruleSel = mkSelect(locale.T("Rule"), func(s string) { v.filter.Rule, v.filter.RejRule = s, rejectedRule{} })
 
 	// Клиентов у СВОЕГО ядра нет: трафик идёт от процессов этого компьютера,
 	// исходный адрес в соединениях Clash не заполняется вовсе. Список остался
@@ -286,7 +305,28 @@ func buildLiveView(deps WindowDeps) *liveView {
 		v.list,
 	)
 	v.Content = body
+	v.syncRejected()
 	updateStatus()
+
+	// Отказы: ядро обновляет набор не чаще раза в секунду, опрос версии
+	// дешевле подписки и не теряет записей при переполнении канала.
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-v.stopCh:
+				return
+			case <-t.C:
+				fyne.Do(func() {
+					if v.syncRejected() {
+						v.list.Refresh()
+						updateStatus()
+					}
+				})
+			}
+		}
+	}()
 
 	// Subscribe and pump events. fyne.Do to marshal onto UI thread.
 	// Pause gating: we always drain the channel (otherwise the profiler's
@@ -307,6 +347,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 			if len(v.events) > liveViewRingSize {
 				v.events = v.events[len(v.events)-liveViewRingSize:]
 			}
+			v.shown = nil
 			v.mu.Unlock()
 			fyne.Do(func() {
 				v.list.Refresh()
@@ -325,21 +366,70 @@ func (v *liveView) Stop() {
 	if v.unsub != nil {
 		v.unsub()
 		v.unsub = nil
+		close(v.stopCh)
 	}
 }
 
-// filteredIndices returns indices into v.events (oldest→newest order)
-// that pass the current filter. The list widget reverses for display.
-// Caller must hold v.mu.
-func (v *liveView) filteredIndices() []int {
-	out := make([]int, 0, len(v.events))
-	for i, e := range v.events {
-		if !v.passes(e) {
-			continue
-		}
-		out = append(out, i)
+// visible — события и отказы (oldest→newest), прошедшие фильтр. The list
+// widget reverses for display. Caller must hold v.mu and not modify the result.
+//
+// Собирается один раз на изменение: список спрашивает её на каждую строку.
+// Кто меняет events, rejected или filter, обнуляет shown.
+func (v *liveView) visible() []tprof.TrafficEvent {
+	if v.shown != nil {
+		return v.shown
 	}
+	out := make([]tprof.TrafficEvent, 0, len(v.events)+len(v.rejected))
+	for _, e := range tprof.MergeRejected(v.events, v.rejected) {
+		if v.passes(e) {
+			out = append(out, e)
+		}
+	}
+	v.shown = out
 	return out
+}
+
+// syncRejected подтягивает отказы и вид галочки (UI-поток). true — на экране
+// что-то сменилось.
+func (v *liveView) syncRejected() bool {
+	snap := v.deps.Profiler.Rejected()
+	v.mu.Lock()
+	supportChanged := snap.Support != v.rejSupport
+	v.rejSupport = snap.Support
+	changed := !v.paused && (supportChanged || snap.Version != v.rejVersion)
+	if changed {
+		v.rejVersion = snap.Version
+		v.rejected = nil
+		for _, e := range snap.Events {
+			if n, hidden := v.cleared[e.Rejected.ID]; !hidden || e.Rejected.Count > n {
+				v.rejected = append(v.rejected, e)
+			}
+		}
+		v.shown = nil
+	}
+	on := v.filter.ShowRejected
+	v.mu.Unlock()
+
+	if supportChanged {
+		hint := ""
+		switch snap.Support {
+		case tprof.RejectedOldCore:
+			hint = locale.T("Update the core to see rejected connections.")
+		case tprof.RejectedNoStream:
+			hint = locale.T("Rejected connections need the daemon mode.")
+		}
+		v.rejCheck.SetToolTip(hint)
+		// Поле, а не SetChecked: он вызвал бы OnChanged и стёр выбор
+		// пользователя, к которому чек вернётся с новым ядром.
+		v.rejCheck.Checked = on && hint == ""
+		if hint == "" {
+			v.rejCheck.Enable()
+		} else {
+			v.rejCheck.Disable()
+		}
+		v.rejCheck.Refresh()
+	}
+	return changed
 }
 
 func (v *liveView) passes(e tprof.TrafficEvent) bool {
@@ -364,6 +454,13 @@ func (v *liveView) passes(e tprof.TrafficEvent) bool {
 		if !v.filter.ShowUDP {
 			return false
 		}
+	case tprof.EventRejected:
+		if !v.filter.ShowRejected {
+			return false
+		}
+	}
+	if v.filter.RejRule.Set && !v.filter.RejRule.matches(e) {
+		return false
 	}
 	if v.filter.Process != "" && e.ProcessPath != v.filter.Process {
 		return false
@@ -404,10 +501,17 @@ func newLiveRow() fyne.CanvasObject {
 	ob.Truncation = fyne.TextTruncateEllipsis
 	up := widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{})
 	down := widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{})
-	right := container.NewHBox(
-		fixedWidth(ob, liveColOutbound),
-		fixedWidth(up, liveColBytes),
-		fixedWidth(down, liveColBytes),
+	rule := widget.NewLabel("")
+	rule.Truncation = fyne.TextTruncateEllipsis
+	// Правило отказа лежит поверх трёх колонок и занимает их ширину: выхода и
+	// байтов у отказа нет, а правило в одну колонку не помещается.
+	right := container.NewStack(
+		container.NewHBox(
+			fixedWidth(ob, liveColOutbound),
+			fixedWidth(up, liveColBytes),
+			fixedWidth(down, liveColBytes),
+		),
+		rule,
 	)
 	return container.NewBorder(nil, nil, nil, right, text)
 }
@@ -420,7 +524,8 @@ func newLiveRow() fyne.CanvasObject {
 // и сдвигаем правый блок.
 func liveHeaderRow() fyne.CanvasObject {
 	row := newLiveRow().(*fyne.Container)
-	text, ob, up, down := liveRowParts(row)
+	parts := liveRowParts(row)
+	text, ob, up, down := parts.text, parts.outbound, parts.up, parts.down
 	bold := fyne.TextStyle{Bold: true}
 	text.TextStyle, ob.TextStyle, up.TextStyle, down.TextStyle = bold, bold, bold, bold
 	text.SetText(locale.T("EVENT"))
@@ -438,18 +543,26 @@ func liveHeaderRow() fyne.CanvasObject {
 // подписи стоят правее своих колонок на ширину полосы прокрутки.
 const liveHeaderPad = 8
 
+// liveRow — виджеты строки ленты.
+type liveRow struct {
+	text, outbound, up, down, rule *widget.Label
+}
+
 // liveRowParts достаёт виджеты из каркаса newLiveRow.
 //
 // Border кладёт центр первым, правый блок — вторым; порядок задан здесь же,
 // и держать его в одном месте с конструктором надёжнее, чем искать по индексам
 // в обработчике.
-func liveRowParts(row *fyne.Container) (text, outbound, up, down *widget.Label) {
-	text = row.Objects[0].(*widget.Label)
+func liveRowParts(row *fyne.Container) *liveRow {
 	right := row.Objects[1].(*fyne.Container)
+	cols := right.Objects[0].(*fyne.Container)
 	unwrap := func(i int) *widget.Label {
-		return right.Objects[i].(*fyne.Container).Objects[0].(*widget.Label)
+		return cols.Objects[i].(*fyne.Container).Objects[0].(*widget.Label)
 	}
-	return text, unwrap(0), unwrap(1), unwrap(2)
+	return &liveRow{
+		text: row.Objects[0].(*widget.Label), rule: right.Objects[1].(*widget.Label),
+		outbound: unwrap(0), up: unwrap(1), down: unwrap(2),
+	}
 }
 
 // eventOutbound — корень цепочки, то есть выбранный outbound. Порядок
@@ -468,7 +581,7 @@ func eventOutbound(e tprof.TrafficEvent) string {
 // must hold v.mu.
 func (v *liveView) liveOptions() (clients, outbounds, rules []tprof.OptionCount) {
 	cm, om, rm := map[string]int{}, map[string]int{}, map[string]int{}
-	for _, e := range v.events {
+	for _, e := range tprof.MergeRejected(v.events, v.rejected) {
 		if h := hostOfAddr(e.SourceAddr); h != "" {
 			cm[h]++
 		}
@@ -487,11 +600,24 @@ func (v *liveView) liveOptions() (clients, outbounds, rules []tprof.OptionCount)
 // остальные фильтры сбрасываются, чтобы под правилом были видны все его
 // соединения.
 func (v *liveView) SetRuleFilter(rule string) {
+	v.setRuleFilter(rule, rejectedRule{})
+}
+
+// SetRejectedFilter показывает отказы одного правила reject и включает чек
+// Rejected: со снятым лента была бы пустой.
+func (v *liveView) SetRejectedFilter(r services.RuleStat) {
+	v.rejCheck.SetChecked(true)
+	v.setRuleFilter(r.Payload, rejectedRule{Set: true, IsDNS: r.IsDNS, Index: r.Index})
+}
+
+func (v *liveView) setRuleFilter(rule string, rejRule rejectedRule) {
 	if v.ruleSel == nil {
 		return
 	}
 	v.mu.Lock()
 	v.filter.Client, v.filter.Outbound, v.filter.Rule = "", "", rule
+	v.filter.RejRule = rejRule
+	v.shown = nil
 	clients, outbounds, rules := v.liveOptions()
 	v.optsSig = ""
 	v.mu.Unlock()
@@ -578,18 +704,13 @@ func hostOfAddr(addr string) string {
 func (v *liveView) ExportSnapshot(onlyFiltered bool) []tprof.TrafficEvent {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	var idxs []int
-	if onlyFiltered {
-		idxs = v.filteredIndices()
-	} else {
-		idxs = make([]int, len(v.events))
-		for i := range v.events {
-			idxs[i] = i
-		}
+	src := v.visible()
+	if !onlyFiltered {
+		src = tprof.MergeRejected(v.events, v.rejected)
 	}
-	out := make([]tprof.TrafficEvent, 0, len(idxs))
-	for i := len(idxs) - 1; i >= 0; i-- {
-		out = append(out, v.events[idxs[i]])
+	out := make([]tprof.TrafficEvent, 0, len(src))
+	for i := len(src) - 1; i >= 0; i-- {
+		out = append(out, src[i])
 	}
 	return out
 }
@@ -600,4 +721,9 @@ func (v *liveView) FilterActive() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.filter != defaultLiveFilter()
+}
+
+// rejectedSupported — ядро отдаёт отказы.
+func (v *liveView) rejectedSupported() bool {
+	return v.deps.Profiler.Rejected().Support == tprof.RejectedSupported
 }

@@ -250,6 +250,9 @@ func CollectTailscaleStateDirNames(parserConfig *ParserConfig, emitted []*Parsed
 // каталог жить, недостающее — сносит.
 func canonicalStateDirTag(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode) string {
 	tag := cn.Tag
+	if cn.RuleTag != "" {
+		tag = cn.RuleTag
+	}
 	if !cs.IsContainer {
 		return tag
 	}

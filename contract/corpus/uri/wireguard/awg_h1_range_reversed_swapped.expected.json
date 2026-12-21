@@ -9,7 +9,7 @@
         "h2": 500,
         "h3": 600,
         "h4": 700,
-        "mtu": 1280,
+        "mtu": 1360,
         "peers": [
           {
             "address": "example-1.com",

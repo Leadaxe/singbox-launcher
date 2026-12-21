@@ -1998,13 +1998,28 @@ func (st *execState) applyRawMap(e *Entry, src string, m map[string]interface{})
 		st.applyImplies(e)
 		return
 	}
-	out := make(map[string]interface{}, len(m))
-	for k, v := range m {
-		out[k] = v
+	out := withoutKeys(m, p.OmitKeys)
+	if len(out) == 0 {
+		st.trace.Add(Event{
+			Stage: StageField, Mapper: st.mapperName, Entry: e.Name,
+			Src: src, Raw: m, Val: nil, Path: nil, Act: ActSkip, Why: WhyEmpty,
+		})
+		return
 	}
 	st.write(e.Name, src, m, out, path, p.Priority, e.Decl, "")
 	st.applySets(e, "")
 	st.applyImplies(e)
+}
+
+// withoutKeys — копия карты без названных ключей (регистр не значим).
+func withoutKeys(m map[string]interface{}, omit []string) map[string]interface{} {
+	out := make(map[string]interface{}, len(m))
+	for k, v := range m {
+		if !containsFold(omit, k) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // valueAllowed — значение перечислено в `allow` записи (регистронезависимо,

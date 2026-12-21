@@ -26,11 +26,35 @@ type ConnTracker struct {
 	// ok=false: пустой снимок до первого события профайлер принял бы за
 	// «все соединения закрылись» и обнулил бы график.
 	live bool
+	// rejected — отказы правил reject из того же стрима. В conns они не
+	// попадают: соединения не было.
+	rejected rejectedStore
 }
 
 // NewConnTracker создаёт пустой трекер.
 func NewConnTracker() *ConnTracker {
 	return &ConnTracker{conns: make(map[string]ClashConn)}
+}
+
+// ApplyBatch применяет один кадр стрима.
+func (t *ConnTracker) ApplyBatch(batch *daemonpb.ConnectionEvents) {
+	// Reset = ядро перезапустилось либо это первый кадр подписки: прежние
+	// соединения и отказы больше не описывают ядро.
+	if batch.GetReset_() {
+		t.resetConns()
+		t.rejected.begin(batch.GetRefusedIncluded())
+	}
+	// Кадр без событий тоже значит «источник жив»: пустой снимок после reset —
+	// это «соединений нет», а не «данных нет».
+	t.MarkLive()
+	for _, ev := range batch.GetEvents() {
+		t.ApplyEvent(ev)
+	}
+}
+
+// Rejected отдаёт набор отказов (RejectedFunc профайлера).
+func (t *ConnTracker) Rejected() RejectedSnapshot {
+	return t.rejected.snapshot()
 }
 
 // ApplyEvent применяет одно событие стрима.
@@ -41,7 +65,8 @@ func NewConnTracker() *ConnTracker {
 //   - NEW — полный объект соединения; при подписке так же приходят недавно
 //     закрытые соединения, с заполненным closedAt;
 //   - UPDATE — ТОЛЬКО id и приращения трафика, connection всегда nil;
-//   - CLOSED — id и closedAt; сам объект может отсутствовать.
+//   - CLOSED — id и closedAt; сам объект может отсутствовать;
+//   - REFUSED — запись отказа целиком, REFUSED_REMOVED — только её id.
 //
 // Отсюда два правила, на которых легко ошибиться. Пропускать событие с
 // пустым connection нельзя: тогда счётчики трафика не растут вовсе, и все
@@ -53,6 +78,12 @@ func (t *ConnTracker) ApplyEvent(ev *daemonpb.ConnectionEvent) {
 	t.live = true
 
 	switch ev.GetType() {
+	case daemonpb.ConnectionEventType_CONNECTION_EVENT_REFUSED:
+		t.rejected.put(ev.GetId(), ev.GetConnection())
+
+	case daemonpb.ConnectionEventType_CONNECTION_EVENT_REFUSED_REMOVED:
+		t.rejected.remove(ev.GetId())
+
 	case daemonpb.ConnectionEventType_CONNECTION_EVENT_CLOSED:
 		delete(t.conns, ev.GetId())
 
@@ -98,8 +129,13 @@ func (t *ConnTracker) MarkLive() {
 	t.mu.Unlock()
 }
 
-// Reset очищает состояние: ядро перезапустилось, прежние соединения мертвы.
+// Reset — стрим оборван: соединения больше не подтверждены.
 func (t *ConnTracker) Reset() {
+	t.resetConns()
+	t.rejected.detach()
+}
+
+func (t *ConnTracker) resetConns() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.conns = make(map[string]ClashConn)

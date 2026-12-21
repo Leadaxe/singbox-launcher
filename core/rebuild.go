@@ -345,6 +345,9 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 		// (абсолютные пути .srs и tailscale). Единственная точка успешной
 		// записи локального config.json — здесь.
 		stampConfigDataRoot(layout)
+		if err := locale.MarkConfigCoreVersion(layout.Data.Bin(), ac.coreVersionForBuildGate()); err != nil {
+			debuglog.WarnLog("config: core version mark not saved: %v", err)
+		}
 	}
 
 	// Step 5.5: orphan GC для bin/rule-sets/. Параллельно тому что
@@ -451,6 +454,23 @@ func (ac *AppController) loadTemplateForBuild(l paths.Layout) (td *template.Temp
 	return td, true, nil
 }
 
+// configBuiltForOtherCore — config.json собран под другую версию ядра.
+// Отметки нет (конфиг собран лаунчером, который её не ставил) — собирается
+// заново один раз: прежние правила сборки новое ядро могло не принять. Версия
+// ядра не прочиталась — нет.
+func (ac *AppController) configBuiltForOtherCore() bool {
+	if ac.FileService == nil {
+		return false
+	}
+	built := locale.LoadSettings(ac.FileService.Layout.Data.Bin()).ConfigCoreVersion
+	current := ac.coreVersionForBuildGate()
+	if current == "" || built == current {
+		return false
+	}
+	debuglog.WarnLog("config: built for core %q, the core is now %s — rebuilding config.json", built, current)
+	return true
+}
+
 // rebuildConfigBeforeStart — pre-start hook of both engines (classic
 // ProcessService.Start, daemon applyCurrentConfig). A non-nil error means the
 // core must NOT be started, and the caller shows it (ShowRebuildError).
@@ -465,6 +485,9 @@ func (ac *AppController) rebuildConfigBeforeStart(forced bool) error {
 	// SPEC 185 §2.2: config.json ссылается на набор, которого нет на диске, —
 	// ядро упало бы на старте. Сборка докачает файл либо снимет правило.
 	if !forced && ac.configReferencesMissingRuleSet() {
+		forced = true
+	}
+	if !forced && ac.configBuiltForOtherCore() {
 		forced = true
 	}
 	err := ac.RebuildConfigIfDirty(forced)

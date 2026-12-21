@@ -237,7 +237,7 @@ const subUpdateStatusErr = "err"
 // не было вовсе, вторая половина опускается — врать про несуществующую дату
 // хуже, чем не сказать.
 func lastFetchFailedReason(st *state.SubUpdateStatus) string {
-	msg := strings.TrimSpace(st.LastErrorMsg)
+	msg := locale.T(strings.TrimSpace(st.LastErrorMsg))
 	if msg == "" {
 		msg = locale.T(reportReasonNotStoredText)
 	}
@@ -427,15 +427,15 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			Reason: locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" does not exist.", d.Server, d.Detour),
 		})
 	}
-	// SPEC 205: цель — узел подписки или папки, а не корневой узел («узлы
+	// SPEC 205: цель — узел подписки или сервер папки с тёзкой («узлы
 	// подписки под запретом»): правило и сервер сняты из конфига.
 	for _, d := range res.TargetsNotRoot {
-		reason := locale.Tf("Rule \"%s\" was left out: its target \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
+		reason := locale.Tf("Rule \"%s\" was left out: its target \"%s\" is a subscription node or two of your servers.", d.Rule, d.Target)
 		code, params := "rule_target_not_root", map[string]string{"rule": d.Rule, "target": d.Target}
 		if d.DNS {
 			// Свой код: заголовок rule_target_not_root называет правило
 			// (контракт 1.1.200).
-			reason = locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" is a node of a subscription or folder.", d.Rule, d.Target)
+			reason = locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" is a subscription node or two of your servers.", d.Rule, d.Target)
 			code, params = "dns_detour_not_root", map[string]string{"server": d.Rule, "target": d.Target}
 		}
 		debuglog.WarnLog("build report: %s (%s)", reason, code)

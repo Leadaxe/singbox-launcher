@@ -37,7 +37,7 @@ conf text) — including the **XHTTP** transport (`type=xhttp` for VLESS/VMess/T
 parsed, generated into `config.json`, and round-tripped to share URIs) and
 **AmneziaWG 2.0** on WireGuard endpoints (obfuscation params `jc`/`jmin`/`jmax`,
 `s1`–`s4`, `h1`–`h4` — single values or `lo-hi` randomization ranges, CPS packets
-`i1`–`i5`; AWG endpoint MTU auto-clamped to 1280) —
+`i1`–`i5`; AWG endpoint MTU kept as written, 1360 when absent) —
 and assembles a working `config.json` from a user-edited **state** plus a
 versioned **template**. A configuration **wizard** (the "configurator") lets users
 edit subscription sources, global outbounds, routing rules, and DNS, all preview-
@@ -536,10 +536,19 @@ latter for nodes saved before the pipeline existed.
    (wired in `core/controller.go`): a direct call would close an import cycle.
    The hash is only a dedup key within one parse; a node's identity is its tag.
    With the hook unset the parser still works, it simply does not deduplicate.
-2. **MATERIALIZE + STATE WRITE.** `refreshOneSubscriptionSource` merges the parsed
-   nodes into the source's `nodes[]` by raw tag (`state.MergeSubscriptionNodes`) and
+2. **MATERIALIZE + STATE WRITE.** `refreshOneSubscriptionSource` first runs the
+   subscription's import rules over the freshly parsed nodes
+   (`config.ApplyImportRules`, engine `core/config/importrules`,
+   [SPEC 213](../SPECS/213-F-N-SUBSCRIPTION_IMPORT_RULES/SPEC.md)): a patched body
+   passes the registry rules (`MaterializeEditedBody`), a rename goes to
+   `Node.RuleTag` (the raw tag stays the identity), enable/disable verdicts are
+   handed to the merge. Then it merges the nodes into the source's `nodes[]` by raw
+   tag (`state.MergeSubscriptionNodes`) and
    replaces `Meta`/`updateStatus`; a failed fetch or an untrusted parse leaves
-   `nodes[]` untouched. No subscription body is kept on disk: the materialized nodes
+   `nodes[]` untouched. An answer with `X-Hwid-Not-Supported` and no real node in it
+   (`SubscriptionFetchMaterial.HasRealNodes`) keeps the previous headers too, writes
+   `HWIDNotSupportedNotice` to the status and the safe response headers to the log.
+   No subscription body is kept on disk: the materialized nodes
    are the cache. After the sweep
    `state.Save` → `marshalDisk` (v10 layout) → atomic write (`.tmp` + `Sync` + `Rename`).
 3. **OUTBOUNDS CHECK.** `config.GenerateOutboundsFromParserConfig` (three passes:
@@ -723,6 +732,7 @@ Key properties:
   (`APIService.ProxiesViewIn`): the list in state is only ever replaced
   whole, never edited in place. `core/perf_stand_test.go` is the stand that
   measures these phases on corpora kept outside git.
+- **Rules as a link ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md), contract 1.1.241, BACKUP.md §12).** `core/backup/rules_link.go` reads and writes the rules file `{app: lxbox, kind: rules, format: 2}` and the link `lxbox://rules:` (raw DEFLATE, base64url); `PlanRulesImport` reads each record through the backup record path (`readRuleBody`, `decode10Rule`) and decides what comes in. `core.FetchRulesFile` downloads the `https://` form (5 MB, 30 s, https on redirects). The Rules tab (`tabs/rule_link_dialogs.go`) shows the plan and only then appends to the model (`models.AppendImportedRules`, the same path as opening the state); **Copy as link** writes records the way Save does (`models.RuleStatesToRecords`).
 - **Node record fields ([SPEC 170](../SPECS/170-F-C-TUNNEL_INGRESS/SPEC.md), contract 1.1.126).** `skip_tailscale_presets`,
   `allow_local`, `allow_lan`, `allow_gateway` of an own server / folder member
   travel as one `configtypes.NodeRecordFlags`: `state.Node` (embedded, JSON
@@ -794,6 +804,30 @@ Key properties:
   for the target's core (`build.CoreVersionForTarget` — installed core for Local,
   the machine's cached passport version for a remote) and before the daemon apply
   for the service core (`config.GateConfigJSONForCore`). Unknown version — no gate.
+  TUN stack (`core/build/tun_stack.go`, [SPEC 215](../SPECS/215-F-N-TUN_STACK_GO/SPEC.md)):
+  for a target core 1.15+ `gvisor`, `mixed` and an unset `tun_stack` are written as
+  `go`, the Settings row offers `go` and `system`; the state keeps `gvisor`, which
+  both core lines accept. A 1.14 core does not start with `go` and never gets it.
+  Tunnel fast-fail keys (`core/build/fast_fail.go`, `nodeflow/fast_fail_gate.go`):
+  `lx.fast_fail: true` and `tcp_lookahead: {"ip_version": [6]}` on the `sniff` line
+  of the Traffic Processing preset, wherever the rule stands, are written and dropped
+  only as a pair. They go to an lx core not older than `nodeflow.FastFailMinCore` of
+  its line (1.14 from `1.14.10-lx.57`, 1.15 from `1.15.0-lx.1-rc.6`); a line outside
+  the table, an upstream core or an unknown version gets neither. The user's rules are not changed: a `reject` that
+  matches before the site name is known is a real refusal. The preset variable
+  `fast_fail_enabled` (on by default) turns both keys off; the preset form hides it
+  while the target's core does not know them. Before sending, the version is asked
+  again: the service's `/admin/info`, and for a remote machine a fresh `/admin/info`
+  in `RemoteRegistry.Deploy`, not the cached passport. No answer or an old core — the
+  keys are dropped (`config.StripFastFailForCore`), and after a successful Deploy the
+  machine's built config is replaced with what was sent, so the hashes match.
+  Rules the core would reject (`nodeflow/rule_core_gate.go`, norm in the `note` of
+  `core_config.json`): at the same two points foreign keys of `reject` and
+  `route-options` rules are dropped, the Tailscale sniffer gets the name the core
+  knows, and of `fragment` + `record_fragment` only `record_fragment` goes to a core from
+  `1.15.0-lx.1-rc.6`. The saved rule is not changed. `config_core_version` in
+  `settings.json` is the core `config.json` was built for: when the core differs,
+  the config is rebuilt before start (`configBuiltForOtherCore`).
   The same two points rewrite `urltest` group modes for the executing core
   (`nodeflow.DowngradeGroupModesRaw`, [SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)): the config carries the lx.40
   names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until
@@ -1413,6 +1447,13 @@ network devices, not from processes of this computer, so the per-process axis is
 replaced by a per-client one. Host telemetry (CPU / memory / storage / network of
 the machine itself) is a separate window over admin REST — the profiler describes
 the *core*, telemetry describes the *machine*.
+
+Refusals of `reject` rules ([SPEC 216](../SPECS/216-F-N-REJECTED_IN_PROFILER/SPEC.md)) arrive in the same
+`SubscribeConnections` stream, for this computer's daemon and for a machine alike.
+They are state, not events: `ConnTracker.ApplyBatch` keeps them in a separate set
+(`internal/traffic/rejected.go`), never among the connections, and the window polls
+the set's version once a second. They do not go through the profiler's ring and
+subscriber channels, which drop on overflow.
 
 ### 11.6 Privileged classic start on macOS ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
 

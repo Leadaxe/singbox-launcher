@@ -37,6 +37,11 @@ const (
 	// путь (onPrivilegedScriptExited) такого сигнала не имеет (нет cmd.Wait и
 	// нет err), поэтому всегда передаёт cleanExit=false и actionClean не получит.
 	actionClean
+
+	// actionStartFailed — ядро не запустилось (SPEC 218): вышло в первые
+	// секунды или с FATAL. Тот же конфиг даст ту же ошибку — перезапуска нет,
+	// показывается причина; счётчик обнуляется.
+	actionStartFailed
 )
 
 // decideCrashAction — чистое решение по флагам завершения процесса.
@@ -46,6 +51,7 @@ const (
 //  2. restartRequested→ actionUserRestart,   счётчик → 0
 //  3. cleanExit       → actionClean,         счётчик → 0
 //     (только Monitor передаёт cleanExit = (err == nil); privileged путь — false)
+//     затем startFailed → actionStartFailed, счётчик → 0 (SPEC 218)
 //  4. иначе — крэш: counter++; если превысил maxAttempts → actionMaxAttempts,
 //     счётчик → 0; иначе actionCrashRestart с инкрементированным счётчиком.
 //
@@ -63,6 +69,7 @@ func decideCrashAction(
 	stoppedByUser bool,
 	restartRequested bool,
 	cleanExit bool,
+	startFailed bool,
 	consecutiveCrashAttempts int,
 	maxAttempts int,
 ) (action crashAction, newAttempts int) {
@@ -73,6 +80,8 @@ func decideCrashAction(
 		return actionUserRestart, 0
 	case cleanExit:
 		return actionClean, 0
+	case startFailed:
+		return actionStartFailed, 0
 	default:
 		inc := consecutiveCrashAttempts + 1
 		if inc > maxAttempts {
