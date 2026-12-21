@@ -43,6 +43,9 @@ const (
 	ipv6TurnedOnTitle      = "IPv6 is turned on in Windows"
 	ipv6TurnedOnText       = "Restart Windows, then start the VPN."
 	ipv6TurnOnFailedText   = "Could not turn on IPv6 in Windows: %s"
+	// ipv6WaitingText — тот же ключ, что у команд службы (daemonRunWaitingText
+	// собирается не на всех платформах).
+	ipv6WaitingText = "Waiting for the administrator command…"
 )
 
 // isIPv6AddressError — текст ядра говорит, что туннелю не дали IPv6-адрес.
@@ -132,7 +135,7 @@ func (ac *AppController) enableIPv6InWindowsAction() dialogs.Action {
 	return dialogs.Action{
 		Label: locale.T(ipv6TurnOnButton),
 		Run: func(d *dialogs.ActionsDialog) {
-			d.SetBusyStatus(DaemonRunWaitingText())
+			d.SetBusyStatus(locale.T(ipv6WaitingText))
 			go func() {
 				err := platform.EnableIPv6InWindows()
 				switch {
