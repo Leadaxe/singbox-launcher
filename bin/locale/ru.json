@@ -7576,5 +7576,119 @@
   },
   "Rejected connections need the daemon mode.": {
     "value": "Отклонённым соединениям нужен режим демона."
+  },
+  "📋 Paste rules": {
+    "value": "📋 Вставить правила"
+  },
+  "🔗 Copy as link": {
+    "value": "🔗 Копировать ссылкой"
+  },
+  "Import rules from a link or the https address of a rules file.": {
+    "value": "Импорт правил по ссылке или по https-адресу файла правил."
+  },
+  "Put your rules in a link that L×Box and the launcher can import.": {
+    "value": "Положить свои правила в ссылку, которую примут L×Box и лаунчер."
+  },
+  "Paste a rules link from L×Box or the launcher, or the https address of a rules file. You will see the rules before anything changes.": {
+    "value": "Вставьте ссылку на правила из L×Box или лаунчера либо https-адрес файла правил. Перед импортом вы увидите правила, до этого ничего не меняется."
+  },
+  "Import rules from a link": {
+    "value": "Импорт правил по ссылке"
+  },
+  "Rules from a link": {
+    "value": "Правила по ссылке"
+  },
+  "Downloading rules…": {
+    "value": "Скачиваю правила…"
+  },
+  "Downloaded from %s": {
+    "value": "Скачано с %s"
+  },
+  "Import (%d)": {
+    "value": "Импортировать (%d)"
+  },
+  "Direction %s does not exist here: set to %s, the rule comes disabled": {
+    "value": "Направления %s здесь нет: поставлено %s, правило приедет выключенным"
+  },
+  "Direction %s does not exist here: the rule comes disabled": {
+    "value": "Направления %s здесь нет: правило приедет выключенным"
+  },
+  "DNS server %s does not exist here: DNS option turned off": {
+    "value": "DNS-сервера %s здесь нет: DNS-опция выключена"
+  },
+  "Copy rules as link": {
+    "value": "Копировать правила ссылкой"
+  },
+  "There are no rules of your own to copy. Presets from the library are not put in links.": {
+    "value": "Своих правил для копирования нет. Пресеты из библиотеки в ссылку не попадают."
+  },
+  "Copy link": {
+    "value": "Копировать ссылку"
+  },
+  "Pick the rules to put in the link.": {
+    "value": "Отметьте правила для ссылки."
+  },
+  "Too long for a link (%d of %d characters) — pick fewer rules": {
+    "value": "Слишком длинно для ссылки (%d из %d знаков) — выберите меньше правил"
+  },
+  "%d of %d characters. Opens in L×Box and the launcher with the rules to review.": {
+    "value": "%d из %d знаков. Откроется в L×Box и лаунчере с предпросмотром правил."
+  },
+  "Link copied": {
+    "value": "Ссылка скопирована"
+  },
+  "This link has no rules or is damaged": {
+    "value": "В ссылке нет правил, или она повреждена"
+  },
+  "This link is not supported by this app version": {
+    "value": "Эта версия приложения не поддерживает такую ссылку"
+  },
+  "Only https addresses are allowed": {
+    "value": "Подходят только адреса https"
+  },
+  "The file is too large": {
+    "value": "Файл слишком большой"
+  },
+  "Could not download rules: %s": {
+    "value": "Не удалось скачать правила: %s"
+  },
+  "Not a valid JSON file. Make sure you picked a LxBox rules file.": {
+    "value": "Это не файл JSON. Проверьте, что это файл правил L×Box."
+  },
+  "Rules file root must be a JSON object.": {
+    "value": "В корне файла правил должен быть объект JSON."
+  },
+  "This is a backup file, not a rules file. Restore it from the backup settings.": {
+    "value": "Это бэкап, а не файл правил. Восстановите его в настройках бэкапа."
+  },
+  "Not a LxBox rules file (missing or invalid app/kind markers).": {
+    "value": "Это не файл правил L×Box (нет меток app/kind или они неверные)."
+  },
+  "Rules file has no valid format version.": {
+    "value": "В файле правил нет верной версии формата."
+  },
+  "Rules file is from a newer app version. Update the launcher and retry.": {
+    "value": "Файл правил из более новой версии приложения. Обновите лаунчер и повторите."
+  },
+  "This rules file is from an older L×Box version. Export the rules again.": {
+    "value": "Файл правил из старой версии L×Box. Экспортируйте правила заново."
+  },
+  "Rules file contains no rules.": {
+    "value": "В файле правил нет правил."
+  },
+  "not readable by this version": {
+    "value": "эта версия его не читает"
+  },
+  "presets are not transferred": {
+    "value": "пресеты не переносятся"
+  },
+  "a rule with this name already exists": {
+    "value": "правило с таким именем уже есть"
+  },
+  "already exists": {
+    "value": "уже есть"
+  },
+  "template and preset entries are not transferred": {
+    "value": "записи шаблона и пресетов не переносятся"
   }
 }

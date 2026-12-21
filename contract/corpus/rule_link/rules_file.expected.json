@@ -1,0 +1,45 @@
+{
+  "app": "lxbox",
+  "kind": "rules",
+  "format": 2,
+  "source_app_version": "2.27.0",
+  "rules": [
+    {
+      "kind": "inline",
+      "name": "Ads block",
+      "enabled": true,
+      "body": {
+        "domain_suffix": [
+          "ads.example.com"
+        ],
+        "action": "reject"
+      }
+    },
+    {
+      "kind": "srs",
+      "name": "Example sites",
+      "enabled": true,
+      "body": {
+        "refs": [
+          "https://example.com/rules/example.srs"
+        ],
+        "outbound": "direct-out"
+      },
+      "dns": {
+        "enabled": true,
+        "serverTag": "dns-example"
+      }
+    }
+  ],
+  "dns_servers": [
+    {
+      "kind": "user",
+      "tag": "dns-example",
+      "enabled": true,
+      "body": {
+        "type": "https",
+        "server": "dns.example.com"
+      }
+    }
+  ]
+}

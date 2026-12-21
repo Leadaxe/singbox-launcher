@@ -732,6 +732,7 @@ Key properties:
   (`APIService.ProxiesViewIn`): the list in state is only ever replaced
   whole, never edited in place. `core/perf_stand_test.go` is the stand that
   measures these phases on corpora kept outside git.
+- **Rules as a link ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md), contract 1.1.241, BACKUP.md §12).** `core/backup/rules_link.go` reads and writes the rules file `{app: lxbox, kind: rules, format: 2}` and the link `lxbox://rules:` (raw DEFLATE, base64url); `PlanRulesImport` reads each record through the backup record path (`readRuleBody`, `decode10Rule`) and decides what comes in. `core.FetchRulesFile` downloads the `https://` form (5 MB, 30 s, https on redirects). The Rules tab (`tabs/rule_link_dialogs.go`) shows the plan and only then appends to the model (`models.AppendImportedRules`, the same path as opening the state); **Copy as link** writes records the way Save does (`models.RuleStatesToRecords`).
 - **Node record fields ([SPEC 170](../SPECS/170-F-C-TUNNEL_INGRESS/SPEC.md), contract 1.1.126).** `skip_tailscale_presets`,
   `allow_local`, `allow_lan`, `allow_gateway` of an own server / folder member
   travel as one `configtypes.NodeRecordFlags`: `state.Node` (embedded, JSON

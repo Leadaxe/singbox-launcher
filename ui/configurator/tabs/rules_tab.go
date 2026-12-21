@@ -356,7 +356,18 @@ func rulesToolbarButtons(
 	})
 	addLib.Importance = widget.LowImportance
 	setTooltip(addLib, locale.T("Append copies of template presets to your rules list."))
-	return container.NewHBox(addRule, addLib)
+	// SPEC 220: правила ссылкой — общий с L×Box формат lxbox://rules:.
+	pasteRules := widget.NewButton(locale.T("📋 Paste rules"), func() {
+		ShowPasteRulesDialog(p, showAddRuleDialog)
+	})
+	pasteRules.Importance = widget.LowImportance
+	setTooltip(pasteRules, locale.T("Import rules from a link or the https address of a rules file."))
+	copyLink := widget.NewButton(locale.T("🔗 Copy as link"), func() {
+		ShowCopyRulesLinkDialog(p)
+	})
+	copyLink.Importance = widget.LowImportance
+	setTooltip(copyLink, locale.T("Put your rules in a link that L×Box and the launcher can import."))
+	return container.NewHBox(addRule, addLib, pasteRules, copyLink)
 }
 
 func rulesOutboundRightEdgeGutter() fyne.CanvasObject {
