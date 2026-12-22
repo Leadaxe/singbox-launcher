@@ -12,6 +12,12 @@
 - Configurator: node counts next to sources no longer end up on the wrong rows after a source is deleted or moved.
 - Debug API: a wrong port shows one error window instead of two.
 - Closing the Logs window can no longer crash the app.
+- The window no longer freezes in the classic engine while the VPN starts, stops or restarts, during **Rebuild config only**, when the log level is changed, and while subscriptions update from the keyboard (Cmd/Ctrl+U).
+- The app no longer hangs for good when the core rejects more than 10 servers: the question whether to keep checking now appears and can be answered.
+- When a start does not go through — the password prompt is cancelled, the config cannot be built — the Start button comes back at once instead of staying on "Starting…".
+- A cancelled restart no longer makes the core start again by itself after a later failure, and the core no longer comes up while the app is closing.
+- **Switch to proxy mode**, **Start without IPv6** and a log level change no longer start the VPN on the old settings when the core rejects the new config.
+- Debug API: when the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
 
 ### Technical / Internal
 -
@@ -26,6 +32,12 @@
 - Конфигуратор: счётчики узлов больше не оказываются у чужих источников после удаления или перестановки.
 - Debug API: при неверном порте окно ошибки появляется один раз, а не два.
 - Закрытие окна логов больше не может уронить программу.
+- Окно больше не замирает в классическом режиме при запуске, остановке и перезапуске VPN, при **Rebuild config only**, при смене уровня лога и при обновлении подписок с клавиатуры (Cmd/Ctrl+U).
+- Программа больше не зависает навсегда, когда ядро отвергло больше 10 серверов: вопрос, продолжать ли проверку, появляется, и на него можно ответить.
+- Если запуск не состоялся — отменён ввод пароля, не собрался конфиг, — кнопка Start возвращается сразу, а не висит на «Starting…».
+- Отменённый перезапуск больше не приводит к тому, что ядро само стартует ещё раз после следующего сбоя; во время закрытия программы ядро больше не поднимается.
+- **Switch to proxy mode**, **Start without IPv6** и смена уровня лога больше не запускают VPN на старых настройках, если ядро отвергло новый конфиг.
+- Debug API: если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
 
 ### Техническое / Внутреннее
 -
