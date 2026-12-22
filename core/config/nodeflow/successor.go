@@ -407,8 +407,9 @@ func demote(s *registry.Successor, body map[string]interface{}) (map[string]inte
 }
 
 // shareDuration — общий срок конфига по пути path. Настройка задана — действует
-// она; выключена, а у всех узлов срок один и больше нуля — он и пишется в root.
-// Свой срок узла, не равный общему, уступает: новая форма его не хранит.
+// она; выключена — в root пишется наибольший срок узлов: раньше своего срока ни
+// один не уснёт. У узла срока нет или он нулевой — такой узел не гасят, и общего
+// срока нет. Свой срок узла, не равный общему, уступает: новая форма его не хранит.
 func shareDuration(root map[string]json.RawMessage, path, from string, nodes []map[string]interface{}) {
 	section, inner := path, ""
 	if i := strings.IndexByte(path, '.'); i > 0 {
@@ -426,12 +427,12 @@ func shareDuration(root map[string]json.RawMessage, path, from string, nodes []m
 	}
 	var common time.Duration
 	var text interface{}
-	for i, body := range nodes {
+	for _, body := range nodes {
 		d, _ := nodeDuration(body, from)
-		if d <= 0 || (i > 0 && d != common) {
+		if d <= 0 {
 			return
 		}
-		if i == 0 {
+		if d > common {
 			common = d
 			text, _ = lookupPath(body, strings.Split(from, "."))
 		}

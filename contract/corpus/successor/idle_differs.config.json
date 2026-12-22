@@ -1,5 +1,5 @@
 {
-  "_": "Общий сон выключен, сроки разные — общим не становится ни один: своего срока у новой формы нет, узлы переходят без него.",
+  "_": "Общий сон выключен, срок есть у каждого узла, но разный: общим становится наибольший, раньше своего срока ни один узел не уснёт.",
   "core": "1.15.0-lx.1-rc.6",
   "config": {
     "outbounds": [
@@ -22,25 +22,6 @@
         "public_key": "cHVibGljLWtleQ==",
         "ip": "172.16.0.2",
         "idle_timeout": "10m"
-      },
-      {
-        "type": "masque",
-        "tag": "unset",
-        "server": "162.159.198.2",
-        "server_port": 443,
-        "private_key": "cHJpdmF0ZS1rZXk=",
-        "public_key": "cHVibGljLWtleQ==",
-        "ip": "172.16.0.2"
-      },
-      {
-        "type": "masque",
-        "tag": "zero",
-        "server": "162.159.198.2",
-        "server_port": 443,
-        "private_key": "cHJpdmF0ZS1rZXk=",
-        "public_key": "cHVibGljLWtleQ==",
-        "ip": "172.16.0.2",
-        "idle_timeout": "0s"
       }
     ],
     "endpoints": []
