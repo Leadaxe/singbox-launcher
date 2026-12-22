@@ -323,9 +323,30 @@ func directionHasAuto(model *wizardmodels.WizardModel, d *config.Direction) bool
 }
 
 // FinalTargetOptions — цели, которые предлагает список Default direction:
-// Направления и литералы, без узлов.
+// Направления и системные outbound'ы, без узлов. Без reject и drop: это действия
+// правила, конечным направлением ядро их не принимает.
 func FinalTargetOptions(model *wizardmodels.WizardModel) []string {
-	return EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
+	var out []string
+	for _, tag := range GetAvailableOutbounds(model) {
+		if !build.RuleTargetLiteral(tag) || templateOutboundTag(model, tag) {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
+// templateOutboundTag — tag носит системный outbound шаблона.
+func templateOutboundTag(model *wizardmodels.WizardModel, tag string) bool {
+	return model != nil && model.TemplateData != nil && containsString(model.TemplateData.SystemOutboundTags(), tag)
+}
+
+// lostFinalTarget — сборка не примет target конечным направлением: как у цели
+// правила, но литерал годен, только если это тег outbound'а.
+func lostFinalTarget(model *wizardmodels.WizardModel, options []string, target string) bool {
+	if build.RuleTargetLiteral(target) {
+		return !templateOutboundTag(model, target)
+	}
+	return lostRuleTarget(model, options, target, true)
 }
 
 // FinalTargetChoices — смысл опций этого списка; у выбранной цели, которую
@@ -334,11 +355,11 @@ func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice
 	// Принимаемое сборкой шире предложенного: выбранный раньше свой сервер
 	// остаётся в конфиге, поэтому опции — цели правил, а не FinalTargetOptions.
 	options, choices, selected := GetRuleTargetOptions(model), RuleTargetChoices(model), model.SelectedFinalOutbound
-	if !lostRuleTarget(model, options, selected, true) {
+	if !lostFinalTarget(model, options, selected) {
 		return choices
 	}
 	note := locale.T("not available, choose another")
-	if main := model.TemplateData.MainDirectionTag(); main != "" && main != selected && !lostRuleTarget(model, options, main, true) {
+	if main := model.TemplateData.MainDirectionTag(); main != "" && main != selected && !lostFinalTarget(model, options, main) {
 		note = locale.Tf("not used, traffic goes to %s", main)
 	}
 	return withMissing(choices, selected, note)

@@ -359,8 +359,8 @@ back.
 `route_final` is the default direction. It changes when the user picks another one,
 when that Direction is renamed, or when it is deleted and a replacement is
 picked. Neither opening the Configurator nor a build changes it. While the target
-is a switched-off Direction, a subscription node or something that no longer
-exists, the build puts the template's required Direction (`proxy-out`) in the
+is a switched-off Direction, a subscription node, `reject`, `drop` or something
+that no longer exists, the build puts the template's required Direction (`proxy-out`) in the
 config instead. If that one is switched off or missing too, the build stops and
 `config.json` stays as it was.
 

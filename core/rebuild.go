@@ -49,6 +49,9 @@ type ConfigRejectedError struct {
 }
 
 func (e *ConfigRejectedError) Error() string {
+	if !e.byCore() && e.NoPrevious {
+		return fmt.Sprintf("there is no config.json yet, the VPN will not start: %v", e.Err)
+	}
 	if !e.byCore() {
 		return fmt.Sprintf("config.json was not replaced: %v", e.Err)
 	}

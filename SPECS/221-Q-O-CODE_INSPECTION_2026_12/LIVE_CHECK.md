@@ -73,6 +73,7 @@
 - [ ] Включить «vpn ①» обратно → пометки и строки на Final нет, Default direction снова «vpn ①»
 - [ ] Выключить `proxy-out`, когда Default direction — `proxy-out` → на Rules пометка «⚠ not available, choose another»; Final: «Build FAILED: Default direction "proxy-out" is switched off or missing…», кнопки Save нет; закрыть окно, в вопросе нажать Save → окно «The config was not built» с той же причиной, `config.json` прежний. Включить `proxy-out` обратно, Save
 - [ ] Задать `route_final` тегом узла подписки (правка `state.json` при закрытом Конфигураторе), открыть Конфигуратор → на Rules тег с пометкой «⚠ not used, traffic goes to proxy-out»; Final: «Default route "…" is a subscription node or two of your servers — traffic goes to proxy-out.»; выбрать Направление → пометки и строки нет
+- [ ] Rules: открыть список Default direction → `reject` и `drop` в нём нет, `direct-out` и `block-out` есть; у цели правила есть все четыре. С сохранённым `route_final` = `reject` (правка `state.json`) → пометка «⚠ not used, traffic goes to proxy-out», Final: «Default route "reject" is not an outbound the core accepts as default — traffic goes to proxy-out.»
 - [ ] Rules: щёлкнуть по Default direction → окно выбора как у цели правила, с ветками System и Directions; длинное имя обрезано, строка не расползается
 - [ ] Создать цепочку, которую ядро отвергает, открыть Final → цепочка выключена и названа в списке, проверка дошла до конца
 - [ ] Settings: изменить интервал проверки задержки, не сохраняя открыть Final → View config → в `urltest` новый интервал
@@ -131,7 +132,7 @@
   - узел подписки → `proxy-out`, сам узел в конфиге остаётся; в журнале `is a node that cannot be a target, switched to proxy-out`;
   - выключенное Направление → `proxy-out`; в журнале `is switched off, switched to proxy-out`; включено обратно → снова оно;
   - `proxy-out` выбран и выключен → сборка остановлена: `config.json was not replaced: default direction "proxy-out" is switched off: choose a Default direction on the Rules tab`, прежний `config.json` побайтно цел;
-  - то же без `config.json` → сборка остановлена, файл не появился, окно с ошибкой открылось. Его текст «There is no config.json yet: the VPN will not start until you fix this.» проверен отдельным тестом, не на стенде; ответ Debug API и журнал про отсутствие файла не говорят.
+  - то же без `config.json` → сборка остановлена, файл не появился, окно с ошибкой открылось. Его текст «There is no config.json yet: the VPN will not start until you fix this.» проверен отдельным тестом, не на стенде; ответ Debug API тогда говорил «was not replaced», позже исправлен и на стенде не повторялся.
 
 Соответствующие шаги выше остаются для проверки вида окон; логика под ними пройдена.
 

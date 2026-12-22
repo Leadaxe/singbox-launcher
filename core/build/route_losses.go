@@ -8,7 +8,7 @@
 //     молча менял маршрут трафика. Исключение — группа, которую сборка
 //     собиралась выпустить, но не написала: правило уводится на route.final
 //     (CleanDanglingOutboundsInRouteRules);
-//   - route.final на такой тег, на выключенное Направление или на узел
+//   - route.final на такой тег, на reject и drop, на выключенное Направление или на узел
 //     подписки (как цель правила, target_not_root.go) переводится на основное
 //     Направление шаблона (контракт 1.1.255); не годится и оно — сборка
 //     останавливается с RouteFinalUnavailableError (healRouteFinal);
@@ -37,6 +37,9 @@ const (
 	// RouteFinalNotRoot — тег в конфиге есть, но это узел подписки или сервер
 	// папки с тёзкой.
 	RouteFinalNotRoot RouteFinalReason = "is a node that cannot be a target"
+	// RouteFinalNotOutbound — литерал цели правила (reject, drop, direct…):
+	// outbound с таким тегом нет, и ядро конфиг отвергает.
+	RouteFinalNotOutbound RouteFinalReason = "is not an outbound the core accepts as default"
 )
 
 // RouteFinalLoss — выбранная цель route.final, которая в конфиг не пошла.
@@ -97,12 +100,10 @@ func (r *routeLosses) droppedGroupSet() map[string]bool {
 }
 
 // finalTargetLost — route.final не ведёт на годную цель: тега нет в finalTags
-// или это узел контейнера (containerNodeTags). Sentinel-литералы годны.
+// или это узел контейнера (containerNodeTags). Литералы цели правила (reject,
+// drop, direct) здесь не годны: это действия, а не теги конфига.
 func finalTargetLost(final string, finalTags, container map[string]bool) bool {
-	if final == "" || outboundSentinelLiterals[final] {
-		return false
-	}
-	return !finalTags[final] || container[final]
+	return final != "" && (!finalTags[final] || container[final])
 }
 
 // SwitchedOffDirections — теги выключенных Направлений и их автовыбора.
@@ -129,6 +130,8 @@ func resolveRouteFinal(ctx *BuildContext, final string, finalTags, container map
 		loss.Reason = RouteFinalNotRoot
 	case ctx.Route.SwitchedOff[final]:
 		loss.Reason = RouteFinalSwitchedOff
+	case outboundSentinelLiterals[final]:
+		loss.Reason = RouteFinalNotOutbound
 	}
 	if loss.Fallback == "" || finalTargetLost(loss.Fallback, finalTags, container) {
 		return "", nil, &RouteFinalUnavailableError{loss}

@@ -68,6 +68,7 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 		{name: "switched-off Direction", final: "off", want: "proxy-out", line: "is switched off", lost: true},
 		{name: "Direction switched back on", final: "off", want: "off", on: true},
 		{name: "Direction without servers", final: "empty", want: "proxy-out", line: "does not exist", lost: true},
+		{name: "saved reject", final: "reject", want: "proxy-out", line: "is not an outbound the core accepts", lost: true},
 		{name: "own server", final: "OWN", want: "OWN"},
 		{name: "folder server", final: "FOLDER-NODE", want: "FOLDER-NODE"},
 		{name: "server named like the auto tag of a switched-off Direction", final: "off-auto", want: "off-auto"},
