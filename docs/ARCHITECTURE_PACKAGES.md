@@ -186,7 +186,9 @@ handlers + the `ResolveDNS`/`ResolveRouteTagged`/`ExpandPresetForNodes` resolver
 
 | File | Purpose |
 |------|---------|
-| `outbound_generator.go` | `GenerateOutboundsFromParserConfig` orchestrator + `GenerateNodeJSON`/`GenerateEndpointJSON`/`GenerateSelectorWithFilteredAddOutbounds` (thinned after [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) splits). |
+| `outbound_generator.go` | `GenerateOutboundsFromParserConfig` orchestrator + `GenerateSelectorWithFilteredAddOutbounds`. |
+| `node_emit.go` | JSON of one node: `GenerateNodeJSON`/`GenerateEndpointJSON`, `EmitNodeJSONsFor` (hops, groups, raw bodies). |
+| `node_detour_cycles.go` | `sanitizeNodeDetours` — detour rings between nodes, before the selectors are built. |
 | `outbound_validity.go` | Three-pass algorithm: `buildOutboundsInfo` → `computeOutboundValidity` (topological sort, cycle-detect) → `generateSelectorJSONs`. |
 | `outbound_jsonbuilder.go` | `JSONBuilder{parts}` with insertion-order-safe `AppendField` (replaces `fmt.Sprintf`+`strings.Join`). |
 | `outbound_filter.go` | Node filtering for selectors (`filterNodesForSelector`, `FilterNodesExcludeFromGlobal`, expose synthetic node, preview helpers). A filter key whose regex does not compile is dropped as if absent — a typo must not cost the user every node, and fixing it in `MatchesPattern` would break subscription skip-filters, where "broken = matched everything" throws all nodes away. |
@@ -215,12 +217,12 @@ handlers + the `ResolveDNS`/`ResolveRouteTagged`/`ExpandPresetForNodes` resolver
 ### `core/config/registry`
 
 **Responsibility:** Loads the contract registry (`contract/registry/*.json`) and hands it to the node sanitizer and emitter resolved (`ref` substituted, `__dialer` merged, variant transports assembled). Loading and indexes only; no scheme is known by name in code.
-- `registry.go` — load + indexes; `form.go` — the `form` attribute for node forms; `mapper.go`; `rule_conditions.go` — the rule-condition table for the rule form.
+- `registry.go` — `Registry`, `Get`; `schema.go` — body schema types; `load.go` — reading the files and resolving `ref`; `query.go` — questions to the registry; `form.go` — the `form` attribute for node forms; `mapper.go`; `rule_conditions.go` — the rule-condition table for the rule form.
 
 ### `core/config/nodeflow`
 
 **Responsibility:** Node pipeline core: registry-driven sanitizer, plain emitter and build gate by core version and platform. No `if scheme == …` branches; warnings come in `body.order` order.
-- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go` / `rule_core_gate.go`, `authored.go`.
+- `sanitize.go` — the walk over the body; `relations.go`, `constraints.go`, `implies.go`, `repairs.go`, `values.go` — its rules; `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go` / `rule_core_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — the source-mapping engine
 
@@ -233,7 +235,10 @@ The architecture — pipeline stages, the source space, execution order, the rev
 | `plan.go` | A section compiled into an execution plan: `include` blocks expanded, `$base` substituted, entries laid out into pass A (selectors) and pass B, the set of declared parameter names collected. Built once per process (`Planes()`). |
 | `select.go` / `detect.go` | Which section and which form leads this text — by the registry's `detect` predicates (`SelectURI`, `SelectKind`), with the `default` branch never competing against a real predicate. |
 | `space.go` | The source space: the engine's own authority lexer (multi-port, bare IPv6, last `@`), order-preserving query parsing, `json.<path>` / `ini.<S>.<K>` addressing. |
-| `exec.go` | The table applied: passes A/B, `sets`/`implies`/`extract`/`split_into`, `when`, path conflicts by `priority`/`merge`, section `defaults` last and only into free paths. |
+| `exec.go` | The table applied to one entry: passes A/B, `applyEntry`, scheme sets, label. |
+| `exec_source.go`, `exec_convert.go`, `exec_when.go` | Where the value comes from (userinfo, lists, `extract`), how it is converted (`split_into`, `value_map`, `normalize`), when the entry applies. |
+| `exec_defaults.go`, `exec_write.go`, `path.go` | `sets`/`implies`, section `defaults` last and only into free paths; path conflicts by `priority`/`merge`; body paths. |
+| `exec_each.go`, `exec_unknown.go`, `reject.go` | Sections with `each`; unknown parameters; the refusal and its code. |
 | `emit.go` | The reverse pass over the **same** table: `maps_to⁻¹`, `value_map⁻¹`, `sets` by matching, `compose`, `emit.form_from`. |
 | `parse.go` / `element.go` | Entry points for text and for an already decoded object element. |
 | `trace.go` | Optional JSON-Lines trace (off by default) for mechanical Go↔Dart diffing. |
@@ -326,7 +331,8 @@ semantics: `contract/docs/BACKUP.md`.
 | `state_service.go` | Dirty markers (`MarkConfigStale`/`ClearCacheStale`), settings (auto-update enabled, cached launcher version); publishes `StateChanged`. |
 | `srs_downloader.go` | Remote rule-set (.srs) HTTP fetch + group download for the Rules tab; target-aware paths (local vs. a machine's `srs/`). |
 | `proxy_transport.go` | `ProxyTransport` seam: proxy-group operations (list, select, latency test, balancer pool) resolved **per scope** — Clash HTTP for the local core, gRPC for the daemon or a selected machine. |
-| `lxd_remote_registry.go` | Machine registry (`bin/remote-daemons.json`): `RemoteDaemon` entries (id / name / addr / fingerprint / GOOS / GOARCH), per-machine client-identity directories, add / edit / remove with directory cleanup. |
+| `lxd_remote_registry.go` | Machine registry (`bin/remote-daemons.json`): `RemoteDaemon` entries (id / name / addr / fingerprint / GOOS / GOARCH), order, edit, remove with directory cleanup. |
+| `lxd_remote_pairing.go`, `lxd_remote_profile.go`, `lxd_remote_health.go`, `lxd_remote_admin.go` | Pairing and per-machine client-identity directories; copying a profile between machines; health and passport; calls to the machine's daemon. |
 | `lxd_remote_transport.go` | gRPC transport to a selected machine (connect / disconnect, streams, admin calls). |
 | `lxd_remote_resources.go` | `CollectDeployResources` — gathers the local rule-sets a machine's config references, for Deploy to ship alongside the JSON. Widget-free, hence unit-tested. |
 | `lxd_remote_migration.go` | One-time migration of the pre-SPEC-098 singleton remote profile into the owning machine's directory; refuses (with a warning) when several machines are paired. |

@@ -720,3 +720,24 @@
 Проверено: под `-race` новый `TestMachineSaveBuildsFromWhatWasSaved` и дополненный `TestWindowSaveKeepsWhatCameMeanwhile`; тесты отчёта сборки и Debug API. Окна и живая машина не проверялись.
 
 Живая проверка (к шагу 4): Save у машины с предупреждением сборки и сразу обновить подписки — окно всё равно перечисляет, что не вошло в конфиг.
+
+## R13a. Разрез больших файлов `core/`
+
+Находка [FINDINGS_CORE.md](FINDINGS_CORE.md) №25. Объявления верхнего уровня перенесены вместе с комментариями в новые файлы тех же пакетов. Логика, имена и сигнатуры не менялись.
+
+| Файл | Было строк | Стало | Новые файлы | Коммит |
+|---|---|---|---|---|
+| `core/config/linkmap/exec.go` | 3750 | 865 | `exec_convert.go` 732, `exec_source.go` 650, `exec_defaults.go` 471, `exec_unknown.go` 259, `exec_when.go` 258, `exec_each.go` 198, `path.go` 161, `exec_write.go` 143, `reject.go` 105 | `ed2d1d6d` |
+| `core/config/nodeflow/sanitize.go` | 2761 | 1099 | `relations.go` 647, `constraints.go` 538, `values.go` 222, `repairs.go` 199, `implies.go` 109 | `327557f7` |
+| `core/config/registry/registry.go` | 2080 | 65 | `query.go` 792, `schema.go` 791, `load.go` 456 | `b6473bae` |
+| `core/config/outbound_generator.go` | 1768 | 1064 | `node_emit.go` 569, `node_detour_cycles.go` 157 | `438ee57c` |
+| `core/services/lxd_remote_registry.go` | 1743 | 836 | `lxd_remote_pairing.go` 459, `lxd_remote_admin.go` 205, `lxd_remote_health.go` 182, `lxd_remote_profile.go` 115 | `ee4f4b36` |
+
+- **Сверх предложенных швов:** `exec_defaults.go` (умолчания, `sets`, `implies`, `assigns`), `exec_write.go` (спор за путь) и `lxd_remote_admin.go` (вызовы демона). Без них в `exec.go` и реестре машин осталось бы ещё по нескольку сотен строк другой темы.
+- **Страж имён схем** `TestNoSchemeNamesInEngine` перечисляет файлы каталогом: новые под него попадают.
+- **Контракт 1.1.250.** Реестр называет место кода как `путь.go:Имя`, и линтер `TestRegistryCodeRefsResolve` требует, чтобы имя было объявлено в этом файле. Пути в девяти файлах реестра обновлены, поэтому нужен бамп. Поля, коды и корпус прежние.
+- **Не тронуты** номера строк `exec.go:…` и `outbound_generator.go:…` в `contract/docs/MAPPER_ENGINE.md` и `NODE_LINK.md`: они устарели ещё до разреза.
+
+Проверка «ничего не потеряно»: исходный текст всех объявлений пакета с комментариями, по алфавиту, до и после совпал побайтно у четырёх пакетов. У `registry` отличаются только пробелы: `registry.go` не был отформатирован `gofmt`, а новые файлы отформатированы. Вывод `go doc -all -u` содержит те же строки; порядок групп констант в нём зависит от имён файлов. У `core/config` изменился один абзац описания пакета — перечень файлов. Переменные пакета друг от друга не зависят, `init()` не переносились.
+
+После каждого файла, на выгрузке закоммиченного кода с ним: `go build ./...`, `go vet` пакета, `TestEngineVsConfCorpus`, `TestEngineVsXrayCorpus`, `TestNoSchemeNamesInEngine`, `TestSanitize*`, `TestRemoteRegistry*`, `TestIDSpace*`, `TestRegistryCodeRefsResolve`, `TestGoldenScenarios`. Живая проверка не нужна: поведение не менялось.

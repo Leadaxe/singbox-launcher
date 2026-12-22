@@ -188,7 +188,9 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 | Файл | Назначение |
 |------|---------|
-| `outbound_generator.go` | Оркестратор `GenerateOutboundsFromParserConfig` плюс `GenerateNodeJSON`/`GenerateEndpointJSON`/`GenerateSelectorWithFilteredAddOutbounds` (утончён после разбиений [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md)). |
+| `outbound_generator.go` | Оркестратор `GenerateOutboundsFromParserConfig` и `GenerateSelectorWithFilteredAddOutbounds`. |
+| `node_emit.go` | JSON одного узла: `GenerateNodeJSON`/`GenerateEndpointJSON`, `EmitNodeJSONsFor` (хопы, группы, сырые тела). |
+| `node_detour_cycles.go` | `sanitizeNodeDetours` — кольца detour между узлами, до сборки селекторов. |
 | `outbound_validity.go` | Трёхпроходный алгоритм: `buildOutboundsInfo` → `computeOutboundValidity` (топологическая сортировка, детект циклов) → `generateSelectorJSONs`. |
 | `outbound_jsonbuilder.go` | `JSONBuilder{parts}` с безопасным по порядку вставки `AppendField` (заменяет связку `fmt.Sprintf`+`strings.Join`). |
 | `outbound_filter.go` | Фильтрация узлов для селекторов (`filterNodesForSelector`, `FilterNodesExcludeFromGlobal`, синтетический узел expose, хелперы предпросмотра). Ключ фильтра с некорректной регуляркой отбрасывается как отсутствующий: опечатка не должна лишать пользователя всех узлов, а чинить это в `MatchesPattern` нельзя — тот же матчер обслуживает skip-фильтры подписок, где «битый = совпало всё» выбросил бы все узлы разом. |
@@ -217,12 +219,12 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 ### `core/config/registry`
 
 **Ответственность:** читает реестр контракта (`contract/registry/*.json`) и отдаёт его санитайзеру и эмиттеру узла в разрешённом виде (`ref` подставлены, `__dialer` влит, вариантные транспорты собраны). Только загрузка и индексы; ни одной схемы по имени код не знает.
-- `registry.go` — загрузка и индексы; `form.go` — атрибут `form` для форм узлов; `mapper.go`; `rule_conditions.go` — таблица условий для формы правила.
+- `registry.go` — `Registry`, `Get`; `schema.go` — типы схемы тела; `load.go` — чтение файлов и подстановка `ref`; `query.go` — вопросы к реестру; `form.go` — атрибут `form` для форм узлов; `mapper.go`; `rule_conditions.go` — таблица условий для формы правила.
 
 ### `core/config/nodeflow`
 
 **Ответственность:** ядро конвейера узла: санитайзер по реестру, тупой эмиттер и гейт сборки по версии ядра и платформе. Ветвлений `if scheme == …` нет; предупреждения идут в порядке `body.order`.
-- `sanitize.go`, `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go` / `rule_core_gate.go`, `authored.go`.
+- `sanitize.go` — обход тела; `relations.go`, `constraints.go`, `implies.go`, `repairs.go`, `values.go` — его правила; `coerce.go`, `emit.go`, `gate.go` / `config_gate.go` / `group_mode_gate.go` / `fast_fail_gate.go` / `rule_core_gate.go`, `authored.go`.
 
 ### `core/config/linkmap` — движок разбора источников узла
 
@@ -235,7 +237,10 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `plan.go` | Секция, скомпилированная в план исполнения: развёрнуты `include`-блоки, подставлен `$base`, записи разложены на проход A (селекторы) и проход B, собрано множество объявленных имён параметров. Строится один раз на процесс (`Planes()`). |
 | `select.go` / `detect.go` | Какая секция и какая форма ведёт этот текст — по предикатам `detect` реестра (`SelectURI`, `SelectKind`); ветка `default` с настоящим предикатом не конкурирует. |
 | `space.go` | Пространство источников: собственный лексер authority (multi-port, голый IPv6, последний `@`), разбор query с сохранением порядка, адресация `json.<путь>` и `ini.<секция>.<ключ>`. |
-| `exec.go` | Исполнение таблицы: проходы A/B, `sets`/`implies`/`extract`/`split_into`, `when`, спор за путь по `priority`/`merge`, `defaults` секции — последними и только в незанятый путь. |
+| `exec.go` | Исполнение таблицы над одной записью: проходы A/B, `applyEntry`, наборы схемы, подпись. |
+| `exec_source.go`, `exec_convert.go`, `exec_when.go` | Откуда берётся значение (userinfo, списки, `extract`), как преобразуется (`split_into`, `value_map`, `normalize`), когда запись действует. |
+| `exec_defaults.go`, `exec_write.go`, `path.go` | `sets`/`implies`, `defaults` секции — последними и только в незанятый путь; спор за путь по `priority`/`merge`; пути тела. |
+| `exec_each.go`, `exec_unknown.go`, `reject.go` | Секции с `each`; незнакомые параметры; отказ и его код. |
 | `emit.go` | Обратный ход по ТОЙ ЖЕ таблице: `maps_to⁻¹`, `value_map⁻¹`, `sets` сопоставлением, `compose`, `emit.form_from`. |
 | `parse.go` / `element.go` | Точки входа для текста и для уже разобранного объектного элемента. |
 | `trace.go` | Необязательная трасса в JSON Lines (по умолчанию выключена) для механической сверки Go↔Dart диффом. |
@@ -328,7 +333,8 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `state_service.go` | Dirty-маркеры (`MarkConfigStale`/`ClearCacheStale`), настройки (включено ли авто-обновление, кешированная версия лаунчера); публикует `StateChanged`. |
 | `srs_downloader.go` | HTTP-загрузка удалённых rule-set'ов (.srs) и групповая загрузка для вкладки Rules; пути с учётом таргета (локальные против `srs/` машины). |
 | `proxy_transport.go` | Шов `ProxyTransport`: операции с группами прокси (список, выбор, тест задержки, пул балансировщика) резолвятся **по области** — Clash HTTP для локального ядра, gRPC для демона или выбранной машины. |
-| `lxd_remote_registry.go` | Реестр машин (`bin/remote-daemons.json`): записи `RemoteDaemon` (id / имя / адрес / отпечаток / GOOS / GOARCH), каталоги клиентской идентичности на машину, добавление/правка/удаление с чисткой директорий. |
+| `lxd_remote_registry.go` | Реестр машин (`bin/remote-daemons.json`): записи `RemoteDaemon` (id / имя / адрес / отпечаток / GOOS / GOARCH), порядок, правка, удаление с чисткой каталогов. |
+| `lxd_remote_pairing.go`, `lxd_remote_profile.go`, `lxd_remote_health.go`, `lxd_remote_admin.go` | Сопряжение и каталоги клиентских ключей машины; перенос профиля между машинами; health и паспорт; вызовы демона машины. |
 | `lxd_remote_transport.go` | gRPC-транспорт к выбранной машине (подключение/отключение, стримы, admin-вызовы). |
 | `lxd_remote_resources.go` | `CollectDeployResources` — собирает локальные rule-set'ы, на которые ссылается конфиг машины, чтобы Deploy отправил их вместе с конфигом. Без виджетов, поэтому покрыт юнит-тестами. |
 | `lxd_remote_migration.go` | Одноразовая миграция singleton-профиля до [SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md) в директорию машины-владельца; при нескольких сопряжённых машинах отказывается работать с предупреждением. |
