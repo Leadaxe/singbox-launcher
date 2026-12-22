@@ -499,6 +499,11 @@ func showSourceEditWindowAt(
 		return
 	}
 
+	row := newSourceRowRef(m, sourceIndex)
+	// at — где источник окна стоит сейчас. sourceIndex дальше годится только
+	// для чтения при постройке окна.
+	at := func() int { return row.in(presenter.Model()) }
+
 	// Window title — берём полный URL/Label без обрезки; OS title-bar
 	// сам ellipsis'ит до доступной ширины (избегаем двойного "...").
 	mm := presenter.Model()
@@ -667,8 +672,7 @@ func showSourceEditWindowAt(
 	// srcRef — рабочая копия, если источник ещё существует в модели (список
 	// могли перестроить, пока окно открыто); nil — форме больше некого править.
 	srcRef := func() *wizardmodels.Source {
-		mm := presenter.Model()
-		if mm == nil || sourceIndex >= len(mm.Sources) {
+		if at() < 0 {
 			return nil
 		}
 		return &scratch
@@ -758,7 +762,7 @@ func showSourceEditWindowAt(
 	// Пересборка набора вкладок: вкладка «Группа» появляется и исчезает
 	// вместе с галкой. Объявлена заранее — сами вкладки строятся ниже.
 	var syncFoldTabVisible func()
-	foldTabBody := newReplaceTab(presenter.Model(), sourceIndex, func() { applyFoldFromForm() })
+	foldTabBody := newReplaceTab(presenter.Model(), at, func() { applyFoldFromForm() })
 
 	// SPEC 110: форма цепочки. Существует только у источника-цепочки, где
 	// заменяет собой всё остальное: ни URL, ни URI, ни свёртки у неё нет.
@@ -1560,17 +1564,15 @@ func showSourceEditWindowAt(
 	// такой мутации снимок окна устарел, и Save записал бы его поверх
 	// операции — значит копию обязательно перечитать из живой записи.
 	nodeOps := &previewNodeOps{
-		presenter:   presenter,
-		guiState:    guiState,
-		win:         win,
-		sourceIndex: sourceIndex,
-		kind:        m.Sources[sourceIndex].Kind,
+		presenter: presenter,
+		guiState:  guiState,
+		win:       win,
+		row:       &row,
+		kind:      m.Sources[sourceIndex].Kind,
 		reloadScratch: func() {
-			mm := presenter.Model()
-			if mm == nil || sourceIndex < 0 || sourceIndex >= len(mm.Sources) {
-				return
+			if i := at(); i >= 0 {
+				scratch = presenter.Model().Sources[i].Clone()
 			}
-			scratch = mm.Sources[sourceIndex].Clone()
 		},
 	}
 
@@ -1615,14 +1617,15 @@ func showSourceEditWindowAt(
 		previewListHost.Add(layout.NewSpacer())
 		previewListHost.Refresh()
 		m := presenter.Model()
-		if m == nil || sourceIndex >= len(m.Sources) {
+		i := at()
+		if i < 0 {
 			fetchInProgress = false
 			return
 		}
 		// Snapshot источника на UI-thread. Глубокая копия обязательна: горутина
 		// читает Skip и гоняет merge по Nodes/PendingDisabled, а поверхностная
 		// копия разделила бы backing-массивы с моделью и scratch'ем UI-потока.
-		snapshot := m.Sources[sourceIndex].Clone()
+		snapshot := m.Sources[i].Clone()
 		// SPEC 118 W6 (хвост ревью W3): ревизия модели на момент снятия
 		// снимка. Окно источника правит МОДЕЛЬ на Save, а Save доступен всё
 		// время полёта fetch'а — запись снимка целиком откатила бы его.
@@ -1697,19 +1700,19 @@ func showSourceEditWindowAt(
 			// Подписка без единого узла = «её ещё ни разу не обновляли»
 			// (или последний ответ был недостоверен): показываем affordance
 			// одноразового fetch'а, а не пустой список.
-			if model != nil && sourceIndex < len(model.Sources) {
-				src := model.Sources[sourceIndex]
+			if i := row.in(model); i >= 0 {
+				src := model.Sources[i]
 				switch src.Kind {
 				case wizardmodels.SourceKindFolder, wizardmodels.SourceKindSubscription:
 					if len(src.Nodes) == 0 {
 						needsFetch = src.Kind == wizardmodels.SourceKindSubscription
 					} else {
-						emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), sourceIndex, map[string]int{})
+						emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
 						rows = buildPreviewRows(src.Nodes, emitted.Nodes)
 						annotatePreviewGroupRows(rows, src.Nodes, model.Sources, src.ID)
 					}
 				default:
-					emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), sourceIndex, map[string]int{})
+					emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
 					rows = buildPreviewRows(nil, emitted.Nodes)
 					if len(rows) == 0 && len(emitted.Warnings) == 0 {
 						err = fmt.Errorf("%s", locale.T("node has no body — set a URI or JSON"))
@@ -2365,12 +2368,13 @@ func showSourceEditWindowAt(
 		// рендерим их синхронно и read-only (SPEC 118 Т8: узлы подписки
 		// несвободны; правка узлов папки — вкладка Preview, SPEC 116 W5).
 		model := presenter.Model()
-		if model == nil || sourceIndex >= len(model.Sources) {
+		i := row.in(model)
+		if i < 0 {
 			setJSONText("")
 			jsonStatus.SetText("")
 			return
 		}
-		src := model.Sources[sourceIndex]
+		src := model.Sources[i]
 		if len(src.Nodes) == 0 {
 			setJSONText("")
 			// SPEC 116 W4: пустая папка — законное состояние, а не «ещё не
@@ -2382,7 +2386,7 @@ func showSourceEditWindowAt(
 			}
 			return
 		}
-		emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), sourceIndex, map[string]int{})
+		emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
 		text, status := renderUnpackedNodes(emitted.Nodes, wizardbusiness.TailscaleRemoteRootOf(model))
 		setJSONText(text)
 		jsonStatus.SetText(status)
@@ -2426,7 +2430,7 @@ func showSourceEditWindowAt(
 		// выгрузка, и уезжает в буфер ровно то, что показано на этой вкладке
 		// (но БЕЗ обрезки по previewNodeCap — см. folder_copy_json.go).
 		// У подписки кнопки нет: её состав забирается собственным URL.
-		copyBtn := folderCopyJSONButton(isFolderSource, presenter, sourceIndex, win)
+		copyBtn := folderCopyJSONButton(isFolderSource, presenter, at, win)
 		if copyBtn != nil {
 			jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter,
 				container.NewHBox(copyBtn, layout.NewSpacer()))
@@ -2437,7 +2441,7 @@ func showSourceEditWindowAt(
 
 	// SPEC 052 phase 8: Overview-tab включает raw body section (раньше был
 	// отдельный Raw tab — слили чтобы не дублировать read-only inspection).
-	overviewContent, refreshOverviewTab := buildOverviewTab(presenter, sourceIndex, nodeLink)
+	overviewContent, refreshOverviewTab := buildOverviewTab(presenter, at, nodeLink)
 
 	settingsTab := container.NewTabItem(locale.T("Settings"), settingsWithGutter)
 	previewTab := container.NewTabItem(locale.TN(1, "Preview"), previewBox)
@@ -2485,8 +2489,8 @@ func showSourceEditWindowAt(
 		if m.Sources[sourceIndex].Kind == wizardmodels.SourceKindSubscription {
 			importRules = newImportRulesTab(win, srcRef,
 				func() *wizardmodels.Source {
-					if mm := presenter.Model(); mm != nil && sourceIndex < len(mm.Sources) {
-						return &mm.Sources[sourceIndex]
+					if i := at(); i >= 0 {
+						return &presenter.Model().Sources[i]
 					}
 					return nil
 				},
@@ -2673,6 +2677,13 @@ func showSourceEditWindowAt(
 		runPendingEditGuards(closeGuards(), doSave, nil)
 	})
 	doSave = func() {
+		// Источника (или узла контейнера) больше нет: записать правку некуда.
+		// Окно остаётся открытым — введённое можно скопировать.
+		savedAt := at()
+		if savedAt < 0 || (editingNode && wizardbusiness.NodeByLink(presenter.Model(), nodeLink) == nil) {
+			dialog.ShowError(errors.New(locale.T("This source is no longer in the Configurator's list, so the changes cannot be saved here. Close this window and open the source again.")), win)
+			return
+		}
 		// Свёртка собирается ЗДЕСЬ, а не только по событиям отдельных
 		// виджетов: у Interval/URL/Tolerance/липкости обработчиков нет, и
 		// правка «зайти на Группу, поменять интервал, Save» молча терялась —
@@ -2717,13 +2728,13 @@ func showSourceEditWindowAt(
 		// Главное Направление как цель detour (решение владельца 13.12.2026):
 		// сохранение, после которого в нём не осталось бы ни одного сервера,
 		// отклоняется — прежнее значение остаётся в модели.
-		if refusal := mainDirectionRefusalForSave(presenter.Model(), editingNode, nodeLink, sourceIndex, &scratch, enabledEdits); refusal != "" {
+		if refusal := mainDirectionRefusalForSave(presenter.Model(), editingNode, nodeLink, savedAt, &scratch, enabledEdits); refusal != "" {
 			dialog.ShowError(errors.New(refusal), win)
 			return
 		}
 		// Имя сервера одно на всех своих (NODE_LINK.md §3): занятое меняется
 		// в окне, и Save повторяется уже с новым.
-		if names := serverNamesForSave(presenter.Model(), editingNode, nodeLink, sourceIndex, &scratch); names != nil {
+		if names := serverNamesForSave(presenter.Model(), editingNode, nodeLink, savedAt, &scratch); names != nil {
 			raw := strings.TrimSpace(scratch.NodeTagOrLabel())
 			if holder, taken := names.Holder(raw); taken {
 				showNameTakenDialog(win, names, raw, holder, func(name string) {
@@ -2801,7 +2812,7 @@ func showSourceEditWindowAt(
 			if nodeIdentityOwner && nodeTagAtOpen != "" {
 				wizardbusiness.FreezeTailscaleStateDirForNode(nil, nodeTagAtOpen, nil, &scratch.Node)
 			}
-			affected = applySourceEditToModel(presenter, guiState, presenter.Model(), sourceIndex, &scratch, enabledEdits)
+			affected = applySourceEditToModel(presenter, guiState, presenter.Model(), savedAt, &scratch, enabledEdits)
 			repointed = len(affected) > 0
 			// Верхний узел переименован — ссылки идут за ним тем же путём, что
 			// у узла контейнера: узел никуда не делся, у него сменилось имя.

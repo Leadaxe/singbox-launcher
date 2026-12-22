@@ -41,10 +41,10 @@ type replaceTab struct {
 	takenLabel *widget.Label
 	content    fyne.CanvasObject
 
-	// model / sourceIndex — чей тег свёртки правится: занятость тега
+	// model / sourceAt — чей тег свёртки правится: занятость тега
 	// считается по модели БЕЗ свёртки самого источника.
-	model       *wizardmodels.WizardModel
-	sourceIndex int
+	model    *wizardmodels.WizardModel
+	sourceAt func() int
 
 	// modeLabels — подписи режимов в порядке manual / auto / both.
 	modeLabels []string
@@ -57,10 +57,10 @@ type replaceTab struct {
 
 // newReplaceTab собирает вкладку. onChange вызывается после любой правки
 // пользователем — вызывающий сохраняет модель.
-func newReplaceTab(model *wizardmodels.WizardModel, sourceIndex int, onChange func()) *replaceTab {
+func newReplaceTab(model *wizardmodels.WizardModel, sourceAt func() int, onChange func()) *replaceTab {
 	t := &replaceTab{
-		model:       model,
-		sourceIndex: sourceIndex,
+		model:    model,
+		sourceAt: sourceAt,
 		modeLabels: []string{
 			locale.T("Selector (manual pick)"),
 			locale.T("Auto-select group (urltest)"),
@@ -220,7 +220,7 @@ func (t *replaceTab) updateTagsHint() {
 // updateTakenWarning — предупреждение о теге, который уже носит кто-то другой.
 func (t *replaceTab) updateTakenWarning(tags []string) {
 	for _, tag := range tags {
-		owner := wizardbusiness.ReplaceTagOwner(t.model, t.sourceIndex, tag)
+		owner := wizardbusiness.ReplaceTagOwner(t.model, t.sourceAt(), tag)
 		if owner == "" {
 			continue
 		}

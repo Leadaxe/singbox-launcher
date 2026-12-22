@@ -78,10 +78,10 @@ func newFolderAddNodes(ops *previewNodeOps, win fyne.Window) *folderAddNodes {
 		return nil
 	}
 	m := ops.presenter.Model()
-	if m == nil || ops.sourceIndex < 0 || ops.sourceIndex >= len(m.Sources) {
+	if m == nil || ops.index() < 0 || ops.index() >= len(m.Sources) {
 		return nil
 	}
-	id := strings.TrimSpace(m.Sources[ops.sourceIndex].ID)
+	id := strings.TrimSpace(m.Sources[ops.index()].ID)
 	if id == "" {
 		return nil
 	}

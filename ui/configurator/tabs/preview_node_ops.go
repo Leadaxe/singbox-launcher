@@ -68,10 +68,12 @@ type previewNodeOps struct {
 	// win — окно источника: владелец диалогов операции. Диалог живёт ровно
 	// столько, сколько окно, и закрытие окна его уносит.
 	win fyne.Window
-	// sourceIndex — позиция контейнера в m.Sources. Индекс, а не ULID:
-	// вызывающая сторона (окно) уже живёт индексом, и вторая адресация
-	// разъехалась бы с первой на любой перестановке списка.
+	// sourceIndex — позиция контейнера в m.Sources у строки списка: список
+	// перерисовывается с каждой мутацией. Читать через index().
 	sourceIndex int
+	// row — источник окна правки: оно живёт дольше списка, и номер строки за
+	// это время меняется. nil — операции строки списка, номер в sourceIndex.
+	row *sourceRowRef
 	// kind — вид контейнера на момент открытия окна. От него зависит, какие
 	// пункты меню вообще существуют: у подписки узлы несвободны
 	// (features/sources.md §«Свобода и несвобода узлов»).
@@ -90,6 +92,14 @@ type previewNodeOps struct {
 	// одно окно, и различие «в папке / в корне» — это адрес узла, а не повод
 	// заводить вторую форму.
 	rootNode bool
+}
+
+// index — нынешний номер строки источника; -1 — его в модели больше нет.
+func (o *previewNodeOps) index() int {
+	if o.row != nil {
+		return o.row.in(o.presenter.Model())
+	}
+	return o.sourceIndex
 }
 
 // nodeOpsAllowed — состав этого контейнера правится командами меню.
@@ -156,10 +166,10 @@ func (o *previewNodeOps) applyReorder(identities []string, from, to int) {
 		return
 	}
 	m := o.presenter.Model()
-	if m == nil || o.sourceIndex < 0 || o.sourceIndex >= len(m.Sources) {
+	if m == nil || o.index() < 0 || o.index() >= len(m.Sources) {
 		return
 	}
-	src := &m.Sources[o.sourceIndex]
+	src := &m.Sources[o.index()]
 
 	fromIdx := nodeIndexByTag(src.Nodes, identities[from])
 	toIdx := nodeIndexByTag(src.Nodes, identities[to])
@@ -357,13 +367,13 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 	)
 	switch {
 	case move && dstID == "":
-		affected, err = wizardbusiness.MoveNodeToRoot(m, o.sourceIndex, rawTag)
+		affected, err = wizardbusiness.MoveNodeToRoot(m, o.index(), rawTag)
 	case move:
-		affected, err = wizardbusiness.MoveNodeToFolder(m, o.sourceIndex, rawTag, dstID)
+		affected, err = wizardbusiness.MoveNodeToFolder(m, o.index(), rawTag, dstID)
 	case dstID == "":
-		affected, err = wizardbusiness.CopyNodeToRoot(m, o.sourceIndex, rawTag)
+		affected, err = wizardbusiness.CopyNodeToRoot(m, o.index(), rawTag)
 	default:
-		affected, err = wizardbusiness.CopyNodeToFolder(m, o.sourceIndex, rawTag, dstID)
+		affected, err = wizardbusiness.CopyNodeToFolder(m, o.index(), rawTag, dstID)
 	}
 	if err != nil {
 		dialog.ShowError(err, o.win)
@@ -406,14 +416,14 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 // для показа, а не для защиты, и завязывать на его состав корректность мутации
 // значит потерять её при первой же правке фильтра.
 func (o *previewNodeOps) moveIsNoop(m *wizardmodels.WizardModel, dstID string) bool {
-	if o.sourceIndex < 0 || o.sourceIndex >= len(m.Sources) {
+	if o.index() < 0 || o.index() >= len(m.Sources) {
 		return false
 	}
 	dstID = strings.TrimSpace(dstID)
 	if dstID == "" {
 		return !o.inFolder()
 	}
-	return o.inFolder() && strings.TrimSpace(m.Sources[o.sourceIndex].ID) == dstID
+	return o.inFolder() && strings.TrimSpace(m.Sources[o.index()].ID) == dstID
 }
 
 // showDeleteDialog — удаление узла из контейнера, с подтверждением.
@@ -428,8 +438,8 @@ func (o *previewNodeOps) showDeleteDialog(rawTag string) {
 	title := locale.T("Delete node")
 	message := locale.Tf("Delete node %q from this folder?", rawTag)
 	m := o.presenter.Model()
-	if o.inFolder() && m != nil && o.sourceIndex >= 0 && o.sourceIndex < len(m.Sources) {
-		gone := wizardbusiness.FolderServerTargets(m, m.Sources[o.sourceIndex].ID, rawTag)
+	if o.inFolder() && m != nil && o.index() >= 0 && o.index() < len(m.Sources) {
+		gone := wizardbusiness.FolderServerTargets(m, m.Sources[o.index()].ID, rawTag)
 		if block, target := newFolderTargetsBlock(m, gone); block != nil {
 			msg := widget.NewLabel(message)
 			msg.Wrapping = fyne.TextWrapWord
@@ -476,10 +486,10 @@ func newFolderTargetsBlock(m *wizardmodels.WizardModel, tags map[string]bool) (f
 // — поэтому задетые источники называются диалогом удаления.
 func (o *previewNodeOps) applyDelete(rawTag string) {
 	m := o.presenter.Model()
-	if m == nil || o.sourceIndex < 0 || o.sourceIndex >= len(m.Sources) {
+	if m == nil || o.index() < 0 || o.index() >= len(m.Sources) {
 		return
 	}
-	src := &m.Sources[o.sourceIndex]
+	src := &m.Sources[o.index()]
 	folderID := strings.TrimSpace(src.ID)
 	found := -1
 	for i := range src.Nodes {
@@ -517,7 +527,7 @@ func (o *previewNodeOps) applyDelete(rawTag string) {
 // СРАЗУ ЗА контейнером (business.insertSourceAfter), поэтому индекс самого
 // контейнера не меняется — сдвигаются только источники ПОСЛЕ него. И окно
 // источника, и drill-down списка продолжают адресовать свой контейнер тем же
-// o.sourceIndex, и перечитывание ниже попадает в него, а не в вынесенный узел.
+// o.index(), и перечитывание ниже попадает в него, а не в вынесенный узел.
 func (o *previewNodeOps) afterModelMutation() {
 	if o.reloadScratch != nil {
 		o.reloadScratch()
@@ -567,7 +577,7 @@ func (o *previewNodeOps) duplicate(rawTag string) {
 	if m == nil {
 		return
 	}
-	name, err := wizardbusiness.DuplicateNode(m, o.sourceIndex, rawTag)
+	name, err := wizardbusiness.DuplicateNode(m, o.index(), rawTag)
 	if err != nil {
 		dialog.ShowError(err, o.win)
 		return

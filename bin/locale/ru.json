@@ -3812,6 +3812,9 @@
   "This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version.": {
     "value": "Этот сервер из подписки. Правки действуют до следующего обновления подписки, которое заменит его версией провайдера."
   },
+  "This source is no longer in the Configurator's list, so the changes cannot be saved here. Close this window and open the source again.": {
+    "value": "Этого источника больше нет в списке Конфигуратора, поэтому сохранить правки здесь нельзя. Закройте это окно и откройте источник заново."
+  },
   "This rule has its own action %q: Direction does not apply.": {
     "value": "У правила своё действие %q: Direction к нему не применяется."
   },
