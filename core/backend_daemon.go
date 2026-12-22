@@ -51,8 +51,13 @@ type DaemonBackend struct {
 
 	// applyMu сериализует Start/Restart/Stop от дребезга кнопок.
 	applyMu sync.Mutex
-	// starts — сколько StartVPN сейчас выполняется (startPhase).
+	// starts — сколько запусков сейчас выполняется: Start, Restart и повтор
+	// после FATAL (beginStart).
 	starts atomic.Int32
+	// stopGen растёт на каждом Stop; startGen — его значение у последнего
+	// начатого запуска. Разошлись — запуск отменён (startPhase).
+	stopGen  atomic.Uint64
+	startGen atomic.Uint64
 
 	// rejectTries — сколько узлов выключено за текущий заход Start/Restart
 	// по второму источнику сигнала (422 / FATAL). Сбрасывается при STARTED.
@@ -286,22 +291,53 @@ func (b *DaemonBackend) StartVPN(skipRunningCheck ...bool) {
 		}
 		return
 	}
-	b.starts.Add(1)
+	b.applyInBackground("StartVPN", false)
+}
+
+// applyInBackground — Start и Restart: запуск занимается сразу, а не в
+// горутине, чтобы Stop, нажатый следом, его отменил.
+func (b *DaemonBackend) applyInBackground(caller string, forced bool) {
+	gen, ok := b.beginStart(caller)
+	if !ok {
+		return
+	}
 	go func() {
-		ac.notifyStartPhase()
-		defer func() {
-			b.starts.Add(-1)
-			ac.notifyStartPhase()
-		}()
-		b.applyCurrentConfig("StartVPN", false)
+		defer b.endStart()
+		b.ac.notifyStartPhase()
+		b.applyCurrentConfig(caller, forced, gen)
 	}()
 }
 
-func (b *DaemonBackend) startPhase() StartPhase {
-	if b.starts.Load() > 0 {
-		return StartPending
+// beginStart отмечает запуск (startPhase, CoreRunningOrStarting). false — идёт
+// переезд данных. Флаг переезда сверяется после отметки, а SwitchPortable
+// сверяет отметку после флага: одна из сторон заметит другую. За true следует
+// endStart.
+func (b *DaemonBackend) beginStart(caller string) (gen uint64, ok bool) {
+	gen = b.stopGen.Load()
+	b.startGen.Store(gen)
+	b.starts.Add(1)
+	if b.ac.IsStorageSwitching() {
+		b.starts.Add(-1)
+		debuglog.WarnLog("daemon.%s: refused, data move in progress", caller)
+		return 0, false
 	}
-	return StartIdle
+	return gen, true
+}
+
+func (b *DaemonBackend) endStart() {
+	b.starts.Add(-1)
+	b.ac.notifyStartPhase()
+}
+
+func (b *DaemonBackend) startPhase() StartPhase {
+	switch {
+	case b.starts.Load() == 0:
+		return StartIdle
+	case b.startGen.Load() == b.stopGen.Load():
+		return StartPending
+	default:
+		return StartCancelling
+	}
 }
 
 // RestartVPN implements CoreBackend: тот же apply — демон подменит инстанс
@@ -313,14 +349,15 @@ func (b *DaemonBackend) startPhase() StartPhase {
 // доехали бы до демона — ровно тот баг «новый конфиг не загружается при
 // перезапуске». Согласовано с classic-путём кнопки Rebuild (forced=true).
 func (b *DaemonBackend) RestartVPN() {
-	go b.applyCurrentConfig("RestartVPN", true)
+	b.applyInBackground("RestartVPN", true)
 }
 
 // applyCurrentConfig — общий путь Start/Restart: rebuild → read → apply.
 // forced прокидывается в RebuildConfigIfDirty: Restart форсирует полную
 // пересборку, Start — обычный dirty-путь. 422 с именем узла выключает
 // узел и повторяет apply в этом же заходе (потолок daemonRejectStartCap).
-func (b *DaemonBackend) applyCurrentConfig(caller string, forced bool) {
+// gen — из beginStart: Stop, пришедший позже, заход отменяет.
+func (b *DaemonBackend) applyCurrentConfig(caller string, forced bool, gen uint64) {
 	b.applyMu.Lock()
 	defer b.applyMu.Unlock()
 	// Сброс — только у настоящего нового захода (Start/Restart). Заход
@@ -332,7 +369,7 @@ func (b *DaemonBackend) applyCurrentConfig(caller string, forced bool) {
 		atomic.StoreInt32(&b.rejectTries, 0)
 	}
 	for {
-		if !b.applyOnce(caller, forced) {
+		if !b.applyOnce(caller, forced, gen) {
 			return
 		}
 		forced = true
@@ -340,7 +377,7 @@ func (b *DaemonBackend) applyCurrentConfig(caller string, forced bool) {
 }
 
 // applyOnce — один проход rebuild→apply. true = повторить (узел выключен).
-func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
+func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 	ac := b.ac
 
 	// Pre-start rebuild — тот же хук, что в classic ProcessService.Start:
@@ -348,7 +385,13 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 	// Restart форсирует полную пересборку (forced=true), иначе взяли бы
 	// устаревший config.json. Провал пересборки — отказ с диалогом, а не
 	// доставка демону старого файла.
-	if err := ac.rebuildConfigBeforeStart(forced); err != nil {
+	stopped := func() bool { return b.stopGen.Load() != gen }
+	err := ac.rebuildConfigBeforeStart(forced, stopped)
+	if stopped() {
+		debuglog.InfoLog("daemon.%s: cancelled by Stop, config not applied", caller)
+		return false
+	}
+	if err != nil {
 		debuglog.ErrorLog("daemon.%s: config rebuild failed, config not applied: %v", caller, err)
 		ac.ShowRebuildError(err)
 		b.refreshUI()
@@ -497,16 +540,24 @@ func (b *DaemonBackend) retryCoreReject(errText string) bool {
 }
 
 func (b *DaemonBackend) retryAfterCoreFatal(msg string) {
+	gen, ok := b.beginStart("core-reject-fatal")
+	if !ok {
+		return
+	}
+	defer b.endStart()
 	if !b.retryCoreReject(msg) {
 		return
 	}
-	b.applyCurrentConfig("core-reject-fatal", true)
+	b.ac.notifyStartPhase()
+	b.applyCurrentConfig("core-reject-fatal", true, gen)
 }
 
 // StopVPN implements CoreBackend: ядро гаснет, демон и канал остаются жить.
 func (b *DaemonBackend) StopVPN() {
-	// Запуск мог стоять на вопросе страховки и держать applyMu.
-	b.ac.rebuildGate.cancelQuestion()
+	// Идущий запуск держит applyMu и может стоять на вопросе страховки.
+	b.stopGen.Add(1)
+	b.ac.rebuildGate.startAbandoned()
+	b.ac.notifyStartPhase()
 	go func() {
 		b.applyMu.Lock()
 		defer b.applyMu.Unlock()

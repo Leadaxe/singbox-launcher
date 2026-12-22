@@ -156,7 +156,13 @@ func stripANSI(s string) string {
 // Сборки идут по одной (rebuildGate). Из UI-потока не звать: сборка ждёт сеть
 // и ядро, а на пределе страховки — ответа человека в диалоге.
 func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
-	isForced := len(forced) > 0 && forced[0]
+	return ac.rebuildConfig(len(forced) > 0 && forced[0], nil)
+}
+
+// rebuildConfig — тело RebuildConfigIfDirty. abandoned != nil — сборка идёт
+// ради запуска ядра и бросается, когда он отменён: перед каждым кругом
+// проверки и перед вопросом страховки.
+func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) error {
 	if ac == nil || ac.StateService == nil {
 		return nil
 	}
@@ -171,7 +177,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	ac.awaitTemplateRefresh()
 
 	// Вложенный updateConfigFromSubscriptions(false) сюда не возвращается.
-	if err := ac.rebuildGate.enter(); err != nil {
+	if err := ac.rebuildGate.enter(abandoned); err != nil {
 		return err
 	}
 	defer ac.rebuildGate.leave()
@@ -306,8 +312,18 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// автообновление подписок, API /action/rebuild-config.
 	disabler := &savedStateDisabler{s: s, path: statePath}
 	decide, questionCancelled := ac.rebuildDecider()
+	check := coreRejectCheck
+	if abandoned != nil {
+		// Текст отмены узла не называет, поэтому цикл на нём останавливается.
+		check = func(singboxPath, configPath string) error {
+			if abandoned() {
+				return errStartCancelled
+			}
+			return coreRejectCheck(singboxPath, configPath)
+		}
+	}
 	loop := &coreRejectLoop{
-		check:      coreRejectCheck,
+		check:      check,
 		singbox:    ac.FileService.SingboxPath,
 		configPath: ac.FileService.ConfigPath,
 		disabler:   disabler,
@@ -348,8 +364,9 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	if !configValid {
 		checkErr := outcome.CheckErr
 		debuglog.ErrorLog("RebuildConfigIfDirty: sing-box check failed: %v", checkErr)
-		// Вопрос отменил Stop: человек уже всё решил, второй диалог ни к чему.
-		if ac.UIService != nil && ac.UIService.MainWindow != nil && !questionCancelled() {
+		// Запуск отменил Stop: человек уже всё решил, диалог ни к чему.
+		stopped := questionCancelled() || errors.Is(checkErr, errStartCancelled)
+		if ac.UIService != nil && ac.UIService.MainWindow != nil && !stopped {
 			var timeoutErr *CoreCheckTimeoutError
 			if errors.As(checkErr, &timeoutErr) {
 				dialogs.ShowErrorText(ac.UIService.MainWindow,
@@ -533,7 +550,10 @@ func (ac *AppController) configBuiltForOtherCore() bool {
 // is nothing to rebuild it from. A config the core rejected is not an error
 // either: the previous config.json is still on disk and the start goes on with
 // it (SPEC 132 §5А), the dialog has already said so.
-func (ac *AppController) rebuildConfigBeforeStart(forced bool) error {
+//
+// abandoned — отменён ли запуск (rebuildConfig); вызывающий сверяет его и сам,
+// до разбора ошибки.
+func (ac *AppController) rebuildConfigBeforeStart(forced bool, abandoned func() bool) error {
 	// SPEC 185 §2.2: config.json ссылается на набор, которого нет на диске, —
 	// ядро упало бы на старте. Сборка докачает файл либо снимет правило.
 	if !forced && ac.configReferencesMissingRuleSet() {
@@ -542,7 +562,7 @@ func (ac *AppController) rebuildConfigBeforeStart(forced bool) error {
 	if !forced && ac.configBuiltForOtherCore() {
 		forced = true
 	}
-	err := ac.RebuildConfigIfDirty(forced)
+	err := ac.rebuildConfig(forced, abandoned)
 	if errors.Is(err, state.ErrNotFound) {
 		debuglog.InfoLog("pre-start rebuild: no state.json — config.json is used as is")
 		return nil

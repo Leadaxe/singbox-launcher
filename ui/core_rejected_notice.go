@@ -376,6 +376,12 @@ func (app *App) coreRejectDecide(disabled int, cancelled <-chan struct{}) bool {
 		return true
 	}
 
+	select {
+	case <-cancelled: // запуск отменили раньше, чем дошло до вопроса
+		return false
+	default:
+	}
+
 	answer := make(chan bool, 1)
 	var d *dialog.ConfirmDialog // только UI-поток
 	fyne.Do(func() {

@@ -179,18 +179,24 @@ func (s *StateService) ConfigStaleGen() uint64 {
 // меняли. Правка, сохранённая во время сборки, в этот config.json не попала —
 // признак остаётся, и следующая сборка её заберёт.
 func (s *StateService) ClearConfigStaleSince(gen uint64) {
-	if s.ConfigStaleGen() == gen {
-		s.ClearConfigStale()
-	}
+	s.clearConfigStaleIf(func() bool { return s.configStaleGen == gen })
 }
 
 // ClearConfigStale sets ConfigStale=false (called on successful sing-box restart).
 func (s *StateService) ClearConfigStale() {
+	s.clearConfigStaleIf(func() bool { return true })
+}
+
+// clearConfigStaleIf проверяет условие и снимает признак под одним замком:
+// MarkConfigStale между ними потерялся бы.
+func (s *StateService) clearConfigStaleIf(cond func() bool) {
 	s.ConfigStaleMutex.Lock()
-	wasDirty := s.ConfigStale
-	s.ConfigStale = false
+	cleared := s.ConfigStale && cond()
+	if cleared {
+		s.ConfigStale = false
+	}
 	s.ConfigStaleMutex.Unlock()
-	if wasDirty {
+	if cleared {
 		s.publishStateChanged([]string{"restart_dirty_cleared"})
 	}
 }

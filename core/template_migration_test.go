@@ -406,7 +406,7 @@ func TestProcessServiceStart_RebuildFailureDoesNotStartCore(t *testing.T) {
 	}
 	ac.ProcessService = NewProcessService(ac)
 
-	if err := ac.rebuildConfigBeforeStart(false); err == nil {
+	if err := ac.rebuildConfigBeforeStart(false, nil); err == nil {
 		t.Fatal("rebuild with an unusable template must fail")
 	}
 	ac.ProcessService.Start(true)
@@ -417,7 +417,7 @@ func TestProcessServiceStart_RebuildFailureDoesNotStartCore(t *testing.T) {
 	if err := os.Remove(platform.GetWizardStatePath(paths.DataDir(d.root))); err != nil {
 		t.Fatal(err)
 	}
-	if err := ac.rebuildConfigBeforeStart(false); err != nil {
+	if err := ac.rebuildConfigBeforeStart(false, nil); err != nil {
 		t.Fatalf("no state.json means config.json is managed by hand — start must proceed, got %v", err)
 	}
 }

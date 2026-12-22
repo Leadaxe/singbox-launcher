@@ -267,7 +267,7 @@ func (svc *ProcessService) cancelPendingStart() {
 // страховки, и ждать ответа ему незачем.
 func (svc *ProcessService) startWasCancelled() {
 	if svc.startPhase() == StartCancelling {
-		svc.ac.rebuildGate.cancelQuestion()
+		svc.ac.rebuildGate.startAbandoned()
 		svc.ac.notifyStartPhase()
 	}
 }
@@ -335,7 +335,7 @@ func (svc *ProcessService) startOnce(gen uint64, skipRunningCheck ...bool) error
 	// Прежнее «логируем и стартуем со старым config.json» прятало провал:
 	// ядро работало, а настройки не применялись, и узнать об этом было
 	// неоткуда.
-	err := ac.rebuildConfigBeforeStart(false)
+	err := ac.rebuildConfigBeforeStart(false, func() bool { return svc.startCancelled(gen) })
 	if svc.startCancelled(gen) {
 		return errStartCancelled
 	}

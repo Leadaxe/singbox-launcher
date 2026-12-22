@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,6 +85,28 @@ echo "initialize outbound[$n] vless[srv-$n]: bad"; exit 1
 	waitUntil(t, "конец отменённого запуска", func() bool { return ac.StartPhase() == StartIdle })
 	if ac.rebuildGate.awaitingAnswer() || ac.RunningState.IsRunning() {
 		t.Error("после Stop остался вопрос или работает ядро")
+	}
+}
+
+// TestStopBeforeRejectQuestionAbandonsBuild — Stop, нажатый на первых кругах
+// проверки, до вопроса: круги прекращаются, вопрос не появляется.
+func TestStopBeforeRejectQuestionAbandonsBuild(t *testing.T) {
+	ac := newStartLauncher(t, coreRejectAskAfter+3, `n=$(cat "$0.n" 2>/dev/null || echo 0); echo $((n+1)) >"$0.n"
+sleep 0.1; echo "initialize outbound[$n] vless[srv-$n]: bad"; exit 1
+`)
+	var asked, rounds atomic.Int32
+	ac.SetCoreRejectDecider(func(int, <-chan struct{}) bool { asked.Add(1); return false })
+	ac.SetCoreRejectProgress(func(n int) { rounds.Store(int32(n)) })
+	ac.StateService.MarkConfigStale()
+	ac.Backend().StartVPN(true)
+	waitUntil(t, "третий круг проверки", func() bool { return rounds.Load() >= 3 })
+	ac.Backend().StopVPN()
+	waitUntil(t, "конец отменённого запуска", func() bool { return ac.StartPhase() == StartIdle })
+	if n := rounds.Load(); n >= coreRejectAskAfter || asked.Load() != 0 {
+		t.Errorf("после Stop сборка дошла до %d кругов, вопросов %d", n, asked.Load())
+	}
+	if !ac.StateService.IsConfigStale() {
+		t.Error("брошенная сборка сняла признак «конфиг устарел»")
 	}
 }
 
