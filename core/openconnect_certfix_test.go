@@ -41,9 +41,39 @@ func TestFindCertFixNodeByFinalTag(t *testing.T) {
 	if _, err := findCertFixNode(st, "S vpn"); !errors.Is(err, ErrCertFixNodeSubscription) {
 		t.Errorf("узел подписки: %v", err)
 	}
-	for _, tag := range []string{"numbered", "1 numbered"} {
-		if _, err := findCertFixNode(st, tag); !errors.Is(err, ErrCertFixNodeNotFound) {
-			t.Errorf("%q: %v", tag, err)
+	if n, err := findCertFixNode(st, "1 numbered"); err != nil || n.Tag != "numbered" {
+		t.Errorf("переменная в префиксе: %v, %v", n, err)
+	}
+	if _, err := findCertFixNode(st, "numbered"); !errors.Is(err, ErrCertFixNodeNotFound) {
+		t.Errorf("сырой тег: %v", err)
+	}
+}
+
+// «X #2» — собственное имя одного сервера и суффикс другого: правка обязана
+// лечь на тот, который так назвала сборка.
+func TestFindNodeByFinalTagFollowsUniqueSuffix(t *testing.T) {
+	node := func(tag, server string) state.Node {
+		return state.Node{Kind: state.SourceKindServer, Tag: tag, Enabled: true,
+			Body: json.RawMessage(`{"type":"openconnect","server":"` + server + `"}`)}
+	}
+	off := node("X", "disabled source")
+	off.Enabled = false
+	st := &state.State{Sources: []state.Source{
+		{Node: off},
+		{Node: state.Node{Kind: state.SourceKindSubscription, Enabled: true}, ID: "S", Nodes: []state.Node{node("X", "sub")}},
+		{Node: node("X", "own X")},
+		{Node: node("X #2", "own X #2")},
+		{Node: state.Node{Kind: state.SourceKindFolder, Enabled: true}, ID: "F", Nodes: []state.Node{node("fold", "folder")},
+			Replace: &state.FolderReplace{Mode: state.FolderReplaceManual, Tag: "fold"}},
+	}}
+	for tag, want := range map[string]string{"X": "sub", "X #2": "own X", "X #3": "own X #2", "fold #2": "folder", "fold": ""} {
+		_, n := findNodeByFinalTag(st, tag)
+		var body struct{ Server string }
+		if n != nil {
+			_ = json.Unmarshal(n.Body, &body)
+		}
+		if body.Server != want {
+			t.Errorf("%q → %q, нужен %q", tag, body.Server, want)
 		}
 	}
 }

@@ -102,7 +102,7 @@ func SetBodyTopLevelString(body []byte, key, value string) ([]byte, error) {
 // findOwnTailscaleNode — свой узел tailscale с финальным тегом finalTag. Узел
 // подписки, которому сборка отдала этот тег, своим не считается.
 func findOwnTailscaleNode(s *state.State, finalTag string) *state.Node {
-	src, node := state.FindNodeByFinalTag(s.Sources, finalTag)
+	src, node := findNodeByFinalTag(s, finalTag)
 	if node == nil || src.Kind == state.SourceKindSubscription || !isTailscaleServer(node) {
 		return nil
 	}

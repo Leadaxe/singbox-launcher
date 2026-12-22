@@ -1,5 +1,5 @@
-// File node_address.go — адресация узлов: поиск по ссылке и по финальному
-// тегу. Одна на состояние, Конфигуратор, Debug API и страховку отказа ядра.
+// File node_address.go — адресация узлов: поиск по ссылке и держатели
+// финальных тегов. Одна на состояние, Конфигуратор, Debug API и страховку отказа ядра.
 package state
 
 import "strings"
@@ -41,12 +41,9 @@ type NodePos struct{ Source, Node int }
 // FinalTagHolders — кто на сборке первым займёт финальный тег. Выключенный
 // узел включённого контейнера имя занимает, выключенный источник — нет
 // (NODE_LINK.md §3, uniq). Узлы контейнера с переменными в тег-политике не
-// перечисляются: их тег знает только сборка.
+// перечисляются, суффиксы уникализации не считаются: настоящий тег узла даёт
+// только эмиссия сборки (core.findNodeByFinalTag).
 func FinalTagHolders(sources []Source) map[string]NodePos {
-	return finalTagHolders(sources, func(s *Source) bool { return s.Enabled })
-}
-
-func finalTagHolders(sources []Source, use func(*Source) bool) map[string]NodePos {
 	out := map[string]NodePos{}
 	claim := func(tag string, at NodePos) {
 		if _, taken := out[tag]; tag != "" && !taken {
@@ -55,7 +52,7 @@ func finalTagHolders(sources []Source, use func(*Source) bool) map[string]NodePo
 	}
 	for i := range sources {
 		s := &sources[i]
-		if !use(s) {
+		if !s.Enabled {
 			continue
 		}
 		switch s.Kind {
@@ -74,26 +71,6 @@ func finalTagHolders(sources []Source, use func(*Source) bool) map[string]NodePo
 		}
 	}
 	return out
-}
-
-// FindNodeByFinalTag — узел, которому сборка отдаёт финальный тег, и его
-// запись sources[]: так называет узел работающее ядро. Среди включённых
-// источников тега нет — ищется и в выключенных: источник могли выключить уже
-// после запуска ядра. Суффикс уникализации и переменные тег-политики знает
-// только сборка — такой тег не находится (nil, nil).
-func FindNodeByFinalTag(sources []Source, finalTag string) (*Source, *Node) {
-	at, ok := FinalTagHolders(sources)[finalTag]
-	if !ok {
-		at, ok = finalTagHolders(sources, func(*Source) bool { return true })[finalTag]
-	}
-	if !ok {
-		return nil, nil
-	}
-	src := &sources[at.Source]
-	if at.Node < 0 {
-		return src, &src.Node
-	}
-	return src, &src.Nodes[at.Node]
 }
 
 // SourceLabel — чей узел, для списка выключенных ядром серверов: подпись

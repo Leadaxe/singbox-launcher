@@ -60,7 +60,7 @@ func (ac *AppController) certFixStatePath(t CoreTarget) (string, error) {
 // findCertFixNode — свой сервер по финальному тегу, которым его назвало ядро:
 // в корне или в папке. Узел подписки не правится — подписка его перезапишет.
 func findCertFixNode(st *state.State, tag string) (*state.Node, error) {
-	src, node := state.FindNodeByFinalTag(st.Sources, tag)
+	src, node := findNodeByFinalTag(st, tag)
 	switch {
 	case node == nil || node.Kind != state.SourceKindServer:
 		return nil, ErrCertFixNodeNotFound

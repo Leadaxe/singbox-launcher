@@ -1,6 +1,7 @@
 package state
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"testing"
@@ -96,6 +97,39 @@ func walkShared(t *testing.T, path string, a, b reflect.Value) {
 	case reflect.Struct:
 		for i := 0; i < a.NumField(); i++ {
 			walkShared(t, path+"."+a.Type().Field(i).Name, open(a.Field(i)), open(b.Field(i)))
+		}
+	}
+}
+
+// Пустой состав группы пишется списком, прежний `null` поднимается при первой
+// записи; остальные байты группы — как у обычной структуры.
+func TestAutoGroupMembersAlwaysList(t *testing.T) {
+	for _, in := range []string{`{"group_type":"urltest","members":null}`, `{"group_type":"urltest"}`, `{"group_type":"urltest","members":[]}`} {
+		var n Node
+		if err := json.Unmarshal([]byte(`{"kind":"auto","tag":"g","enabled":true,"group":`+in+`}`), &n); err != nil {
+			t.Fatal(err)
+		}
+		c := n.Clone()
+		got, err := json.Marshal(c)
+		if want := `{"kind":"auto","tag":"g","enabled":true,"group":{"group_type":"urltest","members":[],"strategy":{}}}`; err != nil || string(got) != want {
+			t.Errorf("%s → %s (%v)", in, got, err)
+		}
+	}
+	type plain AutoGroup
+	g := AutoGroup{GroupType: "selector", Default: &NodeLink{Tag: "a&b"}, Members: []NodeLink{{Type: "node", Tag: "a&b"}},
+		Strategy: AutoStrategy{URL: "https://t/?a=1&b=<2>"}}
+	for _, escape := range []bool{true, false} {
+		var got, want bytes.Buffer
+		for buf, v := range map[*bytes.Buffer]interface{}{&got: &g, &want: plain(g)} {
+			enc := json.NewEncoder(buf)
+			enc.SetEscapeHTML(escape)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got.String() != want.String() {
+			t.Errorf("escape=%v: байты группы изменились:\n%s\n%s", escape, got.String(), want.String())
 		}
 	}
 }

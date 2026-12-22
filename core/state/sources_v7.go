@@ -13,6 +13,7 @@
 package state
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -204,6 +205,24 @@ func (g *AutoGroup) UnmarshalJSON(data []byte) error {
 	*g = AutoGroup(in.autoGroupAlias)
 	g.Default = def
 	return nil
+}
+
+// MarshalJSON пишет состав списком и тогда, когда он пуст: схема бэкапа
+// требует массив, а null в `members` писали прежние сборки.
+func (g AutoGroup) MarshalJSON() ([]byte, error) {
+	type autoGroupAlias AutoGroup
+	if g.Members == nil {
+		g.Members = []NodeLink{}
+	}
+	// Без экранирования HTML: это решает внешний кодировщик (state.json и файл
+	// бэкапа), и вложенный не вправе решить за него.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(autoGroupAlias(g)); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // decodeGroupDefault — `default` группы: объект NodeLink или строка сырого
