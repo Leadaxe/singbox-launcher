@@ -45,11 +45,11 @@ NodeLink хранит то, что от этих правок не зависи�
   `id`, а не имя;
 - **смена `tag_policy`** (префикс, суффикс) меняет только финальные теги, ни
   одна ссылка не переписывается — главное преимущество модели (лаунчер:
-  `core/config/canonical_emit.go:28-29`, тест
-  `core/config/canonical_emit_test.go:151-170`);
+  `core/config/canonical_emit.go`, `applyCanonicalTagPolicy`, тест
+  `core/config/canonical_emit_test.go`, `TestEmitE1_TagPolicyChangesOnlyFinalTags`);
 - **обновление подписки** сливает узлы по сырому тегу и переносит `enabled` и
   `detour` совпавших, поэтому ссылки на них живут
-  (`core/state/subscription_merge.go:8-10`, `49-75`, `110-131`);
+  (`core/state/subscription_merge.go`, `MergeSubscriptionNodes`, `refreshMergedNode`);
 - **перенос на другую машину**: id контейнеров переписываются по карте (§7.2),
   сырые теги у обеих сторон одинаковы (`IDENTITY.md` §1).
 
@@ -72,7 +72,7 @@ NodeLink хранит то, что от этих правок не зависи�
 1. Член контейнера адресуется ТОЛЬКО парой. Ссылку `{tag}` на члена папки или
    подписки писатель не создаёт; читатель её терпит (§7.3).
 2. Корневая ссылка — объект без ключа `folder_id`, пустой строкой он не
-   пишется (лаунчер: `omitempty`, `core/state/sources_v7.go:41-42`). Читатель
+   пишется (лаунчер: `omitempty`, `core/state/sources_v7.go`). Читатель
    трактует отсутствие ключа и пустую строку одинаково.
 3. При заданном `folder_id` в `tag` лежит сырой тег, никогда не финальный:
    `"US-1"`, а не `"nl:US-1"`.
@@ -85,7 +85,7 @@ NodeLink хранит то, что от этих правок не зависи�
    является: корневой узел адресуется `{tag}`, у члена папки своего `id` нет
    вовсе (`BACKUP.md` §2).
 
-Лаунчер: `state.NodeLink` — `core/state/sources_v7.go:39-45`; сборочное
+Лаунчер: `state.NodeLink` — `core/state/sources_v7.go`; сборочное
 зеркало — `core/config/configtypes/types.go` (`NodeLink`, те же json-имена).
 Схема — `schema/backup.schema.json` `$defs/nodeLink`: пара обязательна у члена
 папки и подписки, `tag` сырой, «Поддержка: обе» (контракт 1.0.1); у `detour`
@@ -155,16 +155,16 @@ NodeLink хранит то, что от этих правок не зависи�
 её узлов нет.
 
 - Лаунчер: проекция подписки отдаёт `ProxySource.ID = s.ID` и
-  `CanonicalSource.FolderID = s.ID` (`core/state/adapter_source.go:33-50`,
-  `100-110`); словарь целей сборки кладёт узлы ЛЮБОГО контейнера в
-  `byFolder[FolderID]` (`core/config/nodelink_resolve.go:82-110`). Ссылки
+  `CanonicalSource.FolderID = s.ID` (`core/state/adapter_source.go`,
+  `ToProxySourceV4`, `canonicalProjection`); словарь целей сборки кладёт узлы ЛЮБОГО контейнера в
+  `byFolder[FolderID]` (`core/config/nodelink_resolve.go`, `BuildNodeLinkTargets`). Ссылки
   внутри подписки fetch материализует её же id: члены провайдерской группы —
-  `core/config/migrate_materialize.go:138-142`, detour владельца на релей
-  BYPASS — `core/config/relay_materialize.go:118-133`; `subID` там —
-  `src.ID` (`core/config_service_subscriptions.go:164`).
+  `core/config/migrate_materialize.go`, `canonicalNodeFromEntry`, detour владельца на релей
+  BYPASS — `core/config/relay_materialize.go`, `relayNodesFromEntry`; `subID` там —
+  `src.ID` (`core/config_service_subscriptions.go`, `parse`).
 - Это **не** id папки, в которую подписку «заливают». Заливка создаёт в папке
   КОПИИ узлов с собственным адресом `{id папки, тег копии}`
-  (`core/state/subscription_merge.go:172-286`): ссылка на копию и ссылка на
+  (`core/state/subscription_merge.go`, `MergeFolderNodesFromSubscription`): ссылка на копию и ссылка на
   оригинал в подписке — разные ссылки.
 - Это **не** свёртка. Свёртка (`replace`) — группа с корневым именем, её
   адресуют корневой ссылкой `{tag: "<replace.tag>"}` (§5.2).
@@ -172,18 +172,18 @@ NodeLink хранит то, что от этих правок не зависи�
 **`tag` — сырой тег узла в подписке**: имя от провайдера (фрагмент ссылки,
 `tag` / `ps` / `remarks` записи тела), уникализированное В ПРЕДЕЛАХ подписки
 (`X`, `X #2`, `X #3`) до всякой `tag_policy` (`IDENTITY.md` §1;
-`core/state/sources_v7.go:201-204`). Служебный релей BYPASS получает тег
-`<тег владельца> · relay` (`core/config/relay_materialize.go:48`).
+`core/state/sources_v7.go`, `Node`). Служебный релей BYPASS получает тег
+`<тег владельца> · relay` (`core/config/relay_materialize.go`, `relayTagSuffix`).
 
-Обновление подписки и ссылка на её узел (`core/state/subscription_merge.go:77-170`):
+Обновление подписки и ссылка на её узел (`core/state/subscription_merge.go`, `MergeSubscriptionNodes`):
 
 | У провайдера | Узел в `nodes[]` | Ссылка на узел |
 |---|---|---|
-| узел остался под тем же именем | тело освежено, `enabled` и `detour` перенесены (`49-75`, `124-129`) | жива |
-| узел исчез | удалён (`133-142`) | висячая: detour снимается с ⚠ (`detour_unavailable`), позиция — fail-closed, член группы — prune (§5) |
+| узел остался под тем же именем | тело освежено, `enabled` и `detour` перенесены (`refreshMergedNode`) | жива |
+| узел исчез | удалён | висячая: detour снимается с ⚠ (`detour_unavailable`), позиция — fail-closed, член группы — prune (§5) |
 | узел переименован | прежний удалён, новый добавлен включённым | висячая: за переименованием у провайдера ссылка НЕ следует (`IDENTITY.md` §1.2) |
-| ответ обрезан капом | исчезнувшие не удаляются (`134-140`) | жива |
-| ответ недостоверный | `nodes[]` не трогаются (`103-105`) | жива |
+| ответ обрезан капом | исчезнувшие не удаляются | жива |
+| ответ недостоверный | `nodes[]` не трогаются | жива |
 | подписка выключена | узлы не собираются | не разрешается на этой сборке (`it has no node`), оживает с включением |
 
 Узлы подписки в бэкап не едут (`BACKUP.md` §2): до первого обновления на
@@ -196,7 +196,7 @@ NodeLink хранит то, что от этих правок не зависи�
 отметки `disabled{}` и ссылки NodeLink.
 
 **Финальный тег** — имя outbound'а в `config.json`. Формула сборки лаунчера
-(`core/config/canonical_emit.go:413-465`):
+(`core/config/canonical_emit.go`, `applyEmissionTagMachine`):
 
 ```
 член контейнера:  final = uniq( norm( expand(prefix) + tag + expand(postfix) ) )
@@ -204,23 +204,23 @@ NodeLink хранит то, что от этих правок не зависи�
 ```
 
 - `expand` — переменные `{$tag} {$scheme} {$protocol} {$server} {$port}
-  {$label} {$comment} {$num}` (`canonical_emit.go:448-465`); `{$tag}` — сырой
+  {$label} {$comment} {$num}` (`replaceCanonicalTagVariables`); `{$tag}` — сырой
   тег, `{$num}` — порядковый номер узла в контейнере, выключенные считаются
-  (`canonical_emit.go:83-106`);
+  (`EmitCanonicalSource`);
 - `norm` — ремонт UTF-8, `❯ » ›` → ` > `, цветные геометрические эмодзи →
   `*`, схлопывание пробелов, обрезка краёв
-  (`internal/textnorm/proxy_display.go:12-32`);
+  (`internal/textnorm/proxy_display.go`, `NormalizeProxyDisplay`);
 - `uniq` — ГЛОБАЛЬНАЯ уникализация на всю сборку (`X`, `X #2`; `X #4` → `X #5`) в порядке
   `sources[]`: выключенный узел включённого контейнера слот потребляет
-  (`canonical_emit.go:66-75`), неразобранная запись — нет
-  (`core/state/adapter_source.go:117-127`), выключенный источник целиком — нет
-  (`core/config/outbound_generator.go:1282-1286`).
+  (`canonical_emit.go`, `EmitCanonicalSource`), неразобранная запись — нет
+  (`core/state/adapter_source.go`, `canonicalProjection`), выключенный источник целиком — нет
+  (`core/config/outbound_generator.go`, `GenerateOutboundsFromParserConfig`).
 
 Уникальность:
 
 - сырой тег уникален В КОНТЕЙНЕРЕ; правка, дающая дубль, отвергается
-  (лаунчер: `ui/configurator/tabs/source_edit_window.go:2362-2366`,
-  `ui/configurator/tabs/preview_node_ops.go:434-439`);
+  (лаунчер: `ui/configurator/tabs/source_edit_model.go`,
+  `nodeTagTakenInContainer`);
 - **финальное имя своего сервера одно на всех** (контракт 1.1.234, решение
   владельца 19.12.2026). Свой сервер — корневой или в папке, выключенный тоже.
   Его финальный тег без суффикса `uniq` не совпадает с именем другого своего
@@ -266,7 +266,7 @@ NodeLink хранит то, что от этих правок не зависи�
   цепочек, Направлений и их `-auto`, тегов свёрток и их `-auto`, системных
   тегов шаблона (гард — `SPECS/features/directions.md` §8);
 - корневая ссылка адресует ФИНАЛЬНЫЙ тег корневого узла
-  (`core/config/nodelink_resolve.go:112-120`). Он равен хранимому, пока тег
+  (`core/config/nodelink_resolve.go`, `BuildNodeLinkTargets`). Он равен хранимому, пока тег
   нормализован и не столкнулся на `uniq` с финальным тегом члена контейнера,
   стоящего в `sources[]` выше: такое столкновение даёт корневому узлу суффикс
   ` #2`, и корневая ссылка на него перестаёт разрешаться. Держать тег корня
@@ -278,23 +278,23 @@ NodeLink хранит то, что от этих правок не зависи�
 
 | Место | Хранение (лаунчер, state v8) | Бэкап 1.0 | Сборка |
 |---|---|---|---|
-| личный detour узла `server` (в корне и в контейнере) | `Node.Detour` (`sources_v7.go:219-222`) | `sources[].detour`, `nodes[].detour` | недоступная цель — хоп снимается с ⚠ (§5.1) |
-| общий detour контейнера (папка, подписка) | `detour` записи контейнера | `detour` у `folder` / `subscription` | недоступная цель — хоп снимается с ⚠ (§5.1); действует на `server` без личного, `chain` и `auto` пропускает (`canonical_emit.go:132-148`) |
-| позиции цепочки, ближний хоп первым | `Node.Hops` (`sources_v7.go:223-224`) | `hops[]` | fail-closed, цепочка целиком |
-| члены провайдерской группы `auto` | `AutoGroup.Members` (`sources_v7.go:102-119`) | `group.members[]` | prune |
-| умолчание селектора `auto` | `AutoGroup.Default` — `*NodeLink` (`sources_v7.go:102-119`; чтение строки — `UnmarshalJSON`, `121-177`) | `group.default` | снимается с ⚠, группа живёт (`nodelink_resolve.go:508-528`) |
+| личный detour узла `server` (в корне и в контейнере) | `Node.Detour` (`sources_v7.go`) | `sources[].detour`, `nodes[].detour` | недоступная цель — хоп снимается с ⚠ (§5.1) |
+| общий detour контейнера (папка, подписка) | `detour` записи контейнера | `detour` у `folder` / `subscription` | недоступная цель — хоп снимается с ⚠ (§5.1); действует на `server` без личного, `chain` и `auto` пропускает (`canonical_emit.go`, `applyCanonicalDetourLink`) |
+| позиции цепочки, ближний хоп первым | `Node.Hops` (`sources_v7.go`) | `hops[]` | fail-closed, цепочка целиком |
+| члены провайдерской группы `auto` | `AutoGroup.Members` (`sources_v7.go`) | `group.members[]` | prune |
+| умолчание селектора `auto` | `AutoGroup.Default` — `*NodeLink` (`sources_v7.go`; чтение строки — `UnmarshalJSON`, `decodeGroupDefault`) | `group.default` | снимается с ⚠, группа живёт (`nodelink_resolve.go`, `resolveCanonicalGroup`) |
 
-У `chain` и `auto` detour не существует типом (`sources_v7.go:603-622`).
+У `chain` и `auto` detour не существует типом (`sources_v7.go`, `normalizeNodeShape`).
 
 **API.** Ручка, адресующая узел хранения (прочитать, изменить, удалить по
 адресу), принимает и отдаёт NodeLink. Лаунчер сегодня отдаёт ссылки как лежат
-в `GET /state/full` (форма state v8, `core/debugapi/state_endpoints.go:133-138`)
+в `GET /state/full` (форма state v8, `core/debugapi/state_endpoints.go`, `stateFullWith`)
 и в `GET /backup/export`; ручек, адресующих узел хранения для правки, у него
 нет. Рантайм-ручки говорят финальным тегом — это не хранение (§4.3).
 
 **UI.** Окно, открытое на узле, держит его адрес NodeLink, а не индекс в
 списке: индекс протухает от перетаскивания и удаления соседей (лаунчер:
-`ui/configurator/business/node_address.go:1-8`, `70-102`).
+`ui/configurator/business/node_address.go`, `SourceIndexByLink`).
 
 ### 4.2 Запрещён: внутри `body`
 
@@ -302,8 +302,8 @@ NodeLink хранит то, что от этих правок не зависи�
 него живут только ФИНАЛЬНЫЕ теги, и вписывает их сборка:
 
 - `tag` и `detour` из тела outbound'а сняты при материализации
-  (`core/config/migrate_materialize.go:274-290`); «через кого» — поле записи,
-  сборка подставляет его резолвом (`core/config/nodelink_resolve.go:396-399`);
+  (`core/config/migrate_materialize.go`, `stripTagAndDetour`); «через кого» — поле записи,
+  сборка подставляет его резолвом (`core/config/nodelink_resolve.go`, `resolveCanonicalDetour`);
 - цель правила маршрута (`rules[].body.outbound`) и `route.final`;
 - `detour` DNS-сервера (`dns.servers[].body.detour`) и `server` DNS-правила;
 
@@ -325,40 +325,41 @@ NodeLink хранит то, что от этих правок не зависи�
 Резолв один на все виды ссылок и выполняется ПОСЛЕ того, как финальные теги
 получили все узлы всех источников — цель вправе стоять в `sources[]` ниже
 ссылающегося (двухпроходность, `IDENTITY.md` §2.1). Лаунчер: словарь целей —
-`core/config/outbound_generator.go:1475`, позиции цепочек — `:1481`, detour и
-члены групп — `:1521`; финальный рубеж — санитайзер графа
-`core/build/outbound_graph_sanitize.go:19-42`.
+`BuildNodeLinkTargets`, позиции цепочек — `ResolveCanonicalChainHops`, detour и
+члены групп — `ApplyCanonicalNodeLinks` (зовёт их `core/config/outbound_generator.go`,
+`GenerateOutboundsFromParserConfig`); финальный рубеж — санитайзер графа
+`core/build/outbound_graph_sanitize.go`.
 
 ### 5.1 Таблица случаев
 
-| № | Ссылка | Условие | Исход | Текст лаунчера (`core/config/emission_warning.go:32-47`) |
+| № | Ссылка | Условие | Исход | Текст лаунчера (`core/config/emission_warning.go`, константы `emitLink…`) |
 |---|---|---|---|---|
 | 1 | `{folder_id: F, tag: T}` | в контейнере F собран включённый узел с сырым тегом T | цель — финальный тег этого узла | — |
 | 2 | `{folder_id: F, tag: T}` | контейнера F в сборке нет: удалён, не приехал, F — id корневого узла | не разрешилась | `the referenced source is gone` |
-| 3 | `{folder_id: F, tag: T}` | F есть, но узла T в сборке нет: отсутствует, выключен, выключен весь контейнер, запись `unsupported`, тело не собралось | не разрешилась — ОДИН исход на все причины. Если T — ФИНАЛЬНЫЙ тег группы F, текст подсказывает группу (резолва по финальному тегу нет) | `it has no node "T"`; `it has no node "T" — this looks like the final tag of group "G"; pick the target again` (`nodelink_resolve.go:242-247`) |
+| 3 | `{folder_id: F, tag: T}` | F есть, но узла T в сборке нет: отсутствует, выключен, выключен весь контейнер, запись `unsupported`, тело не собралось | не разрешилась — ОДИН исход на все причины. Если T — ФИНАЛЬНЫЙ тег группы F, текст подсказывает группу (резолва по финальному тегу нет) | `it has no node "T"`; `it has no node "T" — this looks like the final tag of group "G"; pick the target again` (`nodelink_resolve.go`, `Resolve`) |
 | 4 | `{tag: T}` | T — финальный тег корневого узла | цель — этот узел | — |
-| 5 | `{tag: T}` | T — ОБЪЯВЛЕННОЕ корневое имя: Направление и его `-auto`, тег свёртки и её `-auto`, системный тег шаблона (`direct-out`, тег блокировки, outbound'ы и endpoint'ы шаблона) — `nodelink_resolve.go:145-181`. Строка из `addOutbounds` Направления корневым именем НЕ является (§8) | цель — это имя; узла за ним нет | — |
+| 5 | `{tag: T}` | T — ОБЪЯВЛЕННОЕ корневое имя: Направление и его `-auto`, тег свёртки и её `-auto`, системный тег шаблона (`direct-out`, тег блокировки, outbound'ы и endpoint'ы шаблона) — `nodelink_resolve.go`, `allRootLinkTargets`. Строка из `addOutbounds` Направления корневым именем НЕ является (§8) | цель — это имя; узла за ним нет | — |
 | 6 | `{tag: T}` | T — сырой ИЛИ финальный тег члена контейнера (и не корневое имя из № 5) | не разрешилась: корень контейнеры не видит, глобального поиска нет | `target "T" is not among nodes, Directions and folder replacements` |
 | 7 | detour или позиция члена контейнера без `folder_id` | цель — сосед по тому же контейнеру | трактуется как корень → № 6 | как № 6 |
-| 8 | член или `default` группы `auto` ВНУТРИ контейнера без `folder_id` | — | трактуется как свой контейнер → № 1 / № 3; к корню не откатывается (`core/config/canonical_emit.go:255-263`, `470-486`). Чтение состояния и импорт поднимают такую ссылку до пары (§7.3) | как № 3 |
+| 8 | член или `default` группы `auto` ВНУТРИ контейнера без `folder_id` | — | трактуется как свой контейнер → № 1 / № 3; к корню не откатывается (`core/config/canonical_emit.go`, `buildCanonicalAuto`, `normalizeCanonicalLinks`). Чтение состояния и импорт поднимают такую ссылку до пары (§7.3) | как № 3 |
 | 9 | любая | `tag` пуст | не разрешилась | `the reference is empty` |
 
 Выключенная и отсутствующая цель — один исход
-(`core/config/nodelink_resolve.go:226-230`): выключенный узел или выключенное
+(`core/config/nodelink_resolve.go`, `NodeLinkResolution`): выключенный узел или выключенное
 Направление в конфиг не едут, и ссылка на них не может «пройти мимо».
 
-Строгость зависит от вида ребра (`nodelink_resolve.go:17-28`):
+Строгость зависит от вида ребра (`nodelink_resolve.go`):
 
 | Ребро | Цель не разрешилась | Цель выпала сама | Ссылка на себя | Кольцо |
 |---|---|---|---|---|
 | detour узла, личный или общий | хоп снимается, узел живёт напрямую, ⚠ `detour_unavailable` (1.1.171) | то же — хоп снимается, каскада нет | носитель выпадает (`source_detour_self`) | выпадают все участники (`source_detour_cycle`) |
-| позиция цепочки | цепочка выпадает ЦЕЛИКОМ (`canonical_emit.go:302-324`, `core/config/chain_nodes.go:243-253`) | цепочка выпадает на санитайзере графа | ядро отвергает, форма не предлагает (`ui/configurator/tabs/source_chain_hops.go:97-100`) | исключено порядком (§5.2) |
-| член группы | член выпадает с ⚠, группа живёт (`nodelink_resolve.go:479-500`) | член выпадает | — | — |
+| позиция цепочки | цепочка выпадает ЦЕЛИКОМ (`canonical_emit.go`, `ResolveCanonicalChainHops`, `core/config/chain_nodes.go`, `buildChainNode`) | цепочка выпадает на санитайзере графа | ядро отвергает, форма не предлагает (`ui/configurator/tabs/source_chain_hops.go`, `collectChainHopCandidates`) | исключено порядком (§5.2) |
+| член группы | член выпадает с ⚠, группа живёт (`nodelink_resolve.go`, `resolveCanonicalGroup`) | член выпадает | — | — |
 
-- Группа, потерявшая всех членов, не эмитится, с ⚠ (`nodelink_resolve.go:343-348`):
+- Группа, потерявшая всех членов, не эмитится, с ⚠ (`nodelink_resolve.go`, `ApplyCanonicalNodeLinks`):
   пустой urltest роняет старт ядра.
 - `default` разрешается по СВОЕМУ адресу, как член, и вне состава снимается с ⚠
-  (`nodelink_resolve.go:508-528`). До контракта 1.0.1 он был сырым тегом и
+  (`nodelink_resolve.go`, `resolveCanonicalGroup`). До контракта 1.0.1 он был сырым тегом и
   искался в контейнере первого члена: перенос одного члена молча снимал
   умолчание со второго.
 - Недоступная цель detour (контракт 1.1.171, D-148, решение владельца
@@ -372,12 +373,12 @@ NodeLink хранит то, что от этих правок не зависи�
 - Каскада по detour нет: узел, чей detour ведёт на узел без хопа, свой хоп
   сохраняет — цель жива. Узел, чья цель выпала сама (ссылка на себя, кольцо,
   пустая группа), теряет хоп с тем же кодом. Лаунчер повторяет проход резолва
-  после каждого выпадения (`core/config/nodelink_resolve.go:ApplyCanonicalNodeLinks`).
+  после каждого выпадения (`core/config/nodelink_resolve.go`, `ApplyCanonicalNodeLinks`).
 
 ### 5.2 Не-узловые цели: группа, свёртка, цепочка, Направление
 
 Корневые имена адресуются корневой ссылкой `{tag: "<имя>"}` без `folder_id`
-(`nodelink_resolve.go:49-52`, `112-150`); узлы — парой. «Да» в таблице —
+(`nodelink_resolve.go`, `NodeLinkTargets`, `allRootLinkTargets`); узлы — парой. «Да» в таблице —
 законно по модели; последний столбец — что делает сборка лаунчера сегодня.
 
 Группа `auto` в корне `sources[]` законна и в состоянии, и в бэкапе (контракт
@@ -403,21 +404,22 @@ NodeLink хранит то, что от этих правок не зависи�
 |---|---|---|---|---|---|
 | узел `server` в корне | `{tag}` | да | да | да, у группы в корне | разрешается (№ 4) |
 | узел `server` в контейнере | `{folder_id, tag}` | да | да | да | разрешается (№ 1) |
-| член СВЁРНУТОЙ папки | `{folder_id, tag}` | да | да | да | разрешается: узлы свёрнутой папки в конфиге есть (`SPECS/features/directions.md` §5). Форма лаунчера такую позицию не предлагает (`source_chain_hops.go:249-272`) |
-| провайдерская группа `auto` в контейнере | `{folder_id, tag: сырой тег группы}`; у группы подписки — `id` подписки | да | да | нет: группа в группе запрещена (`SPECS/features/sources.md` §Auto) | разрешается СЫРЫМ тегом, как всякий член: у узла-группы `IdentityTag` = сырой тег (`canonical_emit.go:242-252`), словарь берёт его (`nodelink_resolve.go:92-97`), форма пишет его (`source_chain_hops.go:216-220`). Финальный тег группы не разрешается — № 3 с подсказкой. Вид члена сборка не проверяет |
-| свёртка (`replace.tag`, `<replace.tag>-auto`) | `{tag}` | да; форма detour тегов свёрток не предлагает (`ui/configurator/business/outbound.go`, `GetAvailableOutbounds`) | да (`source_chain_hops.go:178-190`) | да, у группы в корне | разрешается (№ 5, `nodelink_resolve.go:160-172`) |
-| Направление и его `-auto` | `{tag}` | да (`ui/configurator/business/detour.go:123-133`) | да (`source_chain_hops.go:134-147`) | да, у группы в корне | разрешается (№ 5, `nodelink_resolve.go:147-159`) |
-| системный тег `direct-out`, тег блокировки, outbound шаблона | `{tag}` | нет смысла: форма исключает (`detour.go:19-32`) | да, позиция 0 — «первый хоп без прокси» (`source_chain_hops.go:149-152`) | — | разрешается (№ 5, `nodelink_resolve.go:173-179`; системные теги — `DirectionBuildOptions.SystemTags` = `TemplateData.SystemOutboundTags`, `core/template/direction_groups.go:149`) |
+| член СВЁРНУТОЙ папки | `{folder_id, tag}` | да | да | да | разрешается: узлы свёрнутой папки в конфиге есть (`SPECS/features/directions.md` §5). Форма лаунчера такую позицию не предлагает (`source_chain_hops.go`, `chainFolderIDsBySourceIndex`) |
+| провайдерская группа `auto` в контейнере | `{folder_id, tag: сырой тег группы}`; у группы подписки — `id` подписки | да | да | нет: группа в группе запрещена (`SPECS/features/sources.md` §Auto) | разрешается СЫРЫМ тегом, как всякий член: у узла-группы `IdentityTag` = сырой тег (`canonical_emit.go`, `buildCanonicalAuto`), словарь берёт его (`nodelink_resolve.go`, `BuildNodeLinkTargets`), форма пишет его (`source_chain_hops.go`, `collectChainHopCandidates`). Финальный тег группы не разрешается — № 3 с подсказкой. Вид члена сборка не проверяет |
+| свёртка (`replace.tag`, `<replace.tag>-auto`) | `{tag}` | да; форма detour тегов свёрток не предлагает (`ui/configurator/business/outbound.go`, `GetAvailableOutbounds`) | да (`source_chain_hops.go`, `collectChainHopCandidates`) | да, у группы в корне | разрешается (№ 5, `nodelink_resolve.go`, `allRootLinkTargets`) |
+| Направление и его `-auto` | `{tag}` | да (`ui/configurator/business/detour.go`, `detourOptionsFor`) | да (`source_chain_hops.go`, `collectChainHopCandidates`) | да, у группы в корне | разрешается (№ 5, `nodelink_resolve.go`, `allRootLinkTargets`) |
+| системный тег `direct-out`, тег блокировки, outbound шаблона | `{tag}` | нет смысла: форма исключает (`detour.go`, `detourExcludedBuiltins`) | да, позиция 0 — «первый хоп без прокси» (`source_chain_hops.go`, `collectChainHopCandidates`) | — | разрешается (№ 5, `nodelink_resolve.go`, `allRootLinkTargets`; системные теги — `DirectionBuildOptions.SystemTags` = `TemplateData.SystemOutboundTags`, `core/template/direction_groups.go`) |
 | строка `addOutbounds` Направления, не объявленная корневым именем (узел, неизвестное имя) | — | нет | нет | нет | НЕ разрешается (№ 6): лазейка закрыта контрактом 1.0.1 (§8). Сохранённую ссылку `{tag: финальный тег члена}` чтение состояния поднимает до пары (правило S5′, §7.3) |
-| цепочка в корне | `{tag}` | не предлагается формой (`detour.go:110-188`) | только позиция 0 и только цепочка, стоящая в `sources[]` ВЫШЕ | — | ⚠ не разрешается никогда: словарь целей строится до того, как цепочки становятся узлами (`outbound_generator.go:1475-1483`), и тегов цепочек в нём нет (`nodelink_resolve.go:68-181`). Вложенная цепочка выпадает целиком (№ 6), хотя форма её предлагает (`source_chain_hops.go:154-176`) |
-| цепочка в папке | `{folder_id, tag}` | не предлагается формой | как у корня | — | ⚠ не разрешается (№ 3). Каждая цепочка папки эмитится СВОИМ outbound'ом под своим сырым тегом: запись на каждый узел-цепочку (`canonical_emit.go:284-341`, `ProxySource.Chains` — `core/config/configtypes/types.go:172`), узел на каждую запись (`chain_nodes.go:174-198`, `206-278`). До 1.6.0 две цепочки одной папки склеивались в один outbound — тег первой, позиции последней (§9.3 п. 2) |
+| цепочка в корне | `{tag}` | не предлагается формой (`detour.go`, `detourOptionsFor`) | только позиция 0 и только цепочка, стоящая в `sources[]` ВЫШЕ | — | ⚠ не разрешается никогда: словарь целей строится до того, как цепочки становятся узлами (`outbound_generator.go`, `GenerateOutboundsFromParserConfig`), и тегов цепочек в нём нет (`nodelink_resolve.go`, `BuildNodeLinkTargets`, `allRootLinkTargets`). Вложенная цепочка выпадает целиком (№ 6), хотя форма её предлагает (`source_chain_hops.go`, `collectChainHopCandidates`) |
+| цепочка в папке | `{folder_id, tag}` | не предлагается формой | как у корня | — | ⚠ не разрешается (№ 3). Каждая цепочка папки эмитится СВОИМ outbound'ом под своим сырым тегом: запись на каждый узел-цепочку (`canonical_emit.go`, `ResolveCanonicalChainHops`, `ProxySource.Chains` — `core/config/configtypes/types.go`), узел на каждую запись (`chain_nodes.go`, `ResolveChainSources`, `buildChainNode`). До 1.6.0 две цепочки одной папки склеивались в один outbound — тег первой, позиции последней (§9.3 п. 2) |
 
 **Цепочка внутри цепочки** (SPEC 110 T5, `BACKUP.md` §4 «порядок записей
 нормативен»): разрешена только на позиции 0 и только ссылкой на цепочку,
 объявленную выше по `sources[]`. Ссылка вперёд и цепочка на позиции ≥ 1
-роняют ссылающуюся цепочку целиком (`chain_nodes.go:86-98`, `259-262`;
-`core/build/outbound_graph_sanitize_test.go:147-161`). У лаунчера правило
-реализовано для позиций-строк (`core/config/chain_emit_test.go:216-257`), но
+роняют ссылающуюся цепочку целиком (`chain_nodes.go`, `ResolveChainSources`, `buildChainNode`;
+`core/build/outbound_graph_sanitize_test.go`, `TestSanitizeDirectChainAtPositionOne`). У лаунчера правило
+реализовано для позиций-строк (`core/config/chain_emit_test.go`,
+`TestChainNode_NestedChainResolvesInOrder`, `TestChainNode_ForwardReferenceRejected`), но
 канонический путь до него не доходит — см. строку «цепочка в корне».
 
 **Главное Направление как цель detour** (контракт 1.1.221, решение владельца
@@ -491,20 +493,20 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
 
 | Операция | Адрес цели | Лаунчер | Соответствие |
 |---|---|---|---|
-| переименование узла контейнера | `tag` | перепись всех видов ссылок `{F, old}` → `{F, new}`, включая `default` групп — теперь той же ссылкой, что член (единая точка `editGroupLinks`, `node_move.go:611-637`); задетые источники называются (`ui/configurator/business/node_move.go:400-418`, `465-637`; вызовы — `preview_node_ops.go:462`, `source_edit_window.go:2390`) | ✅ правило 1 |
-| переименование корневого узла (`server`, `chain`) | `tag` | перепись всех видов ссылок на новое имя: NodeLink `{tag: old}` → `{tag: new}` — detour корневых записей и членов папок, позиции цепочек, члены и `default` корневых групп (реестр `ui/configurator/business/node_move.go:516-627`) — и ссылок по имени: цели правил, `route.final`, `addOutbounds`, `options.default` и литеральный `preferredDefault` Направлений (в теле и в USER-патче), переменные пресетов, detour DNS, `outbound`-переменные шаблонных DNS-серверов (D-118; `ui/configurator/business/root_name_refs.go:86-209`, `418-427`, `editDNSTemplateVarRefs`). Новое имя обязано быть свободным в корне; имя, которое носит ещё кто-то, не переписывается (`root_name_refs.go:476-494`); гард свободного имени — `root_name_refs.go:437-447`. Задетые называются (вызов — `ui/configurator/tabs/source_edit_window.go:2394-2429`, `2480-2506`) | ✅ правило 1 (D-113, решение владельца 15.09.2026) |
-| перенос узла: в папку, из папки, в корень | `folder_id` и `tag` (уникализация в цели) | перепись всех видов ссылок (`node_move.go:105-153`, `204-256`, `314-347`); цели правил, detour DNS и `outbound`-переменные идут за сервером (`folder_server_targets.go`, `retargetOwnServers`); ссылки корня, которые переписать нельзя (`route.final`, опции и умолчания Направлений), называются (`node_move.go`, `rootOnlyRefsToTag`) | ✅ правила 1, 5 |
-| смена `tag_policy` | — | ссылки не трогаются; у папки цели правил и DNS на её серверы переписываются на новый финальный тег (`folder_server_targets.go`, `RetargetAfterFolderTagPolicy`); предупреждение о протухшем выборе (`ui/configurator/tabs/source_tag_shift_warning.go:15-21`) | ✅ правила 2, 5 |
+| переименование узла контейнера | `tag` | перепись всех видов ссылок `{F, old}` → `{F, new}`, включая `default` групп — теперь той же ссылкой, что член (единая точка `core/state/node_links.go`, `EditNodeLinks`); задетые источники называются (`ui/configurator/business/node_move.go`, `RepointContainerNodeLinks`; вызов — `ui/configurator/tabs/source_edit_window.go`, `showSourceEditWindowAt`) | ✅ правило 1 |
+| переименование корневого узла (`server`, `chain`) | `tag` | перепись всех видов ссылок на новое имя: NodeLink `{tag: old}` → `{tag: new}` — detour корневых записей и членов папок, позиции цепочек, члены и `default` корневых групп (реестр `core/state/node_links.go`, `EditNodeLinks`) — и ссылок по имени: цели правил, `route.final`, `addOutbounds`, `options.default` и литеральный `preferredDefault` Направлений (в теле и в USER-патче), переменные пресетов, detour DNS, `outbound`-переменные шаблонных DNS-серверов (D-118; `ui/configurator/business/root_name_refs.go`, `editRootNameRefs`, `editDNSDetours`, `editDNSTemplateVarRefs`). Новое имя обязано быть свободным в корне; имя, которое носит ещё кто-то, не переписывается (`rootNameOwnedElsewhere`); гард свободного имени — `RootNodeTagTaken`. Задетые называются (вызов — `ui/configurator/tabs/source_edit_dialogs.go`, `repointRefsAfterRootNodeRename`) | ✅ правило 1 (D-113, решение владельца 15.09.2026) |
+| перенос узла: в папку, из папки, в корень | `folder_id` и `tag` (уникализация в цели) | перепись всех видов ссылок (`ui/configurator/business/node_move.go`, `MoveNodeToFolder`, `ExtractFolderNodesToRoot`, `MoveNodeToRoot`); цели правил, detour DNS и `outbound`-переменные идут за сервером (`folder_server_targets.go`, `retargetOwnServers`); ссылки корня, которые переписать нельзя (`route.final`, опции и умолчания Направлений), называются (`node_move.go`, `rootOnlyRefsToTag`) | ✅ правила 1, 5 |
+| смена `tag_policy` | — | ссылки не трогаются; у папки цели правил и DNS на её серверы переписываются на новый финальный тег (`folder_server_targets.go`, `RetargetAfterFolderTagPolicy`); предупреждение о протухшем выборе (`ui/configurator/tabs/source_tag_shift_warning.go`, `staleSelectionAfterEdit`) | ✅ правила 2, 5 |
 | переименование папки или подписки | — | ссылки не трогаются | ✅ правило 2 |
-| удаление узла из контейнера | цели нет | ссылки гаснут вместе с узлом: `detour` снимается, позиция выходит из цепочки, член и `default` — из группы, в том числе член без `folder_id` в своём контейнере (§5.1 № 8); задетые называются (`node_move.go:431-450`, реестр `516-627`; вызов — `ui/configurator/tabs/preview_node_ops.go:498-529`) | ✅ правило 3 (D-114, решение владельца 15.09.2026) |
-| удаление корневого узла (`server`, `chain`, `auto`) | цели нет | ссылки гаснут тем же реестром с пустым `folder_id`; элемент `addOutbounds` Направления (в теле и в USER-патче) уходит; одиночные цели по имени — цель правила, `route.final`, detour DNS, переменная пресета, `outbound`-переменная шаблонного DNS-сервера, `options.default` и литеральный `preferredDefault` — остаются, как при удалении Направления, и называются; имя, которое носит ещё кто-то, не трогается (`root_name_refs.go:457-465`; вызов — `ui/configurator/tabs/source_tab.go:1337-1352`). С контракта 1.1.197 (SPEC 203/205): если на узел смотрят цели правил, `route.final` или DNS, подтверждение удаления спрашивает одну цель замены (по умолчанию `vpn-1`) и переводит их на неё | ✅ правило 3 (D-114, решение владельца 15.09.2026) |
-| удаление папки, подписки | цели нет | ссылки не трогаются (`ui/configurator/tabs/source_tab.go:1326-1353`, `1414-1428`); на сборке — fail-closed / prune с ⚠ | ✅ правило 3 |
+| удаление узла из контейнера | цели нет | ссылки гаснут вместе с узлом: `detour` снимается, позиция выходит из цепочки, член и `default` — из группы, в том числе член без `folder_id` в своём контейнере (§5.1 № 8); задетые называются (`node_move.go`, `ClearContainerNodeLinks`; вызов — `ui/configurator/tabs/preview_node_ops.go`, `applyDelete`) | ✅ правило 3 (D-114, решение владельца 15.09.2026) |
+| удаление корневого узла (`server`, `chain`, `auto`) | цели нет | ссылки гаснут тем же реестром с пустым `folder_id`; элемент `addOutbounds` Направления (в теле и в USER-патче) уходит; одиночные цели по имени — цель правила, `route.final`, detour DNS, переменная пресета, `outbound`-переменная шаблонного DNS-сервера, `options.default` и литеральный `preferredDefault` — остаются, как при удалении Направления, и называются; имя, которое носит ещё кто-то, не трогается (`root_name_refs.go`, `ClearRootNodeRefs`, `rootNameOwnedElsewhere`; вызов — `ui/configurator/tabs/source_delete_dialogs.go`, `showSourceRowDeleteDialog`). С контракта 1.1.197 (SPEC 203/205): если на узел смотрят цели правил, `route.final` или DNS, подтверждение удаления спрашивает одну цель замены (по умолчанию `vpn-1`) и переводит их на неё | ✅ правило 3 (D-114, решение владельца 15.09.2026) |
+| удаление папки, подписки | цели нет | ссылки не трогаются (`ui/configurator/tabs/source_delete_dialogs.go`, `showSourceRowDeleteDialog`, `showFolderDeleteDialog`); на сборке — fail-closed / prune с ⚠ | ✅ правило 3 |
 | обновление подписки | узел исчез или переименован провайдером | §2.2 | ✅ |
-| копия узла в папку или в корень | у копии НОВЫЙ адрес: `{папка, уникальный тег}` или `{уникальный тег}` | ссылки на оригинал за копией не идут; ссылки самой копии (её detour, позиции, члены) копируются как есть и ведут туда же, куда у оригинала (`node_move.go:57-86`, `349-375`, `764-794`) | ✅ |
-| заливка подписки в папку | копии в папке | члены групп-копий переуказываются на копии в папке; `default` — тоже (новым экземпляром), без копии снимается (`core/state/subscription_merge.go:311-357`); detour копий на соседей по подписке (релеи BYPASS) переуказывается на их копии в папке, копии нет — остаётся на подписке (`subscription_merge.go:377-397`; id подписки — `ui/configurator/business/folder_fill_subscription.go:113`) | ✅ правило 1 |
-| правка Направления сырым JSON | опция `addOutbounds` | узел или неизвестное имя в опциях — отказ сохранения с понятным текстом (`ui/configurator/outbounds_configurator/edit_dialog.go:588-599`, `ui/configurator/business/direction_options.go:80`); форма Направления узлов не предлагает | ✅ §8 |
-| переименование Направления | корневое имя | перепись общим обходом корневых имён: цели правил, `route.final`, `addOutbounds`, `options.default` и литеральный `preferredDefault` (в теле собственной записи и в USER-патче; патч пресета пересобирает sync), переменные пресетов, detour DNS, `outbound`-переменные шаблонных DNS-серверов, NodeLink — detour и позиции корневых записей И членов папок, члены корневых групп (`ui/configurator/business/direction_rename.go:108-131`, `root_name_refs.go:86-209`, USER-патч — `279-320`) | ✅ правило 1 |
-| переименование свёртки (`replace.tag`) | корневое имя | перепись тем же обходом, что у Направления; `<replace.tag>-auto` — только если режим both и до, и после правки (`root_name_refs.go:508-526`; вызов — `ui/configurator/tabs/source_edit_window.go:431-439`); предупреждение о выборе — `source_tag_shift_warning.go:15-21` | ✅ правило 1 |
+| копия узла в папку или в корень | у копии НОВЫЙ адрес: `{папка, уникальный тег}` или `{уникальный тег}` | ссылки на оригинал за копией не идут; ссылки самой копии (её detour, позиции, члены) копируются как есть и ведут туда же, куда у оригинала (`node_move.go`, `CopyNodeToFolder`, `CopyNodeToRoot`, `cloneNodeForMove`) | ✅ |
+| заливка подписки в папку | копии в папке | члены групп-копий переуказываются на копии в папке; `default` — тоже (новым экземпляром), без копии снимается (`core/state/subscription_merge.go`, `repointFolderAutoMembers`); detour копий на соседей по подписке (релеи BYPASS) переуказывается на их копии в папке, копии нет — остаётся на подписке (`repointFolderDetours`; id подписки — `ui/configurator/business/folder_fill_subscription.go`, `FillFolderFromSubscription`) | ✅ правило 1 |
+| правка Направления сырым JSON | опция `addOutbounds` | узел или неизвестное имя в опциях — отказ сохранения с понятным текстом (`ui/configurator/outbounds_configurator/edit_dialog.go`, `ShowEditDialog`, `ui/configurator/business/direction_options.go`, `ValidateDirectionOptions`); форма Направления узлов не предлагает | ✅ §8 |
+| переименование Направления | корневое имя | перепись общим обходом корневых имён: цели правил, `route.final`, `addOutbounds`, `options.default` и литеральный `preferredDefault` (в теле собственной записи и в USER-патче; патч пресета пересобирает sync), переменные пресетов, detour DNS, `outbound`-переменные шаблонных DNS-серверов, NodeLink — detour и позиции корневых записей И членов папок, члены корневых групп (`ui/configurator/business/direction_rename.go`, `RenameDirection`, `root_name_refs.go`, `editRootNameRefs`, USER-патч — `core/state/root_names.go`, `EditUserPatchNames`) | ✅ правило 1 |
+| переименование свёртки (`replace.tag`) | корневое имя | перепись тем же обходом, что у Направления; `<replace.tag>-auto` — только если режим both и до, и после правки (`root_name_refs.go`, `RenameFoldRefs`; вызов — `ui/configurator/tabs/source_edit_model.go`, `mergeEditedSourceIntoModel`); предупреждение о выборе — `source_tag_shift_warning.go`, `staleSelectionAfterEdit` | ✅ правило 1 |
 
 ## 7. Импорт и экспорт
 
@@ -513,7 +515,7 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
 Ссылки пишутся ровно так, как лежат в хранении: файл — сериализация
 состояния (`BACKUP.md` §1). `folder_id` — id контейнера на машине-экспортёре,
 финальных тегов в файле нет. Лаунчер: `Source10.Detour / Hops / Group` —
-`core/backup/backup10.go:92-94`.
+`core/backup/backup10.go`, `Source10`.
 
 ### 7.2 Перепись id контейнеров
 
@@ -525,7 +527,7 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
   подписки (совпадение по `url`);
 - ссылки всех видов в записях, приехавших файлом: detour узлов, общий detour
   контейнеров, `hops[]`, `group.members[]` и `group.default` (одним правилом,
-  `core/backup/merge.go:614-641`, `rewriteGroup`).
+  `core/backup/merge.go`, `rewriteGroup`).
 
 Ссылка следует и за переименованием, которое делает само слияние. Член
 контейнера файла, легший в совпавшую папку под другим тегом (уникализация
@@ -539,13 +541,13 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
 называет её `the referenced source is gone` и выбрасывает носителя detour,
 цепочку или члена группы (§5.1 № 2). Кейс — `v10_node_links` (`orphan`).
 
-Лаунчер: перепись — `core/backup/merge.go:569-641` (`rewriteLinks`,
+Лаунчер: перепись — `core/backup/merge.go` (`rewriteLinks`,
 `fileLinkHere`, `rewriteGroup`: detour, `hops[]`, `group.members[]` и
-`default`), вызов после слияния — `core/backup/import.go:429`; где легли узлы
-файла — `merge.go:441-541` (`mergedInfo`, `landings`); подписка в карте id —
-`merge.go:809`, `835-838`, папка — `merge.go:956-958`; корневой узел,
-уникализированный или узнанный по телу, — `merge.go:850-898`, `906-914`; член
-папки — `merge.go:959-969`, `1007-1026`. Кейс — Go-тест
+`default`), вызов после слияния — `core/backup/import.go`, `applyDecoded`; где легли узлы
+файла — `merge.go`, `mergedInfo`, `landings`; подписка в карте id —
+`mergeSubscriptionItem`, папка — `mergeFolderItem`; корневой узел,
+уникализированный или узнанный по телу, — `mergeServerItem`, `landedRoot`; член
+папки — `mergeFolderItem`, `addFolderMember`. Кейс — Go-тест
 `core/backup/merge_test.go` `TestImportLinksFollowMergeAddresses` (импорт и
 сборка результата); кейсом корпуса не закреплено (§10).
 
@@ -577,22 +579,22 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
 которого слияние уникализировало (§7.2), нашёлся бы под своим новым именем
 лишь тёзкой приёмника, а прежнее имя увело бы ссылку на этого тёзку.
 
-Лаунчер: 1.0 — `normalizeMemberLinks10` (`core/backup/import10.go:538-599`,
-подписки файла — `601-614`), финальный тег и кандидаты — общий индекс
-`state.NodeLinkFinalIndex` / `NodeLinkFinalTag` (`core/state/nodelink_normalize.go:61-114`:
+Лаунчер: 1.0 — `normalizeMemberLinks10` (`core/backup/import10.go`,
+подписки файла — `linkedSubscriptions`), финальный тег и кандидаты — общий индекс
+`state.NodeLinkFinalIndex` / `NodeLinkFinalTag` (`core/state/nodelink_normalize.go`:
 `norm(prefix + сырой тег + postfix)`, контейнер с переменными в политике
 кандидатов не даёт, у цепочки финальный тег — её собственный), вызов —
-`core/backup/import.go:433-450`, тесты — `core/backup/purity_test.go`, подтест
+`core/backup/import.go`, `applyDecoded`, тесты — `core/backup/purity_test.go`, подтест
 `tag-only links to folder members`, и `merge_test.go`
 `TestImportLinksFollowMergeAddresses`; 0.x — `resolveImportedHops`
-(`core/backup/convert_v7.go:257-351`).
+(`core/backup/convert_v7.go`).
 
 **Dev-формы лаунчера до контракта 1.0.1** поднимаются ОДНИМ правилом при
 чтении состояния, импорте (1.0 и 0.x) и вставке записи —
 `state.NormalizeNodeLinks` (`core/state/nodelink_normalize.go`; вызовы —
-`core/state/disk_v8.go:77`, хвост миграции v6→v7
-`core/state/migration_v6_to_v7.go:113`, `core/backup/import.go:441`, `449`,
-`ui/configurator/business/source_record_paste.go:134`). Правило идемпотентно:
+`core/state/disk_v8.go`, `parseV8`, хвост миграции v6→v7
+`core/state/migration_v6_to_v7.go`, `migrateLegacyStateToV7`, `core/backup/import.go`, `applyDecoded`,
+`ui/configurator/business/source_record_paste.go`, `normalizePastedRecord`). Правило идемпотентно:
 поднятая ссылка под него больше не подпадает, поэтому перезаписи файла на
 загрузке нет, а мигрированное состояние сохраняется сразу.
 
@@ -613,11 +615,11 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
 ### 7.4 Legacy 0.12
 
 - Четвёрка `detour_tag` / `detour_node_source_id` / `detour_node_tag` /
-  `detour_node_label` → один NodeLink (`core/backup/convert_v7.go:116-138`):
+  `detour_node_label` → один NodeLink (`core/backup/convert_v7.go`, `importNodeLinkRef`):
   есть тег узла (или подпись запасным тегом) → `{folder_id:
   detour_node_source_id, tag}`; только `detour_tag` → `{tag: detour_tag}`.
 - `chains[].chain.hops[]` строками → `{tag}`, затем подъём до пары по §7.3
-  (`convert_v7.go:140-158`, `228-351`).
+  (`convert_v7.go`, `importHops`, `resolveImportedHops`).
 - `detour_node_hash` не читается (`BACKUP.md` §6).
 - В 0.12 `detour_node_source_id` мог указывать на КОРНЕВОЙ сервер
   (`servers[].id`, `IDENTITY.md` §2.1). В модели 1.0 корневой узел адресуется
@@ -626,10 +628,10 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
   Сервер с пометкой `folder` становится членом папки и получает пару `{id
   папки здесь, сырой тег здесь}`; id цепочки (`chains[].id`) — `{tag: тег
   цепочки}`. Лаунчер: `importNodeLinkRef` кладёт id в `folder_id` как есть
-  (`core/backup/convert_v7.go:126-138`), слияние запоминает, куда лёг узел по
-  id записи (`core/backup/merge.go:885-897`, `906-914`, `1050-1052`), перепись
-  подставляет адрес (`merge.go:593-612`). Миграция состояния v6→v7 ту же ссылку
-  сплющивает в корневую (`core/state/migration_v6_to_v7.go:607-617`). Тесты —
+  (`core/backup/convert_v7.go`), слияние запоминает, куда лёг узел по
+  id записи (`core/backup/merge.go`, `mergeServerItem`, `landedRoot`, `mergeChainItem`), перепись
+  подставляет адрес (`fileLinkHere`). Миграция состояния v6→v7 ту же ссылку
+  сплющивает в корневую (`core/state/migration_v6_to_v7.go`, `resolveLegacyDetour`). Тесты —
   `core/backup/backup_test.go` `TestRoundTripDetourNodeRef`,
   `convert_v7_test.go` `TestRoundTripV7ModelEquivalent`, `merge_test.go`
   `TestImportLinksFollowMergeAddresses` (подтест `0.12`).
@@ -657,14 +659,14 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
 
 | Место | Поведение | Код |
 |---|---|---|
-| форма Направления | предлагает опциями только Направления, `direct-out` и тег блокировки | `ui/configurator/outbounds_configurator/edit_dialog.go:238-263` |
-| сырой JSON Направления | строка, не являющаяся объявленным именем, — отказ сохранения: узел — «узел нельзя добавить в Направление напрямую — используйте фильтр», прочее — «вариант не найден» | `edit_dialog.go:588-598`, `ui/configurator/business/direction_options.go:36-103` |
-| уже сохранённое состояние, сборка | маршрут молча не меняется: опция, совпавшая с финальным тегом узла, остаётся в составе с предупреждением «узел в Направлении — используйте фильтр»; неизвестная опция выпадает, как и раньше, но с предупреждением «вариант не найден» вместо тихого выброса санитайзером | `core/config/direction_options.go:56-80`, вызов — `core/config/outbound_generator.go:1523-1524` |
-| резолв NodeLink | строка `addOutbounds` законной корневой целью не считается — только объявленные имена | `core/config/nodelink_resolve.go:145-181` (`allRootLinkTargets`) |
-| сохранённые ссылки через лазейку | `{tag: T}`, где T — финальный тег члена, стоящий опцией, поднимается до пары (S5′, §7.3) | `core/state/nodelink_normalize.go:281-304` |
-| пикеры detour, позиций и целей правил | из опций предлагаются только объявленные имена; сброс осиротевших целей правил строки опций знает по-прежнему (правило на такую строку при загрузке на direct не сбрасывается) | `ui/configurator/business/outbound.go:98-116`, `tag_guard_model.go:117-140` |
-| экспорт 1.0 | `include` — только теги Направлений; прочие опции — `backup_local_only_dropped` | `core/backup/directions.go:60-109`, `core/backup/export10.go:75-99` |
-| импорт | строка `include`, которая здесь не тег Направления (файла или приёмника) и не объявленное имя, отбрасывается с `backup_direction_include_dropped`; `include_block` — тег блокировки приёмника | `core/backup/import.go:490-555`, `directions.go:118-156` |
+| форма Направления | предлагает опциями только Направления, `direct-out` и тег блокировки | `ui/configurator/outbounds_configurator/edit_dialog.go`, `ShowEditDialog` |
+| сырой JSON Направления | строка, не являющаяся объявленным именем, — отказ сохранения: узел — «узел нельзя добавить в Направление напрямую — используйте фильтр», прочее — «вариант не найден» | `edit_dialog.go`, `ShowEditDialog`, `ui/configurator/business/direction_options.go`, `DeclaredRootNames`, `ValidateDirectionOptions` |
+| уже сохранённое состояние, сборка | маршрут молча не меняется: опция, совпавшая с финальным тегом узла, остаётся в составе с предупреждением «узел в Направлении — используйте фильтр»; неизвестная опция выпадает, как и раньше, но с предупреждением «вариант не найден» вместо тихого выброса санитайзером | `core/config/direction_options.go`, `directionOptionWarnings`, вызов — `core/config/outbound_generator.go`, `GenerateOutboundsFromParserConfig` |
+| резолв NodeLink | строка `addOutbounds` законной корневой целью не считается — только объявленные имена | `core/config/nodelink_resolve.go` (`allRootLinkTargets`) |
+| сохранённые ссылки через лазейку | `{tag: T}`, где T — финальный тег члена, стоящий опцией, поднимается до пары (S5′, §7.3) | `core/state/nodelink_normalize.go`, `rootOption` |
+| пикеры detour, позиций и целей правил | из опций предлагаются только объявленные имена; сброс осиротевших целей правил строки опций знает по-прежнему (правило на такую строку при загрузке на direct не сбрасывается) | `ui/configurator/business/outbound.go`, `GetAvailableOutbounds`, `tag_guard_model.go`, `KnownRuleTargetTags` |
+| экспорт 1.0 | `include` — только теги Направлений; прочие опции — `backup_local_only_dropped` | `core/backup/directions.go`, `exportDirection`, `core/backup/export10.go`, `Export10` |
+| импорт | строка `include`, которая здесь не тег Направления (файла или приёмника) и не объявленное имя, отбрасывается с `backup_direction_include_dropped`; `include_block` — тег блокировки приёмника | `core/backup/import.go`, `filterImportedDirectionOptions`, `directions.go`, `importDirection` |
 
 LxBox: `Direction.include` у него — теги Направлений; неизвестную строку
 `include` он хранит, сборка её не эмитит и предупреждает; просил свёртки туда
@@ -779,34 +781,34 @@ LxBox — по ответу сессии lxbox-3d (14.09.2026). LxBox приня
 Вне этого документа, к исправлению отдельными задачами:
 
 1. Цепочка как позиция не разрешается на каноническом пути — вложенные
-   цепочки не собираются вовсе (§5.2): `core/config/nodelink_resolve.go:68-181`,
-   `core/config/outbound_generator.go:1475-1483`.
+   цепочки не собираются вовсе (§5.2): `core/config/nodelink_resolve.go`, `BuildNodeLinkTargets`,
+   `core/config/outbound_generator.go`, `GenerateOutboundsFromParserConfig`.
 2. ✅ Закрыто (1.6.0). Две цепочки в одной папке давали один outbound с тегом
    первой и позициями последней; теперь каждая цепочка — свой outbound:
-   `core/config/canonical_emit.go:284-341`, `core/config/chain_nodes.go:174-278`,
+   `core/config/canonical_emit.go`, `ResolveCanonicalChainHops`, `core/config/chain_nodes.go`, `ResolveChainSources`,
    тест — `core/config/canonical_emit_test.go`
    `TestEmitE3_TwoChainsInOneFolderAreTwoOutbounds`.
 3. ✅ Закрыто (1.6.0, контракт 1.0.1). Провайдерская группа адресуется сырым
-   тегом: `IdentityTag` узла-группы — `core/config/canonical_emit.go:242-252`;
+   тегом: `IdentityTag` узла-группы — `core/config/canonical_emit.go`, `buildCanonicalAuto`;
    позиция финальным тегом не разрешается и подсказывает группу —
-   `core/config/nodelink_resolve.go:242-247`; сохранённые позиции финальным
+   `core/config/nodelink_resolve.go`, `Resolve`; сохранённые позиции финальным
    тегом поднимает правило S3 (§7.3). Тест —
    `core/config/canonical_emit_test.go`
    `TestEmitProviderGroupAddressedByRawTag`, корпус — `v10_group_links`.
 4. ✅ Закрыто (1.6.0, контракт 1.0.1). `default` группы — NodeLink
-   (`core/state/sources_v7.go:102-177`), разрешается по своему адресу
-   (`nodelink_resolve.go:508-528`); писатели — материализация fetch
-   (`core/config/migrate_materialize.go:142-147`), заливка подписки
-   (`core/state/subscription_merge.go:339-354`), `editGroupLinks`
-   (`ui/configurator/business/node_move.go:611-637`), перепись импорта
-   (`core/backup/merge.go:614-641`); строка читается терпимо (S2, §7.3). Тест
+   (`core/state/sources_v7.go`, `AutoGroup`), разрешается по своему адресу
+   (`nodelink_resolve.go`, `resolveCanonicalGroup`); писатели — материализация fetch
+   (`core/config/migrate_materialize.go`, `canonicalNodeFromEntry`), заливка подписки
+   (`core/state/subscription_merge.go`, `repointFolderAutoMembers`), правка ссылок
+   (`core/state/node_links.go`, `EditNodeLinks`), перепись импорта
+   (`core/backup/merge.go`, `rewriteGroup`); строка читается терпимо (S2, §7.3). Тест
    — `ui/configurator/business/node_move_test.go`
    `TestMoveNodeToFolder_GroupDefaultOnOtherMemberSurvivesBuild`.
 5. ✅ Закрыто (1.6.0). Импорт: подписка входит в карту id, `group.members[]`
    и `default` переписываются, ссылки следуют за уникализацией и узнаванием по
    телу — в том числе ссылка финальным тегом (§7.3) и строковая позиция 0.x:
-   `core/backup/merge.go:441-638`, `804-1067`, `core/backup/import10.go:538-614`,
-   `core/backup/convert_v7.go:257-351`.
+   `core/backup/merge.go`, `mergedInfo`, `core/backup/import10.go`, `normalizeMemberLinks10`,
+   `core/backup/convert_v7.go`, `resolveImportedHops`.
 6. ✅ Закрыто (1.6.0). Legacy 0.12: id сервера — корневая форма `{tag}` у
    корневого узла и пара у члена папки (§7.4); тест
    `core/backup/backup_test.go` `TestRoundTripDetourNodeRef` исправлен.
@@ -814,11 +816,11 @@ LxBox — по ответу сессии lxbox-3d (14.09.2026). LxBox приня
    узел при переименовании переписывает все виды ссылок; Направление и свёртка
    переписывают их и в папках, и в USER-патчах; удаление узла — корневого и
    контейнера — гасит ссылки вместе с ним и называет задетые:
-   `ui/configurator/business/root_name_refs.go`, `node_move.go:431-627`,
-   `direction_rename.go:108-131`; тест —
+   `ui/configurator/business/root_name_refs.go`, `node_move.go`,
+   `direction_rename.go`; тест —
    `ui/configurator/business/detour_rename_e2e_test.go`.
 8. ✅ Закрыто (1.6.0). Заливка подписки в папку переуказывает detour копий на
-   копии релеев в папке: `core/state/subscription_merge.go:371-401`; тест —
+   копии релеев в папке: `core/state/subscription_merge.go`, `repointFolderDetours`; тест —
    `ui/configurator/business/folder_fill_subscription_test.go`
    `TestFillFolderFromSubscription_FillsAndIsIdempotent`.
 
