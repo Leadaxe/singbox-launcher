@@ -58,6 +58,7 @@
 - **Rules:** "Convert to user rule(s)" keeps where the traffic goes. With the default settings, rules made from "Russia-only services", "Russian domains & IPs" and "Games" went direct, past the VPN, whatever target was picked; so did some of the rules made from "Tg => ipv6". If you converted one of them before, check the target of its rules. The question before converting now lists what is not carried over, and the button is gone from presets that cannot become rules: Traffic Processing, FakeIP, Block HTTPS/SVCB records, Tailscale networks, Tunnel ingress and Tunnel routes.
 - **Rules:** a rule keeps its target when the preset that added this group is switched off or deleted: the group stays as your own Direction. Such a rule used to switch to direct without a word. If a target does disappear while you edit, the Final tab says so.
 - **Directions:** your changes to a preset's group are kept when you switch the preset off and on again; they used to be erased. If an app update changed that group while the preset was off, the previous values stay too; **Reset** brings back the preset's own.
+- **Directions:** a Direction turned off in an earlier version can be turned on again in the list; it used to look turned on while the config left it out.
 
 #### Remote machines
 - **After Save, a machine's config is always built from what was saved,** including servers that a subscription update brought while the window was open. An edit made meanwhile does not fail the Save. The window with the config path lists what was left out, such as dropped rules and removed detours.
@@ -86,6 +87,7 @@
 - **Russian interface:** the traffic profiler, subscription update progress, error windows and several Configurator questions are translated; they used to be in English.
 
 #### Debug API
+- **A preset's group stays** while something leads to it also when the preset is switched off or deleted through the API, as in the Configurator. `PATCH /state/rules` now updates the DNS and Directions of the presets.
 - **`POST /action/rebuild-config` builds `config.json` when the file is missing.** It used to answer "ok" and leave it missing.
 - In the classic engine `/action/start` and `/action/stop` wait for the outcome and report the reason when the core did not start or stop.
 - When the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
@@ -151,6 +153,7 @@
 - **Rules:** «Convert to user rule(s)» сохраняет, куда идёт трафик. При настройках по умолчанию правила, созданные из «Russia-only services», «Russian domains & IPs» и «Games», вели напрямую, мимо VPN, какую бы цель вы ни выбрали; из «Tg => ipv6» — часть правил. Если вы уже превращали такой пресет, проверьте цель его правил. Вопрос перед превращением теперь перечисляет, что не переносится, а у пресетов, которые правилами стать не могут, кнопки больше нет: Traffic Processing, FakeIP, Block HTTPS/SVCB records, Tailscale networks, Tunnel ingress и Tunnel routes.
 - **Rules:** правило сохраняет цель, когда пресет, добавивший эту группу, выключен или удалён: группа остаётся вашим собственным Направлением. Раньше такое правило молча переходило на прямой выход. Если цель всё же пропала во время правки, об этом скажет вкладка Final.
 - **Directions:** ваши правки группы пресета сохраняются, если выключить пресет и включить его снова; раньше они стирались. Если обновление программы изменило эту группу, пока пресет был выключен, прежние значения тоже останутся; **Reset** вернёт исходные.
+- **Directions:** Направление, выключенное в прежней версии, снова включается в списке; раньше оно выглядело включённым, а в конфиг не попадало.
 
 #### Удалённые машины
 - **После Save конфиг машины всегда собирается из сохранённого,** в том числе с серверами, которые принесло обновление подписки, пока окно было открыто. Правка, сделанная в это время, Save не срывает. Окно с путём к конфигу перечисляет то, что в конфиг не вошло: снятые правила, убранные detour.
@@ -179,6 +182,7 @@
 - **Русский интерфейс:** профайлер трафика, ход обновления подписок, окна ошибок и несколько вопросов Конфигуратора переведены; раньше они были на английском.
 
 #### Debug API
+- **Группа пресета сохраняется,** пока на неё кто-то ведёт, и когда пресет выключен или удалён через API, — как в Конфигураторе. `PATCH /state/rules` теперь обновляет DNS и Направления пресетов.
 - **`POST /action/rebuild-config` собирает `config.json`, если файла нет.** Раньше ответ был «ok», а файл не появлялся.
 - В классическом режиме `/action/start` и `/action/stop` ждут исхода и называют причину, если ядро не запустилось или не остановилось.
 - Если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
