@@ -499,6 +499,11 @@ func main() {
 		controller.StateService.SetAutoPingMaxProxies(settings.AutoPingAfterConnectMaxProxies)
 		debuglog.InfoLog("Auto-ping: max-proxies cap overridden by user setting (auto_ping_after_connect_max_proxies=%d)", settings.AutoPingAfterConnectMaxProxies)
 	}
+	// AI chat (SPEC 223): the saved conversation is read from the disk, no
+	// network; goes before the Debug API port so that /aichat/* is served.
+	if chat := controller.AIChat(); chat != nil {
+		chat.Load()
+	}
 	// Optional debug-API (localhost:9263 by default). Off unless user toggled
 	// it on in the Diagnostics tab; token is generated on first enable.
 	if settings.DebugAPIEnabled && settings.DebugAPIToken != "" {
