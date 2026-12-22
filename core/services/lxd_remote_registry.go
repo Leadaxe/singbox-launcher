@@ -245,6 +245,8 @@ type registryFile struct {
 	// pairing — ID, выданные сопряжениям, которые ещё ждут ответа машины: в
 	// файле их нет, но папка ключей уже занята.
 	pairing map[string]bool
+	// recovered — папки ключей приведены в порядок после прерванного запуска.
+	recovered sync.Once
 }
 
 // registryFiles — путь файла → *registryFile.
@@ -259,7 +261,91 @@ func NewRemoteRegistry(dataDir paths.DataDir) *RemoteRegistry {
 	}
 	shared, _ := registryFiles.LoadOrStore(key, &registryFile{pairing: map[string]bool{}})
 	r.registryFile = shared.(*registryFile)
+	r.recovered.Do(r.recoverIdentityDirs)
 	return r
+}
+
+const (
+	// identityRepairMark — папка с новой парой, пока идёт пересопряжение:
+	// `<id>.repair-*`. Точки в ID не бывает (slugifyRemote).
+	identityRepairMark = ".repair-"
+	// identityRepairMaxAge — старше — остаток прерванного пересопряжения.
+	identityRepairMaxAge = 10 * time.Minute
+	// identityPrevSuffix — прежняя пара, пока новая запись не легла в реестр.
+	identityPrevSuffix = ".prev"
+)
+
+// recoverIdentityDirs доводит до конца пересопряжения, оборванные вместе с
+// программой: в брошенных папках лежат приватные ключи. Прежняя пара
+// возвращается, только если новая не успела встать на место; встала — значит,
+// демон её уже принял, и рабочая именно она.
+func (r *RemoteRegistry) recoverIdentityDirs() {
+	root := filepath.Dir(r.identityDir("x"))
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return // машин ещё не было
+	}
+	remove := func(path string) {
+		if err := os.RemoveAll(path); err != nil {
+			debuglog.WarnLog("remote registry: remove leftover %s: %v", path, err)
+		}
+	}
+	for _, e := range entries {
+		path := filepath.Join(root, e.Name())
+		if strings.Contains(e.Name(), identityRepairMark) {
+			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > identityRepairMaxAge {
+				remove(path)
+			}
+			continue
+		}
+		dir := strings.TrimSuffix(path, identityPrevSuffix)
+		if dir == path {
+			continue
+		}
+		if _, err := os.Stat(dir); os.IsNotExist(err) {
+			if err := os.Rename(path, dir); err != nil {
+				debuglog.WarnLog("remote registry: restore client keys %s: %v", dir, err)
+			}
+			continue
+		}
+		remove(path)
+	}
+}
+
+// swapIdentityDir ставит папку ключей fresh на место dir целиком: пара никогда
+// не бывает составлена из старого сертификата и нового ключа. Прежняя пара
+// ждёт рядом: commit убирает её, rollback возвращает. Звать под mu.
+func swapIdentityDir(fresh, dir string) (commit, rollback func(), err error) {
+	prev := dir + identityPrevSuffix
+	if err := os.RemoveAll(prev); err != nil {
+		return nil, nil, err
+	}
+	hadPrev := true
+	if err := os.Rename(dir, prev); os.IsNotExist(err) {
+		hadPrev = false
+	} else if err != nil {
+		return nil, nil, err
+	}
+	rollback = func() {
+		if err := os.RemoveAll(dir); err != nil {
+			debuglog.ErrorLog("remote registry: drop new client keys %s: %v", dir, err)
+			return
+		}
+		if hadPrev {
+			if err := os.Rename(prev, dir); err != nil {
+				debuglog.ErrorLog("remote registry: restore client keys %s: %v", dir, err)
+			}
+		}
+	}
+	if err := os.Rename(fresh, dir); err != nil {
+		rollback()
+		return nil, nil, err
+	}
+	return func() {
+		if err := os.RemoveAll(prev); err != nil {
+			debuglog.WarnLog("remote registry: remove old client keys %s: %v", prev, err)
+		}
+	}, rollback, nil
 }
 
 func (r *RemoteRegistry) path() string {
@@ -541,7 +627,7 @@ func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemo
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
 	}
-	fresh, err := os.MkdirTemp(filepath.Dir(dir), filepath.Base(dir)+".repair-*")
+	fresh, err := os.MkdirTemp(filepath.Dir(dir), filepath.Base(dir)+identityRepairMark+"*")
 	if err != nil {
 		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
 	}
@@ -586,7 +672,8 @@ func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemo
 	if idx < 0 {
 		return RemoteDaemon{}, fmt.Errorf("remote registry: unknown id %q", id)
 	}
-	if err := copyIdentity(fresh, dir); err != nil {
+	commit, rollback, err := swapIdentityDir(fresh, dir)
+	if err != nil {
 		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
 	}
 
@@ -600,8 +687,10 @@ func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemo
 	list[idx].StateDir = ""
 	list[idx].ResourcesDir = ""
 	if err := r.saveLocked(list); err != nil {
+		rollback()
 		return RemoteDaemon{}, err
 	}
+	commit()
 	debuglog.InfoLog("remote repair: %q re-enrolled at %s (new client key)", list[idx].Name, list[idx].Addr)
 	return list[idx], nil
 }
@@ -1529,30 +1618,48 @@ func (r *RemoteRegistry) InfoCtx(ctx context.Context, id string) (lxdclient.Info
 	return client.InfoCtx(ctx)
 }
 
-// adminClient собирает REST-клиента к записи реестра (адрес + пин + ключ).
+// clientConfig собирает подключение к записи реестра (адрес + пин + ключ).
+// Запись и ключи читаются под одной блокировкой: пересопряжение меняет их
+// вместе.
+func (r *RemoteRegistry) clientConfig(id string) (lxdclient.Config, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	list, err := r.listLocked()
+	if err != nil {
+		return lxdclient.Config{}, err
+	}
+	for _, entry := range list {
+		if entry.ID != id {
+			continue
+		}
+		cfg := lxdclient.Config{
+			Addr:              entry.Addr,
+			ServerFingerprint: entry.ServerFingerprint,
+			Secret:            entry.Secret,
+			// Журнал обмена ведётся по ID записи: клиент здесь пересоздаётся на
+			// каждый вызов, и без общего ключа история разговора с машиной
+			// распадалась бы на одноразовые обрывки.
+			LogKey: id,
+		}
+		// Identity нужна только TLS-каналу; plain-h2c демон (dev на loopback)
+		// авторизует Bearer-секретом.
+		if cfg.TLSEnabled() {
+			identity, err := lxdclient.LoadOrCreateIdentity(r.identityDir(id))
+			if err != nil {
+				return lxdclient.Config{}, fmt.Errorf("remote registry: identity for %q: %w", id, err)
+			}
+			cfg.Identity = identity
+		}
+		return cfg, nil
+	}
+	return lxdclient.Config{}, fmt.Errorf("remote registry: unknown id %q", id)
+}
+
+// adminClient — REST-клиент к записи реестра.
 func (r *RemoteRegistry) adminClient(id string) (*lxdclient.Client, error) {
-	entry, ok, err := r.Get(id)
+	cfg, err := r.clientConfig(id)
 	if err != nil {
 		return nil, err
-	}
-	if !ok {
-		return nil, fmt.Errorf("remote registry: unknown id %q", id)
-	}
-	cfg := lxdclient.Config{
-		Addr:              entry.Addr,
-		ServerFingerprint: entry.ServerFingerprint,
-		Secret:            entry.Secret,
-		// Журнал обмена ведётся по ID записи: клиент здесь пересоздаётся на
-		// каждый вызов, и без общего ключа история разговора с машиной
-		// распадалась бы на одноразовые обрывки.
-		LogKey: id,
-	}
-	if cfg.TLSEnabled() {
-		identity, idErr := lxdclient.LoadOrCreateIdentity(r.identityDir(id))
-		if idErr != nil {
-			return nil, fmt.Errorf("remote registry: identity for %q: %w", id, idErr)
-		}
-		cfg.Identity = identity
 	}
 	return lxdclient.New(cfg), nil
 }
@@ -1560,27 +1667,9 @@ func (r *RemoteRegistry) adminClient(id string) (*lxdclient.Client, error) {
 // Transport строит ProxyTransport к сохранённому подключению.
 // Вызывающий отвечает за Close, когда транспорт больше не нужен.
 func (r *RemoteRegistry) Transport(id string) (*LxdRemoteTransport, error) {
-	entry, ok, err := r.Get(id)
+	cfg, err := r.clientConfig(id)
 	if err != nil {
 		return nil, err
-	}
-	if !ok {
-		return nil, fmt.Errorf("remote registry: unknown id %q", id)
-	}
-	cfg := lxdclient.Config{
-		Addr:              entry.Addr,
-		ServerFingerprint: entry.ServerFingerprint,
-		Secret:            entry.Secret,
-		LogKey:            id,
-	}
-	// Identity нужна только TLS-каналу; plain-h2c демон (dev на loopback)
-	// авторизует Bearer-секретом.
-	if cfg.TLSEnabled() {
-		identity, err := lxdclient.LoadOrCreateIdentity(r.identityDir(id))
-		if err != nil {
-			return nil, fmt.Errorf("remote registry: identity for %q: %w", id, err)
-		}
-		cfg.Identity = identity
 	}
 	return NewLxdRemoteTransport(cfg), nil
 }

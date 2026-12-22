@@ -4,12 +4,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
+	"time"
 
+	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/lxdclient"
 	"singbox-launcher/internal/paths"
+	"singbox-launcher/internal/platform"
 )
 
 // Every window and background job makes its own RemoteRegistry over the same
@@ -113,9 +118,80 @@ func TestRemoteRegistryInstancesShareFile(t *testing.T) {
 	if k, _ := lxdclient.LoadOrCreateIdentity(a.identityDir(router.ID)); k == nil || k.Fingerprint == oldKey.Fingerprint {
 		t.Fatal("re-pair kept the old keys")
 	}
-	for _, glob := range []string{filepath.Join(data.Bin(), "*.tmp"), a.identityDir(router.ID) + ".repair-*"} {
+
+	// The registry can't be written: the machine keeps its old keys and pin.
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		during = nil
+		newKey, _ := lxdclient.LoadOrCreateIdentity(a.identityDir(router.ID))
+		if err := os.Chmod(data.Bin(), 0o555); err != nil {
+			t.Fatal(err)
+		}
+		_, err := a.RePair(router.ID, invite, "", "changed")
+		if cerr := os.Chmod(data.Bin(), 0o755); cerr != nil {
+			t.Fatal(cerr)
+		}
+		if err == nil {
+			t.Fatal("re-pair succeeded without a registry record")
+		}
+		if d, _, _ := b.Get(router.ID); d.Secret == "changed" {
+			t.Fatal("record changed")
+		}
+		if k, _ := lxdclient.LoadOrCreateIdentity(a.identityDir(router.ID)); k == nil || k.Fingerprint != newKey.Fingerprint {
+			t.Fatal("failed record replaced the keys")
+		}
+	}
+	for _, glob := range []string{filepath.Join(data.Bin(), "*.tmp"), a.identityDir(router.ID) + ".*"} {
 		if left, _ := filepath.Glob(glob); len(left) != 0 {
 			t.Errorf("left behind: %v", left)
 		}
+	}
+}
+
+// What a killed launcher leaves behind is put in order: key folders on the first
+// use of the registry, unfinished rule sets when the machine's files are read.
+func TestRemoteRegistryCleansInterruptedWork(t *testing.T) {
+	data := paths.DataDir(t.TempDir())
+	keys := func(name string) string { return platform.GetRemoteDaemonIdentityDir(data, name) }
+	want := map[string]string{}
+	for _, name := range []string{"lost.prev", "done.prev", "done", "old.repair-1", "live.repair-2"} {
+		id, err := lxdclient.LoadOrCreateIdentity(keys(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[name] = id.Fingerprint
+	}
+	stale := time.Now().Add(-identityRepairMaxAge - time.Minute)
+	if err := os.Chtimes(keys("old.repair-1"), stale, stale); err != nil {
+		t.Fatal(err)
+	}
+	NewRemoteRegistry(data)
+	for name, was := range map[string]string{"lost": "lost.prev", "done": "done", "live.repair-2": "live.repair-2"} {
+		if k, err := lxdclient.LoadOrCreateIdentity(keys(name)); err != nil || k.Fingerprint != want[was] {
+			t.Errorf("%s: keys are not those of %s (%v)", name, was, err)
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Dir(keys("x")))
+	if len(entries) != 3 {
+		t.Errorf("key folders left: %v", entries)
+	}
+
+	dir := platform.GetRuleSetsDirFor(data, constants.ConfigTargetRemote, "router")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ads.srs", "ads.srs.1.tmp", "ads.srs.2.tmp"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("SRS"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chtimes(filepath.Join(dir, "ads.srs.1.tmp"), stale, stale); err != nil {
+		t.Fatal(err)
+	}
+	files, err := localResourceFiles(data, "router")
+	if _, ok := files["ads.srs"]; err != nil || !ok || len(files) != 1 {
+		t.Errorf("machine files = %v, %v; want only ads.srs", files, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 1 || filepath.Base(left[0]) != "ads.srs.2.tmp" {
+		t.Errorf("temp files left: %v", left)
 	}
 }
