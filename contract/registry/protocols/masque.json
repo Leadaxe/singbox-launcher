@@ -112,7 +112,7 @@
         "maps_to": "mtu",
         "desc_en": "Tunnel MTU.",
         "desc_ru": "MTU туннеля.",
-        "impl": "Дефолт 1280 в обоих. Go отбрасывает <= 0; клампа как у AWG нет."
+        "impl": "Дефолт РАЗБОРА ссылки без mtu — 1280 в обоих; он входит в тела живых узлов и не меняется. Генераторы WARP обеих сторон (Get WARP MASQUE, быстрый старт, перебор) пишут в НОВЫЙ узел mtu=1300 явно (контракт 1.1.247, решение владельца 22.12.2026: при 1280 QUIC по IPv6 через WARP не поднимается — первый пакет Chrome 1298 байт, фрагменты WARP теряет). Сохранённый узел хранит свою ссылку и остаётся с тем mtu, что в ней написан. Go отбрасывает <= 0; клампа как у AWG нет."
       },
       "idle_timeout": {
         "type": "string",
@@ -150,7 +150,7 @@
       "idle_timeout",
       "keep_alive"
     ],
-    "note": "Порядок — семантический (Dart insertion-order); Go эмитит алфавитно (url.Values.Encode) — байтово разные, парс-эквивалентные URI. profile и vhttp эмитятся всегда (Dart) / vhttp всегда, profile если непуст (Go); mtu: Go всегда (>0), Dart только если задан — на практике URI-парс всегда задаёт 1280. sni/insecure/disable_sni/idle_timeout/keep_alive — только непустые. В config.json эмитится vhttp + вложенный tls{}; legacy network/sni не эмитятся (deprecation-warn ядра, оба имени с разными значениями — fatal)."
+    "note": "Порядок — семантический (Dart insertion-order); Go эмитит алфавитно (url.Values.Encode) — байтово разные, парс-эквивалентные URI. profile и vhttp эмитятся всегда (Dart) / vhttp всегда, profile если непуст (Go); mtu: Go всегда (>0), Dart только если задан — на практике URI-парс всегда задаёт mtu (1280, если в ссылке его нет; генератор WARP с контракта 1.1.247 пишет 1300). sni/insecure/disable_sni/idle_timeout/keep_alive — только непустые. В config.json эмитится vhttp + вложенный tls{}; legacy network/sni не эмитятся (deprecation-warn ядра, оба имени с разными значениями — fatal)."
   },
   "mapper": [
     {
@@ -380,7 +380,7 @@
         },
         "desc_en": "Tunnel MTU in bytes.",
         "desc_ru": "MTU туннеля в байтах.",
-        "impl": "uint32, дефолт ядра 1280; при vhttp=h2 максимум 16000."
+        "impl": "uint32. Дефолт ядра: 1280; у ядра 1.15 (endpoint masque-client, SPEC 196 ядра) при profile cloudflare без mtu — 1300. Обе стороны пишут mtu всегда (см. mappers.uri.params.mtu), так что дефолт ядра на их узлах не срабатывает. При vhttp=h2 максимум 16000."
       },
       "idle_timeout": {
         "type": "duration",
@@ -612,7 +612,7 @@
             "value": 1280
           },
           "materialize_default": true,
-          "impl": "Корпус нормирует присутствие (uri/masque/default_vhttp_h3 несёт mtu: 1280). Клампа как у AWG нет."
+          "impl": "Корпус нормирует присутствие (uri/masque/default_vhttp_h3 несёт mtu: 1280). Значение 1280 — конвенция разбора, а не дефолт генератора: генератор WARP пишет 1300 явно (контракт 1.1.247). Смена этого дефолта переписала бы при следующем разборе каждый живой узел из ссылки или подписки без mtu, поэтому он не меняется. Клампа как у AWG нет."
         },
         "sni": {
           "source": "query.sni",

@@ -2,8 +2,11 @@ package subscription
 
 import (
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
+
+	"singbox-launcher/core/warp"
 )
 
 func urlEncode(s string) string { return url.QueryEscape(s) }
@@ -161,4 +164,54 @@ func TestNodeLabel_NeverFromUserinfo(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Contract 1.1.247 (owner's call 22.12.2026): a new WARP MASQUE node gets
+// mtu 1300, while a saved node keeps the mtu written in its link and a link
+// without mtu still reads as 1280 — the parse default did not move, so no
+// stored node is rewritten and a re-parse of the same link gives the same node.
+func TestMasque_WarpMTU_NewNode1300_SavedNodeKeeps1280(t *testing.T) {
+	acc := &warp.MasqueAccount{
+		PrivateKeyDER: masqueTestPriv,
+		ServerPubDER:  masqueTestPub,
+		ClientV4:      "172.16.0.2/32",
+		ClientV6:      "2606:4700:110:8db9::/128",
+		Server:        "162.159.198.1",
+		Port:          443,
+	}
+	fresh, err := acc.ToMasqueURI()
+	if err != nil {
+		t.Fatalf("ToMasqueURI: %v", err)
+	}
+	if !strings.Contains(fresh, "mtu=1300") {
+		t.Fatalf("new WARP MASQUE link must carry mtu=1300: %s", fresh)
+	}
+	node, err := ParseNode(fresh, nil)
+	if err != nil || node == nil {
+		t.Fatalf("ParseNode(new): %v", err)
+	}
+	assertEq(t, node.Outbound["mtu"], 1300)
+
+	// The link a node saved before the change: the generator wrote mtu=1280.
+	saved := strings.Replace(fresh, "mtu=1300", "mtu=1280", 1)
+	a, err := ParseNode(saved, nil)
+	if err != nil || a == nil {
+		t.Fatalf("ParseNode(saved): %v", err)
+	}
+	b, _ := ParseNode(saved, nil)
+	assertEq(t, a.Outbound["mtu"], 1280)
+	if !reflect.DeepEqual(a.Outbound, b.Outbound) || a.Tag != b.Tag {
+		t.Fatalf("re-parse of the same saved link differs:\n%v\n%v", a.Outbound, b.Outbound)
+	}
+
+	// A subscription / pasted link without mtu: still 1280.
+	bare := strings.Replace(fresh, "&mtu=1300", "", 1)
+	if strings.Contains(bare, "mtu=") {
+		t.Fatalf("mtu not removed: %s", bare)
+	}
+	c, err := ParseNode(bare, nil)
+	if err != nil || c == nil {
+		t.Fatalf("ParseNode(bare): %v", err)
+	}
+	assertEq(t, c.Outbound["mtu"], 1280)
 }

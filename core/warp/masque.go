@@ -96,7 +96,7 @@ func (a *MasqueAccount) ToMasqueURI() (string, error) {
 	q.Set("address", strings.Join(addrs, ","))
 	q.Set("profile", "cloudflare")
 	q.Set("vhttp", vhttp)
-	q.Set("mtu", strconv.Itoa(warpMTU))
+	q.Set("mtu", strconv.Itoa(warpMasqueMTU))
 	if a.SNI != "" {
 		q.Set("sni", a.SNI)
 	}

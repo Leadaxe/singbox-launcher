@@ -50,7 +50,7 @@ rc.17 → **lx.3** (последний stable; там же Snell/Bridge/L3-forwa
   "ip":   "172.16.0.2/32",
   "ipv6": "2606:4700:110:...::/128",
   "tls": { "server_name": "" },  // деф: consumer-masque.cloudflareclient.com
-  "mtu": 1280,                   // h2: ≤16000
+  "mtu": 1300,                   // новый узел WARP — 1300 (контракт 1.1.247); h2: ≤16000
   "idle_timeout": "5m",
   "keep_alive_period": "30s",
   "network_list": ["tcp","udp"]
@@ -67,6 +67,10 @@ rc.17 → **lx.3** (последний stable; там же Snell/Bridge/L3-forwa
 - `utls`/`reality` в блоке `tls` ядро для masque игнорирует (идёт поверх QUIC) — импорт их срезает.
 - `profile:cloudflare` требует `private_key`+`public_key` (DER base64, парсятся) и хотя бы один из `ip`/`ipv6` CIDR.
 - `h2` → `mtu ≤ 16000`. Требует top-level `dns` в конфиге.
+- WARP MASQUE: mtu 1300 по умолчанию для новых узлов (контракт 1.1.247, решение владельца
+  22.12.2026). При 1280 QUIC по IPv6 через WARP не поднимается: первый пакет Chrome 1298 байт,
+  фрагменты WARP теряет. Генератор пишет `mtu=1300` в ссылку нового узла; ссылка без `mtu`
+  по-прежнему читается как 1280, сохранённые узлы остаются со своим mtu. WireGuard-узел WARP — 1280.
 
 ## 4. Область (launcher-side)
 
