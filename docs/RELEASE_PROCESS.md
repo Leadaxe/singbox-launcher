@@ -23,6 +23,8 @@ CI (`ci.yml`, the `release` job) assembles the release body from two parts:
 | `v0.8.7`                              | `0-8-7`                               | `docs/release_notes/0-8-7.md`                                |
 | `v0.8.7-1-g50c7352-prerelease`        | `0-8-7-1-g50c7352-prerelease`         | `docs/release_notes/0-8-7-1-g50c7352-prerelease.md`          |
 
+The second row is an example of the name: a pre-release usually has no file of its own (§2.2).
+
 **The file is mandatory.** Without it CI fails at the `Read release notes` step before the release is even created, with instructions in the log. This is by design: the per-version file is the single source of the release body, which rules out content leaking in from aggregated index files.
 
 For pre-releases CI additionally prefixes the body with a `> ⚠️ **Pre-release build** off \`$VERSION\` — for testing only, ...` banner — no need to write it by hand.
@@ -126,14 +128,12 @@ git push origin develop
 # Check: git describe on develop now shows vX.Y.Z-N-gSHA
 ```
 
-If commits have already landed on `develop` since the release and you want linear history, `git reset --hard vX.Y.Z && git cherry-pick <commits>` + `--force-with-lease` is an option — but it is a destructive operation, done deliberately.
-
 **Then bump the `RequiredTemplateRef` source default** in `internal/constants/constants.go` to the fresh `origin/main` HEAD. This matters for `go run .` and non-standard builds without CI injection; CI builds don't care.
 
 ```bash
 NEW_REF="$(git rev-parse origin/main)"
 # Open internal/constants/constants.go and set RequiredTemplateRef to $NEW_REF.
-git commit -am "chore(constants): bump RequiredTemplateRef source-default"
+git commit -m "chore(constants): bump RequiredTemplateRef source-default" -- internal/constants/constants.go
 git push origin develop
 ```
 
@@ -141,9 +141,10 @@ See §5 "Pinned dependencies" for why the source default exists and how it diffe
 
 ### 1.6. Verify
 
-- `gh release view vX.Y.Z --json isLatest,isPrerelease,isDraft` → `{isLatest:true, isPrerelease:false, isDraft:false}`.
+- `gh release view vX.Y.Z --json isPrerelease,isDraft` → `{isPrerelease:false, isDraft:false}`; `gh api repos/Leadaxe/singbox-launcher/releases/latest --jq .tag_name` → `vX.Y.Z`.
 - One of the artifacts actually launches locally.
 - The macOS install script works: `curl ... install-macos.sh | bash -s -- vX.Y.Z`.
+- Homebrew: the cask in [Leadaxe/homebrew-tap](https://github.com/Leadaxe/homebrew-tap) carries `vX.Y.Z`. The tap updates itself on a schedule within a few hours of the release; to do it now — `gh workflow run update-homebrew-cask.yml --repo Leadaxe/homebrew-tap`.
 
 ---
 
@@ -282,7 +283,8 @@ People who already downloaded the previous artifact are unaffected, but their ch
 - [ ] **`main` merged back into `develop`** (§1.5) — without this step develop is "not from the tag".
 - [ ] **The `RequiredTemplateRef` source default is bumped** to the new `origin/main` HEAD (§1.5, §5).
 - [ ] `git describe` on develop shows `vX.Y.Z-0-...` or `vX.Y.Z`.
-- [ ] `gh release view vX.Y.Z` → `isLatest:true`.
+- [ ] `releases/latest` points at `vX.Y.Z` (§1.6).
+- [ ] The Homebrew cask is updated to `vX.Y.Z` (§1.6).
 
 ### Prerelease
 - [ ] `develop` is green **in CI** (`run_mode=tests` and `run_mode=build` via `gh workflow run ci.yml --ref develop`, plus `Contract`); no full local run was made, none is needed. It is a descendant of the previous stable tag.
@@ -310,7 +312,7 @@ Every launcher version is tested against one specific pair of (sing-box core, wi
 - **How to change it:**
   ```bash
   # editor: internal/constants/constants.go → RequiredCoreVersion = "X.Y.Z-lx.N"
-  git commit -am "chore(core): pin sing-box-lx X.Y.Z-lx.N"
+  git commit -m "chore(core): pin sing-box-lx X.Y.Z-lx.N" -- internal/constants/constants.go
   git push origin develop
   ```
   The release notes should carry an entry about the bump (when there is one).
@@ -324,7 +326,7 @@ Every launcher version is tested against one specific pair of (sing-box core, wi
   ```bash
   NEW_REF="$(git rev-parse origin/main)"
   # editor: internal/constants/constants.go → RequiredTemplateRef = "<NEW_REF>"
-  git commit -am "chore(constants): bump RequiredTemplateRef source-default"
+  git commit -m "chore(constants): bump RequiredTemplateRef source-default" -- internal/constants/constants.go
   git push origin develop
   ```
 - **When **not** to change it:** before a release, mid-feature — leave the source default untouched. `go run .` keeps pulling the last release's template rather than develop's HEAD, and that is by design (local builds then match what users were shipped).

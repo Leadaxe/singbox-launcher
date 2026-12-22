@@ -23,6 +23,8 @@ CI (`ci.yml`, job `release`) формирует тело релиза из дв�
 | `v0.8.7`                              | `0-8-7`                               | `docs/release_notes/0-8-7.md`                                |
 | `v0.8.7-1-g50c7352-prerelease`        | `0-8-7-1-g50c7352-prerelease`         | `docs/release_notes/0-8-7-1-g50c7352-prerelease.md`          |
 
+Вторая строка — пример имени: своего файла у пререлиза обычно нет (§2.2).
+
 **Файл обязателен.** Если его нет — CI падает на шаге `Read release notes` ещё до создания релиза, с инструкцией в логе. Это by design: per-version файл — единственный источник тела релиза, чтобы исключить протечку контента из агрегированных index-файлов.
 
 Для пререлизов CI дополнительно префиксит тело баннером `> ⚠️ **Pre-release build** off \`$VERSION\` — for testing only, ...` — руками писать не надо.
@@ -126,14 +128,12 @@ git push origin develop
 # Проверка: git describe на develop теперь показывает vX.Y.Z-N-gSHA
 ```
 
-Если с момента релиза в `develop` уже успели уехать коммиты и есть желание линейной истории — можно `git reset --hard vX.Y.Z && git cherry-pick <коммиты>` + `--force-with-lease`, но это разрушающая операция и делается осознанно.
-
 **Затем — бампнуть source-default `RequiredTemplateRef`** в `internal/constants/constants.go` на свежий `origin/main` HEAD. Это нужно для `go run .` и нестандартных билдов без CI-инжекции; CI-сборкам безразлично.
 
 ```bash
 NEW_REF="$(git rev-parse origin/main)"
 # Открыть internal/constants/constants.go и заменить значение RequiredTemplateRef на $NEW_REF.
-git commit -am "chore(constants): bump RequiredTemplateRef source-default"
+git commit -m "chore(constants): bump RequiredTemplateRef source-default" -- internal/constants/constants.go
 git push origin develop
 ```
 
@@ -141,9 +141,10 @@ git push origin develop
 
 ### 1.6. Verify
 
-- `gh release view vX.Y.Z --json isLatest,isPrerelease,isDraft` → `{isLatest:true, isPrerelease:false, isDraft:false}`.
+- `gh release view vX.Y.Z --json isPrerelease,isDraft` → `{isPrerelease:false, isDraft:false}`; `gh api repos/Leadaxe/singbox-launcher/releases/latest --jq .tag_name` → `vX.Y.Z`.
 - Один из артефактов действительно запускается локально.
 - Скрипт установки macOS работает: `curl ... install-macos.sh | bash -s -- vX.Y.Z`.
+- Homebrew: cask в [Leadaxe/homebrew-tap](https://github.com/Leadaxe/homebrew-tap) несёт `vX.Y.Z`. Tap обновляет себя по расписанию за несколько часов после релиза; сразу — `gh workflow run update-homebrew-cask.yml --repo Leadaxe/homebrew-tap`.
 
 ---
 
@@ -156,7 +157,7 @@ git push origin develop
 1. На `develop` всё зелёное.
 2. `develop` — потомок последнего stable-тега (иначе CI сгенерит кривой describe).
 3. **Если решили бампнуть `RequiredCoreVersion`** для пре-релиза (например, тестируете обновление под новый sing-box) — отдельный коммит **до** запуска workflow, чтобы CI собрал бинарник с новой константой. `RequiredTemplateRef` руками не трогаем — CI инжектит SHA текущего HEAD автоматически.
-3. Вычислить SLUG **локально**, ровно как это сделает CI:
+4. Вычислить SLUG **локально**, ровно как это сделает CI:
    ```bash
    git fetch --tags
    VER="$(git describe --tags --always --exclude='*-prerelease')-prerelease"
@@ -282,7 +283,8 @@ git tag -d vX.Y.Z
 - [ ] **`main` слит обратно в `develop`** (§1.5) — без этого шага develop «не от тега».
 - [ ] **Source-default `RequiredTemplateRef` забампен** на новый `origin/main` HEAD (§1.5, §5).
 - [ ] `git describe` на develop показывает `vX.Y.Z-0-...` или `vX.Y.Z`.
-- [ ] `gh release view vX.Y.Z` → `isLatest:true`.
+- [ ] `releases/latest` указывает на `vX.Y.Z` (§1.6).
+- [ ] Cask Homebrew обновлён до `vX.Y.Z` (§1.6).
 
 ### Prerelease
 - [ ] `develop` зелёная **в CI** (`run_mode=tests` и `run_mode=build` через `gh workflow run ci.yml --ref develop`, плюс `Contract`); локальный полный прогон не запускался и не нужен. Descendant от прошлого stable-тега.
@@ -310,7 +312,7 @@ git tag -d vX.Y.Z
 - **Как менять:**
   ```bash
   # editor: internal/constants/constants.go → RequiredCoreVersion = "X.Y.Z-lx.N"
-  git commit -am "chore(core): pin sing-box-lx X.Y.Z-lx.N"
+  git commit -m "chore(core): pin sing-box-lx X.Y.Z-lx.N" -- internal/constants/constants.go
   git push origin develop
   ```
   Релизные ноты должны содержать пункт про бамп (если он есть).
@@ -324,7 +326,7 @@ git tag -d vX.Y.Z
   ```bash
   NEW_REF="$(git rev-parse origin/main)"
   # editor: internal/constants/constants.go → RequiredTemplateRef = "<NEW_REF>"
-  git commit -am "chore(constants): bump RequiredTemplateRef source-default"
+  git commit -m "chore(constants): bump RequiredTemplateRef source-default" -- internal/constants/constants.go
   git push origin develop
   ```
 - **Когда **не** менять:** до релиза, по ходу разработки фичи — source-default оставляем нетронутым. `go run .` всё это время тянет шаблон последнего релиза, а не HEAD develop'а — это by design (так локальные сборки соответствуют тому, что собирали пользователи).
