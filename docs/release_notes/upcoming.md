@@ -18,6 +18,8 @@
 - A cancelled restart no longer makes the core start again by itself after a later failure, and the core no longer comes up while the app is closing.
 - **Switch to proxy mode**, **Start without IPv6** and a log level change no longer start the VPN on the old settings when the core rejects the new config.
 - Debug API: when the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
+- Settings are no longer lost when the app changes several of them at once, for example when you tick a box while subscriptions update.
+- A damaged settings file is no longer wiped: the app starts with default settings and keeps the old file next to the new one as `settings.json.bad`.
 
 ### Technical / Internal
 -
@@ -38,6 +40,8 @@
 - Отменённый перезапуск больше не приводит к тому, что ядро само стартует ещё раз после следующего сбоя; во время закрытия программы ядро больше не поднимается.
 - **Switch to proxy mode**, **Start without IPv6** и смена уровня лога больше не запускают VPN на старых настройках, если ядро отвергло новый конфиг.
 - Debug API: если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
+- Настройки больше не теряются, когда программа меняет несколько сразу, например если переключить галку во время обновления подписок.
+- Повреждённый файл настроек больше не стирается: программа работает с настройками по умолчанию, а старый файл остаётся рядом как `settings.json.bad`.
 
 ### Техническое / Внутреннее
 -
