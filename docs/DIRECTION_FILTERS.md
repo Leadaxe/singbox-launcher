@@ -102,7 +102,7 @@ source's **Edit** window and may contain variables:
 |---|---|---|
 | `{$tag}` | the node's own name | `🇩🇪 Frankfurt` |
 | `{$server}` | the address | `de.example.com` |
-| `{$port}` | the port | `443` |
+| `{$port}` | the port; nothing if the server has none | `443` |
 | `{$scheme}`, `{$protocol}` | the protocol | `vless` |
 | `{$label}` | the name from the link, the text after `#` | `Germany \| fast` |
 | `{$comment}` | the part of that name after `\|`; without `\|` — the whole name | `fast` |

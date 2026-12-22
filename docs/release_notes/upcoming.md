@@ -80,6 +80,7 @@
 - **A WireGuard or AmneziaWG `.conf` file without a name of its own** gives the server the name of the file, both in the common list and in a folder; it used to be named after the server address.
 - **WARP MASQUE:** a new node gets MTU 1300 instead of 1280 — at 1280 QUIC over IPv6 through WARP did not come up. Nodes you already have keep their MTU.
 - **OpenConnect:** the certificate buttons find a server that lies in a folder with a name prefix; they used to answer "node is not found in the saved configuration" or could edit a server with the same name in another folder.
+- **A server without a port,** such as OpenConnect, shows only its address in the info window instead of `host:0`, and `{$port}` in a name prefix puts in nothing instead of `0`.
 - **Tailscale:** **Save choice** does not write the exit node to your own server when the running node with that name comes from a subscription.
 - **Servers with the same name:** when the config calls the second one "X #2", copying twice for Taildrop goes through that server, and the Configurator does not offer as a rule target a folder server whose name goes to another node.
 - **The node list does not show nodes of the previous group** when you switch groups quickly on a slow machine; after a deploy that removed the group, the status line, filter chips and sorting follow the new group too.
@@ -180,6 +181,7 @@
 - **Файл `.conf` WireGuard или AmneziaWG без своего имени** даёт серверу имя файла — и в общем списке, и в папке; раньше сервер назывался адресом.
 - **WARP MASQUE:** новый узел получает MTU 1300 вместо 1280 — при 1280 QUIC по IPv6 через WARP не поднимался. У уже добавленных узлов MTU не меняется.
 - **OpenConnect:** кнопки правки сертификата находят сервер, который лежит в папке с префиксом имени; раньше они отвечали «node is not found in the saved configuration» или могли поправить сервер с тем же именем в другой папке.
+- **Сервер без порта,** например OpenConnect, показывает в окне сведений только адрес, а не `адрес:0`; переменная `{$port}` в префиксе имени даёт пустое место, а не `0`.
 - **Tailscale:** **Save choice** не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.
 - **Серверы с одинаковыми именами:** если в конфиге второй из них назван «X #2», двойное копирование в Taildrop идёт через него, а Конфигуратор не предлагает целью правила сервер папки, чьё имя достанется другому узлу.
 - **Список узлов не показывает узлы прежней группы,** если быстро переключить группу на медленной машине; если группу убрал Deploy, строка статуса, чипы фильтра и сортировка тоже переходят на новую группу.

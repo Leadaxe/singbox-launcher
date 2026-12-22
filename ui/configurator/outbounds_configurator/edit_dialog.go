@@ -760,7 +760,7 @@ func ShowEditDialog(
 				if node.Label != "" {
 					text = node.Label
 				} else if node.Server != "" {
-					text = fmt.Sprintf("%s:%d", node.Server, node.Port)
+					text = configtypes.AddressText(node.Server, node.Port)
 				} else {
 					text = node.Scheme
 				}

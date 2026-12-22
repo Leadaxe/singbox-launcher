@@ -1,6 +1,9 @@
 package configtypes
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strconv"
+)
 
 // BodyAddress — адрес и порт узла по телу: поля корня `server` /
 // `server_port`, а у тела со списком `servers[]` (openvpn-client с
@@ -28,6 +31,16 @@ func BodyAddress(body map[string]interface{}) (string, int) {
 		}
 	}
 	return "", bodyPort(body["server_port"])
+}
+
+// AddressText — адрес узла для показа: `host:port`, без порта — только адрес
+// (openconnect держит порт внутри `server`, поля server_port у него нет), без
+// адреса — пусто (tailscale). Порт 0 значит «не задан» и на экран не выходит.
+func AddressText(server string, port int) string {
+	if server == "" || port <= 0 {
+		return server
+	}
+	return server + ":" + strconv.Itoa(port)
 }
 
 func bodyPort(v interface{}) int {

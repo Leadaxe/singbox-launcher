@@ -116,7 +116,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 
 	if node.Server != "" {
 		body.Add(infoRow(locale.T("Server"),
-			fmt.Sprintf("%s:%d", node.Server, node.ServerPort)))
+			configtypes.AddressText(node.Server, node.ServerPort)))
 	}
 	if node.Detour != "" {
 		body.Add(infoRow(locale.T("Detour"), node.Detour))

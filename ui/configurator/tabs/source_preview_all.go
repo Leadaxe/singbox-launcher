@@ -3,8 +3,6 @@
 package tabs
 
 import (
-	"fmt"
-
 	"image/color"
 
 	"fyne.io/fyne/v2"
@@ -14,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/textnorm"
@@ -156,7 +155,7 @@ func nodeDisplayLine(node *config.ParsedNode) string {
 	case node.Tag != "":
 		s = node.Tag
 	case node.Server != "":
-		return fmt.Sprintf("%s:%d", node.Server, node.Port)
+		return configtypes.AddressText(node.Server, node.Port)
 	default:
 		s = node.Scheme
 	}
