@@ -914,11 +914,11 @@ func handleReadButton(presenter *wizardpresentation.WizardPresenter, wizardWindo
 }
 
 // watchExternalStateChanges подписывает окно Конфигуратора на
-// events.StateChanged от debug API (SPEC 160 §E). Реагирует только на запись
-// того же адресата, что редактирует окно (local или машина с тем же id), и
-// показывает попап «Reload / Keep mine» — не больше одного на окно.
+// events.StateChanged о записях мимо окна (outsideWriteQuestion). Реагирует
+// только на запись того же адресата, что редактирует окно (local или машина с
+// тем же id), и показывает попап «Reload / Keep mine» — не больше одного на окно.
 //
-// Шина зовёт обработчик синхронно на goroutine HTTP-обработчика, поэтому
+// Шина зовёт обработчик синхронно в горутине пишущего, поэтому
 // попап уходит в UI-поток через fyne.Do. Возвращённый Cancel снимает
 // подписку; звать из SetOnClosed окна (UI-поток).
 func watchExternalStateChanges(
@@ -935,7 +935,7 @@ func watchExternalStateChanges(
 
 	cancel := ac.EventBus.Subscribe(events.StateChanged, func(ev events.Event) {
 		p, ok := ev.Payload.(events.StateChangedPayload)
-		if !ok || (p.Source != events.StateSourceDebugAPI && p.Source != events.StateSourceNodeFix) {
+		if !ok || outsideWriteQuestion(p.Source) == "" {
 			return
 		}
 		fyne.Do(func() {
@@ -949,13 +949,9 @@ func watchExternalStateChanges(
 				return
 			}
 			popupOpen = true
-			text := locale.T("The settings of this configuration were just changed through the debug API while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the external change.")
-			if p.Source == events.StateSourceNodeFix {
-				text = locale.T("A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
-			}
 			d := dialog.NewConfirm(
 				locale.T("Settings changed outside the Configurator"),
-				text,
+				outsideWriteQuestion(p.Source),
 				func(reload bool) {
 					popupOpen = false
 					if !reload || closed {
@@ -972,6 +968,22 @@ func watchExternalStateChanges(
 		closed = true
 		cancel()
 	}
+}
+
+// outsideWriteQuestion — вопрос открытому окну о записи его состояния мимо
+// окна, по источнику записи. "" — о такой записи окно не спрашивает.
+func outsideWriteQuestion(source string) string {
+	switch source {
+	case events.StateSourceDebugAPI:
+		return locale.T("The settings of this configuration were just changed through the debug API while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the external change.")
+	case events.StateSourceNodeFix:
+		return locale.T("A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
+	case events.StateSourceSavedState:
+		return locale.T("Another saved state was just made current while this window is open.\n\nReload settings — read it into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the state you switched to.")
+	case events.StateSourceAppSetting:
+		return locale.T("A setting of this configuration was just changed in another window of the app while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
+	}
+	return ""
 }
 
 // reloadStateIntoWindow перечитывает state.json адресата окна в модель и GUI —

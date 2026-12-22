@@ -32,7 +32,6 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator"
-	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -755,22 +754,17 @@ func (tab *CoreDashboardTab) selectCurrentStateSilently() {
 	tab.stateSelect.OnChanged = saved
 }
 
-// performStateSwitch — рабочая лошадка: копирует <id>.json → state.json,
-// помечает кэш+config stale, рефрешит селектор и статусы. Раньше эта
+// performStateSwitch — рабочая лошадка: делает <id>.json текущим состоянием
+// (core.SwitchToSavedState), рефрешит селектор и статусы. Раньше эта
 // логика жила inline в OnChanged — выделена чтобы переиспользовать после
 // «save current and switch» / «discard and switch» flow'ов.
 func (tab *CoreDashboardTab) performStateSwitch(selectedID string) {
-	if err := tab.switchToNamedState(selectedID); err != nil {
-		debuglog.WarnLog("CoreDashboard: switchToNamedState(%q): %v", selectedID, err)
+	if err := tab.controller.SwitchToSavedState(selectedID); err != nil {
+		debuglog.WarnLog("CoreDashboard: SwitchToSavedState(%q): %v", selectedID, err)
 		if tab.controller != nil && tab.controller.UIService != nil && tab.controller.UIService.MainWindow != nil {
 			ShowError(tab.controller.UIService.MainWindow, err)
 		}
 		return
-	}
-	// state.json — копия выбранного → cache и config устарели.
-	if tab.controller.StateService != nil {
-		tab.controller.StateService.MarkCacheStale()
-		tab.controller.StateService.MarkConfigStale()
 	}
 	tab.refreshStateSelector()
 	if tab.controller.UIService != nil {
@@ -862,24 +856,18 @@ func (tab *CoreDashboardTab) promptSaveCurrentStateAs(then func()) {
 	warning := widget.NewLabel("")
 	warning.Hide()
 
-	statesDir := platform.GetWizardStatesDir(tab.controller.FileService.Layout.Data)
-	exists := func(id string) bool {
-		_, err := os.Stat(filepath.Join(statesDir, id+".json"))
-		return err == nil
-	}
-
 	idEntry.OnChanged = func(text string) {
 		t := strings.TrimSpace(text)
 		if t == "" {
 			warning.Hide()
 			return
 		}
-		if err := wizardmodels.ValidateStateID(t); err != nil {
+		if err := state.ValidateStateID(t); err != nil {
 			warning.SetText(err.Error())
 			warning.Show()
 			return
 		}
-		if exists(t) {
+		if tab.controller.SavedStateExists(t) {
 			warning.SetText(locale.Tf("%s already exists — it will be overwritten", t+".json"))
 			warning.Show()
 			return
@@ -894,11 +882,7 @@ func (tab *CoreDashboardTab) promptSaveCurrentStateAs(then func()) {
 			dialog.ShowError(fmt.Errorf("%s", locale.T("Name cannot be empty")), win)
 			return
 		}
-		if err := wizardmodels.ValidateStateID(id); err != nil {
-			dialog.ShowError(err, win)
-			return
-		}
-		if err := tab.copyCurrentStateAs(id); err != nil {
+		if err := tab.controller.SaveCurrentStateAs(id); err != nil {
 			dialog.ShowError(err, win)
 			return
 		}
@@ -935,57 +919,6 @@ func (tab *CoreDashboardTab) promptSaveCurrentStateAs(then func()) {
 	dlg.Resize(fyne.NewSize(380, 180))
 	dlg.Show()
 	idEntry.FocusGained()
-}
-
-// copyCurrentStateAs — атомарно копирует state.json → wizard_states/<id>.json.
-// Если файл уже существует — перезапишет (валидация дубликата делается
-// в UI диалоге через warning label; пользователь явно согласился).
-func (tab *CoreDashboardTab) copyCurrentStateAs(id string) error {
-	if tab.controller == nil || tab.controller.FileService == nil {
-		return fmt.Errorf("file service not initialized")
-	}
-	src := platform.GetWizardStatePath(tab.controller.FileService.Layout.Data)
-	dst := filepath.Join(platform.GetWizardStatesDir(tab.controller.FileService.Layout.Data), id+".json")
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", src, err)
-	}
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp) // best-effort cleanup of partial write
-		return fmt.Errorf("rename %s → %s: %w", tmp, dst, err)
-	}
-	debuglog.InfoLog("CoreDashboard: saved current state.json → %q.json", id)
-	return nil
-}
-
-// switchToNamedState атомарно копирует `<id>.json` в state.json. Не
-// трогает кэш / config — за это отвечают rebuild-flow + dirty-маркеры,
-// которые caller выставит после успешного switch'а.
-func (tab *CoreDashboardTab) switchToNamedState(id string) error {
-	if tab.controller == nil || tab.controller.FileService == nil {
-		return fmt.Errorf("file service not initialized")
-	}
-	statesDir := platform.GetWizardStatesDir(tab.controller.FileService.Layout.Data)
-	src := filepath.Join(statesDir, id+".json")
-	dst := platform.GetWizardStatePath(tab.controller.FileService.Layout.Data)
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", src, err)
-	}
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp) // best-effort cleanup of partial write
-		return fmt.Errorf("rename %s → %s: %w", tmp, dst, err)
-	}
-	debuglog.InfoLog("CoreDashboard: switched state.json → %q", id)
-	return nil
 }
 
 // downloadConfigTemplate — кнопка [Download template] вкладки Local.

@@ -314,7 +314,7 @@ func (p *WizardPresenter) SaveCurrentState() error {
 // SaveStateAs сохраняет состояние под новым ID с комментарием.
 func (p *WizardPresenter) SaveStateAs(comment, id string) error {
 	// Валидация ID
-	if err := wizardmodels.ValidateStateID(id); err != nil {
+	if err := corestate.ValidateStateID(id); err != nil {
 		return fmt.Errorf("invalid state ID: %w", err)
 	}
 

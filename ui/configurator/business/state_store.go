@@ -87,7 +87,7 @@ func (ss *StateStore) SaveWizardState(state *wizardmodels.WizardStateFile, id st
 	}
 
 	if id != "" {
-		if err := wizardmodels.ValidateStateID(id); err != nil {
+		if err := corestate.ValidateStateID(id); err != nil {
 			return fmt.Errorf("invalid state ID: %w", err)
 		}
 		if state.ID == "" {

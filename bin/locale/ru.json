@@ -4766,6 +4766,12 @@
   "%s (needs macOS 13)": {
     "value": "%s (нужна macOS 13)"
   },
+  "Settings were not saved: %s": {
+    "value": "Настройки не сохранены: %s"
+  },
+  "The settings file was damaged and has been reset. The old file is kept as settings.json.bad next to it.": {
+    "value": "Файл настроек был повреждён и сброшен. Прежний файл сохранён рядом как settings.json.bad."
+  },
   "The downloaded core file does not match the checksum of its release and was deleted. Try again later or over another network.": {
     "value": "Скачанный файл ядра не совпал с контрольной суммой релиза и удалён. Повторите попытку позже или через другую сеть."
   },
@@ -7738,5 +7744,11 @@
   },
   "(rebuild failed: %v)": {
     "value": "(сборка конфига не удалась: %v)"
+  },
+  "Another saved state was just made current while this window is open.\n\nReload settings — read it into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the state you switched to.": {
+    "value": "Текущим только что сделано другое сохранённое состояние, пока это окно открыто.\n\nПеречитать — загрузить его в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет выбранное состояние."
+  },
+  "A setting of this configuration was just changed in another window of the app while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
+    "value": "Настройка этой конфигурации только что изменена в другом окне программы, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
   }
 }

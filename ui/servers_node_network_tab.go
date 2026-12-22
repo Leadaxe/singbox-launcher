@@ -278,7 +278,7 @@ func (c tailscaleCommands) saveExitNode(tag, value string) (remoteWritten bool, 
 	if c.target.Scope != services.ScopeRemote {
 		return false, c.ac.SaveTailscaleExitNode(tag, value)
 	}
-	if err := core.WriteTailscaleExitNodeChoice(c.ac.FileService.Layout.Data, c.target.MachineID, tag, value); err != nil {
+	if err := c.ac.SaveMachineTailscaleExitNode(c.target.MachineID, tag, value); err != nil {
 		return false, err
 	}
 	if _, err := configurator.RebuildMachineConfig(c.target.MachineID); err != nil {
