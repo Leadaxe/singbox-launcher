@@ -33,6 +33,9 @@
 - Rule sets no longer fail to download when the config is rebuilt at the same moment.
 - The core downloaded for this computer is checked against the checksums of its release, as it already was for remote machines. On a mismatch it is not installed and the working core stays.
 - A failed core installation no longer leaves the app without a core: the previous one comes back.
+- Settings saved while subscriptions are updating are no longer lost. The same goes for servers you switch on or off at that moment, and for changes that several parts of the app make at once.
+- Settings saved while the app checks servers one by one after the core rejected some of them are no longer rolled back when the check ends.
+- Configurator: when you pick another saved state on **Local**, change the log level or save a Tailscale exit node while the window is open, it asks whether to reload the settings or keep its own; its Save used to bring the old settings back silently.
 
 ### Technical / Internal
 -
@@ -68,6 +71,9 @@
 - Загрузка наборов правил больше не срывается, если в этот момент пересобирается конфиг.
 - Ядро, скачанное для этого компьютера, сверяется с контрольными суммами релиза; для удалённых машин так было и раньше. Если сумма не совпала, оно не ставится, а рабочее ядро остаётся.
 - Неудачная установка ядра больше не оставляет программу без ядра: возвращается прежнее.
+- Настройки, сохранённые во время обновления подписок, больше не теряются. То же с серверами, которые вы включили или выключили в этот момент, и с правками, которые одновременно делают разные части программы.
+- Настройки, сохранённые, пока программа по одному проверяет серверы после отказа ядра, больше не откатываются по окончании проверки.
+- Конфигуратор: если при открытом окне выбрать другое сохранённое состояние на **Local**, сменить уровень лога или сохранить exit node Tailscale, окно спросит, перечитать настройки или оставить свои; раньше его Save молча возвращал прежние.
 
 ### Техническое / Внутреннее
 -
