@@ -307,7 +307,7 @@ func machineEditCopyProfile(ac *core.AppController, win fyne.Window,
 			return
 		}
 		apply := func() {
-			if err := registry.CopyProfileFrom(srcID, d.ID); err != nil {
+			if err := ac.CopyMachineProfile(srcID, d.ID); err != nil {
 				debuglog.WarnLog("edit machine: copy profile %q → %q: %v", srcID, d.ID, err)
 				status.SetText(locale.Tf("Copy failed: %v", err))
 				return

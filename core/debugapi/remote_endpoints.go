@@ -549,6 +549,7 @@ func (s *Server) handleRemoteProfileCopyFrom(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, st, map[string]any{"error": err.Error()})
 		return
 	}
+	s.facade.NotifyStateChanged(constants.ConfigTargetRemote, id)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -28,6 +29,19 @@ func (ac *AppController) publishStateWritten(source string, changed []string, ta
 			Changed: changed, Source: source, Target: target, MachineID: machineID,
 		},
 	})
+}
+
+// CopyMachineProfile заменяет настройки машины dstID копией с srcID и извещает
+// её открытый Конфигуратор.
+func (ac *AppController) CopyMachineProfile(srcID, dstID string) error {
+	if ac == nil || ac.FileService == nil {
+		return errors.New("file service not initialized")
+	}
+	if err := services.NewRemoteRegistry(ac.FileService.Layout.Data).CopyProfileFrom(srcID, dstID); err != nil {
+		return err
+	}
+	ac.publishStateWritten(events.StateSourceProfileCopy, []string{"external"}, constants.ConfigTargetRemote, dstID)
+	return nil
 }
 
 // savedStatePath — файл именованного состояния. Имя берётся из списка файлов

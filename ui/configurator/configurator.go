@@ -954,7 +954,13 @@ func watchExternalStateChanges(
 				outsideWriteQuestion(p.Source),
 				func(reload bool) {
 					popupOpen = false
-					if !reload || closed {
+					if closed {
+						return
+					}
+					if !reload {
+						if p.Source == events.StateSourceSavedState || p.Source == events.StateSourceProfileCopy {
+							presenter.KeepWindowSources()
+						}
 						return
 					}
 					reloadStateIntoWindow(presenter, wizardWindow)

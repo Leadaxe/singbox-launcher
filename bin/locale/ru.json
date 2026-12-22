@@ -7753,5 +7753,8 @@
   },
   "A setting of this configuration was just changed in another window of the app while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
     "value": "Настройка этой конфигурации только что изменена в другом окне программы, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
+  },
+  "The settings of another machine were just copied into this configuration while this window is open.\n\nReload settings — read them into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the copied settings.": {
+    "value": "В эту конфигурацию только что скопированы настройки другой машины, пока это окно открыто.\n\nПеречитать — загрузить их в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет скопированные настройки."
   }
 }
