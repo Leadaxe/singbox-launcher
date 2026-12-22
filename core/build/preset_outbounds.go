@@ -233,8 +233,7 @@ func applyOutboundUpdate(target, patch configtypes.Direction) configtypes.Direct
 	if patch.Auto != nil {
 		out.Auto = patch.Auto
 	}
-	// Disabled приходит через map-патч (см. applyOutboundUpdatePatch): там
-	// отсутствие ключа отличимо от false, а в типизированной форме — нет.
+	// Disabled не патчится: выключение — свойство записи состояния.
 	return out
 }
 

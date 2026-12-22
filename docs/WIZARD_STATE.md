@@ -530,7 +530,7 @@ patch is applied (`applyOutboundUpdatePatch`):
 | `filters`, `preferredDefault`, `comment` | replaced |
 | `options` | replaced key by key |
 | `addOutbounds` | a preset adds to the list, the user's edit replaces it |
-| `disabled`, `auto` | the key itself matters: `auto: null` switches the twin off |
+| `auto` | the key itself matters: `auto: null` switches the twin off |
 
 ```jsonc
 // Own Direction.

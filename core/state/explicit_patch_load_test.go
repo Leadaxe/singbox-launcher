@@ -74,12 +74,17 @@ func TestLoad_NonEmptyPatchAlwaysKept(t *testing.T) {
 			t.Errorf("explicit=%v: выключение осталось в правке: %+v", explicit, obs)
 		}
 
-		// Включение остаётся в правке, а выключатель записи — как его поставили.
-		obs = []configtypes.Direction{userPatch(map[string]interface{}{"disabled": false}, explicit)}
+		// Включение отбрасывается, выключатель записи — как его поставили.
+		// Очищенное рядом поле остаётся и после второй загрузки.
+		obs = []configtypes.Direction{
+			userPatch(map[string]interface{}{"disabled": false}, explicit),
+			userPatch(map[string]interface{}{"disabled": false, "filters": map[string]interface{}{}}, explicit),
+		}
 		obs[0].Disabled = true
 		sanitizeOutboundRefs(&obs)
-		if !obs[0].Disabled || len(obs[0].Updates) != 1 {
-			t.Errorf("explicit=%v: включение или выключатель потеряны: %+v", explicit, obs)
+		sanitizeOutboundRefs(&obs)
+		if !obs[0].Disabled || len(obs[0].Updates) != 0 || obs[1].Disabled || len(obs[1].Updates) != 1 || len(obs[1].Updates[0].Patch) != 1 {
+			t.Errorf("explicit=%v: включение в правке: %+v", explicit, obs)
 		}
 	}
 }

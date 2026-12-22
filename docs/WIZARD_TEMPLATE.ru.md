@@ -360,7 +360,7 @@ Control-construct: включает/исключает поля или элем�
 {"mode": "update", "tag": "proxy-out", "options": { ... }}
 ```
 `mode`: `add` (новый, нужен `type`) \| `update` (патч существующего по `tag`). Поля зеркалят
-Направление (`options`, `filters`, `addOutbounds`, `preferredDefault`, `comment`, `auto`, `disabled`). Свой `#enable`.
+Направление (`options`, `filters`, `addOutbounds`, `preferredDefault`, `comment`, `auto`). Свой `#enable`.
 
 ---
 

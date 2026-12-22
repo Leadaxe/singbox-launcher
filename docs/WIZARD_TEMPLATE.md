@@ -362,7 +362,7 @@ A preset with a variable of another type (`secret`, `int`, `interface`) is not l
 {"mode": "update", "tag": "proxy-out", "options": { ... }}
 ```
 `mode`: `add` (new, requires `type`) \| `update` (patch an existing one by `tag`). Fields mirror a
-Direction (`options`, `filters`, `addOutbounds`, `preferredDefault`, `comment`, `auto`, `disabled`). Own `#enable`.
+Direction (`options`, `filters`, `addOutbounds`, `preferredDefault`, `comment`, `auto`). Own `#enable`.
 
 ---
 

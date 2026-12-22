@@ -16,7 +16,7 @@ func TestUserPatchCarriesDirectionFields(t *testing.T) {
 	base := configtypes.Direction{Tag: "vpn-1", Type: "selector"}
 	interrupt := true
 	form := base
-	form.Disabled = true
+	form.Disabled = true // живёт в записи, в патч не идёт
 	form.Auto = &configtypes.DirectionAuto{
 		Mode:                      configtypes.AutoModeBalancer,
 		Pool:                      3,
@@ -25,10 +25,10 @@ func TestUserPatchCarriesDirectionFields(t *testing.T) {
 
 	patch := OutboundFieldDiff(form, base)
 	if patch == nil {
-		t.Fatal("diff пуст: правка выключения/двойника не дойдёт до state")
+		t.Fatal("diff пуст: правка двойника не дойдёт до state")
 	}
-	if patch["disabled"] != true {
-		t.Fatalf("disabled не в патче: %+v", patch)
+	if _, ok := patch["disabled"]; ok {
+		t.Fatalf("выключение попало в патч: %+v", patch)
 	}
 	if patch["auto"] == nil {
 		t.Fatalf("auto не в патче: %+v", patch)
@@ -86,34 +86,31 @@ func TestUserPatchCanClearTwin(t *testing.T) {
 	}
 }
 
-// Направление, выключенное пресетом, пользователь должен уметь включить
-// обратно: `disabled:false` в патче — это значение, а не «ключа нет».
-func TestUserPatchCanReEnableDirection(t *testing.T) {
-	base := configtypes.Direction{Tag: "vpn-2", Disabled: true}
-	got := applyOutboundUpdatePatch(base, map[string]interface{}{"disabled": false}, true)
-	if got.Disabled {
-		t.Fatalf("направление осталось выключенным: %+v", got)
+// Выключение живёт только в записи: лишний ключ `disabled` у группы пресета
+// читается без ошибки и ничего не выключает, переключатель записи действует.
+func TestPresetGroupDisabledKeyIgnored(t *testing.T) {
+	var preset template.Preset
+	if err := json.Unmarshal([]byte(`{"id":"p","outbounds":[{"tag":"g","type":"selector","disabled":true}]}`), &preset); err != nil {
+		t.Fatal(err)
 	}
-	// Переключатель в списке пишет запись и сильнее старой правки.
-	off := configtypes.Direction{Tag: "vpn-2", Type: "selector", Disabled: true, Updates: []configtypes.OutboundUpdate{
-		{Ref: configtypes.RefUser, Patch: map[string]interface{}{"disabled": false}},
-	}}
-	if !MergeOutboundUpdates(off, nil, template.LocalTarget()).Disabled {
-		t.Fatal("переключатель в списке не выключает направление")
+	td := &template.TemplateData{Presets: []template.Preset{preset}}
+	for _, off := range []bool{false, true} {
+		got := MergeOutboundUpdates(configtypes.Direction{Tag: "g", Ref: "p", Disabled: off}, td, template.LocalTarget())
+		if got.Type != "selector" || got.Disabled != off {
+			t.Errorf("запись выключена=%v: %+v", off, got)
+		}
 	}
 }
 
 // Пресет умеет создать направление с двойником (mode=add, решение D-10) —
 // поля должны доехать через JSON-разворачивание.
 func TestPresetAddCarriesDirectionFields(t *testing.T) {
-	disabled := false
 	preset := template.Preset{
 		ID: "russian",
 		Outbounds: []template.PresetOutbound{{
-			Mode:     "add",
-			Tag:      "ru VPN 🇷🇺",
-			Type:     "selector",
-			Disabled: &disabled,
+			Mode: "add",
+			Tag:  "ru VPN 🇷🇺",
+			Type: "selector",
 			Auto: &configtypes.DirectionAuto{
 				Mode: configtypes.AutoModeFastest,
 				URL:  "http://cp.cloudflare.com/generate_204",
@@ -133,9 +130,6 @@ func TestPresetAddCarriesDirectionFields(t *testing.T) {
 	}
 	if got.Auto == nil || got.Auto.URL == "" {
 		t.Fatalf("двойник не доехал: %+v", got.Auto)
-	}
-	if got.Disabled {
-		t.Fatalf("disabled=false из пресета прочитан как true: %+v", got)
 	}
 }
 

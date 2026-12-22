@@ -161,9 +161,6 @@ func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes
 	if form.Comment == "" {
 		form.Comment = base.Comment
 	}
-	// Выключение — свойство записи (resolveBaseBody), а не патча: патч сильнее
-	// переключателя в списке, и включить группу обратно было бы нельзя.
-	base.Disabled = form.Disabled
 	ob.Ref = ref
 	ob.Updates = UpsertUserPatch(ob.Updates, OutboundFieldDiff(form, base), explicit)
 	stripReferencedBody(ob)

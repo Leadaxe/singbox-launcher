@@ -58,9 +58,9 @@ func resolveBaseBody(
 				// списке Направлений пишет его в саму thin-запись, и терять его
 				// вместе с телом нельзя: генератор увидел бы шаблонное «включено»
 				// и собрал выключенное Направление (симптом: «(off) vpn ②» в
-				// мастере, но группа в config.json и в Selector group). Патчи
-				// (пресет/USER) применяются поверх штатно — ключ `disabled` в них
-				// по-прежнему сильнее.
+				// мастере, но группа в config.json и в Selector group).
+				// В патчах ключа `disabled` нет: из старых его переносит в запись
+				// загрузка (state.sanitizeOutboundRefs).
 				base.Disabled = ob.Disabled
 				return base, true
 			}
@@ -107,11 +107,6 @@ func applyUpdatesToBase(base configtypes.Direction, updates []configtypes.Outbou
 
 	for _, u := range updates {
 		merged = applyOutboundUpdatePatch(merged, u.Patch, u.Ref == configtypes.RefUser)
-	}
-	// Выключено в самой записи — выключено: `disabled:false` в правке включает
-	// то, что выключил шаблон или пресет, но не спорит с переключателем в списке.
-	if base.Disabled {
-		merged.Disabled = true
 	}
 	return merged
 }
@@ -252,13 +247,8 @@ func applyOutboundUpdatePatch(target configtypes.Direction, patch map[string]int
 	out := applyOutboundUpdate(target, patchOC)
 
 	// SPEC 104. Для полей, у которых нулевое значение осмысленно, источник
-	// истины — НАЛИЧИЕ ключа в map, а не значение в типизированной копии:
-	// после unmarshal `disabled:false` неотличим от «ключа не было», и
-	// направление, выключенное пресетом, нельзя было бы включить обратно.
-	// Тот же приём уже применён ниже к addOutbounds.
-	if _, ok := patch["disabled"]; ok {
-		out.Disabled = patchOC.Disabled
-	}
+	// истины — НАЛИЧИЕ ключа в map, а не значение в типизированной копии.
+	// Тот же приём применён ниже к addOutbounds.
 	if raw, ok := patch["auto"]; ok {
 		// Явный null — «двойник выключен», а не «не задано».
 		if raw == nil {
