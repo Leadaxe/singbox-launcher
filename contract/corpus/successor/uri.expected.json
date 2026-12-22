@@ -1,0 +1,49 @@
+{
+  "endpoints": [
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "own.example"
+      },
+      "path": "/",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "own",
+      "type": "masque-client"
+    },
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "own.example:8443"
+      },
+      "path": "/ip/",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "own-path",
+      "type": "masque-client"
+    },
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "default",
+      "type": "masque-client"
+    }
+  ],
+  "outbounds": []
+}

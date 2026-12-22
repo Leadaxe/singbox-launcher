@@ -162,6 +162,17 @@ func readJSON(name string, dst interface{}) error {
 	return nil
 }
 
+// inlineRule снимает и возвращает правило, записанное на имя inline-ссылки
+// (`__dialer`): оно относится к каждому полю её суб-схемы.
+func (s *Successor) inlineRule(name string) *SuccessorField {
+	if s == nil || s.Fields[name] == nil {
+		return nil
+	}
+	rule := s.Fields[name]
+	delete(s.Fields, name)
+	return rule
+}
+
 // resolveSection разрешает ссылки схемы протокола: `ref` подставляется
 // содержимым суб-схемы, inline-ссылка (`__dialer`) вливается плоско в конец
 // order, вариантная суб-схема (транспорты) едет как Variants.
@@ -179,6 +190,7 @@ func resolveSection(scheme string, sec *section, subs map[string]*section) (*Bod
 		Levels:            sec.Levels,
 		Form:              sec.Form,
 		ExitCapableWhen:   sec.ExitCapableWhen,
+		Successor:         sec.Successor,
 	}
 	markWildcards(sec.Fields)
 	for _, name := range sec.Order {
@@ -205,12 +217,16 @@ func resolveSection(scheme string, sec *section, subs map[string]*section) (*Bod
 		}
 		if src.Inline {
 			// Поля суб-схемы вливаются в тело плоско, без обёртки.
+			inherited := sec.Successor.inlineRule(name)
 			for _, inner := range sub.Order {
 				f := sub.Fields[inner]
 				if f == nil || inner == WildcardKey {
 					// "*" суб-схемы в тело протокола не вливается: wildcard
 					// не наследуется и у каждого объекта свой.
 					continue
+				}
+				if inherited != nil && sec.Successor.Fields[inner] == nil {
+					sec.Successor.Fields[inner] = inherited
 				}
 				if _, dup := out.Fields[inner]; dup {
 					continue

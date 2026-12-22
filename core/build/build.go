@@ -538,6 +538,8 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		}
 	}
 
+	ctx.Cache, cfg, order = promoteNodesForTarget(nodesForTarget(ctx), cfg, order, ctx.Target)
+
 	for _, key := range order {
 		raw, ok := cfg[key]
 		if !ok {
@@ -732,6 +734,114 @@ func (d dnsEmittedServers) healNodeResolversInSection(raw json.RawMessage, secti
 	return out
 }
 
+// nodesForTarget — узлы сборки под ядро цели: трансформации TLS, режимы групп,
+// замена выпавших резолверов, ключи версии. Считается до обхода секций: вслед
+// за ней узел может сменить секцию (promoteNodesForTarget).
+func nodesForTarget(ctx BuildContext) *ParsedCache {
+	cache := ctx.Cache
+	// SPEC 092: apply opt-in anti-DPI TLS transforms (fragment / record
+	// fragment / mixed-case SNI) to first-hop outbounds before emit. No-op
+	// unless a tls_* var is enabled, so an untouched config is unchanged.
+	if opts := TLSTransformOptionsFromVars(ctx.Vars); cache != nil {
+		transformed := ApplyTLSTransforms(cache.Outbounds, opts)
+		if len(transformed) == len(cache.Outbounds) {
+			c := *cache
+			c.Outbounds = transformed
+			cache = &c
+		}
+	}
+	// SPEC 195: ядро цели старше lx.40 не знает новых имён режимов
+	// urltest — группы пишутся старыми (удалённая машина на старом ядре).
+	if cache != nil && CoreVersionForTarget != nil {
+		version := CoreVersionForTarget(ctx.Target)
+		if lowered, done := nodeflow.DowngradeGroupModesRaw(cache.Outbounds, version); len(done) > 0 {
+			logGroupModeDowngrades(done, version)
+			if lowered != nil {
+				c := *cache
+				c.Outbounds = lowered
+				cache = &c
+			}
+		}
+	}
+	// SPEC 129 Н10: `domain_resolver` узла на DNS-сервер, выпавший второй
+	// линией, — замена резолвером (без него ядро не стартует).
+	if cache != nil && ctx.dnsFailClosed.active() {
+		healed := ctx.dnsFailClosed.healResolversInEntries(cache.Outbounds, "outbound")
+		c := *cache
+		c.Outbounds = healed
+		cache = &c
+	}
+	// SPEC 212: то же для сервера, которого в секции dns нет вовсе
+	// (выключен, группа опустела).
+	if cache != nil {
+		if healed := ctx.dnsServers.healNodeResolvers(cache.Outbounds, "outbound"); len(healed) > 0 && &healed[0] != &cache.Outbounds[0] {
+			c := *cache
+			c.Outbounds = healed
+			cache = &c
+		}
+	}
+	if cache != nil {
+		c := *cache
+		c.Outbounds = adaptNodesForTarget(c.Outbounds, ctx.Target)
+		cache = &c
+	}
+	if cache != nil && ctx.dnsFailClosed.active() {
+		healed := ctx.dnsFailClosed.healResolversInEntries(cache.Endpoints, "endpoint")
+		c := *cache
+		c.Endpoints = healed
+		cache = &c
+	}
+	if cache != nil {
+		if healed := ctx.dnsServers.healNodeResolvers(cache.Endpoints, "endpoint"); len(healed) > 0 && &healed[0] != &cache.Endpoints[0] {
+			c := *cache
+			c.Endpoints = healed
+			cache = &c
+		}
+	}
+	if cache != nil {
+		c := *cache
+		c.Endpoints = adaptNodesForTarget(c.Endpoints, ctx.Target)
+		cache = &c
+	}
+	return cache
+}
+
+// promoteNodesForTarget — новая форма узлов для ядра, которое её знает
+// (`successor` реестра, контракт 1.1.253), последним шагом над узлами. cfg не
+// правится: общий срок сна пишется в копию, возвращаемую вместе с порядком
+// секций.
+func promoteNodesForTarget(cache *ParsedCache, cfg map[string]json.RawMessage, order []string, target template.TargetSpec) (*ParsedCache, map[string]json.RawMessage, []string) {
+	if cache == nil || len(cache.Outbounds) == 0 {
+		return cache, cfg, order
+	}
+	root := make(map[string]json.RawMessage, len(cfg)+1)
+	for k, v := range cfg {
+		root[k] = v
+	}
+	version := targetCoreVersion(target)
+	keep, moved, dropped := nodeflow.PromoteNodes(root, cache.Outbounds, cache.Endpoints, version)
+	for _, d := range dropped {
+		debuglog.WarnLog("Build gate: node %q left out of the config for core %s: %s", d.Tag, version, d.Reason)
+	}
+	if len(moved)+len(dropped) == 0 {
+		return cache, cfg, order
+	}
+	if root["endpoints"] == nil && len(moved) > 0 {
+		root["endpoints"] = json.RawMessage("[]")
+	}
+	c := *cache
+	c.Outbounds = keep
+	c.Endpoints = append(append([]json.RawMessage(nil), cache.Endpoints...), moved...)
+	var added []string
+	for k := range root {
+		if _, had := cfg[k]; !had {
+			added = append(added, k)
+		}
+	}
+	sort.Strings(added)
+	return &c, root, append(append([]string(nil), order...), added...)
+}
+
 // buildSection — диспетчер для одной секции. Pure: state хранится только
 // внутри ctx (никаких side effects вне результата).
 //
@@ -740,84 +850,18 @@ func (d dnsEmittedServers) healNodeResolversInSection(raw json.RawMessage, secti
 func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutboundTags map[string]bool) (string, error) {
 	switch key {
 	case "outbounds":
-		cache := ctx.Cache
-		// SPEC 092: apply opt-in anti-DPI TLS transforms (fragment / record
-		// fragment / mixed-case SNI) to first-hop outbounds before emit. No-op
-		// unless a tls_* var is enabled, so an untouched config is unchanged.
-		if opts := TLSTransformOptionsFromVars(ctx.Vars); cache != nil {
-			transformed := ApplyTLSTransforms(cache.Outbounds, opts)
-			if len(transformed) == len(cache.Outbounds) {
-				c := *cache
-				c.Outbounds = transformed
-				cache = &c
-			}
-		}
-		// SPEC 195: ядро цели старше lx.40 не знает новых имён режимов
-		// urltest — группы пишутся старыми (удалённая машина на старом ядре).
-		if cache != nil && CoreVersionForTarget != nil {
-			version := CoreVersionForTarget(ctx.Target)
-			if lowered, done := nodeflow.DowngradeGroupModesRaw(cache.Outbounds, version); len(done) > 0 {
-				logGroupModeDowngrades(done, version)
-				if lowered != nil {
-					c := *cache
-					c.Outbounds = lowered
-					cache = &c
-				}
-			}
-		}
-		// SPEC 129 Н10: `domain_resolver` узла на DNS-сервер, выпавший второй
-		// линией, — замена резолвером (без него ядро не стартует).
-		if cache != nil && ctx.dnsFailClosed.active() {
-			healed := ctx.dnsFailClosed.healResolversInEntries(cache.Outbounds, "outbound")
-			c := *cache
-			c.Outbounds = healed
-			cache = &c
-		}
 		raw = ctx.dnsFailClosed.healResolversInSection(raw, "outbounds")
-		// SPEC 212: то же для сервера, которого в секции dns нет вовсе
-		// (выключен, группа опустела).
-		if cache != nil {
-			if healed := ctx.dnsServers.healNodeResolvers(cache.Outbounds, "outbound"); len(healed) > 0 && &healed[0] != &cache.Outbounds[0] {
-				c := *cache
-				c.Outbounds = healed
-				cache = &c
-			}
-		}
 		raw = ctx.dnsServers.healNodeResolversInSection(raw, "outbounds")
 		raw = adaptSectionForTarget("outbounds", raw, ctx.Target)
-		if cache != nil {
-			c := *cache
-			c.Outbounds = adaptNodesForTarget(c.Outbounds, ctx.Target)
-			cache = &c
-		}
 		// Висячие ссылки и кольца уже вычищены sanitizeOutboundGraph
 		// (buildOrderedSections) — по всему графу разом, а не по одной секции.
-		gen := cacheOutboundsAsStrings(cache)
+		gen := cacheOutboundsAsStrings(ctx.Cache)
 		return BuildOutboundsSection(raw, gen, ctx.ForPreview, ctx.Stats)
 	case "endpoints":
-		cache := ctx.Cache
-		if cache != nil && ctx.dnsFailClosed.active() {
-			healed := ctx.dnsFailClosed.healResolversInEntries(cache.Endpoints, "endpoint")
-			c := *cache
-			c.Endpoints = healed
-			cache = &c
-		}
 		raw = ctx.dnsFailClosed.healResolversInSection(raw, "endpoints")
-		if cache != nil {
-			if healed := ctx.dnsServers.healNodeResolvers(cache.Endpoints, "endpoint"); len(healed) > 0 && &healed[0] != &cache.Endpoints[0] {
-				c := *cache
-				c.Endpoints = healed
-				cache = &c
-			}
-		}
 		raw = ctx.dnsServers.healNodeResolversInSection(raw, "endpoints")
 		raw = adaptSectionForTarget("endpoints", raw, ctx.Target)
-		if cache != nil {
-			c := *cache
-			c.Endpoints = adaptNodesForTarget(c.Endpoints, ctx.Target)
-			cache = &c
-		}
-		genEP := cacheEndpointsAsStrings(cache)
+		genEP := cacheEndpointsAsStrings(ctx.Cache)
 		return BuildEndpointsSection(raw, genEP, ctx.ForPreview, ctx.Stats)
 	case "dns":
 		formatted, _, err := buildDNSSection(ctx, raw, finalOutboundTags)

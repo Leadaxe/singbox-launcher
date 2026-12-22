@@ -1,0 +1,120 @@
+{
+  "_": "Узел, который новой формой не выразить, в конфиг не попадает, соседний остаётся: выключенный пинг, одна сеть, незнакомый ключ узла и блока tls, нет адреса, адрес чужого семейства, ключ клиента и выключенный SNI у сервера не WARP, адрес запроса не https или с параметрами.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "ping-off",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "keep_alive_period": "-1s"
+      },
+      {
+        "type": "masque",
+        "tag": "tcp-only",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "network_list": "tcp"
+      },
+      {
+        "type": "masque",
+        "tag": "unknown",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "new_key": 1
+      },
+      {
+        "type": "masque",
+        "tag": "tls-unknown",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "min_version": "1.3"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "no-address",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ=="
+      },
+      {
+        "type": "masque",
+        "tag": "wrong-family",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "2606:4700:110::2"
+      },
+      {
+        "type": "masque",
+        "tag": "standard-key",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/ip"
+      },
+      {
+        "type": "masque",
+        "tag": "standard-no-sni",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/ip",
+        "tls": {
+          "disable_sni": true
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "uri-http",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "uri": "http://own.example/ip"
+      },
+      {
+        "type": "masque",
+        "tag": "uri-query",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "uri": "https://own.example/ip?a=1"
+      },
+      {
+        "type": "masque",
+        "tag": "works",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2"
+      }
+    ],
+    "endpoints": []
+  }
+}

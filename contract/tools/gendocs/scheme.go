@@ -131,6 +131,10 @@ func renderSchemeHeader(b *strings.Builder, p *rawProtocol, body *registry.BodyS
 		t.add("Core requirement", strings.Join(need, ", ")+
 			"; on a core that lacks it the node is dropped at build: "+code(body.OnCoreUnsupported.Code))
 	}
+	if body != nil && body.Successor != nil {
+		t.add("New form of the node", code(body.Successor.Type)+" ("+body.Successor.Kind+"), written at build for core ≥ "+
+			code(body.Successor.MinCore)+"; a node the table cannot express is dropped at build: "+code(body.Successor.OnUnsupported.Code))
+	}
 	if body != nil && len(body.Levels) > 0 {
 		t.add("Protocol levels (node label, ascending)", codeList(body.Levels))
 	}

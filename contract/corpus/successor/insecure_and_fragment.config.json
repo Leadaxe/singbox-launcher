@@ -1,0 +1,57 @@
+{
+  "_": "insecure переходит: ключ сервера новая форма сверяет и с ним. Два имени одного переключателя включают его, если включено хотя бы одно; из двух способов фрагментации остаётся record_fragment. Нулевой keep_alive_period — не задан.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "insecure",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "insecure": true
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "two-names",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "fragment": true,
+        "tls": {
+          "fragment": false
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "two-ways",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "fragment": true,
+        "tls": {
+          "record_fragment": true
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "zero-ping",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "keep_alive_period": "0s"
+      }
+    ],
+    "endpoints": []
+  }
+}
