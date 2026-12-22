@@ -15,6 +15,7 @@
 | `kind` | `outbound` |
 | `sources` | `uri`, `singbox` |
 | Core the schema was checked against | `1.14.3-lx.17` |
+| New form of the node | `masque-client` (endpoint), written at build for core ≥ `1.15.0-lx.1-rc.6`; a node the table cannot express is dropped at build: `masque_core_unsupported` |
 | URI fragment | `label` |
 
 ## How to read this page

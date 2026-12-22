@@ -2141,6 +2141,29 @@
       "dart": "DialerProxyUnusableWarning",
       "go": "core/config/subscription/xray_json_array.go:parseXrayJSONArrayElementNodes (отказ core/config/subscription/xray_json_array.go:attachXrayDialerChain)"
     },
+    "masque_core_unsupported": {
+      "severity": "warning",
+      "params": [
+        "reason"
+      ],
+      "title_en": "WARP MASQUE node cannot run on this core",
+      "title_ru": "Узел WARP MASQUE не работает на этом ядре",
+      "text_en": "The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.",
+      "text_ru": "У узла есть настройка MASQUE, которой в этом ядре больше нет ({reason}). Узел исключён из конфига: ядро отвергает такой узел и не запустит весь конфиг. Остальные узлы работают.",
+      "cause_en": "Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A few settings have no equivalent there: switched-off keep-alive, a node limited to TCP or UDP only, a client key on a server that is not Cloudflare WARP.",
+      "cause_ru": "Ядро 1.15 заменило старый узел MASQUE новым, и приложение переписывает узел под него. У нескольких настроек замены там нет: выключенный keep-alive, узел только для TCP или только для UDP, ключ клиента на сервере, который не Cloudflare WARP.",
+      "fix_en": [
+        "Remove the setting named in the message from the node.",
+        "Add WARP again with the wizard: its nodes work on both cores."
+      ],
+      "fix_ru": [
+        "Уберите у узла настройку, названную в сообщении.",
+        "Добавьте WARP заново мастером: такие узлы работают на обоих ядрах."
+      ],
+      "desc": "Узел `masque` снят на сборке: ядро не младше `successor.min_core` старого типа не знает, а таблицей `successor` узел не выразить. Код называет реестр: protocols/masque.json, body.successor.on_unsupported. Запись пользователя не меняется, ядру 1.14 узел пишется как прежде.",
+      "dart": "lib/services/builder/node_successor.dart",
+      "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (successorRefusal)"
+    },
     "tailscale_core_unsupported": {
       "severity": "warning",
       "params": [

@@ -95,7 +95,7 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 		return DeployResult{}, err
 	}
 	built := config
-	config, stripped := r.stripFastFailForMachine(id, config)
+	config, stripped := r.confirmConfigForMachine(id, config)
 	if err := r.ApplyConfig(id, config); err != nil {
 		return DeployResult{ResourcesUploaded: uploaded, ResourcesKept: kept, ResourcesRejected: rejected}, err
 	}
@@ -115,12 +115,12 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 	return res, nil
 }
 
-// stripFastFailForMachine снимает ключи мгновенного отказа, если ядро машины
-// их не знает. Конфиг собран по версии из кэша паспорта, а ядро с тех пор
+// confirmConfigForMachine снимает ключи мгновенного отказа и возвращает узлам
+// старую форму, если ядро машины их не знает. Конфиг собран по версии из кэша паспорта, а ядро с тех пор
 // могли откатить, поэтому версия спрашивается у машины заново; не ответила —
-// версия неизвестна, ключи снимаются. Без ключей машину не спрашиваем.
-func (r *RemoteRegistry) stripFastFailForMachine(id string, config []byte) ([]byte, bool) {
-	if !coreconfig.HasFastFailKeys(config) {
+// версия неизвестна, правится так же. Сверять нечего — машину не спрашиваем.
+func (r *RemoteRegistry) confirmConfigForMachine(id string, config []byte) ([]byte, bool) {
+	if !coreconfig.NeedsCoreConfirm(config) {
 		return config, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deployInfoTimeout)
@@ -131,7 +131,7 @@ func (r *RemoteRegistry) stripFastFailForMachine(id string, config []byte) ([]by
 	} else {
 		version = info.Version
 	}
-	return coreconfig.StripFastFailForCore(config, version)
+	return coreconfig.ConfirmConfigForCore(config, version)
 }
 
 // keepDeployedConfig записывает отправленный конфиг на место собранного: с

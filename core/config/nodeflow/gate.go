@@ -43,7 +43,9 @@ type CoreRefusal struct {
 // Узел не годится, когда требование с `on_core_unsupported: drop_node` не
 // выполнено: у тела протокола (`build_tag`/`min_core` схемы), у заданного
 // поля (его `build_tag`/`min_core`) или у значения, записанного
-// формой-диапазоном (`range_form`). nil — годится.
+// формой-диапазоном (`range_form`). Не годится и узел, которому ядро знает
+// только новую форму, а ею его не выразить (`successor.on_unsupported`). nil —
+// годится.
 //
 // Это узловой гейт: он выбрасывает узел целиком, до эмиссии. Полевой гейт
 // (GateForCore) — другой класс: снимает ключ, узел остаётся.
@@ -60,6 +62,9 @@ func NodeCoreRefusal(scheme string, body map[string]interface{}, core CoreInfo) 
 		if reason := core.unmet(schema.BuildTag, schema.MinCore, scheme); reason != "" {
 			return &CoreRefusal{Code: schema.OnCoreUnsupported.Code, Reason: reason}
 		}
+	}
+	if refusal := successorRefusal(schema.Successor, body, core.Version); refusal != nil {
+		return refusal
 	}
 	var refusal *CoreRefusal
 	reg.WalkPresent(scheme, body, func(path string, f *registry.Field, v interface{}) {

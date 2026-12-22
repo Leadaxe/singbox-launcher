@@ -152,7 +152,9 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
 		dropped = append(dropped, "lx."+nodeflow.FastFailKey, nodeflow.TCPLookaheadKey)
 	}
-	adapted := adaptSectionsInRoot(root, version)
+	// Узлы новой формы — обратно в старую, если ядро её не знает.
+	demoted := nodeflow.DemoteNodes(root, version)
+	adapted := adaptSectionsInRoot(root, version) || demoted
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
 	}
@@ -183,32 +185,51 @@ func adaptSectionsInRoot(root map[string]json.RawMessage, version string) bool {
 	return changed
 }
 
-// StripFastFailForCore — config.json без ключей мгновенного отказа, если ядро
-// версии version их не знает или версия неизвестна (пустая); true — ключи
-// сняты. Последняя сверка перед отправкой исполнителю: между сборкой и
-// отправкой ядро на той стороне могли откатить. Остальное не меняется.
-func StripFastFailForCore(config []byte, version string) ([]byte, bool) {
-	if !HasFastFailKeys(config) || nodeflow.FastFailSupported(version) {
+// ConfirmConfigForCore — последняя сверка config.json перед отправкой
+// исполнителю: между сборкой и отправкой ядро на той стороне могли откатить.
+// Ядру, которое их не знает или чья версия неизвестна (пустая), не уходят
+// ключи мгновенного отказа и узлы новой формы: первые снимаются, вторые
+// пишутся старой. true — конфиг изменён. Остальное не меняется.
+func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
+	if !NeedsCoreConfirm(config) {
 		return config, false
 	}
 	var root map[string]json.RawMessage
-	if json.Unmarshal(jsonc.ToJSON(config), &root) != nil || !nodeflow.StripFastFail(root) {
+	if json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
+		return config, false
+	}
+	stripped := !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root)
+	demoted := nodeflow.DemoteNodes(root, version)
+	if !stripped && !demoted {
 		return config, false
 	}
 	out, err := json.Marshal(root)
 	if err != nil {
 		return config, false
 	}
-	debuglog.WarnLog("Config gate: keys lx.%s, %s dropped — core %q is not known to accept them",
-		nodeflow.FastFailKey, nodeflow.TCPLookaheadKey, version)
+	if stripped {
+		debuglog.WarnLog("Config gate: keys lx.%s, %s dropped — core %q is not known to accept them",
+			nodeflow.FastFailKey, nodeflow.TCPLookaheadKey, version)
+	}
+	if demoted {
+		debuglog.WarnLog("Config gate: nodes written back in the old form — core %q is not known to accept the new one", version)
+	}
 	return out, true
 }
 
-// HasFastFailKeys — в тексте конфига встречаются ключи мгновенного отказа:
-// дешёвый ответ «сверять версию незачем».
-func HasFastFailKeys(config []byte) bool {
-	return bytes.Contains(config, []byte(`"`+nodeflow.FastFailKey+`"`)) ||
-		bytes.Contains(config, []byte(`"`+nodeflow.TCPLookaheadKey+`"`))
+// NeedsCoreConfirm — в тексте конфига встречается то, что сверяет
+// ConfirmConfigForCore: дешёвый ответ «версию спрашивать незачем».
+func NeedsCoreConfirm(config []byte) bool {
+	if bytes.Contains(config, []byte(`"`+nodeflow.FastFailKey+`"`)) ||
+		bytes.Contains(config, []byte(`"`+nodeflow.TCPLookaheadKey+`"`)) {
+		return true
+	}
+	for _, t := range nodeflow.SuccessorTypes() {
+		if bytes.Contains(config, []byte(`"`+t+`"`)) {
+			return true
+		}
+	}
+	return false
 }
 
 // downgradeGroupModesInRoot переписывает режимы групп urltest в секции

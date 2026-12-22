@@ -23,6 +23,7 @@
 - **The core downloaded for this computer is checked** against the checksums of its release, as it already was for remote machines. On a mismatch it is not installed and the working core stays.
 - **A failed core installation does not leave the app without a core:** the previous one comes back.
 - **The window does not slow down when the installed core cannot start or does not answer.** The core is asked in the background, the status shows "Core Status Checking..." meanwhile.
+- **WARP MASQUE servers work on core 1.15** without being added again: that core has a new type for them, and the config gets it by itself. With core 1.14 nothing changes. On core 1.15 all such servers share one idle timeout. A server with a setting that core no longer has (only TCP or only UDP, keep-alive switched off) is left out of the config, and the build report names it.
 - **A core that got fixed while the app is open** — made executable, released from quarantine, let go by an antivirus — is noticed within a minute, without restarting the app.
 
 #### Settings and saved data
@@ -122,6 +123,7 @@
 - **Ядро, скачанное для этого компьютера, сверяется** с контрольными суммами релиза; для удалённых машин так было и раньше. Если сумма не совпала, оно не ставится, а рабочее ядро остаётся.
 - **Неудачная установка ядра не оставляет программу без ядра:** возвращается прежнее.
 - **Окно не тормозит, если установленное ядро не запускается или не отвечает.** Ядро спрашивают в фоне, а в статусе тем временем написано «Статус ядра: Проверка...».
+- **Серверы WARP MASQUE работают на ядре 1.15**, добавлять их заново не нужно: в этом ядре у них новый тип, и в конфиг он попадает сам. На ядре 1.14 ничего не меняется. На ядре 1.15 срок простоя у всех таких серверов общий. Сервер с настройкой, которой в этом ядре больше нет (только TCP или только UDP, выключенный keep-alive), в конфиг не попадает, и отчёт сборки его называет.
 - **Если ядро починили при открытой программе** — дали право запуска, сняли карантин, антивирус закончил проверку, — программа замечает это в течение минуты, без перезапуска.
 
 #### Настройки и сохранённые данные

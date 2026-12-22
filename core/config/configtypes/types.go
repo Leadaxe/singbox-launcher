@@ -1202,6 +1202,7 @@ var protocolDisplayNames = map[string]string{
 	"hysteria":       "Hysteria",
 	"hysteria2":      "Hysteria2",
 	"masque":         "MASQUE",
+	"masque-client":  "MASQUE",
 	"naive":          "Naive",
 	"openconnect":    "OpenConnect",
 	"openvpn":        "OpenVPN",

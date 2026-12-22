@@ -1,0 +1,39 @@
+{
+  "_": "Свой адрес запроса WARP переходит в заголовок Host и путь; адрес, который профиль подставляет сам, не пишется.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "own",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "uri": "https://own.example"
+      },
+      {
+        "type": "masque",
+        "tag": "own-path",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "uri": "https://own.example:8443/ip/"
+      },
+      {
+        "type": "masque",
+        "tag": "default",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "uri": "https://cloudflareaccess.com"
+      }
+    ],
+    "endpoints": []
+  }
+}

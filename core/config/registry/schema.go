@@ -657,6 +657,9 @@ type section struct {
 	// ИНТЕРНЕТ, то есть кандидатом в состав Направления (контракт 1.1.63).
 	// Без атрибута — годится всегда.
 	ExitCapableWhen *Condition `json:"exit_capable_when"`
+	// Successor — новая форма того же узла для ядра не младше порога
+	// (контракт 1.1.253).
+	Successor *Successor `json:"successor"`
 	// AbsentWhen — условие «этой секции нет» для суб-схемы, которую схемы
 	// подключают через `ref` (tls). Живёт у СЕКЦИИ, а не у ссылающегося поля:
 	// «tls:{enabled:false} = TLS не задан» — правило самой секции, и повторять
@@ -760,6 +763,56 @@ type BodySchema struct {
 	Wildcard bool
 	// ExitCapableWhen — условие «узел годится выходом» (см. section).
 	ExitCapableWhen *Condition
+	// Successor — новая форма узла (см. section); nil — её нет.
+	Successor *Successor
+}
+
+// Successor — тип и секция, под которыми сборка пишет узел ядру не младше
+// MinCore: старого типа такое ядро не знает. Узел, который таблицей не
+// выразить, в конфиг этого ядра не попадает (OnUnsupported). Запись
+// пользователя остаётся в старой форме.
+type Successor struct {
+	Type    string `json:"type"`
+	Kind    string `json:"kind"`
+	MinCore string `json:"min_core"`
+	// Set — путь нового тела → значение, которое пишется всегда.
+	Set map[string]interface{} `json:"set"`
+	// Require — пути нового тела, без которых ядро его не примет.
+	Require []string `json:"require"`
+	// Fields — путь старого тела → правило; пути без правила у узла быть не
+	// может.
+	Fields        map[string]*SuccessorField `json:"fields"`
+	OnUnsupported *OnCoreUnsupported         `json:"on_unsupported"`
+}
+
+// SuccessorField — правило одного поля; пустое — значение переходит под тем же
+// именем. Смысл ключей — contract/schema/registry_body.schema.json.
+type SuccessorField struct {
+	To       string                            `json:"to"`
+	AppendTo string                            `json:"append_to"`
+	Family   int                               `json:"family"`
+	Positive bool                              `json:"positive"`
+	Values   map[string]map[string]interface{} `json:"values"`
+	Drop     bool                              `json:"drop"`
+	Config   string                            `json:"config"`
+	URI      *SuccessorURI                     `json:"uri"`
+	Unless   *SuccessorUnless                  `json:"unless"`
+}
+
+// SuccessorURI — адрес запроса, который новая форма хранит частями.
+type SuccessorURI struct {
+	Authority string `json:"authority"`
+	Path      string `json:"path"`
+	// Default — адрес, который новая форма подставляет сама: не пишется.
+	Default string `json:"default"`
+}
+
+// SuccessorUnless — при значении Value поля Path правило не действует: поле
+// снимается (Action "drop") либо узел не переводится ("refuse").
+type SuccessorUnless struct {
+	Path   string `json:"path"`
+	Value  string `json:"value"`
+	Action string `json:"action"`
 }
 
 // WarningEntry — запись кода из registry/warnings.json.

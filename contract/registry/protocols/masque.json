@@ -468,7 +468,67 @@
     },
     "lx_only": true,
     "min_core": "1.14.0-lx.1",
-    "build_tag": "with_quic"
+    "build_tag": "with_quic",
+    "successor": {
+      "type": "masque-client",
+      "kind": "endpoint",
+      "min_core": "1.15.0-lx.1-rc.6",
+      "note": "Contract 1.1.253. The stored node keeps the old form; only the build for a core since min_core writes the new one, as its last step: cores since 1.15.0-lx.1-rc.9 have no type masque and would refuse the whole config. A node with a key, value or tls field without a rule here does not get into that config (on_unsupported). The same table read backwards returns a built config to a core below min_core.",
+      "on_unsupported": { "action": "drop_node", "code": "masque_core_unsupported" },
+      "set": {},
+      "require": ["address"],
+      "fields": {
+        "server": {},
+        "server_port": {},
+        "profile": {
+          "values": {
+            "": { "profile": "cloudflare" },
+            "cloudflare": { "profile": "cloudflare" },
+            "standard": { "tls.enabled": true }
+          }
+        },
+        "vhttp": {
+          "values": {
+            "": {},
+            "auto": {},
+            "h3": { "version": 3, "disable_version_fallback": true },
+            "h2": { "version": 2 }
+          }
+        },
+        "private_key": { "unless": { "path": "profile", "value": "standard", "action": "refuse" } },
+        "public_key": { "unless": { "path": "profile", "value": "standard", "action": "drop" } },
+        "uri": { "uri": { "authority": "headers.Host", "path": "path", "default": "https://cloudflareaccess.com" } },
+        "ip": { "append_to": "address", "family": 4 },
+        "ipv6": { "append_to": "address", "family": 6 },
+        "mtu": {},
+        "idle_timeout": { "config": "lx.masque.idle_timeout" },
+        "keep_alive_period": { "positive": true },
+        "network_list": { "values": { "": {}, "tcp,udp": {} } },
+        "tls.enabled": { "values": { "false": {}, "true": { "tls.enabled": true } } },
+        "tls.server_name": {},
+        "tls.disable_sni": {
+          "unless": { "path": "profile", "value": "standard", "action": "refuse" },
+          "values": {
+            "false": {},
+            "true": { "tls.disable_sni": true, "tls.insecure": true }
+          }
+        },
+        "tls.insecure": { "values": { "false": {}, "true": { "tls.insecure": true } } },
+        "tls.fragment": {},
+        "tls.fragment_fallback_delay": {},
+        "tls.record_fragment": {},
+        "tls.alpn": { "drop": true },
+        "tls.ech": { "drop": true },
+        "tls.utls": { "drop": true },
+        "tls.reality": { "drop": true },
+        "tls.kernel_tx": { "drop": true },
+        "tls.kernel_rx": { "drop": true },
+        "fragment": { "to": "tls.fragment" },
+        "fragment_fallback_delay": { "to": "tls.fragment_fallback_delay" },
+        "record_fragment": { "to": "tls.record_fragment" },
+        "__dialer": {}
+      }
+    }
   },
   "mappers": {
     "uri": {

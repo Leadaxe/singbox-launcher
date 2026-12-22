@@ -759,6 +759,64 @@
         }
       ]
     },
+    "successor": {
+      "type": "object",
+      "description": "Контракт 1.1.253, у тела протокола: новая форма того же узла, которую сборка пишет ядру не младше `min_core`. Запись пользователя не меняется. Узел с ключом или значением без правила в `fields` в конфиг этого ядра не попадает (`on_unsupported`). Та же таблица, прочитанная наоборот, возвращает собранный конфиг ядру младше `min_core` или неизвестной версии.",
+      "properties": {
+        "type": { "type": "string", "description": "Тип sing-box новой формы." },
+        "kind": { "type": "string", "enum": ["outbound", "endpoint"], "description": "Секция конфига, куда уходит новая форма." },
+        "min_core": { "type": "string" },
+        "set": { "type": "object", "description": "Путь нового тела → значение, которое пишется всегда." },
+        "require": { "type": "array", "items": { "type": "string" }, "description": "Пути нового тела, без которых ядро его не примет: нет хотя бы одного — узел снимается." },
+        "fields": {
+          "type": "object",
+          "description": "Путь старого тела → правило. `__dialer` — все поля registry/dialer.json, секция body.",
+          "additionalProperties": { "$ref": "#/definitions/successorField" }
+        },
+        "on_unsupported": {
+          "type": "object",
+          "description": "Что делать с узлом, который таблицей не выразить: снять его на сборке с этим кодом. Узел снимается до сборки групп, правил и цепочек.",
+          "properties": { "action": { "const": "drop_node" }, "code": { "type": "string" } },
+          "required": ["action", "code"],
+          "additionalProperties": false
+        },
+        "note": { "type": "string" }
+      },
+      "required": ["type", "kind", "min_core", "fields", "on_unsupported"],
+      "additionalProperties": false
+    },
+    "successorField": {
+      "type": "object",
+      "description": "Правило одного поля; пустой объект — значение переходит под тем же именем.",
+      "properties": {
+        "to": { "type": "string", "description": "Путь в новом теле. Уже занят другим значением — узел снимается; два имени одного переключателя включают его, если включено хотя бы одно." },
+        "append_to": { "type": "string", "description": "Список нового тела, куда значение добавляется адресом с маской." },
+        "family": { "type": "integer", "enum": [4, 6], "description": "Вместе с `append_to`: семейство адреса; чужое — узел снимается." },
+        "positive": { "type": "boolean", "description": "Переходит срок больше нуля; ноль — не задано, не пишется; отрицательный — узел снимается." },
+        "values": {
+          "type": "object",
+          "description": "Значение старого поля (список — элементами по алфавиту через запятую) → пути и значения нового тела; `\"\"` — поле не задано. Значения нет в таблице — узел снимается.",
+          "additionalProperties": { "type": "object" }
+        },
+        "drop": { "type": "boolean", "description": "Ядро это поле у старой формы не применяет: не пишется." },
+        "config": { "type": "string", "description": "Срок, который новая форма знает только общим для всех узлов: путь в конфиге. Поля нет — действует общий. Общий выключен, а у всех узлов типа срок один и больше нуля — он становится общим, если в конфиге нет узла, уже записанного в новой форме. Срок узла, который отличается от общего, уступает ему." },
+        "uri": {
+          "type": "object",
+          "description": "Адрес https, который новая форма хранит частями: `authority` — путь для хоста с портом, `path` — путь для пути (пустой — `/`), `default` — адрес, который новая форма подставляет сама, он не пишется. Другая схема, логин, запрос или фрагмент — узел снимается.",
+          "properties": { "authority": { "type": "string" }, "path": { "type": "string" }, "default": { "type": "string" } },
+          "required": ["authority", "path"],
+          "additionalProperties": false
+        },
+        "unless": {
+          "type": "object",
+          "description": "При значении `value` поля `path` правило не действует: `drop` — поле не пишется, `refuse` — узел снимается, если значение не пустое и не false.",
+          "properties": { "path": { "type": "string" }, "value": { "type": "string" }, "action": { "enum": ["drop", "refuse"] } },
+          "required": ["path", "value", "action"],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "bodySection": {
       "description": "Секция body: версия ядра, порядок полей и сами поля. Порядок = порядок структур ядра; по нему идут и санитайзер, и эмиттер, поэтому список warnings детерминирован.",
       "type": "object",
@@ -809,6 +867,7 @@
           "allOf": [{ "$ref": "#/definitions/condition" }],
           "description": "Контракт 1.1.63, у тела протокола: условие, при котором узел схемы годится ВЫХОДОМ В ИНТЕРНЕТ — кандидатом в состав Направления. Без атрибута годится всегда. Судится по готовому телу узла: `any_set` — поле задано и не пустая строка, предикаты путей — как у правил значения; `source_kind` здесь не выполняется (рода входа у готового тела нет). Первый потребитель — tailscale: без `exit_node` узел открывает доступ в саму tailnet, а не выход наружу."
         },
+        "successor": { "$ref": "#/definitions/successor" },
         "note": { "type": "string" }
       },
       "required": ["core", "order", "fields"],

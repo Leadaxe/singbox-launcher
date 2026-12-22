@@ -466,12 +466,12 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 
 	// Ядро службы — своя копия и может быть старше ядра лаунчера, под
 	// которое собран config.json: ключи новее него снимаются по реестру.
-	// Паспорт не ответил — версия неизвестна: снимаются только ключи
-	// мгновенного отказа, остальное уходит как собрано.
+	// Паспорт не ответил — версия неизвестна: снимаются ключи мгновенного
+	// отказа, узлы новой формы пишутся старой, остальное уходит как собрано.
 	if infoErr == nil {
 		config = coreconfig.GateConfigJSONForCore(config, passport.Version)
 	} else {
-		config, _ = coreconfig.StripFastFailForCore(config, "")
+		config, _ = coreconfig.ConfirmConfigForCore(config, "")
 	}
 
 	debuglog.InfoLog("daemon.%s: applying config.json (%d bytes) to %s", caller, len(config), b.admin.AddrString())
