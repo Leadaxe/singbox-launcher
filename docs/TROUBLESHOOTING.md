@@ -218,8 +218,9 @@ Details: [Protocols.md — input forms that are not links](Protocols.md#input-fo
 
 The error window names the reason; when the profile was opened with
 **Load .ovpn file…**, its title is "The profile was not loaded". If the profile came from
-a subscription, there is no window: its row in the subscription's list shows the reason
-after ⚠, and pointing at the row shows the full text.
+a subscription, there is no window: the subscription shows an update error, its previous
+servers stay, and the reason is on the **Overview** tab of the subscription's window, under
+"Why nodes were rejected:", and on the **Final** tab.
 
 | The message begins with | Why | What to do |
 |---|---|---|

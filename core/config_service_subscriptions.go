@@ -337,7 +337,7 @@ func (f *subscriptionFetch) applyTo(src *state.Source) {
 		st := failedSubStatus(src.UpdateStatus, src.URL, now, reason, res.HTTPStatus, "")
 		if material != nil {
 			// Причины «почему не родилось» — пользователю в диагностику.
-			st.Warnings = append(st.Warnings, parseFetchWarnings(material)...)
+			st.Warnings = mergeFetchWarnings(st.Warnings, parseFetchWarnings(material))
 		}
 		src.UpdateStatus = st
 		debuglog.WarnLog("subscription fetch: source %s body untrusted: %v — nodes kept", src.ID, reason)
@@ -408,6 +408,26 @@ func parseFetchWarnings(material *config.SubscriptionFetchMaterial) []state.Fetc
 		out[c.Index].Params = c.Params
 	}
 	return out
+}
+
+// mergeFetchWarnings дополняет предупреждения прежних попыток свежими: то же
+// предупреждение (вид, тег, текст) остаётся одно, свежее. Без этого каждая
+// неудачная попытка добавляла бы ещё одну копию, а записанное раньше без кода
+// показывалось бы рядом с тем же, но с кодом.
+func mergeFetchWarnings(prev, fresh []state.FetchWarning) []state.FetchWarning {
+	type key struct{ kind, tag, message string }
+	keyOf := func(w state.FetchWarning) key { return key{w.Kind, w.Tag, w.Message} }
+	renewed := make(map[key]bool, len(fresh))
+	for _, w := range fresh {
+		renewed[keyOf(w)] = true
+	}
+	out := make([]state.FetchWarning, 0, len(prev)+len(fresh))
+	for _, w := range prev {
+		if !renewed[keyOf(w)] {
+			out = append(out, w)
+		}
+	}
+	return append(out, fresh...)
 }
 
 // successSubStatus — канонический updateStatus успешного fetch+merge:

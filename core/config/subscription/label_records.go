@@ -50,7 +50,7 @@ func (st *bodyParseState) acceptLabelRecords(recs []linkmap.RecordLink, skip []m
 		}
 		node, err := ParseNode(r.Link, skip)
 		if err != nil {
-			st.warn(fmt.Sprintf("record rejected: %v", err))
+			st.warnRejected(err)
 			st.rejectCoded(err.Error(), rejectCodeOf(err), OriginKindURI, r.Link)
 			continue
 		}

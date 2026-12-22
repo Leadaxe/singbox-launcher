@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 )
@@ -346,18 +346,17 @@ func formatSourceSubtitle(meta *sourceDiag, update *corestate.UpdateSpec, defaul
 // узла, счётчик у агрегируемых видов. Расходиться им нельзя: пользователь
 // читает про одно и то же событие в двух местах.
 //
-// nodes — состав подписки: по нему предупреждение об отклонённой записи
-// читается словами её кода, а не текстом парсера.
-func fetchWarningTexts(st *corestate.SubUpdateStatus, nodes []corestate.Node) []string {
+// Предупреждение с кодом читается словами реестра на языке интерфейса; без
+// кода — своим текстом, как записано.
+func fetchWarningTexts(st *corestate.SubUpdateStatus) []string {
 	if st == nil || len(st.Warnings) == 0 {
 		return nil
 	}
-	rejections := config.FetchWarningRejections(nodes)
 	out := make([]string, 0, len(st.Warnings))
 	for _, w := range st.Warnings {
 		reason := w.Message
-		if rej := rejections[reason]; rej != nil {
-			reason = rejectionText(rej, false)
+		if text := warningCodeText(w.Code, w.Params); text != "" {
+			reason = text
 		}
 		if reason == "" {
 			reason = w.Kind
@@ -371,4 +370,21 @@ func fetchWarningTexts(st *corestate.SubUpdateStatus, nodes []corestate.Node) []
 		out = append(out, reason)
 	}
 	return out
+}
+
+// warningCodeText — заголовок и объяснение кода реестра одной строкой; "" —
+// кода нет или реестр его не знает.
+func warningCodeText(code string, params map[string]string) string {
+	if code == "" {
+		return ""
+	}
+	reg, err := registry.Get()
+	if err != nil {
+		return ""
+	}
+	title, text, ok := reg.WarningText(code, locale.GetLang(), params)
+	if !ok {
+		return ""
+	}
+	return strings.Trim(title+" — "+text, " —")
 }

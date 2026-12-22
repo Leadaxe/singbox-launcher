@@ -6,9 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
 // Отклонённая запись подписки читается словами кода отказа, а не текстом
@@ -43,6 +45,12 @@ func TestRejectedRecordShowsCodeText(t *testing.T) {
 		for _, w := range parsed.Warnings {
 			status.Warnings = append(status.Warnings, corestate.FetchWarning{Kind: "parse", Message: w})
 		}
+		var report []config.BuildReportEntry
+		for _, c := range parsed.WarningCodes {
+			status.Warnings[c.Index].Code, status.Warnings[c.Index].Params = c.Code, c.Params
+			report = append(report, config.BuildReportEntry{Kind: config.BuildReportFetchDegraded,
+				Subject: "Office", Reason: parsed.Warnings[c.Index], Code: c.Code, Params: c.Params})
+		}
 
 		for l, want := range map[string]string{"en": tc.en, "ru": tc.ru} {
 			locale.SetLang(l)
@@ -60,9 +68,15 @@ func TestRejectedRecordShowsCodeText(t *testing.T) {
 			if !strings.HasPrefix(tip, want+"\n\n") || (l == "en" && cyrillic.MatchString(tip)) {
 				t.Errorf("%s/%s: подсказка %q", tc.name, l, tip)
 			}
-			got := strings.Join(fetchWarningTexts(status, nodes), " | ")
+			got := strings.Join(fetchWarningTexts(status), " | ")
 			if !strings.Contains(got, want) || strings.Contains(got, rec.Reason) {
 				t.Errorf("%s/%s: диагностика источника %q", tc.name, l, got)
+			}
+			// «Итог» говорит объяснением того же кода — вторым абзацем подсказки.
+			_, text, _ := strings.Cut(tip, "\n\n")
+			lines := wizardbusiness.BuildReportLines(report)
+			if len(lines) != 1 || lines[0].Text != "Office — "+text {
+				t.Errorf("%s/%s: «Итог» %+v", tc.name, l, lines)
 			}
 		}
 	}

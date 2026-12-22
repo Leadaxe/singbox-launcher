@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
@@ -449,6 +450,42 @@ func TestFetchUntrustedBodyKeepsNodes(t *testing.T) {
 	if src.UpdateStatus == nil || src.UpdateStatus.LastStatus != "err" {
 		t.Fatalf("недостоверность не отражена в updateStatus: %+v", src.UpdateStatus)
 	}
+}
+
+// Подписка из одного профиля, который здесь работать не может: прежние узлы на
+// месте, а код отказа доезжает до состояния и до отчёта сборки. Повтор той же
+// неудачи предупреждение не множит; записанное раньше без кода уступает место
+// тому же, но с кодом.
+func TestFetchRefusedProfileKeepsNodesAndCode(t *testing.T) {
+	stub := newStubSub(t, vlessLine(1, "A"))
+	src := newFetchTestSource(stub.srv.URL)
+	fetchOnce(t, src, locale.Settings{})
+
+	stub.set("client\ndev tap0\nremote vpn.example.com 1194 udp\n", http.StatusOK)
+	fetchOnce(t, src, locale.Settings{})
+	if len(src.UpdateStatus.Warnings) != 1 {
+		t.Fatalf("предупреждения: %+v", src.UpdateStatus.Warnings)
+	}
+	src.UpdateStatus.Warnings[0].Code, src.UpdateStatus.Warnings[0].Params = "", nil
+	fetchOnce(t, src, locale.Settings{})
+
+	if nodeTags(src) != "A" || src.UpdateStatus.LastStatus != "err" {
+		t.Fatalf("узлы %s, статус %s", nodeTags(src), src.UpdateStatus.LastStatus)
+	}
+	w := src.UpdateStatus.Warnings
+	if len(w) != 1 || w[0].Code != "ovpn_tap_unsupported" || w[0].Params["value"] != "tap0" {
+		t.Fatalf("предупреждения: %+v", w)
+	}
+
+	gen := config.StartBuildReport()
+	FeedBuildReportFromFetchStatus(gen, []state.Source{*src})
+	entries, _, _ := config.BuildReport()
+	for _, e := range entries {
+		if e.Code == "ovpn_tap_unsupported" && e.SourceID == src.ID {
+			return
+		}
+	}
+	t.Errorf("код отказа не доехал до отчёта: %+v", entries)
 }
 
 // §4.D.7 (fetch-уровень) — подписка, ни разу не сфетченная: nodes[] пуст,

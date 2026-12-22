@@ -25,7 +25,7 @@ func TestFetchWarningTextsCarryReasons(t *testing.T) {
 		{Kind: "lost_group_member"},
 	}}
 
-	got := fetchWarningTexts(st, nil)
+	got := fetchWarningTexts(st)
 	if len(got) != 3 {
 		t.Fatalf("строк = %d, ожидали 3 — каждая деградация обязана быть названа: %v", len(got), got)
 	}
@@ -44,10 +44,10 @@ func TestFetchWarningTextsCarryReasons(t *testing.T) {
 // Пустая диагностика причин не даёт, и блок причин не строится: пустая рамка
 // над списком серверов — шум.
 func TestFetchWarningTextsEmpty(t *testing.T) {
-	if got := fetchWarningTexts(nil, nil); len(got) != 0 {
+	if got := fetchWarningTexts(nil); len(got) != 0 {
 		t.Fatalf("nil-диагностика дала причины: %v", got)
 	}
-	if got := fetchWarningTexts(&corestate.SubUpdateStatus{}, nil); len(got) != 0 {
+	if got := fetchWarningTexts(&corestate.SubUpdateStatus{}); len(got) != 0 {
 		t.Fatalf("пустая диагностика дала причины: %v", got)
 	}
 	if block := previewParseReasonsBlock(nil); block != nil {

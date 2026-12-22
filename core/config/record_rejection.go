@@ -14,10 +14,6 @@ import (
 	"singbox-launcher/core/state"
 )
 
-// recordRejectedPrefix — так разбор тела начинает предупреждение об
-// отклонённой записи (subscription/parse_body.go).
-const recordRejectedPrefix = "record rejected: "
-
 // RecordRejection — отказ разбора записи с исходником originRaw; nil — код
 // неизвестен, и показывать остаётся reason.
 //
@@ -42,27 +38,4 @@ func RecordRejection(originKind, originRaw, reason string) *linkmap.RejectError 
 		return nil
 	}
 	return rej
-}
-
-// FetchWarningRejections — отказы отклонённых записей подписки по тексту
-// предупреждения, которым разбор о них сообщил.
-func FetchWarningRejections(nodes []state.Node) map[string]*linkmap.RejectError {
-	var out map[string]*linkmap.RejectError
-	for i := range nodes {
-		n := &nodes[i]
-		if !n.IsUnsupported() || n.Origin == nil {
-			continue
-		}
-		msg := recordRejectedPrefix + n.Reason
-		if out[msg] != nil {
-			continue
-		}
-		if rej := RecordRejection(n.Origin.Kind, n.Origin.Raw, n.Reason); rej != nil {
-			if out == nil {
-				out = map[string]*linkmap.RejectError{}
-			}
-			out[msg] = rej
-		}
-	}
-	return out
 }
