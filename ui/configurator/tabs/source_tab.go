@@ -171,13 +171,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		if addRes.Added() == 0 {
 			return
 		}
-		m := presenter.Model()
-		m.PreviewNeedsParse = true
-		presenter.RefreshOutboundsConfiguratorList()
-		if guiState.RefreshSourcesList != nil {
-			guiState.RefreshSourcesList()
-		}
-		presenter.MarkAsChanged()
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		// Clear the URL field after adding so the user can enter the next URL
 		clearAddField(fieldText)
 	}
@@ -272,7 +266,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		presenter.MergeGUIToModel()
 		id, err := wizardbusiness.AddWarpQuickStartNodes(presenter.Model(), folderID, uris)
 		if err == nil {
-			applySourceMutation(presenter, guiState)
+			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		}
 		return id, err
 	}
@@ -331,13 +325,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				wizardbusiness.RelabelLastSources(presenter, before, res.Label)
 			}
 
-			m := presenter.Model()
-			m.PreviewNeedsParse = true
-			presenter.RefreshOutboundsConfiguratorList()
-			if guiState.RefreshSourcesList != nil {
-				guiState.RefreshSourcesList()
-			}
-			presenter.MarkAsChanged()
+			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		})
 	}
 
@@ -356,15 +344,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 			ID:   corestate.MakeULID(),
 		})
 		m.Sources[len(m.Sources)-1].Tag = wizardbusiness.NextChainLabel(m.Sources)
-		m.BumpRevision()
-		m.PreviewNeedsParse = true
-		wizardbusiness.InvalidateNodePool(m)
-		wizardbusiness.InvalidateSourceNodeCounts(m)
-		presenter.RefreshOutboundsConfiguratorList()
-		if guiState.RefreshSourcesList != nil {
-			guiState.RefreshSourcesList()
-		}
-		presenter.MarkAsChanged()
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		// Сразу открываем окно правки: пустая цепочка бесполезна — без
 		// позиций она даже в конфиг не пойдёт. У подписки иначе (URL уже
 		// введён, настраивать нечего), а здесь создание и настройка — одно
@@ -392,15 +372,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 			ID: corestate.MakeULID(),
 		})
 		m.Sources[len(m.Sources)-1].Tag = wizardbusiness.NextGroupLabel(m.Sources)
-		m.BumpRevision()
-		m.PreviewNeedsParse = true
-		wizardbusiness.InvalidateNodePool(m)
-		wizardbusiness.InvalidateSourceNodeCounts(m)
-		presenter.RefreshOutboundsConfiguratorList()
-		if guiState.RefreshSourcesList != nil {
-			guiState.RefreshSourcesList()
-		}
-		presenter.MarkAsChanged()
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		idx := len(m.Sources) - 1
 		showSourceEditWindow(presenter, guiState, guiState.Window, idx, m.Sources[idx].Label)
 	}
@@ -441,9 +413,9 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		// Созданная папка ОТКРЫВАЕТСЯ сразу (обкатка заход 3): её заводят,
 		// чтобы тут же наполнить, и лишний клик по строке был работой на
 		// пустом месте. drill.enter только меняет состояние — список
-		// перерисовывает applySourceMutation ниже.
+		// перерисовывает SourcesChanged ниже.
 		drill.enter(folder.ID)
-		applySourceMutation(presenter, guiState)
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	}
 
 	// Limit width and height of URL input field (3 lines)
@@ -624,7 +596,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		out = append(out, moved)
 		out = append(out, rest[to:]...)
 		m.Sources = out
-		applySourceMutation(presenter, guiState)
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	})
 
 	// Пересборка списка зовётся изнутри самой себя (строка папки и строка
@@ -990,7 +962,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					// Shared mutation chain (marks dirty, re-derives, refreshes
 					// outbound options + list). The MarkAsChanged rationale and
 					// the previously-missing RefreshOutboundOptions live there.
-					applySourceMutation(presenter, guiState)
+					presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 				}
 
 				// Кнопки копирования в строке НЕТ (обкатка заход 3): у папки
@@ -1395,58 +1367,18 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	return split
 }
 
-// applySourceMutation is the single refresh chain every Sources-list mutation
-// runs after editing model.Sources (перетаскивание, enable toggle, delete):
-// mark dirty → bump revision → invalidate preview cache →
-// refresh configurator list → refresh outbound options → rebuild the list.
-//
-// MarkAsChanged is called explicitly (and first) on purpose: the refresh
-// chain below does not touch widgets whose OnChanged marks the state dirty,
-// so without this the mutation would be silently lost on close and the Save
-// button wouldn't light up.
-//
-// Keeping all source mutations on this one helper is deliberate — the chain
-// drifted before (the enable toggle used to skip RefreshOutboundOptions, so a
-// disabled source's outbounds lingered in the rule selectors). Add new source
-// mutations here, not as a fresh inline copy.
-func applySourceMutation(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState) {
-	m := presenter.Model()
-	if m == nil {
-		return
-	}
-	// MarkAsChanged — первым, намеренно (см. комментарий к функции выше).
-	presenter.MarkAsChanged()
-	m.BumpRevision()
-	m.PreviewNeedsParse = true
-	// Счётчики узлов — производная того же состава, что и пул: кэш,
-	// построенный до мутации, иначе живёт вечно, и папка, наполненная после
-	// создания, навсегда показывала «0 nodes» (обкатка заход 3). Оба кэша
-	// снимает InvalidateNodePool — вызов ниже дублирует его намеренно
-	// избыточно только для читаемости цепочки, второго такого не нужно.
-	wizardbusiness.InvalidateNodePool(m)
-	wizardbusiness.InvalidateSourceNodeCounts(m)
-	// Пользователь СМОТРИТ на вкладку (мутация делается с неё) — счётчики
-	// пересчитываются сразу, а не при следующем заходе на вкладку: иначе
-	// тумблер одного источника гасил цифры у всех строк до конца визита.
-	wizardbusiness.EnsureSourceNodeCounts(m)
-	presenter.RefreshOutboundsConfiguratorList()
-	presenter.RefreshOutboundOptions()
-	if guiState != nil && guiState.RefreshSourcesList != nil {
-		guiState.RefreshSourcesList()
-	}
-}
-
 // rebuildNodePoolAsync собирает пул узлов в фоне, пишет его в модель и зовёт
 // done — оба в UI-потоке. Состав источников сменился по ходу сборки — собирает
-// заново: done видит только пул нынешнего состава.
+// заново: done видит только пул нынешнего состава. Звать из UI-потока.
 func rebuildNodePoolAsync(m *wizardmodels.WizardModel, done func(errorCount int, err error)) {
+	in, err := wizardbusiness.SnapshotNodePool(m)
+	if err != nil {
+		done(0, err)
+		return
+	}
 	go func() {
-		built, err := wizardbusiness.BuildNodePool(m)
+		built := in.Build()
 		fyne.Do(func() {
-			if err != nil {
-				done(0, err)
-				return
-			}
 			if !built.Apply(m) {
 				rebuildNodePoolAsync(m, done)
 				return
@@ -1525,14 +1457,14 @@ func showSourceRowDeleteDialog(
 		// члена вместе с ним — и называются.
 		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
 		// Ссылки на удалённый верхний узел гаснут вместе с ним (решение
-		// владельца 15.09.2026). ДО applySourceMutation: её обновление
+		// владельца 15.09.2026). ДО SourcesChanged: её обновление
 		// опций сбрасывает осиротевшие цели правил, и назвать их после
 		// было бы уже не по чему.
 		if switchBlock != nil {
 			wizardbusiness.SwitchRootNodeSingleTargets(m, rootNodeTag, switchTarget)
 		}
 		affected := wizardbusiness.ClearRootNodeRefs(m, rootNodeTag)
-		applySourceMutation(presenter, guiState)
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		showNodeRefsClearedDialog(guiState.Window, rootNodeTag, affected)
 		showContainerRefsClearedDialog(guiState.Window, shortLabel, groupsHit)
 	}
@@ -1627,10 +1559,7 @@ func showFolderDeleteDialog(
 		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
 		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
-		applySourceMutation(presenter, guiState)
-		if switchBlock != nil {
-			presenter.RefreshDNSListAndSelects()
-		}
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: switchBlock != nil})
 		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 	})
 	deleteBtn.Importance = widget.DangerImportance
@@ -1659,10 +1588,9 @@ func showFolderDeleteDialog(
 		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
 		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
-		applySourceMutation(presenter, guiState)
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: len(affected) > 0})
 		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 		if len(affected) > 0 {
-			presenter.RefreshDNSListAndSelects()
 			showNodeRefsRepointedDialog(guiState.Window, affected)
 		}
 		// Протухший выбор в ядре — только при тег-политике: без неё сырой тег
@@ -1821,23 +1749,9 @@ func CreateDirectionsTab(presenter *wizardpresentation.WizardPresenter) fyne.Can
 	guiState := presenter.GUIState()
 
 	onConfiguratorApply := func() {
-		m := presenter.Model()
-		// SPEC 117: конфигуратор мутирует canonical
-		// (model.GlobalOutbounds) напрямую —
-		// копировать назад больше нечего. Здесь остаются только производные
-		// эффекты правки: протухание превью и обновление зависимых списков.
-		m.BumpRevision()
-		m.PreviewNeedsParse = true
-		wizardbusiness.InvalidateNodePool(m)
-		wizardbusiness.InvalidateSourceNodeCounts(m)
-		presenter.RefreshOutboundsConfiguratorList()
-		presenter.RefreshOutboundOptions()
-		if guiState.RefreshSourcesList != nil {
-			guiState.RefreshSourcesList()
-		}
-		// Мутации списка (Edit/Add/Delete, ↑/↓) обязаны помечать состояние
-		// изменённым явно: refresh-цепочка выше OnChanged-виджеты не трогает.
-		presenter.MarkAsChanged()
+		// SPEC 117: конфигуратор мутирует canonical (model.GlobalOutbounds)
+		// напрямую — здесь только производные правки.
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	}
 
 	configuratorContent, refreshOutboundsConfigurator := outbounds_configurator.NewConfiguratorContent(guiState.Window, presenter, onConfiguratorApply)
@@ -1926,24 +1840,14 @@ func refreshOneSourceFromUI(
 			// Обновление меняет СОСТАВ узлов — кэш превью и счётчики на
 			// строках обязаны пересчитаться, иначе кандидаты позиций
 			// цепочки и «50 nodes» живут телом до обновления.
-			wizardbusiness.InvalidateNodePool(m)
-			wizardbusiness.InvalidateSourceNodeCounts(m)
-			if guiState != nil && guiState.RefreshSourcesList != nil {
-				guiState.RefreshSourcesList()
-			}
+			//
+			// Модель разошлась с файлом: Save обязан светиться.
+			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 			if guiState != nil && guiState.Window != nil && fyne.CurrentApp() != nil {
 				dialogs.ShowAutoHideInfo(fyne.CurrentApp(), guiState.Window,
 					locale.T("Refresh"),
 					locale.T("Refreshed successfully"))
 			}
-			// Mark dirty: model.Sources[].Meta изменился, при следующем Save
-			// эти изменения уедут в state.json. Это пользовательский edit-ish
-			// — даём ему dirty marker, чтобы Save-кнопка светилась.
-			presenter.MarkAsChanged()
-			// SPEC 118 W3: fetch-merge наполнил канонические nodes[] —
-			// это мутация модели, производные конвейеры обязаны увидеть
-			// новую ревизию («конфиг устарел», не автозапуск сборки).
-			m.BumpRevision()
 		})
 	}()
 }

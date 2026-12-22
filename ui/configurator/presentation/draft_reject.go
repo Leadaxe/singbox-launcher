@@ -14,10 +14,22 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/state"
+	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
+
+// BuildFinalReport — сборка «Итога» по снимку модели; из фоновой горутины.
+func (p *WizardPresenter) BuildFinalReport() (string, config.BuildGeneration, error) {
+	return wizardbusiness.BuildFinalReportConfig(p.buildSnapshot())
+}
+
+// BuildReportGen — номер попытки отчёта последнего разбора; из фоновой горутины.
+func (p *WizardPresenter) BuildReportGen() (gen config.BuildGeneration) {
+	p.InUI(func() { gen = p.model.BuildReportGen })
+	return gen
+}
 
 // RunDraftRejectPreview — цикл на Final: кандидат проверяется, боевой
 // config.json не заменяется. Save остаётся доступной и после Stop.
@@ -66,22 +78,29 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		return res, err
 	}
 
+	var target wizardtemplate.TargetSpec
+	var resourceDir string
+	var firstLinks map[string]state.NodeLink
+	p.InUI(func() {
+		target, resourceDir, firstLinks = p.model.Target, p.model.ResourceDir, p.model.NodeLinks
+	})
+
 	rebuild := func() ([]byte, map[string]state.NodeLink, error) {
-		configService := &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}
-		if err := wizardbusiness.ParseAndPreview(p, configService); err != nil {
+		if err := p.parseNodes(ac); err != nil {
 			return nil, nil, err
 		}
+		snap := p.buildSnapshot()
 		var text string
 		var err error
 		if noPromote {
-			text, _, err = wizardbusiness.BuildFinalReportConfig(p.model)
+			text, _, err = wizardbusiness.BuildFinalReportConfig(snap)
 		} else {
-			text, err = wizardbusiness.BuildRemoteConfig(p.model)
+			text, err = buildRemoteSnapshot(snap)
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		return []byte(text), p.model.NodeLinks, nil
+		return []byte(text), snap.NodeLinks, nil
 	}
 
 	in := core.RejectLoopInput{
@@ -89,12 +108,12 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		ConfigPath:  configPath,
 		NoPromote:   noPromote,
 		FirstJSON:   []byte(first),
-		FirstLinks:  p.model.NodeLinks,
+		FirstLinks:  firstLinks,
 		Rebuild:     rebuild,
-		Disabler:    newDraftDisabler(p.model),
+		Disabler:    newDraftDisabler(p.model, p.InUI),
 		Decide:      ac.CoreRejectDecideFn(),
 		Progress:    composeRejectProgress(ac, progress),
-		ForCheck:    remoteConfigForLocalCheck(p.model.Target.Normalized().IsRemote(), p.model.ResourceDir, p.model.Target.SrsLocalDir, localCoreVersion(ac)),
+		ForCheck:    remoteConfigForLocalCheck(target.Normalized().IsRemote(), resourceDir, target.SrsLocalDir, localCoreVersion(ac)),
 	}
 	out, err := core.RunRejectLoop(in)
 	if err != nil {

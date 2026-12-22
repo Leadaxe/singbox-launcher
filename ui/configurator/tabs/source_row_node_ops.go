@@ -38,7 +38,7 @@
 // вещами: владелец диалогов — главное окно визарда (окна источника здесь нет),
 // а reloadScratch/refreshPreview пусты — рабочей копии, которую надо было бы
 // перечитать после немедленной мутации, у списка нет вовсе; список целиком
-// перестраивает applySourceMutation.
+// перестраивает SourcesChanged.
 package tabs
 
 import (
@@ -111,7 +111,7 @@ func showSourceRowNodeContextMenu(
 		// цели «верхний уровень», которой корневому узлу не полагается.
 		rootNode: true,
 		// reloadScratch/refreshPreview — nil: окна источника здесь нет, а
-		// список перестраивает applySourceMutation внутри applyMoveOrCopy.
+		// список перестраивает SourcesChanged внутри applyMoveOrCopy.
 	}
 
 	openEdit := func() {

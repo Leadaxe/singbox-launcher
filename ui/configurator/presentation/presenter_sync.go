@@ -352,21 +352,6 @@ func (p *WizardPresenter) MergeGUIToModel() {
 	p.syncGUIToModel(false)
 }
 
-// MergeGUIToModelFromMainThread выполняет слияние GUI→модель без MarkAsChanged в потоке Fyne и ждёт завершения.
-// Нужна из горутины Save после ensureOutboundsParsed: за время ожидания/парсинга пользователь мог править поля.
-func (p *WizardPresenter) MergeGUIToModelFromMainThread() {
-	if p.guiState == nil || p.guiState.Window == nil {
-		p.MergeGUIToModel()
-		return
-	}
-	done := make(chan struct{})
-	p.UpdateUI(func() {
-		p.syncGUIToModel(false)
-		close(done)
-	})
-	<-done
-}
-
 func (p *WizardPresenter) syncGUIToModel(markDirty bool) {
 	if p.guiState == nil {
 		return

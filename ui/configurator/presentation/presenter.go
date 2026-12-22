@@ -47,6 +47,7 @@ type WizardPresenter struct {
 	heldWindows            []fyne.Window                            // окна правки без накладки (HoldCloseWhileOpen)
 	openViewWindow         fyne.Window                              // single View (source servers) window
 	openOutboundEditWindow fyne.Window                              // single Outbound Edit/Add window
+	edits                  uint64                                   // растёт с каждой правкой (MarkAsChanged)
 	hasChanges             bool                                     // Отслеживает наличие несохранённых изменений
 	createRulesTabFunc     func(*WizardPresenter) fyne.CanvasObject // Функция для создания вкладки Rules (устанавливается при инициализации)
 

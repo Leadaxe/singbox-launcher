@@ -224,7 +224,7 @@ type WizardModel struct {
 	SourceNodeCounts map[int]SourceNodeCount
 
 	// NodePoolGeneration растёт на каждую инвалидацию пула. Сборка пула
-	// (business.BuildNodePool) снимает значение на входе, запись
+	// (business.SnapshotNodePool) снимает значение на входе, запись
 	// (NodePoolBuild.Apply) сверяет: если источники менялись, пока шла
 	// сборка, результат относится к СТАРОМУ списку (ключи — индексы!) и
 	// выбрасывается. Счётчики (EnsureSourceNodeCounts) считаются в UI-потоке,

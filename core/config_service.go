@@ -236,6 +236,8 @@ func (svc *ConfigService) GenerateOutboundsFromParserConfig(
 		// локального state.json.
 		target = template.TargetSpec{GOOS: parserConfig.BuildTarget.GOOS, Target: template.TargetRemote}
 		settingsVars = parserConfig.BuildTarget.SettingsVars
+	} else if parserConfig != nil && parserConfig.SettingsVars != nil {
+		settingsVars = parserConfig.SettingsVars
 	} else {
 		settingsVars = config.LoadStateSettingsVars(layout.Data)
 	}

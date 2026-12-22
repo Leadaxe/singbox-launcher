@@ -114,12 +114,13 @@ func (p *WizardPresenter) ScheduleRefreshOutboundOptionsDebounced() {
 		p.outboundOptionsDebounceMu.Lock()
 		p.outboundOptionsDebounceTimer = nil
 		p.outboundOptionsDebounceMu.Unlock()
-		p.RefreshOutboundOptions()
+		p.UpdateUI(p.RefreshOutboundOptions)
 	})
 	p.outboundOptionsDebounceMu.Unlock()
 }
 
-// RefreshOutboundOptions обновляет опции outbound для всех правил.
+// RefreshOutboundOptions обновляет опции outbound для всех правил. Только
+// UI-поток: доводит route.final в модели.
 func (p *WizardPresenter) RefreshOutboundOptions() {
 	p.cancelOutboundOptionsDebounce()
 

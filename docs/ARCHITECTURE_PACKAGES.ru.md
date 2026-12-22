@@ -513,6 +513,8 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `presenter_save.go` | Пайплайн сохранения (после [SPEC 045](../SPECS/045-F-C-STATE_CONFIG_DECOUPLING/SPEC.md) — только состояние): валидация → GUI→модель → `state.Save` → публикация `StateChanged` → авто-пересборка → диалог успеха. |
 | `presenter_methods.go` | `SetSaveState`, `RefreshOutboundOptions` (с дебаунсом ~300 мс), `InitializeTemplateState`. |
 | `presenter_async.go` | `TriggerParseForPreview`, `UpdateTemplatePreviewAsync`. |
+| `presenter_thread.go` | Модель принадлежит UI-потоку: `InUI` выполняет в нём функцию и ждёт её; фоновая работа берёт через него снимок `WizardModel.Snapshot` и так же применяет результат. |
+| `presenter_sources_changed.go` | `SourcesChanged` — единственная цепочка обновлений после правки источников или Направлений. |
 | `presenter_rules.go` | Обновление вкладки правил (включая пересоздание после `LoadState` через DI). |
 | `presenter_ui_updater.go` | Реализация `UIUpdater` (мост со стороны business). |
 | `preset_ref_helpers.go` | `extractTemplateDNSTags` (различение DNS-тегов шаблона для `CreateStateFromModel`). |

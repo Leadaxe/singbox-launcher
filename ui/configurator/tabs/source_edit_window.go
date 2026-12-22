@@ -345,16 +345,7 @@ func afterSourceEditApplied(
 	guiState *wizardpresentation.GUIState,
 	m *wizardmodels.WizardModel,
 ) {
-	m.BumpRevision()
-	m.PreviewNeedsParse = true
-	wizardbusiness.InvalidateNodePool(m)
-	wizardbusiness.InvalidateSourceNodeCounts(m)
-	presenter.RefreshOutboundsConfiguratorList()
-	presenter.ScheduleRefreshOutboundOptionsDebounced()
-	presenter.MarkAsChanged()
-	if guiState.RefreshSourcesList != nil {
-		guiState.RefreshSourcesList()
-	}
+	presenter.SourcesChanged(wizardpresentation.SourcesChange{LaterOptions: true})
 }
 
 // sourceView — что за вид строки открыт в окне источника.
@@ -1656,12 +1647,7 @@ func showSourceEditWindowAt(
 				// Состав узлов сменился — без инвалидции кэш превью (и
 				// счётчики, и кандидаты позиций цепочек) оставались бы от
 				// старого тела до случайной другой мутации.
-				wizardbusiness.InvalidateNodePool(m)
-				wizardbusiness.InvalidateSourceNodeCounts(m)
-				presenter.MarkAsChanged()
-				// SPEC 118 W3: fetch-merge наполнил канонические nodes[] —
-				// мутация модели, ревизия обязана вырасти.
-				m.BumpRevision()
+				presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 				if refreshPreviewTab != nil {
 					refreshPreviewTab()
 				}
@@ -1675,8 +1661,10 @@ func showSourceEditWindowAt(
 		previewListHost.Objects = nil
 		previewListHost.Add(layout.NewSpacer())
 		previewListHost.Refresh()
+		// Источники снимаются здесь, в UI-потоке: эмиссия идёт в фоне.
+		sources := wizardmodels.SnapshotSources(presenter.Model().Sources)
+		i := at()
 		go func() {
-			model := presenter.Model()
 			// rows — состав контейнера строками: собравшиеся узлы и
 			// неразобранные записи в порядке nodes[] (SPEC 116 W11,
 			// preview_rows.go).
@@ -1700,8 +1688,8 @@ func showSourceEditWindowAt(
 			// Подписка без единого узла = «её ещё ни разу не обновляли»
 			// (или последний ответ был недостоверен): показываем affordance
 			// одноразового fetch'а, а не пустой список.
-			if i := row.in(model); i >= 0 {
-				src := model.Sources[i]
+			if i >= 0 {
+				src := sources[i]
 				switch src.Kind {
 				case wizardmodels.SourceKindFolder, wizardmodels.SourceKindSubscription:
 					if len(src.Nodes) == 0 {
@@ -1709,7 +1697,7 @@ func showSourceEditWindowAt(
 					} else {
 						emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
 						rows = buildPreviewRows(src.Nodes, emitted.Nodes)
-						annotatePreviewGroupRows(rows, src.Nodes, model.Sources, src.ID)
+						annotatePreviewGroupRows(rows, src.Nodes, sources, src.ID)
 					}
 				default:
 					emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
@@ -2905,17 +2893,7 @@ func repointRefsAfterRootNodeRename(
 	if len(affected) == 0 {
 		return nil
 	}
-	m.BumpRevision()
-	m.PreviewNeedsParse = true
-	wizardbusiness.InvalidateNodePool(m)
-	wizardbusiness.InvalidateSourceNodeCounts(m)
-	presenter.RefreshOutboundsConfiguratorList()
-	presenter.ScheduleRefreshOutboundOptionsDebounced()
-	presenter.RefreshDNSListAndSelects()
-	presenter.MarkAsChanged()
-	if guiState != nil && guiState.RefreshSourcesList != nil {
-		guiState.RefreshSourcesList()
-	}
+	presenter.SourcesChanged(wizardpresentation.SourcesChange{LaterOptions: true, DNS: true})
 	return affected
 }
 

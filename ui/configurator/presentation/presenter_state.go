@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"time"
 
-	"singbox-launcher/core"
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
@@ -32,7 +31,6 @@ import (
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
-	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -59,6 +57,7 @@ func (p *WizardPresenter) HasUnsavedChanges() bool {
 // формы разъехалась бы с первой же новой формой.
 func (p *WizardPresenter) MarkAsChanged() {
 	p.hasChanges = true
+	p.edits++
 	config.ResetBuildReport()
 	// Реестр сброшен — гейт закрылся, и кнопка обязана уйти ВМЕСТЕ с ним.
 	// Раньше уходил только реестр: кнопка, открытая прошлой сборкой, оставалась
@@ -88,116 +87,10 @@ func (p *WizardPresenter) MarkAsSaved() {
 func (p *WizardPresenter) CreateStateFromModel(comment, id string) *wizardmodels.WizardStateFile {
 	// Синхронизируем GUI с моделью перед созданием состояния
 	p.SyncGUIToModel()
-	state := &wizardmodels.WizardStateFile{
-		Version:   wizardmodels.WizardStateVersion,
-		ID:        id,
-		Comment:   comment,
-		CreatedAt: time.Now().UTC(),
-		UpdatedAt: time.Now().UTC(),
-	}
-	// SPEC 097: таргет — часть состояния, а не UI-момент. Без него визард
-	// после перезапуска собрал бы remote-состоянию local-конфиг.
-	tgt := p.model.Target.Normalized()
-	if tgt.IsRemote() {
-		state.Target = constants.ConfigTargetRemote
-		state.TargetPlatform = tgt.GOOS
-		state.TargetArch = tgt.GOARCH
-	}
-	state.Sources = append([]wizardmodels.Source(nil), p.model.Sources...)
-	if len(p.model.GlobalOutbounds) > 0 {
-		state.Directions = append([]configtypes.Direction(nil), p.model.GlobalOutbounds...)
-	} else {
-		state.Directions = []configtypes.Direction{}
-	}
-	state.WarpAccounts = p.model.WarpAccounts
-	state.LatePresetsSeeded = append([]string(nil), p.model.LatePresetsSeeded...)
-
-	// Извлекаем config_params из модели
-	state.ConfigParams = p.extractConfigParams()
-
-	state.RulesLibraryMerged = p.model.RulesLibraryMerged
-	state.SelectableRuleStates = nil
-
-	// Преобразуем CustomRules — сохраняем полную структуру
-	state.CustomRules = make([]wizardmodels.PersistedCustomRule, 0, len(p.model.CustomRules))
-	for _, ruleState := range p.model.CustomRules {
-		persisted := wizardmodels.ToPersistedCustomRule(ruleState)
-		state.CustomRules = append(state.CustomRules, persisted)
-	}
-
-	// SPEC 053: sync ВСЕХ правил с сохранением порядка RuleOrder.
-	// state.Rules эмитится в том же порядке как UI Rules tab показывает
-	// (включая drag-reordering). Build pipeline затем эмитит fragments
-	// в config.json::route.rules[] в этом же порядке.
+	// Порядок правил и скаляры доводятся в самой модели, а состояние — по её
+	// снимку: общих с моделью карт и узлов в нём нет, писать его можно из фона.
 	wizardmodels.ReconcileRuleOrder(p.model)
-	// `Rule.ID` — необязательные метаданные второй стороны: UI их не хранит и
-	// не редактирует, поэтому эмиссия из модели отдаёт записи без `id`, и без
-	// этого шага первое же сохранение стирало бы их с диска (SPEC 127 §0,
-	// «лаунчер не заполняет, провозит»). Сопоставление — по identity правила.
-	state.Rules = corestate.CarryRuleMetadata(
-		wizardmodels.EmitStateRulesInAxisOrder(
-			p.model.RuleOrder, p.model.PresetRefs, p.model.CustomRules,
-		),
-		state.Rules,
-	)
-
-	// SPEC 056-R-N: full DNS sync → flat servers[]/rules[] через kind discriminator.
-	// Template DNS tag-set извлекаем из template.dns_options для split'а
-	// model.DNSServers на kind=template vs kind=user.
-	//
-	// SPEC 062-F-N: rules portion теперь order-aware через model.DNSRuleOrder.
-	// Reconcile сначала добавит slots для свежесозданных preset-ref'ов / user
-	// rules (например preset включён через Rules tab → нужен slot для его
-	// dns_rule). Затем SyncDNSByOrderToState обойдёт DNSRuleOrder и эмитит
-	// rules в правильном порядке. Если DNSRuleOrder пуст (legacy state) —
-	// fallback на DNSRulesText (через buildDNSRulesFromText внутри).
-	templateDNSTags := wizardbusiness.ExtractTemplateDNSTags(p.model.TemplateData)
 	wizardmodels.ReconcileDNSRuleOrder(p.model)
-	prevDNSRules := state.DNS.Rules
-	state.DNS = wizardmodels.SyncDNSByOrderToState(
-		p.model.DNSRuleOrder,
-		p.model.PresetRefs,
-		p.model.DNSUserRules,
-		p.model.DNSServers,
-		p.model.DNSRulesText,
-		p.model.DNSTemplateOverrides,
-		templateDNSTags,
-	)
-	// SPEC 129: значения переменных шаблонных серверов — полем записи.
-	wizardmodels.ApplyDNSTemplateVarsToState(&state.DNS, p.model.DNSTemplateVars)
-	// `id`/`name` DNS-правила — те же провозимые метаданные: модель несёт их
-	// полями DNSUserRule, но запись могла приехать и мимо модели (импорт
-	// бэкапа, fallback на DNSRulesText) — тогда их восстанавливает перенос.
-	state.DNS.Rules = corestate.CarryDNSRuleMetadata(state.DNS.Rules, prevDNSRules)
-	// Lifecycle sync: ensure preset-entries в state.DNS соответствуют активным
-	// preset-ref'ам в state.Rules. Idempotent — добавит missing entries и удалит
-	// orphan'ы. Это **единственная** точка где kind=preset entries создаются/удаляются.
-	if p.model.TemplateData != nil {
-		presetMap := wizardtemplate.PresetLiteMap(p.model.TemplateData.Presets)
-		corestate.SyncDNSOptionsWithActivePresets(state.Rules, &state.DNS, presetMap)
-	}
-	// SPEC 056-R-N follow-up: apply UI toggle overrides для kind=preset entries.
-	// Sync создал entries с дефолтом Enabled=true; юзерский toggle живёт в
-	// PresetRefState (DNSServerEnabled/DNSRuleEnabled).
-	applyPresetEnabledOverrides(&state.DNS, p.model.PresetRefs)
-
-	// SPEC 057-R-N: lifecycle sync для outbounds. Preset add entries (с Ref)
-	// и mode=update patches (в Updates стеке) синхронизируются с active
-	// preset-ref'ами. Idempotent.
-	//
-	// SPEC 117: Sync ровно один — по canonical Connections.Outbounds.
-	// Обратный синк Save удалён (W4): Save сериализует Connections как есть,
-	// выравнивать проекцию больше не нужно.
-	if p.model.TemplateData != nil {
-		build.SyncOutboundsWithTemplate(state.Rules, &state.Directions, p.model.TemplateData.Presets, build.TemplateOutboundTags(p.model.TemplateData), p.model.Target)
-	}
-
-	// dns_options в state — только servers и rules; скаляры DNS — в state.vars (dns_*).
-	state.DNSOptions = &wizardmodels.PersistedDNSState{
-		Servers: append([]json.RawMessage(nil), p.model.DNSServers...),
-		Rules:   wizardbusiness.PersistedDNSRulesForState(p.model.DNSRulesText),
-	}
-
 	if p.model.TemplateData != nil {
 		// Sync model.SelectedFinalOutbound → SettingsVars["route_final"] before
 		// emitting state.Vars. This is the canonical channel for `route.final`
@@ -217,11 +110,122 @@ func (p *WizardPresenter) CreateStateFromModel(comment, id string) *wizardmodels
 		// silently dropped, while server enable/disable persisted (that goes straight to
 		// state.DNS.servers, not via a var).
 		wizardbusiness.SyncDNSModelToSettingsVars(p.model)
-		for _, vd := range p.model.TemplateData.Vars {
+	}
+	m := p.model.Snapshot()
+	state := &wizardmodels.WizardStateFile{
+		Version:   wizardmodels.WizardStateVersion,
+		ID:        id,
+		Comment:   comment,
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+	// SPEC 097: таргет — часть состояния, а не UI-момент. Без него визард
+	// после перезапуска собрал бы remote-состоянию local-конфиг.
+	tgt := m.Target.Normalized()
+	if tgt.IsRemote() {
+		state.Target = constants.ConfigTargetRemote
+		state.TargetPlatform = tgt.GOOS
+		state.TargetArch = tgt.GOARCH
+	}
+	state.Sources = append([]wizardmodels.Source(nil), m.Sources...)
+	if len(m.GlobalOutbounds) > 0 {
+		state.Directions = append([]configtypes.Direction(nil), m.GlobalOutbounds...)
+	} else {
+		state.Directions = []configtypes.Direction{}
+	}
+	state.WarpAccounts = m.WarpAccounts
+	state.LatePresetsSeeded = append([]string(nil), m.LatePresetsSeeded...)
+
+	// Извлекаем config_params из модели
+	state.ConfigParams = p.extractConfigParams()
+
+	state.RulesLibraryMerged = m.RulesLibraryMerged
+	state.SelectableRuleStates = nil
+
+	// Преобразуем CustomRules — сохраняем полную структуру
+	state.CustomRules = make([]wizardmodels.PersistedCustomRule, 0, len(m.CustomRules))
+	for _, ruleState := range m.CustomRules {
+		persisted := wizardmodels.ToPersistedCustomRule(ruleState)
+		state.CustomRules = append(state.CustomRules, persisted)
+	}
+
+	// SPEC 053: sync ВСЕХ правил с сохранением порядка RuleOrder.
+	// state.Rules эмитится в том же порядке как UI Rules tab показывает
+	// (включая drag-reordering). Build pipeline затем эмитит fragments
+	// в config.json::route.rules[] в этом же порядке.
+	// `Rule.ID` — необязательные метаданные второй стороны: UI их не хранит и
+	// не редактирует, поэтому эмиссия из модели отдаёт записи без `id`, и без
+	// этого шага первое же сохранение стирало бы их с диска (SPEC 127 §0,
+	// «лаунчер не заполняет, провозит»). Сопоставление — по identity правила.
+	state.Rules = corestate.CarryRuleMetadata(
+		wizardmodels.EmitStateRulesInAxisOrder(
+			m.RuleOrder, m.PresetRefs, m.CustomRules,
+		),
+		state.Rules,
+	)
+
+	// SPEC 056-R-N: full DNS sync → flat servers[]/rules[] через kind discriminator.
+	// Template DNS tag-set извлекаем из template.dns_options для split'а
+	// model.DNSServers на kind=template vs kind=user.
+	//
+	// SPEC 062-F-N: rules portion теперь order-aware через model.DNSRuleOrder.
+	// Reconcile сначала добавит slots для свежесозданных preset-ref'ов / user
+	// rules (например preset включён через Rules tab → нужен slot для его
+	// dns_rule). Затем SyncDNSByOrderToState обойдёт DNSRuleOrder и эмитит
+	// rules в правильном порядке. Если DNSRuleOrder пуст (legacy state) —
+	// fallback на DNSRulesText (через buildDNSRulesFromText внутри).
+	templateDNSTags := wizardbusiness.ExtractTemplateDNSTags(m.TemplateData)
+	prevDNSRules := state.DNS.Rules
+	state.DNS = wizardmodels.SyncDNSByOrderToState(
+		m.DNSRuleOrder,
+		m.PresetRefs,
+		m.DNSUserRules,
+		m.DNSServers,
+		m.DNSRulesText,
+		m.DNSTemplateOverrides,
+		templateDNSTags,
+	)
+	// SPEC 129: значения переменных шаблонных серверов — полем записи.
+	wizardmodels.ApplyDNSTemplateVarsToState(&state.DNS, m.DNSTemplateVars)
+	// `id`/`name` DNS-правила — те же провозимые метаданные: модель несёт их
+	// полями DNSUserRule, но запись могла приехать и мимо модели (импорт
+	// бэкапа, fallback на DNSRulesText) — тогда их восстанавливает перенос.
+	state.DNS.Rules = corestate.CarryDNSRuleMetadata(state.DNS.Rules, prevDNSRules)
+	// Lifecycle sync: ensure preset-entries в state.DNS соответствуют активным
+	// preset-ref'ам в state.Rules. Idempotent — добавит missing entries и удалит
+	// orphan'ы. Это **единственная** точка где kind=preset entries создаются/удаляются.
+	if m.TemplateData != nil {
+		presetMap := wizardtemplate.PresetLiteMap(m.TemplateData.Presets)
+		corestate.SyncDNSOptionsWithActivePresets(state.Rules, &state.DNS, presetMap)
+	}
+	// SPEC 056-R-N follow-up: apply UI toggle overrides для kind=preset entries.
+	// Sync создал entries с дефолтом Enabled=true; юзерский toggle живёт в
+	// PresetRefState (DNSServerEnabled/DNSRuleEnabled).
+	applyPresetEnabledOverrides(&state.DNS, m.PresetRefs)
+
+	// SPEC 057-R-N: lifecycle sync для outbounds. Preset add entries (с Ref)
+	// и mode=update patches (в Updates стеке) синхронизируются с active
+	// preset-ref'ами. Idempotent.
+	//
+	// SPEC 117: Sync ровно один — по canonical Connections.Outbounds.
+	// Обратный синк Save удалён (W4): Save сериализует Connections как есть,
+	// выравнивать проекцию больше не нужно.
+	if m.TemplateData != nil {
+		build.SyncOutboundsWithTemplate(state.Rules, &state.Directions, m.TemplateData.Presets, build.TemplateOutboundTags(m.TemplateData), m.Target)
+	}
+
+	// dns_options в state — только servers и rules; скаляры DNS — в state.vars (dns_*).
+	state.DNSOptions = &wizardmodels.PersistedDNSState{
+		Servers: append([]json.RawMessage(nil), m.DNSServers...),
+		Rules:   wizardbusiness.PersistedDNSRulesForState(m.DNSRulesText),
+	}
+
+	if m.TemplateData != nil {
+		for _, vd := range m.TemplateData.Vars {
 			if vd.Separator {
 				continue
 			}
-			if val, ok := p.model.SettingsVars[vd.Name]; ok {
+			if val, ok := m.SettingsVars[vd.Name]; ok {
 				state.Vars = append(state.Vars, wizardmodels.PersistedSettingVar{Name: vd.Name, Value: val})
 			}
 		}
@@ -287,29 +291,13 @@ func (p *WizardPresenter) dnsHoldersState() (*corestate.State, *corestate.Record
 	return st, wizardtemplate.RecordVarDeclsFor(m.TemplateData, m.SettingsVars, m.Target)
 }
 
-// SaveCurrentState сохраняет текущее состояние в state.json.
+// SaveCurrentState сохраняет текущее состояние в state.json. Только UI-поток.
 func (p *WizardPresenter) SaveCurrentState() error {
-	debuglog.InfoLog("SaveCurrentState: called")
-	// CreateStateFromModel вызывает SyncGUIToModel — не дублировать.
-	state := p.CreateStateFromModel("", "")
-	stateStore := p.GetStateStore()
-
-	ac := core.GetController()
-	// Путь — только для лога, но ЧЕСТНЫЙ: по цели и машине. Раньше здесь
-	// печатался локальный bin/wizard_states/state.json, тогда как файл
-	// уходил в папку удалённой машины, — лог врал при разборе инцидентов.
-	statePath := platform.GetWizardStatePathFor(ac.FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID())
-
-	debuglog.InfoLog("SaveCurrentState: saving to state.json at %s", statePath)
-	rev := p.model.Revision
-	if err := stateStore.SaveCurrentStateOver(state, p.savedSources); err != nil {
-		debuglog.ErrorLog("SaveCurrentState: failed to save: %v", err)
-		return fmt.Errorf("failed to save current state: %w", err)
+	save := p.prepareSave()
+	if err := save.write(); err != nil {
+		return err
 	}
-	p.adoptSavedSources(state.Sources, rev)
-
-	p.MarkAsSaved()
-	debuglog.InfoLog("SaveCurrentState: state.json saved successfully to %s", statePath)
+	p.finishSave(save)
 	return nil
 }
 

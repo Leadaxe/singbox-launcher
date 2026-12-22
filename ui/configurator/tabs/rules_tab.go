@@ -200,6 +200,7 @@ func runSRSDownloadAsync(
 	}
 	btn.Disable()
 	btn.SetText(srsBtnLoading())
+	dataDir, srsDir := model.DataDir, model.SrsDir()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), srsGroupDeadline(len(srsEntries)))
 		defer cancel()
@@ -207,7 +208,7 @@ func runSRSDownloadAsync(
 		// её srs/, у local — bin/rule-sets/. Общий каталог означал бы, что
 		// окно ресурсов машины своих файлов не видит, а GC одной машины
 		// трогает файлы другой.
-		err := services.DownloadSRSGroupTo(ctx, model.DataDir, model.SrsDir(), srsEntries)
+		err := services.DownloadSRSGroupTo(ctx, dataDir, srsDir, srsEntries)
 		presenter.UpdateUI(func() {
 			btn.Enable()
 			if err != nil {

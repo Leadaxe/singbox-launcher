@@ -36,19 +36,34 @@ import (
 	wizardutils "singbox-launcher/ui/configurator/utils"
 )
 
-// ParseAndPreview parses ParserConfig and generates outbounds preview.
-// It reads model from ctx and updates UI through ctx (UIUpdater).
+// ParseAndPreview — ParseAndPreviewOn, когда моделью владеет вызывающий поток.
 func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
-	model := ctx.Model()
+	return ParseAndPreviewOn(ctx, configService, func(fn func()) { fn() })
+}
+
+// ParseAndPreviewOn собирает узлы модели и пишет в неё результат.
+//
+// onModel выполняет функцию в потоке, который владеет моделью, и ждёт её: в
+// нём снимается вход и применяется результат. Сама генерация идёт по снимку в
+// потоке вызывающего.
+func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(func())) error {
+	live := ctx.Model()
 	updater := ctx
 	// Снапшот ревизии модели на старте: результат генерации применим, только
 	// если модель не мутировала, пока шла работа (features/state.md
 	// «Ревизия модели»).
+	var model *wizardmodels.WizardModel
+	onModel(func() {
+		if live.TemplateData != nil {
+			wizardmodels.ReconcileRuleOrder(live)
+		}
+		model = live.Snapshot()
+	})
 	revAtStart := model.Revision
 	timing := debuglog.StartTiming("parseAndPreview")
 	defer func() {
 		timing.End()
-		model.AutoParseInProgress = false
+		onModel(func() { live.AutoParseInProgress = false })
 	}()
 
 	// Save остаётся доступной; при сохранении presenter_save.ensureOutboundsParsed ждёт AutoParseInProgress и при необходимости вызывает ParseAndPreview.
@@ -108,9 +123,11 @@ func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
 		// разбирает источник сам), а строку красит отчёт сборки, до которого
 		// управление не доходило.
 		if result != nil {
-			gen := config.StartBuildReport()
-			model.BuildReportGen = gen
-			corepkg.FeedBuildReportFromParser(gen, result)
+			onModel(func() {
+				gen := config.StartBuildReport()
+				live.BuildReportGen = gen
+				corepkg.FeedBuildReportFromParser(gen, result)
+			})
 		}
 		updater.UpdateSaveButtonText("Save")
 		return fmt.Errorf("failed to generate outbounds: %w", err)
@@ -120,23 +137,51 @@ func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
 	// canonical-мутация поднимает ревизию). Запись outbounds от старого
 	// снимка при новой модели даёт несогласованный config при Save
 	// (ensureOutboundsParsed увидит непустые outbounds и не перепарсит).
-	if model.Revision != revAtStart {
-		debuglog.InfoLog("parseAndPreview: model revision changed during generation, discarding outbound results")
-		model.GeneratedOutbounds = nil
-		model.GeneratedEndpoints = nil
-		model.NodeLinks = nil
-		model.GeneratedRecordFlags = nil
-		model.GeneratedNodeOrigins = nil
-		model.PreviewNeedsParse = true
-		// Попытки не было: результат выброшен, и оставленный номер разрешил бы
-		// сборке «Итога» дописать санитайзерные записи в чужую попытку.
-		model.BuildReportGen = 0
-		updater.UpdateSaveButtonText("Save")
+	// Сверка и запись — одним заходом: между ними правке не вклиниться.
+	nodeLinks := nodeLinksFromEmit(result.NodeLinks)
+	nodeOrigins := corepkg.NodeOriginsForBuild(result, model.Sources)
+	applied := false
+	onModel(func() {
+		applied = live.Revision == revAtStart
+		if applied {
+			applyParseResult(live, model.Sources, result, nodeLinks, nodeOrigins)
+		} else {
+			discardParseResult(live)
+		}
+	})
+	updater.UpdateSaveButtonText("Save")
+	if !applied {
+		debuglog.InfoLog("parseAndPreview: model revision changed during generation, outbound results discarded")
 		return nil
 	}
 
 	subscription.LogDuplicateTagStatistics(tagCounts, "ConfigWizard")
+	timing.LogTiming("total outbound generation", time.Since(generateStartTime))
+	return nil
+}
 
+// discardParseResult — модель ушла вперёд, результат разбора к ней не относится.
+func discardParseResult(model *wizardmodels.WizardModel) {
+	model.GeneratedOutbounds = nil
+	model.GeneratedEndpoints = nil
+	model.NodeLinks = nil
+	model.GeneratedRecordFlags = nil
+	model.GeneratedNodeOrigins = nil
+	model.PreviewNeedsParse = true
+	// Попытки не было: результат выброшен, и оставленный номер разрешил бы
+	// сборке «Итога» дописать санитайзерные записи в чужую попытку.
+	model.BuildReportGen = 0
+}
+
+// applyParseResult пишет результат разбора в модель и открывает попытку
+// отчёта. sources — источники, по которым шёл разбор.
+func applyParseResult(
+	model *wizardmodels.WizardModel,
+	sources []corestate.Source,
+	result *config.OutboundGenerationResult,
+	nodeLinks map[string]corestate.NodeLink,
+	nodeOrigins map[string]build.NodeOrigin,
+) {
 	// SPEC 113-B (M3) / SPEC 115: отчёт сборки переписывается КАЖДОЙ сборкой,
 	// и preview-сборка Мастера — сборка. Пока этот путь результат выбрасывал,
 	// ⚠ в списке источников показывал итог чужой, предыдущей сборки: починил
@@ -158,7 +203,7 @@ func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
 	// SPEC 118 W4: деградации последнего fetch — из состояния (тела сборка не
 	// читает). Тот же вызов, что у боевой сборки: разъехавшись, «Итог» и
 	// config.json дали бы разные ответы про одну конфигурацию.
-	corepkg.FeedBuildReportFromFetchStatus(gen, model.Sources)
+	corepkg.FeedBuildReportFromFetchStatus(gen, sources)
 
 	model.OutboundStats.NodesCount = result.NodesCount
 	model.OutboundStats.EndpointsCount = result.EndpointsCount
@@ -166,19 +211,10 @@ func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
 	model.OutboundStats.GlobalSelectorsCount = result.GlobalSelectorsCount
 	model.GeneratedOutbounds = result.OutboundsJSON
 	model.GeneratedEndpoints = result.EndpointsJSON
-	model.NodeLinks = nodeLinksFromEmit(result.NodeLinks)
+	model.NodeLinks = nodeLinks
 	model.GeneratedRecordFlags = result.RecordFlags
-	model.GeneratedNodeOrigins = corepkg.NodeOriginsForBuild(result, model.Sources)
-
-	timing.LogTiming("total outbound generation", time.Since(generateStartTime))
-
-	updater.UpdateSaveButtonText("Save")
+	model.GeneratedNodeOrigins = nodeOrigins
 	model.PreviewNeedsParse = false
-	// RefreshOutboundOptions will be called by presenter
-	if model.TemplateData != nil && (len(model.GeneratedOutbounds) > 0 || len(model.GeneratedEndpoints) > 0) {
-		// go UpdateTemplatePreviewAsync(model, updater) // This will be called by presenter
-	}
-	return nil
 }
 
 // classifyInputLines классифицирует входные строки на подписки и прямые ссылки.
@@ -405,6 +441,13 @@ func generatorParserConfig(model *wizardmodels.WizardModel) (config.ParserConfig
 	parserConfigForGen.TailscaleRemoteStateDirRoot = TailscaleRemoteRootOf(model)
 	// SPEC 186: гейт узлов и `@vars` — по машине цели, а не по этому компьютеру.
 	parserConfigForGen.BuildTarget = BuildTargetOf(model)
+	// Свой компьютер: `@vars` — из окна, а не из сохранённого состояния.
+	if parserConfigForGen.BuildTarget == nil {
+		parserConfigForGen.SettingsVars = make(map[string]string, len(model.SettingsVars))
+		for name, value := range model.SettingsVars {
+			parserConfigForGen.SettingsVars[name] = value
+		}
+	}
 	if model.TemplateData != nil {
 		wizardmodels.ReconcileRuleOrder(model)
 		rulesV6 := wizardmodels.EmitStateRulesInAxisOrder(

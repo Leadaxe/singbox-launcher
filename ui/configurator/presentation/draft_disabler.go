@@ -12,31 +12,37 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
+// Цикл идёт в фоне, черновик принадлежит UI-потоку: onModel — вход в него.
 type draftDisabler struct {
-	model *wizardmodels.WizardModel
+	model   *wizardmodels.WizardModel
+	onModel func(func())
 }
 
-func newDraftDisabler(m *wizardmodels.WizardModel) *draftDisabler {
-	return &draftDisabler{model: m}
+func newDraftDisabler(m *wizardmodels.WizardModel, onModel func(func())) *draftDisabler {
+	return &draftDisabler{model: m, onModel: onModel}
 }
 
-func (d *draftDisabler) Disable(link state.NodeLink, reason string) bool {
+func (d *draftDisabler) Disable(link state.NodeLink, reason string) (done bool) {
 	if d == nil || d.model == nil {
 		return false
 	}
-	_, node := state.FindNodeByLink(d.model.Sources, link)
-	if node == nil {
-		return false
-	}
-	return node.SetCoreRejected(reason)
+	d.onModel(func() {
+		if _, node := state.FindNodeByLink(d.model.Sources, link); node != nil {
+			done = node.SetCoreRejected(reason)
+		}
+	})
+	return done
 }
 
 func (d *draftDisabler) Commit() error { return nil }
 
-func (d *draftDisabler) Label(link state.NodeLink) string {
+func (d *draftDisabler) Label(link state.NodeLink) (label string) {
 	if d == nil || d.model == nil {
 		return ""
 	}
-	src, _ := state.FindNodeByLink(d.model.Sources, link)
-	return state.SourceLabel(src)
+	d.onModel(func() {
+		src, _ := state.FindNodeByLink(d.model.Sources, link)
+		label = state.SourceLabel(src)
+	})
+	return label
 }

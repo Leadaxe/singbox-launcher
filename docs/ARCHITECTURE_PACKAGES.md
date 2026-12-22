@@ -511,6 +511,8 @@ semantics: `contract/docs/BACKUP.md`.
 | `presenter_save.go` | Save pipeline (state-only post-SPEC-045): validate → GUI→model → `state.Save` → publishes `StateChanged` → auto-rebuild → success dialog. |
 | `presenter_methods.go` | `SetSaveState`, `RefreshOutboundOptions` (+ debounced ~300 ms), `InitializeTemplateState`. |
 | `presenter_async.go` | `TriggerParseForPreview`, `UpdateTemplatePreviewAsync`. |
+| `presenter_thread.go` | The model belongs to the UI thread: `InUI` runs a function there and waits; background work takes a `WizardModel.Snapshot` through it and applies the result the same way. |
+| `presenter_sources_changed.go` | `SourcesChanged` — the one refresh chain after any edit of sources or Directions. |
 | `presenter_rules.go` | Rules-tab refresh (incl. recreate-after-LoadState via DI). |
 | `presenter_ui_updater.go` | `UIUpdater` implementation (the bridge from business). |
 | `preset_ref_helpers.go` | `extractTemplateDNSTags` (template DNS tag discrimination for `CreateStateFromModel`). |

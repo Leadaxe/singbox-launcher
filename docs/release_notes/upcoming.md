@@ -67,6 +67,8 @@
 - Configurator: when a rule's target is a subscription node or no longer exists, the rule goes directly, and the **Final** tab now says so and names the old target; it used to change without a word. The same goes for **Default direction**.
 - Remote: after Save in a machine's Configurator, the window with the config path also lists what was left out of the config, such as dropped rules and removed detours.
 - A core that got fixed while the app is open — made executable, released from quarantine, let go by an antivirus — is noticed within a minute, without restarting the app.
+- Configurator: the **Final** tab builds with the URL test settings you have just changed on **Settings**; it used to take the saved ones until Save.
+- Configurator: a new chain, group or server appears among the rule targets at once, and an edit made while Save is still writing the file is no longer taken for a saved one.
 
 ### Technical / Internal
 -
@@ -136,6 +138,8 @@
 - Конфигуратор: если цель правила — узел подписки или её больше нет, правило идёт напрямую, и вкладка **Final** теперь говорит об этом и называет прежнюю цель; раньше замена происходила молча. То же с **направлением по умолчанию**.
 - Remote: после Save в Конфигураторе машины окно с путём к конфигу перечисляет и то, что в конфиг не вошло: снятые правила, убранные detour.
 - Если ядро починили при открытой программе — дали право запуска, сняли карантин, антивирус закончил проверку, — программа замечает это в течение минуты, без перезапуска.
+- Конфигуратор: вкладка **Final** собирает конфиг с настройками проверки задержки, которые вы только что поменяли на вкладке **Settings**; раньше до Save брались сохранённые.
+- Конфигуратор: новая цепочка, группа или сервер сразу появляется среди целей правил, а правка, сделанная, пока Save записывает файл, больше не считается сохранённой.
 
 ### Техническое / Внутреннее
 -

@@ -35,7 +35,6 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
-	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -521,7 +520,7 @@ func (r *finalBuildRunner) build() (string, config.BuildGeneration, error) {
 	if !r.presenter.PrepareFinalBuild() {
 		return "", 0, errors.New(locale.T(finalNoNodesText))
 	}
-	text, gen, err := wizardbusiness.BuildFinalReportConfig(r.presenter.Model())
+	text, gen, err := r.presenter.BuildFinalReport()
 	if err != nil {
 		return "", gen, err
 	}
@@ -538,8 +537,8 @@ func (r *finalBuildRunner) build() (string, config.BuildGeneration, error) {
 	if checked != "" {
 		text = checked
 	}
-	if m := r.presenter.Model(); m != nil && m.BuildReportGen != 0 {
-		gen = m.BuildReportGen
+	if last := r.presenter.BuildReportGen(); last != 0 {
+		gen = last
 	}
 	return text, gen, nil
 }

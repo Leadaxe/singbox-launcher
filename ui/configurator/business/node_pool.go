@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
@@ -24,10 +23,32 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// nodePoolMu сериализует сборки пула: проекция источников делит с моделью
-// слайсы, и два захода (фоновый и из UI-потока) не должны резолвить хопы
-// цепочек одновременно.
-var nodePoolMu sync.Mutex
+// NodePoolInput — снятое с модели для сборки пула. С моделью ничего не делит:
+// считать по нему можно в любой горутине.
+type NodePoolInput struct {
+	generation  int
+	pc          *config.ParserConfig
+	directions  map[string]bool
+	rootTargets []string
+}
+
+// SnapshotNodePool снимает вход сборки пула. Только UI-поток.
+func SnapshotNodePool(model *wizardmodels.WizardModel) (*NodePoolInput, error) {
+	if model == nil {
+		return nil, fmt.Errorf("wizard model is nil")
+	}
+	// SPEC 117: одноразовая проекция canonical → сборочная форма, по снимку
+	// модели: резолв позиций цепочек её правит.
+	pc := model.Snapshot().AsParserConfig()
+	// SPEC 186: состав пула (цепочки) — по той же машине-цели, что у сборки.
+	pc.BuildTarget = BuildTargetOf(model)
+	return &NodePoolInput{
+		generation:  model.NodePoolGeneration,
+		pc:          pc,
+		directions:  nodePoolDirectionTags(model),
+		rootTargets: nodePoolRootTargets(model),
+	}, nil
+}
 
 // NodePoolBuild — собранный, но ещё не записанный в модель пул.
 type NodePoolBuild struct {
@@ -41,14 +62,15 @@ type NodePoolBuild struct {
 }
 
 // RebuildNodePool собирает пул и сразу пишет его в модель. Только UI-поток;
-// из фона — BuildNodePool и Apply.
+// в фоне — SnapshotNodePool, Build и Apply.
 //
 // Возвращает число источников без узлов и ошибку только на фатальных сбоях.
 func RebuildNodePool(model *wizardmodels.WizardModel) (int, error) {
-	built, err := BuildNodePool(model)
+	in, err := SnapshotNodePool(model)
 	if err != nil {
 		return 0, err
 	}
+	built := in.Build()
 	built.Apply(model)
 	return built.ErrorCount, nil
 }
@@ -69,28 +91,17 @@ func (b *NodePoolBuild) Apply(model *wizardmodels.WizardModel) bool {
 	return true
 }
 
-// BuildNodePool собирает пул узлов, не меняя модель.
-func BuildNodePool(model *wizardmodels.WizardModel) (*NodePoolBuild, error) {
-	nodePoolMu.Lock()
-	defer nodePoolMu.Unlock()
+// Build собирает пул по снимку. Один снимок — одна сборка.
+func (in *NodePoolInput) Build() *NodePoolBuild {
 	timing := debuglog.StartTiming("wizardNodePool")
 	defer timing.EndWithDefer()
 
-	if model == nil {
-		return nil, fmt.Errorf("wizard model is nil")
-	}
-	built := &NodePoolBuild{generation: model.NodePoolGeneration}
-
-	// SPEC 117: одноразовая проекция canonical → сборочная форма. Строится
-	// локально на входе и выбрасывается — модель проекцию не хранит.
-	pc := model.AsParserConfig()
-	// SPEC 186: состав пула (цепочки) — по той же машине-цели, что у сборки.
-	pc.BuildTarget = BuildTargetOf(model)
-
+	built := &NodePoolBuild{generation: in.generation}
+	pc := in.pc
 	proxies := pc.ParserConfig.Proxies
 	totalSources := len(proxies)
 	if totalSources == 0 {
-		return built, nil
+		return built
 	}
 
 	nodesBySource, allNodes, errorCount := emitPoolNodes(proxies)
@@ -103,10 +114,10 @@ func BuildNodePool(model *wizardmodels.WizardModel) (*NodePoolBuild, error) {
 	//
 	// Позиции цепочек резолвятся тем же единым резолвом NodeLink, что и на
 	// сборке: без него хоп на узел папки не превратился бы в финальный тег.
-	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, nodePoolRootTargets(model))
+	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, in.rootTargets)
 	config.ResolveCanonicalChainHops(pc, linkTargets)
 	chainPool, broken, _ := config.ResolveChainSources(
-		pc, allNodes, nodesBySource, nodePoolDirectionTags(model))
+		pc, allNodes, nodesBySource, in.directions)
 	for _, b := range broken {
 		debuglog.DebugLog("wizardNodePool: chain %q did not become a node: %s", b.Tag, b.Reason)
 	}
@@ -116,7 +127,7 @@ func BuildNodePool(model *wizardmodels.WizardModel) (*NodePoolBuild, error) {
 	if len(nodesBySource) > 0 {
 		built.bySource = nodesBySource
 	}
-	return built, nil
+	return built
 }
 
 // emitPoolNodes — проход 1 пула: узлы источников с финальными тегами, той же

@@ -24,7 +24,7 @@
 // узел приезжает в ПАПКУ, а окно правит value-snapshot одного источника.
 // Буферизация оставила бы Cancel возможность откатить добавление уже после
 // того, как пользователь увидел узел в списке. Поэтому — прямая мутация
-// модели + applySourceMutation + reloadScratch, как у Move/Copy.
+// модели + SourcesChanged + reloadScratch, как у Move/Copy.
 package tabs
 
 import (
@@ -46,6 +46,7 @@ import (
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
+	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -201,7 +202,7 @@ func (f *folderAddNodes) fyneFileOpen() {
 
 // applyFiles читает файлы и добавляет их узлы одной операцией.
 //
-// Один applySourceMutation на весь мультивыбор, а не по разу на файл:
+// Один SourcesChanged на весь мультивыбор, а не по разу на файл:
 // ревизия модели монотонна и пересобирает производные, и десять её подъёмов
 // подряд означали бы десять пересборок пула кандидатов на одно
 // пользовательское действие.
@@ -315,7 +316,7 @@ func (f *folderAddNodes) addServer() {
 // строку молча.
 func (f *folderAddNodes) finish(res wizardbusiness.FolderFillResult, failed []string) {
 	if res.Added > 0 {
-		applySourceMutation(f.ops.presenter, f.ops.guiState)
+		f.ops.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		f.ops.afterModelMutation()
 	}
 	if res.SkippedSubscriptions > 0 {

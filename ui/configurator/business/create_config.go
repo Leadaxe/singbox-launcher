@@ -93,6 +93,20 @@ func buildConfigFromModel(model *wizardmodels.WizardModel, forPreview bool) (str
 	return string(res.ConfigJSON), err
 }
 
+// SnapshotForBuild — снимок модели для сборки конфига в фоне. Только UI-поток.
+//
+// Скаляры DNS, секреты и порядок правил доводятся в самой модели, до копии:
+// секрет, придуманный лишь в снимке, следующая сборка придумала бы заново.
+func SnapshotForBuild(model *wizardmodels.WizardModel) *wizardmodels.WizardModel {
+	if model != nil && model.TemplateData != nil {
+		SyncDNSModelToSettingsVars(model)
+		MaterializeSecretsIfNeeded(model)
+		wizardmodels.ReconcileRuleOrder(model)
+		wizardmodels.ReconcileDNSRuleOrder(model)
+	}
+	return model.Snapshot()
+}
+
 // buildConfigWithExclusions — то же тело, но отдаёт весь build.Result: потери
 // последнего рубежа (SPEC 115) и предупреждения шаблона (SPEC 143). Отдельная
 // функция, а не лишний возврат у всех вызывающих: они нужны ровно одному
@@ -231,7 +245,7 @@ func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool)
 // подписок — параллельный писатель того же реестра).
 //
 // Функция ходит по всему конвейеру и на большой подписке занимает секунды —
-// звать её с UI-потока нельзя.
+// звать её с UI-потока нельзя, а из фона — только со снимком (SnapshotForBuild).
 func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.BuildGeneration, error) {
 	if model == nil {
 		return "", 0, fmt.Errorf("no wizard model")
@@ -302,6 +316,8 @@ func containsRule(rules []*wizardmodels.RuleState, rule *wizardmodels.RuleState)
 //
 // Потери сборки идут в попытку отчёта, которую открыл разбор узлов, как у
 // «Итога». Попытку обогнали — конфиг от этого не хуже: показать нечего, и только.
+//
+// Из фона — только со снимком (SnapshotForBuild).
 func BuildRemoteConfig(model *wizardmodels.WizardModel) (string, error) {
 	res, err := buildConfigWithExclusions(model, false)
 	if err != nil {

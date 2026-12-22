@@ -19,7 +19,7 @@
 // исходного контейнера ещё не ушёл; Cancel окна оставил бы два экземпляра
 // узла с одним сырым тегом. Поэтому Move/Copy/Rename/Delete — немедленные
 // мутации модели по образцу fetch'а (`ApplyFetchSnapshot`), с полным набором
-// побочек `applySourceMutation`, а окно после них ОБЯЗАНО перечитать scratch
+// побочек `SourcesChanged`, а окно после них ОБЯЗАНО перечитать scratch
 // из живой записи (reloadScratch), иначе следующий Save затрёт операцию
 // снимком, снятым до неё.
 //
@@ -179,7 +179,7 @@ func (o *previewNodeOps) applyReorder(identities []string, from, to int) {
 
 	src.Nodes = moveNodeWithinSlice(src.Nodes, fromIdx, toIdx)
 
-	applySourceMutation(o.presenter, o.guiState)
+	o.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	o.afterModelMutation()
 }
 
@@ -344,7 +344,7 @@ func (o *previewNodeOps) showMoveOrCopyDialog(rawTag string, move bool) {
 // выбранный элемент, а корень адресуется именно пустым FolderID.
 //
 // Порядок обязателен: сначала мутация модели (W2), потом побочки
-// (applySourceMutation), потом перечитывание scratch'а окна, и только затем
+// (SourcesChanged), потом перечитывание scratch'а окна, и только затем
 // диалоги — они модальные, и показать их до перечитывания значило бы дать
 // пользователю нажать Save по устаревшему снимку.
 func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
@@ -380,10 +380,7 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 		return
 	}
 
-	applySourceMutation(o.presenter, o.guiState)
-	if len(affected) > 0 {
-		o.presenter.RefreshDNSListAndSelects()
-	}
+	o.presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: len(affected) > 0})
 	o.afterModelMutation()
 
 	// Предупреждение о протухшем выборе — ТОЛЬКО у переноса: там финальный тег
@@ -509,7 +506,7 @@ func (o *previewNodeOps) applyDelete(rawTag string) {
 	// ссылку, а не уводит её на чужой узел.
 	affected := wizardbusiness.ClearContainerNodeLinks(m, folderID, rawTag)
 
-	applySourceMutation(o.presenter, o.guiState)
+	o.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	o.afterModelMutation()
 
 	if len(affected) > 0 {
@@ -585,7 +582,7 @@ func (o *previewNodeOps) duplicate(rawTag string) {
 	// Вместо всплывающего окна — подсветка строки копии и уведомление
 	// системы (решение владельца 21.12.2026). Подсветку зовёт не эта
 	// функция: пересборка списка сама замечает новую строку (new_rows.go).
-	applySourceMutation(o.presenter, o.guiState)
+	o.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	o.afterModelMutation()
 	title := locale.T("Copy added below, turned off")
 	body := locale.Tf("%s — turn it on when it's ready.", name)

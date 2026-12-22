@@ -104,6 +104,10 @@ type ParserConfig struct {
 	// TailscaleRemoteStateDirRoot: не сериализуется, ставится разбором окна
 	// машины.
 	BuildTarget *BuildTarget `json:"-"`
+	// SettingsVars — переменные Settings для `@name` в опциях Направлений, когда
+	// собирает окно Конфигуратора: в нём правка ещё не сохранена. nil — берутся
+	// из state.json. У машины-цели свои — BuildTarget.SettingsVars.
+	SettingsVars map[string]string `json:"-"`
 }
 
 // BuildTarget — входы сборки узлов, которые принадлежат машине-цели, а не
