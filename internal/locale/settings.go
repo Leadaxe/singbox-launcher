@@ -461,7 +461,7 @@ func cleanSettingsTemp(binDir string) {
 }
 
 // readSettingsFile returns defaults without an error when the file is absent
-// (first run) or empty (nothing to keep), and defaults with an error when it exists but can't be read or
+// (first run) or blank (nothing to keep), and defaults with an error when it exists but can't be read or
 // parsed. Callers hold settingsMu.
 func readSettingsFile(path string) (Settings, error) {
 	def := Settings{Lang: "en"}
@@ -474,7 +474,7 @@ func readSettingsFile(path string) (Settings, error) {
 	}
 	// Windows editors save UTF-8 with a byte order mark, JSON has none.
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	if len(data) == 0 {
+	if len(bytes.TrimSpace(data)) == 0 {
 		return def, nil
 	}
 	s := def

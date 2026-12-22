@@ -178,7 +178,7 @@ func TestUpdateSettings_NoLostEditsNoWipe(t *testing.T) {
 }
 
 // What is not damage stays in place: a file with a byte order mark is read, an
-// empty one means defaults, one that can't be read is neither moved nor
+// blank one means defaults, one that can't be read is neither moved nor
 // overwritten. Leftover temp files of a killed process are removed.
 func TestSettings_OnlyDamagedFileIsSetAside(t *testing.T) {
 	write := func(t *testing.T, content string) (binDir, path string) {
@@ -208,7 +208,7 @@ func TestSettings_OnlyDamagedFileIsSetAside(t *testing.T) {
 	}
 	noBad(t, path)
 
-	binDir, path = write(t, "")
+	binDir, path = write(t, "\r\n \n")
 	stale, fresh := path+".1.tmp", path+".2.tmp"
 	for _, p := range []string{stale, fresh} {
 		if err := os.WriteFile(p, nil, 0o600); err != nil {
@@ -224,7 +224,7 @@ func TestSettings_OnlyDamagedFileIsSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readSettings(t, binDir); got != (Settings{Lang: "en", HWID: "id"}) {
-		t.Fatalf("empty file: %+v", got)
+		t.Fatalf("blank file: %+v", got)
 	}
 	noBad(t, path)
 	if left, _ := filepath.Glob(filepath.Join(binDir, "*.tmp")); len(left) != 1 || left[0] != fresh {
