@@ -171,14 +171,7 @@ func lostRuleTarget(model *wizardmodels.WizardModel, options []string, target st
 	// Направления и свёртка включённого источника.
 	for i := range model.GlobalOutbounds {
 		d := &model.GlobalOutbounds[i]
-		if d.Disabled || d.AutoTag() != target {
-			continue
-		}
-		// Запись со ссылкой на шаблон или пресет тела не несёт: оно — в них.
-		if merged := ResolveMergedOutbound(model, d.Tag); merged != nil {
-			d = merged
-		}
-		if d.Auto != nil {
+		if !d.Disabled && d.AutoTag() == target && directionHasAuto(model, d) {
 			return false
 		}
 	}

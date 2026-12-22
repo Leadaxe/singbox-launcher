@@ -319,11 +319,20 @@ func EnsureFinalSelected(model *wizardmodels.WizardModel, options []string) {
 	}
 }
 
+// directionHasAuto — есть ли у Направления автовыбор. Запись со ссылкой на
+// шаблон или пресет тела не несёт: оно — в них.
+func directionHasAuto(model *wizardmodels.WizardModel, d *config.Direction) bool {
+	if merged := ResolveMergedOutbound(model, d.Tag); merged != nil {
+		d = merged
+	}
+	return d.Auto != nil
+}
+
 // disabledDirectionTag — tag принадлежит выключенному Направлению или его
 // автовыбору.
 func disabledDirectionTag(model *wizardmodels.WizardModel, tag string) bool {
 	for i := range model.GlobalOutbounds {
-		if d := &model.GlobalOutbounds[i]; d.Disabled && (d.Tag == tag || d.AutoTag() == tag) {
+		if d := &model.GlobalOutbounds[i]; d.Disabled && (d.Tag == tag || d.AutoTag() == tag && directionHasAuto(model, d)) {
 			return true
 		}
 	}

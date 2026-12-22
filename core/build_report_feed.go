@@ -434,7 +434,8 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 		if res.RouteFinalNotRoot {
 			reason = locale.Tf("Default route \"%s\" is a subscription node or two of your servers — traffic goes to vpn-1.", fin)
 		}
-		debuglog.WarnLog("build report: %s", reason)
+		debuglog.WarnLog("build report: route.final %q switched to %s (exists as a node that cannot be a target: %v)",
+			fin, build.RouteFinalFallbackTag, res.RouteFinalNotRoot)
 		entries = append(entries, config.BuildReportEntry{
 			Kind:   config.BuildReportEmitDegraded,
 			Reason: reason,
@@ -458,7 +459,7 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			reason = locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" is a subscription node or two of your servers.", d.Rule, d.Target)
 			code, params = "dns_detour_not_root", map[string]string{"server": d.Rule, "target": d.Target}
 		}
-		debuglog.WarnLog("build report: %s (%s)", reason, code)
+		debuglog.WarnLog("build report: %q left out: target %q is a subscription node or an ambiguous folder node (%s)", d.Rule, d.Target, code)
 		entries = append(entries, config.BuildReportEntry{
 			Kind:   config.BuildReportEmitDegraded,
 			Reason: reason,
