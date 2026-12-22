@@ -406,6 +406,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `purge.go` (+ `purge_daemon.go`) | Удаление всех данных: план и выполнение для Settings → Storage и флага `-purge-data`; очистка сети; подсказка удалить службу демона, если она установлена. |
 | `core_downloader.go` / `core_version.go` | Загрузка sing-box и версия (пин через `constants.RequiredCoreVersion`); проверка самообновления лаунчера. |
 | `core_build.go` | Версии ядра форка (`X.Y.Z-lx.N[-rcM]`) и их сравнение (`CompareCoreVersion`); без build-тега, нужен классификатору локальной службы и обслуживанию удалённых машин. |
+| `core_binary_info.go` | Сведения об установленном ядре из одного запуска `sing-box version` с таймаутом: версия, теги сборки, поддержка `chain`; кэш по файлу бинаря, неудача тоже запоминается (перепроверка в фоне). Их читают `core_version.go`, `core_capabilities.go` и `core_chain_capability.go`. |
 | `core_capabilities.go` | Факты об установленном бинаре ядра для узлового гейта сборки: теги сборки из `sing-box version`, библиотека cronet, пригодность ядра для текущей macOS. |
 | `core_download_target.go` | Ядро под платформу удалённой машины: скачивает архив релиза форка под её GOOS/GOARCH, сверяет sha256 с `SHA256SUMS`, распаковывает бинарь в `~/Downloads`; своё ядро лаунчера не трогается. |
 | `version_marks.go` | `CheckVersionMarks` — версии лаунчера и ядра, виденные в прошлый раз (отметки в `settings.json`), и события смены по ним. |

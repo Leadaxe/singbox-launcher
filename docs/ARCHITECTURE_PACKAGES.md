@@ -404,6 +404,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `purge.go` (+ `purge_daemon.go`) | Remove all data: the plan and its execution for Settings → Storage and the `-purge-data` flag; network cleanup; the daemon uninstall hint when the service is installed. |
 | `core_downloader.go` / `core_version.go` | sing-box download + version (pinned via `constants.RequiredCoreVersion`); launcher self-update check. |
 | `core_build.go` | Fork core versions (`X.Y.Z-lx.N[-rcM]`) and their comparison (`CompareCoreVersion`); no build tag, used by the local service classifier and by remote machine maintenance. |
+| `core_binary_info.go` | Facts about the installed core from one run of `sing-box version` with a timeout: version, build tags, `chain` support; cached by the binary file, failures too (rechecked in the background). `core_version.go`, `core_capabilities.go` and `core_chain_capability.go` read them. |
 | `core_capabilities.go` | Facts about the installed core binary for the node gate of the build: build tags from `sing-box version`, the cronet library, core fitness for the running macOS. |
 | `core_download_target.go` | Core for a remote machine's platform: downloads the fork release archive for its GOOS/GOARCH, checks sha256 against `SHA256SUMS`, unpacks the binary to `~/Downloads`; the launcher's own core is not touched. |
 | `version_marks.go` | `CheckVersionMarks` — the launcher and core versions seen last time (marks in `settings.json`) and the change events raised from them. |
