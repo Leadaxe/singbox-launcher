@@ -319,7 +319,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// её сообщение покажем пользователю в финальном toast'е.
 	var rebuildErr error
 	if triggerRebuild {
-		rebuildErr = ac.RebuildConfigIfDirty()
+		rebuildErr = ignoreConfigRejected(ac.RebuildConfigIfDirty())
 		if rebuildErr != nil {
 			debuglog.WarnLog("UpdateConfigFromSubscriptions: auto-rebuild after refresh failed: %v", rebuildErr)
 		}

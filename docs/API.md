@@ -20,12 +20,14 @@ export API="http://127.0.0.1:9263"
 # 4. Check
 curl -s "$API/ping"                                    # → {"ok":true}    (no auth)
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
-# → {"launcher":"v2.4.7","singbox":"1.14.8-lx.51","api":"debugapi/v1"}
+# → {"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}
 ```
 
 ---
 
 ## Connecting
+
+`bin/settings.json` below is relative to the data directory, not to the program: `GET /debug/paths` shows it.
 
 | What | Where |
 |---|---|
@@ -51,7 +53,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SP
 | GET | `/ping` | — | `{"ok":true}` |
 | GET | `/` | ✓ | **Manifest** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (version-pinned link to this file), `hint`, `endpoints[]` (method/path/summary). |
 | GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — just the endpoint list. |
-| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.8-lx.51","api":"debugapi/v1"}` |
+| GET | `/version` | ✓ | `{"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}` |
 
 An authed request to any **unknown** path returns `404` with a `docs` pointer, so an agent that guessed wrong is nudged back to `/` and this file.
 
@@ -106,7 +108,7 @@ Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. Th
 | PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Replaces / appends rules. Each is validated via `r.DecodeBody()` (kind discriminator: preset/inline/srs). |
 | POST | `/state/rules` | one state v8 rule record: `kind`, `id?`, `ref?`, `name?`, `enabled?` (default `true`), `num?`, `refs?`, `vars?`, `body?` | Adds one rule. `inline`/`srs`: `body` is the raw sing-box rule and must carry `outbound` or `action`; an unknown `outbound` → `422`, `field: body.outbound`. `preset`: `ref` must be a template preset that is not in the rules yet. `num` omitted → the next number in the user zone (inline/srs) or the preset's template anchor (preset); the list stays sorted. Reply: `num`. Adding a preset also syncs the DNS and outbound sections, as the Configurator's Save does. |
 | DELETE | `/state/rules?num=\|name=\|ref=` | — | Deletes exactly one rule (one selector). Reply: `deleted:` the rule record. Several matches → `409` with `nums:[…]` — repeat with `num`. A fixed head preset (not sortable) → `422`. Deleting a preset syncs DNS/outbounds like the add. |
-| PATCH | `/state/dns` | `state.DNSOptions` | Replaces the **whole** `dns` section (servers + rules; state v8 — до v8 ключ назывался `dns_options`). Every server/rule is validated by its `kind`. **The body must contain both `servers` and `rules`** (an empty list is an explicit clear); a missing key → `422` with a hint to the single-entry endpoints, the state is left untouched. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) is part of the section: send it as `GET` returned it to keep template servers left out of `servers` deleted; without it the catalog is seeded anew on save and every template server comes back (`required` ones always do). |
+| PATCH | `/state/dns` | `state.DNSOptions` | Replaces the **whole** `dns` section (servers + rules; named `dns_options` before state v8). Every server/rule is validated by its `kind`. **The body must contain both `servers` and `rules`** (an empty list is an explicit clear); a missing key → `422` with a hint to the single-entry endpoints, the state is left untouched. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) is part of the section: send it as `GET` returned it to keep template servers left out of `servers` deleted; without it the catalog is seeded anew on save and every template server comes back (`required` ones always do). |
 | POST | `/state/dns/servers` | `{"kind"?:"user", "tag"?, "enabled"?, "body":{…}}` | Adds a user DNS server (only `kind=user`; template/preset kinds → `422`). `tag` may come from `body.tag`; both set and different → `422`, `field: body.tag`. A tag that is taken (among `dns.servers` or the template's DNS servers) → `422`. `body.detour`, if set, must be a known target. Reply: `tag`. |
 | DELETE | `/state/dns/servers?tag=` | — | Deletes a user DNS server (template/preset kinds → `422`). Reply: `deleted:{tag, final_moved_to?, final_cleared?, resolver_cleared?, dangling:[]}`. If it was `dns_final`, the final moves to the first enabled server (cleared when none is left); if it was the default domain resolver, that is cleared; DNS rules that name it are listed in `dangling`. |
 | PATCH | `/state/dns/rules` | `{"text":"..."}` | Replaces **USER rules only**; preset rules are preserved. `""` (empty text) wipes the user rules. |
@@ -268,7 +270,7 @@ All are `POST`-only (`GET` → 405) and synchronous (they block until done). Suc
 | POST | `/action/start` | Starts sing-box (fire-and-forget) |
 | POST | `/action/stop` | Stops sing-box (graceful, 2s deadline) |
 | POST | `/action/ping-all` | Latency-tests every proxy. **Caveat:** a silent no-op when UIService is not initialized (a headless edge case) |
-| POST | `/action/rebuild-config` | `RebuildConfigIfDirty` — rebuilds `config.json` when stale markers are present. Atomic `.tmp + Rename`. **Note:** the doc comment in the code promises `{"rebuilt":bool}` in the response, but the handler returns only `{"ok":true}` (pending) |
+| POST | `/action/rebuild-config` | Rebuilds `config.json` when the state has changed since the last build. `{"ok":true}` — built, or nothing to rebuild; `500 {"error":"…","config_rebuilt":false}` — the build failed or the core rejected the new config, the previous `config.json` stays on disk |
 
 ```bash
 # Refresh subscriptions and rebuild the config
@@ -345,8 +347,8 @@ Response shape:
 ```json
 {
   "captured_at": "2026-05-28T12:00:00Z",
-  "launcher_version": "v2.4.7",
-  "singbox_version": "1.14.8-lx.51",
+  "launcher_version": "vX.Y.Z",
+  "singbox_version": "X.Y.Z-lx.N",
   "files": { "state.json": "...", "config.json": "...", "wizard_template.json": "..." },
   "missing": ["cache.json"],
   "errors": { "config.json": "read: permission denied" }
@@ -362,9 +364,9 @@ Response shape:
 Full API wrapper over the remote lxd-machines registry ([SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md)–099). Every
 call addresses a machine explicitly — `/remote/machines/{id}/…`; there is no
 "active machine" notion in the API. The `GET /` manifest carries
-`capabilities` (`remote`/`daemon`/`raw_grpc`) so an agent knows up front which
+`capabilities` (`remote`/`daemon`/`raw_grpc`/`ui`) so an agent knows up front which
 groups this build exposes (Win7 builds ship without the remote group,
-non-macOS without `/daemon/*`).
+Linux and Win7 without `/daemon/*`).
 
 **Registry:**
 
@@ -456,9 +458,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routeric
 
 ---
 
-## Local daemon `/daemon/*` (macOS)
+## Local daemon `/daemon/*` (macOS, Windows)
 
-The group exists only in darwin builds (see `capabilities.daemon`). Core
+The group exists on macOS and on Windows x64 / arm64 (see `capabilities.daemon`). Core
 start/stop under the daemon engine goes through the shared
 `/action/start|stop` (the `CoreBackend` seam) — no dedicated endpoints.
 
@@ -481,7 +483,7 @@ daemon's gRPC plane.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/chains` | Chain runtime state: positions, the node each one currently resolves to, toggles and dial errors (core [SPEC 165](../SPECS/165-B-C-MACHINE_REFRESH_PERSISTS_TO_LOCAL_STATE/SPEC.md): chain tags from the running config, state by `GetChainStatus`) |
+| GET | `/chains` | Chain runtime state: positions, the node each one currently resolves to, toggles and dial errors ([chains in the core](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/015-CHAIN/FEATURE.md): chain tags from the running config, state by `GetChainStatus`) |
 | POST | `/chains/{tag}/probe` | Layer-by-layer latency probe of one chain |
 
 **Probe body** — `{repeat?, timeout_ms?, link?}`. Defaults and clamps:
@@ -515,7 +517,7 @@ this host, so the numbers describe the router's channel to each hop.
 
 ---
 
-## Impair `/impair/*` (core [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md))
+## Impair `/impair/*` ([core SPEC 164](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/164-IMPAIR_OUTBOUND/SPEC.md))
 
 For tests only — the launcher UI has no impair (owner decision 26.11.2026). Gated
 like `/daemon/*`; the calls go to the local daemon's gRPC (`SetImpair`,
@@ -615,7 +617,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 - **Loopback only.** No TLS, no CORS, no LAN bind. For remote access use an ssh tunnel: `ssh -L 9263:127.0.0.1:9263 user@host`.
 - **No streaming endpoints** (WebSocket / SSE). `/traffic/live?last=...` is a snapshot, not a subscription. For long-tail polling, take the rolling buffer in chunks.
-- **No `GET /logs?tail=N`** — read the sing-box logs straight from `bin/logs/`.
+- **No `GET /logs?tail=N`** — read the log files from the logs directory: `log_dir` in `GET /debug/paths`. For a machine there is `GET /remote/machines/{id}/logs`.
 - **No switch_proxy / list_groups / get_logs** — mentioned in [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §183 as future work; not implemented.
 - **Toggling verbose** restarts sing-box — active TCP connections are dropped. The response says so (`"warning":"active connections reset"`).
 - **Token rotation** — the **Settings → Debug API → "Regenerate"** button (with a confirmation; rotates the token and restarts the listener). Without the UI: stop the launcher → delete `debug_api_token` from `bin/settings.json` → start the launcher → the token is regenerated on first enable.
@@ -637,6 +639,16 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/snapshot.go` | `/debug/snapshot`, `/debug/paths` |
 | `core/debugapi/goroutines.go` | `/debug/goroutines` |
 | `core/debugapi/ui_endpoints.go` + `core/debugapi_ui.go` | `/debug/ui`, `/debug/ui/overlays/clear` (Fyne inspector lives in core; wired via `EnableUI`) |
+| `core/debugapi/manifest.go` | `GET /` and `GET /help`: the manifest and the links to this file |
+| `core/debugapi/settings_endpoints.go` | `/settings/*` |
+| `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
+| `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |
+| `core/debugapi/remote_observe_endpoints.go` | Status, connections, DNS and logs of a machine |
+| `core/debugapi/remote_resources_endpoints.go` | Rule-set files of a machine |
+| `core/debugapi/daemon_endpoints.go`, `daemon_observe_endpoints.go` | `/daemon/*` |
+| `core/debugapi/chain_endpoints.go` | `/chains/*` |
+| `core/debugapi/raw_endpoints.go` | Raw REST and gRPC calls to a paired daemon |
+| `core/debugapi/impair_endpoints.go` | `/impair/*` |
 | `core/debugapi_wiring.go` | The bridge between Server and the controller (StartSingBox, StopSingBox, Update, Rebuild, PingAll) |
 | `internal/locale/settings.go` | `debug_api_enabled`, `debug_api_port`, `debug_api_token` |
 | `ui/settings_tab.go` | UI toggle / Copy token / port entry |

@@ -108,7 +108,9 @@ func (ac *AppController) startWithoutIPv6Action() dialogs.Action {
 		go func() {
 			if err := ac.StartWithoutIPv6(); err != nil {
 				debuglog.ErrorLog("start without IPv6: %v", err)
-				ac.ShowRebuildError(err)
+				if !IsConfigRejected(err) { // отказ ядра уже показан
+					ac.ShowRebuildError(err)
+				}
 			}
 		}()
 	}

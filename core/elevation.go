@@ -147,7 +147,9 @@ func (ac *AppController) switchToProxyAction() dialogs.Action {
 		go func() {
 			if err := ac.SwitchToProxyMode(); err != nil {
 				debuglog.ErrorLog("switch to proxy mode: %v", err)
-				ac.ShowRebuildError(err)
+				if !IsConfigRejected(err) { // отказ ядра уже показан
+					ac.ShowRebuildError(err)
+				}
 			}
 		}()
 	}

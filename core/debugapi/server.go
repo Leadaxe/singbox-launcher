@@ -471,9 +471,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 //
 // Дёргает RebuildConfigIfDirty в обход restart sing-box: пересобирает
 // config.json из current state + outbounds cache + template, если
-// CacheStale или ConfigStale взведён. Если оба чистые — no-op (200 OK,
-// `{"ok":true,"rebuilt":false}`); иначе пересборка + 200 OK с
-// `{"ok":true,"rebuilt":true}`. Атомарная запись через .tmp + Rename.
+// CacheStale или ConfigStale взведён. Собран или пересобирать нечего —
+// 200 `{"ok":true}`. Не собран или отвергнут ядром (на диске прежний
+// config.json) — 500 `{"error":"…","config_rebuilt":false}`.
 //
 // Useful for scripts/agents которые хотят увидеть новый config.json на
 // диске, не дёргая running sing-box. После rebuild маркеры дырти
@@ -485,7 +485,7 @@ func (s *Server) handleRebuildConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.facade.RebuildConfigIfDirty(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error(), "config_rebuilt": false})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

@@ -186,7 +186,7 @@ func (ac *AppController) SaveTailscaleExitNode(finalTag, value string) error {
 	if ac.StateService != nil {
 		ac.StateService.MarkConfigStale()
 	}
-	return ac.RebuildConfigIfDirty()
+	return ignoreConfigRejected(ac.RebuildConfigIfDirty())
 }
 
 // WriteTailscaleExitNodeChoice пишет value в `exit_node` тела своего узла

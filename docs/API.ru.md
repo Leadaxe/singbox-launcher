@@ -20,7 +20,7 @@ export API="http://127.0.0.1:9263"
 # 4. Проверить
 curl -s "$API/ping"                                    # → {"ok":true}    (без auth)
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
-# → {"launcher":"v2.4.7","singbox":"1.14.8-lx.51","api":"debugapi/v1"}
+# → {"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}
 ```
 
 ---
@@ -51,7 +51,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-N-API_SELF_DES
 | GET | `/ping` | — | `{"ok":true}` |
 | GET | `/` | ✓ | **Манифест** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (ссылка на этот файл, привязанная к версии), `hint`, `endpoints[]` (метод/путь/описание). |
 | GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — только список эндпоинтов. |
-| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.8-lx.51","api":"debugapi/v1"}` |
+| GET | `/version` | ✓ | `{"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}` |
 
 Авторизованный запрос к **неизвестному** пути возвращает `404` с указателем `docs` — агент, промахнувшийся с путём, возвращается к `/` и к этому файлу.
 
@@ -106,7 +106,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 | PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Заменяет / добавляет правила. Каждое валидируется через `r.DecodeBody()` (kind discriminator: preset/inline/srs). |
 | POST | `/state/rules` | одна запись правила state v8: `kind`, `id?`, `ref?`, `name?`, `enabled?` (по умолчанию `true`), `num?`, `refs?`, `vars?`, `body?` | Добавляет одно правило. `inline`/`srs`: `body` — сырое правило sing-box, обязано нести `outbound` или `action`; неизвестный `outbound` → `422`, `field: body.outbound`. `preset`: `ref` — пресет шаблона, которого ещё нет среди правил. `num` не задан → следующий номер пользовательской зоны (inline/srs) или якорь пресета из шаблона (preset); список остаётся отсортированным. Ответ: `num`. Добавление пресета синхронизирует секции DNS и outbound, как Save в Конфигураторе. |
 | DELETE | `/state/rules?num=\|name=\|ref=` | — | Удаляет ровно одно правило (один селектор). Ответ: `deleted:` запись правила. Совпало несколько → `409` с `nums:[…]` — повторить по `num`. Пресет-голова (несортируемый) → `422`. Удаление пресета синхронизирует DNS/outbound, как добавление. |
-| PATCH | `/state/dns` | `state.DNSOptions` | Заменяет **всю** секцию `dns` (servers + rules; state v8 — до v8 ключ назывался `dns_options`). Каждый server/rule валидируется по `kind`. **Тело обязано содержать оба ключа — `servers` и `rules`** (пустой список — явный сброс); нет ключа → `422` с подсказкой про точки для одной записи, состояние не трогается. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) — часть секции: передайте его как вернул `GET`, и шаблонные серверы, не попавшие в `servers`, останутся удалёнными; без него при сохранении каталог засевается заново и возвращаются все шаблонные серверы (`required` — всегда). |
+| PATCH | `/state/dns` | `state.DNSOptions` | Заменяет **всю** секцию `dns` (servers + rules; до state v8 ключ назывался `dns_options`). Каждый server/rule валидируется по `kind`. **Тело обязано содержать оба ключа — `servers` и `rules`** (пустой список — явный сброс); нет ключа → `422` с подсказкой про точки для одной записи, состояние не трогается. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) — часть секции: передайте его как вернул `GET`, и шаблонные серверы, не попавшие в `servers`, останутся удалёнными; без него при сохранении каталог засевается заново и возвращаются все шаблонные серверы (`required` — всегда). |
 | POST | `/state/dns/servers` | `{"kind"?:"user", "tag"?, "enabled"?, "body":{…}}` | Добавляет пользовательский DNS-сервер (только `kind=user`; template/preset → `422`). `tag` можно взять из `body.tag`; заданы оба и различаются → `422`, `field: body.tag`. Занятый тег (среди `dns.servers` или DNS-серверов шаблона) → `422`. `body.detour`, если есть, должен быть известной целью. Ответ: `tag`. |
 | DELETE | `/state/dns/servers?tag=` | — | Удаляет пользовательский DNS-сервер (template/preset → `422`). Ответ: `deleted:{tag, final_moved_to?, final_cleared?, resolver_cleared?, dangling:[]}`. Был `dns_final` — final переезжает на первый включённый сервер (нет такого — снимается); был резолвером доменов по умолчанию — сбрасывается; DNS-правила, называющие его, перечисляются в `dangling`. |
 | PATCH | `/state/dns/rules` | `{"text":"..."}` | Заменяет **только USER** rules; preset-rules сохраняются. `""` (пустой текст) = wipe user rules. |
@@ -268,7 +268,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 | POST | `/action/start` | Запускает sing-box (fire-and-forget) |
 | POST | `/action/stop` | Останавливает sing-box (graceful, deadline 2s) |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |
-| POST | `/action/rebuild-config` | `RebuildConfigIfDirty` — пересобирает `config.json` если есть stale-маркеры. Atomic `.tmp + Rename`. **Note:** doc-comment в коде обещает `{"rebuilt":bool}` в response, но handler возвращает только `{"ok":true}` (на доработке) |
+| POST | `/action/rebuild-config` | Пересобирает `config.json`, если состояние менялось после прошлой сборки. `{"ok":true}` — собран либо пересобирать нечего; `500 {"error":"…","config_rebuilt":false}` — сборка не удалась или ядро отвергло новый конфиг, на диске остаётся прежний `config.json` |
 
 ```bash
 # Обновить подписки и пересобрать config
@@ -345,8 +345,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/debug/ui/overlays/clear"
 ```json
 {
   "captured_at": "2026-05-28T12:00:00Z",
-  "launcher_version": "v2.4.7",
-  "singbox_version": "1.14.8-lx.51",
+  "launcher_version": "vX.Y.Z",
+  "singbox_version": "X.Y.Z-lx.N",
   "files": { "state.json": "...", "config.json": "...", "wizard_template.json": "..." },
   "missing": ["cache.json"],
   "errors": { "config.json": "read: permission denied" }
@@ -361,9 +361,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/debug/ui/overlays/clear"
 
 Полная обёртка над реестром удалённых lxd-машин ([SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md)–099). Каждый вызов
 адресует машину явно — `/remote/machines/{id}/…`; понятия «активная машина» в
-API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon`/`raw_grpc`) —
+API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon`/`raw_grpc`/`ui`) —
 по ним агент видит, какие группы есть в этой сборке (Win7 — без remote-группы,
-не-macOS — без `/daemon/*`).
+Linux и Win7 — без `/daemon/*`).
 
 **Реестр:**
 
@@ -454,9 +454,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routeric
 
 ---
 
-## Локальный демон `/daemon/*` (macOS)
+## Локальный демон `/daemon/*` (macOS, Windows)
 
-Группа существует только в darwin-сборке (см. `capabilities.daemon`).
+Группа есть на macOS и на Windows x64 / arm64 (см. `capabilities.daemon`).
 Start/stop ядра при daemon-движке идут через общие `/action/start|stop`
 (шов `CoreBackend`) — отдельных ручек нет.
 
@@ -479,7 +479,7 @@ gRPC-плоскости.
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| GET | `/chains` | Рантайм-состояние цепочек: позиции, в какой узел каждая резолвится сейчас, выключатели и отказы дозвона ([SPEC 165](../SPECS/165-B-C-MACHINE_REFRESH_PERSISTS_TO_LOCAL_STATE/SPEC.md) ядра: теги цепочек — из работающего конфига, состояние — `GetChainStatus`) |
+| GET | `/chains` | Рантайм-состояние цепочек: позиции, в какой узел каждая резолвится сейчас, выключатели и отказы дозвона ([цепочки в ядре](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/015-CHAIN/FEATURE.ru.md): теги цепочек — из работающего конфига, состояние — `GetChainStatus`) |
 | POST | `/chains/{tag}/probe` | Послойный замер задержки одной цепочки |
 
 **Тело пробы** — `{repeat?, timeout_ms?, link?}`. Умолчания и границы:
@@ -514,7 +514,7 @@ DeadlineExceeded, `422` FailedPrecondition / InvalidArgument.
 
 ---
 
-## Impair `/impair/*` ([SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md) ядра)
+## Impair `/impair/*` ([SPEC 164 ядра](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/164-IMPAIR_OUTBOUND/SPEC.ru.md))
 
 Только для тестов — в UI лаунчера impair нет (решение владельца 26.11.2026).
 Группа включается как `/daemon/*`; вызовы идут в gRPC локального демона
@@ -609,7 +609,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 - **Loopback-only.** Нет TLS, нет CORS, нет LAN-bind. Для удалённого доступа — ssh-tunnel: `ssh -L 9263:127.0.0.1:9263 user@host`.
 - **Нет streaming endpoint'ов** (WebSocket / SSE). `/traffic/live?last=...` — snapshot, не subscribe. Для long-tail polling берите rolling buffer чанками.
-- **Нет `GET /logs?tail=N`** — sing-box логи читать напрямую из `bin/logs/`.
+- **Нет `GET /logs?tail=N`** — файлы логов лежат в каталоге логов: `log_dir` в `GET /debug/paths`. Для машины есть `GET /remote/machines/{id}/logs`.
 - **Нет switch_proxy / list_groups / get_logs** — упоминались в [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §183 как future work, не реализованы.
 - **Toggle verbose** рестартит sing-box — активные TCP-соединения дропаются. Response предупреждает (`"warning":"active connections reset"`).
 - **Token rotation** — кнопка **Settings → Debug API → «Regenerate»** (с подтверждением; ротирует токен и перезапускает listener). Альтернатива без UI: stop launcher → удалить `debug_api_token` из `bin/settings.json` → start launcher → токен будет регенерирован при первом включении.
@@ -631,6 +631,16 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/snapshot.go` | `/debug/snapshot`, `/debug/paths` |
 | `core/debugapi/goroutines.go` | `/debug/goroutines` |
 | `core/debugapi/ui_endpoints.go` + `core/debugapi_ui.go` | `/debug/ui`, `/debug/ui/overlays/clear` (инспектор Fyne живёт в core, подключается через `EnableUI`) |
+| `core/debugapi/manifest.go` | `GET /` и `GET /help`: манифест и ссылки на этот файл |
+| `core/debugapi/settings_endpoints.go` | `/settings/*` |
+| `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
+| `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |
+| `core/debugapi/remote_observe_endpoints.go` | Статус, соединения, DNS и логи машины |
+| `core/debugapi/remote_resources_endpoints.go` | Файлы наборов правил машины |
+| `core/debugapi/daemon_endpoints.go`, `daemon_observe_endpoints.go` | `/daemon/*` |
+| `core/debugapi/chain_endpoints.go` | `/chains/*` |
+| `core/debugapi/raw_endpoints.go` | Произвольные вызовы REST и gRPC к сопряжённому демону |
+| `core/debugapi/impair_endpoints.go` | `/impair/*` |
 | `core/debugapi_wiring.go` | Bridge между Server и controller (StartSingBox, StopSingBox, Update, Rebuild, PingAll) |
 | `internal/locale/settings.go` | `debug_api_enabled`, `debug_api_port`, `debug_api_token` |
 | `ui/settings_tab.go` | UI toggle / Copy token / port entry |

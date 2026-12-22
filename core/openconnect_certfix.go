@@ -168,7 +168,7 @@ func (ac *AppController) ApplyOpenConnectTLSFix(t CoreTarget, tag string, fix Op
 		KillSingBoxForRestart()
 		return nil
 	}
-	return ac.RebuildConfigIfDirty()
+	return ignoreConfigRejected(ac.RebuildConfigIfDirty())
 }
 
 func (ac *AppController) publishCertFixStateChanged(target, machineID string) {

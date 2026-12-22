@@ -38,6 +38,36 @@ func (e *CoreCheckTimeoutError) Error() string {
 	return fmt.Sprintf("sing-box check did not finish within %d s", int(e.After/time.Second))
 }
 
+// ConfigRejectedError — сборка прошла, но config.json НЕ заменён: ядро
+// отвергло собранный конфиг или не успело его проверить. На диске остался
+// прежний файл. Диалог с причиной RebuildConfigIfDirty уже показала, поэтому
+// вызывающий свой не показывает (IsConfigRejected).
+type ConfigRejectedError struct {
+	Err error // последний ответ `sing-box check`
+}
+
+func (e *ConfigRejectedError) Error() string {
+	return fmt.Sprintf("config.json was not replaced, the core did not accept the new config: %v", e.Err)
+}
+
+func (e *ConfigRejectedError) Unwrap() error { return e.Err }
+
+// IsConfigRejected — err означает «config.json остался прежним, диалог уже
+// показан».
+func IsConfigRejected(err error) bool {
+	var rejected *ConfigRejectedError
+	return errors.As(err, &rejected)
+}
+
+// ignoreConfigRejected — для входов, которым прежнего config.json достаточно:
+// отказ ядра уже показан диалогом, работа продолжается (SPEC 132 §5А).
+func ignoreConfigRejected(err error) error {
+	if IsConfigRejected(err) {
+		return nil
+	}
+	return err
+}
+
 // validateConfigViaSingBox runs `sing-box check -c <configPath>` with a short
 // timeout and returns nil if config is valid, error with sing-box stderr
 // otherwise. If sing-box binary не существует / нечитаем → nil (graceful skip,
@@ -117,8 +147,13 @@ func stripANSI(s string) string {
 // (skipped when forced=true — UI кнопка Rebuild всегда полностью пересобирает).
 //
 // Возвращает:
-//   - nil — успех (или nothing-to-do);
-//   - error — fatal на этапе сборки/записи.
+//   - nil — config.json заменён (или nothing-to-do);
+//   - *ConfigRejectedError — собранный конфиг ядро не приняло, на диске
+//     прежний config.json, диалог уже показан;
+//   - другая ошибка — fatal на этапе сборки/записи.
+//
+// Сборки идут по одной (rebuildMu). Из UI-потока не звать: сборка ждёт сеть
+// и ядро, а на пределе страховки — ответа человека в диалоге.
 func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	isForced := len(forced) > 0 && forced[0]
 	if ac == nil || ac.StateService == nil {
@@ -133,6 +168,10 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// из старого шаблона, пока новый в пути, дала бы ровно тот config.json,
 	// ради замены которого шаблон и качается, — ждём.
 	ac.awaitTemplateRefresh()
+
+	// Вложенный updateConfigFromSubscriptions(false) сюда не возвращается.
+	ac.rebuildMu.Lock()
+	defer ac.rebuildMu.Unlock()
 
 	// One-time legacy cleanup: bin/outbounds.cache.json больше не используется.
 	cleanupLegacyOutboundsCache(layout.Data)
@@ -330,7 +369,8 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 			})
 		}
 		// config.json не заменён: ConfigStale остаётся, чтобы следующий
-		// rebuild перепроверил. Без return — поток продолжается, как и раньше.
+		// rebuild перепроверил. Вызывающий узнаёт об этом из
+		// *ConfigRejectedError в конце функции.
 	} else {
 		// Имя собственного TUN могло смениться этой пересборкой. Реестр
 		// netiface обязан догнать её сразу: по нему пикер аплинков прячет наш
@@ -420,6 +460,9 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// вкладки «Итог» (полный, со скроллом и копированием) и стойкие пометки в
 	// строках Wizard → Sources, которые живут, пока живёт причина.
 
+	if !configValid {
+		return &ConfigRejectedError{Err: outcome.CheckErr}
+	}
 	debuglog.InfoLog("RebuildConfigIfDirty: config.json written (%d bytes)", len(res.ConfigJSON))
 	return nil
 }
@@ -480,7 +523,9 @@ func (ac *AppController) configBuiltForOtherCore() bool {
 // way a launcher upgrade that lost its template went unnoticed.
 //
 // No state.json is not an error: config.json is then managed by hand and there
-// is nothing to rebuild it from.
+// is nothing to rebuild it from. A config the core rejected is not an error
+// either: the previous config.json is still on disk and the start goes on with
+// it (SPEC 132 §5А), the dialog has already said so.
 func (ac *AppController) rebuildConfigBeforeStart(forced bool) error {
 	// SPEC 185 §2.2: config.json ссылается на набор, которого нет на диске, —
 	// ядро упало бы на старте. Сборка докачает файл либо снимет правило.
@@ -495,7 +540,10 @@ func (ac *AppController) rebuildConfigBeforeStart(forced bool) error {
 		debuglog.InfoLog("pre-start rebuild: no state.json — config.json is used as is")
 		return nil
 	}
-	return err
+	if IsConfigRejected(err) {
+		debuglog.WarnLog("pre-start rebuild: starting with the previous config.json: %v", err)
+	}
+	return ignoreConfigRejected(err)
 }
 
 // CleanOrphanRuleSets removes bin/rule-sets/*.srs files not referenced by any

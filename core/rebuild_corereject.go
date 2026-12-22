@@ -41,6 +41,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/corereject"
@@ -72,10 +73,17 @@ const (
 	daemonRejectStartCap = 10 //nolint:unused // читается только в backend_daemon_darwin.go (//go:build darwin)
 )
 
-// candidateConfigName — имя файла-кандидата. НЕ `.tmp`: так зовётся
+// candidateConfigSuffix — имя файла-кандидата: `<config>.candidate-<случайный
+// хвост>`. Хвост обязателен: сборка, превью Final и Save машины могут идти
+// одновременно, и с общим именем одна подменила бы файл другой между `check`
+// и заменой. НЕ `.tmp`: так зовётся
 // промежуточный файл обычной атомарной записи (atomicWriteConfig), и путать
 // их нельзя — уборка одного снесла бы другой.
 const candidateConfigSuffix = ".candidate"
+
+// staleCandidateAge — кандидат старше этого срока остался от оборванного
+// процесса: живой существует не дольше одной проверки (coreCheckTimeout).
+const staleCandidateAge = time.Hour
 
 // CoreRejectedNode — узел, выключенный страховкой: что показать человеку.
 type CoreRejectedNode struct {
@@ -205,19 +213,47 @@ func findStateNodeByLink(s *state.State, link state.NodeLink) *state.Node {
 	return nil
 }
 
-// candidatePath — путь файла-кандидата РЯДОМ с config.json.
-func candidatePath(configPath string) string {
-	return filepath.Join(filepath.Dir(configPath), filepath.Base(configPath)+candidateConfigSuffix)
-}
-
-// writeCandidate пишет кандидата. Уборку делает вызывающий через defer:
-// временные файлы не копятся ни при ошибке, ни при панике.
+// writeCandidate пишет кандидата РЯДОМ с config.json под именем, которого нет
+// ни у кого больше. Убирает его вызывающий (removeCandidate).
 func writeCandidate(configPath string, data []byte) (string, error) {
-	p := candidatePath(configPath)
-	if err := os.WriteFile(p, data, platform.DefaultFileMode); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(configPath), filepath.Base(configPath)+candidateConfigSuffix+"-*")
+	if err != nil {
+		return "", fmt.Errorf("write candidate: %w", err)
+	}
+	p := f.Name()
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		// CreateTemp даёт 0600, а кандидат станет config.json.
+		err = os.Chmod(p, platform.DefaultFileMode)
+	}
+	if err != nil {
+		removeCandidate(p)
 		return "", fmt.Errorf("write candidate: %w", err)
 	}
 	return p, nil
+}
+
+// removeStaleCandidates убирает кандидатов, оставшихся от оборванного процесса.
+func removeStaleCandidates(configPath string) {
+	dir := filepath.Dir(configPath)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return // каталога нет — и убирать нечего
+	}
+	prefix := filepath.Base(configPath) + candidateConfigSuffix
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || time.Since(info.ModTime()) < staleCandidateAge {
+			continue
+		}
+		removeCandidate(filepath.Join(dir, e.Name()))
+	}
 }
 
 // promoteCandidate — атомарная замена config.json кандидатом.
@@ -312,6 +348,7 @@ func (l *coreRejectLoop) run(first buildRound, rebuild func() (buildRound, error
 	// Теги, уже названные ядром: повторно названный тег прекращает
 	// автоматику (PARSING_PRINCIPLES §9.5 запрет 3) — иначе цикл перестаёт быть конечным.
 	named := make(map[string]bool, 8)
+	removeStaleCandidates(l.configPath)
 
 	for {
 		out.Rounds++
@@ -334,9 +371,9 @@ func (l *coreRejectLoop) run(first buildRound, rebuild func() (buildRound, error
 			}
 			if l.forCheck != nil {
 				// Проверялся вид с подменёнными путями — в бой идёт исходный.
-				if _, err := writeCandidate(l.configPath, round.ConfigJSON); err != nil {
+				if err := os.WriteFile(candidate, round.ConfigJSON, platform.DefaultFileMode); err != nil {
 					removeCandidate(candidate)
-					return out, err
+					return out, fmt.Errorf("write candidate: %w", err)
 				}
 			}
 			if err := promoteCandidate(candidate, l.configPath); err != nil {

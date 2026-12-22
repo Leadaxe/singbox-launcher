@@ -79,6 +79,11 @@ type AppController struct {
 	coreRejectDecideHook   coreRejectDecider
 	coreRejectProgressHook coreRejectProgress
 
+	// rebuildMu — сборки config.json идут по одной (RebuildConfigIfDirty).
+	// Под ней ждут сеть и ответ человека, поэтому из UI-потока её не берут, а
+	// CmdMutex, наоборот, под собой сборку не держит (ProcessService.Start).
+	rebuildMu sync.Mutex
+
 	// --- Process State ---
 	SingboxCmd                  *exec.Cmd
 	SingboxPrivilegedMode       bool   // true when sing-box was started with RunWithPrivileges (macOS TUN)
