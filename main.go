@@ -838,7 +838,7 @@ func main() {
 					// on huge subscriptions — same TUN-stampede risk as the
 					// connect-time path. SPEC 039 §1.3.
 					if max := controller.StateService.GetAutoPingMaxProxies(); max > 0 {
-						if count := len(controller.GetProxiesList()); count > max {
+						if count := len(controller.APIService.GetProxiesList()); count > max {
 							debuglog.InfoLog("auto-ping: skipped post-resume (proxies=%d > cap=%d); use Servers → Test or Cmd/Ctrl+P for manual ping", count, max)
 							return
 						}

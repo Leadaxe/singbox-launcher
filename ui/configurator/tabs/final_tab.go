@@ -276,7 +276,7 @@ func reportPanelFrame(content fyne.CanvasObject) fyne.CanvasObject {
 // ширины, и строка читалась в четыре переноса.
 func finalReportWidgets(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, lines []finalReportLine) []fyne.CanvasObject {
 	if len(lines) == 0 {
-		clean := widget.NewLabel(locale.T(finalCleanText))
+		clean := widget.NewLabel(locale.T("The build passed with no warnings."))
 		clean.Wrapping = fyne.TextWrapWord
 		return []fyne.CanvasObject{clean}
 	}

@@ -60,7 +60,7 @@ func reorderWithPinned(ac *core.AppController, scope services.ProxyScope, list [
 		return list
 	}
 	const directName = "direct-out"
-	activeName := ac.ActiveProxyNameIn(scope)
+	activeName := ac.APIService.ActiveProxyNameIn(scope)
 
 	hasDirect := false
 	hasActive := false

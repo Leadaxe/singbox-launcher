@@ -30,11 +30,11 @@ func (f *debugAPIFacade) IsRunning() bool {
 }
 
 func (f *debugAPIFacade) GetProxiesList() []api.ProxyInfo {
-	return f.ac.GetProxiesList()
+	return f.ac.APIService.GetProxiesList()
 }
 
 func (f *debugAPIFacade) GetActiveProxyName() string {
-	return f.ac.GetActiveProxyName()
+	return f.ac.APIService.GetActiveProxyName()
 }
 
 func (f *debugAPIFacade) GetSelectedClashGroup() string {

@@ -565,7 +565,7 @@ func (r *RunningState) Set(value bool) {
 				// traffic in the connect window. Manual «Test» / Cmd+P / debug-API
 				// are unaffected. See SPEC 039 §1.3.
 				if max := ac.StateService.GetAutoPingMaxProxies(); max > 0 {
-					if count := len(ac.GetProxiesList()); count > max {
+					if count := len(ac.APIService.GetProxiesList()); count > max {
 						debuglog.InfoLog("auto-ping: skipped on connect (proxies=%d > cap=%d); use Servers → Test or Cmd/Ctrl+P for manual ping", count, max)
 						return
 					}
@@ -606,116 +606,6 @@ func (r *RunningState) IsRunning() bool {
 	r.RLock()
 	defer r.RUnlock()
 	return r.running
-}
-
-// SetProxiesList safely sets the proxies list with mutex protection.
-func (ac *AppController) SetProxiesList(proxies []api.ProxyInfo) {
-	if ac.APIService != nil {
-		ac.APIService.SetProxiesList(proxies)
-	}
-}
-
-// GetProxiesList safely gets a copy of the proxies list with mutex protection.
-func (ac *AppController) GetProxiesList() []api.ProxyInfo {
-	if ac.APIService != nil {
-		return ac.APIService.GetProxiesList()
-	}
-	return []api.ProxyInfo{}
-}
-
-// SetActiveProxyName safely sets the active proxy name with mutex protection.
-func (ac *AppController) SetActiveProxyName(name string) {
-	if ac.APIService != nil {
-		ac.APIService.SetActiveProxyName(name)
-	}
-}
-
-// GetActiveProxyName safely gets the active proxy name with mutex protection.
-func (ac *AppController) GetActiveProxyName() string {
-	if ac.APIService != nil {
-		return ac.APIService.GetActiveProxyName()
-	}
-	return ""
-}
-
-// GetLastSelectedProxyForGroup gets the last selected proxy name for a specific selector group.
-func (ac *AppController) GetLastSelectedProxyForGroup(group string) string {
-	if ac.APIService != nil {
-		return ac.APIService.GetLastSelectedProxyForGroup(group)
-	}
-	return ""
-}
-
-// SetSelectedIndex safely sets the selected index with mutex protection.
-func (ac *AppController) SetSelectedIndex(index int) {
-	if ac.APIService != nil {
-		ac.APIService.SetSelectedIndex(index)
-	}
-}
-
-// GetSelectedIndex safely gets the selected index with mutex protection.
-func (ac *AppController) GetSelectedIndex() int {
-	if ac.APIService != nil {
-		return ac.APIService.GetSelectedIndex()
-	}
-	return -1
-}
-
-// Варианты с суффиксом In адресуют область scope, а не вкладку на экране:
-// панель списка пишет только в свою (см. services.APIService.ProxiesListIn).
-
-// ProxiesListIn returns a copy of the proxies list of scope.
-func (ac *AppController) ProxiesListIn(scope services.ProxyScope) []api.ProxyInfo {
-	if ac.APIService != nil {
-		return ac.APIService.ProxiesListIn(scope)
-	}
-	return []api.ProxyInfo{}
-}
-
-// ProxiesViewIn — список области без копии, только для чтения
-// (services.APIService.ProxiesViewIn).
-func (ac *AppController) ProxiesViewIn(scope services.ProxyScope) []api.ProxyInfo {
-	if ac.APIService != nil {
-		return ac.APIService.ProxiesViewIn(scope)
-	}
-	return nil
-}
-
-// SetProxiesListIn sets the proxies list of scope.
-func (ac *AppController) SetProxiesListIn(scope services.ProxyScope, proxies []api.ProxyInfo) {
-	if ac.APIService != nil {
-		ac.APIService.SetProxiesListIn(scope, proxies)
-	}
-}
-
-// ActiveProxyNameIn returns the active proxy name of scope.
-func (ac *AppController) ActiveProxyNameIn(scope services.ProxyScope) string {
-	if ac.APIService != nil {
-		return ac.APIService.ActiveProxyNameIn(scope)
-	}
-	return ""
-}
-
-// SetActiveProxyNameIn sets the active proxy name of scope.
-func (ac *AppController) SetActiveProxyNameIn(scope services.ProxyScope, name string) {
-	if ac.APIService != nil {
-		ac.APIService.SetActiveProxyNameIn(scope, name)
-	}
-}
-
-// LastSelectedProxyForGroupIn returns the last selected proxy of group in scope.
-func (ac *AppController) LastSelectedProxyForGroupIn(scope services.ProxyScope, group string) string {
-	if ac.APIService != nil {
-		return ac.APIService.LastSelectedProxyForGroupIn(scope, group)
-	}
-	return ""
-}
-
-// SetSelectedIndexIn sets the selected index of scope.
-func (ac *AppController) SetSelectedIndexIn(scope services.ProxyScope, index int) {
-	if ac.APIService != nil {
-		ac.APIService.SetSelectedIndexIn(scope, index)
-	}
 }
 
 // StartSingBoxProcess launches the sing-box process.

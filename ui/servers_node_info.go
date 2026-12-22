@@ -190,7 +190,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 				lbl.SetText(formatProxyDelay(list[i]))
 			}
 		}
-		applyMemberDelays(ac.ProxiesListIn(scope))
+		applyMemberDelays(ac.APIService.ProxiesListIn(scope))
 		fetchMemberDelays := func() {
 			tr, ok := proxyTransportFor(ac, target)
 			if !ok {
@@ -895,7 +895,7 @@ func formatLastDelay(p api.ProxyInfo) string {
 // списка серверов области — чтобы окно Info, открытое из Core runtime,
 // показывало то же, что открытое из списка.
 func withOwnDelay(ac *core.AppController, scope services.ProxyScope, p api.ProxyInfo) api.ProxyInfo {
-	for _, own := range ac.ProxiesListIn(scope) {
+	for _, own := range ac.APIService.ProxiesListIn(scope) {
 		if own.Name == p.Name {
 			if own.Delay != 0 && !own.DelayFromCore {
 				p.Delay = own.Delay

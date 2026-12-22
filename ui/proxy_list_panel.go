@@ -416,7 +416,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// Направления свой URL проверки, и у одного узла в разных
 		// группах разные цифры — смешивать их нельзя. Уходящая
 		// группа запоминается, вернувшейся отдаются её последние.
-		oldProxies := ac.ProxiesViewIn(scope)
+		oldProxies := ac.APIService.ProxiesViewIn(scope)
 		sameGroup := loadedGroup == group && !networksOpen
 		if !sameGroup && loadedGroup != "" && !networksOpen {
 			rememberGroupDelays(scope, loadedGroup, oldProxies, lastPingErr)
@@ -453,8 +453,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 		adoptGroupList(group, proxies)
 		// Keep "direct-out" and active proxy at the top regardless of sort.
-		ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
-		ac.SetActiveProxyNameIn(scope, now)
+		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
+		ac.APIService.SetActiveProxyNameIn(scope, now)
 
 		// Сводка фильтра — по СВЕЖЕМУ составу: чипы перечисляют то,
 		// что реально есть в списке, и на прежнем составе предлагали
@@ -661,7 +661,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			// Тихо: ядро может ещё работать на прежнем конфиге и новой группы
 			// не знать.
 			if !found && loadedGroup != "" && loadedGroup != selectedGroup &&
-				len(ac.ProxiesViewIn(scope)) > 0 && panel.silentRefresh != nil {
+				len(ac.APIService.ProxiesViewIn(scope)) > 0 && panel.silentRefresh != nil {
 				go panel.silentRefresh(ac)
 			}
 		})
@@ -751,9 +751,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// Сам сброс идёт до перечитывания прокси, поэтому группы успевают
 		// обновиться раньше, чем поедет запрос за списком узлов.
 		updateSelectorList()
-		ac.SetProxiesListIn(scope, []api.ProxyInfo{})
-		ac.SetActiveProxyNameIn(scope, "")
-		ac.SetSelectedIndexIn(scope, -1)
+		ac.APIService.SetProxiesListIn(scope, []api.ProxyInfo{})
+		ac.APIService.SetActiveProxyNameIn(scope, "")
+		ac.APIService.SetSelectedIndexIn(scope, -1)
 		selectedProxyNames = make(map[string]struct{})
 		selectionAnchorVis = -1
 		fyne.Do(func() {
@@ -842,7 +842,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					// за своей группой и в чужой список не попадает.
 					return
 				}
-				proxies := ac.ProxiesListIn(scope)
+				proxies := ac.APIService.ProxiesListIn(scope)
 				for i := range proxies {
 					if proxies[i].Name == proxyName {
 						if err != nil {
@@ -879,7 +879,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 							}
 							status.SetText(locale.Tf("Delay: %d ms for %s", delay, textnorm.NormalizeProxyDisplay(proxyName)))
 						}
-						ac.SetProxiesListIn(scope, proxies)
+						ac.APIService.SetProxiesListIn(scope, proxies)
 						break
 					}
 				}
@@ -904,7 +904,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if name == "direct-out" {
 			return true
 		}
-		return name != "" && name == ac.ActiveProxyNameIn(scope)
+		return name != "" && name == ac.APIService.ActiveProxyNameIn(scope)
 	}
 
 	// Срез для отображения в списке.
@@ -927,12 +927,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		// Без копии (SPEC 197): функцию зовут Length и каждая видимая
 		// строка на каждой перерисовке, а срез здесь только читается.
-		all := ac.ProxiesViewIn(scope)
+		all := ac.APIService.ProxiesViewIn(scope)
 		key := serversViewCacheKey{
 			total:     len(all),
 			filterRev: serversFilterRev,
 			selected:  len(selectedProxyNames),
-			active:    ac.ActiveProxyNameIn(scope),
+			active:    ac.APIService.ActiveProxyNameIn(scope),
 		}
 		for i := range all {
 			// Сумма замеров ловит и новый пинг, и смену состава при равной
@@ -1185,7 +1185,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		delayBackground.Refresh()
 
 		// Обновляем фон
-		if proxyInfo.Name == ac.ActiveProxyNameIn(scope) {
+		if proxyInfo.Name == ac.APIService.ActiveProxyNameIn(scope) {
 			background.FillColor = color.NRGBA{R: 144, G: 238, B: 144, A: 128} // Зеленый для активного
 		} else if _, sel := selectedProxyNames[proxyInfo.Name]; sel {
 			background.FillColor = color.NRGBA{R: 135, G: 206, B: 250, A: 128} // Синий для выделенных (один или несколько)
@@ -1269,7 +1269,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 						status.SetText(locale.Tf("Switch error: %s", err.Error()))
 					} else {
 						// Active name already set in APIService.SwitchProxy; pin active row to top like after API load.
-						ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, ac.ProxiesListIn(scope)))
+						ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, ac.APIService.ProxiesListIn(scope)))
 						if panel.proxiesList != nil {
 							panel.proxiesList.Refresh()
 							panel.proxiesList.ScrollToTop()
@@ -1300,7 +1300,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		vis := proxiesForListView()
 		n := len(selectedProxyNames)
 		if n == 0 {
-			ac.SetSelectedIndexIn(scope, -1)
+			ac.APIService.SetSelectedIndexIn(scope, -1)
 			proxiesListWidget.UnselectAll()
 			return
 		}
@@ -1313,15 +1313,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			for i := range vis {
 				if vis[i].Name == onlyName {
 					proxiesListWidget.Select(i)
-					ac.SetSelectedIndexIn(scope, i)
+					ac.APIService.SetSelectedIndexIn(scope, i)
 					return
 				}
 			}
-			ac.SetSelectedIndexIn(scope, -1)
+			ac.APIService.SetSelectedIndexIn(scope, -1)
 			proxiesListWidget.UnselectAll()
 			return
 		}
-		ac.SetSelectedIndexIn(scope, -1)
+		ac.APIService.SetSelectedIndexIn(scope, -1)
 		proxiesListWidget.UnselectAll()
 	}
 
@@ -1337,7 +1337,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				name = k
 				break
 			}
-			for _, p := range ac.ProxiesListIn(scope) {
+			for _, p := range ac.APIService.ProxiesListIn(scope) {
 				if p.Name == name {
 					status.SetText(locale.Tf("Selected: %s", p.DisplayOrName()))
 					return
@@ -1402,11 +1402,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if id >= 0 && id < len(vis) {
 			selectedProxyNames = map[string]struct{}{vis[id].Name: {}}
 			selectionAnchorVis = id
-			ac.SetSelectedIndexIn(scope, id)
+			ac.APIService.SetSelectedIndexIn(scope, id)
 		} else {
 			selectedProxyNames = make(map[string]struct{})
 			selectionAnchorVis = -1
-			ac.SetSelectedIndexIn(scope, -1)
+			ac.APIService.SetSelectedIndexIn(scope, -1)
 		}
 		refreshServersProxySelectionUI()
 	}
@@ -1415,7 +1415,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if proxiesListWidget == nil {
 			return
 		}
-		all := ac.ProxiesViewIn(scope)
+		all := ac.APIService.ProxiesViewIn(scope)
 		for name := range selectedProxyNames {
 			found := false
 			for i := range all {
@@ -1449,7 +1449,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// оба разбора кэшированы по mtime, но даже попадание в кэш — это Stat на
 	// файл, и делать его на строку списка нельзя.
 	refreshServersFacets = func() {
-		serversFacets = collectServersFacets(ac, ac.ProxiesListIn(scope), panel.scope)
+		serversFacets = collectServersFacets(ac, ac.APIService.ProxiesListIn(scope), panel.scope)
 	}
 
 	syncServersFilterButton = func() {
@@ -1484,7 +1484,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// числа он читается как пропавшие узлы.
 		if serversFilter.Active() {
 			status.SetText(locale.Tf("Filter: %d of %d shown",
-				len(proxiesForListView()), len(ac.ProxiesListIn(scope))))
+				len(proxiesForListView()), len(ac.APIService.ProxiesListIn(scope))))
 		}
 	}
 
@@ -1525,7 +1525,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// Функция сортировки по имени с указанным направлением
 	sortByName := func(ascending bool) {
-		proxies := ac.ProxiesListIn(scope)
+		proxies := ac.APIService.ProxiesListIn(scope)
 		if len(proxies) == 0 {
 			return
 		}
@@ -1545,7 +1545,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		currentSortType = "name"
 		savedSortNameAscending = ascending // Сохраняем направление для восстановления
-		ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
+		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
 		// Сортировка меняет порядок при том же delaySum — кэш видимого среза
 		// иначе отдаёт прежнюю проекцию до следующего события фильтра/выбора.
 		serversViewCacheValid = false
@@ -1557,7 +1557,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// Функция сортировки по задержке с указанным направлением
 	sortByDelay := func(ascending bool) {
-		proxies := ac.ProxiesListIn(scope)
+		proxies := ac.APIService.ProxiesListIn(scope)
 		if len(proxies) == 0 {
 			return
 		}
@@ -1598,7 +1598,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 		currentSortType = "delay"
 		savedSortDelayAscending = ascending // Сохраняем направление для восстановления
-		ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
+		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
 		serversViewCacheValid = false
 		if panel.proxiesList != nil {
 			panel.proxiesList.Refresh()
@@ -1632,7 +1632,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			return
 		}
-		proxies := ac.ProxiesListIn(scope)
+		proxies := ac.APIService.ProxiesListIn(scope)
 		if len(proxies) == 0 {
 			status.SetText(locale.T("No proxies to ping"))
 			return
@@ -1676,7 +1676,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 							completed++
 							return
 						}
-						updatedProxies := ac.ProxiesListIn(scope)
+						updatedProxies := ac.APIService.ProxiesListIn(scope)
 						for j := range updatedProxies {
 							if updatedProxies[j].Name == job.Name {
 								if err != nil {
@@ -1695,7 +1695,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 								break
 							}
 						}
-						ac.SetProxiesListIn(scope, updatedProxies)
+						ac.APIService.SetProxiesListIn(scope, updatedProxies)
 						if panel.proxiesList != nil {
 							panel.proxiesList.Refresh()
 						}
@@ -1761,7 +1761,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("Config path is not set."))
 			return
 		}
-		allProxies := ac.ProxiesListIn(scope)
+		allProxies := ac.APIService.ProxiesListIn(scope)
 		if len(allProxies) == 0 {
 			status.SetText(locale.T("No proxies to ping"))
 			return
@@ -1849,7 +1849,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			Facets: func() serversFilterFacets { return serversFacets },
 			Apply:  func() { applyServersFilterUI() },
 			Counts: func() (int, int) {
-				return len(proxiesForListView()), len(ac.ProxiesListIn(scope))
+				return len(proxiesForListView()), len(ac.APIService.ProxiesListIn(scope))
 			},
 			Status: func(text string) { status.SetText(text) },
 			Closed: func() { serversFilterWin = nil },
@@ -1892,7 +1892,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	}
 	updatePingErrorsFilterButton()
 	setListFilterStatus := func() {
-		all := ac.ProxiesListIn(scope)
+		all := ac.APIService.ProxiesListIn(scope)
 		total := len(all)
 		avail := 0
 		for i := range all {
@@ -2144,7 +2144,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			return
 		}
 		// Update status to show selected group and last used proxy for the group (if any)
-		lastUsed := ac.LastSelectedProxyForGroupIn(scope, value)
+		lastUsed := ac.APIService.LastSelectedProxyForGroupIn(scope, value)
 		if lastUsed != "" {
 			status.SetText(locale.Tf("Selected group '%s'. Last used proxy: %s", value, textnorm.NormalizeProxyDisplay(lastUsed)))
 		} else {
@@ -2225,8 +2225,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					showGroupList(group, fresh, now)
 					return
 				}
-				ac.SetProxiesListIn(scope, mergePreservingOrder(ac.ProxiesListIn(scope), fresh))
-				ac.SetActiveProxyNameIn(scope, now)
+				ac.APIService.SetProxiesListIn(scope, mergePreservingOrder(ac.APIService.ProxiesListIn(scope), fresh))
+				ac.APIService.SetActiveProxyNameIn(scope, now)
 				if panel.proxiesList != nil {
 					panel.proxiesList.Refresh()
 				}
