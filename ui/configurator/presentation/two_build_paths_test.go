@@ -178,6 +178,27 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			} else if !strings.Contains(report, "rule_target_not_root") {
 				t.Errorf("в отчёте нет записи о правиле на узел подписки:\n%s", report)
 			}
+
+			// Окно заменяет такую цель на прямой выход и называет причину в
+			// «Итоге», пока правилу не выбрали другую цель.
+			for i, want := range []bool{true, false} {
+				if i == 0 {
+					if err := p.LoadState(loaded); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					model.RuleTargetResets[0].Rule.SelectedOutbound = "OWN"
+				}
+				if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
+					t.Fatal(err)
+				}
+				if _, _, err := wizardbusiness.BuildFinalReportConfig(model); err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Contains(strings.Join(buildReportLines(t), "\n"), "SUB-NODE"); got != want {
+					t.Errorf("шаг %d: причина замены цели в отчёте: %v, нужно %v", i, got, want)
+				}
+			}
 		})
 	}
 }

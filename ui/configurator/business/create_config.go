@@ -24,6 +24,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -132,12 +133,7 @@ func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool)
 			Servers: model.DNSServers,
 			// SPEC 062: user DNS rules now flow through ctx.Preset.DNS.Rules
 			// (populated below via SyncDNSByOrderToState) so they emit in
-			// DNSRuleOrder, NOT before preset rules. The legacy RulesText
-			// path of MergeDNSSection would double-emit them (once here,
-			// once from MergePresetsIntoDNS) and pin user rules to the top
-			// regardless of the user's drag order. Mirrors what the
-			// Save→rebuild path does via core/config_service.go::dnsConfigForUpdate
-			// — that one also leaves RulesText empty when v6 state is active.
+			// DNSRuleOrder, NOT before preset rules.
 			Final:    model.DNSFinal,
 			Strategy: model.DNSStrategy,
 			// SPEC: IndependentCache removed (sing-box 1.14 deprecation).
@@ -249,6 +245,7 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 		return "", gen, err
 	}
 	corepkg.FeedBuildReportFromBuild(gen, res)
+	feedRuleTargetResets(gen, model)
 	text := string(res.ConfigJSON)
 	if !config.FinishBuildReport(gen) {
 		// Попытку обогнали, пока шла сборка: правка модели (инвалидация) или
@@ -257,6 +254,37 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 		return "", gen, fmt.Errorf("build report superseded by a newer attempt")
 	}
 	return text, gen, nil
+}
+
+// feedRuleTargetResets — в отчёт: правило, чью цель загрузка заменила на прямой
+// выход. Сборка такой потери не видит: в модели уже новая цель. Правило, которому
+// выбрали другую цель, выключенное или удалённое не называется.
+func feedRuleTargetResets(gen config.BuildGeneration, model *wizardmodels.WizardModel) {
+	var entries []config.BuildReportEntry
+	for _, r := range model.RuleTargetResets {
+		if !r.Rule.Enabled || r.Rule.SelectedOutbound != wizardmodels.DefaultOutboundTag || !containsRule(model.CustomRules, r.Rule) {
+			continue
+		}
+		name := r.Rule.Rule.Label
+		if name == "" {
+			name = locale.T("(unnamed rule)")
+		}
+		entries = append(entries, config.BuildReportEntry{
+			Kind: config.BuildReportEmitDegraded,
+			Reason: locale.Tf("Rule \"%s\" now goes to \"%s\": its target \"%s\" is not a Direction or one of your servers. Choose a target on the Rules tab.",
+				name, wizardmodels.DefaultOutboundTag, r.Target),
+		})
+	}
+	config.AddBuildReportEntries(gen, entries)
+}
+
+func containsRule(rules []*wizardmodels.RuleState, rule *wizardmodels.RuleState) bool {
+	for _, r := range rules {
+		if r == rule {
+			return true
+		}
+	}
+	return false
 }
 
 // BuildRemoteConfig собирает config.json для УДАЛЁННОЙ машины (SPEC 097).

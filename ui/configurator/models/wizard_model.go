@@ -66,6 +66,12 @@ type SourceNodeCount struct {
 	Enabled int
 }
 
+// RuleTargetReset — правило и его прежняя цель, которой нет среди допустимых.
+type RuleTargetReset struct {
+	Rule   *RuleState
+	Target string
+}
+
 type WizardModel struct {
 	// Sources — v5-canonical источники подписок и серверов (subscription/server).
 	// Editing UI напрямую мутирует этот слайс; на Save переезжает в
@@ -107,6 +113,9 @@ type WizardModel struct {
 	// По нему сборка снимает правило, нацеленное на узел подписки, и называет
 	// источник в отчёте — так же, как боевая.
 	GeneratedNodeOrigins map[string]build.NodeOrigin
+	// RuleTargetResets — правила, чью цель загрузка заменила на прямой выход:
+	// отчёт «Итога» называет причину. В файл не пишется.
+	RuleTargetResets []RuleTargetReset
 
 	// Template данные
 	TemplateData *wizardtemplate.TemplateData

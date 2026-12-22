@@ -46,6 +46,7 @@ func (p *WizardPresenter) LoadStateForBuild(stateFile *wizardmodels.WizardStateF
 			rs.SelectedOutbound = target
 		}
 	}
+	p.model.RuleTargetResets = nil
 	return nil
 }
 
@@ -80,6 +81,7 @@ func (p *WizardPresenter) resetForeignRuleTargets() {
 		known[tag] = true
 	}
 
+	p.model.RuleTargetResets = nil
 	for _, rs := range p.model.CustomRules {
 		if rs == nil {
 			continue
@@ -93,6 +95,7 @@ func (p *WizardPresenter) resetForeignRuleTargets() {
 		debuglog.WarnLog("SPEC 108: rule %q targeted %q — no such target, reset to %q",
 			rs.Rule.Label, target, wizardmodels.DefaultOutboundTag)
 		rs.SelectedOutbound = wizardmodels.DefaultOutboundTag
+		p.model.RuleTargetResets = append(p.model.RuleTargetResets, wizardmodels.RuleTargetReset{Rule: rs, Target: target})
 	}
 
 	// route.final: осиротевшая цель здесь увела бы ВЕСЬ трафик по умолчанию
