@@ -52,7 +52,7 @@ CI (`ci.yml`, job `release`) формирует тело релиза из дв�
    git describe --tags --exclude='*-prerelease'
    # Должно быть что-то вроде v0.8.7-N-gSHA; если далеко отошло — подумайте, нужен ли промежуточный пререлиз
    ```
-3. `docs/release_notes/upcoming.md` накопил пункты по всем фичам/багам, вошедшим в релиз. Формат — как в существующих файлах: `Highlights (EN)` + `Основное (RU)`, пункты со ссылками на SPEC'и.
+3. `docs/release_notes/upcoming.md` накопил пункты по всем фичам/багам, вошедшим в релиз. Формат — как в существующих файлах: `EN` с разделами `Highlights` и `Technical / Internal`, `RU` с разделами `Основное` и `Техническое / Внутреннее`. Пункты `Highlights` / `Основное` — для пользователя: без номеров спек и ссылок на них. В техническом разделе ссылка на спеку допустима, и её текст говорит, о чём спека, а не называет номер.
 4. **Pinned dependencies** (см. §5):
    - **`internal/constants.RequiredCoreVersion`** — соответствует версии форка `sing-box-lx`, на которой проводилось финальное QA релиза (fork-тег вида `X.Y.Z-lx.N`). Если вышел новый форк-релиз (или в upstream SagerNet появился критичный CVE/breaking-fix, который форк ребейзит) и решили бампнуть — отдельный коммит `chore(core): pin sing-box-lx X.Y.Z-lx.N` **до** тега, плюс пометка в release-notes. Win7 (`windows/386`) теперь тоже на форке (ассет `windows-386-legacy-windows-7`, с lx-сборки) — отдельной константы нет. Подробности — §5.1.
    - **`internal/constants.RequiredTemplateRef`** — source-default. Вручную не редактировать; CI-сборки инжектят SHA через `-ldflags`. Source-default бампится в §1.5 (post-flight).
@@ -180,13 +180,13 @@ CI сначала ищет `docs/release_notes/<SLUG>.md` (путь из 2.1). �
    ```markdown
    ## Highlights (EN)
 
-   - **<feature>** — one-line summary. See [SPEC NNN](../../SPECS/NNN-.../SPEC.md).
+   - **<feature>** — one-line summary for the user.
 
    Everything from **vX.Y.Z** is included — see the [vX.Y.Z release notes](https://github.com/Leadaxe/singbox-launcher/releases/tag/vX.Y.Z).
 
    ## Основное (RU)
 
-   - **<фича>** — одно предложение. См. [SPEC NNN](../../SPECS/NNN-.../SPEC.md).
+   - **<фича>** — одно предложение для пользователя.
 
    Всё из **vX.Y.Z** уже внутри — см. [release notes vX.Y.Z](https://github.com/Leadaxe/singbox-launcher/releases/tag/vX.Y.Z).
    ```
@@ -305,7 +305,7 @@ git tag -d vX.Y.Z
 ### 5.1 `RequiredCoreVersion` (manual)
 
 - **Где:** константа в `internal/constants/constants.go`.
-- **Источник ядра ([SPEC 072](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** теперь форк **`Leadaxe/sing-box-lx`** (`constants.SingboxCoreRepo`) — он собирает XHTTP (`with_xhttp`) и AmneziaWG (`with_awg`). Версия — fork-тег вида `X.Y.Z-lx.N` (форк-бинарь печатает полный тег в `sing-box version`, поэтому строгое сравнение в Core Dashboard работает). **Windows 7 (`windows/386`)** форк теперь собирает (ассет `windows-386-legacy-windows-7`, с `v1.14.0-lx.1-rc.17`) → тоже на форке, без отдельного upstream-пути (SourceForge/legacy-машинерия удалена). Ядро качается напрямую из GitHub-релиза по HTTPS — отдельной SHA256-сверки нет (источник доверенный, целостность канала обеспечивает TLS).
+- **Источник ядра ([SPEC 072](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** теперь форк **`Leadaxe/sing-box-lx`** (`constants.SingboxCoreRepo`) — он собирает XHTTP (`with_xhttp`) и AmneziaWG (`with_awg`). Версия — fork-тег вида `X.Y.Z-lx.N` (форк-бинарь печатает полный тег в `sing-box version`, поэтому строгое сравнение в Core Dashboard работает). **Windows 7 (`windows/386`)** форк теперь собирает (ассет `windows-386-legacy-windows-7`, с `v1.14.0-lx.1-rc.17`) → тоже на форке, без отдельного upstream-пути (SourceForge/legacy-машинерия удалена). Ядро качается из GitHub-релиза по HTTPS и сверяется с `SHA256SUMS` этого релиза: несовпадение отменяет установку, недоступный `SHA256SUMS` только отмечается в журнале. Поэтому `SHA256SUMS` обязан быть в каждом релизе форка.
 - **Что значит:** версия sing-box, которую `DownloadCore` поставит при «Download / Reinstall» из Core Dashboard. UI больше не предлагает «Update to latest».
 - **Кто меняет:** maintainer релиза. Бамп — отдельным коммитом перед тегом stable, или перед `gh workflow run` для пререлиза.
 - **Когда менять:** при выходе нового форк-релиза `vX.Y.Z-lx.N` (новые фичи/фиксы XHTTP/AWG, ребейз на upstream-тег) — авто-дискавери нет (by design [SPEC 046](../SPECS/046-F-C-PINNED_CORE_AND_TEMPLATE/SPEC.md)), поднимать константу вручную. Win7 (`windows/386`) — на той же `RequiredCoreVersion` (отдельной Win7-константы больше нет).

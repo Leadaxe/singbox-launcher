@@ -52,7 +52,7 @@ For pre-releases CI additionally prefixes the body with a `> ⚠️ **Pre-releas
    git describe --tags --exclude='*-prerelease'
    # Expect something like v0.8.7-N-gSHA; if it has drifted far, consider an intermediate pre-release
    ```
-3. `docs/release_notes/upcoming.md` has accumulated entries for every feature/bug in the release. The format matches the existing files: `Highlights (EN)` + `Основное (RU)`, entries linking to their SPECs.
+3. `docs/release_notes/upcoming.md` has accumulated entries for every feature/bug in the release. The format matches the existing files: `EN` with `Highlights` and `Technical / Internal`, `RU` with `Основное` and `Техническое / Внутреннее`. The entries of `Highlights` / `Основное` are for the user: no spec numbers and no links to specs. In the technical section a spec may be linked, and the link text says what it is about, not a number.
 4. **Pinned dependencies** (see §5):
    - **`internal/constants.RequiredCoreVersion`** — matches the `sing-box-lx` fork version the release's final QA was run against (a fork tag shaped `X.Y.Z-lx.N`). If a new fork release has shipped (or a critical CVE / breaking fix landed upstream in SagerNet and the fork rebased onto it) and you decide to bump — a separate `chore(core): pin sing-box-lx X.Y.Z-lx.N` commit **before** the tag, plus a note in the release notes. Win7 (`windows/386`) is on the fork too now (the `windows-386-legacy-windows-7` asset from the lx build) — there is no separate constant. Details in §5.1.
    - **`internal/constants.RequiredTemplateRef`** — the source default. Do not edit it by hand; CI builds inject the SHA via `-ldflags`. The source default is bumped in §1.5 (post-flight).
@@ -180,13 +180,13 @@ CI first looks for `docs/release_notes/<SLUG>.md` (the path from 2.1). If the fi
    ```markdown
    ## Highlights (EN)
 
-   - **<feature>** — one-line summary. See [SPEC NNN](../../SPECS/NNN-.../SPEC.md).
+   - **<feature>** — one-line summary for the user.
 
    Everything from **vX.Y.Z** is included — see the [vX.Y.Z release notes](https://github.com/Leadaxe/singbox-launcher/releases/tag/vX.Y.Z).
 
    ## Основное (RU)
 
-   - **<фича>** — одно предложение. См. [SPEC NNN](../../SPECS/NNN-.../SPEC.md).
+   - **<фича>** — одно предложение для пользователя.
 
    Всё из **vX.Y.Z** уже внутри — см. [release notes vX.Y.Z](https://github.com/Leadaxe/singbox-launcher/releases/tag/vX.Y.Z).
    ```
@@ -305,7 +305,7 @@ Every launcher version is tested against one specific pair of (sing-box core, wi
 ### 5.1 `RequiredCoreVersion` (manual)
 
 - **Where:** a constant in `internal/constants/constants.go`.
-- **Core source ([SPEC 072](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** the **`Leadaxe/sing-box-lx`** fork (`constants.SingboxCoreRepo`), which builds XHTTP (`with_xhttp`) and AmneziaWG (`with_awg`). The version is a fork tag shaped `X.Y.Z-lx.N` (the fork binary prints the full tag in `sing-box version`, so the strict comparison in the Core Dashboard works). **Windows 7 (`windows/386`)** is built by the fork as well (the `windows-386-legacy-windows-7` asset, since `v1.14.0-lx.1-rc.17`) → also on the fork, with no separate upstream path (the SourceForge/legacy machinery is gone). The core is downloaded straight from the GitHub release over HTTPS — there is no separate SHA256 verification (the source is trusted and TLS covers channel integrity).
+- **Core source ([SPEC 072](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** the **`Leadaxe/sing-box-lx`** fork (`constants.SingboxCoreRepo`), which builds XHTTP (`with_xhttp`) and AmneziaWG (`with_awg`). The version is a fork tag shaped `X.Y.Z-lx.N` (the fork binary prints the full tag in `sing-box version`, so the strict comparison in the Core Dashboard works). **Windows 7 (`windows/386`)** is built by the fork as well (the `windows-386-legacy-windows-7` asset, since `v1.14.0-lx.1-rc.17`) → also on the fork, with no separate upstream path (the SourceForge/legacy machinery is gone). The core is downloaded from the GitHub release over HTTPS and checked against `SHA256SUMS` of that release: a mismatch cancels the installation, an unavailable `SHA256SUMS` only goes to the log. So every fork release must carry `SHA256SUMS`.
 - **What it means:** the sing-box version `DownloadCore` installs on "Download / Reinstall" from the Core Dashboard. The UI no longer offers "Update to latest".
 - **Who changes it:** the release maintainer. The bump is a separate commit before a stable tag, or before `gh workflow run` for a pre-release.
 - **When to change it:** when a new fork release `vX.Y.Z-lx.N` ships (new XHTTP/AWG features or fixes, a rebase onto an upstream tag) — there is no auto-discovery (by design, [SPEC 046](../SPECS/046-F-C-PINNED_CORE_AND_TEMPLATE/SPEC.md)), so raise the constant by hand. Win7 (`windows/386`) rides the same `RequiredCoreVersion` (the separate Win7 constant is gone).
