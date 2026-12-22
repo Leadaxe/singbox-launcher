@@ -1,0 +1,7 @@
+# Tests under /ui/ that CI runs by name: they open no window and need no OpenGL
+# at run time. The rest of /ui/ stays out of the scripts.
+# Format: package, then the pattern for go test -run (no spaces).
+./ui TestAutoRefreshStepsMatchInterval|TestCollectSelectorGroups|TestMergePreservingOrder|TestSelectorGroupsOrder|TestSelectorReloader|TestUpdateRunningStatus
+./ui/configurator/business TestDuplicateFolder|TestRowRefresh|TestFinalBuild|TestSourceNodeCounts
+./ui/configurator/presentation TestBothBuildPathsAgree
+./ui/configurator/tabs TestSourceRowRefFollowsSource|TestCancelKeepsModelIdentityAndImportRules|TestSaveKeepsRuntimeFieldsFromLiveRecord|TestSaveAppliesWindowTogglesOverFreshFetch|TestWindowToggleSurvivesSaveAndFetch|TestUnappliedJSONAskedBeforeSave|TestRepeatedSubscriptionNameAddressedByOwnTag

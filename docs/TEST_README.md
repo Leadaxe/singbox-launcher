@@ -40,6 +40,9 @@ headless runner (`/ui/`, `fyne.io`), set up the environment (CGO, PATH, GCC on
 Windows), write a full log into `temp/<platform>/` and print the package list before
 starting.
 
+Tests under `/ui/` that open no window are run by name: the list is
+`build/ui_tests.txt`. Add a new test there, otherwise CI does not run it.
+
 | Parameter | Effect |
 |---|---|
 | `nopause` / `silent` | don't wait for a keypress at the end |
@@ -61,7 +64,7 @@ starting.
 | `core/backup` | export and import of LX Backup, rule links |
 | `core/debugapi` | the Debug API routes, schema gates, the mutation log |
 | `internal` | leaf utilities: locales, the traffic profiler, platform helpers, `wizardsync` |
-| `ui` | **excluded from the scripts** — wizard business logic, models, machine-row formatting |
+| `ui` | **excluded from the scripts**, except the tests listed in `build/ui_tests.txt` — wizard business logic, models, machine-row formatting |
 | `api` | the Clash API client |
 
 ## The contract corpus (shared with LxBox)

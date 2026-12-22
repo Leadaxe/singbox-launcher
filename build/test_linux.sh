@@ -36,4 +36,13 @@ echo "$PKGS"
 go test $TEST_FLAGS -count=1 $PKGS 2>&1 | tee "$TEST_OUTPUT_DIR/test_output.log"
 EXIT_CODE=${PIPESTATUS[0]}
 
+# Window-free tests under /ui/, by name (build/ui_tests.txt)
+while read -r pkg pattern; do
+    case "$pkg" in ''|'#'*) continue ;; esac
+    go test -v -count=1 -run "$pattern" "$pkg" < /dev/null 2>&1 | tee -a "$TEST_OUTPUT_DIR/test_output.log"
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+        EXIT_CODE=1
+    fi
+done < build/ui_tests.txt
+
 exit $EXIT_CODE
