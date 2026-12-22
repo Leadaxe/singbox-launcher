@@ -12,6 +12,8 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
+
+	"github.com/muhammadmuzzammil1998/jsonc"
 )
 
 func axisInline(name string, num int) state.Rule {
@@ -164,18 +166,29 @@ func TestImportKeepsAxisZonesAndFileDNSDuplicates(t *testing.T) {
 		{ID: "fakeip", Num: num(1130),
 			Rules: []map[string]interface{}{{"ip_cidr": "198.18.0.0/15", "outbound": "direct-out"}}},
 	}
-	route, err := build.MergePresetsIntoRoute(
-		json.RawMessage(`{"rules":[{"domain_suffix":["template.example"],"outbound":"direct-out"}]}`),
-		build.PresetMergeContext{Presets: presets, Rules: recv.Rules})
+	res, err := build.BuildConfig(build.BuildContext{
+		Template: &template.TemplateData{
+			Presets: presets,
+			Config: map[string]json.RawMessage{
+				"outbounds": json.RawMessage(`[{"type":"direct","tag":"direct-out"}]`),
+				"route":     json.RawMessage(`{"rules":[{"domain_suffix":["template.example"],"outbound":"direct-out"}]}`),
+			},
+			ConfigOrder: []string{"outbounds", "route"},
+		},
+		Preset: build.PresetMergeContext{Presets: presets, Rules: recv.Rules},
+	})
 	if err != nil {
-		t.Fatalf("MergePresetsIntoRoute: %v", err)
+		t.Fatalf("BuildConfig: %v", err)
 	}
-	var parsed struct {
-		Rules []map[string]interface{} `json:"rules"`
+	var cfg struct {
+		Route struct {
+			Rules []map[string]interface{} `json:"rules"`
+		} `json:"route"`
 	}
-	if err := json.Unmarshal(route, &parsed); err != nil {
-		t.Fatalf("route: %v", err)
+	if err := json.Unmarshal(jsonc.ToJSON([]byte(res.ConfigJSON)), &cfg); err != nil {
+		t.Fatalf("config: %v", err)
 	}
+	parsed := cfg.Route
 	var got []string
 	for _, r := range parsed.Rules {
 		raw, _ := json.Marshal(r)

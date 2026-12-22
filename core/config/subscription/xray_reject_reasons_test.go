@@ -28,7 +28,7 @@ func TestXrayEmptyUserIDGivesRealReason(t *testing.T) {
 	  }]
 	}]`
 
-	nodes, reasons, err := ParseNodesFromXrayJSONArrayEx(raw, nil)
+	nodes, reasons, err := xrayArrayNodesAndReasons(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestXrayUnsupportedProtocolStaysSeparate(t *testing.T) {
 	  }]
 	}]`
 
-	nodes, reasons, err := ParseNodesFromXrayJSONArrayEx(raw, nil)
+	nodes, reasons, err := xrayArrayNodesAndReasons(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestXrayRejectReasonsAreCompact(t *testing.T) {
 	}
 	sb.WriteString("]")
 
-	nodes, reasons, err := ParseNodesFromXrayJSONArrayEx(sb.String(), nil)
+	nodes, reasons, err := xrayArrayNodesAndReasons(sb.String(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestXrayCleanArrayHasNoReasons(t *testing.T) {
 	  }]
 	}]`
 
-	nodes, reasons, err := ParseNodesFromXrayJSONArrayEx(raw, nil)
+	nodes, reasons, err := xrayArrayNodesAndReasons(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

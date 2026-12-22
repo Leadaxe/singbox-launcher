@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"singbox-launcher/core/events"
-	"singbox-launcher/core/state"
 )
 
 // DefaultAutoPingMaxProxies — soft cap for the auto-ping-after-connect storm.
@@ -198,26 +197,6 @@ func (s *StateService) clearConfigStaleIf(cond func() bool) {
 	s.ConfigStaleMutex.Unlock()
 	if cleared {
 		s.publishStateChanged([]string{"restart_dirty_cleared"})
-	}
-}
-
-// ApplyDiff (SPEC 045 phase 4.1) — atomically translates a state.Diff into
-// dirty-marker flags following the canonical mapping:
-//
-//	Diff.AffectsParser()   → MarkCacheStale()
-//	Diff.AffectsTemplate() → MarkConfigStale()
-//
-// Called by Configurator presenter after a successful state.Save. Idempotent:
-// if Diff.IsEmpty() — no-op.
-func (s *StateService) ApplyDiff(d state.Diff) {
-	if d.IsEmpty() {
-		return
-	}
-	if d.AffectsParser() {
-		s.MarkCacheStale()
-	}
-	if d.AffectsTemplate() {
-		s.MarkConfigStale()
 	}
 }
 

@@ -184,19 +184,8 @@ var (
 // GetController returns the global AppController singleton, or nil if
 // NewAppController has not run yet. main.go constructs the controller before
 // any UI/service code calls this (single construction path — ADR-070-7), so
-// callers can rely on a non-nil result; GetControllerOrPanic makes that
-// contract explicit.
+// callers can rely on a non-nil result.
 func GetController() *AppController {
-	return instance
-}
-
-// GetControllerOrPanic returns the global AppController, panicking if the
-// singleton has not been constructed yet. Use at callsites that cannot
-// proceed without it — all of which run after main.go's NewAppController.
-func GetControllerOrPanic() *AppController {
-	if instance == nil {
-		panic("core: GetController called before NewAppController")
-	}
 	return instance
 }
 
@@ -530,37 +519,6 @@ func forceExitAfter(d time.Duration, phase string) {
 		debuglog.WarnLog("Shutdown watchdog: %s did not finish within %s, forcing process exit (a running core may be left behind)", phase, d)
 		os.Exit(0)
 	})
-}
-
-// RunHidden launches an external command in a hidden window.
-func (ac *AppController) RunHidden(name string, args []string, logPath string, dir string) error {
-	cmd := exec.Command(name, args...)
-	platform.PrepareCommand(cmd)
-	if dir != "" {
-		cmd.Dir = dir
-	}
-
-	if logPath != "" {
-		if logPath == ac.FileService.ChildLogPath && ac.FileService.ChildLogFile != nil {
-			// For sing-box logs, check and rotate if needed before writing
-			ac.FileService.CheckAndRotateLogFile(logPath)
-			logFile := ac.FileService.ChildLogFile
-			// Don't truncate - append to preserve logs, rotation handles size limits
-			cmd.Stdout = logFile
-			cmd.Stderr = logFile
-		} else {
-			// For other logs (parser), use truncate mode for clean start
-			logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, platform.DefaultFileMode)
-			if err != nil {
-				return fmt.Errorf("RunHidden: cannot open log file '%s': %w", logPath, err)
-			}
-			defer debuglog.RunAndLog(fmt.Sprintf("RunHidden: close log file %s", logPath), logFile.Close)
-			cmd.Stdout = logFile
-			cmd.Stderr = logFile
-		}
-	}
-
-	return cmd.Run()
 }
 
 // CheckLinuxCapabilities checks Linux capabilities and shows a suggestion if needed

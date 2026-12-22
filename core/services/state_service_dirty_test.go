@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"singbox-launcher/core/events"
-	"singbox-launcher/core/state"
 )
 
 // TestCacheStale_SetClearReadback — базовая жизнь маркера.
@@ -38,51 +37,6 @@ func TestConfigStale_SetClearReadback(t *testing.T) {
 	s.ClearConfigStale()
 	if s.IsConfigStale() {
 		t.Fatalf("after Clear, ConfigStale must be false")
-	}
-}
-
-// TestApplyDiff_NoOpOnEmpty — пустой Diff не поднимает флагов.
-func TestApplyDiff_NoOpOnEmpty(t *testing.T) {
-	s := NewStateService()
-	s.ApplyDiff(state.Diff{})
-	if s.IsCacheStale() || s.IsConfigStale() {
-		t.Fatalf("empty diff must not raise flags")
-	}
-}
-
-// TestApplyDiff_ParserOnly — изменения только в parser-конфиге → CacheStale.
-func TestApplyDiff_ParserOnly(t *testing.T) {
-	s := NewStateService()
-	s.ApplyDiff(state.Diff{ProxiesChanged: true})
-	if !s.IsCacheStale() {
-		t.Fatalf("ProxiesChanged must raise CacheStale")
-	}
-	if s.IsConfigStale() {
-		t.Fatalf("ProxiesChanged must NOT raise ConfigStale")
-	}
-}
-
-// TestApplyDiff_TemplateOnly — изменения шаблона → ConfigStale.
-func TestApplyDiff_TemplateOnly(t *testing.T) {
-	s := NewStateService()
-	s.ApplyDiff(state.Diff{VarsChanged: true})
-	if !s.IsConfigStale() {
-		t.Fatalf("VarsChanged must raise ConfigStale")
-	}
-	if s.IsCacheStale() {
-		t.Fatalf("VarsChanged must NOT raise CacheStale")
-	}
-}
-
-// TestApplyDiff_BothFlags — одновременное изменение поднимает оба.
-func TestApplyDiff_BothFlags(t *testing.T) {
-	s := NewStateService()
-	s.ApplyDiff(state.Diff{ProxiesChanged: true, DNSOptionsChanged: true})
-	if !s.IsCacheStale() {
-		t.Fatalf("CacheStale expected")
-	}
-	if !s.IsConfigStale() {
-		t.Fatalf("ConfigStale expected")
 	}
 }
 

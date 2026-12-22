@@ -2,8 +2,6 @@ package subscription
 
 import (
 	"testing"
-
-	"singbox-launcher/core/config/configtypes"
 )
 
 // SPEC 113-A §4 — группа не теряет схлопнутых членов (находка аудита M1).
@@ -64,38 +62,6 @@ func TestGroupMembersDeduplicatedAfterRebind(t *testing.T) {
 	members := groups[0].MemberRawTags
 	if len(members) != 1 || members[0] != "a" {
 		t.Fatalf("состав группы = %v, ожидался [a] без повтора", members)
-	}
-}
-
-// Превью ≡ боевой разбор: DedupParsedNodes (его зовёт вкладка Preview окна
-// источника) обязан перепривязывать состав так же, а не показывать группу,
-// ссылающуюся в пустоту.
-func TestDedupParsedNodesRebindsGroupMembers(t *testing.T) {
-	withContentSignatureHook(t)
-
-	node := func(tag, server string) *configtypes.ParsedNode {
-		return &configtypes.ParsedNode{
-			Tag: tag, Scheme: "vless", Server: server, Port: 443,
-			Outbound: map[string]interface{}{"type": "vless", "tag": tag, "server": server},
-		}
-	}
-	group := &configtypes.ParsedNode{
-		Tag: "auto", Scheme: configtypes.SchemeGroup,
-		Outbound: map[string]interface{}{
-			"type":                      "urltest",
-			configtypes.GroupMembersKey: []interface{}{"a2", "b"},
-		},
-	}
-	got := DedupParsedNodes([]*configtypes.ParsedNode{
-		node("a", "a.com"), node("b", "b.com"), node("a2", "a.com"), group,
-	})
-
-	if len(got) != 3 {
-		t.Fatalf("получено %d узлов, ожидалось 3 (a, b, группа): %v", len(got), tagsOfNodes(got))
-	}
-	members := groupMembersOf(group)
-	if len(members) != 2 || members[0] != "a" || members[1] != "b" {
-		t.Fatalf("состав превью = %v, ожидался [a b]", members)
 	}
 }
 

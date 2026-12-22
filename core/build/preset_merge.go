@@ -37,7 +37,7 @@ import (
 //   - Файла нет → возвращаем skip=true (caller пропустит и dangling-ref
 //     cleanup уберёт ссылку из rule.rule_set).
 //
-// preset-prefix tag (`<preset_id>:<local_tag>`) уже задан в ExpandPreset и
+// preset-prefix tag (`<preset_id>:<local_tag>`) уже задан в ExpandPresetForNodes и
 // сохраняется — мы только меняем type/path/strip url.
 // resourceDir (SPEC 063) — каталог ресурсов УДАЛЁННОЙ машины. Когда задан,
 // в path уезжает он: конфиг исполняет ядро на той стороне, где пути лаунчера
@@ -232,7 +232,7 @@ func SRSTagFromURL(urlStr string) string { return srsTagFromURLLocal(urlStr) }
 
 func srsTagFromURLLocal(urlStr string) string { return srstag.TagFromURL(urlStr) }
 
-// PresetMergeContext — input для MergePresetsIntoRoute/DNS.
+// PresetMergeContext — input для mergePresetsIntoRouteNamed/DNS.
 type PresetMergeContext struct {
 	Presets []template.Preset
 	Rules   []state.Rule
@@ -291,7 +291,7 @@ type PresetMergeContext struct {
 	// TemplateRouteRuleSetTags (SPEC 188, TEMPLATE_LANG §6.13) — теги
 	// route.rule_set шаблона: заняты до раздачи тегов наборам правил и
 	// считаются выпущенными при проверке рукописных rule_set. Заполняет
-	// BuildConfig из route-секции шаблона; MergePresetsIntoRoute и
+	// BuildConfig из route-секции шаблона; mergePresetsIntoRouteNamed и
 	// CollectEmittedRouteRuleSetTags при nil берут их из своего routeRaw.
 	// nil у вызова без route-секции — теги без шаблона, проверки висячих
 	// рукописных ссылок нет.
@@ -347,21 +347,11 @@ func hasNonSortablePreset(presets []template.Preset) bool {
 	return false
 }
 
-// MergePresetsIntoRoute — единый emit-путь route через ResolveRoute()
-// (SPEC 056-R-N follow-up). Симметрично MergePresetsIntoDNS.
+// mergePresetsIntoRouteNamed — единый emit-путь route через ResolveRouteTagged
+// (SPEC 056), симметрично MergePresetsIntoDNS: только включённые правила, без
+// повторов по тегу, без наборов, чей файл не скачан.
 //
-// Алгоритм: ResolveRoute → filter Enabled (Active всегда true для inline/srs;
-// для preset уже отфильтровано ExpandPreset через if/if_or) → merge с уже
-// эмитнутыми из template (dedup по tag).
-//
-// Skipped rule_sets (remote .srs не cached) пропускаются; dangling rule_set
-// refs в routing rule уже очищены resolver'ом через cleanDanglingRuleSetInRule.
-func MergePresetsIntoRoute(routeRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, error) {
-	out, _, _, err := mergePresetsIntoRouteNamed(routeRaw, ctx)
-	return out, err
-}
-
-// mergePresetsIntoRouteNamed — MergePresetsIntoRoute плюс имена правил по
+// Кроме route отдаёт имена правил по
 // позиции в итоговом route.rules[]: имя записи inline/srs, подпись (или id)
 // пресета; правила шаблона и legacy-проекции — пустая строка. Имена нужны
 // записи `rule_target_missing` (контракт 1.1.194): снятое правило
@@ -421,7 +411,7 @@ func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext
 	}
 
 	// Emit rules: Active && Enabled. (Active=true для inline/srs always;
-	// для preset — уже отфильтрован в ResolveRoute.)
+	// для preset — уже отфильтрован в ResolveRouteTagged.)
 	//
 	// SPEC 106: правила с номером НИЖЕ пользовательской зоны — системные
 	// якоря (traffic-processing = 0). Они обязаны идти ПЕРЕД теми, что пришли
@@ -689,13 +679,13 @@ func templateLikeFromCtx(ctx PresetMergeContext) template.TemplateData {
 // шаблона — ссылка живая, просто не увиденная.
 //
 // Поэтому источники здесь перечислены ровно те же, из которых складывается
-// `route.rule_set` в `MergeRouteSection` + `MergePresetsIntoRoute`:
+// `route.rule_set` в `MergeRouteSection` + `mergePresetsIntoRouteNamed`:
 //
 //  1. теги, уже стоящие в route-секции шаблона (`routeRaw`);
 //  2. rule_set'ы легаси-пути `RouteConfig.Rules` (enabled);
 //  3. всё, что эмитит резолвер правил состояния — ЛЮБОГО kind'а
 //     (preset / srs / inline), кроме пропущенных (`Skipped`) и выключенных,
-//     ровно по тем же условиям, что и `MergePresetsIntoRoute`.
+//     ровно по тем же условиям, что и `mergePresetsIntoRouteNamed`.
 //
 // Новый вид правила, эмитящий rule_set, приходит сюда сам: источник —
 // `ResolveRouteWithGlobals`, а не перечисление kind'ов.
@@ -721,9 +711,9 @@ func CollectEmittedRouteRuleSetTags(routeRaw json.RawMessage, ctx PresetMergeCon
 	}
 
 	// (2) Единый резолв правил состояния — тот же вызов, что и в
-	// MergePresetsIntoRoute, с теми же фильтрами эмиссии.
+	// mergePresetsIntoRouteNamed, с теми же фильтрами эмиссии.
 	st := &state.State{Rules: ctx.Rules, DNS: ctx.DNS}
-	// PresetNodes — как в MergePresetsIntoRoute: наборы пресета for_each_node*
+	// PresetNodes — как в mergePresetsIntoRouteNamed: наборы пресета for_each_node*
 	// раскрываются по узлам, без них множество было бы неполным (SPEC 153).
 	tdVal := template.TemplateData{Presets: ctx.Presets, Vars: ctx.TemplateVars, PresetNodes: ctx.PresetNodes}
 	resolved := ResolveRouteTagged(st, &tdVal, ctx.DataDir, ctx.SrsCachedPaths, ctx.Target, ctx.globalVarValues(), ctx.FinalOutboundTags, templateTags)

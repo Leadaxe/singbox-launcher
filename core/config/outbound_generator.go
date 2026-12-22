@@ -761,20 +761,15 @@ func generateEndpointJSONBare(node *ParsedNode, forConfig bool, remoteRoot strin
 	return buf.String(), nil
 }
 
-// EmitNodeJSONs renders one parsed node exactly as the final config carries
-// it: endpoint scheme (IsEndpointScheme) → a single endpoints entry,
-// everything else → one or more
-// outbounds entries (SPEC 094 B3 detour-chain hops first, then the main
-// outbound with "detour" stamped onto a copy of its map).
+// EmitNodeJSONsFor renders one parsed node exactly as the final config carries
+// it: endpoint scheme (IsEndpointScheme) → a single endpoints entry, everything
+// else → one or more outbounds entries (SPEC 094 B3: detour-chain hops first,
+// then the main outbound with "detour" stamped onto a copy of its map).
 //
-// Shared by the generation pipeline and the Source edit window's JSON tab —
-// one emission point, so what the tab shows is byte-for-byte what the build
-// puts into config.json.
-func EmitNodeJSONs(node *ParsedNode) (outboundJSONs []string, endpointJSON string, err error) {
-	return EmitNodeJSONsFor(node, "")
-}
-
-// EmitNodeJSONsFor — EmitNodeJSONs для цели сборки: remoteRoot — корень
+// Shared by the generation pipeline and the Source edit window's JSON tab — one
+// emission point, so what the tab shows is byte-for-byte what the build writes.
+//
+// remoteRoot — корень
 // состояния tailnet на машине-исполнителе (пусто = своя машина). Превью окна
 // машины обязано звать её с тем же корнем, что и сборка этой машины, иначе
 // вкладка JSON показала бы не то, что уедет в конфиг.

@@ -2,7 +2,7 @@
 //
 // SPEC 057-R-N (current): preset outbound binding живёт в state directly
 // через Ref/Updates fields на Direction. Runtime path использует
-// SyncOutboundsWithActivePresets (sync_outbounds.go) +
+// SyncOutboundsWithTemplate (sync_outbounds.go) +
 // MergeOutboundUpdatesInPlace (resolve_outbounds.go).
 //
 // Этот файл оставляет вспомогательные helper'ы:
@@ -59,7 +59,7 @@ type presetOutboundEntry struct {
 // template default'ов; пустые/отсутствующие резолвятся через
 // preset.vars[].Default).
 //
-// Алгоритм идентичен ExpandPreset (rule/rule_set/dns_rule path), но для
+// Алгоритм идентичен ExpandPresetForNodes (rule/rule_set/dns_rule path), но для
 // каждой entry дополнительно:
 //   - normalizes Mode ("" → "add"; loader уже зачистил unknown);
 //   - JSON round-trip через map для substitute @var;
@@ -67,7 +67,7 @@ type presetOutboundEntry struct {
 //   - типизированный re-unmarshal в configtypes.Direction.
 //
 // На unresolved @var — entry skip + warning, остальные entries продолжают
-// обрабатываться (в отличие от ExpandPreset который отменяет весь preset
+// обрабатываться (в отличие от ExpandPresetForNodes который отменяет весь preset
 // на unresolved — там dangling @var в rule_set/rule может всё разломать,
 // здесь же одна сломанная entry не блокирует другие).
 func ExpandPresetOutbounds(preset *template.Preset, userVars map[string]string, target template.TargetSpec) ([]presetOutboundEntry, []ExpandWarning) {
@@ -75,7 +75,7 @@ func ExpandPresetOutbounds(preset *template.Preset, userVars map[string]string, 
 		return nil, nil
 	}
 
-	// === 1. Build varsMap (тот же паттерн что в ExpandPreset). ===
+	// === 1. Build varsMap (тот же паттерн что в ExpandPresetForNodes). ===
 	varsMap := make(map[string]string, len(preset.Vars))
 	for _, v := range preset.Vars {
 		if userVal, ok := userVars[v.Name]; ok && userVal != "" {

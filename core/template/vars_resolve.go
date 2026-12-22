@@ -232,7 +232,7 @@ func VarByName(vars []TemplateVar, name string) (TemplateVar, bool) {
 }
 
 // VarUISatisfied: условие показа/включения строки Settings для этой var (пустые If/IfOr → всегда true).
-// Семантика совпадает с params.if / if_or (ParamBoolVarTrue, VarAppliesOnGOOS).
+// Семантика совпадает с params.if / if_or (scopeToPlatform, VarAppliesOnGOOS).
 //
 // Обёртка над VarUISatisfiedFor для вызывающих без таргета (local).
 func VarUISatisfied(v TemplateVar, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, goos string) bool {
@@ -268,7 +268,7 @@ func VarUISatisfiedFor(v TemplateVar, varByName map[string]TemplateVar, resolved
 // браться из состояния: `if_or: [tun_builtin, tun]`, где tun_builtin —
 // windows/linux, а tun — darwin, на macOS должен смотреть только на tun.
 // Иначе строка останется активной из-за значения, которого на этой ОС не
-// существует (поведение старого ParamBoolVarTrue, vars_resolve.go:480).
+// существует.
 //
 // Реализуется вырезанием таких имён из resolved: предикат не найдёт значение и
 // даст false — тот же результат, но одной семантикой движка.
@@ -573,7 +573,7 @@ func readJSONLiteralAsString(raw json.RawMessage) string {
 }
 
 // VarAppliesOnGOOS: пустой platforms — на всех ОС; иначе только совпадение с goos (Win7-сборка — windows/386).
-// Если текущая ОС не входит в список, переменная для params.if / if_or считается ложной (см. ParamBoolVarTrue),
+// Если текущая ОС не входит в список, переменная для params.if / if_or считается ложной (см. scopeToPlatform),
 // даже если в resolved осталось значение из state с другой платформы.
 func VarAppliesOnGOOS(platforms []string, goos string) bool {
 	if len(platforms) == 0 {
@@ -581,58 +581,6 @@ func VarAppliesOnGOOS(platforms []string, goos string) bool {
 	}
 	for _, p := range platforms {
 		if p == goos {
-			return true
-		}
-	}
-	return false
-}
-
-// ParamBoolVarTrue: для if / if_or — bool var объявлена в шаблоне, подходит под текущую ОС (VarAppliesOnGOOS)
-// и в resolved равна "true". Не подходит под goos → false (как «нет переменной» для условия), без учёта resolved.
-//
-// SPEC 067 Phase 3: канонический формат имени — "@var". Префикс strip'ается в начале;
-// без префикса (legacy) запись считается допустимой только если validator уже её
-// пропустил (валидатор ловит missing-`@` на load — см. validateOuterIfList).
-func ParamBoolVarTrue(name string, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, goos string) bool {
-	name = strings.TrimPrefix(name, "@")
-	vd, ok := varByName[name]
-	if !ok || vd.Type != "bool" {
-		return false
-	}
-	if !VarAppliesOnGOOS(vd.Platforms, goos) {
-		return false
-	}
-	r, ok := resolved[name]
-	if !ok || strings.TrimSpace(r.Scalar) != "true" {
-		return false
-	}
-	return true
-}
-
-// ParamIfSatisfied: все предикаты в if истинны на текущей ОС.
-func ParamIfSatisfied(ifNames []string, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, goos string) bool {
-	return ParamIfSatisfiedFor(ifNames, varByName, resolved, TargetSpec{GOOS: goos}.Normalized())
-}
-
-// ParamIfSatisfiedFor — все предикаты истинны для указанного таргета.
-func ParamIfSatisfiedFor(ifNames []string, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, target TargetSpec) bool {
-	for _, expr := range ifNames {
-		if !condEntryTrue(expr, varByName, resolved, target) {
-			return false
-		}
-	}
-	return true
-}
-
-// ParamIfOrSatisfied: хотя бы один предикат из списка истинен на текущей ОС.
-func ParamIfOrSatisfied(ifOrNames []string, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, goos string) bool {
-	return ParamIfOrSatisfiedFor(ifOrNames, varByName, resolved, TargetSpec{GOOS: goos}.Normalized())
-}
-
-// ParamIfOrSatisfiedFor — хотя бы один предикат истинен для таргета.
-func ParamIfOrSatisfiedFor(ifOrNames []string, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, target TargetSpec) bool {
-	for _, expr := range ifOrNames {
-		if condEntryTrue(expr, varByName, resolved, target) {
 			return true
 		}
 	}
@@ -665,29 +613,6 @@ func VarConditionIsTargetOnly(v TemplateVar) bool {
 	return true
 }
 
-// condEntryTrue вычисляет ОДНУ запись if/if_or.
-//
-// Голое "@name" сохраняет исторический смысл (bool-var истинна на этой ОС),
-// чтобы существующие шаблоны не поехали. Всё, что начинается с "{", —
-// JSON-предикат языка #if, вычисляемый ТЕМ ЖЕ evaluatePredicate, что и
-// внутри config-секций: одна грамматика, одно место отказа.
-func condEntryTrue(expr string, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, target TargetSpec) bool {
-	trimmed := strings.TrimSpace(expr)
-	if !strings.HasPrefix(trimmed, "{") {
-		return ParamBoolVarTrue(trimmed, varByName, resolved, target.Normalized().GOOS)
-	}
-	var node interface{}
-	if err := json.Unmarshal([]byte(trimmed), &node); err != nil {
-		debuglog.WarnLog("template: if predicate %q — invalid JSON: %v; treating as false", trimmed, err)
-		return false
-	}
-	varTypes := make(map[string]string, len(varByName))
-	for name, vd := range varByName {
-		varTypes[name] = vd.Type
-	}
-	return evaluatePredicate(node, varTypes, resolved, target.Normalized())
-}
-
 // VarIndex строит map name -> TemplateVar.
 func VarIndex(vars []TemplateVar) map[string]TemplateVar {
 	m := make(map[string]TemplateVar, len(vars))
@@ -698,11 +623,6 @@ func VarIndex(vars []TemplateVar) map[string]TemplateVar {
 		m[v.Name] = v
 	}
 	return m
-}
-
-// DisplaySettingValue строка для UI Settings без генерации clash_secret (плейсхолдер из шаблона).
-func DisplaySettingValue(vars []TemplateVar, state map[string]string, rawFull json.RawMessage, name string) string {
-	return DisplaySettingValueFor(vars, state, rawFull, name, LocalTarget())
 }
 
 // DisplaySettingValueFor — то же для конкретного таргета (SPEC 097).

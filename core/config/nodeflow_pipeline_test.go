@@ -122,11 +122,11 @@ func TestPipelineAllInputsAgree(t *testing.T) {
 	// Xray-форма: у неё нет packet_encoding (Xray его не знает), поэтому
 	// сверяется всё остальное — иначе пришлось бы выдумывать поле, которого
 	// в чужом диалекте нет, и тест проверял бы выдумку.
-	xrayNodes, err := subscription.ParseNodesFromXrayJSONArray(xrayJSON, nil)
-	if err != nil || len(xrayNodes) != 1 {
-		t.Fatalf("ParseNodesFromXrayJSONArray: err=%v nodes=%d", err, len(xrayNodes))
+	xrayBody, err := subscription.ParseSubscriptionBody([]byte(xrayJSON), nil, 0)
+	if err != nil || len(xrayBody.Entries) != 1 || xrayBody.Entries[0].Node == nil {
+		t.Fatalf("ParseSubscriptionBody: err=%v body=%+v", err, xrayBody)
 	}
-	fromXray := pipelineFromOutbound(t, "vless", configtypes.NodeSourceXray, xrayNodes[0].Outbound)
+	fromXray := pipelineFromOutbound(t, "vless", configtypes.NodeSourceXray, xrayBody.Entries[0].Node.Outbound)
 	var uriEntry, xrayEntry map[string]interface{}
 	if err := json.Unmarshal([]byte(fromURI.Body), &uriEntry); err != nil {
 		t.Fatalf("тело ссылки не разбирается: %v", err)

@@ -517,18 +517,6 @@ func (s *Space) INIKeys() []string {
 	return out
 }
 
-func (s *Space) INISections() []string {
-	if s == nil {
-		return nil
-	}
-	out := make([]string, 0, len(s.ini))
-	for k := range s.ini {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // SplitAuthority режет authority СВОИМ лексером, а не url.Parse.
 //
 // Норма кампании: платформенный парсер URL на `host:443,20000-30000`

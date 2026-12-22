@@ -70,7 +70,7 @@ func TestTgIPv6Preset(t *testing.T) {
 				Presets: td.Presets,
 				Rules:   []state.Rule{presetRule("tg-ipv6", tc.vars, true)},
 			}
-			outRaw, err := MergePresetsIntoRoute(json.RawMessage(`{"rules":[]}`), ctx)
+			outRaw, _, _, err := mergePresetsIntoRouteNamed(json.RawMessage(`{"rules":[]}`), ctx)
 			if err != nil {
 				t.Fatal(err)
 			}

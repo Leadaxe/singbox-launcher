@@ -77,23 +77,6 @@ func AppendExcludedSources(gen BuildGeneration, list []SourceExclusion) {
 	AddBuildReportEntries(gen, entries)
 }
 
-// ExcludedSources — копия записей об исключённых источниках. Копия, а не сам
-// слайс: читатель из UI не должен уметь испортить отчёт следующей сборке.
-func ExcludedSources() []SourceExclusion {
-	buildReportMu.RLock()
-	defer buildReportMu.RUnlock()
-	var out []SourceExclusion
-	for _, e := range buildReport {
-		if e.Kind != BuildReportSourceExcluded {
-			continue
-		}
-		out = append(out, SourceExclusion{
-			SourceID: e.SourceID, SourceLabel: e.SourceLabel, Reason: e.Reason,
-		})
-	}
-	return out
-}
-
 // ExcludedSourceReason — причина исключения источника с данным ULID; пусто,
 // если источник в конфиг попал. Строка Wizard → Sources спрашивает именно так:
 // у неё на руках id, а не позиция в сборке.

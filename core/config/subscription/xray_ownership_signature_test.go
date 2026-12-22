@@ -42,7 +42,7 @@ const xrayTransportTwinsSubscription = `[
 func TestXrayOwnershipKeepsTransportTwins(t *testing.T) {
 	withContentSignatureHook(t)
 
-	nodes, err := ParseNodesFromXrayJSONArray(xrayTransportTwinsSubscription, nil)
+	nodes, err := xrayArrayNodes(xrayTransportTwinsSubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ const xrayByteCopySubscription = `[
 func TestXrayOwnershipCollapsesByteCopiesIntoCountry(t *testing.T) {
 	withContentSignatureHook(t)
 
-	nodes, err := ParseNodesFromXrayJSONArray(xrayByteCopySubscription, nil)
+	nodes, err := xrayArrayNodes(xrayByteCopySubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestXrayOwnershipDisabledWithoutSignatureHook(t *testing.T) {
 	LegacyNodeIdentityHashFunc = nil
 	t.Cleanup(func() { LegacyNodeIdentityHashFunc = prev })
 
-	nodes, err := ParseNodesFromXrayJSONArray(xrayByteCopySubscription, nil)
+	nodes, err := xrayArrayNodes(xrayByteCopySubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ const xraySNIDecoyPoolSubscription = `[
 func TestXrayInElementDedupKeepsSNIDecoys(t *testing.T) {
 	withContentSignatureHook(t)
 
-	nodes, err := ParseNodesFromXrayJSONArray(xraySNIDecoyPoolSubscription, nil)
+	nodes, err := xrayArrayNodes(xraySNIDecoyPoolSubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ const xrayByteCopyInsidePoolSubscription = `[
 func TestXrayInElementDedupCollapsesByteCopy(t *testing.T) {
 	withContentSignatureHook(t)
 
-	nodes, err := ParseNodesFromXrayJSONArray(xrayByteCopyInsidePoolSubscription, nil)
+	nodes, err := xrayArrayNodes(xrayByteCopyInsidePoolSubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

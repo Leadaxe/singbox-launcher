@@ -58,7 +58,7 @@ func TestExpiredXrayBodyGivesZeroNodesAndReason(t *testing.T) {
 	  }]
 	}]`
 
-	nodes, reasons, err := ParseNodesFromXrayJSONArrayEx(body, nil)
+	nodes, reasons, err := xrayArrayNodesAndReasons(body, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

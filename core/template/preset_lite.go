@@ -14,7 +14,7 @@ func (p *Preset) PresetID() string { return p.ID }
 // (в порядке определения в template — этот порядок переносится в state).
 //
 // Не применяет if/if_or фильтрацию — это пред-resolve декларативного набора
-// (sync не знает значений vars; build pipeline фильтрует через ExpandPreset).
+// (sync не знает значений vars; build pipeline фильтрует через ExpandPresetForNodes).
 // Если preset с if_or='ipv4_enabled' приносит 3 DNS-сервера, а юзер выключил
 // ipv4 — entries всё равно в state есть, но при build пропускаются. Это OK
 // потому что toggle ipv4 в settings не должен дёргать sync.

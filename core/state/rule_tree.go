@@ -82,12 +82,6 @@ func IsRuleKeptKey(key string) bool { return key == ruleKeyRuleSet }
 // IsRuleInvertKey — ключ отрицания простого правила (`invert`).
 func IsRuleInvertKey(key string) bool { return key == ruleKeyInvert }
 
-// RuleNodeInvert — у узла стоит `invert: true`.
-func RuleNodeInvert(node map[string]interface{}) bool {
-	inv, _ := node[ruleKeyInvert].(bool)
-	return inv
-}
-
 // RuleLogicalParts разбирает узел `logical`: режим «любое из» (`mode: or`),
 // отрицание и под-правила. ok=false — узел не составной, под-правило не
 // объект, режим не and/or или у узла есть ключи сверх type/mode/rules/invert
@@ -228,20 +222,6 @@ func BodyRefs(body map[string]interface{}) []string {
 		return true
 	})
 	return dedupNonEmpty(all)
-}
-
-// BodyRefsNested — ссылки есть не только в корневом простом правиле: корень
-// составной, а `refs` стоит в его под-правилах.
-func BodyRefsNested(body map[string]interface{}) bool {
-	nested := false
-	WalkRuleTree(body, func(path []int, node map[string]interface{}, logical bool) bool {
-		if len(path) > 0 && !logical && len(nodeRefs(node)) > 0 {
-			nested = true
-			return false
-		}
-		return true
-	})
-	return nested
 }
 
 // StripBodyRefs снимает ключ `refs` со всех узлов дерева (тело правит на

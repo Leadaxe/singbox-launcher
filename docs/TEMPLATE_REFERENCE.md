@@ -121,7 +121,7 @@ reference a bundled `dns_servers[].tag`).
 A preset's routing rules — a slice (`[]map[string]interface{}`); every entry is a
 separate routing rule with its own `#enable`. Enabling the preset creates one
 entry in `state.rules[]` with `kind=preset, ref="<preset_id>"`. At build time
-`MergePresetsIntoRoute` (via `ResolveRouteTagged`) expands the ref into
+`mergePresetsIntoRouteNamed` (via `ResolveRouteTagged`) expands the ref into
 `template.presets[id].rules`: substitute vars, prefix local rule_set
 tags, resolves the sentinels (`reject` / `drop` → `action`) and emits every rule
 into `route.rules[]` in order (preset entries keep the order they have in

@@ -23,7 +23,7 @@ func naiveDegradeParserConfig() *ParserConfig {
 // как это делает состояние v7 (SPEC 118 Т5: конвейер сборки парсер тел не
 // зовёт, узлы приезжают материализованными).
 //
-// Тело собирается тем же эмиттером, что и в бою (EmitNodeJSONs), и очищается
+// Тело собирается тем же эмиттером, что и в бою (EmitNodeJSONsFor), и очищается
 // от tag/detour: их владелец — модель, и сборка возвращает их на место сама.
 func seedCanonicalNodes(t *testing.T, pc *ParserConfig, nodes []*ParsedNode) {
 	t.Helper()
@@ -32,7 +32,7 @@ func seedCanonicalNodes(t *testing.T, pc *ParserConfig, nodes []*ParsedNode) {
 	}
 	canon := make([]configtypes.CanonicalNode, 0, len(nodes))
 	for _, n := range nodes {
-		outs, ep, err := EmitNodeJSONs(n)
+		outs, ep, err := EmitNodeJSONsFor(n, "")
 		if err != nil {
 			t.Fatalf("seedCanonicalNodes: эмиссия узла %q: %v", n.Tag, err)
 		}

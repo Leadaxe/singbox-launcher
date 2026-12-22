@@ -94,38 +94,6 @@ func isKnownRuntimeGlobal(name string) bool {
 	return ok
 }
 
-// SubstituteVarsInJSONCanon — подстановка по канону TEMPLATE_LANG §5 (D-011,
-// разрыв C4). Отличается от обоих прежних режимов тем, что РАЗЛИЧАЕТ два
-// случая, которые они путали:
-//
-//   - имя НЕ объявлено в vars (опечатка автора шаблона) — плейсхолдер "@name"
-//     остаётся в выводе как есть + warning. Пустая строка тут маскировала бы
-//     ошибку, а падение всего дерева — превращало опечатку в отказ конфига;
-//   - имя объявлено, но значения нет (optional-var) — Dropped-каскад §5.1:
-//     ключ удаляется из объекта, элемент — из массива, сборка продолжается.
-//
-// Возвращает дерево, отсортированный список кодов warning'ов без дублей и
-// ошибку только на невалидном JSON. Ни один unresolved не роняет сборку —
-// деградация пофрагментная. Параметры warning'ов — у
-// SubstituteVarsInJSONCanonWarnings.
-func SubstituteVarsInJSONCanon(data []byte, vars []TemplateVar, resolved map[string]ResolvedVar, target TargetSpec) ([]byte, []string, error) {
-	out, warnings, err := SubstituteVarsInJSONCanonWarnings(data, vars, resolved, target)
-	if err != nil {
-		return nil, nil, err
-	}
-	seen := make(map[string]bool, len(warnings))
-	codes := make([]string, 0, len(warnings))
-	for _, w := range warnings {
-		if seen[w.Code] {
-			continue
-		}
-		seen[w.Code] = true
-		codes = append(codes, w.Code)
-	}
-	sort.Strings(codes)
-	return out, codes, nil
-}
-
 // SubstituteVarsInJSONCanonWarnings — та же подстановка по канону, но warning'и
 // отдаются с параметрами по реестру (template_var_undeclared {name},
 // template_unknown_directive {key}, template_int_* {name, value}), без дублей

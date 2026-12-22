@@ -224,30 +224,10 @@ func directAssetName(version string) (string, error) {
 	return fmt.Sprintf("sing-box-%s-%s", version, suffix), nil
 }
 
-// directAssetNameFor — directAssetName for an arbitrary platform: the core of
-// a remote machine is downloaded for the machine, not for this computer
-// (SPEC 161).
-func directAssetNameFor(version, goos, goarch string) (string, error) {
-	suffix := SingboxAssetSuffixFor(goos, goarch)
-	if suffix == "" {
-		return "", fmt.Errorf("directAssetName: unsupported platform: %s/%s", goos, goarch)
-	}
-	return fmt.Sprintf("sing-box-%s-%s", version, suffix), nil
-}
-
 // DirectAssetURL returns the CDN download URL for the pinned core version on
 // this platform, bypassing api.github.com entirely.
 func DirectAssetURL(version string) (string, error) {
 	name, err := directAssetName(version)
-	if err != nil {
-		return "", err
-	}
-	return releaseDownloadURL(version, name), nil
-}
-
-// DirectAssetURLFor — DirectAssetURL for an arbitrary platform.
-func DirectAssetURLFor(version, goos, goarch string) (string, error) {
-	name, err := directAssetNameFor(version, goos, goarch)
 	if err != nil {
 		return "", err
 	}

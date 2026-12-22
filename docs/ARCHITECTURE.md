@@ -157,7 +157,7 @@ visible and trackable; the [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARIT
 |---|-----------|----------|--------|--------------|
 | V1 | An L7 widget package imports `singbox-launcher/core` to reach `UIService.WizardWindow` for focus elevation. | `ui/components/click_redirect.go` → `core` | **Fixed** ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099 cleanup pass, `ce8048e`) | Done: `ClickRedirect` now takes `*uiservice.UIService` — a leaf package — instead of the whole `*core.AppController`. `ui/components` no longer imports `core` at all, which also cut `ui/traffic` from 20 transitive internal deps to 8, making its documented isolation from `AppController` factual. |
 | V2 | A root main tab (L6) reaches sideways/down into the configurator package and its models. | `ui/core_dashboard_tab.go` → `ui/configurator` + `ui/configurator/models` | **Open** (intentional "launch wizard from dashboard"; over-broad). ID validation and the saved-state switch are already in `core/state` and `core/saved_states.go`. | Narrow to a launcher entrypoint. ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6) |
-| V3 | `GetController()` fallback constructs a half-wired `AppController` divergent from `NewAppController`, creating two construction paths. | `core/controller.go` `GetController()` | **Fixed** (the fallback is gone) | Done: `GetController()` now just returns the singleton (nil before construction), `NewAppController` in `main()` is the only construction path, and `GetControllerOrPanic()` covers callsites that cannot proceed without it. The *field/lock extraction* half of ADR-070-7 remains deferred (§10.2). |
+| V3 | `GetController()` fallback constructs a half-wired `AppController` divergent from `NewAppController`, creating two construction paths. | `core/controller.go` `GetController()` | **Fixed** (the fallback is gone) | Done: `GetController()` now just returns the singleton (nil before construction), and `NewAppController` in `main()` is the only construction path. The *field/lock extraction* half of ADR-070-7 remains deferred (§10.2). |
 | V4 | Legacy `State.CustomRules`/`DNSOptions` and canonical `State.Rules`/`DNS` are kept as **parallel sources of truth** inside the domain layer (a layering-of-truth violation, not a package-edge one). | `core/state` load/sync helpers | **Open** (deferred; see ADR-070-2) | Make canonical `Rules`/`DNS` the sole stored truth; derive legacy views on-demand in the UI/business layer. |
 | V5 | `StateChanged` + `ConfigBuilt` are published from L3/L5 but have **zero EventBus subscribers**, while `VpnStateChanged` uses **both** EventBus and a legacy UIService callback (`UpdateCoreStatusFunc`) — a dual-wiring inconsistency across the L3/L6 boundary. | `core/services/state_service.go`, `core/rebuild.go`, `presenter_save.go` (publishers); no subscribers | **Open** (deferred; see ADR-070-3, [SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) phase 6) | Wire `ConfigBuilt`/`StateChanged` subscriptions in the dashboard and retire the parallel callbacks. |
 
@@ -504,7 +504,7 @@ latter for nodes saved before the pipeline existed.
      registry's `detect`, its table builds the sing-box body. Two branches stand
      beside the engine: the Amnezia `vpn://` profile, and "scheme not supported"
      for text no section recognises;
-   - **Xray JSON array** — `ParseNodesFromXrayJSONArray`;
+   - **Xray JSON array** — `parseNodesFromXrayJSONArrayFull`;
    - **sing-box JSON** (single outbound / outbound array / whole config / config
      array, [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)) — `ParseSingboxBody`: `outbounds` + `endpoints` are read as
      one list, service types (`direct`/`block`/`dns`) are skipped, `detour` chains
@@ -565,7 +565,7 @@ latter for nodes saved before the pipeline existed.
    `BuildContext{Template, Vars, Cache, DNS, Route, Preset}` → `build.BuildConfig`
    (pure) dispatches per section: `BuildOutboundsSection`,
    `MergeDNSSection → MergePresetsIntoDNS (ResolveDNS)`,
-   `MergeRouteSection → MergePresetsIntoRoute (ResolveRoute → ExpandPreset per
+   `MergeRouteSection → mergePresetsIntoRouteNamed (ResolveRouteTagged → ExpandPresetForNodes per
    preset-ref)` → concat final JSON → `atomicWriteConfig(ConfigPath, …)`.
 5. **RUN.** User Connect → `ProcessService.Start` → `RebuildConfigIfDirty` pre-start
    hook (applies Wizard-Save dirty markers, [SPEC 068](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)) → launch sing-box + `Monitor`
@@ -653,9 +653,9 @@ build.BuildConfig  (pure)
             │      server is emitted only when state.DNS.Servers has its kind=template
             │      entry (required — always)
             │
-            └─► MergeRouteSection → MergePresetsIntoRoute → ResolveRouteTagged (pure)
+            └─► MergeRouteSection → mergePresetsIntoRouteNamed → ResolveRouteTagged (pure)
                    walk state.Rules kind switch (preset / inline / srs),
-                   ExpandPreset per preset-ref (canonical @var walker, eval if/if_or,
+                   ExpandPresetForNodes per preset-ref (canonical @var walker, eval if/if_or,
                    prefix tags, clean dangling rule_set refs); own rules walk the
                    body condition tree (rule sets from refs, tags from the rule
                    name — §11.12)
@@ -697,18 +697,18 @@ Key properties:
 - **`BuildContext` is the seam.** Everything `BuildConfig` needs is captured in the
   context struct; the function performs no I/O. The `Preset.ExecDir` invariant (set
   by the context builder) is required for SRS local-path resolution.
-- **One resolved view for UI and build.** `ResolveDNS` / `ResolveRoute` (and the
+- **One resolved view for UI and build.** `ResolveDNS` / `ResolveRouteTagged` (and the
   per-entry outbound resolver) are the single source of truth consumed by **both**
   the wizard's preview rendering and the final emit — so preview never diverges from
   the written config.
-- **`ExpandPreset` is single-sourced.** Both `ResolveRoute` and `ResolveDNS` call it
+- **`ExpandPresetForNodes` is single-sourced.** Both `ResolveRouteTagged` and `ResolveDNS` call it
   once and consume the result; `evalIf` / if-filtering live in one place
   (`preset_expand.go`, unified in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) cleanup Stage 3b).
 - **Node loops ([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md), contract 1.1.119).** A preset with `for_each_node` /
   `for_each_node_do` is expanded by `build.ExpandPresetForNodes` over the config
   nodes collected after the graph sanitizer (`CollectPresetNodes` →
   `PresetMergeContext.PresetNodes`); `#filter` selects nodes
-  (`template.EvalNodeFilter`, scope `@node`). `for_each_node` repeats the body
+  (`template.NodeFilterEval`, scope `@node`). `for_each_node` repeats the body
   per node; `for_each_node_do` runs `#do` (`#append` into the preset's own
   `text_list` vars, on a copy) → `#final` → `unique`, then expands the body
   once, so the same fragment gate drops a rule whose collected list came out
@@ -1150,7 +1150,7 @@ implemented** · **Planned (deferred)**.
   stays coordinated is still recommended.)
 
 ### ADR-070-5 — Pure resolver pipeline (state → BuildContext → BuildConfig)
-- **Decision:** `BuildConfig` and the `ResolveDNS`/`ResolveRoute`/`ExpandPreset`
+- **Decision:** `BuildConfig` and the `ResolveDNS`/`ResolveRouteTagged`/`ExpandPresetForNodes`
   resolvers remain pure functions over an explicit `BuildContext`; impure concerns
   live in `config_service`/`services`. Outbound JSON generation moves from
   string-concat to a `JSONBuilder` with golden-test coverage.
@@ -1180,14 +1180,14 @@ implemented** · **Planned (deferred)**.
 
 ### ADR-070-7 — Single AppController construction path with focused sub-managers
 - **Decision:** `NewAppController` is the only constructor (delete the `GetController`
-  fallback; add `GetControllerOrPanic`). The ~113-field controller is decomposed into
+  fallback). The ~113-field controller is decomposed into
   `ProcessLifecycleManager` and `CacheManager`, each owning its own lock with no
   cross-locking; `AppController` becomes a thin orchestrator over services + EventBus
   + callbacks.
 - **Rationale:** The half-wired fallback diverges from the real constructor, and four
   independent mutexes create deadlock/race windows under concurrent Update+Start.
 - **Status:** **Partially implemented.** The single construction path is **done**:
-  `GetControllerOrPanic` exists and the half-wired `GetController` fallback has been
+  the half-wired `GetController` fallback has been
   removed, so `NewAppController` is the only constructor. The field/lock extraction
   is still **not done** (high concurrency risk; [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5).
 

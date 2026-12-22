@@ -226,7 +226,7 @@ func RuleDNSMirrors(route ResolvedRoute) []RuleDNSMirror {
 }
 
 // ruleDNSMirrorsForMerge — зеркала правил контекста сборки. Маршрут
-// разрешается здесь же (как в MergePresetsIntoRoute) только когда хоть одно
+// разрешается здесь же (как в mergePresetsIntoRouteNamed) только когда хоть одно
 // правило несёт опцию: без неё сборка DNS остаётся прежней.
 func ruleDNSMirrorsForMerge(ctx PresetMergeContext) []ruleDNSMirror {
 	has := false

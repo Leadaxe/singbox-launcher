@@ -30,29 +30,6 @@ import (
 	"singbox-launcher/core/template"
 )
 
-// SyncOutboundsWithActivePresets — синхронизирует preset binding в outbounds.
-//
-// Параметры:
-//   - rules     — state.Rules (для discovery active preset-ref'ов)
-//   - outbounds — pointer на state.Connections.Outbounds (мутируется in-place)
-//   - presets   — template.Presets для resolve preset.Outbounds + Vars
-//
-// Idempotent. Безопасно вызывать многократно.
-//
-// SPEC 058: signature не меняется (template entries lifecycle определяется
-// presence в template, через td.GlobalOutbounds() — но sync function его не
-// получает напрямую; «add missing template entries» делается отдельно через
-// «Restore missing» UI button, а не автоматически в sync, чтобы юзер сам
-// контролировал какие template entries у него в state).
-func SyncOutboundsWithActivePresets(
-	rules []state.Rule,
-	outbounds *[]configtypes.Direction,
-	presets []template.Preset,
-	target template.TargetSpec,
-) {
-	SyncOutboundsWithTemplate(rules, outbounds, presets, nil, target)
-}
-
 // SyncOutboundsWithTemplate — то же, плюс дроп осиротевших template-ссылок
 // (SPEC 104).
 //

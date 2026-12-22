@@ -23,7 +23,7 @@ type RouteConfig struct {
 // MergeRouteSection накладывает на шаблонную секцию route то, что задаёт
 // вызывающий: route.final и .default_domain_resolver. Остальные ключи шаблона,
 // в том числе его rules и rule_set, остаются как есть; правила состояния и
-// пресетов дописывает MergePresetsIntoRoute.
+// пресетов дописывает mergePresetsIntoRouteNamed.
 func MergeRouteSection(raw json.RawMessage, cfg RouteConfig) (json.RawMessage, error) {
 	var route map[string]interface{}
 	if err := json.Unmarshal(raw, &route); err != nil {

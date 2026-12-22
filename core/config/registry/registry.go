@@ -805,19 +805,11 @@ type CoreConfigField struct {
 // Registry — весь реестр в разрешённом виде.
 type Registry struct {
 	coreConfig map[string]CoreConfigField
-	bodies   map[string]*BodySchema
-	warnings map[string]*WarningEntry
-	limits   map[string]Limit
-	lists    map[string][]string
-	mapsTo   map[string]map[string][]string
-	// aliases — имена, под которыми параметр ссылки встречается в реальных
-	// подписках: схема → канонический параметр → все его написания
-	// (канон первым). Таблица живёт в реестре (`uri.query.<param>.aliases`),
-	// а не в коде парсера: до SPEC 131 W2d набор написаний `insecure`
-	// отличался в шести парсерах, и один и тот же узел терял `allow_insecure`
-	// на одном пути и принимал на другом (DRIFT §2(a)).
-	aliases map[string]map[string][]string
-	schemes []string
+	bodies     map[string]*BodySchema
+	warnings   map[string]*WarningEntry
+	limits     map[string]Limit
+	lists      map[string][]string
+	schemes    []string
 	// singboxTypes — schema → тип узла в config.json ("ss" → "shadowsocks").
 	// Тип пишет СБОРКА, а не тело (см. buildManagedKeys в nodeflow), поэтому
 	// материализация тела берёт его отсюда, а не из входной карты: иначе
@@ -834,9 +826,8 @@ type Registry struct {
 	// становится, даже если её тип ядру известен.
 	sources map[string][]string
 	// ruleConds — таблица условий простого правила (rule_conditions.json,
-	// контракт 1.1.179); ruleCondIdx — ключ тела → место в таблице.
-	ruleConds   []RuleCondition
-	ruleCondIdx map[string]ruleConditionIndex
+	// контракт 1.1.179).
+	ruleConds []RuleCondition
 }
 
 // protocolFiles — схемы протоколов реестра. Список явный: embed.FS читается
@@ -901,8 +892,6 @@ func Load() (*Registry, error) {
 		warnings:     map[string]*WarningEntry{},
 		limits:       map[string]Limit{},
 		lists:        map[string][]string{},
-		mapsTo:       map[string]map[string][]string{},
-		aliases:      map[string]map[string][]string{},
 		singboxTypes: map[string]string{},
 		schemeByType: map[string]string{},
 		kinds:        map[string]string{},
@@ -931,8 +920,6 @@ func Load() (*Registry, error) {
 		}
 		reg.bodies[scheme] = body
 		reg.schemes = append(reg.schemes, scheme)
-		reg.mapsTo[scheme] = collectMapsTo(f.Raw)
-		reg.aliases[scheme] = collectAliases(f.Raw)
 		reg.kinds[scheme] = strings.TrimSpace(rawString(f.Raw, "kind"))
 		reg.sources[scheme] = rawStringSlice(f.Raw, "sources")
 		sbType := strings.TrimSpace(rawString(f.Raw, "singbox_type"))
@@ -952,39 +939,10 @@ func Load() (*Registry, error) {
 				continue
 			}
 			reg.bodies[alias] = body
-			reg.mapsTo[alias] = reg.mapsTo[scheme]
-			reg.aliases[alias] = reg.aliases[scheme]
 			reg.kinds[alias] = reg.kinds[scheme]
 			reg.sources[alias] = reg.sources[scheme]
 			if sbType != "" {
 				reg.singboxTypes[alias] = sbType
-			}
-		}
-	}
-
-	// Общие суб-схемы дают maps_to тоже (tls.json, transports.json).
-	for _, name := range []string{"tls", "transports"} {
-		f, err := readFile(name + ".json")
-		if err != nil {
-			return nil, err
-		}
-		shared := collectMapsTo(f.Raw)
-		for scheme := range reg.mapsTo {
-			for param, paths := range shared {
-				if _, ok := reg.mapsTo[scheme][param]; !ok {
-					reg.mapsTo[scheme][param] = paths
-				}
-			}
-		}
-		// Написания общих параметров (sni, insecure, fp, host транспортов)
-		// схема переопределяет своими, если объявила: у tuic `allow_insecure`
-		// канон, а у остальных он алиас `insecure`.
-		sharedAliases := collectAliases(f.Raw)
-		for scheme := range reg.aliases {
-			for param, names := range sharedAliases {
-				if _, ok := reg.aliases[scheme][param]; !ok {
-					reg.aliases[scheme][param] = names
-				}
 			}
 		}
 	}
@@ -1273,139 +1231,6 @@ func mergeRefAttrs(src, target *Field) *Field {
 		cp.AllowedFor = src.AllowedFor
 	}
 	return &cp
-}
-
-// collectMapsTo собирает таблицу «параметр ссылки → путь в теле» из файла
-// реестра (SPEC 131 §3.1). Параметры лежат в разных секциях и на разной
-// глубине — uri.query.sni у протокола, tls.params.sni и tls.reality.pbk в
-// общей суб-схеме, transports.<type>.<param> у транспортов, — поэтому обход
-// рекурсивный по всему файлу: ключ таблицы = имя параметра ссылки, значение =
-// пути в теле. Секция body исключена: там maps_to не бывает, а обходить её
-// незачем.
-func collectMapsTo(raw map[string]json.RawMessage) map[string][]string {
-	out := map[string][]string{}
-	var walk func(name string, node interface{})
-	walk = func(name string, node interface{}) {
-		m, ok := node.(map[string]interface{})
-		if !ok {
-			return
-		}
-		if to, ok := m["maps_to"].(string); ok && to != "" && name != "" {
-			found := false
-			for _, existing := range out[name] {
-				if existing == to {
-					found = true
-					break
-				}
-			}
-			if !found {
-				out[name] = append(out[name], to)
-			}
-		}
-		for k, v := range m {
-			switch k {
-			case "maps_to", "aliases", "values", "allowlist", "default",
-				"desc_en", "desc_ru", "impl", "note", "meaning", "type":
-				continue
-			}
-			walk(k, v)
-		}
-	}
-	for section, body := range raw {
-		if section == "body" || section == "common" {
-			continue
-		}
-		var node interface{}
-		if err := json.Unmarshal(body, &node); err != nil {
-			continue
-		}
-		walk("", node)
-	}
-	return out
-}
-
-// collectAliases собирает таблицу написаний параметра ссылки из файла
-// реестра: секции `uri.query.<param>.aliases` и общие `tls.params.*`,
-// `transports.<type>.params.*` (SPEC 131 W2d).
-//
-// Записи реестра писались людьми и местами несут пояснение прямо в строке
-// («host (только trojan, 3-я ступень)», «хвост пути '?ed=N'»). Имя параметра —
-// это первое слово до пробела или скобки; строка, где после чистки не
-// осталось имени параметра (пробелы внутри, кириллица), отбрасывается: такая
-// запись описывает форму, а не второе написание ключа.
-func collectAliases(raw map[string]json.RawMessage) map[string][]string {
-	out := map[string][]string{}
-	var walk func(name string, node interface{})
-	walk = func(name string, node interface{}) {
-		m, ok := node.(map[string]interface{})
-		if !ok {
-			return
-		}
-		if list, ok := m["aliases"].([]interface{}); ok && name != "" {
-			names := []string{name}
-			for _, item := range list {
-				s, ok := item.(string)
-				if !ok {
-					continue
-				}
-				if alias := aliasName(s); alias != "" {
-					names = appendUnique(names, alias)
-				}
-			}
-			if len(names) > 1 {
-				for _, existing := range out[name] {
-					names = appendUnique(names, existing)
-				}
-				out[name] = names
-			}
-		}
-		for k, v := range m {
-			switch k {
-			case "maps_to", "aliases", "values", "allowlist", "default",
-				"desc_en", "desc_ru", "impl", "note", "meaning", "type":
-				continue
-			}
-			walk(k, v)
-		}
-	}
-	for section, body := range raw {
-		if section == "body" || section == "common" {
-			continue
-		}
-		var node interface{}
-		if err := json.Unmarshal(body, &node); err != nil {
-			continue
-		}
-		walk("", node)
-	}
-	return out
-}
-
-// aliasName достаёт имя параметра из записи `aliases`, отбрасывая пояснение
-// в скобках. Пустая строка = запись не про имя ключа.
-func aliasName(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '('); i >= 0 {
-		s = strings.TrimSpace(s[:i])
-	}
-	if s == "" || strings.ContainsAny(s, " \t'\"") {
-		return ""
-	}
-	for _, r := range s {
-		if r > 127 {
-			return ""
-		}
-	}
-	return s
-}
-
-func appendUnique(list []string, v string) []string {
-	for _, existing := range list {
-		if strings.EqualFold(existing, v) {
-			return list
-		}
-	}
-	return append(list, v)
 }
 
 // schemeNameOf — имя схемы, объявленное в файле реестра.
@@ -2040,41 +1865,6 @@ func substitute(s string, params map[string]string) string {
 		s = strings.ReplaceAll(s, "{"+k+"}", v)
 	}
 	return s
-}
-
-// MapsTo — пути в теле, куда переводится параметр ссылки (SPEC 131 §3.1).
-func (r *Registry) MapsTo(scheme, param string) ([]string, bool) {
-	t, ok := r.mapsTo[scheme]
-	if !ok {
-		return nil, false
-	}
-	paths, ok := t[param]
-	if !ok || len(paths) == 0 {
-		return nil, false
-	}
-	out := make([]string, len(paths))
-	copy(out, paths)
-	return out, true
-}
-
-// QueryAliases — все написания параметра ссылки для схемы, канон первым
-// (SPEC 131 W2d). Второй результат false — реестр знает только само имя.
-//
-// Правило симметрии: обратный эмиттер share-URI обязан писать ПЕРВОЕ имя
-// списка. Иначе пара парсер/эмиттер расходится — та самая болезнь, из-за
-// которой `upmbps` уезжал в конфиг, а читался `up_mbps`.
-func (r *Registry) QueryAliases(scheme, param string) ([]string, bool) {
-	t, ok := r.aliases[scheme]
-	if !ok {
-		return nil, false
-	}
-	names, ok := t[param]
-	if !ok || len(names) == 0 {
-		return nil, false
-	}
-	out := make([]string, len(names))
-	copy(out, names)
-	return out, true
 }
 
 // CoreConfigFields — ключи config.json вне тел узлов с границей версии ядра

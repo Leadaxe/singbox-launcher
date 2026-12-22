@@ -33,34 +33,6 @@ func RuleSRSPath(dataDir paths.DataDir, tag string) string {
 	return platform.GetRuleSetPath(dataDir, tag)
 }
 
-// RuleSRSPathFor возвращает путь .srs в каталоге конкретной машины
-// (SPEC 098 §2.3):
-//
-//	local          → bin/rule-sets/<tag>.srs
-//	remote + <id>  → bin/wizard_states/remote/<id>/srs/<tag>.srs
-//
-// ВАЖНО: это путь на МАШИНЕ ЛАУНЧЕРА. Он попадает в config.json как
-// rule_set[].path, поэтому для remote-конфига остаётся открытым вопросом
-// SPEC 097 §6 — на самой удалённой машине такого пути нет. Пока такие наборы
-// у remote следует оставлять type:remote; здесь функция отвечает только за
-// то, ГДЕ лаунчер держит скачанный файл.
-func RuleSRSPathFor(dataDir paths.DataDir, target, machineID, tag string) string {
-	return filepath.Join(platform.GetRuleSetsDirFor(dataDir, target, machineID), srstag.FileName(tag))
-}
-
-// SRSFileExists проверяет наличие локального SRS файла
-func SRSFileExists(dataDir paths.DataDir, tag string) bool {
-	path := RuleSRSPath(dataDir, tag)
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
-}
-
-// SRSFileExistsFor — SRSFileExists в границах конкретной машины.
-func SRSFileExistsFor(dataDir paths.DataDir, target, machineID, tag string) bool {
-	info, err := os.Stat(RuleSRSPathFor(dataDir, target, machineID, tag))
-	return err == nil && !info.IsDir()
-}
-
 // SRSDownloadTimeout — таймаут на скачивание одного SRS файла (60 сек по спецификации)
 const SRSDownloadTimeout = 60 * time.Second
 
@@ -352,12 +324,6 @@ type SRSEntry struct {
 	URL string
 }
 
-// AllSRSDownloadedForEntries проверяет, что для всех переданных SRS-энтри существуют локальные файлы.
-// Используется и для встроенных, и для пользовательских SRS-правил.
-func AllSRSDownloadedForEntries(dataDir paths.DataDir, entries []SRSEntry) bool {
-	return AllSRSDownloadedIn(dataDir, "", entries)
-}
-
 // AllSRSDownloadedIn — проверка наличия в каталоге КОНКРЕТНОЙ машины
 // (SPEC 098). srsDir пуст = локальная машина, bin/rule-sets/.
 //
@@ -461,11 +427,6 @@ func DownloadSRSGroupTo(ctx context.Context, dataDir paths.DataDir, destDir stri
 		return &SRSGroupError{Total: len(entries), Failed: failed}
 	}
 	return nil
-}
-
-// DownloadSRSGroup — загрузка для ЛОКАЛЬНОЙ машины (bin/rule-sets/).
-func DownloadSRSGroup(ctx context.Context, dataDir paths.DataDir, entries []SRSEntry) error {
-	return DownloadSRSGroupTo(ctx, dataDir, "", entries)
 }
 
 // DeleteOrphanRuleSets удаляет файлы из bin/rule-sets/, чьих tags нет в knownTags.

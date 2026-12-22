@@ -65,7 +65,7 @@ func ruDirectPreset(t *testing.T) *template.Preset {
 // удалён т.к. @out=direct-out.
 func TestExpand_RuDirect_Default(t *testing.T) {
 	p := ruDirectPreset(t)
-	frags, warns, ok := ExpandPreset(p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, warns, ok := ExpandPresetWithGlobals(p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatalf("expand failed: %v", warns)
 	}
@@ -151,9 +151,9 @@ func TestExpand_RuDirect_Default(t *testing.T) {
 // TestExpand_RuDirect_NoDNSOverride — use_dns_override=false → DNS bundle выкидывается.
 func TestExpand_RuDirect_NoDNSOverride(t *testing.T) {
 	p := ruDirectPreset(t)
-	frags, _, ok := ExpandPreset(p, map[string]string{
+	frags, _, ok := ExpandPresetWithGlobals(p, map[string]string{
 		"use_dns_override": "false",
-	}, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	}, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -183,9 +183,9 @@ func TestExpand_RuDirect_NoDNSOverride(t *testing.T) {
 // ссылка в rule.rule_set автоматически вычищена.
 func TestExpand_RuDirect_NoGeoip(t *testing.T) {
 	p := ruDirectPreset(t)
-	frags, _, ok := ExpandPreset(p, map[string]string{
+	frags, _, ok := ExpandPresetWithGlobals(p, map[string]string{
 		"geoip_enabled": "false",
-	}, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	}, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -216,9 +216,9 @@ func TestExpand_RuDirect_NoGeoip(t *testing.T) {
 // SPEC 056-R-N: все 3 yandex_* в frags.DNSServers; @dns_server влияет только на dns_rule.server.
 func TestExpand_RuDirect_DifferentDNSServer(t *testing.T) {
 	p := ruDirectPreset(t)
-	frags, _, ok := ExpandPreset(p, map[string]string{
+	frags, _, ok := ExpandPresetWithGlobals(p, map[string]string{
 		"dns_server": "yandex_doh",
-	}, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	}, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -236,9 +236,9 @@ func TestExpand_RuDirect_DifferentDNSServer(t *testing.T) {
 // Detour в dns_server теперь != direct-out → ключ должен остаться.
 func TestExpand_RuDirect_OutboundOverride(t *testing.T) {
 	p := ruDirectPreset(t)
-	frags, _, ok := ExpandPreset(p, map[string]string{
+	frags, _, ok := ExpandPresetWithGlobals(p, map[string]string{
 		"out": "proxy-out",
-	}, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	}, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -281,7 +281,7 @@ func TestExpand_BlockAds_Reject(t *testing.T) {
 	var p template.Preset
 	_ = json.Unmarshal(raw, &p)
 
-	frags, _, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, _, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -309,7 +309,7 @@ func TestExpand_PrivateIPs_NoRuleSet(t *testing.T) {
 	var p template.Preset
 	_ = json.Unmarshal(raw, &p)
 
-	frags, _, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, _, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -345,7 +345,7 @@ func TestExpand_UnresolvedVar(t *testing.T) {
 	var p template.Preset
 	_ = json.Unmarshal(raw, &p)
 
-	frags, warns, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, warns, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand must survive an unresolved var in one fragment")
 	}
@@ -371,7 +371,7 @@ func TestExpand_UnresolvedVar(t *testing.T) {
 // TestExpand_UserVarsOverride — userVars перебивают template default.
 func TestExpand_UserVarsOverride(t *testing.T) {
 	p := ruDirectPreset(t)
-	frags, _, ok := ExpandPreset(p, map[string]string{"dns_ip": "77.88.8.7"}, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, _, ok := ExpandPresetWithGlobals(p, map[string]string{"dns_ip": "77.88.8.7"}, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -412,7 +412,7 @@ func TestExpand_IfOr_FragmentDropped(t *testing.T) {
 	var p template.Preset
 	_ = json.Unmarshal(raw, &p)
 
-	frags, _, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, _, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatal("expand failed")
 	}
@@ -427,7 +427,7 @@ func TestExpand_IfOr_FragmentDropped(t *testing.T) {
 
 // TestExpand_NilPreset — guard.
 func TestExpand_NilPreset(t *testing.T) {
-	_, _, ok := ExpandPreset(nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	_, _, ok := ExpandPresetWithGlobals(nil, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if ok {
 		t.Error("nil preset should return ok=false")
 	}
@@ -461,7 +461,7 @@ func TestExpandPreset_RuleWithIf_TrueBranchMerges(t *testing.T) {
 	}
 
 	// Linux → port_range present.
-	frags, _, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "linux", GOARCH: "amd64"}.Normalized())
+	frags, _, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "linux", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatalf("expand on linux failed")
 	}
@@ -477,7 +477,7 @@ func TestExpandPreset_RuleWithIf_TrueBranchMerges(t *testing.T) {
 	}
 
 	// Darwin → port_range absent.
-	frags2, _, ok2 := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags2, _, ok2 := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok2 {
 		t.Fatalf("expand on darwin failed")
 	}
@@ -516,7 +516,7 @@ func TestExpandPreset_RuleSetWithIf_FalseDropsElement(t *testing.T) {
 	}
 
 	// Darwin: array-element #if false → element dropped, only 1 rule remains.
-	frags, _, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, _, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatalf("expand on darwin failed")
 	}
@@ -529,7 +529,7 @@ func TestExpandPreset_RuleSetWithIf_FalseDropsElement(t *testing.T) {
 	}
 
 	// Linux: array-element #if true → element merged in → 2 rules.
-	frags2, _, ok2 := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "linux", GOARCH: "amd64"}.Normalized())
+	frags2, _, ok2 := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "linux", GOARCH: "amd64"}.Normalized())
 	if !ok2 {
 		t.Fatalf("expand on linux failed")
 	}
@@ -599,7 +599,7 @@ func TestExpandPreset_UnresolvedVar_DropsFragmentOnly(t *testing.T) {
 	var p template.Preset
 	_ = json.Unmarshal(raw, &p)
 
-	frags, warns, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, warns, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Error("expand must not fail the whole preset on an unresolved var")
 	}

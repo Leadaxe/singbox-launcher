@@ -159,7 +159,7 @@ Fyne; `debugapi` использует фасад. [SPEC 070](../SPECS/070-Q-C-AR
 |---|-----------|----------|--------|--------------|
 | V1 | Виджетный пакет L7 импортирует `singbox-launcher/core`, чтобы добраться до `UIService.WizardWindow` ради подъёма фокуса. | `ui/components/click_redirect.go` → `core` | **Исправлено** (чистка [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099, `ce8048e`) | Сделано: `ClickRedirect` теперь принимает `*uiservice.UIService` — листовой пакет — вместо целого `*core.AppController`. `ui/components` больше не импортирует `core` вовсе, и это заодно сократило транзитивные внутренние зависимости `ui/traffic` с 20 до 8, сделав задокументированную изоляцию от `AppController` фактической. |
 | V2 | Корневая главная вкладка (L6) тянется вбок и вниз, в пакет конфигуратора и его модели. | `ui/core_dashboard_tab.go` → `ui/configurator` + `ui/configurator/models` | **Открыто** (намеренный «запуск визарда с дашборда»; слишком широко). Проверка ID и смена сохранённого состояния уже в `core/state` и `core/saved_states.go`. | Сузить до точки входа-лаунчера. ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6) |
-| V3 | Фоллбэк `GetController()` собирает полусобранный `AppController`, расходящийся с `NewAppController`, создавая два пути конструирования. | `core/controller.go` `GetController()` | **Исправлено** (фоллбэка больше нет) | Сделано: `GetController()` теперь просто возвращает синглтон (nil до конструирования), `NewAppController` в `main()` — единственный путь конструирования, а `GetControllerOrPanic()` закрывает вызовы, которые без него не могут продолжаться. Вторая половина ADR-070-7 — *извлечение полей и блокировок* — остаётся отложенной (§10.2). |
+| V3 | Фоллбэк `GetController()` собирает полусобранный `AppController`, расходящийся с `NewAppController`, создавая два пути конструирования. | `core/controller.go` `GetController()` | **Исправлено** (фоллбэка больше нет) | Сделано: `GetController()` теперь просто возвращает синглтон (nil до конструирования), `NewAppController` в `main()` — единственный путь конструирования. Вторая половина ADR-070-7 — *извлечение полей и блокировок* — остаётся отложенной (§10.2). |
 | V4 | Легаси `State.CustomRules`/`DNSOptions` и канонические `State.Rules`/`DNS` держатся как **параллельные источники истины** внутри доменного слоя (нарушение слоистости истины, а не границы пакета). | хелперы load/sync в `core/state` | **Открыто** (отложено; см. ADR-070-2) | Сделать канонические `Rules`/`DNS` единственной хранимой истиной; легаси-представления выводить по требованию в слое UI/business. |
 | V5 | `StateChanged` и `ConfigBuilt` публикуются из L3/L5, но у них **ноль подписчиков на EventBus**, тогда как `VpnStateChanged` использует **и** EventBus, **и** легаси-колбэк UIService (`UpdateCoreStatusFunc`) — двойная разводка на границе L3/L6. | `core/services/state_service.go`, `core/rebuild.go`, `presenter_save.go` (издатели); подписчиков нет | **Открыто** (отложено; см. ADR-070-3, [SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) фаза 6) | Подписать `ConfigBuilt`/`StateChanged` в дашборде и вывести из обращения параллельные колбэки. |
 
@@ -593,9 +593,9 @@ build.BuildConfig  (чистая)
             │      эмитится, только если в state.DNS.Servers есть его запись kind=template
             │      (required — всегда)
             │
-            └─► MergeRouteSection → MergePresetsIntoRoute → ResolveRoute (чистая)
+            └─► MergeRouteSection → mergePresetsIntoRouteNamed → ResolveRouteTagged (чистая)
                    обход state.Rules по kind (preset / inline / srs),
-                   ExpandPreset на каждую preset-ссылку (подстановка @vars, вычисление
+                   ExpandPresetForNodes на каждую preset-ссылку (подстановка @vars, вычисление
                    if/if_or, префиксы тегов, чистка висячих ссылок rule_set)
             │
             ▼
@@ -635,11 +635,11 @@ build.BuildConfig  (чистая)
 - **`BuildContext` — это шов.** Всё, что нужно `BuildConfig`, захвачено в структуре
   контекста; сама функция не делает I/O. Инвариант `Preset.ExecDir` (устанавливается
   сборщиком контекста) необходим для разрешения локальных путей SRS.
-- **Одно разрешённое представление для UI и сборки.** `ResolveDNS` / `ResolveRoute`
+- **Одно разрешённое представление для UI и сборки.** `ResolveDNS` / `ResolveRouteTagged`
   (и резолвер outbound'ов по записи) — единственный источник истины, потребляемый
   **и** предпросмотром визарда, **и** финальной эмиссией, поэтому предпросмотр
   никогда не расходится с записанным конфигом.
-- **`ExpandPreset` единственный в своём роде.** И `ResolveRoute`, и `ResolveDNS`
+- **`ExpandPresetForNodes` единственный в своём роде.** И `ResolveRouteTagged`, и `ResolveDNS`
   вызывают его один раз и потребляют результат; `evalIf` и фильтрация по if живут в
   одном месте (`preset_expand.go`).
 - **Генерация JSON outbound'ов** вынесена из монолита в `outbound_validity.go`
@@ -960,7 +960,7 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
   остаётся согласованной, всё ещё желателен.)
 
 ### ADR-070-5 — Чистый резолвер-пайплайн (state → BuildContext → BuildConfig)
-- **Решение:** `BuildConfig` и резолверы `ResolveDNS`/`ResolveRoute`/`ExpandPreset`
+- **Решение:** `BuildConfig` и резолверы `ResolveDNS`/`ResolveRouteTagged`/`ExpandPresetForNodes`
   остаются чистыми функциями над явным `BuildContext`; нечистое живёт в
   `config_service`/`services`. Генерация JSON outbound'ов переходит со склейки строк
   на `JSONBuilder` с покрытием golden-тестами.
@@ -989,7 +989,7 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
 
 ### ADR-070-7 — Единственный путь конструирования AppController с сфокусированными суб-менеджерами
 - **Решение:** `NewAppController` — единственный конструктор (удалить фоллбэк
-  `GetController`; добавить `GetControllerOrPanic`). Контроллер на ~113 полей
+  `GetController`). Контроллер на ~113 полей
   раскладывается на `ProcessLifecycleManager` и `CacheManager`, у каждого своя
   блокировка без перекрёстных захватов; `AppController` становится тонким
   оркестратором над сервисами + EventBus + колбэками.
@@ -997,7 +997,7 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
   четыре независимых мьютекса открывают окна для дедлоков и гонок при одновременных
   Update+Start.
 - **Статус:** **Частично реализовано.** Единственный путь конструирования **сделан**:
-  `GetControllerOrPanic` есть, а наполовину подключённый фоллбэк `GetController` удалён, так что
+  наполовину подключённый фоллбэк `GetController` удалён, так что
   `NewAppController` — единственный конструктор. Извлечение полей и блокировок всё ещё
   **не сделано** (высокий риск гонок; [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5).
 

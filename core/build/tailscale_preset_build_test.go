@@ -50,7 +50,7 @@ func TestTailscalePresetBuild_TwoNodes(t *testing.T) {
 		Target:      template.LocalTarget(),
 		PresetNodes: CollectPresetNodes(cache, []string{"endpoints", "outbounds"}),
 	}
-	route, err := MergePresetsIntoRoute(json.RawMessage(`{"rules":[]}`), ctx)
+	route, _, _, err := mergePresetsIntoRouteNamed(json.RawMessage(`{"rules":[]}`), ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

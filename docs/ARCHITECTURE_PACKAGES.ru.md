@@ -157,7 +157,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 ### `core/build` — пайплайн config-to-JSON (чистый)
 
 **Ответственность:** `BuildConfig` оркеструет отрисовку по секциям через чистые
-обработчики секций и резолверы `ResolveDNS`/`ResolveRoute`/`ExpandPreset`.
+обработчики секций и резолверы `ResolveDNS`/`ResolveRouteTagged`/`ExpandPresetForNodes`.
 
 | Файл | Назначение |
 |------|---------|
@@ -165,15 +165,15 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `sections.go` | `BuildOutboundsSection`/`BuildEndpointsSection` — отрисовка outbound'ов и endpoint'ов с маркерами парсера и обрезкой для предпросмотра. |
 | `format.go` | Хелперы отступов и форматирования JSON (`Indent`, `FormatSectionJSON`). |
 | `dns_merge.go` | `MergeDNSSection` — наложение DNS-серверов, правил, final и strategy поверх DNS шаблона; вырезание полей, нужных только визарду. |
-| `route_merge.go` | `MergeRouteSection` — наложение `final` и `default_domain_resolver` на route шаблона; правила добавляет `MergePresetsIntoRoute`. |
-| `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) — второй проход, добавляющий фрагменты из пресетов через резолверы; дедупликация по тегу. |
-| `preset_expand.go` | `ExpandPreset` — подстановка `@vars`, вычисление `if`/`if_or`, префиксы тегов, чистка висячих ссылок rule_set → `PresetFragments`. (Единый `evalIf` — стадия 3b [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md).) |
+| `route_merge.go` | `MergeRouteSection` — наложение `final` и `default_domain_resolver` на route шаблона; правила добавляет `mergePresetsIntoRouteNamed`. |
+| `preset_merge.go` | `mergePresetsIntoRouteNamed`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) — второй проход, добавляющий фрагменты из пресетов через резолверы; дедупликация по тегу. |
+| `preset_expand.go` | `ExpandPresetForNodes` — подстановка `@vars`, вычисление `if`/`if_or`, префиксы тегов, чистка висячих ссылок rule_set → `PresetFragments`. (Единый `evalIf` — стадия 3b [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md).) |
 | `preset_outbounds.go` | Раскрытие outbound'ов пресета (режимы add/update, [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md)/057). |
 | `resolve_dns.go` | Чистый резолвер `ResolveDNS`: сведение template/preset/user DNS с метаданными Active/Enabled/Locked. |
-| `resolve_route.go` | Чистый резолвер `ResolveRoute`: сведение маршрутизации preset/inline/srs из `state.Rules`. |
+| `resolve_route.go` | Чистый резолвер `ResolveRouteTagged`: сведение маршрутизации preset/inline/srs из `state.Rules`. |
 | `resolve_outbounds.go` | Резолвер outbound'а по записи (слияние `Ref`/`Updates`, [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058). |
 | `rules_pipeline.go` | Хелперы пайплайна порядка правил, общие для разрешения маршрутов. |
-| `sync_outbounds.go` | `SyncOutboundsWithActivePresets` (adopt-on-first-sync; жизненный цикл outbound'ов, привязанных к пресетам). |
+| `sync_outbounds.go` | `SyncOutboundsWithTemplate` (adopt-on-first-sync; жизненный цикл outbound'ов, привязанных к пресетам). |
 | `migrate_outbounds_spec058.go` | `MigrateOutboundsToReferencedShape` — одноразовая миграция outbound'ов v5→v6. |
 | `outbound_diff.go` | Хелпер `OutboundFieldDiff` (вычисление USER-патча для диалога правки). |
 | `outbound_graph_sanitize.go` | **Финальный проход по графу зависимостей.** Один обход всех видов рёбер (участник группы / detour / позиция цепочки) до фикспойнта: висячие ссылки, кольца через рёбра разных видов, опустевшие группы, `default` вне состава и инварианты цепочек, которые ядро проверяет только на `run`. Деградирует один элемент с warning, вместо того чтобы отдать ядру конфиг, который оно отвергнет целиком. **Новый вид ребра добавляется сюда, а не четвёртой частной проверкой.** |
@@ -361,7 +361,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 
 | Файл | Назначение |
 |------|---------|
-| `controller.go` | Синглтон `AppController`: `NewAppController` (теперь **единственный** конструктор — полусобранный фоллбэк `GetController` удалён) плюс `GetController`/`GetControllerOrPanic`; держит сервисы, EventBus и UI-колбэки; публикует `VpnStateChanged`; идемпотентный `GracefulExit` (`sync.Once`). (Всё ещё ~827 строк; извлечение полей и блокировок отложено — ADR-070-7.) |
+| `controller.go` | Синглтон `AppController`: `NewAppController` (теперь **единственный** конструктор — полусобранный фоллбэк `GetController` удалён) плюс `GetController`; держит сервисы, EventBus и UI-колбэки; публикует `VpnStateChanged`; идемпотентный `GracefulExit` (`sync.Once`). (Всё ещё ~827 строк; извлечение полей и блокировок отложено — ADR-070-7.) |
 | `backend.go` | `CoreBackend` — шов движка, которым пользуются все вызывающие сверху вместо прямого обращения к процесс-менеджеру или Clash-клиенту. |
 | `backend_legacy.go` | `LegacyBackend` — классический движок: спавн и супервизия `sing-box run`, управляющая плоскость Clash HTTP. |
 | `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — движок lxd: управляющая плоскость gRPC, структурные стримы DNS, соединений и tailnet для профайлера. Daemon-платформы: `darwin \|\| (windows && !386)` ([SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)). |

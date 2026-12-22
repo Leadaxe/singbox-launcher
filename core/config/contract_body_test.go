@@ -103,25 +103,12 @@ func parseCorpusBody(t *testing.T, body string) ([]*configtypes.ParsedNode, []co
 		}
 		return res.Nodes, nil, kind
 
-	case kind == subscription.BodyKindXrayArray || kind == subscription.BodyKindXrayConfig:
-		// Одиночный конфиг Xray — массив из одного элемента, ровно как у
-		// боевого разбора (реестр: xray_config, priority 35).
-		xrayBody := body
-		if kind == subscription.BodyKindXrayConfig {
-			xrayBody = subscription.XrayConfigToArray(body)
-		}
-		nodes, err := subscription.ParseNodesFromXrayJSONArray(xrayBody, nil)
-		if err != nil {
-			return nil, nil, kind
-		}
-		return nodes, corpusXrayDrops(xrayBody), kind
-
 	default:
 		// Построчная ветка идёт через ЧИСТЫЙ парсер тела, а не через свой
 		// обход строк: отбраковки — часть контракта тела (D-088), и у
 		// служебной записи (`incy://routing/…`) нормативен именно её код.
 		// Свой обход их не отдавал вовсе, и тихий игнор был неотличим от
-		// молчаливой пропажи.
+		// молчаливой пропажи. Конфиг Xray идёт тем же входом.
 		res, err := subscription.ParseSubscriptionBody([]byte(body), nil, 0)
 		if err != nil || res == nil {
 			return nil, nil, kind
@@ -132,41 +119,22 @@ func parseCorpusBody(t *testing.T, body string) ([]*configtypes.ParsedNode, []co
 				nodes = append(nodes, e.Node)
 			}
 		}
+		// Ref у JSON-ветки — тег отбракованного outbound'а: он же связывает
+		// отбраковку с записью тела, которую видно глазами.
+		ref := func(origin string) string { return origin }
+		if kind == subscription.BodyKindXrayArray || kind == subscription.BodyKindXrayConfig {
+			ref = corpusRejectRef
+		}
 		drops := make([]contractDrop, 0, len(res.Rejected))
 		for _, r := range res.Rejected {
 			drops = append(drops, contractDrop{
-				Ref:    r.OriginRaw,
+				Ref:    ref(r.OriginRaw),
 				Code:   r.Code,
 				Reason: r.Reason,
 			})
 		}
 		return nodes, drops, kind
 	}
-}
-
-// corpusXrayDrops достаёт поштучные отбраковки Xray-тела.
-//
-// Сам разбор идёт через ParseNodesFromXrayJSONArray — тем же входом, что у
-// боевого загрузчика; отбраковки этот вход не отдаёт (они нужны только
-// материализации), поэтому за ними раннер ходит вторым проходом через
-// ParseSubscriptionBody. Второй проход детерминирован и дешевле, чем
-// расширение публичной сигнатуры парсера ради одного корпуса.
-func corpusXrayDrops(body string) []contractDrop {
-	pb, err := subscription.ParseSubscriptionBody([]byte(body), nil, 0)
-	if err != nil || pb == nil {
-		return nil
-	}
-	var out []contractDrop
-	for _, rec := range pb.Rejected {
-		// Ref у JSON-ветки — тег отбракованного outbound'а: он же связывает
-		// отбраковку с записью тела, которую видно глазами.
-		out = append(out, contractDrop{
-			Ref:    corpusRejectRef(rec.OriginRaw),
-			Code:   rec.Code,
-			Reason: rec.Reason,
-		})
-	}
-	return out
 }
 
 // corpusDropIndexes проставляет отбраковкам тела `index` — позицию элемента

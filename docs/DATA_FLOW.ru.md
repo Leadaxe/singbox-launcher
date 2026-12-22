@@ -179,8 +179,7 @@ core/build entry (BuildConfig)  — pure function over BuildContext
      │       user     → body уже flat в entry
      │     attach metadata: Source / Required / Locked / Active / Enabled
      │
-     ├─► ResolveRouteTagged(state, template, …)   — pure func; ResolveRoute — обёртка
-     │     с меньшим набором параметров
+     ├─► ResolveRouteTagged(state, template, …)   — pure func
      │     walk state.rules[] kind switch
      │       preset → resolve через template.presets[id].rules (expand + tag prefix)
      │       inline, srs → emitUserRule (rule_tree_emit.go): body — дерево
@@ -243,7 +242,7 @@ BuildConfig (core/build/build.go) — три шага, чистая функци
      │      └─ buildSection на каждый ключ:
      │            outbounds → ApplyTLSTransforms → эмиссия
      │            dns       → MergeDNSSection → MergePresetsIntoDNS
-     │            route     → MergeRouteSection → MergePresetsIntoRoute
+     │            route     → MergeRouteSection → mergePresetsIntoRouteNamed
      │
      └─ 3. конкатенация секций в финальный JSON
      ▼
@@ -258,7 +257,7 @@ coreRejectLoop: config.json.candidate-* → sing-box check
 по узлам и DNS-зеркала правил описаны в
 [ARCHITECTURE.md](ARCHITECTURE.md), §7 (английская версия).
 
-**Resolver pattern** — `ResolveDNS` / `ResolveRoute` (+ `MergeOutboundUpdates`
+**Resolver pattern** — `ResolveDNS` / `ResolveRouteTagged` (+ `MergeOutboundUpdates`
 для outbounds) — pure funcs без I/O. UI render и build emit consume один и
 тот же resolved view → нет divergence между preview и финальным config.
 

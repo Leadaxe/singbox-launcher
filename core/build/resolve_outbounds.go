@@ -16,7 +16,7 @@
 //	  - preset patches (mode=update) — в rule order
 //	  - USER patch (ref="#USER#") — всегда последним
 //
-// **Build emit:** runtime path вызывает SyncOutboundsWithActivePresets →
+// **Build emit:** runtime path вызывает SyncOutboundsWithTemplate →
 // MergeOutboundUpdatesInPlace до GenerateOutboundsFromParserConfig. Sync
 // поддерживает state shape (template entries thin); Merge резолвит body из
 // template для referenced entries и flatten'ит Updates[] стек в финальный body.
@@ -163,7 +163,7 @@ func ResolveDirections(dirs []configtypes.Direction, td *template.TemplateData, 
 //
 // Используется build runtime path'ами (rebuild_raw_cache,
 // UpdateConfigFromSubscriptions, UI parseAndPreview) ПОСЛЕ
-// SyncOutboundsWithActivePresets — sync кладёт thin referenced entries с
+// SyncOutboundsWithTemplate — sync кладёт thin referenced entries с
 // Ref+Updates, этот helper resolves bodies и материализует patches в финальный
 // body для GenerateOutboundsFromParserConfig (который про Ref/Updates не знает).
 //

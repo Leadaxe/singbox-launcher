@@ -692,11 +692,6 @@ func NewChainSource(tag string, hops []NodeLink) Source {
 	return Source{Node: Node{Kind: SourceKindChain, Tag: tag, Enabled: true, Hops: hops}}
 }
 
-// NewAutoSource — корневая провайдерская группа.
-func NewAutoSource(tag string, group *AutoGroup) Source {
-	return Source{Node: Node{Kind: SourceKindAuto, Tag: tag, Enabled: true, Group: group}}
-}
-
 // NewFolderSource — пустая папка; ULID минтится сразу (единственная
 // идентификация — SPEC Т2).
 func NewFolderSource(name string) Source {

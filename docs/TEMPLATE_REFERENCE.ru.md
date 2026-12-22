@@ -121,7 +121,7 @@ Bundled DNS server defs с локальными tag'ами. На enable preset �
 Routing rules preset'а — slice (`[]map[string]interface{}`); каждая entry
 — отдельный routing rule, у каждого свой `#enable`. На enable → одна
 entry в `state.rules[]` с `kind=preset, ref="<preset_id>"`. На build
-`MergePresetsIntoRoute` (через `ResolveRouteTagged`) expand'ит ref в
+`mergePresetsIntoRouteNamed` (через `ResolveRouteTagged`) expand'ит ref в
 `template.presets[id].rules`: substitute vars, prefix local rule_set
 tag'и, resolve sentinels (`reject` / `drop` → `action`), эмитит каждый
 rule в `route.rules[]` in-order (preset entries — в том же порядке, как в

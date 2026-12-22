@@ -44,7 +44,7 @@ func TestDisabledPresetDoesNotEmitRuleSets(t *testing.T) {
 			Presets: td.Presets,
 			Rules:   []state.Rule{newRule(enabled)},
 		}
-		out, err := MergePresetsIntoRoute(json.RawMessage(`{"rules":[]}`), ctx)
+		out, _, _, err := mergePresetsIntoRouteNamed(json.RawMessage(`{"rules":[]}`), ctx)
 		if err != nil {
 			t.Fatalf("merge (enabled=%v): %v", enabled, err)
 		}

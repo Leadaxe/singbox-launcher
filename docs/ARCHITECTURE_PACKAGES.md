@@ -155,7 +155,7 @@ the read-only legacy `ParserConfig` projection, ULID/identity, subscription node
 ### `core/build` — config-to-JSON pipeline (pure)
 
 **Responsibility:** `BuildConfig` orchestrates per-section rendering via pure section
-handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
+handlers + the `ResolveDNS`/`ResolveRouteTagged`/`ExpandPresetForNodes` resolvers.
 
 | File | Purpose |
 |------|---------|
@@ -163,15 +163,15 @@ handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
 | `sections.go` | `BuildOutboundsSection`/`BuildEndpointsSection` — render outbounds/endpoints with parser markers + preview truncation. |
 | `format.go` | Indentation + JSON formatting helpers (`Indent`, `FormatSectionJSON`). |
 | `dns_merge.go` | `MergeDNSSection` — overlay DNS servers/rules/final/strategy onto template DNS; strip wizard-only fields. |
-| `route_merge.go` | `MergeRouteSection` — overlay `final` and `default_domain_resolver` onto the template route; rules come from `MergePresetsIntoRoute`. |
-| `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) — second pass appending preset-bundled fragments via the resolvers; dedup by tag. |
-| `preset_expand.go` | `ExpandPreset` — substitute `@vars`, eval `if`/`if_or`, prefix tags, clean dangling rule_set refs → `PresetFragments`. (Unified `evalIf` in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage 3b.) |
+| `route_merge.go` | `MergeRouteSection` — overlay `final` and `default_domain_resolver` onto the template route; rules come from `mergePresetsIntoRouteNamed`. |
+| `preset_merge.go` | `mergePresetsIntoRouteNamed`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) — second pass appending preset-bundled fragments via the resolvers; dedup by tag. |
+| `preset_expand.go` | `ExpandPresetForNodes` — substitute `@vars`, eval `if`/`if_or`, prefix tags, clean dangling rule_set refs → `PresetFragments`. (Unified `evalIf` in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage 3b.) |
 | `preset_outbounds.go` | Preset outbound expansion (add/update modes, [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md)/057). |
 | `resolve_dns.go` | `ResolveDNS` pure resolver: unify template/preset/user DNS with Active/Enabled/Locked metadata. |
-| `resolve_route.go` | `ResolveRoute` pure resolver: unify preset/inline/srs routing from `state.Rules`. |
+| `resolve_route.go` | `ResolveRouteTagged` pure resolver: unify preset/inline/srs routing from `state.Rules`. |
 | `resolve_outbounds.go` | Per-entry outbound resolver (`Ref`/`Updates` merge, [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058). |
 | `rules_pipeline.go` | Rule-order pipeline helpers shared by route resolution. |
-| `sync_outbounds.go` | `SyncOutboundsWithActivePresets` (adopt-on-first-sync; preset-bound outbound lifecycle). |
+| `sync_outbounds.go` | `SyncOutboundsWithTemplate` (adopt-on-first-sync; preset-bound outbound lifecycle). |
 | `migrate_outbounds_spec058.go` | `MigrateOutboundsToReferencedShape` one-shot v5→v6 outbound migration. |
 | `outbound_diff.go` | `OutboundFieldDiff` helper (USER patch computation for Edit dialog). |
 | `outbound_graph_sanitize.go` | **The final dependency-graph pass.** One walk over every edge kind (group member / detour / chain position) to a fixpoint: dangling refs, cross-edge cycles, emptied groups, a `default` outside its members, and the chain invariants the core only checks at `run`. Degrades one element with a warning instead of handing the core a config it rejects whole. **A new kind of edge belongs here, not in a fourth private check.** |
@@ -359,7 +359,7 @@ semantics: `contract/docs/BACKUP.md`.
 
 | File | Purpose |
 |------|---------|
-| `controller.go` | `AppController` singleton: `NewAppController` (now the **sole** constructor — the half-wired `GetController` fallback is gone) + `GetController`/`GetControllerOrPanic`; holds services + EventBus + UI callbacks; publishes `VpnStateChanged`; idempotent `GracefulExit` (`sync.Once`). (Still ~827 LOC; field/lock extraction deferred — ADR-070-7.) |
+| `controller.go` | `AppController` singleton: `NewAppController` (now the **sole** constructor — the half-wired `GetController` fallback is gone) + `GetController`; holds services + EventBus + UI callbacks; publishes `VpnStateChanged`; idempotent `GracefulExit` (`sync.Once`). (Still ~827 LOC; field/lock extraction deferred — ADR-070-7.) |
 | `backend.go` | `CoreBackend` — the engine seam every caller above it uses instead of touching the process manager or Clash client directly. |
 | `backend_legacy.go` | `LegacyBackend` — classic engine: spawn + supervise `sing-box run`, Clash HTTP control plane. |
 | `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — lxd engine: gRPC control plane, structured DNS, connection and tailnet streams for the profiler. Daemon platforms: `darwin \|\| (windows && !386)` ([SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)). |

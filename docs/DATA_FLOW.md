@@ -179,8 +179,7 @@ core/build entry (BuildConfig)  — pure function over BuildContext
      │       user     → body is already flat in the entry
      │     attach metadata: Source / Required / Locked / Active / Enabled
      │
-     ├─► ResolveRouteTagged(state, template, …)   — pure func; ResolveRoute is a wrapper
-     │     with fewer parameters
+     ├─► ResolveRouteTagged(state, template, …)   — pure func
      │     walk state.rules[] kind switch
      │       preset → resolve via template.presets[id].rules (expand + tag prefix)
      │       inline, srs → emitUserRule (rule_tree_emit.go): body is a tree of
@@ -243,7 +242,7 @@ BuildConfig (core/build/build.go) — three steps, pure over BuildContext
      │      └─ buildSection per key:
      │            outbounds → ApplyTLSTransforms → emit
      │            dns       → MergeDNSSection → MergePresetsIntoDNS
-     │            route     → MergeRouteSection → MergePresetsIntoRoute
+     │            route     → MergeRouteSection → mergePresetsIntoRouteNamed
      │
      └─ 3. concatenate sections into the final JSON
      ▼
@@ -258,7 +257,7 @@ Core-version gates, the TUN stack, the fast reject, auto-group modes, preset
 loops over nodes and the DNS mirrors of rules are described in
 [ARCHITECTURE.md](ARCHITECTURE.md), §7.
 
-**The resolver pattern** — `ResolveDNS` / `ResolveRoute` (plus
+**The resolver pattern** — `ResolveDNS` / `ResolveRouteTagged` (plus
 `MergeOutboundUpdates` for outbounds) are pure functions with no I/O. The UI
 render and the build emit consume the very same resolved view → no divergence
 between the preview and the final config.

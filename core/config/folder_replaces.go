@@ -226,21 +226,3 @@ func FolderReplacePoolTag(replace *configtypes.FolderReplace) string {
 	}
 	return replace.Tag
 }
-
-// FolderReplaceGroupTags — теги замен, которые считаются ГРУППОВЫМИ
-// кандидатами: их исключают твины Направлений (авто-измеритель поверх чужой
-// группы мерил бы чужой выбор, а не свой маршрут — §4 features).
-//
-// Групповые — все теги замены: и селектор, и авто-двойник.
-func FolderReplaceGroupTags(proxies []ProxySource) map[string]bool {
-	out := make(map[string]bool)
-	for i := range proxies {
-		if proxies[i].Canonical == nil {
-			continue
-		}
-		for _, tag := range FolderReplaceTags(proxies[i].Canonical.Replace) {
-			out[tag] = true
-		}
-	}
-	return out
-}

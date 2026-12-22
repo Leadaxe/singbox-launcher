@@ -97,18 +97,6 @@ func NormalizeGate(enableRaw interface{}, ifList, ifOrList []string) *GateCond {
 	}
 }
 
-// NormalizeGateJSON — NormalizeGate для носителя в сыром JSON: сам достаёт
-// "#enable". Ошибка разбора JSON → Invalid (fail-closed).
-func NormalizeGateJSON(data []byte, ifList, ifOrList []string) *GateCond {
-	var probe struct {
-		Enable interface{} `json:"#enable"`
-	}
-	if err := json.Unmarshal(data, &probe); err != nil {
-		return &GateCond{Invalid: true}
-	}
-	return NormalizeGate(probe.Enable, ifList, ifOrList)
-}
-
 // legacyListToPredicates превращает элементы легаси-списка в предикаты.
 func legacyListToPredicates(list []string) []interface{} {
 	out := make([]interface{}, 0, len(list))

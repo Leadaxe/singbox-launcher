@@ -39,9 +39,9 @@ func TestDetourYieldsTLSFragmentOnEmit(t *testing.T) {
 	hop := mk("hop", "r.example")
 	owner.Chain = []*ParsedNode{hop}
 
-	outs, _, err := EmitNodeJSONs(owner)
+	outs, _, err := EmitNodeJSONsFor(owner, "")
 	if err != nil {
-		t.Fatalf("EmitNodeJSONs: %v", err)
+		t.Fatalf("EmitNodeJSONsFor: %v", err)
 	}
 	if len(outs) != 2 {
 		t.Fatalf("ожидалось 2 outbound (хоп + владелец), got %d: %v", len(outs), outs)

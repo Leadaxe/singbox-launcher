@@ -39,7 +39,7 @@ type Result struct {
 	// Implied — пути, которые санитайзер ДОПИСАЛ связью `requires` с `set`
 	// (контракт 1.1.61): поле требовало соседа, соседа не было, и реестр
 	// велел его материализовать, а не снимать поле. По нему общий код узнаёт,
-	// что путь телу необходим (StripBlocked), не зная имён схем.
+	// что путь телу необходим, не зная имён схем.
 	Implied []string
 	// Repaired — пути, которые записали правила-починки по готовому телу
 	// (`requires … set` и `coerce_when`), и RepairWarnings — их коды. По ним
@@ -2707,40 +2707,6 @@ func setPath(m map[string]interface{}, parts []string, v interface{}) bool {
 	}
 	cur[parts[len(parts)-1]] = v
 	return true
-}
-
-// StripBlocked — нужен ли телу узла путь path так, что без него санитайзер
-// дописал бы его обратно (связь `requires` с `set`, контракт 1.1.61).
-//
-// Общий вопрос каталога `strip` цепочки: ключ `tls.utls` снял бы блок, а
-// REALITY тела его требует. Отвечает сам реестр — тело без пути прогоняется
-// через санитайзер, и если он вернул путь (или что-то внутри него), снимать
-// его нельзя. Имён схем и полей здесь нет.
-func StripBlocked(scheme string, body map[string]interface{}, path string) bool {
-	if body == nil || path == "" {
-		return false
-	}
-	parts := strings.Split(path, ".")
-	cp := deepCopyMap(body)
-	parent := cp
-	for _, p := range parts[:len(parts)-1] {
-		next, ok := parent[p].(map[string]interface{})
-		if !ok {
-			return false
-		}
-		parent = next
-	}
-	if _, ok := parent[parts[len(parts)-1]]; !ok {
-		return false
-	}
-	delete(parent, parts[len(parts)-1])
-	res := Sanitize(scheme, cp)
-	for _, p := range res.Implied {
-		if p == path || strings.HasPrefix(p, path+".") {
-			return true
-		}
-	}
-	return false
 }
 
 // deepCopyMap — копия карты тела с вложенными объектами и массивами.

@@ -36,34 +36,6 @@ func XrayConfigToArray(body string) string {
 	return "[" + strings.TrimSpace(body) + "]"
 }
 
-// ParseNodesFromXrayJSONArray parses a JSON array of Xray-style full configs into ParsedNode list.
-// Non-Xray elements (e.g. sing-box-only outbounds) are skipped with a debug log.
-// skip uses the same rules as URI subscriptions (shouldSkipNode).
-//
-// Тонкая обёртка над ParseNodesFromXrayJSONArrayEx для вызывающих, которым
-// причины отбраковки не нужны (тесты разбора, точечные прогоны).
-func ParseNodesFromXrayJSONArray(jsonBody string, skip []map[string]string) ([]*configtypes.ParsedNode, error) {
-	nodes, _, err := ParseNodesFromXrayJSONArrayEx(jsonBody, skip)
-	return nodes, err
-}
-
-// ParseNodesFromXrayJSONArrayEx — тот же разбор, но вторым значением отдаёт
-// КОМПАКТНЫЙ список причин, по которым элементы были отбракованы.
-//
-// Причины нужны наверху (SPEC 115, вид записи source_parse_failed): подписка,
-// разобравшаяся в ноль узлов, до этого объявлялась пользователю никак — WARN
-// «source returned zero nodes» жил только в логе, а строка Sources выглядела
-// здоровой. Список компактный по построению (ParseFailureReasons): у подписки
-// на 500 узлов одна и та же причина повторяется 500 раз, и стенограмма
-// заменила бы сообщение шумом.
-func ParseNodesFromXrayJSONArrayEx(
-	jsonBody string,
-	skip []map[string]string,
-) ([]*configtypes.ParsedNode, []string, error) {
-	nodes, reasons, _, _, err := parseNodesFromXrayJSONArrayFull(jsonBody, skip)
-	return nodes, reasons, err
-}
-
 // parseNodesFromXrayJSONArrayFull — тот же разбор, но третьим значением отдаёт
 // ПОШТУЧНЫЕ неразобранные записи с их позициями в возвращаемом списке узлов
 // (SPEC 116 W11).
