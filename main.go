@@ -99,6 +99,15 @@ func scheduleFirstRunNotice(controller *core.AppController, data paths.DataDir, 
 	})
 }
 
+// scheduleSettingsResetNotice — файл настроек был повреждён и сброшен: одно
+// окно в запуске, где это случилось.
+func scheduleSettingsResetNotice(controller *core.AppController, inTray bool) {
+	whenWindowVisible(controller, inTray, func(win fyne.Window) {
+		ui.ShowInfo(win, locale.T("Settings"),
+			locale.T("The settings file was damaged and has been reset. The old file is kept as settings.json.bad next to it."))
+	})
+}
+
 // hiddenDataNoticeDue — данные в системном каталоге скрыты маркером
 // portable.txt (paths.HiddenSystemData): Portable/Legacy, в AppDir/bin нет
 // state.json, а в системном DataDir он есть, и пользователь ещё не
@@ -429,6 +438,7 @@ func main() {
 	if binDir != layout.App.Bin() {
 		locale.LoadExternalLocales(locale.GetLocaleDir(binDir))
 	}
+	locale.ResetDamagedSettings(binDir)
 	settings := locale.LoadSettings(binDir)
 	locale.SetLang(settings.Lang)
 	// Самолечение каталога после апдейта (SPEC 111): апдейт меняет только
@@ -678,6 +688,11 @@ func main() {
 			// один раз подсказать про LX Backup.
 			if firstRunNoticeDue(controller.FileService, settings) {
 				scheduleFirstRunNotice(controller, layout.Data, *startInTray)
+			}
+			// settings.json не разобрался и отложен: язык, движок и сопряжение со
+			// службой сброшены — человек должен это узнать.
+			if locale.SettingsWereReset() {
+				scheduleSettingsResetNotice(controller, *startInTray)
 			}
 			// Данные в системном каталоге, скрытые portable.txt (новый zip
 			// распакован поверх папки после выключения Portable).
