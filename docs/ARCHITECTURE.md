@@ -466,9 +466,7 @@ keys the registry does not describe pass through that object untouched, with
 no `unknown_key`, while the described ones keep their own rules. It is not
 inherited: a `*` at the body root leaves a described `tls` object strict, and
 a loose `tls` needs its own `*` in `tls.fields`. The position of `*` in
-`order` is the emission slot of the pass-through keys (alphabetical). It
-replaced `fields_unchecked`, which was exactly `order: ["*"]`; the sanitizer
-and emitter lost their `FieldsUnchecked` branches. The **`form` attribute**
+`order` is the emission slot of the pass-through keys (alphabetical). The **`form` attribute**
 (`form { block, visible_when, required, required_unless, min, max }` on a
 field, `form { blocks[], choices[] }` on a body, loaded by
 `core/config/registry/form.go`) is read by the node forms only; the
@@ -1327,7 +1325,7 @@ by window.
 | core, untagged | `core/services/ssh_target.go` | `SSHTarget`, `ParseSSHTarget`, `DefaultSSHTarget(addr)` — here because the registry's `SetSSH` validates and `core/services` cannot import `core` |
 | core, untagged | `core/core_download_target.go` | `DownloadCoreForTarget` — the core for the **machine's** GOOS/GOARCH into `~/Downloads`, checked against the release's `SHA256SUMS`, a `.sha256` sidecar as the "already downloaded" mark; never touches the launcher's own core |
 | core data | `core/services/lxd_remote_registry.go` | `RemoteDaemon.SSH/InitSystem/CoreWarnAck/Passport` (`omitempty`, no migration; the registry is in neither LX Backup nor the contract); `SetPassport` writes the file only on change or every 10 min; `RemoteHealth` carries the full passport |
-| core, daemon platforms | `core/daemon_manager*.go` | `DaemonUIStatus.ReachErr/Passport/PassportCached` with an in-memory passport cache; `DaemonServicePaths()` (exact launchd/SCM paths), `DaemonRestartCommand`/`DaemonRestartService`, `DaemonClientList/RemoveCommand` |
+| core, daemon platforms | `core/daemon_manager*.go` | `DaemonUIStatus.ReachErr/Passport/PassportCached` with an in-memory passport cache; `DaemonServicePaths()` (exact launchd/SCM paths), `DaemonRestartCommand`/`DaemonRestartService`, `DaemonClientListCommand`/`DaemonClientRemoveCommand` |
 | ui, untagged | `ui/service_model.go`, `service_window.go`, `service_tabs.go`, `service_commands.go`, `service_step_row.go`, `service_guides.go` | the `serviceSource` interface and snapshot, the diagnosis (section glyphs and the section opened first — the same function feeds the machine row's ⚙ dot), the window/embeddable view, the Troubleshooting sections, the step row (⧉ copies the bare command, ▶ wraps it in ssh), guide links by locale |
 | ui, untagged | `ui/service_source_remote.go`, `service_core_download.go`, `machine_core_log_window.go` | the "machine" source: reads the panel's heartbeat cache on a 1 s ticker, never the network; step 1 of the Core section; the machine's live core log (`SubscribeLogLines`) |
 | ui, `darwin \|\| (windows && !386)` | `ui/service_source_local.go` | the "local daemon" source: a 5 s `DaemonStatusSnapshot` poll, and `LocalRows` — the existing `daemonOps` rows (install, bootstrap, restart, pair, secret, Uninstall), so tagged symbols never leak into untagged UI |
@@ -1501,12 +1499,12 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   again after about a second with a backoff up to 60 s, which makes the
   gateway send a new code.
 - **Browser (SAML) in callback mode.** When the challenge's
-  `callbackURLPrefixes` all point to loopback (FortiGate),
+  `CallbackURLPrefixes` all point to loopback (FortiGate),
   `core.StartSSOCallbackListener` (`core/openconnect_sso_callback.go`) binds a
   temporary listener on `127.0.0.1:<port>` for the lifetime of the dialog;
   the port comes from the prefix, else `DefaultSSOCallbackPort` (8020, as
   FortiClient), and no node key is involved. The redirect URL it catches goes
-  back as `BrowserResult.finalURL`. For a remote machine the browser and the
+  back as `VPNBrowserResult.FinalURL`. For a remote machine the browser and the
   listener are on this computer and the machine's core receives only the URL
   string. Cookie/header SSO (AnyConnect) is not supported: the dialog says so
   and sends nothing.

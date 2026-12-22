@@ -457,9 +457,7 @@ AmneziaWG) лежат в сохранённом теле.
 объект ключи, которых реестр не описывает, нетронутыми и без `unknown_key`, а
 описанные сохраняют свои правила. Он не наследуется: `*` в корне тела оставляет
 описанный объект `tls` строгим, и нестрогому `tls` нужен свой `*` в `tls.fields`.
-Позиция `*` в `order` — место эмиссии сквозных ключей (по алфавиту). Он
-заменил `fields_unchecked`, который был ровно `order: ["*"]`; санитайзер
-и эмиттер лишились веток `FieldsUnchecked`. **Атрибут `form`**
+Позиция `*` в `order` — место эмиссии сквозных ключей (по алфавиту). **Атрибут `form`**
 (`form { block, visible_when, required, required_unless, min, max }` на поле,
 `form { blocks[], choices[] }` на теле, грузится
 `core/config/registry/form.go`) читают только формы узлов; санитайзер,
@@ -1304,7 +1302,7 @@ Windows-бинари несут манифест `asInvoker` (он остаёт�
 | core, без тегов | `core/services/ssh_target.go` | `SSHTarget`, `ParseSSHTarget`, `DefaultSSHTarget(addr)` — здесь, потому что `SetSSH` реестра валидирует, а `core/services` не может импортировать `core` |
 | core, без тегов | `core/core_download_target.go` | `DownloadCoreForTarget` — ядро под GOOS/GOARCH **машины** в `~/Downloads`, сверка с `SHA256SUMS` релиза, сайдкар `.sha256` как отметка «уже скачано»; ядро лаунчера не трогает |
 | данные core | `core/services/lxd_remote_registry.go` | `RemoteDaemon.SSH/InitSystem/CoreWarnAck/Passport` (`omitempty`, без миграции; реестр не входит ни в LX Backup, ни в контракт); `SetPassport` пишет файл только при изменении или раз в 10 мин; `RemoteHealth` несёт весь паспорт |
-| core, платформы демона | `core/daemon_manager*.go` | `DaemonUIStatus.ReachErr/Passport/PassportCached` с кэшем паспорта в памяти; `DaemonServicePaths()` (точные пути launchd/SCM), `DaemonRestartCommand`/`DaemonRestartService`, `DaemonClientList/RemoveCommand` |
+| core, платформы демона | `core/daemon_manager*.go` | `DaemonUIStatus.ReachErr/Passport/PassportCached` с кэшем паспорта в памяти; `DaemonServicePaths()` (точные пути launchd/SCM), `DaemonRestartCommand`/`DaemonRestartService`, `DaemonClientListCommand`/`DaemonClientRemoveCommand` |
 | ui, без тегов | `ui/service_model.go`, `service_window.go`, `service_tabs.go`, `service_commands.go`, `service_step_row.go`, `service_guides.go` | интерфейс `serviceSource` и снапшот, диагноз (значки секций и секция, открытая первой, — та же функция ставит точку на ⚙ строки машины), окно/встраиваемый вид, секции Troubleshooting, строка шага (⧉ копирует голую команду, ▶ оборачивает в ssh), ссылки на гайды по локали |
 | ui, без тегов | `ui/service_source_remote.go`, `service_core_download.go`, `machine_core_log_window.go` | источник «машина»: читает кэш heartbeat панели тикером раз в 1 с, сеть не трогает; шаг 1 секции Core; живой лог ядра машины (`SubscribeLogLines`) |
 | ui, `darwin \|\| (windows && !386)` | `ui/service_source_local.go` | источник «локальный демон»: опрос `DaemonStatusSnapshot` раз в 5 с и `LocalRows` — прежние строки `daemonOps` (install, bootstrap, restart, pair, секрет, Uninstall), чтобы тегированные символы не утекали в нетегированный UI |
@@ -1477,13 +1475,13 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   отправляет (ядро держит запрос без таймаута); *Request a new code* — явный
   Cancel: ядро входит заново примерно через секунду с backoff до 60 с, и
   шлюз присылает новый код.
-- **Браузер (SAML) в режиме callback.** Когда все `callbackURLPrefixes` запроса
+- **Браузер (SAML) в режиме callback.** Когда все `CallbackURLPrefixes` запроса
   указывают на loopback (FortiGate),
   `core.StartSSOCallbackListener` (`core/openconnect_sso_callback.go`) поднимает
   временный слушатель на `127.0.0.1:<port>` на время жизни диалога;
   порт берётся из префикса, иначе `DefaultSSOCallbackPort` (8020, как у
   FortiClient), ключ узла не участвует. Пойманный URL редиректа уходит обратно как
-  `BrowserResult.finalURL`. Для удалённой машины браузер и слушатель — на этом
+  `VPNBrowserResult.FinalURL`. Для удалённой машины браузер и слушатель — на этом
   компьютере, а ядро машины получает только строку URL. SSO через cookie/заголовки
   (AnyConnect) не поддерживается: диалог так и говорит и ничего не отправляет.
 
