@@ -47,6 +47,7 @@ import (
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
 
 // OutboundGenerationResult is the return value of GenerateOutboundsFromParserConfig: slice of JSON strings
@@ -920,7 +921,7 @@ func GenerateOutboundsFromParserConfig(
 		}
 	}
 	if progressCallback != nil {
-		progressCallback(10, fmt.Sprintf("Processing %d sources...", totalSources))
+		progressCallback(10, locale.Tf("Processing %d sources...", totalSources))
 	}
 
 	// Узловой гейт ядра (SPEC 044/122/123 → SPEC 142 волна 5): узел, который
@@ -950,7 +951,7 @@ func GenerateOutboundsFromParserConfig(
 		}
 		if progressCallback != nil && totalSources > 0 {
 			progressCallback(10+float64(processedIdx)*30.0/float64(totalSources),
-				fmt.Sprintf("Processing source %d/%d...", processedIdx+1, totalSources))
+				locale.Tf("Processing source %d/%d...", processedIdx+1, totalSources))
 		}
 		processedIdx++
 
@@ -1189,7 +1190,7 @@ func GenerateOutboundsFromParserConfig(
 
 	// Step 2: Generate JSON for all nodes
 	if progressCallback != nil {
-		progressCallback(40, fmt.Sprintf("Generating JSON for %d nodes...", len(allNodes)))
+		progressCallback(40, locale.Tf("Generating JSON for %d nodes...", len(allNodes)))
 	}
 
 	selectorsJSON := make([]string, 0)

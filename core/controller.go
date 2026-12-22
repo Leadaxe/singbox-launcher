@@ -310,7 +310,7 @@ func NewAppController(layout paths.Layout, appIconData, greyIconData, greenIconD
 				if ac.UIService.ListStatusLabel != nil {
 					group := ac.APIService.GetSelectedClashGroup()
 					active := ac.APIService.GetActiveProxyName()
-					ac.UIService.ListStatusLabel.SetText(fmt.Sprintf("Proxies loaded for '%s'. Active: %s", group, active))
+					ac.UIService.ListStatusLabel.SetText(locale.Tf("Proxies loaded for '%s'. Active: %s", group, active))
 				}
 				if ac.UIService.RefreshAPIFunc != nil {
 					ac.UIService.RefreshAPIFunc()
