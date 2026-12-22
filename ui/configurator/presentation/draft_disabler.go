@@ -8,8 +8,6 @@
 package presentation
 
 import (
-	"strings"
-
 	"singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -40,15 +38,5 @@ func (d *draftDisabler) Label(link state.NodeLink) string {
 		return ""
 	}
 	src, _ := state.FindNodeByLink(d.model.Sources, link)
-	return draftSourceLabel(src)
-}
-
-func draftSourceLabel(src *state.Source) string {
-	if src == nil {
-		return ""
-	}
-	if s := strings.TrimSpace(src.Label); s != "" {
-		return s
-	}
-	return strings.TrimSpace(src.Tag)
+	return state.SourceLabel(src)
 }

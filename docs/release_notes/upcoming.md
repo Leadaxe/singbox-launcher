@@ -40,6 +40,7 @@
 - Debug API: `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
 - OpenConnect: the certificate buttons find a server that lies in a folder with a name prefix; they used to answer "node is not found in the saved configuration" or could edit a server with the same name in another folder.
 - Configurator: when the core rejects a chain or an auto group of your own, the **Final** tab turns it off and goes on; the check used to stop with an error.
+- The list of servers turned off because the core rejected them names the folder or subscription each one comes from.
 - Tailscale: **Save choice** no longer writes the exit node to your own server when the running node with that name comes from a subscription.
 - The window no longer slows down or hangs when the installed core cannot start or does not answer: the core is asked once, not on every window update.
 - Pairing a machine again no longer cuts it off if the app is closed or the disk fails halfway: the old keys stay until the new ones are recorded.
@@ -97,6 +98,7 @@
 - Debug API: `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.
 - OpenConnect: кнопки правки сертификата находят сервер, который лежит в папке с префиксом имени; раньше они отвечали «node is not found in the saved configuration» или могли поправить сервер с тем же именем в другой папке.
 - Конфигуратор: если ядро отвергло вашу цепочку или авто-группу, вкладка **Final** выключает её и продолжает; раньше проверка останавливалась с ошибкой.
+- В списке серверов, выключенных после отказа ядра, видно, из какой папки или подписки каждый из них.
 - Tailscale: **Save choice** больше не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.
 - Окно больше не тормозит и не зависает, если установленное ядро не запускается или не отвечает: ядро спрашивают один раз, а не при каждом обновлении окна.
 - Повторное сопряжение машины больше не лишает связи с ней, если программу закрыли или диск отказал на полпути: старые ключи остаются, пока не записаны новые.

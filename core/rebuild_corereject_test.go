@@ -529,7 +529,8 @@ func TestSavedStateDisablerAddressesNodes(t *testing.T) {
 	s := &state.State{Sources: []state.Source{
 		{
 			ID:    "F1",
-			Node:  state.Node{Kind: state.SourceKindSubscription, Tag: "sub", Enabled: true},
+			Name:  "My sub",
+			Node:  state.Node{Kind: state.SourceKindSubscription, Enabled: true},
 			Nodes: []state.Node{{Kind: state.SourceKindServer, Tag: "A", Enabled: true, Body: []byte(`{"type":"vless"}`)}},
 		},
 		{
@@ -550,6 +551,9 @@ func TestSavedStateDisablerAddressesNodes(t *testing.T) {
 	}
 	if got := s.Sources[0].Nodes[0].CoreRejectedReason(); got != "bad uuid" {
 		t.Errorf("причина = %q", got)
+	}
+	if got := d.Label(state.NodeLink{FolderID: "F1", Tag: "A"}); got != "My sub" {
+		t.Errorf("подпись узла подписки = %q", got)
 	}
 	if !d.Disable(state.NodeLink{FolderID: "", Tag: "root-1"}, "bad flow") {
 		t.Fatal("корневой узел не выключен")

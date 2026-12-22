@@ -95,3 +95,17 @@ func FindNodeByFinalTag(sources []Source, finalTag string) (*Source, *Node) {
 	}
 	return src, &src.Nodes[at.Node]
 }
+
+// SourceLabel — чей узел, для списка выключенных ядром серверов: подпись
+// источника, у папки и подписки — их имя, у корневого узла — его тег.
+func SourceLabel(src *Source) string {
+	if src == nil {
+		return ""
+	}
+	for _, v := range []string{src.Label, src.Name, src.Tag} {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
+}

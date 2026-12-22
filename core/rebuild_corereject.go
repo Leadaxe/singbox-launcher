@@ -184,17 +184,7 @@ func (d *savedStateDisabler) Commit() error {
 
 func (d *savedStateDisabler) Label(link state.NodeLink) string {
 	src, _ := state.FindNodeByLink(d.s.Sources, link)
-	if src == nil {
-		return ""
-	}
-	return sourceLabelOf(src)
-}
-
-func sourceLabelOf(src *state.Source) string {
-	if s := strings.TrimSpace(src.Label); s != "" {
-		return s
-	}
-	return strings.TrimSpace(src.Tag)
+	return state.SourceLabel(src)
 }
 
 // writeCandidate пишет кандидата РЯДОМ с config.json под именем, которого нет
