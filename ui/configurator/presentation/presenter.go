@@ -63,6 +63,14 @@ type WizardPresenter struct {
 	// machineBuildMu — сборки конфига машины по очереди: файл у них один, и
 	// последним в нём остаётся последний Save.
 	machineBuildMu sync.Mutex
+
+	// Только UI-поток. saving — Save, чья запись ещё идёт; closeWhenSaved —
+	// окно просили закрыть, и оно закроется, когда запись кончится.
+	saving         *pendingSave
+	closeWhenSaved bool
+	// quietParse — номер разбора, отложенного до паузы в правках
+	// (parseWhenQuiet); сменился — прежний отменён.
+	quietParse uint64
 }
 
 // NewWizardPresenter создает новый презентер визарда.

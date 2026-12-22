@@ -7,6 +7,7 @@ package presentation
 
 import (
 	"errors"
+	"time"
 
 	"singbox-launcher/core"
 	corestate "singbox-launcher/core/state"
@@ -58,18 +59,39 @@ func (p *WizardPresenter) parseNodes(ac *core.AppController) error {
 	return p.parseNodesWith(&wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService})
 }
 
+// Попытки кончились — ErrParseOutdated: узлов нет, PreviewNeedsParse стоит.
 func (p *WizardPresenter) parseNodesWith(cs wizardbusiness.ConfigService) error {
 	for i := 1; ; i++ {
 		err := wizardbusiness.ParseAndPreviewOn(p, cs, p.InUI)
-		if !errors.Is(err, wizardbusiness.ErrParseOutdated) {
+		if i == parseAttempts || !errors.Is(err, wizardbusiness.ErrParseOutdated) {
 			return err
-		}
-		if i == parseAttempts {
-			return nil // узлов нет, PreviewNeedsParse стоит — решает вызывающий
 		}
 		p.InUI(func() { p.model.AutoParseInProgress = true })
 	}
 }
+
+// quietParseDelay — пауза в правках, после которой выброшенный разбор идёт снова.
+const quietParseDelay = time.Second
+
+// parseWhenQuiet зовёт start, когда модель не меняется целую паузу delay.
+// Только UI-поток.
+func (p *WizardPresenter) parseWhenQuiet(delay time.Duration, start func()) {
+	p.quietParse++
+	turn, rev := p.quietParse, p.model.Revision
+	time.AfterFunc(delay, func() {
+		p.InUI(func() {
+			switch {
+			case p.quietParse != turn: // отменён или заменён новым
+			case p.model.Revision != rev:
+				p.parseWhenQuiet(delay, start)
+			default:
+				start()
+			}
+		})
+	})
+}
+
+func (p *WizardPresenter) stopQuietParse() { p.quietParse++ }
 
 // Edits — счётчик правок окна; из фоновой горутины.
 func (p *WizardPresenter) Edits() (n uint64) {

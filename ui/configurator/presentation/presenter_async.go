@@ -19,8 +19,11 @@
 package presentation
 
 import (
+	"errors"
+
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
 // TriggerParseForPreview запускает парсинг конфигурации для preview.
@@ -49,7 +52,14 @@ func (p *WizardPresenter) TriggerParseForPreview() {
 
 	go func() {
 		// Флаг снимает сам разбор, на любом исходе.
-		if err := p.parseNodes(core.GetController()); err != nil {
+		err := p.parseNodes(core.GetController())
+		if errors.Is(err, wizardbusiness.ErrParseOutdated) {
+			// Модель правят быстрее разбора: ждём паузы, иначе цели правил
+			// остались бы без узлов до смены вкладки.
+			p.UpdateUI(func() { p.parseWhenQuiet(quietParseDelay, p.TriggerParseForPreview) })
+			return
+		}
+		if err != nil {
 			debuglog.ErrorLog("TriggerParseForPreview: ParseAndPreview failed: %v", err)
 			return
 		}

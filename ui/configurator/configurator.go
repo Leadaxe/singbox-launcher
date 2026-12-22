@@ -1257,6 +1257,10 @@ func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *
 	// Слить GUI→модель без MarkAsChanged: иначе ложное «есть изменения» из-за расхождений виджет/модель при закрытии
 	presenter.MergeGUIToModel()
 
+	if presenter.CloseWhenSaved() {
+		return
+	}
+
 	// Cancel save operation if in progress. Правки, сделанные за время Save, в
 	// него не попали — о них спрашивает вопрос ниже.
 	if guiState.SaveInProgress && !presenter.HasUnsavedChanges() {

@@ -82,7 +82,8 @@ func (p *WizardPresenter) SaveConfig() {
 	p.SetSaveState("", 0.0)
 
 	// Состояние собирается здесь, в UI-потоке; в фон уходит только запись.
-	go p.executeSaveOperation(p.prepareSave())
+	p.saving = p.prepareSave()
+	go p.executeSaveOperation(p.saving)
 }
 
 // ValidateSaveInput — та же проверка, что делает Save перед записью
@@ -146,11 +147,12 @@ func (p *WizardPresenter) executeSaveOperation(save *pendingSave) {
 	p.UpdateSaveProgress(0.5)
 
 	// Step 1: persist state.json.
-	if err := save.write(); err != nil {
+	err := save.write()
+	p.InUI(func() { p.saveWritten(save, err) })
+	if err != nil {
 		p.UpdateUI(func() { dialog.ShowError(err, p.guiState.Window) })
 		return // finalize вернёт UI
 	}
-	p.InUI(func() { p.finishSave(save) })
 
 	// SPEC 097: для remote-таргета Save дополнительно материализует конфиг
 	// в bin/remote-config.json и НЕ трогает локальные маркеры — локальное
@@ -280,6 +282,33 @@ func (p *WizardPresenter) showSaveSuccessDialog(configPath string) {
 
 	d = dialogs.NewCustom(title, messageLabel, buttonsRow, "", p.guiState.Window)
 	d.Show()
+}
+
+// CloseWhenSaved — окно закрывают, пока Save пишет файл. Новых правок с начала
+// Save нет — спрашивать не о чем: окно закроется само, когда запись кончится, а
+// при её ошибке останется открытым. false — записи нет либо правки есть.
+// Только UI-поток.
+func (p *WizardPresenter) CloseWhenSaved() bool {
+	if p.saving == nil || p.edits != p.saving.edits {
+		return false
+	}
+	p.closeWhenSaved = true
+	return true
+}
+
+// saveWritten — запись Save кончилась, err — её ошибка. Только UI-поток.
+func (p *WizardPresenter) saveWritten(save *pendingSave, err error) {
+	p.saving = nil
+	closing := p.closeWhenSaved
+	p.closeWhenSaved = false
+	if err != nil {
+		return
+	}
+	p.finishSave(save)
+	// Правку, успевшую за это время, закрытие спросит само.
+	if closing && p.guiState.RequestClose != nil {
+		p.guiState.RequestClose()
+	}
 }
 
 // closeAfterSave — OK в сообщении об успешном Save. Закрывает тем же путём, что

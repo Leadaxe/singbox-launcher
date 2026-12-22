@@ -92,7 +92,9 @@ func (p *WizardPresenter) cancelOutboundOptionsDebounce() {
 }
 
 // CancelDebouncedOutboundRefresh отменяет отложенное обновление outbound-селектов (например при закрытии визарда).
+// С ним — и отложенный разбор узлов.
 func (p *WizardPresenter) CancelDebouncedOutboundRefresh() {
+	p.stopQuietParse()
 	p.cancelOutboundOptionsDebounce()
 }
 

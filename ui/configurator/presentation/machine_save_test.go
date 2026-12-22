@@ -4,10 +4,12 @@ package presentation
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
@@ -199,6 +201,64 @@ func TestParseRestartsAfterEdit(t *testing.T) {
 	}
 	if !p.nodesParsed() || left != 0 {
 		t.Fatalf("узлы не разобраны (правок осталось %d)", left)
+	}
+}
+
+// TestParseWaitsForQuiet — модель правят быстрее разбора: попытки кончаются
+// ошибкой, а после паузы в правках разбор идёт снова.
+func TestParseWaitsForQuiet(t *testing.T) {
+	t.Cleanup(config.ResetBuildReport)
+	m := newCanonicalCRUDModel()
+	p := NewWizardPresenter(m, &GUIState{}, nil)
+	busy := &editDuringParse{ConfigService: &readAllGenerator{}, edit: m.BumpRevision}
+	if err := p.parseNodesWith(busy); !errors.Is(err, wizardbusiness.ErrParseOutdated) {
+		t.Fatalf("исчерпанные попытки: %v", err)
+	}
+	parsed := make(chan error, 1)
+	p.parseWhenQuiet(time.Millisecond, func() { parsed <- p.parseNodesWith(&readAllGenerator{}) })
+	select {
+	case err := <-parsed:
+		if err != nil || !p.nodesParsed() {
+			t.Fatalf("разбор после паузы: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("разбор после паузы не начался")
+	}
+}
+
+// TestCloseDuringSaveWrite — крестик, пока Save пишет файл: без новых правок
+// окно закрывается само после записи, при её ошибке остаётся; с новой правкой
+// вопрос задают сразу.
+func TestCloseDuringSaveWrite(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		edit       bool
+		err        error
+		wait       bool
+		closeCalls int
+		unsaved    bool
+	}{
+		{"no new edits", false, nil, true, 1, false},
+		{"write failed", false, errors.New("disk full"), true, 0, true},
+		{"new edit", true, nil, false, 0, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			closed := 0
+			p := NewWizardPresenter(newCanonicalCRUDModel(), &GUIState{RequestClose: func() { closed++ }}, nil)
+			p.MarkAsChanged()
+			state := p.CreateStateFromModel("", "")
+			p.saving = &pendingSave{state: state, edits: p.edits, sent: state.Sources}
+			if c.edit {
+				p.MarkAsChanged()
+			}
+			if got := p.CloseWhenSaved(); got != c.wait {
+				t.Fatalf("CloseWhenSaved = %v", got)
+			}
+			p.saveWritten(p.saving, c.err)
+			if closed != c.closeCalls || p.HasUnsavedChanges() != c.unsaved || p.CloseWhenSaved() {
+				t.Errorf("закрытий %d, несохранённое %v", closed, p.HasUnsavedChanges())
+			}
+		})
 	}
 }
 
