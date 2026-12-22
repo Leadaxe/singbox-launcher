@@ -126,7 +126,12 @@
 - `settings.json` закрыт от записи → ошибка, файл цел. Файл испорчен → рядом `settings.json.bad`, запуск с настройками по умолчанию (само окно о сбросе не смотрели).
 - Ядро без права запуска → версии нет; после `chmod +x` версия появилась в течение минуты.
 
-- Default direction на копии данных, по прежней норме (запасное `vpn-1`; с `proxy-out` не повторялось): узел подписки и несуществующий тег при `vpn-1` → в `config.json` `vpn-1`, значение в состоянии прежнее, причина в журнале. Без `vpn-1` узел подписки остаётся в конфиге; несуществующий тег ядро отвергает (`default outbound not found`), прежний `config.json` на месте.
+- Default direction на копии данных, v2.4.12-235. Значение `route_final` в состоянии прежнее во всех случаях, собранный конфиг `sing-box check` принимает:
+  - несуществующий тег → в `config.json` `proxy-out`; в журнале `route.final "GONE-XYZ" does not exist, switched to proxy-out`;
+  - узел подписки → `proxy-out`, сам узел в конфиге остаётся; в журнале `is a node that cannot be a target, switched to proxy-out`;
+  - выключенное Направление → `proxy-out`; в журнале `is switched off, switched to proxy-out`; включено обратно → снова оно;
+  - `proxy-out` выбран и выключен → сборка остановлена: `config.json was not replaced: default direction "proxy-out" is switched off: choose a Default direction on the Rules tab`, прежний `config.json` побайтно цел;
+  - то же без `config.json` → сборка остановлена, файл не появился, окно с ошибкой открылось. Его текст «There is no config.json yet: the VPN will not start until you fix this.» проверен отдельным тестом, не на стенде; ответ Debug API и журнал про отсутствие файла не говорят.
 
 Соответствующие шаги выше остаются для проверки вида окон; логика под ними пройдена.
 
