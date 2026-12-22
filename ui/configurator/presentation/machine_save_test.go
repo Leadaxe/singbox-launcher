@@ -132,10 +132,43 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 
 	// Вердикт ядра возвращается в окно; узлу с другим телом он не достаётся.
 	m.Sources[0].Nodes[0] = node("OLD", "moved.example")
-	b.draftDisabler().Disable(corestate.NodeLink{FolderID: "sub", Tag: "NEW"}, "bad uuid")
-	b.draftDisabler().Disable(corestate.NodeLink{FolderID: "sub", Tag: "OLD"}, "bad uuid")
+	d := b.draftDisabler()
+	d.statePath = filepath.Join(layout.Data.Bin(), "wizard_states", "remote", "m1", "state.json")
+	d.Disable(corestate.NodeLink{FolderID: "sub", Tag: "NEW"}, "bad uuid")
+	d.Disable(corestate.NodeLink{FolderID: "sub", Tag: "OLD"}, "bad uuid")
+	// За время проверки OLD на диске тоже сменили.
+	if err := corestate.Update(d.statePath, func(s *corestate.State) error {
+		s.Sources[0].Nodes[0].Body = node("OLD", "moved.example").Body
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	if m.Sources[0].Nodes[1].CoreRejectedReason() != "bad uuid" || m.Sources[0].Nodes[0].CoreRejectedReason() != "" {
 		t.Errorf("вердикт ядра в окне: NEW %q, OLD %q", m.Sources[0].Nodes[1].CoreRejectedReason(), m.Sources[0].Nodes[0].CoreRejectedReason())
+	}
+	saved := func() []corestate.Node {
+		t.Helper()
+		s, err := corestate.Load(d.statePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Sources[0].Nodes
+	}
+	if n := saved(); n[1].Enabled || n[1].CoreRejectedReason() != "bad uuid" || n[0].CoreRejectedReason() != "" {
+		t.Errorf("вердикт ядра в state.json машины: %+v", n)
+	}
+
+	// Узел включают в окне рукой — следующий Save вердикт с диска не возвращает.
+	m.Sources[0].Nodes[1].SetNodeEnabled(true)
+	state = p.CreateStateFromModel("", "")
+	if err := (&pendingSave{state: state, base: p.savedSources, store: store}).write(); err != nil {
+		t.Fatal(err)
+	}
+	if n := saved(); !n[1].Enabled || n[1].CoreRejectedReason() != "" {
+		t.Errorf("включённый рукой узел снова выключен: %+v", n[1])
 	}
 }
 

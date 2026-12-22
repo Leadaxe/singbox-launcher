@@ -70,6 +70,7 @@
 - Configurator: the **Final** tab builds with the URL test settings you have just changed on **Settings**; it used to take the saved ones until Save.
 - Configurator: a new chain, group or server appears among the rule targets at once, and an edit made while Save is still writing the file is no longer taken for a saved one.
 - Remote: after a Save in a machine's Configurator its config is always built from what was saved, including servers that a subscription update brought while the window was open; an edit made meanwhile no longer fails the Save.
+- Remote: a server the core rejected while a machine's config was being built stays switched off after the Configurator is closed; it used to be checked and rejected again every time.
 
 ### Technical / Internal
 -
@@ -142,6 +143,7 @@
 - Конфигуратор: вкладка **Final** собирает конфиг с настройками проверки задержки, которые вы только что поменяли на вкладке **Settings**; раньше до Save брались сохранённые.
 - Конфигуратор: новая цепочка, группа или сервер сразу появляется среди целей правил, а правка, сделанная, пока Save записывает файл, больше не считается сохранённой.
 - Remote: после Save в Конфигураторе машины её конфиг всегда собирается из сохранённого, в том числе с серверами, которые принесло обновление подписки, пока окно было открыто; правка, сделанная в это время, больше не срывает Save.
+- Remote: сервер, который ядро отвергло при сборке конфига машины, остаётся выключенным и после закрытия Конфигуратора; раньше его каждый раз проверяли и отвергали заново.
 
 ### Техническое / Внутреннее
 -

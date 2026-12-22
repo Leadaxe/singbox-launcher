@@ -103,6 +103,12 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		return []byte(text), snap.NodeLinks, nil
 	}
 
+	disabler := p.draftDisabler()
+	if !noPromote {
+		p.InUI(func() {
+			disabler.statePath = platform.GetWizardStatePathFor(ac.FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID())
+		})
+	}
 	in := core.RejectLoopInput{
 		SingboxPath: ac.FileService.SingboxPath,
 		ConfigPath:  configPath,
@@ -110,7 +116,7 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		FirstJSON:   []byte(first),
 		FirstLinks:  firstLinks,
 		Rebuild:     rebuild,
-		Disabler:    p.draftDisabler(),
+		Disabler:    disabler,
 		Decide:      ac.CoreRejectDecideFn(),
 		Progress:    composeRejectProgress(ac, progress),
 		ForCheck:    remoteConfigForLocalCheck(target.Normalized().IsRemote(), resourceDir, target.SrsLocalDir, localCoreVersion(ac)),
@@ -119,8 +125,8 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 	if err != nil {
 		return res, err
 	}
-	if err := in.Disabler.Commit(); err != nil {
-		debuglog.ErrorLog("draft reject: commit: %v", err)
+	if err := disabler.Commit(); err != nil {
+		debuglog.ErrorLog("draft reject: disabled nodes not saved to state.json: %v", err)
 	}
 	publishDraftReject(ac, out)
 	if len(out.AcceptedJSON) > 0 {

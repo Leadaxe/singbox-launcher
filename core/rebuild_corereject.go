@@ -135,14 +135,14 @@ type savedStateDisabler struct {
 	s    *state.State
 	path string
 	// disabled — выключенные узлы; пусто — файл не трогаем вовсе.
-	disabled []disabledNode
+	disabled []CoreRejection
 }
 
-// disabledNode — адрес узла, причина ядра и тело, о котором она сказана.
-type disabledNode struct {
-	link   state.NodeLink
-	reason string
-	body   []byte
+// CoreRejection — адрес узла, причина ядра и тело, о котором она сказана.
+type CoreRejection struct {
+	Link   state.NodeLink
+	Reason string
+	Body   []byte
 }
 
 func (d *savedStateDisabler) Disable(link state.NodeLink, reason string) bool {
@@ -153,25 +153,29 @@ func (d *savedStateDisabler) Disable(link state.NodeLink, reason string) bool {
 	if !node.SetCoreRejected(reason) {
 		return false
 	}
-	d.disabled = append(d.disabled, disabledNode{link: link, reason: reason, body: node.Body})
+	d.disabled = append(d.disabled, CoreRejection{Link: link, Reason: reason, Body: node.Body})
 	return true
 }
 
-func (d *savedStateDisabler) Commit() error {
-	if len(d.disabled) == 0 {
+func (d *savedStateDisabler) Commit() error { return SaveCoreRejections(d.path, d.disabled) }
+
+// SaveCoreRejections выключает отвергнутые узлы в состоянии path — в том, что
+// лежит на диске сейчас. Пустой список файла не трогает.
+func SaveCoreRejections(path string, list []CoreRejection) error {
+	if len(list) == 0 {
 		return nil
 	}
-	return state.Update(d.path, func(cur *state.State) error {
+	return state.Update(path, func(cur *state.State) error {
 		changed := false
-		for _, n := range d.disabled {
-			_, node := state.FindNodeByLink(cur.Sources, n.link)
+		for _, n := range list {
+			_, node := state.FindNodeByLink(cur.Sources, n.Link)
 			// Узел удалили или правили, пока шла проверка: ядро отвергло не
 			// то тело, что лежит в состоянии сейчас.
-			if node == nil || !state.BodiesEquivalent(node.Body, n.body) {
-				debuglog.InfoLog("corereject: %q changed during the check, left as is", n.link.Tag)
+			if node == nil || !state.BodiesEquivalent(node.Body, n.Body) {
+				debuglog.InfoLog("corereject: %q changed during the check, left as is", n.Link.Tag)
 				continue
 			}
-			if node.SetCoreRejected(n.reason) {
+			if node.SetCoreRejected(n.Reason) {
 				changed = true
 			}
 		}

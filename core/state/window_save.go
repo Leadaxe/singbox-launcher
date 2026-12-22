@@ -29,6 +29,19 @@ func NewSourcesBase(sources []Source) SourcesBase {
 	return base
 }
 
+// SetCoreRejected отмечает в точке отсчёта вердикт ядра, который записали в
+// файл и показали окну: снятый потом рукой, он не должен вернуться с диска.
+func (b SourcesBase) SetCoreRejected(link NodeLink, body []byte, reason string) {
+	for id, src := range b {
+		one := []Source{src}
+		if _, n := FindNodeByLink(one, link); n != nil && BodiesEquivalent(n.Body, body) {
+			n.SetCoreRejected(reason)
+			b[id] = one[0]
+			return
+		}
+	}
+}
+
 // SaveOver записывает состояние окна s поверх файла path. Результаты загрузок
 // и вердикты ядра, появившиеся в файле после чтения base, переносятся в s;
 // остальное берётся из окна. base == nil — окно этот файл не читало, s пишется
