@@ -52,4 +52,3 @@
   подписок, Направлений и состояния — в [SPECS/features/](../SPECS/features/README.md).
 - [../contract/docs/generated/index.md](../contract/docs/generated/index.md) —
   справочник полей по схемам, общий с L×Box, сгенерирован из реестра.
-- [analytics/COMPETITIVE_ANALYSIS_RU.md](analytics/COMPETITIVE_ANALYSIS_RU.md) — сравнение с конкурентами (только на русском).
