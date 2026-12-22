@@ -12,8 +12,8 @@ developers and for understanding the template ↔ state relationship.
 ## 1. The file
 
 - **`bin/wizard_template.json`** — one template for every OS.
-  Platform-specific pieces come from the `params` section plus `if`/`if_or` over
-  vars.
+  Platform-specific pieces come from the `params` section plus conditions over
+  vars (`#enable`, `#if`, §9).
 - **Pinned ref:** `internal/constants.RequiredTemplateRef` holds the SHA of the
   repository commit the launcher was built against. CI ldflags inject the real
   hash for a release; a dev build uses the source default (the last known-good
@@ -51,12 +51,14 @@ developers and for understanding the template ↔ state relationship.
     "servers": [ ... ],              // template DNS server entries (+ required:true for the local/direct resolver)
     "rules":   [ ... ]
   },
-  "selectable_rules":[ ... ],        // legacy rules library — kept for back-compat, replaced by presets[]
-  "presets":         [ ... ],        // SPEC 053 self-contained preset bundles
-  "vars":            [ ... ],        // typed template variables (UI Settings tab + @var substitution)
-  "group_templates": { ... }         // SPEC 104: group shapes a Direction materializes into
+  "presets":         [ ... ],        // self-contained preset bundles
+  "sections":        [ ... ],        // typed template variables grouped for the Settings tab: {id, name, description, vars[]}
+  "group_templates": { ... }         // group shapes a Direction materializes into
 }
 ```
+
+A flat top-level `vars[]` instead of `sections[]` is still read
+([SPEC 183](../SPECS/183-F-C-TEMPLATE_VAR_SECTIONS/SPEC.md)).
 
 ---
 
@@ -66,12 +68,11 @@ developers and for understanding the template ↔ state relationship.
 |---------------|----------|--------------------------|------------------|
 | `parser_config` | The default ParserConfig skeleton: outbounds (`proxy-out` with its `auto{}` twin, `vpn ①`, `vpn ②`) with top-level `required: true` markers (see §5). Since [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) it is the **live source of truth** for the bodies of referenced template outbounds (state holds only the thin `{tag, ref: "#TEMPLATE#"}`). | On a fresh install it goes into `model.ParserConfigJSON`. During LoadState the body of `ref="#TEMPLATE#"` entries is resolved from here on every render/build. | Directions tab (renders model.GlobalOutbounds) |
 | `config` | The sing-box config skeleton: `log`, `dns`, `inbounds`, `outbounds`, `route`, `experimental`. Contains `@var` placeholders. | After `applyParams(GOOS) + substitute @vars` → `TemplateData.Config` (per section). At build time it is merged with the state-derived sections. | None directly; previewed through the Edit dialog | 
-| `params` | Platform-conditional patches (`if`/`if_or` + `replace`/`prepend`/`append`) | Applied in `LoadTemplateData` (GetEffectiveConfig) — they produce the `Config` for the current runtime.GOOS | — |
+| `params` | Conditional patches (`#enable`, `platforms` + `replace`/`prepend`/`append`) | Applied in `LoadTemplateData` (GetEffectiveConfig) — they produce the `Config` for the current runtime.GOOS | — |
 | `dns_options.servers` | The **catalog** of template DNS servers (cloudflare, google, yandex, ...) plus the mandatory `required:true` entries (`local_dns_resolver`, `direct_dns_resolver`). Seeded into the state list once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)): a server the user deleted is not brought back; a new server of an updated template is added once | `TemplateData.DNSOptionsRaw` → `state.SeedDNSTemplateCatalog` seeds `kind=template` entries; `ResolveDNS` resolves their bodies and emits only listed servers (`required` — always) | DNS tab (renders kind=template entries; Del, "Add from template", "Add all defaults") |
 | `dns_options.rules` | Default template DNS rules (optional) | An auxiliary fill for the DNS rules editor when state is empty | DNS tab |
-| `selectable_rules` | **Legacy.** The library from the v3+ era, fully superseded by `presets[]`. | Kept for backwards compatibility: loaded into `TemplateData.SelectableRules` and filtered by platform | Not shown (the Library shows only `presets[]`) |
-| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rule / rules / outbounds ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + 055 + 057; `rules` is a `[]map`, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns_options.servers/rules` and `state.connections.outbounds` through the Sync* functions | Library dialog (add to Rules) → Rules tab (preset rows) |
-| `vars` | Declarations of typed template variables (`name`, `type`, `default_value`, `options`, `wizard_ui`, `title`, `tooltip`, `if`/`if_or`, `platforms`) | `TemplateData.Vars`. The defaults apply when `state.vars[]` has no override. `@var` literals in `config`/`params` are substituted at build time. The outer `if[]`/`if_or[]` accept the **`@`-form only** ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)). | Settings tab (auto-rendered) + the DNS scalars (`dns_*` hidden vars) |
+| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rules / rules / outbounds ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + 055 + 057; `rules` is a `[]map`, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns.servers/rules` and `state.directions` through the Sync* functions | Library dialog (add to Rules) → Rules tab (preset rows) |
+| `sections` | Declarations of typed template variables by section (`name`, `type`, `default_value`, `options`, `wizard_ui`, `title`, `tooltip`, `#enable`, `platforms`) | `TemplateData.Vars` + `TemplateData.Sections`. The defaults apply when `state.vars[]` has no override. `@var` literals in `config`/`params` are substituted at build time. | Settings tab (auto-rendered) + the DNS scalars (`dns_*` hidden vars) |
 
 "UI tab it shows in" means where the user interacts with that section. Output
 into `config.json` always goes through the build pipeline; no template section
@@ -90,41 +91,51 @@ Entries carry a `mode` discriminator:
 
 | `mode` | Effect on state | Effect on config.json |
 |--------|------------------|------------------------|
-| `add` (or omitted) | Enabling the preset adds an entry to `state.connections.outbounds[]` with `ref = preset.id`. The body resolves from the entry. | Emitted as an ordinary outbound by `GenerateOutboundsFromParserConfig`. |
-| `update` | Enabling the preset pushes an `OutboundUpdate{ref, patch}` into `state.connections.outbounds[<target_tag>].updates[]`. The target tag must exist in state (found by Tag; if missing → a warning and a no-op). | `MergeOutboundUpdatesInPlace` applies the patches before the generator runs (base + patches in order). |
+| `add` (or omitted) | Enabling the preset adds an entry to `state.directions[]` with `ref = preset.id`. The body resolves from the entry. | Emitted as an ordinary outbound by `GenerateOutboundsFromParserConfig`. |
+| `update` | Enabling the preset pushes an `OutboundUpdate{ref, patch}` into `state.directions[<target_tag>].updates[]`. The target tag must exist in state (found by Tag; if missing → a warning and a no-op). | `MergeOutboundUpdatesInPlace` applies the patches before the generator runs (base + patches in order). |
 
-Lifecycle: `core/build/sync_outbounds.go::SyncOutboundsWithActivePresets`.
-Adopt-on-first-sync: pre-SPEC-057 globals without a `Ref` whose tag matches an
-expected preset add are adopted (the body is preserved and a `Ref` is added).
+Lifecycle: `core/build/sync_outbounds.go::SyncOutboundsWithTemplate`.
+Adopt-on-first-sync: a Direction without a `ref` whose tag matches an expected
+preset add gets the `ref`; its body is dropped and comes from the preset.
 
 ### 4.2 `presets[].dns_servers[]` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + [SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)
 
 Bundled DNS server definitions with local tags. Enabling the preset makes
-`SyncDNSOptionsWithActivePresets` create entries in `state.dns_options.servers[]`
+`SyncDNSOptionsWithActivePresets` create entries in `state.dns.servers[]`
 with `kind=preset, ref="<preset_id>:<local_tag>"`. The body is resolved from the
-template with `@var` substitution from `preset.body.vars` on every build/render.
+template with `@var` substitution from the rule record's `vars` on every build/render.
 
 The user can toggle individual servers (preserved in state.entries.Enabled).
 Disabling the preset removes the entries (re-enabling gives fresh defaults).
 
-### 4.3 `presets[].dns_rule` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)
+### 4.3 `presets[].dns_rules` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)
 
-An optional object (at most one per preset). Enabling the preset adds an entry to
-`state.dns_options.rules[]` with `kind=preset, ref="<preset_id>"`. The body is
+An optional ordered list; the single object `dns_rule` is read as well and goes
+before the list. Enabling the preset adds one entry to `state.dns.rules[]` with
+`kind=preset, ref="<preset_id>"`: one switch for all DNS rules of the preset. The body is
 resolved from the template plus vars plus the tag prefix (a `@dns_server` var may
 reference a bundled `dns_servers[].tag`).
 
 ### 4.4 `presets[].rules` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) (`[]map`, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9)
 
 A preset's routing rules — a slice (`[]map[string]interface{}`); every entry is a
-separate routing rule with its own `if`/`if_or`. Enabling the preset creates one
+separate routing rule with its own `#enable`. Enabling the preset creates one
 entry in `state.rules[]` with `kind=preset, ref="<preset_id>"`. At build time
-`MergePresetsIntoRoute` (via `ResolveRoute`) expands the ref into
+`MergePresetsIntoRoute` (via `ResolveRouteTagged`) expands the ref into
 `template.presets[id].rules`: substitute vars, prefix local rule_set
 tags, resolves the sentinels (`reject` / `drop` → `action`) and emits every rule
 into `route.rules[]` in order (preset entries keep the order they have in
 `state.rules[]`). An empty / nil `rules` means a preset with no routing rule (just
 rule_set / dns_servers / outbounds), which is valid.
+
+Where the rule stands and what the user may do with it is set by three fields of
+the preset:
+
+| Field | Meaning |
+|---|---|
+| `num` | The starting position on the order axis; no field — 1000, the beginning of the user zone |
+| `sortable: false` | The rule cannot be moved and is seeded again on every build even if it was removed from the state (stock preset `traffic-processing`, `num: 0`) |
+| `locked: true` | The rule cannot be switched off or deleted |
 
 ### 4.5 `presets[].vars[]` — [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + [SPEC 048](../SPECS/048-F-C-PARSER_CONFIG_VAR_SUBSTITUTION/SPEC.md)
 
@@ -149,11 +160,13 @@ no row in the form, the stored and backed-up value is ignored, only `#do` of a
 node loop writes it.
 
 The substitution mechanism: a build-time recursive walk over the `rules` /
-`dns_rule` / `dns_servers` / `rule_set` fragments — every `"@name"` string is
-replaced with `varsMap[name]`. If a var was filtered out by `if`/`if_or`,
-substituting its literal fails → the preset is skipped with a warning.
+`dns_rules` / `dns_servers` / `rule_set` fragments — every `"@name"` string is
+replaced with `varsMap[name]`. A declared var without a value (among them one
+switched off by `#enable`) removes the key or the array element that refers to it;
+a fragment left incomplete is dropped with `template_fragment_dropped`, the rest
+of the preset stays.
 
-State stores **only the diff** against the template defaults in `rule.body.vars`
+State stores **only the diff** against the template defaults in the rule record's `vars`
 (an empty `vars: {}` means the preset runs on template defaults).
 
 ### 4.5.1 Node loops — `for_each_node` / `for_each_node_do` ([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md))
@@ -271,11 +284,9 @@ outbound entry, not nested inside a wrapper:
 ```jsonc
 "parser_config": {
   "outbounds": [
-    { "tag": "auto-proxy-out", "type": "urltest", "required": true,
-      "options": { "url": "@urltest_url", "interval": "@urltest_interval" } },
-    { "tag": "proxy-out", "type": "selector", "required": true,
-      "options": { "outbounds": ["auto-proxy-out", "direct-out"] } },
-    { "tag": "direct-out", "type": "direct" }
+    { "tag": "proxy-out", "type": "selector", "required": true, "auto": { … } },
+    { "tag": "vpn ①", "type": "selector", "auto": { … } },
+    { "tag": "vpn ②", "type": "selector", "auto": { … } }
   ]
 }
 ```
@@ -302,12 +313,11 @@ is immediate (state remembers no stale value).
 bin/wizard_template.json (pinned via RequiredTemplateRef)
          │
          ▼
-LoadTemplateData(execDir)
-         │   read JSON
+LoadTemplateData(paths.Layout)
+         │   ResolveTemplate → which file to read (§8); read JSON
          │   ApplyParams(runtime.GOOS) → effective Config
          │   Substitute @vars in Config (using the TemplateData.Vars defaults)
          │   ParsePresets → []Preset (filtered by platform)
-         │   ParseSelectableRules → []SelectableRule (legacy, filtered by platform)
          ▼
 model.TemplateData (in-memory, immutable)
          │
@@ -315,18 +325,20 @@ model.TemplateData (in-memory, immutable)
          │
          ├──► build pipeline:
          │     ResolveDNS(state, template, vars)
-         │     ResolveRoute(state, template, vars)
+         │     ResolveRouteTagged(state, template, …)
          │     MergeOutboundUpdatesInPlace(parserCfg, template)
          │
          └──► presenter Sync* (on every preset toggle):
                 SyncDNSOptionsWithActivePresets(rules, &state.DNS, presets)
-                SyncOutboundsWithActivePresets(rules, &state.outbounds, presets)
+                SyncOutboundsWithTemplate(rules, &model.GlobalOutbounds, presets, template tags)
 ```
 
-TemplateData is immutable after load; modifying the template requires an app restart.
+TemplateData is immutable after load. Every build reads the file again, so an edit
+of the template takes effect with the next build; a Configurator window that is
+already open keeps the template it was opened with.
 
-**[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) — the template body as a live source.** Outbound entries in
-`state.connections.outbounds[]` are stored as **thin refs**
+**[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) — the template body as a live source.** Entries in
+`state.directions[]` are stored as **thin refs**
 (`{tag, ref: "#TEMPLATE#", updates: [...]}`) with no body. On every render/build
 the body is resolved from `template.parser_config.outbounds[tag]` through
 `MergeOutboundUpdates` / `MergeOutboundUpdatesInPlace`. The effect for a template
@@ -340,26 +352,34 @@ referenced entry). User edits are stored as a field-level diff in
 
 ## 7. `vars` mechanism
 
-**Declaration** (template) — the canonical form from the stock `bin/wizard_template.json`:
+**Declaration** (template) — the form of the stock `bin/wizard_template.json`:
 
 ```jsonc
-"vars": [
-  {"name": "tun", "type": "bool", "wizard_ui": "edit",
-    "platforms": ["windows", "linux", "darwin"],
-    "title": "Enable TUN", "tooltip": "…",
-    "default_value": {"windows": "true", "linux": "true", "darwin": "true", "default": "false"}
-  },
-  {"name": "tun_address", "type": "text", "wizard_ui": "edit",
-    "title": "TUN interface address", "tooltip": "…",
-    "default_value": "172.16.0.1/30",
-    "if": ["@tun"]   // the outer if takes only an @-prefixed bool var (§9.6)
-  },
-  {"separator": true}
+"sections": [
+  {
+    "id": "tun",
+    "name": "TUN",
+    "description": "Virtual network interface",
+    "vars": [
+      {
+        "name": "tun", "type": "bool", "wizard_ui": "edit",
+        "platforms": ["windows", "linux", "darwin"],
+        "title": "Enable TUN", "tooltip": "…",
+        "default_value": {"windows": "true", "linux": "true", "darwin": "true", "default": "false"}
+      },
+      {
+        "name": "tun_address", "type": "text", "wizard_ui": "edit",
+        "title": "TUN interface address", "tooltip": "…",
+        "default_value": "172.16.0.1/30",
+        "#enable": ["@tun"]
+      }
+    ]
+  }
 ]
 ```
 
-**Preset-local vars** use the **`default`** field (not `default_value`); the same
-`if`/`if_or` discipline and formatting apply — §10.
+**Preset-local vars** take the default from `default_value` as well; `default` is
+read as its alias.
 
 **Override** (state.json):
 ```jsonc
@@ -370,20 +390,18 @@ referenced entry). User edits are stored as a field-level diff in
 
 **Substitution** (build): the `"@tun"` literals in `config` / `params` / preset
 fragments are replaced with the effective value (the state override OR the
-template default). The **`if`/`if_or`** conditions on params/presets/vars are
-evaluated against the same varsMap; every element of the list **must** be an
-`@var` (a bare `"tun"` → the loader
-error, §9.6).
+template default). The **`#enable`** conditions on params/presets/vars are
+evaluated against the same varsMap (§9.2.1). The old spelling `if`/`if_or` is read
+too (§9.6).
 
 **Scope**:
-- Global template vars (`template.vars[]`) are visible in the top-level `config`
-  / `params` (NOT inside a preset).
+- Global template vars are visible in the top-level `config` / `params` and in the
+  bodies of presets (`presetSubstitutionScope`).
 - Preset-local vars (`preset.vars[]`) are visible only inside their own preset
-  (rule/dns_rule/dns_servers/rule_set). Cross-scope access is forbidden — a preset
-  must be self-contained.
+  (rules/dns_rules/dns_servers/rule_set).
 
 **Reserved names:** the `vars[].name` **`runtime`** is reserved (the namespace of
-the `@runtime.*` runtime globals, usable in `#if` predicates only — §9.5; the
+the `@runtime.*` runtime globals — §9.5; the
 names `platform` / `arch` are free again).
 
 **Special: DNS scalars.** `dns_strategy`, `dns_final`, `dns_default_domain_resolver`
@@ -401,21 +419,25 @@ stay.
 `model.SelectedFinalOutbound` → `SettingsVars["route_final"]` →
 `state.vars[]`. The template carries `"final": "@route_final"` in `config.route`.
 
-**JSON formatting** of the bundled template — §10 (editorial style, not a loader contract).
-
 Implementation: `core/template/vars_resolve.go` + `core/template/substitute.go`.
 
 ---
 
 ## 8. Pinned templates
 
-The template lives in the repository → is embedded into the binary → is extracted
-into `bin/` on first run. Every release build pins one specific commit:
+The template is a separate file; it is not embedded into the binary. An installer
+may put it into `AppDir/bin`, a download puts it into `DataDir/bin`. Which of the
+two is read is decided by `ResolveTemplate` (`core/template/resolve.go`): the one
+in `AppDir` wins when it was shipped for exactly this launcher version and the
+downloaded one is older; otherwise the one in `DataDir`; without it — the one in
+`AppDir`. The path in use is shown in Settings → Storage → Template.
+
+Every release build pins one specific commit of the template:
 
 | Source | When it is used | Where |
 |--------|---------------------|-------|
-| **CI injection** | Release builds: GitHub Actions substitutes the merge commit's SHA via `-ldflags '-X singbox-launcher/internal/constants.RequiredTemplateRef=<sha>'` | `.github/workflows/release.yml` |
-| **Source default** | Dev builds (`go build` without ldflags) | The `internal/constants/constants.go::RequiredTemplateRef` constant |
+| **CI injection** | Release builds: GitHub Actions substitutes the merge commit's SHA via `-ldflags '-X singbox-launcher/internal/constants.RequiredTemplateRef=<sha>'` | `.github/workflows/ci.yml`, `build/build_*.sh`, `build/build_windows.bat` |
+| **Source default** | Dev builds (`go build` without ldflags) | The `RequiredTemplateRef` variable in `internal/constants/constants.go`; the template itself comes from the build's own branch |
 
 **The bump procedure** (on every release):
 1. Merge `develop` → `main` (this creates a merge commit with the updated `bin/wizard_template.json`)
@@ -427,7 +449,7 @@ into `bin/` on first run. Every release build pins one specific commit:
 launcher start
      │
      ▼
-StartTemplateRefresh → RefreshTemplateIfStale(execDir)   (background, 15 s)
+StartTemplateRefresh → RefreshTemplateIfStale   (background, 15 s)
      │   compare Settings.LastTemplateLauncherVersion vs constants.AppVersion
      │   (dev AppVersion skip: v-local-test / unnamed-dev / *-dirty)
      │   stale → download from raw.githubusercontent.com at the pinned ref,
@@ -685,13 +707,14 @@ Example:
 
 ### 9.5 Runtime globals — namespace `@runtime.*`
 
-The `@runtime.*` namespace holds pseudo-vars available **only** in `#if.and` /
-`#if.or` predicates (it is extensible — new fields are added under `@runtime.`):
+The `@runtime.*` namespace describes the machine the config is built for: this one
+or a remote one. Its fields work in conditions and as values in `config`:
 
-| Global | Runtime source | Values |
+| Global | For this machine | Values |
 |---|---|---|
 | `@runtime.platform` | `runtime.GOOS` | `"darwin"`, `"windows"`, `"linux"` |
 | `@runtime.arch` | `runtime.GOARCH` | `"amd64"`, `"arm64"`, `"386"` |
+| `@runtime.target` | whose config it is | `"local"`, `"remote"` |
 
 The semantics are the same predicate forms as for a text var (equality, `#in`,
 `#notIn`, `#matches`, `#notEmpty` / `#isEmpty`). Bare `"@runtime.platform"` /
@@ -707,7 +730,10 @@ param level still goes through `params[].platforms[]`.
 The Win7 build (`windows/386`): `{"@runtime.platform": "windows"}` +
 `{"@runtime.arch": "386"}` in one `and` is the equivalent of "win7 binary only".
 
-### 9.6 The outer `if` / `if_or` — canonically `@`-only
+### 9.6 The old gate form: `if` / `if_or`
+
+The canonical gate is `#enable` (§9.2.1); the stock template uses only it. `if`
+(all are true) and `if_or` (at least one is true) are read in old templates.
 
 `params[].if` / `params[].if_or`, `vars[].if` / `vars[].if_or`,
 `presets[].if` / `presets[].if_or` accept **only** `@`-prefixed var refs. A bare
@@ -728,12 +754,12 @@ Before (two `params[].name="inbounds"` entries differing **only** in whether
 `interface_name` is present):
 
 ```jsonc
-{ "name": "inbounds", "platforms": ["windows", "linux"], "if": ["@tun"],
+{ "name": "inbounds", "platforms": ["windows", "linux"], "#enable": ["@tun"],
   "value": [{ "type": "tun", "tag": "tun-in", "interface_name": "singbox-tun0",
               "address": ["@tun_address"], "mtu": "@tun_mtu",
               "auto_route": true, "strict_route": "@strict_route",
               "stack": "@tun_stack" }] },
-{ "name": "inbounds", "platforms": ["darwin"], "if": ["@tun"],
+{ "name": "inbounds", "platforms": ["darwin"], "#enable": ["@tun"],
   "value": [{ "type": "tun", "tag": "tun-in",
               "address": ["@tun_address"], "mtu": "@tun_mtu",
               "auto_route": true, "strict_route": "@strict_route",
@@ -746,29 +772,29 @@ After (a single entry, with the platform-conditional field encapsulated in a map
 ```jsonc
 {
   "name": "inbounds",
-  "if": ["@tun"],
+  "#enable": ["@tun"],
   "value": [{
     "type": "tun", "tag": "tun-in", "auto_route": true,
     "address": ["@tun_address"],
     "mtu": "@tun_mtu",
     "strict_route": "@strict_route",
     "stack": "@tun_stack",
-    "#if": {"and": [{"@runtime.platform": {"#in": ["windows", "linux"]}}], "value": {
+    "#if": [{"@runtime.platform": {"#in": ["windows", "linux"]}}, {
       "interface_name": "singbox-tun0"
-    }}
+    }]
   }]
 }
 ```
 
-**route.rules** with a dynamic `inbound[]` (an array-element `#if` with scalar `value`s):
+**route.rules** with a dynamic `inbound[]` (an array-element `#if` with scalar values):
 
 ```jsonc
 {
   "name": "route.rules",
-  "if_or": ["@tun", "@enable_proxy_in"],
+  "#enable": {"#or": ["@tun", "@enable_proxy_in"]},
   "mode": "prepend",
   "value": [
-    {"inbound": [{"#if": {"and": ["@tun"], "value": "tun-in"}}, {"#if": {"and": ["@enable_proxy_in"], "value": "proxy-in"}}], "action": "resolve", "strategy": "@resolve_strategy"}
+    {"inbound": [{"#if": ["@tun", "tun-in"]}, {"#if": ["@enable_proxy_in", "proxy-in"]}], "action": "sniff"}
   ]
 }
 ```
@@ -777,17 +803,16 @@ Details and edge cases — `SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md`.
 
 ---
 
-### 9.8 `default_value` supports `#if` (runtime-only)
+### 9.8 `default_value` supports `#if`
 
 `vars[].default_value` may be an `#if` expression — the default is computed at
-runtime from the `@runtime.*` globals. It generalizes the per-platform keys
+runtime. It generalizes the per-platform keys
 (`win7` / `<goos>` / `default`): conditions (`and`/`or`, `#in`, `#matches`, …)
 instead of named keys.
 
-**`@runtime.*` only:** referencing other `vars[]` inside a `default_value` `#if`
-is **forbidden** (a loader error) — while defaults are being resolved the other
-vars are not resolved yet and the order is not guaranteed. The globals do not
-depend on resolution order.
+The condition may use `@runtime.*` and the variables declared **above** this one:
+defaults are resolved in declaration order. A reference to a variable below or to
+an unknown name is a loader error.
 
 Two forms:
 
@@ -801,125 +826,34 @@ Two forms:
 
 The chosen branch is resolved recursively down to a scalar (string / number /
 bool → string); a false condition without an `else` yields an empty default.
-Implementation — `VarDefaultValue.ForPlatform` (`core/template/vars_default.go`);
-validation — `validateDefaultValueIf` (with an empty `varByName`, any user-var ref
-counts as an "unknown var").
-
-## 10. Formatting style (stock `bin/wizard_template.json`)
-
-Editorial conventions for the **bundled** template. Key order and line breaks
-**do not affect** the loader — they are readability for maintainers. Custom
-templates may ignore §10, but the semantic rules (§9) are mandatory.
-
-### 10.1 The general principle
-
-**Compact** — literals and small metadata objects. **Expanded** — expressions
-(`@…`, `#if`, the outer `if[]`) and long lists.
-
-### 10.2 Top-level `vars[]` and `presets[].vars[]`
-
-| Part | Formatting |
-|-------|------------|
-| The "header" | **Line 1:** `name`, `type`, `wizard_ui`, `title`, `tooltip`, `platforms`, `comment`, `select`, … |
-| `default_value` / `default` | **Its own line**, indented |
-| `options[]` | **Multiline:** one element per line (`{title,value}` per element) |
-| The outer `if` / `if_or` | **Its own line**, **at the end** of the object (after the metadata) |
-| `{"separator": true}` | **A single line** |
-| Simple preset vars (`out`, …) | **A single line** in full |
-
-An example of a conditional var:
-
-```jsonc
-{"name": "tun_mtu", "type": "text", "wizard_ui": "edit",
-  "title": "TUN MTU", "tooltip": "…",
-  "default_value": "1492",
-  "if": ["@tun"]
-},
-```
-
-### 10.3 JSON payload (`config`, `params[].value`, `parser_config`)
-
-| Context | Rule |
-|----------|---------|
-| Fields containing `@` | **One field per line** |
-| Literals (`type`, `tag`, `auto_route`, …) | May share one line |
-| `options` **with** `@` fields | **A multiline object** (not one line) |
-| `options` / `filters` / `addOutbounds` **without** `@` | **A single line** |
-| Small literal-only structs (≤2–3 fields) | **A single line** (`direct-out`, hijack-dns, `mode:update`) |
-| Large objects (`dns_options.servers[]`, preset `dns_servers[]`, a full `mode:add`) | **Multiline** — one field per line |
-
-An example of urltest `options`:
-
-```jsonc
-"options": {
-  "url": "@urltest_url",
-  "interval": "@urltest_interval",
-  "tolerance": "@urltest_tolerance",
-  "interrupt_exist_connections": true
-},
-```
-
-### 10.4 `#if` construct
-
-| `V` / `E` | Formatting |
-|------------------|------------|
-| **A scalar** | `"#if": [cond, "…", "…"]` — a single line |
-| **An object** | `"#if": [cond, {` on line 1; the object body below; closing with `}]` |
-
-A map-spread example (short form, the canon since [SPEC 169](../SPECS/169-F-C-TEMPLATE_IF_SHORT_FORM/SPEC.md)):
-
-```jsonc
-"#if": [{"@runtime.platform": {"#in": ["windows", "linux"]}}, {
-  "interface_name": "singbox-tun0"
-}]
-```
-
-### 10.5 Presets
-
-| Section | Formatting |
-|--------|------------|
-| `rules`, `dns_rule`, simple `vars[]` | a single line |
-| `rule_set[]` (inline and remote) | line 1: the metadata (`tag`/`type`/`format`/**`if`/`if_or`**); line 2: `rules` / `url` |
-| `rule_set[]` inline with long suffixes | a single line when it fits; very long ones wrap inside the arrays |
-| `outbounds[]` `mode:update` | one line per entry |
-| `outbounds[]` `mode:add` (full) | a multiline object; `options` / `filters` on a single line |
-| `params[]` route.rules (scalar `#if`s) | the whole rule on one line |
-
-> In **condensed** objects whose metadata sits on one line (`rule_set[]`), `if`/`if_or` goes **on that same line** — unlike `vars[]`, where `if` takes its own line at the end.
-
-### 10.6 Cheat sheet
-
-| | Single line | Multiline |
-|---|-------------|-----------|
-| var metadata (line 1) | ✓ | — |
-| `default_value` / `default` | — | ✓ |
-| `options[]` elements | — | ✓ |
-| the outer `if[]` in vars | — | ✓ (at the end) |
-| `@` in a payload | — | ✓ (per field) |
-| `#if` + an object `value` | the condition | the body |
-| `#if` + scalar | ✓ | — |
-| `filters`, literal `options` | ✓ | — |
+Implementation — `VarDefaultValue.ForTargetIn` (`core/template/vars_default.go`);
+validation — `validateDefaultValueIf` (`core/template/template_validate.go`).
 
 ---
 
-## 11. Where the implementation lives
+## 10. Where the implementation lives
 
 | File | What |
 |------|-----|
 | `core/template/loader.go` | `LoadTemplateData` (entry point) + `TemplateData` struct |
 | `core/template/preset_loader.go` | `LoadPresets` + validation |
 | `core/template/preset_types.go` | Preset / PresetVar / PresetRuleSet / PresetDNSServer / PresetOutbound types |
-| `core/template/preset_lite.go` | The `PresetLite` interface + `PresetLiteMap` (for sync_dns without cyclic deps) |
-| `core/template/vars_resolve.go` | varsMap build + outer `if`/`if_or` eval (strict `@`-prefix, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)) |
-| `core/template/substitute.go` | recursive `@var` substitution + `#if` walker / predicate engine / runtime globals `@runtime.platform`/`@runtime.arch` ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)) |
+| `core/template/preset_lite.go` | `PresetLiteMap` — presets as `state.PresetLite` (the interface lives in `core/state/sync_dns.go`, so that `state` does not import `template`) |
+| `core/template/resolve.go` | `ResolveTemplate` — which file to read |
+| `core/template/target.go` | `TargetSpec` — the machine the config is built for, `@runtime.*` |
+| `core/template/var_sections.go` | Reading `sections[]` and the flat `vars[]` |
+| `core/template/node_loop.go` | `for_each_node` / `for_each_node_do` (§4.5.1) |
+| `core/template/cond_deps.go` | Which variables a condition depends on |
+| `core/template/vars_resolve.go` | varsMap build + gate evaluation |
+| `core/template/substitute_canon.go` | The walker: `@var` substitution, `#if`, `#enable`, warnings ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md)) |
+| `core/template/substitute.go` | Predicate engine, `@runtime.*` ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)) |
 | `core/template/template_validate.go` | template-side validation (uniqueness, refs resolvable, `#if` construct + outer `@`-only refs — [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)) |
 | `internal/constants/constants.go` | `RequiredTemplateRef` + `WizardTemplateFileName` |
 | `core/template_migration.go` | `RefreshTemplateIfStale` / `StartTemplateRefresh` (stale template refresh before the first core start) |
 | `core/build/preset_expand.go` | preset expand at build time (substitute + tag prefix + filter) |
 
 See also: [WIZARD_STATE.md](WIZARD_STATE.md) — how state interacts with the
-template, the `state.json` v6 format, the Sync* lifecycle.
+template, the `state.json` v10 format, the Sync* lifecycle.
 [DATA_FLOW.md](DATA_FLOW.md) — extended load/save/build/toggle diagrams.
 [WIZARD_TEMPLATE.md](WIZARD_TEMPLATE.md) — a tutorial for preset and template-var
-authors (§10 here is the editorial style for maintainers of the bundled
-template).
+authors.
