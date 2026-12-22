@@ -285,6 +285,11 @@ type DanglingRuleOptions struct {
 	Final string
 }
 
+// sendsToFinal — правило на target уводится на route.final, а не снимается.
+func (o DanglingRuleOptions) sendsToFinal(target string, finalTags map[string]bool) bool {
+	return o.DroppedGroups[target] && o.Final != "" && finalTags[o.Final]
+}
+
 // CleanDanglingOutboundsInRouteRules чистит rule.outbound ссылки в
 // route.rules[], которых нет в finalTags (т.е. tag отсутствует в финальном
 // config.outbounds[]).
@@ -371,7 +376,7 @@ func CleanDanglingOutboundsInRouteRules(routeRaw json.RawMessage, finalTags map[
 		if name == "" {
 			name = fmt.Sprintf("Route rule #%d", i)
 		}
-		if opts.DroppedGroups[target] && opts.Final != "" && finalTags[opts.Final] {
+		if opts.sendsToFinal(target, finalTags) {
 			cloned := make(map[string]interface{}, len(m))
 			for k, v := range m {
 				cloned[k] = v

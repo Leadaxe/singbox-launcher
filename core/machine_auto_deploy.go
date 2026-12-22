@@ -221,11 +221,18 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 				Note: "config builder is not available (headless)"}
 		}
 		restore := keepConfigFile(configPath)
+		var leftOut services.MachineLeftOut // список прежнего файла
+		if cur, ok, err := registry.Get(d.ID); err == nil && ok && cur.LeftOut != nil {
+			leftOut = *cur.LeftOut
+		}
 		if _, err := ac.MachineConfigRebuildFunc(d.ID); err != nil {
 			// Отвергнутый ядром конфиг сборка пишет на диск: ручному Deploy он
 			// нужен, судья — ядро машины. Обход отправляет без человека, поэтому
 			// возвращает прежний файл, и «собран обходом» не ставится.
 			restore()
+			if err := registry.SetLeftOut(d.ID, leftOut.ConfigSHA, leftOut.Rules); err != nil {
+				debuglog.WarnLog("auto-deploy: %s: left-out rules not restored: %v", d.ID, err)
+			}
 			code, note := machineBuildFailure(err)
 			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
 				Note: note, Code: code}

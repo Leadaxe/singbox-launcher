@@ -179,10 +179,17 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 	}
 	active = fileSHA256(configPath)
 	health.ActiveSHA, health.LastGoodSHA = active, active
+	leftOut := func(sha, rule string) {
+		if err := registry.SetLeftOut("m1", sha, []services.LeftOutRule{{Code: "rule_target_missing", Rule: rule, Target: "GONE"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	leftOut(active, "kept")
 	ac.MachineConfigRebuildFunc = func(string) (string, error) {
 		if err := os.WriteFile(configPath, []byte("rejected"), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		leftOut(fileSHA256(configPath), "rejected build")
 		return configPath, &MachineConfigRejectedError{Cause: errors.New("bad node in config.json.candidate-1"), StoppedByHuman: true}
 	}
 	good.set(vlessLine(1, "A")+"\n"+vlessLine(5, "BROKEN"), http.StatusOK)
@@ -203,6 +210,9 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 	}
 	if fileSHA256(configPath) != active {
 		t.Fatal("the rejected config stayed on disk")
+	}
+	if l := machine().LeftOut; l == nil || l.ConfigSHA != active || l.Rules[0].Rule != "kept" {
+		t.Fatalf("left-out rules after the rejected build: %+v", l)
 	}
 	good.set(vlessLine(1, "A")+"\n"+vlessLine(3, "NEW"), http.StatusOK)
 	if out := tick(true); out.Result != services.AutoDeploySkipped {

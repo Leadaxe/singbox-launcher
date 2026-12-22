@@ -181,7 +181,8 @@ func buildSinglePresetRefRow(
 		// Пикер целей правила (SPEC 205): корневые узлы — в ветке Servers.
 		outSel = treepick.NewFit(nil, "")
 		outSel.Title = locale.T("Outbound")
-		outSel.SetOptions(options, currentVal, wizardbusiness.RuleTargetChoices(model))
+		outSel.SetOptions(options, currentVal,
+			wizardbusiness.MarkLostRuleTarget(model, availableOutbounds, currentVal, false, wizardbusiness.RuleTargetChoices(model)))
 		outSel.OnChanged = func(value string) {
 			// SPEC 129 Н4: выбор умолчания — сброс к нему, ключ снимается;
 			// пустое значение — тоже «нет ключа» (Н3).

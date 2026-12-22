@@ -453,11 +453,15 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 		return "", core.KeyedError(saveRemoteNeedsConnectText)
 	}
 	ac.EnsureMachineRuleSets(machineID)
-	configText, err := wizardbusiness.BuildRemoteConfig(p.buildSnapshot())
+	snap := p.buildSnapshot()
+	configText, err := wizardbusiness.BuildRemoteConfig(snap)
 	if err != nil {
 		debuglog.ErrorLog("exportRemoteConfig: build failed: %v", err)
 		return "", err
 	}
+	// Отчёт — той сборки, чей текст пойдёт в файл: к концу проверки ядром
+	// модель могли разобрать заново.
+	leftOut := wizardbusiness.LeftOutRules(config.BuildReportOf(snap.BuildReportGen))
 	outPath := platform.GetRemoteConfigPathFor(ac.FileService.Layout.Data, machineID)
 	// Директория машины могла ещё не существовать: состояние сохраняется
 	// StateStore'ом, который создаёт её сам, но порядок вызовов тут не
@@ -477,9 +481,13 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	if res.Accepted != "" {
 		configText = res.Accepted
 	}
+	if res.Rebuilt {
+		leftOut = res.LeftOut
+	}
+	registry := services.NewRemoteRegistry(ac.FileService.Layout.Data)
 	if res.Promoted {
 		debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
-		p.recordLeftOutRules(services.NewRemoteRegistry(ac.FileService.Layout.Data), machineID, outPath)
+		recordLeftOutRules(registry, machineID, outPath, leftOut)
 		return outPath, nil
 	}
 	// Цикл не заменил файл (Stop / отказ не про узел). Последний кандидат всё
@@ -501,24 +509,23 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 		return "", err
 	}
 	debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
+	recordLeftOutRules(registry, machineID, outPath, leftOut)
 	// Отказ ядра — не тихий: файл записан, но машина на Deploy его не примет.
 	// После Stop человек отказ уже видел в диалоге предела.
 	if res.CheckErr != nil && (windowless || !res.StoppedByHuman) {
 		return outPath, &core.MachineConfigRejectedError{Cause: res.CheckErr, StoppedByHuman: res.StoppedByHuman}
 	}
-	p.recordLeftOutRules(services.NewRemoteRegistry(ac.FileService.Layout.Data), machineID, outPath)
 	return outPath, nil
 }
 
 // recordLeftOutRules — снятые этой сборкой правила в запись машины: окно ⓘ
-// показывает их и тогда, когда конфиг собрал авто-деплой. Отказ ядра сюда не
-// доходит: авто-деплой возвращает прежний файл, и его список остаётся верным.
-func (p *WizardPresenter) recordLeftOutRules(registry *services.RemoteRegistry, machineID, configPath string) {
+// показывает их и тогда, когда конфиг собрал авто-деплой. Зовётся после каждой
+// записи файла, в том числе отвергнутого ядром.
+func recordLeftOutRules(registry *services.RemoteRegistry, machineID, configPath string, rules []services.LeftOutRule) {
 	raw, err := os.ReadFile(configPath)
 	if err == nil {
 		sum := sha256.Sum256(raw)
-		err = registry.SetLeftOut(machineID, hex.EncodeToString(sum[:]),
-			wizardbusiness.LeftOutRules(config.BuildReportOf(p.BuildReportGen())))
+		err = registry.SetLeftOut(machineID, hex.EncodeToString(sum[:]), rules)
 	}
 	if err != nil {
 		debuglog.WarnLog("exportRemoteConfig: machine %q: left-out rules not recorded: %v", machineID, err)

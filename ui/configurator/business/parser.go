@@ -149,11 +149,13 @@ func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(
 	// Сверка и запись — одним заходом: между ними правке не вклиниться.
 	nodeLinks := nodeLinksFromEmit(result.NodeLinks)
 	nodeOrigins := corepkg.NodeOriginsForBuild(result, model.Sources)
+	ruleTargets := ruleTargetsOfParse(model, result, nodeOrigins)
 	applied := false
 	onModel(func() {
 		applied = live.Revision == revAtStart
 		if applied {
 			applyParseResult(live, model.Sources, result, nodeLinks, nodeOrigins)
+			live.GeneratedRuleTargets, live.GeneratedRevision = ruleTargets, revAtStart
 		} else {
 			discardParseResult(live)
 		}
@@ -169,6 +171,24 @@ func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(
 	return nil
 }
 
+// ruleTargetsOfParse — какие цели правил снимет сборка этих узлов. model —
+// снимок разбора: контекст сборки доводит его переменные на месте.
+func ruleTargetsOfParse(model *wizardmodels.WizardModel, result *config.OutboundGenerationResult, origins map[string]build.NodeOrigin) *build.RuleTargets {
+	if model.TemplateData == nil {
+		return nil
+	}
+	model.GeneratedOutbounds, model.GeneratedEndpoints = result.OutboundsJSON, result.EndpointsJSON
+	model.GeneratedRecordFlags, model.GeneratedNodeOrigins = result.RecordFlags, origins
+	SyncDNSModelToSettingsVars(model)
+	return build.CollectRuleTargets(build.BuildContext{
+		Template: model.TemplateData,
+		Target:   model.Target,
+		Vars:     model.SettingsVars,
+		Cache:    inMemoryCacheFromModel(model),
+		Route:    routeConfigFromModel(model),
+	})
+}
+
 // discardParseResult — модель ушла вперёд, результат разбора к ней не относится.
 func discardParseResult(model *wizardmodels.WizardModel) {
 	model.GeneratedOutbounds = nil
@@ -176,6 +196,7 @@ func discardParseResult(model *wizardmodels.WizardModel) {
 	model.NodeLinks = nil
 	model.GeneratedRecordFlags = nil
 	model.GeneratedNodeOrigins = nil
+	model.GeneratedRuleTargets = nil
 	model.PreviewNeedsParse = true
 	// Попытки не было: результат выброшен, и оставленный номер разрешил бы
 	// сборке «Итога» дописать санитайзерные записи в чужую попытку.

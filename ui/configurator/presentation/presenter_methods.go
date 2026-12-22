@@ -151,7 +151,7 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 			if ruleWidget.Picker != nil {
 				wizardmodels.EnsureDefaultOutbound(ruleState, ruleOptions)
 				ruleWidget.Picker.SetOptions(ruleOptions, ruleState.SelectedOutbound,
-					wizardbusiness.MarkLostRuleTarget(p.model, ruleOptions, ruleState.SelectedOutbound, ruleChoices))
+					wizardbusiness.MarkLostRuleTarget(p.model, ruleOptions, ruleState.SelectedOutbound, wizardmodels.IsMultiPartRule(ruleState), ruleChoices))
 				continue
 			}
 			if ruleWidget.Select == nil {

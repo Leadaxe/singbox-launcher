@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -52,6 +53,10 @@ type draftRejectResult struct {
 	// нём нельзя: конфиг, который ядро не приняло, машина не примет тоже.
 	CheckErr       error
 	StoppedByHuman bool
+	// Rebuilt — конфиг пересобирали (ядро отвергло узел); LeftOut — правила,
+	// снятые последней пересборкой.
+	Rebuilt bool
+	LeftOut []services.LeftOutRule
 }
 
 // runDraftRejectLoop гоняет кандидат → check → выключение в черновике.
@@ -100,6 +105,7 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		if err != nil {
 			return nil, nil, err
 		}
+		res.Rebuilt, res.LeftOut = true, wizardbusiness.LeftOutRules(config.BuildReportOf(snap.BuildReportGen))
 		return []byte(text), snap.NodeLinks, nil
 	}
 

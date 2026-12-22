@@ -63,6 +63,8 @@ func TestBothBuildPathsAgree(t *testing.T) {
 	own := corestate.NewServerSource("OWN", vless)
 	own.ID = "own"
 	own.Detour = &corestate.NodeLink{Tag: "vpn-off"}
+	off := corestate.NewServerSource("OFF", vless)
+	off.ID, off.Enabled = "off", false
 	subNode := corestate.Node{Kind: corestate.SourceKindServer, Tag: "SUB-NODE", Enabled: true, Body: vless}
 	rule := func(name, domain, target string) corestate.Rule {
 		r := corestate.NewInlineRule(name, map[string]interface{}{"domain_suffix": []interface{}{domain}}, target)
@@ -90,11 +92,11 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := corestate.New()
-			s.Sources = c.sources
+			s.Sources = append(append([]corestate.Source(nil), c.sources...), off)
 			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate},
 				{Tag: "vpn-off", Type: "selector", AddOutbounds: []string{"direct-out"}, Disabled: true}}
 			s.Rules = append(corestate.SeedRequiredRules(nil, wizardtemplate.RuleOrderSpecs(td.Presets)),
-				rule("To subscription node", "sub.example", "SUB-NODE"), rule("To own server", "own.example", "OWN"), uncached)
+				rule("To subscription node", "sub.example", "SUB-NODE"), rule("To own server", "own.example", "OWN"), rule("To nowhere", "gone.example", "GONE-TARGET"), rule("To switched off", "off.example", "OFF"), uncached)
 			s.LatePresetsSeeded = nil
 			// Секреты заданы: пустые каждая сборка придумала бы заново.
 			s.Vars = []corestate.SettingVar{{Name: "clash_secret", Value: "s"}, {Name: "proxy_in_password", Value: "p"}, {Name: "urltest_interval", Value: "7m"}}
@@ -174,7 +176,7 @@ func TestBothBuildPathsAgree(t *testing.T) {
 					t.Errorf("в конфиге нет %s", want)
 				}
 			}
-			for _, gone := range []string{"sub.example", "uncached", "vpn-off"} {
+			for _, gone := range []string{"sub.example", "gone.example", "off.example", "uncached", "vpn-off"} {
 				if strings.Contains(cfg, gone) {
 					t.Errorf("в конфиге осталось %s", gone)
 				}
@@ -190,31 +192,49 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				t.Errorf("в отчёте нет записи о правиле на узел подписки:\n%s", report)
 			}
 
-			// Окно цель правила не меняет, и Save пишет её как была; снятое
-			// правило доходит до записи машины вместе с sha её конфига.
+			// Окно цель правила не меняет, и Save пишет её как была. Пометка
+			// цели — ровно у снятых правил, и они же доходят до записи машины
+			// вместе с sha её конфига.
+			saved := map[string]string{}
+			for _, r := range p.CreateStateFromModel("", "").CustomRules {
+				saved[r.Label] = r.SelectedOutbound
+			}
+			want := []services.LeftOutRule{{Code: "rule_target_missing", Rule: "To nowhere", Target: "GONE-TARGET"},
+				{Code: "rule_target_missing", Rule: "To switched off", Target: "OFF"}}
+			subCode := "rule_target_missing" // подписка пуста — узла нет вовсе
 			if len(c.sources[0].Nodes) > 0 {
-				saved := ""
-				for _, r := range p.CreateStateFromModel("", "").CustomRules {
-					if r.Label == "To subscription node" {
-						saved = r.SelectedOutbound
-					}
+				subCode = "rule_target_not_root"
+			}
+			want = append(want, services.LeftOutRule{Code: subCode, Rule: "To subscription node", Target: "SUB-NODE"})
+			dropped := map[string]bool{}
+			for _, r := range want {
+				dropped[r.Target] = true
+				if saved[r.Rule] != r.Target {
+					t.Errorf("Save записал правилу %q цель %q", r.Rule, saved[r.Rule])
 				}
-				if saved != "SUB-NODE" {
-					t.Errorf("Save записал цель %q", saved)
+			}
+			options := wizardbusiness.GetRuleTargetOptions(model)
+			for _, target := range []string{"SUB-NODE", "GONE-TARGET", "OFF", "OWN", "direct-out", "reject", "proxy-out", "proxy-out-auto"} {
+				if got := wizardbusiness.MarkLostRuleTarget(model, options, target, false, nil)[target].Missing; got != dropped[target] {
+					t.Errorf("пометка у цели %s: %v, сборка снимает: %v", target, got, dropped[target])
 				}
-				if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "remote-daemons.json"), []byte(`[{"id":"m1","name":"M","addr":"127.0.0.1:1"}]`), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				registry := services.NewRemoteRegistry(layout.Data)
-				p.recordLeftOutRules(registry, "m1", ac.FileService.ConfigPath)
-				d, _, err := registry.Get("m1")
-				if err != nil {
-					t.Fatal(err)
-				}
-				want := []services.LeftOutRule{{Code: "rule_target_not_root", Rule: "To subscription node", Target: "SUB-NODE"}}
-				if d.LeftOut == nil || len(d.LeftOut.ConfigSHA) != 64 || !reflect.DeepEqual(d.LeftOut.Rules, want) {
-					t.Errorf("запись машины: %+v", d.LeftOut)
-				}
+			}
+			if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "remote-daemons.json"), []byte(`[{"id":"m1","name":"M","addr":"127.0.0.1:1"}]`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			registry := services.NewRemoteRegistry(layout.Data)
+			recordLeftOutRules(registry, "m1", ac.FileService.ConfigPath, wizardbusiness.LeftOutRules(config.BuildReportOf(model.BuildReportGen)))
+			d, _, err := registry.Get("m1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.LeftOut == nil || len(d.LeftOut.ConfigSHA) != 64 {
+				t.Fatalf("запись машины: %+v", d.LeftOut)
+			}
+			sort.Slice(d.LeftOut.Rules, func(i, j int) bool { return d.LeftOut.Rules[i].Rule < d.LeftOut.Rules[j].Rule })
+			sort.Slice(want, func(i, j int) bool { return want[i].Rule < want[j].Rule })
+			if !reflect.DeepEqual(d.LeftOut.Rules, want) {
+				t.Errorf("снятые правила машины:\n%+v\nнужно:\n%+v", d.LeftOut.Rules, want)
 			}
 
 			// Цель выбрали заново — правило в конфиге, в отчёте его нет.
@@ -244,7 +264,7 @@ func TestBothBuildPathsAgree(t *testing.T) {
 					t.Errorf("шаг %d: правило в конфиге: %v", i, got)
 				}
 				lines := strings.Join(buildReportLines(t), "\n")
-				for _, target := range []string{"SUB-NODE", "GONE"} {
+				for _, target := range []string{"SUB-NODE", `"GONE"`} {
 					if got := strings.Contains(lines, target); got != want {
 						t.Errorf("шаг %d: цель %s в отчёте: %v, нужно %v", i, target, got, want)
 					}

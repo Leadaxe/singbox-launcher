@@ -227,14 +227,8 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 	}
 
 	res := Result{}
-	ctx.Target = ctx.Target.Normalized()
-
-	// Размер кэша DNS вне границ в конфиг не попадает (SPEC 147).
-	ctx.Vars = sanitizeDNSCacheVars(ctx.Vars, &res)
-
 	// Шаг 1: эффективный конфиг через GetEffectiveConfig.
-	cfg, order := effectiveConfig(ctx.Template, tunStackVarsForCore(ctx.Template, ctx.Vars, ctx.Target), ctx.Target, &res)
-	cfg = gateConfigForTargetCore(cfg, ctx.Target)
+	cfg, order := prepareConfig(&ctx, &res)
 
 	// Привязка аплинка к несуществующему интерфейсу — не ошибка сборки:
 	// конфиг валиден по схеме, но ядро на нём останется без сети. Предупредить
@@ -355,6 +349,35 @@ func targetCoreVersion(target template.TargetSpec) string {
 	return strings.TrimSpace(CoreVersionForTarget(target))
 }
 
+// prepareConfig — секции шаблона под цель сборки; доводит ctx.Target и ctx.Vars.
+func prepareConfig(ctx *BuildContext, res *Result) (map[string]json.RawMessage, []string) {
+	ctx.Target = ctx.Target.Normalized()
+	// Размер кэша DNS вне границ в конфиг не попадает (SPEC 147).
+	ctx.Vars = sanitizeDNSCacheVars(ctx.Vars, res)
+	cfg, order := effectiveConfig(ctx.Template, tunStackVarsForCore(ctx.Template, ctx.Vars, ctx.Target), ctx.Target, res)
+	return gateConfigForTargetCore(cfg, ctx.Target), order
+}
+
+// finalGraph — теги, которые войдут в конфиг, после последнего рубежа графа, и
+// группы, которые сборка собиралась выпустить, но он снял (опустели, кольцо):
+// правило на такую группу уводится на route.final, а не снимается (как в
+// L×Box). ctx.Cache — уже без снятых узлов.
+func finalGraph(ctx *BuildContext, cfg map[string]json.RawMessage) (tags map[string]bool, droppedGroups []string, excluded graphLosses) {
+	tags = collectAllFinalOutboundTags(*ctx, cfg)
+	version := ""
+	if CoreVersionForTarget != nil {
+		version = CoreVersionForTarget(ctx.Target)
+	}
+	groups := groupOutboundTags(ctx.Cache, cfg)
+	ctx.Cache, excluded = sanitizeOutboundGraph(ctx.Cache, tags, chainDetourRewriteActive(version))
+	for tag := range groups {
+		if !tags[tag] {
+			droppedGroups = append(droppedGroups, tag)
+		}
+	}
+	return tags, droppedGroups, excluded
+}
+
 // effectiveConfig возвращает эффективные секции и их порядок. При неудаче
 // GetEffectiveConfig (например, неразрешимая var в `if`) — fallback на
 // предкэшированные td.Config / td.ConfigOrder + warning в Validation.
@@ -437,26 +460,12 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		cfg, ctx.Preset.fastFail = withFastFail(cfg, ctx.Target)
 	}
 	if !ctx.ForPreview {
-		finalOutboundTags = collectAllFinalOutboundTags(ctx, cfg)
 		// Финальный рубеж по всему графу зависимостей (висячие ссылки,
 		// кольца, инварианты цепочек) — ДО обхода секций: endpoints идёт в
 		// шаблоне раньше outbounds, и чистка внутри одной секции не увидела
-		// бы ссылку из другой. finalOutboundTags мутируется — route-секция
-		// собирается по уже итоговому множеству тегов.
-		version := ""
-		if CoreVersionForTarget != nil {
-			version = CoreVersionForTarget(ctx.Target)
-		}
-		groups := groupOutboundTags(ctx.Cache, cfg)
-		ctx.Cache, excluded = sanitizeOutboundGraph(ctx.Cache, finalOutboundTags, chainDetourRewriteActive(version))
-		// Группы, которые сборка собиралась выпустить, но санитайзер снял
-		// (опустели, кольцо): правило на такую группу уводится на
-		// route.final, а не снимается (как в L×Box).
-		for tag := range groups {
-			if !finalOutboundTags[tag] {
-				rl.droppedGroups = append(rl.droppedGroups, tag)
-			}
-		}
+		// бы ссылку из другой. route-секция собирается по уже итоговому
+		// множеству тегов.
+		finalOutboundTags, rl.droppedGroups, excluded = finalGraph(&ctx, cfg)
 	}
 
 	// SPEC 118 (Р-DNS-2): множество тегов, реально уезжающих в

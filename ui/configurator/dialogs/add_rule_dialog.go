@@ -116,10 +116,13 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	outboundSelect := treepick.New(nil, "")
 	outboundSelect.Title = locale.T("Outbound")
 	// Цель открытого правила, которой нет в списке (узел подписки, удалённая),
-	// остаётся выбранной с пометкой: сохранение окна её не подменяет.
+	// остаётся выбранной, и вкладка JSON её принимает: сохранение окна цель не
+	// подменяет.
 	targetChoices := wizardbusiness.RuleTargetChoices(model)
 	if isEdit {
-		targetChoices = wizardbusiness.MarkLostRuleTarget(model, targetOptions, editRule.SelectedOutbound, targetChoices)
+		outboundMap[editRule.SelectedOutbound] = true
+		targetChoices = wizardbusiness.MarkLostRuleTarget(model, targetOptions, editRule.SelectedOutbound,
+			wizardmodels.IsMultiPartRule(editRule), targetChoices)
 	}
 	outboundSelect.SetOptions(targetOptions, targetOptions[0], targetChoices)
 	// outboundPicked — Direction выбран явно: открытым правилом с выбором или

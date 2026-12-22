@@ -153,31 +153,30 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 	return choices
 }
 
-// MarkLostRuleTarget — choices с пометкой «⚠ (missing)» у выбранной цели
-// правила, которую сборка в конфиг не возьмёт: узел подписки, удалённая цель,
-// выключенное Направление. Прочие цели — choices без изменений.
-func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selected string, choices map[string]DetourChoice) map[string]DetourChoice {
-	if model == nil || selected == "" || containsString(options, selected) || RuleTargetTag(model, selected) {
+// MarkLostRuleTarget — choices с пометкой «⚠ (missing)» у выбранной цели, если
+// правило с ней сборка снимет; иначе choices без изменений. Отвечает сама
+// сборка по последнему разбору узлов (build.RuleTargets). Модель с тех пор
+// правили — предлагаемая цель (options) не помечается: она может быть новее
+// разбора.
+func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selected string, parts bool, choices map[string]DetourChoice) map[string]DetourChoice {
+	if model == nil || !model.GeneratedRuleTargets.Drops(selected, parts) {
 		return choices
 	}
-	if KnownRuleTargetTags(model)[selected] && !disabledDirection(model, selected) {
+	stale := model.PreviewNeedsParse || model.Revision != model.GeneratedRevision
+	if stale && containsString(options, selected) {
 		return choices
 	}
 	out := make(map[string]DetourChoice, len(choices)+1)
 	for k, c := range choices {
 		out[k] = c
 	}
-	out[selected] = DetourChoice{Label: selected, Display: selected, Missing: true}
-	return out
-}
-
-func disabledDirection(model *wizardmodels.WizardModel, tag string) bool {
-	for i := range model.GlobalOutbounds {
-		if d := &model.GlobalOutbounds[i]; d.Disabled && (d.Tag == tag || d.AutoTag() == tag) {
-			return true
-		}
+	c := out[selected]
+	if c.Display == "" {
+		c.Label, c.Display = selected, selected
 	}
-	return false
+	c.Missing = true
+	out[selected] = c
+	return out
 }
 
 // RuleTargetDetail — вид цели: протокол сервера, «Tailscale», «chain · N»

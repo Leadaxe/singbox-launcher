@@ -48,7 +48,7 @@
 - **The Configurator does not close or save while its own editor window is open** (a source, a Direction, a rule, a DNS record, Add server, Get WARP): that window comes to the front instead. Its changes used to be lost.
 - **Save in a source window does not overwrite another source** when the settings were reloaded meanwhile. If the source is gone, the window says so.
 - **The Final tab names everything left out of the config,** removed detours included, the same as after Save. It uses the URL test settings you have just changed on **Settings**, before Save.
-- **A rule whose target is a subscription node or no longer exists is left out of the config,** and the **Final** tab names it. Opening the Configurator used to switch such a rule to `direct-out`, and its traffic went directly, past the VPN. Now the rule keeps its target, marked "⚠ (missing)" in the list, and its traffic goes by the remaining rules and the default direction until you choose another target. Rules already saved with `direct-out` stay as they are: check them if you did not choose that yourself. **Default direction** with such a target still switches to `direct-out`, and Final says so.
+- **A rule whose target is a subscription node, is switched off or no longer exists is left out of the config,** and the **Final** tab names it. Opening the Configurator used to switch such a rule to `direct-out`, and its traffic went directly, past the VPN. Now the rule keeps its target, marked "⚠ (missing)" in the list, and its traffic goes by the remaining rules and the default direction until you choose another target. Rules already saved with `direct-out` stay as they are: check them if you did not choose that yourself. **Default direction** with such a target still switches to `direct-out`, and Final says so.
 - **A rule whose rule set is not downloaded** is left out of the config, the same as when the VPN starts.
 - **A new chain, group or server** appears among the rule targets at once.
 - **Node counts next to sources** do not end up on the wrong rows after a source is deleted or moved.
@@ -86,6 +86,7 @@
 - **Russian interface:** the traffic profiler, subscription update progress, error windows and several Configurator questions are translated; they used to be in English.
 
 #### Debug API
+- **`POST /action/rebuild-config` builds `config.json` when the file is missing.** It used to answer "ok" and leave it missing.
 - In the classic engine `/action/start` and `/action/stop` wait for the outcome and report the reason when the core did not start or stop.
 - When the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
 - `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
@@ -140,7 +141,7 @@
 - **Конфигуратор не закрывается и не сохраняет, пока открыто его окно правки** (источник, Направление, правило, запись DNS, добавление сервера, Get WARP): это окно выходит вперёд. Раньше правка в нём терялась.
 - **Save в окне источника не записывает его поверх другого,** если за это время настройки перечитали. Если источника уже нет, окно об этом говорит.
 - **Вкладка Final называет всё, что не вошло в конфиг,** в том числе снятые detour, — то же, что после Save. Настройки проверки задержки она берёт те, что вы только что поменяли на **Settings**, ещё до Save.
-- **Правило, чья цель — узел подписки или которой больше нет, не входит в конфиг,** и вкладка **Final** его называет. Раньше при открытии Конфигуратора такое правило переходило на `direct-out`, и его трафик шёл напрямую, мимо VPN. Теперь цель остаётся прежней, в списке у неё пометка «⚠ (нет в конфиге)», а трафик идёт по остальным правилам и направлению по умолчанию, пока вы не выберете другую цель. Правила, уже сохранённые с `direct-out`, не меняются: проверьте их, если выбирали не вы. **Направление по умолчанию** с такой целью по-прежнему переходит на `direct-out`, и Final об этом говорит.
+- **Правило, чья цель — узел подписки, выключена или больше не существует, не входит в конфиг,** и вкладка **Final** его называет. Раньше при открытии Конфигуратора такое правило переходило на `direct-out`, и его трафик шёл напрямую, мимо VPN. Теперь цель остаётся прежней, в списке у неё пометка «⚠ (нет в конфиге)», а трафик идёт по остальным правилам и направлению по умолчанию, пока вы не выберете другую цель. Правила, уже сохранённые с `direct-out`, не меняются: проверьте их, если выбирали не вы. **Направление по умолчанию** с такой целью по-прежнему переходит на `direct-out`, и Final об этом говорит.
 - **Правило, чей набор правил не скачан,** не попадает в конфиг — так же, как при запуске VPN.
 - **Новая цепочка, группа или сервер** сразу появляется среди целей правил.
 - **Счётчики узлов** не оказываются у чужих источников после удаления или перестановки.
@@ -178,6 +179,7 @@
 - **Русский интерфейс:** профайлер трафика, ход обновления подписок, окна ошибок и несколько вопросов Конфигуратора переведены; раньше они были на английском.
 
 #### Debug API
+- **`POST /action/rebuild-config` собирает `config.json`, если файла нет.** Раньше ответ был «ok», а файл не появлялся.
 - В классическом режиме `/action/start` и `/action/stop` ждут исхода и называют причину, если ядро не запустилось или не остановилось.
 - Если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
 - `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.

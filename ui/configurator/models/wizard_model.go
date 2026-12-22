@@ -107,6 +107,10 @@ type WizardModel struct {
 	// По нему сборка снимает правило, нацеленное на узел подписки, и называет
 	// источник в отчёте — так же, как боевая.
 	GeneratedNodeOrigins map[string]build.NodeOrigin
+	// GeneratedRuleTargets — ответ сборки, какие цели правил она снимет, по
+	// последней эмиссии; GeneratedRevision — ревизия модели, с которой она шла.
+	GeneratedRuleTargets *build.RuleTargets
+	GeneratedRevision    uint64
 	// FinalTargetReset — прежняя цель route.final, которую заменила загрузка:
 	// отчёт «Итога» называет причину. Пусто — замены не было. В файл не пишется.
 	FinalTargetReset string
