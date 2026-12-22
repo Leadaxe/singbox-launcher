@@ -45,8 +45,8 @@ func TestUserPatchCarriesDirectionFields(t *testing.T) {
 	}
 
 	got := applyOutboundUpdatePatch(base, stored, true)
-	if !got.Disabled {
-		t.Fatalf("выключение не применилось: %+v", got)
+	if got.Disabled {
+		t.Fatalf("патч выключил направление, хотя выключение живёт в записи: %+v", got)
 	}
 	if got.Auto == nil || got.Auto.Mode != configtypes.AutoModeBalancer || got.Auto.Pool != 3 {
 		t.Fatalf("двойник не применился: %+v", got.Auto)
