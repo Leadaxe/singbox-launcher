@@ -20,6 +20,7 @@
 - **An XHTTP server whose session id settings the core rejects** (for example `Base62` with length 4) is dropped from the subscription with a warning; it used to stop the whole config from starting.
 
 #### Core
+- **Core `sing-box-lx 1.14.10-lx.60`** (was 1.14.10-lx.59). A WARP server over WireGuard no longer hangs for good after the network changes, and the VPN stops normally after that. WireGuard and AmneziaWG servers that do not answer go silent after about 100 seconds without traffic and do not drain the battery. Sites and downloads over IPv6 through WARP over HTTP/3 no longer hang in a narrow network. One slow TrustTunnel connection no longer closes the others, and XHTTP does not lose data sent right before the close. The new core refuses a SOCKS4 server set to UDP only and an AmneziaWG server with junk sizes that crashed the core before; the launcher turns such a server off and the VPN starts without it.
 - **The core downloaded for this computer is checked** against the checksums of its release, as it already was for remote machines. On a mismatch it is not installed and the working core stays.
 - **A failed core installation does not leave the app without a core:** the previous one comes back.
 - **The window does not slow down when the installed core cannot start or does not answer.** The core is asked in the background, the status shows "Core Status Checking..." meanwhile.
@@ -125,6 +126,7 @@
 - **XHTTP-сервер с настройками идентификатора сессии, которые ядро отвергает** (например, `Base62` с длиной 4), отбрасывается из подписки с предупреждением; раньше из-за него не запускался весь конфиг.
 
 #### Ядро
+- **Ядро `sing-box-lx 1.14.10-lx.60`** (было 1.14.10-lx.59). Сервер WARP через WireGuard больше не зависает насовсем после смены сети, и VPN после этого останавливается как обычно. Серверы WireGuard и AmneziaWG, которые не отвечают, замолкают примерно через 100 секунд без трафика и не расходуют батарею. Сайты и загрузки по IPv6 через WARP по HTTP/3 больше не виснут в узкой сети. Одно медленное соединение TrustTunnel больше не закрывает остальные, а XHTTP не теряет данные, отправленные прямо перед закрытием. Новое ядро отвергает сервер SOCKS4, настроенный только на UDP, и сервер AmneziaWG с размерами мусорных пакетов, которые раньше роняли ядро; лаунчер такой сервер выключает, и VPN запускается без него.
 - **Ядро, скачанное для этого компьютера, сверяется** с контрольными суммами релиза; для удалённых машин так было и раньше. Если сумма не совпала, оно не ставится, а рабочее ядро остаётся.
 - **Неудачная установка ядра не оставляет программу без ядра:** возвращается прежнее.
 - **Окно не тормозит, если установленное ядро не запускается или не отвечает.** Ядро спрашивают в фоне, а в статусе тем временем написано «Статус ядра: Проверка...».
