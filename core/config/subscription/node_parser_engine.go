@@ -239,4 +239,10 @@ func applyEngineBody(node *configtypes.ParsedNode, plan *linkmap.Plan, body map[
 	if p, ok := linkmap.BodyInt(body, portPath); ok {
 		node.Port = p
 	}
+	if node.Server == "" {
+		// Несколько серверов: в корне тела адреса нет, первый — в списке.
+		if s, p := configtypes.BodyAddress(body); s != "" {
+			node.Server, node.Port = s, p
+		}
+	}
 }

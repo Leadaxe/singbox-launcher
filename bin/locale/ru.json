@@ -8051,8 +8051,8 @@
   "Server certificate name": {
     "value": "Имя в сертификате сервера"
   },
-  "The profile asks for a username and password. Enter them to add the server.": {
-    "value": "Профиль требует логин и пароль. Впишите их, чтобы добавить сервер."
+  "The profile asks for a username and password. Enter them below.": {
+    "value": "Профиль требует логин и пароль. Впишите их ниже."
   },
   "The profile was not loaded": {
     "value": "Профиль не загружен"

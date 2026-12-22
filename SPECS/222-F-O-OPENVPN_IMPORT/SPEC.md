@@ -38,6 +38,7 @@
 
 - `*` — обязательно. CA certificate не требуется, если в теле есть `tls.peer_fingerprint`.
 - Сверху формы нового узла — кнопка «Load .ovpn file…»: заполняет поля разбором того же профиля.
+- Add срабатывает и без логина: сервер добавляется, логин вписывается позже; под кнопкой загрузки об этом сказано.
 - Остальные ключи (таймеры, маршруты, `pull_filters`, ограничения TLS, режим `static_key`) форма не рисует и не трогает; правятся на вкладке JSON.
 - Узел в режиме `static_key`: блоки TLS скрыты.
 - Маршруты и DNS от сервера — уже существующий переключатель «Only its own networks» и пресет Tunnel routes; второго переключателя нет.
@@ -45,6 +46,8 @@
 ### 2.3 Несколько серверов
 
 Один сервер — `server`, `server_port`, `network`. Два и больше — `servers[]` в порядке файла, без `server`/`server_port` (ядро отвергает обе формы вместе). В форме первый сервер — Server/Port/Protocol, остальные — Backup servers, строка `адрес порт протокол`.
+
+Адрес такого узла везде, где он показывается или участвует в отборе (Node info, фильтр `host`, переменные `{$server}` и `{$port}`), — первый сервер списка.
 
 ## 3. Тексты
 
@@ -63,7 +66,7 @@
 | `ovpn_control_wrap_conflict` | The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2 | В профиле сразу несколько из tls-auth, tls-crypt и tls-crypt-v2 |
 | `ovpn_syntax_invalid` | The profile is damaged: line {line} | Профиль повреждён: строка {line} |
 
-Строки формы нового узла: «Load .ovpn file…» / «Загрузить файл .ovpn…», «Fills the fields below from a profile» / «Заполняет поля ниже из профиля», «The profile asks for a username and password. Enter them to add the server.» / «Профиль требует логин и пароль. Впишите их, чтобы добавить сервер.».
+Строки формы нового узла: «Load .ovpn file…» / «Загрузить файл .ovpn…», «Fills the fields below from a profile» / «Заполняет поля ниже из профиля», «The profile asks for a username and password. Enter them below.» / «Профиль требует логин и пароль. Впишите их ниже.».
 
 Предупреждения, с которыми узел живёт, — коды общей спецификации п. 12 (`ovpn_cipher_unknown`, `ovpn_fragment_with_tcp`, `ovpn_proxy_ignored`, `ovpn_script_ignored`, `ovpn_dns_ignored`, `ovpn_connection_option_ignored`, `ovpn_directive_ignored`, `ovpn_directive_unknown`).
 

@@ -63,13 +63,7 @@ func ProfileNamed(node *configtypes.ParsedNode) bool {
 	if node == nil {
 		return false
 	}
-	first := node.Server
-	if list, ok := node.Outbound["servers"].([]interface{}); ok && first == "" && len(list) > 0 {
-		if m, isObj := list[0].(map[string]interface{}); isObj {
-			first, _ = m["server"].(string)
-		}
-	}
-	return node.Label != "" && node.Label != first
+	return node.Label != "" && node.Label != node.Server
 }
 
 // RejectText — причина отказа разбора словами реестра на языке lang:

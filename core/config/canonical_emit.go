@@ -187,10 +187,11 @@ func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 	}
 
 	scheme := canonicalSchemeFromType(obType)
+	server, port := configtypes.BodyAddress(outbound)
 	node := &ParsedNode{
 		Scheme:      scheme,
-		Server:      canonicalString(outbound["server"]),
-		Port:        canonicalInt(outbound["server_port"]),
+		Server:      server,
+		Port:        port,
 		Outbound:    outbound,
 		EmitBody:    cn.Body,
 		IdentityTag: cn.Tag,
@@ -494,20 +495,4 @@ func canonicalSchemeFromType(t string) string {
 func canonicalString(v interface{}) string {
 	s, _ := v.(string)
 	return s
-}
-
-func canonicalInt(v interface{}) int {
-	switch x := v.(type) {
-	case float64:
-		return int(x)
-	case int:
-		return x
-	case json.Number:
-		n, err := x.Int64()
-		if err != nil {
-			return 0
-		}
-		return int(n)
-	}
-	return 0
 }

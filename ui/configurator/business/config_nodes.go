@@ -244,12 +244,14 @@ func configNodeFromRaw(raw map[string]interface{}, kind string) *ConfigNode {
 
 	typ := strings.ToLower(strings.TrimSpace(cfgNodeString(raw, "type")))
 
+	server, port := configtypes.BodyAddress(raw)
+
 	node := &ConfigNode{
 		Tag:        tag,
 		Type:       typ,
 		Kind:       kind,
-		Server:     cfgNodeString(raw, "server"),
-		ServerPort: cfgNodeInt(raw["server_port"]),
+		Server:     server,
+		ServerPort: port,
 		Detour:     cfgNodeString(raw, "detour"),
 		Transport:  deriveTransport(typ, raw),
 		Security:   deriveSecurity(typ, raw),
@@ -376,18 +378,4 @@ func cfgNodeString(m map[string]interface{}, key string) string {
 	}
 	s, _ := m[key].(string)
 	return s
-}
-
-// jsonInt приводит числовое поле JSON к int.
-func cfgNodeInt(v interface{}) int {
-	switch x := v.(type) {
-	case float64:
-		return int(x)
-	case int:
-		return x
-	case int64:
-		return int(x)
-	default:
-		return 0
-	}
 }

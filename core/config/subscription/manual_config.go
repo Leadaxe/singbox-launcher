@@ -61,11 +61,12 @@ func NodeFromManualConfigJSON(raw []byte) (*configtypes.ParsedNode, error) {
 		tag = scheme
 	}
 
+	server, port := configtypes.BodyAddress(ob)
 	node := &configtypes.ParsedNode{
 		Tag:         tag,
 		Scheme:      scheme,
-		Server:      mapString(ob, "server"),
-		Port:        xrayJSONInt(ob["server_port"]),
+		Server:      server,
+		Port:        port,
 		Label:       tag,
 		Outbound:    ob,
 		SourceIndex: configtypes.UnsetSourceIndex,

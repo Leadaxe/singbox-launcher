@@ -168,7 +168,7 @@ func (l *profileLoader) apply(win fyne.Window, text, path string, load func(map[
 	reg, regErr := registry.Get()
 	for _, w := range node.Warnings {
 		if w.Code == subscription.WarnOvpnCredentialsMissing {
-			lines = append([]string{locale.T("The profile asks for a username and password. Enter them to add the server.")}, lines...)
+			lines = append([]string{locale.T("The profile asks for a username and password. Enter them below.")}, lines...)
 			continue
 		}
 		if regErr != nil {

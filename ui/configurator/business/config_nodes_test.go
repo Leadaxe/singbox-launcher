@@ -342,3 +342,13 @@ func TestServiceNodeDetection(t *testing.T) {
 		t.Error("vless не должен считаться служебным")
 	}
 }
+
+// У узла с несколькими серверами адрес — первый сервер списка.
+func TestConfigNodeAddressOfSeveralServers(t *testing.T) {
+	nodes := ParseConfigNodes([]byte(`{"endpoints":[{"type":"openvpn-client","tag":"v",
+		"servers":[{"server":"a.example.com","server_port":1194},{"server":"b.example.com","server_port":443}]}]}`))
+	n := nodes.Lookup("v")
+	if n == nil || n.Server != "a.example.com" || n.ServerPort != 1194 {
+		t.Fatalf("ждали a.example.com:1194, получили %+v", n)
+	}
+}
