@@ -91,6 +91,8 @@ export CGO_CFLAGS="$(pkg-config --cflags-only-I wayland-client wayland-cursor wa
 GOOS=linux GOARCH=amd64 go build -buildvcs=false -ldflags="-s -w" -o singbox-launcher
 ```
 
+Скрипт ставит ещё версию и коммит шаблона (`-X …constants.AppVersion`, `-X …constants.RequiredTemplateRef`). Без них получается сборка для разработки: после обновления лаунчера она не обновляет шаблон, а скачивает его из ветки `develop`.
+
 ## Решение проблем
 
 ### Package gl was not found / pkg-config
@@ -124,6 +126,6 @@ GOOS=linux GOARCH=amd64 go build -buildvcs=false -ldflags="-s -w" -o singbox-lau
 ./singbox-launcher
 ```
 
-Если `sing-box` установлен из пакета дистрибутива и доступен в `PATH`, лаунчер использует его; иначе положите бинарник в `bin/sing-box` рядом с лаунчером или скачайте через вкладку **Локально**.
+Ядро скачайте на вкладке **Local**: оно ляжет в `~/.local/share/singbox-launcher/bin/sing-box`. Лаунчер ищет ядро в таком порядке: переменная `SINGBOX_LAUNCHER_CORE`, `bin/` в каталоге данных, `bin/` рядом с лаунчером, `PATH`. Поэтому `sing-box` из пакета дистрибутива берётся, только если другого нет; протоколов форка в нём нет.
 
-При необходимости настройки TUN см. основной README (раздел про Linux capabilities и `setcap`).
+Для TUN дайте права ядру через `setcap` — см. [TROUBLESHOOTING.ru.md](TROUBLESHOOTING.ru.md#linux).
