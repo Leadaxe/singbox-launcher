@@ -364,7 +364,8 @@ The algorithm:
 
 The architectural invariant is fixed in `SPECS/CONSTITUTION.md §2.5`:
 
-- the UI never reaches core/network directly
+- the UI makes no network requests and writes no files itself
+- the Configurator logic (`ui/configurator/business`) does not import Fyne
 - the parser is deterministic and free of side effects
 - platform-specific code is isolated in `internal/platform`
 
