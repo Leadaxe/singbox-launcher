@@ -101,9 +101,15 @@ func (ac *AppController) DaemonUninstallHint() (command string, survivesPurge bo
 // закрыть логи → удалить (data → leftover → logs) → значение автозапуска
 // (autostart, SPEC 139 §8) → сетевая очистка (network, только Windows) →
 // итог в stdout → os.Exit(0). Ошибка возвращается только до начала удаления
-// (ядро запущено).
+// (ядро запущено или запускается).
 func (ac *AppController) ExecutePurgeAndExit(p paths.PurgePlan, network, autostart bool) error {
-	if ac.RunningState != nil && ac.RunningState.IsRunning() {
+	// Флаг переезда — до проверки: запуск, начавшийся после неё, увидит его и
+	// откажется. Снимать после начала удаления незачем, процесс завершается.
+	if !ac.storageSwitching.CompareAndSwap(false, true) {
+		return errors.New(locale.T("Data move in progress"))
+	}
+	if ac.CoreRunningOrStarting() {
+		ac.storageSwitching.Store(false)
 		return errPurgeCoreRunning()
 	}
 	exe, exeErr := paths.Executable()

@@ -32,7 +32,7 @@ func buildPurgeButton(ac *core.AppController) fyne.CanvasObject {
 	var btn *widget.Button
 	btn = widget.NewButtonWithIcon(locale.T("Remove all data…"), theme.DeleteIcon(), func() {
 		win := ac.UIService.MainWindow
-		if ac.RunningState != nil && ac.RunningState.IsRunning() {
+		if ac.CoreRunningOrStarting() {
 			dialog.ShowInformation(locale.T("Remove all launcher data"), locale.T("Stop the VPN first"), win)
 			return
 		}

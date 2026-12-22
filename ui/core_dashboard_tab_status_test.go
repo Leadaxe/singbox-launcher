@@ -11,7 +11,7 @@ import "testing"
 // здесь не случайность: панель обновляется от внешних событий, и сценарий
 // «окно живо, контроллер ещё/уже не подключён» достижим.
 func TestUpdateRunningStatusSurvivesNilController(t *testing.T) {
-	tab := &CoreDashboardTab{pendingOp: true, pendingOpWantRun: true}
+	tab := &CoreDashboardTab{pendingOp: true}
 	for i := 0; i < 12; i++ {
 		tab.updateRunningStatus() // паника здесь = регресс
 	}

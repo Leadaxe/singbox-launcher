@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -82,13 +83,57 @@ func (f *debugAPIFacade) GetLastUpdateSucceededAt() time.Time {
 	return f.ac.StateService.LastUpdateSucceededAt
 }
 
+// Сроки, за которые Debug API ждёт исход действия в классическом режиме.
+const (
+	debugAPIStartTimeout = 60 * time.Second
+	debugAPIStopTimeout  = 10 * time.Second
+	// debugAPIStartSettle — сколько ядро должно проработать, чтобы старт
+	// считался состоявшимся: отвергнутый на старте конфиг роняет его сразу.
+	debugAPIStartSettle = 2 * time.Second
+)
+
+// StartSingBox в классическом режиме ждёт исхода: nil — ядро работает. В
+// режиме службы — прежнее поведение: запуск уходит в фон.
 func (f *debugAPIFacade) StartSingBox() error {
-	StartSingBoxProcess()
+	if f.ac.BackendMode() != BackendClassic || f.ac.ProcessService == nil {
+		StartSingBoxProcess()
+		return nil
+	}
+	done := make(chan error, 1)
+	go func() { done <- f.ac.ProcessService.Start() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			return err
+		}
+	case <-time.After(debugAPIStartTimeout):
+		return fmt.Errorf("the start has not finished in %d s and goes on (a password prompt or a question may be open)", int(debugAPIStartTimeout/time.Second))
+	}
+	time.Sleep(debugAPIStartSettle)
+	if !f.ac.RunningState.IsRunning() {
+		return errors.New("sing-box stopped right after the start, see the core log")
+	}
 	return nil
 }
 
+// StopSingBox в классическом режиме ждёт исхода: nil — ядро не работает и
+// запуск, если он шёл, отменён.
 func (f *debugAPIFacade) StopSingBox() error {
-	StopSingBoxProcess()
+	if b := f.ac.Backend(); b != nil {
+		b.StopVPN()
+	}
+	if f.ac.BackendMode() != BackendClassic {
+		return nil
+	}
+	for deadline := time.Now().Add(debugAPIStopTimeout); f.ac.CoreRunningOrStarting(); {
+		if time.Now().After(deadline) {
+			if f.ac.RunningState.IsRunning() {
+				return errors.New("sing-box is still running: the stop failed or its password prompt is open")
+			}
+			return errors.New("the start is cancelled but has not finished yet (its password prompt may be open)")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	return nil
 }
 

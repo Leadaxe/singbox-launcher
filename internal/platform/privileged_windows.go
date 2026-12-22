@@ -59,7 +59,8 @@ func RunWithPrivileges(toolPath string, args []string) (scriptPID, singboxPID in
 
 // StartPrivilegedCore — только macOS: на Windows повышенный лаунчер сам
 // запускает копию.
-func StartPrivilegedCore(corePath, binDir, configName string) (shellPID, corePID int, err error) {
+func StartPrivilegedCore(corePath, binDir, configName string, proceed func() bool) (shellPID, corePID int, err error) {
+	_ = proceed
 	_, _, _ = corePath, binDir, configName
 	return 0, 0, errPrivilegedNotSupported
 }

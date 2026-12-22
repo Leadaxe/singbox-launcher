@@ -2,9 +2,14 @@ package core
 
 import (
 	"sync/atomic"
+	"time"
 
 	"singbox-launcher/internal/debuglog"
 )
+
+// privilegedLaunchExitWait — сколько выход ждёт ядро, которое в этот момент
+// стартует под root, чтобы оно было остановлено.
+const privilegedLaunchExitWait = 3 * time.Second
 
 // LegacyBackend — классический движок: делегирует в ProcessService. Вся логика
 // (диалоги, привилегированный запуск, Monitor, авто-перезапуск) — там.
@@ -30,7 +35,20 @@ func (b *LegacyBackend) Mode() BackendMode { return BackendClassic }
 
 // StartVPN implements CoreBackend via ProcessService.Start.
 func (b *LegacyBackend) StartVPN(skipRunningCheck ...bool) {
-	go b.ac.ProcessService.Start(skipRunningCheck...)
+	svc := b.ac.ProcessService
+	// Занимается сразу, а не в горутине: Stop, нажатый следом, обязан его отменить.
+	gen, ok := svc.beginStart()
+	if !ok {
+		return
+	}
+	go func() { _ = svc.runStart(gen, skipRunningCheck...) }()
+}
+
+func (b *LegacyBackend) startPhase() StartPhase {
+	if b.ac.ProcessService == nil {
+		return StartIdle
+	}
+	return b.ac.ProcessService.startPhase()
 }
 
 // StopVPN implements CoreBackend via ProcessService.Stop.
@@ -59,6 +77,7 @@ func (b *LegacyBackend) runInBackground(name string, busy *atomic.Bool, op func(
 // выходе из лаунчера. Синхронно: GracefulExit ждёт остановки.
 func (b *LegacyBackend) OnAppExit() bool {
 	b.ac.ProcessService.Stop()
+	b.ac.ProcessService.waitPrivilegedLaunch(privilegedLaunchExitWait)
 	return true
 }
 

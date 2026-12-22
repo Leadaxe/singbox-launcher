@@ -57,6 +57,8 @@ type StateService struct {
 	// Restart button. Cleared on successful Restart.
 	ConfigStale      bool
 	ConfigStaleMutex sync.RWMutex
+	// configStaleGen растёт на каждом MarkConfigStale (ClearConfigStaleSince).
+	configStaleGen uint64
 
 	// EventBus — optional, set by AppController when constructing the service.
 	// If non-nil, dirty-marker mutators publish StateChanged events so UI can
@@ -158,9 +160,27 @@ func (s *StateService) MarkConfigStale() {
 	s.ConfigStaleMutex.Lock()
 	wasDirty := s.ConfigStale
 	s.ConfigStale = true
+	s.configStaleGen++
 	s.ConfigStaleMutex.Unlock()
 	if !wasDirty {
 		s.publishStateChanged([]string{"restart_dirty"})
+	}
+}
+
+// ConfigStaleGen — отметка для ClearConfigStaleSince. Берётся ДО чтения
+// состояния, из которого идёт сборка.
+func (s *StateService) ConfigStaleGen() uint64 {
+	s.ConfigStaleMutex.RLock()
+	defer s.ConfigStaleMutex.RUnlock()
+	return s.configStaleGen
+}
+
+// ClearConfigStaleSince снимает ConfigStale, если с отметки gen состояние не
+// меняли. Правка, сохранённая во время сборки, в этот config.json не попала —
+// признак остаётся, и следующая сборка её заберёт.
+func (s *StateService) ClearConfigStaleSince(gen uint64) {
+	if s.ConfigStaleGen() == gen {
+		s.ClearConfigStale()
 	}
 }
 

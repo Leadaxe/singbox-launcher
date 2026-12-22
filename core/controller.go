@@ -76,13 +76,13 @@ type AppController struct {
 	// читает фоновая горутина сборки — отсюда мьютекс. nil у обоих =
 	// поведение фонового входа: цикл идёт молча до жёсткого потолка.
 	coreRejectHooksMu      sync.Mutex
-	coreRejectDecideHook   coreRejectDecider
+	coreRejectDecideHook   func(disabled int, cancelled <-chan struct{}) bool
 	coreRejectProgressHook coreRejectProgress
 
-	// rebuildMu — сборки config.json идут по одной (RebuildConfigIfDirty).
-	// Под ней ждут сеть и ответ человека, поэтому из UI-потока её не берут, а
-	// CmdMutex, наоборот, под собой сборку не держит (ProcessService.Start).
-	rebuildMu sync.Mutex
+	// rebuildGate — сборки config.json идут по одной (RebuildConfigIfDirty).
+	// Ожидание в ней долгое, поэтому из UI-потока её не проходят и CmdMutex
+	// при этом не держат (ProcessService.Start).
+	rebuildGate rebuildGate
 
 	// --- Process State ---
 	SingboxCmd                  *exec.Cmd
@@ -842,11 +842,16 @@ func StartSingBoxProcess(skipRunningCheck ...bool) {
 		}
 		return
 	}
+	// Сборка ждёт ответа человека: запуск упёрся бы в неё. Показываем вопрос.
+	if ac.rebuildGate.awaitingAnswer() {
+		ac.showPendingQuestion()
+		return
+	}
 	if b := ac.Backend(); b != nil {
 		b.StartVPN(skipRunningCheck...)
 		return
 	}
-	ac.ProcessService.Start(skipRunningCheck...)
+	_ = ac.ProcessService.Start(skipRunningCheck...)
 }
 
 // StopSingBoxProcess is the unified function to stop the sing-box process.
@@ -1014,6 +1019,59 @@ func (ac *AppController) AutoLoadProxies() {
 	}
 }
 
+// StartPhase — идёт ли запуск ядра. Он длится от секунд до минут (сборка,
+// сеть, пароль), и RunningState всё это время false.
+type StartPhase int
+
+const (
+	// StartIdle — запуска нет.
+	StartIdle StartPhase = iota
+	// StartPending — запуск идёт, Stop его отменит.
+	StartPending
+	// StartCancelling — запуск отменён, но ещё не закончился (окно пароля
+	// открыто, сборка доходит до проверки).
+	StartCancelling
+)
+
+// startPhaser — движок, который знает о своём запуске.
+type startPhaser interface{ startPhase() StartPhase }
+
+// StartPhase сообщает, идёт ли запуск ядра у активного движка.
+func (ac *AppController) StartPhase() StartPhase {
+	if b, ok := ac.Backend().(startPhaser); ok {
+		return b.startPhase()
+	}
+	return StartIdle
+}
+
+// CoreRunningOrStarting — ядро работает или вот-вот поднимется: данные под
+// ним трогать нельзя.
+func (ac *AppController) CoreRunningOrStarting() bool {
+	return (ac.RunningState != nil && ac.RunningState.IsRunning()) || ac.StartPhase() != StartIdle
+}
+
+// notifyStartPhase перерисовывает дашборд и меню трея после смены StartPhase.
+func (ac *AppController) notifyStartPhase() {
+	if !ac.hasUI() {
+		return
+	}
+	if ac.UIService.UpdateCoreStatusFunc != nil {
+		ac.UIService.UpdateCoreStatusFunc()
+	}
+	if ac.UIService.UpdateTrayMenuFunc != nil {
+		fyne.Do(ac.UIService.UpdateTrayMenuFunc)
+	}
+}
+
+// showPendingQuestion поднимает окно, в котором висит вопрос страховки.
+func (ac *AppController) showPendingQuestion() {
+	debuglog.InfoLog("config build is waiting for an answer, showing the window")
+	if ac.hasUI() {
+		platform.RestoreDockIcon()
+		ac.UIService.ShowMainWindowOrFocusWizard()
+	}
+}
+
 // VPNButtonState represents the state of Start/Stop VPN buttons
 type VPNButtonState struct {
 	BinaryExists bool
@@ -1048,6 +1106,7 @@ func (ac *AppController) GetVPNButtonState() VPNButtonState {
 
 	// Get current running state
 	isRunning := ac.RunningState.IsRunning()
+	phase := ac.StartPhase()
 
 	state := VPNButtonState{
 		BinaryExists: binaryExists,
@@ -1060,12 +1119,16 @@ func (ac *AppController) GetVPNButtonState() VPNButtonState {
 	//             Не зависит от state.json (start умеет работать на legacy
 	//             config'е без state); не зависит от template.
 	//
-	//   * Stop   = ТОЛЬКО running. Если sing-box работает — стопнуть всегда
+	//             И не идёт запуск — кроме висящего вопроса страховки: тогда
+	//             Start поднимает окно с ним.
+	//
+	//   * Stop   = running или запуск идёт (Stop его отменяет). Если sing-box работает — стопнуть всегда
 	//             должно быть можно, даже если в этот момент config.json
 	//             удалили или wintun.dll исчез. Иначе пользователь может
 	//             залипнуть с running-процессом без UI-способа его убить.
-	state.StartEnabled = binaryExists && configExists && wintunExists && !isRunning
-	state.StopEnabled = isRunning
+	state.StartEnabled = binaryExists && configExists && wintunExists && !isRunning &&
+		(phase == StartIdle || ac.rebuildGate.awaitingAnswer())
+	state.StopEnabled = isRunning || phase == StartPending
 
 	return state
 }

@@ -150,9 +150,10 @@ func stripANSI(s string) string {
 //   - nil — config.json заменён (или nothing-to-do);
 //   - *ConfigRejectedError — собранный конфиг ядро не приняло, на диске
 //     прежний config.json, диалог уже показан;
+//   - ErrRebuildAwaitingAnswer — идущая сборка ждёт ответа человека;
 //   - другая ошибка — fatal на этапе сборки/записи.
 //
-// Сборки идут по одной (rebuildMu). Из UI-потока не звать: сборка ждёт сеть
+// Сборки идут по одной (rebuildGate). Из UI-потока не звать: сборка ждёт сеть
 // и ядро, а на пределе страховки — ответа человека в диалоге.
 func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	isForced := len(forced) > 0 && forced[0]
@@ -170,14 +171,17 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	ac.awaitTemplateRefresh()
 
 	// Вложенный updateConfigFromSubscriptions(false) сюда не возвращается.
-	ac.rebuildMu.Lock()
-	defer ac.rebuildMu.Unlock()
+	if err := ac.rebuildGate.enter(); err != nil {
+		return err
+	}
+	defer ac.rebuildGate.leave()
 
 	// One-time legacy cleanup: bin/outbounds.cache.json больше не используется.
 	cleanupLegacyOutboundsCache(layout.Data)
 
 	// Step 1: load state.
 	statePath := platform.GetWizardStatePath(layout.Data)
+	staleGen := ac.StateService.ConfigStaleGen()
 	s, err := state.Load(statePath)
 	if err != nil {
 		return fmt.Errorf("load state: %w", err)
@@ -215,6 +219,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 			return fmt.Errorf("auto-update for empty node set failed: %w", updErr)
 		}
 		// Перечитываем state (Update сохраняет meta) и снова строим snapshot.
+		staleGen = ac.StateService.ConfigStaleGen()
 		s, err = state.Load(statePath)
 		if err != nil {
 			return fmt.Errorf("reload state after auto-update: %w", err)
@@ -300,12 +305,13 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// достаётся всем входам сразу: pre-start обоих движков, кнопка Rebuild,
 	// автообновление подписок, API /action/rebuild-config.
 	disabler := &savedStateDisabler{s: s, path: statePath}
+	decide, questionCancelled := ac.rebuildDecider()
 	loop := &coreRejectLoop{
 		check:      coreRejectCheck,
 		singbox:    ac.FileService.SingboxPath,
 		configPath: ac.FileService.ConfigPath,
 		disabler:   disabler,
-		decide:     ac.coreRejectDecider(),
+		decide:     decide,
 		progress:   ac.coreRejectProgress(),
 	}
 	first := buildRound{ConfigJSON: res.ConfigJSON, NodeLinks: stateNodeLinks(parserRes)}
@@ -342,7 +348,8 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	if !configValid {
 		checkErr := outcome.CheckErr
 		debuglog.ErrorLog("RebuildConfigIfDirty: sing-box check failed: %v", checkErr)
-		if ac.UIService != nil && ac.UIService.MainWindow != nil {
+		// Вопрос отменил Stop: человек уже всё решил, второй диалог ни к чему.
+		if ac.UIService != nil && ac.UIService.MainWindow != nil && !questionCancelled() {
 			var timeoutErr *CoreCheckTimeoutError
 			if errors.As(checkErr, &timeoutErr) {
 				dialogs.ShowErrorText(ac.UIService.MainWindow,
@@ -424,7 +431,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 		// незавершённой — записи в отчёте есть (их видно), но готовым он не
 		// считается.
 		config.FinishBuildReport(gen)
-		ac.StateService.ClearConfigStale()
+		ac.StateService.ClearConfigStaleSince(staleGen)
 		if ac.EventBus != nil {
 			ac.EventBus.Publish(events.Event{
 				Kind: events.ConfigBuilt,

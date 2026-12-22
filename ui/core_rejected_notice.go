@@ -325,9 +325,7 @@ func (app *App) installCoreRejectHooks(controller *core.AppController) {
 	controller.SetCoreRejectProgress(func(disabled int) {
 		app.coreRejectProgress(disabled)
 	})
-	controller.SetCoreRejectDecider(func(disabled int) bool {
-		return app.coreRejectDecide(disabled)
-	})
+	controller.SetCoreRejectDecider(app.coreRejectDecide)
 }
 
 // coreRejectProgress — строка «Checking servers… (%d disabled)» в статусе
@@ -362,7 +360,10 @@ func (app *App) coreRejectProgress(disabled int) {
 // продолжаем. Иначе цикл встал бы навсегда в ожидании ответа, которого некому
 // дать. Так же — если сборку по ошибке запустили в UI-потоке: он ждал бы
 // ответа из диалога, который сам и должен нарисовать.
-func (app *App) coreRejectDecide(disabled int) bool {
+//
+// Окно, скрытое уже после показа, вопрос не снимает: чужие сборки его не ждут,
+// а Start из трея поднимает окно с ним. cancelled закрывает Stop.
+func (app *App) coreRejectDecide(disabled int, cancelled <-chan struct{}) bool {
 	if app.core == nil || app.core.UIService == nil {
 		return true
 	}
@@ -376,6 +377,7 @@ func (app *App) coreRejectDecide(disabled int) bool {
 	}
 
 	answer := make(chan bool, 1)
+	var d *dialog.ConfirmDialog // только UI-поток
 	fyne.Do(func() {
 		// Два абзаца отдельными Label'ами: пустая строка внутри одного
 		// Label'а с Wrapping даёт непредсказуемый отступ, а VBox кладёт
@@ -389,12 +391,17 @@ func (app *App) coreRejectDecide(disabled int) bool {
 		p2.Wrapping = fyne.TextWrapWord
 		content := container.NewVBox(p1, p2)
 
-		d := dialog.NewCustomConfirm(
+		d = dialog.NewCustomConfirm(
 			locale.Tf(coreRejectedLimitTitleText, disabled),
 			locale.T(coreRejectedLimitKeepText), // подтверждение — основная
 			locale.T(coreRejectedLimitStopText), // отказ
 			content,
-			func(keep bool) { answer <- keep },
+			func(keep bool) {
+				select {
+				case answer <- keep:
+				default: // Hide при отмене тоже зовёт колбэк
+				}
+			},
 			win,
 		)
 		// Ширина задаётся явно: Label с Wrapping просит min-width в одно
@@ -402,7 +409,13 @@ func (app *App) coreRejectDecide(disabled int) bool {
 		d.Resize(fyne.NewSize(460, 260))
 		d.Show()
 	})
-	return <-answer
+	select {
+	case keep := <-answer:
+		return keep
+	case <-cancelled:
+		fyne.Do(func() { d.Hide() })
+		return false
+	}
 }
 
 // goroutineID — номер текущей горутины из заголовка её стека

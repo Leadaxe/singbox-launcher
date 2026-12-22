@@ -63,12 +63,12 @@ type CoreDashboardTab struct {
 	startButton         *widget.Button      // Start button
 	stopButton          *widget.Button      // Stop button
 	restartButton       *ttwidget.Button    // Restart (kill, watcher restarts) — tooltip carries shortcut
-	// pendingOp — идёт Start/Stop, ответа от ядра ещё нет. Пока true,
+	// pendingOp — нажат Stop, ядро ещё не остановилось. Пока true,
 	// updateRunningStatus не трогает кнопки: иначе промежуточный опрос
-	// статуса вернул бы им активный вид посреди операции.
+	// статуса вернул бы им активный вид посреди операции. О запуске знает
+	// core (StartPhase), своего признака у окна нет.
 	pendingOp                 bool
 	pendingOpGen              uint64              // поколение операции — отсекает просроченный таймаут
-	pendingOpWantRun          bool                // какого состояния ждём: true — Start, false — Stop
 	pendingOpMismatchTicks    int                 // подряд тиков со СТАБИЛЬНО противоположным состоянием
 	wintunStatusLabel         *widget.Label       // wintun.dll status
 	wintunHelpBtn             *widget.Button      // "?" help button, hidden when Download is hidden
@@ -192,22 +192,6 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 		})
 	}
 
-	// Start закончился без старта ядра (сборка не удалась, пароль отменён,
-	// TUN без прав): состояние не изменится, и ждать его 12 с незачем —
-	// «Запуск…» снимается сразу. Колбэк зовут из горутины запуска, fyne.Do
-	// ставит снятие в очередь после beginPendingOp. Снимается только
-	// ожидание старта.
-	tab.controller.UIService.StartAbortedFunc = func() {
-		fyne.Do(func() {
-			if !tab.pendingOp || !tab.pendingOpWantRun {
-				return
-			}
-			tab.pendingOp = false
-			tab.pendingOpMismatchTicks = 0
-			tab.updateRunningStatus()
-		})
-	}
-
 	// Регистрируем callback для обновления статуса конфига.
 	// SPEC 047 phase 6: этот legacy-callback ещё дёргается из UI-путей
 	// (configurator Save, dashboard Rebuild/Update/state-switch), поэтому
@@ -291,14 +275,14 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	// Start/Stop уходят в фон (сборка, проверка ядром, пароль или gRPC), и
 	// ответ может прийти через секунды. Без немедленной реакции кнопка
 	// выглядит «залипшей»: нажатие принято, а интерфейс не меняется —
-	// пользователь жмёт ещё раз, и второй вызов встаёт на applyMu.
+	// пользователь жмёт ещё раз. «Starting…» рисует updateRunningStatus по
+	// StartPhase — одинаково для кнопки, меню 🔄, трея и Debug API.
 	startButton := widget.NewButton(locale.TN(1, "Start"), func() {
-		tab.beginPendingOp(locale.T("Core Status ⏳ Starting..."), true)
 		core.StartSingBoxProcess()
 	})
 
 	stopButton := widget.NewButton(locale.TN(1, "Stop"), func() {
-		tab.beginPendingOp(locale.T("Core Status ⏳ Stopping..."), false)
+		tab.beginStopping()
 		core.StopSingBoxProcess()
 	})
 

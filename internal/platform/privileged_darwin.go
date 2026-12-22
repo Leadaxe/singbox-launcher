@@ -20,20 +20,35 @@ package platform
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 static AuthorizationRef g_privilegedAuthRef = NULL;
 
+static int createPrivilegedAuthorization(void) {
+	if (g_privilegedAuthRef != NULL)
+		return 0;
+	return (int)AuthorizationCreate(NULL, kAuthorizationEmptyEnvironment,
+		kAuthorizationFlagInteractionAllowed | kAuthorizationFlagExtendRights,
+		&g_privilegedAuthRef);
+}
+
+// acquirePrivilegedRight asks for the password now, if AuthorizationExecuteWithPrivileges would ask for it:
+// the right stays in g_privilegedAuthRef and the following call does not ask again.
+static int acquirePrivilegedRight(void) {
+	int created = createPrivilegedAuthorization();
+	if (created != 0)
+		return created;
+	AuthorizationItem item = {kAuthorizationRightExecute, 0, NULL, 0};
+	AuthorizationRights rights = {1, &item};
+	return (int)AuthorizationCopyRights(g_privilegedAuthRef, &rights, kAuthorizationEmptyEnvironment,
+		kAuthorizationFlagInteractionAllowed | kAuthorizationFlagExtendRights | kAuthorizationFlagPreAuthorize, NULL);
+}
+
 static int runWithPrivileges(const char *path, char **args, int argCount, pid_t *outScriptPid, pid_t *outSingboxPid,
 	char *outFirstLine, int outFirstLineLen) {
 	*outScriptPid = 0;
 	*outSingboxPid = 0;
 	if (outFirstLineLen > 0)
 		outFirstLine[0] = 0;
-	if (g_privilegedAuthRef == NULL) {
-		OSStatus status = AuthorizationCreate(NULL, kAuthorizationEmptyEnvironment,
-			kAuthorizationFlagInteractionAllowed | kAuthorizationFlagExtendRights,
-			&g_privilegedAuthRef);
-		if (status != errAuthorizationSuccess) {
-			return (int)status;
-		}
-	}
+	int created = createPrivilegedAuthorization();
+	if (created != 0)
+		return created;
 
 	FILE *pipe = NULL;
 	OSStatus status = AuthorizationExecuteWithPrivileges(g_privilegedAuthRef, path,
@@ -71,6 +86,7 @@ void freePrivilegedAuthorization(void) {
 import "C"
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -238,6 +254,17 @@ var privilegedMu sync.Mutex
 // KillPrivilegedProcess and KillPrivilegedByPattern. A non-PID first line of
 // stdout (a refusal reason) comes back as the error.
 func RunWithPrivileges(toolPath string, args []string) (scriptPID, singboxPID int, err error) {
+	return runWithPrivileges(toolPath, args, nil)
+}
+
+// errPrivilegedStartCancelled — proceed отказал: пароль введён, но запуск за
+// это время отменили.
+var errPrivilegedStartCancelled = errors.New("the privileged start was cancelled")
+
+// runWithPrivileges — RunWithPrivileges с последней проверкой между вводом
+// пароля и исполнением: proceed != nil — сначала берётся право (окно пароля),
+// затем спрашивается proceed, и при false команда не исполняется.
+func runWithPrivileges(toolPath string, args []string, proceed func() bool) (scriptPID, singboxPID int, err error) {
 	cPath := C.CString(toolPath)
 	defer C.free(unsafe.Pointer(cPath))
 
@@ -256,6 +283,16 @@ func RunWithPrivileges(toolPath string, args []string) (scriptPID, singboxPID in
 	cArgsPtr := &cArgs[0]
 
 	privilegedMu.Lock()
+	if proceed != nil {
+		code := C.acquirePrivilegedRight()
+		if code != 0 || !proceed() {
+			privilegedMu.Unlock()
+			if code != 0 {
+				return 0, 0, privilegedStatusError(code)
+			}
+			return 0, 0, errPrivilegedStartCancelled
+		}
+	}
 	var cScriptPid, cSingboxPid C.pid_t
 	var firstLine [512]C.char
 	code := C.runWithPrivileges(cPath, cArgsPtr, C.int(len(args)), &cScriptPid, &cSingboxPid, &firstLine[0], C.int(len(firstLine)))
@@ -264,7 +301,7 @@ func RunWithPrivileges(toolPath string, args []string) (scriptPID, singboxPID in
 	}
 	privilegedMu.Unlock()
 	if code != 0 {
-		return 0, 0, fmt.Errorf("privileged execution failed with status %d (authorization may have been cancelled)", code)
+		return 0, 0, privilegedStatusError(code)
 	}
 	// Вместо PID — строка: команда отказалась и объяснила почему (тело
 	// старта: «refused: …»). kill/pkill в stdout не пишут — там пусто.
@@ -274,6 +311,10 @@ func RunWithPrivileges(toolPath string, args []string) (scriptPID, singboxPID in
 		}
 	}
 	return int(cScriptPid), int(cSingboxPid), nil
+}
+
+func privilegedStatusError(code C.int) error {
+	return fmt.Errorf("privileged execution failed with status %d (authorization may have been cancelled)", int(code))
 }
 
 // PrivilegedStartArgs — инструмент и argv AEWP для старта ядра corePath с
@@ -297,9 +338,12 @@ func PrivilegedStartArgs(corePath, binDir, configName, logDir string, logDirOwne
 // в PrivilegedCoreLogPath (каталог root-owned, файл — пользователю лаунчера
 // 0600, SPEC 137.1). Возвращает PID
 // шелла-обёртки и PID ядра; отказ тела — ошибка с его причиной.
-func StartPrivilegedCore(corePath, binDir, configName string) (shellPID, corePID int, err error) {
+//
+// proceed зовётся после ввода пароля, прямо перед стартом; false — ядро не
+// стартует.
+func StartPrivilegedCore(corePath, binDir, configName string, proceed func() bool) (shellPID, corePID int, err error) {
 	tool, args := PrivilegedStartArgs(corePath, binDir, configName, PrivilegedLogDir, 0, os.Getuid(), privilegedLogRotateBytes, 0)
-	return RunWithPrivileges(tool, args)
+	return runWithPrivileges(tool, args, proceed)
 }
 
 // KillPrivilegedProcess sends SIGTERM to the shell and sing-box PIDs
@@ -346,8 +390,14 @@ func WaitForPrivilegedExit(pid int) {
 
 // FreePrivilegedAuthorization releases the cached AuthorizationRef so the next RunWithPrivileges will prompt again.
 // Call on app exit (e.g. GracefulExit) to avoid leaving the ref alive.
+//
+// Не ждёт: privilegedMu может держать вызов с открытым окном пароля, а выход
+// идёт в UI-потоке. Тогда ссылку освобождает завершение процесса.
 func FreePrivilegedAuthorization() {
-	privilegedMu.Lock()
+	if !privilegedMu.TryLock() {
+		debuglog.InfoLog("FreePrivilegedAuthorization: a privileged call is in progress, left to the process exit")
+		return
+	}
 	defer privilegedMu.Unlock()
 	C.freePrivilegedAuthorization()
 }

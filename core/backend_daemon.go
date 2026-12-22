@@ -51,6 +51,8 @@ type DaemonBackend struct {
 
 	// applyMu сериализует Start/Restart/Stop от дребезга кнопок.
 	applyMu sync.Mutex
+	// starts — сколько StartVPN сейчас выполняется (startPhase).
+	starts atomic.Int32
 
 	// rejectTries — сколько узлов выключено за текущий заход Start/Restart
 	// по второму источнику сигнала (422 / FATAL). Сбрасывается при STARTED.
@@ -284,7 +286,22 @@ func (b *DaemonBackend) StartVPN(skipRunningCheck ...bool) {
 		}
 		return
 	}
-	go b.applyCurrentConfig("StartVPN", false)
+	b.starts.Add(1)
+	go func() {
+		ac.notifyStartPhase()
+		defer func() {
+			b.starts.Add(-1)
+			ac.notifyStartPhase()
+		}()
+		b.applyCurrentConfig("StartVPN", false)
+	}()
+}
+
+func (b *DaemonBackend) startPhase() StartPhase {
+	if b.starts.Load() > 0 {
+		return StartPending
+	}
+	return StartIdle
 }
 
 // RestartVPN implements CoreBackend: тот же apply — демон подменит инстанс
@@ -488,6 +505,8 @@ func (b *DaemonBackend) retryAfterCoreFatal(msg string) {
 
 // StopVPN implements CoreBackend: ядро гаснет, демон и канал остаются жить.
 func (b *DaemonBackend) StopVPN() {
+	// Запуск мог стоять на вопросе страховки и держать applyMu.
+	b.ac.rebuildGate.cancelQuestion()
 	go func() {
 		b.applyMu.Lock()
 		defer b.applyMu.Unlock()

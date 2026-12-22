@@ -267,8 +267,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 | Метод | Путь | Что делает |
 |---|---|---|
 | POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — synchronous re-fetch всех подписок |
-| POST | `/action/start` | Запускает sing-box (fire-and-forget) |
-| POST | `/action/stop` | Останавливает sing-box (graceful, deadline 2s) |
+| POST | `/action/start` | Запускает sing-box. Классический режим: ждёт исхода до 60 с. `{"ok":true}` — ядро работает; `500 {"error":"…"}` — не работает, с причиной (`sing-box is already running`, не собрался конфиг, отменён ввод пароля) либо запуск не закончился за 60 с и продолжается. Режим службы: отвечает сразу, запуск идёт в фоне |
+| POST | `/action/stop` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Классический режим: ждёт исхода до 10 с. `{"ok":true}` — ядро не работает; `500 {"error":"…"}` — ещё работает либо открыто окно пароля. Режим службы: отвечает сразу |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |
 | POST | `/action/rebuild-config` | Пересобирает `config.json`, если состояние менялось после прошлой сборки. `{"ok":true}` — собран либо пересобирать нечего; `500 {"error":"…","config_rebuilt":false}` — сборка не удалась или ядро отвергло новый конфиг, на диске остаётся прежний `config.json` |
 

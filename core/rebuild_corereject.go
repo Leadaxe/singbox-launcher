@@ -533,7 +533,39 @@ func (ac *AppController) coreRejectDecider() coreRejectDecider {
 	}
 	ac.coreRejectHooksMu.Lock()
 	defer ac.coreRejectHooksMu.Unlock()
-	return ac.coreRejectDecideHook
+	hook := ac.coreRejectDecideHook
+	if hook == nil {
+		return nil
+	}
+	return func(disabled int) bool { return hook(disabled, nil) }
+}
+
+// rebuildDecider — тот же вопрос для сборки config.json: пока ответа нет,
+// чужие сборки не ждут (rebuildGate), а Stop вопрос снимает. cancelled — был
+// ли он снят.
+func (ac *AppController) rebuildDecider() (decide coreRejectDecider, cancelled func() bool) {
+	ac.coreRejectHooksMu.Lock()
+	hook := ac.coreRejectDecideHook
+	ac.coreRejectHooksMu.Unlock()
+	wasCancelled := false
+	cancelled = func() bool { return wasCancelled }
+	if hook == nil {
+		return nil, cancelled
+	}
+	return func(disabled int) bool {
+		question := ac.rebuildGate.ask()
+		ac.notifyStartPhase()
+		keep := hook(disabled, question)
+		ac.rebuildGate.answered()
+		ac.notifyStartPhase()
+		select {
+		case <-question:
+			wasCancelled = true
+			return false
+		default:
+			return keep
+		}
+	}, cancelled
 }
 
 // coreRejectProgress — строка состояния «Checking servers… (%d disabled)»
@@ -550,18 +582,16 @@ func (ac *AppController) coreRejectProgress() coreRejectProgress {
 // SetCoreRejectDecider отдаёт циклу вопрос человеку на пределе (§6.2).
 //
 // Зовётся из UI один раз на сборке приложения. Под мьютексом: ставится из
-// UI-потока, читается из фоновой горутины сборки.
-func (ac *AppController) SetCoreRejectDecider(fn func(disabled int) bool) {
+// UI-потока, читается из фоновой горутины сборки. Закрытие cancelled значит,
+// что ответ больше не нужен: fn убирает диалог и возвращается. nil — вопрос не
+// отменяется.
+func (ac *AppController) SetCoreRejectDecider(fn func(disabled int, cancelled <-chan struct{}) bool) {
 	if ac == nil {
 		return
 	}
 	ac.coreRejectHooksMu.Lock()
 	defer ac.coreRejectHooksMu.Unlock()
-	if fn == nil {
-		ac.coreRejectDecideHook = nil
-		return
-	}
-	ac.coreRejectDecideHook = coreRejectDecider(fn)
+	ac.coreRejectDecideHook = fn
 }
 
 // SetCoreRejectProgress отдаёт циклу колбэк хода (§6.3).

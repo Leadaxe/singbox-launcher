@@ -141,10 +141,12 @@ type ProcessService struct {
 	// run — отметка журнала и время текущего запуска ядра (SPEC 218).
 	runMu sync.Mutex
 	run   coreRunMark
-	// starting — запуск уже идёт: Start выполняется в фоне минутами (сборка,
-	// пароль), и второй вызов за это время не поднимает второе ядро и не
-	// спрашивает пароль ещё раз.
-	starting atomic.Bool
+	// startMark — идёт запуск: stopGen его начала + 1, 0 — не идёт. Запуск
+	// длится минутами (сборка, пароль), и второй вызов за это время не
+	// поднимает второе ядро и не спрашивает пароль ещё раз.
+	startMark atomic.Uint64
+	// launching — ядро прямо сейчас стартует под root (commitPrivilegedLaunch).
+	launching atomic.Bool
 	// stopGen растёт под CmdMutex на каждом Stop и при смене движка. Start
 	// запоминает его в начале: изменился — запуск отменён, хотя
 	// останавливать тогда было ещё нечего.
@@ -192,27 +194,64 @@ func NewProcessService(ac *AppController) *ProcessService {
 	return &ProcessService{ac: ac}
 }
 
+// Почему запуск не состоялся. Человеку причину показывает диалог, эти тексты —
+// лог и ответ Debug API.
+var (
+	errStartInProgress  = errors.New("a start is already in progress")
+	errStartCancelled   = errors.New("the start was cancelled")
+	errCoreRunning      = errors.New("sing-box is already running")
+	errForeignCoreAlive = errors.New("another sing-box process is already running on this computer")
+	errTunNeedsAdmin    = errors.New("TUN needs administrator rights")
+	errNoCapabilities   = errors.New("sing-box has no Linux capabilities for TUN")
+)
+
 // Start launches the sing-box process.
 // skipRunningCheck: если true, пропускает проверку на уже запущенный процесс (для автоперезапуска).
 //
 // Блокирует до запуска ядра или отказа: сеть, `sing-box check`, пароль
 // администратора, вопрос страховки. Из UI-потока не звать — кнопки идут через
 // LegacyBackend.StartVPN.
-func (svc *ProcessService) Start(skipRunningCheck ...bool) {
-	if !svc.starting.CompareAndSwap(false, true) {
-		debuglog.WarnLog("startSingBox: a start is already in progress, skipping")
-		return
+func (svc *ProcessService) Start(skipRunningCheck ...bool) error {
+	gen, ok := svc.beginStart()
+	if !ok {
+		return errStartInProgress
 	}
-	if !svc.startOnce(skipRunningCheck...) {
-		svc.notifyStartAborted()
-	}
+	return svc.runStart(gen, skipRunningCheck...)
 }
 
-// notifyStartAborted — ядро не запущено, ждать смены RunningState незачем:
-// дашборд снимает «Starting…» сразу, а не по таймауту.
-func (svc *ProcessService) notifyStartAborted() {
-	if ui := svc.ac.UIService; ui != nil && ui.StartAbortedFunc != nil {
-		ui.StartAbortedFunc()
+// beginStart занимает запуск; не блокирует. false — другой уже идёт. gen —
+// stopGen на этот момент: Stop, пришедший позже, запуск отменяет.
+func (svc *ProcessService) beginStart() (gen uint64, ok bool) {
+	gen = svc.stopGen.Load()
+	if !svc.startMark.CompareAndSwap(0, gen+1) {
+		debuglog.WarnLog("startSingBox: a start is already in progress, skipping")
+		return 0, false
+	}
+	return gen, true
+}
+
+// runStart выполняет запуск, занятый beginStart.
+func (svc *ProcessService) runStart(gen uint64, skipRunningCheck ...bool) error {
+	svc.ac.notifyStartPhase()
+	defer func() {
+		svc.startMark.Store(0)
+		svc.ac.notifyStartPhase()
+	}()
+	err := svc.startOnce(gen, skipRunningCheck...)
+	if err != nil {
+		debuglog.InfoLog("startSingBox: not started: %v", err)
+	}
+	return err
+}
+
+func (svc *ProcessService) startPhase() StartPhase {
+	switch mark := svc.startMark.Load(); {
+	case mark == 0:
+		return StartIdle
+	case mark-1 == svc.stopGen.Load():
+		return StartPending
+	default:
+		return StartCancelling
 	}
 }
 
@@ -221,6 +260,38 @@ func (svc *ProcessService) cancelPendingStart() {
 	svc.ac.CmdMutex.Lock()
 	svc.stopGen.Add(1)
 	svc.ac.CmdMutex.Unlock()
+	svc.startWasCancelled()
+}
+
+// startWasCancelled — после смены stopGen: идущий запуск мог стоять на вопросе
+// страховки, и ждать ответа ему незачем.
+func (svc *ProcessService) startWasCancelled() {
+	if svc.startPhase() == StartCancelling {
+		svc.ac.rebuildGate.cancelQuestion()
+		svc.ac.notifyStartPhase()
+	}
+}
+
+// commitPrivilegedLaunch — последняя проверка перед стартом ядра под root:
+// пароль уже введён, дальше запуск не отменить, только остановить ядро.
+// Выход, пришедший после неё, ждёт launching (waitPrivilegedLaunch).
+func (svc *ProcessService) commitPrivilegedLaunch(gen uint64) bool {
+	svc.ac.CmdMutex.Lock()
+	defer svc.ac.CmdMutex.Unlock()
+	if svc.startCancelled(gen) {
+		return false
+	}
+	svc.launching.Store(true)
+	return true
+}
+
+// waitPrivilegedLaunch — выход из программы: ядро, которое прямо сейчас
+// стартует под root, запуск сам и остановит (stopGen сменился), но на это
+// нужны доли секунды. Окно пароля сюда не входит — его не ждут.
+func (svc *ProcessService) waitPrivilegedLaunch(limit time.Duration) {
+	for deadline := time.Now().Add(limit); svc.launching.Load() && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // startCancelled — запуск, начатый при stopGen == gen, больше не нужен: с тех
@@ -230,30 +301,27 @@ func (svc *ProcessService) startCancelled(gen uint64) bool {
 		svc.ac.BackendMode() != BackendClassic
 }
 
-// startOnce — тело Start под флагом starting. true — ядро запущено.
+// startOnce — тело запуска. nil — ядро запущено; отказ человеку уже показан.
 //
 // CmdMutex берётся только на сам запуск процесса: сборка и пароль под ним
 // останавливали бы Stop и выход из программы, а выход идёт в UI-потоке.
-func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
-	defer svc.starting.Store(false)
+func (svc *ProcessService) startOnce(gen uint64, skipRunningCheck ...bool) error {
 	ac := svc.ac
-	gen := svc.stopGen.Load()
 	if svc.startCancelled(gen) {
-		debuglog.InfoLog("startSingBox: exiting, moving data or the engine was switched — not starting")
-		return false
+		return errStartCancelled
 	}
 	if ac.RunningState.IsRunning() {
 		if ac.UIService != nil && ac.UIService.Application != nil && ac.UIService.MainWindow != nil {
 			dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow, locale.TN(1, "Info"), locale.T("Sing-Box already running (according to internal state)."))
 		}
-		return false
+		return errCoreRunning
 	}
 
 	// Проверяем, не запущен ли уже процесс на уровне ОС (пропускаем при автоперезапуске)
 	skipCheck := len(skipRunningCheck) > 0 && skipRunningCheck[0]
 	if !skipCheck {
 		if svc.checkAndShowSingBoxRunningWarning("startSingBox") {
-			return false
+			return errForeignCoreAlive
 		}
 	}
 
@@ -269,13 +337,12 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 	// неоткуда.
 	err := ac.rebuildConfigBeforeStart(false)
 	if svc.startCancelled(gen) {
-		debuglog.InfoLog("startSingBox: cancelled while the config was being built")
-		return false
+		return errStartCancelled
 	}
 	if err != nil {
 		debuglog.ErrorLog("startSingBox: config rebuild failed, sing-box not started: %v", err)
 		ac.ShowRebuildError(err)
-		return false
+		return fmt.Errorf("config rebuild: %w", err)
 	}
 
 	// SPEC 139 §4: на Windows TUN без прав администратора не стартует —
@@ -283,7 +350,7 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 	// приходят все входы: кнопка, трей, -start, Debug API, авто-рестарт.
 	if ac.tunNeedsElevation() {
 		ac.showTunElevationDialog()
-		return false
+		return errTunNeedsAdmin
 	}
 
 	// Check capabilities on Linux before starting
@@ -293,7 +360,7 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 			cmd := platform.GetSetCapCommand(ac.FileService.SingboxPath)
 			dialogs.ShowLinuxCapabilitiesRequired(ac.UIService.MainWindow, locale.T("Linux capabilities required"), locale.T("Linux capabilities required")+"\n\n"+suggestion, cmd)
 		}
-		return false
+		return errNoCapabilities
 	}
 
 	// Reload Clash API configuration from config.json before starting
@@ -320,14 +387,18 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 			hasTun = false
 		}
 		if hasTun {
-			if err := svc.startSingBoxPrivileged(gen); err != nil {
-				// Отказ гейта копии уже показан своим диалогом с командой.
-				if !errors.Is(err, errPrivilegedCopyNotReady) {
-					ac.ShowStartupError(err)
-				}
-				return false
+			err := svc.startSingBoxPrivileged(gen)
+			if err == nil {
+				return nil
 			}
-			return true
+			if svc.startCancelled(gen) {
+				return errStartCancelled // окно ошибки после Stop ни к чему
+			}
+			// Отказ гейта копии уже показан своим диалогом с командой.
+			if !errors.Is(err, errPrivilegedCopyNotReady) {
+				ac.ShowStartupError(err)
+			}
+			return err
 		}
 	}
 
@@ -336,8 +407,7 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 	// Под мьютексом: Stop, прошедший раньше, поднял stopGen, а пришедший
 	// позже дождётся запуска и остановит ядро.
 	if svc.startCancelled(gen) {
-		debuglog.InfoLog("startSingBox: cancelled before the core was launched")
-		return false
+		return errStartCancelled
 	}
 
 	// SPEC 141 §8: повышенный лаунчер на Windows исполняет только
@@ -352,7 +422,7 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 			if !errors.Is(err, errPrivilegedCopyNotReady) {
 				ac.ShowStartupError(err)
 			}
-			return false
+			return err
 		}
 		corePath, privilegedLog = path, logFile
 	}
@@ -391,7 +461,7 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 	if err := startErr; err != nil {
 		ac.ShowStartupError(fmt.Errorf("failed to start Sing-Box process: %w", err))
 		debuglog.ErrorLog("startSingBox: Failed to start Sing-Box: %v", err)
-		return false
+		return fmt.Errorf("failed to start the sing-box process: %w", err)
 	}
 	if privilegedLog != nil {
 		svc.coreLog.Store(coreLogPrivileged)
@@ -412,7 +482,7 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 	}()
 
 	go svc.Monitor(ac.SingboxCmd)
-	return true
+	return nil
 }
 
 // errPrivilegedCopyNotReady — гейт привилегированного старта отказал по
@@ -429,8 +499,8 @@ var errPrivilegedCopyNotReady = errors.New("the root-owned core copy for the pri
 // ротирует его; каталог пользователя root не трогает.
 //
 // CmdMutex на время пароля не берётся (см. startOnce); второй запуск не
-// пускает starting. gen — stopGen начала запуска: Stop, пришедший во время
-// пароля, исполняется сразу после старта.
+// пускает startMark. gen — stopGen начала запуска: Stop или выход во время
+// пароля — и ядро не стартует; после пароля — запуск сам его останавливает.
 func (svc *ProcessService) startSingBoxPrivileged(gen uint64) error {
 	ac := svc.ac
 	corePath, err := ac.privilegedCoreCopyGate()
@@ -452,7 +522,9 @@ func (svc *ProcessService) startSingBoxPrivileged(gen uint64) error {
 
 	debuglog.WarnLog("startSingBox: Starting Sing-Box with elevated privileges (TUN) from %s...", corePath)
 	svc.markCoreRun(platform.PrivilegedCoreLogPath())
-	scriptPID, singboxPID, err := platform.StartPrivilegedCore(corePath, binDir, configName)
+	defer svc.launching.Store(false)
+	scriptPID, singboxPID, err := platform.StartPrivilegedCore(corePath, binDir, configName,
+		func() bool { return svc.commitPrivilegedLaunch(gen) })
 	if err != nil {
 		debuglog.WarnLog("startSingBox: privileged run failed: %v", err)
 		return fmt.Errorf("privileged start failed: %w", err)
@@ -489,9 +561,8 @@ func (svc *ProcessService) startSingBoxPrivileged(gen uint64) error {
 	}()
 
 	if stopRequested {
-		debuglog.InfoLog("startSingBox: stop was requested during the privileged start, stopping the core")
 		svc.Stop()
-		return nil
+		return errStartCancelled
 	}
 
 	go func() {
@@ -534,7 +605,7 @@ func (svc *ProcessService) onPrivilegedScriptExited(scriptPID int) {
 		debuglog.InfoLog("onPrivilegedScriptExited: Restart requested by user, starting sing-box...")
 		ac.CmdMutex.Unlock()
 		runGhostTunCleanup(true)
-		svc.Start(true)
+		_ = svc.Start(true) // причина отказа уже в логе и в диалоге
 		if ac.UIService != nil && ac.UIService.UpdateCoreStatusFunc != nil {
 			ac.UIService.UpdateCoreStatusFunc()
 		}
@@ -553,7 +624,7 @@ func (svc *ProcessService) onPrivilegedScriptExited(scriptPID int) {
 	debuglog.WarnLog("onPrivilegedScriptExited: Sing-Box exited, auto-restart (attempt %d/%d)", ac.ConsecutiveCrashAttempts, restartAttempts)
 	ac.CmdMutex.Unlock()
 	if ctxutil.SleepWithContext(ac.ctx, crashRestartDelay) == nil {
-		svc.Start(true)
+		_ = svc.Start(true)
 	}
 	ac.CmdMutex.Lock()
 	if ac.RunningState.IsRunning() {
@@ -621,7 +692,7 @@ func (svc *ProcessService) Monitor(cmdToMonitor *exec.Cmd) {
 		// SPEC 065: sync cleanup до Start — sing-box мёртв, нового адаптера ещё нет.
 		ac.CmdMutex.Unlock()
 		runGhostTunCleanup(true)
-		svc.Start(true)
+		_ = svc.Start(true)
 		if ac.UIService != nil && ac.UIService.UpdateCoreStatusFunc != nil {
 			ac.UIService.UpdateCoreStatusFunc() // refresh "Restarting..." → "Running" or "Stopped" if start failed
 		}
@@ -671,7 +742,7 @@ func (svc *ProcessService) Monitor(cmdToMonitor *exec.Cmd) {
 	// попытки = 3 phantom-адаптера, даже если юзер вообще не нажимал Stop.
 	// Sync mode: cleanup точно завершится ДО Start.
 	runGhostTunCleanup(true)
-	svc.Start(true)
+	_ = svc.Start(true)
 	ac.CmdMutex.Lock()
 
 	if ac.RunningState.IsRunning() {
@@ -712,6 +783,7 @@ func (svc *ProcessService) Stop() {
 	if !ac.RunningState.IsRunning() {
 		ac.StoppedByUser = false
 		ac.CmdMutex.Unlock()
+		svc.startWasCancelled()
 		return
 	}
 

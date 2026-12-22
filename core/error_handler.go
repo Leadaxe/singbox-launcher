@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 
 	"singbox-launcher/internal/debuglog"
@@ -32,7 +33,13 @@ func (ac *AppController) ShowStartupError(err error) {
 // ShowRebuildError shows why config.json could not be rebuilt before a core
 // start. The start is abandoned rather than carried out on the previous
 // config.json (rebuildConfigBeforeStart).
+//
+// Сборка ждёт ответа человека — вместо ошибки поднимается окно с вопросом.
 func (ac *AppController) ShowRebuildError(err error) {
+	if errors.Is(err, ErrRebuildAwaitingAnswer) {
+		ac.showPendingQuestion()
+		return
+	}
 	ac.showErrorUI("RebuildError", fmt.Errorf("%s", locale.Tf(rebuildText, err.Error())))
 }
 

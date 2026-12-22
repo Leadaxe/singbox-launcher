@@ -31,7 +31,8 @@ func RunWithPrivileges(toolPath string, args []string) (scriptPID, singboxPID in
 }
 
 // StartPrivilegedCore is macOS-only (TUN start as root, SPEC 137).
-func StartPrivilegedCore(corePath, binDir, configName string) (shellPID, corePID int, err error) {
+func StartPrivilegedCore(corePath, binDir, configName string, proceed func() bool) (shellPID, corePID int, err error) {
+	_ = proceed
 	_ = corePath
 	_ = binDir
 	_ = configName
