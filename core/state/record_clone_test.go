@@ -44,7 +44,7 @@ func open(v reflect.Value) reflect.Value {
 
 func fillRefs(v reflect.Value) {
 	switch v.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		v.Set(reflect.New(v.Type().Elem()))
 		fillRefs(v.Elem())
 	case reflect.Slice:
@@ -73,7 +73,7 @@ func fillRefs(v reflect.Value) {
 func walkShared(t *testing.T, path string, a, b reflect.Value) {
 	t.Helper()
 	switch a.Kind() {
-	case reflect.Ptr, reflect.Slice, reflect.Map:
+	case reflect.Pointer, reflect.Slice, reflect.Map:
 		if a.IsNil() || b.IsNil() {
 			t.Errorf("%s: не заполнено", path)
 			return
@@ -84,7 +84,7 @@ func walkShared(t *testing.T, path string, a, b reflect.Value) {
 		}
 	}
 	switch a.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		walkShared(t, path, a.Elem(), b.Elem())
 	case reflect.Slice:
 		for i := 0; i < a.Len(); i++ {

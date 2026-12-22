@@ -73,7 +73,7 @@ func fillModelRefs(v reflect.Value) {
 	switch v.Kind() {
 	case reflect.Interface:
 		v.Set(reflect.ValueOf(map[string]interface{}{"k": []interface{}{map[string]interface{}{"d": "x"}}}))
-	case reflect.Ptr:
+	case reflect.Pointer:
 		v.Set(reflect.New(v.Type().Elem()))
 		fillModelRefs(v.Elem())
 	case reflect.Slice:
@@ -105,7 +105,7 @@ func walkModelShared(t *testing.T, path string, a, b reflect.Value) {
 	case reflect.Interface:
 		walkModelShared(t, path, a.Elem(), b.Elem())
 		return
-	case reflect.Ptr, reflect.Slice, reflect.Map:
+	case reflect.Pointer, reflect.Slice, reflect.Map:
 		if a.IsNil() || b.IsNil() {
 			t.Errorf("%s: не заполнено", path)
 			return
@@ -116,7 +116,7 @@ func walkModelShared(t *testing.T, path string, a, b reflect.Value) {
 		}
 	}
 	switch a.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		walkModelShared(t, path, a.Elem(), b.Elem())
 	case reflect.Slice:
 		for i := 0; i < a.Len(); i++ {

@@ -33,7 +33,10 @@ func TestFindCertFixNodeByFinalTag(t *testing.T) {
 			continue
 		}
 		var body struct{ Server string }
-		if json.Unmarshal(n.Body, &body); body.Server != want {
+		if err := json.Unmarshal(n.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Server != want {
 			t.Errorf("%q → сервер %q, нужен %q", tag, body.Server, want)
 		}
 	}

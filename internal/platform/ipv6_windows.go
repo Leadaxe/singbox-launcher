@@ -35,7 +35,7 @@ func IPv6DisabledInWindows() (bool, error) {
 		}
 		return false, err
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	v, _, err := k.GetIntegerValue(disabledComponentsName)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotExist) {
@@ -55,7 +55,7 @@ func EnableIPv6InWindows() error {
 		if err != nil {
 			return err
 		}
-		defer k.Close()
+		defer func() { _ = k.Close() }()
 		if err := k.DeleteValue(disabledComponentsName); err != nil && !errors.Is(err, registry.ErrNotExist) {
 			return err
 		}
@@ -71,7 +71,7 @@ func EnableIPv6InWindows() error {
 	if err != nil {
 		return err
 	}
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	code, exited, err := p.Wait(enableIPv6WaitTimeout)
 	if err != nil {
 		return err
