@@ -188,6 +188,14 @@ func copyFileRef(ctx context.Context, ref, destPath string, conditional bool) (b
 	return true, nil
 }
 
+const (
+	// srsTempSuffix — хвост имени недокачанного набора в каталоге наборов.
+	srsTempSuffix = ".tmp"
+	// srsTempMaxAge — сколько уборка каталога не трогает такой файл: моложе —
+	// загрузка, возможно, идёт, старше — остаток прерванной.
+	srsTempMaxAge = 10 * time.Minute
+)
+
 // installRuleSetFile пишет тело набора во временный файл, проверяет содержимое
 // и атомарно ставит на место destPath. Общий хвост HTTP-загрузки и копии
 // file://-набора.
@@ -203,11 +211,13 @@ func installRuleSetFile(ctx context.Context, body io.Reader, destPath string, ke
 		return 0, false, fmt.Errorf("DownloadSRS: failed to create directory: %w", err)
 	}
 
-	tmpPath := destPath + ".tmp"
-	destFile, err := os.Create(tmpPath)
+	// Своё имя у каждой загрузки: часовой обход и обход по событию VPN могут
+	// качать один набор одновременно.
+	destFile, err := os.CreateTemp(dir, filepath.Base(destPath)+".*"+srsTempSuffix)
 	if err != nil {
 		return 0, false, fmt.Errorf("DownloadSRS: failed to create file: %w", err)
 	}
+	tmpPath := destFile.Name()
 
 	// defer гарантирует закрытие файла и удаление tmp при любом выходе (включая панику)
 	closed := false
@@ -247,6 +257,10 @@ func installRuleSetFile(ctx context.Context, body io.Reader, destPath string, ke
 		return written, false, nil
 	}
 
+	// CreateTemp даёт 0600, у наборов права прежние.
+	if err := os.Chmod(tmpPath, platform.DefaultFileMode); err != nil {
+		return 0, false, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
+	}
 	if err := os.Rename(tmpPath, destPath); err != nil {
 		return 0, false, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
 	}
@@ -544,11 +558,16 @@ func DeleteOrphanRuleSetsFor(dataDir paths.DataDir, target, machineID string, kn
 		}
 		name := e.Name()
 		// Каноничное имя — srstag.FileName(tag): <tag>.srs либо сам тег с
-		// хвостом .json (SPEC 187). Прочие файлы (мусор / .tmp от прерванной
-		// DownloadSRS) тоже чистим — папка целиком launcher-managed.
+		// хвостом .json (SPEC 187). Прочие файлы тоже чистим — папка целиком
+		// launcher-managed; .tmp — только старый: свежий ещё качается.
 		tag := srstag.TagFromFileName(name)
 		if _, ok := knownSet[tag]; ok {
 			continue
+		}
+		if strings.HasSuffix(name, srsTempSuffix) {
+			if info, err := e.Info(); err != nil || time.Since(info.ModTime()) < srsTempMaxAge {
+				continue
+			}
 		}
 		if err := os.Remove(filepath.Join(dir, name)); err == nil {
 			deleted = append(deleted, name)
