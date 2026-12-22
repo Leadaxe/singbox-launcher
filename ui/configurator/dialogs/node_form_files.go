@@ -130,16 +130,20 @@ func withFileButton(ctl fyne.CanvasObject, e *widget.Entry) fyne.CanvasObject {
 type profileLoader struct {
 	box    *fyne.Container
 	status *widget.Label
+	load   func(body map[string]interface{}, tag string)
+	// relayout — разложить форму заново: предупреждение показано или сменило
+	// высоту.
+	relayout func()
 }
 
 // newProfileLoader собирает строку загрузки. load получает узел профиля.
 func newProfileLoader(load func(body map[string]interface{}, tag string)) *profileLoader {
-	l := &profileLoader{status: warnLabel()}
+	l := &profileLoader{status: warnLabel(), load: load}
 	var btn *widget.Button
 	btn = widget.NewButtonWithIcon(locale.T("Load .ovpn file…"), theme.FolderOpenIcon(), func() {
 		win := windowOf(btn)
 		pickTextFile(win, locale.T("Select an OpenVPN profile"), profileFileExtensions, func(text, path string) {
-			l.apply(win, text, path, load)
+			l.apply(win, text, path)
 		})
 	})
 	note := hintLabel(locale.T("Fills the fields below from a profile"))
@@ -147,7 +151,7 @@ func newProfileLoader(load func(body map[string]interface{}, tag string)) *profi
 	return l
 }
 
-func (l *profileLoader) apply(win fyne.Window, text, path string, load func(map[string]interface{}, string)) {
+func (l *profileLoader) apply(win fyne.Window, text, path string) {
 	node, err := subscription.ParseProfile(text, wizardbusiness.TagFromFileName(path), nil)
 	if err != nil {
 		l.setStatus("")
@@ -160,7 +164,7 @@ func (l *profileLoader) apply(win fyne.Window, text, path string, load func(map[
 			body[k] = v
 		}
 	}
-	load(jsonShape(body), node.Tag)
+	l.load(jsonShape(body), node.Tag)
 
 	// Узел из формы хранится телом, и предупреждения разбора к нему не
 	// перейдут: сказать о них можно только здесь.
@@ -184,7 +188,14 @@ func (l *profileLoader) apply(win fyne.Window, text, path string, load func(map[
 	l.setStatus(strings.Join(lines, "\n"))
 }
 
-func (l *profileLoader) setStatus(text string) { setWarn(l.status, text) }
+// setStatus показывает предупреждение и сразу раскладывает форму: спрятанной
+// метке места не отведено, и без раскладки текст рисуется поверх кнопки.
+func (l *profileLoader) setStatus(text string) {
+	setWarn(l.status, text)
+	if l.relayout != nil {
+		l.relayout()
+	}
+}
 
 // showProfileError — почему профиль не загружен: словами кода отказа.
 func showProfileError(win fyne.Window, err error) {

@@ -296,6 +296,13 @@ func (f *addServerForm) profileRow(form *NodeForm) fyne.CanvasObject {
 			f.tag.SetText(tag)
 			f.refreshJSON()
 		})
+		// Изнутри наружу: сначала тексту дают ширину, от неё зависит число
+		// строк, потом по новой высоте — форму и длину прокрутки.
+		f.profile.relayout = func() {
+			f.profile.box.Refresh()
+			f.formBox.Refresh()
+			f.formsScroll.Refresh()
+		}
 	}
 	return f.profile.box
 }
