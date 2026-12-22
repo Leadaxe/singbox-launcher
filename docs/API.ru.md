@@ -95,7 +95,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 
 ## Запись состояния
 
-Все patch-endpoint'ы возвращают `{"ok":true,"diff_summary":["..."]}` на успех. Sync-write через `state.Save` → atomic `.tmp + Rename`; весь цикл load-modify-save **сериализован мьютексом** (`stateMu` для `/state/*`, `settingsMu` для `/settings/*`), поэтому два одновременных PATCH не теряют правку одной из сторон. У удалённых машин мьютекс **на машину** — правка двух разных машин не встаёт в очередь.
+Все patch-endpoint'ы возвращают `{"ok":true,"diff_summary":["..."]}` на успех. Запись синхронная и атомарная (`.tmp + Rename`); весь цикл load-modify-save идёт под **блокировкой файла** (`state.Update` для `/state/*`, `locale.UpdateSettings` для `/settings/*`), общей со всеми, кто пишет файл в приложении: Save Конфигуратора, обновление подписок, трей. Две одновременные правки не теряют друг друга. У каждой удалённой машины свой файл — правка двух разных машин не встаёт в очередь.
 
 | Метод | Путь | Тело | Что делает |
 |---|---|---|---|
@@ -266,7 +266,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — synchronous re-fetch всех подписок |
+| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — synchronous re-fetch всех подписок. `500` с причиной, если не обновилась ни одна |
 | POST | `/action/start` | Запускает sing-box. Классический режим: ждёт исхода до 60 с. `{"ok":true}` — ядро работает; `500 {"error":"…"}` — не работает, с причиной (`sing-box is already running`, не собрался конфиг, отменён ввод пароля) либо запуск не закончился за 60 с и продолжается. Режим службы: отвечает сразу, запуск идёт в фоне |
 | POST | `/action/stop` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Классический режим: ждёт исхода до 10 с. `{"ok":true}` — ядро не работает; `500 {"error":"…"}` — ещё работает либо открыто окно пароля. Режим службы: отвечает сразу |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |
@@ -591,7 +591,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 - **Content-Type:** `application/json` для всех PATCH/POST с body.
 - **Errors:** `401` — нет/неверный bearer; `404` — ресурс не найден; `405` — метод не разрешён; `409` — конфликт состояния (traffic session, схема state новее, неоднозначный селектор `DELETE`); `422` — semantic validation fail; `500` — внутренняя ошибка.
 - **Журнал мутаций:** каждый `POST`/`PATCH`/`PUT`/`DELETE` пишет одну строку в `singbox-launcher.log` — метод, путь с query, статус, первые 400 символов ответа. Тела запросов и `GET` не журналируются.
-- **Concurrency:** state-write через atomic `.tmp + Rename`, а цикл load-modify-save сериализован мьютексом (`stateMu` / `settingsMu`; для remote-состояния — на машину). Одновременные PATCH одного ресурса встают в очередь, а не перетирают друг друга.
+- **Concurrency:** state-write через atomic `.tmp + Rename`, а цикл load-modify-save идёт под блокировкой файла, общей для всех, кто пишет его в приложении (remote-состояние — файл на машину). Одновременные PATCH одного ресурса встают в очередь, а не перетирают друг друга.
 - **Открытое окно Конфигуратора:** если окно Конфигуратора открыто, каждая запись состояния через API (локального или той машины, которую окно правит) показывает в нём запрос — перечитать сохранённые настройки или оставить свою копию; раньше открытое окно молча перезаписывало правки API при следующем Save.
 - **Versioning:** header `api` в `/version` сейчас фиксирован `debugapi/v1`. Breaking changes планируются как `v2`-namespace (`/v2/...`), пока без авто-discovery.
 

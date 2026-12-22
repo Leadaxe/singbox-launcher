@@ -95,7 +95,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 
 ## State write
 
-Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. The write is synchronous through `state.Save` → atomic `.tmp + Rename`; the whole load-modify-save cycle is **serialized by a mutex** (`stateMu` for `/state/*`, `settingsMu` for `/settings/*`), so two concurrent PATCHes cannot lose one side's edit. Remote machines get a **per-machine** mutex — patching two different machines does not queue.
+Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. The write is synchronous and atomic (`.tmp + Rename`); the whole load-modify-save cycle runs under a **lock of that file** (`state.Update` for `/state/*`, `locale.UpdateSettings` for `/settings/*`), shared with every other writer in the app: the Configurator's Save, subscription updates, the tray. Two concurrent edits cannot lose one side. Each remote machine has its own file, so patching two different machines does not queue.
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
@@ -266,7 +266,7 @@ All are `POST`-only (`GET` → 405) and synchronous (they block until done). Suc
 
 | Method | Path | What it does |
 |---|---|---|
-| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — a synchronous re-fetch of every subscription |
+| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — a synchronous re-fetch of every subscription. `500` with the reason when none of them could be refreshed |
 | POST | `/action/start` | Starts sing-box. Classic engine: waits for the outcome, up to 60 s. `{"ok":true}` — the core is running; `500 {"error":"…"}` — it is not, with the reason (`sing-box is already running`, the config was not built, the password prompt was cancelled), or the start has not finished in 60 s and goes on. Service engine: replies at once, the start goes on in the background |
 | POST | `/action/stop` | Stops sing-box; a start that is still being prepared is cancelled. Classic engine: waits for the outcome, up to 10 s. `{"ok":true}` — the core is not running; `500 {"error":"…"}` — it still is, or a password prompt is open. Service engine: replies at once |
 | POST | `/action/ping-all` | Latency-tests every proxy. **Caveat:** a silent no-op when UIService is not initialized (a headless edge case) |
@@ -597,7 +597,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 - **Content-Type:** `application/json` for every PATCH/POST that carries a body.
 - **Errors:** `401` — missing/invalid bearer; `404` — resource not found; `405` — method not allowed; `409` — state conflict (traffic session, newer state schema, ambiguous `DELETE` selector); `422` — semantic validation failure; `500` — internal error.
 - **Mutation log:** every `POST`/`PATCH`/`PUT`/`DELETE` writes one line to `singbox-launcher.log` — method, path with query, status, first 400 chars of the response. Request bodies and `GET`s are not logged.
-- **Concurrency:** state writes go through an atomic `.tmp + Rename`, and the load-modify-save cycle is serialized by a mutex (`stateMu` / `settingsMu`; per-machine for remote state). Concurrent PATCHes to the same resource queue rather than overwrite each other.
+- **Concurrency:** state writes go through an atomic `.tmp + Rename`, and the load-modify-save cycle runs under a lock of the file that every writer in the app shares (remote state: one file per machine). Concurrent PATCHes to the same resource queue rather than overwrite each other.
 - **Open Configurator window:** when the Configurator window is open, every state write through the API (local or for the machine that window edits) makes it show a prompt to reload the saved settings or keep its own copy; before, an open window silently overwrote API edits on its next Save.
 - **Versioning:** the `api` field in `/version` is currently fixed at `debugapi/v1`. Breaking changes are planned as a `v2` namespace (`/v2/...`), with no auto-discovery for now.
 

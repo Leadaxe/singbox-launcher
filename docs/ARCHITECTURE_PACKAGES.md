@@ -118,6 +118,7 @@ the read-only legacy `ParserConfig` projection, ULID/identity, subscription node
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (idempotent add/remove preset DNS entries on Rule toggle). |
 | `save.go` | Memory→disk: `marshalDisk` (v10 layout, canonical fields only; `ParserConfig` is not read), `keepPreV9File` (`.vN.bak` before the first v10 overwrite), atomic fsync+rename, [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) backup; `MarshalV8` for debug surfaces. |
 | `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: the schema major read without loading or migrating. |
+| `update.go` | The one writer of state files: `Update`/`UpdateOrCreate` (read → mutate → atomic write under a lock per path), `WriteFile` for byte copies; the lock order and what a mutator must not call. `Save` takes the same lock. |
 | `load_router.go` | `Load`/`Parse`: schema detection (top-level vs `meta.version`), routes to `parseV8` (v8+), the v7 document migration, or the v6/v5/v2-v4 parsers. |
 | `disk_v8.go` | `diskStateV8` (the write shape: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |
 | `disk_v8_flat_identity.go` | Tolerant read of early v8 files with flat subscription identity keys. |
@@ -371,6 +372,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `daemon_tailscale_gc.go` | `syncTailscaleState` — tailnet node directories under the local daemon: queued removals and keep-alive of this machine's node directories (disabled nodes included); `startTailscaleTouchLoop` repeats it on every daemon connect and once a day and refreshes the daemon passport. |
 | `service_recipes.go` | Daemon service maintenance recipes: status / restart / log / last-good / core replacement / pairing commands per init system, the ssh wrapper and the daemon-link error classifier. Pure functions, used for the local service and for remote machines. |
 | `tailscale_status.go` | Tailnet state of the running core from the daemon's `SubscribeTailscaleStatus` stream (one stream per process, all tailscale endpoints); tailnet commands (exit node, logout) go to the core whose devices are on screen. |
+| `saved_states.go` | Named states of this computer: save the current one under a name, make a named one current; `publishStateWritten` tells an open Configurator about a write made outside it. |
 | `tailscale_exit_save.go` | Save choice on the Network tab: writes the current exit node into `exit_node` of the node body in the profile of the shown scope (Local or a remote machine) and rebuilds; only own nodes (free servers, folder members). |
 | `taildrop.go` | Taildrop files of a tailnet node on the target core (local daemon or the selected machine): subscribe, send, download, delete, cancel. Classic cores have no gRPC and no Taildrop. |
 | `taildrop_autosave.go` | Saves received Taildrop files to `~/Downloads` on Save and automatically unless the node turns it off; the same background loop handles service files of the own core and notifies about received files. |

@@ -120,6 +120,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (идемпотентное добавление и удаление DNS-записей пресета при переключении правила). |
 | `save.go` | Память→диск: `marshalDisk` (раскладка v10, только канонические поля; `ParserConfig` не читается), `keepPreV9File` (`.vN.bak` перед первой перезаписью в v10), атомарные fsync+rename, бэкап [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md); `MarshalV8` для отладочных поверхностей. |
 | `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: мажор схемы без загрузки и миграции. |
+| `update.go` | Единственный вход записи файлов состояния: `Update`/`UpdateOrCreate` (чтение → правка → атомарная запись под блокировкой пути), `WriteFile` для копии байтами; порядок захвата блокировок и что нельзя звать из мутатора. `Save` берёт ту же блокировку. |
 | `load_router.go` | `Load`/`Parse`: определение схемы (top-level против `meta.version`), маршрутизация в `parseV8` (v8+), миграцию документа v7 или парсеры v6/v5/v2-v4. |
 | `disk_v8.go` | `diskStateV8` (форма записи: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |
 | `disk_v8_flat_identity.go` | Терпимое чтение ранних файлов v8 с плоскими ключами идентичности подписки. |
@@ -373,6 +374,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `daemon_tailscale_gc.go` | `syncTailscaleState` — каталоги узлов tailnet под локальным демоном: удаления из очереди и продление каталогов узлов этой машины, включая выключенные; `startTailscaleTouchLoop` повторяет это при каждом подключении к демону и раз в сутки и освежает паспорт демона. |
 | `service_recipes.go` | Рецепты обслуживания службы демона: команды status / restart / лог / last-good / замена ядра / сопряжение под init-систему, ssh-обёртка и классификатор ошибки связи с демоном. Чистые функции; нужны и локальной службе, и удалённым машинам. |
 | `tailscale_status.go` | Состояние tailnet у работающего ядра из стрима демона `SubscribeTailscaleStatus` (один стрим на процесс, все tailscale-endpoint'ы); команды tailnet (exit node, logout) уходят в то ядро, чьи устройства на экране. |
+| `saved_states.go` | Именованные состояния этого компьютера: сохранить текущее под именем, сделать именованное текущим; `publishStateWritten` извещает открытый Конфигуратор о записи мимо него. |
 | `tailscale_exit_save.go` | Save choice на вкладке Network: пишет действующий exit node в `exit_node` тела узла в профиле показанной области (Local или удалённая машина) и пересобирает конфиг; только свои узлы (свободные серверы, члены папок). |
 | `taildrop.go` | Файлы Taildrop узла tailnet у ядра цели (локальный демон или выбранная машина): подписка, отправка, скачивание, удаление, отмена. У classic-ядра нет gRPC и нет Taildrop. |
 | `taildrop_autosave.go` | Сохраняет принятые файлы Taildrop в `~/Downloads` по Save и автоматически, если узел это не выключил; тот же фоновый поток разбирает служебные файлы своего ядра и уведомляет о принятых. |
