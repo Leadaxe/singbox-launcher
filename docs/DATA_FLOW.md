@@ -153,7 +153,7 @@ next Save rewrites them in the v10 layout.
 `state` + `template` → `bin/config.json` (sing-box-compatible).
 
 > **Single-writer invariant (ADR-070-4).** `config.json` has **exactly one writer**:
-> `AppController.RebuildConfigIfDirty`. The assembled JSON goes to `config.json.candidate`,
+> `AppController.RebuildConfigIfDirty`. The assembled JSON goes to its own `config.json.candidate-*`,
 > the core checks it, and only an accepted candidate is renamed to `config.json`
 > (`coreRejectLoop`, `core/rebuild_corereject.go`).
 > `Start()` rebuilds before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) dirty
@@ -247,10 +247,11 @@ BuildConfig (core/build/build.go) — three steps, pure over BuildContext
      │
      └─ 3. concatenate sections into the final JSON
      ▼
-coreRejectLoop: config.json.candidate → sing-box check
+coreRejectLoop: config.json.candidate-* → sing-box check
      │   the core named a node → disable it in state.json, rebuild, check again
      │   accepted → rename the candidate to <DataDir>/bin/config.json
-     │   rejected → the previous config.json stays, ConfigBuilt{OK: false}
+     │   rejected → the previous config.json stays, ConfigBuilt{OK: false},
+     │              the caller gets ConfigRejectedError
 ```
 
 Core-version gates, the TUN stack, the fast reject, auto-group modes, preset

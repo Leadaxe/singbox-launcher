@@ -153,7 +153,7 @@ Save перезаписывает их в v10 layout.
 `state` + `template` → `bin/config.json` (sing-box-compatible).
 
 > **Инвариант одного писателя (ADR-070-4).** `config.json` пишет одна функция:
-> `AppController.RebuildConfigIfDirty`. Собранный JSON попадает в `config.json.candidate`,
+> `AppController.RebuildConfigIfDirty`. Собранный JSON попадает в свой файл `config.json.candidate-*`,
 > его проверяет ядро, и только принятый кандидат переименовывается в `config.json`
 > (`coreRejectLoop`, `core/rebuild_corereject.go`).
 > `Start()` пересобирает конфиг перед запуском sing-box (dirty-маркеры,
@@ -247,10 +247,11 @@ BuildConfig (core/build/build.go) — три шага, чистая функци
      │
      └─ 3. конкатенация секций в финальный JSON
      ▼
-coreRejectLoop: config.json.candidate → sing-box check
+coreRejectLoop: config.json.candidate-* → sing-box check
      │   ядро назвало узел → выключить его в state.json, пересобрать, проверить снова
      │   принят → кандидат переименован в <DataDir>/bin/config.json
-     │   отвергнут → остаётся прежний config.json, ConfigBuilt{OK: false}
+     │   отвергнут → остаётся прежний config.json, ConfigBuilt{OK: false},
+     │              вызывающий получает ConfigRejectedError
 ```
 
 Гейты под версию ядра, стек TUN, быстрый отказ, режимы автогрупп, циклы пресетов
