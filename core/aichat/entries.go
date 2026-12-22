@@ -1,0 +1,335 @@
+package aichat
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// EntryKind — what a record of the conversation is.
+type EntryKind string
+
+const (
+	EntryUser   EntryKind = "user"   // a message of the person
+	EntryAnswer EntryKind = "answer" // a message of the assistant
+	EntryData   EntryKind = "data"   // a request for data
+	EntryRun    EntryKind = "run"    // a batch of calls
+	EntryLater  EntryKind = "later"  // a question the assistant asked later
+	EntryRating EntryKind = "rating" // "How was the conversation?"
+	EntryNotice EntryKind = "notice" // a limit, no connection, a revoked code
+)
+
+// CardState — the state of a data or a run entry.
+type CardState string
+
+const (
+	CardWaiting   CardState = "waiting" // the person decides
+	CardRunning   CardState = "running"
+	CardDone      CardState = "done"
+	CardCancelled CardState = "cancelled"
+)
+
+// NoticeKind — which notice to show; the text is made by the window except for
+// NoticeMessage.
+type NoticeKind string
+
+const (
+	NoticeOffline   NoticeKind = "offline"
+	NoticeUpstream  NoticeKind = "upstream"
+	NoticeHourLimit NoticeKind = "hour_limit"
+	NoticeDayLimit  NoticeKind = "day_limit"
+	NoticeCodeLimit NoticeKind = "code_limit"
+	NoticeRevoked   NoticeKind = "revoked"
+	NoticeMessage   NoticeKind = "message" // Entry.Text came from the server
+)
+
+// CallView — a line of a run entry.
+type CallView struct {
+	Label  string    `json:"label"` // written by the model, may be empty
+	Method string    `json:"method"`
+	API    string    `json:"api"`
+	Class  CallClass `json:"class"`
+	// Body — the request body as indented JSON; empty — there is none.
+	Body string `json:"body,omitempty"`
+	// Uses — the keys the call gets, for the "uses key" lines.
+	Uses []KeyUse `json:"uses,omitempty"`
+
+	Done    bool `json:"done"` // there is a result
+	Skipped bool `json:"skipped,omitempty"`
+	OK      bool `json:"ok"`
+	Status  int  `json:"status,omitempty"`
+	// Errors — texts of the failure of the call and of the rebuild next to it.
+	Errors []string `json:"errors,omitempty"`
+}
+
+// Entry — a record of the conversation for the window, a copy. Texts may hold
+// labels of keys: they are shown through Present.
+type Entry struct {
+	ID   int64     `json:"id"`
+	Kind EntryKind `json:"kind"`
+	Text string    `json:"text,omitempty"` // for data — why the assistant asks
+
+	Seq      int  `json:"seq,omitempty"` // answer: the number of the step
+	Reported bool `json:"reported,omitempty"`
+
+	State CardState  `json:"state,omitempty"` // data, run
+	What  []DataKind `json:"what,omitempty"`  // data
+
+	Calls []CallView `json:"calls,omitempty"` // run
+	// Lost — what a deletion loses, in the words of the model; may be empty.
+	Lost string `json:"lost,omitempty"`
+	// Changes — a batch with a change, shown as a card always; a batch of reads
+	// is a card only while it waits, then service lines.
+	Changes     bool `json:"changes,omitempty"`
+	Dangerous   bool `json:"dangerous,omitempty"`    // a red card
+	Deletes     bool `json:"deletes,omitempty"`      // some call is a deletion
+	DeletesOnly bool `json:"deletes_only,omitempty"` // every call is
+
+	At   *time.Time `json:"at,omitempty"`   // later
+	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
+
+	Notice  NoticeKind `json:"notice,omitempty"`
+	RetryAt *time.Time `json:"retry_at,omitempty"`
+	Limit   int        `json:"limit,omitempty"` // messages an hour
+
+	labels *secretLabels
+}
+
+// Present — a text of the entry for the screen: each label is replaced by the
+// name of its key.
+func (e Entry) Present(text string, name func(KeyRef) string) string {
+	if e.labels == nil {
+		return text
+	}
+	return e.labels.present(text, name)
+}
+
+// entry — a record inside the controller.
+type entry struct {
+	id       int64
+	kind     EntryKind
+	text     string
+	seq      int
+	reported bool
+	labels   *secretLabels
+
+	state CardState
+	what  []DataKind
+	// withApps — the list of apps was asked for too; a computer has none.
+	withApps bool
+
+	runID   string
+	calls   []Call
+	uses    [][]KeyUse
+	lost    string
+	results []*CallResult
+
+	at   time.Time
+	good *bool
+
+	notice  NoticeKind
+	retryAt time.Time
+	limit   int
+}
+
+func (e *entry) changes() bool   { return needsCard(e.calls) }
+func (e *entry) dangerous() bool { return isDangerous(e.calls) }
+
+func (e *entry) deletions() int {
+	n := 0
+	for _, c := range e.calls {
+		if c.Method == http.MethodDelete {
+			n++
+		}
+	}
+	return n
+}
+
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+func (e *entry) view() Entry {
+	v := Entry{
+		ID: e.id, Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported,
+		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
+		At: timePtr(e.at), Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
+		labels: e.labels,
+	}
+	if e.good != nil {
+		good := *e.good
+		v.Good = &good
+	}
+	if e.kind != EntryRun {
+		return v
+	}
+	v.Changes, v.Dangerous = e.changes(), e.dangerous()
+	v.Deletes = e.deletions() > 0
+	v.DeletesOnly = e.deletions() == len(e.calls)
+	for i, c := range e.calls {
+		cv := CallView{Label: c.Label, Method: c.Method, API: c.API, Class: c.class, Uses: e.uses[i]}
+		if c.Body != nil {
+			if b, err := json.MarshalIndent(json.RawMessage(marshalText(c.Body)), "", "  "); err == nil {
+				cv.Body = string(b)
+			}
+		}
+		if r := e.results[i]; r != nil {
+			cv.Done, cv.Skipped, cv.OK, cv.Status = true, r.Skipped, r.OK(), r.Status
+			if !r.Skipped {
+				cv.addError(r.Status, r.Body)
+			}
+			if r.Rebuild != nil {
+				cv.addError(r.Rebuild.Status, r.Rebuild.Body)
+			}
+		}
+		v.Calls = append(v.Calls, cv)
+	}
+	return v
+}
+
+func (c *CallView) addError(status int, body any) {
+	if status > 0 && status < 400 {
+		return
+	}
+	text := ""
+	if m, ok := body.(map[string]any); ok {
+		switch e := m["error"].(type) {
+		case string:
+			text = e
+		case map[string]any:
+			text, _ = e["message"].(string)
+		}
+	}
+	if text == "" {
+		text = fmt.Sprintf("HTTP %d", status)
+	}
+	c.Errors = append(c.Errors, text)
+}
+
+// ─── on the disk ───
+
+type conversationFile struct {
+	V            int         `json:"v"`
+	Saved        int64       `json:"saved"` // ms
+	Conversation string      `json:"conversation"`
+	Seq          int         `json:"seq"`
+	Labels       labelsFile  `json:"labels"`
+	Consent      []DataKind  `json:"consent"`
+	Entries      []entryFile `json:"entries"`
+	Asks         []ask       `json:"asks"`
+	Next         []event     `json:"next"`
+	Step         *stepFile   `json:"step,omitempty"`
+	LaterAt      int64       `json:"later_at,omitempty"`
+	LaterText    string      `json:"later_text,omitempty"`
+	RateAt       int64       `json:"rate_at,omitempty"`
+	Rated        bool        `json:"rated"`
+}
+
+type stepFile struct {
+	Events []event `json:"events"`
+	Body   string  `json:"body"`
+	Help   bool    `json:"help"`
+}
+
+type entryFile struct {
+	Kind     EntryKind    `json:"t"`
+	Text     string       `json:"text,omitempty"`
+	Seq      int          `json:"seq,omitempty"`
+	Reported bool         `json:"reported,omitempty"`
+	State    CardState    `json:"state,omitempty"`
+	What     []DataKind   `json:"what,omitempty"`
+	WithApps bool         `json:"with_apps,omitempty"`
+	RunID    string       `json:"id,omitempty"`
+	Calls    []Call       `json:"calls,omitempty"`
+	Lost     string       `json:"lost,omitempty"`
+	Results  []resultFile `json:"results,omitempty"`
+	At       int64        `json:"at,omitempty"`
+	Good     *bool        `json:"good,omitempty"`
+}
+
+// resultFile — the screen needs only the text of the error from an answer.
+type resultFile struct {
+	Done    bool `json:"done"`
+	Skipped bool `json:"skipped,omitempty"`
+	Status  int  `json:"status,omitempty"`
+	Error   any  `json:"error,omitempty"`
+}
+
+func msOf(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+func timeOf(ms int64) time.Time {
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
+}
+
+// file — false: this record is not kept.
+func (e *entry) file(current *secretLabels) (entryFile, bool) {
+	f := entryFile{
+		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
+		What: e.what, WithApps: e.withApps, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
+	}
+	switch e.kind {
+	case EntryNotice:
+		return f, false
+	case EntryRun:
+		if e.labels != current {
+			return f, false
+		}
+	case EntryAnswer, EntryData:
+		// A record from before the break has a label table of its own, not kept.
+		if e.labels != nil && e.labels != current {
+			f.Text = e.labels.present(e.text, func(KeyRef) string { return "[key]" })
+		}
+	}
+	for _, r := range e.results {
+		rf := resultFile{}
+		if r != nil {
+			rf = resultFile{Done: true, Skipped: r.Skipped, Status: r.Status}
+			if !r.Skipped && !r.OK() {
+				rf.Error = r.Body
+			}
+		}
+		f.Results = append(f.Results, rf)
+	}
+	return f, true
+}
+
+// ask — an item `request` or `run` of an answer not done yet.
+type ask map[string]any
+
+// answerText joins the texts of an answer. Links to the screens of a phone app
+// are left as their captions; an address of a site is shown, so that a foreign
+// one cannot hide behind a caption.
+func answerText(items []map[string]any) string {
+	var texts []string
+	for _, i := range items {
+		if i["type"] == "text" {
+			if t := strings.TrimSpace(plainLinks(textOf(i, "text"))); t != "" {
+				texts = append(texts, t)
+			}
+		}
+	}
+	out := strings.Join(texts, "\n\n")
+	// The launcher has no links to screens: the caption of a button is a text.
+	for _, i := range items {
+		if i["type"] != "open" {
+			continue
+		}
+		if label := textOf(i, "label"); label != "" && !strings.Contains(out, label) {
+			out = strings.TrimSpace(out + "\n\n" + label)
+		}
+	}
+	return out
+}

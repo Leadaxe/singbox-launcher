@@ -1,0 +1,306 @@
+package aichat
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"runtime/debug"
+	"time"
+
+	"singbox-launcher/internal/debuglog"
+)
+
+const (
+	// maxRequestBytes — a body of one call; the largest is an imported backup.
+	maxRequestBytes = 1 << 20
+	// maxResultBytes — an answer of one call for the model.
+	maxResultBytes = 1 << 20
+	// maxRawBytes — a larger answer is not even searched for keys: it will not
+	// fit anyway.
+	maxRawBytes = 16 << 20
+	// callTimeout — the longest calls (updating subscriptions, starting the
+	// core) keep their own terms; this one is for a stuck handler.
+	callTimeout = 5 * time.Minute
+
+	rebuildPath = "/action/rebuild-config"
+	startPath   = "/action/start"
+	importPath  = "/backup/import"
+)
+
+// CallResult — the outcome of a call; Body already has labels instead of keys.
+type CallResult struct {
+	Status  int
+	Skipped bool
+	Body    any
+	// Rebuild — the rebuild of the config the launcher did next to this call.
+	Rebuild *RebuildResult
+}
+
+// RebuildResult — how the rebuild of the config ended.
+type RebuildResult struct {
+	Status int
+	Body   any
+}
+
+// OK — the call ran and succeeded.
+func (r CallResult) OK() bool { return !r.Skipped && r.Status > 0 && r.Status < 400 }
+
+func (r CallResult) toEvent() map[string]any {
+	out := map[string]any{"status": r.Status}
+	if r.Skipped {
+		out["skipped"] = true
+	} else {
+		out["body"] = r.Body
+	}
+	if r.Rebuild != nil {
+		out["rebuild"] = map[string]any{"status": r.Rebuild.Status, "body": r.Rebuild.Body}
+	}
+	return out
+}
+
+func errorResult(status int, text string) CallResult {
+	return CallResult{Status: status, Body: map[string]any{"error": text}}
+}
+
+var skippedResult = CallResult{Skipped: true}
+
+// batchRunner runs batches of calls. One per conversation.
+type batchRunner struct {
+	api     LocalAPI
+	labels  *secretLabels
+	collect func()
+	*classifier
+}
+
+// needsCard — is there a change in the batch: then the whole of it is judged as
+// a change.
+func needsCard(calls []Call) bool {
+	for _, c := range calls {
+		if c.class != ClassRead {
+			return true
+		}
+	}
+	return false
+}
+
+func isDangerous(calls []Call) bool {
+	for _, c := range calls {
+		if c.class == ClassDangerous {
+			return true
+		}
+	}
+	return false
+}
+
+// refuse — a refusal before running and before the card; nil — the batch may
+// go on. A batch of reads is refused call by call, inside run.
+func (r *batchRunner) refuse(calls []Call, consent kindSet) []CallResult {
+	if !needsCard(calls) {
+		return nil
+	}
+	for i, c := range calls {
+		refusal, refused := r.refusal(c, consent, true)
+		if !refused {
+			continue
+		}
+		out := make([]CallResult, len(calls))
+		for k := range out {
+			out[k] = skippedResult
+		}
+		out[i] = refusal
+		return out
+	}
+	return nil
+}
+
+func (r *batchRunner) refusal(c Call, consent kindSet, approved bool) (CallResult, bool) {
+	if p := c.problem(); p != "" {
+		return errorResult(http.StatusBadRequest, p), true
+	}
+	path := c.path()
+	if isChatPath(path) {
+		return errorResult(http.StatusNotFound, "unknown endpoint"), true
+	}
+	if c.wrongMethod {
+		return errorResult(http.StatusMethodNotAllowed, "this path does not take "+c.Method), true
+	}
+	for _, k := range kindsOf(path) {
+		if !consent[k] {
+			return CallResult{Status: http.StatusForbidden, Body: map[string]any{"error": "consent_required", "what": string(k)}}, true
+		}
+	}
+	if !approved || c.class == ClassRead {
+		// A read runs without the person seeing it, to an address the model
+		// chose: no key for it, inside a batch of changes either.
+		if r.labels.hasLabel(c.API, c.Body) {
+			return errorResult(http.StatusBadRequest, "secret label in a read"), true
+		}
+		return CallResult{}, false
+	}
+	if _, err := r.labels.usesOf(c.API, c.Body); err != nil {
+		return errorResult(http.StatusBadRequest, err.Error()), true
+	}
+	return CallResult{}, false
+}
+
+// leavesConfig — changes that do not touch what the config is built from: no
+// rebuild after them.
+func leavesConfig(c Call) bool {
+	s := segments(c.path())
+	if len(s) == 0 {
+		return true
+	}
+	switch s[0] {
+	case "remote", "traffic", "debug", "impair", "proxies", "outbounds", "logs", "chains", "assistant":
+		return true
+	case "action":
+		return c.path() != "/action/update-subs"
+	}
+	return false
+}
+
+// run executes a batch in order. approved — the changes are allowed: by the
+// card or by the permissions; such a batch stops at the first error. onResult —
+// for the statuses on the card.
+func (r *batchRunner) run(calls []Call, consent kindSet, approved bool, onResult func(i int, res CallResult)) []CallResult {
+	if needsCard(calls) && !approved {
+		out := make([]CallResult, len(calls))
+		for i := range out {
+			out[i] = errorResult(http.StatusForbidden, "a batch with changes needs the approval")
+		}
+		return out
+	}
+	out := make([]CallResult, 0, len(calls))
+	put := func(res CallResult) {
+		out = append(out, res)
+		onResult(len(out)-1, res)
+	}
+	attach := func(i int, rb *RebuildResult) {
+		out[i].Rebuild = rb
+		onResult(i, out[i])
+	}
+	stopped, rebuildDue := false, false
+	for _, c := range calls {
+		if stopped {
+			put(skippedResult)
+			continue
+		}
+		if refusal, refused := r.refusal(c, consent, approved); refused {
+			put(refusal)
+			stopped = approved
+			continue
+		}
+		if c.Method == http.MethodPost && c.path() == startPath {
+			// The settings may have been changed before the batch too; with
+			// nothing to rebuild the call does nothing.
+			rb := r.rebuild()
+			rebuildDue = false
+			res := skippedResult
+			if rb.Status < 400 {
+				res = r.execute(c, approved)
+			}
+			// A failed rebuild cancels the start: the core would come up with the
+			// old config while the person sees a success.
+			if len(out) > 0 {
+				attach(len(out)-1, rb)
+			} else {
+				res.Rebuild = rb
+			}
+			put(res)
+			stopped = !res.OK()
+			continue
+		}
+		res := r.execute(c, approved)
+		put(res)
+		if res.OK() && c.class != ClassRead {
+			switch c.path() {
+			case rebuildPath, importPath: // rebuilt by the call itself
+				rebuildDue = false
+			default:
+				rebuildDue = rebuildDue || !leavesConfig(c)
+			}
+		}
+		stopped = approved && !res.OK()
+	}
+	if rebuildDue {
+		// To the last call that ran: the skipped ones changed nothing.
+		for i := len(out) - 1; i >= 0; i-- {
+			if !out[i].Skipped {
+				attach(i, r.rebuild())
+				break
+			}
+		}
+	}
+	return out
+}
+
+func (r *batchRunner) rebuild() *RebuildResult {
+	res := r.execute(Call{Method: http.MethodPost, API: rebuildPath, class: ClassChange}, true)
+	return &RebuildResult{Status: res.Status, Body: res.Body}
+}
+
+func (r *batchRunner) execute(c Call, approved bool) CallResult {
+	status, raw := r.call(c, approved)
+	debuglog.InfoLog("aichat: %s %s -> %d", c.Method, r.labels.maskText(c.path(), false), status)
+	r.collect()
+	tooLarge := func(size int) CallResult {
+		// A change has already happened: its status stays.
+		if status < 400 && c.class == ClassRead {
+			status = http.StatusRequestEntityTooLarge
+		}
+		return CallResult{Status: status, Body: map[string]any{
+			"error": "response too large: narrow the request", "size": size, "limit": maxResultBytes,
+		}}
+	}
+	if len(raw) > maxRawBytes {
+		return tooLarge(len(raw))
+	}
+	body := textOrBinary(raw)
+	if !isLogPath(c.path()) {
+		body = r.labels.mask(body)
+	}
+	if size := len(marshalText(body)); size > maxResultBytes {
+		return tooLarge(size)
+	}
+	return CallResult{Status: status, Body: body}
+}
+
+// read — an answer for a snapshot of data, as it is, with the keys.
+func (r *batchRunner) read(api string) (int, any) {
+	status, raw := r.call(Call{Method: http.MethodGet, API: api, class: ClassRead}, false)
+	return status, textOrBinary(raw)
+}
+
+func (r *batchRunner) call(c Call, approved bool) (status int, resp []byte) {
+	defer func() {
+		if p := recover(); p != nil {
+			debuglog.ErrorLog("aichat: %s %s panicked: %v\n%s", c.Method, c.path(), p, debug.Stack())
+			status, resp = http.StatusInternalServerError, marshalText(map[string]any{"error": "internal error: " + fmt.Sprint(p)})
+		}
+	}()
+	api, body := c.API, c.Body
+	if approved && c.class != ClassRead {
+		var err error
+		if api, err = r.labels.restoreAPI(api); err == nil {
+			body, err = r.labels.restoreBody(body)
+		}
+		if err != nil {
+			return http.StatusBadRequest, marshalText(map[string]any{"error": err.Error()})
+		}
+	}
+	var data []byte
+	switch b := body.(type) {
+	case nil:
+	case string:
+		data = []byte(b)
+	default:
+		data = marshalText(b)
+	}
+	if len(data) > maxRequestBytes {
+		return http.StatusRequestEntityTooLarge, marshalText(map[string]any{"error": "request body too large"})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	status, _, resp = r.api.Call(ctx, c.Method, api, data)
+	return status, resp
+}

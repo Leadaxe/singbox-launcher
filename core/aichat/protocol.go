@@ -1,0 +1,167 @@
+package aichat
+
+import (
+	"math"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// protocolVersion of the exchange with the chat server.
+const protocolVersion = 1
+
+// event — what happened on the computer since the last answer.
+type event map[string]any
+
+func (e event) kind() string { s, _ := e["type"].(string); return s }
+
+const (
+	evStart        = "start"
+	evHelp         = "help"
+	evMessage      = "message"
+	evData         = "data"
+	evDataDeclined = "data_declined"
+	evResults      = "results"
+	evRunCancelled = "run_cancelled"
+	evRating       = "rating"
+	evContinue     = "continue"
+	evReport       = "report"
+)
+
+// Error codes of the server the client acts on.
+const (
+	errNeedHelp            = "need_help"
+	errBadRequest          = "bad_request"
+	errRefused             = "refused"
+	errCodeRevoked         = "code_revoked"
+	errCodeRequired        = "code_required"
+	errRateLimited         = "rate_limited"
+	errBudgetExhausted     = "budget_exhausted"
+	errCodeLimit           = "code_limit"
+	errUpstream            = "upstream"
+	errUnknownConversation = "unknown_conversation"
+	errRegion              = "region_unsupported"
+)
+
+type appInfo struct {
+	Version  string `json:"version"`
+	Platform string `json:"platform,omitempty"`
+	Locale   string `json:"locale"`
+}
+
+type wirePermissions struct {
+	All    bool `json:"all"`
+	Logs   bool `json:"logs"`
+	Config bool `json:"config"`
+	Change bool `json:"change"`
+	API    bool `json:"api"`
+}
+
+// stepRequest — the envelope of a step.
+type stepRequest struct {
+	V            int     `json:"v"`
+	Conversation string  `json:"conversation"`
+	Seq          int     `json:"seq"`
+	App          appInfo `json:"app"`
+	Delimiter    string  `json:"delimiter"`
+	// SeveralAsks — an answer may carry several `request` and `run` items.
+	SeveralAsks bool `json:"several_asks"`
+	// ProgressSteps — a long step comes in parts, with a `status` line.
+	ProgressSteps bool `json:"progress_steps"`
+	// FollowUps — the assistant may ask the person later.
+	FollowUps bool `json:"follow_ups"`
+	// Level and Permissions only tell the model what to expect: the launcher
+	// decides by itself.
+	Level       Level           `json:"level"`
+	Permissions wirePermissions `json:"permissions"`
+	Recent      []string        `json:"recent"`
+	Events      []event         `json:"events"`
+}
+
+// reply — an answer of the server: items or an error.
+type reply struct {
+	items []map[string]any
+	// done — the model finished its turn; false — it waits for the computer.
+	done         bool
+	errorCode    string
+	errorMessage string
+	retryAt      time.Time
+	limit        int // messages an hour, 0 — not said
+	usedPct      int // spent of the code limit, -1 — not said
+}
+
+// parseReply — false when this is not an answer of the chat server: a proxy
+// page, a cut.
+func parseReply(body []byte) (*reply, bool) {
+	v, err := decodeJSON(body)
+	if err != nil {
+		return nil, false
+	}
+	j, ok := v.(map[string]any)
+	if !ok || j["v"] == nil {
+		return nil, false
+	}
+	r := &reply{done: true, usedPct: -1}
+	if l, ok := j["limit"].(map[string]any); ok {
+		if n, ok := number(l["used_percent"]); ok {
+			r.usedPct = int(math.Max(0, math.Min(100, n)))
+		}
+	}
+	if e, ok := j["error"].(map[string]any); ok {
+		r.errorCode, _ = e["code"].(string)
+		if r.errorCode == "" {
+			r.errorCode = errUpstream
+		}
+		r.errorMessage, _ = e["message"].(string)
+		if n, ok := number(e["retry_at"]); ok {
+			r.retryAt = time.Unix(int64(n), 0)
+		}
+		if n, ok := number(e["limit"]); ok {
+			r.limit = int(n)
+		}
+		if r.errorCode == errCodeLimit && r.usedPct < 0 {
+			r.usedPct = 100
+		}
+		return r, true
+	}
+	if done, ok := j["done"].(bool); ok {
+		r.done = done
+	}
+	items, _ := j["items"].([]any)
+	for _, i := range items {
+		if m, ok := i.(map[string]any); ok {
+			r.items = append(r.items, m)
+		}
+	}
+	return r, true
+}
+
+func number(v any) (float64, bool) {
+	n, ok := v.(interface{ Float64() (float64, error) }) // json.Number
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	return f, err == nil
+}
+
+func textOf(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return strings.TrimSpace(s)
+}
+
+var versionJunkRe = regexp.MustCompile(`[^0-9A-Za-z.+_-]`)
+
+// wireVersion — the launcher version as the server takes it: no leading v, up
+// to 40 characters.
+func wireVersion(v string) string {
+	v = versionJunkRe.ReplaceAllString(strings.TrimPrefix(strings.TrimSpace(v), "v"), "-")
+	v = strings.TrimPrefix(v, "-")
+	if len(v) > 40 {
+		v = v[:40]
+	}
+	if v == "" {
+		return "dev"
+	}
+	return v
+}
