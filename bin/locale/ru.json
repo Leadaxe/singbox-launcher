@@ -7742,8 +7742,8 @@
   "Press Rebuild or Restart to apply.": {
     "value": "Чтобы применить, пересоберите config или перезапустите sing-box."
   },
-  "The core did not accept the new config, the previous one stays in use: %v": {
-    "value": "Ядро не приняло новый конфиг, остаётся прежний: %v"
+  "The core did not accept the new config, the previous one stays in use.": {
+    "value": "Ядро не приняло новый конфиг, остаётся прежний."
   },
   "(rebuild failed: %v)": {
     "value": "(сборка конфига не удалась: %v)"

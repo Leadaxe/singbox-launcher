@@ -381,11 +381,10 @@ func (ac *AppController) eventCooldownAllow(sourceID string, now time.Time) bool
 	return true
 }
 
-// resumeAutoUpdate — вызывается после успешного manual Update'а: снимает retry
-// timers и включает автообновление, выключенное на старте без config.json.
+// resumeAutoUpdate — вызывается после успешного manual Update'а: включает
+// автообновление, выключенное на старте без config.json.
 // Выключенное пользователем в настройках остаётся выключенным.
 func (ac *AppController) resumeAutoUpdate() {
-	ac.cancelAllRetryTimers()
 	if ac.StateService == nil || ac.StateService.IsAutoUpdateEnabled() {
 		return
 	}

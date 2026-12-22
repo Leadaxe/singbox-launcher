@@ -4,6 +4,9 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"singbox-launcher/core/config/configtypes"
@@ -140,5 +143,53 @@ func TestSubscriptionUpdateResultFollowsFetch(t *testing.T) {
 	}
 	if got := attempts(); got != before {
 		t.Fatal("a subscription that is switched off was loaded")
+	}
+}
+
+// TestSubscriptionUpdateReportsBuildFailure — ядро отвергло конфиг после
+// обновления: вызывающий (Debug API) получает ошибку с причиной, автообновление
+// не включается. Мёртвая подписка без узлов рядом со своим сервером не помечает
+// конфиг устаревшим: собирать нечего нового.
+func TestSubscriptionUpdateReportsBuildFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the core is replaced with a shell script")
+	}
+	l := newSpec129Launcher(t)
+	ac := l.ac
+	svc := &ConfigService{ac: ac}
+	ac.ConfigService = svc
+	core := filepath.Join(t.TempDir(), "core")
+	if err := os.WriteFile(core, []byte("#!/bin/sh\necho 'FATAL bad config' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ac.FileService.SingboxPath = core
+	ac.StateService.SetAutoUpdateEnabled(false)
+
+	stub := newStubSub(t, vlessLine(1, "NL-1"))
+	src := newFetchTestSource(stub.srv.URL)
+	s := state.New()
+	s.Sources = []state.Source{*src, spec129ServerSource(`{"type":"socks","tag":"srv-1","server":"192.0.2.1","server_port":1080}`)}
+	s.Directions = []configtypes.Direction{{Tag: "proxy-out", Ref: configtypes.RefTemplate}}
+	if err := s.Save(l.statePath); err != nil {
+		t.Fatal(err)
+	}
+	err := (&debugAPIFacade{ac: ac}).UpdateSubscriptions()
+	if !IsConfigRejected(err) || !strings.Contains(err.Error(), "bad config") {
+		t.Fatalf("update with a rejected config: err = %v, want the core's reason", err)
+	}
+	if ac.StateService.IsAutoUpdateEnabled() {
+		t.Fatal("auto-update is switched on after a failed build")
+	}
+
+	stub.set("down", http.StatusInternalServerError)
+	if err := s.Save(l.statePath); err != nil { // подписка снова без узлов
+		t.Fatal(err)
+	}
+	ac.StateService.ClearConfigStale()
+	if _, err := svc.UpdateConfigFromSubscriptions(); err == nil {
+		t.Fatal("a dead subscription is reported as refreshed")
+	}
+	if ac.StateService.IsConfigStale() {
+		t.Fatal("the config is marked outdated though there is nothing new to build")
 	}
 }
