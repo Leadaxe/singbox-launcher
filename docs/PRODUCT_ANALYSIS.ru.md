@@ -61,7 +61,7 @@ Stream lifecycle-событий с per-process attribution.
 
 ## Комплексные правила routing'а — firewall-уровень
 
-Файлы: `core/state/rule_types.go`, `SPECS/053-F-N-PRESET_BUNDLES/SPEC.md`, `SPECS/018-F-C-CUSTOM_RULE_SUBSYSTEM_REFACTOR/SPEC.md`, `ui/configurator/tabs/rules_tab.go`, `bin/wizard_template.json`.
+Файлы: `core/state/rule_types.go`, [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md), [SPEC 018](../SPECS/018-F-C-CUSTOM_RULE_SUBSYSTEM_REFACTOR/SPEC.md), `ui/configurator/tabs/rules_tab.go`, `bin/wizard_template.json`.
 
 ### Двухуровневая модель правил
 
@@ -161,7 +161,7 @@ sing-box не stateful firewall — это L4 routing engine, и продукт 
 
 ## Traffic Profiler — окно сетевого анализатора
 
-Файлы: `SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md` (730 строк), `internal/traffic/profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `ui/traffic/window.go`, `live_view.go`, `per_process_view.go`, `process_picker.go`, `toolbar.go`, `event_detail.go`.
+Файлы: [SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md) (730 строк), `internal/traffic/profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `ui/traffic/window.go`, `live_view.go`, `per_process_view.go`, `process_picker.go`, `toolbar.go`, `event_detail.go`.
 
 ### Singleton сервис, always-on
 
@@ -250,7 +250,7 @@ Per-subscription observability: «у меня осталось 23 GB, до 2027-
 
 ## Debug API — headless control plane
 
-Файлы: `core/debugapi/server.go` (345 строк), `state_endpoints.go`, `traffic_endpoints.go`, `snapshot.go`, `SPECS/038-F-C-DEBUG_API/SPEC.md`, `SPECS/050-F-N-DEBUG_API_STATE_MUTATIONS/SPEC.md`.
+Файлы: `core/debugapi/server.go` (345 строк), `state_endpoints.go`, `traffic_endpoints.go`, `snapshot.go`, [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md), [SPEC 050](../SPECS/050-F-N-DEBUG_API_STATE_MUTATIONS/SPEC.md).
 
 ### Поверхность API — 28 путей (27 protected + unauthenticated `/ping`) в 6 группах
 
@@ -315,7 +315,7 @@ Privacy:
 
 ## State-as-template-diff ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-`SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md` + `core/state/rule_types.go`. State хранит тонкие ссылки на template + diff пользовательских изменений. `Rule` имеет `Kind` (`preset|inline|srs`), `Ref` (для preset), `ID` (для user), `Body` (kind-specific payload). Для пресета `PresetBody.Vars` — мап только тех vars, что юзер изменил относительно template-default.
+[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) + `core/state/rule_types.go`. State хранит тонкие ссылки на template + diff пользовательских изменений. `Rule` имеет `Kind` (`preset|inline|srs`), `Ref` (для preset), `ID` (для user), `Body` (kind-specific payload). Для пресета `PresetBody.Vars` — мап только тех vars, что юзер изменил относительно template-default.
 
 Bump шаблона (новые домены в block-листе, новые TLD) → юзер получает их без действий с его стороны. Паттерн configuration overlay.
 
@@ -362,7 +362,7 @@ Bump шаблона (новые домены в block-листе, новые TLD
 
 `core` (engine, fyne-free) → `core/services/` (fyne-free сервисы) → `core/uiservice/` (fyne-зависимая обёртка) → `ui` (Fyne).
 
-Архитектурный инвариант зафиксирован в `SPECS/CONSTITUTION.md §1.5`:
+Архитектурный инвариант зафиксирован в `SPECS/CONSTITUTION.md §2.5`:
 
 - UI не обращается к core/network напрямую
 - парсер детерминирован, без побочных эффектов

@@ -61,7 +61,7 @@ Typical preset bundles in the template: `ru-direct` (Russian traffic → direct,
 
 ## Complex routing rules — firewall grade
 
-Files: `core/state/rule_types.go`, `SPECS/053-F-N-PRESET_BUNDLES/SPEC.md`, `SPECS/018-F-C-CUSTOM_RULE_SUBSYSTEM_REFACTOR/SPEC.md`, `ui/configurator/tabs/rules_tab.go`, `bin/wizard_template.json`.
+Files: `core/state/rule_types.go`, [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md), [SPEC 018](../SPECS/018-F-C-CUSTOM_RULE_SUBSYSTEM_REFACTOR/SPEC.md), `ui/configurator/tabs/rules_tab.go`, `bin/wizard_template.json`.
 
 ### The two-level rule model
 
@@ -161,7 +161,7 @@ The sing-box log stream is turned into typed `LogLine` events with a kind discri
 
 ## Traffic Profiler — the network analyzer window
 
-Files: `SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md`, `internal/traffic/profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `ui/traffic/window.go`, `live_view.go`, `per_process_view.go`, `process_picker.go`, `toolbar.go`, `event_detail.go`.
+Files: [SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md), `internal/traffic/profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `ui/traffic/window.go`, `live_view.go`, `per_process_view.go`, `process_picker.go`, `toolbar.go`, `event_detail.go`.
 
 ### A singleton service, always on
 
@@ -250,7 +250,7 @@ Per-subscription observability: "I have 23 GB left, valid until 2027-01-15, the 
 
 ## Debug API — headless control plane
 
-Files: `core/debugapi/server.go`, `state_endpoints.go`, `traffic_endpoints.go`, `snapshot.go`, `SPECS/038-F-C-DEBUG_API/SPEC.md`, `SPECS/050-F-N-DEBUG_API_STATE_MUTATIONS/SPEC.md`.
+Files: `core/debugapi/server.go`, `state_endpoints.go`, `traffic_endpoints.go`, `snapshot.go`, [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md), [SPEC 050](../SPECS/050-F-N-DEBUG_API_STATE_MUTATIONS/SPEC.md).
 
 ### The API surface — 28 paths (27 protected + the unauthenticated `/ping`) in 6 groups
 
@@ -315,7 +315,7 @@ Privacy:
 
 ## State-as-template-diff ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-`SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md` + `core/state/rule_types.go`. State stores thin references to the template plus the diff of the user's changes. A `Rule` carries a `Kind` (`preset|inline|srs`), a `Ref` (for presets), an `ID` (for user rules) and a `Body` (the kind-specific payload). For a preset, `PresetBody.Vars` maps only the vars the user changed relative to the template default.
+[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) + `core/state/rule_types.go`. State stores thin references to the template plus the diff of the user's changes. A `Rule` carries a `Kind` (`preset|inline|srs`), a `Ref` (for presets), an `ID` (for user rules) and a `Body` (the kind-specific payload). For a preset, `PresetBody.Vars` maps only the vars the user changed relative to the template default.
 
 A template bump (new domains in the block list, new TLDs) reaches the user without any action on their part. The configuration-overlay pattern.
 
@@ -362,7 +362,7 @@ The algorithm:
 
 `core` (the engine, Fyne-free) → `core/services/` (Fyne-free services) → `core/uiservice/` (the Fyne-dependent wrapper) → `ui` (Fyne).
 
-The architectural invariant is fixed in `SPECS/CONSTITUTION.md §1.5`:
+The architectural invariant is fixed in `SPECS/CONSTITUTION.md §2.5`:
 
 - the UI never reaches core/network directly
 - the parser is deterministic and free of side effects
