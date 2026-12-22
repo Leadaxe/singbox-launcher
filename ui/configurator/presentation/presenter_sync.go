@@ -42,7 +42,6 @@ package presentation
 import (
 	"strings"
 
-	"singbox-launcher/core/build"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/wizardsync"
@@ -249,12 +248,7 @@ func (p *WizardPresenter) RefreshAfterPresetToggle() {
 	// === 2. Outbounds eager sync ===
 	if p.model.TemplateData != nil {
 		wizardmodels.ReconcileRuleOrder(p.model)
-		rulesV6 := wizardmodels.EmitStateRulesInAxisOrder(
-			p.model.RuleOrder, p.model.PresetRefs, p.model.CustomRules,
-		)
-		// SPEC 117: запись одна — canonical GlobalOutbounds; legacy-вида в
-		// модели больше нет, производные перечитаются по ревизии.
-		build.SyncOutboundsWithTemplate(rulesV6, &p.model.GlobalOutbounds, p.model.TemplateData.Presets, build.TemplateOutboundTags(p.model.TemplateData), p.model.Target)
+		wizardbusiness.SyncPresetDirections(p.model)
 		p.model.BumpRevision()
 	}
 

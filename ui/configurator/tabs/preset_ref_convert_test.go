@@ -28,15 +28,178 @@ import (
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
-// routeRulesByMeaning — правила маршрута собранного конфига, где набор и его
+// presetBench — шаблон из репозитория, скачанные наборы его пресетов и сервисы
+// сборки: превращение проверяется на конфиге, который собирает программа.
+type presetBench struct {
+	t       *testing.T
+	td      *wizardtemplate.TemplateData
+	layout  paths.Layout
+	ac      *core.AppController
+	address map[string]bool
+}
+
+func newPresetBench(t *testing.T) *presetBench {
+	t.Helper()
+	t.Cleanup(config.ResetBuildReport)
+	tplRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "wizard_template.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	b := &presetBench{t: t, layout: paths.Layout{App: paths.AppDir(root), Data: paths.DataDir(root)}}
+	write := func(file string, raw []byte) {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(b.layout.Data.Bin(), "wizard_template.json"), tplRaw)
+	if b.td, err = wizardtemplate.LoadTemplateData(b.layout); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range b.td.Presets {
+		for _, rs := range p.RuleSet {
+			if rs.URL != "" {
+				write(platform.GetRuleSetPath(b.layout.Data, srstag.TagFromURL(rs.URL)), []byte("srs"))
+			}
+		}
+	}
+	b.ac = &core.AppController{
+		FileService:  &services.FileService{Layout: b.layout, ConfigPath: filepath.Join(b.layout.Data.Bin(), "config.json")},
+		StateService: services.NewStateService(),
+	}
+	b.ac.ConfigService = core.NewConfigService(b.ac)
+	reg, err := registry.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.address = reg.RuleSetKeys()
+	return b
+}
+
+// open — Конфигуратор с состоянием s, прошедшим через файл.
+func (b *presetBench) open(s *corestate.State) *wizardpresentation.WizardPresenter {
+	b.t.Helper()
+	file := platform.GetWizardStatePath(b.layout.Data)
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		b.t.Fatal(err)
+	}
+	if err := s.Save(file); err != nil {
+		b.t.Fatal(err)
+	}
+	loaded, err := corestate.Load(file)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	m := wizardmodels.NewWizardModel()
+	m.TemplateData, m.DataDir, m.Target = b.td, b.layout.Data, wizardtemplate.LocalTarget()
+	p := wizardpresentation.NewWizardPresenter(m, &wizardpresentation.GUIState{}, nil)
+	if err := p.LoadStateForBuild(loaded); err != nil {
+		b.t.Fatal(err)
+	}
+	p.InitializeTemplateState()
+	wizardbusiness.ApplyDNSVarsFromSettingsToModel(m)
+	return p
+}
+
+// start — свой сервер и туннель, одни правила с портами 1 и 2 вокруг presets.
+func (b *presetBench) start(presets ...corestate.Rule) *wizardpresentation.WizardPresenter {
+	b.t.Helper()
+	server := corestate.NewServerSource("OWN", json.RawMessage(`{"type":"vless","server":"a.example.com","server_port":443,"uuid":"11111111-2222-4333-8444-555555555555"}`))
+	server.ID = "own"
+	tunnel := corestate.NewServerSource("TUN", json.RawMessage(`{"type":"wireguard","address":["10.0.0.2/32"],"private_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","peers":[{"address":"b.example.com","port":51820,"public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","allowed_ips":["0.0.0.0/0"]}]}`))
+	tunnel.ID = "tun"
+	port := func(n float64, num int) corestate.Rule {
+		r := corestate.NewInlineRule(fmt.Sprintf("Port %v", n), map[string]interface{}{"port": []interface{}{n}}, "OWN")
+		r.Enabled, r.Num = true, &num
+		return r
+	}
+	s := corestate.New()
+	s.Sources = []corestate.Source{server, tunnel}
+	s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}}
+	s.Rules = append(corestate.SeedRequiredRules(nil, wizardtemplate.RuleOrderSpecs(b.td.Presets)), port(1, 1400))
+	for i := range presets {
+		num := 1500 + i // пресет перетащили: правила встают на его место
+		presets[i].Num = &num
+		s.Rules = append(s.Rules, presets[i])
+	}
+	s.Rules = append(s.Rules, port(2, 1600))
+	p := b.open(s)
+	p.RefreshAfterPresetToggle()
+	return p
+}
+
+func presetRule(id string, enabled bool, vars map[string]string) corestate.Rule {
+	r := corestate.NewPresetRule(id, vars)
+	r.Enabled = enabled
+	return r
+}
+
+func presetRefAt(m *wizardmodels.WizardModel, id string) int {
+	for i, pr := range m.PresetRefs {
+		if pr.Ref == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// convert и remove — то, что делают кнопка превращения и корзина.
+func (b *presetBench) convert(p *wizardpresentation.WizardPresenter, id string) int {
+	b.t.Helper()
+	m := p.Model()
+	pr := m.PresetRefs[presetRefAt(m, id)]
+	for i := range b.td.Presets {
+		if b.td.Presets[i].ID == id {
+			if n := convertPresetRefToUserRules(m, &b.td.Presets[i], pr, pr.Vars); n > 0 {
+				b.remove(p, id)
+				return n
+			}
+		}
+	}
+	return 0
+}
+
+func (b *presetBench) remove(p *wizardpresentation.WizardPresenter, id string) {
+	m := p.Model()
+	at := presetRefAt(m, id)
+	m.PresetRefs = append(m.PresetRefs[:at], m.PresetRefs[at+1:]...)
+	wizardmodels.CompactRuleOrderIndices(m, wizardmodels.SlotKindPresetRef, at)
+	p.RefreshAfterPresetToggle()
+}
+
+func (b *presetBench) same(what string, want, got []string) {
+	b.t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		b.t.Errorf("%s: маршрут изменился\nбыло:\n%s\nстало:\n%s", what, strings.Join(want, "\n"), strings.Join(got, "\n"))
+	}
+}
+
+// route — правила маршрута собранного конфига, где набор и его
 // содержимое — одно: у пресета адреса лежат во встроенном наборе, у своего
 // правила — в самом правиле или его наборе, а теги наборов разные.
-func routeRulesByMeaning(t *testing.T, cfg string, address map[string]bool) []string {
+func (b *presetBench) route(p *wizardpresentation.WizardPresenter) []string {
+	t := b.t
 	t.Helper()
+	if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: b.ac.ConfigService}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := wizardbusiness.BuildRemoteConfig(p.Model())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type list = []map[string]interface{}
 	var c struct {
+		Outbounds list `json:"outbounds"`
+		Endpoints list `json:"endpoints"`
+		DNS       struct {
+			Servers list `json:"servers"`
+		} `json:"dns"`
 		Route struct {
-			Rules   []map[string]interface{} `json:"rules"`
-			RuleSet []map[string]interface{} `json:"rule_set"`
+			Rules   list `json:"rules"`
+			RuleSet list `json:"rule_set"`
 		} `json:"route"`
 	}
 	if err := json.Unmarshal(jsonc.ToJSON([]byte(cfg)), &c); err != nil {
@@ -46,8 +209,25 @@ func routeRulesByMeaning(t *testing.T, cfg string, address map[string]bool) []st
 	for _, rs := range c.Route.RuleSet {
 		sets[rs["tag"].(string)] = rs
 	}
+	tags := func(lists ...list) map[string]bool {
+		out := map[string]bool{}
+		for _, l := range lists {
+			for _, m := range l {
+				out[fmt.Sprint(m["tag"])] = true
+			}
+		}
+		return out
+	}
+	outbounds, servers := tags(c.Outbounds, c.Endpoints), tags(c.DNS.Servers)
 	var out []string
 	for _, r := range c.Route.Rules {
+		// Висячая ссылка — отказ ядра на старте.
+		if x, ok := r["outbound"]; ok && !outbounds[fmt.Sprint(x)] {
+			t.Errorf("выхода %v нет в конфиге: %v", x, r)
+		}
+		if x, ok := r["server"]; ok && !servers[fmt.Sprint(x)] {
+			t.Errorf("DNS-сервера %v нет в конфиге: %v", x, r)
+		}
 		var where []string
 		// Условия, связанные «или»: один ключ — по значению, несколько — вместе.
 		add := func(m map[string]interface{}) {
@@ -91,7 +271,7 @@ func routeRulesByMeaning(t *testing.T, cfg string, address map[string]bool) []st
 		for k, v := range r {
 			switch {
 			case k == "rule_set":
-			case address[k]:
+			case b.address[k]:
 				add(map[string]interface{}{k: v})
 			default:
 				rest[k] = v
@@ -104,170 +284,154 @@ func routeRulesByMeaning(t *testing.T, cfg string, address map[string]bool) []st
 	return out
 }
 
-// TestConvertPresetKeepsRoute — превращение пресета в свои правила не меняет
-// маршрут: каждый пресет шаблона, у которого выбирают цель, с умолчанием, с
-// Направлением, группой и отказом, собран до и после, сразу и после
-// сохранения с загрузкой.
+// TestConvertPresetKeepsRoute — каждый пресет шаблона либо не превращается, либо
+// его превращение не меняет маршрут и не оставляет ссылок в никуда: с каждым
+// видом цели, со снятыми переключателями и выключенный.
 func TestConvertPresetKeepsRoute(t *testing.T) {
-	t.Cleanup(config.ResetBuildReport)
-	tplRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "wizard_template.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := t.TempDir()
-	layout := paths.Layout{App: paths.AppDir(root), Data: paths.DataDir(root)}
-	if err := os.MkdirAll(filepath.Dir(platform.GetWizardStatePath(layout.Data)), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "wizard_template.json"), tplRaw, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	td, err := wizardtemplate.LoadTemplateData(layout)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range td.Presets {
-		for _, rs := range p.RuleSet {
-			if rs.URL == "" {
-				continue
+	bench := newPresetBench(t)
+	// Без правил маршрута, обязательный, по узлам.
+	unavailable := map[string]bool{"block-https": true, "fakeip": true, "traffic-processing": true,
+		"tailscale": true, "tunnel-routes": true, "tunnel-ingress": true}
+	for i := range bench.td.Presets {
+		tpl := &bench.td.Presets[i]
+		if presetConvertible(tpl) == unavailable[tpl.ID] {
+			t.Errorf("%s: превращение доступно — %v", tpl.ID, presetConvertible(tpl))
+		}
+		if !presetConvertible(tpl) {
+			m := bench.start(presetRule(tpl.ID, true, nil)).Model()
+			before := len(m.CustomRules)
+			if n := convertPresetRefToUserRules(m, tpl, m.PresetRefs[presetRefAt(m, tpl.ID)], nil); n != 0 || len(m.CustomRules) != before {
+				t.Errorf("%s: создано правил %d", tpl.ID, n)
 			}
-			file := platform.GetRuleSetPath(layout.Data, srstag.TagFromURL(rs.URL))
-			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(file, []byte("srs"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	ac := &core.AppController{
-		FileService:  &services.FileService{Layout: layout, ConfigPath: filepath.Join(layout.Data.Bin(), "config.json")},
-		StateService: services.NewStateService(),
-	}
-	ac.ConfigService = core.NewConfigService(ac)
-	reg, err := registry.Get()
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := reg.RuleSetKeys()
-
-	server := corestate.NewServerSource("OWN", json.RawMessage(`{"type":"vless","server":"a.example.com","server_port":443,"uuid":"11111111-2222-4333-8444-555555555555"}`))
-	server.ID = "own"
-	tunnel := corestate.NewServerSource("TUN", json.RawMessage(`{"type":"wireguard","address":["10.0.0.2/32"],"private_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","peers":[{"address":"b.example.com","port":51820,"public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","allowed_ips":["0.0.0.0/0"]}]}`))
-	tunnel.ID = "tun"
-	tunnel.AllowLocal, tunnel.AllowLan, tunnel.AllowGateway = true, true, true
-	build := func(p *wizardpresentation.WizardPresenter) []string {
-		t.Helper()
-		if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
-			t.Fatal(err)
-		}
-		cfg, err := wizardbusiness.BuildRemoteConfig(p.Model())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return routeRulesByMeaning(t, cfg, address)
-	}
-	open := func(s *corestate.State) *wizardpresentation.WizardPresenter {
-		t.Helper()
-		m := wizardmodels.NewWizardModel()
-		m.TemplateData, m.DataDir, m.Target = td, layout.Data, wizardtemplate.LocalTarget()
-		p := wizardpresentation.NewWizardPresenter(m, &wizardpresentation.GUIState{}, nil)
-		file := platform.GetWizardStatePath(layout.Data)
-		if err := s.Save(file); err != nil {
-			t.Fatal(err)
-		}
-		loaded, err := corestate.Load(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := p.LoadStateForBuild(loaded); err != nil {
-			t.Fatal(err)
-		}
-		p.InitializeTemplateState()
-		wizardbusiness.ApplyDNSVarsFromSettingsToModel(m)
-		return p
-	}
-
-	checked := 0
-	for i := range td.Presets {
-		tpl := &td.Presets[i]
-		var outVars []string
-		for _, v := range tpl.Vars {
-			if v.Type == "outbound" {
-				outVars = append(outVars, v.Name)
-			}
-		}
-		if len(outVars) == 0 {
 			continue
 		}
-		checked++
-		targets := []string{"", "proxy-out", "OWN", "reject", "drop"}
-		for _, ob := range tpl.Outbounds {
-			if ob.Mode != "update" {
-				targets = append(targets, ob.Tag)
+		cases := []map[string]string{{}}
+		for _, v := range tpl.Vars {
+			switch v.Type {
+			case "outbound":
+				targets := []string{"proxy-out", "OWN", "reject", "drop"}
+				for _, ob := range tpl.Outbounds {
+					if ob.Mode != "update" {
+						targets = append(targets, ob.Tag)
+					}
+				}
+				for _, target := range targets {
+					cases = append(cases, map[string]string{v.Name: target})
+				}
+			case "bool":
+				cases = append(cases, map[string]string{v.Name: "false", "outbound": "OWN"})
 			}
 		}
-		for _, target := range targets {
-			t.Run(tpl.ID+"/"+target, func(t *testing.T) {
-				picked := map[string]string{}
-				for _, name := range outVars {
-					if target != "" {
-						picked[name] = target
+		for _, vars := range cases {
+			for _, enabled := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s/%v/%v", tpl.ID, vars, enabled), func(t *testing.T) {
+					b := *bench
+					b.t = t
+					want := b.route(b.start(presetRule(tpl.ID, true, vars)))
+					from, to := 0, 0
+					for i, r := range want {
+						if strings.Contains(r, `"port":[1]`) {
+							from = i
+						} else if strings.Contains(r, `"port":[2]`) {
+							to = i
+						}
 					}
-				}
-				s := corestate.New()
-				s.Sources = []corestate.Source{server, tunnel}
-				s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}}
-				rule := corestate.NewPresetRule(tpl.ID, picked)
-				rule.Enabled = true
-				num := 1500 // пресет перетащили: правила встают на его место
-				rule.Num = &num
-				before, after := corestate.NewInlineRule("Before", map[string]interface{}{"port": []interface{}{1.0}}, "OWN"), corestate.NewInlineRule("After", map[string]interface{}{"port": []interface{}{2.0}}, "OWN")
-				first, last := 1400, 1600
-				before.Enabled, before.Num, after.Enabled, after.Num = true, &first, true, &last
-				s.Rules = append(corestate.SeedRequiredRules(nil, wizardtemplate.RuleOrderSpecs(td.Presets)), before, rule, after)
-				p := open(s)
-				p.RefreshAfterPresetToggle()
-				m := p.Model()
-				want := build(p)
-
-				at := -1
-				for i, pr := range m.PresetRefs {
-					if pr.Ref == tpl.ID {
-						at = i
+					p := b.start(presetRule(tpl.ID, enabled, vars))
+					custom := len(p.Model().CustomRules)
+					if n := b.convert(p, tpl.ID); n == 0 || n != to-from-1 {
+						t.Fatalf("правил создано %d, в маршруте их %d", n, to-from-1)
 					}
-				}
-				custom := len(m.CustomRules)
-				n := convertPresetRefToUserRules(m, tpl, m.PresetRefs[at], m.PresetRefs[at].Vars)
-				if n == 0 || len(m.CustomRules) != custom+n {
-					t.Fatalf("правил создано %d", n)
-				}
-				from, to := 0, 0
-				for i, r := range want {
-					if strings.Contains(r, `"port":[1]`) {
-						from = i
-					} else if strings.Contains(r, `"port":[2]`) {
-						to = i
+					// Правила выключенного пресета выключены; включённые, они
+					// ведут туда же.
+					for _, cr := range p.Model().CustomRules[custom:] {
+						if cr.Enabled != enabled {
+							t.Errorf("правило %q включено — %v", cr.Rule.Label, cr.Enabled)
+						}
+						cr.Enabled = true
 					}
-				}
-				if to-from-1 != n {
-					t.Fatalf("в маршруте до превращения не все правила пресета (%d):\n%s", n, strings.Join(want, "\n"))
-				}
-				m.PresetRefs = append(m.PresetRefs[:at], m.PresetRefs[at+1:]...)
-				wizardmodels.CompactRuleOrderIndices(m, wizardmodels.SlotKindPresetRef, at)
-				p.RefreshAfterPresetToggle()
-				if got := build(p); !reflect.DeepEqual(got, want) {
-					t.Errorf("маршрут изменился\nбыло:\n%s\nстало:\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
-				}
-				saved := p.CreateStateFromModel("", "")
-				if got := build(open(saved)); !reflect.DeepEqual(got, want) {
-					t.Errorf("маршрут изменился после сохранения\nбыло:\n%s\nстало:\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
-				}
-			})
+					b.same("превращение", want, b.route(p))
+					b.same("сохранение", want, b.route(b.open(p.CreateStateFromModel("", ""))))
+				})
+			}
 		}
 	}
-	if checked < 10 {
-		t.Fatalf("пресетов с выбором цели: %d", checked)
+}
+
+// TestPresetGroupOutlivesPreset — группа «ru VPN 🇷🇺» одна на два пресета: пока
+// она нужна правилу, она есть, кто бы из пресетов ни ушёл и ни вернулся.
+func TestPresetGroupOutlivesPreset(t *testing.T) {
+	const group = "ru VPN 🇷🇺"
+	bench := newPresetBench(t)
+	check := func(t *testing.T, p *wizardpresentation.WizardPresenter, step string, present bool) {
+		t.Helper()
+		b := *bench
+		b.t = t
+		held := false
+		for _, r := range b.route(p) {
+			held = held || strings.Contains(r, `"outbound":"`+group+`"`)
+		}
+		body := wizardbusiness.ResolveMergedOutbound(p.Model(), group)
+		if (body != nil) != present || held != present {
+			t.Fatalf("%s: группа есть — %v, правило на неё — %v", step, body != nil, held)
+		}
+		if present && (body.Type != "selector" || len(body.Filters) == 0 || len(body.AddOutbounds) == 0) {
+			t.Errorf("%s: тело группы потеряно: %+v", step, *body)
+		}
+	}
+	add := func(p *wizardpresentation.WizardPresenter, id string) {
+		wizardpresentation.PresetRefForUI{Ref: id, Enabled: true, Vars: map[string]string{}}.AppendTo(p.Model())
+	}
+	t.Run("two presets", func(t *testing.T) {
+		p := bench.start(presetRule("ru-inside", true, nil), presetRule("russian", true, nil))
+		bench.convert(p, "ru-inside")
+		check(t, p, "превращён первый", true)
+		bench.remove(p, "russian")
+		check(t, p, "удалён второй", true)
+	})
+	t.Run("switched off", func(t *testing.T) {
+		p := bench.start(presetRule("ru-inside", true, nil), presetRule("russian", true, nil))
+		bench.convert(p, "ru-inside")
+		m := p.Model()
+		m.PresetRefs[presetRefAt(m, "russian")].Enabled = false
+		p.RefreshAfterPresetToggle()
+		check(t, p, "снята галка второго", true)
+	})
+	t.Run("added again", func(t *testing.T) {
+		p := bench.start(presetRule("ru-inside", true, nil))
+		bench.convert(p, "ru-inside")
+		add(p, "ru-inside")
+		p.RefreshAfterPresetToggle()
+		check(t, p, "пресет вернули", true)
+		bench.remove(p, "ru-inside")
+		check(t, p, "и удалили", true)
+	})
+	t.Run("rule made by hand", func(t *testing.T) {
+		p := bench.start(presetRule("russian", true, nil))
+		p.Model().CustomRules[0].SelectedOutbound = group
+		bench.remove(p, "russian")
+		check(t, p, "удалён пресет", true)
+	})
+	t.Run("nobody needs it", func(t *testing.T) {
+		p := bench.start(presetRule("ru-inside", true, nil))
+		check(t, p, "пресет включён", true)
+		bench.remove(p, "ru-inside")
+		check(t, p, "пресет удалён", false)
+	})
+}
+
+// TestPresetConvertLosses — вопрос называет то, что пресет даёт кроме правил
+// маршрута, и молчит, когда такого нет.
+func TestPresetConvertLosses(t *testing.T) {
+	b := newPresetBench(t)
+	m := b.start().Model()
+	for id, want := range map[string]int{"russian": 3, "ru-inside": 2, "ru-blocked": 1, "games": 1, "private-ips": 0} {
+		for i := range b.td.Presets {
+			if b.td.Presets[i].ID == id {
+				if got := presetConvertLosses(m, &b.td.Presets[i], nil); len(got) != want {
+					t.Errorf("%s: %q", id, got)
+				}
+			}
+		}
 	}
 }
 

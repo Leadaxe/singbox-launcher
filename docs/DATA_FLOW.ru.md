@@ -398,7 +398,7 @@ presenter.RefreshAfterPresetToggle()
      │     (state.SyncDNSOptionsWithActivePresets)
      │     refresh DNS dropdown'ы (Final / DefaultDomainResolver / per-rule server)
      │
-     ├─► build.SyncOutboundsWithTemplate — по model.GlobalOutbounds,
+     ├─► business.SyncPresetDirections — по model.GlobalOutbounds,
      │     затем model.BumpRevision: производные виды пересчитываются по ревизии
      │
      ├─► refresh Directions tab UI

@@ -135,25 +135,6 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 		optionsMap[opt] = true
 	}
 
-	ensureSelected := func(ruleState *wizardmodels.RuleState) {
-		if !ruleState.Rule.HasOutbound {
-			return
-		}
-		if ruleState.SelectedOutbound != "" && optionsMap[ruleState.SelectedOutbound] {
-			return
-		}
-		// Выключенный корневой узел целью не предлагается, но уже выбранный
-		// остаётся и показывается тегом (SPEC 205, паритет с L×Box).
-		if wizardbusiness.RuleTargetTag(p.model, ruleState.SelectedOutbound) {
-			return
-		}
-		candidate := ruleState.Rule.DefaultOutbound
-		if candidate == "" || !optionsMap[candidate] {
-			candidate = ruleOptions[0]
-		}
-		ruleState.SelectedOutbound = candidate
-	}
-
 	wizardbusiness.EnsureFinalSelected(p.model, options)
 
 	p.UpdateUI(func() {
@@ -172,14 +153,14 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 				continue
 			}
 			if ruleWidget.Picker != nil {
-				ensureSelected(ruleState)
+				p.replaceLostTarget(ruleState, ruleOptions, optionsMap)
 				ruleWidget.Picker.SetOptions(ruleOptions, ruleState.SelectedOutbound, ruleChoices)
 				continue
 			}
 			if ruleWidget.Select == nil {
 				continue
 			}
-			ensureSelected(ruleState)
+			p.replaceLostTarget(ruleState, ruleOptions, optionsMap)
 			ruleWidget.Select.Options = ruleOptions
 			ruleWidget.Select.SetSelected(ruleState.SelectedOutbound)
 			ruleWidget.Select.Refresh()
@@ -196,6 +177,30 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 		p.guiState.UpdatingOutboundOptions = false
 		debuglog.DebugLog("RefreshOutboundOptions: UpdatingOutboundOptions reset to false")
 	})
+}
+
+// replaceLostTarget ставит правилу другую цель, если его прежней больше нет
+// среди options (known — они же множеством), и запоминает замену: о ней говорят
+// вкладка Final и список после Save машины.
+func (p *WizardPresenter) replaceLostTarget(ruleState *wizardmodels.RuleState, options []string, known map[string]bool) {
+	lost := ruleState.SelectedOutbound
+	if !ruleState.Rule.HasOutbound || lost != "" && known[lost] {
+		return
+	}
+	// Выключенный корневой узел целью не предлагается, но уже выбранный
+	// остаётся и показывается тегом (SPEC 205, паритет с L×Box).
+	if wizardbusiness.RuleTargetTag(p.model, lost) {
+		return
+	}
+	candidate := ruleState.Rule.DefaultOutbound
+	if candidate == "" || !known[candidate] {
+		candidate = options[0]
+	}
+	ruleState.SelectedOutbound = candidate
+	if lost != "" {
+		debuglog.WarnLog("rule %q targeted %q — no such target, now %q", ruleState.Rule.Label, lost, candidate)
+		p.model.NoteRuleTargetReset(ruleState, lost, candidate)
+	}
 }
 
 // InitializeTemplateState — выставляет дефолтные outbound'ы для CustomRules

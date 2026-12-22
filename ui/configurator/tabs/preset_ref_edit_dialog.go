@@ -462,6 +462,9 @@ func showEditPresetRefDialog(
 
 	convertButton := widget.NewButton(locale.T("Convert to user rule(s)"), nil)
 	convertButton.Importance = widget.LowImportance
+	if !presetConvertible(tplPreset) {
+		convertButton.Hide()
+	}
 
 	buttons := container.NewHBox(
 		convertButton,
@@ -507,7 +510,7 @@ func showEditPresetRefDialog(
 	convertButton.OnTapped = func() {
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
-			locale.Tf("Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.", tplPreset.Label),
+			presetConvertQuestion(model, tplPreset, working),
 			func(ok bool) {
 				if !ok {
 					return

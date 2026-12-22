@@ -63,7 +63,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		// (Restore missing / Add / Edit / Del / preset toggle) приводит
 		// state в правильный shape: новые outbounds получают expected
 		// preset update patches; orphan entries дропаются. Idempotent.
-		syncOutboundsLocal(model)
+		wizardbusiness.SyncPresetDirections(model)
 		rows := collectRowsForUI(model)
 		items := make([]fyne.CanvasObject, 0, len(rows)+2)
 

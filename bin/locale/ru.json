@@ -7808,6 +7808,18 @@
   "Configuration update is already in progress.": {
     "value": "Обновление конфигурации уже идёт."
   },
+  "DNS rules of this preset": {
+    "value": "DNS-правила этого пресета"
+  },
+  "DNS servers of this preset": {
+    "value": "DNS-серверы этого пресета"
+  },
+  "Not carried over to the rules:": {
+    "value": "В правила не переносятся:"
+  },
+  "the node filter this preset adds to %s": {
+    "value": "отбор узлов, который пресет добавляет в «%s»"
+  },
   "Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.": {
     "value": "Превратить «%s» в свои правила? Связь с шаблоном пропадёт: будущие обновления шаблона к ним не применятся."
   },

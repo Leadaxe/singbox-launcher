@@ -96,7 +96,7 @@ func (p *WizardPresenter) resetForeignRuleTargets() {
 		debuglog.WarnLog("SPEC 108: rule %q targeted %q — no such target, reset to %q",
 			rs.Rule.Label, target, wizardmodels.DefaultOutboundTag)
 		rs.SelectedOutbound = wizardmodels.DefaultOutboundTag
-		p.model.RuleTargetResets = append(p.model.RuleTargetResets, wizardmodels.RuleTargetReset{Rule: rs, Target: target})
+		p.model.NoteRuleTargetReset(rs, target, wizardmodels.DefaultOutboundTag)
 	}
 
 	// route.final: осиротевшая цель здесь увела бы ВЕСЬ трафик по умолчанию

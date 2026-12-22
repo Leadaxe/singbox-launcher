@@ -226,6 +226,33 @@ func SyncOutboundsWithTemplate(
 	*outbounds = out
 }
 
+// SyncOutboundsKeepingTargets — SyncOutboundsWithTemplate, при которой группа
+// пресета не исчезает, пока на неё ведут: used — теги целей. Группа, которую
+// больше не даёт ни один включённый пресет, остаётся собственной записью с тем
+// телом, что у неё было.
+func SyncOutboundsKeepingTargets(rules []state.Rule, outbounds *[]configtypes.Direction, td *template.TemplateData, target template.TargetSpec, used map[string]bool) {
+	if outbounds == nil || td == nil {
+		return
+	}
+	templateTags := TemplateOutboundTags(td)
+	synced := append([]configtypes.Direction(nil), *outbounds...)
+	SyncOutboundsWithTemplate(rules, &synced, td.Presets, templateTags, target)
+	kept := append([]configtypes.Direction(nil), *outbounds...)
+	for i, ob := range kept {
+		if ob.Ref == "" || ob.Ref == configtypes.RefTemplate || !used[ob.Tag] || findOutboundByTag(synced, ob.Tag) >= 0 {
+			continue
+		}
+		own := MergeOutboundUpdates(ob, td, target)
+		if own.Type == "" {
+			continue // пресета нет в шаблоне — тела взять неоткуда
+		}
+		own.Ref, own.Updates = "", nil
+		kept[i] = own
+	}
+	SyncOutboundsWithTemplate(rules, &kept, td.Presets, templateTags, target)
+	*outbounds = kept
+}
+
 // stripReferencedBody — для referenced entry (ref != "") очищает body-поля,
 // оставляя только tag + ref + updates. Body live из template/preset на render.
 // SPEC 058 shape.

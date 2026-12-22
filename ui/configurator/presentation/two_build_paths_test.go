@@ -214,6 +214,20 @@ func TestBothBuildPathsAgree(t *testing.T) {
 					}
 				}
 			}
+
+			// Цель, пропавшая из-за правки в окне, называется так же.
+			lost := model.CustomRules[0]
+			lost.SelectedOutbound, lost.Rule.HasOutbound = "REMOVED", true
+			p.replaceLostTarget(lost, []string{"proxy-out"}, map[string]bool{"proxy-out": true})
+			if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := wizardbusiness.BuildFinalReportConfig(model); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(buildReportLines(t), "\n"); lost.SelectedOutbound != "proxy-out" || !strings.Contains(got, "REMOVED") {
+				t.Errorf("замена цели в окне не названа, цель %q:\n%s", lost.SelectedOutbound, got)
+			}
 		})
 	}
 }

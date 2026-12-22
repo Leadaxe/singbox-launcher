@@ -405,7 +405,7 @@ presenter.RefreshAfterPresetToggle()
      │     created and removed on Save (state.SyncDNSOptionsWithActivePresets)
      │     refresh the DNS dropdowns (Final / DefaultDomainResolver / per-rule server)
      │
-     ├─► build.SyncOutboundsWithTemplate — over model.GlobalOutbounds
+     ├─► business.SyncPresetDirections — over model.GlobalOutbounds
      │     then model.BumpRevision: derived views are recomputed by revision
      │
      ├─► refresh Directions tab UI

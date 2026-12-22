@@ -245,8 +245,8 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 	return text, gen, nil
 }
 
-// feedRuleTargetResets — в отчёт: route.final и правило, чью цель загрузка
-// заменила на прямой выход. Сборка такой потери не видит: в модели уже новая цель. Правило, которому
+// feedRuleTargetResets — в отчёт: route.final и правило, чью цель
+// заменила загрузка или правка в окне. Сборка такой потери не видит: в модели уже новая цель. Правило, которому
 // выбрали другую цель, выключенное или удалённое не называется.
 func feedRuleTargetResets(gen config.BuildGeneration, model *wizardmodels.WizardModel) {
 	var entries []config.BuildReportEntry
@@ -258,7 +258,7 @@ func feedRuleTargetResets(gen config.BuildGeneration, model *wizardmodels.Wizard
 		})
 	}
 	for _, r := range model.RuleTargetResets {
-		if !r.Rule.Enabled || r.Rule.SelectedOutbound != wizardmodels.DefaultOutboundTag || !containsRule(model.CustomRules, r.Rule) {
+		if !r.Rule.Enabled || r.Rule.SelectedOutbound != r.To || !containsRule(model.CustomRules, r.Rule) {
 			continue
 		}
 		name := r.Rule.Rule.Label
@@ -268,7 +268,7 @@ func feedRuleTargetResets(gen config.BuildGeneration, model *wizardmodels.Wizard
 		entries = append(entries, config.BuildReportEntry{
 			Kind: config.BuildReportEmitDegraded,
 			Reason: locale.Tf("Rule \"%s\" now goes to \"%s\": its target \"%s\" is not a Direction or one of your servers. Choose a target on the Rules tab.",
-				name, wizardmodels.DefaultOutboundTag, r.Target),
+				name, r.To, r.Target),
 		})
 	}
 	config.AddBuildReportEntries(gen, entries)

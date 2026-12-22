@@ -11,7 +11,6 @@ package outbounds_configurator
 import (
 	"encoding/json"
 
-	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -249,24 +248,4 @@ func tagsAbove(rows []outboundRow, rowIndex int) []string {
 		tags = append(tags, rows[i].Outbound.Tag)
 	}
 	return tags
-}
-
-// syncOutboundsLocal — local sync helper: вызывает SyncOutboundsWithTemplate
-// на canonical model.GlobalOutbounds. Используется refreshList после любой
-// UI-мутации, чтобы новые entries получали expected preset patches, stale
-// entries — дропались. Idempotent — safe для repeated calls.
-//
-// SPEC 058-R-N: фикс для сценария «удалил template entry → Restore missing →
-// новый thin entry не имел preset updates пока юзер не toggle'нул preset».
-//
-// SPEC 117: запись ровно одна — canonical; второй проход по legacy-виду
-// model.ParserConfig снесён вместе с самим двоевластием представлений.
-func syncOutboundsLocal(model *wizardmodels.WizardModel) {
-	if model == nil || model.TemplateData == nil {
-		return
-	}
-	rulesV6 := wizardmodels.EmitStateRulesInAxisOrder(
-		model.RuleOrder, model.PresetRefs, model.CustomRules,
-	)
-	build.SyncOutboundsWithTemplate(rulesV6, &model.GlobalOutbounds, model.TemplateData.Presets, build.TemplateOutboundTags(model.TemplateData), model.Target)
 }

@@ -13,26 +13,30 @@ package tabs
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"singbox-launcher/core/build"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // convertPresetRefToUserRules дописывает в model.CustomRules правила пресета pr
-// со значениями переменных vars и возвращает их число. Группа пресета, в
-// которую ведёт хоть одно из них, остаётся в Направлениях собственной записью.
+// со значениями переменных vars и возвращает их число. Сам пресет убирает
+// вызывающий и зовёт RefreshAfterPresetToggle: группа пресета, в которую ведёт
+// хоть одно правило, тогда останется собственным Направлением.
 func convertPresetRefToUserRules(
 	model *wizardmodels.WizardModel,
 	tplPreset *wizardtemplate.Preset,
 	pr *wizardmodels.PresetRefState,
 	vars map[string]string,
 ) int {
-	if model == nil || tplPreset == nil || pr == nil {
+	if model == nil || pr == nil || !presetConvertible(tplPreset) {
 		return 0
 	}
 	frags, _, ok := wizardbusiness.ExpandPresetForView(model, tplPreset, vars)
@@ -91,7 +95,7 @@ func convertPresetRefToUserRules(
 		model.CustomRules = append(model.CustomRules, cr)
 		targets[target] = true
 	}
-	keepPresetGroups(model, tplPreset, vars, targets)
+	addPresetGroups(model, tplPreset, vars, targets)
 	return len(frags.RoutingRules)
 }
 
@@ -110,36 +114,102 @@ func presetRuleTarget(body map[string]interface{}) string {
 	return "reject"
 }
 
-// keepPresetGroups оставляет группы пресета, в которые ведут targets:
-// собственной записью Направления, с тем телом, что действовало. Вместе с
-// пресетом они бы исчезли, и правило ушло бы на прямой выход.
-func keepPresetGroups(model *wizardmodels.WizardModel, tplPreset *wizardtemplate.Preset, vars map[string]string, targets map[string]bool) {
+// presetConvertible — можно ли превратить пресет в свои правила. Нельзя, если
+// правил маршрута у него нет, он обязателен (загрузка вернёт его рядом с
+// копией), его правила собраны по узлам (новый узел в копию не попадёт) или
+// ведут к его собственному DNS-серверу (сервер уйдёт вместе с пресетом, и ядро
+// не запустится).
+func presetConvertible(tpl *wizardtemplate.Preset) bool {
+	if tpl == nil || len(tpl.Rules) == 0 || !tpl.IsSortable() || tpl.Locked || tpl.IsNodeLoop() {
+		return false
+	}
+	own := map[string]bool{}
+	for _, tag := range tpl.PresetDNSServerTags() {
+		own[tag] = true
+	}
+	if len(own) == 0 {
+		return true
+	}
+	for _, v := range tpl.Vars {
+		if v.Type == "dns_server" {
+			own["@"+v.Name] = true
+		}
+	}
+	for _, r := range tpl.Rules {
+		if usesDNSServer(r, own) {
+			return false
+		}
+	}
+	return true
+}
+
+func usesDNSServer(v interface{}, own map[string]bool) bool {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		if s, ok := x["server"].(string); ok && own[s] {
+			return true
+		}
+		for _, sub := range x {
+			if usesDNSServer(sub, own) {
+				return true
+			}
+		}
+	case []interface{}:
+		for _, sub := range x {
+			if usesDNSServer(sub, own) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// presetConvertLosses — что пресет со значениями vars даёт кроме правил
+// маршрута: в свои правила это не переносится.
+func presetConvertLosses(model *wizardmodels.WizardModel, tpl *wizardtemplate.Preset, vars map[string]string) []string {
+	var lost []string
+	if frags, _, ok := wizardbusiness.ExpandPresetForView(model, tpl, vars); ok {
+		if len(frags.DNSServers) > 0 {
+			lost = append(lost, locale.T("DNS servers of this preset"))
+		}
+		if frags.DNSRule != nil || len(frags.DNSRules) > 0 {
+			lost = append(lost, locale.T("DNS rules of this preset"))
+		}
+	}
+	entries, _ := build.ExpandPresetOutbounds(tpl, vars, model.Target)
+	for _, e := range entries {
+		if e.Mode == "update" && len(e.Config.Filters) > 0 {
+			lost = append(lost, locale.Tf("the node filter this preset adds to %s", e.Config.Tag))
+		}
+	}
+	return lost
+}
+
+// presetConvertQuestion — вопрос перед превращением.
+func presetConvertQuestion(model *wizardmodels.WizardModel, tpl *wizardtemplate.Preset, vars map[string]string) string {
+	text := locale.Tf("Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.", tpl.Label)
+	if lost := presetConvertLosses(model, tpl, vars); len(lost) > 0 {
+		text += "\n\n" + locale.T("Not carried over to the rules:") + "\n• " + strings.Join(lost, "\n• ")
+	}
+	return text
+}
+
+// addPresetGroups ставит в Направления группы пресета, в которые ведут targets,
+// если их там нет: пресет был выключен. Записи — ссылкой на пресет; собственными
+// их делает SyncPresetDirections, когда пресет ушёл.
+func addPresetGroups(model *wizardmodels.WizardModel, tplPreset *wizardtemplate.Preset, vars map[string]string, targets map[string]bool) {
 	entries, _ := build.ExpandPresetOutbounds(tplPreset, vars, model.Target)
 	for _, e := range entries {
 		tag := e.Config.Tag
 		if e.Mode != "add" || !targets[tag] {
 			continue
 		}
-		at := -1
+		present := false
 		for i := range model.GlobalOutbounds {
-			if model.GlobalOutbounds[i].Tag == tag {
-				at = i
-				break
-			}
+			present = present || model.GlobalOutbounds[i].Tag == tag
 		}
-		if at < 0 {
-			// Пресет выключен: группы в Направлениях нет.
-			own := e.Config
-			own.Ref = ""
-			model.GlobalOutbounds = append(model.GlobalOutbounds, own)
-			continue
-		}
-		if model.GlobalOutbounds[at].Ref != tplPreset.ID {
-			continue
-		}
-		if own := wizardbusiness.ResolveMergedOutbound(model, tag); own != nil {
-			own.Ref, own.Updates = "", nil
-			model.GlobalOutbounds[at] = *own
+		if !present {
+			model.GlobalOutbounds = append(model.GlobalOutbounds, configtypes.Direction{Tag: tag, Ref: tplPreset.ID})
 		}
 	}
 }
