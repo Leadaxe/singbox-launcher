@@ -43,7 +43,6 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
 	corestate "singbox-launcher/core/state"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
@@ -83,9 +82,7 @@ func (p *WizardPresenter) SaveConfig() {
 	p.SetSaveState("", 0.0)
 
 	// Состояние собирается здесь, в UI-потоке; в фон уходит только запись.
-	save := p.prepareSave()
-	remote := p.ConfigTarget() == constants.ConfigTargetRemote
-	go p.executeSaveOperation(save, remote)
+	go p.executeSaveOperation(p.prepareSave())
 }
 
 // ValidateSaveInput — та же проверка, что делает Save перед записью
@@ -139,7 +136,7 @@ func (p *WizardPresenter) checkSaveOperationState() bool {
 // Восстановление работающего sing-box config'а делается отдельным шагом:
 // `Update` пересобирает config через `core/build.BuildConfig` (фаза 5.1),
 // `Restart` пересобирает + kill+start процесса (фаза 5.3).
-func (p *WizardPresenter) executeSaveOperation(save *pendingSave, remote bool) {
+func (p *WizardPresenter) executeSaveOperation(save *pendingSave) {
 	defer p.finalizeSaveOperation()
 
 	// Save no longer needs outbounds parsing — state.json is purely declarative.
@@ -158,8 +155,8 @@ func (p *WizardPresenter) executeSaveOperation(save *pendingSave, remote bool) {
 	// SPEC 097: для remote-таргета Save дополнительно материализует конфиг
 	// в bin/remote-config.json и НЕ трогает локальные маркеры — локальное
 	// ядро к этому состоянию отношения не имеет.
-	if remote {
-		p.exportRemoteConfig()
+	if save.machine != nil {
+		p.exportRemoteConfig(save)
 		return
 	}
 
@@ -270,9 +267,7 @@ func (p *WizardPresenter) showSaveSuccessDialog(configPath string) {
 			d.Hide()
 		}
 		// Close wizard window only (not the main application)
-		if p.guiState.Window != nil {
-			p.guiState.Window.Close()
-		}
+		p.closeAfterSave()
 	})
 	okButton.Importance = widget.HighImportance
 
@@ -285,6 +280,15 @@ func (p *WizardPresenter) showSaveSuccessDialog(configPath string) {
 
 	d = dialogs.NewCustom(title, messageLabel, buttonsRow, "", p.guiState.Window)
 	d.Show()
+}
+
+// closeAfterSave — OK в сообщении об успешном Save. Закрывает тем же путём, что
+// крестик: правки, сделанные за время Save, он спросит, а не потеряет.
+func (p *WizardPresenter) closeAfterSave() {
+	p.guiState.SaveInProgress = false
+	if p.guiState.RequestClose != nil {
+		p.guiState.RequestClose()
+	}
 }
 
 // completeSaveOperation завершает операцию сохранения с небольшой задержкой.
@@ -315,8 +319,10 @@ func (p *WizardPresenter) completeSaveOperation() {
 // Локальные dirty-маркеры (MarkCacheStale / MarkConfigStale) намеренно НЕ
 // поднимаются: они означают «локальный config.json устарел», а remote-Save
 // его не касается.
-func (p *WizardPresenter) exportRemoteConfig() {
-	builder := p.machineBuilder()
+func (p *WizardPresenter) exportRemoteConfig(save *pendingSave) {
+	p.machineBuildMu.Lock()
+	defer p.machineBuildMu.Unlock()
+	builder := p.machineBuilder(save)
 	p.UpdateSaveStatusText(locale.T("Parsing subscriptions..."))
 	outPath, err := builder.writeRemoteConfig(false)
 	if err != nil {
@@ -327,7 +333,10 @@ func (p *WizardPresenter) exportRemoteConfig() {
 	}
 	lines := builder.remoteBuildLosses()
 	p.UpdateUI(func() {
-		p.showRemoteExportDialog(outPath, lines)
+		// Окно закрыли, пока шла сборка, — показывать негде.
+		if p.guiState.SaveInProgress {
+			p.showRemoteExportDialog(outPath, lines)
+		}
 	})
 }
 
@@ -447,7 +456,19 @@ func (p *WizardPresenter) WriteRemoteConfig() (string, error) {
 	return p.writeRemoteConfig(true)
 }
 
-// MaterializeAfterClose — материализация только что сохранённого state
+// SaveForClose сохраняет состояние и в фоне доводит его до конфига — Save в
+// вопросе при закрытии окна. Только UI-поток.
+func (p *WizardPresenter) SaveForClose() error {
+	save := p.prepareSave()
+	if err := save.write(); err != nil {
+		return err
+	}
+	p.finishSave(save)
+	go p.materializeAfterClose(save)
+	return nil
+}
+
+// materializeAfterClose — материализация только что сохранённого state
 // после закрытия окна визарда: та же развилка по цели, что у Save внутри
 // визарда (executeSaveOperation), но без диалогов на закрытом окне.
 //
@@ -459,14 +480,18 @@ func (p *WizardPresenter) WriteRemoteConfig() (string, error) {
 //
 // Блокирующая — звать из горутины. Ошибка экспорта — на главном окне: окна
 // визарда уже нет, а молчать нельзя, иначе Deploy унесёт старую сборку.
-func (p *WizardPresenter) MaterializeAfterClose() {
+func (p *WizardPresenter) materializeAfterClose(save *pendingSave) {
 	ac := core.GetController()
 	if ac == nil {
 		return
 	}
-	if p.ConfigTarget() == constants.ConfigTargetRemote {
-		if _, err := p.machineBuilder().writeRemoteConfig(false); err != nil {
-			debuglog.WarnLog("Close→Save: remote config for machine %q not written: %v", p.ConfigMachineID(), err)
+	if save.machine != nil {
+		// Сборка прошлого Save ещё идёт — эта пишет конфиг после неё.
+		p.machineBuildMu.Lock()
+		defer p.machineBuildMu.Unlock()
+		builder := p.machineBuilder(save)
+		if _, err := builder.writeRemoteConfig(false); err != nil {
+			debuglog.WarnLog("Close→Save: remote config for machine %q not written: %v", builder.ConfigMachineID(), err)
 			if ac.UIService != nil && ac.UIService.MainWindow != nil {
 				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), err)
 				// Отказ ядра — не провал сборки: файл записан, текст у ошибки свой.
@@ -498,9 +523,7 @@ func (p *WizardPresenter) showRemoteExportDialog(outPath string, losses []wizard
 		if d != nil {
 			d.Hide()
 		}
-		if p.guiState.Window != nil {
-			p.guiState.Window.Close()
-		}
+		p.closeAfterSave()
 	})
 	okButton.Importance = widget.HighImportance
 	buttonsRow := container.NewHBox(layout.NewSpacer(), okButton)

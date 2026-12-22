@@ -526,9 +526,8 @@ func initializeWizardContent(presenter *wizardpresentation.WizardPresenter, guiS
 	fynewidget.CenterOnScreen(wizardWindow)
 
 	// Close window via X
-	wizardWindow.SetCloseIntercept(func() {
-		handleCloseButton(presenter, guiState, wizardWindow)
-	})
+	guiState.RequestClose = func() { handleCloseButton(presenter, guiState, wizardWindow) }
+	wizardWindow.SetCloseIntercept(guiState.RequestClose)
 
 	wizardWindow.Show()
 }
@@ -1258,8 +1257,9 @@ func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *
 	// Слить GUI→модель без MarkAsChanged: иначе ложное «есть изменения» из-за расхождений виджет/модель при закрытии
 	presenter.MergeGUIToModel()
 
-	// Cancel save operation if in progress
-	if guiState.SaveInProgress {
+	// Cancel save operation if in progress. Правки, сделанные за время Save, в
+	// него не попали — о них спрашивает вопрос ниже.
+	if guiState.SaveInProgress && !presenter.HasUnsavedChanges() {
 		debuglog.InfoLog("handleCloseButton: Save operation in progress, cancelling and closing")
 		presenter.CancelSaveOperation()
 		wizardWindow.Close()
@@ -1282,15 +1282,15 @@ func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *
 			// Save to state.json + материализация — тот же flow, что у
 			// in-wizard Save (presenter.SaveConfig), но без progress UI:
 			// окно всё равно закрывается. Развилка по цели живёт в
-			// MaterializeAfterClose: удалённой машине пишется ЕЁ config.json,
+			// materializeAfterClose: удалённой машине пишется ЕЁ config.json,
 			// локальной — пересобирается bin/config.json. Раньше тут
 			// безусловно шёл локальный rebuild, и config.json машины
 			// отставал от её state.json — Deploy уносил прошлую сборку.
-			if err := presenter.SaveCurrentState(); err != nil {
+			if err := presenter.SaveForClose(); err != nil {
 				dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w", locale.T("Failed to save state"), err))
 				return
 			}
-			go presenter.MaterializeAfterClose()
+			presenter.CancelSaveOperation()
 			wizardWindow.Close()
 		})
 		saveButton.Importance = widget.HighImportance
@@ -1300,6 +1300,7 @@ func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *
 				d.Hide()
 			}
 			// Discard — несохранённые правки выкидываются, rebuild не нужен.
+			presenter.CancelSaveOperation()
 			wizardWindow.Close()
 		})
 		discardButton.Importance = widget.MediumImportance

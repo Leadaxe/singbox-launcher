@@ -60,6 +60,9 @@ type WizardPresenter struct {
 	// draftOwner — окно, для чьей машины этот презентер собирает конфиг по
 	// снимку (machineBuilder); nil — сам себе хозяин.
 	draftOwner *WizardPresenter
+	// machineBuildMu — сборки конфига машины по очереди: файл у них один, и
+	// последним в нём остаётся последний Save.
+	machineBuildMu sync.Mutex
 }
 
 // NewWizardPresenter создает новый презентер визарда.

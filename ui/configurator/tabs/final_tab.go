@@ -471,18 +471,16 @@ func (r *finalBuildRunner) loop() {
 		// MergeGUIToModel читает виджеты — ему на UI-поток, синхронно: сборка
 		// обязана считать ровно то, что сейчас в форме, а не то, что было до
 		// последнего нажатия клавиши.
-		done := make(chan struct{})
-		fyne.Do(func() {
-			r.presenter.MergeGUIToModel()
-			close(done)
-		})
-		<-done
+		r.presenter.InUI(r.presenter.MergeGUIToModel)
+		edits := r.presenter.Edits()
 
 		text, gen, err := r.build()
+		// Модель правили из дочернего окна, пока шла сборка: итог уже не о ней.
+		edited := r.presenter.Edits() != edits
 
 		r.mu.Lock()
 		r.state = finalBuildState{done: err == nil, err: err, gen: gen}
-		again := r.pending
+		again := r.pending || edited
 		r.pending = false
 		if !again {
 			r.running = false

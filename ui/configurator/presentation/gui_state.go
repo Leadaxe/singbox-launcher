@@ -143,6 +143,10 @@ type GUIState struct {
 	// и от её собственных vars (gateway_mode → LAN-интерфейсы).
 	RefreshTargetTabFromModel func()
 
+	// RequestClose закрывает окно тем же путём, что крестик: с вопросом о
+	// несохранённых правках.
+	RequestClose func()
+
 	// UI-флаги состояния операций
 	SaveInProgress          bool
 	UpdatingOutboundOptions bool

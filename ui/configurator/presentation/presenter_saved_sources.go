@@ -2,10 +2,10 @@ package presentation
 
 import (
 	"fmt"
-	"reflect"
 
 	"singbox-launcher/core"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -35,15 +35,26 @@ type pendingSave struct {
 	base  corestate.SourcesBase
 	store *wizardbusiness.StateStore
 	path  string // только для журнала и сообщения
-	rev   uint64
 	edits uint64
 	// sent — источники окна; state.Sources после записи — то, что в файле.
 	sent []wizardmodels.Source
+	// machine — та же модель для сборки конфига машины; nil — цель local.
+	machine *wizardmodels.WizardModel
 }
 
 // prepareSave собирает состояние из модели. Только UI-поток.
 func (p *WizardPresenter) prepareSave() *pendingSave {
+	remote := p.ConfigTarget() == constants.ConfigTargetRemote
+	if remote {
+		p.SyncGUIToModel()
+		// До состояния: секрет обязан быть одним и тем же в файле и в конфиге.
+		wizardbusiness.MaterializeSecretsIfNeeded(p.model)
+	}
 	state := p.CreateStateFromModel("", "")
+	var machine *wizardmodels.WizardModel
+	if remote {
+		machine = wizardbusiness.SnapshotForBuild(p.model)
+	}
 	store := p.GetStateStore()
 	// Точку отсчёта ставит finishSave: запись идёт и из фона.
 	store.OnCurrentState(nil)
@@ -53,10 +64,10 @@ func (p *WizardPresenter) prepareSave() *pendingSave {
 		store: store,
 		// Путь честный, по цели и машине: лог с локальным путём при записи в
 		// папку удалённой машины врал при разборе инцидентов.
-		path:  platform.GetWizardStatePathFor(core.GetController().FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID()),
-		rev:   p.model.Revision,
-		edits: p.edits,
-		sent:  state.Sources,
+		path:    platform.GetWizardStatePathFor(core.GetController().FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID()),
+		edits:   p.edits,
+		sent:    state.Sources,
+		machine: machine,
 	}
 }
 
@@ -85,18 +96,12 @@ func (p *WizardPresenter) finishSave(s *pendingSave) {
 // adoptSavedSources приводит модель к записанному: Save мог принести из файла
 // новые узлы подписок и вердикты ядра.
 func (p *WizardPresenter) adoptSavedSources(s *pendingSave) {
-	saved := s.state.Sources
-	p.savedSources = corestate.NewSourcesBase(saved)
-	changed := false
-	for i := range saved {
-		// Слияние меняет записи на месте: порядок и состав те же, что у sent.
-		if !reflect.DeepEqual(saved[i], s.sent[i]) && wizardbusiness.ApplyFetchSnapshot(p.model, &saved[i], s.rev) {
-			changed = true
-		}
-	}
+	p.savedSources = corestate.NewSourcesBase(s.state.Sources)
+	merged, changed := corestate.MergeSaved(p.model.Sources, s.sent, s.state.Sources)
 	if !changed {
 		return
 	}
+	p.model.Sources = merged
 	p.model.BumpRevision()
 	p.model.PreviewNeedsParse = true
 	wizardbusiness.InvalidateNodePool(p.model)

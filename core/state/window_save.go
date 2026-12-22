@@ -63,6 +63,21 @@ func SaveOver(path string, s *State, base SourcesBase) error {
 	return s.save(path)
 }
 
+// MergeSaved возвращает записанное в окно: sent — что окно отдало на запись,
+// saved — что оказалось в файле, window — окно сейчас. Правило то же, что у
+// SaveOver: поменянное в окне за время записи остаётся его. Результат с saved
+// ничего не делит. false — запись ничего не принесла, window не изменился.
+func MergeSaved(window, sent, saved []Source) ([]Source, bool) {
+	if reflect.DeepEqual(sent, saved) {
+		return window, false
+	}
+	own := make([]Source, len(saved))
+	for i := range saved {
+		own[i] = saved[i].Clone()
+	}
+	return mergeDiskIntoWindow(window, NewSourcesBase(sent), own), true
+}
+
 func mergeDiskIntoWindow(window []Source, base SourcesBase, disk []Source) []Source {
 	diskByID := make(map[string]*Source, len(disk))
 	for i := range disk {

@@ -18,6 +18,7 @@ package business
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -36,9 +37,17 @@ import (
 	wizardutils "singbox-launcher/ui/configurator/utils"
 )
 
-// ParseAndPreview — ParseAndPreviewOn, когда моделью владеет вызывающий поток.
+// ErrParseOutdated — модель сменилась, пока шёл разбор: результат выброшен.
+var ErrParseOutdated = errors.New("model changed during the parse")
+
+// ParseAndPreview — ParseAndPreviewOn, когда моделью владеет вызывающий поток;
+// выброшенный результат ошибкой не считается.
 func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
-	return ParseAndPreviewOn(ctx, configService, func(fn func()) { fn() })
+	err := ParseAndPreviewOn(ctx, configService, func(fn func()) { fn() })
+	if errors.Is(err, ErrParseOutdated) {
+		return nil
+	}
+	return err
 }
 
 // ParseAndPreviewOn собирает узлы модели и пишет в неё результат.
@@ -152,7 +161,7 @@ func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(
 	updater.UpdateSaveButtonText("Save")
 	if !applied {
 		debuglog.InfoLog("parseAndPreview: model revision changed during generation, outbound results discarded")
-		return nil
+		return ErrParseOutdated
 	}
 
 	subscription.LogDuplicateTagStatistics(tagCounts, "ConfigWizard")

@@ -86,18 +86,27 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 	}
 
 	state := p.CreateStateFromModel("", "")
-	save := &pendingSave{state: state, base: p.savedSources, store: store, rev: m.Revision, edits: p.edits, sent: state.Sources}
+	save := &pendingSave{state: state, base: p.savedSources, store: store, edits: p.edits,
+		sent: state.Sources, machine: wizardbusiness.SnapshotForBuild(m)}
 	if err := save.write(); err != nil {
 		t.Fatal(err)
 	}
+	// Пока шла запись, в окне сняли галку узла и сменили настройку.
+	m.Sources[0].Nodes[0].SetNodeEnabled(false)
+	m.SettingsVars["log_level"] = "edited-later"
+	p.SourcesChanged(SourcesChange{})
 	p.finishSave(save)
+	if m.Sources[0].Nodes[0].Enabled || !p.HasUnsavedChanges() {
+		t.Error("правка, сделанная во время записи, пропала из окна")
+	}
 	if len(m.Sources[0].Nodes) != 2 {
 		t.Fatalf("новый узел не дошёл до окна: %+v", m.Sources[0].Nodes)
 	}
 
-	// Сборщик — как machineBuilder у открытого окна.
-	b := NewWizardPresenter(p.buildSnapshot(), &GUIState{}, nil)
-	b.draftOwner = p
+	b := p.machineBuilder(save)
+	if b.model.SettingsVars["log_level"] == "edited-later" || !b.model.Sources[0].Nodes[0].Enabled {
+		t.Error("в сборку конфига машины попала несохранённая правка")
+	}
 	if b.nodesParsed() {
 		t.Fatal("конфиг машины собрался бы по разбору до загрузки")
 	}
@@ -169,6 +178,27 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 	}
 	if n := saved(); !n[1].Enabled || n[1].CoreRejectedReason() != "" {
 		t.Errorf("включённый рукой узел снова выключен: %+v", n[1])
+	}
+}
+
+// TestParseRestartsAfterEdit — модель правят посреди разбора: он идёт заново и
+// заканчивается узлами, а не ждёт смены вкладки.
+func TestParseRestartsAfterEdit(t *testing.T) {
+	t.Cleanup(config.ResetBuildReport)
+	m := newCanonicalCRUDModel()
+	p := NewWizardPresenter(m, &GUIState{}, nil)
+	left := 2
+	gen := &editDuringParse{ConfigService: &readAllGenerator{}, edit: func() {
+		if left > 0 {
+			left--
+			m.BumpRevision()
+		}
+	}}
+	if err := p.parseNodesWith(gen); err != nil {
+		t.Fatal(err)
+	}
+	if !p.nodesParsed() || left != 0 {
+		t.Fatalf("узлы не разобраны (правок осталось %d)", left)
 	}
 }
 

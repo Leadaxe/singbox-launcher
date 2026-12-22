@@ -6,7 +6,10 @@
 package presentation
 
 import (
+	"errors"
+
 	"singbox-launcher/core"
+	corestate "singbox-launcher/core/state"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -27,25 +30,51 @@ func (p *WizardPresenter) InUI(fn func()) {
 	<-done
 }
 
-// machineBuilder — сборщик конфига машины по снимку окна; из фоновой горутины.
-//
-// Свой презентер без окна над копией модели: разбор и сборка идут по тому, что
-// сохранили, и правка в окне посреди сборки их не сбивает. В окно возвращаются
-// только выключения узлов, отвергнутых ядром. Окна нет — собирает он сам.
-func (p *WizardPresenter) machineBuilder() *WizardPresenter {
-	if p.guiState == nil || p.guiState.Window == nil {
-		return p
+// machineBuilder — сборщик конфига машины по записанному состоянию save: свой
+// презентер без окна над моделью, снятой вместе с ним. Источники — из файла:
+// Save мог принести в него узлы, которых в окне не было. Правки, сделанные в
+// окне позже, в сборку не попадают; в окно из неё возвращаются только
+// выключения узлов, отвергнутых ядром.
+func (p *WizardPresenter) machineBuilder(save *pendingSave) *WizardPresenter {
+	m := save.machine
+	if sources, changed := corestate.MergeSaved(m.Sources, save.sent, save.state.Sources); changed {
+		m.Sources = sources
+		m.PreviewNeedsParse = true
+		m.BumpRevision()
 	}
-	b := NewWizardPresenter(p.buildSnapshot(), &GUIState{}, p.templateLoader)
-	b.model.AutoParseInProgress = false // разбор окна идёт по модели окна
+	m.AutoParseInProgress = false // разбор окна идёт по модели окна
+	b := NewWizardPresenter(m, &GUIState{}, p.templateLoader)
 	b.draftOwner = p
 	return b
 }
 
-// parseNodes — разбор узлов модели; из фоновой горутины.
+// parseAttempts — сколько раз подряд начинать разбор заново, если модель
+// правят быстрее, чем он идёт.
+const parseAttempts = 5
+
+// parseNodes — разбор узлов модели; из фоновой горутины. Модель сменилась по
+// ходу — разбирает заново: выброшенный результат иначе ждал бы смены вкладки.
 func (p *WizardPresenter) parseNodes(ac *core.AppController) error {
-	return wizardbusiness.ParseAndPreviewOn(p,
-		&wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}, p.InUI)
+	return p.parseNodesWith(&wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService})
+}
+
+func (p *WizardPresenter) parseNodesWith(cs wizardbusiness.ConfigService) error {
+	for i := 1; ; i++ {
+		err := wizardbusiness.ParseAndPreviewOn(p, cs, p.InUI)
+		if !errors.Is(err, wizardbusiness.ErrParseOutdated) {
+			return err
+		}
+		if i == parseAttempts {
+			return nil // узлов нет, PreviewNeedsParse стоит — решает вызывающий
+		}
+		p.InUI(func() { p.model.AutoParseInProgress = true })
+	}
+}
+
+// Edits — счётчик правок окна; из фоновой горутины.
+func (p *WizardPresenter) Edits() (n uint64) {
+	p.InUI(func() { n = p.edits })
+	return n
 }
 
 // buildSnapshot — снимок модели для сборки конфига; из фоновой горутины.
