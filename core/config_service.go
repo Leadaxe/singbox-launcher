@@ -54,8 +54,10 @@ func NewConfigService(ac *AppController) *ConfigService {
 		// Failure to persist is non-fatal — we just regenerate next time;
 		// nothing depends on stability across restarts until the user opts in.
 		if s.HWID == "" {
-			s.EnsureHWID()
-			if err := locale.SaveSettings(binDir, s); err != nil {
+			if err := locale.UpdateSettings(binDir, func(cur *locale.Settings) {
+				cur.EnsureHWID()
+				s = *cur
+			}); err != nil {
 				debuglog.WarnLog("ConfigService: persist generated HWID: %v", err)
 			}
 		}
