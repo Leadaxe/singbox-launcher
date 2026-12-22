@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
 
 // Ядро под платформу удалённой машины (SPEC 161, вкладка Core окна Service):
@@ -22,6 +23,14 @@ import (
 // targetCoreSumsFile — файл сумм в каждом релизе форка: строки
 // `<sha256 архива>␠␠<имя ассета>` (по архивам, не по бинарям).
 const targetCoreSumsFile = "SHA256SUMS"
+
+// CoreChecksumError — скачанный архив ядра не совпал с SHA256SUMS релиза.
+// Текст видит пользователь, суммы — в логе.
+type CoreChecksumError struct{}
+
+func (CoreChecksumError) Error() string {
+	return locale.T("The downloaded core file does not match the checksum of its release and was deleted. Try again later or over another network.")
+}
 
 // ErrNoTargetAsset — форк не публикует сборку под платформу машины
 // (например, linux/386): шаги загрузки остаются с плейсхолдером.
@@ -194,20 +203,10 @@ func (ac *AppController) downloadCoreForTarget(ctx context.Context, version, goo
 	out.Asset = asset
 	out.Path = filepath.Join(dir, TargetCoreFileName(version, goos, goarch, out.Packed))
 	out.SidecarPath = out.Path + ".sha256"
-	wantSHA := sums[asset]
-	if sums != nil && wantSHA == "" {
-		debuglog.WarnLog("DownloadCoreForTarget: %s has no line for %s", targetCoreSumsFile, asset)
-	}
-	out.SumsMissing = wantSHA == ""
-	if out.ArchiveSHA, err = sha256File(archive); err != nil {
+	if out.ArchiveSHA, out.SumsVerified, err = verifyCoreArchive(archive, asset, sums); err != nil {
 		return out, err
 	}
-	if !out.SumsMissing {
-		if !strings.EqualFold(out.ArchiveSHA, wantSHA) {
-			return out, fmt.Errorf("%s: sha256 %s does not match %s (%s)", asset, out.ArchiveSHA, targetCoreSumsFile, wantSHA)
-		}
-		out.SumsVerified = true
-	}
+	out.SumsMissing = !out.SumsVerified
 
 	progress <- DownloadProgress{Progress: 80, Message: "Extracting archive...", Status: "extracting"}
 	binName := "sing-box"
@@ -242,6 +241,26 @@ func (ac *AppController) downloadCoreForTarget(ctx context.Context, version, goo
 	return out, nil
 }
 
+// verifyCoreArchive сверяет скачанный архив ядра с SHA256SUMS релиза — и для
+// этого компьютера, и для другой машины. Сверить не с чем (файл сумм не
+// скачался или ассета в нём нет) — verified=false без ошибки и строка в логе.
+func verifyCoreArchive(archive, asset string, sums map[string]string) (sha string, verified bool, err error) {
+	if sha, err = sha256File(archive); err != nil {
+		return "", false, err
+	}
+	want := sums[asset]
+	if want == "" {
+		debuglog.WarnLog("core download: %s (sha256 %s) is not verified: no checksum in %s", asset, sha, targetCoreSumsFile)
+		return sha, false, nil
+	}
+	if !strings.EqualFold(sha, want) {
+		debuglog.ErrorLog("core download: %s: sha256 %s does not match %s (%s)", asset, sha, targetCoreSumsFile, want)
+		return sha, false, CoreChecksumError{}
+	}
+	debuglog.InfoLog("core download: %s matches %s", asset, targetCoreSumsFile)
+	return sha, true, nil
+}
+
 // fetchReleaseSums — SHA256SUMS релиза как имя ассета → sha256; nil — файл
 // не скачался (best-effort: ядро всё равно скачается, sha бинаря покажется
 // для ручной сверки).
@@ -259,7 +278,7 @@ func (ac *AppController) fetchReleaseSums(ctx context.Context, version, dest str
 	close(sink)
 	<-drained
 	if err != nil {
-		debuglog.WarnLog("DownloadCoreForTarget: %s unavailable: %v", targetCoreSumsFile, err)
+		debuglog.WarnLog("core download: %s unavailable: %v", targetCoreSumsFile, err)
 		return nil
 	}
 	f, err := os.Open(dest)

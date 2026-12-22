@@ -4766,6 +4766,9 @@
   "%s (needs macOS 13)": {
     "value": "%s (нужна macOS 13)"
   },
+  "The downloaded core file does not match the checksum of its release and was deleted. Try again later or over another network.": {
+    "value": "Скачанный файл ядра не совпал с контрольной суммой релиза и удалён. Повторите попытку позже или через другую сеть."
+  },
   "On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer.": {
     "value": "На Apple Silicon ядру sing-box нужна macOS 13 (Ventura) или новее."
   },
