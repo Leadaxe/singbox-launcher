@@ -794,6 +794,9 @@ func (s *sanitizer) value(path, prefix string, f *registry.Field, raw interface{
 	if !s.applyMinWhen(path, f, v) {
 		return nil, false
 	}
+	if !s.applyIDSpace(path, prefix, f, v) {
+		return nil, false
+	}
 	v = s.applyMaxWhen(path, f, v)
 	s.noteNormalized(path, f, raw, v)
 	s.advisory(path, prefix, f, v)
@@ -1003,6 +1006,128 @@ func (s *sanitizer) applyMinWhen(path string, f *registry.Field, v interface{}) 
 		s.warn(mw.Code, path, v, f.Secret, params)
 	}
 	return false
+}
+
+// applyIDSpace судит ёмкость пространства идентификаторов (Field.IDSpace):
+// поле — диапазон длины, сосед — алфавит. Ядро xhttp (resolveSessionID)
+// отвергает весь конфиг, если алфавит не ASCII, длина не разбирается, нижняя
+// граница не выше нуля или len(alphabet)^min < порога, поэтому узел уходит
+// в dropped. Судится только пара, где заданы оба поля: одно без другого —
+// забота requires.
+func (s *sanitizer) applyIDSpace(path, prefix string, f *registry.Field, v interface{}) bool {
+	is := f.IDSpace
+	if is == nil || is.Action != "drop_node" {
+		return true
+	}
+	length, ok := v.(string)
+	if !ok {
+		return true
+	}
+	length = strings.TrimSpace(length)
+	raw, ok := s.pathValue(is.Alphabet, prefix)
+	if !ok {
+		return true
+	}
+	table, ok := raw.(string)
+	if !ok {
+		return true
+	}
+	table = strings.TrimSpace(table)
+	if length == "" || table == "" {
+		return true
+	}
+	if IDSpaceSufficient(table, length, is.Named, is.Min) {
+		return true
+	}
+	shown := is.Alphabet[strings.LastIndex(is.Alphabet, ".")+1:] + "=" + table + " " +
+		path[strings.LastIndex(path, ".")+1:] + "=" + length
+	s.dropNode(is.Code, path, shown, false, map[string]string{
+		"path":  path,
+		"field": path,
+		"value": shown,
+	})
+	return false
+}
+
+// IDSpaceSufficient — зеркало resolveSessionID ядра (transport/v2rayxhttp/
+// meta.go): имя алфавита разворачивается по named (регистр значим), алфавит
+// обязан быть ASCII, длина — «N» или «N-M» (перевёрнутая пара допустима),
+// нижняя граница выше нуля, len(alphabet)^min ≥ minSpace.
+func IDSpaceSufficient(table, length string, named map[string]string, minSpace float64) bool {
+	if chars, ok := named[table]; ok {
+		table = chars
+	}
+	for i := 0; i < len(table); i++ {
+		if table[i] > 127 {
+			return false
+		}
+	}
+	lo, ok := idSpaceRangeMin(length)
+	if !ok || lo <= 0 {
+		return false
+	}
+	size := len(table)
+	if size <= 1 {
+		return false
+	}
+	space := 1.0
+	for i := 0; i < lo; i++ {
+		space *= float64(size)
+		if space >= minSpace {
+			return true
+		}
+	}
+	return space >= minSpace
+}
+
+// idSpaceRangeMin — нижняя граница диапазона так, как её читает parseRange
+// ядра: без «-» — одно число, иначе две части по первому «-».
+func idSpaceRangeMin(text string) (int, bool) {
+	if !strings.Contains(text, "-") {
+		n, err := strconv.Atoi(text)
+		return n, err == nil
+	}
+	parts := strings.SplitN(text, "-", 2)
+	lo, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+	if err != nil {
+		return 0, false
+	}
+	hi, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil {
+		return 0, false
+	}
+	if hi < lo {
+		lo = hi
+	}
+	return lo, true
+}
+
+// pathValue — значение соседа по пути: из ЧИСТОЙ карты, если поле уже
+// обошли, иначе из исходной (те же кандидаты пути, что у pathEquals).
+func (s *sanitizer) pathValue(path, prefix string) (interface{}, bool) {
+	candidates := []string{path}
+	if prefix != "" {
+		if i := strings.Index(path, "."); i >= 0 {
+			head := path[:i]
+			if head == prefix || strings.HasSuffix(prefix, "."+head) {
+				candidates = append(candidates, joinPath(prefix, path[i+1:]))
+			}
+		}
+		candidates = append(candidates, joinPath(prefix, path))
+	}
+	for _, p := range candidates {
+		if s.gone(p) {
+			continue
+		}
+		parts := strings.Split(p, ".")
+		if v, ok := s.lookupClean(parts); ok {
+			return v, true
+		}
+		if v, ok := lookupPath(s.srcRoot, parts); ok {
+			return v, true
+		}
+	}
+	return nil, false
 }
 
 // minWhenAbsent разбирает поля, которые порога не прошли ОТСУТСТВИЕМ.

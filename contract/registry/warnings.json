@@ -2448,6 +2448,30 @@
       "dart": null,
       "go": null
     },
+    "xhttp_session_id_space": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value"
+      ],
+      "title_en": "XHTTP: session id settings rejected",
+      "title_ru": "XHTTP: настройки идентификатора сессии отвергнуты",
+      "text_en": "The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the minimum length). The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
+      "text_ru": "Настройки идентификатора сессии XHTTP ({value}) ядро не принимает: нужен ASCII-алфавит и не меньше 2^31 возможных идентификаторов (размер алфавита в степени минимальной длины). Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",
+      "cause_en": "The provider shortened the session id, for example to fit a CDN. The core requires more than 2.1 billion possible ids so that two clients never end up in one server-side session.",
+      "cause_ru": "Провайдер укоротил идентификатор сессии — например, чтобы уложиться в ограничения CDN. Ядру нужно больше 2,1 миллиарда возможных идентификаторов, чтобы два клиента никогда не попали в одну сессию на сервере.",
+      "fix_en": [
+        "Ask the provider to lengthen session_length (Base62 needs at least 6, hex at least 8) or widen session_table.",
+        "Until then, use another node from the subscription."
+      ],
+      "fix_ru": [
+        "Попросите провайдера удлинить session_length (для Base62 нужно не меньше 6, для hex — не меньше 8) или расширить session_table.",
+        "До тех пор пользуйтесь другим узлом подписки."
+      ],
+      "desc": "Пара transport.session_table/session_length у xhttp, которую ядро отвергает целиком (resolveSessionID в transport/v2rayxhttp/meta.go): не-ASCII алфавит, неразбираемая длина, нижняя граница ≤ 0 или len(alphabet)^min < 2^31. Правило id_space поля session_length; узел уходит в dropped. Пример: Base62 с длиной 4 (4PDA, 22.12.2026).",
+      "dart": null,
+      "go": null
+    },
     "tls_field_unsupported_naive": {
       "severity": "warning",
       "params": [

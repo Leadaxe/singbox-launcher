@@ -6,7 +6,7 @@
   "type": "object",
   "definitions": {
     "coreRejects": {
-      "description": "Признак отказа ядра (контракт 1.1.87, LxBox §577): нарушение правила роняет старт ВСЕГО конфига. Ставится рядом с `code` правила, которое помечает: у объекта правила (`on_invalid`, элемент `conflicts`/`requires`, `default_when`, `min_when`, `max_when`, `coerce_when`, элемент `body.relations`) — это правило; у самого поля — правила поля без своего объекта (тип, `values`, `format`, `pattern`, `required`, `forbidden_for` с кодом поля `code`), кроме кодов из `forbidden_codes`. Правило с признаком — ЖЁСТКОЕ: применяется и к авторскому телу (PARSING_PRINCIPLES §10). Без признака правило мягкое: на авторском теле оно только сообщает, предупреждение получает `applied: false`.",
+      "description": "Признак отказа ядра (контракт 1.1.87, LxBox §577): нарушение правила роняет старт ВСЕГО конфига. Ставится рядом с `code` правила, которое помечает: у объекта правила (`on_invalid`, элемент `conflicts`/`requires`, `default_when`, `min_when`, `id_space`, `max_when`, `coerce_when`, элемент `body.relations`) — это правило; у самого поля — правила поля без своего объекта (тип, `values`, `format`, `pattern`, `required`, `forbidden_for` с кодом поля `code`), кроме кодов из `forbidden_codes`. Правило с признаком — ЖЁСТКОЕ: применяется и к авторскому телу (PARSING_PRINCIPLES §10). Без признака правило мягкое: на авторском теле оно только сообщает, предупреждение получает `applied: false`.",
       "type": "boolean"
     },
     "mapperRule": {
@@ -412,6 +412,20 @@
       "required": ["min", "code", "action"],
       "additionalProperties": false
     },
+    "idSpace": {
+      "description": "Ёмкость пространства идентификаторов: поле — диапазон длины «N» или «N-M», сосед `alphabet` — алфавит (имя из `named` или строка символов). Ядро (xhttp session id) требует ASCII-алфавит, разбираемую длину с нижней границей выше нуля и len(alphabet)^min_length не меньше `min`; иначе отвергает ВЕСЬ конфиг. Судится только когда заданы оба поля (одно без другого — забота requires). Пробелы по краям обоих значений не считаются, имена алфавитов регистрозависимы, как в ядре.",
+      "type": "object",
+      "properties": {
+        "core_rejects": { "$ref": "#/definitions/coreRejects" },
+        "alphabet": { "type": "string", "description": "Путь соседа-алфавита (transport.session_table)." },
+        "named": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Именованные алфавиты ядра → их символы." },
+        "min": { "type": "number", "description": "Нижний порог ёмкости (включительно)." },
+        "code": { "type": "string", "description": "Код из registry/warnings.json." },
+        "action": { "enum": ["drop_node"] }
+      },
+      "required": ["alphabet", "min", "code", "action"],
+      "additionalProperties": false
+    },
     "bodyRelation": {
       "description": "Именованная связь МЕЖДУ НЕСКОЛЬКИМИ полями тела, которую атрибутами одного поля не записать. `conflicts`/`requires` живут у поля и говорят про пару «я и сосед»; здесь свойство НАБОРА: у AmneziaWG диапазоны magic-заголовков h1-h4 обязаны попарно не пересекаться, виноват может быть любой из четырёх, и снятие одного пару не развело бы. Неизвестный вид связи санитайзер пропускает молча — реестр вправе уехать вперёд кода, и правило-опечатка не должна ронять узлы; новый вид заводится вместе с его исполнением.",
       "type": "object",
@@ -555,6 +569,7 @@
         "default_when": { "$ref": "#/definitions/defaultWhen" },
         "max_when": { "$ref": "#/definitions/maxWhen" },
         "min_when": { "$ref": "#/definitions/minWhen" },
+        "id_space": { "$ref": "#/definitions/idSpace" },
         "coerce_when": { "$ref": "#/definitions/coerceWhen" },
         "on_hop_required": { "$ref": "#/definitions/onHopRequired" },
         "required_unless": { "$ref": "#/definitions/requiredUnless" },

@@ -179,6 +179,11 @@ type Field struct {
 	// человек» означало бы оставить пользователя без VPN (в отличие от
 	// потолка MTU, где узел собирается и работает хуже).
 	MinWhen *MinWhen `json:"min_when"`
+	// IDSpace — ёмкость пространства идентификаторов (контракт 1.1.248):
+	// поле — диапазон длины, сосед IDSpace.Alphabet — алфавит. Ядро xhttp
+	// отвергает ВЕСЬ конфиг, если len(alphabet)^min_length < Min, алфавит не
+	// ASCII или длина не разбирается; узел уходит в dropped.
+	IDSpace *IDSpace `json:"id_space"`
 	// CoerceWhen — УСЛОВНАЯ замена годного значения (контракт 1.1.61):
 	// значение из `values` при выполненном `when` заменяется на `value` с
 	// кодом. Условие судится по ГОТОВОМУ телу, после обхода: сосед, снятый
@@ -469,6 +474,20 @@ type MinWhen struct {
 	AbsentIsZero bool       `json:"absent_is_zero"`
 	When         *Condition `json:"when"`
 	CoreRejects  bool       `json:"core_rejects"`
+}
+
+// IDSpace — ёмкость пространства идентификаторов (см. Field.IDSpace).
+//
+// Named разворачивает имя алфавита в его символы (регистр значим, как в
+// ядре); строка не из Named — литеральный алфавит. Action — только
+// "drop_node": ядро отвергает пару на загрузке всего конфига.
+type IDSpace struct {
+	Alphabet    string            `json:"alphabet"`
+	Named       map[string]string `json:"named"`
+	Min         float64           `json:"min"`
+	Code        string            `json:"code"`
+	Action      string            `json:"action"`
+	CoreRejects bool              `json:"core_rejects"`
 }
 
 // CoerceWhen — условная замена значения (см. Field.CoerceWhen).
@@ -2236,6 +2255,9 @@ func (f *Field) ruleCoreRejects(code string) bool {
 	}
 	if f.MinWhen != nil {
 		see(f.MinWhen.Code, f.MinWhen.CoreRejects)
+	}
+	if f.IDSpace != nil {
+		see(f.IDSpace.Code, f.IDSpace.CoreRejects)
 	}
 	if f.CoerceWhen != nil {
 		see(f.CoerceWhen.Code, f.CoerceWhen.CoreRejects)

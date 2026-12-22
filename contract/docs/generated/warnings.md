@@ -144,6 +144,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ws_early_data_converted`](#ws_early_data_converted) · `info` — WebSocket: early data converted
 - [`xhttp_mode_forced_packet_up`](#xhttp_mode_forced_packet_up) · `warning` — XHTTP mode set to packet-up
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
+- [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
 - [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: certificate pinning not applied
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
 - [`xray_extra_entries_dropped`](#xray_extra_entries_dropped) · `warning` — Configuration: extra entries dropped
@@ -2712,6 +2713,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`xhttp.uplink_data_placement`](protocols/_transports.md#body-xhttp-uplink-data-placement) — the value does not fit the field → removed
   - [`xhttp.x_padding_method`](protocols/_transports.md#body-xhttp-x-padding-method) — the value does not fit the field → removed
   - [`xhttp.x_padding_placement`](protocols/_transports.md#body-xhttp-x-padding-placement) — the value does not fit the field → removed
+
+<a id="xhttp_session_id_space"></a>
+### xhttp_session_id_space
+
+**severity:** `warning` · **params:** `path`, `value`
+
+**XHTTP: session id settings rejected**
+
+- **What happened:** The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the minimum length). The node was dropped, because the core rejects such an entry and would refuse to start the whole config.
+- **Why it happens:** The provider shortened the session id, for example to fit a CDN. The core requires more than 2.1 billion possible ids so that two clients never end up in one server-side session.
+- **What you can do:**
+  - Ask the provider to lengthen session_length (Base62 needs at least 6, hex at least 8) or widen session_table.
+  - Until then, use another node from the subscription.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="xray_cert_chain_pin_unsupported"></a>
 ### xray_cert_chain_pin_unsupported

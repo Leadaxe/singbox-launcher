@@ -977,9 +977,27 @@
                 "code": "field_requires"
               }
             ],
+            "id_space": {
+              "alphabet": "transport.session_table",
+              "named": {
+                "ALPHABET": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                "Alphabet": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+                "BASE36": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                "Base62": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+                "HEX": "0123456789ABCDEF",
+                "alphabet": "abcdefghijklmnopqrstuvwxyz",
+                "base36": "0123456789abcdefghijklmnopqrstuvwxyz",
+                "hex": "0123456789abcdef",
+                "number": "0123456789"
+              },
+              "min": 2147483648,
+              "action": "drop_node",
+              "code": "xhttp_session_id_space",
+              "core_rejects": true
+            },
             "desc_en": "Length range of the session id.",
             "desc_ru": "Диапазон длины идентификатора сессии.",
-            "impl": "«min-max»; нижняя граница > 0 и len(table)^min > 2^31, иначе ошибка (transport/v2rayxhttp/meta.go). Парное с session_table."
+            "impl": "«N» или «N-M»; нижняя граница > 0, алфавит ASCII и len(table)^min ≥ 2^31, иначе ядро отвергает весь конфиг (transport/v2rayxhttp/meta.go resolveSessionID) — правило id_space. Парное с session_table."
           },
           "uplink_data_placement": {
             "type": "enum",

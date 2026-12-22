@@ -11754,3 +11754,23 @@ QUIC по IPv6 через WARP не поднимается, при 1300 — пр
 3. Сохранённые узлы, бэкап и подписки не мигрируются: их ссылки несут свой
    mtu (у узлов WARP — 1280 явно).
 
+
+## 242. Контракт 1.1.248 — xhttp: пара session_table/session_length, которую ядро отвергает, хоронит узел (22.12.2026)
+
+Жалоба 4PDA 22.12.2026: узел подписки с `sessionIDTable: Base62`,
+`sessionIDLength: 4` доходил до ядра, ядро отвечало «alphabet 62 ^ min
+length 4 < 2147483648 ids» отказом ВСЕГО конфига, автозапуск вставал.
+
+1. Новый атрибут поля тела `id_space` (схема `idSpace`) у
+   `body.variants.xhttp.fields.session_length` в `transports.json`: алфавит из
+   соседа `transport.session_table` (имена ядра в `named`, регистр значим),
+   порог `min` 2^31, `action: drop_node`, код `xhttp_session_id_space`
+   (`core_rejects`).
+2. Исполнить в санитайзере тела (`body_sanitizer.dart`) зеркально Go
+   (`nodeflow.applyIDSpace` / `IDSpaceSufficient`): судить только когда
+   заданы оба поля; обрезать пробелы; не-ASCII алфавит, неразбираемая длина
+   («N» или «N-M», перевёрнутая пара допустима), нижняя граница ≤ 0, алфавит
+   из одного символа или len^min < 2^31 → узел в dropped с
+   `value` = `session_table=<…> session_length=<…>`.
+3. Корпус: `body/xray/xhttp_session_id_space_too_small` (Base62/4 уходит,
+   Base62/6-8 проходит).
