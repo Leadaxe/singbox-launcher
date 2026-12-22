@@ -558,9 +558,11 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 
 	// Ни у списка серверов, ни у списка правил своей прокрутки нет: оба
 	// растут на полную высоту, а прокручивается вся вкладка целиком.
+	// Колесо над полем размера кэша двигает вкладку.
+	wheel := components.NewWheelThrough()
 	bottom := container.NewVBox(
 		strategyAndCacheRow,
-		cacheBlock,
+		wheel.Wrap(cacheBlock),
 		widget.NewSeparator(),
 		rulesHeader,
 		rulesPanel,
@@ -575,10 +577,12 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	// (приём components.WrapInScrollWithGutter, только прокрутка вертикальная):
 	// полоса не ложится ни на рамки панелей, ни на кнопки шапки. Своих
 	// распорок в строках поэтому нет.
-	return container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(),
+	scroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(),
 		container.NewVBox(
 			serversHeader,
 			serversPanel,
 			bottom,
 		)))
+	wheel.SetScroll(scroll)
+	return scroll
 }

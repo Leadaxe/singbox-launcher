@@ -28,6 +28,7 @@ import (
 	internaldialogs "singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -236,15 +237,21 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	ipCIDREntry := widget.NewMultiLineEntry()
 	ipCIDREntry.SetPlaceHolder(locale.T("one CIDR per line (e.g. 10.0.0.0/8)"))
 
+	// Колесо над полями двигает форму, пока текст поля помещается.
+	wheel := components.NewWheelThrough()
+	field := func(e *widget.Entry) fyne.CanvasObject {
+		row, _ := wheel.WrapMultiline(e, e)
+		return row
+	}
 	inlineSection := container.NewVBox(
 		widget.NewLabel(locale.T("Domain suffix:")),
-		domainSuffixEntry,
+		field(domainSuffixEntry),
 		widget.NewLabel(locale.T("Domain (exact):")),
-		domainEntry,
+		field(domainEntry),
 		widget.NewLabel(locale.T("Domain keyword:")),
-		keywordEntry,
+		field(keywordEntry),
 		widget.NewLabel(locale.T("IP CIDR:")),
-		ipCIDREntry,
+		field(ipCIDREntry),
 	)
 
 	// === Server picker (общий) ===
@@ -341,7 +348,9 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	}
 	refreshJSON()
 
-	formTab := container.NewTabItem(locale.T("Form"), container.NewScroll(container.NewPadded(formContent)))
+	formScroll := container.NewScroll(container.NewPadded(formContent))
+	wheel.SetScroll(formScroll)
+	formTab := container.NewTabItem(locale.T("Form"), formScroll)
 	jsonTab := container.NewTabItem(locale.T("JSON"), container.NewScroll(container.NewPadded(jsonEntry.Object())))
 	tabs := container.NewAppTabs(formTab, jsonTab)
 	// JSON → Form: правка в JSON переносится в форму, а не затирается ею

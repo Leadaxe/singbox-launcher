@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 )
 
 // Строка шага окна Service: «N  заголовок», поле команды, ⧉ и ▶ (SPEC 161
@@ -40,6 +41,8 @@ type serviceRunner struct {
 	init   core.ServiceInit
 	// title — имя машины для подтверждения опасных шагов.
 	title string
+	// wheel — колесо над полем команды двигает окно.
+	wheel *components.WheelThrough
 }
 
 // terminalCommand — что ▶ отдаёт Terminal; ok=false — ▶ не предлагать, note —
@@ -112,7 +115,7 @@ func serviceStepRow(r *serviceRunner, title, hint string, step core.ServiceStep,
 		runBtn.SetToolTip(tip)
 		buttons.Add(runBtn)
 	}
-	box.Add(container.NewBorder(nil, nil, nil, container.NewVBox(buttons), entry))
+	box.Add(serviceMultilineRow(r.wheel, buttons, entry))
 
 	var notes []string
 	if hint != "" {

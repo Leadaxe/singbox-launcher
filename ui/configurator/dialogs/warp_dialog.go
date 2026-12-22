@@ -167,7 +167,7 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	// Окно фиксированного размера с обычным VScroll внутри решает это — тот же
 	// паттерн, что add_rule_dialog / preset_ref_edit (Edit Rule).
 	scrollInner := container.NewBorder(nil, nil, nil, components.NewScrollGutter(), content)
-	scroll := container.NewVScroll(scrollInner)
+	scroll := components.WheelScroll(scrollInner, container.NewVScroll)
 
 	cancelButton := widget.NewButton(locale.T("Cancel"), closeWindow)
 	createButton := widget.NewButton(locale.T("Create"), func() {

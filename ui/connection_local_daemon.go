@@ -182,8 +182,8 @@ func showCommandHelpDialog(ac *core.AppController, win fyne.Window, title, text,
 	if command != "" {
 		content.Add(container.NewBorder(nil, nil, nil, buttons, cmdEntry))
 	}
-	scrolled := container.NewVScroll(container.NewBorder(nil, nil, nil,
-		components.NewScrollGutter(), content))
+	scrolled := components.WheelScroll(container.NewBorder(nil, nil, nil,
+		components.NewScrollGutter(), content), container.NewVScroll)
 	dlg := dialogs.NewCustom(title, scrolled, nil, locale.T("OK"), win)
 	dlg.Resize(fyne.NewSize(520, 360))
 	dlg.Show()

@@ -22,6 +22,7 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -59,6 +60,9 @@ type NodeForm struct {
 
 	// scheme — схема формы: по ней ищутся действия полей (node_form_action.go).
 	scheme string
+	// wheel — колесо над полями отдаётся прокрутке, в которой стоит форма
+	// (SetScroll).
+	wheel *components.WheelThrough
 
 	box      *fyne.Container
 	onChange func()
@@ -87,6 +91,7 @@ func NewNodeForm(scheme string, opts wizardbusiness.NodeFormOptions, onChange fu
 		optionAdvisory: map[string]*widget.Label{},
 		onChange:       onChange,
 		scheme:         scheme,
+		wheel:          components.NewWheelThrough(),
 	}
 	classic := wizardbusiness.NodeFormClassicBackend()
 
@@ -127,6 +132,20 @@ func NewNodeForm(scheme string, opts wizardbusiness.NodeFormOptions, onChange fu
 
 // Object — корневой объект формы.
 func (o *NodeForm) Object() *fyne.Container { return o.box }
+
+// SetScroll — прокрутка окна, в которой стоит форма: ей достаётся колесо над
+// полями.
+func (o *NodeForm) SetScroll(s *container.Scroll) { o.wheel.SetScroll(s) }
+
+// wheelRow — строка поля под слоем колеса; многострочное поле забирает
+// колесо, только когда текст в него не помещается.
+func (o *NodeForm) wheelRow(ctl fyne.CanvasObject, e *widget.Entry) fyne.CanvasObject {
+	if !e.MultiLine {
+		return o.wheel.Wrap(ctl)
+	}
+	row, _ := o.wheel.WrapMultiline(ctl, e)
+	return row
+}
 
 // Model — модель формы.
 func (o *NodeForm) Model() *wizardbusiness.NodeFormModel { return o.model }
@@ -235,7 +254,7 @@ func (o *NodeForm) addField(grid *fyne.Container, f *wizardbusiness.NodeFormFiel
 		if f.Kind == wizardbusiness.NodeFormKindLines {
 			ctl = withFileButton(ctl, e)
 		}
-		add(widget.NewLabel(locale.T(f.Label)), ctl)
+		add(widget.NewLabel(locale.T(f.Label)), o.wheelRow(ctl, e))
 		defer act.addErrorRow(grid)
 	}
 	if f.Hint != "" {
@@ -280,6 +299,7 @@ func (o *NodeForm) addChoice(grid *fyne.Container, c *wizardbusiness.NodeFormCho
 		left := widget.NewLabel("")
 		grid.Add(left)
 		ctl, act := o.withFieldAction(f, e)
+		ctl = o.wheelRow(ctl, e)
 		grid.Add(ctl)
 		cells := []fyne.CanvasObject{left, ctl}
 		if f.Hint != "" {

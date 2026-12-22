@@ -440,6 +440,12 @@ func showSourceEditWindowAt(
 	postfixEntry := widget.NewEntry()
 	postfixEntry.SetPlaceHolder(locale.T("postfix"))
 
+	// Колесо над полями вкладки Settings двигает вкладку, а не уходит в поле.
+	// Поле исходника листается само, когда текст в него не помещается; его
+	// OnChanged меняет режим правки, поэтому слой пересчитывается отдельно.
+	wheel := components.NewWheelThrough()
+	uriField, syncURIWheel := wheel.WrapMultiline(uriEntry, uriEntry)
+
 	// SPEC 108: одна галка вместо прежних четырёх (`Local auto`,
 	// `Local select`, `Exclude from global`, `Expose tags`), из восьми
 	// комбинаций которых осмысленной была ровно одна. Галка отвечает на
@@ -807,9 +813,9 @@ func showSourceEditWindowAt(
 	// тег-политика — свойство контейнера, а не источника состава.
 	tagPolicyBlock := func() {
 		settingsContent.Add(widget.NewLabel(locale.T("Tag prefix")))
-		settingsContent.Add(prefixEntry)
+		settingsContent.Add(wheel.Wrap(prefixEntry))
 		settingsContent.Add(widget.NewLabel(locale.T("Tag postfix")))
-		settingsContent.Add(postfixEntry)
+		settingsContent.Add(wheel.Wrap(postfixEntry))
 		// Список переменных — прямо под полями, а не за иконкой «?» и
 		// не в доках: их семь, они конкретны, и без них поля префикса —
 		// пустое приглашение угадывать. Подсказка одна на оба поля:
@@ -912,6 +918,7 @@ func showSourceEditWindowAt(
 					return
 				}
 				setSourceOriginURI(p, strings.TrimSpace(s))
+				syncURIWheel()
 			}
 			originBtnRow.Objects = []fyne.CanvasObject{originCopyBtn, originCancelBtn, originRegenBtn}
 		} else {
@@ -927,6 +934,7 @@ func showSourceEditWindowAt(
 			originBtnRow.Objects = []fyne.CanvasObject{originCopyBtn, originEditBtn}
 		}
 		originBtnRow.Refresh()
+		syncURIWheel()
 	}
 	originBtnRow = container.NewHBox(originCopyBtn, originEditBtn)
 	// Стартуем в чтении: правка — осознанное действие.
@@ -978,6 +986,7 @@ func showSourceEditWindowAt(
 			if raw := sourceOriginURI(&scratch); raw != uriEntry.Text {
 				uriEntry.OnChanged = nil
 				uriEntry.SetText(raw)
+				syncURIWheel()
 				originTextAtOpen = raw
 				setOriginMode(false)
 			}
@@ -1001,6 +1010,7 @@ func showSourceEditWindowAt(
 	// показе — Regen может сменить схему узла. После записи — то же, что у
 	// блока Tailscale: JSON, поле Origin узла-тела, пометка изменений.
 	formUIs := map[string]*nodeFormBlock{}
+	var settingsScroll *container.Scroll // создаётся ниже, после сборки формы
 	formUIFor := func(scheme string) *nodeFormBlock {
 		if scheme == "" {
 			return nil
@@ -1009,6 +1019,7 @@ func showSourceEditWindowAt(
 			return ui
 		}
 		ui := newNodeFormBlock(scheme, func() *wizardmodels.Node { return &scratch.Node }, afterFormWrite)
+		ui.setScroll(settingsScroll)
 		formUIs[scheme] = ui
 		return ui
 	}
@@ -1071,7 +1082,7 @@ func showSourceEditWindowAt(
 			// нет, и показывать настройки закачки, которой не будет, значит
 			// обещать несуществующее поведение.
 			settingsContent.Add(widget.NewLabel(locale.T("Folder name")))
-			settingsContent.Add(nameEntry)
+			settingsContent.Add(wheel.Wrap(nameEntry))
 			settingsContent.Add(widget.NewSeparator())
 			tagPolicyBlock()
 			settingsContent.Add(widget.NewSeparator())
@@ -1088,7 +1099,7 @@ func showSourceEditWindowAt(
 			// новой записи не получает. Второе имя рядом с тегом только путало:
 			// правишь подпись — а в конфиге и в ссылках стоит тег.
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
@@ -1110,7 +1121,7 @@ func showSourceEditWindowAt(
 			if tailscaleEditableNode(&scratch.Node) {
 				settingsContent.Add(widget.NewSeparator())
 				tsUI.load(&scratch.Node)
-				settingsContent.Add(tsUI.content)
+				settingsContent.Add(wheel.Wrap(tsUI.content))
 			}
 			if formUI := formUIFor(nodeFormEditableNode(&scratch.Node)); formUI != nil {
 				settingsContent.Add(widget.NewSeparator())
@@ -1120,7 +1131,7 @@ func showSourceEditWindowAt(
 			if awgVisibleFor() {
 				settingsContent.Add(widget.NewSeparator())
 				awgUI.load(&scratch.Node)
-				settingsContent.Add(awgUI.content)
+				settingsContent.Add(wheel.Wrap(awgUI.content))
 			} else if awgConflictsWithDetour() {
 				// Узел приехал С обфускацией И с detour — так бывает у ссылки
 				// от провайдера или у состояния, собранного до этой формы.
@@ -1160,7 +1171,7 @@ func showSourceEditWindowAt(
 			// показывался бы в один-два ряда.
 			uriSizeRect := canvas.NewRectangle(color.Transparent)
 			uriSizeRect.SetMinSize(fyne.NewSize(0, uriEntryMinHeightFor(&scratch)))
-			settingsContent.Add(container.NewStack(uriSizeRect, uriEntry))
+			settingsContent.Add(container.NewStack(uriSizeRect, uriField))
 			// Ручной config_json переопределяет происхождение — без пометки
 			// правка «молча не работает» и путает. Текст говорит «origin», а
 			// не «URI»: у JSON-узла в поле выше лежит объект, и звать его URI
@@ -1181,7 +1192,7 @@ func showSourceEditWindowAt(
 			// подписке: пользователь видел поле «Subscription URL» у группы,
 			// которая ничего не качает (дыра Д3).
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 
@@ -1190,20 +1201,20 @@ func showSourceEditWindowAt(
 			// что о ней известно, — тег и исходник; Detour ей неприменим
 			// типом (features/sources.md §Unsupported).
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(widget.NewLabel(locale.T("Origin")))
 			uriSizeRect := canvas.NewRectangle(color.Transparent)
 			uriSizeRect.SetMinSize(fyne.NewSize(0, uriEntryMinHeightFor(&scratch)))
-			settingsContent.Add(container.NewStack(uriSizeRect, uriEntry))
+			settingsContent.Add(container.NewStack(uriSizeRect, uriField))
 
 		case v.isSub:
 			// Подписка: URL + Tag prefix/postfix + свёртка + Detour.
 			settingsContent.Add(widget.NewLabel(locale.T("Subscription URL")))
-			settingsContent.Add(urlEntry)
+			settingsContent.Add(wheel.Wrap(urlEntry))
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(sectionHeader(locale.T("Subscription identification")))
-			settingsContent.Add(identityBlock.content)
+			settingsContent.Add(wheel.Wrap(identityBlock.content))
 			settingsContent.Add(widget.NewSeparator())
 			tagPolicyBlock()
 			settingsContent.Add(widget.NewSeparator())
@@ -1215,7 +1226,7 @@ func showSourceEditWindowAt(
 			// Вид, которого реестр не знает. Не молчим и не подсовываем чужую
 			// форму: показываем тег — единственное, что есть у всякой строки.
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 		}
 
 		// Раздел «Уведомления» — ПОСЛЕДНИМ блоком формы, под всеми
@@ -1245,9 +1256,13 @@ func showSourceEditWindowAt(
 	// call pattern): сам скролл встаёт вплотную к краю окна, а содержимое
 	// держится от полосы на её ширину. Снаружи (как было) отступ давал пустой
 	// столбец рядом с полосой; без отступа вовсе полоса ложилась на текст.
-	settingsScroll := container.NewVScroll(
+	settingsScroll = container.NewVScroll(
 		container.NewBorder(nil, nil, nil, components.NewScrollGutter(), settingsContent))
 	settingsScroll.SetMinSize(fyne.NewSize(0, sourceEditSettingsScrollMinH))
+	wheel.SetScroll(settingsScroll)
+	for _, ui := range formUIs {
+		ui.setScroll(settingsScroll)
+	}
 	settingsWithGutter := settingsScroll
 
 	previewStatus := widget.NewLabel(locale.T("Loading..."))
@@ -2149,7 +2164,7 @@ func showSourceEditWindowAt(
 	// Вкладка «Группа» — только у КОНТЕЙНЕРОВ (подписка и папка) и только при
 	// включённой свёртке (как «Автовыбор» у Направления, SPEC 104): показывать
 	// настройки того, чего нет, — значит предлагать настроить выключённое.
-	foldTab := container.NewTabItem(locale.T("Group"), container.NewVScroll(foldTabBody.content))
+	foldTab := container.NewTabItem(locale.T("Group"), components.WheelScroll(foldTabBody.content, container.NewVScroll))
 	var tabs *container.AppTabs
 	// Главная вкладка — СВОЯ у каждого вида, а не «Settings для всех, кроме
 	// цепочки»: у цепочки это её позиции, у контейнера — состав, у узла —
@@ -2159,14 +2174,14 @@ func showSourceEditWindowAt(
 		// У цепочки вкладка позиций — главная и первая: остальное окно
 		// (подписка, URI, свёртка) к ней не относится.
 		chainTab := container.NewTabItem(locale.T("Chain"),
-			container.NewVScroll(chainTabBody.built))
+			components.WheelScroll(chainTabBody.built, container.NewVScroll))
 		tabs = container.NewAppTabs(chainTab, jsonTab)
 	case groupTabBody != nil:
 		// SPEC 201: у ручной группы две главные вкладки — Settings (имя и
 		// автовыбор) и Members · N (состав). Открывается Settings, у новой
 		// пустой группы — Members: настраивать ей нечего, пока нет членов.
 		groupSettingsTab := container.NewTabItem(locale.T("Settings"),
-			container.NewVScroll(groupTabBody.settingsView))
+			components.WheelScroll(groupTabBody.settingsView, container.NewVScroll))
 		groupMembersTab := container.NewTabItem(MembersTabTitle(groupTabBody.MemberCount()),
 			container.NewVScroll(groupTabBody.membersView))
 		tabs = container.NewAppTabs(groupSettingsTab, groupMembersTab, jsonTab)

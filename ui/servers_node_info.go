@@ -25,6 +25,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -520,6 +521,14 @@ func withScrollGutter(body fyne.CanvasObject) fyne.CanvasObject {
 	gutter := canvas.NewRectangle(color.Transparent)
 	gutter.SetMinSize(fyne.NewSize(nodeInfoScrollbarGutter, 0))
 	return container.NewScroll(container.NewBorder(nil, nil, nil, gutter, body))
+}
+
+// wheelScrollGutter — withScrollGutter для вкладки с полями: колесо над
+// полем, обёрнутым wheel, двигает вкладку.
+func wheelScrollGutter(body fyne.CanvasObject, wheel *components.WheelThrough) *container.Scroll {
+	s := withScrollGutter(body).(*container.Scroll)
+	wheel.SetScroll(s)
+	return s
 }
 
 // finishNodeInfoWindow показывает окно без вкладок — используется, когда узла

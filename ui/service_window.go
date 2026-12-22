@@ -153,7 +153,9 @@ type serviceView struct {
 	sections   map[string]*widget.Accordion
 	pairForm   *servicePairForm
 	secret     *widget.Entry
-	download   *targetCoreDownload
+	// wheel — колесо над полями секций двигает окно.
+	wheel    *components.WheelThrough
+	download *targetCoreDownload
 }
 
 func newServiceView(ac *core.AppController, win fyne.Window, src serviceSource, tab serviceTab) *serviceView {
@@ -162,8 +164,15 @@ func newServiceView(ac *core.AppController, win fyne.Window, src serviceSource, 
 		items:    make(map[serviceTab]*widget.AccordionItem),
 		bodies:   make(map[serviceTab]*fyne.Container),
 		sections: make(map[string]*widget.Accordion),
+		wheel:    components.NewWheelThrough(),
 	}
 	v.rows = src.LocalRows(win)
+	for _, row := range []*fyne.CanvasObject{&v.rows.Install, &v.rows.Bootstrap, &v.rows.Restart,
+		&v.rows.FreshInvite, &v.rows.Pair, &v.rows.Address, &v.rows.Secret, &v.rows.Uninstall} {
+		if *row != nil {
+			*row = v.wheel.Wrap(*row)
+		}
+	}
 	v.order = []serviceTab{serviceTabNotRunning, serviceTabCore, serviceTabPairing, serviceTabReference, serviceTabSuggested}
 	if v.rows.Uninstall != nil {
 		v.order = append(v.order, serviceTabUninstall)
@@ -186,8 +195,10 @@ func newServiceView(ac *core.AppController, win fyne.Window, src serviceSource, 
 	v.cmdBar = newServiceCommandBar(v)
 	v.header = container.NewVBox()
 	// Одна прокрутка на всё окно, место под её полосу — колонкой справа.
-	v.root = container.NewStack(container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(),
-		container.NewVBox(v.header, v.acc))))
+	scroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(),
+		container.NewVBox(v.header, v.acc)))
+	v.wheel.SetScroll(scroll)
+	v.root = container.NewStack(scroll)
 
 	v.update(true)
 	src.Poll(func() { v.update(false) })
@@ -236,7 +247,7 @@ func (v *serviceView) render() {
 	}
 	c := &serviceTabCtx{
 		v: v, s: s, rec: core.BuildServiceRecipes(in),
-		run: &serviceRunner{win: v.win, remote: remote, ssh: ssh, init: s.Platform.Init, title: s.Title},
+		run: &serviceRunner{win: v.win, wheel: v.wheel, remote: remote, ssh: ssh, init: s.Platform.Init, title: s.Title},
 	}
 	builders := map[serviceTab]func(*serviceTabCtx) fyne.CanvasObject{
 		serviceTabNotRunning: buildNotRunningTab,
@@ -503,10 +514,10 @@ func (v *serviceView) pairFormFor() *servicePairForm {
 	f.status.Wrapping = fyne.TextWrapWord
 	f.status.Hide()
 	f.advanced = widget.NewAccordion(widget.NewAccordionItem(locale.T("Advanced (address, secret)"),
-		widget.NewForm(
+		v.wheel.Wrap(widget.NewForm(
 			widget.NewFormItem(locale.T("Address"), f.addr),
 			widget.NewFormItem(locale.T("Secret"), f.secret),
-		)))
+		))))
 	f.btn = widget.NewButton(locale.T("Pair"), v.onPair)
 	f.btn.Importance = widget.HighImportance
 	v.pairForm = f

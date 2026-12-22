@@ -22,6 +22,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 )
 
 // networkQualityConfigURL — URL конфига теста, общий для окон до выхода
@@ -224,8 +225,9 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 	})
 	run.Importance = widget.HighImportance
 
+	wheel := components.NewWheelThrough()
 	body := container.NewVBox(
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Config")), nil, urlEntry),
+		wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Config")), nil, urlEntry)),
 		diagnosticsCaption(locale.T("Needs a Responsiveness server (Apple networkQuality format).")),
 		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
 		diagnosticsCaption(locale.Tf("The test downloads and uploads for up to %d s — noticeable on mobile data.", maxRuntime)),
@@ -241,9 +243,8 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 			cancel()
 		}
 	}
-	out := withScrollGutter(body)
-	scroll, _ = out.(*container.Scroll)
-	return out, stop
+	scroll = wheelScrollGutter(body, wheel)
+	return scroll, stop
 }
 
 // nqSaved — сохранённый прогон Network Quality для показа из истории.

@@ -27,6 +27,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/textnorm"
+	"singbox-launcher/ui/components"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -631,14 +632,16 @@ func ShowEditDialog(
 		}
 	}
 
+	// Колесо над полями двигает форму; список других тегов листается сам.
+	wheel := components.NewWheelThrough()
 	form := container.NewVBox(
 		widget.NewLabel(locale.T("Tag")),
-		tagEntry,
+		wheel.Wrap(tagEntry),
 		autoTwinCheck,
 		widget.NewLabel(locale.T("Node filter (regular expression body; empty = every node)")),
-		filterValBox,
+		wheel.Wrap(filterValBox),
 		widget.NewLabel(locale.T("Default node (regular expression; first match wins)")),
-		container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry),
+		wheel.Wrap(container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry)),
 		widget.NewLabel(locale.T("Extra options offered in the picker")),
 		container.NewHBox(directCheck, blockCheck),
 		scrollOther,
@@ -652,6 +655,7 @@ func ShowEditDialog(
 	widthSpacer.SetMinSize(fyne.NewSize(400, 0))
 	scrollContent := container.NewStack(widthSpacer, formWithGap)
 	dialogScroll := container.NewScroll(scrollContent)
+	wheel.SetScroll(dialogScroll)
 	dialogScroll.SetMinSize(fyne.NewSize(400, 400))
 
 	// Preview tab: uses preview cache from the wizard model (via editPresenter.Model()).
@@ -913,7 +917,7 @@ func ShowEditDialog(
 		rawEntry.SetText(string(b))
 	}
 
-	autoScroll := container.NewScroll(autoTabContent)
+	autoScroll := components.WheelScroll(autoTabContent, container.NewScroll)
 	autoScroll.SetMinSize(fyne.NewSize(400, 400))
 	autoTabItem := container.NewTabItem(locale.T("Auto-select"), autoScroll)
 

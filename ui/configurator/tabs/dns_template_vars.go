@@ -26,6 +26,7 @@ import (
 
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -138,7 +139,7 @@ func dnsServerVarRowStore(p *wizardpresentation.WizardPresenter, m *wizardmodels
 // окне, сверху — это единственное, что там можно менять, и прятать их за
 // кнопку значило бы требовать лишний клик ради того, за чем окно и
 // открывают. nil, если параметров нет.
-func dnsTemplateVarRows(p *wizardpresentation.WizardPresenter, tag string) fyne.CanvasObject {
+func dnsTemplateVarRows(p *wizardpresentation.WizardPresenter, tag string, wheel *components.WheelThrough) fyne.CanvasObject {
 	decls := dnsServerVarsFor(p, tag)
 	if len(decls) == 0 {
 		return nil
@@ -160,7 +161,7 @@ func dnsTemplateVarRows(p *wizardpresentation.WizardPresenter, tag string) fyne.
 				title = vd.Name
 			}
 			store := dnsServerVarRowStore(p, m, td, tag, decls, rebuild)
-			rows.Add(buildVarRow(p, m, td, vd, title, vd.Tooltip, true, gs, store))
+			rows.Add(wheelVarRow(wheel, vd, buildVarRow(p, m, td, vd, title, vd.Tooltip, true, gs, store)))
 		}
 		rows.Refresh()
 	}

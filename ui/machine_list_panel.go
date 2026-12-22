@@ -745,6 +745,7 @@ func (p *machineListPanel) showHealthDetails(d services.RemoteDaemon, h services
 	// обрезанием.
 	multiline := map[string]bool{locale.Tf("Connection failures this session (%d)", len(p.failures(d.ID))): true, leftOutTitle: true}
 
+	wheel := components.NewWheelThrough()
 	items := make([]*widget.FormItem, 0, len(rows))
 	var plain strings.Builder
 	for _, r := range rows {
@@ -760,14 +761,15 @@ func (p *machineListPanel) showHealthDetails(d services.RemoteDaemon, h services
 			// пришлось бы возить поле горизонтально, чтобы прочитать причину.
 			m.Wrapping = fyne.TextWrapWord
 			m.SetMinRowsVisible(6)
-			items = append(items, widget.NewFormItem(r[0], m))
+			field, _ := wheel.WrapMultiline(m, m)
+			items = append(items, widget.NewFormItem(r[0], field))
 			fmt.Fprintf(&plain, "%s:\n%s\n", r[0], r[1])
 			continue
 		}
 		v := widget.NewEntry()
 		v.SetText(r[1])
 		v.Wrapping = fyne.TextWrapOff
-		items = append(items, widget.NewFormItem(r[0], v))
+		items = append(items, widget.NewFormItem(r[0], wheel.Wrap(v)))
 		fmt.Fprintf(&plain, "%s: %s\n", r[0], r[1])
 	}
 
@@ -784,7 +786,9 @@ func (p *machineListPanel) showHealthDetails(d services.RemoteDaemon, h services
 	)
 	// Gutter резервирует место под полосу прокрутки, иначе она ложится на
 	// правый край полей — здесь это ровно те поля, из которых копируют хеши.
-	win.SetContent(container.NewPadded(components.WrapInScrollWithGutter(body)))
+	scroll := components.WrapInScrollWithGutter(body)
+	wheel.SetScroll(scroll)
+	win.SetContent(container.NewPadded(scroll))
 	win.Resize(fyne.NewSize(600, 460))
 	fynewidget.CenterOnScreen(win)
 	win.Show()

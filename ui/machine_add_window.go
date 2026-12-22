@@ -76,11 +76,15 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	secretEntry := widget.NewPasswordEntry()
 	secretEntry.SetPlaceHolder(locale.T("only for a plain-h2c daemon; leave empty for mTLS"))
 
+	// Колесо над полями двигает форму, а не уходит в поле.
+	wheel := components.NewWheelThrough()
+	inviteField, _ := wheel.WrapMultiline(inviteEntry, inviteEntry)
+
 	// Обычный путь — одно приглашение: в нём уже есть и адрес, и отпечаток
 	// сервера, а мандатом служит клиентский сертификат (mTLS).
 	form := widget.NewForm(
-		widget.NewFormItem(locale.T("Name"), nameEntry),
-		widget.NewFormItem(locale.T("Invite"), inviteEntry),
+		widget.NewFormItem(locale.T("Name"), wheel.Wrap(nameEntry)),
+		widget.NewFormItem(locale.T("Invite"), inviteField),
 		widget.NewFormItem(locale.T("Platform"), goosSelect),
 		widget.NewFormItem(locale.T("Architecture"), goarchSelect),
 	)
@@ -95,7 +99,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 		widget.NewFormItem(locale.T("Secret"), secretEntry),
 	)
 	advanced := widget.NewAccordion(
-		widget.NewAccordionItem(locale.T("Advanced (address, secret)"), advancedForm),
+		widget.NewAccordionItem(locale.T("Advanced (address, secret)"), wheel.Wrap(advancedForm)),
 	)
 
 	hint := widget.NewLabel(locale.T(addHintText))
@@ -178,7 +182,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 
 	body := container.NewVBox(
 		hint,
-		inviteCmdRow,
+		wheel.Wrap(inviteCmdRow),
 		docsLink,
 		widget.NewSeparator(),
 		form,
@@ -190,7 +194,9 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	// заведомо длиннее окна, а без gutter полоса ложится поверх правого края
 	// полей ввода. Канонический хелпер проекта — тот же, что в окне
 	// подключения и настройках.
-	win.SetContent(container.NewPadded(components.WrapInScrollWithGutter(body)))
+	scroll := components.WrapInScrollWithGutter(body)
+	wheel.SetScroll(scroll)
+	win.SetContent(container.NewPadded(scroll))
 	// Высота с запасом под раскрытый Advanced: при 520 форма упиралась в низ
 	// окна и появлялась прокрутка на ровном месте.
 	win.Resize(fyne.NewSize(520, 570))

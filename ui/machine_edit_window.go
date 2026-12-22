@@ -59,14 +59,18 @@ func OpenEditMachineWindow(ac *core.AppController, registry *services.RemoteRegi
 		}
 	}
 
+	// Колесо над полями двигает форму, а не уходит в поле.
+	wheel := components.NewWheelThrough()
 	body := container.NewVBox(
-		machineEditPassport(win, registry, d, reload),
+		wheel.Wrap(machineEditPassport(win, registry, d, reload)),
 		widget.NewSeparator(),
-		machineEditRePair(win, registry, d, reload),
+		machineEditRePair(win, registry, d, wheel, reload),
 		widget.NewSeparator(),
 		machineEditCopyProfile(ac, win, registry, d, reload),
 	)
-	win.SetContent(container.NewPadded(components.WrapInScrollWithGutter(body)))
+	scroll := components.WrapInScrollWithGutter(body)
+	wheel.SetScroll(scroll)
+	win.SetContent(container.NewPadded(scroll))
 	win.Resize(fyne.NewSize(560, 640))
 	fynewidget.CenterOnScreen(win)
 	win.Show()
@@ -174,7 +178,7 @@ func machineEditPassport(win fyne.Window, registry *services.RemoteRegistry,
 //
 // Свёрнут по умолчанию: в штатной жизни машины сюда не заходят.
 func machineEditRePair(win fyne.Window, registry *services.RemoteRegistry,
-	d services.RemoteDaemon, reload func()) fyne.CanvasObject {
+	d services.RemoteDaemon, wheel *components.WheelThrough, reload func()) fyne.CanvasObject {
 	hint := widget.NewLabel(locale.T(repairHintText))
 	hint.Wrapping = fyne.TextWrapWord
 
@@ -241,12 +245,13 @@ func machineEditRePair(win fyne.Window, registry *services.RemoteRegistry,
 		widget.NewFormItem(locale.T("Secret"), secretEntry),
 	)
 
+	inviteField, _ := wheel.WrapMultiline(inviteEntry, inviteEntry)
 	inner := container.NewVBox(
 		hint,
-		cmdRow,
-		widget.NewForm(widget.NewFormItem(locale.T("Invite"), inviteEntry)),
+		wheel.Wrap(cmdRow),
+		widget.NewForm(widget.NewFormItem(locale.T("Invite"), inviteField)),
 		widget.NewAccordion(
-			widget.NewAccordionItem(locale.T("Advanced (address, secret)"), advanced),
+			widget.NewAccordionItem(locale.T("Advanced (address, secret)"), wheel.Wrap(advanced)),
 		),
 		status,
 		container.NewBorder(nil, nil, nil, repairBtn),

@@ -122,6 +122,8 @@ func showEditPresetRefDialog(
 	// itemRefs хранит ссылку на ВЕСЬ блок (label+control в обёртке) для show/hide через if.
 	itemRefs := make(map[string]*fyne.Container, len(tplPreset.Vars))
 	formItems := make([]fyne.CanvasObject, 0, len(tplPreset.Vars)*3)
+	// Колесо над полями двигает форму, а не уходит в поле.
+	wheel := components.NewWheelThrough()
 
 	isVarVisible := func(v *wizardtemplate.PresetVar) bool {
 		for _, ref := range v.If {
@@ -334,7 +336,13 @@ func showEditPresetRefDialog(
 			blockChildren = []fyne.CanvasObject{wid}
 		} else {
 			labelWidget := widget.NewLabel(title + ":")
-			blockChildren = []fyne.CanvasObject{labelWidget, wid}
+			field := wid
+			if e, ok := wid.(*widget.Entry); ok && e.MultiLine {
+				field, _ = wheel.WrapMultiline(e, e)
+			} else if ok {
+				field = wheel.Wrap(e)
+			}
+			blockChildren = []fyne.CanvasObject{labelWidget, field}
 			gateLabels[v.Name] = labelWidget
 		}
 		if c, ok := wid.(fyne.Disableable); ok {
@@ -386,7 +394,7 @@ func showEditPresetRefDialog(
 	if len(presetRefSRSEntries(pr, tplPreset)) > 0 {
 		srsOptionsForm = dialogs.NewRuleSetOptionsForm(pr.SrsOptions,
 			wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(model)), nil)
-		formContent.Add(srsOptionsForm.Box)
+		formContent.Add(wheel.Wrap(srsOptionsForm.Box))
 	}
 
 	// ===== JSON tab: preview эмитнутого fragment'а =====
@@ -421,6 +429,7 @@ func showEditPresetRefDialog(
 	// правом слоте резервирует 14pt под бегунок.
 	formInnerScroll := container.NewBorder(nil, nil, nil, components.NewScrollGutter(), formContent)
 	formScroll := container.NewVScroll(formInnerScroll)
+	wheel.SetScroll(formScroll)
 	formTabItem := container.NewTabItem(locale.T("Form"), formScroll)
 	jsonTabItem := container.NewTabItem(locale.T("JSON"), jsonContent)
 	presetTabItem := container.NewTabItem(locale.T("Preset"), presetContent)

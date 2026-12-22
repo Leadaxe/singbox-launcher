@@ -18,6 +18,7 @@ import (
 	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 )
 
 const (
@@ -103,7 +104,7 @@ func openImportRuleEditor(
 	e.matchesTab = container.NewTabItem(locale.T("Matches"),
 		container.NewBorder(e.matchesHead, nil, nil, nil, e.hitsList))
 	e.tabs = container.NewAppTabs(
-		container.NewTabItem(locale.T("Rule"), container.NewVScroll(e.buildForm())),
+		container.NewTabItem(locale.T("Rule"), components.WheelScroll(e.buildForm(), container.NewVScroll)),
 		e.matchesTab)
 
 	bottom := container.NewVBox(e.problem,

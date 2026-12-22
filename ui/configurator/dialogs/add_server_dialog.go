@@ -180,7 +180,12 @@ func newAddServerForm(tailnetRoot string) *addServerForm {
 	// (components.WrapInScrollWithGutter): Fyne рисует полосу ПОВЕРХ вьюпорта,
 	// и без зарезервированной полосы справа она наезжает на правый край полей.
 	// Заметнее всего на длинных строках варианта Tailscale.
+	wheel := components.NewWheelThrough()
+	f.ts.box.Show() // видимость блока дальше держит обёртка
+	f.ts.box = wheel.Wrap(f.ts.box).(*fyne.Container)
+	f.ts.box.Hide()
 	f.formsScroll = components.WrapInScrollWithGutter(container.NewVBox(f.formBox, f.ts.box))
+	wheel.SetScroll(f.formsScroll)
 	f.applyModeVisibility()
 	f.buildJSONTab()
 
@@ -320,6 +325,7 @@ func (f *addServerForm) applyModeVisibility() {
 	case modeForm:
 		f.formsScroll.Show()
 		if form := f.currentNodeForm(); form != nil {
+			form.SetScroll(f.formsScroll)
 			f.formBox.Objects = []fyne.CanvasObject{form.Object()}
 			if f.scheme == profileFormScheme {
 				f.formBox.Objects = []fyne.CanvasObject{f.profileRow(form), form.Object()}

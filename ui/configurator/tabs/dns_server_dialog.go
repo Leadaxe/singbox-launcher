@@ -17,6 +17,7 @@ import (
 
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -190,6 +191,7 @@ func showDNSServerDialog(
 	hintLabel := widget.NewLabel(hint)
 	hintLabel.Wrapping = fyne.TextWrapWord
 
+	wheel := components.NewWheelThrough()
 	formBody := container.NewVBox(hintLabel)
 	// SPEC 109: у шаблонной записи параметры — ЕДИНСТВЕННОЕ, что можно
 	// менять. Прятать их за кнопку «Params» значит требовать лишний клик
@@ -197,16 +199,17 @@ func showDNSServerDialog(
 	// читается. Поэтому параметры идут сверху, до неизменяемых полей.
 	if readOnly {
 		if tag, _ := body["tag"].(string); tag != "" {
-			if rows := dnsTemplateVarRows(p, tag); rows != nil {
+			if rows := dnsTemplateVarRows(p, tag, wheel); rows != nil {
 				formBody.Add(rows)
 				formBody.Add(widget.NewSeparator())
 			}
 		}
 	}
-	formBody.Add(form.content)
+	formBody.Add(wheel.Wrap(form.content))
 
-	formTab := container.NewTabItem(locale.T("Settings"),
-		container.NewVScroll(formBody))
+	formScroll := container.NewVScroll(formBody)
+	wheel.SetScroll(formScroll)
+	formTab := container.NewTabItem(locale.T("Settings"), formScroll)
 	jsonHint := widget.NewLabel(locale.T("The same entry as raw JSON, in sing-box dns.servers form. Types without a form are edited here."))
 	jsonHint.Wrapping = fyne.TextWrapWord
 	jsonTab := container.NewTabItem(locale.T("JSON"),

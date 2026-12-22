@@ -87,6 +87,7 @@
 
 #### Windows and language
 - **Windows:** special characters in a server name stay plain text in a system notification and cannot run a command (a security fix; the Windows 7 build has it too).
+- **The mouse wheel scrolls the form even over its fields** — in Add server, server and subscription settings, Get WARP, DNS, Directions, presets, import rules, machines, the service window, diagnostics and the launcher settings; the wheel used to get stuck in the field. A multi-line field scrolls by itself only when its text does not fit.
 - **The app does not freeze while a system file dialog is open:** adding servers from files, backup export and import, loading a saved state, choosing a rule-set file, importing machines.
 - **The traffic profiler does not slow the app's windows down** under heavy traffic.
 - **Closing the Logs window** can no longer crash the app.
@@ -188,6 +189,7 @@
 
 #### Окна и язык
 - **Windows:** спецсимволы в имени сервера остаются в системном уведомлении обычным текстом и не могут запустить команду (исправление безопасности, действует и в сборке для Windows 7).
+- **Колесо мыши прокручивает форму и над полями ввода** — в Add server, настройках сервера и подписки, Get WARP, DNS, Направлениях, пресетах, правилах импорта, машинах, окне службы, диагностике и настройках программы; раньше колесо застревало в поле. Многострочное поле листается само, только когда текст в него не помещается.
 - **Программа не замирает, пока открыт системный выбор файла:** добавление серверов из файлов, экспорт и импорт бэкапа, загрузка сохранённого состояния, выбор файла набора правил, импорт машин.
 - **Профайлер трафика не тормозит окна программы** на активном трафике.
 - **Закрытие окна логов** больше не может уронить программу.

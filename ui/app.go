@@ -80,7 +80,7 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// ненадобностью.
 	settingsContent, refreshSettings := BuildSettingsContent(controller)
 	settingsTabItem := container.NewTabItem(locale.T("⚙️ Settings"),
-		components.WrapInScrollWithGutter(container.NewPadded(settingsContent)))
+		components.WheelScroll(container.NewPadded(settingsContent), components.WrapInScrollWithGutter))
 	// Tab order: Core | Servers | 🔍 Diagnostics | ⚙️ Settings | ❓ Help.
 	// Settings sits between Diagnostics and Help — close to other
 	// "launcher behavior" controls and one click away from Help.
