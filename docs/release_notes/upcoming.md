@@ -86,7 +86,7 @@
 - **The node list does not show nodes of the previous group** when you switch groups quickly on a slow machine; after a deploy that removed the group, the status line, filter chips and sorting follow the new group too.
 
 #### Windows and language
-- **Windows 10 and 11:** special characters in a server name stay plain text in a system notification and cannot run a command (a security fix in the Fyne 2.8.5 UI library).
+- **Windows:** special characters in a server name stay plain text in a system notification and cannot run a command (a security fix; the Windows 7 build has it too).
 - **The app does not freeze while a system file dialog is open:** adding servers from files, backup export and import, loading a saved state, choosing a rule-set file, importing machines.
 - **The traffic profiler does not slow the app's windows down** under heavy traffic.
 - **Closing the Logs window** can no longer crash the app.
@@ -187,7 +187,7 @@
 - **Список узлов не показывает узлы прежней группы,** если быстро переключить группу на медленной машине; если группу убрал Deploy, строка статуса, чипы фильтра и сортировка тоже переходят на новую группу.
 
 #### Окна и язык
-- **Windows 10 и 11:** спецсимволы в имени сервера остаются в системном уведомлении обычным текстом и не могут запустить команду (исправление безопасности в библиотеке интерфейса Fyne 2.8.5).
+- **Windows:** спецсимволы в имени сервера остаются в системном уведомлении обычным текстом и не могут запустить команду (исправление безопасности, действует и в сборке для Windows 7).
 - **Программа не замирает, пока открыт системный выбор файла:** добавление серверов из файлов, экспорт и импорт бэкапа, загрузка сохранённого состояния, выбор файла набора правил, импорт машин.
 - **Профайлер трафика не тормозит окна программы** на активном трафике.
 - **Закрытие окна логов** больше не может уронить программу.
