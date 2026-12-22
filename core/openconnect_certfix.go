@@ -139,10 +139,7 @@ func (ac *AppController) ApplyOpenConnectTLSFix(t CoreTarget, tag string, fix Op
 // redeployMachine — пересборка и доставка конфига машины (шаги 4 и 7
 // авто-деплоя).
 func (ac *AppController) redeployMachine(id string) error {
-	if ac.MachineConfigRebuildFunc == nil {
-		return errors.New("config builder is not available")
-	}
-	if _, err := ac.MachineConfigRebuildFunc(id); err != nil {
+	if _, err := ac.RebuildMachineConfig(id); err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
 	if _, err := services.NewRemoteRegistry(ac.FileService.Layout.Data).Deploy(id, nil); err != nil {

@@ -31,7 +31,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -56,7 +55,6 @@ import (
 const (
 	saveDialogSuccessMessageText = "State saved to %s\n\nConfiguration will be rebuilt on next Update or Restart."
 	saveRemoteNeedsConnectText   = "Connect to this machine first: its config points at the machine's own resource store, and that path comes from the daemon when you connect."
-	saveRemoteRejectedText       = "The core rejected this config. The file was written, but the machine will refuse it on Deploy. Fix the problem below and save again."
 	saveRemoteNeedsParseText     = "Could not read the subscriptions for this target, so the config would contain no proxy nodes. Check the sources on the Sources tab and try again."
 )
 
@@ -348,7 +346,8 @@ func (p *WizardPresenter) remoteBuildLosses() []wizardbusiness.BuildReportLine {
 // Блокирующая (разбор подписок, сборка) — звать из горутины.
 //
 // windowless — собирают без окна Мастера: отказ ядра возвращается и после Stop,
-// иначе авто-деплой отправил бы отвергнутый конфиг.
+// иначе авто-деплой отправил бы отвергнутый конфиг. Командам человека эту
+// ошибку снимает core.RebuildMachineConfig.
 func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	ac := core.GetController()
 	if ac == nil || ac.FileService == nil {
@@ -375,7 +374,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	if !parsed {
 		debuglog.InfoLog("exportRemoteConfig: nodes not parsed for this report — parsing now")
 		if !p.parseOutboundsForSave() {
-			return "", errors.New(locale.T(saveRemoteNeedsParseText))
+			return "", core.KeyedError(saveRemoteNeedsParseText)
 		}
 	}
 	// Страховка на случай, если визард для машины открыли в обход строки
@@ -384,7 +383,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	// конфиг хуже, чем отказаться: сбой всплыл бы только после Deploy.
 	if needsConnect {
 		debuglog.WarnLog("exportRemoteConfig: no resource dir for machine %q — connect first", machineID)
-		return "", errors.New(locale.T(saveRemoteNeedsConnectText))
+		return "", core.KeyedError(saveRemoteNeedsConnectText)
 	}
 	ac.EnsureMachineRuleSets(machineID)
 	configText, err := wizardbusiness.BuildRemoteConfig(p.buildSnapshot())
@@ -437,7 +436,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	// Отказ ядра — не тихий: файл записан, но машина на Deploy его не примет.
 	// После Stop человек отказ уже видел в диалоге предела.
 	if res.CheckErr != nil && (windowless || !res.StoppedByHuman) {
-		return outPath, &remoteConfigRejectedError{cause: res.CheckErr}
+		return outPath, &core.MachineConfigRejectedError{Cause: res.CheckErr, StoppedByHuman: res.StoppedByHuman}
 	}
 	return outPath, nil
 }
@@ -447,16 +446,6 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 func (p *WizardPresenter) WriteRemoteConfig() (string, error) {
 	return p.writeRemoteConfig(true)
 }
-
-// remoteConfigRejectedError — конфиг машины записан, но ядро его не приняло.
-// Отдельный тип, потому что это не провал записи: outPath при нём валиден.
-type remoteConfigRejectedError struct{ cause error }
-
-func (e *remoteConfigRejectedError) Error() string {
-	return locale.T(saveRemoteRejectedText) + "\n\n" + strings.TrimSpace(e.cause.Error())
-}
-
-func (e *remoteConfigRejectedError) Unwrap() error { return e.cause }
 
 // MaterializeAfterClose — материализация только что сохранённого state
 // после закрытия окна визарда: та же развилка по цели, что у Save внутри
@@ -481,7 +470,7 @@ func (p *WizardPresenter) MaterializeAfterClose() {
 			if ac.UIService != nil && ac.UIService.MainWindow != nil {
 				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), err)
 				// Отказ ядра — не провал сборки: файл записан, текст у ошибки свой.
-				var rejected *remoteConfigRejectedError
+				var rejected *core.MachineConfigRejectedError
 				if errors.As(err, &rejected) {
 					shown = err
 				}

@@ -34,7 +34,6 @@ import (
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
-	"singbox-launcher/ui/configurator"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -272,7 +271,7 @@ type tailscaleCommands struct {
 // saveExitNode — Save choice. Local: запись в профиль Local и пересборка
 // bin/config.json (SaveTailscaleExitNode). Remote: запись в профиль ЭТОЙ
 // машины и пересборка её config.json тем же шагом, что Save её Мастера
-// (configurator.RebuildMachineConfig). Машине конфиг не отправляется — как
+// (RebuildMachineConfig). Машине конфиг не отправляется — как
 // и после Save Мастера; remoteWritten=true — показать тот же признак, что
 // показывает Мастер («Remote config exported»), доставка за Deploy config.
 func (c tailscaleCommands) saveExitNode(tag, value string) (remoteWritten bool, err error) {
@@ -282,7 +281,7 @@ func (c tailscaleCommands) saveExitNode(tag, value string) (remoteWritten bool, 
 	if err := c.ac.SaveMachineTailscaleExitNode(c.target.MachineID, tag, value); err != nil {
 		return false, err
 	}
-	if _, err := configurator.RebuildMachineConfig(c.target.MachineID); err != nil {
+	if _, err := c.ac.RebuildMachineConfig(c.target.MachineID); err != nil {
 		return false, err
 	}
 	return true, nil

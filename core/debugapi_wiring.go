@@ -302,7 +302,7 @@ func (ac *AppController) StartDebugAPI(port int, token string) error {
 				if ac.MachineConfigRebuildFunc == nil {
 					return "", debugapi.ErrBuilderUnavailable
 				}
-				return ac.MachineConfigRebuildFunc(id)
+				return ac.RebuildMachineConfig(id)
 			},
 			// UI-override (SPEC 100 §3.8): хуки читаются на КАЖДЫЙ вызов, а не
 			// снимаются здесь — Debug API может стартовать раньше, чем UI

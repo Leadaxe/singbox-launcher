@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
@@ -182,11 +183,23 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 		if err := os.WriteFile(configPath, []byte("rejected"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return "", errors.New("rejected by the core")
+		return configPath, &MachineConfigRejectedError{Cause: errors.New("bad node in config.json.candidate-1"), StoppedByHuman: true}
 	}
 	good.set(vlessLine(1, "A")+"\n"+vlessLine(5, "BROKEN"), http.StatusOK)
-	if out := tick(true); out.Result != services.AutoDeployBuildFailed {
+	out := tick(true)
+	if out.Result != services.AutoDeployBuildFailed || out.Code != services.AutoDeployCodeCoreRejected ||
+		!strings.HasPrefix(out.Note, services.AutoDeployCoreRejectedNote) || !strings.Contains(out.Note, "bad node") {
 		t.Fatalf("rejected build: %+v", out)
+	}
+	// Та же причина на следующем тике — без второго уведомления, хотя имя
+	// временного файла в словах ядра другое.
+	prev := out.Record(time.Now())
+	out.Note = strings.ReplaceAll(out.Note, "candidate-1", "candidate-2")
+	if !repeatedBuildFailure(&prev, out) {
+		t.Fatal("the same rejection is reported again")
+	}
+	if out.Code = ""; repeatedBuildFailure(&prev, out) {
+		t.Fatal("another failure is not reported")
 	}
 	if fileSHA256(configPath) != active {
 		t.Fatal("the rejected config stayed on disk")
@@ -194,6 +207,16 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 	good.set(vlessLine(1, "A")+"\n"+vlessLine(3, "NEW"), http.StatusOK)
 	if out := tick(true); out.Result != services.AutoDeploySkipped {
 		t.Fatalf("after the rejected build: %+v", out)
+	}
+	// Команде человека остановленная им проверка — не ошибка, отказ — ошибка.
+	if path, err := ac.RebuildMachineConfig("m1"); err != nil || path != configPath {
+		t.Fatalf("stopped by the user: %q, %v", path, err)
+	}
+	ac.MachineConfigRebuildFunc = func(string) (string, error) {
+		return configPath, &MachineConfigRejectedError{Cause: errors.New("bad node")}
+	}
+	if _, err := ac.RebuildMachineConfig("m1"); err == nil {
+		t.Fatal("the rejection is lost")
 	}
 	ac.MachineConfigRebuildFunc = build
 

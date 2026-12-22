@@ -234,7 +234,7 @@ func (p *machineListPanel) onAutoDeploy(payload events.MachineAutoDeployPayload)
 	case services.AutoDeployUnreachable:
 		body = locale.Tf("Machine unreachable: %s", payload.Note)
 	default:
-		body = locale.Tf("Failed: %s", payload.Note)
+		body = locale.Tf("Failed: %s", services.AutoDeployNoteText(payload.Code, payload.Note))
 	}
 	if !platform.SendNotification(title, body) {
 		if app := fyne.CurrentApp(); app != nil {
@@ -1387,7 +1387,7 @@ func autoDeployRecordText(rec services.AutoDeployRecord, now time.Time) string {
 		parts = append(parts, agoText(now.Sub(at)))
 	}
 	if rec.Note != "" {
-		parts = append(parts, rec.Note)
+		parts = append(parts, services.AutoDeployNoteText(rec.Code, rec.Note))
 	}
 	return strings.Join(parts, " · ")
 }

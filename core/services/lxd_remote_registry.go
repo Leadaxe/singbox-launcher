@@ -13,6 +13,7 @@ import (
 
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -131,8 +132,10 @@ type AutoDeployRecord struct {
 	Result string `json:"result"`
 	// SHA — sha256 отправленного конфига (только при applied).
 	SHA string `json:"sha,omitempty"`
-	// Note — одна строка причины (журнал, не локализуется).
+	// Note — одна строка причины (журнал, не локализуется; перевод — при показе).
 	Note string `json:"note,omitempty"`
+	// Code — причина, которую сравнивают и переводят (AutoDeployCode…).
+	Code string `json:"code,omitempty"`
 }
 
 // Исходы авто-деплоя (SPEC 164 §4.2).
@@ -145,6 +148,23 @@ const (
 	AutoDeployNotConfigured = "not_configured"
 )
 
+const (
+	// AutoDeployCodeCoreRejected — своё ядро отвергло новый конфиг машины.
+	AutoDeployCodeCoreRejected = "core_rejected"
+	// AutoDeployCoreRejectedNote — начало Note при этом коде и ключ перевода;
+	// дальше через пробел — слова ядра.
+	AutoDeployCoreRejectedNote = "The core rejected the new config, the machine keeps the previous one."
+)
+
+// AutoDeployNoteText — причина из журнала на языке интерфейса. В журнале лежит
+// ключ перевода; строка без перевода показывается как есть.
+func AutoDeployNoteText(code, note string) string {
+	if code == AutoDeployCodeCoreRejected {
+		return locale.T(AutoDeployCoreRejectedNote) + strings.TrimPrefix(note, AutoDeployCoreRejectedNote)
+	}
+	return locale.T(note)
+}
+
 // MachineAutoDeployOutcome — результат одного рассмотрения машины
 // авто-деплоем (SPEC 164 §4.4): то, что отдаёт Debug API и что ложится в
 // LastAutoDeploy. Живёт в services, а не в core, чтобы debugapi мог
@@ -155,11 +175,12 @@ type MachineAutoDeployOutcome struct {
 	SHAAfter  string `json:"sha_after,omitempty"`
 	Deployed  bool   `json:"deployed"`
 	Note      string `json:"note,omitempty"`
+	Code      string `json:"code,omitempty"`
 }
 
 // Record — запись журнала по исходу (отметка времени — сейчас).
 func (o MachineAutoDeployOutcome) Record(now time.Time) AutoDeployRecord {
-	rec := AutoDeployRecord{At: now.UTC().Format(time.RFC3339), Result: o.Result, Note: o.Note}
+	rec := AutoDeployRecord{At: now.UTC().Format(time.RFC3339), Result: o.Result, Note: o.Note, Code: o.Code}
 	if o.Deployed {
 		rec.SHA = o.SHAAfter
 	}

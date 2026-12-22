@@ -98,13 +98,12 @@ func (ac *AppController) AutoDeployMachine(d services.RemoteDaemon, trigger stri
 	}
 	// Несобравшийся конфиг пробуют на каждом тике; о той же причине второй раз
 	// не уведомляют.
-	repeated := out.Result == services.AutoDeployBuildFailed && d.LastAutoDeploy != nil &&
-		d.LastAutoDeploy.Result == out.Result && d.LastAutoDeploy.Note == out.Note
+	repeated := repeatedBuildFailure(d.LastAutoDeploy, out)
 	if ac.EventBus != nil && !repeated && out.Result != services.AutoDeploySkipped && out.Result != services.AutoDeployNotConfigured {
 		ac.EventBus.Publish(events.Event{
 			Kind: events.MachineAutoDeploy,
 			Payload: events.MachineAutoDeployPayload{
-				ID: d.ID, Name: d.Name, Result: out.Result, SHA: out.SHAAfter, Note: out.Note,
+				ID: d.ID, Name: d.Name, Result: out.Result, SHA: out.SHAAfter, Note: out.Note, Code: out.Code,
 			},
 		})
 	}
@@ -227,8 +226,9 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 			// нужен, судья — ядро машины. Обход отправляет без человека, поэтому
 			// возвращает прежний файл, и «собран обходом» не ставится.
 			restore()
+			code, note := machineBuildFailure(err)
 			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
-				Note: "build: " + err.Error()}
+				Note: note, Code: code}
 		}
 	}
 

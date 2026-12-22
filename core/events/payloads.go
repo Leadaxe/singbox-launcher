@@ -88,8 +88,10 @@ type MachineAutoDeployPayload struct {
 	Result string
 	// SHA — sha256 отправленного конфига при applied.
 	SHA string
-	// Note — одна строка причины для уведомления.
+	// Note — одна строка причины, не локализована: переводит показ.
 	Note string
+	// Code — services.AutoDeployCode…; пусто — причина только в Note.
+	Code string
 }
 
 // StateSourceSavedState — значение StateChangedPayload.Source, когда текущим
