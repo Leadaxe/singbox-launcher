@@ -58,7 +58,7 @@
 - A remote machine's config no longer keeps a rule aimed at a subscription node: the rule is left out, as on this computer.
 - If you never pressed Save in the Configurator (for example, only imported a backup), the final DNS server is now the one set in the template (`direct_dns_resolver`), not the first in the list. To choose another one, open Configurator → DNS → **Final DNS** and press Save.
 - Remote: a rule set that did not download on Save is tried again on the next Save. With auto-deploy on, it is also tried every hour, and once it downloads, the rule reaches the machine by itself.
-- Remote, auto-deploy: a config that the core rejected is never sent to the machine; the previous one stays.
+- Remote, auto-deploy: a config that the core rejected is never sent to the machine; the previous one stays, and the notification says so.
 - Configurator: Save no longer throws away servers that a subscription update brought while the window was open, and no longer switches back on the servers the core rejected in the meantime.
 - Configurator: refreshing a subscription whose address you changed but have not saved no longer puts the servers of the new address under the old one.
 - A subscription filter or server limit saved while the subscription is loading is applied at once, not at the next update.
@@ -132,7 +132,7 @@
 - В конфиге удалённой машины больше не остаётся правило, нацеленное на узел подписки: оно пропускается, как на этом компьютере.
 - Если вы ни разу не нажимали Save в Конфигураторе (например, только импортировали бэкап), итоговым DNS-сервером теперь становится указанный в шаблоне (`direct_dns_resolver`), а не первый в списке. Выбрать другой: Конфигуратор → DNS → **Final DNS**, затем Save.
 - Remote: набор правил, который не скачался при Save, загружается снова при следующем Save. С включённым авто-деплоем его пробуют и раз в час, а когда он скачался, правило само доезжает до машины.
-- Remote, авто-деплой: конфиг, который отвергло ядро, на машину не отправляется, остаётся прежний.
+- Remote, авто-деплой: конфиг, который отвергло ядро, на машину не отправляется, остаётся прежний, и уведомление так и говорит.
 - Конфигуратор: Save больше не выбрасывает серверы, которые принесло обновление подписки, пока окно было открыто, и не включает обратно серверы, которые за это время отвергло ядро.
 - Конфигуратор: обновление подписки, адрес которой вы сменили, но не сохранили, больше не кладёт серверы нового адреса под старый.
 - Фильтр и лимит серверов, сохранённые во время загрузки подписки, действуют сразу, а не со следующего обновления.
