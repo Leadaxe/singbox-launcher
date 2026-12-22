@@ -342,12 +342,17 @@ func (ac *AppController) eventCooldownAllow(sourceID string, now time.Time) bool
 	return true
 }
 
-// resumeAutoUpdate — вызывается после успешного manual Update'а; сбрасывает
-// retry timers и failed counter в StateService (legacy совместимость).
+// resumeAutoUpdate — вызывается после успешного manual Update'а: снимает retry
+// timers и включает автообновление, выключенное на старте без config.json.
+// Выключенное пользователем в настройках остаётся выключенным.
 func (ac *AppController) resumeAutoUpdate() {
-	if ac.StateService != nil {
-		ac.StateService.ResumeAutoUpdate()
-	}
 	ac.cancelAllRetryTimers()
-	debuglog.InfoLog("Auto-update: Resumed after successful manual update")
+	if ac.StateService == nil || ac.StateService.IsAutoUpdateEnabled() {
+		return
+	}
+	if locale.LoadSettings(ac.FileService.Layout.Data.Bin()).SubscriptionAutoUpdateDisabled {
+		return
+	}
+	ac.StateService.SetAutoUpdateEnabled(true)
+	debuglog.InfoLog("Auto-update: enabled after a successful manual update")
 }

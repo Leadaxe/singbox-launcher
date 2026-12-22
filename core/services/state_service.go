@@ -32,9 +32,8 @@ type StateService struct {
 	LauncherVersionCheckInProgress bool
 
 	// Auto-update configuration
-	AutoUpdateEnabled        bool
-	AutoUpdateFailedAttempts int
-	AutoUpdateMutex          sync.Mutex
+	AutoUpdateEnabled bool
+	AutoUpdateMutex   sync.Mutex
 
 	// Auto-ping proxies 5s after VPN connects (default on).
 	AutoPingAfterConnect      bool
@@ -75,10 +74,9 @@ type StateService struct {
 // NewStateService creates and initializes a new StateService instance.
 func NewStateService() *StateService {
 	return &StateService{
-		AutoUpdateEnabled:        true,
-		AutoUpdateFailedAttempts: 0,
-		AutoPingAfterConnect:     true,
-		AutoPingMaxProxies:       DefaultAutoPingMaxProxies,
+		AutoUpdateEnabled:    true,
+		AutoPingAfterConnect: true,
+		AutoPingMaxProxies:   DefaultAutoPingMaxProxies,
 	}
 }
 
@@ -266,35 +264,4 @@ func (s *StateService) SetAutoUpdateEnabled(enabled bool) {
 	s.AutoUpdateMutex.Lock()
 	defer s.AutoUpdateMutex.Unlock()
 	s.AutoUpdateEnabled = enabled
-}
-
-// GetAutoUpdateFailedAttempts safely gets the auto-update failed attempts count.
-func (s *StateService) GetAutoUpdateFailedAttempts() int {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	return s.AutoUpdateFailedAttempts
-}
-
-// IncrementAutoUpdateFailedAttempts safely increments the auto-update failed attempts count.
-func (s *StateService) IncrementAutoUpdateFailedAttempts() {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	s.AutoUpdateFailedAttempts++
-}
-
-// ResetAutoUpdateFailedAttempts safely resets the auto-update failed attempts count.
-func (s *StateService) ResetAutoUpdateFailedAttempts() {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	s.AutoUpdateFailedAttempts = 0
-}
-
-// ResumeAutoUpdate resumes automatic updates after successful manual update.
-func (s *StateService) ResumeAutoUpdate() {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	s.AutoUpdateFailedAttempts = 0
-	if !s.AutoUpdateEnabled {
-		s.AutoUpdateEnabled = true
-	}
 }

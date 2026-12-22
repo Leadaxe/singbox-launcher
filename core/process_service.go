@@ -401,7 +401,6 @@ func (svc *ProcessService) startOnce(skipRunningCheck ...bool) bool {
 	ac.RunningState.Set(true)
 	ac.StoppedByUser = false
 	ac.RestartRequestedByUser = false
-	ac.StateService.ResetAutoUpdateFailedAttempts() // Reset so auto-update can retry after successful Start
 	// Add log with PID
 	debuglog.DebugLog("startSingBox: Sing-Box started. PID=%d", ac.SingboxCmd.Process.Pid)
 
@@ -473,7 +472,6 @@ func (svc *ProcessService) startSingBoxPrivileged(gen uint64) error {
 	ac.RunningState.Set(true)
 	ac.StoppedByUser = false
 	ac.RestartRequestedByUser = false
-	ac.StateService.ResetAutoUpdateFailedAttempts() // Reset so auto-update can retry after successful Start
 	// Сравнение под мьютексом: Stop, пришедший позже, сам увидит ядро.
 	stopRequested := svc.stopGen.Load() != gen
 	ac.CmdMutex.Unlock()

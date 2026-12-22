@@ -447,7 +447,6 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool) bool {
 		ac.clearDaemonSystemProxy("the applied config asks for no system proxy")
 	}
 	ac.RunningState.Set(true) // стрим статусов подтвердит
-	ac.StateService.ResetAutoUpdateFailedAttempts()
 	debuglog.InfoLog("daemon.%s: config applied, core is up", caller)
 	// SPEC 207: каталоги tailscale удалённых узлов и продление остальных.
 	go b.syncTailscaleState()
