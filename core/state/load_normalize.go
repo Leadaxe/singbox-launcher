@@ -77,8 +77,14 @@ func sanitizeOutboundRefs(outbounds *[]configtypes.Direction) {
 				// Направлений. Прежняя миграция клала его и в правку, а правка
 				// сильнее — включить Направление обратно было нельзя. Действует
 				// то же значение, что и до переноса.
-				if off, ok := u.Patch["disabled"].(bool); ok && u.Ref == configtypes.RefUser {
-					ob.Disabled = off
+				//
+				// Уходит только true. `disabled:false` значит «человек включил
+				// то, что выключено в шаблоне или пресете» (поле у них есть), а
+				// false в записи неотличимо от «не задано»: патч остаётся. Запись
+				// при нём не меняется: выключенное переключателем выключено
+				// (build.applyUpdatesToBase).
+				if off, _ := u.Patch["disabled"].(bool); off && u.Ref == configtypes.RefUser {
+					ob.Disabled = true
 					delete(u.Patch, "disabled")
 					if len(u.Patch) == 0 {
 						continue

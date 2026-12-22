@@ -108,6 +108,11 @@ func applyUpdatesToBase(base configtypes.Direction, updates []configtypes.Outbou
 	for _, u := range updates {
 		merged = applyOutboundUpdatePatch(merged, u.Patch, u.Ref == configtypes.RefUser)
 	}
+	// Выключено в самой записи — выключено: `disabled:false` в правке включает
+	// то, что выключил шаблон или пресет, но не спорит с переключателем в списке.
+	if base.Disabled {
+		merged.Disabled = true
+	}
 	return merged
 }
 

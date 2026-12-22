@@ -94,6 +94,13 @@ func TestUserPatchCanReEnableDirection(t *testing.T) {
 	if got.Disabled {
 		t.Fatalf("направление осталось выключенным: %+v", got)
 	}
+	// Переключатель в списке пишет запись и сильнее старой правки.
+	off := configtypes.Direction{Tag: "vpn-2", Type: "selector", Disabled: true, Updates: []configtypes.OutboundUpdate{
+		{Ref: configtypes.RefUser, Patch: map[string]interface{}{"disabled": false}},
+	}}
+	if !MergeOutboundUpdates(off, nil, template.LocalTarget()).Disabled {
+		t.Fatal("переключатель в списке не выключает направление")
+	}
 }
 
 // Пресет умеет создать направление с двойником (mode=add, решение D-10) —
