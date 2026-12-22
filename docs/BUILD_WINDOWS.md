@@ -81,6 +81,8 @@ Build flags:
 - `-s` — strips the symbol table
 - `-w` — strips debug information
 
+The script also sets the version and the template commit (`-X …constants.AppVersion`, `-X …constants.RequiredTemplateRef`). Without them you get a development build: it does not update the template after a launcher update and downloads it from the `develop` branch.
+
 ## ⚠️ Troubleshooting
 
 ### Error: "go: command not found"
@@ -175,7 +177,7 @@ Releases also ship `singbox-launcher-<version>-win64-setup.exe` ([SPEC 140](../S
    ```batch
    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=v-local-test /DAppVersionNumeric=2.1.0.20 /DStageDir=%CD%\installer-stage /O%CD%\dist build\installer\singbox-launcher.iss
    ```
-   The result is `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` adds the sing-box-lxd service task (after [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)).
+   The result is `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` adds a task that installs the sing-box-lxd service. The release installer does not have it: CI only checks that this variant compiles. The launcher installs the service itself ([DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md), §2.4).
 
 Logs: Setup and Uninstall write `Setup Log *.txt` / `Uninstall Log *.txt` to `%TEMP%` (`SetupLogging`, `UninstallLogging`); the output of `-purge-data` goes there too.
 

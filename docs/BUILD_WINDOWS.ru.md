@@ -81,6 +81,8 @@ go build -ldflags="-H windowsgui -s -w" -o singbox-launcher.exe
 - `-s` - убирает таблицу символов
 - `-w` - убирает отладочную информацию
 
+Скрипт ставит ещё версию и коммит шаблона (`-X …constants.AppVersion`, `-X …constants.RequiredTemplateRef`). Без них получается сборка для разработки: после обновления лаунчера она не обновляет шаблон, а скачивает его из ветки `develop`.
+
 ## ⚠️ Решение проблем
 
 ### Ошибка: "go: command not found"
@@ -175,7 +177,7 @@ go build -ldflags="-H windowsgui -s -w" -o singbox-launcher.exe
    ```batch
    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=v-local-test /DAppVersionNumeric=2.1.0.20 /DStageDir=%CD%\installer-stage /O%CD%\dist build\installer\singbox-launcher.iss
    ```
-   Результат — `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` добавляет задачу службы sing-box-lxd (после [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)).
+   Результат — `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` добавляет задачу, которая ставит службу sing-box-lxd. В релизном установщике её нет: CI только проверяет, что такой вариант компилируется. Службу ставит сам лаунчер ([DAEMON_AND_REMOTE.ru.md](DAEMON_AND_REMOTE.ru.md), §2.4).
 
 Логи: установка и удаление пишут `Setup Log *.txt` / `Uninstall Log *.txt` в `%TEMP%` (`SetupLogging`, `UninstallLogging`); туда же попадает вывод `-purge-data`.
 
