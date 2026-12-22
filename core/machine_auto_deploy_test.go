@@ -172,7 +172,7 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 	}
 
 	// Сборку новых узлов ядро отвергло, к следующему тику состав вернулся:
-	// отвергнутый файл не отправляется, даже если он остался на диске.
+	// обход вернул прежний файл и ничего не отправляет.
 	if _, err := build(""); err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +187,9 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 	good.set(vlessLine(1, "A")+"\n"+vlessLine(5, "BROKEN"), http.StatusOK)
 	if out := tick(true); out.Result != services.AutoDeployBuildFailed {
 		t.Fatalf("rejected build: %+v", out)
+	}
+	if fileSHA256(configPath) != active {
+		t.Fatal("the rejected config stayed on disk")
 	}
 	good.set(vlessLine(1, "A")+"\n"+vlessLine(3, "NEW"), http.StatusOK)
 	if out := tick(true); out.Result != services.AutoDeploySkipped {

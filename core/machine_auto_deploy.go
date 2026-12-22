@@ -11,6 +11,7 @@ package core
 // цепочкой, что кнопка Deploy (RemoteRegistry.Deploy).
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -220,9 +221,12 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
 				Note: "config builder is not available (headless)"}
 		}
+		restore := keepConfigFile(configPath)
 		if _, err := ac.MachineConfigRebuildFunc(d.ID); err != nil {
-			// «Собран обходом» здесь не ставится: отвергнутый ядром конфиг файл
-			// машины не заменяет, а отправлять чужой обход не вправе.
+			// Отвергнутый ядром конфиг сборка пишет на диск: ручному Deploy он
+			// нужен, судья — ядро машины. Обход отправляет без человека, поэтому
+			// возвращает прежний файл, и «собран обходом» не ставится.
+			restore()
 			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
 				Note: "build: " + err.Error()}
 		}
@@ -322,6 +326,32 @@ func (ac *AppController) scheduleMachineRefreshRetry(d services.RemoteDaemon, tr
 		}
 		debuglog.InfoLog("auto-deploy[%s-retry]: %s: subscriptions refreshed, %d changed (deploy at next heartbeat)", trigger, d.Name, len(res.Changed))
 	})
+}
+
+// keepConfigFile запоминает файл и отдаёт функцию, которая возвращает его, если
+// он сменился. Время изменения прежнее: по нему видно, что набор правил скачан
+// позже сборки (machineRuleSetsNewer).
+func keepConfigFile(path string) func() {
+	raw, err := os.ReadFile(path)
+	info, statErr := os.Stat(path)
+	return func() {
+		if err != nil || statErr != nil {
+			return
+		}
+		if now, rerr := os.ReadFile(path); rerr == nil && bytes.Equal(now, raw) {
+			return
+		}
+		tmp := path + ".restore"
+		werr := os.WriteFile(tmp, raw, platform.DefaultFileMode)
+		if werr == nil {
+			_ = os.Chtimes(tmp, info.ModTime(), info.ModTime())
+			werr = platform.ReplaceFile(tmp, path)
+		}
+		if werr != nil {
+			_ = os.Remove(tmp)
+			debuglog.WarnLog("auto-deploy: restore %s: %v", path, werr)
+		}
+	}
 }
 
 // fileSHA256 — sha256 файла ("" — нет файла или не читается).
