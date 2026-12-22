@@ -181,6 +181,7 @@ func sourceWords(sources []string) string {
 		"singbox": "sing-box JSON",
 		"xray":    "Xray JSON",
 		"wgconf":  "WireGuard .conf",
+		"ovpn":    "OpenVPN profile (.ovpn)",
 		"amnezia": "AmneziaWG .conf",
 	}
 	out := make([]string, 0, len(sources))
@@ -213,7 +214,15 @@ func extWord(ext string) string {
 func renderURIList(b *strings.Builder, raw *rawRegistry, scheme string, p *rawProtocol, groups []linkGroup) {
 	b.WriteString("## Link parameters\n\n")
 	if p == nil || p.URI == nil {
-		b.WriteString("The scheme has no link form: it comes from sing-box JSON only.\n\n")
+		from := "sing-box JSON only"
+		if p != nil {
+			for _, src := range p.Sources {
+				if src == "ovpn" {
+					from = "an OpenVPN profile (`.ovpn`) or sing-box JSON. What each directive becomes is the section `mappers.ovpn` of `contract/registry/protocols/" + scheme + ".json`"
+				}
+			}
+		}
+		b.WriteString("The scheme has no link form: it comes from " + from + ".\n\n")
 		return
 	}
 	if len(groups) == 0 {

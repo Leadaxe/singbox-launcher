@@ -157,7 +157,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		// Кнопка Add отчитывается ВСЕГДА: ошибка — диалогом, итог — коротким
 		// сообщением. Раньше ошибка уезжала только в debug-лог, и нажатие
 		// на непонятный текст выглядело как «кнопка не работает».
-		addRes, err := wizardbusiness.AppendURLsToSources(presenter, strings.TrimSpace(text))
+		addRes, err := wizardbusiness.AppendNamedSources(presenter, strings.TrimSpace(text), defaultTag)
 		if err != nil {
 			debuglog.ErrorLog("source_tab: Add error: %v", err)
 			dialog.ShowError(err, guiState.Window)
@@ -204,7 +204,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				applyAddedSourcesNamed(text, wizardbusiness.TagFromFileName(rc.URI().Name()))
 			}
 		}, guiState.Window)
-		fileDialog.SetFilter(storage.NewExtensionFileFilter([]string{".conf", ".vpn", ".txt"}))
+		fileDialog.SetFilter(storage.NewExtensionFileFilter([]string{".conf", ".ovpn", ".vpn", ".txt"}))
 		fileDialog.Show()
 	}
 
@@ -215,7 +215,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	addFromFileAction := func() {
 		folderID, fieldText := drill.folderID, guiState.SourceURLEntry.Text
 		fynewidget.PickNative(guiState.Window, func() (string, bool, error) {
-			return platform.PickOpenFile(locale.T("Select a config file (.conf / .vpn / .txt)"), []string{"conf", "vpn", "txt"})
+			return platform.PickOpenFile(locale.T("Select a config file (.conf / .ovpn / .vpn / .txt)"), []string{"conf", "ovpn", "vpn", "txt"})
 		}, func(path string, ok bool, err error) {
 			if err == platform.ErrNativeDialogUnavailable {
 				fyneFileOpen()

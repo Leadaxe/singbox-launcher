@@ -25,7 +25,7 @@
     "aliases": { "type": "array", "items": { "type": "string" } },
     "sources": {
       "type": "array",
-      "items": { "enum": ["uri", "singbox", "xray", "wgconf", "amnezia"] }
+      "items": { "enum": ["uri", "singbox", "xray", "wgconf", "amnezia", "ovpn"] }
     },
     "extension": { "enum": [null, "desktop", "mobile"] },
     "extension_alternative": {

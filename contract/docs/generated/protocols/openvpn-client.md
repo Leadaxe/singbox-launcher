@@ -4,17 +4,17 @@
 
 [← index](../index.md) · [diagnosed problems](../warnings.md)
 
-`openvpn-client` — an endpoint (a tunnel interface, not a plain outbound), sing-box type `openvpn-client`. Accepted from: sing-box JSON.
+`openvpn-client` — an endpoint (a tunnel interface, not a plain outbound), sing-box type `openvpn-client`. Accepted from: OpenVPN profile (.ovpn), sing-box JSON.
 
-<sub>Schema checked against core `1.14.3-lx.17`</sub>
+<sub>Schema checked against core `1.14.10-lx.60`</sub>
 
 | Field | Value |
 |---|---|
 | `scheme` | `openvpn-client` |
 | `singbox_type` | `openvpn-client` |
 | `kind` | `endpoint` |
-| `sources` | `singbox` |
-| Core the schema was checked against | `1.14.3-lx.17` |
+| `sources` | `ovpn`, `singbox` |
+| Core the schema was checked against | `1.14.10-lx.60` |
 | Core requirement | core ≥ `1.14.0-lx.10`, build tag `with_openvpn`; on a core that lacks it the node is dropped at build: `openvpn_core_unsupported` |
 
 ## How to read this page
@@ -35,24 +35,395 @@ A bad value never breaks the whole config: the field is dropped, replaced or —
 
 ## Link parameters
 
-The scheme has no link form: it comes from sing-box JSON only.
+The scheme has no link form: it comes from an OpenVPN profile (`.ovpn`) or sing-box JSON. What each directive becomes is the section `mappers.ovpn` of `contract/registry/protocols/openvpn-client.json`.
 
 ## Body fields
 
 The node body itself — the sing-box JSON kept in the launcher state. The path is the one used in that body.
 
-- <a id="body-other-keys"></a>**`*`** — All core keys pass through as written.
+- <a id="body-mode"></a>**`mode`** — Session mode: TLS or a static key.
+  - Type: enum, `tls`, `static_key`
+  - Default: `tls`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-server"></a>**`server`** — Server address: host or IP.
+  - Type: string
+  - Required: the node is dropped without it
+  - Conflicts with: `servers`
+  - Form: block `connection`, required
+- <a id="body-server-port"></a>**`server_port`** — Server port.
+  - Type: uint16, `1–…`
+  - If absent: filled in with `1194` when any of `server` is set
+  - Conflicts with: `servers`
+  - Form: block `connection`, required
+- <a id="body-network"></a>**`network`** — Transport protocol of the tunnel; default for servers that do not name their own.
+  - Type: enum, `udp`, `udp4`, `udp6`, `tcp`, `tcp4`, `tcp6`
+  - Default: `udp`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Form: block `connection`
+- <a id="body-servers"></a>**`servers`** — Several servers, tried in order.
+  - Type: array
+  - Form: block `advanced`
+- <a id="body-servers-server"></a>**`servers.server`** — Server address.
+  - Type: string
+  - Required: the node is dropped without it
+- <a id="body-servers-server-port"></a>**`servers.server_port`** — Server port.
+  - Type: uint16, `1–…`
+  - If absent: filled in with `1194`
+- <a id="body-servers-network"></a>**`servers.network`** — Transport of this server.
+  - Type: enum, `udp`, `udp4`, `udp6`, `tcp`, `tcp4`, `tcp6`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-remote-random"></a>**`remote_random`** — Try the servers in random order.
+  - Type: bool
+- <a id="body-username"></a>**`username`** — Account name.
+  - Type: string
+  - Conflicts with: `mode` when `mode` is `static_key`
+  - Form: block `connection`, shown when `mode` is none of `static_key`
+- <a id="body-password"></a>**`password`** — Account password.
+  - Type: string, secret
+  - Conflicts with: `mode` when `mode` is `static_key`
+  - Form: block `connection`, shown when `mode` is none of `static_key`
+- <a id="body-auth-retry"></a>**`auth_retry`** — What to do after a rejected password.
+  - Type: enum, `none`, `nointeract`, `interact`
+  - Default: `none`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Conflicts with: `mode` when `mode` is `static_key`
+- <a id="body-static-key"></a>**`static_key`** — Static key (static_key mode only).
+  - Type: listable_string, secret
+  - Meaningless without: `mode` = `static_key`
+- <a id="body-key-direction"></a>**`key_direction`** — Static key direction (static_key mode only).
+  - Type: enum, `server`, `client`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Meaningless without: `mode` = `static_key`
+- <a id="body-tls"></a>**`tls`** — Certificates and TLS of the session.
+  - Type: object
+  - Required: the node is dropped without it
+  - Conflicts with: `mode` when `mode` is `static_key`
+  - Form: block `certificates`, shown when `mode` is none of `static_key`
+- <a id="body-tls-certificate"></a>**`tls.certificate`** — CA certificate of the server (PEM lines).
+  - Type: listable_string
+  - Form: block `certificates`, required unless any of `tls.peer_fingerprint`, `tls.certificate_path` is set
+- <a id="body-tls-certificate-path"></a>**`tls.certificate_path`** — Path to the CA file.
+  - Type: string
+  - Conflicts with: `tls.certificate`
+- <a id="body-tls-client-certificate"></a>**`tls.client_certificate`** — Client certificate (PEM lines).
+  - Type: listable_string
+  - Meaningless without: `tls.client_key` (unless `tls.client_key_path` is set)
+  - Form: block `certificates`
+- <a id="body-tls-client-certificate-path"></a>**`tls.client_certificate_path`** — Path to the client certificate file.
+  - Type: string
+  - Conflicts with: `tls.client_certificate`
+  - Meaningless without: `tls.client_key` (unless `tls.client_key_path` is set)
+- <a id="body-tls-client-key"></a>**`tls.client_key`** — Client private key (PEM lines).
+  - Type: listable_string, secret
+  - Meaningless without: `tls.client_certificate` (unless `tls.client_certificate_path` is set)
+  - Form: block `certificates`
+- <a id="body-tls-client-key-path"></a>**`tls.client_key_path`** — Path to the client private key file.
+  - Type: string
+  - Conflicts with: `tls.client_key`
+  - Meaningless without: `tls.client_certificate` (unless `tls.client_certificate_path` is set)
+- <a id="body-tls-control-wrap"></a>**`tls.control_wrap`** — Protection of the control channel.
+  - Type: object
+- <a id="body-tls-control-wrap-type"></a>**`tls.control_wrap.type`** — How the control channel is protected.
+  - Type: enum, `tls_auth`, `tls_crypt`, `tls_crypt_v2`
+  - Required: the node is dropped without it
+  - Form: block `control_channel`
+- <a id="body-tls-control-wrap-key"></a>**`tls.control_wrap.key`** — Key of the control channel protection.
+  - Type: listable_string, secret
+  - Required: the node is dropped without it
+  - Form: block `control_channel`, required, shown when any of `tls.control_wrap.type` is set
+- <a id="body-tls-control-wrap-key-path"></a>**`tls.control_wrap.key_path`** — Path to the key file.
+  - Type: string
+  - Conflicts with: `tls.control_wrap.key`
+- <a id="body-tls-control-wrap-direction"></a>**`tls.control_wrap.direction`** — Key direction: client is 1, server is 0. For tls_auth only.
+  - Type: enum, `client`, `server`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Meaningless without: `tls.control_wrap.type` = `tls_auth`
+  - Form: block `control_channel`, shown when `tls.control_wrap.type` is `tls_auth`
+- <a id="body-tls-control-wrap-other-keys"></a>**`tls.control_wrap.*`** — Other core keys pass through as written.
   - Other keys of this object pass through as written: no rules, no `unknown_key`; emitted here in alphabetical order. Not inherited by nested objects
+- <a id="body-tls-server-name"></a>**`tls.server_name`** — Name the server certificate must carry.
+  - Type: string
+  - Form: block `advanced`
+- <a id="body-tls-server-name-type"></a>**`tls.server_name_type`** — How the name is compared.
+  - Type: enum, `subject`, `name`, `name-prefix`
+  - Default: `name`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-tls-peer-fingerprint"></a>**`tls.peer_fingerprint`** — SHA-256 fingerprints of the server certificate, lower-case hex without colons.
+  - Type: listable_string
+- <a id="body-tls-remote-certificate-ku"></a>**`tls.remote_certificate_ku`** — Key usage the server certificate must carry.
+  - Type: listable_string
+- <a id="body-tls-remote-certificate-eku"></a>**`tls.remote_certificate_eku`** — Extended key usage the server certificate must carry.
+  - Type: string
+- <a id="body-tls-remote-certificate-tls"></a>**`tls.remote_certificate_tls`** — Purpose check of the server certificate; without the key the core checks for server.
+  - Type: enum, `server`, `client`, `none`
+  - Default: `server`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Conflicts with: `tls.remote_certificate_eku`
+- <a id="body-tls-certificate-profile"></a>**`tls.certificate_profile`** — Minimum strength of certificates.
+  - Type: enum, `legacy`, `preferred`, `insecure`, `suiteb`
+  - Default: `legacy`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-tls-ns-certificate-type"></a>**`tls.ns_certificate_type`** — Netscape certificate type.
+  - Type: enum, `server`, `client`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-tls-version-min"></a>**`tls.version_min`** — TLS version bound.
+  - Type: enum, `1.0`, `1.1`, `1.2`, `1.3`
+  - Default: `1.2`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-tls-version-max"></a>**`tls.version_max`** — TLS version bound.
+  - Type: enum, `1.0`, `1.1`, `1.2`, `1.3`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-tls-other-keys"></a>**`tls.*`** — Other core keys pass through as written.
+  - Other keys of this object pass through as written: no rules, no `unknown_key`; emitted here in alphabetical order. Not inherited by nested objects
+- <a id="body-cipher"></a>**`cipher`** — Data cipher of static_key mode.
+  - Type: string, must match `^(?:AES-128-CBC|AES-128-CFB|AES-128-OFB|AES-192-CBC|AES-192-CFB|AES-192-OFB|AES-256-CBC|AES-256-CFB|AES-256-OFB|ARIA-128-CBC|ARIA-128-CFB|ARIA-128-OFB|ARIA-192-CBC|ARIA-192-CFB|ARIA-192-OFB|ARIA-256-CBC|ARIA-256-CFB|ARIA-256-OFB|CAMELLIA-128-CBC|CAMELLIA-128-CFB|CAMELLIA-128-OFB|CAMELLIA-192-CBC|CAMELLIA-192-CFB|CAMELLIA-192-OFB|CAMELLIA-256-CBC|CAMELLIA-256-CFB|CAMELLIA-256-OFB|BF-CBC|BF-CFB|BF-OFB|CAST5-CBC|CAST5-CFB|CAST5-OFB|DES-CBC|DES-CFB|DES-OFB|DES-EDE-CBC|DES-EDE-CFB|DES-EDE-OFB|DES-EDE3-CBC|DES-EDE3-CFB|DES-EDE3-OFB|SEED-CBC|SEED-CFB|SEED-OFB|SM4-CBC|SM4-CFB|SM4-OFB)$`
+  - If invalid: removed → [`ovpn_cipher_unknown`](../warnings.md#ovpn_cipher_unknown)
+  - Meaningless without: `mode` = `static_key`
+- <a id="body-data-ciphers"></a>**`data_ciphers`** — Data ciphers offered to the server, in order of preference.
+  - Type: listable_string
+  - Conflicts with: `mode` when `mode` is `static_key`
+  - Form: block `encryption`, shown when `mode` is none of `static_key`
+- <a id="body-data-ciphers-fallback"></a>**`data_ciphers_fallback`** — Cipher for servers that do not negotiate one.
+  - Type: string, must match `^(?:AES-128-GCM|AES-192-GCM|AES-256-GCM|CHACHA20-POLY1305|AES-128-CBC|AES-128-CFB|AES-128-OFB|AES-192-CBC|AES-192-CFB|AES-192-OFB|AES-256-CBC|AES-256-CFB|AES-256-OFB|ARIA-128-CBC|ARIA-128-CFB|ARIA-128-OFB|ARIA-192-CBC|ARIA-192-CFB|ARIA-192-OFB|ARIA-256-CBC|ARIA-256-CFB|ARIA-256-OFB|CAMELLIA-128-CBC|CAMELLIA-128-CFB|CAMELLIA-128-OFB|CAMELLIA-192-CBC|CAMELLIA-192-CFB|CAMELLIA-192-OFB|CAMELLIA-256-CBC|CAMELLIA-256-CFB|CAMELLIA-256-OFB|BF-CBC|BF-CFB|BF-OFB|CAST5-CBC|CAST5-CFB|CAST5-OFB|DES-CBC|DES-CFB|DES-OFB|DES-EDE-CBC|DES-EDE-CFB|DES-EDE-OFB|DES-EDE3-CBC|DES-EDE3-CFB|DES-EDE3-OFB|SEED-CBC|SEED-CFB|SEED-OFB|SM4-CBC|SM4-CFB|SM4-OFB|NONE)$`
+  - If invalid: removed → [`ovpn_cipher_unknown`](../warnings.md#ovpn_cipher_unknown)
+  - Conflicts with: `mode` when `mode` is `static_key`
+  - Form: block `encryption`, shown when `mode` is none of `static_key`
+- <a id="body-auth"></a>**`auth`** — Digest of data packets.
+  - Type: enum, `SHA1`, `SHA224`, `SHA256`, `SHA384`, `SHA512`, `RIPEMD160`, `MD5`, `NONE`
+  - Default: `SHA1`
+  - If invalid: removed → [`ovpn_cipher_unknown`](../warnings.md#ovpn_cipher_unknown)
+  - Form: block `encryption`
+- <a id="body-compression"></a>**`compression`** — Compression framing (compress).
+  - Type: enum, `stub`, `stub-v2`, `lz4`, `lz4-v2`, `lzo`, `migrate`, `none`, `no`, `disabled`, `off`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Form: block `advanced`
+- <a id="body-compression-lzo"></a>**`compression_lzo`** — Compression framing (comp-lzo).
+  - Type: enum, `no`, `yes`, `adaptive`, `asym`, `none`, `disabled`, `off`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Form: block `advanced`
+- <a id="body-allow-compression"></a>**`allow_compression`** — Whether compression is allowed.
+  - Type: enum, `no`, `asym`, `yes`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-mtu"></a>**`mtu`** — Tunnel MTU in bytes.
+  - Type: int, `0–…`
+  - Form: block `advanced`, range `576–1500`
+- <a id="body-mss-fix"></a>**`mss_fix`** — Limit of TCP packet size inside the tunnel.
+  - Type: int, `0–…`
+  - Form: block `advanced`
+- <a id="body-mss-fix-disabled"></a>**`mss_fix_disabled`** — Do not limit TCP packet size.
+  - Type: bool
+  - Conflicts with: `mss_fix`
+- <a id="body-mss-fix-mode"></a>**`mss_fix_mode`** — What the limit counts.
+  - Type: enum, `mtu`, `fixed`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Meaningless without: `mss_fix`
+- <a id="body-fragment"></a>**`fragment`** — Fragment size of UDP packets.
+  - Type: int, `68–…`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Conflicts with: `network` when `network` is one of `tcp`, `tcp4`, `tcp6` (unless `servers` is set)
+  - Conflicts with: `servers` when `servers[].network` is one of `tcp`, `tcp4`, `tcp6`
+- <a id="body-route-no-pull"></a>**`route_no_pull`** — Ignore routes sent by the server.
+  - Type: bool
+  - Conflicts with: `mode` when `mode` is `static_key`
+  - Form: block `advanced`, shown when `mode` is none of `static_key`
+- <a id="body-pull-filters"></a>**`pull_filters`** — Which options sent by the server are taken.
+  - Type: array
+  - Conflicts with: `mode` when `mode` is `static_key`
+- <a id="body-pull-filters-action"></a>**`pull_filters.action`** — What to do with the option.
+  - Type: enum, `accept`, `ignore`, `reject`
+  - Required: the node is dropped without it
+- <a id="body-pull-filters-text"></a>**`pull_filters.text`** — Beginning of the option.
+  - Type: string
+  - Required: the node is dropped without it
+- <a id="body-topology"></a>**`topology`** — Addressing of the tunnel.
+  - Type: enum, `net30`, `p2p`, `subnet`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-address"></a>**`address`** — Tunnel addresses of this side.
+  - Type: listable_string, format `cidr`
+- <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
+  - Type: string, set by config build
+- <a id="body-bind-interface"></a>**`bind_interface`** — Network interface the connection is bound to.
+  - Type: string
+- <a id="body-inet4-bind-address"></a>**`inet4_bind_address`** — Local IPv4 address to bind to.
+  - Type: string, format `ipv4`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-inet6-bind-address"></a>**`inet6_bind_address`** — Local IPv6 address to bind to.
+  - Type: string
+- <a id="body-connect-timeout"></a>**`connect_timeout`** — Timeout for establishing the connection.
+  - Type: duration
+- <a id="body-tcp-fast-open"></a>**`tcp_fast_open`** — Use TCP Fast Open.
+  - Type: bool
+  - Default: `false`
+- <a id="body-tcp-multi-path"></a>**`tcp_multi_path`** — Use Multipath TCP (MPTCP). The core and the OS judge whether it works.
+  - Type: bool
+  - Default: `false`
+- <a id="body-disable-tcp-keep-alive"></a>**`disable_tcp_keep_alive`** — Disable TCP keepalive on this connection.
+  - Type: bool
+  - Default: `false`
+- <a id="body-tcp-keep-alive"></a>**`tcp_keep_alive`** — Idle time before the first TCP keepalive probe.
+  - Type: duration, normalized: `duration_bare_seconds`
+- <a id="body-tcp-keep-alive-interval"></a>**`tcp_keep_alive_interval`** — Interval between TCP keepalive probes.
+  - Type: duration, normalized: `duration_bare_seconds`
+- <a id="body-udp-fragment"></a>**`udp_fragment`** — Allow fragmenting UDP packets.
+  - Type: bool, tristate
+- <a id="body-domain-resolver"></a>**`domain_resolver`** — DNS server tag used to resolve the server domain.
+  - Type: string
+- <a id="body-network-strategy"></a>**`network_strategy`** — Strategy for picking the outbound network interface. The core judges the value: the launcher passes it through unchecked.
+  - Type: string
+- <a id="body-network-type"></a>**`network_type`** — Interface types allowed for this connection. The core judges the values.
+  - Type: listable_string
+- <a id="body-fallback-network-type"></a>**`fallback_network_type`** — Interface types used when the primary ones are unavailable. The core judges the values.
+  - Type: listable_string
+- <a id="body-fallback-delay"></a>**`fallback_delay`** — Delay before falling back to the secondary network type.
+  - Type: duration
+- <a id="body-other-keys"></a>**`*`** — Other core keys pass through as written.
+  - Other keys of this object pass through as written: no rules, no `unknown_key`; emitted here in alphabetical order. Not inherited by nested objects
+
+### Form layout
+
+Read by the node forms only; the sanitizer ignores it. A hidden field stays in the body as written.
+
+- Blocks: `connection`, `certificates`, `control_channel`, `encryption`, `advanced`
 
 ## Diagnosed problems
 
-No field of this scheme raises a code of its own.
+Every code that can be raised on a node of this scheme, including the ones coming from the shared TLS, transport, multiplex and dialer sub-schemas. Follow a code for what it means and what to do about it.
+
+- [`field_conflict`](../warnings.md#field_conflict)
+  - [`server`](#body-server) — conflicts with `servers` → removed
+  - [`server_port`](#body-server-port) — conflicts with `servers` → removed
+  - [`username`](#body-username) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`password`](#body-password) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`auth_retry`](#body-auth-retry) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`tls`](#body-tls) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`tls.certificate_path`](#body-tls-certificate-path) — conflicts with `tls.certificate` → removed
+  - [`tls.client_certificate_path`](#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
+  - [`tls.client_key_path`](#body-tls-client-key-path) — conflicts with `tls.client_key` → removed
+  - [`tls.control_wrap.key_path`](#body-tls-control-wrap-key-path) — conflicts with `tls.control_wrap.key` → removed
+  - [`tls.remote_certificate_tls`](#body-tls-remote-certificate-tls) — conflicts with `tls.remote_certificate_eku` → removed
+  - [`data_ciphers`](#body-data-ciphers) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`data_ciphers_fallback`](#body-data-ciphers-fallback) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`mss_fix_disabled`](#body-mss-fix-disabled) — conflicts with `mss_fix` → removed
+  - [`route_no_pull`](#body-route-no-pull) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`pull_filters`](#body-pull-filters) — conflicts with `mode` when `mode` is `static_key` → removed
+- [`field_missing`](../warnings.md#field_missing)
+  - [`server`](#body-server) — required and missing → node dropped
+  - [`servers.server`](#body-servers-server) — required and missing → node dropped
+  - [`tls`](#body-tls) — required and missing → node dropped
+  - [`tls.control_wrap.type`](#body-tls-control-wrap-type) — required and missing → node dropped
+  - [`tls.control_wrap.key`](#body-tls-control-wrap-key) — required and missing → node dropped
+  - [`pull_filters.action`](#body-pull-filters-action) — required and missing → node dropped
+  - [`pull_filters.text`](#body-pull-filters-text) — required and missing → node dropped
+- [`field_requires`](../warnings.md#field_requires)
+  - [`static_key`](#body-static-key) — set without `mode` → removed
+  - [`key_direction`](#body-key-direction) — set without `mode` → removed
+  - [`tls.client_certificate`](#body-tls-client-certificate) — set without `tls.client_key` (unless `tls.client_key_path` is set) → removed
+  - [`tls.client_certificate_path`](#body-tls-client-certificate-path) — set without `tls.client_key` (unless `tls.client_key_path` is set) → removed
+  - [`tls.client_key`](#body-tls-client-key) — set without `tls.client_certificate` (unless `tls.client_certificate_path` is set) → removed
+  - [`tls.client_key_path`](#body-tls-client-key-path) — set without `tls.client_certificate` (unless `tls.client_certificate_path` is set) → removed
+  - [`tls.control_wrap.direction`](#body-tls-control-wrap-direction) — set without `tls.control_wrap.type` → removed
+  - [`cipher`](#body-cipher) — set without `mode` → removed
+  - [`mss_fix_mode`](#body-mss-fix-mode) — set without `mss_fix` → removed
+- [`ovpn_cipher_unknown`](../warnings.md#ovpn_cipher_unknown)
+  - [`cipher`](#body-cipher) — the value does not fit the field → removed
+  - [`data_ciphers_fallback`](#body-data-ciphers-fallback) — the value does not fit the field → removed
+  - [`auth`](#body-auth) — the value does not fit the field → removed
+- [`ovpn_fragment_with_tcp`](../warnings.md#ovpn_fragment_with_tcp)
+  - [`fragment`](#body-fragment) — conflicts with `network` when `network` is one of `tcp`, `tcp4`, `tcp6` (unless `servers` is set) → removed
+  - [`fragment`](#body-fragment) — conflicts with `servers` when `servers[].network` is one of `tcp`, `tcp4`, `tcp6` → removed
+- [`type_invalid`](../warnings.md#type_invalid)
+  - [`mode`](#body-mode) — the value does not fit the field → removed
+  - [`network`](#body-network) — the value does not fit the field → removed
+  - [`servers.network`](#body-servers-network) — the value does not fit the field → removed
+  - [`auth_retry`](#body-auth-retry) — the value does not fit the field → removed
+  - [`key_direction`](#body-key-direction) — the value does not fit the field → removed
+  - [`tls.control_wrap.direction`](#body-tls-control-wrap-direction) — the value does not fit the field → removed
+  - [`tls.server_name_type`](#body-tls-server-name-type) — the value does not fit the field → removed
+  - [`tls.remote_certificate_tls`](#body-tls-remote-certificate-tls) — the value does not fit the field → removed
+  - [`tls.certificate_profile`](#body-tls-certificate-profile) — the value does not fit the field → removed
+  - [`tls.ns_certificate_type`](#body-tls-ns-certificate-type) — the value does not fit the field → removed
+  - [`tls.version_min`](#body-tls-version-min) — the value does not fit the field → removed
+  - [`tls.version_max`](#body-tls-version-max) — the value does not fit the field → removed
+  - [`compression`](#body-compression) — the value does not fit the field → removed
+  - [`compression_lzo`](#body-compression-lzo) — the value does not fit the field → removed
+  - [`allow_compression`](#body-allow-compression) — the value does not fit the field → removed
+  - [`mss_fix_mode`](#body-mss-fix-mode) — the value does not fit the field → removed
+  - [`fragment`](#body-fragment) — the value does not fit the field → removed
+  - [`topology`](#body-topology) — the value does not fit the field → removed
+  - [`inet4_bind_address`](#body-inet4-bind-address) — the value does not fit the field → removed
 
 ## Replacements
 
-Nothing is silently replaced for this scheme.
+**Values.** What the sanitizer does to a value before it reaches the node body.
+
+- `server_port` — when absent, filled in with `1194` when any of `server` is set
+- `servers.server_port` — when absent, filled in with `1194`
+- `tcp_keep_alive` — normalized: `duration_bare_seconds`
+- `tcp_keep_alive_interval` — normalized: `duration_bare_seconds`
 
 ## Degradation
 
-Nothing degrades on this scheme: every field is taken as it comes.
+**The node is dropped**
+
+- `pull_filters.action` — required and missing
+- `pull_filters.text` — required and missing
+- `server` — required and missing
+- `servers.server` — required and missing
+- `tls.control_wrap.key` — required and missing
+- `tls.control_wrap.type` — required and missing
+- `tls` — required and missing
+
+**The field is removed, the node lives on**
+
+- `allow_compression` — invalid value
+- `auth_retry` — conflicts with another field of the same node
+- `auth_retry` — invalid value
+- `auth` — invalid value
+- `cipher` — conflicts with another field of the same node
+- `cipher` — invalid value
+- `compression_lzo` — invalid value
+- `compression` — invalid value
+- `data_ciphers_fallback` — conflicts with another field of the same node
+- `data_ciphers_fallback` — invalid value
+- `data_ciphers` — conflicts with another field of the same node
+- `fragment` — conflicts with another field of the same node
+- `fragment` — invalid value
+- `inet4_bind_address` — invalid value
+- `key_direction` — conflicts with another field of the same node
+- `key_direction` — invalid value
+- `mode` — invalid value
+- `mss_fix_disabled` — conflicts with another field of the same node
+- `mss_fix_mode` — conflicts with another field of the same node
+- `mss_fix_mode` — invalid value
+- `network` — invalid value
+- `password` — conflicts with another field of the same node
+- `pull_filters` — conflicts with another field of the same node
+- `route_no_pull` — conflicts with another field of the same node
+- `server_port` — conflicts with another field of the same node
+- `server` — conflicts with another field of the same node
+- `servers.network` — invalid value
+- `static_key` — conflicts with another field of the same node
+- `tls.certificate_path` — conflicts with another field of the same node
+- `tls.certificate_profile` — invalid value
+- `tls.client_certificate_path` — conflicts with another field of the same node
+- `tls.client_certificate` — conflicts with another field of the same node
+- `tls.client_key_path` — conflicts with another field of the same node
+- `tls.client_key` — conflicts with another field of the same node
+- `tls.control_wrap.direction` — conflicts with another field of the same node
+- `tls.control_wrap.direction` — invalid value
+- `tls.control_wrap.key_path` — conflicts with another field of the same node
+- `tls.ns_certificate_type` — invalid value
+- `tls.remote_certificate_tls` — conflicts with another field of the same node
+- `tls.remote_certificate_tls` — invalid value
+- `tls.server_name_type` — invalid value
+- `tls.version_max` — invalid value
+- `tls.version_min` — invalid value
+- `tls` — conflicts with another field of the same node
+- `topology` — invalid value
+- `username` — conflicts with another field of the same node
+
+**The value is replaced, the node lives on**
+
+- `server_port` — absent value is filled in with `1194` when any of `server` is set
+- `servers.server_port` — absent value is filled in with `1194`
 

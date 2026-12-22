@@ -1,0 +1,5 @@
+# Правила значений openvpn-client на входе sing-box JSON (контракт 1.1.251):
+# порт без значения — 1194; server вместе с servers — поля корня сняты;
+# cipher в режиме tls снят; неизвестный шифр снят, остальные живут; пути к
+# файлам остаются — это конфиг, а не чужой профиль; fragment при TCP снят.
+{"endpoints":[{"type":"openvpn-client","tag":"ovpn-values","server":"old.example.com","server_port":1,"servers":[{"server":"vpn.example.com"},{"server":"tcp.example.com","server_port":443,"network":"tcp"}],"tls":{"certificate_path":"/etc/ovpn/ca.crt"},"cipher":"AES-256-CBC","data_ciphers":["AES-256-GCM","FOO"],"fragment":1300}]}

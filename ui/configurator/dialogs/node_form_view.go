@@ -194,9 +194,15 @@ func (o *NodeForm) newSelect(f *wizardbusiness.NodeFormField) *widget.Select {
 // теле узла он лежит открыто: «секреты в state — by design»).
 func (o *NodeForm) newEntry(f *wizardbusiness.NodeFormField) *widget.Entry {
 	var e *widget.Entry
-	if f.Secret {
+	switch {
+	case f.Kind == wizardbusiness.NodeFormKindLines || f.Kind == wizardbusiness.NodeFormKindRows:
+		e = widget.NewMultiLineEntry()
+		e.Wrapping = fyne.TextWrapOff
+		e.TextStyle = fyne.TextStyle{Monospace: true}
+		e.SetMinRowsVisible(3)
+	case f.Secret:
 		e = widget.NewPasswordEntry()
-	} else {
+	default:
 		e = widget.NewEntry()
 	}
 	if f.Placeholder != "" {
@@ -224,7 +230,11 @@ func (o *NodeForm) addField(grid *fyne.Container, f *wizardbusiness.NodeFormFiel
 	case f.Kind == wizardbusiness.NodeFormKindEnum:
 		add(widget.NewLabel(locale.T(f.Label)), o.newSelect(f))
 	default:
-		ctl, act := o.withFieldAction(f, o.newEntry(f))
+		e := o.newEntry(f)
+		ctl, act := o.withFieldAction(f, e)
+		if f.Kind == wizardbusiness.NodeFormKindLines {
+			ctl = withFileButton(ctl, e)
+		}
 		add(widget.NewLabel(locale.T(f.Label)), ctl)
 		defer act.addErrorRow(grid)
 	}

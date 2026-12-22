@@ -190,6 +190,10 @@ func (st *execState) whenOperator(got interface{}, present bool, spec map[string
 		}
 		return !valueInList(got, list)
 	}
+	if re, ok := spec["matches"].(string); ok {
+		rx, err := compileShared(re)
+		return present && err == nil && rx.MatchString(toString(got))
+	}
 	if v, ok := spec["present"].(bool); ok {
 		return present == v
 	}

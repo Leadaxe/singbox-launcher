@@ -374,6 +374,10 @@ func (s *sanitizer) conditionHolds(c *registry.Condition) bool {
 // объект, обход которого ещё идёт, иначе из исходной; снятое поле и пустая
 // строка — «не задано»: `in` ложен, `not_in` истинен, равенство ложно.
 func (s *sanitizer) valuePredicateHolds(path string, want interface{}) bool {
+	// «Любой элемент массива» (контракт 1.1.251): `servers[].network`.
+	if head, tail, ok := strings.Cut(path, "[]."); ok {
+		return s.anyItemHolds(head, tail, want)
+	}
 	var got interface{}
 	present := false
 	if !s.gone(path) {
@@ -644,4 +648,37 @@ func lookupPath(m map[string]interface{}, parts []string) (interface{}, bool) {
 		}
 	}
 	return cur, true
+}
+
+// anyItemHolds — предикат держится хотя бы у одного объекта массива head.
+func (s *sanitizer) anyItemHolds(head, tail string, want interface{}) bool {
+	if s.gone(head) {
+		return false
+	}
+	parts := strings.Split(head, ".")
+	raw, ok := s.lookupClean(parts)
+	if !ok && !s.final {
+		raw, ok = lookupPath(s.srcRoot, parts)
+	}
+	list, isList := asSlice(raw)
+	if !ok || !isList {
+		return false
+	}
+	for _, item := range list {
+		m, isObj := asObject(item)
+		if !isObj {
+			continue
+		}
+		got, present := lookupPath(m, strings.Split(tail, "."))
+		if op, isOp := want.(map[string]interface{}); isOp {
+			if in, hasIn := op["in"].([]interface{}); hasIn && present && inValues(in, got) {
+				return true
+			}
+			continue
+		}
+		if present && sameValue(want, got) {
+			return true
+		}
+	}
+	return false
 }

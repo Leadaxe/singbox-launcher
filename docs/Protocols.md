@@ -191,7 +191,7 @@ A link describes one node. It reads back into the same node here and in L×Box. 
 
 A node does not always arrive as a URI. A wg-quick `.conf` is read by the registry
 section `mappers.conf`; an Amnezia profile is unpacked into such a `.conf` text and read
-by the same section.
+by the same section. An OpenVPN profile is read by the section `mappers.ovpn`.
 
 ### Amnezia (`vpn://`)
 
@@ -204,6 +204,12 @@ Limits: a link up to 512 KB, an unpacked profile up to 8 MB (zlib-bomb protectio
 ### Raw `.conf` text (`[Interface]/[Peer]`)
 
 The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add field of the Sources tab **as is** — the classifier picks `[Interface]` blocks out of the pasted text before line-by-line parsing, and each block is led by the `mappers.conf` section of the registry. Several blocks in one paste produce several nodes, and several `[Peer]` sections inside one block stay in that block's node, in file order: a section without `PublicKey` or `Endpoint` is skipped on its own (`wgconf_peer_dropped`), a peer with a broken key is dropped on its own (`wg_peer_dropped`). Links in the same text keep working. The node name is the comment right under `[Peer]` when the provider wrote one there (that is the only human-readable name a `.conf` has), otherwise the host from `Endpoint`. AWG fields and the MTU are read as with `vpn://` above. An invalid block is skipped with a log warning instead of failing the whole paste. Implementation: `core/config/subscription/wgconf_text.go` plus the hook in `classifyInputLines` (`ui/configurator/business/parser.go`).
+
+### OpenVPN profile (`.ovpn`)
+
+A profile is added as a file, as text pasted into the Add field, or by a subscription that serves it. One profile is one `openvpn-client` node: several `remote` lines become a list of servers that the core tries on its own. The directives are read by the `mappers.ovpn` section of [`openvpn-client.json`](../contract/registry/protocols/openvpn-client.json); the node fields are on the [`openvpn-client`](../contract/docs/generated/protocols/openvpn-client.md) page. The node is named by `setenv FRIENDLY_NAME`, otherwise by the file, otherwise by the server address.
+
+Certificates and keys must be inside the file. A profile that refers to separate files is entered with the "Add server" → OpenVPN form, where the files are chosen. A profile without a username and password is added with a warning; they are filled in on the node's Settings tab. Not accepted: TAP, a key protected by a passphrase, PKCS#12, XOR obfuscation (`scramble`), a one-time code, a server profile. Scripts of the profile are never run; its proxy and DNS are not taken. DNS and networks sent by the server work with the **Only its own networks** switch.
 
 ### A subscription that serves a `.conf` or a `vpn://` profile
 

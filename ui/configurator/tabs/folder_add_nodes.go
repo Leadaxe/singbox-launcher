@@ -155,8 +155,8 @@ func (f *folderAddNodes) showPasteDialog() {
 func (f *folderAddNodes) addFromFiles() {
 	fynewidget.PickNative(f.win, func() ([]string, bool, error) {
 		return platform.PickOpenFiles(
-			locale.T("Select config files (.conf / .vpn / .txt / .json)"),
-			[]string{"conf", "vpn", "txt", "json"})
+			locale.T("Select config files (.conf / .ovpn / .vpn / .txt / .json)"),
+			[]string{"conf", "ovpn", "vpn", "txt", "json"})
 	}, func(paths []string, ok bool, err error) {
 		if err == platform.ErrNativeDialogUnavailable {
 			f.fyneFileOpen()
@@ -196,7 +196,7 @@ func (f *folderAddNodes) fyneFileOpen() {
 		// «тег из имени файла» одно на оба входа.
 		f.applyInput(text, wizardbusiness.TagFromFileName(rc.URI().Name()))
 	}, f.win)
-	fd.SetFilter(storage.NewExtensionFileFilter([]string{".conf", ".vpn", ".txt", ".json"}))
+	fd.SetFilter(storage.NewExtensionFileFilter([]string{".conf", ".ovpn", ".vpn", ".txt", ".json"}))
 	fd.Show()
 }
 

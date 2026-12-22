@@ -528,7 +528,19 @@ func (st *execState) applyRawList(e *Entry, src string, items []interface{}) {
 			continue
 		}
 		if p.Normalize != "" {
-			s = normalizeValue(p.Normalize, s)
+			src := s
+			if s = normalizeValue(p.Normalize, s); strings.TrimSpace(s) == "" {
+				if code := codeOf(p.OnItemInvalid); code != "" {
+					st.notePath(code, e.Name, map[string]string{"value": src})
+				}
+				continue
+			}
+		}
+		if set, ok := p.List.ItemMap[s]; ok {
+			for _, it := range set {
+				out = append(out, it)
+			}
+			continue
 		}
 		if p.List.Item != "" {
 			conv, drop := convertType(p.List.Item, s)

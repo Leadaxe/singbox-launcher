@@ -4,6 +4,8 @@ package linkmap
 // normalize, percent-декодирование, числа.
 
 import (
+	"net"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,7 +70,7 @@ func (st *execState) decodeValue(p *registry.Param, raw string) string {
 // какое это поле, а в том, что документ не является формой.
 func (st *execState) formEncoded() bool {
 	switch st.form.Space {
-	case "ini", "json":
+	case "ini", "json", "directives":
 		return false
 	}
 	return true
@@ -306,6 +308,12 @@ func (st *execState) buildListInner(p *registry.Param, v string) []interface{} {
 		if p.Normalize != "" {
 			item = normalizeValue(p.Normalize, item)
 		}
+		if set, ok := p.List.ItemMap[item]; ok {
+			for _, s := range set {
+				out = append(out, s)
+			}
+			continue
+		}
 		if p.List.Item != "" {
 			conv, drop := convertType(p.List.Item, item)
 			if drop {
@@ -506,6 +514,17 @@ func normalizeValue(kind, v string) string {
 			return t + "/128"
 		}
 		return t + "/32"
+	case "optional_upper":
+		// Имя из словаря в верхнем регистре; ведущий `?` («если умеешь») —
+		// пометка списка, а не часть имени.
+		return strings.ToUpper(strings.TrimPrefix(strings.TrimSpace(v), "?"))
+	case "hex_compact":
+		// Отпечаток без двоеточий, нижним регистром.
+		return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(v), ":", ""))
+	case "cidr_netmask":
+		return cidrFromNetmask(v)
+	case "cidr_ifconfig":
+		return cidrFromIfconfig(v)
 	case "port_range_spec":
 		// Диапазон портов ссылки → форма ядра. Ссылка пишет дефисом
 		// (`20000-30000`, конвенция hysteria2), ядро ждёт ДВОЕТОЧИЕ и на
@@ -599,6 +618,70 @@ func normalizeBandwidthMbps(v string) string {
 	}
 	// Суффикс не опознан — значение уезжает как есть, и его судит `type`.
 	return v
+}
+
+// cidrFromIfconfig — «свой адрес, маска либо адрес другой стороны» в запись
+// CIDR своего адреса: второе слово — маска, когда это непрерывная маска
+// (255.…), иначе сторона точка-точка, и префикс — один адрес.
+func cidrFromIfconfig(v string) string {
+	words := strings.Fields(v)
+	if len(words) == 0 {
+		return ""
+	}
+	addr, err := netip.ParseAddr(words[0])
+	if err != nil {
+		return ""
+	}
+	bits := addr.BitLen()
+	if len(words) > 1 && addr.Is4() && strings.HasPrefix(words[1], "255.") {
+		if mask, err := netip.ParseAddr(words[1]); err == nil && mask.Is4() {
+			m := mask.As4()
+			if ones, size := net.IPMask(m[:]).Size(); size != 0 {
+				bits = ones
+			}
+		}
+	}
+	return netip.PrefixFrom(addr, bits).String()
+}
+
+// cidrFromNetmask — «сеть [маска] [шлюз …]» в запись CIDR. Маска —
+// четвёрка десятичных чисел с непрерывными единицами; без маски — один
+// адрес; запись, уже несущая `/`, остаётся. Пусто — сеть не адрес, маска
+// негодна либо третье слово называет шлюз мимо туннеля (`net_gateway`):
+// такая строка маршрутом в туннель не является.
+func cidrFromNetmask(v string) string {
+	words := strings.Fields(v)
+	if len(words) == 0 {
+		return ""
+	}
+	if len(words) > 2 && words[2] == "net_gateway" {
+		return ""
+	}
+	if strings.Contains(words[0], "/") {
+		p, err := netip.ParsePrefix(words[0])
+		if err != nil {
+			return ""
+		}
+		return p.Masked().String()
+	}
+	addr, err := netip.ParseAddr(words[0])
+	if err != nil {
+		return ""
+	}
+	bits := addr.BitLen()
+	if len(words) > 1 && addr.Is4() && words[1] != "default" {
+		mask, err := netip.ParseAddr(words[1])
+		if err != nil || !mask.Is4() {
+			return ""
+		}
+		m := mask.As4()
+		ones, size := net.IPMask(m[:]).Size()
+		if size == 0 {
+			return ""
+		}
+		bits = ones
+	}
+	return netip.PrefixFrom(addr, bits).Masked().String()
 }
 
 // stripControl снимает C0-управляющие и DEL, оставляя tab/CR/LF.

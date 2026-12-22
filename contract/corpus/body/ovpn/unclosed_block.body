@@ -1,0 +1,7 @@
+# Незакрытый блок: отказ с номером строки.
+client
+dev tun
+remote vpn.example.com 1194 udp
+remote-cert-tls server
+<ca>
+-----BEGIN CERTIFICATE-----

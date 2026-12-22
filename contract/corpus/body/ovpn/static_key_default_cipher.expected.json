@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "body_kind": "ovpn"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "address": [
+          "10.8.0.2/32"
+        ],
+        "cipher": "BF-CBC",
+        "mode": "static_key",
+        "peer_address": "10.8.0.1",
+        "server": "vpn.example.com",
+        "server_port": 1194,
+        "static_key": [
+          "-----BEGIN OpenVPN Static key V1-----",
+          "0123456789abcdef0123456789abcdef",
+          "0123456789abcdef012345679abcdf00",
+          "0123456789abcdef01234567abcdf011",
+          "0123456789abcdef01234567bcdf0122",
+          "0123456789abcdef01234567cdf01233",
+          "0123456789abcdef01234567df012344",
+          "0123456789abcdef01234567f0123455",
+          "0123456789abcdef0123456801234566",
+          "0123456789abcdef0123456812345677",
+          "0123456789abcdef0123456823456788",
+          "0123456789abcdef0123456834567899",
+          "0123456789abcdef01234568456789aa",
+          "0123456789abcdef0123456856789abb",
+          "0123456789abcdef012345686789abcc",
+          "0123456789abcdef01234568789abcdd",
+          "0123456789abcdef0123456889abcdee",
+          "-----END OpenVPN Static key V1-----"
+        ],
+        "type": "openvpn-client"
+      },
+      "kind": "endpoint",
+      "label": "vpn.example.com",
+      "scheme": "openvpn-client"
+    }
+  ],
+  "v": 1
+}

@@ -455,3 +455,16 @@ func containerLinkOf(m *registry.Mapper, scheme string, kind registry.SourceKind
 	}
 	return scheme + "://" + payload, nil
 }
+
+// MatchesMapperKind — текст опознаёт вид источника, который ведёт секция
+// mapper. Приоритеты других видов не участвуют: вопрос «это он?», а не
+// «что это?».
+func MatchesMapperKind(set *registry.MapperSet, mapper, text string) bool {
+	content := NewContent(text)
+	for _, k := range set.SourceKindsByPriority() {
+		if k.Mapper != nil && *k.Mapper == mapper && k.Detect != nil && !k.Detect.Default && Matches(k.Detect, content) {
+			return true
+		}
+	}
+	return false
+}

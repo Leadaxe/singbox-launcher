@@ -49,6 +49,7 @@ const (
 	OriginKindSingbox = state.OriginKindSingbox
 	OriginKindXray    = state.OriginKindXray
 	OriginKindWGIni   = state.OriginKindWGIni
+	OriginKindOvpn    = state.OriginKindOvpn
 )
 
 // NodeSourceFromOriginKind — ВХОД узла (configtypes.NodeSource*) по
@@ -80,6 +81,8 @@ func NodeSourceFromOriginKind(kind string) string {
 		return configtypes.NodeSourceURI
 	case OriginKindWGIni:
 		return configtypes.NodeSourceWGConf
+	case OriginKindOvpn:
+		return configtypes.NodeSourceOvpn
 	}
 	return ""
 }
@@ -377,6 +380,19 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 	// Endpoint под решёткой) и без исходного порядка ключей. Такой узел
 	// нельзя пересобрать из конфига провайдера: Regen разбирал бы нашу же
 	// ссылку.
+	// Профиль OpenVPN: тело целиком — один узел (контракт 1.1.251).
+	if bodyKind == BodyKindOvpn {
+		node, perr := ParseProfile(contentStr, "", skip)
+		if perr != nil {
+			st.warn(fmt.Sprintf("record rejected: %v", perr))
+			st.rejectCoded(perr.Error(), rejectCodeOf(perr), OriginKindOvpn, contentStr)
+		} else if node != nil {
+			st.accept(node, OriginKindOvpn, contentStr)
+		}
+		st.finish()
+		return res, nil
+	}
+
 	if bodyKind == BodyKindWGConf {
 		converted, skippedBlocks := WGConfBodyToConvertedBlocks(contentStr)
 		if skippedBlocks > 0 {

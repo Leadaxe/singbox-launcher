@@ -2164,6 +2164,377 @@
       "dart": "lib/services/builder/core_chain_capability.dart (coreVersionSupportsTailscale)",
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (узловой гейт ядра по on_core_unsupported реестра); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig; теги сборки — core/core_capabilities.go:AppController.CoreBuildTags; реестр — protocols/tailscale.json body.on_core_unsupported"
     },
+    "ovpn_credentials_missing": {
+      "severity": "warning",
+      "params": [],
+      "title_en": "The profile asks for a username and password",
+      "title_ru": "Профиль требует логин и пароль",
+      "text_en": "The profile says that the server signs in by username and password, but does not contain them. The server is added; until both are filled in, it will refuse the connection.",
+      "text_ru": "Профиль говорит, что вход на сервер идёт по логину и паролю, но самих их не содержит. Сервер добавлен; пока они не вписаны, подключение он отклонит.",
+      "cause_en": "Commercial VPN providers give one profile to all customers and show the username and password separately, in the account.",
+      "cause_ru": "Платные VPN раздают один профиль всем клиентам, а логин и пароль показывают отдельно, в личном кабинете.",
+      "fix_en": [
+        "Open the server settings and fill in Username and Password.",
+        "Use the username and password for manual setup: with many providers they differ from the account ones."
+      ],
+      "fix_ru": [
+        "Откройте настройки сервера и впишите Username и Password.",
+        "Берите логин и пароль для ручной настройки: у многих провайдеров они не те, что от кабинета."
+      ],
+      "desc": "auth-user-pass без блока или с именем файла: узел живёт с пустыми полями (решение 22.12.2026). Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_external_file": {
+      "severity": "error",
+      "params": [
+        "value"
+      ],
+      "title_en": "The profile refers to a separate file: {value}",
+      "title_ru": "Профиль ссылается на отдельный файл: {value}",
+      "text_en": "A certificate or key of the profile lies in the file {value} next to it, not inside. The server was not added.",
+      "text_ru": "Сертификат или ключ профиля лежит не внутри, а в файле {value} рядом. Сервер не добавлен.",
+      "cause_en": "Older profiles come as an archive: the .ovpn file and the certificates and keys beside it.",
+      "cause_ru": "Старые профили приходят архивом: файл .ovpn и рядом с ним сертификаты и ключи.",
+      "fix_en": [
+        "Add the server with the OpenVPN form and choose the certificate and key files there.",
+        "Ask for a profile with the certificates inside (unified or inline)."
+      ],
+      "fix_ru": [
+        "Добавьте сервер формой OpenVPN и выберите в ней файлы сертификатов и ключа.",
+        "Попросите профиль с сертификатами внутри (unified или inline)."
+      ],
+      "desc": "ca/cert/key/tls-auth/tls-crypt/tls-crypt-v2/secret с именем файла и без блока. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_tap_unsupported": {
+      "severity": "error",
+      "params": [
+        "value"
+      ],
+      "title_en": "TAP profiles are not supported, only TUN",
+      "title_ru": "Профили TAP не поддерживаются, только TUN",
+      "text_en": "The profile asks for a {value} device, a tunnel of Ethernet frames. The core carries IP traffic only. The server was not added.",
+      "text_ru": "Профиль просит устройство {value} — туннель кадров Ethernet. Ядро переносит только IP-трафик. Сервер не добавлен.",
+      "cause_en": "TAP is used to join a remote office network as if by cable.",
+      "cause_ru": "TAP применяют, чтобы войти в сеть офиса как по кабелю.",
+      "fix_en": [
+        "Ask the administrator for a TUN profile."
+      ],
+      "fix_ru": [
+        "Попросите у администратора профиль TUN."
+      ],
+      "desc": "dev/dev-type tap. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_key_encrypted": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The private key is protected by a passphrase",
+      "title_ru": "Закрытый ключ защищён паролем",
+      "text_en": "The core cannot open a private key protected by a passphrase. The server was not added.",
+      "text_ru": "Ядро не умеет открывать закрытый ключ под паролем. Сервер не добавлен.",
+      "cause_en": "The passphrase was set when the key was created, so that a stolen file could not be used.",
+      "cause_ru": "Пароль задали при создании ключа, чтобы украденным файлом нельзя было воспользоваться.",
+      "fix_en": [
+        "Remove the passphrase: openssl pkey -in client.key -out client-plain.key, put the result into the <key> block and import again."
+      ],
+      "fix_ru": [
+        "Снимите пароль: openssl pkey -in client.key -out client-plain.key, вставьте результат в блок <key> и импортируйте снова."
+      ],
+      "desc": "PEM с ENCRYPTED PRIVATE KEY либо Proc-Type: 4,ENCRYPTED. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_pkcs12_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "PKCS#12 keys are not supported",
+      "title_ru": "Ключи PKCS#12 не поддерживаются",
+      "text_en": "The certificate and key of the profile are packed into a PKCS#12 container, which the core does not read. The server was not added.",
+      "text_ru": "Сертификат и ключ профиля упакованы в контейнер PKCS#12, ядро его не читает. Сервер не добавлен.",
+      "cause_en": "PKCS#12 (.p12, .pfx) holds the certificate and key in one file.",
+      "cause_ru": "PKCS#12 (.p12, .pfx) держит сертификат и ключ в одном файле.",
+      "fix_en": [
+        "Unpack it with openssl pkcs12 -nodes and put the parts into the <ca>, <cert> and <key> blocks."
+      ],
+      "fix_ru": [
+        "Распакуйте его командой openssl pkcs12 -nodes и вставьте части в блоки <ca>, <cert> и <key>."
+      ],
+      "desc": "pkcs12 файлом или блоком. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_obfuscation_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The profile uses XOR obfuscation (scramble)",
+      "title_ru": "Профиль использует XOR-обфускацию (scramble)",
+      "text_en": "The server expects packets masked by the XOR patch. The core does not support it, and without it the server does not answer. The server was not added.",
+      "text_ru": "Сервер ждёт пакеты, замаскированные XOR-патчем. Ядро его не умеет, а без него сервер не отвечает. Сервер не добавлен.",
+      "cause_en": "The patch is not a part of OpenVPN; some providers build it in on their own.",
+      "cause_ru": "Патч не входит в OpenVPN, некоторые провайдеры встраивают его сами.",
+      "fix_en": [
+        "Ask the provider for a profile without scramble."
+      ],
+      "fix_ru": [
+        "Попросите у провайдера профиль без scramble."
+      ],
+      "desc": "scramble, xor-mask, xormask, obfs. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_interactive_auth_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The profile asks for a one-time code",
+      "title_ru": "Профиль требует одноразовый код",
+      "text_en": "The server asks for a one-time code on every connection. The program cannot ask for it yet. The server was not added.",
+      "text_ru": "Сервер спрашивает одноразовый код при каждом подключении. Программа пока не умеет его запрашивать. Сервер не добавлен.",
+      "cause_en": "Two-factor sign-in is switched on for the account.",
+      "cause_ru": "У учётной записи включён второй фактор.",
+      "fix_en": [
+        "Ask the administrator for a profile without a one-time code."
+      ],
+      "fix_ru": [
+        "Попросите у администратора профиль без одноразового кода."
+      ],
+      "desc": "static-challenge. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_mode_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "This is a server profile, a client one is needed",
+      "title_ru": "Это профиль сервера, нужен клиентский",
+      "text_en": "The profile describes the server side of OpenVPN. The server was not added.",
+      "text_ru": "Профиль описывает серверную сторону OpenVPN. Сервер не добавлен.",
+      "cause_en": "The server configuration file was taken instead of the client one.",
+      "cause_ru": "Взят файл настроек сервера вместо клиентского.",
+      "fix_en": [
+        "Take the client profile: it has the lines client and remote."
+      ],
+      "fix_ru": [
+        "Возьмите клиентский профиль: в нём есть строки client и remote."
+      ],
+      "desc": "server, mode server, tls-server, proto *-server. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_control_wrap_conflict": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2",
+      "title_ru": "В профиле сразу несколько из tls-auth, tls-crypt и tls-crypt-v2",
+      "text_en": "Only one kind of control channel protection can be used, and the profile does not say which. The server was not added.",
+      "text_ru": "Действует только один вид защиты управляющего канала, а какой — профиль не говорит. Сервер не добавлен.",
+      "cause_en": "The profile was put together from several.",
+      "cause_ru": "Профиль собран из нескольких.",
+      "fix_en": [
+        "Leave the block that the server uses and delete the rest."
+      ],
+      "fix_ru": [
+        "Оставьте блок, которым пользуется сервер, остальные удалите."
+      ],
+      "desc": "Два и более блока обёртки — отказ ядра. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_syntax_invalid": {
+      "severity": "error",
+      "params": [
+        "line"
+      ],
+      "title_en": "The profile is damaged: line {line}",
+      "title_ru": "Профиль повреждён: строка {line}",
+      "text_en": "At line {line} a block or a quote is opened and never closed. The server was not added.",
+      "text_ru": "В строке {line} открыт и не закрыт блок или кавычка. Сервер не добавлен.",
+      "cause_en": "The file was cut short when it was copied or downloaded.",
+      "cause_ru": "Файл обрезан при копировании или загрузке.",
+      "fix_en": [
+        "Copy or download the profile again."
+      ],
+      "fix_ru": [
+        "Скопируйте или скачайте профиль заново."
+      ],
+      "desc": "Незакрытый блок <имя> или кавычка. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_cipher_unknown": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value"
+      ],
+      "title_en": "OpenVPN: unknown cipher {value}",
+      "title_ru": "OpenVPN: неизвестный шифр {value}",
+      "text_en": "The core does not know the cipher or digest {value} at {path}. It was removed, because the core rejects such a value and would refuse to start the whole config.",
+      "text_ru": "Ядро не знает шифр или дайджест {value} в {path}. Значение снято: ядро отвергает такое и не запустит весь конфиг.",
+      "cause_en": "A typo, or a cipher that OpenVPN itself has dropped.",
+      "cause_ru": "Опечатка или шифр, от которого отказался сам OpenVPN.",
+      "fix_en": [
+        "Nothing to do if the server connects: it agreed on another cipher.",
+        "Set a cipher that the server accepts, for example AES-256-GCM."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно: он согласовал другой шифр.",
+        "Задайте шифр, который сервер принимает, например AES-256-GCM."
+      ],
+      "desc": "Имя вне словаря sing-openvpn validateDataCipherName / validateDataChannelNames. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_fragment_with_tcp": {
+      "severity": "warning",
+      "params": [
+        "path"
+      ],
+      "title_en": "OpenVPN: fragment does not work over TCP",
+      "title_ru": "OpenVPN: fragment не работает поверх TCP",
+      "text_en": "The setting {path} splits UDP packets, and one of the servers uses TCP. It was removed, because the core rejects such a pair and would refuse to start the whole config.",
+      "text_ru": "Настройка {path} режет UDP-пакеты, а один из серверов работает по TCP. Она снята: ядро отвергает такую пару и не запустит весь конфиг.",
+      "cause_en": "The profile was changed from UDP to TCP and the setting was left behind.",
+      "cause_ru": "Профиль перевели с UDP на TCP, а настройка осталась.",
+      "fix_en": [
+        "Nothing to do."
+      ],
+      "fix_ru": [
+        "Делать ничего не нужно."
+      ],
+      "desc": "fragment при TCP-сервере. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_proxy_ignored": {
+      "severity": "warning",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: proxy from the profile not applied ({value})",
+      "title_ru": "OpenVPN: прокси из профиля не применяется ({value})",
+      "text_en": "The profile tells OpenVPN to reach the server through a proxy. The program does not take it from the profile and connects directly.",
+      "text_ru": "Профиль велит идти к серверу через прокси. Программа не берёт его из профиля и подключается напрямую.",
+      "cause_en": "The provider's profile is meant for networks where the server is reachable only through a proxy.",
+      "cause_ru": "Профиль рассчитан на сеть, где сервер доступен только через прокси.",
+      "fix_en": [
+        "Add the proxy as a server and choose it as the detour of this one."
+      ],
+      "fix_ru": [
+        "Добавьте прокси отдельным сервером и выберите его в поле detour этого."
+      ],
+      "desc": "http-proxy, socks-proxy. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_script_ignored": {
+      "severity": "warning",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: script from the profile not run ({value})",
+      "title_ru": "OpenVPN: скрипт из профиля не запускается ({value})",
+      "text_en": "The profile asks to run a program ({value}). The program never runs scripts from profiles. The server is added.",
+      "text_ru": "Профиль просит запустить программу ({value}). Скрипты из профилей не запускаются никогда. Сервер добавлен.",
+      "cause_en": "On Linux such scripts usually set DNS; here the launcher does it itself.",
+      "cause_ru": "В Linux такие скрипты обычно ставят DNS; здесь это делает сам лаунчер.",
+      "fix_en": [
+        "Nothing to do if the server works."
+      ],
+      "fix_ru": [
+        "Если сервер работает, делать ничего не нужно."
+      ],
+      "desc": "up, down, route-up, plugin и прочие. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_dns_ignored": {
+      "severity": "info",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: DNS from the profile not applied",
+      "title_ru": "OpenVPN: DNS из профиля не применяется",
+      "text_en": "The profile sets DNS on its own ({value}). Names are resolved by the DNS settings of the program. DNS sent by the server is used when the server is switched to its own networks only.",
+      "text_ru": "Профиль сам задаёт DNS ({value}). Имена разрешают настройки DNS программы. DNS, который присылает сервер, работает, когда для сервера включены только его собственные сети.",
+      "cause_en": "In OpenVPN these lines change the DNS of the whole system.",
+      "cause_ru": "В OpenVPN эти строки меняют DNS всей системы.",
+      "fix_en": [
+        "Nothing to do if names resolve."
+      ],
+      "fix_ru": [
+        "Если имена разрешаются, делать ничего не нужно."
+      ],
+      "desc": "dhcp-option, dns, block-outside-dns, register-dns. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_connection_option_ignored": {
+      "severity": "info",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: {value} inside a connection block not applied",
+      "title_ru": "OpenVPN: {value} внутри блока connection не применяется",
+      "text_en": "Only the address, port and protocol are taken from a connection block. The setting {value} was skipped.",
+      "text_ru": "Из блока connection берутся только адрес, порт и протокол. Настройка {value} пропущена.",
+      "cause_en": "OpenVPN lets each server have its own settings; the core keeps one set for all.",
+      "cause_ru": "OpenVPN разрешает каждому серверу свои настройки, у ядра набор один на всех.",
+      "fix_en": [
+        "Nothing to do if the server connects."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно."
+      ],
+      "desc": "Директивы <connection> кроме remote/port/rport/proto. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_directive_ignored": {
+      "severity": "info",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: {value} not applied",
+      "title_ru": "OpenVPN: {value} не применяется",
+      "text_en": "The core has no such setting. The server works without it.",
+      "text_ru": "У ядра такой настройки нет. Сервер работает без неё.",
+      "cause_en": "The setting belongs to the original OpenVPN client.",
+      "cause_ru": "Настройка относится к исходному клиенту OpenVPN.",
+      "fix_en": [
+        "Nothing to do if the server connects."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно."
+      ],
+      "desc": "Известная директива без поля в ядре; строка route с шлюзом мимо туннеля. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_directive_unknown": {
+      "severity": "info",
+      "params": [
+        "query_name"
+      ],
+      "title_en": "OpenVPN: unknown line {query_name}",
+      "title_ru": "OpenVPN: неизвестная строка {query_name}",
+      "text_en": "The profile has a line {query_name} that is not known. The server works without it.",
+      "text_ru": "В профиле есть незнакомая строка {query_name}. Сервер работает без неё.",
+      "cause_en": "A setting of the provider's own client, or a typo.",
+      "cause_ru": "Настройка собственного клиента провайдера или опечатка.",
+      "fix_en": [
+        "Nothing to do if the server connects."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно."
+      ],
+      "desc": "Директива вне таблицы mappers.ovpn. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
     "openvpn_core_unsupported": {
       "severity": "warning",
       "params": [

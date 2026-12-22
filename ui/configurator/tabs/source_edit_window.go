@@ -99,7 +99,7 @@ func previewParseReasonsBlock(reasons []string) fyne.CanvasObject {
 // длинных), а блок wg-quick без запаса читать невозможно: у Proton это два
 // десятка строк с комментариями (SPEC 119).
 func uriEntryMinHeightFor(p *wizardmodels.Source) float32 {
-	if p != nil && p.Origin != nil && p.Origin.Kind == wizardmodels.OriginKindWGIni {
+	if p != nil && p.Origin != nil && (p.Origin.Kind == wizardmodels.OriginKindWGIni || p.Origin.Kind == wizardmodels.OriginKindOvpn) {
 		return 320
 	}
 	return 60
@@ -1143,6 +1143,8 @@ func showSourceEditWindowAt(
 				switch scratch.Origin.Kind {
 				case wizardmodels.OriginKindWGIni:
 					uriLabel = locale.T("Origin (wg-quick config)")
+				case wizardmodels.OriginKindOvpn:
+					uriLabel = locale.T("Origin (OpenVPN profile)")
 				case wizardmodels.OriginKindSingbox:
 					uriLabel = locale.T("Origin (raw JSON)")
 				case wizardmodels.OriginKindXray:

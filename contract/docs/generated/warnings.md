@@ -82,6 +82,24 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`openconnect_insecure_crypto`](#openconnect_insecure_crypto) · `info` — OpenConnect: legacy crypto allowed
 - [`openconnect_mtu_invalid`](#openconnect_mtu_invalid) · `warning` — OpenConnect: MTU {value} removed
 - [`openvpn_core_unsupported`](#openvpn_core_unsupported) · `warning` — OpenVPN is unavailable in this core
+- [`ovpn_cipher_unknown`](#ovpn_cipher_unknown) · `warning` — OpenVPN: unknown cipher {value}
+- [`ovpn_connection_option_ignored`](#ovpn_connection_option_ignored) · `info` — OpenVPN: {value} inside a connection block not applied
+- [`ovpn_control_wrap_conflict`](#ovpn_control_wrap_conflict) · `error` — The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2
+- [`ovpn_credentials_missing`](#ovpn_credentials_missing) · `warning` — The profile asks for a username and password
+- [`ovpn_directive_ignored`](#ovpn_directive_ignored) · `info` — OpenVPN: {value} not applied
+- [`ovpn_directive_unknown`](#ovpn_directive_unknown) · `info` — OpenVPN: unknown line {query_name}
+- [`ovpn_dns_ignored`](#ovpn_dns_ignored) · `info` — OpenVPN: DNS from the profile not applied
+- [`ovpn_external_file`](#ovpn_external_file) · `error` — The profile refers to a separate file: {value}
+- [`ovpn_fragment_with_tcp`](#ovpn_fragment_with_tcp) · `warning` — OpenVPN: fragment does not work over TCP
+- [`ovpn_interactive_auth_unsupported`](#ovpn_interactive_auth_unsupported) · `error` — The profile asks for a one-time code
+- [`ovpn_key_encrypted`](#ovpn_key_encrypted) · `error` — The private key is protected by a passphrase
+- [`ovpn_mode_unsupported`](#ovpn_mode_unsupported) · `error` — This is a server profile, a client one is needed
+- [`ovpn_obfuscation_unsupported`](#ovpn_obfuscation_unsupported) · `error` — The profile uses XOR obfuscation (scramble)
+- [`ovpn_pkcs12_unsupported`](#ovpn_pkcs12_unsupported) · `error` — PKCS#12 keys are not supported
+- [`ovpn_proxy_ignored`](#ovpn_proxy_ignored) · `warning` — OpenVPN: proxy from the profile not applied ({value})
+- [`ovpn_script_ignored`](#ovpn_script_ignored) · `warning` — OpenVPN: script from the profile not run ({value})
+- [`ovpn_syntax_invalid`](#ovpn_syntax_invalid) · `error` — The profile is damaged: line {line}
+- [`ovpn_tap_unsupported`](#ovpn_tap_unsupported) · `error` — TAP profiles are not supported, only TUN
 - [`packet_encoding_unknown`](#packet_encoding_unknown) · `warning` — Field removed: unknown packet_encoding
 - [`password_empty`](#password_empty) · `warning` — Password is empty
 - [`port_invalid`](#port_invalid) · `error` — Invalid port {value}
@@ -852,6 +870,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
   - [`tls.client_key_path`](protocols/openconnect.md#body-tls-client-key-path) — conflicts with `tls.client_key` → removed
   - [`token.secret_path`](protocols/openconnect.md#body-token-secret-path) — conflicts with `token.secret` → removed
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`auth_retry`](protocols/openvpn-client.md#body-auth-retry) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`data_ciphers`](protocols/openvpn-client.md#body-data-ciphers) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`data_ciphers_fallback`](protocols/openvpn-client.md#body-data-ciphers-fallback) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`mss_fix_disabled`](protocols/openvpn-client.md#body-mss-fix-disabled) — conflicts with `mss_fix` → removed
+  - [`password`](protocols/openvpn-client.md#body-password) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`pull_filters`](protocols/openvpn-client.md#body-pull-filters) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`route_no_pull`](protocols/openvpn-client.md#body-route-no-pull) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`server`](protocols/openvpn-client.md#body-server) — conflicts with `servers` → removed
+  - [`server_port`](protocols/openvpn-client.md#body-server-port) — conflicts with `servers` → removed
+  - [`tls`](protocols/openvpn-client.md#body-tls) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`tls.certificate_path`](protocols/openvpn-client.md#body-tls-certificate-path) — conflicts with `tls.certificate` → removed
+  - [`tls.client_certificate_path`](protocols/openvpn-client.md#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
+  - [`tls.client_key_path`](protocols/openvpn-client.md#body-tls-client-key-path) — conflicts with `tls.client_key` → removed
+  - [`tls.control_wrap.key_path`](protocols/openvpn-client.md#body-tls-control-wrap-key-path) — conflicts with `tls.control_wrap.key` → removed
+  - [`tls.remote_certificate_tls`](protocols/openvpn-client.md#body-tls-remote-certificate-tls) — conflicts with `tls.remote_certificate_eku` → removed
+  - [`username`](protocols/openvpn-client.md#body-username) — conflicts with `mode` when `mode` is `static_key` → removed
 - [`tailscale`](protocols/tailscale.md)
   - [`exit_node`](protocols/tailscale.md#body-exit-node) — conflicts with `advertise_exit_node` → removed
 - [`tls`](protocols/_tls.md)
@@ -912,6 +947,14 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`server`](protocols/openconnect.md#body-server) — required and missing → node dropped
   - [`token.mode`](protocols/openconnect.md#body-token-mode) — required and missing → node dropped
   - [`token.secret`](protocols/openconnect.md#body-token-secret) — required and missing → node dropped
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`pull_filters.action`](protocols/openvpn-client.md#body-pull-filters-action) — required and missing → node dropped
+  - [`pull_filters.text`](protocols/openvpn-client.md#body-pull-filters-text) — required and missing → node dropped
+  - [`server`](protocols/openvpn-client.md#body-server) — required and missing → node dropped
+  - [`servers.server`](protocols/openvpn-client.md#body-servers-server) — required and missing → node dropped
+  - [`tls`](protocols/openvpn-client.md#body-tls) — required and missing → node dropped
+  - [`tls.control_wrap.key`](protocols/openvpn-client.md#body-tls-control-wrap-key) — required and missing → node dropped
+  - [`tls.control_wrap.type`](protocols/openvpn-client.md#body-tls-control-wrap-type) — required and missing → node dropped
 - [`shadowsocks`](protocols/shadowsocks.md)
   - [`password`](protocols/shadowsocks.md#body-password) — required and missing → node dropped
 - [`trojan`](protocols/trojan.md)
@@ -954,6 +997,16 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — set without `tls.client_key_path` (unless `tls.client_key` is set) → removed
   - [`tls.client_key_path`](protocols/openconnect.md#body-tls-client-key-path) — set without `tls.client_certificate_path` (unless `tls.client_certificate` is set) → removed
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`cipher`](protocols/openvpn-client.md#body-cipher) — set without `mode` → removed
+  - [`key_direction`](protocols/openvpn-client.md#body-key-direction) — set without `mode` → removed
+  - [`mss_fix_mode`](protocols/openvpn-client.md#body-mss-fix-mode) — set without `mss_fix` → removed
+  - [`static_key`](protocols/openvpn-client.md#body-static-key) — set without `mode` → removed
+  - [`tls.client_certificate`](protocols/openvpn-client.md#body-tls-client-certificate) — set without `tls.client_key` (unless `tls.client_key_path` is set) → removed
+  - [`tls.client_certificate_path`](protocols/openvpn-client.md#body-tls-client-certificate-path) — set without `tls.client_key` (unless `tls.client_key_path` is set) → removed
+  - [`tls.client_key`](protocols/openvpn-client.md#body-tls-client-key) — set without `tls.client_certificate` (unless `tls.client_certificate_path` is set) → removed
+  - [`tls.client_key_path`](protocols/openvpn-client.md#body-tls-client-key-path) — set without `tls.client_certificate` (unless `tls.client_certificate_path` is set) → removed
+  - [`tls.control_wrap.direction`](protocols/openvpn-client.md#body-tls-control-wrap-direction) — set without `tls.control_wrap.type` → removed
 - [`shadowsocks`](protocols/shadowsocks.md)
   - [`plugin_opts`](protocols/shadowsocks.md#body-plugin-opts) — set without `plugin` → removed
 - [`tailscale`](protocols/tailscale.md)
@@ -1511,6 +1564,302 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What you can do:**
   - Update the core to 1.14.0-lx.10 or newer, built with the with_openvpn tag.
   - Use another node until the core is updated.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_cipher_unknown"></a>
+### ovpn_cipher_unknown
+
+**severity:** `warning` · **params:** `path`, `value`
+
+**OpenVPN: unknown cipher {value}**
+
+- **What happened:** The core does not know the cipher or digest {value} at {path}. It was removed, because the core rejects such a value and would refuse to start the whole config.
+- **Why it happens:** A typo, or a cipher that OpenVPN itself has dropped.
+- **What you can do:**
+  - Nothing to do if the server connects: it agreed on another cipher.
+  - Set a cipher that the server accepts, for example AES-256-GCM.
+
+**Where it comes from:**
+
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`auth`](protocols/openvpn-client.md#body-auth) — the value does not fit the field → removed
+  - [`cipher`](protocols/openvpn-client.md#body-cipher) — the value does not fit the field → removed
+  - [`data_ciphers_fallback`](protocols/openvpn-client.md#body-data-ciphers-fallback) — the value does not fit the field → removed
+
+<a id="ovpn_connection_option_ignored"></a>
+### ovpn_connection_option_ignored
+
+**severity:** `info` · **params:** `value`
+
+**OpenVPN: {value} inside a connection block not applied**
+
+- **What happened:** Only the address, port and protocol are taken from a connection block. The setting {value} was skipped.
+- **Why it happens:** OpenVPN lets each server have its own settings; the core keeps one set for all.
+- **What you can do:**
+  - Nothing to do if the server connects.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_control_wrap_conflict"></a>
+### ovpn_control_wrap_conflict
+
+**severity:** `error`
+
+**The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2**
+
+- **What happened:** Only one kind of control channel protection can be used, and the profile does not say which. The server was not added.
+- **Why it happens:** The profile was put together from several.
+- **What you can do:**
+  - Leave the block that the server uses and delete the rest.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_credentials_missing"></a>
+### ovpn_credentials_missing
+
+**severity:** `warning`
+
+**The profile asks for a username and password**
+
+- **What happened:** The profile says that the server signs in by username and password, but does not contain them. The server is added; until both are filled in, it will refuse the connection.
+- **Why it happens:** Commercial VPN providers give one profile to all customers and show the username and password separately, in the account.
+- **What you can do:**
+  - Open the server settings and fill in Username and Password.
+  - Use the username and password for manual setup: with many providers they differ from the account ones.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_directive_ignored"></a>
+### ovpn_directive_ignored
+
+**severity:** `info` · **params:** `value`
+
+**OpenVPN: {value} not applied**
+
+- **What happened:** The core has no such setting. The server works without it.
+- **Why it happens:** The setting belongs to the original OpenVPN client.
+- **What you can do:**
+  - Nothing to do if the server connects.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_directive_unknown"></a>
+### ovpn_directive_unknown
+
+**severity:** `info` · **params:** `query_name`
+
+**OpenVPN: unknown line {query_name}**
+
+- **What happened:** The profile has a line {query_name} that is not known. The server works without it.
+- **Why it happens:** A setting of the provider's own client, or a typo.
+- **What you can do:**
+  - Nothing to do if the server connects.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_dns_ignored"></a>
+### ovpn_dns_ignored
+
+**severity:** `info` · **params:** `value`
+
+**OpenVPN: DNS from the profile not applied**
+
+- **What happened:** The profile sets DNS on its own ({value}). Names are resolved by the DNS settings of the program. DNS sent by the server is used when the server is switched to its own networks only.
+- **Why it happens:** In OpenVPN these lines change the DNS of the whole system.
+- **What you can do:**
+  - Nothing to do if names resolve.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_external_file"></a>
+### ovpn_external_file
+
+**severity:** `error` · **params:** `value`
+
+**The profile refers to a separate file: {value}**
+
+- **What happened:** A certificate or key of the profile lies in the file {value} next to it, not inside. The server was not added.
+- **Why it happens:** Older profiles come as an archive: the .ovpn file and the certificates and keys beside it.
+- **What you can do:**
+  - Add the server with the OpenVPN form and choose the certificate and key files there.
+  - Ask for a profile with the certificates inside (unified or inline).
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_fragment_with_tcp"></a>
+### ovpn_fragment_with_tcp
+
+**severity:** `warning` · **params:** `path`
+
+**OpenVPN: fragment does not work over TCP**
+
+- **What happened:** The setting {path} splits UDP packets, and one of the servers uses TCP. It was removed, because the core rejects such a pair and would refuse to start the whole config.
+- **Why it happens:** The profile was changed from UDP to TCP and the setting was left behind.
+- **What you can do:**
+  - Nothing to do.
+
+**Where it comes from:**
+
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`fragment`](protocols/openvpn-client.md#body-fragment) — conflicts with `network` when `network` is one of `tcp`, `tcp4`, `tcp6` (unless `servers` is set) → removed
+  - [`fragment`](protocols/openvpn-client.md#body-fragment) — conflicts with `servers` when `servers[].network` is one of `tcp`, `tcp4`, `tcp6` → removed
+
+<a id="ovpn_interactive_auth_unsupported"></a>
+### ovpn_interactive_auth_unsupported
+
+**severity:** `error`
+
+**The profile asks for a one-time code**
+
+- **What happened:** The server asks for a one-time code on every connection. The program cannot ask for it yet. The server was not added.
+- **Why it happens:** Two-factor sign-in is switched on for the account.
+- **What you can do:**
+  - Ask the administrator for a profile without a one-time code.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_key_encrypted"></a>
+### ovpn_key_encrypted
+
+**severity:** `error`
+
+**The private key is protected by a passphrase**
+
+- **What happened:** The core cannot open a private key protected by a passphrase. The server was not added.
+- **Why it happens:** The passphrase was set when the key was created, so that a stolen file could not be used.
+- **What you can do:**
+  - Remove the passphrase: openssl pkey -in client.key -out client-plain.key, put the result into the <key> block and import again.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_mode_unsupported"></a>
+### ovpn_mode_unsupported
+
+**severity:** `error`
+
+**This is a server profile, a client one is needed**
+
+- **What happened:** The profile describes the server side of OpenVPN. The server was not added.
+- **Why it happens:** The server configuration file was taken instead of the client one.
+- **What you can do:**
+  - Take the client profile: it has the lines client and remote.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_obfuscation_unsupported"></a>
+### ovpn_obfuscation_unsupported
+
+**severity:** `error`
+
+**The profile uses XOR obfuscation (scramble)**
+
+- **What happened:** The server expects packets masked by the XOR patch. The core does not support it, and without it the server does not answer. The server was not added.
+- **Why it happens:** The patch is not a part of OpenVPN; some providers build it in on their own.
+- **What you can do:**
+  - Ask the provider for a profile without scramble.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_pkcs12_unsupported"></a>
+### ovpn_pkcs12_unsupported
+
+**severity:** `error`
+
+**PKCS#12 keys are not supported**
+
+- **What happened:** The certificate and key of the profile are packed into a PKCS#12 container, which the core does not read. The server was not added.
+- **Why it happens:** PKCS#12 (.p12, .pfx) holds the certificate and key in one file.
+- **What you can do:**
+  - Unpack it with openssl pkcs12 -nodes and put the parts into the <ca>, <cert> and <key> blocks.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_proxy_ignored"></a>
+### ovpn_proxy_ignored
+
+**severity:** `warning` · **params:** `value`
+
+**OpenVPN: proxy from the profile not applied ({value})**
+
+- **What happened:** The profile tells OpenVPN to reach the server through a proxy. The program does not take it from the profile and connects directly.
+- **Why it happens:** The provider's profile is meant for networks where the server is reachable only through a proxy.
+- **What you can do:**
+  - Add the proxy as a server and choose it as the detour of this one.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_script_ignored"></a>
+### ovpn_script_ignored
+
+**severity:** `warning` · **params:** `value`
+
+**OpenVPN: script from the profile not run ({value})**
+
+- **What happened:** The profile asks to run a program ({value}). The program never runs scripts from profiles. The server is added.
+- **Why it happens:** On Linux such scripts usually set DNS; here the launcher does it itself.
+- **What you can do:**
+  - Nothing to do if the server works.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_syntax_invalid"></a>
+### ovpn_syntax_invalid
+
+**severity:** `error` · **params:** `line`
+
+**The profile is damaged: line {line}**
+
+- **What happened:** At line {line} a block or a quote is opened and never closed. The server was not added.
+- **Why it happens:** The file was cut short when it was copied or downloaded.
+- **What you can do:**
+  - Copy or download the profile again.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_tap_unsupported"></a>
+### ovpn_tap_unsupported
+
+**severity:** `error` · **params:** `value`
+
+**TAP profiles are not supported, only TUN**
+
+- **What happened:** The profile asks for a {value} device, a tunnel of Ethernet frames. The core carries IP traffic only. The server was not added.
+- **Why it happens:** TAP is used to join a remote office network as if by cable.
+- **What you can do:**
+  - Ask the administrator for a TUN profile.
 
 **Where it comes from:**
 
@@ -2387,6 +2736,25 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`udp_over_tcp.version`](protocols/naive.md#body-udp-over-tcp-version) — the value does not fit the field → removed
 - [`openconnect`](protocols/openconnect.md)
   - [`user_agent`](protocols/openconnect.md#body-user-agent) — the value does not fit the field → removed
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`allow_compression`](protocols/openvpn-client.md#body-allow-compression) — the value does not fit the field → removed
+  - [`auth_retry`](protocols/openvpn-client.md#body-auth-retry) — the value does not fit the field → removed
+  - [`compression`](protocols/openvpn-client.md#body-compression) — the value does not fit the field → removed
+  - [`compression_lzo`](protocols/openvpn-client.md#body-compression-lzo) — the value does not fit the field → removed
+  - [`fragment`](protocols/openvpn-client.md#body-fragment) — the value does not fit the field → removed
+  - [`key_direction`](protocols/openvpn-client.md#body-key-direction) — the value does not fit the field → removed
+  - [`mode`](protocols/openvpn-client.md#body-mode) — the value does not fit the field → removed
+  - [`mss_fix_mode`](protocols/openvpn-client.md#body-mss-fix-mode) — the value does not fit the field → removed
+  - [`network`](protocols/openvpn-client.md#body-network) — the value does not fit the field → removed
+  - [`servers.network`](protocols/openvpn-client.md#body-servers-network) — the value does not fit the field → removed
+  - [`tls.certificate_profile`](protocols/openvpn-client.md#body-tls-certificate-profile) — the value does not fit the field → removed
+  - [`tls.control_wrap.direction`](protocols/openvpn-client.md#body-tls-control-wrap-direction) — the value does not fit the field → removed
+  - [`tls.ns_certificate_type`](protocols/openvpn-client.md#body-tls-ns-certificate-type) — the value does not fit the field → removed
+  - [`tls.remote_certificate_tls`](protocols/openvpn-client.md#body-tls-remote-certificate-tls) — the value does not fit the field → removed
+  - [`tls.server_name_type`](protocols/openvpn-client.md#body-tls-server-name-type) — the value does not fit the field → removed
+  - [`tls.version_max`](protocols/openvpn-client.md#body-tls-version-max) — the value does not fit the field → removed
+  - [`tls.version_min`](protocols/openvpn-client.md#body-tls-version-min) — the value does not fit the field → removed
+  - [`topology`](protocols/openvpn-client.md#body-topology) — the value does not fit the field → removed
 - [`shadowsocks`](protocols/shadowsocks.md)
   - [`udp_over_tcp.version`](protocols/shadowsocks.md#body-udp-over-tcp-version) — the value does not fit the field → removed
 - [`socks`](protocols/socks.md)

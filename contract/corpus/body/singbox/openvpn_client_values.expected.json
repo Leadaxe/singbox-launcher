@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "body_kind": "singbox-config"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "data_ciphers": [
+          "AES-256-GCM"
+        ],
+        "servers": [
+          {
+            "server": "vpn.example.com",
+            "server_port": 1194
+          },
+          {
+            "network": "tcp",
+            "server": "tcp.example.com",
+            "server_port": 443
+          }
+        ],
+        "tls": {
+          "certificate_path": "/etc/ovpn/ca.crt"
+        },
+        "type": "openvpn-client"
+      },
+      "kind": "endpoint",
+      "label": "ovpn-values",
+      "scheme": "openvpn-client",
+      "warnings": [
+        {
+          "code": "field_conflict",
+          "path": "server"
+        },
+        {
+          "code": "field_conflict",
+          "path": "server_port"
+        },
+        {
+          "code": "field_requires",
+          "path": "cipher"
+        },
+        {
+          "code": "ovpn_cipher_unknown",
+          "path": "data_ciphers[1]",
+          "value": "FOO"
+        },
+        {
+          "code": "ovpn_fragment_with_tcp",
+          "path": "fragment"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

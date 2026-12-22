@@ -67,6 +67,7 @@ const (
 	SourceSingbox = configtypes.NodeSourceSingbox
 	SourceXray    = configtypes.NodeSourceXray
 	SourceWGConf  = configtypes.NodeSourceWGConf
+	SourceOvpn    = configtypes.NodeSourceOvpn
 	SourceAmnezia = configtypes.NodeSourceAmnezia
 )
 
@@ -660,7 +661,7 @@ func (s *sanitizer) object(prefix string, order []string, fields map[string]*reg
 		// Второго кода на том же пути не ставим: причину снятия уже назвало
 		// правило значения (ss_method_invalid, obfs_unknown), и «а ещё поля
 		// нет» добавило бы к ней шум, а не смысл.
-		if f.Required {
+		if f.Required && !s.requiredLifted(path, f, out, src) {
 			s.requiredFailedQuiet(path, codeOr(f.Code, "field_missing"))
 		}
 	}

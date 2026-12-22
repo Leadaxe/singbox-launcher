@@ -108,8 +108,10 @@ type execState struct {
 	// договориться до конца, чтобы трасса осталась полной и остальные записи
 	// успели поставить свои коды. Причину читает checkRequired — там же, где
 	// отвергается узел без обязательного поля.
-	dropCode  string
-	dropValue string
+	dropCode string
+	// dropParams — параметры отказа, когда их даёт сама запись.
+	dropParams map[string]string
+	dropValue  string
 }
 
 // schemeValDefaultPort — имя служебного ключа `scheme_sets`, задающего порт по
@@ -197,6 +199,9 @@ func execOne(plan *Plan, space *Space, form registry.Form, bodyType string, trac
 		// в который едет отвергнутое значение, объявляет код (`params` в
 		// warnings.json), а не движок (SPEC 142 B10).
 		params := map[string]string{rejectValueParam(st.dropCode): st.dropValue}
+		if st.dropParams != nil {
+			params = st.dropParams
+		}
 		return nil, NewReject(st.dropCode, params, rejectText(st.dropCode, params))
 	}
 
@@ -409,6 +414,10 @@ func (st *execState) applyEntry(e *Entry) {
 
 	// fold — свёртка массива объектов в поля тела (§4b): своя ветка, значение
 	// записи (dialerProxy) лишь ведёт к массиву через deref.
+	if p.Rows != nil {
+		st.applyRows(e)
+		return
+	}
 	if p.Fold != nil {
 		st.applyFold(e)
 		return
@@ -497,6 +506,14 @@ func (st *execState) applyEntry(e *Entry) {
 		// Без него две таких записи на одном узле схлопывались бы в один
 		// код (дедуп идёт по паре «код, path»), и вторая потеря осталась
 		// бы молчаливой.
+		if actionOf(p.OnPresent) == "reject" {
+			// Само наличие значения делает узел невозможным (контракт
+			// 1.1.251). Решает первая сработавшая запись.
+			if st.dropCode == "" {
+				st.dropCode, st.dropParams = code, params
+			}
+			return
+		}
 		st.notePath(code, e.Name, params)
 	}
 

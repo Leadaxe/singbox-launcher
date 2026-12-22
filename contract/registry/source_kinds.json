@@ -351,6 +351,36 @@
         "impl": "core/config/subscription/body_classify.go:classifyJSONObjectBody. `endpoints` (sing-box ≥1.11) равноправен: конфиг может состоять из одних WireGuard-узлов, и требовать `outbounds` значило бы объявить такой конфиг неопознанным. Порядок в `elements` — сначала `outbounds`, потом `endpoints`: тот же, в каком их обходит сегодняшний разбор, и от него зависит нумерация тегов."
       },
       {
+        "source_kind": "openvpn_profile",
+        "priority": 55,
+        "detect": {
+          "all": [
+            { "not": { "regex": "^\\s*[\\[{]" } },
+            {
+              "any": [
+                {
+                  "all": [
+                    { "regex": "(?:^|\\n)[ \\t]*(?:--)?remote[ \\t]+[^ \\t\\r\\n]" },
+                    { "regex": "(?:^|\\n)[ \\t]*(?:(?:--)?(?:client|tls-client|pull|auth-user-pass|(?:dev|dev-type|proto|ca|cert|secret)[ \\t]+[^\\r\\n]+)|<(?:ca|secret|connection)>)[ \\t]*(?:\\r?\\n|$)" }
+                  ]
+                },
+                {
+                  "all": [
+                    { "regex": "(?:^|\\n)[ \\t]*(?:--)?dev(?:-type)?[ \\t]+(?:tun|tap)" },
+                    { "regex": "(?:^|\\n)[ \\t]*(?:--)?(?:client|tls-client|tls-server|server[ \\t]|mode[ \\t]+server)" }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "mapper": "ovpn",
+        "elements": "$self",
+        "desc_en": "An OpenVPN profile (`.ovpn`): one directive per line, keys and certificates in `<name>` blocks. One text is one node.",
+        "desc_ru": "Профиль OpenVPN (`.ovpn`): директива на строке, ключи и сертификаты в блоках `<имя>`. Один текст — один узел.",
+        "impl": "Контракт 1.1.251, решение 22.12.2026: опознание по содержимому, как у wireguard_conf; имя файла в опознании не участвует, а даёт подсказку метки (`hint`). Первая пара — клиентский профиль: `remote` и любая из спутниц. Вторая пара — `dev` со словом о роли: её дают профили, которые узлом не станут (сервер, tap без remote), чтобы человек получил причину, а не «не опознано». JSON отсечён явно: `remote ` и `client` встречаются в значениях."
+      },
+      {
         "source_kind": "wireguard_conf",
         "priority": 60,
         "detect": {

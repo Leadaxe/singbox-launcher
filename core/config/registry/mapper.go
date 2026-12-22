@@ -423,6 +423,8 @@ type Param struct {
 	// снимается, остаток склеивается Join. Не осталось ничего — значения
 	// нет. Значение без плейсхолдеров не трогается.
 	Substitute *Substitute `json:"substitute"`
+	// Rows — строки источника в массив объектов тела (контракт 1.1.251).
+	Rows *Rows `json:"rows"`
 
 	Extract   *Extract               `json:"extract"`
 	Compose   *Compose               `json:"compose"`
@@ -626,6 +628,9 @@ type ListSpec struct {
 	// CoerceScalar — скаляр принимается как список из одного элемента:
 	// Xray httpSettings.host бывает и строкой, и массивом.
 	CoerceScalar bool `json:"coerce_scalar"`
+	// ItemMap — слово списка → слова, которыми оно заменяется (контракт
+	// 1.1.251): имя-набор раскрывается в свой состав.
+	ItemMap map[string][]string `json:"item_map"`
 }
 
 // Coerce — приведение ФОРМЫ значения (не смысла).
@@ -1184,6 +1189,8 @@ type Mapper struct {
 	// IniDialect — правила чтения ini для секций с пространством `ini`.
 	// Отсутствие секции означает диалект по умолчанию (см. IniDialect).
 	IniDialect *IniDialect `json:"ini_dialect"`
+	// Directives — диалект пространства `directives` (контракт 1.1.251).
+	Directives *DirectiveDialect `json:"directive_dialect"`
 
 	// TLV — диалект БИНАРНОГО контейнера секции (контракт 1.1.175): таблица
 	// «тег → имя и тип поля». Декодер формы `tlv` раскрывает по ней пейлоад
@@ -1607,3 +1614,49 @@ type FoldStats struct {
 	MaxValue int    `json:"max_value"`
 }
 
+
+// DirectiveDialect — диалект пространства `directives` (контракт 1.1.251):
+// чем один построчный формат с блоками отличается от другого.
+type DirectiveDialect struct {
+	// CommentPrefixes — знаки комментария; действуют в начале слова.
+	CommentPrefixes []string `json:"comment_prefixes"`
+	// StripPrefix — снимается с начала имени директивы ("--").
+	StripPrefix string `json:"strip_prefix"`
+	// NestedBlocks — блоки, внутри которых такие же директивы, а не материал.
+	NestedBlocks []string `json:"nested_blocks"`
+	// OptionalPrefix — слова, за которыми стоит обычная директива, о
+	// незнакомости которой молчат.
+	OptionalPrefix []string `json:"optional_prefix"`
+	// Keyed — директивы вида «имя значение»: ключ `keyed` узла.
+	Keyed []string `json:"keyed"`
+	// SyntaxCode — код отказа за нечитаемый текст (параметр `line`).
+	SyntaxCode string `json:"syntax_code"`
+}
+
+// Rows — примитив «строки источника → массив объектов» (контракт 1.1.251).
+type Rows struct {
+	Fields []RowField `json:"fields"`
+	// SingleAtRoot — единственная строка пишется полями в корень тела, а не
+	// массивом: у формата с одной записью и со списком разные поля.
+	SingleAtRoot bool `json:"single_at_root"`
+	// OnExtra — код за ключи объекта-строки вне `known`.
+	OnExtra *RowExtra `json:"on_extra"`
+}
+
+// RowField — поле строки. Источники с префиксом `item.` читаются из строки,
+// прочие — из общего пространства.
+type RowField struct {
+	Path      string                 `json:"path"`
+	Source    SourceRef              `json:"source"`
+	Type      string                 `json:"type"`
+	Normalize string                 `json:"normalize"`
+	ValueMap  map[string]interface{} `json:"value_map"`
+	Default   interface{}            `json:"default"`
+	Required  bool                   `json:"required"`
+}
+
+// RowExtra — код за незнакомые ключи строки.
+type RowExtra struct {
+	Known []string `json:"known"`
+	Code  string   `json:"code"`
+}

@@ -90,7 +90,19 @@ func (st *execState) noteUnknownJSONKeys(uk *registry.UnknownKey, ignored map[st
 	if st.space == nil || len(st.space.QueryNames()) > 0 {
 		return
 	}
+	directives := st.form.Space == "directives"
+	roots := map[string]bool{}
+	if directives {
+		// У директив узел дерева — вся директива: объявлена она любой
+		// записью, которая читает хоть один его ключ.
+		for path := range st.declaredJSONPaths() {
+			roots[strings.SplitN(path, ".", 2)[0]] = true
+		}
+	}
 	for _, name := range st.space.JSONKeys() {
+		if roots[strings.ToLower(name)] || st.space.optionalKeys[name] {
+			continue
+		}
 		if st.plan.Declared[strings.ToLower(name)] {
 			continue
 		}
@@ -103,6 +115,9 @@ func (st *execState) noteUnknownJSONKeys(uk *registry.UnknownKey, ignored map[st
 			Src: "json." + name, Raw: nil, Val: nil, Path: nil,
 			Act: ActKeep, Why: WhyNotDeclared,
 		})
+	}
+	if directives {
+		return
 	}
 	st.noteUnknownNestedJSONKeys(uk, ignored)
 }

@@ -92,7 +92,7 @@ func (l NodeLink) AddressesNode() bool {
 // Origin — происхождение узла. nil = создан руками с нуля.
 type Origin struct {
 	// Kind — ДИАЛЕКТ текста Raw (контракт 1.1.165, PARSING_PRINCIPLES §11):
-	// "singbox" | "xray" | "uri" | "wg_ini". Определяется движком по реестру
+	// "singbox" | "xray" | "uri" | "wg_ini" | "ovpn". Определяется движком по реестру
 	// (source_kinds.json, mapper вида) один раз — когда текст приходит
 	// снаружи; хранимый текст заново не классифицируется. Форма текста
 	// (голое тело / документ) в вид не входит. kind=warp НЕ существует
@@ -111,6 +111,8 @@ const (
 	OriginKindWGIni   = "wg_ini"
 	OriginKindSingbox = "singbox"
 	OriginKindXray    = "xray"
+	// OriginKindOvpn — текст профиля OpenVPN байт в байт (контракт 1.1.251).
+	OriginKindOvpn = "ovpn"
 	// LegacyOriginKindJSON — вид "json" контрактов ≤ 1.1.164: JSON любого
 	// диалекта. Читается только миграцией, писать его нельзя.
 	LegacyOriginKindJSON = "json"

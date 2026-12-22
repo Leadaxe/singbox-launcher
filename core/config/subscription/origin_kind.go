@@ -26,6 +26,7 @@ var originKindByMapper = map[string]string{
 	"xray":    OriginKindXray,
 	"uri":     OriginKindURI,
 	"conf":    OriginKindWGIni,
+	"ovpn":    OriginKindOvpn,
 }
 
 // ClassifyOriginText — вид происхождения текста по реестру и имя

@@ -5,14 +5,15 @@
   "singbox_type": "openvpn-client",
   "aliases": [],
   "sources": [
+    "ovpn",
     "singbox"
   ],
   "extension": null,
-  "note": "Endpoint форка (sing-box-lx protocol/openvpn, include/openvpn.go): узел живёт в endpoints[], не в outbounds[]. Ядро регистрирует тип только при теге сборки with_openvpn (форк с 1.14.0-lx.10); на ядре без тега узел снимается на сборке с warning openvpn_core_unsupported, иначе один такой узел валит sing-box check для ВСЕГО конфига. Решение владельца 28.09.2026 (контракт 1.1.99): тип ИЗВЕСТЕН, но поля не описаны и не проверяются — тело уходит в ядро как написано, без правил и без unknown_key. С контракта 1.1.122 это выражено wildcard `*` (`order: [\"*\"]`, единственная запись `fields[\"*\"]`); прежний атрибут `fields_unchecked` снят как его точный эквивалент (SPEC 167), поведение не изменилось — кейс корпуса openvpn_client_endpoint тот же. URI-формы, разбора .ovpn и формы добавления нет: узел приходит только как sing-box JSON (своя запись, документ, подписка).",
+  "note": "Endpoint форка (sing-box-lx protocol/openvpn): узел живёт в endpoints[]. Ядро регистрирует тип только при теге сборки with_openvpn (форк с 1.14.0-lx.10); на ядре без тега узел снимается на сборке с openvpn_core_unsupported. Входы: профиль .ovpn (секция ovpn, контракт 1.1.251) и sing-box JSON. До 1.1.251 поля не описывались; решение 22.12.2026 — разбор профиля, форма и правила значений. Share-URI у формата нет.",
   "uri": null,
   "emit": {
     "share_uri": false,
-    "note": "Share-URI не эмитится — URI-формы у схемы нет. Тело эмитится как есть, ключи по алфавиту (слот `*`)."
+    "note": "Share-URI не эмитится — URI-формы у схемы нет. Описанные ключи эмитятся по body.order, сквозные — в слоте `*` по алфавиту."
   },
   "refs": {
     "go": [
@@ -25,22 +26,2843 @@
     ]
   },
   "body": {
-    "core": "1.14.3-lx.17",
-    "order": ["*"],
+    "core": "1.14.10-lx.60",
+    "order": [
+      "mode",
+      "server",
+      "server_port",
+      "network",
+      "servers",
+      "remote_random",
+      "username",
+      "password",
+      "auth_retry",
+      "static_key",
+      "key_direction",
+      "tls",
+      "cipher",
+      "data_ciphers",
+      "data_ciphers_fallback",
+      "auth",
+      "compression",
+      "compression_lzo",
+      "allow_compression",
+      "mtu",
+      "mss_fix",
+      "mss_fix_disabled",
+      "mss_fix_mode",
+      "fragment",
+      "route_no_pull",
+      "pull_filters",
+      "topology",
+      "address",
+      "__dialer",
+      "*"
+    ],
+    "form": {
+      "blocks": [
+        "connection",
+        "certificates",
+        "control_channel",
+        "encryption",
+        "advanced"
+      ]
+    },
     "fields": {
+      "mode": {
+        "type": "enum",
+        "values": [
+          "tls",
+          "static_key"
+        ],
+        "default": "tls",
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "desc_en": "Session mode: TLS or a static key.",
+        "desc_ru": "Режим сессии: TLS или статический ключ.",
+        "impl": "buildClientOptions; пусто — tls."
+      },
+      "server": {
+        "type": "string",
+        "required": true,
+        "required_unless": {
+          "set": [
+            "servers"
+          ]
+        },
+        "core_rejects": true,
+        "conflicts": [
+          {
+            "with": "servers",
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "connection",
+          "required": true
+        },
+        "desc_en": "Server address: host or IP.",
+        "desc_ru": "Адрес сервера: хост или IP.",
+        "impl": "ServerOptions; вместе с servers — отказ ядра, без обоих — «missing server or servers»."
+      },
+      "server_port": {
+        "type": "uint16",
+        "min": 1,
+        "default_when": {
+          "absent": true,
+          "value": 1194,
+          "when": {
+            "any_set": [
+              "server"
+            ]
+          },
+          "core_rejects": true
+        },
+        "core_rejects": true,
+        "conflicts": [
+          {
+            "with": "servers",
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "connection",
+          "required": true
+        },
+        "desc_en": "Server port.",
+        "desc_ru": "Порт сервера.",
+        "impl": "ServerOptions; без порта — отказ ядра «empty remote port». У .ovpn без порта — 1194."
+      },
+      "network": {
+        "type": "enum",
+        "values": [
+          "udp",
+          "udp4",
+          "udp6",
+          "tcp",
+          "tcp4",
+          "tcp6"
+        ],
+        "default": "udp",
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "form": {
+          "block": "connection"
+        },
+        "desc_en": "Transport protocol of the tunnel; default for servers that do not name their own.",
+        "desc_ru": "Транспорт туннеля; умолчание для серверов, у которых своего нет.",
+        "impl": "option/openvpn.go Network; неизвестное значение — отказ ядра."
+      },
+      "servers": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "order": [
+            "server",
+            "server_port",
+            "network"
+          ],
+          "fields": {
+            "server": {
+              "type": "string",
+              "required": true,
+              "core_rejects": true,
+              "desc_en": "Server address.",
+              "desc_ru": "Адрес сервера.",
+              "impl": "ServerOptions."
+            },
+            "server_port": {
+              "type": "uint16",
+              "min": 1,
+              "default_when": {
+                "absent": true,
+                "value": 1194,
+                "core_rejects": true
+              },
+              "core_rejects": true,
+              "desc_en": "Server port.",
+              "desc_ru": "Порт сервера.",
+              "impl": "ServerOptions; без порта — отказ ядра."
+            },
+            "network": {
+              "type": "enum",
+              "values": [
+                "udp",
+                "udp4",
+                "udp6",
+                "tcp",
+                "tcp4",
+                "tcp6"
+              ],
+              "on_invalid": {
+                "action": "drop",
+                "code": "type_invalid"
+              },
+              "core_rejects": true,
+              "desc_en": "Transport of this server.",
+              "desc_ru": "Транспорт этого сервера.",
+              "impl": "OpenVPNRemoteOptions.Network."
+            }
+          },
+          "desc_en": "A server.",
+          "desc_ru": "Сервер.",
+          "impl": "OpenVPNRemoteOptions."
+        },
+        "form": {
+          "block": "advanced",
+          "rows": {
+            "head": [
+              "server",
+              "server_port",
+              "network"
+            ],
+            "sep": " "
+          }
+        },
+        "desc_en": "Several servers, tried in order.",
+        "desc_ru": "Несколько серверов, перебираются по порядку.",
+        "impl": "OpenVPNRemoteOptions; перебор ведёт ядро. Форма правит первый сервер полями server/server_port/network, остальные — строками."
+      },
+      "remote_random": {
+        "type": "bool",
+        "desc_en": "Try the servers in random order.",
+        "desc_ru": "Перебирать серверы в случайном порядке.",
+        "impl": "RemoteRandom."
+      },
+      "username": {
+        "type": "string",
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "connection",
+          "visible_when": {
+            "mode": {
+              "not_in": [
+                "static_key"
+              ]
+            }
+          }
+        },
+        "desc_en": "Account name.",
+        "desc_ru": "Имя учётной записи.",
+        "impl": "В режиме static_key — отказ ядра."
+      },
+      "password": {
+        "type": "string",
+        "secret": true,
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "connection",
+          "visible_when": {
+            "mode": {
+              "not_in": [
+                "static_key"
+              ]
+            }
+          }
+        },
+        "desc_en": "Account password.",
+        "desc_ru": "Пароль учётной записи.",
+        "impl": "Секрет. В режиме static_key — отказ ядра."
+      },
+      "auth_retry": {
+        "type": "enum",
+        "values": [
+          "none",
+          "nointeract",
+          "interact"
+        ],
+        "default": "none",
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "What to do after a rejected password.",
+        "desc_ru": "Что делать после отвергнутого пароля.",
+        "impl": "AuthRetry."
+      },
+      "static_key": {
+        "type": "listable_string",
+        "secret": true,
+        "requires": [
+          {
+            "path": "mode",
+            "equals": "static_key",
+            "code": "field_requires",
+            "core_rejects": true
+          }
+        ],
+        "core_rejects": true,
+        "desc_en": "Static key (static_key mode only).",
+        "desc_ru": "Статический ключ (только режим static_key).",
+        "impl": "Секрет. В режиме tls — отказ ядра."
+      },
+      "key_direction": {
+        "type": "enum",
+        "values": [
+          "server",
+          "client"
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "requires": [
+          {
+            "path": "mode",
+            "equals": "static_key",
+            "code": "field_requires",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "Static key direction (static_key mode only).",
+        "desc_ru": "Направление статического ключа (только режим static_key).",
+        "impl": "В режиме tls — отказ ядра."
+      },
+      "tls": {
+        "type": "object",
+        "required": true,
+        "required_unless": {
+          "set": [
+            "static_key",
+            "static_key_path"
+          ]
+        },
+        "core_rejects": true,
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "certificates",
+          "visible_when": {
+            "mode": {
+              "not_in": [
+                "static_key"
+              ]
+            }
+          }
+        },
+        "order": [
+          "certificate",
+          "certificate_path",
+          "client_certificate",
+          "client_certificate_path",
+          "client_key",
+          "client_key_path",
+          "control_wrap",
+          "server_name",
+          "server_name_type",
+          "peer_fingerprint",
+          "remote_certificate_ku",
+          "remote_certificate_eku",
+          "remote_certificate_tls",
+          "certificate_profile",
+          "ns_certificate_type",
+          "version_min",
+          "version_max",
+          "*"
+        ],
+        "fields": {
+          "certificate": {
+            "type": "listable_string",
+            "form": {
+              "block": "certificates",
+              "required": true,
+              "required_unless": {
+                "set": [
+                  "tls.peer_fingerprint",
+                  "tls.certificate_path"
+                ]
+              },
+              "multiline": true
+            },
+            "desc_en": "CA certificate of the server (PEM lines).",
+            "desc_ru": "Сертификат УЦ сервера (строки PEM).",
+            "impl": "Без него и без peer_fingerprint ядро узел примет, но сессия не поднимется."
+          },
+          "certificate_path": {
+            "type": "string",
+            "conflicts": [
+              {
+                "with": "tls.certificate",
+                "code": "field_conflict",
+                "core_rejects": true
+              }
+            ],
+            "desc_en": "Path to the CA file.",
+            "desc_ru": "Путь к файлу УЦ.",
+            "impl": "materialSource: путь и текст вместе — отказ ядра."
+          },
+          "client_certificate": {
+            "type": "listable_string",
+            "requires": [
+              {
+                "path": "tls.client_key",
+                "unless_set": [
+                  "tls.client_key_path"
+                ],
+                "code": "field_requires",
+                "core_rejects": true
+              }
+            ],
+            "form": {
+              "block": "certificates",
+              "multiline": true
+            },
+            "desc_en": "Client certificate (PEM lines).",
+            "desc_ru": "Клиентский сертификат (строки PEM).",
+            "impl": "Без ключа — отказ ядра."
+          },
+          "client_certificate_path": {
+            "type": "string",
+            "conflicts": [
+              {
+                "with": "tls.client_certificate",
+                "code": "field_conflict",
+                "core_rejects": true
+              }
+            ],
+            "requires": [
+              {
+                "path": "tls.client_key",
+                "unless_set": [
+                  "tls.client_key_path"
+                ],
+                "code": "field_requires",
+                "core_rejects": true
+              }
+            ],
+            "desc_en": "Path to the client certificate file.",
+            "desc_ru": "Путь к файлу клиентского сертификата.",
+            "impl": "Без ключа — отказ ядра."
+          },
+          "client_key": {
+            "type": "listable_string",
+            "secret": true,
+            "requires": [
+              {
+                "path": "tls.client_certificate",
+                "unless_set": [
+                  "tls.client_certificate_path"
+                ],
+                "code": "field_requires",
+                "core_rejects": true
+              }
+            ],
+            "form": {
+              "block": "certificates",
+              "multiline": true
+            },
+            "desc_en": "Client private key (PEM lines).",
+            "desc_ru": "Закрытый ключ клиента (строки PEM).",
+            "impl": "Секрет. Без сертификата — отказ ядра."
+          },
+          "client_key_path": {
+            "type": "string",
+            "conflicts": [
+              {
+                "with": "tls.client_key",
+                "code": "field_conflict",
+                "core_rejects": true
+              }
+            ],
+            "requires": [
+              {
+                "path": "tls.client_certificate",
+                "unless_set": [
+                  "tls.client_certificate_path"
+                ],
+                "code": "field_requires",
+                "core_rejects": true
+              }
+            ],
+            "desc_en": "Path to the client private key file.",
+            "desc_ru": "Путь к файлу закрытого ключа клиента.",
+            "impl": "Без сертификата — отказ ядра."
+          },
+          "control_wrap": {
+            "type": "object",
+            "order": [
+              "type",
+              "key",
+              "key_path",
+              "direction",
+              "*"
+            ],
+            "fields": {
+              "type": {
+                "type": "enum",
+                "values": [
+                  "tls_auth",
+                  "tls_crypt",
+                  "tls_crypt_v2"
+                ],
+                "required": true,
+                "core_rejects": true,
+                "form": {
+                  "block": "control_channel"
+                },
+                "desc_en": "How the control channel is protected.",
+                "desc_ru": "Чем защищён управляющий канал.",
+                "impl": "OpenVPNControlWrapOptions.Type."
+              },
+              "key": {
+                "type": "listable_string",
+                "secret": true,
+                "required": true,
+                "required_unless": {
+                  "set": [
+                    "tls.control_wrap.key_path"
+                  ]
+                },
+                "core_rejects": true,
+                "form": {
+                  "block": "control_channel",
+                  "required": true,
+                  "visible_when": {
+                    "any_set": [
+                      "tls.control_wrap.type"
+                    ]
+                  },
+                  "multiline": true
+                },
+                "desc_en": "Key of the control channel protection.",
+                "desc_ru": "Ключ защиты управляющего канала.",
+                "impl": "Секрет. Без ключа — отказ ядра."
+              },
+              "key_path": {
+                "type": "string",
+                "conflicts": [
+                  {
+                    "with": "tls.control_wrap.key",
+                    "code": "field_conflict",
+                    "core_rejects": true
+                  }
+                ],
+                "desc_en": "Path to the key file.",
+                "desc_ru": "Путь к файлу ключа.",
+                "impl": "Путь и текст вместе — отказ ядра."
+              },
+              "direction": {
+                "type": "enum",
+                "values": [
+                  "client",
+                  "server"
+                ],
+                "on_invalid": {
+                  "action": "drop",
+                  "code": "type_invalid"
+                },
+                "core_rejects": true,
+                "requires": [
+                  {
+                    "path": "tls.control_wrap.type",
+                    "equals": "tls_auth",
+                    "code": "field_requires",
+                    "core_rejects": true
+                  }
+                ],
+                "form": {
+                  "block": "control_channel",
+                  "visible_when": {
+                    "tls.control_wrap.type": "tls_auth"
+                  }
+                },
+                "desc_en": "Key direction: client is 1, server is 0. For tls_auth only.",
+                "desc_ru": "Направление ключа: client — 1, server — 0. Только для tls_auth.",
+                "impl": "У tls_crypt и tls_crypt_v2 — отказ ядра."
+              },
+              "*": {
+                "desc_en": "Other core keys pass through as written.",
+                "desc_ru": "Прочие ключи ядра проходят как написаны.",
+                "impl": "Своих ключей сверх описанных у структуры ядра нет."
+              }
+            },
+            "desc_en": "Protection of the control channel.",
+            "desc_ru": "Защита управляющего канала.",
+            "impl": "OpenVPNControlWrapOptions."
+          },
+          "server_name": {
+            "type": "string",
+            "form": {
+              "block": "advanced"
+            },
+            "desc_en": "Name the server certificate must carry.",
+            "desc_ru": "Имя, которое обязан нести сертификат сервера.",
+            "impl": "verify-x509-name."
+          },
+          "server_name_type": {
+            "type": "enum",
+            "values": [
+              "subject",
+              "name",
+              "name-prefix"
+            ],
+            "default": "name",
+            "on_invalid": {
+              "action": "drop",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "desc_en": "How the name is compared.",
+            "desc_ru": "Как сравнивается имя.",
+            "impl": "verify-x509-name, второй аргумент."
+          },
+          "peer_fingerprint": {
+            "type": "listable_string",
+            "item_pattern": "^[0-9a-f]{64}$",
+            "on_item_invalid": {
+              "action": "drop_item",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "desc_en": "SHA-256 fingerprints of the server certificate, lower-case hex without colons.",
+            "desc_ru": "Отпечатки SHA-256 сертификата сервера, hex нижним регистром без двоеточий.",
+            "impl": "validateTLSOptionNames."
+          },
+          "remote_certificate_ku": {
+            "type": "listable_string",
+            "item_pattern": "^[0-9A-Fa-f]{1,4}$",
+            "on_item_invalid": {
+              "action": "drop_item",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "desc_en": "Key usage the server certificate must carry.",
+            "desc_ru": "Назначение ключа, которое обязан нести сертификат сервера.",
+            "impl": "parseRemoteCertKeyUsages: hex без 0x."
+          },
+          "remote_certificate_eku": {
+            "type": "string",
+            "desc_en": "Extended key usage the server certificate must carry.",
+            "desc_ru": "Расширенное назначение, которое обязан нести сертификат сервера.",
+            "impl": "Вместе с remote_certificate_tls — отказ ядра."
+          },
+          "remote_certificate_tls": {
+            "type": "enum",
+            "values": [
+              "server",
+              "client",
+              "none"
+            ],
+            "default": "server",
+            "on_invalid": {
+              "action": "drop",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "conflicts": [
+              {
+                "with": "tls.remote_certificate_eku",
+                "code": "field_conflict",
+                "core_rejects": true
+              }
+            ],
+            "desc_en": "Purpose check of the server certificate; without the key the core checks for server.",
+            "desc_ru": "Проверка назначения сертификата сервера; без ключа ядро проверяет server.",
+            "impl": "buildClientOptions: пусто и нет eku — server; none — не проверять."
+          },
+          "certificate_profile": {
+            "type": "enum",
+            "values": [
+              "legacy",
+              "preferred",
+              "insecure",
+              "suiteb"
+            ],
+            "default": "legacy",
+            "on_invalid": {
+              "action": "drop",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "desc_en": "Minimum strength of certificates.",
+            "desc_ru": "Наименьшая стойкость сертификатов.",
+            "impl": "tls-cert-profile."
+          },
+          "ns_certificate_type": {
+            "type": "enum",
+            "values": [
+              "server",
+              "client"
+            ],
+            "on_invalid": {
+              "action": "drop",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "desc_en": "Netscape certificate type.",
+            "desc_ru": "Тип сертификата Netscape.",
+            "impl": "ns-cert-type."
+          },
+          "version_min": {
+            "type": "enum",
+            "values": [
+              "1.0",
+              "1.1",
+              "1.2",
+              "1.3"
+            ],
+            "on_invalid": {
+              "action": "drop",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "default": "1.2",
+            "desc_en": "TLS version bound.",
+            "desc_ru": "Граница версии TLS.",
+            "impl": "resolveTLSVersionBounds."
+          },
+          "version_max": {
+            "type": "enum",
+            "values": [
+              "1.0",
+              "1.1",
+              "1.2",
+              "1.3"
+            ],
+            "on_invalid": {
+              "action": "drop",
+              "code": "type_invalid"
+            },
+            "core_rejects": true,
+            "desc_en": "TLS version bound.",
+            "desc_ru": "Граница версии TLS.",
+            "impl": "resolveTLSVersionBounds."
+          },
+          "*": {
+            "desc_en": "Other core keys pass through as written.",
+            "desc_ru": "Прочие ключи ядра проходят как написаны.",
+            "impl": "crl_path, cipher, groups — имена наборов ядро проверяет само."
+          }
+        },
+        "desc_en": "Certificates and TLS of the session.",
+        "desc_ru": "Сертификаты и TLS сессии.",
+        "impl": "OpenVPNOutboundTLSOptions — своя структура ядра, не общая tls.json. Пустой объект ядро считает отсутствующим: «missing tls options»."
+      },
+      "cipher": {
+        "type": "string",
+        "pattern": "^(?:AES-128-CBC|AES-128-CFB|AES-128-OFB|AES-192-CBC|AES-192-CFB|AES-192-OFB|AES-256-CBC|AES-256-CFB|AES-256-OFB|ARIA-128-CBC|ARIA-128-CFB|ARIA-128-OFB|ARIA-192-CBC|ARIA-192-CFB|ARIA-192-OFB|ARIA-256-CBC|ARIA-256-CFB|ARIA-256-OFB|CAMELLIA-128-CBC|CAMELLIA-128-CFB|CAMELLIA-128-OFB|CAMELLIA-192-CBC|CAMELLIA-192-CFB|CAMELLIA-192-OFB|CAMELLIA-256-CBC|CAMELLIA-256-CFB|CAMELLIA-256-OFB|BF-CBC|BF-CFB|BF-OFB|CAST5-CBC|CAST5-CFB|CAST5-OFB|DES-CBC|DES-CFB|DES-OFB|DES-EDE-CBC|DES-EDE-CFB|DES-EDE-OFB|DES-EDE3-CBC|DES-EDE3-CFB|DES-EDE3-OFB|SEED-CBC|SEED-CFB|SEED-OFB|SM4-CBC|SM4-CFB|SM4-OFB)$",
+        "on_invalid": {
+          "action": "drop",
+          "code": "ovpn_cipher_unknown"
+        },
+        "core_rejects": true,
+        "requires": [
+          {
+            "path": "mode",
+            "equals": "static_key",
+            "code": "field_requires",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "Data cipher of static_key mode.",
+        "desc_ru": "Шифр данных режима static_key.",
+        "impl": "В режиме tls — отказ ядра; в static_key обязателен, только CBC/CFB/OFB."
+      },
+      "data_ciphers": {
+        "type": "listable_string",
+        "item_pattern": "^(?:AES-128-GCM|AES-192-GCM|AES-256-GCM|CHACHA20-POLY1305|AES-128-CBC|AES-128-CFB|AES-128-OFB|AES-192-CBC|AES-192-CFB|AES-192-OFB|AES-256-CBC|AES-256-CFB|AES-256-OFB|ARIA-128-CBC|ARIA-128-CFB|ARIA-128-OFB|ARIA-192-CBC|ARIA-192-CFB|ARIA-192-OFB|ARIA-256-CBC|ARIA-256-CFB|ARIA-256-OFB|CAMELLIA-128-CBC|CAMELLIA-128-CFB|CAMELLIA-128-OFB|CAMELLIA-192-CBC|CAMELLIA-192-CFB|CAMELLIA-192-OFB|CAMELLIA-256-CBC|CAMELLIA-256-CFB|CAMELLIA-256-OFB|BF-CBC|BF-CFB|BF-OFB|CAST5-CBC|CAST5-CFB|CAST5-OFB|DES-CBC|DES-CFB|DES-OFB|DES-EDE-CBC|DES-EDE-CFB|DES-EDE-OFB|DES-EDE3-CBC|DES-EDE3-CFB|DES-EDE3-OFB|SEED-CBC|SEED-CFB|SEED-OFB|SM4-CBC|SM4-CFB|SM4-OFB|NONE)$",
+        "on_item_invalid": {
+          "action": "drop_item",
+          "code": "ovpn_cipher_unknown"
+        },
+        "core_rejects": true,
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "encryption",
+          "visible_when": {
+            "mode": {
+              "not_in": [
+                "static_key"
+              ]
+            }
+          }
+        },
+        "desc_en": "Data ciphers offered to the server, in order of preference.",
+        "desc_ru": "Шифры данных, предлагаемые серверу, по предпочтению.",
+        "impl": "validateDataCipherName; пусто — список ядра."
+      },
+      "data_ciphers_fallback": {
+        "type": "string",
+        "pattern": "^(?:AES-128-GCM|AES-192-GCM|AES-256-GCM|CHACHA20-POLY1305|AES-128-CBC|AES-128-CFB|AES-128-OFB|AES-192-CBC|AES-192-CFB|AES-192-OFB|AES-256-CBC|AES-256-CFB|AES-256-OFB|ARIA-128-CBC|ARIA-128-CFB|ARIA-128-OFB|ARIA-192-CBC|ARIA-192-CFB|ARIA-192-OFB|ARIA-256-CBC|ARIA-256-CFB|ARIA-256-OFB|CAMELLIA-128-CBC|CAMELLIA-128-CFB|CAMELLIA-128-OFB|CAMELLIA-192-CBC|CAMELLIA-192-CFB|CAMELLIA-192-OFB|CAMELLIA-256-CBC|CAMELLIA-256-CFB|CAMELLIA-256-OFB|BF-CBC|BF-CFB|BF-OFB|CAST5-CBC|CAST5-CFB|CAST5-OFB|DES-CBC|DES-CFB|DES-OFB|DES-EDE-CBC|DES-EDE-CFB|DES-EDE-OFB|DES-EDE3-CBC|DES-EDE3-CFB|DES-EDE3-OFB|SEED-CBC|SEED-CFB|SEED-OFB|SM4-CBC|SM4-CFB|SM4-OFB|NONE)$",
+        "on_invalid": {
+          "action": "drop",
+          "code": "ovpn_cipher_unknown"
+        },
+        "core_rejects": true,
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "encryption",
+          "visible_when": {
+            "mode": {
+              "not_in": [
+                "static_key"
+              ]
+            }
+          }
+        },
+        "desc_en": "Cipher for servers that do not negotiate one.",
+        "desc_ru": "Шифр для серверов, которые его не согласуют.",
+        "impl": "validateDataCipherName."
+      },
+      "auth": {
+        "type": "enum",
+        "values": [
+          "SHA1",
+          "SHA224",
+          "SHA256",
+          "SHA384",
+          "SHA512",
+          "RIPEMD160",
+          "MD5",
+          "NONE"
+        ],
+        "default": "SHA1",
+        "on_invalid": {
+          "action": "drop",
+          "code": "ovpn_cipher_unknown"
+        },
+        "core_rejects": true,
+        "form": {
+          "block": "encryption"
+        },
+        "desc_en": "Digest of data packets.",
+        "desc_ru": "Дайджест пакетов данных.",
+        "impl": "validateDataChannelNames."
+      },
+      "compression": {
+        "type": "enum",
+        "values": [
+          "stub",
+          "stub-v2",
+          "lz4",
+          "lz4-v2",
+          "lzo",
+          "migrate",
+          "none",
+          "no",
+          "disabled",
+          "off"
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "form": {
+          "block": "advanced"
+        },
+        "desc_en": "Compression framing (compress).",
+        "desc_ru": "Сжатие (compress).",
+        "impl": "compressionSettings.apply."
+      },
+      "compression_lzo": {
+        "type": "enum",
+        "values": [
+          "no",
+          "yes",
+          "adaptive",
+          "asym",
+          "none",
+          "disabled",
+          "off"
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "form": {
+          "block": "advanced"
+        },
+        "desc_en": "Compression framing (comp-lzo).",
+        "desc_ru": "Сжатие (comp-lzo).",
+        "impl": "compressionSettings.apply; no — кадр без сжатия, это не отсутствие ключа."
+      },
+      "allow_compression": {
+        "type": "enum",
+        "values": [
+          "no",
+          "asym",
+          "yes"
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "desc_en": "Whether compression is allowed.",
+        "desc_ru": "Разрешено ли сжатие.",
+        "impl": "no вместе с настоящим сжатием — отказ ядра."
+      },
+      "mtu": {
+        "type": "int",
+        "min": 0,
+        "core_rejects": true,
+        "form": {
+          "block": "advanced",
+          "min": 576,
+          "max": 1500
+        },
+        "desc_en": "Tunnel MTU in bytes.",
+        "desc_ru": "MTU туннеля в байтах.",
+        "impl": "uint32; диапазон 576…1500 — правило формы."
+      },
+      "mss_fix": {
+        "type": "int",
+        "min": 0,
+        "core_rejects": true,
+        "form": {
+          "block": "advanced"
+        },
+        "desc_en": "Limit of TCP packet size inside the tunnel.",
+        "desc_ru": "Предел размера TCP-пакетов внутри туннеля.",
+        "impl": "Вместе с mss_fix_disabled — отказ ядра."
+      },
+      "mss_fix_disabled": {
+        "type": "bool",
+        "conflicts": [
+          {
+            "with": "mss_fix",
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "Do not limit TCP packet size.",
+        "desc_ru": "Не ограничивать размер TCP-пакетов.",
+        "impl": "mssfix 0."
+      },
+      "mss_fix_mode": {
+        "type": "enum",
+        "values": [
+          "mtu",
+          "fixed"
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "requires": [
+          {
+            "path": "mss_fix",
+            "code": "field_requires",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "What the limit counts.",
+        "desc_ru": "Что считает предел.",
+        "impl": "Без mss_fix — отказ ядра."
+      },
+      "fragment": {
+        "type": "int",
+        "min": 68,
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "conflicts": [
+          {
+            "with": "network",
+            "when": {
+              "network": {
+                "in": [
+                  "tcp",
+                  "tcp4",
+                  "tcp6"
+                ]
+              }
+            },
+            "unless_set": [
+              "servers"
+            ],
+            "code": "ovpn_fragment_with_tcp",
+            "core_rejects": true
+          },
+          {
+            "with": "servers",
+            "when": {
+              "servers[].network": {
+                "in": [
+                  "tcp",
+                  "tcp4",
+                  "tcp6"
+                ]
+              }
+            },
+            "code": "ovpn_fragment_with_tcp",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "Fragment size of UDP packets.",
+        "desc_ru": "Размер фрагмента UDP-пакетов.",
+        "impl": "Меньше 68 и любой TCP-сервер — отказ ядра."
+      },
+      "route_no_pull": {
+        "type": "bool",
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "form": {
+          "block": "advanced",
+          "visible_when": {
+            "mode": {
+              "not_in": [
+                "static_key"
+              ]
+            }
+          }
+        },
+        "desc_en": "Ignore routes sent by the server.",
+        "desc_ru": "Не принимать маршруты от сервера.",
+        "impl": "route-nopull; в static_key — отказ ядра."
+      },
+      "pull_filters": {
+        "type": "array",
+        "conflicts": [
+          {
+            "with": "mode",
+            "when": {
+              "mode": "static_key"
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "items": {
+          "type": "object",
+          "order": [
+            "action",
+            "text"
+          ],
+          "fields": {
+            "action": {
+              "type": "enum",
+              "values": [
+                "accept",
+                "ignore",
+                "reject"
+              ],
+              "required": true,
+              "core_rejects": true,
+              "desc_en": "What to do with the option.",
+              "desc_ru": "Что делать с настройкой.",
+              "impl": "validateClientPolicyOptions."
+            },
+            "text": {
+              "type": "string",
+              "required": true,
+              "core_rejects": true,
+              "desc_en": "Beginning of the option.",
+              "desc_ru": "Начало настройки.",
+              "impl": "Пустой текст — отказ ядра."
+            }
+          },
+          "desc_en": "A filter.",
+          "desc_ru": "Фильтр.",
+          "impl": "OpenVPNPullFilterOptions."
+        },
+        "desc_en": "Which options sent by the server are taken.",
+        "desc_ru": "Какие настройки, присланные сервером, принимаются.",
+        "impl": "OpenVPNPullFilterOptions."
+      },
+      "topology": {
+        "type": "enum",
+        "values": [
+          "net30",
+          "p2p",
+          "subnet"
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "core_rejects": true,
+        "desc_en": "Addressing of the tunnel.",
+        "desc_ru": "Адресация туннеля.",
+        "impl": "validateClientPolicyOptions."
+      },
+      "address": {
+        "type": "listable_string",
+        "format": "cidr",
+        "desc_en": "Tunnel addresses of this side.",
+        "desc_ru": "Адреса этой стороны туннеля.",
+        "impl": "В режиме static_key обязательны вместе с peer_address."
+      },
+      "__dialer": {
+        "type": "ref",
+        "ref": "dialer",
+        "inline": true
+      },
       "*": {
-        "desc_en": "All core keys pass through as written.",
-        "desc_ru": "Все ключи ядра проходят как написаны.",
-        "impl": "Поля не описаны сознательно (решение владельца 28.09.2026): mode, network, servers, username, password, tls, data_ciphers и прочие — без правил и без unknown_key."
+        "desc_en": "Other core keys pass through as written.",
+        "desc_ru": "Прочие ключи ядра проходят как написаны.",
+        "impl": "static_key_path, peer_address, peer_address_ipv6, static_challenge*, replay_window*, routes, route_gateway, route_metric, redirect_gateway*, redirect_private, block_ipv6, ping_*, renegotiate_*, tls_timeout, handshake_window, explicit_exit_notify, udp_*, system, name — без правил и без unknown_key"
       }
     },
     "lx_only": true,
     "min_core": "1.14.0-lx.10",
     "build_tag": "with_openvpn",
-    "on_core_unsupported": { "action": "drop_node", "code": "openvpn_core_unsupported" },
-    "note": "Поля не описаны сознательно (решение владельца 28.09.2026): правил и проверок значений нет, тело — как написано. Снимаются только tag и type — их пишет сборка. Контракт 1.1.122: выражено wildcard `*` вместо снятого атрибута fields_unchecked."
+    "on_core_unsupported": {
+      "action": "drop_node",
+      "code": "openvpn_core_unsupported"
+    },
+    "note": "Описаны поля формы и поля, значение которых ядро проверяет (core_rejects); прочее идёт насквозь через `*`. Сверено 22.12.2026 командой check на 1.14.10-lx.60 и по проверкам опций модуля sing-openvpn."
   },
   "mappers": {
+    "ovpn": {
+      "detect": {
+        "regex": "(?:^|\\n)[ \\t]*(?:--)?(?:remote|dev|dev-type|client|tls-client|tls-server|server|mode)(?:[ \\t]|\\r?\\n|$)"
+      },
+      "body_source": "ovpn",
+      "forms": [
+        {
+          "id": "profile",
+          "detect": {
+            "default": true
+          },
+          "space": "directives",
+          "level": "endpoint"
+        }
+      ],
+      "directive_dialect": {
+        "comment_prefixes": [
+          "#",
+          ";"
+        ],
+        "strip_prefix": "--",
+        "nested_blocks": [
+          "connection"
+        ],
+        "optional_prefix": [
+          "setenv",
+          "opt"
+        ],
+        "keyed": [
+          "setenv"
+        ],
+        "syntax_code": "ovpn_syntax_invalid"
+      },
+      "label": {
+        "source": [
+          "json.setenv.keyed.FRIENDLY_NAME",
+          "hint",
+          "server",
+          "servers[].server"
+        ],
+        "normalize": [
+          "strip_control",
+          "trim"
+        ],
+        "fallback": {
+          "template": "OpenVPN",
+          "server_path": "server",
+          "port_path": "server_port"
+        }
+      },
+      "params": {
+        "$mode_server": {
+          "source": [
+            "json.server.text",
+            "json.server-bridge.text",
+            "json.tls-server.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_mode_unsupported"
+          },
+          "selector": true
+        },
+        "mode": {
+          "source": "json.mode.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_mode_unsupported"
+          },
+          "selector": true,
+          "when": {
+            "$value": {
+              "matches": "^server$"
+            }
+          }
+        },
+        "$proto_server": {
+          "source": [
+            "json.proto.args.0"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_mode_unsupported"
+          },
+          "selector": true,
+          "when": {
+            "$value": {
+              "matches": "-server$"
+            }
+          }
+        },
+        "dev-type": {
+          "source": [
+            "json.dev-type.args.0",
+            "json.dev.args.0"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_tap_unsupported"
+          },
+          "selector": true,
+          "when": {
+            "$value": {
+              "matches": "^tap"
+            }
+          }
+        },
+        "scramble": {
+          "source": "json.scramble.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_obfuscation_unsupported"
+          },
+          "selector": true
+        },
+        "xor-mask": {
+          "source": "json.xor-mask.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_obfuscation_unsupported"
+          },
+          "selector": true
+        },
+        "xormask": {
+          "source": "json.xormask.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_obfuscation_unsupported"
+          },
+          "selector": true
+        },
+        "obfs": {
+          "source": "json.obfs.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_obfuscation_unsupported"
+          },
+          "selector": true
+        },
+        "static-challenge": {
+          "source": "json.static-challenge.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_interactive_auth_unsupported"
+          },
+          "selector": true
+        },
+        "pkcs12": {
+          "source": [
+            "json.pkcs12.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_pkcs12_unsupported"
+          },
+          "selector": true
+        },
+        "$file_ca": {
+          "source": "json.ca.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_external_file"
+          },
+          "selector": true,
+          "when": {
+            "json.ca.block_text": {
+              "present": false
+            }
+          },
+          "impl": "Материал внутри файла побеждает: «ca [inline]» вместе с блоком — профиль самодостаточен."
+        },
+        "$file_cert": {
+          "source": "json.cert.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_external_file"
+          },
+          "selector": true,
+          "when": {
+            "json.cert.block_text": {
+              "present": false
+            }
+          },
+          "impl": "Материал внутри файла побеждает: «ca [inline]» вместе с блоком — профиль самодостаточен."
+        },
+        "$file_key": {
+          "source": "json.key.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_external_file"
+          },
+          "selector": true,
+          "when": {
+            "json.key.block_text": {
+              "present": false
+            }
+          },
+          "impl": "Материал внутри файла побеждает: «ca [inline]» вместе с блоком — профиль самодостаточен."
+        },
+        "$file_tls-auth": {
+          "source": "json.tls-auth.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_external_file"
+          },
+          "selector": true,
+          "when": {
+            "json.tls-auth.block_text": {
+              "present": false
+            }
+          },
+          "impl": "Материал внутри файла побеждает: «ca [inline]» вместе с блоком — профиль самодостаточен."
+        },
+        "$file_tls-crypt": {
+          "source": "json.tls-crypt.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_external_file"
+          },
+          "selector": true,
+          "when": {
+            "json.tls-crypt.block_text": {
+              "present": false
+            }
+          },
+          "impl": "Материал внутри файла побеждает: «ca [inline]» вместе с блоком — профиль самодостаточен."
+        },
+        "$file_tls-crypt-v2": {
+          "source": "json.tls-crypt-v2.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_external_file"
+          },
+          "selector": true,
+          "when": {
+            "json.tls-crypt-v2.block_text": {
+              "present": false
+            }
+          },
+          "impl": "Материал внутри файла побеждает: «ca [inline]» вместе с блоком — профиль самодостаточен."
+        },
+        "$file_secret": {
+          "source": "json.secret.args.0",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_external_file"
+          },
+          "selector": true,
+          "when": {
+            "json.secret.block_text": {
+              "present": false
+            }
+          },
+          "impl": "Материал внутри файла побеждает: «ca [inline]» вместе с блоком — профиль самодостаточен."
+        },
+        "$key_encrypted": {
+          "source": "json.key.block_text",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_key_encrypted",
+            "params": {
+              "value": "key"
+            }
+          },
+          "selector": true,
+          "when": {
+            "$value": {
+              "matches": "BEGIN ENCRYPTED PRIVATE KEY|Proc-Type: 4,ENCRYPTED"
+            }
+          }
+        },
+        "$wrap_tls-auth_tls-crypt": {
+          "source": "json.tls-auth.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_control_wrap_conflict"
+          },
+          "selector": true,
+          "when": {
+            "json.tls-crypt.set": {
+              "present": true
+            }
+          }
+        },
+        "$wrap_tls-auth_tls-crypt-v2": {
+          "source": "json.tls-auth.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_control_wrap_conflict"
+          },
+          "selector": true,
+          "when": {
+            "json.tls-crypt-v2.set": {
+              "present": true
+            }
+          }
+        },
+        "$wrap_tls-crypt_tls-crypt-v2": {
+          "source": "json.tls-crypt.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "ovpn_control_wrap_conflict"
+          },
+          "selector": true,
+          "when": {
+            "json.tls-crypt-v2.set": {
+              "present": true
+            }
+          }
+        },
+        "$static_ifconfig": {
+          "source": "json.secret.set",
+          "maps_to": null,
+          "on_present": {
+            "action": "reject",
+            "code": "field_missing",
+            "params": {
+              "field": "ifconfig"
+            }
+          },
+          "selector": true,
+          "when": {
+            "json.ifconfig.args.1": {
+              "present": false
+            }
+          },
+          "impl": "Режим static_key без адресов обеих сторон ядро отвергает: сервер их не присылает."
+        },
+        "connection": {
+          "source": "json.connection.nested",
+          "maps_to": "servers",
+          "selector": true,
+          "rows": {
+            "fields": [
+              {
+                "path": "server",
+                "source": "item.remote.args.0",
+                "required": true
+              },
+              {
+                "path": "server_port",
+                "source": [
+                  "item.remote.args.1",
+                  "item.port.args.0",
+                  "item.rport.args.0",
+                  "json.port.args.0",
+                  "json.rport.args.0"
+                ],
+                "type": "int",
+                "default": 1194
+              },
+              {
+                "path": "network",
+                "source": [
+                  "item.remote.args.2",
+                  "item.proto.args.0",
+                  "json.proto.args.0"
+                ],
+                "normalize": "trim_lower",
+                "value_map": {
+                  "udp": null,
+                  "tcp-client": "tcp",
+                  "tcp4-client": "tcp4",
+                  "tcp6-client": "tcp6"
+                }
+              }
+            ],
+            "single_at_root": true,
+            "on_extra": {
+              "known": [
+                "remote",
+                "port",
+                "rport",
+                "proto"
+              ],
+              "code": "ovpn_connection_option_ignored"
+            }
+          },
+          "impl": "Блоки <connection> побеждают remote верхнего уровня, как в OpenVPN."
+        },
+        "remote": {
+          "source": "json.remote.all",
+          "maps_to": "servers",
+          "selector": true,
+          "when": {
+            "json.connection.nested.0.remote.set": {
+              "present": false
+            }
+          },
+          "rows": {
+            "fields": [
+              {
+                "path": "server",
+                "source": "item.0",
+                "required": true
+              },
+              {
+                "path": "server_port",
+                "source": [
+                  "item.1",
+                  "json.port.args.0",
+                  "json.rport.args.0"
+                ],
+                "type": "int",
+                "default": 1194
+              },
+              {
+                "path": "network",
+                "source": [
+                  "item.2",
+                  "json.proto.args.0"
+                ],
+                "normalize": "trim_lower",
+                "value_map": {
+                  "udp": null,
+                  "tcp-client": "tcp",
+                  "tcp4-client": "tcp4",
+                  "tcp6-client": "tcp6"
+                }
+              }
+            ],
+            "single_at_root": true
+          }
+        },
+        "remote-random": {
+          "source": "json.remote-random.set",
+          "maps_to": "remote_random",
+          "type": "bool"
+        },
+        "secret": {
+          "source": "json.secret.block",
+          "maps_to": "static_key",
+          "list": {},
+          "normalize": "trim",
+          "implies": {
+            "mode": "static_key"
+          }
+        },
+        "$static_direction": {
+          "source": [
+            "json.key-direction.args.0",
+            "json.secret.args.1"
+          ],
+          "maps_to": "key_direction",
+          "when": {
+            "json.secret.set": {
+              "present": true
+            }
+          },
+          "value_map": {
+            "0": "server",
+            "1": "client"
+          }
+        },
+        "topology": {
+          "source": "json.topology.args.0",
+          "maps_to": "topology"
+        },
+        "ifconfig": {
+          "source": "json.ifconfig.text",
+          "maps_to": "address",
+          "list": {
+            "sep": "|"
+          },
+          "normalize": "cidr_ifconfig",
+          "merge": "append"
+        },
+        "$ifconfig_peer": {
+          "source": "json.ifconfig.args.1",
+          "maps_to": "peer_address",
+          "when": {
+            "$value": {
+              "matches": "^(?:[0-9]{1,2}|1[0-9]{2}|2[0-4][0-9]|25[0-4])\\."
+            }
+          }
+        },
+        "ifconfig-ipv6": {
+          "source": "json.ifconfig-ipv6.args.0",
+          "maps_to": "address",
+          "list": {
+            "sep": ","
+          },
+          "normalize": "cidr_prefix",
+          "merge": "append"
+        },
+        "$ifconfig6_peer": {
+          "source": "json.ifconfig-ipv6.args.1",
+          "maps_to": "peer_address_ipv6"
+        },
+        "$auth_username": {
+          "source": [
+            "json.auth-user-pass.block.0"
+          ],
+          "maps_to": "username",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "$auth_password": {
+          "source": "json.auth-user-pass.block.1",
+          "maps_to": "password",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "auth-user-pass": {
+          "source": "json.auth-user-pass.set",
+          "maps_to": null,
+          "when": {
+            "json.auth-user-pass.block.0": {
+              "present": false
+            }
+          },
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_credentials_missing",
+            "params": {
+              "value": "auth-user-pass"
+            }
+          }
+        },
+        "auth-retry": {
+          "source": "json.auth-retry.args.0",
+          "maps_to": "auth_retry",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "omit_default": "none"
+        },
+        "ca": {
+          "source": "json.ca.block",
+          "maps_to": "tls.certificate",
+          "list": {},
+          "normalize": "trim",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "cert": {
+          "source": "json.cert.block",
+          "maps_to": "tls.client_certificate",
+          "list": {},
+          "normalize": "trim",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "key": {
+          "source": "json.key.block",
+          "maps_to": "tls.client_key",
+          "list": {},
+          "normalize": "trim",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "tls-auth": {
+          "source": "json.tls-auth.block",
+          "maps_to": "tls.control_wrap.key",
+          "list": {},
+          "normalize": "trim",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "implies": {
+            "tls.control_wrap.type": "tls_auth"
+          }
+        },
+        "tls-crypt": {
+          "source": "json.tls-crypt.block",
+          "maps_to": "tls.control_wrap.key",
+          "list": {},
+          "normalize": "trim",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "implies": {
+            "tls.control_wrap.type": "tls_crypt"
+          }
+        },
+        "tls-crypt-v2": {
+          "source": "json.tls-crypt-v2.block",
+          "maps_to": "tls.control_wrap.key",
+          "list": {},
+          "normalize": "trim",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "implies": {
+            "tls.control_wrap.type": "tls_crypt_v2"
+          }
+        },
+        "key-direction": {
+          "source": [
+            "json.key-direction.args.0",
+            "json.tls-auth.args.1"
+          ],
+          "maps_to": "tls.control_wrap.direction",
+          "when": {
+            "json.tls-auth.set": {
+              "present": true
+            },
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "value_map": {
+            "0": "server",
+            "1": "client"
+          }
+        },
+        "verify-x509-name": {
+          "source": "json.verify-x509-name.args.0",
+          "maps_to": "tls.server_name",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "$x509_type": {
+          "source": "json.verify-x509-name.args.1",
+          "maps_to": "tls.server_name_type",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "omit_default": "name"
+        },
+        "remote-cert-eku": {
+          "source": "json.remote-cert-eku.text",
+          "maps_to": "tls.remote_certificate_eku",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "remote-cert-tls": {
+          "source": "json.remote-cert-tls.args.0",
+          "maps_to": "tls.remote_certificate_tls",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            },
+            "json.remote-cert-eku.set": {
+              "present": false
+            }
+          },
+          "omit_default": "server"
+        },
+        "$no_cert_purpose": {
+          "source": "json.remote-cert-tls.args.0",
+          "maps_to": "tls.remote_certificate_tls",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            },
+            "json.remote-cert-eku.set": {
+              "present": false
+            },
+            "json.remote-cert-tls.set": {
+              "present": false
+            }
+          },
+          "default_when": {
+            "absent": true,
+            "value": "none"
+          },
+          "materialize_default": true,
+          "impl": "Без ключа ядро проверяет назначение server само; профиль этой проверки не просил, и старый сервер без пометки не подключился бы."
+        },
+        "remote-cert-ku": {
+          "source": "json.remote-cert-ku.args",
+          "maps_to": "tls.remote_certificate_ku",
+          "list": {},
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "ns-cert-type": {
+          "source": "json.ns-cert-type.args.0",
+          "maps_to": "tls.ns_certificate_type",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "peer-fingerprint": {
+          "source": [
+            "json.peer-fingerprint.block",
+            "json.peer-fingerprint.args"
+          ],
+          "maps_to": "tls.peer_fingerprint",
+          "list": {},
+          "normalize": "hex_compact",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "tls-version-min": {
+          "source": "json.tls-version-min.args.0",
+          "maps_to": "tls.version_min",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "omit_default": "1.2"
+        },
+        "tls-version-max": {
+          "source": "json.tls-version-max.args.0",
+          "maps_to": "tls.version_max",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "tls-cert-profile": {
+          "source": "json.tls-cert-profile.args.0",
+          "maps_to": "tls.certificate_profile",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "omit_default": "legacy"
+        },
+        "tls-cipher": {
+          "source": [
+            "json.tls-cipher.text",
+            "json.tls-cipher.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "tls-cipher"
+            }
+          }
+        },
+        "tls-groups": {
+          "source": [
+            "json.tls-groups.text",
+            "json.tls-groups.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "tls-groups"
+            }
+          }
+        },
+        "ecdh-curve": {
+          "source": [
+            "json.ecdh-curve.text",
+            "json.ecdh-curve.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "ecdh-curve"
+            }
+          }
+        },
+        "tls-ciphersuites": {
+          "source": [
+            "json.tls-ciphersuites.text",
+            "json.tls-ciphersuites.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "tls-ciphersuites"
+            }
+          }
+        },
+        "crl-verify": {
+          "source": [
+            "json.crl-verify.text",
+            "json.crl-verify.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "crl-verify"
+            }
+          }
+        },
+        "extra-certs": {
+          "source": [
+            "json.extra-certs.text",
+            "json.extra-certs.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "extra-certs"
+            }
+          }
+        },
+        "data-ciphers": {
+          "source": [
+            "json.data-ciphers.args.0",
+            "json.ncp-ciphers.args.0"
+          ],
+          "maps_to": "data_ciphers",
+          "list": {
+            "sep": ":",
+            "item_map": {
+              "DEFAULT": [
+                "AES-256-GCM",
+                "AES-128-GCM",
+                "CHACHA20-POLY1305"
+              ]
+            }
+          },
+          "normalize": "optional_upper",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "data-ciphers-fallback": {
+          "source": [
+            "json.data-ciphers-fallback.args.0",
+            "json.cipher.args.0"
+          ],
+          "maps_to": "data_ciphers_fallback",
+          "normalize": "optional_upper",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "impl": "cipher в режиме tls ядро отвергает: его роль — запасной шифр для серверов без согласования."
+        },
+        "cipher": {
+          "source": "json.cipher.args.0",
+          "maps_to": "cipher",
+          "normalize": "optional_upper",
+          "when": {
+            "json.secret.set": {
+              "present": true
+            }
+          },
+          "default_when": {
+            "absent": true,
+            "value": "BF-CBC"
+          },
+          "materialize_default": true,
+          "impl": "Без cipher OpenVPN берёт BF-CBC, ядро требует имя явно."
+        },
+        "auth": {
+          "source": "json.auth.args.0",
+          "maps_to": "auth",
+          "normalize": "optional_upper",
+          "omit_default": "SHA1"
+        },
+        "compress": {
+          "source": "json.compress.args.0",
+          "maps_to": "compression",
+          "normalize": "trim_lower"
+        },
+        "$compress_bare": {
+          "source": "json.compress.set",
+          "maps_to": "compression",
+          "when": {
+            "json.compress.args.0": {
+              "present": false
+            }
+          },
+          "value_map": {
+            "true": "stub"
+          }
+        },
+        "comp-lzo": {
+          "source": "json.comp-lzo.args.0",
+          "maps_to": "compression_lzo",
+          "normalize": "trim_lower"
+        },
+        "$comp_lzo_bare": {
+          "source": "json.comp-lzo.set",
+          "maps_to": "compression_lzo",
+          "when": {
+            "json.comp-lzo.args.0": {
+              "present": false
+            }
+          },
+          "value_map": {
+            "true": "adaptive"
+          }
+        },
+        "allow-compression": {
+          "source": "json.allow-compression.args.0",
+          "maps_to": "allow_compression",
+          "normalize": "trim_lower",
+          "omit_default": "no"
+        },
+        "tun-mtu": {
+          "source": "json.tun-mtu.args.0",
+          "maps_to": "mtu",
+          "type": "int",
+          "omit_default": 1500
+        },
+        "mssfix": {
+          "source": "json.mssfix.args.0",
+          "maps_to": "mss_fix",
+          "type": "int",
+          "value_map": {
+            "0": null
+          },
+          "sets": {
+            "0": {
+              "mss_fix_disabled": true
+            }
+          }
+        },
+        "$mssfix_mode": {
+          "source": "json.mssfix.args.1",
+          "maps_to": "mss_fix_mode",
+          "when": {
+            "mss_fix": {
+              "present": true
+            }
+          }
+        },
+        "fragment": {
+          "source": "json.fragment.args.0",
+          "maps_to": "fragment",
+          "type": "int",
+          "value_map": {
+            "0": null
+          }
+        },
+        "replay-window": {
+          "source": "json.replay-window.args.0",
+          "maps_to": "replay_window",
+          "type": "int"
+        },
+        "$replay_time": {
+          "source": "json.replay-window.args.1",
+          "maps_to": "replay_window_time",
+          "normalize": "duration_bare_seconds",
+          "value_map": {
+            "0s": null
+          }
+        },
+        "ping": {
+          "source": [
+            "json.ping.args.0",
+            "json.keepalive.args.0"
+          ],
+          "maps_to": "ping_interval",
+          "normalize": "duration_bare_seconds",
+          "value_map": {
+            "0s": null
+          }
+        },
+        "ping-restart": {
+          "source": [
+            "json.ping-restart.args.0",
+            "json.keepalive.args.1"
+          ],
+          "maps_to": "ping_restart",
+          "normalize": "duration_bare_seconds",
+          "value_map": {
+            "0s": null
+          },
+          "sets": {
+            "0": {
+              "ping_restart_disabled": true
+            }
+          }
+        },
+        "reneg-sec": {
+          "source": "json.reneg-sec.args.0",
+          "maps_to": "renegotiate_interval",
+          "normalize": "duration_bare_seconds",
+          "value_map": {
+            "0s": null
+          },
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "sets": {
+            "0": {
+              "renegotiate_disabled": true
+            }
+          },
+          "omit_default": "3600s"
+        },
+        "reneg-bytes": {
+          "source": "json.reneg-bytes.args.0",
+          "maps_to": "renegotiate_bytes",
+          "type": "int",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "value_map": {
+            "0": null
+          }
+        },
+        "reneg-pkts": {
+          "source": "json.reneg-pkts.args.0",
+          "maps_to": "renegotiate_packets",
+          "type": "int",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "value_map": {
+            "0": null
+          }
+        },
+        "tls-timeout": {
+          "source": "json.tls-timeout.args.0",
+          "maps_to": "tls_timeout",
+          "normalize": "duration_bare_seconds",
+          "value_map": {
+            "0s": null
+          },
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "omit_default": "2s"
+        },
+        "hand-window": {
+          "source": "json.hand-window.args.0",
+          "maps_to": "handshake_window",
+          "normalize": "duration_bare_seconds",
+          "value_map": {
+            "0s": null
+          },
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "omit_default": "60s"
+        },
+        "explicit-exit-notify": {
+          "source": "json.explicit-exit-notify.args.0",
+          "maps_to": "explicit_exit_notify",
+          "type": "int",
+          "value_map": {
+            "0": null
+          }
+        },
+        "$exit_notify_bare": {
+          "source": "json.explicit-exit-notify.set",
+          "maps_to": "explicit_exit_notify",
+          "when": {
+            "json.explicit-exit-notify.args.0": {
+              "present": false
+            }
+          },
+          "value_map": {
+            "true": "1"
+          },
+          "type": "int"
+        },
+        "route": {
+          "source": "json.route.texts",
+          "maps_to": "routes",
+          "list": {},
+          "normalize": "cidr_netmask",
+          "merge": "append",
+          "on_item_invalid": {
+            "action": "drop_item",
+            "code": "ovpn_directive_ignored"
+          }
+        },
+        "route-ipv6": {
+          "source": "json.route-ipv6.texts",
+          "maps_to": "routes",
+          "list": {},
+          "normalize": "cidr_netmask",
+          "merge": "append",
+          "on_item_invalid": {
+            "action": "drop_item",
+            "code": "ovpn_directive_ignored"
+          }
+        },
+        "route-gateway": {
+          "source": "json.route-gateway.args.0",
+          "maps_to": "route_gateway",
+          "when": {
+            "$value": {
+              "matches": "^[0-9.]+$"
+            }
+          }
+        },
+        "route-metric": {
+          "source": "json.route-metric.args.0",
+          "maps_to": "route_metric",
+          "type": "int"
+        },
+        "redirect-gateway": {
+          "source": "json.redirect-gateway.set",
+          "maps_to": "redirect_gateway",
+          "type": "bool"
+        },
+        "$redirect_flags": {
+          "source": "json.redirect-gateway.args",
+          "maps_to": "redirect_gateway_flags",
+          "list": {}
+        },
+        "redirect-private": {
+          "source": "json.redirect-private.set",
+          "maps_to": "redirect_private",
+          "type": "bool"
+        },
+        "block-ipv6": {
+          "source": "json.block-ipv6.set",
+          "maps_to": "block_ipv6",
+          "type": "bool"
+        },
+        "route-nopull": {
+          "source": "json.route-nopull.set",
+          "maps_to": "route_no_pull",
+          "type": "bool",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          }
+        },
+        "pull-filter": {
+          "source": "json.pull-filter.all",
+          "maps_to": "pull_filters",
+          "when": {
+            "json.secret.set": {
+              "present": false
+            }
+          },
+          "rows": {
+            "fields": [
+              {
+                "path": "action",
+                "source": "item.0",
+                "required": true
+              },
+              {
+                "path": "text",
+                "source": "item.1",
+                "required": true
+              }
+            ]
+          }
+        },
+        "dhcp-option": {
+          "source": [
+            "json.dhcp-option.text",
+            "json.dhcp-option.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_dns_ignored",
+            "params": {
+              "value": "dhcp-option"
+            }
+          }
+        },
+        "dns": {
+          "source": [
+            "json.dns.text",
+            "json.dns.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_dns_ignored",
+            "params": {
+              "value": "dns"
+            }
+          }
+        },
+        "block-outside-dns": {
+          "source": [
+            "json.block-outside-dns.text",
+            "json.block-outside-dns.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_dns_ignored",
+            "params": {
+              "value": "block-outside-dns"
+            }
+          }
+        },
+        "register-dns": {
+          "source": [
+            "json.register-dns.text",
+            "json.register-dns.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_dns_ignored",
+            "params": {
+              "value": "register-dns"
+            }
+          }
+        },
+        "http-proxy": {
+          "source": [
+            "json.http-proxy.text",
+            "json.http-proxy.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_proxy_ignored",
+            "params": {
+              "value": "http-proxy"
+            }
+          }
+        },
+        "http-proxy-option": {
+          "source": [
+            "json.http-proxy-option.text",
+            "json.http-proxy-option.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_proxy_ignored",
+            "params": {
+              "value": "http-proxy-option"
+            }
+          }
+        },
+        "http-proxy-user-pass": {
+          "source": [
+            "json.http-proxy-user-pass.text",
+            "json.http-proxy-user-pass.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_proxy_ignored",
+            "params": {
+              "value": "http-proxy-user-pass"
+            }
+          }
+        },
+        "socks-proxy": {
+          "source": [
+            "json.socks-proxy.text",
+            "json.socks-proxy.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_proxy_ignored",
+            "params": {
+              "value": "socks-proxy"
+            }
+          }
+        },
+        "up": {
+          "source": [
+            "json.up.text",
+            "json.up.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "up"
+            }
+          }
+        },
+        "down": {
+          "source": [
+            "json.down.text",
+            "json.down.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "down"
+            }
+          }
+        },
+        "route-up": {
+          "source": [
+            "json.route-up.text",
+            "json.route-up.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "route-up"
+            }
+          }
+        },
+        "route-pre-down": {
+          "source": [
+            "json.route-pre-down.text",
+            "json.route-pre-down.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "route-pre-down"
+            }
+          }
+        },
+        "ipchange": {
+          "source": [
+            "json.ipchange.text",
+            "json.ipchange.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "ipchange"
+            }
+          }
+        },
+        "tls-verify": {
+          "source": [
+            "json.tls-verify.text",
+            "json.tls-verify.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "tls-verify"
+            }
+          }
+        },
+        "auth-user-pass-verify": {
+          "source": [
+            "json.auth-user-pass-verify.text",
+            "json.auth-user-pass-verify.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "auth-user-pass-verify"
+            }
+          }
+        },
+        "client-connect": {
+          "source": [
+            "json.client-connect.text",
+            "json.client-connect.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "client-connect"
+            }
+          }
+        },
+        "client-disconnect": {
+          "source": [
+            "json.client-disconnect.text",
+            "json.client-disconnect.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "client-disconnect"
+            }
+          }
+        },
+        "learn-address": {
+          "source": [
+            "json.learn-address.text",
+            "json.learn-address.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "learn-address"
+            }
+          }
+        },
+        "plugin": {
+          "source": [
+            "json.plugin.text",
+            "json.plugin.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_script_ignored",
+            "params": {
+              "value": "plugin"
+            }
+          }
+        },
+        "ncp-disable": {
+          "source": [
+            "json.ncp-disable.text",
+            "json.ncp-disable.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "ncp-disable"
+            }
+          }
+        },
+        "keysize": {
+          "source": [
+            "json.keysize.text",
+            "json.keysize.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "keysize"
+            }
+          }
+        },
+        "tun-mtu-extra": {
+          "source": [
+            "json.tun-mtu-extra.text",
+            "json.tun-mtu-extra.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "tun-mtu-extra"
+            }
+          }
+        },
+        "link-mtu": {
+          "source": [
+            "json.link-mtu.text",
+            "json.link-mtu.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "link-mtu"
+            }
+          }
+        },
+        "no-replay": {
+          "source": [
+            "json.no-replay.text",
+            "json.no-replay.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "no-replay"
+            }
+          }
+        },
+        "no-iv": {
+          "source": [
+            "json.no-iv.text",
+            "json.no-iv.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "no-iv"
+            }
+          }
+        },
+        "management": {
+          "source": [
+            "json.management.text",
+            "json.management.set"
+          ],
+          "maps_to": null,
+          "on_present": {
+            "action": "note",
+            "code": "ovpn_directive_ignored",
+            "params": {
+              "value": "management"
+            }
+          }
+        }
+      },
+      "scheme_sets": {
+        "*": {
+          "type": "openvpn-client"
+        }
+      },
+      "unknown_key": {
+        "action": "keep",
+        "code": "ovpn_directive_unknown",
+        "ignore": [
+          "auth-nocache",
+          "auth-token",
+          "auth-token-user",
+          "bind",
+          "cd",
+          "chroot",
+          "client",
+          "compat-mode",
+          "compat-names",
+          "connect-retry",
+          "connect-retry-max",
+          "connect-timeout",
+          "daemon",
+          "dev",
+          "dh",
+          "disable-dco",
+          "disable-occ",
+          "down-pre",
+          "engine",
+          "fast-io",
+          "float",
+          "group",
+          "ifconfig-noexec",
+          "ifconfig-nowarn",
+          "inactive",
+          "ip-win32",
+          "keepalive",
+          "key-method",
+          "local",
+          "log",
+          "log-append",
+          "lport",
+          "machine-readable-output",
+          "management-client",
+          "management-hold",
+          "management-query-passwords",
+          "management-up-down",
+          "mark",
+          "mtu-disc",
+          "mtu-test",
+          "mute",
+          "mute-replay-warnings",
+          "ncp-ciphers",
+          "nice",
+          "nobind",
+          "persist-key",
+          "persist-local-ip",
+          "persist-remote-ip",
+          "persist-tun",
+          "ping-exit",
+          "ping-timer-rem",
+          "port",
+          "prng",
+          "proto",
+          "providers",
+          "pull",
+          "push-peer-info",
+          "rcvbuf",
+          "remap-usr1",
+          "reneg-sec-jitter",
+          "resolv-retry",
+          "route-delay",
+          "route-method",
+          "route-noexec",
+          "rport",
+          "script-security",
+          "server-poll-timeout",
+          "session-timeout",
+          "setcon",
+          "setenv",
+          "setenv-safe",
+          "single-session",
+          "sndbuf",
+          "socket-flags",
+          "status",
+          "status-version",
+          "suppress-timestamps",
+          "tls-client",
+          "tls-exit",
+          "tran-window",
+          "txqueuelen",
+          "up-delay",
+          "up-restart",
+          "user",
+          "verb",
+          "windows-driver",
+          "writepid",
+          "x509-username-field"
+        ]
+      },
+      "emit": null
+    },
     "singbox": {
       "detect": {
         "json": {

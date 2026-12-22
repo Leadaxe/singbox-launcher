@@ -901,6 +901,7 @@ const (
 	NodeSourceXray    = "xray"
 	NodeSourceWGConf  = "wgconf"
 	NodeSourceAmnezia = "amnezia"
+	NodeSourceOvpn    = "ovpn"
 	// NodeSourceOther — вход, которому правила по входу не делают
 	// исключений (контракт 1.1.87, PARSING_PRINCIPLES §10.4): sing-box JSON
 	// узла подписки. Вход `singbox` получает ТОЛЬКО авторское тело (свой

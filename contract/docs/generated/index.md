@@ -6,8 +6,8 @@ These pages are generated from the `contract/registry/` registry by `go generate
 
 |  | Version |
 |---|---|
-| Contract (`contract/VERSION`) | `1.1.250` |
-| Core (`body.core`) | `1.14.3-lx.17`, `1.14.3-lx.22` |
+| Contract (`contract/VERSION`) | `1.1.251` |
+| Core (`body.core`) | `1.14.10-lx.60`, `1.14.3-lx.17`, `1.14.3-lx.22` |
 
 ## How to read these pages
 
@@ -43,7 +43,7 @@ The normative text is [`contract/docs/PARSING_PRINCIPLES.md` §8](../PARSING_PRI
 | [`masque`](protocols/masque.md) | `masque` | `outbound` | share link, sing-box JSON | yes |
 | [`naive`](protocols/naive.md) | `naive` | `outbound` | share link, sing-box JSON | yes |
 | [`openconnect`](protocols/openconnect.md) | `openconnect` | `endpoint` | sing-box JSON | no |
-| [`openvpn-client`](protocols/openvpn-client.md) | `openvpn-client` | `endpoint` | sing-box JSON | no |
+| [`openvpn-client`](protocols/openvpn-client.md) | `openvpn-client` | `endpoint` | OpenVPN profile (.ovpn), sing-box JSON | no |
 | [`shadowsocks`](protocols/shadowsocks.md) | `shadowsocks` | `outbound` | share link, sing-box JSON, Xray JSON | yes |
 | [`socks`](protocols/socks.md) | `socks` | `outbound` | share link, sing-box JSON, Xray JSON | yes |
 | [`ssh`](protocols/ssh.md) | `ssh` | `outbound` | share link, sing-box JSON | yes |

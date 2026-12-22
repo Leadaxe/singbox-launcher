@@ -98,6 +98,26 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 		return parseLabelRecordInput(recs, res, next)
 	}
 
+	// Профиль OpenVPN (SPEC 222): текст целиком — один узел. Отказ отдаётся
+	// словами кода: человек должен узнать, чего в профиле не хватает.
+	if subscription.IsProfileText(input) {
+		mat, tag, named, perr := config.MaterializeProfileNode(input)
+		if perr != nil {
+			return nil, errors.New(subscription.RejectText(perr, locale.GetLang()))
+		}
+		res.Nodes = append(res.Nodes, corestate.Node{
+			Kind:     corestate.SourceKindServer,
+			Enabled:  true,
+			Tag:      tag,
+			Body:     mat.Body,
+			Origin:   &corestate.Origin{Kind: mat.OriginKind, Raw: mat.OriginRaw},
+			Warnings: mat.Warnings,
+		})
+		res.URIOf = append(res.URIOf, "")
+		res.Unnamed = append(res.Unnamed, !named)
+		return res, nil
+	}
+
 	// Запись хранения (kind: folder/server/…) — раньше sing-box JSON: у неё
 	// нет `type`, и carveSingboxJSON отдал бы её построчному классификатору,
 	// где ни одна строка не ссылка.

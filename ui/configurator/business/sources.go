@@ -37,6 +37,12 @@ import (
 // обязана отчитаться при любом исходе, и «ничего не добавлено, всё уже есть»
 // — тоже исход, а не молчание.
 func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) {
+	return AppendNamedSources(ctx, input, "")
+}
+
+// AppendNamedSources — то же с именем от вызывающего (имя файла): его
+// получает узел профиля OpenVPN, у которого своего имени нет.
+func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResult, error) {
 	var res AddSourcesResult
 	model := ctx.Model()
 	updater := ctx
@@ -127,6 +133,9 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 			existingURIs[uri] = struct{}{}
 		}
 		node := parsed.Nodes[i]
+		if defaultTag != "" && parsed.Unnamed[i] && node.Origin != nil && node.Origin.Kind == corestate.OriginKindOvpn {
+			node.Tag = defaultTag
+		}
 		node.Tag = claimRootTag(strings.TrimSpace(node.Tag))
 		reseedTailscaleStateDir(&node)
 		model.Sources = append(model.Sources, corestate.Source{

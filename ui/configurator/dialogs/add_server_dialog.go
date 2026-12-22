@@ -42,7 +42,7 @@ import (
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	addServerTagNoteText    = "Shown as the server title in the Sources list. If empty, the host or the link fragment is used."
-	addServerSourceNoteText = "Paste anything: share-URI (one per line), a sing-box outbound or config JSON, or [Interface]/[Peer] WireGuard conf."
+	addServerSourceNoteText = "Paste anything: share-URI (one per line), a sing-box outbound or config JSON, [Interface]/[Peer] WireGuard conf, or an OpenVPN profile (.ovpn)."
 	addServerJSONHintText   = "Preview of what this source unpacks into. Edit it and your version wins — the fields above stop overwriting it."
 	addServerJSONDirtyText  = "Edited by hand — the fields no longer overwrite this JSON."
 )
@@ -126,6 +126,8 @@ type addServerForm struct {
 	// живут до закрытия окна — переключение типа набранное не теряет.
 	forms  map[string]*NodeForm
 	scheme string
+	// profile — строка загрузки файла профиля над формой OpenVPN.
+	profile *profileLoader
 	// formBox — место формы выбранной схемы.
 	formBox *fyne.Container
 
@@ -220,7 +222,7 @@ func (f *addServerForm) buildParamsTab() {
 	// Образцы того, что можно вставить, — сами схемы и ключи (vless://,
 	// JSON-тело sing-box, заголовок секции wg-quick). Это синтаксис входных
 	// форматов, переводить в нём нечего. l10n-exempt
-	f.source.SetPlaceHolder("vless://…\n{\"type\":\"vless\",…}\n[Interface]…")
+	f.source.SetPlaceHolder("vless://…\n{\"type\":\"vless\",…}\n[Interface]…\nclient\nremote …")
 	f.source.OnChanged = func(string) { f.refreshJSON() }
 	sourceNote := widget.NewLabel(locale.T(addServerSourceNoteText))
 	sourceNote.Wrapping = fyne.TextWrapWord
@@ -286,6 +288,18 @@ func (f *addServerForm) currentNodeForm() *NodeForm {
 	return form
 }
 
+// profileRow — строка «Load .ovpn file…» над формой OpenVPN (одна на окно).
+func (f *addServerForm) profileRow(form *NodeForm) fyne.CanvasObject {
+	if f.profile == nil {
+		f.profile = newProfileLoader(func(body map[string]interface{}, tag string) {
+			form.Load(body)
+			f.tag.SetText(tag)
+			f.refreshJSON()
+		})
+	}
+	return f.profile.box
+}
+
 // applyModeVisibility показывает блок, отвечающий выбранному варианту.
 func (f *addServerForm) applyModeVisibility() {
 	if f.formsScroll == nil {
@@ -300,6 +314,9 @@ func (f *addServerForm) applyModeVisibility() {
 		f.formsScroll.Show()
 		if form := f.currentNodeForm(); form != nil {
 			f.formBox.Objects = []fyne.CanvasObject{form.Object()}
+			if f.scheme == profileFormScheme {
+				f.formBox.Objects = []fyne.CanvasObject{f.profileRow(form), form.Object()}
+			}
 		}
 		f.formBox.Refresh()
 		f.formsScroll.ScrollToTop()
@@ -483,6 +500,14 @@ func parseAddServerInput(input string) []*config.ParsedNode {
 			}
 		}
 		return nodes
+	}
+
+	// Профиль OpenVPN: текст целиком — один узел (SPEC 222).
+	if subscription.IsProfileText(input) {
+		if n, err := subscription.ParseProfile(input, "", nil); err == nil && n != nil {
+			return []*config.ParsedNode{n}
+		}
+		return nil
 	}
 
 	// WG-conf и share-URI: тот же порядок, что у общего пути Add.

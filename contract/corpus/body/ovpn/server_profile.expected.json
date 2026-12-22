@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "ovpn_mode_unsupported",
+      "index": 0,
+      "reason": "invalid openvpn-client profile: linkmap: узел отброшен селектором: ovpn_mode_unsupported (value=\"10.8.0.0 255.255.255.0\")",
+      "ref": "port 1194\nproto udp\ndev tun\nserver 10.8.0.0 255.255.255.0\n<ca>\n-----BEGIN CERTIFICATE-----\nMIIBgjCCASegAwIBAgIUVilyRQXK7h8GBFBDvzHjbLwXXLEwCgYIKoZIzj0EAwIw\nFTETMBEGA1UEAwwKRXhhbXBsZSBDQTAgFw0yNjEyMjIwODQ2MjJaGA8yMTI2MTEy\nODA4NDYyMlowFTETMBEGA1UEAwwKRXhhbXBsZSBDQTBZMBMGByqGSM49AgEGCCqG\nSM49AwEHA0IABD9fiJxizlNVTM2VacvqyPjKK6vSSkKsJoUCUEX5xfcuQtlzyCBa\nPTcO+DKDH5Z2zh5y/64loXvRe+fLO00Pa3CjUzBRMB0GA1UdDgQWBBRBmk2NBHmO\nm14moLQpk4FbSxtQPTAfBgNVHSMEGDAWgBRBmk2NBHmOm14moLQpk4FbSxtQPTAP\nBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQCNDkDHoL6xslDffncT\nZ/gjsQ8EX1YLeAzVKms+YeJ5CwIhAN8qlsxfFdSx4Wbp36kUJobYDzDsmLbJWtJc\nnzrx/v93\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nMIIBbzCCARSgAwIBAgIUHWuiK3WI1v3AsZ+9RbSvhQ9TKN4wCgYIKoZIzj0EAwIw\nFTETMBEGA1UEAwwKRXhhbXBsZSBDQTAgFw0yNjEyMjIwODQ2MjJaGA8yMTI2MTEy\nODA4NDYyMlowEzERMA8GA1UEAwwIY2xpZW50LTEwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAAQDXRTBE7kYg6P2AAA5e1SvIuDLzp6okeU+8ZUZp4SOLGgfi7frr2ih\nvd9fMHehvfc+jE+yEFDnii9SzrEZMx1qo0IwQDAdBgNVHQ4EFgQUTqjcf9NcdYam\nNp4RnqE/srl8bXQwHwYDVR0jBBgwFoAUQZpNjQR5jpteJqC0KZOBW0sbUD0wCgYI\nKoZIzj0EAwIDSQAwRgIhAMoFvIZQxVgjtDFMRrkiUwEt7RwGHPyegP9o4r6EOEmv\nAiEAtexdoGJnFAGrmaw1XGAg8yZIWrLDGg4QRXOa3twIRGQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgiaRV0m/6/UcquAZA\nXRO3BH/67qCv9PvSFhDvjEPJGVChRANCAAQDXRTBE7kYg6P2AAA5e1SvIuDLzp6o\nkeU+8ZUZp4SOLGgfi7frr2ihvd9fMHehvfc+jE+yEFDnii9SzrEZMx1q\n-----END PRIVATE KEY-----\n</key>"
+    }
+  ],
+  "meta": {
+    "body_kind": "ovpn"
+  },
+  "nodes": [],
+  "v": 1
+}

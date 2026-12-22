@@ -1,0 +1,350 @@
+{
+  "v": 1,
+  "scheme": "openvpn-client",
+  "cases": [
+    {
+      "name": "tls_basic",
+      "comment": "Один сервер, сертификаты строками. tls.control_wrap.type виден всегда, key и direction — нет: защита не выбрана. servers — многострочное поле строк (form.rows), видно и пустым.",
+      "body": {
+        "server": "vpn.example.com",
+        "server_port": 1194,
+        "tls": {
+          "certificate": [
+            "-----BEGIN CERTIFICATE-----"
+          ],
+          "client_certificate": [
+            "-----BEGIN CERTIFICATE-----"
+          ],
+          "client_key": [
+            "-----BEGIN PRIVATE KEY-----"
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "server",
+          "server_port",
+          "network",
+          "servers",
+          "username",
+          "password",
+          "tls",
+          "tls.certificate",
+          "tls.client_certificate",
+          "tls.client_key",
+          "tls.control_wrap.type",
+          "tls.server_name",
+          "data_ciphers",
+          "data_ciphers_fallback",
+          "auth",
+          "compression",
+          "compression_lzo",
+          "mtu",
+          "mss_fix",
+          "route_no_pull"
+        ],
+        "required": [
+          "server",
+          "server_port",
+          "tls.certificate"
+        ],
+        "missing": [],
+        "choices": {},
+        "out_of_range": []
+      }
+    },
+    {
+      "name": "several_servers_lifted",
+      "comment": "servers[] поднимается в вид формы до вычисления: первый сервер — поля корня, поэтому server и server_port заданы и не числятся незаполненными.",
+      "body": {
+        "network": "tcp",
+        "servers": [
+          {
+            "server": "a.example.com",
+            "server_port": 443
+          },
+          {
+            "server": "b.example.com",
+            "server_port": 1194,
+            "network": "udp"
+          }
+        ],
+        "tls": {
+          "certificate": [
+            "-----BEGIN CERTIFICATE-----"
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "server",
+          "server_port",
+          "network",
+          "servers",
+          "username",
+          "password",
+          "tls",
+          "tls.certificate",
+          "tls.client_certificate",
+          "tls.client_key",
+          "tls.control_wrap.type",
+          "tls.server_name",
+          "data_ciphers",
+          "data_ciphers_fallback",
+          "auth",
+          "compression",
+          "compression_lzo",
+          "mtu",
+          "mss_fix",
+          "route_no_pull"
+        ],
+        "required": [
+          "server",
+          "server_port",
+          "tls.certificate"
+        ],
+        "missing": [],
+        "choices": {},
+        "out_of_range": []
+      }
+    },
+    {
+      "name": "tls_auth",
+      "comment": "tls_auth: видны ключ и направление; ключ обязателен и не заполнен.",
+      "body": {
+        "server": "vpn.example.com",
+        "server_port": 1194,
+        "tls": {
+          "certificate": [
+            "-----BEGIN CERTIFICATE-----"
+          ],
+          "control_wrap": {
+            "type": "tls_auth"
+          }
+        }
+      },
+      "expect": {
+        "visible": [
+          "server",
+          "server_port",
+          "network",
+          "servers",
+          "username",
+          "password",
+          "tls",
+          "tls.certificate",
+          "tls.client_certificate",
+          "tls.client_key",
+          "tls.control_wrap.type",
+          "tls.control_wrap.key",
+          "tls.control_wrap.direction",
+          "tls.server_name",
+          "data_ciphers",
+          "data_ciphers_fallback",
+          "auth",
+          "compression",
+          "compression_lzo",
+          "mtu",
+          "mss_fix",
+          "route_no_pull"
+        ],
+        "required": [
+          "server",
+          "server_port",
+          "tls.certificate",
+          "tls.control_wrap.key"
+        ],
+        "missing": [
+          "tls.control_wrap.key"
+        ],
+        "choices": {},
+        "out_of_range": []
+      }
+    },
+    {
+      "name": "tls_crypt_no_direction",
+      "comment": "tls_crypt: ключ виден, направления у этой защиты нет.",
+      "body": {
+        "server": "vpn.example.com",
+        "server_port": 1194,
+        "tls": {
+          "certificate": [
+            "-----BEGIN CERTIFICATE-----"
+          ],
+          "control_wrap": {
+            "type": "tls_crypt",
+            "key": [
+              "-----BEGIN OpenVPN Static key V1-----",
+              "0123456789abcdef0123456789abcdef",
+              "-----END OpenVPN Static key V1-----"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "visible": [
+          "server",
+          "server_port",
+          "network",
+          "servers",
+          "username",
+          "password",
+          "tls",
+          "tls.certificate",
+          "tls.client_certificate",
+          "tls.client_key",
+          "tls.control_wrap.type",
+          "tls.control_wrap.key",
+          "tls.server_name",
+          "data_ciphers",
+          "data_ciphers_fallback",
+          "auth",
+          "compression",
+          "compression_lzo",
+          "mtu",
+          "mss_fix",
+          "route_no_pull"
+        ],
+        "required": [
+          "server",
+          "server_port",
+          "tls.certificate",
+          "tls.control_wrap.key"
+        ],
+        "missing": [],
+        "choices": {},
+        "out_of_range": []
+      }
+    },
+    {
+      "name": "fingerprint_instead_of_ca",
+      "comment": "Обязательность сертификата УЦ снята отпечатком. mtu 1600 выше потолка формы.",
+      "body": {
+        "server": "vpn.example.com",
+        "server_port": 1194,
+        "mtu": 1600,
+        "tls": {
+          "peer_fingerprint": [
+            "abababababababababababababababababababababababababababababababab"
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "server",
+          "server_port",
+          "network",
+          "servers",
+          "username",
+          "password",
+          "tls",
+          "tls.certificate",
+          "tls.client_certificate",
+          "tls.client_key",
+          "tls.control_wrap.type",
+          "tls.server_name",
+          "data_ciphers",
+          "data_ciphers_fallback",
+          "auth",
+          "compression",
+          "compression_lzo",
+          "mtu",
+          "mss_fix",
+          "route_no_pull"
+        ],
+        "required": [
+          "server",
+          "server_port"
+        ],
+        "missing": [],
+        "choices": {},
+        "out_of_range": [
+          {
+            "path": "mtu",
+            "value": 1600
+          }
+        ]
+      }
+    },
+    {
+      "name": "static_key",
+      "comment": "Режим статического ключа: логин, блоки TLS и шифры TLS-режима скрыты, их обязательность не действует.",
+      "body": {
+        "mode": "static_key",
+        "server": "vpn.example.com",
+        "server_port": 1194,
+        "static_key": [
+          "-----BEGIN OpenVPN Static key V1-----",
+          "0123456789abcdef0123456789abcdef",
+          "-----END OpenVPN Static key V1-----"
+        ],
+        "cipher": "AES-256-CBC",
+        "address": [
+          "10.8.0.2/32"
+        ],
+        "peer_address": "10.8.0.1"
+      },
+      "expect": {
+        "visible": [
+          "server",
+          "server_port",
+          "network",
+          "servers",
+          "auth",
+          "compression",
+          "compression_lzo",
+          "mtu",
+          "mss_fix"
+        ],
+        "required": [
+          "server",
+          "server_port"
+        ],
+        "missing": [],
+        "choices": {},
+        "out_of_range": []
+      }
+    },
+    {
+      "name": "empty",
+      "comment": "Пустая форма: обязательны сервер, порт и сертификат УЦ.",
+      "body": {},
+      "expect": {
+        "visible": [
+          "server",
+          "server_port",
+          "network",
+          "servers",
+          "username",
+          "password",
+          "tls",
+          "tls.certificate",
+          "tls.client_certificate",
+          "tls.client_key",
+          "tls.control_wrap.type",
+          "tls.server_name",
+          "data_ciphers",
+          "data_ciphers_fallback",
+          "auth",
+          "compression",
+          "compression_lzo",
+          "mtu",
+          "mss_fix",
+          "route_no_pull"
+        ],
+        "required": [
+          "server",
+          "server_port",
+          "tls.certificate"
+        ],
+        "missing": [
+          "server",
+          "server_port",
+          "tls.certificate"
+        ],
+        "choices": {},
+        "out_of_range": []
+      }
+    }
+  ]
+}

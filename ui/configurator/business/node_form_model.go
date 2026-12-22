@@ -24,6 +24,7 @@ package business
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -51,6 +52,12 @@ const (
 	NodeFormKindList NodeFormFieldKind = "list"
 	// NodeFormKindRange — awg_range: число либо строка «min-max».
 	NodeFormKindRange NodeFormFieldKind = "range"
+	// NodeFormKindLines — список строк многострочным полем (PEM): строка
+	// поля — элемент списка (`form.multiline` реестра).
+	NodeFormKindLines NodeFormFieldKind = "lines"
+	// NodeFormKindRows — массив объектов многострочным полем: строка —
+	// элемент (`form.rows` реестра).
+	NodeFormKindRows NodeFormFieldKind = "rows"
 )
 
 // NodeFormField — поле формы: путь тела и всё, что нужно для строки.
@@ -313,6 +320,9 @@ func newNodeFormField(ff registry.FormField, side nodeFormSide) *NodeFormField {
 				hasEmpty = true
 				continue
 			}
+			if len(side.only) > 0 && !containsText(side.only, s) {
+				continue // значение законно, но форма его не предлагает
+			}
 			f.Values = append(f.Values, s)
 		}
 		required := rf.Form != nil && rf.Form.Required
@@ -326,7 +336,7 @@ func newNodeFormField(ff registry.FormField, side nodeFormSide) *NodeFormField {
 	}
 	if side.placeholder != "" {
 		f.Placeholder = side.placeholder
-	} else if f.Kind != NodeFormKindBool && f.Kind != NodeFormKindEnum {
+	} else if f.Kind != NodeFormKindBool && f.Kind != NodeFormKindEnum && f.Kind != NodeFormKindRows {
 		// Подсказка — значение, которое ядро или реестр возьмут без ключа:
 		// default_when без условия (allowed_ips), иначе default.
 		v := rf.Default
@@ -407,6 +417,12 @@ func (f *NodeFormField) ValueLabel(v string) string {
 }
 
 func nodeFormKindOf(f *registry.Field) NodeFormFieldKind {
+	if f.Form != nil && f.Form.Rows != nil {
+		return NodeFormKindRows
+	}
+	if f.Form != nil && f.Form.Multiline {
+		return NodeFormKindLines
+	}
 	switch f.Type {
 	case "enum":
 		return NodeFormKindEnum
@@ -514,6 +530,25 @@ func (f *NodeFormField) parse(text string) (interface{}, bool, error) {
 			return n, true, nil
 		}
 		return trimmed, true, nil
+	case NodeFormKindRows:
+		rows, err := registry.ParseFormRows(f.reg, text)
+		if err != nil {
+			line := 0
+			var re *registry.FormRowError
+			if errors.As(err, &re) {
+				line = re.Line
+			}
+			return nil, false, fmt.Errorf("%s", locale.Tf("%s: line %d is not readable", locale.T(f.Label), line))
+		}
+		return rows, len(rows) > 0, nil
+	case NodeFormKindLines:
+		var lines []interface{}
+		for _, l := range strings.Split(text, "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				lines = append(lines, l)
+			}
+		}
+		return lines, len(lines) > 0, nil
 	case NodeFormKindList:
 		parts := strings.Split(text, ",")
 		out := make([]interface{}, 0, len(parts))
@@ -554,6 +589,7 @@ func (m *NodeFormModel) activeVariant(body map[string]interface{}, variantOf str
 // FormFromBody — значения полей формы из тела узла.
 func (m *NodeFormModel) FormFromBody(body map[string]interface{}) NodeFormValues {
 	v := NodeFormValues{Fields: map[string]string{}, Choices: map[string]string{}}
+	body = m.reg.LiftFormRows(m.Scheme, body)
 	for _, f := range m.Fields {
 		if f.Variant != "" && m.activeVariant(body, f.VariantOf) != f.Variant {
 			continue
@@ -562,12 +598,33 @@ func (m *NodeFormModel) FormFromBody(body map[string]interface{}) NodeFormValues
 		if !ok {
 			continue
 		}
-		v.Fields[f.Key] = formTextOf(raw)
+		switch f.Kind {
+		case NodeFormKindRows:
+			v.Fields[f.Key] = registry.FormRowsText(f.reg, raw)
+		case NodeFormKindLines:
+			v.Fields[f.Key] = formLinesOf(raw)
+		default:
+			v.Fields[f.Key] = formTextOf(raw)
+		}
 	}
 	for _, c := range m.form.Choices {
 		v.Choices[c.ID] = registry.ActiveFormOption(c, body)
 	}
 	return v
+}
+
+// formLinesOf — список строк для многострочного поля; одиночная строка (ядро
+// принимает и её) — как есть.
+func formLinesOf(raw interface{}) string {
+	list, ok := raw.([]interface{})
+	if !ok {
+		return formTextOf(raw)
+	}
+	lines := make([]string, 0, len(list))
+	for _, it := range list {
+		lines = append(lines, fmt.Sprint(it))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func formTextOf(raw interface{}) string {
@@ -606,6 +663,7 @@ func formTextOf(raw interface{}) string {
 // Значения `body.form.fixed` пишутся всегда. Прочие ключи base копируются
 // как есть.
 func (m *NodeFormModel) BodyFromForm(base map[string]interface{}, values NodeFormValues) (map[string]interface{}, error) {
+	base = m.reg.LiftFormRows(m.Scheme, base)
 	out := deepCopyMap(base)
 	if out == nil {
 		out = map[string]interface{}{}
@@ -707,7 +765,7 @@ func (m *NodeFormModel) BodyFromForm(base map[string]interface{}, values NodeFor
 			}
 		}
 	}
-	return out, firstErr
+	return m.reg.LowerFormRows(m.Scheme, out), firstErr
 }
 
 // restoreFormPath возвращает в out значение пути из base (нет в base —
@@ -865,6 +923,7 @@ func sameListLen(a, b interface{}) bool {
 // DefaultTag — тег нового узла, когда Name пуст: хост сервера (без схемы,
 // порта и пути), иначе имя схемы.
 func (m *NodeFormModel) DefaultTag(body map[string]interface{}) string {
+	body = m.reg.LiftFormRows(m.Scheme, body)
 	for _, f := range m.Fields {
 		if !f.host {
 			continue

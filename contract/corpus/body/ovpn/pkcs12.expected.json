@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "ovpn_pkcs12_unsupported",
+      "index": 0,
+      "reason": "invalid openvpn-client profile: linkmap: узел отброшен селектором: ovpn_pkcs12_unsupported (value=\"true\")",
+      "ref": "client\ndev tun\nremote vpn.example.com 1194 udp\nremote-cert-tls server\npkcs12 client.p12"
+    }
+  ],
+  "meta": {
+    "body_kind": "ovpn"
+  },
+  "nodes": [],
+  "v": 1
+}

@@ -60,6 +60,7 @@ type (
 const (
 	OriginKindURI     = corestate.OriginKindURI
 	OriginKindWGIni   = corestate.OriginKindWGIni
+	OriginKindOvpn    = corestate.OriginKindOvpn
 	OriginKindSingbox = corestate.OriginKindSingbox
 	OriginKindXray    = corestate.OriginKindXray
 

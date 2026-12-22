@@ -1,0 +1,19 @@
+# Логин в отдельном файле — то же, что его отсутствие.
+client
+dev tun
+remote vpn.example.com 1194 udp
+remote-cert-tls server
+auth-user-pass pass.txt
+<ca>
+-----BEGIN CERTIFICATE-----
+MIIBgjCCASegAwIBAgIUVilyRQXK7h8GBFBDvzHjbLwXXLEwCgYIKoZIzj0EAwIw
+FTETMBEGA1UEAwwKRXhhbXBsZSBDQTAgFw0yNjEyMjIwODQ2MjJaGA8yMTI2MTEy
+ODA4NDYyMlowFTETMBEGA1UEAwwKRXhhbXBsZSBDQTBZMBMGByqGSM49AgEGCCqG
+SM49AwEHA0IABD9fiJxizlNVTM2VacvqyPjKK6vSSkKsJoUCUEX5xfcuQtlzyCBa
+PTcO+DKDH5Z2zh5y/64loXvRe+fLO00Pa3CjUzBRMB0GA1UdDgQWBBRBmk2NBHmO
+m14moLQpk4FbSxtQPTAfBgNVHSMEGDAWgBRBmk2NBHmOm14moLQpk4FbSxtQPTAP
+BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQCNDkDHoL6xslDffncT
+Z/gjsQ8EX1YLeAzVKms+YeJ5CwIhAN8qlsxfFdSx4Wbp36kUJobYDzDsmLbJWtJc
+nzrx/v93
+-----END CERTIFICATE-----
+</ca>

@@ -30,6 +30,9 @@ type nodeFormSide struct {
 	// classicNote — под полем строка о том, что второй фактор недоступен в
 	// классическом режиме ядра.
 	classicNote bool
+	// only — какие из значений enum форма предлагает (пусто — все). Прочие
+	// законны: пришедшее из JSON список покажет, но выбирать их незачем.
+	only []string
 }
 
 // nodeFormPathSide — переопределение поля схемы.
@@ -303,6 +306,116 @@ var nodeFormSchemeSides = map[string]nodeFormSchemeSide{
 			hint:  "Only for old gateways (TLS 1.0)", // l10n-key
 		}},
 	}},
+	// OpenVPN: порядок строк — как в профиле .ovpn (SPEC 222 §2.2).
+	"openvpn-client": {ordered: true, fields: []nodeFormPathSide{
+		{path: "server", side: nodeFormSide{
+			label:       "Server",          // l10n-key
+			placeholder: "vpn.example.com", // l10n-exempt: value sample
+			host:        true,
+		}},
+		{path: "server_port", side: nodeFormSide{
+			label:       "Port", // l10n-key
+			placeholder: "1194", // l10n-exempt: value sample
+		}},
+		{path: "network", side: nodeFormSide{
+			label: "Protocol", // l10n-key
+			values: map[string]string{
+				"udp":  "UDP",        // l10n-exempt: protocol name
+				"udp4": "UDP (IPv4)", // l10n-exempt: protocol name
+				"udp6": "UDP (IPv6)", // l10n-exempt: protocol name
+				"tcp":  "TCP",        // l10n-exempt: protocol name
+				"tcp4": "TCP (IPv4)", // l10n-exempt: protocol name
+				"tcp6": "TCP (IPv6)", // l10n-exempt: protocol name
+			},
+		}},
+		{path: "username", side: nodeFormSide{
+			label: "Username",                                               // l10n-key
+			hint:  "Leave empty if the server signs in by certificate only", // l10n-key
+		}},
+		{path: "password", side: nodeFormSide{
+			label: "Password", // l10n-key
+		}},
+		{path: "tls.certificate", side: nodeFormSide{
+			label:       "CA certificate",              // l10n-key
+			placeholder: "-----BEGIN CERTIFICATE-----", // l10n-exempt: value sample
+		}},
+		{path: "tls.client_certificate", side: nodeFormSide{
+			label:       "Client certificate",                                                    // l10n-key
+			hint:        "Leave both empty if the server signs in by username and password only", // l10n-key
+			placeholder: "-----BEGIN CERTIFICATE-----",                                           // l10n-exempt: value sample
+		}},
+		{path: "tls.client_key", side: nodeFormSide{
+			label:       "Client private key",          // l10n-key
+			placeholder: "-----BEGIN PRIVATE KEY-----", // l10n-exempt: value sample
+		}},
+		{path: "tls.control_wrap.type", side: nodeFormSide{
+			label:      "Protection", // l10n-key
+			emptyLabel: "None",       // l10n-key
+			values: map[string]string{
+				"tls_auth":     "tls-auth",     // l10n-exempt: OpenVPN option
+				"tls_crypt":    "tls-crypt",    // l10n-exempt: OpenVPN option
+				"tls_crypt_v2": "tls-crypt-v2", // l10n-exempt: OpenVPN option
+			},
+		}},
+		{path: "tls.control_wrap.key", side: nodeFormSide{
+			label:       "Key",                                   // l10n-key
+			placeholder: "-----BEGIN OpenVPN Static key V1-----", // l10n-exempt: value sample
+		}},
+		{path: "tls.control_wrap.direction", side: nodeFormSide{
+			label:      "Key direction", // l10n-key
+			emptyLabel: "Not set",       // l10n-key
+			values: map[string]string{
+				"client": "1 (client)", // l10n-exempt: OpenVPN value
+				"server": "0 (server)", // l10n-exempt: OpenVPN value
+			},
+		}},
+		{path: "data_ciphers", side: nodeFormSide{
+			label:       "Data ciphers",                                                         // l10n-key
+			hint:        "Comma-separated, in order of preference. Empty = the core's own list", // l10n-key
+			placeholder: "AES-256-GCM, CHACHA20-POLY1305",                                       // l10n-exempt: value sample
+		}},
+		{path: "data_ciphers_fallback", side: nodeFormSide{
+			label:       "Fallback cipher",                                                    // l10n-key
+			hint:        "For old servers that do not negotiate the cipher (cipher in .ovpn)", // l10n-key
+			placeholder: "AES-256-CBC",                                                        // l10n-exempt: value sample
+		}},
+		{path: "auth", side: nodeFormSide{
+			label: "Packet authentication", // l10n-key
+		}},
+		{path: "servers", side: nodeFormSide{
+			label:       "Backup servers",                                                               // l10n-key
+			hint:        "Tried when the main one does not answer. One per line: address port protocol", // l10n-key
+			placeholder: "de2.example.com 1194 udp",                                                     // l10n-exempt: value sample
+		}},
+		{path: "tls.server_name", side: nodeFormSide{
+			label: "Server certificate name",                                                        // l10n-key
+			hint:  "Checked against the server certificate (verify-x509-name). Empty = not checked", // l10n-key
+		}},
+		{path: "compression", side: nodeFormSide{
+			label:      "Compression (compress)", // l10n-key
+			emptyLabel: "Off",                    // l10n-key
+			only:       []string{"stub", "stub-v2", "lz4", "lz4-v2", "lzo"},
+		}},
+		{path: "compression_lzo", side: nodeFormSide{
+			label:      "Compression (comp-lzo)",                                         // l10n-key
+			hint:       "Must match the server. Leave off unless the server requires it", // l10n-key
+			emptyLabel: "Off",                                                            // l10n-key
+			only:       []string{"no", "yes", "adaptive", "asym"},
+		}},
+		{path: "mtu", side: nodeFormSide{
+			label:       "MTU",                                                      // l10n-key
+			hint:        "Empty = from server; lower it if HTTPS stalls (576…1500)", // l10n-key
+			placeholder: "1500",                                                     // l10n-exempt: value sample
+		}},
+		{path: "mss_fix", side: nodeFormSide{
+			label: "MSS fix",                                                     // l10n-key
+			hint:  "Limits TCP packet size inside the tunnel. Empty = automatic", // l10n-key
+		}},
+		{path: "route_no_pull", side: nodeFormSide{
+			label: "Ignore routes from the server", // l10n-key
+			hint:  "route-nopull in .ovpn",         // l10n-key
+		}},
+	}},
 	// WireGuard: сервер и ключи — в том порядке, в каком их выдаёт панель.
 	"wireguard": {ordered: true, fields: []nodeFormPathSide{
 		{path: "peers.0.address", side: nodeFormSide{
@@ -340,6 +453,16 @@ var nodeFormBlockSides = map[string]nodeFormBlockSide{
 	},
 	"tls": {
 		title: "TLS", // l10n-key
+	},
+	"certificates": {
+		title: "Certificates and keys", // l10n-key
+	},
+	"control_channel": {
+		title: "Control channel protection", // l10n-key
+	},
+	"encryption": {
+		title:     "Encryption", // l10n-key
+		collapsed: true,
 	},
 	"transport": {
 		title: "Transport", // l10n-key
@@ -433,6 +556,8 @@ var NodeFormSchemes = []NodeFormScheme{
 		Label: "HTTP"}, // l10n-key
 	{Scheme: "openconnect",
 		Label: "OpenConnect (SSL VPN)"}, // l10n-key
+	{Scheme: "openvpn-client",
+		Label: "OpenVPN"}, // l10n-key
 }
 
 // NodeFormSchemeLabel — подпись схемы (ключ locale); пусто — схемы нет в

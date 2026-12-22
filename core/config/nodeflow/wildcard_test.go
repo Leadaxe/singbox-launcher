@@ -81,13 +81,14 @@ func TestWildcardNestedStrict(t *testing.T) {
 	}
 	b.Fields["tls"] = orig
 
-	// 3. Эквивалентность прежнего fields_unchecked: openvpn-client — order
-	// ["*"], тело как написано, ключи по алфавиту, снят только tag и type.
+	// 3. openvpn-client: описанные поля по order, незнакомый ключ — в слоте
+	// `*`, кодов нет, сняты только tag и type (контракт 1.1.251).
 	ovpn := map[string]interface{}{
 		"type":     "openvpn-client",
 		"tag":      "ovpn",
 		"username": "user",
 		"password": "pass",
+		"tls":      map[string]interface{}{"certificate_path": "/ca.crt"},
 		"servers":  []interface{}{map[string]interface{}{"server": "vpn.example.com", "server_port": float64(1194)}},
 		"x_future": "<keep&>",
 	}
@@ -99,7 +100,7 @@ func TestWildcardNestedStrict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Emit: %v", err)
 	}
-	want = `{"password":"pass","servers":[{"server":"vpn.example.com","server_port":1194}],"username":"user","x_future":"<keep&>"}`
+	want = `{"servers":[{"server":"vpn.example.com","server_port":1194}],"username":"user","password":"pass","tls":{"certificate_path":"/ca.crt"},"x_future":"<keep&>"}`
 	if string(body) != want {
 		t.Fatalf("openvpn-client тело изменено:\n got %s\nwant %s", body, want)
 	}

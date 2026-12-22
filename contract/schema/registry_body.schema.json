@@ -59,6 +59,17 @@
         },
         "min": { "type": "number", "description": "Нижняя граница формы. Пустое поле — «ключ не пишется», граница его не касается." },
         "max": { "type": "number", "description": "Верхняя граница формы." },
+        "multiline": { "type": "boolean", "description": "Контракт 1.1.251, у списка строк: поле многострочное, строка поля — элемент списка (PEM). Пустые строки не пишутся." },
+        "rows": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["head", "sep"],
+          "description": "Контракт 1.1.251, у поля `array` с `items: object`, вместо правки элемента [0]: поле многострочное, строка — элемент, слова через `sep` — его поля в порядке `items.order`, хвост строки можно опустить. Первый элемент массива форма показывает и правит полями корня `head`. Запись: строк нет — пишутся поля корня, массив снимается; строки есть — массив из полей корня и строк, поля корня снимаются. Умолчание корня (network) при подъёме получают строки, у которых своего значения нет.",
+          "properties": {
+            "head": { "type": "array", "items": { "type": "string" } },
+            "sep": { "type": "string" }
+          }
+        },
         "exclude_variants": {
           "type": "array",
           "items": { "type": "string" },
@@ -375,7 +386,7 @@
         "except_sources": {
           "type": "array",
           "description": "Входы из секции `sources` схемы, на которых значение сохраняется: там тело написано в собственной форме ядра.",
-          "items": { "enum": ["uri", "singbox", "xray", "wgconf", "amnezia"] },
+          "items": { "enum": ["uri", "singbox", "xray", "wgconf", "amnezia", "ovpn"] },
           "minItems": 1
         },
         "note_code": {

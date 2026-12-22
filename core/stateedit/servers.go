@@ -397,6 +397,16 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 		return out, skipped, nil
 	}
 
+	// Профиль OpenVPN: ввод целиком — один узел (контракт 1.1.251).
+	if subscription.IsProfileText(input) {
+		mat, tag, _, merr := config.MaterializeProfileNode(input)
+		if merr != nil {
+			return out, append(skipped, SkippedInput{Reason: subscription.RejectText(merr, "en")}), nil
+		}
+		add(0, nameOr(tag), mat)
+		return out, skipped, nil
+	}
+
 	lines := strings.Split(strings.ReplaceAll(input, "\r\n", "\n"), "\n")
 	// Блоки `.conf` режет ExtractWGConfBlocks; номер строки начала блока
 	// находится тем же признаком (строка `[Interface]`), блоки идут подряд до
