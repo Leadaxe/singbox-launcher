@@ -620,7 +620,7 @@ func collectAllStageRuleSetTags(dataDir paths.DataDir, target, machineID string,
 //
 //	"\t// <human-readable label>\n\t{...JSON...},"
 //
-// (см. core/config/outbound_generator.go::GenerateNodeJSON). Нужно отрезать:
+// (см. core/config/node_emit.go::GenerateNodeJSON). Нужно отрезать:
 //  1. ведущий `\t` отступ;
 //  2. line-comment `// label\n` (его не парсит strict JSON);
 //  3. хвостовую `,` (разделитель в массиве outbounds в config.json).
