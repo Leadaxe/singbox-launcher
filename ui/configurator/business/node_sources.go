@@ -13,20 +13,11 @@
 // подписки и папки, реально представленные в текущем списке, и клик по чипу
 // обязан оставить узлы именно этой подписки.
 //
-// Тег-политику индекс не повторяет — зовёт `state.NodeLinkFinalTag`, ту же,
-// что зовут предупреждения. Четвёртой копии правил тегов не заводится.
-//
-// # Чего индекс НЕ делает
-//
-// Узлы, чей финальный тег политика раскрыть не может (переменные `{$num}`),
-// в индекс не попадают: раскрывает их только сборка. Фильтр по источнику
-// такие узлы НЕ отсекает — они проходят любой выбор чипов (Lookup отдаёт
-// ok=false: «источник неизвестен», а не «чужой источник»).
-// Соврать про принадлежность хуже, чем промолчать: узел с неизвестным
-// происхождением, спрятанный выбором «Proton», выглядел бы пропавшим.
-//
-// Глобальной уникализации (суффикс при столкновении тегов) индекс тоже не
-// повторяет — как и предупреждения, отдаёт тег первому владельцу.
+// Теги индекс не считает сам: их раздаёт core.TaggedNodes — той же раздачей
+// имён, что у сборки, с номерами «#2» и `{$num}` в префиксе. Узел, которого там
+// нет, фильтр по источнику НЕ отсекает (Lookup отдаёт ok=false: «источник
+// неизвестен», а не «чужой источник»): узел с неизвестным происхождением,
+// спрятанный выбором «Proton», выглядел бы пропавшим.
 //
 // Кэш — по (путь, mtime, размер) state.json: пересборка меняет файл, и индекс
 // перечитывается сам, как у LoadConfigNodes и LoadNodeWarnings.
@@ -40,6 +31,7 @@ import (
 	"strings"
 	"sync"
 
+	"singbox-launcher/core"
 	"singbox-launcher/core/state"
 )
 
@@ -137,40 +129,21 @@ func buildNodeSourceIndex(path string) *NodeSourceIndex {
 		return &NodeSourceIndex{}
 	}
 	idx := &NodeSourceIndex{byTag: make(map[string]NodeSource, 16)}
-	for i := range s.Sources {
-		src := &s.Sources[i]
-		entry := NodeSource{
-			ID:   sourceIndexID(src),
-			Name: sourceDisplayName(src),
-			// Вид берётся у самого источника, а не выводится из len(Nodes):
-			// пустая подписка (ещё не обновлялась) — всё равно контейнер.
-			Container: src.Kind == state.SourceKindSubscription ||
-				src.Kind == state.SourceKindFolder,
-		}
-		if entry.ID == "" || entry.Name == "" {
-			continue
-		}
-		// Узловой источник (server/chain/auto): состава нет, узел и есть
-		// источник, а тег-политика к самому себе не применяется.
-		if len(src.Nodes) == 0 {
-			idx.put(strings.TrimSpace(src.NodeTagOrLabel()), entry)
-			continue
-		}
-		for j := range src.Nodes {
-			n := &src.Nodes[j]
-			final, ok := state.NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(n))
-			if n.Kind == state.SourceKindChain {
-				// Тег цепочки тег-политику не проходит: в конфиге она зовётся
-				// своим тегом (core/config/canonical_emit.go, проход 2).
-				final = strings.TrimSpace(n.Tag)
-				ok = final != ""
+	entries := map[*state.Source]NodeSource{}
+	for _, t := range core.TaggedNodes(s) {
+		src := t.Source
+		entry, seen := entries[src]
+		if !seen {
+			entry = NodeSource{
+				ID:   sourceIndexID(src),
+				Name: sourceDisplayName(src),
+				Container: src.Kind == state.SourceKindSubscription ||
+					src.Kind == state.SourceKindFolder,
 			}
-			if !ok {
-				// Политика с переменными ({$num}): финальный тег раскрывает
-				// только сборка. Молчим — см. шапку файла.
-				continue
-			}
-			idx.put(final, entry)
+			entries[src] = entry
+		}
+		if entry.ID != "" && entry.Name != "" {
+			idx.byTag[t.Tag] = entry
 		}
 	}
 	return idx
@@ -208,20 +181,4 @@ func sourceDisplayName(src *state.Source) string {
 		}
 	}
 	return strings.TrimSpace(src.NodeTagOrLabel())
-}
-
-// put — записать, не затирая первого владельца тега.
-//
-// Столкновение финальных тегов разрешает сборка суффиксом, и который из двух
-// узлов стал в конфиге этим тегом, здесь не известно. Первый по порядку
-// состояния — то же правило, по которому эмиссия раздаёт слоты, и то же, по
-// которому раздаёт их индекс предупреждений.
-func (idx *NodeSourceIndex) put(tag string, src NodeSource) {
-	if tag == "" {
-		return
-	}
-	if _, dup := idx.byTag[tag]; dup {
-		return
-	}
-	idx.byTag[tag] = src
 }

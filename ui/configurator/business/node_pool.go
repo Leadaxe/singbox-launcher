@@ -26,8 +26,7 @@ import (
 // считать по нему можно в любой горутине.
 type NodePoolInput struct {
 	generation int
-	pc         *config.ParserConfig
-	systemTags []string
+	model      *wizardmodels.WizardModel // снимок
 }
 
 // SnapshotNodePool снимает вход сборки пула. Только UI-поток.
@@ -35,16 +34,7 @@ func SnapshotNodePool(model *wizardmodels.WizardModel) (*NodePoolInput, error) {
 	if model == nil {
 		return nil, fmt.Errorf("wizard model is nil")
 	}
-	// SPEC 117: одноразовая проекция canonical → сборочная форма, по снимку
-	// модели: резолв позиций цепочек её правит.
-	pc := model.Snapshot().AsParserConfig()
-	// SPEC 186: состав пула (цепочки) — по той же машине-цели, что у сборки.
-	pc.BuildTarget = BuildTargetOf(model)
-	return &NodePoolInput{
-		generation: model.NodePoolGeneration,
-		pc:         pc,
-		systemTags: systemOutboundTags(model),
-	}, nil
+	return &NodePoolInput{generation: model.NodePoolGeneration, model: model.Snapshot()}, nil
 }
 
 // NodePoolBuild — собранный, но ещё не записанный в модель пул.
@@ -94,13 +84,14 @@ func (in *NodePoolInput) Build() *NodePoolBuild {
 	defer timing.EndWithDefer()
 
 	built := &NodePoolBuild{generation: in.generation}
-	pc := in.pc
+	pc := namingParserConfig(in.model)
+	systemTags := templateSystemTags(in.model)
 	totalSources := len(pc.ParserConfig.Proxies)
 	if totalSources == 0 {
 		return built
 	}
 
-	nodesBySource, allNodes, errorCount := emitPoolNodes(pc, in.systemTags)
+	nodesBySource, allNodes, errorCount := emitPoolNodes(pc, systemTags)
 
 	debuglog.DebugLog("wizardNodePool: collected %d nodes from %d sources (empty: %d)", len(allNodes), totalSources, errorCount)
 
@@ -111,7 +102,7 @@ func (in *NodePoolInput) Build() *NodePoolBuild {
 	// Позиции цепочек резолвятся тем же единым резолвом NodeLink, что и на
 	// сборке: без него хоп на узел папки не превратился бы в финальный тег.
 	directions := nodePoolDirectionTags(pc)
-	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, nodePoolRootTargets(directions, in.systemTags))
+	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, nodePoolRootTargets(directions, systemTags))
 	config.ResolveCanonicalChainHops(pc, linkTargets)
 	chainPool, broken, _ := config.ResolveChainSources(
 		pc, allNodes, nodesBySource, directions)
@@ -127,6 +118,18 @@ func (in *NodePoolInput) Build() *NodePoolBuild {
 	return built
 }
 
+// namingParserConfig — вход раздачи имён: тот же, что у генератора. Записи
+// Направлений слиты с шаблоном и пресетами: автовыбор шаблонного Направления в
+// самой записи не лежит, а имя его двойника свёртку вытесняет. Модель, которую
+// сборка не примет (generatorParserConfig вернул ошибку), — проекцией как есть.
+func namingParserConfig(model *wizardmodels.WizardModel) *config.ParserConfig {
+	pc, err := generatorParserConfig(model)
+	if err != nil {
+		return model.AsParserConfig()
+	}
+	return &pc
+}
+
 // emitPoolNodes — проход 1 пула: узлы источников с финальными тегами, той же
 // раздачей имён, что у сборки (config.EmitSources). Цепочек здесь ещё нет (их
 // собирает ResolveChainSources). Ключ карты — индекс источника. Мутирует pc.
@@ -135,7 +138,7 @@ func emitPoolNodes(pc *config.ParserConfig, systemTags []string) (map[int][]*con
 	allNodes := make([]*config.ParsedNode, 0)
 	errorCount := 0
 
-	config.EmitSources(pc, systemTags, func(i int, emitted *config.CanonicalEmitResult) bool {
+	config.EmitSources(pc, config.EmitSourcesOptions{SystemTags: systemTags}, func(i int, emitted *config.CanonicalEmitResult) bool {
 		for _, w := range emitted.Warnings {
 			debuglog.DebugLog("wizardNodePool: source %d: %s", i+1, w)
 		}
@@ -166,7 +169,7 @@ func SourceNodesAsBuilt(model *wizardmodels.WizardModel, at int) *config.Canonic
 	if ps := model.Sources[at].ToProxySourceV4(); ps.Disabled {
 		return config.EmitCanonicalSource(ps, at, map[string]int{})
 	}
-	config.EmitSources(model.AsParserConfig(), systemOutboundTags(model), func(i int, emitted *config.CanonicalEmitResult) bool {
+	config.EmitSources(namingParserConfig(model), config.EmitSourcesOptions{SystemTags: templateSystemTags(model)}, func(i int, emitted *config.CanonicalEmitResult) bool {
 		if i == at {
 			out = emitted
 		}
@@ -216,7 +219,7 @@ func InvalidateNodePool(model *wizardmodels.WizardModel) {
 	model.AvailableOutboundsMemoRev = 0
 	model.AvailableOutboundsMemoTags = nil
 	model.FinalTagHoldersMemoRev = 0
-	model.FinalTagHoldersMemoSystem = ""
+	model.FinalTagHoldersMemoPresets = ""
 	model.FinalTagHoldersMemo = nil
 	// Счётчики узлов выведены из пула и пережить его не могут: иначе список
 	// Sources показывал бы числа от прошлого состава.

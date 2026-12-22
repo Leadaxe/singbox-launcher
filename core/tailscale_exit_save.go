@@ -120,24 +120,10 @@ type ownTailscaleNode struct {
 // источника тоже входит (источник могли выключить после запуска ядра), если его
 // тег не достался другому.
 func ownTailscaleNodes(s *state.State) []ownTailscaleNode {
-	if s == nil {
-		return nil
-	}
 	var out []ownTailscaleNode
-	taken := map[string]bool{}
-	add := func(t config.FinalNodeTag) {
-		src, n := nodeAt(s, t)
-		if n != nil && src.Kind != state.SourceKindSubscription && isTailscaleServer(n) {
-			out = append(out, ownTailscaleNode{tag: t.Tag, node: n})
-		}
-	}
-	for _, t := range finalNodeTags(s, false) {
-		taken[t.Tag] = true
-		add(t)
-	}
-	for _, t := range finalNodeTags(s, true) {
-		if !s.Sources[t.Source].Enabled && !taken[t.Tag] {
-			add(t)
+	for _, t := range TaggedNodes(s) {
+		if t.Source.Kind != state.SourceKindSubscription && isTailscaleServer(t.Node) {
+			out = append(out, ownTailscaleNode{tag: t.Tag, node: t.Node})
 		}
 	}
 	return out

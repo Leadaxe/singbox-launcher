@@ -631,23 +631,6 @@ func GenerateOutboundsFromParserConfig(
 		declaredDirectionTags = directionDeclaredTags(parserConfig.ParserConfig.Outbounds)
 	}
 
-	// SPEC 104, проход 0 — раскрываем Направления: выключенные выпадают,
-	// у остальных разворачиваются парные auto-группы. Делается ДО
-	// подстановки переменных, чтобы `@urltest_*` в опциях двойника
-	// подставились штатно, без отдельной ветки для них.
-	//
-	// SPEC 118 W4, тот же проход 0 — разворачиваем свёртки папок (replace) в
-	// локальные группы, и их теги занимают имена раньше узлов. После
-	// Направлений и до подстановки переменных: у авто-группы замены те же
-	// `@urltest_*` в опциях.
-	replaceWarnings, _ := ClaimRootNames(parserConfig, directions.TwinOptions, directions.SystemTags, tagCounts)
-
-	// Hotfix v0.8.8.1 — substitute `@varname` placeholders in
-	// parser_config.outbounds[].options before generating selector JSONs. See
-	// varsubst.go for the rationale; nil substituter falls back to v0.8.6
-	// hard-coded defaults for the three known URLTest placeholders.
-	SubstituteParserConfigPlaceholders(parserConfig, nil)
-
 	// Step 1: Process all proxy sources and collect nodes
 	allNodes := make([]*ParsedNode, 0)
 	nodesBySource := make(map[int][]*ParsedNode) // Map source index to its nodes
@@ -686,29 +669,22 @@ func GenerateOutboundsFromParserConfig(
 	// собираются на проходе 2): пустыми они считаются, только если ни одна
 	// цепочка не собралась.
 	var chainOnlySources []int
-	for i, proxySource := range parserConfig.ParserConfig.Proxies {
-		if proxySource.Disabled {
-			debuglog.DebugLog("GenerateOutboundsFromParserConfig: skipping source %d (disabled)", i+1)
-			continue
-		}
+	before := func(int) {
 		if progressCallback != nil && totalSources > 0 {
 			progressCallback(10+float64(processedIdx)*30.0/float64(totalSources),
 				locale.Tf("Processing source %d/%d...", processedIdx+1, totalSources))
 		}
 		processedIdx++
-
-		// SPEC 118 Т5: источник эмитится из МАТЕРИАЛИЗОВАННОГО канона —
-		// конвейер сборки тело подписки не читает и парсеры по подпискам не
-		// зовёт. Канона нет = собирать не из чего (узел без тела, подписку
-		// ещё ни разу не обновляли): это состояние источника, а не вторая
-		// ветка конвейера.
-		var nodesFromSource []*ParsedNode
-		if proxySource.Canonical != nil {
-			emitted := EmitCanonicalSource(proxySource, i, tagCounts)
-			nodesFromSource = emitted.Nodes
-			if len(emitted.Warnings) > 0 {
-				emissionWarningsBySource[i] = emitted.Warnings
-			}
+	}
+	// SPEC 118 Т5: источник эмитится из МАТЕРИАЛИЗОВАННОГО канона — конвейер
+	// сборки тело подписки не читает и парсеры по подпискам не зовёт. Канона
+	// нет = собирать не из чего (узел без тела, подписку ещё ни разу не
+	// обновляли): это состояние источника, а не вторая ветка конвейера.
+	collect := func(i int, emitted *CanonicalEmitResult) bool {
+		proxySource := parserConfig.ParserConfig.Proxies[i]
+		nodesFromSource := emitted.Nodes
+		if len(emitted.Warnings) > 0 {
+			emissionWarningsBySource[i] = emitted.Warnings
 		}
 
 		skippedCoreHere := 0
@@ -734,7 +710,7 @@ func GenerateOutboundsFromParserConfig(
 		// fetched and parsed fine — count it as succeeded, not silent-empty.
 		if len(nodesFromSource) == 0 && skippedCoreHere > 0 {
 			succeededSources++
-			continue
+			return true
 		}
 
 		if len(nodesFromSource) > 0 {
@@ -769,7 +745,24 @@ func GenerateOutboundsFromParserConfig(
 			failedSources++
 			parseFailedSources = append(parseFailedSources, failure)
 		}
+		return true
 	}
+
+	replaceWarnings, _ := EmitSources(parserConfig, EmitSourcesOptions{
+		TwinOptions: directions.TwinOptions,
+		SystemTags:  directions.SystemTags,
+		TagCounts:   tagCounts,
+		Log:         true,
+		// Направления и свёртки разворачиваются ДО подстановки переменных,
+		// чтобы `@urltest_*` в опциях двойников и авто-групп замены
+		// подставились штатно; узлы-группы копируют свои опции при эмиссии,
+		// поэтому подстановка — до неё.
+		//
+		// Hotfix v0.8.8.1: nil substituter falls back to v0.8.6 hard-coded
+		// defaults for the three known URLTest placeholders (varsubst.go).
+		Prepared: func() { SubstituteParserConfigPlaceholders(parserConfig, nil) },
+		Before:   before,
+	}, collect)
 
 	if len(allNodes) == 0 {
 		// Узлов не набралось ни одного — конфига не будет. Но причины УЖЕ

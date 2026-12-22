@@ -198,8 +198,9 @@ func ShowRulesLibraryDialog(p *wizardpresentation.WizardPresenter, showAddRuleDi
 		p.MarkAsChanged()
 		fynetooltip.DestroyPopUpToolTipLayer(popup)
 		popup.Hide()
+		// Пресет добавлен включённым: его группы, DNS и имена узлов — как у галки.
+		p.RefreshAfterPresetToggle()
 		refreshRulesTabFromPresenter(p, showAddRuleDialog)
-		p.RefreshOutboundOptions()
 	}
 
 	// ESC закрывает popup. Сохраняем предыдущий обработчик canvas для restore.

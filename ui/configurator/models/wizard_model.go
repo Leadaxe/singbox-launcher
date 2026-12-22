@@ -242,10 +242,10 @@ type WizardModel struct {
 	AvailableOutboundsMemoTags []string `json:"-"`
 
 	// Мемо business.finalTagHolders, пока пул узлов не построен; ключ —
-	// ревизия и системные теги, сброс тот же.
-	FinalTagHoldersMemoRev    uint64                         `json:"-"`
-	FinalTagHoldersMemoSystem string                         `json:"-"`
-	FinalTagHoldersMemo       map[string]config.FinalNodeTag `json:"-"`
+	// ревизия и теги групп пресетов, сброс тот же.
+	FinalTagHoldersMemoRev     uint64                         `json:"-"`
+	FinalTagHoldersMemoPresets string                         `json:"-"`
+	FinalTagHoldersMemo        map[string]config.FinalNodeTag `json:"-"`
 
 	// DataDir — корень данных лаунчера (SPEC 135): пути к SRS, settings.json и т.д.
 	DataDir paths.DataDir

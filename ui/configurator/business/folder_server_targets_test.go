@@ -2,12 +2,16 @@ package business
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/muhammadmuzzammil1998/jsonc"
 
+	corepkg "singbox-launcher/core"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -255,40 +259,104 @@ func TestFinalTagHoldersMemoFollowsPresets(t *testing.T) {
 	}
 }
 
-// Имя «X» у свёртки, у узла подписки, у сервера папки и у корневого сервера:
-// списки окна, цели правил и собранный конфиг зовут каждый узел одинаково, с
-// построенным пулом узлов и без него. Спор свёртки с системным тегом — тоже.
+// Одно имя у свёртки, узла подписки, серверов папки и корня: списки окна, цели
+// правил, пометка «missing», чип источника и предупреждения вкладки Servers и
+// собранный конфиг говорят об узле одно и то же — с построенным пулом узлов и
+// без него. Конфиг собирается боевым путём (generatorParserConfig, боевой шаблон).
 func TestWindowTagsMatchBuiltConfig(t *testing.T) {
+	raw, err := os.ReadFile("../../../bin/wizard_template.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	td, err := wizardtemplate.ParseTemplateData(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	node := func(tag, server string) corestate.Node {
 		return corestate.Node{Kind: corestate.SourceKindServer, Tag: tag, Enabled: true,
-			Body: json.RawMessage(`{"type":"socks","server":"` + server + `","server_port":1080}`)}
+			Warnings: []corestate.NodeWarning{{Code: server}},
+			Body:     json.RawMessage(`{"type":"socks","server":"` + server + `","server_port":1080}`)}
+	}
+	source := func(kind corestate.SourceKind, id string, nodes ...corestate.Node) wizardmodels.Source {
+		return wizardmodels.Source{ID: id, Name: id, Node: corestate.Node{Kind: kind, Enabled: true}, Nodes: nodes}
+	}
+	const sub, folder = corestate.SourceKindSubscription, corestate.SourceKindFolder
+	type model = wizardmodels.WizardModel
+	fold := func(m *model, tag, mode string) {
+		m.Sources[2].Replace = &corestate.FolderReplace{Mode: mode, Tag: tag}
 	}
 	for _, c := range []struct {
-		name, system string
-		want         []string // теги узлов в порядке источников
+		name, tag string
+		setup     func(m *model)
+		want      string // теги узлов конфига в порядке источников
+		// template — имя занимает шаблон: вкладка Servers его не читает (SPEC 221, «Отложено»).
+		template bool
 	}{
-		{"fold holds the name", "", []string{"X #2", "Y", "X #3", "Z", "X #4"}},
-		{"fold loses to a system tag", "X", []string{"X", "Y", "X #2", "Z", "X #3"}},
+		{"no fold", "X", func(*model) {}, "X|Y|X #2|Z|X #3", false},
+		{"fold holds the name", "X", func(m *model) { fold(m, "X", corestate.FolderReplaceManual) }, "X #2|Y|X #3|Z|X #4", false},
+		{"fold against a system tag", "block-out", func(m *model) { fold(m, "block-out", corestate.FolderReplaceManual) },
+			"block-out|Y|block-out #2|Z|block-out #3", true},
+		{"fold against a Direction", "mine", func(m *model) {
+			m.GlobalOutbounds = append(m.GlobalOutbounds, config.Direction{Tag: "mine", Type: "selector"})
+			fold(m, "mine", corestate.FolderReplaceManual)
+		}, "mine|Y|mine #2|Z|mine #3", false},
+		{"fold against a switched-off Direction", "mine", func(m *model) {
+			m.GlobalOutbounds = append(m.GlobalOutbounds, config.Direction{Tag: "mine", Type: "selector", Disabled: true})
+			fold(m, "mine", corestate.FolderReplaceManual)
+		}, "mine #2|Y|mine #3|Z|mine #4", false},
+		{"fold against the auto twin", "mine-auto", func(m *model) {
+			m.GlobalOutbounds = append(m.GlobalOutbounds, config.Direction{Tag: "mine", Type: "selector", Auto: &configtypes.DirectionAuto{}})
+			fold(m, "mine-auto", corestate.FolderReplaceManual)
+		}, "mine-auto|Y|mine-auto #2|Z|mine-auto #3", false},
+		{"fold against the auto twin known only from the template", "proxy-out-auto", func(m *model) {
+			fold(m, "proxy-out-auto", corestate.FolderReplaceManual)
+		}, "proxy-out-auto|Y|proxy-out-auto #2|Z|proxy-out-auto #3", true},
+		{"fold against a preset group", "ru VPN 🇷🇺", func(m *model) {
+			m.PresetRefs = []*wizardmodels.PresetRefState{{Ref: "ru-inside", Enabled: true}}
+			fold(m, "ru VPN 🇷🇺", corestate.FolderReplaceManual)
+		}, "ru VPN 🇷🇺|Y|ru VPN 🇷🇺 #2|Z|ru VPN 🇷🇺 #3", true},
+		{"source switched off", "X", func(m *model) { m.Sources[0].Enabled = false }, "X|Z|X #2", false},
+		{"folded source switched off", "X", func(m *model) {
+			fold(m, "X", corestate.FolderReplaceManual)
+			m.Sources[2].Enabled = false
+		}, "X|Y|X #2|X #3", false},
+		{"node switched off", "X", func(m *model) { m.Sources[0].Nodes[0].Enabled = false }, "Y|X #2|Z|X #3", false},
+		{"root above", "X", func(m *model) {
+			m.Sources = append([]wizardmodels.Source{m.Sources[3]}, m.Sources[:3]...)
+		}, "X|X #2|Y|X #3|Z", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			folder := func(id string, nodes ...corestate.Node) wizardmodels.Source {
-				return wizardmodels.Source{ID: id, Name: id, Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true}, Nodes: nodes}
+			m := &model{Revision: 1, TemplateData: td, Target: wizardtemplate.LocalTarget(), PreviewNeedsParse: true,
+				SettingsVars: map[string]string{}, SelectedFinalOutbound: "proxy-out",
+				GlobalOutbounds: []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}},
+				Sources: []wizardmodels.Source{
+					source(sub, "01SUB", node(c.tag, "1.0.0.1"), node("Y", "1.0.0.2")),
+					source(folder, "01HOME", node(c.tag, "1.0.0.3")),
+					source(sub, "01FOLD", node("Z", "1.0.0.4")), // стоит ниже тёзки, а имя занимает раньше
+					{ID: "01ROOT", Node: node(c.tag, "1.0.0.5")},
+				}}
+			c.setup(m)
+			directions, _ := json.Marshal(m.GlobalOutbounds)
+
+			// Окно до разбора узлов.
+			var lists []*config.ParsedNode
+			for i := range m.Sources {
+				if m.Sources[i].Enabled {
+					lists = append(lists, SourceNodesAsBuilt(m, i).Nodes...)
+				}
 			}
-			sub := folder("01SUB", node("X", "1.0.0.1"), node("Y", "1.0.0.2"))
-			sub.Kind = corestate.SourceKindSubscription
-			// Свёртка стоит НИЖЕ узла-тёзки: имя она занимает всё равно раньше.
-			fold := folder("01FOLD", node("Z", "1.0.0.4"))
-			fold.Replace = &corestate.FolderReplace{Mode: corestate.FolderReplaceManual, Tag: "X"}
-			m := &wizardmodels.WizardModel{Revision: 1, TemplateData: &wizardtemplate.TemplateData{}, Sources: []wizardmodels.Source{
-				sub, folder("01HOME", node("X", "1.0.0.3")), fold, {ID: "01ROOT", Node: node("X", "1.0.0.5")},
-			}}
-			if c.system != "" {
-				m.TemplateData.Config = map[string]json.RawMessage{
-					"outbounds": json.RawMessage(`[{"type":"direct","tag":"` + c.system + `"}]`)}
+			options := GetRuleTargetOptions(m)
+			folders, roots := FolderRuleTargets(m), RuleTargetServers(m)
+			if now, _ := json.Marshal(m.GlobalOutbounds); string(now) != string(directions) {
+				t.Errorf("показ изменил Направления модели: %s → %s", directions, now)
 			}
 
-			res, err := config.GenerateOutboundsFromParserConfig(m.AsParserConfig(), map[string]int{}, nil,
-				config.DirectionBuildOptions{SystemTags: m.TemplateData.SystemOutboundTags(), DryRun: true})
+			pc, err := generatorParserConfig(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := config.GenerateOutboundsFromParserConfig(&pc, map[string]int{}, nil,
+				config.DirectionBuildOptions{TwinOptions: td.DirectionTwinOptions(), SystemTags: td.SystemOutboundTags(), DryRun: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -312,35 +380,64 @@ func TestWindowTagsMatchBuiltConfig(t *testing.T) {
 						t.Errorf("%s: %s is %q, the config says %q", where, n.Server, n.Tag, built[n.Server])
 					}
 				}
-				if got := strings.Join(tags, "|"); got != strings.Join(c.want, "|") {
-					t.Errorf("%s: %s, want %v", where, got, c.want)
+				if got := strings.Join(tags, "|"); got != c.want {
+					t.Errorf("%s: %s, want %s", where, got, c.want)
 				}
 			}
-			targets := func(where string) {
+			targets := func(where string, folders []FolderRuleTarget, roots []RuleTargetServer) {
 				t.Helper()
-				for _, r := range FolderRuleTargets(m) {
+				for _, r := range folders {
 					if built[bodyServer(t, r.Node.Body)] != r.Tag {
 						t.Errorf("%s: folder target %q is another node in the config", where, r.Tag)
 					}
 				}
-				for _, r := range RuleTargetServers(m) {
+				for _, r := range roots {
 					if built[bodyServer(t, r.Source.Body)] != r.Tag {
 						t.Errorf("%s: root target %q is another node in the config", where, r.Tag)
 					}
 				}
 			}
-
-			targets("no pool")
-			var lists []*config.ParsedNode
-			for i := range m.Sources {
-				lists = append(lists, SourceNodesAsBuilt(m, i).Nodes...)
+			drops := ruleTargetsOfParse(m.Snapshot(), res, corepkg.NodeOriginsForBuild(res, m.Sources))
+			marks := func(where string, options []string) {
+				t.Helper()
+				for _, tag := range []string{c.tag, c.tag + " #2", "Y"} {
+					if got, want := lostRuleTarget(m, options, tag, false), drops.Drops(tag, false); got != want {
+						t.Errorf("%s: a rule to %q is marked missing: %v, the build drops it: %v", where, tag, got, want)
+					}
+					if got, want := lostFinalTarget(m, options, tag), drops.FinalLost(tag); got != want {
+						t.Errorf("%s: route.final %q is marked not used: %v, the build refuses it: %v", where, tag, got, want)
+					}
+				}
 			}
+
 			same("source lists", lists)
+			targets("no pool", folders, roots)
+			marks("no pool", options)
 			if _, err := RebuildNodePool(m); err != nil {
 				t.Fatal(err)
 			}
 			same("pool", m.NodePool)
-			targets("pool")
+			targets("pool", FolderRuleTargets(m), RuleTargetServers(m))
+			marks("pool", GetRuleTargetOptions(m))
+
+			if c.template {
+				return
+			}
+			s := corestate.New()
+			s.Sources, s.Directions = m.Sources, m.GlobalOutbounds
+			path := filepath.Join(t.TempDir(), "state.json")
+			if err := s.Save(path); err != nil {
+				t.Fatal(err)
+			}
+			for server, tag := range built {
+				src, _ := LoadNodeSources(path).Lookup(tag)
+				if want := res.NodeOrigins[tag].SourceID; src.ID != want {
+					t.Errorf("Servers: source of %q is %q, want %q", tag, src.ID, want)
+				}
+				if w := LoadNodeWarnings(path).Lookup(tag); len(w) != 1 || w[0].Code != server {
+					t.Errorf("Servers: warnings of %q are %v, want those of %s", tag, w, server)
+				}
+			}
 		})
 	}
 }

@@ -95,7 +95,6 @@ func PrepareFolderReplaces(parserConfig *ParserConfig, tmplAutoOptions map[strin
 				Code:        codeReplaceTagConflict,
 				Params:      params,
 			})
-			debuglog.WarnLog("replace: source %d: %s", i+1, text)
 			// Снимается с КОПИИ: канон разделён с моделью, а сборка идёт по
 			// копии ParserConfig.
 			c := *ps.Canonical

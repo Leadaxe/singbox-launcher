@@ -69,7 +69,7 @@ func (n *ServerNames) withSubscriptionNodes(m *wizardmodels.WizardModel) *Server
 	if m == nil {
 		return n
 	}
-	bySource, _, _ := emitPoolNodes(m.AsParserConfig(), systemOutboundTags(m))
+	bySource, _, _ := emitPoolNodes(namingParserConfig(m), templateSystemTags(m))
 	for i, nodes := range bySource {
 		if i >= len(m.Sources) || m.Sources[i].Kind != corestate.SourceKindSubscription {
 			continue

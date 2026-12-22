@@ -347,6 +347,9 @@ func lostFinalTarget(model *wizardmodels.WizardModel, options []string, target s
 	if last := freshRuleTargets(model); last != nil {
 		return last.FinalLost(target)
 	}
+	if isNode, good := nodeTarget(model, target); isNode {
+		return !good
+	}
 	if build.FinalTargetLost(target, map[string]bool{target: modelOutboundTag(model, options, target)}, nil) {
 		return true
 	}

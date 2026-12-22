@@ -96,6 +96,7 @@ func showEditPresetRefDialog(
 				model.PresetRefs = append(model.PresetRefs[:idx], model.PresetRefs[idx+1:]...)
 				wizardmodels.CompactRuleOrderIndices(model, wizardmodels.SlotKindPresetRef, idx)
 				presenter.MarkAsChanged()
+				presenter.RefreshAfterPresetToggle()
 				refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 			},
 			guiState.Window,
@@ -513,6 +514,8 @@ func showEditPresetRefDialog(
 		}
 		wizardmodels.PinRequiredRules(model)
 		presenter.MarkAsChanged()
+		// От переменных пресета зависят состав и имена его групп.
+		presenter.RefreshAfterPresetToggle()
 		editWindow.Close()
 		refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 	}

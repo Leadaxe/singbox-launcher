@@ -19,7 +19,7 @@ func TestSeveralServersAddress(t *testing.T) {
 		t.Fatalf("тело: %s", mat.Body)
 	}
 	cs := &configtypes.CanonicalSource{}
-	node, err := buildCanonicalServer(cs, &configtypes.CanonicalNode{Tag: "v", Body: mat.Body}, 1, map[string]int{})
+	node, err := buildCanonicalServer(cs, &configtypes.CanonicalNode{Tag: "v", Body: mat.Body}, 1, tagSlots{counts: map[string]int{}})
 	if err != nil {
 		t.Fatal(err)
 	}

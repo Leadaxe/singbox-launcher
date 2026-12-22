@@ -88,33 +88,30 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 func memoTagHolders(model *wizardmodels.WizardModel) map[string]config.FinalNodeTag {
 	// Списки целей собирает каждая строка правил, а проход идёт по всем узлам:
 	// до следующей правки модели он один. Ревизия 0 — модель ещё без счёта.
-	// Системные теги — в ключе: не всякая правка пресета поднимает
-	// ревизию (включение после загрузки наборов, выбор переменной).
-	system := strings.Join(systemOutboundTags(model), "\x00")
+	// Теги групп пресетов — в ключе: не всякая правка пресета поднимает
+	// ревизию.
+	presets := strings.Join(collectActivePresetOutboundTags(model), "\x00")
 	holders := model.FinalTagHoldersMemo
 	if holders == nil || model.Revision == 0 || model.FinalTagHoldersMemoRev != model.Revision ||
-		model.FinalTagHoldersMemoSystem != system {
+		model.FinalTagHoldersMemoPresets != presets {
 		holders = finalTagHolders(model)
 		model.FinalTagHoldersMemo, model.FinalTagHoldersMemoRev = holders, model.Revision
-		model.FinalTagHoldersMemoSystem = system
+		model.FinalTagHoldersMemoPresets = presets
 	}
 	return holders
 }
 
-// systemOutboundTags — теги активных пресетов и шаблона: с ними свёртка
-// проигрывает спор за имя.
-func systemOutboundTags(model *wizardmodels.WizardModel) []string {
-	system := collectActivePresetOutboundTags(model)
-	if td := model.TemplateData; td != nil {
-		system = append(system, td.SystemOutboundTags()...)
-	}
-	return system
+// templateSystemTags — теги шаблона, с которыми свёртка проигрывает спор за
+// имя, — те же, что у сборки. Группы пресетов сюда не входят: они уже стоят
+// Направлениями (namingParserConfig).
+func templateSystemTags(model *wizardmodels.WizardModel) []string {
+	return model.TemplateData.SystemOutboundTags()
 }
 
 // finalTagHolders — кому сборка отдаст каждый финальный тег. Построенная
 // свёртка стоит раньше всех источников: Source = -1.
 func finalTagHolders(model *wizardmodels.WizardModel) map[string]config.FinalNodeTag {
-	nodes, replaces := config.FinalNodeTags(model.AsParserConfig(), systemOutboundTags(model))
+	nodes, replaces := config.FinalNodeTags(namingParserConfig(model), templateSystemTags(model))
 	out := make(map[string]config.FinalNodeTag, len(nodes)+len(replaces))
 	for _, tag := range replaces {
 		out[tag] = config.FinalNodeTag{Tag: tag, Source: -1}
