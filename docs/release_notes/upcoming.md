@@ -38,6 +38,9 @@
 - Settings saved while the app checks servers one by one after the core rejected some of them are no longer rolled back when the check ends.
 - Configurator: when you pick another saved state on **Local**, change the log level or save a Tailscale exit node while the window is open, it asks whether to reload the settings or keep its own; its Save used to bring the old settings back silently.
 - Debug API: `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
+- OpenConnect: the certificate buttons find a server that lies in a folder with a name prefix; they used to answer "node is not found in the saved configuration" or could edit a server with the same name in another folder.
+- Configurator: when the core rejects a chain or an auto group of your own, the **Final** tab turns it off and goes on; the check used to stop with an error.
+- Tailscale: **Save choice** no longer writes the exit node to your own server when the running node with that name comes from a subscription.
 
 ### Technical / Internal
 -
@@ -78,6 +81,9 @@
 - Настройки, сохранённые, пока программа по одному проверяет серверы после отказа ядра, больше не откатываются по окончании проверки.
 - Конфигуратор: если при открытом окне выбрать другое сохранённое состояние на **Local**, сменить уровень лога или сохранить exit node Tailscale, окно спросит, перечитать настройки или оставить свои; раньше его Save молча возвращал прежние.
 - Debug API: `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.
+- OpenConnect: кнопки правки сертификата находят сервер, который лежит в папке с префиксом имени; раньше они отвечали «node is not found in the saved configuration» или могли поправить сервер с тем же именем в другой папке.
+- Конфигуратор: если ядро отвергло вашу цепочку или авто-группу, вкладка **Final** выключает её и продолжает; раньше проверка останавливалась с ошибкой.
+- Tailscale: **Save choice** больше не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.
 
 ### Техническое / Внутреннее
 -
