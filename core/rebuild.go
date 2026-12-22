@@ -240,8 +240,11 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) err
 	// Step 3: noop fast-path (skipped when forced=true — user explicitly
 	// pressed Rebuild button и ожидает полный rebuild + sing-box check
 	// даже если dirty markers чистые). Только что скачанный шаблон — тоже
-	// повод собрать: config.json на диске собран без него.
-	if !isForced && !cacheMissing && !templateFetched && !ac.StateService.IsCacheStale() && !ac.StateService.IsConfigStale() {
+	// повод собрать: config.json на диске собран без него. Нет самого файла —
+	// тоже.
+	_, statErr := os.Stat(ac.FileService.ConfigPath)
+	configMissing := errors.Is(statErr, os.ErrNotExist)
+	if !isForced && !configMissing && !cacheMissing && !templateFetched && !ac.StateService.IsCacheStale() && !ac.StateService.IsConfigStale() {
 		return nil
 	}
 
