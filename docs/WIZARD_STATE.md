@@ -571,8 +571,8 @@ Save and before a build without the Configurator. A second call changes nothing.
 6. Missing outbounds of presets are added.
 
 In the Configurator a record from step 1 is not removed while a rule, another
-enabled preset, a DNS server or `route.final` leads to it: it becomes an own
-record with the same body (`SyncOutboundsKeepingTargets`).
+Direction, another preset, a DNS server, a detour or `route.final` refers to its
+tag: it becomes an own record with the same body (`SyncOutboundsKeepingTargets`).
 
 Deleted template Directions do not come back on their own: the button with the
 arrow on the Directions tab restores them.

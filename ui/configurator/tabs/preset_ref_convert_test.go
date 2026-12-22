@@ -411,6 +411,38 @@ func TestPresetGroupOutlivesPreset(t *testing.T) {
 		bench.remove(p, "russian")
 		check(t, p, "удалён пресет", true)
 	})
+	// Ссылается не правило, а другое Направление или выключенный пресет.
+	switchOff := func(change func(m *wizardmodels.WizardModel), presets ...corestate.Rule) *config.Direction {
+		p := bench.start(presets...)
+		m := p.Model()
+		change(m)
+		m.PresetRefs[presetRefAt(m, "russian")].Enabled = false
+		p.RefreshAfterPresetToggle()
+		for i := range m.GlobalOutbounds {
+			if m.GlobalOutbounds[i].Tag == group {
+				return &m.GlobalOutbounds[i]
+			}
+		}
+		return nil
+	}
+	t.Run("member of a direction", func(t *testing.T) {
+		own := switchOff(func(m *wizardmodels.WizardModel) {
+			m.GlobalOutbounds = append(m.GlobalOutbounds, config.Direction{Tag: "mine", Type: "selector", AddOutbounds: []string{group}})
+		}, presetRule("russian", true, nil))
+		if own == nil || own.Ref != "" || own.Type != "selector" || own.Comment != "" {
+			t.Errorf("член своего Направления: %+v", own)
+		}
+	})
+	t.Run("target of another preset that is off", func(t *testing.T) {
+		if switchOff(func(*wizardmodels.WizardModel) {}, presetRule("russian", true, nil), presetRule("games", false, map[string]string{"outbound": group})) == nil {
+			t.Error("цель выключенного пресета пропала")
+		}
+	})
+	t.Run("only its own preset points to it", func(t *testing.T) {
+		if own := switchOff(func(*wizardmodels.WizardModel) {}, presetRule("russian", true, map[string]string{"outbound": group})); own != nil {
+			t.Errorf("группа никому не нужна, но осталась: %+v", own)
+		}
+	})
 	t.Run("nobody needs it", func(t *testing.T) {
 		p := bench.start(presetRule("ru-inside", true, nil))
 		check(t, p, "пресет включён", true)

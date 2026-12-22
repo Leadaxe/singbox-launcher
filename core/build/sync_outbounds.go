@@ -246,6 +246,11 @@ func SyncOutboundsKeepingTargets(rules []state.Rule, outbounds *[]configtypes.Di
 		if own.Type == "" {
 			continue // пресета нет в шаблоне — тела взять неоткуда
 		}
+		// Комментарий шаблона говорит, какой пресет дал группу: у собственной
+		// записи это неправда. Комментарий пользователя остаётся.
+		if own.Comment == MergeOutboundUpdates(configtypes.Direction{Tag: ob.Tag, Ref: ob.Ref}, td, target).Comment {
+			own.Comment = ""
+		}
 		own.Ref, own.Updates = "", nil
 		kept[i] = own
 	}

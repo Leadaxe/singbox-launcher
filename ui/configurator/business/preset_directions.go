@@ -3,13 +3,14 @@ package business
 
 import (
 	"singbox-launcher/core/build"
+	wizardtemplate "singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // SyncPresetDirections приводит Направления модели к включённым пресетам:
 // группы пресетов появляются и уходят, их патчи — тоже. Группа, на которую ещё
-// ведёт правило, DNS-сервер или route.final, не уходит, а становится
-// собственным Направлением (build.SyncOutboundsKeepingTargets).
+// ссылаются (usedTargets), не уходит, а становится собственным Направлением
+// (build.SyncOutboundsKeepingTargets).
 func SyncPresetDirections(model *wizardmodels.WizardModel) {
 	if model == nil || model.TemplateData == nil {
 		return
@@ -18,36 +19,45 @@ func SyncPresetDirections(model *wizardmodels.WizardModel) {
 	build.SyncOutboundsKeepingTargets(rules, &model.GlobalOutbounds, model.TemplateData, model.Target, usedTargets(model))
 }
 
-// usedTargets — на что ведут свои правила (выключенные тоже: включат обратно),
-// включённые пресеты, DNS-серверы и route.final. Выключенный пресет цель не
-// держит: включённый, он вернёт свою группу сам.
+// usedTargets — имена, на которые в модели кто-то ведёт: единый обход ссылок на
+// корневые имена (editRootNameRefs), тот же, что у переименования и удаления.
+// Выключенные правила и пресеты считаются тоже: включённые обратно, они ведут
+// туда же. Не считается одно — ссылка пресета на группу, которую даёт он сам:
+// с ним она и уходит, и возвращается.
 func usedTargets(model *wizardmodels.WizardModel) map[string]bool {
-	used := map[string]bool{model.SelectedFinalOutbound: true}
-	for _, rs := range model.CustomRules {
-		if rs == nil {
-			continue
-		}
-		if !wizardmodels.IsMultiPartRule(rs) || wizardmodels.RulePartsUseOut(rs) {
-			used[rs.SelectedOutbound] = true
-		}
-		wizardmodels.EditPartOutbounds(rs, func(target *string) bool {
-			used[*target] = true
-			return false
-		})
-	}
+	view := *model
+	view.PresetRefs = make([]*wizardmodels.PresetRefState, 0, len(model.PresetRefs))
 	for _, ref := range model.PresetRefs {
-		if ref == nil || !ref.Enabled {
+		if ref == nil {
 			continue
 		}
-		for _, v := range ref.Vars {
-			used[v] = true
+		cp := ref.Clone()
+		for name, v := range cp.Vars {
+			if presetAddsGroup(model.TemplateData, cp.Ref, v) {
+				delete(cp.Vars, name)
+			}
 		}
+		view.PresetRefs = append(view.PresetRefs, cp)
 	}
-	look := func(name string) (string, rootRefAction) {
+	used := map[string]bool{}
+	editRootNameRefs(&view, func(name string) (string, rootRefAction) {
 		used[name] = true
 		return name, rootRefMiss
-	}
-	editDNSDetours(model, look, func(string) {})
-	editDNSTemplateVarRefs(model, look, func(string) {})
+	})
 	return used
+}
+
+// presetAddsGroup — пресет id сам добавляет Направление tag.
+func presetAddsGroup(td *wizardtemplate.TemplateData, id, tag string) bool {
+	for i := range td.Presets {
+		if td.Presets[i].ID != id {
+			continue
+		}
+		for _, ob := range td.Presets[i].Outbounds {
+			if ob.Mode != "update" && ob.Tag == tag {
+				return true
+			}
+		}
+	}
+	return false
 }
