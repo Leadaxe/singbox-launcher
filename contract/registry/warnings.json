@@ -27,7 +27,7 @@
       ],
       "desc": "Транспорт не поддержан ядром/билдом — применён fallback (например XHTTP → httpupgrade при emit'е без with_xhttp). РАЗРЫВ: Go в Xray-конверте молча возвращает nil для неизвестного network (kcp и пр.) — транспорт теряется без предупреждения; целевое поведение — warning как в Dart.",
       "dart": "UnsupportedTransportWarning",
-      "go": "правило реестра contract/registry/transports.json blocks.xray.$selector.network.on_invalid (drop: у селектора снимается узел); исполнение — core/config/linkmap/exec.go:execState.convert. Ставится только на входе Xray JSON; эмиссионного отката транспорта (XHTTP → httpupgrade) в Go нет"
+      "go": "правило реестра contract/registry/transports.json blocks.xray.$selector.network.on_invalid (drop: у селектора снимается узел); исполнение — core/config/linkmap/exec_convert.go:execState.convert. Ставится только на входе Xray JSON; эмиссионного отката транспорта (XHTTP → httpupgrade) в Go нет"
     },
     "transport_header_unsupported": {
       "severity": "error",
@@ -50,7 +50,7 @@
       ],
       "desc": "Обфускация Xray заголовком поверх TCP/RAW (`headerType=http` у ссылки, `tcpSettings.header.type`/`rawSettings.header.type` у Xray-JSON). РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): обе формы отбраковывают УЗЕЛ, а не теряют свойство. Прежде ссылочная форма маппилась в `transport.type: \"http\"` — НЕВЕРНЫЙ маппинг: у sing-box это транспорт HTTP/2, на проводе другой протокол, и такой узел не соединялся; JSON-форма терялась МОЛЧА и узел выходил чистым TCP, который сервер с обфускацией обрывает. Оба пути давали «рабочий» на вид узел, который не работает, — отбраковка с кодом называет причину вместо молчания. severity=error: это отказ, а не деградация. Значение заголовка едет в `value` (`http` у всех живых написаний).",
       "dart": null,
-      "go": "правило реестра contract/registry/transports.json blocks.uri.$selector.headerType.on_invalid, blocks.xray.raw.header.on_invalid; исполнение — core/config/linkmap/exec.go:execState.convert"
+      "go": "правило реестра contract/registry/transports.json blocks.uri.$selector.headerType.on_invalid, blocks.xray.raw.header.on_invalid; исполнение — core/config/linkmap/exec_convert.go:execState.convert"
     },
     "protocol_unsupported": {
       "severity": "error",
@@ -140,7 +140,7 @@
       ],
       "desc": "Отказ РАЗБОРА: ни одна форма секции не прочитала текст (оболочка не распаковалась, пейлоад не JSON/ini), у тела не опознан ни один вид источника, либо у строки нет схемы вовсе. Граница (PARSING_PRINCIPLES §4.1): строка формы xxx://, схему которой не ведёт ни одна секция, получает scheme_unsupported, а не этот код. Заведён в 1.1.49 (TASKS_LXBOX §32.5/§45.4): до этого отбраковка разбора ехала в dropped[] без кода. Кода на узле не бывает — узла нет, код живёт в dropped[].code.",
       "dart": null,
-      "go": "core/config/linkmap/exec.go:rejectUnrecognized (форма не распознана — core/config/linkmap/parse.go:UnwrapURI, core/config/linkmap/element.go:UnwrapElement); core/config/subscription/node_parser_core.go:ParseNode (у строки нет схемы); core/config/subscription/node_parser_amnezia.go:parseAmneziaVPNLink, ParseAmneziaVPNLinkAll (vpn:// не раскрылся)"
+      "go": "core/config/linkmap/reject.go:rejectUnrecognized (форма не распознана — core/config/linkmap/parse.go:UnwrapURI, core/config/linkmap/element.go:UnwrapElement); core/config/subscription/node_parser_core.go:ParseNode (у строки нет схемы); core/config/subscription/node_parser_amnezia.go:parseAmneziaVPNLink, ParseAmneziaVPNLinkAll (vpn:// не раскрылся)"
     },
     "flow_deprecated": {
       "severity": "info",
@@ -418,7 +418,7 @@
       ],
       "desc": "У XHTTP-узла был uplink_data_placement=header БЕЗ режима — режим доопределён в packet-up, placement сохранён. header осмыслен только в этом режиме, значит источник его подразумевал; молчать нельзя, потому что правка меняет проволочный протокол узла, а без неё ядро роняет весь конфиг (проверено запуском 1.14.0-lx.30). Контракт 0.12.8, §416.",
       "dart": "XhttpModeForcedPacketUpWarning",
-      "go": "правило реестра contract/registry/transports.json body.variants.xhttp.fields.mode.default_when; на входах ссылки и Xray — blocks.uri.xhttp.uplinkDataPlacement.on_implies_written, blocks.xray.xhttp.uplinkDataPlacement.on_implies_written; исполнение — core/config/nodeflow/sanitize.go:sanitizer.object (ветка default_when); core/config/linkmap/exec.go:execState.applyImplies"
+      "go": "правило реестра contract/registry/transports.json body.variants.xhttp.fields.mode.default_when; на входах ссылки и Xray — blocks.uri.xhttp.uplinkDataPlacement.on_implies_written, blocks.xray.xhttp.uplinkDataPlacement.on_implies_written; исполнение — core/config/nodeflow/sanitize.go:sanitizer.object (ветка default_when); core/config/linkmap/exec_defaults.go:execState.applyImplies"
     },
     "ech_ignored": {
       "severity": "info",
@@ -952,7 +952,7 @@
       ],
       "desc": "Пара из naive `extra-headers` отброшена при разборе (D-105): нет разделителя ':', запрещённые символы в имени (набор допустимых — подмножество RFC 7230 tchar по спецификации DuckSoft 2020) или CR/LF/NUL в значении. Прочие пары той же ссылки сохраняются, узел живёт — отсюда severity=info. ПОЧЕМУ код, а не только лог: заголовок из extra-headers часто и есть то, чем открывают доступ на сервере, и его молчаливая пропажа выглядела для пользователя как отказ узла без причины. Вешается на узел ОДИН раз при первой отброшенной паре. Собственный `headers` у http/https-прокси под код НЕ попадает: параметр объявлен у схемы naive.",
       "dart": "NaiveExtraHeadersInvalidWarning",
-      "go": "правило реестра contract/registry/protocols/naive.json mappers.uri.params.extra-headers.on_item_invalid; исполнение — core/config/linkmap/exec.go:execState.applyPairList"
+      "go": "правило реестра contract/registry/protocols/naive.json mappers.uri.params.extra-headers.on_item_invalid; исполнение — core/config/linkmap/exec_source.go:execState.applyPairList"
     },
     "ss_method_invalid": {
       "severity": "error",
@@ -1395,7 +1395,7 @@
       ],
       "desc": "Ключ секции ini не объявлен ни одной записью mappers.conf. До тела он не доходит по построению (тело строят только объявленные записи), поэтому severity=info: узел исправен. Код заведён, чтобы потеря перестала быть молчаливой (Q133-58) — прежде часть файла не читалась без единого слова. Игнор-список не-узловых ключей wg-quick — в самой записи unknown_key.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.unknown_key; исполнение — core/config/linkmap/exec.go:execState.noteUnknownParams (ключи ini)"
+      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.unknown_key; исполнение — core/config/linkmap/exec_unknown.go:execState.noteUnknownParams (ключи ini)"
     },
     "uri_param_unknown": {
       "severity": "info",
@@ -1420,7 +1420,7 @@
       ],
       "desc": "Параметр ссылки не объявлен ни одной записью секции uri (ни params, ни include-блоками, ни aliases — MAPPER_ENGINE.md §8). До тела он не доходит по построению, поэтому severity=info: узел исправен. Код ставится ПО ОДНОМУ на каждое необъявленное имя, имя уезжает в path: дедуп деградаций идёт по паре (код, path), и с пустым путём второй параметр терялся бы молча. Запись со значением null («знаем, читать нечего») кода не даёт — это объявленное молчание, а не потеря.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/*.json mappers.uri.unknown_key; исполнение — core/config/linkmap/exec.go:execState.noteUnknownParams"
+      "go": "правило реестра contract/registry/protocols/*.json mappers.uri.unknown_key; исполнение — core/config/linkmap/exec_unknown.go:execState.noteUnknownParams"
     },
     "json_field_unknown": {
       "severity": "info",
@@ -1445,7 +1445,7 @@
       ],
       "desc": "Парный к uri_param_unknown код для JSON-входов (MAPPER_ENGINE.md §8): ключ ВЕРХНЕГО уровня элемента не объявлен записями секции. Вложенный путь параметром не является и сюда не попадает. Действие объявляет секция: drop у xray (чужой ключ уронил бы конфиг ядра), keep у singbox (тело уже в каноне, и ключ может быть расширением форка) — но молчать нельзя ни там, ни там. Отличие от unknown_key: тот судит ТЕЛО и снимает поле (severity warning), этот — ВХОД, до тела не дошедший.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/*.json mappers.xray.unknown_key / mappers.singbox.unknown_key; исполнение — core/config/linkmap/exec.go:execState.noteUnknownJSONKeys, execState.noteUnknownNestedJSONKeys"
+      "go": "правило реестра contract/registry/protocols/*.json mappers.xray.unknown_key / mappers.singbox.unknown_key; исполнение — core/config/linkmap/exec_unknown.go:execState.noteUnknownJSONKeys, execState.noteUnknownNestedJSONKeys"
     },
     "xray_extra_entries_dropped": {
       "severity": "warning",
@@ -1491,7 +1491,7 @@
       ],
       "desc": "Контракт 1.1.140 (LxBox §136): несколько [Peer] в .conf — каждая свой элемент peers[]; секция без обязательного ключа снимается одна. index — номер секции [Peer] в файле с 1, missing — недостающие ключи, как их пишет реестр, через ', ' в алфавитном порядке. Не осталось ни одной секции — прежний отказ required, этого кода нет. Сменил wgconf_extra_peer_dropped (до 1.1.140 вторая [Peer] отбрасывалась).",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.ini_dialect.sections.Peer.on_drop; исполнение — core/config/linkmap/exec.go:execEach (все входы .conf, включая vpn:// и awg:// base64)"
+      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.ini_dialect.sections.Peer.on_drop; исполнение — core/config/linkmap/exec_each.go:execEach (все входы .conf, включая vpn:// и awg:// base64)"
     },
     "wg_peer_dropped": {
       "severity": "warning",
@@ -2325,7 +2325,7 @@
       ],
       "desc": "Xray-хвост `?ed=N` в WebSocket-пути разложен на sing-box-поля max_early_data + early_data_header_name — путь из ссылки попадает в конфиг не буквально, узел работает. Без конверсии ядро отдаёт хвост серверу как часть пути и тот отвечает 404 (check при этом проходит). SPEC 103 §9.E / issue #96.",
       "dart": "WsEarlyDataConvertedWarning",
-      "go": "правило реестра contract/registry/transports.json blocks.uri.ws.path.extract.into.ed (code); исполнение — core/config/linkmap/exec.go:execState.applyExtractGroup. Вход Xray этот код не ставит"
+      "go": "правило реестра contract/registry/transports.json blocks.uri.ws.path.extract.into.ed (code); исполнение — core/config/linkmap/exec_source.go:execState.applyExtractGroup. Вход Xray этот код не ставит"
     },
     "unknown_key": {
       "severity": "warning",

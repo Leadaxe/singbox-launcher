@@ -481,7 +481,7 @@
       "kind": "split",
       "desc_en": "Xray hides WebSocket early data in the path; sing-box needs two separate fields, and a node left unconverted answers 404 at runtime while `check` still passes.",
       "desc_ru": "Xray прячет ws early data в путь; sing-box требует два раздельных поля, а неконвертированный узел даёт 404 в рантайме при проходящем `check`.",
-      "impl": "Данные: extract записей path блоков uri/ws и xray/ws — группа ed уходит в transport.max_early_data (у ссылки с кодом ws_early_data_converted), implies дописывает early_data_header_name=Sec-WebSocket-Protocol (implicit); плоская пара ed/eh — записи ed/eh блока uri/ws. Исполнение — core/config/linkmap/exec.go:execState.applyExtract; обратный ход — compose записи uri/ws.path, core/config/linkmap/emit.go:emitState.composeValue. Прежде — рукописные splitWSEarlyData/applyWSEarlyData. Один параметр ссылки → два поля тела (issue #96)."
+      "impl": "Данные: extract записей path блоков uri/ws и xray/ws — группа ed уходит в transport.max_early_data (у ссылки с кодом ws_early_data_converted), implies дописывает early_data_header_name=Sec-WebSocket-Protocol (implicit); плоская пара ed/eh — записи ed/eh блока uri/ws. Исполнение — core/config/linkmap/exec_source.go:execState.applyExtract; обратный ход — compose записи uri/ws.path, core/config/linkmap/emit.go:emitState.composeValue. Прежде — рукописные splitWSEarlyData/applyWSEarlyData. Один параметр ссылки → два поля тела (issue #96)."
     },
     {
       "id": "transport_name_dialect",
@@ -495,13 +495,13 @@
       "kind": "spelling",
       "desc_en": "Xray and vmess name transports differently from sing-box; the mapper translates the name, not the settings.",
       "desc_ru": "Xray и vmess называют транспорты иначе, чем sing-box; маппер переводит имя, а не настройки.",
-      "impl": "Данные: $selector.type блока uri (value_map splithttp → xhttp, tcp/raw/'' → транспорта нет; набор знаемых написаний — when.in), $selector.network блока xray (h2 → http, splithttp → xhttp), запись секции vmess (protocols/vmess.json, h2 → http). headerType=http в http больше НЕ переводится (D133-58): записи $selector.headerType блока uri и raw.header блока xray отбраковывают узел кодом transport_header_unsupported. Исполнение — core/config/linkmap/exec.go:applyValueMapCase и execState.applySets. Прежде — рукописный uriTransportFromQuery."
+      "impl": "Данные: $selector.type блока uri (value_map splithttp → xhttp, tcp/raw/'' → транспорта нет; набор знаемых написаний — when.in), $selector.network блока xray (h2 → http, splithttp → xhttp), запись секции vmess (protocols/vmess.json, h2 → http). headerType=http в http больше НЕ переводится (D133-58): записи $selector.headerType блока uri и raw.header блока xray отбраковывают узел кодом transport_header_unsupported. Исполнение — core/config/linkmap/exec_convert.go:applyValueMapCase и execState.applySets. Прежде — рукописный uriTransportFromQuery."
     }
   ],
   "refs": {
     "go": [
       "core/config/linkmap/exec.go:Exec",
-      "core/config/linkmap/exec.go:execState.applyExtract",
+      "core/config/linkmap/exec_source.go:execState.applyExtract",
       "core/config/linkmap/element.go:ParseElement",
       "core/config/linkmap/emit.go:Emit",
       "core/config/linkmap/emit.go:emitState.composeValue",
