@@ -445,6 +445,9 @@ func GenerateSelectorWithFilteredAddOutbounds(
 	// это осознанный выбор пользователя, и подмена его чужим узлом молча
 	// увела бы трафик не туда. Без ключа селектор берёт первый элемент
 	// состава — ровно то же, что делает ядро по умолчанию.
+	if foreignGroupOption(outboundConfig.Type, "default") {
+		defaultTag = "" // у urltest умолчания нет
+	}
 	if defaultTag != "" {
 		inList := false
 		for _, t := range outboundsList {
@@ -496,6 +499,10 @@ func GenerateSelectorWithFilteredAddOutbounds(
 	optKeys := make([]string, 0, len(outboundConfig.Options))
 	for key := range outboundConfig.Options {
 		if key == "interrupt_exist_connections" {
+			continue
+		}
+		if foreignGroupOption(outboundConfig.Type, key) {
+			debuglog.DebugLog("Parser: option %q of group %q does not belong to type %q — left out", key, outboundConfig.Tag, outboundConfig.Type)
 			continue
 		}
 		// `default` из options проходит ту же проверку вхождения в состав,
@@ -550,6 +557,20 @@ func GenerateSelectorWithFilteredAddOutbounds(
 	result += fmt.Sprintf("\t%s,", jsonStr)
 
 	return result, nil
+}
+
+// foreignGroupOption — ключ options другого типа группы: `default` есть только у
+// selector, замер и балансировка — только у urltest. Ядро отвергает из-за
+// такого ключа весь конфиг, а остаться он может после смены типа на вкладке
+// JSON. Незнакомый ключ сюда не относится: его судит ядро.
+func foreignGroupOption(groupType, key string) bool {
+	switch key {
+	case "default":
+		return groupType == "urltest"
+	case "url", "interval", "tolerance", "idle_timeout", "mode", "balancer":
+		return isSelectorType(groupType)
+	}
+	return false
 }
 
 // sanitizeBalancerOptions enforces the sing-box-lx urltest load-balancing

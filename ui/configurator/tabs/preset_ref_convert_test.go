@@ -15,6 +15,7 @@ import (
 	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/backup"
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/registry"
@@ -131,6 +132,27 @@ func (b *presetBench) start(presets ...corestate.Rule) *wizardpresentation.Wizar
 	p := b.open(s)
 	p.RefreshAfterPresetToggle()
 	return p
+}
+
+// outbound — группа tag в конфиге, который собирает программа; nil — её нет.
+func (b *presetBench) outbound(p *wizardpresentation.WizardPresenter, tag string) map[string]interface{} {
+	b.t.Helper()
+	cfg, err := wizardbusiness.BuildRemoteConfig(p.Model())
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	var c struct {
+		Outbounds []map[string]interface{} `json:"outbounds"`
+	}
+	if err := json.Unmarshal(jsonc.ToJSON([]byte(cfg)), &c); err != nil {
+		b.t.Fatal(err)
+	}
+	for _, ob := range c.Outbounds {
+		if ob["tag"] == tag {
+			return ob
+		}
+	}
+	return nil
 }
 
 func presetRule(id string, enabled bool, vars map[string]string) corestate.Rule {
@@ -501,6 +523,7 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			delete(text["options"].(map[string]interface{}), "default")
 			text["type"] = "urltest"
 		}), true},
+		"JSON, another type only": {onJSON(func(text map[string]interface{}) { text["type"] = "urltest" }), true},
 		// Ключа нет, но человек его не удалял: так группу приносит бэкап.
 		"imported": {func(d *config.Direction) { d.Options = nil }, false},
 		// Выключение живёт в записи, а не в правках: переключатель в списке
@@ -576,6 +599,15 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 				if held < 2 {
 					t.Errorf("на группу ведут правил: %d, нужны своё и пресета", held)
 				}
+				// Умолчание есть только у selector: с ним urltest ядро не примет.
+				_, hasDefault := b.outbound(p, group)["default"]
+				member := false
+				for _, tag := range want.AddOutbounds {
+					member = member || tag == want.Options["default"]
+				}
+				if hasDefault != (member && want.Type == "selector") {
+					t.Errorf("default в конфиге — %v, тип %s, options %v", hasDefault, want.Type, want.Options)
+				}
 			}
 			reopened := b.open(p.CreateStateFromModel("", "")).Model()
 			check("сохранение", reopened)
@@ -618,8 +650,9 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 }
 
 // TestPresetGroupOwnRecordOnLoad — в файле пресет включён, а его группа записана
-// собственной: очищенные отбор и состав остаются очищенными, а у записи без тела
-// (нет type) они «не заданы» и берутся из пресета.
+// собственной: очищенные отбор и состав остаются очищенными. Оболочка из старого
+// бэкапа (до v1.6.0 ссылочное Направление писалось одним тегом) — не очистка: всё
+// берётся из пресета, включён он при импорте или позже.
 func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
 	const group = "ru VPN 🇷🇺"
 	b := newPresetBench(t)
@@ -628,7 +661,7 @@ func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
 		cleared bool
 	}{
 		"cleared": {config.Direction{Tag: group, Type: "selector", Options: map[string]interface{}{"default": "direct-out", "interrupt_exist_connections": true}}, true},
-		"no body": {config.Direction{Tag: group}, false},
+		"no body": {config.Direction{Tag: group, Type: "selector"}, false},
 	} {
 		st := b.start(presetRule("russian", true, nil)).CreateStateFromModel("", "")
 		for i := range st.Directions {
@@ -644,6 +677,57 @@ func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
 				t.Errorf("%s, %s: %+v", name, step, got)
 			}
 			p = b.open(p.CreateStateFromModel("", ""))
+		}
+	}
+	for _, on := range []bool{true, false} {
+		file, _, err := backup.Parse([]byte(`{"lx_backup":1,"exported_by":{"app":"launcher","version":"1.5.4"},"exported_at":"2026-09-01T00:00:00Z","directions":[{"tag":"` + group + `"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := b.start(presetRule("russian", false, nil)).CreateStateFromModel("", "")
+		if _, err := backup.ImportFile(st, file, backup.ImportOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		for i := range st.Rules {
+			if st.Rules[i].Ref == "russian" {
+				st.Rules[i].Enabled = on
+			}
+		}
+		p := b.open(st)
+		p.Model().PresetRefs[presetRefAt(p.Model(), "russian")].Enabled = true
+		p.RefreshAfterPresetToggle()
+		for _, d := range p.Model().GlobalOutbounds {
+			if d.Tag == group && (d.Ref != "russian" || len(d.Updates) > 0) {
+				t.Errorf("оболочка из бэкапа, пресет при импорте включён — %v: %+v", on, d)
+			}
+		}
+		if got := wizardbusiness.ResolveMergedOutbound(p.Model(), group); got == nil || len(got.Filters) == 0 || len(got.AddOutbounds) == 0 {
+			t.Errorf("оболочка из бэкапа, пресет при импорте включён — %v: %+v", on, got)
+		}
+	}
+}
+
+// TestJSONFieldBesideLink — поле рядом со ссылкой на вкладке JSON заменяет поле
+// пресета целиком, пустое и null очищают его, не названное остаётся.
+func TestJSONFieldBesideLink(t *testing.T) {
+	b := newPresetBench(t)
+	link := config.Direction{Tag: "ru VPN 🇷🇺", Ref: "russian"}
+	for text, want := range map[string]string{
+		`"options":{}`:                       `map[] map[tag:/(🇷🇺)/i] [direct-out]`,
+		`"options":null`:                     `map[] map[tag:/(🇷🇺)/i] [direct-out]`,
+		`"options":{"default":"direct-out"}`: `map[default:direct-out] map[tag:/(🇷🇺)/i] [direct-out]`,
+		`"filters":null`:                     `map[default:direct-out interrupt_exist_connections:true] map[] [direct-out]`,
+		`"filters":{}`:                       `map[default:direct-out interrupt_exist_connections:true] map[] [direct-out]`,
+		`"addOutbounds":null`:                `map[default:direct-out interrupt_exist_connections:true] map[tag:/(🇷🇺)/i] []`,
+		`"addOutbounds":[]`:                  `map[default:direct-out interrupt_exist_connections:true] map[tag:/(🇷🇺)/i] []`,
+	} {
+		cfg, err := build.DirectionFromJSON([]byte(`{"tag":"ru VPN 🇷🇺","ref":"russian",`+text+`}`), &link, b.td, wizardtemplate.LocalTarget())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := build.EditedDirection(cfg, &link, b.td, wizardtemplate.LocalTarget())
+		if s := fmt.Sprint(got.Options, got.Filters, got.AddOutbounds); s != want {
+			t.Errorf("%s: %s, нужно %s", text, s, want)
 		}
 	}
 }

@@ -542,6 +542,12 @@ patch is applied (`applyOutboundUpdatePatch`):
 | `addOutbounds` | a preset adds to the list, the user's edit replaces it |
 | `auto` | the key itself matters: `auto: null` switches the twin off |
 
+On the JSON tab a record by reference is shown as it is stored. A field written
+there next to `ref` replaces the field of the source as a whole, the same as in
+an own record: `options`, `filters` and `addOutbounds` that are empty or `null`
+are cleared, a field that is not written stays as it was. Inside `updates[]` the
+table above applies.
+
 ```jsonc
 // Own Direction.
 { "tag": "streaming", "type": "selector", "filters": { "tag": "/DE|NL/i" }, "auto": { "interval": "15m" } }
@@ -576,6 +582,8 @@ Save and before a build without the Configurator. A second call changes nothing.
    and the flags stay.
 4. An own record whose tag matches an outbound of an enabled preset becomes a
    record by reference; the differences of its body become the user's edit.
+   A record with nothing but the tag and `type` (an import of a backup made before
+   v1.6.0) has no edits: the whole body comes from the preset.
 5. Patches of disabled presets leave `updates[]`, missing ones are added, the
    stack is put in order.
 6. Missing outbounds of presets are added.

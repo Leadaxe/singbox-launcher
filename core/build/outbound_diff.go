@@ -390,12 +390,6 @@ func DirectionFormBase(body *configtypes.Direction) configtypes.Direction {
 		for k, v := range body.Options {
 			out.Options[k] = v
 		}
-		// Ключи urltest у selector ядро не принимает: конфиг не загрузился бы.
-		if out.Type == "selector" {
-			delete(out.Options, "url")
-			delete(out.Options, "interval")
-			delete(out.Options, "tolerance")
-		}
 	}
 	return out
 }
@@ -416,8 +410,9 @@ func withDeletedOptions(updates []configtypes.OutboundUpdate, keys []string) []c
 
 // DirectionFromJSON — тело Направления existing по тексту вкладки JSON. Запись
 // по ссылке показана там тонкой (tag, ref, updates), поэтому тело собирается
-// из шаблона или пресета и USER-патча текста, а поля, дописанные рядом с
-// ними, действуют поверх. Патчи пресетов в тексте не правятся. existing nil —
+// из шаблона или пресета и USER-патча текста. Поле, дописанное рядом со
+// ссылкой, заменяет поле пресета целиком, как у собственной записи: пустое или
+// null очищает его, не названное остаётся прежним. Патчи пресетов в тексте не правятся. existing nil —
 // новое Направление.
 func DirectionFromJSON(raw []byte, existing *configtypes.Direction, td *template.TemplateData, target template.TargetSpec) (configtypes.Direction, error) {
 	var cfg configtypes.Direction
@@ -442,18 +437,41 @@ func DirectionFromJSON(raw []byte, existing *configtypes.Direction, td *template
 	for _, u := range cfg.Updates {
 		if u.Ref == configtypes.RefUser {
 			// Изменённую правку написал человек: null в ней — удаление.
-			u.Explicit = u.Explicit || !reflect.DeepEqual(u.Patch, before)
+			// null в целиком заменяемых полях — то же, что пустое.
+			if !reflect.DeepEqual(u.Patch, before) {
+				u.Explicit = true
+				for _, k := range []string{"filters", "preferredDefault"} {
+					if v, ok := u.Patch[k]; ok && v == nil {
+						u.Patch[k] = map[string]interface{}{}
+					}
+				}
+			}
 			record.Updates = append(record.Updates, u)
 		}
 	}
-	patch := map[string]interface{}{}
-	for _, k := range []string{"type", "options", "filters", "addOutbounds", "preferredDefault", "comment", "auto"} {
-		if v, ok := written[k]; ok {
-			patch[k] = v
-		}
-	}
-	record.Updates = append(record.Updates, configtypes.OutboundUpdate{Ref: configtypes.RefUser, Patch: patch, Explicit: true})
 	body := MergeOutboundUpdates(record, td, target)
+	has := func(field string) bool { _, ok := written[field]; return ok }
+	if cfg.Type != "" {
+		body.Type = cfg.Type
+	}
+	if has("options") {
+		body.Options = cfg.Options
+	}
+	if has("filters") {
+		body.Filters = cfg.Filters
+	}
+	if has("addOutbounds") {
+		body.AddOutbounds = cfg.AddOutbounds
+	}
+	if has("preferredDefault") {
+		body.PreferredDefault = cfg.PreferredDefault
+	}
+	if has("comment") {
+		body.Comment = cfg.Comment
+	}
+	if has("auto") {
+		body.Auto = cfg.Auto
+	}
 	body.Tag = cfg.Tag
 	return body, nil
 }

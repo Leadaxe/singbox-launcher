@@ -139,10 +139,10 @@ func MigrateOutboundsToReferencedShape(
 			// получают patches от других presetов в текущей модели).
 			//
 			// Пустой отбор или состав здесь — правка: группу пресета все версии
-			// писали с полным телом, а бэкап несёт и отбор, и состав. Запись без
-			// type — не тело, в ней пустое значит «не задано».
+			// писали с полным телом. Оболочку из импорта старого бэкапа отличает
+			// bindDirectionToBase.
 			if body, ok := presetGroupBody(pa, ob.Tag, target); ok {
-				bindDirectionToBase(ob, pa.ID, body, ob.Type != "")
+				bindDirectionToBase(ob, pa.ID, body, true)
 				changed = true
 			}
 			continue
@@ -160,9 +160,11 @@ func MigrateOutboundsToReferencedShape(
 // explicit — см. UpsertUserPatch: пустой отбор или состав в записи — правка
 // человека (true) или артефакт старого формата (false). Ключ options, которого в
 // записи нет, берётся из base, если запись не помнит его удалённым
-// (EditDirection): бэкап, например, переносит не все опции.
+// (EditDirection): бэкап, например, переносит не все опции. Запись без тела
+// (directionHasBody) правок не несёт вовсе.
 func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes.Direction, explicit bool) {
 	form := *ob
+	explicit = explicit && directionHasBody(ob)
 	// Группа, пережившая пресет, теряет комментарий шаблона
 	// (SyncPresetGroups): пустой комментарий — не правка.
 	if form.Comment == "" {
@@ -177,4 +179,14 @@ func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes
 	}
 	ob.Updates = UpsertUserPatch(ob.Updates, markDeletedOptions(OutboundFieldDiff(form, base), deleted), explicit)
 	stripReferencedBody(ob)
+}
+
+// directionHasBody — в собственной записи есть тело, а не одно имя. До v1.6.0
+// экспорт бэкапа писал ссылочное Направление одним тегом, и импорт даёт из него
+// {tag, type: "selector"}: пустое там значит «не задано». Запись, где отбор и
+// состав очистил человек, держит options — их пишет форма, — а если он удалил и
+// их, отметку об этом (EditDirection).
+func directionHasBody(ob *configtypes.Direction) bool {
+	return len(ob.Filters) > 0 || len(ob.AddOutbounds) > 0 || len(ob.Options) > 0 || len(ob.PreferredDefault) > 0 ||
+		ob.Auto != nil || len(deletedOptions(ob.Updates)) > 0
 }
