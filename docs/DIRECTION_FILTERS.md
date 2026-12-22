@@ -91,3 +91,55 @@ join the group on every rebuild.
 Unlike a Direction, a member with a broken expression is not read as empty: its row
 shows ⚠ and **Invalid filter**, and the member is left out of the config. A member
 that matches nothing shows ⚠ and **No nodes match now** and is left out too.
+
+## Names of nodes: prefix and postfix
+
+The filter sees the node's name together with the prefix and the postfix of its
+subscription or folder. They are set in the **Tag prefix** and **Tag postfix** fields of the
+source's **Edit** window and may contain variables:
+
+| Variable | What it puts in | Example |
+|---|---|---|
+| `{$tag}` | the node's own name | `🇩🇪 Frankfurt` |
+| `{$server}` | the address | `de.example.com` |
+| `{$port}` | the port | `443` |
+| `{$scheme}`, `{$protocol}` | the protocol | `vless` |
+| `{$label}` | the name from the link, the text after `#` | `Germany \| fast` |
+| `{$comment}` | the part of that name after `\|`; without `\|` — the whole name | `fast` |
+| `{$num}` | the number of the node in the source, from 1 | `7` |
+
+The prefix `{$num} {$protocol}: ` turns `🇩🇪 Frankfurt` into `1 vless: 🇩🇪 Frankfurt`. If two
+nodes end up with the same name, the second one gets `-2`.
+
+A new prefix renames every node of the source, so check the filters that rely on the old
+one.
+
+## Nodes a subscription never takes
+
+A subscription can leave out some of its nodes on every update. This is its `skip` list in
+`state.json`; the Configurator has no field for it.
+
+```json
+"skip": [
+  { "tag": "/🇷🇺/i" },
+  { "scheme": "trojan", "host": "/test\\./i" }
+]
+```
+
+A node is left out when at least one entry matches it; inside an entry all keys must match.
+The example leaves out Russian nodes and Trojan nodes on `test.` hosts.
+
+| Key | What is compared |
+|---|---|
+| `tag` | the node's name, without the prefix and the postfix |
+| `host` | the address |
+| `scheme` | the protocol: `vless`, `vmess`, `trojan`, `hysteria2`… |
+| `label`, `fragment` | the name from the link, the text after `#` |
+| `comment` | the part of that name after `\|` |
+
+| Value | Matches |
+|---|---|
+| `text` | exactly this text, case matters |
+| `!text` | anything but this text |
+| `/regex/i` | the expression, case does not matter; `/regex/` — it does |
+| `!/regex/i` | everything the expression does not match |
