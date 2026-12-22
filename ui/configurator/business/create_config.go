@@ -292,8 +292,18 @@ func containsRule(rules []*wizardmodels.RuleState, rule *wizardmodels.RuleState)
 // Отличие от BuildPreviewConfig — ForPreview=false: без preview-truncation
 // больших подписок, то есть на выходе полный конфиг, годный для деплоя.
 // Вызывающий (presenter_save) пишет результат в bin/remote-config.json.
+//
+// Потери сборки идут в попытку отчёта, которую открыл разбор узлов, как у
+// «Итога». Попытку обогнали — конфиг от этого не хуже: показать нечего, и только.
 func BuildRemoteConfig(model *wizardmodels.WizardModel) (string, error) {
-	return buildConfigFromModel(model, false)
+	res, err := buildConfigWithExclusions(model, false)
+	if err != nil {
+		return "", err
+	}
+	corepkg.FeedBuildReportFromBuild(model.BuildReportGen, res)
+	feedRuleTargetResets(model.BuildReportGen, model)
+	config.FinishBuildReport(model.BuildReportGen)
+	return string(res.ConfigJSON), nil
 }
 
 // inMemoryCacheFromModel конвертит model.GeneratedOutbounds/.GeneratedEndpoints

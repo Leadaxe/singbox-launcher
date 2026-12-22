@@ -156,6 +156,17 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				t.Errorf("отчёты разошлись\nбоевой:\n%s\nКонфигуратор:\n%s", strings.Join(liveReport, "\n"), strings.Join(wizardReport, "\n"))
 			}
 
+			// Конфиг машины собирается тем же путём и отдаёт те же потери.
+			if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
+				t.Fatal(err)
+			}
+			if remote, err := wizardbusiness.BuildRemoteConfig(model); err != nil || remote != wizard {
+				t.Errorf("конфиг машины разошёлся с «Итогом»: %v", err)
+			}
+			if got := buildReportLines(t); !reflect.DeepEqual(got, wizardReport) {
+				t.Errorf("отчёт машины разошёлся с «Итогом»:\n%s", strings.Join(got, "\n"))
+			}
+
 			// Предмет проверки на месте, а не совпал пустым.
 			cfg, report := string(live), strings.Join(liveReport, "\n")
 			for _, want := range []string{"own.example", `"OWN"`} {

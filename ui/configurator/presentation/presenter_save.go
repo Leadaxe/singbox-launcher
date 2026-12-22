@@ -362,9 +362,20 @@ func (p *WizardPresenter) exportRemoteConfig() {
 		})
 		return
 	}
+	lines := p.remoteBuildLosses()
 	p.UpdateUI(func() {
-		p.showRemoteExportDialog(outPath)
+		p.showRemoteExportDialog(outPath, lines)
 	})
+}
+
+// remoteBuildLosses — потери только что собранного конфига машины, теми же
+// строками, что на «Итоге». nil — потерь нет или в реестре уже чужая сборка.
+func (p *WizardPresenter) remoteBuildLosses() []wizardbusiness.BuildReportLine {
+	entries, ready, gen := config.BuildReport()
+	if !ready || gen != p.model.BuildReportGen {
+		return nil
+	}
+	return wizardbusiness.BuildReportLines(entries)
 }
 
 // writeRemoteConfig — тело exportRemoteConfig без UI: разбор нод при
@@ -386,8 +397,11 @@ func (p *WizardPresenter) writeRemoteConfig() (string, error) {
 	// больше нет, а разбор запускается только заходом на Rules, поэтому
 	// remote-Save упирался в тупик. Save и так идёт в своей горутине —
 	// разбираем прямо здесь.
-	if p.model.PreviewNeedsParse || len(p.model.GeneratedOutbounds) == 0 {
-		debuglog.InfoLog("exportRemoteConfig: nodes not parsed yet (needsParse=%v, outbounds=%d) — parsing now",
+	//
+	// Разбор нужен и тогда, когда его попытку отчёта обогнали: без неё потери
+	// сборки показать нечем.
+	if p.model.PreviewNeedsParse || len(p.model.GeneratedOutbounds) == 0 || !config.BuildReportGenerationLive(p.model.BuildReportGen) {
+		debuglog.InfoLog("exportRemoteConfig: nodes not parsed for this report (needsParse=%v, outbounds=%d) — parsing now",
 			p.model.PreviewNeedsParse, len(p.model.GeneratedOutbounds))
 		if !p.parseOutboundsForSave() {
 			return "", errors.New(locale.T(saveRemoteNeedsParseText))
@@ -511,7 +525,7 @@ func (p *WizardPresenter) MaterializeAfterClose() {
 // local-пути (showSaveSuccessDialog): OK должен закрывать И диалог, И окно
 // визарда. У ShowInformation кнопка только прячет сам диалог, поэтому после
 // Save окно оставалось открытым — поведение расходилось с local-сохранением.
-func (p *WizardPresenter) showRemoteExportDialog(outPath string) {
+func (p *WizardPresenter) showRemoteExportDialog(outPath string, losses []wizardbusiness.BuildReportLine) {
 	var d dialog.Dialog
 	okButton := widget.NewButton(locale.T("OK"), func() {
 		if d != nil {
@@ -536,13 +550,32 @@ func (p *WizardPresenter) showRemoteExportDialog(outPath string) {
 	pathField.Wrapping = fyne.TextWrapOff
 
 	body := container.NewVBox(messageLabel, pathField)
+	height := float32(260)
+	if len(losses) > 0 {
+		list := container.NewVBox()
+		for i, l := range losses {
+			if i > 0 {
+				list.Add(widget.NewSeparator())
+			}
+			text := widget.NewLabel(l.Text)
+			text.Wrapping = fyne.TextWrapWord
+			list.Add(text)
+		}
+		scroll := container.NewVScroll(list)
+		scroll.SetMinSize(fyne.NewSize(0, 180))
+		title := widget.NewLabel(locale.T("Build warnings:"))
+		title.TextStyle.Bold = true
+		body.Add(title)
+		body.Add(scroll)
+		height = 480
+	}
 
 	d = dialogs.NewCustom(locale.T("Remote config exported"),
 		body, buttonsRow, "", p.guiState.Window)
 	// Ширину задаём явно: Fyne считает её от min-size контента, а у
 	// wrapping-Label он равен одной строке — диалог схлопывался в узкую
 	// колонку (та же ловушка, что с длинными Label в других окнах проекта).
-	d.Resize(fyne.NewSize(720, 260))
+	d.Resize(fyne.NewSize(720, height))
 	d.Show()
 }
 
@@ -582,7 +615,14 @@ func (p *WizardPresenter) modelHasRuleSetFiles() bool {
 // Возвращает false, если нод так и не появилось.
 func (p *WizardPresenter) parseOutboundsForSave() bool {
 	p.UpdateSaveStatusText(locale.T("Parsing subscriptions..."))
-	return p.EnsureOutboundsParsed()
+	if !p.EnsureOutboundsParsed() {
+		return false
+	}
+	if !config.BuildReportGenerationLive(p.model.BuildReportGen) {
+		// Неудача стоит только списка потерь: узлы прошлого разбора верны.
+		p.PrepareFinalBuild()
+	}
+	return !p.model.PreviewNeedsParse && len(p.model.GeneratedOutbounds) > 0
 }
 
 // EnsureOutboundsParsed — общий механизм «дождись/прогони разбор подписок»,
