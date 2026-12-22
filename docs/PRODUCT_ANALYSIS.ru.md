@@ -100,7 +100,7 @@ Per-rule action: `route(outbound)`, `route-options`, `reject`, `direct`.
 `core/state/rule_types.go::SrsBody{Name, SrsURL, Outbound}` + [SPEC 014](../SPECS/014-F-C-RULE_TYPE_SRS_URL/SPEC.md) + [SPEC 020](../SPECS/020-F-C-CUSTOM_SRS_LOCAL_DOWNLOAD/SPEC.md) (local download). Лаунчер:
 
 - кеширует `.srs` файлы в `bin/rule_sets/`
-- запрещает `type: remote` в финальном `config.json` (`convertRuleSetToLocalRequired()` в `core/build/route_merge.go`, [SPEC 045](../SPECS/045-F-C-STATE_CONFIG_DECOUPLING/SPEC.md) фаза 9) — иначе sing-box на cold-start пытается скачать rule-set через VPN-прокси, который ещё не поднят, → fatal. Invariant ловит реальный bug
+- запрещает `type: remote` в финальном `config.json` (`DropUncachedSrsPaths()` в `core/build/rule_set_policy.go`: правило без скачанного файла в конфиг не попадает, [SPEC 045](../SPECS/045-F-C-STATE_CONFIG_DECOUPLING/SPEC.md) фаза 9) — иначе sing-box на cold-start пытается скачать rule-set через VPN-прокси, который ещё не поднят, → fatal. Invariant ловит реальный bug
 - авто-скачивает SRS на открытие configurator (если файл отсутствует)
 - показывает badge ⚠ если SRS file missing
 

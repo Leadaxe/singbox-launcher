@@ -164,7 +164,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `sections.go` | `BuildOutboundsSection`/`BuildEndpointsSection` — отрисовка outbound'ов и endpoint'ов с маркерами парсера и обрезкой для предпросмотра. |
 | `format.go` | Хелперы отступов и форматирования JSON (`Indent`, `FormatSectionJSON`). |
 | `dns_merge.go` | `MergeDNSSection` — наложение DNS-серверов, правил, final и strategy поверх DNS шаблона; вырезание полей, нужных только визарду. |
-| `route_merge.go` | `MergeRouteSection` — добавление включённых пользовательских правил и SRS rule_set'ов; конвертация remote→local rule_set. |
+| `route_merge.go` | `MergeRouteSection` — наложение `final` и `default_domain_resolver` на route шаблона; правила добавляет `MergePresetsIntoRoute`. |
 | `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) — второй проход, добавляющий фрагменты из пресетов через резолверы; дедупликация по тегу. |
 | `preset_expand.go` | `ExpandPreset` — подстановка `@vars`, вычисление `if`/`if_or`, префиксы тегов, чистка висячих ссылок rule_set → `PresetFragments`. (Единый `evalIf` — стадия 3b [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md).) |
 | `preset_outbounds.go` | Раскрытие outbound'ов пресета (режимы add/update, [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md)/057). |

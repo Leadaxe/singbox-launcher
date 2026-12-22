@@ -44,6 +44,11 @@
 - The window no longer slows down or hangs when the installed core cannot start or does not answer: the core is asked once, not on every window update.
 - Pairing a machine again no longer cuts it off if the app is closed or the disk fails halfway: the old keys stay until the new ones are recorded.
 - The machine's file list no longer shows unfinished rule set downloads.
+- The VPN starts from your own servers when the only subscription has never loaded; the build report warns about that subscription.
+- Configurator: the **Final** tab now also names detours it removed and other build losses, the same as after Save.
+- Configurator: a rule whose rule set is not downloaded is left out of the config, the same as when the VPN starts. For a remote machine, missing rule sets are downloaded before its config is built.
+- A remote machine's config no longer keeps a rule aimed at a subscription node: the rule is left out, as on this computer.
+- A config that has never been saved from the Configurator uses the template's final DNS server instead of the first one in the list.
 
 ### Technical / Internal
 -
@@ -90,6 +95,11 @@
 - Окно больше не тормозит и не зависает, если установленное ядро не запускается или не отвечает: ядро спрашивают один раз, а не при каждом обновлении окна.
 - Повторное сопряжение машины больше не лишает связи с ней, если программу закрыли или диск отказал на полпути: старые ключи остаются, пока не записаны новые.
 - В списке файлов машины больше не видно недокачанных наборов правил.
+- VPN запускается на своих серверах, если единственная подписка ещё ни разу не загрузилась; о самой подписке предупреждает отчёт сборки.
+- Конфигуратор: вкладка **Final** теперь называет и снятые detour, и другие потери сборки — те же, что после Save.
+- Конфигуратор: правило, чей набор правил не скачан, не попадает в конфиг — так же, как при запуске VPN. Для удалённой машины недостающие наборы скачиваются до сборки её конфига.
+- В конфиге удалённой машины больше не остаётся правило, нацеленное на узел подписки: оно пропускается, как на этом компьютере.
+- Если Конфигуратор ещё ни разу не сохраняли, последним DNS-сервером становится указанный в шаблоне, а не первый в списке.
 
 ### Техническое / Внутреннее
 -

@@ -162,7 +162,7 @@ handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
 | `sections.go` | `BuildOutboundsSection`/`BuildEndpointsSection` — render outbounds/endpoints with parser markers + preview truncation. |
 | `format.go` | Indentation + JSON formatting helpers (`Indent`, `FormatSectionJSON`). |
 | `dns_merge.go` | `MergeDNSSection` — overlay DNS servers/rules/final/strategy onto template DNS; strip wizard-only fields. |
-| `route_merge.go` | `MergeRouteSection` — append enabled custom-rules + SRS rule_sets; remote→local rule_set conversion. |
+| `route_merge.go` | `MergeRouteSection` — overlay `final` and `default_domain_resolver` onto the template route; rules come from `MergePresetsIntoRoute`. |
 | `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) — second pass appending preset-bundled fragments via the resolvers; dedup by tag. |
 | `preset_expand.go` | `ExpandPreset` — substitute `@vars`, eval `if`/`if_or`, prefix tags, clean dangling rule_set refs → `PresetFragments`. (Unified `evalIf` in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage 3b.) |
 | `preset_outbounds.go` | Preset outbound expansion (add/update modes, [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md)/057). |
