@@ -19,7 +19,7 @@
       "core/config/endpoint_schemes.go:applyTailscaleStateDirectory",
       "ui/configurator/dialogs/add_server_tailscale.go:tailscaleDocument",
       "ui/configurator/tabs/dns_server_form.go:dnsTypeTailscale",
-      "core/config/registry/registry.go:Registry.ExitCapable",
+      "core/config/registry/query.go:Registry.ExitCapable",
       "core/config/configtypes/types.go:ParsedNode.IsExitCapable"
     ],
     "dart": [
