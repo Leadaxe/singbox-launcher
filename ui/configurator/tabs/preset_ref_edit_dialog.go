@@ -528,6 +528,7 @@ func showEditPresetRefDialog(
 				model.PresetRefs = append(model.PresetRefs[:idx], model.PresetRefs[idx+1:]...)
 				wizardmodels.CompactRuleOrderIndices(model, wizardmodels.SlotKindPresetRef, idx)
 				presenter.MarkAsChanged()
+				presenter.RefreshAfterPresetToggle()
 				editWindow.Close()
 				refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 			},

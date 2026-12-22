@@ -274,6 +274,7 @@ func buildSinglePresetRefRow(
 				model.PresetRefs = append(model.PresetRefs[:deletedIdx], model.PresetRefs[deletedIdx+1:]...)
 				wizardmodels.CompactRuleOrderIndices(model, wizardmodels.SlotKindPresetRef, deletedIdx)
 				presenter.MarkAsChanged()
+				presenter.RefreshAfterPresetToggle()
 				refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 			},
 			guiState.Window,
