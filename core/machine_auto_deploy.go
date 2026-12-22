@@ -15,11 +15,13 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
+	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
@@ -93,7 +95,11 @@ func (ac *AppController) AutoDeployMachine(d services.RemoteDaemon, trigger stri
 	default:
 		debuglog.WarnLog("auto-deploy[%s]: %s: %s — %s", trigger, d.Name, out.Result, out.Note)
 	}
-	if ac.EventBus != nil && out.Result != services.AutoDeploySkipped && out.Result != services.AutoDeployNotConfigured {
+	// Несобравшийся конфиг пробуют на каждом тике; о той же причине второй раз
+	// не уведомляют.
+	repeated := out.Result == services.AutoDeployBuildFailed && d.LastAutoDeploy != nil &&
+		d.LastAutoDeploy.Result == out.Result && d.LastAutoDeploy.Note == out.Note
+	if ac.EventBus != nil && !repeated && out.Result != services.AutoDeploySkipped && out.Result != services.AutoDeployNotConfigured {
 		ac.EventBus.Publish(events.Event{
 			Kind: events.MachineAutoDeploy,
 			Payload: events.MachineAutoDeployPayload{
@@ -106,14 +112,19 @@ func (ac *AppController) AutoDeployMachine(d services.RemoteDaemon, trigger stri
 
 func (ac *AppController) autoDeployMachine(registry *services.RemoteRegistry, d services.RemoteDaemon,
 	trigger string, force bool) services.MachineAutoDeployOutcome {
-	dataDir := ac.FileService.Layout.Data
-	configPath := platform.GetRemoteConfigPathFor(dataDir, d.ID)
-
 	// 1. Машина должна отвечать до того, как мы тратим сеть на подписки.
 	h := registry.HealthWithin(d.ID, autoDeployHealthTimeout)
 	if h.Err != "" {
 		return services.MachineAutoDeployOutcome{Result: services.AutoDeployUnreachable, Note: h.Err}
 	}
+	return ac.autoDeployHealthyMachine(registry, d, h, trigger, force)
+}
+
+// autoDeployHealthyMachine — шаги 2–7: машина ответила, h — её состояние.
+func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegistry, d services.RemoteDaemon,
+	h services.RemoteHealth, trigger string, force bool) services.MachineAutoDeployOutcome {
+	dataDir := ac.FileService.Layout.Data
+	configPath := platform.GetRemoteConfigPathFor(dataDir, d.ID)
 
 	// 2. Конфиг до обхода: его sha и есть «что пользователь оставил».
 	shaBefore := fileSHA256(configPath)
@@ -124,24 +135,27 @@ func (ac *AppController) autoDeployMachine(registry *services.RemoteRegistry, d 
 
 	// 3. Подписки профиля машины.
 	statePath := platform.GetWizardStatePathFor(dataDir, constants.ConfigTargetRemote, d.ID)
+	setProgress := func(p services.AutoDeployProgress) {
+		if err := registry.SetAutoDeployProgress(d.ID, p); err != nil {
+			debuglog.WarnLog("auto-deploy[%s]: %s: record progress: %v", trigger, d.Name, err)
+		}
+	}
+	progress := services.AutoDeployProgress{}
+	if d.AutoDeployProgress != nil {
+		progress = *d.AutoDeployProgress
+	} else if st, err := state.Load(statePath); err == nil {
+		// Первый обход машины: точка отсчёта — узлы до загрузки. Пересборка без
+		// новых узлов могла бы отправить изменения, к подпискам не относящиеся.
+		progress.NodesSHA = subscriptionNodesDigest(st)
+		setProgress(progress)
+	}
 	settings := locale.LoadSettings(dataDir.Bin())
 	res, err := ac.ConfigService.refreshStaleSubscriptionsAt(statePath, settings, force, time.Now().UTC())
 	if err != nil {
 		return services.MachineAutoDeployOutcome{Result: services.AutoDeployFailed, SHABefore: shaBefore,
 			Note: "refresh subscriptions: " + err.Error()}
 	}
-	if len(res.Failed) > 0 {
-		ids := make([]string, 0, len(res.Failed))
-		for id, msg := range res.Failed {
-			ids = append(ids, id+": "+msg)
-		}
-		ac.scheduleMachineRefreshRetry(d, trigger)
-		return services.MachineAutoDeployOutcome{Result: services.AutoDeployFailed, SHABefore: shaBefore,
-			Note: "subscription fetch failed (" + strings.Join(ids, "; ") + "), retry in " + autoDeployRefreshRetryDelay.String()}
-	}
 	if len(res.Changed) > 0 && ac.EventBus != nil {
-		// Открытый Конфигуратор этой машины должен узнать о внешней записи
-		// (SPEC 160 §E), иначе его Save перезапишет свежие узлы.
 		ac.EventBus.Publish(events.Event{
 			Kind: events.StateChanged,
 			Payload: events.StateChangedPayload{
@@ -150,41 +164,103 @@ func (ac *AppController) autoDeployMachine(registry *services.RemoteRegistry, d 
 			},
 		})
 	}
-	if len(res.Changed) == 0 {
+	failNote := ""
+	if len(res.Failed) > 0 {
+		ids := make([]string, 0, len(res.Failed))
+		for id, msg := range res.Failed {
+			ids = append(ids, id+": "+msg)
+		}
+		sort.Strings(ids)
+		failNote = "subscription fetch failed (" + strings.Join(ids, "; ") + ")"
+	}
+	if res.FirstFailure {
+		// Первый сбой подряд — этот тик ждёт повтора: он может принести
+		// недостающее, и машину не придётся перезапускать дважды. Подписка,
+		// которая уже была в ошибке, остальные не задерживает.
+		ac.scheduleMachineRefreshRetry(d, trigger)
+		return services.MachineAutoDeployOutcome{Result: services.AutoDeployFailed, SHABefore: shaBefore,
+			Note: failNote + ", retry in " + autoDeployRefreshRetryDelay.String()}
+	}
+
+	// 4. Новее ли узлы того, что обход уже довёл до машины.
+	st, err := state.Load(statePath)
+	if err != nil {
+		return services.MachineAutoDeployOutcome{Result: services.AutoDeployFailed, SHABefore: shaBefore,
+			Note: "load state: " + err.Error()}
+	}
+	nodesSHA := subscriptionNodesDigest(st)
+	settled := services.AutoDeployProgress{NodesSHA: nodesSHA}
+	skip := func(shaAfter, note string) services.MachineAutoDeployOutcome {
+		if failNote != "" {
+			note += "; " + failNote
+		}
 		return services.MachineAutoDeployOutcome{Result: services.AutoDeploySkipped, SHABefore: shaBefore,
-			SHAAfter: shaBefore, Note: "subscriptions unchanged"}
+			SHAAfter: shaAfter, Note: note}
+	}
+	// Конфиг на диске собрал сам обход поверх того, что работает на машине:
+	// для правила «не отправлять собранное пользователем» точка отсчёта —
+	// работающий конфиг.
+	base := shaBefore
+	unsent := progress.BuiltSHA != "" && progress.BuiltSHA == shaBefore && progress.BaseSHA == h.ActiveSHA
+	if unsent {
+		base = h.ActiveSHA
+	}
+	nodesNewer := progress.NodesSHA != nodesSHA
+	if !nodesNewer && !unsent {
+		return skip(shaBefore, "subscriptions unchanged")
 	}
 
-	// 4. Пересборка тем же шагом, что Save Мастера машины.
-	if ac.MachineConfigRebuildFunc == nil {
-		return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
-			Note: "config builder is not available (headless)"}
-	}
-	if _, err := ac.MachineConfigRebuildFunc(d.ID); err != nil {
-		return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
-			Note: "build: " + err.Error()}
+	// 5. Пересборка тем же шагом, что Save Мастера машины. Неудача точку не
+	// двигает: узлы ждут следующего тика.
+	if nodesNewer {
+		if ac.MachineConfigRebuildFunc == nil {
+			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
+				Note: "config builder is not available (headless)"}
+		}
+		if _, err := ac.MachineConfigRebuildFunc(d.ID); err != nil {
+			// Отвергнутый ядром конфиг записан на диск — он тоже собран обходом.
+			if built := fileSHA256(configPath); base == h.ActiveSHA && built != shaBefore {
+				progress.BuiltSHA, progress.BaseSHA = built, h.ActiveSHA
+				setProgress(progress)
+			}
+			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
+				Note: "build: " + err.Error()}
+		}
 	}
 
-	// 5. Изменился ли конфиг от пересборки.
+	// 6. Изменился ли конфиг и можно ли его отправить (§3.3–3.4).
 	shaAfter := fileSHA256(configPath)
-	if shaAfter == "" || shaAfter == shaBefore {
-		return services.MachineAutoDeployOutcome{Result: services.AutoDeploySkipped, SHABefore: shaBefore,
-			SHAAfter: shaAfter, Note: "config unchanged"}
+	if shaAfter == "" || shaAfter == base {
+		setProgress(settled)
+		return skip(shaAfter, "config unchanged")
 	}
-
-	// 6. Решение по §3.3–3.4.
-	if ok, reasons := autoDeployDecision(shaBefore, shaAfter, h, d.CoreWarnAck, constants.RequiredCoreVersion); !ok {
-		return services.MachineAutoDeployOutcome{Result: services.AutoDeploySkipped, SHABefore: shaBefore,
-			SHAAfter: shaAfter, Note: strings.Join(reasons, "; ")}
+	if ok, reasons := autoDeployDecision(base, shaAfter, h, d.CoreWarnAck, constants.RequiredCoreVersion); !ok {
+		if base == h.ActiveSHA {
+			// Машина не готова: собранное ждёт следующего тика.
+			setProgress(services.AutoDeployProgress{NodesSHA: nodesSHA, BuiltSHA: shaAfter, BaseSHA: h.ActiveSHA})
+		} else {
+			// Ждёт ручного Deploy; новые узлы уже в собранном конфиге.
+			setProgress(settled)
+		}
+		return skip(shaAfter, strings.Join(reasons, "; "))
 	}
 
 	// 7. Доставка той же цепочкой, что кнопка Deploy.
+	// Попытка одна: сорвавшуюся доставку повторяет кнопка Deploy или следующее
+	// изменение узлов.
+	setProgress(settled)
 	dres, err := registry.Deploy(d.ID, nil)
 	if err != nil {
 		return services.MachineAutoDeployOutcome{Result: services.AutoDeployFailed, SHABefore: shaBefore,
 			SHAAfter: shaAfter, Note: "deploy: " + err.Error()}
 	}
-	note := fmt.Sprintf("%d subscription(s) changed: %s", len(res.Changed), strings.Join(res.Titles, ", "))
+	note := "nodes loaded earlier"
+	if len(res.Changed) > 0 {
+		note = fmt.Sprintf("%d subscription(s) changed: %s", len(res.Changed), strings.Join(res.Titles, ", "))
+	}
+	if failNote != "" {
+		note += "; " + failNote
+	}
 	if len(dres.ResourcesKept) > 0 {
 		note += fmt.Sprintf("; %d rule-set(s) kept at the previous version (referenced by the machine's config): %s",
 			len(dres.ResourcesKept), strings.Join(dres.ResourcesKept, ", "))
@@ -225,7 +301,8 @@ func autoDeployDecision(shaBefore, shaAfter string, h services.RemoteHealth,
 }
 
 // scheduleMachineRefreshRetry — один повтор фетча подписок машины через 15 с
-// после провала. Повтор только освежает файл состояния (деплой — дело
+// после первого провала подряд. Качаются устаревшие, а значит и упавшие
+// (sourceIsStale). Повтор только освежает файл состояния (деплой — дело
 // следующего тика), поэтому исход не публикуется.
 func (ac *AppController) scheduleMachineRefreshRetry(d services.RemoteDaemon, trigger string) {
 	time.AfterFunc(autoDeployRefreshRetryDelay, func() {

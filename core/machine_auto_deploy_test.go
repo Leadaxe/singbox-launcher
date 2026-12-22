@@ -1,10 +1,19 @@
 package core
 
 import (
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"singbox-launcher/core/services"
+	"singbox-launcher/core/state"
+	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/paths"
+	"singbox-launcher/internal/platform"
 )
 
 // TestAutoDeployDecision — таблица решений SPEC 164 §3.3–3.4: деплоим только
@@ -69,5 +78,105 @@ func TestAutoDeployDecision(t *testing.T) {
 				t.Fatalf("ok with reasons %v", reasons)
 			}
 		})
+	}
+}
+
+// TestAutoDeployDeliversNodesLoadedEarlier — узлы, записанные в файл машины при
+// частичном сбое, доезжают до сборки на следующем тике; упавшая подписка их не
+// задерживает и опрашивается каждый тик. Собранное обходом, но не отправленное
+// (машина не готова) отправляется потом; собранное пользователем — никогда.
+func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
+	dataDir := paths.DataDir(t.TempDir())
+	ac := &AppController{FileService: &services.FileService{Layout: paths.Layout{Data: dataDir}}, ctx: context.Background()}
+	ac.ConfigService = &ConfigService{ac: ac}
+	if err := os.MkdirAll(dataDir.Bin(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir.Bin(), "remote-daemons.json"),
+		[]byte(`[{"id":"m1","name":"m1","addr":"127.0.0.1:1","auto_deploy_subscriptions":true}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	registry := services.NewRemoteRegistry(dataDir)
+	machine := func() services.RemoteDaemon {
+		t.Helper()
+		d, ok, err := registry.Get("m1")
+		if err != nil || !ok {
+			t.Fatalf("machine: ok=%v err=%v", ok, err)
+		}
+		return d
+	}
+
+	good, bad := newStubSub(t, vlessLine(1, "A")), newStubSub(t, vlessLine(2, "B"))
+	first, second := newFetchTestSource(good.srv.URL), newFetchTestSource(bad.srv.URL)
+	second.ID = "01FETCHSUB0000000000000001"
+	fetchOnce(t, first, locale.Settings{})
+	fetchOnce(t, second, locale.Settings{})
+	statePath := platform.GetWizardStatePathFor(dataDir, constants.ConfigTargetRemote, "m1")
+	if err := (&state.State{Sources: []state.Source{*first, *second}}).Save(statePath); err != nil {
+		t.Fatal(err)
+	}
+	configPath := platform.GetRemoteConfigPathFor(dataDir, "m1")
+	builds := 0
+	build := func(string) (string, error) {
+		s, err := state.Load(statePath)
+		if err != nil {
+			return "", err
+		}
+		builds++
+		return configPath, os.WriteFile(configPath, []byte(nodeTags(&s.Sources[0])+"|"+nodeTags(&s.Sources[1])), 0o644)
+	}
+	ac.MachineConfigRebuildFunc = build
+	if _, err := build(""); err != nil {
+		t.Fatal(err)
+	}
+	builds = 0
+	active := fileSHA256(configPath)
+	health := services.RemoteHealth{Reachable: true, CoreStatus: "stopped", Version: constants.RequiredCoreVersion,
+		ActiveSHA: active, LastGoodSHA: active}
+	tick := func(force bool) services.MachineAutoDeployOutcome {
+		return ac.autoDeployHealthyMachine(registry, machine(), health, "test", force)
+	}
+
+	// Тик 1: у первой новый узел, вторая упала — ждём повтора.
+	good.set(vlessLine(1, "A")+"\n"+vlessLine(3, "NEW"), http.StatusOK)
+	bad.set("down", http.StatusInternalServerError)
+	if out := tick(true); out.Result != services.AutoDeployFailed || builds != 0 {
+		t.Fatalf("tick 1: %+v, builds %d", out, builds)
+	}
+	// Тик 2: вторая всё ещё лежит, но узлы первой доезжают до сборки. Ядро на
+	// машине не запущено — отправка ждёт.
+	if out := tick(false); out.Result != services.AutoDeploySkipped || builds != 1 {
+		t.Fatalf("tick 2: %+v, builds %d", out, builds)
+	}
+	if got, _ := os.ReadFile(configPath); string(got) != "A,NEW|B" {
+		t.Fatalf("built config = %s", got)
+	}
+	s, err := state.Load(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Sources[1].UpdateStatus.ErrorCount; n != 2 {
+		t.Fatalf("attempts of the failed subscription = %d, want one per tick", n)
+	}
+	// Тик 3: ядро работает — собранное отправляется без новой сборки (адреса у
+	// машины нет, поэтому сама доставка срывается), и попытка одна.
+	health.CoreStatus = "started"
+	if out := tick(false); out.Result != services.AutoDeployFailed || !strings.HasPrefix(out.Note, "deploy: ") || builds != 1 {
+		t.Fatalf("tick 3: %+v, builds %d", out, builds)
+	}
+	if out := tick(false); out.Result != services.AutoDeploySkipped || builds != 1 {
+		t.Fatalf("tick 4: %+v, builds %d", out, builds)
+	}
+
+	// Пользователь собрал свой конфиг и не отправил: обход его не отправляет.
+	if err := os.WriteFile(configPath, []byte("made by the user"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	good.set(vlessLine(1, "A")+"\n"+vlessLine(4, "NEWER"), http.StatusOK)
+	if out := tick(true); out.Result != services.AutoDeploySkipped || !strings.Contains(out.Note, "manual Deploy expected") {
+		t.Fatalf("user's build: %+v", out)
+	}
+	if out := tick(false); out.Result != services.AutoDeploySkipped {
+		t.Fatalf("after the user's build: %+v", out)
 	}
 }

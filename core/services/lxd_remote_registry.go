@@ -106,6 +106,23 @@ type RemoteDaemon struct {
 	// авто-деплоя (SPEC 164 §4.3). Перезаписывается каждым обходом, где
 	// машина рассматривалась; nil — ещё не рассматривалась.
 	LastAutoDeploy *AutoDeployRecord `json:"last_auto_deploy,omitempty"`
+	// AutoDeployProgress — что обход авто-деплоя уже довёл до машины; nil —
+	// обход её ещё не собирал.
+	AutoDeployProgress *AutoDeployProgress `json:"auto_deploy_progress,omitempty"`
+}
+
+// AutoDeployProgress — точка, на которой остановился обход авто-деплоя. Узлы
+// подписок попадают в файл состояния и мимо обхода (повтор, частичный сбой), и
+// «пора пересобирать» решается сравнением с ней, а не итогом текущей загрузки.
+type AutoDeployProgress struct {
+	// NodesSHA — отпечаток узлов подписок, по которым решение уже принято:
+	// отправлены, собраны или не изменили конфиг.
+	NodesSHA string `json:"nodes_sha,omitempty"`
+	// BuiltSHA и BaseSHA — конфиг, который обход собрал поверх работающего на
+	// машине BaseSHA, но не отправил: машина была не готова. Следующий тик
+	// вправе отправить его — это не ручная сборка пользователя.
+	BuiltSHA string `json:"built_sha,omitempty"`
+	BaseSHA  string `json:"base_sha,omitempty"`
 }
 
 // AutoDeployRecord — одна запись журнала авто-деплоя машины (SPEC 164 §4.3).
@@ -1048,6 +1065,17 @@ func (r *RemoteRegistry) SetLastAutoDeploy(id string, rec AutoDeployRecord) erro
 	return r.mutate(id, func(d *RemoteDaemon) bool {
 		cp := rec
 		d.LastAutoDeploy = &cp
+		return true
+	})
+}
+
+// SetAutoDeployProgress записывает точку обхода авто-деплоя.
+func (r *RemoteRegistry) SetAutoDeployProgress(id string, p AutoDeployProgress) error {
+	return r.mutate(id, func(d *RemoteDaemon) bool {
+		if d.AutoDeployProgress != nil && *d.AutoDeployProgress == p {
+			return false
+		}
+		d.AutoDeployProgress = &p
 		return true
 	})
 }
