@@ -27,6 +27,17 @@ func findNodeByFinalTag(s *state.State, finalTag string) (*state.Source, *state.
 }
 
 func emittedNode(s *state.State, finalTag string, allSources bool) (*state.Source, *state.Node) {
+	for _, t := range finalNodeTags(s, allSources) {
+		if t.Tag == finalTag {
+			return nodeAt(s, t)
+		}
+	}
+	return nil, nil
+}
+
+// finalNodeTags — финальные теги узлов состояния; allSources — как если бы
+// выключенные источники были включены. Системных тегов шаблона здесь нет.
+func finalNodeTags(s *state.State, allSources bool) []config.FinalNodeTag {
 	pc := &config.ParserConfig{}
 	pc.ParserConfig.Outbounds = append([]configtypes.Direction(nil), s.Directions...)
 	for i := range s.Sources {
@@ -36,36 +47,19 @@ func emittedNode(s *state.State, finalTag string, allSources bool) (*state.Sourc
 		}
 		pc.ParserConfig.Proxies = append(pc.ParserConfig.Proxies, ps)
 	}
-	// Теги свёрток занимают имена раньше узлов — как в
-	// GenerateOutboundsFromParserConfig.
-	tagCounts := map[string]int{}
-	_, replaceTags := config.PrepareFolderReplaces(pc, nil, nil)
-	for _, tag := range replaceTags {
-		tagCounts[tag] = 1
+	nodes, _ := config.FinalNodeTags(pc, nil)
+	return nodes
+}
+
+// nodeAt — запись узла по его месту.
+func nodeAt(s *state.State, t config.FinalNodeTag) (*state.Source, *state.Node) {
+	src := &s.Sources[t.Source]
+	if src.Kind != state.SourceKindFolder && src.Kind != state.SourceKindSubscription {
+		return src, &src.Node
 	}
-	for i, ps := range pc.ParserConfig.Proxies {
-		if ps.Disabled || ps.Canonical == nil {
-			continue
-		}
-		// Выключенный узел имя занимает, но в ответ эмиссии не попадает; здесь
-		// он нужен — его тоже могли выключить после запуска. Nodes — срез
-		// проекции, состояние не задето.
-		for j := range ps.Canonical.Nodes {
-			ps.Canonical.Nodes[j].Enabled = true
-		}
-		for _, n := range config.EmitCanonicalSource(ps, i, tagCounts).Nodes {
-			if n.Tag != finalTag {
-				continue
-			}
-			src := &s.Sources[i]
-			if src.Kind != state.SourceKindFolder && src.Kind != state.SourceKindSubscription {
-				return src, &src.Node
-			}
-			for j := range src.Nodes {
-				if src.Nodes[j].Tag == n.CanonicalLink.Tag {
-					return src, &src.Nodes[j]
-				}
-			}
+	for j := range src.Nodes {
+		if src.Nodes[j].Tag == t.Raw {
+			return src, &src.Nodes[j]
 		}
 	}
 	return nil, nil

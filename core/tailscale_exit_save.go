@@ -115,20 +115,29 @@ type ownTailscaleNode struct {
 	node *state.Node
 }
 
-// ownTailscaleNodes — свои узлы tailnet профиля: корневые и члены папок. У узла
-// подписки записи нет, он сюда не входит.
+// ownTailscaleNodes — свои узлы tailnet профиля под тегами, которые им дала
+// сборка: корневые и члены папок, у узла подписки записи нет. Узел выключенного
+// источника тоже входит (источник могли выключить после запуска ядра), если его
+// тег не достался другому.
 func ownTailscaleNodes(s *state.State) []ownTailscaleNode {
 	if s == nil {
 		return nil
 	}
 	var out []ownTailscaleNode
-	for _, o := range state.OwnServers(s.Sources) {
-		n := &s.Sources[o.Source].Node
-		if o.InFolder() {
-			n = &s.Sources[o.Source].Nodes[o.Node]
+	taken := map[string]bool{}
+	add := func(t config.FinalNodeTag) {
+		src, n := nodeAt(s, t)
+		if n != nil && src.Kind != state.SourceKindSubscription && isTailscaleServer(n) {
+			out = append(out, ownTailscaleNode{tag: t.Tag, node: n})
 		}
-		if isTailscaleServer(n) {
-			out = append(out, ownTailscaleNode{tag: o.Tag, node: n})
+	}
+	for _, t := range finalNodeTags(s, false) {
+		taken[t.Tag] = true
+		add(t)
+	}
+	for _, t := range finalNodeTags(s, true) {
+		if !s.Sources[t.Source].Enabled && !taken[t.Tag] {
+			add(t)
 		}
 	}
 	return out

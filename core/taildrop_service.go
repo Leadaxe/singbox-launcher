@@ -50,6 +50,10 @@ func (ac *AppController) taildropServiceTags() []string {
 type taildropStateCache struct {
 	mu     sync.Mutex
 	byPath map[string]taildropCachedState
+	// doubleCopy — цели двойного копирования состояния doubleCopyOf: их
+	// спрашивает опрос буфера, а раздача тегов проходит все узлы.
+	doubleCopyOf *state.State
+	doubleCopy   []taildropDoubleCopyTarget
 }
 
 type taildropCachedState struct {

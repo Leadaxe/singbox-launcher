@@ -10,6 +10,7 @@ package business
 import (
 	"strings"
 
+	"singbox-launcher/core/config"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -68,8 +69,7 @@ func FolderServerTag(model *wizardmodels.WizardModel, tag string) bool {
 }
 
 // emittedUnder — выпустит ли сборка сервер под его тегом, без суффикса. Пул
-// узлов построен — по нему (та же эмиссия, что у сборки), иначе — по порядку
-// источников.
+// узлов построен — по нему, иначе — по раздаче тегов той же эмиссией.
 func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) bool {
 	if len(model.NodePool) > 0 {
 		final := map[ownServerKey]string{}
@@ -80,8 +80,32 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 		}
 		return func(o corestate.OwnServer) bool { return final[keyOfLink(o.Link)] == o.Tag }
 	}
-	first := corestate.FinalTagHolders(model.Sources)
-	return func(o corestate.OwnServer) bool { return !heldEarlier(first, o) }
+	// Списки целей собирает каждая строка правил, а проход идёт по всем узлам:
+	// до следующей правки модели он один. Ревизия 0 — модель ещё без счёта.
+	holders := model.FinalTagHoldersMemo
+	if holders == nil || model.Revision == 0 || model.FinalTagHoldersMemoRev != model.Revision {
+		holders = finalTagHolders(model)
+		model.FinalTagHoldersMemo, model.FinalTagHoldersMemoRev = holders, model.Revision
+	}
+	return func(o corestate.OwnServer) bool { return !heldEarlier(holders, o) }
+}
+
+// finalTagHolders — кому сборка отдаст каждый финальный тег. Построенная
+// свёртка стоит раньше всех источников: Source = -1.
+func finalTagHolders(model *wizardmodels.WizardModel) map[string]config.FinalNodeTag {
+	system := collectActivePresetOutboundTags(model)
+	if td := model.TemplateData; td != nil {
+		system = append(system, td.SystemOutboundTags()...)
+	}
+	nodes, replaces := config.FinalNodeTags(model.AsParserConfig(), system)
+	out := make(map[string]config.FinalNodeTag, len(nodes)+len(replaces))
+	for _, tag := range replaces {
+		out[tag] = config.FinalNodeTag{Tag: tag, Source: -1}
+	}
+	for _, n := range nodes {
+		out[n.Tag] = n
+	}
+	return out
 }
 
 // ownServerKey — адрес сервера для карт.
@@ -93,10 +117,10 @@ func keyOfLink(l corestate.NodeLink) ownServerKey {
 	return ownServerKey{strings.TrimSpace(l.FolderID), l.Tag}
 }
 
-// heldEarlier — финальный тег сервера займёт узел, стоящий выше него.
-func heldEarlier(first map[string]corestate.NodePos, o corestate.OwnServer) bool {
-	at, ok := first[o.Tag]
-	return ok && (at.Source < o.Source || at.Source == o.Source && at.Node < o.Node)
+// heldEarlier — финальный тег сервера займёт свёртка или узел, стоящий выше.
+func heldEarlier(holders map[string]config.FinalNodeTag, o corestate.OwnServer) bool {
+	at, ok := holders[o.Tag]
+	return ok && (at.Source < o.Source || at.Source == o.Source && o.InFolder() && at.Raw != o.Link.Tag)
 }
 
 // captureOwnServers — свои серверы до правки (для retargetOwnServers).
@@ -133,7 +157,7 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 		byKey[keyOfLink(after[i].Link)] = i
 	}
 	var owners map[string]string
-	var first map[string]corestate.NodePos
+	var holders map[string]config.FinalNodeTag
 	renames := map[string]string{}
 	lost := map[string]bool{}
 	for i, was := range before {
@@ -151,13 +175,13 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 		now := after[at]
 		if owners == nil {
 			owners = ModelTagOwners(m)
-			first = corestate.FinalTagHolders(m.Sources)
+			holders = finalTagHolders(m)
 		}
 		if owners[was.Tag] != "" || !holdsTag(before, i) &&
 			(corestate.HasNamesake(before, i) || !was.On && anyNamesake(before, i)) {
 			continue
 		}
-		if heldEarlier(first, now) ||
+		if heldEarlier(holders, now) ||
 			now.InFolder() && (owners[now.Tag] != "" || corestate.HasNamesake(after, at)) {
 			lost[was.Tag] = true
 			continue

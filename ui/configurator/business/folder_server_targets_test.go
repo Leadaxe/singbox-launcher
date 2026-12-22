@@ -2,6 +2,7 @@ package business
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	corestate "singbox-launcher/core/state"
@@ -89,7 +90,7 @@ func TestFolderServerTargetsFollowTheServer(t *testing.T) {
 		}, "W-DE"},
 		{"a subscription above takes the new tag", func(_ *testing.T, m *wizardmodels.WizardModel) {
 			sub := wizardmodels.Source{ID: "01SUB", Node: corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true},
-				Nodes: []corestate.Node{{Kind: corestate.SourceKindServer, Tag: "X-DE", Enabled: true}}}
+				Nodes: []corestate.Node{{Kind: corestate.SourceKindServer, Tag: "X-DE", Enabled: true, Body: json.RawMessage(`{"type":"vless"}`)}}}
 			m.Sources = append([]wizardmodels.Source{sub}, m.Sources...)
 			RetargetAfterFolderTagPolicy(m, func() { m.Sources[1].TagPolicy = &corestate.TagPolicy{Prefix: "X-"} })
 		}, "W-DE"},
@@ -169,5 +170,65 @@ func TestRootServerTargetIgnoresAFolderNamesake(t *testing.T) {
 	}
 	if rule, dns := folderTargetsNow(t, m); rule != "H-W-DE" || dns != "H-W-DE" {
 		t.Errorf("targets = %q, %q; want the moved server", rule, dns)
+	}
+}
+
+// Пул узлов ещё не построен: имя сервера папки, которое сборка отдала суффиксом
+// («W-DE #2») или свёртке, целью не предлагается, и цель за ним не идёт.
+func TestFolderRuleTargetsFollowUniqueSuffix(t *testing.T) {
+	m := folderTargetsModel()
+	two := m.Sources[0].Nodes[0]
+	two.Tag = "DE #2"
+	m.Sources[0].Nodes = append(m.Sources[0].Nodes, two)
+	own := func(tag string) wizardmodels.Source {
+		n := two
+		n.Tag = tag
+		return wizardmodels.Source{ID: "01" + tag, Node: n}
+	}
+	offered := func(m *wizardmodels.WizardModel) string {
+		var tags []string
+		for _, target := range FolderRuleTargets(m) {
+			tags = append(tags, target.Tag)
+		}
+		return strings.Join(tags, ", ")
+	}
+	if got := offered(m); got != "W-DE, W-NL, W-DE #2, FR" {
+		t.Fatalf("без тёзок предложены %q", got)
+	}
+	sub := wizardmodels.Source{ID: "01SUB", Node: corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true},
+		Nodes: []corestate.Node{own("W-DE").Node}}
+	m.Sources = append([]wizardmodels.Source{sub}, m.Sources...)
+	if got := offered(m); got != "W-NL, FR" {
+		t.Errorf("под подпиской с «W-DE» предложены %q", got)
+	}
+
+	// Перенос в папку «W-» даёт серверу имя «W-X #2», занятое суффиксом.
+	m = folderTargetsModel()
+	twice := sub
+	twice.Nodes = []corestate.Node{own("W-X").Node, own("W-X").Node}
+	m.Sources = append([]wizardmodels.Source{twice}, m.Sources...)
+	m.CustomRules[0].SelectedOutbound = "FR"
+	m.Sources[2].Nodes[0].Tag = "X #2"
+	m.Sources[2].TagPolicy = &corestate.TagPolicy{Prefix: "W-"}
+	retargetOwnServers(m, []corestate.OwnServer{{Link: corestate.NodeLink{FolderID: "01HOME", Tag: "X #2"}, Tag: "FR",
+		On: true, Source: 2}}, nil)
+	if got := m.CustomRules[0].SelectedOutbound; got != "FR" {
+		t.Errorf("цель ушла на %q — это узел подписки", got)
+	}
+}
+
+// Свёртка занимает имя раньше узлов, но спор с системным тегом шаблона
+// проигрывает — тогда имя остаётся узлу.
+func TestFinalTagHoldersFoldAgainstSystemTag(t *testing.T) {
+	m := folderTargetsModel()
+	m.Sources[1].Nodes[0].Tag = "sys"
+	m.Sources[0].Replace = &corestate.FolderReplace{Mode: corestate.FolderReplaceManual, Tag: "sys"}
+	if at := finalTagHolders(m)["sys"]; at.Source != -1 {
+		t.Errorf("имя свёртки держит источник %d", at.Source)
+	}
+	m.TemplateData = &wizardtemplate.TemplateData{Config: map[string]json.RawMessage{
+		"outbounds": json.RawMessage(`[{"type":"direct","tag":"sys"}]`)}}
+	if at := finalTagHolders(m)["sys"]; at.Source != 1 {
+		t.Errorf("свёртка не собрана, а имя держит источник %d", at.Source)
 	}
 }
