@@ -99,14 +99,14 @@ func SetBodyTopLevelString(body []byte, key, value string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// findOwnTailscaleNode — свой узел tailscale с финальным тегом finalTag.
+// findOwnTailscaleNode — свой узел tailscale с финальным тегом finalTag. Узел
+// подписки, которому сборка отдала этот тег, своим не считается.
 func findOwnTailscaleNode(s *state.State, finalTag string) *state.Node {
-	for _, own := range ownTailscaleNodes(s) {
-		if own.tag == finalTag {
-			return own.node
-		}
+	src, node := state.FindNodeByFinalTag(s.Sources, finalTag)
+	if node == nil || src.Kind == state.SourceKindSubscription || !isTailscaleServer(node) {
+		return nil
 	}
-	return nil
+	return node
 }
 
 // ownTailscaleNode — свой узел tailnet профиля и его финальный тег.
@@ -121,33 +121,28 @@ func ownTailscaleNodes(s *state.State) []ownTailscaleNode {
 	if s == nil {
 		return nil
 	}
-	isTailscale := func(n *state.Node) bool {
-		if n.Kind != state.SourceKindServer || len(n.Body) == 0 {
-			return false
-		}
-		var head struct {
-			Type string `json:"type"`
-		}
-		return json.Unmarshal(n.Body, &head) == nil && head.Type == "tailscale"
-	}
 	var out []ownTailscaleNode
-	for i := range s.Sources {
-		src := &s.Sources[i]
-		switch src.Kind {
-		case state.SourceKindServer:
-			if isTailscale(&src.Node) {
-				out = append(out, ownTailscaleNode{tag: strings.TrimSpace(src.Tag), node: &src.Node})
-			}
-		case state.SourceKindFolder:
-			for j := range src.Nodes {
-				n := &src.Nodes[j]
-				if final, ok := state.NodeLinkFinalTag(src.TagPolicy, n.Tag); ok && isTailscale(n) {
-					out = append(out, ownTailscaleNode{tag: final, node: n})
-				}
-			}
+	for _, o := range state.OwnServers(s.Sources) {
+		n := &s.Sources[o.Source].Node
+		if o.InFolder() {
+			n = &s.Sources[o.Source].Nodes[o.Node]
+		}
+		if isTailscaleServer(n) {
+			out = append(out, ownTailscaleNode{tag: o.Tag, node: n})
 		}
 	}
 	return out
+}
+
+// isTailscaleServer — сервер с телом типа tailscale.
+func isTailscaleServer(n *state.Node) bool {
+	if n.Kind != state.SourceKindServer || len(n.Body) == 0 {
+		return false
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(n.Body, &head) == nil && head.Type == "tailscale"
 }
 
 // tailscaleExitStatePath — state.json профиля, в чей узел пишется выбор:

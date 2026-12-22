@@ -80,7 +80,7 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 		}
 		return func(o corestate.OwnServer) bool { return final[keyOfLink(o.Link)] == o.Tag }
 	}
-	first := firstTagHolders(model.Sources)
+	first := corestate.FinalTagHolders(model.Sources)
 	return func(o corestate.OwnServer) bool { return !heldEarlier(first, o) }
 }
 
@@ -93,42 +93,10 @@ func keyOfLink(l corestate.NodeLink) ownServerKey {
 	return ownServerKey{strings.TrimSpace(l.FolderID), l.Tag}
 }
 
-// firstTagHolders — кто на сборке первым займёт финальный тег: позиция в
-// sources[] и nodes[]. Выключенный узел включённого контейнера имя занимает,
-// выключенный источник — нет (NODE_LINK.md §3, uniq).
-func firstTagHolders(sources []corestate.Source) map[string][2]int {
-	out := map[string][2]int{}
-	claim := func(tag string, i, j int) {
-		if _, taken := out[tag]; tag != "" && !taken {
-			out[tag] = [2]int{i, j}
-		}
-	}
-	for i := range sources {
-		s := &sources[i]
-		if !s.Enabled {
-			continue
-		}
-		switch s.Kind {
-		case corestate.SourceKindServer, corestate.SourceKindAuto:
-			tag, _ := corestate.NodeLinkFinalTag(nil, s.NodeTagOrLabel())
-			claim(tag, i, -1)
-		case corestate.SourceKindFolder, corestate.SourceKindSubscription:
-			for j := range s.Nodes {
-				n := &s.Nodes[j]
-				if n.IsUnsupported() || n.Kind == corestate.SourceKindChain {
-					continue
-				}
-				tag, _ := corestate.NodeLinkFinalTag(s.TagPolicy, s.NodeEmitTag(n))
-				claim(tag, i, j)
-			}
-		}
-	}
-	return out
-}
-
-func heldEarlier(first map[string][2]int, o corestate.OwnServer) bool {
+// heldEarlier — финальный тег сервера займёт узел, стоящий выше него.
+func heldEarlier(first map[string]corestate.NodePos, o corestate.OwnServer) bool {
 	at, ok := first[o.Tag]
-	return ok && (at[0] < o.Source || at[0] == o.Source && at[1] < o.Node)
+	return ok && (at.Source < o.Source || at.Source == o.Source && at.Node < o.Node)
 }
 
 // captureOwnServers — свои серверы до правки (для retargetOwnServers).
@@ -165,7 +133,7 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 		byKey[keyOfLink(after[i].Link)] = i
 	}
 	var owners map[string]string
-	var first map[string][2]int
+	var first map[string]corestate.NodePos
 	renames := map[string]string{}
 	lost := map[string]bool{}
 	for i, was := range before {
@@ -183,7 +151,7 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 		now := after[at]
 		if owners == nil {
 			owners = ModelTagOwners(m)
-			first = firstTagHolders(m.Sources)
+			first = corestate.FinalTagHolders(m.Sources)
 		}
 		if owners[was.Tag] != "" || !holdsTag(before, i) &&
 			(corestate.HasNamesake(before, i) || !was.On && anyNamesake(before, i)) {

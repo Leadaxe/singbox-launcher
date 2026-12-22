@@ -3,8 +3,8 @@
 //
 // Save кладёт в state поверхностную копию слайса источников
 // (presenter_state.go). Выключение в сохранённом состоянии затрётся;
-// поэтому цикл на Final и remote-Save пишет в model.Sources через
-// FindNodeByLink. Commit — no-op: черновик закрепит Save.
+// поэтому цикл на Final и remote-Save пишет в model.Sources.
+// Commit — no-op: черновик закрепит Save.
 package presentation
 
 import (
@@ -26,7 +26,7 @@ func (d *draftDisabler) Disable(link state.NodeLink, reason string) bool {
 	if d == nil || d.model == nil {
 		return false
 	}
-	node := wizardmodels.FindNodeByLink(d.model, link)
+	_, node := state.FindNodeByLink(d.model.Sources, link)
 	if node == nil {
 		return false
 	}
@@ -39,19 +39,8 @@ func (d *draftDisabler) Label(link state.NodeLink) string {
 	if d == nil || d.model == nil {
 		return ""
 	}
-	for i := range d.model.Sources {
-		src := &d.model.Sources[i]
-		if link.FolderID == "" {
-			if src.Kind == state.SourceKindServer && src.NodeTagOrLabel() == link.Tag {
-				return draftSourceLabel(src)
-			}
-			continue
-		}
-		if src.ID == link.FolderID {
-			return draftSourceLabel(src)
-		}
-	}
-	return ""
+	src, _ := state.FindNodeByLink(d.model.Sources, link)
+	return draftSourceLabel(src)
 }
 
 func draftSourceLabel(src *state.Source) string {

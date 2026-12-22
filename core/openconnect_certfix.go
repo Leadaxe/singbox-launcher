@@ -57,38 +57,17 @@ func (ac *AppController) certFixStatePath(t CoreTarget) (string, error) {
 	return platform.GetWizardStatePath(data), nil
 }
 
-// findCertFixNode — узел по тегу: свой сервер в корне или член папки с тем
-// же сырым тегом. Узел подписки не правится — подписка его перезапишет.
+// findCertFixNode — свой сервер по финальному тегу, которым его назвало ядро:
+// в корне или в папке. Узел подписки не правится — подписка его перезапишет.
 func findCertFixNode(st *state.State, tag string) (*state.Node, error) {
-	var found *state.Node
-	fromSub := false
-	for i := range st.Sources {
-		src := &st.Sources[i]
-		switch src.Kind {
-		case state.SourceKindServer:
-			if src.Tag == tag && found == nil {
-				found = &src.Node
-			}
-		case state.SourceKindFolder, state.SourceKindSubscription:
-			for j := range src.Nodes {
-				if src.Nodes[j].Tag != tag {
-					continue
-				}
-				if src.Kind == state.SourceKindSubscription {
-					fromSub = true
-				} else if found == nil {
-					found = &src.Nodes[j]
-				}
-			}
-		}
-	}
-	if found != nil {
-		return found, nil
-	}
-	if fromSub {
+	src, node := state.FindNodeByFinalTag(st.Sources, tag)
+	switch {
+	case node == nil || node.Kind != state.SourceKindServer:
+		return nil, ErrCertFixNodeNotFound
+	case src.Kind == state.SourceKindSubscription:
 		return nil, ErrCertFixNodeSubscription
 	}
-	return nil, ErrCertFixNodeNotFound
+	return node, nil
 }
 
 // OpenConnectCertFixCheck — можно ли править узел кнопками (без записи).

@@ -537,6 +537,8 @@ func TestSavedStateDisablerAddressesNodes(t *testing.T) {
 			Label: "My server",
 			Node:  state.Node{Kind: state.SourceKindServer, Tag: "root-1", Enabled: true, Body: []byte(`{"type":"vless"}`)},
 		},
+		{ID: "C1", Node: state.Node{Kind: state.SourceKindChain, Tag: "chain-1", Enabled: true}},
+		{ID: "G1", Node: state.Node{Kind: state.SourceKindAuto, Tag: "auto-1", Enabled: true}},
 	}}
 	d := &savedStateDisabler{s: s, path: filepath.Join(t.TempDir(), "state.json")}
 
@@ -554,6 +556,15 @@ func TestSavedStateDisablerAddressesNodes(t *testing.T) {
 	}
 	if s.Sources[1].Node.Enabled {
 		t.Error("корневой узел остался включённым")
+	}
+	for at, tag := range map[int]string{2: "chain-1", 3: "auto-1"} {
+		link := state.NodeLink{Tag: tag}
+		if !d.Disable(link, "bad hop") || s.Sources[at].Enabled {
+			t.Errorf("%s: корневая запись не выключена", tag)
+		}
+		if got := d.Label(link); got != tag {
+			t.Errorf("%s: подпись %q", tag, got)
+		}
 	}
 	if d.Disable(state.NodeLink{FolderID: "F9", Tag: "nope"}, "x") {
 		t.Error("выключен узел по ссылке в никуда")

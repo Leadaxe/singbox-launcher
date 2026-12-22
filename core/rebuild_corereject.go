@@ -111,7 +111,7 @@ type coreRejectProgress func(disabled int)
 //
 // Две реализации, цикл о разнице не знает: savedStateDisabler над
 // сохранённым state и адаптер черновика Конфигуратора
-// (`FindNodeByLink(m, link).SetCoreRejected(reason)`).
+// (draftDisabler).
 type NodeDisabler interface {
 	// Disable выключает узел по ссылке и записывает причину.
 	// false = узел не найден либо уже выключен этой же причиной — цикл на
@@ -146,7 +146,7 @@ type disabledNode struct {
 }
 
 func (d *savedStateDisabler) Disable(link state.NodeLink, reason string) bool {
-	node := findStateNodeByLink(d.s, link)
+	_, node := state.FindNodeByLink(d.s.Sources, link)
 	if node == nil {
 		return false
 	}
@@ -164,7 +164,7 @@ func (d *savedStateDisabler) Commit() error {
 	return state.Update(d.path, func(cur *state.State) error {
 		changed := false
 		for _, n := range d.disabled {
-			node := findStateNodeByLink(cur, n.link)
+			_, node := state.FindNodeByLink(cur.Sources, n.link)
 			// Узел удалили или правили, пока шла проверка: ядро отвергло не
 			// то тело, что лежит в состоянии сейчас.
 			if node == nil || !state.BodiesEquivalent(node.Body, n.body) {
@@ -183,22 +183,11 @@ func (d *savedStateDisabler) Commit() error {
 }
 
 func (d *savedStateDisabler) Label(link state.NodeLink) string {
-	if d.s == nil {
+	src, _ := state.FindNodeByLink(d.s.Sources, link)
+	if src == nil {
 		return ""
 	}
-	for i := range d.s.Sources {
-		src := &d.s.Sources[i]
-		if link.FolderID == "" {
-			if src.Kind == state.SourceKindServer && src.NodeTagOrLabel() == link.Tag {
-				return sourceLabelOf(src)
-			}
-			continue
-		}
-		if src.ID == link.FolderID {
-			return sourceLabelOf(src)
-		}
-	}
-	return ""
+	return sourceLabelOf(src)
 }
 
 func sourceLabelOf(src *state.Source) string {
@@ -206,38 +195,6 @@ func sourceLabelOf(src *state.Source) string {
 		return s
 	}
 	return strings.TrimSpace(src.Tag)
-}
-
-// findStateNodeByLink — узел состояния по ссылке {FolderID, сырой тег}.
-//
-// Зеркалит `wizardmodels.FindNodeByLink` (та же адресация, другой носитель):
-// корневой узел адресуется тем именем, под которым его знает конфиг
-// (NodeTagOrLabel) — ровно так его кладёт в канон проекция состояния.
-func findStateNodeByLink(s *state.State, link state.NodeLink) *state.Node {
-	if s == nil || link.Tag == "" {
-		return nil
-	}
-	for i := range s.Sources {
-		src := &s.Sources[i]
-		if link.FolderID == "" {
-			switch src.Kind {
-			case state.SourceKindServer, state.SourceKindChain, state.SourceKindAuto:
-				if src.NodeTagOrLabel() == link.Tag {
-					return &src.Node
-				}
-			}
-			continue
-		}
-		if src.ID != link.FolderID {
-			continue
-		}
-		for j := range src.Nodes {
-			if src.Nodes[j].Tag == link.Tag {
-				return &src.Nodes[j]
-			}
-		}
-	}
-	return nil
 }
 
 // writeCandidate пишет кандидата РЯДОМ с config.json под именем, которого нет

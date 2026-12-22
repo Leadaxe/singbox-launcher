@@ -28,32 +28,9 @@ func NodeByLink(model *wizardmodels.WizardModel, link corestate.NodeLink) *cores
 	if model == nil {
 		return nil
 	}
-	tag := strings.TrimSpace(link.Tag)
-	if tag == "" {
-		return nil
-	}
-	if link.FolderID == "" {
-		for i := range model.Sources {
-			s := &model.Sources[i]
-			if !sourceKindIsNode(s.Kind) {
-				continue
-			}
-			if strings.TrimSpace(s.NodeTagOrLabel()) == tag {
-				return &s.Node
-			}
-		}
-		return nil
-	}
-	folder := findSourceByID(model, link.FolderID)
-	if folder == nil {
-		return nil
-	}
-	for i := range folder.Nodes {
-		if folder.Nodes[i].Tag == tag {
-			return &folder.Nodes[i]
-		}
-	}
-	return nil
+	link.Tag = strings.TrimSpace(link.Tag)
+	_, node := corestate.FindNodeByLink(model.Sources, link)
+	return node
 }
 
 // SourceByLink возвращает КОНТЕЙНЕР узла (nil для корневого узла).
