@@ -51,9 +51,28 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 | Method | Path | Auth | Response |
 |---|---|---|---|
 | GET | `/ping` | — | `{"ok":true}` |
-| GET | `/` | ✓ | **Manifest** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (version-pinned link to this file), `hint`, `endpoints[]` (method/path/summary). |
-| GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — just the endpoint list. |
+| GET | `/` | ✓ | **Manifest** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (version-pinned link to this file), `hint`, `endpoints[]` (method/path/class/summary). |
+| GET | `/help` | ✓ | `{"endpoints":[{method,path,class,summary,auth}, …]}` — just the endpoint list, one entry per method. |
+| GET | `/help?format=json` | ✓ | Full reference: `{api, spec, launcher, classes, endpoints:[{method, path, class, description, params, body, screens}]}`. See below. |
 | GET | `/version` | ✓ | `{"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}` |
+
+### Full reference and command classes
+
+`GET /help?format=json` has one entry per method of every path:
+
+- `description` — what the call does and answers;
+- `params` — `[{name, in, required, description}]`, `in` is `path` or `query`; absent when there are none;
+- `body` — `{description?, fields:[{name, type, required, description}], example}`; absent when the call takes no body;
+- `screens` — always `[]`: the launcher has no calls that open a screen;
+- `class` — what the call may do:
+
+| `class` | Meaning |
+|---|---|
+| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/remote/machines/{id}/proxies/delay` |
+| `change` | Writes something on this computer: adding a server, a rule, a folder, a DNS entry, switching the exit, starting the core, rebuilding the config |
+| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/action/stop`; every change under `/remote/machines`; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
+
+The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
 
 An authed request to any **unknown** path returns `404` with a `docs` pointer, so an agent that guessed wrong is nudged back to `/` and this file.
 
@@ -63,6 +82,8 @@ The Settings → Debug API screen has a **Copy API info** button that puts a *co
 curl -s "$API/ping"
 curl -s -H "Authorization: Bearer $TOKEN" "$API/"       # manifest
 curl -s -H "Authorization: Bearer $TOKEN" "$API/help"   # endpoint list
+curl -s -H "Authorization: Bearer $TOKEN" "$API/help?format=json" \
+  | jq '.endpoints[] | select(.path=="/state/rules" and .method=="POST")'   # how to add a rule
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 ```
 
@@ -73,7 +94,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/state` | Live runtime snapshot: `{running, active_proxy, selected_group, singbox_version, subs_last_updated_unix}` |
-| GET | `/proxies` | Proxy list (`[]api.ProxyInfo`) — from the current sing-box config |
+| GET | `/proxies` | Proxy list (`[]api.ProxyInfo`) of this computer's core: the group selected on the Servers tab. A machine opened on the Remote tab does not affect it — its nodes are under `/remote/machines/{id}/proxies` |
 | GET | `/state/full` | The whole `state.json` (after load + migrations). Node `warnings[]` entries carry `applied: false` when a registry rule was reported but not applied to a hand-written node (contract 1.1.87, PARSING_PRINCIPLES §10); absent means applied |
 | GET | `/state/rules` | `{"rules":[]state.Rule}` — the [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) section |
 | GET | `/state/dns` | The whole `state.DNSOptions` section ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
@@ -284,6 +305,35 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 ---
 
+## Logs, exits and checks
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/logs?source=&level=&tail=&q=` | Log entries, **newest first**: `[{ts, level, source, message}]`. `source` — `launcher` (or `app`), `core`, `api` (calls to the Clash API); without it — the launcher log, then the core log, each up to `tail`. `level` — comma-separated list of levels to keep: `error`, `warning`, `info`, `debug`, `trace`. `tail` — default 200, at most 1500 (`limit` is accepted too). `q` — text in the message, case-insensitive. `ts` is UTC; it is empty for the core run as a service, which writes seconds since its start inside `message`. Lines without a header of their own (a stack trace) stay in the message of the entry above |
+| POST | `/proxies/switch` | `{"group","name"}` — select a member of a selector group in this computer's running core, the same as a click on the Servers tab. Answers `{ok, group, name, previous, changed}`. `409` — the core is not running, `404` — the group has no such member, `502` — the core refused or does not answer |
+| POST | `/assistant/check-url` | `{"url", "outbound"?}` — does the address open. The running core makes the request by the routing rules, or through `outbound` (a Direction, a group, a node). Answers `200` with `{outcome, failed_stage, error, http_status, elapsed_ms, route:{direction, exit, direct, blocked}, findings, advice}`; `outcome` — `ok`, `failed`, `timeout`, `busy`, `vpn_off`; `failed_stage` — `dns`, `route`, `tunnel`, `connect`, `tls`, `http` |
+| POST | `/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind this exit: the core opens `https://1.1.1.1/cdn-cgi/trace` through it. Answers `200` with `{outcome, country, ip, exit, error}` |
+| GET | `/assistant/overview` | One-call summary: `launcher`, `core`, `engine` (`classic` or `daemon`), `vpn_status`, `selected_group`, `active_proxy`, `default_route`, `directions[]` (`tag`, `name`, `enabled`, `exit_count`, `current_exit`), `counts` (`subscriptions`, `folders`, `servers`, `chains`, `nodes`, `rules`, `rules_enabled`, `dns_servers`, `dns_rules`), `build_checked` and `build_errors[]` of the last build since the launcher started, `subs_last_updated_unix` |
+
+The two checks are the core's own calls behind **URL check** in the Diagnostics window, so they need the core run as a service; with the classic engine they answer `501`.
+
+```bash
+# What went wrong lately
+curl -s -H "Authorization: Bearer $TOKEN" "$API/logs?level=error,warning&tail=20" | jq
+
+# Does a site open, and through which exit
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-url" -d '{"url":"https://youtube.com"}' | jq '{outcome, route, advice}'
+
+# Switch the exit and see which country it is
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/proxies/switch" -d '{"group":"proxy-out","name":"JP-01"}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-exit" -d '{"outbound":"proxy-out"}' | jq .country
+```
+
+---
+
 ## Traffic Profiler ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md))
 
 Control over the live DNS/TCP/UDP capture session and a view into the rolling buffer (the last 60 seconds; the `last` parameter is clamped to 10 minutes). The same subsystem as the **Traffic Profiler** window in Diagnostics.
@@ -292,7 +342,7 @@ Control over the live DNS/TCP/UDP capture session and a view into the rolling bu
 |---|---|---|
 | GET | `/traffic/status` | State of the active session (recording, target, events_dropped, etc.) |
 | GET | `/traffic/live?last=60s` | A snapshot of the rolling buffer. `last` is a Go duration (≤ 10 minutes, > 0). Returns `{events, cutoff_ts}` |
-| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. An empty target means system-wide. Verbose flips `log_level=debug` and restarts sing-box. **409** if a session is already active |
+| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. An empty target means system-wide. `verbose` only marks the recording; to switch detailed logs on, call `POST /traffic/verbose` first. **409** if a session is already active |
 | POST | `/traffic/stop` | Finalizes the active session. **404** when there is none |
 | POST | `/traffic/clear` | Wipes every completed session. Returns `{"cleared":N}` |
 | GET | `/traffic/sessions` | Every session (completed + the active one, flagged `active:true`) |
@@ -617,8 +667,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 - **Loopback only.** No TLS, no CORS, no LAN bind. For remote access use an ssh tunnel: `ssh -L 9263:127.0.0.1:9263 user@host`.
 - **No streaming endpoints** (WebSocket / SSE). `/traffic/live?last=...` is a snapshot, not a subscription. For long-tail polling, take the rolling buffer in chunks.
-- **No `GET /logs?tail=N`** — read the log files from the logs directory: `log_dir` in `GET /debug/paths`. For a machine there is `GET /remote/machines/{id}/logs`.
-- **No switch_proxy / list_groups / get_logs** — mentioned in [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §183 as future work; not implemented.
+- **`/logs` sees one file** — entries that were rotated out are only in the logs directory: `log_dir` in `GET /debug/paths`. For a machine there is `GET /remote/machines/{id}/logs`.
 - **Toggling verbose** restarts sing-box — active TCP connections are dropped. The response says so (`"warning":"active connections reset"`).
 - **Token rotation** — the **Settings → Debug API → "Regenerate"** button (with a confirmation; rotates the token and restarts the listener). Without the UI: stop the launcher → delete `debug_api_token` from `bin/settings.json` → start the launcher → the token is regenerated on first enable.
 
@@ -628,7 +677,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 | File | What's inside |
 |---|---|
-| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
+| `core/debugapi/server.go` | Routing (the listener and the in-process `Handler`), auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |
@@ -640,6 +689,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/goroutines.go` | `/debug/goroutines` |
 | `core/debugapi/ui_endpoints.go` + `core/debugapi_ui.go` | `/debug/ui`, `/debug/ui/overlays/clear` (Fyne inspector lives in core; wired via `EnableUI`) |
 | `core/debugapi/manifest.go` | `GET /` and `GET /help`: the manifest and the links to this file |
+| `core/debugapi/help.go`, `help_docs.go` | `GET /help?format=json`: command classes, parameters and bodies |
+| `core/debugapi/assistant_endpoints.go` | `/proxies/switch`, `/assistant/*` |
+| `core/debugapi/logs_endpoint.go` | `/logs` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
 | `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |

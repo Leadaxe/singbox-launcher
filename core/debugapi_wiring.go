@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -29,19 +30,22 @@ func (f *debugAPIFacade) IsRunning() bool {
 	return f.ac.RunningState != nil && f.ac.RunningState.IsRunning()
 }
 
+// Узлы, активный узел и группа читаются из области своего ядра, а не активной
+// вкладки: при открытой вкладке Remote вызовы /state и /proxies отдавали бы
+// узлы чужой машины, у которой есть свои /remote/machines/{id}/….
 func (f *debugAPIFacade) GetProxiesList() []api.ProxyInfo {
-	return f.ac.APIService.GetProxiesList()
+	return f.ac.APIService.ProxiesListIn(services.ScopeLocal)
 }
 
 func (f *debugAPIFacade) GetActiveProxyName() string {
-	return f.ac.APIService.GetActiveProxyName()
+	return f.ac.APIService.ActiveProxyNameIn(services.ScopeLocal)
 }
 
 func (f *debugAPIFacade) GetSelectedClashGroup() string {
 	if f.ac.APIService == nil {
 		return ""
 	}
-	return f.ac.APIService.GetSelectedClashGroup()
+	return f.ac.APIService.SelectedClashGroupIn(services.ScopeLocal)
 }
 
 func (f *debugAPIFacade) GetSingboxVersion() string {
@@ -247,6 +251,33 @@ func (f *debugAPIFacade) NotifyProfileCopied(machineID string) {
 	f.ac.publishStateWritten(events.StateSourceProfileCopy, []string{"external"}, constants.ConfigTargetRemote, machineID)
 }
 
+func (f *debugAPIFacade) EngineMode() string { return string(f.ac.BackendMode()) }
+
+func (f *debugAPIFacade) LocalTransport() services.ProxyTransport {
+	return f.ac.LocalProxyTransport()
+}
+
+// SwitchProxy — тот же путь, что у вкладки Servers: выбор запоминается, трей
+// и список узлов обновляются.
+func (f *debugAPIFacade) SwitchProxy(group, name string) error {
+	if f.ac.APIService == nil {
+		return errors.New("APIService not initialized")
+	}
+	return f.ac.APIService.SwitchProxyVia(f.ac.LocalProxyTransport(), services.ScopeLocal, group, name)
+}
+
+// CoreLogLines — источник тот же, что у вкладки Core окна журналов: буфер
+// службы, иначе файл журнала ядра.
+func (f *debugAPIFacade) CoreLogLines(max int) ([]string, error) {
+	if lines, ok := f.ac.DaemonCoreLogLines(max); ok {
+		return lines, nil
+	}
+	if f.ac.FileService == nil {
+		return nil, errors.New("FileService not initialized")
+	}
+	return services.ReadLastLines(f.ac.CoreLogPath(), max)
+}
+
 func (f *debugAPIFacade) UpdateSubscriptions() error {
 	if f.ac.ConfigService == nil {
 		return errors.New("config service not initialized")
@@ -258,36 +289,41 @@ func (f *debugAPIFacade) UpdateSubscriptions() error {
 	return err
 }
 
-// debugAPIState holds a singleton-ish handle so main.go can Start/Stop it.
+// Сервер Debug API — один на процесс и живёт до выхода: включение и
+// выключение API открывает и закрывает у него порт, а AI-чат (SPEC 223) зовёт
+// его обработчики и при выключенном API.
 var (
+	debugAPIMu     sync.Mutex
 	debugAPIServer *debugapi.Server
-	// debugAPIRemotePool переживает рестарты сервера: у пула фоновая
-	// горутина-уборщик, и создавать новый на каждый Start значило бы копить
-	// уборщиков. Stop закрывает транспорты, но пул остаётся переиспользуемым.
-	debugAPIRemotePool *services.TransportPool
 )
 
-// StartDebugAPI binds the debug-API server on 127.0.0.1:port with the given
-// bearer token. Safe to call more than once — subsequent calls restart.
-func (ac *AppController) StartDebugAPI(port int, token string) error {
+// DebugAPIServer — сервер Debug API; создаётся при первом обращении, без
+// порта. Порт открывает только StartDebugAPI.
+func (ac *AppController) DebugAPIServer() (*debugapi.Server, error) {
+	debugAPIMu.Lock()
+	defer debugAPIMu.Unlock()
 	if debugAPIServer != nil {
-		debugAPIServer.Stop()
-		debugAPIServer = nil
+		return debugAPIServer, nil
 	}
-	s, err := debugapi.New(&debugAPIFacade{ac: ac}, port, token)
+	s, err := debugapi.NewServer(&debugAPIFacade{ac: ac})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	ac.enableDebugAPIGroups(s)
+	debugAPIServer = s
+	return s, nil
+}
+
+// enableDebugAPIGroups подключает к серверу опциональные группы команд.
+func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 	// SPEC 100: remote-machines group. Реестр эфемерный (файловый, как у
-	// UI-панелей); пул транспортов — общий на процесс.
+	// UI-панелей); пул транспортов — общий на процесс, соединения без
+	// обращений он закрывает сам.
 	if ac.FileService != nil {
 		registry := services.NewRemoteRegistry(ac.FileService.Layout.Data)
-		if debugAPIRemotePool == nil {
-			debugAPIRemotePool = services.NewTransportPool(registry)
-		}
 		s.EnableRemote(&debugapi.RemoteAPI{
 			Registry: registry,
-			Pool:     debugAPIRemotePool,
+			Pool:     services.NewTransportPool(registry),
 			DataDir:  ac.FileService.Layout.Data,
 			CoreOutdated: func(running string) bool {
 				return CompareCoreVersion(running, constants.RequiredCoreVersion) == CoreVersionOlder
@@ -337,28 +373,43 @@ func (ac *AppController) StartDebugAPI(port int, token string) error {
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})
-	debugAPIServer = s
-	debugAPIServer.Start()
+}
+
+// StartDebugAPI opens the debug-API port on 127.0.0.1:port with the given
+// bearer token. Safe to call more than once — subsequent calls restart.
+func (ac *AppController) StartDebugAPI(port int, token string) error {
+	s, err := ac.DebugAPIServer()
+	if err != nil {
+		return err
+	}
+	s.Stop()
+	if err := s.Listen(port, token); err != nil {
+		return err
+	}
+	s.Start()
 	return nil
 }
 
-// StopDebugAPI shuts the server down if running. No-op otherwise.
+// StopDebugAPI closes the debug-API port. No-op when it is not open.
 func (ac *AppController) StopDebugAPI() {
-	if debugAPIServer == nil {
-		return
-	}
-	debugAPIServer.Stop()
-	debugAPIServer = nil
-	if debugAPIRemotePool != nil {
-		debugAPIRemotePool.CloseAll()
+	if s := currentDebugAPIServer(); s != nil {
+		s.Stop()
 	}
 }
 
 // DebugAPIAddr returns the bound "127.0.0.1:port" string if running,
 // otherwise empty. Useful for the UI to show a copyable example URL.
 func (ac *AppController) DebugAPIAddr() string {
-	if debugAPIServer == nil {
-		return ""
+	if s := currentDebugAPIServer(); s != nil {
+		return s.Addr()
 	}
-	return debugAPIServer.Addr()
+	return ""
+}
+
+// currentDebugAPIServer — уже созданный сервер или nil: вопрос «открыт ли
+// порт» его не заводит.
+func currentDebugAPIServer() *debugapi.Server {
+	debugAPIMu.Lock()
+	defer debugAPIMu.Unlock()
+	return debugAPIServer
 }

@@ -13,6 +13,9 @@
 //     a Copy button and persisted in bin/settings.json.
 //   - All endpoints require "Authorization: Bearer <token>". No CORS.
 //   - Action endpoints (state-mutating) are POST only.
+//   - The Server object exists without a listener too: the AI chat (SPEC 223)
+//     calls the same handlers inside the process through Handler. A port is
+//     opened only by Listen, that is only when the user switched the API on.
 package debugapi
 
 import (
@@ -25,11 +28,14 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"singbox-launcher/api"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -107,9 +113,24 @@ type ControllerFacade interface {
 	// лаунчера (macOS — свой путь с откатом на osascript, иначе Fyne).
 	// Возвращает, каким путём ушло: "system" или "fyne".
 	SendNotification(title, body string) string
+
+	// EngineMode — как запускается ядро: "classic" (процесс лаунчера) или
+	// "daemon" (служба).
+	EngineMode() string
+	// LocalTransport — транспорт групп и проверок ядра ЭТОГО компьютера, на
+	// какую бы машину ни смотрело окно. Проверки (services.ConnectionTestSource,
+	// services.URLViaOutboundSource) умеет только транспорт службы.
+	LocalTransport() services.ProxyTransport
+	// SwitchProxy — выбрать узел группы ядра этого компьютера, тем же путём,
+	// что вкладка Servers.
+	SwitchProxy(group, name string) error
+	// CoreLogLines — последние max строк журнала ядра, старые первыми: из
+	// буфера службы или из файла журнала.
+	CoreLogLines(max int) ([]string, error)
 }
 
-// Server owns the listener, shutdown context, and auth config.
+// Server owns the endpoint table and, while the API is switched on, the
+// listener, shutdown context, and auth config.
 type Server struct {
 	mu       sync.Mutex
 	listener net.Listener
@@ -126,6 +147,11 @@ type Server struct {
 	// ui — инспектор окон Fyne (стек overlay-ев, фокус, аварийная очистка).
 	// nil = группа /debug/ui/* выключена; подключается из wiring через EnableUI.
 	ui UIInspector
+	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
+	// отдельно от остальных: слушатель их отдаёт, а Handler и HelpRoutes —
+	// нет, потому что помощнице они не показываются и ей не исполняются.
+	// Задаётся до Start.
+	chatEndpoints []apiEndpoint
 }
 
 // EnableRemote turns the /remote/* endpoint group on. Call before Start.
@@ -147,47 +173,68 @@ func (s *Server) capabilities() map[string]bool {
 	}
 }
 
-// New constructs a Server bound to 127.0.0.1:port.
-// token must be non-empty; callers generate/persist it.
-func New(facade ControllerFacade, port int, token string) (*Server, error) {
+// NewServer constructs a Server without a listener: Handler and HelpRoutes
+// work, no port is open. Enable* go next, then (when the API is switched on)
+// Listen and Start.
+func NewServer(facade ControllerFacade) (*Server, error) {
 	if facade == nil {
 		return nil, errors.New("debugapi: nil facade")
 	}
+	return &Server{facade: facade}, nil
+}
+
+// New constructs a Server bound to 127.0.0.1:port: NewServer + Listen.
+func New(facade ControllerFacade, port int, token string) (*Server, error) {
+	s, err := NewServer(facade)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Listen(port, token); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Listen binds the server to 127.0.0.1:port; Start then serves it.
+// token must be non-empty; callers generate/persist it. After Stop the same
+// server can Listen again, with another port or token.
+func (s *Server) Listen(port int, token string) error {
 	if strings.TrimSpace(token) == "" {
-		return nil, errors.New("debugapi: empty token")
+		return errors.New("debugapi: empty token")
 	}
 	if port <= 0 {
 		port = DefaultPort
 	}
-
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.listener != nil {
+		return errors.New("debugapi: already listening")
+	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("debugapi: listen on %s: %w", addr, err)
+		return fmt.Errorf("debugapi: listen on %s: %w", addr, err)
 	}
-
-	s := &Server{
-		listener: ln,
-		token:    token,
-		facade:   facade,
-	}
-	// Handler намеренно НЕ собирается здесь: между New и Start wiring может
+	s.listener = ln
+	s.token = token
+	// Handler намеренно НЕ собирается здесь: между Listen и Start wiring может
 	// включить опциональные группы (EnableRemote/EnableDaemon, SPEC 100), а
 	// таблица endpoints() снимается при сборке роутера.
 	s.httpSrv = &http.Server{
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	return s, nil
+	return nil
 }
 
-// Start runs the HTTP server in a goroutine. Returns immediately.
+// Start runs the HTTP server in a goroutine. Returns immediately. No-op
+// without Listen.
 func (s *Server) Start() {
 	// Snapshot under the mutex: Stop() nils out s.httpSrv, and the Serve
 	// goroutine must not race that write (nil deref would crash the app).
 	s.mu.Lock()
 	srv, ln := s.httpSrv, s.listener
 	if srv != nil && srv.Handler == nil {
-		srv.Handler = s.routes()
+		srv.Handler = s.routes(s.token)
 	}
 	s.mu.Unlock()
 	if srv == nil || ln == nil {
@@ -201,17 +248,22 @@ func (s *Server) Start() {
 	debuglog.InfoLog("debugapi: listening on %s", ln.Addr())
 }
 
-// Stop gracefully shuts the server down (5s deadline).
+// Stop gracefully shuts the listener down (5s deadline). The server itself
+// stays usable: Handler keeps working, Listen opens the port again.
 func (s *Server) Stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.httpSrv == nil {
+	srv, ln := s.httpSrv, s.listener
+	s.httpSrv, s.listener = nil, nil
+	s.mu.Unlock()
+	if srv == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_ = s.httpSrv.Shutdown(ctx)
-	s.httpSrv = nil
+	_ = srv.Shutdown(ctx)
+	// Shutdown закрывает только слушатель, который уже обслуживался; без Start
+	// порт остался бы занят. Повторное закрытие — ошибка без последствий.
+	_ = ln.Close()
 	debuglog.InfoLog("debugapi: stopped")
 }
 
@@ -225,61 +277,89 @@ func GenerateToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// endpoints is the single source of truth for the debug-API surface (SPEC 078):
+// endpoints is everything the listener serves: apiEndpoints plus the control of
+// the AI chat, which only a human or a script may call.
+func (s *Server) endpoints() []apiEndpoint {
+	return append(s.apiEndpoints(), s.chatEndpoints...)
+}
+
+// apiEndpoints is the single source of truth for the debug-API surface (SPEC 078):
 // routes() registers handlers from it, and GET / + GET /help document it. A path
 // can't be documented without being wired, or wired without showing up in /help.
 //
 // "/" (the manifest) and "/help" are intentionally NOT in this list — they
 // describe the list and would be self-referential; routes() wires them directly.
-func (s *Server) endpoints() []apiEndpoint {
+//
+// One row is one method (SPEC 223): a class belongs to a call, and GET and
+// DELETE of the same path differ in it. Rows of one path may share a handler.
+func (s *Server) apiEndpoints() []apiEndpoint {
 	eps := []apiEndpoint{
-		{"GET", "/ping", false, "Liveness probe (no auth)", func(w http.ResponseWriter, _ *http.Request) {
+		{"GET", "/ping", ClassRead, false, "Liveness probe (no auth)", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		}},
-		{"GET", "/version", true, "Launcher, core and API-spec versions", s.handleVersion},
-		{"GET", "/state", true, "Core run state + active proxy/group", s.handleState},
-		{"GET", "/proxies", true, "Proxy list with latencies", s.handleProxies},
-		{"GET", "/debug/snapshot", true, "Diagnostic snapshot (state/config/template)", s.handleSnapshot},
-		{"GET", "/debug/paths", true, "Data layout: program/data/logs dirs, core and template in use", s.handlePaths},
-		{"POST", "/debug/notify", true, "Show a test system notification the way the launcher does: {\"title\"?, \"body\"?}", s.handleDebugNotify},
-		{"GET", "/debug/goroutines", true, "Stack dump of all goroutines (text/plain, like SIGQUIT)", s.handleGoroutines},
-		{"POST", "/action/update-subs", true, "Re-fetch subscriptions and rebuild config", s.handleUpdateSubs},
-		{"POST", "/action/start", true, "Start the core", s.handleStart},
-		{"POST", "/action/stop", true, "Stop the core", s.handleStop},
-		{"POST", "/action/ping-all", true, "Latency-test all proxies", s.handlePingAll},
-		{"POST", "/action/rebuild-config", true, "Rebuild config.json from state", s.handleRebuildConfig},
+		{"GET", "/version", ClassRead, true, "Launcher, core and API-spec versions", s.handleVersion},
+		{"GET", "/state", ClassRead, true, "Core run state + active proxy/group", s.handleState},
+		{"GET", "/proxies", ClassRead, true, "Proxy list with latencies", s.handleProxies},
+		{"GET", "/debug/snapshot", ClassRead, true, "Diagnostic snapshot (state/config/template)", s.handleSnapshot},
+		{"GET", "/debug/paths", ClassRead, true, "Data layout: program/data/logs dirs, core and template in use", s.handlePaths},
+		{"POST", "/debug/notify", ClassChange, true, "Show a test system notification the way the launcher does: {\"title\"?, \"body\"?}", s.handleDebugNotify},
+		{"GET", "/debug/goroutines", ClassRead, true, "Stack dump of all goroutines (text/plain, like SIGQUIT)", s.handleGoroutines},
+		{"POST", "/action/update-subs", ClassChange, true, "Re-fetch subscriptions and rebuild config", s.handleUpdateSubs},
+		{"POST", "/action/start", ClassChange, true, "Start the core", s.handleStart},
+		{"POST", "/action/stop", ClassDangerous, true, "Stop the core", s.handleStop},
+		{"POST", "/action/ping-all", ClassRead, true, "Latency-test all proxies", s.handlePingAll},
+		{"POST", "/action/rebuild-config", ClassChange, true, "Rebuild config.json from state", s.handleRebuildConfig},
 
 		// SPEC 053/056/057/058: structured state read + targeted mutations.
-		// Methods reflect every verb the handler accepts (GET read + PATCH write)
-		// so an agent reading /help sees the full picture.
-		{"GET", "/state/full", true, "Full wizard state JSON", s.handleStateFull},
-		{"GET/PATCH/POST/DELETE", "/state/rules", true, "Get / replace|append rules; add one (POST) / delete one (?num=|name=|ref=)", s.handleStateRules},
-		{"GET/PATCH", "/state/dns", true, "Get / replace whole dns_options (both servers and rules required)", s.handleStateDNS},
-		{"POST/DELETE", "/state/dns/servers", true, "Add a user DNS server / delete one (?tag=)", s.handleStateDNSServers},
-		{"GET/PATCH/POST/DELETE", "/state/dns/rules", true, "Get / replace USER dns rules (text); add one (POST) / delete one (?index=)", s.handleStateDNSRules},
-		{"GET/POST/PATCH/DELETE", "/state/servers", true, "List servers / add from links, .conf, .ovpn, vpn://, JSON (detour optional) / set or clear detour of one (PATCH ?tag=&folder=, {\"detour\":{…}|null}) / delete one (?tag=&folder=)", s.handleStateServers},
-		{"GET/POST/DELETE", "/state/folders", true, "List folders / create an empty one / delete one (?folder=&with_nodes=1)", s.handleStateFolders},
-		{"GET", "/state/outbounds/resolved", true, "Resolved outbound tags", s.handleStateOutboundsResolved},
-		{"GET/PATCH", "/state/log-level", true, "Get / set sing-box log.level (restarts core)", s.handleStateLogLevel},
+		// There is a row for every verb the handler accepts, so an agent reading
+		// /help sees the full picture.
+		{"GET", "/state/full", ClassRead, true, "Full wizard state JSON", s.handleStateFull},
+		{"GET", "/state/rules", ClassRead, true, "Routing rules", s.handleStateRules},
+		{"PATCH", "/state/rules", ClassDangerous, true, "Replace the whole rule list, or append to it", s.handleStateRules},
+		{"POST", "/state/rules", ClassChange, true, "Add one rule", s.handleStateRules},
+		{"DELETE", "/state/rules", ClassDangerous, true, "Delete one rule (?num=|name=|ref=)", s.handleStateRules},
+		{"GET", "/state/dns", ClassRead, true, "The dns section: servers, rules, final", s.handleStateDNS},
+		{"PATCH", "/state/dns", ClassDangerous, true, "Replace the whole dns section (both servers and rules required)", s.handleStateDNS},
+		{"POST", "/state/dns/servers", ClassChange, true, "Add a user DNS server", s.handleStateDNSServers},
+		{"DELETE", "/state/dns/servers", ClassDangerous, true, "Delete a user DNS server (?tag=)", s.handleStateDNSServers},
+		{"GET", "/state/dns/rules", ClassRead, true, "USER dns rules as text", s.handleStateDNSRules},
+		{"PATCH", "/state/dns/rules", ClassDangerous, true, "Replace all USER dns rules (text)", s.handleStateDNSRules},
+		{"POST", "/state/dns/rules", ClassChange, true, "Add one user DNS rule", s.handleStateDNSRules},
+		{"DELETE", "/state/dns/rules", ClassDangerous, true, "Delete one user DNS rule (?index=)", s.handleStateDNSRules},
+		{"GET", "/state/servers", ClassRead, true, "List servers: root ones and folder members", s.handleStateServers},
+		{"POST", "/state/servers", ClassChange, true, "Add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleStateServers},
+		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
+		{"DELETE", "/state/servers", ClassDangerous, true, "Delete one server (?tag=&folder=)", s.handleStateServers},
+		{"GET", "/state/folders", ClassRead, true, "List folders", s.handleStateFolders},
+		{"POST", "/state/folders", ClassChange, true, "Create an empty folder", s.handleStateFolders},
+		{"DELETE", "/state/folders", ClassDangerous, true, "Delete one folder (?folder=&with_nodes=1)", s.handleStateFolders},
+		{"GET", "/state/outbounds/resolved", ClassRead, true, "Resolved outbound tags", s.handleStateOutboundsResolved},
+		{"GET", "/state/log-level", ClassRead, true, "sing-box log.level", s.handleStateLogLevel},
+		{"PATCH", "/state/log-level", ClassChange, true, "Set sing-box log.level (restarts core)", s.handleStateLogLevel},
 
 		// bin/settings.json — launcher-level preferences (subscription UA, etc).
-		{"GET/PATCH", "/settings/user-agent", true, "Get / set subscription User-Agent", s.handleSettingsUserAgent},
+		{"GET", "/settings/user-agent", ClassRead, true, "Subscription User-Agent", s.handleSettingsUserAgent},
+		{"PATCH", "/settings/user-agent", ClassChange, true, "Set subscription User-Agent", s.handleSettingsUserAgent},
 
 		// SPEC 059: Traffic Profiler.
-		{"GET", "/traffic/status", true, "Traffic profiler status", s.handleTrafficStatus},
-		{"GET", "/traffic/live", true, "Live traffic counters", s.handleTrafficLive},
-		{"GET", "/traffic/sessions", true, "Captured sessions", s.handleTrafficSessions},
-		{"GET/DELETE", "/traffic/sessions/", true, "Get / delete a session by ID (path suffix)", s.handleTrafficSessionByID},
-		{"GET", "/traffic/processes", true, "Per-process traffic", s.handleTrafficProcesses},
-		{"POST", "/traffic/start", true, "Start traffic capture", s.handleTrafficStart},
-		{"POST", "/traffic/stop", true, "Stop traffic capture", s.handleTrafficStop},
-		{"POST", "/traffic/clear", true, "Clear captured traffic", s.handleTrafficClear},
-		{"GET/POST", "/traffic/verbose", true, "Get / toggle verbose capture", s.handleTrafficVerbose},
+		{"GET", "/traffic/status", ClassRead, true, "Traffic profiler status", s.handleTrafficStatus},
+		{"GET", "/traffic/live", ClassRead, true, "Live traffic counters", s.handleTrafficLive},
+		{"GET", "/traffic/sessions", ClassRead, true, "Captured sessions", s.handleTrafficSessions},
+		{"GET", "/traffic/sessions/", ClassRead, true, "Get a session by ID (path suffix)", s.handleTrafficSessionByID},
+		{"DELETE", "/traffic/sessions/", ClassDangerous, true, "Delete a session by ID (path suffix)", s.handleTrafficSessionByID},
+		{"GET", "/traffic/processes", ClassRead, true, "Per-process traffic", s.handleTrafficProcesses},
+		{"POST", "/traffic/start", ClassChange, true, "Start traffic capture", s.handleTrafficStart},
+		{"POST", "/traffic/stop", ClassChange, true, "Stop traffic capture", s.handleTrafficStop},
+		{"POST", "/traffic/clear", ClassDangerous, true, "Clear captured traffic", s.handleTrafficClear},
+		{"GET", "/traffic/verbose", ClassRead, true, "Verbose capture state", s.handleTrafficVerbose},
+		{"POST", "/traffic/verbose", ClassChange, true, "Toggle verbose capture (restarts core)", s.handleTrafficVerbose},
 	}
 	// SPEC 127 W2.9: перенос настроек — паритет с кнопками «Экспорт…» /
 	// «Импорт…» вкладки «Файлы». Группа не опциональна: она не зависит ни от
 	// какой обвязки wiring, только от состояния, которое у сборки есть всегда.
 	eps = append(eps, s.backupEndpoints()...)
+	// SPEC 223: журналы, переключение выхода, проверки и сводка для помощницы.
+	eps = append(eps, s.assistantEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
@@ -303,73 +383,160 @@ func (s *Server) endpoints() []apiEndpoint {
 		eps = append(eps, s.uiEndpoints()...)
 	}
 	if s.remote != nil || s.daemon != nil {
-		eps = append(eps, apiEndpoint{"GET", "/grpc/methods", true,
+		eps = append(eps, apiEndpoint{"GET", "/grpc/methods", ClassRead, true,
 			"Discovery: daemon.* gRPC methods for raw calls", s.handleGRPCMethods})
 	}
 	return eps
 }
 
-// routes wires the endpoints. auth middleware guards everything except /ping
-// (which is still bound to 127.0.0.1 so it's not a real leak vector). The
-// manifest (/) and /help discovery endpoints are auth-guarded too.
-func (s *Server) routes() http.Handler {
-	mux := http.NewServeMux()
-	protected := http.NewServeMux()
-
-	for _, e := range s.endpoints() {
+// routes wires the endpoints for the listener. auth middleware guards
+// everything except /ping (which is still bound to 127.0.0.1 so it's not a real
+// leak vector). The manifest (/) and /help discovery endpoints are auth-guarded
+// too.
+func (s *Server) routes(token string) http.Handler {
+	var open, guarded []apiEndpoint
+	eps := s.endpoints()
+	for _, e := range eps {
 		if e.Auth {
-			protected.HandleFunc(e.Path, e.handler)
+			guarded = append(guarded, e)
 		} else {
-			mux.HandleFunc(e.Path, e.handler)
+			open = append(open, e)
 		}
 	}
-
-	// SPEC 078: self-description. "/" → manifest, "/help" → endpoint list.
-	// "/" is an exact-match catch-all in protected (ServeMux routes any unknown
-	// path to "/"); handleManifest distinguishes the real root from 404s.
-	protected.HandleFunc("/help", s.handleHelp)
-	protected.HandleFunc("/", s.handleManifest)
+	mux := http.NewServeMux()
+	registerEndpoints(mux, open)
+	protected := http.NewServeMux()
+	registerEndpoints(protected, guarded)
+	s.registerDiscovery(protected, eps)
 
 	// SPEC 160 C: every write call leaves one line in the launcher log —
 	// outside auth, so rejected writes are visible too.
-	mux.Handle("/", logMutations(s.authMiddleware(protected)))
+	mux.Handle("/", logMutations(authMiddleware(token, protected)))
 	return mux
 }
 
-// handleManifest serves the GET / self-description manifest (SPEC 078): API
-// identity, versions, auth scheme, a version-pinned docs link, and the endpoint
-// list. Because "/" is the ServeMux catch-all, any unknown path lands here too —
-// those get a 404 with the same docs pointer so an agent isn't left guessing.
-func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
-	launcher := s.facade.GetLauncherVersion()
-	if r.URL.Path != "/" {
-		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error": "unknown endpoint",
-			"path":  r.URL.Path,
-			"docs":  DocsURL(launcher),
-			"hint":  "GET / for the manifest, GET /help for the endpoint list.",
-		})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"api":          APIDisplayName,
-		"spec":         APISpec,
-		"launcher":     launcher,
-		"core":         s.facade.GetSingboxVersion(),
-		"auth":         APIAuthScheme,
-		"docs":         DocsURL(launcher),
-		"hint":         APIHint,
-		"capabilities": s.capabilities(),
-		"endpoints":    endpointViews(s.endpoints()),
+// Handler serves the same endpoints inside the process (SPEC 223): no token
+// check, no listener, no mutation log — the caller keeps its own record. It
+// works whether the API is switched on or not. The /aichat/* group is absent.
+// The table is taken at the call, so call it after Enable*.
+func (s *Server) Handler() http.Handler {
+	eps := s.apiEndpoints()
+	mux := http.NewServeMux()
+	registerEndpoints(mux, eps)
+	s.registerDiscovery(mux, eps)
+	return recoverPanics(mux)
+}
+
+// recoverPanics — a panic of a handler is a 500, as behind the listener:
+// there net/http recovers it, and without this an in-process call would take
+// the whole launcher down.
+func recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if p := recover(); p != nil {
+				debuglog.ErrorLog("debugapi: %s %s panicked: %v\n%s", r.Method, r.URL.Path, p, debug.Stack())
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": fmt.Sprintf("internal error: %v", p)})
+			}
+		}()
+		next.ServeHTTP(w, r)
 	})
 }
 
-// handleHelp serves GET /help — just the endpoint list, for an agent to
-// discover the surface and take it from there.
-func (s *Server) handleHelp(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"endpoints": endpointViews(s.endpoints()),
-	})
+// methodRoutes dispatches one path to the handlers of its rows. A method with
+// no row goes to the first one: handlers answer 405 themselves.
+type methodRoutes struct {
+	byMethod map[string]http.HandlerFunc
+	fallback http.HandlerFunc
+}
+
+func (m *methodRoutes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h, ok := m.byMethod[r.Method]; ok {
+		h(w, r)
+		return
+	}
+	m.fallback(w, r)
+}
+
+// registerEndpoints registers each path once (ServeMux panics on a repeat),
+// however many method rows it has.
+func registerEndpoints(mux *http.ServeMux, eps []apiEndpoint) {
+	paths := map[string]*methodRoutes{}
+	for _, e := range eps {
+		m := paths[e.Path]
+		if m == nil {
+			m = &methodRoutes{byMethod: map[string]http.HandlerFunc{}, fallback: e.handler}
+			paths[e.Path] = m
+			mux.Handle(e.Path, m)
+		}
+		m.byMethod[e.Method] = e.handler
+	}
+}
+
+// registerDiscovery — SPEC 078 self-description of eps: "/" → manifest,
+// "/help" → endpoint list. "/" is an exact-match catch-all (ServeMux routes any
+// unknown path to "/"); the manifest handler distinguishes the real root from
+// 404s.
+func (s *Server) registerDiscovery(mux *http.ServeMux, eps []apiEndpoint) {
+	mux.HandleFunc("/help", s.helpHandler(eps))
+	mux.HandleFunc("/", s.manifestHandler(eps))
+}
+
+// manifestHandler serves the GET / self-description manifest (SPEC 078): API
+// identity, versions, auth scheme, a version-pinned docs link, and the endpoint
+// list. Because "/" is the ServeMux catch-all, any unknown path lands here too —
+// those get a 404 with the same docs pointer so an agent isn't left guessing.
+func (s *Server) manifestHandler(eps []apiEndpoint) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		launcher := s.facade.GetLauncherVersion()
+		if r.URL.Path != "/" {
+			writeJSON(w, http.StatusNotFound, map[string]any{
+				"error": "unknown endpoint",
+				"path":  r.URL.Path,
+				"docs":  DocsURL(launcher),
+				"hint":  "GET / for the manifest, GET /help for the endpoint list.",
+			})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"api":          APIDisplayName,
+			"spec":         APISpec,
+			"launcher":     launcher,
+			"core":         s.facade.GetSingboxVersion(),
+			"auth":         APIAuthScheme,
+			"docs":         DocsURL(launcher),
+			"hint":         APIHint,
+			"capabilities": s.capabilities(),
+			"endpoints":    endpointViews(eps),
+		})
+	}
+}
+
+// helpHandler serves GET /help — just the endpoint list, for an agent to
+// discover the surface and take it from there; ?format=json — the full
+// reference: classes, parameters and bodies (SPEC 223).
+func (s *Server) helpHandler(eps []apiEndpoint) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch format := r.URL.Query().Get("format"); format {
+		case "":
+			writeJSON(w, http.StatusOK, map[string]any{"endpoints": endpointViews(eps)})
+		case "json":
+			writeJSON(w, http.StatusOK, map[string]any{
+				"api":       APIDisplayName,
+				"spec":      APISpec,
+				"launcher":  s.facade.GetLauncherVersion(),
+				"classes":   classMeanings,
+				"endpoints": helpRoutes(eps),
+			})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": `format must be "json" or absent, got ` + strconv.Quote(format)})
+		}
+	}
+}
+
+// HelpRoutes is the full reference of what Handler serves, one entry per
+// method. Without /aichat/*, like Handler.
+func (s *Server) HelpRoutes() []HelpRoute {
+	return helpRoutes(s.apiEndpoints())
 }
 
 // authMiddleware requires "Authorization: Bearer <token>" on every protected
@@ -378,7 +545,7 @@ func (s *Server) handleHelp(w http.ResponseWriter, _ *http.Request) {
 // token bytes by timing the 401 response. On a real loopback interface this
 // leak is theoretical, but ConstantTimeCompare costs nothing and removes the
 // class of bug outright.
-func (s *Server) authMiddleware(next http.Handler) http.Handler {
+func authMiddleware(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := r.Header.Get("Authorization")
 		const prefix = "Bearer "
@@ -387,7 +554,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		got := strings.TrimSpace(h[len(prefix):])
-		if subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) != 1 {
+		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthorized"})
 			return
 		}
@@ -491,8 +658,10 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 }
 
 // Addr returns the literal "127.0.0.1:N" the server is bound to — useful
-// for building a pastable example URL in the UI.
+// for building a pastable example URL in the UI. Empty while not listening.
 func (s *Server) Addr() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.listener == nil {
 		return ""
 	}

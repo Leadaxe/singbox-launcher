@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"singbox-launcher/api"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
@@ -47,6 +48,9 @@ type fakeFacade struct {
 	// а не деталь.
 	rebuilds    int
 	rebuildErrV error
+
+	transport services.ProxyTransport
+	coreLog   []string
 }
 
 func (f *fakeFacade) IsRunning() bool                 { return f.running }
@@ -129,6 +133,17 @@ func (f *fakeFacade) SendNotification(title, body string) string {
 	f.notified = append(f.notified, title+"|"+body)
 	return "system"
 }
+func (f *fakeFacade) EngineMode() string { return "classic" }
+func (f *fakeFacade) LocalTransport() services.ProxyTransport {
+	if f.transport != nil {
+		return f.transport
+	}
+	return services.NewClashTransport("", "")
+}
+func (f *fakeFacade) SwitchProxy(group, name string) error {
+	return f.LocalTransport().SwitchProxy(group, name)
+}
+func (f *fakeFacade) CoreLogLines(int) ([]string, error) { return f.coreLog, nil }
 
 // freeLocalPort binds :0 then closes, returning the port. Good enough for
 // server-under-test tests on a dev box.

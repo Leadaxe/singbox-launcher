@@ -42,9 +42,12 @@ func DocsURL(launcherVer string) string {
 // for routing (routes()), the GET / manifest, and GET /help. Keeping the
 // handler here means a path can never appear in the docs without being wired,
 // or be wired without showing up in /help.
+//
+// Method is exactly one HTTP method; Class says what a call of it may do.
 type apiEndpoint struct {
 	Method  string
 	Path    string
+	Class   string
 	Auth    bool
 	Summary string
 	handler http.HandlerFunc
@@ -55,6 +58,7 @@ type apiEndpoint struct {
 type endpointView struct {
 	Method  string `json:"method"`
 	Path    string `json:"path"`
+	Class   string `json:"class"`
 	Summary string `json:"summary"`
 	Auth    bool   `json:"auth"`
 }
@@ -62,7 +66,7 @@ type endpointView struct {
 func endpointViews(eps []apiEndpoint) []endpointView {
 	out := make([]endpointView, 0, len(eps))
 	for _, e := range eps {
-		out = append(out, endpointView{Method: e.Method, Path: e.Path, Summary: e.Summary, Auth: e.Auth})
+		out = append(out, endpointView{Method: e.Method, Path: e.Path, Class: classOf(e), Summary: e.Summary, Auth: e.Auth})
 	}
 	return out
 }

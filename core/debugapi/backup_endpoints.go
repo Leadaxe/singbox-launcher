@@ -426,9 +426,9 @@ func (s *Server) knownPresetIDs() []string {
 // мимо /help и описан мимо роутера.
 func (s *Server) backupEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"GET", "/backup/formats", true, "Backup formats this build reads and writes", s.handleBackupFormats},
-		{"GET", "/backup/export", true, "Export settings as an LX Backup file (format 1.0)", s.handleBackupExport},
-		{"POST", "/backup/import", true, "Import an LX Backup file (either format) into the state", s.handleBackupImport},
+		{"GET", "/backup/formats", ClassRead, true, "Backup formats this build reads and writes", s.handleBackupFormats},
+		{"GET", "/backup/export", ClassRead, true, "Export settings as an LX Backup file (format 1.0)", s.handleBackupExport},
+		{"POST", "/backup/import", ClassDangerous, true, "Import an LX Backup file (either format) into the state", s.handleBackupImport},
 	}
 }
 

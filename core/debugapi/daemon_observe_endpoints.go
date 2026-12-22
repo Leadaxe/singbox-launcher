@@ -17,9 +17,9 @@ import (
 // daemonObserveEndpoints — таблица замеров своего ядра (группа демона).
 func (s *Server) daemonObserveEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"POST", "/proxies/delay", true, "URL-test one outbound of the local core: {\"name\", \"url\"?, \"timeout_ms\"?}", s.handleLocalProxyDelay},
-		{"GET", "/pool", true, "Balancer pool of a urltest group of the local core (?group=): slots, quarantine, counters, freeze", s.handleLocalPool},
-		{"GET", "/outbounds/{node}/config", true, "One node as the local core runs it: original, effective, changes (core SPEC 165)", s.handleLocalOutboundConfig},
+		{"POST", "/proxies/delay", ClassRead, true, "URL-test one outbound of the local core: {\"name\", \"url\"?, \"timeout_ms\"?}", s.handleLocalProxyDelay},
+		{"GET", "/pool", ClassRead, true, "Balancer pool of a urltest group of the local core (?group=): slots, quarantine, counters, freeze", s.handleLocalPool},
+		{"GET", "/outbounds/{node}/config", ClassRead, true, "One node as the local core runs it: original, effective, changes (core SPEC 165)", s.handleLocalOutboundConfig},
 	}
 }
 

@@ -25,9 +25,9 @@ import (
 // impairEndpoints — таблица группы /impair/*.
 func (s *Server) impairEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"GET", "/impair/{outbound}", true, "Status of an impair test outbound (link_params, counters, sublinks, schedule)", s.handleImpairStatus},
-		{"POST", "/impair/{outbound}/set", true, "Apply one schedule entry to an impair outbound now: {\"link_params\":{…}} or {\"sublinks\":[…]|false}", s.handleImpairSet},
-		{"POST", "/impair/{outbound}/schedule", true, "Replace the schedule of an impair outbound: {\"entries\":[…],\"start\":\"\"|\"now\"|\"first_use\",\"repeat\":\"\"|\"60s\"}; [] restores the config", s.handleImpairSchedule},
+		{"GET", "/impair/{outbound}", ClassRead, true, "Status of an impair test outbound (link_params, counters, sublinks, schedule)", s.handleImpairStatus},
+		{"POST", "/impair/{outbound}/set", ClassDangerous, true, "Apply one schedule entry to an impair outbound now: {\"link_params\":{…}} or {\"sublinks\":[…]|false}", s.handleImpairSet},
+		{"POST", "/impair/{outbound}/schedule", ClassDangerous, true, "Replace the schedule of an impair outbound: {\"entries\":[…],\"start\":\"\"|\"now\"|\"first_use\",\"repeat\":\"\"|\"60s\"}; [] restores the config", s.handleImpairSchedule},
 	}
 }
 

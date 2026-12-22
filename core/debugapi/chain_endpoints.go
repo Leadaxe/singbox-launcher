@@ -83,8 +83,8 @@ const (
 // chainEndpoints — таблица группы /chains/*.
 func (s *Server) chainEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"GET", "/chains", true, "Chain runtime state (positions, resolved node, clones)", s.handleChains},
-		{"POST", "/chains/{tag}/probe", true, "Layer-by-layer latency probe of one chain", s.handleChainProbe},
+		{"GET", "/chains", ClassRead, true, "Chain runtime state (positions, resolved node, clones)", s.handleChains},
+		{"POST", "/chains/{tag}/probe", ClassRead, true, "Layer-by-layer latency probe of one chain", s.handleChainProbe},
 	}
 }
 

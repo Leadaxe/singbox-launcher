@@ -2,13 +2,13 @@
 
 ## Волна 1 — Debug API
 
-- [ ] Класс и один метод на запись у каждой команды
-- [ ] Полные описания, параметры и тела
-- [ ] `GET /help?format=json`, `class` в `/help` и манифесте
-- [ ] `/logs`, `/proxies/switch`, `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`
-- [ ] `Server.Handler()`, `Server.HelpRoutes()`; сервер создаётся всегда
-- [ ] Тест `TestEveryEndpointHasClass`
-- [ ] `docs/API.md`
+- [x] Класс и один метод на запись у каждой команды
+- [x] Полные описания, параметры и тела
+- [x] `GET /help?format=json`, `class` в `/help` и манифесте
+- [x] `/logs`, `/proxies/switch`, `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`
+- [x] `Server.Handler()`, `Server.HelpRoutes()`; сервер создаётся всегда
+- [x] Тест `TestEveryEndpointHasClass`
+- [x] `docs/API.md`
 
 ## Волна 2 — ядро чата
 
