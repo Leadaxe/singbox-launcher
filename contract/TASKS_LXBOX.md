@@ -11873,3 +11873,14 @@ length 4 < 2147483648 ids» отказом ВСЕГО конфига, автоз
   `corpus/body/singbox/openvpn_client_*`; `corpus/form/openvpn-client_form.json`.
 - Все тела корпуса приняты командой `sing-box check`, кроме
   `openvpn_client_endpoint`: он нарочно несёт незнакомые ядру ключи.
+
+## 246. Контракт 1.1.252 — OpenVPN: маршруты IPv6 рядом с IPv4 (22.12.2026)
+
+1. Эталон `corpus/body/ovpn/routes_and_pull` был неверен: движок лаунчера терял
+   `route-ipv6`, если в профиле есть и `route`. Исправлен: `routes` несёт оба
+   списка, IPv4 первым. Вы его уже собираете верно — включите кейс.
+2. `cidr_netmask`: строка с `net_gateway` или `net_gateway_ipv6` в любом месте
+   после первого слова даёт пусто. Раньше проверялось только третье слово
+   `net_gateway`, и `route-ipv6 … net_gateway_ipv6` попадал в туннель.
+3. Новые кейсы: `routes_ipv6` (шлюз и метрика, маршрут мимо туннеля),
+   `static_key_dual_stack` (`ifconfig` и `ifconfig-ipv6` в одном `address`).

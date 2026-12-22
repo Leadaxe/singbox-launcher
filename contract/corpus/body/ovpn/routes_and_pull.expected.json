@@ -25,7 +25,8 @@
         "route_no_pull": true,
         "routes": [
           "10.20.0.0/16",
-          "192.0.2.55/32"
+          "192.0.2.55/32",
+          "2001:db8::/32"
         ],
         "server": "vpn.example.com",
         "server_port": 1194,

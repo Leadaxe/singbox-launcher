@@ -647,15 +647,18 @@ func cidrFromIfconfig(v string) string {
 // cidrFromNetmask — «сеть [маска] [шлюз …]» в запись CIDR. Маска —
 // четвёрка десятичных чисел с непрерывными единицами; без маски — один
 // адрес; запись, уже несущая `/`, остаётся. Пусто — сеть не адрес, маска
-// негодна либо третье слово называет шлюз мимо туннеля (`net_gateway`):
+// негодна либо шлюзом назван путь мимо туннеля (`net_gateway`,
+// `net_gateway_ipv6`):
 // такая строка маршрутом в туннель не является.
 func cidrFromNetmask(v string) string {
 	words := strings.Fields(v)
 	if len(words) == 0 {
 		return ""
 	}
-	if len(words) > 2 && words[2] == "net_gateway" {
-		return ""
+	for _, w := range words[1:] {
+		if w == "net_gateway" || w == "net_gateway_ipv6" {
+			return ""
+		}
 	}
 	if strings.Contains(words[0], "/") {
 		p, err := netip.ParsePrefix(words[0])

@@ -576,7 +576,9 @@ func (st *execState) applyRawList(e *Entry, src string, items []interface{}) {
 		st.applyImplies(e)
 		return
 	}
-	st.write(e.Name, src, items, out, path, p.Priority, e.Decl, "")
+	// С политикой записи: два списка в один путь складываются `merge: append`
+	// (маршруты IPv4 и IPv6), а не вытесняют друг друга молча.
+	st.writeMerge(e.Name, src, items, out, path, p.Priority, e.Decl, "", p.Merge)
 	st.applySets(e, toString(items))
 	st.applyImplies(e)
 }
