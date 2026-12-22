@@ -1,0 +1,101 @@
+package core
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"singbox-launcher/core/services"
+)
+
+// The installed core is run once per binary, whatever is asked about it and
+// however often. That holds for a broken core too: the window asks on every
+// update. A core that hangs is given up on after the timeout, and one that
+// starts working without its file changing is noticed in the background.
+func TestCoreBinaryInfo_OneRunPerBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake core is a shell script")
+	}
+	dir := t.TempDir()
+	runs, healed := filepath.Join(dir, "runs"), filepath.Join(dir, "healed")
+	install := func(name, body string) *AppController {
+		t.Helper()
+		_ = os.Remove(runs)
+		path := filepath.Join(dir, name)
+		script := "#!/bin/sh\necho run >> '" + runs + "'\n" + body + "\n"
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return &AppController{FileService: &services.FileService{SingboxPath: path}}
+	}
+	countRuns := func() int {
+		raw, _ := os.ReadFile(runs)
+		return strings.Count(string(raw), "run")
+	}
+	const answer = "echo 'sing-box version 1.14.10-lx.59'; echo 'Tags: with_quic,with_lx_chain'"
+
+	ac := install("good", answer)
+	for i := 0; i < 5; i++ {
+		v, err := ac.GetInstalledCoreVersion()
+		tags, _ := ac.CoreBuildTags()
+		chain, _ := ac.CoreSupportsChain()
+		if v != "1.14.10-lx.59" || err != nil || len(tags) != 2 || !chain || ac.launcherCoreVersion() != v {
+			t.Fatalf("good core: %q, %v, %v, %v", v, err, tags, chain)
+		}
+	}
+	if n := countRuns(); n != 1 {
+		t.Errorf("good core ran %d times", n)
+	}
+
+	ac = install("broken", "[ -f '"+healed+"' ] || exit 1\n"+answer)
+	for i := 0; i < 5; i++ {
+		_, err := ac.GetInstalledCoreVersion()
+		tags, _ := ac.CoreBuildTags()
+		// Unknown is not a refusal: chains stay on.
+		if chain, _ := ac.CoreSupportsChain(); err == nil || tags != nil || !chain || ac.launcherCoreVersion() != "" {
+			t.Fatalf("broken core: %v, %v, %v", err, tags, chain)
+		}
+	}
+	if n := countRuns(); n != 1 {
+		t.Errorf("broken core ran %d times", n)
+	}
+
+	if err := os.WriteFile(healed, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := *ac.coreBinary.last.Load()
+	old.probedAt = time.Now().Add(-2 * coreRecheckInterval)
+	ac.coreBinary.last.Store(&old)
+	if _, err := ac.GetInstalledCoreVersion(); err == nil {
+		t.Error("the caller waited for the background check")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := ac.GetInstalledCoreVersion(); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a core that works again is not noticed")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := countRuns(); n != 2 {
+		t.Errorf("recheck: %d runs, want 2", n)
+	}
+
+	defer func(d time.Duration) { coreVersionTimeout = d }(coreVersionTimeout)
+	coreVersionTimeout = 300 * time.Millisecond
+	ac = install("hung", "sleep 30") // the child keeps the output open
+	start := time.Now()
+	for i := 0; i < 3; i++ {
+		if _, err := ac.GetInstalledCoreVersion(); err == nil {
+			t.Fatal("hung core reported a version")
+		}
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("hung core held the caller for %s", took)
+	}
+}

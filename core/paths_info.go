@@ -55,7 +55,8 @@ func pathsInfo(l paths.Layout, core platform.CoreResolution, wintun, version str
 // knownCoreVersion — версия ядра из сессионного кэша GetInstalledCoreVersion;
 // "" если её ещё никто не спрашивал.
 func (ac *AppController) knownCoreVersion() string {
-	ac.installedCoreVersionCacheMu.Lock()
-	defer ac.installedCoreVersionCacheMu.Unlock()
-	return ac.installedCoreVersionCache
+	if info := ac.coreBinary.last.Load(); info != nil {
+		return info.version
+	}
+	return ""
 }

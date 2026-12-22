@@ -7,66 +7,34 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
-	"singbox-launcher/internal/platform"
 )
 
-// GetInstalledCoreVersion получает установленную версию sing-box.
-//
-// Кэш держится, пока бинарь тот же (время изменения и размер файла): ядро
-// подменяют на работающем лаунчере (обновление руками, служба lxd), и кэш до
-// перезапуска показывал бы прежнюю версию. Тот же признак, что у кэша тегов
-// сборки (CoreBuildTags).
+// GetInstalledCoreVersion — версия установленного ядра (coreBinaryInfo). Ядро
+// запускается один раз, пока его файл тот же; ошибка запоминается так же.
 func (ac *AppController) GetInstalledCoreVersion() (string, error) {
-	ac.installedCoreVersionCacheMu.Lock()
-	defer ac.installedCoreVersionCacheMu.Unlock()
-	stamp := ""
-	if st, err := os.Stat(ac.FileService.SingboxPath); err == nil {
-		stamp = st.ModTime().UTC().String() + "/" + fmt.Sprint(st.Size())
+	info := ac.coreBinary.info(ac.FileService.SingboxPath)
+	if info == nil {
+		return "", fmt.Errorf("sing-box not found at %s", ac.FileService.SingboxPath)
 	}
-	if ac.installedCoreVersionCache != "" && stamp != "" && stamp == ac.installedCoreVersionStamp {
-		return ac.installedCoreVersionCache, nil
-	}
-
-	v, err := coreVersionAt(ac.FileService.SingboxPath)
-	if err != nil {
-		return "", err
-	}
-	ac.installedCoreVersionCache = v
-	ac.installedCoreVersionStamp = stamp
-	return v, nil
+	return info.version, info.err
 }
 
-// coreVersionAt запускает `<path> version` и разбирает версию. Без кэша:
-// кроме выбранного ядра, так спрашивают и затенённое (SPEC 135 §3.3).
+// coreVersionAt запускает `<path> version` и разбирает версию. Без кэша: так
+// спрашивают затенённое ядро, один раз на старте (SPEC 135 §3.3).
 func coreVersionAt(path string) (string, error) {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return "", fmt.Errorf("sing-box not found at %s", path)
 	}
-
-	cmd := exec.Command(path, "version")
-	platform.PrepareCommand(cmd)
-	output, err := cmd.CombinedOutput()
+	output, err := runCoreVersion(path)
 	if err != nil {
-		debuglog.WarnLog("GetInstalledCoreVersion: command failed: %v, output: %q", err, string(output))
-		return "", fmt.Errorf("failed to get version: %w", err)
+		return "", err
 	}
-
-	outputStr := strings.TrimSpace(string(output))
-	versionRegex := regexp.MustCompile(`sing-box version\s+(\S+)`)
-	matches := versionRegex.FindStringSubmatch(outputStr)
-	if len(matches) > 1 {
-		return matches[1], nil
-	}
-
-	debuglog.WarnLog("GetInstalledCoreVersion: unable to parse version from output: %q", outputStr)
-	return "", fmt.Errorf("unable to parse version from output: %s", outputStr)
+	return parseCoreVersion(output)
 }
 
 // GetCoreBinaryPath возвращает путь к бинарнику sing-box для отображения.
@@ -247,11 +215,9 @@ func (ac *AppController) ShowUpdatePopupIfAvailable() {
 	}
 }
 
-// InvalidateInstalledCoreVersionCache сбрасывает сессионный кэш версии ядра.
+// InvalidateInstalledCoreVersionCache сбрасывает сведения о ядре (coreBinaryInfo).
 // Вызывается после успешной установки/переустановки ядра, иначе Core Dashboard
 // до перезапуска лаунчера показывает прежнюю версию.
 func (ac *AppController) InvalidateInstalledCoreVersionCache() {
-	ac.installedCoreVersionCacheMu.Lock()
-	defer ac.installedCoreVersionCacheMu.Unlock()
-	ac.installedCoreVersionCache = ""
+	ac.coreBinary.last.Store(nil)
 }

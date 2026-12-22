@@ -3,17 +3,14 @@ package core
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
-	"time"
 
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
-	"singbox-launcher/internal/platform"
 )
 
 // Возможности установленного ядра для узлового гейта сборки (SPEC 142
@@ -31,15 +28,6 @@ import (
 // Нет бинаря, `version` упал, нет строки `Tags:` — тегов «не знаем», и гейт
 // по тегу не применяется; последним рубежом остаётся `sing-box check`.
 
-// coreBuildTagsVerdict — кэш по (mtime, size) бинаря ядра: переустановка
-// ядра в той же сессии пробует заново.
-type coreBuildTagsVerdict struct {
-	binMtime time.Time
-	binSize  int64
-	tags     []string
-	issues   map[string]string
-}
-
 // naiveBuildTag — тег, дающий naive outbound. purego-сборке (with_purego)
 // для него нужна ещё libcronet рядом с бинарём: это свойство БИНАРЯ, а не
 // узла, поэтому живёт в пробе, а не в реестре.
@@ -51,44 +39,17 @@ func (ac *AppController) CoreBuildTags() ([]string, map[string]string) {
 	if ac == nil || ac.FileService == nil {
 		return nil, nil
 	}
-	singboxPath := ac.FileService.SingboxPath
-	if resolved, err := exec.LookPath(singboxPath); err == nil {
-		singboxPath = resolved
-	}
-	st, err := os.Stat(singboxPath)
-	if err != nil {
+	info := ac.coreBinary.info(ac.FileService.SingboxPath)
+	if info == nil {
 		return nil, nil // ядра нет — пробовать нечего, check всё равно не запустится
 	}
-
-	ac.coreBuildTagsCacheMu.Lock()
-	defer ac.coreBuildTagsCacheMu.Unlock()
-	if c := ac.coreBuildTagsCache; c != nil && c.binMtime.Equal(st.ModTime()) && c.binSize == st.Size() {
-		return c.tags, c.issues
-	}
-
-	tags, issues := probeCoreBuildTags(singboxPath)
-	ac.coreBuildTagsCache = &coreBuildTagsVerdict{
-		binMtime: st.ModTime(),
-		binSize:  st.Size(),
-		tags:     tags,
-		issues:   issues,
-	}
-	for tag, reason := range issues {
-		debuglog.WarnLog("CoreBuildTags: %s: %s", tag, reason)
+	// libcronet кладут и убирают отдельно от бинаря: её наличие не кэшируется.
+	tags, issues := buildTagsFromVersionOutput(info.output, cronetLibAvailable(info.stamp.path))
+	issue := issues[naiveBuildTag]
+	if prev := ac.coreBinary.loggedIssue.Swap(&issue); issue != "" && (prev == nil || *prev != issue) {
+		debuglog.WarnLog("CoreBuildTags: %s: %s", naiveBuildTag, issue)
 	}
 	return tags, issues
-}
-
-// probeCoreBuildTags запускает `sing-box version` и читает теги.
-func probeCoreBuildTags(singboxPath string) ([]string, map[string]string) {
-	cmd := exec.Command(singboxPath, "version")
-	platform.PrepareCommand(cmd)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		debuglog.WarnLog("probeCoreBuildTags: sing-box version failed: %v", err)
-		return nil, nil
-	}
-	return buildTagsFromVersionOutput(string(output), cronetLibAvailable(singboxPath))
 }
 
 var versionTagsRegex = regexp.MustCompile(`(?m)^Tags:\s*(\S+)`)

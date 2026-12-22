@@ -134,28 +134,9 @@ type AppController struct {
 	updatePopupShown bool         // Флаг, что попап обновления уже был показан в этой сессии
 	updatePopupMutex sync.RWMutex // Мьютекс для защиты updatePopupShown
 
-	// --- Installed core version cache (one successful check per run) ---
-	installedCoreVersionCache   string // после первой успешной проверки — без повторных запусков sing-box version
-	installedCoreVersionStamp   string // время изменения и размер бинаря, по которым кэш верен
-	installedCoreVersionCacheMu sync.Mutex
-
-	// --- Кэш тегов сборки ядра для узлового гейта (SPEC 142 волна 5) ---
-	// Сбрасывается по (mtime, size) бинаря ядра: переустановка ядра в той же
-	// сессии пробует заново. См. core_capabilities.go.
-	coreBuildTagsCache   *coreBuildTagsVerdict
-	coreBuildTagsCacheMu sync.Mutex
-
-	// D-121 / SPEC 131 W2c: кэша для гейта tls.reality.key_share здесь
-	// больше нет — полевые гейты считает табличный проход по реестру
-	// (core/config/node_build_gate.go), а версию ядра кэширует уже
-	// GetInstalledCoreVersion.
-
-	// --- Chain-support probe cache (SPEC 110) ---
-	// Тип `chain` есть только в ядрах, собранных с `with_lx_chain`, и ядро
-	// отвергает ВЕСЬ конфиг на неизвестном типе outbound'а. Кэш
-	// инвалидируется тем же (mtime, size) бинаря, что и naive-проба.
-	chainSupportCache   *chainSupportVerdict
-	chainSupportCacheMu sync.Mutex
+	// coreBinary — версия, теги сборки и поддержка chain установленного ядра,
+	// из одного запуска `sing-box version` (core_binary_info.go).
+	coreBinary coreBinary
 
 	// --- Auto-update per-source retry timers (SPEC 052 phase 8 event model) ---
 	// Map source.ID → pending retry timer. Один retry на 15 секунд после

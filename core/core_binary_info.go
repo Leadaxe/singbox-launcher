@@ -1,0 +1,142 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/platform"
+)
+
+// Facts about the installed core come from one run of `sing-box version`:
+// version, build tags, support of the chain outbound. GetInstalledCoreVersion,
+// CoreBuildTags and CoreSupportsChain read them from here.
+
+// coreVersionTimeout bounds `sing-box version`: a core that hangs must not hang
+// the window with it. A var for the test only.
+var coreVersionTimeout = 10 * time.Second
+
+// coreRecheckInterval — how long a failure is trusted. A core may start working
+// without its file changing (quarantine lifted, `chmod +x`, an antivirus done
+// with the first scan), so a failure is rechecked, in the background and not
+// more often than this.
+const coreRecheckInterval = time.Minute
+
+// coreBinaryStamp identifies the binary: the core gets replaced under a running
+// launcher (an update by hand, the lxd service).
+type coreBinaryStamp struct {
+	path  string
+	mtime int64
+	size  int64
+}
+
+// coreBinaryInfo — what one run of `sing-box version` told about the binary.
+type coreBinaryInfo struct {
+	stamp    coreBinaryStamp
+	probedAt time.Time
+
+	output  string // raw output; "" when the run failed
+	version string
+	err     error // the version is unknown: failed run or unknown output
+
+	chainSupported bool
+	chainReason    string
+}
+
+// coreBinary caches the facts for the current binary, failures included.
+type coreBinary struct {
+	mu         sync.Mutex // one probe at a time
+	last       atomic.Pointer[coreBinaryInfo]
+	rechecking atomic.Bool
+
+	// loggedIssue — the last reported missing companion library (CoreBuildTags).
+	loggedIssue atomic.Pointer[string]
+}
+
+// info returns the facts about the core at path, running it only when the
+// binary is new. nil — there is no such file.
+func (c *coreBinary) info(path string) *coreBinaryInfo {
+	if resolved, err := exec.LookPath(path); err == nil {
+		path = resolved
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	stamp := coreBinaryStamp{path: path, mtime: st.ModTime().UnixNano(), size: st.Size()}
+	if info := c.last.Load(); info != nil && info.stamp == stamp {
+		c.recheckFailure(info)
+		return info
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if info := c.last.Load(); info != nil && info.stamp == stamp {
+		return info // probed while this call waited
+	}
+	info := probeCoreBinary(stamp)
+	c.last.Store(info)
+	return info
+}
+
+// recheckFailure probes a failed core again in the background; callers keep the
+// old verdict and never wait for it.
+func (c *coreBinary) recheckFailure(info *coreBinaryInfo) {
+	if info.err == nil || time.Since(info.probedAt) < coreRecheckInterval || !c.rechecking.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer c.rechecking.Store(false)
+		c.last.CompareAndSwap(info, probeCoreBinary(info.stamp))
+	}()
+}
+
+func probeCoreBinary(stamp coreBinaryStamp) *coreBinaryInfo {
+	info := &coreBinaryInfo{stamp: stamp, chainSupported: true}
+	info.output, info.err = runCoreVersion(stamp.path)
+	info.probedAt = time.Now()
+	if info.err != nil {
+		return info
+	}
+	info.version, info.err = parseCoreVersion(info.output)
+	info.chainSupported, info.chainReason = chainVerdictFromVersionOutput(info.output)
+	if !info.chainSupported {
+		debuglog.WarnLog("CoreSupportsChain: %s", info.chainReason)
+	}
+	return info
+}
+
+// runCoreVersion runs `<path> version` and returns its output.
+func runCoreVersion(path string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), coreVersionTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "version")
+	// A child of the core may keep the output open after the core is killed.
+	cmd.WaitDelay = time.Second
+	platform.PrepareCommand(cmd)
+	output, err := cmd.CombinedOutput()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("no answer in %s", coreVersionTimeout)
+	}
+	if err != nil {
+		debuglog.WarnLog("core version: %s version failed: %v, output: %q", path, err, string(output))
+		return "", fmt.Errorf("failed to get version: %w", err)
+	}
+	return string(output), nil
+}
+
+// parseCoreVersion reads the version from the output of `sing-box version`.
+func parseCoreVersion(output string) (string, error) {
+	if v := coreVersionFromVersionOutput(output); v != "" {
+		return v, nil
+	}
+	output = strings.TrimSpace(output)
+	debuglog.WarnLog("core version: unable to parse version from output: %q", output)
+	return "", fmt.Errorf("unable to parse version from output: %s", output)
+}

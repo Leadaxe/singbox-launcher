@@ -463,9 +463,9 @@ func addDaemonProcessVerdict(check *DaemonServiceCheck, passport lxdclient.InfoD
 }
 
 // launcherCoreVersion — версия ядра лаунчера для гейта команд службы
-// (кэш по идентичности файла); "" — ядра нет или версия не прочиталась.
+// (GetInstalledCoreVersion сам замечает смену файла); "" — ядра нет или версия не прочиталась.
 func (ac *AppController) launcherCoreVersion() string {
-	version, err := daemonCoreVersions.version(ac.FileService.SingboxPath)
+	version, err := ac.GetInstalledCoreVersion()
 	if err != nil {
 		debuglog.DebugLog("daemon service: launcher core version: %v", err)
 		return ""
