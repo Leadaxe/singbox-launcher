@@ -23,6 +23,7 @@ import (
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
@@ -102,6 +103,10 @@ type WizardModel struct {
 	// §7). Кэш превью несёт их так же, как кэш боевой сборки: иначе превью
 	// обходило бы узлы с другими флагами, чем сборка.
 	GeneratedRecordFlags map[string]configtypes.NodeRecordFlags
+	// GeneratedNodeOrigins — финальный тег → источник узла с последней эмиссии.
+	// По нему сборка снимает правило, нацеленное на узел подписки, и называет
+	// источник в отчёте — так же, как боевая.
+	GeneratedNodeOrigins map[string]build.NodeOrigin
 
 	// Template данные
 	TemplateData *wizardtemplate.TemplateData

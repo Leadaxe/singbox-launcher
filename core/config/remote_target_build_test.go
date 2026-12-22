@@ -70,7 +70,7 @@ func TestRemoteTargetBuildUsesTargetInputs(t *testing.T) {
 		Tag:     "auto",
 		Options: map[string]interface{}{"interval": "@urltest_interval", "tolerance": "@urltest_tolerance"},
 	}}
-	SubstituteParserConfigPlaceholders(pc, BuildVarSubstituterFor(layout, pc.BuildTarget.SettingsVars))
+	SubstituteParserConfigPlaceholders(pc, BuildVarSubstituterFor(layout, pc.BuildTarget.SettingsVars, linux))
 	opts := pc.ParserConfig.Outbounds[0].Options
 	if opts["interval"] != "7m" {
 		t.Errorf("interval = %v, want the machine's own 7m (local state.json says 1m)", opts["interval"])

@@ -219,8 +219,8 @@ func (e *ErrInvalidInputs) Error() string {
 //     cleanup'е — state.json теперь canonical, дубль parser_config'а
 //     в config.json не нужен).
 //
-// Pure: I/O только через template/MergeRouteSection (filesystem-проверка
-// SRS-файлов в convertRuleSetToLocalRequired).
+// Pure: I/O — только проверка, что .srs наборов пресета лежат на диске
+// (resolve_route.go).
 func BuildConfig(ctx BuildContext) (Result, error) {
 	if ctx.Template == nil {
 		return Result{}, &ErrInvalidInputs{Reason: "Template is nil"}
@@ -480,7 +480,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 			ctx.Preset.TemplateRouteRuleSetTags = templateRouteRuleSetTagsFromRaw(route)
 		}
 	}
-	ctx.Preset.EmittedRuleSetTags = CollectEmittedRouteRuleSetTags(cfg["route"], ctx.Route, ctx.Preset)
+	ctx.Preset.EmittedRuleSetTags = CollectEmittedRouteRuleSetTags(cfg["route"], ctx.Preset)
 
 	// SPEC 129 Н10: секция dns собирается ПЕРВОЙ, независимо от порядка
 	// шаблона. Её вторая линия fail-closed выбрасывает серверы с висячим

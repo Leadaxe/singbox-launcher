@@ -182,22 +182,11 @@ func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool)
 	if len(dnsV6.Servers) > 0 || len(dnsV6.Rules) > 0 || len(rulesV6) > 0 {
 		ctx.DNS.Servers = nil
 	}
-	// Зеркало боевого пути (core/config_service_context.go::routeConfigForUpdate):
-	// при активных v6-правилах inline/srs эмитятся ТОЛЬКО через ctx.Preset →
-	// MergePresetsIntoRoute, в порядке оси. Legacy-проекция тех же правил в
-	// ctx.Route давала бы дубль каждого пользовательского правила в
-	// route.rules[] и лишнюю remote-запись rule_set у srs-правила — превью и
-	// «Итог» расходились бы с тем, что реально пишется в config.json.
-	if len(rulesV6) > 0 {
-		ctx.Route.Rules = nil
-	}
-
 	ctx.Preset = build.PresetMergeContext{
 		Target:              model.Target,
 		Presets:             model.TemplateData.Presets,
 		Rules:               rulesV6,
 		DNS:                 dnsV6,
-		SrsCachedPaths:      build.CollectSrsCachedPaths(rulesV6, model.DataDir, model.ResourceDir),
 		DataDir:             model.DataDir,
 		TemplateDNSDefaults: ParseTemplateDNSDefaults(model.TemplateData),
 		// SPEC 106 (G3): тело пресета видит глобальные переменные шаблона для
@@ -210,6 +199,10 @@ func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool)
 		// SPEC 129: объявления переменных шаблонных DNS-серверов по тегу.
 		DNSServerVars: model.TemplateData.DNSServerVars,
 	}
+	// Как в боевом пути: правило, чей набор не скачан, в конфиг не попадает.
+	// Файл ищется у нас, путь пишется тот, что увидит ядро цели.
+	ctx.Preset.SrsCachedPaths = build.DropUncachedSrsPaths(
+		build.CollectSrsCachedPaths(rulesV6, model.DataDir, model.ResourceDir), ctx.Preset.RuleSetFileDir())
 
 	return build.BuildConfig(ctx)
 }
@@ -255,10 +248,7 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 	if err != nil {
 		return "", gen, err
 	}
-	corepkg.FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
-	corepkg.FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
-	// SPEC 204: снятые правила, route.final на vpn-1, выпавшие DNS-серверы.
-	corepkg.FeedBuildReportFromRouteLosses(gen, res)
+	corepkg.FeedBuildReportFromBuild(gen, res)
 	text := string(res.ConfigJSON)
 	if !config.FinishBuildReport(gen) {
 		// Попытку обогнали, пока шла сборка: правка модели (инвалидация) или
@@ -282,9 +272,10 @@ func BuildRemoteConfig(model *wizardmodels.WizardModel) (string, error) {
 // (legacy []string format с `\t`-префиксом и trailing `,`) в build.ParsedCache.
 // Используется только preview-путём (Save не строит config из этих полей).
 func inMemoryCacheFromModel(model *wizardmodels.WizardModel) *build.ParsedCache {
-	// Поля записи узлов (D-134) — как у кэша боевой сборки (rebuild_snapshot),
-	// иначе превью раскрыло бы обход узлов с другими флагами, чем сборка.
-	pc := &build.ParsedCache{RecordFlags: model.GeneratedRecordFlags}
+	// Поля записи узлов (D-134) и происхождение — как у кэша боевой сборки
+	// (rebuild_snapshot). Без первых превью раскрыло бы обход узлов с другими
+	// флагами; без второго сборка не отличает узел подписки от своего сервера.
+	pc := &build.ParsedCache{RecordFlags: model.GeneratedRecordFlags, NodeOrigins: model.GeneratedNodeOrigins}
 	for _, s := range model.GeneratedOutbounds {
 		cleaned := strings.TrimSpace(strings.TrimRight(s, ",\n\r\t "))
 		if cleaned == "" {
@@ -302,33 +293,11 @@ func inMemoryCacheFromModel(model *wizardmodels.WizardModel) *build.ParsedCache 
 	return pc
 }
 
-// routeConfigFromModel — конвертит CustomRules WizardModel в build.RouteConfig.
+// routeConfigFromModel — выбранные в окне route.final и резолвер по умолчанию.
+// Правила сюда не входят: их эмитит MergePresetsIntoRoute из ctx.Preset.Rules.
 func routeConfigFromModel(model *wizardmodels.WizardModel) build.RouteConfig {
-	rules := make([]build.RouteRule, 0, len(model.CustomRules))
-	for _, rs := range model.CustomRules {
-		outbound := wizardmodels.GetEffectiveOutbound(rs)
-		parts := rs.Rule.Rules
-		if wizardmodels.IsMultiPartRule(rs) {
-			// Правило из частей: направление в части не подставляется, кроме
-			// частей с `@outbound` — они ведут в Направление правила (1.1.216).
-			if wizardmodels.RulePartsUseOut(rs) {
-				parts = wizardmodels.RulePartsWithOut(rs)
-			}
-			outbound = ""
-		}
-		rules = append(rules, build.RouteRule{
-			Enabled:     rs.Enabled,
-			Outbound:    outbound,
-			PrimaryRule: rs.Rule.Rule,
-			Rules:       parts,
-			RuleSets:    rs.Rule.RuleSets,
-		})
-	}
 	return build.RouteConfig{
-		Rules:                     rules,
 		FinalOutbound:             model.SelectedFinalOutbound,
-		DataDir:                   model.DataDir,
-		ResourceDir:               model.ResourceDir,
 		DefaultDomainResolver:     model.DefaultDomainResolver,
 		OmitDefaultDomainResolver: model.DefaultDomainResolverUnset,
 	}

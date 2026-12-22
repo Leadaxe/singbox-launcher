@@ -67,7 +67,6 @@ func TestMissingVarTakesTemplateDefaultInPresetsAndInbounds(t *testing.T) {
 			Vars:     stateVarsToMap(s),
 			Cache:    &ParsedCache{},
 			DNS:      dnsConfigFromState(s),
-			Route:    routeConfigFromState(s),
 			Target:   TargetSpecFromState(s),
 			Preset:   presetContextFromState(s, td),
 		})

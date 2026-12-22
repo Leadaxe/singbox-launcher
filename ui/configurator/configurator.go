@@ -193,7 +193,7 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := presenter.LoadState(stateFile); err != nil {
+	if err := presenter.LoadStateForBuild(stateFile); err != nil {
 		return "", err
 	}
 	model.Target = restoreMachineTargetFromState(target, stateFile)
@@ -980,6 +980,8 @@ func outsideWriteQuestion(source string) string {
 		return locale.T("A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
 	case events.StateSourceSavedState:
 		return locale.T("Another saved state was just made current while this window is open.\n\nReload settings — read it into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the state you switched to.")
+	case events.StateSourceProfileCopy:
+		return locale.T("The settings of another machine were just copied into this configuration while this window is open.\n\nReload settings — read them into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the copied settings.")
 	case events.StateSourceAppSetting:
 		return locale.T("A setting of this configuration was just changed in another window of the app while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
 	}

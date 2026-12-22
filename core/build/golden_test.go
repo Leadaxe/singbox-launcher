@@ -188,7 +188,6 @@ func runGoldenScenario(t *testing.T, dir string) {
 	vars := stateVarsToMap(s)
 
 	dnsCfg := dnsConfigFromState(s)
-	routeCfg := routeConfigFromState(s)
 
 	ctx := BuildContext{
 		Template:   td,
@@ -196,7 +195,6 @@ func runGoldenScenario(t *testing.T, dir string) {
 		Cache:      &cache,
 		ForPreview: false,
 		DNS:        dnsCfg,
-		Route:      routeCfg,
 		Target:     TargetSpecFromState(s),
 		Preset:     presetContextFromState(s, td),
 	}
@@ -349,50 +347,10 @@ func stateVarsToMap(s *state.State) map[string]string {
 	return out
 }
 
-// dnsConfigFromState — извлекает DNS-related поля из state в DNSConfig.
-//
-// Зеркало прод-функции `core.dnsConfigForUpdate` (config_service_context.go):
-// раздвоение путей обязано быть здесь тем же, что в бою, иначе golden
-// проверяет не тот конвейер, что собирает конфиг пользователю.
-//
-//   - v6/v7-состояние (есть rules[] или dns_options.servers/rules) — отсюда
-//     берутся только скаляры; servers/rules эмитятся через
-//     `MergePresetsIntoDNS` из `ctx.Preset.DNS`;
-//   - чистое v5 — `state.DNSOptions` единственный источник, читаем
-//     servers/RulesText напрямую.
-//
-// SPEC 118 W8: до перезафиксации golden-снимка в v7-форму фикстура была v4,
-// и парс наполнял легаси-зеркало `s.DNSOptions`; у v7-файла оно nil по
-// построению (см. load_v6.go), и старая ветка молча отдавала пустой DNS.
-//
-// `RulesText` reconstructируется как JSON-объект {"rules": [...]} для парсера
-// в MergeDNSSection.
-//
-// SPEC: independent_cache УДАЛЕНО — deprecated в sing-box 1.14.0; legacy
-// dns_independent_cache в state.Vars игнорируется.
+// dnsConfigFromState — зеркало core.dnsConfigForUpdate: скаляры DNS. Серверы и
+// правила идут через ctx.Preset.DNS, как в бою.
 func dnsConfigFromState(s *state.State) DNSConfig {
-	if s == nil {
-		return DNSConfig{}
-	}
-	cfg := DNSConfig{}
-
-	v6Active := len(s.Rules) > 0 || len(s.DNS.Servers) > 0 || len(s.DNS.Rules) > 0
-	if v6Active {
-		cfg.Final = s.DNS.Final
-		cfg.Strategy = s.DNS.Strategy
-	} else if s.DNSOptions != nil {
-		d := s.DNSOptions
-		cfg.Servers = d.Servers
-		cfg.Final = d.Final
-		cfg.Strategy = d.Strategy
-		if len(d.Rules) > 0 {
-			raw, err := json.Marshal(map[string]interface{}{"rules": d.Rules})
-			if err == nil {
-				cfg.RulesText = string(raw)
-			}
-		}
-	}
-	// state.Vars override (canonical source после миграции SPEC 032).
+	cfg := DNSConfig{Final: s.DNS.Final, Strategy: s.DNS.Strategy}
 	for _, v := range s.Vars {
 		switch v.Name {
 		case "dns_final":
@@ -442,44 +400,6 @@ func parseGoldenTemplateDNSDefaults(td *template.TemplateData) []TemplateDNSServ
 		return nil
 	}
 	return ParseTemplateDNSDefaults(dnsOpt.Servers)
-}
-
-// routeConfigFromState — извлекает custom rules + final outbound из state
-// в RouteConfig. Соответствует тому, что wizard передаёт в MergeRouteSection
-// (model.CustomRules + model.SelectedFinalOutbound).
-//
-// Для теста: SelectedFinalOutbound берём из state.Vars["dns_final"]-style
-// — но реальный wizard model.SelectedFinalOutbound заполняется из других
-// источников. Для golden-парности оставим пустым (template fallback).
-func routeConfigFromState(s *state.State) RouteConfig {
-	if s == nil {
-		return RouteConfig{}
-	}
-	// Зеркало `core.routeConfigForUpdate`: при непустом state.Rules весь emit
-	// берёт на себя MergePresetsIntoRoute — легаси-CustomRules пропускаются,
-	// иначе каждое правило попало бы в route.rules[] дважды.
-	if len(s.Rules) > 0 {
-		return RouteConfig{}
-	}
-	rules := make([]RouteRule, 0, len(s.CustomRules))
-	for _, cr := range s.CustomRules {
-		// Аналог wizard `GetEffectiveOutbound`: SelectedOutbound либо
-		// DefaultOutbound. У state.CustomRule нет explicit DefaultOutbound,
-		// но HasOutbound + DefaultOutbound поля сохраняются.
-		outbound := cr.SelectedOutbound
-		if outbound == "" {
-			outbound = cr.DefaultOutbound
-		}
-		rules = append(rules, RouteRule{
-			Enabled:     cr.Enabled,
-			Outbound:    outbound,
-			PrimaryRule: cr.Rule,
-			RuleSets:    cr.RuleSet,
-		})
-	}
-	return RouteConfig{
-		Rules: rules,
-	}
 }
 
 // firstDiffByte возвращает индекс первого расходящегося байта в a и b.

@@ -590,7 +590,7 @@ func MergePresetsIntoDNS(dnsRaw json.RawMessage, ctx PresetMergeContext) (json.R
 	// недоступна.
 	emittedRuleSetTags := ctx.EmittedRuleSetTags
 	if emittedRuleSetTags == nil {
-		emittedRuleSetTags = CollectEmittedRouteRuleSetTags(nil, RouteConfig{}, ctx)
+		emittedRuleSetTags = CollectEmittedRouteRuleSetTags(nil, ctx)
 	}
 
 	// Emit rules: Active && Enabled. Висячие ссылки rule_set чистятся у
@@ -702,7 +702,7 @@ func templateLikeFromCtx(ctx PresetMergeContext) template.TemplateData {
 //
 // routeRaw — route-секция шаблона ДО merge'а (может быть пустой: тогда
 // вклад (1) пуст). routeCfg — легаси-конфиг route-секции.
-func CollectEmittedRouteRuleSetTags(routeRaw json.RawMessage, routeCfg RouteConfig, ctx PresetMergeContext) map[string]bool {
+func CollectEmittedRouteRuleSetTags(routeRaw json.RawMessage, ctx PresetMergeContext) map[string]bool {
 	tags := make(map[string]bool, 8)
 
 	// (1) Теги из шаблонной route-секции.
@@ -720,23 +720,7 @@ func CollectEmittedRouteRuleSetTags(routeRaw json.RawMessage, routeCfg RouteConf
 		}
 	}
 
-	// (2) Легаси-путь MergeRouteSection: rule_set'ы включённых RouteRule.
-	for _, r := range routeCfg.Rules {
-		if !r.Enabled {
-			continue
-		}
-		for _, rsRaw := range r.RuleSets {
-			var rs map[string]interface{}
-			if err := json.Unmarshal(rsRaw, &rs); err != nil {
-				continue
-			}
-			if t, _ := rs["tag"].(string); t != "" {
-				tags[t] = true
-			}
-		}
-	}
-
-	// (3) Единый резолв правил состояния — тот же вызов, что и в
+	// (2) Единый резолв правил состояния — тот же вызов, что и в
 	// MergePresetsIntoRoute, с теми же фильтрами эмиссии.
 	st := &state.State{Rules: ctx.Rules, DNS: ctx.DNS}
 	// PresetNodes — как в MergePresetsIntoRoute: наборы пресета for_each_node*

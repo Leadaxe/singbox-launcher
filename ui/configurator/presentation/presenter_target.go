@@ -255,6 +255,7 @@ func (p *WizardPresenter) invalidateParsedNodes() {
 	p.model.GeneratedEndpoints = nil
 	p.model.NodeLinks = nil
 	p.model.GeneratedRecordFlags = nil
+	p.model.GeneratedNodeOrigins = nil
 	p.model.OutboundStats = wizardmodels.OutboundStats{}
 	p.model.BumpRevision()
 	p.model.PreviewNeedsParse = true

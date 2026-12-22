@@ -29,6 +29,26 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
+// LoadStateForBuild — LoadState для сборки без окна (конфиг машины после Save
+// на вкладке Network). Цели правил не переписываются: показать замену некому и
+// состояние она не меняет, поэтому правило на узел подписки снимает сборка, как
+// в конфиге этого компьютера, а не отправляет трафик правила напрямую молча.
+func (p *WizardPresenter) LoadStateForBuild(stateFile *wizardmodels.WizardStateFile) error {
+	if err := p.LoadState(stateFile); err != nil {
+		return err
+	}
+	// restoreCustomRules кладёт правила в том же порядке, что в файле.
+	for i, rs := range p.model.CustomRules {
+		if i >= len(stateFile.CustomRules) {
+			break
+		}
+		if target := wizardmodels.PersistedCustomRuleToRuleState(&stateFile.CustomRules[i]).SelectedOutbound; target != "" {
+			rs.SelectedOutbound = target
+		}
+	}
+	return nil
+}
+
 // resetForeignRuleTargets заменяет на direct цели правил, которых нет среди
 // допустимых. Вызывается после восстановления правил и preset-ref'ов, когда
 // множество целей уже полное.

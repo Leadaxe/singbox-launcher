@@ -126,6 +126,7 @@ func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
 		model.GeneratedEndpoints = nil
 		model.NodeLinks = nil
 		model.GeneratedRecordFlags = nil
+		model.GeneratedNodeOrigins = nil
 		model.PreviewNeedsParse = true
 		// Попытки не было: результат выброшен, и оставленный номер разрешил бы
 		// сборке «Итога» дописать санитайзерные записи в чужую попытку.
@@ -167,6 +168,7 @@ func ParseAndPreview(ctx UIUpdater, configService ConfigService) error {
 	model.GeneratedEndpoints = result.EndpointsJSON
 	model.NodeLinks = nodeLinksFromEmit(result.NodeLinks)
 	model.GeneratedRecordFlags = result.RecordFlags
+	model.GeneratedNodeOrigins = corepkg.NodeOriginsForBuild(result, model.Sources)
 
 	timing.LogTiming("total outbound generation", time.Since(generateStartTime))
 

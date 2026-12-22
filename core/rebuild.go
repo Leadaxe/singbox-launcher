@@ -280,14 +280,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) err
 	// шаблона — выключили мульти-VPN; контракт 1.1.171) или выбросить узлы
 	// кольца через detour (SPEC 113-B). Парсер про это не знал, поэтому
 	// записи доливаются в отчёт поверх его собственных.
-	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
-	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
-	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
-	// SPEC 204: снятые правила, route.final на vpn-1, выпавшие DNS-серверы.
-	FeedBuildReportFromRouteLosses(gen, res)
-	// SPEC 143: мусор в переменных шаблона и директивы новее приложения —
-	// та же попытка, конфиг собран, Save не блокируется.
-	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
+	FeedBuildReportFromBuild(gen, res)
 
 	// Parser-stage warnings (e.g. naive nodes degraded on a core without
 	// naive support, SPEC 044 feature-probe) ride along with the build

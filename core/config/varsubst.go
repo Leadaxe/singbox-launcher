@@ -115,152 +115,60 @@ func knownPlaceholderFallback(name string) (interface{}, bool) {
 	return nil, false
 }
 
-// BuildVarSubstituterFromDisk reads the wizard template (the file chosen by
-// template.ResolveTemplate, SPEC 135 §3.3) and the state file
-// (platform.GetWizardStatePath) and returns a VarSubstituter that resolves `@name`
-// placeholders against them.
+// NewVarSubstituter — подстановщик `@name` из объявлений шаблона vars и
+// значений Settings: сохранённое значение, иначе умолчание шаблона для target.
+// Значения считает template.VarValuesFor — та же функция, что у остальных
+// секций конфига; пустое сохранённое значение — как отсутствующее. Имя, которого
+// нет ни там, ни там, — ok=false: вызывающий идёт в knownPlaceholderFallback.
 //
-// Resolution order per name:
-//  1. `state.json` settings_vars override (user choice from Settings tab).
-//  2. `wizard_template.json` `vars[].default_value` matching `name`.
-//  3. ok=false → caller falls back to `knownPlaceholderFallback`.
-//
-// Type coercion — строго по объявленному в шаблоне типу (SPEC 143 Т14):
-// `type:"int"` приводится тем же template.CastIntValue, что и канон (clamp в
-// [0, 65535], не-число остаётся строкой), `type:"bool"` — в true/false.
-// Всё прочее остаётся строкой. Списков имён нет.
-//
-// Failure to read either file is non-fatal — substituter then knows nothing
-// and the caller falls through to the hard-coded URLTest fallback.
-func BuildVarSubstituterFromDisk(l paths.Layout) VarSubstituter {
-	return BuildVarSubstituterFor(l, loadStateSettingsVars(l.Data))
-}
-
-// BuildVarSubstituterFor — тот же подстановщик с переменными Settings,
-// заданными вызывающим, вместо чтения локального state.json: сборка для
-// чужой машины подставляет значения ЕЁ профиля (SPEC 186). Пустое значение —
-// как отсутствующее: работает умолчание шаблона.
-func BuildVarSubstituterFor(l paths.Layout, settingsVars map[string]string) VarSubstituter {
-	defaults := loadTemplateVarDefaults(l)
-	overrides := make(map[string]string, len(settingsVars))
-	for name, value := range settingsVars {
-		if name != "" && value != "" {
-			overrides[name] = value
+// Тип — строго по объявлению (SPEC 143 Т14): `int` приводится тем же
+// template.CastIntValue, что и канон (clamp в [0, 65535], не-число остаётся
+// строкой), `bool` — в true/false, прочее остаётся строкой. Списков имён нет.
+func NewVarSubstituter(vars []template.TemplateVar, rawTemplate json.RawMessage, settingsVars map[string]string, target template.TargetSpec) VarSubstituter {
+	values := template.VarValuesFor(vars, settingsVars, rawTemplate, target)
+	types := make(map[string]string, len(vars))
+	for _, v := range vars {
+		if !v.Separator {
+			types[v.Name] = v.Type
 		}
 	}
-	intVars := defaults.intNames
-	boolVars := defaults.boolNames
-
 	return func(name string) (interface{}, bool) {
-		// 1. settings_vars override (string → typed)
-		if v, ok := overrides[name]; ok {
-			return coerceVarValue(name, v, intVars, boolVars), true
+		value := values[name]
+		if value == "" {
+			return nil, false
 		}
-		// 2. template default_value
-		if v, ok := defaults.values[name]; ok {
-			return coerceVarValue(name, v, intVars, boolVars), true
-		}
-		return nil, false
+		return coerceVarValue(name, value, types[name]), true
 	}
 }
 
-type templateVarDefaults struct {
-	values    map[string]string // name → default_value (string form)
-	boolNames map[string]struct{}
-	intNames  map[string]struct{}
+// BuildVarSubstituterFromDisk — тот же подстановщик, когда ни шаблона, ни
+// состояния на руках нет: шаблон (template.ResolveTemplate, SPEC 135 §3.3) и
+// переменные локального состояния читаются с диска. Файл не прочитался —
+// подстановщик ничего не знает, и работают встроенные умолчания URLTest.
+func BuildVarSubstituterFromDisk(l paths.Layout) VarSubstituter {
+	return BuildVarSubstituterFor(l, LoadStateSettingsVars(l.Data), template.LocalTarget())
 }
 
-// loadTemplateVarDefaults reads only what we need from wizard_template.json:
-// the variable declarations (`sections[].vars[]` or flat `vars[]`). Each var contributes its `default_value` (in string
-// form — for object form per-platform default we pick `"default"` first,
-// else current GOOS, else any). Types "bool" and "int" tracked for coercion.
-//
-// Robust to missing file / parse errors — returns empty maps and lets the
-// caller fall through to defaults.
-func loadTemplateVarDefaults(l paths.Layout) templateVarDefaults {
-	out := templateVarDefaults{
-		values:    map[string]string{},
-		boolNames: map[string]struct{}{},
-		intNames:  map[string]struct{}{},
-	}
+// BuildVarSubstituterFor — шаблон с диска, переменные Settings — от
+// вызывающего: сборка для чужой машины подставляет значения ЕЁ профиля
+// (SPEC 186).
+func BuildVarSubstituterFor(l paths.Layout, settingsVars map[string]string, target template.TargetSpec) VarSubstituter {
 	path := template.ResolveTemplate(l).Path
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		debuglog.DebugLog("varsubst: cannot read %s: %v", path, err)
-		return out
 	}
-	// Форму контейнера (sections[] или плоский vars[], SPEC 183) знает
-	// только template.DecodeVarContainerRaw.
-	declared, _, _, err := template.DecodeVarContainerRaw(raw)
-	if err != nil {
-		debuglog.DebugLog("varsubst: cannot parse %s: %v", path, err)
-		return out
-	}
-	for _, vRaw := range declared {
-		var v struct {
-			Name         string          `json:"name"`
-			Type         string          `json:"type"`
-			Separator    bool            `json:"separator"`
-			DefaultValue json.RawMessage `json:"default_value"`
-		}
-		if err := json.Unmarshal(vRaw, &v); err != nil {
-			continue
-		}
-		if v.Separator || v.Name == "" {
-			continue
-		}
-		if v.Type == "bool" {
-			out.boolNames[v.Name] = struct{}{}
-		}
-		if template.IsIntVarType(v.Type) {
-			out.intNames[v.Name] = struct{}{}
-		}
-		if defStr, ok := readVarDefaultValue(v.DefaultValue); ok {
-			out.values[v.Name] = defStr
+	var vars []template.TemplateVar
+	if err == nil {
+		if vars, _, err = template.DecodeVarContainer(raw); err != nil {
+			debuglog.DebugLog("varsubst: cannot parse %s: %v", path, err)
+			raw = nil
 		}
 	}
-	return out
+	return NewVarSubstituter(vars, raw, settingsVars, target)
 }
 
-// readVarDefaultValue extracts a string default from `default_value`. Accepts:
-//   - bare string: `"foo"`
-//   - bare number: `5`
-//   - bare bool: `true`
-//   - object: `{"darwin":"a","windows":"b","default":"c"}` — picks `default` if
-//     present, else any value (we don't have the user's GOOS in this layer
-//     and don't need precision; URLTest defaults aren't platform-specific).
-func readVarDefaultValue(raw json.RawMessage) (string, bool) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return "", false
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		return s, true
-	}
-	var n json.Number
-	if err := json.Unmarshal(raw, &n); err == nil {
-		return n.String(), true
-	}
-	var b bool
-	if err := json.Unmarshal(raw, &b); err == nil {
-		if b {
-			return "true", true
-		}
-		return "false", true
-	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &obj); err == nil {
-		if v, ok := obj["default"]; ok {
-			return readVarDefaultValue(v)
-		}
-		for _, v := range obj {
-			return readVarDefaultValue(v)
-		}
-	}
-	return "", false
-}
-
-// loadStateSettingsVars reads the `vars` field from the wizard state file.
+// LoadStateSettingsVars reads the `vars` field from the wizard state file.
 // Layout matches WizardStateFile.Vars in ui/wizard/models/wizard_state_file.go:
 //   - top-level JSON key is "vars" (NOT "settings_vars" — that was a
 //     misreading on my part during v0.8.8.1/.2; the field is named Vars
@@ -273,7 +181,7 @@ func readVarDefaultValue(raw json.RawMessage) (string, bool) {
 //
 // Robust to missing file / parse errors — returns empty map and lets the
 // caller fall through to template defaults / hard-coded fallback.
-func loadStateSettingsVars(d paths.DataDir) map[string]string {
+func LoadStateSettingsVars(d paths.DataDir) map[string]string {
 	out := map[string]string{}
 	path := platform.GetWizardStatePath(d)
 	raw, err := os.ReadFile(path)
@@ -308,15 +216,14 @@ type settingVarEntry struct {
 	Value string `json:"value"`
 }
 
-// coerceVarValue decides the runtime type of a substituted var based on its
-// declared template type. Strings stay strings; ints (declared in intVars)
-// go through template.CastIntValue — the same clamp as the main config;
-// bools declared in boolVars become true/false.
-func coerceVarValue(name, value string, intVars, boolVars map[string]struct{}) interface{} {
-	if _, isBool := boolVars[name]; isBool {
+// coerceVarValue decides the runtime type of a substituted var by its declared
+// template type. Strings stay strings; ints go through template.CastIntValue —
+// the same clamp as the main config; bools become true/false.
+func coerceVarValue(name, value, varType string) interface{} {
+	if varType == "bool" {
 		return strings.EqualFold(strings.TrimSpace(value), "true")
 	}
-	if _, isInt := intVars[name]; isInt {
+	if template.IsIntVarType(varType) {
 		out, outcome := template.CastIntValue(value)
 		switch outcome {
 		case template.IntCastInvalid:

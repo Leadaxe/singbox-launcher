@@ -270,21 +270,33 @@ func (ac *AppController) ensureMissingRuleSets(s *state.State, td *template.Temp
 	refreshRuleSetFiles(ctx, fetches, dir, srsRefreshOpts{onlyMissing: true})
 }
 
+// EnsureMachineRuleSets — докачка отсутствующих файлов машины перед сборкой её
+// config.json, парное к ensureMissingRuleSets: правило без файла сборка
+// выбросит, а докачка перед Deploy пришла бы уже после неё. План — по
+// сохранённому состоянию машины.
+func (ac *AppController) EnsureMachineRuleSets(machineID string) {
+	ac.refreshMachineRuleSets(machineID, srsEnsureDeadline, srsRefreshOpts{onlyMissing: true})
+}
+
 // RefreshMachineRuleSets — обновление наборов удалённой машины перед Deploy
 // (SPEC 185 §2.3): отсутствующие и с истёкшим периодом. Залить изменившиеся
 // файлы — дело Deploy (сравнение по SHA-256).
 func (ac *AppController) RefreshMachineRuleSets(machineID string) {
+	ac.refreshMachineRuleSets(machineID, srsSweepDeadline, srsRefreshOpts{})
+}
+
+func (ac *AppController) refreshMachineRuleSets(machineID string, deadline time.Duration, opts srsRefreshOpts) {
 	if ac == nil || ac.FileService == nil || ac.ctx == nil || machineID == "" {
 		return
 	}
 	fetches, dir, err := ac.ruleSetPlan(machineID)
 	if err != nil {
-		debuglog.DebugLog("srs refresh (deploy %s): no plan: %v", machineID, err)
+		debuglog.DebugLog("srs refresh (machine %s): no plan: %v", machineID, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(ac.ctx, srsSweepDeadline)
+	ctx, cancel := context.WithTimeout(ac.ctx, deadline)
 	defer cancel()
-	refreshRuleSetFiles(ctx, fetches, dir, srsRefreshOpts{})
+	refreshRuleSetFiles(ctx, fetches, dir, opts)
 }
 
 // configReferencesMissingRuleSet — config.json ссылается на local-набор,

@@ -229,16 +229,24 @@ func (svc *ConfigService) GenerateOutboundsFromParserConfig(
 	progressCallback func(float64, string),
 ) (*config.OutboundGenerationResult, error) {
 	layout := svc.ac.FileService.Layout
-	subst := config.BuildVarSubstituterFromDisk(layout)
-	// SPEC 186: сборка для чужой машины подставляет `@vars` её профиля, а не
-	// локального state.json.
+	target := template.LocalTarget()
+	var settingsVars map[string]string
 	if parserConfig != nil && parserConfig.BuildTarget != nil {
-		subst = config.BuildVarSubstituterFor(layout, parserConfig.BuildTarget.SettingsVars)
+		// SPEC 186: сборка для чужой машины подставляет `@vars` её профиля, а не
+		// локального state.json.
+		target = template.TargetSpec{GOOS: parserConfig.BuildTarget.GOOS, Target: template.TargetRemote}
+		settingsVars = parserConfig.BuildTarget.SettingsVars
+	} else {
+		settingsVars = config.LoadStateSettingsVars(layout.Data)
 	}
-	config.SubstituteParserConfigPlaceholders(parserConfig, subst)
-
+	td, err := template.LoadTemplateData(layout)
+	if err != nil {
+		config.SubstituteParserConfigPlaceholders(parserConfig, config.BuildVarSubstituterFor(layout, settingsVars, target))
+	} else {
+		config.SubstituteParserConfigPlaceholders(parserConfig, config.NewVarSubstituter(td.Vars, td.RawTemplate, settingsVars, target))
+	}
 	return config.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback,
-		directionBuildOptions(layout))
+		directionBuildOptionsFrom(td))
 }
 
 // UpdateConfigFromSubscriptions — **pure cache-refresh pipeline**.
@@ -301,8 +309,11 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 		return nil, err
 	}
 
-	subst := config.BuildVarSubstituterFromDisk(layout)
-	config.SubstituteParserConfigPlaceholders(parserConfig, subst)
+	td, terr := template.LoadTemplateData(layout)
+	if terr != nil {
+		td = nil
+	}
+	config.SubstituteParserConfigPlaceholders(parserConfig, varSubstituterFor(layout, td, stateRef))
 
 	// SPEC 057-R-N: ensure parser_config.outbounds в правильном shape:
 	//   Sync — приводит slice в соответствие с active preset refs
@@ -310,7 +321,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	//   Merge — flatten Updates[] стеки в финальное body для generator'а.
 	// На failure LoadTemplateData (template missing) — warning + skip;
 	// Update должен работать даже без template'а (legacy юзеры).
-	if td, terr := template.LoadTemplateData(layout); terr == nil {
+	if td != nil {
 		// SPEC 058-R-N: migration legacy direct→referenced. Idempotent.
 		tgt := build.TargetSpecFromState(stateRef)
 		_ = build.MigrateOutboundsToReferencedShape(&parserConfig.ParserConfig.Outbounds, stateRef.Rules, td, tgt)
@@ -330,7 +341,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// здесь не читаются и не парсятся, поэтому и подставлять их некуда.
 	tagCounts := make(map[string]int)
 	result, err := config.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback,
-		directionBuildOptions(layout))
+		directionBuildOptionsFrom(td))
 	if err != nil {
 		progressCallback(-1, fmt.Sprintf("Error: %v", err))
 		// Причины по источникам приезжают вместе с ошибкой (генератор отдаёт
@@ -641,17 +652,18 @@ func jsonStringsToRawMessages(in []string) []json.RawMessage {
 	return out
 }
 
-// directionBuildOptions читает из шаблона всё, что генератору нужно знать о
-// Направлениях (SPEC 104): умолчания auto-группы и теги служебных опций.
-//
-// Отсутствие шаблона — не ошибка: направления соберутся из того, что задал
-// пользователь, просто без шаблонных умолчаний.
-func directionBuildOptions(l paths.Layout) config.DirectionBuildOptions {
-	td, err := template.LoadTemplateData(l)
-	if err != nil {
-		return config.DirectionBuildOptions{}
+// varSubstituterFor — подстановщик `@name` для сборки этого компьютера из уже
+// загруженных шаблона и состояния. Шаблона нет — читается с диска.
+func varSubstituterFor(l paths.Layout, td *template.TemplateData, s *state.State) config.VarSubstituter {
+	vars := make(map[string]string, len(s.Vars))
+	for _, v := range s.Vars {
+		vars[v.Name] = v.Value
 	}
-	return directionBuildOptionsFrom(td)
+	target := build.TargetSpecFromState(s)
+	if td == nil {
+		return config.BuildVarSubstituterFor(l, vars, target)
+	}
+	return config.NewVarSubstituter(td.Vars, td.RawTemplate, vars, target)
 }
 
 // directionBuildOptionsFrom — то же для уже загруженного шаблона.

@@ -401,6 +401,7 @@ func (p *WizardPresenter) writeRemoteConfig() (string, error) {
 		debuglog.WarnLog("exportRemoteConfig: no resource dir for machine %q — connect first", p.ConfigMachineID())
 		return "", errors.New(locale.T(saveRemoteNeedsConnectText))
 	}
+	ac.EnsureMachineRuleSets(p.ConfigMachineID())
 	configText, err := wizardbusiness.BuildRemoteConfig(p.model)
 	if err != nil {
 		debuglog.ErrorLog("exportRemoteConfig: build failed: %v", err)

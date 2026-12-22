@@ -1,0 +1,183 @@
+//go:build cgo
+
+package presentation
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/muhammadmuzzammil1998/jsonc"
+
+	"singbox-launcher/core"
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/services"
+	corestate "singbox-launcher/core/state"
+	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/paths"
+	"singbox-launcher/internal/platform"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
+)
+
+// buildReportLines — отчёт последней сборки строками, без порядка записей.
+func buildReportLines(t *testing.T) []string {
+	t.Helper()
+	entries, ready, _ := config.BuildReport()
+	if !ready {
+		t.Fatal("отчёт сборки не готов")
+	}
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, fmt.Sprintf("%s|%s|%s|%s", e.Kind, e.Code, e.Subject, e.Reason))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TestBothBuildPathsAgree — одно состояние через боевую сборку (Save, Start) и
+// через сборку Конфигуратора («Итог», конфиг машины) даёт один конфиг и один
+// отчёт. В состоянии всё, на чём пути расходились: правило на узел подписки,
+// detour на выключенное Направление, правило с нескачанным набором; и подписка
+// без узлов рядом со своим сервером — собирать её отсутствие не мешает.
+func TestBothBuildPathsAgree(t *testing.T) {
+	t.Cleanup(config.ResetBuildReport)
+	tplRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "wizard_template.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	td, err := wizardtemplate.ParseTemplateData(tplRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vless := json.RawMessage(`{"type":"vless","server":"a.example.com","server_port":443,"uuid":"11111111-2222-4333-8444-555555555555"}`)
+	subscription := func(id string, nodes ...corestate.Node) corestate.Source {
+		return corestate.Source{ID: id, Name: id, URL: "https://example.com/" + id, Nodes: nodes,
+			Node: corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true}}
+	}
+	own := corestate.NewServerSource("OWN", vless)
+	own.ID = "own"
+	own.Detour = &corestate.NodeLink{Tag: "vpn-off"}
+	subNode := corestate.Node{Kind: corestate.SourceKindServer, Tag: "SUB-NODE", Enabled: true, Body: vless}
+	rule := func(name, domain, target string) corestate.Rule {
+		r := corestate.NewInlineRule(name, map[string]interface{}{"domain_suffix": []interface{}{domain}}, target)
+		r.Enabled = true
+		return r
+	}
+	uncached := corestate.NewSrsRule("Uncached", []string{"https://example.com/uncached.srs"}, "direct-out")
+	uncached.Enabled = true
+
+	for _, c := range []struct {
+		name    string
+		sources []corestate.Source
+	}{
+		{"subscription with nodes", []corestate.Source{subscription("full", subNode), own}},
+		{"only an empty subscription", []corestate.Source{subscription("empty"), own}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			layout := paths.Layout{App: paths.AppDir(root), Data: paths.DataDir(root)}
+			statePath := platform.GetWizardStatePath(layout.Data)
+			if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "wizard_template.json"), tplRaw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s := corestate.New()
+			s.Sources = c.sources
+			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate},
+				{Tag: "vpn-off", Type: "selector", AddOutbounds: []string{"direct-out"}, Disabled: true}}
+			s.Rules = append(corestate.SeedRequiredRules(nil, wizardtemplate.RuleOrderSpecs(td.Presets)),
+				rule("To subscription node", "sub.example", "SUB-NODE"), rule("To own server", "own.example", "OWN"), uncached)
+			s.LatePresetsSeeded = nil
+			// Секреты заданы: пустые каждая сборка придумала бы заново.
+			s.Vars = []corestate.SettingVar{{Name: "clash_secret", Value: "s"}, {Name: "proxy_in_password", Value: "p"}, {Name: "urltest_interval", Value: "7m"}}
+			if err := s.Save(statePath); err != nil {
+				t.Fatal(err)
+			}
+
+			ac := &core.AppController{
+				FileService:  &services.FileService{Layout: layout, ConfigPath: filepath.Join(layout.Data.Bin(), "config.json")},
+				StateService: services.NewStateService(),
+			}
+			ac.ConfigService = core.NewConfigService(ac)
+
+			if err := ac.RebuildConfigIfDirty(true); err != nil {
+				t.Fatalf("боевая сборка: %v", err)
+			}
+			live, err := os.ReadFile(ac.FileService.ConfigPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			liveReport := buildReportLines(t)
+
+			model := wizardmodels.NewWizardModel()
+			if model.TemplateData, err = wizardtemplate.LoadTemplateData(layout); err != nil {
+				t.Fatal(err)
+			}
+			model.DataDir = layout.Data
+			model.Target = wizardtemplate.LocalTarget()
+			p := NewWizardPresenter(model, &GUIState{}, nil)
+			loaded, err := corestate.Load(statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := p.LoadStateForBuild(loaded); err != nil {
+				t.Fatal(err)
+			}
+			p.InitializeTemplateState()
+			wizardbusiness.ApplyDNSVarsFromSettingsToModel(model)
+			if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
+				t.Fatalf("разбор Конфигуратора: %v", err)
+			}
+			wizard, _, err := wizardbusiness.BuildFinalReportConfig(model)
+			if err != nil {
+				t.Fatalf("сборка Конфигуратора: %v", err)
+			}
+			wizardReport := buildReportLines(t)
+
+			var a, b interface{}
+			if err := json.Unmarshal(jsonc.ToJSON(live), &a); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(jsonc.ToJSON([]byte(wizard)), &b); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(a, b) {
+				t.Errorf("конфиги разошлись\nбоевой:\n%s\nКонфигуратор:\n%s", live, wizard)
+			}
+			if !reflect.DeepEqual(liveReport, wizardReport) {
+				t.Errorf("отчёты разошлись\nбоевой:\n%s\nКонфигуратор:\n%s", strings.Join(liveReport, "\n"), strings.Join(wizardReport, "\n"))
+			}
+
+			// Предмет проверки на месте, а не совпал пустым.
+			cfg, report := string(live), strings.Join(liveReport, "\n")
+			for _, want := range []string{"own.example", `"OWN"`} {
+				if !strings.Contains(cfg, want) {
+					t.Errorf("в конфиге нет %s", want)
+				}
+			}
+			for _, gone := range []string{"sub.example", "uncached", "vpn-off"} {
+				if strings.Contains(cfg, gone) {
+					t.Errorf("в конфиге осталось %s", gone)
+				}
+			}
+			if !strings.Contains(report, "detour_unavailable") {
+				t.Errorf("в отчёте нет записи о снятом detour:\n%s", report)
+			}
+			if len(c.sources[0].Nodes) == 0 {
+				if !strings.Contains(report, "never been updated") {
+					t.Errorf("в отчёте нет записи о пустой подписке:\n%s", report)
+				}
+			} else if !strings.Contains(report, "rule_target_not_root") {
+				t.Errorf("в отчёте нет записи о правиле на узел подписки:\n%s", report)
+			}
+		})
+	}
+}

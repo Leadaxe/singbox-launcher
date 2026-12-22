@@ -333,7 +333,7 @@ func TestSubstituteParserConfigPlaceholders_EndToEndWithDiskSubstituter(t *testi
 // TestBuildVarSubstituterFromDisk_RealFixture loads a fixture captured from
 // an actual user's state.json and asserts that values defined under the
 // real on-disk JSON key (`vars`) are picked up. If somebody refactors
-// loadStateSettingsVars and gets the JSON tag wrong AGAIN (this happened
+// LoadStateSettingsVars and gets the JSON tag wrong AGAIN (this happened
 // twice during the v0.8.8.1/.2 cycle), this test fails loudly.
 //
 // Fixture lives in testdata/state-real.json — derived from a real install,

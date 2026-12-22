@@ -4,9 +4,8 @@ package core
 // BuildContext-assembly хелперы: сборка build.BuildContext из state + cache +
 // template, плюс конвертеры DNS/Route из state в build-структуры.
 //
-// Инвариант Preset.DataDir сохранён ровно как был в config_service.go:
-// dataDir резолвится один раз под nil-guard и кормит и Route.DataDir, и
-// PresetMergeContext.DataDir / SrsCachedPaths.
+// dataDir резолвится один раз под nil-guard и кормит PresetMergeContext.DataDir
+// и SrsCachedPaths.
 
 import (
 	"encoding/json"
@@ -16,7 +15,6 @@ import (
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/paths"
-	"singbox-launcher/internal/platform"
 )
 
 // buildContextFromState собирает BuildContext из state + cache + template.
@@ -65,31 +63,19 @@ func (ac *AppController) buildContextFromState(s *state.State, cache *build.Pars
 	ctx.Vars = vars
 
 	// DNS scalars из state (могут жить в DNSOptions или vars; см. dnsConfigFromUpdate).
-	ctx.DNS = dnsConfigForUpdate(s)
-	ctx.Route = routeConfigForUpdate(s)
-	// SPEC 045 фаза 9: dataDir нужен MergeRouteSection-у для резолва путей
-	// SRS файлов (bin/rule-sets/<tag>.srs). Без этого convertRuleSetToLocalRequired
-	// не может проверить наличие файла и валит build с «empty dataDir».
-	// dataDir feeds both Route (SRS path resolution) and Preset (cached SRS
-	// lookup). Resolve once under a nil-guard — the SrsCachedPaths line below
-	// used to deref ac.FileService unconditionally (SA5011: nil-deref when ac
-	// or FileService is nil).
+	ctx.DNS = dnsConfigForUpdate(s, template.VarValuesFor(td.Vars, vars, td.RawTemplate, ctx.Target))
+	// ctx.Route пуст: правила эмитит MergePresetsIntoRoute из ctx.Preset.Rules,
+	// а route.final подставляется в шаблон через `@route_final`.
 	var dataDir paths.DataDir
 	if ac != nil && ac.FileService != nil {
 		dataDir = ac.FileService.Layout.Data
 	}
-	ctx.Route.DataDir = dataDir
 	// SPEC 053: preset bundle merge — все правила из state.Rules в порядке.
-	// Если state.Rules не пуст, MergePresetsIntoRoute берёт на себя весь emit
-	// (preset/inline/srs). Noop когда RulesV6 пуст (legacy v5-only flow).
 	ctx.Preset = build.PresetMergeContext{
-		Target:  ctx.Target,
-		Presets: td.Presets,
-		Rules:   lateSeededRules(s, td),
-		DNS:     s.DNS,
-		// SPEC 185 §2.2: правило kind=srs без файла на диске выпадает из
-		// конфига, а не уезжает туда с путём к несуществующему файлу.
-		SrsCachedPaths:      build.DropUncachedSrsPaths(build.CollectSrsCachedPaths(s.Rules, dataDir, ""), platform.GetRuleSetsDir(dataDir)),
+		Target:              ctx.Target,
+		Presets:             td.Presets,
+		Rules:               lateSeededRules(s, td),
+		DNS:                 s.DNS,
 		TemplateDNSDefaults: parseTemplateDNSDefaultsFromTD(td),
 		DataDir:             dataDir,
 		// SPEC 106 (G3): тело пресета видит глобальные переменные шаблона для
@@ -102,6 +88,9 @@ func (ac *AppController) buildContextFromState(s *state.State, cache *build.Pars
 		// в записях s.DNS.Servers.
 		DNSServerVars: td.DNSServerVars,
 	}
+	// SPEC 185 §2.2: правило kind=srs без файла на диске выпадает из конфига,
+	// а не уезжает туда с путём к несуществующему файлу.
+	ctx.Preset.SrsCachedPaths = build.DropUncachedSrsPaths(build.CollectSrsCachedPaths(s.Rules, dataDir, ""), ctx.Preset.RuleSetFileDir())
 	return ctx
 }
 
@@ -155,92 +144,31 @@ func parseTemplateDNSDefaultsFromTD(td *template.TemplateData) []build.TemplateD
 	return parsed
 }
 
-// dnsConfigForUpdate — извлекает DNS-related данные из state в build.DNSConfig.
+// dnsConfigForUpdate — скаляры DNS из состояния. Серверы и правила идут через
+// ctx.Preset.DNS (MergePresetsIntoDNS): у файлов v2–v5 их, вместе со
+// скалярами, переносит в s.DNS загрузка (state.deriveV6FromLegacy).
 //
-// Schema distinction:
-//   - v6 state — `state.DNS` (state.DNSOptions) — flat servers[]/rules[] через
-//     kind discriminator. Servers/Rules эмитятся через `ctx.Preset.DNS`
-//     в MergePresetsIntoDNS. Здесь читаем только scalars (Final/Strategy)
-//     — но они в state живут в Vars[].
-//   - pure-v5 state — DNSOptions единственный источник данных, читаем
-//     cfg.Servers/RulesText.
-//
-// v6 active iff len(s.Rules) > 0 OR len(s.DNS.Servers/Rules) > 0.
-//
-// dns_* scalars из state.Vars[] всегда побеждают (SPEC 056-R-N: единый
-// KV-store для всех wizard vars, включая dns_*).
-//
-// SPEC: independent_cache УДАЛЕНО — deprecated в sing-box 1.14.0; legacy
-// state.Vars[dns_independent_cache] и DNSOptions.IndependentCache игнорируются.
-func dnsConfigForUpdate(s *state.State) build.DNSConfig {
-	cfg := build.DNSConfig{}
-
-	v6Active := s != nil &&
-		(len(s.Rules) > 0 ||
-			len(s.DNS.Servers) > 0 ||
-			len(s.DNS.Rules) > 0)
-
-	if v6Active {
-		// v6 path: scalars из DNSV6; servers/rules идут через ctx.Preset.DNS.
-		cfg.Final = s.DNS.Final
-		cfg.Strategy = s.DNS.Strategy
-	} else if s.DNSOptions != nil {
-		// pure-v5 path
-		cfg.Final = s.DNSOptions.Final
-		cfg.Strategy = s.DNSOptions.Strategy
-		cfg.Servers = s.DNSOptions.Servers
-		if len(s.DNSOptions.Rules) > 0 {
-			raw, err := json.Marshal(map[string]interface{}{"rules": s.DNSOptions.Rules})
-			if err == nil {
-				cfg.RulesText = string(raw)
-			}
-		}
-	}
+// dns_* из state.Vars[] побеждают (SPEC 056-R-N: единый KV-store для всех
+// переменных визарда). dns_final, не заданный нигде, — умолчание шаблона
+// (values), как в Конфигураторе: MergeDNSSection при пустом Final стирает
+// `final` шаблона.
+func dnsConfigForUpdate(s *state.State, values map[string]string) build.DNSConfig {
+	cfg := build.DNSConfig{Final: s.DNS.Final, Strategy: s.DNS.Strategy}
 
 	// dns_* scalars из vars[] (источник истины; SPEC 032 + SPEC 056-R-N).
+	finalSet := cfg.Final != ""
 	for _, v := range s.Vars {
 		switch v.Name {
 		case "dns_final":
-			cfg.Final = v.Value
+			cfg.Final, finalSet = v.Value, true
 		case "dns_strategy":
 			cfg.Strategy = v.Value
 		}
 	}
+	if !finalSet {
+		cfg.Final = values["dns_final"]
+	}
 	return cfg
-}
-
-// routeConfigForUpdate — конвертит state.CustomRules в build.RouteConfig.
-//
-// SPEC 053: если state.Rules содержит правила — legacy CustomRules emit
-// **скипается** (RouteConfig.Rules = nil). Все правила (preset/inline/srs)
-// эмитятся через MergePresetsIntoRoute в правильном порядке из state.Rules.
-// Это избегает double-emit (правило не появится дважды в route.rules[]).
-//
-// `route.final` НЕ читается здесь: он подставляется на этапе
-// template-substitution через `@route_final` (state.vars["route_final"] →
-// template substituter → финальный config.json). MergeRouteSection видит
-// пустой FinalOutbound и оставляет уже-substituted шаблонное значение.
-func routeConfigForUpdate(s *state.State) build.RouteConfig {
-	if len(s.Rules) > 0 {
-		// v6 path: rules эмитятся через MergePresetsIntoRoute в правильном порядке.
-		return build.RouteConfig{}
-	}
-	rules := make([]build.RouteRule, 0, len(s.CustomRules))
-	for _, cr := range s.CustomRules {
-		outbound := cr.SelectedOutbound
-		if outbound == "" {
-			outbound = cr.DefaultOutbound
-		}
-		rules = append(rules, build.RouteRule{
-			Enabled:     cr.Enabled,
-			Outbound:    outbound,
-			PrimaryRule: cr.Rule,
-			RuleSets:    cr.RuleSet,
-		})
-	}
-	return build.RouteConfig{
-		Rules: rules,
-	}
 }
 
 // lateSeededRules — правила состояния с разовым засевом поздних дефолтных

@@ -13,7 +13,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -385,7 +384,7 @@ func AllSRSDownloadedIn(dataDir paths.DataDir, srsDir string, entries []SRSEntry
 // их в виде списка (tag, URL) для дальнейшей работы (проверка наличия локальных файлов,
 // скачивание и т.п.).
 //
-// Перед добавлением в результат URL проходят через NormalizeSRSURL — там чинятся только
+// Перед добавлением в результат URL проходят через srstag.NormalizeURL — там чинятся только
 // GitHub blob-ссылки вида https://github.com/owner/repo/blob/branch/path/file.srs.
 // Все остальные URL (включая локальные пути, нестандартные схемы и уже "сырые" ссылки)
 // не трогаются и не отфильтровываются.
@@ -402,53 +401,10 @@ func GetSRSEntries(ruleSets []json.RawMessage) []SRSEntry {
 		if typ != "remote" || tag == "" || rawURL == "" {
 			continue
 		}
-		normalizedURL := NormalizeSRSURL(rawURL)
+		normalizedURL := srstag.NormalizeURL(rawURL)
 		result = append(result, SRSEntry{Tag: tag, URL: normalizedURL})
 	}
 	return result
-}
-
-// NormalizeSRSURL приводит URL SRS к удобному для скачивания виду.
-//
-// Единственная "умная" логика, заложенная сюда:
-//   - если URL указывает на GitHub blob-страницу
-//     (https://github.com/{owner}/{repo}/blob/{branch}/{path/to/file.srs}),
-//     он конвертируется в raw-вариант:
-//     https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path/to/file.srs}.
-//
-// Все остальные URL (включая:
-//   - https://github.com/.../raw/...;
-//   - https://raw.githubusercontent.com/...;
-//   - любые другие https/http-хосты;
-//   - локальные пути и нестандартные схемы, если они уже попали в конфиг)
-//
-// возвращаются без изменений. Это позволяет поддерживать как удалённые, так и локальные
-// SRS-источники, не навязывая жёстких ограничений по схеме/хосту.
-func NormalizeSRSURL(rawURL string) string {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
-	}
-
-	host := strings.ToLower(parsed.Host)
-	if host != "github.com" {
-		return rawURL
-	}
-
-	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	// Ожидаемый формат blob-ссылки:
-	//   /{owner}/{repo}/blob/{branch}/{path...}
-	if len(parts) < 5 || parts[2] != "blob" {
-		// Для github.com/.../raw/... и любых других вариантов ничего не меняем.
-		return rawURL
-	}
-
-	owner := parts[0]
-	repo := parts[1]
-	branch := parts[3]
-	filePath := strings.Join(parts[4:], "/")
-
-	return fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s/%s", owner, repo, branch, filePath)
 }
 
 // ErrSRSNotFound — сервер ответил 404: файла по этой ссылке нет. Повтор и

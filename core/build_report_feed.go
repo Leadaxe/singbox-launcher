@@ -269,6 +269,17 @@ func feedParserDiagnosticsOnFailure(res *config.OutboundGenerationResult) {
 	FeedBuildReportFromParser(config.StartBuildReport(), res)
 }
 
+// FeedBuildReportFromBuild кладёт в отчёт всё, что знает о потерях сама
+// сборка (build.Result). Один вход у боевой сборки и у «Итога»: новый вид
+// потери, добавленный здесь, увидят оба.
+func FeedBuildReportFromBuild(gen config.BuildGeneration, res build.Result) {
+	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
+	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
+	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
+	FeedBuildReportFromRouteLosses(gen, res)
+	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
+}
+
 // FeedBuildReportFromSanitizer кладёт в отчёт потери ПОСЛЕДНЕГО РУБЕЖА:
 // узлы, выброшенные граф-санитайзером за кольцо через detour, — одна запись
 // nodes_dropped на источник («Источник X: снято N узлов»), по ней

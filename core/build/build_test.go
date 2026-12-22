@@ -133,30 +133,6 @@ func TestBuildConfig_DNSSectionMerged(t *testing.T) {
 	}
 }
 
-// TestBuildConfig_RouteSectionMerged — кастомные правила интегрируются через MergeRouteSection.
-func TestBuildConfig_RouteSectionMerged(t *testing.T) {
-	td := minimalTemplateData(t, `{"route":{"rules":[]}}`)
-	res, err := BuildConfig(BuildContext{
-		Template: td,
-		Route: RouteConfig{
-			Rules: []RouteRule{
-				{
-					Enabled:     true,
-					Outbound:    "vpn-1",
-					PrimaryRule: map[string]interface{}{"domain": "x"},
-				},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("BuildConfig: %v", err)
-	}
-	out := string(res.ConfigJSON)
-	if !strings.Contains(out, `"vpn-1"`) {
-		t.Errorf("expected custom rule outbound, got: %s", out)
-	}
-}
-
 // TestBuildConfig_ResultIsValidJSON — выход — валидный JSON-документ.
 func TestBuildConfig_ResultIsValidJSON(t *testing.T) {
 	td := minimalTemplateData(t, `{"log":{"level":"info"}}`)
