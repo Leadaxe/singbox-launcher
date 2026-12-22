@@ -1,0 +1,2 @@
+# CRLF здесь — предмет кейса: git не должен его править.
+corpus/body/ovpn/comments_and_quotes.body -text
