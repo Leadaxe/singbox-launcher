@@ -78,6 +78,7 @@
 #### Servers
 - **OpenVPN profiles.** An `.ovpn` file or its text pasted into the Add field becomes a server, together with its certificates, keys and backup servers. A profile without a username and password is added too: fill them in on the server's **Settings** tab. If a profile cannot work here (TAP, a key protected by a passphrase, XOR obfuscation, a one-time code), the app says why.
 - **OpenVPN in Add server** and on the server's **Settings** tab: address, username and password, certificates and keys, tls-auth and tls-crypt, ciphers, compression, MTU, backup servers. **Load .ovpn file…** fills the form from a profile.
+- **A subscription can serve a file instead of a list:** an `.ovpn` profile or a WireGuard / AmneziaWG `.conf`. Such an address used to end with a decoding error.
 - **A server that a subscription could not add** shows the reason in plain words and in the language of the app — in the list, on **Overview** and on **Final**; before, it was the parser's technical text, partly in Russian even in the English interface.
 - **A WireGuard or AmneziaWG `.conf` file without a name of its own** gives the server the name of the file, both in the common list and in a folder; it used to be named after the server address.
 - **WARP MASQUE:** a new node gets MTU 1300 instead of 1280 — at 1280 QUIC over IPv6 through WARP did not come up. Nodes you already have keep their MTU.
@@ -182,6 +183,7 @@
 #### Серверы
 - **Профили OpenVPN.** Файл `.ovpn` или его текст, вставленный в поле добавления, становится сервером вместе с сертификатами, ключами и запасными серверами. Профиль без логина и пароля тоже добавляется: впишите их на вкладке **Settings** сервера. Если профиль здесь работать не может (TAP, ключ под паролем, XOR-обфускация, одноразовый код), программа говорит почему.
 - **OpenVPN в Add server** и на вкладке **Settings** сервера: адрес, логин и пароль, сертификаты и ключи, tls-auth и tls-crypt, шифры, сжатие, MTU, запасные серверы. **Load .ovpn file…** заполняет форму из профиля.
+- **Подписка может отдавать файл вместо списка:** профиль `.ovpn` или `.conf` WireGuard / AmneziaWG. Раньше обновление такого адреса кончалось ошибкой декодирования.
 - **Сервер, который не удалось добавить из подписки,** показывает причину понятными словами и на языке программы — в списке, на **Overview** и на **Final**; раньше там стоял технический текст разбора, частью на русском даже в английском интерфейсе.
 - **Файл `.conf` WireGuard или AmneziaWG без своего имени** даёт серверу имя файла — и в общем списке, и в папке; раньше сервер назывался адресом.
 - **WARP MASQUE:** новый узел получает MTU 1300 вместо 1280 — при 1280 QUIC по IPv6 через WARP не поднимался. У уже добавленных узлов MTU не меняется.

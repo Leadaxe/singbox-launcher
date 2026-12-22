@@ -52,6 +52,15 @@ func DecodeSubscriptionContent(content []byte) ([]byte, error) {
 		return decoded, nil
 	}
 
+	// Файл конфигурации вместо списка ссылок (`.ovpn`, wg-quick `.conf`): тело
+	// идёт дальше как есть, вид ему назначит разбор. Проверяется до JSON:
+	// `.conf` тоже начинается с «[».
+	switch ClassifySubscriptionBody(contentStr) {
+	case BodyKindOvpn, BodyKindWGConf:
+		debuglog.DebugLog("DecodeSubscriptionContent: configuration file served as is")
+		return content, nil
+	}
+
 	// JSON array of full configs (Xray-style subscription): pass through as subscription body.
 	if strings.HasPrefix(strings.TrimSpace(contentStr), "[") {
 		trimmed := strings.TrimSpace(contentStr)
