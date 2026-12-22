@@ -54,8 +54,11 @@ model.TemplateData (неизменен; каждая сборка и каждо�
      │     MigrateSettingsVarsFromConfigParams (one-shot)    │
      │     restoreConfigParams + restoreDNS                  │
      │     restoreCustomRules + restorePresetRefs            │
-     │       цели правила больше нет → direct-out; запомнено │
-     │       в RuleTargetResets, показано на Final           │
+     │       цели правил остаются как в файле; правило на    │
+     │       узел подписки или пропавшую цель снимает        │
+     │       сборка, Final его называет                      │
+     │     resetForeignFinal: route.final не на Направление  │
+     │       → direct-out, названо на Final                  │
      │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
      │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
      │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync

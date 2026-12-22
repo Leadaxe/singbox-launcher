@@ -115,7 +115,13 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	}
 	outboundSelect := treepick.New(nil, "")
 	outboundSelect.Title = locale.T("Outbound")
-	outboundSelect.SetOptions(targetOptions, targetOptions[0], wizardbusiness.RuleTargetChoices(model))
+	// Цель открытого правила, которой нет в списке (узел подписки, удалённая),
+	// остаётся выбранной с пометкой: сохранение окна её не подменяет.
+	targetChoices := wizardbusiness.RuleTargetChoices(model)
+	if isEdit {
+		targetChoices = wizardbusiness.MarkLostRuleTarget(model, targetOptions, editRule.SelectedOutbound, targetChoices)
+	}
+	outboundSelect.SetOptions(targetOptions, targetOptions[0], targetChoices)
 	// outboundPicked — Direction выбран явно: открытым правилом с выбором или
 	// рукой в этом окне. Частям с `@outbound` подставляется только явный
 	// выбор, не первый вариант списка.
@@ -143,7 +149,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		initialDNS = editRule.DNS
 		initialBody = editRule.Rule.Rule
 		labelEntry.SetText(editRule.Rule.Label)
-		if editRule.SelectedOutbound != "" && outboundMap[editRule.SelectedOutbound] {
+		if editRule.SelectedOutbound != "" {
 			outboundSelect.SetSelected(editRule.SelectedOutbound)
 		}
 	}
@@ -513,13 +519,13 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			if !outboundPicked || !corestate.PartsOutUsable(cur) {
 				cur = ""
 			}
-			outboundSelect.SetOptions(partsOutOptions, cur, wizardbusiness.RuleTargetChoices(model))
+			outboundSelect.SetOptions(partsOutOptions, cur, targetChoices)
 			return
 		}
 		if cur == "" {
 			cur = targetOptions[0]
 		}
-		outboundSelect.SetOptions(targetOptions, cur, wizardbusiness.RuleTargetChoices(model))
+		outboundSelect.SetOptions(targetOptions, cur, targetChoices)
 	}
 	syncDirection := func() {
 		parts, isParts, perr := rawParts()

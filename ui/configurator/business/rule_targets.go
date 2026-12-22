@@ -153,6 +153,33 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 	return choices
 }
 
+// MarkLostRuleTarget — choices с пометкой «⚠ (missing)» у выбранной цели
+// правила, которую сборка в конфиг не возьмёт: узел подписки, удалённая цель,
+// выключенное Направление. Прочие цели — choices без изменений.
+func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selected string, choices map[string]DetourChoice) map[string]DetourChoice {
+	if model == nil || selected == "" || containsString(options, selected) || RuleTargetTag(model, selected) {
+		return choices
+	}
+	if KnownRuleTargetTags(model)[selected] && !disabledDirection(model, selected) {
+		return choices
+	}
+	out := make(map[string]DetourChoice, len(choices)+1)
+	for k, c := range choices {
+		out[k] = c
+	}
+	out[selected] = DetourChoice{Label: selected, Display: selected, Missing: true}
+	return out
+}
+
+func disabledDirection(model *wizardmodels.WizardModel, tag string) bool {
+	for i := range model.GlobalOutbounds {
+		if d := &model.GlobalOutbounds[i]; d.Disabled && (d.Tag == tag || d.AutoTag() == tag) {
+			return true
+		}
+	}
+	return false
+}
+
 // RuleTargetDetail — вид цели: протокол сервера, «Tailscale», «chain · N»
 // или «<значок> <режим> · N» у группы (как в списке серверов).
 func RuleTargetDetail(s *wizardmodels.Source) string {

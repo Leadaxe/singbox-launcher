@@ -48,7 +48,7 @@
 - **The Configurator does not close or save while its own editor window is open** (a source, a Direction, a rule, a DNS record, Add server, Get WARP): that window comes to the front instead. Its changes used to be lost.
 - **Save in a source window does not overwrite another source** when the settings were reloaded meanwhile. If the source is gone, the window says so.
 - **The Final tab names everything left out of the config,** removed detours included, the same as after Save. It uses the URL test settings you have just changed on **Settings**, before Save.
-- **You see when a rule changes its target.** If the target is a subscription node or no longer exists, the rule goes directly, and the **Final** tab says so and names the old target. The same goes for **Default direction**.
+- **A rule whose target is a subscription node or no longer exists is left out of the config,** and the **Final** tab names it. Opening the Configurator used to switch such a rule to `direct-out`, and its traffic went directly, past the VPN. Now the rule keeps its target, marked "⚠ (missing)" in the list, and its traffic goes by the remaining rules and the default direction until you choose another target. Rules already saved with `direct-out` stay as they are: check them if you did not choose that yourself. **Default direction** with such a target still switches to `direct-out`, and Final says so.
 - **A rule whose rule set is not downloaded** is left out of the config, the same as when the VPN starts.
 - **A new chain, group or server** appears among the rule targets at once.
 - **Node counts next to sources** do not end up on the wrong rows after a source is deleted or moved.
@@ -61,6 +61,7 @@
 
 #### Remote machines
 - **After Save, a machine's config is always built from what was saved,** including servers that a subscription update brought while the window was open. An edit made meanwhile does not fail the Save. The window with the config path lists what was left out, such as dropped rules and removed detours.
+- **The ⓘ window of a machine lists the rules left out of its config** because of their target, also when auto-deploy built it.
 - **Rule sets of a machine are downloaded before its config is built.** One that did not download is tried again on the next Save, and with auto-deploy on, every hour; once it downloads, the rule reaches the machine by itself.
 - **Auto-deploy: new servers reach the machine** even if another subscription of that machine fails or the machine was not ready at that moment; they used to wait for the next change.
 - **Auto-deploy: a config that the core rejected is never sent to the machine.** The previous one stays, and the notification says so.
@@ -139,7 +140,7 @@
 - **Конфигуратор не закрывается и не сохраняет, пока открыто его окно правки** (источник, Направление, правило, запись DNS, добавление сервера, Get WARP): это окно выходит вперёд. Раньше правка в нём терялась.
 - **Save в окне источника не записывает его поверх другого,** если за это время настройки перечитали. Если источника уже нет, окно об этом говорит.
 - **Вкладка Final называет всё, что не вошло в конфиг,** в том числе снятые detour, — то же, что после Save. Настройки проверки задержки она берёт те, что вы только что поменяли на **Settings**, ещё до Save.
-- **Видно, что у правила сменилась цель.** Если цель — узел подписки или её больше нет, правило идёт напрямую, и вкладка **Final** говорит об этом и называет прежнюю цель. То же с **направлением по умолчанию**.
+- **Правило, чья цель — узел подписки или которой больше нет, не входит в конфиг,** и вкладка **Final** его называет. Раньше при открытии Конфигуратора такое правило переходило на `direct-out`, и его трафик шёл напрямую, мимо VPN. Теперь цель остаётся прежней, в списке у неё пометка «⚠ (нет в конфиге)», а трафик идёт по остальным правилам и направлению по умолчанию, пока вы не выберете другую цель. Правила, уже сохранённые с `direct-out`, не меняются: проверьте их, если выбирали не вы. **Направление по умолчанию** с такой целью по-прежнему переходит на `direct-out`, и Final об этом говорит.
 - **Правило, чей набор правил не скачан,** не попадает в конфиг — так же, как при запуске VPN.
 - **Новая цепочка, группа или сервер** сразу появляется среди целей правил.
 - **Счётчики узлов** не оказываются у чужих источников после удаления или перестановки.
@@ -152,6 +153,7 @@
 
 #### Удалённые машины
 - **После Save конфиг машины всегда собирается из сохранённого,** в том числе с серверами, которые принесло обновление подписки, пока окно было открыто. Правка, сделанная в это время, Save не срывает. Окно с путём к конфигу перечисляет то, что в конфиг не вошло: снятые правила, убранные detour.
+- **Окно ⓘ машины перечисляет правила, не вошедшие в её конфиг** из-за цели, в том числе когда его собрал авто-деплой.
 - **Наборы правил машины скачиваются до сборки её конфига.** Набор, который не скачался, загружается снова при следующем Save, а с включённым авто-деплоем — и раз в час; когда он скачался, правило само доезжает до машины.
 - **Авто-деплой: новые серверы доезжают до машины,** даже если другая её подписка не отвечает или машина в тот момент была не готова; раньше они ждали следующего изменения.
 - **Авто-деплой: конфиг, который отвергло ядро, на машину не отправляется.** Остаётся прежний, и уведомление так и говорит.

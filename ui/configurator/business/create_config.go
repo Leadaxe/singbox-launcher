@@ -234,7 +234,7 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 		return "", gen, err
 	}
 	corepkg.FeedBuildReportFromBuild(gen, res)
-	feedRuleTargetResets(gen, model)
+	feedFinalTargetReset(gen, model)
 	text := string(res.ConfigJSON)
 	if !config.FinishBuildReport(gen) {
 		// Попытку обогнали, пока шла сборка: правка модели (инвалидация) или
@@ -245,42 +245,18 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 	return text, gen, nil
 }
 
-// feedRuleTargetResets — в отчёт: route.final и правило, чью цель
-// заменила загрузка или правка в окне. Сборка такой потери не видит: в модели уже новая цель. Правило, которому
-// выбрали другую цель, выключенное или удалённое не называется.
-func feedRuleTargetResets(gen config.BuildGeneration, model *wizardmodels.WizardModel) {
-	var entries []config.BuildReportEntry
-	if old := model.FinalTargetReset; old != "" && model.SelectedFinalOutbound == wizardmodels.DefaultOutboundTag {
-		entries = append(entries, config.BuildReportEntry{
-			Kind: config.BuildReportEmitDegraded,
-			Reason: locale.Tf("Default direction is now \"%s\": its target \"%s\" is not a Direction. Choose another one on the Rules tab.",
-				wizardmodels.DefaultOutboundTag, old),
-		})
+// feedFinalTargetReset — в отчёт: route.final, который заменила загрузка в
+// окно. Сборка такой потери не видит: в модели уже новая цель.
+func feedFinalTargetReset(gen config.BuildGeneration, model *wizardmodels.WizardModel) {
+	old := model.FinalTargetReset
+	if old == "" || model.SelectedFinalOutbound != wizardmodels.DefaultOutboundTag {
+		return
 	}
-	for _, r := range model.RuleTargetResets {
-		if !r.Rule.Enabled || r.Rule.SelectedOutbound != r.To || !containsRule(model.CustomRules, r.Rule) {
-			continue
-		}
-		name := r.Rule.Rule.Label
-		if name == "" {
-			name = locale.T("(unnamed rule)")
-		}
-		entries = append(entries, config.BuildReportEntry{
-			Kind: config.BuildReportEmitDegraded,
-			Reason: locale.Tf("Rule \"%s\" now goes to \"%s\": its target \"%s\" is not a Direction or one of your servers. Choose a target on the Rules tab.",
-				name, r.To, r.Target),
-		})
-	}
-	config.AddBuildReportEntries(gen, entries)
-}
-
-func containsRule(rules []*wizardmodels.RuleState, rule *wizardmodels.RuleState) bool {
-	for _, r := range rules {
-		if r == rule {
-			return true
-		}
-	}
-	return false
+	config.AddBuildReportEntries(gen, []config.BuildReportEntry{{
+		Kind: config.BuildReportEmitDegraded,
+		Reason: locale.Tf("Default direction is now \"%s\": its target \"%s\" is not a Direction. Choose another one on the Rules tab.",
+			wizardmodels.DefaultOutboundTag, old),
+	}})
 }
 
 // BuildRemoteConfig собирает config.json для УДАЛЁННОЙ машины (SPEC 097).
@@ -297,7 +273,7 @@ func BuildRemoteConfig(model *wizardmodels.WizardModel) (string, error) {
 		return "", err
 	}
 	corepkg.FeedBuildReportFromBuild(model.BuildReportGen, res)
-	feedRuleTargetResets(model.BuildReportGen, model)
+	feedFinalTargetReset(model.BuildReportGen, model)
 	config.FinishBuildReport(model.BuildReportGen)
 	return string(res.ConfigJSON), nil
 }

@@ -193,7 +193,7 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := presenter.LoadStateForBuild(stateFile); err != nil {
+	if err := presenter.LoadState(stateFile); err != nil {
 		return "", err
 	}
 	model.Target = restoreMachineTargetFromState(target, stateFile)

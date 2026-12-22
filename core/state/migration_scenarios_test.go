@@ -765,9 +765,7 @@ func TestMigrationReportPersistedByLoad(t *testing.T) {
 // Синтетическая фикстура выше проверяет ВИДЫ тегов; эта — что на реальном
 // состоянии пользователя (5 подписок со свёрткой, 5 Направлений, 12 правил,
 // верхний WireGuard-узел) миграция не оставила ни одной цели, которую
-// `resetForeignRuleTargets` принял бы за осиротевшую. Стреляет он один раз и
-// необратимо: сброшенное на direct правило пользователь восстанавливает
-// руками.
+// Конфигуратор принял бы за осиротевшую: такое правило в конфиг не входит.
 func TestMigrationScenario10RealV088RuleTargetsNotReset(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "real_v088_v4.json"))
 	if err != nil {

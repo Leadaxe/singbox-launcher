@@ -23,6 +23,7 @@ import (
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/components"
 	"singbox-launcher/ui/configurator"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -692,6 +693,11 @@ func (p *machineListPanel) showHealthDetails(d services.RemoteDaemon, h services
 	if rec := d.LastAutoDeploy; rec != nil {
 		rows = append(rows, [2]string{locale.T("Last auto-deploy"), autoDeployRecordText(*rec, time.Now())})
 	}
+	// Запись машины читается заново: сборка пишет её и без перерисовки строки.
+	leftOutTitle := locale.T("Left out of the config")
+	if cur, ok, err := p.registry.Get(d.ID); err == nil && ok && cur.LeftOut != nil && cur.LeftOut.ConfigSHA == p.builtConfigSHA(d.ID) {
+		rows = append(rows, [2]string{leftOutTitle, wizardbusiness.LeftOutRulesText(cur.LeftOut.Rules)})
+	}
 	if h.InterruptedApply {
 		rows = append(rows, [2]string{locale.T("Interrupted apply"), locale.T("yes — the core runs the last-good config")})
 	}
@@ -737,7 +743,7 @@ func (p *machineListPanel) showHealthDetails(d services.RemoteDaemon, h services
 	// значении: история из ОДНОГО отказа переносов не содержит, но всё равно
 	// длиннее строки, и однострочный Entry показывал бы её началом с
 	// обрезанием.
-	multiline := map[string]bool{locale.Tf("Connection failures this session (%d)", len(p.failures(d.ID))): true}
+	multiline := map[string]bool{locale.Tf("Connection failures this session (%d)", len(p.failures(d.ID))): true, leftOutTitle: true}
 
 	items := make([]*widget.FormItem, 0, len(rows))
 	var plain strings.Builder

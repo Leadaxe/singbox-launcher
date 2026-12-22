@@ -96,7 +96,7 @@ func (b *presetBench) open(s *corestate.State) *wizardpresentation.WizardPresent
 	m := wizardmodels.NewWizardModel()
 	m.TemplateData, m.DataDir, m.Target = b.td, b.layout.Data, wizardtemplate.LocalTarget()
 	p := wizardpresentation.NewWizardPresenter(m, &wizardpresentation.GUIState{}, nil)
-	if err := p.LoadStateForBuild(loaded); err != nil {
+	if err := p.LoadState(loaded); err != nil {
 		b.t.Fatal(err)
 	}
 	p.InitializeTemplateState()

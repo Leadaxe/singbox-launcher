@@ -128,7 +128,7 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := p.LoadStateForBuild(loaded); err != nil {
+			if err := p.LoadState(loaded); err != nil {
 				t.Fatal(err)
 			}
 			p.InitializeTemplateState()
@@ -190,8 +190,35 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				t.Errorf("в отчёте нет записи о правиле на узел подписки:\n%s", report)
 			}
 
-			// Окно заменяет такую цель на прямой выход и называет причину в
-			// «Итоге», пока правилу не выбрали другую цель.
+			// Окно цель правила не меняет, и Save пишет её как была; снятое
+			// правило доходит до записи машины вместе с sha её конфига.
+			if len(c.sources[0].Nodes) > 0 {
+				saved := ""
+				for _, r := range p.CreateStateFromModel("", "").CustomRules {
+					if r.Label == "To subscription node" {
+						saved = r.SelectedOutbound
+					}
+				}
+				if saved != "SUB-NODE" {
+					t.Errorf("Save записал цель %q", saved)
+				}
+				if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "remote-daemons.json"), []byte(`[{"id":"m1","name":"M","addr":"127.0.0.1:1"}]`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				registry := services.NewRemoteRegistry(layout.Data)
+				p.recordLeftOutRules(registry, "m1", ac.FileService.ConfigPath)
+				d, _, err := registry.Get("m1")
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := []services.LeftOutRule{{Code: "rule_target_not_root", Rule: "To subscription node", Target: "SUB-NODE"}}
+				if d.LeftOut == nil || len(d.LeftOut.ConfigSHA) != 64 || !reflect.DeepEqual(d.LeftOut.Rules, want) {
+					t.Errorf("запись машины: %+v", d.LeftOut)
+				}
+			}
+
+			// Цель выбрали заново — правило в конфиге, в отчёте его нет.
+			// route.final окно по-прежнему заменяет и называет.
 			loaded.Vars = append(loaded.Vars, corestate.SettingVar{Name: "route_final", Value: "GONE"})
 			for i, want := range []bool{true, false} {
 				if i == 0 {
@@ -199,34 +226,29 @@ func TestBothBuildPathsAgree(t *testing.T) {
 						t.Fatal(err)
 					}
 				} else {
-					model.RuleTargetResets[0].Rule.SelectedOutbound = "OWN"
+					for _, rs := range model.CustomRules {
+						if rs.SelectedOutbound == "SUB-NODE" {
+							rs.SelectedOutbound = "OWN"
+						}
+					}
 					model.SelectedFinalOutbound = "proxy-out"
 				}
 				if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
 					t.Fatal(err)
 				}
-				if _, _, err := wizardbusiness.BuildFinalReportConfig(model); err != nil {
+				text, _, err := wizardbusiness.BuildFinalReportConfig(model)
+				if err != nil {
 					t.Fatal(err)
 				}
+				if got := strings.Contains(text, "sub.example"); got == want {
+					t.Errorf("шаг %d: правило в конфиге: %v", i, got)
+				}
+				lines := strings.Join(buildReportLines(t), "\n")
 				for _, target := range []string{"SUB-NODE", "GONE"} {
-					if got := strings.Contains(strings.Join(buildReportLines(t), "\n"), target); got != want {
-						t.Errorf("шаг %d: причина замены цели %s в отчёте: %v, нужно %v", i, target, got, want)
+					if got := strings.Contains(lines, target); got != want {
+						t.Errorf("шаг %d: цель %s в отчёте: %v, нужно %v", i, target, got, want)
 					}
 				}
-			}
-
-			// Цель, пропавшая из-за правки в окне, называется так же.
-			lost := model.CustomRules[0]
-			lost.SelectedOutbound, lost.Rule.HasOutbound = "REMOVED", true
-			p.replaceLostTarget(lost, []string{"proxy-out"}, map[string]bool{"proxy-out": true})
-			if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
-				t.Fatal(err)
-			}
-			if _, _, err := wizardbusiness.BuildFinalReportConfig(model); err != nil {
-				t.Fatal(err)
-			}
-			if got := strings.Join(buildReportLines(t), "\n"); lost.SelectedOutbound != "proxy-out" || !strings.Contains(got, "REMOVED") {
-				t.Errorf("замена цели в окне не названа, цель %q:\n%s", lost.SelectedOutbound, got)
 			}
 		})
 	}

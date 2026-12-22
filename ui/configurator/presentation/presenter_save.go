@@ -26,6 +26,8 @@
 package presentation
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,6 +44,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/services"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
@@ -476,6 +479,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	}
 	if res.Promoted {
 		debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
+		p.recordLeftOutRules(services.NewRemoteRegistry(ac.FileService.Layout.Data), machineID, outPath)
 		return outPath, nil
 	}
 	// Цикл не заменил файл (Stop / отказ не про узел). Последний кандидат всё
@@ -502,7 +506,23 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	if res.CheckErr != nil && (windowless || !res.StoppedByHuman) {
 		return outPath, &core.MachineConfigRejectedError{Cause: res.CheckErr, StoppedByHuman: res.StoppedByHuman}
 	}
+	p.recordLeftOutRules(services.NewRemoteRegistry(ac.FileService.Layout.Data), machineID, outPath)
 	return outPath, nil
+}
+
+// recordLeftOutRules — снятые этой сборкой правила в запись машины: окно ⓘ
+// показывает их и тогда, когда конфиг собрал авто-деплой. Отказ ядра сюда не
+// доходит: авто-деплой возвращает прежний файл, и его список остаётся верным.
+func (p *WizardPresenter) recordLeftOutRules(registry *services.RemoteRegistry, machineID, configPath string) {
+	raw, err := os.ReadFile(configPath)
+	if err == nil {
+		sum := sha256.Sum256(raw)
+		err = registry.SetLeftOut(machineID, hex.EncodeToString(sum[:]),
+			wizardbusiness.LeftOutRules(config.BuildReportOf(p.BuildReportGen())))
+	}
+	if err != nil {
+		debuglog.WarnLog("exportRemoteConfig: machine %q: left-out rules not recorded: %v", machineID, err)
+	}
 }
 
 // WriteRemoteConfig — writeRemoteConfig для сборки без окна Мастера

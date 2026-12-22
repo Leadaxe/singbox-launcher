@@ -405,10 +405,9 @@ func (p *WizardPresenter) LoadState(stateFile *wizardmodels.WizardStateFile) err
 	// SPEC 053: restore preset-ref правила (kind=preset из state.Rules).
 	p.restorePresetRefs(stateFile)
 
-	// SPEC 108 (S5): цель, которой нет среди допустимых, — на direct.
-	// Строго ПОСЛЕ restorePresetRefs: пресетные теги входят в множество
-	// целей, и без них сброс убил бы живые правила.
-	p.resetForeignRuleTargets()
+	// route.final, которого нет среди допустимых целей, — на direct. Строго
+	// ПОСЛЕ restorePresetRefs: пресетные теги входят в множество целей.
+	p.resetForeignFinal()
 
 	// SPEC 058-R-N: migration direct→referenced shape. Legacy state.json (SPEC 057
 	// и раньше) хранил template/preset-derived entries с full body inline; новый

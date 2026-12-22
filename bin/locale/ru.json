@@ -5648,6 +5648,9 @@
   "Auto-deploy": {
     "value": "Авто-деплой"
   },
+  "Left out of the config": {
+    "value": "Не вошло в конфиг"
+  },
   "Last auto-deploy": {
     "value": "Последний авто-деплой"
   },
@@ -5818,9 +5821,6 @@
   },
   "Default direction is now \"%s\": its target \"%s\" is not a Direction. Choose another one on the Rules tab.": {
     "value": "Направление по умолчанию теперь «%s»: его цель «%s» — не Направление. Выберите другое на вкладке Rules."
-  },
-  "Rule \"%s\" now goes to \"%s\": its target \"%s\" is not a Direction or one of your servers. Choose a target on the Rules tab.": {
-    "value": "Правило «%s» теперь ведёт на «%s»: его цель «%s» — не Направление и не ваш сервер. Выберите цель на вкладке Rules."
   },
   "Rule \"%s\" was left out: its target \"%s\" is a subscription node or two of your servers.": {
     "value": "Правило «%s» снято: его цель «%s» — узел подписки или сразу два ваших сервера."

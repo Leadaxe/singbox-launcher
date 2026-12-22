@@ -583,7 +583,8 @@ func createOutboundSelectorForCustomRule(
 		}
 		selected = wizardmodels.RulePartsOutChoice(customRule)
 	}
-	sel.SetOptions(options, selected, wizardbusiness.RuleTargetChoices(model))
+	sel.SetOptions(options, selected,
+		wizardbusiness.MarkLostRuleTarget(model, availableOutbounds, selected, wizardbusiness.RuleTargetChoices(model)))
 	sel.OnChanged = func(value string) {
 		if guiState.UpdatingOutboundOptions {
 			return

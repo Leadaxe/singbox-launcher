@@ -72,7 +72,8 @@ func (p *Picker) fit() {
 		return
 	}
 	var w float32
-	texts := append([]string{p.none}, p.options...)
+	// Выбранного может не быть среди опций (пропавшая цель с пометкой).
+	texts := append([]string{p.none, p.selected}, p.options...)
 	for _, o := range texts {
 		if o == "" {
 			continue

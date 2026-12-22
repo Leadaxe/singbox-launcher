@@ -55,8 +55,11 @@ model.TemplateData (immutable; each build and each Configurator window reads the
      │     MigrateSettingsVarsFromConfigParams (one-shot)    │
      │     restoreConfigParams + restoreDNS                  │
      │     restoreCustomRules + restorePresetRefs            │
-     │       a rule target that no longer exists → direct-out,
-     │       remembered in RuleTargetResets, shown on Final  │
+     │       rule targets stay as in the file; the build     │
+     │       leaves out a rule whose target is a             │
+     │       subscription node or is gone, Final names it    │
+     │     resetForeignFinal: route.final that is not a      │
+     │       Direction → direct-out, named on Final          │
      │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
      │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
      │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync

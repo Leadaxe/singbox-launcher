@@ -9,6 +9,7 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/locale"
 )
 
@@ -67,6 +68,33 @@ func BuildReportLines(entries []config.BuildReportEntry) []BuildReportLine {
 		})
 	}
 	return out
+}
+
+// LeftOutRules — правила, снятые сборкой из-за цели: узел подписки или цель,
+// которой нет.
+func LeftOutRules(entries []config.BuildReportEntry) []services.LeftOutRule {
+	var out []services.LeftOutRule
+	for _, e := range entries {
+		switch e.Code {
+		case "rule_target_not_root", "rule_target_missing":
+			out = append(out, services.LeftOutRule{Code: e.Code, Rule: e.Params["rule"], Target: e.Params["target"]})
+		}
+	}
+	return out
+}
+
+// LeftOutRulesText — те же правила строками «Итога», по одной на строку.
+func LeftOutRulesText(rules []services.LeftOutRule) string {
+	entries := make([]config.BuildReportEntry, 0, len(rules))
+	for _, r := range rules {
+		entries = append(entries, config.BuildReportEntry{Kind: config.BuildReportEmitDegraded, Code: r.Code, Reason: r.Rule + " → " + r.Target,
+			Params: map[string]string{"rule": r.Rule, "target": r.Target}})
+	}
+	var lines []string
+	for _, l := range BuildReportLines(entries) {
+		lines = append(lines, l.Text)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // buildReportEntryText — человекочитаемая строка одной записи.

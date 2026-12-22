@@ -1411,7 +1411,9 @@ the result, through the same build and the same delivery as the buttons:
   after the last build and is not in the config is also a reason to rebuild.
 - **Journal and signals.** Every consideration writes `LastAutoDeploy`
   (`{at, result, sha?, note?}`) into the registry entry; the ⓘ window shows
-  it. `applied` / `failed` / `build_failed` / `unreachable` publish
+  it. Rules the build left out because of their target go to
+  `RemoteDaemon.LeftOut` with the sha256 of the built config; every build of a
+  machine's config writes it, and ⓘ shows it while the file is the same. `applied` / `failed` / `build_failed` / `unreachable` publish
   `events.MachineAutoDeploy`; the machine panel turns it into a system
   notification (no dialog — nobody is watching) and reloads the row, and the
   Remote tab's node list when the active machine was redeployed. A state-file

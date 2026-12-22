@@ -66,26 +66,6 @@ type SourceNodeCount struct {
 	Enabled int
 }
 
-// RuleTargetReset — правило и его прежняя цель, которой нет среди допустимых.
-type RuleTargetReset struct {
-	Rule   *RuleState
-	Target string // прежняя цель
-	To     string // цель, поставленная вместо неё
-}
-
-// NoteRuleTargetReset запоминает замену цели правила: одно правило — одна
-// запись, последняя.
-func (m *WizardModel) NoteRuleTargetReset(rule *RuleState, target, to string) {
-	reset := RuleTargetReset{Rule: rule, Target: target, To: to}
-	for i := range m.RuleTargetResets {
-		if m.RuleTargetResets[i].Rule == rule {
-			m.RuleTargetResets[i] = reset
-			return
-		}
-	}
-	m.RuleTargetResets = append(m.RuleTargetResets, reset)
-}
-
 type WizardModel struct {
 	// Sources — v5-canonical источники подписок и серверов (subscription/server).
 	// Editing UI напрямую мутирует этот слайс; на Save переезжает в
@@ -127,10 +107,8 @@ type WizardModel struct {
 	// По нему сборка снимает правило, нацеленное на узел подписки, и называет
 	// источник в отчёте — так же, как боевая.
 	GeneratedNodeOrigins map[string]build.NodeOrigin
-	// RuleTargetResets — правила, чью цель заменила загрузка или правка в окне:
-	// отчёт «Итога» называет причину. В файл не пишется.
-	RuleTargetResets []RuleTargetReset
-	// FinalTargetReset — то же для route.final: прежняя цель; пусто — замены не было.
+	// FinalTargetReset — прежняя цель route.final, которую заменила загрузка:
+	// отчёт «Итога» называет причину. Пусто — замены не было. В файл не пишется.
 	FinalTargetReset string
 
 	// Template данные

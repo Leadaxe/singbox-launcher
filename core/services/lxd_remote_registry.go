@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -107,6 +108,25 @@ type RemoteDaemon struct {
 	// AutoDeployProgress — что обход авто-деплоя уже довёл до машины; nil —
 	// обход её ещё не собирал.
 	AutoDeployProgress *AutoDeployProgress `json:"auto_deploy_progress,omitempty"`
+	// LeftOut — правила, которые последняя сборка конфига машины сняла; nil —
+	// не сняла ни одного.
+	LeftOut *MachineLeftOut `json:"left_out,omitempty"`
+}
+
+// MachineLeftOut — снятые сборкой правила машины. Пишет её любая сборка: окно
+// Конфигуратора, авто-деплой, Debug API.
+type MachineLeftOut struct {
+	// ConfigSHA — sha256 собранного конфига: у файла с другим sha список чужой.
+	ConfigSHA string        `json:"config_sha"`
+	Rules     []LeftOutRule `json:"rules"`
+}
+
+// LeftOutRule — снятое правило: код реестра warnings.json, имя и цель. Текст
+// собирается по коду при показе.
+type LeftOutRule struct {
+	Code   string `json:"code"`
+	Rule   string `json:"rule"`
+	Target string `json:"target"`
 }
 
 // AutoDeployProgress — точка, на которой остановился обход авто-деплоя. Узлы
@@ -717,6 +737,22 @@ func (r *RemoteRegistry) SetAutoDeployProgress(id string, p AutoDeployProgress) 
 			return false
 		}
 		d.AutoDeployProgress = &p
+		return true
+	})
+}
+
+// SetLeftOut записывает правила, снятые сборкой конфига configSHA. Пустой
+// список стирает прежний.
+func (r *RemoteRegistry) SetLeftOut(id, configSHA string, rules []LeftOutRule) error {
+	var next *MachineLeftOut
+	if len(rules) > 0 {
+		next = &MachineLeftOut{ConfigSHA: configSHA, Rules: rules}
+	}
+	return r.mutate(id, func(d *RemoteDaemon) bool {
+		if reflect.DeepEqual(d.LeftOut, next) {
+			return false
+		}
+		d.LeftOut = next
 		return true
 	})
 }

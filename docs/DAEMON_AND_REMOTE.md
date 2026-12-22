@@ -340,6 +340,7 @@ carries:
 | `state_dir` | the daemon's state directory on the machine |
 | `auto_deploy_subscriptions` | the **Auto-deploy subscription updates** checkbox (§4.4a) |
 | `last_auto_deploy` | when the last auto-deploy check ran and how it ended |
+| `left_out` | the rules the last build of the machine's config left out because of their target, and the sha256 of that config |
 
 The row shows `goos`/`goarch`, and the machine's config is built for the same pair.
 
@@ -403,6 +404,8 @@ Deploy. The launcher on your computer can do it for the machine.
 platform) → the **Auto-deploy subscription updates** checkbox → **Save**. It is
 off by default and set per machine. The machine's ⓘ window shows `Auto-deploy`
 (on/off) and `Last auto-deploy` — when the last check ran and how it ended.
+`Left out of the config` lists the rules the last build left out because their
+target is a subscription node or no longer exists.
 
 **When.** While the launcher runs: 30 seconds after it starts, then once an hour,
 together with the local subscription refresh. It needs **Auto-update

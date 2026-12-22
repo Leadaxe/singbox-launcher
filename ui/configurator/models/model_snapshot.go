@@ -45,15 +45,8 @@ func (m *WizardModel) Snapshot() *WizardModel {
 	}
 	s.LatePresetsSeeded = snapshotSlice(m.LatePresetsSeeded)
 
-	// Замена цели правила узнаёт своё правило по указателю: ссылки ведут на
-	// копии.
-	copies := make(map[*RuleState]*RuleState, len(m.CustomRules))
-	s.SelectableRuleStates = snapshotRules(m.SelectableRuleStates, copies)
-	s.CustomRules = snapshotRules(m.CustomRules, copies)
-	s.RuleTargetResets = snapshotSlice(m.RuleTargetResets)
-	for i := range s.RuleTargetResets {
-		s.RuleTargetResets[i].Rule = snapshotRule(s.RuleTargetResets[i].Rule, copies)
-	}
+	s.SelectableRuleStates = snapshotRules(m.SelectableRuleStates)
+	s.CustomRules = snapshotRules(m.CustomRules)
 	s.PresetRefs = snapshotSlice(m.PresetRefs)
 	for i := range s.PresetRefs {
 		s.PresetRefs[i] = s.PresetRefs[i].Clone()
@@ -101,20 +94,17 @@ func snapshotDirection(d configtypes.Direction) configtypes.Direction {
 	return d
 }
 
-func snapshotRules(in []*RuleState, copies map[*RuleState]*RuleState) []*RuleState {
+func snapshotRules(in []*RuleState) []*RuleState {
 	out := snapshotSlice(in)
 	for i := range out {
-		out[i] = snapshotRule(out[i], copies)
+		out[i] = snapshotRule(out[i])
 	}
 	return out
 }
 
-func snapshotRule(r *RuleState, copies map[*RuleState]*RuleState) *RuleState {
+func snapshotRule(r *RuleState) *RuleState {
 	if r == nil {
 		return nil
-	}
-	if c := copies[r]; c != nil {
-		return c
 	}
 	c := *r
 	c.Rule.Platforms = snapshotSlice(r.Rule.Platforms)
@@ -138,7 +128,6 @@ func snapshotRule(r *RuleState, copies map[*RuleState]*RuleState) *RuleState {
 		c.DNS = &dns
 	}
 	c.SrsOptions = r.SrsOptions.Clone()
-	copies[r] = &c
 	return &c
 }
 

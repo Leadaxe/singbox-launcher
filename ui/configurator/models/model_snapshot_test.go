@@ -54,12 +54,6 @@ func TestModelSnapshotSharesNothing(t *testing.T) {
 		}
 	}
 
-	// Замена цели ведёт на копию правила, а не на правило модели.
-	r := &RuleState{Enabled: true}
-	linked := (&WizardModel{CustomRules: []*RuleState{r}, RuleTargetResets: []RuleTargetReset{{Rule: r}}}).Snapshot()
-	if linked.CustomRules[0] == r || linked.RuleTargetResets[0].Rule != linked.CustomRules[0] {
-		t.Error("замена цели в снимке потеряла своё правило")
-	}
 	if got := (&WizardModel{}).Snapshot(); !reflect.DeepEqual(*got, WizardModel{}) {
 		t.Errorf("пустая модель после Snapshot: %+v", got)
 	}
