@@ -2,7 +2,7 @@
 
 ## Статус
 
-**Завершено** (**036-F-C**). Follow-up к **`033-F-N-SUBSCRIPTION_XRAY_JSON_ARRAY`**.
+**Завершено** (**036-F-C**). Follow-up к **`033-F-C-SUBSCRIPTION_XRAY_JSON_ARRAY`**.
 
 Реализовано: hop **`socks`** и **`vless`**; остальные `protocol` у jump outbound по-прежнему дают пропуск элемента с **`WarnLog`**.
 
@@ -37,6 +37,6 @@
 
 ## 6. Связанные документы
 
-- **`SPECS/033-F-N-SUBSCRIPTION_XRAY_JSON_ARRAY/`** — JSON-массив Xray, базовая цепочка `dialerProxy` → `detour`.
+- **`SPECS/033-F-C-SUBSCRIPTION_XRAY_JSON_ARRAY/`** — JSON-массив Xray, базовая цепочка `dialerProxy` → `detour`.
 - **`docs/ParserConfig.md`** — формат Xray JSON-массива и **эвристики** отличия от sing-box-массива (**016**).
 - **`SPECS/CONSTITUTION.md`**, **`SPECS/IMPLEMENTATION_PROMPT.md`**

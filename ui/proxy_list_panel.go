@@ -443,6 +443,56 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		loadedGroup = group
 	}
 
+	// showGroupList ставит на экран список группы вместе с обвязкой: цифры,
+	// чипы фильтра, сортировка, строка статуса, трей. Общий для обычной
+	// загрузки и тихого обновления, сменившего группу. Только UI-поток.
+	showGroupList := func(group string, proxies []api.ProxyInfo, now string) {
+		// Список пришёл — связь есть, прежняя ошибка неактуальна.
+		errorLine.Hide()
+
+		adoptGroupList(group, proxies)
+		// Keep "direct-out" and active proxy at the top regardless of sort.
+		ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
+		ac.SetActiveProxyNameIn(scope, now)
+
+		// Сводка фильтра — по СВЕЖЕМУ составу: чипы перечисляют то,
+		// что реально есть в списке, и на прежнем составе предлагали
+		// бы протоколы и источники исчезнувших узлов.
+		if refreshServersFacets != nil {
+			refreshServersFacets()
+			applyServersFilterUI()
+			if serversFilterWin != nil {
+				serversFilterWin.rebuildChips()
+				serversFilterWin.refreshTitle()
+			}
+		}
+
+		// Применяем сохраненную сортировку после загрузки
+		if applySavedSort != nil {
+			applySavedSort()
+		}
+
+		// Примечание: автоматическое переключение на сохраненный прокси выполняется
+		// только в AutoLoadProxies при старте sing-box, здесь только обновляем список
+
+		if panel.proxiesList != nil {
+			panel.proxiesList.Refresh()
+			panel.proxiesList.ScrollToTop()
+		}
+		if reconcileListSelection != nil {
+			reconcileListSelection()
+		}
+
+		if panel.listStatusLabel != nil {
+			panel.listStatusLabel.SetText(locale.Tf("Proxies loaded for '%s'. Active: %s", group, textnorm.NormalizeProxyDisplay(now)))
+		}
+
+		// Update tray menu with new proxy list
+		if ac.UIService != nil && ac.UIService.UpdateTrayMenuFunc != nil {
+			ac.UIService.UpdateTrayMenuFunc()
+		}
+	}
+
 	var onLoadAndRefreshProxies func()
 	onLoadAndRefreshProxies = func() {
 		if ac.APIService == nil {
@@ -516,50 +566,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					}
 					return
 				}
-				// Список пришёл — связь есть, прежняя ошибка неактуальна.
-				errorLine.Hide()
-
-				adoptGroupList(group, proxies)
-				// Keep "direct-out" and active proxy at the top regardless of sort.
-				ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
-				ac.SetActiveProxyNameIn(scope, now)
-
-				// Сводка фильтра — по СВЕЖЕМУ составу: чипы перечисляют то,
-				// что реально есть в списке, и на прежнем составе предлагали
-				// бы протоколы и источники исчезнувших узлов.
-				if refreshServersFacets != nil {
-					refreshServersFacets()
-					applyServersFilterUI()
-					if serversFilterWin != nil {
-						serversFilterWin.rebuildChips()
-						serversFilterWin.refreshTitle()
-					}
-				}
-
-				// Применяем сохраненную сортировку после загрузки
-				if applySavedSort != nil {
-					applySavedSort()
-				}
-
-				// Примечание: автоматическое переключение на сохраненный прокси выполняется
-				// только в AutoLoadProxies при старте sing-box, здесь только обновляем список
-
-				if panel.proxiesList != nil {
-					panel.proxiesList.Refresh()
-					panel.proxiesList.ScrollToTop()
-				}
-				if reconcileListSelection != nil {
-					reconcileListSelection()
-				}
-
-				if panel.listStatusLabel != nil {
-					panel.listStatusLabel.SetText(locale.Tf("Proxies loaded for '%s'. Active: %s", group, textnorm.NormalizeProxyDisplay(now)))
-				}
-
-				// Update tray menu with new proxy list
-				if ac.UIService != nil && ac.UIService.UpdateTrayMenuFunc != nil {
-					ac.UIService.UpdateTrayMenuFunc()
-				}
+				showGroupList(group, proxies, now)
 			})
 		}(group)
 	}
@@ -648,6 +655,13 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				// список навсегда застревал на «Reading the machine's selector
 				// groups…», хотя ручной клик по ↻ (замыкание) работал.
 				ac.APIService.SetSelectedClashGroupIn(panel.scope, selectedGroup)
+			}
+			// Группа исчезла, а её узлы уже на экране — читаем список новой.
+			// Тихо: ядро может ещё работать на прежнем конфиге и новой группы
+			// не знать.
+			if !found && loadedGroup != "" && loadedGroup != selectedGroup &&
+				len(ac.ProxiesViewIn(scope)) > 0 && panel.silentRefresh != nil {
+				go panel.silentRefresh(ac)
 			}
 		})
 	}
@@ -2085,7 +2099,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		currentSelectorOptions := selectorOptions
 		if groupSelect != nil && len(groupSelect.Options) > 0 {
 			currentSelectorOptions = groupSelect.Options
-		} else if updated, _, err := config.GetSelectorGroupsFromConfig(ac.FileService.ConfigPath); err == nil && len(updated) > 0 {
+		} else if updated, _, err := config.GetSelectorGroupsFromConfig(effectiveNodeConfigPath(ac, scope)); err == nil && len(updated) > 0 {
 			currentSelectorOptions = orderSelectorGroups(updated, loadSelectorOrderState(effectiveNodeStatePath(ac, scope)))
 		} else if err != nil && !os.IsNotExist(err) {
 			debuglog.ErrorLog("proxy_list_panel: failed to get selector groups for runtime window: %v", err)
@@ -2199,15 +2213,19 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if c == nil || c.APIService == nil {
 			return
 		}
-		silentRefreshProxies(c, scope, c.APIService.SelectedClashGroupIn(panel.scope), panel.proxiesList,
-			func(group string, fresh []api.ProxyInfo) []api.ProxyInfo {
-				if loadedGroup == group {
-					return mergePreservingOrder(ac.ProxiesListIn(scope), fresh)
+		silentRefreshProxies(c, scope, c.APIService.SelectedClashGroupIn(panel.scope),
+			func(group string, fresh []api.ProxyInfo, now string) {
+				if loadedGroup != group {
+					// На экране ещё список прежней группы: её порядок, цифры
+					// и строка статуса к этой не относятся.
+					showGroupList(group, fresh, now)
+					return
 				}
-				// На экране ещё список прежней группы: её порядок и цифры
-				// к этой не относятся.
-				adoptGroupList(group, fresh)
-				return reorderWithPinned(ac, scope, fresh)
+				ac.SetProxiesListIn(scope, mergePreservingOrder(ac.ProxiesListIn(scope), fresh))
+				ac.SetActiveProxyNameIn(scope, now)
+				if panel.proxiesList != nil {
+					panel.proxiesList.Refresh()
+				}
 			})
 	}
 	panel.startAutoRefresh(ac)

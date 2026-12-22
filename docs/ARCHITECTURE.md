@@ -2,7 +2,7 @@
 
 **🌐 Language**: English | [Русский](ARCHITECTURE.ru.md)
 
-> Status: layer model and ADRs current as of [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) (architecture refactor &
+> Status: layer model and ADRs current as of [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) (architecture refactor &
 > cleanup); §11 covers the core-engine and remote-machine seams added by SPEC
 > 096–099. Branch `develop`.
 > This document describes the **layer model, dependency rules, event system, state
@@ -58,7 +58,7 @@ own wizard profile, built config, deploy, traffic profiler and host-telemetry
 window. See §11.
 
 The codebase is organized into strict downward-dependency layers
-(L0–L7); [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) codified those layers, removed dead code, de-duplicated leaf
+(L0–L7); [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) codified those layers, removed dead code, de-duplicated leaf
 helpers, and split most large monolith files — while deliberately deferring the
 high-risk lifecycle/UI-controller decompositions that need GUI runtime verification.
 
@@ -76,7 +76,7 @@ The codebase is organized into **eight layers**. The cardinal rule:
 
 | Layer | Name | Packages | Responsibility |
 |-------|------|----------|----------------|
-| **L0** | platform | `internal/platform`, `internal/paths` | OS abstraction behind a unified interface: power sleep/wake, HWID device-info, process enumeration, WinTun ghost-adapter cleanup, canonical filesystem path getters. `internal/paths` ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)) resolves the AppDir/DataDir/LogDir layout — a package-leaf below `platform`, which imports it. Depends only on stdlib + `debuglog`/`constants`. No upward imports. |
+| **L0** | platform | `internal/platform`, `internal/paths` | OS abstraction behind a unified interface: power sleep/wake, HWID device-info, process enumeration, WinTun ghost-adapter cleanup, canonical filesystem path getters. `internal/paths` ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)) resolves the AppDir/DataDir/LogDir layout — a package-leaf below `platform`, which imports it. Depends only on stdlib + `debuglog`/`constants`. No upward imports. |
 | **L1** | shared-internal (leaf utilities) | `internal/locale`, `internal/srstag`, `internal/outboundutil`, `internal/urlsafe`, `internal/debuglog`, `internal/constants`, `internal/traffic`, `internal/textnorm`, `internal/urlredact`, `internal/ctxutil`, `internal/process`, `internal/wizardsync`, `internal/lxdclient` | Self-contained, dependency-free helpers reused across layers: i18n catalog, content-addressed SRS tag hashing, reject/drop outbound→rule mapping (single source of truth shared by core + UI), URL-scheme allowlist, leveled logging, traffic profiler (decoupled, stdlib-only), tag display normalization, URL redaction, and the mTLS client for the `sing-box lxd` daemon (pinning, invite parsing, per-machine identity — no app state). |
 | **L2** | core-domain (state + build + config + template) | `core/state`, `core/snapshot`, `core/build`, `core/config`, `core/config/subscription`, `core/config/configtypes`, `core/config/parser`, `core/template`, `core/stateedit` | Pure domain: state schema/load/save/migration, the JSON build pipeline and pure resolvers, subscription fetch/parse/encode and outbound generation, template load + preset extraction, snapshot capture; `core/stateedit` ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) — single-entry edits of a `state.State` (add a server with an optional detour, delete a server, add/delete a folder, a routing rule, a DNS server or rule) that mirror the Configurator's buttons: link/`.conf`/`vpn://`/JSON parsing over `core/config`, root-namespace tag uniqueness (`state.TakenRootTags`), NodeLink cleanup on delete; it neither saves nor rebuilds — the caller (Debug API) does, under its own mutex. Pure functions where possible; **no Fyne, no `AppController`**. |
 | **L3** | services + lifecycle | `core/services`, `core/uiservice`, `core/events`, `core` (`controller.go`, `process_service.go`, `config_service.go`, `rebuild.go`, `auto_update.go`, `backend*.go`, `daemon_manager*.go`, `main.go`, downloaders) | Stateful service implementations (`FileService`/`APIService`/`StateService`/`SRSDownloader`, the remote-machine registry / transport / deploy-resource collector), the UI-callback container (no Fyne deps), the typed `EventBus`, app/process lifecycle orchestration, and the `CoreBackend` engine seam (`LegacyBackend` / `DaemonBackend`). **Owns the EventBus and all DI wiring.** |
@@ -150,16 +150,16 @@ L0  platform ─────────────────► (stdlib only
 The single rule (imports flow downward; cross-layer-up only via interface/callback)
 is mostly upheld — `internal/platform`, `internal/traffic`, `internal/lxdclient` and
 `api` have no upward imports; `business` never imports Fyne; `debugapi` uses a
-facade. [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) codified the layers specifically so the few real violations become
+facade. [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) codified the layers specifically so the few real violations become
 visible and trackable; the [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099 cleanup pass then closed V1 and V3.
 
 | # | Violation | Location | Status | Designed fix |
 |---|-----------|----------|--------|--------------|
 | V1 | An L7 widget package imports `singbox-launcher/core` to reach `UIService.WizardWindow` for focus elevation. | `ui/components/click_redirect.go` → `core` | **Fixed** ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099 cleanup pass, `ce8048e`) | Done: `ClickRedirect` now takes `*uiservice.UIService` — a leaf package — instead of the whole `*core.AppController`. `ui/components` no longer imports `core` at all, which also cut `ui/traffic` from 20 transitive internal deps to 8, making its documented isolation from `AppController` factual. |
-| V2 | A root main tab (L6) reaches sideways/down into the configurator package and its models (`ValidateStateID`). | `ui/core_dashboard_tab.go` → `ui/configurator` + `ui/configurator/models` | **Open** (intentional "launch wizard from dashboard"; over-broad) | Narrow to a launcher entrypoint + hoist ID validation to `core/state` (state validates its own IDs). ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6) |
+| V2 | A root main tab (L6) reaches sideways/down into the configurator package and its models (`ValidateStateID`). | `ui/core_dashboard_tab.go` → `ui/configurator` + `ui/configurator/models` | **Open** (intentional "launch wizard from dashboard"; over-broad) | Narrow to a launcher entrypoint + hoist ID validation to `core/state` (state validates its own IDs). ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6) |
 | V3 | `GetController()` fallback constructs a half-wired `AppController` divergent from `NewAppController`, creating two construction paths. | `core/controller.go` `GetController()` | **Fixed** (the fallback is gone) | Done: `GetController()` now just returns the singleton (nil before construction), `NewAppController` in `main()` is the only construction path, and `GetControllerOrPanic()` covers callsites that cannot proceed without it. The *field/lock extraction* half of ADR-070-7 remains deferred (§10.2). |
 | V4 | Legacy `State.CustomRules`/`DNSOptions` and canonical `State.Rules`/`DNS` are kept as **parallel sources of truth** inside the domain layer (a layering-of-truth violation, not a package-edge one). | `core/state` load/sync helpers | **Open** (deferred; see ADR-070-2) | Make canonical `Rules`/`DNS` the sole stored truth; derive legacy views on-demand in the UI/business layer. |
-| V5 | `StateChanged` + `ConfigBuilt` are published from L3/L5 but have **zero EventBus subscribers**, while `VpnStateChanged` uses **both** EventBus and a legacy UIService callback (`UpdateCoreStatusFunc`) — a dual-wiring inconsistency across the L3/L6 boundary. | `core/services/state_service.go`, `core/rebuild.go`, `presenter_save.go` (publishers); no subscribers | **Open** (deferred; see ADR-070-3, [SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) phase 6) | Wire `ConfigBuilt`/`StateChanged` subscriptions in the dashboard and retire the parallel callbacks. |
+| V5 | `StateChanged` + `ConfigBuilt` are published from L3/L5 but have **zero EventBus subscribers**, while `VpnStateChanged` uses **both** EventBus and a legacy UIService callback (`UpdateCoreStatusFunc`) — a dual-wiring inconsistency across the L3/L6 boundary. | `core/services/state_service.go`, `core/rebuild.go`, `presenter_save.go` (publishers); no subscribers | **Open** (deferred; see ADR-070-3, [SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) phase 6) | Wire `ConfigBuilt`/`StateChanged` subscriptions in the dashboard and retire the parallel callbacks. |
 
 > A CI import-graph check that enforces the L*n* → L*≤n* rule is **planned** (ADR-070-1) but not yet implemented.
 
@@ -169,7 +169,7 @@ visible and trackable; the [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARIT
 
 ### 4.1 The EventBus (`core/events`)
 
-The launcher has a small, typed, **synchronous** event bus introduced in [SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md).
+The launcher has a small, typed, **synchronous** event bus introduced in [SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md).
 
 - **Typed.** Each event is an `events.Event{Kind EventKind, Payload any}`. The
   payload type is fixed per kind (`StateChangedPayload`, `ConfigBuiltPayload`,
@@ -194,7 +194,7 @@ defer cancel()
 bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPayload{OK: true}})
 ```
 
-> **Stage A cleanup ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md), done).** The bus surface was trimmed to only the
+> **Stage A cleanup ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md), done).** The bus surface was trimmed to only the
 > kinds that have a real producer or consumer. Removed: the dead `EventKind`s
 > `SubscriptionUpdated`, `AutoUpdateStatus`, `PowerResume`, and the
 > `ProxyActiveChanged` subscriber (it had no publisher); plus the unused
@@ -220,12 +220,12 @@ for several signals:
 | `UpdateCoreStatusFunc` | VPN-state UI refresh (Start/Stop/Restart button states) | Parallel to `VpnStateChanged`. Retire in favor of the bus subscription. |
 | `UpdateConfigStatusFunc` | Config-status label / Update-button gating / dirty markers | Replace with a `ConfigBuilt` subscription in the Core dashboard. |
 | `UpdateParserProgressFunc` / `ShowSubsResultFunc` | Multi-shot subscription progress + final toast | **Keep** — multi-shot progress; could become a typed progress event later (low priority). |
-| `RefreshAPIFunc` / `ResetAPIStateFunc` / `AutoPingAfterConnectFunc` | Clash-API refresh/reset/auto-ping wiring | **Keep** — out of scope for [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) event cleanup. |
+| `RefreshAPIFunc` / `ResetAPIStateFunc` / `AutoPingAfterConnectFunc` | Clash-API refresh/reset/auto-ping wiring | **Keep** — out of scope for [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) event cleanup. |
 
 > **Migration direction (ADR-070-3).** The target is: `VpnStateChanged`,
 > `ConfigBuilt`, and `StateChanged` are delivered **exclusively** through the
 > EventBus, and `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc` are removed. That
-> consolidation is **[SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) phase 6 / [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5** and is **not yet done** — the
+> consolidation is **[SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) phase 6 / [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5** and is **not yet done** — the
 > dual-wiring described above is the current reality. The publish calls for
 > `ConfigBuilt`/`StateChanged` are kept (not deleted) precisely so the subscribers
 > can be wired without re-plumbing publishers.
@@ -253,7 +253,7 @@ set it, so a machine path cannot leak into the local `config.json`. Window previ
 (source JSON tab, folder copy, Add server) use the same root via
 `wizardbusiness.TailscaleRemoteRootOf(model)`.
 
-The same rule covers the other machine-owned build inputs ([SPEC 186](../SPECS/186-B-O-REMOTE_BUILD_TARGET_INPUTS/SPEC.md)), carried in the
+The same rule covers the other machine-owned build inputs ([SPEC 186](../SPECS/186-B-C-REMOTE_BUILD_TARGET_INPUTS/SPEC.md)), carried in the
 build-only field `ParserConfig.BuildTarget` (`wizardbusiness.BuildTargetOf(model)`,
 nil for Local): the node gate uses the machine's OS and the core version from its
 daemon passport instead of the launcher's probes (the machine's build tags are unknown,
@@ -326,7 +326,7 @@ The target of ADR-070-2:
 - the conversion from legacy fields stays only as a migration step for v2–v5 files;
 - `deriveV6FromLegacy`, `legacyCustomRulesFromV6` and the legacy fields are removed.
 
-The work is deferred to [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6 (see §10): it needs a GUI check of save and load
+The work is deferred to [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6 (see §10): it needs a GUI check of save and load
 on the Rules, DNS and source tabs.
 
 ### 5.3 On-disk schema migration
@@ -346,7 +346,7 @@ The launcher has two driving flows: **ingest** (subscription → nodes → state
 config) and **UI edit** (wizard → state → rebuild). Both converge on a single config
 writer. (For the storage-time view with diagrams, see [DATA_FLOW.md](DATA_FLOW.md).)
 
-### 6.0 Node flow: three stages from text to body ([SPEC 131](../SPECS/131-F-O-UNIFIED_NODE_PIPELINE/SPEC.md))
+### 6.0 Node flow: three stages from text to body ([SPEC 131](../SPECS/131-F-C-UNIFIED_NODE_PIPELINE/SPEC.md))
 
 Whatever a node arrives as — a share link, a hand-written JSON object, a
 subscription body, a WireGuard `.conf`, a backup entry or a form edit — its
@@ -447,7 +447,7 @@ primitives came out of that work:
   `nodeflow.Repairs`, with the code going to the log instead of a stored
   warning.
 
-Contract 1.1.123 ([SPEC 168](../SPECS/168-F-O-NODE_FORMS/SPEC.md)) makes `form` the single source of every node
+Contract 1.1.123 ([SPEC 168](../SPECS/168-F-C-NODE_FORMS/SPEC.md)) makes `form` the single source of every node
 form. A scheme opts into a shared section by putting `form` on its ref field
 (`server`/`server_port` → `dialer.common`, `tls`, `transport`); fields of
 `tls.json` and of `transports.json` variants carry their own `form`, minus
@@ -568,7 +568,7 @@ latter for nodes saved before the pipeline existed.
    `MergeRouteSection → MergePresetsIntoRoute (ResolveRoute → ExpandPreset per
    preset-ref)` → concat final JSON → `atomicWriteConfig(ConfigPath, …)`.
 5. **RUN.** User Connect → `ProcessService.Start` → `RebuildConfigIfDirty` pre-start
-   hook (applies Wizard-Save dirty markers, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md)) → launch sing-box + `Monitor`
+   hook (applies Wizard-Save dirty markers, [SPEC 068](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)) → launch sing-box + `Monitor`
    goroutine → `RunningState.Set(true)` → publish `VpnStateChanged` → auto_update
    retry + `ui/app` Core-tab refresh + auto-ping arm.
 
@@ -703,7 +703,7 @@ Key properties:
   the written config.
 - **`ExpandPreset` is single-sourced.** Both `ResolveRoute` and `ResolveDNS` call it
   once and consume the result; `evalIf` / if-filtering live in one place
-  (`preset_expand.go`, unified in [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) cleanup Stage 3b).
+  (`preset_expand.go`, unified in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) cleanup Stage 3b).
 - **Node loops ([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md), contract 1.1.119).** A preset with `for_each_node` /
   `for_each_node_do` is expanded by `build.ExpandPresetForNodes` over the config
   nodes collected after the graph sanitizer (`CollectPresetNodes` →
@@ -743,7 +743,7 @@ Key properties:
   `@node.<field>` (`PresetNodeRecordFields`). The stock `tunnel-ingress` preset
   (`for_each_node_do`, num 940) reads the `allow_*` fields to reject inbound
   connections from client tunnel endpoints by `inbound` tag. `own_routes`
-  ([SPEC 180](../SPECS/180-F-N-TUNNEL_ROUTES/SPEC.md), contract 1.1.161) rides the same struct: the stock `tunnel-routes`
+  ([SPEC 180](../SPECS/180-F-C-TUNNEL_ROUTES/SPEC.md), contract 1.1.161) rides the same struct: the stock `tunnel-routes`
   preset (`for_each_node`, num 943, late default) emits, for each
   `wireguard` / `openvpn-client` / `openconnect` node with the flag, a route
   rule `preferred_by: [node] → node`, and for the last two a `resolve` rule, a
@@ -797,7 +797,7 @@ Key properties:
   machine, contract 1.1.183; pinned by `TestBundledTemplate_WGBlock`).
   The launcher never emits the WireGuard idle-suspend keys in any form
   (`route.lx_idle_*`, the flat `lx.wg.idle_*` of cores before lx.36, `lx.wg.idle.*`):
-  desktop core builds lack `with_lx_idle_suspend` and refuse them at start ([SPEC 138](../SPECS/138-F-N-LX_WG_IDLE_KEYS/SPEC.md); pinned by `TestBuildConfigPassesRootLXBlock`).
+  desktop core builds lack `with_lx_idle_suspend` and refuse them at start ([SPEC 138](../SPECS/138-F-C-LX_WG_IDLE_KEYS/SPEC.md); pinned by `TestBuildConfigPassesRootLXBlock`).
   A pass-through section that substitution left as `{}` is not written, and keys
   outside node bodies newer than the executing core are dropped by the table
   `contract/registry/core_config.json` (`nodeflow.GateConfigForCore`): at build
@@ -840,17 +840,17 @@ Key properties:
   their `failover` meant hold), mapped to the core form in
   `core/config/direction_twins.go` (`hold` → `fastest` + `tolerance: false`).
 
-See [DATA_FLOW.md §3](DATA_FLOW.md) for the build flow with the [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 outbound
+See [DATA_FLOW.md §3](DATA_FLOW.md) for the build flow with the [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 outbound
 `Ref`/`Updates` resolution detail.
 
 ---
 
-## 7a. Data directory layout ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md))
+## 7a. Data directory layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md))
 
-Before [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) every path derived from one root, `FileService.ExecDir =
+Before [SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md) every path derived from one root, `FileService.ExecDir =
 filepath.Dir(os.Executable())`: on a read-only install (NixOS, Guix, Flatpak,
 `/opt`) `EnsureDirectories` failed on the first `MkdirAll`, and on macOS all state
-lived **inside the `.app` bundle**, so replacing it wiped user data. [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)
+lived **inside the `.app` bundle**, so replacing it wiped user data. [SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)
 replaces the single root with three roles, computed once and passed by value —
 never a package-level global or lazy re-derivation:
 
@@ -916,14 +916,14 @@ wins:
    distributions or written by the in-app Portable toggle (§7a.4). A marker in a
    folder that is not user-writable is ignored (`Layout.MarkerIgnored`, WARN at
    start, `portable.txt ignored` in the log line and the Mode row) and rules 3–4
-   decide — on every OS: before [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) a marker in a read-only folder on Linux
+   decide — on every OS: before [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) a marker in a read-only folder on Linux
    failed the start the way #85 did.
 3. **Legacy layout detected**: `bin/wizard_states/state.json` exists next to the
    binary and AppDir is user-writable → `ModeLegacy`, data stays where it was,
    nothing is copied, no marker is written.
 4. **Platform default** from the table above → `ModeSystem`.
 
-**“AppDir is user-writable”** (`paths.AppDirUserWritable`, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7) is the
+**“AppDir is user-writable”** (`paths.AppDirUserWritable`, [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7) is the
 write probe **and**, on Windows, AppDir not lying under `%ProgramFiles%`,
 `%ProgramFiles(x86)%`, `%ProgramW6432%` or `%SystemRoot%` (case-insensitive, by
 directory boundary; the variables come through the resolver's `env`). The probe
@@ -1039,9 +1039,9 @@ never touched.
 - **Guard.** `tools/paths_guard` is planned as an AST scan (same shape as
   `tools/l10n/l10n_check/scan.go`) over calls to writing helpers with an `AppDir`
   argument, with the Mesa functions named as the sole exception — this is the
-  main defense across the ~190 call sites [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) touched, on top of the
+  main defense across the ~190 call sites [SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md) touched, on top of the
   compiler catching a plain `AppDir`-into-`DataDir`-parameter mismatch. Not yet
-  implemented ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) TASKS.md, stage 4).
+  implemented ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md) TASKS.md, stage 4).
 
 ### 7a.5 User-facing surface
 
@@ -1053,12 +1053,12 @@ served as `GET /debug/paths` (`core/debugapi`), and is printed by the `-paths`
 flag before GUI init (the only way to see paths on a machine where the window
 cannot come up — headless CI, NixOS without GL).
 
-See [SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)
+See [SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)
 for the full design (including the rejected alternatives and the owner's
 decisions) and its §11 for where the implementation diverges from the original
 design in small ways.
 
-### 7a.6 Windows installer ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md))
+### 7a.6 Windows installer ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md))
 
 `build/installer/singbox-launcher.iss` (Inno Setup 6) installs per machine into
 `{autopf}\singbox-launcher`: that is an AppDir **without** `portable.txt` and
@@ -1077,7 +1077,7 @@ event runs `GracefulExit` on the UI thread (core stopped cleanly, system proxy
 cleared). Uninstall asks whether to remove the current user's data; on yes it
 deletes `{app}\bin\wizard_states` first (otherwise the elevated purge would pick
 the Legacy layout) and runs `-purge-data -yes`. Autostart is written and removed
-by the launcher's own `-autostart=on|off` flag ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)), not by the installer.
+by the launcher's own `-autostart=on|off` flag ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)), not by the installer.
 
 ---
 
@@ -1090,7 +1090,7 @@ keep this document readable:
 ➡ **[ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md)**
 
 That file reflects the **current** layout, which is post-SPEC-070 **and**
-post-SPEC-133: the split files of [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) are still there (`clash_*`, `load_v*`,
+post-SPEC-133: the split files of [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) are still there (`clash_*`, `load_v*`,
 `sync_to_*`, `outbound_validity`/`outbound_jsonbuilder`, the `reconcilers`/`fillers`/
 `validators` DNS split, the Windows WinTun cleanup split), but the per-protocol
 `node_parser_*` and `shareuri_*` files are **gone** — one engine
@@ -1100,7 +1100,7 @@ post-SPEC-133: the split files of [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFAC
 
 ## 9. Architecture Decision Records (ADRs)
 
-The seven ADRs adopted by [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md). Status legend: **Implemented** · **Partially
+The seven ADRs adopted by [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md). Status legend: **Implemented** · **Partially
 implemented** · **Planned (deferred)**.
 
 ### ADR-070-1 — Seven-layer package model with strict downward dependencies
@@ -1124,23 +1124,23 @@ implemented** · **Planned (deferred)**.
   `Load → mutate → Save` paths diverge from the UI.
 - **Status:** **Planned (deferred).** Write path is already single-canonical (v10),
   but the in-memory legacy fields and `deriveV6FromLegacy`/`legacyCustomRulesFromV6`
-  backfill are still present ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6).
+  backfill are still present ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6).
 
 ### ADR-070-3 — Typed EventBus is the single mechanism for cross-layer state-change notifications
 - **Decision:** `VpnStateChanged`, `ConfigBuilt`, and `StateChanged` are delivered
   exclusively via the EventBus; legacy `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc`
-  callbacks are retired ([SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) phase 6). Events with no producer/consumer are
+  callbacks are retired ([SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) phase 6). Events with no producer/consumer are
   deleted rather than kept as placeholders.
 - **Rationale:** Dual-wiring the same signal is confusing/error-prone; dead event
   artifacts inflate the bus surface.
 - **Status:** **Partially implemented.** Dead kinds + `SubscribeAll` already deleted
   (Stage A). `VpnStateChanged` is on the bus but still dual-wired; `ConfigBuilt`/
   `StateChanged` are published but not yet subscribed. Callback retirement deferred
-  ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5).
+  ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5).
 
 ### ADR-070-4 — config.json has exactly one writer (`rebuild.RebuildConfigIfDirty`)
 - **Decision:** Only `RebuildConfigIfDirty` writes `config.json`. `Start()` rebuilds
-  before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) dirty markers); `Update()`
+  before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md) dirty markers); `Update()`
   auto-rebuilds on cache success; `RebuildConfigIfDirty` noop-skips when clean and
   not forced.
 - **Rationale:** Makes the implicit Start/Build/Save invariant explicit; prevents
@@ -1168,7 +1168,7 @@ implemented** · **Planned (deferred)**.
 - **Rationale:** Parser/encoder and URI/Xray paths drift when sing-box's schema
   changes (e.g. a new REALITY field updated in one path only). Single-sourcing the
   spec conversion prevents silent round-trip breakage.
-- **Status:** **Superseded by [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md)** (the record above is the 2025 decision and is
+- **Status:** **Superseded by [SPEC 133](../SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md)** (the record above is the 2025 decision and is
   kept as history). Single-sourcing was achieved, but not by builders in Go: both
   directions and both inputs now read **one registry table** per scheme
   (`contract/registry/**/mappers.*`) through one engine, `core/config/linkmap`. The
@@ -1189,15 +1189,15 @@ implemented** · **Planned (deferred)**.
 - **Status:** **Partially implemented.** The single construction path is **done**:
   `GetControllerOrPanic` exists and the half-wired `GetController` fallback has been
   removed, so `NewAppController` is the only constructor. The field/lock extraction
-  is still **not done** (high concurrency risk; [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5).
+  is still **not done** (high concurrency risk; [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5).
 
 ---
 
-## 10. Refactor roadmap ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md))
+## 10. Refactor roadmap ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md))
 
 ### 10.1 What was done
 
-[SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) was executed as a sequence of stages, each behavior-preserving and (where
+[SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) was executed as a sequence of stages, each behavior-preserving and (where
 applicable) golden-test guarded.
 
 - **Stage A — event cleanup.** Removed dead `EventKind`s (`SubscriptionUpdated`,
@@ -1218,7 +1218,7 @@ applicable) golden-test guarded.
   - `core/config/subscription/share_uri_encode.go` (883 LOC) → `share_uri.go`
     dispatcher + `shareuri_*.go` per protocol + `shareuri_helpers.go`.
 
-  > **As of [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md) these two bullets are history, not layout.** Splitting a
+  > **As of [SPEC 133](../SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md) these two bullets are history, not layout.** Splitting a
   > monolith into one file per protocol made the copies visible but kept them:
   > the same rule lived in the URI parser, the Xray converter and the encoder, and
   > they drifted. Both families of files are deleted; one engine
@@ -1242,7 +1242,7 @@ applicable) golden-test guarded.
 
 ### 10.2 What remains (designed-but-deferred)
 
-These targets are **specified by ADRs but intentionally not implemented in [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)**.
+These targets are **specified by ADRs but intentionally not implemented in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md)**.
 The common reason: they touch the live GUI runtime and/or the high-concurrency
 lifecycle, so they need interactive runtime verification that the mechanical splits
 above did not.
@@ -1253,12 +1253,12 @@ above did not.
 | **Dual-state elimination** — make canonical `Sources`/`Directions`/`Rules`/`DNS` the sole stored truth; delete `deriveV6FromLegacy`, `legacyCustomRulesFromV6`, `State.CustomRules`/`DNSOptions`/`SelectableRuleStates`; migrate UI Rules/DNS/source tabs to canonical fields. | ADR-070-2 | **Needs GUI runtime verification.** Every headless `Load → mutate → Save` callsite and every UI tab that reads the legacy view must be migrated and re-verified against real state files (v2–v6 upgrades + native v10). |
 | **Full callback → event retirement** — wire `ConfigBuilt`/`StateChanged` subscriptions in the Core dashboard; retire `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc`; make `VpnStateChanged` single-mechanism. | ADR-070-3 | **Needs GUI runtime verification.** UI status refresh is timing-sensitive (`fyne.Do` dispatch, dirty-marker styling); swapping the delivery mechanism must be observed live. Publishers are already in place so this is low-code-risk but high-verification-cost. |
 | **`JSONBuilder` full adoption** — migrate every protocol field generator in `GenerateNodeJSON` / selector generation onto `JSONBuilder` (insertion-order-safe), behind golden tests. | ADR-070-5 | **Partially done.** The builder exists and is used; finishing the migration is incremental and golden-test-guarded, but not blocking. |
-| ~~**Transport/TLS unification** — merge `uriTransportFromQuery` + `xrayTransportFromStreamSettings` into one `TransportSpec` builder, and the three TLS builders into one `TLSSpec` builder.~~ | ADR-070-6 | **No longer deferred — removed by [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md).** Both hand-written paths are gone: the URI input and the Xray input are led by the same registry table through `core/config/linkmap`, so there is nothing left to merge. The round-trip risk the row describes is now covered by two runners — a byte-for-byte snapshot of the link and `parse(emit(body)) == body` over the whole corpus. |
+| ~~**Transport/TLS unification** — merge `uriTransportFromQuery` + `xrayTransportFromStreamSettings` into one `TransportSpec` builder, and the three TLS builders into one `TLSSpec` builder.~~ | ADR-070-6 | **No longer deferred — removed by [SPEC 133](../SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md).** Both hand-written paths are gone: the URI input and the Xray input are led by the same registry table through `core/config/linkmap`, so there is nothing left to merge. The round-trip risk the row describes is now covered by two runners — a byte-for-byte snapshot of the link and `parse(emit(body)) == body` over the whole corpus. |
 | **UI view decomposition** — `proxy_list_panel.go` (1701 LOC, still the largest despite the `_helpers`/`_render`/`_autorefresh` peels) → state+handlers; `add_rule_dialog.go` — done in [SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md) (568 LOC; condition stack, DNS, Preview and process picker in their own files, §11.12); `outbounds_configurator/edit_dialog.go` (1095 LOC) → edit-state/form-builder/template-resolver. | (supports ADR-070-1) | **Needs GUI runtime verification + ordered after dual-state.** These closures capture large mutable UI state; extracting it safely is best done once dual-state is gone, with live click-through verification. |
 | **`config_service.go` decomposition** — the file split is **done** (1066 → 538 LOC, with `config_service_context.go` + `config_service_subscriptions.go` peeled off); what remains is promoting those to real `SubscriptionFetcher` / `ConfigContextBuilder` seams and splitting `UpdateConfigFromSubscriptions` itself. | (supports ADR-070-5) | **High concurrency risk.** Must preserve `SubscriptionMu` boundaries across new service seams; needs the existing `refresh_meta`/`update` tests plus runtime verification of auto-update + manual-update races. |
 | **CI import-graph check** enforcing L*n* → L*≤n*. | ADR-070-1 | **Planned tooling**, not yet built; would lock in the layer model and catch V1/V2-style regressions. |
 
-> **Bottom line:** [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) completed the *mechanical, behavior-preserving* work
+> **Bottom line:** [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) completed the *mechanical, behavior-preserving* work
 > (event/dead-code cleanup, dedup, monolith splits in domain/api/platform/subscription
 > and the lower-risk UI/business files) and *documented* the layer model + ADRs. The
 > *behavioral* changes (dual-state removal, callback→event swap) and the
@@ -1286,7 +1286,7 @@ they sit where they do.
 | `DaemonBackend` | daemon — core inside the `sing-box lxd` system service | gRPC (`daemon.StartedService`) + admin REST | macOS only |
 
 Classic remains the default and is unchanged. The daemon engine code is shared by
-the *daemon platforms* — `//go:build darwin || (windows && !386)` ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) §4):
+the *daemon platforms* — `//go:build darwin || (windows && !386)` ([SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md) §4):
 `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`), `chain_probe.go`,
 `daemon_manager.go`, `daemon_service_state.go`, `classic_privileged.go`,
 `debugapi_wiring_daemon.go`, `purge_daemon.go`. Per-OS parts sit in `*_darwin.go`
@@ -1298,7 +1298,7 @@ the service layer and core v1.14.2-lx.2 land). Linux and Win7 (`windows/386`,
 client and the remote-machine code are untagged. The daemon protobuf stubs are
 vendored from the fork via `scripts/sync_daemonpb.sh`.
 
-**Taildrop ([SPEC 175](../SPECS/175-F-N-TAILDROP_FILES/SPEC.md), 176, 179).** Files of a Tailscale node go over the same gRPC
+**Taildrop ([SPEC 175](../SPECS/175-F-C-TAILDROP_FILES/SPEC.md), 176, 179).** Files of a Tailscale node go over the same gRPC
 (`SubscribeTaildropInbox`, `SendTaildropFiles`, `DownloadTaildropFile`,
 `DeleteTaildropFile`): `core/services/taildrop.go` holds the RPC code shared by
 the local daemon and remote machines, `core/taildrop.go` picks the source by
@@ -1380,7 +1380,7 @@ Everything that has a scope reads its source directly:
   the own backend's gRPC transport in daemon mode, the own core's Clash HTTP in
   classic. A machine's transport never reaches Local.
 - `ScopeRemote` → the selected machine from its selection, then the own daemon
-  transport, then the Clash override ([SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)), then the own Clash API.
+  transport, then the Clash override ([SPEC 064](../SPECS/064-F-C-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)), then the own Clash API.
 - Core readers of pools, chains and tailnet take a `core.CoreTarget`
   (scope + machine id): Local reads the own backend, Remote reads the machine
   through `UIService.LxdMachineTransportFunc`. A node window fixes its target
@@ -1455,7 +1455,7 @@ They are state, not events: `ConnTracker.ApplyBatch` keeps them in a separate se
 the set's version once a second. They do not go through the profiler's ring and
 subscriber channels, which drop on overflow.
 
-### 11.6 Privileged classic start on macOS ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
+### 11.6 Privileged classic start on macOS ([SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
 
 The classic engine starts a TUN config as root through
 `AuthorizationExecuteWithPrivileges`; the daemon service is started as root by
@@ -1467,7 +1467,7 @@ absolute path. The launcher never copies the core and never runs sudo itself.
 `ProcessService.startSingBoxPrivileged` asks a gate first
 (`core/classic_privileged.go`, dialog texts in `_darwin.go`): the copy must exist, pass the ownership chain
 and match the launcher core by sha256 — the chain check and the hash cache are the
-[SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) classifier's. Only then `platform.StartPrivilegedCore` runs
+[SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) classifier's. Only then `platform.StartPrivilegedCore` runs
 `/usr/bin/env -i PATH=… /bin/bash -p -c <constant body> <paths>`: no script file, no
 launcher environment in the root shell. A refused gate shows a command dialog
 (`internal/dialogs.ShowCommandRetry`) instead of a startup error, and Retry goes
@@ -1483,7 +1483,7 @@ last start wrote — the Core tab of the log window and the traffic profiler's t
 (`TrafficProfiler.StartFollowing`, re-resolved every poll). The TUN-off cleanup
 deletes root-owned leftovers with the launcher's own uid; no AEWP there.
 
-### 11.7 Elevation on demand on Windows ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md))
+### 11.7 Elevation on demand on Windows ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md))
 
 The Windows executables carry an `asInvoker` manifest (it stays embedded: a
 32-bit process without `requestedExecutionLevel` is subject to UAC file
@@ -1500,13 +1500,13 @@ virtualization). Proxy-only never elevates; TUN elevates only on an explicit act
   `config.ConfigHasTun`. Every entry point (button, tray, `-start`, Debug API,
   auto-restart) goes through it. Instead of the core — a dialog
   (`internal/dialogs.ShowActions`): **Restart as administrator**, **Switch to
-  proxy mode** (unavailable while the configurator is open), Cancel; [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) puts
+  proxy mode** (unavailable while the configurator is open), Cancel; [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md) puts
   **Install service** first in the same action list.
 - **Restart as administrator** — the new instance first, the old one exits after
   success: `platform.RunElevated(exe, args, AppDir, show)` (`ShellExecuteExW`
   `runas`, `SEE_MASK_NOCLOSEPROCESS|SEE_MASK_NOASYNC`, owner = the foreground
   window, on a locked OS thread with COM initialized) returns an
-  `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — the primitive [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)
+  `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — the primitive [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
   reuses for the service commands. Arguments come from `flag.Visit` (without
   `-tray` and a previous `-handoff`) plus `-start` and `-handoff`. A cancelled UAC
   prompt (`ErrElevationCancelled`) keeps the dialog open with a status line;
@@ -1532,12 +1532,12 @@ virtualization). Proxy-only never elevates; TUN elevates only on an explicit act
   (locked in an instance elevated through UAC — `platform.ElevatedViaUAC`,
   `TokenElevationTypeFull`; with UAC off or as the built-in Administrator there
   is no normal start, so it stays available), `-autostart=on|off` for the installer
-  ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md)), removal in Remove all data and `-purge-data`, only when the value
+  ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)), removal in Remove all data and `-purge-data`, only when the value
   points to this executable.
 - The elevated window title ends with `(Administrator)`.
 
-Still open ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 item 5): classic + TUN elevated runs
-`<Data>\bin\sing-box.exe`; the protected copy comes with [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md).
+Still open ([SPEC 137](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 item 5): classic + TUN elevated runs
+`<Data>\bin\sing-box.exe`; the protected copy comes with [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md).
 
 ### 11.8 The Service window — one runbook for local and remote ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
 
@@ -1729,7 +1729,7 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   listener are on this computer and the machine's core receives only the URL
   string. Cookie/header SSO (AnyConnect) is not supported: the dialog says so
   and sends nothing.
-### 11.11 Rule-set (.srs) refresh ([SPEC 185](../SPECS/185-F-O-SRS_AUTO_UPDATE/SPEC.md))
+### 11.11 Rule-set (.srs) refresh ([SPEC 185](../SPECS/185-F-C-SRS_AUTO_UPDATE/SPEC.md))
 
 A rule-set in **local** mode is a refreshable resource, like a subscription:
 the launcher keeps the file, the core reads it as `type: local`.

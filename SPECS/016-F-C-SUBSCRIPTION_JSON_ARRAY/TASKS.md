@@ -1,6 +1,6 @@
 # Задачи: Поддержка подписок в формате JSON-массива конфигов
 
-**Задача закрыта без реализации** (2026-04-08). Пункты ниже не выполнялись. См. **IMPLEMENTATION_REPORT.md** и **SPECS/033-F-N-SUBSCRIPTION_XRAY_JSON_ARRAY**.
+**Задача закрыта без реализации** (2026-04-08). Пункты ниже не выполнялись. См. **IMPLEMENTATION_REPORT.md** и **SPECS/033-F-C-SUBSCRIPTION_XRAY_JSON_ARRAY**.
 
 ---
 

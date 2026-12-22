@@ -11,7 +11,7 @@ how older files are read.
 Three properties hold for the whole file:
 
 - **A record is application metadata plus `body`**, and `body` is the sing-box
-  object as it is ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md)). The backup file uses the same records:
+  object as it is ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md)). The backup file uses the same records:
   [ONE_NAMESPACE.md](../contract/docs/ONE_NAMESPACE.md), [BACKUP.md](../contract/docs/BACKUP.md).
 - **`kind` tells the records of one list apart.** An unknown `kind` in
   `sources[]` or in a container's `nodes[]` rejects the whole file: a newer
@@ -94,7 +94,7 @@ The order of the array is the order of the Sources tab.
 | `kind` | What it is | Own fields |
 |---|---|---|
 | `server` | One node | `body`, `detour` |
-| `chain` | A chain of hops ([SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md)) | `hops`, `body` with the settings |
+| `chain` | A chain of hops ([SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md)) | `hops`, `body` with the settings |
 | `auto` | A group of nodes ([SPEC 201](../SPECS/201-F-C-MANUAL_AUTO_GROUPS/SPEC.md)) | `group` |
 | `folder` | A container the user fills | `nodes[]` and the container fields (§3.3) |
 | `subscription` | A container the provider fills | `nodes[]`, `url` and the container fields (§3.3) |
@@ -127,7 +127,7 @@ A field that is not legal for the `kind` is dropped on load
 | `reason` | `unsupported` | Why the entry was not parsed. |
 
 The body keys of a chain `idle_timeout`, `strip_evasion` and `strip` are gone
-from the core; they are dropped on load ([SPEC 189](../SPECS/189-F-N-CHAIN_DETOUR_REWRITE/SPEC.md)).
+from the core; they are dropped on load ([SPEC 189](../SPECS/189-F-C-CHAIN_DETOUR_REWRITE/SPEC.md)).
 
 ### 3.3 Fields of a folder and a subscription
 
@@ -193,7 +193,7 @@ The app-wide update interval and node limit are not in the state: they are
 
 ### 3.5 `directions[]`
 
-A Direction is a named target of rules ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)). The build turns it into a
+A Direction is a named target of rules ([SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md)). The build turns it into a
 `selector` and, when `auto` is set, into a `urltest` named `<tag>-auto`. The
 twin is not stored: it is expanded on every build
 (`core/config/direction_twins.go`).
@@ -243,7 +243,7 @@ provider renames them on updates.
 | `num` | int | optional | The position on the sparse order axis ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md); `order_num` before v8). Absent = not yet placed — `MarkRuleOrder` assigns a number on the next load. |
 | `refs` | string[] | old form, read only | Before v9 — the rule's set links (`http(s)://` or `file://`). Since v9 they live in `body.refs` of a simple rule (below); a record `refs` is lifted into the root of the body on load and never written. |
 | `vars` | object | `kind=preset`; `inline` of several parts | Preset var values (`body.vars` before v8) — **the diff only** against the template defaults. An empty map means everything is default. Bump the template → the user automatically gets the new defaults for vars they never touched. |
-| `srs_mode`, `update_interval_hours`, `download_detour` | string, int, string | `kind=srs` \| `preset`, optional | Rule-set settings of the rule ([SPEC 185](../SPECS/185-F-O-SRS_AUTO_UPDATE/SPEC.md)): who downloads the sets (`local` — the launcher, `remote` — the core), the refresh interval in hours (`0` — never) and the outbound the core downloads through in remote mode. Absent = the global value (template vars `srs_mode`, `srs_update_interval_hours`, `srs_download_detour`). |
+| `srs_mode`, `update_interval_hours`, `download_detour` | string, int, string | `kind=srs` \| `preset`, optional | Rule-set settings of the rule ([SPEC 185](../SPECS/185-F-C-SRS_AUTO_UPDATE/SPEC.md)): who downloads the sets (`local` — the launcher, `remote` — the core), the refresh interval in hours (`0` — never) and the outbound the core downloads through in remote mode. Absent = the global value (template vars `srs_mode`, `srs_update_interval_hours`, `srs_download_detour`). |
 | `body` | raw JSON | `kind=inline` \| `srs` | **The sing-box route rule as it is**, as a condition tree: a simple rule (conditions) or `type: logical` with `mode: and \| or`, `rules[]`, `invert`, nested without limit. The target — `"outbound": "<tag>"`, or `"action": "reject"` (+ `"method": "drop"`) — sits at the root only. A simple rule may carry `refs` (its set links). A preset record has no body — its rule lives in the template. |
 | `dns` | object | `kind=inline` \| `srs`, optional | DNS options of the rule ([SPEC 172](../SPECS/172-F-C-RULE_DNS_MIRROR/SPEC.md)): `enabled` and `serverTag` — which server answers for the names of the rule; `forceIpv4` — an empty answer to AAAA; `blockHttps` — an empty answer to HTTPS/SVCB; `fixedIps` — answer with these addresses. The build derives the DNS rules, they are not stored in `dns.rules`. |
 | `resolve` | object | `kind=inline` \| `srs`, optional | `{strategy}` — the IP version of the rule: `prefer_ipv4`, `prefer_ipv6`, `ipv4_only`, `ipv6_only`. |
@@ -374,7 +374,7 @@ template DNS server — in the server record (`dns.servers[].vars`).
 | `rules` | `[]DNSRule` | Entries with a `kind` discriminator. |
 | `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), contract 1.1.135.** The tags of `template.dns_options.servers[]` the list has already been seeded with, in template order. Absent — the list was never seeded (a pre-173 state; the first load seeds it). The backup file carries the same field as the source's catalog. |
 
-**`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)):**
+**`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
 | Field | Type | Description |
 |------|-----|----------|
@@ -382,10 +382,10 @@ template DNS server — in the server record (`dns.servers[].vars`).
 | `tag` | string | For `kind=template` (the lookup key in `template.dns_options.servers[tag]`) and `kind=user` (the display tag in the final `config.dns.servers[].tag`). Empty for `preset`. |
 | `ref` | string | For `kind=preset` only, shaped `"<preset_id>:<local_tag>"`. Empty otherwise. |
 | `enabled` | bool | Toggle. The build pipeline skips the entry when `false`. |
-| `vars` | `map[string]string` (omitempty) | For `kind=template` only ([SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md)) — the values of the server's own variables, by the local names its template entry declares (`outbound`, `dns_ip`, …). Only declared names, only values that differ from the template default, stored trimmed; no key means "follow the template". |
+| `vars` | `map[string]string` (omitempty) | For `kind=template` only ([SPEC 129](../SPECS/129-F-C-DNS_TEMPLATE_VARS/SPEC.md)) — the values of the server's own variables, by the local names its template entry declares (`outbound`, `dns_ip`, …). Only declared names, only values that differ from the template default, stored trimmed; no key means "follow the template". |
 | `body` | `map[string]interface{}` | For `kind=user` only — **the sing-box DNS server as it is** (type / server / server_port / tls / detour / ...), **without `tag`**: the tag is metadata and is written back into the emitted body by the build. nil for `template` / `preset` (the body resolves from the template). Before v8 these fields lay flat next to `kind`. |
 
-**`rules[i]` — `DNSRule` ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)):**
+**`rules[i]` — `DNSRule` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
 | Field | Type | Description |
 |------|-----|----------|
@@ -407,13 +407,13 @@ emit it, the Configurator does not bring it back, and the DNS tab returns it wit
 "Add from template" / "Add all defaults". `required` servers and servers held by
 a reference (`state.DNSServerHolders`) cannot be deleted.
 
-**Template entries: two shapes ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)).** `template.dns_options.servers[]`
+**Template entries: two shapes ([SPEC 109](../SPECS/109-F-C-DNS_FULL_CONFIGURATOR/SPEC.md)).** `template.dns_options.servers[]`
 accepts an entry in two forms — flat (ours) and nested
 `{description, enabled, vars[], server{}}` (LxBox). The nested one is expanded
 into the flat one when the template loads (`template.NormalizeDNSOptions`), so
 in `state.json` and everywhere downstream an entry is always flat.
 
-The `vars[]` an entry declares stay with the server ([SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md)):
+The `vars[]` an entry declares stay with the server ([SPEC 129](../SPECS/129-F-C-DNS_TEMPLATE_VARS/SPEC.md)):
 `TemplateData.DNSServerVars[tag]`, with the local names, and the body keeps
 `@outbound`, `@dns_ip`. Their values live in the server's state record,
 `dns.servers[kind=template].vars` — the same record the backup file carries and
@@ -422,7 +422,7 @@ Settings tab. A placeholder in the body must be declared by the server or, as a
 launcher extension, by the template's top-level `vars`; anything else fails
 template validation.
 
-Before [SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md) these variables were glued into template variables named
+Before [SPEC 129](../SPECS/129-F-C-DNS_TEMPLATE_VARS/SPEC.md) these variables were glued into template variables named
 `dns_<tag>_<var>` and stored in the state's root `vars[]`. Such names are still
 read: loading, building, exporting and importing move them into the server's
 record (the longest tag wins when a tag with underscores makes the name
@@ -439,7 +439,7 @@ through servers they never picked.
 
 **Removed:**
 - `independent_cache` — deprecated in sing-box 1.14.0 (the cache is always per-transport). A legacy state carrying this key still parses (the unknown field is ignored); new saves don't write it.
-- `extra_servers[]`, `extra_rules[]`, the `template_servers` map — the old [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) dev schema, replaced by a flat list with a kind discriminator ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)).
+- `extra_servers[]`, `extra_rules[]`, the `template_servers` map — the old [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) dev schema, replaced by a flat list with a kind discriminator ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)).
 
 **JSON example — a complete `dns` block:**
 ```jsonc
@@ -512,7 +512,7 @@ A backup import and the Debug API write any section.
 
 - **Own** — `ref` is empty, the whole body is in the state.
 - **By reference** — the state holds `tag`, `ref` and `updates[]`; the body is
-  taken from the source on every build ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)).
+  taken from the source on every build ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)).
 
 | Position | Values |
 |---|---|
@@ -606,8 +606,8 @@ same way.
 | From | What changes | Copy |
 |---|---|---|
 | v5 | `custom_rules[]` become `rules[]` with `kind`, `dns_options` gets `kind` as well; then all the steps below. v2–v4 are first brought to v5. | `.v6.bak` |
-| v6 → v7 | `connections.sources` → `sources`, `connections.direction_outbounds` (or `outbounds`) → `directions`. Subscription bodies from `bin/subscriptions/*.raw` become `nodes[]`; links become NodeLinks; the map of disabled nodes becomes `enabled`; `fold` becomes `replace`; `defaults` move to `bin/settings.json` ([SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md)). | `.v6.bak` |
-| v7 → v8 | One form of a record: `name`, `refs`, `vars` leave the rule body, `body` is the sing-box rule; DNS bodies move into `body`; `order_num` → `num`, `dns_options` → `dns`, `warp_accounts` → `warp`; flat keys of a subscription → `identity` ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md)). | `.v7.bak` |
+| v6 → v7 | `connections.sources` → `sources`, `connections.direction_outbounds` (or `outbounds`) → `directions`. Subscription bodies from `bin/subscriptions/*.raw` become `nodes[]`; links become NodeLinks; the map of disabled nodes becomes `enabled`; `fold` becomes `replace`; `defaults` move to `bin/settings.json` ([SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md)). | `.v6.bak` |
+| v7 → v8 | One form of a record: `name`, `refs`, `vars` leave the rule body, `body` is the sing-box rule; DNS bodies move into `body`; `order_num` → `num`, `dns_options` → `dns`, `warp_accounts` → `warp`; flat keys of a subscription → `identity` ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md)). | `.v7.bak` |
 | v8 → v9 | `refs` move into the rule body; `rule_set` references to `user:<id>` become tags made from the rule name; `meta.schema` becomes an object ([SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md)). | `.v8.bak` |
 | v9 → v10 | `auto.mode` of Directions, containers and groups: `least_test` → no key, `round_robin` → `balancer`, `failover` → `hold`. The new `failover` means something else, so only the version of the file tells them apart ([SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)). | `.v9.bak` |
 
@@ -620,8 +620,8 @@ Three migrations do not depend on the version of the schema:
 
 | What | When |
 |---|---|
-| Directions with a full body whose tag is in the template or a preset → records by reference, the difference goes into the `#USER#` patch (`MigrateOutboundsToReferencedShape`, [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)) | When the Configurator loads a state and on a build. The first save keeps `state.json.pre-058.bak`. |
-| IP version is not forced ([SPEC 210](../SPECS/210-F-N-IP_VERSION_NOT_FORCED_BY_DEFAULT/SPEC.md)): `prefer_ipv4`, and `ipv4_only` with IPv6 off, in `dns_strategy`, `resolve_strategy`, `dns.strategy` become "not set"; `ipv6_enabled=false` is dropped | Once per file: the names go into `meta.migrations`. A backup import does not pass through it. |
+| Directions with a full body whose tag is in the template or a preset → records by reference, the difference goes into the `#USER#` patch (`MigrateOutboundsToReferencedShape`, [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)) | When the Configurator loads a state and on a build. The first save keeps `state.json.pre-058.bak`. |
+| IP version is not forced ([SPEC 210](../SPECS/210-F-C-IP_VERSION_NOT_FORCED_BY_DEFAULT/SPEC.md)): `prefer_ipv4`, and `ipv4_only` with IPv6 off, in `dns_strategy`, `resolve_strategy`, `dns.strategy` become "not set"; `ipv6_enabled=false` is dropped | Once per file: the names go into `meta.migrations`. A backup import does not pass through it. |
 | Root `resolve_strategy` → `vars.resolve_strategy` of the `traffic-processing` preset record | On every load that finds the root name. |
 
 ---

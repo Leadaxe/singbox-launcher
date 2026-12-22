@@ -11,7 +11,7 @@
 Для всего файла верны три свойства:
 
 - **Запись — это метаданные приложения плюс `body`**, а `body` — объект sing-box
-  как есть ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md)). Файл бэкапа состоит из таких же записей:
+  как есть ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md)). Файл бэкапа состоит из таких же записей:
   [ONE_NAMESPACE.md](../contract/docs/ONE_NAMESPACE.md), [BACKUP.md](../contract/docs/BACKUP.md).
 - **Записи одного списка различает `kind`.** Незнакомый `kind` в `sources[]` или
   в `nodes[]` контейнера отвергает весь файл: его написала более новая сборка.
@@ -92,7 +92,7 @@ Settings → Storage.
 | `kind` | Что это | Свои поля |
 |---|---|---|
 | `server` | Один узел | `body`, `detour` |
-| `chain` | Цепочка хопов ([SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md)) | `hops`, `body` с настройками |
+| `chain` | Цепочка хопов ([SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md)) | `hops`, `body` с настройками |
 | `auto` | Группа узлов ([SPEC 201](../SPECS/201-F-C-MANUAL_AUTO_GROUPS/SPEC.md)) | `group` |
 | `folder` | Контейнер, который наполняет пользователь | `nodes[]` и поля контейнера (§3.3) |
 | `subscription` | Контейнер, который наполняет провайдер | `nodes[]`, `url` и поля контейнера (§3.3) |
@@ -124,7 +124,7 @@ Settings → Storage.
 | `reason` | `unsupported` | Почему запись не разобрана. |
 
 Ключей тела цепочки `idle_timeout`, `strip_evasion` и `strip` в ядре больше нет;
-при загрузке они отбрасываются ([SPEC 189](../SPECS/189-F-N-CHAIN_DETOUR_REWRITE/SPEC.md)).
+при загрузке они отбрасываются ([SPEC 189](../SPECS/189-F-C-CHAIN_DETOUR_REWRITE/SPEC.md)).
 
 ### 3.3 Поля папки и подписки
 
@@ -190,7 +190,7 @@ Settings → Storage.
 
 ### 3.5 `directions[]`
 
-Направление (Direction) — именованная цель правил ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)). Сборка делает из
+Направление (Direction) — именованная цель правил ([SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md)). Сборка делает из
 него `selector`, а если задано `auto` — ещё и `urltest` с именем `<tag>-auto`.
 Двойник не хранится: он разворачивается на каждой сборке
 (`core/config/direction_twins.go`).
@@ -240,7 +240,7 @@ Settings → Storage.
 | `num` | int | необязательно | Позиция на разреженной оси порядка ([SPEC 106](../SPECS/106-F-C-PRESET_MODEL_UNIFICATION/SPEC.md); до v8 — `order_num`). Нет ключа = правило не размечено, номер раздаёт `MarkRuleOrder` при ближайшей загрузке. |
 | `refs` | string[] | старая форма, только чтение | До v9 — ссылки наборов правила (`http(s)://` или `file://`). С v9 живут в `body.refs` простого правила (ниже); `refs` записи при загрузке поднимается в корень тела и не пишется. |
 | `vars` | object | `kind=preset`; `inline` из нескольких частей | Значения переменных пресета (до v8 — `body.vars`) — **только diff** от template-дефолтов. Пустая карта = всё дефолтное. Bump'нули template → юзер автоматически получает новые дефолты для var'ов, которые не трогал. |
-| `srs_mode`, `update_interval_hours`, `download_detour` | string, int, string | `kind=srs` \| `preset`, необязательно | Настройки наборов правила ([SPEC 185](../SPECS/185-F-O-SRS_AUTO_UPDATE/SPEC.md)): кто качает наборы (`local` — лаунчер, `remote` — ядро), период обновления в часах (`0` — не обновлять) и выход, через который ядро качает в режиме remote. Нет поля — общее значение (переменные шаблона `srs_mode`, `srs_update_interval_hours`, `srs_download_detour`). |
+| `srs_mode`, `update_interval_hours`, `download_detour` | string, int, string | `kind=srs` \| `preset`, необязательно | Настройки наборов правила ([SPEC 185](../SPECS/185-F-C-SRS_AUTO_UPDATE/SPEC.md)): кто качает наборы (`local` — лаунчер, `remote` — ядро), период обновления в часах (`0` — не обновлять) и выход, через который ядро качает в режиме remote. Нет поля — общее значение (переменные шаблона `srs_mode`, `srs_update_interval_hours`, `srs_download_detour`). |
 | `body` | raw JSON | `kind=inline` \| `srs` | **Правило sing-box как есть**, деревом условий: простое правило (условия) или `type: logical` с `mode: and \| or`, `rules[]`, `invert`, вложенность не ограничена. Цель — `"outbound": "<tag>"` либо `"action": "reject"` (+ `"method": "drop"`) — только у корня. Простое правило может нести `refs` (свои ссылки наборов). У записи пресета тела нет — правило живёт в шаблоне. |
 | `dns` | object | `kind=inline` \| `srs`, необязательно | DNS-опции правила ([SPEC 172](../SPECS/172-F-C-RULE_DNS_MIRROR/SPEC.md)): `enabled` и `serverTag` — какой сервер отвечает на имена правила; `forceIpv4` — пустой ответ на AAAA; `blockHttps` — пустой ответ на HTTPS/SVCB; `fixedIps` — отвечать этими адресами. DNS-правила выводит сборка, в `dns.rules` их нет. |
 | `resolve` | object | `kind=inline` \| `srs`, необязательно | `{strategy}` — версия IP правила: `prefer_ipv4`, `prefer_ipv6`, `ipv4_only`, `ipv6_only`. |
@@ -367,7 +367,7 @@ DNS-сервера — в записи сервера (`dns.servers[].vars`).
 | `rules` | `[]DNSRule` | Энтрии с `kind` discriminator. |
 | `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), контракт 1.1.135.** Теги `template.dns_options.servers[]`, которыми список уже засеян, в порядке шаблона. Нет поля — список ни разу не засевался (состояние до 173; первая загрузка засевает). В файле бэкапа то же поле — каталог источника. |
 
-**`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)):**
+**`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
 | Поле | Тип | Описание |
 |------|-----|----------|
@@ -375,10 +375,10 @@ DNS-сервера — в записи сервера (`dns.servers[].vars`).
 | `tag` | string | Для `kind=template` (lookup ключ в `template.dns_options.servers[tag]`) и `kind=user` (display tag в финальном `config.dns.servers[].tag`). Пуст для `preset`. |
 | `ref` | string | Только для `kind=preset`, формат `"<preset_id>:<local_tag>"`. Пуст для остальных. |
 | `enabled` | bool | Toggle. Build pipeline пропускает entry если `false`. |
-| `vars` | `map[string]string` (omitempty) | Только для `kind=template` ([SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md)) — значения переменных самого сервера по локальным именам его записи в шаблоне (`outbound`, `dns_ip`, …). Только объявленные имена, только значения, отличные от умолчания шаблона, хранятся подрезанными; нет ключа — «следовать шаблону». |
+| `vars` | `map[string]string` (omitempty) | Только для `kind=template` ([SPEC 129](../SPECS/129-F-C-DNS_TEMPLATE_VARS/SPEC.md)) — значения переменных самого сервера по локальным именам его записи в шаблоне (`outbound`, `dns_ip`, …). Только объявленные имена, только значения, отличные от умолчания шаблона, хранятся подрезанными; нет ключа — «следовать шаблону». |
 | `body` | `map[string]interface{}` | Только для `kind=user` — **DNS-сервер sing-box как есть** (type / server / server_port / tls / detour / ...), **без `tag`**: тег — метаданные, в эмитируемое тело его вписывает сборка. Для `template` / `preset` — nil (body резолвится из template). До v8 эти поля лежали плоско рядом с `kind`. |
 
-**`rules[i]` — `DNSRule` ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)):**
+**`rules[i]` — `DNSRule` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
 | Поле | Тип | Описание |
 |------|-----|----------|
@@ -400,13 +400,13 @@ DNS-сервера — в записи сервера (`dns.servers[].vars`).
 шаблонные». `required`-серверы и удерживаемые ссылкой (`state.DNSServerHolders`)
 не удаляются.
 
-**Записи шаблона: две формы ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)).** `template.dns_options.servers[]`
+**Записи шаблона: две формы ([SPEC 109](../SPECS/109-F-C-DNS_FULL_CONFIGURATOR/SPEC.md)).** `template.dns_options.servers[]`
 принимает запись в двух видах — плоском (наш) и вложенном
 `{description, enabled, vars[], server{}}` (LxBox). Вложенная разворачивается
 в плоскую при загрузке шаблона (`template.NormalizeDNSOptions`), поэтому в
 `state.json` и в остальном коде запись всегда плоская.
 
-Объявленные записью `vars[]` остаются при сервере ([SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md)):
+Объявленные записью `vars[]` остаются при сервере ([SPEC 129](../SPECS/129-F-C-DNS_TEMPLATE_VARS/SPEC.md)):
 `TemplateData.DNSServerVars[tag]` с локальными именами, а тело держит
 `@outbound`, `@dns_ip`. Значения живут в записи сервера в состоянии —
 `dns.servers[kind=template].vars`, той же, что едет в файле бэкапа и хранится
@@ -415,7 +415,7 @@ Settings. Плейсхолдер тела обязан быть объявлен
 лаунчера, переменной шаблона верхнего уровня; иначе шаблон не проходит
 валидацию.
 
-До [SPEC 129](../SPECS/129-F-N-DNS_TEMPLATE_VARS/SPEC.md) эти переменные склеивались в переменные шаблона с именем
+До [SPEC 129](../SPECS/129-F-C-DNS_TEMPLATE_VARS/SPEC.md) эти переменные склеивались в переменные шаблона с именем
 `dns_<tag>_<var>` и хранились в корневых `vars[]` состояния. Такие имена
 по-прежнему читаются: загрузка, сборка, экспорт и импорт переносят их в запись
 сервера (при неоднозначности тега с подчёркиванием выигрывает самый длинный),
@@ -432,7 +432,7 @@ Settings. Плейсхолдер тела обязан быть объявлен
 
 **Удалено:**
 - `independent_cache` — deprecated в sing-box 1.14.0 (cache всегда per-transport). Legacy state с этим ключом парсится без ошибок (unknown field ignored), новые saves не пишут.
-- `extra_servers[]`, `extra_rules[]`, `template_servers` map — старая dev-схема [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md), заменена flat-list'ом с kind discriminator ([SPEC 056-R-N](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)).
+- `extra_servers[]`, `extra_rules[]`, `template_servers` map — старая dev-схема [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md), заменена flat-list'ом с kind discriminator ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)).
 
 **JSON example — полный `dns` блок:**
 ```jsonc
@@ -505,7 +505,7 @@ Settings. Плейсхолдер тела обязан быть объявлен
 
 - **Своя** — `ref` пуст, тело целиком в состоянии.
 - **По ссылке** — в состоянии `tag`, `ref` и `updates[]`; тело берётся из
-  источника на каждой сборке ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)).
+  источника на каждой сборке ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)).
 
 | Место | Значения |
 |---|---|
@@ -597,8 +597,8 @@ v9 — при ближайшем сохранении. Рядом с файло�
 | Из | Что меняется | Копия |
 |---|---|---|
 | v5 | `custom_rules[]` становятся `rules[]` с `kind`, `dns_options` тоже получает `kind`; дальше — все шаги ниже. v2–v4 сначала приводятся к v5. | `.v6.bak` |
-| v6 → v7 | `connections.sources` → `sources`, `connections.direction_outbounds` (или `outbounds`) → `directions`. Тела подписок из `bin/subscriptions/*.raw` становятся `nodes[]`; ссылки — NodeLink'ами; карта выключенных узлов — полем `enabled`; `fold` — полем `replace`; `defaults` переезжают в `bin/settings.json` ([SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md)). | `.v6.bak` |
-| v7 → v8 | Единая форма записи: `name`, `refs`, `vars` выходят из тела правила, `body` — правило sing-box; тела DNS уходят в `body`; `order_num` → `num`, `dns_options` → `dns`, `warp_accounts` → `warp`; плоские ключи подписки → `identity` ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md)). | `.v7.bak` |
+| v6 → v7 | `connections.sources` → `sources`, `connections.direction_outbounds` (или `outbounds`) → `directions`. Тела подписок из `bin/subscriptions/*.raw` становятся `nodes[]`; ссылки — NodeLink'ами; карта выключенных узлов — полем `enabled`; `fold` — полем `replace`; `defaults` переезжают в `bin/settings.json` ([SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md)). | `.v6.bak` |
+| v7 → v8 | Единая форма записи: `name`, `refs`, `vars` выходят из тела правила, `body` — правило sing-box; тела DNS уходят в `body`; `order_num` → `num`, `dns_options` → `dns`, `warp_accounts` → `warp`; плоские ключи подписки → `identity` ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md)). | `.v7.bak` |
 | v8 → v9 | `refs` переходят в тело правила; ссылки `rule_set` на `user:<id>` становятся тегами от имени правила; `meta.schema` становится объектом ([SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md)). | `.v8.bak` |
 | v9 → v10 | `auto.mode` Направлений, контейнеров и групп: `least_test` → нет ключа, `round_robin` → `balancer`, `failover` → `hold`. Новый `failover` значит другое, поэтому различает их только версия файла ([SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)). | `.v9.bak` |
 
@@ -611,8 +611,8 @@ v9 — при ближайшем сохранении. Рядом с файло�
 
 | Что | Когда |
 |---|---|
-| Направления с полным телом, чей тег есть в шаблоне или пресете → записи по ссылке, разница уходит в патч `#USER#` (`MigrateOutboundsToReferencedShape`, [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)) | При загрузке в Конфигуратор и на сборке. Первое сохранение оставляет `state.json.pre-058.bak`. |
-| Версия IP не навязывается ([SPEC 210](../SPECS/210-F-N-IP_VERSION_NOT_FORCED_BY_DEFAULT/SPEC.md)): `prefer_ipv4`, а при выключенном IPv6 и `ipv4_only`, в `dns_strategy`, `resolve_strategy`, `dns.strategy` становятся «не задано»; `ipv6_enabled=false` снимается | Один раз на файл: имена уходят в `meta.migrations`. Импорт бэкапа через неё не проходит. |
+| Направления с полным телом, чей тег есть в шаблоне или пресете → записи по ссылке, разница уходит в патч `#USER#` (`MigrateOutboundsToReferencedShape`, [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)) | При загрузке в Конфигуратор и на сборке. Первое сохранение оставляет `state.json.pre-058.bak`. |
+| Версия IP не навязывается ([SPEC 210](../SPECS/210-F-C-IP_VERSION_NOT_FORCED_BY_DEFAULT/SPEC.md)): `prefer_ipv4`, а при выключенном IPv6 и `ipv4_only`, в `dns_strategy`, `resolve_strategy`, `dns.strategy` становятся «не задано»; `ipv6_enabled=false` снимается | Один раз на файл: имена уходят в `meta.migrations`. Импорт бэкапа через неё не проходит. |
 | Корневой `resolve_strategy` → `vars.resolve_strategy` записи пресета `traffic-processing` | При каждой загрузке, нашедшей корневое имя. |
 
 ---

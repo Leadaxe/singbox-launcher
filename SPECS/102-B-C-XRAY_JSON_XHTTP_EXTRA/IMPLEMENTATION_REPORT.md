@@ -140,8 +140,8 @@ SPEC (R7) отводил `xmux` вне scope: «поддержка ядром н
   (`TestXrayXhttpFixturePacketUpNode`, `TestXrayXhttpFixtureStreamOneNodesWithXmux`).
 - `docs/release_notes/upcoming.md` — EN Highlights + Technical/Internal, RU
   Основное + Техническое/Внутреннее.
-- `SPECS/102-B-N-XRAY_JSON_XHTTP_EXTRA/IMPLEMENTATION_REPORT.md` — этот файл.
-- `SPECS/102-B-N-XRAY_JSON_XHTTP_EXTRA/TASKS.md` — отметки `[x]`.
+- `SPECS/102-B-C-XRAY_JSON_XHTTP_EXTRA/IMPLEMENTATION_REPORT.md` — этот файл.
+- `SPECS/102-B-C-XRAY_JSON_XHTTP_EXTRA/TASKS.md` — отметки `[x]`.
 
 ## Проверка
 

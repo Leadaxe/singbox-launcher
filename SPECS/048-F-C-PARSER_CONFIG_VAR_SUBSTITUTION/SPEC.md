@@ -289,7 +289,7 @@ GenerateOutboundsFromParserConfig(pc)
 ## 8. Связи
 
 - **Источник бага:** [SPEC 040 — WIZARD_TEMPLATE_OPTION_TITLES](../040-F-C-WIZARD_TEMPLATE_OPTION_TITLES/SPEC.md). Там введены `@urltest_*` плейсхолдеры, но не предусмотрена их подстановка в `parser_config`.
-- **Архитектурное решение:** [SPEC 045 — STATE_CONFIG_DECOUPLING](../045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md). После split'а Wizard Save и Build Config, `BuildConfig` станет единственной точкой генерации и сможет применять подстановку в любых местах конфига, а не точечно в parser_config.
+- **Архитектурное решение:** [SPEC 045 — STATE_CONFIG_DECOUPLING](../045-F-C-STATE_CONFIG_DECOUPLING/SPEC.md). После split'а Wizard Save и Build Config, `BuildConfig` станет единственной точкой генерации и сможет применять подстановку в любых местах конфига, а не точечно в parser_config.
 - **Релиз:** [docs/release_notes/0-8-8-1.md](../../docs/release_notes/0-8-8-1.md), [docs/release_notes/0-8-8-3.md](../../docs/release_notes/0-8-8-3.md).
 - **Файлы:** `core/config/varsubst.go`, `core/config/varsubst_test.go`, `core/config/testdata/state-real.json`, `internal/constants/constants.go`, `internal/platform/platform_common.go`, `internal/platform/platform_common_test.go`, `core/config_service.go`, `ui/wizard/template/loader.go`, `ui/wizard/business/state_store.go`, `ui/wizard/models/wizard_state_file.go`.
 

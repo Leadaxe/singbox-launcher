@@ -17,7 +17,7 @@
 > «обязаны оба движка» и «умеет одна сторона» (см. абзац «Терминология» ниже).
 
 Статус: **черновик фазы 0** программы SPEC 103. Источник фактов — сверка
-`SPECS/103-F-O-LX_SHARED_CONTRACT/research/CHECK_TEMPLATE_ENGINE.md`, решения —
+`SPECS/103-F-C-LX_SHARED_CONTRACT/research/CHECK_TEMPLATE_ENGINE.md`, решения —
 `PLAN.md §9.C` и `DECISIONS.md` (D-011, D-012). Референсные реализации:
 
 - Go (desktop, singbox-launcher): `core/template/substitute.go`,

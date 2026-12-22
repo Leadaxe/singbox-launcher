@@ -82,10 +82,10 @@ owner's decision recorded in a spec.
   environment, the list of tools) is accepted after a live start with real
   higher rights on the target platform. Tests without such rights do not show
   a loss of rights: the effective and the real uid are equal there
-  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [the macOS start shell](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
+  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [the macOS start shell](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
 - The implementation report lists what was started live and what was not.
 - A new place where the launcher builds or runs a command is added to the
-  audit table in [the classic core under root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
+  audit table in [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
 
 ## 4. macOS
 
@@ -265,27 +265,27 @@ Each item is a recorded decision, not an oversight.
 
 | Risk | Where recorded |
 |---|---|
-| The core under higher rights reads the user's `config.json` and writes to the paths named there (cache, `log.output`) | [the classic core under root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
-| The `copy` and `install` commands run the launcher's core, a file of the user, under `sudo` or UAC. The user enters the password in their own terminal; the dialog shows both hashes | [the classic core under root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [the daemon service copy](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
+| The core under higher rights reads the user's `config.json` and writes to the paths named there (cache, `log.output`) | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| The `copy` and `install` commands run the launcher's core, a file of the user, under `sudo` or UAC. The user enters the password in their own terminal; the dialog shows both hashes | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [the daemon service copy](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
 | **Run anyway** on Windows runs a file, or writes to a folder, that a program of the user can replace | [the Windows warning](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) §4 |
-| The downloaded core is not verified by a checksum | [the move to sing-box-lx](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
+| The downloaded core is not verified by a checksum | [the move to sing-box-lx](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
 | The Debug API has no TLS | [API.md](API.md) |
 | Removing a machine in the launcher does not revoke its access | [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md) |
-| The log of the core under `root` gets the core's stderr, including fragments of config errors. The file is `0600` and owned by the user | [the classic core under root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| The log of the core under `root` gets the core's stderr, including fragments of config errors. The file is `0600` and owned by the user | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
 
 ## 11. Known cases
 
 | Case | What happened | Fix |
 |---|---|---|
 | [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | On Windows the log folder check refused the start because of an entry for Everyone on `C:\ProgramData` | [the Windows warning](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md): parents of the log folder are not checked; a warning with **Run anyway** |
-| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | On macOS `env -i` removed the variable that keeps bash from dropping rights; the start shell and the core ran without `root` since 2.1.0 | [the macOS start shell](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` and a check of rights in the body |
+| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | On macOS `env -i` removed the variable that keeps bash from dropping rights; the start shell and the core ran without `root` since 2.1.0 | [the macOS start shell](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` and a check of rights in the body |
 
 ## 12. Related specs
 
-- [Threat model of the code: trust boundaries, catalogue of threats, findings](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md)
-- [macOS: the daemon service runs the protected copy](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)
-- [macOS: classic TUN runs the protected copy; audit of commands (§12)](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)
-- [Windows: start with the user's rights, elevation for TUN](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)
-- [Windows: daemon service and protected copy](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)
+- [Threat model of the code: trust boundaries, catalogue of threats, findings](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)
+- [macOS: the daemon service runs the protected copy](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)
+- [macOS: classic TUN runs the protected copy; audit of commands (§12)](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)
+- [Windows: start with the user's rights, elevation for TUN](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)
+- [Windows: daemon service and protected copy](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
 - [Windows: a warning in place of a refusal](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md)
-- [macOS: the start shell ran without `root`](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)
+- [macOS: the start shell ran without `root`](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)

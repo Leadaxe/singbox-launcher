@@ -84,8 +84,8 @@ UI renders (Sources / Directions / Rules / DNS / Settings tabs)
 жили как обычные globals) получает корректный `Ref` без юзерского
 вмешательства.
 
-**[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** работает в `presenter.LoadState`, прямо перед sync'ом; headless-пути
-зовут ту же пару (`core/rebuild_snapshot.go`, `core/config_service.go`). Legacy [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)
+**[SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** работает в `presenter.LoadState`, прямо перед sync'ом; headless-пути
+зовут ту же пару (`core/rebuild_snapshot.go`, `core/config_service.go`). Legacy [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)
 state хранит template-derived outbound с пустым `ref` и snapshot'нутым
 body — `MigrateOutboundsToReferencedShape` переводит такие entries в
 referenced shape (`ref="#TEMPLATE#"` + diff поверх template defaults в
@@ -157,7 +157,7 @@ Save перезаписывает их в v10 layout.
 > его проверяет ядро, и только принятый кандидат переименовывается в `config.json`
 > (`coreRejectLoop`, `core/rebuild_corereject.go`).
 > `Start()` пересобирает конфиг перед запуском sing-box (dirty-маркеры,
-> [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md)); `Update()` — после успешного обновления подписок;
+> [SPEC 068](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)); `Update()` — после успешного обновления подписок;
 > без маркеров и без принудительного запуска `RebuildConfigIfDirty` ничего не делает.
 > Ни `Start`, ни `Update` не пишут `config.json` сами. См. [ARCHITECTURE.ru.md §6.3 / §7](ARCHITECTURE.ru.md).
 
@@ -316,9 +316,9 @@ Eager sync (а не lazy на Save) — потому что юзеру нужн�
 
 ---
 
-## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
+## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-Outbound Edit dialog с [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) учитывает три класса entries (direct /
+Outbound Edit dialog с [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) учитывает три класса entries (direct /
 referenced template / referenced preset) и хранит USER edit как
 field-level diff поверх merged base.
 

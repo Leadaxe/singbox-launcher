@@ -38,7 +38,7 @@
 //     отличные от умолчания шаблона (нормы Н2/Н4, record_vars.go).
 //  3. kind=user — полное тело sing-box в `body`.
 //
-// См. SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md, SPECS/127-F-N-ONE_NAMESPACE_V8/.
+// См. SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md, SPECS/127-F-C-ONE_NAMESPACE_V8/.
 package state
 
 import "strings"

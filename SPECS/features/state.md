@@ -28,7 +28,7 @@
 `meta / sources[] / directions[] / rules[] / vars / dns / warp`.
 
 Форма каждой записи — метаданные приложения полями, `body` = объект sing-box
-как есть ([SPEC 127](../127-F-N-ONE_NAMESPACE_V8/SPEC.md) §2, `contract/docs/ONE_NAMESPACE.md`). До v8 корневые секции
+как есть ([SPEC 127](../127-F-C-ONE_NAMESPACE_V8/SPEC.md) §2, `contract/docs/ONE_NAMESPACE.md`). До v8 корневые секции
 звались `dns_options` и `warp_accounts`, а у правил имя, наборы и переменные
 лежали внутри тела; файлы старых схем читаются миграцией при загрузке.
 

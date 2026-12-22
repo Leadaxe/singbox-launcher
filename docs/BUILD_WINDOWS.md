@@ -65,7 +65,7 @@ go mod tidy
 rsrc -ico assets/app.ico -manifest app.manifest -o rsrc.syso
 ```
 `app.manifest` requests `asInvoker`: the launcher starts without administrator
-rights and asks for them only for TUN ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Keep the manifest embedded
+rights and asks for them only for TUN ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Keep the manifest embedded
 anyway — a 32-bit build without `requestedExecutionLevel` falls under UAC file
 virtualization, and writes to Program Files silently land in `VirtualStore`.
 The Windows 7 build (win7-32, CI) embeds `app.win7.manifest` instead:
@@ -165,7 +165,7 @@ Just launch `singbox-launcher.exe` by double-clicking it, or from the command li
 
 ## 📦 Installer (Inno Setup)
 
-Releases also ship `singbox-launcher-<version>-win64-setup.exe` ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md)): a per-machine install into `C:\Program Files\singbox-launcher`, data in `%LOCALAPPDATA%\singbox-launcher`. CI builds it in the `build-windows-installer` job; to build it locally:
+Releases also ship `singbox-launcher-<version>-win64-setup.exe` ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)): a per-machine install into `C:\Program Files\singbox-launcher`, data in `%LOCALAPPDATA%\singbox-launcher`. CI builds it in the `build-windows-installer` job; to build it locally:
 
 1. Install [Inno Setup 6.4+](https://jrsoftware.org/isdl.php) (`ISCC.exe` lands in `C:\Program Files (x86)\Inno Setup 6`), or `choco install innosetup`.
 2. Build `singbox-launcher.exe` (see above).

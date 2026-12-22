@@ -19,7 +19,7 @@
 Общий документ контракта (SPEC 133). Рядом с `PARSING_PRINCIPLES.md`; к LxBox едет синком.
 
 Грамматика (имена атрибутов, FROZEN/DRAFT) —
-`SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/PRIMITIVES.md` §0, машиночитаемая
+`SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/PRIMITIVES.md` §0, машиночитаемая
 форма — `contract/schema/registry_mapper.schema.json`.
 
 Структура документа:

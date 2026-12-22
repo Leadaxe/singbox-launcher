@@ -19,7 +19,7 @@
 | **Кейс, фикстура** | Один файл входа корпуса (`.uri`, `.body`, `.backup.json`) плюс его `expected.json`. «Golden» — то же: эталон, с которым сравнивают | `corpus/README.md` |
 | **Раннер** | Тест приложения, который прогоняет свой движок по корпусу и сравнивает с ожиданием. Живёт в приложении, не в контракте | `corpus/README.md`, `PARSING_PRINCIPLES.md` §7 |
 | **Override** | Файл `<кейс>.expected.launcher.json` / `.expected.lxbox.json`: ожидание одной стороны там, где расхождение признано намеренным (by design) | `IDENTITY.md` §4a |
-| **D-NNN** | Номер решения в `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md`. Ссылка на «почему», а не на норму | `README.md` §Правила изменения |
+| **D-NNN** | Номер решения в `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md`. Ссылка на «почему», а не на норму | `README.md` §Правила изменения |
 | **SPEC NNN** | Папка задачи лаунчера в `SPECS/`. В документах контракта — ссылка на историю, откуда норма пришла | `SPECS/README.md` |
 | **TASKS_LXBOX** | Файл `TASKS_LXBOX.md`: параграфы-задания и уведомления для LxBox по каждой версии контракта | `TASKS_LXBOX.md` |
 

@@ -228,7 +228,7 @@ The three Russian presets bring the `ru VPN 🇷🇺` group (nodes with 🇷🇺
 
 Matchers cover the full sing-box surface: domain (4 variants), IP CIDR, ports, network, protocol, process, package name, GeoSite / GeoIP via SRS, composite rules with `invert`, per-rule outbound chains through selectors (urltest / failover).
 
-The **Subscription identification** section (right side) implements the canonical XTLS / Remnawave [subscription-header protocol](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md). Random per-installation HWID, opt-out toggle, optional hash-based device model. Regenerate at any time.
+The **Subscription identification** section (right side) implements the canonical XTLS / Remnawave [subscription-header protocol](SPECS/061-F-C-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md). Random per-installation HWID, opt-out toggle, optional hash-based device model. Regenerate at any time.
 
 ### DNS configuration
 
@@ -323,7 +323,7 @@ Toggle in **Settings → Debug API (localhost)**.
 
 Verified to work with the canonical subscription-header protocol used by these panels:
 
-| Panel | Subscription URL format | [HWID-binding](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) |
+| Panel | Subscription URL format | [HWID-binding](SPECS/061-F-C-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) |
 | --- | --- | --- |
 | **Marzban** | `https://panel.example.com/sub/<token>` | yes — `X-Hwid` + `X-Hwid-Limit` |
 | **Marzneshin** | `https://panel.example.com/sub/<token>` | yes |

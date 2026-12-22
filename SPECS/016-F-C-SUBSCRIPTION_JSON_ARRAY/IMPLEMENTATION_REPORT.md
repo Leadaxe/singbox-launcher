@@ -12,7 +12,7 @@
 
 ## Связь с задачей 033
 
-- **SPECS/033-F-N-SUBSCRIPTION_XRAY_JSON_ARRAY** — JSON-массив подписок, включая Xray/V2Ray и цепочку `dialerProxy` → `detour`; в **PLAN 033** заложено согласование с требованиями **016** (общий вход `[`, ветка sing-box с `type` в outbounds).
+- **SPECS/033-F-C-SUBSCRIPTION_XRAY_JSON_ARRAY** — JSON-массив подписок, включая Xray/V2Ray и цепочку `dialerProxy` → `detour`; в **PLAN 033** заложено согласование с требованиями **016** (общий вход `[`, ветка sing-box с `type` в outbounds).
 - **SPEC.md** и **PLAN.md** этой папки остаются референсом для сценария **sing-box** JSON-массива (например, tv123.ru).
 
 ## Изменённые файлы при закрытии

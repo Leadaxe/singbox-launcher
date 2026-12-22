@@ -16,7 +16,7 @@
 
 2. **Headless mode из коробки.** Bearer-auth HTTP API из 28 путей (27 protected + unauthenticated `/ping`), документированный MCP integration path ([SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §6.5). Пригоден для DevOps-скриптов и AI-агентов: Claude через MCP читает `/state`, переключает прокси, рестартит engine — без открытия UI.
 
-3. **Configuration overlay.** State хранит ссылки на community template + diff пользовательских изменений ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)). Bump шаблона приносит обновления автоматически, персональные правки переезжают сверху. Паттерн дотфайл-менеджеров (chezmoi / yadm), применённый к VPN-конфигам.
+3. **Configuration overlay.** State хранит ссылки на community template + diff пользовательских изменений ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)). Bump шаблона приносит обновления автоматически, персональные правки переезжают сверху. Паттерн дотфайл-менеджеров (chezmoi / yadm), применённый к VPN-конфигам.
 
 4. **Reliability-first.** Auto-restart with stability window (3 attempts × 180s), atomic writes (`stage → rename`), узлы подписки остаются в состоянии при неудачном fetch, power-event aware HTTP transports.
 
@@ -24,7 +24,7 @@
 
 6. **Полная карта трафика per-process с CNAME-chain reconstruction.** Аналог уровня Little Snitch ($59 macOS) / GlassWire ($39 Windows) — кросс-платформенно, free, интегрировано с routing engine.
 
-7. **Декларативный routing для не-программистов.** Preset bundles ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)) с условиями `if`/`if_or`, локальными SRS rule-sets, типизированными vars (`enum`, `dns_server`, `outbound` с whitelist'ами) превращают написание pfSense-уровневых правил в чек-боксы и dropdown'ы.
+7. **Декларативный routing для не-программистов.** Preset bundles ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) с условиями `if`/`if_or`, локальными SRS rule-sets, типизированными vars (`enum`, `dns_server`, `outbound` с whitelist'ами) превращают написание pfSense-уровневых правил в чек-боксы и dropdown'ы.
 
 ---
 
@@ -61,11 +61,11 @@ Stream lifecycle-событий с per-process attribution.
 
 ## Комплексные правила routing'а — firewall-уровень
 
-Файлы: `core/state/rule_types.go`, [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md), [SPEC 018](../SPECS/018-F-C-CUSTOM_RULE_SUBSYSTEM_REFACTOR/SPEC.md), `ui/configurator/tabs/rules_tab.go`, `bin/wizard_template.json`.
+Файлы: `core/state/rule_types.go`, [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md), [SPEC 018](../SPECS/018-F-C-CUSTOM_RULE_SUBSYSTEM_REFACTOR/SPEC.md), `ui/configurator/tabs/rules_tab.go`, `bin/wizard_template.json`.
 
 ### Двухуровневая модель правил
 
-**Уровень 1 — preset bundles** ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md), schema `presets_v1`). `wizard_template.json` содержит self-contained пресеты с:
+**Уровень 1 — preset bundles** ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md), schema `presets_v1`). `wizard_template.json` содержит self-contained пресеты с:
 
 - `vars` — параметры (типы: `outbound | dns_server | enum | text | number | bool`) с UI-control'ами (dropdown, checkbox, text entry)
 - `rule_set[]` — локальные SRS rule-sets (inline или remote URL), теги префиксуются `<preset_id>:<tag>`
@@ -100,7 +100,7 @@ Per-rule action: `route(outbound)`, `route-options`, `reject`, `direct`.
 `core/state/rule_types.go::SrsBody{Name, SrsURL, Outbound}` + [SPEC 014](../SPECS/014-F-C-RULE_TYPE_SRS_URL/SPEC.md) + [SPEC 020](../SPECS/020-F-C-CUSTOM_SRS_LOCAL_DOWNLOAD/SPEC.md) (local download). Лаунчер:
 
 - кеширует `.srs` файлы в `bin/rule_sets/`
-- запрещает `type: remote` в финальном `config.json` (`convertRuleSetToLocalRequired()` в `core/build/route_merge.go`, [SPEC 045](../SPECS/045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md) фаза 9) — иначе sing-box на cold-start пытается скачать rule-set через VPN-прокси, который ещё не поднят, → fatal. Invariant ловит реальный bug
+- запрещает `type: remote` в финальном `config.json` (`convertRuleSetToLocalRequired()` в `core/build/route_merge.go`, [SPEC 045](../SPECS/045-F-C-STATE_CONFIG_DECOUPLING/SPEC.md) фаза 9) — иначе sing-box на cold-start пытается скачать rule-set через VPN-прокси, который ещё не поднят, → fatal. Invariant ловит реальный bug
 - авто-скачивает SRS на открытие configurator (если файл отсутствует)
 - показывает badge ⚠ если SRS file missing
 
@@ -161,7 +161,7 @@ sing-box не stateful firewall — это L4 routing engine, и продукт 
 
 ## Traffic Profiler — окно сетевого анализатора
 
-Файлы: [SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md) (730 строк), `internal/traffic/profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `ui/traffic/window.go`, `live_view.go`, `per_process_view.go`, `process_picker.go`, `toolbar.go`, `event_detail.go`.
+Файлы: [SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md) (730 строк), `internal/traffic/profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `ui/traffic/window.go`, `live_view.go`, `per_process_view.go`, `process_picker.go`, `toolbar.go`, `event_detail.go`.
 
 ### Singleton сервис, always-on
 
@@ -240,7 +240,7 @@ Rolling buffer 60s × 3000 events ВСЕХ процессов. На `▶ START` 
 - `UserInfo{UploadBytes, DownloadBytes, TotalBytes, ExpireUnix}` — раскрытый `subscription-userinfo` (V2Board / Xboard форматы)
 - `LastStatus` (`ok`/`err`), `ErrorCount`, `LastErrorMsg`, `HTTPStatusCode`, `RawBodyBytes`
 - `NodesCountFetched`, `Truncated` (если обрезали по `max_nodes`), `PreviewNodes` (first 50)
-- `ProviderAnnounce` ([SPEC 061](../SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) — провайдер шлёт announce-headers даже на failure (для HWID-limit / quota exceeded / IP-bind violation) → UI показывает 📢 на success-with-announce, ⚠ на err-with-announce. URL provider'а — actionable в UI
+- `ProviderAnnounce` ([SPEC 061](../SPECS/061-F-C-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) — провайдер шлёт announce-headers даже на failure (для HWID-limit / quota exceeded / IP-bind violation) → UI показывает 📢 на success-with-announce, ⚠ на err-with-announce. URL provider'а — actionable в UI
 
 Per-subscription observability: «у меня осталось 23 GB, до 2027-01-15, последний fetch упал с HWID-limit, провайдер сказал "renew via https://..."».
 
@@ -250,7 +250,7 @@ Per-subscription observability: «у меня осталось 23 GB, до 2027-
 
 ## Debug API — headless control plane
 
-Файлы: `core/debugapi/server.go` (345 строк), `state_endpoints.go`, `traffic_endpoints.go`, `snapshot.go`, [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md), [SPEC 050](../SPECS/050-F-N-DEBUG_API_STATE_MUTATIONS/SPEC.md).
+Файлы: `core/debugapi/server.go` (345 строк), `state_endpoints.go`, `traffic_endpoints.go`, `snapshot.go`, [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md), [SPEC 050](../SPECS/050-F-C-DEBUG_API_STATE_MUTATIONS/SPEC.md).
 
 ### Поверхность API — 28 путей (27 protected + unauthenticated `/ping`) в 6 группах
 
@@ -299,23 +299,23 @@ Per-subscription observability: «у меня осталось 23 GB, до 2027-
 
 `core/state/`:
 
-- запрет `type: remote` rule_set в финальном `config.json` ([SPEC 045](../SPECS/045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md) фаза 9) — иначе cold-start пытается скачать через ещё не поднятый VPN-прокси, fatal
+- запрет `type: remote` rule_set в финальном `config.json` ([SPEC 045](../SPECS/045-F-C-STATE_CONFIG_DECOUPLING/SPEC.md) фаза 9) — иначе cold-start пытается скачать через ещё не поднятый VPN-прокси, fatal
 - atomic file writes ([SPEC 041](../SPECS/041-F-C-ATOMIC_FILE_WRITES/SPEC.md)): `stage → rename` с `.tmp`/`.swap` суффиксами — защита от обнуления `config.json` / `settings.json` при kill -9 / power loss
 - `state.json` пишется атомарно через `.tmp + Rename`; неудачный fetch не трогает материализованные `nodes[]` подписки
 
 Privacy:
 
 - Constitution §6.3 — запрет на телеметрию / неявный сбор
-- HWID UUID — random, не derived из system serial; юзер может regenerate ([SPEC 061](../SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md))
+- HWID UUID — random, не derived из system serial; юзер может regenerate ([SPEC 061](../SPECS/061-F-C-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md))
 - opt-out на отправку HWID и хеш модели устройства в Settings
 
 ---
 
 # Архитектурные решения
 
-## State-as-template-diff ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
+## State-as-template-diff ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-[SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) + `core/state/rule_types.go`. State хранит тонкие ссылки на template + diff пользовательских изменений. `Rule` имеет `Kind` (`preset|inline|srs`), `Ref` (для preset), `ID` (для user), `Body` (kind-specific payload). Для пресета `PresetBody.Vars` — мап только тех vars, что юзер изменил относительно template-default.
+[SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) + `core/state/rule_types.go`. State хранит тонкие ссылки на template + diff пользовательских изменений. `Rule` имеет `Kind` (`preset|inline|srs`), `Ref` (для preset), `ID` (для user), `Body` (kind-specific payload). Для пресета `PresetBody.Vars` — мап только тех vars, что юзер изменил относительно template-default.
 
 Bump шаблона (новые домены в block-листе, новые TLD) → юзер получает их без действий с его стороны. Паттерн configuration overlay.
 
@@ -334,7 +334,7 @@ Bump шаблона (новые домены в block-листе, новые TLD
 
 ### Pre-start config rebuild
 
-`process_service.go:83`: перед каждым `Start` дёргается `RebuildConfigIfDirty()` — если wizard Save поднял `CacheStale` / `ConfigStale` маркеры, config.json пересобирается из state (материализованные узлы) + template. На ошибке — best-effort, лог + старт со старым конфигом. Invariant [SPEC 045](../SPECS/045-F-N-STATE_CONFIG_DECOUPLING/SPEC.md): state.json — source of truth, config.json — derived view, ребилд detects stale-state.
+`process_service.go:83`: перед каждым `Start` дёргается `RebuildConfigIfDirty()` — если wizard Save поднял `CacheStale` / `ConfigStale` маркеры, config.json пересобирается из state (материализованные узлы) + template. На ошибке — best-effort, лог + старт со старым конфигом. Invariant [SPEC 045](../SPECS/045-F-C-STATE_CONFIG_DECOUPLING/SPEC.md): state.json — source of truth, config.json — derived view, ребилд detects stale-state.
 
 ### Per-source heartbeat ([SPEC 052](../SPECS/052-F-C-CONNECTIONS_REDESIGN/SPEC.md) фаза 8)
 
@@ -352,7 +352,7 @@ Bump шаблона (новые домены в block-листе, новые TLD
 
 `core/core_version.go` + `auto_update.go`:
 
-- pinned sing-box версия через `constants.RequiredCoreVersion` ([SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)) — на mismatch автоматически перекачивается
+- pinned sing-box версия через `constants.RequiredCoreVersion` ([SPEC 046](../SPECS/046-F-C-PINNED_CORE_AND_TEMPLATE/SPEC.md)) — на mismatch автоматически перекачивается
 - pinned template ref через `constants.RequiredTemplateRef` — CI ldflags инжектит SHA конкретного commit'а, template одобряется git'ом
 - launcher self-update — checked on startup один раз, popup на новую версию (без авто-installation — пользователь решает)
 
@@ -373,15 +373,15 @@ Bump шаблона (новые домены в block-листе, новые TLD
 
 ## Pipeline парсинга и сборки конфига
 
-Парсинг подписок → нормализация (`core/config/configtypes/`) → trех-проходный генератор outbounds с топологической сортировкой селекторов (`core/config/outbound_generator.go`) → resolver presets (`core/state/`, [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058) → атомарная запись `config.json` ([SPEC 041](../SPECS/041-F-C-ATOMIC_FILE_WRITES/SPEC.md)) → `sing-box check` валидация перед commit'ом → supervised запуск (`core/process_service.go`).
+Парсинг подписок → нормализация (`core/config/configtypes/`) → trех-проходный генератор outbounds с топологической сортировкой селекторов (`core/config/outbound_generator.go`) → resolver presets (`core/state/`, [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058) → атомарная запись `config.json` ([SPEC 041](../SPECS/041-F-C-ATOMIC_FILE_WRITES/SPEC.md)) → `sing-box check` валидация перед commit'ом → supervised запуск (`core/process_service.go`).
 
 ## Typed State Engine
 
 `core/state/`: `state.go`, `sources_v7.go`, `rule_types.go`, `dns_options.go`, `diff.go`, `save.go`, `load_router.go`, `disk_v8.go`, `migration_v6_to_v7.go`, `migration_v7_to_v8.go`, `subscription_merge.go`, `provider_announce.go`, `ulid.go`.
 
-Полноценная модель домена с дискриминаторами (`SourceKind`, `RuleKind`, `DNSServerKind`/`DNSRuleKind`), множественными миграциями (v2–v4 → v5 → v6 → v7 → v8; Save пишет v10), диффами ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md)).
+Полноценная модель домена с дискриминаторами (`SourceKind`, `RuleKind`, `DNSServerKind`/`DNSRuleKind`), множественными миграциями (v2–v4 → v5 → v6 → v7 → v8; Save пишет v10), диффами ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)).
 
-## Typed EventBus ([SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md))
+## Typed EventBus ([SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md))
 
 `core/events/`. `MemoryBus` с `Subscribe(kind, handler) Cancel`, типизированные payload'ы (`StateChanged`, `ConfigBuilt`, `SubscriptionUpdated`, `VpnStateChanged`, `ProxyActiveChanged`, `PowerResume`, `AutoUpdateStatus`). Контракт: panic в одном handler'е не ломает доставку другим.
 
@@ -418,10 +418,10 @@ SRE-фичи (auto-update on VPN-event, [SPEC 052](../SPECS/052-F-C-CONNECTIONS_
 4. Packet capture / pcap. sing-box работает на L4, лаунчер — на L4 событиях.
 5. TLS fingerprinting (JA3/JA4). sing-box не expose'ит.
 6. Persist Traffic Profiler sessions через restart. In-memory only (как LxBox §044).
-7. Auth roles. Bearer-token = full-power. [SPEC 050](../SPECS/050-F-N-DEBUG_API_STATE_MUTATIONS/SPEC.md): «кто получил токен — может всё».
+7. Auth roles. Bearer-token = full-power. [SPEC 050](../SPECS/050-F-C-DEBUG_API_STATE_MUTATIONS/SPEC.md): «кто получил токен — может всё».
 8. Remote доступ к Debug API. 127.0.0.1 only, любой remote — через adb-forward или ssh-tunnel явно.
 9. Телеметрия / неявный сбор. Constitution §6.3.
-10. Bundling sing-box / wintun. Лицензионная чистота — отдельный лаунчер скачивает обе binary по версии, pinned ([SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)).
+10. Bundling sing-box / wintun. Лицензионная чистота — отдельный лаунчер скачивает обе binary по версии, pinned ([SPEC 046](../SPECS/046-F-C-PINNED_CORE_AND_TEMPLATE/SPEC.md)).
 11. Один файл с настройками. State разделён: settings.json (язык, debug API token, theme), state.json (wizard), config.json (sing-box runtime), wizard_states/ (named snapshots), rule_sets/*.srs (SRS cache), logs/. Разделение интенциональное.
 
 ---

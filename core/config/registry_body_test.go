@@ -36,7 +36,7 @@ import (
 
 const (
 	registryBodyDir = "../../contract/registry"
-	coreSchemaDraft = "../../SPECS/131-F-O-UNIFIED_NODE_PIPELINE/core_schema.draft.json"
+	coreSchemaDraft = "../../SPECS/131-F-C-UNIFIED_NODE_PIPELINE/core_schema.draft.json"
 )
 
 // registryFieldTypes — словарь типов поля из SPEC 131 §4.
@@ -194,7 +194,7 @@ func checkBodyCondition(t *testing.T, where string, c *bodyCondition) {
 }
 
 // registryPendingCodes — коды, которых в warnings.json ещё нет: они
-// объявлены в SPECS/131-F-O-UNIFIED_NODE_PIPELINE/new_codes.md и доедут
+// объявлены в SPECS/131-F-C-UNIFIED_NODE_PIPELINE/new_codes.md и доедут
 // вместе с правкой реестра кодов (её ведёт отдельный агент).
 //
 // Список обязан пустеть: код, задержавшийся здесь, UI нарисовать не сможет.

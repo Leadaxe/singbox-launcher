@@ -84,8 +84,8 @@ The key point: `SyncOutboundsWithTemplate` on Load performs
 lived as ordinary globals) gets the correct `Ref` without any user
 intervention.
 
-**The [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** runs in `presenter.LoadState`, right before the sync; the headless
-paths call the same pair (`core/rebuild_snapshot.go`, `core/config_service.go`). A legacy [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)
+**The [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** runs in `presenter.LoadState`, right before the sync; the headless
+paths call the same pair (`core/rebuild_snapshot.go`, `core/config_service.go`). A legacy [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)
 state stores a template-derived outbound with an empty `ref` and a snapshotted
 body — `MigrateOutboundsToReferencedShape` converts such entries into the
 referenced shape (`ref="#TEMPLATE#"` plus the diff over template defaults in
@@ -156,7 +156,7 @@ next Save rewrites them in the v10 layout.
 > `AppController.RebuildConfigIfDirty`. The assembled JSON goes to its own `config.json.candidate-*`,
 > the core checks it, and only an accepted candidate is renamed to `config.json`
 > (`coreRejectLoop`, `core/rebuild_corereject.go`).
-> `Start()` rebuilds before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) dirty
+> `Start()` rebuilds before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md) dirty
 > markers); `Update()` auto-rebuilds on cache-refresh success; `RebuildConfigIfDirty`
 > noop-skips when clean and not forced. Neither `Start` nor `Update` writes
 > `config.json` directly. See [ARCHITECTURE.md §6.3 / §7](ARCHITECTURE.md).
@@ -317,9 +317,9 @@ stale state until Save.
 
 ---
 
-## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
+## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-Since [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) the outbound Edit dialog handles three classes of entry (direct /
+Since [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) the outbound Edit dialog handles three classes of entry (direct /
 referenced template / referenced preset) and stores the USER edit as a
 field-level diff over the merged base.
 

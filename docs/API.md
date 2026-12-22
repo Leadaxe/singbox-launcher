@@ -2,7 +2,7 @@
 
 **🌐 Language**: English | [Русский](API.ru.md)
 
-A local HTTP API on `127.0.0.1`, bearer-auth, off by default. **Self-describing** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): `GET /` returns a manifest and `GET /help` the endpoint list, so an agent only needs the base URL and a token. Groups: discovery/info, state read, state write, actions, traffic profiler, snapshot. Used for automation (bash + curl), MCP wrappers for AI agents, CI/CD template validation, headless deployment, and capturing a full snapshot for a bug report (`/debug/snapshot`).
+A local HTTP API on `127.0.0.1`, bearer-auth, off by default. **Self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): `GET /` returns a manifest and `GET /help` the endpoint list, so an agent only needs the base URL and a token. Groups: discovery/info, state read, state write, actions, traffic profiler, snapshot. Used for automation (bash + curl), MCP wrappers for AI agents, CI/CD template validation, headless deployment, and capturing a full snapshot for a bug report (`/debug/snapshot`).
 
 > Source of truth: the code in `core/debugapi/`. This document is a generated-style summary of the real handlers; [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) describes the original design and remains as a historical reference.
 
@@ -46,7 +46,7 @@ The address is shown in Settings → Debug API next to the checkbox — a ready-
 
 ## Discovery & info
 
-The API is **self-describing** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): point an agent at the base URL with the token and it can read the surface itself.
+The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): point an agent at the base URL with the token and it can read the surface itself.
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
@@ -75,10 +75,10 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | GET | `/state` | Live runtime snapshot: `{running, active_proxy, selected_group, singbox_version, subs_last_updated_unix}` |
 | GET | `/proxies` | Proxy list (`[]api.ProxyInfo`) — from the current sing-box config |
 | GET | `/state/full` | The whole `state.json` (after load + migrations). Node `warnings[]` entries carry `applied: false` when a registry rule was reported but not applied to a hand-written node (contract 1.1.87, PARSING_PRINCIPLES §10); absent means applied |
-| GET | `/state/rules` | `{"rules":[]state.Rule}` — the [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) section |
-| GET | `/state/dns` | The whole `state.DNSOptions` section ([SPEC 056](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)) |
+| GET | `/state/rules` | `{"rules":[]state.Rule}` — the [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) section |
+| GET | `/state/dns` | The whole `state.DNSOptions` section ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
 | GET | `/state/dns/rules` | `{"text":"..."}` — **USER rules only**, as wizard text. Preset rules are excluded (they are toggle refs) |
-| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merged after [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); [SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md) fields `label`/`disabled`/`auto` included |
+| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merged after [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); [SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md) fields `label`/`disabled`/`auto` included |
 | GET | `/state/log-level` | `{level, is_set, default, effective, allowed}` — `level` is the raw `vars[log_level]` (`""` when unset), `effective` is what sing-box will actually use (when empty — `default`, i.e. `warn`) |
 
 ```bash
@@ -217,7 +217,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 ---
 
-## Backup / transfer ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md))
+## Backup / transfer ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md))
 
 The same thing the **Files** tab does with its *Export…* / *Import…* buttons: take a portable snapshot of the settings and apply one somewhere else. The payload is the LX Backup file itself — save the response to disk and the launcher or LxBox opens it unchanged.
 
@@ -256,7 +256,7 @@ Machines paired through `/remote/*` mirror export and import: `GET /remote/machi
 
 On a **fresh install** (no `state.json` yet) import still works: the file describes the whole setting, so it is merged into a clean state and saved. Export in the same situation answers `404` — there is nothing to snapshot, and an empty file would misreport the machine.
 
-**Errors:** `400` (`?format=` other than `1.0`, empty body, not an LX Backup file, `lx_backup` newer than this build reads), `409` (the state file is written by a different schema major — [SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md) gate, the same as a `PATCH /state/*`), `422` (the file parsed but could not be merged), `404` (export only: no `state.json`), `500` (export only: the template could not be read — without it a Direction that refers to the template has no body to write), `405` (method).
+**Errors:** `400` (`?format=` other than `1.0`, empty body, not an LX Backup file, `lx_backup` newer than this build reads), `409` (the state file is written by a different schema major — [SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md) gate, the same as a `PATCH /state/*`), `422` (the file parsed but could not be merged), `404` (export only: no `state.json`), `500` (export only: the template could not be read — without it a Direction that refers to the template has no body to write), `405` (method).
 
 ---
 
@@ -284,7 +284,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 ---
 
-## Traffic Profiler ([SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md))
+## Traffic Profiler ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md))
 
 Control over the live DNS/TCP/UDP capture session and a view into the rolling buffer (the last 60 seconds; the `last` parameter is clamped to 10 minutes). The same subsystem as the **Traffic Profiler** window in Diagnostics.
 
@@ -324,7 +324,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/traffic/live?last=30s" | jq '.ev
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/debug/snapshot` | `core.snapshot.Build()` — template + state + cache + config.json in a single JSON. Ideal for a bug report |
-| GET | `/debug/paths` | Data layout ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, the core in use (`core_path`, `core_source`, `core_version`, `shadowed_core`), the template (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) and `text` — the same block as Settings → Storage → Copy paths and `singbox-launcher -paths` |
+| GET | `/debug/paths` | Data layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, the core in use (`core_path`, `core_source`, `core_version`, `shadowed_core`), the template (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) and `text` — the same block as Settings → Storage → Copy paths and `singbox-launcher -paths` |
 | POST | `/debug/notify` | Show a test system notification through the same path the launcher uses for its own notifications. Body `{"title"?, "body"?}`; empty fields fall back to `singbox-launcher` and `Test notification from the debug API`. Response: `{"ok":true,"via":"system"\|"fyne","title":"…","body":"…"}` — `system` on macOS (the launcher's own notification path, falling back to `osascript`), `fyne` on other platforms (Fyne's notification). Checks whether notifications reach the notification centre (on macOS the app needs the permission) |
 | GET | `/debug/goroutines` | `runtime.Stack(all)` — stack dump of every goroutine as `text/plain`, the same text Go prints on SIGQUIT, without stopping the process. Header `X-Goroutines` carries the count. For a frozen UI: `goroutine 1` is the Fyne/GLFW main loop |
 | GET | `/debug/ui` | Fyne windows: canvas size, content type, focused widget and the **overlay stack** of each window (type, position, size, children). Capability `ui`. Fyne routes every click to the top overlay only, so a stale overlay makes a window ignore input while the process stays alive: this is where you see it |
@@ -466,7 +466,7 @@ start/stop under the daemon engine goes through the shared
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/daemon/status` | Pairing, service, reachability, core status, daemon passport; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — the service classifier ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); with `core_too_old` (launcher core below lx.12) `/daemon/commands` returns an empty `install`. The Service window fields ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — why `/admin/status` did not answer; the passport paths `executable`, `log_path`, `listen`, `tls` (`null` — no passport this session), `passport_seen_at`; `passport_cached: true` — the daemon is silent and these come from the session cache (no `uptime_seconds` then) |
+| GET | `/daemon/status` | Pairing, service, reachability, core status, daemon passport; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — the service classifier ([SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); with `core_too_old` (launcher core below lx.12) `/daemon/commands` returns an empty `install`. The Service window fields ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — why `/admin/status` did not answer; the passport paths `executable`, `log_path`, `listen`, `tls` (`null` — no passport this session), `passport_seen_at`; `passport_cached: true` — the daemon is silent and these come from the session cache (no `uptime_seconds` then) |
 | POST | `/daemon/pair` | `{invite, secret?}` — pair with the local daemon |
 | POST | `/daemon/unpair` | Forget the pairing (keys, pin, secret) |
 | PATCH | `/daemon/settings` | `{addr?, secret?}` |
@@ -475,7 +475,7 @@ start/stop under the daemon engine goes through the shared
 
 ---
 
-## Chains `/chains/*` ([SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md))
+## Chains `/chains/*` ([SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md))
 
 Gated exactly like `/daemon/*` — the group is registered only when the local
 daemon is wired in (`capabilities.daemon`), because the layered probe rides the

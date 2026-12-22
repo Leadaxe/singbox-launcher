@@ -13,7 +13,7 @@
 
 ## Дополнения после спецификации 029 (реализовано в парсере)
 
-Сводка расширений под sing-box; детали и ссылки на доку sing-box — в **`SPECS/029-Q-С-SUBSCRIPTION_PARSER_CLASH_CONVERTOR_PARITY/SPEC.md`**. Обзор URI, Share URI и пайплайн ParserConfig — **`docs/ParserConfig.md`**.
+Сводка расширений под sing-box; детали и ссылки на доку sing-box — в **`SPECS/029-Q-C-SUBSCRIPTION_PARSER_CLASH_CONVERTOR_PARITY/SPEC.md`**. Обзор URI, Share URI и пайплайн ParserConfig — **`docs/ParserConfig.md`**.
 
 | Тема | Поведение |
 |------|-----------|
@@ -226,6 +226,6 @@
 - [Trojan outbound](https://sing-box.sagernet.org/configuration/outbound/trojan/)
 - [VMess outbound](https://sing-box.sagernet.org/configuration/outbound/vmess/)
 - **`docs/ParserConfig.md`** — прямые ссылки, Share URI, маркеры ParserConfig
-- **`SPECS/029-Q-С-SUBSCRIPTION_PARSER_CLASH_CONVERTOR_PARITY/SPEC.md`** — расширения парсера 029
+- **`SPECS/029-Q-C-SUBSCRIPTION_PARSER_CLASH_CONVERTOR_PARITY/SPEC.md`** — расширения парсера 029
 
 

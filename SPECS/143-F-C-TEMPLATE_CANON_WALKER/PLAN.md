@@ -7,7 +7,7 @@
 
 Файлы: `contract/docs/TEMPLATE_LANG.md`, `contract/corpus/template/**`, `contract/registry/vars.json`,
 `contract/registry/warnings.json` (поле `go`), `contract/VERSION`, changelog, `contract/TASKS_LXBOX.md` (§64),
-`SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md`.
+`SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md`.
 
 1. TEMPLATE_LANG: §2.1 (`options` любой тип кроме `bool`, `options_open`), §2.2 (`enum` синоним, снять
    упоминание fallback-списка имён), §3 (запрет коллапса), §4.4 (сплайс на один уровень, двойные скобки, пример

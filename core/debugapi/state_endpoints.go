@@ -128,11 +128,11 @@ func guardStateSchema(w http.ResponseWriter, acc stateAccess) bool {
 }
 
 // handleStateFull — GET /state/full. Returns the full in-memory State as
-// JSON. We marshal via State directly, so the response follows the CURRENT
-// schema shape: since SPEC 118 that is v7 — flat `sources[]` (kind union with
-// materialized `nodes[]`) plus `directions[]`, `rules[]`, `dns_options`. This
+// JSON. The response is serialized the same way as state.json, so it follows
+// the CURRENT schema (state.SchemaVersion): flat `sources[]` (kind union with
+// materialized `nodes[]`) plus `directions[]`, `rules[]`, `dns`, `vars`. This
 // is a local debug surface, not a contract: it tracks the schema without
-// backward-compatibility promises (the transfer contract is backup 0.11).
+// backward-compatibility promises (the transfer contract is LX Backup).
 func (s *Server) handleStateFull(w http.ResponseWriter, r *http.Request) {
 	s.stateFullWith(w, r, s.localStateAccess())
 }
@@ -151,7 +151,7 @@ func (s *Server) stateFullWith(w http.ResponseWriter, r *http.Request, acc state
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	// Отдаём форму файла (state v8), а не Go-структуру State: у неё нет
+	// Отдаём форму файла state.json, а не Go-структуру State: у неё нет
 	// json-тегов, и прямой marshal показывал PascalCase-ключи вместе с
 	// мёртвыми легаси-полями загрузчика (Defaults, SelectableRuleStates,
 	// ParserConfig). Одна сериализация с файлом — единственный способ не

@@ -11,7 +11,7 @@
 // — match-поля живут в template, bump RequiredTemplateRef → юзеры
 // автоматически получают обновлённые match-поля.
 //
-// См. SPECS/053-F-N-PRESET_BUNDLES/SPEC.md для полного описания.
+// См. SPECS/053-F-C-PRESET_BUNDLES/SPEC.md для полного описания.
 package template
 
 import (

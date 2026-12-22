@@ -13,7 +13,7 @@
 //     чекбоксом.
 //   - evalIf/substitute живут в одном месте — никакого дублирования в UI vs build.
 //
-// См. SPECS/056-R-N-DNS_SCHEMA_REDESIGN/RESOLVE_REFACTOR_PLAN.md.
+// См. SPECS/056-R-C-DNS_SCHEMA_REDESIGN/RESOLVE_REFACTOR_PLAN.md.
 package build
 
 import (

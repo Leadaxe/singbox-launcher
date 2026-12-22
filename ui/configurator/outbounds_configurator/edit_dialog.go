@@ -289,10 +289,9 @@ func ShowEditDialog(
 	rawScroll := container.NewScroll(rawEntry.Object())
 	rawScroll.SetMinSize(fyne.NewSize(400, 360))
 
-	// Raw documentation button (opens ParserConfig.md "Секция outbounds")
+	// Raw documentation button
 	rawDocButton := widget.NewButton(locale.T("📖 Documentation"), func() {
-		docURL := "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/ParserConfig.md#%D1%81%D0%B5%D0%BA%D1%86%D0%B8%D1%8F-outbounds"
-		if err := platform.OpenURL(docURL); err != nil {
+		if err := platform.OpenURL(directionFilterDocURL); err != nil {
 			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("failed to open documentation"), err), parent)
 		}
 	})

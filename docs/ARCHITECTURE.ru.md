@@ -2,7 +2,7 @@
 
 **🌐 Язык**: [English](ARCHITECTURE.md) | Русский
 
-> Статус: модель слоёв и ADR актуальны на [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) (рефакторинг архитектуры и
+> Статус: модель слоёв и ADR актуальны на [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) (рефакторинг архитектуры и
 > чистка); §11 описывает швы движка ядра и удалённых машин, добавленные SPEC
 > 096–099. Ветка `develop`.
 > Документ описывает **модель слоёв, правила зависимостей, систему событий,
@@ -58,7 +58,7 @@ gRPC-клиент управляет **удалёнными машинами** (
 окно телеметрии хоста. См. §11.
 
 Кодовая база организована в слои со строго нисходящими зависимостями (L0–L7);
-[SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) кодифицировал эти слои, удалил мёртвый код, дедуплицировал листовые
+[SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) кодифицировал эти слои, удалил мёртвый код, дедуплицировал листовые
 хелперы и разбил большинство файлов-монолитов — сознательно отложив
 высокорисковые декомпозиции жизненного цикла и UI-контроллера, которым нужна
 проверка на живом GUI.
@@ -77,7 +77,7 @@ gRPC-клиент управляет **удалёнными машинами** (
 
 | Слой | Название | Пакеты | Ответственность |
 |-------|------|----------|----------------|
-| **L0** | platform | `internal/platform`, `internal/paths` | Абстракция ОС за единым интерфейсом: sleep/wake, HWID-информация об устройстве, перечисление процессов, чистка призрачных WinTun-адаптеров, канонические геттеры путей. `internal/paths` ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)) разрешает раскладку AppDir/DataDir/LogDir — пакет-лист ниже `platform`, который его импортирует. Зависит только от stdlib + `debuglog`/`constants`. Никаких импортов вверх. |
+| **L0** | platform | `internal/platform`, `internal/paths` | Абстракция ОС за единым интерфейсом: sleep/wake, HWID-информация об устройстве, перечисление процессов, чистка призрачных WinTun-адаптеров, канонические геттеры путей. `internal/paths` ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)) разрешает раскладку AppDir/DataDir/LogDir — пакет-лист ниже `platform`, который его импортирует. Зависит только от stdlib + `debuglog`/`constants`. Никаких импортов вверх. |
 | **L1** | shared-internal (листовые утилиты) | `internal/locale`, `internal/srstag`, `internal/outboundutil`, `internal/urlsafe`, `internal/debuglog`, `internal/constants`, `internal/traffic`, `internal/textnorm`, `internal/urlredact`, `internal/ctxutil`, `internal/process`, `internal/wizardsync`, `internal/lxdclient` | Самодостаточные, ни от чего не зависящие хелперы, переиспользуемые всеми слоями: каталог i18n, контент-адресуемое хеширование SRS-тегов, маппинг reject/drop outbound → rule (единый источник истины для core и UI), allowlist URL-схем, уровневое логирование, профайлер трафика (развязанный, только stdlib), нормализация отображения тегов, редакция URL и mTLS-клиент демона `sing-box lxd` (пиннинг, разбор приглашений, идентичность на машину — без состояния приложения). |
 | **L2** | core-domain (состояние + сборка + конфиг + шаблон) | `core/state`, `core/snapshot`, `core/build`, `core/config`, `core/config/subscription`, `core/config/configtypes`, `core/config/parser`, `core/template` | Чистый домен: схема состояния, загрузка/сохранение/миграции, JSON-пайплайн сборки и чистые резолверы, загрузка/разбор/кодирование подписок и генерация outbound'ов, загрузка шаблона и извлечение пресетов, снятие снапшота. Чистые функции где возможно; **никакого Fyne, никакого `AppController`**. |
 | **L3** | сервисы + жизненный цикл | `core/services`, `core/uiservice`, `core/events`, `core` (`controller.go`, `process_service.go`, `config_service.go`, `rebuild.go`, `auto_update.go`, `backend*.go`, `daemon_manager*.go`, `main.go`, загрузчики) | Реализации сервисов с состоянием (`FileService`/`APIService`/`StateService`/`SRSDownloader`, реестр удалённых машин, транспорт, сборщик ресурсов для Deploy), контейнер UI-колбэков (без зависимости от Fyne), типизированный `EventBus`, оркестрация жизненного цикла приложения и процесса и шов движков `CoreBackend` (`LegacyBackend` / `DaemonBackend`). **Владеет EventBus и всей DI-разводкой.** |
@@ -151,17 +151,17 @@ L0  platform ─────────────────► (тольк�
 Единственное правило (импорты идут вниз; вверх — только через интерфейс или
 колбэк) по большей части соблюдается: у `internal/platform`, `internal/traffic`,
 `internal/lxdclient` и `api` нет импортов вверх; `business` никогда не импортирует
-Fyne; `debugapi` использует фасад. [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) кодифицировал слои именно для того,
+Fyne; `debugapi` использует фасад. [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) кодифицировал слои именно для того,
 чтобы немногочисленные реальные нарушения стали видимыми и отслеживаемыми;
 чистка [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099 затем закрыла V1 и V3.
 
 | # | Нарушение | Где | Статус | Задуманное исправление |
 |---|-----------|----------|--------|--------------|
 | V1 | Виджетный пакет L7 импортирует `singbox-launcher/core`, чтобы добраться до `UIService.WizardWindow` ради подъёма фокуса. | `ui/components/click_redirect.go` → `core` | **Исправлено** (чистка [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099, `ce8048e`) | Сделано: `ClickRedirect` теперь принимает `*uiservice.UIService` — листовой пакет — вместо целого `*core.AppController`. `ui/components` больше не импортирует `core` вовсе, и это заодно сократило транзитивные внутренние зависимости `ui/traffic` с 20 до 8, сделав задокументированную изоляцию от `AppController` фактической. |
-| V2 | Корневая главная вкладка (L6) тянется вбок и вниз, в пакет конфигуратора и его модели (`ValidateStateID`). | `ui/core_dashboard_tab.go` → `ui/configurator` + `ui/configurator/models` | **Открыто** (намеренный «запуск визарда с дашборда»; слишком широко) | Сузить до точки входа-лаунчера и поднять валидацию ID в `core/state` (состояние валидирует свои ID само). ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6) |
+| V2 | Корневая главная вкладка (L6) тянется вбок и вниз, в пакет конфигуратора и его модели (`ValidateStateID`). | `ui/core_dashboard_tab.go` → `ui/configurator` + `ui/configurator/models` | **Открыто** (намеренный «запуск визарда с дашборда»; слишком широко) | Сузить до точки входа-лаунчера и поднять валидацию ID в `core/state` (состояние валидирует свои ID само). ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6) |
 | V3 | Фоллбэк `GetController()` собирает полусобранный `AppController`, расходящийся с `NewAppController`, создавая два пути конструирования. | `core/controller.go` `GetController()` | **Исправлено** (фоллбэка больше нет) | Сделано: `GetController()` теперь просто возвращает синглтон (nil до конструирования), `NewAppController` в `main()` — единственный путь конструирования, а `GetControllerOrPanic()` закрывает вызовы, которые без него не могут продолжаться. Вторая половина ADR-070-7 — *извлечение полей и блокировок* — остаётся отложенной (§10.2). |
 | V4 | Легаси `State.CustomRules`/`DNSOptions` и канонические `State.Rules`/`DNS` держатся как **параллельные источники истины** внутри доменного слоя (нарушение слоистости истины, а не границы пакета). | хелперы load/sync в `core/state` | **Открыто** (отложено; см. ADR-070-2) | Сделать канонические `Rules`/`DNS` единственной хранимой истиной; легаси-представления выводить по требованию в слое UI/business. |
-| V5 | `StateChanged` и `ConfigBuilt` публикуются из L3/L5, но у них **ноль подписчиков на EventBus**, тогда как `VpnStateChanged` использует **и** EventBus, **и** легаси-колбэк UIService (`UpdateCoreStatusFunc`) — двойная разводка на границе L3/L6. | `core/services/state_service.go`, `core/rebuild.go`, `presenter_save.go` (издатели); подписчиков нет | **Открыто** (отложено; см. ADR-070-3, [SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) фаза 6) | Подписать `ConfigBuilt`/`StateChanged` в дашборде и вывести из обращения параллельные колбэки. |
+| V5 | `StateChanged` и `ConfigBuilt` публикуются из L3/L5, но у них **ноль подписчиков на EventBus**, тогда как `VpnStateChanged` использует **и** EventBus, **и** легаси-колбэк UIService (`UpdateCoreStatusFunc`) — двойная разводка на границе L3/L6. | `core/services/state_service.go`, `core/rebuild.go`, `presenter_save.go` (издатели); подписчиков нет | **Открыто** (отложено; см. ADR-070-3, [SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) фаза 6) | Подписать `ConfigBuilt`/`StateChanged` в дашборде и вывести из обращения параллельные колбэки. |
 
 > CI-проверка графа импортов, обеспечивающая правило L*n* → L*≤n*, **запланирована**
 > (ADR-070-1), но пока не реализована.
@@ -172,7 +172,7 @@ Fyne; `debugapi` использует фасад. [SPEC 070](../SPECS/070-Q-N-AR
 
 ### 4.1 EventBus (`core/events`)
 
-В лаунчере есть небольшая типизированная **синхронная** шина событий, введённая в [SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md).
+В лаунчере есть небольшая типизированная **синхронная** шина событий, введённая в [SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md).
 
 - **Типизированная.** Каждое событие — `events.Event{Kind EventKind, Payload any}`.
   Тип payload фиксирован для каждого kind (`StateChangedPayload`,
@@ -198,7 +198,7 @@ defer cancel()
 bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPayload{OK: true}})
 ```
 
-> **Чистка стадии A ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md), сделано).** Поверхность шины урезана до тех kind'ов,
+> **Чистка стадии A ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md), сделано).** Поверхность шины урезана до тех kind'ов,
 > у которых есть реальный производитель или потребитель. Удалены: мёртвые
 > `EventKind` `SubscriptionUpdated`, `AutoUpdateStatus`, `PowerResume` и подписчик
 > `ProxyActiveChanged` (у него не было издателя); плюс неиспользуемый метод
@@ -224,12 +224,12 @@ bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPa
 | `UpdateCoreStatusFunc` | Обновление UI по состоянию VPN (состояния кнопок Start/Stop/Restart) | Параллелен `VpnStateChanged`. Вывести из обращения в пользу подписки на шину. |
 | `UpdateConfigStatusFunc` | Метка статуса конфига / гейтинг кнопки Update / dirty-маркеры | Заменить подпиской на `ConfigBuilt` в дашборде ядра. |
 | `UpdateParserProgressFunc` / `ShowSubsResultFunc` | Многошаговый прогресс подписок + финальный тост | **Оставить** — многошаговый прогресс; позже может стать типизированным событием прогресса (низкий приоритет). |
-| `RefreshAPIFunc` / `ResetAPIStateFunc` / `AutoPingAfterConnectFunc` | Разводка refresh/reset/auto-ping для Clash API | **Оставить** — вне scope чистки событий [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md). |
+| `RefreshAPIFunc` / `ResetAPIStateFunc` / `AutoPingAfterConnectFunc` | Разводка refresh/reset/auto-ping для Clash API | **Оставить** — вне scope чистки событий [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md). |
 
 > **Направление миграции (ADR-070-3).** Цель: `VpnStateChanged`, `ConfigBuilt` и
 > `StateChanged` доставляются **исключительно** через EventBus, а
 > `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc` удалены. Эта консолидация —
-> **[SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) фаза 6 / [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5** — **ещё не сделана**; описанная выше двойная
+> **[SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) фаза 6 / [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5** — **ещё не сделана**; описанная выше двойная
 > разводка и есть текущая реальность. Вызовы публикации `ConfigBuilt`/`StateChanged`
 > сохранены (а не удалены) именно для того, чтобы подписчиков можно было подключить
 > без перекладки издателей.
@@ -257,7 +257,7 @@ bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPa
 Превью в окне (вкладка JSON источника, копия папки, Add server) берут тот же корень через
 `wizardbusiness.TailscaleRemoteRootOf(model)`.
 
-То же правило распространяется на остальные входы сборки, принадлежащие машине ([SPEC 186](../SPECS/186-B-O-REMOTE_BUILD_TARGET_INPUTS/SPEC.md));
+То же правило распространяется на остальные входы сборки, принадлежащие машине ([SPEC 186](../SPECS/186-B-C-REMOTE_BUILD_TARGET_INPUTS/SPEC.md));
 они едут в поле только для сборки `ParserConfig.BuildTarget`
 (`wizardbusiness.BuildTargetOf(model)`, nil для Local): гейт узлов берёт ОС машины и
 версию ядра из паспорта её демона вместо проб лаунчера (build-теги машины неизвестны,
@@ -330,7 +330,7 @@ bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPa
 - перевод из легаси-полей остаётся только шагом миграции для файлов v2–v5;
 - `deriveV6FromLegacy`, `legacyCustomRulesFromV6` и легаси-поля удаляются.
 
-Работа отложена в [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6 (см. §10): нужна проверка save и load вкладок Rules,
+Работа отложена в [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6 (см. §10): нужна проверка save и load вкладок Rules,
 DNS и источников на живом GUI.
 
 ### 5.3 Миграция схемы на диске
@@ -351,7 +351,7 @@ DNS и источников на живом GUI.
 конфига. Взгляд со стороны хранения, с диаграммами, — в
 [DATA_FLOW.ru.md](DATA_FLOW.ru.md).
 
-### 6.0 Поток узла: три стадии от текста к телу ([SPEC 131](../SPECS/131-F-O-UNIFIED_NODE_PIPELINE/SPEC.md))
+### 6.0 Поток узла: три стадии от текста к телу ([SPEC 131](../SPECS/131-F-C-UNIFIED_NODE_PIPELINE/SPEC.md))
 
 В каком бы виде узел ни пришёл — ссылка, написанный руками JSON-объект, тело
 подписки, `.conf` WireGuard, запись бэкапа или правка в форме, — его **тело**
@@ -447,7 +447,7 @@ text ──▶ 1. mapper ──▶ 2. sanitizer ──▶ 3. emitter ──▶ s
   состояния, ручной `config_json`, — всё равно получают эти два как починки через
   `nodeflow.Repairs`, а код уходит в лог вместо сохранённого предупреждения.
 
-Контракт 1.1.123 ([SPEC 168](../SPECS/168-F-O-NODE_FORMS/SPEC.md)) делает `form` единственным источником любой формы
+Контракт 1.1.123 ([SPEC 168](../SPECS/168-F-C-NODE_FORMS/SPEC.md)) делает `form` единственным источником любой формы
 узла. Схема подключает общую секцию, ставя `form` на своё поле-ссылку
 (`server`/`server_port` → `dialer.common`, `tls`, `transport`); поля
 `tls.json` и вариантов `transports.json` несут свой `form`, за вычетом
@@ -659,17 +659,17 @@ build.BuildConfig  (чистая)
   контракт 1.1.183; закреплено `TestBundledTemplate_WGBlock`).
   Ключи сна WireGuard лаунчер не пишет ни в какой форме (`route.lx_idle_*`, плоские
   `lx.wg.idle_*` ядер до lx.36, `lx.wg.idle.*`): десктопные сборки ядра собраны без `with_lx_idle_suspend` и отвергают их
-  на старте ([SPEC 138](../SPECS/138-F-N-LX_WG_IDLE_KEYS/SPEC.md); закреплено `TestBuildConfigPassesRootLXBlock`).
+  на старте ([SPEC 138](../SPECS/138-F-C-LX_WG_IDLE_KEYS/SPEC.md); закреплено `TestBuildConfigPassesRootLXBlock`).
 
 ---
 
-## 7a. Раскладка каталогов данных ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md))
+## 7a. Раскладка каталогов данных ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md))
 
-До [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) каждый путь выводился из одного корня, `FileService.ExecDir =
+До [SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md) каждый путь выводился из одного корня, `FileService.ExecDir =
 filepath.Dir(os.Executable())`: на инсталляции только для чтения (NixOS, Guix,
 Flatpak, `/opt`) `EnsureDirectories` падал на первом же `MkdirAll`, а на macOS все
 данные жили **внутри бандла `.app`**, поэтому замена бандла стирала
-пользовательские данные. [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) заменяет единый корень тремя ролями,
+пользовательские данные. [SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md) заменяет единый корень тремя ролями,
 вычисляемыми один раз и передаваемыми по значению — никогда не пакетной
 глобальной переменной и не ленивым перевычислением:
 
@@ -736,14 +736,14 @@ func ParseHandoff(value, exe string) (Layout, int, error) // -handoff, SPEC 139
    Windows zip-дистрибутивами или создаётся переключателем Portable в приложении
    (§7a.4). Маркер в папке, куда пользователь писать не может, игнорируется
    (`Layout.MarkerIgnored`, WARN при старте, `portable.txt ignored` в строке лога
-   и в строке Mode), решают правила 3–4 — на всех ОС: до [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) маркер в
+   и в строке Mode), решают правила 3–4 — на всех ОС: до [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) маркер в
    папке только для чтения на Linux ронял старт, как #85.
 3. **Обнаружена legacy-раскладка**: `bin/wizard_states/state.json` существует
    рядом с бинарём и AppDir пишется пользователем → `ModeLegacy`, данные
    остаются на месте, ничего не копируется, маркер не пишется.
 4. **Платформенный дефолт** из таблицы выше → `ModeSystem`.
 
-**«AppDir пишется пользователем»** (`paths.AppDirUserWritable`, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7) —
+**«AppDir пишется пользователем»** (`paths.AppDirUserWritable`, [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7) —
 проба записи **и**, на Windows, AppDir не лежит под `%ProgramFiles%`,
 `%ProgramFiles(x86)%`, `%ProgramW6432%` или `%SystemRoot%` (без учёта регистра,
 по границе каталога; переменные приходят через `env` резолвера). Одной пробы
@@ -857,9 +857,9 @@ Gatekeeper всё равно его перемещает. Голый бинар�
 - **Страховка.** `tools/paths_guard` запланирован как AST-скан (по образцу
   `tools/l10n/l10n_check/scan.go`) по вызовам пишущих хелперов с аргументом
   `AppDir`, с функциями Mesa как единственным исключением — это основная защита
-  на ~190 точках вызова, которые затронул [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md), поверх того, что компилятор
+  на ~190 точках вызова, которые затронул [SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md), поверх того, что компилятор
   ловит простое несовпадение типов `AppDir` в параметр `DataDir`. Пока не
-  реализовано ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) TASKS.md, этап 4).
+  реализовано ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md) TASKS.md, этап 4).
 
 ### 7a.5 Пользовательская поверхность
 
@@ -871,11 +871,11 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
 печатается флагом `-paths` до инициализации GUI (единственный способ увидеть
 пути на машине, где окно не может подняться — headless CI, NixOS без GL).
 
-См. [SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)
+См. [SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)
 для полного дизайна (включая отвергнутые альтернативы и решения владельца) и его
 §11 — где реализация в мелочах расходится с исходным дизайном.
 
-### 7a.6 Установщик Windows ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md))
+### 7a.6 Установщик Windows ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md))
 
 `build/installer/singbox-launcher.iss` (Inno Setup 6) ставит программу на машину
 в `{autopf}\singbox-launcher`: это AppDir **без** `portable.txt`, закрытый для
@@ -893,7 +893,7 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
 системный прокси снимается). Удаление спрашивает, удалять ли данные текущего
 пользователя; при «Да» сначала удаляет `{app}\bin\wizard_states` (иначе
 повышенная очистка выбрала бы Legacy) и запускает `-purge-data -yes`. Автозапуск
-пишет и снимает сам лаунчер флагом `-autostart=on|off` ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)), а не
+пишет и снимает сам лаунчер флагом `-autostart=on|off` ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)), а не
 установщик.
 
 ---
@@ -910,7 +910,7 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
 
 ## 9. Architecture Decision Records (ADR)
 
-Семь ADR, принятых [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md). Легенда статусов: **Реализовано** · **Частично
+Семь ADR, принятых [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md). Легенда статусов: **Реализовано** · **Частично
 реализовано** · **Запланировано (отложено)**.
 
 ### ADR-070-1 — Семислойная модель пакетов со строго нисходящими зависимостями
@@ -934,23 +934,23 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
   `Load → mutate → Save` расходятся с UI.
 - **Статус:** **Запланировано (отложено).** Путь записи уже единственно-канонический
   (v10), но легаси-поля в памяти и добивание `deriveV6FromLegacy`/`legacyCustomRulesFromV6`
-  на месте ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6).
+  на месте ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P6).
 
 ### ADR-070-3 — Типизированный EventBus — единственный механизм межслойных уведомлений об изменении состояния
 - **Решение:** `VpnStateChanged`, `ConfigBuilt` и `StateChanged` доставляются
   только через EventBus; легаси-колбэки `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc`
-  убираются ([SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) фаза 6). События без производителя или потребителя удаляются,
+  убираются ([SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md) фаза 6). События без производителя или потребителя удаляются,
   а не держатся заглушками.
 - **Обоснование:** двойная разводка одного сигнала путает и порождает ошибки; мёртвые
   артефакты событий раздувают поверхность шины.
 - **Статус:** **Частично реализовано.** Мёртвые kind'ы и `SubscribeAll` уже удалены
   (Stage A). `VpnStateChanged` на шине, но всё ещё разведён дважды; `ConfigBuilt`/
   `StateChanged` публикуются, но подписчиков пока нет. Отказ от колбэков отложен
-  ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5).
+  ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5).
 
 ### ADR-070-4 — У config.json ровно один писатель (`rebuild.RebuildConfigIfDirty`)
 - **Решение:** `config.json` пишет только `RebuildConfigIfDirty`. `Start()` пересобирает
-  конфиг до запуска sing-box (pre-start хук, dirty-маркеры [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md)); `Update()`
+  конфиг до запуска sing-box (pre-start хук, dirty-маркеры [SPEC 068](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)); `Update()`
   пересобирает сам при успехе кэша; `RebuildConfigIfDirty` ничего не делает, если
   конфиг чист и сборка не принудительная.
 - **Обоснование:** делает явным неявный инвариант Start/Build/Save; не даёт регрессий
@@ -978,7 +978,7 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
 - **Обоснование:** парсер и кодировщик, пути URI и Xray расходятся при смене схемы
   sing-box (например, новое поле REALITY обновили только в одном пути). Единый
   источник преобразования спеки не даёт тихо ломаться круговому преобразованию.
-- **Статус:** **Снято [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md)** (запись выше — решение 2025 года, оставлена историей).
+- **Статус:** **Снято [SPEC 133](../SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md)** (запись выше — решение 2025 года, оставлена историей).
   Единственность достигнута, но не билдерами в Go: оба направления и оба входа читают
   **одну таблицу реестра** на схему (`contract/registry/**/mappers.*`) одним движком,
   `core/config/linkmap`. Файлы по протоколам, которых требовал ADR (`node_parser_*`,
@@ -999,15 +999,15 @@ Settings → Storage (`ui/settings_storage.go`) показывает Mode / Prog
 - **Статус:** **Частично реализовано.** Единственный путь конструирования **сделан**:
   `GetControllerOrPanic` есть, а наполовину подключённый фоллбэк `GetController` удалён, так что
   `NewAppController` — единственный конструктор. Извлечение полей и блокировок всё ещё
-  **не сделано** (высокий риск гонок; [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5).
+  **не сделано** (высокий риск гонок; [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) P5).
 
 ---
 
-## 10. Дорожная карта рефакторинга ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md))
+## 10. Дорожная карта рефакторинга ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md))
 
 ### 10.1 Что сделано
 
-[SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) выполнялся последовательностью стадий, каждая — с сохранением поведения и
+[SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) выполнялся последовательностью стадий, каждая — с сохранением поведения и
 (где применимо) под golden-тестами: чистка событий (стадия A), дедупликация
 листовых и протокольных хелперов (B/C), разбиение доменных монолитов (D:
 `core/state/load.go`, `adapter.go`, `node_parser.go`, `share_uri_encode.go`,
@@ -1017,13 +1017,13 @@ presentation/business (F). Подробный список файлов — в �
 > **Две позиции стадии D — история, а не текущая раскладка.** Разбиение
 > `node_parser.go` и `share_uri_encode.go` по протоколам сделало копии правил
 > видимыми, но оставило их: одно и то же правило жило в парсере ссылки, в
-> конвертере Xray и в эмиттере, и они разъезжались. [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md) удалил оба семейства
+> конвертере Xray и в эмиттере, и они разъезжались. [SPEC 133](../SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md) удалил оба семейства
 > файлов — источник узла разбирает один движок `core/config/linkmap` по таблицам
 > реестра, в обе стороны.
 
 ### 10.2 Что осталось (задумано, но отложено)
 
-Эти цели **описаны ADR, но намеренно не реализованы в [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)**. Общая причина:
+Эти цели **описаны ADR, но намеренно не реализованы в [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md)**. Общая причина:
 они затрагивают живой GUI-рантайм и/или высококонкурентный жизненный цикл, поэтому
 требуют интерактивной проверки, которой механические разбиения выше не требовали.
 
@@ -1033,12 +1033,12 @@ presentation/business (F). Подробный список файлов — в �
 | **Устранение dual-state** — сделать канонические `Sources`/`Directions`/`Rules`/`DNS` единственной хранимой истиной; удалить `deriveV6FromLegacy`, `legacyCustomRulesFromV6` и легаси-поля. | ADR-070-2 | **Нужна проверка на живом GUI.** Каждый headless-вызов `Load → мутация → Save` и каждая вкладка, читающая легаси-представление, должны быть перенесены и перепроверены на реальных файлах состояния. |
 | **Полный переход с колбэков на события** — подписать `ConfigBuilt`/`StateChanged` в дашборде; вывести из обращения `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc`. | ADR-070-3 | **Нужна проверка на живом GUI.** Обновление статуса в UI чувствительно к таймингам (`fyne.Do`, стилизация dirty-маркеров); смену механизма доставки надо наблюдать вживую. |
 | **Полное внедрение `JSONBuilder`** — перевести все генераторы полей протоколов в `GenerateNodeJSON` и генерацию селекторов на `JSONBuilder`, под golden-тестами. | ADR-070-5 | **Частично сделано.** Билдер существует и используется; завершение — инкрементальная работа, не блокирующая. |
-| ~~**Объединение транспорта и TLS** — слить `uriTransportFromQuery` и `xrayTransportFromStreamSettings` в один билдер `TransportSpec`, а три TLS-билдера — в один `TLSSpec`.~~ | ADR-070-6 | **Больше не отложено — снято [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md).** Оба рукописных пути удалены: вход ссылки и вход Xray ведёт одна таблица реестра через `core/config/linkmap`, сливать нечего. Риск round-trip, о котором говорит строка, теперь закрыт двумя раннерами — снимком ссылки байт в байт и кругом `parse(emit(body)) == body` по всему корпусу. |
+| ~~**Объединение транспорта и TLS** — слить `uriTransportFromQuery` и `xrayTransportFromStreamSettings` в один билдер `TransportSpec`, а три TLS-билдера — в один `TLSSpec`.~~ | ADR-070-6 | **Больше не отложено — снято [SPEC 133](../SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md).** Оба рукописных пути удалены: вход ссылки и вход Xray ведёт одна таблица реестра через `core/config/linkmap`, сливать нечего. Риск round-trip, о котором говорит строка, теперь закрыт двумя раннерами — снимком ссылки байт в байт и кругом `parse(emit(body)) == body` по всему корпусу. |
 | **Декомпозиция UI-представлений** — `clash_api_tab.go` (1701 строка, крупнейший даже после вынесения `_helpers`/`_render`/`_autorefresh`), `add_rule_dialog.go` (1154), `outbounds_configurator/edit_dialog.go` (1095). | (поддерживает ADR-070-1) | **Нужна проверка на живом GUI и очередь после dual-state.** Эти замыкания захватывают много изменяемого состояния UI. |
 | **Декомпозиция `config_service.go`** — разбиение файла **сделано** (1066 → ~538 строк); осталось поднять отпочковавшиеся файлы до настоящих швов `SubscriptionFetcher` / `ConfigContextBuilder` и разделить `UpdateConfigFromSubscriptions`. | (поддерживает ADR-070-5) | **Высокий риск гонок.** Нужно сохранить границы `SubscriptionMu` через новые швы сервисов. |
 | **CI-проверка графа импортов**, обеспечивающая L*n* → L*≤n*. | ADR-070-1 | **Запланированный инструмент**, ещё не собран. |
 
-> **Итог:** [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) завершил *механическую работу с сохранением поведения*
+> **Итог:** [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) завершил *механическую работу с сохранением поведения*
 > (чистка событий и мёртвого кода, дедупликация, разбиение монолитов в домене, api,
 > platform и subscription, а также менее рискованных файлов UI/business) и
 > *задокументировал* модель слоёв и ADR. *Поведенческие* изменения (устранение
@@ -1066,7 +1066,7 @@ presentation/business (F). Подробный список файлов — в �
 | `DaemonBackend` | daemon — ядро внутри системной службы `sing-box lxd` | gRPC (`daemon.StartedService`) + admin REST | только macOS |
 
 Classic остаётся дефолтом и не меняется. Код daemon-движка общий для
-*daemon-платформ* — `//go:build darwin || (windows && !386)` ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) §4):
+*daemon-платформ* — `//go:build darwin || (windows && !386)` ([SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md) §4):
 `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`), `chain_probe.go`,
 `daemon_manager.go`, `daemon_service_state.go`, `classic_privileged.go`,
 `debugapi_wiring_daemon.go`, `purge_daemon.go`. Платформенное — в `*_darwin.go`
@@ -1151,7 +1151,7 @@ remote-сервер обычно не gateway. Таргет живёт в `state
 отдельное окно поверх admin REST: профайлер описывает *ядро*, телеметрия описывает
 *машину*.
 
-### 11.6 Привилегированный старт classic на macOS ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
+### 11.6 Привилегированный старт classic на macOS ([SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
 
 Classic-движок поднимает конфиг с TUN от root через
 `AuthorizationExecuteWithPrivileges`, службу демона от root запускает launchd.
@@ -1163,7 +1163,7 @@ Classic-движок поднимает конфиг с TUN от root через
 `ProcessService.startSingBoxPrivileged` сначала спрашивает гейт
 (`core/classic_privileged.go`, тексты диалога — в `_darwin.go`): копия есть, проходит цепочку владения и
 совпадает с ядром лаунчера по sha256 — проверка цепочки и кэш хэшей взяты у
-классификатора [SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md). Только затем `platform.StartPrivilegedCore` запускает
+классификатора [SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md). Только затем `platform.StartPrivilegedCore` запускает
 `/usr/bin/env -i PATH=… /bin/bash -p -c <постоянное тело> <пути>`: ни файла-скрипта, ни
 окружения лаунчера в root-шелле. Отказ гейта показывает диалог с командой
 (`internal/dialogs.ShowCommandRetry`) вместо ошибки старта, Retry идёт через
@@ -1178,7 +1178,7 @@ Classic-движок поднимает конфиг с TUN от root через
 (`TrafficProfiler.StartFollowing`, путь пересчитывается на каждом тике). Чистка при
 снятии TUN удаляет root-owned остатки uid'ом лаунчера; AEWP там нет.
 
-### 11.7 Права по требованию на Windows ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md))
+### 11.7 Права по требованию на Windows ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md))
 
 Windows-бинари несут манифест `asInvoker` (он остаётся вшитым: 32-битный процесс
 без `requestedExecutionLevel` попадает под UAC-виртуализацию файлов). Proxy-only
@@ -1195,13 +1195,13 @@ Windows-бинари несут манифест `asInvoker` (он остаёт�
   Через него идут все входы (кнопка, трей, `-start`, Debug API, авто-рестарт).
   Вместо ядра — диалог (`internal/dialogs.ShowActions`): **Restart as
   administrator**, **Switch to proxy mode** (недоступна при открытом
-  конфигураторе), Cancel; [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) ставит **Install service** первой в тот же
+  конфигураторе), Cancel; [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md) ставит **Install service** первой в тот же
   список действий.
 - **Restart as administrator** — сначала новый экземпляр, старый выходит после
   успеха: `platform.RunElevated(exe, args, AppDir, show)` (`ShellExecuteExW`
   `runas`, `SEE_MASK_NOCLOSEPROCESS|SEE_MASK_NOASYNC`, владелец — окно на переднем
   плане, на закреплённом потоке с инициализированным COM) возвращает
-  `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — этот примитив берёт [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)
+  `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — этот примитив берёт [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
   для команд службы. Аргументы — из `flag.Visit` (без `-tray` и прежнего
   `-handoff`) плюс `-start` и `-handoff`. Отмена UAC (`ErrElevationCancelled`)
   оставляет диалог открытым со строкой статуса; успех → `GracefulExit`, как Quit в
@@ -1228,12 +1228,12 @@ Windows-бинари несут манифест `asInvoker` (он остаёт�
   (недоступно в экземпляре, повышенном через UAC, — `platform.ElevatedViaUAC`,
   `TokenElevationTypeFull`; без UAC и у встроенного Administrator обычного
   запуска нет, и настройка доступна), `-autostart=on|off` для установщика
-  ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md)), удаление в Remove all data и `-purge-data` — только если значение
+  ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)), удаление в Remove all data и `-purge-data` — только если значение
   указывает на этот exe.
 - Заголовок окна повышенного экземпляра заканчивается на `(Administrator)`.
 
-Остаётся открытым ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 п. 5): classic + TUN под правами исполняет
-`<Data>\bin\sing-box.exe`; защищённая копия — со [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md).
+Остаётся открытым ([SPEC 137](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 п. 5): classic + TUN под правами исполняет
+`<Data>\bin\sing-box.exe`; защищённая копия — со [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md).
 
 ### 11.8 Окно Service — один раннбук для локального и удалённого ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
 
@@ -1395,7 +1395,7 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   компьютере, а ядро машины получает только строку URL. SSO через cookie/заголовки
   (AnyConnect) не поддерживается: диалог так и говорит и ничего не отправляет.
 
-### 11.11 Обновление наборов правил (.srs) ([SPEC 185](../SPECS/185-F-O-SRS_AUTO_UPDATE/SPEC.md))
+### 11.11 Обновление наборов правил (.srs) ([SPEC 185](../SPECS/185-F-C-SRS_AUTO_UPDATE/SPEC.md))
 
 Набор правил в **локальном** режиме — обновляемый ресурс, как подписка:
 файл держит лаунчер, ядро читает его как `type: local`.

@@ -1,6 +1,6 @@
 # TASKS 106 — Унификация модели пресетов
 
-Решения — `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md` (D-049…D-053, D-012).
+Решения — `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md` (D-049…D-053, D-012).
 
 ## 1. Модель пресета в лаунчере ✅
 

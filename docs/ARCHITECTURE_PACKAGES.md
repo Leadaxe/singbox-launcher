@@ -26,17 +26,17 @@ path getters. Platform-tagged files (`*_darwin.go`/`*_linux.go`/`*_windows.go`/
 | `device_info_darwin.go` / `_linux.go` / `_windows.go` | HWID extraction (sw_vers / `/etc/os-release` / wmic), cached per process. |
 | `proclist.go` + `proclist_darwin.go` / `_linux.go` / `_windows.go` | Cross-platform process enumeration interface + `ProcessEntry` (Traffic Profiler picker). |
 | `wintun_cleanup.go` / `wintun_cleanup_other.go` | Shared ghost-adapter mode constants + `ghostTunDecision` pure predicate (platform-agnostic, unit-tested). |
-| `wintun_cleanup_windows_device.go` | [SPEC 065](../SPECS/065-B-N-CLEANUP_GHOST_WINTUN_ADAPTERS/SPEC.md): SetupAPI device enumeration + `DIF_REMOVE` of phantom adapters. |
+| `wintun_cleanup_windows_device.go` | [SPEC 065](../SPECS/065-B-C-CLEANUP_GHOST_WINTUN_ADAPTERS/SPEC.md): SetupAPI device enumeration + `DIF_REMOVE` of phantom adapters. |
 | `wintun_cleanup_windows_nla_profiles.go` / `_nla_sigs.go` | NLA network-profile / signature cleanup. |
 | `wintun_cleanup_windows_syscall.go` | Lazy DLL bindings + GUID constants shared by the cleanup files. |
 | `fs_unix.go` / `fs_windows.go` | Atomic-write / fsync filesystem helpers per OS. |
 | `dock_handler.go` / `dock_handler_stub.go` | macOS Dock hide; stub elsewhere. |
-| `privileged_darwin.go` / `privileged_stub.go` | macOS privileged execution via AEWP ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)): the TUN start of the root-owned core copy through `env -i` + a constant `sh` body, the core log `/Library/Logs/sing-box-lxd/classic.log` (root-owned folder, file owned by the launcher user `0600`) prepared and rotated by the same body (137.1), kill / pkill by absolute path without a shell, the authorization-lifetime flag `privilegedAuthReuse`; stub elsewhere. |
-| `elevation.go` / `elevation_windows.go` / `elevation_other.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md).** `IsElevated` (`TokenElevation` or membership in Administrators, once per process), `ElevationAsksOtherAccount`, `AdminCleanupTasks`; `RunElevated` — `ShellExecuteExW` `runas` returning `*ElevatedProcess` (pid, `Wait`, `Close`; reused by [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)), `ErrElevationCancelled`; `WaitForProcessExit` for `-handoff`. Off Windows: `euid == 0` and "not supported". |
-| `autostart.go` / `autostart_windows.go` / `autostart_other.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §8.** `HKCU\…\Run\singbox-launcher` value: `"<exe>" -tray [-start]` format and parsing (common), registry read/write/delete (Windows). |
-| `singbox_exec_path.go` | Resolve the sing-box executable path: `SINGBOX_LAUNCHER_CORE` → `DataDir/bin` → `AppDir/bin` → `PATH` ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) §3.3; unified across platforms, `PATH` last everywhere — previously Linux-only and first). |
+| `privileged_darwin.go` / `privileged_stub.go` | macOS privileged execution via AEWP ([SPEC 137](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)): the TUN start of the root-owned core copy through `env -i` + a constant `sh` body, the core log `/Library/Logs/sing-box-lxd/classic.log` (root-owned folder, file owned by the launcher user `0600`) prepared and rotated by the same body (137.1), kill / pkill by absolute path without a shell, the authorization-lifetime flag `privilegedAuthReuse`; stub elsewhere. |
+| `elevation.go` / `elevation_windows.go` / `elevation_other.go` | **[SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md).** `IsElevated` (`TokenElevation` or membership in Administrators, once per process), `ElevationAsksOtherAccount`, `AdminCleanupTasks`; `RunElevated` — `ShellExecuteExW` `runas` returning `*ElevatedProcess` (pid, `Wait`, `Close`; reused by [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)), `ErrElevationCancelled`; `WaitForProcessExit` for `-handoff`. Off Windows: `euid == 0` and "not supported". |
+| `autostart.go` / `autostart_windows.go` / `autostart_other.go` | **[SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §8.** `HKCU\…\Run\singbox-launcher` value: `"<exe>" -tray [-start]` format and parsing (common), registry read/write/delete (Windows). |
+| `singbox_exec_path.go` | Resolve the sing-box executable path: `SINGBOX_LAUNCHER_CORE` → `DataDir/bin` → `AppDir/bin` → `PATH` ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md) §3.3; unified across platforms, `PATH` last everywhere — previously Linux-only and first). |
 
-### `internal/paths` ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md))
+### `internal/paths` ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md))
 
 **Responsibility:** resolves the AppDir/DataDir/LogDir data-directory layout — a
 package-leaf (stdlib + `internal/constants` only) sitting **below** `internal/platform`,
@@ -45,11 +45,11 @@ cycles.
 
 | File | Purpose |
 |------|---------|
-| `paths.go` | `AppDir`/`DataDir`/`LogDir`/`Mode`/`Layout` types, `Resolve` (env → `portable.txt` → legacy detection → platform default), `AppDirUserWritable` (probe + protected Windows folders, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7), `Layout.Handoff` / `ParseHandoff` (`-handoff`), `ProbeWritable`, `Executable` (`EvalSymlinks`), `IsAppBundle`, `Layout.LogLine()`, `PathsInfo` (Settings/`-paths`/`/debug/paths` block). |
+| `paths.go` | `AppDir`/`DataDir`/`LogDir`/`Mode`/`Layout` types, `Resolve` (env → `portable.txt` → legacy detection → platform default), `AppDirUserWritable` (probe + protected Windows folders, [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7), `Layout.Handoff` / `ParseHandoff` (`-handoff`), `ProbeWritable`, `Executable` (`EvalSymlinks`), `IsAppBundle`, `Layout.LogLine()`, `PathsInfo` (Settings/`-paths`/`/debug/paths` block). |
 | `copytree.go` | `CopyTree` — shared copier for migration and the Portable switch: temp `dst.migrating`, owner rwx/rw normalization, unreadable-entry skip with a report, atomic promote-by-rename. |
 | `migrate.go` | `MigrateLegacyData` — copies `AppDir/bin` → `DataDir/bin` on first start when the layout is system/env and only the legacy location has `state.json`; writes `.migrated_from` last. |
 | `switch.go` | `SwitchToPortable` / `SwitchToSystem` / `SystemDefault` for the Settings → Storage Portable checkbox; `MovedBinPrefix` for leftovers from a failed switch. |
-| `purge.go` | `BuildPurgePlan` / `ExecutePurge` for the “Remove all data…” dialog and `-purge-data [-yes]`: what counts as data vs. shipped-and-kept, leftover detection, byte/file counting; leftovers under an AppDir the process cannot write are `NeedsAdmin` (skipped, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §6). |
+| `purge.go` | `BuildPurgePlan` / `ExecutePurge` for the “Remove all data…” dialog and `-purge-data [-yes]`: what counts as data vs. shipped-and-kept, leftover detection, byte/file counting; leftovers under an AppDir the process cannot write are `NeedsAdmin` (skipped, [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §6). |
 
 ---
 
@@ -61,8 +61,8 @@ Each package is self-contained and dependency-free (or depends only on `debuglog
 |---------|----------------|-----------|
 | `internal/constants` | App-wide constants (file names, pinned core/template refs, UA strings, limits). | `constants.go` |
 | `internal/debuglog` | Leveled logging (Off/Error/Warn/Info/Verbose/Trace), optional in-memory sink for the diagnostics log viewer, timing helpers. | `debuglog.go`, `close.go` |
-| `internal/locale` | i18n on natural keys ([SPEC 111](../SPECS/111-F-N-L10N_NATURAL_KEYS/SPEC.md)): the English text at the call site IS the key; English lives in the code, translations come from external/remote `bin/locale/<tag>.json` (`Entry`: value / plural forms / `special` collision forms). `T`/`Tf`/`TN`/`TfN`/`Plural`/`PluralN`; any miss degrades into the key itself. Guarded by `tools/l10n` CI checkers. | `locale.go`, `entry.go`, `plural.go`, `settings.go` |
-| `internal/traffic` | Decoupled Traffic Profiler (stdlib only): Clash poller + log tailer join (the tailer can follow a changing path — `StartFollowing`, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).1), rolling buffer, session recording, per-process attribution. | `profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `http_client.go`, `singleton.go`, `inode_unix.go`/`inode_windows.go` |
+| `internal/locale` | i18n on natural keys ([SPEC 111](../SPECS/111-F-C-L10N_NATURAL_KEYS/SPEC.md)): the English text at the call site IS the key; English lives in the code, translations come from external/remote `bin/locale/<tag>.json` (`Entry`: value / plural forms / `special` collision forms). `T`/`Tf`/`TN`/`TfN`/`Plural`/`PluralN`; any miss degrades into the key itself. Guarded by `tools/l10n` CI checkers. | `locale.go`, `entry.go`, `plural.go`, `settings.go` |
+| `internal/traffic` | Decoupled Traffic Profiler (stdlib only): Clash poller + log tailer join (the tailer can follow a changing path — `StartFollowing`, [SPEC 137](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).1), rolling buffer, session recording, per-process attribution. | `profiler.go`, `session.go`, `types.go`, `clash_connections.go`, `logtail.go`, `parser.go`, `http_client.go`, `singleton.go`, `inode_unix.go`/`inode_windows.go` |
 | `internal/outboundutil` | Single source of truth for `reject`/`drop` literal → rule `action`/`method` mapping (shared by core build + UI). | `outbound.go` |
 | `internal/srstag` | Content-addressed local SRS filename generation (`name-<hash8>`) for dedup. | `srstag.go` |
 | `internal/urlsafe` | URL-scheme allowlist for clickable affordances (http/https/tg allowed; javascript/file/data blocked). | `url.go` |
@@ -71,7 +71,7 @@ Each package is self-contained and dependency-free (or depends only on `debuglog
 | `internal/ctxutil` | Sleep-aware context helper. | `sleep.go` |
 | `internal/process` | Thin process-list wrapper used by runtime checks. | `process.go` |
 | `internal/wizardsync` | Fyne-free predicates for GUI→model merge (`GuiTextAwaitingProgrammaticFill`, `FinalOutboundSelectReadLooksStale`) — unit-testable without CGO/GL. | `guards.go` |
-| `internal/dialogs` | Shared dialog primitives independent of `ui` (custom dialog, download-failed dialog, auto-hide info, command + Retry dialog, action list with a status line — `ShowActions`, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). | `dialogs.go` |
+| `internal/dialogs` | Shared dialog primitives independent of `ui` (custom dialog, download-failed dialog, auto-hide info, command + Retry dialog, action list with a status line — `ShowActions`, [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). | `dialogs.go` |
 | `internal/lxdclient` | mTLS client for the `sing-box lxd` daemon ([SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md)/097): admin REST calls, certificate pinning (never optional), one-time invite parsing (`address#fingerprint#code`), per-machine client identity, channel detection, host telemetry + clients-info readers. No app state. | `client.go`, `identity.go`, `invite.go`, `host.go` |
 | `internal/daemonpb` | Generated protobuf/gRPC stubs of the `sing-box lxd` daemon protocol, vendored from the sing-box-lx fork by `scripts/sync_daemonpb.sh` (revision in `SYNC_REV`); not edited by hand. | `started_service*.pb.go`, `managed_service*.pb.go` |
 | `internal/emojitag` | Emoji in node names: finding them (a flag is a pair of regional indicators) and building/toggling the OR-regex over them; shared by the Direction flag picker and the server filter window. | `emojitag.go` |
@@ -116,7 +116,7 @@ the read-only legacy `ParserConfig` projection, ULID/identity, subscription node
 | `record_clone.go` | `CloneRule` / `CloneDNSServer` / `CloneDNSRule` for callers that carry records out of the state (backup export). |
 | `dns_options.go` | DNS records: kind discriminator (template/preset/user) + `body` (state v8; the v6 flat shape with custom Marshal/Unmarshal is gone). [SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md): `TemplateCatalog` (seeded by `SeedDNSTemplateCatalog` in `record_vars.go`), `DNSServerHolders` (who holds a server, `used_by` of the contract). |
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (idempotent add/remove preset DNS entries on Rule toggle). |
-| `save.go` | Memory→disk: `marshalDisk` (v10 layout, canonical fields only; `ParserConfig` is not read), `keepPreV9File` (`.vN.bak` before the first v10 overwrite), atomic fsync+rename, [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) backup; `MarshalV8` for debug surfaces. |
+| `save.go` | Memory→disk: `marshalDisk` (v10 layout, canonical fields only; `ParserConfig` is not read), `keepPreV9File` (`.vN.bak` before the first v10 overwrite), atomic fsync+rename, [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) backup; `MarshalV8` for debug surfaces. |
 | `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: the schema major read without loading or migrating. |
 | `load_router.go` | `Load`/`Parse`: schema detection (top-level vs `meta.version`), routes to `parseV8` (v8+), the v7 document migration, or the v6/v5/v2-v4 parsers. |
 | `disk_v8.go` | `diskStateV8` (the write shape: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |
@@ -143,7 +143,7 @@ the read-only legacy `ParserConfig` projection, ULID/identity, subscription node
 | `source_fold_migrate.go` / `auto_mode_migrate.go` / `node_warnings_migration.go` | One-time load passes: old subscription flags → fold, `auto.mode` → the v10 form, recount of node warning codes. |
 | `diff.go` | Change detection: `CacheStale` (parser impact) / `ConfigStale` (template impact). |
 | `ulid.go` | Monotonic Crockford-base32 ULID generator. |
-| `provider_announce.go` | Parsed announcement headers ([SPEC 061](../SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)): HWID-binding status, max-devices. |
+| `provider_announce.go` | Parsed announcement headers ([SPEC 061](../SPECS/061-F-C-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)): HWID-binding status, max-devices. |
 
 ### `core/snapshot`
 
@@ -162,18 +162,18 @@ handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
 | `format.go` | Indentation + JSON formatting helpers (`Indent`, `FormatSectionJSON`). |
 | `dns_merge.go` | `MergeDNSSection` — overlay DNS servers/rules/final/strategy onto template DNS; strip wizard-only fields. |
 | `route_merge.go` | `MergeRouteSection` — append enabled custom-rules + SRS rule_sets; remote→local rule_set conversion. |
-| `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)) — second pass appending preset-bundled fragments via the resolvers; dedup by tag. |
-| `preset_expand.go` | `ExpandPreset` — substitute `@vars`, eval `if`/`if_or`, prefix tags, clean dangling rule_set refs → `PresetFragments`. (Unified `evalIf` in [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) Stage 3b.) |
-| `preset_outbounds.go` | Preset outbound expansion (add/update modes, [SPEC 055](../SPECS/055-F-S-PRESET_OUTBOUNDS/SPEC.md)/057). |
+| `preset_merge.go` | `MergePresetsIntoRoute`/`MergePresetsIntoDNS` ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)) — second pass appending preset-bundled fragments via the resolvers; dedup by tag. |
+| `preset_expand.go` | `ExpandPreset` — substitute `@vars`, eval `if`/`if_or`, prefix tags, clean dangling rule_set refs → `PresetFragments`. (Unified `evalIf` in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage 3b.) |
+| `preset_outbounds.go` | Preset outbound expansion (add/update modes, [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md)/057). |
 | `resolve_dns.go` | `ResolveDNS` pure resolver: unify template/preset/user DNS with Active/Enabled/Locked metadata. |
 | `resolve_route.go` | `ResolveRoute` pure resolver: unify preset/inline/srs routing from `state.Rules`. |
-| `resolve_outbounds.go` | Per-entry outbound resolver (`Ref`/`Updates` merge, [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058). |
+| `resolve_outbounds.go` | Per-entry outbound resolver (`Ref`/`Updates` merge, [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058). |
 | `rules_pipeline.go` | Rule-order pipeline helpers shared by route resolution. |
 | `sync_outbounds.go` | `SyncOutboundsWithActivePresets` (adopt-on-first-sync; preset-bound outbound lifecycle). |
 | `migrate_outbounds_spec058.go` | `MigrateOutboundsToReferencedShape` one-shot v5→v6 outbound migration. |
 | `outbound_diff.go` | `OutboundFieldDiff` helper (USER patch computation for Edit dialog). |
 | `outbound_graph_sanitize.go` | **The final dependency-graph pass.** One walk over every edge kind (group member / detour / chain position) to a fixpoint: dangling refs, cross-edge cycles, emptied groups, a `default` outside its members, and the chain invariants the core only checks at `run`. Degrades one element with a warning instead of handing the core a config it rejects whole. **A new kind of edge belongs here, not in a fourth private check.** |
-| `tls_transforms.go` | **[SPEC 092](../SPECS/092-F-O-TLS_ANTIDPI_TRANSFORMS/SPEC.md).** Opt-in anti-DPI TLS transforms (fragment / record fragment / mixed-case SNI) applied to first-hop outbounds before emit. |
+| `tls_transforms.go` | **[SPEC 092](../SPECS/092-F-C-TLS_ANTIDPI_TRANSFORMS/SPEC.md).** Opt-in anti-DPI TLS transforms (fragment / record fragment / mixed-case SNI) applied to first-hop outbounds before emit. |
 | `sync_dns.go` | DNS list sync between the UI model and canonical state. |
 | `parsed_cache.go` | In-memory parsed-node cache used by build. |
 | `secrets.go` | Materialize/redact secret fields during build. |
@@ -184,16 +184,16 @@ handlers + the `ResolveDNS`/`ResolveRoute`/`ExpandPreset` resolvers.
 
 | File | Purpose |
 |------|---------|
-| `outbound_generator.go` | `GenerateOutboundsFromParserConfig` orchestrator + `GenerateNodeJSON`/`GenerateEndpointJSON`/`GenerateSelectorWithFilteredAddOutbounds` (thinned after [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) splits). |
+| `outbound_generator.go` | `GenerateOutboundsFromParserConfig` orchestrator + `GenerateNodeJSON`/`GenerateEndpointJSON`/`GenerateSelectorWithFilteredAddOutbounds` (thinned after [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) splits). |
 | `outbound_validity.go` | Three-pass algorithm: `buildOutboundsInfo` → `computeOutboundValidity` (topological sort, cycle-detect) → `generateSelectorJSONs`. |
 | `outbound_jsonbuilder.go` | `JSONBuilder{parts}` with insertion-order-safe `AppendField` (replaces `fmt.Sprintf`+`strings.Join`). |
 | `outbound_filter.go` | Node filtering for selectors (`filterNodesForSelector`, `FilterNodesExcludeFromGlobal`, expose synthetic node, preview helpers). A filter key whose regex does not compile is dropped as if absent — a typo must not cost the user every node, and fixing it in `MatchesPattern` would break subscription skip-filters, where "broken = matched everything" throws all nodes away. |
-| `direction_twins.go` | Pass 0 of the generator ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)): drops disabled Directions, expands each `auto` into a paired `<tag>-auto` urltest, and holds the empty-Direction fallback (`[block, direct]`, default=block) plus the "filter matched nothing" warning. Twins are build-only — keeping them in state would mean two objects to hand-sync. |
-| `chain_nodes.go` | **[SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md).** Chain sources become nodes here, once the whole pool is loaded: positions reference tags that are only final after every source is parsed. A chain may only reference a chain declared **above** it, so cycles are impossible by construction. A chain failing validation does not become a node at all. |
+| `direction_twins.go` | Pass 0 of the generator ([SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md)): drops disabled Directions, expands each `auto` into a paired `<tag>-auto` urltest, and holds the empty-Direction fallback (`[block, direct]`, default=block) plus the "filter matched nothing" warning. Twins are build-only — keeping them in state would mean two objects to hand-sync. |
+| `chain_nodes.go` | **[SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md).** Chain sources become nodes here, once the whole pool is loaded: positions reference tags that are only final after every source is parsed. A chain may only reference a chain declared **above** it, so cycles are impossible by construction. A chain failing validation does not become a node at all. |
 | `chain_generator.go` | Emission of the `type: chain` object (positions in packet order, `strip`, `rewrite`, `idle_timeout`). |
 | `chain_validate.go` | The invariants `sing-box check` misses (only `run` fails): a `strip` key a hop body requires (`ChainUnstripRequired` — registry `on_hop_required`, judged by `nodeflow.StripBlocked`; `tls.utls` on a REALITY hop is kept, the chain builds), a nested chain off position 0. Also `ChainLayerTag` — the `<chain>#<i>` service-tag scheme used by the layered probe. |
 | `chain_cycle.go` / `detour_group_cycle.go` | Direction↔chain and node↔group-it-dials-through cycles: the element drops out of the group's **members** rather than taking the config down. The detour itself is **never stripped** — the node stays in the config and keeps dialling through its hop ([SPEC 113](../SPECS/113-F-C-AUDIT_FIXES/SPEC.md)-B: removing the key is a silent direct dial, which is forbidden). An unavailable detour target is handled separately: the key is removed with a `detour_unavailable` warning and the node stays (contract 1.1.171). |
-| `folder_replaces.go` | **[SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md).** Expands a folder's/subscription's swap (`replace {mode: manual\|auto\|both, tag, auto?}`) into local groups at build time — a selector, an auto group, or a selector plus its `<tag>-auto` twin (the same suffix as Direction twins); nothing is stored in state. A swap tag already declared by a Direction, a swap above or a template tag is not built (`replace_tag_conflict`); built swap tags are claimed in the final-tag counter before nodes, so a namesake node gets `-2`. |
+| `folder_replaces.go` | **[SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md).** Expands a folder's/subscription's swap (`replace {mode: manual\|auto\|both, tag, auto?}`) into local groups at build time — a selector, an auto group, or a selector plus its `<tag>-auto` twin (the same suffix as Direction twins); nothing is stored in state. A swap tag already declared by a Direction, a swap above or a template tag is not built (`replace_tag_conflict`); built swap tags are claimed in the final-tag counter before nodes, so a namesake node gets `-2`. |
 | `outbound_share.go` | Share-URI lookup from a written `config.json` (`GetOutboundMapByTag`, `ShareProxyURIForOutboundTag`). |
 | `config_loader.go` | Read `config.json` (JSONC-aware): selector groups, TUN interface name, `experimental.cache_file`. |
 | `varsubst.go` | `SubstituteParserConfigPlaceholders` — resolve `@name` placeholders in outbound options (template defaults + state override). |
@@ -254,13 +254,13 @@ The architecture — pipeline stages, the source space, execution order, the rev
 | `xray_json_array.go` / `xray_element_engine.go` / `xray_outbound_convert.go` / `xray_protocols.go` / `xray_balancer.go` | The Xray JSON array at **document** level: which element becomes a node, which becomes a chain hop (`xrayChainHopFromOutbound`; the hop is translated by the same engine section as a node), which becomes a balancer group; `remarks`→Label, slug tags, server ownership. The element itself is translated by the engine (`parseXrayElementByEngine`). |
 | `share_uri.go` | `ShareURIFromOutbound` / `ShareURIFromWireGuardEndpoint` — the reverse direction: a node body in `config.json` form → a share URI (`contract/docs/MAPPER_ENGINE.md` §9). |
 | `share_uri_secret.go` | `ShareURICarriesPrivateKey` — one predicate for every place a link is handed out: a link carrying a **private key** is only produced after an explicit confirmation. Judged by the node body and its scheme, not by grepping the finished link. |
-| `utf8_utils.go` | Consolidated UTF-8 validate/repair (`FixUTF8*`, `HasControlChars`) — [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) dedup. |
-| `encoding_utils.go` | Consolidated multi-variant base64 decode — [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) dedup. |
+| `utf8_utils.go` | Consolidated UTF-8 validate/repair (`FixUTF8*`, `HasControlChars`) — [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) dedup. |
+| `encoding_utils.go` | Consolidated multi-variant base64 decode — [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) dedup. |
 
 ### `core/backup` — LX Backup v1 (portable settings exchange)
 
 **Responsibility:** Export/import of settings in the format shared with the LxBox
-mobile app ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md) phase 4). Schema: `contract/schema/backup.schema.json`,
+mobile app ([SPEC 103](../SPECS/103-F-C-LX_SHARED_CONTRACT/SPEC.md) phase 4). Schema: `contract/schema/backup.schema.json`,
 semantics: `contract/docs/BACKUP.md`.
 
 | File | Purpose |
@@ -275,7 +275,7 @@ semantics: `contract/docs/BACKUP.md`.
 
 ### `core/template` — template load + presets + expression language
 
-**Responsibility:** Load `wizard_template.json`, apply per-platform params, extract presets ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md)), `@var`/`#if` substitution ([SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md)), validation.
+**Responsibility:** Load `wizard_template.json`, apply per-platform params, extract presets ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md)), `@var`/`#if` substitution ([SPEC 067](../SPECS/067-F-C-TEMPLATE_EXPRESSIONS/SPEC.md)), validation.
 
 | File | Purpose |
 |------|---------|
@@ -285,7 +285,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `ifexpr.go` | `#if` predicate evaluation forms (equality, `#in`/`#matches`/`#not`, AND/OR short-circuit). |
 | `vars_resolve.go` / `vars_default.go` | Var resolution (`VarAppliesOnGOOS`, `ParamBoolVarTrue`) + object `default_value` selection (GOOS/win7/default). |
 | `preset_loader.go` / `preset_types.go` / `preset_outbounds.go` | Preset parsing + types (rules / dns / outbounds / vars). |
-| `cond_deps.go` | Static dependency extraction from a condition ([SPEC 107](../SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md)) — the index behind per-row Settings updates, and itself part of the shared contract. |
+| `cond_deps.go` | Static dependency extraction from a condition ([SPEC 107](../SPECS/107-F-C-ENABLE_REACTIVE_CONDITIONS/SPEC.md)) — the index behind per-row Settings updates, and itself part of the shared contract. |
 | `preset_lite.go` | Adapter implementing the `state.PresetLite` interface (the interface itself lives in `core/state` to break the import cycle) + `PresetLiteMap` for `state.SyncDNSOptionsWithActivePresets`. |
 | `rule_utils.go` | Rule helpers (`HasOutbound`, `GetDefaultOutbound`, `CloneRuleRaw`). |
 
@@ -336,7 +336,7 @@ semantics: `contract/docs/BACKUP.md`.
 
 ### `core/events`
 
-**Responsibility:** Typed synchronous EventBus ([SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md)) — see ARCHITECTURE.md §4.
+**Responsibility:** Typed synchronous EventBus ([SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md)) — see ARCHITECTURE.md §4.
 - `events.go` — `EventKind` enum (3 kinds) + `Event`/`Handler`/`Cancel` + `Bus` interface.
 - `payloads.go` — `StateChangedPayload`, `ConfigBuiltPayload`, `VpnStateChangedPayload`.
 - `memory_bus.go` — `MemoryBus`: `RWMutex`-guarded handler map, panic-isolated sync `Publish`.
@@ -360,13 +360,13 @@ semantics: `contract/docs/BACKUP.md`.
 | `controller.go` | `AppController` singleton: `NewAppController` (now the **sole** constructor — the half-wired `GetController` fallback is gone) + `GetController`/`GetControllerOrPanic`; holds services + EventBus + UI callbacks; publishes `VpnStateChanged`; idempotent `GracefulExit` (`sync.Once`). (Still ~827 LOC; field/lock extraction deferred — ADR-070-7.) |
 | `backend.go` | `CoreBackend` — the engine seam every caller above it uses instead of touching the process manager or Clash client directly. |
 | `backend_legacy.go` | `LegacyBackend` — classic engine: spawn + supervise `sing-box run`, Clash HTTP control plane. |
-| `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — lxd engine: gRPC control plane, structured DNS, connection and tailnet streams for the profiler. Daemon platforms: `darwin \|\| (windows && !386)` ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)). |
+| `backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`) | `DaemonBackend` — lxd engine: gRPC control plane, structured DNS, connection and tailnet streams for the profiler. Daemon platforms: `darwin \|\| (windows && !386)` ([SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)). |
 | `backend_daemon_openconnect.go` | OpenConnect status stream of the local daemon and answers to second-factor / SSO challenges; resubscribes with backoff, stops for good when the core is built without `with_openconnect`. |
-| `chain_probe.go` | **[SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md).** Shared plumbing for the layered chain probe. Lives in `core`, not in a transport: the local daemon and a remote machine ask the core over the very same RPCs, and a disagreement about which tag is sent or how the answer is read would produce different diagnoses for one chain. |
+| `chain_probe.go` | **[SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md).** Shared plumbing for the layered chain probe. Lives in `core`, not in a transport: the local daemon and a remote machine ask the core over the very same RPCs, and a disagreement about which tag is sent or how the answer is read would produce different diagnoses for one chain. |
 | `core_chain_capability.go` | `CoreSupportsChain` — whether the installed core has the `chain` outbound (build tag `with_lx_chain`), read from `sing-box version`; a core without it rejects the whole config. |
 | `backend_daemon_stub.go` (+ `debugapi_wiring_daemon_stub.go`, `purge_other.go`) | Stubs for Linux and Win7 (`!darwin && (!windows \|\| 386)`) so the rest of the code compiles without the engine (this is what keeps the Win7 build clean). |
-| `daemon_manager.go` (+ `_darwin.go`, `_windows.go`) | Daemon lifecycle from the launcher's side: the command strings it hands the user (`--service=install` / `=uninstall [--purge]` / `lxd client add`), pairing, daemon passport (`GET /admin/info`), config preparation, the dialog after a core update. `_darwin.go`: launchd label and plist, bootstrap / kickstart, sudo rendering, Terminal; `_windows.go`: extension-point stubs, the engine closed ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)). Runs nothing privileged itself. |
-| `daemon_service_state.go` (+ `_darwin.go`, `_windows.go`) | **[SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md).** Service classifier: reads the launchd plist, checks the root-owned copy of the core and its ownership chain (`/Library` → `PrivilegedHelperTools` → the flat copy file), compares sha256 with the launcher core (cached by dev/inode/size/mtime) and with the running daemon's passport. Verdicts: not installed / unsafe / stale / process stale / ok, and core too old — the install and copy commands are gated on the launcher core version (≥ 1.14.1-lx.12, its release candidates included). Reads only, no sudo. Shared: states, version gate, sha and process verdicts, hash and version caches; `_darwin.go`: `/Library` layout, plist, the uid chain link (`Stat_t`), the cache key, launchd; `_windows.go`: stubs (the service is "not installed"). |
+| `daemon_manager.go` (+ `_darwin.go`, `_windows.go`) | Daemon lifecycle from the launcher's side: the command strings it hands the user (`--service=install` / `=uninstall [--purge]` / `lxd client add`), pairing, daemon passport (`GET /admin/info`), config preparation, the dialog after a core update. `_darwin.go`: launchd label and plist, bootstrap / kickstart, sudo rendering, Terminal; `_windows.go`: extension-point stubs, the engine closed ([SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)). Runs nothing privileged itself. |
+| `daemon_service_state.go` (+ `_darwin.go`, `_windows.go`) | **[SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md).** Service classifier: reads the launchd plist, checks the root-owned copy of the core and its ownership chain (`/Library` → `PrivilegedHelperTools` → the flat copy file), compares sha256 with the launcher core (cached by dev/inode/size/mtime) and with the running daemon's passport. Verdicts: not installed / unsafe / stale / process stale / ok, and core too old — the install and copy commands are gated on the launcher core version (≥ 1.14.1-lx.12, its release candidates included). Reads only, no sudo. Shared: states, version gate, sha and process verdicts, hash and version caches; `_darwin.go`: `/Library` layout, plist, the uid chain link (`Stat_t`), the cache key, launchd; `_windows.go`: stubs (the service is "not installed"). |
 | `daemon_sysproxy_darwin.go` (+ `_windows.go`) | System proxy in daemon mode: on macOS the core sets it; on Windows the launcher sets and clears the user's WinINet proxy itself, with an ownership mark in `settings.json`. |
 | `daemon_tailscale_gc.go` | `syncTailscaleState` — tailnet node directories under the local daemon: queued removals and keep-alive of this machine's node directories (disabled nodes included); `startTailscaleTouchLoop` repeats it on every daemon connect and once a day and refreshes the daemon passport. |
 | `service_recipes.go` | Daemon service maintenance recipes: status / restart / log / last-good / core replacement / pairing commands per init system, the ssh wrapper and the daemon-link error classifier. Pure functions, used for the local service and for remote machines. |
@@ -380,8 +380,8 @@ semantics: `contract/docs/BACKUP.md`.
 | `openconnect_sso_callback.go` | Temporary `127.0.0.1` listener for OpenConnect SSO in callback mode: catches the gateway redirect after the browser login and passes the URL to the core; lives while the login dialog is open. |
 | `openconnect_certfix.go` | Buttons for an OpenConnect certificate error: edit the node's `tls` in the target's state and apply it (this computer: rebuild and restart; remote machine: rebuild and deploy). |
 | `dns_cache.go` | `ClearDNSCache` — clears the DNS cache of a running core through the daemon's gRPC (own core in daemon mode or a remote machine); `DNSCacheRPCAvailable` says whether that path applies. |
-| `classic_privileged.go` (+ `_darwin.go`, `_windows.go`, `_other.go`) | **[SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).** Gate of the classic privileged (TUN) start: the root-owned copy of the core must exist, pass the ownership chain and match the launcher core by sha256 (functions and hash cache of `daemon_service_state.go`); dialog texts in `_darwin.go`; otherwise a dialog with one sudo command (`lxd --service=copy`, or `--service=install` when the daemon service is installed) and Retry; a WARN after a core download when the copy falls behind. Reads only, no sudo. |
-| `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, crash/restart state machine, privileged-shell exit handling (the TUN start goes through the copy gate, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)), TUN/phantom-adapter cleanup before Start ([SPEC 065](../SPECS/065-B-N-CLEANUP_GHOST_WINTUN_ADAPTERS/SPEC.md)). |
+| `classic_privileged.go` (+ `_darwin.go`, `_windows.go`, `_other.go`) | **[SPEC 137](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).** Gate of the classic privileged (TUN) start: the root-owned copy of the core must exist, pass the ownership chain and match the launcher core by sha256 (functions and hash cache of `daemon_service_state.go`); dialog texts in `_darwin.go`; otherwise a dialog with one sudo command (`lxd --service=copy`, or `--service=install` when the daemon service is installed) and Retry; a WARN after a core download when the copy falls behind. Reads only, no sudo. |
+| `process_service.go` | `ProcessService`: `Start`/`Stop`/`Monitor`, crash/restart state machine, privileged-shell exit handling (the TUN start goes through the copy gate, [SPEC 137](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)), TUN/phantom-adapter cleanup before Start ([SPEC 065](../SPECS/065-B-C-CLEANUP_GHOST_WINTUN_ADAPTERS/SPEC.md)). |
 | `crash_handler.go` | `decideCrashAction` — the single decision of what to do after sing-box exits (normal and privileged paths); pure logic over flags and the restart counter, side effects stay with the callers. |
 | `process_detect_darwin.go` (+ `process_detect_stub.go`) | Finds a running `sing-box run` by its full command line (`pgrep -f`), so the `sing-box lxd` daemon and `sing-box check` do not match; the stub sends other platforms to the name-based scan and finds the elevated core copy in the user session on Windows. |
 | `own_tun_names.go` | `refreshOwnTunNames` — passes the exact TUN interface names of the freshly built `config.json` to `netiface`, so a foreign system tunnel stays a valid `bind_interface` uplink. |
@@ -395,8 +395,8 @@ semantics: `contract/docs/BACKUP.md`.
 | `srs_refresh.go` | Refresh of local rule-sets (`.srs`): the hourly loop of `auto_update.go` re-downloads files whose period expired, build and core start download only missing files; freshness is the file's modification time. |
 | `machine_auto_deploy.go` | Auto-update of remote machines' subscriptions and auto-deploy when only the nodes changed: runs after the local sweep for machines with `AutoDeploySubscriptions`; `AutoDeployMachine` serves the Debug API run. |
 | `log_level.go` | Headless log-level apply (Load→mutate→Save). |
-| `elevation.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md).** Windows elevation on demand: TUN gate in `ProcessService.Start` and its dialog (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (`flag.Visit` args + `-handoff`, `platform.RunElevated`, then `GracefulExit`), `SwitchToProxyMode`, Kill of an elevated core without rights, `setLocalStateVars` (shared with `log_level.go`), the INFO line of skipped admin-only cleanups. |
-| `autostart.go` | **[SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §8.** Start with Windows: state for Settings, `SetAutostart`, `AutostartCLI` (`-autostart=on|off`), removal in Remove all data / `-purge-data` only when the value points to this exe. |
+| `elevation.go` | **[SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md).** Windows elevation on demand: TUN gate in `ProcessService.Start` and its dialog (Restart as administrator / Switch to proxy mode), `RestartAsAdministrator` (`flag.Visit` args + `-handoff`, `platform.RunElevated`, then `GracefulExit`), `SwitchToProxyMode`, Kill of an elevated core without rights, `setLocalStateVars` (shared with `log_level.go`), the INFO line of skipped admin-only cleanups. |
+| `autostart.go` | **[SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §8.** Start with Windows: state for Settings, `SetAutostart`, `AutostartCLI` (`-autostart=on|off`), removal in Remove all data / `-purge-data` only when the value points to this exe. |
 | `paths_info.go` | `PathsInfo` — the layout paths block for Settings → Storage, Copy paths and `GET /debug/paths`; `PathsInfoFor` builds it before the controller exists (`-paths` flag). |
 | `storage_switch.go` | The Portable switch in Settings → Storage: availability per platform and layout, the switch target, leftovers, `SwitchPortable` and the restart into the new layout. |
 | `purge.go` (+ `purge_daemon.go`) | Remove all data: the plan and its execution for Settings → Storage and the `-purge-data` flag; network cleanup; the daemon uninstall hint when the service is installed. |
@@ -423,7 +423,7 @@ semantics: `contract/docs/BACKUP.md`.
 
 ### `api` — Clash API client
 
-**Responsibility:** Outbound Clash API HTTP client (proxy list / switch / delay). Split per concern in [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md).
+**Responsibility:** Outbound Clash API HTTP client (proxy list / switch / delay). Split per concern in [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md).
 
 | File | Purpose |
 |------|---------|
@@ -445,7 +445,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `server.go` | HTTP server scaffold: Bearer auth, route table, facade to `AppController`. |
 | `state_endpoints.go` | `/state/*` read + atomic-mutation endpoints (rules, DNS rules, log level). |
 | `settings_endpoints.go` | `/settings/*` read/write. |
-| `traffic_endpoints.go` | `/traffic/*` (status/live/sessions) wrapping `internal/traffic` ([SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md)). |
+| `traffic_endpoints.go` | `/traffic/*` (status/live/sessions) wrapping `internal/traffic` ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md)). |
 | `snapshot.go` | `/snapshot` endpoint wrapping `core/snapshot.Build`. |
 
 ---
@@ -476,9 +476,9 @@ semantics: `contract/docs/BACKUP.md`.
 | `parser.go` | `ParseAndPreview`, `ApplyURLToParserConfig` (classify lines, build ProxySource, restore tag prefix/postfix). |
 | `create_config.go` | `BuildPreviewConfig`/`BuildTemplateConfig`, route-config-from-model, secret materialization (preview vs production). |
 | `wizard_dns.go` | DNS public API (`ApplyWizardDNSTemplate`, `LoadPersistedWizardDNS`, `DNSTagLocked`, `DNSTagFromTemplate`). |
-| `reconcilers.go` | DNS server reconciliation (extracted from `wizard_dns.go`, [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
-| `fillers.go` | DNS auxiliary fill / pick defaults (extracted, [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
-| `validators.go` | DNS validation (`ValidateDNSModel`) (extracted, [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
+| `reconcilers.go` | DNS server reconciliation (extracted from `wizard_dns.go`, [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
+| `fillers.go` | DNS auxiliary fill / pick defaults (extracted, [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
+| `validators.go` | DNS validation (`ValidateDNSModel`) (extracted, [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
 | `dns_helpers.go` | Hoisted `parseTemplateDNSOptions`/`extractTemplateDNSTags` (kills the import-cycle dup). |
 | `template_helpers.go` | Merged `effectiveTemplate` (was `effectiveWizardConfig` + `effectiveTemplateConfig`). |
 | `dns_settings_vars.go` / `preset_bundled_dns.go` | DNS scalar vars (strategy/final/resolver) + preset-bundled DNS materialization. |
@@ -502,7 +502,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `gui_state.go` | Pure GUI state container (Fyne widgets only) + `ChildWindowsOverlay` + `RuleWidget`. |
 | `presenter_sync.go` | Bidirectional model↔GUI sync (`SyncModelToGUI`/`SyncGUIToModel`/`MergeGUIToModel`) with stale-read guards. |
 | `presenter_state.go` | `CreateStateFromModel`, `SaveCurrentState`/`SaveStateAs`, `LoadState` (9-step recovery), rule/DNS order sync. |
-| `presenter_state_helpers.go` | Restore helpers extracted from `presenter_state.go` ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
+| `presenter_state_helpers.go` | Restore helpers extracted from `presenter_state.go` ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) Stage F). |
 | `presenter_save.go` | Save pipeline (state-only post-SPEC-045): validate → GUI→model → `state.Save` → publishes `StateChanged` → auto-rebuild → success dialog. |
 | `presenter_methods.go` | `SetSaveState`, `RefreshOutboundOptions` (+ debounced ~300 ms), `InitializeTemplateState`. |
 | `presenter_async.go` | `TriggerParseForPreview`, `UpdateTemplatePreviewAsync`. |
@@ -536,14 +536,14 @@ semantics: `contract/docs/BACKUP.md`.
 | `app.go` | Root tab container (Local / Remote / Diagnostics / Settings / Help); subscribes `VpnStateChanged`. |
 | `local_remote_tabs.go` | Two-column composition shared by both main tabs — proxy list on the left, management on the right ([SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md)). |
 | `core_dashboard_tab.go` | Core dashboard: sing-box status, version/download/wintun blocks, config status, state selector, subscription toast panel. |
-| `core_dashboard_tab_helpers.go` / `_status.go` / `core_dashboard_subs_status.go` | Dashboard sub-builders + status updaters + subscription-status panel ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) split). |
+| `core_dashboard_tab_helpers.go` / `_status.go` / `core_dashboard_subs_status.go` | Dashboard sub-builders + status updaters + subscription-status panel ([SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) split). |
 | `clash_api_tab.go` | Proxy list shared by both tabs: sort/filter/ping, active-proxy tracking, selector dropdown, share-URI export, balancer pool. (Still ~1701 LOC; decomposition deferred.) |
 | `clash_api_tab_helpers.go` / `_render.go` / `_autorefresh.go` | Proxy-list helpers, row rendering, auto-refresh loop. |
-| `clash_remote.go` | [SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md) remote Clash API endpoint resolver. |
+| `clash_remote.go` | [SPEC 064](../SPECS/064-F-C-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md) remote Clash API endpoint resolver. |
 | `lxd_remote_override.go` | Scope-aware resolution of the remote override, so Local keeps talking to the local core while Remote follows the selected machine. |
 | `machine_list_panel.go` | Remote tab's right column: one row per machine (name, platform, address, core state) with Configure / Start-Stop / Deploy / edit / remove and the **More** block. |
 | `machine_add_window.go` | Add-machine window (invite paste, pairing). |
-| `connection_window.go` / `connection_local.go` / `connection_local_daemon_darwin.go` / `_stub.go` | Connection-settings window: **Remote** tab = [SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md) Clash override, **Local** tab = core engine (Process / Daemon radio, install & pairing commands). |
+| `connection_window.go` / `connection_local.go` / `connection_local_daemon_darwin.go` / `_stub.go` | Connection-settings window: **Remote** tab = [SPEC 064](../SPECS/064-F-C-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md) Clash override, **Local** tab = core engine (Process / Daemon radio, install & pairing commands). |
 | `command_row.go` (+ `_darwin.go`) | The row that hands a privileged command to the user — copy / open in Terminal, no privileged execution of its own. |
 | `machine_profiler.go` | Per-machine Traffic Profiler instance + window ([SPEC 099](../SPECS/099-F-C-REMOTE_TRAFFIC_PROFILER/SPEC.md)); one per machine, dies with its channel. |
 | `machine_host_window.go` / `machine_host_format.go` | Host-telemetry window (CPU, load, memory, temperature, FDs, disks, interfaces) with fixed-width table formatting. |
@@ -566,16 +566,16 @@ semantics: `contract/docs/BACKUP.md`.
 | `source_tab.go` | Sources tab: URL input, source list, preview-all window launcher. |
 | `source_edit_window.go` + `source_edit_overview.go` / `_raw.go` / `_misc.go` | Per-source edit window (settings / preview / raw JSON; exclude/expose markers). |
 | `source_meta_format.go` / `source_support_link.go` | Source metadata formatting + support/web-page link. |
-| `source_replace_tab.go` | **[SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md).** Group tab of the source window: the swap (`replace`) — selector / auto group / selector with an auto default, plus the explicit swap tag (no positional tag any more). |
-| `source_chain_tab.go` / `source_chain_hops.go` / `source_chain_rewrite.go` | **[SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md).** Hop-chain form: positions in packet order (drag reorder), candidate picker (node / group / Direction / builtin), `rewrite` table (protocol · key · JSON value, `null` deletes). Refuses the combinations the core rejects only at `run` — the form is the only line of defence there. |
+| `source_replace_tab.go` | **[SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md).** Group tab of the source window: the swap (`replace`) — selector / auto group / selector with an auto default, plus the explicit swap tag (no positional tag any more). |
+| `source_chain_tab.go` / `source_chain_hops.go` / `source_chain_rewrite.go` | **[SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md).** Hop-chain form: positions in packet order (drag reorder), candidate picker (node / group / Direction / builtin), `rewrite` table (protocol · key · JSON value, `null` deletes). Refuses the combinations the core rejects only at `run` — the form is the only line of defence there. |
 | `target_tab.go` | Target tab for a remote machine ([SPEC 097](../SPECS/097-F-C-REMOTE_CONFIG_TARGET/SPEC.md)): gateway mode + LAN interfaces. |
 | `files_tab.go` | Files tab: build `config.json` into a file, view it read-only in a separate window. |
-| `settings_reactive.go` | **[SPEC 107](../SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md).** Per-row gate recomputation on the Settings tab: a static dependency index updates only the rows whose condition actually changed. |
-| `settings_backup.go` | LX Backup export/import UI ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md) phase 4). |
-| `dns_server_form.go` / `dns_template_vars.go` | **[SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md).** Per-kind DNS server forms (UDP/TCP/DoT/DoH/group) + template-declared server parameters. |
+| `settings_reactive.go` | **[SPEC 107](../SPECS/107-F-C-ENABLE_REACTIVE_CONDITIONS/SPEC.md).** Per-row gate recomputation on the Settings tab: a static dependency index updates only the rows whose condition actually changed. |
+| `settings_backup.go` | LX Backup export/import UI ([SPEC 103](../SPECS/103-F-C-LX_SHARED_CONTRACT/SPEC.md) phase 4). |
+| `dns_server_form.go` / `dns_template_vars.go` | **[SPEC 109](../SPECS/109-F-C-DNS_FULL_CONFIGURATOR/SPEC.md).** Per-kind DNS server forms (UDP/TCP/DoT/DoH/group) + template-declared server parameters. |
 | `rules_tab.go` / `rules_unified_rows.go` | Routing rules list (add/edit/delete, SRS auto-download, per-rule outbound select). |
 | `dns_tab.go` / `dns_unified_rules.go` / `dns_user_rules.go` / `dns_preset_bundled.go` | DNS servers + unified rules editor (preset + user). |
-| `settings_tab.go` + `settings_tun_darwin.go` / `settings_tun_stub.go` | Template-vars settings; darwin TUN-off cleanup of root-owned leftovers with the launcher's own uid (no AEWP, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).1). |
+| `settings_tab.go` + `settings_tun_darwin.go` / `settings_tun_stub.go` | Template-vars settings; darwin TUN-off cleanup of root-owned leftovers with the launcher's own uid (no AEWP, [SPEC 137](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md).1). |
 | `preset_ref_edit_dialog.go` / `preset_ref_convert.go` / `preset_ref_srs.go` | Preset-ref edit/convert/SRS handling. |
 | `library_rules_dialog.go` | Template-preset library picker (Add selected → CustomRules). |
 | `tight_vbox.go` / `tight_hbox.go` | Compact vbox/hbox layout helpers (`tight_hbox.go` packs row icons with a negative gap, `rowIconGap`). |
@@ -635,7 +635,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `check_with_content.go` | `CheckWithContent`: checkbox + content that toggles the check on tap. |
 | `hover_forward.go` | `HoverForwardButton`/`Select`/`TTButton`: forward child hover to the parent row. |
 | `tap_wrap.go` / `secondary_tap_wrap.go` | Tap / secondary-tap (context-menu) wrappers with modifier capture. |
-| `tooltip.go` | `SetToolTipSafe` helper (consolidated tooltip type-assertion, [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) dedup). |
+| `tooltip.go` | `SetToolTipSafe` helper (consolidated tooltip type-assertion, [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md) dedup). |
 | `doc.go` | Package doc: embedding rules, hover-forwarding patterns. |
 
 ### `ui/icons`

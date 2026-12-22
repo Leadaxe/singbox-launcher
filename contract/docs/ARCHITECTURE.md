@@ -171,7 +171,7 @@ override `<кейс>.expected.lxbox.json`; кейс схемы, которой �
 
 Изменение реестра или корпуса = новая версия контракта (`VERSION`, строка в
 таблице версий `README.md`) и параграф для LxBox в `TASKS_LXBOX.md`. Почему
-решили так, а не иначе, — `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md`
+решили так, а не иначе, — `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md`
 (номера D-NNN).
 
 ## 7. Бэкап и шаблон

@@ -2,7 +2,7 @@
 
 **🌐 Язык**: [English](API.md) | Русский
 
-Локальный HTTP API на `127.0.0.1`, bearer-auth, выключен по умолчанию. **Самоописываемый** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): `GET /` отдаёт манифест, `GET /help` — список эндпоинтов, так что агенту достаточно дать base URL + токен. Группы: discovery/info, state read, state write, actions, traffic profiler, snapshot. Используется для автоматизации (bash + curl), MCP-обёрток для AI-агентов, CI/CD-валидации шаблонов, headless-deployment и снятия полного снапшота для bug-report’а (`/debug/snapshot`).
+Локальный HTTP API на `127.0.0.1`, bearer-auth, выключен по умолчанию. **Самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): `GET /` отдаёт манифест, `GET /help` — список эндпоинтов, так что агенту достаточно дать base URL + токен. Группы: discovery/info, state read, state write, actions, traffic profiler, snapshot. Используется для автоматизации (bash + curl), MCP-обёрток для AI-агентов, CI/CD-валидации шаблонов, headless-deployment и снятия полного снапшота для bug-report’а (`/debug/snapshot`).
 
 > Source of truth: код `core/debugapi/`. Этот документ — generated-style сводка из реальных handler-ов; [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) описывает оригинальный дизайн и осталась как историческая референс.
 
@@ -46,7 +46,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 
 ## Обнаружение и справка
 
-API **самоописываемый** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): дайте агенту base URL и токен — дальше он прочитает поверхность сам.
+API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): дайте агенту base URL и токен — дальше он прочитает поверхность сам.
 
 | Метод | Путь | Auth | Ответ |
 |---|---|---|---|
@@ -75,10 +75,10 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | GET | `/state` | Снимок рантайма: `{running, active_proxy, selected_group, singbox_version, subs_last_updated_unix}` |
 | GET | `/proxies` | Список прокси (`[]api.ProxyInfo`) — из текущего sing-box config |
 | GET | `/state/full` | Полный `state.json` (после load + миграций). Записи `warnings[]` узла несут `applied: false`, если правило реестра сообщено, но к написанному вручную узлу не применено (контракт 1.1.87, PARSING_PRINCIPLES §10); отсутствие = применено |
-| GET | `/state/rules` | `{"rules":[]state.Rule}` — секция [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) |
-| GET | `/state/dns` | Вся секция `state.DNSOptions` ([SPEC 056](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)) |
+| GET | `/state/rules` | `{"rules":[]state.Rule}` — секция [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) |
+| GET | `/state/dns` | Вся секция `state.DNSOptions` ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
 | GET | `/state/dns/rules` | `{"text":"..."}` — **только USER**-правила как wizard-текст. Preset-правила не включаются (они toggle-ref'ы) |
-| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merge'нутые после [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); поля [SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md) `label`/`disabled`/`auto` включены |
+| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merge'нутые после [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); поля [SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md) `label`/`disabled`/`auto` включены |
 | GET | `/state/log-level` | `{level, is_set, default, effective, allowed}` — `level` = сырое `vars[log_level]` (`""` если не задан), `effective` = что реально возьмёт sing-box (при пустом — `default`, т.е. `warn`) |
 
 ```bash
@@ -217,7 +217,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 ---
 
-## Перенос настроек ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md))
+## Перенос настроек ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md))
 
 То же, что делают кнопки *Экспорт…* / *Импорт…* на вкладке «Файлы»: снять переносимый слепок настроек и применить его в другом месте. Телом ответа едет сам файл LX Backup — сохранив его на диск, вы получаете файл, который лаунчер и LxBox откроют без распаковки.
 
@@ -256,7 +256,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 
 На **свежей установке** (файла `state.json` ещё нет) импорт всё равно работает: файл описывает настройку целиком, поэтому он сливается в чистое состояние и сохраняется. Экспорт в той же ситуации отвечает `404` — снимать нечего, и пустой файл был бы враньём о содержимом машины.
 
-**Ошибки:** `400` (`?format=` не `1.0`, пустое тело, не файл LX Backup, `lx_backup` новее, чем эта сборка читает), `409` (файл состояния написан другим мажором схемы — гейт [SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md), тот же, что у `PATCH /state/*`), `422` (файл разобран, но слить не удалось), `404` (только экспорт: нет `state.json`), `500` (только экспорт: не прочитан шаблон — без него у Направления, ссылающегося на шаблон, нет тела для файла), `405` (метод).
+**Ошибки:** `400` (`?format=` не `1.0`, пустое тело, не файл LX Backup, `lx_backup` новее, чем эта сборка читает), `409` (файл состояния написан другим мажором схемы — гейт [SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md), тот же, что у `PATCH /state/*`), `422` (файл разобран, но слить не удалось), `404` (только экспорт: нет `state.json`), `500` (только экспорт: не прочитан шаблон — без него у Направления, ссылающегося на шаблон, нет тела для файла), `405` (метод).
 
 ---
 
@@ -284,7 +284,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 ---
 
-## Traffic Profiler ([SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md))
+## Traffic Profiler ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md))
 
 Контроль за live DNS/TCP/UDP capture session'ом и просмотр rolling buffer'а (последние 60 секунд; параметр `last` клампится до 10 минут). Та же подсистема, что окно **Traffic Profiler** в Diagnostics.
 
@@ -324,7 +324,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/traffic/live?last=30s" | jq '.ev
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/debug/snapshot` | `core.snapshot.Build()` — template + state + cache + config.json в одном JSON-е. Идеально для bug-report'а |
-| GET | `/debug/paths` | Раскладка данных ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, ядро в работе (`core_path`, `core_source`, `core_version`, `shadowed_core`), шаблон (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) и `text` — тот же блок, что Settings → Storage → Copy paths и `singbox-launcher -paths` |
+| GET | `/debug/paths` | Раскладка данных ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, ядро в работе (`core_path`, `core_source`, `core_version`, `shadowed_core`), шаблон (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) и `text` — тот же блок, что Settings → Storage → Copy paths и `singbox-launcher -paths` |
 | POST | `/debug/notify` | Тестовое системное уведомление тем же путём, каким лаунчер шлёт свои. Тело `{"title"?, "body"?}`; пустые поля заменяются на `singbox-launcher` и `Test notification from the debug API`. Ответ: `{"ok":true,"via":"system"\|"fyne","title":"…","body":"…"}` — `system` на macOS (собственный путь уведомлений лаунчера, при отказе — через `osascript`), `fyne` на остальных платформах (уведомление Fyne). Нужен, чтобы проверить, доходят ли уведомления до центра уведомлений (на macOS приложению нужно разрешение) |
 | GET | `/debug/goroutines` | `runtime.Stack(all)` — дамп стеков всех горутин как `text/plain`, тот же текст, что Go печатает по SIGQUIT, но без остановки процесса. Заголовок `X-Goroutines` — их число. При зависшем UI: `goroutine 1` — главный цикл Fyne/GLFW |
 | GET | `/debug/ui` | Окна Fyne: размер канваса, тип контента, виджет в фокусе и **стек overlay-ев** каждого окна (тип, позиция, размер, дети). Capability `ui`. Fyne отдаёт любой клик только верхнему overlay-у, поэтому забытый overlay делает окно глухим к вводу при живом процессе — здесь это видно |
@@ -464,7 +464,7 @@ Start/stop ядра при daemon-движке идут через общие `/
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| GET | `/daemon/status` | Сопряжение, служба, доступность, статус ядра, паспорт демона; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — классификатор службы ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); при `core_too_old` (ядро лаунчера ниже lx.12) `/daemon/commands` отдаёт `install` пустым. Поля окна Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — почему `/admin/status` не ответил; пути паспорта `executable`, `log_path`, `listen`, `tls` (`null` — паспорта за сессию не было), `passport_seen_at`; `passport_cached: true` — демон молчит, значения из кэша сессии (`uptime_seconds` тогда нет) |
+| GET | `/daemon/status` | Сопряжение, служба, доступность, статус ядра, паспорт демона; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — классификатор службы ([SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); при `core_too_old` (ядро лаунчера ниже lx.12) `/daemon/commands` отдаёт `install` пустым. Поля окна Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — почему `/admin/status` не ответил; пути паспорта `executable`, `log_path`, `listen`, `tls` (`null` — паспорта за сессию не было), `passport_seen_at`; `passport_cached: true` — демон молчит, значения из кэша сессии (`uptime_seconds` тогда нет) |
 | POST | `/daemon/pair` | `{invite, secret?}` — сопряжение с локальным демоном |
 | POST | `/daemon/unpair` | Забыть сопряжение (ключи, пин, секрет) |
 | PATCH | `/daemon/settings` | `{addr?, secret?}` |
@@ -473,7 +473,7 @@ Start/stop ядра при daemon-движке идут через общие `/
 
 ---
 
-## Цепочки `/chains/*` ([SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md))
+## Цепочки `/chains/*` ([SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md))
 
 Группа гейтится ровно как `/daemon/*` — регистрируется только когда подключён
 локальный демон (`capabilities.daemon`): послойная проба идёт по его

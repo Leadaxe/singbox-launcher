@@ -82,10 +82,10 @@ Linux, администратор или `SYSTEM` на Windows. Такие пр�
   окружение, список утилит), принимается после живого старта с настоящими
   высокими правами на целевой платформе. Тесты без таких прав потерю прав не
   показывают: эффективный и реальный uid там равны
-  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [шелл старта на macOS](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
+  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [шелл старта на macOS](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
 - Отчёт о реализации перечисляет, что запускалось вживую, а что нет.
 - Новое место, где лаунчер собирает или исполняет команду, добавляется в
-  таблицу аудита в спеке [classic-ядро под root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
+  таблицу аудита в спеке [classic-ядро под root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
 
 ## 4. macOS
 
@@ -264,27 +264,27 @@ Windows 7 всегда работает от администратора.
 
 | Риск | Где записан |
 |---|---|
-| Ядро с высокими правами читает `config.json` пользователя и пишет по путям из него (кэш, `log.output`) | [classic-ядро под root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
-| Команды `copy` и `install` исполняют под `sudo` или UAC ядро лаунчера, файл пользователя. Пароль пользователь вводит в своём терминале, диалог показывает оба хэша | [classic-ядро под root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [копия для службы демона](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
+| Ядро с высокими правами читает `config.json` пользователя и пишет по путям из него (кэш, `log.output`) | [classic-ядро под root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| Команды `copy` и `install` исполняют под `sudo` или UAC ядро лаунчера, файл пользователя. Пароль пользователь вводит в своём терминале, диалог показывает оба хэша | [classic-ядро под root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [копия для службы демона](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
 | **Run anyway** на Windows исполняет файл или пишет в каталог, которые может подменить программа пользователя | [предупреждение на Windows](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) §4 |
-| Скачанное ядро не сверяется с контрольной суммой | [переход на sing-box-lx](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
+| Скачанное ядро не сверяется с контрольной суммой | [переход на sing-box-lx](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
 | У Debug API нет TLS | [API.ru.md](API.ru.md) |
 | Удаление машины в лаунчере не отзывает её доступ | [DAEMON_AND_REMOTE.ru.md](DAEMON_AND_REMOTE.ru.md) |
-| В лог ядра под `root` попадает stderr ядра, включая фрагменты ошибок конфига. Файл `0600`, владелец — пользователь | [classic-ядро под root](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| В лог ядра под `root` попадает stderr ядра, включая фрагменты ошибок конфига. Файл `0600`, владелец — пользователь | [classic-ядро под root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
 
 ## 11. Известные случаи
 
 | Случай | Что произошло | Исправление |
 |---|---|---|
 | [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | На Windows проверка каталога лога отклоняла старт из-за записи для «Все» на `C:\ProgramData` | [предупреждение на Windows](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md): предки каталога лога не проверяются; предупреждение с **Run anyway** |
-| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | На macOS `env -i` стирал переменную, которая удерживает bash от сброса прав; шелл старта и ядро работали без `root` с версии 2.1.0 | [шелл старта на macOS](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` и проверка прав в теле |
+| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | На macOS `env -i` стирал переменную, которая удерживает bash от сброса прав; шелл старта и ядро работали без `root` с версии 2.1.0 | [шелл старта на macOS](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` и проверка прав в теле |
 
 ## 12. Связанные спеки
 
-- [Модель угроз кода: границы доверия, каталог угроз, находки](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md)
-- [macOS: служба демона запускает защищённую копию](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)
-- [macOS: classic TUN запускает защищённую копию; аудит команд (§12)](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)
-- [Windows: старт с правами пользователя, повышение для TUN](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)
-- [Windows: служба демона и защищённая копия](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)
+- [Модель угроз кода: границы доверия, каталог угроз, находки](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)
+- [macOS: служба демона запускает защищённую копию](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)
+- [macOS: classic TUN запускает защищённую копию; аудит команд (§12)](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)
+- [Windows: старт с правами пользователя, повышение для TUN](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)
+- [Windows: служба демона и защищённая копия](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
 - [Windows: предупреждение вместо отказа](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md)
-- [macOS: шелл старта работал без `root`](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)
+- [macOS: шелл старта работал без `root`](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)

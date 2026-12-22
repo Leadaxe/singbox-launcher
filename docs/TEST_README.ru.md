@@ -74,8 +74,8 @@ gh workflow run ci.yml --ref develop -f run_mode=tests
 |---|---|
 | `uri/` | share-URI → канонический узел, по протоколам |
 | `template/` | язык шаблонов: `#if` / `#enable`, подстановка, `#on_change` |
-| `direction/` | материализация Направлений ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
-| `dns/` | материализация DNS-сервера ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)) |
+| `direction/` | материализация Направлений ([SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
+| `dns/` | материализация DNS-сервера ([SPEC 109](../SPECS/109-F-C-DNS_FULL_CONFIGURATOR/SPEC.md)) |
 | `body/` | классификация тела подписки |
 | `backup/` | roundtrip LX Backup |
 | `authored/` | тело узла, написанное пользователем: о чём реестр только сообщает, а что правит |

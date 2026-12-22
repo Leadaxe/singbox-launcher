@@ -65,7 +65,7 @@ go mod tidy
 rsrc -ico assets/app.ico -manifest app.manifest -o rsrc.syso
 ```
 `app.manifest` запрашивает `asInvoker`: лаунчер стартует без прав администратора и
-просит их только для TUN ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Манифест всё равно встраивайте — 32-битная
+просит их только для TUN ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Манифест всё равно встраивайте — 32-битная
 сборка без `requestedExecutionLevel` попадает под UAC-виртуализацию файлов, и запись в
 Program Files молча уходит в `VirtualStore`.
 Сборка для Windows 7 (win7-32, CI) вшивает вместо него `app.win7.manifest`:
@@ -165,7 +165,7 @@ go build -ldflags="-H windowsgui -s -w" -o singbox-launcher.exe
 
 ## 📦 Установщик (Inno Setup)
 
-Релизы несут и `singbox-launcher-<версия>-win64-setup.exe` ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md)): установка на машину в `C:\Program Files\singbox-launcher`, данные в `%LOCALAPPDATA%\singbox-launcher`. В CI его собирает job `build-windows-installer`; локально:
+Релизы несут и `singbox-launcher-<версия>-win64-setup.exe` ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)): установка на машину в `C:\Program Files\singbox-launcher`, данные в `%LOCALAPPDATA%\singbox-launcher`. В CI его собирает job `build-windows-installer`; локально:
 
 1. Поставить [Inno Setup 6.4+](https://jrsoftware.org/isdl.php) (`ISCC.exe` — в `C:\Program Files (x86)\Inno Setup 6`) или `choco install innosetup`.
 2. Собрать `singbox-launcher.exe` (см. выше).

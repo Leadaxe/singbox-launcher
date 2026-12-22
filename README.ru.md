@@ -236,7 +236,7 @@ singbox-launcher -autostart=on  # Windows: запуск при входе в с�
 
 Matchers покрывают полную поверхность sing-box: domain (4 варианта), IP CIDR, порты, network, protocol, process, package name, GeoSite / GeoIP через SRS, composite rules с `invert`, per-rule outbound chain через селекторы (urltest / failover).
 
-Секция **Subscription identification** (справа) реализует канонический XTLS / Remnawave [subscription-header протокол](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md). Random per-installation HWID, opt-out toggle, опциональный hash-based device model. Можно перегенерировать в любой момент.
+Секция **Subscription identification** (справа) реализует канонический XTLS / Remnawave [subscription-header протокол](SPECS/061-F-C-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md). Random per-installation HWID, opt-out toggle, опциональный hash-based device model. Можно перегенерировать в любой момент.
 
 ### Настройка DNS
 
@@ -331,7 +331,7 @@ Use cases: скрипты автоматизации (`bash` + `curl`), MCP-об
 
 Подтверждённая работа с каноническим subscription-header протоколом для следующих панелей:
 
-| Панель | Формат subscription URL | [HWID-binding](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) |
+| Панель | Формат subscription URL | [HWID-binding](SPECS/061-F-C-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) |
 | --- | --- | --- |
 | **Marzban** | `https://panel.example.com/sub/<token>` | да — `X-Hwid` + `X-Hwid-Limit` |
 | **Marzneshin** | `https://panel.example.com/sub/<token>` | да |

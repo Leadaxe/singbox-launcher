@@ -103,7 +103,7 @@
 - **Т21.** `contract/docs/TEMPLATE_LANG.md`: §2.1 (`options`, `options_open`, `bool` без `options`), §2.2 (`enum` как синоним; фраза про fallback-список имён снимается), §3 (коллапс запрещён), §4.4 (сплайс на один уровень, двойные скобки), §7.2 (`@runtime.*` в значениях), §9 (C5 закрыт полностью, N5 закрыт, новая строка про сплайс и `options_open` для Dart).
 - **Т22.** `contract/registry/vars.json`: пометки «desktop сегодня text/enum + каст по имени» у `urltest_tolerance`, `tun_mtu`, `proxy_in_listen_port` снимаются.
 - **Т23.** Корпус `contract/corpus/template`: новые фикстуры (§5), ожидаемые значения одинаковы для обеих сторон. Формат корпуса не меняется: `warnings` остаются списком кодов, параметры проверяет Go-тест. `@runtime.*` в значениях в корпус не входит: у корпуса нет окружения сборки, а на mobile имена `runtime.*` считаются объявленными со значением null и дают Dropped по §5.1 (см. §7 п.4). Desktop закрепляет подстановку Go-тестом.
-- **Т24.** `contract/VERSION` → 1.1.68, changelog, `TASKS_LXBOX.md` §64 с содержимым §7 этого документа. Решения R2–R6 вносятся в `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md` следующими номерами.
+- **Т24.** `contract/VERSION` → 1.1.68, changelog, `TASKS_LXBOX.md` §64 с содержимым §7 этого документа. Решения R2–R6 вносятся в `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md` следующими номерами.
 
 ## 4. Что меняется для пользователя
 
@@ -176,6 +176,6 @@
 
 - [RECON.md](RECON.md) — разведка с таблицей 25 расхождений и прогонами.
 - `contract/docs/TEMPLATE_LANG.md` §2.1, §2.2, §3, §4.4, §5, §7.2, §9.
-- `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md` D-011, D-054, D-055, D-058.
-- `SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md` п.11 (аудит 2026-08-24, «унификация обходчиков — отдельная задача»: это она).
+- `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md` D-011, D-054, D-055, D-058.
+- `SPECS/107-F-C-ENABLE_REACTIVE_CONDITIONS/SPEC.md` п.11 (аудит 2026-08-24, «унификация обходчиков — отдельная задача»: это она).
 - `SPECS/106-*` §5.1 (гейты валидности фрагмента после Dropped).
