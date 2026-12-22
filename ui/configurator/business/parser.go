@@ -150,12 +150,14 @@ func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(
 	nodeLinks := nodeLinksFromEmit(result.NodeLinks)
 	nodeOrigins := corepkg.NodeOriginsForBuild(result, model.Sources)
 	ruleTargets := ruleTargetsOfParse(model, result, nodeOrigins)
+	groupNames := modelGroupNames(model)
 	applied := false
 	onModel(func() {
 		applied = live.Revision == revAtStart
 		if applied {
 			applyParseResult(live, model.Sources, result, nodeLinks, nodeOrigins)
 			live.GeneratedRuleTargets, live.GeneratedRevision = ruleTargets, revAtStart
+			live.GeneratedGroupNames = groupNames
 		} else {
 			discardParseResult(live)
 		}
@@ -190,13 +192,14 @@ func ruleTargetsOfParse(model *wizardmodels.WizardModel, result *config.Outbound
 }
 
 // discardParseResult — модель ушла вперёд, результат разбора к ней не относится.
+// Прошлый ответ сборки о целях (GeneratedRuleTargets) остаётся: пометки держатся
+// на нём до следующего разбора (lostRuleTarget).
 func discardParseResult(model *wizardmodels.WizardModel) {
 	model.GeneratedOutbounds = nil
 	model.GeneratedEndpoints = nil
 	model.NodeLinks = nil
 	model.GeneratedRecordFlags = nil
 	model.GeneratedNodeOrigins = nil
-	model.GeneratedRuleTargets = nil
 	model.PreviewNeedsParse = true
 	// Попытки не было: результат выброшен, и оставленный номер разрешил бы
 	// сборке «Итога» дописать санитайзерные записи в чужую попытку.

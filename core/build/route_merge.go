@@ -18,6 +18,9 @@ type RouteConfig struct {
 	// OmitDefaultDomainResolver — true → ключ default_domain_resolver удаляется
 	// из секции (даже если был в шаблоне).
 	OmitDefaultDomainResolver bool
+	// SwitchedOff — SwitchedOffDirections профиля: причина, по которой цели
+	// route.final в конфиге нет.
+	SwitchedOff map[string]bool
 }
 
 // MergeRouteSection накладывает на шаблонную секцию route то, что задаёт

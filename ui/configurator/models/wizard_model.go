@@ -111,6 +111,10 @@ type WizardModel struct {
 	// последней эмиссии; GeneratedRevision — ревизия модели, с которой она шла.
 	GeneratedRuleTargets *build.RuleTargets
 	GeneratedRevision    uint64
+	// GeneratedGroupNames — группы, которые модель тогда велела собрать
+	// (Направления, их автовыбор, свёртки): по ним прошлый ответ верен и после
+	// правки, до следующего разбора.
+	GeneratedGroupNames map[string]bool
 
 	// Template данные
 	TemplateData *wizardtemplate.TemplateData

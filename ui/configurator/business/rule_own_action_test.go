@@ -82,8 +82,7 @@ func TestRuleOwnActionSurvivesSaveReopenBuild(t *testing.T) {
 		t.Fatalf("строке со своим действием подставлен выход %q", reopened.SelectedOutbound)
 	}
 
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	EnsureFinalSelected(model, options)
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	text, err := BuildRemoteConfig(model)
 	if err != nil {

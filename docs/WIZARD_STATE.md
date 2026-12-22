@@ -358,10 +358,11 @@ back.
 
 `route_final` is the default direction. It changes when the user picks another one,
 when that Direction is renamed, or when it is deleted and a replacement is
-picked. If the Direction is switched off, the Configurator replaces it with the
-template's default (`proxy-out`) when that one is available, and Save writes the
-replacement. A target that is a subscription node or no longer exists stays here,
-and the build puts `vpn-1` in the config instead if there is one.
+picked. Neither opening the Configurator nor a build changes it. While the target
+is a switched-off Direction, a subscription node or something that no longer
+exists, the build puts the template's required Direction (`proxy-out`) in the
+config instead. If that one is switched off or missing too, the build stops and
+`config.json` stays as it was.
 
 `clash_secret` is the secret of the Clash API in `config.json`; the launcher
 generates it. The token of the Debug API is not here: it is `debug_api_token` in

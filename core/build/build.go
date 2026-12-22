@@ -170,12 +170,9 @@ type Result struct {
 	// из конфига («узлы подписки под запретом»), запись `rule_target_not_root`.
 	TargetsNotRoot []TargetNotRoot
 
-	// RouteFinalMissing — route.final указывал на тег, которого нет в
-	// конфиге, и переведён на vpn-1; пусто — замены не было.
-	RouteFinalMissing string
-	// RouteFinalNotRoot — RouteFinalMissing не пропал, а ведёт на узел
-	// подписки или сервер папки с тёзкой.
-	RouteFinalNotRoot bool
+	// RouteFinalLost — негодная цель route.final, переведённая на основное
+	// Направление; nil — замены не было.
+	RouteFinalLost *RouteFinalLoss
 
 	// DNSDetoursMissing — DNS-серверы, выпавшие из-за detour на тег, которого
 	// нет в конфиге (вторая линия fail-closed, SPEC 129 Н10).
@@ -252,7 +249,7 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 	res.DetourStripped = losses.stripped
 	res.GraphWarnings = losses.warnings
 	res.RuleTargetsMissing = losses.route.rules
-	res.RouteFinalMissing, res.RouteFinalNotRoot = losses.route.finalMissing, losses.route.finalNotRoot
+	res.RouteFinalLost = losses.route.final
 	res.DNSDetoursMissing = losses.route.dnsDetours
 	res.TemplateWarnings = mergeTemplateWarnings(res.TemplateWarnings, presetWarnings)
 
@@ -895,7 +892,9 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			}
 		}
 		if !ctx.ForPreview && len(finalOutboundTags) > 0 {
-			merged = healRouteFinal(merged, finalOutboundTags, containerNodeTags(ctx.Cache), ctx.routeLosses)
+			if merged, err = healRouteFinal(&ctx, merged, finalOutboundTags); err != nil {
+				return "", err
+			}
 			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, finalOutboundTags, DanglingRuleOptions{
 				Names:         ruleNames,
 				Groups:        ruleGroups,

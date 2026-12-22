@@ -57,6 +57,7 @@ func TestBackgroundWorkLeavesModelToItsThread(t *testing.T) {
 	m.PresetRefs = []*wizardmodels.PresetRefState{{Ref: "russian", Enabled: true, Vars: map[string]string{}}}
 	m.DNSUserRules = []wizardmodels.DNSUserRule{{Enabled: true, Body: map[string]interface{}{"domain": []interface{}{"b.example"}, "server": "s"}}}
 	m.SettingsVars["urltest_interval"] = "7m"
+	m.SelectedFinalOutbound = "direct-out" // подставной разбор Направлений не даёт
 	p := NewWizardPresenter(m, &GUIState{}, nil)
 
 	// Этот поток — владелец модели: исполняет заявки и между ними правит её.

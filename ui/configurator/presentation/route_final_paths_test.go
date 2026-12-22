@@ -5,6 +5,7 @@ package presentation
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/services"
 	corestate "singbox-launcher/core/state"
@@ -23,12 +25,11 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// TestRouteFinalSameOnEveryPath — конечное направление на узел подписки, на
-// несуществующий тег и на свой сервер: боевая сборка, окно и конфиг машины
-// дают один конфиг и одну строку отчёта, а Save пишет значение, как было.
-// Направление vpn-1 есть — потерянная цель уходит на него; нет — остаётся.
-// Исключение — выключенное Направление: окно переводит его на умолчание
-// шаблона и так сохраняет, сборка без окна — на vpn-1.
+// TestRouteFinalSameOnEveryPath — конечное направление с годной и негодной
+// целью: боевая сборка, окно и конфиг машины дают один конфиг и одну строку
+// отчёта, а Save пишет значение, как было. Негодное (тега нет, Направление
+// выключено, узел подписки) уходит на основное Направление шаблона, proxy-out;
+// не годится и оно — все три сборки останавливаются, прежний config.json цел.
 func TestRouteFinalSameOnEveryPath(t *testing.T) {
 	t.Cleanup(config.ResetBuildReport)
 	tplRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "wizard_template.json"))
@@ -58,18 +59,21 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, final, want, line string
-		noVPN1, lost            bool
-		// window — во что окно переводит значение; пусто — не меняет.
-		window string
+		// mainOff — proxy-out выключен; on — выключенное Направление включено обратно.
+		mainOff, on bool
+		lost, fails bool
 	}{
-		{name: "subscription node", final: "SUB-NODE", want: "vpn-1", line: "is a subscription node", lost: true},
-		{name: "missing tag", final: "GONE", want: "vpn-1", line: "does not exist", lost: true},
-		{name: "missing tag, no vpn-1", final: "GONE", want: "GONE", noVPN1: true, lost: true},
-		{name: "subscription node, no vpn-1", final: "SUB-NODE", want: "SUB-NODE", noVPN1: true, lost: true},
+		{name: "subscription node", final: "SUB-NODE", want: "proxy-out", line: "is a subscription node", lost: true},
+		{name: "missing tag", final: "GONE", want: "proxy-out", line: "does not exist", lost: true},
+		{name: "switched-off Direction", final: "off", want: "proxy-out", line: "is switched off", lost: true},
+		{name: "Direction switched back on", final: "off", want: "off", on: true},
+		{name: "Direction without servers", final: "empty", want: "proxy-out", line: "does not exist", lost: true},
 		{name: "own server", final: "OWN", want: "OWN"},
 		{name: "folder server", final: "FOLDER-NODE", want: "FOLDER-NODE"},
-		{name: "server named like the auto tag of a disabled Direction", final: "off-auto", want: "off-auto"},
-		{name: "disabled Direction", final: "off", want: "vpn-1", line: "does not exist", window: "proxy-out"},
+		{name: "server named like the auto tag of a switched-off Direction", final: "off-auto", want: "off-auto"},
+		{name: "proxy-out switched off, not used", final: "OWN", want: "OWN", mainOff: true},
+		{name: "proxy-out is the choice and is switched off", final: "proxy-out", mainOff: true, lost: true, fails: true},
+		{name: "switched-off Direction, proxy-out switched off", final: "off", mainOff: true, lost: true, fails: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -93,11 +97,9 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 				Nodes: node("SUB-NODE"), Node: corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true}},
 				{ID: "folder", Name: "folder", Nodes: node("FOLDER-NODE"),
 					Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true}}, own, offAuto}
-			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate},
-				{Tag: "off", Type: "selector", AddOutbounds: []string{"direct-out"}, Disabled: true}}
-			if !c.noVPN1 {
-				s.Directions = append(s.Directions, config.Direction{Tag: "vpn-1", Type: "selector", AddOutbounds: []string{"direct-out"}})
-			}
+			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate, Disabled: c.mainOff},
+				{Tag: "off", Type: "selector", AddOutbounds: []string{"direct-out"}, Disabled: !c.on},
+				{Tag: "empty", Type: "urltest", Filters: map[string]interface{}{"tag": "nothing-matches"}}}
 			s.Vars = []corestate.SettingVar{{Name: "clash_secret", Value: "s"}, {Name: "proxy_in_password", Value: "p"},
 				{Name: "route_final", Value: c.final}}
 			if err := s.Save(statePath); err != nil {
@@ -109,14 +111,28 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 				StateService: services.NewStateService(),
 			}
 			ac.ConfigService = core.NewConfigService(ac)
-			if err := ac.RebuildConfigIfDirty(true); err != nil {
+			const previous = `{"previous":true}`
+			if err := os.WriteFile(ac.FileService.ConfigPath, []byte(previous), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stopped := func(err error) bool {
+				var e *build.RouteFinalUnavailableError
+				return errors.As(err, &e)
+			}
+			if err := ac.RebuildConfigIfDirty(true); stopped(err) != c.fails || err != nil && !c.fails {
 				t.Fatalf("боевая сборка: %v", err)
 			}
 			live, err := os.ReadFile(ac.FileService.ConfigPath)
 			if err != nil {
 				t.Fatal(err)
 			}
-			liveReport := strings.Join(buildReportLines(t), "\n")
+			if c.fails && string(live) != previous {
+				t.Errorf("прежний config.json заменён:\n%s", live)
+			}
+			liveReport := ""
+			if !c.fails {
+				liveReport = strings.Join(buildReportLines(t), "\n")
+			}
 
 			model := wizardmodels.NewWizardModel()
 			if model.TemplateData, err = wizardtemplate.LoadTemplateData(layout); err != nil {
@@ -135,7 +151,7 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 			p.InitializeTemplateState()
 			wizardbusiness.ApplyDNSVarsFromSettingsToModel(model)
 			gen := &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}
-			for name, build := range map[string]func() (string, error){
+			for name, run := range map[string]func() (string, error){
 				"окно": func() (string, error) {
 					text, _, err := wizardbusiness.BuildFinalReportConfig(model)
 					return text, err
@@ -145,15 +161,15 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 				if err := wizardbusiness.ParseAndPreview(p, gen); err != nil {
 					t.Fatal(err)
 				}
-				text, err := build()
-				if err != nil {
-					t.Fatalf("%s: %v", name, err)
-				}
-				if c.window != "" {
-					if got := finalOf(text); got != c.window {
-						t.Errorf("%s: route.final = %q, нужно %q", name, got, c.window)
+				text, err := run()
+				if c.fails {
+					if !stopped(err) || text != "" {
+						t.Errorf("%s: сборка не остановлена: %v", name, err)
 					}
 					continue
+				}
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
 				}
 				if compact(text) != compact(string(live)) {
 					t.Errorf("%s: конфиг не совпал с боевым\n%s\n---\n%s", name, text, live)
@@ -163,7 +179,7 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 				}
 			}
 
-			if got := finalOf(string(live)); got != c.want {
+			if got := finalOf(string(live)); !c.fails && got != c.want {
 				t.Errorf("route.final = %q, нужно %q", got, c.want)
 			}
 			if c.line == "" && strings.Contains(liveReport, "Default route") || !strings.Contains(liveReport, c.line) {
@@ -182,12 +198,8 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 					saved = v.Value
 				}
 			}
-			want := c.final
-			if c.window != "" {
-				want = c.window
-			}
-			if saved != want {
-				t.Errorf("Save записал %q вместо %q", saved, want)
+			if saved != c.final {
+				t.Errorf("Save записал %q вместо %q", saved, c.final)
 			}
 		})
 	}

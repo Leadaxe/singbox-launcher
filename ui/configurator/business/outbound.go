@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -299,23 +300,16 @@ func EnsureDefaultAvailableOutbounds(outbounds []string) []string {
 }
 
 // EnsureFinalSelected заполняет пустой route.final умолчанием шаблона (нет его —
-// direct-out) и переводит на него же выбор с выключенного Направления, если
-// умолчание среди опций. Любой другой выбор остаётся как есть: узел подписки
-// и пропавшую цель переводит сборка, одинаково с окном и без окна (контракт
-// 1.1.195), а человек видит пометку. На direct-out выбор не меняется: трафик
-// пошёл бы мимо VPN.
-func EnsureFinalSelected(model *wizardmodels.WizardModel, options []string) {
-	def := ""
-	if model.TemplateData != nil {
-		def = model.TemplateData.DefaultFinal
+// direct-out). Выбранное значение не меняется никогда: негодную цель переводит
+// сборка, одинаково с окном и без окна (контракт 1.1.255), а человек видит
+// пометку.
+func EnsureFinalSelected(model *wizardmodels.WizardModel) {
+	if model.SelectedFinalOutbound != "" {
+		return
 	}
-	switch {
-	case model.SelectedFinalOutbound == "" && def != "":
-		model.SelectedFinalOutbound = def
-	case model.SelectedFinalOutbound == "":
-		model.SelectedFinalOutbound = wizardmodels.DefaultOutboundTag
-	case disabledDirectionTag(model, model.SelectedFinalOutbound) && containsString(options, def):
-		model.SelectedFinalOutbound = def
+	model.SelectedFinalOutbound = wizardmodels.DefaultOutboundTag
+	if model.TemplateData != nil && model.TemplateData.DefaultFinal != "" {
+		model.SelectedFinalOutbound = model.TemplateData.DefaultFinal
 	}
 }
 
@@ -328,29 +322,26 @@ func directionHasAuto(model *wizardmodels.WizardModel, d *config.Direction) bool
 	return d.Auto != nil
 }
 
-// disabledDirectionTag — tag принадлежит выключенному Направлению или его
-// автовыбору.
-func disabledDirectionTag(model *wizardmodels.WizardModel, tag string) bool {
-	for i := range model.GlobalOutbounds {
-		if d := &model.GlobalOutbounds[i]; d.Disabled && (d.Tag == tag || d.AutoTag() == tag && directionHasAuto(model, d)) {
-			return true
-		}
-	}
-	return false
-}
-
 // FinalTargetOptions — цели, которые предлагает список Default direction:
 // Направления и литералы, без узлов.
 func FinalTargetOptions(model *wizardmodels.WizardModel) []string {
 	return EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
 }
 
-// FinalTargetChoices — смысл опций этого списка; выбранная цель, которую
-// сборка не примет (узел подписки, пропавший тег), — с пометкой «⚠ (missing)».
+// FinalTargetChoices — смысл опций этого списка; у выбранной цели, которую
+// сборка не примет, — пометка, куда трафик идёт вместо неё.
 func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice {
 	// Принимаемое сборкой шире предложенного: выбранный раньше свой сервер
 	// остаётся в конфиге, поэтому опции — цели правил, а не FinalTargetOptions.
-	return MarkLostRuleTarget(model, GetRuleTargetOptions(model), model.SelectedFinalOutbound, true, RuleTargetChoices(model))
+	options, choices, selected := GetRuleTargetOptions(model), RuleTargetChoices(model), model.SelectedFinalOutbound
+	if !lostRuleTarget(model, options, selected, true) {
+		return choices
+	}
+	note := locale.T("not available, choose another")
+	if main := model.TemplateData.MainDirectionTag(); main != "" && main != selected && !lostRuleTarget(model, options, main, true) {
+		note = locale.Tf("not used, traffic goes to %s", main)
+	}
+	return withMissing(choices, selected, note)
 }
 
 // containsString проверяет, содержит ли слайс строк целевую строку.

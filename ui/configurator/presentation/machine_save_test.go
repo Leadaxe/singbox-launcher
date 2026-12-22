@@ -63,6 +63,7 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 	m.Sources = []corestate.Source{{ID: "sub", URL: "https://example.com/sub", Nodes: []corestate.Node{node("OLD", "old.example")},
 		UpdateStatus: status("2026-12-22T01:00:00Z"),
 		Node:         corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true}}, never}
+	m.GlobalOutbounds = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}}
 	p := NewWizardPresenter(m, &GUIState{}, nil)
 	p.InitializeTemplateState()
 	if err := store.SaveCurrentState(p.CreateStateFromModel("", "")); err != nil {

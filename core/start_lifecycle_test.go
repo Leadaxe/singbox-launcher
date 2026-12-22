@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/paths"
 )
@@ -23,6 +24,7 @@ func newStartLauncher(t *testing.T, n int, script string) *AppController {
 	}
 	l := newSpec129Launcher(t)
 	s := state.New()
+	s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}}
 	for i := 0; i < n; i++ {
 		src := spec129ServerSource(`{"type":"vless","server":"a.example","server_port":443,"uuid":"11111111-1111-1111-1111-111111111111"}`)
 		src.Tag = fmt.Sprintf("srv-%d", i)

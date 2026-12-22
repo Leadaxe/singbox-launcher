@@ -715,7 +715,7 @@ func createFinalOutboundSelect(
 	model *wizardmodels.WizardModel,
 	guiState *wizardpresentation.GUIState,
 ) *treepick.Picker {
-	wizardbusiness.EnsureFinalSelected(model, wizardbusiness.FinalTargetOptions(model))
+	wizardbusiness.EnsureFinalSelected(model)
 	finalSelect := treepick.NewFit(guiState.Window, "")
 	finalSelect.Title = locale.T("Default direction")
 	presenter.FillFinalPicker(finalSelect)

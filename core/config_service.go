@@ -154,7 +154,8 @@ func updateResultShown(err error) bool {
 // успеха. Счётчики — из статусов подписок (refresh), узлы и пометки — из
 // генератора; rebuildErr — исход сборки config.json после обновления.
 func subscriptionsResultMessage(refresh subscriptionsRefresh, result *config.OutboundGenerationResult, rebuildErr error) (string, bool) {
-	rejected := IsConfigRejected(rebuildErr)
+	var notReplaced *ConfigRejectedError
+	rejected := errors.As(rebuildErr, &notReplaced)
 	var msg string
 	switch {
 	case refresh.NoneRefreshed():
@@ -173,6 +174,8 @@ func subscriptionsResultMessage(refresh subscriptionsRefresh, result *config.Out
 	}
 	msg += generationNotes(result)
 	switch {
+	case rejected && !notReplaced.byCore():
+		msg += "\n" + locale.T("config.json was not replaced: the previous one is still in use.")
 	case rejected:
 		// Причину уже показал диалог сборки.
 		msg += "\n" + locale.T("The core did not accept the new config, the previous one stays in use.")

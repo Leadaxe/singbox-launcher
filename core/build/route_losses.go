@@ -8,9 +8,10 @@
 //     молча менял маршрут трафика. Исключение — группа, которую сборка
 //     собиралась выпустить, но не написала: правило уводится на route.final
 //     (CleanDanglingOutboundsInRouteRules);
-//   - route.final на такой тег или на узел подписки (как цель правила,
-//     target_not_root.go) переводится на vpn-1, если vpn-1 в конфиге есть
-//     (healRouteFinal); без vpn-1 остаётся как есть;
+//   - route.final на такой тег, на выключенное Направление или на узел
+//     подписки (как цель правила, target_not_root.go) переводится на основное
+//     Направление шаблона (контракт 1.1.255); не годится и оно — сборка
+//     останавливается с RouteFinalUnavailableError (healRouteFinal);
 //   - DNS-сервер с таким detour выпадает (вторая линия fail-closed, SPEC 129
 //     Н10) — здесь только итог для отчёта.
 //
@@ -19,13 +20,44 @@ package build
 
 import (
 	"encoding/json"
+	"fmt"
 
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/debuglog"
 )
 
-// RouteFinalFallbackTag — куда уходит route.final на тег, которого нет в
-// конфиге (как в L×Box).
-const RouteFinalFallbackTag = "vpn-1"
+// RouteFinalReason — чем не годится цель route.final.
+type RouteFinalReason string
+
+const (
+	// RouteFinalGone — такого тега в конфиге нет.
+	RouteFinalGone RouteFinalReason = "does not exist"
+	// RouteFinalSwitchedOff — Направление (или его автовыбор) выключено.
+	RouteFinalSwitchedOff RouteFinalReason = "is switched off"
+	// RouteFinalNotRoot — тег в конфиге есть, но это узел подписки или сервер
+	// папки с тёзкой.
+	RouteFinalNotRoot RouteFinalReason = "is a node that cannot be a target"
+)
+
+// RouteFinalLoss — выбранная цель route.final, которая в конфиг не пошла.
+type RouteFinalLoss struct {
+	Final  string
+	Reason RouteFinalReason
+	// Fallback — основное Направление шаблона; пусто — шаблон его не объявляет.
+	Fallback string
+}
+
+// RouteFinalUnavailableError — не годится ни выбранная цель route.final, ни
+// основное Направление: конфига нет. На direct-out сборка трафик не ведёт.
+type RouteFinalUnavailableError struct{ RouteFinalLoss }
+
+func (e *RouteFinalUnavailableError) Error() string {
+	text := fmt.Sprintf("default direction %q %s", e.Final, e.Reason)
+	if e.Fallback != "" && e.Fallback != e.Final {
+		text += fmt.Sprintf(" and %q is not available either", e.Fallback)
+	}
+	return text + ": choose a Default direction on the Rules tab"
+}
 
 // DNSDetourMissing — DNS-сервер, выпавший из-за detour на тег, которого нет
 // в собранном конфиге.
@@ -38,11 +70,9 @@ type DNSDetourMissing struct {
 // собранная не через buildOrderedSections (тесты секций), накопителя не
 // заводит.
 type routeLosses struct {
-	rules        []RuleTargetMissing
-	finalMissing string
-	// finalNotRoot — finalMissing в конфиге есть, но это узел подписки или
-	// сервер папки с тёзкой.
-	finalNotRoot  bool
+	rules []RuleTargetMissing
+	// final — переведённая цель route.final; nil — замены не было.
+	final         *RouteFinalLoss
 	dnsDetours    []DNSDetourMissing
 	droppedGroups []string
 	// notRoot — правила с целью-узлом подписки или папки (SPEC 205).
@@ -75,44 +105,57 @@ func finalTargetLost(final string, finalTags, container map[string]bool) bool {
 	return !finalTags[final] || container[final]
 }
 
-// healedFinal — чем станет route.final в конфиге с finalTags: он сам, vpn-1
-// вместо пропавшего или он же, если и vpn-1 нет.
-func healedFinal(final string, finalTags, container map[string]bool) string {
-	if !finalTargetLost(final, finalTags, container) || finalTargetLost(RouteFinalFallbackTag, finalTags, container) {
-		return final
+// SwitchedOffDirections — теги выключенных Направлений и их автовыбора.
+func SwitchedOffDirections(dirs []configtypes.Direction) map[string]bool {
+	out := map[string]bool{}
+	for i := range dirs {
+		if d := &dirs[i]; d.Disabled {
+			out[d.Tag], out[d.AutoTag()] = true, true
+		}
 	}
-	return RouteFinalFallbackTag
+	return out
 }
 
-// healRouteFinal переводит route.final на vpn-1, если final указывает на тег,
-// которого нет в finalTags, или на узел контейнера, а vpn-1 есть. Без vpn-1
-// ссылка остаётся: несуществующий тег отвергнет проверка конфига ядром, как у
-// L×Box валидатор; на узел подписки трафик пойдёт, как выбрано.
-func healRouteFinal(routeRaw json.RawMessage, finalTags, container map[string]bool, losses *routeLosses) json.RawMessage {
-	final := extractRouteFinal(routeRaw)
+// resolveRouteFinal — чем станет route.final в конфиге с finalTags: он сам или
+// основное Направление (тогда второй возврат — что переведено). Ошибка — не
+// годятся оба.
+func resolveRouteFinal(ctx *BuildContext, final string, finalTags, container map[string]bool) (string, *RouteFinalLoss, error) {
 	if !finalTargetLost(final, finalTags, container) {
-		return routeRaw
+		return final, nil, nil
 	}
-	healed := healedFinal(final, finalTags, container)
-	if healed == final {
-		debuglog.WarnLog("build: route.final %q is not a usable target and %s is not in the config either — left as is",
-			final, RouteFinalFallbackTag)
-		return routeRaw
+	loss := RouteFinalLoss{Final: final, Reason: RouteFinalGone, Fallback: ctx.Template.MainDirectionTag()}
+	switch {
+	case finalTags[final]:
+		loss.Reason = RouteFinalNotRoot
+	case ctx.Route.SwitchedOff[final]:
+		loss.Reason = RouteFinalSwitchedOff
+	}
+	if loss.Fallback == "" || finalTargetLost(loss.Fallback, finalTags, container) {
+		return "", nil, &RouteFinalUnavailableError{loss}
+	}
+	return loss.Fallback, &loss, nil
+}
+
+// healRouteFinal ставит в секцию route итог resolveRouteFinal.
+func healRouteFinal(ctx *BuildContext, routeRaw json.RawMessage, finalTags map[string]bool) (json.RawMessage, error) {
+	final, loss, err := resolveRouteFinal(ctx, extractRouteFinal(routeRaw), finalTags, containerNodeTags(ctx.Cache))
+	if err != nil || loss == nil {
+		return routeRaw, err
 	}
 	var route map[string]interface{}
 	if err := json.Unmarshal(routeRaw, &route); err != nil {
-		return routeRaw
+		return nil, err
 	}
-	route["final"] = healed
+	route["final"] = final
 	out, err := json.MarshalIndent(route, "", "  ")
 	if err != nil {
-		return routeRaw
+		return nil, err
 	}
-	debuglog.WarnLog("build: route.final %q is not a usable target → switched to %s", final, RouteFinalFallbackTag)
-	if losses != nil {
-		losses.finalMissing, losses.finalNotRoot = final, finalTags[final]
+	debuglog.WarnLog("build: route.final %q %s → switched to %s", loss.Final, loss.Reason, final)
+	if ctx.routeLosses != nil {
+		ctx.routeLosses.final = loss
 	}
-	return out
+	return out, nil
 }
 
 // groupOutboundTags — теги групп (selector, urltest), которые конфиг

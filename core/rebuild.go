@@ -38,19 +38,29 @@ func (e *CoreCheckTimeoutError) Error() string {
 	return fmt.Sprintf("sing-box check did not finish within %d s", int(e.After/time.Second))
 }
 
-// ConfigRejectedError — сборка прошла, но config.json НЕ заменён: ядро
-// отвергло собранный конфиг или не успело его проверить. На диске остался
+// ConfigRejectedError — config.json НЕ заменён: ядро отвергло собранный конфиг
+// или не успело его проверить, либо сборку остановило Default direction
+// (stoppedByDefaultDirection). На диске остался
 // прежний файл. Диалог с причиной RebuildConfigIfDirty уже показала, поэтому
 // вызывающий свой не показывает (IsConfigRejected).
 type ConfigRejectedError struct {
-	Err error // последний ответ `sing-box check`
+	Err error // последний ответ `sing-box check` или *build.RouteFinalUnavailableError
 }
 
 func (e *ConfigRejectedError) Error() string {
+	if !e.byCore() {
+		return fmt.Sprintf("config.json was not replaced: %v", e.Err)
+	}
 	return fmt.Sprintf("config.json was not replaced, the core did not accept the new config: %v", e.Err)
 }
 
 func (e *ConfigRejectedError) Unwrap() error { return e.Err }
+
+// byCore — отказало ядро, а не сама сборка.
+func (e *ConfigRejectedError) byCore() bool {
+	var stopped *build.RouteFinalUnavailableError
+	return !errors.As(e.Err, &stopped)
+}
 
 // IsConfigRejected — err означает «config.json остался прежним, диалог уже
 // показан».
@@ -148,8 +158,9 @@ func stripANSI(s string) string {
 //
 // Возвращает:
 //   - nil — config.json заменён (или nothing-to-do);
-//   - *ConfigRejectedError — собранный конфиг ядро не приняло, на диске
-//     прежний config.json, диалог уже показан;
+//   - *ConfigRejectedError — собранный конфиг ядро не приняло либо сборку
+//     остановило Default direction, на диске прежний config.json, диалог уже
+//     показан;
 //   - ErrRebuildAwaitingAnswer — идущая сборка ждёт ответа человека;
 //   - другая ошибка — fatal на этапе сборки/записи.
 //
@@ -275,6 +286,9 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) err
 	// Step 4: build.
 	ctx := ac.buildContextFromState(s, cacheSnap, td)
 	res, err := build.BuildConfig(ctx)
+	if stopped := ac.stoppedByDefaultDirection(err); stopped != nil {
+		return stopped
+	}
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
@@ -344,6 +358,9 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) err
 		return buildRound{ConfigJSON: rres.ConfigJSON, NodeLinks: stateNodeLinks(pres)}, nil
 	}
 	outcome, loopErr := loop.run(first, rebuildRound)
+	if stopped := ac.stoppedByDefaultDirection(loopErr); stopped != nil {
+		return stopped
+	}
 	if loopErr != nil {
 		return fmt.Errorf("write config: %w", loopErr)
 	}

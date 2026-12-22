@@ -424,8 +424,10 @@ func (p *WizardPresenter) LoadState(stateFile *wizardmodels.WizardStateFile) err
 		p.model.BumpRevision()
 	}
 
-	// Установка флага для парсинга (шаг 7)
+	// Установка флага для парсинга (шаг 7). Ответ сборки о целях относился к
+	// прежнему состоянию.
 	p.model.PreviewNeedsParse = true
+	p.model.GeneratedRuleTargets = nil
 
 	// Синхронизация GUI (шаг 8)
 	// SyncModelToGUI() также пересоздаст вкладку Rules, если она уже создана

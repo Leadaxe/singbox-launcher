@@ -175,6 +175,19 @@ func (td *TemplateData) RequiredOutboundTags() map[string]bool {
 	return out
 }
 
+// MainDirectionTag — основное Направление шаблона: первое обязательное
+// (`required: true`). На него сборка ведёт route.final с негодной целью. Пусто —
+// шаблон такого не объявляет.
+func (td *TemplateData) MainDirectionTag() string {
+	required := td.RequiredOutboundTags()
+	for _, ob := range td.GlobalOutbounds() {
+		if required[ob.Tag] {
+			return ob.Tag
+		}
+	}
+	return ""
+}
+
 // TemplateSelectableRule — правило маршрутизации, управляемое пользователем в визарде.
 type TemplateSelectableRule struct {
 	// Label — название правила для отображения в UI.

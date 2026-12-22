@@ -155,32 +155,63 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 }
 
 // lostRuleTarget — снимет ли сборка правило с этой целью. Отвечает сама сборка
-// (build.RuleTargets), если модель с последнего разбора узлов не меняли; иначе —
-// модель, чтобы удалённая или выключенная цель была видна сразу.
+// (build.RuleTargets), если модель с последнего разбора узлов не меняли. Иначе —
+// модель, чтобы удалённая или выключенная цель была видна сразу; про имя,
+// которое было у модели и тогда, верен последний ответ сборки: она могла его не
+// написать (в Направление не попал ни один узел).
 func lostRuleTarget(model *wizardmodels.WizardModel, options []string, target string, parts bool) bool {
 	if model == nil || target == "" {
 		return false
 	}
-	if model.GeneratedRuleTargets != nil && !model.PreviewNeedsParse && model.Revision == model.GeneratedRevision {
-		return model.GeneratedRuleTargets.Drops(target, parts)
+	last := model.GeneratedRuleTargets
+	if last != nil && !model.PreviewNeedsParse && model.Revision == model.GeneratedRevision {
+		return last.Drops(target, parts)
 	}
-	if containsString(options, target) || build.RuleTargetLiteral(target) {
+	if build.RuleTargetLiteral(target) {
 		return false
 	}
-	// Целью не предлагаются, но в конфиге есть: автовыбор включённого
-	// Направления и свёртка включённого источника.
+	if !containsString(options, target) && !modelGroupName(model, target) {
+		return true
+	}
+	return last != nil && model.GeneratedGroupNames[target] && last.Drops(target, parts)
+}
+
+// modelGroupName — tag носит группа, которую модель велит собрать: включённое
+// Направление, его автовыбор (целью не предлагается, но в конфиге есть) или
+// свёртка включённого источника.
+func modelGroupName(model *wizardmodels.WizardModel, tag string) bool {
 	for i := range model.GlobalOutbounds {
 		d := &model.GlobalOutbounds[i]
-		if !d.Disabled && d.AutoTag() == target && directionHasAuto(model, d) {
-			return false
+		if !d.Disabled && (d.Tag == tag || d.AutoTag() == tag && directionHasAuto(model, d)) {
+			return true
 		}
 	}
 	for i := range model.Sources {
-		if s := &model.Sources[i]; s.Enabled && containsString(replaceTagsOf(s), target) {
-			return false
+		if s := &model.Sources[i]; s.Enabled && containsString(replaceTagsOf(s), tag) {
+			return true
 		}
 	}
-	return true
+	return false
+}
+
+// modelGroupNames — все имена, на которые modelGroupName отвечает «да».
+func modelGroupNames(model *wizardmodels.WizardModel) map[string]bool {
+	out := map[string]bool{}
+	add := func(tag string) {
+		if modelGroupName(model, tag) {
+			out[tag] = true
+		}
+	}
+	for i := range model.GlobalOutbounds {
+		add(model.GlobalOutbounds[i].Tag)
+		add(model.GlobalOutbounds[i].AutoTag())
+	}
+	for i := range model.Sources {
+		for _, tag := range replaceTagsOf(&model.Sources[i]) {
+			add(tag)
+		}
+	}
+	return out
 }
 
 // MarkLostRuleTarget — choices с пометкой «⚠ (missing)» у выбранной цели, если
@@ -189,6 +220,12 @@ func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selec
 	if !lostRuleTarget(model, options, selected, parts) {
 		return choices
 	}
+	return withMissing(choices, selected, "")
+}
+
+// withMissing — копия choices, где selected помечена негодной; note — текст
+// пометки вместо «(missing)».
+func withMissing(choices map[string]DetourChoice, selected, note string) map[string]DetourChoice {
 	out := make(map[string]DetourChoice, len(choices)+1)
 	for k, c := range choices {
 		out[k] = c
@@ -197,7 +234,7 @@ func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selec
 	if c.Display == "" {
 		c.Label, c.Display = selected, selected
 	}
-	c.Missing = true
+	c.Missing, c.MissingNote = true, note
 	out[selected] = c
 	return out
 }

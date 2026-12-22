@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"singbox-launcher/core/build"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
@@ -54,6 +55,7 @@ func TestRuleTargetFolderServer(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := state.New()
 			s.Sources = c.sources
+			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}}
 			s.Rules = state.SeedRequiredRules(nil, template.RuleOrderSpecs(td.Presets))
 			rule := state.NewInlineRule("Corp", map[string]interface{}{"domain_suffix": []interface{}{"corp.example"}}, "W-DE")
 			rule.Enabled = true

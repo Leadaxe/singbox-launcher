@@ -83,8 +83,7 @@ func TestSrsRuleSurvivesReopen(t *testing.T) {
 		t.Fatalf("srs entries after reopen = %+v, want one entry with tag %q", entries, wantTag)
 	}
 
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	EnsureFinalSelected(model, options)
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
@@ -231,8 +230,7 @@ func TestSrsRuleKeepsAllRuleSetsAcrossReopen(t *testing.T) {
 	}
 
 	// 3. Сборка: local rule_set на каждый набор, одно правило со списком тегов.
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	EnsureFinalSelected(model, options)
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 

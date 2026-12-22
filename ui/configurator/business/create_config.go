@@ -286,13 +286,15 @@ func inMemoryCacheFromModel(model *wizardmodels.WizardModel) *build.ParsedCache 
 	return pc
 }
 
-// routeConfigFromModel — выбранные в окне route.final и резолвер по умолчанию.
+// routeConfigFromModel — выбранные в окне route.final и резолвер по умолчанию,
+// и выключенные Направления — для причины в отчёте.
 // Правила сюда не входят: их эмитит сборка route (mergePresetsIntoRouteNamed) из ctx.Preset.Rules.
 func routeConfigFromModel(model *wizardmodels.WizardModel) build.RouteConfig {
 	return build.RouteConfig{
 		FinalOutbound:             model.SelectedFinalOutbound,
 		DefaultDomainResolver:     model.DefaultDomainResolver,
 		OmitDefaultDomainResolver: model.DefaultDomainResolverUnset,
+		SwitchedOff:               build.SwitchedOffDirections(model.GlobalOutbounds),
 	}
 }
 

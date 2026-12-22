@@ -29,6 +29,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
@@ -153,7 +154,7 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 			// не собралось, нельзя, а подсовывать вместо причины пустой
 			// «предупреждений нет» — прямая ложь.
 			debuglog.ErrorLog("final: config build: %v", err)
-			text, _ := finalBuildStatusText(err, 0)
+			text, _ := finalBuildStatusText(core.UserError(err), 0)
 			setStatus(text, true)
 			// Список остаётся пустым: причина уже стоит статусом, и
 			// дублировать её строкой внутри отчёта значило бы показать один

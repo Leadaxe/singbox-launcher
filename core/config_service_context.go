@@ -64,8 +64,9 @@ func (ac *AppController) buildContextFromState(s *state.State, cache *build.Pars
 
 	// DNS scalars из state (могут жить в DNSOptions или vars; см. dnsConfigFromUpdate).
 	ctx.DNS = dnsConfigForUpdate(s, template.VarValuesFor(td.Vars, vars, td.RawTemplate, ctx.Target))
-	// ctx.Route пуст: правила эмитит mergePresetsIntoRouteNamed из ctx.Preset.Rules,
+	// В ctx.Route только причина для отчёта: правила эмитит mergePresetsIntoRouteNamed из ctx.Preset.Rules,
 	// а route.final подставляется в шаблон через `@route_final`.
+	ctx.Route.SwitchedOff = build.SwitchedOffDirections(s.Directions)
 	var dataDir paths.DataDir
 	if ac != nil && ac.FileService != nil {
 		dataDir = ac.FileService.Layout.Data

@@ -69,7 +69,10 @@
 ## Конфигуратор: Final и Save
 - [ ] Своему серверу задать detour на Направление, выключить Направление, открыть Final → снятый detour назван; Save → отчёт тот же
 - [ ] Дать правилу цель — тег узла подписки (Debug API или правка `state.json`), открыть Final → на Rules цель прежняя с пометкой «⚠ (missing)», на Final правило названо снятым, в View config его нет; изменить имя правила в его окне и сохранить, с формы и с вкладки JSON → цель та же; выбрать Направление → пометки и строки нет
-- [ ] Создать Направление `vpn-1`, задать `route_final` тегом узла подписки (правка `state.json` при закрытом Конфигураторе), открыть Конфигуратор → Rules: в Default direction этот тег с пометкой «⚠ (missing)»; Final: «Default route "…" is a subscription node or two of your servers — traffic goes to vpn-1.»; Save и открыть снова → тег прежний; выбрать Направление → пометки и строки нет
+- [ ] Rules: выбрать в Default direction «vpn ①», Save; Directions: выключить «vpn ①» → на Rules выбор прежний с пометкой «⚠ not used, traffic goes to proxy-out»; Final: «Default route "vpn ①" is switched off — traffic goes to proxy-out.»; Save, открыть снова → то же
+- [ ] Включить «vpn ①» обратно → пометки и строки на Final нет, Default direction снова «vpn ①»
+- [ ] Выключить `proxy-out`, когда Default direction — `proxy-out` → на Rules пометка «⚠ not available, choose another»; Final: «Build FAILED: Default direction "proxy-out" is switched off or missing…», кнопки Save нет; закрыть окно, в вопросе нажать Save → окно «The config was not built» с той же причиной, `config.json` прежний. Включить `proxy-out` обратно, Save
+- [ ] Задать `route_final` тегом узла подписки (правка `state.json` при закрытом Конфигураторе), открыть Конфигуратор → на Rules тег с пометкой «⚠ not used, traffic goes to proxy-out»; Final: «Default route "…" is a subscription node or two of your servers — traffic goes to proxy-out.»; выбрать Направление → пометки и строки нет
 - [ ] Rules: щёлкнуть по Default direction → окно выбора как у цели правила, с ветками System и Directions; длинное имя обрезано, строка не расползается
 - [ ] Создать цепочку, которую ядро отвергает, открыть Final → цепочка выключена и названа в списке, проверка дошла до конца
 - [ ] Settings: изменить интервал проверки задержки, не сохраняя открыть Final → View config → в `urltest` новый интервал
@@ -123,7 +126,7 @@
 - `settings.json` закрыт от записи → ошибка, файл цел. Файл испорчен → рядом `settings.json.bad`, запуск с настройками по умолчанию (само окно о сбросе не смотрели).
 - Ядро без права запуска → версии нет; после `chmod +x` версия появилась в течение минуты.
 
-- Default direction на копии данных: узел подписки и несуществующий тег при `vpn-1` → в `config.json` `vpn-1`, значение в состоянии прежнее, причина в журнале. Без `vpn-1` узел подписки остаётся в конфиге; несуществующий тег ядро отвергает (`default outbound not found`), прежний `config.json` на месте.
+- Default direction на копии данных, по прежней норме (запасное `vpn-1`; с `proxy-out` не повторялось): узел подписки и несуществующий тег при `vpn-1` → в `config.json` `vpn-1`, значение в состоянии прежнее, причина в журнале. Без `vpn-1` узел подписки остаётся в конфиге; несуществующий тег ядро отвергает (`default outbound not found`), прежний `config.json` на месте.
 
 Соответствующие шаги выше остаются для проверки вида окон; логика под ними пройдена.
 

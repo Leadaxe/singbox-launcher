@@ -23,7 +23,8 @@ func CollectRuleTargets(ctx BuildContext) *RuleTargets {
 	t := &RuleTargets{finalTags: tags, container: containerNodeTags(ctx.Cache),
 		opts: DanglingRuleOptions{DroppedGroups: rl.droppedGroupSet()}}
 	if route, err := MergeRouteSection(cfg["route"], ctx.Route); err == nil {
-		t.opts.Final = healedFinal(extractRouteFinal(route), tags, t.container)
+		// Ошибка — конфига не будет вовсе; уводить правило некуда.
+		t.opts.Final, _, _ = resolveRouteFinal(&ctx, extractRouteFinal(route), tags, t.container)
 	}
 	return t
 }

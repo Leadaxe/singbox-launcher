@@ -40,6 +40,7 @@ func finalReportModel(t *testing.T) *wizardmodels.WizardModel {
 	})
 	model.RulesLibraryMerged = true
 	model.Target = wizardtemplate.LocalTarget()
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	ApplyDNSVarsFromSettingsToModel(model)
 	return model

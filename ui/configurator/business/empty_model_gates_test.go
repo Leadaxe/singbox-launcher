@@ -31,6 +31,7 @@ func TestEmptyModelGate_BuildRemoteConfig(t *testing.T) {
 	model.TemplateData = td
 	model.DataDir = paths.DataDir(execDir)
 	model.RulesLibraryMerged = true
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	ApplyDNSVarsFromSettingsToModel(model)
 

@@ -50,7 +50,7 @@ func (ac *AppController) RebuildMachineConfig(machineID string) (string, error) 
 	if errors.As(err, &rejected) && rejected.StoppedByHuman {
 		return path, nil
 	}
-	return path, err
+	return path, UserError(err)
 }
 
 // machineBuildFailure — исход обхода при несобравшемся конфиге: код причины и

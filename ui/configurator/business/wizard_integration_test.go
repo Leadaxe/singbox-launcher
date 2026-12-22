@@ -91,11 +91,9 @@ func TestDefaultWizardFlow_NextNextFinish(t *testing.T) {
 	// CustomRules; user adds rules via +Add Rule / Library (presets). This test
 	// covers the preview/save pipeline with whatever default model state the
 	// template seeds (currently nothing; preset bundles add their own state.Rules).
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	_ = options
 	model.RulesLibraryMerged = true
 
-	EnsureFinalSelected(model, options)
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	ApplyDNSVarsFromSettingsToModel(model)
 
@@ -160,8 +158,6 @@ func TestWizardFlowWithCustomRules(t *testing.T) {
 	// CustomRules; user adds rules via +Add Rule / Library (presets). This test
 	// covers the preview/save pipeline with whatever default model state the
 	// template seeds (currently nothing; preset bundles add their own state.Rules).
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	_ = options
 	model.RulesLibraryMerged = true
 
 	// Add custom rule (user action)
@@ -180,7 +176,7 @@ func TestWizardFlowWithCustomRules(t *testing.T) {
 	}
 	model.CustomRules = append(model.CustomRules, customRule)
 
-	EnsureFinalSelected(model, options)
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 
 	// SPEC 045 hardening: build pipeline now requires local SRS files.

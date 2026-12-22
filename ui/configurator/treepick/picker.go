@@ -197,6 +197,9 @@ func (p *Picker) display(opt string) string {
 
 // decorate — пометки к подписи: пропавшая цель, кольцо, вид цели.
 func (p *Picker) decorate(c wizardbusiness.DetourChoice, base string) string {
+	if c.Missing && c.MissingNote != "" {
+		return base + " ⚠ " + c.MissingNote
+	}
 	if c.Missing {
 		return base + " ⚠ " + locale.T("(missing)")
 	}

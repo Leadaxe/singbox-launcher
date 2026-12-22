@@ -57,8 +57,11 @@ model.TemplateData (неизменен; каждая сборка и каждо�
      │       цели правил остаются как в файле; правило на    │
      │       узел подписки или пропавшую цель снимает        │
      │       сборка, Final его называет                      │
-     │       route.final тоже остаётся; такую цель сборка    │
-     │       переводит на vpn-1, Final её называет           │
+     │       route.final тоже остаётся, и на выключенном     │
+     │       Направлении; такую цель сборка переводит на     │
+     │       обязательное Направление шаблона (proxy-out),   │
+     │       Final её называет; негодно и оно — сборка       │
+     │       останавливается                                 │
      │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
      │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
      │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync

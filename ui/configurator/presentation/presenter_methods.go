@@ -131,7 +131,7 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 	ruleOptions := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(p.model))
 	ruleChoices := wizardbusiness.RuleTargetChoices(p.model)
 
-	wizardbusiness.EnsureFinalSelected(p.model, wizardbusiness.FinalTargetOptions(p.model))
+	wizardbusiness.EnsureFinalSelected(p.model)
 
 	p.UpdateUI(func() {
 		// Флаг только здесь, не до UpdateUI: иначе applyWizardWidgetsFromModel() (SyncModelToGUI
@@ -195,6 +195,6 @@ func (p *WizardPresenter) InitializeTemplateState() {
 	for _, ruleState := range p.model.CustomRules {
 		wizardmodels.EnsureDefaultOutbound(ruleState, ruleOptions)
 	}
-	wizardbusiness.EnsureFinalSelected(p.model, wizardbusiness.FinalTargetOptions(p.model))
+	wizardbusiness.EnsureFinalSelected(p.model)
 	wizardbusiness.MaterializeSecretsIfNeeded(p.model)
 }

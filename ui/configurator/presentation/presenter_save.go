@@ -385,7 +385,7 @@ func (p *WizardPresenter) exportRemoteConfig(save *pendingSave) {
 	outPath, err := builder.writeRemoteConfig(false)
 	if err != nil {
 		p.UpdateUI(func() {
-			dialog.ShowError(err, p.guiState.Window)
+			dialog.ShowError(core.UserError(err), p.guiState.Window)
 		})
 		return
 	}
@@ -575,7 +575,7 @@ func (p *WizardPresenter) materializeAfterClose(save *pendingSave) {
 		if _, err := builder.writeRemoteConfig(false); err != nil {
 			debuglog.WarnLog("Close→Save: remote config for machine %q not written: %v", builder.ConfigMachineID(), err)
 			if ac.UIService != nil && ac.UIService.MainWindow != nil {
-				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), err)
+				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), core.UserError(err))
 				// Отказ ядра — не провал сборки: файл записан, текст у ошибки свой.
 				var rejected *core.MachineConfigRejectedError
 				if errors.As(err, &rejected) {

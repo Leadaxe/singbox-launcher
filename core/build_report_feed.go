@@ -408,8 +408,8 @@ func FeedBuildReportFromTemplate(gen config.BuildGeneration, warnings []template
 //
 //   - снятое правило — запись с кодом `rule_target_missing` {rule, target}
 //     (контракт 1.1.194), текст UI из реестра по коду;
-//   - route.final, переведённый на vpn-1, — строка как в L×Box; у узла
-//     подписки — своя: такой узел есть, но целью не бывает;
+//   - route.final, переведённый на основное Направление, — строка с причиной:
+//     тега нет, Направление выключено, узел подписки;
 //   - DNS-сервер, выпавший из-за detour, — строка как в L×Box.
 //
 // Источника у записей нет (правило и DNS-сервер — не узлы источника), Subject
@@ -425,13 +425,15 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			Params: map[string]string{"rule": d.Rule, "target": d.Target},
 		})
 	}
-	if fin := res.RouteFinalMissing; fin != "" {
-		reason := locale.Tf("Default route \"%s\" does not exist — traffic goes to vpn-1.", fin)
-		if res.RouteFinalNotRoot {
-			reason = locale.Tf("Default route \"%s\" is a subscription node or two of your servers — traffic goes to vpn-1.", fin)
+	if l := res.RouteFinalLost; l != nil {
+		reason := locale.Tf("Default route \"%s\" does not exist — traffic goes to %s.", l.Final, l.Fallback)
+		switch l.Reason {
+		case build.RouteFinalSwitchedOff:
+			reason = locale.Tf("Default route \"%s\" is switched off — traffic goes to %s.", l.Final, l.Fallback)
+		case build.RouteFinalNotRoot:
+			reason = locale.Tf("Default route \"%s\" is a subscription node or two of your servers — traffic goes to %s.", l.Final, l.Fallback)
 		}
-		debuglog.WarnLog("build report: route.final %q switched to %s (exists as a node that cannot be a target: %v)",
-			fin, build.RouteFinalFallbackTag, res.RouteFinalNotRoot)
+		debuglog.WarnLog("build report: route.final %q %s, switched to %s", l.Final, l.Reason, l.Fallback)
 		entries = append(entries, config.BuildReportEntry{
 			Kind:   config.BuildReportEmitDegraded,
 			Reason: reason,

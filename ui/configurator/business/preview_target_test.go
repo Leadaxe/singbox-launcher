@@ -34,6 +34,7 @@ func TestBuildRemoteConfig_RespectsRemoteTarget(t *testing.T) {
 		})
 		model.RulesLibraryMerged = true
 		model.Target = target
+		model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 		ApplyWizardDNSTemplate(model)
 		ApplyDNSVarsFromSettingsToModel(model)
 		return model

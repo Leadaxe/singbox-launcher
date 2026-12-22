@@ -105,8 +105,7 @@ type partsTestRoute struct {
 
 func buildPartsModel(t *testing.T, m *wizardmodels.WizardModel) partsTestRoute {
 	t.Helper()
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(m))
-	EnsureFinalSelected(m, options)
+	m.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(m)
 	text, err := BuildRemoteConfig(m)
 	if err != nil {

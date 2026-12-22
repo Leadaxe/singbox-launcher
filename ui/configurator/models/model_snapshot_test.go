@@ -16,6 +16,7 @@ var snapshotShared = map[string]string{
 	"GeneratedRecordFlags": "результат разбора; пишет applyParseResult",
 	"GeneratedNodeOrigins": "результат разбора; пишет applyParseResult",
 	"GeneratedRuleTargets": "результат разбора; пишет applyParseResult",
+	"GeneratedGroupNames":  "результат разбора; пишет applyParseResult",
 }
 
 // Производные для окна: в снимке их нет, сборка их не читает.
