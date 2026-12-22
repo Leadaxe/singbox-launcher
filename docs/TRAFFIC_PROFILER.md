@@ -2,9 +2,6 @@
 
 **🌐 Language**: English | [Русский](TRAFFIC_PROFILER.ru.md)
 
-SPEC: [SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md) ·
-remote machines: [SPECS/099-F-C-REMOTE_TRAFFIC_PROFILER/SPEC.md](../SPECS/099-F-C-REMOTE_TRAFFIC_PROFILER/SPEC.md)
-
 The Traffic Profiler is a live diagnostic tool that shows what your apps are actually doing on the network, who they're talking to, through which outbound, and whether the connection succeeded. Use it when "Slack works but Telegram doesn't go through VPN" or when you want a privacy audit of a closed application.
 
 It is a **separate window** opened from the Local tab — not a configurator tab — so you can keep it side-by-side with the application you're investigating.
@@ -118,6 +115,12 @@ Two differences from the local view:
   computer. `find_process` is off in a router's config for the same reason, so there
   would be nothing to attribute. Client names come from the machine's
   `GET /admin/clients-info`.
+
+  The **By client** tab shows one device at a time and is refreshed every second. Pick it
+  in **Client**; **Outbound**, **Rule** and the search box (domain, IP or port) narrow the
+  list, **Reset** clears them. Connections are grouped by destination, outbound and rule,
+  with their traffic. **⚠ mixed outbounds** marks a domain that goes out both directly and
+  through a node. **Close connections** closes the connections of the row.
 - **No log-tail fallback.** Everything arrives over gRPC (connections, DNS, status,
   plus `GetRules` / `GetOutbounds` for decoding) — the machine's `sing-box.log` lives
   on its own filesystem and its config has no Clash API by design.
