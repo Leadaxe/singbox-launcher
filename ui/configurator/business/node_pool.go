@@ -24,28 +24,62 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// nodePoolMu сериализует пересборки пула: два фоновых захода (вкладка
-// Sources и окно цепочки) иначе вперемешку писали бы одни и те же поля
-// модели.
+// nodePoolMu сериализует сборки пула: проекция источников делит с моделью
+// слайсы, и два захода (фоновый и из UI-потока) не должны резолвить хопы
+// цепочек одновременно.
 var nodePoolMu sync.Mutex
 
-// RebuildNodePool пересобирает пул узлов модели.
+// NodePoolBuild — собранный, но ещё не записанный в модель пул.
+type NodePoolBuild struct {
+	// ErrorCount — число источников, из которых не родилось ни одного узла
+	// (для строки статуса).
+	ErrorCount int
+
+	generation int
+	nodes      []*config.ParsedNode
+	bySource   map[int][]*config.ParsedNode
+}
+
+// RebuildNodePool собирает пул и сразу пишет его в модель. Только UI-поток;
+// из фона — BuildNodePool и Apply.
 //
-// Заполняет:
+// Возвращает число источников без узлов и ошибку только на фатальных сбоях.
+func RebuildNodePool(model *wizardmodels.WizardModel) (int, error) {
+	built, err := BuildNodePool(model)
+	if err != nil {
+		return 0, err
+	}
+	built.Apply(model)
+	return built.ErrorCount, nil
+}
+
+// Apply пишет собранный пул в модель:
 //   - model.NodePool — все узлы всех источников с ФИНАЛЬНЫМИ тегами;
 //   - model.NodePoolBySource — те же узлы по индексу источника.
 //
-// Возвращает число источников, из которых не родилось ни одного узла
-// (errorCount — для строки статуса), и ошибку только на фатальных сбоях.
-func RebuildNodePool(model *wizardmodels.WizardModel) (int, error) {
+// Возвращает false и ничего не пишет, если состав источников сменился после
+// начала сборки: узлы и индексы относятся к старому списку, пул надо собрать
+// заново. Только UI-поток.
+func (b *NodePoolBuild) Apply(model *wizardmodels.WizardModel) bool {
+	if model.NodePoolGeneration != b.generation {
+		return false
+	}
+	model.NodePool = b.nodes
+	model.NodePoolBySource = b.bySource
+	return true
+}
+
+// BuildNodePool собирает пул узлов, не меняя модель.
+func BuildNodePool(model *wizardmodels.WizardModel) (*NodePoolBuild, error) {
 	nodePoolMu.Lock()
 	defer nodePoolMu.Unlock()
 	timing := debuglog.StartTiming("wizardNodePool")
 	defer timing.EndWithDefer()
 
 	if model == nil {
-		return 0, fmt.Errorf("wizard model is nil")
+		return nil, fmt.Errorf("wizard model is nil")
 	}
+	built := &NodePoolBuild{generation: model.NodePoolGeneration}
 
 	// SPEC 117: одноразовая проекция canonical → сборочная форма. Строится
 	// локально на входе и выбрасывается — модель проекцию не хранит.
@@ -56,9 +90,7 @@ func RebuildNodePool(model *wizardmodels.WizardModel) (int, error) {
 	proxies := pc.ParserConfig.Proxies
 	totalSources := len(proxies)
 	if totalSources == 0 {
-		model.NodePool = nil
-		model.NodePoolBySource = nil
-		return 0, nil
+		return built, nil
 	}
 
 	nodesBySource, allNodes, errorCount := emitPoolNodes(proxies)
@@ -78,16 +110,13 @@ func RebuildNodePool(model *wizardmodels.WizardModel) (int, error) {
 	for _, b := range broken {
 		debuglog.DebugLog("wizardNodePool: chain %q did not become a node: %s", b.Tag, b.Reason)
 	}
-	allNodes = chainPool
 
-	model.NodePool = allNodes
+	built.ErrorCount = errorCount
+	built.nodes = chainPool
 	if len(nodesBySource) > 0 {
-		model.NodePoolBySource = nodesBySource
-	} else {
-		model.NodePoolBySource = nil
+		built.bySource = nodesBySource
 	}
-
-	return errorCount, nil
+	return built, nil
 }
 
 // emitPoolNodes — проход 1 пула: узлы источников с финальными тегами, той же

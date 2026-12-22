@@ -992,17 +992,14 @@ func showSourceEditWindowAt(
 		// всех подписок, но и оставлять пользователя перед списком без
 		// видов нельзя.
 		if !chainTabBody.nodesKnown {
-			go func() {
-				mm := presenter.Model()
-				if _, err := wizardbusiness.RebuildNodePool(mm); err != nil {
+			mm := presenter.Model()
+			rebuildNodePoolAsync(mm, func(_ int, err error) {
+				if err != nil {
 					return
 				}
-				cands := collectChainHopCandidates(mm, selfTag)
 				detoured, types := chainNodeFlags(mm)
-				fyne.Do(func() {
-					chainTabBody.SetCandidates(cands, detoured, types, chainNodesKnown(mm))
-				})
-			}()
+				chainTabBody.SetCandidates(collectChainHopCandidates(mm, selfTag), detoured, types, chainNodesKnown(mm))
+			})
 		}
 	}
 
@@ -1026,16 +1023,13 @@ func showSourceEditWindowAt(
 		groupTabBody.Load(scratch.NodeTagOrLabel(), scratch.Group)
 		groupTabBody.parent = win
 		if !groupTabBody.nodesKnown {
-			go func() {
-				mm := presenter.Model()
-				if _, err := wizardbusiness.RebuildNodePool(mm); err != nil {
+			mm := presenter.Model()
+			rebuildNodePoolAsync(mm, func(_ int, err error) {
+				if err != nil {
 					return
 				}
-				cands := collectGroupMemberCandidates(mm, selfTag)
-				fyne.Do(func() {
-					groupTabBody.SetCandidates(cands, chainNodesKnown(mm))
-				})
-			}()
+				groupTabBody.SetCandidates(collectGroupMemberCandidates(mm, selfTag), chainNodesKnown(mm))
+			})
 		}
 	}
 

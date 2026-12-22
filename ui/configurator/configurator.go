@@ -798,22 +798,11 @@ func setupTabChangeHandler(presenter *wizardpresentation.WizardPresenter, guiSta
 			}
 		}
 
-		// Счётчики узлов на вкладке Sources считаются ЛЕНИВО: разбор всех
-		// подписок занимает секунды, и делать его при загрузке визарда
-		// значило бы платить за цифры, которых пользователь мог и не
-		// открыть. Считаем в фоне — переключение вкладки не должно ждать
-		// разбора; готовый результат перерисует список.
-		if item.Text == locale.T("Sources") {
-			go func() {
-				if !wizardbusiness.EnsureSourceNodeCounts(model) {
-					return
-				}
-				fyne.Do(func() {
-					if guiState.RefreshSourcesList != nil {
-						guiState.RefreshSourcesList()
-					}
-				})
-			}()
+		// Счётчики узлов на вкладке Sources: узлы уже разобраны и лежат в
+		// модели, счёт — проход по длинам, фон ему не нужен.
+		if item.Text == locale.T("Sources") &&
+			wizardbusiness.EnsureSourceNodeCounts(model) && guiState.RefreshSourcesList != nil {
+			guiState.RefreshSourcesList()
 		}
 
 		// SPEC 115 §1: вход на «Итог» = запуск сборки в памяти. Именно вход,

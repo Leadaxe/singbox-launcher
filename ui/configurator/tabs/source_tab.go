@@ -41,6 +41,7 @@ import (
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 	"singbox-launcher/ui/configurator/outbounds_configurator"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 	wizardutils "singbox-launcher/ui/configurator/utils"
@@ -1408,23 +1409,33 @@ func applySourceMutation(presenter *wizardpresentation.WizardPresenter, guiState
 	// избыточно только для читаемости цепочки, второго такого не нужно.
 	wizardbusiness.InvalidateNodePool(m)
 	wizardbusiness.InvalidateSourceNodeCounts(m)
+	// Пользователь СМОТРИТ на вкладку (мутация делается с неё) — счётчики
+	// пересчитываются сразу, а не при следующем заходе на вкладку: иначе
+	// тумблер одного источника гасил цифры у всех строк до конца визита.
+	wizardbusiness.EnsureSourceNodeCounts(m)
 	presenter.RefreshOutboundsConfiguratorList()
 	presenter.RefreshOutboundOptions()
 	if guiState != nil && guiState.RefreshSourcesList != nil {
 		guiState.RefreshSourcesList()
 	}
-	// Пользователь СМОТРИТ на вкладку (мутация делается с неё) — счётчики
-	// пересчитываются сразу в фоне, а не при следующем заходе на вкладку:
-	// иначе тумблер одного источника гасил цифры у всех строк до конца
-	// визита.
+}
+
+// rebuildNodePoolAsync собирает пул узлов в фоне, пишет его в модель и зовёт
+// done — оба в UI-потоке. Состав источников сменился по ходу сборки — собирает
+// заново: done видит только пул нынешнего состава.
+func rebuildNodePoolAsync(m *wizardmodels.WizardModel, done func(errorCount int, err error)) {
 	go func() {
-		if !wizardbusiness.EnsureSourceNodeCounts(m) {
-			return
-		}
+		built, err := wizardbusiness.BuildNodePool(m)
 		fyne.Do(func() {
-			if guiState != nil && guiState.RefreshSourcesList != nil {
-				guiState.RefreshSourcesList()
+			if err != nil {
+				done(0, err)
+				return
 			}
+			if !built.Apply(m) {
+				rebuildNodePoolAsync(m, done)
+				return
+			}
+			done(built.ErrorCount, nil)
 		})
 	}()
 }
@@ -1716,26 +1727,22 @@ func showSourcePreviewAllWindow(presenter *wizardpresentation.WizardPresenter) {
 		}
 		previewStatusLabel.SetText(locale.T("Loading..."))
 
-		go func() {
-			mm := m
-			errorCount, err := wizardbusiness.RebuildNodePool(mm)
-			presenter.UpdateUI(func() {
-				if err != nil {
-					previewNodes = nil
-					previewList.Refresh()
-					previewStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
-					return
-				}
-				previewNodes = mm.NodePool
+		rebuildNodePoolAsync(m, func(errorCount int, err error) {
+			if err != nil {
+				previewNodes = nil
 				previewList.Refresh()
-				sourcesCount := len(mm.Sources)
-				status := locale.Tf("%d server(s) from %d source(s)", len(previewNodes), sourcesCount)
-				if errorCount > 0 {
-					status += locale.Tf("  ⚠️ %d error(s)", errorCount)
-				}
-				previewStatusLabel.SetText(status)
-			})
-		}()
+				previewStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
+				return
+			}
+			previewNodes = m.NodePool
+			previewList.Refresh()
+			sourcesCount := len(m.Sources)
+			status := locale.Tf("%d server(s) from %d source(s)", len(previewNodes), sourcesCount)
+			if errorCount > 0 {
+				status += locale.Tf("  ⚠️ %d error(s)", errorCount)
+			}
+			previewStatusLabel.SetText(status)
+		})
 	}
 
 	refreshBtn := widget.NewButton(locale.T("🔄 Refresh from sources"), refreshPreview)
