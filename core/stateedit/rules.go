@@ -2,6 +2,7 @@ package stateedit
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -135,11 +136,7 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 	}
 	num := *r.Num
 	next := state.SortRulesByNum(append(append([]state.Rule(nil), st.Rules...), r))
-	if r.Kind == state.RuleKindPreset {
-		SetRules(st, td, next)
-	} else {
-		st.Rules = next
-	}
+	SetRules(st, td, next)
 	return num, nil
 }
 
@@ -203,31 +200,58 @@ func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (s
 		}
 	}
 	next := append(append([]state.Rule(nil), st.Rules[:i]...), st.Rules[i+1:]...)
-	if r.Kind == state.RuleKindPreset {
-		SetRules(st, td, next)
-	} else {
-		st.Rules = next
-	}
+	SetRules(st, td, next)
 	return r, nil
 }
 
-// SetRules ставит состоянию правила и делает то же, что Конфигуратор после
-// смены набора пресетов: DNS-записи и Направления пресетов следуют за
-// включёнными, а группа, на которую ещё ведут, остаётся собственным
-// Направлением (build.SyncPresetGroups). Записи старой формы переводятся в
-// ссылки по ПРЕЖНИМ правилам, как при загрузке в окно: по новым перевод принял
-// бы очищенный отбор группы за след старого формата. Без шаблона
-// синхронизировать не с чем.
+// SetRules ставит состоянию правила. Если при этом сменился набор пресетов
+// (добавлен, удалён, включён, выключен), делает то же, что Конфигуратор:
+// DNS-записи и Направления пресетов следуют за включёнными, а группа, на
+// которую ещё ведут, остаётся собственным Направлением
+// (build.SyncPresetGroups). Набор прежний — DNS и Направления не меняются.
+//
+// Сравниваются и синхронизируются правила такими, какими их увидит загрузка:
+// неотчуждаемый пресет, которого нет в списке, она досеет, и его DNS-записи и
+// группы уходить не должны.
+//
+// Записи старой формы переводятся в ссылки по ПРЕЖНИМ правилам, как при
+// загрузке в окно: по новым перевод принял бы очищенный отбор группы за след
+// старого формата. Без шаблона синхронизировать не с чем.
 func SetRules(st *state.State, td *template.TemplateData, rules []state.Rule) {
 	if td == nil {
 		st.Rules = rules
 		return
 	}
+	specs := template.RuleOrderSpecs(td.Presets)
+	loaded := func(rules []state.Rule) []state.Rule {
+		return state.NormalizeRuleOrder(append([]state.Rule(nil), rules...), specs)
+	}
+	before, after := loaded(st.Rules), loaded(rules)
+	if samePresets(before, after) {
+		st.Rules = rules
+		return
+	}
 	target := build.TargetSpecFromState(st)
-	build.MigrateOutboundsToReferencedShape(&st.Directions, st.Rules, td, target)
-	st.Rules = rules
-	state.SyncDNSOptionsWithActivePresets(st.Rules, &st.DNS, template.PresetLiteMap(td.Presets))
+	build.MigrateOutboundsToReferencedShape(&st.Directions, before, td, target)
+	state.SyncDNSOptionsWithActivePresets(after, &st.DNS, template.PresetLiteMap(td.Presets))
+	st.Rules = after
 	build.SyncPresetGroups(st, td, target)
+	st.Rules = rules // досеянное на диск не пишется: это дело загрузки
+}
+
+// samePresets — в списках одни и те же пресеты в одном состоянии. Порядок и
+// переменные не сравниваются.
+func samePresets(a, b []state.Rule) bool {
+	enabled := func(rules []state.Rule) map[string]bool {
+		out := map[string]bool{}
+		for i := range rules {
+			if rules[i].Kind == state.RuleKindPreset {
+				out[rules[i].Ref] = rules[i].Enabled
+			}
+		}
+		return out
+	}
+	return reflect.DeepEqual(enabled(a), enabled(b))
 }
 
 func ruleNum(r state.Rule) int {

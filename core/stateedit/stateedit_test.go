@@ -209,6 +209,54 @@ func TestStateEditIncidentScenario(t *testing.T) {
 		t.Fatalf("AddRule preset again: %v", err)
 	}
 	bound("preset added again")
+
+	// Пресеты прежние — DNS и Направления не меняются: ни у пресета, которого
+	// нет в шаблоне, ни у собственного Направления с тегом группы шаблона.
+	// Неотчуждаемый пресет, пропущенный в replace, досеет загрузка: выключатель
+	// его DNS-правила и правка его группы остаются.
+	fixed := false
+	td.Presets = append(td.Presets, template.Preset{ID: "head", Sortable: &fixed, DefaultEnabled: true,
+		DNSRule:   map[string]interface{}{"domain": []interface{}{"h"}, "action": "reject"},
+		Outbounds: []template.PresetOutbound{{Tag: "head-vpn", Type: "selector", AddOutbounds: []string{"direct-out"}}}})
+	td.ParserConfig = `{"ParserConfig":{"outbounds":[{"tag":"proxy-out","type":"selector","filters":{"tag":"/x/i"}}]}}`
+	edit := []configtypes.OutboundUpdate{{Ref: configtypes.RefUser, Patch: map[string]interface{}{"filters": mine}}}
+	st.Directions = append(st.Directions, configtypes.Direction{Tag: "head-vpn", Ref: "head", Updates: edit},
+		configtypes.Direction{Tag: "gone-vpn", Ref: "gone", Updates: edit})
+	st.DNS.Rules = append(st.DNS.Rules, state.DNSRule{Kind: state.DNSRuleKindPreset, Ref: "head"},
+		state.DNSRule{Kind: state.DNSRuleKindPreset, Ref: "gone"})
+	gone := state.NewPresetRule("gone", nil)
+	gone.Enabled = true
+	st.Rules = append(st.Rules, gone)
+	snapshot := func() string {
+		raw, err := json.Marshal([]interface{}{st.Directions, st.DNS})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	before := snapshot()
+	inline := state.Rule{Kind: state.RuleKindInline, Name: "extra", Enabled: true, Body: json.RawMessage(`{"domain":["z"],"outbound":"direct-out"}`)}
+	SetRules(st, td, append(append([]state.Rule(nil), st.Rules...), inline))
+	if after := snapshot(); after != before {
+		t.Fatalf("presets untouched, but DNS or directions changed:\n%s\n%s", before, after)
+	}
+	SetRules(st, td, toggled(false))
+	own("preset off, head omitted")
+	if d := group("head-vpn"); d == nil || d.Ref != "head" || len(d.Updates) != 1 {
+		t.Errorf("group of the omitted fixed preset: %+v", d)
+	}
+	kept := false
+	for _, r := range st.DNS.Rules {
+		kept = kept || (r.Ref == "head" && !r.Enabled)
+	}
+	if !kept {
+		t.Errorf("dns rule switch of the omitted fixed preset lost: %+v", st.DNS.Rules)
+	}
+	for _, r := range st.Rules {
+		if r.Ref == "head" {
+			t.Error("the seeded preset must not be written")
+		}
+	}
 }
 
 // TestSetServerDetourImpairScenario — сценарий теста с impair (SPEC 164 ядра,

@@ -301,7 +301,7 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 					next = append(next, req.Rules[i])
 				}
 			}
-			// Закон оси: массив всегда отсортирован. Пресеты могли смениться.
+			// Закон оси: массив всегда отсортирован.
 			stateedit.SetRules(st, s.editTemplate(), state.SortRulesByNum(next))
 			after = len(st.Rules)
 			return nil
