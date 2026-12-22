@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"fyne.io/fyne/v2"
-
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
@@ -39,10 +37,7 @@ func (ac *AppController) ShowStartupError(err error) {
 // Сборка ждёт ответа человека — вместо ошибки поднимается окно с вопросом.
 func (ac *AppController) ShowRebuildError(err error) {
 	if errors.Is(err, ErrRebuildAwaitingAnswer) {
-		// Сюда приходят из горутин запуска, а внутри вызов AppKit.
-		if ac.hasUI() {
-			fyne.Do(ac.showPendingQuestion)
-		}
+		ac.showPendingQuestion()
 		return
 	}
 	ac.showErrorUI("RebuildError", fmt.Errorf("%s", locale.Tf(rebuildText, err.Error())))

@@ -1034,11 +1034,12 @@ func (ac *AppController) notifyStartPhase() {
 	}
 }
 
-// showPendingQuestion поднимает окно, в котором висит вопрос страховки.
+// showPendingQuestion поднимает окно, в котором висит вопрос страховки. Зовут и
+// из горутин запуска, а RestoreDockIcon — вызов AppKit, поэтому через fyne.Do.
 func (ac *AppController) showPendingQuestion() {
 	debuglog.InfoLog("config build is waiting for an answer, showing the window")
 	if ac.hasUI() {
-		platform.RestoreDockIcon()
+		fyne.Do(platform.RestoreDockIcon)
 		ac.UIService.ShowMainWindowOrFocusWizard()
 	}
 }

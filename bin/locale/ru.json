@@ -4487,6 +4487,9 @@
   "Data move in progress": {
     "value": "Идёт перенос данных"
   },
+  "another config build is waiting for your answer in the launcher window": {
+    "value": "другая сборка конфига ждёт вашего ответа в окне лаунчера"
+  },
   "The launcher will restart immediately after the move.": {
     "value": "Сразу после переноса лаунчер перезапустится."
   },
