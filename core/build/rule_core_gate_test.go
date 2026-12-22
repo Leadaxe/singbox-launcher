@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 )
 
@@ -53,6 +54,15 @@ func TestConfigFitsCoreRuleAndFragmentChanges(t *testing.T) {
 	}
 	list := func(v ...interface{}) []interface{} { return v }
 
+	var userDNS []state.DNSRule
+	var bodies []m
+	if err := json.Unmarshal([]byte(dnsRules), &bodies); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range bodies {
+		userDNS = append(userDNS, state.DNSRule{Kind: state.DNSRuleKindUser, Enabled: true, Body: body})
+	}
+
 	for version, proto := range map[string]string{
 		"1.14.10-lx.57": "tailscale", "1.15.0-lx.1-rc.5": "tailscale",
 		"1.15.0-lx.1-rc.6": "tailscale-disco", "": "tailscale",
@@ -79,7 +89,8 @@ func TestConfigFitsCoreRuleAndFragmentChanges(t *testing.T) {
 		CoreVersionForTarget = func(template.TargetSpec) string { return version }
 		res, err := BuildConfig(BuildContext{
 			Template: minimalTemplateData(t, src),
-			DNS:      DNSConfig{RulesText: dnsRules},
+			DNS:      DNSConfig{Servers: []json.RawMessage{json.RawMessage(`{"type":"local","tag":"l"}`)}},
+			Preset:   PresetMergeContext{DNS: state.DNSOptions{Rules: userDNS}},
 		})
 		if err != nil {
 			t.Fatal(err)
