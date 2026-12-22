@@ -25,17 +25,17 @@
 `Contract` сверяет их на каждом PR: **руками не править — менять надо реестр.**
 Реестр нормативен; при расхождении с чем-либо на этой странице прав реестр.
 
-Настройка самого парсера — источники, фильтры, направления (`outbounds`),
-маркерные секции, визард — в отдельном документе
-[**`ParserConfig.ru.md`**](ParserConfig.ru.md).
+Какие узлы берёт Направление и какие имена получают узлы —
+[**`DIRECTION_FILTERS.ru.md`**](DIRECTION_FILTERS.ru.md).
 
 ## Что осталось описано здесь
 
 Реестр описывает узел: его схемы, параметры и поля. Он не описывает **обвязку
 лаунчера вокруг** узла — её и держит остаток этой страницы:
 
-- [Транспорт xhttp и AmneziaWG](#транспорт-xhttp-и-amneziawg) — теги сборки, которые нужны ядру форка
+- [Транспорт xhttp и AmneziaWG](#транспорт-xhttp-и-amneziawg) — что добавляет ядро форка
 - [JSON-массив полных конфигов Xray/V2Ray](#json-массив-полных-конфигов-xrayv2ray) — вид тела подписки
+- [Цепочки хопов](#цепочки-хопов-что-проверяет-лаунчер) — из-за чего цепочка не собирается
 - [Коды деградации на узле](#коды-деградации-на-узле) — как код попадает на узел и где живёт
 - [Share URI из outbound](#share-uri-из-outbound-и-wireguard-endpoint-обратно-к-ссылке) — обратное направление, из `config.json` снова в ссылку
 - [Документы и исходный код парсера URI](#документы-и-исходный-код-парсера-uri)
@@ -43,44 +43,56 @@
 
 ## Транспорт xhttp и AmneziaWG
 
-Лаунчер собран под ядро **[sing-box-lx](https://github.com/Leadaxe/sing-box-lx)** (upstream sing-box + ровно две клиентские фичи под build-тегами). Парсер/генератор/share-URI лаунчера поддерживают обе сквозно; в рантайме они работают **только** на ядре с соответствующим тегом — на стоковом sing-box конфиг с этими полями отвергается на load-time (явная ошибка, без тихого даунгрейда).
+Лаунчер скачивает и запускает ядро **[sing-box-lx](https://github.com/Leadaxe/sing-box-lx)**: sing-box и фичи форка — XHTTP, AmneziaWG, MASQUE, VLESS-шифрование, TrustTunnel, OpenConnect, цепочки хопов, DNS-группы и другие ([полный список](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/README.ru.md)). Стоковый sing-box отвергает конфиг с их полями при загрузке, с явной ошибкой.
 
-**✅ `xhttp` транспорт — полноценно (build-tag `with_xhttp`).** Прежняя деградация в `httpupgrade` снята. При `type=xhttp` (VLESS/Trojan) или `net=xhttp` (VMess) строится честный транспорт `type:"xhttp"` (Xray-совместимый splithttp) со всеми полями, и без потерь сериализуется обратно в share-URI:
+**XHTTP.** `type=xhttp` в ссылках VLESS и Trojan и `net=xhttp` в VMess дают транспорт `xhttp` со всеми его полями, и те же поля уходят обратно в ссылку. Работает с TLS и REALITY; XTLS Vision с ним не допускает сам протокол. `httpupgrade` — отдельный транспорт. Поля и умолчания — [транспорты](../contract/docs/generated/index.md) и [описание ядра](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lx-config.md).
 
-- Поля: `mode` (`auto` \| `packet-up` \| `stream-up` \| `stream-one`; у форка `auto`=`packet-up`, у `stream-one` известный баг downlink-framing), `host`, `path`, `headers`, `x_padding_bytes` (диапазон `"min-max"`, дефолт `100-1000`, несётся в заголовке `Referer`), `no_grpc_header`. Композится с TLS/Reality (не с XTLS-Vision — ограничение протокола).
-- `httpupgrade` теперь **отдельный** транспорт (HTTP/1.1 Upgrade) — больше не путается с xhttp ни на входе, ни на выходе share-URI.
-- Детали: `SPECS/071-F-N-XHTTP_TRANSPORT/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
-
-**✅ AmneziaWG 2.0 (AWG2) — обфускация WireGuard (build-tag `with_awg`).** WireGuard-endpoint (`wireguard://`) может нести promoted-поля AWG: числа `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4` и CPS-строки `i1`–`i5` (AWG 2.0, case-sensitive tag-формат). `h1`–`h4` — одиночное число **или диапазон** `lo-hi` (header randomization AWG 2.0; ядро ≥ `1.13.13-lx.6` само выбирает значение per-handshake — сабтаска 073.2). Источники импорта: `wireguard://`/`awg://`-URI, `vpn://`-профили Amnezia ([SPEC 075](../SPECS/075-F-C-AMNEZIA_VPN_IMPORT/SPEC.md)) и вставленный `.conf`-текст ([SPEC 076](../SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md)); эмиссия в `endpoints[]`, round-trip в share-URI без потерь. Endpoint **без** AWG-полей — обычный WireGuard (byte-identical с апстримом). Детали полей — на сгенерированной странице [`wireguard`](../contract/docs/generated/protocols/wireguard.md); `SPECS/073-F-N-AMNEZIAWG_PARAMS/SPEC.md`, `sing-box-lx/docs-lx/lx-config.md`.
-
-Подробности по каждой схеме (query-параметры, TLS, transport, edge cases) — на сгенерированных страницах: [`contract/docs/generated/index.md`](../contract/docs/generated/index.md).
+**AmneziaWG 1.x, 2.0 и 3.x.** Узел WireGuard может нести поля AmneziaWG: `jc` / `jmin` / `jmax`, `s1`–`s4`, `h1`–`h4` (число или диапазон `lo-hi`), `i1`–`i5`; с 3.0 — `headerprotectionkey`, `contentpaddingaddition` и таймеры; с 3.1 — `randomtrailers`, `disablecookies`. Источники: ссылки `wireguard://` и `awg://`, [профили Amnezia `vpn://`](#amnezia-vpn), [текст `.conf`](#голый-conf-текст-interfacepeer). Узел без этих полей — обычный WireGuard. Каждое поле с пределами и нужной версией ядра — [`wireguard`](../contract/docs/generated/protocols/wireguard.md).
 
 ## JSON-массив полных конфигов Xray/V2Ray
 
-Если тело подписки (plain или после декодирования Base64) — **валидный JSON-массив** `[...]`, а элементы похожи на Xray (`outbounds[].protocol`, VLESS с `settings.vnext`), лаунчер обрабатывает его как подписку: из **каждого элемента** извлекается **одна** логическая нода. Для разбора используются поля **`outbounds`** и (при наличии) **`remarks`**; корневые **`dns`**, **`routing`**, **`inbounds`** и прочее из элемента **не** подмешиваются в общий конфиг лаунчера.
+Подписка может ответить не списком ссылок, а JSON. Лаунчер читает два диалекта и различает их по записям: у записи Xray есть `protocol`, у записи sing-box — `type`.
 
-**Как отличить Xray-массив от sing-box-массива (016, не реализовано)**
+| Тело | Что получится |
+|---|---|
+| Массив конфигов Xray или один конфиг Xray | узлы каждого конфига |
+| Один outbound sing-box: `{"type": "vless", …}` | один узел |
+| Массив outbound'ов sing-box | узел на каждый |
+| Конфиг sing-box или массив конфигов | узлы из `outbounds` и `endpoints`; группы `selector` и `urltest` приходят группами |
 
-| Шаг | Эвристика |
-|-----|-----------|
-| Декодер | После trim строка начинается с **`[`**, **`json.Valid`**, успешный `json.Unmarshal` в массив — тело не отвергается как «не подписка» (`DecodeSubscriptionContent`). |
-| Вход в парсер | **`IsXrayJSONArrayBody`**: то же — префикс `[`, валидный JSON, массив объектов. |
-| Элемент массива | **`xrayElementHasProtocolOutbounds`**: в **`outbounds`** есть хотя бы один объект с полем **`protocol`** (строка) — признак **Xray-диалекта**. Элементы только с sing-box **`type`** без **`protocol`** не считаются Xray для этой ветки и **пропускаются** с `debuglog` (ожидается follow-up **016**). |
-| Нода | Основной outbound элемента выбирается на уровне документа, а переводит его движок реестра (`parseXrayElementByEngine` → `core/config/linkmap`); какая секция `mappers.xray` его ведёт, решает её собственный `detect`, а не список протоколов в коде. При **`dialerProxy`** hop (`socks`, `vless`, …) переводит та же секция движка, что и узел (`xrayChainHopFromOutbound`); hop, который не опознала ни одна секция, — пропуск элемента (`WarnLog`). |
+Берутся только узлы. `dns`, `routing` / `route`, `inbounds` и прочие секции чужого конфига в ваш не попадают.
 
-**`remarks` и теги sing-box**
+**Имена.** Конфиг Xray с одним узлом даёт ему имя из `remarks`; без `remarks` — `xray-<номер>`. Если узлов в конфиге несколько, к имени добавляется собственный тег outbound'а. Префикс и постфикс контейнера применяются после этого.
 
-- В **`ParsedNode.Label`** попадает полный текст **`remarks`** (если пусто — запасной вариант: тег основного Xray-outbound или `xray-{индекс}`).
-- **Теги** генерируемых outbound в sing-box: если **`remarks`** непустой, из него строится **slug** (буквы/цифры в любой скрипте, **символы региональных индикаторов** для UTF-флагов, нормализация через `textnorm`, обрезка длины; прочие знаки и emoji кроме флагов в slug не входят). **Основной** outbound получает тег **`{slug}`**; при цепочке через SOCKS второй outbound (jump) — **`{slug}_jump_server`**, а у основного в JSON задаётся **`detour`** на этот тег. Если **`remarks`** пустой — **`xray-{индекс}`** и **`xray-{индекс}_jump_server`**. Далее, как у обычных подписок, применяются **`tag_prefix` / `tag_postfix` / `tag_mask`**, **`textnorm.NormalizeProxyDisplay`** и **`MakeTagUnique`** (в т.ч. для jump).
-- В сгенерированном фрагменте `config.json` над outbound по-прежнему пишется **комментарий** `// …` из **`Label`** (полный `remarks`), т.к. у sing-box нет поля «remarks» в outbound.
+**Балансировщик.** Конфиг Xray с `routing.balancers` даёт свои узлы и группу над ними под именем из `remarks`.
 
-**Цепочка `dialerProxy`**
+**`dialerProxy`.** Outbound, который соединяется через другой (`streamSettings.sockopt.dialerProxy`), даёт два узла: сам узел и хоп `<имя>_jump_server`; узел получает `detour` на хоп. Хопом может быть любой протокол, который бывает узлом. Если хопа в конфиге нет или это служебный outbound, узел пропускается, а у подписки появляется предупреждение. Два случая хопом не являются:
 
-При **`streamSettings.sockopt.dialerProxy`** (или **`dialer`**) → outbound с тем же **`tag`**: поддерживаются hop’ы **`protocol: socks`** и **`protocol: vless`**; в `config.json` сначала генерируется outbound hop’а, затем основной (VLESS и т.д.) с полем **`detour`** на тег hop’а. Если outbound по тегу не найден или **`protocol`** hop’а не **socks** / не **vless** — элемент массива **не** даёт ноды (`WarnLog`). Одно исключение: у outbound **WireGuard**, чей `dialerProxy` ведёт на `freedom` с `settings.noises`, hop’а нет — шум становится полями AmneziaWG узла: каждый элемент `hex` идёт в следующий свободный из `i1`–`i5`, элементы `rand` дают `jc` (их число), `jmin` (наименьшую нижнюю границу) и `jmax` (наибольшую верхнюю). То, чему нет аналога (задержки, шум `str` и `base64`, шестой элемент `hex`), отмечается кодом `xray_noise_partial`; значения вне границ AmneziaWG не пишутся и отмечаются кодом `xray_noise_out_of_range`. Детали и расширение на другие типы: **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`**. Массив конфигов **только в формате sing-box** (`type` в outbounds без Xray-`protocol`) в MVP **не** разбирается (follow-up **016**).
+- `dialerProxy` на `freedom` с `settings.fragment` — TLS-фрагментация самого узла;
+- `dialerProxy` у **WireGuard** на `freedom` с `settings.noises` — шум становится полями AmneziaWG узла: элементы `hex` идут в `i1`–`i5`, элементы `rand` дают `jc`, `jmin`, `jmax`. То, чему нет аналога, отмечается кодом `xray_noise_partial`, значения вне границ — `xray_noise_out_of_range`.
 
-**Пример и код**
+Пример такой подписки с вымышленными данными: [xray_subscription_array_sample.json](examples/xray_subscription_array_sample.json).
 
-Структура как у публичных Xray-подписок (**`dns`**, **`inbounds`**, **`log`**, **`mux`**, **`tcpSettings`**, **`routing`**, **`freedom`/`blackhole`**), с вымышленными данными: **`docs/examples/xray_subscription_array_sample.json`**. Тот же сценарий в тестах: **`core/config/subscription/testdata/xray_provider_anon.json`** (`go:embed` в **`xray_json_array_test.go`**). Реализация: **`xray_json_array.go`**, **`xray_outbound_convert.go`** и **`xray_protocols.go`** (уровень **документа**: какой элемент становится узлом, какой звеном цепочки, какой группой-балансером), **`xray_element_engine.go`** (сам элемент — движку реестра), **`decoder.go`** (`DecodeSubscriptionContent`), **`parse_body.go`** (`ParseSubscriptionBody`), configurator: **`ui/configurator/tabs/source_tab.go`** (`refreshOneSourceFromUI`).
+## Цепочки хопов: что проверяет лаунчер
+
+Цепочка хопов (**Sources → Add hop chain**) — это маршрут `вы → хоп 1 → хоп 2 → … → сайт`. Хопы перечислены в порядке пакета: первый ближе всех к вам, адрес последнего видит сайт. `detour` читается наоборот — «через кого соединяется этот узел». Хопом может быть узел, группа, Направление или другая цепочка; переключение группы меняет маршрут без перезапуска. Для остального лаунчера цепочка — узел: Направления берут её своими фильтрами.
+
+Из-за одной неверной цепочки ядро отвергает весь конфиг, поэтому лаунчер проверяет цепочки сам. Редактор не сохраняет цепочку с ошибкой; на сборке такая цепочка выпадает с кодом из [предупреждений](../contract/docs/generated/warnings.md):
+
+| Что не так | Код |
+|---|---|
+| Меньше двух хопов, пустой хоп, повтор, цепочка ссылается на себя | `chain_invalid` |
+| Хопа нет в конфиге. Выпадает вся цепочка: маршрут без хопа — другой маршрут | `chain_hop_missing` |
+| Другая цепочка стоит не первой | `chain_nested_position` |
+| Узел или группа после первой позиции уже заняты другой цепочкой или стоят в двух местах. Сделайте копию узла | `chain_detour_conflict` |
+| Узел стоит на входе и внутри группы дальше | `chain_detour_ring` |
+| Собственный detour нижнего хопа ведёт в более поздний | `chain_detour_ring_detour` |
+| У узла после первой позиции фиксированный локальный порт | `chain_hop_local_port` |
+| Другой узел носит имя `<цепочка>#<номер>`, которое ядро даёт хопам | `chain_hop_tag_taken` |
+| `rewrite` цепочки меняет `detour` | `chain_rewrite_detour` |
+| Ядро не знает цепочек | `chain_unsupported_by_core` |
+
+Направление не берёт в состав цепочку, которая сама идёт через это Направление: иначе трафик пошёл бы по кругу; код — `chain_cycle_through_direction`.
 
 ## Коды деградации на узле
 
@@ -93,8 +105,8 @@
 узел как ни в чём не бывало. Поэтому выживший узел несёт машиночитаемые коды
 всего, что было молча подправлено:
 
-- `configtypes.ParsedNode.Warnings []string`, добавляются через `AddWarning`
-  (с дедупликацией).
+- В коде это `configtypes.ParsedNode.Warnings []Warning`: код, путь поля, прежнее
+  значение и параметры текста. На пару «код и путь» — одна запись.
 - Нормативный словарь — **`contract/registry/warnings.json`**, общий с LxBox:
   обе стороны сообщают об одном событии одним именем.
 - Go-константы живут в `core/config/subscription/parse_warnings.go`.
@@ -117,79 +129,64 @@
 
 ## Документы и исходный код парсера URI
 
+Для разработчика:
+
 | Документ / место | Содержание |
-|------------------|------------|
-| **Этот файл** (`docs/ParserConfig.md`) | Форматы прямых ссылок в `connections`, Share URI, структура ParserConfig, пайплайн обновления. |
-| **`contract/registry/protocols/<scheme>.json`** | **Нормативный справочник полей**, общий с мобильным приложением LxBox ([SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md)): query-параметры каждой схемы, алиасы, allowlist'ы, правила деградации и пометки, что где реализовано. При расхождении этого файла с реестром прав реестр. |
-| **`contract/docs/PARSING_PRINCIPLES.md`, `IDENTITY.md`** | Как канонизируется разобранный узел (без дефолтов, без `tag`/`detour`, сортировка ключей) и как считается его identity-хеш — оба документа общие с LxBox. |
-| **`contract/corpus/uri/`** | Конформанс-фикстуры, которые гоняют оба проекта (`core/config/contract_test.go` здесь, `test/contract/` там). Правка парсера, меняющая поведение, видна как дифф корпуса. |
-| **`SPECS/023-F-C-SUBSCRIPTION_TRANSPORT_VLESS_TROJAN/SUBSCRIPTION_PARAMS_REPORT.md`** | Таблицы: query VLESS/Trojan → поля sing-box; примеры из публичных подписок; ключи query. |
-| **`SPECS/029-Q-С-SUBSCRIPTION_PARSER_CLASH_CONVERTOR_PARITY/SPEC.md`** | Расширения совместимости (029): `type=httpupgrade`, `peer`, `obfsParam`, VMess legacy / `httpupgrade` / `h2`, Hysteria2 TLS; сверка со схемой sing-box. |
-| **`SPECS/033-F-N-SUBSCRIPTION_XRAY_JSON_ARRAY/SPEC.md`** | Подписка как JSON-массив полных конфигов Xray: `remarks`, slug-теги, `dialerProxy` → `detour`, границы MVP (sing-box-массив — **016**, follow-up). |
-| **`SPECS/036-F-C-XRAY_JUMP_ANY_PROTOCOL/SPEC.md`** | `dialerProxy`: hop **SOCKS** или **VLESS**; прочие протоколы — по мере маппинга (**завершено** по объёму SPEC). |
-| **`contract/docs/MAPPER_ENGINE.md`** | Как разбирается источник: стадии конвейера, пространство источников, порядок исполнения записей реестра, обратный ход. Источник истины — общий документ контракта. |
-| Пакет **`core/config/linkmap`** | Движок: один путь разбора на все источники, по таблицам `mappers.*`. Имён схем и протоколов в нём нет (сторожит `no_scheme_names_test.go`). |
-| Пакет **`core/config/subscription`** | `ParseNode` — три ветки (Amnezia `vpn://`, движок через `node_parser_engine.go`, «схема не поддержана») и общие хелперы в `node_parser_core.go`; решения уровня документа по массиву Xray — `xray_json_array.go`, `xray_element_engine.go`, `xray_outbound_convert.go`, `xray_protocols.go`, `xray_balancer.go`; вставленный текст wg-quick — `wgconf_text.go`; share URI — `share_uri.go`. |
+|---|---|
+| [`contract/registry/protocols/`](../contract/registry/protocols/) | Нормативный справочник полей, общий с LxBox: параметры каждой схемы, алиасы, допустимые значения, правила деградации. При расхождении этой страницы с реестром прав реестр. |
+| [`PARSING_PRINCIPLES.md`](../contract/docs/PARSING_PRINCIPLES.md), [`IDENTITY.md`](../contract/docs/IDENTITY.md) | Как разобранный узел приводится к канону и что его опознаёт. |
+| [`MAPPER_ENGINE.md`](../contract/docs/MAPPER_ENGINE.md) | Как разбирается источник: стадии, порядок записей реестра, обратный ход в ссылку. |
+| [`contract/corpus/`](../contract/corpus/README.md) | Тестовые случаи, которые гоняют оба приложения. |
+| [Подписки](../SPECS/features/subscriptions.md), [источники](../SPECS/features/sources.md) | Виды тела подписки, модель источников и узлов. |
+| `core/config/linkmap` | Движок: один путь на все источники, по таблицам `mappers.*`. Имён схем и протоколов в нём нет. |
+| `core/config/subscription` | `body_classify.go` — что за тело; `parse_body.go` — его разбор; `xray_json_array.go`, `xray_balancer.go`, `xray_element_engine.go` — JSON Xray; `singbox_import.go` — JSON sing-box; `wgconf_text.go`, `node_parser_amnezia.go` — `.conf` и `vpn://`; `share_uri.go` — обратно в ссылку. |
 
 ## Share URI из outbound и WireGuard endpoint (обратно к ссылке)
 
-Спецификация фичи (ПКМ на вкладке Servers, контекстное меню, детали реализации): **`SPECS/025-F-C-SERVERS_CONTEXT_MENU_SHARE_URI/`** (SPEC, PLAN, IMPLEMENTATION_REPORT).
-
-Парсер переводит **строку подписки** (`ParseNode` или для WireGuard — объект в `endpoints[]`) в JSON sing-box. Обратная операция — **сборка share URI из уже записанного outbound или WireGuard endpoint** в `config.json`, чтобы делиться ссылкой без хранения исходной строки подписки.
+Лаунчер умеет превратить узел обратно в ссылку, даже если исходной у него нет: узел из `.conf`, из JSON или созданный руками. В списке серверов на вкладках **Local** и **Remote** щёлкните по серверу правой кнопкой → **Copy server link**. У сервера с хопом есть ещё **Copy jump server link**. Ссылка собирается из работающего `config.json` по тем же таблицам реестра, которыми ссылки читаются.
 
 ### Принцип и соответствие форматам
 
-- **Вход кодировщика:** один элемент массива `outbounds` **или** один элемент `endpoints[]` с `type: wireguard` (тот же набор полей, что дают секция `wireguard` реестра и `GenerateEndpointJSON`).
-- **Выход:** одна строка URI в форматах, которые снова понимает этот проект: `vless://`, `vmess://` (base64 JSON), `trojan://`, `ss://` (SIP002), `socks5://`, `hysteria2://`, `tuic://`, `ssh://`, **`wireguard://`**.
-- **Query / transport / TLS:** соглашения кодирования и разбора совпадают, потому что читаются ОДНИ И ТЕ ЖЕ таблицы реестра в обе стороны — вид ссылки есть свойство схемы, а не рукописного эмиттера (`contract/docs/MAPPER_ENGINE.md` §9). Подробный справочник VLESS/Trojan: **`SUBSCRIPTION_PARAMS_REPORT.md`** (023); расширения 029 — спека **`029-Q-С-…/SPEC.md`** и [сгенерированные страницы схем](../contract/docs/generated/index.md).
+Ссылка описывает один узел. Здесь и в L×Box она читается обратно в тот же узел. Ссылки нет у `selector`, `urltest`, `direct`, `block`, `openvpn-client`, `openconnect`, `tailscale` и у WireGuard с несколькими пирами.
 
-### API в коде
-
-| Функция | Пакет | Назначение |
-|--------|--------|------------|
-| `ShareURIFromOutbound(out map[string]interface{})` | `core/config/subscription` (`share_uri.go`) | Кодирование из JSON-объекта outbound; для `type: wireguard` делегирует в `ShareURIFromWireGuardEndpoint` |
-| `ShareURIFromWireGuardEndpoint(ep map[string]interface{})` | `core/config/subscription` (`share_uri.go`) | Кодирование `wireguard://` из одного endpoint (один peer в `peers[]`) |
-| `GetOutboundMapByTag(configPath, tag)` | `core/config` (`outbound_share.go`) | Поиск outbound по полю `tag` в `config.json` |
-| `GetEndpointMapByTag(configPath, tag)` | `core/config` (`outbound_share.go`) | Поиск endpoint по полю `tag` в `endpoints[]` |
-| `ShareProxyURIForOutboundTag(configPath, tag)` | `core/config` (`outbound_share.go`) | Сначала outbound по тегу, иначе WireGuard в `endpoints[]` |
-
-Ошибка **`ErrShareURINotSupported`** (`subscription`) — тип outbound не кодируется в один URI или не хватает полей.
+> ⚠️ В ссылке есть всё, что нужно для подключения: пароль, UUID, а у SSH, WireGuard и MASQUE — приватный ключ. У кого ссылка, у того и доступ.
 
 ### Поддерживаемые типы `outbound.type`
 
 | `type` в JSON | Схема URI | Замечания |
-|---------------|-----------|-----------|
+|---|---|---|
 | `vless` | `vless://` | `encryption=none`, transport/TLS как в подписках |
-| `vmess` | `vmess://` + base64 | Поля JSON контейнера объявлены секцией `vmess` реестра — теми же, что читает разбор |
+| `vmess` | `vmess://` + base64 | Контейнер JSON в base64 |
 | `trojan` | `trojan://` | Пароль в userinfo |
 | `shadowsocks` | `ss://` | SIP002, base64(`method:password`) |
-| `socks` | `socks5://` | `version` 5; user/password при наличии |
+| `socks` | `socks5://`, `socks4://`, `socks4a://` | По полю `version`; пользователь и пароль при наличии |
+| `http` | `proxy-http://`, `proxy-https://` | Пользователь и пароль в userinfo; `proxy-https`, если у узла есть TLS |
+| `hysteria` | `hysteria://` | Поля — [`hysteria`](../contract/docs/generated/protocols/hysteria.md) |
 | `hysteria2` | `hysteria2://` | TLS SNI, `mport`, obfs и т.д. по возможности |
 | `tuic` | `tuic://` | `uuid:password`; `congestion_control`, `udp_relay_mode`, `zero_rtt_handshake`, `heartbeat`; `alpn`/`sni`/`insecure` из TLS |
-| `ssh` | `ssh://` | **Нет** кодирования inline `private_key` в URI; путь к ключу и прочие поля — в query, как в документации SSH URI |
+| `ssh` | `ssh://` | ⚠️ Ссылка несёт приватный ключ, если он есть в узле. Такую ссылку лаунчер отдаёт только после подтверждения |
 | `naive` | `naive+https://` / `naive+quic://` | HTTP/2 (`naive+https`) или QUIC (`naive+quic`); user/pass в userinfo; `extra-headers` в query с `\r\n`-разделёнными парами (см. [`naive`](../contract/docs/generated/protocols/naive.md)). Требует sing-box **≥ 1.13.0** с build tag `with_naive_outbound` (ядро форка `1.14.0-lx.4+`). |
+| `trusttunnel` | `tt://?` + base64url | Глубокая ссылка AdGuard TrustTunnel: двоичный контейнер (см. [`trusttunnel`](../contract/docs/generated/protocols/trusttunnel.md)). Настройки, которые есть только у клиента, не пишутся. Требует ядро `1.14.3-lx.21+`. |
 | `anytls` | `anytls://` | Пароль в userinfo; TLS-блок обязателен; поля session-пула, если заданы |
-| `masque` | `masque://` | Ключи base64(DER) в userinfo/`publickey=`, `ip`/`ipv6` склеиваются в `address=`; `vhttp` и `tls.server_name` → `vhttp=`/`sni=`. Требует ядро `1.14.0-lx.26+`. |
-| `wireguard` | `wireguard://` | Обычно узел только в `endpoints[]`; формат и query — на странице [`wireguard`](../contract/docs/generated/protocols/wireguard.md). **Один URI ↔ один удалённый peer:** при нескольких элементах в `peers[]` кодирование не поддерживается (`ErrShareURINotSupported`). |
+| `masque` | `masque://` | Ключи base64(DER) в userinfo/`publickey=`, `ip`/`ipv6` склеиваются в `address=`; `vhttp` и `tls.server_name` → `vhttp=`/`sni=`. Требует ядро `1.14.0-lx.26+`. Ссылка несёт приватный ключ: лаунчер просит подтверждение. |
+| `wireguard` | `wireguard://` | Обычно узел только в `endpoints[]`; формат и query — на странице [`wireguard`](../contract/docs/generated/protocols/wireguard.md). **Один URI ↔ один удалённый peer:** при нескольких элементах в `peers[]` кодирование не поддерживается. Ссылка несёт приватный ключ: лаунчер просит подтверждение. |
 
-**Не кодируются в один share URI:** `selector`, `urltest`, `direct`, `block`, `dns`, `http`, произвольные служебные типы; WireGuard с **несколькими** `peers`; outbound с непустым **`detour`** (цепочка через jump из подписки Xray JSON).
+### API в коде
 
-### GUI
+| Функция | Файл | Назначение |
+|---|---|---|
+| `ShareURIFromOutbound` | `core/config/subscription/share_uri.go` | Ссылка из JSON outbound'а; для `type: wireguard` зовёт `ShareURIFromWireGuardEndpoint` |
+| `ShareURIFromWireGuardEndpoint` | тот же файл | Ссылка `wireguard://` из endpoint'а с одним пиром |
+| `ShareProxyURIForOutboundTag` | `core/config/outbound_share.go` | Ссылка по тегу в `config.json`: сначала outbound, затем `endpoints[]` |
+| `ShareURICarriesPrivateKey` | `core/config/subscription/share_uri_secret.go` | Несёт ли ссылка приватный ключ: поле реестра с ролью `private_key` |
 
-Вкладка **Servers** (список прокси Clash API): **ПКМ** по строке → `serversProxyContextMenu`: первая строка — **`api.ProxyInfo.ContextMenuTypeLine`** (нижний регистр поля **`type`** из API или `servers.menu_context_type_unknown`); затем **«Копировать ссылку»** (`servers.menu_copy_link`). Верхняя строка без `Disabled`, `Action: nil` (цвет текста как у обычного пункта меню). В буфер попадает строка через `config.ShareProxyURIForOutboundTag` и путь `FileService.ConfigPath`: сначала outbound по тегу, иначе WireGuard в `endpoints[]`. Правый клик по кнопкам Ping/Switch может не открыть меню (иерархия hit-test Fyne). Сообщения статуса: `servers.copy_link_resolving`, `servers.copy_link_done`, `servers.copy_link_not_supported`.
-
-### Тесты
-
-Round-trip и выборочные сценарии: `core/config/subscription/share_uri_encode_test.go`, интеграция с файлом конфига: `core/config/outbound_share_test.go`.
+`ErrShareURINotSupported` — узел нельзя записать одной ссылкой. Тесты: `share_uri_encode_test.go`, `core/config/outbound_share_test.go`.
 
 ## Входные формы, которые не являются ссылками
 
-Узел приезжает не всегда в виде URI. Прежнее утверждение здесь больше не верно:
-формы ниже **не сводятся к промежуточной ссылке `wireguard://`**. Текст wg-quick
-`.conf` ведёт своя секция реестра — **`mappers.conf`** поверх ini-пространства, а
-профиль Amnezia распаковывается в такой же текст `.conf` и уезжает в ту же секцию.
-Обход через ссылку снят потому, что терял то, чего в ссылке нет по построению: код
-`wgconf_dns_ignored` и метку из комментария `[Peer]`.
+Узел приезжает не всегда в виде URI. Текст wg-quick `.conf` читает секция реестра
+`mappers.conf`; профиль Amnezia распаковывается в такой же текст `.conf` и читается той
+же секцией.
 
 ### Amnezia (`vpn://`)
 
@@ -197,24 +194,20 @@ Round-trip и выборочные сценарии: `core/config/subscription/s
 
 Из профиля импортируется **только WireGuard/AmneziaWG-контейнер** (OpenVPN/Cloak/XRay-контейнеры пропускаются): сначала пробуется `defaultContainer`, затем остальные по порядку. Найденный `[Interface]/[Peer]`-конфиг уезжает в секцию `mappers.conf` реестра (набор полей — на странице [`wireguard`](../contract/docs/generated/protocols/wireguard.md)), поэтому применяются те же правила, что и у вставленного `.conf`: нормализация голых IP до CIDR, promote AWG-полей `Jc`/`Jmin`/`Jmax`/`S1`–`S4`/`H1`–`H4`/`I1`–`I5` в корень endpoint и **MTU AWG-эндпоинта как написан** (без него 1360); выше 1360 узел получает предупреждение: `MTU = 1420` из амнезиевского конфига может ломать передачу данных (`sendmsg: message too long`). Имя профиля (`description`, затем `hostName`, затем имя контейнера) едет источником `hint`, а **куда его поставить в цепочке метки, решает секция**, а не вызывающий: комментарий под `[Peer]` его перебивает, хост `Endpoint` — последнее звено.
 
-Лимиты: ссылка до 512 КБ, распакованный профиль до 8 МБ (защита от zlib-бомб). Профиль без WG/AWG-контейнера даёт ошибку с перечислением контейнеров. Реализация: `core/config/subscription/node_parser_amnezia.go`; спека: `SPECS/075-F-C-AMNEZIA_VPN_IMPORT/SPEC.md`; референс-декодер для отладки: `scripts/decode_amnezia_vpn.py`.
+Лимиты: ссылка до 512 КБ, распакованный профиль до 8 МБ (защита от zlib-бомб). Профиль без WG/AWG-контейнера даёт ошибку с перечислением контейнеров. Реализация: `core/config/subscription/node_parser_amnezia.go`; [формат профиля](../SPECS/075-F-C-AMNEZIA_VPN_IMPORT/SPEC.md); референс-декодер для отладки: `scripts/decode_amnezia_vpn.py`.
 
 ### Голый `.conf`-текст (`[Interface]/[Peer]`)
 
-Содержимое `.conf`-файла WireGuard/AmneziaWG можно вставить в поле Add вкладки Sources **как есть** — классификатор сам выделяет `[Interface]`-блоки из вставленного текста до построчного разбора, и каждый блок ведёт секция `mappers.conf` реестра. Несколько блоков за одну вставку → несколько узлов, а несколько секций `[Peer]` внутри одного блока остаются в узле этого блока в порядке файла: секция без `PublicKey` или `Endpoint` пропускается одна (`wgconf_peer_dropped`), пир с битым ключом снимается один (`wg_peer_dropped`). Ссылки в том же тексте продолжают работать. Имя узла — комментарий сразу под `[Peer]`, если провайдер его написал (в `.conf` это единственное человекочитаемое имя), иначе хост из `Endpoint`. AWG-поля и кламп MTU — как у `vpn://` выше. Невалидный блок пропускается с предупреждением в лог, не срывая вставку. Реализация: `core/config/subscription/wgconf_text.go` + врезка в `classifyInputLines` (`ui/configurator/business/parser.go`); спека: `SPECS/076-F-C-WGCONF_PASTE_IMPORT/SPEC.md`.
+Содержимое `.conf`-файла WireGuard/AmneziaWG можно вставить в поле Add вкладки Sources **как есть** — классификатор сам выделяет `[Interface]`-блоки из вставленного текста до построчного разбора, и каждый блок ведёт секция `mappers.conf` реестра. Несколько блоков за одну вставку → несколько узлов, а несколько секций `[Peer]` внутри одного блока остаются в узле этого блока в порядке файла: секция без `PublicKey` или `Endpoint` пропускается одна (`wgconf_peer_dropped`), пир с битым ключом снимается один (`wg_peer_dropped`). Ссылки в том же тексте продолжают работать. Имя узла — комментарий сразу под `[Peer]`, если провайдер его написал (в `.conf` это единственное человекочитаемое имя), иначе хост из `Endpoint`. AWG-поля и MTU читаются как у `vpn://` выше. Невалидный блок пропускается с предупреждением в лог, не срывая вставку. Реализация: `core/config/subscription/wgconf_text.go` + врезка в `classifyInputLines` (`ui/configurator/business/parser.go`).
 
 ### Подписка, отдающая `.conf` или профиль `vpn://`
 
 Выше описано то, что пользователь может **вставить** руками. Но подписка по
-ссылке может и *отдавать* такое тело, и до фазы 2 [SPEC 103](../SPECS/103-F-O-LX_SHARED_CONTRACT/SPEC.md) оно давало ноль
-узлов без единого сообщения: всё, что не JSON, уходило в построчный разбор
-ссылок, который не находил ни одной.
-
-Обе формы теперь распознаются как отдельные виды тела:
+ссылке может и *отдавать* такое тело. Обе формы распознаются как отдельные виды тела:
 
 - **wg-quick `.conf`** (`BodyKindWGConf`) — каждый блок `[Interface]` ведёт та
-  же секция `mappers.conf`, что и вставленный `.conf`, поэтому AWG-поля, кламп
-  MTU и все секции `[Peer]` остаются в узле, а сам блок становится его
+  же секция `mappers.conf`, что и вставленный `.conf`, поэтому AWG-поля, MTU
+  как написан и все секции `[Peer]` остаются в узле, а сам блок становится его
   исходником. Несколько секций `[Interface]` в одном файле дают несколько
   узлов; блок без `[Peer] Endpoint` становится отбракованной записью на своей
   позиции, а не обнуляет подписку целиком.
@@ -234,4 +227,4 @@ Round-trip и выборочные сценарии: `core/config/subscription/s
 
 ### Добавление из файла (Add from file)
 
-Конфиги WG/AmneziaWG часто раздают файлом — кнопка **«Add from file»** на вкладке Sources (рядом с Get free) открывает **нативное системное окно** выбора файла (`.conf` / `.vpn` / `.txt`) и прогоняет его содержимое через тот же путь, что и поле Add: `.conf` → WG/AWG-узел, `.vpn` → профиль Amnezia, текст со ссылками → узлы. Лимит файла — 1 МБ. Нативный диалог: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); если на Linux ни того, ни другого нет — fallback на встроенный Fyne-диалог. Реализация: `platform.PickOpenFile` ([SPEC 082](../SPECS/082-F-N-NATIVE_FILE_PICKER/SPEC.md)) + `business.ReadSourceFileText` в `ui/configurator/tabs/source_tab.go`; спеки: `SPECS/079-F-N-ADD_SOURCE_FROM_FILE/`, `SPECS/082-F-N-NATIVE_FILE_PICKER/`.
+Конфиги WG/AmneziaWG часто раздают файлом — кнопка **«Add from file»** на вкладке Sources (рядом с Get free) открывает **нативное системное окно** выбора файла (`.conf` / `.vpn` / `.txt`) и прогоняет его содержимое через тот же путь, что и поле Add: `.conf` → WG/AWG-узел, `.vpn` → профиль Amnezia, текст со ссылками → узлы. Лимит файла — 1 МБ. Нативный диалог: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); если на Linux ни того, ни другого нет — fallback на встроенный Fyne-диалог. Реализация: `platform.PickOpenFile` + `business.ReadSourceFileText` в `ui/configurator/tabs/source_tab.go`.
