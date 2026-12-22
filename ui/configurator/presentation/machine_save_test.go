@@ -262,6 +262,32 @@ func TestCloseDuringSaveWrite(t *testing.T) {
 	}
 }
 
+// TestCloseDoesNotWaitForStuckWrite — запись зависла: по истечении срока крестик
+// идёт обычным путём, а поздний её конец окно второй раз не закрывает.
+func TestCloseDoesNotWaitForStuckWrite(t *testing.T) {
+	asked := make(chan struct{}, 2)
+	p := NewWizardPresenter(newCanonicalCRUDModel(), &GUIState{RequestClose: func() { asked <- struct{}{} }}, nil)
+	p.MarkAsChanged()
+	state := p.CreateStateFromModel("", "")
+	save := &pendingSave{state: state, edits: p.edits, sent: state.Sources}
+	p.saving = save
+	if !p.closeWhenSavedWithin(time.Millisecond) {
+		t.Fatal("закрытие не стало ждать запись")
+	}
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("срок вышел, а закрытие не продолжилось")
+	}
+	if p.CloseWhenSaved() || !p.HasUnsavedChanges() {
+		t.Error("после срока закрытие снова ждёт или вопрос не задаётся")
+	}
+	p.saveWritten(save, nil)
+	if len(asked) != 0 {
+		t.Error("поздний конец записи закрывает окно")
+	}
+}
+
 // editDuringParse правит модель окна, пока идёт разбор.
 type editDuringParse struct {
 	wizardbusiness.ConfigService

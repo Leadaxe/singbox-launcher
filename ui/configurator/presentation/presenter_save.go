@@ -286,13 +286,39 @@ func (p *WizardPresenter) showSaveSuccessDialog(configPath string) {
 
 // CloseWhenSaved — окно закрывают, пока Save пишет файл. Новых правок с начала
 // Save нет — спрашивать не о чем: окно закроется само, когда запись кончится, а
-// при её ошибке останется открытым. false — записи нет либо правки есть.
-// Только UI-поток.
+// при её ошибке останется открытым. Запись не кончилась за closeWaitTimeout —
+// закрытие идёт обычным путём, с вопросом. false — записи нет, она уже не
+// уложилась в срок либо правки есть. Только UI-поток.
 func (p *WizardPresenter) CloseWhenSaved() bool {
-	if p.saving == nil || p.edits != p.saving.edits {
+	return p.closeWhenSavedWithin(closeWaitTimeout)
+}
+
+// closeWaitTimeout — сколько закрытие окна ждёт запись файла.
+const closeWaitTimeout = 10 * time.Second
+
+func (p *WizardPresenter) closeWhenSavedWithin(timeout time.Duration) bool {
+	save := p.saving
+	if save == nil || save.overdue || p.edits != save.edits {
+		p.closeWhenSaved = false // вопрос задаст это закрытие, второй не нужен
 		return false
 	}
+	if p.closeWhenSaved {
+		return true // срок уже идёт
+	}
 	p.closeWhenSaved = true
+	time.AfterFunc(timeout, func() {
+		p.InUI(func() {
+			if p.saving != save || !p.closeWhenSaved {
+				return
+			}
+			debuglog.WarnLog("close: state.json is still being written after %s, asking about unsaved changes", timeout)
+			save.overdue = true
+			p.closeWhenSaved = false
+			if p.guiState.RequestClose != nil {
+				p.guiState.RequestClose()
+			}
+		})
+	})
 	return true
 }
 

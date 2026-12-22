@@ -40,6 +40,8 @@ type pendingSave struct {
 	sent []wizardmodels.Source
 	// machine — та же модель для сборки конфига машины; nil — цель local.
 	machine *wizardmodels.WizardModel
+	// overdue — закрытие окна уже ждало эту запись и не дождалось.
+	overdue bool
 }
 
 // prepareSave собирает состояние из модели. Только UI-поток.
