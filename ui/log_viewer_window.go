@@ -117,18 +117,22 @@ func OpenLogViewerWindow(ac *core.AppController) {
 	win.Resize(fyne.NewSize(700, 500))
 
 	var (
-		internalMu     sync.Mutex
-		internalLines  []logEntry
-		internalList   *widget.List
-		internalLevel  debuglog.Level
-		apiMu          sync.Mutex
-		apiLines       []logEntry
-		apiList        *widget.List
-		apiLevel       debuglog.Level
-		coreLines      []string
-		coreList       *widget.List
-		internalCh     = make(chan logEntry, 64)
-		apiCh          = make(chan logEntry, 64)
+		internalMu    sync.Mutex
+		internalLines []logEntry
+		internalList  *widget.List
+		internalLevel debuglog.Level
+		apiMu         sync.Mutex
+		apiLines      []logEntry
+		apiList       *widget.List
+		apiLevel      debuglog.Level
+		coreLines     []string
+		coreList      *widget.List
+		internalCh    = make(chan logEntry, 64)
+		apiCh         = make(chan logEntry, 64)
+		// done stops the consumers. The entry channels are never closed: a
+		// goroutine inside Log() may still hold the old sink after
+		// clearSinks, and a send on a closed channel panics.
+		done           = make(chan struct{})
 		coreTickStop   func()
 		coreTabIndex   int
 		coreRefreshBtn *widget.Button
@@ -391,23 +395,33 @@ func OpenLogViewerWindow(ac *core.AppController) {
 
 	// Goroutines that consume channels and update UI (store all; filter by level in list callbacks)
 	go func() {
-		for e := range internalCh {
-			internalMu.Lock()
-			internalLines = trimToMax(append(internalLines, e))
-			internalMu.Unlock()
-			fyne.Do(func() {
-				internalList.Refresh()
-			})
+		for {
+			select {
+			case <-done:
+				return
+			case e := <-internalCh:
+				internalMu.Lock()
+				internalLines = trimToMax(append(internalLines, e))
+				internalMu.Unlock()
+				fyne.Do(func() {
+					internalList.Refresh()
+				})
+			}
 		}
 	}()
 	go func() {
-		for e := range apiCh {
-			apiMu.Lock()
-			apiLines = trimToMax(append(apiLines, e))
-			apiMu.Unlock()
-			fyne.Do(func() {
-				apiList.Refresh()
-			})
+		for {
+			select {
+			case <-done:
+				return
+			case e := <-apiCh:
+				apiMu.Lock()
+				apiLines = trimToMax(append(apiLines, e))
+				apiMu.Unlock()
+				fyne.Do(func() {
+					apiList.Refresh()
+				})
+			}
 		}
 	}()
 
@@ -424,8 +438,7 @@ func OpenLogViewerWindow(ac *core.AppController) {
 			coreTickStop()
 		}
 		clearSinks()
-		close(internalCh)
-		close(apiCh)
+		close(done)
 	})
 
 	logViewerMu.Lock()
