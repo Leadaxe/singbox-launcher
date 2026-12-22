@@ -55,6 +55,11 @@ type coreBinary struct {
 	mu         sync.Mutex // one probe at a time
 	last       atomic.Pointer[coreBinaryInfo]
 	rechecking atomic.Bool
+	asking     atomic.Bool // a probe started by peek is running
+
+	// onReady is called, from any goroutine, when an answer nobody waited for
+	// has arrived (peek, a recheck that succeeded). Set once at creation.
+	onReady func()
 
 	// loggedIssue — the last reported missing companion library (CoreBuildTags).
 	loggedIssue atomic.Pointer[string]
@@ -62,17 +67,14 @@ type coreBinary struct {
 
 // info returns the facts about the core at path, running it only when the
 // binary is new. nil — there is no such file.
+//
+// It may wait up to coreVersionTimeout: the UI thread uses peek.
 func (c *coreBinary) info(path string) *coreBinaryInfo {
-	if resolved, err := exec.LookPath(path); err == nil {
-		path = resolved
-	}
-	st, err := os.Stat(path)
-	if err != nil {
+	stamp, ok := stampCoreBinary(path)
+	if !ok {
 		return nil
 	}
-	stamp := coreBinaryStamp{path: path, mtime: st.ModTime().UnixNano(), size: st.Size()}
-	if info := c.last.Load(); info != nil && info.stamp == stamp {
-		c.recheckFailure(info)
+	if info := c.cached(stamp); info != nil {
 		return info
 	}
 	c.mu.Lock()
@@ -85,6 +87,56 @@ func (c *coreBinary) info(path string) *coreBinaryInfo {
 	return info
 }
 
+// peek is info for the UI thread: it never waits. known=false — the binary is
+// new, it is being asked in the background and onReady will follow.
+func (c *coreBinary) peek(path string) (info *coreBinaryInfo, known bool) {
+	stamp, ok := stampCoreBinary(path)
+	if !ok {
+		return nil, true
+	}
+	if info := c.cached(stamp); info != nil {
+		return info, true
+	}
+	if c.asking.CompareAndSwap(false, true) {
+		go func() {
+			c.info(path)
+			// Before onReady: if the file was replaced meanwhile, the update it
+			// causes must be able to ask again.
+			c.asking.Store(false)
+			c.notifyReady()
+		}()
+	}
+	return nil, false
+}
+
+func (c *coreBinary) notifyReady() {
+	if c.onReady != nil {
+		c.onReady()
+	}
+}
+
+// stampCoreBinary identifies the core at path; false — there is no such file.
+func stampCoreBinary(path string) (coreBinaryStamp, bool) {
+	if resolved, err := exec.LookPath(path); err == nil {
+		path = resolved
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return coreBinaryStamp{}, false
+	}
+	return coreBinaryStamp{path: path, mtime: st.ModTime().UnixNano(), size: st.Size()}, true
+}
+
+// cached returns the facts already known about this very binary, or nil.
+func (c *coreBinary) cached(stamp coreBinaryStamp) *coreBinaryInfo {
+	info := c.last.Load()
+	if info == nil || info.stamp != stamp {
+		return nil
+	}
+	c.recheckFailure(info)
+	return info
+}
+
 // recheckFailure probes a failed core again in the background; callers keep the
 // old verdict and never wait for it.
 func (c *coreBinary) recheckFailure(info *coreBinaryInfo) {
@@ -93,7 +145,9 @@ func (c *coreBinary) recheckFailure(info *coreBinaryInfo) {
 	}
 	go func() {
 		defer c.rechecking.Store(false)
-		c.last.CompareAndSwap(info, probeCoreBinary(info.stamp))
+		if again := probeCoreBinary(info.stamp); c.last.CompareAndSwap(info, again) && again.err == nil {
+			c.notifyReady()
+		}
 	}()
 }
 

@@ -18,22 +18,6 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// updateBinaryStatus проверяет наличие бинарника и обновляет статус
-func (tab *CoreDashboardTab) updateBinaryStatus() {
-	// Проверяем, существует ли бинарник
-	if _, err := tab.controller.GetInstalledCoreVersion(); err != nil {
-		tab.statusLabel.SetText(locale.T("Core Status ❌ Error: sing-box not found"))
-		tab.statusLabel.Importance = widget.MediumImportance // Текст всегда черный
-		// UpdateUI will be called automatically by RunningState.Set() or other state changes
-		// Don't call UpdateUI() here to avoid infinite loop
-		return
-	}
-	// Если бинарник найден, обновляем статус запуска
-	tab.updateRunningStatus()
-	// UpdateUI will be called automatically by RunningState.Set() or other state changes
-	// Don't call UpdateUI() here to avoid infinite loop
-}
-
 // pendingOpTimeout — сколько держим кнопки выключенными после Stop, не
 // дождавшись остановки ядра.
 //
@@ -149,7 +133,10 @@ func (tab *CoreDashboardTab) updateRunningStatus() {
 		restartInfo = fmt.Sprintf(" [restart %d/%d]", tab.controller.ConsecutiveCrashAttempts, 3)
 	}
 
-	if !buttonState.BinaryExists {
+	if buttonState.CoreChecking && !buttonState.IsRunning {
+		tab.statusLabel.SetText(locale.T("Core Status Checking...") + restartInfo)
+		tab.statusLabel.Importance = widget.MediumImportance
+	} else if !buttonState.BinaryExists && !buttonState.CoreChecking {
 		tab.statusLabel.SetText(locale.T("Core Status ❌ Error: sing-box not found") + restartInfo)
 		tab.statusLabel.Importance = widget.MediumImportance // Текст всегда черный
 	} else if buttonState.IsRunning {

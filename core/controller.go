@@ -281,6 +281,7 @@ func NewAppController(layout paths.Layout, appIconData, greyIconData, greenIconD
 	// снимает узел, который ядру не по силам (протокол без тега сборки, поле
 	// новее ядра), вместо того чтобы отдать конфиг, который целиком завалит
 	// `check`. Что чему нужно — реестр; отсюда только теги сборки ядра.
+	ac.coreBinary.onReady = ac.notifyCoreAnswered
 	config.CoreBuildTagsProbe = ac.CoreBuildTags
 	config.ChainSupportProbe = ac.CoreSupportsChain
 	// SPEC 131 W2c: полевые гейты (снимается ПОЛЕ, узел живёт) больше не
@@ -1015,6 +1016,21 @@ func (ac *AppController) notifyStartPhase() {
 	}
 }
 
+// notifyCoreAnswered перерисовывает дашборд и меню трея: ядро ответило на
+// вопрос о версии, который задали, не дожидаясь ответа (coreBinary.peek).
+func (ac *AppController) notifyCoreAnswered() {
+	if !ac.hasUI() {
+		return
+	}
+	// Обновляет и строку версии, и статус с кнопками.
+	if ac.UIService.UpdateConfigStatusFunc != nil {
+		ac.UIService.UpdateConfigStatusFunc()
+	}
+	if ac.UIService.UpdateTrayMenuFunc != nil {
+		fyne.Do(ac.UIService.UpdateTrayMenuFunc)
+	}
+}
+
 // showPendingQuestion поднимает окно, в котором висит вопрос страховки. Зовут и
 // из горутин запуска, а RestoreDockIcon — вызов AppKit, поэтому через fyne.Do.
 func (ac *AppController) showPendingQuestion() {
@@ -1028,16 +1044,20 @@ func (ac *AppController) showPendingQuestion() {
 // VPNButtonState represents the state of Start/Stop VPN buttons
 type VPNButtonState struct {
 	BinaryExists bool
+	// CoreChecking — the core has not answered yet: BinaryExists is false, but
+	// this is not "not found". The status is redrawn when it answers.
+	CoreChecking bool
 	IsRunning    bool
 	StartEnabled bool
 	StopEnabled  bool
 }
 
-// GetVPNButtonState returns the current state for VPN buttons (used by both Core Dashboard and Tray Menu)
+// GetVPNButtonState returns the current state for VPN buttons (used by both Core Dashboard and Tray Menu).
+// Called on the UI thread, so it never waits for the core.
 func (ac *AppController) GetVPNButtonState() VPNButtonState {
 	// Check if sing-box executable exists (same logic as Core Dashboard tab)
-	_, err := ac.GetInstalledCoreVersion()
-	binaryExists := err == nil
+	info, known := ac.coreBinary.peek(ac.FileService.SingboxPath)
+	binaryExists := info != nil && info.err == nil
 
 	// Check if config.json exists
 	configExists := false
@@ -1063,6 +1083,7 @@ func (ac *AppController) GetVPNButtonState() VPNButtonState {
 
 	state := VPNButtonState{
 		BinaryExists: binaryExists,
+		CoreChecking: !known,
 		IsRunning:    isRunning,
 	}
 

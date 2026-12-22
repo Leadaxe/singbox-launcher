@@ -86,6 +86,36 @@ func TestCoreBinaryInfo_OneRunPerBinary(t *testing.T) {
 		t.Errorf("recheck: %d runs, want 2", n)
 	}
 
+	// The window asks without waiting and is told when the answer is there.
+	ac = install("slow", "sleep 1\n"+answer)
+	ready := make(chan struct{}, 10)
+	ac.RunningState = &RunningState{controller: ac}
+	ac.coreBinary.onReady = func() { ready <- struct{}{} }
+	asked := time.Now()
+	for i := 0; i < 5; i++ {
+		if st := ac.GetVPNButtonState(); !st.CoreChecking || st.BinaryExists || st.StartEnabled {
+			t.Fatalf("state before the core answered: %+v", st)
+		}
+	}
+	if took := time.Since(asked); took > 900*time.Millisecond {
+		t.Errorf("the window waited %s for the core", took)
+	}
+	select {
+	case <-ready:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the window is not told that the core answered")
+	}
+	if st := ac.GetVPNButtonState(); st.CoreChecking || !st.BinaryExists {
+		t.Errorf("state after the core answered: %+v", st)
+	}
+	if n := countRuns(); n != 1 || len(ready) != 0 {
+		t.Errorf("slow core: %d runs, %d extra updates", n, len(ready))
+	}
+	ac.FileService.SingboxPath += "-missing"
+	if st := ac.GetVPNButtonState(); st.CoreChecking || st.BinaryExists {
+		t.Errorf("no core file: %+v", st)
+	}
+
 	defer func(d time.Duration) { coreVersionTimeout = d }(coreVersionTimeout)
 	coreVersionTimeout = 300 * time.Millisecond
 	ac = install("hung", "sleep 30") // the child keeps the output open

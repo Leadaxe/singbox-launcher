@@ -246,7 +246,7 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 	}
 
 	// Первоначальное обновление
-	tab.updateBinaryStatus() // Проверяет наличие бинарника и вызывает updateRunningStatus
+	tab.updateRunningStatus()
 	_ = tab.updateVersionInfo()
 	if runtime.GOOS == "windows" {
 		tab.updateWintunStatus() // Проверяет наличие wintun.dll
@@ -991,7 +991,7 @@ func (tab *CoreDashboardTab) handleDownload() {
 					tab.downloadInProgress = false
 					// Refresh: clears binary-not-found state + button label.
 					_ = tab.updateVersionInfo()
-					tab.updateBinaryStatus()
+					tab.updateRunningStatus()
 					ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
 				case "error":
 					tab.downloadInProgress = false
