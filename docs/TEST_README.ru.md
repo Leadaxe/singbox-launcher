@@ -2,33 +2,42 @@
 
 **🌐 Язык**: [English](TEST_README.md) | Русский
 
-Как устроен и как запускается тестовый набор проекта. Ни тесты, ни их количество
-здесь не перечисляются: такой список устаревает быстрее самого документа — это
-вступление само утверждало «около 1130 тестов в 197 файлах» и занизило цифру на
-четверть за один цикл. Актуальное число считается на месте:
+Как устроен тестовый набор и что запускать. Посчитать его:
 
 ```sh
 find . -name '*_test.go' | wc -l          # файлов с тестами
 grep -rho '^func Test[A-Za-z0-9_]*' --include='*_test.go' . | wc -l   # тест-функций
 ```
 
-Ниже — где что лежит и как запускать.
-
 ## Как запускать
 
-### Централизованные скрипты (рекомендуется)
+### Локально: сборка и свой тест
 
 ```bash
-./build/test_linux.sh      # Linux
-./build/test_darwin.sh     # macOS
-build\test_windows.bat     # Windows
+go build ./...
+go test ./core/config/subscription -run 'TestParseNode_VLESS' -count=1
 ```
 
-Скрипты **исключают GUI-пакеты** (`/ui/`, `fyne.io`), которым на headless-раннере
-нужен OpenGL, настраивают окружение (CGO, PATH, GCC на Windows), пишут полный лог в
-`temp/<platform>/` и печатают список пакетов перед запуском.
+Новый или изменённый тест запускается по имени; при правке реестра или корпуса — раннер
+корпуса по имени. Весь набор, пакеты целиком и `go vet ./...` локально не гоняются
+([CONSTITUTION](../SPECS/CONSTITUTION.md) §8.1).
 
-Параметры (одинаковы у всех трёх):
+### Полный прогон: CI
+
+```bash
+gh workflow run ci.yml --ref develop -f run_mode=tests
+```
+
+На push в `develop` `ci.yml` не стартует: прогон запускают руками, когда волна работ
+закончена. Упавшее — `gh run view <ID> --log-failed`. Режимы запуска описаны в
+[.github/workflows/README.md](../.github/workflows/README.md).
+
+### Скрипты, которые зовёт CI
+
+`build/test_linux.sh`, `build/test_darwin.sh` и `build/test_windows.bat` гоняют набор на
+трёх платформах. Они исключают пакеты, которым на headless-раннере нужен OpenGL
+(`/ui/`, `fyne.io`), настраивают окружение (CGO, PATH, GCC на Windows), пишут полный лог в
+`temp/<platform>/` и печатают список пакетов перед запуском.
 
 | Параметр | Действие |
 |---|---|
@@ -37,55 +46,52 @@ build\test_windows.bat     # Windows
 | `run TestName` | конкретный тест по имени |
 | последний аргумент | путь к пакету (по умолчанию `./...`) |
 
-```bash
-./build/test_darwin.sh nopause ./core/config/subscription
-./build/test_darwin.sh nopause run TestParseNode_VLESS ./core/config/subscription
-```
-
-### Напрямую через `go test`
-
-```bash
-go test ./core/... ./internal/... ./api/...     # без GUI-пакетов
-go test ./core/config/subscription -v -run TestParseNode_VLESS
-```
-
-GUI-пакеты (`ui/...`) требуют `CGO_ENABLED=1` и компилятор C; на headless-машине они
-падают на инициализации OpenGL — именно поэтому скрипты их исключают. Запускать их
-локально имеет смысл только на машине с графическим окружением.
-
 ## Где что лежит
 
-| Область | Файлов | Тестов | Что покрывает |
-|---|---:|---:|---|
-| `core/config/subscription` | 34 | ~240 | парсеры URI по протоколам, share-URI round-trip, классификация тела подписки, Xray JSON, sing-box JSON-импорт, дедупликация |
-| `core/config` (весь, включая `subscription`) | 53 | ~335 | плюс генерация outbound'ов, идентичность узлов, контракт групп, эмиссия по схемам |
-| `core/build` | 20 | ~141 | сборка конфига: резолверы DNS/route, раскрытие пресетов, sync outbound'ов, имена SRS |
-| `core/state` | 13 | ~72 | схема состояния, загрузка v2–v6 и миграции, атомарное сохранение, легаси-проекция канона на Load |
-| `core/services` | 9 | ~48 | реестр удалённых машин, ресурсы для Deploy, транспорт прокси-операций, SRS-загрузчик |
-| `core` (корень) | — | — | движки ядра (`CoreBackend`), даунлоадеры, rebuild из узлов, сохранённых в состоянии, refresh метаданных, интеграционные тесты |
-| `internal` | 23 | ~79 | листовые утилиты: локали, профайлер трафика, платформенные хелперы, `wizardsync` |
-| `ui` | 40 | ~181 | **исключены из скриптов** — бизнес-логика визарда, модели, форматирование строк машин |
-| `api` | 3 | 4 | клиент Clash API |
+| Область | Что покрывает |
+|---|---|
+| `core/config/subscription` | парсеры URI по протоколам, share-URI round-trip, классификация тела подписки, Xray JSON, sing-box JSON-импорт, дедупликация |
+| `core/config` (весь, включая `subscription`) | плюс генерация outbound'ов, идентичность узлов, контракт групп, эмиссия по схемам |
+| `core/build` | сборка конфига: резолверы DNS/route, раскрытие пресетов, sync outbound'ов, имена SRS |
+| `core/state` | схема состояния, загрузка v2–v10 и миграции, атомарное сохранение, легаси-проекция канона на Load |
+| `core/services` | реестр удалённых машин, ресурсы для Deploy, транспорт прокси-операций, SRS-загрузчик |
+| `core` (корень) | движки ядра (`CoreBackend`), даунлоадеры, rebuild из узлов, сохранённых в состоянии, refresh метаданных, интеграционные тесты |
+| `core/template` | чтение и проверка шаблона, условия, подстановка, обход узлов |
+| `core/backup` | экспорт и импорт LX Backup, ссылки на правила |
+| `core/debugapi` | маршруты Debug API, гейты схемы, журнал мутаций |
+| `internal` | листовые утилиты: локали, профайлер трафика, платформенные хелперы, `wizardsync` |
+| `ui` | **исключены из скриптов** — бизнес-логика визарда, модели, форматирование строк машин |
+| `api` | клиент Clash API |
 
 ## Контрактный корпус (общий с LxBox)
 
 В `contract/corpus/` лежат golden-фикстуры, которые гоняют **оба** приложения —
 десктопный лаунчер (Go) и LxBox (Dart). Расхождение там означает ошибку движка, а
 не разницу платформ: одна и та же подписка обязана давать одинаковые узлы с обеих
-сторон. Состав и текущие размеры:
+сторон. Состав ([contract/corpus/README.md](../contract/corpus/README.md)):
 
-| Корпус | Фикстур | Что фиксирует |
-|---|---:|---|
-| `uri/` | 282 | share-URI → канонический узел, по протоколам |
-| `template/` | 94 | язык шаблонов: `#if` / `#enable`, подстановка, `#on_change` |
-| `direction/` | — | материализация Направлений ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
-| `dns/` | — | материализация DNS-сервера ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)) |
-| `body/` | — | классификация тела подписки |
-| `backup/` | — | roundtrip LX Backup |
+| Корпус | Что фиксирует |
+|---|---|
+| `uri/` | share-URI → канонический узел, по протоколам |
+| `template/` | язык шаблонов: `#if` / `#enable`, подстановка, `#on_change` |
+| `direction/` | материализация Направлений ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
+| `dns/` | материализация DNS-сервера ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)) |
+| `body/` | классификация тела подписки |
+| `backup/` | roundtrip LX Backup |
+| `authored/` | тело узла, написанное пользователем: о чём реестр только сообщает, а что правит |
+| `form/` | тело узла → поля его формы |
+| `node_edit/` | правка JSON узла → его источник |
+| `rule_tree/` | правило-дерево условий → наборы, теги, `route.rules` |
+| `rule_dns/` | DNS-опции правила → DNS-правила |
+| `rule_link/` | правила, переданные ссылкой |
 
 Раннеры: `core/config/contract_test.go`, `core/config/contract_body_test.go`,
-`core/config/contract_direction_test.go`, `core/template/contract_template_test.go`,
-`core/build/contract_dns_test.go`, `core/backup/corpus_test.go`.
+`core/config/contract_direction_test.go`, `core/config/contract_authored_test.go`,
+`core/config/contract_form_test.go`, `core/template/contract_template_test.go`,
+`core/build/contract_dns_test.go`, `core/build/contract_rule_dns_test.go`,
+`core/build/contract_rule_tree_test.go`, `core/backup/corpus_test.go`,
+`core/backup/rule_link_corpus_test.go`,
+`ui/configurator/tabs/contract_node_edit_test.go`.
 
 > **`-update` — это ревью диффа, а не рутина.** У каждого раннера есть флаг
 > `-update`, перегенерирующий `expected` из текущего поведения. Перегенерация
@@ -101,10 +107,8 @@ GUI-пакеты (`ui/...`) требуют `CGO_ENABLED=1` и компилято
   обязан быть объявлен в `contract/registry/warnings.json`, а код, который нигде
   не ставится на узел, обязан быть `severity: error` (то есть узел отбрасывается,
   и помечать нечего).
-- `core/template/walker_parity_test.go` — боевой обходчик собирает `config.json`,
-  а корпусом проверяется канонический. Тест держит измеренный список расхождений и
-  падает **в обе стороны**: появилось новое — движки разъехались дальше; исчезло
-  старое — список протух.
+- `core/template/walker_parity_test.go` — гоняет корпус шаблонов тем же путём, каким
+  собирается `config.json`; расхождений с эталоном быть не должно.
 - `core/build/outbound_graph_sanitize_test.go` — финальный проход по графу
   зависимостей. Новый вид ребра между outbound'ами добавляется в этот общий
   проход, а не четвёртой частной проверкой.
@@ -118,8 +122,8 @@ GUI-пакеты (`ui/...`) требуют `CGO_ENABLED=1` и компилято
   (селекторы, WireGuard с несколькими peer'ами, цепочки через `detour`).
 - **Конфиг проходит `sing-box check`.** Там, где ядро доступно, сгенерированный
   конфиг валидируется настоящим ядром, а не только сравнением с эталоном.
-- **Полнота локалей.** `TestAllKeysPresent` падает, если ключ есть в одном языке и
-  отсутствует в другом.
+- **Полнота локалей.** Не тест: в CI `tools/l10n/l10n_check --strict` падает, если у
+  ключа нет перевода.
 - **Один битый элемент деградирует в одиночку.** Висячая ссылка или кольцо
   зависимостей заставляют ядро отвергнуть *весь* конфиг, поэтому санитайзер сборки
   выбрасывает один элемент с warning — за этим следит
