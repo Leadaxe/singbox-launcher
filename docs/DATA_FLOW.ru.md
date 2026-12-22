@@ -2,11 +2,10 @@
 
 **🌐 Язык**: [English](DATA_FLOW.md) | Русский
 
-Сводные диаграммы load / save / build / preset-toggle для Configurator'а
-и единственного пути сборки. Дополняет
+Сводные схемы Конфигуратора: загрузка, сохранение, сборка, переключение пресета.
+Дополняет
 [WIZARD_STATE.ru.md](WIZARD_STATE.ru.md) и [TEMPLATE_REFERENCE.ru.md](TEMPLATE_REFERENCE.ru.md)
-(там — спецификация секций state и template; здесь — как они вместе
-двигаются по времени).
+(там — разделы состояния и шаблона; здесь — как они работают вместе по времени).
 
 ---
 
@@ -30,12 +29,12 @@ core/template.LoadTemplateData(paths.Layout)
      │   ResolveTemplate: DataDir/bin или AppDir/bin (TEMPLATE_REFERENCE.ru.md §8)
      │   read JSON
      │   ValidateWizardTemplate (включая #if construct и outer @-only)
-     │   ApplyParams(runtime.GOOS) → effective Config sections
+     │   ApplyTemplateWithVars(runtime.GOOS) → effective Config sections
      │   SubstituteVarsInJSONCanonWarnings(target):
      │     · resolves "@var" placeholders во всём JSON-дереве
      │     · обрабатывает "#if" construct (map-spread + array-element),
      │       runtime globals @runtime.platform / @runtime.arch
-     │   ParsePresets + filter platforms
+     │   LoadPresets + filterPresetsByPlatform
      ▼
 model.TemplateData (неизменен; каждая сборка и каждое окно Конфигуратора читают файл заново)
      │
@@ -51,9 +50,12 @@ model.TemplateData (неизменен; каждая сборка и каждо�
      │                                                       │
      │   presenter.LoadState(stateFile)                      │
      │     restoreParserConfig (Sources, GlobalOutbounds)    │
+     │     SourcesBase = источники, как в файле              │  ◄── для Save, §2
      │     MigrateSettingsVarsFromConfigParams (one-shot)    │
      │     restoreConfigParams + restoreDNS                  │
      │     restoreCustomRules + restorePresetRefs            │
+     │       цели правила больше нет → direct-out; запомнено │
+     │       в RuleTargetResets, показано на Final           │
      │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
      │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
      │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync
@@ -76,100 +78,100 @@ model.TemplateData (неизменен; каждая сборка и каждо�
 SyncModelToGUI + RefreshOutboundOptions
      │
      ▼
-UI renders (Sources / Directions / Rules / DNS / Settings tabs)
+UI renders (Sources / Directions / Rules / DNS / Settings / Final tabs)
 ```
 
-Ключевой момент: `SyncOutboundsWithTemplate` на Load включает
-**adopt-on-first-sync** — старый state (где preset-add outbounds
-жили как обычные globals) получает корректный `Ref` без юзерского
-вмешательства.
+Дальше модель читают и правят только в UI-потоке; фоновая работа берёт её снимок
+([ARCHITECTURE.ru.md](ARCHITECTURE.ru.md), §6.2). Если, пока окно открыто, это же
+состояние записали мимо него, окно спрашивает «Reload settings / Keep mine».
 
-**[SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** работает в `presenter.LoadState`, прямо перед sync'ом; headless-пути
-зовут ту же пару (`core/rebuild_snapshot.go`, `core/config_service.go`). Legacy [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)
-state хранит template-derived outbound с пустым `ref` и snapshot'нутым
-body — `MigrateOutboundsToReferencedShape` переводит такие entries в
-referenced shape (`ref="#TEMPLATE#"` + diff поверх template defaults в
-`updates[].patch` с `ref="#USER#"`). Migration идемпотентна; entries
-без template match (true direct outbounds) остаются как есть.
+Ключевой момент: `SyncOutboundsWithTemplate` при загрузке выполняет
+**adopt-on-first-sync** — старое состояние, где outbound'ы пресетов жили как обычные
+глобальные, получает верный `Ref` без участия пользователя.
+
+**Миграция [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)** работает в `presenter.LoadState`, прямо перед sync;
+пути без окна зовут ту же пару. Состояние [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md) хранит outbound шаблона с
+пустым `ref` и снимком тела — `MigrateOutboundsToReferencedShape` переводит такие
+записи в форму со ссылкой (`ref="#TEMPLATE#"` и разница с умолчаниями шаблона в
+`updates[].patch` с `ref="#USER#"`). Миграция идемпотентна; записи без пары в шаблоне
+(настоящие собственные outbound'ы) остаются как есть.
 
 ---
 
 ## 2. Save flow
 
-`model.WizardModel` → `state.json` (atomic write).
+`model.WizardModel` → `state.json`. Состояние собирается и возвращается в модель в
+UI-потоке; в фоне идёт только запись.
 
 ```
-trigger: Save button / autosave hook
-     │
+Кнопка Save                                   (UI-поток)
+     │   SyncGUIToModel, проверка DNS и источников
      ▼
-presenter.CreateStateFromModel(comment, id)
-     │   SyncGUIToModel                       — flush GUI widget values into model
-     │   build WizardStateFile                — canonical Sources / Directions (ParserConfig stays empty)
-     │   extractConfigParams                  — always empty (the values live in state.vars)
-     │
-     │   ReconcileRuleOrder(model)            — collapse RuleOrder vs PresetRefs/CustomRules
-     │   EmitStateRulesInAxisOrder + CarryRuleMetadata — produces state.Rules (UI order, keeps id/name)
-     │
-     │   ExtractTemplateDNSTags(TemplateData)
-     │   ReconcileDNSRuleOrder + SyncDNSByOrderToState — DNS UI list → state.DNS.servers/rules
-     │
-     │   state.SyncDNSOptionsWithActivePresets — ensure kind=preset DNS entries match active preset-refs
-     │     (state.Rules, &state.DNS, presetMap)
-     │   applyPresetEnabledOverrides          — UI toggle for kind=preset → entry.Enabled
-     │
-     │   build.SyncOutboundsWithTemplate      — ONCE, on the canonical view
-     │     state.Directions                    (ParserConfig — проекция, только Load)
-     │
+presenter.prepareSave
+     │   CreateStateFromModel:
+     │     канонические Sources / Directions     ParserConfig остаётся пустым
+     │     ReconcileRuleOrder + EmitStateRulesInAxisOrder → state.Rules
+     │     ReconcileDNSRuleOrder + SyncDNSByOrderToState  → state.DNS
+     │     state.SyncDNSOptionsWithActivePresets          DNS-записи пресетов
+     │     build.SyncOutboundsWithTemplate                outbound'ы пресетов, один раз
+     │     state.ApplyRecordVars                          переменные записей без умолчаний
+     │   + SourcesBase: источники, какими их прочитало окно
      ▼
-state.State.Save(path)
-     │   meta.version = 10                    — Save не читает ParserConfig
-     │                                          (обратного синка нет; мутации — в canonical-поля)
-     │   hasReferencedOutbounds(s) ? maybeBackupSPEC058(path) : skip
-     │                                          ◄── one-shot copy state.json.pre-058.bak
-     │                                          (на первом save после migration)
-     │   marshalDisk                          — single canonical write path
-     │                                          (meta.version=10, schema={name: sources_v10, min_reader: 10})
-     │   keepPreV9File                        — разовая копия файла ниже v10 (.v9.bak / .v8.bak / …)
-     │
-     │   atomic write: open .tmp, write+fsync, Rename .tmp → path, fsync(dir)
+pendingSave.write                             (в фоне)
+     │   state.SaveOver(path, state, base) — под блокировкой файла:
+     │     прочитать файл, какой он сейчас
+     │     свежие узлы, статусы, вердикты ядра → из файла
+     │     правки пользователя                 → из окна
+     │     base == nil → окно пишется как есть
+     │     marshalDisk (meta.version = 10)
+     │     разовые копии: state.json.pre-058.bak, <state>.vN.bak
+     │     временный файл → fsync → rename
      ▼
-disk: <DataDir>/bin/wizard_states/state.json
+presenter.finishSave                          (UI-поток)
+     │   модель получает записанное; новые узлы → разбор заново
+     │   правка, сделанная во время записи, оставляет окно несохранённым
+     ▼
+этот компьютер                         машина
+     │  отметки «устарел», StateChanged     │  снимок модели
+     │  RebuildConfigIfDirty                │  недостающие наборы, сборка, проверка ядром
+     ▼                                      ▼
+bin/config.json (§3)                   config.json машины, ждёт Deploy
 ```
 
-**Почему sync один?** Save сериализует только canonical-поля. `ParserConfig`
-— read-only проекция, которую один раз заполняет Load (`syncLegacyFromCanonical`);
-Save её не читает, поэтому достаточно sync'а `state.Directions`, и устаревшая
-view не перетирает свежие `updates[]`.
+Save As пишет именованное состояние и `config.json` не трогает. Как ведут себя
+остальные писатели состояния и в каком порядке берутся блокировки —
+[ARCHITECTURE.ru.md](ARCHITECTURE.ru.md), §5.3.
 
-Save всегда пишет canonical v10 shape. Старые файлы (v2–v9) читает `Load`
-(`load_router.go` → `parseV8` / `migrateV7DocToV8` / `parseV6Legacy` /
-`parseV5Legacy` / `parseLegacyAndMigrate`) и нормализует в `State`; ближайший
-Save перезаписывает их в v10 layout.
+**Почему sync один?** Сохраняются только канонические поля. `ParserConfig` —
+проекция, которую один раз заполняет Load; Save её не читает, поэтому устаревшая
+копия не затирает свежие `updates[]`.
+
+Старые файлы (v2–v9) читает `Load`, ближайший Save делает их v10.
 
 ---
 
 ## 3. Build flow
 
-`state` + `template` → `bin/config.json` (sing-box-compatible).
+`state` + `template` → `bin/config.json`.
 
-> **Инвариант одного писателя (ADR-070-4).** `config.json` пишет одна функция:
-> `AppController.RebuildConfigIfDirty`. Собранный JSON попадает в свой файл `config.json.candidate-*`,
-> его проверяет ядро, и только принятый кандидат переименовывается в `config.json`
-> (`coreRejectLoop`, `core/rebuild_corereject.go`).
-> `Start()` пересобирает конфиг перед запуском sing-box (dirty-маркеры,
-> [SPEC 068](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)); `Update()` — после успешного обновления подписок;
-> без маркеров и без принудительного запуска `RebuildConfigIfDirty` ничего не делает.
-> Ни `Start`, ни `Update` не пишут `config.json` сами. См. [ARCHITECTURE.ru.md §6.3 / §7](ARCHITECTURE.ru.md).
+> У локального `config.json` один писатель — `AppController.RebuildConfigIfDirty`.
+> Почему сборки идут по одной, как проверяется кандидат и что происходит, когда ядро
+> отвергает узел, — [ARCHITECTURE.ru.md](ARCHITECTURE.ru.md), §6.3.
 
 ```
-trigger: app start / config dirty / explicit rebuild
+повод: Save / Update / Start / Rebuild
      │
      ▼
-core.AppController.RebuildConfigIfDirty  (sole config.json writer; noop if clean & not forced)
-     │   assembles BuildContext{Template, Vars, Cache, DNS, Route, Preset}
-     │   via buildContextFromState
+AppController.RebuildConfigIfDirty    (не из UI-потока; без отметок и без принуждения — ничего)
+     │   awaitTemplateRefresh; rebuildGate.enter — сборки идут по одной
+     │   state.Load, шаблон
+     │   buildSnapshotFromState — outbound'ы из nodes[], без сети
+     │     ни у одной включённой подписки нет узлов → сначала Update
+     │   ensureMissingRuleSets — докачать недостающие наборы, не дольше 20 с
+     │   StartBuildReport
+     │   buildContextFromState → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
      ▼
-core/build entry (BuildConfig)  — pure function over BuildContext
+Резолверы  — чистые функции над состоянием и шаблоном
      │
      ├─► ResolveDNS(state, template, vars)        — pure func
      │     walk state.dns.servers[] kind switch
@@ -196,7 +198,7 @@ core/build entry (BuildConfig)  — pure function over BuildContext
      │     applyUpdatesToBase(base, Updates[]) → merged body
      │       preset patches в rule order, USER patch (ref="#USER#") последним
      │     attach metadata: IsDirect / IsTemplate / IsPreset / HasUserPatch /
-     │                      HasPresetUpdates / Required / PresetLabel
+     │                      Required / PresetLabel
      │
      ├─► (headless paths only) ────────────────────────────────────
      │   MigrateOutboundsToReferencedShape + SyncOutboundsWithTemplate
@@ -247,40 +249,146 @@ BuildConfig (core/build/build.go) — три шага, чистая функци
      └─ 3. конкатенация секций в финальный JSON
      ▼
 coreRejectLoop: config.json.candidate-* → sing-box check
-     │   ядро назвало узел → выключить его в state.json, пересобрать, проверить снова
-     │   принят → кандидат переименован в <DataDir>/bin/config.json
+     │   ядро назвало узел → выключить его, пересобрать, проверить снова;
+     │     выключенные узлы записываются в текущий state.json по адресу
+     │   принят → кандидат переименован в <DataDir>/bin/config.json,
+     │              ClearConfigStaleSince, ConfigBuilt{OK: true}
      │   отвергнут → остаётся прежний config.json, ConfigBuilt{OK: false},
      │              вызывающий получает ConfigRejectedError
 ```
 
-Гейты под версию ядра, стек TUN, быстрый отказ, режимы автогрупп, циклы пресетов
-по узлам и DNS-зеркала правил описаны в
-[ARCHITECTURE.md](ARCHITECTURE.md), §7 (английская версия).
+Конфигуратор собирает так же («Итог», конфиг машины), но по снимку своей модели:
+`SnapshotForBuild` → разбор → `build.BuildConfig` → `FeedBuildReportFromBuild`. Два
+пути сравнивает `TestBothBuildPathsAgree`.
 
-**Resolver pattern** — `ResolveDNS` / `ResolveRouteTagged` (+ `MergeOutboundUpdates`
-для outbounds) — pure funcs без I/O. UI render и build emit consume один и
-тот же resolved view → нет divergence между preview и финальным config.
+**Резолверы** — `ResolveDNS`, `ResolveRouteTagged` и `MergeOutboundUpdates` — чистые
+функции без I/O. UI и сборка берут одно разрешённое представление, поэтому
+предпросмотр не расходится с конфигом.
 
-**Headless vs UI paths.** В UI-сессии `CreateStateFromModel` уже sync'нул
-state перед Save, и build читает только. В headless path'ах
-(`buildSnapshotFromState`, `UpdateConfigFromSubscriptions`, `ParseAndPreview`) —
-state читается с диска, sync вызывается defensively, потом
-`MergeOutboundUpdatesInPlace` для generator'а.
+**Пути без окна** (`buildSnapshotFromState`, `UpdateConfigFromSubscriptions`) читают
+состояние с диска, повторяют sync с шаблоном и затем зовут
+`MergeOutboundUpdatesInPlace` для генератора. В окне модель уже синхронизирована.
+
+### 3.1 DNS-серверы шаблона ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md))
+
+`dns_options.servers` шаблона — **каталог**, а не список.
+
+- **Посев.** `state.SeedDNSTemplateCatalog` работает везде, где состояние встречается
+  с шаблоном. Тег, которого `state.DNS.TemplateCatalog` ещё не видел, получает запись
+  `{kind: template, tag, enabled}`; `required`-сервер получает запись обратно всякий
+  раз, когда её нет.
+- **Удаление.** Дальше тег каталога без записи значит «удалён пользователем»: сборка
+  его пропускает, Конфигуратор строку не восстанавливает.
+- **Кто держит сервер.** `state.DNSServerHolders` отвечает, кому он нужен: final,
+  резолвер по умолчанию, DNS-правило, `rules[].dns`, группа, `domain_resolver`,
+  включённый пресет, `required`. По нему вкладка DNS запрещает удаление, а импорт
+  бэкапа решает, что снять. `state.DNSServerDisableHolders` — тот же перечень без
+  групп: участника группы можно выключить, сборка уберёт его из состава, а опустевшую
+  группу не выпустит.
+- **Бэкап.** Файл несёт `dns.template_catalog`. Импорт снимает шаблонную запись, чей
+  тег есть в каталоге файла, но не в его списке, если её никто не держит; сбрасывает
+  висячие `final` и резолвер по умолчанию; выключает ввезённую группу без участников.
+  Файл без каталога только сливается.
+
+### 3.2 Пресеты с циклом по узлам ([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md))
+
+Пресет с `for_each_node` или `for_each_node_do` разворачивает
+`build.ExpandPresetForNodes` по узлам, оставшимся после санитайзера графа
+(`CollectPresetNodes`). Узлы отбирает `#filter`. `for_each_node` повторяет тело на
+каждый узел; `for_each_node_do` собирает значения в собственные `text_list`-переменные
+пресета и разворачивает тело один раз, поэтому правило с пустым списком выпадает.
+Конфигуратор зовёт те же функции на узлах последней эмиссии. Старый ключ `for_each` —
+ошибка загрузки: пресет пропускается.
+
+### 3.3 Поля записи, которые видят пресеты
+
+`skip_tailscale_presets`, `allow_local`, `allow_lan`, `allow_gateway`, `own_routes` своего
+сервера едут одной структурой `configtypes.NodeRecordFlags`: запись состояния →
+`CanonicalNode` → `ParsedNode` → результат генерации → `template.PresetNode.Record` →
+`@node.<поле>` в шаблоне. У узлов подписки эти поля пустые.
+
+- `tunnel-ingress` читает `allow_*` и отклоняет входящие соединения из туннелей
+  ([SPEC 170](../SPECS/170-F-C-TUNNEL_INGRESS/SPEC.md)).
+- `tunnel-routes` отдаёт узлу с `own_routes` сети и DNS, которые объявил его сервер
+  ([SPEC 180](../SPECS/180-F-C-TUNNEL_ROUTES/SPEC.md)).
+
+### 3.4 Язык шаблона и его предупреждения ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md))
+
+Любая подстановка идёт через `template.SubstituteVarsInJSONCanonWarnings`: основной
+конфиг, `on_change.set`, тела пресетов, DNS-серверы шаблона. Правила — в
+`contract/docs/TEMPLATE_LANG.md`. Числом значение становится только по объявленному
+`type: int`.
+
+После подстановки фрагмент, потерявший смысл, выбрасывается с кодом
+`template_fragment_dropped`: правило маршрута без `outbound` и `action`, DNS-правило
+без `server` и `action`, `rule_set` без источника, DNS-сервер без адреса, правило без
+условий.
+
+Предупреждения обходчика попадают в отчёт сборки как `template_degraded` и стоят
+первыми: сломанная настройка объясняет всё, что ниже. Save они не блокируют.
+Предупреждения `on_change.set` и подстановки в `parser_config` идут только в журнал.
+
+### 3.5 Конфиг под ядро цели
+
+Конфиг собирается под то ядро, которое его исполнит: для этого компьютера —
+установленное, для машины — версия из её паспорта (`build.CoreVersionForTarget`). Те
+же гейты срабатывают ещё раз перед отправкой демону (`config.GateConfigJSONForCore`),
+версия при этом спрашивается заново. Если версия неизвестна, не снимается ничего,
+кроме случаев, названных ниже.
+
+| Что | Правило |
+|---|---|
+| ключи вне тел узлов | `nodeflow.GateConfigForCore` снимает ключи новее ядра, по `contract/registry/core_config.json` |
+| ключи внутри тел узлов | `nodeflow.GateForCore`, по `min_core` и `platform` реестра; узел, который ядро не исполнит вовсе, выбрасывается (`NodeCoreRefusal`) |
+| стек TUN ([SPEC 215](../SPECS/215-F-N-TUN_STACK_GO/SPEC.md)) | для ядра 1.15 и новее `gvisor`, `mixed` и пустое значение пишутся как `go`; ядро 1.14 `go` не получает никогда. В состоянии остаётся `gvisor`: его понимают оба |
+| быстрый отказ | `lx.fast_fail` и `tcp_lookahead` правила `sniff` пишутся и снимаются только парой, для ядер lx не старше `nodeflow.FastFailMinCore`; при неизвестной версии нет ни того, ни другого |
+| правила | у `reject` и `route-options` снимаются чужие ключи; сниффер Tailscale получает имя, которое знает ядро; из `fragment` + `record_fragment` ядру, которое отвергает пару, уходит только `record_fragment` |
+| режимы `urltest` ([SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)) | в состоянии — `fastest`, `balancer`, `hold`, `failover`; `hold` пишется как `fastest` + `tolerance: false`; старое ядро получает свои имена (`nodeflow.DowngradeGroupModesRaw`); при неизвестной версии только `balancer` становится `round_robin` — это имя знают оба ядра |
+
+Сохранённое правило и сохранённая настройка не меняются. `config_core_version` в
+`settings.json` — ядро, под которое собран `config.json`: другое ядро при старте
+означает пересборку. После Deploy собранный конфиг машины заменяется отправленным,
+чтобы контрольные суммы сошлись.
+
+**Корневые секции без своего сборщика** (`log`, `certificate`, `experimental`, блок
+форка `lx`) идут из шаблона как есть, после подстановки; опустевшая секция не
+пишется. Это единственный канал для `lx.masque.*` и `lx.wg.*`. Ключи сна WireGuard
+не пишутся никогда: десктопные ядра собраны без них и отвергают их на старте
+([SPEC 138](../SPECS/138-F-C-LX_WG_IDLE_KEYS/SPEC.md)).
+
+### 3.6 Большие подписки ([SPEC 197](../SPECS/197-F-C-PERF_LARGE_SUBSCRIPTIONS/SPEC.md))
+
+Сборку на тысячах узлов держат дешёвой три кэша в памяти процесса; на результат они
+не влияют:
+
+- тело узла, которое проверка по реестру нашла чистым, второй раз не проверяется
+  (`core/config/clean_verdict_cache.go`); запоминается только исход «чисто»;
+- регулярные выражения фильтров компилируются один раз;
+- поля узла для `@node` вычисляются один раз за сборку (`template.MemoizeNodeScopes`).
+
+Список серверов читает список прокси без копирования (`APIService.ProxiesViewIn`):
+этот список только заменяют целиком, на месте его не правят.
+
+### 3.7 Правила ссылкой ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md))
+
+`core/backup/rules_link.go` читает и пишет файл правил и ссылку `lxbox://rules:`.
+`PlanRulesImport` решает, что войдёт, тем же путём записи, что импорт бэкапа;
+`core.FetchRulesFile` скачивает форму `https://` (5 МБ, 30 секунд). Вкладка Rules
+показывает план и только потом добавляет правила в модель.
 
 ---
 
 ## 4. Preset toggle flow
 
-User clicks checkbox на preset row в Rules tab → eager state mutation +
-UI refresh без полного re-render.
+Пользователь снимает или ставит галку пресета на вкладке Rules: модель меняется сразу,
+окно обновляется без полной перерисовки.
 
 ```
 UI: Rules tab — checkbox toggle на preset row
-     │   handler в rules_unified_rows.go (one-liner после рефактора)
+     │   обработчик в rules_unified_rows.go
      ▼
-mutate model:
-     state.Rules = update Enabled flag
-     PresetRefs[i].Enabled = new value
+правка модели:
+     PresetRefs[i].Enabled = новое значение
      │
      ▼
 presenter.RefreshAfterPresetToggle()
@@ -308,18 +416,17 @@ presenter.RefreshAfterPresetToggle()
   MarkAsChanged → Save кнопка enable
 ```
 
-Eager sync (а не lazy на Save) — потому что юзеру нужно сразу видеть
-эффект: добавился DNS-сервер в список, появился новый outbound, выпадайки
-правил обновились. Без eager sync DNS tab и Directions tab показывали бы
-устаревшее состояние до Save.
+Sync идёт сразу, а не при Save, потому что результат должен быть виден тут же: в списке
+появился DNS-сервер, появился новый outbound, обновились выпадающие списки правил. Без
+этого вкладки DNS и Directions до Save показывали бы прежнее.
 
 ---
 
 ## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-Outbound Edit dialog с [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) учитывает три класса entries (direct /
-referenced template / referenced preset) и хранит USER edit как
-field-level diff поверх merged base.
+Окно правки outbound'а различает три вида записей (собственная / со ссылкой на шаблон /
+со ссылкой на пресет) и хранит правку пользователя как разницу полей с собранной
+основой.
 
 ```
 Open Edit dialog (Directions tab → Edit button)
@@ -358,20 +465,19 @@ Save → applyEditedConfig
 MarkAsChanged → Save кнопка enable
 ```
 
-`syncFormToRaw` / `syncRawToForm` критичны для two-tab UX: state хранит
-thin shape, но юзер в Settings tab видит merged view. Re-merge на
-переключение гарантирует, что form всегда показывает то, что попадёт в
-emit, а не stale snapshot.
+`syncFormToRaw` и `syncRawToForm` нужны двум вкладкам окна: состояние хранит тонкую
+форму, а вкладка Settings показывает собранную. Повторная сборка при каждом
+переключении гарантирует, что форма показывает то, что уйдёт в конфиг.
 
 ---
 
 ## 6. Cross-references
 
-| Аспект | Документ |
+| Что | Документ |
 |--------|----------|
-| Что лежит в state.json, какие kind'ы, схема v10 | [WIZARD_STATE.md](WIZARD_STATE.md) |
-| Что лежит в wizard_template.json, presets / vars / required | [TEMPLATE_REFERENCE.md](TEMPLATE_REFERENCE.md) |
-| Справочник по синтаксису — preset / template var | [WIZARD_TEMPLATE.md](WIZARD_TEMPLATE.md) |
-| Общая архитектура приложения (слои, события, ADR) | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Per-package / per-file инвентарь (по слоям L0–L7) | [ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md) |
-| Release notes v0.9.6 (терминология preset binding) | [release_notes/0-9-6.md](release_notes/0-9-6.md) |
+| Что лежит в state.json, какие виды записей, схема v10 | [WIZARD_STATE.ru.md](WIZARD_STATE.ru.md) |
+| Что лежит в wizard_template.json, пресеты / переменные / required | [TEMPLATE_REFERENCE.ru.md](TEMPLATE_REFERENCE.ru.md) |
+| Справочник по синтаксису пресетов и переменных шаблона | [WIZARD_TEMPLATE.ru.md](WIZARD_TEMPLATE.ru.md) |
+| Архитектура приложения (слои, события, ADR) | [ARCHITECTURE.ru.md](ARCHITECTURE.ru.md) |
+| Инвентарь пакетов (по слоям L0–L7) | [ARCHITECTURE_PACKAGES.ru.md](ARCHITECTURE_PACKAGES.ru.md) |
+| Заметки к v0.9.6 (термины привязки пресетов) | [release_notes/0-9-6.md](release_notes/0-9-6.md) |
