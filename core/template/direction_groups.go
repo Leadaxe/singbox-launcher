@@ -136,6 +136,18 @@ func (td *TemplateData) DirectionBlockTag() string {
 	return DefaultDirectionBlockTag
 }
 
+// DefaultDirectionDirectTag — тег прямого выхода, когда шаблон его не называет.
+const DefaultDirectionDirectTag = "direct-out"
+
+// DirectionDirectTag — тег прямого выхода: `magic_nodes.direct` шаблона, иначе
+// DefaultDirectionDirectTag. nil-safe.
+func (td *TemplateData) DirectionDirectTag() string {
+	if tag := td.DirectionMagicTag("direct", ""); tag != "" {
+		return tag
+	}
+	return DefaultDirectionDirectTag
+}
+
 // SystemOutboundTags — теги, которые объявляет САМ шаблон, а не пользователь:
 // outbound'ы и endpoint'ы секций `config.outbounds` / `config.endpoints`
 // (у лаунчера — `direct-out` и `block-out`) плюс служебные опции

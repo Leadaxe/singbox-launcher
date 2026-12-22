@@ -60,8 +60,9 @@ model.TemplateData (неизменен; каждая сборка и каждо�
      │       route.final тоже остаётся, и на выключенном     │
      │       Направлении; такую цель сборка переводит на     │
      │       обязательное Направление шаблона (proxy-out),   │
-     │       Final её называет; негодно и оно — сборка       │
-     │       останавливается                                 │
+     │       reject, drop и block — на block-out, direct —   │
+     │       на direct-out; Final её называет; негодна и     │
+     │       замена — сборка останавливается                 │
      │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
      │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
      │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync

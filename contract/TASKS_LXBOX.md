@@ -11966,3 +11966,23 @@ exist», «is switched off», «is a subscription node or two of your servers»,
 
 Строка лаунчера: «Default route "%s" is a rule action, not an outbound — traffic
 is blocked via %s.»
+
+## 250. Контракт 1.1.257 — `route.final: direct` ведёт на прямой выход (22.12.2026)
+
+Дополняет §249. Литерал `direct` — короткое имя `direct-out`. Если outbound'а с
+тегом `direct` в конфиге нет, трафик идёт на прямой выход клиента, а не на главное
+Направление. Нет прямого выхода — сборка останавливается с ошибкой. Норма —
+`docs/NODE_LINK.md` §9.2.
+
+**Что меняется у вас** (вместе с §249; по чтению кода `93e04fee0`, не запуском).
+Сейчас эти значения сборка ведёт на `vpn-1`, а прийти они могут из бэкапа.
+
+1. `reject` и `drop` → `block`.
+2. `direct` → `direct-out`.
+
+**Что не меняется.** `direct-out` и `block` у вас — теги настоящих outbound'ов, они
+годны (`validFinals`). `dns-out`, узел подписки и пропавший тег по-прежнему
+уходят на `vpn-1`.
+
+Строка лаунчера: «Default route "%s" is a short name, not an outbound — traffic goes
+directly via %s.»

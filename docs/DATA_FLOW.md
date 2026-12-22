@@ -61,8 +61,9 @@ model.TemplateData (immutable; each build and each Configurator window reads the
      │       route.final stays too, also on a switched-off   │
      │       Direction; the build switches such a target to  │
      │       the template's required Direction (proxy-out),  │
-     │       Final names it; if that one is unusable too,    │
-     │       the build stops                                 │
+     │       a saved reject, drop or block to block-out and  │
+     │       direct to direct-out; Final names it; if the    │
+     │       replacement is unusable too, the build stops    │
      │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
      │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
      │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync

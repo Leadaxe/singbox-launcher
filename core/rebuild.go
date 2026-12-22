@@ -586,7 +586,7 @@ func (ac *AppController) rebuildConfigBeforeStart(forced bool, abandoned func() 
 		return nil
 	}
 	if IsConfigRejected(err) {
-		debuglog.WarnLog("pre-start rebuild: starting with the previous config.json: %v", err)
+		debuglog.WarnLog("pre-start rebuild: the start goes on without a new config: %v", err)
 	}
 	return ignoreConfigRejected(err)
 }

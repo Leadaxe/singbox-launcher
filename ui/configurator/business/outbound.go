@@ -340,13 +340,40 @@ func templateOutboundTag(model *wizardmodels.WizardModel, tag string) bool {
 	return model != nil && model.TemplateData != nil && containsString(model.TemplateData.SystemOutboundTags(), tag)
 }
 
-// lostFinalTarget — сборка не примет target конечным направлением: как у цели
-// правила, но литерал годен, только если это тег outbound'а.
+// lostFinalTarget — сборка не примет target конечным направлением. Условие одно
+// с ней (build.FinalTargetLost), и отвечает, пока разбор узлов свеж, она сама;
+// иначе теги конфига оцениваются по модели (modelOutboundTag).
 func lostFinalTarget(model *wizardmodels.WizardModel, options []string, target string) bool {
-	if build.RuleTargetLiteral(target) {
-		return !templateOutboundTag(model, target)
+	if last := freshRuleTargets(model); last != nil {
+		return last.FinalLost(target)
 	}
-	return lostRuleTarget(model, options, target, true)
+	if build.FinalTargetLost(target, map[string]bool{target: modelOutboundTag(model, options, target)}, nil) {
+		return true
+	}
+	return model.GeneratedGroupNames[target] && model.GeneratedRuleTargets.FinalLost(target)
+}
+
+// modelOutboundTag — будет ли в конфиге outbound с тегом tag, по модели. options
+// (GetRuleTargetOptions) несут и литералы, и прямой выход, даже когда outbound'а с
+// таким тегом нет: им нужен свой владелец — шаблон, группа или сервер.
+func modelOutboundTag(model *wizardmodels.WizardModel, options []string, tag string) bool {
+	if modelGroupName(model, tag) || templateOutboundTag(model, tag) {
+		return true
+	}
+	if !build.RuleTargetLiteral(tag) && tag != wizardmodels.DefaultOutboundTag {
+		return containsString(options, tag)
+	}
+	for _, t := range RuleTargetServers(model) {
+		if t.Tag == tag {
+			return true
+		}
+	}
+	for _, t := range FolderRuleTargets(model) {
+		if t.Tag == tag {
+			return true
+		}
+	}
+	return false
 }
 
 // FinalTargetChoices — смысл опций этого списка; у выбранной цели, которую
@@ -359,11 +386,15 @@ func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice
 		return choices
 	}
 	note := locale.T("not available, choose another")
-	fallback, blocks := build.RouteFinalFallback(model.TemplateData, selected)
+	fallback, reason := build.RouteFinalFallback(model.TemplateData, selected)
 	if fallback != "" && fallback != selected && !lostFinalTarget(model, options, fallback) {
-		note = locale.Tf("not used, traffic goes to %s", fallback)
-		if blocks {
+		switch reason {
+		case build.RouteFinalBlocks:
 			note = locale.T("not used, traffic is blocked")
+		case build.RouteFinalDirect:
+			note = locale.T("not used, traffic goes directly")
+		default:
+			note = locale.Tf("not used, traffic goes to %s", fallback)
 		}
 	}
 	return withMissing(choices, selected, note)

@@ -8,8 +8,8 @@
 //     молча менял маршрут трафика. Исключение — группа, которую сборка
 //     собиралась выпустить, но не написала: правило уводится на route.final
 //     (CleanDanglingOutboundsInRouteRules);
-//   - route.final на reject и drop переводится на блокировку шаблона; на такой
-//     тег, на выключенное Направление или на узел
+//   - route.final на reject, drop и block переводится на блокировку шаблона, на
+//     direct — на его прямой выход; на такой тег, на выключенное Направление или на узел
 //     подписки (как цель правила, target_not_root.go) переводится на основное
 //     Направление шаблона (контракт 1.1.255, 1.1.256); не годится и замена — сборка
 //     останавливается с RouteFinalUnavailableError (healRouteFinal);
@@ -42,7 +42,9 @@ const (
 	// RouteFinalBlocks — действие правила, которое блокирует (reject, drop,
 	// block): замена — блокировка шаблона, а не VPN.
 	RouteFinalBlocks RouteFinalReason = "is a rule action, not an outbound"
-	// RouteFinalNotOutbound — прочий литерал цели правила (direct, dns-out):
+	// RouteFinalDirect — `direct`, короткое имя прямого выхода: замена — он.
+	RouteFinalDirect RouteFinalReason = "is a short name, not an outbound"
+	// RouteFinalNotOutbound — прочий литерал цели правила (dns-out):
 	// outbound с таким тегом нет, и ядро конфиг отвергает.
 	RouteFinalNotOutbound RouteFinalReason = "is not an outbound the core accepts as default"
 )
@@ -104,10 +106,11 @@ func (r *routeLosses) droppedGroupSet() map[string]bool {
 	return set
 }
 
-// finalTargetLost — route.final не ведёт на годную цель: тега нет в finalTags
+// FinalTargetLost — route.final не ведёт на годную цель: тега нет в finalTags
 // или это узел контейнера (containerNodeTags). Литералы цели правила (reject,
-// drop, direct) здесь не годны: это действия, а не теги конфига.
-func finalTargetLost(final string, finalTags, container map[string]bool) bool {
+// drop, direct) сами по себе не годны: это не теги конфига. Одно условие для
+// сборки и для пометки в окне.
+func FinalTargetLost(final string, finalTags, container map[string]bool) bool {
 	return final != "" && (!finalTags[final] || container[final])
 }
 
@@ -122,35 +125,40 @@ func SwitchedOffDirections(dirs []configtypes.Direction) map[string]bool {
 	return out
 }
 
-// RouteFinalFallback — чем заменить негодную цель final: блокирующее действие
-// правила — блокировкой шаблона (blocks), остальное — основным Направлением.
-func RouteFinalFallback(td *template.TemplateData, final string) (tag string, blocks bool) {
+// RouteFinalFallback — чем заменить негодную цель final. Блокирующее действие
+// правила — блокировкой шаблона (RouteFinalBlocks), `direct` — его прямым выходом
+// (RouteFinalDirect): выбор человека сохраняется. Остальное — основным
+// Направлением, причину тогда определяет сборка (пусто).
+func RouteFinalFallback(td *template.TemplateData, final string) (tag string, reason RouteFinalReason) {
 	switch final {
 	case "reject", "drop", "block":
-		return td.DirectionBlockTag(), true
+		return td.DirectionBlockTag(), RouteFinalBlocks
+	case "direct":
+		return td.DirectionDirectTag(), RouteFinalDirect
 	}
-	return td.MainDirectionTag(), false
+	return td.MainDirectionTag(), ""
 }
 
 // resolveRouteFinal — чем станет route.final в конфиге с finalTags: он сам или
 // замена (тогда второй возврат — что переведено). Ошибка — не годятся оба.
 func resolveRouteFinal(ctx *BuildContext, final string, finalTags, container map[string]bool) (string, *RouteFinalLoss, error) {
-	if !finalTargetLost(final, finalTags, container) {
+	if !FinalTargetLost(final, finalTags, container) {
 		return final, nil, nil
 	}
-	fallback, blocks := RouteFinalFallback(ctx.Template, final)
-	loss := RouteFinalLoss{Final: final, Reason: RouteFinalGone, Fallback: fallback}
+	fallback, reason := RouteFinalFallback(ctx.Template, final)
+	loss := RouteFinalLoss{Final: final, Reason: reason, Fallback: fallback}
 	switch {
-	case blocks:
-		loss.Reason = RouteFinalBlocks
+	case reason != "":
 	case finalTags[final]:
 		loss.Reason = RouteFinalNotRoot
 	case ctx.Route.SwitchedOff[final]:
 		loss.Reason = RouteFinalSwitchedOff
 	case outboundSentinelLiterals[final]:
 		loss.Reason = RouteFinalNotOutbound
+	default:
+		loss.Reason = RouteFinalGone
 	}
-	if loss.Fallback == "" || finalTargetLost(loss.Fallback, finalTags, container) {
+	if loss.Fallback == "" || FinalTargetLost(loss.Fallback, finalTags, container) {
 		return "", nil, &RouteFinalUnavailableError{loss}
 	}
 	return loss.Fallback, &loss, nil

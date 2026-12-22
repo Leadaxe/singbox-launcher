@@ -33,7 +33,7 @@ var blockMagicNode = regexp.MustCompile(`,\s*"block": \{"title": "Block"[^}]*\}`
 // целью: боевая сборка, окно и конфиг машины дают один конфиг и одну строку
 // отчёта, а Save пишет значение, как было. Негодное (тега нет, Направление
 // выключено, узел подписки) уходит на основное Направление шаблона, proxy-out,
-// а reject и drop — на блокировку, block-out; не годится и замена — все три сборки останавливаются, прежний config.json цел.
+// reject, drop и block — на block-out, direct — на direct-out; не годится и замена — все три сборки останавливаются, прежний config.json цел.
 func TestRouteFinalSameOnEveryPath(t *testing.T) {
 	t.Cleanup(config.ResetBuildReport)
 	tplRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "wizard_template.json"))
@@ -66,23 +66,30 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 		// mainOff — proxy-out выключен; on — выключенное Направление включено обратно.
 		mainOff, on bool
 		// noBlock — шаблон без блокировки.
-		noBlock     bool
-		lost, fails bool
+		noBlock bool
+		fails   bool
+		// note — пометка в окне; пусто — её нет. ownName — имя своего сервера.
+		note, ownName string
 	}{
-		{name: "subscription node", final: "SUB-NODE", want: "proxy-out", line: "is a subscription node", lost: true},
-		{name: "missing tag", final: "GONE", want: "proxy-out", line: "does not exist", lost: true},
-		{name: "switched-off Direction", final: "off", want: "proxy-out", line: "is switched off", lost: true},
+		{name: "subscription node", final: "SUB-NODE", want: "proxy-out", line: "is a subscription node", note: "not used, traffic goes to proxy-out"},
+		{name: "missing tag", final: "GONE", want: "proxy-out", line: "does not exist", note: "not used, traffic goes to proxy-out"},
+		{name: "switched-off Direction", final: "off", want: "proxy-out", line: "is switched off", note: "not used, traffic goes to proxy-out"},
 		{name: "Direction switched back on", final: "off", want: "off", on: true},
-		{name: "Direction without servers", final: "empty", want: "proxy-out", line: "does not exist", lost: true},
-		{name: "saved reject", final: "reject", want: "block-out", line: "traffic is blocked via block-out", lost: true},
-		{name: "saved drop, proxy-out switched off", final: "drop", want: "block-out", line: "traffic is blocked via block-out", mainOff: true, lost: true},
-		{name: "saved reject, no block-out in the template", final: "reject", noBlock: true, lost: true, fails: true},
+		{name: "Direction without servers", final: "empty", want: "proxy-out", line: "does not exist", note: "not used, traffic goes to proxy-out"},
+		{name: "saved reject", final: "reject", want: "block-out", line: "traffic is blocked via block-out", note: "not used, traffic is blocked"},
+		{name: "saved block", final: "block", want: "block-out", line: "traffic is blocked via block-out", note: "not used, traffic is blocked"},
+		{name: "saved direct", final: "direct", want: "direct-out", line: "traffic goes directly via direct-out", note: "not used, traffic goes directly"},
+		{name: "direct-out", final: "direct-out", want: "direct-out"},
+		{name: "block-out", final: "block-out", want: "block-out"},
+		{name: "own server named block", final: "block", want: "block", ownName: "block"},
+		{name: "saved drop, proxy-out switched off", final: "drop", want: "block-out", line: "traffic is blocked via block-out", mainOff: true, note: "not used, traffic is blocked"},
+		{name: "saved reject, no block-out in the template", final: "reject", noBlock: true, note: "not available, choose another", fails: true},
 		{name: "own server", final: "OWN", want: "OWN"},
 		{name: "folder server", final: "FOLDER-NODE", want: "FOLDER-NODE"},
 		{name: "server named like the auto tag of a switched-off Direction", final: "off-auto", want: "off-auto"},
 		{name: "proxy-out switched off, not used", final: "OWN", want: "OWN", mainOff: true},
-		{name: "proxy-out is the choice and is switched off", final: "proxy-out", mainOff: true, lost: true, fails: true},
-		{name: "switched-off Direction, proxy-out switched off", final: "off", mainOff: true, lost: true, fails: true},
+		{name: "proxy-out is the choice and is switched off", final: "proxy-out", mainOff: true, note: "not available, choose another", fails: true},
+		{name: "switched-off Direction, proxy-out switched off", final: "off", mainOff: true, note: "not available, choose another", fails: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -103,7 +110,11 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "wizard_template.json"), []byte(tpl), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			own := corestate.NewServerSource("OWN", vless)
+			ownName := "OWN"
+			if c.ownName != "" {
+				ownName = c.ownName
+			}
+			own := corestate.NewServerSource(ownName, vless)
 			own.ID = "own"
 			offAuto := corestate.NewServerSource("off-auto", vless)
 			offAuto.ID = "off-auto"
@@ -209,8 +220,22 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 			// Пометка одна и по разбору, и по модели.
 			for _, stale := range []bool{false, true} {
 				model.PreviewNeedsParse = stale
-				if got := wizardbusiness.FinalTargetChoices(model)[model.SelectedFinalOutbound].Missing; got != c.lost {
-					t.Errorf("разбор устарел: %v, пометка: %v", stale, got)
+				got := wizardbusiness.FinalTargetChoices(model)[model.SelectedFinalOutbound]
+				if got.MissingNote != c.note || got.Missing != (c.note != "") {
+					t.Errorf("разбор устарел: %v, пометка: %q", stale, got.MissingNote)
+				}
+			}
+			offered := func(list []string, tag string) bool {
+				for _, t := range list {
+					if t == tag {
+						return true
+					}
+				}
+				return false
+			}
+			for _, tag := range []string{"reject", "drop"} {
+				if offered(wizardbusiness.FinalTargetOptions(model), tag) || !offered(wizardbusiness.GetRuleTargetOptions(model), tag) {
+					t.Errorf("%s: нужен в целях правила и лишний в Default direction", tag)
 				}
 			}
 			saved := ""

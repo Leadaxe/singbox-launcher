@@ -29,6 +29,11 @@ func CollectRuleTargets(ctx BuildContext) *RuleTargets {
 	return t
 }
 
+// FinalLost — сборка не примет target конечным направлением.
+func (t *RuleTargets) FinalLost(target string) bool {
+	return t != nil && FinalTargetLost(target, t.finalTags, t.container)
+}
+
 // RuleTargetLiteral — цель без outbound: reject, drop, direct и подобные.
 func RuleTargetLiteral(target string) bool { return outboundSentinelLiterals[target] }
 

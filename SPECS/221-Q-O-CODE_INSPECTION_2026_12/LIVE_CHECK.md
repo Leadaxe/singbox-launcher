@@ -73,7 +73,7 @@
 - [ ] Включить «vpn ①» обратно → пометки и строки на Final нет, Default direction снова «vpn ①»
 - [ ] Выключить `proxy-out`, когда Default direction — `proxy-out` → на Rules пометка «⚠ not available, choose another»; Final: «Build FAILED: Default direction "proxy-out" is switched off or missing…», кнопки Save нет; закрыть окно, в вопросе нажать Save → окно «The config was not built» с той же причиной, `config.json` прежний. Включить `proxy-out` обратно, Save
 - [ ] Задать `route_final` тегом узла подписки (правка `state.json` при закрытом Конфигураторе), открыть Конфигуратор → на Rules тег с пометкой «⚠ not used, traffic goes to proxy-out»; Final: «Default route "…" is a subscription node or two of your servers — traffic goes to proxy-out.»; выбрать Направление → пометки и строки нет
-- [ ] Rules: открыть список Default direction → `reject` и `drop` в нём нет, `direct-out` и `block-out` есть; у цели правила есть все четыре. С сохранённым `route_final` = `reject` (правка `state.json`) → пометка «⚠ not used, traffic is blocked», Final: «Default route "reject" is a rule action, not an outbound — traffic is blocked via block-out.»
+- [ ] Rules: открыть список Default direction → `reject` и `drop` в нём нет, `direct-out` и `block-out` есть; у цели правила есть все четыре. С сохранённым `route_final` = `reject` (правка `state.json`) → пометка «⚠ not used, traffic is blocked», Final: «Default route "reject" is a rule action, not an outbound — traffic is blocked via block-out.» То же с `block`. С `direct` → «⚠ not used, traffic goes directly», Final: «Default route "direct" is a short name, not an outbound — traffic goes directly via direct-out.»
 - [ ] Rules: щёлкнуть по Default direction → окно выбора как у цели правила, с ветками System и Directions; длинное имя обрезано, строка не расползается
 - [ ] Создать цепочку, которую ядро отвергает, открыть Final → цепочка выключена и названа в списке, проверка дошла до конца
 - [ ] Settings: изменить интервал проверки задержки, не сохраняя открыть Final → View config → в `urltest` новый интервал
@@ -142,4 +142,5 @@
 - Гонка старого и нового таймера повторной загрузки подписки.
 - Возврат прежнего файла ядра, если не удалась сама замена.
 - Программа убита посреди замены ключей при пересопряжении.
+- Default direction `reject` или `direct` без `block-out` и `direct-out`: в штатном шаблоне они есть всегда и не выключаются; остановку сборки без `block-out` проверяет тест.
 - Зависшая запись при Save: закрытие через 10 секунд и «Save» в вопросе при закрытии.

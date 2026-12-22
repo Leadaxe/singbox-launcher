@@ -361,9 +361,9 @@ when that Direction is renamed, or when it is deleted and a replacement is
 picked. Neither opening the Configurator nor a build changes it. While the target
 is a switched-off Direction, a subscription node or something that no longer
 exists, the build puts the template's required Direction (`proxy-out`) in the
-config instead; for a saved `reject` or `drop` it puts `block-out`. If the
-replacement is switched off or missing too, the build stops and `config.json`
-stays as it was.
+config instead; for a saved `reject`, `drop` or `block` it puts `block-out`, for
+`direct` — `direct-out`. If the replacement is switched off or missing too, the
+build stops and `config.json` stays as it was.
 
 `clash_secret` is the secret of the Clash API in `config.json`; the launcher
 generates it. The token of the Debug API is not here: it is `debug_api_token` in

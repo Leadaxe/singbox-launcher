@@ -427,7 +427,7 @@ func feedBuildReportFromFailure(gen config.BuildGeneration, err error) {
 //   - снятое правило — запись с кодом `rule_target_missing` {rule, target}
 //     (контракт 1.1.194), текст UI из реестра по коду;
 //   - route.final, переведённый на замену, — строка с причиной:
-//     тега нет, Направление выключено, reject или drop, узел подписки;
+//     тега нет, Направление выключено, литерал цели правила, узел подписки;
 //   - DNS-сервер, выпавший из-за detour, — строка как в L×Box.
 //
 // Источника у записей нет (правило и DNS-сервер — не узлы источника), Subject
@@ -450,6 +450,8 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			reason = locale.Tf("Default route \"%s\" is switched off — traffic goes to %s.", l.Final, l.Fallback)
 		case build.RouteFinalBlocks:
 			reason = locale.Tf("Default route \"%s\" is a rule action, not an outbound — traffic is blocked via %s.", l.Final, l.Fallback)
+		case build.RouteFinalDirect:
+			reason = locale.Tf("Default route \"%s\" is a short name, not an outbound — traffic goes directly via %s.", l.Final, l.Fallback)
 		case build.RouteFinalNotOutbound:
 			reason = locale.Tf("Default route \"%s\" is not an outbound the core accepts as default — traffic goes to %s.", l.Final, l.Fallback)
 		case build.RouteFinalNotRoot:

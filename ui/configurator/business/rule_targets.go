@@ -163,8 +163,7 @@ func lostRuleTarget(model *wizardmodels.WizardModel, options []string, target st
 	if model == nil || target == "" {
 		return false
 	}
-	last := model.GeneratedRuleTargets
-	if last != nil && !model.PreviewNeedsParse && model.Revision == model.GeneratedRevision {
+	if last := freshRuleTargets(model); last != nil {
 		return last.Drops(target, parts)
 	}
 	if build.RuleTargetLiteral(target) {
@@ -173,7 +172,15 @@ func lostRuleTarget(model *wizardmodels.WizardModel, options []string, target st
 	if !containsString(options, target) && !modelGroupName(model, target) {
 		return true
 	}
-	return last != nil && model.GeneratedGroupNames[target] && last.Drops(target, parts)
+	return model.GeneratedGroupNames[target] && model.GeneratedRuleTargets.Drops(target, parts)
+}
+
+// freshRuleTargets — ответ сборки о целях, если модель с тех пор не меняли; иначе nil.
+func freshRuleTargets(model *wizardmodels.WizardModel) *build.RuleTargets {
+	if model.PreviewNeedsParse || model.Revision != model.GeneratedRevision {
+		return nil
+	}
+	return model.GeneratedRuleTargets
 }
 
 // modelGroupName — tag носит группа, которую модель велит собрать: включённое

@@ -50,16 +50,16 @@ func (ac *AppController) stoppedByDefaultDirection(err error) error {
 	if !errors.As(err, &e) {
 		return nil
 	}
-	debuglog.ErrorLog("RebuildConfigIfDirty: config not built: %v", e)
 	_, statErr := os.Stat(ac.FileService.ConfigPath)
 	rejected := &ConfigRejectedError{Err: e, NoPrevious: errors.Is(statErr, os.ErrNotExist)}
+	debuglog.ErrorLog("RebuildConfigIfDirty: config not built: %v", rejected)
 	if ac.UIService != nil && ac.UIService.MainWindow != nil {
 		dialogs.ShowErrorText(ac.UIService.MainWindow, locale.T("The config was not built"),
 			UserError(e).Error()+"\n\n"+rejected.previousText())
 	}
 	if ac.EventBus != nil {
 		ac.EventBus.Publish(events.Event{Kind: events.ConfigBuilt,
-			Payload: events.ConfigBuiltPayload{OK: false, Warnings: []string{e.Error()}}})
+			Payload: events.ConfigBuiltPayload{OK: false, Warnings: []string{rejected.Error()}}})
 	}
 	return rejected
 }
