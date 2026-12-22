@@ -75,12 +75,10 @@
 
 - **M1** — значок версии в README уже динамический.
 - **Комментарий `core/debugapi/server.go`** (раздел 7) — уже исправлен в коде.
-- **C9** — правило «UI не обращается к `core/`» не менялось: задание это запрещает. По D4 решение принято, правка остаётся.
 - **C13** — типы и статусы описаны, папки не переименованы.
 - **C4** — `IMPLEMENTATION_PROMPT` теперь ссылается на правило конституции о языке комментариев; само правило прежнее, хотя большая часть комментариев русские.
 - **`RELEASE_NOTES.md`** и голые номера в `ARCHITECTURE` (раздел 21) — вне задания.
 - **`PRODUCT_ANALYSIS`** — факты из раздела 18 (число путей API, перезапуски, Copy snapshot) не правились.
-- **Удаление файлов** (раздел 20, D4) — не делалось: задание это запрещает.
 
 Проверено скриптом: относительные ссылки и якоря в документах вне папок задач, число и уровни заголовков в парах EN/RU. Сборка и тесты не запускались.
 
@@ -88,3 +86,26 @@
 
 - Кнопка документации в форме Направления (`ui/configurator/outbounds_configurator/edit_dialog.go:294`) ведёт на раздел `ParserConfig.md`, которого больше нет: перевести на `DIRECTION_FILTERS.md`. Ссылка о форматах прямых ссылок (`ui/configurator/tabs/source_tab.go:62`) ведёт на старый коммит того же документа: перевести на `Protocols.md`.
 - Устаревшие комментарии: `core/state/state.go:44`, `core/debugapi/state_endpoints.go:132, 154`.
+
+### Решения владельца 22.12: файлы и правило конституции
+
+Удалены шесть файлов: `docs/analytics/COMPETITIVE_ANALYSIS_RU.md`, `bin/config.example.json`, `scripts/l10n_migrate.py`, `scripts/l10n_collisions.json`, `scripts/l10n_long_sites.txt`, `scripts/format_wizard_template.py`. Сборка, CI и `tools/` их не используют. Ссылки были в `docs/README.ru.md` и `bin/README.md`, убраны. Упоминания в закрытых спеках 001 и 111 оставлены: это история.
+
+Правило «UI не обращается к `core/`» в `CONSTITUTION.md` §2.5 заменено двумя. Старое цитировал только `PRODUCT_ANALYSIS`, он поправлен; в `AGENTS.md`, `IMPLEMENTATION_PROMPT.md` и `ARCHITECTURE` его не было.
+
+**Логика Конфигуратора не зависит от Fyne** — прямых импортов нет, правило держится. Через пакет `core`, который сам импортирует Fyne, библиотека всё равно попадает в сборку `ui/configurator/business`.
+
+**UI не ходит в сеть и не пишет файлы сам** — держится не везде:
+
+| Место | Что делает |
+|---|---|
+| `ui/diagnostics_tab.go:78-126` | сеть: STUN напрямую и через SOCKS5 |
+| `ui/configurator/dialogs/get_free_dialog.go:92-122` | сеть и запись: качает `get_free.json` |
+| `ui/traffic_bootstrap.go:38` | создаёт HTTP-клиент; опрашивает им `internal/traffic` |
+| `ui/core_dashboard_tab.go:970-974, 996-1000` | запись: копирует файлы состояний |
+| `ui/configurator/presentation/presenter_save.go:413, 439` | запись: конфиг удалённой машины |
+| `ui/configurator/presentation/draft_reject.go:65` | создаёт каталог конфига |
+| `ui/configurator/tabs/settings_tun_darwin.go:68` | удаляет остатки TUN |
+| `ui/configurator/business/state_store.go:64, 255` | создаёт каталог состояний, удаляет снимок |
+
+Экспорт записи профайлера (`ui/traffic/toolbar.go:233, 371`) пишет в файл, который человек выбрал в окне сохранения. Настройки окна сохраняют через `internal/locale`: это правилу не противоречит.
