@@ -1,17 +1,13 @@
 package ui
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"image/color"
-	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
@@ -21,9 +17,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
-	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -33,12 +27,9 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	machinesDeployMissingText = "No config built for %s yet. Press Configure on its row, set it up and press Save — that writes the config this button sends."
-	machinesRemoveBodyText    = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
-	powerDeployBodyText       = "Send the config to %s (%d bytes)? The daemon validates it before swapping the instance and rolls back to last-good if the new one fails to start."
-	machinesDriftTip          = "The machine runs a different config than the one saved here. Press Deploy to send it."
-	powerRestartBodyText      = "Restart the core on %s? Everyone routing through that machine loses VPN for a moment; if the start fails, the machine is left without a core."
-	machinesDeployOldCoreText = "⚠ %s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config."
+	machinesRemoveBodyText = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
+	machinesDriftTip       = "The machine runs a different config than the one saved here. Press Deploy to send it."
+	powerRestartBodyText   = "Restart the core on %s? Everyone routing through that machine loses VPN for a moment; if the start fails, the machine is left without a core."
 )
 
 // Правая колонка вкладки Remote — список удалённых машин (SPEC 098 §2.1).
@@ -120,13 +111,6 @@ type machineListPanel struct {
 	commands map[string]serviceCommandsCache
 }
 
-// builtConfigSum — sha256 файла вместе с ключом, по которому он посчитан.
-type builtConfigSum struct {
-	modTime time.Time
-	size    int64
-	sum     string
-}
-
 // connectFailure — одна неудачная попытка соединения.
 type connectFailure struct {
 	When    time.Time
@@ -140,10 +124,6 @@ type connectFailure struct {
 // десятки раз, и без предела список рос бы всю сессию. Держим последние —
 // именно они объясняют текущее состояние.
 const maxConnectFailures = 50
-
-// revealDuration — длительность выезда блока «Ещё». Короткая: это подсказка
-// «раскрылось вот это», а не эффект ради эффекта.
-const revealDuration = 180 * time.Millisecond
 
 // CreateMachineListPanel строит правую колонку вкладки Remote.
 func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyne.CanvasObject {
@@ -219,37 +199,6 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 		})
 	}
 	return p.container
-}
-
-// onAutoDeploy — исход авто-деплоя машины (SPEC 164 §4.3): уведомление
-// системы без диалога (пользователь не смотрит на окно) и перерисовка
-// строки; у активной машины после applied ядро перезапустилось — список
-// узлов перечитывается, как после Deploy кнопкой.
-func (p *machineListPanel) onAutoDeploy(payload events.MachineAutoDeployPayload) {
-	title := locale.Tf("Auto-deploy: %s", payload.Name)
-	var body string
-	switch payload.Result {
-	case services.AutoDeployApplied:
-		body = locale.T("Config updated from subscriptions and applied.")
-	case services.AutoDeployUnreachable:
-		body = locale.Tf("Machine unreachable: %s", payload.Note)
-	default:
-		body = locale.Tf("Failed: %s", services.AutoDeployNoteText(payload.Code, payload.Note))
-	}
-	if !platform.SendNotification(title, body) {
-		if app := fyne.CurrentApp(); app != nil {
-			app.SendNotification(&fyne.Notification{Title: title, Content: body})
-		}
-	}
-	fyne.Do(func() {
-		p.Reload()
-		if payload.Result != services.AutoDeployApplied {
-			return
-		}
-		if activeID, _, ok := GetLxdRemoteOverride(); ok && activeID == payload.ID {
-			p.loadNodes()
-		}
-	})
 }
 
 // Reload перечитывает реестр и перерисовывает строки.
@@ -1080,119 +1029,6 @@ func (p *machineListPanel) restartCore(d services.RemoteDaemon) {
 		}, p.ac.UIService.MainWindow)
 }
 
-// deployTo отправляет машине ЕЁ СОБСТВЕННЫЙ конфиг (§2.4).
-//
-// Путь считается от ID той же строки, из которой нажали, — поэтому промах
-// «собрал для одной, задеплоил на другую» тут невозможен по конструкции, а не
-// по проверке.
-func (p *machineListPanel) deployTo(d services.RemoteDaemon) {
-	path := platform.GetRemoteConfigPathFor(p.ac.FileService.Layout.Data, d.ID)
-	config, err := os.ReadFile(path)
-	if err != nil {
-		// Конфиг ещё не собирали. Говорим, что делать, вместо сырой ошибки
-		// чтения — и указываем на Configure ИМЕННО этой машины.
-		dialog.ShowInformation(locale.TN(1, "Deploy config"),
-			locale.Tf(machinesDeployMissingText, d.Name), p.ac.UIService.MainWindow)
-		return
-	}
-	// Ядро машины старее требуемого — вместо обычного подтверждения
-	// предупреждение с «Deploy anyway» (SPEC 161 §4.3): старое ядро может
-	// отвергнуть конфиг и откатиться на last-good. Запрета нет.
-	version := p.health[d.ID].Version
-	if core.CompareCoreVersion(version, constants.RequiredCoreVersion) == core.CoreVersionOlder && d.CoreWarnAck != version {
-		p.confirmDeployOldCore(d, version, config)
-		return
-	}
-	dialog.ShowConfirm(
-		locale.TN(1, "Deploy config"),
-		locale.Tf(powerDeployBodyText, d.Name, len(config)),
-		func(ok bool) {
-			if ok {
-				p.runDeploy(d, config)
-			}
-		}, p.ac.UIService.MainWindow)
-}
-
-// runDeploy отправляет конфиг машине в горутине и показывает итог.
-func (p *machineListPanel) runDeploy(d services.RemoteDaemon, config []byte) {
-	go func() {
-		// Вся цепочка (ресурсы строго раньше конфига) — в
-		// services.Deploy: её же зовёт Debug API, поэтому «через API
-		// деплоится не так, как кнопкой» невозможно (SPEC 100).
-		res, deployErr := p.registry.Deploy(d.ID, config)
-		fyne.Do(func() {
-			if deployErr != nil {
-				debuglog.WarnLog("machine list: deploy %q: %v", d.ID, deployErr)
-				dialog.ShowError(deployErr, p.ac.UIService.MainWindow)
-				return
-			}
-			msg := locale.Tf("Config applied on %s.", d.Name)
-			if len(res.ResourcesKept) > 0 {
-				msg += "\n\n" + locale.Tf("%d rule-set(s) on the machine stay at the previous version because its config references them: %s.",
-					len(res.ResourcesKept), keptResourceNames(res.ResourcesKept))
-			}
-			if len(res.ResourcesRejected) > 0 {
-				msg += "\n\n" + locale.Tf("%d rule-set(s) were rejected by the machine and stay at the previous version there:", len(res.ResourcesRejected)) +
-					"\n" + rejectedResourceLines(res.ResourcesRejected)
-			}
-			dialog.ShowInformation(locale.TN(1, "Deploy config"), msg, p.ac.UIService.MainWindow)
-			p.Reload()
-		})
-	}()
-}
-
-// keptResourceNames — имена оставленных наборов для сообщения: не больше
-// пяти, остальное счётчиком.
-func keptResourceNames(names []string) string {
-	const shown = 5
-	if len(names) <= shown {
-		return strings.Join(names, ", ")
-	}
-	return strings.Join(names[:shown], ", ") + " " + locale.Tf("and %d more", len(names)-shown)
-}
-
-// rejectedResourceLines — отклонённые машиной наборы с причиной, по одному
-// на строку: не больше пяти, остальное счётчиком.
-func rejectedResourceLines(items []string) string {
-	const shown = 5
-	if len(items) <= shown {
-		return strings.Join(items, "\n")
-	}
-	return strings.Join(items[:shown], "\n") + "\n" + locale.Tf("and %d more", len(items)-shown)
-}
-
-// confirmDeployOldCore — Deploy на машину со старым ядром (SPEC 161 §4.3):
-// предупреждение, «How to update» (окно Service на вкладке Core), «Deploy
-// anyway» и галка «не спрашивать для этой версии» — она запоминает версию
-// в записи машины, и смена ядра возвращает предупреждение.
-func (p *machineListPanel) confirmDeployOldCore(d services.RemoteDaemon, version string, config []byte) {
-	win := p.ac.UIService.MainWindow
-	text := widget.NewLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, constants.RequiredCoreVersion))
-	text.Wrapping = fyne.TextWrapWord
-	text.Importance = widget.WarningImportance
-	ack := widget.NewCheck(locale.Tf("Don't ask again for %s on this machine", core.CoreBuildShort(version)), nil)
-
-	var dlg dialog.Dialog
-	howBtn := widget.NewButton(locale.T("How to update"), func() {
-		dlg.Hide()
-		OpenServiceWindow(p.ac, newRemoteServiceSource(p, d), serviceTabCore)
-	})
-	deployBtn := widget.NewButton(locale.T("Deploy anyway"), func() {
-		dlg.Hide()
-		if ack.Checked {
-			if err := p.registry.SetCoreWarnAck(d.ID, version); err != nil {
-				debuglog.WarnLog("machine list: save core warning ack %q: %v", d.ID, err)
-			}
-		}
-		p.runDeploy(d, config)
-	})
-	deployBtn.Importance = widget.HighImportance
-	dlg = dialogs.NewCustom(locale.Tf("Deploy to %s?", d.Name), container.NewVBox(text, ack),
-		container.NewHBox(howBtn, deployBtn), locale.T("Cancel"), win)
-	dlg.Resize(fyne.NewSize(520, 240))
-	dlg.Show()
-}
-
 // serviceButton — ⚙ строки машины: окно Service. level — точка в углу
 // (жёлтая — ядро старее требуемого, красная — демон не отвечает или
 // выключил функцию из-за папки), tip —
@@ -1229,79 +1065,6 @@ func (p *machineListPanel) redrawRows() {
 	p.list.Refresh()
 }
 
-// builtConfigSHA — sha256 локально собранного config.json машины ("" — его
-// ещё не собирали). Пересчитывает только при смене mtime/размера файла.
-func (p *machineListPanel) builtConfigSHA(id string) string {
-	path := platform.GetRemoteConfigPathFor(p.ac.FileService.Layout.Data, id)
-	fi, err := os.Stat(path)
-	if err != nil {
-		delete(p.builtSums, id)
-		return ""
-	}
-	if c, ok := p.builtSums[id]; ok && c.modTime.Equal(fi.ModTime()) && c.size == fi.Size() {
-		return c.sum
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		debuglog.DebugLog("machine list: read built config %q: %v", id, err)
-		delete(p.builtSums, id)
-		return ""
-	}
-	sum := sha256.Sum256(raw)
-	c := builtConfigSum{modTime: fi.ModTime(), size: fi.Size(), sum: hex.EncodeToString(sum[:])}
-	p.builtSums[id] = c
-	return c.sum
-}
-
-// configDrift — собранный здесь конфиг не тот, что работает на машине.
-// Пустой active_sha (ядро без конфига) при собранном файле — тоже расхождение:
-// сохранённое до машины не доехало.
-func (p *machineListPanel) configDrift(id string, h services.RemoteHealth) bool {
-	sum := p.builtConfigSHA(id)
-	return sum != "" && sum != h.ActiveSHA
-}
-
-// withCornerDot кладёт цветную точку в правый верхний угол кнопки. Точка —
-// canvas.Circle, кликов не ловит, поэтому нажатия и подсказка уходят кнопке.
-func withCornerDot(obj fyne.CanvasObject, fill color.Color) fyne.CanvasObject {
-	return container.New(&cornerDotLayout{size: 8}, obj, canvas.NewCircle(fill))
-}
-
-// cornerDotLayout: первый объект занимает всю площадь, второй — круг
-// фиксированного диаметра у правого верхнего угла.
-type cornerDotLayout struct{ size float32 }
-
-func (l *cornerDotLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
-	return objects[0].MinSize()
-}
-
-func (l *cornerDotLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	objects[0].Resize(size)
-	objects[0].Move(fyne.NewPos(0, 0))
-	objects[1].Resize(fyne.NewSize(l.size, l.size))
-	objects[1].Move(fyne.NewPos(size.Width-l.size-3, 3))
-}
-
-// dotLayout рисует единственный объект кругом фиксированного диаметра,
-// центрируя его по вертикали в выданной площади.
-//
-// Нужен, потому что canvas.Circle сообщает MinSize 1×1 и растягивается на всю
-// ячейку: и GridWrap, и Center давали точку размером с иконку. Здесь размер
-// задаёт раскладка, а не сам объект.
-type dotLayout struct{ size float32 }
-
-func (d *dotLayout) MinSize([]fyne.CanvasObject) fyne.Size {
-	// Ширина с полем справа — маркер не должен липнуть к имени.
-	return fyne.NewSize(d.size+6, d.size)
-}
-
-func (d *dotLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	for _, o := range objects {
-		o.Resize(fyne.NewSize(d.size, d.size))
-		o.Move(fyne.NewPos(0, (size.Height-d.size)/2))
-	}
-}
-
 // recordFailure запоминает неудачную попытку соединения.
 //
 // Зовётся из горутины Connect, поэтому под мьютексом: карту читает UI-поток
@@ -1327,69 +1090,6 @@ func (p *machineListPanel) failures(id string) []connectFailure {
 	out := make([]connectFailure, len(p.errLog[id]))
 	copy(out, p.errLog[id])
 	return out
-}
-
-// newRevealBox оборачивает содержимое в контейнер, который «выезжает» по
-// высоте от нуля до своей минимальной.
-//
-// Fyne не анимирует появление объектов сам: без этого блок возникает рывком,
-// и связь между нажатой стрелкой и тем, что раскрылось, теряется — особенно
-// когда машин в списке несколько.
-func newRevealBox(content fyne.CanvasObject) fyne.CanvasObject {
-	box := &revealBox{content: content}
-	box.ExtendBaseWidget(box)
-	box.animate()
-	return box
-}
-
-type revealBox struct {
-	widget.BaseWidget
-	content  fyne.CanvasObject
-	progress float32 // 0 — свёрнут, 1 — раскрыт целиком
-}
-
-func (b *revealBox) animate() {
-	anim := canvas.NewSizeAnimation(
-		fyne.NewSize(0, 0), fyne.NewSize(0, 1), revealDuration,
-		func(s fyne.Size) {
-			b.progress = s.Height
-			b.Refresh()
-		})
-	anim.Curve = fyne.AnimationEaseOut
-	anim.Start()
-}
-
-func (b *revealBox) CreateRenderer() fyne.WidgetRenderer {
-	return &revealRenderer{box: b}
-}
-
-type revealRenderer struct{ box *revealBox }
-
-func (r *revealRenderer) Layout(size fyne.Size) {
-	r.box.content.Resize(fyne.NewSize(size.Width, r.box.content.MinSize().Height))
-	r.box.content.Move(fyne.NewPos(0, 0))
-}
-
-func (r *revealRenderer) MinSize() fyne.Size {
-	full := r.box.content.MinSize()
-	return fyne.NewSize(full.Width, full.Height*r.box.progress)
-}
-
-func (r *revealRenderer) Refresh()                     { canvas.Refresh(r.box) }
-func (r *revealRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.box.content} }
-func (r *revealRenderer) Destroy()                     {}
-
-// autoDeployRecordText — строка журнала авто-деплоя для окна ⓘ:
-// «applied · 2h ago · 1 subscription(s) changed: …».
-func autoDeployRecordText(rec services.AutoDeployRecord, now time.Time) string {
-	parts := []string{rec.Result}
-	if at, err := time.Parse(time.RFC3339, rec.At); err == nil {
-		parts = append(parts, agoText(now.Sub(at)))
-	}
-	if rec.Note != "" {
-		parts = append(parts, services.AutoDeployNoteText(rec.Code, rec.Note))
-	}
-	return strings.Join(parts, " · ")
 }
 
 // agoText — «just now» / «5m ago» / «2h ago» / «3d ago».
