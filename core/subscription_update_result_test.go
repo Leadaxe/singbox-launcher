@@ -88,13 +88,57 @@ func TestSubscriptionUpdateResultFollowsFetch(t *testing.T) {
 		t.Fatalf("nodes after a failed update = %q, want them kept", got)
 	}
 
-	// Обход берёт источник в ошибке, не дожидаясь его периода, и ставит
-	// один повтор.
+	retries := func() int {
+		ac.autoUpdateRetryMu.Lock()
+		defer ac.autoUpdateRetryMu.Unlock()
+		return len(ac.autoUpdateRetryTimers)
+	}
+	attempts := func() int {
+		t.Helper()
+		cur, err := state.Load(l.statePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cur.FindSource(src.ID).UpdateStatus.ErrorCount
+	}
+	// Обход берёт источник в ошибке, не дожидаясь его периода, но повтор не
+	// ставит: он уже был в ошибке.
+	before := attempts()
 	ac.runScheduledRefresh("test")
-	ac.autoUpdateRetryMu.Lock()
-	timers := len(ac.autoUpdateRetryTimers)
-	ac.autoUpdateRetryMu.Unlock()
-	if timers != 1 {
-		t.Fatalf("retry timers after a failed fetch = %d, want 1", timers)
+	if got := attempts(); got != before+1 {
+		t.Fatalf("failed attempts after a sweep = %d, want %d", got, before+1)
+	}
+	if retries() != 0 {
+		t.Fatal("a source that was already failing got a retry")
+	}
+	// Первый сбой после удачи — один повтор; ручное обновление его снимает.
+	stub.set(vlessLine(1, "NL-1"), http.StatusOK)
+	if _, _, err := svc.refreshSingleSubscription(src.ID); err != nil {
+		t.Fatal(err)
+	}
+	stub.set("down", http.StatusInternalServerError)
+	ac.refreshSourceWithRetry(src.ID, "test")
+	if retries() != 1 {
+		t.Fatalf("retry timers after the first failure = %d, want 1", retries())
+	}
+	if _, err := svc.RefreshSingleSubscription(src.ID); err != nil {
+		t.Fatal(err)
+	}
+	if retries() != 0 {
+		t.Fatal("a manual refresh left the pending retry")
+	}
+	// Выключенная подписка не загружается.
+	if err := state.Update(l.statePath, func(s *state.State) error {
+		s.FindSource(src.ID).Enabled = false
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before = attempts()
+	if _, err := ac.fetchSourceForAutoUpdate(src.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := attempts(); got != before {
+		t.Fatal("a subscription that is switched off was loaded")
 	}
 }

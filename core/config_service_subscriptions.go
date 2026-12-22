@@ -478,6 +478,11 @@ func (svc *ConfigService) RefreshSourceInPlaceFor(src *state.Source, target, mac
 	// cold-start нормально: парсер клэмпит своим потолком.
 	settings := locale.LoadSettings(dataDir.Bin())
 
+	if target != constants.ConfigTargetRemote {
+		// Ручное обновление заменяет ждущий повтор автообновления.
+		svc.ac.cancelRetryTimer(src.ID)
+	}
+
 	before := nodesDigest(src.Nodes)
 	changed := refreshOneSubscriptionSource(src, settings)
 	if changed {
@@ -561,12 +566,18 @@ func (svc *ConfigService) persistFetchResultForSource(src *state.Source, dataDir
 // Возвращает обновлённый Source (его Meta) для отображения в UI без
 // повторного Load.
 func (svc *ConfigService) RefreshSingleSubscription(sourceID string) (*state.Source, error) {
+	svc.ac.cancelRetryTimer(sourceID)
 	src, _, err := svc.refreshSingleSubscription(sourceID)
 	return src, err
 }
 
+// errSubscriptionSkipped — подписка не загружена и статус её прежний:
+// выключена, без адреса либо её удалили или сменили адрес, пока она грузилась.
+var errSubscriptionSkipped = errors.New("subscription is off, has no address or was changed while loading")
+
 // refreshSingleSubscription — RefreshSingleSubscription с признаком
-// «состав узлов сменился» (для плашки автообновления).
+// «состав узлов сменился» (для плашки автообновления). Загружать нечего —
+// errSubscriptionSkipped.
 func (svc *ConfigService) refreshSingleSubscription(sourceID string) (*state.Source, bool, error) {
 	if sourceID == "" {
 		return nil, false, fmt.Errorf("RefreshSingleSubscription: empty source id")
@@ -588,8 +599,8 @@ func (svc *ConfigService) refreshSingleSubscription(sourceID string) (*state.Sou
 	if src.Kind != state.SourceKindSubscription {
 		return nil, false, fmt.Errorf("source %s is not a subscription (type=%q)", sourceID, src.Kind)
 	}
-	if src.URL == "" {
-		return src, false, nil
+	if src.URL == "" || !src.Enabled {
+		return src, false, errSubscriptionSkipped
 	}
 	fetched := map[string]*subscriptionFetch{sourceID: fetchSubscriptionSource(src, locale.LoadSettings(dataDir.Bin()))}
 
@@ -597,7 +608,7 @@ func (svc *ConfigService) refreshSingleSubscription(sourceID string) (*state.Sou
 	err = state.Update(statePath, func(cur *state.State) error {
 		applied := applySubscriptionFetches(cur, fetched, func(_ *state.Source, changed bool) { nodesChanged = changed })
 		if len(applied) == 0 {
-			return state.ErrUnchanged // удалён или сменил URL, пока качали
+			return errSubscriptionSkipped // удалён или сменил URL, пока качали
 		}
 		src = applied[0]
 		return nil

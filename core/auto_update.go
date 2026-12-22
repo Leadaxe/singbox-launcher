@@ -25,7 +25,8 @@ import (
 //
 //   - **Failure → 15-сек retry**: если загрузка не удалась (статус `err`
 //     источника либо ошибка чтения/записи состояния), планируем
-//     `time.AfterFunc(15s, retry)`. Один retry — не
+//     `time.AfterFunc(15s, retry)` — только после ПЕРВОГО сбоя подряд:
+//     источник, который уже был в ошибке, опрашивается раз в обход. Один retry — не
 //     рекурсивный; если retry тоже упал, ждём следующий heartbeat (1ч)
 //     или VPN-event.
 //
@@ -206,7 +207,7 @@ func effectiveReload(src *state.Source, settings locale.Settings) time.Duration 
 }
 
 // refreshSourceWithRetry — fetch + meta + raw для одного source.
-// На failure планирует один retry через 15 секунд.
+// На первый сбой подряд планирует один retry через 15 секунд.
 func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 	if ac.IsStorageSwitching() {
 		debuglog.DebugLog("Auto-update[%s]: data move in progress, skipping %s", trigger, sourceID)
@@ -216,9 +217,14 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 		return
 	}
 	debuglog.DebugLog("Auto-update[%s]: refreshing source %s", trigger, sourceID)
-	err := ac.fetchSourceForAutoUpdate(sourceID)
+	firstFailure, err := ac.fetchSourceForAutoUpdate(sourceID)
 	if err == nil {
 		ac.cancelRetryTimer(sourceID) // на success отменяем pending retry
+		return
+	}
+	if !firstFailure {
+		debuglog.WarnLog("Auto-update[%s]: source %s still failing: %v (next attempt at next heartbeat or VPN event)",
+			trigger, sourceID, err)
 		return
 	}
 	debuglog.WarnLog("Auto-update[%s]: refresh failed for %s: %v — scheduling retry in %v",
@@ -228,15 +234,21 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 
 // fetchSourceForAutoUpdate — загрузка одного источника. Неудача загрузки
 // возвращается ошибкой: refreshSingleSubscription оставляет её в UpdateStatus.
-func (ac *AppController) fetchSourceForAutoUpdate(sourceID string) error {
+// firstFailure — предыдущая попытка источника была удачной. Загружать нечего
+// (выключен, удалили на ходу) — не ошибка.
+func (ac *AppController) fetchSourceForAutoUpdate(sourceID string) (firstFailure bool, err error) {
 	src, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
+	if errors.Is(err, errSubscriptionSkipped) {
+		debuglog.DebugLog("Auto-update: source %s: %v", sourceID, err)
+		return false, nil
+	}
 	if changed {
 		ac.noteSubscriptionsUpdated()
 	}
 	if err == nil && subscriptionFetchFailed(src) {
-		err = errors.New(src.UpdateStatus.LastErrorMsg)
+		return src.UpdateStatus.ErrorCount <= 1, errors.New(src.UpdateStatus.LastErrorMsg)
 	}
-	return err
+	return err != nil, err
 }
 
 // scheduleSourceRetry — таймер на 15s; повторно не рекурсирует
@@ -253,12 +265,20 @@ func (ac *AppController) scheduleSourceRetry(sourceID string) {
 	if existing, ok := ac.autoUpdateRetryTimers[sourceID]; ok {
 		existing.Stop()
 	}
-	ac.autoUpdateRetryTimers[sourceID] = time.AfterFunc(autoUpdateRetryDelay, func() {
-		// Запись снимается до загрузки: таймер, поставленный тем временем
-		// другим триггером, остаётся в карте, и его можно отменить.
+	var timer *time.Timer
+	timer = time.AfterFunc(autoUpdateRetryDelay, func() {
+		// В карте не этот таймер — его отменили или сменили новым, когда он
+		// уже сработал (Stop такой не останавливает): загружать не нужно, а
+		// чужую запись трогать нельзя.
 		ac.autoUpdateRetryMu.Lock()
-		delete(ac.autoUpdateRetryTimers, sourceID)
+		current := ac.autoUpdateRetryTimers[sourceID] == timer
+		if current {
+			delete(ac.autoUpdateRetryTimers, sourceID)
+		}
 		ac.autoUpdateRetryMu.Unlock()
+		if !current {
+			return
+		}
 
 		// За 15 секунд автообновление могли выключить, а данные — начать
 		// переносить в другую папку.
@@ -269,14 +289,16 @@ func (ac *AppController) scheduleSourceRetry(sourceID string) {
 		}
 		debuglog.InfoLog("Auto-update[retry-15s]: refreshing source %s", sourceID)
 		// Второй retry не планируется.
-		if err := ac.fetchSourceForAutoUpdate(sourceID); err != nil {
+		if _, err := ac.fetchSourceForAutoUpdate(sourceID); err != nil {
 			debuglog.WarnLog("Auto-update[retry-15s]: source %s still failing: %v "+
 				"(next attempt at next heartbeat or VPN event)", sourceID, err)
 		}
 	})
+	ac.autoUpdateRetryTimers[sourceID] = timer
 }
 
-// cancelRetryTimer — отменяет pending retry для source (на success).
+// cancelRetryTimer — отменяет pending retry для source: на success и перед
+// ручным обновлением.
 func (ac *AppController) cancelRetryTimer(sourceID string) {
 	ac.autoUpdateRetryMu.Lock()
 	defer ac.autoUpdateRetryMu.Unlock()
