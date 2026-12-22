@@ -82,7 +82,8 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 	}
 	// Списки целей собирает каждая строка правил, а проход идёт по всем узлам:
 	// до следующей правки модели он один. Ревизия 0 — модель ещё без счёта.
-	// Системные теги — в ключе: переключение пресета ревизию не поднимает.
+	// Системные теги — в ключе: не всякая правка пресета поднимает
+	// ревизию (включение после загрузки наборов, выбор переменной).
 	system := strings.Join(systemOutboundTags(model), "\x00")
 	holders := model.FinalTagHoldersMemo
 	if holders == nil || model.Revision == 0 || model.FinalTagHoldersMemoRev != model.Revision ||

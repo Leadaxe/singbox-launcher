@@ -233,7 +233,7 @@ func TestFinalTagHoldersFoldAgainstSystemTag(t *testing.T) {
 	}
 }
 
-// Память раздачи имён видит переключение пресета, хотя ревизию оно не поднимает.
+// Память раздачи имён видит переключение пресета и при прежней ревизии.
 func TestFinalTagHoldersMemoFollowsPresets(t *testing.T) {
 	m := folderTargetsModel()
 	m.Revision = 1
