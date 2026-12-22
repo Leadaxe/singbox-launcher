@@ -192,6 +192,7 @@ func TestBothBuildPathsAgree(t *testing.T) {
 
 			// Окно заменяет такую цель на прямой выход и называет причину в
 			// «Итоге», пока правилу не выбрали другую цель.
+			loaded.Vars = append(loaded.Vars, corestate.SettingVar{Name: "route_final", Value: "GONE"})
 			for i, want := range []bool{true, false} {
 				if i == 0 {
 					if err := p.LoadState(loaded); err != nil {
@@ -199,6 +200,7 @@ func TestBothBuildPathsAgree(t *testing.T) {
 					}
 				} else {
 					model.RuleTargetResets[0].Rule.SelectedOutbound = "OWN"
+					model.SelectedFinalOutbound = "proxy-out"
 				}
 				if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
 					t.Fatal(err)
@@ -206,8 +208,10 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				if _, _, err := wizardbusiness.BuildFinalReportConfig(model); err != nil {
 					t.Fatal(err)
 				}
-				if got := strings.Contains(strings.Join(buildReportLines(t), "\n"), "SUB-NODE"); got != want {
-					t.Errorf("шаг %d: причина замены цели в отчёте: %v, нужно %v", i, got, want)
+				for _, target := range []string{"SUB-NODE", "GONE"} {
+					if got := strings.Contains(strings.Join(buildReportLines(t), "\n"), target); got != want {
+						t.Errorf("шаг %d: причина замены цели %s в отчёте: %v, нужно %v", i, target, got, want)
+					}
 				}
 			}
 		})

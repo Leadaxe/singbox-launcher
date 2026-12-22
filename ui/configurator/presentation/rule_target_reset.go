@@ -82,6 +82,7 @@ func (p *WizardPresenter) resetForeignRuleTargets() {
 	}
 
 	p.model.RuleTargetResets = nil
+	p.model.FinalTargetReset = ""
 	for _, rs := range p.model.CustomRules {
 		if rs == nil {
 			continue
@@ -104,6 +105,7 @@ func (p *WizardPresenter) resetForeignRuleTargets() {
 		debuglog.WarnLog("SPEC 108: route.final targeted %q — no such target, reset to %q",
 			f, wizardmodels.DefaultOutboundTag)
 		p.model.SelectedFinalOutbound = wizardmodels.DefaultOutboundTag
+		p.model.FinalTargetReset = f
 		if p.model.SettingsVars != nil {
 			p.model.SettingsVars["route_final"] = wizardmodels.DefaultOutboundTag
 		}

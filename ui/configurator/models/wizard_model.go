@@ -116,6 +116,8 @@ type WizardModel struct {
 	// RuleTargetResets — правила, чью цель загрузка заменила на прямой выход:
 	// отчёт «Итога» называет причину. В файл не пишется.
 	RuleTargetResets []RuleTargetReset
+	// FinalTargetReset — то же для route.final: прежняя цель; пусто — замены не было.
+	FinalTargetReset string
 
 	// Template данные
 	TemplateData *wizardtemplate.TemplateData

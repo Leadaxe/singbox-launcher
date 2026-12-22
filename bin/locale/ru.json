@@ -5813,6 +5813,9 @@
   "%s (choose a new target)": {
     "value": "%s (выберите новую цель)"
   },
+  "Default direction is now \"%s\": its target \"%s\" is not a Direction. Choose another one on the Rules tab.": {
+    "value": "Направление по умолчанию теперь «%s»: его цель «%s» — не Направление. Выберите другое на вкладке Rules."
+  },
   "Rule \"%s\" now goes to \"%s\": its target \"%s\" is not a Direction or one of your servers. Choose a target on the Rules tab.": {
     "value": "Правило «%s» теперь ведёт на «%s»: его цель «%s» — не Направление и не ваш сервер. Выберите цель на вкладке Rules."
   },
