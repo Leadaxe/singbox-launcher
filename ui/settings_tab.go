@@ -852,28 +852,35 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 
 	check := widget.NewCheck(locale.T("Enable"), nil)
 	check.SetChecked(st.DebugAPIEnabled)
-	check.OnChanged = func(enabled bool) {
+	// uncheck снимает галку без повторного OnChanged: SetChecked зовёт его сам,
+	// и неудачное включение отрабатывало ещё и как выключение.
+	var onToggle func(bool)
+	uncheck := func() {
+		check.OnChanged = nil
+		check.SetChecked(false)
+		check.OnChanged = onToggle
+	}
+	onToggle = func(enabled bool) {
 		cur := locale.LoadSettings(binDir)
-		// Парсим порт из поля; пустое = default. Невалидное → дёргаем
-		// диалог и откатываем чекбокс.
-		portText := strings.TrimSpace(portEntry.Text)
-		port := 0
-		if portText != "" {
-			p, err := strconv.Atoi(portText)
-			if err != nil || p < 1024 || p > 65535 {
-				dialog.ShowInformation(
-					locale.T("Invalid port"),
-					locale.T("Port must be a number between 1024 and 65535."),
-					ac.UIService.MainWindow,
-				)
-				check.SetChecked(false)
-				return
-			}
-			port = p
-		}
-		cur.DebugAPIPort = port
 		cur.DebugAPIEnabled = enabled
 		if enabled {
+			// Парсим порт из поля; пустое = default. Невалидное → дёргаем
+			// диалог и откатываем чекбокс. При выключении порт не нужен:
+			// поле закрыто, в настройках остаётся прежний.
+			cur.DebugAPIPort = 0
+			if portText := strings.TrimSpace(portEntry.Text); portText != "" {
+				p, err := strconv.Atoi(portText)
+				if err != nil || p < 1024 || p > 65535 {
+					dialog.ShowInformation(
+						locale.T("Invalid port"),
+						locale.T("Port must be a number between 1024 and 65535."),
+						ac.UIService.MainWindow,
+					)
+					uncheck()
+					return
+				}
+				cur.DebugAPIPort = p
+			}
 			// Lazy-generate token on first enable so tokens don't exist in
 			// settings.json until the user actually opts in.
 			if strings.TrimSpace(cur.DebugAPIToken) == "" {
@@ -881,7 +888,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 				if err != nil {
 					debuglog.ErrorLog("settings.debug_api: token gen failed: %v", err)
 					ShowError(ac.UIService.MainWindow, err)
-					check.SetChecked(false)
+					uncheck()
 					return
 				}
 				cur.DebugAPIToken = tok
@@ -893,9 +900,11 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 			if err := ac.StartDebugAPI(port, cur.DebugAPIToken); err != nil {
 				debuglog.ErrorLog("settings.debug_api: start failed: %v", err)
 				ShowError(ac.UIService.MainWindow, err)
-				check.SetChecked(false)
+				uncheck()
 				cur.DebugAPIEnabled = false
-				_ = locale.SaveSettings(binDir, cur)
+				if err := locale.SaveSettings(binDir, cur); err != nil {
+					debuglog.WarnLog("settings.debug_api: save settings: %v", err)
+				}
 				refreshStatus()
 				return
 			}
@@ -915,6 +924,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 		}
 		refreshStatus()
 	}
+	check.OnChanged = onToggle
 
 	// Port row: [label] [entry…stretch] [Copy API info]. The connection-card
 	// button lives here (Border right) instead of in the button row above so
