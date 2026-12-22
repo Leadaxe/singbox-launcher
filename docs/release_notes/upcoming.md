@@ -64,6 +64,7 @@
 - Windows: a subscription update, a changed setting or a newly built config is no longer lost when its file is being read at the same moment.
 - Configurator: when a rule's target is a subscription node or no longer exists, the rule goes directly, and the **Final** tab now says so and names the old target; it used to change without a word. The same goes for **Default direction**.
 - Remote: after Save in a machine's Configurator, the window with the config path also lists what was left out of the config, such as dropped rules and removed detours.
+- A core that got fixed while the app is open — made executable, released from quarantine, let go by an antivirus — is noticed within a minute, without restarting the app.
 
 ### Technical / Internal
 -
@@ -130,6 +131,7 @@
 - Windows: обновление подписки, изменённая настройка и новый конфиг больше не теряются, если их файл в этот момент кто-то читает.
 - Конфигуратор: если цель правила — узел подписки или её больше нет, правило идёт напрямую, и вкладка **Final** теперь говорит об этом и называет прежнюю цель; раньше замена происходила молча. То же с **направлением по умолчанию**.
 - Remote: после Save в Конфигураторе машины окно с путём к конфигу перечисляет и то, что в конфиг не вошло: снятые правила, убранные detour.
+- Если ядро починили при открытой программе — дали право запуска, сняли карантин, антивирус закончил проверку, — программа замечает это в течение минуты, без перезапуска.
 
 ### Техническое / Внутреннее
 -
