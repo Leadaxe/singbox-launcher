@@ -19,7 +19,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -71,10 +70,6 @@ type RemoteAPI struct {
 	// непуст и при ошибке, если файл записан, но ядро бандла его отвергло.
 	// ErrBuilderUnavailable (или nil-поле) — 503.
 	RebuildConfig func(id string) (string, error)
-	// MachineStateLock — per-machine мьютекс файла состояния машины,
-	// общий с обходом авто-деплоя (SPEC 164): PATCH …/state/* и обход не
-	// должны писать один файл одновременно. nil — у сервера свои.
-	MachineStateLock func(id string) *sync.Mutex
 }
 
 // ErrBuilderUnavailable — сборщика конфига машины нет: он живёт в презентере
@@ -546,9 +541,6 @@ func (s *Server) handleRemoteProfileCopyFrom(w http.ResponseWriter, r *http.Requ
 		})
 		return
 	}
-	mu := s.machineMutex(id)
-	mu.Lock()
-	defer mu.Unlock()
 	if err := s.remote.Registry.CopyProfileFrom(req.SourceID, id); err != nil {
 		st := http.StatusInternalServerError
 		if strings.Contains(err.Error(), "unknown id") {

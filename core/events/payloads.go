@@ -91,3 +91,12 @@ type MachineAutoDeployPayload struct {
 	// Note — одна строка причины для уведомления.
 	Note string
 }
+
+// StateSourceSavedState — значение StateChangedPayload.Source, когда текущим
+// сделали другое сохранённое состояние (список Saved states вкладки Local).
+const StateSourceSavedState = "saved-state"
+
+// StateSourceAppSetting — значение StateChangedPayload.Source, когда настройку
+// профиля записало другое окно приложения: уровень лога, Save choice у
+// Tailscale, «Switch to proxy mode», «Start without IPv6».
+const StateSourceAppSetting = "app-setting"

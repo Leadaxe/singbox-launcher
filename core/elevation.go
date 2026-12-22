@@ -18,8 +18,10 @@ import (
 	"fyne.io/fyne/v2"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
+	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
@@ -343,32 +345,31 @@ func (ac *AppController) ShowKillNeedsElevation() {
 }
 
 // setLocalStateVars записывает переменные в state.json локального профиля
-// (load → правка vars → Save; новые — в конец списка). Пересборку делает
+// (новые — в конец списка) и извещает открытый Конфигуратор. Пересборку делает
 // вызывающий.
 func setLocalStateVars(ac *AppController, vars []state.SettingVar) error {
 	if ac == nil || ac.FileService == nil {
 		return errors.New("core: no controller")
 	}
-	statePath := platform.GetWizardStatePath(ac.FileService.Layout.Data)
-	s, err := state.Load(statePath)
-	if err != nil {
-		return fmt.Errorf("load state: %w", err)
-	}
-	for _, v := range vars {
-		found := false
-		for i := range s.Vars {
-			if s.Vars[i].Name == v.Name {
-				s.Vars[i].Value = v.Value
-				found = true
-				break
+	err := state.Update(platform.GetWizardStatePath(ac.FileService.Layout.Data), func(s *state.State) error {
+		for _, v := range vars {
+			found := false
+			for i := range s.Vars {
+				if s.Vars[i].Name == v.Name {
+					s.Vars[i].Value = v.Value
+					found = true
+					break
+				}
+			}
+			if !found {
+				s.Vars = append(s.Vars, v)
 			}
 		}
-		if !found {
-			s.Vars = append(s.Vars, v)
-		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	if err := s.Save(statePath); err != nil {
-		return fmt.Errorf("save state: %w", err)
-	}
+	ac.publishStateWritten(events.StateSourceAppSetting, []string{"vars"}, constants.ConfigTargetLocal, "")
 	return nil
 }

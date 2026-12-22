@@ -24,7 +24,7 @@
 // follow up with POST /action/rebuild-config (existing endpoint).
 //
 // SPEC 100: every handler body is parameterized with a stateAccess (loader +
-// saver + mutex), so the same code serves both the LOCAL wizard state and the
+// locked read-modify-write), so the same code serves both the LOCAL wizard state and the
 // per-machine remote profiles (/remote/machines/{id}/state/*). The handlers
 // below are thin local-scope wrappers.
 package debugapi
@@ -35,7 +35,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sync"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/configtypes"
@@ -44,13 +43,14 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// stateAccess — доступ к одному state-файлу: загрузка, сохранение и мьютекс,
-// сериализующий load-modify-save. Local-scope несёт facade-обвязку (dirty
-// markers на Save); machine-scope пишет файл машины напрямую.
+// stateAccess — доступ к одному state-файлу: чтение и правка. Правка —
+// state.Update: чтение, изменение и запись под общей блокировкой файла.
+// Local-scope несёт facade-обвязку (dirty markers после записи).
 type stateAccess struct {
 	load func() (*state.State, error)
-	save func(*state.State) error
-	mu   *sync.Mutex
+	// update правит файл и извещает открытое окно Конфигуратора. create —
+	// при отсутствии файла начать с чистого состояния.
+	update func(create bool, mutate func(*state.State) error) error
 	// path — файл, за которым стоит этот доступ. Нужен ТОЛЬКО гейту мажора
 	// схемы (SPEC 118 Т10): Load мигрирует и потому наблюдать версию через
 	// него нельзя — вопрос «какой схемой файл написан» задаётся файлу.
@@ -64,24 +64,63 @@ type stateAccess struct {
 }
 
 // localStateAccess — доступ к state.json локального визарда через facade
-// (Save взводит dirty-маркеры StateService — SPEC 050 invariant 3).
+// (запись взводит dirty-маркеры StateService — SPEC 050 invariant 3).
 // Успешная запись извещает открытое окно Конфигуратора (SPEC 160 §E):
 // здесь — единственное место, через которое пишут все локальные
 // PATCH/POST/DELETE /state/* и POST /backup/import.
 func (s *Server) localStateAccess() stateAccess {
 	return stateAccess{
-		load: s.facade.LoadState,
-		save: func(st *state.State) error {
-			if err := s.facade.SaveState(st); err != nil {
-				return err
-			}
-			s.facade.NotifyStateChanged(constants.ConfigTargetLocal, "")
-			return nil
-		},
-		mu:    &s.stateMu,
-		path:  platform.GetWizardStatePath(s.facade.GetLayout().Data),
-		local: true,
+		load:   s.facade.LoadState,
+		update: s.notifyingUpdate(s.facade.UpdateState, constants.ConfigTargetLocal, ""),
+		path:   platform.GetWizardStatePath(s.facade.GetLayout().Data),
+		local:  true,
 	}
+}
+
+type stateUpdateFunc = func(create bool, mutate func(*state.State) error) error
+
+// notifyingUpdate — правка с извещением после записи. Мутатор, ответивший
+// ErrUnchanged, ничего не записал, и извещать не о чем.
+func (s *Server) notifyingUpdate(update stateUpdateFunc, target, machineID string) stateUpdateFunc {
+	return func(create bool, mutate func(*state.State) error) error {
+		written := false
+		err := update(create, func(st *state.State) error {
+			err := mutate(st)
+			written = err == nil
+			return err
+		})
+		if err == nil && written {
+			s.facade.NotifyStateChanged(target, machineID)
+		}
+		return err
+	}
+}
+
+// editState — правка состояния одним запросом: чтение, edit, нормы записи
+// (SPEC 129), запись. edit работает под блокировкой файла: в сеть не ходит и
+// config.json не пересобирает. false — ответ с ошибкой уже написан.
+func (s *Server) editState(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) error) bool {
+	loaded := false
+	var editErr error
+	err := acc.update(false, func(st *state.State) error {
+		loaded = true
+		if editErr = edit(st); editErr != nil {
+			return editErr
+		}
+		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))
+		return nil
+	})
+	switch {
+	case err == nil:
+		return true
+	case !loaded:
+		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+	case editErr != nil:
+		writeStateEditError(w, editErr)
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	}
+	return false
 }
 
 // guardStateSchema — гейт мажора схемы перед ЧАСТИЧНОЙ правкой состояния
@@ -242,40 +281,33 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 				}
 			}
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, err := acc.load()
-		if err != nil {
-			writeJSON(w, stateErrStatus(err), map[string]any{"error": "load state: " + err.Error()})
-			return
-		}
-		before := len(st.Rules)
-		switch req.Mode {
-		case "replace":
-			st.Rules = req.Rules
-		case "append":
-			// Правила без `num` получают следующий номер пользовательской
-			// зоны (SPEC 106) — иначе MarkRuleOrder при загрузке раздал бы им
-			// 1000, 1001…, дублируя номера уже существующих правил.
-			for i := range req.Rules {
-				if req.Rules[i].Num == nil {
-					n := state.NextUserRuleNum(st.Rules)
-					req.Rules[i].Num = &n
+		before, after := 0, 0
+		if !s.editState(w, acc, func(st *state.State) error {
+			before = len(st.Rules)
+			switch req.Mode {
+			case "replace":
+				st.Rules = req.Rules
+			case "append":
+				// Правила без `num` получают следующий номер пользовательской
+				// зоны (SPEC 106) — иначе MarkRuleOrder при загрузке раздал бы им
+				// 1000, 1001…, дублируя номера уже существующих правил.
+				for i := range req.Rules {
+					if req.Rules[i].Num == nil {
+						n := state.NextUserRuleNum(st.Rules)
+						req.Rules[i].Num = &n
+					}
+					st.Rules = append(st.Rules, req.Rules[i])
 				}
-				st.Rules = append(st.Rules, req.Rules[i])
 			}
-		}
-		st.Rules = state.SortRulesByNum(st.Rules) // закон оси: массив всегда отсортирован
-		// SPEC 129: писатель снимает у `vars` пресетов пустые, равные
-		// умолчанию и необъявленные имена — тем же правилом, что UI и импорт.
-		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))
-		if err := acc.save(st); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save state: " + err.Error()})
+			st.Rules = state.SortRulesByNum(st.Rules) // закон оси: массив всегда отсортирован
+			after = len(st.Rules)
+			return nil
+		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":           true,
-			"diff_summary": []string{fmt.Sprintf("rules: %s, %d → %d entries", req.Mode, before, len(st.Rules))},
+			"diff_summary": []string{fmt.Sprintf("rules: %s, %d → %d entries", req.Mode, before, after)},
 		})
 
 	case http.MethodPost:
@@ -378,19 +410,10 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 				return
 			}
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, err := acc.load()
-		if err != nil {
-			writeJSON(w, stateErrStatus(err), map[string]any{"error": "load state: " + err.Error()})
-			return
-		}
-		st.DNS = req
-		// SPEC 129: нормы записи перед сохранением — умолчания, необъявленные
-		// имена и сироты не пишутся.
-		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))
-		if err := acc.save(st); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save state: " + err.Error()})
+		if !s.editState(w, acc, func(st *state.State) error {
+			st.DNS = req
+			return nil
+		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -460,26 +483,10 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 			})
 			return
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, err := acc.load()
-		if err != nil {
-			writeJSON(w, stateErrStatus(err), map[string]any{"error": "load state: " + err.Error()})
-			return
-		}
-		// Считаем сколько USER-правил было до — для diff_summary.
-		beforeUser := 0
-		kept := make([]state.DNSRule, 0, len(st.DNS.Rules))
-		for _, rl := range st.DNS.Rules {
-			if rl.Kind == state.DNSRuleKindUser {
-				beforeUser++
-				continue
-			}
-			kept = append(kept, rl)
-		}
 		// USER-правила из parsed становятся новыми DNSRule с enabled=true
 		// (text-формат не несёт enabled-флаг — это совместимо с визардом,
 		// где переключатели у user-правил отсутствуют).
+		added := make([]state.DNSRule, 0, len(parsed))
 		for _, p := range parsed {
 			m, ok := p.(map[string]interface{})
 			if !ok {
@@ -491,17 +498,22 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 				})
 				return
 			}
-			kept = append(kept, state.DNSRule{
-				Kind:    state.DNSRuleKindUser,
-				Enabled: true,
-				Body:    m,
-			})
+			added = append(added, state.DNSRule{Kind: state.DNSRuleKindUser, Enabled: true, Body: m})
 		}
-		st.DNS.Rules = kept
-		// SPEC 129: нормы записи — как у остальных PATCH (SPEC 160 B5).
-		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))
-		if err := acc.save(st); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save state: " + err.Error()})
+		// Сколько USER-правил было до — для diff_summary.
+		beforeUser := 0
+		if !s.editState(w, acc, func(st *state.State) error {
+			kept := make([]state.DNSRule, 0, len(st.DNS.Rules)+len(added))
+			for _, rl := range st.DNS.Rules {
+				if rl.Kind == state.DNSRuleKindUser {
+					beforeUser++
+					continue
+				}
+				kept = append(kept, rl)
+			}
+			st.DNS.Rules = append(kept, added...)
+			return nil
+		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{

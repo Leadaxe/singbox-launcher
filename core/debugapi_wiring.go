@@ -160,18 +160,24 @@ func (f *debugAPIFacade) LoadState() (*state.State, error) {
 	return state.Load(platform.GetWizardStatePath(f.ac.FileService.Layout.Data))
 }
 
-// SaveState atomically writes state.json (SPEC 050 invariant — single
-// .tmp + Rename, fsync). We then mark the StateService dirty markers so
-// the next RebuildConfigIfDirty / Restart sees the change.
-func (f *debugAPIFacade) SaveState(s *state.State) error {
+// UpdateState правит state.json через state.Update и поднимает dirty-маркеры:
+// следующие RebuildConfigIfDirty и Restart увидят правку.
+func (f *debugAPIFacade) UpdateState(create bool, mutate func(*state.State) error) error {
 	if f.ac.FileService == nil {
 		return errors.New("FileService not initialized")
 	}
-	if s == nil {
-		return errors.New("nil state")
-	}
 	path := platform.GetWizardStatePath(f.ac.FileService.Layout.Data)
-	if err := s.Save(path); err != nil {
+	update := state.Update
+	if create {
+		update = state.UpdateOrCreate
+	}
+	written := false
+	err := update(path, func(s *state.State) error {
+		err := mutate(s)
+		written = err == nil
+		return err
+	})
+	if err != nil || !written {
 		return err
 	}
 	if f.ac.StateService != nil {
@@ -281,12 +287,10 @@ func (ac *AppController) StartDebugAPI(port int, token string) error {
 			CoreOutdated: func(running string) bool {
 				return CompareCoreVersion(running, constants.RequiredCoreVersion) == CoreVersionOlder
 			},
-			// SPEC 164: ручной прогон авто-деплоя и общий мьютекс файла
-			// состояния машины.
+			// SPEC 164: ручной прогон авто-деплоя.
 			AutoDeployRun: func(d services.RemoteDaemon, force bool) services.MachineAutoDeployOutcome {
 				return ac.AutoDeployMachine(d, "api", force)
 			},
-			MachineStateLock: ac.MachineStateLock,
 			// Issue #152: сборка конфига машины шагом Save её Мастера. Хук
 			// читается на каждый вызов — UI ставит его позже старта API.
 			RebuildConfig: func(id string) (string, error) {

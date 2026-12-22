@@ -1,6 +1,8 @@
 package debugapi
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -80,9 +82,22 @@ func (f *fakeFacade) LoadState() (*state.State, error) {
 	return f.stateValue, nil
 }
 
-func (f *fakeFacade) SaveState(s *state.State) error {
+func (f *fakeFacade) UpdateState(create bool, mutate func(*state.State) error) error {
+	s, err := f.LoadState()
+	if create && errors.Is(err, state.ErrNotFound) {
+		s, err = state.New(), nil
+	}
+	if err != nil {
+		return fmt.Errorf("load state: %w", err)
+	}
+	if err := mutate(s); err != nil {
+		if errors.Is(err, state.ErrUnchanged) {
+			return nil
+		}
+		return err
+	}
 	if f.saveStateErr != nil {
-		return f.saveStateErr
+		return fmt.Errorf("save state: %w", f.saveStateErr)
 	}
 	f.savedState = s
 	f.stateValue = s

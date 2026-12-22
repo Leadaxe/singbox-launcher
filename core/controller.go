@@ -178,16 +178,11 @@ type AppController struct {
 	// горутины (UI сам переходит в свой поток).
 	OnSourceUpdateNotice func()
 
-	// SubscriptionMu — state-level lock на load→mutate→save цикл при
-	// мутации Meta подписок. Любые конкурентные пути (heartbeat refresh
-	// всех source'ов, UI per-source Refresh, VPN-event triggered retry,
-	// manual Update) сериализуются через этот mutex — иначе вторая save
-	// перетирает изменения первой по полям, которых не касалась.
-	//
-	// UI handler'ы вызывают через async goroutine (presenter.UpdateUI),
-	// поэтому ожидание lock'а не блокирует main thread; пользователь
-	// видит spinner на per-source Refresh кнопке до освобождения.
-	SubscriptionMu sync.Mutex
+	// subscriptionFetchMu — очередь загрузок подписок локального профиля:
+	// часовой обход, повторы по VPN-событию и ручное обновление ходят в сеть
+	// по одному. Файл состояния она не защищает (это state.Update), поэтому
+	// Save во время загрузки не ждёт.
+	subscriptionFetchMu sync.Mutex
 
 	// MachineConfigRebuildFunc — пересборка config.json удалённой машины из
 	// её сохранённого состояния (SPEC 164): тот же шаг, что Save Мастера
@@ -195,30 +190,6 @@ type AppController struct {
 	// получает её хуком, который ставит UI при старте; nil — headless, обход
 	// авто-деплоя завершается build_failed с понятной записью.
 	MachineConfigRebuildFunc func(machineID string) (string, error)
-
-	// machineStateMus — per-machine мьютексы на load→mutate→save файла
-	// состояния машины (SPEC 164): обход авто-деплоя и PATCH Debug API
-	// (/remote/machines/{id}/state/*) не должны писать один файл
-	// одновременно. Per machine, не глобально: две разные машины не
-	// выстраиваются в очередь.
-	machineStateMusMu sync.Mutex
-	machineStateMus   map[string]*sync.Mutex
-}
-
-// MachineStateLock — мьютекс файла состояния машины id (SPEC 164); создаётся
-// лениво. Один и тот же объект для обхода авто-деплоя и Debug API.
-func (ac *AppController) MachineStateLock(id string) *sync.Mutex {
-	ac.machineStateMusMu.Lock()
-	defer ac.machineStateMusMu.Unlock()
-	if ac.machineStateMus == nil {
-		ac.machineStateMus = map[string]*sync.Mutex{}
-	}
-	m, ok := ac.machineStateMus[id]
-	if !ok {
-		m = &sync.Mutex{}
-		ac.machineStateMus[id] = m
-	}
-	return m
 }
 
 // RunningState - structure for tracking the VPN's running state.

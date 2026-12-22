@@ -80,13 +80,15 @@ type ControllerFacade interface {
 
 	// State / config surface (SPEC 053/056/057/058 endpoints).
 	//
-	// LoadState reads state.json from canonical path; SaveState writes it
-	// atomically (.tmp + Rename, fsync) — matches StateService semantics.
+	// LoadState reads state.json from the canonical path; UpdateState is
+	// state.Update on it (create = state.UpdateOrCreate): read, mutate and
+	// atomic write under the file lock shared with the rest of the app, then
+	// the dirty markers.
 	// LogLevel helpers proxy to core.{Read,Apply}LogLevel* — used by
 	// /traffic/verbose. Template loader exposes preset bundles so
 	// /state/outbounds/resolved can render merged bodies.
 	LoadState() (*state.State, error)
-	SaveState(*state.State) error
+	UpdateState(create bool, mutate func(*state.State) error) error
 	LoadTemplate() (*template.TemplateData, error)
 	ApplyLogLevelAndReload(level string) error
 	ReadCurrentLogLevel() (string, bool, error)
@@ -111,10 +113,6 @@ type Server struct {
 	token    string
 	facade   ControllerFacade
 
-	// stateMu serializes load-modify-save cycles of the PATCH /state/*
-	// handlers; without it two concurrent PATCHes lose one side's edit.
-	stateMu sync.Mutex
-
 	// remote — remote-machines API group (SPEC 100). nil = group off (the
 	// endpoints are not registered and don't show up in / or /help).
 	remote *RemoteAPI
@@ -124,12 +122,6 @@ type Server struct {
 	// ui — инспектор окон Fyne (стек overlay-ев, фокус, аварийная очистка).
 	// nil = группа /debug/ui/* выключена; подключается из wiring через EnableUI.
 	ui UIInspector
-
-	// machineMu — per-machine mutexes for PATCH /remote/machines/{id}/state/*
-	// load-modify-save cycles. Per machine, not global: two agents patching
-	// two different machines must not queue behind each other.
-	machineMuMu sync.Mutex
-	machineMu   map[string]*sync.Mutex
 }
 
 // EnableRemote turns the /remote/* endpoint group on. Call before Start.
@@ -138,25 +130,6 @@ func (s *Server) EnableRemote(r *RemoteAPI) { s.remote = r }
 // EnableDaemon turns the /daemon/* endpoint group on. Call before Start.
 // Wiring passes the facade only on platforms with a daemon engine (darwin).
 func (s *Server) EnableDaemon(d DaemonFacade) { s.daemon = d }
-
-// machineMutex returns the per-machine state mutex, creating it lazily.
-func (s *Server) machineMutex(id string) *sync.Mutex {
-	// SPEC 164: общий с обходом авто-деплоя мьютекс, если wiring его дал.
-	if s.remote != nil && s.remote.MachineStateLock != nil {
-		return s.remote.MachineStateLock(id)
-	}
-	s.machineMuMu.Lock()
-	defer s.machineMuMu.Unlock()
-	if s.machineMu == nil {
-		s.machineMu = map[string]*sync.Mutex{}
-	}
-	m, ok := s.machineMu[id]
-	if !ok {
-		m = &sync.Mutex{}
-		s.machineMu[id] = m
-	}
-	return m
-}
 
 // capabilities reports which optional endpoint groups this build/session
 // exposes — the manifest carries it so an agent knows up front whether

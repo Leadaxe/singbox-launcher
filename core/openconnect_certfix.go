@@ -4,7 +4,7 @@
 //
 // Этот компьютер: state.json + dirty-маркеры, ядро работает — перезапуск с
 // пересборкой (как Rebuild & restart). Удалённая машина: файл состояния
-// машины под MachineStateLock, пересборка MachineConfigRebuildFunc и
+// машины, пересборка MachineConfigRebuildFunc и
 // доставка RemoteRegistry.Deploy — цепочка авто-деплоя (SPEC 164).
 package core
 
@@ -42,22 +42,19 @@ var (
 	ErrCertFixCAPath           = errors.New("node uses tls.certificate_authority_path")
 )
 
-// certFixStatePath — файл состояния цели и мьютекс записи.
-func (ac *AppController) certFixStatePath(t CoreTarget) (string, func(), error) {
+// certFixStatePath — файл состояния цели.
+func (ac *AppController) certFixStatePath(t CoreTarget) (string, error) {
 	if ac == nil || ac.FileService == nil {
-		return "", nil, errors.New("launcher is not initialized")
+		return "", errors.New("launcher is not initialized")
 	}
 	data := ac.FileService.Layout.Data
 	if t.Scope == services.ScopeRemote {
 		if t.MachineID == "" {
-			return "", nil, errors.New("no machine selected")
+			return "", errors.New("no machine selected")
 		}
-		mu := ac.MachineStateLock(t.MachineID)
-		mu.Lock()
-		return platform.GetWizardStatePathFor(data, constants.ConfigTargetRemote, t.MachineID), mu.Unlock, nil
+		return platform.GetWizardStatePathFor(data, constants.ConfigTargetRemote, t.MachineID), nil
 	}
-	ac.SubscriptionMu.Lock()
-	return platform.GetWizardStatePath(data), ac.SubscriptionMu.Unlock, nil
+	return platform.GetWizardStatePath(data), nil
 }
 
 // findCertFixNode — узел по тегу: свой сервер в корне или член папки с тем
@@ -98,11 +95,10 @@ func findCertFixNode(st *state.State, tag string) (*state.Node, error) {
 // nil — можно; иначе одна из ErrCertFix*.
 func (ac *AppController) OpenConnectCertFixCheck(t CoreTarget, tag string) error {
 	t = ac.OpenConnectTargetOf(t)
-	path, unlock, err := ac.certFixStatePath(t)
+	path, err := ac.certFixStatePath(t)
 	if err != nil {
 		return err
 	}
-	defer unlock()
 	st, err := state.Load(path)
 	if err != nil {
 		return err
@@ -127,61 +123,38 @@ func (ac *AppController) OpenConnectCertFixCheck(t CoreTarget, tag string) error
 // удалённой машины) — звать из горутины.
 func (ac *AppController) ApplyOpenConnectTLSFix(t CoreTarget, tag string, fix OpenConnectTLSFix) error {
 	t = ac.OpenConnectTargetOf(t)
-	path, unlock, err := ac.certFixStatePath(t)
+	path, err := ac.certFixStatePath(t)
 	if err != nil {
 		return err
 	}
 	if err := state.CheckSchemaCompatible(path); err != nil && !errors.Is(err, state.ErrSchemaFileMissing) {
-		unlock()
 		return err
 	}
-	st, err := state.Load(path)
+	err = state.Update(path, func(st *state.State) error {
+		node, err := findCertFixNode(st, tag)
+		if err != nil {
+			return err
+		}
+		return applyTLSFixToNode(node, fix)
+	})
 	if err != nil {
-		unlock()
 		return err
-	}
-	node, err := findCertFixNode(st, tag)
-	if err != nil {
-		unlock()
-		return err
-	}
-	if err := applyTLSFixToNode(node, fix); err != nil {
-		unlock()
-		return err
-	}
-	err = st.Save(path)
-	unlock()
-	if err != nil {
-		return fmt.Errorf("save state: %w", err)
 	}
 	debuglog.InfoLog("openconnect: certificate fix written to node (scope %v)", t.Scope)
 	if t.Scope == services.ScopeRemote {
-		ac.publishCertFixStateChanged(constants.ConfigTargetRemote, t.MachineID)
+		ac.publishStateWritten(events.StateSourceNodeFix, []string{"sources"}, constants.ConfigTargetRemote, t.MachineID)
 		return ac.redeployMachine(t.MachineID)
 	}
 	if ac.StateService != nil {
 		ac.StateService.MarkCacheStale()
 		ac.StateService.MarkConfigStale()
 	}
-	ac.publishCertFixStateChanged(constants.ConfigTargetLocal, "")
+	ac.publishStateWritten(events.StateSourceNodeFix, []string{"sources"}, constants.ConfigTargetLocal, "")
 	if ac.RunningState != nil && ac.RunningState.IsRunning() {
 		KillSingBoxForRestart()
 		return nil
 	}
 	return ignoreConfigRejected(ac.RebuildConfigIfDirty())
-}
-
-func (ac *AppController) publishCertFixStateChanged(target, machineID string) {
-	if ac.EventBus == nil {
-		return
-	}
-	ac.EventBus.Publish(events.Event{
-		Kind: events.StateChanged,
-		Payload: events.StateChangedPayload{
-			Changed: []string{"sources"}, Source: events.StateSourceNodeFix,
-			Target: target, MachineID: machineID,
-		},
-	})
 }
 
 // redeployMachine — пересборка и доставка конфига машины (шаги 4 и 7

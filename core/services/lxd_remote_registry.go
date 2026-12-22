@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -668,17 +669,9 @@ func (r *RemoteRegistry) CopyProfileFrom(srcID, dstID string) error {
 		return fmt.Errorf("remote profile copy: %w", err)
 	}
 
-	dstDir := platform.GetRemoteMachineDir(r.dataDir, dstID)
-	if err := os.MkdirAll(dstDir, platform.DefaultDirMode); err != nil {
-		return fmt.Errorf("remote profile copy: mkdir %s: %w", dstDir, err)
-	}
 	dstPath := platform.GetWizardStatePathFor(r.dataDir, constants.ConfigTargetRemote, dstID)
-	tmp := dstPath + ".tmp"
-	if err := os.WriteFile(tmp, patched, platform.DefaultFileMode); err != nil {
-		return fmt.Errorf("remote profile copy: write: %w", err)
-	}
-	if err := os.Rename(tmp, dstPath); err != nil {
-		return fmt.Errorf("remote profile copy: rename: %w", err)
+	if err := state.WriteFile(dstPath, patched); err != nil {
+		return fmt.Errorf("remote profile copy: %w", err)
 	}
 	debuglog.InfoLog("remote profile copy: %q → %q (%d bytes, retargeted to %s/%s)",
 		srcID, dstID, len(patched), dst.Target().GOOS, dst.Target().GOARCH)

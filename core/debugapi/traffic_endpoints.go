@@ -21,7 +21,7 @@
 //	GET    /traffic/verbose              — current log level
 //	POST   /traffic/verbose              — body {enabled} → 202 with warning
 //
-// Verbose toggle proxies through the facade (LoadState / SaveState /
+// Verbose toggle proxies through the facade (LoadState / UpdateState /
 // ApplyLogLevelAndReload) — we extracted those helpers into core/log_level.go
 // so this package doesn't need to import ui/. See the commit message for
 // the rationale on choosing the "move into core" approach over a function

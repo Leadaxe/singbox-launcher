@@ -125,7 +125,7 @@ func (ac *AppController) autoDeployMachine(registry *services.RemoteRegistry, d 
 	// 3. Подписки профиля машины.
 	statePath := platform.GetWizardStatePathFor(dataDir, constants.ConfigTargetRemote, d.ID)
 	settings := locale.LoadSettings(dataDir.Bin())
-	res, err := ac.ConfigService.refreshStaleSubscriptionsAt(statePath, ac.MachineStateLock(d.ID), settings, force, time.Now().UTC())
+	res, err := ac.ConfigService.refreshStaleSubscriptionsAt(statePath, settings, force, time.Now().UTC())
 	if err != nil {
 		return services.MachineAutoDeployOutcome{Result: services.AutoDeployFailed, SHABefore: shaBefore,
 			Note: "refresh subscriptions: " + err.Error()}
@@ -235,7 +235,7 @@ func (ac *AppController) scheduleMachineRefreshRetry(d services.RemoteDaemon, tr
 		dataDir := ac.FileService.Layout.Data
 		statePath := platform.GetWizardStatePathFor(dataDir, constants.ConfigTargetRemote, d.ID)
 		settings := locale.LoadSettings(dataDir.Bin())
-		res, err := ac.ConfigService.refreshStaleSubscriptionsAt(statePath, ac.MachineStateLock(d.ID), settings, false, time.Now().UTC())
+		res, err := ac.ConfigService.refreshStaleSubscriptionsAt(statePath, settings, false, time.Now().UTC())
 		if err != nil || len(res.Failed) > 0 {
 			debuglog.WarnLog("auto-deploy[%s-retry]: %s: subscriptions still failing (next attempt at next heartbeat)", trigger, d.Name)
 			return

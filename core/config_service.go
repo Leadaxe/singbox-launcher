@@ -256,20 +256,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	ac := svc.ac
 	layout := ac.FileService.Layout
 
-	_, fetchState, err := svc.loadParserConfigForUpdate()
-	if err != nil {
-		updateParserProgress(ac, -1, fmt.Sprintf("Error: %v", err))
-		return nil, err
-	}
-
-	// SPEC 052: per-source meta refresh + raw body cache. Происходит
-	// до парсера; результат сохраняем в state.json (Connections.Sources[i].Meta).
-	//
-	// **Lock**: SubscriptionMu сериализует с UI per-source Refresh'ами
-	// и event-triggered retry'ями (см. controller.go SubscriptionMu).
-	ac.SubscriptionMu.Lock()
-	refresh, err := refreshSubscriptionsMetaAndCache(fetchState, layout.Data)
-	ac.SubscriptionMu.Unlock()
+	refresh, err := svc.fetchAllSubscriptions()
 	if err != nil {
 		updateParserProgress(ac, -1, fmt.Sprintf("Error: %v", err))
 		return nil, err
@@ -406,6 +393,18 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 
 	ac.resumeAutoUpdate()
 	return result, nil
+}
+
+// fetchAllSubscriptions — загрузка всех подписок локального профиля. Снимок
+// состояния берётся под очередью: пока она ждала, его могли сменить.
+func (svc *ConfigService) fetchAllSubscriptions() (subscriptionsRefresh, error) {
+	svc.ac.subscriptionFetchMu.Lock()
+	defer svc.ac.subscriptionFetchMu.Unlock()
+	_, snapshot, err := svc.loadParserConfigForUpdate()
+	if err != nil {
+		return subscriptionsRefresh{}, err
+	}
+	return refreshSubscriptionsMetaAndCache(snapshot, svc.ac.FileService.Layout.Data)
 }
 
 // loadParserConfigForUpdate берёт parser_config из state.json — canonical

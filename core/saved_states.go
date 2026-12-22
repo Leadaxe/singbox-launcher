@@ -1,0 +1,98 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"singbox-launcher/core/events"
+	"singbox-launcher/core/state"
+	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/platform"
+)
+
+// Именованные состояния этого компьютера: `bin/wizard_states/<id>.json` рядом
+// с текущим `state.json`. Копируются байтами, без разбора.
+
+// publishStateWritten извещает открытый Конфигуратор той же цели, что файл
+// состояния записан мимо него.
+func (ac *AppController) publishStateWritten(source string, changed []string, target, machineID string) {
+	if ac == nil || ac.EventBus == nil {
+		return
+	}
+	ac.EventBus.Publish(events.Event{
+		Kind: events.StateChanged,
+		Payload: events.StateChangedPayload{
+			Changed: changed, Source: source, Target: target, MachineID: machineID,
+		},
+	})
+}
+
+// savedStatePath — файл именованного состояния. Имя берётся из списка файлов
+// каталога и может не проходить ValidateStateID (файл положили руками), но
+// увести за пределы каталога не должно.
+func (ac *AppController) savedStatePath(id string) (string, error) {
+	if ac == nil || ac.FileService == nil {
+		return "", errors.New("file service not initialized")
+	}
+	if id == "" || filepath.Base(id) != id {
+		return "", fmt.Errorf("invalid state name %q", id)
+	}
+	return filepath.Join(platform.GetWizardStatesDir(ac.FileService.Layout.Data), id+".json"), nil
+}
+
+// SavedStateExists — есть ли состояние с таким именем.
+func (ac *AppController) SavedStateExists(id string) bool {
+	path, err := ac.savedStatePath(id)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+// SaveCurrentStateAs копирует текущее состояние под именем id. Существующее
+// состояние с этим именем заменяется.
+func (ac *AppController) SaveCurrentStateAs(id string) error {
+	if err := state.ValidateStateID(id); err != nil {
+		return err
+	}
+	dst, err := ac.savedStatePath(id)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(platform.GetWizardStatePath(ac.FileService.Layout.Data))
+	if err != nil {
+		return fmt.Errorf("read the current state: %w", err)
+	}
+	if err := state.WriteFile(dst, data); err != nil {
+		return err
+	}
+	debuglog.InfoLog("saved states: current state saved as %q", id)
+	return nil
+}
+
+// SwitchToSavedState делает именованное состояние текущим: файл, отметки
+// «устарело» и событие для открытого Конфигуратора. Конфиг не пересобирается.
+func (ac *AppController) SwitchToSavedState(id string) error {
+	src, err := ac.savedStatePath(id)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return fmt.Errorf("read saved state %q: %w", id, err)
+	}
+	if err := state.WriteFile(platform.GetWizardStatePath(ac.FileService.Layout.Data), data); err != nil {
+		return err
+	}
+	debuglog.InfoLog("saved states: switched to %q", id)
+	if ac.StateService != nil {
+		ac.StateService.MarkCacheStale()
+		ac.StateService.MarkConfigStale()
+	}
+	ac.publishStateWritten(events.StateSourceSavedState, []string{"external"}, constants.ConfigTargetLocal, "")
+	return nil
+}

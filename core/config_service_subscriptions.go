@@ -5,13 +5,11 @@ package core
 // single-source refresh (in-place и через state.json), orphan GC, preview-node
 // извлечение.
 //
-// **Lock boundaries сохранены ровно как были** в config_service.go:
-//   - refreshSubscriptionsMetaAndCache НЕ берёт SubscriptionMu сам — его держит
-//     caller (UpdateConfigFromSubscriptions, остался в config_service.go);
-//   - RefreshSingleSubscription держит SubscriptionMu на весь load→mutate→save;
-//   - RefreshSourceInPlace качает БЕЗ мьютекса (сеть на in-memory URL), а
-//     закрепление результата на диске (persistFetchResultForSource, SPEC 116
-//     W13) берёт тот же SubscriptionMu на свой короткий load→mutate→save.
+// Сеть и запись разведены: подписка качается по снимку источника без блокировки
+// файла (fetchSubscriptionSource), а ответ сливается с ТЕКУЩЕЙ записью внутри
+// state.Update (subscriptionFetch.applyTo). Правка, сохранённая за время
+// загрузки, остаётся. Загрузки локального профиля идут по одной
+// (AppController.subscriptionFetchMu).
 
 import (
 	"crypto/sha256"
@@ -21,7 +19,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"singbox-launcher/core/config"
@@ -59,29 +56,19 @@ func subscriptionFetchFailed(src *state.Source) bool {
 	return src != nil && src.UpdateStatus != nil && src.UpdateStatus.LastStatus == "err"
 }
 
-// refreshSubscriptionsMetaAndCache — SPEC 052 phase 5: per-source HTTP fetch
-// → парсинг metadata (headers + inline #-comments) → запись raw body в
-// `bin/subscriptions/<id>.raw`, заполнение `Source.Meta`.
+// refreshSubscriptionsMetaAndCache качает все включённые подписки снимка s и
+// заносит ответы в state.json. Вызывающий держит subscriptionFetchMu.
 //
-// **Concurrency**: caller (`UpdateConfigFromSubscriptions`) держит
-// `ac.SubscriptionMu` на весь load→mutate→save цикл, чтобы конкурентные
-// per-source Refresh'и из UI не теряли изменения этой sweep'а. См. SPEC 052
-// phase 8 race-fix.
-//
-// Поведение:
-//   - Идём по `state.Sources` (только subscription, enabled, URL ≠ "");
-//   - На success: материализованные nodes[] (merge по сырому тегу),
-//     обновлённые заголовки провайдера в Meta и канонический updateStatus;
-//   - На failure: nodes[] не тронуты (SPEC 113-A), ошибка — в updateStatus;
-//   - Persist state.json через `state.Save` (atomic); ошибка записи
-//     возвращается: сборка читает узлы с диска, и без записи загрузки не было.
+//   - Успех: материализованные nodes[] (merge по сырому тегу), заголовки
+//     провайдера в Meta и канонический updateStatus;
+//   - Неудача: nodes[] не тронуты (SPEC 113-A), ошибка — в updateStatus;
+//   - Ошибка записи возвращается: сборка читает узлы с диска, и без записи
+//     загрузки не было.
 func refreshSubscriptionsMetaAndCache(s *state.State, dataDir paths.DataDir) (subscriptionsRefresh, error) {
 	var out subscriptionsRefresh
 	if s == nil {
 		return out, nil
 	}
-
-	dirty := false
 
 	// Считаем enabled subscriptions для progress reporting.
 	enabledCount := 0
@@ -105,6 +92,7 @@ func refreshSubscriptionsMetaAndCache(s *state.State, dataDir paths.DataDir) (su
 	// Фан-аут по подпискам остаётся последовательным (memory:
 	// subscription_scale_fanout) — параллельный fetch сотен подписок
 	// стампедил бы сетевой стек.
+	fetched := map[string]*subscriptionFetch{}
 	idx := 0
 	for i := range s.Sources {
 		src := &s.Sources[i]
@@ -120,33 +108,108 @@ func refreshSubscriptionsMetaAndCache(s *state.State, dataDir paths.DataDir) (su
 		}
 		progress(pct, fmt.Sprintf("Fetching %d/%d: %s", idx, enabledCount, shortURL))
 
-		if refreshOneSubscriptionSource(src, settings) {
-			dirty = true
-		}
-		if subscriptionFetchFailed(src) {
-			out.Failed++
-			out.LastError = src.UpdateStatus.LastErrorMsg
-		} else {
-			out.OK++
-		}
-		if len(src.Nodes) > 0 {
-			out.HasNodes = true
-		}
+		fetched[src.ID] = fetchSubscriptionSource(src, settings)
+	}
+	if len(fetched) == 0 {
+		return out, nil
 	}
 
-	if dirty {
-		statePath := platform.GetWizardStatePath(dataDir)
-		if err := s.Save(statePath); err != nil {
-			return out, fmt.Errorf("save state after refresh: %w", err)
+	err := state.Update(platform.GetWizardStatePath(dataDir), func(cur *state.State) error {
+		applied := applySubscriptionFetches(cur, fetched, nil)
+		for _, src := range applied {
+			if subscriptionFetchFailed(src) {
+				out.Failed++
+				out.LastError = src.UpdateStatus.LastErrorMsg
+			} else {
+				out.OK++
+			}
+			if len(src.Nodes) > 0 {
+				out.HasNodes = true
+			}
 		}
+		if len(applied) == 0 {
+			return state.ErrUnchanged
+		}
+		return nil
+	})
+	if err != nil {
+		return out, fmt.Errorf("subscriptions refresh: %w", err)
 	}
 	return out, nil
 }
 
-// refreshOneSubscriptionSource — атомарный fetch одного source: скачать →
-// SubMeta из заголовков → ParseSubscriptionBody → MergeSubscriptionNodes →
-// updateStatus (SPEC 118 W3, PLAN §3.1). Возвращает true если что-то
-// изменилось (caller должен сохранить state).
+// applySubscriptionFetches заносит ответы в источники текущего состояния и
+// возвращает обновлённые — в порядке состояния. Источник, который за время
+// загрузки удалили, выпадает; сменили ему URL — ответ чужой и отбрасывается.
+// onApplied (nil — не нужен) получает источник и признак «состав сменился».
+func applySubscriptionFetches(cur *state.State, fetched map[string]*subscriptionFetch, onApplied func(src *state.Source, nodesChanged bool)) []*state.Source {
+	var applied []*state.Source
+	for i := range cur.Sources {
+		src := &cur.Sources[i]
+		f := fetched[src.ID]
+		if f == nil || src.Kind != state.SourceKindSubscription {
+			continue
+		}
+		if src.URL != f.url {
+			debuglog.InfoLog("subscription %s: the address changed while it was loading, the answer is dropped", src.ID)
+			continue
+		}
+		before := ""
+		if onApplied != nil {
+			before = nodesDigest(src.Nodes)
+		}
+		f.applyTo(src)
+		if onApplied != nil {
+			onApplied(src, nodesDigest(src.Nodes) != before)
+		}
+		applied = append(applied, src)
+	}
+	return applied
+}
+
+// subscriptionFetch — ответ на загрузку одной подписки, ещё не занесённый в
+// состояние.
+type subscriptionFetch struct {
+	url      string // адрес, с которого качали
+	at       string // время попытки, RFC3339
+	res      *subscription.FetchResult
+	err      error
+	material *config.SubscriptionFetchMaterial
+	matErr   error
+}
+
+// fetchSubscriptionSource качает подписку и разбирает тело. Источник только
+// читается, блокировок не берёт.
+func fetchSubscriptionSource(src *state.Source, settings locale.Settings) *subscriptionFetch {
+	f := &subscriptionFetch{url: src.URL, at: time.Now().UTC().Format(time.RFC3339)}
+	// Идентификация источника (пустые поля → глобальные настройки):
+	// провайдеры ветвят выдачу по User-Agent и привязывают подписку к
+	// устройству по HWID.
+	f.res, f.err = subscription.FetchSubscriptionWithMetaFor(src.URL, SourceIdentityOf(src))
+	if f.err != nil {
+		return f
+	}
+	// Единственное место разбора тела подписки (SPEC Т3): кап резолвится
+	// «настройка подписки → дефолт настроек приложения», аварийный потолок
+	// 3000 клэмпится внутри парсера.
+	capN := resolveSubscriptionMaxNodes(src.MaxNodes, settings)
+	f.material, f.matErr = config.MaterializeSubscriptionBody(src.ID, f.res.Body, src.Skip, capN)
+	return f
+}
+
+// refreshOneSubscriptionSource — скачать и занести в тот же источник. false —
+// обновлять нечего.
+func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) bool {
+	if src == nil || src.Kind != state.SourceKindSubscription || src.URL == "" {
+		return false
+	}
+	fetchSubscriptionSource(src, settings).applyTo(src)
+	return true
+}
+
+// applyTo заносит ответ в источник: SubMeta из заголовков →
+// MergeSubscriptionNodes → updateStatus (SPEC 118 W3, PLAN §3.1). Зовётся один
+// раз: правила импорта меняют узлы ответа на месте.
 //
 // Пишет ТОЛЬКО новые slice/pointer'ы (src.Nodes, src.Meta, src.UpdateStatus
 // заменяются, не мутируются): UI-пути RefreshSourceInPlace работают со
@@ -155,16 +218,8 @@ func refreshSubscriptionsMetaAndCache(s *state.State, dataDir paths.DataDir) (su
 //
 // На failed fetch / недостоверный разбор: nodes[] НЕ трогаются (SPEC 113-A),
 // ошибка — в updateStatus. На success: merge в nodes[], заголовки в Meta.
-func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) bool {
-	if src == nil || src.Kind != state.SourceKindSubscription || src.URL == "" {
-		return false
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-
-	// Идентификация источника (пустые поля → глобальные настройки):
-	// провайдеры ветвят выдачу по User-Agent и привязывают подписку к
-	// устройству по HWID.
-	res, fetchErr := subscription.FetchSubscriptionWithMetaFor(src.URL, SourceIdentityOf(src))
+func (f *subscriptionFetch) applyTo(src *state.Source) {
+	now, res, fetchErr := f.at, f.res, f.err
 
 	if fetchErr != nil {
 		// Заголовки провайдера — новая копия, не мутация разделяемого
@@ -203,14 +258,10 @@ func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) b
 		// Канонический статус: nodes[] не тронуты вообще (SPEC 113-A).
 		src.UpdateStatus = failedSubStatus(src.UpdateStatus, src.URL, now, fetchErr, httpCode, errURL)
 		debuglog.WarnLog("refreshOneSubscriptionSource: source %s fetch failed: %v", src.ID, fetchErr)
-		return true
+		return
 	}
 
-	// Единственное место разбора тела подписки (SPEC Т3): кап резолвится
-	// «настройка подписки → дефолт настроек приложения», аварийный потолок
-	// 3000 клэмпится внутри парсера.
-	capN := resolveSubscriptionMaxNodes(src.MaxNodes, settings)
-	material, matErr := config.MaterializeSubscriptionBody(src.ID, res.Body, src.Skip, capN)
+	material, matErr := f.material, f.matErr
 
 	// Панель не увидела HWID и вместо состава прислала заглушку: подписка —
 	// узлы и заголовки прежнего ответа — не переписывается, человеку остаётся
@@ -224,7 +275,7 @@ func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) b
 		src.Meta = &meta
 		src.UpdateStatus = failedSubStatus(src.UpdateStatus, src.URL, now,
 			errors.New(subscription.HWIDNotSupportedNotice), res.HTTPStatus, a.URL)
-		return true
+		return
 	}
 
 	// Достоверность (SPEC 113-A): обрыв разбора — недостоверен. Тело, из
@@ -279,7 +330,6 @@ func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) b
 	// второго её экземпляра в состоянии нет.
 	merged := res.Meta // value-copy
 	src.Meta = &merged
-	return true
 }
 
 // resolveSubscriptionMaxNodes — резолв капа принятых узлов (SPEC Т1,
@@ -396,8 +446,8 @@ func successSubStatus(url, now string, httpStatus int, rawBytes int64, material 
 // — остальным в записи владеет визард, и переносить сюда его правки нельзя:
 // снимок в горутине старше живой модели ровно настолько, сколько летел fetch.
 //
-// Concurrency: запись идёт под SubscriptionMu — тем же, которым сериализуются
-// heartbeat и Update. UI button-state блокирует двойной клик по той же row.
+// Concurrency: запись идёт через state.Update. UI button-state блокирует
+// двойной клик по той же row.
 //
 // Возвращает (changed, err): changed=true если результат fetch'а изменил
 // запись (caller должен пере-рендерить row); err — ошибки fetch'а. Неудача
@@ -450,10 +500,9 @@ func (svc *ConfigService) RefreshSourceInPlaceFor(src *state.Source, target, mac
 // cold-start), НЕ создаётся: state.json пишет визард, и родить там половину
 // записи значило бы подсунуть ему источник без url и подписи.
 //
-// Цель (SPEC 165): файл и мьютекс выбираются по target/machineID —
-// SubscriptionMu и локальный state.json для Local, MachineStateLock(id) и
-// файл машины для remote. Признак «локальный конфиг устарел» поднимается
-// только для Local: устаревание машины выражает sha-сравнение её строки.
+// Цель (SPEC 165): файл выбирается по target/machineID. Признак «локальный
+// конфиг устарел» поднимается только для Local: устаревание машины выражает
+// sha-сравнение её строки.
 //
 // nodesChanged — сменился ли состав nodes[]: провал загрузки и тот же состав
 // конфиг не старят (обновлён только статус подписки).
@@ -463,33 +512,34 @@ func (svc *ConfigService) persistFetchResultForSource(src *state.Source, dataDir
 	}
 	remote := strings.EqualFold(strings.TrimSpace(target), constants.ConfigTargetRemote) && strings.TrimSpace(machineID) != ""
 	statePath := platform.GetWizardStatePath(dataDir)
-	var mu sync.Locker = &svc.ac.SubscriptionMu
 	if remote {
 		statePath = platform.GetWizardStatePathFor(dataDir, constants.ConfigTargetRemote, machineID)
-		mu = svc.ac.MachineStateLock(machineID)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-
-	s, err := state.Load(statePath)
-	if err != nil {
+	saved := false
+	err := state.Update(statePath, func(s *state.State) error {
+		disk := s.FindSource(src.ID)
+		if disk == nil || disk.Kind != state.SourceKindSubscription {
+			debuglog.DebugLog("persistFetchResultForSource: source %s not saved by the wizard yet — skipped", src.ID)
+			return state.ErrUnchanged
+		}
+		disk.Nodes = src.Nodes
+		disk.UpdateStatus = src.UpdateStatus
+		disk.Meta = src.Meta
+		disk.PendingDisabled = src.PendingDisabled
+		saved = true
+		return nil
+	})
+	if errors.Is(err, state.ErrNotFound) {
 		// Cold start (state.json ещё нет) — не ошибка пути: результат живёт в
 		// модели, визард сохранит его своим Save.
-		debuglog.DebugLog("persistFetchResultForSource: state.Load: %v — result stays in memory", err)
+		debuglog.DebugLog("persistFetchResultForSource: %v — result stays in memory", err)
 		return
 	}
-	disk := s.FindSource(src.ID)
-	if disk == nil || disk.Kind != state.SourceKindSubscription {
-		debuglog.DebugLog("persistFetchResultForSource: source %s not saved by the wizard yet — skipped", src.ID)
+	if err != nil {
+		debuglog.WarnLog("persistFetchResultForSource: %v", err)
 		return
 	}
-	disk.Nodes = src.Nodes
-	disk.UpdateStatus = src.UpdateStatus
-	disk.Meta = src.Meta
-	disk.PendingDisabled = src.PendingDisabled
-
-	if err := s.Save(statePath); err != nil {
-		debuglog.WarnLog("persistFetchResultForSource: state.Save: %v", err)
+	if !saved {
 		return
 	}
 	// «Конфиг устарел» (SPEC Т4): состав узлов на диске сменился, но сборку
@@ -524,17 +574,13 @@ func (svc *ConfigService) refreshSingleSubscription(sourceID string) (*state.Sou
 	dataDir := svc.ac.FileService.Layout.Data
 	statePath := platform.GetWizardStatePath(dataDir)
 
-	// SPEC 052 phase 8 race-fix: load+mutate+save сериализуем через
-	// SubscriptionMu — параллельный heartbeat/manual Update обновляющий
-	// другие source'ы не должен потеряться от этой single-source save'ы.
-	svc.ac.SubscriptionMu.Lock()
-	defer svc.ac.SubscriptionMu.Unlock()
+	svc.ac.subscriptionFetchMu.Lock()
+	defer svc.ac.subscriptionFetchMu.Unlock()
 
 	s, err := state.Load(statePath)
 	if err != nil {
 		return nil, false, fmt.Errorf("load state: %w", err)
 	}
-
 	src := s.FindSource(sourceID)
 	if src == nil {
 		return nil, false, fmt.Errorf("source not found: %s", sourceID)
@@ -542,24 +588,30 @@ func (svc *ConfigService) refreshSingleSubscription(sourceID string) (*state.Sou
 	if src.Kind != state.SourceKindSubscription {
 		return nil, false, fmt.Errorf("source %s is not a subscription (type=%q)", sourceID, src.Kind)
 	}
+	if src.URL == "" {
+		return src, false, nil
+	}
+	fetched := map[string]*subscriptionFetch{sourceID: fetchSubscriptionSource(src, locale.LoadSettings(dataDir.Bin()))}
 
-	settings := locale.LoadSettings(dataDir.Bin())
-	before := nodesDigest(src.Nodes)
-	dirty := refreshOneSubscriptionSource(src, settings)
 	nodesChanged := false
-	if dirty {
-		if err := s.Save(statePath); err != nil {
-			return src, false, fmt.Errorf("save state after refresh: %w", err)
+	err = state.Update(statePath, func(cur *state.State) error {
+		applied := applySubscriptionFetches(cur, fetched, func(_ *state.Source, changed bool) { nodesChanged = changed })
+		if len(applied) == 0 {
+			return state.ErrUnchanged // удалён или сменил URL, пока качали
 		}
-		// «Конфиг устарел» (SPEC Т4): fetch-merge поднимает признак, но
-		// НИКОГДА не запускает пересборку сам — это решение пользователя
-		// (Rebuild рядом либо AutoRebuildOnChange). Только при сменившемся
-		// составе узлов: провал загрузки и тот же ответ обновляют лишь статус
-		// подписки, и синяя 🔄 «restart to apply» была бы ложной.
-		nodesChanged = nodesDigest(src.Nodes) != before
-		if nodesChanged && svc.ac.StateService != nil {
-			svc.ac.StateService.MarkConfigStale()
-		}
+		src = applied[0]
+		return nil
+	})
+	if err != nil {
+		return src, false, err
+	}
+	// «Конфиг устарел» (SPEC Т4): fetch-merge поднимает признак, но НИКОГДА не
+	// запускает пересборку сам — это решение пользователя (Rebuild рядом либо
+	// AutoRebuildOnChange). Только при сменившемся составе узлов: провал
+	// загрузки и тот же ответ обновляют лишь статус подписки, и синяя 🔄
+	// «restart to apply» была бы ложной.
+	if nodesChanged && svc.ac.StateService != nil {
+		svc.ac.StateService.MarkConfigStale()
 	}
 	return src, nodesChanged, nil
 }
@@ -581,26 +633,19 @@ type machineSubscriptionsRefresh struct {
 // force). Используется только обходом машин: локальный путь остаётся
 // per-source с retry-таймерами (runScheduledRefresh) и здесь не трогается.
 //
-// mu — мьютекс этого файла: держится на весь load→mutate→save, как
-// SubscriptionMu у локального. Фетч идёт под ним же — обход машины
-// последовательный, а PATCH Debug API к тому же файлу обязан ждать, иначе
-// вторая запись перетирает первую.
+// Качается по снимку, ответы заносятся одним заходом state.Update.
 //
 // «Изменился состав» считается по сериализации nodes[] до и после merge, а не
 // по возврату refreshOneSubscriptionSource: тот отвечает true и на провал
 // (обновлён updateStatus), а деплоить по провалу нечего.
-func (svc *ConfigService) refreshStaleSubscriptionsAt(statePath string, mu sync.Locker,
+func (svc *ConfigService) refreshStaleSubscriptionsAt(statePath string,
 	settings locale.Settings, force bool, now time.Time) (machineSubscriptionsRefresh, error) {
 	out := machineSubscriptionsRefresh{Failed: map[string]string{}}
-	if mu != nil {
-		mu.Lock()
-		defer mu.Unlock()
-	}
 	s, err := state.Load(statePath)
 	if err != nil {
 		return out, fmt.Errorf("load state: %w", err)
 	}
-	dirty := false
+	fetched := map[string]*subscriptionFetch{}
 	for i := range s.Sources {
 		src := &s.Sources[i]
 		if src.Kind != state.SourceKindSubscription || !src.Enabled || src.URL == "" {
@@ -609,26 +654,27 @@ func (svc *ConfigService) refreshStaleSubscriptionsAt(statePath string, mu sync.
 		if !force && !sourceIsStale(src, settings, now) {
 			continue
 		}
-		before := nodesDigest(src.Nodes)
-		if !refreshOneSubscriptionSource(src, settings) {
-			continue
-		}
-		dirty = true
-		if subscriptionFetchFailed(src) {
-			out.Failed[src.ID] = src.UpdateStatus.LastErrorMsg
-			continue
-		}
-		if nodesDigest(src.Nodes) != before {
-			out.Changed = append(out.Changed, src.ID)
-			out.Titles = append(out.Titles, subscriptionTitle(src))
-		}
+		fetched[src.ID] = fetchSubscriptionSource(src, settings)
 	}
-	if dirty {
-		if err := s.Save(statePath); err != nil {
-			return out, fmt.Errorf("save state after refresh: %w", err)
-		}
+	if len(fetched) == 0 {
+		return out, nil
 	}
-	return out, nil
+	err = state.Update(statePath, func(cur *state.State) error {
+		applied := applySubscriptionFetches(cur, fetched, func(src *state.Source, changed bool) {
+			switch {
+			case subscriptionFetchFailed(src):
+				out.Failed[src.ID] = src.UpdateStatus.LastErrorMsg
+			case changed:
+				out.Changed = append(out.Changed, src.ID)
+				out.Titles = append(out.Titles, subscriptionTitle(src))
+			}
+		})
+		if len(applied) == 0 {
+			return state.ErrUnchanged
+		}
+		return nil
+	})
+	return out, err
 }
 
 // nodesDigest — sha256 сериализации nodes[]; "" у пустого списка.

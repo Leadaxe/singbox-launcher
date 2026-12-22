@@ -126,14 +126,23 @@ type NodeDisabler interface {
 // savedStateDisabler — реализация над СОХРАНЁННЫМ состоянием.
 //
 // Держит загруженный state в памяти весь проход: круг цикла правит его и
-// пересобирает конфиг из него же, а на диск он уходит один раз — иначе
-// десять кругов означали бы десять перезаписей `state.json`, каждая со своим
-// окном на сбой.
+// пересобирает конфиг из него же, а на диск выключения уходят один раз.
+//
+// Записывается не этот снимок: проверка идёт минутами и может ждать ответа
+// человека, и настройки за это время сохраняют. Commit переносит отметки в
+// текущее состояние по адресам узлов.
 type savedStateDisabler struct {
 	s    *state.State
 	path string
-	// dirty — были ли выключения: без них файл не трогаем вовсе.
-	dirty bool
+	// disabled — выключенные узлы; пусто — файл не трогаем вовсе.
+	disabled []disabledNode
+}
+
+// disabledNode — адрес узла, причина ядра и тело, о котором она сказана.
+type disabledNode struct {
+	link   state.NodeLink
+	reason string
+	body   []byte
 }
 
 func (d *savedStateDisabler) Disable(link state.NodeLink, reason string) bool {
@@ -144,15 +153,33 @@ func (d *savedStateDisabler) Disable(link state.NodeLink, reason string) bool {
 	if !node.SetCoreRejected(reason) {
 		return false
 	}
-	d.dirty = true
+	d.disabled = append(d.disabled, disabledNode{link: link, reason: reason, body: node.Body})
 	return true
 }
 
 func (d *savedStateDisabler) Commit() error {
-	if !d.dirty {
+	if len(d.disabled) == 0 {
 		return nil
 	}
-	return d.s.Save(d.path)
+	return state.Update(d.path, func(cur *state.State) error {
+		changed := false
+		for _, n := range d.disabled {
+			node := findStateNodeByLink(cur, n.link)
+			// Узел удалили или правили, пока шла проверка: ядро отвергло не
+			// то тело, что лежит в состоянии сейчас.
+			if node == nil || !state.BodiesEquivalent(node.Body, n.body) {
+				debuglog.InfoLog("corereject: %q changed during the check, left as is", n.link.Tag)
+				continue
+			}
+			if node.SetCoreRejected(n.reason) {
+				changed = true
+			}
+		}
+		if !changed {
+			return state.ErrUnchanged
+		}
+		return nil
+	})
 }
 
 func (d *savedStateDisabler) Label(link state.NodeLink) string {

@@ -15,9 +15,9 @@
 //	DELETE /state/dns/rules?index=      — DNS-правило kind=user по индексу dns.rules
 //
 // Смысл операций живёт в core/stateedit; здесь — HTTP-обвязка общего вида:
-// гейт мажора схемы → разбор тела → мьютекс → load → операция → нормы записи
-// → save → пересборка config.json у локального состояния (как POST
-// /backup/import). Идентификаторы DELETE — query-параметрами: маршруты с
+// гейт мажора схемы → разбор тела → editState (чтение, операция, нормы записи,
+// запись под блокировкой файла) → пересборка config.json у локального состояния
+// (как POST /backup/import). Идентификаторы DELETE — query-параметрами: маршруты с
 // `{…}` на Win7-сборке (go1.20) недостижимы.
 //
 // Ошибки: 400 — тело/query не разобраны, 404 — цели нет, 409 — схема файла
@@ -65,17 +65,12 @@ func (s *Server) editTemplate() *template.TemplateData {
 	return td
 }
 
-// commitStateEdit — общий хвост мутации: нормы записи (SPEC 129), save и у
-// локального состояния пересборка config.json. Ошибка пересборки правку не
-// отменяет (она уже на диске) и едет отдельным полем — иначе агент решил бы,
-// что состояние не изменилось, и повторил вызов. false — ответ 500 уже
-// написан; при true out дополнен `ok` и полями пересборки, пишет вызывающий.
-func (s *Server) commitStateEdit(w http.ResponseWriter, acc stateAccess, st *state.State, out map[string]any) bool {
-	state.ApplyRecordVars(st, s.recordVarDeclsFor(st))
-	if err := acc.save(st); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save state: " + err.Error()})
-		return false
-	}
+// finishStateEdit дополняет ответ записанной правки полем `ok` и у локального
+// состояния пересобирает config.json. Зовётся ПОСЛЕ editState: сборка сама
+// пишет состояние. Ошибка пересборки правку не отменяет (она уже на диске) и
+// едет отдельным полем — иначе агент решил бы, что состояние не изменилось, и
+// повторил вызов.
+func (s *Server) finishStateEdit(acc stateAccess, out map[string]any) {
 	out["ok"] = true
 	out["config_rebuilt"] = false
 	if acc.local {
@@ -85,17 +80,6 @@ func (s *Server) commitStateEdit(w http.ResponseWriter, acc stateAccess, st *sta
 			out["config_rebuilt"] = true
 		}
 	}
-	return true
-}
-
-// loadForEdit — load под уже взятым мьютексом; false — ответ уже написан.
-func loadForEdit(w http.ResponseWriter, acc stateAccess) (*state.State, bool) {
-	st, err := acc.load()
-	if err != nil {
-		writeJSON(w, stateErrStatus(err), map[string]any{"error": "load state: " + err.Error()})
-		return nil, false
-	}
-	return st, true
 }
 
 // ── /state/servers ───────────────────────────────────────────────
@@ -136,40 +120,42 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, ok := loadForEdit(w, acc)
-		if !ok {
+		added := 0
+		var out map[string]any
+		if !s.editState(w, acc, func(st *state.State) error {
+			addReq := stateedit.AddServersRequest{Input: req.Input, Folder: req.Folder, Tag: req.Tag}
+			if req.Detour != nil {
+				addReq.Detour = &stateedit.DetourRef{Tag: req.Detour.Tag, Folder: req.Detour.Folder}
+			}
+			res, err := stateedit.AddServers(st, s.editTemplate(), addReq)
+			if err != nil {
+				return err
+			}
+			where := "root"
+			if len(res.Added) > 0 && res.Added[0].FolderID != "" {
+				where = "folder " + res.Added[0].FolderID
+			}
+			out = map[string]any{
+				"diff_summary": []string{fmt.Sprintf("servers: +%d (%s), %d skipped", len(res.Added), where, len(res.Skipped))},
+				"added":        res.Added,
+				"skipped":      res.Skipped,
+			}
+			if added = len(res.Added); added == 0 {
+				return state.ErrUnchanged
+			}
+			return nil
+		}) {
 			return
 		}
-		addReq := stateedit.AddServersRequest{Input: req.Input, Folder: req.Folder, Tag: req.Tag}
-		if req.Detour != nil {
-			addReq.Detour = &stateedit.DetourRef{Tag: req.Detour.Tag, Folder: req.Detour.Folder}
-		}
-		res, err := stateedit.AddServers(st, s.editTemplate(), addReq)
-		if err != nil {
-			writeStateEditError(w, err)
-			return
-		}
-		where := "root"
-		if len(res.Added) > 0 && res.Added[0].FolderID != "" {
-			where = "folder " + res.Added[0].FolderID
-		}
-		out := map[string]any{
-			"diff_summary": []string{fmt.Sprintf("servers: +%d (%s), %d skipped", len(res.Added), where, len(res.Skipped))},
-			"added":        res.Added,
-			"skipped":      res.Skipped,
-		}
-		if len(res.Added) == 0 {
-			// Нечего сохранять: состояние не тронуто, конфиг пересобирать незачем.
+		if added == 0 {
+			// Состояние не тронуто, конфиг пересобирать незачем.
 			out["ok"] = true
 			out["config_rebuilt"] = false
 			writeJSON(w, http.StatusOK, out)
 			return
 		}
-		if s.commitStateEdit(w, acc, st, out) {
-			writeJSON(w, http.StatusOK, out)
-		}
+		s.finishStateEdit(acc, out)
+		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPatch:
 		// Смена detour существующего узла: {"detour":{"tag","folder"}} ставит,
@@ -203,25 +189,23 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			}
 			ref = &stateedit.DetourRef{Tag: d.Tag, Folder: d.Folder}
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, ok := loadForEdit(w, acc)
-		if !ok {
+		var out map[string]any
+		if !s.editState(w, acc, func(st *state.State) error {
+			res, err := stateedit.SetServerDetour(st, s.editTemplate(), tag, q.Get("folder"), ref)
+			if err != nil {
+				return err
+			}
+			summary := fmt.Sprintf("servers: %q detour cleared", res.Tag)
+			if res.Detour != nil {
+				summary = fmt.Sprintf("servers: %q detour → %q", res.Tag, res.Detour.Tag)
+			}
+			out = map[string]any{"diff_summary": []string{summary}, "server": res}
+			return nil
+		}) {
 			return
 		}
-		res, err := stateedit.SetServerDetour(st, s.editTemplate(), tag, q.Get("folder"), ref)
-		if err != nil {
-			writeStateEditError(w, err)
-			return
-		}
-		summary := fmt.Sprintf("servers: %q detour cleared", res.Tag)
-		if res.Detour != nil {
-			summary = fmt.Sprintf("servers: %q detour → %q", res.Tag, res.Detour.Tag)
-		}
-		out := map[string]any{"diff_summary": []string{summary}, "server": res}
-		if s.commitStateEdit(w, acc, st, out) {
-			writeJSON(w, http.StatusOK, out)
-		}
+		s.finishStateEdit(acc, out)
+		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodDelete:
 		if !guardStateSchema(w, acc) {
@@ -233,29 +217,28 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "query parameter tag is required (folder optional)"})
 			return
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, ok := loadForEdit(w, acc)
-		if !ok {
+		var res *stateedit.DeleteServerResult
+		var out map[string]any
+		if !s.editState(w, acc, func(st *state.State) error {
+			var err error
+			res, err = stateedit.DeleteServer(st, tag, q.Get("folder"))
+			if err != nil {
+				return err
+			}
+			where := "root"
+			if res.FolderID != "" {
+				where = "folder " + res.FolderID
+			}
+			out = map[string]any{
+				"diff_summary": []string{fmt.Sprintf("servers: -1 %q (%s), %d links removed, %d direction includes removed, %d dangling",
+					res.Tag, where, len(res.LinksRemoved), len(res.DirectionsUpdated), len(res.Dangling))},
+				"deleted": res,
+			}
+			return nil
+		}) {
 			return
 		}
-		res, err := stateedit.DeleteServer(st, tag, q.Get("folder"))
-		if err != nil {
-			writeStateEditError(w, err)
-			return
-		}
-		where := "root"
-		if res.FolderID != "" {
-			where = "folder " + res.FolderID
-		}
-		out := map[string]any{
-			"diff_summary": []string{fmt.Sprintf("servers: -1 %q (%s), %d links removed, %d direction includes removed, %d dangling",
-				res.Tag, where, len(res.LinksRemoved), len(res.DirectionsUpdated), len(res.Dangling))},
-			"deleted": res,
-		}
-		if !s.commitStateEdit(w, acc, st, out) {
-			return
-		}
+		s.finishStateEdit(acc, out)
 		// Каталог состояния tailnet-узла — после сохранения (узел точно
 		// удалён) и только у локального состояния: корень каталогов —
 		// локальная машина, у профиля удалённой одноимённый каталог чужой.
@@ -302,24 +285,22 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, ok := loadForEdit(w, acc)
-		if !ok {
+		var out map[string]any
+		if !s.editState(w, acc, func(st *state.State) error {
+			folder, err := stateedit.AddFolder(st, req.Name, req.Enabled == nil || *req.Enabled)
+			if err != nil {
+				return err
+			}
+			out = map[string]any{
+				"diff_summary": []string{fmt.Sprintf("folders: +1 %q (%s)", folder.Name, folder.ID)},
+				"folder":       folder,
+			}
+			return nil
+		}) {
 			return
 		}
-		folder, err := stateedit.AddFolder(st, req.Name, req.Enabled == nil || *req.Enabled)
-		if err != nil {
-			writeStateEditError(w, err)
-			return
-		}
-		out := map[string]any{
-			"diff_summary": []string{fmt.Sprintf("folders: +1 %q (%s)", folder.Name, folder.ID)},
-			"folder":       folder,
-		}
-		if s.commitStateEdit(w, acc, st, out) {
-			writeJSON(w, http.StatusOK, out)
-		}
+		s.finishStateEdit(acc, out)
+		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodDelete:
 		if !guardStateSchema(w, acc) {
@@ -332,25 +313,24 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 			return
 		}
 		withNodes := q.Get("with_nodes") == "1" || q.Get("with_nodes") == "true"
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, ok := loadForEdit(w, acc)
-		if !ok {
+		var res *stateedit.DeleteFolderResult
+		var out map[string]any
+		if !s.editState(w, acc, func(st *state.State) error {
+			var err error
+			res, err = stateedit.DeleteFolder(st, ref, withNodes)
+			if err != nil {
+				return err
+			}
+			out = map[string]any{
+				"diff_summary": []string{fmt.Sprintf("folders: -1 %q (%s) with %d node(s), %d links removed, %d direction includes removed, %d dangling",
+					res.Name, res.ID, len(res.NodesRemoved), len(res.LinksRemoved), len(res.DirectionsUpdated), len(res.Dangling))},
+				"deleted": res,
+			}
+			return nil
+		}) {
 			return
 		}
-		res, err := stateedit.DeleteFolder(st, ref, withNodes)
-		if err != nil {
-			writeStateEditError(w, err)
-			return
-		}
-		out := map[string]any{
-			"diff_summary": []string{fmt.Sprintf("folders: -1 %q (%s) with %d node(s), %d links removed, %d direction includes removed, %d dangling",
-				res.Name, res.ID, len(res.NodesRemoved), len(res.LinksRemoved), len(res.DirectionsUpdated), len(res.Dangling))},
-			"deleted": res,
-		}
-		if !s.commitStateEdit(w, acc, st, out) {
-			return
-		}
+		s.finishStateEdit(acc, out)
 		// Каталоги tailnet-узлов — как у DELETE /state/servers.
 		if acc.local {
 			for _, dir := range res.TailscaleStateDirs {
@@ -401,28 +381,26 @@ func (s *Server) stateRuleAddWith(w http.ResponseWriter, r *http.Request, acc st
 	}
 	rule := req.Rule
 	rule.Enabled = req.Enabled == nil || *req.Enabled
-	acc.mu.Lock()
-	defer acc.mu.Unlock()
-	st, ok := loadForEdit(w, acc)
-	if !ok {
+	var out map[string]any
+	if !s.editState(w, acc, func(st *state.State) error {
+		num, err := stateedit.AddRule(st, s.editTemplate(), rule)
+		if err != nil {
+			return err
+		}
+		name := rule.Name
+		if rule.Kind == state.RuleKindPreset {
+			name = rule.Ref
+		}
+		out = map[string]any{
+			"diff_summary": []string{fmt.Sprintf("rules: +1 %s %q at num %d, %d entries", rule.Kind, name, num, len(st.Rules))},
+			"num":          num,
+		}
+		return nil
+	}) {
 		return
 	}
-	num, err := stateedit.AddRule(st, s.editTemplate(), rule)
-	if err != nil {
-		writeStateEditError(w, err)
-		return
-	}
-	name := rule.Name
-	if rule.Kind == state.RuleKindPreset {
-		name = rule.Ref
-	}
-	out := map[string]any{
-		"diff_summary": []string{fmt.Sprintf("rules: +1 %s %q at num %d, %d entries", rule.Kind, name, num, len(st.Rules))},
-		"num":          num,
-	}
-	if s.commitStateEdit(w, acc, st, out) {
-		writeJSON(w, http.StatusOK, out)
-	}
+	s.finishStateEdit(acc, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) stateRuleDeleteWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -451,32 +429,30 @@ func (s *Server) stateRuleDeleteWith(w http.ResponseWriter, r *http.Request, acc
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "exactly one of query parameters num, name, ref is required"})
 		return
 	}
-	acc.mu.Lock()
-	defer acc.mu.Unlock()
-	st, ok := loadForEdit(w, acc)
-	if !ok {
+	var out map[string]any
+	if !s.editState(w, acc, func(st *state.State) error {
+		removed, err := stateedit.DeleteRule(st, s.editTemplate(), sel)
+		if err != nil {
+			return err
+		}
+		num := 0
+		if removed.Num != nil {
+			num = *removed.Num
+		}
+		name := removed.Name
+		if removed.Kind == state.RuleKindPreset {
+			name = removed.Ref
+		}
+		out = map[string]any{
+			"diff_summary": []string{fmt.Sprintf("rules: -1 %s %q (num %d), %d entries", removed.Kind, name, num, len(st.Rules))},
+			"deleted":      removed,
+		}
+		return nil
+	}) {
 		return
 	}
-	removed, err := stateedit.DeleteRule(st, s.editTemplate(), sel)
-	if err != nil {
-		writeStateEditError(w, err)
-		return
-	}
-	num := 0
-	if removed.Num != nil {
-		num = *removed.Num
-	}
-	name := removed.Name
-	if removed.Kind == state.RuleKindPreset {
-		name = removed.Ref
-	}
-	out := map[string]any{
-		"diff_summary": []string{fmt.Sprintf("rules: -1 %s %q (num %d), %d entries", removed.Kind, name, num, len(st.Rules))},
-		"deleted":      removed,
-	}
-	if s.commitStateEdit(w, acc, st, out) {
-		writeJSON(w, http.StatusOK, out)
-	}
+	s.finishStateEdit(acc, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // ── /state/dns/servers ───────────────────────────────────────────
@@ -504,24 +480,22 @@ func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc
 		}
 		srv := req.DNSServer
 		srv.Enabled = req.Enabled == nil || *req.Enabled
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, ok := loadForEdit(w, acc)
-		if !ok {
+		var out map[string]any
+		if !s.editState(w, acc, func(st *state.State) error {
+			if err := stateedit.AddDNSServer(st, s.editTemplate(), srv); err != nil {
+				return err
+			}
+			added := st.DNS.Servers[len(st.DNS.Servers)-1]
+			out = map[string]any{
+				"diff_summary": []string{fmt.Sprintf("dns.servers: +1 %q, %d entries", added.Tag, len(st.DNS.Servers))},
+				"tag":          added.Tag,
+			}
+			return nil
+		}) {
 			return
 		}
-		if err := stateedit.AddDNSServer(st, s.editTemplate(), srv); err != nil {
-			writeStateEditError(w, err)
-			return
-		}
-		added := st.DNS.Servers[len(st.DNS.Servers)-1]
-		out := map[string]any{
-			"diff_summary": []string{fmt.Sprintf("dns.servers: +1 %q, %d entries", added.Tag, len(st.DNS.Servers))},
-			"tag":          added.Tag,
-		}
-		if s.commitStateEdit(w, acc, st, out) {
-			writeJSON(w, http.StatusOK, out)
-		}
+		s.finishStateEdit(acc, out)
+		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodDelete:
 		if !guardStateSchema(w, acc) {
@@ -532,24 +506,22 @@ func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "query parameter tag is required"})
 			return
 		}
-		acc.mu.Lock()
-		defer acc.mu.Unlock()
-		st, ok := loadForEdit(w, acc)
-		if !ok {
+		var out map[string]any
+		if !s.editState(w, acc, func(st *state.State) error {
+			res, err := stateedit.DeleteDNSServer(st, tag)
+			if err != nil {
+				return err
+			}
+			out = map[string]any{
+				"diff_summary": []string{fmt.Sprintf("dns.servers: -1 %q, %d entries", res.Tag, len(st.DNS.Servers))},
+				"deleted":      res,
+			}
+			return nil
+		}) {
 			return
 		}
-		res, err := stateedit.DeleteDNSServer(st, tag)
-		if err != nil {
-			writeStateEditError(w, err)
-			return
-		}
-		out := map[string]any{
-			"diff_summary": []string{fmt.Sprintf("dns.servers: -1 %q, %d entries", res.Tag, len(st.DNS.Servers))},
-			"deleted":      res,
-		}
-		if s.commitStateEdit(w, acc, st, out) {
-			writeJSON(w, http.StatusOK, out)
-		}
+		s.finishStateEdit(acc, out)
+		writeJSON(w, http.StatusOK, out)
 
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST or DELETE required"})
@@ -572,24 +544,22 @@ func (s *Server) stateDNSRuleAddWith(w http.ResponseWriter, r *http.Request, acc
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 		return
 	}
-	acc.mu.Lock()
-	defer acc.mu.Unlock()
-	st, ok := loadForEdit(w, acc)
-	if !ok {
+	var out map[string]any
+	if !s.editState(w, acc, func(st *state.State) error {
+		idx, err := stateedit.AddDNSRule(st, req.Rule)
+		if err != nil {
+			return err
+		}
+		out = map[string]any{
+			"diff_summary": []string{fmt.Sprintf("dns.rules: +1 at #%d, %d entries", idx, len(st.DNS.Rules))},
+			"index":        idx,
+		}
+		return nil
+	}) {
 		return
 	}
-	idx, err := stateedit.AddDNSRule(st, req.Rule)
-	if err != nil {
-		writeStateEditError(w, err)
-		return
-	}
-	out := map[string]any{
-		"diff_summary": []string{fmt.Sprintf("dns.rules: +1 at #%d, %d entries", idx, len(st.DNS.Rules))},
-		"index":        idx,
-	}
-	if s.commitStateEdit(w, acc, st, out) {
-		writeJSON(w, http.StatusOK, out)
-	}
+	s.finishStateEdit(acc, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) stateDNSRuleDeleteWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -601,22 +571,20 @@ func (s *Server) stateDNSRuleDeleteWith(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "query parameter index (integer) is required"})
 		return
 	}
-	acc.mu.Lock()
-	defer acc.mu.Unlock()
-	st, ok := loadForEdit(w, acc)
-	if !ok {
+	var out map[string]any
+	if !s.editState(w, acc, func(st *state.State) error {
+		removed, err := stateedit.DeleteDNSRule(st, idx)
+		if err != nil {
+			return err
+		}
+		out = map[string]any{
+			"diff_summary": []string{fmt.Sprintf("dns.rules: -1 #%d, %d entries", idx, len(st.DNS.Rules))},
+			"deleted":      removed,
+		}
+		return nil
+	}) {
 		return
 	}
-	removed, err := stateedit.DeleteDNSRule(st, idx)
-	if err != nil {
-		writeStateEditError(w, err)
-		return
-	}
-	out := map[string]any{
-		"diff_summary": []string{fmt.Sprintf("dns.rules: -1 #%d, %d entries", idx, len(st.DNS.Rules))},
-		"deleted":      removed,
-	}
-	if s.commitStateEdit(w, acc, st, out) {
-		writeJSON(w, http.StatusOK, out)
-	}
+	s.finishStateEdit(acc, out)
+	writeJSON(w, http.StatusOK, out)
 }

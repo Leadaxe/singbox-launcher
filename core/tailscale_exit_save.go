@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -186,7 +187,21 @@ func (ac *AppController) SaveTailscaleExitNode(finalTag, value string) error {
 	if ac.StateService != nil {
 		ac.StateService.MarkConfigStale()
 	}
+	ac.publishStateWritten(events.StateSourceAppSetting, []string{"sources"}, constants.ConfigTargetLocal, "")
 	return ignoreConfigRejected(ac.RebuildConfigIfDirty())
+}
+
+// SaveMachineTailscaleExitNode — Save choice панели Remote: запись в профиль
+// машины. Конфиг машины пересобирает вызывающий.
+func (ac *AppController) SaveMachineTailscaleExitNode(machineID, finalTag, value string) error {
+	if ac == nil || ac.FileService == nil {
+		return fmt.Errorf("FileService not initialized")
+	}
+	if err := WriteTailscaleExitNodeChoice(ac.FileService.Layout.Data, machineID, finalTag, value); err != nil {
+		return err
+	}
+	ac.publishStateWritten(events.StateSourceAppSetting, []string{"sources"}, constants.ConfigTargetRemote, machineID)
+	return nil
 }
 
 // WriteTailscaleExitNodeChoice пишет value в `exit_node` тела своего узла
@@ -200,11 +215,17 @@ func (ac *AppController) SaveTailscaleExitNode(finalTag, value string) error {
 // JSON. У узла из ссылки или INI правится тело, происхождение не меняется
 // (MaterializeEditedBody), как у правки тела узла с таким источником.
 func WriteTailscaleExitNodeChoice(d paths.DataDir, machineID, finalTag, value string) error {
-	statePath := tailscaleExitStatePath(d, machineID)
-	s, err := state.Load(statePath)
+	err := state.Update(tailscaleExitStatePath(d, machineID), func(s *state.State) error {
+		return setTailscaleExitNode(s, finalTag, value)
+	})
 	if err != nil {
-		return fmt.Errorf("load state: %w", err)
+		return err
 	}
+	debuglog.InfoLog("tailscale: exit node choice saved to the node body")
+	return nil
+}
+
+func setTailscaleExitNode(s *state.State, finalTag, value string) error {
 	node := findOwnTailscaleNode(s, finalTag)
 	if node == nil {
 		return errNoOwnTailscaleNode
@@ -240,9 +261,5 @@ func WriteTailscaleExitNodeChoice(d paths.DataDir, machineID, finalTag, value st
 		o.Raw = mat.OriginRaw
 		node.Origin = &o
 	}
-	if err := s.Save(statePath); err != nil {
-		return fmt.Errorf("save state: %w", err)
-	}
-	debuglog.InfoLog("tailscale: exit node choice saved to the node body")
 	return nil
 }
