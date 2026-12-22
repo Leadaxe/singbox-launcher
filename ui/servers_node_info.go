@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -217,7 +216,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		}
 		if tr, ok := proxyTransportFor(ac, target); ok && !pollCheck {
 			if src, ok := tr.(groupsChangeSource); ok {
-				trigger, stop := newThrottled(coreDelaysRefreshMinGap, fetchMemberDelays)
+				trigger, stop := fynewidget.NewThrottled(coreDelaysRefreshMinGap, fetchMemberDelays)
 				if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
 					onClosed = append(onClosed, cancel, stop)
 				} else {
@@ -938,47 +937,6 @@ type groupsChangeSource interface {
 // coreDelaysRefreshMinGap — не чаще чего окна перечитывают замеры ядра по его
 // событиям: при url-тесте большой группы кадры идут пачкой.
 const coreDelaysRefreshMinGap = time.Second
-
-// newThrottled оборачивает fn: вызовы trigger сливаются так, что fn идёт не
-// чаще раза в gap, а последний сигнал не теряется (отложенный запуск). fn
-// зовётся в своей горутине. stop гасит отложенный запуск.
-func newThrottled(gap time.Duration, fn func()) (trigger func(), stop func()) {
-	var mu sync.Mutex
-	var last time.Time
-	var timer *time.Timer
-	stopped := false
-	trigger = func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if stopped || timer != nil {
-			return
-		}
-		wait := gap - time.Since(last)
-		if wait < 0 {
-			wait = 0
-		}
-		timer = time.AfterFunc(wait, func() {
-			mu.Lock()
-			timer = nil
-			last = time.Now()
-			dead := stopped
-			mu.Unlock()
-			if !dead {
-				fn()
-			}
-		})
-	}
-	stop = func() {
-		mu.Lock()
-		defer mu.Unlock()
-		stopped = true
-		if timer != nil {
-			timer.Stop()
-			timer = nil
-		}
-	}
-	return trigger, stop
-}
 
 // groupSelectionSource — транспорт, умеющий пушить смену выбранного узла
 // группы (gRPC SubscribeGroups). Clash-транспорт его не реализует — там

@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 	"singbox-launcher/ui/components"
@@ -351,16 +352,23 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 		}
 	}()
 
+	// События пополняют только идущую запись: без неё хватает секундного тика.
+	redraw, stopRedraw := fynewidget.NewThrottled(trafficRedrawGap, func() {
+		if deps.Profiler.ActiveSession() != nil {
+			fyne.DoAndWait(v.refresh)
+		}
+	})
 	ch, unsub := deps.Profiler.Subscribe()
 	v.unsub = unsub
 	go func() {
 		for range ch {
-			fyne.Do(v.refresh)
+			redraw()
 		}
 	}()
 
 	v.refresh()
 	v.stopFn = func() {
+		stopRedraw()
 		if v.unsub != nil {
 			v.unsub()
 			v.unsub = nil

@@ -13,6 +13,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 )
@@ -42,6 +43,8 @@ type liveView struct {
 	statusL *widget.Label
 	unsub   func()
 	stopCh  chan struct{}
+	// stopRedraw гасит отложенную перерисовку по событиям.
+	stopRedraw func()
 
 	// Списки маршрутных фильтров и отпечаток их последнего набора:
 	// перезаполнять на каждом тике значило бы схлопывать раскрытый список
@@ -94,6 +97,9 @@ func defaultLiveFilter() liveFilter {
 // chatty target could grow it forever; 5000 fits comfortably in a Fyne
 // List and ~10 MB of RAM.
 const liveViewRingSize = 5000
+
+// trafficRedrawGap — не чаще чего окно перерисовывается по событиям трафика.
+const trafficRedrawGap = 250 * time.Millisecond
 
 func buildLiveView(deps WindowDeps) *liveView {
 	v := &liveView{deps: deps, filter: defaultLiveFilter(), stopCh: make(chan struct{})}
@@ -287,12 +293,20 @@ func buildLiveView(deps WindowDeps) *liveView {
 	)
 
 	bannerVBox := container.NewVBox()
+	// Зовётся раз в секунду; пересобирается только при смене условий.
+	var coreDown, noFindProcess bool
 	rebuildBanners := func() {
+		down := deps.SingBoxRunning != nil && !deps.SingBoxRunning()
+		noFind := deps.FindProcessEnabled != nil && !deps.FindProcessEnabled()
+		if down == coreDown && noFind == noFindProcess {
+			return
+		}
+		coreDown, noFindProcess = down, noFind
 		bannerVBox.Objects = nil
-		if deps.SingBoxRunning != nil && !deps.SingBoxRunning() {
+		if down {
 			bannerVBox.Add(buildBanner("Sing-box is not running — live events will appear after Start."))
 		}
-		if deps.FindProcessEnabled != nil && !deps.FindProcessEnabled() {
+		if noFind {
 			bannerVBox.Add(buildBanner("Process detection disabled in template — events will lack process attribution. Enable route.find_process and Save in the wizard."))
 		}
 		bannerVBox.Refresh()
@@ -319,6 +333,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 				return
 			case <-t.C:
 				fyne.Do(func() {
+					rebuildBanners()
 					if v.syncRejected() {
 						v.list.Refresh()
 						updateStatus()
@@ -328,7 +343,17 @@ func buildLiveView(deps WindowDeps) *liveView {
 		}
 	}()
 
-	// Subscribe and pump events. fyne.Do to marshal onto UI thread.
+	// Событие только кладёт данные; список пересобирается по сигналу не чаще
+	// trafficRedrawGap — иначе активный трафик занимает весь UI-поток.
+	redraw, stopRedraw := fynewidget.NewThrottled(trafficRedrawGap, func() {
+		fyne.DoAndWait(func() {
+			v.list.Refresh()
+			updateStatus()
+		})
+	})
+	v.stopRedraw = stopRedraw
+
+	// Subscribe and pump events.
 	// Pause gating: we always drain the channel (otherwise the profiler's
 	// subscriber backpressure would build up) but skip the append+refresh
 	// when v.paused is true. The profiler's own rolling buffer + any
@@ -349,11 +374,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 			}
 			v.shown = nil
 			v.mu.Unlock()
-			fyne.Do(func() {
-				v.list.Refresh()
-				updateStatus()
-				rebuildBanners()
-			})
+			redraw()
 		}
 	}()
 
@@ -366,6 +387,7 @@ func (v *liveView) Stop() {
 	if v.unsub != nil {
 		v.unsub()
 		v.unsub = nil
+		v.stopRedraw()
 		close(v.stopCh)
 	}
 }
