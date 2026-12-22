@@ -131,12 +131,15 @@ func SyncOutboundsWithTemplate(
 			}
 			// Template entry — preserve, strip body (thin shape).
 			stripReferencedBody(&ob)
-		} else if base, expected := expectedAdds[ob.Tag]; expected {
+		} else if add, expected := expectedAdds[ob.Tag]; expected {
 			// Adopt: direct entry с tag совпадающим с expected preset add →
 			// конвертируем в referenced preset. Отличия тела — правки человека:
 			// они остаются USER-патчем, в том числе очищенные отбор и состав.
-			bindDirectionToBase(&ob, base.Ref, base, true)
-			existingPresetTags[ob.Tag] = true
+			// Тело, которого сборка не соберёт, не заменяет запись человека.
+			if body, ok := presetGroupBody(presetByID[add.Ref], ob.Tag, target); ok {
+				bindDirectionToBase(&ob, add.Ref, body, true)
+				existingPresetTags[ob.Tag] = true
+			}
 		}
 
 		// Update stack: filter stale preset patches; keep USER patch.

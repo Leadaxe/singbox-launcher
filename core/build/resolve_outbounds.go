@@ -72,21 +72,31 @@ func resolveBaseBody(
 		if !ok {
 			return ob, false
 		}
-		// Expand с дефолтными vars (нам нужен только outbound shape; vars
-		// substitution для emit делает sync function).
-		entries, _ := ExpandPresetOutbounds(preset, nil, target)
-		for _, entry := range entries {
-			if entry.Mode == "add" && entry.Config.Tag == ob.Tag {
-				base := entry.Config
-				base.Ref = ob.Ref
-				base.Updates = ob.Updates
-				// SPEC 104: выключение — свойство записи, см. ветку #TEMPLATE# выше.
-				base.Disabled = ob.Disabled
-				return base, true
-			}
+		base, ok := presetGroupBody(preset, ob.Tag, target)
+		if !ok {
+			return ob, false
 		}
-		return ob, false
+		base.Ref = ob.Ref
+		base.Updates = ob.Updates
+		// SPEC 104: выключение — свойство записи, см. ветку #TEMPLATE# выше.
+		base.Disabled = ob.Disabled
+		return base, true
 	}
+}
+
+// presetGroupBody — тело группы tag, которую добавляет пресет. Единственный
+// источник и для сборки (resolveBaseBody), и для сравнения с записью
+// пользователя (bindDirectionToBase): посчитанные по-разному, они дали бы
+// правку, которой человек не делал. Переменные — умолчания пресета: у записи
+// состояния значений переменных нет.
+func presetGroupBody(preset *template.Preset, tag string, target template.TargetSpec) (configtypes.Direction, bool) {
+	entries, _ := ExpandPresetOutbounds(preset, nil, target)
+	for _, entry := range entries {
+		if entry.Mode == "add" && entry.Config.Tag == tag {
+			return entry.Config, true
+		}
+	}
+	return configtypes.Direction{}, false
 }
 
 // applyUpdatesToBase — applies Updates[] stack к resolved base.

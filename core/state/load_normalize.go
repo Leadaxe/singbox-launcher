@@ -73,6 +73,17 @@ func sanitizeOutboundRefs(outbounds *[]configtypes.Direction) {
 					log.Printf("state: dropping empty USER patch on outbound %q (it only masked template/preset values)", ob.Tag)
 					continue
 				}
+				// Выключение — свойство записи: его пишет переключатель в списке
+				// Направлений. Прежняя миграция клала его и в правку, а правка
+				// сильнее — включить Направление обратно было нельзя. Действует
+				// то же значение, что и до переноса.
+				if off, ok := u.Patch["disabled"].(bool); ok && u.Ref == configtypes.RefUser {
+					ob.Disabled = off
+					delete(u.Patch, "disabled")
+					if len(u.Patch) == 0 {
+						continue
+					}
+				}
 				validUpdates = append(validUpdates, u)
 			}
 			ob.Updates = validUpdates

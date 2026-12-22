@@ -76,11 +76,7 @@ func MigrateOutboundsToReferencedShape(
 	// presetUpdatesByTag[tag] = []OutboundUpdate в rule order.
 	presetUpdatesByTag := make(map[string][]configtypes.OutboundUpdate)
 	// Preset add bodies by tag (mode=add) — для preset_id classify.
-	type presetAdd struct {
-		ID   string
-		Body configtypes.Direction
-	}
-	presetAddByTag := make(map[string]presetAdd)
+	presetAddByTag := make(map[string]*template.Preset)
 
 	for _, rule := range rules {
 		if rule.Kind != state.RuleKindPreset || !rule.Enabled || rule.Ref == "" {
@@ -103,7 +99,7 @@ func MigrateOutboundsToReferencedShape(
 			switch entry.Mode {
 			case "add":
 				if _, dup := presetAddByTag[entry.Config.Tag]; !dup {
-					presetAddByTag[entry.Config.Tag] = presetAdd{ID: p.ID, Body: entry.Config}
+					presetAddByTag[entry.Config.Tag] = p
 				}
 			case "update":
 				patch := outboundConfigToPatchMap(entry.Config)
@@ -140,8 +136,10 @@ func MigrateOutboundsToReferencedShape(
 			// Для preset add'ов merged_base = просто add body (preset add'ы не
 			// получают patches от других presetов в текущей модели).
 			// explicit=false — см. выше.
-			bindDirectionToBase(ob, pa.ID, pa.Body, false)
-			changed = true
+			if body, ok := presetGroupBody(pa, ob.Tag, target); ok {
+				bindDirectionToBase(ob, pa.ID, body, false)
+				changed = true
+			}
 			continue
 		}
 		// No match — настоящий direct entry, leave as-is.

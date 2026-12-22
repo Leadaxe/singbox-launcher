@@ -15,6 +15,7 @@ import (
 	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/services"
@@ -466,6 +467,9 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			d.Filters = map[string]interface{}{"tag": "/(OWN)/i"}
 			d.AddOutbounds = []string{"direct-out", "proxy-out"}
 		}, true},
+		"option": {func(d *config.Direction) {
+			d.Options = map[string]interface{}{"default": "proxy-out", "interrupt_exist_connections": true}
+		}, true},
 		"cleared": {func(d *config.Direction) { d.Filters, d.AddOutbounds = nil, nil }, true},
 		// Выключение живёт в записи, а не в правках: переключатель в списке
 		// должен включить группу обратно.
@@ -495,8 +499,12 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			if own := record(m); own.Ref != "" {
 				t.Fatalf("группа не стала собственной: %+v", own)
 			}
+			source := *wizardbusiness.ResolveMergedOutbound(m, group)
 			c.edit(record(m))
 			want := *record(m)
+			// Между выключением и включением состояние прошло через файл.
+			p = b.open(p.CreateStateFromModel("", ""))
+			m = p.Model()
 			toggle(true)
 			check := func(step string, m *wizardmodels.WizardModel) {
 				t.Helper()
@@ -524,6 +532,12 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			}
 			reopened := b.open(p.CreateStateFromModel("", "")).Model()
 			check("сохранение", reopened)
+			// Reset в списке Направлений: правок нет, тело — пресета.
+			back := record(reopened)
+			back.Updates = build.UpsertUserPatch(back.Updates, nil, false)
+			if got := wizardbusiness.ResolveMergedOutbound(reopened, group); fmt.Sprint(got.Filters, got.AddOutbounds, got.Options) != fmt.Sprint(source.Filters, source.AddOutbounds, source.Options) {
+				t.Errorf("Reset: %+v, у пресета %+v", *got, source)
+			}
 			if want.Disabled {
 				record(reopened).Disabled = false
 				if wizardbusiness.ResolveMergedOutbound(reopened, group).Disabled {

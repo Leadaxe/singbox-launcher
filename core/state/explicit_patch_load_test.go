@@ -63,5 +63,15 @@ func TestLoad_NonEmptyPatchAlwaysKept(t *testing.T) {
 		if len(obs[0].Updates) != 1 {
 			t.Errorf("explicit=%v: непустой патч снят: %+v", explicit, obs[0].Updates)
 		}
+
+		// Выключение переезжает в запись: оттуда его снимает переключатель.
+		obs = []configtypes.Direction{
+			userPatch(map[string]interface{}{"disabled": true}, explicit),
+			userPatch(map[string]interface{}{"disabled": true, "comment": "мой"}, explicit),
+		}
+		sanitizeOutboundRefs(&obs)
+		if !obs[0].Disabled || len(obs[0].Updates) != 0 || !obs[1].Disabled || len(obs[1].Updates) != 1 || len(obs[1].Updates[0].Patch) != 1 {
+			t.Errorf("explicit=%v: выключение осталось в правке: %+v", explicit, obs)
+		}
 	}
 }
