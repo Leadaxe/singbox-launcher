@@ -269,5 +269,7 @@ func (p *WizardPresenter) GetStateStore() *wizardbusiness.StateStore {
 		target = constants.ConfigTargetRemote
 		machineID = p.model.Target.MachineIDOrEmpty()
 	}
-	return wizardbusiness.NewStateStoreFor(fileServiceAdapter, target, machineID)
+	store := wizardbusiness.NewStateStoreFor(fileServiceAdapter, target, machineID)
+	store.OnCurrentState(func(s *wizardmodels.WizardStateFile) { p.onDisk = s })
+	return store
 }

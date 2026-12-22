@@ -301,10 +301,12 @@ func (p *WizardPresenter) SaveCurrentState() error {
 	statePath := platform.GetWizardStatePathFor(ac.FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID())
 
 	debuglog.InfoLog("SaveCurrentState: saving to state.json at %s", statePath)
-	if err := stateStore.SaveCurrentState(state); err != nil {
+	rev := p.model.Revision
+	if err := stateStore.SaveCurrentStateOver(state, p.savedSources); err != nil {
 		debuglog.ErrorLog("SaveCurrentState: failed to save: %v", err)
 		return fmt.Errorf("failed to save current state: %w", err)
 	}
+	p.adoptSavedSources(state.Sources, rev)
 
 	p.MarkAsSaved()
 	debuglog.InfoLog("SaveCurrentState: state.json saved successfully to %s", statePath)
@@ -363,6 +365,14 @@ func (p *WizardPresenter) LoadState(stateFile *wizardmodels.WizardStateFile) err
 	// Восстановление parser_config (шаг 2)
 	if err := p.restoreParserConfig(stateFile); err != nil {
 		return err
+	}
+
+	// Состояние прочитано из state.json этой цели — его записи и есть точка
+	// отсчёта для Save. Клон с другой машины и импорт точки не имеют: они
+	// заменяют файл целиком.
+	p.savedSources = nil
+	if stateFile == p.onDisk {
+		p.savedSources = corestate.NewSourcesBase(p.model.Sources)
 	}
 
 	// SPEC 052 phase 8: Sources уже выставлены в restoreParserConfig (canonical).

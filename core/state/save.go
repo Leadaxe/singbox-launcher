@@ -11,6 +11,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/platform"
 )
 
 // Save атомарно записывает s в path.
@@ -110,7 +111,7 @@ func writeAtomic(path string, data []byte) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("state: close %s: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := platform.ReplaceFile(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("state: rename %s → %s: %w", tmp, path, err)
 	}

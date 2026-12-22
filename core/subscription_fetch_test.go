@@ -65,6 +65,16 @@ func newFetchTestSource(url string) *state.Source {
 	}
 }
 
+// refreshOneSubscriptionSource — скачать и занести в тот же источник. false —
+// обновлять нечего.
+func refreshOneSubscriptionSource(src *state.Source, settings locale.Settings) bool {
+	if src == nil || src.Kind != state.SourceKindSubscription || src.URL == "" {
+		return false
+	}
+	fetchSubscriptionSource(src, settings).applyTo(src)
+	return true
+}
+
 func fetchOnce(t *testing.T, src *state.Source, settings locale.Settings) {
 	t.Helper()
 	if !refreshOneSubscriptionSource(src, settings) {

@@ -35,6 +35,18 @@ const (
 type StateStore struct {
 	fileService FileServiceInterface
 	statesDir   string
+	// onCurrent (nil — не нужен) получает состояние, которое сейчас лежит в
+	// state.json: его прочитали или записали.
+	onCurrent func(*wizardmodels.WizardStateFile)
+}
+
+// OnCurrentState ставит колбэк onCurrent.
+func (ss *StateStore) OnCurrentState(fn func(*wizardmodels.WizardStateFile)) { ss.onCurrent = fn }
+
+func (ss *StateStore) noteCurrent(state *wizardmodels.WizardStateFile) {
+	if ss.onCurrent != nil {
+		ss.onCurrent(state)
+	}
 }
 
 // NewStateStore создаёт StateStore для локального таргета
@@ -112,7 +124,28 @@ func (ss *StateStore) SaveWizardState(state *wizardmodels.WizardStateFile, id st
 
 // SaveCurrentState сохраняет состояние в state.json.
 func (ss *StateStore) SaveCurrentState(state *wizardmodels.WizardStateFile) error {
-	return ss.SaveWizardState(state, "")
+	if err := ss.SaveWizardState(state, ""); err != nil {
+		return err
+	}
+	ss.noteCurrent(state)
+	return nil
+}
+
+// SaveCurrentStateOver сохраняет состояние окна в state.json, перенося в него
+// загрузки подписок и вердикты ядра, появившиеся в файле после base
+// (corestate.SaveOver). state.Sources после вызова — то, что записано.
+func (ss *StateStore) SaveCurrentStateOver(state *wizardmodels.WizardStateFile, base corestate.SourcesBase) error {
+	if state == nil {
+		return fmt.Errorf("state cannot be nil")
+	}
+	if err := ss.ensureStatesDir(); err != nil {
+		return err
+	}
+	if err := corestate.SaveOver(ss.getStateFilePath(""), state, base); err != nil {
+		return fmt.Errorf("failed to save state: %w", err)
+	}
+	ss.noteCurrent(state)
+	return nil
 }
 
 // LoadWizardState загружает state по ID через corestate.Load (auto-migrate v2-v4 → v5).
@@ -125,7 +158,11 @@ func (ss *StateStore) LoadWizardState(id string) (*wizardmodels.WizardStateFile,
 
 // LoadCurrentState загружает state.json.
 func (ss *StateStore) LoadCurrentState() (*wizardmodels.WizardStateFile, error) {
-	return ss.loadStateFromFile(ss.getStateFilePath(""), "")
+	state, err := ss.loadStateFromFile(ss.getStateFilePath(""), "")
+	if err == nil {
+		ss.noteCurrent(state)
+	}
+	return state, err
 }
 
 // loadStateFromFile — общий путь Load через corestate.
@@ -252,7 +289,7 @@ func (ss *StateStore) DeleteWizardState(id string) error {
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		return fmt.Errorf("state file not found: %s", filePath)
 	}
-	if err := os.Remove(filePath); err != nil {
+	if err := corestate.RemoveFile(filePath); err != nil {
 		return fmt.Errorf("failed to delete state file: %w", err)
 	}
 	debuglog.InfoLog("DeleteWizardState: deleted state file %s", filePath)

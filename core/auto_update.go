@@ -156,8 +156,7 @@ func (ac *AppController) runScheduledRefresh(trigger string) {
 		if src.Kind != state.SourceKindSubscription || !src.Enabled || src.URL == "" {
 			continue
 		}
-		// Неудача ждёт следующего обхода, а не полного периода источника.
-		if !subscriptionFetchFailed(&src) && !sourceIsStale(&src, settings, now) {
+		if !sourceIsStale(&src, settings, now) {
 			skipped++
 			continue
 		}
@@ -170,8 +169,12 @@ func (ac *AppController) runScheduledRefresh(trigger string) {
 
 // sourceIsStale — true если с последней попытки fetch прошло >=
 // effective_reload. Время попытки — канонический updateStatus.last_attempt_at.
-// Source без единой попытки считается stale.
+// Source без единой попытки считается stale, как и источник, чья последняя
+// загрузка не удалась: неудача ждёт следующего обхода, а не полного периода.
 func sourceIsStale(src *state.Source, settings locale.Settings, now time.Time) bool {
+	if subscriptionFetchFailed(src) {
+		return true
+	}
 	lastAttempt := ""
 	if src.UpdateStatus != nil {
 		lastAttempt = src.UpdateStatus.LastAttemptAt

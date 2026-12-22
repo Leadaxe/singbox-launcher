@@ -77,6 +77,12 @@ func update(path string, create bool, mutate func(*State) error) error {
 	return nil
 }
 
+// RemoveFile удаляет файл состояния под блокировкой его пути.
+func RemoveFile(path string) error {
+	defer lockFile(path)()
+	return os.Remove(path)
+}
+
 // WriteFile записывает готовые байты файла состояния: копия снимка обязана
 // остаться той же до байта, поэтому через разбор она не идёт.
 func WriteFile(path string, data []byte) error {

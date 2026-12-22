@@ -52,6 +52,8 @@ type WizardPresenter struct {
 	// outboundOptionsDebounce: отложенный RefreshOutboundOptions при частых правках JSON/prefix (ScheduleRefreshOutboundOptionsDebounced).
 	outboundOptionsDebounceMu    sync.Mutex
 	outboundOptionsDebounceTimer *time.Timer
+
+	windowOrigin
 }
 
 // NewWizardPresenter создает новый презентер визарда.
