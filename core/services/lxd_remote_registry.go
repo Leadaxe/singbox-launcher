@@ -468,7 +468,7 @@ func (r *RemoteRegistry) saveLocked(list []RemoteDaemon) error {
 		err = os.Chmod(tmp, platform.DefaultFileMode)
 	}
 	if err == nil {
-		err = os.Rename(tmp, r.path())
+		err = platform.ReplaceFile(tmp, r.path())
 	}
 	if err != nil {
 		_ = os.Remove(tmp) // best effort: важна ошибка записи

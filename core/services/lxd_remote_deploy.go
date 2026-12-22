@@ -148,7 +148,7 @@ func (r *RemoteRegistry) keepDeployedConfig(id string, built, sent []byte) {
 	tmp := path + ".tmp"
 	err = os.WriteFile(tmp, sent, platform.DefaultFileMode)
 	if err == nil {
-		err = os.Rename(tmp, path)
+		err = platform.ReplaceFile(tmp, path)
 	}
 	if err != nil {
 		_ = os.Remove(tmp)

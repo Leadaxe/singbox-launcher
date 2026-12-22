@@ -118,7 +118,7 @@ func replaceFileAtomically(target string, data []byte) error {
 		writeErr = os.Chmod(tmp, 0o644)
 	}
 	if writeErr == nil {
-		writeErr = os.Rename(tmp, target)
+		writeErr = platform.ReplaceFile(tmp, target)
 	}
 	if writeErr != nil {
 		_ = os.Remove(tmp) // best-effort: прежний target остался нетронутым

@@ -260,7 +260,7 @@ func installRuleSetFile(ctx context.Context, body io.Reader, destPath string, ke
 	if err := os.Chmod(tmpPath, platform.DefaultFileMode); err != nil {
 		return 0, false, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
 	}
-	if err := os.Rename(tmpPath, destPath); err != nil {
+	if err := platform.ReplaceFile(tmpPath, destPath); err != nil {
 		return 0, false, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
 	}
 	return written, true, nil

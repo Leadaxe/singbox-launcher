@@ -117,7 +117,7 @@ func SaveGLState(d paths.DataDir, s GLState) error {
 	if err := os.WriteFile(tmp, data, DefaultFileMode); err != nil {
 		return fmt.Errorf("gl: write temp state: %w", err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := ReplaceFile(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("gl: rename state: %w", err)
 	}

@@ -509,7 +509,7 @@ func writeSettingsFile(path string, s Settings) error {
 		err = os.Chmod(tmp, platform.DefaultFileMode)
 	}
 	if err == nil {
-		err = os.Rename(tmp, path)
+		err = platform.ReplaceFile(tmp, path)
 	}
 	if err != nil {
 		_ = os.Remove(tmp) // best effort: the write error is what matters

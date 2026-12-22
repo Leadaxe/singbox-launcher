@@ -232,11 +232,11 @@ func removeStaleCandidates(configPath string) {
 
 // promoteCandidate — атомарная замена config.json кандидатом.
 //
-// `os.Rename` в пределах одного каталога атомарен: в худшем случае (сбой,
+// Переименование в пределах одного каталога атомарно: в худшем случае (сбой,
 // потеря питания) на диске остаётся целый предыдущий config.json, и
 // работающее ядро продолжает на нём.
 func promoteCandidate(candidate, configPath string) error {
-	if err := os.Rename(candidate, configPath); err != nil {
+	if err := platform.ReplaceFile(candidate, configPath); err != nil {
 		return fmt.Errorf("promote candidate: %w", err)
 	}
 	return nil
