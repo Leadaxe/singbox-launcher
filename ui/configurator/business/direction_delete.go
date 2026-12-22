@@ -112,12 +112,12 @@ func SwitchRootNodeSingleTargets(model *wizardmodels.WizardModel, tag, target st
 	})
 }
 
-// DefaultReplacementTarget — цель по умолчанию: vpn-1, если она есть среди
-// целей, иначе первая.
-func DefaultReplacementTarget(targets []string) string {
-	for _, t := range targets {
-		if t == "vpn-1" {
-			return t
+// DefaultReplacementTarget — цель по умолчанию: основное Направление шаблона,
+// если оно есть среди целей, иначе первая.
+func DefaultReplacementTarget(model *wizardmodels.WizardModel, targets []string) string {
+	if model != nil {
+		if main := model.TemplateData.MainDirectionTag(); main != "" && containsString(targets, main) {
+			return main
 		}
 	}
 	if len(targets) > 0 {

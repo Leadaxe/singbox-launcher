@@ -129,6 +129,9 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 			if c.fails && string(live) != previous {
 				t.Errorf("прежний config.json заменён:\n%s", live)
 			}
+			if entries, ready, _ := config.BuildReport(); c.fails && (ready || len(entries) == 0 || entries[len(entries)-1].Kind != config.BuildReportFailed) {
+				t.Errorf("в отчёте остановленной сборки нет причины: готов=%v %+v", ready, entries)
+			}
 			liveReport := ""
 			if !c.fails {
 				liveReport = strings.Join(buildReportLines(t), "\n")

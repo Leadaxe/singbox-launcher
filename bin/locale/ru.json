@@ -7295,6 +7295,12 @@
   "The config was not built": {
     "value": "Конфиг не собран"
   },
+  "There is no config.json yet: the VPN will not start until you fix this.": {
+    "value": "Файла config.json ещё нет: VPN не запустится, пока вы это не исправите."
+  },
+  "The new config was not applied: %v": {
+    "value": "Новый конфиг не применён: %v"
+  },
   "config.json was not replaced: the previous one is still in use.": {
     "value": "config.json не заменён: в работе прежний."
   },

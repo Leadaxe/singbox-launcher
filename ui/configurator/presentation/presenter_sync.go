@@ -37,7 +37,7 @@ package presentation
 
   • Пустой текст/выбор у Select до отрисовки: в syncGUIToModel специальные ветки «keep model»,
     см. dnsSelectReadLooksStale / dnsSelectOptionsMissingModelTag; Entry / strategy / Final outbound —
-    internal/wizardsync (GuiTextAwaitingProgrammaticFill, FinalOutboundSelectReadLooksStale), юнит-тесты без Fyne.
+    internal/wizardsync (GuiTextAwaitingProgrammaticFill), юнит-тесты без Fyne.
 */
 import (
 	"strings"
@@ -382,10 +382,8 @@ func (p *WizardPresenter) syncGUIToModelSourceParserFinal(ready bool) bool {
 	}
 	if gs.FinalOutboundSelect != nil {
 		newValue := gs.FinalOutboundSelect.Selected()
-		opts := wizardbusiness.FinalTargetOptions(p.model)
-		if wizardsync.FinalOutboundSelectReadLooksStale(ready, newValue, p.model.SelectedFinalOutbound, opts) {
-			// keep model
-		} else if p.model.SelectedFinalOutbound != newValue {
+		// Пустым выбор не бывает: пикер ещё не заполнен, модель остаётся.
+		if newValue != "" && p.model.SelectedFinalOutbound != newValue {
 			p.model.SelectedFinalOutbound = newValue
 			changed = true
 		}

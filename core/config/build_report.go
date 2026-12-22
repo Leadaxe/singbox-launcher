@@ -93,6 +93,10 @@ const (
 	// Отдельный вид, а не emit_degraded: причина не в источнике и не в узлах,
 	// а в шаблоне или настройках — и она объясняет всё, что ниже в «Итоге».
 	BuildReportTemplateDegraded BuildReportKind = "template_degraded"
+
+	// BuildReportFailed — попытка не дала config.json: сборка остановлена или
+	// ядро отвергло конфиг. Остальные записи — что успело собраться до этого.
+	BuildReportFailed BuildReportKind = "build_failed"
 )
 
 // BuildReportEntry — одна запись отчёта.

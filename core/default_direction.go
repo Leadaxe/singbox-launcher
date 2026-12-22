@@ -4,6 +4,7 @@ package core
 
 import (
 	"errors"
+	"os"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/events"
@@ -42,7 +43,7 @@ func UserError(err error) error {
 }
 
 // stoppedByDefaultDirection — сборка config.json остановлена из-за Default
-// direction: файл прежний, причина показана диалогом, как отказ ядра. nil —
+// direction: файл не тронут, причина показана диалогом, как отказ ядра. nil —
 // ошибка другая.
 func (ac *AppController) stoppedByDefaultDirection(err error) error {
 	var e *build.RouteFinalUnavailableError
@@ -50,13 +51,24 @@ func (ac *AppController) stoppedByDefaultDirection(err error) error {
 		return nil
 	}
 	debuglog.ErrorLog("RebuildConfigIfDirty: config not built: %v", e)
+	_, statErr := os.Stat(ac.FileService.ConfigPath)
+	rejected := &ConfigRejectedError{Err: e, NoPrevious: errors.Is(statErr, os.ErrNotExist)}
 	if ac.UIService != nil && ac.UIService.MainWindow != nil {
 		dialogs.ShowErrorText(ac.UIService.MainWindow, locale.T("The config was not built"),
-			UserError(e).Error()+"\n\n"+locale.T("config.json was not replaced: the previous one is still in use."))
+			UserError(e).Error()+"\n\n"+rejected.previousText())
 	}
 	if ac.EventBus != nil {
 		ac.EventBus.Publish(events.Event{Kind: events.ConfigBuilt,
 			Payload: events.ConfigBuiltPayload{OK: false, Warnings: []string{e.Error()}}})
 	}
-	return &ConfigRejectedError{Err: e}
+	return rejected
+}
+
+// previousText — что осталось в работе, когда сборку остановило Default
+// direction.
+func (e *ConfigRejectedError) previousText() string {
+	if e.NoPrevious {
+		return locale.T("There is no config.json yet: the VPN will not start until you fix this.")
+	}
+	return locale.T("config.json was not replaced: the previous one is still in use.")
 }

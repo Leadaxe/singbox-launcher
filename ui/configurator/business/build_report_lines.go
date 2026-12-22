@@ -39,6 +39,7 @@ func BuildReportLines(entries []config.BuildReportEntry) []BuildReportLine {
 	// на её узлы), и читать список сверху вниз надо начиная с корня.
 	// Текст template_degraded — общий рендер «субъект: текст кода реестра».
 	order := map[config.BuildReportKind]int{
+		config.BuildReportFailed:            -1,
 		config.BuildReportTemplateDegraded:  0,
 		config.BuildReportSourceParseFailed: 1,
 		config.BuildReportSourceExcluded:    2,

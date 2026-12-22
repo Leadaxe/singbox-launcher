@@ -14,6 +14,7 @@
 package core
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -401,6 +402,23 @@ func FeedBuildReportFromTemplate(gen config.BuildGeneration, warnings []template
 		})
 	}
 	config.AddBuildReportEntries(gen, entries)
+}
+
+// feedBuildReportFromFailure кладёт в отчёт, почему попытка не дала config.json:
+// любая ошибка после её начала. Готовым отчёт не становится — это признак
+// состоявшейся сборки (FinishBuildReport). Отменённый запуск причиной не считается.
+func feedBuildReportFromFailure(gen config.BuildGeneration, err error) {
+	if err == nil || errors.Is(err, errStartCancelled) {
+		return
+	}
+	var rejected *ConfigRejectedError
+	if errors.As(err, &rejected) {
+		err = rejected.Err
+	}
+	config.AddBuildReportEntries(gen, []config.BuildReportEntry{{
+		Kind:   config.BuildReportFailed,
+		Reason: locale.Tf("The new config was not applied: %v", UserError(err)),
+	}})
 }
 
 // FeedBuildReportFromRouteLosses кладёт в отчёт ссылки маршрута и DNS на тег,

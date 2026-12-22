@@ -720,6 +720,9 @@ func createFinalOutboundSelect(
 	finalSelect.Title = locale.T("Default direction")
 	presenter.FillFinalPicker(finalSelect)
 	finalSelect.OnChanged = func(value string) {
+		if value == "" {
+			return
+		}
 		model.SelectedFinalOutbound = value
 		presenter.MarkAsChanged()
 	}

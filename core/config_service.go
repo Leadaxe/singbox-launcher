@@ -175,7 +175,7 @@ func subscriptionsResultMessage(refresh subscriptionsRefresh, result *config.Out
 	msg += generationNotes(result)
 	switch {
 	case rejected && !notReplaced.byCore():
-		msg += "\n" + locale.T("config.json was not replaced: the previous one is still in use.")
+		msg += "\n" + notReplaced.previousText()
 	case rejected:
 		// Причину уже показал диалог сборки.
 		msg += "\n" + locale.T("The core did not accept the new config, the previous one stays in use.")

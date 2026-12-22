@@ -58,7 +58,7 @@ func showSourceRowDeleteDialog(
 		groupTag := strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
 		if rules, final, dns := wizardbusiness.RootNodeSingleTargets(m, groupTag); len(rules) > 0 || final || len(dns) > 0 {
 			switchBlock, switchTarget = outbounds_configurator.NewSwitchTargetBlock(
-				wizardbusiness.RootNodeReplacementTargets(m, groupTag), rules, final, dns,
+				m, wizardbusiness.RootNodeReplacementTargets(m, groupTag), rules, final, dns,
 				func(v string) { switchTarget = v })
 		}
 	}

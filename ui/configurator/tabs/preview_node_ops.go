@@ -470,7 +470,7 @@ func newFolderTargetsBlock(m *wizardmodels.WizardModel, tags map[string]bool) (f
 	}
 	target := new(string)
 	block, def := outbounds_configurator.NewSwitchTargetBlock(
-		wizardbusiness.ReplacementTargetsFor(m, tags), rules, false, dns, func(v string) { *target = v })
+		m, wizardbusiness.ReplacementTargetsFor(m, tags), rules, false, dns, func(v string) { *target = v })
 	*target = def
 	return block, target
 }

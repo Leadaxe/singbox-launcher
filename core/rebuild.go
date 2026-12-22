@@ -40,11 +40,12 @@ func (e *CoreCheckTimeoutError) Error() string {
 
 // ConfigRejectedError — config.json НЕ заменён: ядро отвергло собранный конфиг
 // или не успело его проверить, либо сборку остановило Default direction
-// (stoppedByDefaultDirection). На диске остался
-// прежний файл. Диалог с причиной RebuildConfigIfDirty уже показала, поэтому
+// (stoppedByDefaultDirection). На диске остался прежний файл, если он был. Диалог с причиной RebuildConfigIfDirty уже показала, поэтому
 // вызывающий свой не показывает (IsConfigRejected).
 type ConfigRejectedError struct {
 	Err error // последний ответ `sing-box check` или *build.RouteFinalUnavailableError
+	// NoPrevious — прежнего config.json нет. Ставит stoppedByDefaultDirection.
+	NoPrevious bool
 }
 
 func (e *ConfigRejectedError) Error() string {
@@ -173,7 +174,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 // rebuildConfig — тело RebuildConfigIfDirty. abandoned != nil — сборка идёт
 // ради запуска ядра и бросается, когда он отменён: перед каждым кругом
 // проверки и перед вопросом страховки.
-func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) error {
+func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (failure error) {
 	if ac == nil || ac.StateService == nil {
 		return nil
 	}
@@ -277,6 +278,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) err
 	ac.ensureMissingRuleSets(s, td)
 
 	gen := config.StartBuildReport()
+	defer func() { feedBuildReportFromFailure(gen, failure) }()
 	FeedBuildReportFromParser(gen, parserRes)
 	// SPEC 118 W4: деградации последнего fetch — из состояния, не из разбора
 	// (тела сборка не читает). Кладутся в ту же попытку: пользователю нужен

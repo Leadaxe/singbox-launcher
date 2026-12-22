@@ -93,7 +93,12 @@ func TestDefaultWizardFlow_NextNextFinish(t *testing.T) {
 	// template seeds (currently nothing; preset bundles add their own state.Rules).
 	model.RulesLibraryMerged = true
 
-	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
+	// Разбор узлов дал бы основное Направление; выбор пуст — ставится умолчание шаблона.
+	model.GeneratedOutbounds = []string{`{"tag":"proxy-out","type":"selector","outbounds":["direct-out"]}`}
+	EnsureFinalSelected(model)
+	if model.SelectedFinalOutbound != "proxy-out" {
+		t.Fatalf("умолчание Default direction: %q", model.SelectedFinalOutbound)
+	}
 	ApplyWizardDNSTemplate(model)
 	ApplyDNSVarsFromSettingsToModel(model)
 
@@ -176,7 +181,12 @@ func TestWizardFlowWithCustomRules(t *testing.T) {
 	}
 	model.CustomRules = append(model.CustomRules, customRule)
 
-	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
+	// Разбор узлов дал бы основное Направление; выбор пуст — ставится умолчание шаблона.
+	model.GeneratedOutbounds = []string{`{"tag":"proxy-out","type":"selector","outbounds":["direct-out"]}`}
+	EnsureFinalSelected(model)
+	if model.SelectedFinalOutbound != "proxy-out" {
+		t.Fatalf("умолчание Default direction: %q", model.SelectedFinalOutbound)
+	}
 	ApplyWizardDNSTemplate(model)
 
 	// SPEC 045 hardening: build pipeline now requires local SRS files.
