@@ -1,30 +1,50 @@
-# Sing-Box Launcher
+# Sing-Box Launcher — desktop sing-box GUI client for Windows, macOS and Linux (from source)
 
-**🌐 Language**: English | [Русский](README.ru.md)
+**🌐 Language**: English | [Русский](README.ru.md) | [简体中文](README.zh-CN.md)
 
-[![GitHub](https://img.shields.io/badge/GitHub-Leadaxe%2Fsingbox--launcher-blue)](https://github.com/Leadaxe/singbox-launcher)
-[![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://golang.org/)
-[![Version](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Leadaxe/singbox-launcher/releases)
+[![Latest release](https://img.shields.io/github/v/release/Leadaxe/singbox-launcher?label=release)](https://github.com/Leadaxe/singbox-launcher/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Leadaxe/singbox-launcher/total?label=downloads)](https://github.com/Leadaxe/singbox-launcher/releases)
+[![Stars](https://img.shields.io/github/stars/Leadaxe/singbox-launcher?style=flat&label=stars)](https://github.com/Leadaxe/singbox-launcher)
+[![License](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-**Desktop platform for network routing and traffic analysis. 18 connection protocols, configuration depth and API at enterprise level. Built on top of the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) fork (upstream sing-box + XHTTP transport + AmneziaWG 2.0) as execution engine — on every platform, including the Windows 7 32-bit legacy build. Drives its own core and, over a mutually-authenticated channel, the cores of remote machines — a router or a VPS — each with its own config.**
+**Sing-Box Launcher** is a free, open-source VPN and proxy client for the desktop with a graphical interface for [sing-box](https://sing-box.sagernet.org/). Paste a subscription URL or a server link, choose which traffic goes through which server, and press **Start**. It is for people who want sing-box without writing `config.json` by hand, and for those who need its routing and DNS rules in full. It runs on [sing-box-lx](https://github.com/Leadaxe/sing-box-lx), a sing-box fork that adds the XHTTP transport and AmneziaWG 2.0. It supports 18 protocols, including VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN and Tailscale.
 
-**Repository**: [https://github.com/Leadaxe/singbox-launcher](https://github.com/Leadaxe/singbox-launcher)
+## Download
+
+**[Download the latest release](https://github.com/Leadaxe/singbox-launcher/releases/latest)** and pick the file for your system:
+
+| System | File or command |
+| --- | --- |
+| Windows 10 / 11 x64, installer (recommended) | `singbox-launcher-<version>-win64-setup.exe` |
+| Windows 10 / 11 x64, portable | `…-win64-full.zip` (core included) or `…-win64.zip` (the core is downloaded from the app) |
+| Windows 7 (x86 / x64) | `…-win7-32.zip` |
+| macOS 12 and newer, Intel; macOS 13 and newer, Apple Silicon | `…-macos.zip` or the [install script](#macos-1) |
+| macOS 10.13–11, Intel | `…-macos-catalina.zip` |
+| macOS, [Homebrew](https://github.com/Leadaxe/homebrew-tap) | `brew install --cask leadaxe/tap/singbox-launcher` |
+| Linux | no ready-made builds: [build from source](docs/BUILD_LINUX.md) |
+
+The files are not signed with a developer certificate, so Windows and macOS may show a warning on first launch. What to do is described in [Installation](#installation).
+
+## Ecosystem
+
+- **[L×Box for Android](https://github.com/Leadaxe/LxBox)** — the phone client by the same author, on the same core: [Google Play](https://play.google.com/store/apps/details?id=com.leadaxe.lxbox) · [F-Droid](https://f-droid.org/packages/com.leadaxe.lxbox/) · [GitHub](https://github.com/Leadaxe/LxBox/releases/latest).
+- **[sing-box-lx](https://github.com/Leadaxe/sing-box-lx)** — the core both apps run on.
+
+Subscriptions, servers, rules and DNS settings move between the phone and the computer in one file: **Configurator → Final → Backup**.
 
 ---
 
-![Core dashboard and Config Wizard](docs/screenshots/01-hero-core-and-wizard.png)
+![Sing-Box Launcher: Configurator and main window, an earlier version](docs/screenshots/06-traffic-profiler.png)
+
+*Left: the subscription list in the Configurator. Right: the main window. The screenshot is from a May 2026 version; the tabs differ in the current one.*
 
 ## What it is
 
-A cross-platform desktop client (Windows, macOS, Linux) that wraps sing-box and adds the entire surface around it: visual configurator, multi-subscription management, per-server switching with ping, network observability, declarative routing with preset bundles, a local HTTP API, and self-healing supervision.
-
-Four layers that together define the product:
-
-- **User layer** — one-button start/stop, subscription URL → working VPN flow, server picker with ping, declarative rules via checkboxes, Traffic Profiler window with per-process attribution.
-- **Power layer** — Configurator with full sing-box rule semantics (CIDR, domain regex, process matching, sniff, GeoIP/Geosite via SRS), preset bundles with `if`/`if_or` conditions, DNS server selection with conditional rules.
-- **Fleet layer** — the **Remote** tab manages other machines (router, VPS, another Mac) running the core as a daemon: each has its own wizard profile and built config, its own Start/Stop and Deploy, its own traffic profiler and host telemetry window.
-- **Headless layer** — bearer-auth Debug API on `127.0.0.1`, ~30 local endpoints covering state read/write, action triggers, traffic capture control, and a one-shot snapshot endpoint for support workflows.
+- **Everyday use** — start and stop with one button, switch servers in a list with ping, turn routing rules on with checkboxes.
+- **Your own routing** — the Configurator builds rules by domain, IP address, port, process and GeoIP / Geosite rule-sets, and sends DNS queries for chosen names to chosen servers.
+- **Seeing the traffic** — the Traffic Profiler shows which process connects where and through which server.
+- **Other machines** — the **Remote** tab manages the core on a router, a VPS or another Mac. Each machine has its own profile, config, Start / Stop and traffic profiler.
+- **Automation** — a local HTTP API on `127.0.0.1`, protected by a token and off by default, reads and changes the state and runs actions.
 
 ## Features
 

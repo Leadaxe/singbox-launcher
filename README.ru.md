@@ -1,15 +1,36 @@
-# Sing-Box Launcher
+# Sing-Box Launcher — клиент sing-box с графическим интерфейсом для Windows, macOS и Linux (из исходников)
 
-**🌐 Язык**: [English](README.md) | Русский
+**🌐 Язык**: [English](README.md) | Русский | [简体中文](README.zh-CN.md)
 
-[![GitHub](https://img.shields.io/badge/GitHub-Leadaxe%2Fsingbox--launcher-blue)](https://github.com/Leadaxe/singbox-launcher)
-[![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://golang.org/)
-[![Version](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Leadaxe/singbox-launcher/releases)
+[![Последний выпуск](https://img.shields.io/github/v/release/Leadaxe/singbox-launcher?label=release)](https://github.com/Leadaxe/singbox-launcher/releases/latest)
+[![Скачивания](https://img.shields.io/github/downloads/Leadaxe/singbox-launcher/total?label=downloads)](https://github.com/Leadaxe/singbox-launcher/releases)
+[![Звёзды](https://img.shields.io/github/stars/Leadaxe/singbox-launcher?style=flat&label=stars)](https://github.com/Leadaxe/singbox-launcher)
+[![Лицензия](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-**Десктоп-платформа сетевой маршрутизации и анализа трафика. 18 протоколов соединений, глубина настроек и API уровня Enterprise. Поверх форка [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) (upstream sing-box + XHTTP + AmneziaWG 2.0) как execution-engine — на всех платформах, включая Windows 7 32-бит. Управляет своим ядром и — по взаимно аутентифицированному каналу — ядрами удалённых машин (роутер, VPS), у каждой свой конфиг.**
+**Sing-Box Launcher** — бесплатный VPN- и прокси-клиент для компьютера с открытым кодом, графический интерфейс для [sing-box](https://sing-box.sagernet.org/). Вставьте адрес подписки или ссылку на сервер, выберите, какой трафик через какой сервер идёт, и нажмите **Старт**. Он для тех, кому нужен sing-box без ручной правки `config.json`, и для тех, кому нужны все его правила маршрутизации и DNS. Работает на ядре [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) — форке sing-box с транспортом XHTTP и AmneziaWG 2.0. Поддерживает 18 протоколов, среди них VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN и Tailscale.
 
-**Репозиторий**: [https://github.com/Leadaxe/singbox-launcher](https://github.com/Leadaxe/singbox-launcher)
+## Скачать
+
+**[Скачать последний выпуск](https://github.com/Leadaxe/singbox-launcher/releases/latest)** и выбрать файл для своей системы:
+
+| Система | Файл или команда |
+| --- | --- |
+| Windows 10 / 11 x64, установщик (рекомендуется) | `singbox-launcher-<версия>-win64-setup.exe` |
+| Windows 10 / 11 x64, без установки | `…-win64-full.zip` (ядро внутри) или `…-win64.zip` (ядро скачивается из приложения) |
+| Windows 7 (x86 / x64) | `…-win7-32.zip` |
+| macOS 12 и новее на Intel, macOS 13 и новее на Apple Silicon | `…-macos.zip` или [install-скрипт](#macos-1) |
+| macOS 10.13–11 на Intel | `…-macos-catalina.zip` |
+| macOS, [Homebrew](https://github.com/Leadaxe/homebrew-tap) | `brew install --cask leadaxe/tap/singbox-launcher` |
+| Linux | готовых сборок нет: [сборка из исходников](docs/BUILD_LINUX.ru.md) |
+
+Файлы не подписаны сертификатом разработчика, поэтому Windows и macOS могут показать предупреждение при первом запуске. Что делать, написано в разделе [Установка](#установка).
+
+## Экосистема
+
+- **[L×Box для Android](https://github.com/Leadaxe/LxBox)** — клиент для телефона от того же автора, на том же ядре: [Google Play](https://play.google.com/store/apps/details?id=com.leadaxe.lxbox) · [F-Droid](https://f-droid.org/packages/com.leadaxe.lxbox/) · [GitHub](https://github.com/Leadaxe/LxBox/releases/latest).
+- **[sing-box-lx](https://github.com/Leadaxe/sing-box-lx)** — ядро, на котором работают оба приложения.
+
+Подписки, серверы, правила и настройки DNS переносятся между телефоном и компьютером одним файлом: **Конфигуратор → Итог → Резервная копия**.
 
 > **⚠️ Важное предупреждение**
 >
@@ -19,18 +40,17 @@
 
 ---
 
-![Главное окно и Configurator](docs/screenshots/01-hero-core-and-wizard.png)
+![Sing-Box Launcher: Конфигуратор и главное окно, одна из прошлых версий](docs/screenshots/06-traffic-profiler.png)
+
+*Слева — список подписок в Конфигураторе, справа — главное окно. Снимок сделан на версии от мая 2026 года, в действующей вкладки другие.*
 
 ## Что это
 
-Кросс-платформенный десктоп-клиент (Windows, macOS, Linux), который оборачивает sing-box и добавляет вокруг него всю поверхность управления: визуальный конфигуратор, работу с несколькими подписками, переключение серверов с пингом, сетевую observability, декларативную маршрутизацию через preset bundles, локальный HTTP API и self-healing supervision.
-
-Четыре слоя, которые вместе определяют продукт:
-
-- **Пользовательский слой** — старт/стоп одной кнопкой, поток «subscription URL → работающий VPN», переключение серверов с пингом, правила маршрутизации через чекбоксы, окно Traffic Profiler с per-process атрибуцией.
-- **Power-слой** — Configurator с полной семантикой правил sing-box (CIDR, regex доменов, process matching, sniff, GeoIP/Geosite через SRS), preset bundles с условиями `if` / `if_or`, выбор DNS-серверов с условными правилами.
-- **Флот-слой** — вкладка **Удалённые** управляет другими машинами (роутер, VPS, другой Mac), где ядро работает демоном: у каждой свой профиль визарда и собранный конфиг, свои Start/Stop и Deploy, свой профайлер трафика и окно телеметрии хоста.
-- **Headless-слой** — bearer-auth Debug API на `127.0.0.1`, ~30 локальных эндпоинтов: чтение и запись state, action-триггеры, управление capture трафика, snapshot endpoint для support workflows.
+- **На каждый день** — запуск и остановка одной кнопкой, выбор сервера в списке с пингом, правила маршрутизации включаются галочками.
+- **Своя маршрутизация** — Конфигуратор собирает правила по домену, IP-адресу, порту, процессу и наборам GeoIP / Geosite и отправляет DNS-запросы выбранных имён на выбранные серверы.
+- **Видно трафик** — профайлер показывает, какой процесс куда подключается и через какой сервер.
+- **Другие машины** — вкладка **Удалённые** управляет ядром на роутере, VPS или другом Mac. У каждой машины свой профиль, конфиг, запуск и остановка, профайлер трафика.
+- **Автоматизация** — локальный HTTP API на `127.0.0.1` с доступом по токену, по умолчанию выключен: читает и меняет состояние, запускает действия.
 
 ## Возможности
 
