@@ -118,6 +118,7 @@ the read-only legacy `ParserConfig` projection, ULID/identity, subscription node
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (idempotent add/remove preset DNS entries on Rule toggle). |
 | `save.go` | Memory→disk: `marshalDisk` (v10 layout, canonical fields only; `ParserConfig` is not read), `keepPreV9File` (`.vN.bak` before the first v10 overwrite), atomic fsync+rename, [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) backup; `MarshalV8` for debug surfaces. |
 | `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: the schema major read without loading or migrating. |
+| `window_save.go` | `SaveOver`: the Configurator's Save onto a file that changed after the window read it. Fresh subscription loads and core verdicts come from the file, everything else from the window; the third point is `SourcesBase`, the records as the window read them. |
 | `update.go` | The one writer of state files: `Update`/`UpdateOrCreate` (read → mutate → atomic write under a lock per path), `WriteFile` for byte copies; the lock order and what a mutator must not call. `Save` takes the same lock. |
 | `load_router.go` | `Load`/`Parse`: schema detection (top-level vs `meta.version`), routes to `parseV8` (v8+), the v7 document migration, or the v6/v5/v2-v4 parsers. |
 | `disk_v8.go` | `diskStateV8` (the write shape: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |

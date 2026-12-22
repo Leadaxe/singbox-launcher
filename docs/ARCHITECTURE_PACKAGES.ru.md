@@ -120,6 +120,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `sync_dns.go` | `SyncDNSOptionsWithActivePresets` (идемпотентное добавление и удаление DNS-записей пресета при переключении правила). |
 | `save.go` | Память→диск: `marshalDisk` (раскладка v10, только канонические поля; `ParserConfig` не читается), `keepPreV9File` (`.vN.bak` перед первой перезаписью в v10), атомарные fsync+rename, бэкап [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md); `MarshalV8` для отладочных поверхностей. |
 | `schema_gate.go` | `SchemaVersionOfFile` / `CheckSchemaCompatible`: мажор схемы без загрузки и миграции. |
+| `window_save.go` | `SaveOver`: Save Конфигуратора поверх файла, который изменился после чтения окном. Свежие загрузки подписок и вердикты ядра берутся из файла, остальное из окна; третья точка — `SourcesBase`, записи, какими их прочитало окно. |
 | `update.go` | Единственный вход записи файлов состояния: `Update`/`UpdateOrCreate` (чтение → правка → атомарная запись под блокировкой пути), `WriteFile` для копии байтами; порядок захвата блокировок и что нельзя звать из мутатора. `Save` берёт ту же блокировку. |
 | `load_router.go` | `Load`/`Parse`: определение схемы (top-level против `meta.version`), маршрутизация в `parseV8` (v8+), миграцию документа v7 или парсеры v6/v5/v2-v4. |
 | `disk_v8.go` | `diskStateV8` (форма записи: `meta`, `sources`, `directions`, `rules`, `vars`, `dns`, `warp`), `SchemaVersionV10` / `SchemaMetaV10`, `parseV8`. |

@@ -49,6 +49,12 @@
 - Configurator: a rule whose rule set is not downloaded is left out of the config, the same as when the VPN starts. For a remote machine, missing rule sets are downloaded before its config is built.
 - A remote machine's config no longer keeps a rule aimed at a subscription node: the rule is left out, as on this computer.
 - A config that has never been saved from the Configurator uses the template's final DNS server instead of the first one in the list.
+- Configurator: Save no longer throws away servers that a subscription update brought while the window was open, and no longer switches back on the servers the core rejected in the meantime.
+- Configurator: refreshing a subscription whose address you changed but have not saved no longer puts the servers of the new address under the old one.
+- A subscription filter or server limit saved while the subscription is loading is applied at once, not at the next update.
+- Remote: when you copy settings to a machine whose Configurator is open, it asks whether to reload them; its Save used to bring the old settings back.
+- Remote, auto-deploy: new servers reach the machine even if another subscription of that machine fails or the machine was not ready at that moment; they used to wait for the next change. A failed subscription is tried again every hour.
+- Windows: a subscription update is no longer lost when the settings file is being read at the same moment.
 
 ### Technical / Internal
 -
@@ -100,6 +106,12 @@
 - Конфигуратор: правило, чей набор правил не скачан, не попадает в конфиг — так же, как при запуске VPN. Для удалённой машины недостающие наборы скачиваются до сборки её конфига.
 - В конфиге удалённой машины больше не остаётся правило, нацеленное на узел подписки: оно пропускается, как на этом компьютере.
 - Если Конфигуратор ещё ни разу не сохраняли, последним DNS-сервером становится указанный в шаблоне, а не первый в списке.
+- Конфигуратор: Save больше не выбрасывает серверы, которые принесло обновление подписки, пока окно было открыто, и не включает обратно серверы, которые за это время отвергло ядро.
+- Конфигуратор: обновление подписки, адрес которой вы сменили, но не сохранили, больше не кладёт серверы нового адреса под старый.
+- Фильтр и лимит серверов, сохранённые во время загрузки подписки, действуют сразу, а не со следующего обновления.
+- Remote: если скопировать настройки на машину, чей Конфигуратор открыт, он спросит, перечитать ли их; раньше его Save возвращал прежние.
+- Remote, авто-деплой: новые серверы доезжают до машины, даже если другая её подписка не отвечает или машина в тот момент была не готова; раньше они ждали следующего изменения. Подписка с ошибкой опрашивается каждый час.
+- Windows: обновление подписки больше не теряется, если файл настроек в этот момент кто-то читает.
 
 ### Техническое / Внутреннее
 -

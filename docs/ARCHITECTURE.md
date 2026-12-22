@@ -1625,6 +1625,12 @@ a second build or delivery path:
   never runs under the file lock) → rebuild through `MachineConfigRebuildFunc` (the hook `ui` sets to
   `configurator.RebuildMachineConfig`, i.e. the Configurator's own Save) →
   `sha_after` → decision → `RemoteRegistry.Deploy`, the button's chain.
+- **What counts as new** is not this tick's load but the digest of all
+  subscription nodes against `RemoteDaemon.AutoDeployProgress`: nodes written by
+  the 15 s retry or next to a failed subscription are built on the next tick. The
+  first failure in a row holds the tick for the retry; a subscription that was
+  failing already does not hold the others. A config the sweep built while the
+  machine was not ready is remembered there too and sent once it is.
 - **Decision** (`autoDeployDecision`, pure, table-tested): deploy only when
   `sha_before == active_sha` (nothing manual was left undeployed) and
   `sha_after != sha_before`, and the machine is quiet — core `started`,
@@ -1637,8 +1643,9 @@ a second build or delivery path:
   `events.MachineAutoDeploy`; the machine panel turns it into a system
   notification (no dialog — nobody is watching) and reloads the row, and the
   Remote tab's node list when the active machine was redeployed. A state-file
-  rewrite also publishes `StateChanged{Source: auto-update, MachineID}` so an
-  open Configurator of that machine offers to reload instead of overwriting.
+  rewrite also publishes `StateChanged{Source: auto-update, MachineID}`; an open
+  Configurator does not ask about it: its Save carries the fresh nodes over
+  (`state.SaveOver`).
 - **Manual run:** `POST /remote/machines/{id}/auto-deploy/run[?force_refresh=1]`
   performs one consideration now and returns the outcome.
 - **Debug API rebuild** (issue #152): `POST /remote/machines/{id}/config/rebuild[?deploy=1]`
