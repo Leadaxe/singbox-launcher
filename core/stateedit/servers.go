@@ -6,7 +6,7 @@
 // вести себя так же, как одноимённая кнопка Конфигуратора. Разбор ввода,
 // уникализация тегов и чистка ссылок здесь повторяют ветки UI
 // (ui/configurator/business: parseSourceInput, AppendURLsToSources,
-// AppendNodesToFolder, editNodeLinks, editRootNameRefs) поверх тех же
+// AppendNodesToFolder, editRootNameRefs) поверх тех же
 // core-функций разбора — второго разбора ссылок здесь нет.
 //
 // Пакет не сохраняет состояние и не пересобирает конфиг: загрузку, нормы
@@ -250,20 +250,18 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 // freeServerTag — raw или первое свободное «raw #2»…: свободен и финальный тег
 // среди names, и сырой среди узлов папки inFolder. Имя сразу занимается.
 func freeServerTag(names, inFolder map[string]bool, policy *state.TagPolicy, raw string) string {
-	tag := raw
-	base, k := state.NumberedNameBase(raw)
-	for ; tag != ""; k++ {
-		final, _ := state.NodeLinkFinalTag(policy, tag)
-		if !inFolder[tag] && !names[final] {
-			if inFolder != nil {
-				inFolder[tag] = true
-			}
-			if final != "" {
-				names[final] = true
-			}
-			break
-		}
-		tag = state.NumberedName(base, k)
+	tag := state.FreeName(raw, func(name string) bool {
+		final, _ := state.NodeLinkFinalTag(policy, name)
+		return inFolder[name] || names[final]
+	})
+	if tag == "" {
+		return ""
+	}
+	if inFolder != nil {
+		inFolder[tag] = true
+	}
+	if final, ok := state.NodeLinkFinalTag(policy, tag); ok {
+		names[final] = true
 	}
 	return tag
 }
@@ -694,93 +692,58 @@ func isTailscaleNode(n *state.Node) bool {
 // dropContainerLinks снимает члены групп, ссылающиеся на ВЕСЬ контейнер id
 // (type folder | subscription, SPEC 201). Возвращает места снятых ссылок.
 func dropContainerLinks(st *state.State, id string) []string {
-	var where []string
 	if id == "" {
 		return nil
 	}
-	visit := func(n *state.Node, holder string) {
-		g := n.Group
-		if g == nil {
-			return
+	places := dropLinks(st, func(l state.NodeLink, _ string) bool {
+		return l.IsContainerLink() && strings.TrimSpace(l.FolderID) == id
+	})
+	return linkPlaceNames(places, func(p state.LinkPlace) string {
+		s := &st.Sources[p.Source]
+		if p.Node < 0 {
+			return s.Tag
 		}
-		kept := g.Members[:0:0]
-		for _, l := range g.Members {
-			if l.IsContainerLink() && strings.TrimSpace(l.FolderID) == id {
-				continue
-			}
-			kept = append(kept, l)
-		}
-		if len(kept) != len(g.Members) {
-			g.Members = kept
-			where = append(where, holder+".group.members")
-		}
-	}
-	for i := range st.Sources {
-		s := &st.Sources[i]
-		visit(&s.Node, s.Tag)
-		for k := range s.Nodes {
-			visit(&s.Nodes[k], s.Name+"/"+s.Nodes[k].Tag)
-		}
-	}
-	return where
+		return s.Name + "/" + s.Nodes[p.Node].Tag
+	})
 }
 
-// dropNodeLinks снимает все NodeLink, адресующие target: detour узлов и
-// папок, хопы цепочек, члены и умолчания групп — в корне и в составе
-// контейнеров (реестр ссылок editNodeLinks Конфигуратора). Ссылка без
-// folder_id адресует корень у detour и хопа, а у члена группы внутри
-// контейнера — сам контейнер. Возвращает места снятых ссылок.
+// dropNodeLinks снимает все NodeLink, адресующие target, в корне и в составе
+// контейнеров. Возвращает места снятых ссылок.
 func dropNodeLinks(st *state.State, target state.NodeLink) []string {
-	var where []string
-	addresses := func(l state.NodeLink, space string) bool {
-		fid := strings.TrimSpace(l.FolderID)
-		if fid == "" {
-			fid = space
-		}
-		return fid == target.FolderID && l.Tag == target.Tag
-	}
-	dropList := func(links []state.NodeLink, space string) ([]state.NodeLink, bool) {
-		kept := links[:0:0]
-		for _, l := range links {
-			if !addresses(l, space) {
-				kept = append(kept, l)
-			}
-		}
-		return kept, len(kept) != len(links)
-	}
-	visit := func(n *state.Node, space, holder string) {
-		if n.Detour != nil && addresses(*n.Detour, "") {
-			n.Detour = nil
-			where = append(where, holder+".detour")
-		}
-		if hops, hit := dropList(n.Hops, ""); hit {
-			n.Hops = hops
-			where = append(where, holder+".hops")
-		}
-		if g := n.Group; g != nil {
-			if members, hit := dropList(g.Members, space); hit {
-				g.Members = members
-				where = append(where, holder+".group.members")
-			}
-			if g.Default != nil && addresses(*g.Default, space) {
-				g.Default = nil
-				where = append(where, holder+".group.default")
-			}
-		}
-	}
-	for i := range st.Sources {
-		s := &st.Sources[i]
+	places := dropLinks(st, func(l state.NodeLink, space string) bool { return l.Addresses(space, target) })
+	return linkPlaceNames(places, func(p state.LinkPlace) string {
+		s := &st.Sources[p.Source]
 		name := s.Tag
 		if s.Kind == state.SourceKindFolder || s.Kind == state.SourceKindSubscription {
 			name = s.Name
 		}
-		visit(&s.Node, "", fmt.Sprintf("source %q", name))
-		space := strings.TrimSpace(s.ID)
-		for k := range s.Nodes {
-			visit(&s.Nodes[k], space, fmt.Sprintf("source %q node %q", name, s.Nodes[k].Tag))
+		if p.Node < 0 {
+			return fmt.Sprintf("source %q", name)
 		}
+		return fmt.Sprintf("source %q node %q", name, s.Nodes[p.Node].Tag)
+	})
+}
+
+func dropLinks(st *state.State, match func(l state.NodeLink, space string) bool) []state.LinkPlace {
+	return state.EditNodeLinks(st.Sources, func(l state.NodeLink, space string) (state.NodeLink, state.LinkAction) {
+		if match(l, space) {
+			return l, state.LinkDrop
+		}
+		return l, state.LinkKeep
+	})
+}
+
+// linkPlaceNames — места ответа: «держатель.поле», список — один раз, сколько
+// бы ссылок из него ни вышло.
+func linkPlaceNames(places []state.LinkPlace, holder func(state.LinkPlace) string) []string {
+	var out []string
+	for i, p := range places {
+		if i > 0 && places[i-1] == p {
+			continue
+		}
+		out = append(out, holder(p)+"."+string(p.Field))
 	}
-	return where
+	return out
 }
 
 // nameRefs — ссылки на корневое имя строкой, которые удаление не правит:

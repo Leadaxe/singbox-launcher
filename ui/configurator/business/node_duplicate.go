@@ -96,7 +96,7 @@ func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (st
 	if err != nil {
 		return "", err
 	}
-	c := cloneCanonicalNodeForMove(*node)
+	c := cloneNodeForMove(*node)
 	c.Enabled = false
 	c.DisabledByRule = false
 	reseedTailscaleStateDir(&c)

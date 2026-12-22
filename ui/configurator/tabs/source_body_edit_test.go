@@ -256,7 +256,7 @@ func TestUnappliedJSONAskedBeforeSave(t *testing.T) {
 	}
 	run := func(editorText string, choice pendingEditChoice) outcome {
 		m := &wizardmodels.WizardModel{Sources: []wizardmodels.Source{*serverWithBody(wizardmodels.OriginKindSingbox, workingBody)}}
-		scratch := cloneSource(&m.Sources[0])
+		scratch := m.Sources[0].Clone()
 		applied := workingBody // последний текст, показанный редактором
 		var o outcome
 		g := pendingEditGuard{

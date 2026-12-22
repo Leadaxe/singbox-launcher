@@ -102,7 +102,7 @@ func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, pref
 		if n.Kind == corestate.SourceKindChain {
 			continue // у цепочки своё имя в конфиге — остаётся в оригинале
 		}
-		c := cloneCanonicalNodeForMove(n)
+		c := cloneNodeForMove(n)
 		if tag := renamed[n.Tag]; tag != "" {
 			c.Tag = tag
 		}

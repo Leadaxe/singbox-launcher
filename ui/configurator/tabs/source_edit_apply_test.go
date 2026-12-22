@@ -4,7 +4,7 @@ package tabs
 // переживает fetch; Save переносит runtime-поля fetch'а из живой записи
 // модели и применяет оконные правки журналом, а не слепым снимком.
 //
-// Тестируется реальный UI-путь данных: cloneSource (открытие окна) →
+// Тестируется реальный UI-путь данных: Source.Clone (открытие окна) →
 // setNodeEnabled (тумблер) → mergeEditedSourceIntoModel (Save) →
 // state.MergeSubscriptionNodes (fetch). Presenter/Fyne в data-части не
 // участвуют — поэтому она и вынесена из applySourceEditToModel.
@@ -44,7 +44,7 @@ func TestWindowToggleSurvivesSaveAndFetch(t *testing.T) {
 	m := applyTestModel(applyTestNode("A"), applyTestNode("B"))
 
 	// Окно: рабочая копия + журнал; тумблер B → off.
-	scratch := cloneSource(&m.Sources[0])
+	scratch := m.Sources[0].Clone()
 	enabledEdits := map[string]bool{}
 	setNodeEnabled(&scratch, "B", false)
 	enabledEdits["B"] = false
@@ -69,7 +69,7 @@ func TestWindowToggleSurvivesSaveAndFetch(t *testing.T) {
 	}
 
 	// Включение обратно тем же UI-путём — тоже переживает fetch.
-	scratch2 := cloneSource(live)
+	scratch2 := live.Clone()
 	setNodeEnabled(&scratch2, "B", true)
 	mergeEditedSourceIntoModel(m, 0, &scratch2, map[string]bool{"B": true})
 	live = &m.Sources[0]
@@ -88,7 +88,7 @@ func TestWindowToggleSurvivesSaveAndFetch(t *testing.T) {
 // обычных полей при этом живут.
 func TestSaveKeepsRuntimeFieldsFromLiveRecord(t *testing.T) {
 	m := applyTestModel() // на момент открытия окна узлов нет
-	scratch := cloneSource(&m.Sources[0])
+	scratch := m.Sources[0].Clone()
 	scratch.Name = "renamed" // обычная оконная правка
 
 	// Пока окно открыто: one-shot «Fetch now» наполнил живую запись.
@@ -117,7 +117,7 @@ func TestSaveKeepsRuntimeFieldsFromLiveRecord(t *testing.T) {
 // правок, а не слепым снимком карты на момент открытия.
 func TestSaveAppliesWindowTogglesOverFreshFetch(t *testing.T) {
 	m := applyTestModel(applyTestNode("A"), applyTestNode("B"))
-	scratch := cloneSource(&m.Sources[0])
+	scratch := m.Sources[0].Clone()
 	enabledEdits := map[string]bool{}
 	setNodeEnabled(&scratch, "B", false)
 	enabledEdits["B"] = false
@@ -151,9 +151,8 @@ func TestCancelKeepsModelIdentityAndImportRules(t *testing.T) {
 	live.SetImportRulesOn(false)
 	live.ImportRules = []importrules.Rule{importrules.NewRule()}
 
-	scratch := cloneSource(live)
-	fetched := *live
-	deepCopySourceForFetch(&fetched)
+	scratch := live.Clone()
+	fetched := live.Clone()
 	for _, c := range []*wizardmodels.Source{&scratch, &fetched} {
 		if c.IdentityUserAgent() != "ua-saved" || c.IdentityHWID() != "hwid-saved" ||
 			c.ImportRulesOn() || len(c.ImportRules) != 1 {

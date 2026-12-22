@@ -220,7 +220,7 @@ func flattenRecordNodesInto(rec corestate.Source, dstFolderID string) []corestat
 	copyRec := rec
 	copyRec.Nodes = make([]corestate.Node, len(rec.Nodes))
 	for i := range rec.Nodes {
-		copyRec.Nodes[i] = cloneCanonicalNodeForMove(rec.Nodes[i])
+		copyRec.Nodes[i] = cloneNodeForMove(rec.Nodes[i])
 	}
 	repointRecordLinks(&copyRec, strings.TrimSpace(rec.ID), strings.TrimSpace(dstFolderID))
 	return copyRec.Nodes

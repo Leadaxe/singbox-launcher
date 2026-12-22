@@ -20,7 +20,6 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
-	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
@@ -180,185 +179,6 @@ func uriEntryMinHeightFor(p *wizardmodels.Source) float32 {
 		return 320
 	}
 	return 60
-}
-
-// cloneSource — явная deep-copy state.Source для рабочего буфера окна
-// источника (SPEC 117, риск Р4).
-//
-// Поверхностная копия разделила бы Nodes/Replace/Meta/Skip с моделью:
-// правка в форме утекала бы в модель до Save и переживала Cancel.
-// Копируются все ссылочные поля; вложенные значения Options/Filters/Patch
-// (map[string]interface{}) копируются на верхнем уровне — глубже форма их
-// не мутирует, только заменяет целиком.
-//
-// go1.20 (риск Р9): без slices./maps. — ручные append/копии карт.
-// cloneCanonicalNode — глубокая копия канонического Node v7 (SPEC 118):
-// Origin/Body/Detour/Hops/Group — ссылочные, буфер формы обязан владеть
-// своими экземплярами. Без slices./maps. (go1.20-гард win7-сборки).
-func cloneCanonicalNode(n wizardmodels.Node) wizardmodels.Node {
-	c := n
-	if n.Origin != nil {
-		o := *n.Origin
-		c.Origin = &o
-	}
-	if n.Body != nil {
-		c.Body = append(json.RawMessage(nil), n.Body...)
-	}
-	if n.Detour != nil {
-		d := *n.Detour
-		c.Detour = &d
-	}
-	if n.Hops != nil {
-		c.Hops = append([]wizardmodels.NodeLink(nil), n.Hops...)
-	}
-	if n.Group != nil {
-		g := *n.Group
-		g.Members = append([]wizardmodels.NodeLink(nil), n.Group.Members...)
-		if n.Group.Default != nil {
-			d := *n.Group.Default
-			g.Default = &d
-		}
-		// Хвост ревью W1: Strategy глубоко — *TemplateInt
-		// (Tolerance/PoolTolerance) не должны разделяться указателями с
-		// моделью, даже пока TemplateInt replace-not-mutate.
-		g.Strategy = *n.Group.Strategy.Clone()
-		c.Group = &g
-	}
-	return c
-}
-
-// deepCopySourceForFetch готовит снимок источника к передаче в горутину
-// одноразового fetch'а (SPEC 116 W13).
-//
-// ОДНА реализация на обе точки кнопки обновления — строку списка
-// (refreshOneSourceFromUI) и «Fetch now» окна источника (triggerOneShotFetch).
-// Разойдясь, они уже расходились: окно копировало Skip/Nodes/PendingDisabled,
-// строка — одну Meta, и горутина строки уезжала с backing-массивами модели,
-// по которым UI-поток в это же время рисует список, а merge ходит своими
-// проходами. Новое ссылочное поле Source, которое читает или пишет fetch,
-// добавлять сюда — второго места нет.
-//
-// go1.20-гард (win7-сборка CI): без slices./maps. — ручные копии.
-func deepCopySourceForFetch(s *wizardmodels.Source) {
-	if s == nil {
-		return
-	}
-	if s.Meta != nil {
-		metaCopy := *s.Meta
-		s.Meta = &metaCopy
-	}
-	if s.Skip != nil {
-		sk := make([]map[string]string, len(s.Skip))
-		for i, mp := range s.Skip {
-			if mp == nil {
-				continue
-			}
-			mm := make(map[string]string, len(mp))
-			for k, v := range mp {
-				mm[k] = v
-			}
-			sk[i] = mm
-		}
-		s.Skip = sk
-	}
-	if s.Nodes != nil {
-		nn := make([]wizardmodels.Node, len(s.Nodes))
-		for i := range s.Nodes {
-			nn[i] = cloneCanonicalNode(s.Nodes[i])
-		}
-		s.Nodes = nn
-	}
-	if s.PendingDisabled != nil {
-		s.PendingDisabled = append([]string(nil), s.PendingDisabled...)
-	}
-	s.Identity = s.Identity.Clone()
-	s.ImportRules, s.ImportRulesEnabled = cloneImportRules(s)
-}
-
-// cloneImportRules — свои слайс правил и тумблер. Условия внутри правила не
-// копируются: редактор правила заменяет их целиком, а не правит на месте.
-func cloneImportRules(s *wizardmodels.Source) ([]importrules.Rule, *bool) {
-	var enabled *bool
-	if s.ImportRulesEnabled != nil {
-		v := *s.ImportRulesEnabled
-		enabled = &v
-	}
-	return append([]importrules.Rule(nil), s.ImportRules...), enabled
-}
-
-func cloneSource(src *wizardmodels.Source) wizardmodels.Source {
-	if src == nil {
-		return wizardmodels.Source{}
-	}
-	c := *src
-	if src.Skip != nil {
-		c.Skip = make([]map[string]string, len(src.Skip))
-		for i, m := range src.Skip {
-			if m == nil {
-				continue
-			}
-			mm := make(map[string]string, len(m))
-			for k, v := range m {
-				mm[k] = v
-			}
-			c.Skip[i] = mm
-		}
-	}
-	if src.TagPolicy != nil {
-		t := *src.TagPolicy
-		c.TagPolicy = &t
-	}
-	if src.Update != nil {
-		u := *src.Update
-		if src.Update.AutoRefresh != nil {
-			b := *src.Update.AutoRefresh
-			u.AutoRefresh = &b
-		}
-		c.Update = &u
-	}
-	if src.Meta != nil {
-		m := *src.Meta
-		if src.Meta.UserInfo != nil {
-			ui := *src.Meta.UserInfo
-			m.UserInfo = &ui
-		}
-		if src.Meta.ProviderAnnounce != nil {
-			pa := *src.Meta.ProviderAnnounce
-			m.ProviderAnnounce = &pa
-		}
-		c.Meta = &m
-	}
-	// SPEC 118 (W1): канонические поля v7 — глубокая копия, иначе правки
-	// буфера формы утекали бы в модель до Save (тот же контракт, что у
-	// остальных полей выше).
-	c.Node = cloneCanonicalNode(src.Node)
-	if src.Nodes != nil {
-		c.Nodes = make([]wizardmodels.Node, len(src.Nodes))
-		for i := range src.Nodes {
-			c.Nodes[i] = cloneCanonicalNode(src.Nodes[i])
-		}
-	}
-	if src.Replace != nil {
-		r := *src.Replace
-		// Хвост ревью W1: deep-copy *TemplateInt внутри стратегии, а не
-		// копия структуры с разделяемыми указателями.
-		r.Strategy = src.Replace.Strategy.Clone()
-		c.Replace = &r
-	}
-	if src.UpdateStatus != nil {
-		us := *src.UpdateStatus
-		us.Warnings = append([]wizardmodels.FetchWarning(nil), src.UpdateStatus.Warnings...)
-		c.UpdateStatus = &us
-	}
-	// SPEC 118 W3: одноразовые отметки выключения (вердикт O2) — свой слайс.
-	if src.PendingDisabled != nil {
-		c.PendingDisabled = append([]string(nil), src.PendingDisabled...)
-	}
-	// Поля идентификации правятся на месте (state.editIdentity): общий с
-	// моделью указатель пропускал правку UA/HWID мимо Cancel.
-	c.Identity = src.Identity.Clone()
-	c.ImportRules, c.ImportRulesEnabled = cloneImportRules(src)
-	return c
 }
 
 // mergeEditedSourceIntoModel — data-часть Save окна источника: рабочая
@@ -791,9 +611,9 @@ func showSourceEditWindowAt(
 		if node == nil {
 			return // узел исчез между кликом и открытием — законный исход
 		}
-		scratch = wizardmodels.Source{Node: cloneCanonicalNode(*node)}
+		scratch = wizardmodels.Source{Node: node.Clone()}
 	} else {
-		scratch = cloneSource(&m.Sources[sourceIndex])
+		scratch = m.Sources[sourceIndex].Clone()
 	}
 	// SPEC 118 W3 (фикс ревью, блокер 2): журнал тумблеров включённости,
 	// сделанных В ЭТОМ окне (identity → последнее выбранное состояние).
@@ -1750,7 +1570,7 @@ func showSourceEditWindowAt(
 			if mm == nil || sourceIndex < 0 || sourceIndex >= len(mm.Sources) {
 				return
 			}
-			scratch = cloneSource(&mm.Sources[sourceIndex])
+			scratch = mm.Sources[sourceIndex].Clone()
 		},
 	}
 
@@ -1802,9 +1622,7 @@ func showSourceEditWindowAt(
 		// Snapshot источника на UI-thread. Глубокая копия обязательна: горутина
 		// читает Skip и гоняет merge по Nodes/PendingDisabled, а поверхностная
 		// копия разделила бы backing-массивы с моделью и scratch'ем UI-потока.
-		// Реализация общая с кнопкой ↻ строки — deepCopySourceForFetch.
-		snapshot := m.Sources[sourceIndex]
-		deepCopySourceForFetch(&snapshot)
+		snapshot := m.Sources[sourceIndex].Clone()
 		// SPEC 118 W6 (хвост ревью W3): ревизия модели на момент снятия
 		// снимка. Окно источника правит МОДЕЛЬ на Save, а Save доступен всё
 		// время полёта fetch'а — запись снимка целиком откатила бы его.

@@ -1872,15 +1872,9 @@ func refreshOneSourceFromUI(
 	found := false
 	for i := range m.Sources {
 		if m.Sources[i].ID == sourceID {
-			snapshot = m.Sources[i]
-			// SPEC 116 W13: снимок обязан быть ГЛУБОКИМ по всем полям, которые
-			// горутина читает или переписывает. Прежде копировалась одна Meta,
-			// а Skip/Nodes/PendingDisabled уезжали в горутину общими с моделью
-			// backing-массивами — ровно то, от чего окно источника уже
-			// защищается в triggerOneShotFetch. Два пути одной кнопки не имеют
-			// права расходиться в этом: merge ходит по Nodes и по
-			// PendingDisabled, а UI-поток в это же время рисует список.
-			deepCopySourceForFetch(&snapshot)
+			// Полная копия: горутина правит снимок, а UI-поток в это же время
+			// рисует список по модели.
+			snapshot = m.Sources[i].Clone()
 			found = true
 			break
 		}

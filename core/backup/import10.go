@@ -128,7 +128,7 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 	identity, iw := importIdentity10(in)
 	warns = append(warns, iw...)
 	src := state.Source{
-		Node:               cloneNode(node),
+		Node:               node.Clone(),
 		ID:                 ensureSourceID(in.ID),
 		Name:               in.Name,
 		TagPolicy:          cloneTagPolicy(in.TagPolicy),
@@ -190,7 +190,7 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 				})
 				continue
 			}
-			member := cloneNode(n)
+			member := n.Clone()
 			member.LiftLegacyRecordFlags()
 			// Коды деградации при импорте не переносятся — по той же причине,
 			// что и у корневого узла (PARSING_PRINCIPLES §6): они производная тела и

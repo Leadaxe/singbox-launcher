@@ -116,18 +116,18 @@ func editRootNameRefs(model *wizardmodels.WizardModel, decide rootRefDecide) ([]
 	// 1. NodeLink корневого пространства — реестром узловых ссылок. Член
 	// группы ВНУТРИ контейнера без folder_id адресует свой контейнер, а не
 	// корень (NODE_LINK.md §5.1 № 8), и корневое имя его не касается.
-	sources, linked := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, linkEdit) {
+	sources, linked := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction) {
 		if strings.TrimSpace(link.FolderID) != "" || space != "" {
-			return link, linkKeep
+			return link, corestate.LinkKeep
 		}
 		next, act := decide(link.Tag)
 		switch act {
 		case rootRefRename:
-			return corestate.NodeLink{Tag: next}, linkReplace
+			return corestate.NodeLink{Tag: next}, corestate.LinkReplace
 		case rootRefClear:
-			return corestate.NodeLink{}, linkDrop
+			return corestate.NodeLink{}, corestate.LinkDrop
 		}
-		return link, linkKeep
+		return link, corestate.LinkKeep
 	})
 	count += linked
 	for _, name := range sources {

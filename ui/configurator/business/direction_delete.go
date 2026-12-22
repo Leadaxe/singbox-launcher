@@ -205,11 +205,11 @@ func DeleteDirection(model *wizardmodels.WizardModel, tag, target string) {
 	}
 
 	// detour, позиции цепочек, члены и default групп в корневом пространстве.
-	_, hits := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, linkEdit) {
+	_, hits := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction) {
 		if rootLinkTo(link, space, names) {
-			return link, linkDrop
+			return link, corestate.LinkDrop
 		}
-		return link, linkKeep
+		return link, corestate.LinkKeep
 	})
 	if hits > 0 {
 		InvalidateNodePool(model)

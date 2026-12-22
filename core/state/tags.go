@@ -79,18 +79,23 @@ func NumberedName(base string, n int) string {
 	return base + " #" + strconv.Itoa(n)
 }
 
+// FreeName — raw, а если оно занято — первое свободное «raw #2», «raw #3»…
+// Пустое имя возвращается как есть.
+func FreeName(raw string, taken func(name string) bool) string {
+	if raw == "" || !taken(raw) {
+		return raw
+	}
+	base, n := NumberedNameBase(raw)
+	for ; ; n++ {
+		if name := NumberedName(base, n); !taken(name) {
+			return name
+		}
+	}
+}
+
 // UniqueTag подбирает свободное имя: `X`, занято — `X #2`, `X #3`… (то же
 // правило, что у добавления сервера и у копии). Пустой тег возвращается как
 // есть.
 func UniqueTag(taken map[string]bool, tag string) string {
-	if tag == "" || !taken[tag] {
-		return tag
-	}
-	base, n := NumberedNameBase(tag)
-	for ; ; n++ {
-		candidate := NumberedName(base, n)
-		if !taken[candidate] {
-			return candidate
-		}
-	}
+	return FreeName(tag, func(name string) bool { return taken[name] })
 }

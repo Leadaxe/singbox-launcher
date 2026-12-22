@@ -26,7 +26,6 @@ package backup
 // Имя группы свёртки едет явно (`replace.tag`), и потери имени у 1.0 нет.
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -179,7 +178,7 @@ func export10Source(src state.Source) (Source10, bool) {
 		return Source10{}, false
 	}
 
-	node := cloneNode(src.Node)
+	node := src.Node.Clone()
 	out := Source10{
 		Kind:    node.Kind,
 		Tag:     node.Tag,
@@ -328,60 +327,7 @@ func cloneNodes(in []state.Node) []state.Node {
 	}
 	out := make([]state.Node, 0, len(in))
 	for _, n := range in {
-		out = append(out, cloneNode(n))
-	}
-	return out
-}
-
-// cloneNode — копия узла вместе с телом, ссылками и секциями.
-func cloneNode(n state.Node) state.Node {
-	out := n
-	if len(n.Body) > 0 {
-		out.Body = append(json.RawMessage(nil), n.Body...)
-	}
-	if n.Origin != nil {
-		o := *n.Origin
-		out.Origin = &o
-	}
-	if n.Detour != nil {
-		d := *n.Detour
-		out.Detour = &d
-	}
-	if len(n.Hops) > 0 {
-		out.Hops = append([]state.NodeLink(nil), n.Hops...)
-	}
-	// Записи деградаций копируются вместе с картой params: иначе клон делил
-	// бы с оригиналом изменяемую карту.
-	if len(n.Warnings) > 0 {
-		out.Warnings = cloneNodeWarnings(n.Warnings)
-	}
-	if n.Group != nil {
-		g := *n.Group
-		g.Members = append([]state.NodeLink(nil), n.Group.Members...)
-		if n.Group.Default != nil {
-			d := *n.Group.Default
-			g.Default = &d
-		}
-		out.Group = &g
-	}
-	return out
-}
-
-// cloneNodeWarnings — копия записей деградаций узла вместе с params.
-func cloneNodeWarnings(in []state.NodeWarning) []state.NodeWarning {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]state.NodeWarning, 0, len(in))
-	for _, w := range in {
-		c := w
-		if len(w.Params) > 0 {
-			c.Params = make(map[string]string, len(w.Params))
-			for k, v := range w.Params {
-				c.Params[k] = v
-			}
-		}
-		out = append(out, c)
+		out = append(out, n.Clone())
 	}
 	return out
 }

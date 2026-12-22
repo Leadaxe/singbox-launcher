@@ -81,6 +81,30 @@ type Rule struct {
 	extra map[string]json.RawMessage
 }
 
+// Clone — полная копия правила вместе с условиями и незнакомыми ключами. nil
+// остаётся nil.
+func (r Rule) Clone() Rule {
+	if r.Conditions != nil {
+		r.Conditions = append(make([]Condition, 0, len(r.Conditions)), r.Conditions...)
+		for i := range r.Conditions {
+			r.Conditions[i].extra = cloneExtra(r.Conditions[i].extra)
+		}
+	}
+	r.extra = cloneExtra(r.extra)
+	return r
+}
+
+func cloneExtra(in map[string]json.RawMessage) map[string]json.RawMessage {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]json.RawMessage, len(in))
+	for k, v := range in {
+		out[k] = append(json.RawMessage(nil), v...)
+	}
+	return out
+}
+
 // NewRule — заготовка нового правила: одно пустое условие, Replace/set.
 func NewRule() Rule {
 	return Rule{
