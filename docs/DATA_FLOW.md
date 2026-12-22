@@ -58,8 +58,8 @@ model.TemplateData (immutable; each build and each Configurator window reads the
      │       rule targets stay as in the file; the build     │
      │       leaves out a rule whose target is a             │
      │       subscription node or is gone, Final names it    │
-     │     resetForeignFinal: route.final that is not a      │
-     │       Direction → direct-out, named on Final          │
+     │       route.final stays too; the build switches such  │
+     │       a target to vpn-1, Final names it               │
      │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
      │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
      │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync

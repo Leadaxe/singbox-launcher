@@ -296,7 +296,7 @@ func CreateRulesTab(presenter *wizardpresentation.WizardPresenter, showAddRuleDi
 		buildUnifiedRuleRows(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rulesBox, dragGroup)
 	}
 
-	finalSelect := createFinalOutboundSelect(presenter, model, guiState, availableOutbounds)
+	finalSelect := createFinalOutboundSelect(presenter, model, guiState)
 	headerRow := createRulesToolbarOutboundHeaderRow(presenter, showAddRuleDialog)
 	rulesScroll := CreateRulesScroll(guiState, rulesBox)
 	// Auto-scroll during drag needs the viewport; CreateRulesScroll stores it on
@@ -708,35 +708,30 @@ func createCustomRuleSRSButton(
 	return btn
 }
 
-// createFinalOutboundSelect создает селектор финального outbound.
+// createFinalOutboundSelect создает список Default direction — тот же пикер,
+// что у целей правил.
 func createFinalOutboundSelect(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	guiState *wizardpresentation.GUIState,
-	availableOutbounds []string,
-) *widget.Select {
-	guiState.UpdatingOutboundOptions = true
-
-	wizardbusiness.EnsureFinalSelected(model, availableOutbounds)
-	finalSelect := widget.NewSelect(availableOutbounds, func(value string) {
-		// Ignore callback during programmatic update
-		if guiState.UpdatingOutboundOptions {
-			return
-		}
+) *treepick.Picker {
+	wizardbusiness.EnsureFinalSelected(model, wizardbusiness.FinalTargetOptions(model))
+	finalSelect := treepick.NewFit(guiState.Window, "")
+	finalSelect.Title = locale.T("Default direction")
+	presenter.FillFinalPicker(finalSelect)
+	finalSelect.OnChanged = func(value string) {
 		model.SelectedFinalOutbound = value
 		presenter.MarkAsChanged()
-	})
-	finalSelect.SetSelected(model.SelectedFinalOutbound)
+	}
 	guiState.FinalOutboundSelect = finalSelect
-
 	return finalSelect
 }
 
 // buildRulesTabContainer создает финальный контейнер таба правил.
-func buildRulesTabContainer(headerRow, rulesScroll fyne.CanvasObject, finalSelect *widget.Select) fyne.CanvasObject {
+func buildRulesTabContainer(headerRow, rulesScroll fyne.CanvasObject, finalSelect *treepick.Picker) fyne.CanvasObject {
 	row := container.NewHBox(
 		widget.NewLabel(locale.T("Default direction:")),
-		finalSelect,
+		finalSelect.Widget(),
 		layout.NewSpacer(),
 	)
 	// Border, а не VBox: список правил — центр, он получает всю высоту между

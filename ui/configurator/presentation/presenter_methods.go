@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
+	"singbox-launcher/ui/configurator/treepick"
 )
 
 // SetSaveState управляет состоянием кнопки Save и прогресс-бара.
@@ -126,12 +127,11 @@ func (p *WizardPresenter) ScheduleRefreshOutboundOptionsDebounced() {
 func (p *WizardPresenter) RefreshOutboundOptions() {
 	p.cancelOutboundOptionsDebounce()
 
-	options := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(p.model))
 	// Цели правил шире списка route.final: корневые узлы (SPEC 205).
 	ruleOptions := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(p.model))
 	ruleChoices := wizardbusiness.RuleTargetChoices(p.model)
 
-	wizardbusiness.EnsureFinalSelected(p.model, options)
+	wizardbusiness.EnsureFinalSelected(p.model, wizardbusiness.FinalTargetOptions(p.model))
 
 	p.UpdateUI(func() {
 		// Флаг только здесь, не до UpdateUI: иначе applyWizardWidgetsFromModel() (SyncModelToGUI
@@ -164,9 +164,7 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 		}
 
 		if p.guiState.FinalOutboundSelect != nil {
-			p.guiState.FinalOutboundSelect.Options = options
-			p.guiState.FinalOutboundSelect.SetSelected(p.model.SelectedFinalOutbound)
-			p.guiState.FinalOutboundSelect.Refresh()
+			p.FillFinalPicker(p.guiState.FinalOutboundSelect)
 		}
 
 		// Reset flag AFTER all SetSelected() calls to prevent callbacks from firing
@@ -174,6 +172,13 @@ func (p *WizardPresenter) RefreshOutboundOptions() {
 		p.guiState.UpdatingOutboundOptions = false
 		debuglog.DebugLog("RefreshOutboundOptions: UpdatingOutboundOptions reset to false")
 	})
+}
+
+// FillFinalPicker — список Default direction по модели: опции, выбор как есть и
+// пометка у цели, которую сборка не примет. Только UI-поток.
+func (p *WizardPresenter) FillFinalPicker(picker *treepick.Picker) {
+	picker.SetOptions(wizardbusiness.FinalTargetOptions(p.model), p.model.SelectedFinalOutbound,
+		wizardbusiness.FinalTargetChoices(p.model))
 }
 
 // InitializeTemplateState — выставляет дефолтные outbound'ы для CustomRules
@@ -186,11 +191,10 @@ func (p *WizardPresenter) InitializeTemplateState() {
 	}
 	p.model.SelectableRuleStates = nil
 	p.model.RulesLibraryMerged = true
-	options := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(p.model))
 	ruleOptions := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetRuleTargetOptions(p.model))
 	for _, ruleState := range p.model.CustomRules {
 		wizardmodels.EnsureDefaultOutbound(ruleState, ruleOptions)
 	}
-	wizardbusiness.EnsureFinalSelected(p.model, options)
+	wizardbusiness.EnsureFinalSelected(p.model, wizardbusiness.FinalTargetOptions(p.model))
 	wizardbusiness.MaterializeSecretsIfNeeded(p.model)
 }

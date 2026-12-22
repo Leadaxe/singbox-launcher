@@ -111,12 +111,7 @@ func (p *WizardPresenter) applyWizardWidgetsFromModel() {
 	}
 	p.refreshDNSSelectsFromModel()
 	if p.guiState.FinalOutboundSelect != nil {
-		p.guiState.UpdatingOutboundOptions = true
-		options := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(p.model))
-		p.guiState.FinalOutboundSelect.Options = options
-		p.guiState.FinalOutboundSelect.SetSelected(p.model.SelectedFinalOutbound)
-		p.guiState.FinalOutboundSelect.Refresh()
-		p.guiState.UpdatingOutboundOptions = false
+		p.FillFinalPicker(p.guiState.FinalOutboundSelect)
 	}
 
 	if p.guiState.RefreshSettingsFromModel != nil {
@@ -386,8 +381,8 @@ func (p *WizardPresenter) syncGUIToModelSourceParserFinal(ready bool) bool {
 		}
 	}
 	if gs.FinalOutboundSelect != nil {
-		newValue := gs.FinalOutboundSelect.Selected
-		opts := gs.FinalOutboundSelect.Options
+		newValue := gs.FinalOutboundSelect.Selected()
+		opts := wizardbusiness.FinalTargetOptions(p.model)
 		if wizardsync.FinalOutboundSelectReadLooksStale(ready, newValue, p.model.SelectedFinalOutbound, opts) {
 			// keep model
 		} else if p.model.SelectedFinalOutbound != newValue {

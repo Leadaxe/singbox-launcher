@@ -24,7 +24,6 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	wizardtemplate "singbox-launcher/core/template"
-	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -234,7 +233,6 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 		return "", gen, err
 	}
 	corepkg.FeedBuildReportFromBuild(gen, res)
-	feedFinalTargetReset(gen, model)
 	text := string(res.ConfigJSON)
 	if !config.FinishBuildReport(gen) {
 		// Попытку обогнали, пока шла сборка: правка модели (инвалидация) или
@@ -243,20 +241,6 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 		return "", gen, fmt.Errorf("build report superseded by a newer attempt")
 	}
 	return text, gen, nil
-}
-
-// feedFinalTargetReset — в отчёт: route.final, который заменила загрузка в
-// окно. Сборка такой потери не видит: в модели уже новая цель.
-func feedFinalTargetReset(gen config.BuildGeneration, model *wizardmodels.WizardModel) {
-	old := model.FinalTargetReset
-	if old == "" || model.SelectedFinalOutbound != wizardmodels.DefaultOutboundTag {
-		return
-	}
-	config.AddBuildReportEntries(gen, []config.BuildReportEntry{{
-		Kind: config.BuildReportEmitDegraded,
-		Reason: locale.Tf("Default direction is now \"%s\": its target \"%s\" is not a Direction. Choose another one on the Rules tab.",
-			wizardmodels.DefaultOutboundTag, old),
-	}})
 }
 
 // BuildRemoteConfig собирает config.json для УДАЛЁННОЙ машины (SPEC 097).
@@ -273,7 +257,6 @@ func BuildRemoteConfig(model *wizardmodels.WizardModel) (string, error) {
 		return "", err
 	}
 	corepkg.FeedBuildReportFromBuild(model.BuildReportGen, res)
-	feedFinalTargetReset(model.BuildReportGen, model)
 	config.FinishBuildReport(model.BuildReportGen)
 	return string(res.ConfigJSON), nil
 }

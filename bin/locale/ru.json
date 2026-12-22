@@ -1706,6 +1706,9 @@
   "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click ⬇ upd to retry.": {
     "value": "Файл rule-set не скачан — это правило не будет работать пока SRS не загружен. Launcher скачивает в фоне; можно нажать ⬇ upd для ручного retry."
   },
+  "Default direction": {
+    "value": "Направление по умолчанию"
+  },
   "Default direction:": {
     "value": "Направление по умолчанию:"
   },
@@ -5819,9 +5822,6 @@
   "%s (choose a new target)": {
     "value": "%s (выберите новую цель)"
   },
-  "Default direction is now \"%s\": its target \"%s\" is not a Direction. Choose another one on the Rules tab.": {
-    "value": "Направление по умолчанию теперь «%s»: его цель «%s» — не Направление. Выберите другое на вкладке Rules."
-  },
   "Rule \"%s\" was left out: its target \"%s\" is a subscription node or two of your servers.": {
     "value": "Правило «%s» снято: его цель «%s» — узел подписки или сразу два ваших сервера."
   },
@@ -7276,6 +7276,9 @@
   },
   "Default route \"%s\" does not exist — traffic goes to vpn-1.": {
     "value": "Маршрута по умолчанию «%s» не существует — трафик идёт в vpn-1."
+  },
+  "Default route \"%s\" is a subscription node or two of your servers — traffic goes to vpn-1.": {
+    "value": "Маршрут по умолчанию «%s» — узел подписки или сразу два ваших сервера; трафик идёт в vpn-1."
   },
   "DNS server \"%s\" was left out: its detour \"%s\" does not exist.": {
     "value": "DNS-сервер «%s» не вошёл в конфиг: его detour «%s» не существует."

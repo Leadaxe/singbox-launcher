@@ -275,9 +275,8 @@ func (o *orderedOutboundTags) add(tag string) {
 // AllDirectionTags — теги ВСЕХ Направлений, включая выключенные.
 //
 // Отдельно от GetAvailableOutbounds намеренно: тот отдаёт цели, которые
-// реально попадут в config.json (выключенные пропущены), а для защиты
-// route.final от необратимой замены (SPEC 108 S5) выключенное Направление — временно
-// снятая своя цель, а не чужая.
+// реально попадут в config.json (выключенные пропущены), а занятым имя
+// выключенного Направления остаётся: его включат обратно.
 func AllDirectionTags(model *wizardmodels.WizardModel) []string {
 	if model == nil {
 		return nil
@@ -288,10 +287,6 @@ func AllDirectionTags(model *wizardmodels.WizardModel) []string {
 			out = append(out, tag)
 		}
 	}
-	// Теги ЗАМЕН свёрнутых папок сюда НЕ входят намеренно: цели чужого
-	// жизненного цикла — ровно то, ради чьей замены resetForeignFinal
-	// и существует (SPEC 108 S5). Включить их значило бы защитить от сброса
-	// осиротевшие ссылки на `AL:select`.
 	return out
 }
 
@@ -303,26 +298,50 @@ func EnsureDefaultAvailableOutbounds(outbounds []string) []string {
 	return outbounds
 }
 
-// EnsureFinalSelected обеспечивает, что final outbound выбран из доступных опций.
+// EnsureFinalSelected заполняет пустой route.final умолчанием шаблона (нет его —
+// direct-out) и переводит на него же выбор с выключенного Направления, если
+// умолчание среди опций. Любой другой выбор остаётся как есть: узел подписки
+// и пропавшую цель переводит сборка, одинаково с окном и без окна (контракт
+// 1.1.195), а человек видит пометку. На direct-out выбор не меняется: трафик
+// пошёл бы мимо VPN.
 func EnsureFinalSelected(model *wizardmodels.WizardModel, options []string) {
-	options = EnsureDefaultAvailableOutbounds(options)
-	preferred := model.SelectedFinalOutbound
-	if preferred == "" && model.TemplateData != nil && model.TemplateData.DefaultFinal != "" {
-		preferred = model.TemplateData.DefaultFinal
+	def := ""
+	if model.TemplateData != nil {
+		def = model.TemplateData.DefaultFinal
 	}
-	if preferred == "" {
-		preferred = wizardmodels.DefaultOutboundTag
+	switch {
+	case model.SelectedFinalOutbound == "" && def != "":
+		model.SelectedFinalOutbound = def
+	case model.SelectedFinalOutbound == "":
+		model.SelectedFinalOutbound = wizardmodels.DefaultOutboundTag
+	case disabledDirectionTag(model, model.SelectedFinalOutbound) && containsString(options, def):
+		model.SelectedFinalOutbound = def
 	}
-	if !containsString(options, preferred) {
-		if model.TemplateData != nil && model.TemplateData.DefaultFinal != "" && containsString(options, model.TemplateData.DefaultFinal) {
-			preferred = model.TemplateData.DefaultFinal
-		} else if containsString(options, wizardmodels.DefaultOutboundTag) {
-			preferred = wizardmodels.DefaultOutboundTag
-		} else {
-			preferred = options[0]
+}
+
+// disabledDirectionTag — tag принадлежит выключенному Направлению или его
+// автовыбору.
+func disabledDirectionTag(model *wizardmodels.WizardModel, tag string) bool {
+	for i := range model.GlobalOutbounds {
+		if d := &model.GlobalOutbounds[i]; d.Disabled && (d.Tag == tag || d.AutoTag() == tag) {
+			return true
 		}
 	}
-	model.SelectedFinalOutbound = preferred
+	return false
+}
+
+// FinalTargetOptions — цели, которые предлагает список Default direction:
+// Направления и литералы, без узлов.
+func FinalTargetOptions(model *wizardmodels.WizardModel) []string {
+	return EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
+}
+
+// FinalTargetChoices — смысл опций этого списка; выбранная цель, которую
+// сборка не примет (узел подписки, пропавший тег), — с пометкой «⚠ (missing)».
+func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice {
+	// Принимаемое сборкой шире предложенного: выбранный раньше свой сервер
+	// остаётся в конфиге, поэтому опции — цели правил, а не FinalTargetOptions.
+	return MarkLostRuleTarget(model, GetRuleTargetOptions(model), model.SelectedFinalOutbound, true, RuleTargetChoices(model))
 }
 
 // containsString проверяет, содержит ли слайс строк целевую строку.

@@ -55,7 +55,7 @@ type GUIState struct {
 	ParseButton    *widget.Button
 
 	// Template tab widgets
-	FinalOutboundSelect *widget.Select
+	FinalOutboundSelect *treepick.Picker // Default direction
 	RuleOutboundSelects []*RuleWidget
 
 	// Navigation buttons

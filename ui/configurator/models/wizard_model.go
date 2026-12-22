@@ -111,9 +111,6 @@ type WizardModel struct {
 	// последней эмиссии; GeneratedRevision — ревизия модели, с которой она шла.
 	GeneratedRuleTargets *build.RuleTargets
 	GeneratedRevision    uint64
-	// FinalTargetReset — прежняя цель route.final, которую заменила загрузка:
-	// отчёт «Итога» называет причину. Пусто — замены не было. В файл не пишется.
-	FinalTargetReset string
 
 	// Template данные
 	TemplateData *wizardtemplate.TemplateData

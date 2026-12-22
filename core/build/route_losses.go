@@ -8,8 +8,9 @@
 //     молча менял маршрут трафика. Исключение — группа, которую сборка
 //     собиралась выпустить, но не написала: правило уводится на route.final
 //     (CleanDanglingOutboundsInRouteRules);
-//   - route.final на такой тег переводится на vpn-1, если vpn-1 в конфиге
-//     есть (healRouteFinal), — иначе ядро не стартует;
+//   - route.final на такой тег или на узел подписки (как цель правила,
+//     target_not_root.go) переводится на vpn-1, если vpn-1 в конфиге есть
+//     (healRouteFinal); без vpn-1 остаётся как есть;
 //   - DNS-сервер с таким detour выпадает (вторая линия fail-closed, SPEC 129
 //     Н10) — здесь только итог для отчёта.
 //
@@ -37,8 +38,11 @@ type DNSDetourMissing struct {
 // собранная не через buildOrderedSections (тесты секций), накопителя не
 // заводит.
 type routeLosses struct {
-	rules         []RuleTargetMissing
-	finalMissing  string
+	rules        []RuleTargetMissing
+	finalMissing string
+	// finalNotRoot — finalMissing в конфиге есть, но это узел подписки или
+	// сервер папки с тёзкой.
+	finalNotRoot  bool
 	dnsDetours    []DNSDetourMissing
 	droppedGroups []string
 	// notRoot — правила с целью-узлом подписки или папки (SPEC 205).
@@ -62,27 +66,36 @@ func (r *routeLosses) droppedGroupSet() map[string]bool {
 	return set
 }
 
+// finalTargetLost — route.final не ведёт на годную цель: тега нет в finalTags
+// или это узел контейнера (containerNodeTags). Sentinel-литералы годны.
+func finalTargetLost(final string, finalTags, container map[string]bool) bool {
+	if final == "" || outboundSentinelLiterals[final] {
+		return false
+	}
+	return !finalTags[final] || container[final]
+}
+
 // healedFinal — чем станет route.final в конфиге с finalTags: он сам, vpn-1
 // вместо пропавшего или он же, если и vpn-1 нет.
-func healedFinal(final string, finalTags map[string]bool) string {
-	if final == "" || finalTags[final] || outboundSentinelLiterals[final] || !finalTags[RouteFinalFallbackTag] {
+func healedFinal(final string, finalTags, container map[string]bool) string {
+	if !finalTargetLost(final, finalTags, container) || finalTargetLost(RouteFinalFallbackTag, finalTags, container) {
 		return final
 	}
 	return RouteFinalFallbackTag
 }
 
 // healRouteFinal переводит route.final на vpn-1, если final указывает на тег,
-// которого нет в finalTags, а vpn-1 есть. Sentinel-литералы не трогаются;
-// без vpn-1 ссылка остаётся — её отвергнет проверка конфига ядром, как
-// у L×Box валидатор.
-func healRouteFinal(routeRaw json.RawMessage, finalTags map[string]bool, losses *routeLosses) json.RawMessage {
+// которого нет в finalTags, или на узел контейнера, а vpn-1 есть. Без vpn-1
+// ссылка остаётся: несуществующий тег отвергнет проверка конфига ядром, как у
+// L×Box валидатор; на узел подписки трафик пойдёт, как выбрано.
+func healRouteFinal(routeRaw json.RawMessage, finalTags, container map[string]bool, losses *routeLosses) json.RawMessage {
 	final := extractRouteFinal(routeRaw)
-	if final == "" || finalTags[final] || outboundSentinelLiterals[final] {
+	if !finalTargetLost(final, finalTags, container) {
 		return routeRaw
 	}
-	healed := healedFinal(final, finalTags)
+	healed := healedFinal(final, finalTags, container)
 	if healed == final {
-		debuglog.WarnLog("build: route.final %q does not exist and %s is not in the config either — left as is",
+		debuglog.WarnLog("build: route.final %q is not a usable target and %s is not in the config either — left as is",
 			final, RouteFinalFallbackTag)
 		return routeRaw
 	}
@@ -95,9 +108,9 @@ func healRouteFinal(routeRaw json.RawMessage, finalTags map[string]bool, losses 
 	if err != nil {
 		return routeRaw
 	}
-	debuglog.WarnLog("build: route.final %q does not exist → switched to %s", final, RouteFinalFallbackTag)
+	debuglog.WarnLog("build: route.final %q is not a usable target → switched to %s", final, RouteFinalFallbackTag)
 	if losses != nil {
-		losses.finalMissing = final
+		losses.finalMissing, losses.finalNotRoot = final, finalTags[final]
 	}
 	return out
 }

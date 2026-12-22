@@ -356,6 +356,10 @@ back.
 ]
 ```
 
+`route_final` is the default direction. Only the user changes it: a target that is
+a subscription node or no longer exists stays here, and the build puts `vpn-1` in
+the config instead if there is one.
+
 `clash_secret` is the secret of the Clash API in `config.json`; the launcher
 generates it. The token of the Debug API is not here: it is `debug_api_token` in
 `bin/settings.json`.

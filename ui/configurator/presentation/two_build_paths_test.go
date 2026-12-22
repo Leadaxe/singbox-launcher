@@ -244,8 +244,6 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			}
 
 			// Цель выбрали заново — правило в конфиге, в отчёте его нет.
-			// route.final окно по-прежнему заменяет и называет.
-			loaded.Vars = append(loaded.Vars, corestate.SettingVar{Name: "route_final", Value: "GONE"})
 			for i, want := range []bool{true, false} {
 				if i == 0 {
 					if err := p.LoadState(loaded); err != nil {
@@ -257,7 +255,6 @@ func TestBothBuildPathsAgree(t *testing.T) {
 							rs.SelectedOutbound = "OWN"
 						}
 					}
-					model.SelectedFinalOutbound = "proxy-out"
 				}
 				if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
 					t.Fatal(err)
@@ -269,11 +266,8 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				if got := strings.Contains(text, "sub.example"); got == want {
 					t.Errorf("шаг %d: правило в конфиге: %v", i, got)
 				}
-				lines := strings.Join(buildReportLines(t), "\n")
-				for _, target := range []string{"SUB-NODE", `"GONE"`} {
-					if got := strings.Contains(lines, target); got != want {
-						t.Errorf("шаг %d: цель %s в отчёте: %v, нужно %v", i, target, got, want)
-					}
+				if got := strings.Contains(strings.Join(buildReportLines(t), "\n"), "SUB-NODE"); got != want {
+					t.Errorf("шаг %d: цель в отчёте: %v, нужно %v", i, got, want)
 				}
 			}
 		})

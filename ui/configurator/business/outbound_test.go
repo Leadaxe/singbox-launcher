@@ -148,12 +148,12 @@ func TestEnsureFinalSelected(t *testing.T) {
 			expectedFinalOutbound: "direct-out",
 		},
 		{
-			name: "Selected final not in options, falls back to first option",
+			name: "Selected final not in options stays: the build decides",
 			model: &wizardmodels.WizardModel{
 				SelectedFinalOutbound: "not-in-options",
 			},
 			options:               []string{"direct-out", "test-outbound"},
-			expectedFinalOutbound: "direct-out",
+			expectedFinalOutbound: "not-in-options",
 		},
 	}
 
