@@ -1575,7 +1575,7 @@ Rules the split keeps:
 
 **[SPEC 162](../SPECS/162-F-C-SERVICE_DAEMON_COMMANDS/SPEC.md) — the daemon as the executor, the passport as the source of platform.**
 
-- `GET /admin/info` from a core with [SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md) adds `goos`, `goarch`, `platform`
+- `GET /admin/info` from a core with [core SPEC 127](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/127-LXD_INFO_PLATFORM/SPEC.md) adds `goos`, `goarch`, `platform`
   (the release asset suffix), `init_system` and `service`. `healthCtx` rewrites the
   machine record's `goos`/`goarch`/`init_system` from them (one `mutate`, logged);
   the local passport cache keeps the same `InfoData`. `DownloadCoreForTarget` names
@@ -1585,7 +1585,7 @@ Rules the split keeps:
   release without that copy (absent from SHA256SUMS, or its download fails) gives
   the plain archive with `PackedFallback` and a warning in the window. A known `init_system` hides the header selector; `service:false` moves
   "install the service" to the top of Not running.
-- `/admin/commands` ([SPEC 128](../SPECS/128-B-C-URLTEST_INTERVAL_PAIR/SPEC.md)) is reached through `lxdclient/commands.go` and the
+- `/admin/commands` ([core SPEC 128](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/128-LXD_COMMANDS/SPEC.md)) is reached through `lxdclient/commands.go` and the
   registry's `Commands/Command/RunCommand` (local: `DaemonAdminClient`). The window
   never sends arguments or a body: `POST /admin/commands/{name}` only. The list is
   refreshed in the heartbeat while a Service window for that machine is open and is
@@ -1593,7 +1593,7 @@ Rules the split keeps:
   not an error. `ui/service_commands.go` holds the command bar, the 1 s run watcher
   and the `update` state machine (posted → polling → reconnecting via `HealthWithin`
   up to 90 s → verifying by version and `GET …/update` → finished; a 404 list after
-  the restart means the new core has no [SPEC 128](../SPECS/128-B-C-URLTEST_INTERVAL_PAIR/SPEC.md) and is reported as such).
+  the restart means the new core has no [core SPEC 128](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/128-LXD_COMMANDS/SPEC.md) and is reported as such).
 - Gating is by the daemon's answer (fields present, list status), never by comparing
   with `RequiredCoreVersion`. `parseCoreBuild` treats any suffix other than `-rc<K>`
   after `lx.N` as "cannot compare".
