@@ -614,24 +614,12 @@ func GenerateOutboundsFromParserConfig(
 	// у остальных разворачиваются парные auto-группы. Делается ДО
 	// подстановки переменных, чтобы `@urltest_*` в опциях двойника
 	// подставились штатно, без отдельной ветки для них.
-	PrepareDirections(parserConfig, directions.TwinOptions)
-
+	//
 	// SPEC 118 W4, тот же проход 0 — разворачиваем свёртки папок (replace) в
-	// локальные группы. После Направлений и до подстановки переменных: у
-	// авто-группы замены те же `@urltest_*` в опциях.
-	replaceWarnings, replaceTags := PrepareFolderReplaces(parserConfig, directions.TwinOptions, directions.SystemTags)
-	// Тег замены — объявленное корневое имя: он занимает место в счётчике
-	// финальных тегов РАНЬШЕ узлов, и узел-тёзка уникализируется суффиксом
-	// (X-2) той же машиной, что любая коллизия финальных тегов (контракт
-	// 1.1.80). Без этого узел и группа ушли бы в конфиг с одним тегом, и ядро
-	// отвергло бы его целиком.
-	if tagCounts != nil {
-		for _, tag := range replaceTags {
-			if tagCounts[tag] == 0 {
-				tagCounts[tag] = 1
-			}
-		}
-	}
+	// локальные группы, и их теги занимают имена раньше узлов. После
+	// Направлений и до подстановки переменных: у авто-группы замены те же
+	// `@urltest_*` в опциях.
+	replaceWarnings, _ := ClaimRootNames(parserConfig, directions.TwinOptions, directions.SystemTags, tagCounts)
 
 	// Hotfix v0.8.8.1 — substitute `@varname` placeholders in
 	// parser_config.outbounds[].options before generating selector JSONs. See

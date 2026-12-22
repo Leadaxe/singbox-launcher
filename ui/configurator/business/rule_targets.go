@@ -56,11 +56,18 @@ func RuleTargetServers(model *wizardmodels.WizardModel) []RuleTargetServer {
 	return out
 }
 
-// rootTagSuffixed — пул узлов (та же эмиссия, что у сборки) выдал узлам
-// источника i финальные теги, и среди них нет собственного тега: значит,
-// сборка его уникализировала. Пул не построен или у источника в нём нет
-// узлов — свидетельства нет, false.
+// rootTagSuffixed — сборка уникализировала тег корневого источника i. Пул
+// узлов построен — по нему: узлы у источника есть, а собственного тега среди
+// них нет. Не построен — имя раньше заняла свёртка или узел выше; тег цепочки
+// не уникализируется.
 func rootTagSuffixed(model *wizardmodels.WizardModel, i int, tag string) bool {
+	if len(model.NodePool) == 0 {
+		if model.Sources[i].Kind == corestate.SourceKindChain {
+			return false
+		}
+		at, held := memoTagHolders(model)[tag]
+		return held && at.Source < i
+	}
 	found, own := false, false
 	for _, n := range model.NodePool {
 		if n == nil || n.SourceIndex != i {

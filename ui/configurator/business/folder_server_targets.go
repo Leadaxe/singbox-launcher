@@ -80,6 +80,12 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 		}
 		return func(o corestate.OwnServer) bool { return final[keyOfLink(o.Link)] == o.Tag }
 	}
+	holders := memoTagHolders(model)
+	return func(o corestate.OwnServer) bool { return !heldEarlier(holders, o) }
+}
+
+// memoTagHolders — finalTagHolders с памятью до следующей правки модели.
+func memoTagHolders(model *wizardmodels.WizardModel) map[string]config.FinalNodeTag {
 	// Списки целей собирает каждая строка правил, а проход идёт по всем узлам:
 	// до следующей правки модели он один. Ревизия 0 — модель ещё без счёта.
 	// Системные теги — в ключе: не всякая правка пресета поднимает
@@ -92,7 +98,7 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 		model.FinalTagHoldersMemo, model.FinalTagHoldersMemoRev = holders, model.Revision
 		model.FinalTagHoldersMemoSystem = system
 	}
-	return func(o corestate.OwnServer) bool { return !heldEarlier(holders, o) }
+	return holders
 }
 
 // systemOutboundTags — теги активных пресетов и шаблона: с ними свёртка

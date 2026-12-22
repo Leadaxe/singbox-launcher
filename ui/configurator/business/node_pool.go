@@ -3,7 +3,7 @@
 // SPEC 118 W5: прежний «кэш превью» умер вместе с ленивым разбором подписок.
 // Тела разобраны ОДИН раз — при fetch или миграции — и лежат в состоянии
 // (`sources[].nodes[]`). Здесь остаётся ровно то же, что делает сборка:
-// эмиссия узлов из тел (EmitCanonicalSource) и сборка цепочек
+// раздача имён и эмиссия узлов из тел (config.EmitSources) и сборка цепочек
 // (ResolveChainSources). Ни сети, ни парсеров подписок.
 //
 // Кэш при этом остаётся: эмиссия сотен узлов не бесплатна, а строка списка
@@ -18,7 +18,6 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
-	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/debuglog"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -26,10 +25,9 @@ import (
 // NodePoolInput — снятое с модели для сборки пула. С моделью ничего не делит:
 // считать по нему можно в любой горутине.
 type NodePoolInput struct {
-	generation  int
-	pc          *config.ParserConfig
-	directions  map[string]bool
-	rootTargets []string
+	generation int
+	pc         *config.ParserConfig
+	systemTags []string
 }
 
 // SnapshotNodePool снимает вход сборки пула. Только UI-поток.
@@ -43,10 +41,9 @@ func SnapshotNodePool(model *wizardmodels.WizardModel) (*NodePoolInput, error) {
 	// SPEC 186: состав пула (цепочки) — по той же машине-цели, что у сборки.
 	pc.BuildTarget = BuildTargetOf(model)
 	return &NodePoolInput{
-		generation:  model.NodePoolGeneration,
-		pc:          pc,
-		directions:  nodePoolDirectionTags(model),
-		rootTargets: nodePoolRootTargets(model),
+		generation: model.NodePoolGeneration,
+		pc:         pc,
+		systemTags: systemOutboundTags(model),
 	}, nil
 }
 
@@ -98,13 +95,12 @@ func (in *NodePoolInput) Build() *NodePoolBuild {
 
 	built := &NodePoolBuild{generation: in.generation}
 	pc := in.pc
-	proxies := pc.ParserConfig.Proxies
-	totalSources := len(proxies)
+	totalSources := len(pc.ParserConfig.Proxies)
 	if totalSources == 0 {
 		return built
 	}
 
-	nodesBySource, allNodes, errorCount := emitPoolNodes(proxies)
+	nodesBySource, allNodes, errorCount := emitPoolNodes(pc, in.systemTags)
 
 	debuglog.DebugLog("wizardNodePool: collected %d nodes from %d sources (empty: %d)", len(allNodes), totalSources, errorCount)
 
@@ -114,10 +110,11 @@ func (in *NodePoolInput) Build() *NodePoolBuild {
 	//
 	// Позиции цепочек резолвятся тем же единым резолвом NodeLink, что и на
 	// сборке: без него хоп на узел папки не превратился бы в финальный тег.
-	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, in.rootTargets)
+	directions := nodePoolDirectionTags(pc)
+	linkTargets := config.BuildNodeLinkTargets(pc.ParserConfig.Proxies, nodesBySource, nodePoolRootTargets(directions, in.systemTags))
 	config.ResolveCanonicalChainHops(pc, linkTargets)
 	chainPool, broken, _ := config.ResolveChainSources(
-		pc, allNodes, nodesBySource, in.directions)
+		pc, allNodes, nodesBySource, directions)
 	for _, b := range broken {
 		debuglog.DebugLog("wizardNodePool: chain %q did not become a node: %s", b.Tag, b.Reason)
 	}
@@ -131,52 +128,61 @@ func (in *NodePoolInput) Build() *NodePoolBuild {
 }
 
 // emitPoolNodes — проход 1 пула: узлы источников с финальными тегами, той же
-// эмиссией и тем же счётчиком уникализации, что у сборки. Цепочек здесь ещё
-// нет (их собирает ResolveChainSources). Ключ карты — индекс источника.
-func emitPoolNodes(proxies []configtypes.ProxySource) (map[int][]*config.ParsedNode, []*config.ParsedNode, int) {
-	tagCounts := make(map[string]int)
-	nodesBySource := make(map[int][]*config.ParsedNode, len(proxies))
+// раздачей имён, что у сборки (config.EmitSources). Цепочек здесь ещё нет (их
+// собирает ResolveChainSources). Ключ карты — индекс источника. Мутирует pc.
+func emitPoolNodes(pc *config.ParserConfig, systemTags []string) (map[int][]*config.ParsedNode, []*config.ParsedNode, int) {
+	nodesBySource := make(map[int][]*config.ParsedNode, len(pc.ParserConfig.Proxies))
 	allNodes := make([]*config.ParsedNode, 0)
 	errorCount := 0
 
-	for i := range proxies {
-		ps := proxies[i]
-		// Выключенные источники пропускаются — пул обязан совпадать со
-		// сборкой (GenerateOutboundsFromParserConfig делает то же), иначе на
-		// вкладке Outbounds появлялись бы узлы выключенных подписок.
-		if ps.Disabled {
-			continue
-		}
-		emitted := config.EmitCanonicalSource(ps, i, tagCounts)
+	config.EmitSources(pc, systemTags, func(i int, emitted *config.CanonicalEmitResult) bool {
 		for _, w := range emitted.Warnings {
 			debuglog.DebugLog("wizardNodePool: source %d: %s", i+1, w)
 		}
 		nodes := emitted.Nodes
 		if len(nodes) == 0 {
 			errorCount++
-			continue
+			return true
 		}
 		for _, n := range nodes {
 			n.SourceIndex = i
 		}
 		nodesBySource[i] = nodes
 		allNodes = append(allNodes, nodes...)
-	}
+		return true
+	})
 
 	return nodesBySource, allNodes, errorCount
 }
 
-// nodePoolDirectionTags — теги включённых Направлений: позиция цепочки
-// вправе ссылаться на Направление, и без этого списка такая цепочка
-// деградировала бы в пуле с причиной «позиция не найдена», хотя в конфиге
-// собирается (там тот же список строит генератор).
-func nodePoolDirectionTags(model *wizardmodels.WizardModel) map[string]bool {
-	if model == nil {
-		return nil
+// SourceNodesAsBuilt — узлы источника at под тегами собранного конфига: для
+// списков, которые показывают один источник. Выключенный источник в конфиг не
+// идёт и имён ни с кем не делит — его узлы нумеруются сами в себе.
+func SourceNodesAsBuilt(model *wizardmodels.WizardModel, at int) *config.CanonicalEmitResult {
+	out := &config.CanonicalEmitResult{}
+	if model == nil || at < 0 || at >= len(model.Sources) {
+		return out
 	}
-	dirs := model.GlobalOutbounds
-	tags := make(map[string]bool, len(dirs))
-	for _, d := range dirs {
+	if ps := model.Sources[at].ToProxySourceV4(); ps.Disabled {
+		return config.EmitCanonicalSource(ps, at, map[string]int{})
+	}
+	config.EmitSources(model.AsParserConfig(), systemOutboundTags(model), func(i int, emitted *config.CanonicalEmitResult) bool {
+		if i == at {
+			out = emitted
+		}
+		return i < at
+	})
+	return out
+}
+
+// nodePoolDirectionTags — теги Направлений и их двойников после прохода 0
+// (выключенные из pc уже выпали): позиция цепочки вправе ссылаться на
+// Направление, и без этого списка такая цепочка деградировала бы в пуле с
+// причиной «позиция не найдена», хотя в конфиге собирается (там тот же список
+// строит генератор).
+func nodePoolDirectionTags(pc *config.ParserConfig) map[string]bool {
+	tags := make(map[string]bool, len(pc.ParserConfig.Outbounds))
+	for _, d := range pc.ParserConfig.Outbounds {
 		if d.Tag != "" && !d.Disabled {
 			tags[d.Tag] = true
 		}
@@ -185,14 +191,14 @@ func nodePoolDirectionTags(model *wizardmodels.WizardModel) map[string]bool {
 }
 
 // nodePoolRootTargets — цели корневого пространства для резолва NodeLink:
-// теги включённых Направлений (узлы и replace-теги добавляет сам
+// Направления и системные теги (узлы и replace-теги добавляет сам
 // BuildNodeLinkTargets по проекции источников).
-func nodePoolRootTargets(model *wizardmodels.WizardModel) []string {
-	tags := nodePoolDirectionTags(model)
-	out := make([]string, 0, len(tags))
-	for tag := range tags {
+func nodePoolRootTargets(directions map[string]bool, systemTags []string) []string {
+	out := make([]string, 0, len(directions)+len(systemTags))
+	for tag := range directions {
 		out = append(out, tag)
 	}
+	out = append(out, systemTags...)
 	sort.Strings(out)
 	return out
 }
@@ -223,7 +229,7 @@ func InvalidateNodePool(model *wizardmodels.WizardModel) {
 // DNS-сервер типа `tailscale` ссылается полем `endpoint` на ТЕГ УЗЛА в
 // собранном конфиге, то есть на финальный тег — тот, что уже прошёл
 // тег-политику контейнера. Пул его и несёт (RebuildNodePool эмитит источники
-// той же EmitCanonicalSource, что и сборка), поэтому список берётся отсюда,
+// той же раздачей имён, что и сборка), поэтому список берётся отсюда,
 // а не из состояния.
 //
 // Пул может быть не построен (ленивый кэш) — тогда список пуст, и форма

@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/muhammadmuzzammil1998/jsonc"
+
+	"singbox-launcher/core/config"
 	corestate "singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -250,4 +253,103 @@ func TestFinalTagHoldersMemoFollowsPresets(t *testing.T) {
 			t.Errorf("пресет включён: %v, имя у сервера: %v", on, got)
 		}
 	}
+}
+
+// Имя «X» у свёртки, у узла подписки, у сервера папки и у корневого сервера:
+// списки окна, цели правил и собранный конфиг зовут каждый узел одинаково, с
+// построенным пулом узлов и без него. Спор свёртки с системным тегом — тоже.
+func TestWindowTagsMatchBuiltConfig(t *testing.T) {
+	node := func(tag, server string) corestate.Node {
+		return corestate.Node{Kind: corestate.SourceKindServer, Tag: tag, Enabled: true,
+			Body: json.RawMessage(`{"type":"socks","server":"` + server + `","server_port":1080}`)}
+	}
+	for _, c := range []struct {
+		name, system string
+		want         []string // теги узлов в порядке источников
+	}{
+		{"fold holds the name", "", []string{"X #2", "Y", "X #3", "Z", "X #4"}},
+		{"fold loses to a system tag", "X", []string{"X", "Y", "X #2", "Z", "X #3"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			folder := func(id string, nodes ...corestate.Node) wizardmodels.Source {
+				return wizardmodels.Source{ID: id, Name: id, Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true}, Nodes: nodes}
+			}
+			sub := folder("01SUB", node("X", "1.0.0.1"), node("Y", "1.0.0.2"))
+			sub.Kind = corestate.SourceKindSubscription
+			// Свёртка стоит НИЖЕ узла-тёзки: имя она занимает всё равно раньше.
+			fold := folder("01FOLD", node("Z", "1.0.0.4"))
+			fold.Replace = &corestate.FolderReplace{Mode: corestate.FolderReplaceManual, Tag: "X"}
+			m := &wizardmodels.WizardModel{Revision: 1, TemplateData: &wizardtemplate.TemplateData{}, Sources: []wizardmodels.Source{
+				sub, folder("01HOME", node("X", "1.0.0.3")), fold, {ID: "01ROOT", Node: node("X", "1.0.0.5")},
+			}}
+			if c.system != "" {
+				m.TemplateData.Config = map[string]json.RawMessage{
+					"outbounds": json.RawMessage(`[{"type":"direct","tag":"` + c.system + `"}]`)}
+			}
+
+			res, err := config.GenerateOutboundsFromParserConfig(m.AsParserConfig(), map[string]int{}, nil,
+				config.DirectionBuildOptions{SystemTags: m.TemplateData.SystemOutboundTags(), DryRun: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			built := map[string]string{} // адрес сервера → тег в конфиге
+			for _, raw := range res.OutboundsJSON {
+				var ob struct{ Tag, Server string }
+				if err := json.Unmarshal(jsonc.ToJSON([]byte(strings.TrimRight(strings.TrimSpace(raw), ","))), &ob); err != nil {
+					t.Fatalf("%v: %s", err, raw)
+				}
+				if ob.Server != "" {
+					built[ob.Server] = ob.Tag
+				}
+			}
+
+			same := func(where string, nodes []*config.ParsedNode) {
+				t.Helper()
+				var tags []string
+				for _, n := range nodes {
+					tags = append(tags, n.Tag)
+					if built[n.Server] != n.Tag {
+						t.Errorf("%s: %s is %q, the config says %q", where, n.Server, n.Tag, built[n.Server])
+					}
+				}
+				if got := strings.Join(tags, "|"); got != strings.Join(c.want, "|") {
+					t.Errorf("%s: %s, want %v", where, got, c.want)
+				}
+			}
+			targets := func(where string) {
+				t.Helper()
+				for _, r := range FolderRuleTargets(m) {
+					if built[bodyServer(t, r.Node.Body)] != r.Tag {
+						t.Errorf("%s: folder target %q is another node in the config", where, r.Tag)
+					}
+				}
+				for _, r := range RuleTargetServers(m) {
+					if built[bodyServer(t, r.Source.Body)] != r.Tag {
+						t.Errorf("%s: root target %q is another node in the config", where, r.Tag)
+					}
+				}
+			}
+
+			targets("no pool")
+			var lists []*config.ParsedNode
+			for i := range m.Sources {
+				lists = append(lists, SourceNodesAsBuilt(m, i).Nodes...)
+			}
+			same("source lists", lists)
+			if _, err := RebuildNodePool(m); err != nil {
+				t.Fatal(err)
+			}
+			same("pool", m.NodePool)
+			targets("pool")
+		})
+	}
+}
+
+func bodyServer(t *testing.T, body json.RawMessage) string {
+	t.Helper()
+	var b struct{ Server string }
+	if err := json.Unmarshal(body, &b); err != nil {
+		t.Fatal(err)
+	}
+	return b.Server
 }

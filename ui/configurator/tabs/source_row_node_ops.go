@@ -153,8 +153,8 @@ func showSourceRowNodeContextMenu(
 
 // sourceRowNodeJSON — тело верхнего узла как оно уедет в конфиг.
 //
-// Эмиссия ТА ЖЕ, что у списка и у сборки (`config.EmitCanonicalSource` со
-// СВОИМ пустым `tagCounts`) — второй сборки JSON не заводим: у пункта «Copy
+// Узел ТОТ ЖЕ, что у списка и у сборки, и под тем же тегом
+// (`business.SourceNodesAsBuilt`) — второй сборки JSON не заводим: у пункта «Copy
 // JSON» на вкладке Preview он берётся ровно оттуда же
 // (`previewNodeJSON(node)`). Пусто = узел не собрался; отдавать в буфер
 // «{}» честнее, чем молчать.
@@ -167,8 +167,7 @@ func sourceRowNodeJSON(
 	if m == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
 		return "{}"
 	}
-	emitted := config.EmitCanonicalSource(
-		m.Sources[sourceIndex].ToProxySourceV4(), sourceIndex, map[string]int{})
+	emitted := wizardbusiness.SourceNodesAsBuilt(m, sourceIndex)
 	for _, n := range emitted.Nodes {
 		if n == nil {
 			continue

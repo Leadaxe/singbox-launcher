@@ -16,7 +16,7 @@
 // стала заводить его в окне источника (§O4 = вариант А): состав контейнера
 // один, и вторая его модель разъехалась бы с первой. Поэтому строки строятся
 // ТЕМ ЖЕ `buildPreviewRows` (preview_rows.go) и той же эмиссией
-// `config.EmitCanonicalSource`, что вкладка Preview, а рисуются той же парой
+// `business.SourceNodesAsBuilt`, что вкладка Preview, а рисуются той же парой
 // `canvas.Text` в `previewTightVBox`, что строка списка Preview: заход 2
 // исправил вёрстку, разъехавшуюся с превью (заголовок и подстрока не
 // выравнивались с чекбоксом, `widget.Label` давал лишние отступы).
@@ -114,13 +114,13 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/config"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 	wizardutils "singbox-launcher/ui/configurator/utils"
 )
@@ -171,8 +171,8 @@ type folderDrillState struct {
 	announceOpen bool
 
 	// Кэш эмиссии состава. `buildFolderDrillRows` зовёт
-	// config.EmitCanonicalSource на ВЕСЬ контейнер, и на подписке в 500+ узлов
-	// это самая дорогая часть перерисовки. Состав меняется только вместе с
+	// business.SourceNodesAsBuilt на контейнер и всё, что выше него, и на
+	// подписке в 500+ узлов это самая дорогая часть перерисовки. Состав меняется только вместе с
 	// моделью, а модель об этом честно сообщает двумя счётчиками
 	// (Revision бампает SourcesChanged, NodePoolGeneration —
 	// InvalidateNodePool в той же цепочке), поэтому ключ = (контейнер,
@@ -223,16 +223,15 @@ func (d *folderDrillState) invalidateCache() {
 // buildFolderDrillRows: пропавший контейнер не кэшируется, вызывающий по нему
 // возвращается в корень.
 func (d *folderDrillState) rowsFor(
-	sources []corestate.Source,
+	m *wizardmodels.WizardModel,
 	folderID string,
-	revision uint64,
-	nodeGen int,
 ) (folderDrillRowsInput, bool) {
+	revision, nodeGen := m.Revision, m.NodePoolGeneration
 	if d != nil && d.cacheValid &&
 		d.cacheFolderID == folderID && d.cacheRevision == revision && d.cacheNodeGen == nodeGen {
 		return d.cacheInput, true
 	}
-	input, ok := buildFolderDrillRows(sources, folderID)
+	input, ok := buildFolderDrillRows(m, folderID)
 	if !ok {
 		if d != nil {
 			d.cacheValid = false
@@ -347,11 +346,12 @@ type folderDrillRowsInput struct {
 
 // buildFolderDrillRows собирает состав открытого контейнера для показа.
 //
-// Эмиссия — ТА ЖЕ, что у вкладки Preview и у сборки конфига
-// (`config.EmitCanonicalSource` со СВОИМ пустым `tagCounts`): иначе список
-// показывал бы не тот состав, из которого собирается конфиг — ровно баг #91,
-// от которого лечили пул кандидатов Направлений.
-func buildFolderDrillRows(sources []corestate.Source, folderID string) (folderDrillRowsInput, bool) {
+// Узлы — ТЕ ЖЕ, что у вкладки Preview и у сборки конфига, и под теми же тегами
+// (`business.SourceNodesAsBuilt`): иначе список показывал бы не то, из чего
+// собирается конфиг, — ровно баг #91, от которого лечили пул кандидатов
+// Направлений.
+func buildFolderDrillRows(m *wizardmodels.WizardModel, folderID string) (folderDrillRowsInput, bool) {
+	sources := m.Sources
 	idx := folderDrillIndex(sources, folderID)
 	if idx < 0 {
 		return folderDrillRowsInput{}, false
@@ -371,7 +371,7 @@ func buildFolderDrillRows(sources []corestate.Source, folderID string) (folderDr
 		}
 	}
 	if len(src.Nodes) > 0 {
-		emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), idx, map[string]int{})
+		emitted := wizardbusiness.SourceNodesAsBuilt(m, idx)
 		out.Rows = buildPreviewRows(src.Nodes, emitted.Nodes)
 		annotatePreviewGroupRows(out.Rows, src.Nodes, sources, src.ID)
 	}
@@ -766,7 +766,7 @@ func renderFolderDrillRows(
 	if m == nil {
 		return folderDrillRowsInput{}, false
 	}
-	input, ok := drill.rowsFor(m.Sources, drill.folderID, m.Revision, m.NodePoolGeneration)
+	input, ok := drill.rowsFor(m, drill.folderID)
 	if !ok {
 		return folderDrillRowsInput{}, false
 	}
@@ -976,7 +976,7 @@ func folderDrillScrollHook(
 		if m == nil {
 			return
 		}
-		input, ok := drill.rowsFor(m.Sources, drill.folderID, m.Revision, m.NodePoolGeneration)
+		input, ok := drill.rowsFor(m, drill.folderID)
 		if !ok || len(input.Rows) == 0 {
 			return
 		}

@@ -1388,7 +1388,8 @@ func showSourceEditWindowAt(
 		previewListHost.Add(layout.NewSpacer())
 		previewListHost.Refresh()
 		// Источники снимаются здесь, в UI-потоке: эмиссия идёт в фоне.
-		sources := wizardmodels.SnapshotSources(presenter.Model().Sources)
+		snap := presenter.Model().Snapshot()
+		sources := snap.Sources
 		i := at()
 		go func() {
 			// rows — состав контейнера строками: собравшиеся узлы и
@@ -1421,12 +1422,12 @@ func showSourceEditWindowAt(
 					if len(src.Nodes) == 0 {
 						needsFetch = src.Kind == wizardmodels.SourceKindSubscription
 					} else {
-						emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
+						emitted := wizardbusiness.SourceNodesAsBuilt(snap, i)
 						rows = buildPreviewRows(src.Nodes, emitted.Nodes)
 						annotatePreviewGroupRows(rows, src.Nodes, sources, src.ID)
 					}
 				default:
-					emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
+					emitted := wizardbusiness.SourceNodesAsBuilt(snap, i)
 					rows = buildPreviewRows(nil, emitted.Nodes)
 					if len(rows) == 0 && len(emitted.Warnings) == 0 {
 						err = fmt.Errorf("%s", locale.T("node has no body — set a URI or JSON"))
@@ -2100,7 +2101,7 @@ func showSourceEditWindowAt(
 			}
 			return
 		}
-		emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), i, map[string]int{})
+		emitted := wizardbusiness.SourceNodesAsBuilt(model, i)
 		text, status := renderUnpackedNodes(emitted.Nodes, wizardbusiness.TailscaleRemoteRootOf(model))
 		setJSONText(text)
 		jsonStatus.SetText(status)
