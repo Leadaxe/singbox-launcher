@@ -133,10 +133,10 @@ pendingSave.write                             (background)
      ▼
 presenter.finishSave                          (UI thread)
      │   the model takes what was written; new nodes → parse again
-     │   an edit made during the write leaves the window unsaved
+     │   an edit made during the write stays; the window is unsaved
      ▼
 this computer                          a machine
-     │  marks "stale", StateChanged         │  snapshot of the model
+     │  marks "stale", StateChanged         │  model as written: nodes from the file
      │  RebuildConfigIfDirty                │  missing rule sets, build, core check
      ▼                                      ▼
 bin/config.json (§3)                   the machine's config.json, waits for Deploy
@@ -244,7 +244,7 @@ BuildConfig (core/build/build.go) — three steps, pure over BuildContext
      │      │     groups and chain invariants degrade ONE element with a
      │      │     warning instead of handing the core a config it rejects
      │      │     outright. Mutates finalOutboundTags, so the route section
-     │      │     sees the final tag set. Skipped when ForPreview.
+     │      │     sees the final tag set.
      │      └─ buildSection per key:
      │            outbounds → ApplyTLSTransforms → emit
      │            dns       → MergeDNSSection → MergePresetsIntoDNS
