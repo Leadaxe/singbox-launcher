@@ -266,7 +266,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — synchronous re-fetch всех подписок. `500` с причиной, если не обновилась ни одна |
+| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — synchronous re-fetch всех подписок. `500` с причиной, если не обновилась ни одна или после обновления не собрался конфиг (подписки при этом обновлены) |
 | POST | `/action/start` | Запускает sing-box. Классический режим: ждёт исхода до 60 с. `{"ok":true}` — ядро работает; `500 {"error":"…"}` — не работает, с причиной (`sing-box is already running`, не собрался конфиг, отменён ввод пароля) либо запуск не закончился за 60 с и продолжается. Режим службы: отвечает сразу, запуск идёт в фоне |
 | POST | `/action/stop` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Классический режим: ждёт исхода до 10 с. `{"ok":true}` — ядро не работает; `500 {"error":"…"}` — ещё работает либо открыто окно пароля. Режим службы: отвечает сразу |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |

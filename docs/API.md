@@ -266,7 +266,7 @@ All are `POST`-only (`GET` → 405) and synchronous (they block until done). Suc
 
 | Method | Path | What it does |
 |---|---|---|
-| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — a synchronous re-fetch of every subscription. `500` with the reason when none of them could be refreshed |
+| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — a synchronous re-fetch of every subscription. `500` with the reason when none of them could be refreshed, or when the config was not rebuilt afterwards (the subscriptions are updated then) |
 | POST | `/action/start` | Starts sing-box. Classic engine: waits for the outcome, up to 60 s. `{"ok":true}` — the core is running; `500 {"error":"…"}` — it is not, with the reason (`sing-box is already running`, the config was not built, the password prompt was cancelled), or the start has not finished in 60 s and goes on. Service engine: replies at once, the start goes on in the background |
 | POST | `/action/stop` | Stops sing-box; a start that is still being prepared is cancelled. Classic engine: waits for the outcome, up to 10 s. `{"ok":true}` — the core is not running; `500 {"error":"…"}` — it still is, or a password prompt is open. Service engine: replies at once |
 | POST | `/action/ping-all` | Latency-tests every proxy. **Caveat:** a silent no-op when UIService is not initialized (a headless edge case) |

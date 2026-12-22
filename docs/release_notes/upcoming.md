@@ -27,7 +27,7 @@
 - When a setting cannot be saved, the app says so and the control goes back; it used to stay switched until the next start.
 - The first update of a new subscription builds the config at once; it used to end with "no nodes parsed from any source" and work only on the second try.
 - The result of a subscription update is honest: when no subscription answered, or the core rejected the new config, you see an error with the reason instead of a green "Subscriptions refreshed".
-- A subscription that failed to update is tried again after 15 seconds and then every hour; it used to wait for its full update period, up to a day or more.
+- A subscription that failed to update is tried again after 15 seconds, and if it still fails, every hour; it used to wait for its full update period, up to a day or more.
 - Updating subscriptions by hand no longer switches **Auto-update subscriptions** back on after you switched it off.
 - The order of remote machines, their ssh address and the auto-deploy box no longer reset by themselves when several parts of the app write the machine list at once.
 - A failed attempt to pair a machine again no longer breaks its working connection.
@@ -37,6 +37,7 @@
 - Settings saved while subscriptions are updating are no longer lost. The same goes for servers you switch on or off at that moment, and for changes that several parts of the app make at once.
 - Settings saved while the app checks servers one by one after the core rejected some of them are no longer rolled back when the check ends.
 - Configurator: when you pick another saved state on **Local**, change the log level or save a Tailscale exit node while the window is open, it asks whether to reload the settings or keep its own; its Save used to bring the old settings back silently.
+- Debug API: `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
 
 ### Technical / Internal
 -
@@ -66,7 +67,7 @@
 - Если настройку не удалось сохранить, программа об этом говорит и возвращает переключатель назад; раньше он оставался переключённым до следующего запуска.
 - Первое обновление новой подписки сразу собирает конфиг; раньше оно заканчивалось ошибкой «no nodes parsed from any source» и срабатывало только со второго раза.
 - Итог обновления подписок честный: если ни одна подписка не ответила или ядро не приняло новый конфиг, видна ошибка с причиной, а не зелёное «Subscriptions refreshed».
-- Подписка, которая не обновилась, запрашивается ещё раз через 15 секунд, а потом каждый час; раньше она ждала полный период обновления — сутки и больше.
+- Подписка, которая не обновилась, запрашивается ещё раз через 15 секунд, а если снова неудача — каждый час; раньше она ждала полный период обновления — сутки и больше.
 - Ручное обновление больше не включает обратно **Auto-update subscriptions**, если вы его выключили.
 - Порядок удалённых машин, их ssh-адрес и галка авто-деплоя больше не сбрасываются сами, когда список машин одновременно пишут несколько частей программы.
 - Неудачная попытка сопрячь машину заново больше не ломает рабочее подключение к ней.
@@ -76,6 +77,7 @@
 - Настройки, сохранённые во время обновления подписок, больше не теряются. То же с серверами, которые вы включили или выключили в этот момент, и с правками, которые одновременно делают разные части программы.
 - Настройки, сохранённые, пока программа по одному проверяет серверы после отказа ядра, больше не откатываются по окончании проверки.
 - Конфигуратор: если при открытом окне выбрать другое сохранённое состояние на **Local**, сменить уровень лога или сохранить exit node Tailscale, окно спросит, перечитать настройки или оставить свои; раньше его Save молча возвращал прежние.
+- Debug API: `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.
 
 ### Техническое / Внутреннее
 -
