@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/api"
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
@@ -229,7 +230,16 @@ func (p *ProxyListPanel) startAutoRefresh(ac *core.AppController) {
 //
 // Пинги сохраняются так же, как в ручном пути: они локальные, машина о них
 // ничего не знает и в ответе их нет.
-func silentRefreshProxies(ac *core.AppController, scope services.ProxyScope, group string, list *widget.List) {
+//
+// place накладывает свежий ответ на показанный список (UI-поток): какая группа
+// сейчас на экране, знает только панель.
+func silentRefreshProxies(
+	ac *core.AppController,
+	scope services.ProxyScope,
+	group string,
+	list *widget.List,
+	place func(group string, fresh []api.ProxyInfo) []api.ProxyInfo,
+) {
 	if ac == nil || ac.APIService == nil || group == "" {
 		return
 	}
@@ -252,10 +262,14 @@ func silentRefreshProxies(ac *core.AppController, scope services.ProxyScope, gro
 		if _, _, connected := GetLxdRemoteOverride(); !connected {
 			return
 		}
+		if ac.APIService.SelectedClashGroupIn(scope) != group {
+			// Группу сменили, пока ответ шёл; новую прочитает следующий тик.
+			return
+		}
 		// В СВОЮ область и СВОЙ виджет: тик мог прийти, когда на экране уже
 		// другая вкладка, и «активные» аксессоры положили бы узлы машины в
 		// список своего ядра.
-		ac.SetProxiesListIn(scope, mergePreservingOrder(ac.ProxiesListIn(scope), proxies))
+		ac.SetProxiesListIn(scope, place(group, proxies))
 		ac.SetActiveProxyNameIn(scope, now)
 		if list != nil {
 			list.Refresh()

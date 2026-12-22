@@ -239,6 +239,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// loadedGroup — группа, чей список сейчас на экране (только UI-поток).
 	// Цифры уходящей группы запоминаются по паре (группа, узел), SPEC 202.
 	loadedGroup := ""
+	// requestedGroup — группа последнего запроса списка (только UI-поток).
+	requestedGroup := ""
 	lastPingErr := func(name string) string {
 		if ac.APIService == nil {
 			return ""
@@ -401,7 +403,48 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 	}
 
-	onLoadAndRefreshProxies := func() {
+	// adoptGroupList переносит в свежий ответ группы запомненные цифры и
+	// отмечает её показанной. Только UI-поток.
+	adoptGroupList := func(group string, proxies []api.ProxyInfo) {
+		// Preserve local ping state (Delay / Error) when refreshing from API so switching tabs does not reset button text.
+		// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
+		// узлов это 25 млн сравнений на главном потоке. Первое
+		// вхождение имени — как у прежнего обхода с break.
+		//
+		// SPEC 202: цифры берутся только у той же группы. У каждого
+		// Направления свой URL проверки, и у одного узла в разных
+		// группах разные цифры — смешивать их нельзя. Уходящая
+		// группа запоминается, вернувшейся отдаются её последние.
+		oldProxies := ac.ProxiesViewIn(scope)
+		sameGroup := loadedGroup == group && !networksOpen
+		if !sameGroup && loadedGroup != "" && !networksOpen {
+			rememberGroupDelays(scope, loadedGroup, oldProxies, lastPingErr)
+		}
+		oldByName := make(map[string]int, len(oldProxies))
+		if sameGroup {
+			for j := range oldProxies {
+				if _, seen := oldByName[oldProxies[j].Name]; !seen {
+					oldByName[oldProxies[j].Name] = j
+				}
+			}
+		}
+		for i := range proxies {
+			if j, ok := oldByName[proxies[i].Name]; ok {
+				keepOwnDelay(&proxies[i], oldProxies[j])
+				continue
+			}
+			if rec, ok := recallGroupDelay(scope, group, proxies[i].Name); ok {
+				keepOwnDelay(&proxies[i], rec.asProxy())
+				if proxies[i].Delay == -1 && !proxies[i].DelayFromCore && ac.APIService != nil {
+					ac.APIService.SetLastPingErrorIn(scope, proxies[i].Name, rec.Err)
+				}
+			}
+		}
+		loadedGroup = group
+	}
+
+	var onLoadAndRefreshProxies func()
+	onLoadAndRefreshProxies = func() {
 		if ac.APIService == nil {
 			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
@@ -419,6 +462,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if group == "" {
 			return
 		}
+		requestedGroup = group
 		if panel.listStatusLabel != nil {
 			panel.listStatusLabel.SetText(locale.Tf("Loading proxies for '%s'...", group))
 		}
@@ -442,6 +486,19 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					// Endpoint override сменился — результат stale, drop без write в UI.
 					return
 				}
+				if group != selectedGroup {
+					// Пока ответ шёл, выбрали другую группу: её узлы под
+					// новым именем показывать нельзя.
+					debuglog.DebugLog("proxy_list_panel: late answer for group %q dropped, selected %q", group, selectedGroup)
+					// Группу могло сменить перечитывание списка групп — оно
+					// загрузку не запускает, и этот ответ был единственным.
+					if requestedGroup == group {
+						if _, _, enabled, _ := EffectiveClashAPIConfigIn(ac, scope); enabled {
+							onLoadAndRefreshProxies()
+						}
+					}
+					return
+				}
 				if err != nil {
 					// Без диалога: загрузку зовут и фоновые пути (смена
 					// группы при перечитывании, возврат связи), а ответ
@@ -462,41 +519,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				// Список пришёл — связь есть, прежняя ошибка неактуальна.
 				errorLine.Hide()
 
-				// Preserve local ping state (Delay / Error) when refreshing from API so switching tabs does not reset button text.
-				// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
-				// узлов это 25 млн сравнений на главном потоке. Первое
-				// вхождение имени — как у прежнего обхода с break.
-				//
-				// SPEC 202: цифры берутся только у той же группы. У каждого
-				// Направления свой URL проверки, и у одного узла в разных
-				// группах разные цифры — смешивать их нельзя. Уходящая
-				// группа запоминается, вернувшейся отдаются её последние.
-				oldProxies := ac.ProxiesViewIn(scope)
-				sameGroup := loadedGroup == group && !networksOpen
-				if !sameGroup && loadedGroup != "" && !networksOpen {
-					rememberGroupDelays(scope, loadedGroup, oldProxies, lastPingErr)
-				}
-				oldByName := make(map[string]int, len(oldProxies))
-				if sameGroup {
-					for j := range oldProxies {
-						if _, seen := oldByName[oldProxies[j].Name]; !seen {
-							oldByName[oldProxies[j].Name] = j
-						}
-					}
-				}
-				for i := range proxies {
-					if j, ok := oldByName[proxies[i].Name]; ok {
-						keepOwnDelay(&proxies[i], oldProxies[j])
-						continue
-					}
-					if rec, ok := recallGroupDelay(scope, group, proxies[i].Name); ok {
-						keepOwnDelay(&proxies[i], rec.asProxy())
-						if proxies[i].Delay == -1 && !proxies[i].DelayFromCore && ac.APIService != nil {
-							ac.APIService.SetLastPingErrorIn(scope, proxies[i].Name, rec.Err)
-						}
-					}
-				}
-				loadedGroup = group
+				adoptGroupList(group, proxies)
 				// Keep "direct-out" and active proxy at the top regardless of sort.
 				ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
 				ac.SetActiveProxyNameIn(scope, now)
@@ -2175,7 +2198,16 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if c == nil || c.APIService == nil {
 			return
 		}
-		silentRefreshProxies(c, scope, c.APIService.SelectedClashGroupIn(panel.scope), panel.proxiesList)
+		silentRefreshProxies(c, scope, c.APIService.SelectedClashGroupIn(panel.scope), panel.proxiesList,
+			func(group string, fresh []api.ProxyInfo) []api.ProxyInfo {
+				if loadedGroup == group {
+					return mergePreservingOrder(ac.ProxiesListIn(scope), fresh)
+				}
+				// На экране ещё список прежней группы: её порядок и цифры
+				// к этой не относятся.
+				adoptGroupList(group, fresh)
+				return reorderWithPinned(ac, scope, fresh)
+			})
 	}
 	panel.startAutoRefresh(ac)
 	panel.startEndpointPoll(ac)
