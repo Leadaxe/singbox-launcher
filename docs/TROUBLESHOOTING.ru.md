@@ -516,7 +516,7 @@ sing-box-lxd`. Неверное имя команды не даст демону
 стартовал), `clients.json` (сопряжённые клиенты). На macOS и Windows бинарь ядра —
 защищённая копия ядра лаунчера, рядом с ней запись установки
 (`sing-box-lxd.install.json`); см.
-[DAEMON_AND_REMOTE.ru.md §2.1](DAEMON_AND_REMOTE.ru.md#21-служба-запускает-root-owned-копию-ядра-spec-136).
+[DAEMON_AND_REMOTE.ru.md §2.1](DAEMON_AND_REMOTE.ru.md#21-служба-запускает-root-owned-копию-ядра).
 
 Ключи `daemon.json` (гайд форка
 [§3](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.ru.md#3-daemonjson--настройки-демона)),

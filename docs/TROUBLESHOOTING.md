@@ -520,7 +520,7 @@ PowerShell **as administrator**.
 Inside the state dir: `daemon.json` (settings), `last_good.json` (the last config that
 started), `clients.json` (paired clients). On macOS and Windows the core binary is the
 service's protected copy of the launcher's core, with its install record beside it
-(`sing-box-lxd.install.json`); see [DAEMON_AND_REMOTE.md §2.1](DAEMON_AND_REMOTE.md#21-the-service-runs-a-root-owned-copy-of-the-core-spec-136).
+(`sing-box-lxd.install.json`); see [DAEMON_AND_REMOTE.md §2.1](DAEMON_AND_REMOTE.md#21-the-service-runs-a-root-owned-copy-of-the-core).
 
 `daemon.json` keys (fork guide
 [§3](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.md#3-daemonjson--the-daemons-settings)),
