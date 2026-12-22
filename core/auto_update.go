@@ -64,13 +64,6 @@ func (ac *AppController) startAutoUpdateLoop() {
 	debuglog.InfoLog("Auto-update: Starting per-source heartbeat loop (heartbeat=%v, retry=%v)",
 		autoUpdateHeartbeat, autoUpdateRetryDelay)
 
-	if ac.autoUpdateRetryTimers == nil {
-		ac.autoUpdateRetryTimers = make(map[string]*time.Timer)
-	}
-	if ac.autoUpdateEventLastFetch == nil {
-		ac.autoUpdateEventLastFetch = make(map[string]time.Time)
-	}
-
 	// Subscribe to VPN events — trigger immediate retry for failed source'ов.
 	if ac.EventBus != nil {
 		ac.EventBus.Subscribe(events.VpnStateChanged, func(ev events.Event) {
@@ -110,8 +103,8 @@ func (ac *AppController) startAutoUpdateLoop() {
 		select {
 		case <-ac.ctx.Done():
 			debuglog.InfoLog("Auto-update: Context cancelled, stopping loop")
-			ac.cancelAllRetryTimers()
-			cancelSRSRetry()
+			ac.autoUpdate.sources.cancelAll()
+			ac.autoUpdate.ruleSets.cancel()
 			return
 		case <-ticker.C:
 			if !ac.StateService.IsAutoUpdateEnabled() {
@@ -222,7 +215,7 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 	debuglog.DebugLog("Auto-update[%s]: refreshing source %s", trigger, sourceID)
 	firstFailure, err := ac.fetchSourceForAutoUpdate(sourceID)
 	if err == nil {
-		ac.cancelRetryTimer(sourceID) // на success отменяем pending retry
+		ac.autoUpdate.sources.cancel(sourceID) // на success отменяем pending retry
 		return
 	}
 	if !firstFailure {
@@ -258,31 +251,7 @@ func (ac *AppController) fetchSourceForAutoUpdate(sourceID string) (firstFailure
 // (success/fail после single retry — оба ведут к ожиданию следующего
 // heartbeat'а или VPN-event'а).
 func (ac *AppController) scheduleSourceRetry(sourceID string) {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-
-	if ac.autoUpdateRetryTimers == nil {
-		ac.autoUpdateRetryTimers = make(map[string]*time.Timer)
-	}
-	// Cancel existing timer for this source if any.
-	if existing, ok := ac.autoUpdateRetryTimers[sourceID]; ok {
-		existing.Stop()
-	}
-	var timer *time.Timer
-	timer = time.AfterFunc(autoUpdateRetryDelay, func() {
-		// В карте не этот таймер — его отменили или сменили новым, когда он
-		// уже сработал (Stop такой не останавливает): загружать не нужно, а
-		// чужую запись трогать нельзя.
-		ac.autoUpdateRetryMu.Lock()
-		current := ac.autoUpdateRetryTimers[sourceID] == timer
-		if current {
-			delete(ac.autoUpdateRetryTimers, sourceID)
-		}
-		ac.autoUpdateRetryMu.Unlock()
-		if !current {
-			return
-		}
-
+	ac.autoUpdate.sources.schedule(sourceID, func() {
 		// За 15 секунд автообновление могли выключить, а данные — начать
 		// переносить в другую папку.
 		if ac.ConfigService == nil || ac.IsStorageSwitching() ||
@@ -297,29 +266,6 @@ func (ac *AppController) scheduleSourceRetry(sourceID string) {
 				"(next attempt at next heartbeat or VPN event)", sourceID, err)
 		}
 	})
-	ac.autoUpdateRetryTimers[sourceID] = timer
-}
-
-// cancelRetryTimer — отменяет pending retry для source: на success и перед
-// ручным обновлением.
-func (ac *AppController) cancelRetryTimer(sourceID string) {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-	if timer, ok := ac.autoUpdateRetryTimers[sourceID]; ok {
-		timer.Stop()
-		delete(ac.autoUpdateRetryTimers, sourceID)
-	}
-}
-
-// cancelAllRetryTimers — на shutdown останавливаем всё, чтобы не было
-// goroutine leak'а после ctx.Done().
-func (ac *AppController) cancelAllRetryTimers() {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-	for id, timer := range ac.autoUpdateRetryTimers {
-		timer.Stop()
-		delete(ac.autoUpdateRetryTimers, id)
-	}
 }
 
 // triggerRetryForFailedSources — на VPN-event пробегаемся по source'ам с
@@ -354,7 +300,7 @@ func (ac *AppController) triggerRetryForFailedSources(trigger string) {
 		if src.UpdateStatus == nil || src.UpdateStatus.LastStatus != "err" {
 			continue
 		}
-		if !ac.eventCooldownAllow(src.ID, now) {
+		if !ac.autoUpdate.sources.allowEvent(src.ID, now) {
 			debuglog.DebugLog("Auto-update[%s]: cooldown skip for source %s (<5s since last event-fetch)",
 				trigger, src.ID)
 			continue
@@ -362,26 +308,6 @@ func (ac *AppController) triggerRetryForFailedSources(trigger string) {
 		// Запускаем в отдельной goroutine — event-bus handler не должен ждать сети.
 		go ac.refreshSourceWithRetry(src.ID, trigger)
 	}
-}
-
-// eventCooldownAllow возвращает true и обновляет timestamp если с
-// последнего event-triggered fetch'а данного source прошло >= 5 сек;
-// иначе false (skip).
-//
-// Использует ту же mutex что и retry timers — операции дешёвые,
-// дополнительный mutex ради них ставить избыточно.
-func (ac *AppController) eventCooldownAllow(sourceID string, now time.Time) bool {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-	if ac.autoUpdateEventLastFetch == nil {
-		ac.autoUpdateEventLastFetch = make(map[string]time.Time)
-	}
-	last, ok := ac.autoUpdateEventLastFetch[sourceID]
-	if ok && now.Sub(last) < autoUpdateEventCooldown {
-		return false
-	}
-	ac.autoUpdateEventLastFetch[sourceID] = now
-	return true
 }
 
 // resumeAutoUpdate — вызывается после успешного manual Update'а: включает

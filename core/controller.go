@@ -138,23 +138,9 @@ type AppController struct {
 	// из одного запуска `sing-box version` (core_binary_info.go).
 	coreBinary coreBinary
 
-	// --- Auto-update per-source retry timers (SPEC 052 phase 8 event model) ---
-	// Map source.ID → pending retry timer. Один retry на 15 секунд после
-	// failed fetch; следующая попытка — на следующем heartbeat'е (1ч) или
-	// при VPN-event'е (proxy switch / VPN on-off).
-	autoUpdateRetryTimers map[string]*time.Timer
-	autoUpdateRetryMu     sync.Mutex
-
-	// autoUpdateEventLastFetch — per-source timestamp последнего
-	// event-triggered fetch'а; используется eventCooldownAllow чтобы
-	// rapid VPN/proxy events не дублировали fetch одной подписки
-	// в рамках 5-сек окна. Защищён той же autoUpdateRetryMu.
-	autoUpdateEventLastFetch map[string]time.Time
-
-	// sourceNotice — плашка «подписки / наборы правил обновились» после
-	// автообновления (см. source_update_notice.go). Только в памяти.
-	sourceNotice   SourceUpdateNotice
-	sourceNoticeMu sync.Mutex
+	// autoUpdate — повторы и отметки автообновления подписок и наборов правил,
+	// плашка «обновились» (auto_updater.go).
+	autoUpdate autoUpdater
 	// OnSourceUpdateNotice — подписчик UI на смену плашки; зовётся из любой
 	// горутины (UI сам переходит в свой поток).
 	OnSourceUpdateNotice func()

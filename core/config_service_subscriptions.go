@@ -497,7 +497,7 @@ func (svc *ConfigService) RefreshSourceInPlaceFor(src *state.Source, target, mac
 
 	if target != constants.ConfigTargetRemote {
 		// Ручное обновление заменяет ждущий повтор автообновления.
-		svc.ac.cancelRetryTimer(src.ID)
+		svc.ac.autoUpdate.sources.cancel(src.ID)
 	}
 
 	fetched := fetchSubscriptionSource(src, settings)
@@ -565,7 +565,7 @@ func (svc *ConfigService) persistFetch(sourceID string, f *subscriptionFetch, da
 // Возвращает обновлённый Source (его Meta) для отображения в UI без
 // повторного Load.
 func (svc *ConfigService) RefreshSingleSubscription(sourceID string) (*state.Source, error) {
-	svc.ac.cancelRetryTimer(sourceID)
+	svc.ac.autoUpdate.sources.cancel(sourceID)
 	src, _, err := svc.refreshSingleSubscription(sourceID)
 	return src, err
 }

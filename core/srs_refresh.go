@@ -44,39 +44,6 @@ const (
 	srsSweepDeadline = 5 * time.Minute
 )
 
-// srsRefreshTracker — состояние обновления наборов в памяти процесса.
-type srsRefreshTracker struct {
-	mu        sync.Mutex
-	lastFail  map[string]time.Time // путь файла → время неудачи
-	retry     *time.Timer
-	lastEvent time.Time
-}
-
-var srsTracker = &srsRefreshTracker{lastFail: make(map[string]time.Time)}
-
-func (t *srsRefreshTracker) inBackoff(path string, now time.Time) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	at, ok := t.lastFail[path]
-	return ok && now.Sub(at) < srsFailureBackoff
-}
-
-func (t *srsRefreshTracker) note(path string, failed bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if failed {
-		t.lastFail[path] = time.Now()
-	} else {
-		delete(t.lastFail, path)
-	}
-}
-
-func (t *srsRefreshTracker) hasFailures() bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return len(t.lastFail) > 0
-}
-
 // ruleSetPlan — local-наборы включённых правил АКТИВНОГО состояния машины и
 // каталог, где лаунчер держит её файлы. machineID пуст — локальная машина.
 func (ac *AppController) ruleSetPlan(machineID string) ([]build.RuleSetFetch, string, error) {
@@ -119,10 +86,10 @@ type srsRefreshResult struct {
 	failed   int
 }
 
-// refreshRuleSetFiles качает наборы плана: отсутствующие всегда, существующие —
+// refreshFiles качает наборы плана: отсутствующие всегда, существующие —
 // когда истёк их период (если не onlyMissing). Не больше srsRefreshParallel
 // загрузок сразу. Неудача оставляет прежний файл на месте.
-func refreshRuleSetFiles(ctx context.Context, fetches []build.RuleSetFetch, dir string, opts srsRefreshOpts) srsRefreshResult {
+func (t *srsRefreshTracker) refreshFiles(ctx context.Context, fetches []build.RuleSetFetch, dir string, opts srsRefreshOpts) srsRefreshResult {
 	type job struct {
 		fetch  build.RuleSetFetch
 		path   string
@@ -141,7 +108,7 @@ func refreshRuleSetFiles(ctx context.Context, fetches []build.RuleSetFetch, dir 
 		if exists && !stale {
 			continue
 		}
-		if !opts.ignoreBackoff && srsTracker.inBackoff(path, now) {
+		if !opts.ignoreBackoff && t.inBackoff(path, now) {
 			continue
 		}
 		jobs = append(jobs, job{fetch: f, path: path, exists: exists})
@@ -165,7 +132,7 @@ func refreshRuleSetFiles(ctx context.Context, fetches []build.RuleSetFetch, dir 
 			defer wg.Done()
 			defer func() { <-sem }()
 			changed, err := services.RefreshSRS(ctx, j.fetch.URL, j.path)
-			srsTracker.note(j.path, err != nil)
+			t.note(j.path, err != nil)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -197,7 +164,7 @@ func (ac *AppController) runScheduledSRSRefresh(trigger string, ignoreBackoff bo
 	}
 	ctx, cancel := context.WithTimeout(ac.ctx, srsSweepDeadline)
 	defer cancel()
-	res := refreshRuleSetFiles(ctx, fetches, dir, srsRefreshOpts{ignoreBackoff: ignoreBackoff})
+	res := ac.autoUpdate.ruleSets.refreshFiles(ctx, fetches, dir, srsRefreshOpts{ignoreBackoff: ignoreBackoff})
 	if res.appeared > 0 && ac.StateService != nil {
 		// Файла не было — правило было выпавшим. Как после обновления подписки:
 		// конфиг помечается устаревшим и пересоберётся при ближайшем старте.
@@ -213,12 +180,7 @@ func (ac *AppController) runScheduledSRSRefresh(trigger string, ignoreBackoff bo
 
 // scheduleSRSRetry — один повтор через autoUpdateRetryDelay, как у подписки.
 func (ac *AppController) scheduleSRSRetry() {
-	srsTracker.mu.Lock()
-	defer srsTracker.mu.Unlock()
-	if srsTracker.retry != nil {
-		srsTracker.retry.Stop()
-	}
-	srsTracker.retry = time.AfterFunc(autoUpdateRetryDelay, func() {
+	ac.autoUpdate.ruleSets.schedule(func() {
 		if ac.ctx.Err() != nil {
 			return
 		}
@@ -226,30 +188,15 @@ func (ac *AppController) scheduleSRSRetry() {
 	})
 }
 
-// cancelSRSRetry — остановка таймера повтора на завершении приложения.
-func cancelSRSRetry() {
-	srsTracker.mu.Lock()
-	defer srsTracker.mu.Unlock()
-	if srsTracker.retry != nil {
-		srsTracker.retry.Stop()
-		srsTracker.retry = nil
-	}
-}
-
 // retryFailedRuleSets — досрочная попытка по VPN-событию для наборов, которые
 // не скачались (без VPN GitHub может быть недоступен).
 func (ac *AppController) retryFailedRuleSets(trigger string) {
-	if ac.StateService == nil || !ac.StateService.IsAutoUpdateEnabled() || !srsTracker.hasFailures() {
+	if ac.StateService == nil || !ac.StateService.IsAutoUpdateEnabled() || !ac.autoUpdate.ruleSets.hasFailures() {
 		return
 	}
-	srsTracker.mu.Lock()
-	now := time.Now()
-	if now.Sub(srsTracker.lastEvent) < autoUpdateEventCooldown {
-		srsTracker.mu.Unlock()
+	if !ac.autoUpdate.ruleSets.allowEvent(time.Now()) {
 		return
 	}
-	srsTracker.lastEvent = now
-	srsTracker.mu.Unlock()
 	go ac.runScheduledSRSRefresh(trigger, true)
 }
 
@@ -267,7 +214,7 @@ func (ac *AppController) ensureMissingRuleSets(s *state.State, td *template.Temp
 	}
 	ctx, cancel := context.WithTimeout(ac.ctx, srsEnsureDeadline)
 	defer cancel()
-	refreshRuleSetFiles(ctx, fetches, dir, srsRefreshOpts{onlyMissing: true})
+	ac.autoUpdate.ruleSets.refreshFiles(ctx, fetches, dir, srsRefreshOpts{onlyMissing: true})
 }
 
 // EnsureMachineRuleSets — докачка отсутствующих файлов машины перед сборкой её
@@ -296,7 +243,7 @@ func (ac *AppController) refreshMachineRuleSets(machineID string, deadline time.
 	}
 	ctx, cancel := context.WithTimeout(ac.ctx, deadline)
 	defer cancel()
-	refreshRuleSetFiles(ctx, fetches, dir, opts)
+	ac.autoUpdate.ruleSets.refreshFiles(ctx, fetches, dir, opts)
 }
 
 // configReferencesMissingRuleSet — config.json ссылается на local-набор,

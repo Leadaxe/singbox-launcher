@@ -290,7 +290,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	}
 	debuglog.InfoLog("UpdateConfigFromSubscriptions: %d subscription(s) refreshed, %d failed", refresh.OK, refresh.Failed)
 	// Все источники только что опрошены: ждущие повторы — лишние запросы.
-	ac.cancelAllRetryTimers()
+	ac.autoUpdate.sources.cancelAll()
 	// Ни подписка не ответила, ни прежних узлов у подписок нет — собирать
 	// нечего: Rebuild снова пошёл бы за ними в сеть.
 	nothingToBuild := refresh.NoneRefreshed() && !refresh.HasNodes

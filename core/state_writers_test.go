@@ -23,7 +23,7 @@ func TestStateWritersKeepEachOthersEdits(t *testing.T) {
 	ac := l.ac
 	svc := &ConfigService{ac: ac}
 	ac.ConfigService = svc
-	t.Cleanup(ac.cancelAllRetryTimers)
+	t.Cleanup(ac.autoUpdate.sources.cancelAll)
 
 	load := func() *state.State {
 		t.Helper()

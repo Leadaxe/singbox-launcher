@@ -29,7 +29,7 @@ func TestSubscriptionUpdateResultFollowsFetch(t *testing.T) {
 	}}
 	svc := &ConfigService{ac: ac}
 	ac.ConfigService = svc
-	t.Cleanup(ac.cancelAllRetryTimers)
+	t.Cleanup(ac.autoUpdate.sources.cancelAll)
 
 	stub := newStubSub(t, vlessLine(1, "NL-1"))
 	src := newFetchTestSource(stub.srv.URL)
@@ -92,9 +92,10 @@ func TestSubscriptionUpdateResultFollowsFetch(t *testing.T) {
 	}
 
 	retries := func() int {
-		ac.autoUpdateRetryMu.Lock()
-		defer ac.autoUpdateRetryMu.Unlock()
-		return len(ac.autoUpdateRetryTimers)
+		r := &ac.autoUpdate.sources
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return len(r.timers)
 	}
 	attempts := func() int {
 		t.Helper()
