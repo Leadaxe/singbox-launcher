@@ -20,6 +20,7 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
@@ -270,6 +271,19 @@ func deepCopySourceForFetch(s *wizardmodels.Source) {
 	if s.PendingDisabled != nil {
 		s.PendingDisabled = append([]string(nil), s.PendingDisabled...)
 	}
+	s.Identity = s.Identity.Clone()
+	s.ImportRules, s.ImportRulesEnabled = cloneImportRules(s)
+}
+
+// cloneImportRules — свои слайс правил и тумблер. Условия внутри правила не
+// копируются: редактор правила заменяет их целиком, а не правит на месте.
+func cloneImportRules(s *wizardmodels.Source) ([]importrules.Rule, *bool) {
+	var enabled *bool
+	if s.ImportRulesEnabled != nil {
+		v := *s.ImportRulesEnabled
+		enabled = &v
+	}
+	return append([]importrules.Rule(nil), s.ImportRules...), enabled
 }
 
 func cloneSource(src *wizardmodels.Source) wizardmodels.Source {
@@ -340,6 +354,10 @@ func cloneSource(src *wizardmodels.Source) wizardmodels.Source {
 	if src.PendingDisabled != nil {
 		c.PendingDisabled = append([]string(nil), src.PendingDisabled...)
 	}
+	// Поля идентификации правятся на месте (state.editIdentity): общий с
+	// моделью указатель пропускал правку UA/HWID мимо Cancel.
+	c.Identity = src.Identity.Clone()
+	c.ImportRules, c.ImportRulesEnabled = cloneImportRules(src)
 	return c
 }
 

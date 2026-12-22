@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -136,5 +137,39 @@ func TestSaveAppliesWindowTogglesOverFreshFetch(t *testing.T) {
 	}
 	if !live.Nodes[0].Enabled || !live.Nodes[2].Enabled {
 		t.Fatal("тумблер зацепил чужие узлы")
+	}
+}
+
+// Cancel в окне подписки не оставляет следов: правка UA/HWID и правил импорта
+// живёт в рабочей копии, модель до Save не меняется. То же у снимка,
+// который уходит в горутину обновления.
+func TestCancelKeepsModelIdentityAndImportRules(t *testing.T) {
+	m := applyTestModel(applyTestNode("A"))
+	live := &m.Sources[0]
+	live.SetIdentityUserAgent("ua-saved")
+	live.SetIdentityHWID("hwid-saved")
+	live.SetImportRulesOn(false)
+	live.ImportRules = []importrules.Rule{importrules.NewRule()}
+
+	scratch := cloneSource(live)
+	fetched := *live
+	deepCopySourceForFetch(&fetched)
+	for _, c := range []*wizardmodels.Source{&scratch, &fetched} {
+		if c.IdentityUserAgent() != "ua-saved" || c.IdentityHWID() != "hwid-saved" ||
+			c.ImportRulesOn() || len(c.ImportRules) != 1 {
+			t.Fatalf("копия потеряла настройки: %+v", c)
+		}
+		c.SetIdentityUserAgent("ua-edited")
+		c.SetIdentityHWID("hwid-edited")
+		*c.ImportRulesEnabled = true
+		c.ImportRules[0].Enabled = false
+	}
+
+	// Окно закрыли по Cancel: mergeEditedSourceIntoModel не зовётся.
+	if live.IdentityUserAgent() != "ua-saved" || live.IdentityHWID() != "hwid-saved" {
+		t.Fatalf("правка копии утекла в модель: ua=%q hwid=%q", live.IdentityUserAgent(), live.IdentityHWID())
+	}
+	if live.ImportRulesOn() || !live.ImportRules[0].Enabled {
+		t.Fatal("правка правил импорта в копии утекла в модель")
 	}
 }
