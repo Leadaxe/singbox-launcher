@@ -55,7 +55,7 @@
 - A subscription filter or server limit saved while the subscription is loading is applied at once, not at the next update.
 - Remote: when you copy settings to a machine whose Configurator is open, it asks whether to reload them; its Save used to bring the old settings back.
 - Remote, auto-deploy: new servers reach the machine even if another subscription of that machine fails or the machine was not ready at that moment; they used to wait for the next change. A failed subscription is tried again every hour.
-- Windows: a subscription update is no longer lost when the settings file is being read at the same moment.
+- Windows: a subscription update, a changed setting or a newly built config is no longer lost when its file is being read at the same moment.
 
 ### Technical / Internal
 -
@@ -113,7 +113,7 @@
 - Фильтр и лимит серверов, сохранённые во время загрузки подписки, действуют сразу, а не со следующего обновления.
 - Remote: если скопировать настройки на машину, чей Конфигуратор открыт, он спросит, перечитать ли их; раньше его Save возвращал прежние.
 - Remote, авто-деплой: новые серверы доезжают до машины, даже если другая её подписка не отвечает или машина в тот момент была не готова; раньше они ждали следующего изменения. Подписка с ошибкой опрашивается каждый час.
-- Windows: обновление подписки больше не теряется, если файл настроек в этот момент кто-то читает.
+- Windows: обновление подписки, изменённая настройка и новый конфиг больше не теряются, если их файл в этот момент кто-то читает.
 
 ### Техническое / Внутреннее
 -
