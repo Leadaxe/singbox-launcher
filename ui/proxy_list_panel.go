@@ -2038,6 +2038,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				newURL = t
 			}
 
+			prevParallel, prevTimeout := api.GetPingTestAllConcurrency(), api.GetPingTestTimeoutMs()
 			api.SetPingTestURL(newURL)
 			n, _ := strconv.Atoi(parallelChosen)
 			if n == 0 && parallelSelect.Selected != "" {
@@ -2049,12 +2050,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			}
 
 			binDir := ac.FileService.Layout.Data.Bin()
-			if err := locale.UpdateSettings(binDir, func(s *locale.Settings) {
+			if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) {
 				s.PingTestURL = api.GetPingTestURL()
 				s.PingTestAllConcurrency = api.GetPingTestAllConcurrency()
 				s.PingTestTimeoutMs = api.GetPingTestTimeoutMs()
-			}); err != nil {
-				debuglog.WarnLog("ping settings: failed to save settings.json: %v", err)
+			}) {
+				api.SetPingTestURL(currentURL)
+				api.SetPingTestAllConcurrency(prevParallel)
+				api.SetPingTestTimeoutMs(prevTimeout)
+				return
 			}
 
 			status.SetText(locale.Tf("Ping test URL updated: %s", newURL))

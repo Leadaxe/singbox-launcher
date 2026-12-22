@@ -13,7 +13,6 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core"
-	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
@@ -68,8 +67,8 @@ func buildDaemonPanel(ac *core.AppController, win fyne.Window, onPaired func()) 
 	stopOnExitCheck := widget.NewCheck(locale.T("Stop VPN when quitting the launcher"), nil)
 	stopOnExitCheck.SetChecked(locale.LoadSettings(binDir).DaemonStopVPNOnExit)
 	stopOnExitCheck.OnChanged = func(checked bool) {
-		if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.DaemonStopVPNOnExit = checked }); err != nil {
-			debuglog.WarnLog("conn.daemon: save stop_on_exit: %v", err)
+		if !saveSettings(win, binDir, func(s *locale.Settings) { s.DaemonStopVPNOnExit = checked }) {
+			setCheckQuietly(stopOnExitCheck, !checked)
 		}
 	}
 

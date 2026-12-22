@@ -60,11 +60,21 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 	radio := widget.NewRadioGroup([]string{processLabel, daemonLabel}, nil)
 	radio.Required = true
 
-	persistMode := func(mode core.BackendMode) {
-		binDir := ac.FileService.Layout.Data.Bin()
-		if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.CoreBackendMode = string(mode) }); err != nil {
-			debuglog.WarnLog("conn.local: save core_backend_mode: %v", err)
+	// persistMode сохраняет выбор движка; не сохранился — возвращает прежний
+	// движок prev, иначе следующий запуск молча поднялся бы не на том.
+	persistMode := func(mode, prev core.BackendMode) bool {
+		if saveSettings(win, ac.FileService.Layout.Data.Bin(), func(s *locale.Settings) { s.CoreBackendMode = string(mode) }) {
+			return true
 		}
+		if err := ac.SwitchBackendMode(prev); err != nil {
+			debuglog.ErrorLog("conn.local: back to the %q engine: %v", prev, err)
+		}
+		return false
+	}
+	selectQuietly := func(label string) {
+		updatingRadio = true
+		radio.SetSelected(label)
+		updatingRadio = false
 	}
 
 	showPanels := func(daemonSelected bool) {
@@ -90,7 +100,11 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 			debuglog.InfoLog("conn.local: daemon engine not active yet: %v", err)
 			return
 		}
-		persistMode(core.BackendDaemon)
+		if !persistMode(core.BackendDaemon, core.BackendClassic) {
+			selectQuietly(processLabel)
+			showPanels(false)
+			return
+		}
 		if onChanged != nil {
 			onChanged()
 		}
@@ -103,26 +117,26 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 		daemonSelected := selected == daemonLabel
 		if !daemonSelected {
 			// Process: переключение обязано пройти (гейт — работающий VPN).
-			if ac.BackendMode() != core.BackendClassic {
+			prev := ac.BackendMode()
+			if prev != core.BackendClassic {
 				if ac.RunningState.IsRunning() {
-					updatingRadio = true
-					radio.SetSelected(daemonLabel)
-					updatingRadio = false
+					selectQuietly(daemonLabel)
 					ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
 					return
 				}
 				if err := ac.SwitchBackendMode(core.BackendClassic); err != nil {
-					updatingRadio = true
-					radio.SetSelected(daemonLabel)
-					updatingRadio = false
+					selectQuietly(daemonLabel)
 					ShowError(win, err)
 					return
 				}
-				if onChanged != nil {
-					onChanged()
-				}
 			}
-			persistMode(core.BackendClassic)
+			if !persistMode(core.BackendClassic, prev) {
+				selectQuietly(daemonLabel)
+				return
+			}
+			if prev != core.BackendClassic && onChanged != nil {
+				onChanged()
+			}
 			showPanels(false)
 			return
 		}
