@@ -2,7 +2,7 @@
 
 **🌐 Язык**: [English](ARCHITECTURE.md) | Русский
 
-> Сверено с кодом 22.12.2026 (схема состояния v10, контракт 1.1.249), ветка `develop`.
+> Сверено с кодом 22.12.2026 (схема состояния v10), ветка `develop`.
 > Документ описывает слои, правила зависимостей, события, модель состояния, потоки
 > данных и сборку, а также решения об архитектуре (ADR).
 > Файлы и номера строк названы только там, где по символу место не найти.
@@ -178,7 +178,7 @@ graph TD
 | **VpnStateChanged** `{Running}` | `RunningState` при смене признака «работает» | автообновление (повтор неудавшихся подписок и наборов правил, снятие плашки «обновились»), значок вкладки Local |
 | **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` — и для принятого, и для отвергнутого конфига; проверка ядром черновика Конфигуратора, если она выключила узлы | статус конфига на дашборде; плашка об узлах, которые отвергло ядро; список групп вкладки Local |
 | **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (признак «конфиг устарел»), Save Конфигуратора, записи состояния мимо окна (таблица ниже) | 🔄 на дашборде; каждый открытый Конфигуратор |
-| **MachineAutoDeploy** `{ID, Name, Result, SHA, Note}` | обход авто-деплоя машин (§11.9) | список машин |
+| **MachineAutoDeploy** `{ID, Name, Result, SHA, Note, Code}` | обход авто-деплоя машин (§11.9) | список машин |
 
 `StateChanged.Source` говорит, кто записал состояние. Открытый Конфигуратор той же цели
 спрашивает «Reload settings / Keep mine» обо всех, кроме `auto-update`:
@@ -211,10 +211,8 @@ graph TD
 в заголовке окна — таргет (`Config Wizard — Local` / `Config Wizard — <имя машины>`),
 а закрытие окна снимает только его собственный ключ. У каждой записи свои
 `FocusChildWindows` (View / Outbound Edit / диалоги правил принадлежат этому Configurator).
-Потребители задают конкретный вопрос: оверлей кликов главного окна показывается, пока
-`WizardWindowCount() > 0`, и поднимает `AnyWizardWindow()` (сначала локальное); диалог
-прав TUN блокирует «Switch to proxy mode», только пока `LocalWizardOpen()`. Любой доступ
-к реестру — только из UI-потока.
+Окна о правах для TUN и об IPv6 блокируют «Switch to proxy mode» и «Start without IPv6»,
+только пока `LocalWizardOpen()`. Любой доступ к реестру — только из UI-потока.
 
 Корень состояния tailnet для машины (`TargetSpec.TailscaleStateDir`) — вход сборки, а не
 глобальная переменная пакета: `ParseAndPreview` копирует его из
@@ -526,7 +524,7 @@ Save собирает состояние из модели в UI-потоке, �
 |---|---|
 | пул узлов | `SnapshotNodePool` |
 | сборка для «Итога» и для машины | `SnapshotForBuild` поверх `WizardModel.Snapshot` |
-| Save | `prepareSave` / `finishSave`; правка во время записи оставляет окно несохранённым |
+| Save | `prepareSave` / `finishSave`; правка во время записи остаётся в окне и оставляет его несохранённым |
 
 `InUI` ждёт, поэтому вызов из UI-потока — взаимная блокировка. Без окна
 (`configurator.RebuildMachineConfig`) функция выполняется на месте. Правило держит
@@ -1120,8 +1118,8 @@ Errors (`reportGRPCError`).
 - `ui.EffectiveProxyTransportIn(ScopeLocal)` → `core.LocalProxyTransport()`: в режиме
   daemon — gRPC своего движка, в classic — Clash HTTP своего ядра. Транспорт машины на
   Local не попадает.
-- `ScopeRemote` → выбранная машина, затем транспорт своего демона, затем подмена Clash API
-  ([SPEC 064](../SPECS/064-F-C-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)), затем свой Clash API.
+- `ScopeRemote` → выбранная машина, затем транспорт своего демона, затем
+  свой Clash API.
 - Читатели пулов, цепочек и tailnet в `core` принимают `core.CoreTarget` (область + id
   машины): Local читает свой движок, Remote — машину через
   `UIService.LxdMachineTransportFunc`. Окно узла закрепляет цель при открытии
@@ -1159,9 +1157,12 @@ remote-сервер обычно не gateway. Таргет живёт в `state
 
 У каждой машины своя директория — `bin/wizard_states/remote/<machine-id>/` — с её
 `state.json`, собранным `config.json` и `srs/`. Save Конфигуратора машины собирает этот
-файл по снимку модели, проверяет его ядром и заменяет атомарно. Отвергнутый ядром конфиг
+файл по записанному состоянию, проверяет его ядром и заменяет атомарно. Отвергнутый ядром конфиг
 тоже записывается, с ошибкой в окне: ядро машины может быть новее того, которое
-проверяло. Наборы правил, которых нет на диске, докачиваются до сборки.
+проверяло. Наборы правил, которых нет на диске, докачиваются до сборки. Остальные команды
+человека (Save choice, правка сертификата, Debug API) собирают через
+`core.RebuildMachineConfig`; обход авто-деплоя зовёт хук `MachineConfigRebuildFunc` сам:
+ему нужен любой отказ.
 
 **Реестр машин** (`services.RemoteRegistry`, `remote-daemons.json`). Каждое окно и каждая
 фоновая работа создают свой экземпляр; блокировка у них одна на файл, и под ней никто не
@@ -1400,7 +1401,7 @@ Windows-бинари несут манифест `asInvoker` (он остаёт�
 - **Ручной запуск:** `POST /remote/machines/{id}/auto-deploy/run[?force_refresh=1]`
   выполняет одно рассмотрение сейчас и возвращает итог.
 - **Пересборка через Debug API** (issue #152): `POST /remote/machines/{id}/config/rebuild[?deploy=1]`
-  безусловно вызывает тот же `MachineConfigRebuildFunc` — шаг Save для правок
+  безусловно вызывает `core.RebuildMachineConfig` — шаг Save для правок
   профиля, сделанных через зеркала API `/remote/machines/{id}/state/*`, которые сами
   никогда не пересобирают, — и по желанию доставляет через
   `RemoteRegistry.Deploy`. Хук читается в момент вызова (`RemoteAPI.RebuildConfig`
@@ -1464,7 +1465,7 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   предлагает исправления; `core/openconnect_certfix.go` правит `tls` узла в
   состоянии таргета (свой сервер или член папки; узлы подписок не правятся)
   и применяет: локально — dirty-маркеры и перезапуск; на машине —
-  `MachineConfigRebuildFunc` + `RemoteRegistry.Deploy`, путь автодеплоя.
+  `RebuildMachineConfig` + `RemoteRegistry.Deploy`.
 - **Unimplemented останавливает поток.** Ядро, собранное без `with_openconnect`
   (или старый демон), отвечает `Unimplemented`; ставится `MarkUnsupported`, и
   подписка для этого бэкенда/транспорта заканчивается, а не переподписывается

@@ -2,7 +2,7 @@
 
 **🌐 Language**: English | [Русский](ARCHITECTURE.ru.md)
 
-> Checked against the code on 2026-12-22 (state schema v10, contract 1.1.249), branch `develop`.
+> Checked against the code on 2026-12-22 (state schema v10), branch `develop`.
 > The document describes the layers, the dependency rules, events, the state
 > model, data flow and the build, plus the Architecture Decision Records (ADRs).
 > Files and line numbers are named only where a symbol is not enough to find the place.
@@ -178,7 +178,7 @@ A new kind is added only together with a real publisher and a subscriber.
 | **VpnStateChanged** `{Running}` | `RunningState` on a change of the running flag | auto-update (retry of failed subscriptions and rule sets, dismissal of the "updated" banner), icon of the Local tab |
 | **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status on the dashboard; notice about nodes the core rejected; the group list of the Local tab |
 | **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | 🔄 on the dashboard; every open Configurator |
-| **MachineAutoDeploy** `{ID, Name, Result, SHA, Note}` | the machine auto-deploy sweep (§11.9) | the machine list |
+| **MachineAutoDeploy** `{ID, Name, Result, SHA, Note, Code}` | the machine auto-deploy sweep (§11.9) | the machine list |
 
 `StateChanged.Source` says who wrote the state. An open Configurator of the same
 target asks "Reload settings / Keep mine" for all of these except `auto-update`:
@@ -211,10 +211,8 @@ focus the window of *their* target or open a new one next to the others; the win
 title carries the target (`Config Wizard — Local` / `Config Wizard — <machine name>`),
 and closing a window removes only its own key. Each entry carries its own
 `FocusChildWindows` (View / Outbound Edit / rule dialogs belong to that Configurator).
-Consumers ask a specific question: the main-window click overlay is shown while
-`WizardWindowCount() > 0` and raises `AnyWizardWindow()` (local first); the TUN-rights
-dialog blocks "Switch to proxy mode" only while `LocalWizardOpen()`. All registry access
-is UI-thread only.
+The TUN-rights and IPv6 dialogs block "Switch to proxy mode" and "Start without IPv6"
+only while `LocalWizardOpen()`. All registry access is UI-thread only.
 
 The tailnet state root of a machine (`TargetSpec.TailscaleStateDir`) is an input of
 the build, not a package global: `ParseAndPreview` copies it from the window's
@@ -538,7 +536,7 @@ and applies the result through `InUI` again:
 |---|---|
 | node pool | `SnapshotNodePool` |
 | build for Final and for a machine | `SnapshotForBuild`, on top of `WizardModel.Snapshot` |
-| Save | `prepareSave` / `finishSave`; an edit made during the write leaves the window unsaved |
+| Save | `prepareSave` / `finishSave`; an edit made during the write stays in the window and leaves it unsaved |
 
 `InUI` waits, so calling it from the UI thread is a deadlock. Without a window
 (`configurator.RebuildMachineConfig`) the function runs in place.
@@ -1141,7 +1139,7 @@ Everything that has a scope reads its source directly:
   the own backend's gRPC transport in daemon mode, the own core's Clash HTTP in
   classic. A machine's transport never reaches Local.
 - `ScopeRemote` → the selected machine from its selection, then the own daemon
-  transport, then the Clash override ([SPEC 064](../SPECS/064-F-C-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)), then the own Clash API.
+  transport, then the own Clash API.
 - Core readers of pools, chains and tailnet take a `core.CoreTarget`
   (scope + machine id): Local reads the own backend, Remote reads the machine
   through `UIService.LxdMachineTransportFunc`. A node window fixes its target
@@ -1180,10 +1178,12 @@ disagree.
 
 Each machine owns a directory — `bin/wizard_states/remote/<machine-id>/` — holding
 its `state.json`, built `config.json` and `srs/`. Save of a machine's Configurator
-builds that file from a snapshot of the model, checks it with the core and replaces it
+builds that file from what was written to the state, checks it with the core and replaces it
 atomically. A config the core rejected is written too, with an error in the window:
 the machine's core may be newer than the one that checked. Rule sets missing on disk
-are downloaded before the build.
+are downloaded before the build. Other commands of a person (Save choice, a certificate
+fix, the Debug API) build through `core.RebuildMachineConfig`; the auto-deploy sweep
+calls the hook `MachineConfigRebuildFunc` itself, because it needs every rejection.
 
 **Registry of machines** (`services.RemoteRegistry`, `remote-daemons.json`). Every
 window and every background job creates its own instance; they share one lock per
@@ -1423,7 +1423,7 @@ the result, through the same build and the same delivery as the buttons:
 - **Manual run:** `POST /remote/machines/{id}/auto-deploy/run[?force_refresh=1]`
   performs one consideration now and returns the outcome.
 - **Debug API rebuild** (issue #152): `POST /remote/machines/{id}/config/rebuild[?deploy=1]`
-  calls the same `MachineConfigRebuildFunc` unconditionally — the Save step for
+  calls `core.RebuildMachineConfig` unconditionally — the Save step for
   profile edits made through the API's `/remote/machines/{id}/state/*` mirrors,
   which themselves never rebuild — and optionally delivers through
   `RemoteRegistry.Deploy`. It reads the hook at call time (`RemoteAPI.RebuildConfig`
@@ -1487,7 +1487,7 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   offers the fixes; `core/openconnect_certfix.go` edits `tls` of the node in
   the target's state (own server or folder member; subscription nodes are
   refused) and applies it: local — dirty markers and a restart; machine —
-  `MachineConfigRebuildFunc` + `RemoteRegistry.Deploy`, the auto-deploy path.
+  `RebuildMachineConfig` + `RemoteRegistry.Deploy`.
 - **Unimplemented stops the stream.** A core built without `with_openconnect`
   (or an older daemon) answers `Unimplemented`; `MarkUnsupported` is set and
   the subscription ends for that backend/transport instead of resubscribing
