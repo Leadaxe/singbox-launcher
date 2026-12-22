@@ -383,7 +383,7 @@
           "type": "enum",
           "wizard_ui": "edit",
           "title": "MASQUE idle timeout",
-          "tooltip": "sing-box-lx lx.masque.idle_timeout — close the tunnel of a MASQUE node (WARP) after this long without traffic and reopen it on the next connection. Applies to nodes without their own idle timeout; a node's own value wins. Off keeps tunnels up.",
+          "tooltip": "sing-box-lx lx.masque.idle_timeout — close the tunnel of a MASQUE node (WARP) after this long without traffic and reopen it on the next connection. On core 1.14 a node's own idle timeout wins, and Off keeps the other tunnels up. Core 1.15 has one timeout for all nodes: with Off it is the longest of their own, or none if a node has none.",
           "default_value": "off",
           "options": [
             {"title": "Off (default)", "value": "off"},
