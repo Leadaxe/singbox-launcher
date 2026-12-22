@@ -57,6 +57,7 @@ const (
 	saveDialogSuccessMessageText = "State saved to %s\n\nConfiguration will be rebuilt on next Update or Restart."
 	saveRemoteNeedsConnectText   = "Connect to this machine first: its config points at the machine's own resource store, and that path comes from the daemon when you connect."
 	saveRemoteRejectedText       = "The core rejected this config. The file was written, but the machine will refuse it on Deploy. Fix the problem below and save again."
+	rebuildRemoteRejectedText    = "The core rejected this config, so the machine keeps the previous one. Fix the problem below and save again."
 	saveRemoteNeedsParseText     = "Could not read the subscriptions for this target, so the config would contain no proxy nodes. Check the sources on the Sources tab and try again."
 )
 
@@ -355,7 +356,7 @@ func (p *WizardPresenter) completeSaveOperation() {
 // поднимаются: они означают «локальный config.json устарел», а remote-Save
 // его не касается.
 func (p *WizardPresenter) exportRemoteConfig() {
-	outPath, err := p.writeRemoteConfig()
+	outPath, err := p.writeRemoteConfig(false)
 	if err != nil {
 		p.UpdateUI(func() {
 			dialog.ShowError(err, p.guiState.Window)
@@ -384,7 +385,10 @@ func (p *WizardPresenter) remoteBuildLosses() []wizardbusiness.BuildReportLine {
 // закрытии окна, где диалоги на уже закрытом окне визарда показывать некому.
 //
 // Блокирующая (разбор подписок, сборка) — звать из горутины.
-func (p *WizardPresenter) writeRemoteConfig() (string, error) {
+//
+// onlyAccepted — отвергнутый ядром конфиг файл машины не заменяет: собирают без
+// окна, и Deploy или авто-деплой отправил бы его без человека.
+func (p *WizardPresenter) writeRemoteConfig(onlyAccepted bool) (string, error) {
 	ac := core.GetController()
 	if ac == nil || ac.FileService == nil {
 		debuglog.WarnLog("exportRemoteConfig: controller/FileService unavailable")
@@ -444,6 +448,9 @@ func (p *WizardPresenter) writeRemoteConfig() (string, error) {
 		debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
 		return outPath, nil
 	}
+	if onlyAccepted && res.CheckErr != nil {
+		return "", fmt.Errorf("%s\n\n%w", locale.T(rebuildRemoteRejectedText), res.CheckErr)
+	}
 	// Цикл не заменил файл (Stop / отказ не про узел). Последний кандидат всё
 	// же пишем: state.json уже сохранён, Deploy иначе унесёт прошлую сборку.
 	// Признак — Promoted, а не наличие файла: от прошлого Save он лежит на
@@ -467,7 +474,7 @@ func (p *WizardPresenter) writeRemoteConfig() (string, error) {
 // WriteRemoteConfig — writeRemoteConfig для сборки без окна Мастера
 // (configurator.RebuildMachineConfig, Save choice вкладки Network у Remote).
 func (p *WizardPresenter) WriteRemoteConfig() (string, error) {
-	return p.writeRemoteConfig()
+	return p.writeRemoteConfig(true)
 }
 
 // remoteConfigRejectedError — конфиг машины записан, но ядро его не приняло.
@@ -498,7 +505,7 @@ func (p *WizardPresenter) MaterializeAfterClose() {
 		return
 	}
 	if p.ConfigTarget() == constants.ConfigTargetRemote {
-		if _, err := p.writeRemoteConfig(); err != nil {
+		if _, err := p.writeRemoteConfig(false); err != nil {
 			debuglog.WarnLog("Close→Save: remote config for machine %q not written: %v", p.ConfigMachineID(), err)
 			if ac.UIService != nil && ac.UIService.MainWindow != nil {
 				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), err)

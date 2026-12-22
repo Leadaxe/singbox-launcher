@@ -2590,6 +2590,9 @@
   "Failed to build the machine's config": {
     "value": "Не удалось собрать конфиг машины"
   },
+  "The core rejected this config, so the machine keeps the previous one. Fix the problem below and save again.": {
+    "value": "Ядро отвергло этот конфиг, у машины остался прежний. Исправьте проблему, описанную ниже, и сохраните снова."
+  },
   "The core rejected this config. The file was written, but the machine will refuse it on Deploy. Fix the problem below and save again.": {
     "value": "Ядро не приняло этот конфиг. Файл записан, но машина откажет на Deploy. Исправьте проблему ниже и сохраните снова."
   },
