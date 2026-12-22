@@ -949,30 +949,7 @@ func (p *machineListPanel) togglePower(d services.RemoteDaemon, running bool) {
 			} else {
 				err = p.registry.StartCore(d.ID)
 			}
-			// Перечитываем состояние: оно только что изменилось, и рисовать
-			// строку по домыслу («нажали Start — значит started») нельзя —
-			// ядро могло не подняться.
-			h := p.registry.Health(d.ID)
-			fyne.Do(func() {
-				if err != nil {
-					debuglog.WarnLog("machine list: power %q: %v", d.ID, err)
-					dialog.ShowError(err, p.ac.UIService.MainWindow)
-				}
-				p.health[d.ID] = h
-				p.redrawRows()
-
-				if h.CoreStatus == "started" {
-					// Ядро поднялось — вот теперь у машины есть группы и узлы.
-					p.loadNodes()
-					return
-				}
-				// Ядро остановлено: список слева должен опустеть, а не
-				// показывать узлы, которых на машине уже нет.
-				if p.ac.APIService != nil {
-					p.ac.APIService.ResetScope(services.ScopeRemote)
-				}
-				p.proxies.Clear()
-			})
+			p.finishCoreCommand(d.ID, "power", err)
 		}()
 	}
 	if running {
@@ -987,6 +964,36 @@ func (p *machineListPanel) togglePower(d services.RemoteDaemon, running bool) {
 		return
 	}
 	run()
+}
+
+// finishCoreCommand — общий хвост команд ядру машины: перечитать состояние и
+// привести к нему строку и список узлов. op — имя команды для журнала. Ходит в
+// сеть: звать из горутины.
+func (p *machineListPanel) finishCoreCommand(id, op string, err error) {
+	// Перечитываем состояние: оно только что изменилось, и рисовать
+	// строку по домыслу («нажали Start — значит started») нельзя —
+	// ядро могло не подняться.
+	h := p.registry.Health(id)
+	fyne.Do(func() {
+		if err != nil {
+			debuglog.WarnLog("machine list: %s %q: %v", op, id, err)
+			dialog.ShowError(err, p.ac.UIService.MainWindow)
+		}
+		p.health[id] = h
+		p.redrawRows()
+
+		if h.CoreStatus == "started" {
+			// Ядро поднялось — вот теперь у машины есть группы и узлы.
+			p.loadNodes()
+			return
+		}
+		// Ядро остановлено: список слева должен опустеть, а не
+		// показывать узлы, которых на машине уже нет.
+		if p.ac.APIService != nil {
+			p.ac.APIService.ResetScope(services.ScopeRemote)
+		}
+		p.proxies.Clear()
+	})
 }
 
 // restartCore перезапускает ядро машины: Stop, затем Start, одним действием.
@@ -1006,25 +1013,7 @@ func (p *machineListPanel) restartCore(d services.RemoteDaemon) {
 				if err == nil {
 					err = p.registry.StartCore(d.ID)
 				}
-				// Как в togglePower: состояние перечитываем, а не домысливаем —
-				// ядро могло не подняться.
-				h := p.registry.Health(d.ID)
-				fyne.Do(func() {
-					if err != nil {
-						debuglog.WarnLog("machine list: restart %q: %v", d.ID, err)
-						dialog.ShowError(err, p.ac.UIService.MainWindow)
-					}
-					p.health[d.ID] = h
-					p.redrawRows()
-					if h.CoreStatus == "started" {
-						p.loadNodes()
-						return
-					}
-					if p.ac.APIService != nil {
-						p.ac.APIService.ResetScope(services.ScopeRemote)
-					}
-					p.proxies.Clear()
-				})
+				p.finishCoreCommand(d.ID, "restart", err)
 			}()
 		}, p.ac.UIService.MainWindow)
 }
