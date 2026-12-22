@@ -15,6 +15,10 @@
 - The window no longer freezes in the classic engine while the VPN starts, stops or restarts, during **Rebuild config only**, when the log level is changed, and while subscriptions update from the keyboard (Cmd/Ctrl+U).
 - The app no longer hangs for good when the core rejects more than 10 servers: the question whether to keep checking now appears and can be answered.
 - When a start does not go through — the password prompt is cancelled, the config cannot be built — the Start button comes back at once instead of staying on "Starting…".
+- "Starting…" stays for as long as the VPN is really starting, wherever the start came from (Start, **Rebuild & start sing-box**, the tray), and **Stop** cancels it.
+- Quitting while the administrator password window is open closes the app at once, and the core does not start afterwards. The Portable switch and **Remove all data…** ask to stop the VPN first while it is still starting.
+- A config change is no longer lost when it is saved while another config build is running.
+- Debug API, classic engine: `/action/start` and `/action/stop` wait for the outcome and report the reason when the core did not start or stop.
 - A cancelled restart no longer makes the core start again by itself after a later failure, and the core no longer comes up while the app is closing.
 - **Switch to proxy mode**, **Start without IPv6** and a log level change no longer start the VPN on the old settings when the core rejects the new config.
 - Debug API: when the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
@@ -41,6 +45,10 @@
 - Окно больше не замирает в классическом режиме при запуске, остановке и перезапуске VPN, при **Rebuild config only**, при смене уровня лога и при обновлении подписок с клавиатуры (Cmd/Ctrl+U).
 - Программа больше не зависает навсегда, когда ядро отвергло больше 10 серверов: вопрос, продолжать ли проверку, появляется, и на него можно ответить.
 - Если запуск не состоялся — отменён ввод пароля, не собрался конфиг, — кнопка Start возвращается сразу, а не висит на «Starting…».
+- «Starting…» держится, пока VPN действительно запускается, откуда бы запуск ни пришёл (Start, **Rebuild & start sing-box**, трей), и **Stop** его отменяет.
+- Выход при открытом окне пароля администратора закрывает программу сразу, и ядро после этого не запускается. Переключатель Portable и **Remove all data…** просят сначала остановить VPN, если он ещё запускается.
+- Настройка, сохранённая во время другой сборки конфига, больше не теряется.
+- Debug API, классический режим: `/action/start` и `/action/stop` ждут исхода и называют причину, если ядро не запустилось или не остановилось.
 - Отменённый перезапуск больше не приводит к тому, что ядро само стартует ещё раз после следующего сбоя; во время закрытия программы ядро больше не поднимается.
 - **Switch to proxy mode**, **Start without IPv6** и смена уровня лога больше не запускают VPN на старых настройках, если ядро отвергло новый конфиг.
 - Debug API: если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
