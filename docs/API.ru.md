@@ -27,6 +27,8 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 
 ## Подключение
 
+`bin/settings.json` ниже — в каталоге данных, а не рядом с программой: его показывает `GET /debug/paths`.
+
 | Что | Где |
 |---|---|
 | Bind | `127.0.0.1:<port>` — **hard-coded loopback**, на LAN не вынесешь |
@@ -539,7 +541,7 @@ URL-тест одного узла (`delay_ms`, `error`); `GET /pool?group=` —
 `marked_keys`, `frozen`, `frozen_seconds`); `GET /outbounds/{node}/config` — узел, как
 его исполняет ядро (`original`, `effective`, `changes`). Повесить узел на impair:
 `PATCH /state/servers?tag=&folder=` с `{"detour":{"tag":"imp"}}`, `{"detour":null}` —
-снять. Сценарий целиком — `SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md` §3.
+снять. Сценарий целиком — [SPEC 190](../SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md) §3.
 
 ## Произвольные вызовы (raw passthrough)
 

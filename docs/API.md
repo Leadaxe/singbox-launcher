@@ -543,7 +543,7 @@ urltest group (`slots[]` with `quarantined`, `connections`, `confirmed_failures`
 — the node as the core runs it (`original`, `effective`, `changes`). To route a node
 through an impair outbound: `PATCH /state/servers?tag=&folder=` with
 `{"detour":{"tag":"imp"}}`, `{"detour":null}` clears it. A full scenario script —
-`SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md` §3.
+[SPEC 190](../SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md) §3.
 
 ## Raw passthrough
 
