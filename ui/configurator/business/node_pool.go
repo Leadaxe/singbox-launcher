@@ -210,6 +210,7 @@ func InvalidateNodePool(model *wizardmodels.WizardModel) {
 	model.AvailableOutboundsMemoRev = 0
 	model.AvailableOutboundsMemoTags = nil
 	model.FinalTagHoldersMemoRev = 0
+	model.FinalTagHoldersMemoSystem = ""
 	model.FinalTagHoldersMemo = nil
 	// Счётчики узлов выведены из пула и пережить его не могут: иначе список
 	// Sources показывал бы числа от прошлого состава.

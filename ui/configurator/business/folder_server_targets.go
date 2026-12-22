@@ -82,22 +82,32 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 	}
 	// Списки целей собирает каждая строка правил, а проход идёт по всем узлам:
 	// до следующей правки модели он один. Ревизия 0 — модель ещё без счёта.
+	// Системные теги — в ключе: переключение пресета ревизию не поднимает.
+	system := strings.Join(systemOutboundTags(model), "\x00")
 	holders := model.FinalTagHoldersMemo
-	if holders == nil || model.Revision == 0 || model.FinalTagHoldersMemoRev != model.Revision {
+	if holders == nil || model.Revision == 0 || model.FinalTagHoldersMemoRev != model.Revision ||
+		model.FinalTagHoldersMemoSystem != system {
 		holders = finalTagHolders(model)
 		model.FinalTagHoldersMemo, model.FinalTagHoldersMemoRev = holders, model.Revision
+		model.FinalTagHoldersMemoSystem = system
 	}
 	return func(o corestate.OwnServer) bool { return !heldEarlier(holders, o) }
+}
+
+// systemOutboundTags — теги активных пресетов и шаблона: с ними свёртка
+// проигрывает спор за имя.
+func systemOutboundTags(model *wizardmodels.WizardModel) []string {
+	system := collectActivePresetOutboundTags(model)
+	if td := model.TemplateData; td != nil {
+		system = append(system, td.SystemOutboundTags()...)
+	}
+	return system
 }
 
 // finalTagHolders — кому сборка отдаст каждый финальный тег. Построенная
 // свёртка стоит раньше всех источников: Source = -1.
 func finalTagHolders(model *wizardmodels.WizardModel) map[string]config.FinalNodeTag {
-	system := collectActivePresetOutboundTags(model)
-	if td := model.TemplateData; td != nil {
-		system = append(system, td.SystemOutboundTags()...)
-	}
-	nodes, replaces := config.FinalNodeTags(model.AsParserConfig(), system)
+	nodes, replaces := config.FinalNodeTags(model.AsParserConfig(), systemOutboundTags(model))
 	out := make(map[string]config.FinalNodeTag, len(nodes)+len(replaces))
 	for _, tag := range replaces {
 		out[tag] = config.FinalNodeTag{Tag: tag, Source: -1}

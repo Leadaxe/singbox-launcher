@@ -21,7 +21,7 @@ var snapshotShared = map[string]string{
 var snapshotAbsent = map[string]bool{
 	"NodePool": true, "NodePoolBySource": true, "SourceNodeCounts": true,
 	"AvailableOutboundsMemoRev": true, "AvailableOutboundsMemoTags": true,
-	"FinalTagHoldersMemoRev": true, "FinalTagHoldersMemo": true,
+	"FinalTagHoldersMemoRev": true, "FinalTagHoldersMemoSystem": true, "FinalTagHoldersMemo": true,
 }
 
 // TestModelSnapshotSharesNothing — у снимка нет общих с моделью указателей,

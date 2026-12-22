@@ -22,7 +22,7 @@ func (m *WizardModel) Snapshot() *WizardModel {
 	s := *m
 	s.NodePool, s.NodePoolBySource, s.SourceNodeCounts = nil, nil, nil
 	s.AvailableOutboundsMemoRev, s.AvailableOutboundsMemoTags = 0, nil
-	s.FinalTagHoldersMemoRev, s.FinalTagHoldersMemo = 0, nil
+	s.FinalTagHoldersMemoRev, s.FinalTagHoldersMemoSystem, s.FinalTagHoldersMemo = 0, "", nil
 
 	s.Sources = SnapshotSources(m.Sources)
 	if m.GlobalOutbounds != nil {

@@ -232,3 +232,22 @@ func TestFinalTagHoldersFoldAgainstSystemTag(t *testing.T) {
 		t.Errorf("свёртка не собрана, а имя держит источник %d", at.Source)
 	}
 }
+
+// Память раздачи имён видит переключение пресета, хотя ревизию оно не поднимает.
+func TestFinalTagHoldersMemoFollowsPresets(t *testing.T) {
+	m := folderTargetsModel()
+	m.Revision = 1
+	m.Sources[1].Nodes[0].Tag = "ptag"
+	m.Sources[0].Replace = &corestate.FolderReplace{Mode: corestate.FolderReplaceManual, Tag: "ptag"}
+	ref := &wizardmodels.PresetRefState{Ref: "p"}
+	m.PresetRefs = []*wizardmodels.PresetRefState{ref}
+	m.TemplateData = &wizardtemplate.TemplateData{Presets: []wizardtemplate.Preset{{ID: "p",
+		Outbounds: []wizardtemplate.PresetOutbound{{Mode: "add", Tag: "ptag", Type: "direct"}}}}}
+	own := corestate.OwnServer{Link: corestate.NodeLink{FolderID: "01HOME", Tag: "ptag"}, Tag: "ptag", On: true, Source: 1}
+	for _, on := range []bool{false, true, false} {
+		ref.Enabled = on
+		if got := emittedUnder(m)(own); got != on {
+			t.Errorf("пресет включён: %v, имя у сервера: %v", on, got)
+		}
+	}
+}

@@ -401,6 +401,7 @@
   - Проход по 6 тыс. узлов — около 60 мс. Конфигуратор помнит результат до следующей правки модели, Taildrop — до перечитывания `state.json`.
   - Узел без тела имени больше не занимает: сборка его не выпускает.
   - Тесты: `TestFolderRuleTargetsFollowUniqueSuffix`, `TestFinalTagHoldersFoldAgainstSystemTag`, `TestDoubleCopyTargetsFollowUniqueSuffix`; первый на прежнем коде падает.
+  - Память Конфигуратора зависит и от системных тегов: переключение пресета на Rules ревизию модели не поднимает, и результат оставался прежним. Тест `TestFinalTagHoldersMemoFollowsPresets`.
 
 ## R9. Версия и возможности ядра одним запуском
 
