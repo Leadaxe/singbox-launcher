@@ -76,6 +76,7 @@
 #### Servers
 - **OpenVPN profiles.** An `.ovpn` file or its text pasted into the Add field becomes a server, together with its certificates, keys and backup servers. A profile without a username and password is added too: fill them in on the server's **Settings** tab. If a profile cannot work here (TAP, a key protected by a passphrase, XOR obfuscation, a one-time code), the app says why.
 - **OpenVPN in Add server** and on the server's **Settings** tab: address, username and password, certificates and keys, tls-auth and tls-crypt, ciphers, compression, MTU, backup servers. **Load .ovpn file…** fills the form from a profile.
+- **A WireGuard or AmneziaWG `.conf` file without a name of its own** gives the server the name of the file, both in the common list and in a folder; it used to be named after the server address.
 - **WARP MASQUE:** a new node gets MTU 1300 instead of 1280 — at 1280 QUIC over IPv6 through WARP did not come up. Nodes you already have keep their MTU.
 - **OpenConnect:** the certificate buttons find a server that lies in a folder with a name prefix; they used to answer "node is not found in the saved configuration" or could edit a server with the same name in another folder.
 - **Tailscale:** **Save choice** does not write the exit node to your own server when the running node with that name comes from a subscription.
@@ -173,6 +174,7 @@
 #### Серверы
 - **Профили OpenVPN.** Файл `.ovpn` или его текст, вставленный в поле добавления, становится сервером вместе с сертификатами, ключами и запасными серверами. Профиль без логина и пароля тоже добавляется: впишите их на вкладке **Settings** сервера. Если профиль здесь работать не может (TAP, ключ под паролем, XOR-обфускация, одноразовый код), программа говорит почему.
 - **OpenVPN в Add server** и на вкладке **Settings** сервера: адрес, логин и пароль, сертификаты и ключи, tls-auth и tls-crypt, шифры, сжатие, MTU, запасные серверы. **Load .ovpn file…** заполняет форму из профиля.
+- **Файл `.conf` WireGuard или AmneziaWG без своего имени** даёт серверу имя файла — и в общем списке, и в папке; раньше сервер назывался адресом.
 - **WARP MASQUE:** новый узел получает MTU 1300 вместо 1280 — при 1280 QUIC по IPv6 через WARP не поднимался. У уже добавленных узлов MTU не меняется.
 - **OpenConnect:** кнопки правки сертификата находят сервер, который лежит в папке с префиксом имени; раньше они отвечали «node is not found in the saved configuration» или могли поправить сервер с тем же именем в другой папке.
 - **Tailscale:** **Save choice** не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.

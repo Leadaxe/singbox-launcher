@@ -41,7 +41,8 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 }
 
 // AppendNamedSources — то же с именем от вызывающего (имя файла): его
-// получает узел профиля OpenVPN, у которого своего имени нет.
+// получает узел, у которого своего имени нет, — то же правило, что у папки
+// (AppendNodesToFolder).
 func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResult, error) {
 	var res AddSourcesResult
 	model := ctx.Model()
@@ -133,7 +134,7 @@ func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResu
 			existingURIs[uri] = struct{}{}
 		}
 		node := parsed.Nodes[i]
-		if defaultTag != "" && parsed.Unnamed[i] && node.Origin != nil && node.Origin.Kind == corestate.OriginKindOvpn {
+		if defaultTag != "" && parsed.Unnamed[i] {
 			node.Tag = defaultTag
 		}
 		node.Tag = claimRootTag(strings.TrimSpace(node.Tag))
