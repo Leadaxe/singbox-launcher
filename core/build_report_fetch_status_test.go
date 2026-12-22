@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 )
 
@@ -210,4 +211,33 @@ func TestFeedBuildReportFromFetchStatus_RecoveredSourceIsQuiet(t *testing.T) {
 	if reasons := reportReasonsFromReport(config.BuildReportFetchDegraded); len(reasons) != 0 {
 		t.Errorf("восстановившаяся подписка помечена деградацией: %v", reasons)
 	}
+}
+
+// Предупреждение об отклонённой записи получает в отчёте код отказа: без него
+// «Итог» показал бы текст парсера.
+func TestFeedBuildReportFromFetchStatus_RejectedRecordCarriesCode(t *testing.T) {
+	const raw = "client\ndev tap0\nremote vpn.example.com 1194 udp\n"
+	parsed, err := subscription.ParseSubscriptionBody([]byte(raw), nil, 0)
+	if err != nil || len(parsed.Rejected) != 1 || len(parsed.Warnings) != 1 {
+		t.Fatalf("разбор: err=%v, %+v", err, parsed)
+	}
+	rec := parsed.Rejected[0]
+	gen := config.StartBuildReport()
+	FeedBuildReportFromFetchStatus(gen, []state.Source{{
+		Node:  state.Node{Kind: state.SourceKindSubscription, Enabled: true},
+		ID:    "SUB1",
+		Name:  "Office",
+		Nodes: []state.Node{state.NewUnsupportedNode("n", rec.Reason, rec.OriginKind, rec.OriginRaw)},
+		UpdateStatus: &state.SubUpdateStatus{
+			LastSuccessAt: "2026-12-01T00:00:00Z",
+			Warnings:      []state.FetchWarning{{Kind: "parse", Message: parsed.Warnings[0]}},
+		},
+	}})
+	entries, _, _ := config.BuildReport()
+	for _, e := range entries {
+		if e.Kind == config.BuildReportFetchDegraded && e.Code == "ovpn_tap_unsupported" && e.Params["value"] == "tap0" {
+			return
+		}
+	}
+	t.Errorf("код отказа не доехал до отчёта: %+v", entries)
 }

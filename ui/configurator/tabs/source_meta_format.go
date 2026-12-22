@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"singbox-launcher/core/config"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 )
@@ -344,13 +345,20 @@ func formatSourceSubtitle(meta *sourceDiag, update *corestate.UpdateSpec, defaul
 // Формат — тот же, что у отчёта сборки (build_report_feed): адресация тегом
 // узла, счётчик у агрегируемых видов. Расходиться им нельзя: пользователь
 // читает про одно и то же событие в двух местах.
-func fetchWarningTexts(st *corestate.SubUpdateStatus) []string {
+//
+// nodes — состав подписки: по нему предупреждение об отклонённой записи
+// читается словами её кода, а не текстом парсера.
+func fetchWarningTexts(st *corestate.SubUpdateStatus, nodes []corestate.Node) []string {
 	if st == nil || len(st.Warnings) == 0 {
 		return nil
 	}
+	rejections := config.FetchWarningRejections(nodes)
 	out := make([]string, 0, len(st.Warnings))
 	for _, w := range st.Warnings {
 		reason := w.Message
+		if rej := rejections[reason]; rej != nil {
+			reason = rejectionText(rej, false)
+		}
 		if reason == "" {
 			reason = w.Kind
 		}

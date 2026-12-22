@@ -197,7 +197,11 @@ func FeedBuildReportFromFetchStatus(gen config.BuildGeneration, sources []state.
 			})
 		}
 
+		rejections := config.FetchWarningRejections(src.Nodes)
 		for _, w := range st.Warnings {
+			if rej := rejections[w.Message]; rej != nil && w.Code == "" {
+				w.Code, w.Params = rej.Code, rej.Params
+			}
 			reason := w.Message
 			if reason == "" {
 				reason = w.Kind

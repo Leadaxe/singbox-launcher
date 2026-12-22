@@ -227,7 +227,7 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		// потому что привязаны к записи; сюда же собрано то, что к ОДНОЙ
 		// записи не привязывается: обрезка капом, потери при merge,
 		// нерезолвнутые члены групп.
-		if reasons := fetchWarningTexts(src.UpdateStatus); len(reasons) > 0 {
+		if reasons := fetchWarningTexts(src.UpdateStatus, src.Nodes); len(reasons) > 0 {
 			body.Add(widget.NewSeparator())
 			if block := previewParseReasonsBlock(reasons); block != nil {
 				body.Add(block)

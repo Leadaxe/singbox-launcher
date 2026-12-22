@@ -46,6 +46,9 @@ type previewRow struct {
 	// OriginRaw — исходник записи байт в байт (у Unsupported — единственное,
 	// по чему её можно узнать и починить).
 	OriginRaw string
+	// OriginKind — чем разбирать OriginRaw (только у Unsupported): по исходнику
+	// показ узнаёт код отказа.
+	OriginKind string
 	// Warnings — коды деградаций, применённых конвейером к телу узла
 	// (SPEC 131 §6). Берутся ИЗ СОСТОЯНИЯ, а не из эмитированного узла:
 	// эмиссия их не возвращает, а показывать их надо у любой строки состава,
@@ -107,6 +110,7 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 			row := previewRow{RawTag: raw, Unsupported: true, Reason: sn.Reason}
 			if sn.Origin != nil {
 				row.OriginRaw = sn.Origin.Raw
+				row.OriginKind = sn.Origin.Kind
 			}
 			rows = append(rows, row)
 			continue

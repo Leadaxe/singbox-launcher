@@ -217,7 +217,9 @@ Details: [Protocols.md — input forms that are not links](Protocols.md#input-fo
 ### An OpenVPN profile (`.ovpn`) is not accepted
 
 The error window names the reason; when the profile was opened with
-**Load .ovpn file…**, its title is "The profile was not loaded".
+**Load .ovpn file…**, its title is "The profile was not loaded". If the profile came from
+a subscription, there is no window: its row in the subscription's list shows the reason
+after ⚠, and pointing at the row shows the full text.
 
 | The message begins with | Why | What to do |
 |---|---|---|
