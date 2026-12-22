@@ -128,13 +128,10 @@ func MigrateOutboundsToReferencedShape(
 			// через ApplyPresetOutboundsToParserConfig; чтобы diff показал только
 			// реально юзерские правки, сравниваем против merged_base а не tmplBody.
 			mergedBase := applyUpdatesToBase(tmplBody, presetUpdatesByTag[ob.Tag])
-			diff := OutboundFieldDiff(*ob, mergedBase)
-			ob.Ref = configtypes.RefTemplate
 			// explicit=false: это миграция старого состояния, а не правка
 			// пользователя. Пустые значения здесь — артефакт формата, и
 			// чистить их надо как прежде.
-			ob.Updates = UpsertUserPatch(ob.Updates, diff, false)
-			stripReferencedBody(ob)
+			bindDirectionToBase(ob, configtypes.RefTemplate, mergedBase, false)
 			changed = true
 			continue
 		}
@@ -142,17 +139,34 @@ func MigrateOutboundsToReferencedShape(
 		if pa, ok := presetAddByTag[ob.Tag]; ok {
 			// Для preset add'ов merged_base = просто add body (preset add'ы не
 			// получают patches от других presetов в текущей модели).
-			diff := OutboundFieldDiff(*ob, pa.Body)
-			ob.Ref = pa.ID
-			// explicit=false: это миграция старого состояния, а не правка
-			// пользователя. Пустые значения здесь — артефакт формата, и
-			// чистить их надо как прежде.
-			ob.Updates = UpsertUserPatch(ob.Updates, diff, false)
-			stripReferencedBody(ob)
+			// explicit=false — см. выше.
+			bindDirectionToBase(ob, pa.ID, pa.Body, false)
 			changed = true
 			continue
 		}
 		// No match — настоящий direct entry, leave as-is.
 	}
 	return changed
+}
+
+// bindDirectionToBase — собственная запись становится ссылкой ref на шаблон или
+// пресет, а её отличия от base ложатся USER-патчем поверх. Одно правило для
+// загрузки (MigrateOutboundsToReferencedShape) и для включения пресета
+// (SyncOutboundsWithTemplate).
+//
+// explicit — см. UpsertUserPatch: пустой отбор или состав в записи — правка
+// человека (true) или артефакт старого формата (false).
+func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes.Direction, explicit bool) {
+	form := *ob
+	// Группа, пережившая пресет, теряет комментарий шаблона
+	// (SyncOutboundsKeepingTargets): пустой комментарий — не правка.
+	if form.Comment == "" {
+		form.Comment = base.Comment
+	}
+	// Выключение — свойство записи (resolveBaseBody), а не патча: патч сильнее
+	// переключателя в списке, и включить группу обратно было бы нельзя.
+	base.Disabled = form.Disabled
+	ob.Ref = ref
+	ob.Updates = UpsertUserPatch(ob.Updates, OutboundFieldDiff(form, base), explicit)
+	stripReferencedBody(ob)
 }

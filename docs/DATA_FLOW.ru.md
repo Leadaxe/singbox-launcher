@@ -87,7 +87,9 @@ UI renders (Sources / Directions / Rules / DNS / Settings / Final tabs)
 
 Ключевой момент: `SyncOutboundsWithTemplate` при загрузке выполняет
 **adopt-on-first-sync** — старое состояние, где outbound'ы пресетов жили как обычные
-глобальные, получает верный `Ref` без участия пользователя.
+глобальные, получает верный `Ref` без участия пользователя. То же происходит, когда
+пресет включают, а его группа живёт собственным Направлением. Отличия от тела пресета
+остаются поверх USER-патчем (`bindDirectionToBase`, общее правило с миграцией).
 
 **Миграция [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)** работает в `presenter.LoadState`, прямо перед sync;
 пути без окна зовут ту же пару. Состояние [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md) хранит outbound шаблона с

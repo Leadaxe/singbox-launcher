@@ -451,6 +451,89 @@ func TestPresetGroupOutlivesPreset(t *testing.T) {
 	})
 }
 
+// TestPresetGroupKeepsEdits — группа пережила пресет, человек её изменил и снова
+// включил пресет: группа привязана к пресету, правки действуют поверх и
+// переживают файл; нетронутая группа привязана без правок.
+func TestPresetGroupKeepsEdits(t *testing.T) {
+	const group = "ru VPN 🇷🇺"
+	bench := newPresetBench(t)
+	cases := map[string]struct {
+		edit   func(d *config.Direction)
+		edited bool
+	}{
+		"untouched": {func(*config.Direction) {}, false},
+		"changed": {func(d *config.Direction) {
+			d.Filters = map[string]interface{}{"tag": "/(OWN)/i"}
+			d.AddOutbounds = []string{"direct-out", "proxy-out"}
+		}, true},
+		"cleared": {func(d *config.Direction) { d.Filters, d.AddOutbounds = nil, nil }, true},
+		// Выключение живёт в записи, а не в правках: переключатель в списке
+		// должен включить группу обратно.
+		"disabled": {func(d *config.Direction) { d.Disabled = true }, false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			b := *bench
+			b.t = t
+			p := b.start(presetRule("russian", true, map[string]string{"outbound": group}))
+			m := p.Model()
+			m.CustomRules[0].SelectedOutbound = group
+			toggle := func(on bool) {
+				m.PresetRefs[presetRefAt(m, "russian")].Enabled = on
+				p.RefreshAfterPresetToggle()
+			}
+			record := func(m *wizardmodels.WizardModel) *config.Direction {
+				for i := range m.GlobalOutbounds {
+					if m.GlobalOutbounds[i].Tag == group {
+						return &m.GlobalOutbounds[i]
+					}
+				}
+				t.Fatal("группы нет")
+				return nil
+			}
+			toggle(false)
+			if own := record(m); own.Ref != "" {
+				t.Fatalf("группа не стала собственной: %+v", own)
+			}
+			c.edit(record(m))
+			want := *record(m)
+			toggle(true)
+			check := func(step string, m *wizardmodels.WizardModel) {
+				t.Helper()
+				d := record(m)
+				if d.Ref != "russian" || (len(d.Updates) > 0) != c.edited {
+					t.Errorf("%s: привязка %q, правки %+v", step, d.Ref, d.Updates)
+				}
+				got := wizardbusiness.ResolveMergedOutbound(m, group)
+				if fmt.Sprint(got.Filters) != fmt.Sprint(want.Filters) || fmt.Sprint(got.AddOutbounds) != fmt.Sprint(want.AddOutbounds) ||
+					fmt.Sprint(got.Options) != fmt.Sprint(want.Options) || got.Disabled != want.Disabled {
+					t.Errorf("%s: тело\nбыло:  %+v\nстало: %+v", step, want, *got)
+				}
+			}
+			check("включение", m)
+			if !want.Disabled {
+				held := 0
+				for _, r := range b.route(p) {
+					if strings.Contains(r, `"outbound":"`+group+`"`) {
+						held++
+					}
+				}
+				if held < 2 {
+					t.Errorf("на группу ведут правил: %d, нужны своё и пресета", held)
+				}
+			}
+			reopened := b.open(p.CreateStateFromModel("", "")).Model()
+			check("сохранение", reopened)
+			if want.Disabled {
+				record(reopened).Disabled = false
+				if wizardbusiness.ResolveMergedOutbound(reopened, group).Disabled {
+					t.Error("переключатель не включает группу обратно")
+				}
+			}
+		})
+	}
+}
+
 // TestPresetConvertLosses — вопрос называет то, что пресет даёт кроме правил
 // маршрута, и молчит, когда такого нет.
 func TestPresetConvertLosses(t *testing.T) {

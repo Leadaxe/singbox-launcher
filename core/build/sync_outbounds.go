@@ -20,8 +20,8 @@
 //  3. Add missing referenced template entries (seeding из template)
 //  4. Add expected preset update patches (mode=update entries)
 //  5. Re-order updates[]: preset patches в rule order, USER в конце
-//  6. Adopt legacy: existing direct entry + tag совпадает с template/preset →
-//     конвертируем в referenced (set ref, strip body)
+//  6. Adopt: existing direct entry + tag совпадает с preset add → конвертируем
+//     в referenced, отличия тела уходят в USER patch (bindDirectionToBase)
 package build
 
 import (
@@ -114,11 +114,6 @@ func SyncOutboundsWithTemplate(
 	//    entries как referenced если tag совпадает с expected preset add.
 	out := make([]configtypes.Direction, 0, len(*outbounds))
 	existingPresetTags := make(map[string]bool) // tag'и уже-present preset add entries
-	// expectedAddRefByTag — для adopt-on-first-sync: какой preset.id owns этот tag.
-	expectedAddRefByTag := make(map[string]string, len(expectedAdds))
-	for tag, cfg := range expectedAdds {
-		expectedAddRefByTag[tag] = cfg.Ref
-	}
 	for _, ob := range *outbounds {
 		// Drop preset add entries для disabled/missing preset.
 		// (Template entries ref=#TEMPLATE# не дропаются здесь — они не привязаны
@@ -136,11 +131,11 @@ func SyncOutboundsWithTemplate(
 			}
 			// Template entry — preserve, strip body (thin shape).
 			stripReferencedBody(&ob)
-		} else if presetID, expected := expectedAddRefByTag[ob.Tag]; expected {
+		} else if base, expected := expectedAdds[ob.Tag]; expected {
 			// Adopt: direct entry с tag совпадающим с expected preset add →
-			// конвертируем в referenced preset. Strip body (live из preset).
-			ob.Ref = presetID
-			stripReferencedBody(&ob)
+			// конвертируем в referenced preset. Отличия тела — правки человека:
+			// они остаются USER-патчем, в том числе очищенные отбор и состав.
+			bindDirectionToBase(&ob, base.Ref, base, true)
 			existingPresetTags[ob.Tag] = true
 		}
 

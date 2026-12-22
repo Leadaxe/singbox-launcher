@@ -90,7 +90,9 @@ Keep mine".
 The key point: `SyncOutboundsWithTemplate` on Load performs
 **adopt-on-first-sync** — an old state (where preset-added outbounds
 lived as ordinary globals) gets the correct `Ref` without any user
-intervention.
+intervention. The same happens when a preset is switched on while its group
+lives as the user's own Direction. What differs from the preset's body stays
+on top as the USER patch (`bindDirectionToBase`, shared with the migration).
 
 **The [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** runs in `presenter.LoadState`, right before the sync; the headless
 paths call the same pair (`core/rebuild_snapshot.go`, `core/config_service.go`). A legacy [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)
