@@ -206,23 +206,23 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 		base = h.ActiveSHA
 	}
 	nodesNewer := progress.NodesSHA != nodesSHA
-	if !nodesNewer && !unsent {
+	// Набор правил, не скачавшийся при Save, оставил машину без правила:
+	// обход качает его снова, а скачался — собирает конфиг заново.
+	ruleSetsNewer := ac.EnsureMachineRuleSets(d.ID) || ac.machineRuleSetsNewer(d.ID, configPath)
+	if !nodesNewer && !ruleSetsNewer && !unsent {
 		return skip(shaBefore, "subscriptions unchanged")
 	}
 
 	// 5. Пересборка тем же шагом, что Save Мастера машины. Неудача точку не
 	// двигает: узлы ждут следующего тика.
-	if nodesNewer {
+	if nodesNewer || ruleSetsNewer {
 		if ac.MachineConfigRebuildFunc == nil {
 			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
 				Note: "config builder is not available (headless)"}
 		}
 		if _, err := ac.MachineConfigRebuildFunc(d.ID); err != nil {
-			// Отвергнутый ядром конфиг записан на диск — он тоже собран обходом.
-			if built := fileSHA256(configPath); base == h.ActiveSHA && built != shaBefore {
-				progress.BuiltSHA, progress.BaseSHA = built, h.ActiveSHA
-				setProgress(progress)
-			}
+			// «Собран обходом» здесь не ставится: отвергнутый ядром конфиг файл
+			// машины не заменяет, а отправлять чужой обход не вправе.
 			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
 				Note: "build: " + err.Error()}
 		}
@@ -255,6 +255,9 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 			SHAAfter: shaAfter, Note: "deploy: " + err.Error()}
 	}
 	note := "nodes loaded earlier"
+	if ruleSetsNewer {
+		note = "rule-sets downloaded"
+	}
 	if len(res.Changed) > 0 {
 		note = fmt.Sprintf("%d subscription(s) changed: %s", len(res.Changed), strings.Join(res.Titles, ", "))
 	}

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -220,9 +221,38 @@ func (ac *AppController) ensureMissingRuleSets(s *state.State, td *template.Temp
 // EnsureMachineRuleSets — докачка отсутствующих файлов машины перед сборкой её
 // config.json, парное к ensureMissingRuleSets: правило без файла сборка
 // выбросит, а докачка перед Deploy пришла бы уже после неё. План — по
-// сохранённому состоянию машины.
-func (ac *AppController) EnsureMachineRuleSets(machineID string) {
-	ac.refreshMachineRuleSets(machineID, srsEnsureDeadline, srsRefreshOpts{onlyMissing: true})
+// сохранённому состоянию машины. Пауза после неудачи не действует: зовут это
+// ручной Save и обход раз в час, а не каждый старт ядра.
+// true — недостающий файл появился.
+func (ac *AppController) EnsureMachineRuleSets(machineID string) bool {
+	res := ac.refreshMachineRuleSets(machineID, srsEnsureDeadline, srsRefreshOpts{onlyMissing: true, ignoreBackoff: true})
+	return res.appeared > 0
+}
+
+// machineRuleSetsNewer — набор скачался уже после сборки config.json машины, и
+// его правила в конфиге нет. Правило выпало вместе с набором; сборка вернёт его.
+// Обновлённый набор, на который конфиг ссылается, сборки не требует.
+func (ac *AppController) machineRuleSetsNewer(machineID, configPath string) bool {
+	built, err := os.Stat(configPath)
+	if err != nil {
+		return false
+	}
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		return false
+	}
+	fetches, dir, err := ac.ruleSetPlan(machineID)
+	if err != nil {
+		return false
+	}
+	for _, f := range fetches {
+		name := srstag.FileName(f.FileTag)
+		if mod, ok := services.SRSFileModTime(filepath.Join(dir, name)); ok && mod.After(built.ModTime()) &&
+			!strings.Contains(string(raw), "/"+name+`"`) {
+			return true
+		}
+	}
+	return false
 }
 
 // RefreshMachineRuleSets — обновление наборов удалённой машины перед Deploy
@@ -232,18 +262,18 @@ func (ac *AppController) RefreshMachineRuleSets(machineID string) {
 	ac.refreshMachineRuleSets(machineID, srsSweepDeadline, srsRefreshOpts{})
 }
 
-func (ac *AppController) refreshMachineRuleSets(machineID string, deadline time.Duration, opts srsRefreshOpts) {
+func (ac *AppController) refreshMachineRuleSets(machineID string, deadline time.Duration, opts srsRefreshOpts) srsRefreshResult {
 	if ac == nil || ac.FileService == nil || ac.ctx == nil || machineID == "" {
-		return
+		return srsRefreshResult{}
 	}
 	fetches, dir, err := ac.ruleSetPlan(machineID)
 	if err != nil {
 		debuglog.DebugLog("srs refresh (machine %s): no plan: %v", machineID, err)
-		return
+		return srsRefreshResult{}
 	}
 	ctx, cancel := context.WithTimeout(ac.ctx, deadline)
 	defer cancel()
-	ac.autoUpdate.ruleSets.refreshFiles(ctx, fetches, dir, opts)
+	return ac.autoUpdate.ruleSets.refreshFiles(ctx, fetches, dir, opts)
 }
 
 // configReferencesMissingRuleSet — config.json ссылается на local-набор,

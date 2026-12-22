@@ -2,10 +2,13 @@ package core
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"singbox-launcher/core/services"
@@ -166,6 +169,72 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 	}
 	if out := tick(false); out.Result != services.AutoDeploySkipped || builds != 1 {
 		t.Fatalf("tick 4: %+v, builds %d", out, builds)
+	}
+
+	// Сборку новых узлов ядро отвергло, к следующему тику состав вернулся:
+	// отвергнутый файл не отправляется, даже если он остался на диске.
+	if _, err := build(""); err != nil {
+		t.Fatal(err)
+	}
+	active = fileSHA256(configPath)
+	health.ActiveSHA, health.LastGoodSHA = active, active
+	ac.MachineConfigRebuildFunc = func(string) (string, error) {
+		if err := os.WriteFile(configPath, []byte("rejected"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return "", errors.New("rejected by the core")
+	}
+	good.set(vlessLine(1, "A")+"\n"+vlessLine(5, "BROKEN"), http.StatusOK)
+	if out := tick(true); out.Result != services.AutoDeployBuildFailed {
+		t.Fatalf("rejected build: %+v", out)
+	}
+	good.set(vlessLine(1, "A")+"\n"+vlessLine(3, "NEW"), http.StatusOK)
+	if out := tick(true); out.Result != services.AutoDeploySkipped {
+		t.Fatalf("after the rejected build: %+v", out)
+	}
+	ac.MachineConfigRebuildFunc = build
+
+	// Набор правил не скачался при сборке: обход пробует его каждый тик, а
+	// скачался — собирает конфиг заново, хотя узлы прежние.
+	var setReady atomic.Bool
+	sets := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !setReady.Load() {
+			http.Error(w, "down", http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte("SRS\x01data"))
+	}))
+	defer sets.Close()
+	tpl, err := os.ReadFile(filepath.Join("..", "bin", "wizard_template.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir.Bin(), "wizard_template.json"), tpl, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rule := state.NewSrsRule("Set", []string{sets.URL + "/x.srs"}, "direct-out")
+	rule.Enabled = true
+	if err := state.Update(statePath, func(st *state.State) error {
+		st.Rules = append(st.Rules, rule)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(""); err != nil {
+		t.Fatal(err)
+	}
+	active = fileSHA256(configPath)
+	health.ActiveSHA, health.LastGoodSHA = active, active
+	builds = 0
+	if out := tick(false); out.Result != services.AutoDeploySkipped || builds != 0 {
+		t.Fatalf("rule set is down: %+v, builds %d", out, builds)
+	}
+	setReady.Store(true)
+	if out := tick(false); out.Result != services.AutoDeploySkipped || builds != 1 {
+		t.Fatalf("rule set is back: %+v, builds %d", out, builds)
+	}
+	if out := tick(false); out.Result != services.AutoDeploySkipped || builds != 1 {
+		t.Fatalf("rule set is in place: %+v, builds %d", out, builds)
 	}
 
 	// Пользователь собрал свой конфиг и не отправил: обход его не отправляет.
