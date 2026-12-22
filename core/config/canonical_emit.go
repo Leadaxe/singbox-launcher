@@ -443,21 +443,16 @@ func applyCanonicalTagPolicy(node *ParsedNode, prefix, postfix string, num int) 
 // replaceCanonicalTagVariables — переменные тег-политики (RECON):
 // {$tag} {$scheme} {$protocol} {$server} {$port} {$label} {$comment} {$num}.
 //
-// Словарь тот же, что у subscription.replaceTagVariables, с одним отличием:
-// узел без порта (openconnect, tailscale) даёт здесь пустую {$port}, а не 0.
-// Старая машина оставлена с нулём намеренно: её читает только миграция
-// v6→v7, чтобы узнать теги, уже записанные в старом state.
+// Дословное зеркало subscription.replaceTagVariables: словарь один на обе
+// машины, и разойтись им нельзя — иначе префикс с переменной давал бы разные
+// теги до и после материализации.
 func replaceCanonicalTagVariables(tpl string, node *ParsedNode, num int) string {
 	r := tpl
 	r = strings.ReplaceAll(r, "{$tag}", node.Tag)
 	r = strings.ReplaceAll(r, "{$scheme}", node.Scheme)
 	r = strings.ReplaceAll(r, "{$protocol}", node.Scheme)
 	r = strings.ReplaceAll(r, "{$server}", node.Server)
-	port := ""
-	if node.Port > 0 {
-		port = strconv.Itoa(node.Port)
-	}
-	r = strings.ReplaceAll(r, "{$port}", port)
+	r = strings.ReplaceAll(r, "{$port}", strconv.Itoa(node.Port))
 	r = strings.ReplaceAll(r, "{$label}", node.Label)
 	r = strings.ReplaceAll(r, "{$comment}", node.Comment)
 	r = strings.ReplaceAll(r, "{$num}", strconv.Itoa(num))
