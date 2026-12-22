@@ -1147,24 +1147,27 @@ func handleCloneFromButton(presenter *wizardpresentation.WizardPresenter, wizard
 // в снапшот (откат — Read), файл ложится на текущий таргет целиком и пишется
 // на диск только по Save.
 func handleOpenStateButton(presenter *wizardpresentation.WizardPresenter, wizardWindow fyne.Window) {
-	path, ok, err := platform.PickOpenFile(locale.T("Load state.json from another folder"), []string{"json"})
-	if err != nil || !ok {
-		if err == platform.ErrNativeDialogUnavailable {
-			dialogs.ShowError(wizardWindow, fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")))
-		} else if err != nil {
-			debuglog.WarnLog("wizard: open state dialog: %v", err)
+	fynewidget.PickNative(wizardWindow, func() (string, bool, error) {
+		return platform.PickOpenFile(locale.T("Load state.json from another folder"), []string{"json"})
+	}, func(path string, ok bool, err error) {
+		if err != nil || !ok {
+			if err == platform.ErrNativeDialogUnavailable {
+				dialogs.ShowError(wizardWindow, fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")))
+			} else if err != nil {
+				debuglog.WarnLog("wizard: open state dialog: %v", err)
+			}
+			return
 		}
-		return
-	}
-	state, err := corestate.Load(path)
-	if err != nil {
-		dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w", locale.T("Failed to load state"), err))
-		return
-	}
-	// Имя и описание снапшота — свойство чужой папки, сюда не едут.
-	state.ID, state.Comment = "", ""
-	applyClone(presenter, wizardWindow, wizardbusiness.CloneSource{Name: path}, state)
-	maybeShowMigrationReport(wizardWindow, state, presenter.Model().DataDir.Bin())
+		state, err := corestate.Load(path)
+		if err != nil {
+			dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w", locale.T("Failed to load state"), err))
+			return
+		}
+		// Имя и описание снапшота — свойство чужой папки, сюда не едут.
+		state.ID, state.Comment = "", ""
+		applyClone(presenter, wizardWindow, wizardbusiness.CloneSource{Name: path}, state)
+		maybeShowMigrationReport(wizardWindow, state, presenter.Model().DataDir.Bin())
+	})
 }
 
 // applyClone делает снапшот текущего состояния и применяет клон.

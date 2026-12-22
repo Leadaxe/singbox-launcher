@@ -28,6 +28,7 @@ import (
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -87,38 +88,49 @@ func handleBackupExport(presenter *wizardpresentation.WizardPresenter, win fyne.
 	}
 
 	suggested := backup.SuggestFileName(time.Now().Format("2006-01-02"))
-	path, ok, err := platform.PickSaveFile(locale.T("Save LX Backup"), suggested)
-	if err != nil || !ok {
-		if err != nil && err != platform.ErrNativeDialogUnavailable {
-			debuglog.WarnLog("backup export: save dialog: %v", err)
+	// nil вместо окна: место для файла выбрано, и записать его надо, даже если
+	// Конфигуратор за это время закрыли.
+	opts := backupExportOptions(presenter, st)
+	fynewidget.PickNative(nil, func() (string, bool, error) {
+		return platform.PickSaveFile(locale.T("Save LX Backup"), suggested)
+	}, func(path string, ok bool, err error) {
+		if err != nil || !ok {
+			if err != nil && err != platform.ErrNativeDialogUnavailable {
+				debuglog.WarnLog("backup export: save dialog: %v", err)
+			}
+			if err == platform.ErrNativeDialogUnavailable {
+				// Нативного диалога нет — кладём рядом с исполняемым файлом и
+				// говорим куда: молча ничего не делать хуже.
+				path = filepath.Join(defaultBackupDir(), suggested)
+			} else {
+				return // отмена пользователя
+			}
 		}
-		if err == platform.ErrNativeDialogUnavailable {
-			// Нативного диалога нет — кладём рядом с исполняемым файлом и
-			// говорим куда: молча ничего не делать хуже.
-			path = filepath.Join(defaultBackupDir(), suggested)
-		} else {
-			return // отмена пользователя
+		if !strings.EqualFold(filepath.Ext(path), ".json") {
+			path += ".json"
 		}
-	}
-	if !strings.EqualFold(filepath.Ext(path), ".json") {
-		path += ".json"
-	}
 
-	exportWarns, err := backup.ExportFile(path, st, backupExportOptions(presenter, st))
-	if err != nil {
-		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Export failed"), err), win)
-		return
-	}
+		exportWarns, err := backup.ExportFile(path, st, opts)
+		if err != nil {
+			debuglog.WarnLog("backup export: %v", err)
+			if fynewidget.WindowOpen(win) {
+				dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Export failed"), err), win)
+			}
+			return
+		}
 
-	// Секреты в файле лежат открытым текстом (BACKUP.md §5) — пользователь
-	// должен знать об этом ДО того, как отправит файл куда-нибудь.
-	//
-	// Предупреждения экспорта — тем же окном, что у импорта, и БЕЗ обрезки
-	// (SPEC 116 W9, критерий A9): то, что состояние несёт, а формат выразить
-	// не умеет (папки, провайдерские группы), обязано быть названо целиком.
-	// Прежняя модалка резала список на десяти строках и отсылала за
-	// продолжением в отчёт импорта, которого при экспорте не существует.
-	showExportReport(win, path, exportWarns)
+		// Секреты в файле лежат открытым текстом (BACKUP.md §5) — пользователь
+		// должен знать об этом ДО того, как отправит файл куда-нибудь.
+		//
+		// Предупреждения экспорта — тем же окном, что у импорта, и БЕЗ обрезки
+		// (SPEC 116 W9, критерий A9): то, что состояние несёт, а формат выразить
+		// не умеет (папки, провайдерские группы), обязано быть названо целиком.
+		// Прежняя модалка резала список на десяти строках и отсылала за
+		// продолжением в отчёт импорта, которого при экспорте не существует.
+		if fynewidget.WindowOpen(win) {
+			showExportReport(win, path, exportWarns)
+		}
+	})
 }
 
 // backupExportOptions — шапка файла и то, что писатель берёт у шаблона.
@@ -150,43 +162,46 @@ func backupExportOptions(presenter *wizardpresentation.WizardPresenter, st *core
 // handleBackupImport читает файл, показывает, что приедет, и применяет
 // только после подтверждения.
 func handleBackupImport(presenter *wizardpresentation.WizardPresenter, win fyne.Window) {
-	path, ok, err := platform.PickOpenFile(locale.T("Open LX Backup"), []string{"json"})
-	if err != nil || !ok {
-		if err == platform.ErrNativeDialogUnavailable {
-			// Linux без zenity/kdialog: молча вернуться значило бы «кнопка
-			// не работает и не говорит почему». Экспорт в этом случае пишет
-			// в домашний каталог; у импорта запасного пути нет — говорим,
-			// чего не хватает.
-			dialog.ShowError(fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")), win)
-			return
-		}
-		if err != nil {
-			debuglog.WarnLog("backup import: open dialog: %v", err)
-		}
-		return
-	}
-
-	b, parseWarns, err := backup.ReadFile(path)
-	if err != nil {
-		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Import failed"), err), win)
-		return
-	}
-
-	// Импорт меняет состояние — спрашиваем ДО, а не после: слияние
-	// оставляет своё, но правила и DNS замещает, и знать об этом надо
-	// заранее.
-	summary := backupSummary(b, parseWarns)
-	dialog.ShowCustomConfirm(
-		locale.T("Import backup"),
-		locale.T("Import"),
-		locale.T("Cancel"),
-		widget.NewLabel(summary),
-		func(confirmed bool) {
-			if !confirmed {
+	fynewidget.PickNative(win, func() (string, bool, error) {
+		return platform.PickOpenFile(locale.T("Open LX Backup"), []string{"json"})
+	}, func(path string, ok bool, err error) {
+		if err != nil || !ok {
+			if err == platform.ErrNativeDialogUnavailable {
+				// Linux без zenity/kdialog: молча вернуться значило бы «кнопка
+				// не работает и не говорит почему». Экспорт в этом случае пишет
+				// в домашний каталог; у импорта запасного пути нет — говорим,
+				// чего не хватает.
+				dialog.ShowError(fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")), win)
 				return
 			}
-			applyBackup(presenter, win, b, parseWarns)
-		}, win)
+			if err != nil {
+				debuglog.WarnLog("backup import: open dialog: %v", err)
+			}
+			return
+		}
+
+		b, parseWarns, err := backup.ReadFile(path)
+		if err != nil {
+			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Import failed"), err), win)
+			return
+		}
+
+		// Импорт меняет состояние — спрашиваем ДО, а не после: слияние
+		// оставляет своё, но правила и DNS замещает, и знать об этом надо
+		// заранее.
+		summary := backupSummary(b, parseWarns)
+		dialog.ShowCustomConfirm(
+			locale.T("Import backup"),
+			locale.T("Import"),
+			locale.T("Cancel"),
+			widget.NewLabel(summary),
+			func(confirmed bool) {
+				if !confirmed {
+					return
+				}
+				applyBackup(presenter, win, b, parseWarns)
+			}, win)
+	})
 }
 
 func applyBackup(presenter *wizardpresentation.WizardPresenter, win fyne.Window, b *backup.File, parseWarns []backup.Warning) {

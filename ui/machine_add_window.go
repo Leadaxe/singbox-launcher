@@ -121,12 +121,12 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 
 	cancelBtn := widget.NewButton(locale.T("Cancel"), func() { win.Close() })
 	importBtn := widget.NewButton(locale.T("Import from file…"), func() {
-		if importMachines(ac, win) {
+		importMachines(ac, win, func() {
 			if onAdded != nil {
 				onAdded()
 			}
 			win.Close()
-		}
+		})
 	})
 	addBtn := widget.NewButton(locale.T("Add"), nil)
 	addBtn.Importance = widget.HighImportance
@@ -199,22 +199,25 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 
 // importMachines сливает в реестр машины из remote-daemons.json другой папки
 // данных (прежняя portable-копия): уже известные адреса пропускаются.
-// Ошибки — в окне win; true — импорт прошёл, сводка — в главном окне.
-func importMachines(ac *core.AppController, win fyne.Window) bool {
-	path, ok, err := platform.PickOpenFile(locale.T("Load remote-daemons.json from another folder"), []string{"json"})
-	if err != nil || !ok {
-		if err == platform.ErrNativeDialogUnavailable {
-			dialog.ShowError(fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")), win)
-		} else if err != nil {
-			debuglog.WarnLog("add machine: open dialog: %v", err)
+// Ошибки — в окне win; импорт прошёл — сводка в главном окне и done.
+func importMachines(ac *core.AppController, win fyne.Window, done func()) {
+	fynewidget.PickNative(win, func() (string, bool, error) {
+		return platform.PickOpenFile(locale.T("Load remote-daemons.json from another folder"), []string{"json"})
+	}, func(path string, ok bool, err error) {
+		if err != nil || !ok {
+			if err == platform.ErrNativeDialogUnavailable {
+				dialog.ShowError(fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")), win)
+			} else if err != nil {
+				debuglog.WarnLog("add machine: open dialog: %v", err)
+			}
+			return
 		}
-		return false
-	}
-	n, err := services.NewRemoteRegistry(ac.FileService.Layout.Data).ImportFrom(path)
-	if err != nil {
-		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Import failed"), err), win)
-		return false
-	}
-	dialog.ShowInformation(locale.T("Import"), locale.Tf("Imported %d remote servers", n), ac.UIService.MainWindow)
-	return true
+		n, err := services.NewRemoteRegistry(ac.FileService.Layout.Data).ImportFrom(path)
+		if err != nil {
+			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Import failed"), err), win)
+			return
+		}
+		dialog.ShowInformation(locale.T("Import"), locale.Tf("Imported %d remote servers", n), ac.UIService.MainWindow)
+		done()
+	})
 }

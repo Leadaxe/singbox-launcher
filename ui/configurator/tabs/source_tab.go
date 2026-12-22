@@ -124,19 +124,25 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// (имя файла у импорта). В корне имя ставит RelabelLastSources, в папке —
 	// ядро наполнения; здесь только развилка адреса.
 	var applyAddedSourcesNamed func(text, defaultTag string)
+	// addSourcesTo — в контейнер folderID ("" — корень): пока открыт выбор
+	// файла, на вкладке успевают перейти в другую папку.
+	var addSourcesTo func(folderID, text, defaultTag string)
 	applyAddedSources := func(text string) { applyAddedSourcesNamed(text, "") }
 	applyAddedSourcesNamed = func(text, defaultTag string) {
+		addSourcesTo(drill.folderID, text, defaultTag)
+	}
+	addSourcesTo = func(folderID, text, defaultTag string) {
 		presenter.MergeGUIToModel()
-		if drill.active() {
+		if folderID != "" {
 			// Заход 2: в режиме ПОДПИСКИ Add выключен целиком (поле, кнопка и
 			// пункты ⋮). Тихий возврат — последний рубеж: если какой-то путь
 			// всё же дошёл сюда, узел не должен уехать в состав, который
 			// принадлежит провайдеру.
-			if m := presenter.Model(); m == nil || !drill.nodesAreFree(m.Sources) {
+			if m := presenter.Model(); m == nil || !(&folderDrillState{folderID: folderID}).nodesAreFree(m.Sources) {
 				return
 			}
 			if !applyAddedSourcesToFolderNamed(
-				presenter, guiState, drill.folderID, text, defaultTag) {
+				presenter, guiState, folderID, text, defaultTag) {
 				return
 			}
 			guiState.SourceURLsProgrammatic = true
@@ -211,32 +217,36 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// dialog (SPEC 082); fall back to the in-app one where there's no native
 	// dialog. The picked file's text goes through the same path as the Add field.
 	addFromFileAction := func() {
-		path, ok, err := platform.PickOpenFile(locale.T("Select a config file (.conf / .vpn / .txt)"), []string{"conf", "vpn", "txt"})
-		if err == platform.ErrNativeDialogUnavailable {
-			fyneFileOpen()
-			return
-		}
-		if err != nil {
-			dialog.ShowError(err, guiState.Window)
-			return
-		}
-		if !ok {
-			return // cancelled
-		}
-		f, oerr := os.Open(path)
-		if oerr != nil {
-			dialog.ShowError(oerr, guiState.Window)
-			return
-		}
-		defer func() { _ = f.Close() }()
-		text, rerr := wizardbusiness.ReadSourceFileText(f)
-		if rerr != nil {
-			dialog.ShowError(rerr, guiState.Window)
-			return
-		}
-		if text != "" {
-			applyAddedSourcesNamed(text, wizardbusiness.TagFromFileName(path))
-		}
+		folderID := drill.folderID
+		fynewidget.PickNative(guiState.Window, func() (string, bool, error) {
+			return platform.PickOpenFile(locale.T("Select a config file (.conf / .vpn / .txt)"), []string{"conf", "vpn", "txt"})
+		}, func(path string, ok bool, err error) {
+			if err == platform.ErrNativeDialogUnavailable {
+				fyneFileOpen()
+				return
+			}
+			if err != nil {
+				dialog.ShowError(err, guiState.Window)
+				return
+			}
+			if !ok {
+				return // cancelled
+			}
+			f, oerr := os.Open(path)
+			if oerr != nil {
+				dialog.ShowError(oerr, guiState.Window)
+				return
+			}
+			defer func() { _ = f.Close() }()
+			text, rerr := wizardbusiness.ReadSourceFileText(f)
+			if rerr != nil {
+				dialog.ShowError(rerr, guiState.Window)
+				return
+			}
+			if text != "" {
+				addSourcesTo(folderID, text, wizardbusiness.TagFromFileName(path))
+			}
+		})
 	}
 
 	// «Free community servers» — picker (LxBox-style): клик подставляет URL

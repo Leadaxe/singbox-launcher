@@ -232,19 +232,18 @@ func canSendTaildrop(st services.TailscaleStatus, p services.TailscalePeer) bool
 // несколько сразу) и лист отправки с прогрессом и Cancel. Нет системного
 // диалога (Linux без zenity/kdialog) — встроенный Fyne на один файл.
 func sendTaildropFile(cmd tailscaleCommands, win fyne.Window, tag string, p services.TailscalePeer) {
-	go func() {
-		paths, ok, err := platform.PickOpenFiles(locale.Tf("Send files to %s", p.HostName), nil)
-		fyne.Do(func() {
-			switch {
-			case errors.Is(err, platform.ErrNativeDialogUnavailable):
-				sendTaildropFileFyne(cmd, win, tag, p)
-			case err != nil:
-				ShowError(win, err)
-			case ok && len(paths) > 0:
-				sendTaildropPaths(cmd, win, tag, p, paths)
-			}
-		})
-	}()
+	fynewidget.PickNative(win, func() ([]string, bool, error) {
+		return platform.PickOpenFiles(locale.Tf("Send files to %s", p.HostName), nil)
+	}, func(paths []string, ok bool, err error) {
+		switch {
+		case errors.Is(err, platform.ErrNativeDialogUnavailable):
+			sendTaildropFileFyne(cmd, win, tag, p)
+		case err != nil:
+			ShowError(win, err)
+		case ok && len(paths) > 0:
+			sendTaildropPaths(cmd, win, tag, p, paths)
+		}
+	})
 }
 
 // sendTaildropPaths открывает выбранные файлы и запускает отправку.

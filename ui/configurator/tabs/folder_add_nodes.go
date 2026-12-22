@@ -41,6 +41,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -151,21 +152,24 @@ func (f *folderAddNodes) showPasteDialog() {
 // Fallback на внутридиалог Fyne — как у «Add from file» в Sources: там, где
 // нативной панели нет (Linux без zenity/kdialog), выбор остаётся одиночным.
 func (f *folderAddNodes) addFromFiles() {
-	paths, ok, err := platform.PickOpenFiles(
-		locale.T("Select config files (.conf / .vpn / .txt / .json)"),
-		[]string{"conf", "vpn", "txt", "json"})
-	if err == platform.ErrNativeDialogUnavailable {
-		f.fyneFileOpen()
-		return
-	}
-	if err != nil {
-		dialog.ShowError(err, f.win)
-		return
-	}
-	if !ok || len(paths) == 0 {
-		return // cancelled
-	}
-	f.applyFiles(paths)
+	fynewidget.PickNative(f.win, func() ([]string, bool, error) {
+		return platform.PickOpenFiles(
+			locale.T("Select config files (.conf / .vpn / .txt / .json)"),
+			[]string{"conf", "vpn", "txt", "json"})
+	}, func(paths []string, ok bool, err error) {
+		if err == platform.ErrNativeDialogUnavailable {
+			f.fyneFileOpen()
+			return
+		}
+		if err != nil {
+			dialog.ShowError(err, f.win)
+			return
+		}
+		if !ok || len(paths) == 0 {
+			return // cancelled
+		}
+		f.applyFiles(paths)
+	})
 }
 
 // fyneFileOpen — внутридиалог Fyne, одиночный выбор.
