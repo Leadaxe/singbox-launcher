@@ -7,7 +7,7 @@
 [![Stars](https://img.shields.io/github/stars/Leadaxe/singbox-launcher?style=flat&label=stars)](https://github.com/Leadaxe/singbox-launcher)
 [![License](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-**Sing-Box Launcher** is a free, open-source VPN and proxy client for the desktop with a graphical interface for [sing-box](https://sing-box.sagernet.org/). Paste a subscription URL or a server link, choose which traffic goes through which server, and press **Start**. It is for people who want sing-box without writing `config.json` by hand, and for those who need its routing and DNS rules in full. It runs on [sing-box-lx](https://github.com/Leadaxe/sing-box-lx), a sing-box fork that adds the XHTTP transport and AmneziaWG 2.0. It supports 18 protocols, including VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN and Tailscale.
+**Sing-Box Launcher** is a free, open-source VPN and proxy client for the desktop with a graphical interface for [sing-box](https://sing-box.sagernet.org/). Paste a subscription URL or a server link, choose which traffic goes through which server, and press **Start**. It is for people who want sing-box without writing `config.json` by hand, and for those who need its routing and DNS rules in full. It runs on [sing-box-lx](https://github.com/Leadaxe/sing-box-lx), a sing-box fork with XHTTP, AmneziaWG, MASQUE, TrustTunnel, hop chains and [other features](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/README.md). It supports 18 protocols, including VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN and Tailscale.
 
 ## Download
 
@@ -52,7 +52,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 - **18 connection protocols** — vless, vmess, trojan, shadowsocks, hysteria, hysteria2, tuic, anytls, trusttunnel, masque, naive (https / quic), http, socks / socks5, ssh, wireguard / AmneziaWG, OpenVPN, OpenConnect, Tailscale, plus Amnezia `vpn://` profiles.
 - **XHTTP transport** — `type=xhttp` on vless/vmess/trojan nodes is parsed, generated into `config.json`, and round-tripped back to share URIs (no longer degraded to httpupgrade). Runs on the bundled sing-box-lx core. The `headers` block of an XHTTP server (Xray JSON `xhttpSettings.headers` / `extra.headers`, or a link) reaches the core and stays in the shared link; a VMess link keeps all XHTTP settings.
-- **AmneziaWG 2.0 (AWG2)** — obfuscation params on wireguard endpoints (`jc` / `jmin` / `jmax`, `s1`-`s4`, `h1`-`h4`, plus CPS packets `i1`-`i5`), parsed from both `wireguard://` and `awg://` URIs and emitted into `endpoints[]`. `h1`-`h4` accept AWG 2.0 randomization **ranges** (`lo-hi`) — the core picks a fresh in-range value on every handshake (core ≥ `1.14.0-lx.1-rc.17`). AWG endpoint MTU is kept as written (1360 when absent).
+- **AmneziaWG 1.x, 2.0 and 3.x** — obfuscation params on wireguard endpoints (`jc` / `jmin` / `jmax`, `s1`-`s4`, `h1`-`h4`, CPS packets `i1`-`i5`, and the [AWG 3.x fields](contract/docs/generated/protocols/wireguard.md)), parsed from both `wireguard://` and `awg://` URIs and emitted into `endpoints[]`. `h1`-`h4` accept AWG 2.0 randomization **ranges** (`lo-hi`) — the core picks a fresh in-range value on every handshake. AWG endpoint MTU is kept as written (1360 when absent).
 - **Amnezia import** — paste an Amnezia `vpn://…` link (the `.vpn` file content) or the raw `[Interface]/[Peer]` text of a WireGuard/AmneziaWG `.conf` straight into Sources: the launcher decodes the profile / detects the conf blocks and imports them as regular WG/AWG endpoints. A `.conf` with several `[Peer]` sections becomes one node that keeps every peer in file order. A peer without `PublicKey` or `Endpoint`, or with a broken key, is left out on its own, and the node keeps the other peers.
 - **Tailscale** — the launcher joins your tailnet as a node: **Add server → Tailscale** builds a `tailscale` endpoint (auth key, control URL, hostname, ephemeral, accept routes, exit node). The node runs inside the core; the Tailscale app is not needed. The auth key is one-off: it is consumed at first login, after which the node identity lives in the node's state directory: in classic mode under `bin/tailscale/`, named after the tag; in daemon mode the `lxd` daemon keeps each node in its own folder. Requires a core built with `with_tailscale` — `1.14.0-lx.31` or newer; on an older core such a node is dropped with a warning in the build report instead of failing the whole config.
   - **Preset "Tailscale networks"** serves every Tailscale node in the config, subscription nodes included: tailnet addresses go through the node, tailnet names are resolved by the node's own MagicDNS. A node is excluded by its **Skip Tailscale presets** switch.
@@ -80,10 +80,10 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 ### Core engines and remote machines
 
 - **Two core engines behind one seam.** *Classic* (default, all platforms) spawns and supervises `sing-box run` and talks to it over the Clash API. *Daemon* (macOS; Windows 10/11 x64 and arm64) drives the core inside a long-lived system service (`sing-box lxd`) over gRPC + admin REST — the same in-process model the Android line uses. UI, tray, shortcuts and the Debug API all go through the active engine, so nothing above the seam knows which one is running.
-- **Daemon mode benefits** — sudo once (the launcher prepares the install command for **your own** Terminal and never runs anything privileged itself), the VPN keeps running after you quit the launcher (opt-out toggle), config changes swap the core in place with subprocess validation and auto-rollback to the last working config, plus richer observability: live status, connections, core logs and a **balancer pool** view over gRPC.
+- **Daemon mode benefits** — sudo once (on macOS the launcher prepares the install command for **your own** Terminal and does not run it itself; on Windows it runs the service commands after a UAC prompt), the VPN keeps running after you quit the launcher (opt-out toggle), config changes swap the core in place with subprocess validation and auto-rollback to the last working config, plus richer observability: live status, connections, core logs and a **balancer pool** view over gRPC.
 - **Remote machines** — pair a router / VPS / another Mac over mTLS with a one-time invite (`address#fingerprint#code`). Each machine gets its own registry entry (name, platform, architecture, address), its own wizard profile and built `config.json`, and its own Start / Stop / Deploy — a config built for the router can no longer be deployed to the VPS. The settings in `bin/wizard_states/` are always this computer's profile; each machine's profile lives under `bin/wizard_states/remote/<id>/`. A remote-machine mark in this computer's file (for example, copied from a machine's profile) is dropped on the next Save.
 - **Deploy delivers resources, not just JSON** — local rule-sets the machine's config references are shipped into its resource store alongside the config.
-- **Auto-deploy subscription updates** — with the checkbox in a machine's ✎ window, the launcher refreshes that machine's subscriptions hourly, rebuilds its config and deploys it when it changed; a notification `Auto-deploy: <machine>` reports the result. The machine does not refresh subscriptions by itself — the launcher must be running ([details](docs/DAEMON_AND_REMOTE.md#44a-auto-deploy-subscription-updates-spec-164)).
+- **Auto-deploy subscription updates** — with the checkbox in a machine's ✎ window, the launcher refreshes that machine's subscriptions hourly, rebuilds its config and deploys it when it changed; a notification `Auto-deploy: <machine>` reports the result. The machine does not refresh subscriptions by itself — the launcher must be running ([details](docs/DAEMON_AND_REMOTE.md#44a-auto-deploy-subscription-updates)).
 - **Host telemetry window** — per-machine CPU / memory / storage / network tables answering "why is the router slow" independently of the core's own traffic view.
 
 ### Routing & rules
@@ -142,7 +142,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 - **System tray** — start / stop, proxy switcher (when Clash API is on), open main window, exit. Active outbound mirrored in the tray.
 - **Keyboard shortcuts** — `⌘R` / `Ctrl+R` reconnect (kill sing-box for restart), `⌘U` / `Ctrl+U` update subscriptions, `⌘P` / `Ctrl+P` ping all proxies.
-- **CLI flags** — `-start` (auto-start VPN on launch), `-tray` (start minimized to tray). Useful for autostart, system services, and headless deployment.
+- **CLI flags** — `-start` (auto-start VPN on launch), `-tray` (start minimized to tray), `-paths`, `-purge-data`, `-autostart=on|off` ([all flags](#command-line-flags)). Useful for autostart, system services, and headless deployment.
 - **Auto-loaders** — proxy list restored on every sing-box start; active outbound persists across restarts.
 - **Share URI** — right-click any proxy in the server list (Local or Remote) → **Copy link** generates a share URI (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `wireguard://`) from the matching outbound in `config.json`.
 
@@ -150,20 +150,20 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 - **Debug API** — local HTTP API (~30 local endpoints plus the `/remote/*` and `/daemon/*` groups; bearer-auth, off by default) for state read/write, action triggers, traffic capture control. See [Headless control plane](#headless-control-plane--debug-api).
 - **Configurator** — visual editor with the tabs Sources / Directions / Rules / DNS / Settings / Final, schema validation, named state snapshots and atomic save. The Configurator of a paired remote machine starts with a **Target** tab: the machine's OS, architecture and gateway mode.
-- **LX Backup** — carry settings between the desktop launcher and LxBox on your phone: *Settings → Backup* exports subscriptions, servers, rules, DNS and portable variables into one file and imports one back. Anything the other side has no place for travels along untouched, so a backup that passed through the phone does not come back impoverished. A server from the file whose name is taken here gets "#2", and the file's rules, DNS servers and detours follow it; if it is unclear which server a rule means, the rule comes in turned off with a warning.
-- **Snapshot for support** — `GET /debug/snapshot` or **Copy snapshot** button packages template + state + cache + config into a single JSON for bug reports.
-- **Verbose toggle** — `🔬 dbg` button in Traffic Profiler flips sing-box `log_level=debug` with atomic rebuild and revert.
+- **LX Backup** — carry settings between the desktop launcher and LxBox on your phone: *Settings → Backup* exports subscriptions, servers, rules, DNS and portable variables into one file and imports one back. What the receiving side does not understand is left out with a warning. A server from the file whose name is taken here gets "#2", and the file's rules, DNS servers and detours follow it; if it is unclear which server a rule means, the rule comes in turned off with a warning.
+- **Snapshot for support** — `GET /debug/snapshot` packages template + state + cache + config into a single JSON for bug reports.
+- **Verbose toggle** — the **Verbose logs (debug)** checkbox in Traffic Profiler flips sing-box `log_level=debug` with atomic rebuild and revert.
 
 ### Distribution
 
 - **Cross-platform** — Windows 10/11 (fully tested), Windows 7 via legacy build, macOS: Intel from 10.13, Apple Silicon from 13 (naive needs macOS 13+), Linux (build from source).
-- **English and Russian UI** — the English text at the call site *is* the translation key ([SPEC 111](SPECS/111-F-N-L10N_NATURAL_KEYS/SPEC.md)), so English lives in the code and `bin/locale/ru.json` carries the Russian catalogue.
+- **English and Russian UI** — the English text at the call site *is* the translation key, so English lives in the code and `bin/locale/ru.json` carries the Russian catalogue.
 - **Self-update** — pinned sing-box version auto-downloaded on mismatch; launcher self-update check at startup with notification (no silent installation).
 
 ## Quick start
 
 1. Download from [GitHub Releases](https://github.com/Leadaxe/singbox-launcher/releases) and install (see [Installation](#installation)).
-2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork (XHTTP + AmneziaWG 2.0) from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked).
+2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked).
 3. Click **⚙️ Configurator** → paste your subscription URL on the **Sources** tab → look through Directions / Rules / DNS / Settings / Final → **Save**. Which rule presets to tick: [what each preset does](#declarative-routing-with-preset-bundles).
 4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via the **Traffic profiler** button under Start/Stop.
 
@@ -173,6 +173,9 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 singbox-launcher -start         # auto-start VPN on launch
 singbox-launcher -tray          # start minimized to system tray
 singbox-launcher -start -tray   # combined — headless autostart scenario
+singbox-launcher -paths         # print where the program, data and logs are, and exit
+singbox-launcher -purge-data    # list the data to remove; add -yes to remove it
+singbox-launcher -autostart=on  # Windows: start at sign-in (on or off), and exit
 ```
 
 Useful for OS-level autostart (`LaunchAgents` / `Task Scheduler` / `systemd --user`) and for running the launcher as a background service that drives sing-box without showing a window.
@@ -183,7 +186,7 @@ Useful for OS-level autostart (`LaunchAgents` / `Task Scheduler` / `systemd --us
 
 ![Server switching across subscriptions](docs/screenshots/02-server-switching.png)
 
-Add multiple subscription sources, each with its own update schedule; the nodes of each source are stored in the state. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined in your ParserConfig and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window. Each group keeps its last delays (the launcher's own ping and the core's) for every node until the launcher quits, so switching to another group and back does not reset them to **Ping**. A node in two Directions with different check URLs keeps a separate figure in each.
+Add multiple subscription sources, each with its own update schedule; the nodes of each source are stored in the state. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined by your Directions and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window. Each group keeps its last delays (the launcher's own ping and the core's) for every node until the launcher quits, so switching to another group and back does not reset them to **Ping**. A node in two Directions with different check URLs keeps a separate figure in each.
 
 On the Configurator's **Sources** tab the rows of servers, auto groups, folders and folded subscriptions have a second line: a server shows its protocol, transport and security; an auto group shows its mode, the member count and the first four members; a folder says it is a folder; a folded folder or subscription names the groups it is folded into.
 
@@ -197,7 +200,7 @@ Per-source `SubscriptionMeta` surfaces upstream state — profile title, support
 
 Two-level rule model:
 
-- **Preset bundles** (community-maintained template) — self-contained rule packs with typed variables (`enum`, `dns_server`, `outbound` with whitelists), local SRS rule-sets, conditional fragments (`if` / `if_or`), and DNS-server definitions. Toggle as checkboxes. Includes ready-made bundles like `ru-direct` (Russian traffic → direct), `ads-all` (ad-block via SRS), Telegram routing, BitTorrent splitting, and more.
+- **Preset bundles** (community-maintained template) — self-contained rule packs with typed variables (`enum`, `dns_server`, `outbound` with whitelists), local SRS rule-sets, conditional fragments (`if` / `if_or`), and DNS-server definitions. Toggle as checkboxes. The ready-made ones are in the table below.
 - **User rules** — your own rules built from conditions (domains, IP/CIDR, rule sets, ports, source, process, protocol, network, inbound, Wi-Fi), with nested groups and raw JSON for the rest.
 
 **What each preset does.** Configurator → **Rules** → **📚 Add from library** adds a copy of a preset to your list; each rule has a checkbox and its own **Direction:**. Rules are checked top to bottom, and traffic that matches none goes to **Default direction:** at the bottom of the tab (`proxy-out` — the VPN — by default). Preset names, settings and hints come from the template and are in English in both UI languages.
@@ -225,7 +228,7 @@ The three Russian presets bring the `ru VPN 🇷🇺` group (nodes with 🇷🇺
 
 Matchers cover the full sing-box surface: domain (4 variants), IP CIDR, ports, network, protocol, process, package name, GeoSite / GeoIP via SRS, composite rules with `invert`, per-rule outbound chains through selectors (urltest / failover).
 
-The **Subscription identification** section (right side) implements [SPEC 061](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) — the canonical XTLS / Remnawave subscription-header protocol. Random per-installation HWID, opt-out toggle, optional hash-based device model. Regenerate at any time.
+The **Subscription identification** section (right side) implements the canonical XTLS / Remnawave [subscription-header protocol](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md). Random per-installation HWID, opt-out toggle, optional hash-based device model. Regenerate at any time.
 
 ### DNS configuration
 
@@ -237,7 +240,7 @@ Per-DNS-server enable/disable, multiple transports (UDP / DoH / local), strategy
 
 ![TUN settings and diagnostics tools](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
-TUN inbound (system VPN driver), MTU, stack selection (system / gvisor), TLS root certificate store, URLTest target and interval, custom proxy-in inbound — all in the wizard, no JSON editing required.
+TUN inbound (system VPN driver), MTU, stack selection (system / gvisor; with core 1.15 — system / go), TLS root certificate store, URLTest target and interval, custom proxy-in inbound — all in the wizard, no JSON editing required.
 
 The Configurator's Settings tab is split into sections: TUN, Local proxy, Network, TLS Fragmentation, Sniff guard, QUIC, WireGuard, Auto Proxy, General, Rule-sets, Clash API, DNS. Options that do not exist in plain sing-box:
 
@@ -260,7 +263,7 @@ Power tools on the right:
 
 ![Traffic Profiler event detail](docs/screenshots/06-traffic-profiler.png)
 
-Always-on background capture with a 60-second × 3000-event rolling buffer. Two data sources joined by connection ID: Clash API `/connections` (per-process metadata from sing-box) and sing-box log tail (DNS resolves, router matches, outbound dials).
+Always-on background capture with a 60-second × 3000-event rolling buffer. Two data sources joined by connection ID. With the classic core they are Clash API `/connections` (per-process metadata from sing-box) and the sing-box log tail (DNS resolves, router matches, outbound dials); in daemon mode and on a remote machine both come over gRPC.
 
 Per-process view has four sub-tabs:
 
@@ -269,7 +272,7 @@ Per-process view has four sub-tabs:
 - **IPs** — useful for hostless connections (raw TCP without SNI sniff).
 - **Connections** — per-connection timeline; tap to see rule, outbound, CNAME chain, issues.
 
-Issue classification surfaces concrete problems: `DnsTimeout` (DNS resolver did not respond), `TcpRstEarly` (TCP closed <1s with 0/0 bytes — firewall RST / TLS fail / block). Verbose mode (🔬 dbg) toggles `log_level=debug` with atomic config rebuild and revert. Pre-session backfill copies the last 60 seconds of matching events into a new session, so you don't lose the first seconds of the problem you started recording for.
+Issue classification surfaces concrete problems: `DnsTimeout` (DNS resolver did not respond), `TcpRstEarly` (TCP closed <1s with 0/0 bytes — firewall RST / TLS fail / block). **Verbose logs (debug)** toggles `log_level=debug` with atomic config rebuild and revert. Pre-session backfill copies the last 60 seconds of matching events into a new session, so you don't lose the first seconds of the problem you started recording for.
 
 ### System tray
 
@@ -304,9 +307,9 @@ Local HTTP API on `127.0.0.1`, bearer-auth, off by default. ~30 local endpoints 
 
 Use cases: automation scripts (`bash` + `curl`), MCP wrappers for AI agents, CI/CD validation of new templates, headless deployment, regression fixtures. No public, documented, scriptable HTTP API of this scope exists in any other desktop sing-box client.
 
-**Full reference + curl cookbook:** [`docs/API.md`](docs/API.md). Design notes: [SPEC 038](SPECS/038-F-C-DEBUG_API/SPEC.md).
+**Full reference + curl cookbook:** [`docs/API.md`](docs/API.md). [Design notes](SPECS/038-F-C-DEBUG_API/SPEC.md).
 
-Toggle in **Settings → Debug API (localhost)**. The same `snapshot.Build()` powers the **Copy snapshot** button in Diagnostics — one click to package the full state for a bug report.
+Toggle in **Settings → Debug API (localhost)**.
 
 ### Auto-update and supervision
 
@@ -314,13 +317,13 @@ Toggle in **Settings → Debug API (localhost)**. The same `snapshot.Build()` po
 - **Per-source heartbeat** (every hour) — refreshes only stale subscriptions, 15-second retry on failure, immediate retry on VPN-event with 5-second anti-storm cooldown.
 - **Atomic writes** — `stage → rename` for config, state and settings. Kill -9 or power loss never leaves a half-written file. A failed fetch leaves the stored nodes of the subscription as they were.
 - **Power-event aware** — sleep/resume listener; no HTTP request hangs after wake.
-- **Self-update** — pinned sing-box version auto-downloaded on mismatch ([SPEC 046](SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)); launcher self-update checks once at startup with a popup notification.
+- **Self-update** — pinned sing-box version auto-downloaded on mismatch; launcher self-update checks once at startup with a popup notification.
 
 ## Subscription provider compatibility
 
 Verified to work with the canonical subscription-header protocol used by these panels:
 
-| Panel | Subscription URL format | HWID-binding ([SPEC 061](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) |
+| Panel | Subscription URL format | [HWID-binding](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) |
 | --- | --- | --- |
 | **Marzban** | `https://panel.example.com/sub/<token>` | yes — `X-Hwid` + `X-Hwid-Limit` |
 | **Marzneshin** | `https://panel.example.com/sub/<token>` | yes |
@@ -341,8 +344,8 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Privacy controls in Sett
 ### Windows
 
 - **Recommended:** Windows 10 / 11 (x64).
-- **Legacy:** Windows 7 (x86/x64) via separate build `singbox-launcher-<version>-win7-32.zip` with the sing-box-lx fork core (32-bit `windows-386-legacy-windows-7` build — **XHTTP + AmneziaWG 2.0 work on Win7 too**) and 32-bit `wintun.dll`.
-- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — fork core (XHTTP + AmneziaWG 2.0) auto-downloaded via the Local tab on **all** Windows builds, including the Windows 7 32-bit `legacy-windows-7` asset.
+- **Legacy:** Windows 7 (x86/x64) via separate build `singbox-launcher-<version>-win7-32.zip` with the sing-box-lx fork core (32-bit `windows-386-legacy-windows-7` build — **XHTTP and AmneziaWG work on Win7 too**) and 32-bit `wintun.dll`.
+- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — fork core, auto-downloaded via the Local tab on **all** Windows builds, including the Windows 7 32-bit `legacy-windows-7` asset.
 - [WinTun](https://www.wintun.net/) (wintun.dll, MIT license) — auto-downloaded via the Local tab.
 
 ### macOS
@@ -350,7 +353,7 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Privacy controls in Sett
 - **Universal** (recommended): Apple Silicon and Intel, macOS 12 (Monterey) and newer. Apple Silicon needs macOS 13 (Ventura) for the core.
 - **Intel-only legacy build** (`macos-catalina.zip`): Intel Macs on macOS 10.13 (High Sierra) to 11 (Big Sur).
 - On an Intel Mac with macOS older than 13 the launcher installs the legacy core build (minimum macOS 10.13, as sing-box upstream), which has no naive protocol: naive nodes are left out of the config with a warning. On macOS 13 and newer every protocol is available.
-- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — fork core (XHTTP + AmneziaWG 2.0) auto-downloaded via the Local tab.
+- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — fork core, auto-downloaded via the Local tab.
 - **Daemon mode** (optional; macOS, Windows 10/11 x64 and arm64) additionally needs a core built with the `lxd` subcommand (`with_lx_command`). The pinned `RequiredCoreVersion` ships it (the current value lives in `internal/constants/constants.go` — the single source of truth). See [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
 
 ### Linux
@@ -439,7 +442,7 @@ The launcher separates three roles instead of keeping everything next to the exe
 | Windows | directory of the `.exe` | `%LOCALAPPDATA%\singbox-launcher` | `%LOCALAPPDATA%\singbox-launcher\logs` |
 | Any platform, **portable mode** | directory of the executable | same as program | `<program>/logs` |
 
-Inside the data directory, the layout is the same `bin/…` tree previous versions kept next to the executable — `bin/config.json`, `bin/wizard_states/` (`state.json`, named snapshots, `remote/<machine-id>/` per paired machine), `bin/subscriptions/<id>.raw`, `bin/rule-sets/*.srs`, `bin/sing-box(.exe)`, `bin/wintun.dll` — it is a stable contract external tools (backup scripts, MCP servers, CI) can rely on.
+Inside the data directory, the layout is the same `bin/…` tree previous versions kept next to the executable — `bin/config.json`, `bin/wizard_states/` (`state.json`, named snapshots, `remote/<machine-id>/` per paired machine), `bin/rule-sets/*.srs`, `bin/sing-box(.exe)`, `bin/wintun.dll` — it is a stable contract external tools (backup scripts, MCP servers, CI) can rely on.
 
 **Portable mode** keeps everything next to the program folder — the classic "flash drive" layout. It is on by default in every Windows zip release (a `portable.txt` marker ships with it; the installer ships none and removes a leftover one); toggle it from **Settings → Storage → Portable mode**, which moves your data and restarts the app, or drop/remove `portable.txt` next to the executable yourself. It is unavailable on macOS `.app` builds and unnecessary on a bare macOS binary (already portable).
 
@@ -459,9 +462,9 @@ Inside the data directory, the layout is the same `bin/…` tree previous versio
 
 See platform-specific guides:
 
-- **Windows** — [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) (Go 1.24+, GCC required, optional `rsrc` for icon)
+- **Windows** — [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) (Go 1.26+, GCC required, optional `rsrc` for icon)
 - **macOS** — `./build/build_darwin.sh [universal|arm64|intel|legacy]` (`legacy` = Intel, macOS 10.13+, needs the Go from `build/setup_go_for_macos1013.sh`), optional `-i` to install/update in `/Applications`. With no build type it targets **this Mac's architecture** — the fast path for local work; pass `universal` for a release build
-- **Linux** — [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) (Go 1.24+, OpenGL + X11 dev packages, or Docker build)
+- **Linux** — [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) (Go 1.26+, OpenGL + X11 dev packages, or Docker build)
 
 Quick reference:
 
@@ -505,9 +508,9 @@ To run GUI tests locally, set `TEST_PACKAGE` manually inside the script or invok
 - **[docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md)** — what runs with higher rights and by which rules; how to report a vulnerability — [SECURITY.md](SECURITY.md).
 - **[docs/WIZARD_TEMPLATE.md](docs/WIZARD_TEMPLATE.md)** — `wizard_template.json` syntax reference for VPN providers shipping a custom template.
 - **[contract/docs/generated/index.md](contract/docs/generated/index.md)** — the per-scheme field reference, generated from the shared registry: link parameters, body fields and the [degradation codes](contract/docs/generated/warnings.md) a node can carry.
-- **[docs/Protocols.md](docs/Protocols.md)** — the launcher-side machinery around a node: build tags, Xray JSON arrays, share URIs, and the input forms that are not links.
-- **[docs/ParserConfig.md](docs/ParserConfig.md)** — subscription parser configuration reference.
-- **[docs/TRAFFIC_PROFILER.md](docs/TRAFFIC_PROFILER.md)** — Traffic Profiler internals and usage.
+- **[docs/Protocols.md](docs/Protocols.md)** — what the launcher reads besides plain links: Xray and sing-box JSON, `.conf`, Amnezia profiles; hop chains and share URIs.
+- **[docs/DIRECTION_FILTERS.md](docs/DIRECTION_FILTERS.md)** — which nodes a Direction takes, name prefixes, the `skip` list.
+- **[docs/TRAFFIC_PROFILER.md](docs/TRAFFIC_PROFILER.md)** — Traffic Profiler user guide.
 - **[docs/TEMPLATE_REFERENCE.md](docs/TEMPLATE_REFERENCE.md)** — `wizard_template.json` schema reference.
 - **[docs/BUILD_LINUX.md](docs/BUILD_LINUX.md)** — building and running on Linux.
 - **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** — known problems by platform and where their solutions live.

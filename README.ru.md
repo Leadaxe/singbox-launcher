@@ -7,7 +7,7 @@
 [![Звёзды](https://img.shields.io/github/stars/Leadaxe/singbox-launcher?style=flat&label=stars)](https://github.com/Leadaxe/singbox-launcher)
 [![Лицензия](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-**Sing-Box Launcher** — бесплатный VPN- и прокси-клиент для компьютера с открытым кодом, графический интерфейс для [sing-box](https://sing-box.sagernet.org/). Вставьте адрес подписки или ссылку на сервер, выберите, какой трафик через какой сервер идёт, и нажмите **Старт**. Он для тех, кому нужен sing-box без ручной правки `config.json`, и для тех, кому нужны все его правила маршрутизации и DNS. Работает на ядре [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) — форке sing-box с транспортом XHTTP и AmneziaWG 2.0. Поддерживает 18 протоколов, среди них VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN и Tailscale.
+**Sing-Box Launcher** — бесплатный VPN- и прокси-клиент для компьютера с открытым кодом, графический интерфейс для [sing-box](https://sing-box.sagernet.org/). Вставьте адрес подписки или ссылку на сервер, выберите, какой трафик через какой сервер идёт, и нажмите **Старт**. Он для тех, кому нужен sing-box без ручной правки `config.json`, и для тех, кому нужны все его правила маршрутизации и DNS. Работает на ядре [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) — форке sing-box с XHTTP, AmneziaWG, MASQUE, TrustTunnel, цепочками хопов и [другими фичами](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/README.ru.md). Поддерживает 18 протоколов, среди них VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN и Tailscale.
 
 ## Скачать
 
@@ -58,7 +58,7 @@
 
 - **18 протоколов соединений** — vless, vmess, trojan, shadowsocks, hysteria, hysteria2, tuic, anytls, trusttunnel, masque, naive (https / quic), http, socks / socks5, ssh, wireguard / AmneziaWG, OpenVPN, OpenConnect, Tailscale, плюс профили Amnezia `vpn://`.
 - **XHTTP-транспорт** — `type=xhttp` ноды (VLESS / VMess / Trojan) парсятся, генерируются в `config.json` и round-trip'ятся обратно в share URI (без деградации в httpupgrade). Работает на bundled-ядре sing-box-lx. Блок `headers` XHTTP-сервера (Xray JSON `xhttpSettings.headers` / `extra.headers` или ссылка) доходит до ядра и остаётся в ссылке при отправке; ссылка VMess сохраняет все настройки XHTTP.
-- **AmneziaWG 2.0 (AWG2)** — обфускация на wireguard-endpoint'ах: параметры `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4` и CPS-пакеты `i1`–`i5`, парсятся из `wireguard://` и `awg://` URI; `h1`–`h4` принимают **диапазоны** рандомизации AWG 2.0 (`lo-hi`) — ядро само выбирает свежее значение на каждый handshake (ядро ≥ `1.14.0-lx.1-rc.17`); MTU AWG-endpoint остаётся как написан (без него 1360).
+- **AmneziaWG 1.x, 2.0 и 3.x** — обфускация на wireguard-endpoint'ах: параметры `jc`/`jmin`/`jmax`, `s1`–`s4`, `h1`–`h4`, CPS-пакеты `i1`–`i5` и [поля AWG 3.x](contract/docs/generated/protocols/wireguard.md), парсятся из `wireguard://` и `awg://` URI; `h1`–`h4` принимают **диапазоны** рандомизации AWG 2.0 (`lo-hi`) — ядро само выбирает свежее значение на каждый handshake; MTU AWG-endpoint остаётся как написан (без него 1360).
 - **Импорт Amnezia** — вставьте ссылку Amnezia `vpn://…` (содержимое `.vpn`-файла) или голый `[Interface]/[Peer]`-текст из `.conf` WireGuard/AmneziaWG прямо в Sources: лаунчер сам декодирует профиль / распознаёт conf-блоки и импортирует их как обычные WG/AWG-узлы. `.conf` с несколькими секциями `[Peer]` становится одним узлом со всеми пирами в порядке файла. Пир без `PublicKey` или `Endpoint` или с битым ключом выпадает один, остальные пиры остаются в узле.
 - **Tailscale** — лаунчер входит в вашу tailnet как узел: **Add server → Tailscale** собирает endpoint `tailscale` (auth key, control URL, hostname, ephemeral, accept routes, exit node). Узел работает внутри ядра, приложение Tailscale не нужно. Ключ одноразовый: расходуется при первом входе, дальше идентичность узла держит его каталог состояния: в классическом режиме — в `bin/tailscale/`, названный по тегу; в режиме демона каждый узел хранит в своей папке демон `lxd`. Нужно ядро с тегом `with_tailscale` — `1.14.0-lx.31` или новее; на старом ядре такой узел выбрасывается с предупреждением в отчёте сборки, а не валит весь конфиг.
   - **Пресет «Tailscale networks»** обслуживает все узлы Tailscale в конфиге, включая узлы подписок: адреса tailnet идут через узел, имена tailnet резолвит MagicDNS самого узла. Узел исключается переключателем **Skip Tailscale presets**.
@@ -86,10 +86,10 @@
 ### Движки ядра и удалённые машины
 
 - **Два движка ядра за одним швом.** *Classic* (по умолчанию, все платформы) спавнит и супервизит `sing-box run` и говорит с ним по Clash API. *Daemon* (macOS; Windows 10/11 x64 и arm64) управляет ядром внутри долгоживущей системной службы (`sing-box lxd`) по gRPC + admin REST — та же модель «ядро внутри процесса», что и в Android-линии. UI, трей, горячие клавиши и Debug API ходят к ядру только через активный движок, поэтому ничто выше шва не знает, какой из них работает.
-- **Что даёт daemon-режим** — sudo один раз (лаунчер готовит команду установки для **вашего** терминала и сам ничего привилегированного не запускает), выход из лаунчера может оставлять VPN работать (отключаемо галочкой), смена конфига подменяет ядро на месте с валидацией сабпроцессом и автооткатом на последний рабочий конфиг, плюс богатая наблюдаемость: живой статус, соединения, логи ядра и экран **пула балансировщика** по gRPC.
+- **Что даёт daemon-режим** — sudo один раз (на macOS лаунчер готовит команду установки для **вашего** терминала и сам её не запускает; на Windows команды службы он выполняет после запроса UAC), выход из лаунчера может оставлять VPN работать (отключаемо галочкой), смена конфига подменяет ядро на месте с валидацией сабпроцессом и автооткатом на последний рабочий конфиг, плюс богатая наблюдаемость: живой статус, соединения, логи ядра и экран **пула балансировщика** по gRPC.
 - **Удалённые машины** — роутер / VPS / другой Mac сопрягаются по mTLS одноразовым приглашением (`адрес#отпечаток#код`). У каждой машины своя запись в реестре (имя, платформа, архитектура, адрес), свой профиль визарда и собранный `config.json`, свои Start / Stop / Deploy — конфиг, собранный для роутера, больше нельзя задеплоить на VPS. Настройки в `bin/wizard_states/` — всегда профиль этого компьютера; профиль каждой машины лежит в `bin/wizard_states/remote/<id>/`. Метка удалённой машины в файле этого компьютера (например, скопированном из профиля машины) снимается при следующем Save.
 - **Deploy везёт не только JSON** — локальные rule-set'ы, на которые ссылается конфиг машины, уезжают в её ресурсное хранилище вместе с конфигом.
-- **Авто-деплой обновлений подписок** — с галкой в окне ✎ машины лаунчер раз в час обновляет подписки этой машины, пересобирает её конфиг и отправляет его, если он изменился; итог — уведомление `Auto-deploy: <машина>`. Сама машина подписки не обновляет — лаунчер должен быть запущен ([подробнее](docs/DAEMON_AND_REMOTE.ru.md#44a-авто-деплой-обновлений-подписок-spec-164)).
+- **Авто-деплой обновлений подписок** — с галкой в окне ✎ машины лаунчер раз в час обновляет подписки этой машины, пересобирает её конфиг и отправляет его, если он изменился; итог — уведомление `Auto-deploy: <машина>`. Сама машина подписки не обновляет — лаунчер должен быть запущен ([подробнее](docs/DAEMON_AND_REMOTE.ru.md#44a-авто-деплой-обновлений-подписок)).
 - **Окно телеметрии хоста** — таблицы CPU / память / хранилище / сеть по каждой машине: отвечает на вопрос «почему тормозит роутер» отдельно от картины трафика ядра.
 
 Подробности: [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
@@ -150,7 +150,7 @@
 
 - **System tray** — start / stop, переключатель прокси (когда Clash API on), открыть главное окно, выход. Активный outbound отражается в трее.
 - **Keyboard shortcuts** — `⌘R` / `Ctrl+R` reconnect (kill sing-box для restart), `⌘U` / `Ctrl+U` обновить подписки, `⌘P` / `Ctrl+P` пинг всех прокси.
-- **CLI флаги** — `-start` (auto-start VPN при запуске), `-tray` (старт минимизированным в трей). Удобно для автозапуска, system services, headless deployment.
+- **CLI флаги** — `-start` (auto-start VPN при запуске), `-tray` (старт минимизированным в трей), `-paths`, `-purge-data`, `-autostart=on|off` ([все флаги](#флаги-командной-строки)). Удобно для автозапуска, system services, headless deployment.
 - **Auto-loaders** — список прокси восстанавливается при каждом старте sing-box; активный outbound сохраняется между перезапусками.
 - **Share URI** — правый клик на любой прокси в списке серверов (Локально или Удалённые) → **Copy link** генерирует share URI (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `wireguard://`) из соответствующего outbound в `config.json`.
 
@@ -158,15 +158,15 @@
 
 - **Debug API** — локальный HTTP API (~30 локальных эндпоинтов плюс группы `/remote/*` и `/daemon/*`, bearer-auth, off by default) для чтения/записи state, action-триггеров, управления capture трафика. См. [Headless control plane](#headless-control-plane--debug-api).
 - **Configurator** — визуальный редактор с вкладками Sources / Directions / Rules / DNS / Settings / Final, schema validation, named state snapshots и атомарным save. Конфигуратор сопряжённой удалённой машины начинается с вкладки **Target**: ОС, архитектура машины и режим шлюза.
-- **LX Backup** — перенос настроек между десктопным лаунчером и LxBox на телефоне: *Settings → Backup* экспортирует подписки, серверы, правила, DNS и переносимые переменные в один файл и импортирует обратно. То, чему на другой стороне нет места, едет нетронутым — бэкап, побывавший на телефоне, не возвращается обеднённым. Сервер из файла, чьё имя здесь занято, получает «#2», и правила, DNS-серверы и detour'ы файла следуют за ним; если непонятно, какой сервер имеет в виду правило, оно приходит выключенным с предупреждением.
-- **Snapshot для support** — `GET /debug/snapshot` или кнопка **Copy snapshot** упаковывает template + state + cache + config в один JSON для bug-report.
-- **Verbose toggle** — `🔬 dbg` кнопка в Traffic Profiler переключает `log_level=debug` с atomic rebuild и revert.
+- **LX Backup** — перенос настроек между десктопным лаунчером и LxBox на телефоне: *Settings → Backup* экспортирует подписки, серверы, правила, DNS и переносимые переменные в один файл и импортирует обратно. То, чего принимающая сторона не понимает, отбрасывается с предупреждением. Сервер из файла, чьё имя здесь занято, получает «#2», и правила, DNS-серверы и detour'ы файла следуют за ним; если непонятно, какой сервер имеет в виду правило, оно приходит выключенным с предупреждением.
+- **Snapshot для support** — `GET /debug/snapshot` упаковывает template + state + cache + config в один JSON для bug-report.
+- **Verbose toggle** — галка **Подробные логи (debug)** в Traffic Profiler переключает `log_level=debug` с atomic rebuild и revert.
 
 ### Дистрибуция
 
 - **Кросс-платформенность** — Windows 10/11 (полностью протестировано), Windows 7 через legacy-сборку, macOS: Intel от 10.13, Apple Silicon от 13 (naive — на macOS 13+), Linux (сборка из исходников).
-- **Английский и русский интерфейс** — английский текст в месте вызова *и есть* ключ перевода ([SPEC 111](SPECS/111-F-N-L10N_NATURAL_KEYS/SPEC.md)): английский живёт в коде, русский каталог — `bin/locale/ru.json`.
-- **Self-update** — pinned версия ядра (форк sing-box-lx с XHTTP + AmneziaWG, на всех платформах включая Win7/386) автоматически перекачивается при mismatch; проверка self-update лаунчера при старте с уведомлением (без тихой установки).
+- **Английский и русский интерфейс** — английский текст в месте вызова *и есть* ключ перевода: английский живёт в коде, русский каталог — `bin/locale/ru.json`.
+- **Self-update** — pinned версия ядра (форк sing-box-lx, на всех платформах включая Win7/386) автоматически перекачивается при mismatch; проверка self-update лаунчера при старте с уведомлением (без тихой установки).
 
 ## Быстрый старт
 
@@ -181,6 +181,9 @@
 singbox-launcher -start         # авто-старт VPN при запуске
 singbox-launcher -tray          # старт минимизированным в системный трей
 singbox-launcher -start -tray   # комбинация — headless autostart-сценарий
+singbox-launcher -paths         # показать, где программа, данные и логи, и выйти
+singbox-launcher -purge-data    # список данных к удалению; с -yes — удалить
+singbox-launcher -autostart=on  # Windows: запуск при входе в систему (on или off) и выход
 ```
 
 Удобно для OS-level автозапуска (`LaunchAgents` / `Task Scheduler` / `systemd --user`) и для запуска лаунчера как background-сервиса, который управляет sing-box без показа окна.
@@ -191,7 +194,7 @@ singbox-launcher -start -tray   # комбинация — headless autostart-с
 
 ![Переключение серверов между подписками](docs/screenshots/02-server-switching.png)
 
-Подключайте несколько источников подписок, у каждой — свой график обновления; узлы каждого источника хранятся в состоянии. Список серверов вкладки **Локально** показывает selector-группы (`proxy-out`, `vpn ①`, `ru VPN` и т. д.), определённые в ParserConfig, и пинг каждого сервера с переключением в один клик. Активный outbound отражается в трее — быстрая смена без открытия главного окна. Каждая группа помнит последние задержки своих узлов (свой пинг лаунчера и замер ядра) до выхода из лаунчера, поэтому переход на другую группу и обратно не сбрасывает их в **Ping**. У узла в двух Направлениях с разными адресами проверки в каждом своя цифра.
+Подключайте несколько источников подписок, у каждой — свой график обновления; узлы каждого источника хранятся в состоянии. Список серверов вкладки **Локально** показывает selector-группы (`proxy-out`, `vpn ①`, `ru VPN` и т. д.), которые задают ваши Направления, и пинг каждого сервера с переключением в один клик. Активный outbound отражается в трее — быстрая смена без открытия главного окна. Каждая группа помнит последние задержки своих узлов (свой пинг лаунчера и замер ядра) до выхода из лаунчера, поэтому переход на другую группу и обратно не сбрасывает их в **Ping**. У узла в двух Направлениях с разными адресами проверки в каждом своя цифра.
 
 На вкладке **Sources** Конфигуратора у строк серверов, авто-групп, папок и свёрнутых подписок есть вторая строка: у сервера — протокол, транспорт и защита; у авто-группы — режим, число членов и первые четыре члена; у папки — что это папка; у свёрнутой папки или подписки — группы, в которые она свёрнута.
 
@@ -205,7 +208,7 @@ singbox-launcher -start -tray   # комбинация — headless autostart-с
 
 Двухуровневая модель правил:
 
-- **Preset bundles** (community-maintained template) — самодостаточные rule-pack'и с типизированными переменными (`enum`, `dns_server`, `outbound` с whitelist'ами), локальными SRS rule-sets, условными фрагментами (`if` / `if_or`), и определениями DNS-серверов. Включаются чекбоксами. В комплекте готовые наборы: `ru-direct` (российский трафик → direct), `ads-all` (ad-block через SRS), маршрутизация Telegram, разделение BitTorrent и др.
+- **Preset bundles** (community-maintained template) — самодостаточные rule-pack'и с типизированными переменными (`enum`, `dns_server`, `outbound` с whitelist'ами), локальными SRS rule-sets, условными фрагментами (`if` / `if_or`), и определениями DNS-серверов. Включаются чекбоксами. Готовые наборы — в таблице ниже.
 - **User rules** — ваши собственные правила из условий (домены, IP/CIDR, наборы правил, порты, источник, процесс, протокол, сеть, входящий, Wi-Fi), с вложенными группами и сырым JSON для остального.
 
 **Что делает каждый пресет.** Конфигуратор → **Правила** → **📚 Добавить из библиотеки** добавляет в список копию пресета; у каждого правила есть галочка и своё **Направление:**. Правила проверяются сверху вниз, а трафик, не попавший ни в одно, уходит в **Направление по умолчанию:** внизу вкладки (по умолчанию `proxy-out`, то есть VPN). Названия пресетов, их настройки и подсказки приходят из шаблона и остаются английскими в обоих языках интерфейса.
@@ -233,7 +236,7 @@ singbox-launcher -start -tray   # комбинация — headless autostart-с
 
 Matchers покрывают полную поверхность sing-box: domain (4 варианта), IP CIDR, порты, network, protocol, process, package name, GeoSite / GeoIP через SRS, composite rules с `invert`, per-rule outbound chain через селекторы (urltest / failover).
 
-Секция **Subscription identification** (справа) реализует [SPEC 061](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) — канонический XTLS / Remnawave subscription-header протокол. Random per-installation HWID, opt-out toggle, опциональный hash-based device model. Можно перегенерировать в любой момент.
+Секция **Subscription identification** (справа) реализует канонический XTLS / Remnawave [subscription-header протокол](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md). Random per-installation HWID, opt-out toggle, опциональный hash-based device model. Можно перегенерировать в любой момент.
 
 ### Настройка DNS
 
@@ -245,7 +248,7 @@ Matchers покрывают полную поверхность sing-box: domain
 
 ![TUN настройки и диагностика](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
-TUN inbound (системный VPN-драйвер), MTU, выбор стека (system / gvisor), TLS root certificate store, URLTest target и интервал, кастомный proxy-in inbound — всё в визарде, без редактирования JSON.
+TUN inbound (системный VPN-драйвер), MTU, выбор стека (system / gvisor; с ядром 1.15 — system / go), TLS root certificate store, URLTest target и интервал, кастомный proxy-in inbound — всё в визарде, без редактирования JSON.
 
 Вкладка Settings конфигуратора разбита на разделы: TUN, Local proxy, Network, TLS Fragmentation, Sniff guard, QUIC, WireGuard, Auto Proxy, General, Rule-sets, Clash API, DNS. Настройки, которых нет в обычном sing-box:
 
@@ -268,7 +271,7 @@ Power-инструменты справа:
 
 ![Traffic Profiler — event detail](docs/screenshots/06-traffic-profiler.png)
 
-Always-on фоновый capture с rolling buffer 60 секунд × 3000 events. Два источника, объединённые по conn-id: Clash API `/connections` (метаданные процесса от sing-box) и tail sing-box-лога (DNS resolves, router matches, outbound dials).
+Always-on фоновый capture с rolling buffer 60 секунд × 3000 events. Два источника, объединённые по conn-id. У classic-ядра это Clash API `/connections` (метаданные процесса от sing-box) и tail sing-box-лога (DNS resolves, router matches, outbound dials); в daemon-режиме и у удалённой машины оба приходят по gRPC.
 
 Per-process view с четырьмя суб-вкладками:
 
@@ -277,7 +280,7 @@ Per-process view с четырьмя суб-вкладками:
 - **IPs** — полезно для hostless connections (raw TCP без SNI sniff).
 - **Connections** — per-connection timeline; tap раскрывает rule, outbound, CNAME chain, issues.
 
-Issue classification — конкретные проблемы: `DnsTimeout` (DNS resolver не ответил), `TcpRstEarly` (TCP закрылся <1с с 0/0 байт — firewall RST / TLS fail / block). Verbose mode (🔬 dbg) переключает `log_level=debug` с atomic config rebuild и revert. Pre-session backfill копирует last 60s matching events в новую сессию — не теряете первые секунды проблемы, ради которой начинали recording.
+Issue classification — конкретные проблемы: `DnsTimeout` (DNS resolver не ответил), `TcpRstEarly` (TCP закрылся <1с с 0/0 байт — firewall RST / TLS fail / block). Галка **Подробные логи (debug)** переключает `log_level=debug` с atomic config rebuild и revert. Pre-session backfill копирует last 60s matching events в новую сессию — не теряете первые секунды проблемы, ради которой начинали recording.
 
 ### Системный трей
 
@@ -312,9 +315,9 @@ Keyboard shortcuts (работают независимо от текущей а
 
 Use cases: скрипты автоматизации (`bash` + `curl`), MCP-обёртки для AI-агентов, CI/CD валидация новых шаблонов, headless deployment, регрессионные фикстуры. Публичного, документированного, скриптуемого HTTP API такого охвата нет ни у одного другого desktop sing-box клиента.
 
-**Полный референс + curl-cookbook:** [`docs/API.md`](docs/API.md). Дизайн-нотации: [SPEC 038](SPECS/038-F-C-DEBUG_API/SPEC.md).
+**Полный референс + curl-cookbook:** [`docs/API.md`](docs/API.md). [Устройство API](SPECS/038-F-C-DEBUG_API/SPEC.md).
 
-Включается в **Settings → Debug API (localhost)**. Тот же `snapshot.Build()` дёргает кнопка **Copy snapshot** в Diagnostics — один клик упаковывает полный стейт для bug-report.
+Включается в **Settings → Debug API (localhost)**.
 
 ### Auto-update и supervision
 
@@ -322,13 +325,13 @@ Use cases: скрипты автоматизации (`bash` + `curl`), MCP-об
 - **Per-source heartbeat** (раз в час) — обновляются только просроченные подписки, retry через 15 секунд при failure, immediate retry на VPN-event с cooldown 5 секунд против шторма.
 - **Atomic writes** — `stage → rename` для config, state и settings. Kill -9 или потеря питания никогда не оставит полузаписанный файл. Неудачная загрузка оставляет сохранённые узлы подписки как были.
 - **Power-event aware** — sleep/resume listener; HTTP-запросы не висят после wake.
-- **Self-update** — pinned версия ядра-форка sing-box-lx (Leadaxe/sing-box-lx, с XHTTP + AmneziaWG) автоматически перекачивается при mismatch ([SPEC 046](SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)); self-update лаунчера проверяется один раз при старте, popup при новой версии.
+- **Self-update** — pinned версия ядра-форка sing-box-lx автоматически перекачивается при mismatch; self-update лаунчера проверяется один раз при старте, popup при новой версии.
 
 ## Совместимость с VPN-провайдерами
 
 Подтверждённая работа с каноническим subscription-header протоколом для следующих панелей:
 
-| Панель | Формат subscription URL | HWID-binding ([SPEC 061](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md)) |
+| Панель | Формат subscription URL | [HWID-binding](SPECS/061-F-N-SUBSCRIPTION_HEADER_PROTOCOL/SPEC.md) |
 | --- | --- | --- |
 | **Marzban** | `https://panel.example.com/sub/<token>` | да — `X-Hwid` + `X-Hwid-Limit` |
 | **Marzneshin** | `https://panel.example.com/sub/<token>` | да |
@@ -349,8 +352,8 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Контроли при�
 ### Windows
 
 - **Рекомендуется:** Windows 10 / 11 (x64).
-- **Legacy:** Windows 7 (x86/x64) через отдельную сборку `singbox-launcher-<version>-win7-32.zip` с форк-ядром sing-box-lx (32-bit `windows-386-legacy-windows-7` — **XHTTP + AmneziaWG 2.0 работают и на Win7**) и 32-bit `wintun.dll`.
-- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — форк-ядро (XHTTP + AmneziaWG), авто-загрузка через вкладку Локально на **всех** Windows-сборках, включая Win7 32-bit (`legacy-windows-7`).
+- **Legacy:** Windows 7 (x86/x64) через отдельную сборку `singbox-launcher-<version>-win7-32.zip` с форк-ядром sing-box-lx (32-bit `windows-386-legacy-windows-7` — **XHTTP и AmneziaWG работают и на Win7**) и 32-bit `wintun.dll`.
+- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — форк-ядро, авто-загрузка через вкладку Локально на **всех** Windows-сборках, включая Win7 32-bit (`legacy-windows-7`).
 - [WinTun](https://www.wintun.net/) (wintun.dll, лицензия MIT) — авто-загрузка через вкладку Локально.
 
 ### macOS
@@ -359,7 +362,7 @@ User Agent: `singbox-launcher/<version> (<os> <arch>)`. Контроли при�
 - **Intel-only legacy build** (`macos-catalina.zip`): Intel-маки на macOS от 10.13 (High Sierra) до 11 (Big Sur).
 - На Intel-маке с macOS ниже 13 лаунчер ставит legacy-сборку ядра (минимум macOS 10.13, как у апстрима sing-box), в ней нет протокола naive: узлы naive снимаются из конфига с предупреждением. На macOS 13 и новее доступны все протоколы.
 - **Daemon-режим** (опционально; macOS, Windows 10/11 x64 и arm64) дополнительно требует ядра, собранного с сабкомандой `lxd` (`with_lx_command`). Пин `RequiredCoreVersion` её включает (актуальное значение — в `internal/constants/constants.go`, единственный источник истины). См. [docs/DAEMON_AND_REMOTE.md](docs/DAEMON_AND_REMOTE.md).
-- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — форк-ядро (XHTTP + AmneziaWG), авто-загрузка через вкладку Локально.
+- [sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) — форк-ядро, авто-загрузка через вкладку Локально.
 
 ### Linux
 
@@ -447,7 +450,7 @@ chmod +x singbox-launcher
 | Windows | каталог `.exe` | `%LOCALAPPDATA%\singbox-launcher` | `%LOCALAPPDATA%\singbox-launcher\logs` |
 | Любая платформа, **portable-режим** | каталог бинаря | совпадает с программой | `<программа>/logs` |
 
-Внутри каталога данных раскладка — та же структура `bin/…`, что раньше лежала рядом с исполняемым файлом: `bin/config.json`, `bin/wizard_states/` (`state.json`, именованные снапшоты, `remote/<machine-id>/` на сопряжённую машину), `bin/subscriptions/<id>.raw`, `bin/rule-sets/*.srs`, `bin/sing-box(.exe)`, `bin/wintun.dll` — это стабильный контракт, на который могут полагаться внешние инструменты (backup-скрипты, MCP-серверы, CI).
+Внутри каталога данных раскладка — та же структура `bin/…`, что раньше лежала рядом с исполняемым файлом: `bin/config.json`, `bin/wizard_states/` (`state.json`, именованные снапшоты, `remote/<machine-id>/` на сопряжённую машину), `bin/rule-sets/*.srs`, `bin/sing-box(.exe)`, `bin/wintun.dll` — это стабильный контракт, на который могут полагаться внешние инструменты (backup-скрипты, MCP-серверы, CI).
 
 **Portable-режим** держит всё рядом с папкой программы — классическая раскладка «на флешке». Включён по умолчанию во всех zip-релизах для Windows (маркер `portable.txt` идёт вместе с архивом; установщик маркера не ставит и удаляет оставшийся); переключается из **Settings → Storage → Portable mode** (переносит данные и перезапускает приложение), либо маркер `portable.txt` рядом с бинарём можно положить/удалить руками. Недоступен на macOS-сборках `.app` и не нужен для голого бинаря macOS (он и так portable).
 
@@ -467,9 +470,9 @@ chmod +x singbox-launcher
 
 См. платформо-специфичные гайды:
 
-- **Windows** — [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) (Go 1.24+, требуется GCC, опционально `rsrc` для иконки)
+- **Windows** — [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) (Go 1.26+, требуется GCC, опционально `rsrc` для иконки)
 - **macOS** — `./build/build_darwin.sh [universal|arm64|intel|legacy]` (`legacy` — Intel, macOS 10.13+, нужен Go из `build/setup_go_for_macos1013.sh`), опционально `-i` для установки/обновления в `/Applications`. Без типа сборки собирает **под архитектуру этого Mac** — быстрый путь для локальной работы; для релизной сборки передайте `universal`
-- **Linux** — [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) (Go 1.24+, OpenGL + X11 dev-пакеты, или Docker-сборка)
+- **Linux** — [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) (Go 1.26+, OpenGL + X11 dev-пакеты, или Docker-сборка)
 
 Quick reference:
 
@@ -513,9 +516,9 @@ build\test_windows.bat   # Windows
 - **[docs/SECURITY_MODEL.ru.md](docs/SECURITY_MODEL.ru.md)** — что исполняется с высокими правами и по каким правилам; как сообщить об уязвимости — [SECURITY.md](SECURITY.md).
 - **[docs/WIZARD_TEMPLATE.ru.md](docs/WIZARD_TEMPLATE.ru.md)** — справочник по синтаксису `wizard_template.json` (для VPN-провайдеров, поставляющих собственный шаблон).
 - **[contract/docs/generated/index.md](contract/docs/generated/index.md)** — справочник полей по схемам, генерируется из общего реестра: параметры ссылки, поля тела и [коды деградации](contract/docs/generated/warnings.md) на узле.
-- **[docs/Protocols.ru.md](docs/Protocols.ru.md)** — обвязка лаунчера вокруг узла: теги сборки, JSON-массивы Xray, share URI и входные формы, которые не являются ссылками.
-- **[docs/ParserConfig.ru.md](docs/ParserConfig.ru.md)** — справочник по настройке парсера подписок.
-- **[docs/TRAFFIC_PROFILER.md](docs/TRAFFIC_PROFILER.md)** — внутренности и использование Traffic Profiler.
+- **[docs/Protocols.ru.md](docs/Protocols.ru.md)** — что лаунчер читает кроме обычных ссылок: JSON Xray и sing-box, `.conf`, профили Amnezia; цепочки хопов и share URI.
+- **[docs/DIRECTION_FILTERS.ru.md](docs/DIRECTION_FILTERS.ru.md)** — какие узлы берёт Направление, префиксы имён, список `skip`.
+- **[docs/TRAFFIC_PROFILER.md](docs/TRAFFIC_PROFILER.md)** — руководство по Traffic Profiler.
 - **[docs/TEMPLATE_REFERENCE.md](docs/TEMPLATE_REFERENCE.md)** — справочник схемы `wizard_template.json`.
 - **[docs/BUILD_LINUX.ru.md](docs/BUILD_LINUX.ru.md)** — сборка и запуск на Linux.
 - **[docs/TROUBLESHOOTING.ru.md](docs/TROUBLESHOOTING.ru.md)** — известные проблемы по платформам и где лежат их решения.
