@@ -2,17 +2,11 @@
 
 **🌐 Language**: English | [Русский](DAEMON_AND_REMOTE.ru.md)
 
-> Status: current for [SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md) (daemon core engine), 097 (remote config target),
-> 098 (Local/Remote tabs, one profile per machine), 099 (machine traffic profiler),
-> 100 (remote/daemon coverage in the Debug API), 136 (the service runs a root-owned
-> copy of the core), 137 (the classic TUN start runs the same copy), 161 (the Service
-> window: keeping the daemon running locally and on remote machines).
->
 > When the daemon is down, its core is too old or pairing is lost — the recipes are in
 > **[TROUBLESHOOTING.md → Daemon](TROUBLESHOOTING.md#daemon)**.
 >
 > Companion documents:
-> - **[ARCHITECTURE.md](ARCHITECTURE.md)** — layers, the `CoreBackend`/`ProxyTransport` seams.
+> - **[ARCHITECTURE.md](ARCHITECTURE.md)** — for developers: how both engines are built.
 > - **[TRAFFIC_PROFILER.md](TRAFFIC_PROFILER.md)** — the profiler, including the per-machine instance.
 > - **[API.md](API.md)** — the launcher's Debug HTTP API (not to be confused with the
 >   daemon's admin REST); see its `/remote/machines*`, `/daemon/*` and raw passthrough sections.
@@ -21,39 +15,21 @@
 
 ## 1. Two core engines
 
-The launcher can drive the core in two ways. Nothing above the seam sees which one
-is active: the UI, tray, keyboard shortcuts and Debug API reach the core only
-through the active engine (`CoreBackend`).
+The launcher can drive the core in two ways. The window, the tray, the keyboard
+shortcuts and the Debug API work the same with both.
 
 | | **Classic** | **Daemon (lxd)** |
 |---|---|---|
-| Platforms | Windows, macOS, Linux | **macOS only** (Windows x64/arm64 — [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md), with core v1.14.2-lx.2) |
+| Platforms | Windows, macOS, Linux | macOS; Windows 10/11 x64 and arm64 |
 | Default | yes | no, opt-in |
 | How the core lives | child process `sing-box run` | inside the long-lived system service `sing-box lxd` |
-| Control plane | Clash HTTP API | gRPC (`daemon.StartedService`) + admin REST |
+| Control plane | Clash HTTP API | gRPC + admin REST |
 | Applying a config | kill + restart the process | the core is swapped in place, without restarting the service |
-| Privileges | macOS: a password on the first TUN start of a launcher session; root runs only the root-owned copy of the core (§2.2) | once, at install time; nothing afterwards |
+| Privileges | macOS: a password on the first TUN start of a launcher session; root runs only the root-owned copy of the core (§2.2). Windows: administrator rights for TUN | once, at install time; nothing afterwards |
 | Quitting the launcher | brings the VPN down | **leaves the VPN running** by default |
-| Core requirement | an ordinary fork build | a build with the `lxd` subcommand (`with_lx_command`) |
+| Core requirement | an ordinary fork build | a build with the `lxd` command; the core the launcher downloads has it |
 
-Implementation: `LegacyBackend` — the classic spawn; `DaemonBackend` — lxd. Proxy
-group operations are abstracted behind the `ProxyTransport` seam (Clash HTTP for
-classic, gRPC for daemon), so the server list is identical in both modes.
-
-Build tags ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)). The engine code — `DaemonBackend` with its DNS, traffic
-and tailscale streams, the chain probe, the service classifier and its version
-gate, the classic privileged-start gate verdicts, pairing, config preparation,
-command assembly, the Debug API wiring — is shared by the *daemon platforms*:
-`//go:build darwin || (windows && !386)`. Per-OS parts live next to it:
-`*_darwin.go` — launchd, plist, the uid ownership chain (`Stat_t`), the hash
-cache key by dev/inode, sudo rendering, Terminal, dialog texts; `*_windows.go` —
-extension-point stubs until the Windows service layer lands, and until then the
-engine stays closed there (`daemonEngineAvailable`) and the launcher remains on
-classic. Linux and Win7 (`windows/386`, Go 1.20, `go.win7.mod`) compile the
-stubs tagged `!darwin && (!windows || 386)`; `tools/win7guard` never sees the
-daemon files. The gRPC client (`internal/lxdclient`, `internal/daemonpb`) and the
-remote-machine code (`core/services/lxd_remote_*.go`) carry no tags and build
-everywhere.
+The server list is the same in both modes.
 
 ### 1.1 Where to switch it
 
@@ -63,14 +39,17 @@ pairing, and the engine actually switches once pairing is complete (the section'
 status line reflects this). The engine can only be switched while the VPN is
 stopped.
 
-The **REMOTE** tab of the same window is the older remote Clash API override
-([SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)) — a separate thing from daemon mode.
+The **REMOTE** tab of the same window points the server list at another Clash API. It
+does not depend on the engine.
 
 ---
 
-## 2. Installing the service: sudo, in your own terminal
+## 2. Installing the service
 
-The launcher **never performs privileged operations itself**. It prepares a ready
+On Windows the launcher installs the service itself, with one UAC prompt (§2.4). The rest
+of this section and §2.1–2.2 are about macOS.
+
+On macOS the launcher does not install the service itself. It prepares a ready
 sudo command and lets you copy it or open it in Terminal; you see the full output,
 and sudo asks you.
 
@@ -84,7 +63,7 @@ and sudo asks you.
 
 `<launcher-core>` is the core the launcher uses (Settings → Storage → Core).
 `<service-core>` is the service's root-owned copy (§2.1) when the service runs one,
-otherwise the launcher core. `--keep-copy` (core lx.12+) removes the plist and the
+otherwise the launcher core. `--keep-copy` (core `1.14.1-lx.12` or newer) removes the plist and the
 launchd job but leaves the copy and its `.install.json` in place — the classic TUN start
 runs that copy (§2.2). **Remove all data…** offers the full uninstall without it, so
 the copy goes away together with the data.
@@ -95,20 +74,17 @@ forces mTLS on, and prints a **one-time invite** at the end.
 
 After that, starting/stopping the VPN and applying configs need no password.
 
-### 2.1 The service runs a root-owned copy of the core ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md))
+### 2.1 The service runs a root-owned copy of the core
 
-launchd starts the service as root. Earlier cores wrote into
-`/Library/LaunchDaemons/com.leadaxe.sing-box-lxd.plist` the path of whatever binary
-ran the install command — the core inside the app bundle or in the data folder.
-Both files belong to your user account, so any program running as you could replace
-the file and get root on the next service start.
-
-Since core **lx.12** the install command copies the core into a root-owned
-place and points the plist at the copy:
+launchd starts the service as root. The core in the app bundle and in the data folder
+belongs to your user account: if the service ran that file, any program running as you
+could replace it and get root on the next start. So the install command copies the core
+into a root-owned place and points
+`/Library/LaunchDaemons/com.leadaxe.sing-box-lxd.plist` at the copy:
 
 | What | Where |
 |---|---|
-| Copy of the core | the flat file `/Library/PrivilegedHelperTools/sing-box-lxd` (`root:wheel 0755`, core lx.12+); no service folder; the root process is named `sing-box-lxd` |
+| Copy of the core | the flat file `/Library/PrivilegedHelperTools/sing-box-lxd` (`root:wheel 0755`); no service folder; the root process is named `sing-box-lxd` |
 | Install record | `/Library/PrivilegedHelperTools/sing-box-lxd.install.json` (`root:wheel 0644`): source, sha256, version, time, plist, label |
 
 The same command covers every case — first install, an old plist that points at your
@@ -134,13 +110,13 @@ An unsafe service is warned about loudly but not blocked: the VPN keeps working 
 you run the command. `<launcher-core> lxd --service=status` (no sudo needed) prints
 the same check from the core's side, comparing the copy with the binary that runs it:
 exit 0 — ok, 2 — mismatch or unsafe, 3 — not installed, 4 — copy only (a copy without
-the service, [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)), 5 — not running (loaded state at launchd), 1 — error. The install
+the service), 5 — not running (loaded state at launchd), 1 — error. The install
 command may take up to ~20 s: the core waits up to 10 s for the old service to unload
 and retries `bootstrap`. The copy lives outside the
 launcher's data folder, so **Remove all data…** leaves the service in place and offers
 its uninstall command through the copy.
 
-### 2.2 The classic TUN start runs the same copy ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md))
+### 2.2 The classic TUN start runs the same copy
 
 In the classic engine on macOS a config with TUN starts the core as root through the
 system password prompt (once per launcher session). Root runs only the root-owned
@@ -156,8 +132,7 @@ folder, the app bundle or `PATH`:
 
 The shell body is a constant compiled into the launcher, paths arrive as arguments,
 and `env -i` keeps the launcher's environment (its `PATH`, exported bash functions)
-away from the root shell. The `bin/start-singbox-privileged.sh` script of earlier
-versions is no longer written and is removed on the next start.
+away from the root shell.
 
 Root never writes into your folders. The core's output goes to
 `/Library/Logs/sing-box-lxd/classic.log` — a root-owned folder (`root:wheel 0755`)
@@ -181,49 +156,90 @@ dialog shows one command with **Copy the command**, **Run in Terminal** and **Re
 
 | Case | Command |
 |---|---|
-| no daemon service | `sudo <launcher-core> lxd --service=copy` — core lx.12+: only the copy and its `.install.json`, no plist, no launchd |
+| no daemon service | `sudo <launcher-core> lxd --service=copy` — only the copy and its `.install.json`, no plist, no launchd |
 | the daemon service is installed | `sudo <launcher-core> lxd --service=install` — the §2 command; it refreshes the same copy and restarts the service |
 
 After a core download the log gets a WARN with both sha256 values, and the next TUN
 start shows the dialog. With a copy and no service, `<launcher-core> lxd --service=status`
 exits with 4 (copy only).
 
-### 2.3 The Service view of this computer ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
+### 2.3 The Service view of this computer
 
-Servers → ⚙ → **LOCAL**, Daemon engine: under the engine radio and **Stop VPN when
-quitting** (both stay where they were) sits the same Service window a remote machine
-has (§4.6) — a header plus the tabs **Not running**, **Core**, **Pairing**,
-**Reference** — and one more, **Uninstall**. The former Status and Install tabs are
-gone; their content moved:
+Local → ⚙ → **LOCAL**, Daemon engine: under the engine radio and **Stop VPN when
+quitting the launcher** sits the same Service window a remote machine has (§4.6) — a
+header and foldable sections:
 
-| Was | Now |
+| Section | What it holds |
 |---|---|
-| Status: status lines, the service notice (§2.1) | the header |
-| Install: **Install or update service**, the core hint | Core |
-| the notice's `bootstrap` command (not running) | Not running, "Load the service" |
-| — | Not running: status (`launchctl print` / `sc.exe query`), **restart** (`sudo launchctl kickstart -k …` on macOS, `Restart-Service -Name sing-box-lxd -Force` with one UAC prompt on Windows), the log, the last working config |
-| Install: invite field + Pair, "Need a fresh invite" (`client add`) | Pairing |
-| Status: daemon address, Bearer secret | Pairing (channel parameters) |
-| the secret's help command (`show_secret`) | Reference, next to `daemon.json` |
-| ↻ Refresh daemon status | removed: the view polls the daemon every 5 s by itself |
-| Uninstall | Uninstall, unchanged |
+| **Not running** | status, **restart**, "Load the service" when launchd does not run it, the log, the last working config |
+| **Core** | **Install or update the service**, **Update** |
+| **Pairing** | the invite field and **Pair**, a fresh invite, the daemon's address, the Bearer secret |
+| **Reference** | paths, the keys of `daemon.json`, the command that shows the secret |
+| **Suggested commands** | the daemon's own commands |
+| **Uninstall** | removing the service; **Also wipe all daemon data** adds the daemon's data |
 
-The view opens on the first tab that needs attention. Locally the Core tab has no
-upload or swap steps: the launcher's core is downloaded on the dashboard's Core tab,
-and **Install or update service** puts it into the protected copy (§2.1); Roll back is
-not offered (the same install restores it), Remove leads to the Uninstall tab. On
-Windows the steps that change the service run through "Run as administrator"; the
-others are copy-only.
+The header shows the state of the service (§2.1) and refreshes by itself every 5 s.
+
+The view opens on the first section that needs attention. Locally the Core section has no
+upload or swap steps: the launcher's core is downloaded on the **Local** tab,
+and **Install or update the service** puts it into the protected copy (§2.1); Roll back is
+not offered (the same install restores it), Remove leads to the Uninstall section.
 
 On macOS a service whose core is `1.14.8-lx.52` or newer updates itself: the Core
-tab shows **Update**, the daemon downloads the new core and restarts the service, and
+section shows **Update**, the daemon downloads the new core and restarts the service, and
 progress and the log are in the Daemon command row. A service with an older core, or
 one installed without the update command, gets **Update** after one more **Install or
-update service** with a core of `1.14.8-lx.52` or newer. When the daemon's core is
+update the service** with a core of `1.14.8-lx.52` or newer. When the daemon's core is
 older than the launcher needs, ⚙ next to the core status on the dashboard gets a
 yellow dot. After **Update** the service's core can be newer than the launcher's own
 core; a manual reinstall from Terminal with the launcher's core then puts the older
-core back, so download the new core on the dashboard's Core tab first.
+core back, so download the new core on the **Local** tab first.
+
+### 2.4 The service on Windows
+
+On Windows 10/11 x64 and arm64 the daemon is the Windows service `sing-box-lxd`. The
+VPN then needs no administrator rights for the launcher and starts before sign-in.
+
+**Install.** In Process mode with TUN on, the launcher asks for administrator rights when
+it starts (Settings → **Ask for administrator rights at start when TUN is enabled**). If
+you decline or turn this off, Start shows the **TUN needs administrator rights** dialog
+with **Install service**. One UAC prompt installs the service; the launcher pairs with it
+by itself, switches the engine to Daemon and starts the VPN. The same install is in Local → ⚙ → **LOCAL** → **Core**.
+
+**Rights.** The steps that change the service — install, start, restart, a fresh invite,
+uninstall — have the button **Run as administrator**: the launcher runs the shown command
+with one UAC prompt and waits for the result. The command can also be copied and run in
+PowerShell as administrator:
+
+```powershell
+& '<launcher-core>' lxd --service=install --invite-name singbox-launcher-<user>
+```
+
+A command run by hand prints the invite; paste it into **Pairing** (§3).
+
+| What | Where |
+|---|---|
+| Protected copy of the core | `C:\Program Files\sing-box-lxd\sing-box-lxd.exe` — the service runs only this file, your account cannot change it |
+| Data and settings of the daemon | `C:\ProgramData\sing-box-lxd\state` |
+| Log of the daemon | `C:\ProgramData\sing-box-lxd\logs\lxd.log` |
+
+After a core download the launcher shows **Core updated — update the daemon service**: the
+service keeps the old copy until **Run as administrator** installs the new one.
+
+**System proxy.** The service runs under another account and cannot set the proxy for you,
+so in Daemon mode the launcher sets it in your profile. It clears it on Stop, when the
+service is uninstalled, on Unpair and when the engine goes back to Process.
+
+**Classic as administrator.** A launcher started as administrator in Process mode runs the
+core from the same protected copy. There is no copy, or it is older than the launcher's
+core — a dialog offers to make it. **Run anyway** starts the launcher's own core until the
+launcher is closed. The log of such a start is
+`C:\ProgramData\sing-box-lxd\logs\classic.log`.
+
+> ⚠️ With **Run anyway** any program under your account can replace the core file and get
+> administrator rights on the next start. Make the protected copy instead.
+
+The Windows 7 build has no daemon mode.
 
 ---
 
@@ -283,7 +299,7 @@ tick re-reads them whenever the group selection is empty. An empty list right
 after Stop/Start is a transient state measured in seconds, not a reason to
 Disconnect/Connect.
 
-**⚙ — the machine's Service window ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** Next to ⓘ (what the daemon says
+**⚙ — the machine's Service window.** Next to ⓘ (what the daemon says
 about itself) sits ⚙, which opens the machine's Service window (§4.6); before Connect
 it sits left of Connect, without a dot — the window works from the cached passport.
 When there is something to fix, ⚙ carries a dot and a warning line appears under the
@@ -300,13 +316,13 @@ differs from the one running; Configure• — the last deploy rolled back; ⚙�
 service or the core.
 
 The key property: **picking a machine and picking "who are we building for" are the
-same choice.** "Configure" opens the wizard rooted on that machine's profile, and
-Deploy in the same row ships that machine's own config. The "built for one, deployed
-to another" mistake is impossible by construction, not caught by validation.
+same choice.** "Configure" opens the wizard on that machine's profile, and Deploy in the same row
+ships that machine's own config, so a config built for one machine cannot be sent to
+another.
 
 ### 4.2 The registry entry
 
-The machine registry is `bin/remote-daemons.json`. An entry (`services.RemoteDaemon`)
+The machine registry is `bin/remote-daemons.json`. An entry
 carries:
 
 | Field | Meaning |
@@ -320,13 +336,12 @@ carries:
 | `ssh` | ssh target for the Service window's commands, `user@host[:port]`; empty = `root@<host of addr>`. Set in the machine's Edit window (the **SSH** field next to the address) |
 | `init_system` | `systemd` \| `procd` for a Linux machine, chosen in the Service window's header (the daemon does not report it); empty = by architecture: `procd` for `linux/arm*`, `mips*`, `systemd` otherwise |
 | `core_warn_ack` | the core version for which Deploy no longer warns that the core is older than required (§4.4) |
-| `passport` | the last daemon passport (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`) — the Service window's paths stay known when the daemon is down. Rewritten only when it changes or every 10 min; the state dir is in `state_dir` |
+| `passport` | the last daemon passport (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`) — the Service window's paths stay known when the daemon is down. Rewritten only when it changes or every 10 min |
+| `state_dir` | the daemon's state directory on the machine |
+| `auto_deploy_subscriptions` | the **Auto-deploy subscription updates** checkbox (§4.4a) |
+| `last_auto_deploy` | when the last auto-deploy check ran and how it ended |
 
-`goos`/`goarch` live here rather than in the wizard state because they are a
-property of the machine, not of one of its settings. The row displays them, the
-wizard reads them, generation builds a `TargetSpec` from them — one source of truth,
-otherwise a way remains to build a config for an architecture other than the one
-shown in the list.
+The row shows `goos`/`goarch`, and the machine's config is built for the same pair.
 
 ### 4.3 One profile per machine — the on-disk layout
 
@@ -345,18 +360,17 @@ bin/
 └── rule-sets/*.srs                 — local SRS
 ```
 
-Before [SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md) there was a single profile for all machines
-(`wizard_states/remote/state.json` and `bin/remote-config.json`): configuring a
-second machine silently overwrote the first. Existing installs migrate
-automatically when **exactly one** machine is paired; with several, the old files
-are left untouched and a warning is logged, because ownership cannot be determined.
+Installs of old versions may still have one profile for all machines
+(`wizard_states/remote/state.json` and `bin/remote-config.json`). It moves to the machine
+when exactly one is paired; with several, the files stay in place and the log gets a
+warning.
 
 ### 4.4 Deploy
 
 Deploy ships more than JSON. Before sending, the resources the config references are
 collected — local rule-sets (`route.rule_set` entries of `type: local` whose path
-points into `/resources/`) — and travel into the machine's resource store together with the
-config (`services.CollectDeployResources`).
+points into `/resources/`) — and travel into the machine's resource store before the
+config.
 
 The config is adapted for the daemon before it is sent: relative paths the core
 writes itself (`cache_file`) are made absolute against the daemon's directory (the
@@ -368,21 +382,18 @@ Delivery is the admin REST call `POST /admin/apply`: the daemon validates the co
 back to the last working config if the new one fails to start. Start/Stop go through
 `/admin`.
 
-**An older core on the machine ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** If the machine's core is provably older
-than the one this launcher builds configs for (`constants.RequiredCoreVersion`), Deploy
+**An older core on the machine.** If the machine's core is provably older
+than the one this launcher builds configs for, Deploy
 asks first: the old core may reject the config, and then it rolls back to the last
-working one. The dialog offers **How to update** (the Service window on the Core tab),
+working one. The dialog offers **How to update** (the Service window, section Core),
 **Deploy anyway** and **Cancel**, and a "Don't ask again for lx.N on this machine"
 checkbox that stores the version in `core_warn_ack`. Once the machine runs another
 version the warning returns. Deploy is never refused; an unknown version (a dev build,
 an upstream core) gives no warning.
 
-The whole "resources strictly before the config" chain is one function,
-`services.RemoteRegistry.Deploy`: both the Deploy button and the Debug API
-([SPEC 100](../SPECS/100-F-C-REMOTE_API_COVERAGE/SPEC.md)) call it, so "deploying via the API works differently from the button"
-is impossible by construction.
+Deploy through the Debug API does the same as the button.
 
-### 4.4a Auto-deploy subscription updates ([SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md))
+### 4.4a Auto-deploy subscription updates
 
 A machine's subscriptions do not refresh on the machine: the daemon has no
 subscription parser, and the router on its own keeps the nodes of the last
@@ -432,8 +443,8 @@ last deploy.
 
 | Tool | Source | What it shows |
 |---|---|---|
-| Proxy list | gRPC (`ProxyTransport`) | groups, node selection, latencies, balancer pool |
-| Traffic profiler | gRPC streams (`SubscribeConnections`, `SubscribeDNSQueries`, `SubscribeStatus`) | connections and domains of the machine's **core**; a per-client breakdown instead of a per-process one |
+| Proxy list | gRPC | groups, node selection, latencies, balancer pool |
+| Traffic profiler | gRPC streams | connections and domains of the machine's **core**; a per-client breakdown instead of a per-process one |
 | Host telemetry | admin REST | CPU, memory, storage, network of the **machine itself** |
 | Resources | admin REST | the machine's resource store (rule-sets) |
 
@@ -442,21 +453,18 @@ must be openable side by side, which is exactly why one looks at these. Re-openi
 focuses the existing window instead of starting a second stream; an instance dies
 with its channel (on Disconnect and on machine removal).
 
-gRPC subscriptions survive Deploy/Start/Stop. Recreating the core instance on the
-machine tears down server-side streams — the transport treats that as a normal
-event: it resets its state, waits a couple of seconds and resubscribes until the
-subscription is cancelled (`runResilientStream`). The profiler and the status keep
-showing live data without the Disconnect/Connect ritual.
+The profiler and the status survive Deploy, Start and Stop: the launcher reconnects to
+the machine's streams by itself in a couple of seconds, no Disconnect/Connect needed.
 
 A machine has no per-process breakdown and cannot have one: `find_process` is off in
 a router's config because traffic comes from network devices, not from processes of
 this computer.
 
-### 4.6 The Service window ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
+### 4.6 The Service window
 
 One runbook for keeping a daemon running, the same for each remote machine and for this
 computer (§2.3). It is not a reference sheet: the header gives the diagnosis, and the
-window opens on the tab that needs attention.
+window opens on the section that needs attention.
 
 **Header.** Platform and service (`OpenWrt · linux/arm64 · service sing-box-lxd
 (procd)`; for a Linux machine a systemd/procd selector, stored in `init_system`), the
@@ -467,15 +475,16 @@ computer) and links to the guides. The header follows the machine's heartbeat (l
 a 5 s poll): run a restart in Terminal and it turns green on its own; there is no
 Re-check button.
 
-**Tabs.** A tab with something to fix carries a glyph (`✖ Not running`, `⚠ Core`,
+**Tabs.** A section with something to fix carries a glyph (`✖ Not running`, `⚠ Core`,
 `✖ Pairing`); the window opens on the first of them, otherwise on Not running.
 
-| Tab | What it holds |
+| Section | What it holds |
 |---|---|
 | Not running | from cheap to expensive: status → restart → the log (and what its lines mean) → boot the last working config once → reinstall the core. When the daemon answers, only restart and the log |
 | Core | running vs required; for a Linux machine: download the core for the **machine's** platform into `~/Downloads` (checked against the release's `SHA256SUMS`), upload streamed over ssh (`scp` does not work on OpenWrt), check with the new binary, back up, swap, restart; folded: roll back, install from scratch, remove the service |
 | Pairing | paired / not paired / certificate changed; mint an invite on the machine (`client add`), paste it, Pair; folded: who is trusted, revoke a client, plain-mode secret |
 | Reference | paths (binary, service, state dir, `daemon.json`, last-good, log) — reported by the daemon, or marked `default`; the `daemon.json` keys; the live log window (while the daemon answers), `tail -f`, who holds the port |
+| Suggested commands | the commands the daemon itself offers |
 
 **Commands.** Each step is a command field with ⧉ and ▶. The commands use the machine's
 own paths from its last passport, and only the service name (`sing-box-lxd`) with
@@ -495,7 +504,7 @@ The same recipes, for when the launcher is not at hand:
 
 ---
 
-## 5. Remote in the Debug API ([SPEC 100](../SPECS/100-F-C-REMOTE_API_COVERAGE/SPEC.md))
+## 5. Remote in the Debug API
 
 The entire remote/daemon feature set is also available without the UI — through
 the launcher's own Debug API (loopback + bearer). The full reference with
@@ -506,46 +515,38 @@ examples lives in [API.md](API.md); this section is about the principles.
   Start/Stop/rollback, deploy, mirrors of the wizard state handles,
   observability, resources. The UI notion of the "active machine" (Connect on
   the Remote tab) does not affect working calls; the override itself is managed
-  by the separate `/remote/ui*` handles and changes only what the Servers tab
-  looks at.
+  by the separate `/remote/ui*` handles and changes only whose
+  server list the launcher shows.
 - **Parity with the button.** Deploying via the API and via the Deploy button is
-  the same `services.RemoteRegistry.Deploy` chain (§4.4).
+  the same chain (§4.4).
 - **Streams as snapshots.** `connections`, `dns/queries`, `logs` return a window
-  (`?duration=…&max=…`), not an endless stream; SSE subscriptions are
-  deliberately deferred.
+  (`?duration=…&max=…`), not an endless stream.
 - **Raw passthrough.** An arbitrary admin REST call (`…/raw/rest`) and an
   arbitrary gRPC call (`…/raw/grpc`, discovery via `GET /grpc/methods`) go
   **only** to the control channel of a paired machine, with its mTLS keys and
   pin from the registry. There are no requests to arbitrary addresses.
-- **`/daemon/*` (darwin).** Status, pairing and engine of the local daemon, plus
+- **`/daemon/*` (macOS, Windows).** Status, pairing and engine of the local daemon, plus
   ready-made privileged command strings (`/daemon/commands`) — the API never
   executes them: "sudo only in your own terminal" applies here too.
-- **Service window parity ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)).** The fields the Service window reads are in the
+- **Service window parity.** The fields the Service window reads are in the
   API too: the passport paths and the reach error in `/daemon/status`, `restart` and
   `client_list` in `/daemon/commands`, `ssh`/`init_system`/`core_warn_ack`/`passport`
   in the machine entry (`ssh` and `init_system` are writable via `PATCH`), and
-  `core_required`/`core_outdated` in `…/health`. The recipes themselves are a pure
-  function of those fields; there is no endpoint for them.
+  `core_required`/`core_outdated` in `…/health`.
 - **The `capabilities` manifest.** `GET /` reports which groups this build has:
-  Win7 — no remote at all, non-darwin — no `/daemon/*`.
+  Windows 7 — no remote at all, Linux and Windows 7 — no `/daemon/*`.
 
 ---
 
 ## 6. Boundaries and requirements
 
-- **Classic does not change.** The same spawn, the same Clash API, the same behavior.
-- **Daemon is macOS-only for now.** Its engine code is shared by the daemon
-  platforms (`darwin || (windows && !386)`, §1); on Windows it stays closed until
-  the service layer of [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) and core v1.14.2-lx.2; Linux and Win7 compile
-  stubs.
-- **The core must support `lxd`** (`with_lx_command`). The pinned
-  `constants.RequiredCoreVersion` includes that build (the current pin lives in `internal/constants/constants.go`).
-  Check the feature boundary by running the binary (`sing-box lxd --help`), not by
-  release number.
-- **The root-owned copy needs core lx.12+.** With a launcher core below lx.12 (or of
-  an unknown version) the launcher offers no install or copy command at all — such a
-  core would point the plist back at the launcher's own file (lx.11: at the legacy
-  layout) — and shows "Update the core first: Local tab → Download/Reinstall" instead
-  (`service_state` `core_too_old`).
+- **Daemon mode: macOS and Windows 10/11 x64 / arm64.** Linux and Windows 7 have only
+  Process.
+- **The core must have the `lxd` command.** The core the launcher downloads has it. For a
+  core of your own, `sing-box lxd --help` shows whether it does.
+- **The protected copy needs a core not older than `1.14.1-lx.12` on macOS and
+  `1.14.2-lx.2` on Windows.** With an older core, or one of an unknown version, the
+  launcher offers no install or copy command and shows "Update the core first: Local
+  tab → Download/Reinstall" instead.
 - **A remote config has no Clash API** by design — hence the gRPC sources for both
   the node list and the profiler.
