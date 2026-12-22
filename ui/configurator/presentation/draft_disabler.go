@@ -9,6 +9,7 @@ package presentation
 
 import (
 	"singbox-launcher/core/state"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -16,22 +17,41 @@ import (
 type draftDisabler struct {
 	model   *wizardmodels.WizardModel
 	onModel func(func())
+	// owner — окно, чей снимок проверяют: выключение повторяется в нём.
+	owner *WizardPresenter
 }
 
-func newDraftDisabler(m *wizardmodels.WizardModel, onModel func(func())) *draftDisabler {
-	return &draftDisabler{model: m, onModel: onModel}
+func (p *WizardPresenter) draftDisabler() *draftDisabler {
+	return &draftDisabler{model: p.model, onModel: p.InUI, owner: p.draftOwner}
 }
 
 func (d *draftDisabler) Disable(link state.NodeLink, reason string) (done bool) {
 	if d == nil || d.model == nil {
 		return false
 	}
+	var body []byte
 	d.onModel(func() {
 		if _, node := state.FindNodeByLink(d.model.Sources, link); node != nil {
 			done = node.SetCoreRejected(reason)
+			body = node.Body
 		}
 	})
+	if done && d.owner != nil {
+		d.owner.InUI(func() { d.owner.adoptCoreRejection(link, body, reason) })
+	}
 	return done
+}
+
+// adoptCoreRejection — вердикт ядра о теле body для узла окна. Только UI-поток.
+// Тело узла с тех пор сменили — вердикт не о нём.
+func (p *WizardPresenter) adoptCoreRejection(link state.NodeLink, body []byte, reason string) {
+	_, node := state.FindNodeByLink(p.model.Sources, link)
+	if node == nil || !state.BodiesEquivalent(node.Body, body) || !node.SetCoreRejected(reason) {
+		return
+	}
+	p.model.BumpRevision()
+	p.model.PreviewNeedsParse = true
+	wizardbusiness.InvalidateNodePool(p.model)
 }
 
 func (d *draftDisabler) Commit() error { return nil }

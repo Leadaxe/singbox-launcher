@@ -95,7 +95,7 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		if noPromote {
 			text, _, err = wizardbusiness.BuildFinalReportConfig(snap)
 		} else {
-			text, err = buildRemoteSnapshot(snap)
+			text, err = wizardbusiness.BuildRemoteConfig(snap)
 		}
 		if err != nil {
 			return nil, nil, err
@@ -110,7 +110,7 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		FirstJSON:   []byte(first),
 		FirstLinks:  firstLinks,
 		Rebuild:     rebuild,
-		Disabler:    newDraftDisabler(p.model, p.InUI),
+		Disabler:    p.draftDisabler(),
 		Decide:      ac.CoreRejectDecideFn(),
 		Progress:    composeRejectProgress(ac, progress),
 		ForCheck:    remoteConfigForLocalCheck(target.Normalized().IsRemote(), resourceDir, target.SrsLocalDir, localCoreVersion(ac)),

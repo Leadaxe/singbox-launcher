@@ -1,0 +1,151 @@
+//go:build cgo
+
+package presentation
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"singbox-launcher/core"
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/services"
+	corestate "singbox-launcher/core/state"
+	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/paths"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
+)
+
+// TestMachineSaveBuildsFromWhatWasSaved — Конфигуратор машины открыт, узлы уже
+// разобраны, а на диск мимо окна пришёл новый узел подписки. Save забирает его
+// в окно, и конфиг машины собирается с ним, а не по старому разбору. Правка в
+// окне посреди сборки её не сбивает, чужая сборка не отнимает список потерь.
+func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
+	t.Cleanup(config.ResetBuildReport)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "wizard_template.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	layout := paths.Layout{App: paths.AppDir(root), Data: paths.DataDir(root)}
+	if err := os.MkdirAll(layout.Data.Bin(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "wizard_template.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := &services.FileService{Layout: layout, ConfigPath: filepath.Join(layout.Data.Bin(), "config.json")}
+	ac := &core.AppController{FileService: fs, StateService: services.NewStateService()}
+	gen := &wizardbusiness.ConfigServiceAdapter{CoreConfigService: core.NewConfigService(ac)}
+	store := wizardbusiness.NewStateStoreFor(&wizardbusiness.FileServiceAdapter{FileService: fs}, "remote", "m1")
+
+	node := func(tag, host string) corestate.Node {
+		return corestate.Node{Kind: corestate.SourceKindServer, Tag: tag, Enabled: true,
+			Body: json.RawMessage(`{"type":"vless","server":"` + host + `","server_port":443,"uuid":"11111111-2222-4333-8444-555555555555"}`)}
+	}
+	status := func(at string) *corestate.SubUpdateStatus {
+		return &corestate.SubUpdateStatus{LastAttemptAt: at, LastSuccessAt: at, LastStatus: "ok"}
+	}
+	m := wizardmodels.NewWizardModel()
+	m.DataDir = layout.Data
+	m.Target = wizardtemplate.TargetSpec{GOOS: "linux", GOARCH: "arm64", Target: wizardtemplate.TargetRemote, MachineID: "m1"}
+	if m.TemplateData, err = wizardtemplate.LoadTemplateData(layout); err != nil {
+		t.Fatal(err)
+	}
+	m.SyncTemplateToTarget()
+	never := corestate.Source{ID: "never", URL: "https://example.com/never", Name: "never",
+		Node: corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true}}
+	m.Sources = []corestate.Source{{ID: "sub", URL: "https://example.com/sub", Nodes: []corestate.Node{node("OLD", "old.example")},
+		UpdateStatus: status("2026-12-22T01:00:00Z"),
+		Node:         corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true}}, never}
+	p := NewWizardPresenter(m, &GUIState{}, nil)
+	p.InitializeTemplateState()
+	if err := store.SaveCurrentState(p.CreateStateFromModel("", "")); err != nil {
+		t.Fatal(err)
+	}
+	p.savedSources = corestate.NewSourcesBase(m.Sources)
+	if err := wizardbusiness.ParseAndPreview(p, gen); err != nil {
+		t.Fatal(err)
+	}
+	if !p.nodesParsed() {
+		t.Fatal("узлы окна не разобраны")
+	}
+
+	// Мимо окна: часовой обход загрузил новый узел.
+	disk, err := store.LoadCurrentState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk.Sources[0].Nodes = []corestate.Node{node("OLD", "old.example"), node("NEW", "new.example")}
+	disk.Sources[0].UpdateStatus = status("2026-12-22T02:00:00Z")
+	if err := store.SaveCurrentState(disk); err != nil {
+		t.Fatal(err)
+	}
+
+	state := p.CreateStateFromModel("", "")
+	save := &pendingSave{state: state, base: p.savedSources, store: store, rev: m.Revision, edits: p.edits, sent: state.Sources}
+	if err := save.write(); err != nil {
+		t.Fatal(err)
+	}
+	p.finishSave(save)
+	if len(m.Sources[0].Nodes) != 2 {
+		t.Fatalf("новый узел не дошёл до окна: %+v", m.Sources[0].Nodes)
+	}
+
+	// Сборщик — как machineBuilder у открытого окна.
+	b := NewWizardPresenter(p.buildSnapshot(), &GUIState{}, nil)
+	b.draftOwner = p
+	if b.nodesParsed() {
+		t.Fatal("конфиг машины собрался бы по разбору до загрузки")
+	}
+	edit := &editDuringParse{ConfigService: gen, edit: func() {
+		m.Sources[0].Nodes[0].Enabled = false
+		p.SourcesChanged(SourcesChange{})
+	}}
+	if err := wizardbusiness.ParseAndPreview(b, edit); err != nil {
+		t.Fatal(err)
+	}
+	if !b.nodesParsed() {
+		t.Fatal("правка в окне выбросила разбор сохранённого")
+	}
+	config.StartBuildReport() // чужая сборка заняла общий отчёт
+	text, err := wizardbusiness.BuildRemoteConfig(b.buildSnapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.StartBuildReport()
+	for _, want := range []string{"old.example", "new.example"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("в конфиге машины нет %s", want)
+		}
+	}
+	lost := false
+	for _, l := range b.remoteBuildLosses() {
+		lost = lost || strings.Contains(l.Text, "never")
+	}
+	if !lost {
+		t.Errorf("потери сборки пропали: %+v", b.remoteBuildLosses())
+	}
+
+	// Вердикт ядра возвращается в окно; узлу с другим телом он не достаётся.
+	m.Sources[0].Nodes[0] = node("OLD", "moved.example")
+	b.draftDisabler().Disable(corestate.NodeLink{FolderID: "sub", Tag: "NEW"}, "bad uuid")
+	b.draftDisabler().Disable(corestate.NodeLink{FolderID: "sub", Tag: "OLD"}, "bad uuid")
+	if m.Sources[0].Nodes[1].CoreRejectedReason() != "bad uuid" || m.Sources[0].Nodes[0].CoreRejectedReason() != "" {
+		t.Errorf("вердикт ядра в окне: NEW %q, OLD %q", m.Sources[0].Nodes[1].CoreRejectedReason(), m.Sources[0].Nodes[0].CoreRejectedReason())
+	}
+}
+
+// editDuringParse правит модель окна, пока идёт разбор.
+type editDuringParse struct {
+	wizardbusiness.ConfigService
+	edit func()
+}
+
+func (e *editDuringParse) GenerateOutboundsFromParserConfig(pc *config.ParserConfig, tags map[string]int, progress func(float64, string)) (*config.OutboundGenerationResult, error) {
+	e.edit()
+	return e.ConfigService.GenerateOutboundsFromParserConfig(pc, tags, progress)
+}

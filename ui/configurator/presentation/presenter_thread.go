@@ -27,6 +27,21 @@ func (p *WizardPresenter) InUI(fn func()) {
 	<-done
 }
 
+// machineBuilder — сборщик конфига машины по снимку окна; из фоновой горутины.
+//
+// Свой презентер без окна над копией модели: разбор и сборка идут по тому, что
+// сохранили, и правка в окне посреди сборки их не сбивает. В окно возвращаются
+// только выключения узлов, отвергнутых ядром. Окна нет — собирает он сам.
+func (p *WizardPresenter) machineBuilder() *WizardPresenter {
+	if p.guiState == nil || p.guiState.Window == nil {
+		return p
+	}
+	b := NewWizardPresenter(p.buildSnapshot(), &GUIState{}, p.templateLoader)
+	b.model.AutoParseInProgress = false // разбор окна идёт по модели окна
+	b.draftOwner = p
+	return b
+}
+
 // parseNodes — разбор узлов модели; из фоновой горутины.
 func (p *WizardPresenter) parseNodes(ac *core.AppController) error {
 	return wizardbusiness.ParseAndPreviewOn(p,

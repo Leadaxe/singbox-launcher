@@ -56,6 +56,10 @@ type WizardPresenter struct {
 	outboundOptionsDebounceTimer *time.Timer
 
 	windowOrigin
+
+	// draftOwner — окно, для чьей машины этот презентер собирает конфиг по
+	// снимку (machineBuilder); nil — сам себе хозяин.
+	draftOwner *WizardPresenter
 }
 
 // NewWizardPresenter создает новый презентер визарда.

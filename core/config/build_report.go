@@ -147,7 +147,42 @@ var (
 	buildReportReady bool
 	// buildReportGen — номер попытки, чьи записи сейчас лежат в отчёте.
 	buildReportGen BuildGeneration
+	// buildAttempts — последние попытки со своими записями. Обогнанную попытку
+	// общий отчёт больше не показывает, но её сборщик свои потери дочитает
+	// (BuildReportOf).
+	buildAttempts []*buildAttempt
 )
+
+type buildAttempt struct {
+	gen     BuildGeneration
+	entries []BuildReportEntry
+}
+
+// keptBuildAttempts — сколько попыток помнить: параллельных писателей у
+// реестра единицы.
+const keptBuildAttempts = 16
+
+// attemptLocked — попытка gen; nil — такой не открывали или она забыта.
+// Вызывать под замком.
+func attemptLocked(gen BuildGeneration) *buildAttempt {
+	for _, a := range buildAttempts {
+		if a.gen == gen {
+			return a
+		}
+	}
+	return nil
+}
+
+// BuildReportOf — записи попытки gen, даже если её уже обогнали.
+func BuildReportOf(gen BuildGeneration) []BuildReportEntry {
+	buildReportMu.RLock()
+	defer buildReportMu.RUnlock()
+	a := attemptLocked(gen)
+	if a == nil {
+		return nil
+	}
+	return append([]BuildReportEntry(nil), a.entries...)
+}
 
 // ResetBuildReport стирает отчёт и снимает признак состоявшейся сборки.
 //
@@ -177,6 +212,10 @@ func StartBuildReport() BuildGeneration {
 	buildReport = nil
 	buildReportReady = false
 	buildReportGen++
+	buildAttempts = append(buildAttempts, &buildAttempt{gen: buildReportGen})
+	if extra := len(buildAttempts) - keptBuildAttempts; extra > 0 {
+		buildAttempts = append([]*buildAttempt(nil), buildAttempts[extra:]...)
+	}
 	return buildReportGen
 }
 
@@ -201,8 +240,9 @@ func FinishBuildReport(gen BuildGeneration) bool {
 
 // AddBuildReportEntries доливает записи в отчёт попытки gen.
 //
-// Записи чужой (обогнанной или инвалидированной) попытки отбрасываются: они
-// описывают не ту конфигурацию, которую отчёт сейчас представляет.
+// Записи чужой (обогнанной или инвалидированной) попытки в общий отчёт не
+// идут: они описывают не ту конфигурацию, которую он сейчас представляет.
+// Остаются у самой попытки (BuildReportOf).
 //
 // Дубликаты (тот же вид + тот же источник + тот же субъект) игнорируются:
 // поставщиков у отчёта несколько и работают они в разное время — парсер знает
@@ -215,18 +255,21 @@ func AddBuildReportEntries(gen BuildGeneration, list []BuildReportEntry) {
 	}
 	buildReportMu.Lock()
 	defer buildReportMu.Unlock()
-	if gen != buildReportGen {
+	a := attemptLocked(gen)
+	if a == nil {
 		return
 	}
 	for _, e := range list {
-		if buildReportHasLocked(e) {
-			continue
+		if !hasEntry(a.entries, e) {
+			a.entries = append(a.entries, e)
 		}
-		buildReport = append(buildReport, e)
+	}
+	if gen == buildReportGen {
+		buildReport = a.entries
 	}
 }
 
-// buildReportHasLocked — есть ли уже такая запись. Вызывать под замком.
+// hasEntry — есть ли уже такая запись.
 //
 // Reason входит в равенство у ВСЕХ видов, кроме nodes_dropped. Причина в
 // форме субъекта: у `emit_degraded` Subject — это ИМЯ ИСТОЧНИКА, одно на все
@@ -239,8 +282,8 @@ func AddBuildReportEntries(gen BuildGeneration, list []BuildReportEntry) {
 // подписки на 500 узлов один сломанный переход снимает их все, и сравнение
 // причин развернуло бы этот вид обратно в 500 строк шума — ровно то, ради
 // чего он и группируется по источнику.
-func buildReportHasLocked(e BuildReportEntry) bool {
-	for _, have := range buildReport {
+func hasEntry(entries []BuildReportEntry, e BuildReportEntry) bool {
+	for _, have := range entries {
 		if have.Kind != e.Kind || have.SourceID != e.SourceID ||
 			have.SourceLabel != e.SourceLabel || have.Subject != e.Subject {
 			continue

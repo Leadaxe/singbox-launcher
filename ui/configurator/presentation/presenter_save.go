@@ -50,7 +50,6 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
-	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -319,27 +318,26 @@ func (p *WizardPresenter) completeSaveOperation() {
 // поднимаются: они означают «локальный config.json устарел», а remote-Save
 // его не касается.
 func (p *WizardPresenter) exportRemoteConfig() {
-	outPath, err := p.writeRemoteConfig(false)
+	builder := p.machineBuilder()
+	p.UpdateSaveStatusText(locale.T("Parsing subscriptions..."))
+	outPath, err := builder.writeRemoteConfig(false)
 	if err != nil {
 		p.UpdateUI(func() {
 			dialog.ShowError(err, p.guiState.Window)
 		})
 		return
 	}
-	lines := p.remoteBuildLosses()
+	lines := builder.remoteBuildLosses()
 	p.UpdateUI(func() {
 		p.showRemoteExportDialog(outPath, lines)
 	})
 }
 
 // remoteBuildLosses — потери только что собранного конфига машины, теми же
-// строками, что на «Итоге». nil — потерь нет или в реестре уже чужая сборка.
+// строками, что на «Итоге». Читаются записи своей попытки: общий отчёт за время
+// проверки ядром могла занять чужая сборка.
 func (p *WizardPresenter) remoteBuildLosses() []wizardbusiness.BuildReportLine {
-	entries, ready, gen := config.BuildReport()
-	if !ready || gen != p.BuildReportGen() {
-		return nil
-	}
-	return wizardbusiness.BuildReportLines(entries)
+	return wizardbusiness.BuildReportLines(config.BuildReportOf(p.BuildReportGen()))
 }
 
 // writeRemoteConfig — тело exportRemoteConfig без UI: разбор нод при
@@ -389,7 +387,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 		return "", errors.New(locale.T(saveRemoteNeedsConnectText))
 	}
 	ac.EnsureMachineRuleSets(machineID)
-	configText, err := buildRemoteSnapshot(p.buildSnapshot())
+	configText, err := wizardbusiness.BuildRemoteConfig(p.buildSnapshot())
 	if err != nil {
 		debuglog.ErrorLog("exportRemoteConfig: build failed: %v", err)
 		return "", err
@@ -444,15 +442,6 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	return outPath, nil
 }
 
-// buildRemoteSnapshot — BuildRemoteConfig, который не собирает конфиг без
-// узлов: правка, успевшая после разбора, выбрасывает его результат.
-func buildRemoteSnapshot(snap *wizardmodels.WizardModel) (string, error) {
-	if snap.PreviewNeedsParse && len(snap.GeneratedOutbounds) == 0 {
-		return "", errors.New(locale.T(saveRemoteNeedsParseText))
-	}
-	return wizardbusiness.BuildRemoteConfig(snap)
-}
-
 // WriteRemoteConfig — writeRemoteConfig для сборки без окна Мастера
 // (configurator.RebuildMachineConfig, Save choice вкладки Network у Remote).
 func (p *WizardPresenter) WriteRemoteConfig() (string, error) {
@@ -487,7 +476,7 @@ func (p *WizardPresenter) MaterializeAfterClose() {
 		return
 	}
 	if p.ConfigTarget() == constants.ConfigTargetRemote {
-		if _, err := p.writeRemoteConfig(false); err != nil {
+		if _, err := p.machineBuilder().writeRemoteConfig(false); err != nil {
 			debuglog.WarnLog("Close→Save: remote config for machine %q not written: %v", p.ConfigMachineID(), err)
 			if ac.UIService != nil && ac.UIService.MainWindow != nil {
 				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), err)
@@ -603,7 +592,6 @@ func (p *WizardPresenter) modelHasRuleSetFiles() bool {
 // горутины Save). Ждёт уже идущий фоновый разбор, иначе запускает свой.
 // Возвращает false, если нод так и не появилось.
 func (p *WizardPresenter) parseOutboundsForSave() bool {
-	p.UpdateSaveStatusText(locale.T("Parsing subscriptions..."))
 	if !p.EnsureOutboundsParsed() {
 		return false
 	}

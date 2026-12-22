@@ -36,17 +36,21 @@ package config
 // модели) сборка не вправе ни стирать записи текущей, ни доливать свои.
 func SetExcludedSources(gen BuildGeneration, list []SourceExclusion) {
 	buildReportMu.Lock()
-	if gen != buildReportGen {
+	a := attemptLocked(gen)
+	if a == nil {
 		buildReportMu.Unlock()
 		return
 	}
-	kept := buildReport[:0]
-	for _, e := range buildReport {
+	kept := make([]BuildReportEntry, 0, len(a.entries))
+	for _, e := range a.entries {
 		if e.Kind != BuildReportSourceExcluded {
 			kept = append(kept, e)
 		}
 	}
-	buildReport = kept
+	a.entries = kept
+	if gen == buildReportGen {
+		buildReport = kept
+	}
 	buildReportMu.Unlock()
 	AppendExcludedSources(gen, list)
 }
