@@ -397,6 +397,7 @@ Directions / Rules / DNS / Vars / WARP), загрузка v2–v10 с мигра
 | `rebuild_corereject.go` | Ядро отвергло узел → приложение выключает этот узел, пересобирает и снова зовёт `sing-box check` (`RunRejectLoop`, `DisableNodeNamedByCore`). |
 | `build_report_feed.go` | Переводит итоги конвейера (парсер, статус загрузки, санитайзер, срезанные detour'ы, предупреждения графа) в записи отчёта сборки; общий для боевой сборки (`rebuild.go`) и сборки в памяти конфигуратора (`ui/configurator/business`). |
 | `auto_update.go` | Событийное авто-обновление по источникам ([SPEC 052](../SPECS/052-F-C-CONNECTIONS_REDESIGN/SPEC.md)): цикл heartbeat, таймеры повторов, подписка на `VpnStateChanged`. |
+| `auto_updater.go` | `autoUpdater` — память автообновления в `AppController`: ожидающие повторы и паузы между VPN-событиями у подписок и наборов правил, плашка «обновились». |
 | `srs_refresh.go` | Обновление локальных наборов правил (`.srs`): часовой цикл `auto_update.go` перекачивает файлы с истёкшим периодом, сборка и старт ядра докачивают только отсутствующие; свежесть — время изменения файла. |
 | `machine_auto_deploy.go` | Автообновление подписок удалённых машин и автодеплой, когда изменились только узлы: идёт после локального обхода по машинам с `AutoDeploySubscriptions`; `AutoDeployMachine` обслуживает запуск через Debug API. |
 | `log_level.go` | Headless-применение уровня логов (Load→мутация→Save). |

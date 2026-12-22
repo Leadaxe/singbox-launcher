@@ -42,7 +42,7 @@
 - Configurator: when the core rejects a chain or an auto group of your own, the **Final** tab turns it off and goes on; the check used to stop with an error.
 - The list of servers turned off because the core rejected them names the folder or subscription each one comes from.
 - Tailscale: **Save choice** no longer writes the exit node to your own server when the running node with that name comes from a subscription.
-- The window no longer slows down or hangs when the installed core cannot start or does not answer: the core is asked once, not on every window update.
+- The window no longer slows down or hangs when the installed core cannot start or does not answer: the core is asked once and in the background, the status shows “Core Status Checking...” meanwhile.
 - Pairing a machine again no longer cuts it off if the app is closed or the disk fails halfway: the old keys stay until the new ones are recorded.
 - The machine's file list no longer shows unfinished rule set downloads.
 - The VPN starts from your own servers when the only subscription has never loaded; the build report warns about that subscription.
@@ -100,7 +100,7 @@
 - Конфигуратор: если ядро отвергло вашу цепочку или авто-группу, вкладка **Final** выключает её и продолжает; раньше проверка останавливалась с ошибкой.
 - В списке серверов, выключенных после отказа ядра, видно, из какой папки или подписки каждый из них.
 - Tailscale: **Save choice** больше не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.
-- Окно больше не тормозит и не зависает, если установленное ядро не запускается или не отвечает: ядро спрашивают один раз, а не при каждом обновлении окна.
+- Окно больше не тормозит и не зависает, если установленное ядро не запускается или не отвечает: ядро спрашивают один раз и в фоне, а в статусе тем временем написано «Статус ядра: Проверка...».
 - Повторное сопряжение машины больше не лишает связи с ней, если программу закрыли или диск отказал на полпути: старые ключи остаются, пока не записаны новые.
 - В списке файлов машины больше не видно недокачанных наборов правил.
 - VPN запускается на своих серверах, если единственная подписка ещё ни разу не загрузилась; о самой подписке предупреждает отчёт сборки.

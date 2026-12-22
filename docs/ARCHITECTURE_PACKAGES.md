@@ -395,6 +395,7 @@ semantics: `contract/docs/BACKUP.md`.
 | `rebuild_corereject.go` | Core rejected a node → the app disables that node, rebuilds and runs `sing-box check` again (`RunRejectLoop`, `DisableNodeNamedByCore`). |
 | `build_report_feed.go` | Turns pipeline results (parser, fetch status, sanitizer, stripped detours, graph warnings) into build report entries; shared by the real build (`rebuild.go`) and the configurator's in-memory build (`ui/configurator/business`). |
 | `auto_update.go` | [SPEC 052](../SPECS/052-F-C-CONNECTIONS_REDESIGN/SPEC.md) per-source event-driven auto-update: heartbeat loop, retry timers, subscribes `VpnStateChanged`. |
+| `auto_updater.go` | `autoUpdater` — in-memory side of auto-update held by `AppController`: pending retries and event cooldowns of subscriptions and rule-sets, the "updated" notice. |
 | `srs_refresh.go` | Refresh of local rule-sets (`.srs`): the hourly loop of `auto_update.go` re-downloads files whose period expired, build and core start download only missing files; freshness is the file's modification time. |
 | `machine_auto_deploy.go` | Auto-update of remote machines' subscriptions and auto-deploy when only the nodes changed: runs after the local sweep for machines with `AutoDeploySubscriptions`; `AutoDeployMachine` serves the Debug API run. |
 | `log_level.go` | Headless log-level apply (Load→mutate→Save). |
