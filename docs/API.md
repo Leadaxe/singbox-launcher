@@ -227,7 +227,7 @@ Export writes **format 1.0** only: the file is the launcher state, so per-node r
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` are the `lx_backup` markers import understands, `writes` the format names `?format=` accepts |
 | GET | `/backup/export` | The backup file (format 1.0) as the response body. Directions carry their merged body — template or preset plus patches, the same as `/state/outbounds/resolved`. `?format=` may be omitted or `1.0`; `?format=0.12` answers `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` wraps the file as `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json` |
+| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json`. A running core is not restarted and keeps the previous config: call `/action/stop`, then `/action/start` |
 
 Export losses are never silent: without the envelope the codes travel in the `X-Backup-Warnings` header as a JSON array; with `?envelope=1` they are the `warnings` field. The plain response also carries `Content-Disposition` with the same suggested filename the UI offers.
 

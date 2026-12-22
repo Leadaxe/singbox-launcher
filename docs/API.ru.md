@@ -227,7 +227,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` это маркеры `lx_backup`, которые понимает импорт, `writes` — имена форматов, которые принимает `?format=` |
 | GET | `/backup/export` | Файл бэкапа (формат 1.0) телом ответа. Направления едут телом после слияния — шаблон или пресет плюс патчи, как в `/state/outbounds/resolved`. `?format=` можно не указывать или указать `1.0`; `?format=0.12` отвечает `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` заворачивает файл в `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json` |
+| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json`. Работающее ядро не перезапускается и остаётся на прежнем конфиге: вызовите `/action/stop`, затем `/action/start` |
 
 Потери экспорта не молчаливы: без конверта коды едут заголовком `X-Backup-Warnings` JSON-массивом, с `?envelope=1` — полем `warnings`. У простого ответа есть и `Content-Disposition` с тем же предлагаемым именем файла, что показывает UI.
 
