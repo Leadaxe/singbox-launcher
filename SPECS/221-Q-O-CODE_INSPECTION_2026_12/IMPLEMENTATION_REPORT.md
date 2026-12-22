@@ -766,6 +766,31 @@
 
 После каждого файла, на выгрузке закоммиченного кода с ним: `go build ./...`, `go vet` пакета, `TestEngineVsConfCorpus`, `TestEngineVsXrayCorpus`, `TestNoSchemeNamesInEngine`, `TestSanitize*`, `TestRemoteRegistry*`, `TestIDSpace*`, `TestRegistryCodeRefsResolve`, `TestGoldenScenarios`. Живая проверка не нужна: поведение не менялось.
 
+## R13b. Разрез больших файлов `ui/`
+
+Находка [FINDINGS_UI.md](FINDINGS_UI.md) №21, первая часть. Приём тот же, что в R13a: объявления верхнего уровня перенесены с комментариями в новые файлы того же пакета.
+
+| Файл | Было строк | Стало | Новые файлы | Коммит |
+|---|---|---|---|---|
+| `ui/configurator/tabs/source_edit_window.go` | 3079 | 2573 | `source_edit_model.go` 358, `source_edit_dialogs.go` 178 | `f9e86c21` |
+| `ui/configurator/tabs/source_tab.go` | 1887 | 1397 | `source_delete_dialogs.go` 251, `source_preview_all.go` 164, `source_mutation.go` 90, `directions_tab.go` 47 | `05d985af` |
+| `ui/configurator/tabs/dns_tab.go` | 1397 | 584 | `dns_server_list.go` 536, `dns_server_dialog.go` 322 | `5761e54a` |
+| `ui/machine_list_panel.go` | 1407 | 1096 | `machine_deploy.go` 228, `machine_list_widgets.go` 110 | `8a05384e`, `5185ffc8` |
+| `ui/core_dashboard_tab.go` | 1184 | 926 | `core_dashboard_states.go` 277 | `8352a353` |
+| `ui/proxy_list_panel.go` | 2428 | 2255 | `proxy_list_panel_handle.go` 150, `proxy_list_unreachable.go` 40 | `c706266e` |
+
+- **Построители-замыкания не тронуты:** в `source_edit_window.go` это 2408 строк, в `proxy_list_panel.go` — 2214, в `source_tab.go` — 1312.
+- **`source_mutation.go`** содержит одно объявление, `refreshOneSourceFromUI`: остальные правки источников живут внутри `CreateSourcesTab`.
+- **Единственное изменение кода** (`5185ffc8`): одинаковые хвосты `togglePower` и `restartCore` сведены в `finishCoreCommand`. Тексты и записи журнала прежние.
+- **Группы длинных текстов** в `dns_tab.go` и `machine_list_panel.go` разделены: проверка перевода ищет значение константы в том же файле, где она показана.
+- **Имена файлов в других местах.** В `build/` и `tools/` они не зашиты; исключения перевода стоят строкой в коде и переехали вместе с ней. Описание в начале `source_tab.go` приведено к тому, что в нём осталось. Не тронуты номера строк в `contract/docs/NODE_LINK.md` (правка контракта требует бампа) и прошлые заметки к выпускам.
+
+Проверка «ничего не потеряно»: тексты всех объявлений обоих пакетов со свободными комментариями до и после совпали. Исключения — две разделённые группы констант и выравнивание пробелами двух однострочных методов.
+
+После каждого файла: `gofmt -l`, `go build ./...`, `go vet` пакета, `hardcoded_check --strict`, `l10n_check --strict`, тесты пакета из `build/ui_tests.txt`. Окна вживую не проверялись, полного прогона CI на этом коде не было.
+
+Живая проверка (только хвост питания): вкладка Remote, у подключённой машины Stop — список узлов пустеет; Start — узлы появляются; Restart — узлы появляются снова.
+
 ## R12b. Мёртвый код `ui` и `internal`, диалоги, пересылки контроллера
 
 Находки [FINDINGS_UI.md](FINDINGS_UI.md) №17, №22 и пересылки из [FINDINGS_CORE.md](FINDINGS_CORE.md) №24 подтвердились. Поведение программы не менялось.
