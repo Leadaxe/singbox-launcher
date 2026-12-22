@@ -542,6 +542,7 @@ func showEditPresetRefDialog(
 	editWindow.SetCloseIntercept(func() {
 		editWindow.Close()
 	})
+	presenter.HoldCloseWhileOpen(editWindow)
 	editWindow.Show()
 }
 

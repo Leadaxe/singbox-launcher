@@ -362,30 +362,9 @@ func buildWizardWindow(
 	presenter := wizardpresentation.NewWizardPresenter(model, guiState, templateLoader)
 	windowKey := target.WizardWindowKey()
 	if ac.UIService != nil {
-		// Focus any open child window (View, Outbound Edit, or rule dialog) so click on wizard brings focus to it.
-		// Дочерние окна у каждого Конфигуратора свои — функция едет в запись
-		// его окна в реестре.
-		focusChildWindows := func() {
-			if w := presenter.OpenViewWindow(); w != nil {
-				w.RequestFocus()
-				return
-			}
-			if w := presenter.OpenOutboundEditWindow(); w != nil {
-				w.RequestFocus()
-				return
-			}
-			openDialogs := presenter.OpenRuleDialogs()
-			for _, dlg := range openDialogs {
-				if dlg != nil {
-					dlg.Show()
-					dlg.RequestFocus()
-					return
-				}
-			}
-		}
 		ac.UIService.SetWizardWindow(windowKey, uiservice.WizardWindowEntry{
 			Window:            wizardWindow,
-			FocusChildWindows: focusChildWindows,
+			FocusChildWindows: func() { presenter.RaiseChildWindow() },
 			OpenSource: func(tag string) bool {
 				return wizardtabs.OpenSourceEditorByTag(presenter, guiState, tag)
 			},
@@ -591,9 +570,8 @@ func createWizardTabs(presenter *wizardpresentation.WizardPresenter, guiState *w
 	}
 	guiState.Tabs = tabs
 
-	// Overlay that redirects clicks to open rule dialog when present
-	ac := core.GetController()
-	guiState.ChildWindowsOverlay = components.NewClickRedirect(ac.UIService)
+	// Пока открыто дочернее окно, клик по Конфигуратору поднимает его.
+	guiState.ChildWindowsOverlay = components.NewClickRedirect(func() { presenter.RaiseChildWindow() })
 	guiState.ChildWindowsOverlay.Hide()
 
 	var rulesTabItem *container.TabItem
@@ -655,6 +633,9 @@ func createStateManagementButtons(presenter *wizardpresentation.WizardPresenter,
 	guiState.ReadButton.Importance = widget.MediumImportance
 
 	guiState.SaveAsButton = widget.NewButton(locale.T("Save As"), func() {
+		if presenter.RaiseChildWindow() {
+			return
+		}
 		handleSaveAsButton(presenter, wizardWindow)
 	})
 	guiState.SaveAsButton.Importance = widget.MediumImportance
@@ -697,6 +678,9 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 func createSaveButtonWithProgress(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState) {
 	guiState.SaveButton = widget.NewButton(locale.T("Save"), func() {
 		debuglog.InfoLog("wizard: Save button clicked")
+		if presenter.RaiseChildWindow() {
+			return // Save закрывает Конфигуратор, как и крестик
+		}
 		presenter.SaveConfig()
 	})
 	guiState.SaveButton.Importance = widget.HighImportance
@@ -1262,6 +1246,12 @@ func handleSaveAsButton(presenter *wizardpresentation.WizardPresenter, wizardWin
 // сохранённого state'а. Если до этого был Save — rebuild уже сработал тогда.
 func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, wizardWindow fyne.Window) {
 	debuglog.InfoLog("handleCloseButton: called")
+
+	// Дочернее окно правит модель этого Конфигуратора: закройся он первым,
+	// Save в том окне ушёл бы в никуда.
+	if presenter.RaiseChildWindow() {
+		return
+	}
 
 	// Слить GUI→модель без MarkAsChanged: иначе ложное «есть изменения» из-за расхождений виджет/модель при закрытии
 	presenter.MergeGUIToModel()

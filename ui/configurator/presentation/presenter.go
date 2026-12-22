@@ -44,6 +44,7 @@ type WizardPresenter struct {
 	guiState               *GUIState
 	templateLoader         wizardbusiness.TemplateLoader
 	openRuleDialogs        map[int]fyne.Window
+	heldWindows            []fyne.Window                            // окна правки без накладки (HoldCloseWhileOpen)
 	openViewWindow         fyne.Window                              // single View (source servers) window
 	openOutboundEditWindow fyne.Window                              // single Outbound Edit/Add window
 	hasChanges             bool                                     // Отслеживает наличие несохранённых изменений
@@ -166,6 +167,8 @@ func (p *WizardPresenter) DialogParent() fyne.Window {
 //   - Rule dialogs use a map (`OpenRuleDialogs`) keyed by rule index; only
 //     one is open at a time but the indexing is preserved so a re-open
 //     reuses the same key.
+//   - Editors that leave the tabs reachable (preset rule, DNS, Add server,
+//     WARP) call HoldCloseWhileOpen instead: no overlay, only the close guard.
 //
 // See `docs/ARCHITECTURE.md` UIService entry for the relation with
 // `WizardWindowEntry.FocusChildWindows` / `wizardOverlayEnabled`.
@@ -187,6 +190,47 @@ func (p *WizardPresenter) SetOutboundEditWindow(w fyne.Window) { p.openOutboundE
 
 // ClearOutboundEditWindow unregisters the Outbound Edit window.
 func (p *WizardPresenter) ClearOutboundEditWindow() { p.openOutboundEditWindow = nil }
+
+// HoldCloseWhileOpen — не давать закрыть Конфигуратор, пока открыто окно w:
+// оно правит его модель. Накладку такое окно не поднимает — рядом с ним
+// вкладки Конфигуратора остаются доступны. Занимает SetOnClosed окна.
+func (p *WizardPresenter) HoldCloseWhileOpen(w fyne.Window) {
+	p.heldWindows = append(p.heldWindows, w)
+	w.SetOnClosed(func() {
+		for i, h := range p.heldWindows {
+			if h == w {
+				p.heldWindows = append(p.heldWindows[:i:i], p.heldWindows[i+1:]...)
+				return
+			}
+		}
+	})
+}
+
+// RaiseChildWindow поднимает открытое дочернее окно этого Конфигуратора.
+// false — таких нет.
+func (p *WizardPresenter) RaiseChildWindow() bool {
+	child := p.openViewWindow
+	if child == nil {
+		child = p.openOutboundEditWindow
+	}
+	if child == nil {
+		for _, w := range p.openRuleDialogs {
+			if w != nil {
+				child = w
+				break
+			}
+		}
+	}
+	if child == nil && len(p.heldWindows) > 0 {
+		child = p.heldWindows[len(p.heldWindows)-1]
+	}
+	if child == nil {
+		return false
+	}
+	child.Show()
+	child.RequestFocus()
+	return true
+}
 
 // UpdateChildOverlay shows or hides the child-windows overlay based on open rule dialogs, View window, and Outbound Edit window.
 func (p *WizardPresenter) UpdateChildOverlay() {

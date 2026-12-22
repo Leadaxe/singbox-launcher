@@ -46,7 +46,19 @@ func InitWizardOverlay(app *App, controller *core.AppController) {
 	}
 
 	// Create overlay widget and attach it on top of the tabs
-	overlay := components.NewClickRedirect(controller.UIService)
+	overlay := components.NewClickRedirect(func() {
+		// Открыто несколько Конфигураторов (SPEC 178) — поднимается локальный,
+		// иначе любой: главное окно — окно этой машины.
+		entry, ok := controller.UIService.AnyWizardWindow()
+		if !ok {
+			return
+		}
+		entry.Window.Show()
+		entry.Window.RequestFocus()
+		if entry.FocusChildWindows != nil {
+			entry.FocusChildWindows()
+		}
+	})
 	app.overlay = overlay
 	app.content = container.NewStack(app.tabs, overlay)
 

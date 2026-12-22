@@ -1359,6 +1359,7 @@ func showDNSServerDialog(
 	editWin.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
 	editWin.Resize(fyne.NewSize(660, 620))
 	fynewidget.CenterOnScreen(editWin)
+	p.HoldCloseWhileOpen(editWin)
 	editWin.Show()
 }
 

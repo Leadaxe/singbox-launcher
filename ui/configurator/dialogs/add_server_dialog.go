@@ -105,6 +105,7 @@ func ShowAddServerDialog(presenter *wizardpresentation.WizardPresenter, owner fy
 	addWindow.Resize(fyne.NewSize(640, 680))
 	fynewidget.CenterOnScreen(addWindow)
 	addWindow.SetCloseIntercept(func() { addWindow.Close() })
+	presenter.HoldCloseWhileOpen(addWindow)
 	addWindow.Show()
 }
 

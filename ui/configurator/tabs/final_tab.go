@@ -103,6 +103,9 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 	// «куда сохранить» здесь означал бы вторую, побочную копию, а
 	// пользователю нужно применить настройки.
 	saveBtn := widget.NewButton(locale.T("Save"), func() {
+		if presenter.RaiseChildWindow() {
+			return
+		}
 		presenter.SaveConfig()
 	})
 	saveBtn.Importance = widget.HighImportance

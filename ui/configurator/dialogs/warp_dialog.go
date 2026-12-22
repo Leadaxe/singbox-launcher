@@ -104,6 +104,7 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 		}
 		warpWindow.Close()
 	})
+	presenter.HoldCloseWhileOpen(warpWindow)
 	warpWindow.Show()
 	if quick != nil && autoRun {
 		quick.run(map[warp.Transport]bool{warp.TransportAWG: true, warp.TransportMasque: true})
