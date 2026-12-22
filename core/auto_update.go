@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"time"
 
 	"singbox-launcher/core/events"
@@ -19,10 +20,12 @@ import (
 //     Для каждой enabled subscription смотрим `meta.last_fetched_at`. Если
 //     `now - last_fetched_at >= effective_reload` (per-source override или
 //     `defaults.reload`) → fetch только этого source через
-//     `RefreshSingleSubscription(id)`. Свежие источники пропускаются.
+//     `RefreshSingleSubscription(id)`. Свежие источники пропускаются;
+//     источник, чья последняя загрузка не удалась, свежим не считается.
 //
-//   - **Failure → 15-сек retry**: если RefreshSingleSubscription вернул
-//     ошибку, планируем `time.AfterFunc(15s, retry)`. Один retry — не
+//   - **Failure → 15-сек retry**: если загрузка не удалась (статус `err`
+//     источника либо ошибка чтения/записи состояния), планируем
+//     `time.AfterFunc(15s, retry)`. Один retry — не
 //     рекурсивный; если retry тоже упал, ждём следующий heartbeat (1ч)
 //     или VPN-event.
 //
@@ -152,7 +155,8 @@ func (ac *AppController) runScheduledRefresh(trigger string) {
 		if src.Kind != state.SourceKindSubscription || !src.Enabled || src.URL == "" {
 			continue
 		}
-		if !sourceIsStale(&src, settings, now) {
+		// Неудача ждёт следующего обхода, а не полного периода источника.
+		if !subscriptionFetchFailed(&src) && !sourceIsStale(&src, settings, now) {
 			skipped++
 			continue
 		}
@@ -212,10 +216,7 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 		return
 	}
 	debuglog.DebugLog("Auto-update[%s]: refreshing source %s", trigger, sourceID)
-	_, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
-	if changed {
-		ac.noteSubscriptionsUpdated()
-	}
+	err := ac.fetchSourceForAutoUpdate(sourceID)
 	if err == nil {
 		ac.cancelRetryTimer(sourceID) // на success отменяем pending retry
 		return
@@ -223,6 +224,19 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 	debuglog.WarnLog("Auto-update[%s]: refresh failed for %s: %v — scheduling retry in %v",
 		trigger, sourceID, err, autoUpdateRetryDelay)
 	ac.scheduleSourceRetry(sourceID)
+}
+
+// fetchSourceForAutoUpdate — загрузка одного источника. Неудача загрузки
+// возвращается ошибкой: refreshSingleSubscription оставляет её в UpdateStatus.
+func (ac *AppController) fetchSourceForAutoUpdate(sourceID string) error {
+	src, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
+	if changed {
+		ac.noteSubscriptionsUpdated()
+	}
+	if err == nil && subscriptionFetchFailed(src) {
+		err = errors.New(src.UpdateStatus.LastErrorMsg)
+	}
+	return err
 }
 
 // scheduleSourceRetry — таймер на 15s; повторно не рекурсирует
@@ -240,22 +254,25 @@ func (ac *AppController) scheduleSourceRetry(sourceID string) {
 		existing.Stop()
 	}
 	ac.autoUpdateRetryTimers[sourceID] = time.AfterFunc(autoUpdateRetryDelay, func() {
-		if ac.ConfigService == nil {
-			return
-		}
-		debuglog.InfoLog("Auto-update[retry-15s]: refreshing source %s", sourceID)
-		_, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
-		if changed {
-			ac.noteSubscriptionsUpdated()
-		}
-		if err != nil {
-			debuglog.WarnLog("Auto-update[retry-15s]: source %s still failing: %v "+
-				"(next attempt at next heartbeat or VPN event)", sourceID, err)
-		}
-		// Cleanup map entry; не запускаем второй retry.
+		// Запись снимается до загрузки: таймер, поставленный тем временем
+		// другим триггером, остаётся в карте, и его можно отменить.
 		ac.autoUpdateRetryMu.Lock()
 		delete(ac.autoUpdateRetryTimers, sourceID)
 		ac.autoUpdateRetryMu.Unlock()
+
+		// За 15 секунд автообновление могли выключить, а данные — начать
+		// переносить в другую папку.
+		if ac.ConfigService == nil || ac.IsStorageSwitching() ||
+			(ac.StateService != nil && !ac.StateService.IsAutoUpdateEnabled()) {
+			debuglog.DebugLog("Auto-update[retry-15s]: skipped for source %s", sourceID)
+			return
+		}
+		debuglog.InfoLog("Auto-update[retry-15s]: refreshing source %s", sourceID)
+		// Второй retry не планируется.
+		if err := ac.fetchSourceForAutoUpdate(sourceID); err != nil {
+			debuglog.WarnLog("Auto-update[retry-15s]: source %s still failing: %v "+
+				"(next attempt at next heartbeat or VPN event)", sourceID, err)
+		}
 	})
 }
 
