@@ -86,5 +86,5 @@
 
 Остатки в коде:
 
-- Кнопка документации в форме Направления (`ui/configurator/outbounds_configurator/edit_dialog.go:294`) ведёт на раздел `ParserConfig.md`, которого больше нет; `ui/configurator/tabs/source_tab.go:62` — на старый коммит того же документа. Обе перевести на `DIRECTION_FILTERS.md`.
+- Кнопка документации в форме Направления (`ui/configurator/outbounds_configurator/edit_dialog.go:294`) ведёт на раздел `ParserConfig.md`, которого больше нет: перевести на `DIRECTION_FILTERS.md`. Ссылка о форматах прямых ссылок (`ui/configurator/tabs/source_tab.go:62`) ведёт на старый коммит того же документа: перевести на `Protocols.md`.
 - Устаревшие комментарии: `core/state/state.go:44`, `core/debugapi/state_endpoints.go:132, 154`.
