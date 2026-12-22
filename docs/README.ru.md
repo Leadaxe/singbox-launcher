@@ -9,7 +9,7 @@
 
 | Документ | О чём |
 |---|---|
-| [TROUBLESHOOTING.ru.md](TROUBLESHOOTING.ru.md) | Известные проблемы по платформам: ядро не стартует, ошибки сертификатов, REALITY, detour, загрузки, TUN и права в Linux |
+| [TROUBLESHOOTING.ru.md](TROUBLESHOOTING.ru.md) | Известные проблемы по платформам: ядро не стартует, ошибки сертификатов, REALITY, detour, профили OpenVPN, загрузки, TUN и права в Linux |
 | [DIRECTION_FILTERS.ru.md](DIRECTION_FILTERS.ru.md) | Как Направление выбирает узлы: синтаксис фильтра, инверсия, узел по умолчанию, что будет, если ничего не подошло |
 | [TRAFFIC_PROFILER.ru.md](TRAFFIC_PROFILER.ru.md) | Профайлер трафика: что он записывает и как это читать |
 | [DAEMON_AND_REMOTE.ru.md](DAEMON_AND_REMOTE.ru.md) | Ядро в режиме демона, привязка и управление удалёнными машинами |

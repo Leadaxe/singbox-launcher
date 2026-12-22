@@ -9,7 +9,7 @@ pair (`NAME.ru.md`).
 
 | Document | What it covers |
 |---|---|
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Known problems by platform: the core does not start, certificate errors, REALITY, detour, downloads, Linux TUN and capabilities |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Known problems by platform: the core does not start, certificate errors, REALITY, detour, OpenVPN profiles, downloads, Linux TUN and capabilities |
 | [DIRECTION_FILTERS.md](DIRECTION_FILTERS.md) | How a Direction picks its nodes: the filter syntax, invert, the default node, what happens when nothing matches |
 | [TRAFFIC_PROFILER.md](TRAFFIC_PROFILER.md) | The Traffic Profiler: what it records and how to read it |
 | [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md) | Running the core as a daemon, pairing and managing remote machines |

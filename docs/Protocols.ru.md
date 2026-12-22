@@ -39,7 +39,7 @@
 - [Коды деградации на узле](#коды-деградации-на-узле) — как код попадает на узел и где живёт
 - [Share URI из outbound](#share-uri-из-outbound-и-wireguard-endpoint-обратно-к-ссылке) — обратное направление, из `config.json` снова в ссылку
 - [Документы и исходный код парсера URI](#документы-и-исходный-код-парсера-uri)
-- [Голый `.conf`-текст, Amnezia `vpn://`, добавление из файла](#amnezia-vpn) — входные формы, которые не являются ссылками
+- [Голый `.conf`-текст, Amnezia `vpn://`, OpenVPN `.ovpn`, добавление из файла](#amnezia-vpn) — входные формы, которые не являются ссылками
 
 ## Транспорт xhttp и AmneziaWG
 
@@ -202,7 +202,7 @@
 
 ### Профиль OpenVPN (`.ovpn`)
 
-Профиль добавляется файлом, вставкой текста в поле Add или подпиской, которая его отдаёт. Один профиль — один узел `openvpn-client`: несколько `remote` становятся списком серверов, которые ядро перебирает само. Директивы читает секция `mappers.ovpn` файла [`openvpn-client.json`](../contract/registry/protocols/openvpn-client.json); поля узла — на странице [`openvpn-client`](../contract/docs/generated/protocols/openvpn-client.md). Имя узла — `setenv FRIENDLY_NAME`, иначе имя файла, иначе адрес сервера.
+Профиль добавляется файлом, вставкой текста в поле Add или подпиской, которая его отдаёт. Один профиль — один узел `openvpn-client`: несколько `remote` становятся списком серверов, которые ядро перебирает само. Адресом узла лаунчер показывает первый; форма правит его в полях **Server** и **Port**, остальные лежат в **Backup servers**, по одному в строке: адрес, порт, протокол. Директивы читает секция `mappers.ovpn` файла [`openvpn-client.json`](../contract/registry/protocols/openvpn-client.json); поля узла — на странице [`openvpn-client`](../contract/docs/generated/protocols/openvpn-client.md). Имя узла — `setenv FRIENDLY_NAME`, иначе имя файла, иначе адрес сервера.
 
 Сертификаты и ключи должны лежать внутри файла. Профиль, который ссылается на отдельные файлы, заводится формой «Add server» → OpenVPN, файлы выбираются в ней. Профиль без логина и пароля добавляется с предупреждением, их вписывают на вкладке Settings узла. Не принимаются: TAP, ключ под паролем, PKCS#12, XOR-обфускация (`scramble`), одноразовый код, профиль сервера. Скрипты из профиля не запускаются, прокси и DNS из него не берутся. DNS и сети, которые присылает сервер, работают с переключателем **Only its own networks**.
 
@@ -233,4 +233,4 @@
 
 ### Добавление из файла (Add from file)
 
-Конфиги WG/AmneziaWG часто раздают файлом — кнопка **«Add from file»** на вкладке Sources (рядом с Get free) открывает **нативное системное окно** выбора файла (`.conf` / `.vpn` / `.txt`) и прогоняет его содержимое через тот же путь, что и поле Add: `.conf` → WG/AWG-узел, `.vpn` → профиль Amnezia, текст со ссылками → узлы. Лимит файла — 1 МБ. Нативный диалог: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); если на Linux ни того, ни другого нет — fallback на встроенный Fyne-диалог. Реализация: `platform.PickOpenFile` + `business.ReadSourceFileText` в `ui/configurator/tabs/source_tab.go`.
+Конфиги WG/AmneziaWG и профили OpenVPN часто раздают файлом — кнопка **«Add from file»** на вкладке Sources (рядом с Get free) открывает **нативное системное окно** выбора файла (`.conf` / `.ovpn` / `.vpn` / `.txt`) и прогоняет его содержимое через тот же путь, что и поле Add: `.conf` → WG/AWG-узел, `.ovpn` → узел OpenVPN, `.vpn` → профиль Amnezia, текст со ссылками → узлы. Лимит файла — 1 МБ. Нативный диалог: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); если на Linux ни того, ни другого нет — fallback на встроенный Fyne-диалог. Реализация: `platform.PickOpenFile` + `business.ReadSourceFileText` в `ui/configurator/tabs/source_tab.go`.

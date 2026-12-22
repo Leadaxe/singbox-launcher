@@ -45,6 +45,7 @@
 - **订阅与单个节点混用**：订阅地址和 `vless://`、`vmess://` 等链接可以放在同一份配置里，订阅会自动更新。
 - **XHTTP 传输**：可用于 VLESS、VMess 和 Trojan 节点。
 - **WireGuard 与 AmneziaWG 2.0**：支持导入 `wireguard://`、`awg://`、Amnezia `vpn://` 链接以及 `.conf` 文件内容。
+- **OpenVPN**：支持导入 `.ovpn` 文件、粘贴的配置文本或提供该配置的订阅，也可以在 **Add server** → OpenVPN 中填写表单。
 - **Tailscale**：程序可作为节点加入你的 tailnet，无需安装 Tailscale 客户端。
 - **免费 WARP 节点**：节点列表为空时，可一键注册 Cloudflare WARP 账号，并自动检测可用的接入地址。
 - **路由规则**：可按域名、IP、端口、进程和 GeoIP / GeoSite 规则集分流；预设规则勾选即可启用。

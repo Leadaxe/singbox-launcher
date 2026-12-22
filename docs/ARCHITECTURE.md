@@ -28,7 +28,7 @@ fork, version `constants.RequiredCoreVersion`. The fork builds every platform,
 Windows 7 (`windows/386`) included.
 
 The launcher fetches and parses proxy subscriptions, share links, Xray JSON,
-Amnezia `vpn://` profiles and WireGuard `.conf` text, and assembles `config.json`
+Amnezia `vpn://` profiles, WireGuard `.conf` and OpenVPN `.ovpn` text, and assembles `config.json`
 from a user-edited **state** and a versioned **template**. The supported protocols
 are the schemes of the contract registry:
 [contract/docs/generated/index.md](../contract/docs/generated/index.md). The
@@ -343,7 +343,7 @@ in [DATA_FLOW.md](DATA_FLOW.md).
 ### 6.0 Node flow: three stages from text to body ([SPEC 131](../SPECS/131-F-C-UNIFIED_NODE_PIPELINE/SPEC.md))
 
 Whatever a node arrives as — a share link, a hand-written JSON object, a
-subscription body, a WireGuard `.conf`, a backup entry or a form edit — its
+subscription body, a WireGuard `.conf`, an OpenVPN `.ovpn`, a backup entry or a form edit — its
 **body** is produced by exactly one sequence:
 
 ```

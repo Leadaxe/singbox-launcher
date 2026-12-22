@@ -109,7 +109,7 @@ Settings → Storage.
 | Поле | Когда | Что значит |
 |---|---|---|
 | `kind`, `tag`, `enabled` | всегда | `tag` — сырой тег, до префикса и постфикса контейнера. Он опознаёт узел внутри контейнера: на нём держатся обновления, отметки включения и ссылки. |
-| `origin` | узел пришёл из текста | `{kind, raw, sub_url}`. `kind` — диалект: `uri`, `wg_ini`, `singbox`, `xray`. `raw` — текст байт в байт. `sub_url` — подписка, из которой узел скопирован в папку. |
+| `origin` | узел пришёл из текста | `{kind, raw, sub_url}`. `kind` — диалект: `uri`, `wg_ini`, `ovpn`, `singbox`, `xray`. `raw` — текст байт в байт. `sub_url` — подписка, из которой узел скопирован в папку. |
 | `body` | `server`, `chain` | Outbound или endpoint sing-box без `tag` и `detour`. У цепочки — `type`, `interrupt_exist_connections`, `rewrite`; позиции лежат в `hops`. |
 | `detour` | `server` | Через какой узел соединяться: NodeLink (§3.4). |
 | `hops` | `chain` | NodeLink'и в порядке пакета: первый хоп ближе всех к вам, адрес последнего видит сайт. |

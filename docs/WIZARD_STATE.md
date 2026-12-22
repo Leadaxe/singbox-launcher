@@ -112,7 +112,7 @@ A field that is not legal for the `kind` is dropped on load
 | Field | When | Meaning |
 |---|---|---|
 | `kind`, `tag`, `enabled` | always | `tag` is the raw tag, before the container's prefix and postfix. It identifies the node inside its container: updates, on/off marks and links use it. |
-| `origin` | the node came from text | `{kind, raw, sub_url}`. `kind` is the dialect: `uri`, `wg_ini`, `singbox`, `xray`. `raw` is the text byte for byte. `sub_url` is the subscription a node in a folder was copied from. |
+| `origin` | the node came from text | `{kind, raw, sub_url}`. `kind` is the dialect: `uri`, `wg_ini`, `ovpn`, `singbox`, `xray`. `raw` is the text byte for byte. `sub_url` is the subscription a node in a folder was copied from. |
 | `body` | `server`, `chain` | The sing-box outbound or endpoint without `tag` and `detour`. For a chain — `type`, `interrupt_exist_connections`, `rewrite`; the positions are in `hops`. |
 | `detour` | `server` | Through which node to dial: a NodeLink (§3.4). |
 | `hops` | `chain` | NodeLinks in packet order: the first hop is the closest to you, the last one is the address the site sees. |

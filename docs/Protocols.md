@@ -41,7 +41,7 @@ rest of this page keeps:
 - [Degradation codes on a node](#degradation-codes-on-a-node) — how the codes are attached and where they live
 - [Share URIs from an outbound](#share-uris-from-an-outbound-or-a-wireguard-endpoint-back-to-a-link) — the reverse direction, out of `config.json` back into a link
 - [Documents and URI-parser source code](#documents-and-uri-parser-source-code)
-- [Raw `.conf` text, Amnezia `vpn://`, Add from file](#amnezia-vpn) — input forms that are not links
+- [Raw `.conf` text, Amnezia `vpn://`, OpenVPN `.ovpn`, Add from file](#amnezia-vpn) — input forms that are not links
 
 ## The xhttp transport and AmneziaWG
 
@@ -207,7 +207,7 @@ The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add fi
 
 ### OpenVPN profile (`.ovpn`)
 
-A profile is added as a file, as text pasted into the Add field, or by a subscription that serves it. One profile is one `openvpn-client` node: several `remote` lines become a list of servers that the core tries on its own. The directives are read by the `mappers.ovpn` section of [`openvpn-client.json`](../contract/registry/protocols/openvpn-client.json); the node fields are on the [`openvpn-client`](../contract/docs/generated/protocols/openvpn-client.md) page. The node is named by `setenv FRIENDLY_NAME`, otherwise by the file, otherwise by the server address.
+A profile is added as a file, as text pasted into the Add field, or by a subscription that serves it. One profile is one `openvpn-client` node: several `remote` lines become a list of servers that the core tries on its own. The launcher shows the first one as the node's address; the form edits it in **Server** and **Port**, and the rest are in **Backup servers**, one per line: address, port, protocol. The directives are read by the `mappers.ovpn` section of [`openvpn-client.json`](../contract/registry/protocols/openvpn-client.json); the node fields are on the [`openvpn-client`](../contract/docs/generated/protocols/openvpn-client.md) page. The node is named by `setenv FRIENDLY_NAME`, otherwise by the file, otherwise by the server address.
 
 Certificates and keys must be inside the file. A profile that refers to separate files is entered with the "Add server" → OpenVPN form, where the files are chosen. A profile without a username and password is added with a warning; they are filled in on the node's Settings tab. Not accepted: TAP, a key protected by a passphrase, PKCS#12, XOR obfuscation (`scramble`), a one-time code, a server profile. Scripts of the profile are never run; its proxy and DNS are not taken. DNS and networks sent by the server work with the **Only its own networks** switch.
 
@@ -238,4 +238,4 @@ Implementation: `core/config/subscription/body_classify.go`,
 
 ### Add from file
 
-WG/AmneziaWG configs are often handed out as files — the **"Add from file"** button on the Sources tab (next to Get free) opens a **native system dialog** for picking a file (`.conf` / `.vpn` / `.txt`) and runs its contents through the same path as the Add field: `.conf` → a WG/AWG node, `.vpn` → an Amnezia profile, text with links → nodes. The file limit is 1 MB. The native dialog: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); if neither is present on Linux, it falls back to the built-in Fyne dialog. Implementation: `platform.PickOpenFile` + `business.ReadSourceFileText` in `ui/configurator/tabs/source_tab.go`.
+WG/AmneziaWG configs and OpenVPN profiles are often handed out as files — the **"Add from file"** button on the Sources tab (next to Get free) opens a **native system dialog** for picking a file (`.conf` / `.ovpn` / `.vpn` / `.txt`) and runs its contents through the same path as the Add field: `.conf` → a WG/AWG node, `.ovpn` → an OpenVPN node, `.vpn` → an Amnezia profile, text with links → nodes. The file limit is 1 MB. The native dialog: `osascript` (macOS), PowerShell `OpenFileDialog` (Windows), `zenity`/`kdialog` (Linux); if neither is present on Linux, it falls back to the built-in Fyne dialog. Implementation: `platform.PickOpenFile` + `business.ReadSourceFileText` in `ui/configurator/tabs/source_tab.go`.
