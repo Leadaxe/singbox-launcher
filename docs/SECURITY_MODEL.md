@@ -233,7 +233,7 @@ A subscription is untrusted input.
 
 | What | Source | Check |
 |---|---|---|
-| Core | GitHub release of `Leadaxe/sing-box-lx`, the version is pinned in the launcher; on failure, the mirrors `ghfast.top` and `gh-proxy.com` | HTTPS, status, not an HTML page, size up to 100 MB; file names from the archive are reduced to the base name. No checksum and no signature |
+| Core | GitHub release of `Leadaxe/sing-box-lx`, the version is pinned in the launcher; on failure, the mirrors `ghfast.top` and `gh-proxy.com` | HTTPS, status, not an HTML page, size up to 100 MB; file names from the archive are reduced to the base name; sha256 of the archive against `SHA256SUMS` of the release, on a mismatch nothing is installed. No signature |
 | `wizard_template.json` | `raw.githubusercontent.com`, in a release build a pinned commit | HTTPS, parsing and validation of the template |
 | Rule sets (SRS) | the URL from the template or the user's rules | HTTPS status only |
 | Locales | `raw.githubusercontent.com`, a branch | HTTPS, valid JSON |
@@ -268,7 +268,7 @@ Each item is a recorded decision, not an oversight.
 | The core under higher rights reads the user's `config.json` and writes to the paths named there (cache, `log.output`) | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
 | The `copy` and `install` commands run the launcher's core, a file of the user, under `sudo` or UAC. The user enters the password in their own terminal; the dialog shows both hashes | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [the daemon service copy](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
 | **Run anyway** on Windows runs a file, or writes to a folder, that a program of the user can replace | [the Windows warning](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) §4 |
-| The downloaded core is not verified by a checksum | [the move to sing-box-lx](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
+| When `SHA256SUMS` cannot be downloaded, the core is installed unverified, with a line in the log. `SHA256SUMS` comes from the same places as the archive, so the check does not protect from a mirror that replaces both | [the code inspection](../SPECS/221-Q-O-CODE_INSPECTION_2026_12/TASKS.md) |
 | The Debug API has no TLS | [API.md](API.md) |
 | Removing a machine in the launcher does not revoke its access | [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md) |
 | The log of the core under `root` gets the core's stderr, including fragments of config errors. The file is `0600` and owned by the user | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |

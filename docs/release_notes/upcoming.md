@@ -28,6 +28,11 @@
 - The result of a subscription update is honest: when no subscription answered, or the core rejected the new config, you see an error with the reason instead of a green "Subscriptions refreshed".
 - A subscription that failed to update is tried again after 15 seconds and then every hour; it used to wait for its full update period, up to a day or more.
 - Updating subscriptions by hand no longer switches **Auto-update subscriptions** back on after you switched it off.
+- The order of remote machines, their ssh address and the auto-deploy box no longer reset by themselves when several parts of the app write the machine list at once.
+- A failed attempt to pair a machine again no longer breaks its working connection.
+- Rule sets no longer fail to download when the config is rebuilt at the same moment.
+- The core downloaded for this computer is checked against the checksums of its release, as it already was for remote machines. On a mismatch it is not installed and the working core stays.
+- A failed core installation no longer leaves the app without a core: the previous one comes back.
 
 ### Technical / Internal
 -
@@ -58,6 +63,11 @@
 - Итог обновления подписок честный: если ни одна подписка не ответила или ядро не приняло новый конфиг, видна ошибка с причиной, а не зелёное «Subscriptions refreshed».
 - Подписка, которая не обновилась, запрашивается ещё раз через 15 секунд, а потом каждый час; раньше она ждала полный период обновления — сутки и больше.
 - Ручное обновление больше не включает обратно **Auto-update subscriptions**, если вы его выключили.
+- Порядок удалённых машин, их ssh-адрес и галка авто-деплоя больше не сбрасываются сами, когда список машин одновременно пишут несколько частей программы.
+- Неудачная попытка сопрячь машину заново больше не ломает рабочее подключение к ней.
+- Загрузка наборов правил больше не срывается, если в этот момент пересобирается конфиг.
+- Ядро, скачанное для этого компьютера, сверяется с контрольными суммами релиза; для удалённых машин так было и раньше. Если сумма не совпала, оно не ставится, а рабочее ядро остаётся.
+- Неудачная установка ядра больше не оставляет программу без ядра: возвращается прежнее.
 
 ### Техническое / Внутреннее
 -
