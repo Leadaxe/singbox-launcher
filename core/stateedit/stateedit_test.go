@@ -9,6 +9,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 )
 
 // incidentState — состояние с правилами, DNS и Направлением, на которое
@@ -149,6 +150,65 @@ func TestStateEditIncidentScenario(t *testing.T) {
 	if len(dres.Dangling) != 1 {
 		t.Errorf("dns rule on deleted server not reported: %v", dres.Dangling)
 	}
+
+	// Пресет уходит, а на его группу ведёт правило: группа остаётся
+	// собственной вместе с правкой пользователя; пресет вернулся — правка
+	// лежит поверх. Группа, на которую не ведёт никто, уходит с пресетом.
+	td := &template.TemplateData{Presets: []template.Preset{{ID: "ru", Outbounds: []template.PresetOutbound{
+		{Tag: "ru-vpn", Type: "selector", Filters: map[string]interface{}{"tag": "/ru/i"}, AddOutbounds: []string{"direct-out"}},
+		{Tag: "ru-spare", Type: "selector", AddOutbounds: []string{"direct-out"}},
+	}}}}
+	preset := state.NewPresetRule("ru", nil)
+	preset.Enabled = true
+	if _, err := AddRule(st, td, preset); err != nil {
+		t.Fatalf("AddRule preset: %v", err)
+	}
+	group := func(tag string) *configtypes.Direction {
+		for i := range st.Directions {
+			if st.Directions[i].Tag == tag {
+				return &st.Directions[i]
+			}
+		}
+		return nil
+	}
+	mine := map[string]interface{}{"tag": "/mine/i"}
+	group("ru-vpn").Updates = []configtypes.OutboundUpdate{{Ref: configtypes.RefUser, Patch: map[string]interface{}{"filters": mine}}}
+	if _, err := AddRule(st, td, state.Rule{Kind: state.RuleKindInline, Name: "to group", Enabled: true, Body: json.RawMessage(`{"domain":["y"],"outbound":"ru-vpn"}`)}); err != nil {
+		t.Fatalf("AddRule to group: %v", err)
+	}
+	own := func(step string) {
+		t.Helper()
+		if d := group("ru-vpn"); d == nil || d.Ref != "" || !reflect.DeepEqual(d.Filters, mine) || group("ru-spare") != nil {
+			t.Fatalf("%s: directions = %+v", step, st.Directions)
+		}
+	}
+	bound := func(step string) {
+		t.Helper()
+		if d := group("ru-vpn"); d == nil || d.Ref != "ru" || len(d.Updates) != 1 || !reflect.DeepEqual(d.Updates[0].Patch["filters"], mine) {
+			t.Fatalf("%s: directions = %+v", step, st.Directions)
+		}
+	}
+	toggled := func(on bool) []state.Rule {
+		next := append([]state.Rule(nil), st.Rules...)
+		for i := range next {
+			if next[i].Ref == "ru" {
+				next[i].Enabled = on
+			}
+		}
+		return next
+	}
+	SetRules(st, td, toggled(false))
+	own("preset off")
+	SetRules(st, td, toggled(true))
+	bound("preset on")
+	if _, err := DeleteRule(st, td, RuleSelector{Ref: "ru"}); err != nil {
+		t.Fatalf("DeleteRule preset: %v", err)
+	}
+	own("preset deleted")
+	if _, err := AddRule(st, td, preset); err != nil {
+		t.Fatalf("AddRule preset again: %v", err)
+	}
+	bound("preset added again")
 }
 
 // TestSetServerDetourImpairScenario — сценарий теста с impair (SPEC 164 ядра,

@@ -2,62 +2,46 @@
 package business
 
 import (
+	"encoding/json"
+
 	"singbox-launcher/core/build"
-	wizardtemplate "singbox-launcher/core/template"
+	corestate "singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // SyncPresetDirections приводит Направления модели к включённым пресетам:
 // группы пресетов появляются и уходят, их патчи — тоже. Группа, на которую ещё
-// ссылаются (usedTargets), не уходит, а становится собственным Направлением
-// (build.SyncOutboundsKeepingTargets).
+// ссылаются, не уходит, а становится собственным Направлением
+// (build.SyncPresetGroups — та же функция, что у Debug API).
 func SyncPresetDirections(model *wizardmodels.WizardModel) {
 	if model == nil || model.TemplateData == nil {
 		return
 	}
-	rules := wizardmodels.EmitStateRulesInAxisOrder(model.RuleOrder, model.PresetRefs, model.CustomRules)
-	build.SyncOutboundsKeepingTargets(rules, &model.GlobalOutbounds, model.TemplateData, model.Target, usedTargets(model))
+	view := rootRefsView(model)
+	build.SyncPresetGroups(view, model.TemplateData, model.Target)
+	model.GlobalOutbounds = view.Directions
 }
 
-// usedTargets — имена, на которые в модели кто-то ведёт: единый обход ссылок на
-// корневые имена (editRootNameRefs), тот же, что у переименования и удаления.
-// Выключенные правила и пресеты считаются тоже: включённые обратно, они ведут
-// туда же. Не считается одно — ссылка пресета на группу, которую даёт он сам:
-// с ним она и уходит, и возвращается.
-func usedTargets(model *wizardmodels.WizardModel) map[string]bool {
-	view := *model
-	view.PresetRefs = make([]*wizardmodels.PresetRefState, 0, len(model.PresetRefs))
-	for _, ref := range model.PresetRefs {
-		if ref == nil {
-			continue
-		}
-		cp := ref.Clone()
-		for name, v := range cp.Vars {
-			if presetAddsGroup(model.TemplateData, cp.Ref, v) {
-				delete(cp.Vars, name)
-			}
-		}
-		view.PresetRefs = append(view.PresetRefs, cp)
+// rootRefsView — модель окна формой состояния, но только места, где живут
+// ссылки на корневые имена (corestate.RootNameRefs). На диск не идёт.
+func rootRefsView(model *wizardmodels.WizardModel) *corestate.State {
+	view := &corestate.State{
+		Sources:    model.Sources,
+		Directions: model.GlobalOutbounds,
+		Rules:      wizardmodels.EmitStateRulesInAxisOrder(model.RuleOrder, model.PresetRefs, model.CustomRules),
+		Vars:       []corestate.SettingVar{{Name: "route_final", Value: model.SelectedFinalOutbound}},
 	}
-	used := map[string]bool{}
-	editRootNameRefs(&view, func(name string) (string, rootRefAction) {
-		used[name] = true
-		return name, rootRefMiss
-	})
-	return used
-}
-
-// presetAddsGroup — пресет id сам добавляет Направление tag.
-func presetAddsGroup(td *wizardtemplate.TemplateData, id, tag string) bool {
-	for i := range td.Presets {
-		if td.Presets[i].ID != id {
-			continue
-		}
-		for _, ob := range td.Presets[i].Outbounds {
-			if ob.Mode != "update" && ob.Tag == tag {
-				return true
-			}
+	for name, value := range model.SettingsVars {
+		view.Vars = append(view.Vars, corestate.SettingVar{Name: name, Value: value})
+	}
+	for _, raw := range model.DNSServers {
+		var body map[string]interface{}
+		if json.Unmarshal(raw, &body) == nil {
+			view.DNS.Servers = append(view.DNS.Servers, corestate.DNSServer{Body: body})
 		}
 	}
-	return false
+	for tag, vars := range model.DNSTemplateVars {
+		view.DNS.Servers = append(view.DNS.Servers, corestate.DNSServer{Tag: tag, Vars: vars})
+	}
+	return view
 }

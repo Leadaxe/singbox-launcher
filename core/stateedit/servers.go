@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"sort"
 	"strings"
 
 	"singbox-launcher/core/config"
@@ -746,64 +745,13 @@ func linkPlaceNames(places []state.LinkPlace, holder func(state.LinkPlace) strin
 	return out
 }
 
-// nameRefs — ссылки на корневое имя строкой, которые удаление не правит:
-// цели правил и переменные пресетов, переменные состояния (route_final и
-// прочие), detour и переменные DNS-серверов, умолчание селектора Направлений.
+// nameRefs — ссылки на корневое имя строкой, которые удаление не правит
+// (state.RootNameRefs без ссылок NodeLink: их снимает dropNodeLinks).
 func nameRefs(st *state.State, tag string) []string {
 	var out []string
-	for i := range st.Rules {
-		r := &st.Rules[i]
-		num := 0
-		if r.Num != nil {
-			num = *r.Num
-		}
-		switch r.Kind {
-		case state.RuleKindInline, state.RuleKindSrs:
-			if r.IsMultiPart() {
-				// Правило из частей: цель — у каждой части своя.
-				for _, o := range r.RulePartOutbounds() {
-					if o == tag {
-						out = append(out, fmt.Sprintf("rule %q (num %d) outbound", r.Name, num))
-						break
-					}
-				}
-			} else if body, err := r.BodyMap(); err == nil {
-				if o, _ := body["outbound"].(string); o == tag {
-					out = append(out, fmt.Sprintf("rule %q (num %d) outbound", r.Name, num))
-				}
-			}
-		case state.RuleKindPreset:
-			for _, k := range sortedKeys(r.Vars) {
-				if r.Vars[k] == tag {
-					out = append(out, fmt.Sprintf("rule preset %q (num %d) vars.%s", r.Ref, num, k))
-				}
-			}
-		}
-	}
-	for _, v := range st.Vars {
-		if v.Value == tag {
-			out = append(out, "vars."+v.Name)
-		}
-	}
-	for i := range st.DNS.Servers {
-		srv := &st.DNS.Servers[i]
-		name := srv.Tag
-		if name == "" {
-			name = srv.Ref
-		}
-		if d, _ := srv.Body["detour"].(string); d == tag {
-			out = append(out, fmt.Sprintf("dns server %q detour", name))
-		}
-		for _, k := range sortedKeys(srv.Vars) {
-			if srv.Vars[k] == tag {
-				out = append(out, fmt.Sprintf("dns server %q vars.%s", name, k))
-			}
-		}
-	}
-	for i := range st.Directions {
-		d := &st.Directions[i]
-		if def, _ := d.Options["default"].(string); def == tag {
-			out = append(out, fmt.Sprintf("direction %q options.default", d.Tag))
+	for _, ref := range state.RootNameRefs(st) {
+		if !ref.Link && ref.Name == tag {
+			out = append(out, ref.Holder)
 		}
 	}
 	return out
@@ -828,15 +776,6 @@ func folderTargetRefs(st *state.State, policy *state.TagPolicy, removed ...state
 		out = append(out, nameRefs(st, tag)...)
 	}
 	return out
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // SetServerDetourResult — узел после смены detour.

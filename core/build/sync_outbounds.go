@@ -224,20 +224,21 @@ func SyncOutboundsWithTemplate(
 	*outbounds = out
 }
 
-// SyncOutboundsKeepingTargets — SyncOutboundsWithTemplate, при которой группа
-// пресета не исчезает, пока на неё ведут: used — теги целей. Группа, которую
+// SyncPresetGroups приводит Направления состояния к включённым пресетам, и
+// группа пресета не исчезает, пока на неё ведут (usedRootNames). Группа, которую
 // больше не даёт ни один включённый пресет, остаётся собственной записью с тем
-// телом, что у неё было.
-func SyncOutboundsKeepingTargets(rules []state.Rule, outbounds *[]configtypes.Direction, td *template.TemplateData, target template.TargetSpec, used map[string]bool) {
-	if outbounds == nil || td == nil {
+// телом, что у неё было. Одна функция для Конфигуратора и Debug API.
+func SyncPresetGroups(st *state.State, td *template.TemplateData, target template.TargetSpec) {
+	if st == nil || td == nil {
 		return
 	}
+	rules, outbounds, used := st.Rules, &st.Directions, usedRootNames(st, td)
 	templateTags := TemplateOutboundTags(td)
 	synced := append([]configtypes.Direction(nil), *outbounds...)
 	SyncOutboundsWithTemplate(rules, &synced, td.Presets, templateTags, target)
 	kept := append([]configtypes.Direction(nil), *outbounds...)
 	for i, ob := range kept {
-		if ob.Ref == "" || ob.Ref == configtypes.RefTemplate || !used[ob.Tag] || findOutboundByTag(synced, ob.Tag) >= 0 {
+		if ob.Ref == "" || ob.Ref == configtypes.RefTemplate || !(used[ob.Tag] || used[ob.AutoTag()]) || findOutboundByTag(synced, ob.Tag) >= 0 {
 			continue
 		}
 		own := MergeOutboundUpdates(ob, td, target)
@@ -254,6 +255,34 @@ func SyncOutboundsKeepingTargets(rules []state.Rule, outbounds *[]configtypes.Di
 	}
 	SyncOutboundsWithTemplate(rules, &kept, td.Presets, templateTags, target)
 	*outbounds = kept
+}
+
+// usedRootNames — имена, на которые в состоянии кто-то ведёт. Не считается
+// одно — переменная пресета, ведущая на группу, которую даёт он сам: с ним она
+// и уходит, и возвращается.
+func usedRootNames(st *state.State, td *template.TemplateData) map[string]bool {
+	used := map[string]bool{}
+	for _, ref := range state.RootNameRefs(st) {
+		if ref.Preset == "" || !presetAddsGroup(td, ref.Preset, ref.Name) {
+			used[ref.Name] = true
+		}
+	}
+	return used
+}
+
+// presetAddsGroup — пресет id сам добавляет Направление tag.
+func presetAddsGroup(td *template.TemplateData, id, tag string) bool {
+	for i := range td.Presets {
+		if td.Presets[i].ID != id {
+			continue
+		}
+		for _, ob := range td.Presets[i].Outbounds {
+			if ob.Mode != "update" && ob.Tag == tag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // stripReferencedBody — для referenced entry (ref != "") очищает body-поля,

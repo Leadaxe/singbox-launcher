@@ -157,7 +157,7 @@ func MigrateOutboundsToReferencedShape(
 func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes.Direction, explicit bool) {
 	form := *ob
 	// Группа, пережившая пресет, теряет комментарий шаблона
-	// (SyncOutboundsKeepingTargets): пустой комментарий — не правка.
+	// (SyncPresetGroups): пустой комментарий — не правка.
 	if form.Comment == "" {
 		form.Comment = base.Comment
 	}

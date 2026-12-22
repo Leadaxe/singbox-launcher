@@ -134,9 +134,11 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 		return 0, fieldErr("num", "num must be >= %d: lower positions belong to the fixed head of the axis", state.MinSortableRuleNum)
 	}
 	num := *r.Num
-	st.Rules = state.SortRulesByNum(append(st.Rules, r))
+	next := state.SortRulesByNum(append(append([]state.Rule(nil), st.Rules...), r))
 	if r.Kind == state.RuleKindPreset {
-		syncPresets(st, td)
+		SetRules(st, td, next)
+	} else {
+		st.Rules = next
 	}
 	return num, nil
 }
@@ -200,22 +202,32 @@ func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (s
 			return state.Rule{}, fieldErr("selector", "preset %q is a fixed head of the rule axis; the loader seeds it back", r.Ref)
 		}
 	}
-	st.Rules = append(st.Rules[:i], st.Rules[i+1:]...)
+	next := append(append([]state.Rule(nil), st.Rules[:i]...), st.Rules[i+1:]...)
 	if r.Kind == state.RuleKindPreset {
-		syncPresets(st, td)
+		SetRules(st, td, next)
+	} else {
+		st.Rules = next
 	}
 	return r, nil
 }
 
-// syncPresets — то, что Конфигуратор делает при сохранении после смены
-// набора пресетов: DNS-записи пресетов и Направления пресетов следуют за
-// активными правилами. Без шаблона синхронизировать не с чем.
-func syncPresets(st *state.State, td *template.TemplateData) {
+// SetRules ставит состоянию правила и делает то же, что Конфигуратор после
+// смены набора пресетов: DNS-записи и Направления пресетов следуют за
+// включёнными, а группа, на которую ещё ведут, остаётся собственным
+// Направлением (build.SyncPresetGroups). Записи старой формы переводятся в
+// ссылки по ПРЕЖНИМ правилам, как при загрузке в окно: по новым перевод принял
+// бы очищенный отбор группы за след старого формата. Без шаблона
+// синхронизировать не с чем.
+func SetRules(st *state.State, td *template.TemplateData, rules []state.Rule) {
 	if td == nil {
+		st.Rules = rules
 		return
 	}
+	target := build.TargetSpecFromState(st)
+	build.MigrateOutboundsToReferencedShape(&st.Directions, st.Rules, td, target)
+	st.Rules = rules
 	state.SyncDNSOptionsWithActivePresets(st.Rules, &st.DNS, template.PresetLiteMap(td.Presets))
-	build.SyncOutboundsWithTemplate(st.Rules, &st.Directions, td.Presets, build.TemplateOutboundTags(td), build.TargetSpecFromState(st))
+	build.SyncPresetGroups(st, td, target)
 }
 
 func ruleNum(r state.Rule) int {

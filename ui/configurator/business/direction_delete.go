@@ -148,7 +148,7 @@ func DirectionDeleteImpactOf(model *wizardmodels.WizardModel, tag string) Direct
 		if names[d.Tag] {
 			continue
 		}
-		if _, n := editNameList(append([]string(nil), d.AddOutbounds...), decide); n > 0 {
+		if _, n := corestate.EditNameList(append([]string(nil), d.AddOutbounds...), decide); n > 0 {
 			imp.Directions = appendUnique(imp.Directions, d.Tag)
 		}
 	}
@@ -195,11 +195,11 @@ func DeleteDirection(model *wizardmodels.WizardModel, tag, target string) {
 	for i := range model.GlobalOutbounds {
 		d := &model.GlobalOutbounds[i]
 		if d.Ref == "" {
-			d.AddOutbounds, _ = editNameList(d.AddOutbounds, drop)
+			d.AddOutbounds, _ = corestate.EditNameList(d.AddOutbounds, drop)
 		}
 		for u := range d.Updates {
 			if up := &d.Updates[u]; up.Ref == configtypes.RefUser && up.Patch != nil {
-				editUserPatch(up, drop)
+				corestate.EditUserPatchNames(up, drop)
 			}
 		}
 	}

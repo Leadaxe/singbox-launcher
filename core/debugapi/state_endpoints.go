@@ -39,6 +39,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/platform"
 )
@@ -284,22 +285,24 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 		before, after := 0, 0
 		if !s.editState(w, acc, func(st *state.State) error {
 			before = len(st.Rules)
+			next := append([]state.Rule(nil), st.Rules...)
 			switch req.Mode {
 			case "replace":
-				st.Rules = req.Rules
+				next = req.Rules
 			case "append":
 				// Правила без `num` получают следующий номер пользовательской
 				// зоны (SPEC 106) — иначе MarkRuleOrder при загрузке раздал бы им
 				// 1000, 1001…, дублируя номера уже существующих правил.
 				for i := range req.Rules {
 					if req.Rules[i].Num == nil {
-						n := state.NextUserRuleNum(st.Rules)
+						n := state.NextUserRuleNum(next)
 						req.Rules[i].Num = &n
 					}
-					st.Rules = append(st.Rules, req.Rules[i])
+					next = append(next, req.Rules[i])
 				}
 			}
-			st.Rules = state.SortRulesByNum(st.Rules) // закон оси: массив всегда отсортирован
+			// Закон оси: массив всегда отсортирован. Пресеты могли смениться.
+			stateedit.SetRules(st, s.editTemplate(), state.SortRulesByNum(next))
 			after = len(st.Rules)
 			return nil
 		}) {
