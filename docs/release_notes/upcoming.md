@@ -41,6 +41,11 @@
 - OpenConnect: the certificate buttons find a server that lies in a folder with a name prefix; they used to answer "node is not found in the saved configuration" or could edit a server with the same name in another folder.
 - Configurator: when the core rejects a chain or an auto group of your own, the **Final** tab turns it off and goes on; the check used to stop with an error.
 - The list of servers turned off because the core rejected them names the folder or subscription each one comes from.
+- The traffic profiler no longer slows the app's windows down under heavy traffic.
+- The app no longer freezes while a system file dialog is open: adding servers from files, backup export and import, loading a saved state, choosing a rule-set file, importing machines.
+- Configurator: it no longer closes or saves while its own editor window is open (a source, a Direction, a rule, a DNS record, Add server, Get WARP) — that window comes to the front instead. Its changes used to be lost.
+- Configurator: Save in a source window no longer overwrites another source when the settings were reloaded meanwhile. If the source is gone, the window says so.
+- With two Configurators open, a click on a machine's one no longer brings this computer's to the front.
 - Tailscale: **Save choice** no longer writes the exit node to your own server when the running node with that name comes from a subscription.
 - The window no longer slows down or hangs when the installed core cannot start or does not answer: the core is asked once and in the background, the status shows “Core Status Checking...” meanwhile.
 - Pairing a machine again no longer cuts it off if the app is closed or the disk fails halfway: the old keys stay until the new ones are recorded.
@@ -57,6 +62,7 @@
 - Remote, auto-deploy: new servers reach the machine even if another subscription of that machine fails or the machine was not ready at that moment; they used to wait for the next change. A failed subscription is tried again every hour.
 - Windows: a subscription update, a changed setting or a newly built config is no longer lost when its file is being read at the same moment.
 - Configurator: when a rule's target is a subscription node or no longer exists, the rule goes directly, and the **Final** tab now says so and names the old target; it used to change without a word.
+- Remote: after Save in a machine's Configurator, the window with the config path also lists what was left out of the config, such as dropped rules and removed detours.
 
 ### Technical / Internal
 -
@@ -100,6 +106,11 @@
 - OpenConnect: кнопки правки сертификата находят сервер, который лежит в папке с префиксом имени; раньше они отвечали «node is not found in the saved configuration» или могли поправить сервер с тем же именем в другой папке.
 - Конфигуратор: если ядро отвергло вашу цепочку или авто-группу, вкладка **Final** выключает её и продолжает; раньше проверка останавливалась с ошибкой.
 - В списке серверов, выключенных после отказа ядра, видно, из какой папки или подписки каждый из них.
+- Профайлер трафика больше не тормозит окна программы на активном трафике.
+- Программа больше не замирает, пока открыт системный выбор файла: добавление серверов из файлов, экспорт и импорт бэкапа, загрузка сохранённого состояния, выбор файла набора правил, импорт машин.
+- Конфигуратор не закрывается и не сохраняет, пока открыто его окно правки (источник, Направление, правило, запись DNS, добавление сервера, Get WARP), — это окно выходит вперёд. Раньше правка в нём терялась.
+- Конфигуратор: Save в окне источника больше не записывает его поверх другого, если за это время настройки перечитали. Если источника уже нет, окно об этом говорит.
+- При двух открытых Конфигураторах клик по окну машины больше не поднимает окно этого компьютера.
 - Tailscale: **Save choice** больше не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.
 - Окно больше не тормозит и не зависает, если установленное ядро не запускается или не отвечает: ядро спрашивают один раз и в фоне, а в статусе тем временем написано «Статус ядра: Проверка...».
 - Повторное сопряжение машины больше не лишает связи с ней, если программу закрыли или диск отказал на полпути: старые ключи остаются, пока не записаны новые.
@@ -116,6 +127,7 @@
 - Remote, авто-деплой: новые серверы доезжают до машины, даже если другая её подписка не отвечает или машина в тот момент была не готова; раньше они ждали следующего изменения. Подписка с ошибкой опрашивается каждый час.
 - Windows: обновление подписки, изменённая настройка и новый конфиг больше не теряются, если их файл в этот момент кто-то читает.
 - Конфигуратор: если цель правила — узел подписки или её больше нет, правило идёт напрямую, и вкладка **Final** теперь говорит об этом и называет прежнюю цель; раньше замена происходила молча.
+- Remote: после Save в Конфигураторе машины окно с путём к конфигу перечисляет и то, что в конфиг не вошло: снятые правила, убранные detour.
 
 ### Техническое / Внутреннее
 -
