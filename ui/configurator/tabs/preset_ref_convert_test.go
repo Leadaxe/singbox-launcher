@@ -527,13 +527,25 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 				t.Fatal("группы нет")
 				return nil
 			}
+			if _, err := wizardbusiness.RebuildNodePool(m); err != nil || m.NodePool == nil {
+				t.Fatalf("пул узлов: %v", err)
+			}
 			toggle(false)
+			if m.NodePool != nil {
+				t.Error("пул узлов пережил переключение пресета: имена в нём прежние")
+			}
 			if own := record(m); own.Ref != "" {
 				t.Fatalf("группа не стала собственной: %+v", own)
 			}
 			source := *wizardbusiness.ResolveMergedOutbound(m, group)
 			c.edit(record(m))
 			want := *record(m)
+			// Save с Settings без правок: форма не сбрасывает того, чего не
+			// показывает.
+			form := build.DirectionFormBase(wizardbusiness.ResolveMergedOutbound(m, group))
+			if form.Type != want.Type || (name != "imported" && fmt.Sprint(form.Options) != fmt.Sprint(want.Options)) {
+				t.Errorf("форма: %+v, в записи %+v", form, want)
+			}
 			if name == "imported" {
 				want.Options = source.Options
 			}
@@ -571,6 +583,12 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			// тело: Save с неё без изменений ничего не теряет.
 			editJSON(record(reopened), func(map[string]interface{}) {})
 			check("JSON привязанной группы", reopened)
+			// Preview показывает набранное, а не сохранённую правку.
+			typed := *wizardbusiness.ResolveMergedOutbound(reopened, group)
+			typed.Filters = map[string]interface{}{"tag": "/typed/i"}
+			if got := build.EditedDirection(typed, record(reopened), b.td, wizardtemplate.LocalTarget()); fmt.Sprint(got.Filters) != fmt.Sprint(typed.Filters) || got.Type != want.Type {
+				t.Errorf("Preview: %+v, набрано %+v", got, typed)
+			}
 			// Debug API выключает и включает пресет — то же самое.
 			st := p.CreateStateFromModel("", "")
 			for _, on := range []bool{false, true} {

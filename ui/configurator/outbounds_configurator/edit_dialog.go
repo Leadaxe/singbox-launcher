@@ -367,6 +367,27 @@ func ShowEditDialog(
 
 	autoTabContent := autoForm.Content(autoHint, autoModeLabel)
 
+	templateAndTarget := func() (*template.TemplateData, template.TargetSpec) {
+		if editPresenter != nil {
+			if m := editPresenter.Model(); m != nil {
+				return m.TemplateData, m.Target
+			}
+		}
+		return nil, template.TargetSpec{}
+	}
+	// applyEditedConfig — тело cfg в ту форму, в которой Направление хранится.
+	applyEditedConfig := func(cfg *config.Direction) {
+		if existing != nil {
+			td, tgt := templateAndTarget()
+			build.EditDirection(cfg, *existing, td, tgt)
+		}
+	}
+	// directionFromRaw — тело Направления по тексту вкладки JSON.
+	directionFromRaw := func() (config.Direction, error) {
+		td, tgt := templateAndTarget()
+		return build.DirectionFromJSON([]byte(rawEntry.Text()), existing, td, tgt)
+	}
+
 	// buildConfigForPreview builds a config.Direction snapshot based on
 	// the authoritative source (settings form or raw JSON). Routes by
 	// `editSource`, not `currentTab` — preview tab itself doesn't host edits,
@@ -377,8 +398,8 @@ func ShowEditDialog(
 	// preview tab + syncFormToRaw work before the user has typed a name.
 	buildConfigForPreview := func(requireTag bool) (*config.Direction, error) {
 		if editSource == "raw" {
-			var cfg config.Direction
-			if err := json.Unmarshal([]byte(rawEntry.Text()), &cfg); err != nil {
+			cfg, err := directionFromRaw()
+			if err != nil {
 				return nil, fmt.Errorf("%s: %w", locale.T("invalid JSON"), err)
 			}
 			if strings.TrimSpace(cfg.Tag) == "" {
@@ -397,48 +418,11 @@ func ShowEditDialog(
 			}
 			tag = "_preview_" // l10n-exempt: placeholder tag
 		}
-		// SPEC 104: Направление — всегда selector. Автовыбор задаётся полем
-		// Auto (вкладка «Автовыбор») и разворачивается в парный urltest на
-		// сборке; отдельного типа записи для него нет.
-		// Тип записи по ссылке форма не меняет: он из шаблона, пресета или
-		// правки на вкладке JSON.
-		obType := "selector"
-		if existing != nil && existing.Ref != "" && displayBody.Type != "" {
-			obType = displayBody.Type
-		}
-
-		cfg := &config.Direction{
-			Tag:  tag,
-			Type: obType,
-		}
-		// SPEC 104: комментарий формой не правится (его роль взяло имя), но
-		// и не теряется: у шаблонных записей это осмысленный текст, который
-		// уедет в конфиг, если имя не задано.
-		if displayBody != nil {
-			cfg.Comment = displayBody.Comment
-		}
-		// SPEC 104: выключение — свойство записи, форма его не меняет
-		// (переключатель живёт в списке), поэтому переносим как есть.
-		if displayBody != nil {
-			cfg.Disabled = displayBody.Disabled
-		}
-		if displayBody != nil && displayBody.Options != nil {
-			cfg.Options = make(map[string]interface{})
-			for k, v := range displayBody.Options {
-				cfg.Options[k] = v
-			}
-			// A selector must not carry urltest-only keys. If the user switched
-			// an edited urltest → selector, the wholesale copy above would leak
-			// url/interval/tolerance into the selector and produce an invalid
-			// config.json (sing-box rejects unknown selector fields).
-			if obType == "selector" {
-				delete(cfg.Options, "url")
-				delete(cfg.Options, "interval")
-				delete(cfg.Options, "tolerance")
-			}
-		} else {
-			cfg.Options = map[string]interface{}{"interrupt_exist_connections": true}
-		}
+		// Тип, комментарий, выключение и options форма не показывает: они
+		// остаются, какими были у записи.
+		body := build.DirectionFormBase(displayBody)
+		body.Tag = tag
+		cfg := &body
 
 		// SPEC 104: Направление с автогруппой. Настройки берутся из тех же
 		// виджетов, что и у самостоятельного urltest, но уезжают в Auto —
@@ -480,27 +464,6 @@ func ShowEditDialog(
 		cfg.AddOutbounds = addOb
 
 		return cfg, nil
-	}
-
-	templateAndTarget := func() (*template.TemplateData, template.TargetSpec) {
-		if editPresenter != nil {
-			if m := editPresenter.Model(); m != nil {
-				return m.TemplateData, m.Target
-			}
-		}
-		return nil, template.TargetSpec{}
-	}
-	// applyEditedConfig — тело cfg в ту форму, в которой Направление хранится.
-	applyEditedConfig := func(cfg *config.Direction) {
-		if existing != nil {
-			td, tgt := templateAndTarget()
-			build.EditDirection(cfg, *existing, td, tgt)
-		}
-	}
-	// directionFromRaw — тело Направления по тексту вкладки JSON.
-	directionFromRaw := func() (config.Direction, error) {
-		td, tgt := templateAndTarget()
-		return build.DirectionFromJSON([]byte(rawEntry.Text()), existing, td, tgt)
 	}
 
 	// originalTag — тег, с которым форма открылась; пусто при создании.
@@ -679,24 +642,10 @@ func ShowEditDialog(
 			return
 		}
 
-		// SPEC 057-R-N: preview должен показывать final emit. Form/Raw отдают
-		// base body (без Updates[] стека), но emit применяет patches от preset'ов.
-		// Подмешиваем Updates от existing → merge → preview через final body.
-		// Без этого preview proxy-out не отфильтрует RU ноды (filters лежат в
-		// Updates[].patch, а cfg.Filters пуст), хотя в config.json фильтр сработает.
-		if existing != nil && len(existing.Updates) > 0 {
-			cfg.Updates = append([]config.OutboundUpdate(nil), existing.Updates...)
-			var td *template.TemplateData
-			var tgt template.TargetSpec
-			if editPresenter != nil {
-				if m := editPresenter.Model(); m != nil {
-					td = m.TemplateData
-					tgt = m.Target
-				}
-			}
-			merged := build.MergeOutboundUpdates(*cfg, td, tgt)
-			cfg = &merged
-		}
+		// Preview — тело, которое сборка взяла бы после Save, с набранным сейчас.
+		td, tgt := templateAndTarget()
+		edited := build.EditedDirection(*cfg, existing, td, tgt)
+		cfg = &edited
 
 		// Ensure preview cache is up to date.
 		errorCount, err := wizardbusiness.RebuildNodePool(model)

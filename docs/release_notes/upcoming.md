@@ -66,6 +66,8 @@
 - **Directions:** your changes to a preset's group are kept when you switch the preset off and on again; they used to be erased. If an app update changed that group while the preset was off, the previous values stay too; **Reset** brings back the preset's own.
 - **Directions:** a change made on the **JSON** tab of a preset's group — a deleted `options` key, another `type` — is kept too when you switch the preset off and on; it used to come back from the preset. Save from the **JSON** tab no longer clears the node filter of a Direction that comes from a preset or the template.
 - **Directions:** a node filter you cleared in a preset's group stays cleared when settings saved by an old version or a backup are opened with that preset switched on.
+- **Directions:** **Preview** of a Direction with saved changes shows what is in the form now, not the filter saved before. A `type` changed on the **JSON** tab stays when you save the Direction again.
+- **Configurator:** numbers like "#2" in server names are up to date right after a preset is switched on or off.
 - **Directions:** a Direction turned off in an earlier version can be turned on again in the list; it used to look turned on while the config left it out.
 
 #### Remote machines
@@ -177,6 +179,8 @@
 - **Directions:** ваши правки группы пресета сохраняются, если выключить пресет и включить его снова; раньше они стирались. Если обновление программы изменило эту группу, пока пресет был выключен, прежние значения тоже останутся; **Reset** вернёт исходные.
 - **Directions:** правка на вкладке **JSON** у группы пресета — удалённый ключ `options`, другой `type` — тоже сохраняется, если выключить и включить пресет; раньше она возвращалась из пресета. Save с вкладки **JSON** больше не стирает отбор узлов у Направления из пресета или шаблона.
 - **Directions:** отбор узлов, который вы очистили у группы пресета, остаётся очищенным, когда открываются настройки, сохранённые старой версией или взятые из бэкапа, а пресет включён.
+- **Directions:** **Preview** у Направления с сохранёнными правками показывает то, что сейчас в форме, а не сохранённый раньше отбор. Другой `type`, заданный на вкладке **JSON**, остаётся, когда вы сохраняете Направление ещё раз.
+- **Configurator:** номера вроде «#2» в именах серверов верны сразу после включения или выключения пресета.
 - **Directions:** Направление, выключенное в прежней версии, снова включается в списке; раньше оно выглядело включённым, а в конфиг не попадало.
 
 #### Удалённые машины

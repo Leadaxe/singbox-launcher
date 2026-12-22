@@ -326,7 +326,9 @@ func EditDirection(cfg *configtypes.Direction, existing configtypes.Direction, t
 	cfg.Ref = existing.Ref
 	if cfg.Ref == "" {
 		if len(existing.Updates) > 0 {
-			cfg.Updates = append([]configtypes.OutboundUpdate(nil), existing.Updates...)
+			// Содержимое USER-патча человек видел в теле и уже поправил там:
+			// оставленный патч лёг бы поверх и отменил правку.
+			cfg.Updates = UpsertUserPatch(existing.Updates, nil, false)
 		}
 		known := make(map[string]interface{}, len(existing.Options))
 		for k, v := range existing.Options {
@@ -359,6 +361,43 @@ func EditDirection(cfg *configtypes.Direction, existing configtypes.Direction, t
 	patch := markDeletedOptions(OutboundFieldDiff(*cfg, mergedBase), missingOptions(cfg.Options, mergedBase.Options))
 	cfg.Updates = UpsertUserPatch(base.Updates, patch, true)
 	stripReferencedBody(cfg)
+}
+
+// EditedDirection — тело, которое сборка возьмёт для Направления existing, если
+// сохранить cfg. Им пользуется Preview окна. existing nil — новое Направление.
+func EditedDirection(cfg configtypes.Direction, existing *configtypes.Direction, td *template.TemplateData, target template.TargetSpec) configtypes.Direction {
+	if existing == nil {
+		return cfg
+	}
+	EditDirection(&cfg, *existing, td, target)
+	return MergeOutboundUpdates(cfg, td, target)
+}
+
+// DirectionFormBase — то, чего форма Направления не показывает и потому берёт из
+// его тела body: тип, комментарий, выключение, options. body nil — новое
+// Направление.
+func DirectionFormBase(body *configtypes.Direction) configtypes.Direction {
+	out := configtypes.Direction{Type: "selector", Options: map[string]interface{}{"interrupt_exist_connections": true}}
+	if body == nil {
+		return out
+	}
+	if body.Type != "" {
+		out.Type = body.Type
+	}
+	out.Comment, out.Disabled = body.Comment, body.Disabled
+	if body.Options != nil {
+		out.Options = make(map[string]interface{}, len(body.Options))
+		for k, v := range body.Options {
+			out.Options[k] = v
+		}
+		// Ключи urltest у selector ядро не принимает: конфиг не загрузился бы.
+		if out.Type == "selector" {
+			delete(out.Options, "url")
+			delete(out.Options, "interval")
+			delete(out.Options, "tolerance")
+		}
+	}
+	return out
 }
 
 // withDeletedOptions — стек, USER-патч которого помнит удалёнными ровно keys.

@@ -228,7 +228,8 @@ func (p *WizardPresenter) RefreshDNSListAndSelects() {
 //     должны быть удалены из state immediately, иначе Outbounds tab показывает
 //     stale (а Save запишет orphan entries). Sync идемпотентен.
 //  3. Outbounds UI refresh — RefreshOutboundsConfiguratorList пересобирает
-//     список в Outbounds tab из обновлённого state.
+//     список в Outbounds tab из обновлённого state. Группа пресета занимает
+//     имя раньше узлов: пул, номера «#2» и список Sources — тоже заново.
 //  4. RefreshOutboundOptions — обновляет available outbounds в Rules/Final
 //     селектах (preset add tag'и становятся доступны/недоступны).
 //
@@ -245,10 +246,15 @@ func (p *WizardPresenter) RefreshAfterPresetToggle() {
 		wizardmodels.ReconcileRuleOrder(p.model)
 		wizardbusiness.SyncPresetDirections(p.model)
 		p.model.BumpRevision()
+		wizardbusiness.InvalidateNodePool(p.model) // снимает и счётчики
+		wizardbusiness.EnsureSourceNodeCounts(p.model)
 	}
 
 	// === 3. Outbounds tab UI refresh ===
 	p.UpdateUI(func() {
+		if p.guiState != nil && p.guiState.RefreshSourcesList != nil {
+			p.guiState.RefreshSourcesList()
+		}
 		if p.guiState != nil && p.guiState.RefreshOutboundsConfiguratorList != nil {
 			p.guiState.RefreshOutboundsConfiguratorList()
 		}
