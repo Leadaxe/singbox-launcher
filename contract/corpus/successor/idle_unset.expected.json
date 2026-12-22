@@ -1,0 +1,53 @@
+{
+  "endpoints": [
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "five",
+      "type": "masque-client"
+    },
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "ten",
+      "type": "masque-client"
+    },
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "unset",
+      "type": "masque-client"
+    },
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "zero",
+      "type": "masque-client"
+    }
+  ],
+  "outbounds": []
+}

@@ -32,20 +32,6 @@ func xrayMapString(m map[string]interface{}, key string) string {
 	}
 }
 
-// xrayJSONInt coerces JSON-decoded numbers to int.
-func xrayJSONInt(v interface{}) int {
-	switch x := v.(type) {
-	case int:
-		return x
-	case int64:
-		return int(x)
-	case float64:
-		return int(x)
-	default:
-		return 0
-	}
-}
-
 // xraySockoptDialerRef returns dialerProxy or dialer from streamSettings.sockopt (Xray).
 func xraySockoptDialerRef(streamSettings map[string]interface{}) string {
 	if streamSettings == nil {
