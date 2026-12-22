@@ -6,7 +6,7 @@
 // tag через dialogs.SRSTagFromURL (как для user srs правил).
 //
 // Возвращаемые SRSEntry структуры совместимы с services.AllSRSDownloadedForEntries
-// и services.DownloadSRSGroup — переиспользуем существующий download stack.
+// и services.DownloadSRSGroupTo — переиспользуем существующий download stack.
 package tabs
 
 import (

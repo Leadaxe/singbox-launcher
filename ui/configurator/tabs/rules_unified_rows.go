@@ -291,7 +291,7 @@ func buildSinglePresetRefRow(
 
 	// SRS-облачко: показываем если preset (с учётом текущих vars) содержит
 	// remote rule_set'ы которые ещё не скачаны. На клик — скачивание всех
-	// remote rule_set'ов preset'а через services.DownloadSRSGroup.
+	// remote rule_set'ов preset'а через services.DownloadSRSGroupTo.
 	// Когда юзер выключит var управляющий remote rule_set (например geoip_enabled)
 	// → presetRefSRSEntries вернёт пустой list → облачко исчезнет.
 	var srsHF *fynewidget.HoverForwardTTButton
@@ -414,7 +414,7 @@ func makePresetSRSButton(
 //
 // SPEC 056: используется при toggle preset-ref enable/disable, чтобы решить
 // — нужен ли full Rules tab rebuild + RefreshOutboundOptions. При false →
-// preset влияет только на route rule (через ExpandPreset) → достаточно
+// preset влияет только на route rule (через ExpandPresetForNodes) → достаточно
 // уже выполненного MarkAsChanged.
 func presetHasAddOutbounds(tpl *wizardtemplate.Preset) bool {
 	if tpl == nil {

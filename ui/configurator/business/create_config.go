@@ -328,7 +328,7 @@ func inMemoryCacheFromModel(model *wizardmodels.WizardModel) *build.ParsedCache 
 }
 
 // routeConfigFromModel — выбранные в окне route.final и резолвер по умолчанию.
-// Правила сюда не входят: их эмитит MergePresetsIntoRoute из ctx.Preset.Rules.
+// Правила сюда не входят: их эмитит сборка route (mergePresetsIntoRouteNamed) из ctx.Preset.Rules.
 func routeConfigFromModel(model *wizardmodels.WizardModel) build.RouteConfig {
 	return build.RouteConfig{
 		FinalOutbound:             model.SelectedFinalOutbound,

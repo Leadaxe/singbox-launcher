@@ -11,7 +11,7 @@
 // Своих сборщиков share-URI и своих проверок у формы нет.
 //
 // Вкладка JSON — не имитация: превью формы — ParseNodeDocument →
-// RenderNodeDocument, превью Source — config.EmitNodeJSONs, та же точка
+// RenderNodeDocument, превью Source — config.EmitNodeJSONsFor, та же точка
 // эмиссии, что и реальная сборка (WYSIWYG, как во вкладке JSON окна Source).
 // Правка JSON побеждает: тронул руками — поля больше не перезаписывают текст,
 // и в конфиг уходит именно он.

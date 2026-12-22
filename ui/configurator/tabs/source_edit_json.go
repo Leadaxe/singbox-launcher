@@ -1,7 +1,7 @@
 // File source_edit_json.go — хелперы вкладки JSON окна Source.
 //
 // Вкладка показывает, как источник распакуется в sing-box, через ту же точку
-// эмиссии, что и реальная сборка (config.EmitNodeJSONs) — WYSIWYG. Эмиттер
+// эмиссии, что и реальная сборка (config.EmitNodeJSONsFor) — WYSIWYG. Эмиттер
 // возвращает строки в «конфиговом» виде ("\t{...}," + строка-комментарий) —
 // здесь они приводятся к чистому JSON для показа и редактирования.
 package tabs
@@ -83,7 +83,7 @@ type unpackedNodesResult struct {
 	Err       error
 }
 
-// unpackNodesDoc эмитит узлы тем же кодом, что и сборка (config.EmitNodeJSONs
+// unpackNodesDoc эмитит узлы тем же кодом, что и сборка (config.EmitNodeJSONsFor
 // — единственная точка эмиссии, SPEC 116 §O2 вариант А), и собирает их в один
 // документ {"outbounds":[...],"endpoints":[...]} — те самые записи, которые
 // источник добавит в config.json, с ФИНАЛЬНЫМИ тегами (тег-машина отработала

@@ -1990,7 +1990,7 @@ func showSourceEditWindowAt(
 	nodeOps.refreshPreview = refreshPreviewTab
 
 	// JSON tab — как источник распакуется в sing-box (та же точка эмиссии,
-	// что у реальной сборки: config.EmitNodeJSONs). Снапшот записи хранилища,
+	// что у реальной сборки: config.EmitNodeJSONsFor). Снапшот записи хранилища,
 	// который жил здесь раньше, переехал в Overview (блок Storage record).
 	//
 	//   - server: редактируемый outbound. Apply сохраняет ручной config_json

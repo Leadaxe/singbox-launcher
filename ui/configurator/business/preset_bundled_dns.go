@@ -16,7 +16,7 @@ import (
 
 // PresetBundledDNSTags — список tag'ов (уже с preset-prefix) bundled DNS-серверов
 // от всех **активных** preset-ref правил. Учитывает filter через @dns_server var
-// (ExpandPreset.DNSServers — только used).
+// (ExpandPresetForNodes.DNSServers — только used).
 //
 // Возвращает в порядке: для каждого preset-ref (в порядке PresetRefs) — теги
 // его bundled DNS, в порядке dns_servers[] declaration. Серверы, выключенные
