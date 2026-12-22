@@ -2,10 +2,10 @@
 // (SPEC 223): журналы, переключение выхода, проверка адреса и выхода, сводка.
 //
 // Имена и форма ответов — как у Debug API L×Box, чтобы памятки сервера чата
-// подходили обоим приложениям. Своей сети здесь нет: проверки делает
-// работающее ядро теми же вызовами, что вкладка URL check окна Diagnostics.
-// Такие вызовы есть только у ядра-службы, поэтому в классическом режиме
-// проверки отвечают 501.
+// подходили обоим приложениям. Проверки делает работающее ядро. У
+// ядра-службы это вызовы вкладки URL check окна Diagnostics. В классическом
+// режиме их нет: адрес меряется через Clash API (clash_url_check.go), а страну
+// выхода узнать нечем — check-exit отвечает 501.
 package debugapi
 
 import (
@@ -48,9 +48,9 @@ const (
 // coreNotRunningText — ответ там, где без работающего ядра делать нечего.
 const coreNotRunningText = "The VPN is off. Start it first."
 
-// checkNeedsServiceText — проверок нет: ядро запущено процессом лаунчера и
-// отвечает только по Clash API.
-const checkNeedsServiceText = "this check needs the core running as a service (daemon engine); in the classic engine use GET /proxies and POST /action/ping-all"
+// checkNeedsServiceText — проверки нет: ядро запущено процессом лаунчера, а
+// Clash API отдаёт только время ответа, не его содержимое.
+const checkNeedsServiceText = "the address and country of an exit cannot be found out in the classic engine: the core reports only how long an answer took, not what it says. Run the core as a service (daemon engine) for this check. POST /assistant/check-url works in both engines and tells whether a site opens through an exit"
 
 // exitTraceURL — страница, которая отвечает адресом и страной того, кто её
 // открыл; та же, что у L×Box и первой в списке URL check.
@@ -150,6 +150,7 @@ type urlRouteView struct {
 }
 
 type urlReportView struct {
+	Method      string       `json:"method,omitempty"`
 	Outcome     string       `json:"outcome"`
 	FailedStage string       `json:"failed_stage"`
 	Error       string       `json:"error"`
@@ -197,15 +198,20 @@ func (s *Server) handleCheckURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.facade.IsRunning() {
-		writeJSON(w, http.StatusOK, finishURLReport(urlReportView{Outcome: outcomeVPNOff}, ""))
-		return
-	}
-	src, ok := s.facade.LocalTransport().(services.ConnectionTestSource)
-	if !ok {
-		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": checkNeedsServiceText})
+		writeJSON(w, http.StatusOK, urlReportView{Outcome: outcomeVPNOff, Findings: []string{}, Advice: urlAdvice(urlReportView{Outcome: outcomeVPNOff}, "")})
 		return
 	}
 	outbound := strings.TrimSpace(req.Outbound)
+	transport := s.facade.LocalTransport()
+	if clash, ok := transport.(services.ClashTransport); ok {
+		s.checkURLByDelay(w, r, clash, link, outbound)
+		return
+	}
+	src, ok := transport.(services.ConnectionTestSource)
+	if !ok {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": services.ErrConnectionTestUnsupported.Error()})
+		return
+	}
 
 	// Этапы приходят из горутины вызова; повторное событие с тем же ID — его
 	// завершение, порядок — по первому появлению.
@@ -361,8 +367,9 @@ func urlRouteOf(stages []services.ConnectionTestStage, outbound string) urlRoute
 	return urlRouteView{Direction: direction, Exit: exit}
 }
 
-// finishURLReport дописывает совет и пустой список находок вместо null.
+// finishURLReport дописывает способ, совет и пустой список находок вместо null.
 func finishURLReport(rep urlReportView, dnsServer string) urlReportView {
+	rep.Method = checkMethodCore
 	if rep.Findings == nil {
 		rep.Findings = []string{}
 	}

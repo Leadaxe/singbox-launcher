@@ -156,7 +156,7 @@ func (s *Server) remoteEndpoints() []apiEndpoint {
 		{"GET", "/remote/machines/{id}/resources/{name}", ClassRead, true, "Fetch one resource", s.handleRemoteResourceByName},
 		{"PUT", "/remote/machines/{id}/resources/{name}", ClassDangerous, true, "Upload one resource (the local file of the machine)", s.handleRemoteResourceByName},
 		{"DELETE", "/remote/machines/{id}/resources/{name}", ClassDangerous, true, "Delete one resource on the machine", s.handleRemoteResourceByName},
-		{"POST", "/remote/machines/{id}/resources/{name}/download", ClassDangerous, true, "Download resource into the machine's local dir", s.handleRemoteResourceDownload},
+		{"POST", "/remote/machines/{id}/resources/{name}/download", ClassChange, true, "Download resource into the machine's local dir", s.handleRemoteResourceDownload},
 
 		// Произвольные вызовы (passthrough) — туннель к сопряжённому демону.
 		{"POST", "/remote/machines/{id}/raw/rest", ClassDangerous, true, "Raw admin-REST call to the machine's daemon", s.handleRemoteRawREST},
@@ -165,7 +165,7 @@ func (s *Server) remoteEndpoints() []apiEndpoint {
 		// UI-override: перевод вкладки Servers лаунчера на машину (SPEC 100
 		// §3.8) — то же, что кнопки Connect/Disconnect вкладки Remote.
 		{"GET", "/remote/ui", ClassRead, true, "Which machine the launcher UI is connected to", s.handleRemoteUIState},
-		{"POST", "/remote/machines/{id}/ui/connect", ClassDangerous, true, "Point the launcher UI (Servers tab) at this machine", s.handleRemoteUIConnect},
+		{"POST", "/remote/machines/{id}/ui/connect", ClassChange, true, "Point the launcher UI (Servers tab) at this machine", s.handleRemoteUIConnect},
 		{"POST", "/remote/ui/disconnect", ClassChange, true, "Return the launcher UI to the local core", s.handleRemoteUIDisconnect},
 	}
 }

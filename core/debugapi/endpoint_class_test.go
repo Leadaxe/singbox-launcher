@@ -28,6 +28,11 @@ func TestEveryEndpointHasClass(t *testing.T) {
 
 	methods := map[string]bool{"GET": true, "POST": true, "PATCH": true, "PUT": true, "DELETE": true}
 	classes := map[string]bool{ClassRead: true, ClassChange: true, ClassDangerous: true}
+	// Пути машины, которые меняют только этот компьютер.
+	localOnly := map[string]bool{
+		"POST /remote/machines/{id}/ui/connect":                true,
+		"POST /remote/machines/{id}/resources/{name}/download": true,
+	}
 	seen := map[string]bool{}
 	for _, e := range s.endpoints() {
 		key := e.Method + " " + e.Path
@@ -47,7 +52,7 @@ func TestEveryEndpointHasClass(t *testing.T) {
 		if e.Method == http.MethodDelete && e.Class != ClassDangerous {
 			t.Errorf("%s: a DELETE must be dangerous, got %s", key, e.Class)
 		}
-		if strings.HasPrefix(e.Path, remoteMachinePrefix) && e.Class == ClassChange {
+		if strings.HasPrefix(e.Path, remoteMachinePrefix) && e.Class == ClassChange && !localOnly[key] {
 			t.Errorf("%s: a change on a remote machine must be dangerous", key)
 		}
 	}

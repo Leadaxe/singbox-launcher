@@ -51,9 +51,28 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 | Метод | Путь | Auth | Ответ |
 |---|---|---|---|
 | GET | `/ping` | — | `{"ok":true}` |
-| GET | `/` | ✓ | **Манифест** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (ссылка на этот файл, привязанная к версии), `hint`, `endpoints[]` (метод/путь/описание). |
-| GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — только список эндпоинтов. |
+| GET | `/` | ✓ | **Манифест** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (ссылка на этот файл, привязанная к версии), `hint`, `endpoints[]` (метод/путь/класс/описание). |
+| GET | `/help` | ✓ | `{"endpoints":[{method,path,class,summary,auth}, …]}` — только список эндпоинтов, по записи на метод. |
+| GET | `/help?format=json` | ✓ | Полная справка: `{api, spec, launcher, classes, endpoints:[{method, path, class, description, params, body, screens}]}`. Подробно — ниже. |
 | GET | `/version` | ✓ | `{"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}` |
+
+### Полная справка и классы команд
+
+`GET /help?format=json` отдаёт по записи на каждый метод каждого пути:
+
+- `description` — что делает вызов и что отвечает;
+- `params` — `[{name, in, required, description}]`, `in` — `path` или `query`; если параметров нет, поля нет;
+- `body` — `{description?, fields:[{name, type, required, description}], example}`; если тела нет, поля нет;
+- `screens` — всегда `[]`: команд, открывающих экран, у лаунчера нет;
+- `class` — что может сделать вызов:
+
+| `class` | Смысл |
+|---|---|
+| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/remote/machines/{id}/proxies/delay` |
+| `change` | Пишет на этом компьютере: добавить сервер, правило, папку, запись DNS, переключить выход, запустить ядро, пересобрать конфиг; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
+| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
+
+Того, у кого есть токен, класс не ограничивает: он нужен вызывающему, который решает, спросить ли сначала человека. Команда, добавленная без класса, показывается как `dangerous`.
 
 Авторизованный запрос к **неизвестному** пути возвращает `404` с указателем `docs` — агент, промахнувшийся с путём, возвращается к `/` и к этому файлу.
 
@@ -63,6 +82,8 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 curl -s "$API/ping"
 curl -s -H "Authorization: Bearer $TOKEN" "$API/"       # manifest
 curl -s -H "Authorization: Bearer $TOKEN" "$API/help"   # endpoint list
+curl -s -H "Authorization: Bearer $TOKEN" "$API/help?format=json" \
+  | jq '.endpoints[] | select(.path=="/state/rules" and .method=="POST")'   # как добавить правило
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 ```
 
@@ -73,7 +94,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/state` | Снимок рантайма: `{running, active_proxy, selected_group, singbox_version, subs_last_updated_unix}` |
-| GET | `/proxies` | Список прокси (`[]api.ProxyInfo`) — из текущего sing-box config |
+| GET | `/proxies` | Список прокси (`[]api.ProxyInfo`) ядра этого компьютера: группа, выбранная на вкладке Servers. Машина, открытая на вкладке Remote, на него не влияет — её узлы в `/remote/machines/{id}/proxies` |
 | GET | `/state/full` | Полный `state.json` (после load + миграций). Записи `warnings[]` узла несут `applied: false`, если правило реестра сообщено, но к написанному вручную узлу не применено (контракт 1.1.87, PARSING_PRINCIPLES §10); отсутствие = применено |
 | GET | `/state/rules` | `{"rules":[]state.Rule}` — секция [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) |
 | GET | `/state/dns` | Вся секция `state.DNSOptions` ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
@@ -284,6 +305,47 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 ---
 
+## Журналы, выходы и проверки
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/logs?source=&level=&tail=&q=` | Записи журналов, **новые первыми**: `[{ts, level, source, message}]`. `source` — `launcher` (или `app`), `core`, `api` (вызовы Clash API); без него — журнал лаунчера, затем журнал ядра, каждый до `tail`. `level` — нужные уровни через запятую: `error`, `warning`, `info`, `debug`, `trace`. `tail` — по умолчанию 200, не больше 1500 (принимается и `limit`). `q` — текст в сообщении, без учёта регистра. `ts` — UTC; у ядра-службы пусто: она пишет в `message` секунды от своего старта. Строки без своего начала (стек) остаются в сообщении записи над ними |
+| POST | `/proxies/switch` | `{"group","name"}` — выбрать участника группы-селектора в работающем ядре этого компьютера, как нажатием на вкладке Servers. Ответ `{ok, group, name, previous, changed}`. `409` — ядро не запущено, `404` — такого участника в группе нет, `502` — ядро отказало или не отвечает |
+| POST | `/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес; `outbound` — Направление, группа или узел. Способ проверки зависит от режима ядра, его называет поле `method`, см. ниже |
+| POST | `/assistant/check-exit` | `{"outbound"}` — какой адрес и страну видят сайты за этим выходом: ядро открывает через него `https://1.1.1.1/cdn-cgi/trace`. Ответ `200` с `{outcome, country, ip, exit, error}`. Только при ядре-службе, иначе `501` |
+| GET | `/assistant/overview` | Сводка одним вызовом: `launcher`, `core`, `engine` (`classic` или `daemon`), `vpn_status`, `selected_group`, `active_proxy`, `default_route`, `directions[]` (`tag`, `name`, `enabled`, `exit_count`, `current_exit`), `counts` (`subscriptions`, `folders`, `servers`, `chains`, `nodes`, `rules`, `rules_enabled`, `dns_servers`, `dns_rules`), `build_checked` и `build_errors[]` последней сборки с запуска лаунчера, `subs_last_updated_unix` |
+
+`POST /assistant/check-url` в двух режимах (`engine` в `/assistant/overview`):
+
+| | Служба (`daemon`) | Обычный (`classic`) |
+|---|---|---|
+| `method` | `connection_test` — проверка вкладки **URL check** окна Diagnostics | `clash_delay` — замер задержки Clash API с этим адресом |
+| Без `outbound` | по правилам маршрутизации, как обычный трафик | через `route.final` из `config.json`; правила не применяются |
+| Ответ | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
+| Что значит `ok` | сервер ответил с кодом `http_status` | сервер ответил по HTTPS; код неизвестен |
+| Адреса | http и https | только https; http → `501`: ядро измерило бы вместо него свой проверочный адрес |
+
+При выключенном ядре оба режима отвечают `outcome: vpn_off` без `method`. В обычном режиме неизвестный `outbound` → `404`. Ядро записывает измеренную задержку узлу как его собственную, а неудачный замер её стирает, поэтому группа с автовыбором может на мгновение сменить узел; сразу после проверки лаунчер пингует узел по обычному адресу и возвращает ему задержку. Итог этого пинга и есть `exit_works`: `false` — через выход не отвечает ни тот, ни другой адрес.
+
+У `POST /assistant/check-exit` замены в обычном режиме нет: Clash API сообщает время ответа, а не его текст, а страна — в тексте.
+
+```bash
+# Что недавно пошло не так
+curl -s -H "Authorization: Bearer $TOKEN" "$API/logs?level=error,warning&tail=20" | jq
+
+# Открывается ли сайт и через какой выход
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-url" -d '{"url":"https://youtube.com"}' | jq '{outcome, route, advice}'
+
+# Переключить выход и узнать его страну
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/proxies/switch" -d '{"group":"proxy-out","name":"JP-01"}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-exit" -d '{"outbound":"proxy-out"}' | jq .country
+```
+
+---
+
 ## Traffic Profiler ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md))
 
 Контроль за live DNS/TCP/UDP capture session'ом и просмотр rolling buffer'а (последние 60 секунд; параметр `last` клампится до 10 минут). Та же подсистема, что окно **Traffic Profiler** в Diagnostics.
@@ -292,7 +354,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 |---|---|---|
 | GET | `/traffic/status` | Состояние активной сессии (recording, target, events_dropped, etc.) |
 | GET | `/traffic/live?last=60s` | Snapshot rolling buffer'а. `last` — Go duration (≤ 10 минут, > 0). Возвращает `{events, cutoff_ts}` |
-| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. Пустой target = system-wide. Verbose flips `log_level=debug` и рестартит sing-box. **409** если сессия уже активна |
+| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. Пустой target = system-wide. `verbose` только помечает запись; подробный журнал включает `POST /traffic/verbose`, его зовут заранее. **409** если сессия уже активна |
 | POST | `/traffic/stop` | Финализирует активную сессию. **404** если нет активной |
 | POST | `/traffic/clear` | Стирает все завершённые сессии. Возвращает `{"cleared":N}` |
 | GET | `/traffic/sessions` | Список всех сессий (completed + active с `active:true`) |
@@ -543,6 +605,24 @@ URL-тест одного узла (`delay_ms`, `error`); `GET /pool?group=` —
 `PATCH /state/servers?tag=&folder=` с `{"detour":{"tag":"imp"}}`, `{"detour":null}` —
 снять. Сценарий целиком — [SPEC 190](../SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md) §3.
 
+## AI-чат `/aichat/*`
+
+Управление AI-чатом без окна, чтобы проверить его на втором экземпляре
+лаунчера. Группа отдаётся только через порт: помощница этих команд в своей
+справке не видит и вызвать их не может. Токен устройства и код доступа не
+возвращаются никогда.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/aichat/state` | Активация, занят ли чат, строка состояния, `can_write`, записи разговора с их `id` и состоянием карточек |
+| POST | `/aichat/activate` | `{"code"}` — активировать код доступа; он остаётся за этим устройством. `409` — код не принят, `502` — нет связи с сервером чата |
+| POST | `/aichat/message` | `{"text"}` — отправить сообщение. `{"ok":true}` значит, что оно принято; ответ появится в `/aichat/state`. `409` — сейчас чат сообщений не принимает (`can_write`) |
+| POST | `/aichat/decision` | `{"id", "action", "note"?}` — решение по записи: `approve` или `decline` карточку, `report` на ответ, `good` или `bad` — оценка разговора, `note` уходит вместе с ней. `approve` исполняет вызовы карточки. `409` — такой записи в этом состоянии нет |
+| POST | `/aichat/new` | Начать новый разговор; текущий на этом компьютере стирается. `409` — идут вызовы |
+| POST | `/aichat/off` | Выключить чат: код освобождается, разговор на этом компьютере стирается. `409` — нет связи с сервером чата, ничего не изменилось |
+
+---
+
 ## Произвольные вызовы (raw passthrough)
 
 Туннель к **сопряжённому** демону — удалённой машине или локальному. Канал,
@@ -611,8 +691,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 - **Loopback-only.** Нет TLS, нет CORS, нет LAN-bind. Для удалённого доступа — ssh-tunnel: `ssh -L 9263:127.0.0.1:9263 user@host`.
 - **Нет streaming endpoint'ов** (WebSocket / SSE). `/traffic/live?last=...` — snapshot, не subscribe. Для long-tail polling берите rolling buffer чанками.
-- **Нет `GET /logs?tail=N`** — файлы логов лежат в каталоге логов: `log_dir` в `GET /debug/paths`. Для машины есть `GET /remote/machines/{id}/logs`.
-- **Нет switch_proxy / list_groups / get_logs** — упоминались в [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §183 как future work, не реализованы.
+- **`/logs` видит один файл** — записи, ушедшие при ротации, есть только в каталоге логов: `log_dir` в `GET /debug/paths`. Для машины есть `GET /remote/machines/{id}/logs`.
 - **Toggle verbose** рестартит sing-box — активные TCP-соединения дропаются. Response предупреждает (`"warning":"active connections reset"`).
 - **Token rotation** — кнопка **Settings → Debug API → «Regenerate»** (с подтверждением; ротирует токен и перезапускает listener). Альтернатива без UI: stop launcher → удалить `debug_api_token` из `bin/settings.json` → start launcher → токен будет регенерирован при первом включении.
 
@@ -622,7 +701,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 | Файл | Что внутри |
 |---|---|
-| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
+| `core/debugapi/server.go` | Routing (слушатель и `Handler` внутри процесса), auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
@@ -634,6 +713,11 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/goroutines.go` | `/debug/goroutines` |
 | `core/debugapi/ui_endpoints.go` + `core/debugapi_ui.go` | `/debug/ui`, `/debug/ui/overlays/clear` (инспектор Fyne живёт в core, подключается через `EnableUI`) |
 | `core/debugapi/manifest.go` | `GET /` и `GET /help`: манифест и ссылки на этот файл |
+| `core/debugapi/help.go`, `help_docs.go` | `GET /help?format=json`: классы команд, параметры и тела |
+| `core/debugapi/assistant_endpoints.go` | `/proxies/switch`, `/assistant/*` |
+| `core/debugapi/clash_url_check.go` | `/assistant/check-url` в обычном режиме |
+| `core/debugapi/logs_endpoint.go` | `/logs` |
+| `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
 | `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |

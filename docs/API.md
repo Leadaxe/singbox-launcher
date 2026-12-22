@@ -69,8 +69,8 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 | `class` | Meaning |
 |---|---|
 | `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/remote/machines/{id}/proxies/delay` |
-| `change` | Writes something on this computer: adding a server, a rule, a folder, a DNS entry, switching the exit, starting the core, rebuilding the config |
-| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/action/stop`; every change under `/remote/machines`; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
+| `change` | Writes something on this computer: adding a server, a rule, a folder, a DNS entry, switching the exit, starting the core, rebuilding the config; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
+| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
 The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
 
@@ -311,11 +311,23 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 |---|---|---|
 | GET | `/logs?source=&level=&tail=&q=` | Log entries, **newest first**: `[{ts, level, source, message}]`. `source` — `launcher` (or `app`), `core`, `api` (calls to the Clash API); without it — the launcher log, then the core log, each up to `tail`. `level` — comma-separated list of levels to keep: `error`, `warning`, `info`, `debug`, `trace`. `tail` — default 200, at most 1500 (`limit` is accepted too). `q` — text in the message, case-insensitive. `ts` is UTC; it is empty for the core run as a service, which writes seconds since its start inside `message`. Lines without a header of their own (a stack trace) stay in the message of the entry above |
 | POST | `/proxies/switch` | `{"group","name"}` — select a member of a selector group in this computer's running core, the same as a click on the Servers tab. Answers `{ok, group, name, previous, changed}`. `409` — the core is not running, `404` — the group has no such member, `502` — the core refused or does not answer |
-| POST | `/assistant/check-url` | `{"url", "outbound"?}` — does the address open. The running core makes the request by the routing rules, or through `outbound` (a Direction, a group, a node). Answers `200` with `{outcome, failed_stage, error, http_status, elapsed_ms, route:{direction, exit, direct, blocked}, findings, advice}`; `outcome` — `ok`, `failed`, `timeout`, `busy`, `vpn_off`; `failed_stage` — `dns`, `route`, `tunnel`, `connect`, `tls`, `http` |
-| POST | `/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind this exit: the core opens `https://1.1.1.1/cdn-cgi/trace` through it. Answers `200` with `{outcome, country, ip, exit, error}` |
+| POST | `/assistant/check-url` | `{"url", "outbound"?}` — does the address open; `outbound` — a Direction, a group or a node. How it is checked depends on the engine, `method` in the answer names it, see below |
+| POST | `/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind this exit: the core opens `https://1.1.1.1/cdn-cgi/trace` through it. Answers `200` with `{outcome, country, ip, exit, error}`. Only with the core run as a service, else `501` |
 | GET | `/assistant/overview` | One-call summary: `launcher`, `core`, `engine` (`classic` or `daemon`), `vpn_status`, `selected_group`, `active_proxy`, `default_route`, `directions[]` (`tag`, `name`, `enabled`, `exit_count`, `current_exit`), `counts` (`subscriptions`, `folders`, `servers`, `chains`, `nodes`, `rules`, `rules_enabled`, `dns_servers`, `dns_rules`), `build_checked` and `build_errors[]` of the last build since the launcher started, `subs_last_updated_unix` |
 
-The two checks are the core's own calls behind **URL check** in the Diagnostics window, so they need the core run as a service; with the classic engine they answer `501`.
+`POST /assistant/check-url` in the two engines (`engine` in `/assistant/overview`):
+
+| | Service (`daemon`) | Classic (`classic`) |
+|---|---|---|
+| `method` | `connection_test` — the check behind **URL check** in the Diagnostics window | `clash_delay` — the delay measurement of the Clash API with this address |
+| Without `outbound` | by the routing rules, like ordinary traffic | through `route.final` of `config.json`; the rules are not applied |
+| Answer | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
+| `ok` means | the server answered with `http_status` | the server answered over HTTPS; the status is unknown |
+| Addresses | http and https | only https; http → `501`, because the core would measure its own test address instead |
+
+While the core is off both engines answer `outcome: vpn_off` without `method`. In the classic engine an unknown `outbound` → `404`. The core stores the measured delay as the delay of the node, and a failed measurement erases it, so an auto-select group may move for a moment; right after the check the launcher pings the node at the usual address, which puts its delay back. That ping is also what `exit_works` reports: `false` — the exit answers neither address.
+
+`POST /assistant/check-exit` has no classic counterpart: the Clash API reports the time of an answer, not its text, and the country is in the text.
 
 ```bash
 # What went wrong lately
@@ -595,6 +607,24 @@ through an impair outbound: `PATCH /state/servers?tag=&folder=` with
 `{"detour":{"tag":"imp"}}`, `{"detour":null}` clears it. A full scenario script —
 [SPEC 190](../SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md) §3.
 
+## AI chat `/aichat/*`
+
+Drives the AI chat without its window, to check it on a second copy of the
+launcher. The group is served only over the port: the chat's assistant does not
+see these calls in its reference and cannot make them. The device token and the
+access code are never returned.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, the entries of the conversation with their `id` and the state of their cards |
+| POST | `/aichat/activate` | `{"code"}` — activate an access code; it stays with this device. `409` — the code was not accepted, `502` — no connection to the chat server |
+| POST | `/aichat/message` | `{"text"}` — send a message. `{"ok":true}` means it was taken; the answer appears in `/aichat/state`. `409` — the chat does not take messages now (`can_write`) |
+| POST | `/aichat/decision` | `{"id", "action", "note"?}` — decide on an entry: `approve` or `decline` a card, `report` an answer, `good` or `bad` — rate the conversation, `note` goes with the rating. `approve` runs the calls of the card. `409` — no such entry in this state |
+| POST | `/aichat/new` | Start a new conversation; the current one is erased on this computer. `409` — calls are running |
+| POST | `/aichat/off` | Turn the chat off: the code is freed, the conversation is erased on this computer. `409` — no connection to the chat server, nothing has changed |
+
+---
+
 ## Raw passthrough
 
 A tunnel to a **paired** daemon — a remote machine or the local one. Channel,
@@ -691,7 +721,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/manifest.go` | `GET /` and `GET /help`: the manifest and the links to this file |
 | `core/debugapi/help.go`, `help_docs.go` | `GET /help?format=json`: command classes, parameters and bodies |
 | `core/debugapi/assistant_endpoints.go` | `/proxies/switch`, `/assistant/*` |
+| `core/debugapi/clash_url_check.go` | `/assistant/check-url` with the classic engine |
 | `core/debugapi/logs_endpoint.go` | `/logs` |
+| `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
 | `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |

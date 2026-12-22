@@ -337,13 +337,13 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        body(`{"group":"proxy-out","name":"JP-01"}`, switchFields...),
 	},
 	"POST /assistant/check-url": {
-		Description: "Does an address open right now. The running core makes the request the way ordinary traffic goes (by the routing rules) or through outbound. Waits up to 20 s. Answers {outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}. Works with the core run as a service; in the classic engine → 501.",
+		Description: "Does an address open right now. method in the answer says how it was checked; it depends on engine in GET /assistant/overview. connection_test (the core run as a service): the core makes the request the way ordinary traffic goes, by the routing rules, or through outbound; up to 20 s; {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}. clash_delay (the classic engine): the core only measures how long the server takes to answer through outbound; the routing rules are not applied and the HTTP status is unknown, so the answer is shorter: {method, outcome: ok | failed | timeout, error, elapsed_ms, route: {direction, exit}, rules_applied: false, exit_works (does the exit answer at all), advice}; only https addresses (http → 501); an unknown outbound → 404. ok there means that the server answered, not that the page is right.",
 		Body: body(`{"url":"https://youtube.com"}`,
 			must("url", "string", "http or https address; without a scheme — https"),
-			may("outbound", "string", "tag of a Direction, a group or a node to go through; omitted — by the routing rules")),
+			may("outbound", "string", "tag of a Direction, a group or a node to go through; omitted — by the routing rules; in the classic engine — the default Direction of the config")),
 	},
 	"POST /assistant/check-exit": {
-		Description: "Which address and country the sites see when traffic goes through an exit: the core opens 1.1.1.1/cdn-cgi/trace through it. Answers {outcome: ok | failed | vpn_off, country (two letters), ip, exit (the node used), error}. Works with the core run as a service; in the classic engine → 501.",
+		Description: "Which address and country the sites see when traffic goes through an exit: the core opens 1.1.1.1/cdn-cgi/trace through it. Answers {outcome: ok | failed | vpn_off, country (two letters), ip, exit (the node used), error}. Works only when the core is run as a service (engine daemon in GET /assistant/overview). In the classic engine → 501: the core reports only the time of an answer there, not its text, so the country cannot be known; do not guess it from the name of the node. POST /assistant/check-url works in both engines.",
 		Body: body(`{"outbound":"proxy-out"}`,
 			must("outbound", "string", "tag of a Direction, a group or a node; direct-out — without the VPN. direction is accepted as another name of this field")),
 	},
