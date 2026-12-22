@@ -129,3 +129,59 @@ func TestCoreBinaryInfo_OneRunPerBinary(t *testing.T) {
 		t.Errorf("hung core held the caller for %s", took)
 	}
 }
+
+// A core fixed while the window is idle — `chmod +x`, an antivirus that let it
+// go — reaches the window without anyone asking again.
+func TestCoreBinaryInfo_IdleWindowSeesFixedCore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake core is a shell script")
+	}
+	defer func(timeout, recheck time.Duration) {
+		coreVersionTimeout, coreRecheckInterval = timeout, recheck
+	}(coreVersionTimeout, coreRecheckInterval)
+	coreVersionTimeout, coreRecheckInterval = 2*time.Second, 50*time.Millisecond
+	const answer = "echo 'sing-box version 1.14.10-lx.59'\n"
+
+	for _, c := range []struct {
+		name, script string
+		mode         os.FileMode
+		fix          func(path string) error
+	}{
+		{"not executable", "#!/bin/sh\n" + answer, 0o644, func(path string) error { return os.Chmod(path, 0o755) }},
+		{"late answer", "#!/bin/sh\n[ -f \"$0.seen\" ] || { touch \"$0.seen\"; exec sleep 30; }\n" + answer, 0o755, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "sing-box")
+			if err := os.WriteFile(path, []byte(c.script), c.mode); err != nil {
+				t.Fatal(err)
+			}
+			ac := &AppController{FileService: &services.FileService{SingboxPath: path}}
+			ac.RunningState = &RunningState{controller: ac}
+			// The window: draws the state when told to, and never on its own.
+			drawn := make(chan VPNButtonState, 100)
+			ac.coreBinary.onReady = func() { drawn <- ac.GetVPNButtonState() }
+			ac.GetVPNButtonState()
+			wait := func(what string, want func(VPNButtonState) bool) {
+				t.Helper()
+				timeout := time.After(20 * time.Second)
+				for {
+					select {
+					case st := <-drawn:
+						if want(st) {
+							return
+						}
+					case <-timeout:
+						t.Fatalf("the window never showed: %s", what)
+					}
+				}
+			}
+			wait("the failure", func(st VPNButtonState) bool { return !st.CoreChecking && !st.BinaryExists })
+			if c.fix != nil {
+				if err := c.fix(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wait("the core works", func(st VPNButtonState) bool { return st.BinaryExists })
+		})
+	}
+}

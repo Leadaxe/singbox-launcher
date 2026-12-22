@@ -19,21 +19,29 @@ import (
 // version, build tags, support of the chain outbound. GetInstalledCoreVersion,
 // CoreBuildTags and CoreSupportsChain read them from here.
 
-// coreVersionTimeout bounds `sing-box version`: a core that hangs must not hang
-// the window with it. A var for the test only.
-var coreVersionTimeout = 10 * time.Second
+// coreVersionTimeout bounds `sing-box version`. The window does not wait for the
+// answer (peek), so it is generous: the first run of a healthy core may take this
+// long while an antivirus or Gatekeeper looks at it. A var for the test only.
+var coreVersionTimeout = 30 * time.Second
 
 // coreRecheckInterval — how long a failure is trusted. A core may start working
-// without its file changing (quarantine lifted, `chmod +x`, an antivirus done
-// with the first scan), so a failure is rechecked, in the background and not
-// more often than this.
-const coreRecheckInterval = time.Minute
+// without its content changing (quarantine lifted, `chmod +x`, an antivirus done
+// with the first scan), so a failure is rechecked in the background and not more
+// often than this. A var for the test only.
+var coreRecheckInterval = time.Minute
+
+// coreNoAnswerRetries — how many times in a row a core that did not answer is
+// asked again without anyone needing it.
+const coreNoAnswerRetries = 5
+
+var errCoreNoAnswer = errors.New("no answer")
 
 // coreBinaryStamp identifies the binary: the core gets replaced under a running
 // launcher (an update by hand, the lxd service).
 type coreBinaryStamp struct {
 	path  string
 	mtime int64
+	ctime int64 // moves on chmod and on lifting the quarantine; 0 on Windows
 	size  int64
 }
 
@@ -48,6 +56,8 @@ type coreBinaryInfo struct {
 
 	chainSupported bool
 	chainReason    string
+
+	noAnswers int // timeouts in a row, this one included
 }
 
 // coreBinary caches the facts for the current binary, failures included.
@@ -84,6 +94,7 @@ func (c *coreBinary) info(path string) *coreBinaryInfo {
 	}
 	info := probeCoreBinary(stamp)
 	c.last.Store(info)
+	c.watchFailure(info)
 	return info
 }
 
@@ -124,7 +135,7 @@ func stampCoreBinary(path string) (coreBinaryStamp, bool) {
 	if err != nil {
 		return coreBinaryStamp{}, false
 	}
-	return coreBinaryStamp{path: path, mtime: st.ModTime().UnixNano(), size: st.Size()}, true
+	return coreBinaryStamp{path: path, mtime: st.ModTime().UnixNano(), ctime: platform.FileChangeTime(st), size: st.Size()}, true
 }
 
 // cached returns the facts already known about this very binary, or nil.
@@ -145,17 +156,58 @@ func (c *coreBinary) recheckFailure(info *coreBinaryInfo) {
 	}
 	go func() {
 		defer c.rechecking.Store(false)
-		if again := probeCoreBinary(info.stamp); c.last.CompareAndSwap(info, again) && again.err == nil {
-			c.notifyReady()
+		again := probeCoreBinary(info.stamp)
+		if again.noAnswers > 0 {
+			again.noAnswers += info.noAnswers
 		}
+		if !c.last.CompareAndSwap(info, again) {
+			return
+		}
+		if again.err == nil {
+			c.notifyReady()
+			return
+		}
+		c.watchFailure(again)
 	}()
+}
+
+// watchFailure notices that a failed core got fixed while the window is idle and
+// nobody asks. Looking at the file is enough for that and does not run the core:
+// macOS may show a warning on every run of a quarantined one. Only a core that
+// did not answer is run again, a few times.
+func (c *coreBinary) watchFailure(info *coreBinaryInfo) {
+	if info.err == nil || c.onReady == nil {
+		return
+	}
+	time.AfterFunc(coreRecheckInterval, func() {
+		if c.last.Load() != info {
+			return // somebody has already got a newer answer
+		}
+		stamp, ok := stampCoreBinary(info.stamp.path)
+		switch {
+		case !ok || stamp != info.stamp:
+			// Fixed, replaced or removed: the window asks again by itself.
+			c.notifyReady()
+		case info.noAnswers > 0 && info.noAnswers < coreNoAnswerRetries:
+			c.recheckFailure(info)
+		default:
+			c.watchFailure(info)
+		}
+	})
 }
 
 func probeCoreBinary(stamp coreBinaryStamp) *coreBinaryInfo {
 	info := &coreBinaryInfo{stamp: stamp, chainSupported: true}
 	info.output, info.err = runCoreVersion(stamp.path)
 	info.probedAt = time.Now()
+	// macOS may mark the file on its first run; that is not a new core.
+	if after, ok := stampCoreBinary(stamp.path); ok && after.mtime == stamp.mtime && after.size == stamp.size {
+		info.stamp = after
+	}
 	if info.err != nil {
+		if errors.Is(info.err, errCoreNoAnswer) {
+			info.noAnswers = 1
+		}
 		return info
 	}
 	info.version, info.err = parseCoreVersion(info.output)
@@ -176,7 +228,7 @@ func runCoreVersion(path string) (string, error) {
 	platform.PrepareCommand(cmd)
 	output, err := cmd.CombinedOutput()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("no answer in %s", coreVersionTimeout)
+		err = fmt.Errorf("%w in %s", errCoreNoAnswer, coreVersionTimeout)
 	}
 	if err != nil {
 		debuglog.WarnLog("core version: %s version failed: %v, output: %q", path, err, string(output))

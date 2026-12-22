@@ -741,15 +741,19 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 		if addr == "" || cur.DebugAPIToken == "" {
 			return
 		}
-		coreVer, _ := ac.GetInstalledCoreVersion()
-		card, err := debugapi.ConnectionCardJSON("http://"+addr, cur.DebugAPIToken, constants.AppVersion, coreVer)
-		if err != nil {
-			ShowError(ac.UIService.MainWindow, err)
-			return
-		}
-		ac.UIService.Application.Clipboard().SetContent(card)
-		dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow,
-			locale.T("API info copied"), locale.T("Connection card (base URL, token, versions, docs link) copied. Hand it to an agent — it has everything to connect."))
+		go func() {
+			coreVer, _ := ac.GetInstalledCoreVersion() // a new core file may take a while to answer
+			card, err := debugapi.ConnectionCardJSON("http://"+addr, cur.DebugAPIToken, constants.AppVersion, coreVer)
+			fyne.Do(func() {
+				if err != nil {
+					ShowError(ac.UIService.MainWindow, err)
+					return
+				}
+				ac.UIService.Application.Clipboard().SetContent(card)
+				dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow,
+					locale.T("API info copied"), locale.T("Connection card (base URL, token, versions, docs link) copied. Hand it to an agent — it has everything to connect."))
+			})
+		}()
 	}
 	if !st.DebugAPIEnabled {
 		copyCardBtn.Disable()
