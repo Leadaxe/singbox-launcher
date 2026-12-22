@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // MarkTemplateInstalled is a thin wrapper over UpdateSettings —
@@ -173,5 +174,81 @@ func TestUpdateSettings_NoLostEditsNoWipe(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(binDir, "*.tmp")); len(left) != 0 {
 		t.Fatalf("temp files left: %v", left)
+	}
+}
+
+// What is not damage stays in place: a file with a byte order mark is read, an
+// empty one means defaults, one that can't be read is neither moved nor
+// overwritten. Leftover temp files of a killed process are removed.
+func TestSettings_OnlyDamagedFileIsSetAside(t *testing.T) {
+	write := func(t *testing.T, content string) (binDir, path string) {
+		t.Helper()
+		binDir = t.TempDir()
+		path = filepath.Join(binDir, "settings.json")
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return binDir, path
+	}
+	noBad := func(t *testing.T, path string) {
+		t.Helper()
+		if _, err := os.Stat(path + ".bad"); !os.IsNotExist(err) {
+			t.Fatalf(".bad exists: %v", err)
+		}
+	}
+
+	settingsReset.Store(false)
+	binDir, path := write(t, "\xef\xbb\xbf"+`{"lang":"ru","hwid":"id"}`)
+	ResetDamagedSettings(binDir)
+	if err := UpdateSettings(binDir, func(s *Settings) { s.HideAppFromDock = true }); err != nil {
+		t.Fatal(err)
+	}
+	if got := readSettings(t, binDir); got != (Settings{Lang: "ru", HWID: "id", HideAppFromDock: true}) {
+		t.Fatalf("byte order mark: %+v", got)
+	}
+	noBad(t, path)
+
+	binDir, path = write(t, "")
+	stale, fresh := path+".1.tmp", path+".2.tmp"
+	for _, p := range []string{stale, fresh} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-settingsTempMaxAge - time.Minute)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	ResetDamagedSettings(binDir)
+	if err := UpdateSettings(binDir, func(s *Settings) { s.HWID = "id" }); err != nil {
+		t.Fatal(err)
+	}
+	if got := readSettings(t, binDir); got != (Settings{Lang: "en", HWID: "id"}) {
+		t.Fatalf("empty file: %+v", got)
+	}
+	noBad(t, path)
+	if left, _ := filepath.Glob(filepath.Join(binDir, "*.tmp")); len(left) != 1 || left[0] != fresh {
+		t.Fatalf("temp files left: %v, want only %s", left, fresh)
+	}
+
+	// A folder in place of the file: reading fails on every OS and for root too.
+	binDir = t.TempDir()
+	path = filepath.Join(binDir, "settings.json")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ResetDamagedSettings(binDir)
+	if err := UpdateSettings(binDir, func(s *Settings) { s.HWID = "id" }); err == nil {
+		t.Fatal("UpdateSettings succeeded over an unreadable file")
+	}
+	noBad(t, path)
+	if SettingsWereReset() {
+		t.Fatal("SettingsWereReset without a damaged file")
+	}
+
+	binDir, path = write(t, "{")
+	ResetDamagedSettings(binDir)
+	if raw, _ := os.ReadFile(path + ".bad"); string(raw) != "{" || !SettingsWereReset() {
+		t.Fatalf("damaged file: .bad = %q, reset = %v", raw, SettingsWereReset())
 	}
 }

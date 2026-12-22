@@ -10,7 +10,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
@@ -322,24 +325,34 @@ func MarkLocalesRefreshed(binDir, appVersion string) error {
 const (
 	settingsFileName = "settings.json"
 	// settingsBadSuffix marks the single set-aside copy of a settings.json that
-	// could not be read; a later one replaces it.
+	// could not be parsed; a later one replaces it.
 	settingsBadSuffix = ".bad"
+	// settingsTempSuffix ends the name of a file being written.
+	settingsTempSuffix = ".tmp"
+	// settingsTempMaxAge — an older temp file is a leftover of a killed process.
+	settingsTempMaxAge = 10 * time.Minute
 )
 
 // settingsMu serializes every access to settings.json: UpdateSettings holds it
 // for the whole read-modify-write, LoadSettings for the read.
 var settingsMu sync.RWMutex
 
+// settingsReset — a damaged settings.json was set aside in this run.
+var settingsReset atomic.Bool
+
+// settingsCleaned — binDirs already cleaned of leftover temp files.
+var settingsCleaned sync.Map
+
 // errSettingsInvalid — settings.json was read but is not valid settings JSON.
 var errSettingsInvalid = errors.New("invalid settings.json")
 
 // LoadSettings reads settings from binDir/settings.json.
 // Returns default settings if the file doesn't exist or can't be read; the
-// latter is logged, and the file itself is left alone until the next
-// UpdateSettings sets it aside.
+// latter is logged. The file itself is left alone.
 //
 // The result is a snapshot: to change a setting use UpdateSettings.
 func LoadSettings(binDir string) Settings {
+	cleanSettingsTemp(binDir)
 	settingsMu.RLock()
 	defer settingsMu.RUnlock()
 	s, err := readSettingsFile(filepath.Join(binDir, settingsFileName))
@@ -356,21 +369,21 @@ func LoadSettings(binDir string) Settings {
 //
 // mutate must only touch the struct it is given: LoadSettings, UpdateSettings
 // and the Mark* helpers take the same lock and would deadlock inside it. It is
-// not called at all when the file can't be read for a passing reason.
+// not called at all when the file can't be read.
 //
-// A damaged or access-denied settings.json is never overwritten: it is moved to
+// A settings.json that doesn't parse is never overwritten: it is moved to
 // settings.json.bad first and the update starts from defaults. If it can't be
-// moved, nothing is written and the error is returned.
+// moved, or the file can't be read at all, nothing is written and the error is
+// returned: an unreadable file may well hold good settings.
 func UpdateSettings(binDir string, mutate func(*Settings)) error {
+	cleanSettingsTemp(binDir)
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
 
 	path := filepath.Join(binDir, settingsFileName)
 	s, readErr := readSettingsFile(path)
-	// A passing failure (file held by another program, out of descriptors) says
-	// nothing about the content: resetting good settings over it is data loss.
-	if readErr != nil && !errors.Is(readErr, errSettingsInvalid) && !errors.Is(readErr, fs.ErrPermission) {
-		return fmt.Errorf("locale: settings not saved: %w", readErr)
+	if readErr != nil && !errors.Is(readErr, errSettingsInvalid) {
+		return readErr
 	}
 
 	before, err := json.Marshal(s)
@@ -387,17 +400,68 @@ func UpdateSettings(binDir string, mutate func(*Settings)) error {
 	}
 
 	if readErr != nil {
-		bad := path + settingsBadSuffix
-		if err := os.Rename(path, bad); err != nil {
-			return fmt.Errorf("locale: settings not saved, unreadable file can't be set aside: %w", err)
+		if err := setAsideSettingsFile(path, readErr); err != nil {
+			return err
 		}
-		debuglog.WarnLog("locale: %v — kept as %s, starting from default settings", readErr, bad)
 	}
 	return writeSettingsFile(path, s)
 }
 
+// ResetDamagedSettings moves a settings.json that doesn't parse to
+// settings.json.bad right away. Called at startup, so that the user learns about
+// the reset now and not after some later setting is changed.
+func ResetDamagedSettings(binDir string) {
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
+	path := filepath.Join(binDir, settingsFileName)
+	if _, err := readSettingsFile(path); errors.Is(err, errSettingsInvalid) {
+		if err := setAsideSettingsFile(path, err); err != nil {
+			debuglog.WarnLog("locale: %v", err)
+		}
+	}
+}
+
+// SettingsWereReset reports whether a damaged settings.json was set aside in
+// this run of the launcher.
+func SettingsWereReset() bool { return settingsReset.Load() }
+
+// setAsideSettingsFile moves the damaged file to .bad. Callers hold settingsMu.
+func setAsideSettingsFile(path string, cause error) error {
+	bad := path + settingsBadSuffix
+	if err := os.Rename(path, bad); err != nil {
+		return fmt.Errorf("set the damaged settings aside: %w", err)
+	}
+	settingsReset.Store(true)
+	debuglog.WarnLog("locale: %v — kept as %s, starting from default settings", cause, bad)
+	return nil
+}
+
+// cleanSettingsTemp removes temp files a killed process left next to
+// settings.json; once per binDir and run.
+func cleanSettingsTemp(binDir string) {
+	if _, done := settingsCleaned.LoadOrStore(binDir, true); done {
+		return
+	}
+	entries, err := os.ReadDir(binDir)
+	if err != nil {
+		return // no folder yet: nothing to clean
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, settingsFileName+".") || !strings.HasSuffix(name, settingsTempSuffix) {
+			continue
+		}
+		if info, err := e.Info(); err != nil || info.IsDir() || time.Since(info.ModTime()) < settingsTempMaxAge {
+			continue
+		}
+		if err := os.Remove(filepath.Join(binDir, name)); err != nil {
+			debuglog.WarnLog("locale: remove leftover %s: %v", name, err)
+		}
+	}
+}
+
 // readSettingsFile returns defaults without an error when the file is absent
-// (first run), and defaults with an error when it exists but can't be read or
+// (first run) or empty (nothing to keep), and defaults with an error when it exists but can't be read or
 // parsed. Callers hold settingsMu.
 func readSettingsFile(path string) (Settings, error) {
 	def := Settings{Lang: "en"}
@@ -407,6 +471,11 @@ func readSettingsFile(path string) (Settings, error) {
 	}
 	if err != nil {
 		return def, fmt.Errorf("read settings: %w", err)
+	}
+	// Windows editors save UTF-8 with a byte order mark, JSON has none.
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if len(data) == 0 {
+		return def, nil
 	}
 	s := def
 	if err := json.Unmarshal(data, &s); err != nil {
@@ -426,7 +495,7 @@ func writeSettingsFile(path string, s Settings) error {
 	if err != nil {
 		return fmt.Errorf("locale: marshal settings: %w", err)
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*"+settingsTempSuffix)
 	if err != nil {
 		return fmt.Errorf("locale: create temp settings: %w", err)
 	}
