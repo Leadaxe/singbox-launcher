@@ -50,3 +50,41 @@
 - **№4, следствие.** «Fetch now» до Save ходит с сохранёнными User-Agent и HWID. Так уже было у подписок без своих значений; у остальных несохранённая правка попадала в запрос через общий указатель.
 
 Проверено: `go build ./...`; тесты `TestCancelKeepsModelIdentityAndImportRules` (новый), `TestSaveKeepsRuntimeFieldsFromLiveRecord`, `TestSourceNodeCounts`, `TestSourceNodeCountsInvalidated`. Отказ записать устаревший пул проверен временным тестом. Гонки №6 и №16 и сами окна вживую не проверялись.
+
+## D2. Правка документов по списку
+
+Разделы 3–17 и 21 [FINDINGS_DOCS.md](FINDINGS_DOCS.md) пройдены. Код не менялся.
+
+| Документ | Что сделано |
+|---|---|
+| `DATA_FLOW` | Раздел 3; учтены изменения сборки из R1 |
+| `WIZARD_STATE` | Написан заново по схеме v10 |
+| `TEMPLATE_REFERENCE`, `WIZARD_TEMPLATE` | Разделы 5, 6; убраны разделы о форматировании файла |
+| `API` | Раздел 7; часть правок вошла в коммит R1 `047bd730` |
+| `DAEMON_AND_REMOTE` | Раздел 8; документ пользовательский, добавлена служба Windows |
+| `TEST_README`, `BUILD_*`, `RELEASE_PROCESS`, README рабочих процессов | Разделы 9–11 |
+| `TRAFFIC_PROFILER` | Раздел 12; описана вкладка By client |
+| `Protocols`, `DIRECTION_FILTERS`, `ParserConfig` | Разделы 13, 14; `ParserConfig` — указатель, полезное перенесено в два других |
+| `README`, `bin/README.md` | Раздел 17; `bin/README.md` сокращён |
+| `SECURITY_MODEL`, `RDP_OPENGL` | Номера спек заменены названиями; русская модель безопасности дополнена строками про WARP |
+| `SPECS/README`, `IMPLEMENTATION_PROMPT`, `CONSTITUTION`, `AGENTS` | Раздел 15; список задач удалён, проверки и Git — по `AGENTS.md` §3 |
+| `SPECS/features/*` | Раздел 16 |
+| `PRODUCT_ANALYSIS`, `ARCHITECTURE` | Только ссылки из раздела 21 |
+
+Не сделано и почему:
+
+- **M1** — значок версии в README уже динамический.
+- **Комментарий `core/debugapi/server.go`** (раздел 7) — уже исправлен в коде.
+- **C9** — правило «UI не обращается к `core/`» не менялось: задание это запрещает. По D4 решение принято, правка остаётся.
+- **C13** — типы и статусы описаны, папки не переименованы.
+- **C4** — `IMPLEMENTATION_PROMPT` теперь ссылается на правило конституции о языке комментариев; само правило прежнее, хотя большая часть комментариев русские.
+- **`RELEASE_NOTES.md`** и голые номера в `ARCHITECTURE` (раздел 21) — вне задания.
+- **`PRODUCT_ANALYSIS`** — факты из раздела 18 (число путей API, перезапуски, Copy snapshot) не правились.
+- **Удаление файлов** (раздел 20, D4) — не делалось: задание это запрещает.
+
+Проверено скриптом: относительные ссылки и якоря в документах вне папок задач, число и уровни заголовков в парах EN/RU. Сборка и тесты не запускались.
+
+Остатки в коде:
+
+- Кнопка документации в форме Направления (`ui/configurator/outbounds_configurator/edit_dialog.go:294`) ведёт на раздел `ParserConfig.md`, которого больше нет; `ui/configurator/tabs/source_tab.go:62` — на старый коммит того же документа. Обе перевести на `DIRECTION_FILTERS.md`.
+- Устаревшие комментарии: `core/state/state.go:44`, `core/debugapi/state_endpoints.go:132, 154`.
