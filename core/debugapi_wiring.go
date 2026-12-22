@@ -242,6 +242,11 @@ func (f *debugAPIFacade) NotifyStateChanged(target, machineID string) {
 	})
 }
 
+// NotifyProfileCopied — то же событие, что у кнопки копирования настроек.
+func (f *debugAPIFacade) NotifyProfileCopied(machineID string) {
+	f.ac.publishStateWritten(events.StateSourceProfileCopy, []string{"external"}, constants.ConfigTargetRemote, machineID)
+}
+
 func (f *debugAPIFacade) UpdateSubscriptions() error {
 	if f.ac.ConfigService == nil {
 		return errors.New("config service not initialized")

@@ -98,6 +98,10 @@ type ControllerFacade interface {
 	// the same target (constants.ConfigTargetLocal / ConfigTargetRemote +
 	// machine id) can offer to reload. Called only after the save succeeded.
 	NotifyStateChanged(target, machineID string)
+	// NotifyProfileCopied — machineID's settings were replaced with another
+	// machine's: the same event as the copy button, so an open Configurator
+	// window does not merge the copied nodes into its own sources.
+	NotifyProfileCopied(machineID string)
 
 	// SendNotification — системное уведомление тем же путём, что у самого
 	// лаунчера (macOS — свой путь с откатом на osascript, иначе Fyne).

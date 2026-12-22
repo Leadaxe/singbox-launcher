@@ -124,6 +124,7 @@ func (f *fakeFacade) ReadCurrentLogLevel() (string, bool, error) {
 }
 
 func (f *fakeFacade) NotifyStateChanged(target, machineID string) {}
+func (f *fakeFacade) NotifyProfileCopied(string)                  {}
 func (f *fakeFacade) SendNotification(title, body string) string {
 	f.notified = append(f.notified, title+"|"+body)
 	return "system"
