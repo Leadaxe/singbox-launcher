@@ -71,7 +71,7 @@ A flat top-level `vars[]` instead of `sections[]` is still read
 | `params` | Conditional patches (`#enable`, `platforms` + `replace`/`prepend`/`append`) | Applied in `LoadTemplateData` (GetEffectiveConfig) — they produce the `Config` for the current runtime.GOOS | — |
 | `dns_options.servers` | The **catalog** of template DNS servers (cloudflare, google, yandex, ...) plus the mandatory `required:true` entries (`local_dns_resolver`, `direct_dns_resolver`). Seeded into the state list once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)): a server the user deleted is not brought back; a new server of an updated template is added once | `TemplateData.DNSOptionsRaw` → `state.SeedDNSTemplateCatalog` seeds `kind=template` entries; `ResolveDNS` resolves their bodies and emits only listed servers (`required` — always) | DNS tab (renders kind=template entries; Del, "Add from template", "Add all defaults") |
 | `dns_options.rules` | Default template DNS rules (optional) | An auxiliary fill for the DNS rules editor when state is empty | DNS tab |
-| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rules / rules / outbounds ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + 055 + 057; `rules` is a `[]map`, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns.servers/rules` and `state.directions` through the Sync* functions | Library dialog (add to Rules) → Rules tab (preset rows) |
+| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rules / rules / outbounds ([SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + [SPEC 055](../SPECS/055-F-S-PRESET_OUTBOUNDS/SPEC.md) + [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md); `rules` is a `[]map`, [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns.servers/rules` and `state.directions` through the Sync* functions | Library dialog (add to Rules) → Rules tab (preset rows) |
 | `sections` | Declarations of typed template variables by section (`name`, `type`, `default_value`, `options`, `wizard_ui`, `title`, `tooltip`, `#enable`, `platforms`) | `TemplateData.Vars` + `TemplateData.Sections`. The defaults apply when `state.vars[]` has no override. `@var` literals in `config`/`params` are substituted at build time. | Settings tab (auto-rendered) + the DNS scalars (`dns_*` hidden vars) |
 
 "UI tab it shows in" means where the user interacts with that section. Output
@@ -799,7 +799,7 @@ After (a single entry, with the platform-conditional field encapsulated in a map
 }
 ```
 
-Details and edge cases — `SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md`.
+Details and edge cases — [SPEC 067](../SPECS/067-F-N-TEMPLATE_EXPRESSIONS/SPEC.md).
 
 ---
 
