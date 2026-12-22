@@ -55,6 +55,7 @@
 - **With two Configurators open,** a click on a machine's one does not bring this computer's to the front.
 - **The final DNS server follows the template if you never pressed Save in the Configurator** (for example, only imported a backup): it is now the one set in the template (`direct_dns_resolver`), not the first in the list. To choose another one, open Configurator → DNS → **Final DNS** and press Save.
 - **Rules:** a preset switched on after its rule sets were downloaded shows its group on the Directions tab and in the target lists at once; the group of a deleted preset leaves them at once.
+- **Rules:** "Convert to user rule(s)" keeps where the traffic goes. With the default settings, rules made from "Russia-only services", "Russian domains & IPs" and "Games" went direct, past the VPN, whatever target was picked; so did some of the rules made from "Tg => ipv6". If you converted one of them before, check the target of its rules.
 
 #### Remote machines
 - **After Save, a machine's config is always built from what was saved,** including servers that a subscription update brought while the window was open. An edit made meanwhile does not fail the Save. The window with the config path lists what was left out, such as dropped rules and removed detours.
@@ -143,6 +144,7 @@
 - **При двух открытых Конфигураторах** клик по окну машины не поднимает окно этого компьютера.
 - **Итоговый DNS-сервер берётся из шаблона, если вы ни разу не нажимали Save в Конфигураторе** (например, только импортировали бэкап): теперь это указанный в шаблоне (`direct_dns_resolver`), а не первый в списке. Выбрать другой: Конфигуратор → DNS → **Final DNS**, затем Save.
 - **Rules:** пресет, включённый после загрузки его наборов правил, сразу показывает свою группу на вкладке Directions и в списках целей; группа удалённого пресета сразу оттуда уходит.
+- **Rules:** «Convert to user rule(s)» сохраняет, куда идёт трафик. При настройках по умолчанию правила, созданные из «Russia-only services», «Russian domains & IPs» и «Games», вели напрямую, мимо VPN, какую бы цель вы ни выбрали; из «Tg => ipv6» — часть правил. Если вы уже превращали такой пресет, проверьте цель его правил.
 
 #### Удалённые машины
 - **После Save конфиг машины всегда собирается из сохранённого,** в том числе с серверами, которые принесло обновление подписки, пока окно было открыто. Правка, сделанная в это время, Save не срывает. Окно с путём к конфигу перечисляет то, что в конфиг не вошло: снятые правила, убранные detour.

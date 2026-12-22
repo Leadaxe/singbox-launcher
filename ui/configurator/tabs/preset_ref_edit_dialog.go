@@ -505,15 +505,6 @@ func showEditPresetRefDialog(
 		refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 	}
 	convertButton.OnTapped = func() {
-		mergedVars := make(map[string]string, len(working))
-		for _, v := range tplPreset.Vars {
-			val := working[v.Name]
-			if val != "" {
-				mergedVars[v.Name] = val
-			} else {
-				mergedVars[v.Name] = v.Default
-			}
-		}
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
 			locale.Tf("Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.", tplPreset.Label),
@@ -521,7 +512,7 @@ func showEditPresetRefDialog(
 				if !ok {
 					return
 				}
-				converted := convertPresetRefToUserRules(model, tplPreset, mergedVars, pr.Enabled)
+				converted := convertPresetRefToUserRules(model, tplPreset, pr, working)
 				if converted == 0 {
 					return
 				}
