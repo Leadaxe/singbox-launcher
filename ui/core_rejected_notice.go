@@ -37,6 +37,8 @@
 package ui
 
 import (
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -47,6 +49,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/events"
+	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
@@ -317,6 +320,8 @@ func (app *App) installCoreRejectHooks(controller *core.AppController) {
 	if controller == nil {
 		return
 	}
+	// Номер запоминается в самом UI-потоке — его проверяет coreRejectDecide.
+	fyne.Do(func() { app.uiGoroutine.Store(goroutineID()) })
 	controller.SetCoreRejectProgress(func(disabled int) {
 		app.coreRejectProgress(disabled)
 	})
@@ -355,13 +360,18 @@ func (app *App) coreRejectProgress(disabled int) {
 //
 // Окна нет либо оно скрыто (трей) — ведём себя как фоновый вход: молча
 // продолжаем. Иначе цикл встал бы навсегда в ожидании ответа, которого некому
-// дать.
+// дать. Так же — если сборку по ошибке запустили в UI-потоке: он ждал бы
+// ответа из диалога, который сам и должен нарисовать.
 func (app *App) coreRejectDecide(disabled int) bool {
 	if app.core == nil || app.core.UIService == nil {
 		return true
 	}
 	win := app.core.UIService.MainWindow
 	if win == nil || !app.windowVisible() {
+		return true
+	}
+	if id := goroutineID(); id != 0 && id == app.uiGoroutine.Load() {
+		debuglog.ErrorLog("corereject: the config build runs on the UI thread, going on without asking")
 		return true
 	}
 
@@ -393,6 +403,22 @@ func (app *App) coreRejectDecide(disabled int) bool {
 		d.Show()
 	})
 	return <-answer
+}
+
+// goroutineID — номер текущей горутины из заголовка её стека
+// («goroutine 1 [running]:»); публичного способа узнать «это UI-поток?» у Fyne
+// нет, сам он делает так же. 0 — не разобрано.
+func goroutineID() uint64 {
+	var buf [64]byte
+	fields := strings.Fields(string(buf[:runtime.Stack(buf[:], false)]))
+	if len(fields) < 2 {
+		return 0
+	}
+	id, err := strconv.ParseUint(fields[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
 }
 
 // windowVisible — видно ли главное окно человеку.

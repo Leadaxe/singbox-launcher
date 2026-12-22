@@ -25,8 +25,8 @@ func ApplyLogLevelAndReload(ac *core.AppController, level string) error {
 }
 
 // ConfirmAndApplyLogLevel asks for user confirmation (one-line modal
-// explaining that active connections will reset), then applies. onDone
-// fires on success only. Errors are surfaced via dialog.
+// explaining that active connections will reset), then applies in the
+// background. onDone fires on the UI thread, on success only. Errors are surfaced via dialog.
 func ConfirmAndApplyLogLevel(ac *core.AppController, parent fyne.Window, level string, onDone func()) {
 	if parent == nil {
 		return
@@ -36,12 +36,21 @@ func ConfirmAndApplyLogLevel(ac *core.AppController, parent fyne.Window, level s
 		if !yes {
 			return
 		}
-		if err := ApplyLogLevelAndReload(ac, level); err != nil {
-			dialog.ShowError(err, parent)
-			return
-		}
-		if onDone != nil {
-			onDone()
-		}
+		// В фоне: внутри пересборка config.json и проверка ядром.
+		go func() {
+			err := ApplyLogLevelAndReload(ac, level)
+			fyne.Do(func() {
+				if err != nil {
+					// Отказ ядра сборка уже показала своим диалогом.
+					if !core.IsConfigRejected(err) {
+						dialog.ShowError(err, parent)
+					}
+					return
+				}
+				if onDone != nil {
+					onDone()
+				}
+			})
+		}()
 	}, parent)
 }

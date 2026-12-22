@@ -2,6 +2,7 @@ package ui
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -44,6 +45,8 @@ type App struct {
 	// предела за скрытым окном остановил бы цикл страховки навсегда.
 	windowShown     bool
 	windowVisibleMu sync.Mutex
+	// uiGoroutine — номер горутины UI-потока Fyne (coreRejectDecide).
+	uiGoroutine atomic.Uint64
 }
 
 // NewApp creates a new App instance
@@ -380,7 +383,8 @@ func (a *App) registerShortcuts() {
 	})
 	updateSubs := &desktop.CustomShortcut{KeyName: fyne.KeyU, Modifier: fyne.KeyModifierShortcutDefault}
 	a.window.Canvas().AddShortcut(updateSubs, func(fyne.Shortcut) {
-		core.RunParserProcess()
+		// В фоне, как кнопка обновления: загрузка подписок ждёт сеть.
+		go core.RunParserProcess()
 	})
 	// Cmd/Ctrl+P → ping-all. Bound to the same hook the power-resume path
 	// uses (AutoPingAfterConnectFunc), so it works even when the Servers tab

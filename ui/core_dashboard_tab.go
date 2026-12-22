@@ -104,6 +104,7 @@ type CoreDashboardTab struct {
 	// Data
 	downloadInProgress       bool // Flag for sing-box download process
 	wintunDownloadInProgress bool // Flag for wintun.dll download process
+	rebuildInProgress        bool // «Rebuild config only» идёт в фоне; только UI-поток
 }
 
 // CreateCoreDashboardTab creates and returns the Core Dashboard tab
@@ -191,11 +192,11 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 		})
 	}
 
-	// Start вернул управление без старта ядра (диалог «TUN без прав», SPEC
-	// 139): состояние не изменится, и ждать его 12 с незачем — «Запуск…»
-	// снимается сразу. Колбэк зовут и из UI-потока (кнопка Start), и из
-	// горутин (трей, Debug API) — fyne.Do ставит снятие в очередь после
-	// beginPendingOp. Снимается только ожидание старта.
+	// Start закончился без старта ядра (сборка не удалась, пароль отменён,
+	// TUN без прав): состояние не изменится, и ждать его 12 с незачем —
+	// «Запуск…» снимается сразу. Колбэк зовут из горутины запуска, fyne.Do
+	// ставит снятие в очередь после beginPendingOp. Снимается только
+	// ожидание старта.
 	tab.controller.UIService.StartAbortedFunc = func() {
 		fyne.Do(func() {
 			if !tab.pendingOp || !tab.pendingOpWantRun {
@@ -287,7 +288,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	tab.statusLabel.Alignment = fyne.TextAlignLeading // Выравнивание текста
 	tab.statusLabel.Importance = widget.MediumImportance
 
-	// Start/Stop уходят в фон (daemon-режим: rebuild → apply по gRPC), и
+	// Start/Stop уходят в фон (сборка, проверка ядром, пароль или gRPC), и
 	// ответ может прийти через секунды. Без немедленной реакции кнопка
 	// выглядит «залипшей»: нажатие принято, а интерфейс не меняется —
 	// пользователь жмёт ещё раз, и второй вызов встаёт на applyMu.
@@ -343,28 +344,39 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 
 	doRebuildOnly := func() {
 		ac := tab.controller
-		if ac == nil {
+		if ac == nil || tab.rebuildInProgress {
 			return
 		}
+		tab.rebuildInProgress = true
 		// forced=true: юзер явно нажал Rebuild — пересобираем даже если
 		// dirty-markers чистые. Это гарантирует пробег sing-box check и
 		// показ ошибок popup'ом (см. validateConfigViaSingBox), независимо
 		// от того успел ли config.json обновиться от прошлых правок.
-		if err := ac.RebuildConfigIfDirty(true); err != nil {
-			debuglog.WarnLog("CoreDashboard: RebuildConfigIfDirty failed: %v", err)
-			ShowError(ac.UIService.MainWindow, err)
-			return
-		}
-		// Refresh dirty markers — RebuildConfigIfDirty снимает оба
-		// (CacheStale + ConfigStale), кнопки должны посереть.
-		if ac.UIService != nil {
-			if ac.UIService.UpdateConfigStatusFunc != nil {
-				ac.UIService.UpdateConfigStatusFunc()
-			}
-			if ac.UIService.UpdateCoreStatusFunc != nil {
-				ac.UIService.UpdateCoreStatusFunc()
-			}
-		}
+		//
+		// В фоне: сборка ждёт сеть и ядро, а на пределе страховки — ответа
+		// в диалоге, который рисует UI-поток.
+		go func() {
+			err := ac.RebuildConfigIfDirty(true)
+			fyne.Do(func() {
+				tab.rebuildInProgress = false
+				if err != nil {
+					debuglog.WarnLog("CoreDashboard: RebuildConfigIfDirty failed: %v", err)
+					// Отказ ядра сборка уже показала своим диалогом.
+					if !core.IsConfigRejected(err) {
+						ShowError(ac.UIService.MainWindow, err)
+						return
+					}
+				}
+				// Refresh dirty markers — RebuildConfigIfDirty снимает оба
+				// (CacheStale + ConfigStale), кнопки должны посереть.
+				if ac.UIService.UpdateConfigStatusFunc != nil {
+					ac.UIService.UpdateConfigStatusFunc()
+				}
+				if ac.UIService.UpdateCoreStatusFunc != nil {
+					ac.UIService.UpdateCoreStatusFunc()
+				}
+			})
+		}()
 	}
 
 	restartButton.OnTapped = func() {
@@ -381,6 +393,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 		//                          сработает внутри ProcessService.Start
 		//                          по dirty-маркерам)
 		rebuildItem := fyne.NewMenuItem(locale.T("Rebuild config only"), doRebuildOnly)
+		rebuildItem.Disabled = tab.rebuildInProgress
 
 		var fullItem *fyne.MenuItem
 		if ac.RunningState.IsRunning() {
