@@ -89,7 +89,7 @@ func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.W
 		onView := func() {
 			body, _ := jsonPrettyMarshal(srvCopy.Body)
 			header := widget.NewLabelWithStyle(
-				"🔒  From preset: "+tplCopy.DisplayLabel(),
+				locale.Tf("🔒  From preset: %s", tplCopy.DisplayLabel()),
 				fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
 			)
 			helpLabel := widget.NewLabelWithStyle(
@@ -189,7 +189,7 @@ func showBundledReadOnlyDetails(parent fyne.Window, tpl *wizardtemplate.Preset, 
 		desc = tpl.ID
 	}
 	header := widget.NewLabelWithStyle(
-		"🔒  From preset: "+desc,
+		locale.Tf("🔒  From preset: %s", desc),
 		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
 	)
 	helpLabel := widget.NewLabelWithStyle(
@@ -226,7 +226,7 @@ func showJSONReadOnlyDialog(parent fyne.Window, title string, header, helpLabel 
 		nil, nil,
 		container.NewScroll(jsonEntry.Object()),
 	)
-	d := dialog.NewCustom(title, "Close", content, parent)
+	d := dialog.NewCustom(title, locale.T("Close"), content, parent)
 	// Выше прежних 440: тело группы с девятью участниками в них не
 	// помещалось, и низ уезжал под кнопку.
 	d.Resize(fyne.NewSize(640, 620))

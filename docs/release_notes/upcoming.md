@@ -46,6 +46,7 @@
 - Configurator: it no longer closes or saves while its own editor window is open (a source, a Direction, a rule, a DNS record, Add server, Get WARP) — that window comes to the front instead. Its changes used to be lost.
 - Configurator: Save in a source window no longer overwrites another source when the settings were reloaded meanwhile. If the source is gone, the window says so.
 - With two Configurators open, a click on a machine's one no longer brings this computer's to the front.
+- Russian interface: the traffic profiler, subscription update progress, error windows and several Configurator questions are now translated; they used to be in English.
 - Tailscale: **Save choice** no longer writes the exit node to your own server when the running node with that name comes from a subscription.
 - The window no longer slows down or hangs when the installed core cannot start or does not answer: the core is asked once and in the background, the status shows “Core Status Checking...” meanwhile.
 - Pairing a machine again no longer cuts it off if the app is closed or the disk fails halfway: the old keys stay until the new ones are recorded.
@@ -111,6 +112,7 @@
 - Конфигуратор не закрывается и не сохраняет, пока открыто его окно правки (источник, Направление, правило, запись DNS, добавление сервера, Get WARP), — это окно выходит вперёд. Раньше правка в нём терялась.
 - Конфигуратор: Save в окне источника больше не записывает его поверх другого, если за это время настройки перечитали. Если источника уже нет, окно об этом говорит.
 - При двух открытых Конфигураторах клик по окну машины больше не поднимает окно этого компьютера.
+- Русский интерфейс: профайлер трафика, ход обновления подписок, окна ошибок и несколько вопросов Конфигуратора теперь переведены; раньше они были на английском.
 - Tailscale: **Save choice** больше не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.
 - Окно больше не тормозит и не зависает, если установленное ядро не запускается или не отвечает: ядро спрашивают один раз и в фоне, а в статусе тем временем написано «Статус ядра: Проверка...».
 - Повторное сопряжение машины больше не лишает связи с ней, если программу закрыли или диск отказал на полпути: старые ключи остаются, пока не записаны новые.

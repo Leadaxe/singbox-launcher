@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 )
 
@@ -82,7 +83,7 @@ func showEventDetailWithDevice(parent fyne.Window, e tprof.TrafficEvent, dev *De
 	body.TextStyle = fyne.TextStyle{Monospace: true}
 	scroll := container.NewScroll(body)
 	scroll.SetMinSize(fyne.NewSize(560, 360))
-	d := dialog.NewCustom("Event detail", "Close", scroll, parent)
+	d := dialog.NewCustom(locale.T("Event detail"), locale.T("Close"), scroll, parent)
 	d.Resize(fyne.NewSize(620, 440))
 	d.Show()
 }

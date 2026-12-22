@@ -264,8 +264,8 @@ func buildSinglePresetRefRow(
 
 	delBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DeleteIcon(), func() {
 		dialog.ShowConfirm(
-			"Confirmation",
-			fmt.Sprintf("Delete preset '%s'?", labelText),
+			locale.T("Confirmation"),
+			locale.Tf("Delete preset '%s'?", labelText),
 			func(ok bool) {
 				if !ok {
 					return

@@ -635,7 +635,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			body.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
 		}
 		for _, f := range res.Findings {
-			mark := "ℹ"
+			mark := "ℹ" // l10n-exempt: symbol
 			imp := widget.MediumImportance
 			switch f.Level {
 			case services.FindingWarning:
@@ -669,7 +669,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 		imp = widget.SuccessImportance
 	}
 	if res != nil && res.Elapsed > 0 {
-		title += fmt.Sprintf(" · %d ms", res.Elapsed.Milliseconds())
+		title += " · " + locale.Tf("%d ms", res.Elapsed.Milliseconds())
 	}
 	summaryL := widget.NewLabel(summary)
 	summaryL.Importance = imp
@@ -775,7 +775,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 	// Не-2xx — результат, а не сбой: подсвечиваем иначе, но показываем тело.
 	// Статус и время — в одной строке с «Headers (N)» (решение владельца
 	// 30.11.2026: компактнее).
-	statusLine := widget.NewLabel(fmt.Sprintf("%d · %d ms", res.Status, res.Elapsed.Milliseconds()))
+	statusLine := widget.NewLabel(fmt.Sprintf("%d · ", res.Status) + locale.Tf("%d ms", res.Elapsed.Milliseconds()))
 	statusLine.Importance = widget.SuccessImportance
 	if res.Status < 200 || res.Status > 299 {
 		statusLine.Importance = widget.WarningImportance

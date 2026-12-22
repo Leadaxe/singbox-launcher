@@ -372,7 +372,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) err
 					// this is fixed» стало бы прямой неправдой — config.json НЕ
 					// заменён, на диске лежит предыдущий рабочий конфиг, и
 					// Connect как раз будет работать, на нём.
-					fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr)+coreOSTooOldHint(checkErr))
+					locale.Tf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr)+coreOSTooOldHint(checkErr))
 			}
 		}
 		if ac.EventBus != nil {

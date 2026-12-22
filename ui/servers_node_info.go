@@ -657,7 +657,7 @@ func nodeInfoPoolSection(ac *core.AppController, target core.CoreTarget, group, 
 		for _, slot := range pool.Slots {
 			delay := "—"
 			if slot.Delay > 0 {
-				delay = fmt.Sprintf("%d ms", slot.Delay)
+				delay = locale.Tf("%d ms", slot.Delay)
 			}
 			marker := " "
 			if active != "" && slot.Tag == active {

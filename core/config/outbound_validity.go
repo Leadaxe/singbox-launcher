@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
 
 // outboundInfo stores information about a dynamically created outbound selector.
@@ -208,7 +209,7 @@ func buildOutboundsInfo(
 	progressCallback func(float64, string),
 ) (map[string]*outboundInfo, []ChainCycle, []DetourCycle) {
 	if progressCallback != nil {
-		progressCallback(60, "Analyzing outbounds (pass 1)...")
+		progressCallback(60, locale.T("Analyzing outbounds (pass 1)..."))
 	}
 	outboundsInfo := make(map[string]*outboundInfo)
 	// Позиции цепочек, лежащих в пуле (SPEC 110 T9). Пусто, если цепочек
@@ -385,7 +386,7 @@ func computeOutboundValidity(
 	progressCallback func(float64, string),
 ) {
 	if progressCallback != nil {
-		progressCallback(70, "Calculating outbound dependencies (pass 2)...")
+		progressCallback(70, locale.T("Calculating outbound dependencies (pass 2)..."))
 	}
 	dependents := make(map[string][]string, len(outboundsInfo))
 	inDegree := make(map[string]int, len(outboundsInfo))
@@ -463,7 +464,7 @@ func generateSelectorJSONs(
 	directions DirectionBuildOptions,
 ) ([]string, int, int, []string, []EmissionWarning) {
 	if progressCallback != nil {
-		progressCallback(80, "Generating selectors (pass 3)...")
+		progressCallback(80, locale.T("Generating selectors (pass 3)..."))
 	}
 	var out []string
 	var emptyDirections []string

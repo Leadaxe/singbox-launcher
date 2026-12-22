@@ -130,7 +130,7 @@ func (tab *CoreDashboardTab) updateRunningStatus() {
 	// Update status label based on state
 	restartInfo := ""
 	if tab.controller.ConsecutiveCrashAttempts > 0 {
-		restartInfo = fmt.Sprintf(" [restart %d/%d]", tab.controller.ConsecutiveCrashAttempts, 3)
+		restartInfo = " " + locale.Tf("[restart %d/%d]", tab.controller.ConsecutiveCrashAttempts, 3)
 	}
 
 	if buttonState.CoreChecking && !buttonState.IsRunning {

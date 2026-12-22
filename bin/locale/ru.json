@@ -7765,5 +7765,173 @@
   },
   "The settings of another machine were just copied into this configuration while this window is open.\n\nReload settings — read them into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the copied settings.": {
     "value": "В эту конфигурацию только что скопированы настройки другой машины, пока это окно открыто.\n\nПеречитать — загрузить их в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет скопированные настройки."
+  },
+  "%d / %d conns": {
+    "value": "соединений: %d / %d"
+  },
+  "%d conns": {
+    "value": "соединений: %d"
+  },
+  "%s  ↑%s ↓%s  (%d conn, %d IPs)": {
+    "value": "%s  ↑%s ↓%s  (соединений: %d, IP: %d)"
+  },
+  "%s · %s · %d events": {
+    "value": "%s · %s · событий: %d"
+  },
+  "(events dropped: %d)": {
+    "value": "(потеряно событий: %d)"
+  },
+  "(hostless)": {
+    "value": "(без имени хоста)"
+  },
+  "(recent traffic)": {
+    "value": "(недавно был трафик)"
+  },
+  "All DNS rules (%d total)": {
+    "value": "Все DNS-правила (всего: %d)"
+  },
+  "Analyzing outbounds (pass 1)...": {
+    "value": "Разбор outbound'ов (проход 1)..."
+  },
+  "Calculating outbound dependencies (pass 2)...": {
+    "value": "Расчёт зависимостей outbound'ов (проход 2)..."
+  },
+  "Clear completed sessions": {
+    "value": "Очистить завершённые сессии"
+  },
+  "Clear sessions?": {
+    "value": "Очистить сессии?"
+  },
+  "Configuration update is already in progress.": {
+    "value": "Обновление конфигурации уже идёт."
+  },
+  "Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.": {
+    "value": "Превратить «%s» в свои правила? Связь с шаблоном пропадёт: будущие обновления шаблона к ним не применятся."
+  },
+  "Copy live buffer JSON": {
+    "value": "Копировать буфер событий в JSON"
+  },
+  "Copy session JSON": {
+    "value": "Копировать сессию в JSON"
+  },
+  "DNS Rules Preview": {
+    "value": "Просмотр DNS-правил"
+  },
+  "DNS events arrive as a structured stream from the core, so\nthey don't depend on the log level and cost no restart. Each query\ncarries its CNAME chain, the server that answered, the process and\nthe failure reason.": {
+    "value": "События DNS приходят из ядра структурированным потоком, поэтому\nне зависят от уровня журнала и не требуют перезапуска. У каждого запроса\nвидны цепочка CNAME, ответивший сервер, процесс и\nпричина ошибки."
+  },
+  "Delete preset '%s'?": {
+    "value": "Удалить пресет «%s»?"
+  },
+  "Event detail": {
+    "value": "Подробности события"
+  },
+  "Events in buffer: %d  (newest first)": {
+    "value": "Событий в буфере: %d  (сначала новые)"
+  },
+  "Export live buffer JSON…": {
+    "value": "Сохранить буфер событий в JSON…"
+  },
+  "Export session JSON…": {
+    "value": "Сохранить сессию в JSON…"
+  },
+  "Generating JSON for %d nodes...": {
+    "value": "Сборка JSON, узлов: %d..."
+  },
+  "Generating selectors (pass 3)...": {
+    "value": "Сборка селекторов (проход 3)..."
+  },
+  "Help / about": {
+    "value": "Справка"
+  },
+  "Live buffer JSON copied (%d events).": {
+    "value": "JSON буфера событий скопирован (событий: %d)."
+  },
+  "Parsed ParserConfig block": {
+    "value": "Настройки источников прочитаны"
+  },
+  "Parser Info": {
+    "value": "Обновление подписок"
+  },
+  "Pick process to record": {
+    "value": "Выберите процесс для записи"
+  },
+  "Preset '%s' not found in current template. Delete this rule?": {
+    "value": "Пресета «%s» нет в текущем шаблоне. Удалить это правило?"
+  },
+  "Process detection disabled in template — events will lack process attribution. Enable route.find_process and Save in the wizard.": {
+    "value": "Определение процессов выключено в шаблоне — в событиях не будет видно, какой программе они принадлежат. Включите route.find_process в Конфигураторе и сохраните."
+  },
+  "Processing %d sources...": {
+    "value": "Обработка источников: %d..."
+  },
+  "Processing source %d/%d...": {
+    "value": "Обработка источника %d/%d..."
+  },
+  "Reload sing-box?": {
+    "value": "Перезапустить sing-box?"
+  },
+  "Session JSON copied (%d events).": {
+    "value": "JSON сессии скопирован (событий: %d)."
+  },
+  "Sessions are in-memory only — they wipe on app quit. Use Export to\nsave one to a file.": {
+    "value": "Сессии хранятся только в памяти и пропадают при выходе из программы.\nЧтобы сохранить сессию в файл, используйте экспорт."
+  },
+  "Sing-box is not running — live events will appear after Start.": {
+    "value": "Sing-box не запущен — события появятся после запуска."
+  },
+  "Subscriptions refreshed; press Rebuild or Restart to apply": {
+    "value": "Подписки обновлены; чтобы применить, пересоберите config или перезапустите sing-box"
+  },
+  "Support URL: %s  (unsafe scheme — open manually)": {
+    "value": "Ссылка поддержки: %s  (небезопасная схема — откройте вручную)"
+  },
+  "Switches sing-box log level between your saved value (off) and \"debug\" (on).\n\nIn this mode the DNS plane is read from sing-box.log, and only \"debug\" makes the core write it.\n\nOFF — connections and their hosts are still shown (they come from the connections snapshot), but the DNS tab stays empty: no queries, no CNAME chains, no failures.\n\nON - DNS queries appear as events, with the CNAME -> A/AAAA chain per query. Use while diagnosing, then turn off.\n\nCost: more CPU + faster log-file growth. Toggling triggers a sing-box restart, so active connections reset (you'll see a confirm dialog).": {
+    "value": "Переключает уровень журнала sing-box между вашим сохранённым значением (выключено) и «debug» (включено).\n\nВ этом режиме события DNS читаются из sing-box.log, а ядро пишет их туда только на уровне «debug».\n\nВыключено — соединения и их хосты по-прежнему видны (они берутся из снимка соединений), но вкладка DNS остаётся пустой: ни запросов, ни цепочек CNAME, ни ошибок.\n\nВключено — запросы DNS видны как события, у каждого — цепочка CNAME -> A/AAAA. Включайте на время диагностики, потом выключайте.\n\nЦена: выше нагрузка на процессор, быстрее растёт файл журнала. Переключение перезапускает sing-box, активные соединения сбрасываются (перед этим будет вопрос)."
+  },
+  "Switching sing-box log level to %q will reload the engine — active TCP/UDP connections will be reset.\n\nContinue?": {
+    "value": "Смена уровня журнала sing-box на %q перезапустит ядро — активные соединения TCP/UDP будут сброшены.\n\nПродолжить?"
+  },
+  "Target: %s": {
+    "value": "Цель: %s"
+  },
+  "Target: (pick a process)": {
+    "value": "Цель: (выберите процесс)"
+  },
+  "Traffic Profiler shows live DNS / TCP / UDP events from sing-box.\n\nLive tab — system-wide event stream (all processes).\nPer-process tab — pick one process and record a session.": {
+    "value": "Профайлер трафика показывает события DNS / TCP / UDP из sing-box по мере их появления.\n\nВкладка «Лайв» — поток событий всей системы (все процессы).\nВкладка «По процессам» — выберите один процесс и запишите сессию."
+  },
+  "Traffic Profiler": {
+    "value": "Профайлер трафика"
+  },
+  "Verbose logs (debug) fills the DNS tab: without it you still\nsee connections and their hosts, but no DNS queries, CNAME chains\nor failures. Toggling restarts sing-box, so active connections\nreset — use it while diagnosing, then turn it back off.": {
+    "value": "«Подробные логи (debug)» наполняет вкладку DNS: без этой галки видны\nсоединения и их хосты, но не запросы DNS, цепочки CNAME\nи ошибки. Переключение перезапускает sing-box, и активные соединения\nсбрасываются — включайте на время диагностики, потом выключайте."
+  },
+  "[restart %d/%d]": {
+    "value": "[перезапуск %d/%d]"
+  },
+  "already added": {
+    "value": "уже добавлен"
+  },
+  "no nodes parsed from any source": {
+    "value": "ни в одном источнике нет узлов"
+  },
+  "sing-box download failed": {
+    "value": "Не удалось скачать sing-box"
+  },
+  "sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.": {
+    "value": "sing-box не принял собранный конфиг:\n\n%v\n\nconfig.json НЕ заменён — на диске остался прежний рабочий конфиг. Подробности — в журнале."
+  },
+  "wintun.dll download failed": {
+    "value": "Не удалось скачать wintun.dll"
+  },
+  "⏺ Recording · %s · %d domains · %d IPs · %d ev%s": {
+    "value": "⏺ Запись · %s · доменов: %d · IP: %d · событий: %d%s"
+  },
+  "🔒  From preset: %s": {
+    "value": "🔒  Из пресета: %s"
+  },
+  "🔗 Open %s": {
+    "value": "🔗 Открыть %s"
   }
 }

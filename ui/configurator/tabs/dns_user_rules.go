@@ -638,7 +638,7 @@ func showViewAllDNSRulesDialog(presenter *wizardpresentation.WizardPresenter, pa
 	body, _ := json.MarshalIndent(wrapper, "", "  ")
 
 	header := widget.NewLabelWithStyle(
-		fmt.Sprintf("All DNS rules (%d total)", len(allRules)),
+		locale.Tf("All DNS rules (%d total)", len(allRules)),
 		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
 	)
 	help := widget.NewLabelWithStyle(
@@ -657,7 +657,7 @@ func showViewAllDNSRulesDialog(presenter *wizardpresentation.WizardPresenter, pa
 		nil, nil, nil,
 		jsonView.Object(),
 	)
-	d := internaldialogs.NewCustom("DNS Rules Preview", content, nil, "Close", parent)
+	d := internaldialogs.NewCustom(locale.T("DNS Rules Preview"), content, nil, locale.T("Close"), parent)
 	d.Resize(fyne.NewSize(620, 520))
 	d.Show()
 }

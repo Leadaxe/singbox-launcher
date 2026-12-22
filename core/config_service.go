@@ -84,7 +84,7 @@ func (svc *ConfigService) RunParserProcess() {
 	if ac.ParserRunning {
 		ac.ParserMutex.Unlock()
 		if ac.UIService != nil && ac.UIService.Application != nil && ac.UIService.MainWindow != nil {
-			dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow, "Parser Info", "Configuration update is already in progress.")
+			dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow, locale.T("Parser Info"), locale.T("Configuration update is already in progress."))
 		}
 		return
 	}
@@ -236,6 +236,8 @@ func (svc *ConfigService) GenerateOutboundsFromParserConfig(
 		// локального state.json.
 		target = template.TargetSpec{GOOS: parserConfig.BuildTarget.GOOS, Target: template.TargetRemote}
 		settingsVars = parserConfig.BuildTarget.SettingsVars
+	} else if parserConfig != nil && parserConfig.SettingsVars != nil {
+		settingsVars = parserConfig.SettingsVars
 	} else {
 		settingsVars = config.LoadStateSettingsVars(layout.Data)
 	}
@@ -285,7 +287,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 
 	refresh, err := svc.fetchAllSubscriptions()
 	if err != nil {
-		updateParserProgress(ac, -1, fmt.Sprintf("Error: %v", err))
+		updateParserProgress(ac, -1, locale.Tf("Error: %s", err.Error()))
 		return nil, err
 	}
 	debuglog.InfoLog("UpdateConfigFromSubscriptions: %d subscription(s) refreshed, %d failed", refresh.OK, refresh.Failed)
@@ -305,7 +307,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// читается заново: в прежней проекции узлы — те, что были до загрузки.
 	parserConfig, stateRef, err := svc.loadParserConfigForUpdate()
 	if err != nil {
-		updateParserProgress(ac, -1, fmt.Sprintf("Error: %v", err))
+		updateParserProgress(ac, -1, locale.Tf("Error: %s", err.Error()))
 		return nil, err
 	}
 
@@ -331,7 +333,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 		debuglog.WarnLog("UpdateConfigFromSubscriptions: LoadTemplateData failed (skip preset.outbounds sync): %v", terr)
 	}
 
-	updateParserProgress(ac, 5, "Parsed ParserConfig block")
+	updateParserProgress(ac, 5, locale.T("Parsed ParserConfig block"))
 
 	progressCallback := func(p float64, s string) {
 		updateParserProgress(ac, p, s)
@@ -343,7 +345,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	result, err := config.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback,
 		directionBuildOptionsFrom(td))
 	if err != nil {
-		progressCallback(-1, fmt.Sprintf("Error: %v", err))
+		progressCallback(-1, locale.Tf("Error: %s", err.Error()))
 		// Причины по источникам приезжают вместе с ошибкой (генератор отдаёт
 		// диагностический результат, когда узлов не набралось ни одного).
 		// Иначе обновление единственной сломанной подписки снимало бы прежние
@@ -370,12 +372,12 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// failed-fetch source'ы оставляют свой старый .raw нетронутым
 	// (см. refreshSubscriptionsMetaAndCache).
 	if len(result.OutboundsJSON) == 0 && len(result.EndpointsJSON) == 0 {
-		progressCallback(-1, "Error: no nodes parsed from any source")
+		progressCallback(-1, locale.Tf("Error: %s", locale.T("no nodes parsed from any source")))
 		return result, fmt.Errorf("no nodes parsed (all sources empty or failed)")
 	}
 
 	if !refresh.NoneRefreshed() {
-		progressCallback(100, "Subscriptions refreshed; press Rebuild or Restart to apply")
+		progressCallback(100, locale.T("Subscriptions refreshed; press Rebuild or Restart to apply"))
 	}
 
 	// Update success → cache свежий относительно state.proxies →

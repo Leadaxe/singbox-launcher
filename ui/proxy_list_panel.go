@@ -391,7 +391,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				if scope == services.ScopeRemote {
 					panel.listStatusLabel.SetText(msg)
 				} else {
-					panel.listStatusLabel.SetText("Error: " + err.Error())
+					panel.listStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
 				}
 			}
 			return
@@ -399,7 +399,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		RecordBackgroundError(errorTopicDaemon, "gRPC", err) // l10n-exempt: protocol name
 		errorLine.Show(errorTopicDaemon)
 		if panel.listStatusLabel != nil {
-			panel.listStatusLabel.SetText("Error: " + err.Error())
+			panel.listStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
 		}
 	}
 
@@ -562,7 +562,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					RecordBackgroundError(errorTopicClashAPI, "Clash API", err) // l10n-exempt: product name
 					errorLine.Show(errorTopicClashAPI)
 					if panel.listStatusLabel != nil {
-						panel.listStatusLabel.SetText("Error: " + err.Error())
+						panel.listStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
 					}
 					return
 				}

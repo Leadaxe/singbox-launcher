@@ -946,7 +946,7 @@ func (tab *CoreDashboardTab) downloadConfigTemplate() {
 				debuglog.DebugLog("core_dashboard: showing download failed manual (template: %v)", err)
 				// С причиной, а не «см. лог»: диалог без неё был тупиком.
 				dialogs.ShowDownloadFailedManualWithReason(tab.controller.GetMainWindow(),
-					"Config template download failed", err.Error(), configTemplateURL, binDir)
+					locale.T("Config template download failed"), err.Error(), configTemplateURL, binDir)
 			})
 			return
 		}
@@ -1002,7 +1002,7 @@ func (tab *CoreDashboardTab) handleDownload() {
 					debuglog.ErrorLog("core_dashboard: sing-box download failed: %s (err=%v)", progress.Message, progress.Error)
 					dialogs.ShowDownloadFailedManualWithReason(
 						tab.controller.GetMainWindow(),
-						"sing-box download failed",
+						locale.T("sing-box download failed"),
 						downloadFailureReason(progress.Error),
 						constants.SingboxReleasesURL,
 						binDir,
@@ -1133,7 +1133,7 @@ func (tab *CoreDashboardTab) handleWintunDownload() {
 						reason = progress.Message
 					}
 					debuglog.DebugLog("core_dashboard: showing download failed manual (wintun)")
-					dialogs.ShowDownloadFailedManualWithReason(tab.controller.GetMainWindow(), "wintun.dll download failed", reason, constants.WintunHomeURL, coreDir)
+					dialogs.ShowDownloadFailedManualWithReason(tab.controller.GetMainWindow(), locale.T("wintun.dll download failed"), reason, constants.WintunHomeURL, coreDir)
 				}
 			})
 		}

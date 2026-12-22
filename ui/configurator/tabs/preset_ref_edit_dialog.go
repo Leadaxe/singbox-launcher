@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"image/color"
 	"sort"
 	"strconv"
@@ -89,7 +88,7 @@ func showEditPresetRefDialog(
 	if tplPreset == nil {
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
-			fmt.Sprintf("Preset '%s' not found in current template. Delete this rule?", pr.Ref),
+			locale.Tf("Preset '%s' not found in current template. Delete this rule?", pr.Ref),
 			func(ok bool) {
 				if !ok {
 					return
@@ -517,7 +516,7 @@ func showEditPresetRefDialog(
 		}
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
-			fmt.Sprintf("Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.", tplPreset.Label),
+			locale.Tf("Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.", tplPreset.Label),
 			func(ok bool) {
 				if !ok {
 					return

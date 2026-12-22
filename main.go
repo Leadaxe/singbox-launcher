@@ -734,7 +734,7 @@ func main() {
 
 	// Повышенный экземпляр виден по заголовку (SPEC 139 §3): TUN и очистки
 	// в нём работают, а автозапуск и Portable недоступны.
-	windowTitle := "Singbox Launcher"
+	windowTitle := "Singbox Launcher" // l10n-exempt: product name
 	if runtime.GOOS == "windows" && platform.IsElevated() {
 		windowTitle += " (" + locale.T("Administrator") + ")"
 	}

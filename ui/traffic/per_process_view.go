@@ -116,7 +116,7 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			// как в «By client», где те же стрелки рисуются нормально. Пробел
 			// между стрелкой и числом тема Fyne показывает как «замену» (◆), и
 			// неразрывный не спасает: его в шрифте тоже нет.
-			line := fmt.Sprintf("%s  ↑%s ↓%s  (%d conn, %d IPs)", d.Domain, humanBytes(d.UpBytes), humanBytes(d.DownBytes), d.Connections, len(d.IPs))
+			line := locale.Tf("%s  ↑%s ↓%s  (%d conn, %d IPs)", d.Domain, humanBytes(d.UpBytes), humanBytes(d.DownBytes), d.Connections, len(d.IPs))
 			if len(d.Issues) > 0 {
 				line = "⚠ " + line
 			}
@@ -151,7 +151,7 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			lbl := o.(*widget.Label)
 			dom := d.Domain
 			if dom == "" {
-				dom = "(hostless)"
+				dom = locale.T("(hostless)")
 			}
 			lbl.SetText(fmt.Sprintf("%s:%d  ↑%s ↓%s  %s", d.IP, d.Port, humanBytes(d.UpBytes), humanBytes(d.DownBytes), dom))
 		},
@@ -224,7 +224,7 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			open := btns.Objects[0].(*widget.Button)
 			del := btns.Objects[1].(*widget.Button)
 			d := s.Duration().Truncate(time.Second)
-			lbl.SetText(fmt.Sprintf("%s · %s · %d events", shortPath(s.TargetProcess), d, len(s.Events())))
+			lbl.SetText(locale.Tf("%s · %s · %d events", shortPath(s.TargetProcess), d, len(s.Events())))
 			open.OnTapped = func() {
 				v.target = s.TargetProcess
 				v.targetDisplay = shortPath(s.TargetProcess)
@@ -285,9 +285,9 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			if disp == "" {
 				disp = shortPath(v.target)
 			}
-			displayTitle = "Target: " + disp
+			displayTitle = locale.Tf("Target: %s", disp)
 		} else {
-			displayTitle = "Target: (pick a process)"
+			displayTitle = locale.T("Target: (pick a process)")
 		}
 		v.targetLabel.SetText(displayTitle)
 		if active != nil {
@@ -306,9 +306,9 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			drops := active.EventsDropped()
 			footer := ""
 			if drops > 0 {
-				footer = fmt.Sprintf("  (events dropped: %d)", drops)
+				footer = "  " + locale.Tf("(events dropped: %d)", drops)
 			}
-			v.statusLine.SetText(fmt.Sprintf("⏺ Recording · %s · %d domains · %d IPs · %d ev%s",
+			v.statusLine.SetText(locale.Tf("⏺ Recording · %s · %d domains · %d IPs · %d ev%s",
 				active.Duration().Truncate(time.Second), len(v.domainsData), len(v.ipsData), len(v.liveItems), footer))
 			v.swap(true)
 		} else {

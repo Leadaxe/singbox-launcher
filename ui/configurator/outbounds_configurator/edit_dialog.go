@@ -394,7 +394,7 @@ func ShowEditDialog(
 			if requireTag {
 				return nil, fmt.Errorf("%s", locale.T("tag is required"))
 			}
-			tag = "_preview_"
+			tag = "_preview_" // l10n-exempt: placeholder tag
 		}
 		// SPEC 104: Направление — всегда selector. Автовыбор задаётся полем
 		// Auto (вкладка «Автовыбор») и разворачивается в парный urltest на

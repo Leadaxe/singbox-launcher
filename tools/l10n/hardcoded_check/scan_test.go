@@ -83,3 +83,51 @@ func f() {
 		t.Errorf("unwatched calls flagged: %v", sites)
 	}
 }
+
+func TestConcatSprintfAndVariables(t *testing.T) {
+	sites := scanTest(t, `package demo
+
+func f(n int, err error) {
+	_ = NewLabel("Error: " + err.Error())
+	_ = NewLabel(fmt.Sprintf("%d events (%s)", n, "new"))
+	title := "Target: " + name()
+	if n == 0 {
+		title = "Nothing picked"
+	}
+	_ = NewLabel(title)
+	_ = NewLabel(title)
+}
+`)
+	want := []string{"Error: ", "%d events (%s)", "new", "Target: ", "Nothing picked"}
+	if len(sites) != len(want) {
+		t.Fatalf("sites = %v, want %v", sites, want)
+	}
+	for i, w := range want {
+		if sites[i].Text != w {
+			t.Errorf("site %d = %q, want %q", i, sites[i].Text, w)
+		}
+	}
+}
+
+func TestComposedTextLegal(t *testing.T) {
+	sites := scanTest(t, `package demo
+
+func f(n int) {
+	_ = NewLabel(fmt.Sprintf("%s:%d · %5.1f%%", host, n, x))
+	_ = NewLabel("· " + locale.Tf("%d events", n))
+	text := locale.T("Wrapped")
+	_ = NewLabel(text)
+	log(strings.Join([]string{"not shown"}, ""))
+	text2 := "tag" // l10n-exempt: wire tag
+	_ = NewLabel(text2)
+}
+
+func g() {
+	text := "Another function"
+	log(text)
+}
+`)
+	if len(sites) != 0 {
+		t.Errorf("legal text flagged: %v", sites)
+	}
+}

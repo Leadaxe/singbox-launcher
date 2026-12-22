@@ -1,12 +1,11 @@
 package ui
 
 import (
-	"fmt"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/locale"
 )
 
 // ReadCurrentLogLevel — thin shim around core.ReadCurrentLogLevelFromState.
@@ -31,8 +30,8 @@ func ConfirmAndApplyLogLevel(ac *core.AppController, parent fyne.Window, level s
 	if parent == nil {
 		return
 	}
-	msg := fmt.Sprintf("Switching sing-box log level to %q will reload the engine — active TCP/UDP connections will be reset.\n\nContinue?", level)
-	dialog.ShowConfirm("Reload sing-box?", msg, func(yes bool) {
+	msg := locale.Tf("Switching sing-box log level to %q will reload the engine — active TCP/UDP connections will be reset.\n\nContinue?", level)
+	dialog.ShowConfirm(locale.T("Reload sing-box?"), msg, func(yes bool) {
 		if !yes {
 			return
 		}

@@ -109,7 +109,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 		v.mu.Lock()
 		n := len(v.events) + len(v.rejected)
 		v.mu.Unlock()
-		v.statusL.SetText("Events in buffer: " + itoa(n) + "  (newest first)")
+		v.statusL.SetText(locale.Tf("Events in buffer: %d  (newest first)", n))
 		v.syncOptions()
 	}
 
@@ -304,10 +304,10 @@ func buildLiveView(deps WindowDeps) *liveView {
 		coreDown, noFindProcess = down, noFind
 		bannerVBox.Objects = nil
 		if down {
-			bannerVBox.Add(buildBanner("Sing-box is not running — live events will appear after Start."))
+			bannerVBox.Add(buildBanner(locale.T("Sing-box is not running — live events will appear after Start.")))
 		}
 		if noFind {
-			bannerVBox.Add(buildBanner("Process detection disabled in template — events will lack process attribution. Enable route.find_process and Save in the wizard."))
+			bannerVBox.Add(buildBanner(locale.T("Process detection disabled in template — events will lack process attribution. Enable route.find_process and Save in the wizard.")))
 		}
 		bannerVBox.Refresh()
 	}
@@ -680,21 +680,6 @@ func buildBanner(text string) fyne.CanvasObject {
 	l := widget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	return container.NewVBox(l, widget.NewSeparator())
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	// avoid strconv import bloat — small custom impl
-	var buf [20]byte
-	pos := len(buf)
-	for n > 0 {
-		pos--
-		buf[pos] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[pos:])
 }
 
 func shortPath(p string) string {

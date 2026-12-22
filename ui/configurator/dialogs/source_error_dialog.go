@@ -76,7 +76,7 @@ func ShowSourceErrorDialog(parent fyne.Window, sourceLabel string, meta *SourceD
 	title := dialogTitle(sourceLabel, meta)
 	body := buildSourceErrorBody(parent, meta)
 
-	d := dialog.NewCustom(title, "Close", body, parent)
+	d := dialog.NewCustom(title, locale.T("Close"), body, parent)
 	d.Resize(fyne.NewSize(520, 380))
 	d.Show()
 }
@@ -229,13 +229,13 @@ func buildURLAffordance(parent fyne.Window, raw string) fyne.CanvasObject {
 		// Not actionable — show the URL so the user knows what was sent
 		// but don't add a click handler that could trigger file://,
 		// javascript:, etc.
-		lbl := widget.NewLabel("Support URL: " + raw + "  (unsafe scheme — open manually)")
+		lbl := widget.NewLabel(locale.Tf("Support URL: %s  (unsafe scheme — open manually)", raw))
 		lbl.Wrapping = fyne.TextWrapWord
 		lbl.Importance = widget.LowImportance
 		return lbl
 	}
 	host := hostnameForButton(raw)
-	btn := widget.NewButton("🔗 Open "+host, func() {
+	btn := widget.NewButton(locale.Tf("🔗 Open %s", host), func() {
 		if err := platform.OpenURL(raw); err != nil {
 			debuglog.WarnLog("source_error_dialog: OpenURL(%s): %v", raw, err)
 		}

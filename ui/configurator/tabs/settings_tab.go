@@ -785,7 +785,7 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		disp := strings.TrimSpace(wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget))
 		if typ == "bool" {
 			if disp != "true" && disp != "false" {
-				disp = "false"
+				disp = "false" // l10n-exempt: value of the variable
 			}
 		}
 		valLab := ttwidget.NewLabel(disp)

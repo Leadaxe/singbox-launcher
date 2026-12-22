@@ -86,7 +86,7 @@ func ShowRulesLibraryDialog(p *wizardpresentation.WizardPresenter, showAddRuleDi
 		}
 		already := existingRefs[pr.ID]
 		if already {
-			labelText += "  · already added"
+			labelText += "  · " + locale.T("already added")
 		}
 
 		// Прямой ttwidget.Label.SetToolTip — тот же паттерн что работает на
