@@ -242,15 +242,18 @@ func SyncPresetGroups(st *state.State, td *template.TemplateData, target templat
 			continue
 		}
 		own := MergeOutboundUpdates(ob, td, target)
-		if own.Type == "" {
+		source := MergeOutboundUpdates(configtypes.Direction{Tag: ob.Tag, Ref: ob.Ref}, td, target)
+		if source.Type == "" {
 			continue // пресета нет в шаблоне — тела взять неоткуда
 		}
 		// Комментарий шаблона говорит, какой пресет дал группу: у собственной
 		// записи это неправда. Комментарий пользователя остаётся.
-		if own.Comment == MergeOutboundUpdates(configtypes.Direction{Tag: ob.Tag, Ref: ob.Ref}, td, target).Comment {
+		if own.Comment == source.Comment {
 			own.Comment = ""
 		}
-		own.Ref, own.Updates = "", nil
+		// Удалённые ключи options в теле не видны: без отметки включённый снова
+		// пресет вернул бы их.
+		own.Ref, own.Updates = "", withDeletedOptions(nil, deletedOptions(ob.Updates))
 		kept[i] = own
 	}
 	SyncOutboundsWithTemplate(rules, &kept, td.Presets, templateTags, target)

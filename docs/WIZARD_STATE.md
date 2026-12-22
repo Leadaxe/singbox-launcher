@@ -537,7 +537,8 @@ patch is applied (`applyOutboundUpdatePatch`):
 | Field of the patch | Effect |
 |---|---|
 | `filters`, `preferredDefault`, `comment` | replaced |
-| `options` | replaced key by key |
+| `options` | replaced key by key; `null` in the user's edit with `explicit: true` deletes the key |
+| `type` | only the user's edit changes it |
 | `addOutbounds` | a preset adds to the list, the user's edit replaces it |
 | `auto` | the key itself matters: `auto: null` switches the twin off |
 
@@ -574,14 +575,16 @@ Save and before a build without the Configurator. A second call changes nothing.
 3. The body of a record by reference is stripped: only `tag`, `ref`, `updates`
    and the flags stay.
 4. An own record whose tag matches an outbound of an enabled preset becomes a
-   record by reference.
+   record by reference; the differences of its body become the user's edit.
 5. Patches of disabled presets leave `updates[]`, missing ones are added, the
    stack is put in order.
 6. Missing outbounds of presets are added.
 
 In the Configurator and the Debug API a record from step 1 is not removed while a rule, another
 Direction, another preset, a DNS server, a detour or `route.final` refers to its
-tag: it becomes an own record with the same body (`SyncPresetGroups`).
+tag: it becomes an own record with the same body (`SyncPresetGroups`). The
+`options` keys the user deleted stay in its `updates[]` as `null`, so that the
+preset, switched on again, does not bring them back.
 
 Deleted template Directions do not come back on their own: the button with the
 arrow on the Directions tab restores them.

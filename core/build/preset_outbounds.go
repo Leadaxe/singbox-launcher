@@ -214,7 +214,8 @@ func applyOutboundUpdate(target, patch configtypes.Direction) configtypes.Direct
 			// "ключ удалён", merge копировал его как живое значение, и emitter
 			// выдавал "interval":null → sing-box падал с invalid duration "".
 			// Такие null'ы залипли в state.json у пользователей, поэтому чтение
-			// обязано их игнорировать, а не переносить в merged.
+			// обязано их игнорировать, а не переносить в merged. Удаление ключа
+			// человеком (null с Explicit) применяет applyUpdatesToBase.
 			if v == nil {
 				continue
 			}

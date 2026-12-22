@@ -72,7 +72,7 @@ func ShowEditDialog(
 	// если есть). Используем для populate формы. Для direct entries — это просто
 	// existing as-is.
 	displayBody := existing
-	if existing != nil && existing.Ref != "" && editPresenter != nil {
+	if existing != nil && (existing.Ref != "" || len(existing.Updates) > 0) && editPresenter != nil {
 		// SPEC 058-R-N: для referenced entries (ref != "") body live из template/preset.
 		// Используем тот же pipeline что Preview tab — wizardbusiness.ResolveMergedOutbound
 		// сначала прогоняет sync + MergeOutboundUpdatesInPlace на копии parserConfig
@@ -400,7 +400,12 @@ func ShowEditDialog(
 		// SPEC 104: Направление — всегда selector. Автовыбор задаётся полем
 		// Auto (вкладка «Автовыбор») и разворачивается в парный urltest на
 		// сборке; отдельного типа записи для него нет.
-		const obType = "selector"
+		// Тип записи по ссылке форма не меняет: он из шаблона, пресета или
+		// правки на вкладке JSON.
+		obType := "selector"
+		if existing != nil && existing.Ref != "" && displayBody.Type != "" {
+			obType = displayBody.Type
+		}
 
 		cfg := &config.Direction{
 			Tag:  tag,
@@ -477,62 +482,25 @@ func ShowEditDialog(
 		return cfg, nil
 	}
 
-	// SPEC 058-R-N: applyEditedConfig.
-	// Для direct entries (existing.Ref=="") — body inline, copy existing's Updates
-	// (если есть юзерские правки накопленные — preserve).
-	// Для referenced entries (existing.Ref!="") — вычисляем diff cfg → merged_base
-	// и обновляем USER patch в updates[]. Body fields в cfg не идут в save (referenced
-	// entries thin — body live из template/preset).
-	applyEditedConfig := func(cfg *config.Direction) {
-		if existing == nil {
-			return
-		}
-		cfg.Ref = existing.Ref
-		if cfg.Ref == "" {
-			// Direct entry: preserve existing Updates (на случай legacy с USER patch).
-			if len(existing.Updates) > 0 {
-				cfg.Updates = append([]config.OutboundUpdate(nil), existing.Updates...)
-			}
-			return
-		}
-		// Referenced entry: diff cfg против merged_base без USER patch.
-		var td *template.TemplateData
-		var tgt template.TargetSpec
+	templateAndTarget := func() (*template.TemplateData, template.TargetSpec) {
 		if editPresenter != nil {
 			if m := editPresenter.Model(); m != nil {
-				td = m.TemplateData
-				tgt = m.Target
+				return m.TemplateData, m.Target
 			}
 		}
-		// merged_base = resolved template/preset body + active preset patches
-		// (без USER patch — он и есть результат этого edit).
-		baseEntry := *existing
-		baseEntry.Updates = filterOutUserPatch(existing.Updates)
-		mergedBase := build.MergeOutboundUpdates(baseEntry, td, tgt)
-		// Referenced entry резолвится из template/preset ПО ТЕГУ. Переименование
-		// рвёт эту связь: на следующей сборке lookup по новому тегу не найдёт
-		// тело, и в config.json уедет заглушка с пустым type (sing-box бракует
-		// весь конфиг). То же — уже осиротевшая ссылка (тег исчез из шаблона):
-		// mergedBase.Type пуст, diff'ить не от чего. В обоих случаях
-		// материализуем запись в direct: тело формы (то, что юзер видит и
-		// сохраняет) становится inline, ссылка и patch-стек отбрасываются.
-		if cfg.Tag != existing.Tag || (td != nil && strings.TrimSpace(mergedBase.Type) == "") {
-			cfg.Ref = ""
-			cfg.Updates = nil
-			return
+		return nil, template.TargetSpec{}
+	}
+	// applyEditedConfig — тело cfg в ту форму, в которой Направление хранится.
+	applyEditedConfig := func(cfg *config.Direction) {
+		if existing != nil {
+			td, tgt := templateAndTarget()
+			build.EditDirection(cfg, *existing, td, tgt)
 		}
-		diff := build.OutboundFieldDiff(*cfg, mergedBase)
-		// updates[] = existing preset patches + новый USER patch (или без него если diff пуст).
-		// explicit=true: правку делает живой пользователь в форме. Только
-		// это отличает осознанную очистку поля («убрал умолчание») от
-		// артефакта с тем же содержимым — по патчу они неразличимы.
-		cfg.Updates = build.UpsertUserPatch(
-			append([]config.OutboundUpdate(nil), baseEntry.Updates...),
-			diff,
-			true,
-		)
-		// Strip body fields — referenced entries thin.
-		stripDirectBodyForReferenced(cfg)
+	}
+	// directionFromRaw — тело Направления по тексту вкладки JSON.
+	directionFromRaw := func() (config.Direction, error) {
+		td, tgt := templateAndTarget()
+		return build.DirectionFromJSON([]byte(rawEntry.Text()), existing, td, tgt)
 	}
 
 	// originalTag — тег, с которым форма открылась; пусто при создании.
@@ -573,8 +541,8 @@ func ShowEditDialog(
 		// Save from Preview tab must use whatever was last edited, not always
 		// the form path.
 		if editSource == "raw" {
-			var cfg config.Direction
-			if err := json.Unmarshal([]byte(rawEntry.Text()), &cfg); err != nil {
+			cfg, err := directionFromRaw()
+			if err != nil {
 				dialog.ShowError(fmt.Errorf("%s: %w", locale.T("invalid JSON"), err), dialogWin)
 				return
 			}
@@ -835,25 +803,22 @@ func ShowEditDialog(
 	// syncRawToForm parses the Raw tab JSON and updates Settings form fields (tag, type, comment, filters, etc.).
 	// Called when user switches from Raw to Settings so the form reflects the raw JSON.
 	//
-	// SPEC 058-R-N: для referenced entries (cfg.Ref != "") Raw содержит thin
-	// shape (tag+ref+updates без body) — populate из этого даст пустую форму.
-	// Re-merge с template: build.MergeOutboundUpdates резолвит base body и
-	// applies updates → получаем full merged view для populate.
+	// Для записи по ссылке Raw содержит thin shape — тело собирает
+	// directionFromRaw.
 	syncRawToForm := func() {
-		var cfg config.Direction
-		if err := json.Unmarshal([]byte(rawEntry.Text()), &cfg); err != nil {
+		display, err := directionFromRaw()
+		if err != nil {
 			return // invalid JSON: leave form as is
 		}
-		if strings.TrimSpace(cfg.Tag) == "" {
+		if strings.TrimSpace(display.Tag) == "" {
 			return
 		}
-		// Re-merge для referenced entries — иначе форма обнуляется.
-		display := cfg
-		if cfg.Ref != "" && editPresenter != nil {
-			if m := editPresenter.Model(); m != nil {
-				display = build.MergeOutboundUpdates(cfg, m.TemplateData, m.Target)
-			}
+		// Чего форма не показывает (ключи options, чужие ключи отбора), она
+		// берёт отсюда: иначе Save с неё вернул бы удалённое в JSON.
+		if display.Options == nil {
+			display.Options = map[string]interface{}{}
 		}
+		displayBody = &display
 		tagEntry.SetText(display.Tag)
 
 		// SPEC 104: в форму кладём ТЕЛО регулярки и признак инверсии.

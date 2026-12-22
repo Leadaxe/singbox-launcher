@@ -6,7 +6,6 @@ import (
 
 	"fyne.io/fyne/v2"
 
-	"singbox-launcher/core/config"
 	"singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -23,78 +22,6 @@ func (s *stubEditPresenter) SetOutboundEditWindow(fyne.Window)   {}
 func (s *stubEditPresenter) ClearOutboundEditWindow()            {}
 func (s *stubEditPresenter) UpdateChildOverlay()                 {}
 func (s *stubEditPresenter) Model() *wizardmodels.WizardModel    { return s.model }
-
-func TestFilterOutUserPatch(t *testing.T) {
-	tests := []struct {
-		name    string
-		updates []config.OutboundUpdate
-		want    []config.OutboundUpdate
-	}{
-		{
-			name:    "nil input yields nil",
-			updates: nil,
-			want:    nil,
-		},
-		{
-			name:    "empty input yields nil",
-			updates: []config.OutboundUpdate{},
-			want:    nil,
-		},
-		{
-			name: "removes only the USER patch, keeps preset patches in order",
-			updates: []config.OutboundUpdate{
-				{Ref: "preset-a", Patch: map[string]interface{}{"a": 1}},
-				{Ref: config.RefUser, Patch: map[string]interface{}{"u": 1}},
-				{Ref: "preset-b", Patch: map[string]interface{}{"b": 1}},
-			},
-			want: []config.OutboundUpdate{
-				{Ref: "preset-a", Patch: map[string]interface{}{"a": 1}},
-				{Ref: "preset-b", Patch: map[string]interface{}{"b": 1}},
-			},
-		},
-		{
-			name: "only a USER patch yields nil (no preset patches left)",
-			updates: []config.OutboundUpdate{
-				{Ref: config.RefUser, Patch: map[string]interface{}{"u": 1}},
-			},
-			want: nil,
-		},
-		{
-			name: "no USER patch leaves slice unchanged",
-			updates: []config.OutboundUpdate{
-				{Ref: "preset-a", Patch: map[string]interface{}{"a": 1}},
-			},
-			want: []config.OutboundUpdate{
-				{Ref: "preset-a", Patch: map[string]interface{}{"a": 1}},
-			},
-		},
-		{
-			name: "multiple USER patches all removed",
-			updates: []config.OutboundUpdate{
-				{Ref: config.RefUser, Patch: map[string]interface{}{"u1": 1}},
-				{Ref: "preset-x", Patch: map[string]interface{}{"x": 1}},
-				{Ref: config.RefUser, Patch: map[string]interface{}{"u2": 1}},
-			},
-			want: []config.OutboundUpdate{
-				{Ref: "preset-x", Patch: map[string]interface{}{"x": 1}},
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := filterOutUserPatch(tt.updates)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("filterOutUserPatch = %#v, want %#v", got, tt.want)
-			}
-			// USER patch must never survive the filter.
-			for _, u := range got {
-				if u.Ref == config.RefUser {
-					t.Errorf("USER patch leaked through filter: %#v", got)
-				}
-			}
-		})
-	}
-}
 
 func TestTemplateVarChoices(t *testing.T) {
 	// Template var "interval" with two options, the second carrying a title.

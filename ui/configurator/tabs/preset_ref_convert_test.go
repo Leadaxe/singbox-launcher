@@ -20,6 +20,7 @@ import (
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/services"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -454,10 +455,31 @@ func TestPresetGroupOutlivesPreset(t *testing.T) {
 
 // TestPresetGroupKeepsEdits — группа пережила пресет, человек её изменил и снова
 // включил пресет: группа привязана к пресету, правки действуют поверх и
-// переживают файл; нетронутая группа привязана без правок.
+// переживают файл; нетронутая группа привязана без правок. Правка на вкладке
+// JSON — такая же: удалённый ключ options и сменённый type не возвращаются.
 func TestPresetGroupKeepsEdits(t *testing.T) {
 	const group = "ru VPN 🇷🇺"
 	bench := newPresetBench(t)
+	// editJSON — Save с вкладки JSON после правки текста.
+	editJSON := func(d *config.Direction, change func(text map[string]interface{})) {
+		t.Helper()
+		raw, _ := json.Marshal(d)
+		var text map[string]interface{}
+		if err := json.Unmarshal(raw, &text); err != nil {
+			t.Fatal(err)
+		}
+		change(text)
+		raw, _ = json.Marshal(text)
+		cfg, err := build.DirectionFromJSON(raw, d, bench.td, wizardtemplate.LocalTarget())
+		if err != nil {
+			t.Fatal(err)
+		}
+		build.EditDirection(&cfg, *d, bench.td, wizardtemplate.LocalTarget())
+		*d = cfg
+	}
+	onJSON := func(change func(text map[string]interface{})) func(d *config.Direction) {
+		return func(d *config.Direction) { editJSON(d, change) }
+	}
 	cases := map[string]struct {
 		edit   func(d *config.Direction)
 		edited bool
@@ -470,7 +492,17 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 		"option": {func(d *config.Direction) {
 			d.Options = map[string]interface{}{"default": "proxy-out", "interrupt_exist_connections": true}
 		}, true},
-		"cleared": {func(d *config.Direction) { d.Filters, d.AddOutbounds = nil, nil }, true},
+		"cleared":       {func(d *config.Direction) { d.Filters, d.AddOutbounds = nil, nil }, true},
+		"JSON, no edit": {onJSON(func(map[string]interface{}) {}), false},
+		"JSON, no options": {onJSON(func(text map[string]interface{}) {
+			delete(text, "options")
+		}), true},
+		"JSON, one option less, another type": {onJSON(func(text map[string]interface{}) {
+			delete(text["options"].(map[string]interface{}), "default")
+			text["type"] = "urltest"
+		}), true},
+		// Ключа нет, но человек его не удалял: так группу приносит бэкап.
+		"imported": {func(d *config.Direction) { d.Options = nil }, false},
 		// Выключение живёт в записи, а не в правках: переключатель в списке
 		// должен включить группу обратно.
 		"disabled": {func(d *config.Direction) { d.Disabled = true }, false},
@@ -502,6 +534,9 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			source := *wizardbusiness.ResolveMergedOutbound(m, group)
 			c.edit(record(m))
 			want := *record(m)
+			if name == "imported" {
+				want.Options = source.Options
+			}
 			// Между выключением и включением состояние прошло через файл.
 			p = b.open(p.CreateStateFromModel("", ""))
 			m = p.Model()
@@ -513,7 +548,7 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 					t.Errorf("%s: привязка %q, правки %+v", step, d.Ref, d.Updates)
 				}
 				got := wizardbusiness.ResolveMergedOutbound(m, group)
-				if fmt.Sprint(got.Filters) != fmt.Sprint(want.Filters) || fmt.Sprint(got.AddOutbounds) != fmt.Sprint(want.AddOutbounds) ||
+				if got.Type != want.Type || fmt.Sprint(got.Filters) != fmt.Sprint(want.Filters) || fmt.Sprint(got.AddOutbounds) != fmt.Sprint(want.AddOutbounds) ||
 					fmt.Sprint(got.Options) != fmt.Sprint(want.Options) || got.Disabled != want.Disabled {
 					t.Errorf("%s: тело\nбыло:  %+v\nстало: %+v", step, want, *got)
 				}
@@ -532,10 +567,26 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			}
 			reopened := b.open(p.CreateStateFromModel("", "")).Model()
 			check("сохранение", reopened)
+			// Вкладка JSON привязанной группы показывает ссылку и правки, а не
+			// тело: Save с неё без изменений ничего не теряет.
+			editJSON(record(reopened), func(map[string]interface{}) {})
+			check("JSON привязанной группы", reopened)
+			// Debug API выключает и включает пресет — то же самое.
+			st := p.CreateStateFromModel("", "")
+			for _, on := range []bool{false, true} {
+				rules := append([]corestate.Rule(nil), st.Rules...)
+				for i := range rules {
+					if rules[i].Ref == "russian" {
+						rules[i].Enabled = on
+					}
+				}
+				stateedit.SetRules(st, b.td, rules)
+			}
+			check("Debug API", b.open(st).Model())
 			// Reset в списке Направлений: правок нет, тело — пресета.
 			back := record(reopened)
 			back.Updates = build.UpsertUserPatch(back.Updates, nil, false)
-			if got := wizardbusiness.ResolveMergedOutbound(reopened, group); fmt.Sprint(got.Filters, got.AddOutbounds, got.Options) != fmt.Sprint(source.Filters, source.AddOutbounds, source.Options) {
+			if got := wizardbusiness.ResolveMergedOutbound(reopened, group); fmt.Sprint(got.Type, got.Filters, got.AddOutbounds, got.Options) != fmt.Sprint(source.Type, source.Filters, source.AddOutbounds, source.Options) {
 				t.Errorf("Reset: %+v, у пресета %+v", *got, source)
 			}
 			if want.Disabled {
@@ -545,6 +596,37 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestPresetGroupOwnRecordOnLoad — в файле пресет включён, а его группа записана
+// собственной: очищенные отбор и состав остаются очищенными, а у записи без тела
+// (нет type) они «не заданы» и берутся из пресета.
+func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
+	const group = "ru VPN 🇷🇺"
+	b := newPresetBench(t)
+	for name, c := range map[string]struct {
+		own     config.Direction
+		cleared bool
+	}{
+		"cleared": {config.Direction{Tag: group, Type: "selector", Options: map[string]interface{}{"default": "direct-out", "interrupt_exist_connections": true}}, true},
+		"no body": {config.Direction{Tag: group}, false},
+	} {
+		st := b.start(presetRule("russian", true, nil)).CreateStateFromModel("", "")
+		for i := range st.Directions {
+			if st.Directions[i].Tag == group {
+				st.Directions[i] = c.own
+			}
+		}
+		p := b.open(st)
+		for _, step := range []string{"загрузка", "сохранение и открытие"} {
+			got := wizardbusiness.ResolveMergedOutbound(p.Model(), group)
+			if got == nil || got.Ref != "russian" || got.Options["default"] != "direct-out" ||
+				(len(got.Filters) == 0) != c.cleared || (len(got.AddOutbounds) == 0) != c.cleared {
+				t.Errorf("%s, %s: %+v", name, step, got)
+			}
+			p = b.open(p.CreateStateFromModel("", ""))
+		}
 	}
 }
 

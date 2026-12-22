@@ -99,6 +99,20 @@ func presetGroupBody(preset *template.Preset, tag string, target template.Target
 	return configtypes.Direction{}, false
 }
 
+// presetGroupOptions — options группы tag у первого пресета шаблона, который её
+// добавляет, включён он или нет.
+func presetGroupOptions(td *template.TemplateData, tag string, target template.TargetSpec) map[string]interface{} {
+	if td == nil {
+		return nil
+	}
+	for i := range td.Presets {
+		if body, ok := presetGroupBody(&td.Presets[i], tag, target); ok {
+			return body.Options
+		}
+	}
+	return nil
+}
+
 // applyUpdatesToBase — applies Updates[] stack к resolved base.
 // Returns копию (не мутирует input).
 func applyUpdatesToBase(base configtypes.Direction, updates []configtypes.OutboundUpdate) configtypes.Direction {
@@ -107,6 +121,10 @@ func applyUpdatesToBase(base configtypes.Direction, updates []configtypes.Outbou
 
 	for _, u := range updates {
 		merged = applyOutboundUpdatePatch(merged, u.Patch, u.Ref == configtypes.RefUser)
+		// Options здесь уже копия: патч с ключами options её создал.
+		for _, k := range deletedOptions([]configtypes.OutboundUpdate{u}) {
+			delete(merged.Options, k)
+		}
 	}
 	return merged
 }
@@ -207,7 +225,7 @@ func MergeOutboundUpdatesInPlace(parserCfg *configtypes.ParserConfig, td *templa
 		// один битый огрызок кладёт остальные 40+ рабочих outbound'ов. Дропаем
 		// с warning'ом. td==nil (legacy SPEC 057) сюда не попадает: там body
 		// inline и type непустой.
-		if !resolved && strings.TrimSpace(merged.Type) == "" {
+		if !resolved && strings.TrimSpace(base.Type) == "" {
 			debuglog.WarnLog("outbound resolve: %q references missing template/preset body (ref=%q) — dropped from build", ob.Tag, ob.Ref)
 			continue
 		}
@@ -229,7 +247,7 @@ func MergeOutboundUpdatesInPlace(parserCfg *configtypes.ParserConfig, td *templa
 // чекбокс (например proxy-out) было бы невозможно выключить. Поэтому при
 // наличии ключа "addOutbounds" список заменяется как есть, включая пустой [].
 // Preset-патчи (userPatch=false) сохраняют union — они добавляют теги, не зная
-// базового списка.
+// базового списка. Тип меняет тоже только правка пользователя.
 //
 // Если patch не парсится — возвращает target без изменений (safe noop).
 func applyOutboundUpdatePatch(target configtypes.Direction, patch map[string]interface{}, userPatch bool) configtypes.Direction {
@@ -258,6 +276,9 @@ func applyOutboundUpdatePatch(target configtypes.Direction, patch map[string]int
 		}
 	}
 	if userPatch {
+		if patchOC.Type != "" {
+			out.Type = patchOC.Type
+		}
 		if _, ok := patch["addOutbounds"]; ok {
 			out.AddOutbounds = append([]string(nil), patchOC.AddOutbounds...)
 		}

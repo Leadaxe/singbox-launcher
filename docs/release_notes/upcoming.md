@@ -64,6 +64,8 @@
 - **Rules:** "Convert to user rule(s)" keeps where the traffic goes. With the default settings, rules made from "Russia-only services", "Russian domains & IPs" and "Games" went direct, past the VPN, whatever target was picked; so did some of the rules made from "Tg => ipv6". If you converted one of them before, check the target of its rules. The question before converting now lists what is not carried over, and the button is gone from presets that cannot become rules: Traffic Processing, FakeIP, Block HTTPS/SVCB records, Tailscale networks, Tunnel ingress and Tunnel routes.
 - **Rules:** a rule keeps its target when the preset that added this group is switched off or deleted: the group stays as your own Direction. Such a rule used to switch to direct without a word. If a target does disappear while you edit, the Final tab says so.
 - **Directions:** your changes to a preset's group are kept when you switch the preset off and on again; they used to be erased. If an app update changed that group while the preset was off, the previous values stay too; **Reset** brings back the preset's own.
+- **Directions:** a change made on the **JSON** tab of a preset's group — a deleted `options` key, another `type` — is kept too when you switch the preset off and on; it used to come back from the preset. Save from the **JSON** tab no longer clears the node filter of a Direction that comes from a preset or the template.
+- **Directions:** a node filter you cleared in a preset's group stays cleared when settings saved by an old version or a backup are opened with that preset switched on.
 - **Directions:** a Direction turned off in an earlier version can be turned on again in the list; it used to look turned on while the config left it out.
 
 #### Remote machines
@@ -173,6 +175,8 @@
 - **Rules:** «Convert to user rule(s)» сохраняет, куда идёт трафик. При настройках по умолчанию правила, созданные из «Russia-only services», «Russian domains & IPs» и «Games», вели напрямую, мимо VPN, какую бы цель вы ни выбрали; из «Tg => ipv6» — часть правил. Если вы уже превращали такой пресет, проверьте цель его правил. Вопрос перед превращением теперь перечисляет, что не переносится, а у пресетов, которые правилами стать не могут, кнопки больше нет: Traffic Processing, FakeIP, Block HTTPS/SVCB records, Tailscale networks, Tunnel ingress и Tunnel routes.
 - **Rules:** правило сохраняет цель, когда пресет, добавивший эту группу, выключен или удалён: группа остаётся вашим собственным Направлением. Раньше такое правило молча переходило на прямой выход. Если цель всё же пропала во время правки, об этом скажет вкладка Final.
 - **Directions:** ваши правки группы пресета сохраняются, если выключить пресет и включить его снова; раньше они стирались. Если обновление программы изменило эту группу, пока пресет был выключен, прежние значения тоже останутся; **Reset** вернёт исходные.
+- **Directions:** правка на вкладке **JSON** у группы пресета — удалённый ключ `options`, другой `type` — тоже сохраняется, если выключить и включить пресет; раньше она возвращалась из пресета. Save с вкладки **JSON** больше не стирает отбор узлов у Направления из пресета или шаблона.
+- **Directions:** отбор узлов, который вы очистили у группы пресета, остаётся очищенным, когда открываются настройки, сохранённые старой версией или взятые из бэкапа, а пресет включён.
 - **Directions:** Направление, выключенное в прежней версии, снова включается в списке; раньше оно выглядело включённым, а в конфиг не попадало.
 
 #### Удалённые машины

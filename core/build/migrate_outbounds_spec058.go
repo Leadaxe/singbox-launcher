@@ -126,7 +126,9 @@ func MigrateOutboundsToReferencedShape(
 			mergedBase := applyUpdatesToBase(tmplBody, presetUpdatesByTag[ob.Tag])
 			// explicit=false: это миграция старого состояния, а не правка
 			// пользователя. Пустые значения здесь — артефакт формата, и
-			// чистить их надо как прежде.
+			// чистить их надо как прежде. Тип — тоже: до Направлений эти записи
+			// бывали urltest.
+			ob.Type = mergedBase.Type
 			bindDirectionToBase(ob, configtypes.RefTemplate, mergedBase, false)
 			changed = true
 			continue
@@ -135,9 +137,12 @@ func MigrateOutboundsToReferencedShape(
 		if pa, ok := presetAddByTag[ob.Tag]; ok {
 			// Для preset add'ов merged_base = просто add body (preset add'ы не
 			// получают patches от других presetов в текущей модели).
-			// explicit=false — см. выше.
+			//
+			// Пустой отбор или состав здесь — правка: группу пресета все версии
+			// писали с полным телом, а бэкап несёт и отбор, и состав. Запись без
+			// type — не тело, в ней пустое значит «не задано».
 			if body, ok := presetGroupBody(pa, ob.Tag, target); ok {
-				bindDirectionToBase(ob, pa.ID, body, false)
+				bindDirectionToBase(ob, pa.ID, body, ob.Type != "")
 				changed = true
 			}
 			continue
@@ -153,7 +158,9 @@ func MigrateOutboundsToReferencedShape(
 // (SyncOutboundsWithTemplate).
 //
 // explicit — см. UpsertUserPatch: пустой отбор или состав в записи — правка
-// человека (true) или артефакт старого формата (false).
+// человека (true) или артефакт старого формата (false). Ключ options, которого в
+// записи нет, берётся из base, если запись не помнит его удалённым
+// (EditDirection): бэкап, например, переносит не все опции.
 func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes.Direction, explicit bool) {
 	form := *ob
 	// Группа, пережившая пресет, теряет комментарий шаблона
@@ -162,6 +169,12 @@ func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes
 		form.Comment = base.Comment
 	}
 	ob.Ref = ref
-	ob.Updates = UpsertUserPatch(ob.Updates, OutboundFieldDiff(form, base), explicit)
+	var deleted []string
+	for _, k := range deletedOptions(ob.Updates) {
+		if _, inBase := base.Options[k]; inBase && form.Options[k] == nil {
+			deleted = append(deleted, k)
+		}
+	}
+	ob.Updates = UpsertUserPatch(ob.Updates, markDeletedOptions(OutboundFieldDiff(form, base), deleted), explicit)
 	stripReferencedBody(ob)
 }

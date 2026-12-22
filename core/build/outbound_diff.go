@@ -9,19 +9,24 @@
 package build
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/template"
 )
 
 // OutboundFieldDiff возвращает map (patch) изменённых полей между form и base.
 //
 // Семантика по полям (SPEC 058 §"Field-level diff правила"):
 //
-//	tag, type      — immutable для referenced entries (изменения игнорируются)
+//	tag            — immutable для referenced entries (изменения игнорируются)
+//	type           — пишем, если задан с обеих сторон и отличается
 //	filters        — equal → skip; иначе replace целиком
 //	options        — per-key diff: пишем только изменённые/новые ключи;
-//	                 отсутствующий в form ключ = "оверрайда нет" (берётся base)
+//	                 отсутствующий в form ключ = "оверрайда нет" (берётся base);
+//	                 удаление пишет вызывающий (markDeletedOptions)
 //	addOutbounds   — slice equal (order matters here для простоты) → skip; иначе replace
 //	preferredDefault — replace целиком
 //	wizard         — replace целиком
@@ -33,6 +38,12 @@ import (
 // (body хранится inline, перезаписывается напрямую).
 func OutboundFieldDiff(form, base configtypes.Direction) map[string]interface{} {
 	patch := make(map[string]interface{})
+
+	// Type — форма его не меняет, меняет вкладка JSON. Пустой с любой стороны
+	// означает «тела нет», а не правку.
+	if form.Type != "" && base.Type != "" && form.Type != base.Type {
+		patch["type"] = form.Type
+	}
 
 	// Filters — equal? skip. Else replace целиком (map equality через reflect).
 	if !outboundMapsEqual(form.Filters, base.Filters) {
@@ -117,9 +128,9 @@ func outboundMapsEqual(a, b map[string]interface{}) bool {
 // Раньше здесь писался nil как tombstone "ключ удалён", но applyOutboundUpdate
 // никогда этот контракт не реализовывал — он копировал nil как живое значение,
 // и emitter выдавал "interval":null, на котором sing-box падал с
-// `invalid duration ""` (issue #91). Удаление ключа выражается не через diff,
-// а через тип outbound'а (см. selector-ветку в edit_dialog.go, которая сама
-// не переносит urltest-only ключи).
+// `invalid duration ""` (issue #91). Отсутствие ключа само по себе ни о чём не
+// говорит: импорт бэкапа не переносит часть опций вовсе. Удаление записывает
+// тот, кто о нём знает, — правка записи человеком (EditDirection).
 //
 // Если diff пуст — nil.
 func mapDiff(form, base map[string]interface{}) map[string]interface{} {
@@ -228,7 +239,7 @@ func hasEmptyOverride(patch map[string]interface{}) bool {
 				return true
 			}
 		case map[string]interface{}:
-			if len(t) == 0 {
+			if len(t) == 0 || (k == "options" && len(nilKeys(t)) > 0) {
 				return true
 			}
 		case []interface{}:
@@ -242,6 +253,170 @@ func hasEmptyOverride(patch map[string]interface{}) bool {
 		}
 	}
 	return false
+}
+
+// nilKeys — ключи карты со значением null.
+func nilKeys(m map[string]interface{}) []string {
+	var out []string
+	for k, v := range m {
+		if v == nil {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// deletedOptions — ключи options, которые человек удалил: null в USER-патче с
+// Explicit. Без Explicit null — след старых версий (issue #91) и ничего не
+// значит.
+func deletedOptions(updates []configtypes.OutboundUpdate) []string {
+	for _, u := range updates {
+		if u.Ref == configtypes.RefUser && u.Explicit {
+			opts, _ := u.Patch["options"].(map[string]interface{})
+			return nilKeys(opts)
+		}
+	}
+	return nil
+}
+
+// markDeletedOptions — patch с null у ключей keys в options; прежние null
+// уходят. Вход не меняется.
+func markDeletedOptions(patch map[string]interface{}, keys []string) map[string]interface{} {
+	opts, _ := patch["options"].(map[string]interface{})
+	if len(keys) == 0 && len(nilKeys(opts)) == 0 {
+		return patch
+	}
+	out := make(map[string]interface{}, len(patch)+1)
+	for k, v := range patch {
+		out[k] = v
+	}
+	next := make(map[string]interface{}, len(opts)+len(keys))
+	for k, v := range opts {
+		if v != nil {
+			next[k] = v
+		}
+	}
+	for _, k := range keys {
+		next[k] = nil
+	}
+	if out["options"] = next; len(next) == 0 {
+		delete(out, "options")
+	}
+	return out
+}
+
+// missingOptions — ключи base, которых в opts нет; null равен отсутствию.
+func missingOptions(opts, base map[string]interface{}) []string {
+	var out []string
+	for k := range base {
+		if opts[k] == nil {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// EditDirection готовит к записи тело cfg, которое человек задал Направлению
+// existing в форме или на вкладке JSON. Запись по ссылке становится тонкой:
+// отличия от шаблона или пресета ложатся USER-патчем, и удалённый ключ options
+// тоже. Собственная остаётся телом; у группы пресета, пережившей его,
+// удалённые ключи запоминаются тем же патчем: при включении пресета иначе не
+// узнать, удалил ключ человек или его в записи и не было.
+func EditDirection(cfg *configtypes.Direction, existing configtypes.Direction, td *template.TemplateData, target template.TargetSpec) {
+	cfg.Ref = existing.Ref
+	if cfg.Ref == "" {
+		if len(existing.Updates) > 0 {
+			cfg.Updates = append([]configtypes.OutboundUpdate(nil), existing.Updates...)
+		}
+		known := make(map[string]interface{}, len(existing.Options))
+		for k, v := range existing.Options {
+			known[k] = v
+		}
+		for _, k := range deletedOptions(existing.Updates) {
+			known[k] = true
+		}
+		var keys []string
+		for _, k := range missingOptions(cfg.Options, presetGroupOptions(td, cfg.Tag, target)) {
+			if known[k] != nil {
+				keys = append(keys, k)
+			}
+		}
+		cfg.Updates = withDeletedOptions(cfg.Updates, keys)
+		return
+	}
+	// Сравниваем с телом без USER-патча: он и есть результат этой правки.
+	base := existing
+	base.Updates = UpsertUserPatch(existing.Updates, nil, false)
+	mergedBase := MergeOutboundUpdates(base, td, target)
+	// Тело по ссылке ищется по тегу. Переименование рвёт эту связь, и в
+	// config.json уехала бы заглушка без type (sing-box бракует весь конфиг).
+	// То же — уже осиротевшая ссылка: сравнивать не с чем. В обоих случаях
+	// запись становится собственной с тем телом, которое человек сохраняет.
+	if cfg.Tag != existing.Tag || (td != nil && strings.TrimSpace(mergedBase.Type) == "") {
+		cfg.Ref, cfg.Updates = "", nil
+		return
+	}
+	patch := markDeletedOptions(OutboundFieldDiff(*cfg, mergedBase), missingOptions(cfg.Options, mergedBase.Options))
+	cfg.Updates = UpsertUserPatch(base.Updates, patch, true)
+	stripReferencedBody(cfg)
+}
+
+// withDeletedOptions — стек, USER-патч которого помнит удалёнными ровно keys.
+func withDeletedOptions(updates []configtypes.OutboundUpdate, keys []string) []configtypes.OutboundUpdate {
+	user := configtypes.OutboundUpdate{}
+	for _, u := range updates {
+		if u.Ref == configtypes.RefUser {
+			user = u
+		}
+	}
+	if len(keys) == 0 && len(deletedOptions(updates)) == 0 {
+		return updates
+	}
+	return UpsertUserPatch(updates, markDeletedOptions(user.Patch, keys), true)
+}
+
+// DirectionFromJSON — тело Направления existing по тексту вкладки JSON. Запись
+// по ссылке показана там тонкой (tag, ref, updates), поэтому тело собирается
+// из шаблона или пресета и USER-патча текста, а поля, дописанные рядом с
+// ними, действуют поверх. Патчи пресетов в тексте не правятся. existing nil —
+// новое Направление.
+func DirectionFromJSON(raw []byte, existing *configtypes.Direction, td *template.TemplateData, target template.TargetSpec) (configtypes.Direction, error) {
+	var cfg configtypes.Direction
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return cfg, err
+	}
+	if existing == nil || existing.Ref == "" {
+		return cfg, nil
+	}
+	written := map[string]interface{}{}
+	if err := json.Unmarshal(raw, &written); err != nil {
+		return cfg, err
+	}
+	record := configtypes.Direction{Tag: existing.Tag, Ref: existing.Ref, Disabled: cfg.Disabled}
+	var before map[string]interface{}
+	for _, u := range existing.Updates {
+		if u.Ref == configtypes.RefUser {
+			before = u.Patch
+		}
+	}
+	record.Updates = UpsertUserPatch(existing.Updates, nil, false)
+	for _, u := range cfg.Updates {
+		if u.Ref == configtypes.RefUser {
+			// Изменённую правку написал человек: null в ней — удаление.
+			u.Explicit = u.Explicit || !reflect.DeepEqual(u.Patch, before)
+			record.Updates = append(record.Updates, u)
+		}
+	}
+	patch := map[string]interface{}{}
+	for _, k := range []string{"type", "options", "filters", "addOutbounds", "preferredDefault", "comment", "auto"} {
+		if v, ok := written[k]; ok {
+			patch[k] = v
+		}
+	}
+	record.Updates = append(record.Updates, configtypes.OutboundUpdate{Ref: configtypes.RefUser, Patch: patch, Explicit: true})
+	body := MergeOutboundUpdates(record, td, target)
+	body.Tag = cfg.Tag
+	return body, nil
 }
 
 // dropEmptyOverrides убирает из патча ключи с пустым значением. Если после
