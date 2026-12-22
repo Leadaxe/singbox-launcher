@@ -865,7 +865,7 @@ func showSourceEditWindowAt(
 		if !foldCheck.Checked {
 			p.Replace = nil
 		} else {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, sourceIndex))
+			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
 		}
 		foldTabBody.updateTagsHint()
 		if syncFoldTabVisible != nil {
@@ -888,7 +888,7 @@ func showSourceEditWindowAt(
 		foldCheck.OnChanged = nil
 		foldCheck.SetChecked(p.Replace != nil)
 		foldCheck.OnChanged = func(bool) { applyFoldFromForm() }
-		foldTabBody.Load(p.Replace, defaultReplaceTag(p, sourceIndex))
+		foldTabBody.Load(p.Replace, defaultReplaceTag(p, at()))
 	}
 
 	// SPEC 077 + SPEC 101 (ключ — SPEC 112): detour (proxy-chain) picker —
@@ -2680,6 +2680,18 @@ func showSourceEditWindowAt(
 		// Источника (или узла контейнера) больше нет: записать правку некуда.
 		// Окно остаётся открытым — введённое можно скопировать.
 		savedAt := at()
+		if savedAt >= 0 {
+			// Источнику без ID файл выдаёт новый ID при каждом чтении: после
+			// «Reload settings» окно продолжает с нынешним, на него же
+			// ссылается остальная модель.
+			id := presenter.Model().Sources[savedAt].ID
+			switch {
+			case !editingNode:
+				scratch.ID = id
+			case strings.TrimSpace(nodeLink.FolderID) != "":
+				nodeLink.FolderID, containerIDAtOpen = id, strings.TrimSpace(id)
+			}
+		}
 		if savedAt < 0 || (editingNode && wizardbusiness.NodeByLink(presenter.Model(), nodeLink) == nil) {
 			dialog.ShowError(errors.New(locale.T("This source is no longer in the Configurator's list, so the changes cannot be saved here. Close this window and open the source again.")), win)
 			return
@@ -2689,7 +2701,7 @@ func showSourceEditWindowAt(
 		// правка «зайти на Группу, поменять интервал, Save» молча терялась —
 		// applyFoldFromForm срабатывал лишь на галку и селект режима.
 		if p := srcRef(); p != nil && foldCheck.Checked {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, sourceIndex))
+			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
 		}
 		// Тег цепочки финализируется с формы: пустое поле = «тега нет»
 		// (откат на подпись через NodeTagOrLabel) — посимвольный обработчик

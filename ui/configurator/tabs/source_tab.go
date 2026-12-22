@@ -126,12 +126,22 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	var applyAddedSourcesNamed func(text, defaultTag string)
 	// addSourcesTo — в контейнер folderID ("" — корень): пока открыт выбор
 	// файла, на вкладке успевают перейти в другую папку.
-	var addSourcesTo func(folderID, text, defaultTag string)
+	// fieldText — что стояло в поле Add в начале действия: набранное позже
+	// остаётся.
+	var addSourcesTo func(folderID, text, defaultTag, fieldText string)
 	applyAddedSources := func(text string) { applyAddedSourcesNamed(text, "") }
 	applyAddedSourcesNamed = func(text, defaultTag string) {
-		addSourcesTo(drill.folderID, text, defaultTag)
+		addSourcesTo(drill.folderID, text, defaultTag, guiState.SourceURLEntry.Text)
 	}
-	addSourcesTo = func(folderID, text, defaultTag string) {
+	clearAddField := func(fieldText string) {
+		if guiState.SourceURLEntry.Text != fieldText {
+			return
+		}
+		guiState.SourceURLsProgrammatic = true
+		guiState.SourceURLEntry.SetText("")
+		guiState.SourceURLsProgrammatic = false
+	}
+	addSourcesTo = func(folderID, text, defaultTag, fieldText string) {
 		presenter.MergeGUIToModel()
 		if folderID != "" {
 			// Заход 2: в режиме ПОДПИСКИ Add выключен целиком (поле, кнопка и
@@ -145,9 +155,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				presenter, guiState, folderID, text, defaultTag) {
 				return
 			}
-			guiState.SourceURLsProgrammatic = true
-			guiState.SourceURLEntry.SetText("")
-			guiState.SourceURLsProgrammatic = false
+			clearAddField(fieldText)
 			return
 		}
 		// Кнопка Add отчитывается ВСЕГДА: ошибка — диалогом, итог — коротким
@@ -171,9 +179,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		}
 		presenter.MarkAsChanged()
 		// Clear the URL field after adding so the user can enter the next URL
-		guiState.SourceURLsProgrammatic = true
-		guiState.SourceURLEntry.SetText("")
-		guiState.SourceURLsProgrammatic = false
+		clearAddField(fieldText)
 	}
 
 	// Add при пустом поле открывает форму «Add server»: вставлять нечего,
@@ -217,7 +223,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// dialog (SPEC 082); fall back to the in-app one where there's no native
 	// dialog. The picked file's text goes through the same path as the Add field.
 	addFromFileAction := func() {
-		folderID := drill.folderID
+		folderID, fieldText := drill.folderID, guiState.SourceURLEntry.Text
 		fynewidget.PickNative(guiState.Window, func() (string, bool, error) {
 			return platform.PickOpenFile(locale.T("Select a config file (.conf / .vpn / .txt)"), []string{"conf", "vpn", "txt"})
 		}, func(path string, ok bool, err error) {
@@ -244,7 +250,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				return
 			}
 			if text != "" {
-				addSourcesTo(folderID, text, wizardbusiness.TagFromFileName(path))
+				addSourcesTo(folderID, text, wizardbusiness.TagFromFileName(path), fieldText)
 			}
 		})
 	}

@@ -11,8 +11,9 @@ import (
 // переставляют, и запись по номеру легла бы поверх другого источника.
 type sourceRowRef struct {
 	id string
-	// index, kind, name — запасной путь для записи без ID: та же строка с тем
-	// же видом и именем.
+	// index, kind, name — запасной путь: та же строка с тем же видом и именем.
+	// Источнику, у которого в файле ID нет, Load выдаёт новый при каждом
+	// чтении, и после «Reload settings» прежний ID не находится.
 	index int
 	kind  wizardmodels.SourceKind
 	name  string
@@ -41,7 +42,6 @@ func (r sourceRowRef) in(m *wizardmodels.WizardModel) int {
 				return i
 			}
 		}
-		return -1
 	}
 	if r.index < len(m.Sources) {
 		s := &m.Sources[r.index]

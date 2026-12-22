@@ -7,7 +7,7 @@ import (
 )
 
 // Окно источника находит свою строку после перечитывания списка: по ID — где
-// бы она ни стояла, без ID — только если на прежнем месте тот же источник.
+// бы она ни стояла, иначе — только если на прежнем месте тот же вид и имя.
 func TestSourceRowRefFollowsSource(t *testing.T) {
 	server := func(id, tag string) wizardmodels.Source {
 		return wizardmodels.Source{ID: id, Node: wizardmodels.Node{Kind: wizardmodels.SourceKindServer, Tag: tag}}
@@ -25,7 +25,9 @@ func TestSourceRowRefFollowsSource(t *testing.T) {
 		{"без изменений", []wizardmodels.Source{a, b, old}, 1, 2},
 		{"перестановка", []wizardmodels.Source{renamed, a, old}, 0, 2},
 		{"строка удалена выше", []wizardmodels.Source{b, old}, 0, -1},
-		{"на месте другой источник", []wizardmodels.Source{a, server("C", "b"), server("", "other")}, -1, -1},
+		{"тот же источник с новым ID", []wizardmodels.Source{a, server("NEW", "b"), old}, 1, 2},
+		{"на месте другой источник", []wizardmodels.Source{a, server("C", "c"), server("", "other")}, -1, -1},
+		{"удалён, на его месте другой", []wizardmodels.Source{a, old}, -1, -1},
 	} {
 		m.Sources = c.sources
 		if got := refB.in(m); got != c.wantB {
