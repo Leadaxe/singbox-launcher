@@ -157,7 +157,7 @@ func subscriptionsResultMessage(refresh subscriptionsRefresh, result *config.Out
 	msg += generationNotes(result)
 	switch {
 	case rejected:
-		msg += " " + locale.Tf("The core did not accept the new config, the previous one stays in use: %v", errors.Unwrap(rebuildErr))
+		msg += "\n" + locale.Tf("The core did not accept the new config, the previous one stays in use: %v", errors.Unwrap(rebuildErr))
 	case rebuildErr != nil:
 		msg += " " + locale.Tf("(rebuild failed: %v)", rebuildErr)
 	}
