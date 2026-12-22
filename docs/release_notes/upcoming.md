@@ -23,7 +23,8 @@
 - **Switch to proxy mode**, **Start without IPv6** and a log level change no longer start the VPN on the old settings when the core rejects the new config.
 - Debug API: when the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
 - Settings are no longer lost when the app changes several of them at once, for example when you tick a box while subscriptions update.
-- A damaged settings file is no longer wiped: the app starts with default settings and keeps the old file next to the new one as `settings.json.bad`.
+- A damaged settings file is no longer wiped: the app starts with default settings, tells you so in a window and keeps the old file next to the new one as `settings.json.bad`.
+- When a setting cannot be saved, the app says so and the control goes back; it used to stay switched until the next start.
 - The first update of a new subscription builds the config at once; it used to end with "no nodes parsed from any source" and work only on the second try.
 - The result of a subscription update is honest: when no subscription answered, or the core rejected the new config, you see an error with the reason instead of a green "Subscriptions refreshed".
 - A subscription that failed to update is tried again after 15 seconds and then every hour; it used to wait for its full update period, up to a day or more.
@@ -61,7 +62,8 @@
 - **Switch to proxy mode**, **Start without IPv6** и смена уровня лога больше не запускают VPN на старых настройках, если ядро отвергло новый конфиг.
 - Debug API: если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
 - Настройки больше не теряются, когда программа меняет несколько сразу, например если переключить галку во время обновления подписок.
-- Повреждённый файл настроек больше не стирается: программа работает с настройками по умолчанию, а старый файл остаётся рядом как `settings.json.bad`.
+- Повреждённый файл настроек больше не стирается: программа запускается с настройками по умолчанию, сообщает об этом окном, а старый файл остаётся рядом как `settings.json.bad`.
+- Если настройку не удалось сохранить, программа об этом говорит и возвращает переключатель назад; раньше он оставался переключённым до следующего запуска.
 - Первое обновление новой подписки сразу собирает конфиг; раньше оно заканчивалось ошибкой «no nodes parsed from any source» и срабатывало только со второго раза.
 - Итог обновления подписок честный: если ни одна подписка не ответила или ядро не приняло новый конфиг, видна ошибка с причиной, а не зелёное «Subscriptions refreshed».
 - Подписка, которая не обновилась, запрашивается ещё раз через 15 секунд, а потом каждый час; раньше она ждала полный период обновления — сутки и больше.
