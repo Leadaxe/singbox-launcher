@@ -398,7 +398,7 @@ func makePresetSRSButton(
 				*enableOnSuccess = false
 				if pr != nil {
 					pr.Enabled = true
-					presenter.RefreshDNSListAndSelects()
+					presenter.RefreshAfterPresetToggle()
 				}
 			}
 			presenter.MarkAsChanged()

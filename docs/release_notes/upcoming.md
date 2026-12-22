@@ -54,6 +54,7 @@
 - **Node counts next to sources** do not end up on the wrong rows after a source is deleted or moved.
 - **With two Configurators open,** a click on a machine's one does not bring this computer's to the front.
 - **The final DNS server follows the template if you never pressed Save in the Configurator** (for example, only imported a backup): it is now the one set in the template (`direct_dns_resolver`), not the first in the list. To choose another one, open Configurator → DNS → **Final DNS** and press Save.
+- **Rules:** a preset switched on after its rule sets were downloaded shows its group on the Directions tab and in the target lists at once.
 
 #### Remote machines
 - **After Save, a machine's config is always built from what was saved,** including servers that a subscription update brought while the window was open. An edit made meanwhile does not fail the Save. The window with the config path lists what was left out, such as dropped rules and removed detours.
@@ -141,6 +142,7 @@
 - **Счётчики узлов** не оказываются у чужих источников после удаления или перестановки.
 - **При двух открытых Конфигураторах** клик по окну машины не поднимает окно этого компьютера.
 - **Итоговый DNS-сервер берётся из шаблона, если вы ни разу не нажимали Save в Конфигураторе** (например, только импортировали бэкап): теперь это указанный в шаблоне (`direct_dns_resolver`), а не первый в списке. Выбрать другой: Конфигуратор → DNS → **Final DNS**, затем Save.
+- **Rules:** пресет, включённый после загрузки его наборов правил, сразу показывает свою группу на вкладке Directions и в списках целей.
 
 #### Удалённые машины
 - **После Save конфиг машины всегда собирается из сохранённого,** в том числе с серверами, которые принесло обновление подписки, пока окно было открыто. Правка, сделанная в это время, Save не срывает. Окно с путём к конфигу перечисляет то, что в конфиг не вошло: снятые правила, убранные detour.
