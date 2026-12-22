@@ -232,12 +232,33 @@ const remoteRegistryFile = "remote-daemons.json"
 // проще и надёжнее частичных апдейтов.
 type RemoteRegistry struct {
 	dataDir paths.DataDir
-	mu      sync.Mutex
+	*registryFile
 }
+
+// registryFile — общее для всех экземпляров RemoteRegistry одного файла:
+// экземпляр создаёт каждое окно и каждая фоновая работа, а «прочитать —
+// поменять — записать» обязано идти по одному. Под mu не ходят в сеть: её
+// ждали бы все чтения реестра.
+type registryFile struct {
+	mu sync.Mutex
+	// pairing — ID, выданные сопряжениям, которые ещё ждут ответа машины: в
+	// файле их нет, но папка ключей уже занята.
+	pairing map[string]bool
+}
+
+// registryFiles — путь файла → *registryFile.
+var registryFiles sync.Map
 
 // NewRemoteRegistry создаёт реестр, живущий в <DataDir>/bin/.
 func NewRemoteRegistry(dataDir paths.DataDir) *RemoteRegistry {
-	return &RemoteRegistry{dataDir: dataDir}
+	r := &RemoteRegistry{dataDir: dataDir}
+	key := r.path()
+	if abs, err := filepath.Abs(key); err == nil {
+		key = abs
+	}
+	shared, _ := registryFiles.LoadOrStore(key, &registryFile{pairing: map[string]bool{}})
+	r.registryFile = shared.(*registryFile)
+	return r
 }
 
 func (r *RemoteRegistry) path() string {
@@ -329,14 +350,55 @@ func (r *RemoteRegistry) saveLocked(list []RemoteDaemon) error {
 	}
 	// Атомарно: tmp + rename, иначе обрыв записи оставит битый JSON и
 	// пользователь потеряет ВСЕ сопряжения разом.
-	tmp := r.path() + ".tmp"
-	if err := os.WriteFile(tmp, raw, platform.DefaultFileMode); err != nil {
+	f, err := os.CreateTemp(binDir, remoteRegistryFile+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("remote registry: create temp: %w", err)
+	}
+	tmp := f.Name()
+	_, err = f.Write(raw)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		// CreateTemp даёт 0600, у реестра права прежние.
+		err = os.Chmod(tmp, platform.DefaultFileMode)
+	}
+	if err == nil {
+		err = os.Rename(tmp, r.path())
+	}
+	if err != nil {
+		_ = os.Remove(tmp) // best effort: важна ошибка записи
 		return fmt.Errorf("remote registry: write: %w", err)
 	}
-	if err := os.Rename(tmp, r.path()); err != nil {
-		return fmt.Errorf("remote registry: rename: %w", err)
-	}
 	return nil
+}
+
+// newIDLocked — свободный ID новой записи: не занят ни в list, ни
+// сопряжением, которое ещё идёт.
+func (r *RemoteRegistry) newIDLocked(name, addr string, list []RemoteDaemon) string {
+	taken := append([]RemoteDaemon(nil), list...)
+	for id := range r.pairing {
+		taken = append(taken, RemoteDaemon{ID: id})
+	}
+	return uniqueRemoteID(name, addr, taken)
+}
+
+// reserveID выдаёт ID новой машине и держит его за сопряжением, пока не
+// вызван release.
+func (r *RemoteRegistry) reserveID(name, addr string) (id string, release func(), err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	list, err := r.listLocked()
+	if err != nil {
+		return "", nil, err
+	}
+	id = r.newIDLocked(name, addr, list)
+	r.pairing[id] = true
+	return id, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.pairing, id)
+	}, nil
 }
 
 // Get возвращает запись по ID.
@@ -385,13 +447,12 @@ func (r *RemoteRegistry) PairWithAddr(inviteRaw, name, addr, secret string) (Rem
 		invite.Addr = a
 	}
 
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	list, err := r.listLocked()
+	// Enroll — без блокировки реестра; ID на это время занят.
+	id, release, err := r.reserveID(name, invite.Addr)
 	if err != nil {
 		return RemoteDaemon{}, err
 	}
-	id := uniqueRemoteID(name, invite.Addr, list)
+	defer release()
 
 	identity, err := lxdclient.LoadOrCreateIdentity(r.identityDir(id))
 	if err != nil {
@@ -419,6 +480,13 @@ func (r *RemoteRegistry) PairWithAddr(inviteRaw, name, addr, secret string) (Rem
 	}
 	if entry.Name == "" {
 		entry.Name = invite.Addr
+	}
+	// Список перечитывается: за время enroll его могли поменять.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	list, err := r.listLocked()
+	if err != nil {
+		return RemoteDaemon{}, err
 	}
 	if err := r.saveLocked(append(list, entry)); err != nil {
 		return RemoteDaemon{}, err
@@ -460,6 +528,47 @@ func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemo
 		invite.Addr = a
 	}
 
+	if _, ok, err := r.Get(id); err != nil {
+		return RemoteDaemon{}, err
+	} else if !ok {
+		return RemoteDaemon{}, fmt.Errorf("remote registry: unknown id %q", id)
+	}
+
+	// Новая пара рождается в своей папке и встаёт на место прежней только
+	// после enroll: неудачная попытка не должна стоить живого сопряжения.
+	dir := r.identityDir(id)
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
+	}
+	fresh, err := os.MkdirTemp(filepath.Dir(dir), filepath.Base(dir)+".repair-*")
+	if err != nil {
+		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
+	}
+	defer func() {
+		if err := os.RemoveAll(fresh); err != nil {
+			debuglog.WarnLog("remote repair: remove %s: %v", fresh, err)
+		}
+	}()
+	identity, err := lxdclient.LoadOrCreateIdentity(fresh)
+	if err != nil {
+		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
+	}
+	client := lxdclient.New(lxdclient.Config{
+		Addr:              invite.Addr,
+		ServerFingerprint: invite.ServerFingerprint,
+		Identity:          identity,
+		Secret:            secret,
+	})
+	if err := client.Enroll(invite.Code, "singbox-launcher"); err != nil {
+		// Реестр не трогаем: код приглашения сгорел, но прежняя запись
+		// (со старым пином и ключами) остаётся ровно такой, какой была. Перезаписать её
+		// сейчас значило бы сломать ещё и то сопряжение, которое, может быть,
+		// живо — а не отвечает, скажем, сама сеть.
+		return RemoteDaemon{}, fmt.Errorf("remote repair: enroll at %s: %w", invite.Addr, err)
+	}
+
+	// Список читается после enroll: за это время его могли поменять, а саму
+	// машину — удалить.
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	list, err := r.listLocked()
@@ -476,29 +585,8 @@ func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemo
 	if idx < 0 {
 		return RemoteDaemon{}, fmt.Errorf("remote registry: unknown id %q", id)
 	}
-
-	// Старую пару убираем ДО генерации новой: LoadOrCreateIdentity вернул бы
-	// существующую, и «перевыпуск» молча оказался бы переиспользованием.
-	dir := r.identityDir(id)
-	if err := lxdclient.RemoveIdentity(dir); err != nil {
-		return RemoteDaemon{}, fmt.Errorf("remote repair: drop old identity: %w", err)
-	}
-	identity, err := lxdclient.LoadOrCreateIdentity(dir)
-	if err != nil {
+	if err := copyIdentity(fresh, dir); err != nil {
 		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
-	}
-	client := lxdclient.New(lxdclient.Config{
-		Addr:              invite.Addr,
-		ServerFingerprint: invite.ServerFingerprint,
-		Identity:          identity,
-		Secret:            secret,
-	})
-	if err := client.Enroll(invite.Code, "singbox-launcher"); err != nil {
-		// Реестр не трогаем: код приглашения сгорел, но прежняя запись
-		// (со старым пином) остаётся ровно такой, какой была. Перезаписать её
-		// сейчас значило бы сломать ещё и то сопряжение, которое, может быть,
-		// живо — а не отвечает, скажем, сама сеть.
-		return RemoteDaemon{}, fmt.Errorf("remote repair: enroll at %s: %w", invite.Addr, err)
 	}
 
 	list[idx].Addr = invite.Addr
@@ -1010,7 +1098,7 @@ func (r *RemoteRegistry) ImportPairedDaemon(name, addr, fingerprint, secret, ide
 		}
 	}
 
-	id := uniqueRemoteID(name, addr, list)
+	id := r.newIDLocked(name, addr, list)
 	if strings.TrimSpace(identitySrcDir) != "" {
 		if err := copyIdentity(identitySrcDir, r.identityDir(id)); err != nil {
 			return RemoteDaemon{}, fmt.Errorf("remote import: copy identity: %w", err)
@@ -1104,8 +1192,11 @@ next:
 				break
 			}
 		}
+		if r.pairing[d.ID] {
+			d.ID = ""
+		}
 		if d.ID == "" {
-			d.ID = uniqueRemoteID(d.Name, d.Addr, list)
+			d.ID = r.newIDLocked(d.Name, d.Addr, list)
 		}
 		if srcID != "" {
 			if err := copyIdentity(filepath.Join(srcBin, constants.RemoteDaemonsDirName, srcID), r.identityDir(d.ID)); err != nil {
