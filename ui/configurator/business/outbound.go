@@ -359,8 +359,12 @@ func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice
 		return choices
 	}
 	note := locale.T("not available, choose another")
-	if main := model.TemplateData.MainDirectionTag(); main != "" && main != selected && !lostFinalTarget(model, options, main) {
-		note = locale.Tf("not used, traffic goes to %s", main)
+	fallback, blocks := build.RouteFinalFallback(model.TemplateData, selected)
+	if fallback != "" && fallback != selected && !lostFinalTarget(model, options, fallback) {
+		note = locale.Tf("not used, traffic goes to %s", fallback)
+		if blocks {
+			note = locale.T("not used, traffic is blocked")
+		}
 	}
 	return withMissing(choices, selected, note)
 }

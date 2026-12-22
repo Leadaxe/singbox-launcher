@@ -8,9 +8,10 @@
 //     молча менял маршрут трафика. Исключение — группа, которую сборка
 //     собиралась выпустить, но не написала: правило уводится на route.final
 //     (CleanDanglingOutboundsInRouteRules);
-//   - route.final на такой тег, на reject и drop, на выключенное Направление или на узел
+//   - route.final на reject и drop переводится на блокировку шаблона; на такой
+//     тег, на выключенное Направление или на узел
 //     подписки (как цель правила, target_not_root.go) переводится на основное
-//     Направление шаблона (контракт 1.1.255); не годится и оно — сборка
+//     Направление шаблона (контракт 1.1.255, 1.1.256); не годится и замена — сборка
 //     останавливается с RouteFinalUnavailableError (healRouteFinal);
 //   - DNS-сервер с таким detour выпадает (вторая линия fail-closed, SPEC 129
 //     Н10) — здесь только итог для отчёта.
@@ -23,6 +24,7 @@ import (
 	"fmt"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -37,7 +39,10 @@ const (
 	// RouteFinalNotRoot — тег в конфиге есть, но это узел подписки или сервер
 	// папки с тёзкой.
 	RouteFinalNotRoot RouteFinalReason = "is a node that cannot be a target"
-	// RouteFinalNotOutbound — литерал цели правила (reject, drop, direct…):
+	// RouteFinalBlocks — действие правила, которое блокирует (reject, drop,
+	// block): замена — блокировка шаблона, а не VPN.
+	RouteFinalBlocks RouteFinalReason = "is a rule action, not an outbound"
+	// RouteFinalNotOutbound — прочий литерал цели правила (direct, dns-out):
 	// outbound с таким тегом нет, и ядро конфиг отвергает.
 	RouteFinalNotOutbound RouteFinalReason = "is not an outbound the core accepts as default"
 )
@@ -46,12 +51,12 @@ const (
 type RouteFinalLoss struct {
 	Final  string
 	Reason RouteFinalReason
-	// Fallback — основное Направление шаблона; пусто — шаблон его не объявляет.
+	// Fallback — замена (RouteFinalFallback); пусто — шаблон её не объявляет.
 	Fallback string
 }
 
-// RouteFinalUnavailableError — не годится ни выбранная цель route.final, ни
-// основное Направление: конфига нет. На direct-out сборка трафик не ведёт.
+// RouteFinalUnavailableError — не годится ни выбранная цель route.final, ни её
+// замена: конфига нет. На direct-out сборка трафик не ведёт.
 type RouteFinalUnavailableError struct{ RouteFinalLoss }
 
 func (e *RouteFinalUnavailableError) Error() string {
@@ -117,15 +122,27 @@ func SwitchedOffDirections(dirs []configtypes.Direction) map[string]bool {
 	return out
 }
 
+// RouteFinalFallback — чем заменить негодную цель final: блокирующее действие
+// правила — блокировкой шаблона (blocks), остальное — основным Направлением.
+func RouteFinalFallback(td *template.TemplateData, final string) (tag string, blocks bool) {
+	switch final {
+	case "reject", "drop", "block":
+		return td.DirectionBlockTag(), true
+	}
+	return td.MainDirectionTag(), false
+}
+
 // resolveRouteFinal — чем станет route.final в конфиге с finalTags: он сам или
-// основное Направление (тогда второй возврат — что переведено). Ошибка — не
-// годятся оба.
+// замена (тогда второй возврат — что переведено). Ошибка — не годятся оба.
 func resolveRouteFinal(ctx *BuildContext, final string, finalTags, container map[string]bool) (string, *RouteFinalLoss, error) {
 	if !finalTargetLost(final, finalTags, container) {
 		return final, nil, nil
 	}
-	loss := RouteFinalLoss{Final: final, Reason: RouteFinalGone, Fallback: ctx.Template.MainDirectionTag()}
+	fallback, blocks := RouteFinalFallback(ctx.Template, final)
+	loss := RouteFinalLoss{Final: final, Reason: RouteFinalGone, Fallback: fallback}
 	switch {
+	case blocks:
+		loss.Reason = RouteFinalBlocks
 	case finalTags[final]:
 		loss.Reason = RouteFinalNotRoot
 	case ctx.Route.SwitchedOff[final]:

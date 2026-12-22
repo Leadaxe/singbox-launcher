@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -25,11 +26,14 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
+// blockMagicNode — объявление блокировки в magic_nodes шаблона, с запятой перед ним.
+var blockMagicNode = regexp.MustCompile(`,\s*"block": \{"title": "Block"[^}]*\}`)
+
 // TestRouteFinalSameOnEveryPath — конечное направление с годной и негодной
 // целью: боевая сборка, окно и конфиг машины дают один конфиг и одну строку
 // отчёта, а Save пишет значение, как было. Негодное (тега нет, Направление
-// выключено, узел подписки) уходит на основное Направление шаблона, proxy-out;
-// не годится и оно — все три сборки останавливаются, прежний config.json цел.
+// выключено, узел подписки) уходит на основное Направление шаблона, proxy-out,
+// а reject и drop — на блокировку, block-out; не годится и замена — все три сборки останавливаются, прежний config.json цел.
 func TestRouteFinalSameOnEveryPath(t *testing.T) {
 	t.Cleanup(config.ResetBuildReport)
 	tplRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "wizard_template.json"))
@@ -61,6 +65,8 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 		name, final, want, line string
 		// mainOff — proxy-out выключен; on — выключенное Направление включено обратно.
 		mainOff, on bool
+		// noBlock — шаблон без блокировки.
+		noBlock     bool
 		lost, fails bool
 	}{
 		{name: "subscription node", final: "SUB-NODE", want: "proxy-out", line: "is a subscription node", lost: true},
@@ -68,7 +74,9 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 		{name: "switched-off Direction", final: "off", want: "proxy-out", line: "is switched off", lost: true},
 		{name: "Direction switched back on", final: "off", want: "off", on: true},
 		{name: "Direction without servers", final: "empty", want: "proxy-out", line: "does not exist", lost: true},
-		{name: "saved reject", final: "reject", want: "proxy-out", line: "is not an outbound the core accepts", lost: true},
+		{name: "saved reject", final: "reject", want: "block-out", line: "traffic is blocked via block-out", lost: true},
+		{name: "saved drop, proxy-out switched off", final: "drop", want: "block-out", line: "traffic is blocked via block-out", mainOff: true, lost: true},
+		{name: "saved reject, no block-out in the template", final: "reject", noBlock: true, lost: true, fails: true},
 		{name: "own server", final: "OWN", want: "OWN"},
 		{name: "folder server", final: "FOLDER-NODE", want: "FOLDER-NODE"},
 		{name: "server named like the auto tag of a switched-off Direction", final: "off-auto", want: "off-auto"},
@@ -83,7 +91,16 @@ func TestRouteFinalSameOnEveryPath(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "wizard_template.json"), tplRaw, 0o644); err != nil {
+			tpl := string(tplRaw)
+			if c.noBlock {
+				for _, cut := range []string{`, {"type": "block", "tag": "block-out"}`, blockMagicNode.FindString(tpl)} {
+					if cut == "" || !strings.Contains(tpl, cut) {
+						t.Fatalf("в шаблоне нет %q", cut)
+					}
+					tpl = strings.Replace(tpl, cut, "", 1)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "wizard_template.json"), []byte(tpl), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			own := corestate.NewServerSource("OWN", vless)

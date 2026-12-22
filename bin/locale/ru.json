@@ -7280,6 +7280,9 @@
   "Default route \"%s\" is a subscription node or two of your servers — traffic goes to %s.": {
     "value": "Маршрут по умолчанию «%s» — узел подписки или сразу два ваших сервера; трафик идёт в %s."
   },
+  "Default route \"%s\" is a rule action, not an outbound — traffic is blocked via %s.": {
+    "value": "«%s» — действие правила, а не маршрут; трафик по умолчанию блокируется через %s."
+  },
   "Default route \"%s\" is not an outbound the core accepts as default — traffic goes to %s.": {
     "value": "«%s» нельзя сделать маршрутом по умолчанию: ядро его не примет — трафик идёт в %s."
   },
@@ -7306,6 +7309,9 @@
   },
   "config.json was not replaced: the previous one is still in use.": {
     "value": "config.json не заменён: в работе прежний."
+  },
+  "not used, traffic is blocked": {
+    "value": "не используется, трафик блокируется"
   },
   "not used, traffic goes to %s": {
     "value": "не используется, трафик идёт в %s"
