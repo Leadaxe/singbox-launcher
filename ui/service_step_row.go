@@ -11,6 +11,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 )
 
@@ -95,14 +96,14 @@ func serviceStepRow(r *serviceRunner, title, hint string, step core.ServiceStep,
 		runBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
 			run := func() {
 				if err := openTerminal(cmd); err != nil {
-					ShowError(r.win, err)
+					dialogs.ShowError(r.win, err)
 				}
 			}
 			if !danger {
 				run()
 				return
 			}
-			ShowConfirm(r.win, locale.T("Run the command"), locale.Tf(serviceConfirmRunText, r.title), func(ok bool) {
+			dialogs.ShowConfirm(r.win, locale.T("Run the command"), locale.Tf(serviceConfirmRunText, r.title), func(ok bool) {
 				if ok {
 					run()
 				}

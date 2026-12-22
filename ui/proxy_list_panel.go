@@ -24,6 +24,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
@@ -496,12 +497,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	var onLoadAndRefreshProxies func()
 	onLoadAndRefreshProxies = func() {
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 		if !clashAPIEnabled {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			if panel.listStatusLabel != nil {
 				panel.listStatusLabel.SetText(locale.T("Clash API disabled due to config error"))
 			}
@@ -669,7 +670,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	onTestAPIConnection := func() {
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		// Daemon-режим: Clash API нет, управление по gRPC. «Тест» = проверка
@@ -700,7 +701,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 		if !clashAPIEnabled {
 			panel.apiStatusLabel.SetText(locale.T("❌ Clash API Off (Config Error)"))
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			return
 		}
 		go func() {
@@ -1250,12 +1251,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 		switchButton.OnTapped = func() {
 			if ac.APIService == nil {
-				ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 				return
 			}
 			_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 			if !clashAPIEnabled {
-				ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 				return
 			}
 			go func(group string) {
@@ -1264,7 +1265,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				err := ac.APIService.SwitchProxyVia(EffectiveProxyTransportIn(ac, scope), scope, group, proxyNameForCallback)
 				fyne.Do(func() {
 					if err != nil {
-						ShowError(ac.UIService.MainWindow, err)
+						dialogs.ShowError(ac.UIService.MainWindow, err)
 						status.SetText(locale.Tf("Switch error: %s", err.Error()))
 					} else {
 						// Active name already set in APIService.SwitchProxy; pin active row to top like after API load.
@@ -1623,12 +1624,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			return // общий замер в NETWORKS недоступен
 		}
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 		if !clashAPIEnabled {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			return
 		}
 		proxies := ac.ProxiesListIn(scope)
@@ -1757,7 +1758,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// Конфиг своей области: на Remote узлы списка живут в конфиге машины.
 		cfgPath := effectiveNodeConfigPath(ac, scope)
 		if strings.TrimSpace(cfgPath) == "" {
-			ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("Config path is not set."))
+			dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("Config path is not set."))
 			return
 		}
 		allProxies := ac.ProxiesListIn(scope)
@@ -1801,11 +1802,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			lines, hasKey, err := config.BuildShareURILinesWithSecretForOutboundTags(cfgPath, tags)
 			fyne.Do(func() {
 				if err != nil {
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 					return
 				}
 				if len(lines) == 0 {
-					ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("No share links could be built for this list."))
+					dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("No share links could be built for this list."))
 					return
 				}
 				fynewidget.ConfirmShareURISecretBulk(win, hasKey, func() {
@@ -2083,7 +2084,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// Mapping button for showing selector -> currently active outbound (queried from Clash API)
 	mapButton := widget.NewButton("⇄", func() {
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		// Гейт «clash_api включён» осмыслен только для classic: в daemon-режиме
@@ -2091,7 +2092,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// зависят (её может вообще не быть).
 		if ac.BackendMode() != core.BackendDaemon {
 			if _, _, enabled, _ := EffectiveClashAPIConfigIn(ac, scope); !enabled {
-				ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 				return
 			}
 		}

@@ -182,7 +182,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 			return
 		}
 		locale.SetLang(code)
-		ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
+		dialogs.ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
 			fmt.Sprintf("%s\n\n%s", locale.LangDisplayName(code), locale.T("Language changed. Restart the app to apply fully.")))
 	}
 
@@ -211,7 +211,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 				langSelect.Options = locale.LangDisplayNames()
 				langSelect.Selected = locale.LangDisplayName(locale.GetLang())
 				langSelect.Refresh()
-				ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
+				dialogs.ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
 					locale.Tf("Translations downloaded (%d). Restart to see new languages.", count))
 			})
 		}()
@@ -322,7 +322,7 @@ func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 			err := ac.SetAutostart(enabled, start)
 			fyne.Do(func() {
 				if err != nil {
-					ShowError(ac.UIService.MainWindow, err)
+					dialogs.ShowError(ac.UIService.MainWindow, err)
 				}
 				refresh()
 			})
@@ -584,7 +584,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// we use elsewhere in the app (singboxHelpBtn et al.).
 	helpDialog := func(title, body string) func() {
 		return func() {
-			ShowInfo(ac.UIService.MainWindow, title, body)
+			dialogs.ShowInfo(ac.UIService.MainWindow, title, body)
 		}
 	}
 
@@ -651,7 +651,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 		// as a new device at HWID-binding providers, consuming one of N
 		// allowed slots. Once accepted, the old UUID is dead until the
 		// user removes it via the provider's management bot.
-		ShowConfirm(
+		dialogs.ShowConfirm(
 			ac.UIService.MainWindow,
 			locale.T("Regenerate device ID?"),
 			locale.T(hwidRegenerateConfirmBodyText),
@@ -746,7 +746,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 			card, err := debugapi.ConnectionCardJSON("http://"+addr, cur.DebugAPIToken, constants.AppVersion, coreVer)
 			fyne.Do(func() {
 				if err != nil {
-					ShowError(ac.UIService.MainWindow, err)
+					dialogs.ShowError(ac.UIService.MainWindow, err)
 					return
 				}
 				ac.UIService.Application.Clipboard().SetContent(card)
@@ -766,7 +766,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 	// just persisted for the next enable.
 	regenTokenBtn := widget.NewButtonWithIcon(locale.T("Regenerate token"), theme.ViewRefreshIcon(), nil)
 	regenTokenBtn.OnTapped = func() {
-		ShowConfirm(
+		dialogs.ShowConfirm(
 			ac.UIService.MainWindow,
 			locale.T("Regenerate Debug API token?"),
 			locale.T(debugApiRegenConfirmBodyText),
@@ -777,7 +777,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 				tok, err := debugapi.GenerateToken()
 				if err != nil {
 					debuglog.ErrorLog("settings.debug_api: token regen failed: %v", err)
-					ShowError(ac.UIService.MainWindow, err)
+					dialogs.ShowError(ac.UIService.MainWindow, err)
 					return
 				}
 				var port int
@@ -792,7 +792,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 					ac.StopDebugAPI()
 					if err := ac.StartDebugAPI(port, tok); err != nil {
 						debuglog.ErrorLog("settings.debug_api: restart after regen failed: %v", err)
-						ShowError(ac.UIService.MainWindow, err)
+						dialogs.ShowError(ac.UIService.MainWindow, err)
 					}
 				}
 				copyTokenBtn.Enable()
@@ -847,7 +847,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 				tok, err := debugapi.GenerateToken()
 				if err != nil {
 					debuglog.ErrorLog("settings.debug_api: token gen failed: %v", err)
-					ShowError(ac.UIService.MainWindow, err)
+					dialogs.ShowError(ac.UIService.MainWindow, err)
 					uncheck()
 					return
 				}
@@ -866,7 +866,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 			}
 			if err := ac.StartDebugAPI(port, token); err != nil {
 				debuglog.ErrorLog("settings.debug_api: start failed: %v", err)
-				ShowError(ac.UIService.MainWindow, err)
+				dialogs.ShowError(ac.UIService.MainWindow, err)
 				uncheck()
 				saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.DebugAPIEnabled = false })
 				refreshStatus()

@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -87,7 +88,7 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 	telegramLink.OnTapped = func() {
 		if err := platform.OpenURL("https://t.me/singbox_launcher"); err != nil {
 			debuglog.ErrorLog("toolsTab: Failed to open Telegram link: %v", err)
-			ShowError(ac.UIService.MainWindow, err)
+			dialogs.ShowError(ac.UIService.MainWindow, err)
 		}
 	}
 
@@ -96,7 +97,7 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 	githubLink.OnTapped = func() {
 		if err := platform.OpenURL("https://github.com/Leadaxe/singbox-launcher"); err != nil {
 			debuglog.ErrorLog("toolsTab: Failed to open GitHub link: %v", err)
-			ShowError(ac.UIService.MainWindow, err)
+			dialogs.ShowError(ac.UIService.MainWindow, err)
 		}
 	}
 

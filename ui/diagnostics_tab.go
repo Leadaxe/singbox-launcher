@@ -186,7 +186,7 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 		}
 		if err := platform.OpenURL(ipCheckServices[idx].URL); err != nil {
 			debuglog.ErrorLog("diagnosticsTab: Failed to open URL %s: %v", ipCheckServices[idx].URL, err)
-			ShowError(ac.UIService.MainWindow, err)
+			dialogs.ShowError(ac.UIService.MainWindow, err)
 		}
 	})
 	ipServicesRow := container.NewBorder(nil, nil, nil, ipServiceOpenBtn, ipServiceSelect)
@@ -198,7 +198,7 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 	openLogsFolderButton := widget.NewButtonWithIcon(locale.T("Logs folder"), theme.FolderOpenIcon(), func() {
 		if err := platform.OpenFolder(string(ac.FileService.Layout.Logs)); err != nil {
 			debuglog.ErrorLog("diagnosticsTab: Failed to open logs folder: %v", err)
-			ShowError(ac.UIService.MainWindow, err)
+			dialogs.ShowError(ac.UIService.MainWindow, err)
 		}
 	})
 
@@ -209,7 +209,7 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 		binDir := ac.FileService.Layout.Data.Bin()
 		if err := platform.OpenFolder(binDir); err != nil {
 			debuglog.ErrorLog("diagnosticsTab: Failed to open config folder: %v", err)
-			ShowError(ac.UIService.MainWindow, err)
+			dialogs.ShowError(ac.UIService.MainWindow, err)
 		}
 	})
 	// Без иконки — в locale string уже есть 🛑 (по требованию юзера).
@@ -337,7 +337,7 @@ func buildMesaToggleButton(ac *core.AppController) *widget.Button {
 			}
 			if err != nil {
 				debuglog.ErrorLog("diagnosticsTab: Mesa3D toggle failed: %v", err)
-				ShowError(ac.UIService.MainWindow, err)
+				dialogs.ShowError(ac.UIService.MainWindow, err)
 				return
 			}
 			refresh()

@@ -17,6 +17,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 )
 
@@ -121,12 +122,12 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 			if prev != core.BackendClassic {
 				if ac.RunningState.IsRunning() {
 					selectQuietly(daemonLabel)
-					ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
+					dialogs.ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
 					return
 				}
 				if err := ac.SwitchBackendMode(core.BackendClassic); err != nil {
 					selectQuietly(daemonLabel)
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 					return
 				}
 			}
@@ -145,7 +146,7 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 		// установки и сопряжения именно на этой панели.
 		showPanels(true)
 		if ac.RunningState.IsRunning() && ac.BackendMode() != core.BackendDaemon {
-			ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
+			dialogs.ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
 			return
 		}
 		trySwitchToDaemon()

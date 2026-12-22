@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
@@ -58,7 +59,7 @@ func CommandRow(win fyne.Window, labelKey string, command func() (string, error)
 	copyBtn := NewCopyButton("Copy the command", func() (string, bool) {
 		text, err := command()
 		if err != nil {
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 			return "", false
 		}
 		entry.SetText(text)
@@ -73,12 +74,12 @@ func CommandRow(win fyne.Window, labelKey string, command func() (string, error)
 		termBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
 			text, err := command()
 			if err != nil {
-				ShowError(win, err)
+				dialogs.ShowError(win, err)
 				return
 			}
 			entry.SetText(text)
 			if err := openTerminal(text); err != nil {
-				ShowError(win, err)
+				dialogs.ShowError(win, err)
 			}
 		})
 		termBtn.SetToolTip(locale.T("Run in Terminal"))

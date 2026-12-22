@@ -65,7 +65,7 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 			}
 			if err := platform.OpenFolder(d); err != nil {
 				debuglog.ErrorLog("settings.storage: open folder %s: %v", d, err)
-				ShowError(ac.UIService.MainWindow, err)
+				dialogs.ShowError(ac.UIService.MainWindow, err)
 			}
 		})
 		btn.SetToolTip(locale.T("Open folder"))
@@ -288,7 +288,7 @@ func confirmPortableSwitch(ac *core.AppController, on bool, refresh func()) {
 	from := ac.FileService.Layout.Data.Bin()
 	to, err := ac.PortableSwitchTarget(on)
 	if err != nil {
-		ShowError(win, err)
+		dialogs.ShowError(win, err)
 		return
 	}
 	confirm := dialog.NewConfirm(

@@ -103,7 +103,7 @@ func scheduleFirstRunNotice(controller *core.AppController, data paths.DataDir, 
 // окно в запуске, где это случилось.
 func scheduleSettingsResetNotice(controller *core.AppController, inTray bool) {
 	whenWindowVisible(controller, inTray, func(win fyne.Window) {
-		ui.ShowInfo(win, locale.T("Settings"),
+		dialogs.ShowInfo(win, locale.T("Settings"),
 			locale.T("The settings file was damaged and has been reset. The old file is kept as settings.json.bad next to it."))
 	})
 }
@@ -136,7 +136,7 @@ func scheduleHiddenDataNotice(controller *core.AppController, l paths.Layout, di
 				}
 				if err := paths.RemovePortableMarker(l.App); err != nil {
 					debuglog.ErrorLog("hidden data notice: %v", err)
-					ui.ShowError(win, err)
+					dialogs.ShowError(win, err)
 					return
 				}
 				debuglog.WarnLog("storage: portable.txt removed to use the data found in %s; restarting", dir)
@@ -642,7 +642,7 @@ func main() {
 							}
 							if err := platform.DisableMesa(layout.App); err != nil {
 								debuglog.ErrorLog("gl: disable Mesa3D from UI failed: %v", err)
-								ui.ShowError(win, err)
+								dialogs.ShowError(win, err)
 								return
 							}
 							// Тот же путь, что у кнопки Диагностики (SPEC 125 §6.2 R2/R5):

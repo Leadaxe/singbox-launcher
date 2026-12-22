@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 )
 
@@ -20,7 +21,7 @@ func saveSettings(win fyne.Window, binDir string, mutate func(*locale.Settings))
 		return true
 	}
 	debuglog.ErrorLog("ui: settings not saved: %v", err)
-	ShowError(win, errors.New(locale.Tf("Settings were not saved: %s", err.Error())))
+	dialogs.ShowError(win, errors.New(locale.Tf("Settings were not saved: %s", err.Error())))
 	return false
 }
 

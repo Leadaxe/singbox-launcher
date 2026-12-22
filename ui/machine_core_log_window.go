@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
@@ -54,7 +55,7 @@ func OpenMachineCoreLogWindow(ac *core.AppController, d services.RemoteDaemon) {
 
 	transport, ok := lxdOverrideTransportForID(d.ID)
 	if !ok {
-		ShowErrorText(ac.UIService.MainWindow, locale.T("Live log"), locale.Tf("Connect to %s first: the log streams over its channel.", d.Name))
+		dialogs.ShowErrorText(ac.UIService.MainWindow, locale.T("Live log"), locale.Tf("Connect to %s first: the log streams over its channel.", d.Name))
 		return
 	}
 
@@ -79,7 +80,7 @@ func OpenMachineCoreLogWindow(ac *core.AppController, d services.RemoteDaemon) {
 	})
 	if err != nil {
 		debuglog.WarnLog("machine core log: subscribe %q: %v", d.ID, err)
-		ShowError(ac.UIService.MainWindow, err)
+		dialogs.ShowError(ac.UIService.MainWindow, err)
 		return
 	}
 

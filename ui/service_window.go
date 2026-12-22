@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
@@ -356,7 +357,7 @@ func (v *serviceView) onInitChanged(option string) {
 	}
 	if err := v.src.SetInit(init); err != nil {
 		debuglog.WarnLog("service window: set init %q: %v", init, err)
-		ShowError(v.win, err)
+		dialogs.ShowError(v.win, err)
 	}
 	v.update(true)
 }
@@ -522,7 +523,7 @@ func (v *serviceView) onPair() {
 	}
 	// Re-pair перевыпускает клиентский ключ — прежний мандат становится
 	// мусором на машине; отменить нечем, поэтому спрашиваем.
-	ShowConfirm(v.win, locale.T("Re-pair machine"), locale.Tf(repairConfirmBodyText, v.snap.Title), func(ok bool) {
+	dialogs.ShowConfirm(v.win, locale.T("Re-pair machine"), locale.Tf(repairConfirmBodyText, v.snap.Title), func(ok bool) {
 		if !ok {
 			return
 		}

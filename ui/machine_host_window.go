@@ -14,6 +14,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
@@ -137,7 +138,7 @@ func OpenMachineHostWindow(ac *core.AppController, d services.RemoteDaemon) {
 
 	transport, ok := lxdOverrideTransportForID(d.ID)
 	if !ok {
-		ShowErrorText(ac.UIService.MainWindow, d.Name, locale.T("Connect to the machine first: host telemetry is read over its control channel."))
+		dialogs.ShowErrorText(ac.UIService.MainWindow, d.Name, locale.T("Connect to the machine first: host telemetry is read over its control channel."))
 		return
 	}
 

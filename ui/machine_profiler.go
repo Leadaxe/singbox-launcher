@@ -9,6 +9,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 	"singbox-launcher/ui/traffic"
@@ -59,7 +60,7 @@ func OpenMachineProfiler(ac *core.AppController, d services.RemoteDaemon) {
 
 	transport, ok := lxdOverrideTransportForID(d.ID)
 	if !ok {
-		ShowErrorText(ac.UIService.MainWindow, d.Name,
+		dialogs.ShowErrorText(ac.UIService.MainWindow, d.Name,
 			locale.T("Connect to the machine first: the profiler reads its live connection stream."))
 		return
 	}
@@ -67,7 +68,7 @@ func OpenMachineProfiler(ac *core.AppController, d services.RemoteDaemon) {
 	tracker, cancel, err := transport.SubscribeConnections()
 	if err != nil {
 		debuglog.WarnLog("machine profiler: subscribe %q: %v", d.ID, err)
-		ShowError(ac.UIService.MainWindow, err)
+		dialogs.ShowError(ac.UIService.MainWindow, err)
 		return
 	}
 

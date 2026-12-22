@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -112,7 +113,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	docsLink.OnTapped = func() {
 		if err := platform.OpenURL(constants.RemoteDaemonDocsURL); err != nil {
 			debuglog.ErrorLog("add machine: open docs link: %v", err)
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 		}
 	}
 

@@ -352,7 +352,7 @@ func (s *localServiceSource) LocalRows(win fyne.Window) localServiceRows {
 	secretEntry.SetText(locale.LoadSettings(binDir).DaemonSecret)
 	saveSecret := func(text string) {
 		if err := s.SetSecret(text); err != nil {
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 		}
 	}
 	secretEntry.OnSubmitted = saveSecret
@@ -372,7 +372,7 @@ func (s *localServiceSource) LocalRows(win fyne.Window) localServiceRows {
 	pairBtn := widget.NewButton(locale.T("Pair"), func() {
 		invite := strings.TrimSpace(inviteEntry.Text)
 		if invite == "" {
-			ShowErrorText(win, locale.T("Connection settings"), locale.T("Paste an invite first (address#fingerprint#code)."))
+			dialogs.ShowErrorText(win, locale.T("Connection settings"), locale.T("Paste an invite first (address#fingerprint#code)."))
 			return
 		}
 		secret := strings.TrimSpace(secretEntry.Text)
@@ -380,7 +380,7 @@ func (s *localServiceSource) LocalRows(win fyne.Window) localServiceRows {
 			err := ac.PairDaemonWithInvite(invite, secret)
 			fyne.Do(func() {
 				if err != nil {
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 					return
 				}
 				inviteEntry.SetText("")
@@ -409,7 +409,7 @@ func (s *localServiceSource) LocalRows(win fyne.Window) localServiceRows {
 	addressEntry.SetPlaceHolder("127.0.0.1:19091")
 	saveAddress := func(text string) {
 		if err := ac.SetDaemonAddress(text); err != nil {
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 			return
 		}
 		s.refresh()
@@ -513,7 +513,7 @@ func (s *localServiceSource) Version() string {
 func (s *localServiceSource) uninstallPane(win fyne.Window, ops *daemonOps) fyne.CanvasObject {
 	ac := s.ac
 	unpairBtn := widget.NewButton(locale.T("Unpair"), func() {
-		ShowConfirm(win,
+		dialogs.ShowConfirm(win,
 			locale.T("Forget pairing?"),
 			locale.T(daemonUnpairConfirmBodyText),
 			func(ok bool) {
@@ -521,7 +521,7 @@ func (s *localServiceSource) uninstallPane(win fyne.Window, ops *daemonOps) fyne
 					return
 				}
 				if err := ac.UnpairDaemon(); err != nil {
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 					return
 				}
 				s.refresh()
@@ -564,7 +564,7 @@ func (s *localServiceSource) uninstallPane(win fyne.Window, ops *daemonOps) fyne
 		uninstallTermBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
 			refreshUninstallCommand()
 			if err := openTerminal(uninstallEntry.Text); err != nil {
-				ShowError(win, err)
+				dialogs.ShowError(win, err)
 			}
 		})
 		uninstallTermBtn.SetToolTip(locale.T("Run in Terminal"))

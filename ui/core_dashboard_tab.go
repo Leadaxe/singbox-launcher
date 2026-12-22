@@ -346,7 +346,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 					debuglog.WarnLog("CoreDashboard: RebuildConfigIfDirty failed: %v", err)
 					// Отказ ядра сборка уже показала своим диалогом.
 					if !core.IsConfigRejected(err) {
-						ShowError(ac.UIService.MainWindow, err)
+						dialogs.ShowError(ac.UIService.MainWindow, err)
 						return
 					}
 				}
@@ -590,12 +590,12 @@ func (tab *CoreDashboardTab) createVersionBlock() fyne.CanvasObject {
 		_ = urlLink.SetURLFromString(constants.SingboxReleasesURL)
 		urlLink.OnTapped = func() {
 			if err := platform.OpenURL(constants.SingboxReleasesURL); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		}
 		openBinBtn := widget.NewButtonWithIcon(locale.T("Open bin folder"), theme.FolderOpenIcon(), func() {
 			if err := platform.OpenFolder(binDir); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		})
 		content := container.NewVBox(widget.NewLabel(msg), urlLink, openBinBtn)
@@ -762,7 +762,7 @@ func (tab *CoreDashboardTab) performStateSwitch(selectedID string) {
 	if err := tab.controller.SwitchToSavedState(selectedID); err != nil {
 		debuglog.WarnLog("CoreDashboard: SwitchToSavedState(%q): %v", selectedID, err)
 		if tab.controller != nil && tab.controller.UIService != nil && tab.controller.UIService.MainWindow != nil {
-			ShowError(tab.controller.UIService.MainWindow, err)
+			dialogs.ShowError(tab.controller.UIService.MainWindow, err)
 		}
 		return
 	}
@@ -992,7 +992,7 @@ func (tab *CoreDashboardTab) handleDownload() {
 					// Refresh: clears binary-not-found state + button label.
 					_ = tab.updateVersionInfo()
 					tab.updateRunningStatus()
-					ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
+					dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
 				case "error":
 					tab.downloadInProgress = false
 					tab.setSingboxState("", locale.Tf("Download v%s", constants.RequiredCoreVersion), -1)
@@ -1046,12 +1046,12 @@ func (tab *CoreDashboardTab) createWintunBlock() fyne.CanvasObject {
 		_ = urlLink.SetURLFromString(constants.WintunHomeURL)
 		urlLink.OnTapped = func() {
 			if err := platform.OpenURL(constants.WintunHomeURL); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		}
 		openBinBtn := widget.NewButtonWithIcon(locale.T("Open bin folder"), theme.FolderOpenIcon(), func() {
 			if err := platform.OpenFolder(binDir); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		})
 		content := container.NewVBox(widget.NewLabel(msg), urlLink, openBinBtn)
@@ -1121,7 +1121,7 @@ func (tab *CoreDashboardTab) handleWintunDownload() {
 				if progress.Status == "done" {
 					tab.wintunDownloadInProgress = false
 					tab.updateWintunStatus() // Обновляет статус и управляет кнопкой
-					ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
+					dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
 				} else if progress.Status == "error" {
 					tab.wintunDownloadInProgress = false
 					tab.setWintunState("", locale.T("Download"), -1)

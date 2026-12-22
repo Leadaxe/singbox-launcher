@@ -11,6 +11,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 )
 
@@ -424,11 +425,11 @@ func buildPairingTab(c *serviceTabCtx) fyne.CanvasObject {
 		entry := c.v.secretEntryFor()
 		save := widget.NewButton(locale.T("Save"), func() {
 			if err := c.v.src.SetSecret(entry.Text); err != nil {
-				ShowError(c.v.win, err)
+				dialogs.ShowError(c.v.win, err)
 				return
 			}
 			entry.SetText("")
-			ShowInfo(c.v.win, locale.T("Bearer secret"), locale.T("Saved. It is used on the next connect."))
+			dialogs.ShowInfo(c.v.win, locale.T("Bearer secret"), locale.T("Saved. It is used on the next connect."))
 		})
 		secret = container.NewBorder(nil, nil, nil, save, entry)
 	}

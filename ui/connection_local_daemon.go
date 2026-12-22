@@ -172,7 +172,7 @@ func showCommandHelpDialog(ac *core.AppController, win fyne.Window, title, text,
 	if openTerminal != nil {
 		termBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
 			if err := openTerminal(cmdEntry.Text); err != nil {
-				ShowError(win, err)
+				dialogs.ShowError(win, err)
 			}
 		})
 		termBtn.SetToolTip(locale.T("Run in Terminal"))

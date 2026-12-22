@@ -12,6 +12,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 )
@@ -171,7 +172,7 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 				// Успех завершает процесс внутри (os.Exit); ошибка — только до
 				// начала удаления.
 				if err := ac.ExecutePurgeAndExit(plan, network, removeAutostart); err != nil {
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 				}
 			}()
 		}, win)

@@ -13,6 +13,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
 )
@@ -320,7 +321,7 @@ func (b *serviceCommandBar) onRun() {
 		return
 	}
 	if name == serviceCommandUpdate {
-		ShowConfirm(b.v.win, locale.T("Update the core"), locale.T(serviceUpdateConfirmText), func(ok bool) {
+		dialogs.ShowConfirm(b.v.win, locale.T("Update the core"), locale.T(serviceUpdateConfirmText), func(ok bool) {
 			if ok {
 				b.startUpdate()
 			}

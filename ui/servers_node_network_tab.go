@@ -31,6 +31,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator"
@@ -354,7 +355,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 					go func() {
 						if err := ac.TailscaleLogout(cmd.target, tag); err != nil {
 							debuglog.WarnLog("tailscale %s: logout failed", tag)
-							fyne.Do(func() { ShowError(win, err) })
+							fyne.Do(func() { dialogs.ShowError(win, err) })
 						}
 					}()
 				}, win)
@@ -436,7 +437,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 		go func() {
 			if err := ac.TailscaleSetExitNode(cmd.target, tag, stableID); err != nil {
 				debuglog.WarnLog("tailscale %s: exit node not switched", tag)
-				fyne.Do(func() { ShowError(win, err) })
+				fyne.Do(func() { dialogs.ShowError(win, err) })
 			}
 		}()
 	}
@@ -465,7 +466,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 					fyne.Do(func() {
 						if err != nil {
 							save.Enable()
-							ShowError(win, err)
+							dialogs.ShowError(win, err)
 							return
 						}
 						if remoteWritten {
