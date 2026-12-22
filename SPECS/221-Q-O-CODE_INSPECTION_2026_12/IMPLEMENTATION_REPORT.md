@@ -773,7 +773,7 @@
 | Файл | Было строк | Стало | Новые файлы | Коммит |
 |---|---|---|---|---|
 | `ui/configurator/tabs/source_edit_window.go` | 3079 | 2573 | `source_edit_model.go` 358, `source_edit_dialogs.go` 178 | `f9e86c21` |
-| `ui/configurator/tabs/source_tab.go` | 1887 | 1397 | `source_delete_dialogs.go` 251, `source_preview_all.go` 164, `source_mutation.go` 90, `directions_tab.go` 47 | `05d985af` |
+| `ui/configurator/tabs/source_tab.go` | 1887 | 1398 | `source_delete_dialogs.go` 251, `source_preview_all.go` 164, `source_mutation.go` 90, `directions_tab.go` 47 | `05d985af` |
 | `ui/configurator/tabs/dns_tab.go` | 1397 | 584 | `dns_server_list.go` 536, `dns_server_dialog.go` 322 | `5761e54a` |
 | `ui/machine_list_panel.go` | 1407 | 1096 | `machine_deploy.go` 228, `machine_list_widgets.go` 110 | `8a05384e`, `5185ffc8` |
 | `ui/core_dashboard_tab.go` | 1184 | 926 | `core_dashboard_states.go` 277 | `8352a353` |
