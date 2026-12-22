@@ -2,6 +2,7 @@ package core
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"singbox-launcher/core/state"
@@ -99,13 +100,38 @@ func TestWindowSaveKeepsWhatCameMeanwhile(t *testing.T) {
 		t.Fatalf("a server switched back on in the window is off again: %+v", got)
 	}
 
+	// Узла подписки в составе окна нет (удалить его там нельзя: состав задаёт
+	// провайдер), а на диске подписка обновилась. Узел возвращается с её
+	// составом, но выключенный пользователем остаётся выключенным.
+	window = load()
+	window.Sources[0].UpdateStatus.LastAttemptAt = "2026-01-01T00:00:00Z" // прошлая загрузка — не в эту же секунду
+	if err := window.Save(l.statePath); err != nil {
+		t.Fatal(err)
+	}
+	if window.Sources[0].Nodes[1].Tag != "C" || window.Sources[0].Nodes[1].Enabled {
+		t.Fatalf("C must still be off: %+v", window.Sources[0].Nodes[1])
+	}
+	base = state.NewSourcesBase(window.Sources)
+	window.Sources[0].Nodes = append([]state.Node(nil), window.Sources[0].Nodes[0], window.Sources[0].Nodes[2])
+	stub.set(vlessLine(2, "B")+"\n"+vlessLine(3, "C")+"\n"+vlessLine(4, "D")+"\n"+vlessLine(5, "E"), http.StatusOK)
+	if _, _, err := svc.refreshSingleSubscription(src.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.SaveOver(l.statePath, window, base); err != nil {
+		t.Fatal(err)
+	}
+	saved := load().Sources[0]
+	if tags := nodeTags(&saved); tags != "B,C,D,E" || saved.Nodes[1].Enabled {
+		t.Fatalf("after an update nodes = %s, C on = %v; want B,C,D,E with C off", tags, saved.Nodes[1].Enabled)
+	}
+
 	// Обновление, начатое до сохранения фильтра, применяет новый фильтр;
 	// выключенной за это время подписке ответ не пишется.
 	fetched := map[string]*subscriptionFetch{src.ID: fetchSubscriptionSource(src, locale.Settings{})}
 	cur := load()
 	cur.Sources[0].Skip = []map[string]string{{"tag": "/^D$/"}}
 	applySubscriptionFetches(cur, fetched, nil)
-	if tags := nodeTags(&cur.Sources[0]); tags != "B,C" {
+	if tags := nodeTags(&cur.Sources[0]); strings.Contains(tags, "D") {
 		t.Fatalf("the filter saved while loading is not applied: %s", tags)
 	}
 	cur.Sources[0].Enabled = false
