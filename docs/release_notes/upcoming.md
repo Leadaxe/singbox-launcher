@@ -61,7 +61,7 @@
 - Remote: when you copy settings to a machine whose Configurator is open, it asks whether to reload them; its Save used to bring the old settings back.
 - Remote, auto-deploy: new servers reach the machine even if another subscription of that machine fails or the machine was not ready at that moment; they used to wait for the next change. A failed subscription is tried again every hour.
 - Windows: a subscription update, a changed setting or a newly built config is no longer lost when its file is being read at the same moment.
-- Configurator: when a rule's target is a subscription node or no longer exists, the rule goes directly, and the **Final** tab now says so and names the old target; it used to change without a word.
+- Configurator: when a rule's target is a subscription node or no longer exists, the rule goes directly, and the **Final** tab now says so and names the old target; it used to change without a word. The same goes for **Default direction**.
 - Remote: after Save in a machine's Configurator, the window with the config path also lists what was left out of the config, such as dropped rules and removed detours.
 
 ### Technical / Internal
@@ -126,7 +126,7 @@
 - Remote: если скопировать настройки на машину, чей Конфигуратор открыт, он спросит, перечитать ли их; раньше его Save возвращал прежние.
 - Remote, авто-деплой: новые серверы доезжают до машины, даже если другая её подписка не отвечает или машина в тот момент была не готова; раньше они ждали следующего изменения. Подписка с ошибкой опрашивается каждый час.
 - Windows: обновление подписки, изменённая настройка и новый конфиг больше не теряются, если их файл в этот момент кто-то читает.
-- Конфигуратор: если цель правила — узел подписки или её больше нет, правило идёт напрямую, и вкладка **Final** теперь говорит об этом и называет прежнюю цель; раньше замена происходила молча.
+- Конфигуратор: если цель правила — узел подписки или её больше нет, правило идёт напрямую, и вкладка **Final** теперь говорит об этом и называет прежнюю цель; раньше замена происходила молча. То же с **направлением по умолчанию**.
 - Remote: после Save в Конфигураторе машины окно с путём к конфигу перечисляет и то, что в конфиг не вошло: снятые правила, убранные detour.
 
 ### Техническое / Внутреннее
