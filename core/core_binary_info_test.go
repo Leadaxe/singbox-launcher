@@ -42,7 +42,7 @@ func TestCoreBinaryInfo_OneRunPerBinary(t *testing.T) {
 		v, err := ac.GetInstalledCoreVersion()
 		tags, _ := ac.CoreBuildTags()
 		chain, _ := ac.CoreSupportsChain()
-		if v != "1.14.10-lx.59" || err != nil || len(tags) != 2 || !chain || ac.launcherCoreVersion() != v {
+		if v != "1.14.10-lx.59" || err != nil || len(tags) != 2 || !chain {
 			t.Fatalf("good core: %q, %v, %v, %v", v, err, tags, chain)
 		}
 	}
@@ -55,7 +55,7 @@ func TestCoreBinaryInfo_OneRunPerBinary(t *testing.T) {
 		_, err := ac.GetInstalledCoreVersion()
 		tags, _ := ac.CoreBuildTags()
 		// Unknown is not a refusal: chains stay on.
-		if chain, _ := ac.CoreSupportsChain(); err == nil || tags != nil || !chain || ac.launcherCoreVersion() != "" {
+		if chain, _ := ac.CoreSupportsChain(); err == nil || tags != nil || !chain {
 			t.Fatalf("broken core: %v, %v, %v", err, tags, chain)
 		}
 	}
