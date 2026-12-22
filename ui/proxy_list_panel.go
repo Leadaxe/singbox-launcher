@@ -1741,7 +1741,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			return
 		}
 		win := ac.UIService.MainWindow
-		if ac.FileService == nil || strings.TrimSpace(ac.FileService.ConfigPath) == "" {
+		// Конфиг своей области: на Remote узлы списка живут в конфиге машины.
+		cfgPath := effectiveNodeConfigPath(ac, scope)
+		if strings.TrimSpace(cfgPath) == "" {
 			ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("Config path is not set."))
 			return
 		}
@@ -1776,7 +1778,6 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			}
 			tags = append(tags, p.Name)
 		}
-		cfgPath := ac.FileService.ConfigPath
 		go func() {
 			fyne.Do(func() {
 				status.SetText(locale.T("Preparing export…"))
