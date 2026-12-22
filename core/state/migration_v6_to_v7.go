@@ -882,18 +882,15 @@ func purgeLegacyAfterMigration(s *State, lc LoadContext) {
 
 	// defaults → bin/settings.json, не перетирая явно выставленные.
 	if lc.BinDir != "" && s.Defaults != (Defaults{}) {
-		settings := locale.LoadSettings(lc.BinDir)
-		changed := false
-		if settings.DefaultSubscriptionReload == "" && s.Defaults.Reload != "" {
-			settings.DefaultSubscriptionReload = s.Defaults.Reload
-			changed = true
-		}
-		if settings.DefaultSubscriptionMaxNodes == 0 && s.Defaults.MaxNodes > 0 {
-			settings.DefaultSubscriptionMaxNodes = s.Defaults.MaxNodes
-			changed = true
-		}
-		if changed {
-			_ = locale.SaveSettings(lc.BinDir, settings)
+		if err := locale.UpdateSettings(lc.BinDir, func(settings *locale.Settings) {
+			if settings.DefaultSubscriptionReload == "" {
+				settings.DefaultSubscriptionReload = s.Defaults.Reload
+			}
+			if settings.DefaultSubscriptionMaxNodes == 0 && s.Defaults.MaxNodes > 0 {
+				settings.DefaultSubscriptionMaxNodes = s.Defaults.MaxNodes
+			}
+		}); err != nil {
+			debuglog.WarnLog("state migration: subscription defaults not saved to settings.json: %v", err)
 		}
 	}
 	s.Defaults = Defaults{}

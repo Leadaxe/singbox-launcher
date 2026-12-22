@@ -37,20 +37,19 @@ func (ac *AppController) CheckVersionMarks() {
 	}
 	binDir := ac.FileService.Layout.Data.Bin()
 	settings := locale.LoadSettings(binDir)
-	changed := false
 
-	if mark, ok := checkLauncherMark(settings.LastLauncherVersion); ok {
-		settings.LastLauncherVersion = mark
-		changed = true
-	}
-	if mark, ok := ac.checkCoreMark(settings.LastCoreVersion); ok {
-		settings.LastCoreVersion = mark
-		changed = true
-	}
-	if !changed {
-		return
-	}
-	if err := locale.SaveSettings(binDir, settings); err != nil {
+	// Проверки — до UpdateSettings: checkCoreMark запускает бинарь ядра, а
+	// под блокировкой настроек ждали бы все.
+	launcherMark, launcherChanged := checkLauncherMark(settings.LastLauncherVersion)
+	coreMark, coreChanged := ac.checkCoreMark(settings.LastCoreVersion)
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) {
+		if launcherChanged {
+			s.LastLauncherVersion = launcherMark
+		}
+		if coreChanged {
+			s.LastCoreVersion = coreMark
+		}
+	}); err != nil {
 		// Отметка не записалась — событие поднимется снова на следующем
 		// старте. Работы обязаны это переживать (они идемпотентны).
 		debuglog.WarnLog("version marks: settings.json not saved: %v", err)

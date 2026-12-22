@@ -68,9 +68,7 @@ func buildDaemonPanel(ac *core.AppController, win fyne.Window, onPaired func()) 
 	stopOnExitCheck := widget.NewCheck(locale.T("Stop VPN when quitting the launcher"), nil)
 	stopOnExitCheck.SetChecked(locale.LoadSettings(binDir).DaemonStopVPNOnExit)
 	stopOnExitCheck.OnChanged = func(checked bool) {
-		st := locale.LoadSettings(binDir)
-		st.DaemonStopVPNOnExit = checked
-		if err := locale.SaveSettings(binDir, st); err != nil {
+		if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.DaemonStopVPNOnExit = checked }); err != nil {
 			debuglog.WarnLog("conn.daemon: save stop_on_exit: %v", err)
 		}
 	}

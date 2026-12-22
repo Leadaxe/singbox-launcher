@@ -114,8 +114,6 @@ type Server struct {
 	// stateMu serializes load-modify-save cycles of the PATCH /state/*
 	// handlers; without it two concurrent PATCHes lose one side's edit.
 	stateMu sync.Mutex
-	// settingsMu — то же для PATCH /settings/* (bin/settings.json).
-	settingsMu sync.Mutex
 
 	// remote — remote-machines API group (SPEC 100). nil = group off (the
 	// endpoints are not registered and don't show up in / or /help).

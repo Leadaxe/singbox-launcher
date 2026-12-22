@@ -57,8 +57,7 @@ func (ac *AppController) setDaemonSystemProxy(server string) {
 		debuglog.WarnLog("daemon: set the user system proxy %s: %v", server, err)
 		return
 	}
-	st.DaemonSystemProxy = server
-	if err := locale.SaveSettings(binDir, st); err != nil {
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.DaemonSystemProxy = server }); err != nil {
 		debuglog.WarnLog("daemon: save daemon_system_proxy: %v", err)
 	}
 	debuglog.InfoLog("daemon: user system proxy set to %s", server)
@@ -69,8 +68,7 @@ func (ac *AppController) setDaemonSystemProxy(server string) {
 // случае (чужой прокси лаунчер не трогает). reason — для лога.
 func (ac *AppController) clearDaemonSystemProxy(reason string) {
 	binDir := ac.FileService.Layout.Data.Bin()
-	st := locale.LoadSettings(binDir)
-	label := st.DaemonSystemProxy
+	label := locale.LoadSettings(binDir).DaemonSystemProxy
 	if label == "" {
 		return
 	}
@@ -87,8 +85,7 @@ func (ac *AppController) clearDaemonSystemProxy(reason string) {
 	default:
 		debuglog.InfoLog("daemon: the user system proxy is no longer %s (%s): leaving it as is", label, reason)
 	}
-	st.DaemonSystemProxy = ""
-	if err := locale.SaveSettings(binDir, st); err != nil {
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.DaemonSystemProxy = "" }); err != nil {
 		debuglog.WarnLog("daemon: save daemon_system_proxy: %v", err)
 	}
 }

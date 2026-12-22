@@ -448,8 +448,3 @@ func writeSettingsFile(path string, s Settings) error {
 	}
 	return nil
 }
-
-// SaveSettings overwrites the whole file; use UpdateSettings.
-func SaveSettings(binDir string, s Settings) error {
-	return UpdateSettings(binDir, func(cur *Settings) { *cur = s })
-}

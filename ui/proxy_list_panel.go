@@ -2035,11 +2035,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			}
 
 			binDir := ac.FileService.Layout.Data.Bin()
-			st := locale.LoadSettings(binDir)
-			st.PingTestURL = api.GetPingTestURL()
-			st.PingTestAllConcurrency = api.GetPingTestAllConcurrency()
-			st.PingTestTimeoutMs = api.GetPingTestTimeoutMs()
-			if err := locale.SaveSettings(binDir, st); err != nil {
+			if err := locale.UpdateSettings(binDir, func(s *locale.Settings) {
+				s.PingTestURL = api.GetPingTestURL()
+				s.PingTestAllConcurrency = api.GetPingTestAllConcurrency()
+				s.PingTestTimeoutMs = api.GetPingTestTimeoutMs()
+			}); err != nil {
 				debuglog.WarnLog("ping settings: failed to save settings.json: %v", err)
 			}
 

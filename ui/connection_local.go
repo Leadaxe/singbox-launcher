@@ -62,9 +62,7 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 
 	persistMode := func(mode core.BackendMode) {
 		binDir := ac.FileService.Layout.Data.Bin()
-		st := locale.LoadSettings(binDir)
-		st.CoreBackendMode = string(mode)
-		if err := locale.SaveSettings(binDir, st); err != nil {
+		if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.CoreBackendMode = string(mode) }); err != nil {
 			debuglog.WarnLog("conn.local: save core_backend_mode: %v", err)
 		}
 	}
