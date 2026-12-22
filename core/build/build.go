@@ -228,7 +228,7 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 
 	res := Result{}
 	// Шаг 1: эффективный конфиг через GetEffectiveConfig.
-	cfg, order := prepareConfig(&ctx, &res)
+	cfg, order := prepareConfig(&ctx, &res, debuglog.WarnLog)
 
 	// Привязка аплинка к несуществующему интерфейсу — не ошибка сборки:
 	// конфиг валиден по схеме, но ядро на нём останется без сети. Предупредить
@@ -297,7 +297,7 @@ func logGroupModeDowngrades(done []nodeflow.GroupModeDowngrade, version string) 
 // цели не знает (registry/core_config.json): иначе ядро отвергает конфиг
 // целиком («unknown field»). Карта шаблона не правится — гейт работает на
 // копии.
-func gateConfigForTargetCore(cfg map[string]json.RawMessage, target template.TargetSpec) map[string]json.RawMessage {
+func gateConfigForTargetCore(cfg map[string]json.RawMessage, target template.TargetSpec, warn warnFunc) map[string]json.RawMessage {
 	if CoreVersionForTarget == nil {
 		return cfg
 	}
@@ -310,13 +310,13 @@ func gateConfigForTargetCore(cfg map[string]json.RawMessage, target template.Tar
 	}
 	dropped, err := nodeflow.GateConfigForCore(out, version)
 	if err != nil {
-		debuglog.WarnLog("Build gate: config keys not checked against core %s: %v", version, err)
+		warn("Build gate: config keys not checked against core %s: %v", version, err)
 		return cfg
 	}
 	if len(dropped) == 0 {
 		return cfg
 	}
-	debuglog.WarnLog("Build gate: config keys %s dropped — core %q does not accept them (registry core_config)",
+	warn("Build gate: config keys %s dropped — core %q does not accept them (registry core_config)",
 		strings.Join(dropped, ", "), version)
 	return out
 }
@@ -350,26 +350,26 @@ func targetCoreVersion(target template.TargetSpec) string {
 }
 
 // prepareConfig — секции шаблона под цель сборки; доводит ctx.Target и ctx.Vars.
-func prepareConfig(ctx *BuildContext, res *Result) (map[string]json.RawMessage, []string) {
+func prepareConfig(ctx *BuildContext, res *Result, warn warnFunc) (map[string]json.RawMessage, []string) {
 	ctx.Target = ctx.Target.Normalized()
 	// Размер кэша DNS вне границ в конфиг не попадает (SPEC 147).
 	ctx.Vars = sanitizeDNSCacheVars(ctx.Vars, res)
 	cfg, order := effectiveConfig(ctx.Template, tunStackVarsForCore(ctx.Template, ctx.Vars, ctx.Target), ctx.Target, res)
-	return gateConfigForTargetCore(cfg, ctx.Target), order
+	return gateConfigForTargetCore(cfg, ctx.Target, warn), order
 }
 
 // finalGraph — теги, которые войдут в конфиг, после последнего рубежа графа, и
 // группы, которые сборка собиралась выпустить, но он снял (опустели, кольцо):
 // правило на такую группу уводится на route.final, а не снимается (как в
 // L×Box). ctx.Cache — уже без снятых узлов.
-func finalGraph(ctx *BuildContext, cfg map[string]json.RawMessage) (tags map[string]bool, droppedGroups []string, excluded graphLosses) {
+func finalGraph(ctx *BuildContext, cfg map[string]json.RawMessage, warn warnFunc) (tags map[string]bool, droppedGroups []string, excluded graphLosses) {
 	tags = collectAllFinalOutboundTags(*ctx, cfg)
 	version := ""
 	if CoreVersionForTarget != nil {
 		version = CoreVersionForTarget(ctx.Target)
 	}
 	groups := groupOutboundTags(ctx.Cache, cfg)
-	ctx.Cache, excluded = sanitizeOutboundGraph(ctx.Cache, tags, chainDetourRewriteActive(version))
+	ctx.Cache, excluded = sanitizeGraph(ctx.Cache, tags, chainDetourRewriteActive(version), warn)
 	for tag := range groups {
 		if !tags[tag] {
 			droppedGroups = append(droppedGroups, tag)
@@ -465,7 +465,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		// шаблоне раньше outbounds, и чистка внутри одной секции не увидела
 		// бы ссылку из другой. route-секция собирается по уже итоговому
 		// множеству тегов.
-		finalOutboundTags, rl.droppedGroups, excluded = finalGraph(&ctx, cfg)
+		finalOutboundTags, rl.droppedGroups, excluded = finalGraph(&ctx, cfg, debuglog.WarnLog)
 	}
 
 	// SPEC 118 (Р-DNS-2): множество тегов, реально уезжающих в

@@ -229,9 +229,11 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 			// Отвергнутый ядром конфиг сборка пишет на диск: ручному Deploy он
 			// нужен, судья — ядро машины. Обход отправляет без человека, поэтому
 			// возвращает прежний файл, и «собран обходом» не ставится.
-			restore()
-			if err := registry.SetLeftOut(d.ID, leftOut.ConfigSHA, leftOut.Rules); err != nil {
-				debuglog.WarnLog("auto-deploy: %s: left-out rules not restored: %v", d.ID, err)
+			// Файл не вернулся — на диске новый, и список при нём уже новый.
+			if restore() {
+				if err := registry.SetLeftOut(d.ID, leftOut.ConfigSHA, leftOut.Rules); err != nil {
+					debuglog.WarnLog("auto-deploy: %s: left-out rules not restored: %v", d.ID, err)
+				}
 			}
 			code, note := machineBuildFailure(err)
 			return services.MachineAutoDeployOutcome{Result: services.AutoDeployBuildFailed, SHABefore: shaBefore,
@@ -337,16 +339,17 @@ func (ac *AppController) scheduleMachineRefreshRetry(d services.RemoteDaemon, tr
 
 // keepConfigFile запоминает файл и отдаёт функцию, которая возвращает его, если
 // он сменился. Время изменения прежнее: по нему видно, что набор правил скачан
-// позже сборки (machineRuleSetsNewer).
-func keepConfigFile(path string) func() {
+// позже сборки (machineRuleSetsNewer). false — прежнего файла на диске нет: его
+// не было или он не записался.
+func keepConfigFile(path string) func() bool {
 	raw, err := os.ReadFile(path)
 	info, statErr := os.Stat(path)
-	return func() {
+	return func() bool {
 		if err != nil || statErr != nil {
-			return
+			return false
 		}
 		if now, rerr := os.ReadFile(path); rerr == nil && bytes.Equal(now, raw) {
-			return
+			return true
 		}
 		tmp := path + ".restore"
 		werr := os.WriteFile(tmp, raw, platform.DefaultFileMode)
@@ -358,6 +361,7 @@ func keepConfigFile(path string) func() {
 			_ = os.Remove(tmp)
 			debuglog.WarnLog("auto-deploy: restore %s: %v", path, werr)
 		}
+		return werr == nil
 	}
 }
 

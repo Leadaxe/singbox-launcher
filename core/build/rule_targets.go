@@ -11,21 +11,25 @@ type RuleTargets struct {
 }
 
 // CollectRuleTargets проходит начало BuildConfig до секций: шаблон, узлы,
-// последний рубеж графа. nil — нет шаблона.
+// последний рубеж графа. Конфиг при этом не собирается, поэтому в журнал не
+// пишет. nil — нет шаблона.
 func CollectRuleTargets(ctx BuildContext) *RuleTargets {
 	if ctx.Template == nil {
 		return nil
 	}
-	cfg, _ := prepareConfig(&ctx, &Result{})
-	tags, dropped, _ := finalGraph(&ctx, cfg)
+	cfg, _ := prepareConfig(&ctx, &Result{}, noWarn)
+	tags, dropped, _ := finalGraph(&ctx, cfg, noWarn)
 	rl := &routeLosses{droppedGroups: dropped}
 	t := &RuleTargets{finalTags: tags, container: containerNodeTags(ctx.Cache),
 		opts: DanglingRuleOptions{DroppedGroups: rl.droppedGroupSet()}}
 	if route, err := MergeRouteSection(cfg["route"], ctx.Route); err == nil {
-		t.opts.Final = extractRouteFinal(healRouteFinal(route, tags, nil))
+		t.opts.Final = healedFinal(extractRouteFinal(route), tags)
 	}
 	return t
 }
+
+// RuleTargetLiteral — цель без outbound: reject, drop, direct и подобные.
+func RuleTargetLiteral(target string) bool { return outboundSentinelLiterals[target] }
 
 // Drops — сборка снимет правило с этой целью. parts — правило из нескольких
 // частей: на route.final такое не уводится.

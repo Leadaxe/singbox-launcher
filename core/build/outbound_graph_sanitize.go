@@ -111,6 +111,16 @@ func (e *graphEntry) setMembers(members []string) {
 // недоступную цель (1.1.171). Вызывающий доливает их в отчёт сборки: без
 // этого и то и другое было бы молчаливым.
 func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bool) (*ParsedCache, graphLosses) {
+	return sanitizeGraph(cache, finalTags, chainDetour, debuglog.WarnLog)
+}
+
+// warnFunc — куда сборка пишет предупреждения: журнал или никуда (noWarn),
+// когда считают ответ, а конфиг не собирают.
+type warnFunc func(format string, args ...interface{})
+
+func noWarn(string, ...interface{}) {}
+
+func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bool, warn warnFunc) (*ParsedCache, graphLosses) {
 	if cache == nil || (len(cache.Outbounds) == 0 && len(cache.Endpoints) == 0) {
 		return cache, graphLosses{}
 	}
@@ -151,7 +161,7 @@ func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainD
 		}
 		e.dropped = true
 		delete(finalTags, e.tag)
-		debuglog.WarnLog("build: outbound %q removed from the config: %s", e.tag, why)
+		warn("build: outbound %q removed from the config: %s", e.tag, why)
 	}
 
 	// dropDetourCarrier — выброс носителя перехода, замкнувшего кольцо, плюс
@@ -247,14 +257,14 @@ func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainD
 			if e.dropped || e.m == nil {
 				continue
 			}
-			if sanitizeEntryRefs(e, byTag, finalTags, drop, stripDetour) {
+			if sanitizeEntryRefs(e, byTag, finalTags, drop, stripDetour, warn) {
 				changed = true
 			}
 		}
-		if pruneChainLeavesUnderGroups(entries, byTag) {
+		if pruneChainLeavesUnderGroups(entries, byTag, warn) {
 			changed = true
 		}
-		if breakDependencyCycle(entries, byTag, drop, dropDetourCarrier) {
+		if breakDependencyCycle(entries, byTag, drop, dropDetourCarrier, warn) {
 			changed = true
 		}
 		// Правило 7 — только на устоявшемся графе: висячие ссылки и кольца по
@@ -293,13 +303,13 @@ type graphLosses struct {
 
 // sanitizeEntryRefs — правила 1–3 для одной записи. Возвращает true, если
 // что-то изменилось.
-func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags map[string]bool, drop func(*graphEntry, string), stripDetour func(*graphEntry, string)) bool {
+func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags map[string]bool, drop func(*graphEntry, string), stripDetour func(*graphEntry, string), warn warnFunc) bool {
 	changed := false
 
 	// Контракт 1.1.171: висячий detour снимается, узел остаётся, источник
 	// получает detour_unavailable.
 	if d, _ := e.m["detour"].(string); d != "" && !finalTags[d] {
-		debuglog.WarnLog("build: %q has detour target %q missing from the final config — hop removed, the node connects directly (detour_unavailable)", e.tag, d)
+		warn("build: %q has detour target %q missing from the final config — hop removed, the node connects directly (detour_unavailable)", e.tag, d)
 		stripDetour(e, d)
 		changed = true
 	}
@@ -325,7 +335,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 		// Правило 6 — не про рёбра, а про опции самой группы, поэтому идёт
 		// до разбора состава: пара interval/idle_timeout ломает старт даже у
 		// группы, чей состав безупречен.
-		if sanitizeURLTestTimings(e) {
+		if sanitizeURLTestTimings(e, warn) {
 			changed = true
 		}
 		members := e.members()
@@ -339,7 +349,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 			}
 		}
 		if len(lost) > 0 {
-			debuglog.WarnLog("build: group %q: members %v do not exist in the final config — excluded from the members", e.tag, lost)
+			warn("build: group %q: members %v do not exist in the final config — excluded from the members", e.tag, lost)
 			e.setMembers(kept)
 			changed = true
 		}
@@ -348,7 +358,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 			return true
 		}
 		if def, _ := e.m["default"].(string); def != "" && !containsString(kept, def) {
-			debuglog.WarnLog("build: group %q: default %q is outside the members — replaced with %q", e.tag, def, kept[0])
+			warn("build: group %q: default %q is outside the members — replaced with %q", e.tag, def, kept[0])
 			e.m["default"] = kept[0]
 			e.dirty = true
 			changed = true
@@ -360,7 +370,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 // pruneChainLeavesUnderGroups — правило 4: множество групп, достижимых как
 // позиция ≥ 1 какой-либо цепочки (транзитивно через вложенные группы), не
 // должно содержать цепочек в участниках.
-func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphEntry) bool {
+func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphEntry, warn warnFunc) bool {
 	// Стартовое множество: группы, на которые ссылаются позиции ≥ 1.
 	queue := make([]string, 0, 8)
 	seen := make(map[string]bool, 8)
@@ -402,7 +412,7 @@ func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphE
 			kept = append(kept, ref)
 		}
 		if len(lost) > 0 {
-			debuglog.WarnLog("build: group %q sits at chain position ≥ 1 — chains %v excluded from its members (the core allows a nested chain only as the first position)", tag, lost)
+			warn("build: group %q sits at chain position ≥ 1 — chains %v excluded from its members (the core allows a nested chain only as the first position)", tag, lost)
 			g.setMembers(kept)
 			changed = true
 			// Пустая группа и default вне состава доработаются правилом 2
@@ -415,7 +425,7 @@ func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphE
 // breakDependencyCycle — правило 5: DFS по рёбрам detour/member/позиция.
 // Разрывает ПЕРВОЕ найденное кольцо (по ребру, замкнувшему цикл) и
 // возвращает true; фикспойнт-цикл вызовет её снова, пока колец не останется.
-func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string)) bool {
+func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string), warn warnFunc) bool {
 	const (
 		white = 0
 		grey  = 1
@@ -483,7 +493,7 @@ func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, d
 	case "detour":
 		// SPEC 113-B: снять detour значило бы отправить трафик носителя напрямую
 		// — молча и вопреки настройке. Выбрасывается носитель.
-		debuglog.WarnLog("build: dependency ring through detour %q → %q — node excluded (fail-closed)", found.from.tag, found.ref)
+		warn("build: dependency ring through detour %q → %q — node excluded (fail-closed)", found.from.tag, found.ref)
 		dropDetourCarrier(found.from, "circular link: the hop to “"+found.ref+"” comes back around the chain")
 	case "chain":
 		drop(found.from, "dependency ring through position “"+found.ref+"”")
@@ -495,7 +505,7 @@ func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, d
 				kept = append(kept, ref)
 			}
 		}
-		debuglog.WarnLog("build: dependency ring: %q excluded from the members of group %q", found.ref, found.from.tag)
+		warn("build: dependency ring: %q excluded from the members of group %q", found.ref, found.from.tag)
 		found.from.setMembers(kept)
 	}
 	return true

@@ -211,6 +211,9 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 	if fileSHA256(configPath) != active {
 		t.Fatal("the rejected config stayed on disk")
 	}
+	if keepConfigFile(configPath + ".none")() {
+		t.Fatal("a file that never existed is reported as put back")
+	}
 	if l := machine().LeftOut; l == nil || l.ConfigSHA != active || l.Rules[0].Rule != "kept" {
 		t.Fatalf("left-out rules after the rejected build: %+v", l)
 	}

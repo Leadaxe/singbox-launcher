@@ -72,16 +72,21 @@ func ModelReplaceTags(model *wizardmodels.WizardModel) []string {
 	}
 	var out []string
 	for i := range model.Sources {
-		r := model.Sources[i].Replace
-		if r == nil || strings.TrimSpace(r.Tag) == "" {
-			continue
-		}
-		out = append(out, r.Tag)
-		if r.Mode == corestate.FolderReplaceBoth {
-			out = append(out, r.Tag+"-auto")
-		}
+		out = append(out, replaceTagsOf(&model.Sources[i])...)
 	}
 	return out
+}
+
+// replaceTagsOf — теги свёртки одного источника; nil — не свёрнут.
+func replaceTagsOf(s *wizardmodels.Source) []string {
+	r := s.Replace
+	if r == nil || strings.TrimSpace(r.Tag) == "" {
+		return nil
+	}
+	if r.Mode == corestate.FolderReplaceBoth {
+		return []string{r.Tag, r.Tag + "-auto"}
+	}
+	return []string{r.Tag}
 }
 
 // ModelRootNodeTags — теги ВЕРХНИХ узлов (вне папок): server, chain, auto в

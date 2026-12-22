@@ -62,6 +62,15 @@ func (r *routeLosses) droppedGroupSet() map[string]bool {
 	return set
 }
 
+// healedFinal — чем станет route.final в конфиге с finalTags: он сам, vpn-1
+// вместо пропавшего или он же, если и vpn-1 нет.
+func healedFinal(final string, finalTags map[string]bool) string {
+	if final == "" || finalTags[final] || outboundSentinelLiterals[final] || !finalTags[RouteFinalFallbackTag] {
+		return final
+	}
+	return RouteFinalFallbackTag
+}
+
 // healRouteFinal переводит route.final на vpn-1, если final указывает на тег,
 // которого нет в finalTags, а vpn-1 есть. Sentinel-литералы не трогаются;
 // без vpn-1 ссылка остаётся — её отвергнет проверка конфига ядром, как
@@ -71,7 +80,8 @@ func healRouteFinal(routeRaw json.RawMessage, finalTags map[string]bool, losses 
 	if final == "" || finalTags[final] || outboundSentinelLiterals[final] {
 		return routeRaw
 	}
-	if !finalTags[RouteFinalFallbackTag] {
+	healed := healedFinal(final, finalTags)
+	if healed == final {
 		debuglog.WarnLog("build: route.final %q does not exist and %s is not in the config either — left as is",
 			final, RouteFinalFallbackTag)
 		return routeRaw
@@ -80,7 +90,7 @@ func healRouteFinal(routeRaw json.RawMessage, finalTags map[string]bool, losses 
 	if err := json.Unmarshal(routeRaw, &route); err != nil {
 		return routeRaw
 	}
-	route["final"] = RouteFinalFallbackTag
+	route["final"] = healed
 	out, err := json.MarshalIndent(route, "", "  ")
 	if err != nil {
 		return routeRaw

@@ -214,11 +214,17 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				}
 			}
 			options := wizardbusiness.GetRuleTargetOptions(model)
-			for _, target := range []string{"SUB-NODE", "GONE-TARGET", "OFF", "OWN", "direct-out", "reject", "proxy-out", "proxy-out-auto"} {
-				if got := wizardbusiness.MarkLostRuleTarget(model, options, target, false, nil)[target].Missing; got != dropped[target] {
-					t.Errorf("пометка у цели %s: %v, сборка снимает: %v", target, got, dropped[target])
+			dropped["vpn-off"] = true
+			// Второй заход — разбор устарел: ответ тот же, по модели.
+			for _, stale := range []bool{false, true} {
+				model.PreviewNeedsParse = stale
+				for _, target := range []string{"SUB-NODE", "GONE-TARGET", "OFF", "vpn-off", "OWN", "direct-out", "block-out", "reject", "proxy-out", "proxy-out-auto"} {
+					if got := wizardbusiness.MarkLostRuleTarget(model, options, target, false, nil)[target].Missing; got != dropped[target] {
+						t.Errorf("разбор устарел: %v, пометка у цели %s: %v, сборка снимает: %v", stale, target, got, dropped[target])
+					}
 				}
 			}
+			model.PreviewNeedsParse = false
 			if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "remote-daemons.json"), []byte(`[{"id":"m1","name":"M","addr":"127.0.0.1:1"}]`), 0o600); err != nil {
 				t.Fatal(err)
 			}

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
@@ -153,17 +154,46 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 	return choices
 }
 
-// MarkLostRuleTarget — choices с пометкой «⚠ (missing)» у выбранной цели, если
-// правило с ней сборка снимет; иначе choices без изменений. Отвечает сама
-// сборка по последнему разбору узлов (build.RuleTargets). Модель с тех пор
-// правили — предлагаемая цель (options) не помечается: она может быть новее
-// разбора.
-func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selected string, parts bool, choices map[string]DetourChoice) map[string]DetourChoice {
-	if model == nil || !model.GeneratedRuleTargets.Drops(selected, parts) {
-		return choices
+// lostRuleTarget — снимет ли сборка правило с этой целью. Отвечает сама сборка
+// (build.RuleTargets), если модель с последнего разбора узлов не меняли; иначе —
+// модель, чтобы удалённая или выключенная цель была видна сразу.
+func lostRuleTarget(model *wizardmodels.WizardModel, options []string, target string, parts bool) bool {
+	if model == nil || target == "" {
+		return false
 	}
-	stale := model.PreviewNeedsParse || model.Revision != model.GeneratedRevision
-	if stale && containsString(options, selected) {
+	if model.GeneratedRuleTargets != nil && !model.PreviewNeedsParse && model.Revision == model.GeneratedRevision {
+		return model.GeneratedRuleTargets.Drops(target, parts)
+	}
+	if containsString(options, target) || build.RuleTargetLiteral(target) {
+		return false
+	}
+	// Целью не предлагаются, но в конфиге есть: автовыбор включённого
+	// Направления и свёртка включённого источника.
+	for i := range model.GlobalOutbounds {
+		d := &model.GlobalOutbounds[i]
+		if d.Disabled || d.AutoTag() != target {
+			continue
+		}
+		// Запись со ссылкой на шаблон или пресет тела не несёт: оно — в них.
+		if merged := ResolveMergedOutbound(model, d.Tag); merged != nil {
+			d = merged
+		}
+		if d.Auto != nil {
+			return false
+		}
+	}
+	for i := range model.Sources {
+		if s := &model.Sources[i]; s.Enabled && containsString(replaceTagsOf(s), target) {
+			return false
+		}
+	}
+	return true
+}
+
+// MarkLostRuleTarget — choices с пометкой «⚠ (missing)» у выбранной цели, если
+// правило с ней сборка снимет; иначе choices без изменений.
+func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selected string, parts bool, choices map[string]DetourChoice) map[string]DetourChoice {
+	if !lostRuleTarget(model, options, selected, parts) {
 		return choices
 	}
 	out := make(map[string]DetourChoice, len(choices)+1)
