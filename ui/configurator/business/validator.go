@@ -5,9 +5,6 @@
 //   - ValidateURL - валидация URL подписок (проверка формата, схемы, хоста)
 //   - ValidateURI - валидация URI для прямых ссылок (vless://, vmess://, ssh:// и т.д.)
 //   - ValidateOutbound - валидация конфигурации outbound (tag, type, длина)
-//   - ValidateRule - валидация правил маршрутизации
-//   - ValidateJSON - валидация JSON структуры и размера
-//   - ValidateJSONSize, ValidateHTTPResponseSize - проверка размеров данных
 //
 // Эти функции являются чистыми функциями валидации (pure functions) - они не зависят от GUI
 // и могут быть использованы для тестирования бизнес-логики без Fyne.
@@ -27,13 +24,11 @@
 package business
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
 
 	"singbox-launcher/core/config"
-	"singbox-launcher/core/config/parser"
 	"singbox-launcher/core/config/subscription"
 	wizardutils "singbox-launcher/ui/configurator/utils"
 )
@@ -171,55 +166,4 @@ func ValidateOutbound(outbound *config.Direction) error {
 	}
 
 	return nil
-}
-
-// ValidateRule validates a rule structure.
-func ValidateRule(rule map[string]interface{}) error {
-	if rule == nil {
-		return fmt.Errorf("rule is nil")
-	}
-
-	// Check for required fields based on rule type
-	// This is a basic validation - more specific validation can be added
-	if len(rule) == 0 {
-		return fmt.Errorf("rule is empty")
-	}
-
-	return nil
-}
-
-// ValidateJSONSize validates that JSON data size is within limits.
-func ValidateJSONSize(jsonData []byte) error {
-	if len(jsonData) > parser.MaxConfigFileSize {
-		return fmt.Errorf("JSON size (%d bytes) exceeds maximum (%d bytes)", len(jsonData), parser.MaxConfigFileSize)
-	}
-	return nil
-}
-
-// ValidateJSON validates JSON structure and size.
-func ValidateJSON(jsonData []byte) error {
-	if err := ValidateJSONSize(jsonData); err != nil {
-		return err
-	}
-
-	if !json.Valid(jsonData) {
-		return fmt.Errorf("invalid JSON structure")
-	}
-
-	return nil
-}
-
-// ValidateSize validates that size is within the specified maximum limit.
-// This is a generic function for validating sizes of various entities (files, HTTP responses, etc.).
-func ValidateSize(size int64, maxSize int64, entityName string) error {
-	if size > maxSize {
-		return fmt.Errorf("%s size (%d bytes) exceeds maximum (%d bytes)", entityName, size, maxSize)
-	}
-	return nil
-}
-
-// ValidateHTTPResponseSize validates HTTP response size.
-// Uses ValidateSize internally for consistency.
-func ValidateHTTPResponseSize(size int64) error {
-	return ValidateSize(size, wizardutils.MaxSubscriptionSize, "HTTP response")
 }

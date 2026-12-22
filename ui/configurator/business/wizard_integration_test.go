@@ -104,7 +104,7 @@ func TestDefaultWizardFlow_NextNextFinish(t *testing.T) {
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
 	// Generate preview config (page 3 of wizard)
-	previewText, err := BuildPreviewConfig(model)
+	previewText, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("Preview generation failed: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestDefaultWizardFlow_NextNextFinish(t *testing.T) {
 	}
 
 	// Generate save config (final generation)
-	saveText, err := BuildPreviewConfig(model)
+	saveText, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("Save generation failed: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestWizardFlowWithCustomRules(t *testing.T) {
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
 	// Generate config
-	configText, err := BuildPreviewConfig(model)
+	configText, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("Config generation failed: %v", err)
 	}

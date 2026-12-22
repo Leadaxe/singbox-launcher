@@ -33,17 +33,6 @@ func NodeByLink(model *wizardmodels.WizardModel, link corestate.NodeLink) *cores
 	return node
 }
 
-// SourceByLink возвращает КОНТЕЙНЕР узла (nil для корневого узла).
-//
-// Нужен тем, кто правит узел в составе: тег-политика, порядок и merge живут
-// на контейнере, а не на узле.
-func SourceByLink(model *wizardmodels.WizardModel, link corestate.NodeLink) *corestate.Source {
-	if model == nil || link.FolderID == "" {
-		return nil
-	}
-	return findSourceByID(model, link.FolderID)
-}
-
 // SourceIndexByLink — позиция контейнера (или самого корневого узла) в
 // model.Sources; -1, если адрес не разрешается.
 //
@@ -76,23 +65,6 @@ func SourceIndexByLink(model *wizardmodels.WizardModel, link corestate.NodeLink)
 		}
 	}
 	return -1
-}
-
-// LinkOfRootSource — адрес корневой строки-узла.
-func LinkOfRootSource(src *corestate.Source) corestate.NodeLink {
-	if src == nil {
-		return corestate.NodeLink{}
-	}
-	return corestate.NodeLink{Tag: strings.TrimSpace(src.NodeTagOrLabel())}
-}
-
-// LinkOfContainerNode — адрес узла внутри контейнера.
-func LinkOfContainerNode(folder *corestate.Source, rawTag string) corestate.NodeLink {
-	link := corestate.NodeLink{Tag: strings.TrimSpace(rawTag)}
-	if folder != nil {
-		link.FolderID = folder.ID
-	}
-	return link
 }
 
 // sourceKindIsNode — строка сама себе узел (состава нет).

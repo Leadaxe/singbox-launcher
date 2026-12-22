@@ -11,11 +11,11 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// SPEC 097: превью обязано рендерить конфиг ТАРГЕТА модели. Регрессия, от
-// которой этот тест защищает: BuildPreviewConfig собирал BuildContext без
+// SPEC 097: сборка обязана давать конфиг ТАРГЕТА модели. Регрессия, от
+// которой этот тест защищает: она собирала BuildContext без
 // Target — remote-модель показывала в превью local-конфиг (clash_api на
 // месте, find_process=true), а на роутер уехало бы другое.
-func TestBuildPreviewConfig_RespectsRemoteTarget(t *testing.T) {
+func TestBuildRemoteConfig_RespectsRemoteTarget(t *testing.T) {
 	execDir := findProjectRoot(t)
 	templateData, err := wizardtemplate.LoadTemplateData(paths.Layout{App: paths.AppDir(execDir), Data: paths.DataDir(execDir)})
 	if err != nil {
@@ -60,7 +60,7 @@ func TestBuildPreviewConfig_RespectsRemoteTarget(t *testing.T) {
 	}
 
 	local := newModel(wizardtemplate.LocalTarget())
-	localText, err := BuildPreviewConfig(local)
+	localText, err := BuildRemoteConfig(local)
 	if err != nil {
 		t.Fatalf("local preview: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestBuildPreviewConfig_RespectsRemoteTarget(t *testing.T) {
 	remote := newModel(wizardtemplate.TargetSpec{
 		GOOS: "linux", GOARCH: "arm64", Target: constants.ConfigTargetRemote,
 	})
-	remoteText, err := BuildPreviewConfig(remote)
+	remoteText, err := BuildRemoteConfig(remote)
 	if err != nil {
 		t.Fatalf("remote preview: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestBuildPreviewConfig_RespectsRemoteTarget(t *testing.T) {
 		GOOS: "linux", GOARCH: "arm64", Target: constants.ConfigTargetRemote,
 	})
 	gwModel.SettingsVars["gateway_mode"] = "true"
-	gwText, err := BuildPreviewConfig(gwModel)
+	gwText, err := BuildRemoteConfig(gwModel)
 	if err != nil {
 		t.Fatalf("gateway preview: %v", err)
 	}

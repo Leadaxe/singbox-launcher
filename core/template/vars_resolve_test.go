@@ -32,35 +32,35 @@ func TestResolveTemplateVars_tunStackPerPlatformDefault(t *testing.T) {
 	}
 }
 
-func TestVarUISatisfied_if(t *testing.T) {
+func TestVarUISatisfiedFor_if(t *testing.T) {
 	vars := []TemplateVar{
 		{Name: "tun", Type: "bool"},
 		{Name: "x", Type: "text"},
 	}
 	vi := VarIndex(vars)
 	res := map[string]ResolvedVar{"tun": {Scalar: "true"}}
-	if !VarUISatisfied(TemplateVar{If: []string{"tun"}}, vi, res, "darwin") {
+	if !VarUISatisfiedFor(TemplateVar{If: []string{"tun"}}, vi, res, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Fatal("tun true")
 	}
-	if VarUISatisfied(TemplateVar{If: []string{"tun"}}, vi, map[string]ResolvedVar{"tun": {Scalar: "false"}}, "darwin") {
+	if VarUISatisfiedFor(TemplateVar{If: []string{"tun"}}, vi, map[string]ResolvedVar{"tun": {Scalar: "false"}}, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Fatal("tun false")
 	}
-	if VarUISatisfied(TemplateVar{If: []string{"x"}}, vi, res, "darwin") {
+	if VarUISatisfiedFor(TemplateVar{If: []string{"x"}}, vi, res, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Fatal("non-bool in if")
 	}
 }
 
-func TestVarUISatisfied_if_falseWhenVarNotOnGOOSEvenIfResolvedTrue(t *testing.T) {
+func TestVarUISatisfiedFor_if_falseWhenVarNotOnGOOSEvenIfResolvedTrue(t *testing.T) {
 	vi := VarIndex([]TemplateVar{
 		{Name: "tun", Type: "bool", Platforms: []string{"darwin"}},
 	})
 	res := map[string]ResolvedVar{"tun": {Scalar: "true"}}
-	if VarUISatisfied(TemplateVar{If: []string{"tun"}}, vi, res, "linux") {
+	if VarUISatisfiedFor(TemplateVar{If: []string{"tun"}}, vi, res, TargetSpec{GOOS: "linux"}.Normalized()) {
 		t.Fatal("if [tun]: on linux darwin-only var must be false, not use resolved true")
 	}
 }
 
-func TestVarUISatisfied_ifOr(t *testing.T) {
+func TestVarUISatisfiedFor_ifOr(t *testing.T) {
 	vi := VarIndex([]TemplateVar{
 		{Name: "tun_builtin", Type: "bool", Platforms: []string{"windows", "linux"}},
 		{Name: "tun", Type: "bool", Platforms: []string{"darwin"}},
@@ -71,10 +71,10 @@ func TestVarUISatisfied_ifOr(t *testing.T) {
 		"tun":         {Scalar: "false"},
 	}
 	v := TemplateVar{Name: "mtu", Type: "text", IfOr: []string{"tun_builtin", "tun"}}
-	if !VarUISatisfied(v, vi, res, "linux") {
+	if !VarUISatisfiedFor(v, vi, res, TargetSpec{GOOS: "linux"}.Normalized()) {
 		t.Fatal("linux: tun_builtin true → row enabled")
 	}
-	if VarUISatisfied(v, vi, res, "darwin") {
+	if VarUISatisfiedFor(v, vi, res, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Fatal("darwin: tun false → row disabled")
 	}
 }
@@ -82,36 +82,36 @@ func TestVarUISatisfied_ifOr(t *testing.T) {
 // SPEC 107: `if` и `if_or` на одном носителе больше не считаются ошибкой —
 // части объединяются через and (§7), как и подразумевал автор такого шаблона.
 // Прежнее поведение (всегда false) молча гасило строку целиком.
-func TestVarUISatisfied_ifAndIfOrCombine(t *testing.T) {
+func TestVarUISatisfiedFor_ifAndIfOrCombine(t *testing.T) {
 	vi := VarIndex([]TemplateVar{{Name: "a", Type: "bool"}, {Name: "b", Type: "bool"}})
 	v := TemplateVar{Name: "z", Type: "text", If: []string{"a"}, IfOr: []string{"b"}}
 
 	both := map[string]ResolvedVar{"a": {Scalar: "true"}, "b": {Scalar: "true"}}
-	if !VarUISatisfied(v, vi, both, "darwin") {
+	if !VarUISatisfiedFor(v, vi, both, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Error("обе части истинны → строка активна")
 	}
 	andFalse := map[string]ResolvedVar{"a": {Scalar: "false"}, "b": {Scalar: "true"}}
-	if VarUISatisfied(v, vi, andFalse, "darwin") {
+	if VarUISatisfiedFor(v, vi, andFalse, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Error("ложная if-часть гасит строку")
 	}
 	orFalse := map[string]ResolvedVar{"a": {Scalar: "true"}, "b": {Scalar: "false"}}
-	if VarUISatisfied(v, vi, orFalse, "darwin") {
+	if VarUISatisfiedFor(v, vi, orFalse, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Error("ложная if_or-часть гасит строку")
 	}
 }
 
 // SPEC 107: гейт #enable у переменной шаблона — тот же движок условий.
-func TestVarUISatisfied_enableGate(t *testing.T) {
+func TestVarUISatisfiedFor_enableGate(t *testing.T) {
 	vi := VarIndex([]TemplateVar{{Name: "a", Type: "bool"}, {Name: "b", Type: "bool"}})
 	res := map[string]ResolvedVar{"a": {Scalar: "false"}, "b": {Scalar: "true"}}
 
 	v := TemplateVar{Name: "z", Type: "text", Enable: []byte(`{"or":["@a","@b"]}`)}
-	if !VarUISatisfied(v, vi, res, "darwin") {
+	if !VarUISatisfiedFor(v, vi, res, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Error("or с одной истинной частью → строка активна")
 	}
 	nested := TemplateVar{Name: "z", Type: "text",
 		Enable: []byte(`{"and":["@b",{"or":["@a","@b"]}]}`)}
-	if !VarUISatisfied(nested, vi, res, "darwin") {
+	if !VarUISatisfiedFor(nested, vi, res, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Error("вложенный or внутри and не вычислился")
 	}
 	deps := nested.GateDeps()
@@ -120,7 +120,7 @@ func TestVarUISatisfied_enableGate(t *testing.T) {
 	}
 }
 
-func TestVarUISatisfied_if_AND_falseWhenOneOperandNotOnGOOS(t *testing.T) {
+func TestVarUISatisfiedFor_if_AND_falseWhenOneOperandNotOnGOOS(t *testing.T) {
 	vi := VarIndex([]TemplateVar{
 		{Name: "tun_builtin", Type: "bool", Platforms: []string{"windows", "linux"}},
 		{Name: "tun", Type: "bool", Platforms: []string{"darwin"}},
@@ -129,18 +129,18 @@ func TestVarUISatisfied_if_AND_falseWhenOneOperandNotOnGOOS(t *testing.T) {
 		"tun_builtin": {Scalar: "true"},
 		"tun":         {Scalar: "true"},
 	}
-	if VarUISatisfied(TemplateVar{If: []string{"tun_builtin", "tun"}}, vi, res, "darwin") {
+	if VarUISatisfiedFor(TemplateVar{If: []string{"tun_builtin", "tun"}}, vi, res, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Fatal("darwin: tun_builtin not on GOOS → AND must be false")
 	}
-	if VarUISatisfied(TemplateVar{If: []string{"tun_builtin", "tun"}}, vi, res, "linux") {
+	if VarUISatisfiedFor(TemplateVar{If: []string{"tun_builtin", "tun"}}, vi, res, TargetSpec{GOOS: "linux"}.Normalized()) {
 		t.Fatal("linux: tun not on GOOS → AND must be false")
 	}
-	if VarUISatisfied(TemplateVar{If: []string{"tun_builtin", "tun"}}, vi, res, "windows") {
+	if VarUISatisfiedFor(TemplateVar{If: []string{"tun_builtin", "tun"}}, vi, res, TargetSpec{GOOS: "windows"}.Normalized()) {
 		t.Fatal("windows: tun not on GOOS → AND must be false")
 	}
 }
 
-func TestVarUISatisfied_ifOrPlatforms(t *testing.T) {
+func TestVarUISatisfiedFor_ifOrPlatforms(t *testing.T) {
 	vi := VarIndex([]TemplateVar{
 		{Name: "tun_builtin", Type: "bool", Platforms: []string{"windows", "linux"}},
 		{Name: "tun", Type: "bool", Platforms: []string{"darwin"}},
@@ -149,20 +149,20 @@ func TestVarUISatisfied_ifOrPlatforms(t *testing.T) {
 		"tun_builtin": {Scalar: "true"},
 		"tun":         {Scalar: "true"},
 	}
-	if !VarUISatisfied(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, res, "windows") {
+	if !VarUISatisfiedFor(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, res, TargetSpec{GOOS: "windows"}.Normalized()) {
 		t.Fatal("windows: tun_builtin wins")
 	}
-	if !VarUISatisfied(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, res, "darwin") {
+	if !VarUISatisfiedFor(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, res, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Fatal("darwin: tun wins")
 	}
 	resOff := map[string]ResolvedVar{
 		"tun_builtin": {Scalar: "true"},
 		"tun":         {Scalar: "false"},
 	}
-	if VarUISatisfied(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, resOff, "darwin") {
+	if VarUISatisfiedFor(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, resOff, TargetSpec{GOOS: "darwin"}.Normalized()) {
 		t.Fatal("darwin tun false: neither branch for macOS TUN")
 	}
-	if !VarUISatisfied(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, resOff, "linux") {
+	if !VarUISatisfiedFor(TemplateVar{IfOr: []string{"tun_builtin", "tun"}}, vi, resOff, TargetSpec{GOOS: "linux"}.Normalized()) {
 		t.Fatal("linux: tun_builtin still true")
 	}
 }

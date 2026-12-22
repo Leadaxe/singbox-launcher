@@ -120,24 +120,6 @@ func finalBuildStatusText(err error, warnings int) (string, bool) {
 	return locale.Tf("Build OK, %d warning(s)", warnings), false
 }
 
-// finalReportText — весь отчёт одним текстом для кнопки «Копировать».
-//
-// Обязан совпадать с тем, что видно на экране: копия, отличающаяся от
-// показанного, бесполезна ровно там, где нужна больше всего — в переписке с
-// поддержкой.
-func finalReportText(lines []finalReportLine) string {
-	if len(lines) == 0 {
-		return locale.T(finalCleanText)
-	}
-	var sb strings.Builder
-	sb.WriteString(locale.T("Build warnings:"))
-	for _, l := range lines {
-		sb.WriteString("\n• ")
-		sb.WriteString(l.Text)
-	}
-	return sb.String()
-}
-
 // sourceIndexByID — позиция источника в модели по его ULID; -1, если такого
 // нет.
 //

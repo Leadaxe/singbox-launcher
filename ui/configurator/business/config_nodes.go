@@ -190,16 +190,6 @@ func LoadConfigNodes(path string) *ConfigNodes {
 	return parsed
 }
 
-// InvalidateConfigNodesCache сбрасывает кэш разбора.
-//
-// Обычно не требуется — кэш сам замечает смену mtime, — но при записи конфига
-// в ту же наносекунду (быстрый rebuild подряд) страховка не лишняя.
-func InvalidateConfigNodesCache() {
-	configNodesCache.mu.Lock()
-	configNodesCache.byPath = nil
-	configNodesCache.mu.Unlock()
-}
-
 // parseConfigNodesFile читает файл и разбирает его.
 func parseConfigNodesFile(path string) *ConfigNodes {
 	data, err := os.ReadFile(path)

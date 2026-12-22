@@ -109,18 +109,6 @@ func LoadNodeWarnings(path string) *NodeWarningIndex {
 	return parsed
 }
 
-// InvalidateNodeWarningsCache сбрасывает кэш индекса.
-//
-// Кэш инвалидируется ПАРОЙ с кэшем разбора конфига (память
-// `cache-invalidation-pairs`): обе проекции снимает одно событие —
-// пересборка, — и забытый сброс одной из них даёт вечное «предупреждений
-// нет» рядом со свежим составом.
-func InvalidateNodeWarningsCache() {
-	nodeWarnCache.mu.Lock()
-	nodeWarnCache.byPath = nil
-	nodeWarnCache.mu.Unlock()
-}
-
 // buildNodeWarningIndex — один проход по источникам состояния.
 func buildNodeWarningIndex(path string) *NodeWarningIndex {
 	s, err := state.Load(path)

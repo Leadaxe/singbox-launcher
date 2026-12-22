@@ -927,8 +927,7 @@ func watchExternalStateChanges(
 				return
 			}
 			// Адресат окна читается здесь, в UI-потоке, а не при подписке:
-			// окно умеет переключать таргет (SwitchConfigTarget), и правка
-			// чужого профиля попапа не заслуживает.
+			// правка чужого профиля попапа не заслуживает.
 			if p.Target != presenter.ConfigTarget() || p.MachineID != presenter.ConfigMachineID() {
 				return
 			}

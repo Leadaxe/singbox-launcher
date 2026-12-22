@@ -87,7 +87,7 @@ func TestBackgroundWorkLeavesModelToItsThread(t *testing.T) {
 		}
 		var snap *wizardmodels.WizardModel
 		onModel(func() { snap = wizardbusiness.SnapshotForBuild(m) })
-		_, err := wizardbusiness.BuildPreviewConfig(snap)
+		_, err := wizardbusiness.BuildRemoteConfig(snap)
 		return err
 	}
 	finished := make(chan error, 1)

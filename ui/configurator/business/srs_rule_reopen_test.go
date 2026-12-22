@@ -88,7 +88,7 @@ func TestSrsRuleSurvivesReopen(t *testing.T) {
 	ApplyWizardDNSTemplate(model)
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
-	text, err := BuildPreviewConfig(model)
+	text, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("wizard build after reopen failed: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestSrsRuleKeepsAllRuleSetsAcrossReopen(t *testing.T) {
 	ApplyWizardDNSTemplate(model)
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
-	text, err := BuildPreviewConfig(model)
+	text, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("wizard build failed: %v", err)
 	}

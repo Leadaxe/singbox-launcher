@@ -71,28 +71,6 @@ func MaterializeSecretsIfNeeded(model *wizardmodels.WizardModel) {
 	build.MaterializeSecretsInVars(model.TemplateData, model.SettingsVars)
 }
 
-// BuildPreviewConfig собирает config.json для preview-вкладки визарда.
-//
-// Wizard-only API: конвертит `WizardModel` → `build.BuildContext` и зовёт
-// `core/build.BuildConfig` с `ForPreview=true` (включает preview-truncation
-// для больших подписок: >30 нод рендерится сводным комментарием вместо inline).
-//
-// Единственный продуктивный callsite — `presenter_async.UpdateTemplatePreviewAsync`.
-// Save / Update / Restart pre-rebuild идут напрямую через `core/build.BuildConfig`
-// без участия этой функции (см. SPEC 045 фазы 5.A/5.B/5.C).
-func BuildPreviewConfig(model *wizardmodels.WizardModel) (string, error) {
-	return buildConfigFromModel(model, true)
-}
-
-// buildConfigFromModel — общее тело preview/remote-сборки. forPreview
-// управляет только truncation'ом больших подписок; всё остальное (таргет,
-// пресеты, DNS-порядок) одинаково, поэтому экспортируемый конфиг гарантированно
-// совпадает с тем, что показано в превью.
-func buildConfigFromModel(model *wizardmodels.WizardModel, forPreview bool) (string, error) {
-	res, err := buildConfigWithExclusions(model, forPreview)
-	return string(res.ConfigJSON), err
-}
-
 // SnapshotForBuild — снимок модели для сборки конфига в фоне. Только UI-поток.
 //
 // Скаляры DNS, секреты и порядок правил доводятся в самой модели, до копии:
@@ -107,12 +85,10 @@ func SnapshotForBuild(model *wizardmodels.WizardModel) *wizardmodels.WizardModel
 	return model.Snapshot()
 }
 
-// buildConfigWithExclusions — то же тело, но отдаёт весь build.Result: потери
-// последнего рубежа (SPEC 115) и предупреждения шаблона (SPEC 143). Отдельная
-// функция, а не лишний возврат у всех вызывающих: они нужны ровно одному
-// пути — сборке для отчёта «Итога», и навязывать их превью с remote-экспортом
-// значило бы заставить их молча их выбрасывать.
-func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool) (build.Result, error) {
+// buildConfigWithExclusions собирает конфиг модели и отдаёт весь build.Result:
+// вместе с текстом — потери последнего рубежа (SPEC 115) и предупреждения
+// шаблона (SPEC 143), из которых складывается отчёт сборки.
+func buildConfigWithExclusions(model *wizardmodels.WizardModel) (build.Result, error) {
 	if model == nil || model.TemplateData == nil {
 		return build.Result{}, fmt.Errorf("template data not available")
 	}
@@ -142,7 +118,6 @@ func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool)
 			GlobalSelectorsCount: model.OutboundStats.GlobalSelectorsCount,
 			EndpointsCount:       model.OutboundStats.EndpointsCount,
 		},
-		ForPreview: forPreview,
 		DNS: build.DNSConfig{
 			Servers: model.DNSServers,
 			// SPEC 062: user DNS rules now flow through ctx.Preset.DNS.Rules
@@ -220,8 +195,8 @@ func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool)
 // BuildFinalReportConfig — сборка В ПАМЯТИ для вкладки «Итог» (SPEC 115 §1).
 //
 // Полный конвейер БЕЗ записи config.json и без перезапуска ядра: тот же
-// build.BuildConfig, что у боевой сборки, ForPreview=false. Именно
-// ForPreview=false здесь принципиален — preview-режим пропускает
+// build.BuildConfig, что у боевой сборки. Режим ForPreview здесь не годится: он
+// пропускает
 // граф-санитайзер (последний рубеж), а половина записей отчёта родом как раз
 // оттуда: «Итог» с усечённым конвейером обещал бы чистую сборку там, где
 // боевая снимает узлы. Параллельной реализации конвейера тут нет и быть не
@@ -254,7 +229,7 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 	if gen == 0 {
 		return "", 0, fmt.Errorf("subscriptions were not parsed for this build attempt")
 	}
-	res, err := buildConfigWithExclusions(model, false)
+	res, err := buildConfigWithExclusions(model)
 	if err != nil {
 		return "", gen, err
 	}
@@ -310,16 +285,14 @@ func containsRule(rules []*wizardmodels.RuleState, rule *wizardmodels.RuleState)
 
 // BuildRemoteConfig собирает config.json для УДАЛЁННОЙ машины (SPEC 097).
 //
-// Отличие от BuildPreviewConfig — ForPreview=false: без preview-truncation
-// больших подписок, то есть на выходе полный конфиг, годный для деплоя.
-// Вызывающий (presenter_save) пишет результат в bin/remote-config.json.
+// На выходе полный конфиг, годный для деплоя. Вызывающий (presenter_save) пишет результат в bin/remote-config.json.
 //
 // Потери сборки идут в попытку отчёта, которую открыл разбор узлов, как у
 // «Итога». Попытку обогнали — конфиг от этого не хуже: показать нечего, и только.
 //
 // Из фона — только со снимком (SnapshotForBuild).
 func BuildRemoteConfig(model *wizardmodels.WizardModel) (string, error) {
-	res, err := buildConfigWithExclusions(model, false)
+	res, err := buildConfigWithExclusions(model)
 	if err != nil {
 		return "", err
 	}

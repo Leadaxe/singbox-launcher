@@ -106,21 +106,6 @@ func DropWireLog(key string) {
 	delete(wireLogs, key)
 }
 
-// RecordWire дописывает событие в журнал машины.
-//
-// Открыто наружу под будущие не-REST записи: стримы gRPC живут в services и
-// смогут отмечаться сами. ВЫЗЫВАЮЩИХ ПОКА НЕТ — весь журнал наполняется
-// только через Client.record, и всё, что в нём видно, это REST-обмен.
-func RecordWire(key string, e WireEvent) {
-	if key == "" {
-		return
-	}
-	if e.When.IsZero() {
-		e.When = time.Now()
-	}
-	logFor(key).add(e)
-}
-
 // record — запись события REST-вызова этого клиента.
 func (c *Client) record(op string, started time.Time, status int, err error) {
 	if c.logKey == "" {

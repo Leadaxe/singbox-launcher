@@ -49,15 +49,6 @@ func (ss *StateStore) noteCurrent(state *wizardmodels.WizardStateFile) {
 	}
 }
 
-// NewStateStore создаёт StateStore для локального таргета
-// (bin/wizard_states/ — исторический layout).
-func NewStateStore(fileService FileServiceInterface) *StateStore {
-	return &StateStore{
-		fileService: fileService,
-		statesDir:   platform.GetWizardStatesDir(fileService.Layout().Data),
-	}
-}
-
 // NewStateStoreFor создаёт StateStore для указанного таргета и машины
 // (SPEC 097, machine-scoped в SPEC 098):
 // local → bin/wizard_states/, remote → bin/wizard_states/remote/<id>/.

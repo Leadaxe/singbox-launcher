@@ -85,7 +85,7 @@ func TestRuleOwnActionSurvivesSaveReopenBuild(t *testing.T) {
 	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
 	EnsureFinalSelected(model, options)
 	ApplyWizardDNSTemplate(model)
-	text, err := BuildPreviewConfig(model)
+	text, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}

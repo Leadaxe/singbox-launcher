@@ -164,7 +164,7 @@ func maybeRefreshSettingsAfterVarChange(gs *wizardpresentation.GUIState, td *wiz
 // (model.DNSStrategy / DNSFinal / DefaultDomainResolver), которое рисует
 // DNS-вкладка и которое ПЕРЕЗАПИСЫВАЕТ SettingsVars перед сборкой
 // (SyncDNSModelToSettingsVars, dns_settings_vars.go:97-110, вызывается из
-// buildConfigFromModel). Если on_change поменял dns_strategy/dns_final/
+// buildConfigWithExclusions). Если on_change поменял dns_strategy/dns_final/
 // dns_default_domain_resolver только в SettingsVars, эта запись потеряется
 // молча на первой же сборке конфига — правку обязаны увидеть И зеркальное
 // поле, И DNS-вкладка.

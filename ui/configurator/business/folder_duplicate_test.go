@@ -27,7 +27,7 @@ func TestDuplicateFolder(t *testing.T) {
 	}}
 	before := m.Sources[1].Clone()
 
-	pos, err := DuplicateFolder(m, "01F1", "Work copy")
+	pos, err := DuplicateFolderWithPrefix(m, "01F1", "Work copy", "W:")
 	if err != nil {
 		t.Fatal(err)
 	}

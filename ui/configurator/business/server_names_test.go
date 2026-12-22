@@ -103,7 +103,7 @@ func TestCopiedAndMovedServersGetFreeNames(t *testing.T) {
 			return nil
 		}, "DE W-FR W-NL DE #2 W-FR #2"},
 		{"duplicate a folder", func(m *wizardmodels.WizardModel) error {
-			_, err := DuplicateFolder(m, "H", "copy")
+			_, err := DuplicateFolderWithPrefix(m, "H", "copy", "H-")
 			return err
 		}, "DE W-FR W-NL H-DE H-W-FR H-DE #2 H-W-FR #2"},
 	} {
@@ -138,7 +138,7 @@ func TestDuplicateFolderGroupFollowsNewNames(t *testing.T) {
 			{Kind: corestate.SourceKindServer, Tag: "DE", Enabled: true},
 			{Kind: corestate.SourceKindServer, Tag: "NL", Enabled: true},
 		}}}}
-	at, err := DuplicateFolder(m, "F", "copy")
+	at, err := DuplicateFolderWithPrefix(m, "F", "copy", "")
 	if err != nil {
 		t.Fatal(err)
 	}

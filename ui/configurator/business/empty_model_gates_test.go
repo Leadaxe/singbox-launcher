@@ -20,7 +20,7 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-func TestEmptyModelGate_BuildPreviewConfig(t *testing.T) {
+func TestEmptyModelGate_BuildRemoteConfig(t *testing.T) {
 	execDir := findProjectRoot(t)
 	td, err := wizardtemplate.LoadTemplateData(paths.Layout{App: paths.AppDir(execDir), Data: paths.DataDir(execDir)})
 	if err != nil {
@@ -35,13 +35,13 @@ func TestEmptyModelGate_BuildPreviewConfig(t *testing.T) {
 	ApplyDNSVarsFromSettingsToModel(model)
 
 	// Пустая canonical-модель — гейт обязан отказать.
-	if _, err := BuildPreviewConfig(model); err == nil {
-		t.Fatal("пустая модель: превью обязано отказать по len(Sources) == 0")
+	if _, err := BuildRemoteConfig(model); err == nil {
+		t.Fatal("пустая модель: сборка обязана отказать по len(Sources) == 0")
 	}
 
 	// SourceURLs — поле ввода, не источник: гейт не должен на него смотреть.
 	model.SourceURLs = "https://example.com/sub"
-	if _, err := BuildPreviewConfig(model); err == nil {
+	if _, err := BuildRemoteConfig(model); err == nil {
 		t.Fatal("текст в поле ввода не источник: гейт обязан отказать")
 	}
 
@@ -51,8 +51,8 @@ func TestEmptyModelGate_BuildPreviewConfig(t *testing.T) {
 		Node: wizardmodels.Node{Kind: wizardmodels.SourceKindSubscription, Enabled: true},
 		URL:  "https://example.com/sub",
 	})
-	if _, err := BuildPreviewConfig(model); err != nil {
-		t.Fatalf("модель с источником: превью обязано собраться, получено: %v", err)
+	if _, err := BuildRemoteConfig(model); err != nil {
+		t.Fatalf("модель с источником: сборка обязана собраться, получено: %v", err)
 	}
 }
 

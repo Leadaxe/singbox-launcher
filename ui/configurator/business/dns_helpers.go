@@ -17,8 +17,8 @@ import (
 
 // ParseTemplateDNSDefaults — то же что core_service.parseTemplateDNSDefaultsFromTD,
 // продублировано в business чтобы не импортировать core (избегаем import cycle).
-// Используется BuildPreviewConfig: preview tab визарда должен показывать тот же
-// config, что Save/Rebuild — материализованную template DNS library из dns_options.
+// Используется сборкой из модели (buildConfigWithExclusions): Final показывает тот
+// же config, что Save/Rebuild — материализованную template DNS library из dns_options.
 //
 // Возвращает nil если td nil / нет dns_options / парс не удался — caller
 // (MergePresetsIntoDNS) тогда просто не материализует, остальные DNS-сервера

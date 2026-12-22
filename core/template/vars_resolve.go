@@ -231,15 +231,9 @@ func VarByName(vars []TemplateVar, name string) (TemplateVar, bool) {
 	return TemplateVar{}, false
 }
 
-// VarUISatisfied: условие показа/включения строки Settings для этой var (пустые If/IfOr → всегда true).
+// VarUISatisfiedFor — условие показа/включения строки Settings для этой var на
+// таргете (SPEC 097); пустые If/IfOr → всегда true.
 // Семантика совпадает с params.if / if_or (scopeToPlatform, VarAppliesOnGOOS).
-//
-// Обёртка над VarUISatisfiedFor для вызывающих без таргета (local).
-func VarUISatisfied(v TemplateVar, varByName map[string]TemplateVar, resolved map[string]ResolvedVar, goos string) bool {
-	return VarUISatisfiedFor(v, varByName, resolved, TargetSpec{GOOS: goos}.Normalized())
-}
-
-// VarUISatisfiedFor — то же для конкретного таргета (SPEC 097).
 //
 // Записи if/if_or — предикаты того же языка, что и внутри #if: голое имя
 // bool-var ("@tun") ИЛИ объектная форма ({"@runtime.target": "local"},

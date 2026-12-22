@@ -259,17 +259,3 @@ func previewRowsWarned(rows []previewRow) int {
 	}
 	return n
 }
-
-// previewRowsInfoOnly — сколько строк несут ТОЛЬКО «к сведению».
-//
-// Своё число, а не разность: узел с error и info попадает в previewRowsWarned
-// и здесь не считается вовсе — про него уже сказано сильнее.
-func previewRowsInfoOnly(rows []previewRow) int {
-	n := 0
-	for i := range rows {
-		if nodewarn.InfoOnly(rows[i].Warnings) {
-			n++
-		}
-	}
-	return n
-}

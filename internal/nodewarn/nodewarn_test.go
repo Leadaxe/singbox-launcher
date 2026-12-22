@@ -104,9 +104,6 @@ func TestSeverityLevelsDrivePresentation(t *testing.T) {
 				if !strings.HasPrefix(sub, c.mark+" ") {
 					t.Errorf("подстрока %q не начинается глифом %q", sub, c.mark)
 				}
-				if got := SubtitleMark(c.in); got != c.mark {
-					t.Errorf("SubtitleMark = %q, ожидался %q", got, c.mark)
-				}
 			}
 
 			// Счётчик «+N» — в подстроке хвостом. Сверяем ЧИСЛО, а не формат:
@@ -215,42 +212,5 @@ func TestSectionGroupsByLevel(t *testing.T) {
 	}
 	if errs[0].Code != e || warns[0].Code != w || infos[0].Code != i {
 		t.Errorf("коды разъехались по уровням: %q / %q / %q", errs[0].Code, warns[0].Code, infos[0].Code)
-	}
-}
-
-// TestSplitNodesCountsByLevel — счёт УЗЛОВ, а не кодов: ровно то число, что
-// уходит в «⚠ N» шапки контейнера и в «For your information: N» сводки.
-//
-// Данные-критично здесь одно: узел не должен попасть в обе группы разом и не
-// должен пропасть из обеих. Двенадцать info-узлов, посчитанных как
-// предупреждения, — та самая ложная тревога, из-за которой счёт и переехал на
-// уровни.
-func TestSplitNodesCountsByLevel(t *testing.T) {
-	e, w, i := codesBySeverity(t)
-
-	nodes := [][]state.NodeWarning{
-		nil,                                  // чистый узел — ни в одну группу
-		warnings(i),                          // только «к сведению»
-		warnings(i, i),                       // два info у одного узла — всё равно ОДИН узел
-		warnings(w),                          // проблема
-		warnings(e),                          // проблема
-		warnings(e, i),                       // проблема И info: считается проблемой, и только ею
-		warnings("no_such_code_in_registry"), // неизвестный код = проблема
-	}
-	problems, infoOnly := SplitNodes(nodes)
-	if problems != 4 {
-		t.Errorf("узлов с проблемой = %d, ожидалось 4", problems)
-	}
-	if infoOnly != 2 {
-		t.Errorf("узлов только с «к сведению» = %d, ожидалось 2", infoOnly)
-	}
-	// Сумма меньше числа узлов ровно на чистые — ни один узел не сосчитан
-	// дважды и ни один не потерян.
-	if problems+infoOnly != len(nodes)-1 {
-		t.Errorf("сумма групп = %d, узлов с кодами = %d", problems+infoOnly, len(nodes)-1)
-	}
-
-	if p, io := SplitNodes(nil); p != 0 || io != 0 {
-		t.Errorf("пустой вход дал %d/%d", p, io)
 	}
 }

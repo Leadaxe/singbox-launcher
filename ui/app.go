@@ -16,12 +16,6 @@ import (
 )
 
 // App manages the UI structure and tabs.
-//
-// `overlay` and `content` exist for the optional main-window click-redirect
-// overlay (see `ui/wizard_overlay.go::wizardOverlayEnabled`). When the
-// feature flag is off, `content == tabs` (bare passthrough) and `overlay`
-// stays nil — clicks on the main window flow normally even while the
-// configurator is open.
 type App struct {
 	window      fyne.Window
 	core        *core.AppController
@@ -33,10 +27,6 @@ type App struct {
 	// активной панели при переключении вкладки.
 	localPanel  *ProxyListPanel
 	remotePanel *ProxyListPanel
-	content     fyne.CanvasObject
-	// overlay is a concrete ClickRedirect component from `ui/components`.
-	// nil when `wizardOverlayEnabled` is false (current default).
-	overlay *components.ClickRedirect
 
 	// rejected — плашка «ядро выключило N серверов» на вкладке Local
 	// (SPEC 132 §6.1, core_rejected_notice.go).
@@ -183,9 +173,6 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 		}
 	}
 
-	// Сохраняем оригинальный callback, который был установлен в CreateCoreDashboardTab
-	originalUpdateCoreStatusFunc := controller.UIService.UpdateCoreStatusFunc
-
 	// refreshCoreTabIcon — динамический emoji в табе Local по состоянию
 	// sing-box. Перерисовывает label + дёргает AppTabs.Refresh чтобы
 	// табстрип реально перечитал текст. Безопасно вызывать с UI-thread
@@ -221,22 +208,8 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 		app.tabs.Refresh()
 	}
 
-	// Регистрируем комбинированный callback для обновления состояния вкладки Servers
-	// (legacy путь UpdateCoreStatusFunc — сохраняем пока на нём висят
-	// другие потребители: core_dashboard_tab.updateRunningStatus, etc.)
-	controller.UIService.UpdateCoreStatusFunc = func() {
-		// Вызываем оригинальный callback, если он есть
-		if originalUpdateCoreStatusFunc != nil {
-			originalUpdateCoreStatusFunc()
-		}
-		// Обновляем состояние вкладки Servers
-		fyne.Do(func() {
-			app.updateClashAPITabState()
-		})
-	}
-
 	// Динамическая иконка Core подписывается на ТИПИЗИРОВАННЫЙ
-	// EventBus (SPEC 047), а не на legacy UpdateCoreStatusFunc — это
+	// EventBus (SPEC 047), а не на UpdateCoreStatusFunc — это
 	// канонический канал для cross-tab реакций на смену состояния
 	// sing-box. Тот же канал слушает auto_update / proxy-active-changed
 	// логика. Subscribe идемпотентен (одна handler-регистрация на NewApp).
@@ -282,13 +255,6 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 			})
 		})
 	}
-
-	// SPEC 064: подписка на remote-override changes. Set/Clear из
-	// gear-dialog'а в Servers tab → tab немедленно re-enable / re-disable.
-	// Listener тонкий: только trigger UI refresh через fyne.Do.
-	OnOverrideChanged(func() {
-		fyne.Do(app.updateClashAPITabState)
-	})
 
 	// Local открыта на старте, но её слоты UIService перетёр конструктор
 	// Remote (панели строятся обе, а слот один). Возвращаем владение той
@@ -351,15 +317,9 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// вели себя как фоновые — шли молча до жёсткого потолка.
 	app.installCoreRejectHooks(controller)
 
-	// Инициализируем состояние вкладки + первичный рендер иконки Core.
+	// Первичный рендер иконки Core.
 	// EventBus.Subscribe не fires backfill — рендерим вручную для startup'а.
-	app.updateClashAPITabState()
 	refreshCoreTabIcon()
-
-	// Инициализируем overlay для перенаправления кликов на визард.
-	// Поведение зависит от `wizardOverlayEnabled` (см. ui/wizard_overlay.go) —
-	// по дефолту выключено, главное окно работает параллельно с визардом.
-	InitWizardOverlay(app, controller)
 
 	// Main-window keyboard shortcuts for power users — matches the
 	// right-click menu on the Update button (core_dashboard_tab.go).
@@ -397,40 +357,8 @@ func (a *App) registerShortcuts() {
 	})
 }
 
-// GetContent returns the root content for the main window (tabs alone when
-// the overlay is disabled, tabs+overlay when enabled — see
-// `wizardOverlayEnabled`).
-func (a *App) GetContent() fyne.CanvasObject {
-	if a.content != nil {
-		return a.content
-	}
-	return a.tabs
-}
-
-// updateClashAPITabState — SPEC 064 update: tab **всегда** доступна.
-//
-// Раньше (до SPEC 064) tab disable'илась когда локальный sing-box не запущен.
-// Это создало chicken-and-egg: gear-кнопка для настройки remote-endpoint
-// живёт ВНУТРИ этой вкладки, юзер не мог до неё добраться из cold-start
-// состояния (local не стартован, override ещё не задан → tab disabled →
-// gear недоступен → override никогда не задать).
-//
-// Решение: вкладка постоянно enabled. Если ни local sing-box, ни remote
-// override не активны — refresh-логика покажет «Clash API offline» в
-// ApiStatusLabel, но badge + gear остаются нажимаемыми, и юзер может
-// настроить remote или запустить local.
-//
-// Функция оставлена в качестве no-op-stub: вызывается из множества мест
-// в кодовой базе (UpdateCoreStatusFunc, EventBus subscriber, OnOverrideChanged
-// listener). Удалять hook не имеет смысла — нет cost'а, и позволяет в
-// будущем вернуть гейтинг если потребуется.
-func (a *App) updateClashAPITabState() {
-	if a.clashAPITab == nil || a.tabs == nil {
-		return
-	}
-	// SPEC 064: всегда enabled. Никаких DisableItem'ов больше нет.
-	a.tabs.EnableItem(a.clashAPITab)
-}
+// GetContent returns the root content for the main window.
+func (a *App) GetContent() fyne.CanvasObject { return a.tabs }
 
 // indexEmojiSep — returns the byte index just AFTER the first ASCII
 // space following an emoji prefix in s ("🚀 Core" → 5, "Core" → 0).

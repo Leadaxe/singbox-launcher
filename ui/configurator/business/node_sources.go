@@ -28,10 +28,8 @@
 // Глобальной уникализации (суффикс при столкновении тегов) индекс тоже не
 // повторяет — как и предупреждения, отдаёт тег первому владельцу.
 //
-// Кэш — по (путь, mtime, размер) state.json; инвалидация ПАРОЙ с
-// InvalidateConfigNodesCache / InvalidateNodeWarningsCache (память
-// `cache-invalidation-pairs`): все три проекции снимает одно событие —
-// пересборка.
+// Кэш — по (путь, mtime, размер) state.json: пересборка меняет файл, и индекс
+// перечитывается сам, как у LoadConfigNodes и LoadNodeWarnings.
 //
 // go1.20-совместимо (Win7-джоба): без slices/maps/min/max/clear.
 package business
@@ -130,16 +128,6 @@ func LoadNodeSources(path string) *NodeSourceIndex {
 	}
 	nodeSourceCache.mu.Unlock()
 	return parsed
-}
-
-// InvalidateNodeSourcesCache сбрасывает кэш индекса.
-//
-// Инвалидируется ПАРОЙ с InvalidateConfigNodesCache и
-// InvalidateNodeWarningsCache — см. шапку файла.
-func InvalidateNodeSourcesCache() {
-	nodeSourceCache.mu.Lock()
-	nodeSourceCache.byPath = nil
-	nodeSourceCache.mu.Unlock()
 }
 
 // buildNodeSourceIndex — один проход по источникам состояния.

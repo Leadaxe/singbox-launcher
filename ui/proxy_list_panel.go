@@ -1259,9 +1259,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				return
 			}
 			go func(group string) {
-				// Через EffectiveProxyTransport: учитывает remote-override
-				// (SPEC 064) и gRPC-транспорт daemon-режима — прямой
-				// APIService.SwitchProxy их не видит.
+				// Транспорт берётся по области: выбранная машина на Remote,
+				// своё ядро на Local.
 				err := ac.APIService.SwitchProxyVia(EffectiveProxyTransportIn(ac, scope), scope, group, proxyNameForCallback)
 				fyne.Do(func() {
 					if err != nil {

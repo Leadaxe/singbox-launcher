@@ -68,17 +68,6 @@ func NextFolderCopyName(m *wizardmodels.WizardModel, name string) string {
 	return nextCopyLabel(strings.TrimSpace(name), func(n string) bool { return taken[n] })
 }
 
-// FolderTagPrefix — префикс тег-политики папки по ULID (пусто — нет политики
-// или папки).
-func FolderTagPrefix(m *wizardmodels.WizardModel, folderID string) string {
-	if idx, err := lookupFolderIndex(m, folderID); err == nil {
-		if tp := m.Sources[idx].TagPolicy; tp != nil {
-			return tp.Prefix
-		}
-	}
-	return ""
-}
-
 // DuplicateNode — копия узла (srcIndex, rawTag) сразу под оригиналом, в том же
 // месте, ВЫКЛЮЧЕННАЯ, с именем «<имя> #2». Возвращает имя копии.
 //
@@ -89,7 +78,7 @@ func FolderTagPrefix(m *wizardmodels.WizardModel, folderID string) string {
 //     подписки его не трогает.
 //
 // Выключена — иначе копия сразу встала бы во все Направления и группы рядом
-// с оригиналом (то же, что у DuplicateFolder). Каталог Tailscale новый: общий
+// с оригиналом (то же, что у DuplicateFolderWithPrefix). Каталог Tailscale новый: общий
 // сделал бы два узла одной машиной. Ссылки на оригинал не меняются.
 func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (string, error) {
 	src, node, err := lookupNodeForMove(m, srcIndex, rawTag)

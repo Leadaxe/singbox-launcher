@@ -237,7 +237,6 @@ func (c *ruleFormCtx) changed() {
 
 // condField — поле одного ключа условия.
 type condField interface {
-	object() fyne.CanvasObject
 	// value — значение для тела; nil — поле пусто. strict — с проверкой
 	// (Save), иначе как набрано (живые подсказки, Preview).
 	value(strict bool) (interface{}, error)
@@ -503,7 +502,6 @@ func stringsValue(items []string) interface{} {
 
 type linesField struct{ entry *widget.Entry }
 
-func (f *linesField) object() fyne.CanvasObject { return f.entry }
 func (f *linesField) value(bool) (interface{}, error) {
 	return stringsValue(ParseLines(f.entry.Text, false)), nil
 }
@@ -511,7 +509,6 @@ func (f *linesField) setEnabled(on bool) { setEntryEnabled(f.entry, on) }
 
 type portsField struct{ entry *widget.Entry }
 
-func (f *portsField) object() fyne.CanvasObject { return f.entry }
 func (f *portsField) value(strict bool) (interface{}, error) {
 	var out []interface{}
 	split := strings.FieldsFunc(f.entry.Text, func(r rune) bool {
@@ -536,7 +533,6 @@ func (f *portsField) setEnabled(on bool) { setEntryEnabled(f.entry, on) }
 
 type boolField struct{ check *widget.Check }
 
-func (f *boolField) object() fyne.CanvasObject { return f.check }
 func (f *boolField) value(bool) (interface{}, error) {
 	if f.check.Checked {
 		return true, nil
@@ -592,7 +588,6 @@ func newEnumField(wheel *components.WheelThrough, k registry.RuleConditionKey, i
 	return f
 }
 
-func (f *enumField) object() fyne.CanvasObject { return f.box }
 func (f *enumField) value(bool) (interface{}, error) {
 	var out []string
 	for i, c := range f.chips {
@@ -617,7 +612,6 @@ func (f *enumField) setEnabled(on bool) {
 
 type processesField struct{ list *processListField }
 
-func (f *processesField) object() fyne.CanvasObject { return f.list.object() }
 func (f *processesField) value(bool) (interface{}, error) {
 	return stringsValue(f.list.values()), nil
 }
@@ -625,7 +619,6 @@ func (f *processesField) setEnabled(on bool) { f.list.setEnabled(on) }
 
 type refsValueField struct{ refs *refsField }
 
-func (f *refsValueField) object() fyne.CanvasObject { return f.refs.object() }
 func (f *refsValueField) value(strict bool) (interface{}, error) {
 	refs, err := f.refs.values(strict)
 	if err != nil {

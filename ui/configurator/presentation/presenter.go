@@ -176,7 +176,7 @@ func (p *WizardPresenter) DialogParent() fyne.Window {
 //     WARP) call HoldCloseWhileOpen instead: no overlay, only the close guard.
 //
 // See `docs/ARCHITECTURE.md` UIService entry for the relation with
-// `WizardWindowEntry.FocusChildWindows` / `wizardOverlayEnabled`.
+// `WizardWindowEntry.FocusChildWindows`.
 
 // OpenViewWindow returns the open View (source servers) window if any.
 func (p *WizardPresenter) OpenViewWindow() fyne.Window { return p.openViewWindow }

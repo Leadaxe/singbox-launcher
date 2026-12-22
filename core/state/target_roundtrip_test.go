@@ -8,7 +8,7 @@ import (
 
 // Регрессия ревью-проходки №3 (найдена в рантайме, не тестами).
 //
-// SwitchConfigTarget читал remote/state.json, LoadState восстанавливал Target
+// Смена таргета окна (её больше нет) читала remote/state.json, LoadState восстанавливал Target
 // ИЗ ФАЙЛА, и если файл был legacy/без meta.target — модель тихо становилась
 // local, оставаясь показанной как remote. Следующий флаш писал remote-данные
 // в local/state.json, затирая локальную конфигурацию.
