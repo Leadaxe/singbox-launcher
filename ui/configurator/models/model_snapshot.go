@@ -22,6 +22,7 @@ func (m *WizardModel) Snapshot() *WizardModel {
 	s := *m
 	s.NodePool, s.NodePoolBySource, s.SourceNodeCounts = nil, nil, nil
 	s.AvailableOutboundsMemoRev, s.AvailableOutboundsMemoTags = 0, nil
+	s.FinalTagHoldersMemoRev, s.FinalTagHoldersMemo = 0, nil
 
 	s.Sources = SnapshotSources(m.Sources)
 	if m.GlobalOutbounds != nil {
@@ -32,6 +33,14 @@ func (m *WizardModel) Snapshot() *WizardModel {
 	}
 	if m.WarpAccounts != nil {
 		w := *m.WarpAccounts
+		if w.WG != nil {
+			wg := *w.WG
+			w.WG = &wg
+		}
+		if w.Masque != nil {
+			masque := *w.Masque
+			w.Masque = &masque
+		}
 		s.WarpAccounts = &w
 	}
 	s.LatePresetsSeeded = snapshotSlice(m.LatePresetsSeeded)
@@ -110,6 +119,9 @@ func snapshotRule(r *RuleState, copies map[*RuleState]*RuleState) *RuleState {
 	c := *r
 	c.Rule.Platforms = snapshotSlice(r.Rule.Platforms)
 	c.Rule.RuleSets = snapshotSlice(r.Rule.RuleSets)
+	for i := range c.Rule.RuleSets {
+		c.Rule.RuleSets[i] = snapshotSlice(c.Rule.RuleSets[i])
+	}
 	c.Rule.Rule = snapshotJSONMap(r.Rule.Rule)
 	c.Rule.Rules = snapshotSlice(r.Rule.Rules)
 	for i := range c.Rule.Rules {
