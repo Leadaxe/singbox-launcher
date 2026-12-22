@@ -4,6 +4,7 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -108,7 +109,11 @@ func (svc *ConfigService) RunParserProcess() {
 	if err != nil {
 		debuglog.ErrorLog("RunParser: subscriptions refresh failed: %v", err)
 		if ac.UIService != nil && ac.UIService.ShowSubsResultFunc != nil {
-			ac.UIService.ShowSubsResultFunc(false, err.Error())
+			// Итог «ни одна не обновилась» Update показал сам.
+			var notRefreshed *SubscriptionsNotRefreshedError
+			if !errors.As(err, &notRefreshed) {
+				ac.UIService.ShowSubsResultFunc(false, err.Error())
+			}
 		} else {
 			ac.ShowParserError(fmt.Errorf("refresh subscriptions: %w", err))
 		}
@@ -117,22 +122,54 @@ func (svc *ConfigService) RunParserProcess() {
 	debuglog.InfoLog("RunParser: cache refreshed; config.json rebuilt by UpdateConfigFromSubscriptions")
 }
 
-// parserSuccessToastMessage formats the toast shown after a successful
-// subscriptions refresh. Toast intentionally talks about cache (the actual
-// thing Update produces in SPEC 045) and prompts user to Rebuild for the
-// changes to land in `config.json`.
-func parserSuccessToastMessage(result *config.OutboundGenerationResult) string {
-	if result == nil || result.TotalSources <= 0 {
-		return "Subscriptions refreshed. Press Rebuild or Restart to apply."
+// SubscriptionsNotRefreshedError — ни одна подписка не обновилась: узлы
+// остались прежними. Итог уже показан через ShowSubsResultFunc.
+type SubscriptionsNotRefreshedError struct {
+	Failed int
+	Reason string // ошибка последней неудачной загрузки
+}
+
+func (e *SubscriptionsNotRefreshedError) Error() string {
+	return fmt.Sprintf("subscriptions were not refreshed, %d failed, last error: %s", e.Failed, e.Reason)
+}
+
+// subscriptionsResultMessage — итог обновления для пользователя и признак
+// успеха. Счётчики — из статусов подписок (refresh), узлы и пометки — из
+// генератора; rebuildErr — исход сборки config.json после обновления.
+func subscriptionsResultMessage(refresh subscriptionsRefresh, result *config.OutboundGenerationResult, rebuildErr error) (string, bool) {
+	rejected := IsConfigRejected(rebuildErr)
+	var msg string
+	switch {
+	case refresh.NoneRefreshed():
+		msg = locale.Tf("Subscriptions were not refreshed: 0/%d sources OK (%d failed). Last error: %s",
+			refresh.Total(), refresh.Failed, refresh.LastError)
+	case refresh.Total() == 0 || result == nil:
+		msg = locale.T("Subscriptions refreshed.")
+	case refresh.Failed == 0:
+		msg = locale.Tf("Subscriptions refreshed (%d sources, %d nodes).", refresh.OK, result.NodesCount)
+	default:
+		msg = locale.Tf("Subscriptions partially refreshed: %d/%d sources OK (%d failed).",
+			refresh.OK, refresh.Total(), refresh.Failed)
+	}
+	if !refresh.NoneRefreshed() && !rejected {
+		msg += " " + locale.T("Press Rebuild or Restart to apply.")
+	}
+	msg += generationNotes(result)
+	switch {
+	case rejected:
+		msg += " " + locale.Tf("The core did not accept the new config, the previous one stays in use: %v", errors.Unwrap(rebuildErr))
+	case rebuildErr != nil:
+		msg += " " + locale.Tf("(rebuild failed: %v)", rebuildErr)
+	}
+	return msg, rebuildErr == nil && !refresh.NoneRefreshed()
+}
+
+// generationNotes — что генератор не взял в конфиг: дописывается к итогу.
+func generationNotes(result *config.OutboundGenerationResult) string {
+	if result == nil {
+		return ""
 	}
 	var msg string
-	if result.FailedSources == 0 {
-		msg = fmt.Sprintf("Subscriptions refreshed (%d sources, %d nodes). Press Rebuild or Restart to apply.",
-			result.SucceededSources, result.NodesCount)
-	} else {
-		msg = fmt.Sprintf("Subscriptions partially refreshed: %d/%d sources OK (%d failed). Press Rebuild or Restart to apply.",
-			result.SucceededSources, result.TotalSources, result.FailedSources)
-	}
 	// Узловой гейт ядра: пользователь должен узнать, ПОЧЕМУ узлы пропали из
 	// списка — молчание читается как баг парсера.
 	for _, skip := range result.CoreSkips {
@@ -204,7 +241,7 @@ func (svc *ConfigService) GenerateOutboundsFromParserConfig(
 // Per-source merge (preserve nodes from failed sources, refresh succeeded
 // ones) — отдельный TODO; пока — all-or-nothing.
 //
-// Возвращает per-source result (counts) для toast-сообщения.
+// Не обновилась ни одна подписка — *SubscriptionsNotRefreshedError.
 func (svc *ConfigService) UpdateConfigFromSubscriptions() (*config.OutboundGenerationResult, error) {
 	return svc.updateConfigFromSubscriptions(true)
 }
@@ -219,7 +256,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	ac := svc.ac
 	layout := ac.FileService.Layout
 
-	parserConfig, stateRef, err := svc.loadParserConfigForUpdate()
+	_, fetchState, err := svc.loadParserConfigForUpdate()
 	if err != nil {
 		updateParserProgress(ac, -1, fmt.Sprintf("Error: %v", err))
 		return nil, err
@@ -231,8 +268,27 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// **Lock**: SubscriptionMu сериализует с UI per-source Refresh'ами
 	// и event-triggered retry'ями (см. controller.go SubscriptionMu).
 	ac.SubscriptionMu.Lock()
-	refreshSubscriptionsMetaAndCache(stateRef, layout.Data)
+	refresh, err := refreshSubscriptionsMetaAndCache(fetchState, layout.Data)
 	ac.SubscriptionMu.Unlock()
+	if err != nil {
+		updateParserProgress(ac, -1, fmt.Sprintf("Error: %v", err))
+		return nil, err
+	}
+	debuglog.InfoLog("UpdateConfigFromSubscriptions: %d subscription(s) refreshed, %d failed", refresh.OK, refresh.Failed)
+	showResult := func(result *config.OutboundGenerationResult, rebuildErr error) {
+		if ac.UIService != nil && ac.UIService.ShowSubsResultFunc != nil {
+			msg, ok := subscriptionsResultMessage(refresh, result, rebuildErr)
+			ac.UIService.ShowSubsResultFunc(ok, msg)
+		}
+	}
+
+	// Проекция parser_config снимается в state.Load, поэтому состояние
+	// читается заново: в прежней проекции узлы — те, что были до загрузки.
+	parserConfig, stateRef, err := svc.loadParserConfigForUpdate()
+	if err != nil {
+		updateParserProgress(ac, -1, fmt.Sprintf("Error: %v", err))
+		return nil, err
+	}
 
 	subst := config.BuildVarSubstituterFromDisk(layout)
 	config.SubstituteParserConfigPlaceholders(parserConfig, subst)
@@ -271,6 +327,10 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 		// Иначе обновление единственной сломанной подписки снимало бы прежние
 		// пометки и не ставило новых — источник выглядел бы здоровым.
 		feedParserDiagnosticsOnFailure(result)
+		if refresh.NoneRefreshed() {
+			showResult(nil, nil)
+			return result, refresh.Err()
+		}
 		return result, fmt.Errorf("failed to generate outbounds: %w", err)
 	}
 	subscription.LogDuplicateTagStatistics(tagCounts, "Parser")
@@ -292,16 +352,22 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 		return result, fmt.Errorf("no nodes parsed (all sources empty or failed)")
 	}
 
-	progressCallback(100, "Subscriptions refreshed; press Rebuild or Restart to apply")
+	if !refresh.NoneRefreshed() {
+		progressCallback(100, "Subscriptions refreshed; press Rebuild or Restart to apply")
+	}
 
 	// Update success → cache свежий относительно state.proxies →
 	//   ClearCacheStale (✓ источники только что обновились);
 	//   MarkConfigStale (config.json теперь lag за кэшем — нужен Rebuild).
 	// UI окрасит 🔄 в синий, кнопка-↻ Update вернётся в нейтральный.
+	// Не обновилось ничего — кэш свежим не стал, а конфиг всё равно
+	// собирается: в отчёт сборки попадают причины неудач.
 	if ac.StateService != nil {
-		ac.StateService.ClearCacheStale()
+		if !refresh.NoneRefreshed() {
+			ac.StateService.ClearCacheStale()
+			ac.StateService.RecordUpdateSuccess()
+		}
 		ac.StateService.MarkConfigStale()
-		ac.StateService.RecordUpdateSuccess()
 	}
 	// SPEC 047 phase 6 (SPEC 070): config-status refresh теперь приходит через
 	// events.ConfigBuilt — RebuildConfigIfDirty ниже его публикует (ConfigStale
@@ -319,9 +385,12 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// сопровождается rebuild'ом, чтобы config.json не отставал от свежего
 	// cache. Best-effort: ошибка rebuild'а не отменяет успех Update'а, но
 	// её сообщение покажем пользователю в финальном toast'е.
+	//
+	// Без единого узла в подписках Rebuild снова пошёл бы за ними в сеть, а
+	// они только что не ответили.
 	var rebuildErr error
-	if triggerRebuild {
-		rebuildErr = ignoreConfigRejected(ac.RebuildConfigIfDirty())
+	if triggerRebuild && !(refresh.NoneRefreshed() && !refresh.HasNodes) {
+		rebuildErr = ac.RebuildConfigIfDirty()
 		if rebuildErr != nil {
 			debuglog.WarnLog("UpdateConfigFromSubscriptions: auto-rebuild after refresh failed: %v", rebuildErr)
 		}
@@ -330,14 +399,9 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// SPEC 045 фаза 9: финальный toast эмитим ЗДЕСЬ, не в RunParser-обёртке.
 	// Иначе при auto-update fallback'е (RebuildConfigIfDirty → Update) UI
 	// зависает на in-progress 100% — RunParser в этом пути не задействован.
-	// Сообщение учитывает rebuild error: success Update + failed Rebuild = частичный успех.
-	if ac.UIService != nil && ac.UIService.ShowSubsResultFunc != nil {
-		if rebuildErr != nil {
-			ac.UIService.ShowSubsResultFunc(false,
-				fmt.Sprintf("%s (rebuild failed: %v)", parserSuccessToastMessage(result), rebuildErr))
-		} else {
-			ac.UIService.ShowSubsResultFunc(true, parserSuccessToastMessage(result))
-		}
+	showResult(result, rebuildErr)
+	if refresh.NoneRefreshed() {
+		return result, refresh.Err()
 	}
 
 	ac.resumeAutoUpdate()

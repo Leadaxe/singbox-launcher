@@ -34,6 +34,31 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
+// subscriptionsRefresh — итог загрузки подписок по их UpdateStatus.
+type subscriptionsRefresh struct {
+	OK        int
+	Failed    int
+	LastError string // причина последней неудачи
+	HasNodes  bool   // у загружавшихся подписок есть узлы, новые или прежние
+}
+
+// Total — сколько подписок загружалось.
+func (r subscriptionsRefresh) Total() int { return r.OK + r.Failed }
+
+// NoneRefreshed — подписки есть, но не обновилась ни одна.
+func (r subscriptionsRefresh) NoneRefreshed() bool { return r.OK == 0 && r.Failed > 0 }
+
+// Err — ошибка для итога NoneRefreshed.
+func (r subscriptionsRefresh) Err() error {
+	return &SubscriptionsNotRefreshedError{Failed: r.Failed, Reason: r.LastError}
+}
+
+// subscriptionFetchFailed — последняя загрузка подписки не удалась. Ошибка
+// загрузки живёт только в UpdateStatus: refresh-функции её не возвращают.
+func subscriptionFetchFailed(src *state.Source) bool {
+	return src != nil && src.UpdateStatus != nil && src.UpdateStatus.LastStatus == "err"
+}
+
 // refreshSubscriptionsMetaAndCache — SPEC 052 phase 5: per-source HTTP fetch
 // → парсинг metadata (headers + inline #-comments) → запись raw body в
 // `bin/subscriptions/<id>.raw`, заполнение `Source.Meta`.
@@ -48,10 +73,12 @@ import (
 //   - На success: материализованные nodes[] (merge по сырому тегу),
 //     обновлённые заголовки провайдера в Meta и канонический updateStatus;
 //   - На failure: nodes[] не тронуты (SPEC 113-A), ошибка — в updateStatus;
-//   - Persist state.json через `state.Save` (atomic).
-func refreshSubscriptionsMetaAndCache(s *state.State, dataDir paths.DataDir) {
+//   - Persist state.json через `state.Save` (atomic); ошибка записи
+//     возвращается: сборка читает узлы с диска, и без записи загрузки не было.
+func refreshSubscriptionsMetaAndCache(s *state.State, dataDir paths.DataDir) (subscriptionsRefresh, error) {
+	var out subscriptionsRefresh
 	if s == nil {
-		return
+		return out, nil
 	}
 
 	dirty := false
@@ -96,15 +123,24 @@ func refreshSubscriptionsMetaAndCache(s *state.State, dataDir paths.DataDir) {
 		if refreshOneSubscriptionSource(src, settings) {
 			dirty = true
 		}
+		if subscriptionFetchFailed(src) {
+			out.Failed++
+			out.LastError = src.UpdateStatus.LastErrorMsg
+		} else {
+			out.OK++
+		}
+		if len(src.Nodes) > 0 {
+			out.HasNodes = true
+		}
 	}
 
-	// Persist state с обновлённой meta. Best-effort.
 	if dirty {
 		statePath := platform.GetWizardStatePath(dataDir)
 		if err := s.Save(statePath); err != nil {
-			debuglog.WarnLog("refreshSubscriptionsMetaAndCache: state.Save: %v", err)
+			return out, fmt.Errorf("save state after refresh: %w", err)
 		}
 	}
+	return out, nil
 }
 
 // refreshOneSubscriptionSource — атомарный fetch одного source: скачать →
@@ -578,7 +614,7 @@ func (svc *ConfigService) refreshStaleSubscriptionsAt(statePath string, mu sync.
 			continue
 		}
 		dirty = true
-		if src.UpdateStatus != nil && src.UpdateStatus.LastStatus == "err" {
+		if subscriptionFetchFailed(src) {
 			out.Failed[src.ID] = src.UpdateStatus.LastErrorMsg
 			continue
 		}
