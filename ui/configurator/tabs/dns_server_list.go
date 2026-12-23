@@ -556,8 +556,7 @@ func deleteDNSServerAt(p *wizardpresentation.WizardPresenter, index int) {
 		m.DNSFinal = ""
 	}
 	if delTag == m.DefaultDomainResolver {
-		m.DefaultDomainResolver = ""
-		m.DefaultDomainResolverUnset = true
+		m.DefaultDomainResolver = wizardbusiness.TemplateDefaultDomainResolver(m)
 	}
 	p.MarkAsChanged()
 }

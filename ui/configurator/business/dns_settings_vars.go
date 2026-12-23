@@ -79,15 +79,22 @@ func ApplyDNSVarsFromSettingsToModel(model *wizardmodels.WizardModel) {
 		}
 	}
 	if templateDeclaresDNSWizardVar(td.Vars, wizardmodels.VarDNSDefaultDomainResolver) {
-		if model.DefaultDomainResolverUnset {
-			delete(model.SettingsVars, wizardmodels.VarDNSDefaultDomainResolver)
-			model.DefaultDomainResolver = ""
-		} else if v, ok := model.SettingsVars[wizardmodels.VarDNSDefaultDomainResolver]; ok {
+		if v, ok := model.SettingsVars[wizardmodels.VarDNSDefaultDomainResolver]; ok {
 			model.DefaultDomainResolver = strings.TrimSpace(v)
 		} else if rv, ok := resolved[wizardmodels.VarDNSDefaultDomainResolver]; ok {
 			model.DefaultDomainResolver = strings.TrimSpace(rv.Scalar)
 		}
 	}
+}
+
+// TemplateDefaultDomainResolver — резолвер по умолчанию из шаблона: им
+// заменяется удалённый сервер. Пусто — шаблон его не задаёт.
+func TemplateDefaultDomainResolver(model *wizardmodels.WizardModel) string {
+	if model == nil || model.TemplateData == nil {
+		return ""
+	}
+	td := model.TemplateData
+	return wizardtemplate.VarValuesFor(td.Vars, nil, td.RawTemplate, model.Target)[wizardmodels.VarDNSDefaultDomainResolver]
 }
 
 // SyncDNSModelToSettingsVars — back-compat шим над build.ApplyDNSScalarsToVars.
@@ -102,9 +109,8 @@ func SyncDNSModelToSettingsVars(model *wizardmodels.WizardModel) {
 		model.SettingsVars = make(map[string]string)
 	}
 	build.ApplyDNSScalarsToVars(model.TemplateData, build.DNSScalars{
-		Strategy:                   model.DNSStrategy,
-		Final:                      model.DNSFinal,
-		DefaultDomainResolver:      model.DefaultDomainResolver,
-		DefaultDomainResolverUnset: model.DefaultDomainResolverUnset,
+		Strategy:              model.DNSStrategy,
+		Final:                 model.DNSFinal,
+		DefaultDomainResolver: model.DefaultDomainResolver,
 	}, model.SettingsVars)
 }

@@ -79,7 +79,7 @@ func ValidateDNSModel(model *wizardmodels.WizardModel) error {
 			return fmt.Errorf("dns.final %q must be an enabled server tag", model.DNSFinal)
 		}
 	}
-	if model.DefaultDomainResolver != "" && !model.DefaultDomainResolverUnset {
+	if model.DefaultDomainResolver != "" {
 		if _, ok := enabledTags[model.DefaultDomainResolver]; !ok {
 			return fmt.Errorf("default domain resolver %q must be an enabled server tag", model.DefaultDomainResolver)
 		}

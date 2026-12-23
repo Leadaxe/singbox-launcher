@@ -117,11 +117,9 @@ func modelBuildInputs(model *wizardmodels.WizardModel) build.Inputs {
 		DNS:         dns,
 		DNSFinal:    model.DNSFinal,
 		DNSStrategy: model.DNSStrategy,
-		// Выбранное в окне: снятый резолвер (Unset) в переменных не виден.
 		Route: build.RouteConfig{
-			FinalOutbound:             model.SelectedFinalOutbound,
-			DefaultDomainResolver:     model.DefaultDomainResolver,
-			OmitDefaultDomainResolver: model.DefaultDomainResolverUnset,
+			FinalOutbound:         model.SelectedFinalOutbound,
+			DefaultDomainResolver: model.DefaultDomainResolver,
 		},
 		Directions:  model.GlobalOutbounds,
 		DataDir:     model.DataDir,

@@ -193,7 +193,6 @@ func syncDNSMirrorFieldFromSettingsVars(model *wizardmodels.WizardModel, name st
 		model.DNSFinal = strings.TrimSpace(v)
 	case wizardmodels.VarDNSDefaultDomainResolver:
 		model.DefaultDomainResolver = strings.TrimSpace(v)
-		model.DefaultDomainResolverUnset = false
 	}
 }
 

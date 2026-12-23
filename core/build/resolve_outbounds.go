@@ -198,6 +198,11 @@ func PrepareOutboundsForGenerator(pc *configtypes.ParserConfig, rules []state.Ru
 	if td == nil {
 		return
 	}
+	// Пустой список оставляли версии до 0.9.0.1: без Направлений шаблона нет
+	// `proxy-out`, и собирать нечего.
+	if len(pc.ParserConfig.Outbounds) == 0 {
+		pc.ParserConfig.Outbounds = td.GlobalOutbounds()
+	}
 	_ = MigrateOutboundsToReferencedShape(&pc.ParserConfig.Outbounds, rules, td, target)
 	SyncOutboundsWithTemplate(rules, &pc.ParserConfig.Outbounds, td.Presets, TemplateOutboundTags(td), target)
 	MergeOutboundUpdatesInPlace(pc, td, target)

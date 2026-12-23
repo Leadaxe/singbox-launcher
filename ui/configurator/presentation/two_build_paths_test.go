@@ -40,6 +40,23 @@ func buildReportLines(t *testing.T) []string {
 	return out
 }
 
+// urltestInterval — интервал проверки группы tag в конфиге.
+func urltestInterval(t *testing.T, cfg []byte, tag string) string {
+	t.Helper()
+	var parsed struct {
+		Outbounds []struct{ Tag, Interval string } `json:"outbounds"`
+	}
+	if err := json.Unmarshal(jsonc.ToJSON(cfg), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range parsed.Outbounds {
+		if o.Tag == tag {
+			return o.Interval
+		}
+	}
+	return ""
+}
+
 // TestBothBuildPathsAgree — одно состояние через боевую сборку (Save, Start) и
 // через сборку Конфигуратора («Итог», конфиг машины) даёт один конфиг и один
 // отчёт. В состоянии всё, на чём пути расходились: правило на узел подписки,
@@ -93,7 +110,8 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			}
 			s := corestate.New()
 			s.Sources = append(append([]corestate.Source(nil), c.sources...), off)
-			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate},
+			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate, Updates: []config.OutboundUpdate{
+				{Ref: config.RefUser, Patch: map[string]interface{}{"type": "urltest", "options": map[string]interface{}{"interval": "@urltest_interval"}}}}},
 				{Tag: "vpn-off", Type: "selector", AddOutbounds: []string{"direct-out"}, Disabled: true}}
 			s.Rules = append(corestate.SeedRequiredRules(nil, wizardtemplate.RuleOrderSpecs(td.Presets)),
 				rule("To subscription node", "sub.example", "SUB-NODE"), rule("To own server", "own.example", "OWN"), rule("To nowhere", "gone.example", "GONE-TARGET"), rule("To switched off", "off.example", "OFF"), uncached)
@@ -174,6 +192,12 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			for _, want := range []string{"own.example", `"OWN"`} {
 				if !strings.Contains(cfg, want) {
 					t.Errorf("в конфиге нет %s", want)
+				}
+			}
+			// Интервал из Settings — у Направления с правкой и у его автогруппы.
+			for _, tag := range []string{"proxy-out", "proxy-out-auto"} {
+				if got := urltestInterval(t, live, tag); got != "7m" {
+					t.Errorf("%s: interval %q, в Settings 7m", tag, got)
 				}
 			}
 			for _, gone := range []string{"sub.example", "gone.example", "off.example", "uncached", "vpn-off"} {
@@ -269,19 +293,6 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				if got := strings.Contains(strings.Join(buildReportLines(t), "\n"), "SUB-NODE"); got != want {
 					t.Errorf("шаг %d: цель в отчёте: %v, нужно %v", i, got, want)
 				}
-			}
-
-			// Резолвер снят в окне: в конфиге ключа нет, а не умолчание шаблона.
-			model.DefaultDomainResolver, model.DefaultDomainResolverUnset = "", true
-			if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
-				t.Fatal(err)
-			}
-			unset, _, err := wizardbusiness.BuildFinalReportConfig(model)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(wizard, `"default_domain_resolver"`) || strings.Contains(unset, `"default_domain_resolver"`) {
-				t.Errorf("снятый резолвер остался в конфиге:\n%s", unset)
 			}
 		})
 	}

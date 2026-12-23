@@ -59,18 +59,6 @@ func TestApplyDNSScalarsToVars_IndependentCacheCleanup(t *testing.T) {
 	}
 }
 
-// TestApplyDNSScalarsToVars_ResolverUnsetDeletes — Unset=true → удаление,
-// даже если значение непустое.
-func TestApplyDNSScalarsToVars_ResolverUnsetDeletes(t *testing.T) {
-	td := tdWithVars("dns_default_domain_resolver")
-	vars := map[string]string{"dns_default_domain_resolver": "old"}
-	cfg := DNSScalars{DefaultDomainResolver: "newval", DefaultDomainResolverUnset: true}
-	ApplyDNSScalarsToVars(td, cfg, vars)
-	if _, has := vars["dns_default_domain_resolver"]; has {
-		t.Errorf("Unset=true → delete despite value: %v", vars)
-	}
-}
-
 // TestApplyDNSScalarsToVars_TrimsWhitespace — TrimSpace применяется к значению.
 func TestApplyDNSScalarsToVars_TrimsWhitespace(t *testing.T) {
 	td := tdWithVars("dns_final")

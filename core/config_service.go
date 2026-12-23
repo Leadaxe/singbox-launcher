@@ -221,9 +221,9 @@ func (svc *ConfigService) GenerateNodeJSON(node *config.ParsedNode) (string, err
 }
 
 // GenerateOutboundsFromParserConfig delegates to config.GenerateOutboundsFromParserConfig.
-// Hotfix v0.8.8.1: resolves `@varname` placeholders in parser_config.outbounds[]
-// options (template defaults from wizard_template.json + user overrides from
-// state.json settings_vars) before generation. See core/config/varsubst.go.
+// The generator resolves `@varname` placeholders in group options from the
+// template defaults and the Settings values picked here. See
+// core/config/varsubst.go.
 func (svc *ConfigService) GenerateOutboundsFromParserConfig(
 	parserConfig *config.ParserConfig,
 	tagCounts map[string]int,
@@ -243,13 +243,14 @@ func (svc *ConfigService) GenerateOutboundsFromParserConfig(
 		settingsVars = config.LoadStateSettingsVars(layout.Data)
 	}
 	td, err := template.LoadTemplateData(layout)
+	var vars config.VarSubstituter
 	if err != nil {
-		config.SubstituteParserConfigPlaceholders(parserConfig, config.BuildVarSubstituterFor(layout, settingsVars, target))
+		vars = config.BuildVarSubstituterFor(layout, settingsVars, target)
 	} else {
-		config.SubstituteParserConfigPlaceholders(parserConfig, config.NewVarSubstituter(td.Vars, td.RawTemplate, settingsVars, target))
+		vars = config.NewVarSubstituter(td.Vars, td.RawTemplate, settingsVars, target)
 	}
 	return config.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback,
-		directionBuildOptionsFrom(td))
+		directionBuildOptionsFrom(td, vars))
 }
 
 // UpdateConfigFromSubscriptions — **pure cache-refresh pipeline**.
@@ -259,8 +260,8 @@ func (svc *ConfigService) GenerateOutboundsFromParserConfig(
 // per-source кэши `bin/subscriptions/<id>.raw` свежими нодами из подписок.
 //
 //	parser_config (из state.json)
-//	  → SubstituteParserConfigPlaceholders (resolve @vars)
-//	  → GenerateOutboundsFromParserConfig (network → []ParsedNode → []OutboundJSON)
+//	  → GenerateOutboundsFromParserConfig (network → []ParsedNode → []OutboundJSON,
+//	    resolves @vars in group options)
 //	  → bin/subscriptions/<id>.raw (per-source raw body на диск)
 //	  → MarkConfigStale (config stale, нужен Rebuild)
 //
@@ -316,7 +317,6 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	if terr != nil {
 		td = nil
 	}
-	config.SubstituteParserConfigPlaceholders(parserConfig, varSubstituterFor(layout, td, stateRef))
 
 	// Шаблон не загрузился — обновление идёт без него: Направления остаются как
 	// в состоянии.
@@ -335,7 +335,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// здесь не читаются и не парсятся, поэтому и подставлять их некуда.
 	tagCounts := make(map[string]int)
 	result, err := config.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback,
-		directionBuildOptionsFrom(td))
+		directionBuildOptionsFrom(td, varSubstituterFor(layout, td, stateRef)))
 	if err != nil {
 		progressCallback(-1, locale.Tf("Error: %s", err.Error()))
 		// Причины по источникам приезжают вместе с ошибкой (генератор отдаёт
@@ -619,15 +619,16 @@ func varSubstituterFor(l paths.Layout, td *template.TemplateData, s *state.State
 	return config.NewVarSubstituter(td.Vars, td.RawTemplate, vars, target)
 }
 
-// directionBuildOptionsFrom — то же для уже загруженного шаблона.
+// directionBuildOptionsFrom — что генератору нужно от шаблона и Settings.
 //
 // nil-safe: часть путей сборки (тесты, legacy-фолбэк кэша) работает без
 // шаблона вовсе.
-func directionBuildOptionsFrom(td *template.TemplateData) config.DirectionBuildOptions {
+func directionBuildOptionsFrom(td *template.TemplateData, vars config.VarSubstituter) config.DirectionBuildOptions {
 	if td == nil {
-		return config.DirectionBuildOptions{}
+		return config.DirectionBuildOptions{Vars: vars}
 	}
 	return config.DirectionBuildOptions{
+		Vars:        vars,
 		TwinOptions: td.DirectionTwinOptions(),
 		BlockTag:    td.DirectionMagicTag("block", ""),
 		DirectTag:   td.DirectionMagicTag("direct", ""),

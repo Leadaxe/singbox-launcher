@@ -13,11 +13,7 @@ type RouteConfig struct {
 	FinalOutbound string
 	// DefaultDomainResolver — переопределяет тег route.default_domain_resolver
 	// (у объектной формы — поле server, прочие поля шаблона остаются).
-	// Игнорируется, если OmitDefaultDomainResolver=true.
 	DefaultDomainResolver string
-	// OmitDefaultDomainResolver — true → ключ default_domain_resolver удаляется
-	// из секции (даже если был в шаблоне).
-	OmitDefaultDomainResolver bool
 	// SwitchedOff — SwitchedOffDirections профиля: причина, по которой цели
 	// route.final в конфиге нет.
 	SwitchedOff map[string]bool
@@ -37,9 +33,7 @@ func MergeRouteSection(raw json.RawMessage, cfg RouteConfig) (json.RawMessage, e
 		route["final"] = cfg.FinalOutbound
 	}
 
-	if cfg.OmitDefaultDomainResolver {
-		delete(route, "default_domain_resolver")
-	} else if s := strings.TrimSpace(cfg.DefaultDomainResolver); s != "" {
+	if s := strings.TrimSpace(cfg.DefaultDomainResolver); s != "" {
 		// Объектная форма шаблона ({server, disable_optimistic_cache, …},
 		// SPEC 166 волна 3) сохраняется: меняется только server.
 		_, isObject := resolverTarget(route["default_domain_resolver"])

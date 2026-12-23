@@ -271,8 +271,7 @@ type WizardModel struct {
 	DNSStrategy  string
 	// DNSIndependentCache — УДАЛЕНО: independent_cache deprecated в sing-box
 	// 1.14.0 (кэш всегда per-transport). Поле снято из UI/model/emit.
-	DefaultDomainResolver      string
-	DefaultDomainResolverUnset bool // resolver explicitly omitted; omit route.default_domain_resolver in output
+	DefaultDomainResolver string
 }
 
 // NewWizardModel создает новую модель визарда с начальными значениями.

@@ -52,17 +52,6 @@ func TestMergeRouteSection_FinalOverride(t *testing.T) {
 	}
 }
 
-// TestMergeRouteSection_OmitDefaultDomainResolver — ключ удаляется при флаге.
-func TestMergeRouteSection_OmitDefaultDomainResolver(t *testing.T) {
-	tmpl := json.RawMessage(`{"default_domain_resolver":"local"}`)
-	cfg := RouteConfig{OmitDefaultDomainResolver: true}
-	got, _ := MergeRouteSection(tmpl, cfg)
-	m := unmarshalRoute(t, got)
-	if _, has := m["default_domain_resolver"]; has {
-		t.Errorf("default_domain_resolver must be removed when Omit=true: %v", m)
-	}
-}
-
 // TestMergeRouteSection_DefaultDomainResolverOverride — переопределение значения.
 func TestMergeRouteSection_DefaultDomainResolverOverride(t *testing.T) {
 	tmpl := json.RawMessage(`{"default_domain_resolver":"old"}`)

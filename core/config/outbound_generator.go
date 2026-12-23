@@ -757,10 +757,7 @@ func GenerateOutboundsFromParserConfig(
 		// чтобы `@urltest_*` в опциях двойников и авто-групп замены
 		// подставились штатно; узлы-группы копируют свои опции при эмиссии,
 		// поэтому подстановка — до неё.
-		//
-		// Hotfix v0.8.8.1: nil substituter falls back to v0.8.6 hard-coded
-		// defaults for the three known URLTest placeholders (varsubst.go).
-		Prepared: func() { SubstituteParserConfigPlaceholders(parserConfig, nil) },
+		Prepared: func() { SubstituteParserConfigPlaceholders(parserConfig, directions.Vars) },
 		Before:   before,
 	}, collect)
 

@@ -66,13 +66,11 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 	if subst == nil {
 		subst = varSubstituterFor(l, td, s)
 	}
-	config.SubstituteParserConfigPlaceholders(&parserCfg, subst)
-
 	build.PrepareOutboundsForGenerator(&parserCfg, s.Rules, td, build.TargetSpecFromState(s))
 
 	tagCounts := make(map[string]int)
 	result, err := config.GenerateOutboundsFromParserConfig(&parserCfg, tagCounts, nil,
-		directionBuildOptionsFrom(td))
+		directionBuildOptionsFrom(td, subst))
 	if err != nil && enabledSubs > 0 && len(empty) == enabledSubs {
 		return nil, result, fmt.Errorf("%w: %d subscription(s) have no materialized nodes (e.g. %s)",
 			ErrNoMaterializedNodes, len(empty), empty[0])

@@ -285,9 +285,7 @@ func (p *WizardPresenter) dnsHoldersState() (*corestate.State, *corestate.Record
 	}
 	wizardmodels.ApplyDNSTemplateVarsToState(&st.DNS, m.DNSTemplateVars)
 	st.DNS.Final = m.DNSFinal
-	if !m.DefaultDomainResolverUnset {
-		st.DNS.DefaultDomainResolver = m.DefaultDomainResolver
-	}
+	st.DNS.DefaultDomainResolver = m.DefaultDomainResolver
 	return st, wizardtemplate.RecordVarDeclsFor(m.TemplateData, m.SettingsVars, m.Target)
 }
 

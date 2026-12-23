@@ -151,7 +151,6 @@ func (p *WizardPresenter) refreshDNSSelectsFromModel() {
 			if len(tags) > 0 {
 				sel = tags[0]
 				p.model.DefaultDomainResolver = sel
-				p.model.DefaultDomainResolverUnset = false
 			} else {
 				sel = ""
 			}
@@ -433,9 +432,8 @@ func (p *WizardPresenter) syncGUIToModelDNS(ready bool) bool {
 		} else if sel != "" {
 			if dnsSelectReadLooksStale(sel, mt, p.model) {
 				// keep model
-			} else if p.model.DefaultDomainResolver != sel || p.model.DefaultDomainResolverUnset {
+			} else if p.model.DefaultDomainResolver != sel {
 				p.model.DefaultDomainResolver = sel
-				p.model.DefaultDomainResolverUnset = false
 				changed = true
 			}
 		}

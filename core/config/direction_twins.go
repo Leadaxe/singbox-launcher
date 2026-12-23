@@ -187,6 +187,12 @@ type DirectionBuildOptions struct {
 	// парной urltest-группы, включая ссылки на переменные ("@urltest_url").
 	TwinOptions map[string]interface{}
 
+	// Vars — значения Settings для ссылок `@name` в опциях Направлений, их
+	// двойников, свёрток и автогрупп. Подставляет сам генератор, когда все
+	// группы развёрнуты: раньше двойника ещё нет. nil — встроенные умолчания
+	// `@urltest_*` (varsubst.go).
+	Vars VarSubstituter
+
 	// BlockTag / DirectTag — теги служебных outbound'ов принимающего
 	// конфига (`group_templates.magic_nodes.{block,direct}`). Имена не
 	// универсальны — в лаунчере это `block-out` и `direct-out`, — и

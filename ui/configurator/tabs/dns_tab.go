@@ -372,16 +372,10 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	markResolverChanged := func(value string) {
 		v := strings.TrimSpace(value)
 		if v == "" {
-			if mod.DefaultDomainResolver != "" || !mod.DefaultDomainResolverUnset {
-				mod.DefaultDomainResolver = ""
-				mod.DefaultDomainResolverUnset = true
-				presenter.MarkAsChanged()
-			}
 			return
 		}
-		if mod.DefaultDomainResolver != v || mod.DefaultDomainResolverUnset {
+		if mod.DefaultDomainResolver != v {
 			mod.DefaultDomainResolver = v
-			mod.DefaultDomainResolverUnset = false
 			presenter.MarkAsChanged()
 		}
 	}
