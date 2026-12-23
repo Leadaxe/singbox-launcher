@@ -89,10 +89,11 @@
 
 `core/build`:
 
+- inputs of the build and everything derived from them, one for the state file and the window (`inputs.go`);
 - resolvers of DNS, rules and outbounds, shared by the build and the preview;
 - expansion of presets, loops over nodes;
 - the graph sanitizer; TLS transforms; TUN stack and other settings that depend on the core version;
-- synchronization of the state's outbounds with the template.
+- synchronization of the state's outbounds with the template and their full bodies for the generator.
 
 `core/config`:
 
@@ -148,7 +149,7 @@
 |---|---|
 | `ui/configurator/models` | `WizardModel` and its copy for background work (`Snapshot`), order of rules and DNS records, conditions of a rule. |
 | `ui/configurator/utils` | Constants and text shortening for the Configurator. |
-| `ui/configurator/business` | Logic of the Configurator behind `UIUpdater`: sources and folders, node pool, Directions, DNS, the model of the node form, build from the model, reading of a built config for the UI. Does not use Fyne itself. |
+| `ui/configurator/business` | Logic of the Configurator behind `UIUpdater`: sources and folders, node pool, Directions, DNS, the model of the node form, inputs of the build from the model, reading of a built config for the UI. Does not use Fyne itself. |
 | `ui/configurator/treepick` | Choice of a target from a two-level tree: detour, rule target. |
 | `ui/configurator/presentation` | `WizardPresenter`: opening and saving a state, moving values between widgets and the model, `InUI` and `SourcesChanged`, child windows, building a machine's config. |
 

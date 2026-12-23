@@ -183,8 +183,9 @@ AppController.RebuildConfigIfDirty    (not on the UI thread; no-op if clean and 
      │   buildSnapshotFromState — outbounds from nodes[], no network
      │     no enabled subscription has nodes → Update first
      │   ensureMissingRuleSets — download missing rule sets, 20 s at most
-     │   StartBuildReport
-     │   buildContextFromState → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
+     │   StartBuildReportFromNodes — a new report attempt with the losses of the nodes
+     │   stateBuildInputs → build.Inputs; BuildConfigReported → build.Build
+     │   Inputs.Context → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
      ▼
 Resolvers  — pure functions over the state and the template
      │
@@ -215,10 +216,10 @@ Resolvers  — pure functions over the state and the template
      │     attach metadata: IsDirect / IsTemplate / IsPreset / HasUserPatch /
      │                      Required / PresetLabel
      │
-     ├─► (headless paths only) ────────────────────────────────────
+     ├─► PrepareOutboundsForGenerator ─────────────────────────────
      │   MigrateOutboundsToReferencedShape + SyncOutboundsWithTemplate
-     │     ensures the parserCfg view is in sync (defensive — UI paths
-     │     already synced it in CreateStateFromModel)
+     │     brings the parserCfg view in line with the template and the
+     │     enabled presets
      │   MergeOutboundUpdatesInPlace(parserCfg, template)
      │     resolves the template body for referenced entries
      │     and takes the inline one for direct; then applies the Updates[] stack
@@ -279,20 +280,35 @@ coreRejectLoop: config.json.candidate-* → sing-box check
      │              the caller gets ConfigRejectedError
 ```
 
-The Configurator builds the same way (Final, a machine's config), but from a snapshot
-of its model: `SnapshotForBuild` → parse → `build.BuildConfig` →
-`FeedBuildReportFromBuild`. `TestBothBuildPathsAgree` compares the two. This computer
-and every machine keep the report of their own last build (`StartBuildReportFor`,
-`BuildReportFor`).
+The Configurator builds with the same functions (Final, a machine's config), but from a
+snapshot of its model: `SnapshotForBuild` → parse → `modelBuildInputs` →
+`BuildConfigReported`. `TestBothBuildPathsAgree` compares the config and the report of
+the two sources. This computer and every machine keep the report of their own last
+build (`StartBuildReportFor`, `BuildReportFor`).
+
+**Inputs of the build** (`build.Inputs`) — what the two sources fill in:
+
+| Input | State file (`stateBuildInputs`) | Window model (`modelBuildInputs`) |
+|---|---|---|
+| Target | `meta` of the state | target of the window, for a machine with its folders |
+| Settings values | `vars` of the state | `SettingsVars` with the scalars of the DNS tab |
+| Nodes | emission from `nodes[]`, without comments | last parse of the model, node names kept as comments |
+| Rules, DNS records | the state, brought to the record norms in memory | the model, converted the way Save does it |
+| Default direction, default resolver | come as variables | the choice made in the window |
+| Folder of rule sets for the core | none: the launcher's own | `ResourceDir` of the machine |
+
+Everything derived from them — presets for the target OS, missing secrets, variable
+declarations, the DNS library of the template, downloaded rule sets, switched-off
+Directions — is computed once, in `Inputs.Context`.
 
 **The resolver pattern** — `ResolveDNS`, `ResolveRouteTagged` and
 `MergeOutboundUpdates` are pure functions without I/O. The UI and the build use the
 same resolved view, so the preview does not differ from the config.
 
-**Paths without a window** (`buildSnapshotFromState`, `UpdateConfigFromSubscriptions`)
-read the state from disk, repeat the sync with the template and then call
-`MergeOutboundUpdatesInPlace` for the generator. In a window the model is already
-synchronized.
+**Directions for the generator.** `buildSnapshotFromState`,
+`UpdateConfigFromSubscriptions` and the parse of the Configurator prepare them with one
+`build.PrepareOutboundsForGenerator`, on a one-off copy: the stack of edits is lost in
+it, so the result never goes back to the state or the model.
 
 ### 3.1 DNS servers of the template ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md))
 

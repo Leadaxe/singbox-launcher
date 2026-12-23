@@ -607,16 +607,19 @@ error comes when the build itself stops over Default direction (§7).
 The stale mark is removed only if the state was not changed since the build began
 (`ClearConfigStaleSince`).
 
-### 6.4 Two build paths, one report
+### 6.4 One build, two sources of inputs
 
-The config is built in two places: `RebuildConfigIfDirty` works from the state file,
-the Configurator (Final and a machine's config) from the model. Both use the same
-`build.BuildConfig`, and everything that was lost — nodes, rules, detours, settings
-of the template — goes to the build report through one entry,
-`FeedBuildReportFromBuild`. A new kind of loss is added there.
+The config has one build and two sources: `RebuildConfigIfDirty` works from the state
+file, the Configurator (Final and a machine's config) from a snapshot of its model.
+Each source only fills in `build.Inputs` (`core.stateBuildInputs`,
+`business.modelBuildInputs`). What follows from the inputs is computed in
+`Inputs.Context`; `core.BuildConfigReported` runs the build and writes everything that
+was lost — nodes, rules, detours, settings of the template — to the build report. A
+new derived value goes to `Inputs.Context`, a new kind of loss to
+`FeedBuildReportFromBuild`; neither is written in a source.
 
-`TestBothBuildPathsAgree` builds one state both ways and compares the config and the
-report. It is the guard for any change of either path.
+`TestBothBuildPathsAgree` builds one state from both sources and compares the config
+and the report. It is the guard for any change of either source.
 
 The report is kept per attempt (`config.StartBuildReport`, `BuildReportOf`): a
 foreign build started meanwhile does not erase the losses of this one. It is
@@ -690,7 +693,9 @@ The build is a **pure pipeline** (ADR-070-5). Network, files and messages are in
 state (materialized nodes[])  +  template
             │
             ▼
-buildContextFromState → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
+build.Inputs (from the state file or the window model, §6.4)
+            ▼
+Inputs.Context → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
             ▼
 build.BuildConfig  (pure)
             ├─► sanitizeOutboundGraph   one walk over all edges between outbounds

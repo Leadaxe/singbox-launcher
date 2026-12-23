@@ -134,7 +134,7 @@
 - A wrong port shows one error window instead of two.
 
 ### Technical / Internal
--
+- **The config is built in one place.** Save, Start, the Final tab and the config of a connected machine used to prepare the build separately; now they share one build, and the config itself stays the same.
 
 ## RU
 ### Основное
@@ -268,4 +268,4 @@
 - При неверном порте окно ошибки появляется один раз, а не два.
 
 ### Техническое / Внутреннее
--
+- **Конфиг собирается в одном месте.** Сохранение, запуск, вкладка Final и конфиг подключённой машины раньше готовили сборку по отдельности; теперь сборка у них общая, а сам конфиг остаётся прежним.

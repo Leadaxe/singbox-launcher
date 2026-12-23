@@ -179,8 +179,9 @@ AppController.RebuildConfigIfDirty    (не из UI-потока; без отм�
      │   buildSnapshotFromState — outbound'ы из nodes[], без сети
      │     ни у одной включённой подписки нет узлов → сначала Update
      │   ensureMissingRuleSets — докачать недостающие наборы, не дольше 20 с
-     │   StartBuildReport
-     │   buildContextFromState → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
+     │   StartBuildReportFromNodes — новая попытка отчёта с потерями узлов
+     │   stateBuildInputs → build.Inputs; BuildConfigReported → build.Build
+     │   Inputs.Context → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
      ▼
 Резолверы  — чистые функции над состоянием и шаблоном
      │
@@ -211,10 +212,9 @@ AppController.RebuildConfigIfDirty    (не из UI-потока; без отм�
      │     attach metadata: IsDirect / IsTemplate / IsPreset / HasUserPatch /
      │                      Required / PresetLabel
      │
-     ├─► (headless paths only) ────────────────────────────────────
+     ├─► PrepareOutboundsForGenerator ─────────────────────────────
      │   MigrateOutboundsToReferencedShape + SyncOutboundsWithTemplate
-     │     ensures parserCfg view синхронизирована (defensive — UI-paths
-     │     уже sync'нули в CreateStateFromModel)
+     │     приводит parserCfg к шаблону и включённым пресетам
      │   MergeOutboundUpdatesInPlace(parserCfg, template)
      │     для referenced entries резолвит template body,
      │     для direct берёт inline; затем apply Updates[] стек в order
@@ -274,18 +274,35 @@ coreRejectLoop: config.json.candidate-* → sing-box check
      │              вызывающий получает ConfigRejectedError
 ```
 
-Конфигуратор собирает так же («Итог», конфиг машины), но по снимку своей модели:
-`SnapshotForBuild` → разбор → `build.BuildConfig` → `FeedBuildReportFromBuild`. Два
-пути сравнивает `TestBothBuildPathsAgree`. Отчёт последней сборки у этого компьютера и
-у каждой машины свой (`StartBuildReportFor`, `BuildReportFor`).
+Конфигуратор собирает теми же функциями («Итог», конфиг машины), но по снимку своей
+модели: `SnapshotForBuild` → разбор → `modelBuildInputs` → `BuildConfigReported`.
+Конфиг и отчёт двух источников сравнивает `TestBothBuildPathsAgree`. Отчёт последней
+сборки у этого компьютера и у каждой машины свой (`StartBuildReportFor`,
+`BuildReportFor`).
+
+**Входы сборки** (`build.Inputs`) — что заполняют два источника:
+
+| Вход | Файл состояния (`stateBuildInputs`) | Модель окна (`modelBuildInputs`) |
+|---|---|---|
+| Цель | `meta` состояния | цель окна, у машины — с её папками |
+| Значения Settings | `vars` состояния | `SettingsVars` со скалярами вкладки DNS |
+| Узлы | эмиссия из `nodes[]`, без комментариев | последний разбор модели, имена узлов остаются комментариями |
+| Правила, DNS-записи | состояние, приведённое в памяти к нормам записей | модель, переведённая так же, как при Save |
+| Default direction, резолвер по умолчанию | приходят переменными | выбор, сделанный в окне |
+| Папка наборов правил для ядра | нет: своя у лаунчера | `ResourceDir` машины |
+
+Всё, что из них выводится, — пресеты под ОС цели, недостающие секреты, объявления
+переменных, DNS-библиотека шаблона, скачанные наборы, выключенные Направления —
+считается один раз, в `Inputs.Context`.
 
 **Резолверы** — `ResolveDNS`, `ResolveRouteTagged` и `MergeOutboundUpdates` — чистые
 функции без I/O. UI и сборка берут одно разрешённое представление, поэтому
 предпросмотр не расходится с конфигом.
 
-**Пути без окна** (`buildSnapshotFromState`, `UpdateConfigFromSubscriptions`) читают
-состояние с диска, повторяют sync с шаблоном и затем зовут
-`MergeOutboundUpdatesInPlace` для генератора. В окне модель уже синхронизирована.
+**Направления для генератора.** `buildSnapshotFromState`,
+`UpdateConfigFromSubscriptions` и разбор в Конфигураторе готовят их одной
+`build.PrepareOutboundsForGenerator`, на одноразовой копии: стек правок в ней
+теряется, поэтому в состояние и модель результат не возвращается.
 
 ### 3.1 DNS-серверы шаблона ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md))
 
