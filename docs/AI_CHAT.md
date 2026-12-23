@@ -87,12 +87,13 @@ of servers, the secret part of subscription links, WARP accounts, the token of t
 machines and of the service, the token and the code of the chat itself. The table of labels stays on this computer. A
 label turns back into the real value only inside a change that you or the chat settings have allowed.
 
-In a link only the key is cut out, the rest is seen by the assistant:
+In a link and in a WireGuard or AmneziaWG `.conf` only the key is cut out, the rest is seen by the assistant:
 
 | What | What is sent |
 |---|---|
 | A link to a server | `vless://<label>@host:443?…&sni=…#name`: the keys are labels; the host, the port, the SNI and the name are seen |
 | A link to a server with the host packed in base64 too (`vmess`, `tt`, `vpn`, some `ss`), or one the launcher cannot read | One label for the whole link |
+| A WireGuard or AmneziaWG `.conf` | Labels in place of `PrivateKey`, `PresharedKey` and `HeaderProtectionKey`; the addresses and the other lines are seen |
 | A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not |
 | Any other web link with a path or parameters in your message | The same: `https://host/<label>` |
 

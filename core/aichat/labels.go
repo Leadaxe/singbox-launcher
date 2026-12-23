@@ -625,7 +625,11 @@ func (l *secretLabels) maskTextLocked(text string, message bool) string {
 	if text == "" {
 		return text
 	}
-	return l.render(text, l.textCuts(text, message))
+	owner := keyOwner{origin: OriginOther}
+	if message {
+		owner.origin = OriginMessage
+	}
+	return l.render(text, l.textCuts(text, owner, message))
 }
 
 func (l *secretLabels) render(text string, c cuts) string {
@@ -714,6 +718,9 @@ func (l *secretLabels) hitAt(text string, i int, inLink bool) *needle {
 var (
 	urlRe      = regexp.MustCompile("[A-Za-z][A-Za-z0-9+.\\-]*://[^\\s\"'<>`]+")
 	iniKeyRe   = regexp.MustCompile(`(?i)(?:PrivateKey|PresharedKey|HeaderProtectionKey)\s*=\s*([^\s"\\]+)`)
+	confRe     = regexp.MustCompile(`(?im)^\s*\[Interface\]`)
+	sectionRe  = regexp.MustCompile(`(?m)^\s*\[(\w+)\]`)
+	endpointRe = regexp.MustCompile(`(?im)^\s*Endpoint\s*=\s*(\S+)`)
 	pemRe      = regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|Static key)[A-Z0-9 ]*-----[\s\S]*?-----END [^-]*-----`)
 	userPassRe = regexp.MustCompile(`(?is)<auth-user-pass>(.+?)</auth-user-pass>`)
 	jsonPairRe = regexp.MustCompile(`"([A-Za-z_\-]+)"\s*:\s*"((?:[^"\\]|\\.)+)"`)
@@ -725,11 +732,7 @@ const urlTail = ".,;:!?)]}»\\"
 
 // textCuts — what is hidden in a text by its look: keys in links, keys of INI
 // and JSON, PEM.
-func (l *secretLabels) textCuts(text string, message bool) cuts {
-	owner := keyOwner{origin: OriginOther}
-	if message {
-		owner.origin = OriginMessage
-	}
+func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts {
 	var c cuts
 	whole := func(from, to int, home map[string]bool) {
 		c.list = append(c.list, cut{span{from, to}, l.register(keyID{value: text[from:to]}, owner, home)})
@@ -1123,6 +1126,9 @@ func hostAround(s string, from, to int, value string) string {
 			return authorityHost(s[m[0]:m[1]])
 		}
 	}
+	if confRe.MatchString(s) {
+		return confHosts(s, from)
+	}
 	if !strings.Contains(value, "://") {
 		return ""
 	}
@@ -1133,6 +1139,34 @@ func hostAround(s string, from, to int, value string) string {
 		}
 	}
 	return ""
+}
+
+// confHosts — where a key of a WireGuard .conf goes: the key of a peer to its
+// own address, the key of the interface to all of them.
+func confHosts(s string, at int) string {
+	part := s
+	sections := sectionRe.FindAllStringSubmatchIndex(s, -1)
+	for i, m := range sections {
+		if m[0] > at || !strings.EqualFold(s[m[2]:m[3]], "Peer") {
+			continue
+		}
+		end := len(s)
+		if i+1 < len(sections) {
+			end = sections[i+1][0]
+		}
+		if at < end {
+			part = s[m[0]:end]
+		}
+	}
+	var hosts []string
+	seen := map[string]bool{}
+	for _, m := range endpointRe.FindAllStringSubmatch(part, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			hosts = append(hosts, m[1])
+		}
+	}
+	return strings.Join(hosts, ", ")
 }
 
 // authorityHost — host and port of a link, without the user info.
@@ -1392,7 +1426,8 @@ func (l *secretLabels) secretValue(value any, o keyOwner, masking bool) any {
 }
 
 // rawValue — the source text of a node: in a sing-box body only the keys are
-// hidden, in a link its secret parts, any other text (INI, base64) is one label.
+// hidden, in a link and in a WireGuard .conf their secret parts, any other text
+// (base64, .ovpn) is one label.
 func (l *secretLabels) rawValue(value string, o keyOwner, masking bool) any {
 	o.raw = true
 	if strings.HasPrefix(strings.TrimSpace(value), "{") {
@@ -1408,6 +1443,15 @@ func (l *secretLabels) rawValue(value string, o keyOwner, masking bool) any {
 	}
 	if link, ok := l.linkValue(value, o, masking); ok {
 		return link
+	}
+	if confRe.MatchString(value) && iniKeyRe.MatchString(value) {
+		c := l.textCuts(value, o, false)
+		if !masking {
+			return value
+		}
+		// In a conversation of an older build the whole text was one label.
+		c.open = []foundLink{{span: span{0, len(value)}}}
+		return l.render(value, c)
 	}
 	return l.secretValue(value, o, masking)
 }

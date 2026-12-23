@@ -428,6 +428,33 @@ func checkLinks(t *testing.T, nodes []any) {
 		}
 	}
 
+	// A .conf: the keys are labels, the rest is seen; the card names the address
+	// of the peer the key goes to.
+	key := func(c string) string { return strings.Repeat(c, 42) + "A=" }
+	conf := "[Interface]\nPrivateKey = " + key("a") + "\nAddress = 10.0.0.2/32\nJc = 4\n\n" +
+		"[Peer]\nPublicKey = " + key("p") + "\nPresharedKey = " + key("b") + "\nEndpoint = a.example.com:1\n\n" +
+		"[Peer]\nEndpoint = b.example.com:2\nPresharedKey = " + key("c") + "\n"
+	sent := l.mask(map[string]any{"raw": conf}).(map[string]any)["raw"].(string)
+	for _, k := range []string{"a", "b", "c"} {
+		if strings.Contains(sent, key(k)) {
+			t.Errorf("a key left in a .conf: %q", sent)
+		}
+	}
+	for _, seen := range []string{"Jc = 4", key("p"), "Endpoint = a.example.com:1", "Endpoint = b.example.com:2"} {
+		if !strings.Contains(sent, seen) {
+			t.Errorf("%q is not seen in a .conf: %q", seen, sent)
+		}
+	}
+	back(sent, conf)
+	uses, err := l.usesOf("/x", map[string]any{"raw": sent})
+	var hosts []string
+	for _, u := range uses {
+		hosts = append(hosts, u.Host)
+	}
+	if want := "a.example.com:1, b.example.com:2|a.example.com:1|b.example.com:2"; err != nil || strings.Join(hosts, "|") != want {
+		t.Errorf("the addresses of the keys of a .conf: %q %v, want %q", hosts, err, want)
+	}
+
 	d := regexp.QuoteMeta(l.delimiter)
 	for _, c := range []struct{ sent, link, want string }{
 		{l.mask(map[string]any{"kind": "subscription", "name": "S", "url": testSubURL}).(map[string]any)["url"].(string),
