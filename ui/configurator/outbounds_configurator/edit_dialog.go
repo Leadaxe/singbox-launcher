@@ -239,6 +239,15 @@ func ShowEditDialog(
 		}
 		defValEntry.SetText(body)
 	}
+	// У urltest умолчания нет, сборка его не выпускает: поле недоступно.
+	syncDefaultField := func() {
+		if displayBody != nil && displayBody.Type == "urltest" {
+			defValEntry.Disable()
+			return
+		}
+		defValEntry.Enable()
+	}
+	syncDefaultField()
 
 	// AddOutbounds: direct-out, reject checkboxes + checkboxes for other tags
 	directCheck := widget.NewCheck("direct-out", nil) // l10n-exempt: wire tag
@@ -778,6 +787,7 @@ func ShowEditDialog(
 
 		defBody, _ := configtypes.DirectionFilterTag(display.PreferredDefault)
 		defValEntry.SetText(defBody)
+		syncDefaultField()
 		directCheck.SetChecked(false)
 		blockCheck.SetChecked(false)
 		for _, c := range otherTagChecks {
