@@ -67,6 +67,9 @@
 - **Node counts next to sources** do not end up on the wrong rows after a source is deleted or moved.
 - **With two Configurators open,** a click on a machine's one does not bring this computer's to the front.
 - **The final DNS server follows the template if you never pressed Save in the Configurator** (for example, only imported a backup): it is now the one set in the template (`direct_dns_resolver`), not the first in the list. To choose another one, open Configurator → DNS → **Final DNS** and press Save.
+- **DNS: a group left with no servers no longer stops the VPN.** A DNS server that resolves its own address through such a group, with the reference written as an object, kept the reference, and the core rejected the config. The reference is now removed, as it already was for the short form.
+- DNS tab: the row of a group shows the change at once when one of its servers is switched off or on.
+- DNS server window: **Resolve name via** written as an object in the JSON is shown in the form and stays an object after Save. The form used to show "none" and Save removed the setting.
 - **Rules:** a preset switched on after its rule sets were downloaded shows its group on the Directions tab and in the target lists at once; the group of a deleted preset leaves them at once if no rule or other Direction uses it.
 - **Rules:** "Convert to user rule(s)" keeps where the traffic goes. With the default settings, rules made from "Russia-only services", "Russian domains & IPs" and "Games" went direct, past the VPN, whatever target was picked; so did some of the rules made from "Tg => ipv6". If you converted one of them before, check the target of its rules. The question before converting now lists what is not carried over, and the button is gone from presets that cannot become rules: Traffic Processing, FakeIP, Block HTTPS/SVCB records, Tailscale networks, Tunnel ingress and Tunnel routes.
 - **Rules:** a rule keeps its target when the preset that added this group is switched off or deleted: the group stays as your own Direction. Such a rule used to switch to direct without a word. If a target does disappear while you edit, the Final tab says so.
@@ -119,15 +122,14 @@
 - **Russian interface:** the traffic profiler, subscription update progress, error windows and several Configurator questions are translated; they used to be in English.
 
 #### Debug API
+- **New calls:** `/help?format=json` — the full reference with parameters and a class for every method; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. The checks and the overview work for remote machines too.
+- **`/state` and `/proxies` always answer for this computer's core.** With a machine open on **Remote** they used to show its servers.
 - **A preset's group stays** while something leads to it also when the preset is switched off or deleted through the API, as in the Configurator. `PATCH /state/rules` now updates the DNS and Directions of the presets when it adds, deletes, switches on or switches off a preset.
 - **`POST /action/rebuild-config` builds `config.json` when the file is missing.** It used to answer "ok" and leave it missing.
 - In the classic engine `/action/start` and `/action/stop` wait for the outcome and report the reason when the core did not start or stop.
 - When the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
 - `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
 - A wrong port shows one error window instead of two.
-- **DNS: a group left with no servers no longer stops the VPN.** A DNS server that resolves its own address through such a group, with the reference written as an object, kept the reference, and the core rejected the config. The reference is now removed, as it already was for the short form.
-- DNS tab: the row of a group shows the change at once when one of its servers is switched off or on.
-- DNS server window: **Resolve name via** written as an object in the JSON is shown in the form and stays an object after Save. The form used to show "none" and Save removed the setting.
 - Directions: the **Default node** field is unavailable for a Direction of type `urltest`, which has no default.
 
 ### Technical / Internal
@@ -198,6 +200,9 @@
 - **Счётчики узлов** не оказываются у чужих источников после удаления или перестановки.
 - **При двух открытых Конфигураторах** клик по окну машины не поднимает окно этого компьютера.
 - **Итоговый DNS-сервер берётся из шаблона, если вы ни разу не нажимали Save в Конфигураторе** (например, только импортировали бэкап): теперь это указанный в шаблоне (`direct_dns_resolver`), а не первый в списке. Выбрать другой: Конфигуратор → DNS → **Final DNS**, затем Save.
+- **DNS: группа, в которой не осталось серверов, больше не мешает запуску VPN.** DNS-сервер, который узнаёт свой адрес через такую группу, сохранял ссылку на неё, если ссылка записана объектом, и ядро отвергало конфиг. Теперь ссылка снимается, как уже снималась в короткой записи.
+- Вкладка DNS: строка группы меняется сразу, когда её сервер выключают или включают.
+- Окно DNS-сервера: **Resolve name via**, записанный в JSON объектом, виден в форме и после Save остаётся объектом. Раньше форма показывала «нет», а Save стирал настройку.
 - **Rules:** пресет, включённый после загрузки его наборов правил, сразу показывает свою группу на вкладке Directions и в списках целей; группа удалённого пресета сразу оттуда уходит, если её не используют ни правила, ни другие Направления.
 - **Rules:** «Convert to user rule(s)» сохраняет, куда идёт трафик. При настройках по умолчанию правила, созданные из «Russia-only services», «Russian domains & IPs» и «Games», вели напрямую, мимо VPN, какую бы цель вы ни выбрали; из «Tg => ipv6» — часть правил. Если вы уже превращали такой пресет, проверьте цель его правил. Вопрос перед превращением теперь перечисляет, что не переносится, а у пресетов, которые правилами стать не могут, кнопки больше нет: Traffic Processing, FakeIP, Block HTTPS/SVCB records, Tailscale networks, Tunnel ingress и Tunnel routes.
 - **Rules:** правило сохраняет цель, когда пресет, добавивший эту группу, выключен или удалён: группа остаётся вашим собственным Направлением. Раньше такое правило молча переходило на прямой выход. Если цель всё же пропала во время правки, об этом скажет вкладка Final.
@@ -250,15 +255,14 @@
 - **Русский интерфейс:** профайлер трафика, ход обновления подписок, окна ошибок и несколько вопросов Конфигуратора переведены; раньше они были на английском.
 
 #### Debug API
+- **Новые методы:** `/help?format=json` — полная справка с параметрами и классом каждого метода; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. Проверки и сводка работают и для удалённых машин.
+- **`/state` и `/proxies` всегда отвечают за ядро этого компьютера.** Раньше при открытой на **Remote** машине они показывали её серверы.
 - **Группа пресета сохраняется,** пока на неё кто-то ведёт, и когда пресет выключен или удалён через API, — как в Конфигураторе. `PATCH /state/rules` теперь обновляет DNS и Направления пресетов, если добавляет, удаляет, включает или выключает пресет.
 - **`POST /action/rebuild-config` собирает `config.json`, если файла нет.** Раньше ответ был «ok», а файл не появлялся.
 - В классическом режиме `/action/start` и `/action/stop` ждут исхода и называют причину, если ядро не запустилось или не остановилось.
 - Если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
 - `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.
 - При неверном порте окно ошибки появляется один раз, а не два.
-- **DNS: группа, в которой не осталось серверов, больше не мешает запуску VPN.** DNS-сервер, который узнаёт свой адрес через такую группу, сохранял ссылку на неё, если ссылка записана объектом, и ядро отвергало конфиг. Теперь ссылка снимается, как уже снималась в короткой записи.
-- Вкладка DNS: строка группы меняется сразу, когда её сервер выключают или включают.
-- Окно DNS-сервера: **Resolve name via**, записанный в JSON объектом, виден в форме и после Save остаётся объектом. Раньше форма показывала «нет», а Save стирал настройку.
 - Directions: поле **Default node** недоступно у Направления с типом `urltest`, у которого умолчания нет.
 
 ### Техническое / Внутреннее
