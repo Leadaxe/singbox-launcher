@@ -23,3 +23,24 @@ func TestForgetLaunchLink(t *testing.T) {
 		}
 	}
 }
+
+// TestLinkCannotSmuggleFlags — остаток ссылки с незакодированной кавычкой не
+// становится флагом: -purge-data из неё данные не удаляет.
+func TestLinkCannotSmuggleFlags(t *testing.T) {
+	for _, c := range []struct{ args, want []string }{
+		{[]string{"exe", "-link", "lxbox://sub/x", "-purge-data", "-yes"}, []string{"exe", "-link", "lxbox://sub/x"}},
+		{[]string{"exe", "--link", "lxbox://sub/x", "-handoff=1|portable|/|/"}, []string{"exe", "-link", "lxbox://sub/x"}},
+		{[]string{"exe", "-link=lxbox://sub/x", "-purge-data"}, []string{"exe", "-link=lxbox://sub/x"}},
+		{[]string{"exe", "-tray", "-handoff=h", "-link=lxbox://sub/x"}, []string{"exe", "-tray", "-handoff=h", "-link=lxbox://sub/x"}},
+		{[]string{"exe", "-purge-data", "-yes"}, []string{"exe", "-purge-data", "-yes"}},
+		{[]string{"exe"}, []string{"exe"}},
+	} {
+		got := trustedArgs(c.args)
+		if len(got) > 1 && got[1] == "--link" {
+			got = append([]string{got[0], "-link"}, got[2:]...)
+		}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%v → %v, ждали %v", c.args, got, c.want)
+		}
+	}
+}

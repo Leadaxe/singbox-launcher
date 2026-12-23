@@ -256,6 +256,7 @@ func (ac *AppController) startElevatedInstance(args []string) error {
 // как были (автозапуск в трее остаётся в трее).
 func restartArgs(l paths.Layout, withStart, keepLaunchFlags bool) []string {
 	var args []string
+	link := ""
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case HandoffFlagName:
@@ -266,16 +267,23 @@ func restartArgs(l paths.Layout, withStart, keepLaunchFlags bool) []string {
 			}
 		case linkscheme.FlagName:
 			// Ссылка, с которой запустили лаунчер: уже открытая не повторяется.
-			if !keepLaunchFlags || f.Value.String() == "" {
-				return
+			if keepLaunchFlags {
+				link = f.Value.String()
 			}
+			return
 		}
 		args = append(args, "-"+f.Name+"="+f.Value.String())
 	})
 	if withStart {
 		args = append(args, "-"+startFlagName)
 	}
-	return append(args, "-"+HandoffFlagName+"="+l.Handoff(os.Getpid()))
+	args = append(args, "-"+HandoffFlagName+"="+l.Handoff(os.Getpid()))
+	// Последней: после -link на первом месте остальные флаги отбрасываются
+	// (trustedArgs в main.go).
+	if link != "" {
+		args = append(args, "-"+linkscheme.FlagName+"="+link)
+	}
+	return args
 }
 
 // SwitchToProxyMode — «Switch to proxy mode» (SPEC 139 §4): в state

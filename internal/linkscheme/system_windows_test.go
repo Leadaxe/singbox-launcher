@@ -5,8 +5,11 @@ package linkscheme
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // TestRegistryRegisterAndRemove — настоящий HKCU, но со своим именем схемы.
@@ -50,5 +53,15 @@ func TestSendToRunningInstance(t *testing.T) {
 		}
 	case <-time.After(transportTimeout):
 		t.Fatal("ссылка не дошла")
+	}
+}
+
+// Ссылка в командной строке повышенного процесса (platform.RunElevated)
+// остаётся одним аргументом, что бы в ней ни было.
+func TestLinkStaysOneArgument(t *testing.T) {
+	want := []string{"exe", "-handoff=h", `-link=lxbox://sub/x" -purge-data -yes \" & calc \\`}
+	got, err := windows.DecomposeCommandLine(windows.ComposeCommandLine(want))
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("получили %q, %v", got, err)
 	}
 }

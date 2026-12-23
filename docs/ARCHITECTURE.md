@@ -1312,6 +1312,8 @@ administrator rights itself.
   (Windows) or a socket (Linux) open to the same user only; the pipe has the
   medium integrity label, so an ordinary click reaches an elevated launcher. Only
   text passes, up to 1 MB, and it only opens the confirmation dialog.
+  The system starts `-link "<link>"` with text from outside: when `-link` comes first,
+  every argument after the link is dropped before the flags are parsed.
 - The elevated window title ends with `(Administrator)`.
 - **An elevated classic core is a protected copy** (`core/classic_privileged_windows.go`):
   the same file in Program Files that the service runs, whatever the config. The copy

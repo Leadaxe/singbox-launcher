@@ -251,6 +251,27 @@ func waitForParent(pid int, exe string) string {
 	return ""
 }
 
+// trustedArgs — аргументы, которым можно верить. Система запускает лаунчер
+// как `-link "<ссылка>"`, и текст ссылки приходит извне: кавычка, которую не
+// закодировала вызывающая программа, закрыла бы аргумент, и остаток ссылки
+// стал бы флагами (`-purge-data -yes`). Поэтому после -link на первом месте
+// остаётся только сама ссылка. Свой перезапуск ставит -link последним
+// (core.restartArgs), и его флаги не теряются.
+func trustedArgs(args []string) []string {
+	if len(args) < 2 {
+		return args
+	}
+	switch first := args[1]; {
+	case first == "-"+linkscheme.FlagName || first == "--"+linkscheme.FlagName:
+		if len(args) > 3 {
+			return args[:3:3]
+		}
+	case strings.HasPrefix(first, "-"+linkscheme.FlagName+"=") || strings.HasPrefix(first, "--"+linkscheme.FlagName+"="):
+		return args[:2:2]
+	}
+	return args
+}
+
 // forgetLaunchLink убирает ссылку из аргументов процесса: показанная ссылка
 // не открывается второй раз после перезапуска лаунчера.
 func forgetLaunchLink() {
@@ -302,6 +323,7 @@ func trayMenu(controller *core.AppController) *fyne.Menu {
 
 // main is the application's entry point. It simply creates and runs the AppController.
 func main() {
+	os.Args = trustedArgs(os.Args)
 	// Parse command line arguments. Флаги разбираются до раскладки: -handoff
 	// (SPEC 139 §5) задаёт её сам.
 	autoStart := flag.Bool("start", false, "Automatically start VPN on launch")
