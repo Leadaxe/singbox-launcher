@@ -69,7 +69,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 | `class` | Смысл |
 |---|---|
 | `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` |
-| `change` | Пишет на этом компьютере: добавить сервер, правило, папку, запись DNS, переключить выход, запустить ядро, пересобрать конфиг; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
+| `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить ядро, пересобрать конфиг; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
 | `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
 Того, у кого есть токен, класс не ограничивает: он нужен вызывающему, который решает, спросить ли сначала человека. Команда, добавленная без класса, показывается как `dangerous`.
@@ -98,7 +98,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | GET | `/state/full` | Полный `state.json` (после load + миграций). Записи `warnings[]` узла несут `applied: false`, если правило реестра сообщено, но к написанному вручную узлу не применено (контракт 1.1.87, PARSING_PRINCIPLES §10); отсутствие = применено |
 | GET | `/state/rules` | `{"rules":[]state.Rule}` — секция [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) |
 | GET | `/state/dns` | Вся секция `state.DNSOptions` ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
-| GET | `/state/dns/rules` | `{"text":"..."}` — **только USER**-правила как wizard-текст. Preset-правила не включаются (они toggle-ref'ы) |
+| GET | `/state/dns/rules` | `{"rules":[{key, index, kind, name?, enabled, record}], "text":"..."}` — все DNS-правила с адресами; `text` — **только USER**-правила как wizard-текст |
 | GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merge'нутые после [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); поля [SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md) `label`/`disabled`/`auto` включены |
 | GET | `/state/log-level` | `{level, is_set, default, effective, allowed}` — `level` = сырое `vars[log_level]` (`""` если не задан), `effective` = что реально возьмёт sing-box (при пустом — `default`, т.е. `warn`) |
 
@@ -132,10 +132,10 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 | DELETE | `/state/rules?num=\|name=\|ref=` | — | Удаляет ровно одно правило (один селектор). Ответ: `deleted:` запись правила. Совпало несколько → `409` с `nums:[…]` — повторить по `num`. Пресет-голова (несортируемый) → `422`. Удаление пресета синхронизирует DNS/outbound, как добавление. Направление, которое дал пресет, остаётся собственной записью вместе с правками пользователя, пока на него кто-то ссылается, — как в Конфигураторе. |
 | PATCH | `/state/dns` | `state.DNSOptions` | Заменяет **всю** секцию `dns` (servers + rules; до state v8 ключ назывался `dns_options`). Каждый server/rule валидируется по `kind`. **Тело обязано содержать оба ключа — `servers` и `rules`** (пустой список — явный сброс); нет ключа → `422` с подсказкой про точки для одной записи, состояние не трогается. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) — часть секции: передайте его как вернул `GET`, и шаблонные серверы, не попавшие в `servers`, останутся удалёнными; без него при сохранении каталог засевается заново и возвращаются все шаблонные серверы (`required` — всегда). |
 | POST | `/state/dns/servers` | `{"kind"?:"user", "tag"?, "enabled"?, "body":{…}}` | Добавляет пользовательский DNS-сервер (только `kind=user`; template/preset → `422`). `tag` можно взять из `body.tag`; заданы оба и различаются → `422`, `field: body.tag`. Занятый тег (среди `dns.servers` или DNS-серверов шаблона) → `422`. `body.detour`, если есть, должен быть известной целью. Ответ: `tag`. |
-| DELETE | `/state/dns/servers?tag=` | — | Удаляет пользовательский DNS-сервер (template/preset → `422`). Ответ: `deleted:{tag, final_moved_to?, final_cleared?, resolver_cleared?, dangling:[]}`. Был `dns_final` — final переезжает на первый включённый сервер (нет такого — снимается); был резолвером доменов по умолчанию — сбрасывается; DNS-правила, называющие его, перечисляются в `dangling`. |
+| DELETE | `/state/dns/servers?tag=&target=` | — | Удаляет пользовательский DNS-сервер (template/preset → `422`). Ответ: `deleted:{tag, moved?:{target, refs}}`. Занятый сервер → `409` с `conflicts`, ничего не удалено; `target` переводит всё, что им пользуется, на указанный сервер (см. **Одна запись**). |
 | PATCH | `/state/dns/rules` | `{"text":"..."}` | Заменяет **только USER** rules; preset-rules сохраняются. `""` (пустой текст) = wipe user rules. |
-| POST | `/state/dns/rules` | `{"rule":{…}}` | Дописывает одно пользовательское DNS-правило — один объект правила DNS sing-box (не массив) с `server` или `action`. Ответ: `index`. |
-| DELETE | `/state/dns/rules?index=` | — | Удаляет пользовательское DNS-правило по `index` в `dns.rules` — позиции, что показывает `GET /state/dns`. Ответ: `deleted:` запись. Запись пресета → `422` (пресеты следуют за своим правилом маршрута); индекс вне диапазона → `404`. |
+| POST | `/state/dns/rules` | `{"rule":{…}}` | Дописывает одно пользовательское DNS-правило — один объект правила DNS sing-box (не массив) с `server` или `action`. Ответ: `index`, `key`. |
+| DELETE | `/state/dns/rules?key=\|index=` | — | Удаляет одно пользовательское DNS-правило по `key` (из `GET /state/dns/rules`) или по `index` в `dns.rules`. Ответ: `deleted:` запись. Запись пресета → `422` (её можно выключить); такого правила нет → `404`. |
 | PATCH | `/state/log-level` | `{"level":"trace"\|"debug"\|"info"\|"warn"\|"error"\|"fatal"\|"panic"}` | Пишет `vars[log_level]` → forced rebuild `config.json` → **restart sing-box** (активные соединения рвутся). Отвечает `202` + `{"ok":true,"level":"...","warning":"active connections reset"}`, а не общим `{"ok":true,"diff_summary":[...]}`. Поле `level` обязательно; невалидный уровень → `400` со списком `allowed` (ядро не трогается). |
 
 Каждый `POST`/`DELETE` и `PATCH /state/servers` выше ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) отвечает `{"ok":true,"diff_summary":["…"], …}` плюс собственное поле операции и работает как кнопки Конфигуратора: после сохранения локальный `config.json` пересобирается — `config_rebuilt:true`, либо `config_rebuilt:false` с `config_rebuild_error`, если пересборка не удалась (правка уже на диске, вызов не повторять). Зеркала `/remote/machines/{id}/state/*` не пересобирают конфиг машины (`config_rebuilt` всегда `false`): его собирает `POST /remote/machines/{id}/config/rebuild` по окончании правок (см. **Удалённые машины**).
@@ -205,7 +205,42 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 > `POST /traffic/verbose` — булев частный случай этой же ручки: умеет только `debug` (`true`) и `warn` (`false`). Для остальных уровней используйте `PATCH /state/log-level`.
 
-**Ошибки:** `400` (битый JSON / неизвестный mode; у `DELETE` — нет или битый параметр query), `404` (цели `DELETE` или папки нет), `409` (файл состояния записан схемой более нового мажора — `schema_found`, `schema_supported`; либо селектор `DELETE /state/rules` совпал с несколькими правилами — `nums`), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode fail, неизвестный `body.outbound`, занятый тег DNS, `PATCH /state/dns` без обоих ключей), `500` (load/save), `405` (метод).
+#### Одна запись
+
+Включить, выключить, прочитать, изменить, передвинуть или удалить одну запись; остальные не меняются. Адрес — тот же, что в `DELETE` той же вещи, тело у каждого `…/enabled` — `{"enabled": true}` или `{"enabled": false}`.
+
+| Метод | Путь | Тело | Что делает |
+|---|---|---|---|
+| PATCH | `/state/rules/enabled?num=\|name=\|ref=` | `{"enabled":bool}` | Одно правило маршрута. Пресет вместе с собой добавляет или убирает свои DNS-записи и Направления. Закреплённый пресет в начале списка → `422` |
+| PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | Корневой сервер, член папки или узел подписки (`folder` — id или имя папки либо подписки) |
+| PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | Папка целиком |
+| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled}], record}` |
+| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
+| DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
+| PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | Подписка целиком |
+| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, used_by}]}`; `?tag=&folder=` — одна, с её `record` |
+| DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
+| PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | Цепочка, авто-группа |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by}]}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
+| PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
+| GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. Сервер пресета — `<пресет>:<тег>` |
+| PATCH | `/state/dns/servers?tag=&target=` | `{"enabled"?, "tag"?, "body"?, "vars"?}` | Меняет только присланные поля. `body` (kind `user`) и `vars` (kind `template`) сливаются по ключам, `null` убирает ключ. За новым `tag` (kind `user`) идут ссылки |
+| PATCH | `/state/dns/servers/enabled?tag=&target=` | `{"enabled":bool}` | DNS-сервер любого вида. Вместе с группой включаются её участники (`also_enabled`) |
+| GET | `/state/dns/rule?key=` | — | `{"rule":{key, index, kind, name?, enabled, record}}` |
+| PATCH | `/state/dns/rule?key=` | `{"enabled"?, "name"?, "body"?}` | Меняет одно DNS-правило; `body` сливается по ключам. В ответе — новый `key` |
+| PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | DNS-правило, пресетное тоже |
+| POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Ставит правило сразу после другого; `null` — первым. Ответ: `order:[key]` |
+
+Любое изменение отвечает `{ok, changed, diff_summary?, config_rebuilt}` и записью после него. `changed:false` — так уже и было: файл не записан, конфиг не пересобран.
+
+- **`used_by`** называет, что ведёт на эту вещь. Выключение сервера, цепочки, группы или Направления эти ссылки не снимает: правило с такой целью не попадает в конфиг, пока её не включат снова.
+- **`target`** у цепочек, групп и Направлений — включённое Направление или `direct-out`; не задан — основное Направление. Иное → `422`.
+- **Занятый DNS-сервер** (`final`, резолвер по умолчанию, DNS-правило, DNS-опция правила, резолвер другого сервера, пресет; для `DELETE` ещё и группа) без `target` не выключается и не удаляется: `409` с `conflicts:[{kind, name?}]`. С `target` всё переходит на этот сервер, а `moved:{target, refs}` перечисляет, что перешло.
+- **Ключ DNS-правила** считается от его содержимого без `enabled`: правки и перестановки других правил его не меняют. Годится и имя, пока его носит одно правило.
+- **`409` без `conflicts`**: основное Направление и единственное включённое; для `DELETE` ещё Направление, обязательное в шаблоне или пришедшее с пресетом; DNS-сервер, обязательный в шаблоне.
+
+**Ошибки:** `400` (битый JSON / неизвестный mode; у `DELETE` — нет или битый параметр query), `404` (цели `DELETE` или папки нет), `409` (файл состояния записан схемой более нового мажора — `schema_found`, `schema_supported`; либо селектор `DELETE /state/rules` совпал с несколькими правилами — `nums`; либо вещь сейчас нельзя выключить или удалить — с `conflicts`, если ею кто-то пользуется), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode fail, неизвестный `body.outbound`, занятый тег DNS, `PATCH /state/dns` без обоих ключей), `500` (load/save), `405` (метод).
 
 **Журнал мутаций.** Каждый `POST`/`PATCH`/`PUT`/`DELETE` оставляет одну строку в логе лаунчера (`singbox-launcher.log` в каталоге логов — `~/Library/Logs/singbox-launcher/` на macOS; `GET /debug/paths` показывает `log_dir`): `debugapi: <МЕТОД> <путь?query> → <статус> <первые 400 символов ответа>`. Тело запроса не пишется никогда (ссылки несут секреты); `GET` не журналируется.
 
@@ -459,7 +494,7 @@ Linux и Win7 — без `/daemon/*`).
 `GET/PATCH …/state/rules`, `…/state/dns`, `…/state/dns/rules`,
 `GET …/state/outbounds/resolved` — те же контракты, что у локальных ручек.
 Правки по одной записи зеркалятся тоже: `GET/POST/PATCH/DELETE …/state/servers`,
-`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, `POST`/`DELETE` на `…/state/rules` и
+`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, всё из раздела **Одна запись**, `POST`/`DELETE` на `…/state/rules` и
 `…/state/dns/rules`.
 PATCH, POST и DELETE меняют только state машины — каждая удалённая мутация
 отвечает `config_rebuilt:false`, и `config.json` машины остаётся таким, каким его
@@ -723,8 +758,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/server.go` | Routing (слушатель и `Handler` внутри процесса), auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
+| `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
-| `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go` |
+| `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go`, `dns_records.go` (одна запись DNS), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` и их зеркала `/remote/machines/{id}/backup/*` |
 | `core/debugapi/log_level_endpoint.go` | `/state/log-level` (валидация уровня + core restart через `core.ApplyLogLevelAndReloadCore`) |
 | `core/debugapi/traffic_endpoints.go` | Все `/traffic/*` |

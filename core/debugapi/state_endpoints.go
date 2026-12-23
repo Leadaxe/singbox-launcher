@@ -11,7 +11,7 @@
 //	PATCH /state/rules                 — body {mode: replace|append, rules}
 //	GET   /state/dns                   — SPEC 056 dns_options section
 //	PATCH /state/dns                   — replace whole dns_options
-//	GET   /state/dns/rules             — wizard-text view of USER rules only
+//	GET   /state/dns/rules             — USER rules as wizard text + every rule with its key
 //	PATCH /state/dns/rules             — body {text} → replace USER rules
 //	GET   /state/outbounds/resolved    — SPEC 057+058 merged outbounds view
 //
@@ -443,7 +443,7 @@ type patchDNSRulesReq struct {
 //
 // Это **текстовый вид только USER-правил** (kind=user) — тот же, что
 // показывает визард. PRESET-правила (toggle-ссылки на template.presets[*].dns_rule)
-// сюда не попадают и при PATCH сохраняются как есть. Этим эндпоинт
+// в текст не попадают и при PATCH сохраняются как есть. Этим эндпоинт
 // отличается от `PATCH /state/dns`, который заменяет всю секцию.
 //
 // SPEC 050 контракт: bad JSON → 400, парсинг текста → 422, save → 200.
@@ -467,7 +467,10 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 				userRules = append(userRules, rl.Body)
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"text": build.DNSRulesToText(userRules)})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"text":  build.DNSRulesToText(userRules),
+			"rules": stateedit.ListDNSRules(st),
+		})
 
 	case http.MethodPatch:
 		if !guardStateSchema(w, acc) {

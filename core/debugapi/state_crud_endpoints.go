@@ -10,9 +10,9 @@
 //	POST   /state/rules                 — одна запись правила v8
 //	DELETE /state/rules?num=|name=|ref= — ровно одно правило
 //	POST   /state/dns/servers           — DNS-сервер kind=user
-//	DELETE /state/dns/servers?tag=      — DNS-сервер kind=user (перенос dns_final)
+//	DELETE /state/dns/servers?tag=&target= — DNS-сервер kind=user; занятый — с заменой
 //	POST   /state/dns/rules             — {rule} → DNS-правило kind=user в конец
-//	DELETE /state/dns/rules?index=      — DNS-правило kind=user по индексу dns.rules
+//	DELETE /state/dns/rules?key=|index= — DNS-правило kind=user
 //
 // Смысл операций живёт в core/stateedit; здесь — HTTP-обвязка общего вида:
 // гейт мажора схемы → разбор тела → editState (чтение, операция, нормы записи,
@@ -21,7 +21,7 @@
 // `{…}` на Win7-сборке (go1.20) недостижимы.
 //
 // Ошибки: 400 — тело/query не разобраны, 404 — цели нет, 409 — схема файла
-// новее или селектор неоднозначен, 422 — запрос по смыслу неприменим (с
+// новее, селектор неоднозначен или запись занята (`conflicts`), 422 — запрос по смыслу неприменим (с
 // `field`).
 package debugapi
 
@@ -43,11 +43,22 @@ import (
 func writeStateEditError(w http.ResponseWriter, err error) {
 	var fe *stateedit.FieldError
 	var ae *stateedit.AmbiguousError
+	var ce *stateedit.ConflictError
 	switch {
 	case errors.As(err, &fe):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": fe.Msg, "field": fe.Field})
 	case errors.As(err, &ae):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": ae.Msg, "nums": ae.Nums})
+		out := map[string]any{"error": ae.Msg}
+		if len(ae.Nums) > 0 {
+			out["nums"] = ae.Nums
+		}
+		writeJSON(w, http.StatusConflict, out)
+	case errors.As(err, &ce):
+		out := map[string]any{"error": ce.Msg}
+		if len(ce.UsedBy) > 0 {
+			out["conflicts"] = ce.UsedBy
+		}
+		writeJSON(w, http.StatusConflict, out)
 	case errors.Is(err, stateedit.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 	default:
@@ -508,7 +519,7 @@ func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc
 		}
 		var out map[string]any
 		if !s.editState(w, acc, func(st *state.State) error {
-			res, err := stateedit.DeleteDNSServer(st, tag)
+			res, err := s.dnsEditor(st).DeleteServer(tag, r.URL.Query().Get("target"))
 			if err != nil {
 				return err
 			}
@@ -553,6 +564,7 @@ func (s *Server) stateDNSRuleAddWith(w http.ResponseWriter, r *http.Request, acc
 		out = map[string]any{
 			"diff_summary": []string{fmt.Sprintf("dns.rules: +1 at #%d, %d entries", idx, len(st.DNS.Rules))},
 			"index":        idx,
+			"key":          stateedit.ListDNSRules(st)[idx].Key,
 		}
 		return nil
 	}) {
@@ -566,19 +578,28 @@ func (s *Server) stateDNSRuleDeleteWith(w http.ResponseWriter, r *http.Request, 
 	if !guardStateSchema(w, acc) {
 		return
 	}
+	key := r.URL.Query().Get("key")
 	idx, err := strconv.Atoi(r.URL.Query().Get("index"))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "query parameter index (integer) is required"})
+	if (key == "") == (err != nil) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "exactly one of query parameters key, index (integer) is required"})
 		return
 	}
 	var out map[string]any
 	if !s.editState(w, acc, func(st *state.State) error {
-		removed, err := stateedit.DeleteDNSRule(st, idx)
+		var removed state.DNSRule
+		where := key
+		var err error
+		if key != "" {
+			removed, err = stateedit.DeleteDNSRule(st, key)
+		} else {
+			where = fmt.Sprintf("#%d", idx)
+			removed, err = stateedit.DeleteDNSRuleAt(st, idx)
+		}
 		if err != nil {
 			return err
 		}
 		out = map[string]any{
-			"diff_summary": []string{fmt.Sprintf("dns.rules: -1 #%d, %d entries", idx, len(st.DNS.Rules))},
+			"diff_summary": []string{fmt.Sprintf("dns.rules: -1 %s, %d entries", where, len(st.DNS.Rules))},
 			"deleted":      removed,
 		}
 		return nil

@@ -2,7 +2,7 @@ package stateedit
 
 // Папки (kind=folder) — контейнеры собственных узлов пользователя: завести
 // пустую, как «Add folder» Конфигуратора, и удалить. Подписка здесь не
-// папка: её состав ведёт провайдер, и заводится и удаляется она не тут.
+// папка: её состав ведёт провайдер (subscriptions.go).
 
 import (
 	"strings"
@@ -99,6 +99,13 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 	if n := len(folder.Nodes); n > 0 && !withNodes {
 		return nil, fieldErr("with_nodes", "folder %q holds %d node(s): pass with_nodes=1 to delete them together with the folder", ref, n)
 	}
+	return deleteContainer(st, idx), nil
+}
+
+// deleteContainer удаляет папку или подписку idx вместе с узлами и снимает
+// ссылки на них.
+func deleteContainer(st *state.State, idx int) *DeleteFolderResult {
+	folder := st.Sources[idx]
 	st.Sources = append(st.Sources[:idx], st.Sources[idx+1:]...)
 
 	res := &DeleteFolderResult{
@@ -126,7 +133,7 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 			}
 		}
 	}
-	return res, nil
+	return res
 }
 
 // findContainer — индекс папки или подписки по ULID, затем по имени: цель

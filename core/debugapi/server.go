@@ -2,8 +2,8 @@
 // (scripts, automation, other GUIs) to introspect and nudge the launcher.
 // Modeled on LxBox's spec 031 Debug API but trimmed to the most essential
 // endpoints. Single-entry state edits mirror the Configurator's add/delete
-// buttons (servers, rules, DNS servers and rules — SPEC 160); subscriptions,
-// folders, chains and Directions are not managed here.
+// buttons (SPEC 160): servers, folders, subscriptions, chains, auto groups,
+// Directions, rules, DNS servers and rules.
 //
 // Safety posture:
 //   - Bind strictly to 127.0.0.1. No 0.0.0.0 / no LAN. Users who want
@@ -321,11 +321,11 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		{"GET", "/state/dns", ClassRead, true, "The dns section: servers, rules, final", s.handleStateDNS},
 		{"PATCH", "/state/dns", ClassDangerous, true, "Replace the whole dns section (both servers and rules required)", s.handleStateDNS},
 		{"POST", "/state/dns/servers", ClassChange, true, "Add a user DNS server", s.handleStateDNSServers},
-		{"DELETE", "/state/dns/servers", ClassDangerous, true, "Delete a user DNS server (?tag=)", s.handleStateDNSServers},
-		{"GET", "/state/dns/rules", ClassRead, true, "USER dns rules as text", s.handleStateDNSRules},
+		{"DELETE", "/state/dns/servers", ClassDangerous, true, "Delete a user DNS server (?tag=&target=)", s.handleStateDNSServers},
+		{"GET", "/state/dns/rules", ClassRead, true, "DNS rules: the user's as text, all with their keys", s.handleStateDNSRules},
 		{"PATCH", "/state/dns/rules", ClassDangerous, true, "Replace all USER dns rules (text)", s.handleStateDNSRules},
 		{"POST", "/state/dns/rules", ClassChange, true, "Add one user DNS rule", s.handleStateDNSRules},
-		{"DELETE", "/state/dns/rules", ClassDangerous, true, "Delete one user DNS rule (?index=)", s.handleStateDNSRules},
+		{"DELETE", "/state/dns/rules", ClassDangerous, true, "Delete one user DNS rule (?key=|index=)", s.handleStateDNSRules},
 		{"GET", "/state/servers", ClassRead, true, "List servers: root ones and folder members", s.handleStateServers},
 		{"POST", "/state/servers", ClassChange, true, "Add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleStateServers},
 		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
@@ -354,6 +354,8 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		{"GET", "/traffic/verbose", ClassRead, true, "Verbose capture state", s.handleTrafficVerbose},
 		{"POST", "/traffic/verbose", ClassChange, true, "Toggle verbose capture (restarts core)", s.handleTrafficVerbose},
 	}
+	// SPEC 223: одна запись состояния — включить, выключить, прочитать, удалить.
+	eps = append(eps, s.stateItemEndpoints()...)
 	// SPEC 127 W2.9: перенос настроек — паритет с кнопками «Экспорт…» /
 	// «Импорт…» вкладки «Файлы». Группа не опциональна: она не зависит ни от
 	// какой обвязки wiring, только от состояния, которое у сборки есть всегда.
@@ -364,6 +366,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
 		eps = append(eps, s.remoteEndpoints()...)
+		eps = append(eps, s.remoteStateItemEndpoints()...)
 		// SPEC 223: проверки и сводка помощницы для другой машины.
 		eps = append(eps, s.remoteAssistantEndpoints()...)
 	}

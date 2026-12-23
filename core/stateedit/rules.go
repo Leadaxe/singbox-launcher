@@ -140,17 +140,18 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 	return num, nil
 }
 
-// RuleSelector — какое правило удалить: ровно одно из полей.
+// RuleSelector — какое правило взять: ровно одно из полей.
 type RuleSelector struct {
 	Num  *int
 	Name string
 	Ref  string
 }
 
-// DeleteRule снимает ровно одно правило. Совпало несколько — *AmbiguousError
-// с их номерами (удалять тогда по num); ни одного — ErrNotFound. Голову оси
-// (несортируемый пресет) удалить нельзя: загрузчик досеет её снова.
-func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (state.Rule, error) {
+// findRule — индекс ровно одного правила. Совпало несколько — *AmbiguousError
+// с их номерами (повторять тогда по num); ни одного — ErrNotFound. Голова оси
+// (несортируемый пресет) — отказ: удалить её нельзя, загрузчик досеет её снова,
+// а выключить не даёт и Конфигуратор.
+func findRule(st *state.State, td *template.TemplateData, sel RuleSelector) (int, error) {
 	set := 0
 	if sel.Num != nil {
 		set++
@@ -162,7 +163,7 @@ func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (s
 		set++
 	}
 	if set != 1 {
-		return state.Rule{}, fieldErr("selector", "exactly one of num, name, ref is required")
+		return -1, fieldErr("selector", "exactly one of num, name, ref is required")
 	}
 	var hits []int
 	for i := range st.Rules {
@@ -176,14 +177,14 @@ func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (s
 	}
 	switch len(hits) {
 	case 0:
-		return state.Rule{}, fmt.Errorf("rule: %w", ErrNotFound)
+		return -1, fmt.Errorf("rule: %w", ErrNotFound)
 	case 1:
 	default:
 		nums := make([]int, 0, len(hits))
 		for _, i := range hits {
 			nums = append(nums, ruleNum(st.Rules[i]))
 		}
-		return state.Rule{}, &AmbiguousError{Msg: fmt.Sprintf("%d rules match; delete by num", len(hits)), Nums: nums}
+		return -1, &AmbiguousError{Msg: fmt.Sprintf("%d rules match; repeat with num", len(hits)), Nums: nums}
 	}
 	i := hits[0]
 	r := st.Rules[i]
@@ -196,12 +197,46 @@ func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (s
 			head = ok && !spec.Sortable
 		}
 		if head {
-			return state.Rule{}, fieldErr("selector", "preset %q is a fixed head of the rule axis; the loader seeds it back", r.Ref)
+			return -1, fieldErr("selector", "preset %q is a fixed head of the rule axis: it is always on and cannot be deleted", r.Ref)
 		}
 	}
+	return i, nil
+}
+
+// DeleteRule снимает ровно одно правило (findRule).
+func DeleteRule(st *state.State, td *template.TemplateData, sel RuleSelector) (state.Rule, error) {
+	i, err := findRule(st, td, sel)
+	if err != nil {
+		return state.Rule{}, err
+	}
+	r := st.Rules[i]
 	next := append(append([]state.Rule(nil), st.Rules[:i]...), st.Rules[i+1:]...)
 	SetRules(st, td, next)
 	return r, nil
+}
+
+// SetRuleEnabled включает или выключает ровно одно правило. У пресета следом
+// меняются его DNS-записи и Направления (SetRules), как от галки в
+// Конфигураторе. Пресет, которого нет в шаблоне, не включается.
+func SetRuleEnabled(st *state.State, td *template.TemplateData, sel RuleSelector, enabled bool) (state.Rule, bool, error) {
+	i, err := findRule(st, td, sel)
+	if err != nil {
+		return state.Rule{}, false, err
+	}
+	r := st.Rules[i]
+	if r.Enabled == enabled {
+		return r, false, nil
+	}
+	if enabled && r.Kind == state.RuleKindPreset && td != nil {
+		if _, ok := template.RuleOrderSpecs(td.Presets)[r.Ref]; !ok {
+			return state.Rule{}, false, fieldErr("ref", "preset %q is not in the template: it cannot be switched on", r.Ref)
+		}
+	}
+	r.Enabled = enabled
+	next := append([]state.Rule(nil), st.Rules...)
+	next[i] = r
+	SetRules(st, td, next)
+	return r, true, nil
 }
 
 // SetRules ставит состоянию правила. Если при этом сменился набор пресетов

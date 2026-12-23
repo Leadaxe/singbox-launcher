@@ -19,6 +19,9 @@
 | `GET` `POST` `PATCH` `DELETE /state/dns/rules` | `…/state/dns/rules` | есть |
 | `GET` `POST` `PATCH` `DELETE /state/servers` | `…/state/servers` | есть |
 | `GET` `POST` `DELETE /state/folders` | `…/state/folders` | есть |
+| `PATCH /state/{rules,servers,folders,subscriptions,chains,groups,directions}/enabled` | `…/state/…/enabled` | добавлено 24.12, `dangerous` |
+| `GET` `POST` `DELETE /state/subscriptions`; `GET` `DELETE /state/chains`, `/state/groups`, `/state/directions` | `…/state/…` | добавлено 24.12: чтение — `read`, остальное — `dangerous` |
+| `GET` `PATCH /state/dns/servers`, `GET` `PATCH /state/dns/rule`, `PATCH /state/dns/{servers,rules}/enabled`, `POST /state/dns/rules/move` | `…/state/dns/…` | добавлено 24.12: чтение — `read`, остальное — `dangerous` |
 | `GET /state/outbounds/resolved` | `GET …/state/outbounds/resolved` | есть |
 | `GET /state/log-level` | `GET …/state/log-level` | добавлено, `read`: уровень из профиля машины |
 | `PATCH /state/log-level` | `PATCH …/state/log-level` | добавлено, `dangerous`: меняет профиль; до ядра уровень доходит с `…/config/rebuild?deploy=1` |

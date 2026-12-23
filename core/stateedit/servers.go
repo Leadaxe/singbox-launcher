@@ -1,5 +1,5 @@
-// Package stateedit — правка состояния по образу Конфигуратора: добавить и
-// удалить сервер, папку, правило, DNS-сервер и DNS-правило (SPEC 160).
+// Package stateedit — правка состояния по образу Конфигуратора: добавить,
+// изменить, включить, выключить и удалить одну запись (SPEC 160, SPEC 223).
 //
 // Операции работают со state.State, а не с моделью визарда: их зовёт Debug
 // API, которому ui/* недоступен (цикл импортов), а правка состояния обязана
@@ -11,9 +11,10 @@
 //
 // Пакет не сохраняет состояние и не пересобирает конфиг: загрузку, нормы
 // записи, сохранение и пересборку делает вызывающий под своим мьютексом.
-// Отказы — значения трёх видов: *FieldError (семантика запроса, с полем),
-// *AmbiguousError (селектор совпал с несколькими записями) и ErrNotFound
-// (цели нет; проверяется errors.Is).
+// Отказы — значения четырёх видов: *FieldError (семантика запроса, с полем),
+// *AmbiguousError (селектор совпал с несколькими записями), *ConflictError
+// (запись держит что-то другое) и ErrNotFound (цели нет; проверяется
+// errors.Is).
 package stateedit
 
 import (
@@ -54,6 +55,19 @@ type AmbiguousError struct {
 }
 
 func (e *AmbiguousError) Error() string { return e.Msg }
+
+// ConflictError — запись держит что-то другое: операция возможна, но не
+// сейчас. UsedBy — кто держит; пусто — причина целиком в Msg.
+type ConflictError struct {
+	Msg    string
+	UsedBy []UsedBy
+}
+
+func (e *ConflictError) Error() string { return e.Msg }
+
+func conflictErr(format string, args ...interface{}) error {
+	return &ConflictError{Msg: fmt.Sprintf(format, args...)}
+}
 
 // Причины пропуска части ввода, у которых нет текста ошибки разбора.
 const (
@@ -578,16 +592,27 @@ func ListServers(st *state.State) []ServerView {
 		src := &st.Sources[i]
 		switch src.Kind {
 		case state.SourceKindServer:
-			out = append(out, ServerView{Tag: src.Tag, Kind: string(src.Kind), Type: bodyType(src.Body), Enabled: src.Enabled})
+			out = append(out, serverView(&src.Node, nil))
 		case state.SourceKindFolder:
-			for k := range src.Nodes {
-				n := &src.Nodes[k]
-				out = append(out, ServerView{
-					Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), Enabled: n.Enabled,
-					FolderID: src.ID, Folder: src.Name,
-				})
-			}
+			out = append(out, memberViews(src)...)
 		}
+	}
+	return out
+}
+
+// serverView — строка узла; src — его папка или подписка, nil — корень.
+func serverView(n *state.Node, src *state.Source) ServerView {
+	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), Enabled: n.Enabled}
+	if src != nil {
+		v.FolderID, v.Folder = src.ID, src.Name
+	}
+	return v
+}
+
+func memberViews(src *state.Source) []ServerView {
+	out := make([]ServerView, 0, len(src.Nodes))
+	for k := range src.Nodes {
+		out = append(out, serverView(&src.Nodes[k], src))
 	}
 	return out
 }
@@ -616,6 +641,11 @@ type DeleteServerResult struct {
 // снимает ссылки на него. Тег есть и в корне, и в папке, а folder пуст —
 // удаляется корневой.
 func DeleteServer(st *state.State, tag, folder string) (*DeleteServerResult, error) {
+	return deleteNode(st, state.SourceKindServer, tag, folder)
+}
+
+// deleteNode — удаление корневого узла вида kind или члена папки.
+func deleteNode(st *state.State, kind state.SourceKind, tag, folder string) (*DeleteServerResult, error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return nil, fieldErr("tag", "tag is required")
@@ -629,13 +659,13 @@ func DeleteServer(st *state.State, tag, folder string) (*DeleteServerResult, err
 	if strings.TrimSpace(folder) == "" {
 		idx := -1
 		for i := range st.Sources {
-			if st.Sources[i].Kind == state.SourceKindServer && st.Sources[i].Tag == tag {
+			if st.Sources[i].Kind == kind && st.Sources[i].Tag == tag {
 				idx = i
 				break
 			}
 		}
 		if idx < 0 {
-			return nil, fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
+			return nil, fmt.Errorf("%s %q in root: %w", kind, tag, ErrNotFound)
 		}
 		removed = st.Sources[idx].Node
 		st.Sources = append(st.Sources[:idx], st.Sources[idx+1:]...)
@@ -719,7 +749,11 @@ func dropContainerLinks(st *state.State, id string) []string {
 // dropNodeLinks снимает все NodeLink, адресующие target, в корне и в составе
 // контейнеров. Возвращает места снятых ссылок.
 func dropNodeLinks(st *state.State, target state.NodeLink) []string {
-	places := dropLinks(st, func(l state.NodeLink, space string) bool { return l.Addresses(space, target) })
+	return nodeLinkPlaceNames(st, dropLinks(st, func(l state.NodeLink, space string) bool { return l.Addresses(space, target) }))
+}
+
+// nodeLinkPlaceNames — места ссылок на узел для ответа.
+func nodeLinkPlaceNames(st *state.State, places []state.LinkPlace) []string {
 	return linkPlaceNames(places, func(p state.LinkPlace) string {
 		s := &st.Sources[p.Source]
 		name := s.Tag

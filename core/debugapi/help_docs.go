@@ -50,6 +50,25 @@ const (
 	schemaNote   = " 409 with schema_found — the state file was written by a newer launcher."
 )
 
+// Общее у команд «включить и выключить» и у удалений с заменой.
+const (
+	usedByNote = "Links to it stay. Answers {ok, changed, …} with the record; its used_by names what still leads to it: rules with such a target do not work while it is off."
+	movedNote  = "Answers {ok, deleted: {tag, moved?: {target, refs}, links_removed, directions_updated, dangling}}: rules, the default route and DNS servers that led to it go to target; dangling lists what still names it. To keep it, switch it off instead."
+)
+
+var (
+	enabledBody     = body(`{"enabled":false}`, must("enabled", "boolean", "true — on, false — off"))
+	dnsRuleKeyQuery = query("key", true, "key of the rule from GET /state/dns/rules, or its name")
+	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
+)
+
+func nodeQuery(what string, required bool) []helpParam {
+	return []helpParam{
+		query("tag", required, "tag of the "+what),
+		query("folder", false, "id or name of its folder; omitted — a root "+what),
+	}
+}
+
 var switchFields = []helpField{
 	must("group", "string", "tag of a selector group (a Direction)"),
 	must("name", "string", "tag of the member to select, exactly as listed"),
@@ -124,7 +143,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/full": {
-		Description: "The whole saved state: sources (servers, folders, subscriptions, chains with their nodes), directions, rules, dns, vars. Large and contains keys: prefer GET /state/servers, /state/rules, /state/dns.",
+		Description: "The whole saved state: sources (servers, folders, subscriptions, chains with their nodes), directions, rules, dns, vars. Large and contains keys: prefer the reads of one kind: /state/servers, /state/folders, /state/subscriptions, /state/chains, /state/groups, /state/directions, /state/rules, /state/dns/servers, /state/dns/rules.",
 	},
 	"GET /state/rules": {
 		Description: "{\"rules\":[…]} — routing rules in the order they are applied: kind, name or ref, enabled, num, body, vars. DELETE and PATCH use the same records.",
@@ -135,7 +154,7 @@ var endpointDocs = map[string]endpointDoc{
 			withEnabled(defaultTrue, ruleRecordFields)...),
 	},
 	"PATCH /state/rules": {
-		Description: "Replaces the whole rule list or appends to it. With mode replace every rule left out of the list is lost: read GET /state/rules first and send all of them back. For one rule use POST or DELETE. Answers {ok, diff_summary}." + noRebuild + schemaNote,
+		Description: "Replaces the whole rule list or appends to it. With mode replace every rule left out of the list is lost: read GET /state/rules first and send all of them back. For one rule use POST or DELETE, to switch one off — PATCH /state/rules/enabled. Answers {ok, diff_summary}." + noRebuild + schemaNote,
 		Body: body(`{"mode":"append","rules":[{"kind":"inline","name":"Work","enabled":true,"body":{"domain_suffix":["corp.example"],"outbound":"direct-out"}}]}`,
 			must("mode", "string", "replace or append"),
 			must("rules", "array of rule records", "the same record as in POST /state/rules (kind, name, ref, num, body, vars, …), but enabled is false when omitted")),
@@ -153,7 +172,7 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "The dns section: servers (kind template | preset | user, tag or ref, enabled, body), rules (kind preset | user, enabled, body), final, strategy, default_domain_resolver, template_catalog.",
 	},
 	"PATCH /state/dns": {
-		Description: "Replaces the whole dns section: whatever is left out is lost. Send back what GET /state/dns returned with your edits, template_catalog included. For one server or rule use POST and DELETE of /state/dns/servers and /state/dns/rules. Both servers and rules must be present, else 422. Answers {ok, diff_summary}." + noRebuild + schemaNote,
+		Description: "Replaces the whole dns section: whatever is left out is lost. Send back what GET /state/dns returned with your edits, template_catalog included. For one server use POST, PATCH, DELETE of /state/dns/servers, for one rule — POST and DELETE of /state/dns/rules and PATCH /state/dns/rule, to switch one off — PATCH …/enabled. Both servers and rules must be present, else 422. Answers {ok, diff_summary}." + noRebuild + schemaNote,
 		Body: body(`{"final":"cf-doh","servers":[{"kind":"user","tag":"cf-doh","enabled":true,"body":{"type":"https","server":"1.1.1.1"}}],"rules":[]}`,
 			must("servers", "array of DNS server records", "kind (template, preset or user), enabled (false when omitted), tag or ref, body for user, vars only for template"),
 			must("rules", "array of DNS rule records", "kind (preset or user), enabled (false when omitted), ref for preset, body — a sing-box DNS rule — for user"),
@@ -171,32 +190,175 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"DELETE /state/dns/servers": {
-		Description: "Deletes a DNS server added by the user (template and preset ones → 422). Answers {ok, deleted: {tag, final_moved_to, final_cleared, resolver_cleared, dangling}}: if it was the default one, the first enabled server takes its place; dangling lists the DNS rules that still name it." + rebuiltNote,
-		Query:       []helpParam{query("tag", true, "tag of the server")},
+		Description: "Deletes a DNS server added by the user. Answers {ok, deleted: {tag, moved?: {target, refs}}}. 409 with conflicts [{kind, name}] — it is in use and nothing is deleted: repeat with target to move everything that uses it. 422 — a template or preset server: switch it off instead." + rebuiltNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("target", false, "tag of the DNS server that takes its place; it must be on"),
+		},
 	},
 	"GET /state/dns/rules": {
-		Description: "{\"text\": \"…\"} — only the user's DNS rules, as the text of the Configurator. The position of a rule for DELETE is its index in rules of GET /state/dns.",
+		Description: "{\"rules\":[{key, index, kind, name, enabled, record}], \"text\": \"…\"} — every DNS rule in the order it is applied. key is its address for /state/dns/rule, …/enabled, …/move and DELETE: it depends only on what the rule says, so it stays the same when other rules move, and changes when the rule itself or the name of its server does. text — only the user's rules, as in the Configurator.",
 	},
 	"PATCH /state/dns/rules": {
-		Description: "Replaces all DNS rules of the user; preset rules stay. Empty text deletes them all. For one rule use POST or DELETE." + noRebuild + schemaNote,
+		Description: "Replaces all DNS rules of the user; preset rules stay. Empty text deletes them all. For one rule use POST, DELETE or PATCH /state/dns/rule." + noRebuild + schemaNote,
 		Body: body(`{"text":"{\"rules\":[{\"domain_suffix\":[\"corp.example\"],\"server\":\"cf-doh\"}]}"}`,
 			must("text", "string", "JSON as text: {\"rules\":[…]}, an array of sing-box DNS rules or one rule")),
 	},
 	"POST /state/dns/rules": {
-		Description: "Appends one DNS rule. Answers {ok, index, diff_summary}." + rebuiltNote + schemaNote,
+		Description: "Appends one DNS rule. Answers {ok, index, key, diff_summary}." + rebuiltNote + schemaNote,
 		Body: body(`{"rule":{"domain_suffix":["corp.example"],"server":"cf-doh"}}`,
 			must("rule", "object", "one sing-box DNS rule with server (tag of a DNS server) or action")),
 	},
 	"DELETE /state/dns/rules": {
-		Description: "Deletes one DNS rule of the user. Answers {ok, deleted, diff_summary}. A preset rule → 422, no such index → 404." + rebuiltNote,
-		Query:       []helpParam{query("index", true, "position in rules of GET /state/dns, from 0")},
+		Description: "Deletes one DNS rule of the user; exactly one of the parameters. Answers {ok, deleted, diff_summary}. 422 — a preset rule: switch it off with PATCH /state/dns/rules/enabled; 404 — no such rule." + rebuiltNote,
+		Query: []helpParam{
+			query("key", false, "key of the rule from GET /state/dns/rules, or its name"),
+			query("index", false, "position in rules of GET /state/dns, from 0; shifts after every edit, prefer key"),
+		},
 	},
 
+	"PATCH /state/rules/enabled": {
+		Description: "Switches one rule on or off; exactly one of the parameters. The rest of the rule stays. Answers {ok, changed, rule}; a preset also adds or removes its DNS records and Directions. 409 with nums — several match, repeat with num; 422 — the fixed preset at the head of the list is always on." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("num", false, "num of the rule from GET /state/rules"),
+			query("name", false, "name of an inline or srs rule"),
+			query("ref", false, "preset id of a preset rule"),
+		},
+		Body: enabledBody,
+	},
+	"GET /state/dns/servers": {
+		Description: "{\"servers\":[{tag, index, kind, enabled, required, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",
+		Query:       []helpParam{query("tag", false, "one server; a preset server is <preset>:<tag>")},
+	},
+	"PATCH /state/dns/servers": {
+		Description: "Changes one DNS server; only the fields sent are changed, the other records stay. Answers {ok, server, moved?, also_enabled?}. 422: body or tag of a template or preset server, an unknown variable, detour or a taken tag. 409 with conflicts — enabled false for a server in use without target." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("target", false, "with enabled false: the DNS server that takes its place"),
+		},
+		Body: body(`{"body":{"server":"1.0.0.1","detour":null}}`,
+			may("body", "object", "only kind user: merged into the body key by key, null removes a key"),
+			may("vars", "object", "only kind template: values of its variables, strings; null — back to the default"),
+			may("tag", "string", "only kind user: new name, everything that uses the server follows"),
+			may("enabled", "boolean", "switch on or off")),
+	},
+	"PATCH /state/dns/servers/enabled": {
+		Description: "Switches one DNS server on or off, of any kind. Answers {ok, changed, server, moved?: {target, refs}, also_enabled?}. A group switches its members on with it (also_enabled). 409 with conflicts [{kind, name}] — the server is in use: repeat with target to move everything that uses it; 409 without conflicts — required by the template, always on." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server; a preset server is <preset>:<tag>"),
+			query("target", false, "only when switching off: tag of the DNS server that takes its place; it must be on"),
+		},
+		Body: enabledBody,
+	},
+	"GET /state/dns/rule": {
+		Description: "{\"rule\": {key, index, kind, name, enabled, record}}.",
+		Query:       []helpParam{dnsRuleKeyQuery},
+	},
+	"PATCH /state/dns/rule": {
+		Description: "Changes one DNS rule; only the fields sent are changed, the other rules stay. Answers {ok, rule}: its key is new after name or body changed. 422: name or body of a preset rule, a server that does not exist or is off." + rebuiltNote + schemaNote,
+		Query:       []helpParam{dnsRuleKeyQuery},
+		Body: body(`{"body":{"server":"cf-doh"}}`,
+			may("body", "object", "merged into the sing-box DNS rule key by key, null removes a key"),
+			may("name", "string", "name of the rule"),
+			may("enabled", "boolean", "switch on or off")),
+	},
+	"PATCH /state/dns/rules/enabled": {
+		Description: "Switches one DNS rule on or off, a preset one too; exactly one of the parameters. Answers {ok, changed, rule}." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("key", false, "key of the rule from GET /state/dns/rules, or its name"),
+			query("index", false, "position in rules of GET /state/dns, from 0"),
+		},
+		Body: enabledBody,
+	},
+	"POST /state/dns/rules/move": {
+		Description: "Moves one DNS rule: the first matching rule wins. Answers {ok, changed, order: [key]}." + rebuiltNote + schemaNote,
+		Body: body(`{"rule":"user:0a1b2c3d4e","after":null}`,
+			must("rule", "string", "key of the rule from GET /state/dns/rules"),
+			must("after", "string or null", "key of the rule it goes right after; null — to the first place")),
+	},
+
+	"GET /state/subscriptions": {
+		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, replace, update_interval_hours, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled}], record}. One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
+		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
+	},
+	"POST /state/subscriptions": {
+		Description: "Adds a subscription. Answers {ok, subscription}. It has no nodes yet: download them with POST /action/update-subs (for a remote machine — POST /remote/machines/{id}/auto-deploy/run). 422: not an http(s) address, the address is already there, the name is taken." + rebuiltNote + schemaNote,
+		Body: body(`{"url":"https://provider.example/sub/abc","name":"Provider"}`,
+			must("url", "string", "address of the subscription"),
+			may("name", "string", "own name; omitted — the one the provider sends"),
+			may("tag_prefix", "string", "added before the tags of its nodes; omitted — from the #name of the address, else a number"),
+			may("update_interval_hours", "integer", "own update period; omitted — the common one"),
+			may("enabled", "boolean", defaultTrue)),
+	},
+	"DELETE /state/subscriptions": {
+		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}; dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+	},
+	"PATCH /state/subscriptions/enabled": {
+		Description: "Switches a subscription on or off; off — none of its nodes is in the config. Answers {ok, changed, subscription}." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+		Body:        enabledBody,
+	},
+
+	"GET /state/chains": {
+		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], used_by: [{kind, name}]}]} — saved chains, the hop nearest to this computer first. With tag — {chain, record}. How a chain works in the running core: GET /chains.",
+		Query:       nodeQuery("chain", false),
+	},
+	"DELETE /state/chains": {
+		Description: "Deletes a chain and the links to it. " + movedNote + rebuiltNote,
+		Query:       append(nodeQuery("chain", true), targetQuery),
+	},
+	"PATCH /state/chains/enabled": {
+		Description: "Switches a chain on or off. " + usedByNote + rebuiltNote + schemaNote,
+		Query:       nodeQuery("chain", true),
+		Body:        enabledBody,
+	},
+	"GET /state/groups": {
+		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{tag, folder_id, type}], used_by: [{kind, name}]}]} — groups that pick one of their servers; not Directions and not DNS groups. With tag — {group, record}.",
+		Query:       nodeQuery("group", false),
+	},
+	"DELETE /state/groups": {
+		Description: "Deletes an auto group and the links to it; its servers stay. " + movedNote + rebuiltNote,
+		Query:       append(nodeQuery("group", true), targetQuery),
+	},
+	"PATCH /state/groups/enabled": {
+		Description: "Switches an auto group on or off. " + usedByNote + rebuiltNote + schemaNote,
+		Query:       nodeQuery("group", true),
+		Body:        enabledBody,
+	},
+
+	"GET /state/directions": {
+		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, used_by: [{kind, name}]}]} — source: own, template or preset. With tag — {direction, body}: body is what the config is built from. What a Direction has selected now: GET /assistant/overview.",
+		Query:       []helpParam{query("tag", false, "one Direction")},
+	},
+	"DELETE /state/directions": {
+		Description: "Deletes a Direction and its -auto group. " + movedNote + " 409 — the main one, one required by the template, one that a preset rule brings, or the only one that is on." + rebuiltNote,
+		Query:       []helpParam{query("tag", true, "tag of the Direction"), targetQuery},
+	},
+	"PATCH /state/directions/enabled": {
+		Description: "Switches a Direction on or off. " + usedByNote + " 409 — the main one or the only one that is on cannot be switched off." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("tag", true, "tag of the Direction")},
+		Body:        enabledBody,
+	},
+
+	"PATCH /state/servers/enabled": {
+		Description: "Switches one server on or off: a root one, a member of a folder or a node of a subscription. " + usedByNote + " 422 — the record could not be parsed and cannot be switched on." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("folder", false, "id or name of its folder or subscription; omitted — a root server"),
+		},
+		Body: enabledBody,
+	},
+	"PATCH /state/folders/enabled": {
+		Description: "Switches a folder on or off; off — none of its servers is in the config. Answers {ok, changed, folder}." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Body:        enabledBody,
+	},
 	"GET /state/servers": {
-		Description: "{\"servers\":[{tag, kind, type, enabled, folder_id, folder}]} — servers added one by one and members of folders. Nodes of subscriptions are not here: GET /state/full, sources of kind subscription.",
+		Description: "{\"servers\":[{tag, kind, type, enabled, folder_id, folder}]} — servers added one by one and members of folders. Nodes of a subscription: GET /state/subscriptions?subscription=<id>.",
 	},
 	"POST /state/servers": {
-		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url)." + rebuiltNote + schemaNote,
+		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions." + rebuiltNote + schemaNote,
 		Body: body(`{"input":"vless://UUID@host.example:443?security=reality&sni=example.com&pbk=KEY&sid=ab#My%20node"}`,
 			must("input", "string", "share links one per line; or the text of a WireGuard/AmneziaWG .conf, one OpenVPN .ovpn, vpn://, or sing-box JSON (an outbound, an array, a document with outbounds)"),
 			may("folder", "string", "id or name of an existing folder; omitted — the root"),

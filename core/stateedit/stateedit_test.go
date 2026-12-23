@@ -140,15 +140,17 @@ func TestStateEditIncidentScenario(t *testing.T) {
 	if !errors.As(err, &fe) || fe.Field != "tag" {
 		t.Fatalf("duplicate dns tag: %v, want FieldError tag", err)
 	}
-	dres, err := DeleteDNSServer(st, "cf")
-	if err != nil {
-		t.Fatalf("DeleteDNSServer: %v", err)
+	dns := NewDNSEditor(st, nil, nil)
+	var conflict *ConflictError
+	if _, err := dns.DeleteServer("cf", ""); !errors.As(err, &conflict) || len(conflict.UsedBy) != 2 {
+		t.Fatalf("delete of a DNS server in use: %v, want ConflictError naming final and the rule", err)
 	}
-	if dres.FinalMovedTo != "g" || len(st.Vars) != 1 || st.Vars[0].Value != "g" {
-		t.Errorf("dns_final not moved: res=%+v vars=%+v", dres, st.Vars)
+	dres, err := dns.DeleteServer("cf", "g")
+	if err != nil || dres.Moved == nil || len(dres.Moved.Refs) != 2 {
+		t.Fatalf("DeleteServer with target: %+v, %v", dres, err)
 	}
-	if len(dres.Dangling) != 1 {
-		t.Errorf("dns rule on deleted server not reported: %v", dres.Dangling)
+	if len(st.Vars) != 1 || st.Vars[0].Value != "g" || st.DNS.Rules[0].Body["server"] != "g" {
+		t.Errorf("references not moved: vars=%+v rules=%+v", st.Vars, st.DNS.Rules)
 	}
 
 	// Пресет уходит, а на его группу ведёт правило: группа остаётся

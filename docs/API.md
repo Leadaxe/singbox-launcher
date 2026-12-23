@@ -69,7 +69,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 | `class` | Meaning |
 |---|---|
 | `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, and the same calls of a machine under `/remote/machines/{id}/…` |
-| `change` | Writes something on this computer: adding a server, a rule, a folder, a DNS entry, switching the exit, starting the core, rebuilding the config; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
+| `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting the core, rebuilding the config; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
 | `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
 The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
@@ -98,7 +98,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | GET | `/state/full` | The whole `state.json` (after load + migrations). Node `warnings[]` entries carry `applied: false` when a registry rule was reported but not applied to a hand-written node (contract 1.1.87, PARSING_PRINCIPLES §10); absent means applied |
 | GET | `/state/rules` | `{"rules":[]state.Rule}` — the [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) section |
 | GET | `/state/dns` | The whole `state.DNSOptions` section ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
-| GET | `/state/dns/rules` | `{"text":"..."}` — **USER rules only**, as wizard text. Preset rules are excluded (they are toggle refs) |
+| GET | `/state/dns/rules` | `{"rules":[{key, index, kind, name?, enabled, record}], "text":"..."}` — every DNS rule with its address; `text` — **USER rules only**, as wizard text |
 | GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merged after [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); [SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md) fields `label`/`disabled`/`auto` included |
 | GET | `/state/log-level` | `{level, is_set, default, effective, allowed}` — `level` is the raw `vars[log_level]` (`""` when unset), `effective` is what sing-box will actually use (when empty — `default`, i.e. `warn`) |
 
@@ -132,10 +132,10 @@ Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. Th
 | DELETE | `/state/rules?num=\|name=\|ref=` | — | Deletes exactly one rule (one selector). Reply: `deleted:` the rule record. Several matches → `409` with `nums:[…]` — repeat with `num`. A fixed head preset (not sortable) → `422`. Deleting a preset syncs DNS/outbounds like the add. A Direction the preset added stays as an own record, with the user's changes, while something still refers to it — as in the Configurator. |
 | PATCH | `/state/dns` | `state.DNSOptions` | Replaces the **whole** `dns` section (servers + rules; named `dns_options` before state v8). Every server/rule is validated by its `kind`. **The body must contain both `servers` and `rules`** (an empty list is an explicit clear); a missing key → `422` with a hint to the single-entry endpoints, the state is left untouched. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) is part of the section: send it as `GET` returned it to keep template servers left out of `servers` deleted; without it the catalog is seeded anew on save and every template server comes back (`required` ones always do). |
 | POST | `/state/dns/servers` | `{"kind"?:"user", "tag"?, "enabled"?, "body":{…}}` | Adds a user DNS server (only `kind=user`; template/preset kinds → `422`). `tag` may come from `body.tag`; both set and different → `422`, `field: body.tag`. A tag that is taken (among `dns.servers` or the template's DNS servers) → `422`. `body.detour`, if set, must be a known target. Reply: `tag`. |
-| DELETE | `/state/dns/servers?tag=` | — | Deletes a user DNS server (template/preset kinds → `422`). Reply: `deleted:{tag, final_moved_to?, final_cleared?, resolver_cleared?, dangling:[]}`. If it was `dns_final`, the final moves to the first enabled server (cleared when none is left); if it was the default domain resolver, that is cleared; DNS rules that name it are listed in `dangling`. |
+| DELETE | `/state/dns/servers?tag=&target=` | — | Deletes a user DNS server (template/preset kinds → `422`). Reply: `deleted:{tag, moved?:{target, refs}}`. A server in use → `409` with `conflicts` and nothing is deleted; `target` moves everything that uses it to that server (see **One thing at a time**). |
 | PATCH | `/state/dns/rules` | `{"text":"..."}` | Replaces **USER rules only**; preset rules are preserved. `""` (empty text) wipes the user rules. |
-| POST | `/state/dns/rules` | `{"rule":{…}}` | Appends one user DNS rule — a single sing-box DNS rule object (not an array) with `server` or `action`. Reply: `index`. |
-| DELETE | `/state/dns/rules?index=` | — | Deletes the user DNS rule at `index` in `dns.rules` — the position `GET /state/dns` shows. Reply: `deleted:` the record. A preset entry → `422` (presets follow their routing rule); out of range → `404`. |
+| POST | `/state/dns/rules` | `{"rule":{…}}` | Appends one user DNS rule — a single sing-box DNS rule object (not an array) with `server` or `action`. Reply: `index`, `key`. |
+| DELETE | `/state/dns/rules?key=\|index=` | — | Deletes one user DNS rule by `key` (from `GET /state/dns/rules`) or by `index` in `dns.rules`. Reply: `deleted:` the record. A preset entry → `422` (it can be switched off); no such rule → `404`. |
 | PATCH | `/state/log-level` | `{"level":"trace"\|"debug"\|"info"\|"warn"\|"error"\|"fatal"\|"panic"}` | Writes `vars[log_level]` → forces a `config.json` rebuild → **restarts sing-box** (active connections are dropped). Responds `202` + `{"ok":true,"level":"...","warning":"active connections reset"}` rather than the generic `{"ok":true,"diff_summary":[...]}`. The `level` field is required; an invalid level → `400` with the `allowed` list (the core is left alone). |
 
 Every `POST`/`DELETE` and `PATCH /state/servers` above ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) answers `{"ok":true,"diff_summary":["…"], …}` plus the operation's own field, and works like the Configurator's buttons: after the save the local `config.json` is rebuilt — `config_rebuilt:true`, or `config_rebuilt:false` with `config_rebuild_error` when the rebuild failed (the edit is already on disk, do not repeat the call). The `/remote/machines/{id}/state/*` mirrors do not rebuild the machine's config (`config_rebuilt` is always `false`): build it with `POST /remote/machines/{id}/config/rebuild` once the edits are done (see **Remote machines**).
@@ -205,7 +205,42 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 > `POST /traffic/verbose` is the boolean special case of the same handler: it only knows `debug` (`true`) and `warn` (`false`). For any other level use `PATCH /state/log-level`.
 
-**Errors:** `400` (malformed JSON / unknown mode; for `DELETE` a missing or malformed query parameter), `404` (the target of a `DELETE` or a folder does not exist), `409` (the state file is written by a newer schema major — `schema_found`, `schema_supported`; or a `DELETE /state/rules` selector matched several rules — `nums`), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode failure, unknown `body.outbound`, a taken DNS tag, `PATCH /state/dns` without both keys), `500` (load/save), `405` (method).
+#### One thing at a time
+
+Switch on or off, read, change, move or delete one record; the others stay as they are. The address is the same as in the `DELETE` of the same thing, the body of every `…/enabled` is `{"enabled": true}` or `{"enabled": false}`.
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PATCH | `/state/rules/enabled?num=\|name=\|ref=` | `{"enabled":bool}` | One routing rule. A preset also adds or removes its DNS records and Directions. The fixed head preset → `422` |
+| PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | A root server, a folder member or a node of a subscription (`folder` — id or name of the folder or subscription) |
+| PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | A whole folder |
+| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id or name>` — `{subscription, nodes:[{tag, kind, type?, enabled}], record}` |
+| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
+| DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
+| PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | A whole subscription |
+| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` and auto groups `{"groups":[{…, group_type, members, used_by}]}`; `?tag=&folder=` — one, with its `record` |
+| DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Deletes one; rules, `route_final` and DNS servers that led to it move to `target` |
+| PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | A chain, an auto group |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by}]}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
+| DELETE | `/state/directions?tag=&target=` | — | Deletes a Direction with its `-auto`; what led to it moves to `target` |
+| PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | A Direction |
+| GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. A preset server is `<preset>:<tag>` |
+| PATCH | `/state/dns/servers?tag=&target=` | `{"enabled"?, "tag"?, "body"?, "vars"?}` | Changes the fields sent. `body` (kind `user`) and `vars` (kind `template`) merge key by key, `null` removes a key. A new `tag` (kind `user`) takes the references with it |
+| PATCH | `/state/dns/servers/enabled?tag=&target=` | `{"enabled":bool}` | A DNS server of any kind. A group switches its members on too (`also_enabled`) |
+| GET | `/state/dns/rule?key=` | — | `{"rule":{key, index, kind, name?, enabled, record}}` |
+| PATCH | `/state/dns/rule?key=` | `{"enabled"?, "name"?, "body"?}` | Changes one DNS rule; `body` merges key by key. The reply carries its new `key` |
+| PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | A DNS rule, a preset one too |
+| POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Puts the rule right after another; `null` — first. Reply: `order:[key]` |
+
+Every change answers `{ok, changed, diff_summary?, config_rebuilt}` and the record after it. `changed:false` — it was so already: the file is not written and the config is not rebuilt.
+
+- **`used_by`** names what leads to the thing. Switching off a server, a chain, a group or a Direction leaves those links in place: a rule with such a target is left out of the config until it is on again.
+- **`target`** at chains, groups and Directions is a Direction that is on or `direct-out`; omitted — the main Direction. Anything else → `422`.
+- **A DNS server in use** (`final`, the default resolver, a DNS rule, a rule's DNS option, another server's resolver, a preset; for `DELETE` also a group) is not switched off or deleted without `target`: `409` with `conflicts:[{kind, name?}]`. With `target` everything moves to that server and `moved:{target, refs}` lists it.
+- **The key of a DNS rule** is computed from its content without `enabled`: edits and moves of other rules do not change it. A name works too while only one rule has it.
+- **`409` without `conflicts`**: the main Direction and the only one that is on; for `DELETE` also a Direction required by the template or brought by a preset; a DNS server required by the template.
+
+**Errors:** `400` (malformed JSON / unknown mode; for `DELETE` a missing or malformed query parameter), `404` (the target of a `DELETE` or a folder does not exist), `409` (the state file is written by a newer schema major — `schema_found`, `schema_supported`; or a `DELETE /state/rules` selector matched several rules — `nums`; or the thing cannot be switched off or deleted now — with `conflicts` when something uses it), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode failure, unknown `body.outbound`, a taken DNS tag, `PATCH /state/dns` without both keys), `500` (load/save), `405` (method).
 
 **Mutation log.** Every `POST`/`PATCH`/`PUT`/`DELETE` leaves one line in the launcher log (`singbox-launcher.log` in the logs dir — `~/Library/Logs/singbox-launcher/` on macOS; `GET /debug/paths` shows `log_dir`): `debugapi: <METHOD> <path?query> → <status> <first 400 chars of the response>`. Request bodies are never logged (links carry secrets); `GET` is not logged.
 
@@ -460,7 +495,8 @@ auto-deploy sweep; `result` ∈ `applied | skipped | failed | build_failed | unr
 `GET/PATCH …/state/rules`, `…/state/dns`, `…/state/dns/rules`,
 `GET …/state/outbounds/resolved` — same contracts as the local endpoints. The
 single-entry edits are mirrored too: `GET/POST/PATCH/DELETE …/state/servers`,
-`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, and
+`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`,
+everything from **One thing at a time**, and
 `POST`/`DELETE` on `…/state/rules` and `…/state/dns/rules`.
 PATCH, POST and DELETE update the machine's state only — every remote mutation
 answers `config_rebuilt:false`, and the machine's `config.json` stays as the last
@@ -729,8 +765,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/server.go` | Routing (the listener and the in-process `Handler`), auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
+| `core/debugapi/state_item_endpoints.go` | One record of `/state/*`: `…/enabled`, subscriptions, chains, groups, Directions, one DNS server or rule; every row also under `/remote/machines/{id}` |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |
-| `core/stateedit/` | State edit operations behind the endpoints: `servers.go` (add from input with an optional detour, delete with link cleanup), `folders.go` (create, delete with or without nodes), `rules.go`, `dns.go` |
+| `core/stateedit/` | State edit operations behind the endpoints: `servers.go` (add from input with an optional detour, delete with link cleanup), `folders.go` (create, delete with or without nodes), `rules.go`, `dns.go`, `dns_records.go` (one DNS record), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` and their `/remote/machines/{id}/backup/*` mirrors |
 | `core/debugapi/log_level_endpoint.go` | `/state/log-level` (level validation + core restart via `core.ApplyLogLevelAndReloadCore`) |
 | `core/debugapi/traffic_endpoints.go` | All of `/traffic/*` |
