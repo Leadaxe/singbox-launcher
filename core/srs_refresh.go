@@ -65,7 +65,7 @@ func (ac *AppController) ruleSetPlan(machineID string) ([]build.RuleSetFetch, st
 }
 
 func (ac *AppController) ruleSetPlanFor(s *state.State, td *template.TemplateData, machineID string) ([]build.RuleSetFetch, string, error) {
-	ctx := ac.buildContextFromState(s, nil, td)
+	ctx := stateBuildInputs(s, nil, td, ac.FileService.Layout.Data).Context()
 	if machineID != "" {
 		ctx.Preset.Target.SrsLocalDir = platform.GetRuleSetsDirFor(ac.FileService.Layout.Data, constants.ConfigTargetRemote, machineID)
 	}

@@ -280,29 +280,20 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 	// иначе правило молча выпало бы из конфига, хотя сеть есть.
 	ac.ensureMissingRuleSets(s, td)
 
-	gen := config.StartBuildReport()
+	gen := StartBuildReportFromNodes("", parserRes, s.Sources)
 	defer func() { feedBuildReportFromFailure(gen, failure) }()
-	FeedBuildReportFromParser(gen, parserRes)
-	// SPEC 118 W4: деградации последнего fetch — из состояния, не из разбора
-	// (тела сборка не читает). Кладутся в ту же попытку: пользователю нужен
-	// один список причин, а не два по стадиям конвейера.
-	FeedBuildReportFromFetchStatus(gen, s.Sources)
 
-	// Step 4: build.
-	ctx := ac.buildContextFromState(s, cacheSnap, td)
-	res, err := build.BuildConfig(ctx)
+	// Step 4: build. Последний рубеж мог снять detour на недоступную цель (исчез
+	// селектор шаблона — выключили мульти-VPN; контракт 1.1.171) или выбросить
+	// узлы кольца через detour (SPEC 113-B). Парсер про это не знал, поэтому
+	// записи доливаются в отчёт поверх его собственных.
+	res, err := BuildConfigReported(gen, stateBuildInputs(s, cacheSnap, td, layout.Data))
 	if stopped := ac.stoppedByDefaultDirection(err); stopped != nil {
 		return stopped
 	}
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
-
-	// Последний рубеж мог снять detour на недоступную цель (исчез селектор
-	// шаблона — выключили мульти-VPN; контракт 1.1.171) или выбросить узлы
-	// кольца через detour (SPEC 113-B). Парсер про это не знал, поэтому
-	// записи доливаются в отчёт поверх его собственных.
-	FeedBuildReportFromBuild(gen, res)
 
 	// Parser-stage warnings (e.g. naive nodes degraded on a core without
 	// naive support, SPEC 044 feature-probe) ride along with the build
@@ -354,8 +345,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 		if rerr != nil {
 			return buildRound{}, fmt.Errorf("rebuild after disabling a node: %w", rerr)
 		}
-		rctx := ac.buildContextFromState(s, snap, td)
-		rres, rerr := build.BuildConfig(rctx)
+		rres, rerr := build.Build(stateBuildInputs(s, snap, td, layout.Data))
 		if rerr != nil {
 			return buildRound{}, fmt.Errorf("rebuild after disabling a node: %w", rerr)
 		}

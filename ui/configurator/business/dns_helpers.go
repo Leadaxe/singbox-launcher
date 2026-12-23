@@ -11,30 +11,8 @@ package business
 import (
 	"encoding/json"
 
-	"singbox-launcher/core/build"
 	wizardtemplate "singbox-launcher/core/template"
 )
-
-// ParseTemplateDNSDefaults — то же что core_service.parseTemplateDNSDefaultsFromTD,
-// продублировано в business чтобы не импортировать core (избегаем import cycle).
-// Используется сборкой из модели (buildConfigWithExclusions): Final показывает тот
-// же config, что Save/Rebuild — материализованную template DNS library из dns_options.
-//
-// Возвращает nil если td nil / нет dns_options / парс не удался — caller
-// (MergePresetsIntoDNS) тогда просто не материализует, остальные DNS-сервера
-// (template config.dns.servers + bundled + extras) работают как раньше.
-func ParseTemplateDNSDefaults(td *wizardtemplate.TemplateData) []build.TemplateDNSServer {
-	if td == nil || len(td.DNSOptionsRaw) == 0 {
-		return nil
-	}
-	var dnsOpt struct {
-		Servers []json.RawMessage `json:"servers"`
-	}
-	if err := json.Unmarshal(td.DNSOptionsRaw, &dnsOpt); err != nil {
-		return nil
-	}
-	return build.ParseTemplateDNSDefaults(dnsOpt.Servers)
-}
 
 // ExtractTemplateDNSTags — выдаёт set tag'ов template-defined DNS-серверов из
 // template.DNSOptionsRaw (используется для split'а на overrides vs extras при

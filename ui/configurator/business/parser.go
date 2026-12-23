@@ -171,21 +171,14 @@ func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(
 }
 
 // ruleTargetsOfParse — какие цели правил снимет сборка этих узлов. model —
-// снимок разбора: контекст сборки доводит его переменные на месте.
+// снимок разбора: входы сборки доводят его на месте.
 func ruleTargetsOfParse(model *wizardmodels.WizardModel, result *config.OutboundGenerationResult, origins map[string]build.NodeOrigin) *build.RuleTargets {
 	if model.TemplateData == nil {
 		return nil
 	}
 	model.GeneratedOutbounds, model.GeneratedEndpoints = result.OutboundsJSON, result.EndpointsJSON
 	model.GeneratedRecordFlags, model.GeneratedNodeOrigins = result.RecordFlags, origins
-	SyncDNSModelToSettingsVars(model)
-	return build.CollectRuleTargets(build.BuildContext{
-		Template: model.TemplateData,
-		Target:   model.Target,
-		Vars:     model.SettingsVars,
-		Cache:    inMemoryCacheFromModel(model),
-		Route:    routeConfigFromModel(model),
-	})
+	return build.CollectRuleTargets(modelBuildInputs(model).Context())
 }
 
 // discardParseResult — модель ушла вперёд, результат разбора к ней не относится.
@@ -227,13 +220,7 @@ func applyParseResult(
 	// попытке. Без номера её Finish объявил бы готовым чужой отчёт, если между
 	// половинами успел вклиниться другой писатель — например, фоновое
 	// авто-обновление подписок.
-	gen := config.StartBuildReportFor(model.MachineID)
-	model.BuildReportGen = gen
-	corepkg.FeedBuildReportFromParser(gen, result)
-	// SPEC 118 W4: деградации последнего fetch — из состояния (тела сборка не
-	// читает). Тот же вызов, что у боевой сборки: разъехавшись, «Итог» и
-	// config.json дали бы разные ответы про одну конфигурацию.
-	corepkg.FeedBuildReportFromFetchStatus(gen, sources)
+	model.BuildReportGen = corepkg.StartBuildReportFromNodes(model.MachineID, result, sources)
 
 	model.OutboundStats.NodesCount = result.NodesCount
 	model.OutboundStats.EndpointsCount = result.EndpointsCount
@@ -395,56 +382,23 @@ func generatorParserConfig(model *wizardmodels.WizardModel) (config.ParserConfig
 		return config.ParserConfig{}, err
 	}
 
-	// SPEC 057-R-N: shape parser_config для generator'а.
-	//
-	//   1. Sync — мутирует parserConfig.Outbounds (adopt legacy globals, drop
-	//      stale preset entries, материализует Updates[] стеки на target'ах).
-	//      Это safely persistable shape — Updates[] стек сохраняется в state.
-	//   2. Merge — flatten Updates[] стек в финальное body. **Это
-	//      destructive** для state shape (теряется Updates[] стек).
-	//
-	// Generator знает только base body — поэтому Merge нужен именно ему.
-	// НО результат Merge **не должен** попасть в модель (иначе Save записал
-	// бы merged body без updates[] стека, и при следующем Sync preset patches
-	// применились бы вторично — двойной merge).
-	//
-	// Решение: обе структуры — одноразовая проекция (SPEC 117). Sync и Merge
-	// работают на локальных копиях и выбрасываются вместе с ними; canonical
-	// GlobalOutbounds синхронизируется своим путём (presenter_sync/state).
-	parserConfigForGen := parserConfig
 	// SPEC 178: корень состояния tailnet — свойство цели этого окна, а не
 	// глобал: у Local пусто (локальный корень), у машины — путь на ней.
-	parserConfigForGen.TailscaleRemoteStateDirRoot = TailscaleRemoteRootOf(model)
+	parserConfig.TailscaleRemoteStateDirRoot = TailscaleRemoteRootOf(model)
 	// SPEC 186: гейт узлов и `@vars` — по машине цели, а не по этому компьютеру.
-	parserConfigForGen.BuildTarget = BuildTargetOf(model)
+	parserConfig.BuildTarget = BuildTargetOf(model)
 	// Свой компьютер: `@vars` — из окна, а не из сохранённого состояния.
-	if parserConfigForGen.BuildTarget == nil {
-		parserConfigForGen.SettingsVars = make(map[string]string, len(model.SettingsVars))
+	if parserConfig.BuildTarget == nil {
+		parserConfig.SettingsVars = make(map[string]string, len(model.SettingsVars))
 		for name, value := range model.SettingsVars {
-			parserConfigForGen.SettingsVars[name] = value
+			parserConfig.SettingsVars[name] = value
 		}
 	}
 	if model.TemplateData != nil {
 		wizardmodels.ReconcileRuleOrder(model)
-		rulesV6 := wizardmodels.EmitStateRulesInAxisOrder(
-			model.RuleOrder, model.PresetRefs, model.CustomRules,
-		)
-		// SPEC 058-R-N: migration legacy direct→referenced. Idempotent.
-		// Передаём rulesV6 для computing merged_base = template + active preset patches.
-		_ = build.MigrateOutboundsToReferencedShape(&parserConfig.ParserConfig.Outbounds, rulesV6, model.TemplateData, model.Target)
-		build.SyncOutboundsWithTemplate(rulesV6, &parserConfig.ParserConfig.Outbounds, model.TemplateData.Presets, build.TemplateOutboundTags(model.TemplateData), model.Target)
-		// Deep-copy outbounds slice для generator-only Merge.
-		// Per-element copy чтобы Updates[] стек не shared.
-		genOutbounds := make([]config.Direction, len(parserConfig.ParserConfig.Outbounds))
-		for i, ob := range parserConfig.ParserConfig.Outbounds {
-			genOutbounds[i] = ob
-			if len(ob.Updates) > 0 {
-				genOutbounds[i].Updates = append([]config.OutboundUpdate(nil), ob.Updates...)
-			}
-		}
-		parserConfigForGen.ParserConfig.Outbounds = genOutbounds
-		build.MergeOutboundUpdatesInPlace(&parserConfigForGen, model.TemplateData, model.Target)
+		rules := wizardmodels.EmitStateRulesInAxisOrder(model.RuleOrder, model.PresetRefs, model.CustomRules)
+		build.PrepareOutboundsForGenerator(&parserConfig, rules, model.TemplateData, model.Target)
 	}
 
-	return parserConfigForGen, nil
+	return parserConfig, nil
 }

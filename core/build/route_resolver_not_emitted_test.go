@@ -97,7 +97,7 @@ func TestBuildShieldEmptiedKeepsNoDanglingRefs(t *testing.T) {
 			Target:              target,
 			Presets:             td.Presets,
 			DNS:                 dns,
-			TemplateDNSDefaults: parseGoldenTemplateDNSDefaults(td),
+			TemplateDNSDefaults: TemplateDNSLibrary(td),
 			GlobalVars:          vars,
 			TemplateVars:        td.Vars,
 			DNSServerVars:       td.DNSServerVars,

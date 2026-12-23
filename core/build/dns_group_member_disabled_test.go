@@ -34,7 +34,7 @@ func TestDNSShieldSkipsDisabledMembers(t *testing.T) {
 			Presets:             td.Presets,
 			DNS:                 state.DNSOptions{Servers: servers},
 			Target:              template.LocalTarget(),
-			TemplateDNSDefaults: parseGoldenTemplateDNSDefaults(td),
+			TemplateDNSDefaults: TemplateDNSLibrary(td),
 		})
 		if err != nil {
 			t.Fatal(err)

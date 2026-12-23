@@ -16,8 +16,9 @@
 //	  - preset patches (mode=update) — в rule order
 //	  - USER patch (ref="#USER#") — всегда последним
 //
-// **Build emit:** runtime path вызывает SyncOutboundsWithTemplate →
-// MergeOutboundUpdatesInPlace до GenerateOutboundsFromParserConfig. Sync
+// **Build emit:** runtime path вызывает PrepareOutboundsForGenerator
+// (SyncOutboundsWithTemplate → MergeOutboundUpdatesInPlace) до
+// GenerateOutboundsFromParserConfig. Sync
 // поддерживает state shape (template entries thin); Merge резолвит body из
 // template для referenced entries и flatten'ит Updates[] стек в финальный body.
 package build
@@ -27,6 +28,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 )
@@ -185,12 +187,27 @@ func ResolveDirections(dirs []configtypes.Direction, td *template.TemplateData, 
 	return out
 }
 
+// PrepareOutboundsForGenerator готовит Направления к генератору узлов: старые записи — в
+// ссылочную форму (SPEC 058), список — по включённым пресетам, ссылки и правки
+// — в полное тело, потому что генератор ни Ref, ни Updates не знает.
+//
+// pc — одноразовая проекция: стек Updates в ней теряется, и в состояние или
+// модель результат возвращать нельзя — при следующей сборке правки легли бы
+// второй раз. Без шаблона — ничего не делает.
+func PrepareOutboundsForGenerator(pc *configtypes.ParserConfig, rules []state.Rule, td *template.TemplateData, target template.TargetSpec) {
+	if td == nil {
+		return
+	}
+	_ = MigrateOutboundsToReferencedShape(&pc.ParserConfig.Outbounds, rules, td, target)
+	SyncOutboundsWithTemplate(rules, &pc.ParserConfig.Outbounds, td.Presets, TemplateOutboundTags(td), target)
+	MergeOutboundUpdatesInPlace(pc, td, target)
+}
+
 // MergeOutboundUpdatesInPlace — runtime helper: walks parserCfg.Outbounds[] и
 // для каждой entry резолвит base (template/preset/inline) + flatten'ит
 // Updates[] стек в финальное body. Mutates in-place.
 //
-// Используется build runtime path'ами (rebuild_raw_cache,
-// UpdateConfigFromSubscriptions, UI parseAndPreview) ПОСЛЕ
+// Сборка зовёт её через PrepareOutboundsForGenerator, ПОСЛЕ
 // SyncOutboundsWithTemplate — sync кладёт thin referenced entries с
 // Ref+Updates, этот helper resolves bodies и материализует patches в финальный
 // body для GenerateOutboundsFromParserConfig (который про Ref/Updates не знает).

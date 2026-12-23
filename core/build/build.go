@@ -9,8 +9,8 @@
 // чистая функция; вызывающий слой пишет результат на диск отдельным шагом.
 //
 // Архитектурно `core/build` — leaf-пакет: ничего не импортирует из ui/.
-// Вызывающий слой (Configurator-presenter / parser-pipeline) собирает
-// `BuildContext` из своих моделей и вызывает `BuildConfig`.
+// Вызывающий слой готовит `Inputs` из своего источника (файл состояния, модель
+// Конфигуратора) и зовёт `Build`; `BuildContext` собирает `Inputs.Context`.
 //
 // Контракт:
 //
@@ -52,7 +52,7 @@ import (
 
 // BuildContext — все данные, нужные для одной сборки config.json.
 //
-// Заполняется вызывающим слоем (wizard / Configurator / parser pipeline).
+// Заполняет `Inputs.Context`.
 // Все поля семантически required, но nil-tolerant поведение задокументировано
 // поэлементно: BuildConfig не паникует на nil/пустых вложенных значениях.
 type BuildContext struct {

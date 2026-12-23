@@ -163,8 +163,8 @@ func wizardTemplateCache() *ParsedCache {
 	}}
 }
 
-// buildWizardTemplateCase собирает конфиг по прод-схеме
-// core.buildContextFromState: шаблон через ParseTemplateData, все пресеты
+// buildWizardTemplateCase собирает конфиг по прод-схеме (Inputs.Context):
+// шаблон через ParseTemplateData, все пресеты
 // шаблона включены (переменные — из набора, остальное по умолчанию), записи
 // DNS синхронизированы с пресетами, кэш узлов — wizardTemplateCache.
 func buildWizardTemplateCase(t *testing.T, raw []byte, tc wizardTemplateCase, target template.TargetSpec) Result {
@@ -223,7 +223,7 @@ func buildWizardTemplateCase(t *testing.T, raw []byte, tc wizardTemplateCase, ta
 			Presets:             td.Presets,
 			Rules:               rules,
 			DNS:                 dns,
-			TemplateDNSDefaults: parseGoldenTemplateDNSDefaults(td),
+			TemplateDNSDefaults: TemplateDNSLibrary(td),
 			GlobalVars:          vars,
 			TemplateVars:        td.Vars,
 			DNSServerVars:       td.DNSServerVars,

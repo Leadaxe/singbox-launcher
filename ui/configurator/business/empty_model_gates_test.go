@@ -3,7 +3,7 @@ package business
 // SPEC 117 §5.C — сценарий C6: гейты «нечего собирать» срабатывают по
 // canonical `len(model.Sources) == 0`, а не по пустоте строкового кэша
 // (которого больше нет). Проверяются business-гейты:
-//   - buildConfigWithExclusions (create_config.go) — сборка/превью;
+//   - buildModelConfig (create_config.go) — сборка/превью;
 //   - ParseAndPreview (parser.go) — парсерная стадия.
 // Гейты presentation (TriggerParseForPreview, validateSaveInput) построены
 // на том же выражении len(model.Sources) == 0 и требуют живых виджетов —

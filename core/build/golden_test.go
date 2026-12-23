@@ -347,7 +347,7 @@ func stateVarsToMap(s *state.State) map[string]string {
 	return out
 }
 
-// dnsConfigFromState — зеркало core.dnsConfigForUpdate: скаляры DNS. Серверы и
+// dnsConfigFromState — зеркало core.dnsScalarsOfState: скаляры DNS. Серверы и
 // правила идут через ctx.Preset.DNS, как в бою.
 func dnsConfigFromState(s *state.State) DNSConfig {
 	cfg := DNSConfig{Final: s.DNS.Final, Strategy: s.DNS.Strategy}
@@ -362,8 +362,8 @@ func dnsConfigFromState(s *state.State) DNSConfig {
 	return cfg
 }
 
-// presetContextFromState — зеркало прод-сборки `ctx.Preset`
-// (core.buildContextFromState). Без него v6/v7-путь эмиссии DNS и route
+// presetContextFromState — `ctx.Preset` эталонных сценариев (в бою его
+// собирает Inputs.Context). Без него v6/v7-путь эмиссии DNS и route
 // молчит: servers/rules живут в state.DNS/state.Rules и идут в конфиг
 // только через MergePresetsInto{DNS,Route}.
 //
@@ -372,7 +372,7 @@ func dnsConfigFromState(s *state.State) DNSConfig {
 func presetContextFromState(s *state.State, td *template.TemplateData) PresetMergeContext {
 	ctx := PresetMergeContext{
 		Target:              TargetSpecFromState(s),
-		TemplateDNSDefaults: parseGoldenTemplateDNSDefaults(td),
+		TemplateDNSDefaults: TemplateDNSLibrary(td),
 	}
 	if td != nil {
 		ctx.Presets = td.Presets
@@ -384,22 +384,6 @@ func presetContextFromState(s *state.State, td *template.TemplateData) PresetMer
 		ctx.GlobalVars = stateVarsToMap(s)
 	}
 	return ctx
-}
-
-// parseGoldenTemplateDNSDefaults — порт `core.parseTemplateDNSDefaultsFromTD`:
-// dns_options.servers[] шаблона → DNS-библиотека для MergePresetsIntoDNS.
-// Без неё пользовательский override на шаблонный сервер не находит носителя.
-func parseGoldenTemplateDNSDefaults(td *template.TemplateData) []TemplateDNSServer {
-	if td == nil || len(td.DNSOptionsRaw) == 0 {
-		return nil
-	}
-	var dnsOpt struct {
-		Servers []json.RawMessage `json:"servers"`
-	}
-	if err := json.Unmarshal(td.DNSOptionsRaw, &dnsOpt); err != nil {
-		return nil
-	}
-	return ParseTemplateDNSDefaults(dnsOpt.Servers)
 }
 
 // firstDiffByte возвращает индекс первого расходящегося байта в a и b.

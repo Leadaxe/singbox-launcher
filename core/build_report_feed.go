@@ -40,6 +40,31 @@ const (
 	reportBuiltFromNodesAtText = "; config built from nodes fetched at %s"
 )
 
+// StartBuildReportFromNodes открывает попытку отчёта и кладёт в неё всё, что
+// известно до сборки: итог эмиссии узлов и деградации последнего обновления
+// подписок (из состояния: тел сборка не читает). machineID — чья сборка, ""
+// — этого компьютера.
+//
+// Пустой итог тоже пишется: чистая сборка обязана снять прежние ⚠.
+func StartBuildReportFromNodes(machineID string, res *config.OutboundGenerationResult, sources []state.Source) config.BuildGeneration {
+	gen := config.StartBuildReportFor(machineID)
+	FeedBuildReportFromParser(gen, res)
+	FeedBuildReportFromFetchStatus(gen, sources)
+	return gen
+}
+
+// BuildConfigReported — сборка конфига из входов с записью её потерь в попытку
+// gen. Один вход у сборки этого компьютера, вкладки Final и конфига машины.
+// Конфиг не собрался — в отчёт здесь не пишется ничего.
+func BuildConfigReported(gen config.BuildGeneration, in build.Inputs) (build.Result, error) {
+	res, err := build.Build(in)
+	if err != nil {
+		return build.Result{}, err
+	}
+	FeedBuildReportFromBuild(gen, res)
+	return res, nil
+}
+
 // FeedBuildReportFromParser кладёт в отчёт всё, что знает ПАРСЕРНАЯ стадия:
 // исключённые источники, несобравшиеся цепочки, деградацию naive.
 //
@@ -271,8 +296,7 @@ func feedParserDiagnosticsOnFailure(res *config.OutboundGenerationResult) {
 }
 
 // FeedBuildReportFromBuild кладёт в отчёт всё, что знает о потерях сама
-// сборка (build.Result). Один вход у боевой сборки и у «Итога»: новый вид
-// потери, добавленный здесь, увидят оба.
+// сборка (build.Result). Новый вид потери добавляется здесь.
 func FeedBuildReportFromBuild(gen config.BuildGeneration, res build.Result) {
 	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
 	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)

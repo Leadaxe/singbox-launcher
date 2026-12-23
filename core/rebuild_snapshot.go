@@ -68,20 +68,7 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 	}
 	config.SubstituteParserConfigPlaceholders(&parserCfg, subst)
 
-	// SPEC 057-R-N: ensure parserCfg.Outbounds в правильном shape перед emit.
-	//   1. Sync приводит slice к "active preset ref entries + Updates[] стеки"
-	//      (handles stale state: template changed since last UI save, или
-	//      legacy state.json без ref/updates).
-	//   2. MergeOutboundUpdatesInPlace flatten'ит Updates[] стеки в финальное
-	//      body — generator про эти поля не знает, видит уже merged.
-	// td=nil → quiet skip (тесты, legacy fallback path).
-	if td != nil {
-		// SPEC 058-R-N: migration legacy direct→referenced. Idempotent.
-		tgt := build.TargetSpecFromState(s)
-		_ = build.MigrateOutboundsToReferencedShape(&parserCfg.ParserConfig.Outbounds, s.Rules, td, tgt)
-		build.SyncOutboundsWithTemplate(s.Rules, &parserCfg.ParserConfig.Outbounds, td.Presets, build.TemplateOutboundTags(td), tgt)
-		build.MergeOutboundUpdatesInPlace(&parserCfg, td, tgt)
-	}
+	build.PrepareOutboundsForGenerator(&parserCfg, s.Rules, td, build.TargetSpecFromState(s))
 
 	tagCounts := make(map[string]int)
 	result, err := config.GenerateOutboundsFromParserConfig(&parserCfg, tagCounts, nil,
@@ -104,13 +91,10 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 		warnings = append(warnings, skip.Summary())
 	}
 
-	return &build.ParsedCache{
-		Outbounds:   jsonStringsToRawMessages(result.OutboundsJSON),
-		Endpoints:   jsonStringsToRawMessages(result.EndpointsJSON),
-		Warnings:    warnings,
-		NodeOrigins: NodeOriginsForBuild(result, s.Sources),
-		RecordFlags: result.RecordFlags,
-	}, result, nil
+	cache := build.NewParsedCache(result.OutboundsJSON, result.EndpointsJSON,
+		NodeOriginsForBuild(result, s.Sources), result.RecordFlags, false)
+	cache.Warnings = warnings
+	return cache, result, nil
 }
 
 // NodeOriginsForBuild — происхождение узлов эмиссии для ParsedCache. Один вход

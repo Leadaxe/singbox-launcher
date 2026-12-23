@@ -270,6 +270,19 @@ func TestBothBuildPathsAgree(t *testing.T) {
 					t.Errorf("шаг %d: цель в отчёте: %v, нужно %v", i, got, want)
 				}
 			}
+
+			// Резолвер снят в окне: в конфиге ключа нет, а не умолчание шаблона.
+			model.DefaultDomainResolver, model.DefaultDomainResolverUnset = "", true
+			if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
+				t.Fatal(err)
+			}
+			unset, _, err := wizardbusiness.BuildFinalReportConfig(model)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(wizard, `"default_domain_resolver"`) || strings.Contains(unset, `"default_domain_resolver"`) {
+				t.Errorf("снятый резолвер остался в конфиге:\n%s", unset)
+			}
 		})
 	}
 }

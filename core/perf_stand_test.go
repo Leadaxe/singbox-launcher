@@ -348,8 +348,7 @@ func TestPerfStand(t *testing.T) {
 			})
 			var res build.Result
 			ph.run("buildconfig", func() {
-				ctx := ac.buildContextFromState(loaded, snap, td)
-				res, err = build.BuildConfig(ctx)
+				res, err = build.Build(stateBuildInputs(loaded, snap, td, layout.Data))
 				if err != nil {
 					t.Fatal(err)
 				}

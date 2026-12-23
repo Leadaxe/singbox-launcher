@@ -10,8 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/muhammadmuzzammil1998/jsonc"
-
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/subscription"
@@ -320,21 +318,12 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	}
 	config.SubstituteParserConfigPlaceholders(parserConfig, varSubstituterFor(layout, td, stateRef))
 
-	// SPEC 057-R-N: ensure parser_config.outbounds в правильном shape:
-	//   Sync — приводит slice в соответствие с active preset refs
-	//          (template might have changed since last UI save).
-	//   Merge — flatten Updates[] стеки в финальное body для generator'а.
-	// На failure LoadTemplateData (template missing) — warning + skip;
-	// Update должен работать даже без template'а (legacy юзеры).
-	if td != nil {
-		// SPEC 058-R-N: migration legacy direct→referenced. Idempotent.
-		tgt := build.TargetSpecFromState(stateRef)
-		_ = build.MigrateOutboundsToReferencedShape(&parserConfig.ParserConfig.Outbounds, stateRef.Rules, td, tgt)
-		build.SyncOutboundsWithTemplate(stateRef.Rules, &parserConfig.ParserConfig.Outbounds, td.Presets, build.TemplateOutboundTags(td), tgt)
-		build.MergeOutboundUpdatesInPlace(parserConfig, td, tgt)
-	} else {
+	// Шаблон не загрузился — обновление идёт без него: Направления остаются как
+	// в состоянии.
+	if td == nil {
 		debuglog.WarnLog("UpdateConfigFromSubscriptions: LoadTemplateData failed (skip preset.outbounds sync): %v", terr)
 	}
+	build.PrepareOutboundsForGenerator(parserConfig, stateRef.Rules, td, build.TargetSpecFromState(stateRef))
 
 	updateParserProgress(ac, 5, locale.T("Parsed ParserConfig block"))
 
@@ -612,47 +601,6 @@ func collectAllStageRuleSetTags(dataDir paths.DataDir, target, machineID string,
 	out := make([]string, 0, len(tagSet))
 	for tag := range tagSet {
 		out = append(out, tag)
-	}
-	return out
-}
-
-// jsonStringsToRawMessages конвертирует []string (как возвращает
-// config.OutboundGenerationResult) в []json.RawMessage для build.ParsedCache.
-//
-// На входе — legacy-формат:
-//
-//	"\t// <human-readable label>\n\t{...JSON...},"
-//
-// (см. core/config/node_emit.go::GenerateNodeJSON). Нужно отрезать:
-//  1. ведущий `\t` отступ;
-//  2. line-comment `// label\n` (его не парсит strict JSON);
-//  3. хвостовую `,` (разделитель в массиве outbounds в config.json).
-//
-// Простой `TrimSpace` не справится с `// ...` посредине. Используем
-// `jsonc.ToJSON` — он стрипит комментарии, оставляя чистый JSON-объект.
-func jsonStringsToRawMessages(in []string) []json.RawMessage {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]json.RawMessage, 0, len(in))
-	for _, s := range in {
-		// 1. Снять трейлинг-комму и whitespace.
-		cleaned := strings.TrimSpace(strings.TrimRight(s, ",\n\r\t "))
-		if cleaned == "" {
-			continue
-		}
-		// 2. Прогнать через jsonc → снимутся `//` и `/* */` комментарии.
-		canonical := jsonc.ToJSON([]byte(cleaned))
-		canonical = []byte(strings.TrimSpace(string(canonical)))
-		if len(canonical) == 0 {
-			continue
-		}
-		// 3. Strict-валидация: гарантия что в кэш попадает только валидный JSON.
-		if !json.Valid(canonical) {
-			debuglog.WarnLog("jsonStringsToRawMessages: skipping invalid JSON: %.80q", cleaned)
-			continue
-		}
-		out = append(out, json.RawMessage(canonical))
 	}
 	return out
 }

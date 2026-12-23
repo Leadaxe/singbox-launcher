@@ -3,6 +3,9 @@ package build
 import (
 	"encoding/json"
 	"fmt"
+
+	"singbox-launcher/core/template"
+	"singbox-launcher/internal/debuglog"
 )
 
 // TemplateDNSServer — template.dns_options.servers[] элемент.
@@ -16,6 +19,26 @@ type TemplateDNSServer struct {
 	Enabled  bool                   `json:"enabled"`
 	Required bool                   `json:"required,omitempty"`
 	Raw      map[string]interface{} `json:"-"` // полный raw для emit
+}
+
+// TemplateDNSLibrary — DNS-библиотека шаблона (dns_options.servers[]) для
+// MergePresetsIntoDNS: без неё включение шаблонного сервера ничего не выпускает.
+// nil — шаблона или раздела нет, либо он не разобрался.
+func TemplateDNSLibrary(td *template.TemplateData) []TemplateDNSServer {
+	if td == nil || len(td.DNSOptionsRaw) == 0 {
+		return nil
+	}
+	var dnsOpt struct {
+		Servers []json.RawMessage `json:"servers"`
+	}
+	if err := json.Unmarshal(td.DNSOptionsRaw, &dnsOpt); err != nil {
+		return nil
+	}
+	parsed := ParseTemplateDNSDefaults(dnsOpt.Servers)
+	for _, w := range ValidateTemplateDNSServers(parsed) {
+		debuglog.WarnLog("template validation: %s", w)
+	}
+	return parsed
 }
 
 // ParseTemplateDNSDefaults — парсит template.dns_options.servers[] для emit.
