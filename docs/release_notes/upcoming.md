@@ -78,6 +78,7 @@
 - **Directions:** a Direction turned off in an earlier version can be turned on again in the list; it used to look turned on while the config left it out.
 
 #### Remote machines
+- **The warning about a chain that did not get into the config** names the reason from the last build for this computer; after building the config of a machine it could show the reason of that machine.
 - **After Save, a machine's config is always built from what was saved,** including servers that a subscription update brought while the window was open. An edit made meanwhile does not fail the Save. The window with the config path lists what was left out, such as dropped rules and removed detours.
 - **The ⓘ window of a machine lists the rules left out of its config** because of their target, also when auto-deploy built it.
 - **Rule sets of a machine are downloaded before its config is built.** One that did not download is tried again on the next Save, and with auto-deploy on, every hour; once it downloads, the rule reaches the machine by itself.
@@ -199,6 +200,7 @@
 - **Directions:** Направление, выключенное в прежней версии, снова включается в списке; раньше оно выглядело включённым, а в конфиг не попадало.
 
 #### Удалённые машины
+- **Предупреждение о цепочке, не попавшей в конфиг,** называет причину из последней сборки для этого компьютера; раньше после сборки конфига машины там могла оказаться причина с этой машины.
 - **После Save конфиг машины всегда собирается из сохранённого,** в том числе с серверами, которые принесло обновление подписки, пока окно было открыто. Правка, сделанная в это время, Save не срывает. Окно с путём к конфигу перечисляет то, что в конфиг не вошло: снятые правила, убранные detour.
 - **Окно ⓘ машины перечисляет правила, не вошедшие в её конфиг** из-за цели, в том числе когда его собрал авто-деплой.
 - **Наборы правил машины скачиваются до сборки её конфига.** Набор, который не скачался, загружается снова при следующем Save, а с включённым авто-деплоем — и раз в час; когда он скачался, правило само доезжает до машины.

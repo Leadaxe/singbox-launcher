@@ -486,7 +486,7 @@ import answers `config_rebuilt:false`; follow it with `…/config/rebuild`.
 |---|---|---|
 | POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — does the address open from the machine. The answer is always of the `connection_test` kind. Core not running → `200` with `outcome: vpn_off` |
 | POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind an exit of the machine. Core not running → `200` with `outcome: vpn_off` |
-| GET | `/remote/machines/{id}/assistant/overview` | The fields of `/assistant/overview` plus `machine:{id, name}`, `reachable`, `error`, `last_error`. An unreachable machine → `200` with `reachable:false`, `vpn_status:"unknown"` and what the launcher keeps in the profile. `state_error` — there is no profile or it cannot be read. `build_checked` is always `false`: build problems of a machine are in the answer of `…/config/rebuild` |
+| GET | `/remote/machines/{id}/assistant/overview` | The fields of `/assistant/overview` plus `machine:{id, name}`, `reachable`, `error`, `last_error`. An unreachable machine → `200` with `reachable:false`, `vpn_status:"unknown"` and what the launcher keeps in the profile. `state_error` — there is no profile or it cannot be read. `build_checked` and `build_errors[]` are about the last build of this machine's config |
 | GET | `/remote/machines/{id}/state/log-level` | The log level saved in the profile; `404` — no profile yet. Read only |
 | GET | `/remote/machines/{id}/outbounds/{node}/config` | One node as the machine's core runs it |
 | GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Chains of the running core and the layer-by-layer probe |

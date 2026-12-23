@@ -58,7 +58,7 @@ func (p *WizardPresenter) HasUnsavedChanges() bool {
 func (p *WizardPresenter) MarkAsChanged() {
 	p.hasChanges = true
 	p.edits++
-	config.ResetBuildReport()
+	config.ResetBuildReportFor(p.ConfigMachineID())
 	// Реестр сброшен — гейт закрылся, и кнопка обязана уйти ВМЕСТЕ с ним.
 	// Раньше уходил только реестр: кнопка, открытая прошлой сборкой, оставалась
 	// на экране и предлагала сохранить конфигурацию, отчёта по которой уже нет.
@@ -334,7 +334,7 @@ func (p *WizardPresenter) LoadState(stateFile *wizardmodels.WizardStateFile) err
 	// бывает, но через MarkAsChanged она не проходит (загруженное состояние
 	// не считается несохранённым изменением). Без явного сброса отчёт
 	// прошлой конфигурации раскрасил бы источники ЧУЖОГО состояния.
-	config.ResetBuildReport()
+	config.ResetBuildReportFor(p.ConfigMachineID())
 
 	// Валидация шаблона (шаг 1)
 	if p.model.TemplateData == nil {

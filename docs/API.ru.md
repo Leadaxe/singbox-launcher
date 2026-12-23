@@ -485,7 +485,7 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 |---|---|---|
 | POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес с машины. Ответ всегда вида `connection_test`. Ядро не запущено → `200` с `outcome: vpn_off` |
 | POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — какой адрес и какую страну видят сайты за выходом машины. Ядро не запущено → `200` с `outcome: vpn_off` |
-| GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается. `build_checked` всегда `false`: ошибки сборки машины — в ответе `…/config/rebuild` |
+| GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается. `build_checked` и `build_errors[]` — о последней сборке конфига этой машины |
 | GET | `/remote/machines/{id}/state/log-level` | Уровень журнала из профиля; `404` — профиля ещё нет. Только чтение |
 | GET | `/remote/machines/{id}/outbounds/{node}/config` | Узел, как его исполняет ядро машины |
 | GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Цепочки работающего ядра и послойная проба |

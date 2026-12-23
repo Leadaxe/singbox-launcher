@@ -133,7 +133,7 @@ func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(
 		// управление не доходило.
 		if result != nil {
 			onModel(func() {
-				gen := config.StartBuildReport()
+				gen := config.StartBuildReportFor(live.MachineID)
 				live.BuildReportGen = gen
 				corepkg.FeedBuildReportFromParser(gen, result)
 			})
@@ -230,7 +230,7 @@ func applyParseResult(
 	// попытке. Без номера её Finish объявил бы готовым чужой отчёт, если между
 	// половинами успел вклиниться другой писатель — например, фоновое
 	// авто-обновление подписок.
-	gen := config.StartBuildReport()
+	gen := config.StartBuildReportFor(model.MachineID)
 	model.BuildReportGen = gen
 	corepkg.FeedBuildReportFromParser(gen, result)
 	// SPEC 118 W4: деградации последнего fetch — из состояния (тела сборка не

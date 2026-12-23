@@ -117,10 +117,10 @@ func brokenChains(ac *core.AppController) []brokenChain {
 	return out
 }
 
-// chainBuildReason — текст причины из отчёта последней сборки: запись правила 7
+// chainBuildReason — текст причины из отчёта последней сборки этого компьютера: запись правила 7
 // (Params["chain"]) или цепочки, не ставшей узлом (Subject); пусто — отчёта нет.
 func chainBuildReason(tag string) string {
-	entries, _, _ := config.BuildReport()
+	entries, _ := config.BuildReportFor("")
 	for _, e := range entries {
 		match := e.Params["chain"] == tag
 		if e.Kind == config.BuildReportChainFailed && e.Subject == tag {

@@ -134,11 +134,8 @@ func (s *Server) handleRemoteAssistantOverview(w http.ResponseWriter, r *http.Re
 		"vpn_status":     status,
 		"selected_group": "",
 		"active_proxy":   "",
-		// Отчёт сборки у лаунчера один на процесс, чей он — не записано: выдать
-		// его за отчёт машины нельзя.
-		"build_checked": false,
-		"build_errors":  []overviewBuildError{},
 	}
+	overviewBuild(out, id)
 
 	var lookup groupLookup
 	if status == "started" {

@@ -597,16 +597,7 @@ func (s *Server) handleAssistantOverview(w http.ResponseWriter, r *http.Request)
 		"subs_last_updated_unix": unixOrNull(s.facade.GetLastUpdateSucceededAt()),
 	}
 
-	entries, ready, _ := config.BuildReport()
-	problems := make([]overviewBuildError, 0, len(entries))
-	for _, e := range entries {
-		problems = append(problems, overviewBuildError{
-			Kind: string(e.Kind), Subject: e.Subject, Reason: e.Reason, Code: e.Code, NodeCount: e.NodeCount,
-		})
-	}
-	// Без сборки в этом запуске лаунчера пустой список не значит «ошибок нет».
-	out["build_checked"] = ready
-	out["build_errors"] = problems
+	overviewBuild(out, "")
 
 	st, err := s.facade.LoadState()
 	if err != nil {
@@ -622,6 +613,21 @@ func (s *Server) handleAssistantOverview(w http.ResponseWriter, r *http.Request)
 	}
 	s.overviewState(out, st, lookup)
 	writeJSON(w, http.StatusOK, out)
+}
+
+// overviewBuild — ошибки последней сборки конфига: owner "" — этого компьютера,
+// иначе id машины.
+func overviewBuild(out map[string]any, owner string) {
+	entries, ready := config.BuildReportFor(owner)
+	problems := make([]overviewBuildError, 0, len(entries))
+	for _, e := range entries {
+		problems = append(problems, overviewBuildError{
+			Kind: string(e.Kind), Subject: e.Subject, Reason: e.Reason, Code: e.Code, NodeCount: e.NodeCount,
+		})
+	}
+	// Без сборки в этом запуске лаунчера пустой список не значит «ошибок нет».
+	out["build_checked"] = ready
+	out["build_errors"] = problems
 }
 
 // overviewState — часть сводки из настроек. lookup — группы работающего ядра;

@@ -155,11 +155,18 @@ var (
 	// общий отчёт больше не показывает, но её сборщик свои потери дочитает
 	// (BuildReportOf).
 	buildAttempts []*buildAttempt
+	// buildReportByOwner — последняя попытка каждого владельца конфига: "" —
+	// этот компьютер, иначе id подключённой машины. Общий отчёт выше — о том,
+	// что собирали последним, чьим бы оно ни было; вопрос «что не так с
+	// конфигом этого компьютера» задаётся сюда (BuildReportFor).
+	buildReportByOwner = map[string]*buildAttempt{}
 )
 
 type buildAttempt struct {
 	gen     BuildGeneration
 	entries []BuildReportEntry
+	// ready — сборка доведена до конца (FinishBuildReport).
+	ready bool
 }
 
 // keptBuildAttempts — сколько попыток помнить: параллельных писателей у
@@ -196,9 +203,14 @@ func BuildReportOf(gen BuildGeneration) []BuildReportEntry {
 // Номер попытки при этом СДВИГАЕТСЯ: идущая сейчас сборка после правки
 // описывает уже не ту конфигурацию, и её запоздалый Finish не должен объявить
 // отчёт готовым.
-func ResetBuildReport() {
+func ResetBuildReport() { ResetBuildReportFor("") }
+
+// ResetBuildReportFor — то же при правке настроек владельца owner: отчёты
+// остальных владельцев правка не касается, и у них они остаются.
+func ResetBuildReportFor(owner string) {
 	buildReportMu.Lock()
 	defer buildReportMu.Unlock()
+	delete(buildReportByOwner, owner)
 	buildReport = nil
 	buildReportReady = false
 	buildReportGen++
@@ -210,13 +222,19 @@ func ResetBuildReport() {
 //
 // Одна попытка — один отчёт (SPEC 115 §2): дозапись поверх прошлой попытки
 // смешала бы причины двух разных сборок.
-func StartBuildReport() BuildGeneration {
+func StartBuildReport() BuildGeneration { return StartBuildReportFor("") }
+
+// StartBuildReportFor — попытка сборки конфига владельца owner: "" — этот
+// компьютер, иначе id подключённой машины.
+func StartBuildReportFor(owner string) BuildGeneration {
 	buildReportMu.Lock()
 	defer buildReportMu.Unlock()
 	buildReport = nil
 	buildReportReady = false
 	buildReportGen++
-	buildAttempts = append(buildAttempts, &buildAttempt{gen: buildReportGen})
+	a := &buildAttempt{gen: buildReportGen}
+	buildAttempts = append(buildAttempts, a)
+	buildReportByOwner[owner] = a
 	if extra := len(buildAttempts) - keptBuildAttempts; extra > 0 {
 		buildAttempts = append([]*buildAttempt(nil), buildAttempts[extra:]...)
 	}
@@ -235,6 +253,10 @@ func StartBuildReport() BuildGeneration {
 func FinishBuildReport(gen BuildGeneration) bool {
 	buildReportMu.Lock()
 	defer buildReportMu.Unlock()
+	// Своему владельцу отчёт готов, даже если попытку обогнала чужая сборка.
+	if a := attemptLocked(gen); a != nil {
+		a.ready = true
+	}
 	if gen != buildReportGen {
 		return false
 	}
@@ -316,6 +338,18 @@ func BuildReport() ([]BuildReportEntry, bool, BuildGeneration) {
 		return nil, buildReportReady, buildReportGen
 	}
 	return append([]BuildReportEntry(nil), buildReport...), buildReportReady, buildReportGen
+}
+
+// BuildReportFor — отчёт последней сборки конфига владельца owner ("" — этот
+// компьютер, иначе id машины) и доведена ли она до конца.
+func BuildReportFor(owner string) ([]BuildReportEntry, bool) {
+	buildReportMu.RLock()
+	defer buildReportMu.RUnlock()
+	a := buildReportByOwner[owner]
+	if a == nil {
+		return nil, false
+	}
+	return append([]BuildReportEntry(nil), a.entries...), a.ready
 }
 
 // BuildReportReady — состоялась ли сборка после последней инвалидации.
