@@ -24,6 +24,9 @@ const (
 	schemeMime = "x-scheme-handler/" + Scheme
 )
 
+// Зовёт только system_linux.go; на остальных ОС функция нужна тесту логики.
+//
+//nolint:unused
 func newXDGSystem() *xdgSystem {
 	home, _ := os.UserHomeDir()
 	env := func(name, def string) string {
