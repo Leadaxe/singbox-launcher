@@ -118,7 +118,7 @@ sleep 0.1; echo "initialize outbound[$n] vless[srv-$n]: bad"; exit 1
 func TestDataRemovalWaitsForPendingStart(t *testing.T) {
 	ac := newStartLauncher(t, 1, "sleep 1\nexit 0\n")
 	ac.Backend().StartVPN(true)
-	if err := ac.ExecutePurgeAndExit(paths.PurgePlan{}, false, false); err == nil {
+	if err := ac.ExecutePurgeAndExit(paths.PurgePlan{}, false, false, false); err == nil {
 		t.Fatal("очистка началась при готовящемся запуске")
 	}
 	if ac.IsStorageSwitching() {
