@@ -42,7 +42,7 @@
 
 ## 🚀 Job‑ы и артефакты
 
-- Test job: запускается по push в main, PR, или вручную (run_mode=tests). На Ubuntu после тестов идут ещё три проверки: `tools/l10n/l10n_check` (у каждого ключа есть перевод), `tools/l10n/hardcoded_check` (строк интерфейса мимо перевода нет), `tools/paths_guard` (пути собирает `internal/paths`).
+- Test job: запускается по push в main, PR, или вручную (run_mode=tests). На Ubuntu после тестов идут ещё четыре проверки: `tools/l10n/l10n_check` (у каждого ключа есть перевод), `tools/l10n/hardcoded_check` (строк интерфейса мимо перевода нет), `tools/paths_guard` (пути собирает `internal/paths`), `go mod tidy` (`go.mod` и `go.sum` не меняются).
 - Build job'ы (при теге `v*` или run_mode=build|prerelease):
   - **build-darwin** — macOS (универсальный .app + Catalina Intel-only); запускается, если `target` пусто или содержит `macOS`.
   - **build-windows** — Win64 (.exe); если `target` пусто или содержит `Win64`.
