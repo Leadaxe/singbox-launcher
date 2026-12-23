@@ -357,7 +357,7 @@ func rulesToolbarButtons(
 	})
 	addLib.Importance = widget.LowImportance
 	setTooltip(addLib, locale.T("Append copies of template presets to your rules list."))
-	// SPEC 220: правила ссылкой — общий с L×Box формат lxbox://rules:.
+	// SPEC 220: правила ссылкой — общий с L×Box формат lxbox://rules/.
 	pasteRules := widget.NewButton(locale.T("📋 Paste rules"), func() {
 		ShowPasteRulesDialog(p, showAddRuleDialog)
 	})

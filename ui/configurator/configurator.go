@@ -368,6 +368,7 @@ func buildWizardWindow(
 			OpenSource: func(tag string) bool {
 				return wizardtabs.OpenSourceEditorByTag(presenter, guiState, tag)
 			},
+			OpenLink: func(link string) { openLinkInWizard(presenter, guiState, link) },
 		})
 		// Notify UIService consumers that wizard state changed
 		if ac.UIService.OnStateChange != nil {
@@ -444,6 +445,7 @@ func buildWizardWindow(
 	// Continue with wizard initialization
 	// InitializeTemplateState вызывается внутри initializeWizardContent
 	initializeWizardContent(presenter, guiState, wizardWindow, model, templateData)
+	openPendingLinks()
 }
 
 // loadConfigFromFile загружает конфигурацию из config.json или шаблона (текущее поведение).
@@ -593,6 +595,10 @@ func createWizardTabs(presenter *wizardpresentation.WizardPresenter, guiState *w
 
 	if templateTab := wizardtabs.CreateRulesTab(presenter, showAddRuleDialogWrapper); templateTab != nil {
 		rulesTabItem = container.NewTabItem(locale.T("Rules"), templateTab)
+		guiState.OpenRulesLink = func(link string) {
+			tabs.Select(rulesTabItem)
+			wizardtabs.OpenRuleLink(presenter, link, showAddRuleDialogWrapper)
+		}
 		dnsTab := wizardtabs.CreateDNSTab(presenter)
 		dnsTabItem := container.NewTabItem(locale.T("DNS"), dnsTab)
 		settingsTab := wizardtabs.CreateSettingsTab(presenter)

@@ -2,12 +2,14 @@ package main
 
 import (
 	_ "embed" // For embedding resource files (icons)
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -23,6 +25,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/linkscheme"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -248,6 +251,23 @@ func waitForParent(pid int, exe string) string {
 	return ""
 }
 
+// forgetLaunchLink убирает ссылку из аргументов процесса: показанная ссылка
+// не открывается второй раз после перезапуска лаунчера.
+func forgetLaunchLink() {
+	args := os.Args[:1:1]
+	for i := 1; i < len(os.Args); i++ {
+		name, _, inline := strings.Cut(strings.TrimLeft(os.Args[i], "-"), "=")
+		if name == linkscheme.FlagName && strings.HasPrefix(os.Args[i], "-") {
+			if !inline {
+				i++ // значение — следующим аргументом
+			}
+			continue
+		}
+		args = append(args, os.Args[i])
+	}
+	os.Args = args
+}
+
 // yesNo — значение флага для строки лога.
 func yesNo(b bool) string {
 	if b {
@@ -293,6 +313,7 @@ func main() {
 	purgeYes := flag.Bool("yes", false, "Confirm -purge-data")
 	autostartFlag := flag.String(core.AutostartFlagName, "", "Windows: start the launcher at sign-in (on|off), print the result and exit")
 	handoffFlag := flag.String(core.HandoffFlagName, "", "Internal: layout of the launcher that restarted this one as administrator (<pid>|<mode>|<data>|<logs>)")
+	linkFlag := flag.String(linkscheme.FlagName, "", "Open an lxbox:// link (used by the system when a link is clicked)")
 	flag.Parse()
 
 	// SPEC 135: раскладка данных (AppDir/DataDir/LogDir) решается один раз,
@@ -326,6 +347,24 @@ func main() {
 	// значение пишется в HKCU того, кто входит в систему.
 	if *autostartFlag != "" {
 		os.Exit(core.AutostartCLI(*autostartFlag, exe, os.Stdout))
+	}
+
+	// SPEC 220: нажатие на ссылку в Windows и Linux стартует новый процесс.
+	// Лаунчер уже работает — ссылка уходит ему, и этот процесс кончается до
+	// логов и окна. Перезапущенный с повышением экземпляр её не отдаёт:
+	// работающий рядом — его родитель, который сейчас выйдет.
+	if *linkFlag != "" && parentPID == 0 {
+		err := linkscheme.Send(*linkFlag)
+		if err == nil {
+			os.Exit(0)
+		}
+		if !errors.Is(err, linkscheme.ErrNoInstance) {
+			fmt.Fprintf(os.Stderr, "singbox-launcher: pass the link to the running launcher: %v\n", err)
+		}
+	}
+	links := &core.LinkInbox{}
+	if *linkFlag != "" {
+		links.Deliver(*linkFlag)
 	}
 
 	// SPEC 139 §5 п. 6: перезапущенный с повышением экземпляр ждёт выхода
@@ -366,6 +405,10 @@ func main() {
 	if *glProbe || *glProbeLocal {
 		platform.RunGLProbeChild(layout.App, *glProbeLocal)
 	}
+
+	// macOS отдаёт ссылку событием, а не аргументом; до первого окна — иначе
+	// событие, которым лаунчер запустили, некому принять.
+	linkscheme.HandleOpenURL(func(link string) { go links.Deliver(link) })
 
 	// Create the application controller. If an error occurs, print it and exit the program.
 	// Use greyIconData for red icon (no separate red icon yet)
@@ -422,6 +465,13 @@ func main() {
 	// считаются. До запуска цикла событий fyne.Do из горутины ставит вызов в
 	// очередь, и выход произойдёт с первой же итерацией цикла.
 	platform.RegisterInstance(func() { fyne.Do(controller.GracefulExit) })
+
+	// SPEC 220: ссылки от следующих запусков. На macOS второго процесса нет.
+	if runtime.GOOS != "darwin" {
+		if err := linkscheme.Listen(links.Deliver); err != nil {
+			debuglog.InfoLog("links: this instance does not accept links from others: %v", err)
+		}
+	}
 
 	// Issue #105: в RDP-сессии Windows Server без GPU системный OpenGL — это
 	// «GDI Generic» 1.1, и окно Fyne молча не отрисовывается. Гейт проверяет
@@ -736,6 +786,14 @@ func main() {
 			if servicePath, command, coreHint, due := controller.DaemonUnsafeServiceNotice(); due {
 				scheduleDaemonUnsafeNotice(controller, layout.Data, servicePath, command, coreHint, *startInTray)
 			}
+
+			// Ссылки — после первого кадра и после скрытия окна при -tray.
+			time.AfterFunc(firstRunNoticeDelay, func() {
+				links.Start(func(link string) {
+					forgetLaunchLink()
+					ui.OpenLink(controller, link)
+				})
+			})
 
 			// Auto-start VPN if -start flag is provided
 			if *autoStart {

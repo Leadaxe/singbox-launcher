@@ -1,0 +1,4 @@
+{
+  "action": "node",
+  "text": "{\"type\":\"socks\",\"tag\":\"Office #1\",\"server\":\"192.0.2.10\",\"server_port\":1080}"
+}

@@ -38,6 +38,10 @@ corpus/
 │     (1.1.122, формат — form/README.md)
 ├── successor/<case>.config.json  # узлы конфига → новая форма под ядро цели
 │     (1.1.253, формат — successor/README.md)
+├── rule_link/<case>.link       # ссылка на правила (1.1.241, формат —
+│     rule_link/README.md)
+├── lxbox_link/<case>.link      # ссылка на подписку и сервер (1.1.260,
+│     формат — lxbox_link/README.md)
 └── rule_tree/<case>.rules.json # правило-дерево → наборы, теги, route.rules,
       DNS-зеркало (1.1.179, формат — rule_tree/README.md)
 ```

@@ -42,9 +42,10 @@ func buildPurgeButton(ac *core.AppController) fyne.CanvasObject {
 			plan := ac.PurgePlan()
 			hint, hintSurvives := ac.DaemonUninstallHint()
 			autostart := ac.AutostartOwned()
+			links := ac.LinkRecord() != ""
 			fyne.Do(func() {
 				btn.Enable()
-				showPurgeDialog(ac, plan, hint, hintSurvives, autostart)
+				showPurgeDialog(ac, plan, hint, hintSurvives, autostart, links)
 			})
 		}()
 	})
@@ -65,9 +66,9 @@ func buildPurgeButton(ac *core.AppController) fyne.CanvasObject {
 //
 // Подписи — Label с переносом рядом с пустым чекбоксом: текст Check не
 // переносится и длинным путём раздул бы диалог.
-func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint string, daemonSurvives, autostart bool) {
+func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint string, daemonSurvives, autostart, links bool) {
 	win := ac.UIService.MainWindow
-	if len(plan.Items) == 0 && !autostart {
+	if len(plan.Items) == 0 && !autostart && !links {
 		dialog.ShowInformation(locale.T("Remove all launcher data"), locale.T("Nothing to remove."), win)
 		return
 	}
@@ -120,7 +121,15 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		list.Add(warn)
 	}
 
-	var networkCheck, autostartCheck *widget.Check
+	var networkCheck, autostartCheck, linksCheck *widget.Check
+	if links {
+		list.Add(widget.NewSeparator())
+		linksCheck = widget.NewCheck("", nil)
+		linksCheck.SetChecked(true)
+		label := widget.NewLabel(locale.T(openLinksText))
+		label.Wrapping = fyne.TextWrapWord
+		list.Add(container.NewBorder(nil, nil, container.NewVBox(linksCheck), nil, label))
+	}
 	if runtime.GOOS == "windows" {
 		list.Add(widget.NewSeparator())
 		if autostart {
@@ -167,11 +176,12 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 			}
 			network := networkCheck != nil && networkCheck.Checked
 			removeAutostart := autostartCheck != nil && autostartCheck.Checked
+			removeLinks := linksCheck != nil && linksCheck.Checked
 			debuglog.WarnLog("settings.storage: removing launcher data and exiting:\n%s", plan.Text())
 			go func() {
 				// Успех завершает процесс внутри (os.Exit); ошибка — только до
 				// начала удаления.
-				if err := ac.ExecutePurgeAndExit(plan, network, removeAutostart); err != nil {
+				if err := ac.ExecutePurgeAndExit(plan, network, removeAutostart, removeLinks); err != nil {
 					dialogs.ShowError(win, err)
 				}
 			}()

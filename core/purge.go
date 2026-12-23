@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/linkscheme"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -99,10 +100,10 @@ func (ac *AppController) DaemonUninstallHint() (command string, survivesPurge bo
 
 // ExecutePurgeAndExit выполняет план и завершает процесс без перезапуска:
 // закрыть логи → удалить (data → leftover → logs) → значение автозапуска
-// (autostart, SPEC 139 §8) → сетевая очистка (network, только Windows) →
+// (autostart, SPEC 139 §8) → запись ссылок lxbox:// (links, SPEC 220) → сетевая очистка (network, только Windows) →
 // итог в stdout → os.Exit(0). Ошибка возвращается только до начала удаления
 // (ядро запущено или запускается).
-func (ac *AppController) ExecutePurgeAndExit(p paths.PurgePlan, network, autostart bool) error {
+func (ac *AppController) ExecutePurgeAndExit(p paths.PurgePlan, network, autostart, links bool) error {
 	// Флаг переезда — до проверки: запуск, начавшийся после неё, увидит его и
 	// откажется. Снимать после начала удаления незачем, процесс завершается.
 	if !ac.storageSwitching.CompareAndSwap(false, true) {
@@ -121,6 +122,9 @@ func (ac *AppController) ExecutePurgeAndExit(p paths.PurgePlan, network, autosta
 	out := rep.Text()
 	if autostart && exeErr == nil {
 		out += removeAutostartText(exe)
+	}
+	if links && exeErr == nil {
+		out += removeLinkRecordText(exe)
 	}
 	if network && runtime.GOOS == "windows" {
 		adapters, rules, err := networkCleanup()
@@ -151,6 +155,9 @@ func PurgeCLI(l paths.Layout, exe string, yes bool, out io.Writer) int {
 	if autostart {
 		_, _ = fmt.Fprintf(out, "[autostart] %s\n", platform.AutostartLocation)
 	}
+	if record := linkscheme.Native().OwnRecord(exe); record != "" {
+		_, _ = fmt.Fprintf(out, "[links] %s\n", record)
+	}
 	switch {
 	case hint != "" && hintSurvives:
 		_, _ = fmt.Fprintf(out, "The daemon service is installed and is not removed by this command; it runs from its own root-owned copy of the core, which the data removal does not touch. To remove the service as well:\n  %s\n", hint)
@@ -176,6 +183,7 @@ func PurgeCLI(l paths.Layout, exe string, yes bool, out io.Writer) int {
 	if autostart {
 		_, _ = fmt.Fprint(out, removeAutostartText(exe))
 	}
+	_, _ = fmt.Fprint(out, removeLinkRecordText(exe))
 	if runtime.GOOS == "windows" {
 		adapters, rules, err := networkCleanup()
 		_, _ = fmt.Fprint(out, networkCleanupText(exe, adapters, rules, err))

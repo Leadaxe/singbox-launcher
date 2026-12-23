@@ -1,0 +1,4 @@
+{
+  "action": "node",
+  "text": "vless://11111111-2222-3333-4444-555555555555@example.com:443?type=ws&path=%2Fws%3Fed%3D1&security=tls#Home\nhy2://secret+word@example.com:8443?sni=example.com#Second"
+}

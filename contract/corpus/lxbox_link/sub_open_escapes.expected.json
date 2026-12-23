@@ -1,0 +1,4 @@
+{
+  "action": "sub",
+  "url": "https://example.com/s?a=%20x+y&t=%23z"
+}

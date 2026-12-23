@@ -24,6 +24,7 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/linkscheme"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -261,6 +262,11 @@ func restartArgs(l paths.Layout, withStart, keepLaunchFlags bool) []string {
 			return
 		case trayFlagName, startFlagName:
 			if !keepLaunchFlags {
+				return
+			}
+		case linkscheme.FlagName:
+			// Ссылка, с которой запустили лаунчер: уже открытая не повторяется.
+			if !keepLaunchFlags || f.Value.String() == "" {
 				return
 			}
 		}

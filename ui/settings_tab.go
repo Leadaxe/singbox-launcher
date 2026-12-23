@@ -247,6 +247,13 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 			refreshAutostart()
 		}
 	}
+	linksBlock, refreshLinks := buildLinkHandlerBlock(ac)
+	connBlock.Add(linksBlock)
+	refreshRest := refresh
+	refresh = func() {
+		refreshRest()
+		refreshLinks()
+	}
 	if core.ElevateAtStartSupported {
 		connBlock.Add(buildElevateOnStartBlock(ac, binDir))
 	}

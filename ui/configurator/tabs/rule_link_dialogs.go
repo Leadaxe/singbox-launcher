@@ -1,7 +1,7 @@
 package tabs
 
 // Правила ссылкой (SPEC 220, BACKUP.md §12): «Paste rules» — ссылка
-// lxbox://rules: или адрес файла правил → предпросмотр → импорт; «Copy as
+// lxbox://rules/ или адрес файла правил → предпросмотр → импорт; «Copy as
 // link» — выбранные свои правила → ссылка в буфер.
 
 import (
@@ -22,6 +22,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/backup"
+	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -57,8 +58,11 @@ func showRuleLinkError(w fyne.Window, err error) {
 
 // looksLikeRuleLink — текст в буфере годится, чтобы сразу подставить его в поле.
 func looksLikeRuleLink(s string) bool {
+	if action, _, ok := lxboxlink.Split(s); ok {
+		return action == lxboxlink.ActionRules
+	}
 	s = strings.ToLower(strings.TrimSpace(s))
-	return strings.HasPrefix(s, "lxbox://rules:") || (strings.HasPrefix(s, "https://") && !strings.ContainsAny(s, " \n"))
+	return (strings.HasPrefix(s, "https://") && !strings.ContainsAny(s, " \n"))
 }
 
 // ShowPasteRulesDialog — окно вставки ссылки на правила.
@@ -70,7 +74,7 @@ func ShowPasteRulesDialog(p *wizardpresentation.WizardPresenter, showAddRuleDial
 	entry := widget.NewMultiLineEntry()
 	entry.Wrapping = fyne.TextWrapBreak
 	entry.SetMinRowsVisible(4)
-	entry.SetPlaceHolder("lxbox://rules:…  https://…") // l10n-exempt: link forms
+	entry.SetPlaceHolder("lxbox://rules/…  https://…") // l10n-exempt: link forms
 	if app := fyne.CurrentApp(); app != nil && app.Clipboard() != nil {
 		if clip := app.Clipboard().Content(); looksLikeRuleLink(clip) {
 			entry.SetText(strings.TrimSpace(clip))
@@ -81,7 +85,7 @@ func ShowPasteRulesDialog(p *wizardpresentation.WizardPresenter, showAddRuleDial
 	d := dialog.NewCustomConfirm(locale.T("Import rules from a link"), locale.T("Open"), locale.T("Cancel"),
 		container.NewVBox(hint, entry), func(ok bool) {
 			if ok {
-				openRuleLink(p, entry.Text, showAddRuleDialog)
+				OpenRuleLink(p, entry.Text, showAddRuleDialog)
 			}
 		}, w)
 	d.Resize(fyne.NewSize(560, 280))
@@ -89,7 +93,8 @@ func ShowPasteRulesDialog(p *wizardpresentation.WizardPresenter, showAddRuleDial
 	w.Canvas().Focus(entry)
 }
 
-func openRuleLink(p *wizardpresentation.WizardPresenter, text string, showAddRuleDialog ShowAddRuleDialogFunc) {
+// OpenRuleLink показывает предпросмотр правил из ссылки или файла по адресу.
+func OpenRuleLink(p *wizardpresentation.WizardPresenter, text string, showAddRuleDialog ShowAddRuleDialogFunc) {
 	w := ruleLinkWindow(p)
 	target, err := backup.ParseRuleLink(text)
 	if err != nil {

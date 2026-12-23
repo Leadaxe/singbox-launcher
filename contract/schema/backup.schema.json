@@ -895,6 +895,11 @@
           "type": "boolean",
           "default": false,
           "description": "Режим цепочки: false — APPEND (detour дописывается к цепочке узла), true — REPLACE."
+        },
+        "detour_only_missing": {
+          "type": "boolean",
+          "default": false,
+          "description": "Действует при replace_detour_chain: false. true — узел, у которого detour уже есть, идёт своим путём, detour источника получают только узлы без него. false — APPEND. Пишется только true. Версия без этого поля читает запись как APPEND."
         }
       }
     },

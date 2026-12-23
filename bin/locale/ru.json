@@ -8431,5 +8431,32 @@
   },
   "Ask in plain words: it finds why a site does not open and changes the settings for you.": {
     "value": "Спросите своими словами: найдёт, почему не открывается сайт, и поменяет настройки за вас."
+  },
+  "This link is empty or damaged": {
+    "value": "Ссылка пустая или повреждена"
+  },
+  "This link has no subscription address": {
+    "value": "В ссылке нет адреса подписки"
+  },
+  "This link has a subscription address instead of a server": {
+    "value": "В ссылке адрес подписки, а не сервер"
+  },
+  "This link is too large": {
+    "value": "Ссылка слишком большая"
+  },
+  "lxbox:// link": {
+    "value": "Ссылка lxbox://"
+  },
+  "Open lxbox:// links in this app": {
+    "value": "Открывать ссылки lxbox:// в этой программе"
+  },
+  "These links are now opened by: %s": {
+    "value": "Сейчас эти ссылки открывает: %s"
+  },
+  "Windows keeps another app for these links. Change it in Windows Settings → Apps → Default apps": {
+    "value": "В Windows для этих ссылок выбрана другая программа. Изменить: Параметры → Приложения → Приложения по умолчанию"
+  },
+  "macOS sets this up itself while the app is installed": {
+    "value": "macOS делает это сама, пока программа установлена"
   }
 }

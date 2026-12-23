@@ -32,6 +32,8 @@
 #define AppTitle "Singbox Launcher"
 #define AppExeName "singbox-launcher.exe"
 #define AppURL "https://github.com/Leadaxe/singbox-launcher"
+#define LinksKey "Software\Classes\lxbox"
+#define LinksMarkerKey "Software\singbox-launcher"
 
 [Setup]
 ; AppId never changes: upgrades and the uninstaller find the installation by it.
@@ -151,6 +153,18 @@ Type: files; Name: "{app}\*.dll.off"
 Name: "{autoprograms}\{#AppTitle}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#AppTitle}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[Registry]
+; lxbox:// links (SPEC 220). The launcher's Settings show the state and can
+; remove the record, see RegisterLinks. No uninsdelete flags: RemoveLinks
+; deletes the record only while it points to this program.
+Root: HKLM; Subkey: "{#LinksKey}"; ValueType: string; ValueName: ""; ValueData: "URL:lxbox"; Check: RegisterLinks
+Root: HKLM; Subkey: "{#LinksKey}"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: RegisterLinks
+Root: HKLM; Subkey: "{#LinksKey}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"",0"; Check: RegisterLinks
+Root: HKLM; Subkey: "{#LinksKey}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" -link ""%1"""; Check: RegisterLinks
+; Setup has offered the links once: from now on a missing record means that the
+; user removed it.
+Root: HKLM; Subkey: "{#LinksMarkerKey}"; ValueType: dword; ValueName: "LinksOffered"; ValueData: 1; Flags: uninsdeletevalue uninsdeletekeyifempty
+
 [Run]
 ; The launcher writes its own HKCU Run value (SPEC 139 flag), as the original
 ; user: HKCU of an elevated Setup may be another account's hive.
@@ -179,6 +193,9 @@ const
 
 var
   RemoveUserData: Boolean;
+  // RegisterLinks is asked once per registry entry, and the first entry
+  // already changes the answer: it is decided once.
+  LinksDecided, LinksWanted: Boolean;
 
 function WinOpenEvent(dwDesiredAccess: DWORD; bInheritHandle: BOOL; lpName: String): THandle;
   external 'OpenEventW@kernel32.dll stdcall';
@@ -204,6 +221,46 @@ end;
 function LauncherExe: String;
 begin
   Result := ExpandConstant('{app}\{#AppExeName}');
+end;
+
+// LinksCommand returns the command of the machine-wide lxbox:// record.
+function LinksCommand: String;
+begin
+  if not RegQueryStringValue(HKLM, '{#LinksKey}\shell\open\command', '', Result) then
+    Result := '';
+end;
+
+// LinksAreOurs: the record starts this program.
+function LinksAreOurs: Boolean;
+begin
+  Result := Pos(Lowercase('"' + LauncherExe + '"'), Lowercase(LinksCommand)) = 1;
+end;
+
+// RegisterLinks: the first Setup that knows about lxbox:// links registers
+// them unless another program has. Later ones only refresh our own record: a
+// missing one was removed by the user in Settings and must not come back.
+function RegisterLinks: Boolean;
+begin
+  if not LinksDecided then begin
+    LinksWanted := LinksAreOurs or
+      ((LinksCommand = '') and not RegValueExists(HKLM, '{#LinksMarkerKey}', 'LinksOffered'));
+    LinksDecided := True;
+    Log(Format('Register lxbox:// links: %d', [Ord(LinksWanted)]));
+  end;
+  Result := LinksWanted;
+end;
+
+// RemoveLinks removes the lxbox:// records that start this program:
+// machine-wide and of the current user.
+procedure RemoveLinks;
+var
+  Command: String;
+begin
+  if LinksAreOurs then
+    RegDeleteKeyIncludingSubkeys(HKLM, '{#LinksKey}');
+  if RegQueryStringValue(HKCU, '{#LinksKey}\shell\open\command', '', Command)
+    and (Pos(Lowercase('"' + LauncherExe + '"'), Lowercase(Command)) = 1) then
+    RegDeleteKeyIncludingSubkeys(HKCU, '{#LinksKey}');
 end;
 
 // AppDirTrusted: Setup and Uninstall run with administrator rights and start
@@ -530,6 +587,7 @@ begin
         RemoveDaemonService(RemoveUserData);
 #endif
         RemoveAutostart;
+        RemoveLinks;
         if RemoveUserData then
           PurgeUserData;
       end;

@@ -52,7 +52,10 @@ type GUIState struct {
 
 	// Tab 1: Sources & ParserConfig
 	SourceURLEntry *widget.Entry
-	ParseButton    *widget.Button
+	// OpenRulesLink показывает предпросмотр правил из ссылки lxbox://rules/
+	// на вкладке Rules (SPEC 220). Ставит Конфигуратор при сборке вкладок.
+	OpenRulesLink func(link string)
+	ParseButton   *widget.Button
 
 	// Template tab widgets
 	FinalOutboundSelect *treepick.Picker // Default direction

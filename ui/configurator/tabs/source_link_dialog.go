@@ -1,0 +1,126 @@
+package tabs
+
+// Ссылки lxbox://sub/ и lxbox://node/ (SPEC 220, BACKUP.md §13): окно с
+// полным адресом подписки или списком серверов. Add ведёт прежним путём
+// добавления; до него ничего не добавляется и не скачивается.
+
+import (
+	"errors"
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/core/lxboxlink"
+	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/locale"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardpresentation "singbox-launcher/ui/configurator/presentation"
+)
+
+// LinkErrorText — отказ прочесть ссылку для человека, через перевод.
+func LinkErrorText(err error) string {
+	var le *lxboxlink.Error
+	if errors.As(err, &le) {
+		return locale.T(le.Text)
+	}
+	return err.Error()
+}
+
+// OpenLink показывает, что несёт ссылка lxbox://, открытая снаружи: правила —
+// их предпросмотр, подписка и сервер — окно подтверждения. Добавляется в
+// корень списка.
+func OpenLink(p *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, link string) {
+	openPastedLink(guiState, link, func(content string) {
+		p.MergeGUIToModel()
+		addRootSources(p, guiState, content, "")
+	})
+}
+
+// openPastedLink — то же для ссылки в поле Add: куда добавить (корень или
+// открытая папка), знает add.
+func openPastedLink(guiState *wizardpresentation.GUIState, link string, add func(content string)) {
+	if action, _, _ := lxboxlink.Split(link); action == lxboxlink.ActionRules && guiState.OpenRulesLink != nil {
+		guiState.OpenRulesLink(link)
+		return
+	}
+	confirmSourceLink(guiState.Window, link, add)
+}
+
+// addRootSources добавляет текст в корень списка и отчитывается ВСЕГДА:
+// ошибка — диалогом, итог — коротким сообщением. Раньше ошибка уезжала
+// только в debug-лог, и нажатие на непонятный текст выглядело как «кнопка не
+// работает». false — ничего не добавлено.
+func addRootSources(p *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, text, defaultTag string) bool {
+	res, err := wizardbusiness.AppendNamedSources(p, strings.TrimSpace(text), defaultTag)
+	if err != nil {
+		debuglog.ErrorLog("source_tab: Add error: %v", err)
+		dialog.ShowError(err, guiState.Window)
+		return false
+	}
+	reportAddSourcesResult(guiState.Window, res)
+	if res.Added() == 0 {
+		return false
+	}
+	p.SourcesChanged(wizardpresentation.SourcesChange{})
+	return true
+}
+
+// confirmSourceLink — окно подтверждения; add получает содержимое ссылки
+// только по кнопке Add.
+func confirmSourceLink(w fyne.Window, link string, add func(content string)) {
+	title := locale.T("lxbox:// link")
+	l, err := lxboxlink.Parse(link)
+	if err != nil {
+		dialogs.ShowInfo(w, title, LinkErrorText(err))
+		return
+	}
+	preview, err := wizardbusiness.PreviewSources(l.Text)
+	if err != nil {
+		dialogs.ShowInfo(w, title, err.Error())
+		return
+	}
+	d := dialog.NewCustomConfirm(title, locale.T("Add"), locale.T("Cancel"),
+		sourceLinkContent(l, preview), func(ok bool) {
+			if ok {
+				add(l.Text)
+			}
+		}, w)
+	d.Resize(fyne.NewSize(520, 300))
+	d.Show()
+}
+
+// sourceLinkContent — что добавится. Адрес подписки — целиком, с переносом:
+// по нему человек решает, доверять ли ему.
+func sourceLinkContent(l lxboxlink.Link, preview wizardbusiness.SourcePreview) fyne.CanvasObject {
+	box := container.NewVBox()
+	line := func(text string, style fyne.TextStyle) {
+		lbl := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, style)
+		lbl.Wrapping = fyne.TextWrapBreak
+		lbl.Selectable = true
+		box.Add(lbl)
+	}
+	bold := fyne.TextStyle{Bold: true}
+	if len(preview.Subscriptions) > 0 {
+		line(locale.T("Subscription"), bold)
+		if l.Name != "" {
+			line(l.Name, fyne.TextStyle{})
+		}
+		for _, u := range preview.Subscriptions {
+			if l.URL != "" {
+				u = l.URL // без #имени: имя стоит строкой выше
+			}
+			line(u, fyne.TextStyle{})
+		}
+	}
+	if len(preview.Nodes) > 0 {
+		line(locale.T("Servers"), bold)
+		for _, n := range preview.Nodes {
+			line(n, fyne.TextStyle{})
+		}
+	}
+	return container.NewVScroll(box)
+}

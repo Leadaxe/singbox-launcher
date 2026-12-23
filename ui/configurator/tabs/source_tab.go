@@ -31,8 +31,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
-	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -138,6 +138,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		guiState.SourceURLsProgrammatic = false
 	}
 	addSourcesTo = func(folderID, text, defaultTag, fieldText string) {
+		// Ссылка lxbox:// (SPEC 220): сначала окно с тем, что она несёт.
+		if lxboxlink.Is(text) {
+			openPastedLink(guiState, text, func(content string) {
+				addSourcesTo(folderID, content, defaultTag, fieldText)
+			})
+			return
+		}
 		presenter.MergeGUIToModel()
 		if folderID != "" {
 			// Заход 2: в режиме ПОДПИСКИ Add выключен целиком (поле, кнопка и
@@ -154,20 +161,9 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 			clearAddField(fieldText)
 			return
 		}
-		// Кнопка Add отчитывается ВСЕГДА: ошибка — диалогом, итог — коротким
-		// сообщением. Раньше ошибка уезжала только в debug-лог, и нажатие
-		// на непонятный текст выглядело как «кнопка не работает».
-		addRes, err := wizardbusiness.AppendNamedSources(presenter, strings.TrimSpace(text), defaultTag)
-		if err != nil {
-			debuglog.ErrorLog("source_tab: Add error: %v", err)
-			dialog.ShowError(err, guiState.Window)
+		if !addRootSources(presenter, guiState, text, defaultTag) {
 			return
 		}
-		reportAddSourcesResult(guiState.Window, addRes)
-		if addRes.Added() == 0 {
-			return
-		}
-		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		// Clear the URL field after adding so the user can enter the next URL
 		clearAddField(fieldText)
 	}
