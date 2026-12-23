@@ -5,6 +5,11 @@
 ## EN
 ### Highlights
 
+#### AI chat
+- **AI chat** in the tray menu and on the **Help** tab: write what does not work or what you want to set up, and the assistant looks at the state of the launcher and changes the settings. It needs an access code; one code works on one device.
+- **You see everything it does:** checks as lines, changes as cards with a status on every line. Before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address it always asks. The gear in the chat sets what else it asks about.
+- **Keys, passwords and subscription links are cut out** of the settings and of your messages before they are sent. Logs are sent as they are. Without a code nothing leaves the computer. More: [AI chat](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.md).
+
 #### Starting and stopping the VPN
 - **The window does not freeze** in the classic engine while the VPN starts, stops or restarts, during **Rebuild config only**, when the log level is changed, and while subscriptions update from the keyboard (Cmd/Ctrl+U).
 - **"Starting…" shows what is really going on.** It stays for as long as the VPN is starting, wherever the start came from: Start, **Rebuild & start sing-box** or the tray. **Stop** cancels the start. If the start does not go through — the password prompt is cancelled, the config cannot be built — the Start button comes back at once.
@@ -65,8 +70,8 @@
 - **Rules:** a rule keeps its target when the preset that added this group is switched off or deleted: the group stays as your own Direction. Such a rule used to switch to direct without a word. If a target does disappear while you edit, the Final tab says so.
 - **Directions:** your changes to a preset's group are kept when you switch the preset off and on again; they used to be erased. If an app update changed that group while the preset was off, the previous values stay too; **Reset** brings back the preset's own.
 - **Directions:** a change made on the **JSON** tab of a preset's group — a deleted `options` key, another `type` — is kept too when you switch the preset off and on; it used to come back from the preset. While the preset is on, that tab shows the link to it and your changes instead of the whole group: a field you write next to `ref` replaces the preset's one, so `"options": {}` deletes all its options. Save from the **JSON** tab no longer clears the node filter of a Direction that comes from a preset or the template.
-- **Directions:** a node filter you cleared in a preset's group stays cleared when settings saved by an old version or a backup are opened with that preset switched on. A backup made before v1.6.0 has only the name of such a group; its filter comes from the preset.
-- **Directions:** **Preview** of a Direction with saved changes shows what is in the form now, not the filter saved before. A `type` changed on the **JSON** tab stays when you save the Direction again, and options the new type does not have are left out of the config, so the core accepts it.
+- **Directions:** a node filter you cleared in a preset's group stays cleared when settings saved by an old version or a backup are opened with that preset switched on. A launcher backup made before v1.6.0 has only the name of such a group; its filter comes from the preset.
+- **Directions:** **Preview** of a Direction with saved changes shows what is in the form now, not the filter saved before; a `urltest` Direction has no `[default]` mark there, since that type has no default. A `type` changed on the **JSON** tab stays when you save the Direction again, and options the new type does not have are left out of the config, so the core accepts it.
 - **Configurator:** numbers like "#2" in server names are up to date right after a preset is switched on or off.
 - **Directions:** a Direction turned off in an earlier version can be turned on again in the list; it used to look turned on while the config left it out.
 
@@ -117,6 +122,11 @@
 
 ## RU
 ### Основное
+
+#### AI-чат
+- **AI-чат** в меню трея и на вкладке **Справка**: напишите, что не работает или что хотите настроить, — AI-помощь посмотрит состояние лаунчера и изменит настройки. Нужен код доступа; один код работает на одном устройстве.
+- **Видно всё, что она делает:** проверки — строками, изменения — карточками со статусом на каждой строке. Перед удалением данных, остановкой VPN, изменением на удалённой машине и отправкой ключа на новый адрес она всегда спрашивает. О чём ещё спрашивать, задаётся шестерёнкой в чате.
+- **Ключи, пароли и ссылки подписок вырезаются** из настроек и ваших сообщений до отправки. Журналы уходят как есть. Без кода с компьютера ничего не уходит. Подробнее: [AI-чат](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.ru.md).
 
 #### Запуск и остановка VPN
 - **Окно не замирает** в классическом режиме при запуске, остановке и перезапуске VPN, при **Rebuild config only**, при смене уровня лога и при обновлении подписок с клавиатуры (Cmd/Ctrl+U).
@@ -178,8 +188,8 @@
 - **Rules:** правило сохраняет цель, когда пресет, добавивший эту группу, выключен или удалён: группа остаётся вашим собственным Направлением. Раньше такое правило молча переходило на прямой выход. Если цель всё же пропала во время правки, об этом скажет вкладка Final.
 - **Directions:** ваши правки группы пресета сохраняются, если выключить пресет и включить его снова; раньше они стирались. Если обновление программы изменило эту группу, пока пресет был выключен, прежние значения тоже останутся; **Reset** вернёт исходные.
 - **Directions:** правка на вкладке **JSON** у группы пресета — удалённый ключ `options`, другой `type` — тоже сохраняется, если выключить и включить пресет; раньше она возвращалась из пресета. Пока пресет включён, на этой вкладке вместо всей группы — ссылка на него и ваши правки: поле, дописанное рядом с `ref`, заменяет поле пресета, поэтому `"options": {}` удаляет все его опции. Save с вкладки **JSON** больше не стирает отбор узлов у Направления из пресета или шаблона.
-- **Directions:** отбор узлов, который вы очистили у группы пресета, остаётся очищенным, когда открываются настройки, сохранённые старой версией или взятые из бэкапа, а пресет включён. В бэкапе, сделанном до v1.6.0, от такой группы есть только имя: её отбор берётся из пресета.
-- **Directions:** **Preview** у Направления с сохранёнными правками показывает то, что сейчас в форме, а не сохранённый раньше отбор. Другой `type`, заданный на вкладке **JSON**, остаётся, когда вы сохраняете Направление ещё раз, а опции, которых у нового типа нет, в конфиг не попадают, и ядро его принимает.
+- **Directions:** отбор узлов, который вы очистили у группы пресета, остаётся очищенным, когда открываются настройки, сохранённые старой версией или взятые из бэкапа, а пресет включён. В бэкапе лаунчера, сделанном до v1.6.0, от такой группы есть только имя: её отбор берётся из пресета.
+- **Directions:** **Preview** у Направления с сохранёнными правками показывает то, что сейчас в форме, а не сохранённый раньше отбор; у Направления с типом `urltest` нет пометки `[default]`: умолчания у этого типа не бывает. Другой `type`, заданный на вкладке **JSON**, остаётся, когда вы сохраняете Направление ещё раз, а опции, которых у нового типа нет, в конфиг не попадают, и ядро его принимает.
 - **Configurator:** номера вроде «#2» в именах серверов верны сразу после включения или выключения пресета.
 - **Directions:** Направление, выключенное в прежней версии, снова включается в списке; раньше оно выглядело включённым, а в конфиг не попадало.
 

@@ -27,6 +27,7 @@ import (
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui"
+	"singbox-launcher/ui/aichat"
 )
 
 // Embedded resources (icons for the system tray)
@@ -253,6 +254,30 @@ func yesNo(b bool) string {
 		return "yes"
 	}
 	return "no"
+}
+
+// trayMenu — the tray menu of the controller with the entrance to the AI chat
+// right under "Open": the controller itself does not know the windows.
+func trayMenu(controller *core.AppController) *fyne.Menu {
+	menu := controller.CreateTrayMenu()
+	chat := controller.AIChat()
+	if chat == nil {
+		return menu
+	}
+	item := fyne.NewMenuItem(aichat.EntranceLabel(chat), func() { // l10n-exempt: translated in ui/aichat
+		aichat.Open(controller.UIService.Application, chat)
+	})
+	items := make([]*fyne.MenuItem, 0, len(menu.Items)+1)
+	for i, m := range menu.Items {
+		items = append(items, m)
+		if !m.IsSeparator {
+			items = append(items, item)
+			items = append(items, menu.Items[i+1:]...)
+			break
+		}
+	}
+	menu.Items = items
+	return menu
 }
 
 // main is the application's entry point. It simply creates and runs the AppController.
@@ -584,7 +609,7 @@ func main() {
 						controller.UIService.TrayMenuUpdateMutex.Unlock()
 					}()
 
-					menu := controller.CreateTrayMenu()
+					menu := trayMenu(controller)
 					// Use recover to handle any panics during menu update
 					func() {
 						defer func() {
@@ -598,13 +623,14 @@ func main() {
 			})
 		}
 		controller.UIService.UpdateTrayMenuFunc = updateTrayMenu
+		aichat.OnUnseenChange(controller.AIChat(), updateTrayMenu)
 
 		// Initialize system tray immediately (required on macOS, works on Windows too)
 		// On macOS, system tray must be initialized BEFORE app.Run() to work properly
 		debuglog.InfoLog("System tray: Setting icon...")
 		desk.SetSystemTrayIcon(controller.UIService.GreyIconData)
 		debuglog.InfoLog("System tray: Creating initial menu...")
-		initialMenu := controller.CreateTrayMenu()
+		initialMenu := trayMenu(controller)
 		desk.SetSystemTrayMenu(initialMenu)
 		debuglog.InfoLog("System tray: Icon and menu initialized successfully")
 

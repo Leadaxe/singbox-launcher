@@ -1,0 +1,429 @@
+package aichat
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+
+	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
+)
+
+const (
+	feedGap = 8
+	// bottomSlack — so close to the end the conversation counts as scrolled down.
+	bottomSlack = 24
+)
+
+// feedRow — an entry on the screen; it is made anew only when it changed.
+type feedRow struct {
+	key    string
+	object fyne.CanvasObject
+}
+
+// callRef — a line of a run entry.
+type callRef struct {
+	entry int64
+	call  int
+}
+
+// talkPage — the conversation.
+type talkPage struct {
+	w       *chatWindow
+	content fyne.CanvasObject
+	view    chatcore.View
+
+	bar    *fyne.Container
+	level  *ttwidget.Button
+	bypass *ttwidget.Button
+	fresh  *widget.Button
+
+	scroll   *container.Scroll
+	wheel    *components.WheelThrough
+	feed     *fyne.Container
+	rows     map[int64]feedRow
+	opened   map[callRef]bool // the bodies unfolded by the person
+	empty    *emptyPage
+	middle   *fyne.Container
+	thinking *thinking
+
+	inputBox *fyne.Container
+	note     *grayText // where the messages go and the limit
+	input    *messageEntry
+	send     *widget.Button
+	another  *fyne.Container
+}
+
+func newTalkPage(w *chatWindow) *talkPage {
+	p := &talkPage{
+		w: w, rows: map[int64]feedRow{}, opened: map[callRef]bool{},
+		wheel: components.NewWheelThrough(), thinking: newThinking(),
+	}
+
+	p.fresh = widget.NewButtonWithIcon(locale.T("New conversation"), theme.ContentAddIcon(), p.newConversation)
+	p.fresh.Importance = widget.LowImportance
+	p.level = barButton(levelIcons[chatcore.LevelHigh], p.nextLevel)
+	p.bypass = barButton(iconLock, p.toggleBypass)
+	p.bypass.SetToolTip(locale.T("Bypass permissions"))
+	gear := barButton(theme.SettingsIcon(), func() { w.openSettings(true) })
+	gear.SetToolTip(locale.T("AI chat settings"))
+	p.bar = container.NewVBox(
+		container.NewHBox(p.fresh, layout.NewSpacer(), p.level, p.bypass, gear),
+		widget.NewSeparator(),
+	)
+
+	p.feed = newColumn(feedGap)
+	p.scroll = components.WrapInScrollWithGutter(container.NewPadded(p.feed))
+	p.scroll.SetMinSize(fyne.NewSize(minPageWidth, 0))
+	p.wheel.SetScroll(p.scroll)
+	p.empty = newEmptyPage(p)
+	p.middle = container.New(stickLayout{p}, p.scroll)
+
+	p.note = hint("")
+	p.note.segment.Style.Alignment = fyne.TextAlignCenter
+	p.input = newMessageEntry(p.submit)
+	p.input.SetPlaceHolder(locale.T("Message"))
+	p.input.SetText(w.chat.Draft())
+	p.input.OnChanged = func(text string) {
+		w.chat.SetDraft(text)
+		p.input.fitRows()
+	}
+	p.input.fitRows()
+	p.send = widget.NewButtonWithIcon(locale.T("Send"), theme.MailSendIcon(), p.submit)
+	p.send.Importance = widget.HighImportance
+	sendCorner := container.NewVBox(layout.NewSpacer(), p.send)
+	p.inputBox = newColumn(0, p.note, container.NewBorder(nil, nil, nil, sendCorner, p.input))
+
+	another := widget.NewButton(locale.T("Enter another code"), w.chat.EnterAnotherCode)
+	another.Importance = widget.HighImportance
+	p.another = container.NewCenter(another)
+
+	bottom := container.NewPadded(container.NewStack(p.inputBox, p.another))
+	p.content = container.NewBorder(p.bar, bottom, nil, nil, p.middle)
+	return p
+}
+
+func barButton(icon fyne.Resource, tapped func()) *ttwidget.Button {
+	b := ttwidget.NewButtonWithIcon("", icon, tapped)
+	b.Importance = widget.LowImportance
+	return b
+}
+
+func (p *talkPage) focus() {
+	if !p.input.Disabled() && p.inputBox.Visible() {
+		p.w.win.Canvas().Focus(p.input)
+	}
+}
+
+func (p *talkPage) update(v chatcore.View) {
+	p.view = v
+	setVisible(p.bar, v.Active)
+	setVisible(p.inputBox, !v.Closed)
+	setVisible(p.another, v.Closed)
+
+	name := levelName(v.Level)
+	p.level.SetText(name)
+	p.level.SetIcon(levelIcons[v.Level])
+	p.level.SetToolTip(locale.T("Intelligence") + ": " + name)
+	p.bypass.SetIcon(permissionsIcon(v.Permissions.Bypass))
+	setEnabled(p.fresh, len(v.Entries) > 0 && !v.Applying)
+
+	note := locale.T("Messages are sent to L×Box servers and AI services.")
+	if v.UsedPercent != nil {
+		note += " · " + locale.Tf("Limit used: %d%%", *v.UsedPercent)
+	}
+	p.note.SetText(note)
+	setEnabled(p.input, v.LockedUntil == nil)
+	setEnabled(p.send, v.CanWrite)
+
+	middle := fyne.CanvasObject(p.scroll)
+	if len(v.Entries) == 0 && !v.Busy {
+		p.empty.update(v)
+		middle = p.empty.content
+	}
+	if p.middle.Objects[0] != middle {
+		p.middle.Objects[0] = middle
+		p.middle.Refresh()
+	}
+	p.updateFeed(v)
+}
+
+func setVisible(o fyne.CanvasObject, on bool) {
+	switch {
+	case on && !o.Visible():
+		o.Show()
+	case !on && o.Visible():
+		o.Hide()
+	}
+}
+
+func (p *talkPage) updateFeed(v chatcore.View) {
+	stick := p.atBottom()
+	rows := make(map[int64]feedRow, len(v.Entries))
+	objects := make([]fyne.CanvasObject, 0, len(v.Entries)+1)
+	lastNotice := int64(-1)
+	for _, e := range v.Entries {
+		if e.Kind == chatcore.EntryNotice {
+			lastNotice = e.ID
+		}
+	}
+	for _, e := range v.Entries {
+		retry := e.ID == lastNotice && v.CanRetry
+		key := p.rowKey(e, retry)
+		row, ok := p.rows[e.ID]
+		if !ok || row.key != key {
+			row = feedRow{key: key, object: p.newRow(e, retry)}
+			if e.Kind == chatcore.EntryUser && !ok {
+				stick = true // the person wrote: show what comes of it
+			}
+		}
+		rows[e.ID] = row
+		objects = append(objects, row.object)
+	}
+	p.rows = rows
+	if v.Busy {
+		p.thinking.start(v.Status)
+		objects = append(objects, p.thinking.content)
+	} else {
+		p.thinking.stop()
+	}
+	if sameObjects(p.feed.Objects, objects) {
+		return
+	}
+	p.feed.Objects = objects
+	p.relayout()
+	if stick {
+		p.toBottom()
+	}
+}
+
+func sameObjects(a, b []fyne.CanvasObject) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// rowKey — everything the look of a row depends on.
+func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
+	b, err := json.Marshal(e)
+	if err != nil {
+		return ""
+	}
+	key := string(b)
+	if retry {
+		key += "|retry"
+	}
+	for i := range e.Calls {
+		if p.opened[callRef{e.ID, i}] {
+			key += "|" + strconv.Itoa(i)
+		}
+	}
+	return key
+}
+
+// unfold shows or hides the body of a call; the conversation stays where it is.
+func (p *talkPage) unfold(ref callRef) {
+	p.opened[ref] = !p.opened[ref]
+	at := p.scroll.Offset
+	p.updateFeed(p.view)
+	p.scroll.ScrollToOffset(at)
+}
+
+// relayout measures the texts at the width of the window before the scroll asks
+// for the height of the conversation.
+func (p *talkPage) relayout() {
+	p.feed.Refresh()
+	if width := p.scroll.Size().Width; width > 0 {
+		settle(p.scroll.Content, width)
+	}
+	p.scroll.Refresh()
+}
+
+func (p *talkPage) atBottom() bool {
+	return p.scroll.Offset.Y+p.scroll.Size().Height >= p.scroll.Content.MinSize().Height-bottomSlack
+}
+
+// stickLayout — a conversation scrolled down stays so when the window or the
+// input changes its size: at another width the texts take another height.
+type stickLayout struct{ p *talkPage }
+
+func (stickLayout) MinSize(objects []fyne.CanvasObject) fyne.Size { return objects[0].MinSize() }
+
+func (l stickLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	stick := l.p.atBottom()
+	objects[0].Move(fyne.Position{})
+	objects[0].Resize(size)
+	if stick && objects[0] == fyne.CanvasObject(l.p.scroll) {
+		l.p.toBottom()
+	}
+}
+
+func (p *talkPage) toBottom() {
+	p.relayout()
+	p.scroll.ScrollToBottom()
+}
+
+// ─── what the person does ───
+
+func (p *talkPage) submit() {
+	// SetText clears the draft through OnChanged.
+	if p.w.chat.Send(p.input.Text) {
+		p.input.SetText("")
+		p.focus()
+	}
+}
+
+func (p *talkPage) nextLevel() {
+	next := map[chatcore.Level]chatcore.Level{
+		chatcore.LevelLow:    chatcore.LevelMedium,
+		chatcore.LevelMedium: chatcore.LevelHigh,
+		chatcore.LevelHigh:   chatcore.LevelLow,
+	}[p.view.Level]
+	p.w.chat.SetLevel(next)
+	p.w.tell(locale.T("Intelligence") + ": " + levelName(next))
+}
+
+func (p *talkPage) toggleBypass() {
+	perm := p.view.Permissions
+	perm.Bypass = !perm.Bypass
+	p.w.chat.SetPermissions(perm)
+	if perm.Bypass {
+		p.w.tell(locale.T("The assistant acts without asking"))
+	} else {
+		p.w.tell(locale.T("The assistant asks before what is not allowed in the settings"))
+	}
+}
+
+func (p *talkPage) newConversation() {
+	// A greeting without a question of the person is not worth asking about.
+	if !hasQuestion(p.view) {
+		p.w.chat.NewConversation()
+		return
+	}
+	p.w.ask(locale.T("Start a new conversation?"), locale.T(newConversationText), locale.T("New conversation"), false,
+		func() { p.w.chat.NewConversation() })
+}
+
+func (p *talkPage) report(id int64) {
+	p.w.ask(locale.T("Report this answer?"),
+		locale.T("The answer and your question will be sent to the L×Box developer."), locale.T("Report"), false,
+		func() {
+			p.w.background(func() bool { return p.w.chat.Report(id) }, func(ok bool) {
+				if ok {
+					p.w.tell(locale.T("Report sent"))
+				} else {
+					p.w.tell(locale.T("The report was not sent. Try again later."))
+				}
+			})
+		})
+}
+
+func (p *talkPage) copyButton(text string) fyne.CanvasObject {
+	b := fynewidget.NewCopyButton(locale.T("Copy"), func() (string, bool) { return text, true })
+	b.Importance = widget.LowImportance
+	return b
+}
+
+// ─── the input ───
+
+// messageEntry — Enter sends, Shift+Enter begins a new line.
+type messageEntry struct {
+	widget.Entry
+	onSend func()
+}
+
+func newMessageEntry(onSend func()) *messageEntry {
+	e := &messageEntry{onSend: onSend}
+	e.MultiLine = true
+	e.Wrapping = fyne.TextWrapWord
+	e.ExtendBaseWidget(e)
+	return e
+}
+
+func (e *messageEntry) TypedKey(key *fyne.KeyEvent) {
+	if (key.Name == fyne.KeyReturn || key.Name == fyne.KeyEnter) && !shiftHeld() {
+		e.onSend()
+		return
+	}
+	e.Entry.TypedKey(key)
+}
+
+func shiftHeld() bool {
+	d, ok := fyne.CurrentApp().Driver().(desktop.Driver)
+	return ok && d.CurrentKeyModifiers()&fyne.KeyModifierShift != 0
+}
+
+// fitRows — the field grows with the message, from two lines to six.
+func (e *messageEntry) fitRows() {
+	const least, most = 2, 6
+	rows := 1
+	for _, r := range e.Text {
+		if r == '\n' {
+			rows++
+		}
+	}
+	if rows < least {
+		rows = least
+	}
+	if rows > most {
+		rows = most
+	}
+	e.SetMinRowsVisible(rows)
+}
+
+// ─── before the first message ───
+
+type emptyPage struct {
+	content fyne.CanvasObject
+	about   *grayText
+	hints   []*widget.Button
+}
+
+func newEmptyPage(p *talkPage) *emptyPage {
+	e := &emptyPage{about: hint("")}
+	e.about.segment.Style.Alignment = fyne.TextAlignCenter
+	e.about.segment.Style.SizeName = theme.SizeNameText
+	title := bold(locale.T("What do you need help with?"))
+	title.Alignment = fyne.TextAlignCenter
+	icon := widget.NewIcon(theme.NewPrimaryThemedResource(iconChat))
+	column := newColumn(theme.Padding(),
+		container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(44), icon)), title, e.about)
+	for _, text := range []string{
+		locale.T("A site or an app does not open"),
+		locale.T("Send one app through a certain country"),
+		locale.T("Explain what my rules do"),
+	} {
+		question := text
+		b := widget.NewButton(question, func() { p.w.chat.Send(question) })
+		e.hints = append(e.hints, b)
+		column.Add(b)
+	}
+	e.content = container.NewPadded(container.NewVBox(layout.NewSpacer(), column, layout.NewSpacer()))
+	return e
+}
+
+func (e *emptyPage) update(v chatcore.View) {
+	about := locale.T(emptyAskText)
+	if v.Permissions.Bypass {
+		about = locale.T(emptyBypassText)
+	}
+	e.about.SetText(about)
+	for _, b := range e.hints {
+		setEnabled(b, v.CanWrite)
+	}
+}

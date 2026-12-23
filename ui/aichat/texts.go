@@ -1,0 +1,221 @@
+package aichat
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/locale"
+)
+
+// Long texts: the key is the English text itself (SPEC 111).
+const (
+	introText = "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and subscription links are cut out of the settings. What it does without asking is set in the chat settings." // l10n-key
+	// Said before Activate, about everything the chat sends.
+	activateConsentText = "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services." // l10n-key
+	dataConsentText     = "I agree that this data is sent to and processed on the servers of L×Box and AI services."               // l10n-key
+
+	configKindText  = "Servers with addresses, rules, subscriptions. Keys, passwords and subscription links are cut out."                      // l10n-key
+	deviceKindText  = "Operating system and its version, launcher and core versions, how the core is started."                                 // l10n-key
+	networkKindText = "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent." // l10n-key
+
+	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                         // l10n-key
+	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your access code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
+
+	bypassOnText  = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address." // l10n-key
+	bypassOffText = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                // l10n-key
+	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations."                                                                       // l10n-key
+
+	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before deleting data." // l10n-key
+	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                     // l10n-key
+)
+
+func levelName(l chatcore.Level) string {
+	switch l {
+	case chatcore.LevelLow:
+		return locale.T("Low")
+	case chatcore.LevelMedium:
+		return locale.T("Medium")
+	default:
+		return locale.T("High")
+	}
+}
+
+// activateError — why the code was not taken.
+func activateError(r chatcore.ActivateResult) string {
+	if r.Offline {
+		return locale.T("No connection to the chat server.")
+	}
+	switch r.Code {
+	case "code_invalid":
+		return locale.T("This code does not exist. Check the letters and numbers.")
+	case "code_used":
+		return locale.T("This code is already taken by another device. Look for another one.")
+	case "code_revoked":
+		return locale.T("This code was revoked.")
+	case "too_many_attempts":
+		return locale.T("Too many attempts. Try again in an hour.")
+	}
+	if r.Message != "" {
+		return r.Message
+	}
+	return r.Code
+}
+
+// keyName — whose key it is.
+func keyName(k chatcore.KeyRef) string {
+	switch k.Origin {
+	case chatcore.OriginNamed:
+		return k.Owner
+	case chatcore.OriginWarp:
+		return "WARP"
+	case chatcore.OriginDebugAPI:
+		return "Debug API"
+	case chatcore.OriginLocalProxy:
+		return locale.T("local proxy")
+	case chatcore.OriginMessage:
+		return locale.T("from your message")
+	default:
+		return locale.T("saved in the app")
+	}
+}
+
+// present — a text of the server or of the model with the names of the keys in
+// place of their labels.
+func present(e chatcore.Entry, text string) string {
+	return e.Present(text, func(k chatcore.KeyRef) string { return locale.Tf("[key: %s]", keyName(k)) })
+}
+
+func kindTitle(k chatcore.DataKind) string {
+	switch k {
+	case chatcore.KindConfig:
+		return locale.T("App settings")
+	case chatcore.KindLogs:
+		return locale.T("Logs of the launcher and the core")
+	case chatcore.KindDevice:
+		return locale.T("Computer")
+	default:
+		return locale.T("Network")
+	}
+}
+
+func kindText(k chatcore.DataKind) string {
+	switch k {
+	case chatcore.KindConfig:
+		return locale.T(configKindText)
+	case chatcore.KindLogs:
+		return locale.T("May contain addresses of sites and servers.")
+	case chatcore.KindDevice:
+		return locale.T(deviceKindText)
+	default:
+		return locale.T(networkKindText)
+	}
+}
+
+func kindTitles(kinds []chatcore.DataKind) string {
+	names := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		names = append(names, kindTitle(k))
+	}
+	return strings.Join(names, ", ")
+}
+
+const clockFormat = "15:04"
+
+func noticeText(e chatcore.Entry) string {
+	switch e.Notice {
+	case chatcore.NoticeOffline:
+		return locale.T("No connection to the chat server. Your message is not lost.")
+	case chatcore.NoticeUpstream:
+		return locale.T("The assistant did not answer. Your message is not lost.")
+	case chatcore.NoticeCodeLimit:
+		return locale.T("The limit of this access code is used up.")
+	case chatcore.NoticeRevoked:
+		return locale.T("Your access code was revoked. The chat is closed on this device.")
+	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit:
+		if e.RetryAt != nil {
+			return limitText(e, *e.RetryAt)
+		}
+	}
+	return present(e, e.Text)
+}
+
+func limitText(e chatcore.Entry, at time.Time) string {
+	clock := at.Local().Format(clockFormat)
+	if e.Notice == chatcore.NoticeHourLimit {
+		limit := e.Limit
+		if limit == 0 {
+			limit = 100
+		}
+		return locale.Tf("You have sent %d messages in an hour. You can write again at %s.", limit, clock)
+	}
+	now := time.Now()
+	if at.Before(time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local)) {
+		return locale.Tf("The assistant has reached its limit for today. It will be back at %s.", clock)
+	}
+	return locale.Tf("The assistant has reached its limit for today. It will be back tomorrow at %s.", clock)
+}
+
+// transcript — the conversation as a text: the messages and a line for every
+// action. The answers of the launcher are not in it, keys go by their names.
+func transcript(v chatcore.View, now time.Time) string {
+	parts := []string{fmt.Sprintf("singbox-launcher %s · AI chat · %s\nID %s",
+		constants.AppVersion, now.Format("2006-01-02 15:04"), v.SupportID)}
+	for _, e := range v.Entries {
+		switch e.Kind {
+		case chatcore.EntryUser:
+			parts = append(parts, locale.T("You")+":\n"+e.Text)
+		case chatcore.EntryAnswer:
+			if e.Text != "" {
+				parts = append(parts, locale.T("Assistant")+":\n"+present(e, e.Text))
+			}
+		case chatcore.EntryLater:
+			head := locale.T("Assistant") + " (" + locale.T("asked later")
+			if e.At != nil {
+				head += ", " + e.At.Local().Format(clockFormat)
+			}
+			parts = append(parts, head+"):\n"+present(e, e.Text))
+		case chatcore.EntryData:
+			if e.State == chatcore.CardDone {
+				parts = append(parts, "✓ "+locale.Tf("Sent: %s", kindTitles(e.What)))
+			} else {
+				parts = append(parts, "✗ "+locale.T("Data request")+": "+kindTitles(e.What))
+			}
+		case chatcore.EntryRun:
+			parts = append(parts, runTranscript(e))
+		}
+	}
+	return strings.Join(parts, "\n\n") + "\n"
+}
+
+func runTranscript(e chatcore.Entry) string {
+	lines := make([]string, 0, len(e.Calls))
+	for _, c := range e.Calls {
+		mark := "✗"
+		if c.OK {
+			mark = "✓"
+		}
+		line := mark + " "
+		if c.Label != "" {
+			line += present(e, c.Label) + " — "
+		}
+		line += callText(e, c)
+		if e.State == chatcore.CardCancelled {
+			line += " · " + locale.T("Cancelled")
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// callText — "GET /state · 200": the call as the launcher runs it, not in the
+// words of the model.
+func callText(e chatcore.Entry, c chatcore.CallView) string {
+	text := c.Method + " " + present(e, c.API)
+	if c.Done && !c.Skipped && c.Status > 0 {
+		text += fmt.Sprintf(" · %d", c.Status)
+	}
+	return text
+}

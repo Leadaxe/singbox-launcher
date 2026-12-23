@@ -1,0 +1,106 @@
+# AI chat
+
+**🌐 Language**: English | [Русский](AI_CHAT.ru.md)
+
+What the AI chat of the launcher does, what leaves the computer, when and where it goes, and what the server keeps.
+
+## What it is
+
+The AI chat is an optional window. You write what does not work or what you want to set up; the assistant, a language
+model on the L×Box chat server, looks at the state of the launcher and changes its settings. It works only after you
+enter an access code. One code works on one device: a phone with L×Box and a computer need a code each.
+
+Open it with **AI chat** in the tray menu or with the **AI chat** button on the **Help** tab. While there is an answer
+or a question you have not seen, both show **AI chat ●**. The window may be closed at any time: the conversation goes on
+without it.
+
+The server executes nothing on the computer. It returns text and a list of calls to the launcher's own local API, and
+the launcher decides which of them may run.
+
+## What the assistant may do without asking
+
+This is set with the gear in the chat window.
+
+- **Bypass permissions** is on by default: the assistant reads and changes the settings by itself.
+- With it off, four switches decide: **Read logs**, **Read configs**, **Change configuration**, **Use the app API**.
+  What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
+
+Some actions always wait for your consent on a red card, whatever the permissions are:
+
+- deleting anything;
+- replacing the settings as a whole, for example importing a backup;
+- stopping the VPN;
+- changing a remote machine: its config, deploy, start and stop of its core;
+- direct commands to the core and to its service, unpairing from the service;
+- the settings of the Debug API.
+
+A card is also shown when a saved key would go to an address its server does not have yet.
+
+You see everything the assistant did: a check is a line with the command and its result, a change is a card with a
+status on every line. **▸** shows the body of the request.
+
+## What leaves the computer, and when
+
+| Moment | What is sent | To whom |
+|---|---|---|
+| The chat is not opened, or no code is entered | Nothing | — |
+| You open the chat window | One request for the current address of the chat server, without identifiers | GitHub |
+| You press **Activate** | The access code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
+| A new conversation begins | A note that it began, the chosen level and permissions | Chat server, then the AI service |
+| You send a message | Its text, with keys and passwords replaced by labels | Chat server, then the AI service |
+| The assistant asks for data, and this is allowed in the settings or you press **Send** | Only the kinds of data named in the chat | Chat server, then the AI service |
+| The assistant makes a check or a change | The result of each command, with keys replaced by labels; logs as they are | Chat server, then the AI service |
+| You report an answer or rate the conversation | The number of the answer, or the rating with your note | Chat server |
+| You turn the AI chat off | A request that frees the code | Chat server |
+
+If the server does not open directly or does not serve your country, the same request goes through a relay on Google. It
+passes the request to the chat server and stores nothing.
+
+### Kinds of data
+
+| Kind | What it contains |
+|---|---|
+| App settings | Servers with addresses, rules, subscriptions, Directions, DNS. Keys, passwords and subscription links are replaced by labels |
+| Logs of the launcher and the core | As they are. They may contain addresses of sites and servers |
+| Computer | The operating system and its version, the processor architecture, launcher and core versions, how the core is started |
+| Network | Network interfaces with addresses, default routes, DNS, whether the VPN is on. Of a public address only the beginning is sent |
+
+The list of programs installed on the computer is never sent.
+
+### Keys and passwords
+
+Before settings or a message leave, the launcher replaces every secret it knows with a label: passwords and private keys
+of servers, subscription links, WARP accounts, the token of the Debug API, the keys of remote machines and of the
+service, the token and the code of the chat itself. The table of labels stays on this computer. A label turns back into
+the real value only inside a change that you or the chat settings have allowed.
+
+Two things are not protected this way:
+
+- **logs** leave as they are;
+- a password typed in a message as plain words is not recognized. A link pasted into the chat is.
+
+## What is kept on the computer
+
+The `ai_chat` folder in the launcher's data folder holds the token, the access code, the chat settings and the current
+conversation. These files are not part of backups. The conversation is erased when you start a new one, turn the chat
+off, when the code is revoked, and after 30 days.
+
+## What the server keeps
+
+- Conversations, for 30 days: messages, settings with labels in place of keys, logs as they were sent. The developer
+  may read them to improve the assistant. The assistant's short notes about them are kept for the same time.
+- Reported answers with their questions, for 30 days.
+- For each access code: when it was activated and last used, how many messages it sent and how much of its limit is
+  spent.
+- The AI service keeps requests and answers for up to 30 days under its own rules.
+
+Turning the chat off erases the conversation on the computer only; on the server it stays until its term.
+
+**ID** in the chat settings (`LX-XXXX-XXXX`) is a number by which the developer can find your conversations. Send it if
+something went wrong. **Share conversation** saves the conversation as a text file.
+
+## For those who want to check
+
+The launcher talks to the server by the same protocol as L×Box:
+[AI chat: how it talks to the server](https://github.com/Leadaxe/LxBox/blob/main/docs/AI_CHAT_PROTOCOL.md). The commands
+available to the assistant are described in the [Debug API reference](API.md).

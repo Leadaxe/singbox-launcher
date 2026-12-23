@@ -61,10 +61,10 @@ Deploy, профайлер и окно телеметрии. См. §11.
 | **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform` | Константы и журнал; раскладка AppDir / DataDir / LogDir ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); ОС за одним интерфейсом: сон и пробуждение, сведения об устройстве, процессы, повышение прав, автозапуск, служба Windows, системные окна выбора файла, атомарная замена файла. |
 | **L1** | shared-internal | `internal/locale`, `internal/ctxutil`, `internal/daemonpb`, `internal/emojitag`, `internal/jsonfmt`, `internal/lxdclient`, `internal/outboundutil`, `internal/textnorm`, `internal/traffic`, `internal/urlredact`, `internal/urlsafe`, `internal/wizardsync`, `internal/dialogs`, `api` | Листовые помощники нескольких слоёв: переводы и `settings.json`, mTLS-клиент демона `lxd` и его gRPC-стабы, движок Traffic Profiler, клиент Clash API, помощники для URL и тегов, общие диалоги (единственный здесь пакет с Fyne). |
 | **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` с `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance` | Предметная область: схема состояния, загрузка, запись и миграции; шаблон и пресеты; разбор и эмиссия узлов по таблицам реестра; сборка конфига; LX Backup; регистрация WARP. **Без Fyne и без `AppController`.** |
-| **L3** | сервисы + жизненный цикл | `core`, `core/services`, `core/uiservice`, `core/events` | `AppController`, присмотр за процессом, движки за `CoreBackend`, автообновление, загрузки; сервисы с состоянием (файлы, список прокси, удалённые машины, наборы правил); EventBus; контейнер UI-колбэков. Владеет EventBus и связывает зависимости. |
+| **L3** | сервисы + жизненный цикл | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | `AppController`, присмотр за процессом, движки за `CoreBackend`, автообновление, загрузки; сервисы с состоянием (файлы, список прокси, удалённые машины, наборы правил); EventBus; контейнер UI-колбэков. Владеет EventBus и связывает зависимости. |
 | **L4** | удалённое управление | `core/debugapi` | Входящий Debug HTTP API. До контроллера добирается только через `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | Модель Конфигуратора, его логика за `UIUpdater` и презентер, который связывает их с окном. `business` никогда не импортирует `presentation`. |
-| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic` | Окна, вкладки и диалоги Fyne. Главные вкладки: Local, Remote, Settings, Diagnostics, Help. Вкладки Конфигуратора: Sources, Directions, Rules, DNS, Settings, Final, у машины ещё Target. |
+| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Окна, вкладки и диалоги Fyne. Главные вкладки: Local, Remote, Settings, Diagnostics, Help. Вкладки Конфигуратора: Sources, Directions, Rules, DNS, Settings, Final, у машины ещё Target. |
 | **L7** | ui-виджеты / ассеты | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `ui/icons` | Переиспользуемые виджеты, тексты и значки предупреждений узлов, SVG-иконки. Боковая библиотека: её импортируют L5 и L6, сама она импортирует L0–L1 (исключение — `nodewarn`, V7). |
 
 Вне слоёв: корневой пакет `main` (флаги, раскладка, контроллер, цикл событий),
@@ -1631,3 +1631,23 @@ Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats` раве�
 classic, поэтому там вкладки нет). Локальный профайлер открывается из блока Core
 Status вкладки Local, как у машины на Remote. Заглушки вендорятся
 `scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` — ревизия форка.
+
+### 11.14 AI-чат ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md))
+
+`core/aichat` — чат без окна: обмен с сервером чата, метки вместо ключей, вызовы локального
+API по их классу, разговор на диске. На процесс один `Controller` —
+`AppController.AIChat()`. Пакет не знает ни `core/debugapi`, ни Fyne: вызовы идут через его
+интерфейс `LocalAPI`, а `core/aichat_wiring.go` связывает его с обработчиками Debug API
+внутри процесса, поэтому галка Debug API для чата не важна.
+
+`ui/aichat` — окно: экран кода, разговор, настройки. Оно рисует копию состояния
+(`Controller.View`) после каждого изменения (`Subscribe` → `fyne.Do`) и само ничего не
+хранит; строка разговора создаётся заново, только когда изменилась её запись. Вызовы,
+которые ждут сервера, идут в горутинах. Входы — меню трея (`trayMenu` в `main.go`: `core`
+про окна не знает) и вкладка **Help**; ● на обоих ставит `OnUnseenChange`.
+
+Два правила этого окна. Тексты стоят в `columnLayout`, чья минимальная ширина от них не
+зависит, поэтому длинный адрес или ошибка не раздувают окно. Ответ модели сам ничего не
+загружает: картинка из его Markdown становится текстом, а нажимаются только ссылки `http`,
+`https` и `tg`, и адрес всегда виден. Что уходит с компьютера, описано для пользователя в
+[AI_CHAT.ru.md](AI_CHAT.ru.md).

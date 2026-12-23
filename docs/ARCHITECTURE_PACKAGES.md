@@ -108,6 +108,7 @@
 |---|---|
 | `core/events` | The typed synchronous EventBus: kinds, payloads, `MemoryBus`. |
 | `core/uiservice` | Fyne application, main window, tray icon, registry of Configurator windows, callbacks that the UI fills. |
+| `core/aichat` | The AI chat without its window ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md)): exchange with the chat server, labels in place of keys, calls of the local API by their class, the conversation on the disk. |
 | `core/services` | Services with state (list below). |
 | `core` | `AppController` and everything that runs around the core (list below). |
 
@@ -163,6 +164,7 @@
 | `ui/configurator/autogroupform` | Form of auto-group settings, shared by a Direction and a folded subscription. |
 | `ui/configurator/tailscaledoc` | "?" buttons at Tailscale fields that open the official documentation. |
 | `ui/traffic` | The Traffic Profiler window: live list, by process, by client, by rule. |
+| `ui/aichat` | The window of the AI chat: access code, conversation with cards, settings. The entrances are the tray menu and the Help tab. |
 
 `ui`:
 

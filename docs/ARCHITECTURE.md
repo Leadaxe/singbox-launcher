@@ -61,10 +61,10 @@ The codebase has **eight layers** and one rule:
 | **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform` | Constants and logging; the AppDir / DataDir / LogDir layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); the OS behind one interface: sleep and wake, device info, processes, elevation, autostart, the Windows service, native file dialogs, atomic file replacement. |
 | **L1** | shared-internal | `internal/locale`, `internal/ctxutil`, `internal/daemonpb`, `internal/emojitag`, `internal/jsonfmt`, `internal/lxdclient`, `internal/outboundutil`, `internal/textnorm`, `internal/traffic`, `internal/urlredact`, `internal/urlsafe`, `internal/wizardsync`, `internal/dialogs`, `api` | Leaf helpers used by several layers: translations and `settings.json`, the mTLS client of the `lxd` daemon and its gRPC stubs, the Traffic Profiler engine, the Clash API client, URL and tag helpers, shared dialogs (the only package here with Fyne). |
 | **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` with `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance` | The domain: state schema, load, save and migration; template and presets; node parsing and emission by registry tables; the config build; LX Backup; WARP registration. **No Fyne and no `AppController`.** |
-| **L3** | services + lifecycle | `core`, `core/services`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
+| **L3** | services + lifecycle | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
 | **L4** | remote control | `core/debugapi` | The inbound Debug HTTP API. Reaches the controller only through `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | The Configurator's model, its logic behind `UIUpdater`, and the presenter that connects them to the window. `business` never imports `presentation`. |
-| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Final, plus Target for a machine. |
+| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Final, plus Target for a machine. |
 | **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `ui/icons` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
 
 Outside the layers: the root `main` package (flags, layout, controller, event
@@ -1651,3 +1651,25 @@ Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats`, nil in
 classic, so the tab is absent there). The local profiler opens from the Core
 Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
 `scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.
+
+### 11.14 AI chat ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md))
+
+`core/aichat` is the chat without its window: the exchange with the chat server, labels
+in place of keys, the calls of the local API by their class, the conversation on the disk.
+There is one `Controller` per process, `AppController.AIChat()`. The package knows neither
+`core/debugapi` nor Fyne: calls go through its `LocalAPI` interface, and
+`core/aichat_wiring.go` ties it to the handlers of the Debug API inside the process, so the
+checkbox of the Debug API does not matter.
+
+`ui/aichat` is the window: the screen of the code, the conversation, the settings. It draws
+a copy of the state (`Controller.View`) after every change (`Subscribe` → `fyne.Do`) and
+keeps nothing itself; a row of the conversation is made anew only when its entry changed.
+Calls that wait for the server go in goroutines. The entrances are the tray menu
+(`trayMenu` in `main.go`: `core` does not know the windows) and the **Help** tab;
+`OnUnseenChange` puts the ● on both.
+
+Two rules of this window. Texts stand in `columnLayout`, whose minimal width does not depend
+on them, so a long address or an error does not widen the window. An answer of the model
+loads nothing by itself: a picture in its Markdown becomes text, and only `http`, `https`
+and `tg` links are clickable, with the address in sight. What leaves the computer is
+described for users in [AI_CHAT.md](AI_CHAT.md).

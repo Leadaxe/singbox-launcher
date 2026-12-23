@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/ui/aichat"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -105,6 +106,8 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 	// (ui/settings_tab.go) so all launcher-wide preferences live together.
 
 	return container.NewVBox(
+		aiChatEntrance(ac),
+		widget.NewSeparator(),
 		versionLabel,
 		launcherUpdateLabel,
 		widget.NewSeparator(),
@@ -116,4 +119,18 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 			layout.NewSpacer(),
 		),
 	)
+}
+
+// aiChatEntrance — the button of the AI chat; a dot in its caption says that
+// there is something new in the chat.
+func aiChatEntrance(ac *core.AppController) fyne.CanvasObject {
+	chat := ac.AIChat()
+	button := widget.NewButton(aichat.EntranceLabel(chat), func() { // l10n-exempt: translated in ui/aichat
+		aichat.Open(ac.UIService.Application, chat)
+	})
+	if chat == nil {
+		button.Disable()
+	}
+	aichat.OnUnseenChange(chat, func() { button.SetText(aichat.EntranceLabel(chat)) }) // l10n-exempt: translated in ui/aichat
+	return container.NewHBox(layout.NewSpacer(), button, layout.NewSpacer())
 }
