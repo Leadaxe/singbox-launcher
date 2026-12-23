@@ -183,6 +183,30 @@ func DemoteNodes(root map[string]json.RawMessage, version string) bool {
 	return true
 }
 
+// DemoteNode — старая форма одного узла, записанного в новой: для ссылки и
+// прочего, что реестр выражает только старой формой. false — узел не в новой
+// форме или таблицей его не выразить.
+func DemoteNode(body map[string]interface{}) (map[string]interface{}, bool) {
+	reg, err := registry.Get()
+	if err != nil || body == nil {
+		return nil, false
+	}
+	t, _ := body["type"].(string)
+	for _, scheme := range reg.Schemes() {
+		schema, ok := reg.Body(scheme)
+		if !ok || schema.Successor == nil || schema.Successor.Type != t {
+			continue
+		}
+		out, ok := demote(schema.Successor, body)
+		if !ok {
+			return nil, false
+		}
+		out["type"] = reg.SingboxType(scheme)
+		return out, true
+	}
+	return nil, false
+}
+
 // SuccessorTypes — типы sing-box всех новых форм реестра.
 func SuccessorTypes() []string {
 	reg, err := registry.Get()

@@ -102,6 +102,7 @@
 - **A server that a subscription could not add** shows the reason in plain words and in the language of the app — in the list, on **Overview** and on **Final**; before, it was the parser's technical text, partly in Russian even in the English interface.
 - **A WireGuard or AmneziaWG `.conf` file without a name of its own** gives the server the name of the file, both in the common list and in a folder; it used to be named after the server address.
 - **WARP MASQUE:** a new node gets MTU 1300 instead of 1280 — at 1280 QUIC over IPv6 through WARP did not come up. Nodes you already have keep their MTU.
+- **WARP MASQUE on core 1.15:** **Copy server link** gives the link of such a server. It used to copy nothing for it, and copying several servers left it out without a word.
 - **OpenConnect:** the certificate buttons find a server that lies in a folder with a name prefix; they used to answer "node is not found in the saved configuration" or could edit a server with the same name in another folder.
 - **A server without a port,** such as OpenConnect, shows only its address in the info window instead of `host:0`.
 - **Tailscale:** **Save choice** does not write the exit node to your own server when the running node with that name comes from a subscription.
@@ -235,6 +236,7 @@
 - **Сервер, который не удалось добавить из подписки,** показывает причину понятными словами и на языке программы — в списке, на **Overview** и на **Final**; раньше там стоял технический текст разбора, частью на русском даже в английском интерфейсе.
 - **Файл `.conf` WireGuard или AmneziaWG без своего имени** даёт серверу имя файла — и в общем списке, и в папке; раньше сервер назывался адресом.
 - **WARP MASQUE:** новый узел получает MTU 1300 вместо 1280 — при 1280 QUIC по IPv6 через WARP не поднимался. У уже добавленных узлов MTU не меняется.
+- **WARP MASQUE на ядре 1.15:** **Copy server link** отдаёт ссылку такого сервера. Раньше для него ничего не копировалось, а при копировании нескольких серверов он молча пропускался.
 - **OpenConnect:** кнопки правки сертификата находят сервер, который лежит в папке с префиксом имени; раньше они отвечали «node is not found in the saved configuration» или могли поправить сервер с тем же именем в другой папке.
 - **Сервер без порта,** например OpenConnect, показывает в окне сведений только адрес, а не `адрес:0`.
 - **Tailscale:** **Save choice** не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.

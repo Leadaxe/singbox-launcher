@@ -14,6 +14,7 @@ package subscription
 import (
 	"strings"
 
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 )
 
@@ -36,6 +37,10 @@ func ShareURICarriesPrivateKey(out map[string]interface{}) bool {
 	typ := strings.ToLower(strings.TrimSpace(mapGetString(out, "type")))
 	field, ok := registry.MustGet().FieldWithRole(typ, registry.RolePrivateKey)
 	if !ok {
+		// Новая форма узла: ключ ищем там же, откуда собирается ссылка.
+		if old, demoted := nodeflow.DemoteNode(out); demoted {
+			return ShareURICarriesPrivateKey(old)
+		}
 		return false
 	}
 	return shareURISecretFieldFilled(out[field])
