@@ -9,7 +9,7 @@
 - **AI chat** in the tray menu and on the **Help** tab: write what does not work or what you want to set up, and the assistant looks at the state of the launcher and changes the settings. It needs a promo code; one code works on one device.
 - **You see everything it does:** checks as lines, changes as cards with a status on every line. Before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address it always asks. The gear in the chat sets what else it asks about.
 - **Your other machines too.** The assistant knows which routers and servers you manage from the launcher and can check the same things there as on this computer: whether a site opens, which country an exit is in, which hop of a chain is slow.
-- **Keys, passwords and subscription links are cut out** of the settings and of your messages before they are sent. Logs are sent as they are. Without a code nothing leaves the computer. More: [AI chat](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.md).
+- **Keys, passwords and the secret part of subscription links are cut out** of the settings and of your messages before they are sent. The assistant sees the site of a subscription and the host, port and name of a server. A card names each key: **Liberty VPN, key 1**. Logs are sent as they are. Without a code nothing leaves the computer. More: [AI chat](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.md).
 
 #### Starting and stopping the VPN
 - **The window does not freeze** in the classic engine while the VPN starts, stops or restarts, during **Rebuild config only**, when the log level is changed, and while subscriptions update from the keyboard (Cmd/Ctrl+U).
@@ -143,7 +143,7 @@
 - **AI-чат** в меню трея и на вкладке **Справка**: напишите, что не работает или что хотите настроить, — AI-помощь посмотрит состояние лаунчера и изменит настройки. Нужен промокод; один код работает на одном устройстве.
 - **Видно всё, что она делает:** проверки — строками, изменения — карточками со статусом на каждой строке. Перед удалением данных, остановкой VPN, изменением на подключённой машине и отправкой ключа на новый адрес она всегда спрашивает. О чём ещё спрашивать, задаётся шестерёнкой в чате.
 - **С подключёнными машинами тоже.** AI-помощь знает, какими роутерами и серверами вы управляете из лаунчера, и может проверить на них то же, что на этом компьютере: открывается ли сайт, из какой страны выход, где тормозит цепочка.
-- **Ключи, пароли и ссылки подписок вырезаются** из настроек и ваших сообщений до отправки. Журналы уходят как есть. Без кода с компьютера ничего не уходит. Подробнее: [AI-чат](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.ru.md).
+- **Ключи, пароли и секретная часть ссылок на подписки вырезаются** из настроек и ваших сообщений до отправки. AI-помощь видит сайт подписки, а у сервера — хост, порт и имя. На карточке каждый ключ назван: **Liberty VPN, ключ 1**. Журналы уходят как есть. Без кода с компьютера ничего не уходит. Подробнее: [AI-чат](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.ru.md).
 
 #### Запуск и остановка VPN
 - **Окно не замирает** в классическом режиме при запуске, остановке и перезапуске VPN, при **Rebuild config only**, при смене уровня лога и при обновлении подписок с клавиатуры (Cmd/Ctrl+U).

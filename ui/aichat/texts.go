@@ -12,16 +12,16 @@ import (
 
 // Long texts: the key is the English text itself (SPEC 111).
 const (
-	introText = "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and subscription links are cut out of the settings. What it does without asking is set in the chat settings." // l10n-key
+	introText = "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings. What it does without asking is set in the chat settings." // l10n-key
 	// Said before Activate, about everything the chat sends.
 	activateConsentText = "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services." // l10n-key
 	dataConsentText     = "I agree that this data is sent to and processed on the servers of L×Box and AI services."               // l10n-key
 
-	configKindText  = "Servers with addresses, rules, subscriptions. Keys, passwords and subscription links are cut out."                      // l10n-key
+	configKindText  = "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out."   // l10n-key
 	deviceKindText  = "Operating system and its version, launcher and core versions, how the core is started."                                 // l10n-key
 	networkKindText = "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent." // l10n-key
 
-	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                         // l10n-key
+	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                        // l10n-key
 	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
 	bypassOnText  = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address." // l10n-key
@@ -68,6 +68,9 @@ func activateError(r chatcore.ActivateResult) string {
 func keyName(k chatcore.KeyRef) string {
 	switch k.Origin {
 	case chatcore.OriginNamed:
+		if k.KeyNo > 0 {
+			return locale.Tf("%s, key %d", k.Owner, k.KeyNo)
+		}
 		return k.Owner
 	case chatcore.OriginWarp:
 		return "WARP"
@@ -85,7 +88,12 @@ func keyName(k chatcore.KeyRef) string {
 // present — a text of the server or of the model with the names of the keys in
 // place of their labels.
 func present(e chatcore.Entry, text string) string {
-	return e.Present(text, func(k chatcore.KeyRef) string { return locale.Tf("[key: %s]", keyName(k)) })
+	return e.Present(text, func(k chatcore.KeyRef) string {
+		if k.KeyNo > 0 {
+			return "[" + keyName(k) + "]"
+		}
+		return locale.Tf("[key: %s]", keyName(k))
+	})
 }
 
 func kindTitle(k chatcore.DataKind) string {

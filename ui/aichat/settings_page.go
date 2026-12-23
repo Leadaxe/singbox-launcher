@@ -82,7 +82,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 		option(p.bypass, p.bypassHint),
 		widget.NewSeparator(),
 		option(p.logs, hint(locale.T("May contain addresses of sites and servers."))),
-		option(p.config, hint(locale.T("Servers, rules, subscriptions. Keys, passwords and subscription links are cut out."))),
+		option(p.config, hint(locale.T("Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out."))),
 		option(p.change, hint(locale.T("Servers, rules, Directions, DNS, settings and VPN restart."))),
 		option(p.api, hint(locale.T("Checks, information about the computer and the network."))),
 		widget.NewSeparator(),

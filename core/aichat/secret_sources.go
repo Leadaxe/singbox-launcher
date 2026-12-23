@@ -107,7 +107,9 @@ func (c *secretCollector) each(files []string, read func(path string, data []byt
 }
 
 func (c *secretCollector) jsonFiles() []string {
-	out := append(c.stateFiles(),
+	// The state in use first: its subscriptions name the keys.
+	out := append([]string{platform.GetWizardStatePath(c.layout.Data)}, c.stateFiles()...)
+	out = append(out,
 		filepath.Join(c.layout.Data.Bin(), settingsFileName),
 		filepath.Join(c.layout.Data.Bin(), remoteMachinesFileName),
 		platform.GetOutboundsCachePath(c.layout.Data),
@@ -237,10 +239,13 @@ func textAddresses(out map[string]bool, text string) {
 
 // homeAddresses — the addresses next to a key in the record of the server, the
 // subscription or the machine it belongs to; nil — the key is of none of them.
-func (c *secretCollector) homeAddresses(value string) map[string]bool {
+func (c *secretCollector) homeAddresses(id keyID) map[string]bool {
 	var out map[string]bool
 	// Inside `origin.raw` JSON is escaped twice.
-	needles := spellings(value)
+	needles := spellings(id.full())
+	if id.spell != "" {
+		needles = append(needles, spellings(id.spell)...)
+	}
 	look := func(record any) {
 		text := string(marshalText(record))
 		for _, n := range needles {

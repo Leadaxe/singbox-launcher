@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -246,6 +247,8 @@ func idle(v View) bool { return !v.Busy }
 func TestSecretsDoNotLeave(t *testing.T) {
 	layout := paths.Layout{Data: paths.DataDir(t.TempDir())}
 	nodes := corpusNodes(t)
+	checkLinks(t, nodes)
+	checkKeyNames(t)
 	target := map[string]any{
 		"kind": "server", "tag": targetTag, "enabled": true,
 		"origin": map[string]any{"kind": "json", "raw": `{"type":"trojan","server":"` + targetHost + `","server_port":443,"password":` + string(marshalText(targetPassword)) + `}`},
@@ -315,6 +318,11 @@ func TestSecretsDoNotLeave(t *testing.T) {
 			}
 			// The label of the key as the model sees it.
 			answers := server.all()[2]
+			for _, seen := range []string{"https://sub.example-9.com/⟦", "https://pasted.example-8.com/⟦", "@pasted.example-5.com:443?type=tcp"} {
+				if !strings.Contains(strings.Join(server.all(), "\n"), seen) {
+					t.Errorf("the open part of a link is not seen: %s", seen)
+				}
+			}
 			if !strings.Contains(answers, targetTag) || !strings.Contains(answers, "a line of the journal") {
 				t.Fatal("the data did not reach the server: nothing to check")
 			}
@@ -370,6 +378,113 @@ func TestSecretsDoNotLeave(t *testing.T) {
 	}
 }
 
+// checkLinks — in a link only the keys are hidden: the host and the port are
+// seen, the label turns back into the same link byte for byte, in a body and in
+// a parameter of a path.
+func checkLinks(t *testing.T, nodes []any) {
+	t.Helper()
+	l := newSecretLabels()
+	open := map[string]int{}
+	back := func(sent, want string) {
+		t.Helper()
+		if got, err := l.restoreBody(map[string]any{"uri": sent}); err != nil || got.(map[string]any)["uri"] != want {
+			t.Errorf("the link came back changed: %v %v, want %q", got, err, want)
+		}
+		api, err := l.restoreAPI("/x?a=1&u=" + encodeComponent(sent))
+		if u, bad := url.Parse(api); err != nil || bad != nil || u.Query().Get("u") != want {
+			t.Errorf("the link in a parameter came back changed: %q %v, want %q", api, err, want)
+		}
+	}
+	for _, n := range nodes {
+		node := n.(map[string]any)
+		link := node["origin"].(map[string]any)["raw"].(string)
+		if !isNodeLink(link) || strings.Contains(link, "\n") {
+			continue
+		}
+		sent := l.mask(map[string]any{"raw": link}).(map[string]any)["raw"].(string)
+		back(sent, link)
+		if !strings.Contains(sent, "://") {
+			continue // one label for the whole link
+		}
+		open[link[:strings.Index(link, "://")]]++
+		body := node["body"].(map[string]any)
+		host, _ := body["server"].(string)
+		if peers, ok := body["peers"].([]any); ok && len(peers) > 0 {
+			host, _ = peers[0].(map[string]any)["address"].(string)
+		}
+		authority := authorityHost(sent)
+		if !strings.Contains(link, authority) || !strings.Contains(strings.ToLower(authority), strings.ToLower(host)) {
+			t.Errorf("the host and the port are not seen: %q", sent)
+		}
+		collectSecretValues(body, func(field, value string) {
+			if len(value) >= minPlainLength && !secretFields[value] && !isAddress(value) && strings.Contains(unescapedFully(sent), value) {
+				t.Errorf("%s left in a link: %q", field, sent)
+			}
+		})
+	}
+	for _, scheme := range []string{"vless", "trojan", "ss", "hysteria2", "hysteria", "tuic", "anytls", "wireguard", "masque", "ssh", "socks5", "naive+https"} {
+		if open[scheme] == 0 {
+			t.Errorf("no %s link is seen by parts", scheme)
+		}
+	}
+
+	d := regexp.QuoteMeta(l.delimiter)
+	for _, c := range []struct{ sent, link, want string }{
+		{l.mask(map[string]any{"kind": "subscription", "name": "S", "url": testSubURL}).(map[string]any)["url"].(string),
+			testSubURL, `^https://sub\.example-9\.com/` + d + `KEY\d+` + d + `$`},
+		{l.maskText(testPastedURL, true), testPastedURL, `^https://pasted\.example-8\.com/` + d + `KEY\d+` + d + `$`},
+	} {
+		if !regexp.MustCompile(c.want).MatchString(c.sent) {
+			t.Errorf("a web link: %q", c.sent)
+		}
+		back(c.sent, c.link)
+	}
+}
+
+// checkKeyNames — the keys of a subscription are counted, the number does not
+// change with the order of servers and a restart; a server alone gives its name.
+func checkKeyNames(t *testing.T) {
+	t.Helper()
+	uuid := func(n int) string { return fmt.Sprintf("11111111-2222-4333-8444-%012d", n) }
+	node := func(tag string, key int) any {
+		return map[string]any{
+			"kind": "server", "tag": tag, "body": map[string]any{"type": "vless", "server": tag + ".example.com", "uuid": uuid(key)},
+			"origin": map[string]any{"kind": "uri", "raw": "vless://" + uuid(key) + "@" + tag + ".example.com:443#" + tag},
+		}
+	}
+	state := func(nodes ...any) any {
+		return map[string]any{"sources": []any{
+			node("alone", 9), node("shared", 1),
+			map[string]any{"kind": "subscription", "name": "Liberty VPN", "url": testSubURL, "nodes": nodes},
+		}}
+	}
+	l := newSecretLabels()
+	l.collect(state(node("a", 1), node("b", 1), node("c", 2)))
+	saved := l.toFile()
+	data, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file labelsFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = labelsFromFile(file); err != nil {
+		t.Fatal(err)
+	}
+	l.collect(state(node("d", 3), node("c", 2), node("a", 1)))
+	for value, want := range map[string]KeyRef{
+		uuid(1): {OriginNamed, "Liberty VPN", 1}, uuid(2): {OriginNamed, "Liberty VPN", 2},
+		uuid(3): {OriginNamed, "Liberty VPN", 3}, uuid(9): {OriginNamed, "alone", 0},
+		testSubURL: {OriginNamed, "Liberty VPN", 0},
+	} {
+		uses, err := l.usesOf("/x", l.maskText(value, false))
+		if err != nil || len(uses) != 1 || uses[0].KeyRef != want {
+			t.Errorf("the name of a key: %+v %v, want %+v", uses, err, want)
+		}
+	}
+}
+
 func everyNth(list []any, n int) []any {
 	var out []any
 	for i := 0; i < len(list); i += n {
@@ -400,6 +515,7 @@ func labelOf(t *testing.T, sent string) string {
 func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any, chatToken string) {
 	t.Helper()
 	secrets := map[string]string{
+		"abcdef0123456789": "path of the subscription", "fedcba9876543210": "path of the link of the message",
 		testToken: "Debug API token", testMachineKey: "machine", testSubURL: "subscription",
 		strings.Split(testSubURL, "#")[0]: "subscription without the fragment",
 		testPastedURL:                     "link of the message", testVarSecret: "variable", testWarpKey: "WARP",
@@ -419,7 +535,7 @@ func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any
 	collectSecretValues(machineState, add)
 	collectSecretValues(nodes, add)
 	for _, n := range nodes {
-		if raw := n.(map[string]any)["origin"].(map[string]any)["raw"].(string); raw != "" && !strings.HasPrefix(raw, "{") {
+		if raw := n.(map[string]any)["origin"].(map[string]any)["raw"].(string); raw != "" && !strings.HasPrefix(raw, "{") && !isNodeLink(raw) {
 			secrets[raw] = "source text"
 		}
 	}

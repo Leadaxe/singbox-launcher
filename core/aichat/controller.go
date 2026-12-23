@@ -1494,15 +1494,17 @@ func sendsKeyAway(e *entry, secrets *secretCollector) bool {
 			textAddresses(target, plain)
 		}
 		for _, use := range e.uses[i] {
-			home := addressesIn(use.value) // the person sent the link: it is the address
-			if use.Origin != OriginMessage {
-				home = secrets.homeAddresses(use.value)
+			var home map[string]bool
+			if use.Origin == OriginMessage {
+				home = addressesIn(use.id.full())
+			} else {
+				home = secrets.homeAddresses(use.id)
 			}
-			if home == nil {
+			if home == nil && len(use.home) == 0 {
 				return true
 			}
 			for a := range target {
-				if !home[a] {
+				if !home[a] && !use.home[a] { // or the person sent the key in a link with it
 					return true
 				}
 			}

@@ -8162,8 +8162,8 @@
   "May contain addresses of sites and servers.": {
     "value": "Может содержать адреса сайтов и серверов."
   },
-  "Servers, rules, subscriptions. Keys, passwords and subscription links are cut out.": {
-    "value": "Серверы, правила, подписки. Ключи, пароли и ссылки подписок вырезаны."
+  "Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out.": {
+    "value": "Серверы, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются."
   },
   "Servers, rules, Directions, DNS, settings and VPN restart.": {
     "value": "Серверы, правила, направления, DNS, настройки и перезапуск VPN."
@@ -8315,8 +8315,8 @@
   "How was the conversation?": {
     "value": "Как вам разговор?"
   },
-  "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and subscription links are cut out of the settings. What it does without asking is set in the chat settings.": {
-    "value": "Опишите проблему или что хотите настроить. AI-помощь сама читает настройки и журнал приложения и вносит изменения. Ключи, пароли и ссылки подписок из настроек вырезаются. Что она делает без вопросов, задаётся в настройках чата."
+  "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings. What it does without asking is set in the chat settings.": {
+    "value": "Опишите проблему или что хотите настроить. AI-помощь сама читает настройки и журнал приложения и вносит изменения. Ключи, пароли и секретная часть ссылок на подписки из настроек вырезаются. Что она делает без вопросов, задаётся в настройках чата."
   },
   "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
     "value": "Активируя, даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
@@ -8324,8 +8324,8 @@
   "I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
     "value": "Даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
   },
-  "Servers with addresses, rules, subscriptions. Keys, passwords and subscription links are cut out.": {
-    "value": "Серверы с адресами, правила, подписки. Ключи, пароли и ссылки подписок вырезаны."
+  "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out.": {
+    "value": "Серверы с адресами, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются."
   },
   "Operating system and its version, launcher and core versions, how the core is started.": {
     "value": "Операционная система и её версия, версии лаунчера и ядра, способ запуска ядра."
@@ -8386,6 +8386,9 @@
   },
   "saved in the app": {
     "value": "сохранён в приложении"
+  },
+  "%s, key %d": {
+    "value": "%s, ключ %d"
   },
   "[key: %s]": {
     "value": "[ключ: %s]"

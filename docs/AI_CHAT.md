@@ -73,7 +73,7 @@ passes the request to the chat server and stores nothing.
 
 | Kind | What it contains |
 |---|---|
-| App settings | Servers with addresses, rules, subscriptions, Directions, DNS. Keys, passwords and subscription links are replaced by labels |
+| App settings | Servers with addresses, rules, subscriptions, Directions, DNS. Keys, passwords and the secret part of subscription links are cut out: labels stand in their place |
 | Logs of the launcher and the core | As they are. They may contain addresses of sites and servers |
 | Computer | The operating system and its version, the processor architecture, launcher and core versions, how the core is started |
 | Network | Network interfaces with addresses, default routes, DNS, whether the VPN is on. Of a public address only the beginning is sent |
@@ -83,9 +83,21 @@ The list of programs installed on the computer is never sent.
 ### Keys and passwords
 
 Before settings or a message leave, the launcher replaces every secret it knows with a label: passwords and private keys
-of servers, subscription links, WARP accounts, the token of the Debug API, the keys of remote machines and of the
-service, the token and the code of the chat itself. The table of labels stays on this computer. A label turns back into
-the real value only inside a change that you or the chat settings have allowed.
+of servers, the secret part of subscription links, WARP accounts, the token of the Debug API, the keys of remote
+machines and of the service, the token and the code of the chat itself. The table of labels stays on this computer. A
+label turns back into the real value only inside a change that you or the chat settings have allowed.
+
+In a link only the key is cut out, the rest is seen by the assistant:
+
+| What | What is sent |
+|---|---|
+| A link to a server | `vless://<label>@host:443?…&sni=…#name`: the keys are labels; the host, the port, the SNI and the name are seen |
+| A link to a server with the host packed in base64 too (`vmess`, `tt`, `vpn`, some `ss`), or one the launcher cannot read | One label for the whole link |
+| A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not |
+| Any other web link with a path or parameters in your message | The same: `https://host/<label>` |
+
+On a card a key goes by the name of its owner: **Liberty VPN, key 1** for the servers of a subscription, the name of
+the server for a server of your own.
 
 Two things are not protected this way:
 
