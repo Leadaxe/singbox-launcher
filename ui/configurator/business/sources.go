@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 )
@@ -103,7 +104,7 @@ func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResu
 		}
 		// tag_prefix derived from URL fragment (#abvpn → "abvpn:") иначе
 		// generated `1:`, `2:` per index.
-		prefix := tagPrefixFromSubscriptionFragment(subURL)
+		prefix := subscription.TagPrefixFromURL(subURL)
 		if prefix == "" {
 			prefix = GenerateTagPrefix(idx)
 		}
