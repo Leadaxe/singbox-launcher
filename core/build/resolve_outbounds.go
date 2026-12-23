@@ -100,17 +100,17 @@ func presetGroupBody(preset *template.Preset, tag string, target template.Target
 }
 
 // presetGroupOptions — options группы tag у первого пресета шаблона, который её
-// добавляет, включён он или нет.
-func presetGroupOptions(td *template.TemplateData, tag string, target template.TargetSpec) map[string]interface{} {
+// добавляет, включён он или нет; false — такой группы нет ни у одного.
+func presetGroupOptions(td *template.TemplateData, tag string, target template.TargetSpec) (map[string]interface{}, bool) {
 	if td == nil {
-		return nil
+		return nil, false
 	}
 	for i := range td.Presets {
 		if body, ok := presetGroupBody(&td.Presets[i], tag, target); ok {
-			return body.Options
+			return body.Options, true
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // applyUpdatesToBase — applies Updates[] stack к resolved base.

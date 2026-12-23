@@ -160,11 +160,11 @@ func MigrateOutboundsToReferencedShape(
 // explicit — см. UpsertUserPatch: пустой отбор или состав в записи — правка
 // человека (true) или артефакт старого формата (false). Ключ options, которого в
 // записи нет, берётся из base, если запись не помнит его удалённым
-// (EditDirection): бэкап, например, переносит не все опции. Запись без тела
-// (directionHasBody) правок не несёт вовсе.
+// (EditDirection): бэкап, например, переносит не все опции. Запись из одного
+// имени (HasOwnBody) правок не несёт вовсе.
 func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes.Direction, explicit bool) {
 	form := *ob
-	explicit = explicit && directionHasBody(ob)
+	explicit = explicit && ob.HasOwnBody()
 	// Группа, пережившая пресет, теряет комментарий шаблона
 	// (SyncPresetGroups): пустой комментарий — не правка.
 	if form.Comment == "" {
@@ -179,14 +179,4 @@ func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes
 	}
 	ob.Updates = UpsertUserPatch(ob.Updates, markDeletedOptions(OutboundFieldDiff(form, base), deleted), explicit)
 	stripReferencedBody(ob)
-}
-
-// directionHasBody — в собственной записи есть тело, а не одно имя. До v1.6.0
-// экспорт бэкапа писал ссылочное Направление одним тегом, и импорт даёт из него
-// {tag, type: "selector"}: пустое там значит «не задано». Запись, где отбор и
-// состав очистил человек, держит options — их пишет форма, — а если он удалил и
-// их, отметку об этом (EditDirection).
-func directionHasBody(ob *configtypes.Direction) bool {
-	return len(ob.Filters) > 0 || len(ob.AddOutbounds) > 0 || len(ob.Options) > 0 || len(ob.PreferredDefault) > 0 ||
-		ob.Auto != nil || len(deletedOptions(ob.Updates)) > 0
 }

@@ -254,6 +254,7 @@ func SyncPresetGroups(st *state.State, td *template.TemplateData, target templat
 		// Удалённые ключи options в теле не видны: без отметки включённый снова
 		// пресет вернул бы их.
 		own.Ref, own.Updates = "", withDeletedOptions(nil, deletedOptions(ob.Updates))
+		own.MarkOwnBody()
 		kept[i] = own
 	}
 	SyncOutboundsWithTemplate(rules, &kept, td.Presets, templateTags, target)

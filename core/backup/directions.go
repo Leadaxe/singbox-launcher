@@ -119,7 +119,20 @@ func exportDirection(d configtypes.Direction, blockTag string, directionTags map
 // блокировку называет эта машина. `include` едет как есть; строки, которые
 // здесь не объявленные корневые имена, отсеивает Import
 // (filterImportedDirectionOptions) — только там виден весь результат слияния.
+//
+// Запись файла без единого поля значит «все узлы, без включений», и это
+// отмечается (MarkOwnBody): включённый пресет с тем же тегом иначе принял бы её
+// за одно имя. Старый файл лаунчера — исключение, см. importOldLauncherDirection.
 func importDirection(in Direction, blockTag string) configtypes.Direction {
+	d := importOldLauncherDirection(in, blockTag)
+	d.MarkOwnBody()
+	return d
+}
+
+// importOldLauncherDirection — то же для файла 0.x, записанного лаунчером. До
+// v1.6.0 он писал Направление из шаблона или пресета одним тегом, поэтому запись
+// без полей там — «не задано», и отметки она не получает.
+func importOldLauncherDirection(in Direction, blockTag string) configtypes.Direction {
 	d := configtypes.Direction{
 		Tag:      in.Tag,
 		Type:     "selector",

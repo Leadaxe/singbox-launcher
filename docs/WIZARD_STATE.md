@@ -544,8 +544,10 @@ patch is applied (`applyOutboundUpdatePatch`):
 
 On the JSON tab a record by reference is shown as it is stored. A field written
 there next to `ref` replaces the field of the source as a whole, the same as in
-an own record: `options`, `filters` and `addOutbounds` that are empty or `null`
-are cleared, a field that is not written stays as it was. Inside `updates[]` the
+an own record. That goes for `options`, `filters`, `addOutbounds`,
+`preferredDefault`, `comment` and `auto`: empty or `null` clears the field, for
+`auto` `null` switches the twin off. `type` is replaced only by a non-empty value.
+A field that is not written stays as it was. Inside `updates[]` the
 table above applies.
 
 ```jsonc
@@ -582,8 +584,11 @@ Save and before a build without the Configurator. A second call changes nothing.
    and the flags stay.
 4. An own record whose tag matches an outbound of an enabled preset becomes a
    record by reference; the differences of its body become the user's edit.
-   A record with nothing but the tag and `type` (an import of a backup made before
-   v1.6.0) has no edits: the whole body comes from the preset.
+   A record with nothing but the tag and `type` has no edits: the whole body comes
+   from the preset. That is what the import of a launcher backup made before v1.6.0
+   gives. A record cleared by the user, or one that a newer backup carries empty,
+   has the mark `{"ref": "#USER#", "patch": {}, "explicit": true}` in `updates[]` and
+   stays empty.
 5. Patches of disabled presets leave `updates[]`, missing ones are added, the
    stack is put in order.
 6. Missing outbounds of presets are added.

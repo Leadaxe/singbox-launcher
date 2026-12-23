@@ -621,6 +621,11 @@ func TestPresetGroupKeepsEdits(t *testing.T) {
 			if got := build.EditedDirection(typed, record(reopened), b.td, wizardtemplate.LocalTarget()); fmt.Sprint(got.Filters) != fmt.Sprint(typed.Filters) || got.Type != want.Type {
 				t.Errorf("Preview: %+v, набрано %+v", got, typed)
 			}
+			// Умолчание в Preview — только там, где его выпустит сборка.
+			typed.Filters, typed.PreferredDefault = nil, map[string]interface{}{"tag": "/OWN/"}
+			if _, def := config.PreviewSelectorNodes([]*config.ParsedNode{{Tag: "OWN"}}, typed); (def == "OWN") != (want.Type == "selector") {
+				t.Errorf("Preview: умолчание %q у типа %s", def, want.Type)
+			}
 			// Debug API выключает и включает пресет — то же самое.
 			st := p.CreateStateFromModel("", "")
 			for _, on := range []bool{false, true} {
@@ -679,30 +684,94 @@ func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
 			p = b.open(p.CreateStateFromModel("", ""))
 		}
 	}
-	for _, on := range []bool{true, false} {
-		file, _, err := backup.Parse([]byte(`{"lx_backup":1,"exported_by":{"app":"launcher","version":"1.5.4"},"exported_at":"2026-09-01T00:00:00Z","directions":[{"tag":"` + group + `"}]}`))
+	// Группа одним тегом, а пресет включён при импорте или позже. Старый файл
+	// лаунчера писал так всё ссылочное, остальные — «все узлы, без включений».
+	for _, c := range []struct {
+		format  int
+		app     string
+		cleared bool
+	}{{1, "launcher", false}, {1, "lxbox", true}, {backup.FormatVersion12, "launcher", true}} {
+		for _, on := range []bool{true, false} {
+			file, _, err := backup.Parse([]byte(fmt.Sprintf(`{"lx_backup":%d,"exported_by":{"app":%q,"version":"0"},"exported_at":"2026-09-01T00:00:00Z","directions":[{"tag":%q}]}`, c.format, c.app, group)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := b.start(presetRule("russian", false, nil)).CreateStateFromModel("", "")
+			if _, err := backup.ImportFile(st, file, backup.ImportOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			for i := range st.Rules {
+				if st.Rules[i].Ref == "russian" {
+					st.Rules[i].Enabled = on
+				}
+			}
+			p := b.open(st)
+			p.Model().PresetRefs[presetRefAt(p.Model(), "russian")].Enabled = true
+			p.RefreshAfterPresetToggle()
+			got := wizardbusiness.ResolveMergedOutbound(p.Model(), group)
+			if got == nil || got.Ref != "russian" || (len(got.Filters) == 0) != c.cleared || (len(got.AddOutbounds) == 0) != c.cleared {
+				t.Errorf("бэкап %d от %s, пресет при импорте включён — %v: %+v", c.format, c.app, on, got)
+			}
+			for _, d := range p.Model().GlobalOutbounds {
+				if d.Tag == group && (len(d.Updates) > 0) != c.cleared {
+					t.Errorf("бэкап %d от %s: правки %+v", c.format, c.app, d.Updates)
+				}
+			}
+		}
+	}
+}
+
+// TestPresetGroupClearedToNothing — у группы очищено всё, и в записи остаётся
+// одно имя: на вкладке JSON собственной записи и через Debug API у группы, чей
+// пресет options не задаёт. Включённый снова пресет очищенного не возвращает.
+func TestPresetGroupClearedToNothing(t *testing.T) {
+	const tag = "bare"
+	td := &wizardtemplate.TemplateData{Presets: []wizardtemplate.Preset{{ID: "p", Outbounds: []wizardtemplate.PresetOutbound{
+		{Tag: tag, Type: "selector", Filters: map[string]interface{}{"tag": "/x/i"}, AddOutbounds: []string{"direct-out"}},
+	}}}}
+	toggle := func(st *corestate.State, on bool) {
+		rules := append([]corestate.Rule(nil), st.Rules...)
+		rules[0].Enabled = on
+		stateedit.SetRules(st, td, rules)
+	}
+	edit := func(d *config.Direction, text string) {
+		t.Helper()
+		cfg, err := build.DirectionFromJSON([]byte(text), d, td, wizardtemplate.LocalTarget())
 		if err != nil {
 			t.Fatal(err)
 		}
-		st := b.start(presetRule("russian", false, nil)).CreateStateFromModel("", "")
-		if _, err := backup.ImportFile(st, file, backup.ImportOptions{}); err != nil {
+		build.EditDirection(&cfg, *d, td, wizardtemplate.LocalTarget())
+		*d = cfg
+	}
+	for name, clearing := range map[string]func(st *corestate.State){
+		"JSON of an own record": func(st *corestate.State) {
+			toggle(st, false)
+			edit(&st.Directions[0], `{"tag":"bare","type":"selector"}`)
+		},
+		"bound group, preset switched through the API": func(st *corestate.State) {
+			edit(&st.Directions[0], `{"tag":"bare","ref":"p","filters":{},"addOutbounds":[]}`)
+			toggle(st, false)
+		},
+	} {
+		st := corestate.New()
+		st.Rules = []corestate.Rule{presetRule("p", false, nil), corestate.NewInlineRule("to group", map[string]interface{}{"port": []interface{}{1.0}}, tag)}
+		toggle(st, true)
+		clearing(st)
+		if d := st.Directions[0]; d.Ref != "" || len(d.Filters)+len(d.AddOutbounds) > 0 {
+			t.Fatalf("%s: %+v", name, d)
+		}
+		file := filepath.Join(t.TempDir(), "state.json")
+		if err := st.Save(file); err != nil {
 			t.Fatal(err)
 		}
-		for i := range st.Rules {
-			if st.Rules[i].Ref == "russian" {
-				st.Rules[i].Enabled = on
-			}
+		st, err := corestate.Load(file)
+		if err != nil {
+			t.Fatal(err)
 		}
-		p := b.open(st)
-		p.Model().PresetRefs[presetRefAt(p.Model(), "russian")].Enabled = true
-		p.RefreshAfterPresetToggle()
-		for _, d := range p.Model().GlobalOutbounds {
-			if d.Tag == group && (d.Ref != "russian" || len(d.Updates) > 0) {
-				t.Errorf("оболочка из бэкапа, пресет при импорте включён — %v: %+v", on, d)
-			}
-		}
-		if got := wizardbusiness.ResolveMergedOutbound(p.Model(), group); got == nil || len(got.Filters) == 0 || len(got.AddOutbounds) == 0 {
-			t.Errorf("оболочка из бэкапа, пресет при импорте включён — %v: %+v", on, got)
+		toggle(st, true)
+		got := build.MergeOutboundUpdates(st.Directions[0], td, wizardtemplate.LocalTarget())
+		if got.Ref != "p" || got.Type != "selector" || len(got.Filters)+len(got.AddOutbounds) > 0 {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }

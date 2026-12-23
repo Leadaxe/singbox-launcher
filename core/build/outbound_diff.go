@@ -321,7 +321,8 @@ func missingOptions(opts, base map[string]interface{}) []string {
 // отличия от шаблона или пресета ложатся USER-патчем, и удалённый ключ options
 // тоже. Собственная остаётся телом; у группы пресета, пережившей его,
 // удалённые ключи запоминаются тем же патчем: при включении пресета иначе не
-// узнать, удалил ключ человек или его в записи и не было.
+// узнать, удалил ключ человек или его в записи и не было. По той же причине
+// отмечается группа, у которой человек очистил всё (MarkOwnBody).
 func EditDirection(cfg *configtypes.Direction, existing configtypes.Direction, td *template.TemplateData, target template.TargetSpec) {
 	cfg.Ref = existing.Ref
 	if cfg.Ref == "" {
@@ -338,12 +339,16 @@ func EditDirection(cfg *configtypes.Direction, existing configtypes.Direction, t
 			known[k] = true
 		}
 		var keys []string
-		for _, k := range missingOptions(cfg.Options, presetGroupOptions(td, cfg.Tag, target)) {
+		preset, isPresetGroup := presetGroupOptions(td, cfg.Tag, target)
+		for _, k := range missingOptions(cfg.Options, preset) {
 			if known[k] != nil {
 				keys = append(keys, k)
 			}
 		}
 		cfg.Updates = withDeletedOptions(cfg.Updates, keys)
+		if isPresetGroup {
+			cfg.MarkOwnBody()
+		}
 		return
 	}
 	// Сравниваем с телом без USER-патча: он и есть результат этой правки.

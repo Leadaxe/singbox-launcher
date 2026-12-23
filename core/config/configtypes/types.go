@@ -866,6 +866,7 @@ type OutboundUpdate struct {
 	// форма, а legacy-патчи его не имеют и чистятся как прежде.
 	//
 	// Ключ options со значением null в таком патче — удалённый человеком.
+	// Такой патч без полей у собственной записи — MarkOwnBody.
 	//
 	// omitempty: патчи без очистки поля пишутся как раньше, байт-в-байт.
 	Explicit bool `json:"explicit,omitempty"`
@@ -885,6 +886,30 @@ func (oc *Direction) IsTemplateRef() bool {
 // IsPresetRef возвращает true если entry ссылается на preset add outbound.
 func (oc *Direction) IsPresetRef() bool {
 	return oc.Ref != "" && oc.Ref != RefTemplate
+}
+
+// HasOwnBody — собственная запись говорит о своём теле: в ней есть хоть одно
+// поле или осознанная правка. Без этого {tag, type} — одно имя: так лаунчер до
+// v1.6.0 писал в бэкап ссылочное Направление, и пустое там значит «не задано».
+func (d *Direction) HasOwnBody() bool {
+	if len(d.Filters) > 0 || len(d.AddOutbounds) > 0 || len(d.Options) > 0 || len(d.PreferredDefault) > 0 || d.Auto != nil {
+		return true
+	}
+	for _, u := range d.Updates {
+		if u.Ref == RefUser && u.Explicit {
+			return true
+		}
+	}
+	return false
+}
+
+// MarkOwnBody отмечает собственную запись без единого поля как заданную такой:
+// все узлы, без включений. Отметка — осознанная правка без полей: на тело она не
+// действует, а включённый пресет с этим тегом не примет запись за одно имя.
+func (d *Direction) MarkOwnBody() {
+	if d.Ref == "" && !d.HasOwnBody() {
+		d.Updates = append(append([]OutboundUpdate(nil), d.Updates...), OutboundUpdate{Ref: RefUser, Patch: map[string]interface{}{}, Explicit: true})
+	}
 }
 
 // UnsetSourceIndex means SourceIndex was not assigned; exclude_from_global must not apply.

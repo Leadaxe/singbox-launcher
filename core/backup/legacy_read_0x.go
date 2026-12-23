@@ -75,7 +75,13 @@ func decodeLegacy(b *Backup, opts ImportOptions) (*decodedFile, error) {
 		if in.Tag == "" {
 			continue
 		}
-		out.Directions = append(out.Directions, importDirection(in, opts.BlockTag))
+		// 0.x писал и L×Box, у него запись всегда полная. Файл без имени
+		// приложения считаем своим.
+		if app := b.ExportedBy.App; app == "" || app == AppLauncher {
+			out.Directions = append(out.Directions, importOldLauncherDirection(in, opts.BlockTag))
+		} else {
+			out.Directions = append(out.Directions, importDirection(in, opts.BlockTag))
+		}
 	}
 
 	for _, in := range b.Chains {
