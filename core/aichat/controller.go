@@ -51,6 +51,7 @@ type step struct {
 	events   []event
 	body     []byte
 	withHelp bool
+	answers  map[string]map[string]any // of the own model, see exchange
 }
 
 func (s *step) only(kind string) bool { return len(s.events) == 1 && s.events[0].kind() == kind }
@@ -111,6 +112,14 @@ type Controller struct {
 	alarm     *time.Timer
 	answersOf string // whose answers are left on the disk
 
+	// The own model, see own_control.go. checks — for "Check connection", apart
+	// from the conversation.
+	models, checks *modelCaller
+	queue          *modelQueue
+	queueLevel     Level
+	queueStep      *step
+	checkRun       int
+
 	// The way back, see undo.go.
 	guard     Guard
 	times     guardTimes
@@ -152,6 +161,8 @@ func New(opts Options) *Controller {
 		times:     defaultGuardTimes,
 		network:   hasNetwork,
 	}
+	c.models = newModelCaller(opts.Transport, wireVersion(opts.Host.Version), c.countUsage)
+	c.checks = newModelCaller(opts.Transport, wireVersion(opts.Host.Version), c.countUsage)
 	c.begin()
 	go c.notifyLoop()
 	return c
@@ -162,6 +173,9 @@ func (c *Controller) Close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()
 		c.epoch++
+		c.checkRun++
+		c.models.cancel()
+		c.checks.cancel()
 		stopTimer(c.alarm)
 		stopTimer(c.unlock)
 		stopTimer(c.undoTimer)
@@ -234,8 +248,12 @@ func (c *Controller) outside(f func()) {
 // View — the chat at one moment, a copy.
 type View struct {
 	Loaded bool `json:"loaded"`
-	// Active — a code is activated on this computer.
-	Active bool `json:"active"`
+	// Active — the chat is turned on: with a promo code (HasPromo) or an own
+	// model.
+	Active   bool `json:"active"`
+	HasPromo bool `json:"has_promo"`
+	// Own — the connected own model, nil — there is none.
+	Own *OwnView `json:"own_model,omitempty"`
 	// Closed — the code was revoked while the person was in the chat: the
 	// conversation stays on the screen, the input gives way to "Enter another
 	// code" (EnterAnotherCode).
@@ -278,7 +296,7 @@ func (c *Controller) View() View {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	v := View{
-		Loaded: c.loaded, Active: c.device.Active, Closed: c.closed,
+		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), Closed: c.closed,
 		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(),
 		CanRetry: !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
 			(c.step != nil || c.hasToSend() || len(c.asks) > 0 || c.unchecked()),
@@ -431,20 +449,19 @@ func (c *Controller) begin() {
 	c.laterAt, c.laterText, c.rateAt, c.rated = time.Time{}, "", time.Time{}, false
 	c.arm()
 	c.id = "c_" + randomString(conversationAlphabet, 24)
-	labels := newSecretLabels()
-	labels.collectValue(c.device.Token, OriginOther, "")
-	labels.collectValue(c.device.Code, OriginOther, "")
-	c.useLabels(labels)
+	c.useLabels(newSecretLabels())
 	c.consent = kindSet{}
 	c.seq = 1
 	c.epoch++
 	c.step, c.next, c.asks = nil, nil, nil
 	c.status, c.busy = "", false
+	c.models.cancel()
 	c.client.preferDirect()
 }
 
 func (c *Controller) useLabels(labels *secretLabels) {
 	c.labels = labels
+	c.hideChatKeys()
 	c.secrets = newSecretCollector(labels, c.opts.Layout)
 	c.runner = &batchRunner{api: c.opts.API, labels: labels, collect: c.secrets.collect, classifier: newClassifier(c.opts.API)}
 	c.snapshot = &snapshotBuilder{labels: labels, collect: c.secrets.collect, runner: c.runner, host: c.opts.Host}
@@ -547,52 +564,36 @@ func formatCode(code string) string {
 	return strings.Join(append(groups, s), "-")
 }
 
-// Activate binds the code to this computer. Blocks for the time of the
-// request.
+// Activate binds the code to this computer. A chat turned on with an own model
+// goes over to the regular mode, the conversation stays. Blocks for the time of
+// the request.
 func (c *Controller) Activate(code string) ActivateResult {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
-	if c.entering || c.device.Active {
+	if c.entering || c.hasPromo() || strings.TrimSpace(code) == "" {
 		return ActivateResult{Code: errBadRequest}
 	}
 	c.entering = true
 	defer func() { c.entering = false }()
-	if c.device.Token == "" {
-		token, err := newToken()
-		if err != nil {
-			return ActivateResult{Code: "storage", Message: err.Error()}
-		}
-		// The token goes to the disk before the request: the answer may be lost,
-		// and the repeat must go with the same one.
-		c.device.Token = token
-		c.store.writeDevice(c.device)
-		c.outside(func() { err = c.store.flush() })
-		if err != nil {
-			c.device.Token = ""
-			return ActivateResult{Code: "storage", Message: err.Error()}
-		}
+	used, r := c.register(code)
+	if !r.OK {
+		return r
 	}
-	var r *reply
-	at, token, app := c.address(), c.device.Token, c.app()
-	c.outside(func() { r = c.client.activate(at, strings.TrimSpace(code), token, app) })
-	if r == nil {
-		return ActivateResult{Offline: true}
+	talking := c.device.Active
+	c.device.Active, c.device.OwnOnly, c.device.Code, c.device.UsedPct = true, false, formatCode(code), &used
+	if own := c.device.Own; own != nil {
+		copied := *own
+		copied.On = false
+		c.device.Own = &copied
 	}
-	if r.errorCode != "" {
-		return ActivateResult{Code: r.errorCode, Message: r.errorMessage}
-	}
-	used := 0
-	if r.usedPct >= 0 {
-		used = r.usedPct
-	}
-	c.device.Active, c.device.Code, c.device.UsedPct = true, formatCode(code), &used
 	c.store.writeDevice(c.device)
-	c.clear(false)
-	// The assistant greets first.
-	c.next = append(c.next, event{"type": evStart})
-	c.startPump()
-	return ActivateResult{OK: true}
+	if talking {
+		c.modeChanged(true)
+	} else {
+		c.welcome()
+	}
+	return r
 }
 
 // clear — another conversation on a clean screen. keepStep — see forgetUndo.
@@ -621,7 +622,7 @@ func (c *Controller) TurnOff() bool {
 		}
 	}
 	c.forgetCode()
-	c.device.Token = ""
+	c.device.Token, c.device.OwnDraft = "", nil
 	c.store.writeDevice(c.device)
 	stopTimer(c.unlock)
 	c.lockedUntil = time.Time{}
@@ -630,9 +631,14 @@ func (c *Controller) TurnOff() bool {
 	return true
 }
 
-// forgetCode — the token stays: only TurnOff drops it.
+// forgetCode — the token stays: only TurnOff drops it. The own model becomes a
+// draft: it can be connected again.
 func (c *Controller) forgetCode() {
 	c.device.Active, c.device.Code, c.device.UsedPct, c.device.Recent = false, "", nil, nil
+	c.device.OwnOnly, c.device.OwnUsage = false, nil
+	if c.device.Own != nil {
+		c.device.OwnDraft, c.device.Own = c.device.Own, nil
+	}
 }
 
 // EnterAnotherCode — after a revocation: the conversation leaves the screen,
@@ -779,11 +785,11 @@ func (c *Controller) keep() {
 		c.store.keepAnswers(c.id, nil)
 	}
 	if !c.device.Active || (len(c.entries) == 0 && c.step == nil && c.held == nil) {
-		c.store.writeConversation(nil)
+		c.store.eraseConversation()
 		return
 	}
 	f := &conversationFile{
-		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq, Labels: c.labels.toFile(),
+		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq, Labels: c.labels.toFile(c.ownKey()),
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
 		Held: c.held, Undo: c.undo, Left: msOf(c.leftAt),
@@ -801,7 +807,7 @@ func (c *Controller) keep() {
 	if c.step != nil {
 		f.Step = &stepFile{Events: c.step.events, Body: string(c.step.body), Help: c.step.withHelp}
 	}
-	c.store.writeConversation(f)
+	c.store.writeConversation(f, c.labels.withoutOwnKeys)
 }
 
 // restore — false: the file is old or does not fit.
@@ -809,7 +815,7 @@ func (c *Controller) restore(f conversationFile) bool {
 	if f.V != 1 || f.Conversation == "" || f.Seq < 1 || time.Since(time.UnixMilli(f.Saved)) > keepFor {
 		return false
 	}
-	labels, err := labelsFromFile(f.Labels)
+	labels, err := labelsFromFile(f.Labels, c.ownKey())
 	if err != nil {
 		debuglog.WarnLog("aichat: saved conversation: %v", err)
 		return false
@@ -845,7 +851,8 @@ func (c *Controller) restore(f conversationFile) bool {
 	for _, e := range c.entries {
 		c.midBatch = c.midBatch || e.kind == EntryRun && e.offset > 0 && e.state == CardWaiting
 	}
-	if !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) {
+	if !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) &&
+		!c.hasNotice(func(k NoticeKind) bool { return k == NoticeOwnModel }) {
 		c.addNotice(NoticeUpstream, nil)
 	}
 	return true
@@ -856,7 +863,8 @@ func (c *Controller) restoreEntry(f entryFile) {
 		kind: f.Kind, withApps: f.WithApps, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
-		noRollback: f.NoRollback, undone: f.Undone, all: f.All,
+		noRollback: f.NoRollback, undone: f.Undone, all: f.All, model: f.Model,
+		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, retryAt: timeOf(f.RetryAt),
 	})
 	for _, call := range f.Rest {
 		e.rest = append(e.rest, c.runner.classified(call))
@@ -1287,7 +1295,7 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 			c.addNotice(NoticeMessage, r)
 			continue
 		}
-		c.onItems(r.items, seq)
+		c.onItems(r.items, seq, r.model)
 		if n := len(r.items); n > 0 && r.items[n-1]["type"] == "status" {
 			c.next = append(c.next, event{"type": evContinue})
 		}
@@ -1400,27 +1408,6 @@ func (c *Controller) encode(events []event) []byte {
 	return body
 }
 
-func (c *Controller) post(s *step, current func() bool) *reply {
-	carriesAnswer := hasEvent(s.events, evResults, evData, evRunCancelled, evContinue)
-	at, token := c.address(), c.device.Token
-	for i := 0; ; i++ {
-		var r *reply
-		c.outside(func() { r = c.client.chat(at, token, s.body) })
-		if r != nil || !carriesAnswer || i >= len(retryDelays) || !current() {
-			return r
-		}
-		c.outside(func() {
-			select {
-			case <-c.stop:
-			case <-time.After(retryDelays[i]):
-			}
-		})
-		if !current() {
-			return nil
-		}
-	}
-}
-
 // help — the API of this build: the server does not know it yet.
 func (c *Controller) help() event {
 	routes := make([]any, 0, len(c.runner.routes))
@@ -1459,6 +1446,10 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 		keep()
 		c.addNotice(NoticeDayLimit, r)
 		c.lockUntil(r.retryAt)
+	case errOwnModelKey, errOwnModelLimit, errOwnModelMissing, errOwnModelFailed:
+		keep()
+		c.newQueue() // "Try again" begins with the first model
+		c.addOwnNotice(r)
 	case errCodeLimit:
 		keep()
 		c.addNotice(NoticeCodeLimit, r)
@@ -1521,14 +1512,14 @@ func plainLinks(text string) string {
 	})
 }
 
-func (c *Controller) onItems(items []map[string]any, seq int) {
+func (c *Controller) onItems(items []map[string]any, seq int, model string) {
 	for _, i := range items {
 		if i["type"] == "request" || i["type"] == "run" {
 			c.asks = append(c.asks, ask(i))
 		}
 	}
 	if text := answerText(items); text != "" {
-		c.add(&entry{kind: EntryAnswer, text: text, seq: seq, labels: c.labels})
+		c.add(&entry{kind: EntryAnswer, text: text, seq: seq, labels: c.labels, model: model})
 	}
 }
 
@@ -1845,7 +1836,7 @@ func (c *Controller) execute(e *entry, disable bool) {
 			// Not rebuilt — the changes do not work: do not go further.
 			whole = whole && r.OK() && (r.Rebuild == nil || r.Rebuild.Status < 400)
 		}
-		c.store.writeAnswers(answersFile(c.id, e.runID, e.offset), full)
+		c.store.writeAnswers(answersFile(c.id, e.runID, e.offset), full, c.labels.withoutOwnKeys)
 		done := c.events(e, results)
 		var next *entry
 		free := false

@@ -58,7 +58,8 @@ type talkPage struct {
 	thinking *thinking
 
 	inputBox *fyne.Container
-	note     *grayText // where the messages go and the limit
+	note     *grayText         // where the messages go and the limit
+	usage    *widget.Hyperlink // of the own model, in place of the limit
 	input    *messageEntry
 	send     *widget.Button
 	another  *fyne.Container
@@ -75,7 +76,7 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.level = barButton(levelIcons[chatcore.LevelHigh], p.nextLevel)
 	p.bypass = barButton(iconLock, p.toggleBypass)
 	p.bypass.SetToolTip(locale.T("Bypass permissions"))
-	gear := barButton(theme.SettingsIcon(), func() { w.openSettings(true) })
+	gear := barButton(theme.SettingsIcon(), func() { w.open(pageSettings) })
 	gear.SetToolTip(locale.T("AI chat settings"))
 	p.bar = container.NewVBox(
 		container.NewHBox(p.fresh, layout.NewSpacer(), p.level, p.bypass, gear),
@@ -91,6 +92,10 @@ func newTalkPage(w *chatWindow) *talkPage {
 
 	p.note = hint("")
 	p.note.segment.Style.Alignment = fyne.TextAlignCenter
+	p.usage = widget.NewHyperlink("", nil)
+	p.usage.Alignment = fyne.TextAlignCenter
+	p.usage.SizeName = theme.SizeNameCaptionText
+	p.usage.OnTapped = w.showUsage
 	p.input = newMessageEntry(p.submit)
 	p.input.SetPlaceHolder(locale.T("Message"))
 	p.input.SetText(w.chat.Draft())
@@ -102,9 +107,9 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.send = widget.NewButtonWithIcon(locale.T("Send"), theme.MailSendIcon(), p.submit)
 	p.send.Importance = widget.HighImportance
 	sendCorner := container.NewVBox(layout.NewSpacer(), p.send)
-	p.inputBox = newColumn(0, p.note, container.NewBorder(nil, nil, nil, sendCorner, p.input))
+	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, p.note, p.usage), container.NewBorder(nil, nil, nil, sendCorner, p.input))
 
-	another := widget.NewButton(locale.T("Enter another code"), w.chat.EnterAnotherCode)
+	another := widget.NewButton(locale.T("Turn on the chat again"), w.chat.EnterAnotherCode)
 	another.Importance = widget.HighImportance
 	p.another = container.NewCenter(another)
 
@@ -131,15 +136,22 @@ func (p *talkPage) update(v chatcore.View) {
 	setVisible(p.inputBox, !v.Closed)
 	setVisible(p.another, v.Closed)
 
-	name := levelName(v.Level)
+	own := v.Own != nil && v.Own.On
+	name, icon, tip := levelName(v.Level), levelIcons[v.Level], ""
+	if own {
+		name, icon, tip = levelName(v.Own.Level), ownLevelIcons[v.Own.Level], ", "+locale.T("Own model")
+	}
 	p.level.SetText(name)
-	p.level.SetIcon(levelIcons[v.Level])
-	p.level.SetToolTip(locale.T("Intelligence") + ": " + name)
+	p.level.SetIcon(icon)
+	p.level.SetToolTip(locale.T("Intelligence") + ": " + name + tip)
 	p.bypass.SetIcon(permissionsIcon(v.Permissions.Bypass))
 	setEnabled(p.fresh, len(v.Entries) > 0 && !v.Applying)
 
 	note := locale.T("Messages are sent to L×Box servers and AI services.")
-	if v.UsedPercent != nil {
+	setVisible(p.usage, own)
+	if own {
+		p.usage.SetText(locale.Tf("Today: %s", usedText(v.Own.Today)))
+	} else if v.UsedPercent != nil {
 		note += " · " + locale.Tf("Limit used: %d%%", *v.UsedPercent)
 	}
 	p.note.SetText(note)
@@ -168,7 +180,7 @@ func setVisible(o fyne.CanvasObject, on bool) {
 }
 
 func (p *talkPage) updateFeed(v chatcore.View) {
-	stick := p.atBottom()
+	stick, own := p.atBottom(), v.Own != nil && v.Own.On
 	rows := make(map[int64]feedRow, len(v.Entries))
 	objects := make([]fyne.CanvasObject, 0, len(v.Entries)+1)
 	lastNotice := int64(-1)
@@ -180,6 +192,9 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 	for _, e := range v.Entries {
 		retry := e.ID == lastNotice && v.CanRetry
 		key := p.rowKey(e, retry)
+		if e.Notice == chatcore.NoticeOwnModel {
+			key += "|own" + strconv.FormatBool(own) + strconv.FormatBool(v.HasPromo)
+		}
 		if e.OffersUndo || e.Kind == chatcore.EntryNotice {
 			key += "|undo" + strconv.FormatBool(v.CanUndo)
 		}
@@ -292,6 +307,10 @@ func (p *talkPage) submit() {
 }
 
 func (p *talkPage) nextLevel() {
+	if p.view.Own != nil && p.view.Own.On {
+		p.w.pickOwnLevel()
+		return
+	}
 	next := map[chatcore.Level]chatcore.Level{
 		chatcore.LevelLow:    chatcore.LevelMedium,
 		chatcore.LevelMedium: chatcore.LevelHigh,

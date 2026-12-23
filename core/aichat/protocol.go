@@ -27,6 +27,7 @@ const (
 	evContinue     = "continue"
 	evReport       = "report"
 	evUndoneAll    = "undone_all"
+	evCheckModel   = "check_model"
 )
 
 // Error codes of the server the client acts on.
@@ -42,6 +43,13 @@ const (
 	errUpstream            = "upstream"
 	errUnknownConversation = "unknown_conversation"
 	errRegion              = "region_unsupported"
+	// The own model: errModelLost — the server lost the step, it is sent again;
+	// the others are a refusal of the provider.
+	errModelLost       = "model_lost"
+	errOwnModelKey     = "own_model_key"
+	errOwnModelLimit   = "own_model_limit"
+	errOwnModelMissing = "own_model_missing"
+	errOwnModelFailed  = "own_model_failed"
 )
 
 type appInfo struct {
@@ -101,6 +109,17 @@ type reply struct {
 	retryAt      time.Time
 	limit        int // messages an hour, 0 — not said
 	usedPct      int // spent of the code limit, -1 — not said
+
+	// The own model.
+	model         string           // which one answered; the regular mode does not say
+	modelRequests []map[string]any // what the launcher sends to the provider
+	check         map[string]any   // the end of a check: ok, tools, model
+	modelStatus   int              // the code of a refusal of the provider, -1 — not said
+	detail        string           // the words of the provider
+	retryAfter    time.Duration    // 0 — not said
+	// lostPath — the provider was not reached and by what way; filled by the
+	// exchange, the server knows only that there was no answer.
+	lostPath PathKind
 }
 
 // parseReply — false when this is not an answer of the chat server: a proxy
@@ -114,7 +133,7 @@ func parseReply(body []byte) (*reply, bool) {
 	if !ok || j["v"] == nil {
 		return nil, false
 	}
-	r := &reply{done: true, usedPct: -1}
+	r := &reply{done: true, usedPct: -1, modelStatus: -1}
 	if l, ok := j["limit"].(map[string]any); ok {
 		if n, ok := number(l["used_percent"]); ok {
 			r.usedPct = int(math.Max(0, math.Min(100, n)))
@@ -132,6 +151,13 @@ func parseReply(body []byte) (*reply, bool) {
 		if n, ok := number(e["limit"]); ok {
 			r.limit = int(n)
 		}
+		if n, ok := number(e["model_status"]); ok {
+			r.modelStatus = int(n)
+		}
+		r.detail = textOf(e, "detail")
+		if n, ok := number(e["retry_after_s"]); ok && n > 0 {
+			r.retryAfter = time.Duration(n) * time.Second
+		}
 		if r.errorCode == errCodeLimit && r.usedPct < 0 {
 			r.usedPct = 100
 		}
@@ -140,13 +166,22 @@ func parseReply(body []byte) (*reply, bool) {
 	if done, ok := j["done"].(bool); ok {
 		r.done = done
 	}
-	items, _ := j["items"].([]any)
-	for _, i := range items {
+	r.items = recordsIn(j["items"])
+	r.modelRequests = recordsIn(j["model_requests"])
+	r.model = textOf(j, "model")
+	r.check, _ = j["check"].(map[string]any)
+	return r, true
+}
+
+func recordsIn(v any) []map[string]any {
+	var out []map[string]any
+	list, _ := v.([]any)
+	for _, i := range list {
 		if m, ok := i.(map[string]any); ok {
-			r.items = append(r.items, m)
+			out = append(out, m)
 		}
 	}
-	return r, true
+	return out
 }
 
 func number(v any) (float64, bool) {

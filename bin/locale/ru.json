@@ -73,7 +73,12 @@
     "value": "Настроить"
   },
   "Connect": {
-    "value": "Подключиться"
+    "value": "Подключиться",
+    "special": {
+      "1": {
+        "value": "Подключить"
+      }
+    }
   },
   "Connecting… %d/%d": {
     "value": "Соединяемся… %d/%d"
@@ -8207,9 +8212,6 @@
   "Send": {
     "value": "Отправить"
   },
-  "Enter another code": {
-    "value": "Ввести другой код"
-  },
   "Messages are sent to L×Box servers and AI services.": {
     "value": "Сообщения уходят на серверы L×Box и AI-сервисов."
   },
@@ -8592,5 +8594,225 @@
   },
   "Lines shown: %d of %d": {
     "value": "Показано строк: %d из %d"
+  },
+  "%d requests": {
+    "value": {
+      "one": "%d запрос",
+      "few": "%d запроса",
+      "many": "%d запросов",
+      "other": "%d запроса"
+    }
+  },
+  "%d tokens": {
+    "value": {
+      "one": "%d токен",
+      "few": "%d токена",
+      "many": "%d токенов",
+      "other": "%d токена"
+    }
+  },
+  "%s model": {
+    "value": "Модель %s"
+  },
+  "%s s": {
+    "value": "%s с"
+  },
+  "%s: answers": {
+    "value": "%s: отвечает"
+  },
+  "%s: checking…": {
+    "value": "%s: проверяю…"
+  },
+  "%s: could not be checked": {
+    "value": "%s: проверить не удалось"
+  },
+  "%s: not checked, no connection to the L×Box server": {
+    "value": "%s: не проверена, нет связи с сервером L×Box"
+  },
+  "%s: refused": {
+    "value": "%s: отказ"
+  },
+  "%sK tokens": {
+    "value": "%s тыс. токенов"
+  },
+  "%sM tokens": {
+    "value": "%s млн токенов"
+  },
+  "1 request": {
+    "value": "1 запрос"
+  },
+  "API key": {
+    "value": "API-ключ"
+  },
+  "Check connection": {
+    "value": "Проверить связь"
+  },
+  "Check the proxy of the environment.": {
+    "value": "Проверьте прокси из окружения системы."
+  },
+  "Choose another server.": {
+    "value": "Выберите другой сервер."
+  },
+  "Click Create API key. If it asks for a project, choose Create project, any name will do.": {
+    "value": "Нажмите Create API key. Если спросит проект — Create project, имя любое."
+  },
+  "Click “Check connection”.": {
+    "value": "Нажмите «Проверить связь»."
+  },
+  "Connect your own model": {
+    "value": "Подключить свою модель"
+  },
+  "Copy the key (Copy key), come back here and paste it.": {
+    "value": "Скопируйте ключ (Copy key), вернитесь сюда и вставьте."
+  },
+  "Debug API": {
+    "value": "Debug API"
+  },
+  "Delete the key": {
+    "value": "Удалить ключ"
+  },
+  "Delete the key?": {
+    "value": "Удалить ключ?"
+  },
+  "Enter promo code": {
+    "value": "Ввести промокод"
+  },
+  "Enter the key to connect the model.": {
+    "value": "Чтобы подключить модель, введите ключ."
+  },
+  "How to get a %s key": {
+    "value": "Как получить ключ %s"
+  },
+  "It cannot perform actions.": {
+    "value": "Действий выполнять она не сможет."
+  },
+  "L×Box server: checking…": {
+    "value": "Сервер L×Box: проверяю…"
+  },
+  "L×Box server: connected": {
+    "value": "Сервер L×Box: есть связь"
+  },
+  "L×Box server: connected by the backup address": {
+    "value": "Сервер L×Box: есть связь через запасной адрес"
+  },
+  "L×Box server: no connection": {
+    "value": "Сервер L×Box: нет связи"
+  },
+  "Model usage": {
+    "value": "Расход модели"
+  },
+  "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
+    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+  },
+  "No connection to %s through the VPN. Choose another server.": {
+    "value": "Нет связи с %s через VPN. Выберите другой сервер."
+  },
+  "No connection to %s through the proxy of the environment. Check that proxy.": {
+    "value": "Нет связи с %s через прокси из окружения системы. Проверьте этот прокси."
+  },
+  "No connection to %s.": {
+    "value": "Нет связи с %s."
+  },
+  "No connection to %s. Try turning on the VPN.": {
+    "value": "Нет связи с %s. Попробуйте включить VPN."
+  },
+  "Only this chat is counted here. The numbers in your %s account may differ.": {
+    "value": "Здесь только этот чат. В кабинете %s цифры могут отличаться."
+  },
+  "Open Google AI Studio": {
+    "value": "Открыть Google AI Studio"
+  },
+  "Open Google AI Studio with the button below. You need a Google account.": {
+    "value": "Откройте Google AI Studio: кнопка ниже, нужен аккаунт Google."
+  },
+  "Own model": {
+    "value": "Своя модель"
+  },
+  "Provider": {
+    "value": "Поставщик"
+  },
+  "The API key of your model is removed too.": {
+    "value": "API-ключ вашей модели тоже удалится."
+  },
+  "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
+    "value": "Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+  },
+  "The chat will go on with the promo code, the conversation stays.": {
+    "value": "Чат продолжит работать на промокоде, разговор останется."
+  },
+  "The code comes from the L×Box developer.": {
+    "value": "Код выдаёт разработчик L×Box."
+  },
+  "The conversation and the key are removed from this device.": {
+    "value": "Разговор и ключ удаляются с этого устройства."
+  },
+  "The key stays on this device. The conversation is kept on our server for 30 days.": {
+    "value": "Ключ остаётся на устройстве. Переписка хранится на нашем сервере 30 дней."
+  },
+  "The model could not be checked. Try again later.": {
+    "value": "Не удалось проверить модель. Попробуйте позже."
+  },
+  "This conversation": {
+    "value": "Этот разговор"
+  },
+  "Today": {
+    "value": "Сегодня"
+  },
+  "Today by model": {
+    "value": "Сегодня по моделям"
+  },
+  "Today: %s": {
+    "value": "Сегодня: %s"
+  },
+  "Try turning on the VPN.": {
+    "value": "Попробуйте включить VPN."
+  },
+  "Turn on the chat again": {
+    "value": "Включить чат снова"
+  },
+  "Use the promo code": {
+    "value": "Перейти на промокод"
+  },
+  "Without the key the AI chat turns off and the conversation is erased from this device. On the server the conversation is kept for up to 30 days.": {
+    "value": "Без ключа AI-чат выключится, а разговор сотрётся с этого устройства. На сервере разговор хранится до 30 дней."
+  },
+  "You can try again at %s.": {
+    "value": "Повторить можно в %s."
+  },
+  "You can try again in %d s.": {
+    "value": "Повторить можно через %d с."
+  },
+  "You can try again now.": {
+    "value": "Можно повторить."
+  },
+  "You do not need to set up payment (Set up billing).": {
+    "value": "Оплату (Set up billing) подключать не нужно."
+  },
+  "Your Google API key, no promo code.": {
+    "value": "Ваш API-ключ Google, промокод не нужен."
+  },
+  "Your limits at %s": {
+    "value": "Ваши лимиты в %s"
+  },
+  "Your own model will ask before every change. You can change this in the chat settings.": {
+    "value": "Своя модель будет спрашивать перед каждым изменением. Поменять это можно в настройках чата."
+  },
+  "past the VPN": {
+    "value": "мимо VPN"
+  },
+  "path unknown": {
+    "value": "путь неизвестен"
+  },
+  "via %s": {
+    "value": "через %s"
+  },
+  "via the proxy of the environment": {
+    "value": "через прокси из окружения системы"
+  },
+  "without VPN": {
+    "value": "без VPN"
+  },
+  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days.": {
+    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней."
   }
 }

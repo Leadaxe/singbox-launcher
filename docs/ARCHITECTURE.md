@@ -1709,12 +1709,25 @@ In the service engine it brings the VPN back as well; in the classic one never, 
 start may open the password prompt of the system. `core/core_run.go` counts the starts of
 the core and remembers on which `config.json` it runs.
 
+With an own model (`own_model.go`, `own_control.go`) the launcher asks the provider itself.
+`exchange` sends a step marked `own_model`; instead of an answer the server returns
+`model_requests`, `modelCaller` sends them to Google with the key of the person, and
+`model_results` go back under the same `seq` until an ordinary answer comes. The queue of the
+models (`modelQueue`) goes down from the chosen level within the answer to one message. The
+address of the provider is a constant, a path from the server is only added to it and
+redirects are not followed. The key is in `ai_chat/state.json`; in the label table it is a
+secret without a value on the disk, and `deliver` crosses it out of every body for the chat
+server, logs included. The way of a request (`PathKind`) comes from `aiChatPath` in
+`core/aichat_wiring.go`: the chat takes a proxy only from the environment, so without TUN it
+goes past the VPN.
+
 There is one `Controller` per process, `AppController.AIChat()`. The package knows neither
 `core/debugapi` nor Fyne: calls go through its `LocalAPI` interface, and
 `core/aichat_wiring.go` ties it to the handlers of the Debug API inside the process, so the
 checkbox of the Debug API does not matter.
 
-`ui/aichat` is the window: the screen of the code, the conversation, the settings. It draws
+`ui/aichat` is the window: the two ways to turn the chat on, the promo code, the own model, the
+conversation, the settings. It draws
 a copy of the state (`Controller.View`) after every change (`Subscribe` → `fyne.Do`) and
 keeps nothing itself; a row of the conversation is made anew only when its entry changed.
 Calls that wait for the server go in goroutines. The entrances are the tray menu

@@ -29,6 +29,26 @@ type Host struct {
 	Machines func() ([]Machine, error)
 	// Locale — the interface language.
 	Locale func() string
+	// Path — by what way a request of the launcher to this address goes now.
+	Path func(address string) PathKind
+}
+
+// PathKind — the way of a request of the launcher itself.
+type PathKind string
+
+const (
+	PathVPN     PathKind = "vpn"     // the VPN is on and takes the traffic of programs (TUN)
+	PathProxy   PathKind = "proxy"   // through the proxy set for programs in the system environment
+	PathOutside PathKind = "outside" // the VPN is on without TUN: past it
+	PathVPNOff  PathKind = "vpn_off" // the VPN is off
+	PathUnknown PathKind = "unknown" // the VPN is on, more is not known
+)
+
+func (h Host) path(address string) PathKind {
+	if h.Path == nil {
+		return PathUnknown
+	}
+	return h.Path(address)
 }
 
 // Machine — another machine of the Remote tab. Its address and keys are not

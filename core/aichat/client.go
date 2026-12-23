@@ -49,6 +49,9 @@ const (
 	shortTimeout            = 30 * time.Second
 	addressTimeout          = 10 * time.Second
 	pingTimeout             = 8 * time.Second
+	// directGrace — how long the direct way is waited for when the relay has
+	// already answered a probe.
+	directGrace = 2 * time.Second
 
 	maxReplyBytes    = 16 << 20
 	maxRelayRedirect = 5
@@ -102,9 +105,15 @@ func (c *chatClient) preferDirect() {
 	c.viaRelay, c.directWorks, c.directCuts = false, false, 0
 }
 
+// activate — no code: the chat is turned on with an own model.
 func (c *chatClient) activate(at address, code, token string, app appInfo) *reply {
-	body := marshalText(map[string]any{"v": protocolVersion, "code": code, "token": token, "app": app})
-	return c.send(at, pathActivate, body, "", shortTimeout, shortTimeout)
+	body := map[string]any{"v": protocolVersion, "token": token, "app": app}
+	if code == "" {
+		body["own_model"] = true
+	} else {
+		body["code"] = code
+	}
+	return c.send(at, pathActivate, marshalText(body), "", shortTimeout, shortTimeout)
 }
 
 func (c *chatClient) deactivate(at address, token string) *reply {
@@ -255,6 +264,65 @@ func (c *chatClient) ping(at address) bool {
 	}
 	debuglog.InfoLog("aichat: ping -> %v", ok)
 	return ok
+}
+
+// probeAnswer — which way to the server answered and how soon.
+type probeAnswer struct {
+	ok     bool
+	backup bool   // only the relay
+	url    string // nobody answered — the direct one
+	took   time.Duration
+}
+
+// probe — the same for the eyes of the person: the direct way is shown when it
+// answers, even if the relay was quicker.
+func (c *chatClient) probe(at address) probeAnswer {
+	c.mu.Lock()
+	blocked := c.regionBlocked && at.Relay != ""
+	c.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
+	defer cancel()
+	began := time.Now()
+	try := func(target string, skip bool) <-chan time.Duration { // 0 — no answer
+		out := make(chan time.Duration, 1)
+		if skip {
+			out <- 0
+			return out
+		}
+		go func() {
+			if c.alive(ctx, target) {
+				out <- time.Since(began)
+			} else {
+				out <- 0
+			}
+		}()
+		return out
+	}
+	directURL := at.Server + pathHealth
+	direct, relay := try(directURL, blocked), try(at.Relay, at.Relay == "")
+	var spare time.Duration
+	var grace <-chan time.Time
+	for direct != nil || relay != nil {
+		select {
+		case took := <-direct:
+			if direct = nil; took > 0 {
+				return probeAnswer{ok: true, url: directURL, took: took}
+			}
+			if spare > 0 {
+				relay = nil
+			}
+		case spare = <-relay:
+			if relay = nil; spare > 0 {
+				grace = time.After(directGrace)
+			}
+		case <-grace:
+			direct = nil
+		}
+	}
+	if spare > 0 {
+		return probeAnswer{ok: true, backup: true, url: at.Relay, took: spare}
+	}
+	return probeAnswer{url: directURL, took: time.Since(began)}
 }
 
 // alive — a sign-in page of a network or a stub of the provider is not an

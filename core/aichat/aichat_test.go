@@ -66,7 +66,7 @@ func (a *fakeAPI) Call(_ context.Context, method, path string, body []byte) (int
 	case "/cache.db":
 		return 200, "application/octet-stream", append([]byte{0, 1, 2}, targetPassword...)
 	case "/logs":
-		return 200, "application/json", []byte(`{"entries":["a line of the journal"]}`)
+		return 200, "application/json", []byte(`{"entries":["a line of the journal","GET https://x.example/?key=` + testOwnKey + `"]}`)
 	}
 	return 200, "application/json", append([]byte(`{"ok":true,"echo":`), append(body, '}')...)
 }
@@ -272,7 +272,7 @@ func TestSecretsDoNotLeave(t *testing.T) {
 					map[string]any{"kind": "subscription", "id": "S1", "url": testSubURL, "nodes": []any{},
 						"update_status": map[string]any{"url_at_fetch": testSubURL}},
 				},
-				"vars": []any{map[string]any{"name": "proxy_in_password", "value": testVarSecret}},
+				"vars": []any{map[string]any{"name": "proxy_in_password", "value": testVarSecret}, map[string]any{"name": "note", "value": "model " + testOwnKey}},
 				"warp": map[string]any{"wg": map[string]any{"private_key": testWarpKey, "token": "warp-token-0123456789"}},
 			}
 			raw := writeJSONFile(t, platform.GetWizardStatePath(layout.Data), state)
@@ -304,6 +304,7 @@ func TestSecretsDoNotLeave(t *testing.T) {
 			if p := c.View().Permissions; !p.Bypass || p.Keys {
 				t.Errorf("the permissions after the activation: %+v", p)
 			}
+			c.KeepOwn(OwnInput{Key: testOwnKey})
 			c.SetPermissions(Permissions{Logs: true, Config: true, Change: true, API: true})
 
 			// Everything the assistant may ask for, in one answer.
@@ -312,7 +313,7 @@ func TestSecretsDoNotLeave(t *testing.T) {
 				runItem("b1", callItem("GET", "/state/full", nil), callItem("GET", "/config/text", nil), callItem("GET", "/cache.db", nil)),
 			), answerOf(true, map[string]any{"type": "text", "text": "Seen."}))
 			nodeLink := "vless://11111111-2222-4333-8444-555555555555@pasted.example-5.com:443?type=tcp"
-			if !c.Send("add " + testPastedURL + ", and " + nodeLink + " and the token " + testToken) {
+			if !c.Send("add " + testPastedURL + ", and " + nodeLink + " and the token " + testToken + " and the model " + testOwnKey) {
 				t.Fatal("the message was not taken")
 			}
 			waitFor(t, c, "the data", func(v View) bool { return idle(v) && len(server.all()) == 3 })
@@ -378,6 +379,10 @@ func TestSecretsDoNotLeave(t *testing.T) {
 				t.Error("a dangerous call ran without the person")
 			}
 
+			if err := c.store.flush(); err != nil {
+				t.Fatal(err)
+			}
+			noKeyOnDisk(t, filepath.Join(layout.Data.Bin(), dirName))
 			checkSent(t, server.all(), state, machineState, append(nodes, target), c.device.Token)
 		})
 	}
@@ -492,7 +497,7 @@ func checkKeyNames(t *testing.T) {
 	}
 	l := newSecretLabels()
 	l.collect(state(node("a", 1), node("b", 1), node("c", 2)))
-	saved := l.toFile()
+	saved := l.toFile("")
 	data, err := json.Marshal(saved)
 	if err != nil {
 		t.Fatal(err)
@@ -501,7 +506,7 @@ func checkKeyNames(t *testing.T) {
 	if err := json.Unmarshal(data, &file); err != nil {
 		t.Fatal(err)
 	}
-	if l, err = labelsFromFile(file); err != nil {
+	if l, err = labelsFromFile(file, ""); err != nil {
 		t.Fatal(err)
 	}
 	l.collect(state(node("d", 3), node("c", 2), node("a", 1)))
@@ -552,7 +557,7 @@ func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any
 		strings.Split(testSubURL, "#")[0]: "subscription without the fragment",
 		testPastedURL:                     "link of the message", testVarSecret: "variable", testWarpKey: "WARP",
 		"warp-token-0123456789": "WARP", "11111111-2222-4333-8444-555555555555": "node link of the message",
-		chatToken: "chat token", "ABCD-EFGH-JKMN": "access code",
+		chatToken: "chat token", testOwnKey: "key of the own model", "ABCD-EFGH-JKMN": "access code",
 	}
 	short := map[string]bool{}
 	add := func(field, value string) {

@@ -11,18 +11,39 @@ import (
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
 
-// codePage — the access code. Nothing leaves the computer before Activate.
+// startPage — the chat is not on yet: two ways to turn it on. Nothing leaves the
+// computer from here.
+type startPage struct{ content fyne.CanvasObject }
+
+func newStartPage(w *chatWindow) *startPage {
+	way := func(icon fyne.Resource, title, text string, page pageKind) fyne.CanvasObject {
+		row := container.NewBorder(nil, nil, iconBeside(icon, 7, 8), container.NewCenter(widget.NewIcon(theme.NavigateNextIcon())),
+			newColumn(-theme.InnerPadding(), bold(title), hint(text)))
+		return fynewidget.NewTapWrap(newPanel(cardStyle, cardPad, row), func() { w.open(page) })
+	}
+	return &startPage{pageScroll(newColumn(2*theme.Padding(),
+		wrapped(locale.T(introText)),
+		way(theme.MailComposeIcon(), locale.T("Enter promo code"), locale.T("The code comes from the L×Box developer."), pageCode),
+		way(theme.LoginIcon(), locale.T("Connect your own model"), locale.T("Your Google API key, no promo code."), pageOwn),
+	))}
+}
+
+// codePage — the promo code. Nothing leaves the computer before Activate.
 type codePage struct {
+	innerPage
 	w        *chatWindow
-	content  fyne.CanvasObject
 	input    *widget.Entry
 	err      *widget.Label
 	activate *widget.Button
+	consent  fyne.CanvasObject
 	busy     bool
+	// then — what to do once the code is taken: the question a model refused.
+	then func()
 }
 
 func newCodePage(w *chatWindow) *codePage {
@@ -39,17 +60,18 @@ func newCodePage(w *chatWindow) *codePage {
 	p.activate.Importance = widget.HighImportance
 	p.enable()
 
-	p.content = pageScroll(newColumn(theme.Padding(),
-		wrapped(locale.T(introText)),
-		bold(locale.T("Promo code")),
+	p.consent = consent(locale.T(activateConsentText))
+	p.innerPage = w.newInnerPage(locale.T("Promo code"), newColumn(theme.Padding(),
 		p.input,
 		p.err,
 		hint(locale.T("One code works on one device.")),
-		consent(locale.T(activateConsentText)),
+		p.consent,
 		container.NewHBox(layout.NewSpacer(), p.activate),
 	))
 	return p
 }
+
+func (p *codePage) update(v chatcore.View) { setVisible(p.consent, !v.Active) }
 
 func (p *codePage) enable() {
 	if p.busy || strings.TrimSpace(p.input.Text) == "" {
@@ -77,7 +99,12 @@ func (p *codePage) send() {
 		p.input.Enable()
 		if ok {
 			p.input.SetText("")
-			p.w.draw()
+			then := p.then
+			p.then = nil
+			p.w.back()
+			if then != nil {
+				then()
+			}
 			return
 		}
 		p.err.SetText(activateError(r))
@@ -99,7 +126,7 @@ func consent(text string) fyne.CanvasObject {
 }
 
 // pageScroll — a page with paddings that scrolls down.
-func pageScroll(column fyne.CanvasObject) fyne.CanvasObject {
+func pageScroll(column fyne.CanvasObject) *container.Scroll {
 	scroll := components.WrapInScrollWithGutter(container.NewPadded(column))
 	scroll.SetMinSize(fyne.NewSize(minPageWidth, 0))
 	return scroll

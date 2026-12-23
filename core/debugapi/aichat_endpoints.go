@@ -1,7 +1,7 @@
 // File aichat_endpoints.go — /aichat/*: управление AI-чатом без окна (SPEC 223),
 // для проверки на втором экземпляре. Группа отдаётся только слушателем: в
 // Handler и HelpRoutes её нет, помощнице она не показывается и не исполняется.
-// Токен устройства и промокод не возвращаются.
+// Токен устройства, промокод и ключ своей модели не возвращаются.
 package debugapi
 
 import (
@@ -16,6 +16,8 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 	s.chatEndpoints = []apiEndpoint{
 		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation, busy, status, entries with their ids and card states", h.state},
 		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
+		{"POST", "/aichat/own-model", ClassDangerous, true, "The own model: {\"action\": connect|save|level|on|off|delete, \"key\"?, \"level\"?}; the key is not returned", h.ownModel},
+		{"POST", "/aichat/check", ClassChange, true, "Check connection: the chat server and, with {\"model\": true}, the own model as saved; takes a request of its key", h.check},
 		{"POST", "/aichat/message", ClassChange, true, "Send a message: {\"text\"}; the answer appears in /aichat/state", h.message},
 		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|disable|decline|report|good|bad, \"note\"?}", h.decision},
 		{"POST", "/aichat/undo", ClassDangerous, true, "Undo the changes of the assistant: {\"what\": all|step}; the end is in /aichat/state (phase)", h.undo},
@@ -67,7 +69,10 @@ func (h aiChatHandlers) activate(w http.ResponseWriter, r *http.Request) {
 	if !h.post(w, r, &req) {
 		return
 	}
-	res := h.chat.Activate(req.Code)
+	h.activated(w, h.chat.Activate(req.Code))
+}
+
+func (h aiChatHandlers) activated(w http.ResponseWriter, res aichat.ActivateResult) {
 	status := http.StatusOK
 	switch {
 	case res.Offline:
@@ -76,6 +81,64 @@ func (h aiChatHandlers) activate(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusConflict
 	}
 	writeJSON(w, status, res)
+}
+
+// ownModel — экран «Своя модель» и выбор, кто отвечает.
+func (h aiChatHandlers) ownModel(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action string `json:"action"`
+		Key    string `json:"key"`
+		Level  string `json:"level"`
+	}
+	if !h.post(w, r, &req) {
+		return
+	}
+	in, connected := h.chat.OwnForm()
+	if req.Key != "" {
+		in.Key = req.Key
+	}
+	if req.Level != "" {
+		in.Level = aichat.Level(req.Level)
+	}
+	ok, failure := true, "no own model is connected"
+	switch req.Action {
+	case "connect":
+		h.activated(w, h.chat.ConnectOwn(in))
+		return
+	case "save":
+		h.chat.KeepOwn(in)
+	case "level":
+		if ok = connected; ok {
+			h.chat.SetOwnLevel(in.Level)
+		}
+	case "on", "off":
+		ok, failure = h.chat.SetOwnOn(req.Action == "on"), "the chosen way is not set up"
+	case "delete":
+		ok, failure = h.chat.RemoveOwn(), "no connection to the chat server, nothing has changed"
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be connect, save, level, on, off or delete"})
+		return
+	}
+	h.done(w, ok, failure)
+}
+
+func (h aiChatHandlers) check(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Model bool `json:"model"`
+	}
+	if !h.post(w, r, &req) {
+		return
+	}
+	var in *aichat.OwnInput
+	if req.Model {
+		form, _ := h.chat.OwnForm()
+		if form.Key == "" {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "no key is saved, see /aichat/own-model"})
+			return
+		}
+		in = &form
+	}
+	writeJSON(w, http.StatusOK, h.chat.CheckLink(in, func(aichat.LinkCheck) {}))
 }
 
 func (h aiChatHandlers) message(w http.ResponseWriter, r *http.Request) {

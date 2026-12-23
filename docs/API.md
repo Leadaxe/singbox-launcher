@@ -689,13 +689,15 @@ through an impair outbound: `PATCH /state/servers?tag=&folder=` with
 
 Drives the AI chat without its window, to check it on a second copy of the
 launcher. The group is served only over the port: the chat's assistant does not
-see these calls in its reference and cannot make them. The device token and the
-promo code are never returned.
+see these calls in its reference and cannot make them. The device token, the
+promo code and the key of the own model are never returned.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, `phase` (`checking`, `waiting_network`, `restoring` — the launcher checks the link after changes or undoes them), `can_undo`, `undo_since`, the entries of the conversation with their `id` and the state of their cards |
+| GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, `phase` (`checking`, `waiting_network`, `restoring` — the launcher checks the link after changes or undoes them), `can_undo`, `undo_since`, `has_promo`, `own_model` (does it answer, its level and models, the usage), the entries of the conversation with their `id` and the state of their cards |
 | POST | `/aichat/activate` | `{"code"}` — activate a promo code; it stays with this device. `409` — the code was not accepted, `502` — no connection to the chat server |
+| POST | `/aichat/own-model` | `{"action", "key"?, "level"?}` — the own model (a Google key): `save` keeps what is entered without connecting, `connect` turns it on (and the chat, if it is off), `level` — `low`, `medium` or `high`, `on` and `off` — who answers, it or the promo code, `delete` erases the key; without a promo code that turns the chat off. `409` — not done, `502` — no connection to the chat server |
+| POST | `/aichat/check` | `{"model"?}` — **Check connection**: `server` (`ok`, `backup`, `took_ns`, `path`) and, with `"model":true`, the own model as saved: `state` (`answers`, `refused`, `no_connection`, `failed`), `tools`, `model`, `path`. `path` — `vpn`, `proxy`, `outside`, `vpn_off`, `unknown`. The model check spends requests of the key |
 | POST | `/aichat/message` | `{"text"}` — send a message. `{"ok":true}` means it was taken; the answer appears in `/aichat/state`. `409` — the chat does not take messages now (`can_write`) |
 | POST | `/aichat/decision` | `{"id", "action", "note"?}` — decide on an entry: `approve` or `decline` a card, `disable` — switch the thing off instead of the only deletion of the card (its entry has `can_disable`; the state is read again first), `report` an answer, `good` or `bad` — rate the conversation, `note` goes with the rating. `approve` runs the calls of the card. `409` — no such entry in this state |
 | POST | `/aichat/undo` | `{"what"}` — `all`: the **Undo all** button, `step`: **Undo changes** of a notice about a lost connection. The work goes on after the answer: `phase` in `/aichat/state` is empty when it is over. `409` — nothing to undo (`can_undo`) or the chat is busy |

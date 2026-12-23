@@ -14,7 +14,9 @@
 //	v := c.View()                 // a copy of everything there is to draw
 //	c.MarkSeen()                  // the window is in focus and shows the last entry
 //
-// The screen of the code — while !v.Active && !v.Closed: Activate(code) blocks
+// Two ways to turn the chat on — while !v.Active && !v.Closed: a promo code or
+// ConnectOwn, a key of the person (KeepOwn saves it without connecting; v.Own is
+// the connected model, CheckLink — "Check connection"). Activate(code) blocks
 // for the time of the request (not in the UI thread) and says OK, Offline or
 // the Code of the error with the Message of the server.
 //
@@ -50,6 +52,9 @@
 //
 // # Rules that keep the keys here
 //
+//   - the key of the own model goes in the header of modelCaller.post only, to a
+//     fixed address; deliver crosses it out of everything for the chat server,
+//     keep and writeAnswers — out of everything for the disk;
 //   - whatever leaves goes through secretLabels: the documents by mask, the
 //     texts by maskText; before every send secretCollector reads the keys of
 //     the launcher again. The journals leave as they are;

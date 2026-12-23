@@ -16,6 +16,12 @@ var (
 	knightSVG []byte
 	//go:embed icons/queen.svg
 	queenSVG []byte
+	//go:embed icons/pawn_own.svg
+	pawnOwnSVG []byte
+	//go:embed icons/knight_own.svg
+	knightOwnSVG []byte
+	//go:embed icons/queen_own.svg
+	queenOwnSVG []byte
 	//go:embed icons/lock.svg
 	lockSVG []byte
 	//go:embed icons/lock_open.svg
@@ -43,6 +49,13 @@ var (
 		chatcore.LevelLow:    themed("aichat-pawn.svg", pawnSVG),
 		chatcore.LevelMedium: themed("aichat-knight.svg", knightSVG),
 		chatcore.LevelHigh:   themed("aichat-queen.svg", queenSVG),
+	}
+	// The strength of an own model — the same figures with a small G in the
+	// corner. The letter is an outline of Outfit Medium (OFL).
+	ownLevelIcons = map[chatcore.Level]fyne.Resource{
+		chatcore.LevelLow:    themed("aichat-pawn-own.svg", pawnOwnSVG),
+		chatcore.LevelMedium: themed("aichat-knight-own.svg", knightOwnSVG),
+		chatcore.LevelHigh:   themed("aichat-queen-own.svg", queenOwnSVG),
 	}
 )
 

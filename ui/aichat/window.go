@@ -37,11 +37,14 @@ type chatWindow struct {
 
 	body    *fyne.Container // the page on the screen
 	loading fyne.CanvasObject
+	start   *startPage
 	code    *codePage
+	own     *ownPage
 	talk    *talkPage
 	setup   *settingsPage
-	// inSettings — the settings are open over the conversation.
-	inSettings bool
+	// page — what the person opened; pages — where Back leads.
+	page  pageKind
+	pages []pageKind
 
 	message      *widget.Label // a short message over the page
 	messagePanel *fyne.Container
@@ -50,6 +53,17 @@ type chatWindow struct {
 	drawDue atomic.Bool
 	closed  bool
 }
+
+// pageKind — a page of the window. pageTalk is the conversation or, while the
+// chat is off, the choice of how to turn it on.
+type pageKind int
+
+const (
+	pageTalk pageKind = iota
+	pageSettings
+	pageCode
+	pageOwn
+)
 
 // current is touched in the UI thread only.
 var current *chatWindow
@@ -97,7 +111,9 @@ func OnUnseenChange(chat *chatcore.Controller, f func()) {
 func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 	w := &chatWindow{chat: chat, win: app.NewWindow(locale.T("AI chat"))}
 	w.loading = container.NewCenter(widget.NewLabel(locale.T("Loading...")))
+	w.start = newStartPage(w)
 	w.code = newCodePage(w)
+	w.own = newOwnPage(w)
 	w.talk = newTalkPage(w)
 	w.setup = newSettingsPage(w)
 	w.body = container.NewStack(w.loading)
@@ -115,6 +131,10 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 	done := make(chan struct{})
 	unsubscribe := chat.Subscribe(w.drawLater)
 	w.win.SetOnClosed(func() {
+		if w.page == pageOwn {
+			w.own.leave()
+		}
+		w.setup.link.clear()
 		w.closed = true
 		unsubscribe()
 		go chat.Left()
@@ -156,14 +176,18 @@ func (w *chatWindow) draw() {
 	switch {
 	case !v.Loaded:
 		page = w.loading
-	case !v.Active && !v.Closed:
-		w.inSettings = false
+	case w.page == pageOwn:
+		w.own.update(v)
+		page = w.own.content
+	case w.page == pageCode:
+		w.code.update(v)
 		page = w.code.content
-	case w.inSettings && v.Active:
+	case w.page == pageSettings && v.Active:
 		w.setup.update(v)
 		page = w.setup.content
+	case !v.Active && !v.Closed:
+		page = w.start.content
 	default:
-		w.inSettings = false
 		w.talk.update(v)
 		page = w.talk.content
 	}
@@ -181,9 +205,66 @@ func (w *chatWindow) draw() {
 	w.markSeen()
 }
 
-func (w *chatWindow) openSettings(open bool) {
-	w.inSettings = open
+// open shows a page; the conversation is the bottom of the pile.
+func (w *chatWindow) open(page pageKind) {
+	if page == w.page {
+		return
+	}
+	w.pages = append(w.pages, w.page)
+	if page == pageTalk {
+		w.pages = nil
+	}
+	w.turnTo(page)
+}
+
+func (w *chatWindow) back() {
+	page := pageTalk
+	if n := len(w.pages); n > 0 {
+		page, w.pages = w.pages[n-1], w.pages[:n-1]
+	}
+	w.turnTo(page)
+}
+
+func (w *chatWindow) turnTo(page pageKind) {
+	switch w.page {
+	case pageOwn:
+		w.own.leave()
+	case pageSettings:
+		w.setup.link.clear()
+	case pageCode:
+		w.code.then = nil
+	}
+	w.page = page
+	if page == pageOwn {
+		w.own.open()
+	}
 	w.draw()
+}
+
+// innerPage — a page with its title and Back over it.
+type innerPage struct {
+	content fyne.CanvasObject
+	column  *fyne.Container
+	scroll  *container.Scroll
+}
+
+// relayout — a text or a line in the column has another height now.
+func (p innerPage) relayout() {
+	width := p.scroll.Size().Width
+	if width == 0 {
+		return // not on the screen yet
+	}
+	p.column.Refresh()
+	settle(p.scroll.Content, width)
+	p.scroll.Refresh()
+}
+
+func (w *chatWindow) newInnerPage(title string, column *fyne.Container) innerPage {
+	back := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), w.back)
+	back.Importance = widget.LowImportance
+	head := container.NewVBox(container.NewBorder(nil, nil, back, nil, bold(title)), widget.NewSeparator())
+	scroll := pageScroll(column)
+	return innerPage{container.NewBorder(head, nil, nil, nil, scroll), column, scroll}
 }
 
 func (w *chatWindow) watchFocus(done <-chan struct{}) {

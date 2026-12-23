@@ -40,7 +40,7 @@ func (p *talkPage) newRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 		return p.runRow(e)
 	case chatcore.EntryRating:
 		return p.ratingRow(e)
-	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack:
+	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack, chatcore.EntryAsksFirst:
 		icon := theme.NewDisabledResource(theme.InfoIcon())
 		if e.Kind == chatcore.EntryUndone {
 			icon = theme.NewDisabledResource(theme.ContentUndoIcon())
@@ -72,7 +72,7 @@ func (p *talkPage) answerRow(e chatcore.Entry) fyne.CanvasObject {
 		flag.SetToolTip(locale.T("Report sent"))
 	}
 	return newColumn(0, said(newAnswerText(text)),
-		compact(container.NewHBox(layout.NewSpacer(), p.copyButton(text), flag)))
+		compact(container.NewBorder(nil, nil, nil, container.NewHBox(p.copyButton(text), flag), hint(e.Model))))
 }
 
 // laterRow — a question the assistant promised to ask: a message with a clock.
@@ -367,7 +367,7 @@ func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 	icon, style := theme.InfoIcon(), cardStyle
 	switch e.Notice {
 	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeStillOffline,
-		chatcore.NoticeUndoFailed, chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
+		chatcore.NoticeOwnModel, chatcore.NoticeUndoFailed, chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
 		icon = theme.WarningIcon()
 	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit, chatcore.NoticeCodeLimit:
 		icon = theme.HistoryIcon()
@@ -389,7 +389,27 @@ func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 			action = widget.NewButton(locale.T("Try again"), p.w.chat.Retry)
 		}
 	}
-	if action != nil {
+	own := e.Notice == chatcore.NoticeOwnModel && p.view.Own != nil && p.view.Own.On
+	if own && e.RetryAt != nil {
+		column.Add(p.w.retryLine(*e.RetryAt))
+	}
+	if own && retry {
+		row := container.NewHBox(action)
+		if p.view.HasPromo {
+			row.Add(widget.NewButton(locale.T("Use the promo code"), func() { go p.w.chat.UsePromo() }))
+		} else {
+			row.Add(widget.NewButton(locale.T("Enter promo code"), func() {
+				// The promo code opens the regular mode: the question goes in it.
+				p.w.code.then = p.w.chat.Retry
+				p.w.open(pageCode)
+			}))
+		}
+		rows := newColumn(theme.Padding(), row)
+		if e.ModelLimit { // on a line of its own: three do not fit a narrow window
+			rows.Add(container.NewHBox(limitsButton()))
+		}
+		column.Add(rows)
+	} else if action != nil {
 		row := container.NewHBox(action)
 		if e.Notice == chatcore.NoticeStillOffline && p.view.CanUndo {
 			row.Add(p.undoAllButton())

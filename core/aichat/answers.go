@@ -90,7 +90,9 @@ func answersFile(conversation, run string, offset int) string {
 	return filepath.Join(answersDir(conversation), name)
 }
 
-func (s *store) writeAnswers(file string, results []any) { s.put(file, marshalText(results)) }
+func (s *store) writeAnswers(file string, results []any, clean func([]byte) []byte) {
+	s.put(file, clean(marshalText(results)))
+}
 
 // readAnswers waits for the writes on their way; nil — there is no such file.
 func (s *store) readAnswers(file string) []any {

@@ -28,6 +28,9 @@ const (
 	// EntryVPNBack — a batch turned the VPN off and stopped before turning it
 	// on: the launcher did it. Text — why it could not.
 	EntryVPNBack EntryKind = "vpn_back"
+	// EntryAsksFirst — an own model was connected in the middle of a
+	// conversation: it asks before every change.
+	EntryAsksFirst EntryKind = "asks_first"
 )
 
 // CardState — the state of a data or a run entry.
@@ -52,6 +55,9 @@ const (
 	NoticeCodeLimit NoticeKind = "code_limit"
 	NoticeRevoked   NoticeKind = "revoked"
 	NoticeMessage   NoticeKind = "message" // Entry.Text came from the server
+	// NoticeOwnModel — a refusal of the own model: Text and Detail, or Path when
+	// the provider was not reached. Kept on the disk with the conversation.
+	NoticeOwnModel NoticeKind = "own_model"
 
 	// NoticeUndoFailed — the link was lost and the changes were not undone:
 	// UndoStep tries again. NoticeUndoAllFailed — the same for UndoAll.
@@ -136,6 +142,14 @@ type Entry struct {
 	RetryAt *time.Time `json:"retry_at,omitempty"`
 	Limit   int        `json:"limit,omitempty"` // messages an hour
 
+	// Model — which own model gave the answer.
+	Model string `json:"model,omitempty"`
+	// Detail — the words of the provider of the own model; ModelLimit — the
+	// limit of the key is used up; Path — the provider was not reached, this way.
+	Detail     string   `json:"detail,omitempty"`
+	ModelLimit bool     `json:"model_limit,omitempty"`
+	Path       PathKind `json:"path,omitempty"`
+
 	labels *secretLabels
 }
 
@@ -196,6 +210,11 @@ type entry struct {
 	notice  NoticeKind
 	retryAt time.Time
 	limit   int
+
+	model      string
+	detail     string
+	modelLimit bool
+	path       PathKind
 }
 
 func (e *entry) changes() bool   { return needsCard(e.calls) }
@@ -223,6 +242,7 @@ func (e *entry) view() Entry {
 		ID: e.id, Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported,
 		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
 		At: timePtr(e.at), All: e.all, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
+		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path,
 		labels: e.labels,
 	}
 	if e.good != nil {
@@ -340,6 +360,13 @@ type entryFile struct {
 	All        bool           `json:"all,omitempty"`
 	At         int64          `json:"at,omitempty"`
 	Good       *bool          `json:"good,omitempty"`
+	Model      string         `json:"model,omitempty"`
+	// A refusal of the own model.
+	Notice     NoticeKind `json:"notice,omitempty"`
+	Detail     string     `json:"detail,omitempty"`
+	ModelLimit bool       `json:"model_limit,omitempty"`
+	Path       PathKind   `json:"path,omitempty"`
+	RetryAt    int64      `json:"retry_at,omitempty"`
 }
 
 // resultFile — the screen needs only the text of the error from an answer.
@@ -370,11 +397,15 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 	f := entryFile{
 		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
 		What: e.what, WithApps: e.withApps, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
-		NoRollback: e.noRollback, Undone: e.undone, All: e.all,
+		NoRollback: e.noRollback, Undone: e.undone, All: e.all, Model: e.model,
 	}
 	switch e.kind {
 	case EntryNotice:
-		return f, false
+		// The others are made anew by what is left to send.
+		if e.notice != NoticeOwnModel {
+			return f, false
+		}
+		f.Notice, f.Detail, f.ModelLimit, f.Path, f.RetryAt = e.notice, e.detail, e.modelLimit, e.path, msOf(e.retryAt)
 	case EntryRun:
 		if e.labels != current {
 			return f, false

@@ -83,6 +83,14 @@ type deviceState struct {
 	// Recent — conversations of this computer, the newest first: by them the
 	// server gives the assistant its notes about the past ones.
 	Recent []string `json:"recent,omitempty"`
+	// OwnOnly — the chat was turned on with an own model: there is no promo
+	// code, the regular mode is closed.
+	OwnOnly bool `json:"own_only,omitempty"`
+	// Own — the own model with the key; nil — not connected. OwnDraft — entered
+	// but not connected yet, the key may be empty: the chat does not use it.
+	Own      *ownModel   `json:"own_model,omitempty"`
+	OwnDraft *ownModel   `json:"own_draft,omitempty"`
+	OwnUsage *modelUsage `json:"own_usage,omitempty"`
 }
 
 func newDeviceState() deviceState {
@@ -115,6 +123,14 @@ func (s *store) readDevice() deviceState {
 	}
 	st.Active = st.Active && st.Token != ""
 	st.Level = validLevel(st.Level)
+	if st.Own != nil && st.Own.Key == "" {
+		st.Own, st.OwnOnly = nil, false
+	}
+	for _, o := range []*ownModel{st.Own, st.OwnDraft} {
+		if o != nil {
+			o.Level = validOwnLevel(o.Level)
+		}
+	}
 	if len(st.Recent) > recentLimit {
 		st.Recent = st.Recent[:recentLimit]
 	}
@@ -143,14 +159,12 @@ func (s *store) read(name string, out any) bool {
 
 func (s *store) writeDevice(st deviceState) { s.put(deviceFileName, marshalText(st)) }
 
-// writeConversation — nil erases the conversation.
-func (s *store) writeConversation(f *conversationFile) {
-	if f == nil {
-		s.put(conversationFileName, nil)
-		return
-	}
-	s.put(conversationFileName, marshalText(f))
+// writeConversation — clean crosses out what must not be written.
+func (s *store) writeConversation(f *conversationFile, clean func([]byte) []byte) {
+	s.put(conversationFileName, clean(marshalText(f)))
 }
+
+func (s *store) eraseConversation() { s.put(conversationFileName, nil) }
 
 func (s *store) put(name string, data []byte) {
 	s.mu.Lock()

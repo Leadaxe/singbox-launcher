@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,8 +23,8 @@ import (
 // settingsPage — the gear of the chat: what the assistant does by itself and
 // what it asks about.
 type settingsPage struct {
-	w       *chatWindow
-	content fyne.CanvasObject
+	innerPage
+	w *chatWindow
 
 	view     chatcore.View
 	updating bool // the page is being filled: the checks must not answer
@@ -37,9 +38,18 @@ type settingsPage struct {
 	api        *widget.Check
 	levels     map[chatcore.Level]*widget.Button
 	share      *widget.Button
-	id, code   *widget.Label
-	codeRow    fyne.CanvasObject
+	id         *widget.Label
 	turnOff    *widget.Button
+
+	who       *fyne.Container // who answers: the promo code or an own model
+	whoKey    string
+	link      *linkView
+	checkLink *widget.Button
+	linkBox   fyne.CanvasObject
+	levelBox  fyne.CanvasObject // of the promo code
+	ownBox    fyne.CanvasObject // of the own model
+	ownLevel  *widget.Button
+	offHint   *grayText
 }
 
 func newSettingsPage(w *chatWindow) *settingsPage {
@@ -69,18 +79,26 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 	}
 
 	p.share = widget.NewButtonWithIcon(locale.T("Save conversation"), theme.DocumentSaveIcon(), p.save)
-	p.id, p.code = widget.NewLabel(""), widget.NewLabel("")
-	p.codeRow = newColumn(0, bold(locale.T("Promo code")), valueRow(p.code))
+	p.id = widget.NewLabel("")
+	p.who = newColumn(0)
+	p.checkLink = widget.NewButton(locale.T("Check connection"), func() { p.link.run(nil) })
+	p.link = newLinkView(w, func() {
+		setEnabled(p.checkLink, !p.link.running)
+		p.relayout()
+	})
+	// An own model is checked on its own page.
+	p.linkBox = newColumn(0, container.NewHBox(p.checkLink), p.link.content)
+	p.levelBox = newColumn(0, levels, hint(locale.T("Higher is smarter and uses up the limit faster.")))
+	p.ownLevel = widget.NewButton("", w.pickOwnLevel)
+	p.ownBox = container.NewHBox(p.ownLevel)
+	p.offHint = hint("")
 	p.turnOff = widget.NewButton(locale.T("Turn off AI chat"), p.askTurnOff)
 	p.turnOff.Importance = widget.DangerImportance
 
-	back := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() { w.openSettings(false) })
-	back.Importance = widget.LowImportance
-	head := container.NewVBox(
-		container.NewBorder(nil, nil, back, nil, bold(locale.T("AI chat settings"))),
+	p.innerPage = w.newInnerPage(locale.T("AI chat settings"), newColumn(theme.Padding(),
+		p.who,
+		p.linkBox,
 		widget.NewSeparator(),
-	)
-	p.content = container.NewBorder(head, nil, nil, nil, pageScroll(newColumn(theme.Padding(),
 		option(p.bypass, p.bypassHint),
 		widget.NewSeparator(),
 		option(p.logs, hint(locale.T("May contain addresses of sites and servers."))),
@@ -89,18 +107,43 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 		option(p.keys, hint(locale.T("The key of a server or a subscription, where it is not used yet."))),
 		option(p.api, hint(locale.T("Checks, information about the computer and the network."))),
 		widget.NewSeparator(),
-		newColumn(0, bold(locale.T("Intelligence")), levels,
-			hint(locale.T("Higher is smarter and uses up the limit faster."))),
+		newColumn(0, bold(locale.T("Intelligence")), p.levelBox, p.ownBox),
 		widget.NewSeparator(),
 		newColumn(0, container.NewHBox(p.share),
 			hint(locale.T("A text file: the messages and what the assistant did."))),
 		newColumn(0, bold(locale.T("ID")), valueRow(p.id), hint(locale.T(supportIDText))),
-		p.codeRow,
 		widget.NewSeparator(),
-		newColumn(0, container.NewHBox(p.turnOff),
-			hint(locale.T("The conversation is removed from this device, the code can be used again."))),
-	)))
+		newColumn(0, container.NewHBox(p.turnOff), p.offHint),
+	))
 	return p
+}
+
+// updateWho — who answers. A way that is not set up opens its page.
+func (p *settingsPage) updateWho(v chatcore.View) {
+	code, own := p.w.chat.AccessCode(), v.Own != nil && v.Own.On
+	key := code + "|" + strconv.FormatBool(v.HasPromo) + strconv.FormatBool(own)
+	if v.Own != nil {
+		key += "|" + string(v.Own.Level)
+	}
+	if key == p.whoKey {
+		return
+	}
+	p.whoKey = key
+	promo := choice(!own, locale.T("Enter promo code"), hint(locale.T("The code comes from the L×Box developer.")), nil,
+		func() { p.w.open(pageCode) })
+	if v.HasPromo {
+		button := fynewidget.NewCopyButton(locale.T("Copy"), func() (string, bool) { return code, true })
+		promo = choice(!own, locale.T("Promo code"), hint(code), container.NewCenter(button), func() { p.w.chat.SetOwnOn(false) })
+	}
+	model := choice(false, locale.T("Connect your own model"), hint(locale.T("Your Google API key, no promo code.")), nil,
+		func() { p.w.open(pageOwn) })
+	if v.Own != nil {
+		edit := widget.NewButtonWithIcon(locale.T("Edit"), theme.DocumentCreateIcon(), func() { p.w.open(pageOwn) })
+		model = choice(own, locale.T("Own model"), hint(chatcore.OwnProvider+", "+levelName(v.Own.Level)),
+			container.NewCenter(edit), func() { p.w.chat.SetOwnOn(true) })
+	}
+	p.who.Objects = []fyne.CanvasObject{promo, model}
+	p.who.Refresh()
 }
 
 // option — a switch with what it means under it.
@@ -147,14 +190,22 @@ func (p *settingsPage) update(v chatcore.View) {
 	}
 	setEnabled(p.share, hasQuestion(v))
 	p.id.SetText(v.SupportID)
-	code := p.w.chat.AccessCode()
-	p.code.SetText(code)
-	if code == "" {
-		p.codeRow.Hide()
+	p.updateWho(v)
+	own := v.Own != nil && v.Own.On
+	setVisible(p.linkBox, !own)
+	setVisible(p.levelBox, !own)
+	setVisible(p.ownBox, own)
+	if own {
+		p.ownLevel.SetText(levelName(v.Own.Level))
+		p.ownLevel.SetIcon(ownLevelIcons[v.Own.Level])
+	}
+	if v.HasPromo {
+		p.offHint.SetText(locale.T("The conversation is removed from this device, the code can be used again."))
 	} else {
-		p.codeRow.Show()
+		p.offHint.SetText(locale.T("The conversation and the key are removed from this device."))
 	}
 	setEnabled(p.turnOff, !v.Applying)
+	p.relayout()
 }
 
 func setEnabled(o fyne.Disableable, on bool) {
@@ -177,14 +228,22 @@ func hasQuestion(v chatcore.View) bool {
 }
 
 func (p *settingsPage) askTurnOff() {
-	p.w.ask(locale.T("Turn off the AI chat?"), locale.T(turnOffText), locale.T("Turn off"), true, func() {
+	text := locale.T(turnOffOwnText)
+	if p.view.HasPromo {
+		text = locale.T(turnOffText)
+	}
+	if p.view.Own != nil {
+		text += " " + locale.T("The API key of your model is removed too.")
+	}
+	p.w.ask(locale.T("Turn off the AI chat?"), text, locale.T("Turn off"), true, func() {
 		p.turnOff.Disable()
 		p.w.background(p.w.chat.TurnOff, func(ok bool) {
 			p.turnOff.Enable()
 			if !ok {
 				p.w.tell(locale.T("No connection to the chat server. The AI chat stays on."))
+				return
 			}
-			p.w.draw()
+			p.w.open(pageTalk)
 		})
 	})
 }
@@ -192,7 +251,7 @@ func (p *settingsPage) askTurnOff() {
 // save writes the conversation to a text file the person chooses.
 func (p *settingsPage) save() {
 	now := time.Now()
-	text := []byte(transcript(p.w.chat.View(), now))
+	text := []byte(p.w.chat.WithoutOwnKey(transcript(p.w.chat.View(), now)))
 	name := "ai-chat-" + now.Format("2006-01-02-15-04") + ".txt"
 	fynewidget.PickNative(p.w.win, func() (string, bool, error) {
 		return platform.PickSaveFile(locale.T("Save conversation"), name)

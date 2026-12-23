@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/aichat"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/debugapi"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
@@ -56,6 +57,7 @@ func (ac *AppController) AIChat() *aichat.Controller {
 			Locale:   locale.GetLang,
 			VPNOn:    func() bool { return ac.RunningState != nil && ac.RunningState.IsRunning() },
 			Device:   ac.aiChatDevice,
+			Path:     ac.aiChatPath,
 		},
 		Guard:     ac.newChatGuard(),
 		Transport: aiChatTransport(),
@@ -92,6 +94,33 @@ func (ac *AppController) aiChatDevice() map[string]any {
 		out["core_version"] = version
 	}
 	return out
+}
+
+// aiChatPath — by what way a request of the chat goes: its transport takes a
+// proxy only from the environment, never from the settings of the system, so
+// without TUN it goes past the VPN.
+func (ac *AppController) aiChatPath(address string) aichat.PathKind {
+	if req, err := http.NewRequest(http.MethodGet, address, nil); err == nil {
+		if proxy, err := http.ProxyFromEnvironment(req); err == nil && proxy != nil {
+			return aichat.PathProxy
+		}
+	}
+	if ac.RunningState == nil || !ac.RunningState.IsRunning() {
+		return aichat.PathVPNOff
+	}
+	if ac.FileService == nil {
+		return aichat.PathUnknown
+	}
+	tun, err := config.ConfigHasTun(platform.GetConfigPath(ac.FileService.Layout.Data))
+	switch {
+	case err != nil:
+		debuglog.WarnLog("aichat: the way of a request: %v", err)
+		return aichat.PathUnknown
+	case tun:
+		return aichat.PathVPN
+	default:
+		return aichat.PathOutside
+	}
 }
 
 const aiChatDialTimeout = 15 * time.Second

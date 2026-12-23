@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -135,6 +136,10 @@ type secretLabels struct {
 	// links — links to servers already read: thousands are read more than once.
 	links map[string]readLink
 
+	// own — the keys of the own model, the present one and those before it: they
+	// are hidden like any other and are not written into the conversation.
+	own map[string]bool
+
 	encodedDelimiter string
 	labelRe          *regexp.Regexp
 	encodedLabelRe   *regexp.Regexp
@@ -210,6 +215,7 @@ func newSecretLabelsWith(delimiter string) *secretLabels {
 		needles:          map[string]*needleList{},
 		links:            map[string]readLink{},
 		indexed:          map[string]bool{},
+		own:              map[string]bool{},
 		encodedDelimiter: enc,
 		labelRe:          regexp.MustCompile(regexp.QuoteMeta(delimiter) + `KEY(\d+)` + regexp.QuoteMeta(delimiter)),
 		encodedLabelRe:   regexp.MustCompile(`(?i)` + regexp.QuoteMeta(enc) + `KEY(\d+)` + regexp.QuoteMeta(enc)),
@@ -240,13 +246,56 @@ type secretMore struct {
 	Home   []string `json:"home,omitempty"`
 }
 
+// In the place of a key of the own model: ownKeyHere — the present one,
+// ownKeyGone — it was replaced or deleted.
+const (
+	ownKeyHere = "own"
+	ownKeyGone = "gone"
+)
+
+// hideOwnKey — a key of the own model, see secretLabels.own.
+func (l *secretLabels) hideOwnKey(key string) {
+	if !isRealSecret(key) {
+		return
+	}
+	l.collectValue(key, OriginOther, "")
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.own[key] = true
+}
+
+// withoutOwnKeys — a text for the disk or for the server with the keys of the
+// own model crossed out wherever they stand.
+func (l *secretLabels) withoutOwnKeys(text []byte) []byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for key := range l.own {
+		if len(key) < minPlainLength {
+			continue
+		}
+		for _, s := range spellings(key) {
+			text = bytes.ReplaceAll(text, []byte(s), []byte(hiddenKey))
+		}
+	}
+	return text
+}
+
 // toFile / labelsFromFile keep the table of a saved conversation: the numbers
-// stay the same.
-func (l *secretLabels) toFile() labelsFile {
+// stay the same. ownKey — the present key of the own model: only its place is
+// in the file.
+func (l *secretLabels) toFile(ownKey string) labelsFile {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	f := labelsFile{Delimiter: l.delimiter, Secrets: make([][3]string, 0, len(l.all)), More: map[int]secretMore{}}
 	for _, s := range l.all {
+		if s.value == "" || l.own[s.value] {
+			place := ownKeyGone
+			if s.value != "" && s.value == ownKey && s.spell == "" {
+				place = ownKeyHere
+			}
+			f.Secrets = append(f.Secrets, [3]string{"", place, ""})
+			continue
+		}
 		f.Secrets = append(f.Secrets, [3]string{s.value, string(s.Origin), s.Owner})
 		if s.KeyNo > 0 || s.spell != "" || s.prefix != "" || len(s.home) > 0 {
 			more := secretMore{KeyNo: s.KeyNo, Spell: s.spell, Prefix: s.prefix}
@@ -260,16 +309,26 @@ func (l *secretLabels) toFile() labelsFile {
 	return f
 }
 
-func labelsFromFile(f labelsFile) (*secretLabels, error) {
+func labelsFromFile(f labelsFile, ownKey string) (*secretLabels, error) {
 	if len(f.Delimiter) < minPlainLength {
 		return nil, constError("saved labels: no delimiter")
 	}
 	l := newSecretLabelsWith(f.Delimiter)
 	for i, saved := range f.Secrets {
+		if saved[0] == "" && saved[1] == ownKeyHere && ownKey != "" {
+			l.add(keyID{value: ownKey}, KeyRef{Origin: OriginOther})
+			l.own[ownKey] = true
+			continue
+		}
+		if saved[0] == "" { // the numbers of the others stay
+			l.all = append(l.all, &secret{number: i + 1, KeyRef: KeyRef{Origin: OriginOther}})
+			continue
+		}
 		more := f.More[i+1]
 		id := keyID{value: saved[0], spell: more.Spell, prefix: more.Prefix}
-		if l.byID[id] != nil {
-			return nil, constError("saved labels: a repeated value")
+		if l.byID[id] != nil { // two links that differed only in a crossed out key
+			l.all = append(l.all, &secret{number: i + 1, KeyRef: KeyRef{Origin: OriginOther}})
+			continue
 		}
 		ref := KeyRef{Origin: SecretOrigin(saved[1]), Owner: saved[2], KeyNo: more.KeyNo}
 		if id.spell != "" && l.byID[keyID{value: id.value}] == nil {
@@ -867,6 +926,9 @@ func (l *secretLabels) byNumber(number string) (*secret, error) {
 		return nil, unknownLabelError("KEY" + number)
 	}
 	s := *l.all[n-1]
+	if s.value == "" { // a key of the own model that is no more
+		return nil, unknownLabelError("KEY" + number)
+	}
 	s.KeyRef = s.base().KeyRef
 	home := s.base().home
 	s.home = make(map[string]bool, len(home))

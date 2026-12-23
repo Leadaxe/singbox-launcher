@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -23,6 +24,12 @@ const (
 
 	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                        // l10n-key
 	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
+
+	turnOffOwnText    = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days." // l10n-key
+	removeKeyOffText  = "Without the key the AI chat turns off and the conversation is erased from this device. On the server the conversation is kept for up to 30 days."  // l10n-key
+	noLinkOutsideText = "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."        // l10n-key
+	outsideAdviceText = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                       // l10n-key
+	asksFirstText     = "Your own model will ask before every change. You can change this in the chat settings."                                                            // l10n-key
 
 	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine."                                       // l10n-key
 	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                      // l10n-key
@@ -133,6 +140,15 @@ func kindTitles(kinds []chatcore.DataKind) string {
 	return strings.Join(names, ", ")
 }
 
+func sortedNames(m map[string]chatcore.Used) []string {
+	names := make([]string, 0, len(m))
+	for n := range m {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
 const clockFormat = "15:04"
 
 func noticeText(e chatcore.Entry) string {
@@ -143,6 +159,11 @@ func noticeText(e chatcore.Entry) string {
 		return locale.T("The assistant did not answer. Your message is not lost.")
 	case chatcore.NoticeCodeLimit:
 		return locale.T("The limit of this promo code is used up.")
+	case chatcore.NoticeOwnModel:
+		if e.Path != "" {
+			return noLinkText(e.Path)
+		}
+		return strings.TrimSpace(e.Text + "\n" + e.Detail)
 	case chatcore.NoticeRevoked:
 		return locale.T("Your promo code was revoked. The chat is closed on this device.")
 	case chatcore.NoticeUndoFailed:
@@ -186,6 +207,8 @@ func wayBackText(e chatcore.Entry) string {
 	}
 	text := ""
 	switch {
+	case e.Kind == chatcore.EntryAsksFirst:
+		return locale.T(asksFirstText)
 	case e.Kind == chatcore.EntrySaved && e.At != nil:
 		return locale.Tf("The settings were kept until %s.", e.At.Local().Format(clockFormat))
 	case e.Kind == chatcore.EntrySaved:
