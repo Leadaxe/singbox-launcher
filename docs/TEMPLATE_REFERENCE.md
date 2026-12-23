@@ -67,11 +67,11 @@ A flat top-level `vars[]` instead of `sections[]` is still read
 | Top-level key | Contains | Where it lands at runtime | UI tab it shows in |
 |---------------|----------|--------------------------|------------------|
 | `parser_config` | The default ParserConfig skeleton: outbounds (`proxy-out` with its `auto{}` twin, `vpn ①`, `vpn ②`) with top-level `required: true` markers (see §5). Since [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) it is the **live source of truth** for the bodies of referenced template outbounds (state holds only the thin `{tag, ref: "#TEMPLATE#"}`). | On a fresh install it goes into `model.ParserConfigJSON`. During LoadState the body of `ref="#TEMPLATE#"` entries is resolved from here on every render/build. | Directions tab (renders model.GlobalOutbounds) |
-| `config` | The sing-box config skeleton: `log`, `dns`, `inbounds`, `outbounds`, `route`, `experimental`. Contains `@var` placeholders. | After `applyParams(GOOS) + substitute @vars` → `TemplateData.Config` (per section). At build time it is merged with the state-derived sections. | None directly; previewed through the Edit dialog | 
+| `config` | The sing-box config skeleton: `log`, `dns`, `inbounds`, `outbounds`, `route`, `experimental`. Contains `@var` placeholders. | After `ApplyTemplateWithVars(runtime.GOOS)` → `TemplateData.Config` (per section). At build time it is merged with the state-derived sections. | None directly; previewed through the Edit dialog | 
 | `params` | Conditional patches (`#enable`, `platforms` + `replace`/`prepend`/`append`) | Applied in `LoadTemplateData` (GetEffectiveConfig) — they produce the `Config` for the current runtime.GOOS | — |
 | `dns_options.servers` | The **catalog** of template DNS servers (cloudflare, google, yandex, ...) plus the mandatory `required:true` entries (`local_dns_resolver`, `direct_dns_resolver`). Seeded into the state list once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)): a server the user deleted is not brought back; a new server of an updated template is added once | `TemplateData.DNSOptionsRaw` → `state.SeedDNSTemplateCatalog` seeds `kind=template` entries; `ResolveDNS` resolves their bodies and emits only listed servers (`required` — always) | DNS tab (renders kind=template entries; Del, "Add from template", "Add all defaults") |
 | `dns_options.rules` | Default template DNS rules (optional) | An auxiliary fill for the DNS rules editor when state is empty | DNS tab |
-| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rules / rules / outbounds ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) + [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md) + [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md); `rules` is a `[]map`, [SPEC 067](../SPECS/067-F-C-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns.servers/rules` and `state.directions` through the Sync* functions | Library dialog (add to Rules) → Rules tab (preset rows) |
+| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rules / rules / outbounds ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) + [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md) + [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md); `rules` is a `[]map`, [SPEC 067](../SPECS/067-F-C-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. Enabling a preset creates `kind=preset` entries in `state.rules`, `state.dns.servers/rules` and `state.directions` through the Sync* functions; DNS records — on Save and on a build | Library dialog (add to Rules) → Rules tab (preset rows) |
 | `sections` | Declarations of typed template variables by section (`name`, `type`, `default_value`, `options`, `wizard_ui`, `title`, `tooltip`, `#enable`, `platforms`) | `TemplateData.Vars` + `TemplateData.Sections`. The defaults apply when `state.vars[]` has no override. `@var` literals in `config`/`params` are substituted at build time. | Settings tab (auto-rendered) + the DNS scalars (`dns_*` hidden vars) |
 
 "UI tab it shows in" means where the user interacts with that section. Output
@@ -91,12 +91,15 @@ Entries carry a `mode` discriminator:
 
 | `mode` | Effect on state | Effect on config.json |
 |--------|------------------|------------------------|
-| `add` (or omitted) | Enabling the preset adds an entry to `state.directions[]` with `ref = preset.id`. The body resolves from the entry. | Emitted as an ordinary outbound by `GenerateOutboundsFromParserConfig`. |
+| `add` (or omitted) | Enabling the preset adds an entry to `state.directions[]` with `ref = preset.id`. The body comes from the preset in the template on every build. | Emitted as an ordinary outbound by `GenerateOutboundsFromParserConfig`. |
 | `update` | Enabling the preset pushes an `OutboundUpdate{ref, patch}` into `state.directions[<target_tag>].updates[]`. The target tag must exist in state (found by Tag; if missing → a warning and a no-op). | `MergeOutboundUpdatesInPlace` applies the patches before the generator runs (base + patches in order). |
 
-Lifecycle: `core/build/sync_outbounds.go::SyncOutboundsWithTemplate`.
-Adopt-on-first-sync: a Direction without a `ref` whose tag matches an expected
-preset add gets the `ref`; its body is dropped and comes from the preset.
+Lifecycle: `core/build/sync_outbounds.go::SyncOutboundsWithTemplate`; a preset
+toggle and the Debug API call it through `SyncPresetGroups`. Adopt-on-first-sync:
+a Direction without a `ref` whose tag matches an expected preset add gets the
+`ref`; what differs from the preset's body stays as the `#USER#` patch. A group of
+a disabled preset that is still referred to is not removed: it becomes an own
+Direction.
 
 ### 4.2 `presets[].dns_servers[]` — [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) + [SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)
 
@@ -251,7 +254,8 @@ hard-coded, so the launcher and LxBox read one description.
   replaced by the Direction's own tag. The direct/block tags are read from here
   rather than assumed: they are not universal, and hard-coding them would break
   a custom template. The launcher also uses `block` for the fallback an empty
-  Direction falls back to.
+  Direction falls back to. The build uses the `block` and `direct` tags in place of
+  a saved Default direction `reject`/`drop`/`block` and `direct`.
 - **`auto.options`** — defaults of the paired urltest, landing in the emitted
   group as-is, **including `@var` references**: substitution is the template
   engine's job, and doing it here would be a second implementation of it. A
@@ -275,7 +279,7 @@ that state never persists. It applies to:
 
 | Where | Effect in the UI |
 |-----|-------------|
-| `parser_config.outbounds[].required` | Directions tab: Up/Down + Edit + Reset; Delete is not rendered |
+| `parser_config.outbounds[].required` | Directions tab: Up/Down + Edit + Reset; Delete is not rendered. The first such Direction is the main one: the build switches an unusable Default direction to it. Without it a build with an unusable Default direction stops |
 | `dns_options.servers[].required` | DNS tab: enabled + locked (the toggle is blocked); Edit/Delete are blocked; the entry is re-seeded if missing ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)). Other template servers can be deleted unless a reference holds them |
 
 **Shape (since [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)):** `required` is a top-level field directly on the
@@ -315,9 +319,9 @@ bin/wizard_template.json (pinned via RequiredTemplateRef)
          ▼
 LoadTemplateData(paths.Layout)
          │   ResolveTemplate → which file to read (§8); read JSON
-         │   ApplyParams(runtime.GOOS) → effective Config
-         │   Substitute @vars in Config (using the TemplateData.Vars defaults)
-         │   ParsePresets → []Preset (filtered by platform)
+         │   ApplyTemplateWithVars(runtime.GOOS) → effective Config
+         │     params, then @vars (using the TemplateData.Vars defaults)
+         │   LoadPresets → []Preset (filtered by platform)
          ▼
 model.TemplateData (in-memory, immutable)
          │
@@ -328,9 +332,10 @@ model.TemplateData (in-memory, immutable)
          │     ResolveRouteTagged(state, template, …)
          │     MergeOutboundUpdatesInPlace(parserCfg, template)
          │
-         └──► presenter Sync* (on every preset toggle):
-                SyncDNSOptionsWithActivePresets(rules, &state.DNS, presets)
-                SyncOutboundsWithTemplate(rules, &model.GlobalOutbounds, presets, template tags)
+         └──► presenter:
+                preset toggle → SyncPresetDirections(model) → build.SyncPresetGroups
+                Save → SyncDNSOptionsWithActivePresets(rules, &state.DNS, presets)
+                     + SyncOutboundsWithTemplate(rules, &state.Directions, presets, template tags)
 ```
 
 TemplateData is immutable after load. Every build reads the file again, so an edit
@@ -415,9 +420,10 @@ checkbox under the resolver) substitutes as a JSON `true`/`false`; the build
 replaces only `server` when the DNS tab picks another resolver, the other fields
 stay.
 
-**Special: `route_final`.** UI Rules tab dropdown «Final outbound» →
+**Special: `route_final`.** The «Default direction» list on the Rules tab →
 `model.SelectedFinalOutbound` → `SettingsVars["route_final"]` →
 `state.vars[]`. The template carries `"final": "@route_final"` in `config.route`.
+The build replaces an unusable target: [WIZARD_STATE.md](WIZARD_STATE.md), §3.7.
 
 Implementation: `core/template/vars_resolve.go` + `core/template/substitute.go`.
 
@@ -504,7 +510,7 @@ only the last of two identical keys — a second plain `"#if"` on the same objec
 would silently overwrite the first — so a suffix is what lets one object carry
 several independent conditions, and it doubles as a readable label. Several
 `#if…` keys on one object are applied in sorted key order (identical in both
-engines). An array element (§9.4) and a scalar `#if` still need exactly one such
+engines). An array element (§9.3) and a scalar `#if` still need exactly one such
 key — with any suffix.
 
 ### 9.1 Naming discipline — `#` vs `@` vs data

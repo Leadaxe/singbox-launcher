@@ -4,7 +4,7 @@
 
 Архитектурная сводка: что лежит в `bin/wizard_template.json`, где это потом
 всплывает в runtime / state / UI. Справочник по синтаксису template'ов —
-[WIZARD_TEMPLATE.md](WIZARD_TEMPLATE.md). Этот файл — reference
+[WIZARD_TEMPLATE.ru.md](WIZARD_TEMPLATE.ru.md). Этот файл — reference
 для разработчиков лаунчера и для понимания связи template ↔ state.
 
 ---
@@ -67,11 +67,11 @@
 | Top-level key | Содержит | Куда попадает в runtime | UI tab где видно |
 |---------------|----------|--------------------------|------------------|
 | `parser_config` | Default ParserConfig skeleton: outbounds (`proxy-out` с двойником `auto{}`, `vpn ①`, `vpn ②`) с top-level `required: true` маркерами (см. §5). После [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) — **live source-of-truth** для body referenced template outbound'ов (state хранит только thin `{tag, ref: "#TEMPLATE#"}`). | На fresh install — в `model.ParserConfigJSON`. При LoadState body для `ref="#TEMPLATE#"` entries резолвится отсюда на каждый render/build. | вкладка Направлений (renders model.GlobalOutbounds) |
-| `config` | Sing-box config skeleton: `log`, `dns`, `inbounds`, `outbounds`, `route`, `experimental`. Содержит `@var` плейсхолдеры. | После `applyParams(GOOS) + substitute @vars` → `TemplateData.Config` (по секциям). При build merge'ится с state-derived sections. | Никакая напрямую; преview через Edit dialog | 
+| `config` | Sing-box config skeleton: `log`, `dns`, `inbounds`, `outbounds`, `route`, `experimental`. Содержит `@var` плейсхолдеры. | После `ApplyTemplateWithVars(runtime.GOOS)` → `TemplateData.Config` (по секциям). При build merge'ится с state-derived sections. | Никакая напрямую; преview через Edit dialog | 
 | `params` | Условные патчи (`#enable`, `platforms` + `replace`/`prepend`/`append`) | Применяются в `LoadTemplateData` (GetEffectiveConfig) — продьюсят `Config` под текущий runtime.GOOS | — |
 | `dns_options.servers` | **Каталог** шаблонных DNS-серверов (cloudflare, google, yandex, ...) + обязательные `required:true` (`local_dns_resolver`, `direct_dns_resolver`). Засевается в список состояния один раз ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)): удалённый пользователем сервер не возвращается, новый сервер обновлённого шаблона дописывается один раз | `TemplateData.DNSOptionsRaw` → `state.SeedDNSTemplateCatalog` засевает записи `kind=template`; `ResolveDNS` резолвит их тела и эмитит только серверы из списка (`required` — всегда) | DNS tab (записи kind=template; Del, «Добавить из шаблона», «Вернуть все шаблонные») |
 | `dns_options.rules` | Default template DNS rules (опционально) | Auxiliary fill для DNS rules editor если state пустой | DNS tab |
-| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rules / rules / outbounds ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) + [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md) + [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md); `rules` — `[]map`, [SPEC 067](../SPECS/067-F-C-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. На enable preset → создаются `kind=preset` entries в `state.rules`, `state.dns.servers/rules`, `state.directions` через Sync* функции | Library dialog (add to Rules) → Rules tab (preset rows) |
+| `presets` | Self-contained preset bundles: vars / rule_set / dns_servers / dns_rules / rules / outbounds ([SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) + [SPEC 055](../SPECS/055-F-C-PRESET_OUTBOUNDS/SPEC.md) + [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md); `rules` — `[]map`, [SPEC 067](../SPECS/067-F-C-TEMPLATE_EXPRESSIONS/SPEC.md) Phase 9) | `TemplateData.Presets`. На enable preset → создаются `kind=preset` entries в `state.rules`, `state.dns.servers/rules`, `state.directions` через Sync* функции; DNS-записи — при Save и на сборке | Library dialog (add to Rules) → Rules tab (preset rows) |
 | `sections` | Объявления типизированных template-переменных по разделам (`name`, `type`, `default_value`, `options`, `wizard_ui`, `title`, `tooltip`, `#enable`, `platforms`) | `TemplateData.Vars` + `TemplateData.Sections`. Дефолты применяются если в `state.vars[]` нет override. Литералы `@var` в `config`/`params` подставляются на build. | Settings tab (auto-rendered) + DNS scalars (`dns_*` hidden vars) |
 
 «UI tab где видно» — где юзер взаимодействует с этой секцией. Output в
@@ -91,12 +91,15 @@ Entries с `mode` discriminator:
 
 | `mode` | Эффект на state | Эффект на config.json |
 |--------|------------------|------------------------|
-| `add` (или omit) | На enable preset → entry в `state.directions[]` с `ref = preset.id`. Body резолвится из entry. | Эмитится как обычный outbound через `GenerateOutboundsFromParserConfig`. |
+| `add` (или omit) | На enable preset → entry в `state.directions[]` с `ref = preset.id`. Тело берётся из пресета в шаблоне на каждой сборке. | Эмитится как обычный outbound через `GenerateOutboundsFromParserConfig`. |
 | `update` | На enable preset → `OutboundUpdate{ref, patch}` push в `state.directions[<target_tag>].updates[]`. Target tag должен существовать в state (find by Tag; не найден → warning, no-op). | `MergeOutboundUpdatesInPlace` применяет patches до generator'а (base + apply patches в order). |
 
-Lifecycle: `core/build/sync_outbounds.go::SyncOutboundsWithTemplate`.
+Lifecycle: `core/build/sync_outbounds.go::SyncOutboundsWithTemplate`;
+переключение пресета и Debug API зовут его через `SyncPresetGroups`.
 Adopt-on-first-sync: Направление без `ref`, чей тег совпал с ожидаемым preset add,
-получает `ref`; его тело снимается и дальше берётся из пресета.
+получает `ref`; отличия его тела от тела пресета остаются правкой `#USER#`. Группа
+выключенного пресета, на которую ещё ссылаются, не удаляется, а становится
+собственным Направлением.
 
 ### 4.2 `presets[].dns_servers[]` — [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) + [SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)
 
@@ -247,7 +250,8 @@ endpoint: свой DNS-сервер типа `openvpn` / `openconnect` на то
   `{parent_tag}` тег самого Направления. Теги direct/block читаются отсюда, а
   не предполагаются: они не универсальны, и зашить их значило бы сломать
   чужой шаблон. Тег `block` лаунчер использует ещё и для запасного состава
-  пустого Направления.
+  пустого Направления. Тегами `block` и `direct` сборка заменяет сохранённый
+  Default direction `reject`/`drop`/`block` и `direct`.
 - **`auto.options`** — умолчания парной группы urltest; уезжают в конфиг как
   есть, **включая ссылки `@var`**: подстановка — задача движка шаблонов, и
   делать её здесь значило бы завести её вторую реализацию. Поля `auto` самого
@@ -271,7 +275,7 @@ state не персистит. Применим к:
 
 | Где | Эффект в UI |
 |-----|-------------|
-| `parser_config.outbounds[].required` | вкладка Направлений: Up/Down + Edit + Reset; Del не рендерится |
+| `parser_config.outbounds[].required` | вкладка Направлений: Up/Down + Edit + Reset; Del не рендерится. Первое такое Направление — основное: на него сборка переводит негодный Default direction. Без него сборка с негодным Default direction останавливается |
 | `dns_options.servers[].required` | DNS tab: enabled+lock (toggle blocked); Edit/Del заблокированы; запись засевается заново, если её нет ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)). Остальные шаблонные серверы удаляются, если их не держит ссылка |
 
 **Shape (после [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md)):** `required` — top-level поле прямо на outbound
@@ -309,9 +313,9 @@ bin/wizard_template.json (pinned via RequiredTemplateRef)
          ▼
 LoadTemplateData(paths.Layout)
          │   ResolveTemplate → какой файл читать (§8); read JSON
-         │   ApplyParams(runtime.GOOS) → effective Config
-         │   Substitute @vars в Config (через TemplateData.Vars defaults)
-         │   ParsePresets → []Preset (фильтр по platforms)
+         │   ApplyTemplateWithVars(runtime.GOOS) → effective Config
+         │     params, затем @vars (через TemplateData.Vars defaults)
+         │   LoadPresets → []Preset (фильтр по platforms)
          ▼
 model.TemplateData (in-memory, immutable)
          │
@@ -322,9 +326,10 @@ model.TemplateData (in-memory, immutable)
          │     ResolveRouteTagged(state, template, …)
          │     MergeOutboundUpdatesInPlace(parserCfg, template)
          │
-         └──► presenter Sync* (на каждый preset toggle):
-                SyncDNSOptionsWithActivePresets(rules, &state.DNS, presets)
-                SyncOutboundsWithTemplate(rules, &model.GlobalOutbounds, presets, template tags)
+         └──► presenter:
+                переключение пресета → SyncPresetDirections(model) → build.SyncPresetGroups
+                Save → SyncDNSOptionsWithActivePresets(rules, &state.DNS, presets)
+                     + SyncOutboundsWithTemplate(rules, &state.Directions, presets, template tags)
 ```
 
 TemplateData неизменен после load. Каждая сборка читает файл заново, поэтому правка
@@ -339,7 +344,7 @@ TemplateData неизменен после load. Каждая сборка чи�
 `parser_config.outbounds[].options` / `addOutbounds` / `comment` в новом
 билде доезжает до юзера автоматически (без manual Reset на каждой
 референсной entry). User edits хранятся как field-level diff в
-`updates[].patch` с `ref="#USER#"`. См. [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) + [DATA_FLOW.md](DATA_FLOW.md)
+`updates[].patch` с `ref="#USER#"`. См. [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) + [DATA_FLOW.ru.md](DATA_FLOW.ru.md)
 для подробностей resolver pipeline'а.
 
 ---
@@ -407,9 +412,10 @@ substitute'ит `@dns_*` литералы в `config.dns`.
 вкладке DNS под резолвером) подставляется JSON-`true`/`false`; когда вкладка DNS
 выбирает другой резолвер, сборка меняет только `server`, остальные поля остаются.
 
-**Special: `route_final`.** UI Rules tab dropdown «Final outbound» →
+**Special: `route_final`.** Список «Default direction» на вкладке Rules →
 `model.SelectedFinalOutbound` → `SettingsVars["route_final"]` →
 `state.vars[]`. Template имеет `"final": "@route_final"` в `config.route`.
+Негодную цель сборка заменяет: [WIZARD_STATE.ru.md](WIZARD_STATE.ru.md), §3.7.
 
 Реализация: `core/template/vars_resolve.go` + `core/template/substitute.go`.
 
@@ -496,7 +502,7 @@ validation). Покрывает кейсы вида «одно поле внут
 том же объекте молча затёр бы первый; суффикс позволяет повесить на один объект
 несколько независимых условий и заодно служит понятной подписью. Несколько
 `#if…` одного объекта применяются в порядке сортировки ключей (одинаково в обоих
-движках). Элементу массива (§9.4) и скалярному `#if` по-прежнему нужен ровно
+движках). Элементу массива (§9.3) и скалярному `#if` по-прежнему нужен ровно
 один такой ключ — с любым суффиксом.
 
 ### 9.1 Naming discipline — `#` vs `@` vs данные
@@ -660,7 +666,7 @@ D-133):
   читается так же.
 
 Detection rule: элемент — `#if` wrapper, если это объект из РОВНО одного
-ключа `#if`. Иначе обычный элемент (с возможным spread-mode `#if` внутри).
+ключа `#if…` (с любым суффиксом). Иначе обычный элемент (с возможным spread-mode `#if` внутри).
 
 ### 9.4 Expression language — predicates
 
@@ -841,7 +847,7 @@ predicates.
 | `core/template_migration.go` | `RefreshTemplateIfStale` / `StartTemplateRefresh` (обновление устаревшего шаблона до первого старта ядра) |
 | `core/build/preset_expand.go` | preset expand at build time (substitute + tag prefix + filter) |
 
-См. также: [WIZARD_STATE.md](WIZARD_STATE.md) — как state взаимодействует
-с template, формат `state.json` v10, lifecycle Sync*. [DATA_FLOW.md](DATA_FLOW.md)
-— расширенные load/save/build/toggle диаграммы. [WIZARD_TEMPLATE.md](WIZARD_TEMPLATE.md)
+См. также: [WIZARD_STATE.ru.md](WIZARD_STATE.ru.md) — как state взаимодействует
+с template, формат `state.json` v10, lifecycle Sync*. [DATA_FLOW.ru.md](DATA_FLOW.ru.md)
+— расширенные load/save/build/toggle диаграммы. [WIZARD_TEMPLATE.ru.md](WIZARD_TEMPLATE.ru.md)
 — туториал для авторов preset'ов и template-vars.

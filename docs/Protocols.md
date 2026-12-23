@@ -42,6 +42,7 @@ rest of this page keeps:
 - [Share URIs from an outbound](#share-uris-from-an-outbound-or-a-wireguard-endpoint-back-to-a-link) — the reverse direction, out of `config.json` back into a link
 - [Documents and URI-parser source code](#documents-and-uri-parser-source-code)
 - [Raw `.conf` text, Amnezia `vpn://`, OpenVPN `.ovpn`, Add from file](#amnezia-vpn) — input forms that are not links
+- [`lxbox://` links](#lxbox-links) — a subscription, servers or rules in one link
 
 ## The xhttp transport and AmneziaWG
 
@@ -173,7 +174,7 @@ A link describes one node. It reads back into the same node here and in L×Box. 
 | `naive` | `naive+https://` / `naive+quic://` | HTTP/2 (`naive+https`) or QUIC (`naive+quic`); user/pass in the userinfo; `extra-headers` in the query with `\r\n`-separated pairs (see [`naive`](../contract/docs/generated/protocols/naive.md)). Requires sing-box **≥ 1.13.0** with the `with_naive_outbound` build tag (fork core `1.14.0-lx.4+`). |
 | `trusttunnel` | `tt://?` + base64url | AdGuard TrustTunnel deep link: a binary container (see [`trusttunnel`](../contract/docs/generated/protocols/trusttunnel.md)). Client-only settings are not written. Requires core `1.14.3-lx.21+`. |
 | `anytls` | `anytls://` | Password in the userinfo; the TLS block is mandatory; session-pool fields when set |
-| `masque` | `masque://` | base64(DER) keys in the userinfo/`publickey=`, `ip`/`ipv6` joined into `address=`; `vhttp` and `tls.server_name` → `vhttp=`/`sni=`. Requires core `1.14.0-lx.26+`. The link carries the private key: the launcher asks for a confirmation. |
+| `masque` | `masque://` | base64(DER) keys in the userinfo/`publickey=`, `ip`/`ipv6` joined into `address=`; `vhttp` and `tls.server_name` → `vhttp=`/`sni=`. Requires core `1.14.0-lx.26+`. No link is made from a config for a core from `1.15.0-lx.1-rc.6`, where the node is written as `masque-client`. The link carries the private key: the launcher asks for a confirmation. |
 | `wireguard` | `wireguard://` | The node normally lives in `endpoints[]` only; the format and query are on the [`wireguard`](../contract/docs/generated/protocols/wireguard.md) page. **One URI ↔ one remote peer:** with several entries in `peers[]` encoding is not supported. The link carries the private key: the launcher asks for a confirmation. |
 
 ### API in the code
@@ -195,7 +196,7 @@ by the same section. An OpenVPN profile is read by the section `mappers.ovpn`.
 
 ### Amnezia (`vpn://`)
 
-The **`vpn://…`** links exported by Amnezia VPN / AmneziaWG 2.0 (a `.vpn` file is one such link) are accepted directly: paste the link into Sources or Connections. The format (the reference being `amnezia-vpn/config-decoder`): `vpn://` + base64url without padding, inside it qCompress (4 big-endian length bytes + zlib), and under that the JSON of the whole Amnezia profile.
+The **`vpn://…`** links exported by Amnezia VPN / AmneziaWG 2.0 (a `.vpn` file is one such link) are accepted directly: paste the link into the Add field of the Sources tab. The format (the reference being `amnezia-vpn/config-decoder`): `vpn://` + base64url without padding, inside it qCompress (4 big-endian length bytes + zlib), and under that the JSON of the whole Amnezia profile.
 
 Only the **WireGuard/AmneziaWG container** is imported from the profile (OpenVPN/Cloak/XRay containers are skipped): `defaultContainer` is tried first, then the rest in order. The `[Interface]/[Peer]` config found there is handed to the registry's `mappers.conf` section (the field set is on the [`wireguard`](../contract/docs/generated/protocols/wireguard.md) page), so the same rules apply as for a pasted `.conf`: bare IPs normalized into CIDRs, the AWG fields `Jc`/`Jmin`/`Jmax`/`S1`–`S4`/`H1`–`H4`/`I1`–`I5` promoted to the endpoint root, and **the AWG endpoint's MTU kept as written** (1360 when absent); above 1360 the node gets a warning, because `MTU = 1420` from an Amnezia config can break data transfer (`sendmsg: message too long`). The name of the profile (`description`, then `hostName`, then the container name) travels as the `hint` source; **where it lands in the label chain is decided by the section**, not by the caller: the comment under `[Peer]` wins over it, and the `Endpoint` host is the last resort.
 
@@ -203,7 +204,7 @@ Limits: a link up to 512 KB, an unpacked profile up to 8 MB (zlib-bomb protectio
 
 ### Raw `.conf` text (`[Interface]/[Peer]`)
 
-The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add field of the Sources tab **as is** — the classifier picks `[Interface]` blocks out of the pasted text before line-by-line parsing, and each block is led by the `mappers.conf` section of the registry. Several blocks in one paste produce several nodes, and several `[Peer]` sections inside one block stay in that block's node, in file order: a section without `PublicKey` or `Endpoint` is skipped on its own (`wgconf_peer_dropped`), a peer with a broken key is dropped on its own (`wg_peer_dropped`). Links in the same text keep working. The node name is the comment right under `[Peer]` when the provider wrote one there (that is the only human-readable name a `.conf` has), otherwise the host from `Endpoint`. AWG fields and the MTU are read as with `vpn://` above. An invalid block is skipped with a log warning instead of failing the whole paste. Implementation: `core/config/subscription/wgconf_text.go` plus the hook in `classifyInputLines` (`ui/configurator/business/parser.go`).
+The contents of a WireGuard/AmneziaWG `.conf` file can be pasted into the Add field of the Sources tab **as is** — the classifier picks `[Interface]` blocks out of the pasted text before line-by-line parsing, and each block is led by the `mappers.conf` section of the registry. Several blocks in one paste produce several nodes, and several `[Peer]` sections inside one block stay in that block's node, in file order: a section without `PublicKey` or `Endpoint` is skipped on its own (`wgconf_peer_dropped`), a peer with a broken key is dropped on its own (`wg_peer_dropped`). Links in the same text keep working. The node name is the comment right under `[Peer]` when the provider wrote one there (that is the only human-readable name a `.conf` has), otherwise the file name when the config was added as a file, otherwise the host from `Endpoint`. AWG fields and the MTU are read as with `vpn://` above. An invalid block is skipped with a log warning instead of failing the whole paste. Implementation: `core/config/subscription/wgconf_text.go` plus the hook in `classifyInputLines` (`ui/configurator/business/parser.go`).
 
 ### OpenVPN profile (`.ovpn`)
 
@@ -211,10 +212,10 @@ A profile is added as a file, as text pasted into the Add field, or by a subscri
 
 Certificates and keys must be inside the file. A profile that refers to separate files is entered with the "Add server" → OpenVPN form, where the files are chosen. A profile without a username and password is added with a warning; they are filled in on the node's Settings tab. Not accepted: TAP, a key protected by a passphrase, PKCS#12, XOR obfuscation (`scramble`), a one-time code, a server profile. Scripts of the profile are never run; its proxy and DNS are not taken. DNS and networks sent by the server work with the **Only its own networks** switch.
 
-### A subscription that serves a `.conf` or a `vpn://` profile
+### A subscription that serves a `.conf`, an `.ovpn` or a `vpn://` profile
 
-The two forms above describe what a user can **paste**. A subscription URL may
-also *serve* them. Both are recognised as body kinds of their own:
+The forms above describe what a user can **paste**. A subscription URL may
+also *serve* them. These are recognised as body kinds of their own:
 
 - **wg-quick `.conf`** (`BodyKindWGConf`) — each `[Interface]` block is led by
   the same `mappers.conf` section as a pasted `.conf`, so AWG fields, the MTU
@@ -222,19 +223,25 @@ also *serve* them. Both are recognised as body kinds of their own:
   node's origin. Several `[Interface]` sections in one file give several nodes;
   a block without a `[Peer]` endpoint becomes a rejected entry at its position
   rather than voiding the whole subscription.
+- **OpenVPN profile** (`BodyKindOvpn`) — the whole body gives one node; a refused
+  profile becomes a rejected entry with the code of the reason.
 - **Amnezia `vpn://`** (`BodyKindVPNLink`) — detected before the base64
   heuristic (`:` is outside the base64 alphabet). **All** WG/AWG containers of
   the profile are imported, not just the default one: a profile carrying
   several locations is the normal Amnezia case. Order is deterministic
   (default container first) and each node's label carries its container name —
-  otherwise `MakeTagUnique` would turn the locations into "…-2"/"…-3" with no
+  otherwise `MakeTagUnique` would turn the locations into "… #2"/"… #3" with no
   way to tell them apart. Uncompressed profiles (plain base64 JSON, which
   Amnezia also exports) are accepted alongside the qCompress form.
 
 Implementation: `core/config/subscription/body_classify.go`,
-`wgconf_text.go` (`WGConfBodyToURIs`), `node_parser_amnezia.go`
+`wgconf_text.go` (`WGConfBodyToConvertedBlocks`), `node_parser_amnezia.go`
 (`ParseAmneziaVPNLinkAll`). Fixtures: `contract/corpus/body/`.
 
+
+### `lxbox://` links
+
+The Add field accepts `lxbox://sub/…` (a subscription) and `lxbox://node/…` (servers): the launcher shows what is inside and adds it only after **Add**. `lxbox://rules/…` opens a preview of the rules. The format — [BACKUP.md](../contract/docs/BACKUP.md), §12 (rules) and §13. Implementation: `core/lxboxlink`.
 
 ### Add from file
 

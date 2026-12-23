@@ -61,6 +61,9 @@ If the Direction also has auto-select on, its `<tag>-auto` group becomes the
 default instead — unless this field matched something, in which case your
 explicit choice wins.
 
+A group of type `urltest` (the type is set on the JSON tab) has no default: the
+field is unavailable.
+
 ## When nothing matches
 
 A filter that matches no nodes leaves the Direction empty, and an empty
@@ -102,14 +105,16 @@ source's **Edit** window and may contain variables:
 |---|---|---|
 | `{$tag}` | the node's own name | `🇩🇪 Frankfurt` |
 | `{$server}` | the address | `de.example.com` |
-| `{$port}` | the port | `443` |
+| `{$port}` | the port; `0` for a server without one | `443` |
 | `{$scheme}`, `{$protocol}` | the protocol | `vless` |
 | `{$label}` | the name from the link, the text after `#` | `Germany \| fast` |
 | `{$comment}` | the part of that name after `\|`; without `\|` — the whole name | `fast` |
 | `{$num}` | the number of the node in the source, from 1 | `7` |
 
 The prefix `{$num} {$protocol}: ` turns `🇩🇪 Frankfurt` into `1 vless: 🇩🇪 Frankfurt`. If two
-nodes end up with the same name, the second one gets `-2`.
+nodes end up with the same name, the second one gets a number: `Name #2`. A group that
+replaces a folder or a subscription takes its name first: a node with the same name gets
+`#2`.
 
 A new prefix renames every node of the source, so check the filters that rely on the old
 one.

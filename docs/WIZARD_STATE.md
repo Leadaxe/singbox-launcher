@@ -49,7 +49,8 @@ rule sets looks only at the states of the same machine. Removing a machine
 deletes this directory and `bin/remote-daemons/<id>/` with its client keys.
 
 In code the paths come from `internal/platform`: `GetWizardStatePathFor`,
-`GetRemoteConfigPathFor`, `GetRuleSetsDirFor`, `GetSubscriptionsDirFor`.
+`GetRemoteConfigPathFor`, `GetRuleSetsDirFor`. The directory of old subscription
+bodies is built in `core/state/load_router.go`.
 
 ---
 
@@ -201,11 +202,11 @@ twin is not stored: it is expanded on every build
 | Field | Meaning |
 |---|---|
 | `tag` | The only name of the Direction. Renaming rewrites every reference to it (`ui/configurator/business/direction_rename.go`). |
-| `disabled` | Not built and not offered as a target. |
-| `type` | `selector`. |
-| `options` | sing-box options of the group. |
+| `disabled` | Not built and not offered as a target. It lives only in the record itself: `disabled: true` in the edit of an older file moves there on load, `false` is dropped. |
+| `type` | `selector`; the JSON tab may set `urltest`. |
+| `options` | sing-box options of the group. Keys of another type stay in the state but do not go into the config: `default` for `urltest`; `url`, `interval`, `tolerance`, `idle_timeout`, `mode`, `balancer` for `selector`. |
 | `filters` | Which nodes go in: `/re/i`, `!/re/i` over the final tags. |
-| `preferredDefault` | The same language; the first matching node becomes the default. |
+| `preferredDefault` | The same language; the first matching node becomes the default. Has no effect for `urltest`. |
 | `addOutbounds` | Extra options: `direct-out`, `block-out`, Directions that stand higher in the list. |
 | `auto` | Auto-select. No object — no twin. |
 | `comment` | A comment for the user. |
@@ -232,6 +233,11 @@ array: the place only decides between equal numbers
 A rule can point at a Direction, a template tag, a root server, a chain, an auto
 group and a server in a folder. Nodes of subscriptions are not targets: the
 provider renames them on updates.
+
+If the target is a subscription node anyway, is switched off or is gone, the rule
+stays in the state with that target and the build leaves it out; Final names such
+rules. A rule on a group that did not come out of the build goes to `route.final`;
+a rule of several parts is left out in that case too.
 
 | Field | Type | When | Description |
 |------|-----|-------|----------|
@@ -381,7 +387,7 @@ template DNS server — in the server record (`dns.servers[].vars`).
 | `default_domain_resolver` | string (omitempty) | The same, duplicating `vars["dns_default_domain_resolver"]`. |
 | `servers` | `[]DNSServer` | Entries with a `kind` discriminator (see below). The list belongs to the user: template servers are seeded into it once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), below). |
 | `rules` | `[]DNSRule` | Entries with a `kind` discriminator. |
-| `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), contract 1.1.135.** The tags of `template.dns_options.servers[]` the list has already been seeded with, in template order. Absent — the list was never seeded (a pre-173 state; the first load seeds it). The backup file carries the same field as the source's catalog. |
+| `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), contract 1.1.135.** The tags of `template.dns_options.servers[]` the list has already been seeded with, in template order. Absent — the list was never seeded (a state written before the catalog appeared; the first load seeds it). The backup file carries the same field as the source's catalog. |
 
 **`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
@@ -446,6 +452,10 @@ A reference to a tag that was not emitted brings down the WHOLE config
 option; neither is "enable the missing ones for them" — traffic would then go
 through servers they never picked.
 
+References to a server that did not reach the config are cleaned too: `dns.final` is
+replaced with the first emitted server, a DNS rule with such a `server` is dropped,
+`domain_resolver` is removed, both as a string and as the object `{"server": "tag"}`.
+
 **Removed:**
 - `independent_cache` — deprecated in sing-box 1.14.0 (the cache is always per-transport). A legacy state carrying this key still parses (the unknown field is ignored); new saves don't write it.
 - `extra_servers[]`, `extra_rules[]`, the `template_servers` map — the old [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) dev schema, replaced by a flat list with a kind discriminator ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)).
@@ -507,7 +517,7 @@ without a new registration.
 | `sources` | The Sources tab; subscription updates (`nodes`, `meta`, `update_status`); the guard that switches off a node the core rejected | The build, the server list, Directions |
 | `directions` | The Directions tab, `SyncOutboundsWithTemplate` | The build, the lists of rule targets |
 | `rules` | The Rules tab | The build, the DNS tab (presets bring DNS servers and rules) |
-| `vars` | The Settings, DNS and Final tabs | Template substitution |
+| `vars` | The Settings, DNS and Rules (`route_final`) tabs | Template substitution |
 | `dns` | The DNS tab, `SyncDNSOptionsWithActivePresets`, `SeedDNSTemplateCatalog` | The build |
 | `warp` | The WARP dialogs | The WARP dialogs |
 

@@ -171,7 +171,9 @@ Save As пишет именованное состояние и `config.json` н
 повод: Save / Update / Start / Rebuild
      │
      ▼
-AppController.RebuildConfigIfDirty    (не из UI-потока; без отметок и без принуждения — ничего)
+AppController.RebuildConfigIfDirty    (не из UI-потока; без отметок и без принуждения — ничего,
+     │                                 если config.json на месте и шаблон не скачан
+     │                                 только что)
      │   awaitTemplateRefresh; rebuildGate.enter — сборки идут по одной
      │   state.Load, шаблон
      │   buildSnapshotFromState — outbound'ы из nodes[], без сети
@@ -224,6 +226,10 @@ GenerateOutboundsFromParserConfig
      │     проход 0: двойники Направлений — `auto` разворачивается в
      │             `<tag>-auto` (core/config/direction_twins.go);
      │             пустое Направление получает запас [block, direct]
+     │     EmitSources (core/config/final_node_tags.go) раздаёт финальные теги
+     │             одним проходом: свёртки занимают имена первыми, затем узлы
+     │             по порядку источников, тёзка получает «Имя #2»; тем же
+     │             кодом имена узнаёт Конфигуратор
      │     resolve filters / addOutbounds / preferredDefault
      │     append per-source proxies (from materialized nodes[])
      │     источники-цепочки материализуются в ОДИН узел `type: chain`
@@ -253,6 +259,9 @@ BuildConfig (core/build/build.go) — три шага, чистая функци
      │            outbounds → ApplyTLSTransforms → эмиссия
      │            dns       → MergeDNSSection → MergePresetsIntoDNS
      │            route     → MergeRouteSection → mergePresetsIntoRouteNamed
+     │                        → healRouteFinal → снятие правил без цели;
+     │                        негодны и цель, и замена — RouteFinalUnavailableError,
+     │                        config.json остаётся прежним
      │
      └─ 3. конкатенация секций в финальный JSON
      ▼
@@ -267,7 +276,8 @@ coreRejectLoop: config.json.candidate-* → sing-box check
 
 Конфигуратор собирает так же («Итог», конфиг машины), но по снимку своей модели:
 `SnapshotForBuild` → разбор → `build.BuildConfig` → `FeedBuildReportFromBuild`. Два
-пути сравнивает `TestBothBuildPathsAgree`.
+пути сравнивает `TestBothBuildPathsAgree`. Отчёт последней сборки у этого компьютера и
+у каждой машины свой (`StartBuildReportFor`, `BuildReportFor`).
 
 **Резолверы** — `ResolveDNS`, `ResolveRouteTagged` и `MergeOutboundUpdates` — чистые
 функции без I/O. UI и сборка берут одно разрешённое представление, поэтому
@@ -419,12 +429,13 @@ presenter.RefreshAfterPresetToggle()
      │     refresh DNS dropdown'ы (Final / DefaultDomainResolver / per-rule server)
      │
      ├─► business.SyncPresetDirections — по model.GlobalOutbounds,
-     │     затем model.BumpRevision: производные виды пересчитываются по ревизии
+     │     затем model.BumpRevision и InvalidateNodePool: группа пресета занимает
+     │     имя раньше узлов, поэтому номера «#2» и список Sources пересчитываются
      │
      ├─► refresh Directions tab UI
      │     collectRowsForUI читает state directly
      │     preset rows показываются с 🔒 + preset label
-     │     globals с обновлённой filters показывают «⚠ modified by N preset(s)»
+     │     записи по ссылке с правкой пользователя показывают ✏
      │
      └─► RefreshOutboundOptions
            rebuild per-rule outbound dropdown'ы в Rules tab
@@ -477,8 +488,12 @@ Save → applyEditedConfig
      │     USER_patch = field_diff(form_value, merged_base)
      │     if diff пуст → drop existing USER patch (no-op Save)
      │     else replace USER patch в updates[] (всегда один, всегда последний)
+     │     удалённый ключ options пишется как null; переименованная запись
+     │     становится собственной
      │   case direct (ref=""):
-     │     body перезаписывается напрямую (нет diff, нет USER patch)
+     │     body перезаписывается напрямую; у группы пресета, ставшей собственной,
+     │     удалённые ключи options и полная очистка остаются отметкой #USER#
+     │     в updates[]
      │
      ▼
 MarkAsChanged → Save кнопка enable

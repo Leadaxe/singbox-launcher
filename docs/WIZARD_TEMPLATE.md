@@ -370,7 +370,9 @@ Direction (`options`, `filters`, `addOutbounds`, `preferredDefault`, `comment`, 
 
 - **`parser_config`** — subscription parser settings (`reload`, …) + static outbound groups
   (`selector`/`urltest` via `addOutbounds`/`filters`). Subscription nodes go into the `outbounds` and
-  `endpoints` sections of the config; `filters` decides which of them a group takes.
+  `endpoints` sections of the config; `filters` decides which of them a group takes. `required: true` on
+  a Direction forbids deleting it; the first one is the main Direction, an unusable Default direction is
+  switched to it.
 - **`config`** — the sing-box skeleton: `route` (rules, rule_set, final, …), `experimental` (clash_api, cache),
   `inbounds`, `log`, etc. Accepts `@var`, is patched by `params`, is walked for `#if`.
 - **`dns_options`** — `servers[]` (the catalog: seeded into the state list once, the user deletes template

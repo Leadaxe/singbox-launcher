@@ -47,7 +47,8 @@ Settings → Storage.
 этот каталог и `bin/remote-daemons/<id>/` с её клиентскими ключами.
 
 В коде пути дают функции `internal/platform`: `GetWizardStatePathFor`,
-`GetRemoteConfigPathFor`, `GetRuleSetsDirFor`, `GetSubscriptionsDirFor`.
+`GetRemoteConfigPathFor`, `GetRuleSetsDirFor`. Каталог старых тел подписок собирает
+`core/state/load_router.go`.
 
 ---
 
@@ -198,11 +199,11 @@ Settings → Storage.
 | Поле | Что значит |
 |---|---|
 | `tag` | Единственное имя Направления. Переименование переписывает все ссылки на него (`ui/configurator/business/direction_rename.go`). |
-| `disabled` | Не собирается и не предлагается целью. |
-| `type` | `selector`. |
-| `options` | Опции группы sing-box. |
+| `disabled` | Не собирается и не предлагается целью. Живёт только в самой записи: `disabled: true` из правки старого файла переносится в неё при загрузке, `false` отбрасывается. |
+| `type` | `selector`; на вкладке JSON можно задать `urltest`. |
+| `options` | Опции группы sing-box. Ключи другого типа остаются в состоянии, но в конфиг не идут: `default` у `urltest`; `url`, `interval`, `tolerance`, `idle_timeout`, `mode`, `balancer` у `selector`. |
 | `filters` | Какие узлы входят: `/re/i`, `!/re/i` по финальным тегам. |
-| `preferredDefault` | Тот же язык; первый совпавший узел становится умолчанием. |
+| `preferredDefault` | Тот же язык; первый совпавший узел становится умолчанием. У `urltest` не действует. |
 | `addOutbounds` | Дополнительные варианты: `direct-out`, `block-out`, Направления, стоящие выше в списке. |
 | `auto` | Автовыбор. Нет объекта — нет двойника. |
 | `comment` | Комментарий для пользователя. |
@@ -229,6 +230,11 @@ Settings → Storage.
 Правило может указывать на Направление, тег шаблона, корневой сервер, цепочку,
 авто-группу и сервер в папке. Узлы подписок целью не бывают: провайдер меняет их
 имена при обновлениях.
+
+Если цель всё же узел подписки, выключена или пропала, правило остаётся в состоянии
+с этой целью, а сборка его пропускает; Final называет такие правила. Правило на
+группу, которая на сборке не собралась, идёт в `route.final`; правило из нескольких
+частей и тогда пропускается.
 
 | Поле | Тип | Когда | Описание |
 |------|-----|-------|----------|
@@ -373,7 +379,7 @@ DNS-сервера — в записи сервера (`dns.servers[].vars`).
 | `default_domain_resolver` | string (omitempty) | То же, дубль `vars["dns_default_domain_resolver"]`. |
 | `servers` | `[]DNSServer` | Энтрии с `kind` discriminator (см. ниже). Список принадлежит пользователю: шаблонные серверы засеваются в него один раз ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), ниже). |
 | `rules` | `[]DNSRule` | Энтрии с `kind` discriminator. |
-| `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), контракт 1.1.135.** Теги `template.dns_options.servers[]`, которыми список уже засеян, в порядке шаблона. Нет поля — список ни разу не засевался (состояние до 173; первая загрузка засевает). В файле бэкапа то же поле — каталог источника. |
+| `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), контракт 1.1.135.** Теги `template.dns_options.servers[]`, которыми список уже засеян, в порядке шаблона. Нет поля — список ни разу не засевался (состояние, записанное до появления каталога; первая загрузка засевает). В файле бэкапа то же поле — каталог источника. |
 
 **`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**
 
@@ -438,6 +444,10 @@ Settings. Плейсхолдер тела обязан быть объявлен
 не вариант; «включить недостающих за пользователя» — тоже: трафик пошёл бы
 через серверы, которых он не выбирал.
 
+Так же чистятся ссылки на сервер, не попавший в конфиг: `dns.final` заменяется первым
+выпущенным сервером, DNS-правило с таким `server` выпадает, `domain_resolver`
+снимается — и строкой, и объектом `{"server": "тег"}`.
+
 **Удалено:**
 - `independent_cache` — deprecated в sing-box 1.14.0 (cache всегда per-transport). Legacy state с этим ключом парсится без ошибок (unknown field ignored), новые saves не пишут.
 - `extra_servers[]`, `extra_rules[]`, `template_servers` map — старая dev-схема [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md), заменена flat-list'ом с kind discriminator ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)).
@@ -499,7 +509,7 @@ Settings. Плейсхолдер тела обязан быть объявлен
 | `sources` | Вкладка Sources; обновление подписок (`nodes`, `meta`, `update_status`); страховка, выключающая узел, который отверг ядро | Сборка, список серверов, Направления |
 | `directions` | Вкладка Directions, `SyncOutboundsWithTemplate` | Сборка, списки целей правил |
 | `rules` | Вкладка Rules | Сборка, вкладка DNS (пресеты приносят DNS-серверы и правила) |
-| `vars` | Вкладки Settings, DNS и Final | Подстановка шаблона |
+| `vars` | Вкладки Settings, DNS и Rules (`route_final`) | Подстановка шаблона |
 | `dns` | Вкладка DNS, `SyncDNSOptionsWithActivePresets`, `SeedDNSTemplateCatalog` | Сборка |
 | `warp` | Диалоги WARP | Диалоги WARP |
 

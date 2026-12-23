@@ -10,7 +10,7 @@
   нет или если установщик положил его ровно под эту версию, а файл в каталоге данных старше.
   Действующий путь показывает **Settings → Storage → Template**.
 - **Внутренние детали движка** (walker, build pipeline, формат stock-JSON):
-  [`TEMPLATE_REFERENCE.md`](TEMPLATE_REFERENCE.md). Здесь — только синтаксис для автора шаблона.
+  [`TEMPLATE_REFERENCE.ru.md`](TEMPLATE_REFERENCE.ru.md). Здесь — только синтаксис для автора шаблона.
 
 ---
 
@@ -368,7 +368,8 @@ Control-construct: включает/исключает поля или элем�
 
 - **`parser_config`** — настройки парсера подписки (`reload`, …) + статические outbound-группы
   (`selector`/`urltest` через `addOutbounds`/`filters`). Узлы подписок попадают в секции `outbounds` и
-  `endpoints` конфига; какие из них берёт группа, решает `filters`.
+  `endpoints` конфига; какие из них берёт группа, решает `filters`. `required: true` у Направления
+  запрещает его удалить; первое такое — основное, на него переводится негодный Default direction.
 - **`config`** — скелет sing-box: `route` (rules, rule_set, final, …), `experimental` (clash_api, cache),
   `inbounds`, `log` и т.д. Принимает `@var`, патчится `params`, обходится `#if`.
 - **`dns_options`** — `servers[]` (каталог: засевается в список состояния один раз, пользователь удаляет
@@ -378,8 +379,8 @@ Control-construct: включает/исключает поля или элем�
   `dns_resolver_no_stale` → `config.route.default_domain_resolver.disable_optimistic_cache`).
 
 > 📖 Подробнее: фильтры узлов — [`DIRECTION_FILTERS.ru.md`](DIRECTION_FILTERS.ru.md); хранение в state
-> (`vars`, `dns`, правила) — [`WIZARD_STATE.md`](WIZARD_STATE.md); движок и формат
-> stock-JSON — [`TEMPLATE_REFERENCE.md`](TEMPLATE_REFERENCE.md), §1.
+> (`vars`, `dns`, правила) — [`WIZARD_STATE.ru.md`](WIZARD_STATE.ru.md); движок и формат
+> stock-JSON — [`TEMPLATE_REFERENCE.ru.md`](TEMPLATE_REFERENCE.ru.md), §1.
 
 ---
 

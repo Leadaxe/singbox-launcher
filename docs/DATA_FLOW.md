@@ -175,7 +175,9 @@ Older files (v2–v9) are read by `Load` and become v10 at the next Save.
 trigger: Save / Update / Start / Rebuild
      │
      ▼
-AppController.RebuildConfigIfDirty    (not on the UI thread; no-op if clean and not forced)
+AppController.RebuildConfigIfDirty    (not on the UI thread; no-op if clean and not forced,
+     │                                 unless config.json is missing or the template was
+     │                                 just downloaded)
      │   awaitTemplateRefresh; rebuildGate.enter — builds go one at a time
      │   state.Load, template
      │   buildSnapshotFromState — outbounds from nodes[], no network
@@ -229,6 +231,10 @@ GenerateOutboundsFromParserConfig
      │     pass 0: direction twins — expand `auto` into `<tag>-auto`
      │             (core/config/direction_twins.go); an empty
      │             Direction falls back to [block, direct]
+     │     EmitSources (core/config/final_node_tags.go) hands out the final tags
+     │             in one pass: folds take their names first, then the nodes in
+     │             source order, a namesake gets "Name #2"; the Configurator
+     │             learns the names from the same code
      │     resolve filters / addOutbounds / preferredDefault
      │     append per-source proxies (from materialized nodes[])
      │     materialize chain sources into one `type: chain` node each
@@ -258,6 +264,9 @@ BuildConfig (core/build/build.go) — three steps, pure over BuildContext
      │            outbounds → ApplyTLSTransforms → emit
      │            dns       → MergeDNSSection → MergePresetsIntoDNS
      │            route     → MergeRouteSection → mergePresetsIntoRouteNamed
+     │                        → healRouteFinal → rules without a target are left out;
+     │                        target and replacement both unusable —
+     │                        RouteFinalUnavailableError, config.json stays as it was
      │
      └─ 3. concatenate sections into the final JSON
      ▼
@@ -272,7 +281,9 @@ coreRejectLoop: config.json.candidate-* → sing-box check
 
 The Configurator builds the same way (Final, a machine's config), but from a snapshot
 of its model: `SnapshotForBuild` → parse → `build.BuildConfig` →
-`FeedBuildReportFromBuild`. `TestBothBuildPathsAgree` compares the two.
+`FeedBuildReportFromBuild`. `TestBothBuildPathsAgree` compares the two. This computer
+and every machine keep the report of their own last build (`StartBuildReportFor`,
+`BuildReportFor`).
 
 **The resolver pattern** — `ResolveDNS`, `ResolveRouteTagged` and
 `MergeOutboundUpdates` are pure functions without I/O. The UI and the build use the
@@ -426,12 +437,14 @@ presenter.RefreshAfterPresetToggle()
      │     refresh the DNS dropdowns (Final / DefaultDomainResolver / per-rule server)
      │
      ├─► business.SyncPresetDirections — over model.GlobalOutbounds
-     │     then model.BumpRevision: derived views are recomputed by revision
+     │     then model.BumpRevision and InvalidateNodePool: a preset group takes
+     │     its name before the nodes, so the "#2" numbers and the Sources list
+     │     are recomputed
      │
      ├─► refresh Directions tab UI
      │     collectRowsForUI reads state directly
      │     preset rows are shown with 🔒 + the preset label
-     │     globals with updated filters show "⚠ modified by N preset(s)"
+     │     records by reference with the user's edit show ✏
      │
      └─► RefreshOutboundOptions
            rebuild the per-rule outbound dropdowns in the Rules tab
@@ -485,8 +498,11 @@ Save → applyEditedConfig
      │     USER_patch = field_diff(form_value, merged_base)
      │     if the diff is empty → drop the existing USER patch (a no-op Save)
      │     else replace the USER patch in updates[] (always one, always last)
+     │     a deleted options key is written as null; a renamed entry becomes direct
      │   case direct (ref=""):
-     │     the body is overwritten directly (no diff, no USER patch)
+     │     the body is overwritten directly; for a preset group that became an own
+     │     record, deleted options keys and a full clear stay as a #USER# mark
+     │     in updates[]
      │
      ▼
 MarkAsChanged → the Save button becomes enabled
