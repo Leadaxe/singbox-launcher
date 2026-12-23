@@ -88,13 +88,16 @@ sides. Layout ([contract/corpus/README.md](../contract/corpus/README.md)):
 | `rule_tree/` | a rule as a tree of conditions → rule sets, tags, `route.rules` |
 | `rule_dns/` | DNS options of a rule → DNS rules |
 | `rule_link/` | rules shared by a link |
+| `lxbox_link/` | links that add a subscription or a server |
+| `successor/` | nodes of a config → their new form for the target core, and back |
 
 Runners: `core/config/contract_test.go`, `core/config/contract_body_test.go`,
 `core/config/contract_direction_test.go`, `core/config/contract_authored_test.go`,
 `core/config/contract_form_test.go`, `core/template/contract_template_test.go`,
 `core/build/contract_dns_test.go`, `core/build/contract_rule_dns_test.go`,
-`core/build/contract_rule_tree_test.go`, `core/backup/corpus_test.go`,
-`core/backup/rule_link_corpus_test.go`,
+`core/build/contract_rule_tree_test.go`, `core/build/contract_node_loop_test.go`,
+`core/build/successor_test.go`, `core/backup/corpus_test.go`,
+`core/backup/rule_link_corpus_test.go`, `core/lxboxlink/link_corpus_test.go`,
 `ui/configurator/tabs/contract_node_edit_test.go`.
 
 > **`-update` is a reviewed diff, not a routine.** Every runner takes an `-update`

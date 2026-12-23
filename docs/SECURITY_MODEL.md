@@ -143,8 +143,8 @@ block: the VPN keeps working until the user runs the shown command.
 ### 5.1 Rights
 
 The Windows x64/arm64 build starts with the user's rights (`asInvoker`).
-Higher rights are requested through UAC for TUN and for service commands. The
-Windows 7 build always runs as an administrator.
+Higher rights are requested through UAC for TUN, for service commands and to remove
+the machine-wide `lxbox://` entry (the system `reg.exe`). The Windows 7 build always runs as an administrator.
 
 ### 5.2 Protected paths
 
@@ -212,6 +212,8 @@ Details: [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md).
   token is 32 random bytes and is compared in constant time.
 - The token gives full control of the launcher: state, config, start and stop,
   paired machines. Treat it as a password.
+- The AI chat calls the same handlers inside the process, without the port, also
+  when the Debug API is off.
 
 Details: [API.md](API.md).
 
@@ -258,6 +260,12 @@ the release page in the browser. Every release carries `checksums.txt`.
 | mTLS keys of the daemon client | `0600`, folder `0700` |
 | LX Backup file | `0600` |
 | `settings.json` (holds the Debug API token), `state.json`, `config.json`, the registry of remote machines | `0644` |
+
+### 9.5 `lxbox://` links
+
+The text of a link comes from outside. When `-link` comes first, all arguments after
+the link are dropped. A running launcher accepts a link only from the same user, up
+to 1 MB. A link only opens a window; nothing changes until the user confirms.
 
 ## 10. Accepted risks
 

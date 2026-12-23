@@ -87,13 +87,16 @@ gh workflow run ci.yml --ref develop -f run_mode=tests
 | `rule_tree/` | правило-дерево условий → наборы, теги, `route.rules` |
 | `rule_dns/` | DNS-опции правила → DNS-правила |
 | `rule_link/` | правила, переданные ссылкой |
+| `lxbox_link/` | ссылки на подписку и сервер |
+| `successor/` | узлы конфига → новая форма под ядро цели и обратно |
 
 Раннеры: `core/config/contract_test.go`, `core/config/contract_body_test.go`,
 `core/config/contract_direction_test.go`, `core/config/contract_authored_test.go`,
 `core/config/contract_form_test.go`, `core/template/contract_template_test.go`,
 `core/build/contract_dns_test.go`, `core/build/contract_rule_dns_test.go`,
-`core/build/contract_rule_tree_test.go`, `core/backup/corpus_test.go`,
-`core/backup/rule_link_corpus_test.go`,
+`core/build/contract_rule_tree_test.go`, `core/build/contract_node_loop_test.go`,
+`core/build/successor_test.go`, `core/backup/corpus_test.go`,
+`core/backup/rule_link_corpus_test.go`, `core/lxboxlink/link_corpus_test.go`,
 `ui/configurator/tabs/contract_node_edit_test.go`.
 
 > **`-update` — это ревью диффа, а не рутина.** У каждого раннера есть флаг

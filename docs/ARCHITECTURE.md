@@ -2,7 +2,7 @@
 
 **🌐 Language**: English | [Русский](ARCHITECTURE.ru.md)
 
-> Checked against the code on 2026-12-22 (state schema v10), branch `develop`.
+> Checked against the code on 2026-12-24 (state schema v10), branch `develop`.
 > The document describes the layers, the dependency rules, events, the state
 > model, data flow and the build, plus the Architecture Decision Records (ADRs).
 > Files and line numbers are named only where a symbol is not enough to find the place.
@@ -58,9 +58,9 @@ The codebase has **eight layers** and one rule:
 
 | Layer | Name | Packages | Responsibility |
 |-------|------|----------|----------------|
-| **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform` | Constants and logging; the AppDir / DataDir / LogDir layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); the OS behind one interface: sleep and wake, device info, processes, elevation, autostart, the Windows service, native file dialogs, atomic file replacement. |
+| **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform`, `internal/linkscheme` | Constants and logging; the AppDir / DataDir / LogDir layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); the OS behind one interface: sleep and wake, device info, processes, elevation, autostart, the Windows service, native file dialogs, atomic file replacement. |
 | **L1** | shared-internal | `internal/locale`, `internal/ctxutil`, `internal/daemonpb`, `internal/emojitag`, `internal/jsonfmt`, `internal/lxdclient`, `internal/outboundutil`, `internal/textnorm`, `internal/traffic`, `internal/urlredact`, `internal/urlsafe`, `internal/wizardsync`, `internal/dialogs`, `api` | Leaf helpers used by several layers: translations and `settings.json`, the mTLS client of the `lxd` daemon and its gRPC stubs, the Traffic Profiler engine, the Clash API client, URL and tag helpers, shared dialogs (the only package here with Fyne). |
-| **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` with `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance` | The domain: state schema, load, save and migration; template and presets; node parsing and emission by registry tables; the config build; LX Backup; WARP registration. **No Fyne and no `AppController`.** |
+| **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` with `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance`, `core/lxboxlink` | The domain: state schema, load, save and migration; template and presets; node parsing and emission by registry tables; the config build; LX Backup; WARP registration. **No Fyne and no `AppController`.** |
 | **L3** | services + lifecycle | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
 | **L4** | remote control | `core/debugapi` | The inbound Debug HTTP API. Reaches the controller only through `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | The Configurator's model, its logic behind `UIUpdater`, and the presenter that connects them to the window. `business` never imports `presentation`. |
@@ -329,6 +329,8 @@ Both files, and every other file that somebody may be reading, are replaced thro
 | node by its record address (`NodeLink`) | `state.FindNodeByLink` |
 | node by the tag the running core uses | `findNodeByFinalTag` in `core`: runs the same emission as the build, because `X #2` may be a node's own name or a suffix |
 | change links after a rename, move or delete | `state.EditNodeLinks` — the one walk over `detour`, chain positions, group members and defaults |
+| who refers to a root name | `state.RootNameRefs`; the window model has its own walk, `editRootNameRefs`. A new kind of reference is added to both |
+| the final tags of all nodes | `config.EmitSources` — the only place that hands them out: Directions, folds, then nodes with one counter. The build, the node pool and the source lists call it; `config.FinalNodeTags` gives the list |
 | a free name | `state.FreeName` |
 | a copy of a record | `Node.Clone`, `Source.Clone`, `importrules.Rule.Clone`; `TestCloneSharesNothing` fails when a new field is forgotten |
 
@@ -384,7 +386,8 @@ Two properties fall out of this, and both are load-bearing:
   core wrote it, so the version/platform gate (`nodeflow.GateForCore`, driven by
   `min_core`/`platform` in the registry) runs at *build* time and omits keys the
   target core does not know. The node stays; only the runtime is narrowed, so no
-  ⚠ is raised. The node-level gate is a different class: it drops the whole
+  ⚠ is raised. A body whose protocol has a `successor` in the registry is written
+  in the new form (`nodeflow.PromoteNodes`, WARP MASQUE on core 1.15). The node-level gate is a different class: it drops the whole
   node before emission. It is table-driven too (`nodeflow.NodeCoreRefusal`):
   a protocol body, a field or a range form (`range_form`) that declares
   `on_core_unsupported: drop_node` names its requirement (`build_tag`/
@@ -490,8 +493,9 @@ latter for nodes saved before the pipeline existed.
    most). Downloads run one at a time; the state file is not locked meanwhile.
 2. **Parsing.** `subscription.ParseSubscriptionBody` is the only body parser.
    `ClassifySubscriptionBody` picks a branch: a list of links (each line goes to
-   the registry engine, §6.0), an Xray JSON array, or sing-box JSON
-   ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)). In the last one `outbounds` and
+   the registry engine, §6.0), an Xray JSON array, sing-box JSON
+   ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)), or one
+   `.ovpn` / `.conf` file. In sing-box JSON `outbounds` and
    `endpoints` are one list, service types are skipped, `detour` chains are resolved
    up to 8 hops with a cycle check, and the other config sections are not imported.
    An imported `selector` / `urltest` becomes a node with scheme `group`: it does
@@ -570,7 +574,8 @@ reads them from `ParsedNode` (`preview_node_subtitle.go`, `preview_node_info.go`
 
 > **The local `config.json` is written by one function: `AppController.RebuildConfigIfDirty`.**
 > `Start`, Update and Save call it; without the "stale" marks and without force it
-> does nothing. The file always holds a config that the core accepted.
+> builds only when `config.json` is missing, the template has just been downloaded or
+> the nodes had to be loaded first. The file always holds a config that the core accepted.
 
 **Builds run one at a time** (`rebuildGate`). The gate is not taken on the UI
 thread: a build waits for the network and the core. If the running build waits for
@@ -596,7 +601,8 @@ a notice and stay off after a stop too.
 
 **Rejected config.** The previous `config.json` stays, the "stale" mark stays, the
 caller gets `*ConfigRejectedError`. Start goes on with the previous config;
-"Switch to proxy mode", "Start without IPv6" and a log level change stop.
+"Switch to proxy mode", "Start without IPv6" and a log level change stop. The same
+error comes when the build itself stops over Default direction (§7).
 
 The stale mark is removed only if the state was not changed since the build began
 (`ClearConfigStaleSince`).
@@ -614,7 +620,9 @@ report. It is the guard for any change of either path.
 
 The report is kept per attempt (`config.StartBuildReport`, `BuildReportOf`): a
 foreign build started meanwhile does not erase the losses of this one. It is
-"ready" only after the core accepted the config.
+"ready" only after the core accepted the config. The last attempt of every owner is
+kept too — this computer and each machine (`StartBuildReportFor`, `BuildReportFor`):
+the chain banner and `/assistant/overview` read their own.
 
 ### 6.5 Core start, stop and version
 
@@ -702,6 +710,11 @@ Properties that every change must keep:
   config. A new kind of edge is added to this walk, not checked separately.
 - **`detour` never disappears silently.** An unavailable target is a warning in the
   report; a node never starts dialling directly without it.
+- **Default direction never falls to direct by itself.** An unusable `route.final` goes
+  to the template's main Direction (`reject` / `drop` / `block` — to `block-out`,
+  `direct` — to `direct-out`); if that is unusable too, the build stops with
+  `RouteFinalUnavailableError`. The mark in the Configurator uses the same code
+  (`build.CollectRuleTargets`).
 - **One template walker.** Every `@var` and `#if` goes through
   `template.SubstituteVarsInJSONCanonWarnings`.
 - **The config is built for the target core.** Keys, group modes and rules that the
@@ -723,7 +736,7 @@ there unless the installation is portable:
 | Role | Type | Rights | Holds |
 |---|---|---|---|
 | **AppDir** | `paths.AppDir` | read-only | the executable, the shipped template + locales (`bin/wizard_template.json`, `bin/wizard_template.version`, `bin/locale/`), the shipped core + companions if bundled, `mesa3d/`, the `portable.txt` marker |
-| **DataDir** | `paths.DataDir` | read-write | all state and caches, in the pre-existing internal `bin/…` layout (state, snapshots, remote-machine profiles, `config.json`, downloaded template/locales/core, `.srs`, subscriptions, `settings.json`, `gl-state.json`, `wintun.dll`, `tailscale/`, `daemon/`, `remote-daemons/`) |
+| **DataDir** | `paths.DataDir` | read-write | all state and caches, in the pre-existing internal `bin/…` layout (state, snapshots, remote-machine profiles, `config.json`, downloaded template/locales/core, `.srs`, subscriptions, `settings.json`, `gl-state.json`, `wintun.dll`, `tailscale/`, `daemon/`, `remote-daemons/`, `ai_chat/`) |
 | **LogDir** | `paths.LogDir` | read-write | the four rotated logs, `crash.log`, `native-stderr.log` |
 
 The only sanctioned write into AppDir is the Windows Mesa3D toggle
@@ -762,12 +775,12 @@ type Layout struct {
     App, Data, Logs AppDir/DataDir/LogDir
     Mode            Mode
     EnvSource       []string // which env vars fired, when Mode == "env"
-    MarkerIgnored   bool     // portable.txt present, AppDir not user-writable (SPEC 139)
+    MarkerIgnored   bool     // portable.txt present, AppDir not user-writable
 }
 
 func Resolve(exe string, env func(string) string, goos string, probe func(dir string) bool) (Layout, error)
 func AppDirUserWritable(app string, env func(string) string, goos string, probe func(string) bool) bool
-func ParseHandoff(value, exe string) (Layout, int, error) // -handoff, SPEC 139
+func ParseHandoff(value, exe string) (Layout, int, error) // -handoff
 ```
 
 `Resolve` runs **once**, right after `flag.Parse()` in `main()`, before `crash.log`
@@ -897,7 +910,8 @@ never touched.
   rights) are `PurgeItem.NeedsAdmin`: unselected and skipped, not failed (exit
   code 0); then `DataDir/.migrated_from` is kept, so the same command from an
   administrator prompt finds and removes them. On Windows the Start with Windows
-  value is removed when it points to this executable, and network cleanup
+  value is removed when it points to this executable; so is the system entry for
+  `lxbox://` links, on every platform. On Windows network cleanup
   (adapters, NLA, firewall rules) is skipped without rights with a hint (§11.7).
 - **Guard.** `tools/paths_guard` scans the code for calls of writing functions with an
   AppDir path and fails CI on a find; the Mesa functions are the only exception. The
@@ -1277,7 +1291,8 @@ administrator rights itself.
   window, on a locked OS thread with COM initialized) returns an
   `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — the primitive [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
   reuses for the service commands. Arguments come from `flag.Visit` (without
-  `-tray` and a previous `-handoff`) plus `-start` and `-handoff`. A cancelled UAC
+  `-tray` and a previous `-handoff`) plus `-start` and `-handoff`, and `-link` last
+  when the launcher elevates itself at its own start. A cancelled UAC
   prompt (`ErrElevationCancelled`) keeps the dialog open with a status line;
   success → `GracefulExit`, as Quit in the tray.
 - **New instance** — `-handoff` layout (§7a.2), then, before `crash.log`, the GL

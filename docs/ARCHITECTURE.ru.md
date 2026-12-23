@@ -2,7 +2,7 @@
 
 **🌐 Язык**: [English](ARCHITECTURE.md) | Русский
 
-> Сверено с кодом 22.12.2026 (схема состояния v10), ветка `develop`.
+> Сверено с кодом 24.12.2026 (схема состояния v10), ветка `develop`.
 > Документ описывает слои, правила зависимостей, события, модель состояния, потоки
 > данных и сборку, а также решения об архитектуре (ADR).
 > Файлы и номера строк названы только там, где по символу место не найти.
@@ -58,9 +58,9 @@ Deploy, профайлер и окно телеметрии. См. §11.
 
 | Слой | Название | Пакеты | За что отвечает |
 |-------|------|----------|----------------|
-| **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform` | Константы и журнал; раскладка AppDir / DataDir / LogDir ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); ОС за одним интерфейсом: сон и пробуждение, сведения об устройстве, процессы, повышение прав, автозапуск, служба Windows, системные окна выбора файла, атомарная замена файла. |
+| **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform`, `internal/linkscheme` | Константы и журнал; раскладка AppDir / DataDir / LogDir ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); ОС за одним интерфейсом: сон и пробуждение, сведения об устройстве, процессы, повышение прав, автозапуск, служба Windows, системные окна выбора файла, атомарная замена файла. |
 | **L1** | shared-internal | `internal/locale`, `internal/ctxutil`, `internal/daemonpb`, `internal/emojitag`, `internal/jsonfmt`, `internal/lxdclient`, `internal/outboundutil`, `internal/textnorm`, `internal/traffic`, `internal/urlredact`, `internal/urlsafe`, `internal/wizardsync`, `internal/dialogs`, `api` | Листовые помощники нескольких слоёв: переводы и `settings.json`, mTLS-клиент демона `lxd` и его gRPC-стабы, движок Traffic Profiler, клиент Clash API, помощники для URL и тегов, общие диалоги (единственный здесь пакет с Fyne). |
-| **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` с `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance` | Предметная область: схема состояния, загрузка, запись и миграции; шаблон и пресеты; разбор и эмиссия узлов по таблицам реестра; сборка конфига; LX Backup; регистрация WARP. **Без Fyne и без `AppController`.** |
+| **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` с `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance`, `core/lxboxlink` | Предметная область: схема состояния, загрузка, запись и миграции; шаблон и пресеты; разбор и эмиссия узлов по таблицам реестра; сборка конфига; LX Backup; регистрация WARP. **Без Fyne и без `AppController`.** |
 | **L3** | сервисы + жизненный цикл | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | `AppController`, присмотр за процессом, движки за `CoreBackend`, автообновление, загрузки; сервисы с состоянием (файлы, список прокси, удалённые машины, наборы правил); EventBus; контейнер UI-колбэков. Владеет EventBus и связывает зависимости. |
 | **L4** | удалённое управление | `core/debugapi` | Входящий Debug HTTP API. До контроллера добирается только через `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | Модель Конфигуратора, его логика за `UIUpdater` и презентер, который связывает их с окном. `business` никогда не импортирует `presentation`. |
@@ -327,6 +327,8 @@ Rules, DNS и Sources.
 | узел по адресу записи (`NodeLink`) | `state.FindNodeByLink` |
 | узел по тегу, которым его зовёт работающее ядро | `findNodeByFinalTag` в `core`: прогоняет ту же эмиссию, что сборка, потому что `X #2` бывает и собственным именем узла, и суффиксом |
 | переписать ссылки после переименования, переноса, удаления | `state.EditNodeLinks` — единственный обход `detour`, позиций цепочек, членов групп и умолчаний |
+| кто ссылается на корневое имя | `state.RootNameRefs`; у модели окна свой обход, `editRootNameRefs`. Новый вид ссылки добавляется в оба |
+| финальные теги всех узлов | `config.EmitSources` — единственная раздача: Направления, свёртки, затем узлы с общим счётчиком. Её зовут сборка, пул узлов и списки источников; `config.FinalNodeTags` отдаёт перечень |
 | свободное имя | `state.FreeName` |
 | копия записи | `Node.Clone`, `Source.Clone`, `importrules.Rule.Clone`; забытое новое поле роняет `TestCloneSharesNothing` |
 
@@ -382,7 +384,8 @@ text ──▶ 1. mapper ──▶ 2. sanitizer ──▶ 3. emitter ──▶ s
   записано, поэтому гейт по версии и платформе (`nodeflow.GateForCore`, по
   `min_core`/`platform` в реестре) работает во время *сборки* и опускает ключи,
   которых целевое ядро не знает. Узел остаётся; сужается только рантайм, поэтому
-  ⚠ не ставится. Гейт уровня узла — другой класс: он выбрасывает весь узел до
+  ⚠ не ставится. Тело, у протокола которого в реестре есть `successor`, пишется в
+  новой форме (`nodeflow.PromoteNodes`, WARP MASQUE на ядре 1.15). Гейт уровня узла — другой класс: он выбрасывает весь узел до
   эмиссии. Он тоже табличный (`nodeflow.NodeCoreRefusal`): тело протокола, поле или
   форма диапазона (`range_form`), объявившие `on_core_unsupported: drop_node`,
   называют своё требование (`build_tag`/`min_core`) и код; прикладной слой лишь
@@ -480,8 +483,9 @@ AmneziaWG) лежат в сохранённом теле.
    Загрузки идут по одной; файл состояния при этом не заблокирован.
 2. **Разбор.** `subscription.ParseSubscriptionBody` — единственный парсер тела.
    `ClassifySubscriptionBody` выбирает ветку: список ссылок (каждая строка идёт в движок
-   реестра, §6.0), JSON-массив Xray или JSON sing-box
-   ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)). В последнем `outbounds` и `endpoints` — один
+   реестра, §6.0), JSON-массив Xray, JSON sing-box
+   ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)) либо один файл
+   `.ovpn` / `.conf`. В JSON sing-box `outbounds` и `endpoints` — один
    список, служебные типы пропускаются, цепочки `detour` разрешаются до 8 шагов с
    проверкой на кольцо, остальные секции конфига не импортируются. Импортированный
    `selector` / `urltest` становится узлом схемы `group`: среди Направлений его нет,
@@ -556,8 +560,9 @@ Clash API отдаёт имя, тип, задержку и трафик. Всё 
 ### 6.3 Единственный писатель `config.json` (ADR-070-4)
 
 > **Локальный `config.json` пишет одна функция: `AppController.RebuildConfigIfDirty`.**
-> Её зовут `Start`, Update и Save; без отметок «устарел» и без принуждения она ничего не
-> делает. В файле всегда лежит конфиг, который ядро приняло.
+> Её зовут `Start`, Update и Save; без отметок «устарел» и без принуждения она
+> собирает, только если нет `config.json`, шаблон только что скачан или узлы пришлось
+> сначала загрузить. В файле всегда лежит конфиг, который ядро приняло.
 
 **Сборки идут по одной** (`rebuildGate`). Из UI-потока пропуск не берут: сборка ждёт сеть
 и ядро. Если идущая сборка ждёт ответа человека, остальные получают
@@ -583,7 +588,8 @@ Clash API отдаёт имя, тип, задержку и трафик. Всё 
 
 **Отвергнутый конфиг.** Прежний `config.json` остаётся, отметка «устарел» тоже,
 вызывающий получает `*ConfigRejectedError`. Start продолжает на прежнем конфиге;
-«Switch to proxy mode», «Start without IPv6» и смена уровня журнала останавливаются.
+«Switch to proxy mode», «Start without IPv6» и смена уровня журнала останавливаются. Та
+же ошибка приходит, когда сборку остановило Default direction (§7).
 
 Отметка «устарел» снимается, только если с начала сборки состояние не меняли
 (`ClearConfigStaleSince`).
@@ -600,7 +606,9 @@ Clash API отдаёт имя, тип, задержку и трафик. Всё 
 
 Отчёт ведётся по попыткам (`config.StartBuildReport`, `BuildReportOf`): чужая сборка,
 начатая рядом, потерь этой не стирает. «Готовым» он считается только после того, как
-ядро приняло конфиг.
+ядро приняло конфиг. Хранится и последняя попытка каждого владельца — этого компьютера и
+каждой машины (`StartBuildReportFor`, `BuildReportFor`): плашка о цепочке и
+`/assistant/overview` читают свою.
 
 ### 6.5 Запуск, остановка и версия ядра
 
@@ -684,6 +692,10 @@ build.BuildConfig  (чистая)
   Новый вид ребра добавляется в этот обход, а не проверяется отдельно.
 - **`detour` не пропадает молча.** Недоступная цель — предупреждение в отчёте; без него
   узел напрямую звонить не начинает.
+- **Default direction само не уходит в direct.** Негодный `route.final` идёт в основное
+  Направление шаблона (`reject` / `drop` / `block` — в `block-out`, `direct` — в
+  `direct-out`); негодно и оно — сборка останавливается с `RouteFinalUnavailableError`.
+  Пометку в Конфигураторе считает тот же код (`build.CollectRuleTargets`).
 - **Один обходчик шаблона.** Любые `@var` и `#if` идут через
   `template.SubstituteVarsInJSONCanonWarnings`.
 - **Конфиг собирается под ядро цели.** Ключи, режимы групп и правила, которых ядро цели не
@@ -704,7 +716,7 @@ macOS), поэтому данные пользователя лежат в не�
 | Роль | Тип | Права | Хранит |
 |---|---|---|---|
 | **AppDir** | `paths.AppDir` | только чтение | исполняемый файл, поставляемые шаблон и локали (`bin/wizard_template.json`, `bin/wizard_template.version`, `bin/locale/`), поставляемое ядро и компаньоны при бандлинге, `mesa3d/`, маркер `portable.txt` |
-| **DataDir** | `paths.DataDir` | чтение-запись | всё состояние и кеши в прежней внутренней раскладке `bin/…` (состояние, снапшоты, профили удалённых машин, `config.json`, скачанные шаблон/локали/ядро, `.srs`, подписки, `settings.json`, `gl-state.json`, `wintun.dll`, `tailscale/`, `daemon/`, `remote-daemons/`) |
+| **DataDir** | `paths.DataDir` | чтение-запись | всё состояние и кеши в прежней внутренней раскладке `bin/…` (состояние, снапшоты, профили удалённых машин, `config.json`, скачанные шаблон/локали/ядро, `.srs`, подписки, `settings.json`, `gl-state.json`, `wintun.dll`, `tailscale/`, `daemon/`, `remote-daemons/`, `ai_chat/`) |
 | **LogDir** | `paths.LogDir` | чтение-запись | четыре ротируемых лога, `crash.log`, `native-stderr.log` |
 
 Единственная санкционированная запись в AppDir — переключатель Mesa3D на Windows
@@ -744,12 +756,12 @@ type Layout struct {
     App, Data, Logs AppDir/DataDir/LogDir
     Mode            Mode
     EnvSource       []string // какие env-переменные сработали, при Mode == "env"
-    MarkerIgnored   bool     // portable.txt есть, AppDir не пишется пользователем (SPEC 139)
+    MarkerIgnored   bool     // portable.txt есть, AppDir не пишется пользователем
 }
 
 func Resolve(exe string, env func(string) string, goos string, probe func(dir string) bool) (Layout, error)
 func AppDirUserWritable(app string, env func(string) string, goos string, probe func(string) bool) bool
-func ParseHandoff(value, exe string) (Layout, int, error) // -handoff, SPEC 139
+func ParseHandoff(value, exe string) (Layout, int, error) // -handoff
 ```
 
 `Resolve` выполняется **один раз**, сразу после `flag.Parse()` в `main()`, до открытия
@@ -884,7 +896,8 @@ Gatekeeper всё равно его перемещает. Голый бинар�
   сняты и пропущены, а не провалены (код выхода 0); тогда
   `DataDir/.migrated_from` сохраняется, и та же команда из консоли
   администратора найдёт и удалит их. На Windows удаляется значение автозапуска,
-  если оно указывает на этот exe, а сетевая очистка (адаптеры, NLA, правила
+  если оно указывает на этот exe; так же, на всех платформах, — запись ссылок
+  `lxbox://` в системе. Сетевая очистка Windows (адаптеры, NLA, правила
   брандмауэра) без прав пропускается с подсказкой (§11.7).
 - **Сторож.** `tools/paths_guard` ищет в коде вызовы пишущих функций с путём из AppDir и
   роняет CI при находке; единственное исключение — функции Mesa. Простое
@@ -1253,7 +1266,8 @@ Windows-бинари несут манифест `asInvoker` (он остаёт�
   плане, на закреплённом потоке с инициализированным COM) возвращает
   `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — этот примитив берёт [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
   для команд службы. Аргументы — из `flag.Visit` (без `-tray` и прежнего
-  `-handoff`) плюс `-start` и `-handoff`. Отмена UAC (`ErrElevationCancelled`)
+  `-handoff`) плюс `-start` и `-handoff`, последним — `-link`, если лаунчер повышает
+  права при собственном старте. Отмена UAC (`ErrElevationCancelled`)
   оставляет диалог открытым со строкой статуса; успех → `GracefulExit`, как Quit в
   трее.
 - **Новый экземпляр** — раскладка из `-handoff` (§7a.2), затем до `crash.log`,

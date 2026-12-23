@@ -67,7 +67,7 @@
 | `core/config` | From sources to outbounds, and reading of a built config (list below). |
 | `core/config/configtypes` | Types shared by the parser and the generator, without a cycle of imports; filters by pattern. |
 | `core/config/registry` | Loads `contract/registry` and hands it out resolved: fields, forms, mapper tables, rule conditions, warning texts. |
-| `core/config/linkmap` | The engine of the mapper tables: a link, an Xray element a `.conf` or an `.ovpn` profile → node body and back. No scheme names in the code. |
+| `core/config/linkmap` | The engine of the mapper tables: a link, an Xray element, a `.conf` or an `.ovpn` profile → node body and back. No scheme names in the code. |
 | `core/config/nodeflow` | Sanitizer, emitter and gates of a node body by the registry; gates of the whole config by the core version. |
 | `core/config/subscription` | Downloading a subscription, its headers, body parsing, share links of nodes. |
 | `core/config/importrules` | Import rules of a subscription: "if a node is such — switch off, switch on, change a field" ([SPEC 213](../SPECS/213-F-N-SUBSCRIPTION_IMPORT_RULES/SPEC.md)). |
