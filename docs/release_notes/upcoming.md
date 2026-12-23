@@ -53,7 +53,9 @@
 - **Rule sets download** even when the config is rebuilt at the same moment.
 
 #### Configurator
-- **URLTest URL, interval and tolerance on Settings now work** in the auto groups of Directions and folders. Until now those groups always used 5 minutes and 100 ms. If you had changed these settings, servers will be checked at your interval after the next build.
+- **URLTest URL, interval and tolerance on Settings now work** in the auto groups of Directions and folders. Until now those groups always used the built-in check address, 5 minutes and 100 ms. If you had changed these settings, servers will be checked at your interval after the next build.
+- **A mistyped URLTest setting no longer breaks the config.** A value the core cannot use, such as "abc" for the tolerance, is replaced with the default, and **Final** names the setting.
+- **Final DNS and Default domain resolver from an imported backup now take effect.** They could be lost, and the defaults were used instead.
 - **The Final tab shows the same config that Save writes** when the DNS server chosen as **Default domain resolver** has been deleted: the resolver of the template is used in both.
 - **Settings without a single Direction no longer stop the VPN from starting:** the Directions of the template are used, as the Configurator already did.
 - **Save keeps what came while the window was open:** servers that a subscription update brought stay, and servers the core rejected in the meantime are not switched back on.
@@ -192,7 +194,9 @@
 - **Наборы правил скачиваются,** даже если в этот момент пересобирается конфиг.
 
 #### Конфигуратор
-- **URLTest URL, interval и tolerance на вкладке Settings теперь действуют** в автогруппах Направлений и папок. Раньше у этих групп всегда стояли 5 минут и 100 мс. Если вы меняли эти настройки, после следующей сборки серверы будут проверяться с вашим интервалом.
+- **URLTest URL, interval и tolerance на вкладке Settings теперь действуют** в автогруппах Направлений и папок. Раньше у этих групп всегда стояли встроенный адрес проверки, 5 минут и 100 мс. Если вы меняли эти настройки, после следующей сборки серверы будут проверяться с вашим интервалом.
+- **Опечатка в настройке URLTest больше не ломает конфиг.** Значение, которое ядро не примет, например «abc» в допуске, заменяется значением по умолчанию, а вкладка **Final** называет настройку.
+- **Final DNS и Default domain resolver из импортированного бэкапа теперь действуют.** Раньше они могли потеряться, и работали значения по умолчанию.
 - **Вкладка Final показывает тот же конфиг, что запишет Save,** и когда удалён DNS-сервер, выбранный как **Default domain resolver**: в обоих случаях берётся резолвер шаблона.
 - **Настройки без единого Направления больше не мешают запуску VPN:** берутся Направления шаблона, как это уже делал Конфигуратор.
 - **Save сохраняет то, что пришло, пока окно было открыто:** серверы, которые принесло обновление подписки, остаются, а серверы, которые за это время отвергло ядро, не включаются обратно.

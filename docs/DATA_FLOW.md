@@ -237,7 +237,8 @@ GenerateOutboundsFromParserConfig
      │             source order, a namesake gets "Name #2"; the Configurator
      │             learns the names from the same code
      │     `@name` in group options → values of Settings, once every group is
-     │             expanded (DirectionBuildOptions.Vars)
+     │             expanded (DirectionBuildOptions.Vars); a value that does not fit is
+     │             replaced with the template default and goes to the report
      │     resolve filters / addOutbounds / preferredDefault
      │     append per-source proxies (from materialized nodes[])
      │     materialize chain sources into one `type: chain` node each

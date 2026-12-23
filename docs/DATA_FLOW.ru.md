@@ -231,7 +231,8 @@ GenerateOutboundsFromParserConfig
      │             по порядку источников, тёзка получает «Имя #2»; тем же
      │             кодом имена узнаёт Конфигуратор
      │     `@имя` в опциях групп → значения Settings, когда все группы уже
-     │             развёрнуты (DirectionBuildOptions.Vars)
+     │             развёрнуты (DirectionBuildOptions.Vars); негодное значение
+     │             заменяется умолчанием шаблона и попадает в отчёт
      │     resolve filters / addOutbounds / preferredDefault
      │     append per-source proxies (from materialized nodes[])
      │     источники-цепочки материализуются в ОДИН узел `type: chain`
