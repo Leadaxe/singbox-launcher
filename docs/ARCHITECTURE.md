@@ -228,7 +228,7 @@ build-only field `ParserConfig.BuildTarget` (`wizardbusiness.BuildTargetOf(model
 nil for Local): the node gate uses the machine's OS and the core version from its
 daemon passport instead of the launcher's probes (the machine's build tags are unknown,
 so the tag gate and the chain probe are not applied to it), and `@vars` in direction
-options resolve from the machine's Settings (`config.BuildVarSubstituterFor`). Template
+options resolve from the machine's Settings (`generatorOptions` of the window). Template
 presets are filtered by the target OS: `TemplateData.Presets` holds the launcher-OS
 selection, `TemplateData.ForTarget(target)` re-selects from `AllPresets`, and the model
 calls it after every `Target` change (`WizardModel.SyncTemplateToTarget`).

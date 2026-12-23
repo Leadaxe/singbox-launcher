@@ -228,7 +228,7 @@ graph TD
 (`wizardbusiness.BuildTargetOf(model)`, nil для Local): гейт узлов берёт ОС машины и
 версию ядра из паспорта её демона вместо проб лаунчера (build-теги машины неизвестны,
 поэтому гейт по тегам и проба цепочек к ней не применяются), а `@vars` в опциях
-направлений разрешаются из Settings машины (`config.BuildVarSubstituterFor`). Пресеты
+направлений разрешаются из Settings машины (`generatorOptions` окна). Пресеты
 шаблона фильтруются по ОС таргета: `TemplateData.Presets` хранит выборку под ОС лаунчера,
 `TemplateData.ForTarget(target)` выбирает заново из `AllPresets`, и модель вызывает его
 после каждой смены `Target` (`WizardModel.SyncTemplateToTarget`).
