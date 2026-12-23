@@ -161,19 +161,25 @@ func MigrateOutboundsToReferencedShape(
 // человека (true) или артефакт старого формата (false). Ключ options, которого в
 // записи нет, берётся из base, если запись не помнит его удалённым
 // (EditDirection): бэкап, например, переносит не все опции. Запись из одного
-// имени (HasOwnBody) правок не несёт вовсе.
+// имени (HasOwnBody) правок не несёт вовсе, а заданная пустой (IsSetEmpty) не
+// берёт из base и options.
 func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes.Direction, explicit bool) {
 	form := *ob
 	explicit = explicit && ob.HasOwnBody()
+	setEmpty := explicit && ob.IsSetEmpty()
 	// Группа, пережившая пресет, теряет комментарий шаблона
 	// (SyncPresetGroups): пустой комментарий — не правка.
 	if form.Comment == "" {
 		form.Comment = base.Comment
 	}
 	ob.Ref = ref
-	var deleted []string
+	gone := map[string]bool{}
 	for _, k := range deletedOptions(ob.Updates) {
-		if _, inBase := base.Options[k]; inBase && form.Options[k] == nil {
+		gone[k] = true
+	}
+	var deleted []string
+	for _, k := range missingOptions(form.Options, base.Options) {
+		if setEmpty || gone[k] {
 			deleted = append(deleted, k)
 		}
 	}

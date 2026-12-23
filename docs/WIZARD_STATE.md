@@ -587,8 +587,9 @@ Save and before a build without the Configurator. A second call changes nothing.
    A record with nothing but the tag and `type` has no edits: the whole body comes
    from the preset. That is what the import of a launcher backup made before v1.6.0
    gives. A record cleared by the user, or one that a newer backup carries empty,
-   has the mark `{"ref": "#USER#", "patch": {}, "explicit": true}` in `updates[]` and
-   stays empty.
+   has the mark `{"ref": "#USER#", "patch": {}, "explicit": true}` in `updates[]`.
+   The mark means that the body is exactly as written: every node, no extra
+   options, and nothing is taken from the preset, `options` included.
 5. Patches of disabled presets leave `updates[]`, missing ones are added, the
    stack is put in order.
 6. Missing outbounds of presets are added.

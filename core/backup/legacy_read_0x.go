@@ -75,13 +75,14 @@ func decodeLegacy(b *Backup, opts ImportOptions) (*decodedFile, error) {
 		if in.Tag == "" {
 			continue
 		}
-		// 0.x писал и L×Box, у него запись всегда полная. Файл без имени
-		// приложения считаем своим.
-		if app := b.ExportedBy.App; app == "" || app == AppLauncher {
-			out.Directions = append(out.Directions, importOldLauncherDirection(in, opts.BlockTag))
-		} else {
-			out.Directions = append(out.Directions, importDirection(in, opts.BlockTag))
+		d := importDirection(in, opts.BlockTag)
+		// Лаунчер до v1.6.0 писал Направление из шаблона или пресета одним
+		// тегом: запись без полей у него — «не задано». L×Box писал 0.x
+		// полными записями. Файл без имени приложения считаем своим.
+		if app := b.ExportedBy.App; (app == "" || app == AppLauncher) && !d.HasOwnBody() {
+			out.BareDirections = append(out.BareDirections, d.Tag)
 		}
+		out.Directions = append(out.Directions, d)
 	}
 
 	for _, in := range b.Chains {

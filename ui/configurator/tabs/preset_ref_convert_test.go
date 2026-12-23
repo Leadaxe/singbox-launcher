@@ -689,10 +689,15 @@ func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
 	for _, c := range []struct {
 		format  int
 		app     string
+		fields  string
 		cleared bool
-	}{{1, "launcher", false}, {1, "lxbox", true}, {backup.FormatVersion12, "launcher", true}} {
+	}{
+		{1, "launcher", "", false}, {1, "lxbox", "", true}, {backup.FormatVersion12, "launcher", "", true},
+		// Включение, которого здесь нет, импорт отбрасывает — запись пустеет.
+		{1, "launcher", `,"include":["nope"]`, true}, {backup.FormatVersion12, "launcher", `,"include":["nope"]`, true},
+	} {
 		for _, on := range []bool{true, false} {
-			file, _, err := backup.Parse([]byte(fmt.Sprintf(`{"lx_backup":%d,"exported_by":{"app":%q,"version":"0"},"exported_at":"2026-09-01T00:00:00Z","directions":[{"tag":%q}]}`, c.format, c.app, group)))
+			file, _, err := backup.Parse([]byte(fmt.Sprintf(`{"lx_backup":%d,"exported_by":{"app":%q,"version":"0"},"exported_at":"2026-09-01T00:00:00Z","directions":[{"tag":%q%s}]}`, c.format, c.app, group, c.fields)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -709,8 +714,8 @@ func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
 			p.Model().PresetRefs[presetRefAt(p.Model(), "russian")].Enabled = true
 			p.RefreshAfterPresetToggle()
 			got := wizardbusiness.ResolveMergedOutbound(p.Model(), group)
-			if got == nil || got.Ref != "russian" || (len(got.Filters) == 0) != c.cleared || (len(got.AddOutbounds) == 0) != c.cleared {
-				t.Errorf("бэкап %d от %s, пресет при импорте включён — %v: %+v", c.format, c.app, on, got)
+			if got == nil || got.Ref != "russian" || (len(got.Filters) == 0) != c.cleared || (len(got.AddOutbounds) == 0) != c.cleared || (len(got.Options) == 0) != c.cleared {
+				t.Errorf("бэкап %d от %s %s, пресет при импорте включён — %v: %+v", c.format, c.app, c.fields, on, got)
 			}
 			for _, d := range p.Model().GlobalOutbounds {
 				if d.Tag == group && (len(d.Updates) > 0) != c.cleared {
@@ -722,56 +727,63 @@ func TestPresetGroupOwnRecordOnLoad(t *testing.T) {
 }
 
 // TestPresetGroupClearedToNothing — у группы очищено всё, и в записи остаётся
-// одно имя: на вкладке JSON собственной записи и через Debug API у группы, чей
-// пресет options не задаёт. Включённый снова пресет очищенного не возвращает.
+// одно имя: на вкладке JSON собственной или привязанной записи. Включённый через
+// Debug API пресет не возвращает ничего, options тоже — и у пресета шаблона, и у
+// своего, который options не задаёт.
 func TestPresetGroupClearedToNothing(t *testing.T) {
-	const tag = "bare"
-	td := &wizardtemplate.TemplateData{Presets: []wizardtemplate.Preset{{ID: "p", Outbounds: []wizardtemplate.PresetOutbound{
-		{Tag: tag, Type: "selector", Filters: map[string]interface{}{"tag": "/x/i"}, AddOutbounds: []string{"direct-out"}},
+	bare := &wizardtemplate.TemplateData{Presets: []wizardtemplate.Preset{{ID: "p", Outbounds: []wizardtemplate.PresetOutbound{
+		{Tag: "bare", Type: "selector", Filters: map[string]interface{}{"tag": "/x/i"}, AddOutbounds: []string{"direct-out"}},
 	}}}}
-	toggle := func(st *corestate.State, on bool) {
-		rules := append([]corestate.Rule(nil), st.Rules...)
-		rules[0].Enabled = on
-		stateedit.SetRules(st, td, rules)
-	}
-	edit := func(d *config.Direction, text string) {
-		t.Helper()
-		cfg, err := build.DirectionFromJSON([]byte(text), d, td, wizardtemplate.LocalTarget())
+	for _, c := range []struct {
+		td          *wizardtemplate.TemplateData
+		preset, tag string
+		bound, wide bool // wide — ключей options нет и у записи до правки
+	}{
+		{bare, "p", "bare", false, false}, {bare, "p", "bare", true, false},
+		{newPresetBench(t).td, "russian", "ru VPN 🇷🇺", false, false},
+		{newPresetBench(t).td, "russian", "ru VPN 🇷🇺", false, true},
+		{newPresetBench(t).td, "russian", "ru VPN 🇷🇺", true, false},
+	} {
+		st := corestate.New()
+		st.Rules = []corestate.Rule{presetRule(c.preset, false, nil), corestate.NewInlineRule("to group", map[string]interface{}{"port": []interface{}{1.0}}, c.tag)}
+		toggle := func(on bool) *config.Direction {
+			rules := append([]corestate.Rule(nil), st.Rules...)
+			rules[0].Enabled = on
+			stateedit.SetRules(st, c.td, rules)
+			for i := range st.Directions {
+				if st.Directions[i].Tag == c.tag {
+					return &st.Directions[i]
+				}
+			}
+			t.Fatalf("%+v: группы нет", c)
+			return nil
+		}
+		d, text := toggle(true), fmt.Sprintf(`{"tag":%q,"ref":%q,"options":{},"filters":{},"addOutbounds":[]}`, c.tag, c.preset)
+		if !c.bound {
+			d, text = toggle(false), fmt.Sprintf(`{"tag":%q,"type":"selector"}`, c.tag)
+		}
+		if c.wide {
+			d.Options = nil
+		}
+		cfg, err := build.DirectionFromJSON([]byte(text), d, c.td, wizardtemplate.LocalTarget())
 		if err != nil {
 			t.Fatal(err)
 		}
-		build.EditDirection(&cfg, *d, td, wizardtemplate.LocalTarget())
+		build.EditDirection(&cfg, *d, c.td, wizardtemplate.LocalTarget())
 		*d = cfg
-	}
-	for name, clearing := range map[string]func(st *corestate.State){
-		"JSON of an own record": func(st *corestate.State) {
-			toggle(st, false)
-			edit(&st.Directions[0], `{"tag":"bare","type":"selector"}`)
-		},
-		"bound group, preset switched through the API": func(st *corestate.State) {
-			edit(&st.Directions[0], `{"tag":"bare","ref":"p","filters":{},"addOutbounds":[]}`)
-			toggle(st, false)
-		},
-	} {
-		st := corestate.New()
-		st.Rules = []corestate.Rule{presetRule("p", false, nil), corestate.NewInlineRule("to group", map[string]interface{}{"port": []interface{}{1.0}}, tag)}
-		toggle(st, true)
-		clearing(st)
-		if d := st.Directions[0]; d.Ref != "" || len(d.Filters)+len(d.AddOutbounds) > 0 {
-			t.Fatalf("%s: %+v", name, d)
+		if own := toggle(false); own.Ref != "" || len(own.Filters)+len(own.AddOutbounds)+len(own.Options) > 0 {
+			t.Fatalf("%+v: %+v", c, own)
 		}
 		file := filepath.Join(t.TempDir(), "state.json")
 		if err := st.Save(file); err != nil {
 			t.Fatal(err)
 		}
-		st, err := corestate.Load(file)
-		if err != nil {
+		if st, err = corestate.Load(file); err != nil {
 			t.Fatal(err)
 		}
-		toggle(st, true)
-		got := build.MergeOutboundUpdates(st.Directions[0], td, wizardtemplate.LocalTarget())
-		if got.Ref != "p" || got.Type != "selector" || len(got.Filters)+len(got.AddOutbounds) > 0 {
-			t.Errorf("%s: %+v", name, got)
+		got := build.MergeOutboundUpdates(*toggle(true), c.td, wizardtemplate.LocalTarget())
+		if got.Ref != c.preset || got.Type != "selector" || len(got.Filters)+len(got.AddOutbounds)+len(got.Options) > 0 {
+			t.Errorf("%s %+v: %+v", c.tag, c.bound, got)
 		}
 	}
 }

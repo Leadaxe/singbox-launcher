@@ -892,8 +892,19 @@ func (oc *Direction) IsPresetRef() bool {
 // поле или осознанная правка. Без этого {tag, type} — одно имя: так лаунчер до
 // v1.6.0 писал в бэкап ссылочное Направление, и пустое там значит «не задано».
 func (d *Direction) HasOwnBody() bool {
-	if len(d.Filters) > 0 || len(d.AddOutbounds) > 0 || len(d.Options) > 0 || len(d.PreferredDefault) > 0 || d.Auto != nil {
-		return true
+	return !d.bodyEmpty() || d.IsSetEmpty()
+}
+
+// bodyEmpty — в записи нет ни одного поля тела, кроме type и comment.
+func (d *Direction) bodyEmpty() bool {
+	return len(d.Filters) == 0 && len(d.AddOutbounds) == 0 && len(d.Options) == 0 && len(d.PreferredDefault) == 0 && d.Auto == nil
+}
+
+// IsSetEmpty — собственная запись без единого поля задана такой человеком:
+// ничего из пресета, options тоже, она не берёт.
+func (d *Direction) IsSetEmpty() bool {
+	if !d.bodyEmpty() {
+		return false
 	}
 	for _, u := range d.Updates {
 		if u.Ref == RefUser && u.Explicit {

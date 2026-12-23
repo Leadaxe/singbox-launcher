@@ -50,6 +50,9 @@ type decodedFile struct {
 	// Directions — Направления канонической формы, переведённые во
 	// внутреннюю. Порядок файла.
 	Directions []configtypes.Direction
+	// BareDirections — теги Направлений, от которых в файле только имя: тело
+	// «не задано», а не пустое. Бывает у файлов лаунчера до v1.6.0.
+	BareDirections []string
 	// Rules — записи правил в порядке файла (форма состояния v8).
 	Rules []state.Rule
 	// RulesPresent — файл говорит о правилах: ключ `rules` есть (пусть и

@@ -477,6 +477,19 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	res.Warnings = append(res.Warnings,
 		filterImportedDirectionOptions(s, dec, appliedDirections, opts)...)
 
+	// Запись без единого поля — «все узлы, без включений», и это отмечается:
+	// включённый пресет с тем же тегом иначе принял бы её за одно имя. После
+	// отсева опций: пустой запись бывает и от него.
+	bare := make(map[string]bool, len(dec.BareDirections))
+	for _, tag := range dec.BareDirections {
+		bare[tag] = true
+	}
+	for _, at := range appliedDirections {
+		if d := &s.Directions[at]; !bare[d.Tag] {
+			d.MarkOwnBody()
+		}
+	}
+
 	res.AddedSubscriptions = cnt.AddedSubscriptions
 	res.UpdatedSubscriptions = cnt.UpdatedSubscriptions
 	res.AddedServers = cnt.AddedServers
