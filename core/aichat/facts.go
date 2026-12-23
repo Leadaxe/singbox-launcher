@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"strings"
 
 	"singbox-launcher/internal/debuglog"
@@ -198,19 +197,4 @@ func addGateway(m map[int]routeFacts, index int, family, gateway string) {
 		f.gateways[family] = gateway
 	}
 	m[index] = f
-}
-
-// resolvConf — servers of /etc/resolv.conf.
-func resolvConf() []string {
-	data, err := os.ReadFile("/etc/resolv.conf")
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, line := range strings.Split(string(data), "\n") {
-		if f := strings.Fields(line); len(f) >= 2 && f[0] == "nameserver" {
-			out = append(out, f[1])
-		}
-	}
-	return out
 }
