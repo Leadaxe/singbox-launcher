@@ -99,6 +99,11 @@ type AppController struct {
 
 	// --- VPN Operation State ---
 	RunningState *RunningState
+	// coreRuns — подъёмы ядра и config.json, на котором оно работает (core_run.go).
+	coreRuns coreRuns
+	// snapshotMu — снимки настроек снимаются и возвращаются по одному
+	// (settings_snapshots.go).
+	snapshotMu sync.Mutex
 
 	// --- Context for goroutine cancellation ---
 	ctx        context.Context    // Context for cancellation
@@ -581,6 +586,9 @@ func (r *RunningState) Set(value bool) {
 		r.autoPingTimer = nil
 	}
 	r.Unlock()
+	if value {
+		r.controller.noteCoreStarted(r.controller.BackendMode() == BackendClassic)
+	}
 
 	r.controller.UpdateUI()
 	// Call callback to update status in Core Dashboard

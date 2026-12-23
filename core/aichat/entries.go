@@ -19,6 +19,15 @@ const (
 	EntryLater  EntryKind = "later"  // a question the assistant asked later
 	EntryRating EntryKind = "rating" // "How was the conversation?"
 	EntryNotice EntryKind = "notice" // a limit, no connection, a revoked code
+	// EntrySaved — the settings were saved for "Undo all"; At — until when they
+	// were kept, nil — they still are.
+	EntrySaved EntryKind = "saved"
+	// EntryUndone — the changes were undone: all of them by the person (All) or
+	// by the launcher when the link was lost; Text — what did not come back.
+	EntryUndone EntryKind = "undone"
+	// EntryVPNBack — a batch turned the VPN off and stopped before turning it
+	// on: the launcher did it. Text — why it could not.
+	EntryVPNBack EntryKind = "vpn_back"
 )
 
 // CardState — the state of a data or a run entry.
@@ -43,6 +52,18 @@ const (
 	NoticeCodeLimit NoticeKind = "code_limit"
 	NoticeRevoked   NoticeKind = "revoked"
 	NoticeMessage   NoticeKind = "message" // Entry.Text came from the server
+
+	// NoticeUndoFailed — the link was lost and the changes were not undone:
+	// UndoStep tries again. NoticeUndoAllFailed — the same for UndoAll.
+	NoticeUndoFailed    NoticeKind = "undo_failed"
+	NoticeUndoAllFailed NoticeKind = "undo_all_failed"
+	// NoticeUndoAsk — no link after the changes, but the person has changed the
+	// settings since: UndoStep is up to them. NoticeUndoAskPlain — the same,
+	// there is nothing to lose.
+	NoticeUndoAsk      NoticeKind = "undo_ask"
+	NoticeUndoAskPlain NoticeKind = "undo_ask_plain"
+	// NoticeStillOffline — the changes were undone and there is still no link.
+	NoticeStillOffline NoticeKind = "still_offline"
 )
 
 // CallView — a line of a run entry.
@@ -96,8 +117,19 @@ type Entry struct {
 	Offset int `json:"offset,omitempty"`
 	// Next — what the batch does after this card; nil — nothing.
 	Next *NextPart `json:"next,omitempty"`
+	// NoRollback — the assistant asks not to undo this batch when the link is
+	// lost after it.
+	NoRollback bool `json:"no_rollback,omitempty"`
+	// CannotUndo — "Undo all" does not bring back what the card changes.
+	CannotUndo bool `json:"cannot_undo,omitempty"`
+	// Undone — the changes of the card were undone.
+	Undone bool `json:"undone,omitempty"`
+	// OffersUndo — "Undo all" stands on this card, see View.CanUndo.
+	OffersUndo bool `json:"offers_undo,omitempty"`
 
-	At   *time.Time `json:"at,omitempty"`   // later
+	All bool `json:"all,omitempty"` // undone
+
+	At   *time.Time `json:"at,omitempty"`   // later, saved
 	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
 
 	Notice  NoticeKind `json:"notice,omitempty"`
@@ -148,13 +180,18 @@ type entry struct {
 	offset int
 	rest   []Call
 	// carry — the results of the parts before, as they go to the server.
-	carry      []any
+	carry []any
+	// carryExtra — the fields of the results known from the parts before.
+	carryExtra map[string]any
 	canDisable bool
+	noRollback bool
+	undone     bool
 	// fromDisk — the answers are in their file, not here.
 	fromDisk bool
 
 	at   time.Time
 	good *bool
+	all  bool // undone
 
 	notice  NoticeKind
 	retryAt time.Time
@@ -185,7 +222,7 @@ func (e *entry) view() Entry {
 	v := Entry{
 		ID: e.id, Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported,
 		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
-		At: timePtr(e.at), Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
+		At: timePtr(e.at), All: e.all, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
 		labels: e.labels,
 	}
 	if e.good != nil {
@@ -199,6 +236,7 @@ func (e *entry) view() Entry {
 	v.Deletes = e.deletions() > 0
 	v.DeletesOnly = e.deletions() == len(e.calls)
 	v.CanDisable = e.canDisable && e.state == CardWaiting
+	v.NoRollback, v.CannotUndo, v.Undone = e.noRollback, !e.undoReturns(), e.undone
 	v.Offset = e.offset
 	if len(e.rest) > 0 && (e.state == CardWaiting || e.state == CardRunning) {
 		next := &entry{calls: batchParts(e.rest)[0]}
@@ -229,9 +267,13 @@ func (e *entry) view() Entry {
 }
 
 func (c *CallView) addError(status int, body any) {
-	if status > 0 && status < 400 {
-		return
+	if status == 0 || status >= 400 {
+		c.Errors = append(c.Errors, errorText(status, body))
 	}
+}
+
+// errorText — the words of a failed answer.
+func errorText(status int, body any) string {
 	text := ""
 	if m, ok := body.(map[string]any); ok {
 		switch e := m["error"].(type) {
@@ -244,7 +286,7 @@ func (c *CallView) addError(status int, body any) {
 	if text == "" {
 		text = fmt.Sprintf("HTTP %d", status)
 	}
-	c.Errors = append(c.Errors, text)
+	return text
 }
 
 // ─── on the disk ───
@@ -264,6 +306,10 @@ type conversationFile struct {
 	LaterText    string      `json:"later_text,omitempty"`
 	RateAt       int64       `json:"rate_at,omitempty"`
 	Rated        bool        `json:"rated"`
+	Held         *heldStep   `json:"held,omitempty"`
+	Undo         *undoPoint  `json:"undo,omitempty"`
+	// Left — when the window was closed; 0 — it was open.
+	Left int64 `json:"left,omitempty"`
 }
 
 type stepFile struct {
@@ -287,8 +333,13 @@ type entryFile struct {
 	Offset   int          `json:"offset,omitempty"`
 	Rest     []Call       `json:"rest,omitempty"`
 	Carry    []any        `json:"carry,omitempty"`
-	At       int64        `json:"at,omitempty"`
-	Good     *bool        `json:"good,omitempty"`
+	// CarryExtra goes with Carry.
+	CarryExtra map[string]any `json:"carry_extra,omitempty"`
+	NoRollback bool           `json:"no_rollback,omitempty"`
+	Undone     bool           `json:"undone,omitempty"`
+	All        bool           `json:"all,omitempty"`
+	At         int64          `json:"at,omitempty"`
+	Good       *bool          `json:"good,omitempty"`
 }
 
 // resultFile — the screen needs only the text of the error from an answer.
@@ -319,6 +370,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 	f := entryFile{
 		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
 		What: e.what, WithApps: e.withApps, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
+		NoRollback: e.noRollback, Undone: e.undone, All: e.all,
 	}
 	switch e.kind {
 	case EntryNotice:
@@ -329,7 +381,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		}
 		f.Offset = e.offset
 		if e.state == CardWaiting || e.state == CardRunning {
-			f.Rest, f.Carry = e.rest, e.carry
+			f.Rest, f.Carry, f.CarryExtra = e.rest, e.carry, e.carryExtra
 		}
 	case EntryAnswer, EntryData:
 		// A record from before the break has a label table of its own, not kept.

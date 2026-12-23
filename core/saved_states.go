@@ -99,14 +99,29 @@ func (ac *AppController) SwitchToSavedState(id string) error {
 	if err != nil {
 		return fmt.Errorf("read saved state %q: %w", id, err)
 	}
-	if err := state.WriteFile(platform.GetWizardStatePath(ac.FileService.Layout.Data), data); err != nil {
+	if err := ac.replaceState(data, events.StateSourceSavedState); err != nil {
 		return err
 	}
 	debuglog.InfoLog("saved states: switched to %q", id)
+	return nil
+}
+
+// replaceState заменяет текущее состояние готовыми байтами data (nil —
+// состояния не было, файл убирается): отметки «устарело» и событие для
+// открытого Конфигуратора. Конфиг не пересобирается.
+func (ac *AppController) replaceState(data []byte, source string) error {
+	path := platform.GetWizardStatePath(ac.FileService.Layout.Data)
+	if data == nil {
+		if err := state.RemoveFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	} else if err := state.WriteFile(path, data); err != nil {
+		return err
+	}
 	if ac.StateService != nil {
 		ac.StateService.MarkCacheStale()
 		ac.StateService.MarkConfigStale()
 	}
-	ac.publishStateWritten(events.StateSourceSavedState, []string{"external"}, constants.ConfigTargetLocal, "")
+	ac.publishStateWritten(source, []string{"external"}, constants.ConfigTargetLocal, "")
 	return nil
 }

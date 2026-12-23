@@ -10,6 +10,8 @@
 - **You see everything it does:** checks as lines, changes as cards with a status on every line. Click a line to see the request and the answer. Before deleting data, stopping the VPN or changing a remote machine it always asks. The gear in the chat sets what else it asks about, sending a key to a new address too.
 - **Disable instead of deleting.** When the assistant wants to delete a rule, a server, a subscription or another thing that can be switched off, the card has a third button, **Disable**. Changes and deletions are asked about on separate cards.
 - **It changes exactly what is needed.** One server, folder, subscription, chain, Direction, rule or DNS record is switched on or off or deleted without rewriting the rest. A DNS server in use is not switched off or deleted without a replacement.
+- **Undo all.** Before the first change of the assistant the launcher saves your settings; the **Undo all** button in the chat brings them back.
+- **A change that cuts the connection is undone by itself.** If the chat server stops answering after a change, the launcher puts the settings back and says so. When a set of changes turned the VPN off and stopped on an error, the launcher turns it on again. If the launcher runs the core itself, not through the service, it leaves the VPN to you: the system may ask for a password.
 - **Your other machines too.** The assistant knows which routers and servers you manage from the launcher and can check the same things there as on this computer: whether a site opens, which country an exit is in, which hop of a chain is slow.
 - **Keys, passwords and the secret part of subscription links are cut out** of the settings and of your messages before they are sent. The assistant sees the site of a subscription and the host, port and name of a server. A card names each key: **Liberty VPN, key 1**. Logs are sent as they are. Without a code nothing leaves the computer. More: [AI chat](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.md).
 
@@ -132,6 +134,8 @@
 
 #### Debug API
 - **New calls:** `/help?format=json` — the full reference with parameters and a class for every method; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. The checks and the overview work for remote machines too.
+- **`/snapshots`:** save the settings under a name and return to them; a snapshot lives for a day.
+- **`/action/reconnect`** restarts the core. `/action/start`, `/action/reconnect` and `/action/stop` take `wait=1..60` and answer when the VPN is up or down, in both engines. `/action/stop` now always waits, up to 10 s, and answers `504` when the core has not stopped; it used to be `500`.
 - **`/state` and `/proxies` always answer for this computer's core.** With a machine open on **Remote** they used to show its servers.
 - **A preset's group stays** while something leads to it also when the preset is switched off or deleted through the API, as in the Configurator. `PATCH /state/rules` now updates the DNS and Directions of the presets when it adds, deletes, switches on or switches off a preset.
 - **`POST /action/rebuild-config` builds `config.json` when the file is missing.** It used to answer "ok" and leave it missing.
@@ -151,6 +155,8 @@
 - **Видно всё, что она делает:** проверки — строками, изменения — карточками со статусом на каждой строке. Нажмите на строку, чтобы увидеть запрос и ответ. Перед удалением данных, остановкой VPN и изменением на подключённой машине она всегда спрашивает. О чём ещё спрашивать, в том числе об отправке ключа на новый адрес, задаётся шестерёнкой в чате.
 - **Выключить вместо удаления.** Когда AI-помощь хочет удалить правило, сервер, подписку или другую вещь, которую можно выключить, на карточке есть третья кнопка — **Выключить**. Об изменениях и об удалениях спрашивают разные карточки.
 - **Меняется ровно то, что нужно.** Один сервер, папку, подписку, цепочку, Направление, правило или запись DNS можно включить, выключить или удалить, не переписывая остальное. DNS-сервер, которым что-то пользуется, без замены не выключается и не удаляется.
+- **Откатить всё.** Перед первым изменением AI-помощи лаунчер сохраняет настройки; кнопка **Откатить всё** в чате возвращает их.
+- **Изменение, после которого пропала связь, отменяется само.** Если после изменения сервер чата перестал отвечать, лаунчер возвращает настройки и сообщает об этом. Если набор изменений выключил VPN и остановился на ошибке, лаунчер включит его снова. Когда ядро запускает сам лаунчер, а не служба, VPN остаётся за вами: система может спросить пароль.
 - **С подключёнными машинами тоже.** AI-помощь знает, какими роутерами и серверами вы управляете из лаунчера, и может проверить на них то же, что на этом компьютере: открывается ли сайт, из какой страны выход, где тормозит цепочка.
 - **Ключи, пароли и секретная часть ссылок на подписки вырезаются** из настроек и ваших сообщений до отправки. AI-помощь видит сайт подписки, а у сервера — хост, порт и имя. На карточке каждый ключ назван: **Liberty VPN, ключ 1**. Журналы уходят как есть. Без кода с компьютера ничего не уходит. Подробнее: [AI-чат](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.ru.md).
 
@@ -273,6 +279,8 @@
 
 #### Debug API
 - **Новые методы:** `/help?format=json` — полная справка с параметрами и классом каждого метода; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. Проверки и сводка работают и для удалённых машин.
+- **`/snapshots`:** сохранить настройки под именем и вернуться к ним; снимок живёт сутки.
+- **`/action/reconnect`** перезапускает ядро. `/action/start`, `/action/reconnect` и `/action/stop` берут `wait=1..60` и отвечают, когда VPN поднялся или остановлен, в обоих режимах. `/action/stop` теперь ждёт всегда, до 10 с, и отвечает `504`, если ядро не остановилось; раньше было `500`.
 - **`/state` и `/proxies` всегда отвечают за ядро этого компьютера.** Раньше при открытой на **Remote** машине они показывали её серверы.
 - **Группа пресета сохраняется,** пока на неё кто-то ведёт, и когда пресет выключен или удалён через API, — как в Конфигураторе. `PATCH /state/rules` теперь обновляет DNS и Направления пресетов, если добавляет, удаляет, включает или выключает пресет.
 - **`POST /action/rebuild-config` собирает `config.json`, если файла нет.** Раньше ответ был «ok», а файл не появлялся.

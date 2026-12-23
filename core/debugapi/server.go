@@ -69,7 +69,20 @@ type ControllerFacade interface {
 
 	// Actions — may be no-ops if the facade doesn't want to expose them.
 	StartSingBox() error
-	StopSingBox() error
+	// CoreState — connected, connecting (запуск идёт) или disconnected.
+	CoreState() string
+	// StartCoreWait, ReconnectCore и StopCore ждут итога до срока; nil — ядро
+	// работает (ReconnectCore — поднято заново) или остановлено. ReconnectCore
+	// со сроком 0 не ждёт.
+	StartCoreWait(wait time.Duration) error
+	ReconnectCore(wait time.Duration) error
+	StopCore(limit time.Duration) (already bool, err error)
+	// Снимки настроек этого компьютера (/snapshots). note у возврата — что
+	// вернулось не так, настройки при этом уже на месте.
+	Snapshots() ([]SnapshotInfo, error)
+	TakeSnapshot(name string) error
+	RestoreSnapshot(name string) (vpnUp bool, note string, err error)
+	DeleteSnapshot(name string) error
 	UpdateSubscriptions() error
 	// PingAllProxies kicks the same ping-all flow as the Servers-tab
 	// "test" button. Returns after the sweep completes (may be slow with
@@ -305,8 +318,9 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		{"POST", "/debug/notify", ClassChange, true, "Show a test system notification the way the launcher does: {\"title\"?, \"body\"?}", s.handleDebugNotify},
 		{"GET", "/debug/goroutines", ClassRead, true, "Stack dump of all goroutines (text/plain, like SIGQUIT)", s.handleGoroutines},
 		{"POST", "/action/update-subs", ClassChange, true, "Re-fetch subscriptions and rebuild config", s.handleUpdateSubs},
-		{"POST", "/action/start", ClassChange, true, "Start the core", s.handleStart},
-		{"POST", "/action/stop", ClassDangerous, true, "Stop the core", s.handleStop},
+		{"POST", "/action/start", ClassChange, true, "Start the core (?wait=)", s.handleStart},
+		{"POST", "/action/reconnect", ClassChange, true, "Restart the core (?wait=)", s.handleReconnect},
+		{"POST", "/action/stop", ClassDangerous, true, "Stop the core and wait for it (?wait=)", s.handleStop},
 		{"POST", "/action/ping-all", ClassRead, true, "Latency-test all proxies", s.handlePingAll},
 		{"POST", "/action/rebuild-config", ClassChange, true, "Rebuild config.json from state", s.handleRebuildConfig},
 
@@ -362,6 +376,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.backupEndpoints()...)
 	// SPEC 223: журналы, переключение выхода, проверки и сводка для помощницы.
 	eps = append(eps, s.assistantEndpoints()...)
+	eps = append(eps, s.snapshotEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
@@ -602,18 +617,6 @@ func (s *Server) handleUpdateSubs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
-		return
-	}
-	if err := s.facade.StartSingBox(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
 // handleRebuildConfig — POST /action/rebuild-config
 //
 // Дёргает RebuildConfigIfDirty в обход restart sing-box: пересобирает
@@ -644,18 +647,6 @@ func (s *Server) handlePingAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.facade.PingAllProxies(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
-		return
-	}
-	if err := s.facade.StopSingBox(); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}

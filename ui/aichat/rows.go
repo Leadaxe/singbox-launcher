@@ -40,6 +40,12 @@ func (p *talkPage) newRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 		return p.runRow(e)
 	case chatcore.EntryRating:
 		return p.ratingRow(e)
+	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack:
+		icon := theme.NewDisabledResource(theme.InfoIcon())
+		if e.Kind == chatcore.EntryUndone {
+			icon = theme.NewDisabledResource(theme.ContentUndoIcon())
+		}
+		return line(icon, wayBackText(e))
 	default:
 		return p.noticeRow(e, retry)
 	}
@@ -186,16 +192,29 @@ func (p *talkPage) runRow(e chatcore.Entry) fyne.CanvasObject {
 	for i, c := range e.Calls {
 		column.Add(p.callRow(e, c, callRef{e.ID, i}))
 	}
-	if danger && (e.Deletes || e.Lost != "") {
-		lost := locale.T("This cannot be undone.")
+	if danger && (e.Deletes || e.Lost != "" || e.CannotUndo) {
+		texts := newColumn(-theme.InnerPadding())
 		if e.Lost != "" {
-			lost = present(e, e.Lost)
+			texts.Add(bold(locale.T("What will be lost")))
+			texts.Add(wrapped(present(e, e.Lost)))
 		}
-		column.Add(widget.NewSeparator())
-		column.Add(newColumn(-theme.InnerPadding(), bold(locale.T("What will be lost")), wrapped(lost)))
+		if text := returnText(e); text != "" {
+			label := wrapped(text)
+			if e.CannotUndo {
+				label.Importance = widget.DangerImportance
+			}
+			texts.Add(label)
+		}
+		if len(texts.Objects) > 0 {
+			column.Add(widget.NewSeparator())
+			column.Add(texts)
+		}
 	}
 	if text := thenText(e); text != "" {
 		column.Add(hint(text))
+	}
+	if e.OffersUndo {
+		column.Add(container.NewHBox(layout.NewSpacer(), p.undoAllButton()))
 	}
 	switch e.State {
 	case chatcore.CardCancelled:
@@ -223,6 +242,11 @@ func (p *talkPage) runRow(e chatcore.Entry) fyne.CanvasObject {
 				// drawn anew without the button.
 				p.w.background(func() bool { return p.w.chat.Disable(e.ID) }, func(bool) {})
 			}))
+		}
+		if e.NoRollback && e.Changes {
+			label := wrapped(locale.T(noRollbackText))
+			label.Importance = widget.DangerImportance
+			column.Add(label)
 		}
 		column.Add(buttons(locale.T("Cancel"), func() { p.w.chat.Decline(e.ID) },
 			yes, importance, func() { p.w.chat.Approve(e.ID) }, between...))
@@ -324,6 +348,8 @@ func (p *talkPage) callRow(e chatcore.Entry, c chatcore.CallView, ref callRef) f
 
 func callStatus(e chatcore.Entry, c chatcore.CallView) fyne.CanvasObject {
 	switch {
+	case c.Done && e.Undone && c.OK && !c.Skipped:
+		return iconBeside(theme.NewDisabledResource(theme.ContentUndoIcon()), 7, 0)
 	case c.Done && c.Skipped:
 		return iconBeside(theme.NewDisabledResource(theme.ContentRemoveIcon()), 7, 0)
 	case c.Done:
@@ -340,7 +366,8 @@ func callStatus(e chatcore.Entry, c chatcore.CallView) fyne.CanvasObject {
 func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 	icon, style := theme.InfoIcon(), cardStyle
 	switch e.Notice {
-	case chatcore.NoticeOffline, chatcore.NoticeUpstream:
+	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeStillOffline,
+		chatcore.NoticeUndoFailed, chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
 		icon = theme.WarningIcon()
 	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit, chatcore.NoticeCodeLimit:
 		icon = theme.HistoryIcon()
@@ -348,8 +375,26 @@ func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 		icon, style = theme.NewErrorThemedResource(theme.ErrorIcon()), dangerStyle
 	}
 	column := newColumn(0, wrapped(noticeText(e)))
-	if retry && e.Notice != chatcore.NoticeMessage && e.Notice != chatcore.NoticeRevoked {
-		column.Add(container.NewHBox(widget.NewButton(locale.T("Try again"), p.w.chat.Retry)))
+	var action *widget.Button
+	switch e.Notice {
+	case chatcore.NoticeMessage, chatcore.NoticeRevoked:
+	case chatcore.NoticeUndoFailed:
+		action = widget.NewButton(locale.T("Try again"), func() { p.w.chat.UndoStep() })
+	case chatcore.NoticeUndoAllFailed:
+		action = widget.NewButton(locale.T("Try again"), func() { p.w.chat.UndoAll() })
+	case chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
+		action = widget.NewButton(locale.T("Undo changes"), func() { p.w.chat.UndoStep() })
+	default:
+		if retry {
+			action = widget.NewButton(locale.T("Try again"), p.w.chat.Retry)
+		}
+	}
+	if action != nil {
+		row := container.NewHBox(action)
+		if e.Notice == chatcore.NoticeStillOffline && p.view.CanUndo {
+			row.Add(p.undoAllButton())
+		}
+		column.Add(row)
 	}
 	return newPanel(style, cardPad, container.NewBorder(nil, nil,
 		iconBeside(icon, 7, 8), nil, column))

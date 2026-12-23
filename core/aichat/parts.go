@@ -52,7 +52,10 @@ func outageEnd(calls []Call, i int) int {
 		(path == stopPath || len(s) == 5 && s[0] == "remote" && s[3] == "core" && s[4] == "stop") {
 		start := strings.TrimSuffix(path, "stop") + "start"
 		for k := i + 1; k < len(calls); k++ {
-			if calls[k].Method == http.MethodPost && strings.TrimSuffix(calls[k].path(), "/") == start {
+			if calls[k].Method != http.MethodPost {
+				continue
+			}
+			if p := strings.TrimSuffix(calls[k].path(), "/"); p == start || path == stopPath && p == reconnectPath {
 				return k + 1
 			}
 		}

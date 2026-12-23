@@ -180,6 +180,9 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 	for _, e := range v.Entries {
 		retry := e.ID == lastNotice && v.CanRetry
 		key := p.rowKey(e, retry)
+		if e.OffersUndo || e.Kind == chatcore.EntryNotice {
+			key += "|undo" + strconv.FormatBool(v.CanUndo)
+		}
 		row, ok := p.rows[e.ID]
 		if !ok || row.key != key {
 			row = feedRow{key: key, object: p.newRow(e, retry)}
@@ -192,7 +195,11 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 	}
 	p.rows = rows
 	if v.Busy {
-		p.thinking.start(v.Status)
+		status := v.Status
+		if text := phaseText(v.Phase); text != "" {
+			status = text
+		}
+		p.thinking.start(status)
 		objects = append(objects, p.thinking.content)
 	} else {
 		p.thinking.stop()
@@ -313,6 +320,23 @@ func (p *talkPage) newConversation() {
 	}
 	p.w.ask(locale.T("Start a new conversation?"), locale.T(newConversationText), locale.T("New conversation"), false,
 		func() { p.w.chat.NewConversation() })
+}
+
+// undoAll — the settings go back after a question.
+func (p *talkPage) undoAll() {
+	since := p.view.UndoSince
+	if since == nil {
+		return
+	}
+	p.w.ask(locale.T("Undo all changes?"), locale.Tf(undoAllText, since.Local().Format(clockFormat)), locale.T("Undo all"), false,
+		func() { p.w.chat.UndoAll() })
+}
+
+// undoAllButton — grey while the chat is busy.
+func (p *talkPage) undoAllButton() *widget.Button {
+	b := widget.NewButtonWithIcon(locale.T("Undo all"), theme.ContentUndoIcon(), p.undoAll)
+	setEnabled(b, p.view.CanUndo)
+	return b
 }
 
 func (p *talkPage) report(id int64) {

@@ -18,6 +18,7 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
 		{"POST", "/aichat/message", ClassChange, true, "Send a message: {\"text\"}; the answer appears in /aichat/state", h.message},
 		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|disable|decline|report|good|bad, \"note\"?}", h.decision},
+		{"POST", "/aichat/undo", ClassDangerous, true, "Undo the changes of the assistant: {\"what\": all|step}; the end is in /aichat/state (phase)", h.undo},
 		{"POST", "/aichat/new", ClassDangerous, true, "Start a new conversation; the current one is erased here", h.newConversation},
 		{"POST", "/aichat/off", ClassDangerous, true, "Turn the chat off: the code is freed, the conversation is erased here", h.off},
 	}
@@ -113,6 +114,27 @@ func (h aiChatHandlers) decision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.done(w, ok, "not done: no such entry in this state, the chat is busy or the server did not answer")
+}
+
+// undo — кнопки Undo all и Undo changes.
+func (h aiChatHandlers) undo(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		What string `json:"what"`
+	}
+	if !h.post(w, r, &req) {
+		return
+	}
+	ok := false
+	switch req.What {
+	case "all":
+		ok = h.chat.UndoAll()
+	case "step":
+		ok = h.chat.UndoStep()
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "what must be all or step"})
+		return
+	}
+	h.done(w, ok, "nothing to undo or the chat is busy, see can_undo in /aichat/state")
 }
 
 func (h aiChatHandlers) newConversation(w http.ResponseWriter, r *http.Request) {

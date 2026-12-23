@@ -130,16 +130,37 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "Downloads every subscription again and rebuilds config.json. Waits for the end. 500 with the reason when none could be refreshed or the config was not built. The running core keeps the old config until it is restarted.",
 	},
 	"POST /action/start": {
-		Description: "Starts the core. Classic engine: waits up to 60 s, {\"ok\":true} — it is running, 500 — it is not, with the reason; a password prompt of the system may appear. Service engine: answers at once, check GET /state. To restart: POST /action/stop, then this call.",
+		Description: "Starts the core. already_running true — it was on before the call: nothing was started and a changed config is not applied, use POST /action/reconnect; already_connecting — a start was on its way, the call joined it. With wait: connected and waited_ms when the VPN is up, 504 {error:{code:\"not_connected\",message},state,reason,waited_ms} when it is not. Without wait: classic engine waits up to 60 s, 500 — not started, with the reason; service engine answers at once, check GET /state. On the classic engine a password prompt of the system may appear.",
+		Query:       []helpParam{query("wait", false, "seconds, 1..60: answer when the VPN is up")},
+	},
+	"POST /action/reconnect": {
+		Description: "Stops the core and starts it again on the saved settings: this is how changes begin to work. A stopped core is started. With wait: connected and waited_ms when the VPN is up anew, 504 {error:{code:\"not_connected\",message},state,reason,waited_ms} when it is not; without wait answers at once. On the classic engine a password prompt of the system may appear.",
+		Query:       []helpParam{query("wait", false, "seconds, 1..60: answer when the VPN is up anew")},
 	},
 	"POST /action/stop": {
-		Description: "Stops the core: the VPN goes down and every connection through it is dropped. If this conversation itself goes through the VPN, it may be interrupted. Start again with POST /action/start.",
+		Description: "Stops the core: the VPN goes down and every connection through it is dropped. If this conversation itself goes through the VPN, it may be interrupted. Answers when the core has stopped: already_stopped (it was off before the call), waited_ms; waits up to 10 s, 504 {error:{code:\"not_stopped\",message},state,waited_ms} — not yet, the stop may go on. Start again with POST /action/start.",
+		Query:       []helpParam{query("wait", false, "seconds, 1..60, instead of 10")},
 	},
 	"POST /action/ping-all": {
 		Description: "Measures the delay of every node of the group shown on the Servers tab, like its test button. Results appear in GET /proxies (Delay).",
 	},
 	"POST /action/rebuild-config": {
 		Description: "Builds config.json from the saved state if it changed; does not restart the core. {\"ok\":true} — built or nothing to do; 500 with config_rebuilt false — the build failed or the core rejected the new config, the previous file stays.",
+	},
+
+	"GET /snapshots": {
+		Description: "Snapshots of the settings of this computer: name, saved_at, expires_at, vpn_up, size_bytes. The launcher deletes a snapshot 24 hours after it was taken. ai_step and ai_start belong to the AI chat: they can be restored, not made or deleted.",
+	},
+	"POST /snapshots": {
+		Description: "Takes a snapshot of this computer: the whole saved state, the subscription User-Agent, the chosen nodes, VPN on or off. config.json and rule set files are not in it: a restore builds them again. 201 with the list; 409 — the name is taken. Remote machines are not in it.",
+		Body: body(`{"name":"before_test"}`,
+			must("name", "string", "up to 50 characters: A-Z, a-z, 0-9, - and _")),
+	},
+	"POST /snapshots/{snapshot}/restore": {
+		Description: "Puts the settings back as in the snapshot and rebuilds config.json; everything changed after it is lost. The snapshot stays. {ok, restored, vpn_up, vpn_error?}: vpn_up — was the VPN on in the snapshot; vpn_error — the settings are back but something else is not, with the reason. Service engine: the VPN returns to what it was, up to 60 s. Classic engine: the VPN is not started, stopped or restarted, the system may ask for a password. Not returned: changes on remote machines, files sent, cleared traffic.",
+	},
+	"DELETE /snapshots/{snapshot}": {
+		Description: "Deletes a snapshot; answers with the list. 409 for ai_step and ai_start.",
 	},
 
 	"GET /state/full": {

@@ -26,6 +26,7 @@ const (
 	evRating       = "rating"
 	evContinue     = "continue"
 	evReport       = "report"
+	evUndoneAll    = "undone_all"
 )
 
 // Error codes of the server the client acts on.
@@ -74,6 +75,10 @@ type stepRequest struct {
 	// DeleteChoice — "all": the card of a deletion offers to switch off anything
 	// that has a switch, the model need not ask in words.
 	DeleteChoice string `json:"delete_choice"`
+	// Snapshots — the launcher puts the settings back when a batch of changes
+	// cuts it off from the server, takes no_rollback in a batch and wait in the
+	// calls that bring the VPN up, and has /snapshots.
+	Snapshots bool `json:"snapshots,omitempty"`
 	// Level and Permissions only tell the model what to expect: the launcher
 	// decides by itself.
 	Level       Level           `json:"level"`

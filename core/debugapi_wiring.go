@@ -90,56 +90,42 @@ func (f *debugAPIFacade) GetLastUpdateSucceededAt() time.Time {
 // Сроки, за которые Debug API ждёт исход действия в классическом режиме.
 const (
 	debugAPIStartTimeout = 60 * time.Second
-	debugAPIStopTimeout  = 10 * time.Second
 	// debugAPIStartSettle — сколько ядро должно проработать, чтобы старт
 	// считался состоявшимся: отвергнутый на старте конфиг роняет его сразу.
 	debugAPIStartSettle = 2 * time.Second
 )
 
 // StartSingBox в классическом режиме ждёт исхода: nil — ядро работает. В
-// режиме службы — прежнее поведение: запуск уходит в фон.
+// режиме службы запуск уходит в фон.
 func (f *debugAPIFacade) StartSingBox() error {
 	if f.ac.BackendMode() != BackendClassic || f.ac.ProcessService == nil {
-		StartSingBoxProcess()
-		return nil
+		_, err := f.ac.startCore()
+		return err
 	}
-	done := make(chan error, 1)
-	go func() { done <- f.ac.ProcessService.Start() }()
-	select {
-	case err := <-done:
-		if err != nil {
-			return err
-		}
-	case <-time.After(debugAPIStartTimeout):
+	err := f.ac.StartCoreWait(debugAPIStartTimeout)
+	if errors.Is(err, errCoreWaitTimeout) {
 		return fmt.Errorf("the start has not finished in %d s and goes on (a password prompt or a question may be open)", int(debugAPIStartTimeout/time.Second))
 	}
-	time.Sleep(debugAPIStartSettle)
-	if !f.ac.RunningState.IsRunning() {
-		return errors.New("sing-box stopped right after the start, see the core log")
-	}
-	return nil
+	return err
 }
 
-// StopSingBox в классическом режиме ждёт исхода: nil — ядро не работает и
-// запуск, если он шёл, отменён.
-func (f *debugAPIFacade) StopSingBox() error {
-	if b := f.ac.Backend(); b != nil {
-		b.StopVPN()
-	}
-	if f.ac.BackendMode() != BackendClassic {
-		return nil
-	}
-	for deadline := time.Now().Add(debugAPIStopTimeout); f.ac.CoreRunningOrStarting(); {
-		if time.Now().After(deadline) {
-			if f.ac.RunningState.IsRunning() {
-				return errors.New("sing-box is still running: the stop failed or its password prompt is open")
-			}
-			return errors.New("the start is cancelled but has not finished yet (its password prompt may be open)")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return nil
+func (f *debugAPIFacade) StartCoreWait(wait time.Duration) error { return f.ac.StartCoreWait(wait) }
+
+func (f *debugAPIFacade) ReconnectCore(wait time.Duration) error { return f.ac.ReconnectCore(wait) }
+
+func (f *debugAPIFacade) StopCore(limit time.Duration) (bool, error) { return f.ac.StopCore(limit) }
+
+func (f *debugAPIFacade) CoreState() string { return f.ac.coreState() }
+
+func (f *debugAPIFacade) Snapshots() ([]debugapi.SnapshotInfo, error) { return f.ac.Snapshots() }
+
+func (f *debugAPIFacade) TakeSnapshot(name string) error { return f.ac.TakeSnapshot(name) }
+
+func (f *debugAPIFacade) RestoreSnapshot(name string) (bool, string, error) {
+	return f.ac.RestoreSnapshot(name)
 }
+
+func (f *debugAPIFacade) DeleteSnapshot(name string) error { return f.ac.DeleteSnapshot(name) }
 
 func (f *debugAPIFacade) PingAllProxies() error {
 	// The pingAllProxies implementation is a closure inside proxy_list_panel.go

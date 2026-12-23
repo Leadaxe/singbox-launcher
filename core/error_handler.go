@@ -27,6 +27,7 @@ func (ac *AppController) showErrorUI(category string, err error) {
 
 // ShowStartupError shows an error when sing-box fails to start.
 func (ac *AppController) ShowStartupError(err error) {
+	ac.noteStartProblem(err)
 	ac.showErrorUI("StartupError", fmt.Errorf("%s", locale.Tf(startupText, err.Error())))
 }
 
@@ -36,6 +37,7 @@ func (ac *AppController) ShowStartupError(err error) {
 //
 // Сборка ждёт ответа человека — вместо ошибки поднимается окно с вопросом.
 func (ac *AppController) ShowRebuildError(err error) {
+	ac.noteStartProblem(err)
 	if errors.Is(err, ErrRebuildAwaitingAnswer) {
 		ac.showPendingQuestion()
 		return

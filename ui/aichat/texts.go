@@ -24,9 +24,12 @@ const (
 	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                        // l10n-key
 	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
-	bypassOnText  = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine." // l10n-key
-	bypassOffText = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                // l10n-key
-	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations."                                       // l10n-key
+	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine."                                       // l10n-key
+	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                      // l10n-key
+	undoAllText    = "The settings will return to how they were before the assistant's first change at %s. What you changed yourself after that will be undone too. The VPN may drop for a moment." // l10n-key
+	noRollbackText = "If the connection to the assistant is lost after this, the changes will not be undone automatically."                                                                         // l10n-key
+
+	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations." // l10n-key
 
 	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before deleting data." // l10n-key
 	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                     // l10n-key
@@ -142,12 +145,75 @@ func noticeText(e chatcore.Entry) string {
 		return locale.T("The limit of this promo code is used up.")
 	case chatcore.NoticeRevoked:
 		return locale.T("Your promo code was revoked. The chat is closed on this device.")
+	case chatcore.NoticeUndoFailed:
+		return locale.T("The connection to the assistant was lost, and the changes could not be undone.")
+	case chatcore.NoticeUndoAllFailed:
+		return locale.T("The changes could not be undone.")
+	case chatcore.NoticeStillOffline:
+		return locale.T("The changes were undone, but there is still no connection to the assistant.")
+	case chatcore.NoticeUndoAsk:
+		return locale.T("There is no connection to the assistant after its changes. The settings have changed since then: undoing will remove those edits too.")
+	case chatcore.NoticeUndoAskPlain:
+		return locale.T("There is no connection to the assistant after its changes.")
 	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit:
 		if e.RetryAt != nil {
 			return limitText(e, *e.RetryAt)
 		}
 	}
 	return present(e, e.Text)
+}
+
+// phaseText — what the launcher does after the changes; empty — nothing.
+func phaseText(p chatcore.GuardPhase) string {
+	switch p {
+	case chatcore.PhaseChecking:
+		return locale.T("Checking the connection to the assistant…")
+	case chatcore.PhaseWaitingNetwork:
+		return locale.T("Waiting for the network to check the connection…")
+	case chatcore.PhaseRestoring:
+		return locale.T("Undoing the changes…")
+	}
+	return ""
+}
+
+// wayBackText — a line about the saved settings, a restore or the VPN turned on
+// again.
+func wayBackText(e chatcore.Entry) string {
+	note := e.Text
+	switch note {
+	case chatcore.NoteRestartVPN, chatcore.NoteStartVPN, chatcore.NoteStopVPN, chatcore.NotePassword:
+		note = locale.T(note)
+	}
+	text := ""
+	switch {
+	case e.Kind == chatcore.EntrySaved && e.At != nil:
+		return locale.Tf("The settings were kept until %s.", e.At.Local().Format(clockFormat))
+	case e.Kind == chatcore.EntrySaved:
+		return locale.T("Settings saved. You can bring them back with Undo all.")
+	case e.Kind == chatcore.EntryVPNBack && note != "":
+		return locale.Tf("The VPN did not turn back on: %s", note)
+	case e.Kind == chatcore.EntryVPNBack:
+		return locale.T("The changes stopped on an error. The app turned the VPN back on.")
+	case e.All:
+		text = locale.T("All changes were undone.")
+	default:
+		text = locale.T("The connection to the assistant was lost, the changes were undone.")
+	}
+	return strings.TrimSpace(text + " " + note)
+}
+
+// returnText — can the lost be brought back. The button is named only while it
+// is there or will be; nothing is said of what is undone or refused.
+func returnText(e chatcore.Entry) string {
+	switch {
+	case e.State == chatcore.CardCancelled || e.Undone:
+		return ""
+	case e.CannotUndo:
+		return locale.T("This cannot be undone.")
+	case e.State != chatcore.CardDone || e.OffersUndo:
+		return locale.T("You can bring it back with “Undo all”.")
+	}
+	return ""
 }
 
 func limitText(e chatcore.Entry, at time.Time) string {
@@ -193,6 +259,8 @@ func transcript(v chatcore.View, now time.Time) string {
 			}
 		case chatcore.EntryRun:
 			parts = append(parts, runTranscript(e))
+		case chatcore.EntryUndone, chatcore.EntryVPNBack:
+			parts = append(parts, "↩ "+wayBackText(e))
 		}
 	}
 	return strings.Join(parts, "\n\n") + "\n"

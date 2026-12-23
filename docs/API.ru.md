@@ -69,8 +69,8 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 | `class` | Смысл |
 |---|---|
 | `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` |
-| `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить ядро, пересобрать конфиг; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
-| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
+| `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить и перезапустить ядро, пересобрать конфиг, снять снимок настроек; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
+| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
 Того, у кого есть токен, класс не ограничивает: он нужен вызывающему, который решает, спросить ли сначала человека. Команда, добавленная без класса, показывается как `dangerous`.
 
@@ -284,7 +284,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` это маркеры `lx_backup`, которые понимает импорт, `writes` — имена форматов, которые принимает `?format=` |
 | GET | `/backup/export` | Файл бэкапа (формат 1.0) телом ответа. Направления едут телом после слияния — шаблон или пресет плюс патчи, как в `/state/outbounds/resolved`. `?format=` можно не указывать или указать `1.0`; `?format=0.12` отвечает `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` заворачивает файл в `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json`. Работающее ядро не перезапускается и остаётся на прежнем конфиге: вызовите `/action/stop`, затем `/action/start` |
+| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json`. Работающее ядро не перезапускается и остаётся на прежнем конфиге: вызовите `/action/reconnect` |
 
 Потери экспорта не молчаливы: без конверта коды едут заголовком `X-Backup-Warnings` JSON-массивом, с `?envelope=1` — полем `warnings`. У простого ответа есть и `Content-Disposition` с тем же предлагаемым именем файла, что показывает UI.
 
@@ -324,8 +324,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 | Метод | Путь | Что делает |
 |---|---|---|
 | POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — synchronous re-fetch всех подписок. `500` с причиной, если не обновилась ни одна или после обновления не собрался конфиг (подписки при этом обновлены) |
-| POST | `/action/start` | Запускает sing-box. Классический режим: ждёт исхода до 60 с. `{"ok":true}` — ядро работает; `500 {"error":"…"}` — не работает, с причиной (`sing-box is already running`, не собрался конфиг, отменён ввод пароля) либо запуск не закончился за 60 с и продолжается. Режим службы: отвечает сразу, запуск идёт в фоне |
-| POST | `/action/stop` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Классический режим: ждёт исхода до 10 с. `{"ok":true}` — ядро не работает; `500 {"error":"…"}` — ещё работает либо открыто окно пароля. Режим службы: отвечает сразу |
+| POST | `/action/start?wait=` | Запускает sing-box. `already_running` — ядро работало и до вызова: ничего не запущено, изменённый конфиг не применён; `already_connecting` — вызов присоединился к идущему запуску. `wait=1..60` (секунды), оба режима: `connected`, `waited_ms`, когда VPN поднялся; `504 {"error":{"code":"not_connected","message"},"state","reason","waited_ms"}` — не поднялся. Без `wait` классический режим ждёт до 60 с, `500 {"error":"…"}` — ядро не работает, с причиной, либо запуск ещё идёт; режим службы отвечает сразу |
+| POST | `/action/reconnect?wait=` | Перезапускает sing-box на сохранённых настройках; остановленный — запускает. `wait` — как у `/action/start`, но считается новый подъём ядра, а не прежний. Без `wait` отвечает сразу |
+| POST | `/action/stop?wait=` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Ждёт остановки до 10 с, `wait=1..60` меняет срок: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — ядро ещё работает либо открыто окно пароля |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |
 | POST | `/action/rebuild-config` | Пересобирает `config.json`, если состояние менялось после прошлой сборки или файла нет. `{"ok":true}` — собран либо пересобирать нечего; `500 {"error":"…","config_rebuilt":false}` — сборка не удалась, Default direction использовать нельзя либо ядро отвергло новый конфиг; прежний `config.json`, если он был, остаётся на диске |
 
@@ -338,6 +339,28 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/rebuild-config"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/stop"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 ```
+
+---
+
+## Снимки настроек `/snapshots`
+
+Настройки этого компьютера под именем и возврат к ним без перезапуска лаунчера.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/snapshots` | `{"snapshots":[{"name","saved_at","expires_at","vpn_up","size_bytes"}]}`, новые первыми |
+| POST | `/snapshots` | `{"name"}` — снять снимок, `201` со списком. Имя — до 50 знаков `A-Z a-z 0-9 - _`; занятое → `409` |
+| POST | `/snapshots/{name}/restore` | Вернуть настройки: `{"ok","restored","vpn_up","vpn_error"?}`. `vpn_up` — был ли VPN включён в снимке; `vpn_error` — настройки вернулись, что-то другое нет, с причиной. Снимок остаётся |
+| DELETE | `/snapshots/{name}` | Удалить снимок, в ответ — список |
+
+- В снимке: `state.json` байт в байт, User-Agent подписок, выбранные в группах узлы, включён ли VPN. `config.json` и
+  файлы наборов правил не хранятся: возврат пересобирает конфиг так же, как правка.
+- Всё, что изменили после снимка, теряется. Не возвращаются изменения на удалённых машинах и очищенные записи трафика.
+- Режим службы: возврат приводит VPN к прежнему состоянию, до 60 с, с одним перезапуском, если ядро работает на другом
+  конфиге. Классический режим: VPN не трогается, потому что система может спросить пароль; что сделать — в `vpn_error`.
+- Файлы — `bin/snapshots/<имя>.json` в каталоге данных, с ключами, как и `state.json`. Через сутки после снятия снимок
+  удаляет сам лаунчер: по таймеру, а если был закрыт — при следующем запуске.
+- `ai_step` и `ai_start` ведёт AI-чат: их видно и можно вернуть, создать и удалить нельзя (`409`).
 
 ---
 
@@ -668,10 +691,11 @@ URL-тест одного узла (`delay_ms`, `error`); `GET /pool?group=` —
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| GET | `/aichat/state` | Активация, занят ли чат, строка состояния, `can_write`, записи разговора с их `id` и состоянием карточек |
+| GET | `/aichat/state` | Активация, занят ли чат, строка состояния, `can_write`, `phase` (`checking`, `waiting_network`, `restoring` — лаунчер проверяет связь после изменений или отменяет их), `can_undo`, `undo_since`, записи разговора с их `id` и состоянием карточек |
 | POST | `/aichat/activate` | `{"code"}` — активировать промокод; он остаётся за этим устройством. `409` — код не принят, `502` — нет связи с сервером чата |
 | POST | `/aichat/message` | `{"text"}` — отправить сообщение. `{"ok":true}` значит, что оно принято; ответ появится в `/aichat/state`. `409` — сейчас чат сообщений не принимает (`can_write`) |
 | POST | `/aichat/decision` | `{"id", "action", "note"?}` — решение по записи: `approve` или `decline` карточку, `disable` — выключить вещь вместо единственного удаления на карточке (у записи есть `can_disable`; состояние перед этим перечитывается), `report` на ответ, `good` или `bad` — оценка разговора, `note` уходит вместе с ней. `approve` исполняет вызовы карточки. `409` — такой записи в этом состоянии нет |
+| POST | `/aichat/undo` | `{"what"}` — `all`: кнопка **Undo all**, `step`: **Undo changes** на плашке о пропавшей связи. Работа идёт и после ответа: она кончилась, когда `phase` в `/aichat/state` пуст. `409` — отменять нечего (`can_undo`) либо чат занят |
 | POST | `/aichat/new` | Начать новый разговор; текущий на этом компьютере стирается. `409` — идут вызовы |
 | POST | `/aichat/off` | Выключить чат: код освобождается, разговор на этом компьютере стирается. `409` — нет связи с сервером чата, ничего не изменилось |
 
@@ -773,6 +797,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/clash_url_check.go` | `/assistant/check-url` в обычном режиме |
 | `core/debugapi/logs_endpoint.go` | `/logs` |
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
+| `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
+| `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |

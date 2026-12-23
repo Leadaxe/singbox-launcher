@@ -23,6 +23,7 @@ func pathParam(r *http.Request, name string) string {
 		"tag":      "chains",
 		"outbound": "impair",
 		"node":     "outbounds",
+		"snapshot": "snapshots",
 	}[name]
 	if !ok {
 		return ""

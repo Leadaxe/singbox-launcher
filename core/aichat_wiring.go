@@ -57,6 +57,7 @@ func (ac *AppController) AIChat() *aichat.Controller {
 			VPNOn:    func() bool { return ac.RunningState != nil && ac.RunningState.IsRunning() },
 			Device:   ac.aiChatDevice,
 		},
+		Guard:     ac.newChatGuard(),
 		Transport: aiChatTransport(),
 	})
 	server.EnableAIChat(aiChat)

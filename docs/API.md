@@ -69,8 +69,8 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 | `class` | Meaning |
 |---|---|
 | `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, and the same calls of a machine under `/remote/machines/{id}/…` |
-| `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting the core, rebuilding the config; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
-| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
+| `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting and restarting the core, rebuilding the config, taking a snapshot; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
+| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
 The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
 
@@ -284,7 +284,7 @@ Export writes **format 1.0** only: the file is the launcher state, so per-node r
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` are the `lx_backup` markers import understands, `writes` the format names `?format=` accepts |
 | GET | `/backup/export` | The backup file (format 1.0) as the response body. Directions carry their merged body — template or preset plus patches, the same as `/state/outbounds/resolved`. `?format=` may be omitted or `1.0`; `?format=0.12` answers `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` wraps the file as `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json`. A running core is not restarted and keeps the previous config: call `/action/stop`, then `/action/start` |
+| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json`. A running core is not restarted and keeps the previous config: call `/action/reconnect` |
 
 Export losses are never silent: without the envelope the codes travel in the `X-Backup-Warnings` header as a JSON array; with `?envelope=1` they are the `warnings` field. The plain response also carries `Content-Disposition` with the same suggested filename the UI offers.
 
@@ -324,8 +324,9 @@ All are `POST`-only (`GET` → 405) and synchronous (they block until done). Suc
 | Method | Path | What it does |
 |---|---|---|
 | POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — a synchronous re-fetch of every subscription. `500` with the reason when none of them could be refreshed, or when the config was not rebuilt afterwards (the subscriptions are updated then) |
-| POST | `/action/start` | Starts sing-box. Classic engine: waits for the outcome, up to 60 s. `{"ok":true}` — the core is running; `500 {"error":"…"}` — it is not, with the reason (`sing-box is already running`, the config was not built, the password prompt was cancelled), or the start has not finished in 60 s and goes on. Service engine: replies at once, the start goes on in the background |
-| POST | `/action/stop` | Stops sing-box; a start that is still being prepared is cancelled. Classic engine: waits for the outcome, up to 10 s. `{"ok":true}` — the core is not running; `500 {"error":"…"}` — it still is, or a password prompt is open. Service engine: replies at once |
+| POST | `/action/start?wait=` | Starts sing-box. `already_running` — it was on before the call: nothing is started and a changed config is not applied; `already_connecting` — the call joined a start on its way. `wait=1..60` (seconds), both engines: `connected`, `waited_ms` when the VPN is up; `504 {"error":{"code":"not_connected","message"},"state","reason","waited_ms"}` when it is not. Without `wait`, classic engine: waits up to 60 s, `500 {"error":"…"}` — the core is not running, with the reason, or the start goes on; service engine: replies at once |
+| POST | `/action/reconnect?wait=` | Restarts sing-box on the saved settings; a stopped one is started. `wait` as in `/action/start`, but a new start of the core counts, not the previous one. Without `wait` replies at once |
+| POST | `/action/stop?wait=` | Stops sing-box; a start that is still being prepared is cancelled. Waits until the core has stopped, up to 10 s, `wait=1..60` changes the limit: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — it still runs, or a password prompt is open |
 | POST | `/action/ping-all` | Latency-tests every proxy. **Caveat:** a silent no-op when UIService is not initialized (a headless edge case) |
 | POST | `/action/rebuild-config` | Rebuilds `config.json` when the state has changed since the last build or the file is missing. `{"ok":true}` — built, or nothing to rebuild; `500 {"error":"…","config_rebuilt":false}` — the build failed, no Default direction is usable, or the core rejected the new config; the previous `config.json`, if there was one, stays on disk |
 
@@ -338,6 +339,28 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/rebuild-config"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/stop"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 ```
+
+---
+
+## Snapshots `/snapshots`
+
+The settings of this computer under a name and the way back to them without restarting the launcher.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/snapshots` | `{"snapshots":[{"name","saved_at","expires_at","vpn_up","size_bytes"}]}`, newest first |
+| POST | `/snapshots` | `{"name"}` — take a snapshot, `201` with the list. The name — up to 50 characters of `A-Z a-z 0-9 - _`; a taken one → `409` |
+| POST | `/snapshots/{name}/restore` | Put the settings back: `{"ok","restored","vpn_up","vpn_error"?}`. `vpn_up` — was the VPN on in the snapshot; `vpn_error` — the settings are back, something else is not, with the reason. The snapshot stays |
+| DELETE | `/snapshots/{name}` | Delete a snapshot, answers with the list |
+
+- In a snapshot: `state.json` byte for byte, the subscription User-Agent, the nodes chosen in groups, VPN on or off.
+  `config.json` and the rule set files are not kept: a restore rebuilds the config the way an edit does.
+- Everything changed after the snapshot is lost. Not returned: changes on remote machines, cleared traffic records.
+- Service engine: a restore brings the VPN to what it was, up to 60 s, with one restart when the core runs on another
+  config. Classic engine: the VPN is not touched, because the system may ask for a password; `vpn_error` says what to do.
+- Files: `bin/snapshots/<name>.json` in the data folder, with the keys, like `state.json`. The launcher deletes a
+  snapshot a day after it was taken: by a timer, and at the next start if it was closed.
+- `ai_step` and `ai_start` belong to the AI chat: they are listed and restored, not made or deleted (`409`).
 
 ---
 
@@ -671,10 +694,11 @@ promo code are never returned.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, the entries of the conversation with their `id` and the state of their cards |
+| GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, `phase` (`checking`, `waiting_network`, `restoring` — the launcher checks the link after changes or undoes them), `can_undo`, `undo_since`, the entries of the conversation with their `id` and the state of their cards |
 | POST | `/aichat/activate` | `{"code"}` — activate a promo code; it stays with this device. `409` — the code was not accepted, `502` — no connection to the chat server |
 | POST | `/aichat/message` | `{"text"}` — send a message. `{"ok":true}` means it was taken; the answer appears in `/aichat/state`. `409` — the chat does not take messages now (`can_write`) |
 | POST | `/aichat/decision` | `{"id", "action", "note"?}` — decide on an entry: `approve` or `decline` a card, `disable` — switch the thing off instead of the only deletion of the card (its entry has `can_disable`; the state is read again first), `report` an answer, `good` or `bad` — rate the conversation, `note` goes with the rating. `approve` runs the calls of the card. `409` — no such entry in this state |
+| POST | `/aichat/undo` | `{"what"}` — `all`: the **Undo all** button, `step`: **Undo changes** of a notice about a lost connection. The work goes on after the answer: `phase` in `/aichat/state` is empty when it is over. `409` — nothing to undo (`can_undo`) or the chat is busy |
 | POST | `/aichat/new` | Start a new conversation; the current one is erased on this computer. `409` — calls are running |
 | POST | `/aichat/off` | Turn the chat off: the code is freed, the conversation is erased on this computer. `409` — no connection to the chat server, nothing has changed |
 
@@ -780,6 +804,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/clash_url_check.go` | `/assistant/check-url` with the classic engine |
 | `core/debugapi/logs_endpoint.go` | `/logs` |
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
+| `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
+| `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |

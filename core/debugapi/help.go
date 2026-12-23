@@ -132,6 +132,7 @@ var pathParamDocs = map[string]string{
 	"conn_id":  "connection id from GET /remote/machines/{id}/connections",
 	"key":      "client key from GET /remote/machines/{id}/clients, URL-encoded",
 	"name":     "resource file name from GET /remote/machines/{id}/resources",
+	"snapshot": "snapshot name from GET /snapshots",
 }
 
 // helpPath — путь для справки: префиксный маршрут называет свой хвост.

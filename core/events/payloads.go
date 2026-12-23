@@ -102,6 +102,10 @@ const StateSourceSavedState = "saved-state"
 // машины заменили копией с другой машины (окно Edit).
 const StateSourceProfileCopy = "profile-copy"
 
+// StateSourceSnapshot — значение StateChangedPayload.Source, когда настройки
+// вернули к снимку (settings_snapshots.go).
+const StateSourceSnapshot = "snapshot"
+
 // StateSourceAppSetting — значение StateChangedPayload.Source, когда настройку
 // профиля записало другое окно приложения: уровень лога, Save choice у
 // Tailscale, «Switch to proxy mode», «Start without IPv6».

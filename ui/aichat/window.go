@@ -117,6 +117,7 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 	w.win.SetOnClosed(func() {
 		w.closed = true
 		unsubscribe()
+		go chat.Left()
 		close(done)
 		w.talk.thinking.stop()
 		if w.messageTimer != nil {
@@ -128,6 +129,7 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 	w.draw()
 	go func() {
 		chat.Open()
+		chat.Entered()
 		w.drawLater()
 	}()
 	go w.watchFocus(done)

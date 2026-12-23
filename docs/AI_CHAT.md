@@ -48,6 +48,24 @@ You see everything the assistant did: a check is a line with the command and its
 status on every line. Click a line to see the body of the request and the answer, with the name of its owner in place of
 a key. Of a long answer the first 20 lines are shown, **Copy all** copies the whole of it.
 
+## Taking the changes back
+
+- **Undo all.** Before the first change the launcher saves the settings and says so in the chat. The **Undo all** button
+  on the last card of changes returns them to that moment: servers, subscriptions, rules, DNS, chosen exits. What you
+  changed yourself after it is undone too. The button goes ten minutes after you close the window of the chat, when you
+  start a new conversation, and a day after the first change.
+- **Lost connection.** After its changes the launcher checks that the chat server still answers. If it answered before
+  them and stopped after, the launcher waits about half a minute, puts the settings back by itself and tells you and the
+  assistant. If you changed something yourself meanwhile, it asks first.
+- **The VPN turned off half-way.** When a set of changes turns the VPN off and stops on an error before turning it on,
+  the launcher turns it on again.
+
+Starting the VPN may need a password when the launcher runs the core itself and not through the service. Then the
+launcher does not start, stop or restart the VPN on its own: it says what to do.
+
+Changes on other machines, cleared traffic records and direct commands to the service cannot be taken back. A red card
+says so: **This cannot be undone.**
+
 ## Other machines
 
 Another machine is a router or a server you manage from the launcher. The assistant can do the same there as on this
@@ -72,6 +90,7 @@ It cannot record the traffic of another machine.
 | With every request of a conversation, if **Read configs** is allowed | The list of other machines: internal id, the name you gave, the operating system. No addresses or keys | Chat server, then the AI service |
 | The assistant asks for data, and this is allowed in the settings or you press **Send** | Only the kinds of data named in the chat | Chat server, then the AI service |
 | The assistant makes a check or a change | The result of each command, with keys replaced by labels; logs as they are | Chat server, then the AI service |
+| Before and after a change on this computer | A check that the chat server and the relay answer, without identifiers | Chat server, relay |
 | You report an answer or rate the conversation | The number of the answer, or the rating with your note | Chat server |
 | You turn the AI chat off | A request that frees the code | Chat server |
 
@@ -120,6 +139,9 @@ The `ai_chat` folder in the launcher's data folder holds the token, the promo co
 conversation with the answers of the launcher to the assistant's commands, labels in place of keys. These files are not
 part of backups. The conversation is erased when you start a new one, turn the chat
 off, when the code is revoked, and after 30 days.
+
+The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave
+the computer. The launcher deletes them itself when there is nothing to take back any more, at the latest after a day.
 
 ## What the server keeps
 

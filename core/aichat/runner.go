@@ -22,10 +22,11 @@ const (
 	// core) keep their own terms; this one is for a stuck handler.
 	callTimeout = 5 * time.Minute
 
-	rebuildPath = "/action/rebuild-config"
-	startPath   = "/action/start"
-	stopPath    = "/action/stop"
-	importPath  = "/backup/import"
+	rebuildPath   = "/action/rebuild-config"
+	startPath     = "/action/start"
+	reconnectPath = "/action/reconnect"
+	stopPath      = "/action/stop"
+	importPath    = "/backup/import"
 )
 
 // CallResult — the outcome of a call; Body already has labels instead of keys.
@@ -79,6 +80,8 @@ type batchRunner struct {
 	api     LocalAPI
 	labels  *secretLabels
 	collect func()
+	// watch — nil or around every change of a batch.
+	watch *editWatch
 	*classifier
 }
 
@@ -161,7 +164,7 @@ func leavesConfig(c Call) bool {
 		return true
 	}
 	switch s[0] {
-	case "remote", "traffic", "debug", "impair", "proxies", "outbounds", "logs", "chains", "assistant":
+	case "remote", "traffic", "debug", "impair", "proxies", "outbounds", "logs", "chains", "assistant", "snapshots":
 		return true
 	case "action":
 		return c.path() != "/action/update-subs"
@@ -201,7 +204,7 @@ func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool,
 			stopped = approved
 			continue
 		}
-		if c.Method == http.MethodPost && c.path() == startPath {
+		if startsVPN(c) {
 			// The settings may have been changed before the batch too; with
 			// nothing to rebuild the call does nothing.
 			rb := r.rebuild()
@@ -257,6 +260,10 @@ func (r *batchRunner) rebuild() *RebuildResult {
 }
 
 func (r *batchRunner) execute(c Call, approved bool) CallResult {
+	if r.watch != nil && c.class != ClassRead {
+		r.watch.before()
+		defer r.watch.after()
+	}
 	status, raw := r.call(c, approved)
 	debuglog.InfoLog("aichat: %s %s -> %d", c.Method, r.labels.maskText(c.path(), false), status)
 	r.collect()

@@ -946,7 +946,8 @@ func watchExternalStateChanges(
 						return
 					}
 					if !reload {
-						if p.Source == events.StateSourceSavedState || p.Source == events.StateSourceProfileCopy {
+						switch p.Source {
+						case events.StateSourceSavedState, events.StateSourceProfileCopy, events.StateSourceSnapshot:
 							presenter.KeepWindowSources()
 						}
 						return
@@ -974,6 +975,8 @@ func outsideWriteQuestion(source string) string {
 		return locale.T("A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
 	case events.StateSourceSavedState:
 		return locale.T("Another saved state was just made current while this window is open.\n\nReload settings — read it into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the state you switched to.")
+	case events.StateSourceSnapshot:
+		return locale.T("The changes made by the AI chat were just undone while this window is open.\n\nReload settings — read the restored settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the restored settings.")
 	case events.StateSourceProfileCopy:
 		return locale.T("The settings of another machine were just copied into this configuration while this window is open.\n\nReload settings — read them into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the copied settings.")
 	case events.StateSourceAppSetting:

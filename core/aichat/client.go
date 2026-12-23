@@ -36,6 +36,7 @@ const (
 	pathActivate   = "/v1/activate"
 	pathChat       = "/v1/chat"
 	pathDeactivate = "/v1/deactivate"
+	pathHealth     = "/health"
 
 	// The model thinks for long and the protocol has no stream.
 	chatTimeout = 5 * time.Minute
@@ -47,6 +48,7 @@ const (
 	provenDirectChatTimeout = 150 * time.Second
 	shortTimeout            = 30 * time.Second
 	addressTimeout          = 10 * time.Second
+	pingTimeout             = 8 * time.Second
 
 	maxReplyBytes    = 16 << 20
 	maxRelayRedirect = 5
@@ -67,6 +69,9 @@ type chatClient struct {
 	// directCuts — cuts of the direct way in a row. One happens on a restart of
 	// the VPN: if the way worked before, the relay takes over from the second.
 	directCuts int
+	// regionBlocked — the server does not serve this country directly: that it is
+	// alive promises nothing then.
+	regionBlocked bool
 }
 
 // newChatClient — transport nil means the default one.
@@ -142,6 +147,7 @@ func (c *chatClient) send(at address, path string, body []byte, token string, ti
 			if r == nil {
 				c.directCuts++
 			} else {
+				c.regionBlocked = r.errorCode == errRegion
 				c.directCuts = 0
 				c.directWorks = true
 			}
@@ -223,6 +229,48 @@ func (c *chatClient) viaRelayOnce(relay, path string, body []byte, token string,
 		return nil
 	}
 	return r
+}
+
+// ping — will the next step reach the assistant: both ways at once, without the
+// model.
+func (c *chatClient) ping(at address) bool {
+	c.mu.Lock()
+	ways := []string{at.Server + pathHealth, at.Relay}
+	if c.regionBlocked && at.Relay != "" {
+		ways = ways[1:]
+	}
+	c.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
+	defer cancel()
+	answers, tried := make(chan bool, len(ways)), 0
+	for _, way := range ways {
+		if way != "" {
+			tried++
+			go func(way string) { answers <- c.alive(ctx, way) }(way)
+		}
+	}
+	ok := false
+	for i := 0; i < tried && !ok; i++ {
+		ok = <-answers
+	}
+	debuglog.InfoLog("aichat: ping -> %v", ok)
+	return ok
+}
+
+// alive — a sign-in page of a network or a stub of the provider is not an
+// answer.
+func (c *chatClient) alive(ctx context.Context, target string) bool {
+	status, location, body, err := c.do(ctx, http.MethodGet, target, nil, http.Header{})
+	for i := 0; err == nil && status >= 300 && status < 400 && location != "" && i < maxRelayRedirect; i++ {
+		if !strings.HasPrefix(location, "https://") {
+			return false
+		}
+		status, location, body, err = c.do(ctx, http.MethodGet, location, nil, http.Header{})
+	}
+	var answer struct {
+		OK bool `json:"ok"`
+	}
+	return err == nil && json.Unmarshal(body, &answer) == nil && answer.OK
 }
 
 func (c *chatClient) do(ctx context.Context, method, target string, body []byte, header http.Header) (status int, location string, answer []byte, err error) {

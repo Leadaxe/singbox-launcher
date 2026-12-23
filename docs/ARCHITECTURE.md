@@ -1690,6 +1690,25 @@ in place of keys, the calls of the local API by their class, the conversation on
 A batch of calls is divided into cards by `batchParts`; the answers to the calls lie in
 `ai_chat/answers/<conversation>/`, apart from the conversation, and live as long as it does.
 The switch that replaces a deletion is found in the list of commands: `PATCH <path>/enabled`.
+
+A change may cut the chat off from its own server, so a batch with changes goes this way
+(`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
+answer after the calls while there was one before them → the snapshot is restored and the
+assistant is told (`rolled_back`). There are two snapshots: `ai_start`, before the first
+change of the conversation, is what **Undo all** returns to; `ai_step` is the last state in
+which the VPN worked and the link was checked on it. `ai_step` is not replaced while the
+changes are only saved: a good ping over the old config proves nothing. A fingerprint of the
+settings after each batch tells the edits of the person from those of the assistant; when
+there are any, the person is asked instead of a silent restore. A check put off (no network,
+the launcher was closed) is done later by a timer.
+
+The package reaches the launcher through the `Guard` interface; `core/settings_snapshots.go`
+implements it and `/snapshots` of the Debug API. A restore writes the bytes of `state.json`
+by the same way as a switch to a saved state (`replaceState`), then `RebuildConfigIfDirty`.
+In the service engine it brings the VPN back as well; in the classic one never, because a
+start may open the password prompt of the system. `core/core_run.go` counts the starts of
+the core and remembers on which `config.json` it runs.
+
 There is one `Controller` per process, `AppController.AIChat()`. The package knows neither
 `core/debugapi` nor Fyne: calls go through its `LocalAPI` interface, and
 `core/aichat_wiring.go` ties it to the handlers of the Debug API inside the process, so the

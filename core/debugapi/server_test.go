@@ -68,9 +68,21 @@ func (f *fakeFacade) GetPathsInfo() paths.PathsInfo {
 func (f *fakeFacade) GetLauncherVersion() string          { return "v-test" }
 func (f *fakeFacade) GetLastUpdateSucceededAt() time.Time { return f.lastSuccess }
 func (f *fakeFacade) StartSingBox() error                 { return nil }
-func (f *fakeFacade) StopSingBox() error                  { return nil }
-func (f *fakeFacade) UpdateSubscriptions() error          { return f.updateErr }
-func (f *fakeFacade) PingAllProxies() error               { return nil }
+func (f *fakeFacade) CoreState() string {
+	if f.running {
+		return "connected"
+	}
+	return "disconnected"
+}
+func (f *fakeFacade) StartCoreWait(time.Duration) error            { return nil }
+func (f *fakeFacade) ReconnectCore(time.Duration) error            { return nil }
+func (f *fakeFacade) StopCore(time.Duration) (bool, error)         { return !f.running, nil }
+func (f *fakeFacade) Snapshots() ([]SnapshotInfo, error)           { return nil, nil }
+func (f *fakeFacade) TakeSnapshot(string) error                    { return nil }
+func (f *fakeFacade) RestoreSnapshot(string) (bool, string, error) { return false, "", nil }
+func (f *fakeFacade) DeleteSnapshot(string) error                  { return nil }
+func (f *fakeFacade) UpdateSubscriptions() error                   { return f.updateErr }
+func (f *fakeFacade) PingAllProxies() error                        { return nil }
 func (f *fakeFacade) RebuildConfigIfDirty() error {
 	f.rebuilds++
 	return f.rebuildErrV

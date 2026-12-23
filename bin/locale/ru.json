@@ -8270,6 +8270,81 @@
   "This cannot be undone.": {
     "value": "Это нельзя отменить."
   },
+  "Undo changes": {
+    "value": "Откатить"
+  },
+  "Undo all": {
+    "value": "Откатить всё"
+  },
+  "Undo all changes?": {
+    "value": "Откатить все изменения?"
+  },
+  "The settings will return to how they were before the assistant's first change at %s. What you changed yourself after that will be undone too. The VPN may drop for a moment.": {
+    "value": "Настройки станут такими, как до первого изменения помощника в %s. Ваши правки, сделанные после этого, тоже отменятся. VPN может ненадолго прерваться."
+  },
+  "If the connection to the assistant is lost after this, the changes will not be undone automatically.": {
+    "value": "Если после этого пропадёт связь с AI-помощью, изменения не откатятся сами."
+  },
+  "Checking the connection to the assistant…": {
+    "value": "Проверяю связь с AI-помощью…"
+  },
+  "Waiting for the network to check the connection…": {
+    "value": "Жду сеть, чтобы проверить связь…"
+  },
+  "Undoing the changes…": {
+    "value": "Откатываю изменения…"
+  },
+  "All changes were undone.": {
+    "value": "Все изменения отменены."
+  },
+  "The connection to the assistant was lost, the changes were undone.": {
+    "value": "Связь с AI-помощью пропала, изменения отменены."
+  },
+  "The changes were undone, but there is still no connection to the assistant.": {
+    "value": "Изменения отменены, но связи с AI-помощью всё равно нет."
+  },
+  "The connection to the assistant was lost, and the changes could not be undone.": {
+    "value": "Связь с AI-помощью пропала, отменить изменения не удалось."
+  },
+  "The changes could not be undone.": {
+    "value": "Отменить изменения не удалось."
+  },
+  "There is no connection to the assistant after its changes.": {
+    "value": "После изменений помощника связи с ним нет."
+  },
+  "There is no connection to the assistant after its changes. The settings have changed since then: undoing will remove those edits too.": {
+    "value": "После изменений помощника связи с ним нет. С тех пор настройки менялись: откат отменит и эти правки."
+  },
+  "Settings saved. You can bring them back with Undo all.": {
+    "value": "Настройки сохранены. Вернуть их можно кнопкой «Откатить всё»."
+  },
+  "The settings were kept until %s.": {
+    "value": "Настройки были сохранены до %s."
+  },
+  "You can bring it back with “Undo all”.": {
+    "value": "Вернуть можно кнопкой «Откатить всё»."
+  },
+  "The changes stopped on an error. The app turned the VPN back on.": {
+    "value": "Изменения остановились на ошибке. Приложение снова включило VPN."
+  },
+  "The VPN did not turn back on: %s": {
+    "value": "VPN не включился снова: %s"
+  },
+  "Restart the VPN yourself for it to work on these settings: the system may ask for a password.": {
+    "value": "Чтобы VPN заработал на этих настройках, перезапустите его сами: система может спросить пароль."
+  },
+  "The VPN is off, turn it on yourself: the system may ask for a password.": {
+    "value": "VPN выключен, включите его сами: система может спросить пароль."
+  },
+  "The VPN is still on, turn it off yourself if you do not need it: the system may ask for a password.": {
+    "value": "VPN остался включён. Если он не нужен, выключите его сами: система может спросить пароль."
+  },
+  "the system may ask for a password, turn it on yourself": {
+    "value": "система может спросить пароль, включите его сами"
+  },
+  "The changes made by the AI chat were just undone while this window is open.\n\nReload settings — read the restored settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the restored settings.": {
+    "value": "Изменения AI-чата только что отменены, пока это окно открыто.\n\nПеречитать — загрузить возвращённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет возвращённые настройки."
+  },
   "What will be lost": {
     "value": "Что будет потеряно"
   },
