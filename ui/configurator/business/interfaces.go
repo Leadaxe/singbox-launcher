@@ -16,7 +16,7 @@ import (
 // и per-source refresh.
 // Интерфейс определен здесь для использования в тестах без зависимости от core.
 type ConfigService interface {
-	GenerateOutboundsFromParserConfig(parserConfig *config.ParserConfig, tagCounts map[string]int, progressCallback func(float64, string)) (*config.OutboundGenerationResult, error)
+	GenerateOutboundsFromParserConfig(parserConfig *config.ParserConfig, tagCounts map[string]int, progressCallback func(float64, string), opts config.DirectionBuildOptions) (*config.OutboundGenerationResult, error)
 
 	// RefreshSingleSubscription — SPEC 052 phase 7: триггерит fetch+meta+raw
 	// для одного source по ID. Делает state.Load+Save — требует

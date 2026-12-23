@@ -23,8 +23,7 @@ import (
 //
 // Сквозной сценарий: состояние v7 → Parse (legacy-вид) → модель как при
 // открытии конфигуратора → сборка визарда. Заодно фиксирует, что при
-// активных v6-правилах пользовательские правила не эмитятся дважды
-// (зеркало боевого пути routeConfigForUpdate).
+// активных v6-правилах пользовательские правила не эмитятся дважды.
 func TestSrsRuleSurvivesReopen(t *testing.T) {
 	execDir := findProjectRoot(t)
 	templateData, err := wizardtemplate.LoadTemplateData(paths.Layout{App: paths.AppDir(execDir), Data: paths.DataDir(execDir)})

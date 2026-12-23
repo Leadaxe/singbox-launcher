@@ -295,7 +295,7 @@ type editDuringParse struct {
 	edit func()
 }
 
-func (e *editDuringParse) GenerateOutboundsFromParserConfig(pc *config.ParserConfig, tags map[string]int, progress func(float64, string)) (*config.OutboundGenerationResult, error) {
+func (e *editDuringParse) GenerateOutboundsFromParserConfig(pc *config.ParserConfig, tags map[string]int, progress func(float64, string), opts config.DirectionBuildOptions) (*config.OutboundGenerationResult, error) {
 	e.edit()
-	return e.ConfigService.GenerateOutboundsFromParserConfig(pc, tags, progress)
+	return e.ConfigService.GenerateOutboundsFromParserConfig(pc, tags, progress, opts)
 }

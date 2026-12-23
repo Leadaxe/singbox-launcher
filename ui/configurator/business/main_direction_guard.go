@@ -113,14 +113,8 @@ func mainDirectionServerCount(model *wizardmodels.WizardModel, tag string) (int,
 	if err != nil {
 		return 0, false
 	}
-	td := model.TemplateData
-	opts := config.DirectionBuildOptions{
-		TwinOptions: td.DirectionTwinOptions(),
-		BlockTag:    td.DirectionMagicTag("block", ""),
-		DirectTag:   td.DirectionMagicTag("direct", ""),
-		SystemTags:  td.SystemOutboundTags(),
-		DryRun:      true,
-	}
+	opts := generatorOptions(model)
+	opts.DryRun = true
 	res, err := config.GenerateOutboundsFromParserConfig(&pc, map[string]int{}, nil, opts)
 	if err != nil || res == nil {
 		return 0, false

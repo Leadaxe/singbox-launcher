@@ -1,29 +1,13 @@
 // Package build — единственная функция-генератор `config.json` из тройки
 // (state, outbounds-cache, template).
 //
-// Это реализация фазы 3.4 + 5.3 SPEC 045 (STATE_CONFIG_DECOUPLING). До
-// рефакторинга сборка config.json была размазана по двум write-points
-// (`core/config.WriteToConfig` при Update и Save-визарда в
-// `ui/configurator/business`), причём
-// каждый дублировал часть логики. После — `BuildConfig` — единственная
-// чистая функция; вызывающий слой пишет результат на диск отдельным шагом.
-//
 // Архитектурно `core/build` — leaf-пакет: ничего не импортирует из ui/.
 // Вызывающий слой готовит `Inputs` из своего источника (файл состояния, модель
 // Конфигуратора) и зовёт `Build`; `BuildContext` собирает `Inputs.Context`.
 //
 // Контракт:
 //
-//	ctx := build.BuildContext{
-//	    Template:   td,        // *core/template.TemplateData
-//	    Vars:       vars,      // map[string]string (включая dns_*, clash_secret)
-//	    Cache:      cache,     // *build.ParsedCache
-//	    Stats:      stats,     // PreviewStats для preview-режима
-//	    ForPreview: false,     // true для preview, false для save
-//	    DNS:        dnsCfg,    // DNSConfig для merge dns секции
-//	    Route:      routeCfg,  // RouteConfig для merge route секции
-//	}
-//	res, err := build.BuildConfig(ctx)
+//	res, err := build.Build(build.Inputs{Template: td, Vars: vars, Nodes: nodes, …})
 //	if err != nil { ... }
 //	atomic_write(configPath, res.ConfigJSON)
 //
@@ -33,8 +17,7 @@
 //     вызывающего слоя; pipeline можно настроить так, чтобы check шёл
 //     до record/atomic-rename);
 //   - не парсит подписки (это слой parser);
-//   - не материализует clash_secret (вызывающий делает
-//     `MaterializeSecretsInVars` до сборки контекста).
+//   - не материализует секреты: это делает `Inputs.Context`.
 package build
 
 import (
@@ -61,9 +44,8 @@ type BuildContext struct {
 	Template *template.TemplateData
 
 	// Vars — итоговый набор vars для substitution (template defaults + state
-	// overrides + DNS scalars + clash_secret). Вызывающий формирует через
-	// `ApplyDNSScalarsToVars` + `MaterializeSecretsInVars`. nil трактуется
-	// как пустая map.
+	// overrides + DNS scalars + секреты, которые дописывает `Inputs.Context`).
+	// nil трактуется как пустая map.
 	Vars map[string]string
 
 	// Cache — outbounds/endpoints из последнего parser-run. nil или

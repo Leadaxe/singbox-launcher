@@ -94,9 +94,12 @@ func TestBothBuildPathsAgree(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		sources []corestate.Source
+		// noDirections — в файле нет ни одного Направления.
+		noDirections bool
 	}{
-		{"subscription with nodes", []corestate.Source{subscription("full", subNode), own}},
-		{"only an empty subscription", []corestate.Source{subscription("empty"), own}},
+		{"subscription with nodes", []corestate.Source{subscription("full", subNode), own}, false},
+		{"only an empty subscription", []corestate.Source{subscription("empty"), own}, false},
+		{"no Directions in the state", []corestate.Source{subscription("full", subNode), own}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -113,6 +116,9 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate, Updates: []config.OutboundUpdate{
 				{Ref: config.RefUser, Patch: map[string]interface{}{"type": "urltest", "options": map[string]interface{}{"interval": "@urltest_interval"}}}}},
 				{Tag: "vpn-off", Type: "selector", AddOutbounds: []string{"direct-out"}, Disabled: true}}
+			if c.noDirections {
+				s.Directions = nil
+			}
 			s.Rules = append(corestate.SeedRequiredRules(nil, wizardtemplate.RuleOrderSpecs(td.Presets)),
 				rule("To subscription node", "sub.example", "SUB-NODE"), rule("To own server", "own.example", "OWN"), rule("To nowhere", "gone.example", "GONE-TARGET"), rule("To switched off", "off.example", "OFF"), uncached)
 			s.LatePresetsSeeded = nil
@@ -153,6 +159,8 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			}
 			p.InitializeTemplateState()
 			wizardbusiness.ApplyDNSVarsFromSettingsToModel(model)
+			// Резолвер в окне снят: в конфиге — умолчание шаблона, как у Save.
+			model.DefaultDomainResolver = ""
 			if err := wizardbusiness.ParseAndPreview(p, &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}); err != nil {
 				t.Fatalf("разбор Конфигуратора: %v", err)
 			}
@@ -194,8 +202,15 @@ func TestBothBuildPathsAgree(t *testing.T) {
 					t.Errorf("в конфиге нет %s", want)
 				}
 			}
+			if want := wizardbusiness.TemplateDefaultDomainResolver(model); want == "" || !strings.Contains(cfg, `"server": "`+want+`"`) {
+				t.Errorf("в конфиге нет резолвера шаблона %q", want)
+			}
 			// Интервал из Settings — у Направления с правкой и у его автогруппы.
-			for _, tag := range []string{"proxy-out", "proxy-out-auto"} {
+			edited := []string{"proxy-out", "proxy-out-auto"}
+			if c.noDirections {
+				edited = edited[1:]
+			}
+			for _, tag := range edited {
 				if got := urltestInterval(t, live, tag); got != "7m" {
 					t.Errorf("%s: interval %q, в Settings 7m", tag, got)
 				}

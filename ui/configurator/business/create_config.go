@@ -46,8 +46,9 @@ func PresetGlobalDecls(model *wizardmodels.WizardModel) []wizardtemplate.Templat
 }
 
 // MaterializeSecretsIfNeeded гарантирует SettingsVars непустую map'у и
-// делегирует материализацию всех type:"secret" var в `core/build`. Тонкая
-// обёртка для двух callsites — preview build + EffectiveConfigSection.
+// делегирует материализацию всех type:"secret" var в `core/build`. Зовётся на
+// живой модели — при загрузке состояния, перед снимком для сборки и перед
+// чтением секций шаблона: придуманный секрет обязан остаться в ней.
 func MaterializeSecretsIfNeeded(model *wizardmodels.WizardModel) {
 	if model == nil {
 		return
@@ -86,8 +87,8 @@ func buildModelConfig(model *wizardmodels.WizardModel) (build.Result, error) {
 	return corepkg.BuildConfigReported(model.BuildReportGen, modelBuildInputs(model))
 }
 
-// modelBuildInputs — входы сборки из модели окна: вкладка Final, конфиг машины,
-// цели правил. Парный переходник файла состояния — core.stateBuildInputs; что
+// modelBuildInputs — входы сборки из модели окна: вкладка Final и конфиг
+// машины. Парный переходник файла состояния — core.stateBuildInputs; что
 // из входов выводится, считает build.Inputs.
 //
 // Правила и DNS переводятся в форму состояния теми же функциями, что у Save
@@ -108,22 +109,28 @@ func modelBuildInputs(model *wizardmodels.WizardModel) build.Inputs {
 	)
 	// SPEC 129: значения переменных шаблонных серверов — полем записи.
 	wizardmodels.ApplyDNSTemplateVarsToState(&dns, model.DNSTemplateVars)
+	in := modelGraphInputs(model)
+	in.Rules = wizardmodels.EmitStateRulesInAxisOrder(model.RuleOrder, model.PresetRefs, model.CustomRules)
+	in.DNS = dns
+	in.DNSFinal, in.DNSStrategy = model.DNSFinal, model.DNSStrategy
+	in.DataDir, in.ResourceDir = model.DataDir, model.ResourceDir
+	return in
+}
+
+// modelGraphInputs — часть входов, от которой зависят теги и группы конфига:
+// шаблон, Settings, узлы, конечное направление. Её хватает пометкам целей
+// (build.CollectRuleTargets), которые считаются на каждый разбор.
+func modelGraphInputs(model *wizardmodels.WizardModel) build.Inputs {
 	return build.Inputs{
-		Template:    model.TemplateData,
-		Target:      model.Target,
-		Vars:        model.SettingsVars,
-		Nodes:       inMemoryCacheFromModel(model),
-		Rules:       wizardmodels.EmitStateRulesInAxisOrder(model.RuleOrder, model.PresetRefs, model.CustomRules),
-		DNS:         dns,
-		DNSFinal:    model.DNSFinal,
-		DNSStrategy: model.DNSStrategy,
+		Template: model.TemplateData,
+		Target:   model.Target,
+		Vars:     model.SettingsVars,
+		Nodes:    inMemoryCacheFromModel(model),
 		Route: build.RouteConfig{
 			FinalOutbound:         model.SelectedFinalOutbound,
 			DefaultDomainResolver: model.DefaultDomainResolver,
 		},
-		Directions:  model.GlobalOutbounds,
-		DataDir:     model.DataDir,
-		ResourceDir: model.ResourceDir,
+		Directions: model.GlobalOutbounds,
 	}
 }
 

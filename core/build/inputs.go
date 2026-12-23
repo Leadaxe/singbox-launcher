@@ -51,14 +51,26 @@ type Inputs struct {
 // Build собирает config.json из входов.
 func Build(in Inputs) (Result, error) { return BuildConfig(in.Context()) }
 
+// graphContext — часть BuildContext, которой хватает тегам, группам и конечному
+// направлению: без правил, DNS и обращений к диску.
+func (in Inputs) graphContext() BuildContext {
+	route := in.Route
+	route.SwitchedOff = SwitchedOffDirections(in.Directions)
+	return BuildContext{
+		Template: in.Template.ForTarget(in.Target),
+		Target:   in.Target,
+		Vars:     in.Vars,
+		Cache:    in.Nodes,
+		Route:    route,
+	}
+}
+
 // Context готовит BuildContext: пресеты под ОС цели, секреты, объявления
 // переменных, библиотеку DNS шаблона и скачанные наборы правил.
 func (in Inputs) Context() BuildContext {
-	td := in.Template.ForTarget(in.Target)
+	ctx := in.graphContext()
+	td := ctx.Template
 	MaterializeSecretsInVars(td, in.Vars)
-
-	route := in.Route
-	route.SwitchedOff = SwitchedOffDirections(in.Directions)
 
 	preset := PresetMergeContext{
 		Target:              in.Target,
@@ -82,13 +94,7 @@ func (in Inputs) Context() BuildContext {
 	preset.SrsCachedPaths = DropUncachedSrsPaths(
 		CollectSrsCachedPaths(in.Rules, in.DataDir, in.ResourceDir), preset.RuleSetFileDir())
 
-	return BuildContext{
-		Template: td,
-		Target:   in.Target,
-		Vars:     in.Vars,
-		Cache:    in.Nodes,
-		DNS:      DNSConfig{Final: in.DNSFinal, Strategy: in.DNSStrategy},
-		Route:    route,
-		Preset:   preset,
-	}
+	ctx.DNS = DNSConfig{Final: in.DNSFinal, Strategy: in.DNSStrategy}
+	ctx.Preset = preset
+	return ctx
 }

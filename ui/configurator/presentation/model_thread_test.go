@@ -23,7 +23,7 @@ type readAllGenerator struct {
 	interval string
 }
 
-func (g *readAllGenerator) GenerateOutboundsFromParserConfig(pc *config.ParserConfig, _ map[string]int, _ func(float64, string)) (*config.OutboundGenerationResult, error) {
+func (g *readAllGenerator) GenerateOutboundsFromParserConfig(pc *config.ParserConfig, _ map[string]int, _ func(float64, string), opts config.DirectionBuildOptions) (*config.OutboundGenerationResult, error) {
 	if _, err := json.Marshal(pc); err != nil {
 		return nil, err
 	}
@@ -32,7 +32,9 @@ func (g *readAllGenerator) GenerateOutboundsFromParserConfig(pc *config.ParserCo
 			ob.Options["interval"] = "generated"
 		}
 	}
-	g.interval = pc.SettingsVars["urltest_interval"]
+	if v, ok := opts.Vars("urltest_interval"); ok {
+		g.interval, _ = v.(string)
+	}
 	return &config.OutboundGenerationResult{OutboundsJSON: []string{`{"type":"direct","tag":"OWN"}`}}, nil
 }
 

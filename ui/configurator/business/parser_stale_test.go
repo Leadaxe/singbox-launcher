@@ -28,6 +28,7 @@ func (m *blockingGenMock) GenerateOutboundsFromParserConfig(
 	*config.ParserConfig,
 	map[string]int,
 	func(float64, string),
+	config.DirectionBuildOptions,
 ) (*config.OutboundGenerationResult, error) {
 	if m.entered != nil {
 		m.entered <- struct{}{}

@@ -118,7 +118,7 @@ func ParseAndPreviewOn(ctx UIUpdater, configService ConfigService, onModel func(
 	}
 
 	result, err := configService.GenerateOutboundsFromParserConfig(
-		&parserConfigForGen, tagCounts, progressCallback)
+		&parserConfigForGen, tagCounts, progressCallback, generatorOptions(model))
 	if err != nil {
 		timing.LogTiming("generate outbounds", time.Since(generateStartTime))
 		debuglog.DebugLog("parseAndPreview: Failed to generate outbounds: %v", err)
@@ -178,7 +178,8 @@ func ruleTargetsOfParse(model *wizardmodels.WizardModel, result *config.Outbound
 	}
 	model.GeneratedOutbounds, model.GeneratedEndpoints = result.OutboundsJSON, result.EndpointsJSON
 	model.GeneratedRecordFlags, model.GeneratedNodeOrigins = result.RecordFlags, origins
-	return build.CollectRuleTargets(modelBuildInputs(model).Context())
+	SyncDNSModelToSettingsVars(model)
+	return build.CollectRuleTargets(modelGraphInputs(model))
 }
 
 // discardParseResult — модель ушла вперёд, результат разбора к ней не относится.
@@ -348,9 +349,9 @@ func TailscaleRemoteRootOf(model *wizardmodels.WizardModel) string {
 	return model.Target.TailscaleStateDir
 }
 
-// BuildTargetOf — машина-цель сборки узлов (SPEC 186): её ОС, версия её ядра
-// из кэша паспорта демона и переменные её Settings. У Local — nil: работают
-// локальные пробы ядра и локальное состояние, как раньше. Единая точка для
+// BuildTargetOf — машина-цель сборки узлов (SPEC 186): её ОС и версия её ядра
+// из кэша паспорта демона. У Local — nil: работают локальные пробы ядра.
+// Единая точка для
 // сборки (ParseAndPreview) и пула узлов окна.
 func BuildTargetOf(model *wizardmodels.WizardModel) *config.BuildTarget {
 	if model == nil || !model.Target.IsRemote() {
@@ -361,13 +362,17 @@ func BuildTargetOf(model *wizardmodels.WizardModel) *config.BuildTarget {
 	if build.CoreVersionForTarget != nil {
 		bt.CoreVersion = build.CoreVersionForTarget(target)
 	}
-	if len(model.SettingsVars) > 0 {
-		bt.SettingsVars = make(map[string]string, len(model.SettingsVars))
-		for name, value := range model.SettingsVars {
-			bt.SettingsVars[name] = value
-		}
-	}
 	return bt
+}
+
+// generatorOptions — шаблон и Settings окна для генератора узлов: правка
+// вкладки Settings действует до сохранения, шаблон — уже под ОС цели.
+func generatorOptions(model *wizardmodels.WizardModel) config.DirectionBuildOptions {
+	td := model.TemplateData
+	if td == nil {
+		return config.DirectionBuildOptions{}
+	}
+	return config.NewDirectionBuildOptions(td, config.NewVarSubstituter(td.Vars, td.RawTemplate, model.SettingsVars, model.Target))
 }
 
 // generatorParserConfig — одноразовая проекция модели в вход генератора
@@ -385,15 +390,8 @@ func generatorParserConfig(model *wizardmodels.WizardModel) (config.ParserConfig
 	// SPEC 178: корень состояния tailnet — свойство цели этого окна, а не
 	// глобал: у Local пусто (локальный корень), у машины — путь на ней.
 	parserConfig.TailscaleRemoteStateDirRoot = TailscaleRemoteRootOf(model)
-	// SPEC 186: гейт узлов и `@vars` — по машине цели, а не по этому компьютеру.
+	// SPEC 186: гейт узлов — по машине цели, а не по этому компьютеру.
 	parserConfig.BuildTarget = BuildTargetOf(model)
-	// Свой компьютер: `@vars` — из окна, а не из сохранённого состояния.
-	if parserConfig.BuildTarget == nil {
-		parserConfig.SettingsVars = make(map[string]string, len(model.SettingsVars))
-		for name, value := range model.SettingsVars {
-			parserConfig.SettingsVars[name] = value
-		}
-	}
 	if model.TemplateData != nil {
 		wizardmodels.ReconcileRuleOrder(model)
 		rules := wizardmodels.EmitStateRulesInAxisOrder(model.RuleOrder, model.PresetRefs, model.CustomRules)

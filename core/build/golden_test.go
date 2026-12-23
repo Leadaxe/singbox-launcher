@@ -184,22 +184,7 @@ func runGoldenScenario(t *testing.T, dir string) {
 		t.Fatalf("parse template: %v", err)
 	}
 
-	// Стартовый набор vars из state.Vars.
-	vars := stateVarsToMap(s)
-
-	dnsCfg := dnsConfigFromState(s)
-
-	ctx := BuildContext{
-		Template:   td,
-		Vars:       vars,
-		Cache:      &cache,
-		ForPreview: false,
-		DNS:        dnsCfg,
-		Target:     TargetSpecFromState(s),
-		Preset:     presetContextFromState(s, td),
-	}
-
-	res, err := BuildConfig(ctx)
+	res, err := Build(stateInputs(s, td, &cache))
 	if err != nil {
 		t.Fatalf("BuildConfig returned error: %v", err)
 	}
@@ -347,43 +332,28 @@ func stateVarsToMap(s *state.State) map[string]string {
 	return out
 }
 
-// dnsConfigFromState — зеркало core.dnsScalarsOfState: скаляры DNS. Серверы и
-// правила идут через ctx.Preset.DNS, как в бою.
-func dnsConfigFromState(s *state.State) DNSConfig {
-	cfg := DNSConfig{Final: s.DNS.Final, Strategy: s.DNS.Strategy}
+// stateInputs — входы сборки из состояния, как core.stateBuildInputs, но без
+// норм записей, засева поздних пресетов и каталога наборов: в эталонах их нет.
+func stateInputs(s *state.State, td *template.TemplateData, nodes *ParsedCache) Inputs {
+	in := Inputs{
+		Template:    td,
+		Target:      TargetSpecFromState(s),
+		Vars:        stateVarsToMap(s),
+		Nodes:       nodes,
+		Rules:       s.Rules,
+		DNS:         s.DNS,
+		DNSFinal:    s.DNS.Final,
+		DNSStrategy: s.DNS.Strategy,
+	}
 	for _, v := range s.Vars {
 		switch v.Name {
 		case "dns_final":
-			cfg.Final = v.Value
+			in.DNSFinal = v.Value
 		case "dns_strategy":
-			cfg.Strategy = v.Value
+			in.DNSStrategy = v.Value
 		}
 	}
-	return cfg
-}
-
-// presetContextFromState — `ctx.Preset` эталонных сценариев (в бою его
-// собирает Inputs.Context). Без него v6/v7-путь эмиссии DNS и route
-// молчит: servers/rules живут в state.DNS/state.Rules и идут в конфиг
-// только через MergePresetsInto{DNS,Route}.
-//
-// DataDir/SrsCachedPaths пусты: golden-сценарии не резолвят .srs-файлы с
-// диска (кэш rule-set'ов — не предмет byte-эквивалентности сборки).
-func presetContextFromState(s *state.State, td *template.TemplateData) PresetMergeContext {
-	ctx := PresetMergeContext{
-		Target:              TargetSpecFromState(s),
-		TemplateDNSDefaults: TemplateDNSLibrary(td),
-	}
-	if td != nil {
-		ctx.Presets = td.Presets
-		ctx.TemplateVars = td.Vars
-	}
-	if s != nil {
-		ctx.Rules = s.Rules
-		ctx.DNS = s.DNS
-		ctx.GlobalVars = stateVarsToMap(s)
-	}
-	return ctx
+	return in
 }
 
 // firstDiffByte возвращает индекс первого расходящегося байта в a и b.

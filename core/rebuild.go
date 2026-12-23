@@ -280,6 +280,10 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 	// иначе правило молча выпало бы из конфига, хотя сеть есть.
 	ac.ensureMissingRuleSets(s, td)
 
+	for _, w := range build.ValidateTemplateDNSServers(build.TemplateDNSLibrary(td)) {
+		debuglog.WarnLog("template validation: %s", w)
+	}
+
 	gen := StartBuildReportFromNodes("", parserRes, s.Sources)
 	defer func() { feedBuildReportFromFailure(gen, failure) }()
 

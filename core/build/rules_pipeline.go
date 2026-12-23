@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"singbox-launcher/core/template"
-	"singbox-launcher/internal/debuglog"
 )
 
 // TemplateDNSServer — template.dns_options.servers[] элемент.
@@ -34,11 +33,7 @@ func TemplateDNSLibrary(td *template.TemplateData) []TemplateDNSServer {
 	if err := json.Unmarshal(td.DNSOptionsRaw, &dnsOpt); err != nil {
 		return nil
 	}
-	parsed := ParseTemplateDNSDefaults(dnsOpt.Servers)
-	for _, w := range ValidateTemplateDNSServers(parsed) {
-		debuglog.WarnLog("template validation: %s", w)
-	}
-	return parsed
+	return ParseTemplateDNSDefaults(dnsOpt.Servers)
 }
 
 // ParseTemplateDNSDefaults — парсит template.dns_options.servers[] для emit.

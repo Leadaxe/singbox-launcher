@@ -13,7 +13,8 @@ type RuleTargets struct {
 // CollectRuleTargets проходит начало BuildConfig до секций: шаблон, узлы,
 // последний рубеж графа. Конфиг при этом не собирается, поэтому в журнал не
 // пишет. nil — нет шаблона.
-func CollectRuleTargets(ctx BuildContext) *RuleTargets {
+func CollectRuleTargets(in Inputs) *RuleTargets {
+	ctx := in.graphContext()
 	if ctx.Template == nil {
 		return nil
 	}

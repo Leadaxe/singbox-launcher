@@ -166,7 +166,7 @@ func TestImportKeepsAxisZonesAndFileDNSDuplicates(t *testing.T) {
 		{ID: "fakeip", Num: num(1130),
 			Rules: []map[string]interface{}{{"ip_cidr": "198.18.0.0/15", "outbound": "direct-out"}}},
 	}
-	res, err := build.BuildConfig(build.BuildContext{
+	res, err := build.Build(build.Inputs{
 		Template: &template.TemplateData{
 			Presets: presets,
 			Config: map[string]json.RawMessage{
@@ -175,7 +175,7 @@ func TestImportKeepsAxisZonesAndFileDNSDuplicates(t *testing.T) {
 			},
 			ConfigOrder: []string{"outbounds", "route"},
 		},
-		Preset: build.PresetMergeContext{Presets: presets, Rules: recv.Rules},
+		Rules: recv.Rules,
 	})
 	if err != nil {
 		t.Fatalf("BuildConfig: %v", err)

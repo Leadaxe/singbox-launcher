@@ -75,8 +75,7 @@ func TestRuleTargetFolderServer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("snapshot: %v", err)
 			}
-			res, err := build.BuildConfig(build.BuildContext{Template: td, Cache: snap,
-				Preset: build.PresetMergeContext{Rules: s.Rules, DNS: s.DNS}})
+			res, err := build.Build(stateBuildInputs(s, snap, td, paths.DataDir(t.TempDir())))
 			if err != nil {
 				t.Fatalf("BuildConfig: %v", err)
 			}

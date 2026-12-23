@@ -64,13 +64,14 @@ func TestRemoteTargetBuildUsesTargetInputs(t *testing.T) {
 		"vars": []interface{}{map[string]string{"name": "urltest_interval", "value": "1m"}},
 	})
 	layout := paths.Layout{Data: paths.DataDir(dataDir)}
-	machine := &BuildTarget{GOOS: linux.GOOS, SettingsVars: map[string]string{"urltest_interval": "7m", "urltest_tolerance": ""}}
+	machine := &BuildTarget{GOOS: linux.GOOS}
+	settings := map[string]string{"urltest_interval": "7m", "urltest_tolerance": ""}
 	pc := &ParserConfig{BuildTarget: machine}
 	pc.ParserConfig.Outbounds = []Direction{{
 		Tag:     "auto",
 		Options: map[string]interface{}{"interval": "@urltest_interval", "tolerance": "@urltest_tolerance"},
 	}}
-	SubstituteParserConfigPlaceholders(pc, BuildVarSubstituterFor(layout, pc.BuildTarget.SettingsVars, linux))
+	SubstituteParserConfigPlaceholders(pc, BuildVarSubstituterFor(layout, settings, linux))
 	opts := pc.ParserConfig.Outbounds[0].Options
 	if opts["interval"] != "7m" {
 		t.Errorf("interval = %v, want the machine's own 7m (local state.json says 1m)", opts["interval"])

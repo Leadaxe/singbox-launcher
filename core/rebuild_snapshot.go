@@ -70,7 +70,7 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 
 	tagCounts := make(map[string]int)
 	result, err := config.GenerateOutboundsFromParserConfig(&parserCfg, tagCounts, nil,
-		directionBuildOptionsFrom(td, subst))
+		config.NewDirectionBuildOptions(td, subst))
 	if err != nil && enabledSubs > 0 && len(empty) == enabledSubs {
 		return nil, result, fmt.Errorf("%w: %d subscription(s) have no materialized nodes (e.g. %s)",
 			ErrNoMaterializedNodes, len(empty), empty[0])

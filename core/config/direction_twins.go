@@ -20,6 +20,7 @@ import (
 	"fmt"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -212,6 +213,24 @@ type DirectionBuildOptions struct {
 	// Направление (контракт 1.1.221): она гоняет генератор по ещё не
 	// сохранённой модели.
 	DryRun bool
+}
+
+// NewDirectionBuildOptions — что генератору нужно от шаблона и Settings. Одна
+// сборка опций у всех вызывающих: сборка, обновление подписок, окно. td — уже
+// загруженный шаблон (у окна — под ОС его цели); nil — сборка без шаблона.
+func NewDirectionBuildOptions(td *template.TemplateData, vars VarSubstituter) DirectionBuildOptions {
+	if td == nil {
+		return DirectionBuildOptions{Vars: vars}
+	}
+	return DirectionBuildOptions{
+		Vars:        vars,
+		TwinOptions: td.DirectionTwinOptions(),
+		BlockTag:    td.DirectionMagicTag("block", ""),
+		DirectTag:   td.DirectionMagicTag("direct", ""),
+		// Системная часть объявленных корневых имён: законные цели ссылок и
+		// опции Направлений без узла за ними (NODE_LINK.md §8).
+		SystemTags: td.SystemOutboundTags(),
+	}
 }
 
 // isSelectorType — тип, у которого пустой состав можно заменить запасным.
