@@ -70,6 +70,7 @@
 - [ ] Directions, группа с ✏: Edit, изменить отбор узлов, не сохраняя открыть Preview → отмечены узлы по новому отбору
 - [ ] Directions, своё Направление: Edit → JSON, `type` сменить на `urltest`, Save; Edit → Save; Edit → JSON → `type` по-прежнему `urltest`
 - [ ] Directions, группа с 🔒: Edit → JSON, дописать рядом с `ref` строку `"type": "urltest"`, Save; Save Конфигуратора → ошибки сборки нет, у группы ✏; Reset → ✏ нет
+- [ ] Directions, Направление типа `urltest` из шага выше: Edit → поле «Default node» серое и не правится; у обычного Направления правится
 - [ ] Заново: включить «Russia-only services» при выключенном «Russian domains & IPs», удалить пресет корзиной (на группу не ведёт ни одно правило) → группа исчезла без Save
 
 ## Конфигуратор: Final и Save
