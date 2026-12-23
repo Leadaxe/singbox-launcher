@@ -222,6 +222,9 @@ func fold(s string, caseSensitive bool) string {
 // newValue — новое значение цели; false — менять нечего.
 func (r *compiled) newValue(before string, had bool, pockets []string) (string, bool) {
 	if r.ReplaceMode != ModeSubstitute {
+		if !had && r.OnlyExisting {
+			return "", false
+		}
 		return expand(r.Replacement, pockets), true
 	}
 	if !had || r.needle == nil {

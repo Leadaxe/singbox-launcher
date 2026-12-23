@@ -7559,6 +7559,9 @@
   "Turn the node on": {
     "value": "Включить узел"
   },
+  "Create the field if the node has none": {
+    "value": "Создавать поле, если его в узле нет"
+  },
   "Set the whole value": {
     "value": "Записать значение целиком"
   },

@@ -76,7 +76,11 @@ type Rule struct {
 	// Substitute — что искать внутри значения в режиме substitute: текст, не
 	// регулярка (так в L×Box). Пусто — образец условия по тому же пути.
 	Substitute string
-	Enabled    bool
+	// OnlyExisting — режим set меняет поле, только если оно в узле есть; в
+	// файле это create_missing: false. Ноль значения — прежнее поведение:
+	// поля нет — оно создаётся.
+	OnlyExisting bool
+	Enabled      bool
 
 	extra map[string]json.RawMessage
 }
@@ -178,6 +182,9 @@ func (r Rule) MarshalJSON() ([]byte, error) {
 	if r.Substitute != "" {
 		w.put("substitute", r.Substitute)
 	}
+	if r.OnlyExisting {
+		w.put("create_missing", false)
+	}
 	if !r.Enabled {
 		w.put("enabled", false)
 	}
@@ -228,6 +235,7 @@ func (r *Rule) UnmarshalJSON(data []byte) error {
 		r.ReplaceMode = ModeSubstitute
 	}
 	r.Substitute = takeString(m, "substitute")
+	r.OnlyExisting = !takeBool(m, "create_missing", true)
 	r.extra = leftover(m)
 	return nil
 }

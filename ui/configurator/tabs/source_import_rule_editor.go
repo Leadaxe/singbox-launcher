@@ -43,6 +43,7 @@ type importRuleEditor struct {
 	conds      *fyne.Container
 	replaceBox *fyne.Container
 	findBox    *fyne.Container
+	createBox  *widget.Check
 	saveBtn    *widget.Button
 	problem    *widget.Label
 
@@ -294,6 +295,13 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 	valueHint.Wrapping = fyne.TextWrapWord
 	valueHint.Importance = widget.LowImportance
 
+	e.createBox = widget.NewCheck(locale.T("Create the field if the node has none"), nil)
+	e.createBox.SetChecked(!e.rule.OnlyExisting)
+	e.createBox.OnChanged = func(on bool) {
+		e.rule.OnlyExisting = !on
+		e.changed()
+	}
+
 	field := func(label string, o fyne.CanvasObject) fyne.CanvasObject {
 		return container.New(layout.NewFormLayout(), widget.NewLabel(label), o)
 	}
@@ -304,6 +312,7 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 		e.findBox,
 		field(locale.T("New value"), value),
 		valueHint,
+		e.createBox,
 	)
 	e.syncVisible()
 
@@ -329,8 +338,10 @@ func (e *importRuleEditor) syncVisible() {
 	}
 	if e.rule.ReplaceMode == importrules.ModeSubstitute {
 		e.findBox.Show()
+		e.createBox.Hide()
 	} else {
 		e.findBox.Hide()
+		e.createBox.Show()
 	}
 }
 

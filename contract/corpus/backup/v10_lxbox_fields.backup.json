@@ -27,6 +27,13 @@
           "replace_mode": "substitute",
           "substitute": " PROMO"
         },
+        {
+          "conditions": [{ "path": "type", "op": "equals", "pattern": "vless" }],
+          "action": "replace",
+          "target_path": "tls.utls.fingerprint",
+          "replacement": "firefox",
+          "create_missing": false
+        },
         { "pattern": "^trial", "is_regex": true, "action": "disable" }
       ],
       "import_rules_enabled": false,

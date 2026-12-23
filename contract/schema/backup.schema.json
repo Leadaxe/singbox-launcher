@@ -588,6 +588,11 @@
                     "type": "string",
                     "description": "substitute: что искать внутри значения — текст, не регулярное выражение; пусто — pattern условия по тому же пути (у matches — как регулярное выражение)."
                   },
+                  "create_missing": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "set: true — поля target_path в узле нет, оно создаётся; false — такой узел правило не меняет. На substitute не влияет: там поле не создаётся никогда."
+                  },
                   "enabled": {
                     "type": "boolean",
                     "default": true

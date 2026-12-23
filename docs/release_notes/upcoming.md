@@ -39,6 +39,7 @@
 - **Windows:** a subscription update, a changed setting or a newly built config is not lost when its file is being read at the same moment.
 
 #### Subscriptions
+- **Import rules: Create the field if the node has none.** The checkbox is on by default, as before. Turned off, the rule only replaces the field where the node already has it.
 - **The first update of a new subscription builds the config at once;** it used to end with "no nodes parsed from any source" and work only on the second try.
 - **A failed update is shown as a failure.** When no subscription answered, or the core rejected the new config, you see an error with the reason instead of a green "Subscriptions refreshed".
 - **A subscription that failed to update** is tried again after 15 seconds, and if it still fails, every hour; it used to wait for its full update period, up to a day or more. Subscriptions of remote machines with auto-deploy are also tried every hour.
@@ -158,6 +159,7 @@
 - **Windows:** обновление подписки, изменённая настройка и новый конфиг не теряются, если их файл в этот момент кто-то читает.
 
 #### Подписки
+- **Правила импорта: «Создавать поле, если его в узле нет».** Галка включена по умолчанию, как и работало раньше. Если её снять, правило только заменяет поле там, где оно уже есть.
 - **Первое обновление новой подписки сразу собирает конфиг;** раньше оно заканчивалось ошибкой «no nodes parsed from any source» и срабатывало только со второго раза.
 - **Неудачное обновление показано как неудачное.** Если ни одна подписка не ответила или ядро не приняло новый конфиг, видна ошибка с причиной, а не зелёное «Subscriptions refreshed».
 - **Подписка, которая не обновилась,** запрашивается ещё раз через 15 секунд, а если снова неудача — каждый час; раньше она ждала полный период обновления — сутки и больше. Подписки удалённых машин с авто-деплоем тоже запрашиваются каждый час.
