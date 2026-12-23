@@ -68,7 +68,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 
 | `class` | Смысл |
 |---|---|
-| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` (кроме `ping-all`) |
+| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` |
 | `change` | Пишет на этом компьютере: добавить сервер, правило, папку, запись DNS, переключить выход, запустить ядро, пересобрать конфиг; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
 | `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
@@ -471,13 +471,15 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 импорт отвечает `config_rebuilt:false`; конфиг после него собирает `…/config/rebuild`.
 
 **Наблюдаемость:** `GET …/groups`, `GET …/proxies?group=`,
-`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name}`,
+`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
-`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=`,
+`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Стримовые источники отдаются окнами
 (`duration` ≤ 60s, `max` ≤ 5000) — SSE-подписок в v1 нет.
+`level` и `q` у журнала — как в `/logs`; `tail` (≤ 1500) отдаёт последние строки окна
+и заменяет `max`, который останавливается на самых старых.
 
 **Проверки и диагностика (зеркала локальных вызовов):** работу делает ядро самой машины, тела и ответы — как у локальных команд.
 
@@ -486,7 +488,9 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 | POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес с машины. Ответ всегда вида `connection_test`. Ядро не запущено → `200` с `outcome: vpn_off` |
 | POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — какой адрес и какую страну видят сайты за выходом машины. Ядро не запущено → `200` с `outcome: vpn_off` |
 | GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается. `build_checked` и `build_errors[]` — о последней сборке конфига этой машины |
-| GET | `/remote/machines/{id}/state/log-level` | Уровень журнала из профиля; `404` — профиля ещё нет. Только чтение |
+| GET | `/remote/machines/{id}/state/log-level` | Уровень журнала из профиля; `404` — профиля ещё нет |
+| PATCH | `/remote/machines/{id}/state/log-level` | `{"level"}` — сохранить его в профиле. Ответ `{ok, level, config_rebuilt:false}`; ядро получит уровень после `…/config/rebuild?deploy=1` |
+| POST | `/remote/machines/{id}/action/ping-all` | `{"group"?}` — замерить с машины каждый узел группы, по умолчанию первой. Ждёт до 4 минут и отвечает `{ok, group, results:[{name, delay_ms, error}], failed, not_measured}`. `404` — такой группы нет, `409` — ядро не запущено |
 | GET | `/remote/machines/{id}/outbounds/{node}/config` | Узел, как его исполняет ядро машины |
 | GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Цепочки работающего ядра и послойная проба |
 | GET, POST | `/remote/machines/{id}/impair/{outbound}`, `…/set`, `…/schedule` | Управление тестовым outbound'ом `impair` |

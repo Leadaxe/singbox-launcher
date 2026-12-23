@@ -464,8 +464,11 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        body(`{"group":"proxy-out","name":"JP-01"}`, switchFields...),
 	},
 	"POST /remote/machines/{id}/proxies/delay": {
-		Description: "Measures the delay of one node from the machine, not from this computer. Answers {ok, name, delay_ms}.",
-		Body:        body(`{"name":"JP-01"}`, must("name", "string", "tag of the node or group")),
+		Description: "Measures the delay of one node from the machine, not from this computer. Answers {ok, name, delay_ms}; a node that does not answer — 500 with error.",
+		Body: body(`{"name":"JP-01"}`,
+			must("name", "string", "tag of the node or group"),
+			may("url", "string", "address to open; default — the ping address of the settings"),
+			may("timeout_ms", "integer", "default — the ping timeout of the settings, at most 120000")),
 	},
 	"GET /remote/machines/{id}/pool": {
 		Description: "Pool of a balancing group of the machine, the same form as GET /pool.",
@@ -488,13 +491,27 @@ var endpointDocs = map[string]endpointDoc{
 	"GET /remote/machines/{id}/state/log-level": {
 		Description: "Log level of the core saved in the profile of the machine: level (may be empty), is_set, default, effective (what the next build will write), allowed. The machine may still run an older config. 404 — no profile yet.",
 	},
+	"PATCH /remote/machines/{id}/state/log-level": {
+		Description: "Saves the log level in the profile of the machine. Answers {ok, level, config_rebuilt: false}: the running core keeps its level until POST /remote/machines/{id}/config/rebuild?deploy=1, which restarts it and drops the connections through the machine. 404 — no profile yet. When the search is over, return the usual level the same way: debug and trace write a lot.",
+		Body: body(`{"level":"debug"}`,
+			must("level", "string", "trace, debug, info, warn, error, fatal or panic; the usual one is warn")),
+	},
+	"POST /remote/machines/{id}/action/ping-all": {
+		Description: "Measures the delay of every node of a group from the machine and waits for the end, up to 4 minutes. Answers {ok, group, results: [{name, delay_ms, error}], failed, not_measured}; not_measured — how many nodes were left when the time was up. The results are in the answer only: GET …/proxies does not show them. 404 — no such group, 409 — the core of the machine is not running, 502 — the machine is unreachable.",
+		Body: body(`{"group":"proxy-out"}`,
+			may("group", "string", "tag of the group from …/groups; default — the first one")),
+	},
 	"GET /remote/machines/{id}/dns/queries": {
 		Description: "DNS queries of the machine collected during the window: {events: [{domain, failed, error, answers, cnames, dns_server, process_path}], truncated}.",
 		Query:       windowQuery,
 	},
 	"GET /remote/machines/{id}/logs": {
-		Description: "Core log of the machine: its recent lines and what comes during the window. {lines: [{level, message}], truncated}.",
-		Query:       windowQuery,
+		Description: "Core log of the machine: its recent lines and what comes during the window, oldest first. {lines: [{level, message}], truncated}. For the latest lines pass tail: without it the collection stops at max, and in a long log these are the oldest ones. How much is written depends on GET /remote/machines/{id}/state/log-level.",
+		Query: append([]helpParam{
+			query("level", false, "comma-separated list of levels to keep: error, warning, info, debug, trace"),
+			query("q", false, "keep lines whose message contains this text, case-insensitive"),
+			query("tail", false, "only the last lines of the window, at most 1500; max is ignored then"),
+		}, windowQuery...),
 	},
 	"PUT /remote/machines/{id}/clients/{key}/label": {
 		Description: "Names a device of the machine's network.",

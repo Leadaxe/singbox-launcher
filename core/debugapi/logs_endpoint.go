@@ -6,7 +6,9 @@
 package debugapi
 
 import (
+	"errors"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -149,6 +151,35 @@ func parseLog(source string, lines []string) []logEntryView {
 	return out
 }
 
+// logFilter — отбор записей по уровню и тексту (?level=&q=).
+type logFilter struct {
+	levels map[string]bool
+	needle string
+}
+
+func logFilterOf(q url.Values) (logFilter, error) {
+	f := logFilter{levels: map[string]bool{}, needle: strings.ToLower(strings.TrimSpace(q.Get("q")))}
+	for _, name := range strings.Split(q.Get("level"), ",") {
+		if name = strings.TrimSpace(name); name == "" {
+			continue
+		}
+		level := logLevelOf(name)
+		if level == "" {
+			return f, errors.New("level must be one of " + strings.Join(logLevelNames, ", ") + ", got " + strconv.Quote(name))
+		}
+		f.levels[level] = true
+	}
+	return f, nil
+}
+
+// match — level в именах ответа (logLevelOf).
+func (f logFilter) match(level, message string) bool {
+	if len(f.levels) > 0 && !f.levels[level] {
+		return false
+	}
+	return f.needle == "" || strings.Contains(strings.ToLower(message), f.needle)
+}
+
 func (s *Server) readLogSource(source string) ([]logEntryView, error) {
 	var lines []string
 	var err error
@@ -210,19 +241,11 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		tail = logsMaxTail
 	}
 
-	levels := map[string]bool{}
-	for _, name := range strings.Split(q.Get("level"), ",") {
-		if name = strings.TrimSpace(name); name == "" {
-			continue
-		}
-		level := logLevelOf(name)
-		if level == "" {
-			bad("level must be one of " + strings.Join(logLevelNames, ", ") + ", got " + strconv.Quote(name))
-			return
-		}
-		levels[level] = true
+	filter, err := logFilterOf(q)
+	if err != nil {
+		bad(err.Error())
+		return
 	}
-	needle := strings.ToLower(strings.TrimSpace(q.Get("q")))
 
 	out := []logEntryView{}
 	for _, source := range sources {
@@ -234,10 +257,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		taken := 0
 		for i := len(entries) - 1; i >= 0 && taken < tail; i-- {
 			e := entries[i]
-			if len(levels) > 0 && !levels[e.Level] {
-				continue
-			}
-			if needle != "" && !strings.Contains(strings.ToLower(e.Message), needle) {
+			if !filter.match(e.Level, e.Message) {
 				continue
 			}
 			out = append(out, e)

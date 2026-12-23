@@ -21,16 +21,16 @@
 | `GET` `POST` `DELETE /state/folders` | `…/state/folders` | есть |
 | `GET /state/outbounds/resolved` | `GET …/state/outbounds/resolved` | есть |
 | `GET /state/log-level` | `GET …/state/log-level` | добавлено, `read`: уровень из профиля машины |
-| `PATCH /state/log-level` | — | не добавлено, нужна новая логика (1) |
+| `PATCH /state/log-level` | `PATCH …/state/log-level` | добавлено, `dangerous`: меняет профиль; до ядра уровень доходит с `…/config/rebuild?deploy=1` |
 | `POST /action/start` | `POST …/core/start` | есть |
 | `POST /action/stop` | `POST …/core/stop` | есть |
 | `POST /action/rebuild-config` | `POST …/config/rebuild` | есть |
 | `POST /action/update-subs` | `POST …/auto-deploy/run` | есть; кроме обновления подписок собирает конфиг и, если изменились только узлы, отправляет его на машину |
-| `POST /action/ping-all` | `POST …/proxies/delay` по одному узлу | не добавлено, нужна новая логика (2) |
+| `POST /action/ping-all` | `POST …/action/ping-all` | добавлено, `read`: замеры — в ответе, на машине не сохраняются |
 | `GET /proxies` | `GET …/groups`, `GET …/proxies` | есть |
 | `POST /proxies/switch` | `POST …/proxies/switch` | есть |
-| `POST /proxies/delay` | `POST …/proxies/delay` | есть; своего адреса и срока не берёт (3) |
-| `GET /logs` | `GET …/logs` | есть для журнала ядра; отбора по уровню и тексту нет (4). Журналы лаунчера и Clash API — только на этом компьютере |
+| `POST /proxies/delay` | `POST …/proxies/delay` | есть; свой адрес и срок добавлены |
+| `GET /logs` | `GET …/logs` | есть для журнала ядра; добавлены отбор по уровню и тексту и последние строки. Журналы лаунчера и Clash API — только на этом компьютере |
 | `GET /pool` | `GET …/pool` | есть |
 | `GET /outbounds/{node}/config` | `GET …/outbounds/{node}/config` | добавлено, `read` |
 | `GET /chains` | `GET …/chains` | добавлено, `read` |
@@ -40,13 +40,9 @@
 | `POST /impair/{outbound}/schedule` | `POST …/impair/{outbound}/schedule` | добавлено, `dangerous` |
 | `GET /traffic/live` | `GET …/connections`, `GET …/dns/queries` | есть, в другом виде: снимок соединений и окно запросов DNS |
 | `GET /traffic/processes` | `GET …/clients` | процессов чужого компьютера ядро роутера не видит; вместо них — устройства его сети |
-| `GET /traffic/status`, `GET` `DELETE /traffic/sessions…`, `POST /traffic/start`, `/stop`, `/clear` | — | не добавлено: запись трафика ведёт лаунчер, для машины — внутри её окна (5) |
-| `GET` `POST /traffic/verbose` | `GET …/state/log-level` | чтение есть; переключение — то же, что (1) |
+| `GET /traffic/status`, `GET` `DELETE /traffic/sessions…`, `POST /traffic/start`, `/stop`, `/clear` | — | не добавлено: запись трафика ведёт лаунчер, для машины — внутри её окна, см. ниже |
+| `GET` `POST /traffic/verbose` | `GET` `PATCH …/state/log-level` | есть |
 
-## Чего не хватает и сколько это стоит
+## Чего не хватает
 
-1. **Сменить уровень журнала машины.** Около 20 строк, если команда правит только профиль, а сборку и деплой помощница зовёт следом, как после любой правки машины. Одним вызовом, как на этом компьютере, — это ещё и деплой с перезапуском ядра машины.
-2. **Замерить все узлы машины разом.** Около 60 строк: обход группы с ограничением числа одновременных замеров. Замеры сохраняются у ядра машины как задержки узлов.
-3. **Свой адрес и срок в замере узла машины.** Около 20 строк; меняет существующую команду и её вызов службы.
-4. **Отбор журнала машины по уровню и тексту.** Около 20 строк; меняет существующую команду.
-5. **Запись трафика машины.** День работы: профайлер машины живёт в её окне, его надо вынести из окна в общий слой.
+**Записи трафика подключённой машины.** Профайлер машины живёт в её окне: чтобы им управляла команда, его надо вынести из окна в общий слой. Цена — около дня работы. Решение 23.12: в этой задаче не делается. Замена — `…/connections` и `…/dns/queries`.

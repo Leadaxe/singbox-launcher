@@ -4,11 +4,17 @@
 package debugapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"singbox-launcher/api"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
@@ -23,6 +29,8 @@ func (s *Server) remoteAssistantEndpoints() []apiEndpoint {
 		{"GET", "/remote/machines/{id}/assistant/overview", ClassRead, true, "Summary of the machine: reachable, core, exits, counts", s.handleRemoteAssistantOverview},
 
 		{"GET", "/remote/machines/{id}/state/log-level", ClassRead, true, "Machine: log.level saved in its profile", s.handleRemoteStateLogLevel},
+		{"PATCH", "/remote/machines/{id}/state/log-level", ClassDangerous, true, "Machine: save log.level in its profile", s.handleRemoteStateLogLevel},
+		{"POST", "/remote/machines/{id}/action/ping-all", ClassRead, true, "Latency-test every node of a group on the machine: {\"group\"?}", s.handleRemotePingAll},
 		{"GET", "/remote/machines/{id}/outbounds/{node}/config", ClassRead, true, "One node as the machine's core runs it: original, effective, changes", s.onMachineCore(s.outboundConfigOn)},
 		{"GET", "/remote/machines/{id}/chains", ClassRead, true, "Chain runtime state on the machine (positions, resolved node, clones)", s.onMachineCore(s.chainsOn)},
 		{"POST", "/remote/machines/{id}/chains/{tag}/probe", ClassRead, true, "Layer-by-layer latency probe of one chain, measured on the machine", s.onMachineCore(s.chainProbeOn)},
@@ -188,18 +196,36 @@ func lastSubscriptionSuccess(st *state.State) time.Time {
 	return last
 }
 
-// handleRemoteStateLogLevel — GET …/state/log-level: уровень из профиля. Менять
-// его отсюда нечем: у машины это правка профиля, сборка и деплой.
+// handleRemoteStateLogLevel — GET/PATCH …/state/log-level: уровень из профиля.
+// PATCH, как любая правка машины, меняет только профиль: до ядра уровень
+// доходит со сборкой и деплоем.
 func (s *Server) handleRemoteStateLogLevel(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET required"})
-		return
-	}
 	id, ok := s.remoteMachineID(w, r)
 	if !ok {
 		return
 	}
-	st, err := s.machineStateAccess(id).load()
+	acc := s.machineStateAccess(id)
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPatch:
+		level, ok := readLogLevel(w, r)
+		if !ok || !guardStateSchema(w, acc) {
+			return
+		}
+		if s.editState(w, acc, func(st *state.State) error {
+			setStateVar(st, logLevelVar, level)
+			return nil
+		}) {
+			out := map[string]any{"level": level}
+			s.finishStateEdit(acc, out)
+			writeJSON(w, http.StatusOK, out)
+		}
+		return
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET or PATCH required"})
+		return
+	}
+	st, err := acc.load()
 	if err != nil {
 		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 		return
@@ -211,4 +237,148 @@ func (s *Server) handleRemoteStateLogLevel(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	writeLogLevel(w, "", false)
+}
+
+func setStateVar(st *state.State, name, value string) {
+	for i := range st.Vars {
+		if st.Vars[i].Name == name {
+			st.Vars[i].Value = value
+			return
+		}
+	}
+	st.Vars = append(st.Vars, state.SettingVar{Name: name, Value: value})
+}
+
+// machinePingBudget — срок замера всей группы: чат ждёт вызов пять минут, а
+// группа на тысячи узлов в них может не уложиться.
+const machinePingBudget = 4 * time.Minute
+
+type machinePingResult struct {
+	Name    string `json:"name"`
+	DelayMs int64  `json:"delay_ms"`
+	Error   string `json:"error,omitempty"`
+}
+
+// handleRemotePingAll — POST …/action/ping-all {group?}: замер каждого узла
+// группы на стороне машины, столько разом, сколько у кнопки на вкладке Servers.
+// Итоги — в ответе: своего списка задержек машины у Debug API нет.
+func (s *Server) handleRemotePingAll(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
+		return
+	}
+	id, ok := s.remoteMachineID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Group string `json:"group"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeJSONBody(r, &req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+			return
+		}
+	}
+	core, ok := s.machineCore(w, id)()
+	if !ok {
+		return
+	}
+	if !core.running {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": core.offText})
+		return
+	}
+	t, ok := s.remoteTransport(w, id)
+	if !ok {
+		return
+	}
+	groups, err := t.Groups()
+	if err != nil {
+		writeRemoteError(w, err)
+		return
+	}
+	group := strings.TrimSpace(req.Group)
+	if group == "" && len(groups) > 0 {
+		group = groups[0]
+	}
+	if group == "" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "the core of the machine has no groups"})
+		return
+	}
+	members, _, err := t.GroupProxies(group)
+	if _, isRPC := status.FromError(err); err != nil && !isRPC {
+		// Ядро ответило, но такой группы у него нет.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		writeRemoteError(w, err)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), machinePingBudget)
+	defer cancel()
+	results := make([]machinePingResult, len(members))
+	measured := make([]bool, len(members))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	var lostMu sync.Mutex
+	var lost error
+	workers := api.GetPingTestAllConcurrency()
+	if workers > len(members) {
+		workers = len(members)
+	}
+	for n := 0; n < workers; n++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				res := machinePingResult{Name: members[i].Name}
+				delay, err := t.Delay(members[i].Name)
+				if err != nil {
+					res.Error = err.Error()
+					if st, isRPC := status.FromError(err); isRPC && st.Code() == codes.Unavailable {
+						// Пропала сама машина: остальные узлы ответят тем же.
+						lostMu.Lock()
+						lost = err
+						lostMu.Unlock()
+						cancel()
+						continue
+					}
+				} else {
+					res.DelayMs = delay
+				}
+				results[i], measured[i] = res, true
+			}
+		}()
+	}
+feed:
+	for i := range members {
+		select {
+		case jobs <- i:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	if lost != nil {
+		writeRemoteError(w, lost)
+		return
+	}
+	out := make([]machinePingResult, 0, len(members))
+	failed := 0
+	for i, done := range measured {
+		if !done {
+			continue
+		}
+		out = append(out, results[i])
+		if results[i].Error != "" {
+			failed++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "group": group, "results": out,
+		"failed": failed, "not_measured": len(members) - len(out),
+	})
 }

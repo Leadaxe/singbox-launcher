@@ -255,11 +255,15 @@ func (t *LxdRemoteTransport) rpc() (daemonpb.StartedServiceClient, context.Conte
 // вместо честной цифры, причём локальная проба той же цепочки при этом
 // работала бы — расхождение транспортов на ровном месте.
 func (t *LxdRemoteTransport) rpcForURLTest() (daemonpb.StartedServiceClient, context.Context, context.CancelFunc, error) {
+	return t.rpcForURLTestWithin(api.GetPingTestTimeoutMs())
+}
+
+func (t *LxdRemoteTransport) rpcForURLTestWithin(timeoutMs int) (daemonpb.StartedServiceClient, context.Context, context.CancelFunc, error) {
 	client, ctx, cancel, err := t.rpc()
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	budget := time.Duration(api.GetPingTestTimeoutMs())*time.Millisecond + 5*time.Second
+	budget := time.Duration(timeoutMs)*time.Millisecond + 5*time.Second
 	if budget <= lxdRemoteRPCTimeout {
 		return client, ctx, cancel, nil
 	}
@@ -414,19 +418,31 @@ func (t *LxdRemoteTransport) SwitchProxy(group, name string) error {
 // Delay implements ProxyTransport через URLTestOutbound (точечный URL-тест
 // одного узла на СТОРОНЕ роутера — меряется его канал, а не наш).
 func (t *LxdRemoteTransport) Delay(proxyName string) (int64, error) {
-	client, ctx, cancel, err := t.rpcForURLTest()
+	return t.DelayTo(proxyName, "", 0)
+}
+
+// DelayTo — тот же замер до своего адреса и со своим сроком; "" и 0 — адрес и
+// срок пинга из настроек.
+func (t *LxdRemoteTransport) DelayTo(proxyName, link string, timeoutMs int) (int64, error) {
+	if link == "" {
+		link = api.GetPingTestURL()
+	}
+	if timeoutMs <= 0 {
+		timeoutMs = api.GetPingTestTimeoutMs()
+	}
+	client, ctx, cancel, err := t.rpcForURLTestWithin(timeoutMs)
 	if err != nil {
 		return 0, err
 	}
 	defer cancel()
 	resp, err := client.URLTestOutbound(ctx, &daemonpb.URLTestOutboundRequest{
 		OutboundTag: proxyName,
-		Link:        api.GetPingTestURL(),
+		Link:        link,
 		// Timeout — миллисекунды (uint32); Interval у Subscribe* —
 		// наносекунды, их легко перепутать.
 		// Бюджет настраиваемый и единый во всех трёх транспортах: classic
 		// GetDelay шлёт его же в query-параметре timeout.
-		Timeout: uint32(api.GetPingTestTimeoutMs()),
+		Timeout: uint32(timeoutMs),
 	})
 	if err != nil {
 		return 0, fmt.Errorf("lxd remote URLTestOutbound: %w", err)

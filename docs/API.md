@@ -68,7 +68,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 
 | `class` | Meaning |
 |---|---|
-| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, and the same calls of a machine under `/remote/machines/{id}/…` (except `ping-all`) |
+| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, and the same calls of a machine under `/remote/machines/{id}/…` |
 | `change` | Writes something on this computer: adding a server, a rule, a folder, a DNS entry, switching the exit, starting the core, rebuilding the config; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
 | `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
@@ -472,13 +472,15 @@ endpoints, acting on that machine's profile. Like the state mirrors, a remote
 import answers `config_rebuilt:false`; follow it with `…/config/rebuild`.
 
 **Observability:** `GET …/groups`, `GET …/proxies?group=`,
-`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name}`,
+`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
-`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=`,
+`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Stream sources are served as windows
 (`duration` ≤ 60s, `max` ≤ 5000) — no SSE subscriptions in v1.
+`level` and `q` of the log work as in `/logs`; `tail` (≤ 1500) returns the last lines of the
+window and replaces `max`, which stops at the oldest ones.
 
 **Checks and diagnostics (mirrors of the local calls):** the machine's own core does the work, the bodies and the answers are those of the local endpoints.
 
@@ -487,7 +489,9 @@ import answers `config_rebuilt:false`; follow it with `…/config/rebuild`.
 | POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — does the address open from the machine. The answer is always of the `connection_test` kind. Core not running → `200` with `outcome: vpn_off` |
 | POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind an exit of the machine. Core not running → `200` with `outcome: vpn_off` |
 | GET | `/remote/machines/{id}/assistant/overview` | The fields of `/assistant/overview` plus `machine:{id, name}`, `reachable`, `error`, `last_error`. An unreachable machine → `200` with `reachable:false`, `vpn_status:"unknown"` and what the launcher keeps in the profile. `state_error` — there is no profile or it cannot be read. `build_checked` and `build_errors[]` are about the last build of this machine's config |
-| GET | `/remote/machines/{id}/state/log-level` | The log level saved in the profile; `404` — no profile yet. Read only |
+| GET | `/remote/machines/{id}/state/log-level` | The log level saved in the profile; `404` — no profile yet |
+| PATCH | `/remote/machines/{id}/state/log-level` | `{"level"}` — save it in the profile. Answers `{ok, level, config_rebuilt:false}`; the core takes it after `…/config/rebuild?deploy=1` |
+| POST | `/remote/machines/{id}/action/ping-all` | `{"group"?}` — measure every node of a group from the machine, by default of the first one. Waits up to 4 minutes and answers `{ok, group, results:[{name, delay_ms, error}], failed, not_measured}`. `404` — no such group, `409` — the core is not running |
 | GET | `/remote/machines/{id}/outbounds/{node}/config` | One node as the machine's core runs it |
 | GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Chains of the running core and the layer-by-layer probe |
 | GET, POST | `/remote/machines/{id}/impair/{outbound}`, `…/set`, `…/schedule` | Control of an `impair` test outbound |

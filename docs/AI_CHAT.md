@@ -46,10 +46,10 @@ computer:
 
 - check whether an address opens and which country an exit is in: the machine itself makes the request;
 - see whether the machine answers, whether its core runs, which exits are selected;
-- read its settings and the log of its core, find the slow hop of a chain;
+- measure its nodes, read its settings and the log of its core, find the slow hop of a chain;
 - change its settings, build its config and send it to the machine — each time with your consent on a red card.
 
-It cannot record the traffic of another machine or measure all its nodes at once.
+It cannot record the traffic of another machine.
 
 ## What leaves the computer, and when
 
