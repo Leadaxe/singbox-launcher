@@ -1057,6 +1057,9 @@
   "group %q is not emitted: no members left (an empty group breaks core startup)": {
     "value": "группа %q не выпущена: членов не осталось (пустая группа ломает запуск ядра)"
   },
+  "Setting %q: the value %q cannot be used — %v is used instead": {
+    "value": "Настройка %q: значение %q не подходит — вместо него используется %v"
+  },
   "group %q: default %q is not among the members — the key was dropped": {
     "value": "группа %q: умолчание %q не входит в состав — ключ снят"
   },

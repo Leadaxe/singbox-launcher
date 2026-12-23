@@ -193,6 +193,9 @@ type DirectionBuildOptions struct {
 	// группы развёрнуты: раньше двойника ещё нет. nil — встроенные умолчания
 	// `@urltest_*` (varsubst.go).
 	Vars VarSubstituter
+	// VarRejection — строка отчёта, если значение Settings с этим именем не
+	// подошло и заменено; "" — замены нет. nil — отчитываться не о чем.
+	VarRejection func(name string) string
 
 	// BlockTag / DirectTag — теги служебных outbound'ов принимающего
 	// конфига (`group_templates.magic_nodes.{block,direct}`). Имена не
@@ -218,15 +221,18 @@ type DirectionBuildOptions struct {
 // NewDirectionBuildOptions — что генератору нужно от шаблона и Settings. Одна
 // сборка опций у всех вызывающих: сборка, обновление подписок, окно. td — уже
 // загруженный шаблон (у окна — под ОС его цели); nil — сборка без шаблона.
-func NewDirectionBuildOptions(td *template.TemplateData, vars VarSubstituter) DirectionBuildOptions {
+// settings — значения вкладки Settings профиля, target — его цель.
+func NewDirectionBuildOptions(td *template.TemplateData, settings map[string]string, target template.TargetSpec) DirectionBuildOptions {
 	if td == nil {
-		return DirectionBuildOptions{Vars: vars}
+		return DirectionBuildOptions{}
 	}
+	sv := newSettingsVars(td.Vars, td.RawTemplate, settings, target)
 	return DirectionBuildOptions{
-		Vars:        vars,
-		TwinOptions: td.DirectionTwinOptions(),
-		BlockTag:    td.DirectionMagicTag("block", ""),
-		DirectTag:   td.DirectionMagicTag("direct", ""),
+		Vars:         sv.value,
+		VarRejection: sv.rejection,
+		TwinOptions:  td.DirectionTwinOptions(),
+		BlockTag:     td.DirectionMagicTag("block", ""),
+		DirectTag:    td.DirectionMagicTag("direct", ""),
 		// Системная часть объявленных корневых имён: законные цели ссылок и
 		// опции Направлений без узла за ними (NODE_LINK.md §8).
 		SystemTags: td.SystemOutboundTags(),

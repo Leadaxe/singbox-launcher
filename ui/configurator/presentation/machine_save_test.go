@@ -17,6 +17,7 @@ import (
 	corestate "singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
+	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -64,6 +65,17 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 		UpdateStatus: status("2026-12-22T01:00:00Z"),
 		Node:         corestate.Node{Kind: corestate.SourceKindSubscription, Enabled: true}}, never}
 	m.GlobalOutbounds = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}}
+	// Settings машины — не Settings этого компьютера.
+	m.SettingsVars["urltest_interval"], m.SettingsVars["urltest_tolerance"] = "7m", "33"
+	local := corestate.New()
+	local.Vars = []corestate.SettingVar{{Name: "urltest_interval", Value: "1m"}, {Name: "urltest_tolerance", Value: "55"}}
+	localPath := platform.GetWizardStatePath(layout.Data)
+	if err := os.MkdirAll(filepath.Dir(localPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.Save(localPath); err != nil {
+		t.Fatal(err)
+	}
 	p := NewWizardPresenter(m, &GUIState{}, nil)
 	p.InitializeTemplateState()
 	if err := store.SaveCurrentState(p.CreateStateFromModel("", "")); err != nil {
@@ -129,6 +141,9 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.StartBuildReport()
+	if got := urltestInterval(t, []byte(text), "proxy-out-auto"); got != "7m" || !strings.Contains(text, `"tolerance":33`) {
+		t.Errorf("автогруппа машины собрана не по её Settings: interval %q\n%s", got, text)
+	}
 	for _, want := range []string{"old.example", "new.example"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("в конфиге машины нет %s", want)

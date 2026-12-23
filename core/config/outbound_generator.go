@@ -748,6 +748,7 @@ func GenerateOutboundsFromParserConfig(
 		return true
 	}
 
+	var settingWarnings []EmissionWarning
 	replaceWarnings, _ := EmitSources(parserConfig, EmitSourcesOptions{
 		TwinOptions: directions.TwinOptions,
 		SystemTags:  directions.SystemTags,
@@ -757,8 +758,17 @@ func GenerateOutboundsFromParserConfig(
 		// чтобы `@urltest_*` в опциях двойников и авто-групп замены
 		// подставились штатно; узлы-группы копируют свои опции при эмиссии,
 		// поэтому подстановка — до неё.
-		Prepared: func() { SubstituteParserConfigPlaceholders(parserConfig, directions.Vars) },
-		Before:   before,
+		Prepared: func() {
+			for _, name := range SubstituteParserConfigPlaceholders(parserConfig, directions.Vars) {
+				if directions.VarRejection == nil {
+					break
+				}
+				if text := directions.VarRejection(name); text != "" {
+					settingWarnings = append(settingWarnings, EmissionWarning{Text: text})
+				}
+			}
+		},
+		Before: before,
 	}, collect)
 
 	if len(allNodes) == 0 {
@@ -828,6 +838,7 @@ func GenerateOutboundsFromParserConfig(
 	linkTargets.SetDirectionNames(directionLinkNames(parserConfig))
 	emissionWarnings := ResolveCanonicalChainHops(parserConfig, linkTargets)
 	emissionWarnings = append(emissionWarnings, replaceWarnings...)
+	emissionWarnings = append(emissionWarnings, settingWarnings...)
 
 	allNodes, brokenChains, chainNotes := ResolveChainSources(parserConfig, allNodes, nodesBySource, directionTagsForChains)
 	emissionWarnings = append(emissionWarnings, chainNotes...)

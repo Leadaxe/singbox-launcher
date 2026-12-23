@@ -32,7 +32,8 @@ func (g *readAllGenerator) GenerateOutboundsFromParserConfig(pc *config.ParserCo
 			ob.Options["interval"] = "generated"
 		}
 	}
-	if v, ok := opts.Vars("urltest_interval"); ok {
+	if opts.Vars != nil { // модель без шаблона значений не даёт
+		v, _ := opts.Vars("urltest_interval")
 		g.interval, _ = v.(string)
 	}
 	return &config.OutboundGenerationResult{OutboundsJSON: []string{`{"type":"direct","tag":"OWN"}`}}, nil

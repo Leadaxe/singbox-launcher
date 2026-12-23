@@ -135,7 +135,7 @@ type DNSRule struct {
 // dns_* scalars (Strategy / Final / DefaultDomainResolver) дублируются
 // здесь и в state.vars[]; для совместимости с template-substitute vars
 // остаётся source of truth, а DNSOptions-scalars читаются как fallback
-// (см. core/config_service_context.go::dnsScalarsOfState).
+// (PromoteDNSScalars).
 //
 // **Важно:** SPEC 056 решил оставить dns_* scalars в state.vars[] как единый
 // KV-store. Поля Strategy/Final/DefaultDomainResolver здесь присутствуют для

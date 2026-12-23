@@ -96,10 +96,13 @@ func TestBothBuildPathsAgree(t *testing.T) {
 		sources []corestate.Source
 		// noDirections — в файле нет ни одного Направления.
 		noDirections bool
+		// badSettings — допуск и адрес проверки, которые ядро не примет.
+		badSettings bool
 	}{
-		{"subscription with nodes", []corestate.Source{subscription("full", subNode), own}, false},
-		{"only an empty subscription", []corestate.Source{subscription("empty"), own}, false},
-		{"no Directions in the state", []corestate.Source{subscription("full", subNode), own}, true},
+		{"subscription with nodes", []corestate.Source{subscription("full", subNode), own}, false, false},
+		{"only an empty subscription", []corestate.Source{subscription("empty"), own}, false, false},
+		{"no Directions in the state", []corestate.Source{subscription("full", subNode), own}, true, false},
+		{"unusable URL test settings", []corestate.Source{subscription("full", subNode), own}, false, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -124,6 +127,9 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			s.LatePresetsSeeded = nil
 			// Секреты заданы: пустые каждая сборка придумала бы заново.
 			s.Vars = []corestate.SettingVar{{Name: "clash_secret", Value: "s"}, {Name: "proxy_in_password", Value: "p"}, {Name: "urltest_interval", Value: "7m"}}
+			if c.badSettings {
+				s.Vars = append(s.Vars, corestate.SettingVar{Name: "urltest_tolerance", Value: "33.5"}, corestate.SettingVar{Name: "urltest_url", Value: "cp.example/204"})
+			}
 			if err := s.Save(statePath); err != nil {
 				t.Fatal(err)
 			}
@@ -204,6 +210,15 @@ func TestBothBuildPathsAgree(t *testing.T) {
 			}
 			if want := wizardbusiness.TemplateDefaultDomainResolver(model); want == "" || !strings.Contains(cfg, `"server": "`+want+`"`) {
 				t.Errorf("в конфиге нет резолвера шаблона %q", want)
+			}
+			for _, want := range []string{`Setting "URLTest tolerance (ms)": the value "33.5" cannot be used — 100 is used instead`,
+				`Setting "URLTest URL": the value "cp.example/204" cannot be used — https://cp.cloudflare.com/generate_204 is used instead`} {
+				if strings.Contains(report, want) != c.badSettings {
+					t.Errorf("негодные настройки: %v, отчёт:\n%s", c.badSettings, report)
+				}
+			}
+			if strings.Contains(cfg, "33.5") || strings.Contains(cfg, "cp.example") {
+				t.Error("негодное значение ушло в конфиг")
 			}
 			// Интервал из Settings — у Направления с правкой и у его автогруппы.
 			edited := []string{"proxy-out", "proxy-out-auto"}

@@ -377,6 +377,7 @@ func (p *WizardPresenter) LoadState(stateFile *wizardmodels.WizardStateFile) err
 	// перенос после фильтра терял бы маршрут DNS на первом же сохранении
 	// (ловушка Л1). Таргет модели уже восстановлен выше: умолчания — для него.
 	corestate.ApplyRecordVars(stateFile, p.recordVarDecls(stateFile))
+	corestate.PromoteDNSScalars(stateFile)
 
 	// Восстановление config_params и vars (шаг 4)
 	p.restoreConfigParams(stateFile)

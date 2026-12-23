@@ -29,7 +29,12 @@ func stateBuildInputs(s *state.State, nodes *build.ParsedCache, td *template.Tem
 	for _, v := range s.Vars {
 		vars[v.Name] = v.Value
 	}
-	dnsFinal, dnsStrategy := dnsScalarsOfState(s, template.VarValuesFor(td.Vars, vars, td.RawTemplate, target))
+	// dns_final, не заданный нигде, — умолчание шаблона, как в Конфигураторе:
+	// MergeDNSSection при пустом Final стирает `final` шаблона.
+	dnsFinal, ok := vars["dns_final"]
+	if !ok {
+		dnsFinal = template.VarValuesFor(td.Vars, vars, td.RawTemplate, target)["dns_final"]
+	}
 	return build.Inputs{
 		Template:    td,
 		Target:      target,
@@ -38,7 +43,7 @@ func stateBuildInputs(s *state.State, nodes *build.ParsedCache, td *template.Tem
 		Rules:       lateSeededRules(s, td),
 		DNS:         s.DNS,
 		DNSFinal:    dnsFinal,
-		DNSStrategy: dnsStrategy,
+		DNSStrategy: vars["dns_strategy"],
 		Directions:  s.Directions,
 		DataDir:     dataDir,
 	}
@@ -67,32 +72,8 @@ func stateWithRecordVars(s *state.State, td *template.TemplateData) *state.State
 		cp.Rules = append(cp.Rules, state.CloneRule(r))
 	}
 	state.ApplyRecordVars(&cp, decls)
+	state.PromoteDNSScalars(&cp)
 	return &cp
-}
-
-// dnsScalarsOfState — dns.final и dns.strategy из состояния. Серверы и правила
-// DNS идут отдельным входом: у файлов v2–v5 их, вместе со скалярами, переносит
-// в s.DNS загрузка (state.deriveV6FromLegacy).
-//
-// dns_* из state.Vars[] побеждают (SPEC 056-R-N: единый KV-store для всех
-// переменных визарда). dns_final, не заданный нигде, — умолчание шаблона
-// (values), как в Конфигураторе: MergeDNSSection при пустом Final стирает
-// `final` шаблона.
-func dnsScalarsOfState(s *state.State, values map[string]string) (final, strategy string) {
-	final, strategy = s.DNS.Final, s.DNS.Strategy
-	finalSet := final != ""
-	for _, v := range s.Vars {
-		switch v.Name {
-		case "dns_final":
-			final, finalSet = v.Value, true
-		case "dns_strategy":
-			strategy = v.Value
-		}
-	}
-	if !finalSet {
-		final = values["dns_final"]
-	}
-	return final, strategy
 }
 
 // lateSeededRules — правила состояния с разовым засевом поздних дефолтных

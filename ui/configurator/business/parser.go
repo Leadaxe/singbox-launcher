@@ -368,11 +368,7 @@ func BuildTargetOf(model *wizardmodels.WizardModel) *config.BuildTarget {
 // generatorOptions — шаблон и Settings окна для генератора узлов: правка
 // вкладки Settings действует до сохранения, шаблон — уже под ОС цели.
 func generatorOptions(model *wizardmodels.WizardModel) config.DirectionBuildOptions {
-	td := model.TemplateData
-	if td == nil {
-		return config.DirectionBuildOptions{}
-	}
-	return config.NewDirectionBuildOptions(td, config.NewVarSubstituter(td.Vars, td.RawTemplate, model.SettingsVars, model.Target))
+	return config.NewDirectionBuildOptions(model.TemplateData, model.SettingsVars, model.Target)
 }
 
 // generatorParserConfig — одноразовая проекция модели в вход генератора

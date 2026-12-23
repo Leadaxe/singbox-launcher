@@ -1025,18 +1025,27 @@ func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decl
 		}
 		s.DNS.Rules = append(s.DNS.Rules, r)
 	}
-	if dns.Final != "" {
-		s.DNS.Final = dns.Final
+	// Скаляр секции — поле; сборка и окно читают переменную, а без неё — поле
+	// (state.PromoteDNSScalars). Своя переменная приёмника перекрыла бы приехавший
+	// выбор, поэтому получает его же. Новой переменной импорт не заводит: её не
+	// было в файле. Переменную из самого файла уже положила importVars.
+	scalar := func(field *string, varName, value string) {
+		if value == "" {
+			return
+		}
+		*field = value
+		if _, inFile := fileVars[varName]; inFile {
+			return
+		}
+		for i := range s.Vars {
+			if s.Vars[i].Name == varName {
+				s.Vars[i].Value = value
+			}
+		}
 	}
-	if dns.Strategy != "" {
-		s.DNS.Strategy = dns.Strategy
-	}
-	// Третий скаляр секции — по тому же правилу, что первые два. Форма 0.12
-	// его не несла и здесь всегда пуста, форма 1.0 несёт (§6.0); без этой
-	// строки писатель 1.0 клал ключ в файл, а читатель терял его молча.
-	if dns.DefaultDomainResolver != "" {
-		s.DNS.DefaultDomainResolver = dns.DefaultDomainResolver
-	}
+	scalar(&s.DNS.Final, "dns_final", dns.Final)
+	scalar(&s.DNS.Strategy, "dns_strategy", dns.Strategy)
+	scalar(&s.DNS.DefaultDomainResolver, "dns_default_domain_resolver", dns.DefaultDomainResolver)
 
 	// Тегами, а не индексами: снятие ниже сдвигает список.
 	var importedGroups []string

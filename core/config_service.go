@@ -302,7 +302,7 @@ func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*c
 	// здесь не читаются и не парсятся, поэтому и подставлять их некуда.
 	tagCounts := make(map[string]int)
 	result, err := config.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback,
-		config.NewDirectionBuildOptions(td, varSubstituterFor(layout, td, stateRef)))
+		generatorOptionsOf(layout, td, stateRef))
 	if err != nil {
 		progressCallback(-1, locale.Tf("Error: %s", err.Error()))
 		// Причины по источникам приезжают вместе с ошибкой (генератор отдаёт
@@ -572,16 +572,17 @@ func collectAllStageRuleSetTags(dataDir paths.DataDir, target, machineID string,
 	return out
 }
 
-// varSubstituterFor — подстановщик `@name` для сборки этого компьютера из уже
-// загруженных шаблона и состояния. Шаблона нет — читается с диска.
-func varSubstituterFor(l paths.Layout, td *template.TemplateData, s *state.State) config.VarSubstituter {
-	vars := make(map[string]string, len(s.Vars))
+// generatorOptionsOf — шаблон и Settings состояния для генератора узлов.
+// Шаблона на руках нет — значения переменных читаются с диска.
+func generatorOptionsOf(l paths.Layout, td *template.TemplateData, s *state.State) config.DirectionBuildOptions {
+	settings := make(map[string]string, len(s.Vars))
 	for _, v := range s.Vars {
-		vars[v.Name] = v.Value
+		settings[v.Name] = v.Value
 	}
 	target := build.TargetSpecFromState(s)
+	opts := config.NewDirectionBuildOptions(td, settings, target)
 	if td == nil {
-		return config.BuildVarSubstituterFor(l, vars, target)
+		opts.Vars = config.BuildVarSubstituterFor(l, settings, target)
 	}
-	return config.NewVarSubstituter(td.Vars, td.RawTemplate, vars, target)
+	return opts
 }
