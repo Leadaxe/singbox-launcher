@@ -85,7 +85,7 @@ func keyName(k chatcore.KeyRef) string {
 	case chatcore.OriginWarp:
 		return "WARP"
 	case chatcore.OriginDebugAPI:
-		return "Debug API"
+		return locale.T("Debug API")
 	case chatcore.OriginLocalProxy:
 		return locale.T("local proxy")
 	case chatcore.OriginMessage:
