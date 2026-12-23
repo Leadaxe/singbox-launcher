@@ -42,7 +42,7 @@
 //
 // The settings: SetPermissions, SetLevel (they work from the next step),
 // AccessCode, View.SupportID, NewConversation (false while calls run), TurnOff
-// (blocks; false — no connection, nothing has changed). "Share conversation"
+// (blocks; false — no connection, nothing has changed). "Save conversation"
 // is made by the window from View.
 //
 // Activate, TurnOff, Report and Rate block for the time of a request; Load and

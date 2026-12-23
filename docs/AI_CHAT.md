@@ -97,7 +97,7 @@ off, when the code is revoked, and after 30 days.
 Turning the chat off erases the conversation on the computer only; on the server it stays until its term.
 
 **ID** in the chat settings (`LX-XXXX-XXXX`) is a number by which the developer can find your conversations. Send it if
-something went wrong. **Share conversation** saves the conversation as a text file.
+something went wrong. **Save conversation** saves the conversation as a text file.
 
 ## For those who want to check
 

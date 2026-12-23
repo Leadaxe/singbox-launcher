@@ -66,7 +66,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 		levels.Add(b)
 	}
 
-	p.share = widget.NewButtonWithIcon(locale.T("Share conversation"), theme.DocumentSaveIcon(), p.save)
+	p.share = widget.NewButtonWithIcon(locale.T("Save conversation"), theme.DocumentSaveIcon(), p.save)
 	p.id, p.code = widget.NewLabel(""), widget.NewLabel("")
 	p.codeRow = newColumn(0, bold(locale.T("Access code")), valueRow(p.code))
 	p.turnOff = widget.NewButton(locale.T("Turn off AI chat"), p.askTurnOff)
@@ -192,7 +192,7 @@ func (p *settingsPage) save() {
 	text := []byte(transcript(p.w.chat.View(), now))
 	name := "ai-chat-" + now.Format("2006-01-02-15-04") + ".txt"
 	fynewidget.PickNative(p.w.win, func() (string, bool, error) {
-		return platform.PickSaveFile(locale.T("Share conversation"), name)
+		return platform.PickSaveFile(locale.T("Save conversation"), name)
 	}, func(path string, ok bool, err error) {
 		switch {
 		case err == platform.ErrNativeDialogUnavailable:
