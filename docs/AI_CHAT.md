@@ -39,6 +39,18 @@ A card is also shown when a saved key would go to an address its server does not
 You see everything the assistant did: a check is a line with the command and its result, a change is a card with a
 status on every line. **▸** shows the body of the request.
 
+## Other machines
+
+Another machine is a router or a server you manage from the launcher. The assistant can do the same there as on this
+computer:
+
+- check whether an address opens and which country an exit is in: the machine itself makes the request;
+- see whether the machine answers, whether its core runs, which exits are selected;
+- read its settings and the log of its core, find the slow hop of a chain;
+- change its settings, build its config and send it to the machine — each time with your consent on a red card.
+
+It cannot record the traffic of another machine or measure all its nodes at once.
+
 ## What leaves the computer, and when
 
 | Moment | What is sent | To whom |
@@ -48,6 +60,7 @@ status on every line. **▸** shows the body of the request.
 | You press **Activate** | The access code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
 | A new conversation begins | A note that it began, the chosen level and permissions | Chat server, then the AI service |
 | You send a message | Its text, with keys and passwords replaced by labels | Chat server, then the AI service |
+| With every request of a conversation, if **Read configs** is allowed | The list of other machines: internal id, the name you gave, the operating system. No addresses or keys | Chat server, then the AI service |
 | The assistant asks for data, and this is allowed in the settings or you press **Send** | Only the kinds of data named in the chat | Chat server, then the AI service |
 | The assistant makes a check or a change | The result of each command, with keys replaced by labels; logs as they are | Chat server, then the AI service |
 | You report an answer or rate the conversation | The number of the answer, or the rating with your note | Chat server |

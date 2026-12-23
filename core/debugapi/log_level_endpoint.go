@@ -34,6 +34,10 @@ import (
 // in sync with the "log_level" var's default_value in wizard_template.json.
 const logLevelDefault = "warn"
 
+// logLevelVar — the settings variable behind it (core.TrafficLogLevelVar; core
+// imports this package, not the other way round).
+const logLevelVar = "log_level"
+
 // logLevels — the accepted values, mirroring the "log_level" enum options
 // in wizard_template.json (which in turn mirror sing-box's log.level).
 // Order is loudest → quietest; it is the order reported in "allowed".
@@ -46,6 +50,20 @@ func isValidLogLevel(level string) bool {
 		}
 	}
 	return false
+}
+
+func writeLogLevel(w http.ResponseWriter, level string, isSet bool) {
+	effective := level
+	if effective == "" {
+		effective = logLevelDefault
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"level":     level,
+		"is_set":    isSet,
+		"default":   logLevelDefault,
+		"effective": effective,
+		"allowed":   logLevels,
+	})
 }
 
 // handleStateLogLevel — GET/PATCH /state/log-level.
@@ -75,17 +93,7 @@ func (s *Server) handleStateLogLevel(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		effective := level
-		if effective == "" {
-			effective = logLevelDefault
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"level":     level,
-			"is_set":    isSet,
-			"default":   logLevelDefault,
-			"effective": effective,
-			"allowed":   logLevels,
-		})
+		writeLogLevel(w, level, isSet)
 
 	case http.MethodPatch:
 		// *string so "field omitted" is distinguishable from an explicit

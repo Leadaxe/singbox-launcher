@@ -75,7 +75,11 @@ type stepRequest struct {
 	Level       Level           `json:"level"`
 	Permissions wirePermissions `json:"permissions"`
 	Recent      []string        `json:"recent"`
-	Events      []event         `json:"events"`
+	// Machines — the other machines the launcher manages (the Remote tab), as
+	// saved on this computer: the assistant asks where to work. [] — there are
+	// none; absent — the person has not allowed reading the settings.
+	Machines *[]any  `json:"machines,omitempty"`
+	Events   []event `json:"events"`
 }
 
 // reply — an answer of the server: items or an error.

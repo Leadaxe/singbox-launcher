@@ -3,6 +3,8 @@ package aichat
 import (
 	"net/http"
 	"runtime"
+
+	"singbox-launcher/internal/debuglog"
 )
 
 const (
@@ -23,8 +25,35 @@ type Host struct {
 	Device func() map[string]any
 	// VPNOn — is the core running.
 	VPNOn func() bool
+	// Machines — the other machines from the list kept on the disk, no network.
+	Machines func() ([]Machine, error)
 	// Locale — the interface language.
 	Locale func() string
+}
+
+// Machine — another machine of the Remote tab. Its address and keys are not
+// here.
+type Machine struct {
+	ID   string
+	Name string // given by the person
+	OS   string // GOOS; "" — not known
+}
+
+// machineList — the machines for the envelope of a step; nil — unknown.
+func machineList(host Host, labels *secretLabels) *[]any {
+	if host.Machines == nil {
+		return nil
+	}
+	list, err := host.Machines()
+	if err != nil {
+		debuglog.WarnLog("aichat: machines: %v", err)
+		return nil
+	}
+	out := make([]any, 0, len(list))
+	for _, m := range list {
+		out = append(out, labels.mask(map[string]any{"id": m.ID, "name": m.Name, "os": systemName(m.OS)}))
+	}
+	return &out
 }
 
 // snapshotBuilder makes the `data` event: a field per kind. Keys are replaced
@@ -225,8 +254,12 @@ func sourceView(record any, full bool) any {
 
 // platformName — the system as the chat server calls it.
 func platformName() string {
-	if runtime.GOOS == "darwin" {
+	return systemName(runtime.GOOS)
+}
+
+func systemName(goos string) string {
+	if goos == "darwin" {
 		return "macos"
 	}
-	return runtime.GOOS
+	return goos
 }

@@ -84,13 +84,14 @@ type endpointDoc struct {
 	Body        *helpBody
 }
 
-// remoteMachinePrefix — пути одной машины. Её /state/* и /backup/* — зеркала
-// локальных команд с теми же телами, и описание у них общее.
+// remoteMachinePrefix — пути одной машины. Её /state/*, /backup/*, /chains/* и
+// /impair/* — зеркала локальных команд с теми же телами, и описание у них общее.
 const remoteMachinePrefix = "/remote/machines/{id}"
 
 // Чем зеркало отличается от локальной команды.
 const (
 	remoteMirrorNote  = " Acts on the profile of the remote machine, not on this computer."
+	remoteCoreNote    = " Runs on the core of the machine, not of this computer. 502 — the machine is unreachable."
 	remoteMirrorBuild = " Its config is not rebuilt (config_rebuilt false): when the edits are done, POST /remote/machines/{id}/config/rebuild."
 )
 
@@ -99,6 +100,13 @@ func docOf(e apiEndpoint) endpointDoc {
 		return doc
 	}
 	local := strings.TrimPrefix(e.Path, remoteMachinePrefix)
+	if local != e.Path && (strings.HasPrefix(local, "/chains/") || strings.HasPrefix(local, "/impair/")) {
+		doc, ok := endpointDocs[e.Method+" "+local]
+		if ok {
+			doc.Description += remoteCoreNote
+		}
+		return doc
+	}
 	if local == e.Path || !(strings.HasPrefix(local, "/state/") || strings.HasPrefix(local, "/backup/")) {
 		return endpointDoc{}
 	}
@@ -118,7 +126,7 @@ func docOf(e apiEndpoint) endpointDoc {
 // pathParamDocs — смысл мест {…} в путях.
 var pathParamDocs = map[string]string{
 	"id":       "machine id from GET /remote/machines",
-	"tag":      "chain tag from GET /chains, URL-encoded",
+	"tag":      "chain tag from GET /chains (of a machine — GET /remote/machines/{id}/chains), URL-encoded",
 	"outbound": "tag of the impair outbound, URL-encoded",
 	"node":     "node tag, URL-encoded",
 	"conn_id":  "connection id from GET /remote/machines/{id}/connections",

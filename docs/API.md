@@ -68,7 +68,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 
 | `class` | Meaning |
 |---|---|
-| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/remote/machines/{id}/proxies/delay` |
+| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, and the same calls of a machine under `/remote/machines/{id}/…` (except `ping-all`) |
 | `change` | Writes something on this computer: adding a server, a rule, a folder, a DNS entry, switching the exit, starting the core, rebuilding the config; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
 | `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
@@ -480,6 +480,20 @@ import answers `config_rebuilt:false`; follow it with `…/config/rebuild`.
 `PUT/DELETE …/clients/{key}/label`. Stream sources are served as windows
 (`duration` ≤ 60s, `max` ≤ 5000) — no SSE subscriptions in v1.
 
+**Checks and diagnostics (mirrors of the local calls):** the machine's own core does the work, the bodies and the answers are those of the local endpoints.
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — does the address open from the machine. The answer is always of the `connection_test` kind. Core not running → `200` with `outcome: vpn_off` |
+| POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind an exit of the machine. Core not running → `200` with `outcome: vpn_off` |
+| GET | `/remote/machines/{id}/assistant/overview` | The fields of `/assistant/overview` plus `machine:{id, name}`, `reachable`, `error`, `last_error`. An unreachable machine → `200` with `reachable:false`, `vpn_status:"unknown"` and what the launcher keeps in the profile. `state_error` — there is no profile or it cannot be read. `build_checked` is always `false`: build problems of a machine are in the answer of `…/config/rebuild` |
+| GET | `/remote/machines/{id}/state/log-level` | The log level saved in the profile; `404` — no profile yet. Read only |
+| GET | `/remote/machines/{id}/outbounds/{node}/config` | One node as the machine's core runs it |
+| GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Chains of the running core and the layer-by-layer probe |
+| GET, POST | `/remote/machines/{id}/impair/{outbound}`, `…/set`, `…/schedule` | Control of an `impair` test outbound |
+
+An unreachable machine answers `502` to all of them except `overview`.
+
 **Resource store:** `GET …/resources` (local vs machine overview),
 `POST …/resources/sync`, `GET/PUT/DELETE …/resources/{name}`,
 `POST …/resources/{name}/download`. `409` = the name is referenced by the
@@ -574,7 +588,7 @@ cut off together with the rest.
 DeadlineExceeded, `422` FailedPrecondition / InvalidArgument.
 
 Layered probing also works for a **remote** machine
-(`LxdRemoteTransport.ProbeLayer`) — measured **on the router's side**, not from
+(`/remote/machines/{id}/chains/{tag}/probe`) — measured **on the router's side**, not from
 this host, so the numbers describe the router's channel to each hop.
 
 ---
@@ -726,6 +740,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
+| `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |
 | `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |
 | `core/debugapi/remote_observe_endpoints.go` | Status, connections, DNS and logs of a machine |
 | `core/debugapi/remote_resources_endpoints.go` | Rule-set files of a machine |

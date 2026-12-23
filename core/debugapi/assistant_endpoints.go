@@ -5,7 +5,8 @@
 // подходили обоим приложениям. Проверки делает работающее ядро. У
 // ядра-службы это вызовы вкладки URL check окна Diagnostics. В классическом
 // режиме их нет: адрес меряется через Clash API (clash_url_check.go), а страну
-// выхода узнать нечем — check-exit отвечает 501.
+// выхода узнать нечем — check-exit отвечает 501. Те же команды для другой
+// машины — remote_assistant_endpoints.go: проверка общая, ядро другое.
 package debugapi
 
 import (
@@ -140,6 +141,30 @@ func exitOf(lookup groupLookup, tag string) (exit string, members int) {
 	return selected, members
 }
 
+// checkedCore — ядро, через которое идёт проверка: этого компьютера или другой
+// машины.
+type checkedCore struct {
+	transport services.ProxyTransport
+	running   bool
+	// offText и offAdvice — ошибка и совет, когда ядро не запущено.
+	offText   string
+	offAdvice string
+	// name — чьё ядро, для журнала лаунчера.
+	name string
+}
+
+// coreResolver находит ядро, когда запрос уже разобран: у другой машины это
+// поход по сети. false — ответ уже написан.
+type coreResolver = func() (checkedCore, bool)
+
+func (s *Server) localCore() (checkedCore, bool) {
+	return checkedCore{
+		transport: s.facade.LocalTransport(), running: s.facade.IsRunning(),
+		offText: coreNotRunningText, offAdvice: "The VPN is off. Start it and repeat the check.",
+		name: "this computer",
+	}, true
+}
+
 // ── /assistant/check-url ─────────────────────────────────────────
 
 type urlRouteView struct {
@@ -180,6 +205,10 @@ func checkableURL(raw string) string {
 // handleCheckURL — POST /assistant/check-url {url, outbound?}: без outbound —
 // по правилам маршрутизации, как пошёл бы обычный трафик.
 func (s *Server) handleCheckURL(w http.ResponseWriter, r *http.Request) {
+	s.checkURLOn(w, r, s.localCore)
+}
+
+func (s *Server) checkURLOn(w http.ResponseWriter, r *http.Request, resolve coreResolver) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
 		return
@@ -197,12 +226,16 @@ func (s *Server) handleCheckURL(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "url must be an http or https address"})
 		return
 	}
-	if !s.facade.IsRunning() {
-		writeJSON(w, http.StatusOK, urlReportView{Outcome: outcomeVPNOff, Findings: []string{}, Advice: urlAdvice(urlReportView{Outcome: outcomeVPNOff}, "")})
+	core, ok := resolve()
+	if !ok {
+		return
+	}
+	if !core.running {
+		writeJSON(w, http.StatusOK, urlReportView{Outcome: outcomeVPNOff, Findings: []string{}, Advice: core.offAdvice})
 		return
 	}
 	outbound := strings.TrimSpace(req.Outbound)
-	transport := s.facade.LocalTransport()
+	transport := core.transport
 	if clash, ok := transport.(services.ClashTransport); ok {
 		s.checkURLByDelay(w, r, clash, link, outbound)
 		return
@@ -259,7 +292,7 @@ func (s *Server) handleCheckURL(w http.ResponseWriter, r *http.Request) {
 			rep.FailedStage, dnsServer = failedStageOf(stages, res.RootCause)
 		}
 	}
-	debuglog.DebugLog("debugapi: check-url %s via %q: %s %s", link, outbound, rep.Outcome, rep.Error)
+	debuglog.DebugLog("debugapi: check-url %s via %q on %s: %s %s", link, outbound, core.name, rep.Outcome, rep.Error)
 	writeJSON(w, http.StatusOK, finishURLReport(rep, dnsServer))
 }
 
@@ -380,8 +413,6 @@ func finishURLReport(rep urlReportView, dnsServer string) urlReportView {
 // urlAdvice — «что сделать», таблица L×Box.
 func urlAdvice(rep urlReportView, dnsServer string) string {
 	switch rep.Outcome {
-	case outcomeVPNOff:
-		return "The VPN is off. Start it and repeat the check."
 	case outcomeBusy:
 		return "Another check is running. Repeat the check in a few seconds."
 	case outcomeTimeout:
@@ -446,6 +477,10 @@ func urlAdvice(rep urlReportView, dnsServer string) string {
 // handleCheckExit — POST /assistant/check-exit {outbound}. direction — имя
 // того же поля у L×Box.
 func (s *Server) handleCheckExit(w http.ResponseWriter, r *http.Request) {
+	s.checkExitOn(w, r, s.localCore)
+}
+
+func (s *Server) checkExitOn(w http.ResponseWriter, r *http.Request, resolve coreResolver) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
 		return
@@ -466,17 +501,21 @@ func (s *Server) handleCheckExit(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "outbound is required: the tag of a Direction, a group or a node"})
 		return
 	}
+	core, ok := resolve()
+	if !ok {
+		return
+	}
 	reply := func(outcome, country, ip, exit, errText string) {
-		debuglog.DebugLog("debugapi: check-exit %q: %s %s %s", tag, outcome, country, errText)
+		debuglog.DebugLog("debugapi: check-exit %q on %s: %s %s %s", tag, core.name, outcome, country, errText)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"outcome": outcome, "country": country, "ip": ip, "exit": exit, "error": errText,
 		})
 	}
-	if !s.facade.IsRunning() {
-		reply(outcomeVPNOff, "", "", "", coreNotRunningText)
+	if !core.running {
+		reply(outcomeVPNOff, "", "", "", core.offText)
 		return
 	}
-	transport := s.facade.LocalTransport()
+	transport := core.transport
 	src, ok := transport.(services.URLViaOutboundSource)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": checkNeedsServiceText})
@@ -577,6 +616,17 @@ func (s *Server) handleAssistantOverview(w http.ResponseWriter, r *http.Request)
 		}
 		st = state.New()
 	}
+	var lookup groupLookup
+	if running {
+		lookup = services.GroupLookup(s.facade.LocalTransport())
+	}
+	s.overviewState(out, st, lookup)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// overviewState — часть сводки из настроек. lookup — группы работающего ядра;
+// nil — ядро не запущено.
+func (s *Server) overviewState(out map[string]any, st *state.State, lookup groupLookup) {
 	out["default_route"] = ""
 	for _, v := range st.Vars {
 		if v.Name == routeFinalVar {
@@ -584,8 +634,7 @@ func (s *Server) handleAssistantOverview(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	out["counts"] = overviewCounts(st)
-	out["directions"] = s.overviewDirections(st, running)
-	writeJSON(w, http.StatusOK, out)
+	out["directions"] = s.overviewDirections(st, lookup)
 }
 
 func overviewCounts(st *state.State) map[string]int {
@@ -621,12 +670,8 @@ func overviewCounts(st *state.State) map[string]int {
 
 // overviewDirections — Направления, как их видит сборка, с выбранным сейчас
 // выходом работающего ядра.
-func (s *Server) overviewDirections(st *state.State, running bool) []overviewDirection {
+func (s *Server) overviewDirections(st *state.State, lookup groupLookup) []overviewDirection {
 	dirs := build.ResolveDirections(st.Directions, s.editTemplate(), build.TargetSpecFromState(st))
-	var lookup groupLookup
-	if running {
-		lookup = services.GroupLookup(s.facade.LocalTransport())
-	}
 	out := make([]overviewDirection, 0, len(dirs))
 	for _, d := range dirs {
 		v := overviewDirection{Tag: d.Tag, Name: d.Tag, Enabled: !d.Disabled}

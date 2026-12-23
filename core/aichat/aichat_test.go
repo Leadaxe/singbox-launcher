@@ -286,6 +286,9 @@ func TestSecretsDoNotLeave(t *testing.T) {
 			c := New(Options{API: api, Layout: layout, Transport: server, Host: Host{
 				Version: "v2.4.12", Locale: func() string { return "en" }, VPNOn: func() bool { return true },
 				Device: func() map[string]any { return map[string]any{} },
+				Machines: func() ([]Machine, error) {
+					return []Machine{{ID: "m1", Name: "Router " + testMachineKey, OS: "linux"}}, nil
+				},
 			}})
 			defer c.Close()
 
@@ -306,6 +309,10 @@ func TestSecretsDoNotLeave(t *testing.T) {
 			}
 			waitFor(t, c, "the data", func(v View) bool { return idle(v) && len(server.all()) == 3 })
 
+			// The other machines are named from the first step, their keys are not.
+			if first := server.all()[0]; !strings.Contains(first, `"machines":[{"id":"m1"`) || !strings.Contains(first, `"os":"linux"`) {
+				t.Error("the machines are not in the first step")
+			}
 			// The label of the key as the model sees it.
 			answers := server.all()[2]
 			if !strings.Contains(answers, targetTag) || !strings.Contains(answers, "a line of the journal") {

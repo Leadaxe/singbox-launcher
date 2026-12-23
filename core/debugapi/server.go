@@ -364,6 +364,8 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
 		eps = append(eps, s.remoteEndpoints()...)
+		// SPEC 223: проверки и сводка помощницы для другой машины.
+		eps = append(eps, s.remoteAssistantEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)

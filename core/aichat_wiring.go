@@ -10,6 +10,7 @@ import (
 
 	"singbox-launcher/core/aichat"
 	"singbox-launcher/core/debugapi"
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
@@ -41,19 +42,38 @@ func (ac *AppController) AIChat() *aichat.Controller {
 	if ac.FileService != nil {
 		layout = ac.FileService.Layout
 	}
+	var machines func() ([]aichat.Machine, error)
+	if ac.FileService != nil {
+		registry := services.NewRemoteRegistry(layout.Data)
+		machines = func() ([]aichat.Machine, error) { return aiChatMachines(registry) }
+	}
 	aiChat = aichat.New(aichat.Options{
 		API:    localAPI{server: server, handler: server.Handler()},
 		Layout: layout,
 		Host: aichat.Host{
-			Version: constants.AppVersion,
-			Locale:  locale.GetLang,
-			VPNOn:   func() bool { return ac.RunningState != nil && ac.RunningState.IsRunning() },
-			Device:  ac.aiChatDevice,
+			Version:  constants.AppVersion,
+			Machines: machines,
+			Locale:   locale.GetLang,
+			VPNOn:    func() bool { return ac.RunningState != nil && ac.RunningState.IsRunning() },
+			Device:   ac.aiChatDevice,
 		},
 		Transport: aiChatTransport(),
 	})
 	server.EnableAIChat(aiChat)
 	return aiChat
+}
+
+// aiChatMachines — the list of the Remote tab from the disk.
+func aiChatMachines(registry *services.RemoteRegistry) ([]aichat.Machine, error) {
+	list, err := registry.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]aichat.Machine, 0, len(list))
+	for _, d := range list {
+		out = append(out, aichat.Machine{ID: d.ID, Name: d.Name, OS: d.GOOS})
+	}
+	return out, nil
 }
 
 // aiChatDevice — what the `device` kind says besides the system and the

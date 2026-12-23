@@ -100,15 +100,31 @@ func (s *Server) startedClient() (daemonpb.StartedServiceClient, func(), error) 
 	return daemonpb.NewStartedServiceClient(conn), func() { _ = conn.Close() }, nil
 }
 
+// coreClientOpener — клиент gRPC ядра, с которым работает команда: своего или
+// другой машины. false — ответ уже написан; функцию закрытия зовёт вызывающий.
+type coreClientOpener = func(w http.ResponseWriter, r *http.Request) (client daemonpb.StartedServiceClient, closeConn func(), ok bool)
+
+func (s *Server) localCoreClient(w http.ResponseWriter, _ *http.Request) (daemonpb.StartedServiceClient, func(), bool) {
+	client, closeConn, err := s.startedClient()
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "daemon grpc: " + err.Error()})
+		return nil, nil, false
+	}
+	return client, closeConn, true
+}
+
 // handleChains — GET /chains.
 func (s *Server) handleChains(w http.ResponseWriter, r *http.Request) {
+	s.chainsOn(w, r, s.localCoreClient)
+}
+
+func (s *Server) chainsOn(w http.ResponseWriter, r *http.Request, open coreClientOpener) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET required"})
 		return
 	}
-	client, closeConn, err := s.startedClient()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "daemon grpc: " + err.Error()})
+	client, closeConn, ok := open(w, r)
+	if !ok {
 		return
 	}
 	defer closeConn()
@@ -199,6 +215,10 @@ func layerTag(chainTag string, pos int) string {
 // хоп i недостижим иначе как через i-1, поэтому «сколько стоит именно он» —
 // всегда вычитание, а не измерение.
 func (s *Server) handleChainProbe(w http.ResponseWriter, r *http.Request) {
+	s.chainProbeOn(w, r, s.localCoreClient)
+}
+
+func (s *Server) chainProbeOn(w http.ResponseWriter, r *http.Request, open coreClientOpener) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
 		return
@@ -242,9 +262,8 @@ func (s *Server) handleChainProbe(w http.ResponseWriter, r *http.Request) {
 		req.Link = api.GetPingTestURL()
 	}
 
-	client, closeConn, err := s.startedClient()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "daemon grpc: " + err.Error()})
+	client, closeConn, ok := open(w, r)
+	if !ok {
 		return
 	}
 	defer closeConn()

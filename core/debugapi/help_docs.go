@@ -471,6 +471,23 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "Pool of a balancing group of the machine, the same form as GET /pool.",
 		Query:       []helpParam{query("group", true, "tag of the group")},
 	},
+	"POST /remote/machines/{id}/assistant/check-url": {
+		Description: "Does an address open from the machine right now: its core makes the request, not this computer. The form of the answer is that of POST /assistant/check-url with method connection_test: {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}; up to 35 s. vpn_off — the core of the machine is not running. 502 — the machine is unreachable: nothing is known about the address then. Changes nothing on the machine.",
+		Body: body(`{"url":"https://youtube.com"}`,
+			must("url", "string", "http or https address; without a scheme — https"),
+			may("outbound", "string", "tag of a Direction, a group or a node of the machine to go through; omitted — by its routing rules")),
+	},
+	"POST /remote/machines/{id}/assistant/check-exit": {
+		Description: "Which address and country the sites see when traffic of the machine goes through an exit: its core opens 1.1.1.1/cdn-cgi/trace through it. Answers {outcome: ok | failed | vpn_off, country (two letters), ip, exit (the node used), error}. 502 — the machine is unreachable. Changes nothing on the machine.",
+		Body: body(`{"outbound":"proxy-out"}`,
+			must("outbound", "string", "tag of a Direction, a group or a node of the machine; direct-out — without the VPN, the address of the machine itself. direction is accepted as another name of this field")),
+	},
+	"GET /remote/machines/{id}/assistant/overview": {
+		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, current_exit}], counts, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts are zeros then. build_checked is always false and build_errors empty: build problems of a machine are in the answer of …/config/rebuild.",
+	},
+	"GET /remote/machines/{id}/state/log-level": {
+		Description: "Log level of the core saved in the profile of the machine: level (may be empty), is_set, default, effective (what the next build will write), allowed. The machine may still run an older config. 404 — no profile yet.",
+	},
 	"GET /remote/machines/{id}/dns/queries": {
 		Description: "DNS queries of the machine collected during the window: {events: [{domain, failed, error, answers, cnames, dns_server, process_path}], truncated}.",
 		Query:       windowQuery,

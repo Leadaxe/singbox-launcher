@@ -1176,10 +1176,15 @@ func (c *Controller) encode(events []event) []byte {
 			req.Recent = append(req.Recent, id)
 		}
 	}
-	labels, secrets := c.labels, c.secrets
+	labels, secrets, host := c.labels, c.secrets, c.opts.Host
+	// The names of the machines are settings: the same permission.
+	withMachines := c.granted()[KindConfig]
 	var body []byte
 	c.outside(func() {
 		secrets.collect()
+		if withMachines {
+			req.Machines = machineList(host, labels)
+		}
 		for _, e := range events {
 			// The words of the person get their labels here, at the last moment:
 			// everything else was labelled when it was made.

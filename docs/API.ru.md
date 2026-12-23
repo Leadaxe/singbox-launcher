@@ -68,7 +68,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 
 | `class` | Смысл |
 |---|---|
-| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/remote/machines/{id}/proxies/delay` |
+| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` (кроме `ping-all`) |
 | `change` | Пишет на этом компьютере: добавить сервер, правило, папку, запись DNS, переключить выход, запустить ядро, пересобрать конфиг; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
 | `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
@@ -479,6 +479,20 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 `PUT/DELETE …/clients/{key}/label`. Стримовые источники отдаются окнами
 (`duration` ≤ 60s, `max` ≤ 5000) — SSE-подписок в v1 нет.
 
+**Проверки и диагностика (зеркала локальных вызовов):** работу делает ядро самой машины, тела и ответы — как у локальных команд.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес с машины. Ответ всегда вида `connection_test`. Ядро не запущено → `200` с `outcome: vpn_off` |
+| POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — какой адрес и какую страну видят сайты за выходом машины. Ядро не запущено → `200` с `outcome: vpn_off` |
+| GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается. `build_checked` всегда `false`: ошибки сборки машины — в ответе `…/config/rebuild` |
+| GET | `/remote/machines/{id}/state/log-level` | Уровень журнала из профиля; `404` — профиля ещё нет. Только чтение |
+| GET | `/remote/machines/{id}/outbounds/{node}/config` | Узел, как его исполняет ядро машины |
+| GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Цепочки работающего ядра и послойная проба |
+| GET, POST | `/remote/machines/{id}/impair/{outbound}`, `…/set`, `…/schedule` | Управление тестовым outbound'ом `impair` |
+
+Недоступная машина отвечает `502` на все, кроме `overview`.
+
 **Ресурс-стор:** `GET …/resources` (сводка local vs machine),
 `POST …/resources/sync`, `GET/PUT/DELETE …/resources/{name}`,
 `POST …/resources/{name}/download`. `409` = на имя ссылается активный или
@@ -573,7 +587,7 @@ gRPC-плоскости.
 DeadlineExceeded, `422` FailedPrecondition / InvalidArgument.
 
 Послойная проба работает и для **удалённой** машины
-(`LxdRemoteTransport.ProbeLayer`) — меряется **сторона роутера**, а не этот
+(`/remote/machines/{id}/chains/{tag}/probe`) — меряется **сторона роутера**, а не этот
 хост: цифры описывают канал роутера до каждого хопа.
 
 ---
@@ -720,6 +734,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
+| `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |
 | `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |
 | `core/debugapi/remote_observe_endpoints.go` | Статус, соединения, DNS и логи машины |
 | `core/debugapi/remote_resources_endpoints.go` | Файлы наборов правил машины |
