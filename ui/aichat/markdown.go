@@ -30,13 +30,13 @@ func newAnswerText(text string) fyne.CanvasObject {
 		run = nil
 	}
 	for _, s := range cleanSegments(widget.NewRichTextFromMarkdown(prepareMarkdown(text)).Segments) {
-		code, ok := s.(*widget.CodeBlockSegment)
+		code, ok := codeBlockText(s)
 		if !ok {
 			run = append(run, s)
 			continue
 		}
 		flush()
-		column.Add(newPanel(cardStyle, 0, codeLabel(code.Text)))
+		column.Add(newPanel(cardStyle, 0, codeLabel(code)))
 	}
 	flush()
 	return column
@@ -125,9 +125,11 @@ func cleanSegments(segs []widget.RichTextSegment) []widget.RichTextSegment {
 		case *widget.ListSegment:
 			s.Items = cleanSegments(s.Items)
 			out = append(out, s)
-		case *widget.TableSegment:
-			out = append(out, tableRows(s)...)
 		default:
+			if rows, ok := tableSegments(s); ok {
+				out = append(out, rows...)
+				continue
+			}
 			out = append(out, s)
 		}
 	}
@@ -153,24 +155,4 @@ func openURL(address string) {
 	if err := platform.OpenURL(address); err != nil {
 		debuglog.WarnLog("aichat window: open a link: %v", err)
 	}
-}
-
-// tableRows — a table as lines, cells through a dot: the columns of a table do
-// not wrap and would not fit the window.
-func tableRows(t *widget.TableSegment) []widget.RichTextSegment {
-	rows := t.Rows
-	if len(t.Headers) > 0 {
-		rows = append([][][]widget.RichTextSegment{t.Headers}, rows...)
-	}
-	out := make([]widget.RichTextSegment, 0, len(rows))
-	for _, row := range rows {
-		for i, cell := range row {
-			if i > 0 {
-				out = append(out, &widget.TextSegment{Style: widget.RichTextStyleInline, Text: "  ·  "})
-			}
-			out = append(out, cleanSegments(cell)...)
-		}
-		out = append(out, &widget.TextSegment{Style: widget.RichTextStyleParagraph})
-	}
-	return out
 }
