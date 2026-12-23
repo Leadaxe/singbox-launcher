@@ -433,7 +433,14 @@ func (f *dnsServerForm) Load(obj map[string]interface{}) bool {
 		f.sniEntry.SetText("")
 	}
 	f.detourSelect.SetSelected(orNone(dnsResolvePlaceholder(dnsJSONStringField(obj, "detour"), f.varValues)))
-	f.resolverSelect.SetSelected(orNone(dnsResolvePlaceholder(dnsResolverField(obj), f.varValues)))
+	// Тега может не быть среди предлагаемых (группа, сервер пресета): Select
+	// молча не выбрал бы его, и Save стёр бы настройку.
+	resolver := orNone(dnsResolvePlaceholder(dnsResolverField(obj), f.varValues))
+	if !dnsSelectHasOption(f.resolverSelect, resolver) {
+		f.resolverSelect.Options = append(append([]string(nil), f.resolverSelect.Options...), resolver)
+		f.resolverSelect.Refresh()
+	}
+	f.resolverSelect.SetSelected(resolver)
 
 	f.setMembers(dnsJSONStringList(obj, "servers"))
 	if m := dnsJSONStringField(obj, "mode"); m != "" {

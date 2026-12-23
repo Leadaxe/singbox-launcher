@@ -150,7 +150,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 ### Power tools
 
-- **Debug API** — local HTTP API (about 60 local methods plus the `/remote/*` and `/daemon/*` groups; bearer-auth, off by default) for state read/write, action triggers, traffic capture control. See [Headless control plane](#headless-control-plane--debug-api).
+- **Debug API** — local HTTP API (about 70 local methods plus the `/remote/*` and `/daemon/*` groups; bearer-auth, off by default) for state read/write, action triggers, traffic capture control. See [Headless control plane](#headless-control-plane--debug-api).
 - **Configurator** — visual editor with the tabs Sources / Directions / Rules / DNS / Settings / Final, schema validation, named state snapshots and atomic save. The Configurator of a paired remote machine starts with a **Target** tab: the machine's OS, architecture and gateway mode.
 - **LX Backup** — carry settings between the desktop launcher and LxBox on your phone: *Configurator → Final → Backup* exports subscriptions, servers, rules, DNS and portable variables into one file and imports one back. What the receiving side does not understand is left out with a warning. A server from the file whose name is taken here gets "#2", and the file's rules, DNS servers and detours follow it; if it is unclear which server a rule means, the rule comes in turned off with a warning.
 - **Snapshot for support** — `GET /debug/snapshot` packages template + state + cache + config into a single JSON for bug reports.
@@ -296,7 +296,7 @@ Keyboard shortcuts (work regardless of which tab is focused, unless a text field
 
 ### Headless control plane — Debug API
 
-Local HTTP API on `127.0.0.1`, bearer-auth, off by default. About 60 local methods (plus the `/remote/*`, `/daemon/*` and `/chains/*` groups when their capability is on):
+Local HTTP API on `127.0.0.1`, bearer-auth, off by default. About 70 local methods (plus the `/remote/*`, `/daemon/*` and `/chains/*` groups when their capability is on):
 
 | Group | Coverage |
 | --- | --- |

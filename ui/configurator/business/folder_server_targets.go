@@ -8,6 +8,7 @@
 package business
 
 import (
+	"singbox-launcher/internal/textnorm"
 	"strings"
 
 	"singbox-launcher/core/config"
@@ -404,15 +405,25 @@ func RootServerConfigTag(model *wizardmodels.WizardModel, at int) string {
 	if src.Kind != corestate.SourceKindServer || src.ToProxySourceV4().Disabled {
 		return ""
 	}
-	own := src.NodeTagOrLabel()
-	holders := memoTagHolders(model)
-	if h, ok := holders[own]; !ok || h.Source == at {
-		return ""
-	}
-	for _, h := range holders {
-		if h.Source == at {
-			return h.Tag
+	// Раздача сравнивает имена после той же нормализации, что и здесь.
+	own := textnorm.NormalizeProxyDisplay(src.NodeTagOrLabel())
+	final := ""
+	if len(model.NodePool) > 0 {
+		// Пул построен — имя из него: узел, который в конфиг не идёт, в пул
+		// не попал, и подписи у него нет.
+		if nodes := model.NodePoolBySource[at]; len(nodes) == 1 && nodes[0] != nil {
+			final = nodes[0].Tag
+		}
+	} else {
+		for _, h := range memoTagHolders(model) {
+			if h.Source == at {
+				final = h.Tag
+				break
+			}
 		}
 	}
-	return ""
+	if final == own {
+		return ""
+	}
+	return final
 }

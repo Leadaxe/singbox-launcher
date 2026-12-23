@@ -158,7 +158,7 @@
 
 ### Power-инструменты
 
-- **Debug API** — локальный HTTP API (около 60 локальных методов плюс группы `/remote/*` и `/daemon/*`, bearer-auth, off by default) для чтения/записи state, action-триггеров, управления capture трафика. См. [Headless control plane](#headless-control-plane--debug-api).
+- **Debug API** — локальный HTTP API (около 70 локальных методов плюс группы `/remote/*` и `/daemon/*`, bearer-auth, off by default) для чтения/записи state, action-триггеров, управления capture трафика. См. [Headless control plane](#headless-control-plane--debug-api).
 - **Configurator** — визуальный редактор с вкладками Sources / Directions / Rules / DNS / Settings / Final, schema validation, named state snapshots и атомарным save. Конфигуратор сопряжённой удалённой машины начинается с вкладки **Target**: ОС, архитектура машины и режим шлюза.
 - **LX Backup** — перенос настроек между десктопным лаунчером и LxBox на телефоне: *Конфигуратор → Final → Backup* экспортирует подписки, серверы, правила, DNS и переносимые переменные в один файл и импортирует обратно. То, чего принимающая сторона не понимает, отбрасывается с предупреждением. Сервер из файла, чьё имя здесь занято, получает «#2», и правила, DNS-серверы и detour'ы файла следуют за ним; если непонятно, какой сервер имеет в виду правило, оно приходит выключенным с предупреждением.
 - **Snapshot для support** — `GET /debug/snapshot` упаковывает template + state + cache + config в один JSON для bug-report.
@@ -304,7 +304,7 @@ Keyboard shortcuts (работают независимо от текущей а
 
 ### Headless control plane — Debug API
 
-Локальный HTTP API на `127.0.0.1`, bearer-auth, off by default. Около 60 локальных методов (плюс группы `/remote/*`, `/daemon/*` и `/chains/*`, когда включена их capability):
+Локальный HTTP API на `127.0.0.1`, bearer-auth, off by default. Около 70 локальных методов (плюс группы `/remote/*`, `/daemon/*` и `/chains/*`, когда включена их capability):
 
 | Группа | Что покрывает |
 | --- | --- |

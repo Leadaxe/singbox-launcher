@@ -172,8 +172,8 @@ Save As пишет именованное состояние и `config.json` н
      │
      ▼
 AppController.RebuildConfigIfDirty    (не из UI-потока; без отметок и без принуждения — ничего,
-     │                                 если config.json на месте и шаблон не скачан
-     │                                 только что)
+     │                                 если config.json на месте, шаблон не скачан только что
+     │                                 и узлы не пришлось загружать)
      │   awaitTemplateRefresh; rebuildGate.enter — сборки идут по одной
      │   state.Load, шаблон
      │   buildSnapshotFromState — outbound'ы из nodes[], без сети

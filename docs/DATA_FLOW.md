@@ -176,8 +176,8 @@ trigger: Save / Update / Start / Rebuild
      │
      ▼
 AppController.RebuildConfigIfDirty    (not on the UI thread; no-op if clean and not forced,
-     │                                 unless config.json is missing or the template was
-     │                                 just downloaded)
+     │                                 unless config.json is missing, the template was just
+     │                                 downloaded or the nodes had to be loaded first)
      │   awaitTemplateRefresh; rebuildGate.enter — builds go one at a time
      │   state.Load, template
      │   buildSnapshotFromState — outbounds from nodes[], no network
