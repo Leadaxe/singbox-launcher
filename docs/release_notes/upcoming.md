@@ -77,6 +77,7 @@
 - **Directions:** a change made on the **JSON** tab of a preset's group — a deleted `options` key, another `type` — is kept too when you switch the preset off and on; it used to come back from the preset. While the preset is on, that tab shows the link to it and your changes instead of the whole group: a field you write next to `ref` replaces the preset's one, so `"options": {}` deletes all its options. Save from the **JSON** tab no longer clears the node filter of a Direction that comes from a preset or the template.
 - **Directions:** a node filter you cleared in a preset's group stays cleared when settings saved by an old version or a backup are opened with that preset switched on. A launcher backup made before v1.6.0 has only the name of such a group; its filter comes from the preset.
 - **Directions:** **Preview** of a Direction with saved changes shows what is in the form now, not the filter saved before; a `urltest` Direction has no `[default]` mark there, since that type has no default. A `type` changed on the **JSON** tab stays when you save the Direction again, and options the new type does not have are left out of the config, so the core accepts it.
+- Directions: the **Default node** field is unavailable for a Direction of type `urltest`, which has no default.
 - **Configurator:** numbers like "#2" in server names are up to date right after a preset is switched on or off.
 - **Directions:** a Direction turned off in an earlier version can be turned on again in the list; it used to look turned on while the config left it out.
 
@@ -130,7 +131,6 @@
 - When the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
 - `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
 - A wrong port shows one error window instead of two.
-- Directions: the **Default node** field is unavailable for a Direction of type `urltest`, which has no default.
 
 ### Technical / Internal
 -
@@ -210,6 +210,7 @@
 - **Directions:** правка на вкладке **JSON** у группы пресета — удалённый ключ `options`, другой `type` — тоже сохраняется, если выключить и включить пресет; раньше она возвращалась из пресета. Пока пресет включён, на этой вкладке вместо всей группы — ссылка на него и ваши правки: поле, дописанное рядом с `ref`, заменяет поле пресета, поэтому `"options": {}` удаляет все его опции. Save с вкладки **JSON** больше не стирает отбор узлов у Направления из пресета или шаблона.
 - **Directions:** отбор узлов, который вы очистили у группы пресета, остаётся очищенным, когда открываются настройки, сохранённые старой версией или взятые из бэкапа, а пресет включён. В бэкапе лаунчера, сделанном до v1.6.0, от такой группы есть только имя: её отбор берётся из пресета.
 - **Directions:** **Preview** у Направления с сохранёнными правками показывает то, что сейчас в форме, а не сохранённый раньше отбор; у Направления с типом `urltest` нет пометки `[default]`: умолчания у этого типа не бывает. Другой `type`, заданный на вкладке **JSON**, остаётся, когда вы сохраняете Направление ещё раз, а опции, которых у нового типа нет, в конфиг не попадают, и ядро его принимает.
+- Directions: поле **Default node** недоступно у Направления с типом `urltest`, у которого умолчания нет.
 - **Configurator:** номера вроде «#2» в именах серверов верны сразу после включения или выключения пресета.
 - **Directions:** Направление, выключенное в прежней версии, снова включается в списке; раньше оно выглядело включённым, а в конфиг не попадало.
 
@@ -263,7 +264,6 @@
 - Если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
 - `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.
 - При неверном порте окно ошибки появляется один раз, а не два.
-- Directions: поле **Default node** недоступно у Направления с типом `urltest`, у которого умолчания нет.
 
 ### Техническое / Внутреннее
 -
