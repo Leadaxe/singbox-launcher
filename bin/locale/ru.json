@@ -8339,8 +8339,8 @@
   "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations.": {
     "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней. Промокод можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
   },
-  "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address.": {
-    "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN, изменением на подключённой машине и отправкой ключа на новый адрес она всё же спросит."
+  "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine.": {
+    "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN и изменением на подключённой машине она всё же спросит."
   },
   "The assistant does what is on below without asking. It asks in the chat about the rest.": {
     "value": "Включённое ниже AI-помощь делает без вопросов. Об остальном спрашивает в чате."
@@ -8464,5 +8464,55 @@
   },
   "macOS sets this up itself while the app is installed": {
     "value": "macOS делает это сама, пока программа установлена"
+  },
+  "You can disable it instead and enable it again later.": {
+    "value": "Можно не удалять, а выключить: потом получится включить снова."
+  },
+  "The other changes will be applied.": {
+    "value": "Остальные изменения применятся."
+  },
+  "Disabled": {
+    "value": "Выключено"
+  },
+  "What did you like? (optional)": {
+    "value": "Что понравилось? (необязательно)"
+  },
+  "The answer was not saved.": {
+    "value": "Ответ не сохранён."
+  },
+  "No answer yet.": {
+    "value": "Ответа ещё нет."
+  },
+  "Not run: the step before it failed.": {
+    "value": "Не выполнено: предыдущий шаг завершился ошибкой."
+  },
+  "Not run.": {
+    "value": "Не выполнено."
+  },
+  "Request body": {
+    "value": "Тело запроса"
+  },
+  "A deletion comes next, it will be asked about separately.": {
+    "value": "Потом — удаление, о нём спросим отдельно."
+  },
+  "A change that needs attention comes next, it will be asked about separately.": {
+    "value": "Потом — изменение, которое требует внимания, о нём спросим отдельно."
+  },
+  "Then %d more to do.": {
+    "value": {
+      "one": "Потом — ещё %d действие.",
+      "few": "Потом — ещё %d действия.",
+      "many": "Потом — ещё %d действий.",
+      "other": "Потом — ещё %d действия."
+    }
+  },
+  "Send keys to new addresses": {
+    "value": "Отправлять ключ на новый адрес"
+  },
+  "The key of a server or a subscription, where it is not used yet.": {
+    "value": "Ключ сервера или подписки, который там ещё не используется."
+  },
+  "Lines shown: %d of %d": {
+    "value": "Показано строк: %d из %d"
   }
 }

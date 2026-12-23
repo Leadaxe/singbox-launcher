@@ -1687,6 +1687,9 @@ Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
 
 `core/aichat` is the chat without its window: the exchange with the chat server, labels
 in place of keys, the calls of the local API by their class, the conversation on the disk.
+A batch of calls is divided into cards by `batchParts`; the answers to the calls lie in
+`ai_chat/answers/<conversation>/`, apart from the conversation, and live as long as it does.
+The switch that replaces a deletion is found in the list of commands: `PATCH <path>/enabled`.
 There is one `Controller` per process, `AppController.AIChat()`. The package knows neither
 `core/debugapi` nor Fyne: calls go through its `LocalAPI` interface, and
 `core/aichat_wiring.go` ties it to the handlers of the Debug API inside the process, so the

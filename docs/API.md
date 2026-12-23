@@ -207,7 +207,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 #### One thing at a time
 
-Switch on or off, read, change, move or delete one record; the others stay as they are. The address is the same as in the `DELETE` of the same thing, the body of every `…/enabled` is `{"enabled": true}` or `{"enabled": false}`.
+Switch on or off, read, change, move or delete one record; the others stay as they are. The address is the same as in the `DELETE` of the same thing, the body of every `…/enabled` is `{"enabled": true}` or `{"enabled": false}`. With `dry_run=1` in the query `…/enabled` writes nothing: `{"ok", "dry_run": true, "changed", …}` says whether the thing would change, a refusal is the same as without it.
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
@@ -674,7 +674,7 @@ promo code are never returned.
 | GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, the entries of the conversation with their `id` and the state of their cards |
 | POST | `/aichat/activate` | `{"code"}` — activate a promo code; it stays with this device. `409` — the code was not accepted, `502` — no connection to the chat server |
 | POST | `/aichat/message` | `{"text"}` — send a message. `{"ok":true}` means it was taken; the answer appears in `/aichat/state`. `409` — the chat does not take messages now (`can_write`) |
-| POST | `/aichat/decision` | `{"id", "action", "note"?}` — decide on an entry: `approve` or `decline` a card, `report` an answer, `good` or `bad` — rate the conversation, `note` goes with the rating. `approve` runs the calls of the card. `409` — no such entry in this state |
+| POST | `/aichat/decision` | `{"id", "action", "note"?}` — decide on an entry: `approve` or `decline` a card, `disable` — switch the thing off instead of the only deletion of the card (its entry has `can_disable`; the state is read again first), `report` an answer, `good` or `bad` — rate the conversation, `note` goes with the rating. `approve` runs the calls of the card. `409` — no such entry in this state |
 | POST | `/aichat/new` | Start a new conversation; the current one is erased on this computer. `409` — calls are running |
 | POST | `/aichat/off` | Turn the chat off: the code is freed, the conversation is erased on this computer. `409` — no connection to the chat server, nothing has changed |
 

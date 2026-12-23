@@ -22,6 +22,8 @@ const (
 	userPart = 0.78
 	// answerBarWidth — the line at the left of what the assistant says.
 	answerBarWidth = 3
+	// maxNoteRunes — how long a note to a rating the server takes.
+	maxNoteRunes = 1000
 )
 
 func (p *talkPage) newRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
@@ -88,8 +90,10 @@ func said(content fyne.CanvasObject) fyne.CanvasObject {
 }
 
 // line — a small gray line with an icon: what was done without a question.
-func line(icon fyne.Resource, text string) fyne.CanvasObject {
-	return compact(container.NewBorder(nil, nil, iconBeside(icon, 2, 2), nil, hint(text)))
+func line(icon fyne.Resource, text string) fyne.CanvasObject { return lineOf(icon, hint(text)) }
+
+func lineOf(icon fyne.Resource, text fyne.CanvasObject) fyne.CanvasObject {
+	return compact(container.NewBorder(nil, nil, iconBeside(icon, 2, 2), nil, text))
 }
 
 func resultIcon(ok bool) fyne.Resource {
@@ -101,11 +105,17 @@ func resultIcon(ok bool) fyne.Resource {
 
 func waitIcon() fyne.Resource { return theme.NewDisabledResource(theme.MoreHorizontalIcon()) }
 
-// buttons — the answer of the person to a card, at its right.
-func buttons(no string, onNo func(), yes string, importance widget.Importance, onYes func()) fyne.CanvasObject {
+// buttons — the answer of the person to a card, at its right; between — other
+// choices.
+func buttons(no string, onNo func(), yes string, importance widget.Importance, onYes func(), between ...fyne.CanvasObject) fyne.CanvasObject {
 	accept := widget.NewButton(yes, onYes) // l10n-exempt: translated by the caller
 	accept.Importance = importance
-	return container.NewHBox(layout.NewSpacer(), widget.NewButton(no, onNo), accept) // l10n-exempt: translated by the caller
+	row := container.NewHBox(layout.NewSpacer(), widget.NewButton(no, onNo)) // l10n-exempt: translated by the caller
+	for _, b := range between {
+		row.Add(b)
+	}
+	row.Add(accept)
+	return row
 }
 
 // ─── the card of data ───
@@ -151,19 +161,24 @@ func (p *talkPage) dataRow(e chatcore.Entry) fyne.CanvasObject {
 func (p *talkPage) runRow(e chatcore.Entry) fyne.CanvasObject {
 	if !e.Changes && e.State != chatcore.CardWaiting {
 		column := newColumn(0)
-		for _, c := range e.Calls {
+		for i, c := range e.Calls {
 			icon := resultIcon(c.Done && c.OK)
 			if e.State == chatcore.CardRunning && !c.Done {
 				icon = waitIcon()
 			}
-			column.Add(line(icon, callText(e, c)))
+			ref := callRef{e.ID, i}
+			column.Add(p.foldable(lineOf(icon, p.arrowed(callText(e, c), compactPadding, ref)), ref))
+			if p.opened[ref] {
+				column.Add(container.NewBorder(nil, nil, gap(20), nil, newPanel(cardStyle, cardPad, p.stepDetails(e, c, ref))))
+			}
 		}
 		return column
 	}
 
 	style := cardStyle
 	title := bold(runTitle(e))
-	if e.Dangerous {
+	danger := e.Dangerous && !switchedOff(e)
+	if danger {
 		style = dangerStyle
 		title.Importance = widget.DangerImportance
 	}
@@ -171,13 +186,16 @@ func (p *talkPage) runRow(e chatcore.Entry) fyne.CanvasObject {
 	for i, c := range e.Calls {
 		column.Add(p.callRow(e, c, callRef{e.ID, i}))
 	}
-	if e.Dangerous && (e.Deletes || e.Lost != "") {
+	if danger && (e.Deletes || e.Lost != "") {
 		lost := locale.T("This cannot be undone.")
 		if e.Lost != "" {
 			lost = present(e, e.Lost)
 		}
 		column.Add(widget.NewSeparator())
 		column.Add(newColumn(-theme.InnerPadding(), bold(locale.T("What will be lost")), wrapped(lost)))
+	}
+	if text := thenText(e); text != "" {
+		column.Add(hint(text))
 	}
 	switch e.State {
 	case chatcore.CardCancelled:
@@ -193,17 +211,61 @@ func (p *talkPage) runRow(e chatcore.Entry) fyne.CanvasObject {
 		if e.Dangerous {
 			importance = widget.DangerImportance
 		}
+		var between []fyne.CanvasObject
+		if e.CanDisable {
+			text := locale.T("You can disable it instead and enable it again later.")
+			if len(e.Calls) > 1 {
+				text += " " + locale.T("The other changes will be applied.")
+			}
+			column.Add(wrapped(text))
+			between = append(between, widget.NewButton(locale.T("Disable"), func() {
+				// The state is read again first; if it has changed, the card is
+				// drawn anew without the button.
+				p.w.background(func() bool { return p.w.chat.Disable(e.ID) }, func(bool) {})
+			}))
+		}
 		column.Add(buttons(locale.T("Cancel"), func() { p.w.chat.Decline(e.ID) },
-			yes, importance, func() { p.w.chat.Approve(e.ID) }))
+			yes, importance, func() { p.w.chat.Approve(e.ID) }, between...))
 	}
 	return newPanel(style, cardPad, column)
 }
 
+// switchedOff — the person chose to switch the thing off instead of deleting it.
+func switchedOff(e chatcore.Entry) bool {
+	for _, c := range e.Calls {
+		if c.Disabled != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// thenText — the batch does not end with this card: what comes next.
+func thenText(e chatcore.Entry) string {
+	switch {
+	case e.Next == nil:
+		return ""
+	case e.Next.Deletes:
+		return locale.T("A deletion comes next, it will be asked about separately.")
+	case e.Next.Dangerous:
+		return locale.T("A change that needs attention comes next, it will be asked about separately.")
+	default:
+		return locale.Plural("Then %d more to do.", e.Next.Calls)
+	}
+}
+
+// gap — an empty place at the left of a line.
+func gap(width float32) fyne.CanvasObject {
+	g := canvas.NewRectangle(color.Transparent)
+	g.SetMinSize(fyne.NewSize(width, 0))
+	return g
+}
+
 func runTitle(e chatcore.Entry) string {
 	switch {
-	case e.Dangerous && e.Deletes:
+	case e.Dangerous && e.Deletes && !switchedOff(e):
 		return locale.T("Changes that delete data")
-	case e.Dangerous:
+	case e.Dangerous && !switchedOff(e):
 		return locale.T("Changes that need attention")
 	case e.Changes:
 		return locale.T("Changes")
@@ -213,15 +275,17 @@ func runTitle(e chatcore.Entry) string {
 }
 
 // callRow — a line of a card: the words of the model, under them the call
-// itself, the keys it uses and its errors; the status at the right.
+// itself, the keys it uses and its errors; the status at the right. A click
+// unfolds it.
 func (p *talkPage) callRow(e chatcore.Entry, c chatcore.CallView, ref callRef) fyne.CanvasObject {
 	texts := newColumn(-theme.InnerPadding())
-	call := c.Method + " " + present(e, c.API)
 	if c.Label != "" {
 		texts.Add(wrapped(present(e, c.Label)))
-		texts.Add(hint(call))
+	}
+	if unfolds(e, c) {
+		texts.Add(p.arrowed(callText(e, c), theme.InnerPadding(), ref))
 	} else {
-		texts.Add(wrapped(call))
+		texts.Add(hint(callText(e, c)))
 	}
 	red := func(text string) {
 		l := hint(text)
@@ -243,23 +307,17 @@ func (p *talkPage) callRow(e chatcore.Entry, c chatcore.CallView, ref callRef) f
 		red(present(e, x))
 	}
 
-	right := container.NewHBox(callStatus(e, c))
-	column := newColumn(0)
-	if c.Body != "" {
-		icon := theme.MenuExpandIcon()
-		if p.opened[ref] {
-			icon = theme.MenuDropDownIcon()
-		}
-		toggle := widget.NewButtonWithIcon("", icon, func() { p.unfold(ref) })
-		toggle.Importance = widget.LowImportance
-		right.Add(toggle)
-	}
-	number := hint(strconv.Itoa(ref.call + 1))
+	number := hint(strconv.Itoa(e.Offset + ref.call + 1))
 	number.segment.Style.SizeName = theme.SizeNameText
 	number.Wrapping = fyne.TextWrapOff
-	column.Add(container.NewBorder(nil, nil, container.NewVBox(number), container.NewVBox(right), texts))
-	if c.Body != "" && p.opened[ref] {
-		column.Add(codeLabel(present(e, c.Body)))
+	numbered := container.NewVBox(number)
+	row := container.NewBorder(nil, nil, numbered, container.NewVBox(callStatus(e, c)), texts)
+	if !unfolds(e, c) {
+		return row
+	}
+	column := newColumn(0, p.foldable(row, ref))
+	if p.opened[ref] {
+		column.Add(container.NewBorder(nil, nil, gap(numbered.MinSize().Width), nil, p.stepDetails(e, c, ref)))
 	}
 	return column
 }
@@ -267,19 +325,11 @@ func (p *talkPage) callRow(e chatcore.Entry, c chatcore.CallView, ref callRef) f
 func callStatus(e chatcore.Entry, c chatcore.CallView) fyne.CanvasObject {
 	switch {
 	case c.Done && c.Skipped:
-		return widget.NewIcon(theme.NewDisabledResource(theme.ContentRemoveIcon()))
+		return iconBeside(theme.NewDisabledResource(theme.ContentRemoveIcon()), 7, 0)
 	case c.Done:
-		status := widget.NewLabel("")
-		if c.Status > 0 {
-			status.SetText(strconv.Itoa(c.Status))
-		}
-		status.Importance = widget.DangerImportance
-		if c.OK {
-			status.Importance = widget.SuccessImportance
-		}
-		return container.NewHBox(widget.NewIcon(resultIcon(c.OK)), status)
+		return iconBeside(resultIcon(c.OK), 7, 0)
 	case e.State == chatcore.CardRunning:
-		return widget.NewIcon(waitIcon())
+		return iconBeside(waitIcon(), 7, 0)
 	default:
 		return canvas.NewRectangle(color.Transparent)
 	}
@@ -315,17 +365,24 @@ func (p *talkPage) ratingRow(e chatcore.Entry) fyne.CanvasObject {
 		}
 		return line(theme.NewDisabledResource(icon), locale.T("Thank you, the rating is sent"))
 	}
-	var good, bad, send *widget.Button
 	note := widget.NewMultiLineEntry()
 	note.Wrapping = fyne.TextWrapWord
 	note.SetMinRowsVisible(2)
-	note.SetPlaceHolder(locale.T("What went wrong? (optional)"))
-	rate := func(isGood bool, text string) {
-		all := []*widget.Button{good, bad, send}
+	note.OnChanged = func(text string) {
+		if r := []rune(text); len(r) > maxNoteRunes {
+			note.SetText(string(r[:maxNoteRunes]))
+		}
+	}
+	field, _ := p.wheel.WrapMultiline(note, note)
+
+	var good, bad, send *widget.Button
+	var chosen *widget.Button // nil — not chosen yet
+	send = widget.NewButton(locale.T("Send"), func() {
+		isGood, all := chosen == good, []*widget.Button{good, bad, send}
 		for _, b := range all {
 			b.Disable()
 		}
-		p.w.background(func() bool { return p.w.chat.Rate(e.ID, isGood, text) }, func(ok bool) {
+		p.w.background(func() bool { return p.w.chat.Rate(e.ID, isGood, note.Text) }, func(ok bool) {
 			for _, b := range all {
 				b.Enable()
 			}
@@ -333,27 +390,38 @@ func (p *talkPage) ratingRow(e chatcore.Entry) fyne.CanvasObject {
 				p.w.tell(locale.T("The rating was not sent. Try again later."))
 			}
 		})
-	}
-	send = widget.NewButton(locale.T("Send"), func() { rate(false, note.Text) })
+	})
 	send.Importance = widget.HighImportance
-	field, _ := p.wheel.WrapMultiline(note, note)
 	more := newColumn(theme.Padding(), field, container.NewHBox(layout.NewSpacer(), send))
 	more.Hide()
 
-	good = widget.NewButtonWithIcon(locale.T("Good"), iconGood, func() { rate(true, "") })
-	bad = widget.NewButtonWithIcon(locale.T("Bad"), iconBad, func() {
+	// A second click on the chosen one takes the choice back.
+	choose := func(b *widget.Button) {
 		stick := p.atBottom()
-		setVisible(more, !more.Visible())
-		bad.Importance = widget.MediumImportance
-		if more.Visible() {
-			bad.Importance = widget.HighImportance
+		if chosen == b {
+			b = nil
 		}
-		bad.Refresh()
+		chosen = b
+		for _, x := range []*widget.Button{good, bad} {
+			x.Importance = widget.MediumImportance
+			if x == chosen {
+				x.Importance = widget.HighImportance
+			}
+			x.Refresh()
+		}
+		if chosen == good {
+			note.SetPlaceHolder(locale.T("What did you like? (optional)"))
+		} else {
+			note.SetPlaceHolder(locale.T("What went wrong? (optional)"))
+		}
+		setVisible(more, chosen != nil)
 		p.relayout()
 		if stick {
 			p.toBottom()
 		}
-	})
+	}
+	good = widget.NewButtonWithIcon(locale.T("Good"), iconGood, func() { choose(good) })
+	bad = widget.NewButtonWithIcon(locale.T("Bad"), iconBad, func() { choose(bad) })
 	return newPanel(cardStyle, cardPad, newColumn(theme.Padding(),
 		wrapped(locale.T("How was the conversation?")), container.NewHBox(good, bad), more))
 }

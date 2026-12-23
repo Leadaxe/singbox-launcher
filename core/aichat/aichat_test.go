@@ -300,6 +300,11 @@ func TestSecretsDoNotLeave(t *testing.T) {
 				t.Fatalf("activation: %+v", r)
 			}
 			waitFor(t, c, "the greeting", func(v View) bool { return idle(v) && len(v.Entries) == 1 })
+			// A key to a new address is asked about only without the common permission.
+			if p := c.View().Permissions; !p.Bypass || p.Keys {
+				t.Errorf("the permissions after the activation: %+v", p)
+			}
+			c.SetPermissions(Permissions{Logs: true, Config: true, Change: true, API: true})
 
 			// Everything the assistant may ask for, in one answer.
 			server.script(answerOf(false,

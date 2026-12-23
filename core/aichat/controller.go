@@ -107,6 +107,7 @@ type Controller struct {
 	rateAt    time.Time
 	rated     bool
 	alarm     *time.Timer
+	answersOf string // whose answers are left on the disk
 
 	listeners  map[int]func()
 	listenerID int
@@ -427,6 +428,8 @@ func (c *Controller) load() {
 			c.entries = nil
 			c.begin()
 		}
+		c.sweepAnswers()
+		c.offerDisableLater()
 	} else {
 		c.keep() // the code was revoked: the conversation leaves the computer
 	}
@@ -710,8 +713,24 @@ func (c *Controller) checkTimers() {
 
 // ─── keeping the conversation ───
 
+// sweepAnswers erases the answers without a call of this conversation.
+func (c *Controller) sweepAnswers() {
+	files := map[string]bool{}
+	for _, e := range c.entries {
+		if e.kind == EntryRun {
+			files[answersFile(c.id, e.runID, e.offset)] = true
+		}
+	}
+	c.answersOf = c.id
+	c.store.keepAnswers(c.id, files)
+}
+
 // keep writes the conversation in the background.
 func (c *Controller) keep() {
+	if c.answersOf != c.id {
+		c.answersOf = c.id
+		c.store.keepAnswers(c.id, nil)
+	}
 	if !c.device.Active || (len(c.entries) == 0 && c.step == nil) {
 		c.store.writeConversation(nil)
 		return
@@ -776,14 +795,18 @@ func (c *Controller) restoreEntry(f entryFile) {
 	e := c.add(&entry{
 		kind: f.Kind, withApps: f.WithApps, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
+		offset: f.Offset, carry: f.Carry, fromDisk: true,
 	})
+	for _, call := range f.Rest {
+		e.rest = append(e.rest, c.runner.classified(call))
+	}
 	for _, call := range f.Calls {
 		e.calls = append(e.calls, c.runner.classified(call))
 	}
 	c.prepareCalls(e)
 	for i, r := range f.Results {
 		if r.Done && i < len(e.results) {
-			e.results[i] = &CallResult{Status: r.Status, Skipped: r.Skipped, Body: r.Error}
+			e.results[i] = &CallResult{Status: r.Status, Skipped: r.Skipped, Disabled: r.Disabled, Body: r.Error}
 		}
 	}
 	if e.state != CardRunning {
@@ -792,13 +815,13 @@ func (c *Controller) restoreEntry(f entryFile) {
 	if e.kind == EntryRun && e.changes() {
 		// A part may have been applied: it is not repeated, the model checks.
 		e.state = CardDone
-		results := make([]any, len(e.calls))
-		for i := range results {
-			results[i] = map[string]any{"status": 0, "body": map[string]any{
+		results := append([]any{}, e.carry...)
+		for range e.calls {
+			results = append(results, map[string]any{"status": 0, "body": map[string]any{
 				"error": "the app was closed while the batch was running; read the state to see what was applied",
-			}}
+			}})
 		}
-		c.next = append(c.next, event{"type": evResults, "run": e.runID, "results": results})
+		c.finish(e, results, false)
 		return
 	}
 	e.state = CardWaiting // what was not finished is asked again
@@ -828,6 +851,9 @@ func (c *Controller) Send(text string) bool {
 	for _, e := range c.entries {
 		if e.state == CardWaiting {
 			e.state = CardCancelled
+			if e.offset > 0 {
+				c.finishDeclined(e) // the assistant has not seen the first parts yet
+			}
 		}
 	}
 	// Asks not begun are dropped: the server closes them before the message.
@@ -860,6 +886,30 @@ func (c *Controller) Approve(id int64) bool {
 	if e == nil {
 		return false
 	}
+	c.approve(e, false)
+	return true
+}
+
+// Disable — the third button of a deletion: the thing is switched off instead,
+// the other calls of the card go on. The state is read again first: false — it
+// has changed, nothing has run and the button is gone. Blocks for the time of
+// the check.
+func (c *Controller) Disable(id int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.waiting(id)
+	if e == nil || !e.canDisable {
+		return false
+	}
+	c.offerDisable(e)
+	if !e.canDisable || c.waiting(id) != e {
+		return false
+	}
+	c.approve(e, true)
+	return true
+}
+
+func (c *Controller) approve(e *entry, disable bool) {
 	e.state = CardRunning
 	go func() {
 		c.mu.Lock()
@@ -874,14 +924,13 @@ func (c *Controller) Approve(id int64) bool {
 			}
 			c.sendData(e)
 		} else {
-			c.execute(e)
+			c.execute(e, disable)
 		}
 		if c.owns(e) {
 			c.pump(false)
 		}
 	}()
 	c.changed()
-	return true
 }
 
 // Decline — Decline or Cancel on a waiting card.
@@ -893,9 +942,12 @@ func (c *Controller) Decline(id int64) bool {
 		return false
 	}
 	e.state = CardCancelled
-	if e.kind == EntryData {
+	switch {
+	case e.kind == EntryData:
 		c.next = append(c.next, declined(e.what))
-	} else {
+	case e.offset > 0:
+		c.finishDeclined(e)
+	default:
 		c.next = append(c.next, event{"type": evRunCancelled, "run": e.runID})
 	}
 	c.changed()
@@ -910,7 +962,11 @@ func (c *Controller) recovered(e *entry) {
 		return
 	}
 	debuglog.ErrorLog("aichat: card failed: %v\n%s", p, debug.Stack())
-	e.state = CardDone
+	for _, x := range c.entries {
+		if x.state == CardRunning { // e or a later part of its batch
+			x.state = CardDone
+		}
+	}
 	if c.owns(e) {
 		c.addNotice(NoticeUpstream, nil)
 	}
@@ -1167,8 +1223,8 @@ func (c *Controller) encode(events []event) []byte {
 	p := c.device.Permissions
 	req := stepRequest{
 		V: protocolVersion, Conversation: c.id, Seq: c.seq, App: c.app(), Delimiter: c.labels.delimiter,
-		SeveralAsks: true, ProgressSteps: true, FollowUps: true, Level: c.device.Level,
-		Permissions: wirePermissions{All: p.Bypass, Logs: p.Logs, Config: p.Config, Change: p.Change, API: p.API},
+		SeveralAsks: true, ProgressSteps: true, FollowUps: true, DeleteChoice: "all", Level: c.device.Level,
+		Permissions: wirePermissions{All: p.Bypass, Logs: p.Logs, Config: p.Config, Change: p.Change, API: p.API, Keys: p.Bypass || p.Keys},
 		Recent:      []string{},
 	}
 	for _, id := range c.device.Recent {
@@ -1448,26 +1504,73 @@ func (c *Controller) onRun(a ask) {
 		e.calls = append(e.calls, c.runner.newCall(x))
 	}
 	if refused := c.runner.refuse(e.calls, c.granted()); refused != nil {
-		c.addResults(e.runID, refused)
+		c.finish(e, c.events(e, refused), false)
 		return
 	}
+	parts := batchParts(e.calls)
+	e.calls = parts[0]
+	for _, p := range parts[1:] {
+		e.rest = append(e.rest, p...)
+	}
+	if c.offer(e) {
+		c.execute(e, false)
+	}
+}
+
+// offer shows a part of a batch; true — it runs without a question.
+func (c *Controller) offer(e *entry) bool {
 	c.prepareCalls(e)
 	c.add(e)
+	c.offerDisable(e)
 	p := c.device.Permissions
 	free := p.Bypass || p.API
 	if e.changes() {
 		free = (p.Bypass || p.Change) && !e.dangerous()
-		if free {
-			epoch, secrets, away := c.epoch, c.secrets, false
+		if free && !p.Bypass && !p.Keys {
+			secrets, away := c.secrets, false
 			c.outside(func() { away = sendsKeyAway(e, secrets) })
-			if epoch != c.epoch {
-				return
-			}
-			free = !away && e.state == CardWaiting
+			free = !away
 		}
 	}
-	if free {
-		c.execute(e)
+	// Meanwhile the person may have written or left the conversation.
+	return free && c.owns(e) && e.state == CardWaiting
+}
+
+// offerDisable reads again whether the only deletion of a card may be replaced
+// by switching off.
+func (c *Controller) offerDisable(e *entry) {
+	var deletion *Call
+	for i := range e.calls {
+		if e.calls[i].Method == http.MethodDelete {
+			if deletion != nil {
+				return
+			}
+			deletion = &e.calls[i]
+		}
+	}
+	if deletion == nil {
+		return
+	}
+	runner, can := c.runner, false
+	c.outside(func() { can = runner.canDisable(*deletion) })
+	if can != e.canDisable {
+		e.canDisable = can
+		c.changed()
+	}
+}
+
+// offerDisableLater — the cards that waited since the last start.
+func (c *Controller) offerDisableLater() {
+	for _, e := range c.entries {
+		if e.kind == EntryRun && e.state == CardWaiting {
+			go func(e *entry) {
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				if c.owns(e) {
+					c.offerDisable(e)
+				}
+			}(e)
+		}
 	}
 }
 
@@ -1513,47 +1616,137 @@ func sendsKeyAway(e *entry, secrets *secretCollector) bool {
 	return false
 }
 
-func (c *Controller) execute(e *entry) {
-	epoch, runner, consent := c.epoch, c.runner, c.granted()
-	e.state = CardRunning
-	c.keep() // the launcher may be closed in the middle of the changes
-	c.changed()
-	var results []CallResult
-	c.outside(func() {
-		results = runner.run(e.calls, consent, e.changes(), func(i int, r CallResult) {
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			if r.OK() {
-				r.Body = nil // the screen needs only the text of an error
-			}
-			e.results[i] = &r
-			c.changed()
+// execute runs a part of a batch and those after it that need no question.
+func (c *Controller) execute(e *entry, disable bool) {
+	epoch, runner := c.epoch, c.runner
+	for {
+		consent := c.granted()
+		e.state = CardRunning
+		c.keep() // the launcher may be closed in the middle of the changes
+		c.changed()
+		part := e
+		var results []CallResult
+		c.outside(func() {
+			results = runner.run(part.calls, consent, part.changes(), disable, func(i int, r CallResult) {
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				part.results[i] = &r
+				c.changed()
+			})
 		})
-	})
-	e.state = CardDone
-	if epoch == c.epoch {
-		c.addResults(e.runID, results)
+		e.state = CardDone
+		c.changed()
+		if epoch != c.epoch {
+			return
+		}
+		full := make([]any, 0, len(results))
+		whole := true
+		for _, r := range results {
+			full = append(full, r.toEvent())
+			// Not rebuilt — the changes do not work: do not go further.
+			whole = whole && r.OK() && (r.Rebuild == nil || r.Rebuild.Status < 400)
+		}
+		c.store.writeAnswers(answersFile(c.id, e.runID, e.offset), full)
+		done := c.events(e, results)
+		if !whole || len(e.rest) == 0 {
+			c.finish(e, done, false)
+			return
+		}
+		next := &entry{
+			kind: EntryRun, runID: e.runID, lost: e.lost, labels: e.labels, state: CardWaiting,
+			offset: e.offset + len(e.calls), carry: done,
+		}
+		parts := batchParts(e.rest)
+		next.calls = parts[0]
+		for _, p := range parts[1:] {
+			next.rest = append(next.rest, p...)
+		}
+		if !c.offer(next) {
+			if c.owns(next) && next.state == CardWaiting {
+				c.unseen = true
+				c.changed()
+			}
+			return
+		}
+		e, disable = next, false
 	}
-	c.changed()
 }
 
-func (c *Controller) addResults(id string, results []CallResult) {
-	left := c.room()
-	out := make([]any, 0, len(results))
+// events — the results of the parts before e and of e itself as they go to the
+// server; what does not fit into the step is replaced by its size.
+func (c *Controller) events(e *entry, results []CallResult) []any {
+	out := append([]any{}, e.carry...)
+	left := c.room() - len(marshalText(out))
 	for _, r := range results {
 		ev := r.toEvent()
 		size := len(marshalText(ev))
 		if size > left {
-			ev = map[string]any{"status": r.Status, "body": map[string]any{
-				"error": "the batch answer is too large, read this one alone", "size": size,
-			}}
-			if r.Rebuild != nil {
-				ev["rebuild"] = map[string]any{"status": r.Rebuild.Status}
+			r.Body = map[string]any{"error": "the batch answer is too large, read this one alone", "size": size}
+			rebuild := r.Rebuild
+			r.Rebuild = nil
+			ev = r.toEvent()
+			if rebuild != nil {
+				ev["rebuild"] = map[string]any{"status": rebuild.Status}
 			}
 		} else {
 			left -= size
 		}
 		out = append(out, ev)
 	}
-	c.next = append(c.next, event{"type": evResults, "run": id, "results": out})
+	return out
+}
+
+// finish — the batch ended on the part e: the results of all the parts go in
+// one event, the calls left were not run. refused — by the person, not by an
+// error.
+func (c *Controller) finish(e *entry, results []any, refused bool) {
+	for range e.rest {
+		results = append(results, skippedResult.toEvent())
+	}
+	ev := event{"type": evResults, "run": e.runID, "results": results}
+	if refused {
+		ev["declined"] = true
+	}
+	c.next = append(c.next, ev)
+}
+
+// finishDeclined — the person refused the part e, those before it are done.
+func (c *Controller) finishDeclined(e *entry) {
+	results := append([]any{}, e.carry...)
+	for range e.calls {
+		results = append(results, skippedResult.toEvent())
+	}
+	c.finish(e, results, true)
+}
+
+// StepAnswer — the whole answer of the launcher to a call of a run entry, with
+// labels in place of the keys: show it through Entry.Present. Blocks for the
+// time of a read; false — there is none.
+func (c *Controller) StepAnswer(id int64, call int) (text string, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.find(id, EntryRun)
+	if e == nil || call < 0 || call >= len(e.results) || e.results[call] == nil || e.results[call].Skipped {
+		return "", false
+	}
+	body := e.results[call].Body
+	saved := body == nil && e.fromDisk
+	file := answersFile(c.id, e.runID, e.offset)
+	c.outside(func() {
+		if saved {
+			list := c.store.readAnswers(file)
+			if call >= len(list) {
+				return
+			}
+			res, _ := list[call].(map[string]any)
+			if d, disabled := res["disable"].(map[string]any); disabled {
+				res = d
+			}
+			if body, ok = res["body"]; !ok {
+				return
+			}
+		}
+		text, ok = bodyText(body), true
+	})
+	return text, ok
 }

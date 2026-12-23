@@ -58,8 +58,11 @@ type CallView struct {
 
 	Done    bool `json:"done"` // there is a result
 	Skipped bool `json:"skipped,omitempty"`
-	OK      bool `json:"ok"`
-	Status  int  `json:"status,omitempty"`
+	// Disabled — "PATCH /state/…/enabled": the thing was switched off by this
+	// call, not deleted; Status is of it.
+	Disabled string `json:"disabled,omitempty"`
+	OK       bool   `json:"ok"`
+	Status   int    `json:"status,omitempty"`
 	// Errors — texts of the failure of the call and of the rebuild next to it.
 	Errors []string `json:"errors,omitempty"`
 }
@@ -86,6 +89,13 @@ type Entry struct {
 	Dangerous   bool `json:"dangerous,omitempty"`    // a red card
 	Deletes     bool `json:"deletes,omitempty"`      // some call is a deletion
 	DeletesOnly bool `json:"deletes_only,omitempty"` // every call is
+	// CanDisable — the only deletion of a waiting card may be replaced by
+	// switching the thing off, see Disable.
+	CanDisable bool `json:"can_disable,omitempty"`
+	// Offset — how many calls of the batch were on the cards before this one.
+	Offset int `json:"offset,omitempty"`
+	// Next — what the batch does after this card; nil — nothing.
+	Next *NextPart `json:"next,omitempty"`
 
 	At   *time.Time `json:"at,omitempty"`   // later
 	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
@@ -95,6 +105,14 @@ type Entry struct {
 	Limit   int        `json:"limit,omitempty"` // messages an hour
 
 	labels *secretLabels
+}
+
+// NextPart — the calls of a batch after a card.
+type NextPart struct {
+	Calls int `json:"calls"` // all that are left
+	// Of the next card.
+	Deletes   bool `json:"deletes,omitempty"`
+	Dangerous bool `json:"dangerous,omitempty"`
 }
 
 // Present — a text of the entry for the screen: each label is replaced by the
@@ -125,6 +143,15 @@ type entry struct {
 	uses    [][]KeyUse
 	lost    string
 	results []*CallResult
+
+	// A batch is shown in parts, see batchParts; runID is the same for all.
+	offset int
+	rest   []Call
+	// carry — the results of the parts before, as they go to the server.
+	carry      []any
+	canDisable bool
+	// fromDisk — the answers are in their file, not here.
+	fromDisk bool
 
 	at   time.Time
 	good *bool
@@ -171,6 +198,12 @@ func (e *entry) view() Entry {
 	v.Changes, v.Dangerous = e.changes(), e.dangerous()
 	v.Deletes = e.deletions() > 0
 	v.DeletesOnly = e.deletions() == len(e.calls)
+	v.CanDisable = e.canDisable && e.state == CardWaiting
+	v.Offset = e.offset
+	if len(e.rest) > 0 && (e.state == CardWaiting || e.state == CardRunning) {
+		next := &entry{calls: batchParts(e.rest)[0]}
+		v.Next = &NextPart{Calls: len(e.rest), Deletes: next.deletions() > 0, Dangerous: next.dangerous()}
+	}
 	for i, c := range e.calls {
 		cv := CallView{Label: c.Label, Method: c.Method, API: c.API, Class: c.class, Uses: e.uses[i]}
 		if c.Body != nil {
@@ -180,6 +213,9 @@ func (e *entry) view() Entry {
 		}
 		if r := e.results[i]; r != nil {
 			cv.Done, cv.Skipped, cv.OK, cv.Status = true, r.Skipped, r.OK(), r.Status
+			if r.Disabled {
+				cv.Disabled = http.MethodPatch + " " + enabledAPI(c.API)
+			}
 			if !r.Skipped {
 				cv.addError(r.Status, r.Body)
 			}
@@ -248,16 +284,20 @@ type entryFile struct {
 	Calls    []Call       `json:"calls,omitempty"`
 	Lost     string       `json:"lost,omitempty"`
 	Results  []resultFile `json:"results,omitempty"`
+	Offset   int          `json:"offset,omitempty"`
+	Rest     []Call       `json:"rest,omitempty"`
+	Carry    []any        `json:"carry,omitempty"`
 	At       int64        `json:"at,omitempty"`
 	Good     *bool        `json:"good,omitempty"`
 }
 
 // resultFile — the screen needs only the text of the error from an answer.
 type resultFile struct {
-	Done    bool `json:"done"`
-	Skipped bool `json:"skipped,omitempty"`
-	Status  int  `json:"status,omitempty"`
-	Error   any  `json:"error,omitempty"`
+	Done     bool `json:"done"`
+	Skipped  bool `json:"skipped,omitempty"`
+	Disabled bool `json:"disabled,omitempty"`
+	Status   int  `json:"status,omitempty"`
+	Error    any  `json:"error,omitempty"`
 }
 
 func msOf(t time.Time) int64 {
@@ -287,6 +327,10 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		if e.labels != current {
 			return f, false
 		}
+		f.Offset = e.offset
+		if e.state == CardWaiting || e.state == CardRunning {
+			f.Rest, f.Carry = e.rest, e.carry
+		}
 	case EntryAnswer, EntryData:
 		// A record from before the break has a label table of its own, not kept.
 		if e.labels != nil && e.labels != current {
@@ -296,7 +340,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 	for _, r := range e.results {
 		rf := resultFile{}
 		if r != nil {
-			rf = resultFile{Done: true, Skipped: r.Skipped, Status: r.Status}
+			rf = resultFile{Done: true, Skipped: r.Skipped, Disabled: r.Disabled, Status: r.Status}
 			if !r.Skipped && !r.OK() {
 				rf.Error = r.Body
 			}

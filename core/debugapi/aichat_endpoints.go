@@ -17,7 +17,7 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation, busy, status, entries with their ids and card states", h.state},
 		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
 		{"POST", "/aichat/message", ClassChange, true, "Send a message: {\"text\"}; the answer appears in /aichat/state", h.message},
-		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|decline|report|good|bad, \"note\"?}", h.decision},
+		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|disable|decline|report|good|bad, \"note\"?}", h.decision},
 		{"POST", "/aichat/new", ClassDangerous, true, "Start a new conversation; the current one is erased here", h.newConversation},
 		{"POST", "/aichat/off", ClassDangerous, true, "Turn the chat off: the code is freed, the conversation is erased here", h.off},
 	}
@@ -100,6 +100,8 @@ func (h aiChatHandlers) decision(w http.ResponseWriter, r *http.Request) {
 	switch req.Action {
 	case "approve":
 		ok = h.chat.Approve(req.ID)
+	case "disable":
+		ok = h.chat.Disable(req.ID)
 	case "decline":
 		ok = h.chat.Decline(req.ID)
 	case "report":
@@ -107,7 +109,7 @@ func (h aiChatHandlers) decision(w http.ResponseWriter, r *http.Request) {
 	case "good", "bad":
 		ok = h.chat.Rate(req.ID, req.Action == "good", req.Note)
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be approve, decline, report, good or bad"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be approve, disable, decline, report, good or bad"})
 		return
 	}
 	h.done(w, ok, "not done: no such entry in this state, the chat is busy or the server did not answer")

@@ -24,9 +24,9 @@ const (
 	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                        // l10n-key
 	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
-	bypassOnText  = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address." // l10n-key
-	bypassOffText = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                // l10n-key
-	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations."                                                                       // l10n-key
+	bypassOnText  = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine." // l10n-key
+	bypassOffText = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                // l10n-key
+	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations."                                       // l10n-key
 
 	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before deleting data." // l10n-key
 	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                     // l10n-key
@@ -222,6 +222,9 @@ func runTranscript(e chatcore.Entry) string {
 // words of the model.
 func callText(e chatcore.Entry, c chatcore.CallView) string {
 	text := c.Method + " " + present(e, c.API)
+	if c.Disabled != "" { // switched off instead of the deletion
+		text = locale.T("Disabled") + " · " + present(e, c.Disabled)
+	}
 	if c.Done && !c.Skipped && c.Status > 0 {
 		text += fmt.Sprintf(" · %d", c.Status)
 	}

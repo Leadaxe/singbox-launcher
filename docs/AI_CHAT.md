@@ -22,8 +22,8 @@ the launcher decides which of them may run.
 This is set with the gear in the chat window.
 
 - **Bypass permissions** is on by default: the assistant reads and changes the settings by itself.
-- With it off, four switches decide: **Read logs**, **Read configs**, **Change configuration**, **Use the app API**.
-  What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
+- With it off, five switches decide: **Read logs**, **Read configs**, **Change configuration**, **Send keys to new
+  addresses**, **Use the app API**. What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
 
 Some actions always wait for your consent on a red card, whatever the permissions are:
 
@@ -34,10 +34,19 @@ Some actions always wait for your consent on a red card, whatever the permission
 - direct commands to the core and to its service, unpairing from the service;
 - the settings of the Debug API.
 
-A card is also shown when a saved key would go to an address its server does not have yet.
+**Send keys to new addresses** is off until you turn it on: a card is shown when a saved key would go to an address
+where it is not used yet. With **Bypass permissions** on, this is not asked about.
+
+Ordinary changes and deletions are asked about on separate cards, one after another. If you press **Cancel** on a later
+card, what was done before it stays, the rest is not run.
+
+A card with one deletion has a third button, **Disable**, when the thing is on and can be switched off: a rule, a
+server, a folder, a subscription, a chain, an auto group, a Direction, a DNS server or a DNS rule. The launcher switches
+it off instead of deleting it, and you can enable it again later.
 
 You see everything the assistant did: a check is a line with the command and its result, a change is a card with a
-status on every line. **▸** shows the body of the request.
+status on every line. Click a line to see the body of the request and the answer, with the name of its owner in place of
+a key. Of a long answer the first 20 lines are shown, **Copy all** copies the whole of it.
 
 ## Other machines
 
@@ -108,7 +117,8 @@ Two things are not protected this way:
 ## What is kept on the computer
 
 The `ai_chat` folder in the launcher's data folder holds the token, the promo code, the chat settings and the current
-conversation. These files are not part of backups. The conversation is erased when you start a new one, turn the chat
+conversation with the answers of the launcher to the assistant's commands, labels in place of keys. These files are not
+part of backups. The conversation is erased when you start a new one, turn the chat
 off, when the code is revoked, and after 30 days.
 
 ## What the server keeps

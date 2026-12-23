@@ -33,6 +33,7 @@ type settingsPage struct {
 	logs       *widget.Check
 	config     *widget.Check
 	change     *widget.Check
+	keys       *widget.Check
 	api        *widget.Check
 	levels     map[chatcore.Level]*widget.Button
 	share      *widget.Button
@@ -56,6 +57,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 	p.logs = check(locale.T("Read logs"), func(x *chatcore.Permissions, on bool) { x.Logs = on })
 	p.config = check(locale.T("Read configs"), func(x *chatcore.Permissions, on bool) { x.Config = on })
 	p.change = check(locale.T("Change configuration"), func(x *chatcore.Permissions, on bool) { x.Change = on })
+	p.keys = check(locale.T("Send keys to new addresses"), func(x *chatcore.Permissions, on bool) { x.Keys = on })
 	p.api = check(locale.T("Use the app API"), func(x *chatcore.Permissions, on bool) { x.API = on })
 
 	levels := container.NewGridWithColumns(3)
@@ -84,6 +86,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 		option(p.logs, hint(locale.T("May contain addresses of sites and servers."))),
 		option(p.config, hint(locale.T("Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out."))),
 		option(p.change, hint(locale.T("Servers, rules, Directions, DNS, settings and VPN restart."))),
+		option(p.keys, hint(locale.T("The key of a server or a subscription, where it is not used yet."))),
 		option(p.api, hint(locale.T("Checks, information about the computer and the network."))),
 		widget.NewSeparator(),
 		newColumn(0, bold(locale.T("Intelligence")), levels,
@@ -125,8 +128,8 @@ func (p *settingsPage) update(v chatcore.View) {
 	for _, o := range []struct {
 		check *widget.Check
 		on    bool
-	}{{p.logs, perm.Logs}, {p.config, perm.Config}, {p.change, perm.Change}, {p.api, perm.API}} {
-		// Bypass turns the four on and locks them.
+	}{{p.logs, perm.Logs}, {p.config, perm.Config}, {p.change, perm.Change}, {p.keys, perm.Keys}, {p.api, perm.API}} {
+		// Bypass turns the others on and locks them.
 		o.check.SetChecked(perm.Bypass || o.on)
 		setEnabled(o.check, !perm.Bypass)
 	}

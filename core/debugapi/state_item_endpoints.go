@@ -161,7 +161,9 @@ func (s *Server) changeItem(w http.ResponseWriter, acc stateAccess, edit func(st
 
 type enableOp func(st *state.State, q url.Values, on bool) (change, error)
 
-// enabledWith — PATCH <вещь>/enabled с телом {"enabled": bool}.
+// enabledWith — PATCH <вещь>/enabled с телом {"enabled": bool}. С ?dry_run=1
+// ничего не пишется: ответ говорит, изменится ли вещь, а отказ — тот же, что у
+// настоящего вызова. Так карточка AI-чата узнаёт, предлагать ли «Выключить».
 func (s *Server) enabledWith(op enableOp) stateHandler {
 	return func(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 		if !methodAllowed(w, r, http.MethodPatch) {
@@ -174,10 +176,32 @@ func (s *Server) enabledWith(op enableOp) stateHandler {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": `body must be {"enabled": true} or {"enabled": false}`})
 			return
 		}
-		s.changeItem(w, acc, func(st *state.State) (change, error) {
-			return op(st, r.URL.Query(), *req.Enabled)
-		})
+		q := r.URL.Query()
+		if q.Get("dry_run") == "1" {
+			tryItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
+			return
+		}
+		s.changeItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
 	}
+}
+
+// tryItem выполняет правку над прочитанной копией состояния и ничего не пишет.
+func tryItem(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error)) {
+	if !guardStateSchema(w, acc) {
+		return
+	}
+	st, err := acc.load()
+	if err != nil {
+		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+		return
+	}
+	res, err := edit(st)
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	res.out["ok"], res.out["dry_run"], res.out["changed"] = true, true, res.changed
+	writeJSON(w, http.StatusOK, res.out)
 }
 
 func switched(key string, view any, name string, on, changed bool) change {

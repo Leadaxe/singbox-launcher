@@ -24,6 +24,7 @@ const (
 
 	rebuildPath = "/action/rebuild-config"
 	startPath   = "/action/start"
+	stopPath    = "/action/stop"
 	importPath  = "/backup/import"
 )
 
@@ -31,7 +32,10 @@ const (
 type CallResult struct {
 	Status  int
 	Skipped bool
-	Body    any
+	// Disabled — the person chose to switch the thing off instead of deleting
+	// it; Status and Body are of that call.
+	Disabled bool
+	Body     any
 	// Rebuild — the rebuild of the config the launcher did next to this call.
 	Rebuild *RebuildResult
 }
@@ -47,9 +51,15 @@ func (r CallResult) OK() bool { return !r.Skipped && r.Status > 0 && r.Status < 
 
 func (r CallResult) toEvent() map[string]any {
 	out := map[string]any{"status": r.Status}
-	if r.Skipped {
+	switch {
+	case r.Disabled:
+		out = map[string]any{
+			"status": 0, "skipped": true, "user_choice": "disable", "deleted": false,
+			"disable": map[string]any{"status": r.Status, "body": r.Body},
+		}
+	case r.Skipped:
 		out["skipped"] = true
-	} else {
+	default:
 		out["body"] = r.Body
 	}
 	if r.Rebuild != nil {
@@ -160,9 +170,10 @@ func leavesConfig(c Call) bool {
 }
 
 // run executes a batch in order. approved — the changes are allowed: by the
-// card or by the permissions; such a batch stops at the first error. onResult —
-// for the statuses on the card.
-func (r *batchRunner) run(calls []Call, consent kindSet, approved bool, onResult func(i int, res CallResult)) []CallResult {
+// card or by the permissions; such a batch stops at the first error. disable —
+// the only deletion is replaced by switching off. onResult — for the statuses
+// on the card.
+func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool, onResult func(i int, res CallResult)) []CallResult {
 	if needsCard(calls) && !approved {
 		out := make([]CallResult, len(calls))
 		for i := range out {
@@ -210,7 +221,13 @@ func (r *batchRunner) run(calls []Call, consent kindSet, approved bool, onResult
 			stopped = !res.OK()
 			continue
 		}
-		res := r.execute(c, approved)
+		var res CallResult
+		if off, ok := r.switchOff(c); disable && ok {
+			res = r.execute(off, approved)
+			res.Disabled = true
+		} else {
+			res = r.execute(c, approved)
+		}
 		put(res)
 		if res.OK() && c.class != ClassRead {
 			switch c.path() {

@@ -51,7 +51,8 @@ type talkPage struct {
 	wheel    *components.WheelThrough
 	feed     *fyne.Container
 	rows     map[int64]feedRow
-	opened   map[callRef]bool // the bodies unfolded by the person
+	opened   map[callRef]bool // the calls unfolded by the person
+	answers  map[callRef]*stepAnswer
 	empty    *emptyPage
 	middle   *fyne.Container
 	thinking *thinking
@@ -65,7 +66,7 @@ type talkPage struct {
 
 func newTalkPage(w *chatWindow) *talkPage {
 	p := &talkPage{
-		w: w, rows: map[int64]feedRow{}, opened: map[callRef]bool{},
+		w: w, rows: map[int64]feedRow{}, opened: map[callRef]bool{}, answers: map[callRef]*stepAnswer{},
 		wheel: components.NewWheelThrough(), thinking: newThinking(),
 	}
 
@@ -229,19 +230,14 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 		key += "|retry"
 	}
 	for i := range e.Calls {
-		if p.opened[callRef{e.ID, i}] {
+		if ref := (callRef{e.ID, i}); p.opened[ref] {
 			key += "|" + strconv.Itoa(i)
+			if a := p.answers[ref]; a != nil && a.ready {
+				key += "+"
+			}
 		}
 	}
 	return key
-}
-
-// unfold shows or hides the body of a call; the conversation stays where it is.
-func (p *talkPage) unfold(ref callRef) {
-	p.opened[ref] = !p.opened[ref]
-	at := p.scroll.Offset
-	p.updateFeed(p.view)
-	p.scroll.ScrollToOffset(at)
 }
 
 // relayout measures the texts at the width of the window before the scroll asks

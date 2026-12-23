@@ -183,10 +183,12 @@ func iconBeside(icon fyne.Resource, top, side float32) fyne.CanvasObject {
 // the buttons under a message.
 type compactTheme struct{ fyne.Theme }
 
+const compactPadding = 3
+
 func (t compactTheme) Size(name fyne.ThemeSizeName) float32 {
 	switch name {
 	case theme.SizeNameInnerPadding:
-		return 3
+		return compactPadding
 	case theme.SizeNameInlineIcon:
 		return 16
 	}

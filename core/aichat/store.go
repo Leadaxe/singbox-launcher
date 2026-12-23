@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"singbox-launcher/internal/debuglog"
@@ -36,9 +37,14 @@ type Permissions struct {
 	Config bool `json:"config"`
 	Change bool `json:"change"`
 	API    bool `json:"api"`
+	// Keys — a key goes to an address where it is not used yet. Off until the
+	// person turns it on.
+	Keys bool `json:"keys"`
 }
 
-func allPermissions() Permissions { return Permissions{true, true, true, true, true} }
+func defaultPermissions() Permissions {
+	return Permissions{Bypass: true, Logs: true, Config: true, Change: true, API: true}
+}
 
 // Level — which model answers: higher is smarter and costs more of the limit.
 type Level string
@@ -80,7 +86,7 @@ type deviceState struct {
 }
 
 func newDeviceState() deviceState {
-	return deviceState{Permissions: allPermissions(), Level: LevelHigh}
+	return deviceState{Permissions: defaultPermissions(), Level: LevelHigh}
 }
 
 // store keeps the files of the chat. Writes go one by one in the background,
@@ -91,6 +97,7 @@ type store struct {
 	mu      sync.Mutex
 	idle    *sync.Cond
 	pending map[string][]byte // nil — remove the file
+	kept    *answersKept      // a sweep of the answers that is due
 	running bool
 	failed  error
 }
@@ -149,6 +156,11 @@ func (s *store) put(name string, data []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pending[name] = data
+	s.start()
+}
+
+// start runs the writer; the mutex is held.
+func (s *store) start() {
 	if !s.running {
 		s.running = true
 		go s.drain()
@@ -158,11 +170,17 @@ func (s *store) put(name string, data []byte) {
 func (s *store) drain() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for len(s.pending) > 0 {
-		batch := s.pending
-		s.pending = map[string][]byte{}
+	for len(s.pending) > 0 || s.kept != nil {
+		batch, kept := s.pending, s.kept
+		s.pending, s.kept = map[string][]byte{}, nil
 		s.mu.Unlock()
 		var failed error
+		if kept != nil {
+			if err := s.sweepAnswers(kept); err != nil {
+				debuglog.WarnLog("aichat: old answers not erased: %v", err)
+				failed = err
+			}
+		}
 		for name, data := range batch {
 			if err := s.write(name, data); err != nil {
 				debuglog.WarnLog("aichat: %s not saved: %v", name, err)
@@ -194,7 +212,13 @@ func (s *store) write(name string, data []byte) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(s.dir, dirMode); err != nil {
+	if strings.HasSuffix(name, answersExt) {
+		var err error
+		if data, err = gzipped(data); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
 		return err
 	}
 	tmp := path + ".tmp"

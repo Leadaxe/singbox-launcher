@@ -55,6 +55,7 @@ type wirePermissions struct {
 	Config bool `json:"config"`
 	Change bool `json:"change"`
 	API    bool `json:"api"`
+	Keys   bool `json:"keys"`
 }
 
 // stepRequest — the envelope of a step.
@@ -70,6 +71,9 @@ type stepRequest struct {
 	ProgressSteps bool `json:"progress_steps"`
 	// FollowUps — the assistant may ask the person later.
 	FollowUps bool `json:"follow_ups"`
+	// DeleteChoice — "all": the card of a deletion offers to switch off anything
+	// that has a switch, the model need not ask in words.
+	DeleteChoice string `json:"delete_choice"`
 	// Level and Permissions only tell the model what to expect: the launcher
 	// decides by itself.
 	Level       Level           `json:"level"`
