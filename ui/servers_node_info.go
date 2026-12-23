@@ -747,8 +747,18 @@ func sectionHeader(text string) *widget.Label {
 //
 // Фиксированная: без неё каждая строка сама решает, сколько занять под ключ, и
 // колонка значений разъезжается — «Tag» и «REALITY public key» дают разный
-// отступ, читать невозможно.
-const nodeInfoKeyColumnWidth = 110
+// отступ, читать невозможно. Ширина — по самым длинным постоянным названиям в
+// текущем языке, но не меньше 110: раньше было ровно 110, и «REALITY public
+// key» обрезался при свободном месте справа.
+func nodeInfoKeyColumnWidth() float32 {
+	w := float32(110)
+	for _, key := range []string{locale.T("REALITY public key"), locale.T("Skip cert verify")} {
+		if kw := fyne.MeasureText(key, theme.TextSize(), fyne.TextStyle{}).Width + 2*theme.InnerPadding(); kw > w {
+			w = kw
+		}
+	}
+	return w
+}
 
 // nodeInfoScrollbarGutter — отступ справа под полосу прокрутки.
 //
@@ -782,7 +792,7 @@ func infoKeyCell(key string) fyne.CanvasObject {
 
 	// Распорка задаёт колонке ключей одинаковую ширину во всех строках.
 	keySpacer := canvas.NewRectangle(color.Transparent)
-	keySpacer.SetMinSize(fyne.NewSize(nodeInfoKeyColumnWidth, 0))
+	keySpacer.SetMinSize(fyne.NewSize(nodeInfoKeyColumnWidth(), 0))
 	return container.NewStack(keySpacer, keyLabel)
 }
 

@@ -585,7 +585,7 @@ func (v *hostView) content() fyne.CanvasObject {
 	// собственную ширину явно: в голом HBox Select налезал на текст.
 	ifacesHead := container.NewHBox(
 		hostFixedWidth(v.ifacesTitle, hostIfacesTitleWidth),
-		v.ifacesFilter,
+		fynewidget.FitSelect(v.ifacesFilter),
 	)
 
 	// Аптайм прижат к правому краю через Border: он отвечает на свой вопрос

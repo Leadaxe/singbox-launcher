@@ -2128,7 +2128,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// строки, HBox сложил бы всё встык слева.
 	groupRow := container.NewBorder(nil, nil, nil, refreshRight,
 		container.NewHBox(
-			widget.NewLabel(locale.T("Selector group:")), groupSelect, mapButton,
+			widget.NewLabel(locale.T("Selector group:")), fynewidget.FitSelect(groupSelect), mapButton,
 		),
 	)
 	topControls := container.NewVBox(groupRow, widget.NewSeparator(), buttonsRow)

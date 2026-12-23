@@ -17,12 +17,12 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
@@ -96,10 +96,8 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	// IP version of the rule (SPEC 210) — in place of the former
 	// «Force IPv4 (drop AAAA)» checkbox, whose saved state reads as IPv4 only.
 	d.ipVersion = widget.NewSelect(ruleIPVersionTitles(), nil)
-	// Ширина списка — по самой длинной подписи в текущем языке: без неё
-	// Select ужимает «Not set (default)» до многоточия.
 	d.ipVersionRow = container.NewHBox(widget.NewLabel(locale.T("IP version")),
-		container.NewGridWrap(fyne.NewSize(selectWidthFor(ruleIPVersionTitles()), d.ipVersion.MinSize().Height), d.ipVersion))
+		fynewidget.FitSelect(d.ipVersion))
 	d.ipVersionNote = widget.NewLabel(locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."))
 	d.ipVersionNote.Wrapping = fyne.TextWrapWord
 	d.ipVersionNote.Importance = widget.LowImportance
@@ -350,16 +348,4 @@ func ruleIPVersionValue(title string) string {
 // не возвращается, пока ответ снова не пройдёт Default → Dedicated server.
 func ruleDNSAutoBlockHTTPS(fromDefault, toServer bool) bool {
 	return fromDefault && toServer
-}
-
-// selectWidthFor — ширина Select, в которую помещается самая длинная из
-// подписей: текст, внутренние отступы и значок раскрытия.
-func selectWidthFor(titles []string) float32 {
-	w := float32(0)
-	for _, t := range titles {
-		if tw := fyne.MeasureText(t, theme.TextSize(), fyne.TextStyle{}).Width; tw > w {
-			w = tw
-		}
-	}
-	return w + theme.InnerPadding()*2 + theme.IconInlineSize() + theme.Padding()*2
 }

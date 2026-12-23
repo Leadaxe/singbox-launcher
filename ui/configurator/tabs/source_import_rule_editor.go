@@ -308,12 +308,12 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 	e.syncVisible()
 
 	return container.NewVBox(
-		container.NewHBox(widget.NewLabel(locale.T("If")), matchSel),
+		container.NewHBox(widget.NewLabel(locale.T("If")), fynewidget.FitSelect(matchSel)),
 		e.conds,
 		container.NewHBox(addCond, layout.NewSpacer()),
 		pathsHint,
 		widget.NewSeparator(),
-		container.NewHBox(widget.NewLabel(locale.T("Then")), actionSel),
+		container.NewHBox(widget.NewLabel(locale.T("Then")), fynewidget.FitSelect(actionSel)),
 		e.replaceBox,
 	)
 }

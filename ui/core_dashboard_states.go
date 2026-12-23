@@ -16,6 +16,7 @@ import (
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -51,7 +52,7 @@ func (tab *CoreDashboardTab) createStateBlock() fyne.CanvasObject {
 	}
 	tab.refreshStateSelector()
 
-	return container.NewHBox(label, layout.NewSpacer(), tab.stateSelect)
+	return container.NewHBox(label, layout.NewSpacer(), fynewidget.FitSelect(tab.stateSelect))
 }
 
 // refreshStateSelector перечитывает `bin/wizard_states/` и обновляет options

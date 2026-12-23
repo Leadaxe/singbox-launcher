@@ -103,6 +103,7 @@
 
 #### Windows and language
 - **Windows:** special characters in a server name stay plain text in a system notification and cannot run a command (a security fix; the Windows 7 build has it too).
+- **Drop-down lists show the chosen value in full** — in import rules, on the DNS tab, in the Direction list, saved states, the service window, the error journal and the logs; the value used to be cut to «…» next to free space. Field names on the server's Info tab are no longer cut either.
 - **The mouse wheel scrolls the form even over its fields** — in Add server, server and subscription settings, Get WARP, DNS, Directions, presets, import rules, machines, the service window, diagnostics and the launcher settings; the wheel used to get stuck in the field. A multi-line field scrolls by itself only when its text does not fit.
 - **The app does not freeze while a system file dialog is open:** adding servers from files, backup export and import, loading a saved state, choosing a rule-set file, importing machines.
 - **The traffic profiler does not slow the app's windows down** under heavy traffic.
@@ -220,6 +221,7 @@
 - **Список узлов не показывает узлы прежней группы,** если быстро переключить группу на медленной машине; если группу убрал Deploy, строка статуса, чипы фильтра и сортировка тоже переходят на новую группу.
 
 #### Окна и язык
+- **Выпадающие списки показывают выбранное значение целиком** — в правилах импорта, на вкладке DNS, в выборе Направления, в сохранённых состояниях, окне службы, журнале ошибок и логах; раньше значение обрезалось до «…» рядом со свободным местом. Названия полей на вкладке Info сервера тоже больше не обрезаются.
 - **Windows:** спецсимволы в имени сервера остаются в системном уведомлении обычным текстом и не могут запустить команду (исправление безопасности, действует и в сборке для Windows 7).
 - **Колесо мыши прокручивает форму и над полями ввода** — в Add server, настройках сервера и подписки, Get WARP, DNS, Направлениях, пресетах, правилах импорта, машинах, окне службы, диагностике и настройках программы; раньше колесо застревало в поле. Многострочное поле листается само, только когда текст в него не помещается.
 - **Программа не замирает, пока открыт системный выбор файла:** добавление серверов из файлов, экспорт и импорт бэкапа, загрузка сохранённого состояния, выбор файла набора правил, импорт машин.

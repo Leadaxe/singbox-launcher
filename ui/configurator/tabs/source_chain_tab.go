@@ -615,7 +615,7 @@ func (f *chainForm) pickHop() {
 		locale.T("Add hop"),
 		locale.T("Save"),
 		locale.T("Cancel"),
-		sel,
+		fynewidget.FitSelect(sel),
 		func(ok bool) {
 			if !ok || sel.Selected == "" {
 				return

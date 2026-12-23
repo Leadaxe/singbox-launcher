@@ -434,17 +434,15 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	// by transport name). UI checkbox удалён, поле не персистится, не эмитится.
 	strategyAndCacheRow := container.NewHBox(
 		strategyLabel,
-		// The options arrive after the row is laid out, so the select would keep
-		// the width of an empty list: fixed width that fits «Not set (default)».
-		container.NewGridWrap(fyne.NewSize(220, guiState.DNSStrategySelect.MinSize().Height), guiState.DNSStrategySelect),
+		fynewidget.FitSelect(guiState.DNSStrategySelect),
 	)
 
 	cacheBlock := buildDNSCacheSettings(presenter)
 
 	// Final и default_domain_resolver — одна строка: две группы (лейбл+селект), spacer между ними.
 	// Плоский HBox с одним Spacer между четырьмя виджетами даёт селектам нулевую ширину в Fyne.
-	finalGroup := container.NewHBox(finalLabel, guiState.DNSFinalSelect)
-	resolverGroup := container.NewHBox(resLabel, guiState.DNSDefaultResolverSelect)
+	finalGroup := container.NewHBox(finalLabel, fynewidget.FitSelect(guiState.DNSFinalSelect))
+	resolverGroup := container.NewHBox(resLabel, fynewidget.FitSelect(guiState.DNSDefaultResolverSelect))
 	finalAndResolverRow := container.NewHBox(finalGroup, layout.NewSpacer(), resolverGroup)
 
 	// SPEC 166 волна 3: галка под резолвером — объектная форма

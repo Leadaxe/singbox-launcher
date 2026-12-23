@@ -321,7 +321,7 @@ func (v *serviceView) renderHeader() {
 		v.initSelect.OnChanged = nil
 		v.initSelect.SetSelected(serviceInitOption(s.Platform.Init))
 		v.initSelect.OnChanged = v.onInitChanged
-		left.Add(container.NewHBox(widget.NewLabel(locale.T("Init system:")), v.initSelect))
+		left.Add(container.NewHBox(widget.NewLabel(locale.T("Init system:")), fynewidget.FitSelect(v.initSelect)))
 	}
 	guides := serviceGuidesRow(v.win, locale.T("Guides:"), serviceHeaderGuides(s.Platform)...)
 	objs = append(objs, container.NewBorder(nil, nil, nil, guides, left))

@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -201,7 +202,7 @@ func OpenLogViewerWindow(ac *core.AppController) {
 		internalList.Refresh()
 	})
 	internalSelect.SetSelected(locale.T("Trace"))
-	internalTop := container.NewHBox(widget.NewLabel(locale.T("Level:")), internalSelect)
+	internalTop := container.NewHBox(widget.NewLabel(locale.T("Level:")), fynewidget.FitSelect(internalSelect))
 	internalContent := container.NewBorder(internalTop, nil, nil, nil, internalList)
 
 	// API tab: store all; filter by level for display
@@ -257,7 +258,7 @@ func OpenLogViewerWindow(ac *core.AppController) {
 		apiList.Refresh()
 	})
 	apiSelect.SetSelected(locale.T("Trace"))
-	apiTop := container.NewHBox(widget.NewLabel(locale.T("Level:")), apiSelect)
+	apiTop := container.NewHBox(widget.NewLabel(locale.T("Level:")), fynewidget.FitSelect(apiSelect))
 	apiContent := container.NewBorder(apiTop, nil, nil, nil, apiList)
 
 	// Core tab: в daemon-режиме логи ядра приходят по gRPC SubscribeLog

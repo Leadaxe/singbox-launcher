@@ -14,6 +14,7 @@ import (
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
 )
@@ -127,7 +128,7 @@ func newServiceCommandBar(v *serviceView) *serviceCommandBar {
 	b.toggle.Importance = widget.LowImportance
 	b.toggle.Hide()
 
-	left := container.NewHBox(widget.NewLabel(locale.T("Daemon command:")), b.sel, b.run)
+	left := container.NewHBox(widget.NewLabel(locale.T("Daemon command:")), fynewidget.FitSelect(b.sel), b.run)
 	row := container.NewBorder(nil, nil, left, b.toggle, b.outcome)
 	b.box = container.NewVBox(row, b.cmdText, b.logScroll)
 	return b

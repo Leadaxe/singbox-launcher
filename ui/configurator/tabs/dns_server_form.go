@@ -30,6 +30,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -665,7 +666,7 @@ func (f *dnsServerForm) pickMember(p *wizardpresentation.WizardPresenter, selfTa
 	sel.SetSelected(options[0])
 	dialog.ShowCustomConfirm(
 		locale.T("Add member"), locale.T("Save"),
-		locale.T("Cancel"), sel,
+		locale.T("Cancel"), fynewidget.FitSelect(sel),
 		func(ok bool) {
 			if !ok || sel.Selected == "" {
 				return
@@ -676,7 +677,7 @@ func (f *dnsServerForm) pickMember(p *wizardpresentation.WizardPresenter, selfTa
 }
 
 func dnsFormRow(label string, field fyne.CanvasObject) fyne.CanvasObject {
-	const labelWidth = 150
+	const labelWidth = 170 // «Имя сервера TLS (SNI)» в 150 налезало на поле
 	l := widget.NewLabel(label)
 	box := container.NewGridWrap(fyne.NewSize(labelWidth, l.MinSize().Height), l)
 	return container.NewBorder(nil, nil, box, nil, field)
