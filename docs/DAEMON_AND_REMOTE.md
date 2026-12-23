@@ -405,7 +405,7 @@ platform) → the **Auto-deploy subscription updates** checkbox → **Save**. It
 off by default and set per machine. The machine's ⓘ window shows `Auto-deploy`
 (on/off) and `Last auto-deploy` — when the last check ran and how it ended.
 `Left out of the config` lists the rules the last build left out because their
-target is a subscription node or no longer exists.
+target is a subscription node, is switched off or no longer exists.
 
 **When.** While the launcher runs: 30 seconds after it starts, then once an hour,
 together with the local subscription refresh. It needs **Auto-update
@@ -418,8 +418,10 @@ to be connected to the machine.
 2. Refreshes the machine's subscriptions that are due: the interval set in the
    subscription, else the provider's, else the app's default. Only the machine's
    own profile is touched, not the local one.
-3. If no subscription changed, stops there.
-4. Rebuilds the machine's config the way **Save** in its Configurator does.
+3. Stops there if there are no new servers, no newly downloaded rule set and no
+   config waiting to be sent from an earlier check.
+4. Rebuilds the machine's config the way **Save** in its Configurator does. If the
+   core rejects the new config, the previous file is put back and nothing is sent.
 5. Sends it with the same chain as **Deploy**, when the config changed and the
    machine is in a quiet state: the config that was running matches the one the
    launcher had built before the refresh (nothing built by hand is waiting for a
@@ -435,8 +437,8 @@ it again in 15 seconds and sends the config at the next hourly check.
 
 **Notification** `Auto-deploy: <machine>`: "Config updated from subscriptions and
 applied.", "Machine unreachable: …" or "Failed: …". A skipped check gives no
-notification. A Configurator of that machine left open offers to reload the
-changed profile instead of overwriting it.
+notification. A Configurator of that machine left open does not ask anything: its
+Save keeps the fresh servers.
 
 **What it does not do.** The router does not refresh subscriptions by itself:
 with the computer off or the launcher closed, the machine keeps the nodes of the

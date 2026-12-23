@@ -53,6 +53,14 @@ the cause; the frequent ones:
 If the line says something else, attach `sing-box.log` and the launcher log to an
 issue.
 
+### "The config was not built": Default direction is not available
+
+The chosen Default direction cannot be used — it is a subscription node, switched off
+or missing — and `proxy-out`, which would replace it, is switched off or missing too.
+Switch `proxy-out` or the chosen Direction on (Configurator → **Directions**) or choose
+another Default direction (**Rules**), then **Save**. Until then the previous
+`config.json` is used; if there was none, the VPN does not start.
+
 ### `x509` and other certificate errors
 
 A subscription does not update, nodes fail, and the log has a certificate error. What
