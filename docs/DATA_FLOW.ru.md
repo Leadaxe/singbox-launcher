@@ -230,6 +230,8 @@ GenerateOutboundsFromParserConfig
      │             одним проходом: свёртки занимают имена первыми, затем узлы
      │             по порядку источников, тёзка получает «Имя #2»; тем же
      │             кодом имена узнаёт Конфигуратор
+     │     `@имя` в опциях групп → значения Settings, когда все группы уже
+     │             развёрнуты (DirectionBuildOptions.Vars)
      │     resolve filters / addOutbounds / preferredDefault
      │     append per-source proxies (from materialized nodes[])
      │     источники-цепочки материализуются в ОДИН узел `type: chain`
@@ -302,7 +304,8 @@ coreRejectLoop: config.json.candidate-* → sing-box check
 **Направления для генератора.** `buildSnapshotFromState`,
 `UpdateConfigFromSubscriptions` и разбор в Конфигураторе готовят их одной
 `build.PrepareOutboundsForGenerator`, на одноразовой копии: стек правок в ней
-теряется, поэтому в состояние и модель результат не возвращается.
+теряется, поэтому в состояние и модель результат не возвращается. Пустой список
+заполняется из шаблона.
 
 ### 3.1 DNS-серверы шаблона ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md))
 

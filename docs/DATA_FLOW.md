@@ -236,6 +236,8 @@ GenerateOutboundsFromParserConfig
      │             in one pass: folds take their names first, then the nodes in
      │             source order, a namesake gets "Name #2"; the Configurator
      │             learns the names from the same code
+     │     `@name` in group options → values of Settings, once every group is
+     │             expanded (DirectionBuildOptions.Vars)
      │     resolve filters / addOutbounds / preferredDefault
      │     append per-source proxies (from materialized nodes[])
      │     materialize chain sources into one `type: chain` node each
@@ -308,7 +310,8 @@ same resolved view, so the preview does not differ from the config.
 **Directions for the generator.** `buildSnapshotFromState`,
 `UpdateConfigFromSubscriptions` and the parse of the Configurator prepare them with one
 `build.PrepareOutboundsForGenerator`, on a one-off copy: the stack of edits is lost in
-it, so the result never goes back to the state or the model.
+it, so the result never goes back to the state or the model. An empty list is filled
+from the template.
 
 ### 3.1 DNS servers of the template ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md))
 

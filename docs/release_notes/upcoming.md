@@ -52,6 +52,7 @@
 - **Rule sets download** even when the config is rebuilt at the same moment.
 
 #### Configurator
+- **URLTest URL, interval and tolerance on Settings now work** in the auto groups of Directions and folders. Until now those groups always used 5 minutes and 100 ms. If you had changed these settings, servers will be checked at your interval after the next build.
 - **Save keeps what came while the window was open:** servers that a subscription update brought stay, and servers the core rejected in the meantime are not switched back on.
 - **Edits made while Save is running are not lost.** Closing the window after Save asks about them, and a machine's config does not pick them up before they are saved.
 - **Changes made outside the open window are not overwritten silently.** When you pick another saved state on **Local**, change the log level, save a Tailscale exit node or copy settings to a machine whose Configurator is open, the window asks whether to reload the settings or keep its own.
@@ -187,6 +188,7 @@
 - **Наборы правил скачиваются,** даже если в этот момент пересобирается конфиг.
 
 #### Конфигуратор
+- **URLTest URL, interval и tolerance на вкладке Settings теперь действуют** в автогруппах Направлений и папок. Раньше у этих групп всегда стояли 5 минут и 100 мс. Если вы меняли эти настройки, после следующей сборки серверы будут проверяться с вашим интервалом.
 - **Save сохраняет то, что пришло, пока окно было открыто:** серверы, которые принесло обновление подписки, остаются, а серверы, которые за это время отвергло ядро, не включаются обратно.
 - **Правки, сделанные во время Save, не теряются.** При закрытии окна после Save он о них спросит, а в конфиг машины они не попадут, пока не сохранены.
 - **Изменения, сделанные мимо открытого окна, не затираются молча.** Если выбрать другое сохранённое состояние на **Local**, сменить уровень лога, сохранить exit node Tailscale или скопировать настройки на машину, чей Конфигуратор открыт, окно спросит, перечитать настройки или оставить свои.
