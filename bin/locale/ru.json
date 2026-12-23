@@ -8422,5 +8422,11 @@
   },
   "asked later": {
     "value": "спросила позже"
+  },
+  "🤖 AI assistant": {
+    "value": "🤖 AI-помощница"
+  },
+  "Ask in plain words: it finds why a site does not open and changes the settings for you.": {
+    "value": "Спросите своими словами: найдёт, почему не открывается сайт, и поменяет настройки за вас."
   }
 }
