@@ -19,6 +19,7 @@
 | `internal/paths` | The AppDir / DataDir / LogDir layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)): choosing it, migration of old data, the Portable switch, the plan of "Remove all data". |
 | `internal/process` | Thin wrapper over the list of processes. |
 | `internal/srstag` | Name and format of a local rule-set file, derived from its link. |
+| `internal/linkscheme` | The `lxbox://` scheme in the operating system: who opens it, the launcher's own entry, passing a link to the running instance. |
 | `internal/platform` | The operating system behind one interface (list below). |
 
 `internal/platform`:
@@ -71,6 +72,7 @@
 | `core/config/subscription` | Downloading a subscription, its headers, body parsing, share links of nodes. |
 | `core/config/importrules` | Import rules of a subscription: "if a node is such — switch off, switch on, change a field" ([SPEC 213](../SPECS/213-F-N-SUBSCRIPTION_IMPORT_RULES/SPEC.md)). |
 | `core/config/parser` | Extracts the old `ParserConfig` block from a config file. |
+| `core/lxboxlink` | Reading of `lxbox://` links: a subscription and a server. |
 | `core/warp` | Registration of Cloudflare WARP accounts and building of nodes from them. |
 | `core/certpin` | Certificate fingerprint of a server and diagnosis of a certificate error ([SPEC 194](../SPECS/194-F-C-OPENCONNECT_CERT_PIN_AND_NETWORK/SPEC.md)). |
 | `core/corereject` | Reads the core's error text: which node it names. |

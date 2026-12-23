@@ -384,13 +384,23 @@ not depend on them:
 The server list reads the proxy list without copying (`APIService.ProxiesViewIn`):
 that list is only replaced whole, never edited in place.
 
-### 3.7 Rules as a link ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md))
+### 3.7 Links lxbox:// ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md))
 
 `core/backup/rules_link.go` reads and writes a rules file and the link
-`lxbox://rules:`. `PlanRulesImport` decides what comes in through the same record path
+`lxbox://rules/`. `PlanRulesImport` decides what comes in through the same record path
 as the backup import; `core.FetchRulesFile` downloads the `https://` form (5 MB,
 30 seconds). The Rules tab shows the plan and only then appends the rules to the
 model.
+
+`core/lxboxlink` splits every `lxbox://` link into an action and data and reads
+`sub` (a subscription address and a name) and `node` (text for the source parser);
+the norm is `contract/docs/BACKUP.md` §13. A clicked link reaches the process as an
+Apple Event (macOS) or as `-link` of a new process, which passes the text to the
+running launcher (`internal/linkscheme`) and exits. `core.LinkInbox` holds it until
+the window is ready; `ui/configurator.OpenLink` opens or raises the local
+Configurator without touching its unsaved changes. The confirmation dialog
+(`source_link_dialog.go`) is the only way on to `AppendNamedSources`, the path of
+the Add button; a link pasted into the Add field goes through it too.
 
 ---
 

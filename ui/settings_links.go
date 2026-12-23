@@ -34,7 +34,6 @@ func buildLinkHandlerBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 func linkHandlerBlock(ctl linkHandlerControl, showError func(error), async func(func())) (fyne.CanvasObject, func()) {
 	check := widget.NewCheck(locale.T(openLinksText), nil)
 	hint := widget.NewLabel("")
-	hint.Importance = widget.LowImportance
 	hint.Hide()
 
 	var show func(core.LinkHandlerState)
@@ -56,7 +55,13 @@ func linkHandlerBlock(ctl linkHandlerControl, showError func(error), async func(
 		check.SetChecked(st.Holder == linkscheme.HolderThis)
 		check.OnChanged = apply
 		text := linkHandlerHint(st)
-		// Путь переносится где угодно, фразы — по словам.
+		// Пояснение — серым, как у соседей. «Открывает другая программа» —
+		// сообщение, оно обычным цветом. Путь переносится где угодно, фразы —
+		// по словам.
+		hint.Importance = widget.LowImportance
+		if st.Holder == linkscheme.HolderOther && !st.Locked {
+			hint.Importance = widget.MediumImportance
+		}
 		hint.Wrapping = fyne.TextWrapWord
 		if st.Holder == linkscheme.HolderOther && !st.Handler.SystemChoice {
 			hint.Wrapping = fyne.TextWrapBreak
@@ -84,7 +89,7 @@ func linkHandlerBlock(ctl linkHandlerControl, showError func(error), async func(
 	return container.NewVBox(check, hint), refresh
 }
 
-// linkHandlerHint — серая подсказка под галкой; "" — подсказывать нечего.
+// linkHandlerHint — подсказка под галкой; "" — подсказывать нечего.
 func linkHandlerHint(st core.LinkHandlerState) string {
 	switch {
 	case st.Locked:

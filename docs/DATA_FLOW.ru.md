@@ -378,12 +378,22 @@ coreRejectLoop: config.json.candidate-* → sing-box check
 Список серверов читает список прокси без копирования (`APIService.ProxiesViewIn`):
 этот список только заменяют целиком, на месте его не правят.
 
-### 3.7 Правила ссылкой ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md))
+### 3.7 Ссылки lxbox:// ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md))
 
-`core/backup/rules_link.go` читает и пишет файл правил и ссылку `lxbox://rules:`.
+`core/backup/rules_link.go` читает и пишет файл правил и ссылку `lxbox://rules/`.
 `PlanRulesImport` решает, что войдёт, тем же путём записи, что импорт бэкапа;
 `core.FetchRulesFile` скачивает форму `https://` (5 МБ, 30 секунд). Вкладка Rules
 показывает план и только потом добавляет правила в модель.
+
+`core/lxboxlink` делит любую ссылку `lxbox://` на действие и данные и читает `sub`
+(адрес подписки и имя) и `node` (текст для разбора источников); норма —
+`contract/docs/BACKUP.md` §13. Нажатая ссылка приходит в процесс событием Apple
+Event (macOS) или флагом `-link` нового процесса, который отдаёт текст запущенному
+лаунчеру (`internal/linkscheme`) и выходит. `core.LinkInbox` держит её, пока окно
+не готово; `ui/configurator.OpenLink` открывает или поднимает локальный
+Конфигуратор, не трогая несохранённые правки. Дальше к `AppendNamedSources`, пути
+кнопки Add, ведёт только окно подтверждения (`source_link_dialog.go`); ссылка,
+вставленная в поле Add, идёт через него же.
 
 ---
 

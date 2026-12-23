@@ -19,6 +19,7 @@
 | `internal/paths` | Раскладка AppDir / DataDir / LogDir ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)): её выбор, перенос старых данных, переключатель Portable, план «Remove all data». |
 | `internal/process` | Тонкая обёртка над списком процессов. |
 | `internal/srstag` | Имя и формат локального файла набора правил, выведенные из его ссылки. |
+| `internal/linkscheme` | Схема `lxbox://` в операционной системе: кто её открывает, запись лаунчера, передача ссылки запущенному экземпляру. |
 | `internal/platform` | Операционная система за одним интерфейсом (список ниже). |
 
 `internal/platform`:
@@ -71,6 +72,7 @@
 | `core/config/subscription` | Загрузка подписки, её заголовки, разбор тела, ссылки на узлы. |
 | `core/config/importrules` | Правила импорта подписки: «если узел такой — выключить, включить, поменять поле» ([SPEC 213](../SPECS/213-F-N-SUBSCRIPTION_IMPORT_RULES/SPEC.md)). |
 | `core/config/parser` | Достаёт старый блок `ParserConfig` из файла конфига. |
+| `core/lxboxlink` | Чтение ссылок `lxbox://`: подписка и сервер. |
 | `core/warp` | Регистрация аккаунтов Cloudflare WARP и сборка узлов из них. |
 | `core/certpin` | Отпечаток сертификата сервера и диагностика ошибки сертификата ([SPEC 194](../SPECS/194-F-C-OPENCONNECT_CERT_PIN_AND_NETWORK/SPEC.md)). |
 | `core/corereject` | Читает текст ошибки ядра: какой узел в нём назван. |

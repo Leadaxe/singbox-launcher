@@ -104,6 +104,11 @@
 - **Servers with the same name:** when the config calls the second one "X #2", copying twice for Taildrop goes through that server, and the Configurator does not offer as a rule target a folder server whose name goes to another node.
 - **The node list does not show nodes of the previous group** when you switch groups quickly on a slow machine; after a deploy that removed the group, the status line, filter chips and sorting follow the new group too.
 
+#### Links
+- **A click on a link adds a subscription or a server.** `lxbox://sub/…` and `lxbox://node/…` open the launcher and show the full subscription address or the list of servers; nothing is added or downloaded until you press **Add**. The same links can be pasted into the **Add** field. L×Box reads them too.
+- **Which program opens these links** is the checkbox **Settings → Connection → Open lxbox:// links in this app**. With the Windows installer and on macOS it is on. In the portable Windows version and on Linux it is off: turn it on for clicks to work. It creates `HKCU\Software\Classes\lxbox` or, on Linux, a `.desktop` file; turning it off or **Remove all data…** deletes them, deleting the program folder by hand does not.
+- **Rule links are written as `lxbox://rules/…`.** Chrome did not open the previous form, `lxbox://rules:…`. Old links still work here. L×Box 2.26.6 and launcher 2.4.12 do not read the new form: update them.
+
 #### Windows and language
 - **Windows:** special characters in a server name stay plain text in a system notification and cannot run a command (a security fix; the Windows 7 build has it too).
 - **Drop-down lists show the chosen value in full** — in import rules, on the DNS tab, in the Direction list, saved states, the service window, the error journal and the logs; the value used to be cut to «…» next to free space. Field names on the server's Info tab are no longer cut either.
@@ -225,6 +230,11 @@
 - **Tailscale:** **Save choice** не записывает exit node в ваш сервер, если работающий узел с таким именем пришёл из подписки.
 - **Серверы с одинаковыми именами:** если в конфиге второй из них назван «X #2», двойное копирование в Taildrop идёт через него, а Конфигуратор не предлагает целью правила сервер папки, чьё имя достанется другому узлу.
 - **Список узлов не показывает узлы прежней группы,** если быстро переключить группу на медленной машине; если группу убрал Deploy, строка статуса, чипы фильтра и сортировка тоже переходят на новую группу.
+
+#### Ссылки
+- **Нажатие на ссылку добавляет подписку или сервер.** `lxbox://sub/…` и `lxbox://node/…` открывают лаунчер и показывают полный адрес подписки или список серверов; до кнопки **Add** ничего не добавляется и не скачивается. Те же ссылки можно вставить в поле **Add**. L×Box их тоже читает.
+- **Какая программа открывает эти ссылки**, решает галка **Settings → Connection → Открывать ссылки lxbox:// в этой программе**. С установщиком Windows и на macOS она стоит. В портативной версии для Windows и на Linux снята: поставьте её, чтобы нажатие работало. Она создаёт `HKCU\Software\Classes\lxbox`, на Linux — файл `.desktop`; их удаляет снятая галка или **Remove all data…**, а удаление папки программы вручную не удаляет.
+- **Ссылка на правила пишется как `lxbox://rules/…`.** Прежнюю запись, `lxbox://rules:…`, Chrome не открывал. Старые ссылки здесь работают. L×Box 2.26.6 и лаунчер 2.4.12 новую запись не читают: обновите их.
 
 #### Окна и язык
 - **Выпадающие списки показывают выбранное значение целиком** — в правилах импорта, на вкладке DNS, в выборе Направления, в сохранённых состояниях, окне службы, журнале ошибок и логах; раньше значение обрезалось до «…» рядом со свободным местом. Названия полей на вкладке Info сервера тоже больше не обрезаются.

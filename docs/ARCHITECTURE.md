@@ -1303,6 +1303,15 @@ administrator rights itself.
   is no normal start, so it stays available), `-autostart=on|off` for the installer
   ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)), removal in Remove all data and `-purge-data`, only when the value
   points to this executable.
+- **`lxbox://` links** ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md)) —
+  `internal/linkscheme`, `core/link_handler.go`: the checkbox in Settings → Connection
+  shows whom the system opens and keeps no value of its own. The installer writes
+  `HKLM\Software\Classes\lxbox`, the checkbox `HKCU` or, on Linux, a `.desktop` file; at
+  start the launcher writes nothing. Removing the HKLM entry runs the system
+  `reg.exe` through UAC. The link goes to the running launcher through a pipe
+  (Windows) or a socket (Linux) open to the same user only; the pipe has the
+  medium integrity label, so an ordinary click reaches an elevated launcher. Only
+  text passes, up to 1 MB, and it only opens the confirmation dialog.
 - The elevated window title ends with `(Administrator)`.
 - **An elevated classic core is a protected copy** (`core/classic_privileged_windows.go`):
   the same file in Program Files that the service runs, whatever the config. The copy
