@@ -1,7 +1,7 @@
 // File aichat_endpoints.go — /aichat/*: управление AI-чатом без окна (SPEC 223),
 // для проверки на втором экземпляре. Группа отдаётся только слушателем: в
 // Handler и HelpRoutes её нет, помощнице она не показывается и не исполняется.
-// Токен устройства и код доступа не возвращаются.
+// Токен устройства и промокод не возвращаются.
 package debugapi
 
 import (
@@ -15,7 +15,7 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 	h := aiChatHandlers{chat: chat}
 	s.chatEndpoints = []apiEndpoint{
 		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation, busy, status, entries with their ids and card states", h.state},
-		{"POST", "/aichat/activate", ClassChange, true, "Activate an access code: {\"code\"}", h.activate},
+		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
 		{"POST", "/aichat/message", ClassChange, true, "Send a message: {\"text\"}; the answer appears in /aichat/state", h.message},
 		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|decline|report|good|bad, \"note\"?}", h.decision},
 		{"POST", "/aichat/new", ClassDangerous, true, "Start a new conversation; the current one is erased here", h.newConversation},

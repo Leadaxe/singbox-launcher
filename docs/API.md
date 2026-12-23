@@ -630,12 +630,12 @@ through an impair outbound: `PATCH /state/servers?tag=&folder=` with
 Drives the AI chat without its window, to check it on a second copy of the
 launcher. The group is served only over the port: the chat's assistant does not
 see these calls in its reference and cannot make them. The device token and the
-access code are never returned.
+promo code are never returned.
 
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, the entries of the conversation with their `id` and the state of their cards |
-| POST | `/aichat/activate` | `{"code"}` — activate an access code; it stays with this device. `409` — the code was not accepted, `502` — no connection to the chat server |
+| POST | `/aichat/activate` | `{"code"}` — activate a promo code; it stays with this device. `409` — the code was not accepted, `502` — no connection to the chat server |
 | POST | `/aichat/message` | `{"text"}` — send a message. `{"ok":true}` means it was taken; the answer appears in `/aichat/state`. `409` — the chat does not take messages now (`can_write`) |
 | POST | `/aichat/decision` | `{"id", "action", "note"?}` — decide on an entry: `approve` or `decline` a card, `report` an answer, `good` or `bad` — rate the conversation, `note` goes with the rating. `approve` runs the calls of the card. `409` — no such entry in this state |
 | POST | `/aichat/new` | Start a new conversation; the current one is erased on this computer. `409` — calls are running |
