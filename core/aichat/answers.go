@@ -102,7 +102,7 @@ func (s *store) readAnswers(file string) []any {
 		}
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	z, err := gzip.NewReader(f)
 	if err != nil {
 		debuglog.WarnLog("aichat: answers not read: %v", err)
