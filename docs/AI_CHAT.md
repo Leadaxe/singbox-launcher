@@ -8,7 +8,7 @@ What the AI chat of the launcher does, what leaves the computer, when and where 
 
 The AI chat is an optional window. You write what does not work or what you want to set up; the assistant, a language
 model on the L×Box chat server, looks at the state of the launcher and changes its settings. It works only after you
-enter an access code. One code works on one device: a phone with L×Box and a computer need a code each.
+enter a promo code. One code works on one device: a phone with L×Box and a computer need a code each.
 
 Open it with **AI chat** in the tray menu or with the **AI chat** button on the **Help** tab. While there is an answer
 or a question you have not seen, both show **AI chat ●**. The window may be closed at any time: the conversation goes on
@@ -57,7 +57,7 @@ It cannot record the traffic of another machine.
 |---|---|---|
 | The chat is not opened, or no code is entered | Nothing | — |
 | You open the chat window | One request for the current address of the chat server, without identifiers | GitHub |
-| You press **Activate** | The access code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
+| You press **Activate** | The promo code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
 | A new conversation begins | A note that it began, the chosen level and permissions | Chat server, then the AI service |
 | You send a message | Its text, with keys and passwords replaced by labels | Chat server, then the AI service |
 | With every request of a conversation, if **Read configs** is allowed | The list of other machines: internal id, the name you gave, the operating system. No addresses or keys | Chat server, then the AI service |
@@ -94,7 +94,7 @@ Two things are not protected this way:
 
 ## What is kept on the computer
 
-The `ai_chat` folder in the launcher's data folder holds the token, the access code, the chat settings and the current
+The `ai_chat` folder in the launcher's data folder holds the token, the promo code, the chat settings and the current
 conversation. These files are not part of backups. The conversation is erased when you start a new one, turn the chat
 off, when the code is revoked, and after 30 days.
 
@@ -103,7 +103,7 @@ off, when the code is revoked, and after 30 days.
 - Conversations, for 30 days: messages, settings with labels in place of keys, logs as they were sent. The developer
   may read them to improve the assistant. The assistant's short notes about them are kept for the same time.
 - Reported answers with their questions, for 30 days.
-- For each access code: when it was activated and last used, how many messages it sent and how much of its limit is
+- For each promo code: when it was activated and last used, how many messages it sent and how much of its limit is
   spent.
 - The AI service keeps requests and answers for up to 30 days under its own rules.
 

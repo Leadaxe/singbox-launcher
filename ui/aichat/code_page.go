@@ -41,7 +41,7 @@ func newCodePage(w *chatWindow) *codePage {
 
 	p.content = pageScroll(newColumn(theme.Padding(),
 		wrapped(locale.T(introText)),
-		bold(locale.T("Access code")),
+		bold(locale.T("Promo code")),
 		p.input,
 		p.err,
 		hint(locale.T("One code works on one device.")),

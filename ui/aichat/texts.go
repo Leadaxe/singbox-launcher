@@ -22,7 +22,7 @@ const (
 	networkKindText = "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent." // l10n-key
 
 	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                         // l10n-key
-	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your access code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
+	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
 	bypassOnText  = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address." // l10n-key
 	bypassOffText = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                // l10n-key
@@ -131,9 +131,9 @@ func noticeText(e chatcore.Entry) string {
 	case chatcore.NoticeUpstream:
 		return locale.T("The assistant did not answer. Your message is not lost.")
 	case chatcore.NoticeCodeLimit:
-		return locale.T("The limit of this access code is used up.")
+		return locale.T("The limit of this promo code is used up.")
 	case chatcore.NoticeRevoked:
-		return locale.T("Your access code was revoked. The chat is closed on this device.")
+		return locale.T("Your promo code was revoked. The chat is closed on this device.")
 	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit:
 		if e.RetryAt != nil {
 			return limitText(e, *e.RetryAt)

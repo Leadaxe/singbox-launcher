@@ -8123,8 +8123,8 @@
   "Activate": {
     "value": "Активировать"
   },
-  "Access code": {
-    "value": "Код доступа"
+  "Promo code": {
+    "value": "Промокод"
   },
   "One code works on one device.": {
     "value": "Один код работает на одном устройстве."
@@ -8333,8 +8333,8 @@
   "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay.": {
     "value": "Этот удалится с компьютера. На сервере он останется до 30 дней вместе с краткой заметкой AI-помощи о нём. Уже внесённые изменения останутся."
   },
-  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your access code can be entered again on any device, but the assistant will not remember past conversations.": {
-    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней. Код доступа можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
+  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations.": {
+    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней. Промокод можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
   },
   "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address.": {
     "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN, изменением на подключённой машине и отправкой ключа на новый адрес она всё же спросит."
@@ -8402,11 +8402,11 @@
   "The assistant did not answer. Your message is not lost.": {
     "value": "AI-помощь не ответила. Сообщение не потеряно."
   },
-  "The limit of this access code is used up.": {
-    "value": "Лимит этого кода доступа исчерпан."
+  "The limit of this promo code is used up.": {
+    "value": "Лимит этого промокода исчерпан."
   },
-  "Your access code was revoked. The chat is closed on this device.": {
-    "value": "Ваш код доступа отозван. Чат на этом устройстве закрыт."
+  "Your promo code was revoked. The chat is closed on this device.": {
+    "value": "Ваш промокод отозван. Чат на этом устройстве закрыт."
   },
   "You have sent %d messages in an hour. You can write again at %s.": {
     "value": "Вы отправили %d сообщений за час. Написать снова можно в %s."

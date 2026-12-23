@@ -6,7 +6,7 @@
 ### Highlights
 
 #### AI chat
-- **AI chat** in the tray menu and on the **Help** tab: write what does not work or what you want to set up, and the assistant looks at the state of the launcher and changes the settings. It needs an access code; one code works on one device.
+- **AI chat** in the tray menu and on the **Help** tab: write what does not work or what you want to set up, and the assistant looks at the state of the launcher and changes the settings. It needs a promo code; one code works on one device.
 - **You see everything it does:** checks as lines, changes as cards with a status on every line. Before deleting data, stopping the VPN, changing a remote machine or sending a key to a new address it always asks. The gear in the chat sets what else it asks about.
 - **Your other machines too.** The assistant knows which routers and servers you manage from the launcher and can check the same things there as on this computer: whether a site opens, which country an exit is in, which hop of a chain is slow.
 - **Keys, passwords and subscription links are cut out** of the settings and of your messages before they are sent. Logs are sent as they are. Without a code nothing leaves the computer. More: [AI chat](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.md).
@@ -128,7 +128,7 @@
 ### Основное
 
 #### AI-чат
-- **AI-чат** в меню трея и на вкладке **Справка**: напишите, что не работает или что хотите настроить, — AI-помощь посмотрит состояние лаунчера и изменит настройки. Нужен код доступа; один код работает на одном устройстве.
+- **AI-чат** в меню трея и на вкладке **Справка**: напишите, что не работает или что хотите настроить, — AI-помощь посмотрит состояние лаунчера и изменит настройки. Нужен промокод; один код работает на одном устройстве.
 - **Видно всё, что она делает:** проверки — строками, изменения — карточками со статусом на каждой строке. Перед удалением данных, остановкой VPN, изменением на подключённой машине и отправкой ключа на новый адрес она всегда спрашивает. О чём ещё спрашивать, задаётся шестерёнкой в чате.
 - **С подключёнными машинами тоже.** AI-помощь знает, какими роутерами и серверами вы управляете из лаунчера, и может проверить на них то же, что на этом компьютере: открывается ли сайт, из какой страны выход, где тормозит цепочка.
 - **Ключи, пароли и ссылки подписок вырезаются** из настроек и ваших сообщений до отправки. Журналы уходят как есть. Без кода с компьютера ничего не уходит. Подробнее: [AI-чат](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.ru.md).

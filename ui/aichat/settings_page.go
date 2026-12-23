@@ -68,7 +68,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 
 	p.share = widget.NewButtonWithIcon(locale.T("Save conversation"), theme.DocumentSaveIcon(), p.save)
 	p.id, p.code = widget.NewLabel(""), widget.NewLabel("")
-	p.codeRow = newColumn(0, bold(locale.T("Access code")), valueRow(p.code))
+	p.codeRow = newColumn(0, bold(locale.T("Promo code")), valueRow(p.code))
 	p.turnOff = widget.NewButton(locale.T("Turn off AI chat"), p.askTurnOff)
 	p.turnOff.Importance = widget.DangerImportance
 
