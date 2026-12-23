@@ -912,7 +912,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				}
 				tooltipText := strings.Join(tooltipLines, "\n")
 
-				sourceLabel := ttwidget.NewLabel(shortLabel)
+				// Тёзке сборка даёт «Имя #2»: строка показывает имя записи, а
+				// рядом — под каким именем сервер стоит в конфиге.
+				shownLabel := shortLabel
+				if inConfig := wizardbusiness.RootServerConfigTag(m, sourceIndex); inConfig != "" {
+					shownLabel += "  ·  " + locale.Tf("in config: %s", inConfig)
+				}
+				sourceLabel := ttwidget.NewLabel(shownLabel)
 				sourceLabel.Wrapping = fyne.TextWrapOff
 				sourceLabel.Truncation = fyne.TextTruncateEllipsis
 

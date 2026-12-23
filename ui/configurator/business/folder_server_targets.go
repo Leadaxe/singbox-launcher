@@ -392,3 +392,27 @@ func SwitchTargets(m *wizardmodels.WizardModel, tags map[string]bool, target str
 		return name, rootRefMiss
 	})
 }
+
+// RootServerConfigTag — имя корневого сервера at в собранном конфиге, если
+// сборка дала ему не то, что записано (тёзка получает «Имя #2»). Иначе и для
+// выключенного источника — пусто.
+func RootServerConfigTag(model *wizardmodels.WizardModel, at int) string {
+	if model == nil || model.TemplateData == nil || at < 0 || at >= len(model.Sources) {
+		return ""
+	}
+	src := &model.Sources[at]
+	if src.Kind != corestate.SourceKindServer || src.ToProxySourceV4().Disabled {
+		return ""
+	}
+	own := src.NodeTagOrLabel()
+	holders := memoTagHolders(model)
+	if h, ok := holders[own]; !ok || h.Source == at {
+		return ""
+	}
+	for _, h := range holders {
+		if h.Source == at {
+			return h.Tag
+		}
+	}
+	return ""
+}

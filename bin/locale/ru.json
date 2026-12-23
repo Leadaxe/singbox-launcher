@@ -7229,6 +7229,9 @@
   "folder": {
     "value": "папка"
   },
+  "in config: %s": {
+    "value": "в конфиге: %s"
+  },
   "folded into %d node(s): %s": {
     "value": "свёрнута в узлы (%d): %s"
   },

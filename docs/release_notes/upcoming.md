@@ -63,7 +63,7 @@
 - **`reject` and `drop` are gone from the Default direction list:** the core does not accept them there, and the config was not built. To block unmatched traffic, choose `block-out`. If `reject`, `drop` or `block` is already saved, for example from a backup, that traffic is blocked through `block-out`; with a saved `direct` it goes directly through `direct-out`. The **Final** tab says so. Rules can still use both.
 - **A rule whose rule set is not downloaded** is left out of the config, the same as when the VPN starts.
 - **A new chain, group or server** appears among the rule targets at once.
-- **A server is listed under the name it has in the config.** When its name is already taken by a folder or subscription folded into a group or by a server higher in the list, the folder and subscription lists and **Preview** show it as `Name #2`. It used to be shown there as plain `Name`, so a Direction filter or a chain could point at something else. On **Servers** such a server also gets its own warnings and its own source in the filter.
+- **A server is listed under the name it has in the config.** When its name is already taken by a folder or subscription folded into a group or by a server higher in the list, the folder and subscription lists and **Preview** show it as `Name #2`. It used to be shown there as plain `Name`, so a Direction filter or a chain could point at something else. On **Servers** such a server also gets its own warnings and its own source in the filter. In the top list of **Sources** its row keeps the name you gave it and adds `in config: Name #2`.
 - **Node counts next to sources** do not end up on the wrong rows after a source is deleted or moved.
 - **With two Configurators open,** a click on a machine's one does not bring this computer's to the front.
 - **The final DNS server follows the template if you never pressed Save in the Configurator** (for example, only imported a backup): it is now the one set in the template (`direct_dns_resolver`), not the first in the list. To choose another one, open Configurator → DNS → **Final DNS** and press Save.
@@ -127,6 +127,8 @@
 - A wrong port shows one error window instead of two.
 - **DNS: a group left with no servers no longer stops the VPN.** A DNS server that resolves its own address through such a group, with the reference written as an object, kept the reference, and the core rejected the config. The reference is now removed, as it already was for the short form.
 - DNS tab: the row of a group shows the change at once when one of its servers is switched off or on.
+- DNS server window: **Resolve name via** written as an object in the JSON is shown in the form and stays an object after Save. The form used to show "none" and Save removed the setting.
+- Directions: the **Default node** field is unavailable for a Direction of type `urltest`, which has no default.
 
 ### Technical / Internal
 -
@@ -192,7 +194,7 @@
 - **Из списка направления по умолчанию убраны `reject` и `drop`:** ядро их там не принимает, и конфиг не собирался. Чтобы блокировать трафик, не попавший под правила, выберите `block-out`. Если `reject`, `drop` или `block` уже сохранены, например пришли из бэкапа, этот трафик блокируется через `block-out`; с сохранённым `direct` он идёт напрямую через `direct-out`. Вкладка **Final** об этом говорит. В правилах оба остались.
 - **Правило, чей набор правил не скачан,** не попадает в конфиг — так же, как при запуске VPN.
 - **Новая цепочка, группа или сервер** сразу появляется среди целей правил.
-- **Сервер в списках назван так же, как в конфиге.** Если его имя раньше заняла папка или подписка, свёрнутая в группу, либо сервер выше по списку, список папки и подписки и **Preview** показывают его как «Имя #2». Раньше там стояло просто «Имя», и фильтр Направления или цепочка могли попасть не на тот сервер. На вкладке **Серверы** у такого сервера теперь свои предупреждения и свой источник в фильтре.
+- **Сервер в списках назван так же, как в конфиге.** Если его имя раньше заняла папка или подписка, свёрнутая в группу, либо сервер выше по списку, список папки и подписки и **Preview** показывают его как «Имя #2». Раньше там стояло просто «Имя», и фильтр Направления или цепочка могли попасть не на тот сервер. На вкладке **Серверы** у такого сервера теперь свои предупреждения и свой источник в фильтре. В общем списке **Sources** его строка сохраняет заданное вами имя и добавляет «в конфиге: Имя #2».
 - **Счётчики узлов** не оказываются у чужих источников после удаления или перестановки.
 - **При двух открытых Конфигураторах** клик по окну машины не поднимает окно этого компьютера.
 - **Итоговый DNS-сервер берётся из шаблона, если вы ни разу не нажимали Save в Конфигураторе** (например, только импортировали бэкап): теперь это указанный в шаблоне (`direct_dns_resolver`), а не первый в списке. Выбрать другой: Конфигуратор → DNS → **Final DNS**, затем Save.
@@ -256,6 +258,8 @@
 - При неверном порте окно ошибки появляется один раз, а не два.
 - **DNS: группа, в которой не осталось серверов, больше не мешает запуску VPN.** DNS-сервер, который узнаёт свой адрес через такую группу, сохранял ссылку на неё, если ссылка записана объектом, и ядро отвергало конфиг. Теперь ссылка снимается, как уже снималась в короткой записи.
 - Вкладка DNS: строка группы меняется сразу, когда её сервер выключают или включают.
+- Окно DNS-сервера: **Resolve name via**, записанный в JSON объектом, виден в форме и после Save остаётся объектом. Раньше форма показывала «нет», а Save стирал настройку.
+- Directions: поле **Default node** недоступно у Направления с типом `urltest`, у которого умолчания нет.
 
 ### Техническое / Внутреннее
 -

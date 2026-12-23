@@ -102,8 +102,11 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 		// Bundled DNS-серверы от активных preset'ов — добавляются В КОНЕЦ
 		// единого списка серверов (SPEC 056-R-N: убрали отдельную секцию,
 		// 🔒 рядом с tag'ом и так показывает что сервер пришёл из preset).
+		// Сервер пресета может стоять участником своей группы: её строка
+		// показывает состав, поэтому список рисуется заново.
 		bundledRows := renderPresetBundledDNSRows(m, dialogParent(), func() {
 			presenter.MarkAsChanged()
+			presenter.RefreshDNSListAndSelects()
 		})
 		// Расчёты, инвариантные в пределах одной пересборки, — ДО цикла: внутри
 		// него они шли бы заново на КАЖДУЮ строку (O(n²) на десятках строк).
