@@ -125,6 +125,8 @@
 - When the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
 - `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
 - A wrong port shows one error window instead of two.
+- **DNS: a group left with no servers no longer stops the VPN.** A DNS server that resolves its own address through such a group, with the reference written as an object, kept the reference, and the core rejected the config. The reference is now removed, as it already was for the short form.
+- DNS tab: the row of a group shows the change at once when one of its servers is switched off or on.
 
 ### Technical / Internal
 -
@@ -252,6 +254,8 @@
 - Если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
 - `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.
 - При неверном порте окно ошибки появляется один раз, а не два.
+- **DNS: группа, в которой не осталось серверов, больше не мешает запуску VPN.** DNS-сервер, который узнаёт свой адрес через такую группу, сохранял ссылку на неё, если ссылка записана объектом, и ядро отвергало конфиг. Теперь ссылка снимается, как уже снималась в короткой записи.
+- Вкладка DNS: строка группы меняется сразу, когда её сервер выключают или включают.
 
 ### Техническое / Внутреннее
 -

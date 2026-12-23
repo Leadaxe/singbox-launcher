@@ -85,3 +85,25 @@ func TestDNSShieldSkipsDisabledMembers(t *testing.T) {
 		t.Fatalf("все участники выключены: группа в конфиге=%v, final=%q — группа не должна выпускаться", tags["dns_shield"], final)
 	}
 }
+
+// Ссылка `domain_resolver` на сервер, не попавший в конфиг, снимается в обеих
+// формах — строкой и объектом: ядро отвергает конфиг с любой из них.
+func TestDanglingDomainResolverBothForms(t *testing.T) {
+	for name, ref := range map[string]interface{}{
+		"string": "gone",
+		"object": map[string]interface{}{"server": "gone", "strategy": "ipv4_only"},
+	} {
+		servers := []interface{}{
+			map[string]interface{}{"tag": "a", "type": "https", "server": "dns.google", "domain_resolver": ref},
+			map[string]interface{}{"tag": "b", "type": "udp", "server": "1.1.1.1",
+				"domain_resolver": map[string]interface{}{"server": "a"}},
+		}
+		repairDanglingDNSRefs(map[string]interface{}{}, servers, nil)
+		if _, has := servers[0].(map[string]interface{})["domain_resolver"]; has {
+			t.Errorf("%s: ссылка на отсутствующий сервер осталась", name)
+		}
+		if _, has := servers[1].(map[string]interface{})["domain_resolver"]; !has {
+			t.Errorf("%s: снята ссылка на сервер, который в конфиге есть", name)
+		}
+	}
+}

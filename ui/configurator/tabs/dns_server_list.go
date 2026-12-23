@@ -428,6 +428,43 @@ func setDNSServerEnabledAt(p *wizardpresentation.WizardPresenter, index int, ena
 	return false
 }
 
+// dnsServerInAnyGroup — тег перечислен в составе хотя бы одной группы списка
+// или включённого пресета: её строка показывает состав и пустоту.
+func dnsServerInAnyGroup(m *wizardmodels.WizardModel, tag string) bool {
+	if m == nil || tag == "" {
+		return false
+	}
+	lists := func(body map[string]interface{}) bool {
+		if body == nil || body["type"] != "group" {
+			return false
+		}
+		members, _ := body["servers"].([]interface{})
+		for _, member := range members {
+			if s, _ := member.(string); s == tag {
+				return true
+			}
+		}
+		return false
+	}
+	for _, raw := range m.DNSServers {
+		var obj map[string]interface{}
+		if json.Unmarshal(raw, &obj) == nil && lists(obj) {
+			return true
+		}
+	}
+	if m.TemplateData == nil {
+		return false
+	}
+	td := *m.TemplateData
+	td.PresetNodes = wizardbusiness.PresetNodesForView(m)
+	for _, srv := range build.ResolveDNS(buildShadowStateForResolve(m), &td, gatherTemplateVars(m), m.Target).Servers {
+		if srv.Source == build.DNSSourcePreset && srv.Active && lists(srv.Body) {
+			return true
+		}
+	}
+	return false
+}
+
 // enableDNSGroupMembers включает серверы, перечисленные в составе группы.
 func enableDNSGroupMembers(p *wizardpresentation.WizardPresenter, mod *wizardmodels.WizardModel, group map[string]interface{}) bool {
 	members, ok := group["servers"].([]interface{})

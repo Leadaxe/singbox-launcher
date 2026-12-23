@@ -227,9 +227,10 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 						}
 					}
 					// Полная пересборка только когда изменились ДРУГИЕ строки
-					// (включение группы включает участников): она дороже, и
-					// на каждый щелчок галкой её звать незачем.
-					if setDNSServerEnabledAt(presenter, idx, checked) {
+					// (включение группы включает участников; у участника
+					// группы меняется строка самой группы): она дороже, и на
+					// каждый щелчок галкой её звать незачем.
+					if setDNSServerEnabledAt(presenter, idx, checked) || dnsServerInAnyGroup(presenter.Model(), tag) {
 						presenter.RefreshDNSListAndSelects()
 						return
 					}

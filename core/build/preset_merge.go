@@ -912,7 +912,8 @@ func repairDanglingDNSRefs(dns map[string]interface{}, servers []interface{}, dn
 		if !ok {
 			continue
 		}
-		if dr, _ := m["domain_resolver"].(string); dr != "" && !present[dr] {
+		// Значение бывает строкой и объектом `{"server": "тег"}`.
+		if dr, _ := resolverTarget(m["domain_resolver"]); dr != "" && !present[dr] {
 			tag, _ := m["tag"].(string)
 			debuglog.WarnLog("dns: server %q: domain_resolver %q did not reach the config — key removed (default resolver)", tag, dr)
 			delete(m, "domain_resolver")
