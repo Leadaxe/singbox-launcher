@@ -1,0 +1,511 @@
+package aichat
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// EntryKind — what a record of the conversation is.
+type EntryKind string
+
+const (
+	EntryUser   EntryKind = "user"   // a message of the person
+	EntryAnswer EntryKind = "answer" // a message of the assistant
+	EntryData   EntryKind = "data"   // a request for data
+	EntryRun    EntryKind = "run"    // a batch of calls
+	EntryLater  EntryKind = "later"  // a question the assistant asked later
+	EntryRating EntryKind = "rating" // "How was the conversation?"
+	EntryNotice EntryKind = "notice" // a limit, no connection, a revoked code
+	// EntrySaved — the settings were saved for "Undo all"; At — until when they
+	// were kept, nil — they still are.
+	EntrySaved EntryKind = "saved"
+	// EntryUndone — the changes were undone: all of them by the person (All) or
+	// by the launcher when the link was lost; Text — what did not come back.
+	EntryUndone EntryKind = "undone"
+	// EntryVPNBack — a batch turned the VPN off and stopped before turning it
+	// on: the launcher did it. Text — why it could not.
+	// ByStop — the person had stopped it, not an error.
+	EntryVPNBack EntryKind = "vpn_back"
+	// EntryAsksFirst — an own model was connected in the middle of a
+	// conversation: it asks before every change.
+	EntryAsksFirst EntryKind = "asks_first"
+	// EntryStopped — the person stopped the assistant.
+	EntryStopped EntryKind = "stopped"
+)
+
+// CardState — the state of a data or a run entry.
+type CardState string
+
+const (
+	CardWaiting   CardState = "waiting" // the person decides
+	CardRunning   CardState = "running"
+	CardDone      CardState = "done"
+	CardCancelled CardState = "cancelled"
+)
+
+// NoticeKind — which notice to show; the text is made by the window except for
+// NoticeMessage.
+type NoticeKind string
+
+const (
+	NoticeOffline   NoticeKind = "offline"
+	NoticeUpstream  NoticeKind = "upstream"
+	NoticeHourLimit NoticeKind = "hour_limit"
+	NoticeDayLimit  NoticeKind = "day_limit"
+	NoticeCodeLimit NoticeKind = "code_limit"
+	NoticeRevoked   NoticeKind = "revoked"
+	NoticeMessage   NoticeKind = "message" // Entry.Text came from the server
+	// NoticeOwnModel — a refusal of the own model: Text and Detail, or Path when
+	// the provider was not reached. Kept on the disk with the conversation.
+	NoticeOwnModel NoticeKind = "own_model"
+
+	// NoticeUndoFailed — the link was lost and the changes were not undone:
+	// UndoStep tries again. NoticeUndoAllFailed — the same for UndoAll.
+	NoticeUndoFailed    NoticeKind = "undo_failed"
+	NoticeUndoAllFailed NoticeKind = "undo_all_failed"
+	// NoticeUndoAsk — no link after the changes, but the person has changed the
+	// settings since: UndoStep is up to them. NoticeUndoAskPlain — the same,
+	// there is nothing to lose.
+	NoticeUndoAsk      NoticeKind = "undo_ask"
+	NoticeUndoAskPlain NoticeKind = "undo_ask_plain"
+	// NoticeStillOffline — the changes were undone and there is still no link.
+	NoticeStillOffline NoticeKind = "still_offline"
+)
+
+// CallView — a line of a run entry.
+type CallView struct {
+	Label  string    `json:"label"` // written by the model, may be empty
+	Method string    `json:"method"`
+	API    string    `json:"api"`
+	Class  CallClass `json:"class"`
+	// Body — the request body as indented JSON; empty — there is none.
+	Body string `json:"body,omitempty"`
+	// Uses — the keys the call gets, for the "uses key" lines.
+	Uses []KeyUse `json:"uses,omitempty"`
+
+	Done    bool `json:"done"` // there is a result
+	Skipped bool `json:"skipped,omitempty"`
+	// Disabled — "PATCH /state/…/enabled": the thing was switched off by this
+	// call, not deleted; Status is of it.
+	Disabled string `json:"disabled,omitempty"`
+	OK       bool   `json:"ok"`
+	Status   int    `json:"status,omitempty"`
+	// Errors — texts of the failure of the call and of the rebuild next to it.
+	Errors []string `json:"errors,omitempty"`
+	// CannotUndo — "Undo all" does not bring back what the call changes.
+	CannotUndo bool `json:"cannot_undo,omitempty"`
+}
+
+// Entry — a record of the conversation for the window, a copy. Texts may hold
+// labels of keys: they are shown through Present.
+type Entry struct {
+	ID   int64     `json:"id"`
+	Kind EntryKind `json:"kind"`
+	Text string    `json:"text,omitempty"` // for data — why the assistant asks
+
+	Seq      int  `json:"seq,omitempty"` // answer: the number of the step
+	Reported bool `json:"reported,omitempty"`
+
+	State CardState  `json:"state,omitempty"` // data, run
+	What  []DataKind `json:"what,omitempty"`  // data
+
+	// Run — the number of the batch: its parts are entries of their own, shown
+	// as one card; the first has Offset 0.
+	Run   string     `json:"run,omitempty"`
+	Calls []CallView `json:"calls,omitempty"` // run
+	// Rest — the calls after this part the batch never got to: it was refused,
+	// stopped or broke here.
+	Rest []CallView `json:"rest,omitempty"`
+	// Lost — what a deletion loses, in the words of the model; may be empty.
+	Lost string `json:"lost,omitempty"`
+	// Changes — a batch with a change, shown as a card always; a batch of reads
+	// is a card only while it waits, then service lines.
+	Changes     bool `json:"changes,omitempty"`
+	Dangerous   bool `json:"dangerous,omitempty"`    // some call is
+	Deletes     bool `json:"deletes,omitempty"`      // some call is a deletion
+	DeletesOnly bool `json:"deletes_only,omitempty"` // every call is
+	// CanDisable — the only deletion of a waiting card may be replaced by
+	// switching the thing off, see Disable.
+	CanDisable bool `json:"can_disable,omitempty"`
+	// Offset — how many calls of the batch are in the parts before this one.
+	Offset int `json:"offset,omitempty"`
+	// Next — what the batch does after this part; nil — nothing.
+	Next *NextPart `json:"next,omitempty"`
+	// NoRollback — the assistant asks not to undo this batch when the link is
+	// lost after it.
+	NoRollback bool `json:"no_rollback,omitempty"`
+	// CannotUndo — "Undo all" does not bring back everything the part changes.
+	CannotUndo bool `json:"cannot_undo,omitempty"`
+	// Undone — the changes of the card were undone.
+	Undone bool `json:"undone,omitempty"`
+	// OffersUndo — "Undo all" stands on this card, see View.CanUndo.
+	OffersUndo bool `json:"offers_undo,omitempty"`
+
+	All    bool `json:"all,omitempty"`     // undone
+	ByStop bool `json:"by_stop,omitempty"` // vpn_back
+
+	At   *time.Time `json:"at,omitempty"`   // later, saved
+	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
+
+	Notice  NoticeKind `json:"notice,omitempty"`
+	RetryAt *time.Time `json:"retry_at,omitempty"`
+	Limit   int        `json:"limit,omitempty"` // messages an hour
+
+	// Model — which own model gave the answer.
+	Model string `json:"model,omitempty"`
+	// Detail — the words of the provider of the own model; ModelLimit — the
+	// limit of the key is used up; Path — the provider was not reached, this way.
+	Detail     string   `json:"detail,omitempty"`
+	ModelLimit bool     `json:"model_limit,omitempty"`
+	Path       PathKind `json:"path,omitempty"`
+	// Provider — the name of the service that refused; empty — Google, a notice
+	// of an older build.
+	Provider string `json:"provider,omitempty"`
+
+	labels *secretLabels
+}
+
+// NextPart — the calls of a batch after a part.
+type NextPart struct {
+	Calls int `json:"calls"` // all that are left
+	// Of the next part.
+	Deletes   bool `json:"deletes,omitempty"`
+	Dangerous bool `json:"dangerous,omitempty"`
+}
+
+// Present — a text of the entry for the screen: each label is replaced by the
+// name of its key.
+func (e Entry) Present(text string, name func(KeyRef) string) string {
+	if e.labels == nil {
+		return text
+	}
+	return e.labels.present(text, name)
+}
+
+// entry — a record inside the controller.
+type entry struct {
+	id       int64
+	kind     EntryKind
+	text     string
+	seq      int
+	reported bool
+	labels   *secretLabels
+
+	state CardState
+	what  []DataKind
+	// withApps — the list of apps was asked for too; a computer has none.
+	withApps bool
+
+	runID   string
+	calls   []Call
+	uses    [][]KeyUse
+	lost    string
+	results []*CallResult
+
+	// A batch runs in parts, see batchParts; runID is the same for all. rest —
+	// the calls after this part, nil once the next one has them.
+	offset int
+	rest   []Call
+	// restUses — the keys of rest, see prepareCalls.
+	restUses [][]KeyUse
+	// carry — the results of the parts before, as they go to the server.
+	carry []any
+	// carryExtra — the fields of the results known from the parts before.
+	carryExtra map[string]any
+	clock      batchClock // of the whole batch up to now
+	canDisable bool
+	noRollback bool
+	undone     bool
+	// fromDisk — the answers are in their file, not here.
+	fromDisk bool
+
+	at   time.Time
+	good *bool
+	all  bool // undone
+
+	byStop bool // vpn_back
+
+	notice  NoticeKind
+	retryAt time.Time
+	limit   int
+
+	model      string
+	detail     string
+	modelLimit bool
+	path       PathKind
+	provider   string
+	// kept — a notice that is written to the disk: the server closed the chat or
+	// a limit is used up, and what it did not take waits.
+	kept bool
+}
+
+func (e *entry) changes() bool   { return needsCard(e.calls) }
+func (e *entry) dangerous() bool { return isDangerous(e.calls) }
+
+func (e *entry) deletions() int {
+	n := 0
+	for _, c := range e.calls {
+		if c.Method == http.MethodDelete {
+			n++
+		}
+	}
+	return n
+}
+
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+func (e *entry) view() Entry {
+	v := Entry{
+		ID: e.id, Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported,
+		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
+		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
+		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path, Provider: e.provider,
+		labels: e.labels,
+	}
+	if e.good != nil {
+		good := *e.good
+		v.Good = &good
+	}
+	if e.kind != EntryRun {
+		return v
+	}
+	v.Run, v.Changes, v.Dangerous = e.runID, e.changes(), e.dangerous()
+	v.Deletes = e.deletions() > 0
+	v.DeletesOnly = e.deletions() == len(e.calls)
+	v.CanDisable = e.canDisable && e.state == CardWaiting
+	v.NoRollback, v.CannotUndo, v.Undone = e.noRollback, !e.undoReturns(), e.undone
+	v.Offset = e.offset
+	switch {
+	case len(e.rest) == 0:
+	case e.state == CardWaiting || e.state == CardRunning:
+		next := &entry{calls: batchParts(e.rest)[0]}
+		v.Next = &NextPart{Calls: len(e.rest), Deletes: next.deletions() > 0, Dangerous: next.dangerous()}
+	default:
+		for i, c := range e.rest {
+			v.Rest = append(v.Rest, c.view(e.restUses[i]))
+		}
+	}
+	for i, c := range e.calls {
+		cv := c.view(e.uses[i])
+		if r := e.results[i]; r != nil {
+			cv.Done, cv.Skipped, cv.OK, cv.Status = true, r.Skipped, r.OK(), r.Status
+			if r.Disabled {
+				cv.Disabled = http.MethodPatch + " " + enabledAPI(c.API)
+			}
+			if !r.Skipped {
+				cv.addError(r.Status, r.Body)
+			}
+			if r.Rebuild != nil {
+				cv.addError(r.Rebuild.Status, r.Rebuild.Body)
+			}
+		}
+		v.Calls = append(v.Calls, cv)
+	}
+	return v
+}
+
+func (c Call) view(uses []KeyUse) CallView {
+	v := CallView{Label: c.Label, Method: c.Method, API: c.API, Class: c.class, Uses: uses, CannotUndo: !c.undoReturns()}
+	if c.Body != nil {
+		if b, err := json.MarshalIndent(json.RawMessage(marshalText(c.Body)), "", "  "); err == nil {
+			v.Body = string(b)
+		}
+	}
+	return v
+}
+
+func (c *CallView) addError(status int, body any) {
+	if status == 0 || status >= 400 {
+		c.Errors = append(c.Errors, errorText(status, body))
+	}
+}
+
+// errorText — the words of a failed answer.
+func errorText(status int, body any) string {
+	text := ""
+	if m, ok := body.(map[string]any); ok {
+		switch e := m["error"].(type) {
+		case string:
+			text = e
+		case map[string]any:
+			text, _ = e["message"].(string)
+		}
+	}
+	if text == "" {
+		text = fmt.Sprintf("HTTP %d", status)
+	}
+	return text
+}
+
+// ─── on the disk ───
+
+type conversationFile struct {
+	V            int         `json:"v"`
+	Saved        int64       `json:"saved"` // ms
+	Conversation string      `json:"conversation"`
+	Seq          int         `json:"seq"`
+	Labels       labelsFile  `json:"labels"`
+	Consent      []DataKind  `json:"consent"`
+	Entries      []entryFile `json:"entries"`
+	Asks         []ask       `json:"asks"`
+	Next         []event     `json:"next"`
+	Step         *stepFile   `json:"step,omitempty"`
+	LaterAt      int64       `json:"later_at,omitempty"`
+	LaterText    string      `json:"later_text,omitempty"`
+	RateAt       int64       `json:"rate_at,omitempty"`
+	Rated        bool        `json:"rated"`
+	Held         *heldStep   `json:"held,omitempty"`
+	Undo         *undoPoint  `json:"undo,omitempty"`
+	// Left — when the window was closed; 0 — it was open.
+	Left int64 `json:"left,omitempty"`
+	// Relay — see route.
+	Relay bool `json:"relay,omitempty"`
+	// Refused — see Controller.
+	Refused bool `json:"refused,omitempty"`
+}
+
+type stepFile struct {
+	Events []event `json:"events"`
+	Body   string  `json:"body"`
+	Help   bool    `json:"help"`
+	// Stopped — see step.
+	Stopped bool `json:"stopped,omitempty"`
+}
+
+type entryFile struct {
+	Kind     EntryKind    `json:"t"`
+	Text     string       `json:"text,omitempty"`
+	Seq      int          `json:"seq,omitempty"`
+	Reported bool         `json:"reported,omitempty"`
+	State    CardState    `json:"state,omitempty"`
+	What     []DataKind   `json:"what,omitempty"`
+	WithApps bool         `json:"with_apps,omitempty"`
+	RunID    string       `json:"id,omitempty"`
+	Calls    []Call       `json:"calls,omitempty"`
+	Lost     string       `json:"lost,omitempty"`
+	Results  []resultFile `json:"results,omitempty"`
+	Offset   int          `json:"offset,omitempty"`
+	Rest     []Call       `json:"rest,omitempty"`
+	Carry    []any        `json:"carry,omitempty"`
+	// CarryExtra goes with Carry.
+	CarryExtra map[string]any `json:"carry_extra,omitempty"`
+	Clock      *batchClock    `json:"clock,omitempty"`
+	NoRollback bool           `json:"no_rollback,omitempty"`
+	Undone     bool           `json:"undone,omitempty"`
+	All        bool           `json:"all,omitempty"`
+	ByStop     bool           `json:"by_stop,omitempty"`
+	At         int64          `json:"at,omitempty"`
+	Good       *bool          `json:"good,omitempty"`
+	Model      string         `json:"model,omitempty"`
+	// A refusal of the own model or a kept notice, see entry.
+	Notice     NoticeKind `json:"notice,omitempty"`
+	Detail     string     `json:"detail,omitempty"`
+	ModelLimit bool       `json:"model_limit,omitempty"`
+	Path       PathKind   `json:"path,omitempty"`
+	Provider   string     `json:"provider,omitempty"`
+	RetryAt    int64      `json:"retry_at,omitempty"`
+	Limit      int        `json:"limit,omitempty"`
+}
+
+// resultFile — the screen needs only the text of the error from an answer.
+type resultFile struct {
+	Done     bool `json:"done"`
+	Skipped  bool `json:"skipped,omitempty"`
+	Disabled bool `json:"disabled,omitempty"`
+	Status   int  `json:"status,omitempty"`
+	Error    any  `json:"error,omitempty"`
+}
+
+func msOf(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+func timeOf(ms int64) time.Time {
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
+}
+
+// file — false: this record is not kept.
+func (e *entry) file(current *secretLabels) (entryFile, bool) {
+	f := entryFile{
+		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
+		What: e.what, WithApps: e.withApps, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
+		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Model: e.model,
+	}
+	switch e.kind {
+	case EntryNotice:
+		// The others are made anew by what is left to send.
+		if e.notice != NoticeOwnModel && !e.kept {
+			return f, false
+		}
+		f.Notice, f.Detail, f.ModelLimit, f.Path, f.RetryAt, f.Limit = e.notice, e.detail, e.modelLimit, e.path, msOf(e.retryAt), e.limit
+		f.Provider = e.provider
+	case EntryRun:
+		if e.labels != current {
+			return f, false
+		}
+		f.Offset, f.Rest = e.offset, e.rest
+		if e.state == CardWaiting || e.state == CardRunning {
+			f.Carry, f.CarryExtra = e.carry, e.carryExtra
+			clock := e.clock
+			f.Clock = &clock
+		}
+	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack:
+		// A record from before the break has a label table of its own, not kept.
+		if e.labels != nil && e.labels != current {
+			f.Text = e.labels.present(e.text, func(KeyRef) string { return "[key]" })
+		}
+	}
+	for _, r := range e.results {
+		rf := resultFile{}
+		if r != nil {
+			rf = resultFile{Done: true, Skipped: r.Skipped, Disabled: r.Disabled, Status: r.Status}
+			if !r.Skipped && !r.OK() {
+				rf.Error = r.Body
+			}
+		}
+		f.Results = append(f.Results, rf)
+	}
+	return f, true
+}
+
+// ask — an item `request` or `run` of an answer not done yet.
+type ask map[string]any
+
+// answerText joins the texts of an answer. Links to the screens of a phone app
+// are left as their captions; an address of a site is shown, so that a foreign
+// one cannot hide behind a caption.
+func answerText(items []map[string]any) string {
+	var texts []string
+	for _, i := range items {
+		if i["type"] == "text" {
+			if t := strings.TrimSpace(plainLinks(textOf(i, "text"))); t != "" {
+				texts = append(texts, t)
+			}
+		}
+	}
+	out := strings.Join(texts, "\n\n")
+	// The launcher has no links to screens: the caption of a button is a text.
+	for _, i := range items {
+		if i["type"] != "open" {
+			continue
+		}
+		if label := textOf(i, "label"); label != "" && !strings.Contains(out, label) {
+			out = strings.TrimSpace(out + "\n\n" + label)
+		}
+	}
+	return out
+}

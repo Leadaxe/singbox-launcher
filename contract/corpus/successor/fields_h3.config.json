@@ -1,0 +1,47 @@
+{
+  "_": "Все поля, у которых есть место в новой форме: адреса с маской, h3 без отката, плоская фрагментация в блок tls, поля дозвона. Поля tls, которые ядро у WARP не применяет, не пишутся. Узел другого типа не меняется.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "outbounds": [
+      {
+        "type": "direct",
+        "tag": "direct"
+      },
+      {
+        "type": "masque",
+        "tag": "w",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "profile": "cloudflare",
+        "vhttp": "h3",
+        "ipv6": "2606:4700:110::2/128",
+        "mtu": 1280,
+        "keep_alive_period": "30s",
+        "network_list": [
+          "udp",
+          "tcp"
+        ],
+        "detour": "direct",
+        "connect_timeout": "5s",
+        "fragment": false,
+        "fragment_fallback_delay": "500ms",
+        "record_fragment": false,
+        "tls": {
+          "enabled": true,
+          "server_name": "cover.example",
+          "insecure": false,
+          "alpn": [
+            "h3"
+          ],
+          "utls": {
+            "enabled": true
+          }
+        }
+      }
+    ],
+    "endpoints": []
+  }
+}

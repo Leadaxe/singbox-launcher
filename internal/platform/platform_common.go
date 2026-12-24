@@ -124,23 +124,6 @@ func GetRuleSetsDirFor(d paths.DataDir, target, id string) string {
 	return filepath.Join(GetRemoteMachineDir(d, id), constants.RemoteRuleSetsDirName)
 }
 
-// GetSubscriptionsDirFor returns the raw-subscription-body directory for a
-// config target (SPEC 098 §2.3).
-//
-//	local  → <DataDir>/bin/subscriptions/                            (unchanged)
-//	remote → <DataDir>/bin/wizard_states/remote/<id>/subscriptions/
-//
-// Same isolation rule as GetRuleSetsDirFor, and for the same reason: the
-// pre-098 shared directory forced collectAllStageSourceIDs to union Source.IDs
-// across every state on disk so that refreshing one machine wouldn't delete a
-// body owned only by another.
-func GetSubscriptionsDirFor(d paths.DataDir, target, id string) string {
-	if stateTargetSlug(target) == "" {
-		return GetSubscriptionsDir(d)
-	}
-	return filepath.Join(GetRemoteMachineDir(d, id), constants.SubscriptionsDirName)
-}
-
 // GetWizardTemplatePath returns the downloaded / working copy of the wizard
 // template: <DataDir>/bin/wizard_template.json — the download target. Which
 // file is READ (this one or the shipped one) is decided by
@@ -225,14 +208,6 @@ func stateTargetSlug(target string) string {
 // way to locate the cache — do NOT compose from string literals.
 func GetOutboundsCachePath(d paths.DataDir) string {
 	return filepath.Join(d.Bin(), constants.OutboundsCacheFileName)
-}
-
-// GetSubscriptionsDir returns the directory for raw subscription bodies:
-// <DataDir>/bin/subscriptions/. One file per Source(id) — see SPEC 052.
-// The only sanctioned way to locate this dir — do NOT compose from string
-// literals.
-func GetSubscriptionsDir(d paths.DataDir) string {
-	return filepath.Join(d.Bin(), constants.SubscriptionsDirName)
 }
 
 // EnsureDirectories creates the writable directories of the layout:

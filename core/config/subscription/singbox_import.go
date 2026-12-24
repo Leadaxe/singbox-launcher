@@ -348,8 +348,7 @@ func parseSingboxEntry(entry map[string]interface{}, cfgIdx, entryIdx int) (*con
 	// server_port (и то, что у wireguard/tailscale адреса в корне нет) судит
 	// реестр при материализации тела (`required`, `format: port`): запись без
 	// адреса станет узлом kind=unsupported на своей позиции с кодом реестра.
-	server := mapString(entry, "server")
-	port := xrayJSONInt(entry["server_port"])
+	server, port := configtypes.BodyAddress(entry)
 
 	tag := mapString(entry, "tag")
 	if tag == "" {

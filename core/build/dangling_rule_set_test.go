@@ -91,7 +91,7 @@ func TestDanglingRuleSetDropsRule(t *testing.T) {
 			templateWarnings: &warns,
 		}
 
-		route, err := MergePresetsIntoRoute(json.RawMessage(`{}`), ctx)
+		route, _, _, err := mergePresetsIntoRouteNamed(json.RawMessage(`{}`), ctx)
 		if err != nil {
 			t.Fatalf("route: %v", err)
 		}

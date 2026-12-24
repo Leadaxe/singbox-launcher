@@ -69,10 +69,9 @@ func parseV5Legacy(data []byte, lc LoadContext) (*State, error) {
 // empty, and the next Save — which serializes ONLY v6 fields (marshalDisk) —
 // silently drops the user's custom rules + DNS config (Debug API PATCH /
 // auto-save / log-level / subscription-refresh paths all hit Load→mutate→Save
-// without re-emitting from a model). Build branch-selection keys on
-// len(s.Rules)>0 (routeConfigForUpdate) and v6Active (dnsConfigForUpdate), so
-// once populated CustomRules/DNSOptions become a dormant legacy view — no
-// double-emit. Template maps are nil at parse time (no template available):
+// without re-emitting from a model). The build reads only Rules and DNS, so
+// CustomRules/DNSOptions stay a dormant legacy view — no double-emit.
+// Template maps are nil at parse time (no template available):
 // best-effort kind detection; the Configurator re-derives accurately on open.
 func deriveV6FromLegacy(s *State) {
 	if len(s.Rules) == 0 && len(s.CustomRules) > 0 {

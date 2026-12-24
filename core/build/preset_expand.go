@@ -3,7 +3,7 @@
 //
 // File preset_expand.go — expansion engine для preset bundles (SPEC 053).
 //
-// ExpandPreset резолвит template.preset + user varsValues в готовые фрагменты
+// ExpandPresetForNodes резолвит template.preset + user varsValues в готовые фрагменты
 // config.json (route.rule_set, route.rules, dns.servers, dns.rules).
 //
 // Алгоритм (см. SPEC §«Build pipeline → Expand preset-ref»):
@@ -163,23 +163,14 @@ func expandTemplateWarnings(ws []ExpandWarning) []template.TemplateWarning {
 	return out
 }
 
-// ExpandPreset выполняет полное раскрытие preset'а.
+// ExpandPresetWithGlobals выполняет полное раскрытие пресета без обхода узлов.
 //
-// userVars — значения переменных из state.rule.body.vars (только diff от
-// default'ов; пустые / отсутствующие резолвятся через template.preset.vars[].default).
+// userVars — значения из state.rule.body.vars (только отличия от умолчаний),
+// target — платформа и роль целевой машины для @runtime.* в #if. ok=false —
+// пресет раскрыть нельзя (например, @var без значения): фрагменты заполнены
+// частично, и вызывающий пропускает пресет целиком.
 //
-// target — платформа и роль ЦЕЛЕВОЙ машины для runtime globals
-// (@runtime.platform / @runtime.arch / @runtime.target) в #if predicates
-// (SPEC 067, SPEC 097). Callers передают TargetSpec; тесты — fakes.
-//
-// Возвращает (fragments, warnings, ok). ok=false если preset нельзя раскрыть
-// (например unresolved @var) — в этом случае fragments частично заполнен,
-// но caller должен пропустить preset целиком.
-func ExpandPreset(preset *template.Preset, userVars map[string]string, target template.TargetSpec) (*PresetFragments, []ExpandWarning, bool) {
-	return ExpandPresetWithGlobals(preset, userVars, nil, nil, target)
-}
-
-// ExpandPresetWithGlobals — ExpandPreset с доступом к ГЛОБАЛЬНЫМ переменным
+// globalVars — ГЛОБАЛЬНЫЕ переменные
 // шаблона (SPEC 106, разрыв G3; модель LxBox `preset_expand.dart:165-167`).
 //
 // Тело пресета может ссылаться на глобальную переменную (`@tun`,

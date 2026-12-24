@@ -323,7 +323,7 @@ Fixed = копия матчера + `query_type` / `ip_version` / `answer`. Яд
 ### 4.7 Контракт: нумерация
 
 `contract/VERSION` = 1.1.178; последний параграф `TASKS_LXBOX.md` — §181;
-последнее решение `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md` — D-155;
+последнее решение `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md` — D-155;
 changelog — таблица в `contract/README.md` (строка 1.1.178 — `:410`);
 TEMPLATE_LANG §6.11 — `contract/docs/TEMPLATE_LANG.md:1610`; ONE_NAMESPACE
 «Правило маршрута» — `contract/docs/ONE_NAMESPACE.md:94`; BACKUP `rules[]` —

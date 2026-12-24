@@ -33,8 +33,8 @@ type ConfigServiceAdapter struct {
 }
 
 // GenerateOutboundsFromParserConfig вызывает соответствующий метод core.ConfigService.
-func (a *ConfigServiceAdapter) GenerateOutboundsFromParserConfig(parserConfig *config.ParserConfig, tagCounts map[string]int, progressCallback func(float64, string)) (*config.OutboundGenerationResult, error) {
-	return a.CoreConfigService.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback)
+func (a *ConfigServiceAdapter) GenerateOutboundsFromParserConfig(parserConfig *config.ParserConfig, tagCounts map[string]int, progressCallback func(float64, string), opts config.DirectionBuildOptions) (*config.OutboundGenerationResult, error) {
+	return config.GenerateOutboundsFromParserConfig(parserConfig, tagCounts, progressCallback, opts)
 }
 
 // RefreshSingleSubscription — proxy в core.ConfigService. SPEC 052 phase 7.

@@ -463,9 +463,9 @@ func addDaemonProcessVerdict(check *DaemonServiceCheck, passport lxdclient.InfoD
 }
 
 // launcherCoreVersion — версия ядра лаунчера для гейта команд службы
-// (кэш по идентичности файла); "" — ядра нет или версия не прочиталась.
+// (GetInstalledCoreVersion сам замечает смену файла); "" — ядра нет или версия не прочиталась.
 func (ac *AppController) launcherCoreVersion() string {
-	version, err := daemonCoreVersions.version(ac.FileService.SingboxPath)
+	version, err := ac.GetInstalledCoreVersion()
 	if err != nil {
 		debuglog.DebugLog("daemon service: launcher core version: %v", err)
 		return ""
@@ -581,11 +581,11 @@ func (ac *AppController) PairDaemonWithInvite(inviteRaw, secret string) error {
 	}
 
 	binDir := ac.FileService.Layout.Data.Bin()
-	st := locale.LoadSettings(binDir)
-	st.DaemonAddress = invite.Addr
-	st.DaemonServerFingerprint = invite.ServerFingerprint
-	st.DaemonSecret = secret
-	if err := locale.SaveSettings(binDir, st); err != nil {
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) {
+		s.DaemonAddress = invite.Addr
+		s.DaemonServerFingerprint = invite.ServerFingerprint
+		s.DaemonSecret = secret
+	}); err != nil {
 		return fmt.Errorf("save settings: %w", err)
 	}
 	debuglog.InfoLog("PairDaemonWithInvite: enrolled at %s (server %s…)", invite.Addr, invite.ServerFingerprint[:12])
@@ -610,20 +610,18 @@ func (ac *AppController) UnpairDaemon() error {
 		debuglog.WarnLog("UnpairDaemon: remove legacy secret file: %v", err)
 	}
 	binDir := ac.FileService.Layout.Data.Bin()
-	st := locale.LoadSettings(binDir)
-	st.DaemonAddress = ""
-	st.DaemonServerFingerprint = ""
-	st.DaemonSecret = ""
-	return locale.SaveSettings(binDir, st)
+	return locale.UpdateSettings(binDir, func(s *locale.Settings) {
+		s.DaemonAddress = ""
+		s.DaemonServerFingerprint = ""
+		s.DaemonSecret = ""
+	})
 }
 
 // SetDaemonAddress сохраняет откорректированный адрес управляющего канала и
 // пересоздаёт активный daemon-backend.
 func (ac *AppController) SetDaemonAddress(address string) error {
 	binDir := ac.FileService.Layout.Data.Bin()
-	st := locale.LoadSettings(binDir)
-	st.DaemonAddress = strings.TrimSpace(address)
-	if err := locale.SaveSettings(binDir, st); err != nil {
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.DaemonAddress = strings.TrimSpace(address) }); err != nil {
 		return err
 	}
 	ac.reloadDaemonBackendIfActive()
@@ -638,10 +636,9 @@ func (ac *AppController) SetDaemonAddress(address string) error {
 // MITM'у (downgrade-атака), там решение остаётся за пользователем.
 func (ac *AppController) followDaemonPlainChannel() {
 	binDir := ac.FileService.Layout.Data.Bin()
-	st := locale.LoadSettings(binDir)
-	debuglog.InfoLog("followDaemonPlainChannel: daemon at %s dropped TLS; clearing the pinned fingerprint to follow", st.DaemonAddress)
-	st.DaemonServerFingerprint = ""
-	if err := locale.SaveSettings(binDir, st); err != nil {
+	debuglog.InfoLog("followDaemonPlainChannel: daemon at %s dropped TLS; clearing the pinned fingerprint to follow",
+		locale.LoadSettings(binDir).DaemonAddress)
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.DaemonServerFingerprint = "" }); err != nil {
 		debuglog.WarnLog("followDaemonPlainChannel: save settings: %v", err)
 		return
 	}
@@ -654,9 +651,7 @@ func (ac *AppController) followDaemonPlainChannel() {
 // сертификат — полный мандат, а секрет не используется.
 func (ac *AppController) SetDaemonSecret(secret string) error {
 	binDir := ac.FileService.Layout.Data.Bin()
-	st := locale.LoadSettings(binDir)
-	st.DaemonSecret = strings.TrimSpace(secret)
-	if err := locale.SaveSettings(binDir, st); err != nil {
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.DaemonSecret = strings.TrimSpace(secret) }); err != nil {
 		return err
 	}
 	ac.reloadDaemonBackendIfActive()

@@ -36,7 +36,7 @@ func ShowProcessPicker(parent fyne.Window, profiler *tprof.TrafficProfiler, onPi
 	rows := make([]row, 0, len(seen)+len(osList))
 	seenPaths := make(map[string]struct{})
 	for _, ps := range seen {
-		rows = append(rows, row{Path: ps.Path, DisplayName: displayOrFallback(ps.DisplayName, ps.Path), Hint: "  (recent traffic)"})
+		rows = append(rows, row{Path: ps.Path, DisplayName: displayOrFallback(ps.DisplayName, ps.Path), Hint: "  " + locale.T("(recent traffic)")})
 		seenPaths[ps.Path] = struct{}{}
 	}
 	osRows := make([]row, 0, len(osList))
@@ -92,7 +92,7 @@ func ShowProcessPicker(parent fyne.Window, profiler *tprof.TrafficProfiler, onPi
 	}
 
 	body := container.NewBorder(search, nil, nil, nil, list)
-	d := dialog.NewCustomConfirm("Pick process to record", "Start", "Cancel", body, func(ok bool) {
+	d := dialog.NewCustomConfirm(locale.T("Pick process to record"), locale.TN(1, "Start"), locale.T("Cancel"), body, func(ok bool) {
 		if !ok || selectedIdx < 0 {
 			return
 		}

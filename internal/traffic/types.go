@@ -130,14 +130,3 @@ type TrafficEvent struct {
 	// Rejected заполнен только у EventRejected.
 	Rejected *RejectedInfo `json:",omitempty"`
 }
-
-// HasIssue returns true if the event carries an issue of the given kind.
-// Convenience helper for tests and the issue chip widget.
-func (e TrafficEvent) HasIssue(k IssueKind) bool {
-	for _, iss := range e.Issues {
-		if iss.Kind == k {
-			return true
-		}
-	}
-	return false
-}

@@ -20,6 +20,7 @@ import (
 	"fmt"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -187,6 +188,15 @@ type DirectionBuildOptions struct {
 	// парной urltest-группы, включая ссылки на переменные ("@urltest_url").
 	TwinOptions map[string]interface{}
 
+	// Vars — значения Settings для ссылок `@name` в опциях Направлений, их
+	// двойников, свёрток и автогрупп. Подставляет сам генератор, когда все
+	// группы развёрнуты: раньше двойника ещё нет. nil — встроенные умолчания
+	// `@urltest_*` (varsubst.go).
+	Vars VarSubstituter
+	// VarRejection — строка отчёта, если значение Settings с этим именем не
+	// подошло и заменено; "" — замены нет. nil — отчитываться не о чем.
+	VarRejection func(name string) string
+
 	// BlockTag / DirectTag — теги служебных outbound'ов принимающего
 	// конфига (`group_templates.magic_nodes.{block,direct}`). Имена не
 	// универсальны — в лаунчере это `block-out` и `direct-out`, — и
@@ -206,6 +216,27 @@ type DirectionBuildOptions struct {
 	// Направление (контракт 1.1.221): она гоняет генератор по ещё не
 	// сохранённой модели.
 	DryRun bool
+}
+
+// NewDirectionBuildOptions — что генератору нужно от шаблона и Settings. Одна
+// сборка опций у всех вызывающих: сборка, обновление подписок, окно. td — уже
+// загруженный шаблон (у окна — под ОС его цели); nil — сборка без шаблона.
+// settings — значения вкладки Settings профиля, target — его цель.
+func NewDirectionBuildOptions(td *template.TemplateData, settings map[string]string, target template.TargetSpec) DirectionBuildOptions {
+	if td == nil {
+		return DirectionBuildOptions{}
+	}
+	sv := newSettingsVars(td.Vars, td.RawTemplate, settings, target)
+	return DirectionBuildOptions{
+		Vars:         sv.value,
+		VarRejection: sv.rejection,
+		TwinOptions:  td.DirectionTwinOptions(),
+		BlockTag:     td.DirectionMagicTag("block", ""),
+		DirectTag:    td.DirectionMagicTag("direct", ""),
+		// Системная часть объявленных корневых имён: законные цели ссылок и
+		// опции Направлений без узла за ними (NODE_LINK.md §8).
+		SystemTags: td.SystemOutboundTags(),
+	}
 }
 
 // isSelectorType — тип, у которого пустой состав можно заменить запасным.

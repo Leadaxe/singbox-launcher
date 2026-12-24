@@ -1,0 +1,41 @@
+{
+  "endpoints": [
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "masque.example"
+      },
+      "path": "/.well-known/masque/ip/*/*/",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "plain",
+      "tls": {
+        "enabled": true
+      },
+      "type": "masque-client"
+    },
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "disable_version_fallback": true,
+      "headers": {
+        "Host": "masque.example:8443"
+      },
+      "keep_alive_period": "15s",
+      "path": "/",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "port-h3",
+      "tls": {
+        "enabled": true,
+        "server_name": "cover.example"
+      },
+      "type": "masque-client",
+      "version": 3
+    }
+  ],
+  "outbounds": []
+}

@@ -102,8 +102,7 @@ identity = uniquify_within_source( raw_provider_tag )
 
   Реализация Go: `core/config/subscription/server_conn_key.go`
   (`dedupSignature`), точка применения — `ParseSubscriptionBody`, **до**
-  простановки тегов; тот же дедуп у превью источника
-  (`DedupParsedNodes`).
+  простановки тегов.
 
 - **Уникализация остаётся единственным механизмом для ИМЁН.** «Тот же сервер
   под двумя именами, но с разными кредами» — это два узла, у каждого своя

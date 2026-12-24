@@ -19,6 +19,8 @@
 package presentation
 
 import (
+	"errors"
+
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -49,27 +51,30 @@ func (p *WizardPresenter) TriggerParseForPreview() {
 	// Save остаётся доступной; при нажатии Save ensureOutboundsParsed ждёт окончания AutoParseInProgress.
 
 	go func() {
-		defer func() {
-			p.model.AutoParseInProgress = false
-		}()
-		ac := core.GetController()
-		configService := &wizardbusiness.ConfigServiceAdapter{
-			CoreConfigService: ac.ConfigService,
+		// Флаг снимает сам разбор, на любом исходе.
+		err := p.parseNodes(core.GetController())
+		if errors.Is(err, wizardbusiness.ErrParseOutdated) {
+			// Модель правят быстрее разбора: ждём паузы, иначе цели правил
+			// остались бы без узлов до смены вкладки.
+			p.UpdateUI(func() { p.parseWhenQuiet(quietParseDelay, p.TriggerParseForPreview) })
+			return
 		}
-		if err := wizardbusiness.ParseAndPreview(p, configService); err != nil {
+		if err != nil {
 			debuglog.ErrorLog("TriggerParseForPreview: ParseAndPreview failed: %v", err)
 			return
 		}
 		// Ради этого вызов и остаётся после удаления вкладки Preview:
 		// разбор подписок обновляет список outbound'ов, на который
 		// опираются Rules и Направления.
-		p.RefreshOutboundOptions()
-		// LxBox §578: строки пресетов с обходом узлов и их DNS-серверы строятся по
-		// узлам последней эмиссии — после разбора их надо перерисовать.
-		if p.templateHasForEachPreset() {
-			p.RefreshRulesTabAfterLoadState()
-			p.RefreshDNSListAndSelects()
-		}
+		p.UpdateUI(func() {
+			p.RefreshOutboundOptions()
+			// LxBox §578: строки пресетов с обходом узлов и их DNS-серверы строятся по
+			// узлам последней эмиссии — после разбора их надо перерисовать.
+			if p.templateHasForEachPreset() {
+				p.RefreshRulesTabAfterLoadState()
+				p.RefreshDNSListAndSelects()
+			}
+		})
 	}()
 }
 

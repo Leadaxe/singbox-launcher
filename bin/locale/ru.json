@@ -73,7 +73,12 @@
     "value": "Настроить"
   },
   "Connect": {
-    "value": "Подключиться"
+    "value": "Подключиться",
+    "special": {
+      "1": {
+        "value": "Подключить"
+      }
+    }
   },
   "Connecting… %d/%d": {
     "value": "Соединяемся… %d/%d"
@@ -983,7 +988,12 @@
     "value": "В ссылке приватный ключ"
   },
   "Target": {
-    "value": "Назначение"
+    "value": "Назначение",
+    "special": {
+      "1": {
+        "value": "Цель"
+      }
+    }
   },
   "Sources": {
     "value": "Источники"
@@ -1056,6 +1066,9 @@
   },
   "group %q is not emitted: no members left (an empty group breaks core startup)": {
     "value": "группа %q не выпущена: членов не осталось (пустая группа ломает запуск ядра)"
+  },
+  "Setting %q: the value %q cannot be used — %v is used instead": {
+    "value": "Настройка %q: значение %q не подходит — вместо него используется %v"
   },
   "group %q: default %q is not among the members — the key was dropped": {
     "value": "группа %q: умолчание %q не входит в состав — ключ снят"
@@ -1183,8 +1196,8 @@
   "Add from file": {
     "value": "Добавить из файла"
   },
-  "Select a config file (.conf / .vpn / .txt)": {
-    "value": "Выберите файл конфигурации (.conf / .vpn / .txt)"
+  "Select a config file (.conf / .ovpn / .vpn / .txt)": {
+    "value": "Выберите файл конфигурации (.conf / .ovpn / .vpn / .txt)"
   },
   "Preview all servers…": {
     "value": "Просмотр всех серверов…"
@@ -1705,6 +1718,9 @@
   },
   "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click ⬇ upd to retry.": {
     "value": "Файл rule-set не скачан — это правило не будет работать пока SRS не загружен. Launcher скачивает в фоне; можно нажать ⬇ upd для ручного retry."
+  },
+  "Default direction": {
+    "value": "Направление по умолчанию"
   },
   "Default direction:": {
     "value": "Направление по умолчанию:"
@@ -2590,6 +2606,9 @@
   "Failed to build the machine's config": {
     "value": "Не удалось собрать конфиг машины"
   },
+  "The core rejected the new config, the machine keeps the previous one.": {
+    "value": "Ядро отвергло новый конфиг, на машине остаётся прежний."
+  },
   "The core rejected this config. The file was written, but the machine will refuse it on Deploy. Fix the problem below and save again.": {
     "value": "Ядро не приняло этот конфиг. Файл записан, но машина откажет на Deploy. Исправьте проблему ниже и сохраните снова."
   },
@@ -3287,8 +3306,8 @@
   "Shown as the server title in the Sources list. If empty, the host or the link fragment is used.": {
     "value": "Показывается как название сервера в списке «Источники». Если пусто, используется хост или фрагмент ссылки."
   },
-  "Paste anything: share-URI (one per line), a sing-box outbound or config JSON, or [Interface]/[Peer] WireGuard conf.": {
-    "value": "Вставьте что угодно: share-URI (по одной на строку), outbound или конфиг sing-box в JSON, либо [Interface]/[Peer] WireGuard."
+  "Paste anything: share-URI (one per line), a sing-box outbound or config JSON, [Interface]/[Peer] WireGuard conf, or an OpenVPN profile (.ovpn).": {
+    "value": "Вставьте что угодно: share-URI (по одной на строку), outbound или конфиг sing-box в JSON, либо [Interface]/[Peer] WireGuard, либо профиль OpenVPN (.ovpn)."
   },
   "Preview of what this source unpacks into. Edit it and your version wins — the fields above stop overwriting it.": {
     "value": "Превью того, во что распакуется источник. Отредактируйте — и победит ваша версия: поля выше перестанут её перезаписывать."
@@ -3662,8 +3681,8 @@
   "Subscription URLs, direct links (vless://, wireguard://, …), [Interface]/[Peer] config text or a sing-box outbound JSON. One per line.": {
     "value": "Ссылки на подписку, прямые ссылки (vless://, wireguard://, …), текст конфига [Interface]/[Peer] либо JSON outbound'а sing-box. По одной в строке."
   },
-  "Select config files (.conf / .vpn / .txt / .json)": {
-    "value": "Выберите файлы конфигов (.conf / .vpn / .txt / .json)"
+  "Select config files (.conf / .ovpn / .vpn / .txt / .json)": {
+    "value": "Выберите файлы конфигов (.conf / .ovpn / .vpn / .txt / .json)"
   },
   "a subscription URL cannot be added to a folder — add it in Sources, then fill the folder from it": {
     "value": "ссылку на подписку в папку положить нельзя — добавьте её в «Источниках», а потом залейте из неё папку"
@@ -3811,6 +3830,9 @@
   },
   "This server comes from a subscription. Edits last until the next subscription update, which replaces it with the provider's version.": {
     "value": "Этот сервер из подписки. Правки действуют до следующего обновления подписки, которое заменит его версией провайдера."
+  },
+  "This source is no longer in the Configurator's list, so the changes cannot be saved here. Close this window and open the source again.": {
+    "value": "Этого источника больше нет в списке Конфигуратора, поэтому сохранить правки здесь нельзя. Закройте это окно и откройте источник заново."
   },
   "This rule has its own action %q: Direction does not apply.": {
     "value": "У правила своё действие %q: Direction к нему не применяется."
@@ -4487,6 +4509,9 @@
   "Data move in progress": {
     "value": "Идёт перенос данных"
   },
+  "another config build is waiting for your answer in the launcher window": {
+    "value": "другая сборка конфига ждёт вашего ответа в окне лаунчера"
+  },
   "The launcher will restart immediately after the move.": {
     "value": "Сразу после переноса лаунчер перезапустится."
   },
@@ -4765,6 +4790,15 @@
   },
   "%s (needs macOS 13)": {
     "value": "%s (нужна macOS 13)"
+  },
+  "Settings were not saved: %s": {
+    "value": "Настройки не сохранены: %s"
+  },
+  "The settings file was damaged and has been reset. The old file is kept as settings.json.bad next to it.": {
+    "value": "Файл настроек был повреждён и сброшен. Прежний файл сохранён рядом как settings.json.bad."
+  },
+  "The downloaded core file does not match the checksum of its release and was deleted. Try again later or over another network.": {
+    "value": "Скачанный файл ядра не совпал с контрольной суммой релиза и удалён. Повторите попытку позже или через другую сеть."
   },
   "On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer.": {
     "value": "На Apple Silicon ядру sing-box нужна macOS 13 (Ventura) или новее."
@@ -5283,7 +5317,12 @@
     "value": "Service — %s"
   },
   "Service": {
-    "value": "Служба"
+    "value": "Служба",
+    "special": {
+      "1": {
+        "value": "Сервис"
+      }
+    }
   },
   "Service: restart, update the core, pairing, paths and logs": {
     "value": "Service: перезапуск, обновление ядра, сопряжение, пути и логи"
@@ -5629,6 +5668,9 @@
   },
   "Auto-deploy": {
     "value": "Авто-деплой"
+  },
+  "Left out of the config": {
+    "value": "Не вошло в конфиг"
   },
   "Last auto-deploy": {
     "value": "Последний авто-деплой"
@@ -7205,6 +7247,9 @@
   "folder": {
     "value": "папка"
   },
+  "in config: %s": {
+    "value": "в конфиге: %s"
+  },
   "folded into %d node(s): %s": {
     "value": "свёрнута в узлы (%d): %s"
   },
@@ -7250,8 +7295,56 @@
   "Rule \"%s\" was left out: its target \"%s\" does not exist.": {
     "value": "Правило «%s» не вошло в конфиг: его цели «%s» не существует."
   },
-  "Default route \"%s\" does not exist — traffic goes to vpn-1.": {
-    "value": "Маршрута по умолчанию «%s» не существует — трафик идёт в vpn-1."
+  "Default route \"%s\" does not exist — traffic goes to %s.": {
+    "value": "Маршрута по умолчанию «%s» не существует — трафик идёт в %s."
+  },
+  "Default route \"%s\" is a subscription node or two of your servers — traffic goes to %s.": {
+    "value": "Маршрут по умолчанию «%s» — узел подписки или сразу два ваших сервера; трафик идёт в %s."
+  },
+  "Default route \"%s\" is a short name, not an outbound — traffic goes directly via %s.": {
+    "value": "«%s» — короткое имя, а не маршрут; трафик по умолчанию идёт напрямую через %s."
+  },
+  "Default route \"%s\" is a rule action, not an outbound — traffic is blocked via %s.": {
+    "value": "«%s» — действие правила, а не маршрут; трафик по умолчанию блокируется через %s."
+  },
+  "Default route \"%s\" is not an outbound the core accepts as default — traffic goes to %s.": {
+    "value": "«%s» нельзя сделать маршрутом по умолчанию: ядро его не примет — трафик идёт в %s."
+  },
+  "Default route \"%s\" is switched off — traffic goes to %s.": {
+    "value": "Маршрут по умолчанию «%s» выключен — трафик идёт в %s."
+  },
+  "Default direction \"%s\" is not available. Choose another Default direction on the Rules tab.": {
+    "value": "Направление по умолчанию «%s» недоступно. Выберите другое на вкладке «Правила»."
+  },
+  "Default direction \"%s\" is switched off or missing. Switch it on on the Directions tab or choose another Default direction on the Rules tab.": {
+    "value": "Направление по умолчанию «%s» выключено или его нет. Включите его на вкладке «Направления» или выберите другое на вкладке «Правила»."
+  },
+  "Default direction \"%s\" is not available, and \"%s\" is switched off or missing. Choose another Default direction on the Rules tab.": {
+    "value": "Направление по умолчанию «%s» недоступно, а «%s» выключено или его нет. Выберите другое направление по умолчанию на вкладке «Правила»."
+  },
+  "The config was not built": {
+    "value": "Конфиг не собран"
+  },
+  "There is no config.json yet: the VPN will not start until you fix this.": {
+    "value": "Файла config.json ещё нет: VPN не запустится, пока вы это не исправите."
+  },
+  "The new config was not applied: %v": {
+    "value": "Новый конфиг не применён: %v"
+  },
+  "config.json was not replaced: the previous one is still in use.": {
+    "value": "config.json не заменён: в работе прежний."
+  },
+  "not used, traffic goes directly": {
+    "value": "не используется, трафик идёт напрямую"
+  },
+  "not used, traffic is blocked": {
+    "value": "не используется, трафик блокируется"
+  },
+  "not used, traffic goes to %s": {
+    "value": "не используется, трафик идёт в %s"
+  },
+  "not available, choose another": {
+    "value": "недоступно, выберите другое"
   },
   "DNS server \"%s\" was left out: its detour \"%s\" does not exist.": {
     "value": "DNS-сервер «%s» не вошёл в конфиг: его detour «%s» не существует."
@@ -7379,6 +7472,36 @@
   "Tailscale documentation on this setting": {
     "value": "Документация Tailscale об этой настройке"
   },
+  "%s: this is a circle, the traffic would never get out. Nothing was changed.": {
+    "value": "%s: это круг, трафик из него не выйдет. Ничего не изменено."
+  },
+  "%s goes through %s": {
+    "value": "%s идёт через %s"
+  },
+  "%s already goes through %s": {
+    "value": "%s уже идёт через %s"
+  },
+  "%s, and %s": {
+    "value": "%s, а %s"
+  },
+  "%s as a member of %s": {
+    "value": "%s в составе %s"
+  },
+  "itself": {
+    "value": "себя"
+  },
+  "%s in chain %s": {
+    "value": "%s в цепочке %s"
+  },
+  "%[1]s cannot go through %[2]s: %[2]s is a chain, and a server cannot go through a chain. It would connect directly, past the VPN. Nothing was changed.": {
+    "value": "%[1]s не может идти через %[2]s: %[2]s — цепочка, а через цепочку сервер не ходит. Он подключался бы напрямую, мимо VPN. Ничего не изменено."
+  },
+  "%[1]s cannot go through %[2]s: %[2]s is switched off or not in the config. The server would connect directly, past the VPN. Nothing was changed.": {
+    "value": "%[1]s не может идти через %[2]s: %[2]s выключен или не попадает в конфиг. Сервер подключался бы напрямую, мимо VPN. Ничего не изменено."
+  },
+  "Chain %s would not get into the config. %s Nothing was changed.": {
+    "value": "Цепочка %s не попадёт в конфиг. %s Ничего не изменено."
+  },
   "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
     "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
   },
@@ -7486,6 +7609,9 @@
   },
   "Turn the node on": {
     "value": "Включить узел"
+  },
+  "Create the field if the node has none": {
+    "value": "Создавать поле, если его в узле нет"
   },
   "Set the whole value": {
     "value": "Записать значение целиком"
@@ -7714,5 +7840,1222 @@
   },
   "Checking stops and nothing is added. Accounts already registered stay saved.": {
     "value": "Проверка остановится, ничего не добавится. Уже зарегистрированные аккаунты сохранятся."
+  },
+  "Subscriptions were not refreshed: 0/%d sources OK (%d failed). Last error: %s": {
+    "value": "Подписки не обновились: успешно 0/%d (не удалось: %d). Последняя ошибка: %s"
+  },
+  "Subscriptions refreshed.": {
+    "value": "Подписки обновлены."
+  },
+  "Subscriptions refreshed (%d sources, %d nodes).": {
+    "value": "Подписки обновлены (источников: %d, узлов: %d)."
+  },
+  "Subscriptions partially refreshed: %d/%d sources OK (%d failed).": {
+    "value": "Подписки обновлены частично: успешно %d/%d (не удалось: %d)."
+  },
+  "Press Rebuild or Restart to apply.": {
+    "value": "Чтобы применить, пересоберите config или перезапустите sing-box."
+  },
+  "The core did not accept the new config, the previous one stays in use.": {
+    "value": "Ядро не приняло новый конфиг, остаётся прежний."
+  },
+  "(rebuild failed: %v)": {
+    "value": "(сборка конфига не удалась: %v)"
+  },
+  "Another saved state was just made current while this window is open.\n\nReload settings — read it into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the state you switched to.": {
+    "value": "Текущим только что сделано другое сохранённое состояние, пока это окно открыто.\n\nПеречитать — загрузить его в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет выбранное состояние."
+  },
+  "A setting of this configuration was just changed in another window of the app while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
+    "value": "Настройка этой конфигурации только что изменена в другом окне программы, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
+  },
+  "The settings of another machine were just copied into this configuration while this window is open.\n\nReload settings — read them into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the copied settings.": {
+    "value": "В эту конфигурацию только что скопированы настройки другой машины, пока это окно открыто.\n\nПеречитать — загрузить их в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет скопированные настройки."
+  },
+  "%d / %d conns": {
+    "value": "соединений: %d / %d"
+  },
+  "%d conns": {
+    "value": "соединений: %d"
+  },
+  "%s  ↑%s ↓%s  (%d conn, %d IPs)": {
+    "value": "%s  ↑%s ↓%s  (соединений: %d, IP: %d)"
+  },
+  "%s · %s · %d events": {
+    "value": "%s · %s · событий: %d"
+  },
+  "(events dropped: %d)": {
+    "value": "(потеряно событий: %d)"
+  },
+  "(hostless)": {
+    "value": "(без имени хоста)"
+  },
+  "(recent traffic)": {
+    "value": "(недавно был трафик)"
+  },
+  "All DNS rules (%d total)": {
+    "value": "Все DNS-правила (всего: %d)"
+  },
+  "Analyzing outbounds (pass 1)...": {
+    "value": "Разбор outbound'ов (проход 1)..."
+  },
+  "Calculating outbound dependencies (pass 2)...": {
+    "value": "Расчёт зависимостей outbound'ов (проход 2)..."
+  },
+  "Clear completed sessions": {
+    "value": "Очистить завершённые сессии"
+  },
+  "Clear sessions?": {
+    "value": "Очистить сессии?"
+  },
+  "Configuration update is already in progress.": {
+    "value": "Обновление конфигурации уже идёт."
+  },
+  "DNS rules of this preset": {
+    "value": "DNS-правила этого пресета"
+  },
+  "DNS servers of this preset": {
+    "value": "DNS-серверы этого пресета"
+  },
+  "Not carried over to the rules:": {
+    "value": "В правила не переносятся:"
+  },
+  "the node filter this preset adds to %s": {
+    "value": "отбор узлов, который пресет добавляет в «%s»"
+  },
+  "Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.": {
+    "value": "Превратить «%s» в свои правила? Связь с шаблоном пропадёт: будущие обновления шаблона к ним не применятся."
+  },
+  "Copy live buffer JSON": {
+    "value": "Копировать буфер событий в JSON"
+  },
+  "Copy session JSON": {
+    "value": "Копировать сессию в JSON"
+  },
+  "DNS Rules Preview": {
+    "value": "Просмотр DNS-правил"
+  },
+  "DNS events arrive as a structured stream from the core, so\nthey don't depend on the log level and cost no restart. Each query\ncarries its CNAME chain, the server that answered, the process and\nthe failure reason.": {
+    "value": "События DNS приходят из ядра структурированным потоком, поэтому\nне зависят от уровня журнала и не требуют перезапуска. У каждого запроса\nвидны цепочка CNAME, ответивший сервер, процесс и\nпричина ошибки."
+  },
+  "Delete preset '%s'?": {
+    "value": "Удалить пресет «%s»?"
+  },
+  "Event detail": {
+    "value": "Подробности события"
+  },
+  "Events in buffer: %d  (newest first)": {
+    "value": "Событий в буфере: %d  (сначала новые)"
+  },
+  "Export live buffer JSON…": {
+    "value": "Сохранить буфер событий в JSON…"
+  },
+  "Export session JSON…": {
+    "value": "Сохранить сессию в JSON…"
+  },
+  "Generating JSON for %d nodes...": {
+    "value": "Сборка JSON, узлов: %d..."
+  },
+  "Generating selectors (pass 3)...": {
+    "value": "Сборка селекторов (проход 3)..."
+  },
+  "Help / about": {
+    "value": "Справка"
+  },
+  "Live buffer JSON copied (%d events).": {
+    "value": "JSON буфера событий скопирован (событий: %d)."
+  },
+  "Parsed ParserConfig block": {
+    "value": "Настройки источников прочитаны"
+  },
+  "Parser Info": {
+    "value": "Обновление подписок"
+  },
+  "Pick process to record": {
+    "value": "Выберите процесс для записи"
+  },
+  "Preset '%s' not found in current template. Delete this rule?": {
+    "value": "Пресета «%s» нет в текущем шаблоне. Удалить это правило?"
+  },
+  "Process detection disabled in template — events will lack process attribution. Enable route.find_process and Save in the wizard.": {
+    "value": "Определение процессов выключено в шаблоне — в событиях не будет видно, какой программе они принадлежат. Включите route.find_process в Конфигураторе и сохраните."
+  },
+  "Processing %d sources...": {
+    "value": "Обработка источников: %d..."
+  },
+  "Processing source %d/%d...": {
+    "value": "Обработка источника %d/%d..."
+  },
+  "Reload sing-box?": {
+    "value": "Перезапустить sing-box?"
+  },
+  "Session JSON copied (%d events).": {
+    "value": "JSON сессии скопирован (событий: %d)."
+  },
+  "Sessions are in-memory only — they wipe on app quit. Use Export to\nsave one to a file.": {
+    "value": "Сессии хранятся только в памяти и пропадают при выходе из программы.\nЧтобы сохранить сессию в файл, используйте экспорт."
+  },
+  "Sing-box is not running — live events will appear after Start.": {
+    "value": "Sing-box не запущен — события появятся после запуска."
+  },
+  "Subscriptions refreshed; press Rebuild or Restart to apply": {
+    "value": "Подписки обновлены; чтобы применить, пересоберите config или перезапустите sing-box"
+  },
+  "Support URL: %s  (unsafe scheme — open manually)": {
+    "value": "Ссылка поддержки: %s  (небезопасная схема — откройте вручную)"
+  },
+  "Switches sing-box log level between your saved value (off) and \"debug\" (on).\n\nIn this mode the DNS plane is read from sing-box.log, and only \"debug\" makes the core write it.\n\nOFF — connections and their hosts are still shown (they come from the connections snapshot), but the DNS tab stays empty: no queries, no CNAME chains, no failures.\n\nON - DNS queries appear as events, with the CNAME -> A/AAAA chain per query. Use while diagnosing, then turn off.\n\nCost: more CPU + faster log-file growth. Toggling triggers a sing-box restart, so active connections reset (you'll see a confirm dialog).": {
+    "value": "Переключает уровень журнала sing-box между вашим сохранённым значением (выключено) и «debug» (включено).\n\nВ этом режиме события DNS читаются из sing-box.log, а ядро пишет их туда только на уровне «debug».\n\nВыключено — соединения и их хосты по-прежнему видны (они берутся из снимка соединений), но вкладка DNS остаётся пустой: ни запросов, ни цепочек CNAME, ни ошибок.\n\nВключено — запросы DNS видны как события, у каждого — цепочка CNAME -> A/AAAA. Включайте на время диагностики, потом выключайте.\n\nЦена: выше нагрузка на процессор, быстрее растёт файл журнала. Переключение перезапускает sing-box, активные соединения сбрасываются (перед этим будет вопрос)."
+  },
+  "Switching sing-box log level to %q will reload the engine — active TCP/UDP connections will be reset.\n\nContinue?": {
+    "value": "Смена уровня журнала sing-box на %q перезапустит ядро — активные соединения TCP/UDP будут сброшены.\n\nПродолжить?"
+  },
+  "Target: %s": {
+    "value": "Цель: %s"
+  },
+  "Target: (pick a process)": {
+    "value": "Цель: (выберите процесс)"
+  },
+  "Traffic Profiler shows live DNS / TCP / UDP events from sing-box.\n\nLive tab — system-wide event stream (all processes).\nPer-process tab — pick one process and record a session.": {
+    "value": "Профайлер трафика показывает события DNS / TCP / UDP из sing-box по мере их появления.\n\nВкладка «Лайв» — поток событий всей системы (все процессы).\nВкладка «По процессам» — выберите один процесс и запишите сессию."
+  },
+  "Traffic Profiler": {
+    "value": "Профайлер трафика"
+  },
+  "Verbose logs (debug) fills the DNS tab: without it you still\nsee connections and their hosts, but no DNS queries, CNAME chains\nor failures. Toggling restarts sing-box, so active connections\nreset — use it while diagnosing, then turn it back off.": {
+    "value": "«Подробные логи (debug)» наполняет вкладку DNS: без этой галки видны\nсоединения и их хосты, но не запросы DNS, цепочки CNAME\nи ошибки. Переключение перезапускает sing-box, и активные соединения\nсбрасываются — включайте на время диагностики, потом выключайте."
+  },
+  "[restart %d/%d]": {
+    "value": "[перезапуск %d/%d]"
+  },
+  "already added": {
+    "value": "уже добавлен"
+  },
+  "no nodes parsed from any source": {
+    "value": "ни в одном источнике нет узлов"
+  },
+  "sing-box download failed": {
+    "value": "Не удалось скачать sing-box"
+  },
+  "sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.": {
+    "value": "sing-box не принял собранный конфиг:\n\n%v\n\nconfig.json НЕ заменён — на диске остался прежний рабочий конфиг. Подробности — в журнале."
+  },
+  "wintun.dll download failed": {
+    "value": "Не удалось скачать wintun.dll"
+  },
+  "⏺ Recording · %s · %d domains · %d IPs · %d ev%s": {
+    "value": "⏺ Запись · %s · доменов: %d · IP: %d · событий: %d%s"
+  },
+  "🔒  From preset: %s": {
+    "value": "🔒  Из пресета: %s"
+  },
+  "🔗 Open %s": {
+    "value": "🔗 Открыть %s"
+  },
+  "%s: line %d is not readable": {
+    "value": "%s: строка %d не читается"
+  },
+  "Backup servers": {
+    "value": "Запасные серверы"
+  },
+  "CA certificate": {
+    "value": "Сертификат УЦ"
+  },
+  "Certificates and keys": {
+    "value": "Сертификаты и ключи"
+  },
+  "Checked against the server certificate (verify-x509-name). Empty = not checked": {
+    "value": "Сверяется с сертификатом сервера (verify-x509-name). Пусто — не проверяется"
+  },
+  "Client certificate": {
+    "value": "Сертификат клиента"
+  },
+  "Client private key": {
+    "value": "Закрытый ключ клиента"
+  },
+  "Comma-separated, in order of preference. Empty = the core's own list": {
+    "value": "Через запятую, по предпочтению. Пусто — список самого ядра"
+  },
+  "Compression (comp-lzo)": {
+    "value": "Сжатие (comp-lzo)"
+  },
+  "Compression (compress)": {
+    "value": "Сжатие (compress)"
+  },
+  "Control channel protection": {
+    "value": "Защита управляющего канала"
+  },
+  "Data ciphers": {
+    "value": "Шифры данных"
+  },
+  "Empty = from server; lower it if HTTPS stalls (576…1500)": {
+    "value": "Пусто — от сервера; уменьшите, если зависает HTTPS (576…1500)"
+  },
+  "Fallback cipher": {
+    "value": "Запасной шифр"
+  },
+  "Fills the fields below from a profile": {
+    "value": "Заполняет поля ниже из профиля"
+  },
+  "For old servers that do not negotiate the cipher (cipher in .ovpn)": {
+    "value": "Для старых серверов, которые не согласуют шифр (cipher в .ovpn)"
+  },
+  "From file…": {
+    "value": "Из файла…"
+  },
+  "Ignore routes from the server": {
+    "value": "Не принимать маршруты от сервера"
+  },
+  "Key direction": {
+    "value": "Направление ключа"
+  },
+  "Key": {
+    "value": "Ключ"
+  },
+  "Leave both empty if the server signs in by username and password only": {
+    "value": "Оставьте оба пустыми, если вход только по логину и паролю"
+  },
+  "Leave empty if the server signs in by certificate only": {
+    "value": "Оставьте пустым, если вход только по сертификату"
+  },
+  "Limits TCP packet size inside the tunnel. Empty = automatic": {
+    "value": "Ограничивает размер TCP-пакетов внутри туннеля. Пусто — автоматически"
+  },
+  "Load .ovpn file…": {
+    "value": "Загрузить файл .ovpn…"
+  },
+  "MSS fix": {
+    "value": "MSS fix"
+  },
+  "Must match the server. Leave off unless the server requires it": {
+    "value": "Должно совпадать с сервером. Не включайте, если сервер не требует"
+  },
+  "Not set": {
+    "value": "Не задано"
+  },
+  "OpenVPN": {
+    "value": "OpenVPN"
+  },
+  "Origin (OpenVPN profile)": {
+    "value": "Исходник (профиль OpenVPN)"
+  },
+  "Packet authentication": {
+    "value": "Подпись пакетов"
+  },
+  "Protection": {
+    "value": "Защита"
+  },
+  "Select a certificate or key file": {
+    "value": "Выберите файл сертификата или ключа"
+  },
+  "Select an OpenVPN profile": {
+    "value": "Выберите профиль OpenVPN"
+  },
+  "Server certificate name": {
+    "value": "Имя в сертификате сервера"
+  },
+  "The profile asks for a username and password. Enter them below.": {
+    "value": "Профиль требует логин и пароль. Впишите их ниже."
+  },
+  "The profile was not loaded": {
+    "value": "Профиль не загружен"
+  },
+  "This file is not an OpenVPN profile.": {
+    "value": "Этот файл — не профиль OpenVPN."
+  },
+  "Tried when the main one does not answer. One per line: address port protocol": {
+    "value": "Пробуются, если основной не отвечает. По одному в строке: адрес порт протокол"
+  },
+  "route-nopull in .ovpn": {
+    "value": "route-nopull в .ovpn"
+  },
+  "AI chat": {
+    "value": "AI-чат"
+  },
+  "Activate": {
+    "value": "Активировать"
+  },
+  "Promo code": {
+    "value": "Промокод"
+  },
+  "One code works on one device.": {
+    "value": "Один код работает на одном устройстве."
+  },
+  "Learn more": {
+    "value": "Подробнее"
+  },
+  "Bypass permissions": {
+    "value": "Не спрашивать разрешений"
+  },
+  "Read logs": {
+    "value": "Читать журнал"
+  },
+  "Read configs": {
+    "value": "Читать настройки"
+  },
+  "Change configuration": {
+    "value": "Менять конфигурацию"
+  },
+  "Use the app API": {
+    "value": "Пользоваться API приложения"
+  },
+  "Save conversation": {
+    "value": "Сохранить разговор"
+  },
+  "Turn off AI chat": {
+    "value": "Выключить AI-чат"
+  },
+  "AI chat settings": {
+    "value": "Настройки AI-чата"
+  },
+  "May contain addresses of sites and servers.": {
+    "value": "Может содержать адреса сайтов и серверов."
+  },
+  "Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out.": {
+    "value": "Серверы, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются."
+  },
+  "Servers, rules, Directions, DNS, settings and VPN restart.": {
+    "value": "Серверы, правила, направления, DNS, настройки и перезапуск VPN."
+  },
+  "Checks, information about the computer and the network.": {
+    "value": "Проверки, сведения о компьютере и сети."
+  },
+  "Intelligence": {
+    "value": "Уровень ума"
+  },
+  "Higher is smarter and uses up the limit faster.": {
+    "value": "Чем выше, тем умнее ответы и тем быстрее расходуется лимит."
+  },
+  "A text file: the messages and what the assistant did.": {
+    "value": "Текстовый файл: сообщения и что сделала AI-помощь."
+  },
+  "The conversation is removed from this device, the code can be used again.": {
+    "value": "Разговор удаляется с этого устройства, код можно ввести снова."
+  },
+  "Turn off the AI chat?": {
+    "value": "Выключить AI-чат?"
+  },
+  "Turn off": {
+    "value": "Выключить"
+  },
+  "No connection to the chat server. The AI chat stays on.": {
+    "value": "Нет связи с сервером чата. AI-чат остаётся включённым."
+  },
+  "The conversation is saved": {
+    "value": "Разговор сохранён"
+  },
+  "New conversation": {
+    "value": "Новый разговор"
+  },
+  "Message": {
+    "value": "Сообщение"
+  },
+  "Send": {
+    "value": "Отправить"
+  },
+  "Messages are sent to L×Box servers and AI services.": {
+    "value": "Сообщения уходят на серверы L×Box и AI-сервисов."
+  },
+  "Limit used: %d%%": {
+    "value": "Израсходовано лимита: %d%%"
+  },
+  "The assistant acts without asking": {
+    "value": "AI-помощь действует без вопросов"
+  },
+  "The assistant asks before what is not allowed in the settings": {
+    "value": "AI-помощь спрашивает обо всём, что не разрешено в настройках"
+  },
+  "Start a new conversation?": {
+    "value": "Начать новый разговор?"
+  },
+  "Report this answer?": {
+    "value": "Пожаловаться на ответ?"
+  },
+  "The answer and your question will be sent to the L×Box developer.": {
+    "value": "Ответ и ваш вопрос уйдут разработчику L×Box."
+  },
+  "Report": {
+    "value": "Пожаловаться"
+  },
+  "Report sent": {
+    "value": "Жалоба отправлена"
+  },
+  "The report was not sent. Try again later.": {
+    "value": "Жалоба не отправлена. Попробуйте позже."
+  },
+  "What do you need help with?": {
+    "value": "С чем нужна помощь?"
+  },
+  "A site or an app does not open": {
+    "value": "Не открывается сайт или приложение"
+  },
+  "Send one app through a certain country": {
+    "value": "Пустить одно приложение через нужную страну"
+  },
+  "Explain what my rules do": {
+    "value": "Объясни, что делают мои правила"
+  },
+  "Quote": {
+    "value": "Цитировать"
+  },
+  "Report this answer": {
+    "value": "Пожаловаться на ответ"
+  },
+  "Not sent: %s": {
+    "value": "Не отправлено: %s"
+  },
+  "Sent: %s": {
+    "value": "Отправлено: %s"
+  },
+  "Data request": {
+    "value": "Запрос данных"
+  },
+  "Decline": {
+    "value": "Отклонить"
+  },
+  "This cannot be undone.": {
+    "value": "Вернуть будет нельзя."
+  },
+  "Undo changes": {
+    "value": "Откатить"
+  },
+  "Undo all": {
+    "value": "Откатить всё"
+  },
+  "Undo all changes?": {
+    "value": "Откатить все изменения?"
+  },
+  "The settings will return to how they were before the assistant's first change at %s. What you changed yourself after that will be undone too. The VPN may drop for a moment.": {
+    "value": "Настройки станут такими, как до первого изменения помощника в %s. Ваши правки, сделанные после этого, тоже отменятся. VPN может ненадолго прерваться."
+  },
+  "If the connection to the assistant is lost after this, the changes will not be undone automatically.": {
+    "value": "Если после этого пропадёт связь с AI-помощью, изменения не откатятся сами."
+  },
+  "Checking the connection to the assistant…": {
+    "value": "Проверяю связь с AI-помощью…"
+  },
+  "Waiting for the network to check the connection…": {
+    "value": "Жду сеть, чтобы проверить связь…"
+  },
+  "Undoing the changes…": {
+    "value": "Откатываю изменения…"
+  },
+  "All changes were undone.": {
+    "value": "Все изменения отменены."
+  },
+  "The connection to the assistant was lost, the changes were undone.": {
+    "value": "Связь с AI-помощью пропала, изменения отменены."
+  },
+  "The changes were undone, but there is still no connection to the assistant.": {
+    "value": "Изменения отменены, но связи с AI-помощью всё равно нет."
+  },
+  "The connection to the assistant was lost, and the changes could not be undone.": {
+    "value": "Связь с AI-помощью пропала, отменить изменения не удалось."
+  },
+  "The changes could not be undone.": {
+    "value": "Отменить изменения не удалось."
+  },
+  "There is no connection to the assistant after its changes.": {
+    "value": "После изменений помощника связи с ним нет."
+  },
+  "There is no connection to the assistant after its changes. The settings have changed since then: undoing will remove those edits too.": {
+    "value": "После изменений помощника связи с ним нет. С тех пор настройки менялись: откат отменит и эти правки."
+  },
+  "Settings saved. You can bring them back with Undo all.": {
+    "value": "Настройки сохранены. Вернуть их можно кнопкой «Откатить всё»."
+  },
+  "The settings were kept until %s.": {
+    "value": "Настройки были сохранены до %s."
+  },
+  "You can bring it back with “Undo all”.": {
+    "value": "Вернуть можно кнопкой «Откатить всё»."
+  },
+  "The app turned the VPN back on.": {
+    "value": "Приложение снова включило VPN."
+  },
+  "The changes stopped on an error. The app turned the VPN back on.": {
+    "value": "Изменения остановились на ошибке. Приложение снова включило VPN."
+  },
+  "The VPN did not turn back on: %s": {
+    "value": "VPN не включился снова: %s"
+  },
+  "Restart the VPN yourself for it to work on these settings: the system may ask for a password.": {
+    "value": "Чтобы VPN заработал на этих настройках, перезапустите его сами: система может спросить пароль."
+  },
+  "The VPN is off, turn it on yourself: the system may ask for a password.": {
+    "value": "VPN выключен, включите его сами: система может спросить пароль."
+  },
+  "The VPN is still on, turn it off yourself if you do not need it: the system may ask for a password.": {
+    "value": "VPN остался включён. Если он не нужен, выключите его сами: система может спросить пароль."
+  },
+  "the system may ask for a password, turn it on yourself": {
+    "value": "система может спросить пароль, включите его сами"
+  },
+  "The changes made by the AI chat were just undone while this window is open.\n\nReload settings — read the restored settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the restored settings.": {
+    "value": "Изменения AI-чата только что отменены, пока это окно открыто.\n\nПеречитать — загрузить возвращённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет возвращённые настройки."
+  },
+  "What will be lost": {
+    "value": "Что будет потеряно"
+  },
+  "Cancelled": {
+    "value": "Отменено"
+  },
+  "Allow": {
+    "value": "Разрешить"
+  },
+  "Apply all": {
+    "value": "Применить всё"
+  },
+  "Deletion": {
+    "value": "Удаление"
+  },
+  "Needs attention": {
+    "value": "Требует внимания"
+  },
+  "It brings back what was deleted too.": {
+    "value": "Вернёт и удалённое."
+  },
+  "It brings back everything except what cannot be brought back.": {
+    "value": "Вернёт всё, кроме того, что вернуть нельзя."
+  },
+  "Changes": {
+    "value": "Изменения"
+  },
+  "Checks": {
+    "value": "Проверки"
+  },
+  "uses key: %s": {
+    "value": "использует ключ: %s"
+  },
+  "uses key: %s → %s": {
+    "value": "использует ключ: %s → %s"
+  },
+  "Thank you, the rating is sent": {
+    "value": "Спасибо, оценка отправлена"
+  },
+  "What went wrong? (optional)": {
+    "value": "Что было не так? (необязательно)"
+  },
+  "The rating was not sent. Try again later.": {
+    "value": "Оценка не отправлена. Повторите позже."
+  },
+  "Good": {
+    "value": "Хорошо"
+  },
+  "Bad": {
+    "value": "Плохо"
+  },
+  "How was the conversation?": {
+    "value": "Как вам разговор?"
+  },
+  "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings. What it does without asking is set in the chat settings.": {
+    "value": "Опишите проблему или что хотите настроить. AI-помощь сама читает настройки и журнал приложения и вносит изменения. Ключи, пароли и секретная часть ссылок на подписки из настроек вырезаются. Что она делает без вопросов, задаётся в настройках чата."
+  },
+  "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
+    "value": "Активируя, даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
+  },
+  "I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
+    "value": "Даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
+  },
+  "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out.": {
+    "value": "Серверы с адресами, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются."
+  },
+  "Operating system and its version, launcher and core versions, how the core is started.": {
+    "value": "Операционная система и её версия, версии лаунчера и ядра, способ запуска ядра."
+  },
+  "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent.": {
+    "value": "Сетевые интерфейсы с адресами, маршруты по умолчанию, DNS, включён ли VPN. От внешнего адреса уходит только начало."
+  },
+  "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay.": {
+    "value": "Этот удалится с компьютера. На сервере он останется до 30 дней вместе с краткой заметкой AI-помощи о нём. Уже внесённые изменения останутся."
+  },
+  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations.": {
+    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней. Промокод можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
+  },
+  "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine.": {
+    "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN и изменением на подключённой машине она всё же спросит."
+  },
+  "The assistant does what is on below without asking. It asks in the chat about the rest.": {
+    "value": "Включённое ниже AI-помощь делает без вопросов. Об остальном спрашивает в чате."
+  },
+  "Your ID in the chat. If something is wrong, send it to the developer to find your conversations.": {
+    "value": "Ваш номер в чате. Если что-то не так, пришлите его разработчику, он найдёт ваши разговоры."
+  },
+  "The assistant reads your settings and makes the changes itself. It asks before deleting data.": {
+    "value": "AI-помощь сама читает настройки и вносит изменения. Перед удалением данных спросит."
+  },
+  "The assistant asks before what you have not allowed in the chat settings.": {
+    "value": "AI-помощь спрашивает о том, что вы не разрешили в настройках чата."
+  },
+  "Low": {
+    "value": "Низкий"
+  },
+  "Medium": {
+    "value": "Средний"
+  },
+  "High": {
+    "value": "Высокий"
+  },
+  "No connection to the chat server.": {
+    "value": "Нет связи с сервером чата."
+  },
+  "This code does not exist. Check the letters and numbers.": {
+    "value": "Такого кода нет. Проверьте буквы и цифры."
+  },
+  "This code is already taken by another device. Look for another one.": {
+    "value": "Этот код уже привязан к другому устройству. Ищите другой."
+  },
+  "This code was revoked.": {
+    "value": "Этот код отозван."
+  },
+  "Too many attempts. Try again in an hour.": {
+    "value": "Слишком много попыток. Попробуйте через час."
+  },
+  "local proxy": {
+    "value": "локальный прокси"
+  },
+  "from your message": {
+    "value": "из вашего сообщения"
+  },
+  "saved in the app": {
+    "value": "сохранён в приложении"
+  },
+  "%s, key %d": {
+    "value": "%s, ключ %d"
+  },
+  "[key: %s]": {
+    "value": "[ключ: %s]"
+  },
+  "App settings": {
+    "value": "Настройки приложения"
+  },
+  "Logs of the launcher and the core": {
+    "value": "Журналы лаунчера и ядра"
+  },
+  "Computer": {
+    "value": "Компьютер"
+  },
+  "No connection to the chat server. Your message is not lost.": {
+    "value": "Нет связи с сервером чата. Сообщение не потеряно."
+  },
+  "The assistant did not answer. Your message is not lost.": {
+    "value": "AI-помощь не ответила. Сообщение не потеряно."
+  },
+  "The limit of this promo code is used up.": {
+    "value": "Лимит этого промокода исчерпан."
+  },
+  "Your promo code was revoked. The chat is closed on this device.": {
+    "value": "Ваш промокод отозван. Чат на этом устройстве закрыт."
+  },
+  "You have sent %d messages in an hour. You can write again at %s.": {
+    "value": "Вы отправили %d сообщений за час. Написать снова можно в %s."
+  },
+  "The assistant has reached its limit for today. It will be back at %s.": {
+    "value": "На сегодня лимит AI-помощи исчерпан. Она вернётся в %s."
+  },
+  "The assistant has reached its limit for today. It will be back tomorrow at %s.": {
+    "value": "На сегодня лимит AI-помощи исчерпан. Она вернётся завтра в %s."
+  },
+  "You": {
+    "value": "Вы"
+  },
+  "Assistant": {
+    "value": "AI-помощь"
+  },
+  "asked later": {
+    "value": "спросила позже"
+  },
+  "🤖 AI assistant": {
+    "value": "🤖 AI-помощница"
+  },
+  "Ask in plain words: it finds why a site does not open and changes the settings for you.": {
+    "value": "Спросите своими словами: найдёт, почему не открывается сайт, и поменяет настройки за вас."
+  },
+  "This link is empty or damaged": {
+    "value": "Ссылка пустая или повреждена"
+  },
+  "This link has no subscription address": {
+    "value": "В ссылке нет адреса подписки"
+  },
+  "This link has a subscription address instead of a server": {
+    "value": "В ссылке адрес подписки, а не сервер"
+  },
+  "This link is too large": {
+    "value": "Ссылка слишком большая"
+  },
+  "lxbox:// link": {
+    "value": "Ссылка lxbox://"
+  },
+  "Open lxbox:// links in this app": {
+    "value": "Открывать ссылки lxbox:// в этой программе"
+  },
+  "These links are now opened by: %s": {
+    "value": "Сейчас эти ссылки открывает: %s"
+  },
+  "Windows keeps another app for these links. Change it in Windows Settings → Apps → Default apps": {
+    "value": "В Windows для этих ссылок выбрана другая программа. Изменить: Параметры → Приложения → Приложения по умолчанию"
+  },
+  "macOS sets this up itself while the app is installed": {
+    "value": "macOS делает это сама, пока программа установлена"
+  },
+  "You can disable it instead and enable it again later.": {
+    "value": "Можно не удалять, а выключить: потом получится включить снова."
+  },
+  "The other changes will be applied.": {
+    "value": "Остальные изменения применятся."
+  },
+  "Disabled": {
+    "value": "Выключено"
+  },
+  "What did you like? (optional)": {
+    "value": "Что понравилось? (необязательно)"
+  },
+  "The answer was not saved.": {
+    "value": "Ответ не сохранён."
+  },
+  "No answer yet.": {
+    "value": "Ответа ещё нет."
+  },
+  "Not run: the step before it failed.": {
+    "value": "Не выполнено: предыдущий шаг завершился ошибкой."
+  },
+  "Not run.": {
+    "value": "Не выполнено."
+  },
+  "Request body": {
+    "value": "Тело запроса"
+  },
+  "A deletion comes next, it will be asked about separately.": {
+    "value": "Потом — удаление, о нём спросим отдельно."
+  },
+  "A change that needs attention comes next, it will be asked about separately.": {
+    "value": "Потом — изменение, которое требует внимания, о нём спросим отдельно."
+  },
+  "Then %d more to do.": {
+    "value": {
+      "one": "Потом — ещё %d действие.",
+      "few": "Потом — ещё %d действия.",
+      "many": "Потом — ещё %d действий.",
+      "other": "Потом — ещё %d действия."
+    }
+  },
+  "Send keys to new addresses": {
+    "value": "Отправлять ключ на новый адрес"
+  },
+  "The key of a server or a subscription, where it is not used yet.": {
+    "value": "Ключ сервера или подписки, который там ещё не используется."
+  },
+  "Lines shown: %d of %d": {
+    "value": "Показано строк: %d из %d"
+  },
+  "%d requests": {
+    "value": {
+      "one": "%d запрос",
+      "few": "%d запроса",
+      "many": "%d запросов",
+      "other": "%d запроса"
+    }
+  },
+  "%d tokens": {
+    "value": {
+      "one": "%d токен",
+      "few": "%d токена",
+      "many": "%d токенов",
+      "other": "%d токена"
+    }
+  },
+  "%s model": {
+    "value": "Модель %s"
+  },
+  "%s s": {
+    "value": "%s с"
+  },
+  "%s: answers": {
+    "value": "%s: отвечает"
+  },
+  "%s: checking…": {
+    "value": "%s: проверяю…"
+  },
+  "%s: could not be checked": {
+    "value": "%s: проверить не удалось"
+  },
+  "%s: not checked, no connection to the L×Box server": {
+    "value": "%s: не проверена, нет связи с сервером L×Box"
+  },
+  "%s: refused": {
+    "value": "%s: отказ"
+  },
+  "%sK tokens": {
+    "value": "%s тыс. токенов"
+  },
+  "%sM tokens": {
+    "value": "%s млн токенов"
+  },
+  "1 request": {
+    "value": "1 запрос"
+  },
+  "API key": {
+    "value": "API-ключ"
+  },
+  "Check connection": {
+    "value": "Проверить связь"
+  },
+  "Check the proxy of the environment.": {
+    "value": "Проверьте прокси из окружения системы."
+  },
+  "Choose another server.": {
+    "value": "Выберите другой сервер."
+  },
+  "Click Create API key. If it asks for a project, choose Create project, any name will do.": {
+    "value": "Нажмите Create API key. Если спросит проект — Create project, имя любое."
+  },
+  "Click “Check connection”.": {
+    "value": "Нажмите «Проверить связь»."
+  },
+  "Connect your own model": {
+    "value": "Подключить свою модель"
+  },
+  "Copy the key (Copy key), come back here and paste it.": {
+    "value": "Скопируйте ключ (Copy key), вернитесь сюда и вставьте."
+  },
+  "Debug API": {
+    "value": "Debug API"
+  },
+  "Delete the key": {
+    "value": "Удалить ключ"
+  },
+  "Delete the key?": {
+    "value": "Удалить ключ?"
+  },
+  "Enter promo code": {
+    "value": "Ввести промокод"
+  },
+  "Enter the key to connect the model.": {
+    "value": "Чтобы подключить модель, введите ключ."
+  },
+  "L×Box server: checking…": {
+    "value": "Сервер L×Box: проверяю…"
+  },
+  "L×Box server: connected": {
+    "value": "Сервер L×Box: есть связь"
+  },
+  "L×Box server: connected by the backup address": {
+    "value": "Сервер L×Box: есть связь через запасной адрес"
+  },
+  "L×Box server: no connection": {
+    "value": "Сервер L×Box: нет связи"
+  },
+  "Model usage": {
+    "value": "Расход модели"
+  },
+  "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
+    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+  },
+  "No connection to %s through the VPN. Choose another server.": {
+    "value": "Нет связи с %s через VPN. Выберите другой сервер."
+  },
+  "No connection to %s through the proxy of the environment. Check that proxy.": {
+    "value": "Нет связи с %s через прокси из окружения системы. Проверьте этот прокси."
+  },
+  "No connection to %s.": {
+    "value": "Нет связи с %s."
+  },
+  "No connection to %s. Try turning on the VPN.": {
+    "value": "Нет связи с %s. Попробуйте включить VPN."
+  },
+  "Only this chat is counted here. The numbers in your %s account may differ.": {
+    "value": "Здесь только этот чат. В кабинете %s цифры могут отличаться."
+  },
+  "Open Google AI Studio with the button below. You need a Google account.": {
+    "value": "Откройте Google AI Studio: кнопка ниже, нужен аккаунт Google."
+  },
+  "Own model": {
+    "value": "Своя модель"
+  },
+  "The saved API keys of all your models are removed too.": {
+    "value": "Сохранённые API-ключи всех ваших моделей тоже удалятся."
+  },
+  "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
+    "value": "Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+  },
+  "The chat will go on with the promo code, the conversation stays.": {
+    "value": "Чат продолжит работать на промокоде, разговор останется."
+  },
+  "The code comes from the L×Box developer.": {
+    "value": "Код выдаёт разработчик L×Box."
+  },
+  "The conversation and the saved API keys of all your models are removed from this device.": {
+    "value": "Разговор и сохранённые API-ключи всех ваших моделей удаляются с этого устройства."
+  },
+  "The key stays on this device. The conversation is kept on our server for 30 days.": {
+    "value": "Ключ остаётся на устройстве. Переписка хранится на нашем сервере 30 дней."
+  },
+  "The model could not be checked. Try again later.": {
+    "value": "Не удалось проверить модель. Попробуйте позже."
+  },
+  "This conversation": {
+    "value": "Этот разговор"
+  },
+  "Today": {
+    "value": "Сегодня"
+  },
+  "Today by model": {
+    "value": "Сегодня по моделям"
+  },
+  "Today: %s": {
+    "value": "Сегодня: %s"
+  },
+  "Try turning on the VPN.": {
+    "value": "Попробуйте включить VPN."
+  },
+  "Turn on the chat again": {
+    "value": "Включить чат снова"
+  },
+  "Use the promo code": {
+    "value": "Перейти на промокод"
+  },
+  "Without the key the AI chat turns off and the conversation is erased from this device. On the server the conversation is kept for up to 30 days.": {
+    "value": "Без ключа AI-чат выключится, а разговор сотрётся с этого устройства. На сервере разговор хранится до 30 дней."
+  },
+  "You can try again at %s.": {
+    "value": "Повторить можно в %s."
+  },
+  "You can try again in %d s.": {
+    "value": "Повторить можно через %d с."
+  },
+  "You can try again now.": {
+    "value": "Можно повторить."
+  },
+  "You do not need to set up payment (Set up billing).": {
+    "value": "Оплату (Set up billing) подключать не нужно."
+  },
+  "Your limits at %s": {
+    "value": "Ваши лимиты в %s"
+  },
+  "Your own model will ask before every change. You can change this in the chat settings.": {
+    "value": "Своя модель будет спрашивать перед каждым изменением. Поменять это можно в настройках чата."
+  },
+  "past the VPN": {
+    "value": "мимо VPN"
+  },
+  "path unknown": {
+    "value": "путь неизвестен"
+  },
+  "via %s": {
+    "value": "через %s"
+  },
+  "via the proxy of the environment": {
+    "value": "через прокси из окружения системы"
+  },
+  "without VPN": {
+    "value": "без VPN"
+  },
+  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days.": {
+    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней."
+  },
+  "node %q is left out: it is opened through %q, which is not available": {
+    "value": "узел %q исключён: он открывается через %q, а этот сервер недоступен"
+  },
+  "node %q is left out: it is opened through another server, but %s": {
+    "value": "узел %q исключён: он открывается через другой сервер, но %s"
+  },
+  "the protocol of the node does not support it": {
+    "value": "протокол узла этого не поддерживает"
+  },
+  "sing-box core is built without %s": {
+    "value": "ядро sing-box собрано без %s"
+  },
+  "sing-box core %s does not support %s (need %s or newer) — update the core on the Local tab": {
+    "value": "ядро sing-box %s не поддерживает %s (нужно %s или новее) — обновите ядро на вкладке «Локально»"
+  },
+  "the version of the sing-box core is unknown, %s needs %s or newer": {
+    "value": "версия ядра sing-box неизвестна, для %s нужно %s или новее"
+  },
+  "A mixin is your own edit of the finished config: a path, an action and a JSON value. Mixins are applied last on every build, from top to bottom.": {
+    "value": "Миксин — ваша правка готового конфига: путь, действие и JSON-значение. Миксины применяются последними при каждой сборке, сверху вниз."
+  },
+  "No mixins yet. Add one to put into the config what the other tabs do not offer: an extra inbound, a field of a server, a core setting.": {
+    "value": "Миксинов пока нет. Добавьте миксин, чтобы внести в конфиг то, чего нет на других вкладках: ещё один inbound, поле сервера, настройку ядра."
+  },
+  "Add mixin": {
+    "value": "Добавить миксин"
+  },
+  "Mixins": {
+    "value": "Миксины"
+  },
+  "Checking the mixins against the config…": {
+    "value": "Проверяю миксины по конфигу…"
+  },
+  "The config was not built, mixins are not checked: %v": {
+    "value": "Конфиг не собран, миксины не проверены: %v"
+  },
+  "A mixin that cannot be applied stops the build: the previous config stays in use. Fix it or switch it off.": {
+    "value": "Миксин, который не применяется, останавливает сборку: в работе остаётся прежний конфиг. Исправьте его или выключите."
+  },
+  "Delete the mixin \"%s\"?": {
+    "value": "Удалить миксин «%s»?"
+  },
+  "adds to the end of the list": {
+    "value": "добавляет в конец списка"
+  },
+  "adds to the start of the list": {
+    "value": "добавляет в начало списка"
+  },
+  "inserts before the first match": {
+    "value": "вставляет перед первым совпадением"
+  },
+  "inserts after the last match": {
+    "value": "вставляет после последнего совпадения"
+  },
+  "replaces every match": {
+    "value": "заменяет каждое совпадение"
+  },
+  "adds or replaces fields, the others stay": {
+    "value": "дописывает или заменяет поля, остальные остаются"
+  },
+  "removes every match or its fields": {
+    "value": "удаляет каждое совпадение или его поля"
+  },
+  "any text, may be empty": {
+    "value": "любой текст, можно оставить пустым"
+  },
+  "Suggestions": {
+    "value": "Подсказки"
+  },
+  "Whole node": {
+    "value": "Узел целиком"
+  },
+  "Keys": {
+    "value": "Ключи"
+  },
+  "Format": {
+    "value": "Форматировать"
+  },
+  "Name the keys to remove, separated by commas.": {
+    "value": "Назовите ключи, которые удалить, через запятую."
+  },
+  "The config is not built yet: only the syntax is checked.": {
+    "value": "Конфиг ещё не собран: проверяется только синтаксис."
+  },
+  "The config was not built, only the syntax is checked: %v": {
+    "value": "Конфиг не собран, проверяется только синтаксис: %v"
+  },
+  "matches: %d": {
+    "value": "совпадений: %d"
+  },
+  "before the first": {
+    "value": "перед первым"
+  },
+  "after the last": {
+    "value": "после последнего"
+  },
+  "Edit mixin": {
+    "value": "Изменить миксин"
+  },
+  "Mixin \"%s\": %s": {
+    "value": "Миксин «%s»: %s"
+  },
+  "Fix the mixin or switch it off on the Mixins tab.": {
+    "value": "Исправьте миксин или выключите его на вкладке «Миксины»."
+  },
+  "no servers yet": {
+    "value": "серверов пока нет"
+  },
+  "The core rejected this config. Save keeps your settings, but the VPN goes on using the previous config until you fix this:\n%v": {
+    "value": "Ядро отвергло этот конфиг. Save сохранит настройки, но VPN будет работать на прежнем конфиге, пока вы не исправите ошибку:\n%v"
+  },
+  "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json.": {
+    "value": "При входе на вкладку конфиг собирается целиком в памяти: разбираются источники, проверяются ссылки, цепочки и группы. Файлы не меняются, ядро не перезапускается, итог виден в отчёте ниже. Save записывает настройки и пересобирает рабочий config.json."
+  },
+  "Custom address": {
+    "value": "Свой адрес"
+  },
+  "API address (URL)": {
+    "value": "Адрес API (URL)"
+  },
+  "Protocol: OpenAI-compatible": {
+    "value": "Протокол: OpenAI-совместимый"
+  },
+  "The owner of this address sees your key and the conversation": {
+    "value": "Владелец адреса видит ваш ключ и переписку"
+  },
+  "Get a key": {
+    "value": "Где взять ключ"
+  },
+  "Models": {
+    "value": "Модели"
+  },
+  "Models, tried from top to bottom": {
+    "value": "Модели — пробуем сверху вниз"
+  },
+  "Low (at least one is needed)": {
+    "value": "Низкий (нужна хотя бы одна)"
+  },
+  "Choose or type": {
+    "value": "Выбрать или вписать"
+  },
+  "The service did not send a list of models. Type the names by hand": {
+    "value": "Сервис не отдал список моделей. Впишите имена вручную"
+  },
+  "Fits": {
+    "value": "Подходит"
+  },
+  "Cannot call functions": {
+    "value": "Не умеет вызывать функции"
+  },
+  "Restore defaults": {
+    "value": "Вернуть исходные"
+  },
+  "The service did not accept the key.": {
+    "value": "Сервис не принял ключ."
+  },
+  "Enter an address like https://example.com/v1": {
+    "value": "Введите адрес вида https://example.com/v1"
+  },
+  "Enter the API address.": {
+    "value": "Введите адрес API."
+  },
+  "Add at least one model to Low.": {
+    "value": "Добавьте хотя бы одну модель в «Низкий»."
+  },
+  "Only letters, digits and _ . : / @ ~ + -, up to 120 characters.": {
+    "value": "Только латинские буквы, цифры и _ . : / @ ~ + -, до 120 знаков."
+  },
+  "The model needs a context window of at least 128K tokens": {
+    "value": "Нужна модель с окном от 128 тысяч токенов"
+  },
+  "Shown %d of %d. Type to narrow the list.": {
+    "value": "Показано %d из %d. Начните вводить имя, и список сузится."
+  },
+  "Add “%s”": {
+    "value": "Добавить «%s»"
+  },
+  "Open %s": {
+    "value": "Открыть %s"
+  },
+  "The key does not go to our server. The conversation is kept there for 30 days.": {
+    "value": "Ключ на наш сервер не уходит. Разговор хранится там 30 дней."
+  },
+  "Your key of Google or another service, no promo code.": {
+    "value": "Ваш ключ Google или другого сервиса, промокод не нужен."
+  },
+  "The service sent a list: %d models": {
+    "value": {
+      "one": "Сервис отдал список: %d модель",
+      "few": "Сервис отдал список: %d модели",
+      "many": "Сервис отдал список: %d моделей",
+      "other": "Сервис отдал список: %d модели"
+    }
+  },
+  "The service sent a list: 1 model": {
+    "value": "Сервис отдал список: 1 модель"
+  },
+  "Small context window": {
+    "value": "Маленькое окно контекста"
+  },
+  "The chat does not use this key, the conversation stays.": {
+    "value": "Чат этим ключом не пользуется, разговор останется."
+  },
+  "An http:// address: the key goes unencrypted": {
+    "value": "Адрес http:// — ключ идёт без шифрования"
   }
 }

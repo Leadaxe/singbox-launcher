@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 )
 
@@ -49,7 +50,7 @@ func showAggregateDetail(parent fyne.Window, title, text string) {
 	body.TextStyle = fyne.TextStyle{Monospace: true}
 	scroll := container.NewScroll(body)
 	scroll.SetMinSize(fyne.NewSize(560, 320))
-	d := dialog.NewCustom(title, "Close", scroll, parent)
+	d := dialog.NewCustom(title, locale.T("Close"), scroll, parent)
 	d.Resize(fyne.NewSize(620, 400))
 	d.Show()
 }

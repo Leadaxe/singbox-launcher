@@ -115,9 +115,6 @@ type BuildTarget struct {
 	// неизвестна, гейт по версии не применяется. Теги сборки её ядра паспорт
 	// не несёт: гейт по тегу и проба цепочек для машины не применяются.
 	CoreVersion string
-	// SettingsVars — переменные Settings профиля машины (name → value) для
-	// `@name` в опциях Направлений; пустое значение = умолчание шаблона.
-	SettingsVars map[string]string
 }
 
 // ProxySource represents a proxy subscription source
@@ -327,6 +324,10 @@ type CanonicalNode struct {
 	OriginKind string
 	// Detour — личный detour узла (server only).
 	Detour *NodeLink
+	// HandshakeDetour — через кого открывается туннель узла (server only,
+	// контракт 1.1.261): дальше трафик идёт напрямую. Цель недоступна — узел
+	// в конфиг не идёт.
+	HandshakeDetour *NodeLink
 	// Hops — позиции цепочки, ближний первым (chain only).
 	Hops []NodeLink
 	// Group — провайдерская группа (auto only).
@@ -861,6 +862,9 @@ type OutboundUpdate struct {
 	// одинаковое. Различает происхождение: этот флаг ставит только сегодняшняя
 	// форма, а legacy-патчи его не имеют и чистятся как прежде.
 	//
+	// Ключ options со значением null в таком патче — удалённый человеком.
+	// Такой патч без полей у собственной записи — MarkOwnBody.
+	//
 	// omitempty: патчи без очистки поля пишутся как раньше, байт-в-байт.
 	Explicit bool `json:"explicit,omitempty"`
 }
@@ -881,6 +885,41 @@ func (oc *Direction) IsPresetRef() bool {
 	return oc.Ref != "" && oc.Ref != RefTemplate
 }
 
+// HasOwnBody — собственная запись говорит о своём теле: в ней есть хоть одно
+// поле или осознанная правка. Без этого {tag, type} — одно имя: так лаунчер до
+// v1.6.0 писал в бэкап ссылочное Направление, и пустое там значит «не задано».
+func (d *Direction) HasOwnBody() bool {
+	return !d.bodyEmpty() || d.IsSetEmpty()
+}
+
+// bodyEmpty — в записи нет ни одного поля тела, кроме type и comment.
+func (d *Direction) bodyEmpty() bool {
+	return len(d.Filters) == 0 && len(d.AddOutbounds) == 0 && len(d.Options) == 0 && len(d.PreferredDefault) == 0 && d.Auto == nil
+}
+
+// IsSetEmpty — собственная запись без единого поля задана такой человеком:
+// ничего из пресета, options тоже, она не берёт.
+func (d *Direction) IsSetEmpty() bool {
+	if !d.bodyEmpty() {
+		return false
+	}
+	for _, u := range d.Updates {
+		if u.Ref == RefUser && u.Explicit {
+			return true
+		}
+	}
+	return false
+}
+
+// MarkOwnBody отмечает собственную запись без единого поля как заданную такой:
+// все узлы, без включений. Отметка — осознанная правка без полей: на тело она не
+// действует, а включённый пресет с этим тегом не примет запись за одно имя.
+func (d *Direction) MarkOwnBody() {
+	if d.Ref == "" && !d.HasOwnBody() {
+		d.Updates = append(append([]OutboundUpdate(nil), d.Updates...), OutboundUpdate{Ref: RefUser, Patch: map[string]interface{}{}, Explicit: true})
+	}
+}
+
 // UnsetSourceIndex means SourceIndex was not assigned; exclude_from_global must not apply.
 const UnsetSourceIndex = -1
 
@@ -897,6 +936,7 @@ const (
 	NodeSourceXray    = "xray"
 	NodeSourceWGConf  = "wgconf"
 	NodeSourceAmnezia = "amnezia"
+	NodeSourceOvpn    = "ovpn"
 	// NodeSourceOther — вход, которому правила по входу не делают
 	// исключений (контракт 1.1.87, PARSING_PRINCIPLES §10.4): sing-box JSON
 	// узла подписки. Вход `singbox` получает ТОЛЬКО авторское тело (свой
@@ -1034,6 +1074,12 @@ type ParsedNode struct {
 	// CanonicalDetour — личный detour узла из канона v7 (NodeLink).
 	// Резолвится единым резолвом на проходе 2; в body не запекается.
 	CanonicalDetour *NodeLink
+	// CanonicalHandshakeDetour — ссылка handshake_detour записи узла; тем же
+	// резолвом и на тех же условиях, что CanonicalDetour.
+	CanonicalHandshakeDetour *NodeLink
+	// HandshakePath — теги, через которые идёт открытие туннеля; пишет резолв
+	// ссылок вместе с handshake_detour.
+	HandshakePath []string
 	// CanonicalLink — та же идентичность, но у КАЖДОГО узла канона, а не
 	// только у носителя секций (SPEC 132).
 	//
@@ -1197,6 +1243,7 @@ var protocolDisplayNames = map[string]string{
 	"hysteria":       "Hysteria",
 	"hysteria2":      "Hysteria2",
 	"masque":         "MASQUE",
+	"masque-client":  "MASQUE",
 	"naive":          "Naive",
 	"openconnect":    "OpenConnect",
 	"openvpn":        "OpenVPN",

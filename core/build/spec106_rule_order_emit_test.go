@@ -99,7 +99,7 @@ func TestEmitFollowsRuleOrderAxis(t *testing.T) {
 			presetStateRule("private-ips", 950),
 		},
 	}
-	out, err := MergePresetsIntoRoute(json.RawMessage(`{"rules":[],"rule_set":[]}`), ctx)
+	out, _, _, err := mergePresetsIntoRouteNamed(json.RawMessage(`{"rules":[],"rule_set":[]}`), ctx)
 	if err != nil {
 		t.Fatalf("merge: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestEmitAnchorsUnmarkedPresetFromTemplate(t *testing.T) {
 			presetRule("traffic-processing", nil, true),
 		},
 	}
-	out, err := MergePresetsIntoRoute(json.RawMessage(`{"rules":[],"rule_set":[]}`), ctx)
+	out, _, _, err := mergePresetsIntoRouteNamed(json.RawMessage(`{"rules":[],"rule_set":[]}`), ctx)
 	if err != nil {
 		t.Fatalf("merge: %v", err)
 	}

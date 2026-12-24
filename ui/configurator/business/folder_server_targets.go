@@ -8,8 +8,10 @@
 package business
 
 import (
+	"singbox-launcher/internal/textnorm"
 	"strings"
 
+	"singbox-launcher/core/config"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -68,8 +70,7 @@ func FolderServerTag(model *wizardmodels.WizardModel, tag string) bool {
 }
 
 // emittedUnder — выпустит ли сборка сервер под его тегом, без суффикса. Пул
-// узлов построен — по нему (та же эмиссия, что у сборки), иначе — по порядку
-// источников.
+// узлов построен — по нему, иначе — по раздаче тегов той же эмиссией.
 func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) bool {
 	if len(model.NodePool) > 0 {
 		final := map[ownServerKey]string{}
@@ -80,8 +81,46 @@ func emittedUnder(model *wizardmodels.WizardModel) func(corestate.OwnServer) boo
 		}
 		return func(o corestate.OwnServer) bool { return final[keyOfLink(o.Link)] == o.Tag }
 	}
-	first := firstTagHolders(model.Sources)
-	return func(o corestate.OwnServer) bool { return !heldEarlier(first, o) }
+	holders := memoTagHolders(model)
+	return func(o corestate.OwnServer) bool { return !heldEarlier(holders, o) }
+}
+
+// memoTagHolders — finalTagHolders с памятью до следующей правки модели.
+func memoTagHolders(model *wizardmodels.WizardModel) map[string]config.FinalNodeTag {
+	// Списки целей собирает каждая строка правил, а проход идёт по всем узлам:
+	// до следующей правки модели он один. Ревизия 0 — модель ещё без счёта.
+	// Теги групп пресетов — в ключе: не всякая правка пресета поднимает
+	// ревизию.
+	presets := strings.Join(collectActivePresetOutboundTags(model), "\x00")
+	holders := model.FinalTagHoldersMemo
+	if holders == nil || model.Revision == 0 || model.FinalTagHoldersMemoRev != model.Revision ||
+		model.FinalTagHoldersMemoPresets != presets {
+		holders = finalTagHolders(model)
+		model.FinalTagHoldersMemo, model.FinalTagHoldersMemoRev = holders, model.Revision
+		model.FinalTagHoldersMemoPresets = presets
+	}
+	return holders
+}
+
+// templateSystemTags — теги шаблона, с которыми свёртка проигрывает спор за
+// имя, — те же, что у сборки. Группы пресетов сюда не входят: они уже стоят
+// Направлениями (namingParserConfig).
+func templateSystemTags(model *wizardmodels.WizardModel) []string {
+	return model.TemplateData.SystemOutboundTags()
+}
+
+// finalTagHolders — кому сборка отдаст каждый финальный тег. Построенная
+// свёртка стоит раньше всех источников: Source = -1.
+func finalTagHolders(model *wizardmodels.WizardModel) map[string]config.FinalNodeTag {
+	nodes, replaces := config.FinalNodeTags(namingParserConfig(model), templateSystemTags(model))
+	out := make(map[string]config.FinalNodeTag, len(nodes)+len(replaces))
+	for _, tag := range replaces {
+		out[tag] = config.FinalNodeTag{Tag: tag, Source: -1}
+	}
+	for _, n := range nodes {
+		out[n.Tag] = n
+	}
+	return out
 }
 
 // ownServerKey — адрес сервера для карт.
@@ -93,42 +132,10 @@ func keyOfLink(l corestate.NodeLink) ownServerKey {
 	return ownServerKey{strings.TrimSpace(l.FolderID), l.Tag}
 }
 
-// firstTagHolders — кто на сборке первым займёт финальный тег: позиция в
-// sources[] и nodes[]. Выключенный узел включённого контейнера имя занимает,
-// выключенный источник — нет (NODE_LINK.md §3, uniq).
-func firstTagHolders(sources []corestate.Source) map[string][2]int {
-	out := map[string][2]int{}
-	claim := func(tag string, i, j int) {
-		if _, taken := out[tag]; tag != "" && !taken {
-			out[tag] = [2]int{i, j}
-		}
-	}
-	for i := range sources {
-		s := &sources[i]
-		if !s.Enabled {
-			continue
-		}
-		switch s.Kind {
-		case corestate.SourceKindServer, corestate.SourceKindAuto:
-			tag, _ := corestate.NodeLinkFinalTag(nil, s.NodeTagOrLabel())
-			claim(tag, i, -1)
-		case corestate.SourceKindFolder, corestate.SourceKindSubscription:
-			for j := range s.Nodes {
-				n := &s.Nodes[j]
-				if n.IsUnsupported() || n.Kind == corestate.SourceKindChain {
-					continue
-				}
-				tag, _ := corestate.NodeLinkFinalTag(s.TagPolicy, s.NodeEmitTag(n))
-				claim(tag, i, j)
-			}
-		}
-	}
-	return out
-}
-
-func heldEarlier(first map[string][2]int, o corestate.OwnServer) bool {
-	at, ok := first[o.Tag]
-	return ok && (at[0] < o.Source || at[0] == o.Source && at[1] < o.Node)
+// heldEarlier — финальный тег сервера займёт свёртка или узел, стоящий выше.
+func heldEarlier(holders map[string]config.FinalNodeTag, o corestate.OwnServer) bool {
+	at, ok := holders[o.Tag]
+	return ok && (at.Source < o.Source || at.Source == o.Source && o.InFolder() && at.Raw != o.Link.Tag)
 }
 
 // captureOwnServers — свои серверы до правки (для retargetOwnServers).
@@ -165,7 +172,7 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 		byKey[keyOfLink(after[i].Link)] = i
 	}
 	var owners map[string]string
-	var first map[string][2]int
+	var holders map[string]config.FinalNodeTag
 	renames := map[string]string{}
 	lost := map[string]bool{}
 	for i, was := range before {
@@ -183,13 +190,13 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 		now := after[at]
 		if owners == nil {
 			owners = ModelTagOwners(m)
-			first = firstTagHolders(m.Sources)
+			holders = finalTagHolders(m)
 		}
 		if owners[was.Tag] != "" || !holdsTag(before, i) &&
 			(corestate.HasNamesake(before, i) || !was.On && anyNamesake(before, i)) {
 			continue
 		}
-		if heldEarlier(first, now) ||
+		if heldEarlier(holders, now) ||
 			now.InFolder() && (owners[now.Tag] != "" || corestate.HasNamesake(after, at)) {
 			lost[was.Tag] = true
 			continue
@@ -385,4 +392,38 @@ func SwitchTargets(m *wizardmodels.WizardModel, tags map[string]bool, target str
 		}
 		return name, rootRefMiss
 	})
+}
+
+// RootServerConfigTag — имя корневого сервера at в собранном конфиге, если
+// сборка дала ему не то, что записано (тёзка получает «Имя #2»). Иначе и для
+// выключенного источника — пусто.
+func RootServerConfigTag(model *wizardmodels.WizardModel, at int) string {
+	if model == nil || model.TemplateData == nil || at < 0 || at >= len(model.Sources) {
+		return ""
+	}
+	src := &model.Sources[at]
+	if src.Kind != corestate.SourceKindServer || src.ToProxySourceV4().Disabled {
+		return ""
+	}
+	// Раздача сравнивает имена после той же нормализации, что и здесь.
+	own := textnorm.NormalizeProxyDisplay(src.NodeTagOrLabel())
+	final := ""
+	if len(model.NodePool) > 0 {
+		// Пул построен — имя из него: узел, который в конфиг не идёт, в пул
+		// не попал, и подписи у него нет.
+		if nodes := model.NodePoolBySource[at]; len(nodes) == 1 && nodes[0] != nil {
+			final = nodes[0].Tag
+		}
+	} else {
+		for _, h := range memoTagHolders(model) {
+			if h.Source == at {
+				final = h.Tag
+				break
+			}
+		}
+	}
+	if final == own {
+		return ""
+	}
+	return final
 }

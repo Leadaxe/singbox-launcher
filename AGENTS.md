@@ -1,6 +1,6 @@
-# Руководство для AI-агентов (Cursor, Codex и др.)
+# Руководство для AI-агентов
 
-Документ для агентов, работающих с репозиторием **singbox-launch**. Следуй ему при реализации задач, рефакторинге и ответах на вопросы по коду.
+Документ для агентов, работающих с репозиторием **singbox-launcher**. Следуй ему при реализации задач, рефакторинге и ответах на вопросы по коду.
 
 ---
 
@@ -44,7 +44,7 @@
 
 - **Git, консоль, минимальный дифф, утилиты** — см. **SPECS/IMPLEMENTATION_PROMPT.md**.
 - **Логирование, ошибки пользователю, запреты** — см. **SPECS/CONSTITUTION.md** (разделы 5, 8.2, 11).
-- Перед новой функцией проверять: `internal/debuglog`, `internal/constants`, `internal/ctxutil`, `core/network_utils`, `internal/platform`, пакеты в `core/config`, `ui/wizard/business`.
+- Перед новой функцией проверять: `internal/debuglog`, `internal/constants`, `internal/ctxutil`, `core/network_utils.go`, `internal/platform`, пакеты в `core/config`, `ui/configurator/business`.
 - Без явного запроса пользователя не упоминать агентов (Cursor, Codex, модели) в документах, коммитах и коде.
 - **Проверки — минимальные локально, полные в CI** (подробно — SPECS/CONSTITUTION.md §8.1):
   - UI-правка/вёрстка: тестов не писать и не запускать; `go build` затронутых пакетов → показать владельцу → обратная связь.
@@ -81,7 +81,7 @@
 - **Задачи:** `SPECS/README.md`, папки `SPECS/NNN-T-S-NAME/`
 - **Правила реализации и DoD:** `SPECS/IMPLEMENTATION_PROMPT.md`
 - **Сборка, тесты:** `docs/BUILD_WINDOWS.md`, `docs/TEST_README.md`; GUI-пакеты исключены из `go test` (CONSTITUTION).
-- **Конфиг парсера:** `docs/ParserConfig.md`; протоколы и форматы ссылок — `docs/Protocols.md`; шаблон визарда — `bin/wizard_template.json`.
+- **Протоколы и форматы ссылок:** `docs/Protocols.md`; состояние — `docs/WIZARD_STATE.md`; отбор узлов — `docs/DIRECTION_FILTERS.md`; шаблон Конфигуратора — `bin/wizard_template.json`.
 
 ---
 

@@ -21,7 +21,7 @@ func TestSrsRuleKeepsAxisPosition(t *testing.T) {
 		Rules:          []state.Rule{inline, srs},
 		SrsCachedPaths: map[string]string{"https://x/list.srs": "/tmp/list.srs"},
 	}
-	out, err := MergePresetsIntoRoute(json.RawMessage(`{"rules":[]}`), ctx)
+	out, _, _, err := mergePresetsIntoRouteNamed(json.RawMessage(`{"rules":[]}`), ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

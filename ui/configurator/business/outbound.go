@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -135,9 +136,8 @@ func GetAvailableOutbounds(model *wizardmodels.WizardModel) []string {
 	// Теги ЗАМЕН свёрнутых папок целями правил не предлагаются: такая цель
 	// живёт по чужим правилам жизненного цикла — исчезает вместе с папкой, а
 	// правило молча указывает в никуда. Замена это группировка и сахар к
-	// Направлению, а не самостоятельная цель (SPEC 108 S3). Осиротевшие
-	// ссылки из старых состояний сбрасываются при загрузке
-	// (state.resetForeignRuleTargets).
+	// Направлению, а не самостоятельная цель (SPEC 108 S3). Правило с
+	// такой осиротевшей ссылкой снимает сборка.
 
 	// SPEC 056: добавляем теги от preset.outbounds[] mode=add активных
 	// preset-ref'ов (mode=update не вводит новых тегов, только патчит
@@ -276,9 +276,8 @@ func (o *orderedOutboundTags) add(tag string) {
 // AllDirectionTags — теги ВСЕХ Направлений, включая выключенные.
 //
 // Отдельно от GetAvailableOutbounds намеренно: тот отдаёт цели, которые
-// реально попадут в config.json (выключенные пропущены), а для защиты правил
-// от необратимого сброса (SPEC 108 S5) выключенное Направление — временно
-// снятая своя цель, а не чужая.
+// реально попадут в config.json (выключенные пропущены), а занятым имя
+// выключенного Направления остаётся: его включат обратно.
 func AllDirectionTags(model *wizardmodels.WizardModel) []string {
 	if model == nil {
 		return nil
@@ -289,10 +288,6 @@ func AllDirectionTags(model *wizardmodels.WizardModel) []string {
 			out = append(out, tag)
 		}
 	}
-	// Теги ЗАМЕН свёрнутых папок сюда НЕ входят намеренно: цели чужого
-	// жизненного цикла — ровно то, ради чьего сброса resetForeignRuleTargets
-	// и существует (SPEC 108 S5). Включить их значило бы защитить от сброса
-	// осиротевшие ссылки на `AL:select`.
 	return out
 }
 
@@ -304,26 +299,108 @@ func EnsureDefaultAvailableOutbounds(outbounds []string) []string {
 	return outbounds
 }
 
-// EnsureFinalSelected обеспечивает, что final outbound выбран из доступных опций.
-func EnsureFinalSelected(model *wizardmodels.WizardModel, options []string) {
-	options = EnsureDefaultAvailableOutbounds(options)
-	preferred := model.SelectedFinalOutbound
-	if preferred == "" && model.TemplateData != nil && model.TemplateData.DefaultFinal != "" {
-		preferred = model.TemplateData.DefaultFinal
+// EnsureFinalSelected заполняет пустой route.final умолчанием шаблона (нет его —
+// direct-out). Выбранное значение не меняется никогда: негодную цель переводит
+// сборка, одинаково с окном и без окна (контракт 1.1.255), а человек видит
+// пометку.
+func EnsureFinalSelected(model *wizardmodels.WizardModel) {
+	if model.SelectedFinalOutbound != "" {
+		return
 	}
-	if preferred == "" {
-		preferred = wizardmodels.DefaultOutboundTag
+	model.SelectedFinalOutbound = wizardmodels.DefaultOutboundTag
+	if model.TemplateData != nil && model.TemplateData.DefaultFinal != "" {
+		model.SelectedFinalOutbound = model.TemplateData.DefaultFinal
 	}
-	if !containsString(options, preferred) {
-		if model.TemplateData != nil && model.TemplateData.DefaultFinal != "" && containsString(options, model.TemplateData.DefaultFinal) {
-			preferred = model.TemplateData.DefaultFinal
-		} else if containsString(options, wizardmodels.DefaultOutboundTag) {
-			preferred = wizardmodels.DefaultOutboundTag
-		} else {
-			preferred = options[0]
+}
+
+// directionHasAuto — есть ли у Направления автовыбор. Запись со ссылкой на
+// шаблон или пресет тела не несёт: оно — в них.
+func directionHasAuto(model *wizardmodels.WizardModel, d *config.Direction) bool {
+	if merged := ResolveMergedOutbound(model, d.Tag); merged != nil {
+		d = merged
+	}
+	return d.Auto != nil
+}
+
+// FinalTargetOptions — цели, которые предлагает список Default direction:
+// Направления и системные outbound'ы, без узлов. Без reject и drop: это действия
+// правила, конечным направлением ядро их не принимает.
+func FinalTargetOptions(model *wizardmodels.WizardModel) []string {
+	var out []string
+	for _, tag := range GetAvailableOutbounds(model) {
+		if !build.RuleTargetLiteral(tag) || templateOutboundTag(model, tag) {
+			out = append(out, tag)
 		}
 	}
-	model.SelectedFinalOutbound = preferred
+	return out
+}
+
+// templateOutboundTag — tag носит системный outbound шаблона.
+func templateOutboundTag(model *wizardmodels.WizardModel, tag string) bool {
+	return model != nil && model.TemplateData != nil && containsString(model.TemplateData.SystemOutboundTags(), tag)
+}
+
+// lostFinalTarget — сборка не примет target конечным направлением. Условие одно
+// с ней (build.FinalTargetLost), и отвечает, пока разбор узлов свеж, она сама;
+// иначе теги конфига оцениваются по модели (modelOutboundTag).
+func lostFinalTarget(model *wizardmodels.WizardModel, options []string, target string) bool {
+	if last := freshRuleTargets(model); last != nil {
+		return last.FinalLost(target)
+	}
+	if isNode, good := nodeTarget(model, target); isNode {
+		return !good
+	}
+	if build.FinalTargetLost(target, map[string]bool{target: modelOutboundTag(model, options, target)}, nil) {
+		return true
+	}
+	return model.GeneratedGroupNames[target] && model.GeneratedRuleTargets.FinalLost(target)
+}
+
+// modelOutboundTag — будет ли в конфиге outbound с тегом tag, по модели. options
+// (GetRuleTargetOptions) несут и литералы, и прямой выход, даже когда outbound'а с
+// таким тегом нет: им нужен свой владелец — шаблон, группа или сервер.
+func modelOutboundTag(model *wizardmodels.WizardModel, options []string, tag string) bool {
+	if modelGroupName(model, tag) || templateOutboundTag(model, tag) {
+		return true
+	}
+	if !build.RuleTargetLiteral(tag) && tag != wizardmodels.DefaultOutboundTag {
+		return containsString(options, tag)
+	}
+	for _, t := range RuleTargetServers(model) {
+		if t.Tag == tag {
+			return true
+		}
+	}
+	for _, t := range FolderRuleTargets(model) {
+		if t.Tag == tag {
+			return true
+		}
+	}
+	return false
+}
+
+// FinalTargetChoices — смысл опций этого списка; у выбранной цели, которую
+// сборка не примет, — пометка, куда трафик идёт вместо неё.
+func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice {
+	// Принимаемое сборкой шире предложенного: выбранный раньше свой сервер
+	// остаётся в конфиге, поэтому опции — цели правил, а не FinalTargetOptions.
+	options, choices, selected := GetRuleTargetOptions(model), RuleTargetChoices(model), model.SelectedFinalOutbound
+	if !lostFinalTarget(model, options, selected) {
+		return choices
+	}
+	note := locale.T("not available, choose another")
+	fallback, reason := build.RouteFinalFallback(model.TemplateData, selected)
+	if fallback != "" && fallback != selected && !lostFinalTarget(model, options, fallback) {
+		switch reason {
+		case build.RouteFinalBlocks:
+			note = locale.T("not used, traffic is blocked")
+		case build.RouteFinalDirect:
+			note = locale.T("not used, traffic goes directly")
+		default:
+			note = locale.Tf("not used, traffic goes to %s", fallback)
+		}
+	}
+	return withMissing(choices, selected, note)
 }
 
 // containsString проверяет, содержит ли слайс строк целевую строку.

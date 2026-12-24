@@ -25,9 +25,9 @@ import (
 // impairEndpoints — таблица группы /impair/*.
 func (s *Server) impairEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"GET", "/impair/{outbound}", true, "Status of an impair test outbound (link_params, counters, sublinks, schedule)", s.handleImpairStatus},
-		{"POST", "/impair/{outbound}/set", true, "Apply one schedule entry to an impair outbound now: {\"link_params\":{…}} or {\"sublinks\":[…]|false}", s.handleImpairSet},
-		{"POST", "/impair/{outbound}/schedule", true, "Replace the schedule of an impair outbound: {\"entries\":[…],\"start\":\"\"|\"now\"|\"first_use\",\"repeat\":\"\"|\"60s\"}; [] restores the config", s.handleImpairSchedule},
+		{"GET", "/impair/{outbound}", ClassRead, true, "Status of an impair test outbound (link_params, counters, sublinks, schedule)", s.handleImpairStatus},
+		{"POST", "/impair/{outbound}/set", ClassDangerous, true, "Apply one schedule entry to an impair outbound now: {\"link_params\":{…}} or {\"sublinks\":[…]|false}", s.handleImpairSet},
+		{"POST", "/impair/{outbound}/schedule", ClassDangerous, true, "Replace the schedule of an impair outbound: {\"entries\":[…],\"start\":\"\"|\"now\"|\"first_use\",\"repeat\":\"\"|\"60s\"}; [] restores the config", s.handleImpairSchedule},
 	}
 }
 
@@ -43,6 +43,10 @@ func impairTag(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 // handleImpairStatus — GET /impair/{outbound}.
 func (s *Server) handleImpairStatus(w http.ResponseWriter, r *http.Request) {
+	s.impairStatusOn(w, r, s.localCoreClient)
+}
+
+func (s *Server) impairStatusOn(w http.ResponseWriter, r *http.Request, open coreClientOpener) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET required"})
 		return
@@ -51,9 +55,8 @@ func (s *Server) handleImpairStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	client, closeConn, err := s.startedClient()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "daemon grpc: " + err.Error()})
+	client, closeConn, opened := open(w, r)
+	if !opened {
 		return
 	}
 	defer closeConn()
@@ -64,6 +67,10 @@ func (s *Server) handleImpairStatus(w http.ResponseWriter, r *http.Request) {
 // handleImpairSet — POST /impair/{outbound}/set: тело — одна запись
 // расписания без "at", JSON-объект.
 func (s *Server) handleImpairSet(w http.ResponseWriter, r *http.Request) {
+	s.impairSetOn(w, r, s.localCoreClient)
+}
+
+func (s *Server) impairSetOn(w http.ResponseWriter, r *http.Request, open coreClientOpener) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
 		return
@@ -87,9 +94,8 @@ func (s *Server) handleImpairSet(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
 		return
 	}
-	client, closeConn, err := s.startedClient()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "daemon grpc: " + err.Error()})
+	client, closeConn, opened := open(w, r)
+	if !opened {
 		return
 	}
 	defer closeConn()
@@ -99,6 +105,10 @@ func (s *Server) handleImpairSet(w http.ResponseWriter, r *http.Request) {
 
 // handleImpairSchedule — POST /impair/{outbound}/schedule.
 func (s *Server) handleImpairSchedule(w http.ResponseWriter, r *http.Request) {
+	s.impairScheduleOn(w, r, s.localCoreClient)
+}
+
+func (s *Server) impairScheduleOn(w http.ResponseWriter, r *http.Request, open coreClientOpener) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
 		return
@@ -132,9 +142,8 @@ func (s *Server) handleImpairSchedule(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
 		return
 	}
-	client, closeConn, err := s.startedClient()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "daemon grpc: " + err.Error()})
+	client, closeConn, opened := open(w, r)
+	if !opened {
 		return
 	}
 	defer closeConn()

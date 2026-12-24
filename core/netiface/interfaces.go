@@ -408,19 +408,6 @@ func ListOrEmpty() []Iface {
 	return list
 }
 
-// Names — только системные имена, в том же порядке, что List.
-func Names() []string {
-	list, err := List()
-	if err != nil {
-		return nil
-	}
-	names := make([]string, 0, len(list))
-	for _, i := range list {
-		names = append(names, i.Name)
-	}
-	return names
-}
-
 // Unfitness — почему существующий интерфейс не годится в аплинки.
 //
 // SPEC 113-E: раньше вызывающие знали ровно два состояния — «в списке» и «нет

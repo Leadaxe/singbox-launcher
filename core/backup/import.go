@@ -309,6 +309,7 @@ type ImportResult struct {
 	// только для формата 1.0: у 0.12 у папки своей записи нет вовсе.
 	UpdatedFolders int
 	AddedChains    int
+	AddedMixins    int
 }
 
 // Import применяет бэкап формата 0.x к состоянию.
@@ -477,6 +478,19 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	res.Warnings = append(res.Warnings,
 		filterImportedDirectionOptions(s, dec, appliedDirections, opts)...)
 
+	// Запись без единого поля — «все узлы, без включений», и это отмечается:
+	// включённый пресет с тем же тегом иначе принял бы её за одно имя. После
+	// отсева опций: пустой запись бывает и от него.
+	bare := make(map[string]bool, len(dec.BareDirections))
+	for _, tag := range dec.BareDirections {
+		bare[tag] = true
+	}
+	for _, at := range appliedDirections {
+		if d := &s.Directions[at]; !bare[d.Tag] {
+			d.MarkOwnBody()
+		}
+	}
+
 	res.AddedSubscriptions = cnt.AddedSubscriptions
 	res.UpdatedSubscriptions = cnt.UpdatedSubscriptions
 	res.AddedServers = cnt.AddedServers
@@ -570,6 +584,7 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 
 	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, targets)...)
 	importWarp(s, dec.Warp)
+	res.AddedMixins = s.AddMixins(dec.Mixins)
 
 	return res, nil
 }
@@ -1012,18 +1027,27 @@ func importDNS(s *state.State, dns *decodedDNS, fileVars map[string]string, decl
 		}
 		s.DNS.Rules = append(s.DNS.Rules, r)
 	}
-	if dns.Final != "" {
-		s.DNS.Final = dns.Final
+	// Скаляр секции — поле; сборка и окно читают переменную, а без неё — поле
+	// (state.PromoteDNSScalars). Своя переменная приёмника перекрыла бы приехавший
+	// выбор, поэтому получает его же. Новой переменной импорт не заводит: её не
+	// было в файле. Переменную из самого файла уже положила importVars.
+	scalar := func(field *string, varName, value string) {
+		if value == "" {
+			return
+		}
+		*field = value
+		if _, inFile := fileVars[varName]; inFile {
+			return
+		}
+		for i := range s.Vars {
+			if s.Vars[i].Name == varName {
+				s.Vars[i].Value = value
+			}
+		}
 	}
-	if dns.Strategy != "" {
-		s.DNS.Strategy = dns.Strategy
-	}
-	// Третий скаляр секции — по тому же правилу, что первые два. Форма 0.12
-	// его не несла и здесь всегда пуста, форма 1.0 несёт (§6.0); без этой
-	// строки писатель 1.0 клал ключ в файл, а читатель терял его молча.
-	if dns.DefaultDomainResolver != "" {
-		s.DNS.DefaultDomainResolver = dns.DefaultDomainResolver
-	}
+	scalar(&s.DNS.Final, "dns_final", dns.Final)
+	scalar(&s.DNS.Strategy, "dns_strategy", dns.Strategy)
+	scalar(&s.DNS.DefaultDomainResolver, "dns_default_domain_resolver", dns.DefaultDomainResolver)
 
 	// Тегами, а не индексами: снятие ниже сдвигает список.
 	var importedGroups []string

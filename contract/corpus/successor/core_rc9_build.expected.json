@@ -1,0 +1,19 @@
+{
+  "endpoints": [
+    {
+      "type": "masque-client",
+      "tag": "w",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "profile": "cloudflare",
+      "version": 3,
+      "disable_version_fallback": true
+    }
+  ],
+  "outbounds": []
+}

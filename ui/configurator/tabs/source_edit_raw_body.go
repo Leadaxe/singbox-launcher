@@ -148,7 +148,7 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 			headersRow.Hide()
 			return
 		}
-		headersLabel.SetText(fmt.Sprintf("HTTP %d\n", res.HTTPStatus) + strings.Join(res.Headers, "\n"))
+		headersLabel.SetText(fmt.Sprintf("HTTP %d\n", res.HTTPStatus) + strings.Join(res.Headers, "\n")) // l10n-exempt: HTTP status line
 		headersRow.Show()
 	}
 

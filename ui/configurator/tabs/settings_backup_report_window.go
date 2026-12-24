@@ -160,7 +160,7 @@ func importReportHead(res *backup.ImportResult) string {
 	fmt.Fprintf(&sb, locale.T("Applied: %d source(s), %d rule(s)."),
 		res.AppliedSources, res.AppliedRules)
 
-	added := res.AddedSubscriptions + res.AddedServers + res.AddedFolders + res.AddedChains
+	added := res.AddedSubscriptions + res.AddedServers + res.AddedFolders + res.AddedChains + res.AddedMixins
 	if added > 0 {
 		sb.WriteString("\n")
 		fmt.Fprintf(&sb, locale.T("Added: %d"), added)

@@ -13,7 +13,6 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core"
-	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
@@ -68,10 +67,8 @@ func buildDaemonPanel(ac *core.AppController, win fyne.Window, onPaired func()) 
 	stopOnExitCheck := widget.NewCheck(locale.T("Stop VPN when quitting the launcher"), nil)
 	stopOnExitCheck.SetChecked(locale.LoadSettings(binDir).DaemonStopVPNOnExit)
 	stopOnExitCheck.OnChanged = func(checked bool) {
-		st := locale.LoadSettings(binDir)
-		st.DaemonStopVPNOnExit = checked
-		if err := locale.SaveSettings(binDir, st); err != nil {
-			debuglog.WarnLog("conn.daemon: save stop_on_exit: %v", err)
+		if !saveSettings(win, binDir, func(s *locale.Settings) { s.DaemonStopVPNOnExit = checked }) {
+			setCheckQuietly(stopOnExitCheck, !checked)
 		}
 	}
 
@@ -175,7 +172,7 @@ func showCommandHelpDialog(ac *core.AppController, win fyne.Window, title, text,
 	if openTerminal != nil {
 		termBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
 			if err := openTerminal(cmdEntry.Text); err != nil {
-				ShowError(win, err)
+				dialogs.ShowError(win, err)
 			}
 		})
 		termBtn.SetToolTip(locale.T("Run in Terminal"))
@@ -185,8 +182,8 @@ func showCommandHelpDialog(ac *core.AppController, win fyne.Window, title, text,
 	if command != "" {
 		content.Add(container.NewBorder(nil, nil, nil, buttons, cmdEntry))
 	}
-	scrolled := container.NewVScroll(container.NewBorder(nil, nil, nil,
-		components.NewScrollGutter(), content))
+	scrolled := components.WheelScroll(container.NewBorder(nil, nil, nil,
+		components.NewScrollGutter(), content), container.NewVScroll)
 	dlg := dialogs.NewCustom(title, scrolled, nil, locale.T("OK"), win)
 	dlg.Resize(fyne.NewSize(520, 360))
 	dlg.Show()

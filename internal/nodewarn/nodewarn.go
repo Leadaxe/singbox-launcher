@@ -265,21 +265,6 @@ func Summary(in []state.NodeWarning) string {
 	return s
 }
 
-// SubtitleMark — глиф подстроки: старший уровень среди error/warning.
-//
-// Пусто, когда показывать в подстроке нечего (кодов нет либо они все info).
-func SubtitleMark(in []state.NodeWarning) string {
-	errs, warns, _ := byLevel(Describe(in))
-	switch {
-	case len(errs) > 0:
-		return ErrorMark
-	case len(warns) > 0:
-		return WarnMark
-	default:
-		return ""
-	}
-}
-
 // Subtitle — та же подпись, но с глифом своего уровня впереди: подстрока
 // строки узла.
 //
@@ -341,24 +326,6 @@ func HasProblems(in []state.NodeWarning) bool {
 func InfoOnly(in []state.NodeWarning) bool {
 	errs, warns, infos := byLevel(Describe(in))
 	return len(errs)+len(warns) == 0 && len(infos) > 0
-}
-
-// SplitNodes — разложить узлы по тому, ЧТО им показывать.
-//
-// Вход — список списков кодов (по одному на узел), выход — сколько узлов
-// несут проблему и сколько несут только «к сведению». Счётчики шапок и сводок
-// спрашивают ровно это, и считать его каждый своим циклом значило бы завести
-// три разных ответа на один вопрос.
-func SplitNodes(nodes [][]state.NodeWarning) (problems, infoOnly int) {
-	for _, w := range nodes {
-		switch {
-		case HasProblems(w):
-			problems++
-		case HasInfo(w):
-			infoOnly++
-		}
-	}
-	return problems, infoOnly
 }
 
 // ToolTip — ВСЕ заголовки списком, по строке на код, каждый со своим глифом,

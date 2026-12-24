@@ -36,8 +36,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"singbox-launcher/internal/debuglog"
 )
 
 // Значения, которые ядро подставит само, если ключа нет или длительность
@@ -63,7 +61,7 @@ const (
 // длительность (в том числе с пробелами по краям — ядро их не срезает), ядро
 // отвергнет его само с внятным сообщением про сам ключ, и подменять такое
 // значение здесь — значит прятать ошибку конфига.
-func sanitizeURLTestTimings(e *graphEntry) bool {
+func sanitizeURLTestTimings(e *graphEntry, warn warnFunc) bool {
 	if e.typ() != "urltest" {
 		return false
 	}
@@ -96,7 +94,7 @@ func sanitizeURLTestTimings(e *graphEntry) bool {
 	// Пара не сходится: тянем вверх idle_timeout, interval не трогаем — см. шапку.
 	e.m["idle_timeout"] = intervalText
 	e.dirty = true
-	debuglog.WarnLog(
+	warn(
 		"build: urltest %q: interval %s is greater than idle_timeout %s — idle_timeout set to %s "+
 			"(the interval is kept: shortening it would probe the provider more often than it asked)",
 		e.tag, intervalText, idleText, intervalText)

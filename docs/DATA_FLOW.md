@@ -3,7 +3,7 @@
 **🌐 Language**: English | [Русский](DATA_FLOW.ru.md)
 
 Summary diagrams of the Configurator's load / save / build / preset-toggle flows
-after [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) + 056-R-N + 057-R-N + 058-R-N. A companion to
+and the single build path. A companion to
 [WIZARD_STATE.md](WIZARD_STATE.md) and [TEMPLATE_REFERENCE.md](TEMPLATE_REFERENCE.md)
 (those specify the state and template sections; this one shows how they move
 together over time).
@@ -18,26 +18,26 @@ together over time).
 launcher start
      │
      ▼
-core/template_migration.InvalidateTemplateIfStale(execDir)
+AppController.StartTemplateRefresh → RefreshTemplateIfStale   (background)
      │   compare Settings.LastTemplateLauncherVersion vs constants.AppVersion
-     │   stale → unlink bin/wizard_template.json (dev AppVersion — skipped)
-     │   on the next start the UI shows "Download Template";
-     │   after the download MarkTemplateInstalled writes AppVersion to settings.json
+     │   older → download the pinned template and replace the file in DataDir
+     │           atomically; on failure the installed file stays in use
+     │           (dev AppVersion — skipped; a template shipped for exactly
+     │           this version is kept without a download)
+     │   builds wait for it: awaitTemplateRefresh
      ▼
-extractEmbeddedTemplate (if file missing)
-     │
-     ▼
-core/template.LoadTemplateData(execDir)
+core/template.LoadTemplateData(paths.Layout)
+     │   ResolveTemplate: DataDir/bin or AppDir/bin (TEMPLATE_REFERENCE.md §8)
      │   read JSON
-     │   ValidateWizardTemplate (including the #if construct and outer @-only — SPEC 067)
-     │   ApplyParams(runtime.GOOS) → effective Config sections
+     │   ValidateWizardTemplate (including the #if construct and outer @-only)
+     │   ApplyTemplateWithVars(runtime.GOOS) → effective Config sections
      │   SubstituteVarsInJSONCanonWarnings(target):
      │     · resolves "@var" placeholders across the whole JSON tree
      │     · handles the "#if" construct (map-spread + array-element),
-     │       runtime globals @runtime.platform / @runtime.arch — SPEC 067
-     │   ParsePresets + filter platforms
+     │       runtime globals @runtime.platform / @runtime.arch
+     │   LoadPresets + filterPresetsByPlatform
      ▼
-model.TemplateData (immutable for session)
+model.TemplateData (immutable; each build and each Configurator window reads the file again)
      │
      ▼─── path A: state.json exists ─────────────────────────┐
      │                                                       │
@@ -47,31 +47,35 @@ model.TemplateData (immutable for session)
      │     parseV6Legacy / parseV5Legacy /                   │
      │       parseLegacyAndMigrate                           │
      │     legacyDevDNSToOptions (if dev-shape `dns.{...}`)  │
-     │     MigrateOutboundsToReferencedShape(state, tpl)    │  ◄── SPEC 058 one-shot
-     │       walk outbounds with empty Ref:                  │      empty Ref + tag in template
-     │         tag in template.parser_config.outbounds       │      → Ref="#TEMPLATE#" + diff
-     │           → Ref="#TEMPLATE#", diff→USER patch,        │      stripped to {tag, ref, updates}
-     │             strip body fields                         │      idempotent on re-load
-     │         else keep direct (ref="", body inline)        │
      │   → State {Sources, Directions, Rules, DNS, Vars}     │
      │                                                       │
      │   presenter.LoadState(stateFile)                      │
-     │     restoreParserConfig (legacy view)                 │
+     │     restoreParserConfig (Sources, GlobalOutbounds)    │
+     │     SourcesBase = sources as read from the file       │  ◄── for Save, §2
      │     MigrateSettingsVarsFromConfigParams (one-shot)    │
      │     restoreConfigParams + restoreDNS                  │
-     │     ApplyRulesLibraryMigration (idempotent)           │
      │     restoreCustomRules + restorePresetRefs            │
-     │     build.SyncOutboundsWithActivePresets             │  ◄── adopt-on-first-sync
-     │       (state.Rules, &model.GlobalOutbounds, presets)   │      legacy → preset-bound
-     │     RefreshDerivedParserConfig                        │
+     │       rule targets stay as in the file; the build     │
+     │       leaves out a rule whose target is a             │
+     │       subscription node or is gone, Final names it    │
+     │       route.final stays too, also on a switched-off   │
+     │       Direction; the build switches such a target to  │
+     │       the template's required Direction (proxy-out),  │
+     │       a saved reject, drop or block to block-out and  │
+     │       direct to direct-out; Final names it; if the    │
+     │       replacement is unusable too, the build stops    │
+     │     build.MigrateOutboundsToReferencedShape           │  ◄── one-shot
+     │       (&model.GlobalOutbounds, Rules, template)       │      empty Ref + tag in template
+     │     build.SyncOutboundsWithTemplate                   │  ◄── adopt-on-first-sync
+     │       (Rules, &model.GlobalOutbounds, presets, tags)  │      legacy → preset-bound
+     │     model.BumpRevision                                │
      │                                                       │
      │   model.WizardModel populated                         │
      │                                                       │
      ▼─── path B: state.json missing (fresh install) ───────┤
      │                                                       │
      │   business.LoadConfigFromFile                         │
-     │     prefer config.json @ParserConfig block            │
-     │     fallback → template.parser_config                 │
+     │     template.parser_config only                       │
      │   initializeWizardContent                             │
      │     InitializeTemplateState                           │
      │     ApplyWizardDNSTemplate (if DNS empty)             │
@@ -82,15 +86,23 @@ model.TemplateData (immutable for session)
 SyncModelToGUI + RefreshOutboundOptions
      │
      ▼
-UI renders (Sources / Directions / Rules / DNS / Settings tabs)
+UI renders (Sources / Directions / Rules / DNS / Settings / Final tabs)
 ```
 
-The key point: `SyncOutboundsWithActivePresets` on Load performs
-**adopt-on-first-sync** — a pre-SPEC-057 state (where preset-added outbounds
-lived as ordinary globals) gets the correct `Ref` without any user
-intervention.
+From here on the model is read and changed only on the UI thread; background work
+takes a snapshot of it ([ARCHITECTURE.md](ARCHITECTURE.md), §6.2). While the window is
+open, a write of the same state from elsewhere makes it ask "Reload settings /
+Keep mine".
 
-**The [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** runs on load, before the presenter: a legacy [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)
+The key point: `SyncOutboundsWithTemplate` on Load performs
+**adopt-on-first-sync** — an old state (where preset-added outbounds
+lived as ordinary globals) gets the correct `Ref` without any user
+intervention. The same happens when a preset is switched on while its group
+lives as the user's own Direction. What differs from the preset's body stays
+on top as the USER patch (`bindDirectionToBase`, shared with the migration).
+
+**The [SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md) migration** runs in `presenter.LoadState`, right before the sync; the headless
+paths call the same pair (`core/rebuild_snapshot.go`, `core/config_service.go`). A legacy [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)
 state stores a template-derived outbound with an empty `ref` and a snapshotted
 body — `MigrateOutboundsToReferencedShape` converts such entries into the
 referenced shape (`ref="#TEMPLATE#"` plus the diff over template defaults in
@@ -101,94 +113,98 @@ with no template match (true direct outbounds) are left alone.
 
 ## 2. Save flow
 
-`model.WizardModel` → `state.json` (atomic write).
+`model.WizardModel` → `state.json`. The state is collected and returned to the model
+on the UI thread; only the write runs in the background.
 
 ```
-trigger: Save button / autosave hook
-     │
+Save button                                   (UI thread)
+     │   SyncGUIToModel, validation of DNS and sources
      ▼
-presenter.CreateStateFromModel(comment, id)
-     │   SyncGUIToModel                       — flush GUI widget values into model
-     │   build WizardStateFile                — canonical Sources / Directions (ParserConfig stays empty)
-     │   extractConfigParams                  — empty in v6 (vars moved to state.vars)
-     │
-     │   ReconcileRuleOrder(model)            — collapse RuleOrder vs PresetRefs/CustomRules
-     │   EmitStateRulesInAxisOrder + CarryRuleMetadata — produces state.Rules (UI order, keeps id/name)
-     │
-     │   ExtractTemplateDNSTags(TemplateData)
-     │   ReconcileDNSRuleOrder + SyncDNSByOrderToState — DNS UI list → state.DNS.servers/rules
-     │
-     │   state.SyncDNSOptionsWithActivePresets — ensure kind=preset DNS entries match active preset-refs
-     │     (state.Rules, &state.DNS, presetMap)
-     │   applyPresetEnabledOverrides          — UI toggle for kind=preset → entry.Enabled
-     │
-     │   build.SyncOutboundsWithTemplate      — ONCE, on the canonical view
-     │     state.Directions                    (ParserConfig is a Load-only projection)
-     │
+presenter.prepareSave
+     │   CreateStateFromModel:
+     │     canonical Sources / Directions        ParserConfig stays empty
+     │     ReconcileRuleOrder + EmitStateRulesInAxisOrder → state.Rules
+     │     ReconcileDNSRuleOrder + SyncDNSByOrderToState  → state.DNS
+     │     state.SyncDNSOptionsWithActivePresets          preset DNS entries
+     │     build.SyncOutboundsWithTemplate                preset outbounds, once
+     │     state.ApplyRecordVars                          record vars without defaults
+     │   + SourcesBase: the sources as the window read them
      ▼
-state.State.Save(path)
-     │   meta.version = 10                    — Save does not read ParserConfig
-     │                                          (no reverse sync; mutations go to canonical fields)
-     │   hasReferencedOutbounds(s) ? maybeBackupSPEC058(path) : skip
-     │                                          ◄── SPEC 058 one-shot state.json.pre-058.bak
-     │                                          (on the first save after the migration)
-     │   marshalDisk                          — single canonical write path
-     │                                          (meta.version=10, schema={name: sources_v10, min_reader: 10})
-     │   keepPreV9File                        — one-shot copy of a pre-v10 file (.v9.bak / .v8.bak / …)
-     │
-     │   atomic write: open .tmp, write+fsync, Rename .tmp → path, fsync(dir)
+pendingSave.write                             (background)
+     │   state.SaveOver(path, state, base) — under the lock of the file:
+     │     read the file as it is now
+     │     fresh nodes, statuses, core verdicts → from the file
+     │     the user's edits                     → from the window
+     │     base == nil → the window is written as is
+     │     marshalDisk (meta.version = 10)
+     │     one-time copies: state.json.pre-058.bak, <state>.vN.bak
+     │     temporary file → fsync → rename
      ▼
-disk: bin/wizard_states/state.json
+presenter.finishSave                          (UI thread)
+     │   the model takes what was written; new nodes → parse again
+     │   an edit made during the write stays; the window is unsaved
+     ▼
+this computer                          a machine
+     │  marks "stale", StateChanged         │  model as written: nodes from the file
+     │  RebuildConfigIfDirty                │  missing rule sets, build, core check
+     ▼                                      ▼
+bin/config.json (§3)                   the machine's config.json, waits for Deploy
 ```
 
-**Why one sync?** Save serializes only the canonical fields. `ParserConfig`
-is a read-only projection that Load fills once (`syncLegacyFromCanonical`);
-Save does not read it, so syncing `state.Directions` is enough and nothing
-copies a stale view back over the fresh `updates[]`.
+Save As writes a named state and does not touch `config.json`. How other writers of
+the state behave and in which order locks are taken —
+[ARCHITECTURE.md](ARCHITECTURE.md), §5.3.
 
-Save always writes the canonical v10 shape. Older files (v2–v9) are read by
-`Load` (`load_router.go` → `parseV8` / `migrateV7DocToV8` / `parseV6Legacy` /
-`parseV5Legacy` / `parseLegacyAndMigrate`) and normalized into `State`; the
-next Save rewrites them in the v10 layout.
+**Why one sync?** Only the canonical fields are saved. `ParserConfig` is a
+projection that Load fills once; Save does not read it, so an outdated copy cannot
+overwrite the fresh `updates[]`.
+
+Older files (v2–v9) are read by `Load` and become v10 at the next Save.
 
 ---
 
 ## 3. Build flow
 
-`state` + `template` → `bin/config.json` (sing-box-compatible).
+`state` + `template` → `bin/config.json`.
 
-> **Single-writer invariant (ADR-070-4).** `config.json` has **exactly one writer**:
-> `AppController.RebuildConfigIfDirty` (`core/rebuild.go` → `atomicWriteConfig(ConfigPath, …)`).
-> `Start()` rebuilds before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) dirty
-> markers); `Update()` auto-rebuilds on cache-refresh success; `RebuildConfigIfDirty`
-> noop-skips when clean and not forced. Neither `Start` nor `Update` writes
-> `config.json` directly. See [ARCHITECTURE.md §6.3 / §7](ARCHITECTURE.md).
+> The local `config.json` has one writer, `AppController.RebuildConfigIfDirty`. Why
+> builds go one at a time, how a candidate is checked and what happens when the core
+> rejects a node — [ARCHITECTURE.md](ARCHITECTURE.md), §6.3.
 
 ```
-trigger: app start / config dirty / explicit rebuild
+trigger: Save / Update / Start / Rebuild
      │
      ▼
-core.AppController.RebuildConfigIfDirty  (sole config.json writer; noop if clean & not forced)
-     │   assembles BuildContext{Template, Vars, Cache, DNS, Route, Preset}
-     │   via config_service.buildContextFromState
+AppController.RebuildConfigIfDirty    (not on the UI thread; no-op if clean and not forced,
+     │                                 unless config.json is missing, the template was just
+     │                                 downloaded or the nodes had to be loaded first)
+     │   awaitTemplateRefresh; rebuildGate.enter — builds go one at a time
+     │   state.Load, template
+     │   buildSnapshotFromState — outbounds from nodes[], no network
+     │     no enabled subscription has nodes → Update first
+     │   ensureMissingRuleSets — download missing rule sets, 20 s at most
+     │   StartBuildReportFromNodes — a new report attempt with the losses of the nodes
+     │   stateBuildInputs → build.Inputs; BuildConfigReported → build.Build
+     │   Inputs.Context → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
      ▼
-core/build entry (BuildConfig)  — pure function over BuildContext
+Resolvers  — pure functions over the state and the template
      │
      ├─► ResolveDNS(state, template, vars)        — pure func
      │     walk state.dns.servers[] kind switch
      │       template → resolve body from template.dns_options.servers[tag]
-     │                  (catalog, SPEC 173: emitted only when listed; required — always)
+     │                  (catalog: emitted only when listed; required — always)
      │       preset   → resolve body from template.presets[id].dns_servers[local_tag] + substitute vars
      │       user     → body is already flat in the entry
      │     attach metadata: Source / Required / Locked / Active / Enabled
      │
-     ├─► ResolveRoute(state, template, vars)      — pure func
+     ├─► ResolveRouteTagged(state, template, …)   — pure func
      │     walk state.rules[] kind switch
      │       preset → resolve via template.presets[id].rules (expand + tag prefix)
-     │       inline → emit body.match + outbound
-     │       srs    → emit one local rule_set per refs[] entry (downloaded .srs paths) + outbound
+     │       inline, srs → emitUserRule (rule_tree_emit.go): body is a tree of
+     │                conditions; every `refs` inside it becomes `rule_set` tags,
+     │                one rule_set per file; + outbound
      │
-     ├─► MergeOutboundUpdates(ob, template)       — pure func (SPEC 058)
+     ├─► MergeOutboundUpdates(ob, template)       — pure func
      │     per-entry resolver (UI preview / dialog Edit); build runtime
      │     calls MergeOutboundUpdatesInPlace below over the whole parserCfg
      │     for each outbound entry: lookup base by Ref (resolveBaseBody)
@@ -198,14 +214,14 @@ core/build entry (BuildConfig)  — pure function over BuildContext
      │     applyUpdatesToBase(base, Updates[]) → merged body
      │       preset patches in rule order, the USER patch (ref="#USER#") last
      │     attach metadata: IsDirect / IsTemplate / IsPreset / HasUserPatch /
-     │                      HasPresetUpdates / Required / PresetLabel
+     │                      Required / PresetLabel
      │
-     ├─► (headless paths only) ────────────────────────────────────
-     │   SyncOutboundsWithActivePresets(rules, &parserCfg.Outbounds, presets)
-     │     ensures the parserCfg view is in sync (defensive — UI paths
-     │     already synced it in CreateStateFromModel)
+     ├─► PrepareOutboundsForGenerator ─────────────────────────────
+     │   MigrateOutboundsToReferencedShape + SyncOutboundsWithTemplate
+     │     brings the parserCfg view in line with the template and the
+     │     enabled presets
      │   MergeOutboundUpdatesInPlace(parserCfg, template)
-     │     SPEC 058 pipeline: resolves the template body for referenced entries
+     │     resolves the template body for referenced entries
      │     and takes the inline one for direct; then applies the Updates[] stack
      │     in order (preset patches → USER patch). The generator knows neither
      │     Ref nor Updates.
@@ -214,12 +230,19 @@ core/build entry (BuildConfig)  — pure function over BuildContext
 GenerateOutboundsFromParserConfig
      │     consume merged parserCfg.Outbounds[]
      │     pass 0: direction twins — expand `auto` into `<tag>-auto`
-     │             (core/config/direction_twins.go, SPEC 104); an empty
+     │             (core/config/direction_twins.go); an empty
      │             Direction falls back to [block, direct]
+     │     EmitSources (core/config/final_node_tags.go) hands out the final tags
+     │             in one pass: folds take their names first, then the nodes in
+     │             source order, a namesake gets "Name #2"; the Configurator
+     │             learns the names from the same code
+     │     `@name` in group options → values of Settings, once every group is
+     │             expanded (DirectionBuildOptions.Vars); a value that does not fit is
+     │             replaced with the template default and goes to the report
      │     resolve filters / addOutbounds / preferredDefault
      │     append per-source proxies (from materialized nodes[])
      │     materialize chain sources into one `type: chain` node each
-     │             (core/config/chain_nodes.go, SPEC 110); a chain failing
+     │             (core/config/chain_nodes.go); a chain failing
      │             ChainEmitError does not become a node at all — the core
      │             rejects the whole config over one bad chain
      ▼
@@ -227,7 +250,8 @@ BuildConfig (core/build/build.go) — three steps, pure over BuildContext
      │
      ├─ 1. effectiveConfig(template, vars, target)
      │      GetEffectiveConfigFor; on failure falls back to the pre-cached
-     │      td.Config/td.ConfigOrder plus a warning in Result.Validation
+     │      td.Config/td.ConfigOrder plus a warning in Result.Validation;
+     │      gateConfigForTargetCore then drops the keys the target core rejects
      │
      ├─ 2. buildOrderedSections(ctx, cfg, order)
      │      ├─ sanitizeOutboundGraph(ctx.Cache, finalOutboundTags)
@@ -239,27 +263,175 @@ BuildConfig (core/build/build.go) — three steps, pure over BuildContext
      │      │     groups and chain invariants degrade ONE element with a
      │      │     warning instead of handing the core a config it rejects
      │      │     outright. Mutates finalOutboundTags, so the route section
-     │      │     sees the final tag set. Skipped when ForPreview.
+     │      │     sees the final tag set.
      │      └─ buildSection per key:
-     │            outbounds → ApplyTLSTransforms (SPEC 092) → emit
+     │            outbounds → ApplyTLSTransforms → emit
      │            dns       → MergeDNSSection → MergePresetsIntoDNS
-     │            route     → MergeRouteSection → MergePresetsIntoRoute
+     │            route     → MergeRouteSection → mergePresetsIntoRouteNamed
+     │                        → healRouteFinal → rules without a target are left out;
+     │                        target and replacement both unusable —
+     │                        RouteFinalUnavailableError, config.json stays as it was
      │
      └─ 3. concatenate sections into the final JSON
      ▼
-atomic write: bin/config.json
+coreRejectLoop: config.json.candidate-* → sing-box check
+     │   the core named a node → switch it off, rebuild, check again;
+     │     the switched-off nodes go to the current state.json by address
+     │   accepted → rename the candidate to <DataDir>/bin/config.json,
+     │              ClearConfigStaleSince, ConfigBuilt{OK: true}
+     │   rejected → the previous config.json stays, ConfigBuilt{OK: false},
+     │              the caller gets ConfigRejectedError
 ```
 
-**The resolver pattern** — `ResolveDNS` / `ResolveRoute` (plus
-`MergeOutboundUpdates` for outbounds) are pure functions with no I/O. The UI
-render and the build emit consume the very same resolved view → no divergence
-between the preview and the final config.
+The Configurator builds with the same functions (Final, a machine's config), but from a
+snapshot of its model: `SnapshotForBuild` → parse → `modelBuildInputs` →
+`BuildConfigReported`. `TestBothBuildPathsAgree` compares the config and the report of
+the two sources. This computer and every machine keep the report of their own last
+build (`StartBuildReportFor`, `BuildReportFor`).
 
-**Headless vs UI paths.** In a UI session `CreateStateFromModel` has already
-synced the state before Save, and the build only reads. On headless paths
-(`buildSnapshotFromState`, `UpdateConfigFromSubscriptions`, `ParseAndPreview`) the
-state is read from disk, the sync is called defensively, and then
-`MergeOutboundUpdatesInPlace` runs for the generator.
+**Inputs of the build** (`build.Inputs`) — what the two sources fill in:
+
+| Input | State file (`stateBuildInputs`) | Window model (`modelBuildInputs`) |
+|---|---|---|
+| Target | `meta` of the state | target of the window, for a machine with its folders |
+| Settings values | `vars` of the state | `SettingsVars` with the scalars of the DNS tab |
+| Nodes | emission from `nodes[]`, without comments | last parse of the model, node names kept as comments |
+| Rules, DNS records | the state, brought to the record norms in memory | the model, converted the way Save does it |
+| Default direction, default resolver | come as variables | the choice made in the window |
+| Folder of rule sets for the core | none: the launcher's own | `ResourceDir` of the machine |
+
+Everything derived from them — presets for the target OS, missing secrets, variable
+declarations, the DNS library of the template, downloaded rule sets, switched-off
+Directions — is computed once, in `Inputs.Context`.
+
+**The resolver pattern** — `ResolveDNS`, `ResolveRouteTagged` and
+`MergeOutboundUpdates` are pure functions without I/O. The UI and the build use the
+same resolved view, so the preview does not differ from the config.
+
+**Directions for the generator.** `buildSnapshotFromState`,
+`UpdateConfigFromSubscriptions` and the parse of the Configurator prepare them with one
+`build.PrepareOutboundsForGenerator`, on a one-off copy: the stack of edits is lost in
+it, so the result never goes back to the state or the model. An empty list is filled
+from the template.
+
+### 3.1 DNS servers of the template ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md))
+
+`dns_options.servers` of the template is a **catalog**, not the list.
+
+- **Seeding.** `state.SeedDNSTemplateCatalog` runs wherever the state meets the
+  template. A tag that `state.DNS.TemplateCatalog` has not seen gets a record
+  `{kind: template, tag, enabled}`; a `required` server gets its record back
+  whenever it is missing.
+- **Deletion.** After that a catalog tag without a record means "deleted by the
+  user": the build skips it and the Configurator does not restore the row.
+- **Holders.** `state.DNSServerHolders` says who needs a server: final, the default
+  resolver, a DNS rule, `rules[].dns`, a group, `domain_resolver`, an enabled preset,
+  `required`. The DNS tab uses it to lock deletion, the backup import — to decide what
+  to remove. `state.DNSServerDisableHolders` is the same list without groups: a group
+  member may be switched off, the build drops it from the group and does not emit an
+  empty group.
+- **Backup.** The file carries `dns.template_catalog`. Import removes a template record
+  whose tag is in the file's catalog but not in its list, if nobody holds it; resets
+  a dangling `final` and default resolver; switches off an imported group without
+  members. A file without a catalog is only merged.
+
+### 3.2 Presets that loop over nodes ([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md))
+
+A preset with `for_each_node` or `for_each_node_do` is expanded by
+`build.ExpandPresetForNodes` over the nodes left after the graph sanitizer
+(`CollectPresetNodes`). `#filter` selects nodes. `for_each_node` repeats the body for
+each node; `for_each_node_do` collects values into the preset's own `text_list`
+vars and expands the body once, so a rule whose list came out empty is dropped. The
+Configurator uses the same functions on the nodes of the last emission. The old key
+`for_each` is a load error: the preset is skipped.
+
+### 3.3 Record fields that reach presets
+
+`skip_tailscale_presets`, `allow_local`, `allow_lan`, `allow_gateway`, `own_routes` of an own
+server travel as one `configtypes.NodeRecordFlags`: record in the state →
+`CanonicalNode` → `ParsedNode` → generation result → `template.PresetNode.Record` →
+`@node.<field>` in the template. For subscription nodes the fields are empty.
+
+- `tunnel-ingress` reads `allow_*` and rejects incoming connections from tunnels
+  ([SPEC 170](../SPECS/170-F-C-TUNNEL_INGRESS/SPEC.md)).
+- `tunnel-routes` gives a node with `own_routes` the networks and DNS its server
+  announced ([SPEC 180](../SPECS/180-F-C-TUNNEL_ROUTES/SPEC.md)).
+
+### 3.4 Template language and its warnings ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md))
+
+Every substitution goes through `template.SubstituteVarsInJSONCanonWarnings`: the main
+config, `on_change.set`, preset bodies, template DNS servers. The rules are in
+`contract/docs/TEMPLATE_LANG.md`. A value becomes a number only by the declared
+`type: int`.
+
+After substitution a fragment that lost its meaning is dropped with
+`template_fragment_dropped`: a route rule without `outbound` and `action`, a DNS rule
+without `server` and `action`, a `rule_set` without a source, a DNS server without an
+address, a rule without conditions.
+
+Warnings of the walker go to the build report as `template_degraded` and stand first:
+a broken setting explains everything below it. They do not block Save. Warnings of
+`on_change.set` and of the `parser_config` substitution go only to the log.
+
+### 3.5 Config for the target core
+
+A config is built for the core that will run it: the installed core for this
+computer, the version from the passport for a machine (`build.CoreVersionForTarget`).
+The same gates run again before sending to a daemon
+(`config.GateConfigJSONForCore`), with the version asked anew. With an
+unknown version nothing is dropped, except the cases named below.
+
+| What | Rule |
+|---|---|
+| keys outside node bodies | `nodeflow.GateConfigForCore` drops keys newer than the core, by `contract/registry/core_config.json` |
+| keys inside node bodies | `nodeflow.GateForCore`, by `min_core` and `platform` of the registry; a node the core cannot run at all is dropped (`NodeCoreRefusal`) |
+| TUN stack ([SPEC 215](../SPECS/215-F-N-TUN_STACK_GO/SPEC.md)) | for a core 1.15 and newer `gvisor`, `mixed` and an unset value are written as `go`; a 1.14 core never gets `go`. The state keeps `gvisor`, which both understand |
+| fast fail | `lx.fast_fail` and `tcp_lookahead` of the `sniff` rule are written and dropped only as a pair, for lx cores not older than `nodeflow.FastFailMinCore`; an unknown version gets neither |
+| rules | foreign keys of `reject` and `route-options` are dropped; the Tailscale sniffer gets the name the core knows; of `fragment` + `record_fragment` a core that refuses the pair gets only `record_fragment` |
+| WARP MASQUE ([SPEC 217](../SPECS/217-F-N-WARP_MASQUE_CLIENT/SPEC.md)) | the state stores a `masque` outbound; for a core from `1.15.0-lx.1-rc.6` the last step over the nodes writes it to `endpoints[]` as `masque-client` (`nodeflow.PromoteNodes`, table `successor` of the registry). A node the table cannot express is dropped (`masque_core_unsupported`): that core has no old type. Before sending to an older or unknown core the same table is read backwards (`nodeflow.DemoteNodes`) |
+| `urltest` modes ([SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)) | the state stores `fastest`, `balancer`, `hold`, `failover`; `hold` is written as `fastest` + `tolerance: false`; an older core gets its own names (`nodeflow.DowngradeGroupModesRaw`); with an unknown version only `balancer` becomes `round_robin`, a name both cores know |
+
+The saved rule and the saved setting do not change. `config_core_version` in
+`settings.json` is the core `config.json` was built for: another core at start
+means a rebuild. After Deploy the machine's built config is replaced with what was
+sent, so that the checksums match.
+
+**Root sections without a builder** (`log`, `certificate`, `experimental`, the fork's
+`lx`) go from the template as they are, after substitution; a section left empty is
+not written. This is the only channel for `lx.masque.*` and `lx.wg.*`. The
+WireGuard idle keys are never written: desktop cores are built without them and
+refuse them at start ([SPEC 138](../SPECS/138-F-C-LX_WG_IDLE_KEYS/SPEC.md)).
+
+### 3.6 Large subscriptions ([SPEC 197](../SPECS/197-F-C-PERF_LARGE_SUBSCRIPTIONS/SPEC.md))
+
+Three in-process caches keep a build on thousands of nodes cheap; its result does
+not depend on them:
+
+- a node body that the registry check found clean is not checked again
+  (`core/config/clean_verdict_cache.go`); only the "clean" outcome is remembered;
+- filter regular expressions are compiled once;
+- a node's fields for `@node` are computed once per build (`template.MemoizeNodeScopes`).
+
+The server list reads the proxy list without copying (`APIService.ProxiesViewIn`):
+that list is only replaced whole, never edited in place.
+
+### 3.7 Links lxbox:// ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md))
+
+`core/backup/rules_link.go` reads and writes a rules file and the link
+`lxbox://rules/`. `PlanRulesImport` decides what comes in through the same record path
+as the backup import; `core.FetchRulesFile` downloads the `https://` form (5 MB,
+30 seconds). The Rules tab shows the plan and only then appends the rules to the
+model.
+
+`core/lxboxlink` splits every `lxbox://` link into an action and data and reads
+`sub` (a subscription address and a name) and `node` (text for the source parser);
+the norm is `contract/docs/BACKUP.md` §13. A clicked link reaches the process as an
+Apple Event (macOS) or as `-link` of a new process, which passes the text to the
+running launcher (`internal/linkscheme`) and exits. `core.LinkInbox` holds it until
+the window is ready; `ui/configurator.OpenLink` opens or raises the local
+Configurator without touching its unsaved changes. The confirmation dialog
+(`source_link_dialog.go`) is the only way on to `AppendNamedSources`, the path of
+the Add button; a link pasted into the Add field goes through it too.
 
 ---
 
@@ -270,28 +442,29 @@ mutation plus a UI refresh, without a full re-render.
 
 ```
 UI: Rules tab — checkbox toggle on a preset row
-     │   handler in rules_unified_rows.go (a one-liner after the refactor)
+     │   handler in rules_unified_rows.go
      ▼
 mutate model:
-     state.Rules = update Enabled flag
      PresetRefs[i].Enabled = new value
      │
      ▼
 presenter.RefreshAfterPresetToggle()
      │
      ├─► RefreshDNSListAndSelects
-     │     v6.SyncDNSOptionsWithActivePresets(rules, &state.DNS, presetMap)
-     │     re-render the DNS tab list (if open)
+     │     re-render the DNS tab list (if open): the renderer shows the DNS
+     │     servers and rules of the enabled presets; the records themselves are
+     │     created and removed on Save (state.SyncDNSOptionsWithActivePresets)
      │     refresh the DNS dropdowns (Final / DefaultDomainResolver / per-rule server)
      │
-     ├─► build.SyncOutboundsWithActivePresets — over both views
-     │     ×1: model.GlobalOutbounds
-     │     ×2: model.ParserConfig.Outbounds (via RefreshDerivedParserConfig)
+     ├─► business.SyncPresetDirections — over model.GlobalOutbounds
+     │     then model.BumpRevision and InvalidateNodePool: a preset group takes
+     │     its name before the nodes, so the "#2" numbers and the Sources list
+     │     are recomputed
      │
      ├─► refresh Directions tab UI
-     │     collectRowsForUI reads state directly (since SPEC 057)
+     │     collectRowsForUI reads state directly
      │     preset rows are shown with 🔒 + the preset label
-     │     globals with updated filters show "⚠ modified by N preset(s)"
+     │     records by reference with the user's edit show ✏
      │
      └─► RefreshOutboundOptions
            rebuild the per-rule outbound dropdowns in the Rules tab
@@ -309,11 +482,11 @@ stale state until Save.
 
 ---
 
-## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md))
+## 5. Edit dialog flow ([SPEC 058](../SPECS/058-R-C-STATE_AS_TEMPLATE_DIFF/SPEC.md))
 
-Since [SPEC 058](../SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF/SPEC.md) the outbound Edit dialog handles three classes of entry (direct /
-referenced template / referenced preset) and stores the USER edit as a
-field-level diff over the merged base.
+The outbound Edit dialog handles three classes of entry (direct / referenced
+template / referenced preset) and stores the user's edit as a field-level diff over
+the merged base.
 
 ```
 Open Edit dialog (Directions tab → Edit button)
@@ -345,8 +518,11 @@ Save → applyEditedConfig
      │     USER_patch = field_diff(form_value, merged_base)
      │     if the diff is empty → drop the existing USER patch (a no-op Save)
      │     else replace the USER patch in updates[] (always one, always last)
+     │     a deleted options key is written as null; a renamed entry becomes direct
      │   case direct (ref=""):
-     │     the body is overwritten directly (no diff, no USER patch)
+     │     the body is overwritten directly; for a preset group that became an own
+     │     record, deleted options keys and a full clear stay as a #USER# mark
+     │     in updates[]
      │
      ▼
 MarkAsChanged → the Save button becomes enabled
@@ -363,19 +539,9 @@ emitted, not a stale snapshot.
 
 | Aspect | Document |
 |--------|----------|
-| What lives in state.json, which kinds, schema v6 | [WIZARD_STATE.md](WIZARD_STATE.md) |
+| What lives in state.json, which kinds, schema v10 | [WIZARD_STATE.md](WIZARD_STATE.md) |
 | What lives in wizard_template.json, presets / vars / required | [TEMPLATE_REFERENCE.md](TEMPLATE_REFERENCE.md) |
 | Syntax reference — preset / template var | [WIZARD_TEMPLATE.md](WIZARD_TEMPLATE.md) |
 | Overall application architecture (layers, events, ADRs) | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Per-package / per-file inventory (by layers L0–L7) | [ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md) |
+| Package inventory (by layers L0–L7) | [ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md) |
 | Release notes v0.9.6 (preset-binding terminology) | [release_notes/0-9-6.md](release_notes/0-9-6.md) |
-
-| Source SPEC | What it covers |
-|-------------|---------------|
-| SPECS/052-F-C-CONNECTIONS_REDESIGN | v5 connections layout (sources / outbounds / defaults) |
-| SPECS/053-F-N-PRESET_BUNDLES | Preset bundles, the `kind` discriminator on rules, RequiredTemplateRef integration |
-| SPECS/055-F-S-PRESET_OUTBOUNDS | `preset.outbounds[]` design (add/update modes) |
-| SPECS/056-R-N-DNS_SCHEMA_REDESIGN | Flat `dns_options.servers/rules[]` kind discriminator + Resolver pattern |
-| SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING | Outbound `Ref` + `Updates[]` schema + lifecycle Sync |
-| SPECS/058-R-N-STATE_AS_TEMPLATE_DIFF | State outbounds — thin refs (`#TEMPLATE#`/preset_id) + USER patch (`#USER#`); migration + auto-upgrade |
-| SPECS/067-F-N-TEMPLATE_EXPRESSIONS | The `#if` construct (map-spread + array-element) + expression-language predicates + runtime globals `@runtime.platform`/`@runtime.arch` + strict `@`-only var refs in the outer `if[]` |

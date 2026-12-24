@@ -15,6 +15,7 @@
 | `kind` | `outbound` |
 | `sources` | `uri`, `singbox` |
 | Core the schema was checked against | `1.14.3-lx.17` |
+| New form of the node | `masque-client` (endpoint), written at build for core ≥ `1.15.0-lx.1-rc.6`; a node the table cannot express is dropped at build: `masque_core_unsupported` |
 | URI fragment | `label` |
 
 ## How to read this page
@@ -336,6 +337,15 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-record-fragment"></a>**`record_fragment`** — Deprecated alias of tls.record_fragment.
   - Type: bool, deprecated
   - Conflicts with: `vhttp` when `vhttp` is `h3`
+- <a id="body-handshake-detour"></a>**`handshake_detour`** — Tag of the server the WARP tunnel is opened through. The traffic then goes directly, and websites see the country of that server.
+  - Type: string, set by config build
+  - Conflicts with: `detour` — the build leaves the whole node out: `handshake_detour_conflict`
+  - Conflicts with: `profile` when `profile` is `standard` — the build leaves the whole node out: `handshake_detour_conflict`
+  - Conflicts with: `vhttp` when `vhttp` is `h2` — the build leaves the whole node out: `handshake_detour_conflict`
+  - Conflicts with: `server` when `server` matches `:` — the build leaves the whole node out: `handshake_detour_conflict`
+  - In the body of an incoming node: the whole node is dropped (`handshake_detour_unavailable`)
+  - Only written when: core ≥ `1.15.0-lx.1-rc.10`, lx fork only
+  - On a core that lacks it the whole node is dropped at build: `handshake_detour_core_unsupported`
 - <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
   - Type: string, set by config build
 - <a id="body-bind-interface"></a>**`bind_interface`** — Network interface the connection is bound to.
@@ -402,6 +412,11 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.client_certificate`](#body-tls-client-certificate) — set without `tls.client_key` → removed
   - [`tls.client_key`](#body-tls-client-key) — set without `tls.client_certificate` → removed
   - [`tls.spoof_method`](#body-tls-spoof-method) — set without `tls.spoof` → removed
+- [`handshake_detour_conflict`](../warnings.md#handshake_detour_conflict)
+  - [`handshake_detour`](#body-handshake-detour) — conflicts with `detour` → node dropped
+  - [`handshake_detour`](#body-handshake-detour) — conflicts with `profile` when `profile` is `standard` → node dropped
+  - [`handshake_detour`](#body-handshake-detour) — conflicts with `vhttp` when `vhttp` is `h2` → node dropped
+  - [`handshake_detour`](#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
 - [`masque_tls_field_ignored`](../warnings.md#masque_tls_field_ignored)
   - [`tls.alpn`](#body-tls-alpn) — not supported by `masque` → removed
   - [`tls.kernel_tx`](#body-tls-kernel-tx) — not supported by `masque` → removed
@@ -484,6 +499,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **The node is dropped**
 
+- `handshake_detour` — together with a field it conflicts with
 - `private_key` — invalid value
 - `public_key` — invalid value
 - `server_port` — invalid value
@@ -531,4 +547,9 @@ Every code that can be raised on a node of this scheme, including the ones comin
 **Kept as is, with a notice**
 
 - `tls.insecure` — accepted, but worth knowing about
+
+**Left out when the running core is too old**
+
+- `handshake_detour` — needs core ≥ `1.15.0-lx.1-rc.10`, lx fork only
+- `handshake_detour` — on a core that lacks it the whole node is dropped (`handshake_detour_core_unsupported`)
 

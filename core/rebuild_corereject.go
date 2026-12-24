@@ -41,10 +41,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/corereject"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
@@ -72,10 +75,17 @@ const (
 	daemonRejectStartCap = 10 //nolint:unused // читается только в backend_daemon_darwin.go (//go:build darwin)
 )
 
-// candidateConfigName — имя файла-кандидата. НЕ `.tmp`: так зовётся
+// candidateConfigSuffix — имя файла-кандидата: `<config>.candidate-<случайный
+// хвост>`. Хвост обязателен: сборка, превью Final и Save машины могут идти
+// одновременно, и с общим именем одна подменила бы файл другой между `check`
+// и заменой. НЕ `.tmp`: так зовётся
 // промежуточный файл обычной атомарной записи (atomicWriteConfig), и путать
 // их нельзя — уборка одного снесла бы другой.
 const candidateConfigSuffix = ".candidate"
+
+// staleCandidateAge — кандидат старше этого срока остался от оборванного
+// процесса: живой существует не дольше одной проверки (coreCheckTimeout).
+const staleCandidateAge = time.Hour
 
 // CoreRejectedNode — узел, выключенный страховкой: что показать человеку.
 type CoreRejectedNode struct {
@@ -103,7 +113,7 @@ type coreRejectProgress func(disabled int)
 //
 // Две реализации, цикл о разнице не знает: savedStateDisabler над
 // сохранённым state и адаптер черновика Конфигуратора
-// (`FindNodeByLink(m, link).SetCoreRejected(reason)`).
+// (draftDisabler).
 type NodeDisabler interface {
 	// Disable выключает узел по ссылке и записывает причину.
 	// false = узел не найден либо уже выключен этой же причиной — цикл на
@@ -118,115 +128,121 @@ type NodeDisabler interface {
 // savedStateDisabler — реализация над СОХРАНЁННЫМ состоянием.
 //
 // Держит загруженный state в памяти весь проход: круг цикла правит его и
-// пересобирает конфиг из него же, а на диск он уходит один раз — иначе
-// десять кругов означали бы десять перезаписей `state.json`, каждая со своим
-// окном на сбой.
+// пересобирает конфиг из него же, а на диск выключения уходят один раз.
+//
+// Записывается не этот снимок: проверка идёт минутами и может ждать ответа
+// человека, и настройки за это время сохраняют. Commit переносит отметки в
+// текущее состояние по адресам узлов.
 type savedStateDisabler struct {
 	s    *state.State
 	path string
-	// dirty — были ли выключения: без них файл не трогаем вовсе.
-	dirty bool
+	// disabled — выключенные узлы; пусто — файл не трогаем вовсе.
+	disabled []CoreRejection
+}
+
+// CoreRejection — адрес узла, причина ядра и тело, о котором она сказана.
+type CoreRejection struct {
+	Link   state.NodeLink
+	Reason string
+	Body   []byte
 }
 
 func (d *savedStateDisabler) Disable(link state.NodeLink, reason string) bool {
-	node := findStateNodeByLink(d.s, link)
+	_, node := state.FindNodeByLink(d.s.Sources, link)
 	if node == nil {
 		return false
 	}
 	if !node.SetCoreRejected(reason) {
 		return false
 	}
-	d.dirty = true
+	d.disabled = append(d.disabled, CoreRejection{Link: link, Reason: reason, Body: node.Body})
 	return true
 }
 
-func (d *savedStateDisabler) Commit() error {
-	if !d.dirty {
+func (d *savedStateDisabler) Commit() error { return SaveCoreRejections(d.path, d.disabled) }
+
+// SaveCoreRejections выключает отвергнутые узлы в состоянии path — в том, что
+// лежит на диске сейчас. Пустой список файла не трогает.
+func SaveCoreRejections(path string, list []CoreRejection) error {
+	if len(list) == 0 {
 		return nil
 	}
-	return d.s.Save(d.path)
+	return state.Update(path, func(cur *state.State) error {
+		changed := false
+		for _, n := range list {
+			_, node := state.FindNodeByLink(cur.Sources, n.Link)
+			// Узел удалили или правили, пока шла проверка: ядро отвергло не
+			// то тело, что лежит в состоянии сейчас.
+			if node == nil || !state.BodiesEquivalent(node.Body, n.Body) {
+				debuglog.InfoLog("corereject: %q changed during the check, left as is", n.Link.Tag)
+				continue
+			}
+			if node.SetCoreRejected(n.Reason) {
+				changed = true
+			}
+		}
+		if !changed {
+			return state.ErrUnchanged
+		}
+		return nil
+	})
 }
 
 func (d *savedStateDisabler) Label(link state.NodeLink) string {
-	if d.s == nil {
-		return ""
-	}
-	for i := range d.s.Sources {
-		src := &d.s.Sources[i]
-		if link.FolderID == "" {
-			if src.Kind == state.SourceKindServer && src.NodeTagOrLabel() == link.Tag {
-				return sourceLabelOf(src)
-			}
-			continue
-		}
-		if src.ID == link.FolderID {
-			return sourceLabelOf(src)
-		}
-	}
-	return ""
+	src, _ := state.FindNodeByLink(d.s.Sources, link)
+	return state.SourceLabel(src)
 }
 
-func sourceLabelOf(src *state.Source) string {
-	if s := strings.TrimSpace(src.Label); s != "" {
-		return s
-	}
-	return strings.TrimSpace(src.Tag)
-}
-
-// findStateNodeByLink — узел состояния по ссылке {FolderID, сырой тег}.
-//
-// Зеркалит `wizardmodels.FindNodeByLink` (та же адресация, другой носитель):
-// корневой узел адресуется тем именем, под которым его знает конфиг
-// (NodeTagOrLabel) — ровно так его кладёт в канон проекция состояния.
-func findStateNodeByLink(s *state.State, link state.NodeLink) *state.Node {
-	if s == nil || link.Tag == "" {
-		return nil
-	}
-	for i := range s.Sources {
-		src := &s.Sources[i]
-		if link.FolderID == "" {
-			switch src.Kind {
-			case state.SourceKindServer, state.SourceKindChain, state.SourceKindAuto:
-				if src.NodeTagOrLabel() == link.Tag {
-					return &src.Node
-				}
-			}
-			continue
-		}
-		if src.ID != link.FolderID {
-			continue
-		}
-		for j := range src.Nodes {
-			if src.Nodes[j].Tag == link.Tag {
-				return &src.Nodes[j]
-			}
-		}
-	}
-	return nil
-}
-
-// candidatePath — путь файла-кандидата РЯДОМ с config.json.
-func candidatePath(configPath string) string {
-	return filepath.Join(filepath.Dir(configPath), filepath.Base(configPath)+candidateConfigSuffix)
-}
-
-// writeCandidate пишет кандидата. Уборку делает вызывающий через defer:
-// временные файлы не копятся ни при ошибке, ни при панике.
+// writeCandidate пишет кандидата РЯДОМ с config.json под именем, которого нет
+// ни у кого больше. Убирает его вызывающий (removeCandidate).
 func writeCandidate(configPath string, data []byte) (string, error) {
-	p := candidatePath(configPath)
-	if err := os.WriteFile(p, data, platform.DefaultFileMode); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(configPath), filepath.Base(configPath)+candidateConfigSuffix+"-*")
+	if err != nil {
+		return "", fmt.Errorf("write candidate: %w", err)
+	}
+	p := f.Name()
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		// CreateTemp даёт 0600, а кандидат станет config.json.
+		err = os.Chmod(p, platform.DefaultFileMode)
+	}
+	if err != nil {
+		removeCandidate(p)
 		return "", fmt.Errorf("write candidate: %w", err)
 	}
 	return p, nil
 }
 
+// removeStaleCandidates убирает кандидатов, оставшихся от оборванного процесса.
+func removeStaleCandidates(configPath string) {
+	dir := filepath.Dir(configPath)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return // каталога нет — и убирать нечего
+	}
+	prefix := filepath.Base(configPath) + candidateConfigSuffix
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || time.Since(info.ModTime()) < staleCandidateAge {
+			continue
+		}
+		removeCandidate(filepath.Join(dir, e.Name()))
+	}
+}
+
 // promoteCandidate — атомарная замена config.json кандидатом.
 //
-// `os.Rename` в пределах одного каталога атомарен: в худшем случае (сбой,
+// Переименование в пределах одного каталога атомарно: в худшем случае (сбой,
 // потеря питания) на диске остаётся целый предыдущий config.json, и
 // работающее ядро продолжает на нём.
 func promoteCandidate(candidate, configPath string) error {
-	if err := os.Rename(candidate, configPath); err != nil {
+	if err := platform.ReplaceFile(candidate, configPath); err != nil {
 		return fmt.Errorf("promote candidate: %w", err)
 	}
 	return nil
@@ -312,6 +328,7 @@ func (l *coreRejectLoop) run(first buildRound, rebuild func() (buildRound, error
 	// Теги, уже названные ядром: повторно названный тег прекращает
 	// автоматику (PARSING_PRINCIPLES §9.5 запрет 3) — иначе цикл перестаёт быть конечным.
 	named := make(map[string]bool, 8)
+	removeStaleCandidates(l.configPath)
 
 	for {
 		out.Rounds++
@@ -334,9 +351,9 @@ func (l *coreRejectLoop) run(first buildRound, rebuild func() (buildRound, error
 			}
 			if l.forCheck != nil {
 				// Проверялся вид с подменёнными путями — в бой идёт исходный.
-				if _, err := writeCandidate(l.configPath, round.ConfigJSON); err != nil {
+				if err := os.WriteFile(candidate, round.ConfigJSON, platform.DefaultFileMode); err != nil {
 					removeCandidate(candidate)
-					return out, err
+					return out, fmt.Errorf("write candidate: %w", err)
 				}
 			}
 			if err := promoteCandidate(candidate, l.configPath); err != nil {
@@ -496,7 +513,39 @@ func (ac *AppController) coreRejectDecider() coreRejectDecider {
 	}
 	ac.coreRejectHooksMu.Lock()
 	defer ac.coreRejectHooksMu.Unlock()
-	return ac.coreRejectDecideHook
+	hook := ac.coreRejectDecideHook
+	if hook == nil {
+		return nil
+	}
+	return func(disabled int) bool { return hook(disabled, nil) }
+}
+
+// rebuildDecider — тот же вопрос для сборки config.json: пока ответа нет,
+// чужие сборки не ждут (rebuildGate), а Stop вопрос снимает. cancelled — был
+// ли он снят.
+func (ac *AppController) rebuildDecider() (decide coreRejectDecider, cancelled func() bool) {
+	ac.coreRejectHooksMu.Lock()
+	hook := ac.coreRejectDecideHook
+	ac.coreRejectHooksMu.Unlock()
+	wasCancelled := false
+	cancelled = func() bool { return wasCancelled }
+	if hook == nil {
+		return nil, cancelled
+	}
+	return func(disabled int) bool {
+		question := ac.rebuildGate.ask()
+		ac.notifyStartPhase()
+		keep := hook(disabled, question)
+		ac.rebuildGate.answered()
+		ac.notifyStartPhase()
+		select {
+		case <-question:
+			wasCancelled = true
+			return false
+		default:
+			return keep
+		}
+	}, cancelled
 }
 
 // coreRejectProgress — строка состояния «Checking servers… (%d disabled)»
@@ -513,18 +562,16 @@ func (ac *AppController) coreRejectProgress() coreRejectProgress {
 // SetCoreRejectDecider отдаёт циклу вопрос человеку на пределе (§6.2).
 //
 // Зовётся из UI один раз на сборке приложения. Под мьютексом: ставится из
-// UI-потока, читается из фоновой горутины сборки.
-func (ac *AppController) SetCoreRejectDecider(fn func(disabled int) bool) {
+// UI-потока, читается из фоновой горутины сборки. Закрытие cancelled значит,
+// что ответ больше не нужен: fn убирает диалог и возвращается. nil — вопрос не
+// отменяется.
+func (ac *AppController) SetCoreRejectDecider(fn func(disabled int, cancelled <-chan struct{}) bool) {
 	if ac == nil {
 		return
 	}
 	ac.coreRejectHooksMu.Lock()
 	defer ac.coreRejectHooksMu.Unlock()
-	if fn == nil {
-		ac.coreRejectDecideHook = nil
-		return
-	}
-	ac.coreRejectDecideHook = coreRejectDecider(fn)
+	ac.coreRejectDecideHook = fn
 }
 
 // SetCoreRejectProgress отдаёт циклу колбэк хода (§6.3).
@@ -654,12 +701,21 @@ func (ac *AppController) disableNodeNamedByCoreAt(errText, statePath string) boo
 		debuglog.WarnLog("corereject: template for start reject: %v", terr)
 		td = nil
 	}
-	_, parserRes, snapErr := buildSnapshotFromState(s, ac.FileService.Layout, nil, td)
+	nodes, parserRes, snapErr := buildSnapshotFromState(s, ac.FileService.Layout, nil, td)
 	if snapErr != nil {
 		debuglog.WarnLog("corereject: snapshot for start reject: %v", snapErr)
 		return false
 	}
 	links := stateNodeLinks(parserRes)
+	if td != nil && mixin.AnyEnabled(s.Mixins) {
+		res, buildErr := build.Build(stateBuildInputs(s, nodes, td, ac.FileService.Layout.Data))
+		if buildErr != nil {
+			// Не известно, какие узлы изменил миксин, — не выключается ни один.
+			debuglog.WarnLog("corereject: build for start reject: %v", buildErr)
+			return false
+		}
+		links = build.WithoutMixinChanged(links, res.MixinChangedTags)
+	}
 	tags := make(map[string]bool, len(links))
 	for tag := range links {
 		tags[tag] = true

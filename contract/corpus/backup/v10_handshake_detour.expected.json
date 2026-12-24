@@ -1,0 +1,41 @@
+{
+  "rules": [],
+  "warnings": [],
+  "folders": {
+    "Work": [
+      "local-at",
+      "de-1",
+      "warp-member"
+    ]
+  },
+  "folder_ids": {
+    "Work": "01FLDHANDSHAKELOCAL0000000"
+  },
+  "root_servers": [
+    "relay",
+    "warp-here",
+    "relay #2",
+    "warp-to-folder",
+    "warp-to-root",
+    "warp-dangling",
+    "warp-plain"
+  ],
+  "detours": {},
+  "handshake_detours": {
+    "warp-member": {
+      "tag": "de-1",
+      "folder": "Work"
+    },
+    "warp-to-folder": {
+      "tag": "de-1",
+      "folder": "Work"
+    },
+    "warp-to-root": {
+      "tag": "relay #2"
+    },
+    "warp-dangling": {
+      "tag": "gone-1",
+      "folder_id": "01FLDGHOST0000000000000000"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // Package debugapi — SPEC 100 §3.3: зеркала /state/* на профиль удалённой
 // машины. Тела хендлеров общие (stateAccess в state_endpoints.go); здесь —
-// только резолв файла машины и per-machine мьютекс.
+// только резолв файла машины.
 //
 // Правка state машины её config.json не трогает (config_rebuilt:false): конфиг
 // машины собирается шагом Save её Мастера, и через API этот шаг —
@@ -23,22 +23,19 @@ func (s *Server) machineStatePath(id string) string {
 
 // machineStateAccess — stateAccess профиля машины.
 //
-// Save пишет файл машины напрямую, БЕЗ dirty-маркеров StateService: маркеры —
-// про локальный config.json, а конфиг машины собирает её визард. Мьютекс —
-// per-machine: PATCH двух разных машин не должен выстраиваться в очередь.
+// Пишется файл машины напрямую, БЕЗ dirty-маркеров StateService: маркеры —
+// про локальный config.json, а конфиг машины собирает её визард. Блокировка у
+// каждого файла своя: PATCH двух разных машин не выстраивается в очередь.
 func (s *Server) machineStateAccess(id string) stateAccess {
 	path := s.machineStatePath(id)
 	return stateAccess{
 		load: func() (*state.State, error) { return state.Load(path) },
-		// Успешная запись извещает окно Конфигуратора этой машины (SPEC 160 §E).
-		save: func(st *state.State) error {
-			if err := st.Save(path); err != nil {
-				return err
+		update: s.notifyingUpdate(func(create bool, mutate func(*state.State) error) error {
+			if create {
+				return state.UpdateOrCreate(path, mutate)
 			}
-			s.facade.NotifyStateChanged(constants.ConfigTargetRemote, id)
-			return nil
-		},
-		mu:   s.machineMutex(id),
+			return state.Update(path, mutate)
+		}, constants.ConfigTargetRemote, id),
 		path: path,
 	}
 }

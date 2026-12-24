@@ -29,9 +29,9 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
+	corestate "singbox-launcher/core/state"
 	internaldialogs "singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
-	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -81,7 +81,7 @@ func ShowSaveStateDialog(presenter *wizardpresentation.WizardPresenter, opts Sav
 		if id == "" {
 			return "", fmt.Errorf("%s", locale.T("ID cannot be empty"))
 		}
-		if err := wizardmodels.ValidateStateID(id); err != nil {
+		if err := corestate.ValidateStateID(id); err != nil {
 			return "", err
 		}
 		return id, nil

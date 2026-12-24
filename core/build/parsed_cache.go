@@ -2,8 +2,12 @@ package build
 
 import (
 	"encoding/json"
+	"strings"
+
+	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/debuglog"
 )
 
 // ParsedCache — in-memory результат парсинга подписок: готовые к вставке
@@ -13,13 +17,8 @@ import (
 // `core/outboundscache` package retired. Эта структура — pure-data carrier
 // между Update/Rebuild (в `core/`) и BuildConfig (в `core/build/`).
 //
-// Заполняется одним из:
-//   - `core.refreshSubscriptionsMetaAndCache` после успешного fetch'а
-//     (Update path); парсер формирует `[]string`-блоки → `jsonStringsToRawMessages`
-//     → этот тип.
-//   - `core.buildSnapshotFromRawCache` при Rebuild без сети (читает
-//     `bin/subscriptions/*.raw`).
-//   - In-memory mode визарда: `business.inMemoryCacheFromModel` для preview.
+// Заполняет его NewParsedCache из результата эмиссии: у сборки этого компьютера
+// — core.buildSnapshotFromState, у Конфигуратора — business.inMemoryCacheFromModel.
 type ParsedCache struct {
 	// Outbounds — готовые JSON-блоки sing-box outbound (первыми в секции outbounds).
 	Outbounds []json.RawMessage
@@ -45,6 +44,43 @@ type ParsedCache struct {
 	// читают их как @node.<поле>. Только узлы с поднятым флагом; у узла
 	// подписки записи нет — его тега здесь не бывает.
 	RecordFlags map[string]configtypes.NodeRecordFlags
+}
+
+// NewParsedCache переводит результат эмиссии (OutboundGenerationResult) в кэш
+// сборки. Блок эмиссии — "\t// <подпись>\n\t{…},": отступ и хвостовая запятая
+// снимаются всегда.
+//
+// labels — оставить подпись узла комментарием: её показывают вкладка Final и
+// config.json машины. config.json этого компьютера пишется без комментариев.
+func NewParsedCache(outbounds, endpoints []string, origins map[string]NodeOrigin, flags map[string]configtypes.NodeRecordFlags, labels bool) *ParsedCache {
+	return &ParsedCache{
+		Outbounds:   rawNodeBlocks(outbounds, labels),
+		Endpoints:   rawNodeBlocks(endpoints, labels),
+		NodeOrigins: origins,
+		RecordFlags: flags,
+	}
+}
+
+func rawNodeBlocks(in []string, labels bool) []json.RawMessage {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]json.RawMessage, 0, len(in))
+	for _, s := range in {
+		block := strings.TrimSpace(strings.TrimRight(s, ",\n\r\t "))
+		if !labels {
+			block = strings.TrimSpace(string(jsonc.ToJSON([]byte(block))))
+		}
+		if block == "" {
+			continue
+		}
+		if !labels && !json.Valid([]byte(block)) {
+			debuglog.WarnLog("build: skipping an invalid node block: %.80q", block)
+			continue
+		}
+		out = append(out, json.RawMessage(block))
+	}
+	return out
 }
 
 // NodeOrigin — чей это узел: ULID источника и его человеческая подпись.

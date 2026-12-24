@@ -29,13 +29,29 @@ var ErrNotFound = errors.New("state: file not found")
 //   - битый JSON → ошибка с понятным контекстом.
 //
 // Save после Load всегда пишет v9.
+//
+// Чтение блокировку пути не ждёт: файл заменяется атомарно. Берётся она, когда
+// чтению есть что записать (миграция), — и файл тогда читается заново.
 func Load(path string) (*State, error) {
+	s, needsWrite, err := load(path, false)
+	if !needsWrite {
+		return s, err
+	}
+	defer lockFile(path)()
+	s, _, err = load(path, true)
+	return s, err
+}
+
+// load — тело Load. locked=true: блокировка пути взята, итог миграции
+// записывается. locked=false: ничего не пишет; если писать есть что,
+// возвращает needsWrite=true и состояния не отдаёт.
+func load(path string, locked bool) (s *State, needsWrite bool, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, ErrNotFound
+			return nil, false, ErrNotFound
 		}
-		return nil, fmt.Errorf("state: read %s: %w", path, err)
+		return nil, false, fmt.Errorf("state: read %s: %w", path, err)
 	}
 
 	lc := deriveLoadContext(path)
@@ -45,6 +61,9 @@ func Load(path string) (*State, error) {
 	sn := sniffSchema(data)
 	if top, meta, probeErr := sn.top, sn.meta, sn.err; probeErr == nil {
 		legacy := meta >= 2 && meta <= 6 || (meta == 0 && top >= 2 && top <= 4)
+		if !locked && (legacy || meta == SchemaVersionV7) {
+			return nil, true, nil
+		}
 		if legacy {
 			// Бэкап исходника ПЕРЕД миграцией; идемпотентно (существующая
 			// копия не перетирается — первая и есть исходник).
@@ -65,9 +84,9 @@ func Load(path string) (*State, error) {
 		}
 	}
 
-	s, err := parseWithContextSniffed(data, lc, sn)
+	s, err = parseWithContextSniffed(data, lc, sn)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if s.Migration != nil && s.Migration.BackupPath == "" {
 		s.Migration.BackupPath = legacyBackupPath(path)
@@ -82,16 +101,25 @@ func Load(path string) (*State, error) {
 	// JSON под видом `uri` → вид-диалект по реестру. До пересчёта кодов: от
 	// вида источника зависит, авторское ли тело.
 	if n := MigrateLegacyOriginKinds(s); n > 0 {
-		if err := s.Save(path); err != nil {
+		if !locked {
+			return nil, true, nil
+		}
+		if err := s.save(path); err != nil {
 			debuglog.WarnLog("state: %d node origin kinds migrated, not persisted: %v", n, err)
 		}
 	}
 	if n := recountNodeWarnings(s); n > 0 {
-		if err := s.Save(path); err != nil {
+		if !locked {
+			return nil, true, nil
+		}
+		if err := s.save(path); err != nil {
 			debuglog.WarnLog("state: sanitizer rewrote %d node bodies, not persisted: %v", n, err)
 		} else {
 			debuglog.WarnLog("state: sanitizer rewrote %d node bodies, persisted to %s", n, path)
 		}
+	}
+	if !locked && s.Migration != nil {
+		return nil, true, nil
 	}
 	// SPEC 118 W6 (хвост W2): отчёт — на диск. Мигрирует ПЕРВЫЙ, кто откроет
 	// состояние, а на старте лаунчера это фоновая загрузка без окна: к
@@ -103,7 +131,7 @@ func Load(path string) (*State, error) {
 		// Мигрированное состояние уезжает на диск сразу: иначе следующий
 		// старт мигрировал бы тот же файл заново, а рядом уже лежит копия
 		// исходника.
-		if err := s.Save(path); err != nil {
+		if err := s.save(path); err != nil {
 			debuglog.WarnLog("state: migrated state not persisted (%v) — legacy purge skipped", err)
 		} else if migrationPurgesLegacy && s.Migration.FromVersion <= SchemaVersionV6 {
 			// Шаг 8 миграции (снос легаси) — гейт до W5 (PLAN §6): включается
@@ -112,12 +140,12 @@ func Load(path string) (*State, error) {
 			// легаси-полей. У v7 ни raw-кэша подписок, ни defaults в файле
 			// нет — сносить нечего.
 			purgeLegacyAfterMigration(s, lc)
-			if err := s.Save(path); err != nil {
+			if err := s.save(path); err != nil {
 				debuglog.WarnLog("state: save after legacy purge: %v", err)
 			}
 		}
 	}
-	return s, nil
+	return s, false, nil
 }
 
 // Parse — Load из уже прочитанных байтов. Контекста путей нет: миграция

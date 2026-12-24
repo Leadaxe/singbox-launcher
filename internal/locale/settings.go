@@ -1,12 +1,19 @@
 package locale
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
@@ -37,6 +44,8 @@ type Settings struct {
 	// Поле появилось после field-report на 0.8.7+: на ~500 нод авто-пинг через 5с
 	// после connect перегружал TUN-стек и подвешивал игры. См. SPEC 039 §1.3.
 	AutoPingAfterConnectMaxProxies int `json:"auto_ping_after_connect_max_proxies,omitempty"`
+	// MixinHintsOff — подсказки пути в форме миксина выключены.
+	MixinHintsOff bool `json:"mixin_hints_off,omitempty"`
 	// DebugAPIEnabled — пользователь явно включил локальный HTTP debug-API
 	// (127.0.0.1:9263 по умолчанию). Off by default.
 	DebugAPIEnabled bool `json:"debug_api_enabled,omitempty"`
@@ -226,8 +235,8 @@ func (s *Settings) ShouldElevateOnStartForTun() bool {
 }
 
 // EnsureHWID возвращает существующий HWID (если уже сгенерирован), либо
-// генерирует свежий UUIDv4 и сохраняет в s.HWID. Caller отвечает за
-// persistence (SaveSettings) если нужно сохранить новый HWID на диск.
+// генерирует свежий UUIDv4 и сохраняет в s.HWID. На диск новый HWID попадает,
+// только если вызвать внутри UpdateSettings.
 //
 // UUIDv4 строится через crypto/rand (RFC 4122 §4.4): 16 random bytes,
 // version=4 (bits 12-15 of time_hi_and_version), variant=10 (bits 6-7 of
@@ -270,129 +279,243 @@ func GenerateUUIDv4() string {
 // the version isn't recorded the next launch refreshes the template once more
 // (cosmetic UX nuisance, not a correctness issue).
 func MarkTemplateInstalled(binDir, appVersion string) error {
-	s := LoadSettings(binDir)
-	if s.LastTemplateLauncherVersion == appVersion {
-		return nil
-	}
-	s.LastTemplateLauncherVersion = appVersion
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.LastTemplateLauncherVersion = appVersion })
 }
 
 // MarkConfigDataRoot persists the data root config.json was just built with
 // (SPEC 135 §3.5). No write when it is already recorded: rebuilds are frequent.
 func MarkConfigDataRoot(binDir, root string) error {
-	s := LoadSettings(binDir)
-	if s.ConfigDataRoot == root {
-		return nil
-	}
-	s.ConfigDataRoot = root
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.ConfigDataRoot = root })
 }
 
 // MarkConfigCoreVersion persists the core version config.json was just built
 // for; no write when it is already recorded.
 func MarkConfigCoreVersion(binDir, version string) error {
-	s := LoadSettings(binDir)
-	if s.ConfigCoreVersion == version {
-		return nil
-	}
-	s.ConfigCoreVersion = version
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.ConfigCoreVersion = version })
 }
 
 // MarkFirstRunNoticeShown persists that the one-time "no previous data found"
 // notice was shown (SPEC 135 §3.4).
 func MarkFirstRunNoticeShown(binDir string) error {
-	s := LoadSettings(binDir)
-	if s.FirstRunNoticeShown {
-		return nil
-	}
-	s.FirstRunNoticeShown = true
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.FirstRunNoticeShown = true })
 }
 
 // MarkHiddenDataNoticeShown persists that the user declined to switch to the
 // data found in the system folder while portable.txt is present (SPEC 135).
 func MarkHiddenDataNoticeShown(binDir string) error {
-	s := LoadSettings(binDir)
-	if s.HiddenDataNoticeShown {
-		return nil
-	}
-	s.HiddenDataNoticeShown = true
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.HiddenDataNoticeShown = true })
 }
 
 // MarkDaemonUnsafeNoticeShown persists the launcher version that showed the
 // "daemon service runs a user-writable binary" warning (SPEC 136 §6).
 func MarkDaemonUnsafeNoticeShown(binDir, appVersion string) error {
-	s := LoadSettings(binDir)
-	if s.DaemonUnsafeNoticeVersion == appVersion {
-		return nil
-	}
-	s.DaemonUnsafeNoticeVersion = appVersion
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.DaemonUnsafeNoticeVersion = appVersion })
 }
 
 // MarkStorageLeftover persists what a Portable switch left behind at the old
 // place ("" clears it) into settings.json of the new place (SPEC 135 §4.2).
 func MarkStorageLeftover(binDir, path string) error {
-	s := LoadSettings(binDir)
-	if s.StorageLeftover == path {
-		return nil
-	}
-	s.StorageLeftover = path
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.StorageLeftover = path })
 }
 
 // MarkLocalesRefreshed persists the launcher version that just refreshed the
 // locale catalogs. Not marked on download failure — the next launch retries.
 func MarkLocalesRefreshed(binDir, appVersion string) error {
-	s := LoadSettings(binDir)
-	if s.LastLocaleLauncherVersion == appVersion {
-		return nil
-	}
-	s.LastLocaleLauncherVersion = appVersion
-	return SaveSettings(binDir, s)
+	return UpdateSettings(binDir, func(s *Settings) { s.LastLocaleLauncherVersion = appVersion })
 }
 
+const (
+	settingsFileName = "settings.json"
+	// settingsBadSuffix marks the single set-aside copy of a settings.json that
+	// could not be parsed; a later one replaces it.
+	settingsBadSuffix = ".bad"
+	// settingsTempSuffix ends the name of a file being written.
+	settingsTempSuffix = ".tmp"
+	// settingsTempMaxAge — an older temp file is a leftover of a killed process.
+	settingsTempMaxAge = 10 * time.Minute
+)
+
+// settingsMu serializes every access to settings.json: UpdateSettings holds it
+// for the whole read-modify-write, LoadSettings for the read.
+var settingsMu sync.RWMutex
+
+// settingsReset — a damaged settings.json was set aside in this run.
+var settingsReset atomic.Bool
+
+// settingsCleaned — binDirs already cleaned of leftover temp files.
+var settingsCleaned sync.Map
+
+// errSettingsInvalid — settings.json was read but is not valid settings JSON.
+var errSettingsInvalid = errors.New("invalid settings.json")
+
 // LoadSettings reads settings from binDir/settings.json.
-// Returns default settings if file doesn't exist or is invalid.
+// Returns default settings if the file doesn't exist or can't be read; the
+// latter is logged. The file itself is left alone.
+//
+// The result is a snapshot: to change a setting use UpdateSettings.
 func LoadSettings(binDir string) Settings {
-	s := Settings{Lang: "en"}
-	path := filepath.Join(binDir, "settings.json")
-	data, err := os.ReadFile(path)
+	cleanSettingsTemp(binDir)
+	settingsMu.RLock()
+	defer settingsMu.RUnlock()
+	s, err := readSettingsFile(filepath.Join(binDir, settingsFileName))
 	if err != nil {
-		return s
-	}
-	if err := json.Unmarshal(data, &s); err != nil {
-		debuglog.WarnLog("locale: failed to parse settings.json: %v", err)
-		return Settings{Lang: "en"}
-	}
-	if s.Lang == "" {
-		s.Lang = "en"
+		debuglog.WarnLog("locale: %v — using default settings", err)
 	}
 	return s
 }
 
-// SaveSettings writes settings to binDir/settings.json.
+// UpdateSettings is the only way to change binDir/settings.json: it reads the
+// current settings, applies mutate and writes the result, all under one lock,
+// so concurrent edits of different fields never lose each other. Nothing is
+// written when mutate changes nothing.
 //
-// Writes are atomic: we stage to a sibling temp file then rename over the
-// real one. Protects against power loss or a crash mid-write leaving the
-// user with a zero-byte settings.json and losing language / ping / subs
-// preferences on next launch.
-func SaveSettings(binDir string, s Settings) error {
-	path := filepath.Join(binDir, "settings.json")
+// mutate must only touch the struct it is given: LoadSettings, UpdateSettings
+// and the Mark* helpers take the same lock and would deadlock inside it. It is
+// not called at all when the file can't be read.
+//
+// A settings.json that doesn't parse is never overwritten: it is moved to
+// settings.json.bad first and the update starts from defaults. If it can't be
+// moved, or the file can't be read at all, nothing is written and the error is
+// returned: an unreadable file may well hold good settings.
+func UpdateSettings(binDir string, mutate func(*Settings)) error {
+	cleanSettingsTemp(binDir)
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
+
+	path := filepath.Join(binDir, settingsFileName)
+	s, readErr := readSettingsFile(path)
+	if readErr != nil && !errors.Is(readErr, errSettingsInvalid) {
+		return readErr
+	}
+
+	before, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("locale: marshal settings: %w", err)
+	}
+	mutate(&s)
+	after, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("locale: marshal settings: %w", err)
+	}
+	if bytes.Equal(before, after) {
+		return nil
+	}
+
+	if readErr != nil {
+		if err := setAsideSettingsFile(path, readErr); err != nil {
+			return err
+		}
+	}
+	return writeSettingsFile(path, s)
+}
+
+// ResetDamagedSettings moves a settings.json that doesn't parse to
+// settings.json.bad right away. Called at startup, so that the user learns about
+// the reset now and not after some later setting is changed.
+func ResetDamagedSettings(binDir string) {
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
+	path := filepath.Join(binDir, settingsFileName)
+	if _, err := readSettingsFile(path); errors.Is(err, errSettingsInvalid) {
+		if err := setAsideSettingsFile(path, err); err != nil {
+			debuglog.WarnLog("locale: %v", err)
+		}
+	}
+}
+
+// SettingsWereReset reports whether a damaged settings.json was set aside in
+// this run of the launcher.
+func SettingsWereReset() bool { return settingsReset.Load() }
+
+// setAsideSettingsFile moves the damaged file to .bad. Callers hold settingsMu.
+func setAsideSettingsFile(path string, cause error) error {
+	bad := path + settingsBadSuffix
+	if err := os.Rename(path, bad); err != nil {
+		return fmt.Errorf("set the damaged settings aside: %w", err)
+	}
+	settingsReset.Store(true)
+	debuglog.WarnLog("locale: %v — kept as %s, starting from default settings", cause, bad)
+	return nil
+}
+
+// cleanSettingsTemp removes temp files a killed process left next to
+// settings.json; once per binDir and run.
+func cleanSettingsTemp(binDir string) {
+	if _, done := settingsCleaned.LoadOrStore(binDir, true); done {
+		return
+	}
+	entries, err := os.ReadDir(binDir)
+	if err != nil {
+		return // no folder yet: nothing to clean
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, settingsFileName+".") || !strings.HasSuffix(name, settingsTempSuffix) {
+			continue
+		}
+		if info, err := e.Info(); err != nil || info.IsDir() || time.Since(info.ModTime()) < settingsTempMaxAge {
+			continue
+		}
+		if err := os.Remove(filepath.Join(binDir, name)); err != nil {
+			debuglog.WarnLog("locale: remove leftover %s: %v", name, err)
+		}
+	}
+}
+
+// readSettingsFile returns defaults without an error when the file is absent
+// (first run) or blank (nothing to keep), and defaults with an error when it exists but can't be read or
+// parsed. Callers hold settingsMu.
+func readSettingsFile(path string) (Settings, error) {
+	def := Settings{Lang: "en"}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return def, nil
+	}
+	if err != nil {
+		return def, fmt.Errorf("read settings: %w", err)
+	}
+	// Windows editors save UTF-8 with a byte order mark, JSON has none.
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if len(bytes.TrimSpace(data)) == 0 {
+		return def, nil
+	}
+	s := def
+	if err := json.Unmarshal(data, &s); err != nil {
+		return def, fmt.Errorf("%w: %v", errSettingsInvalid, err)
+	}
+	if s.Lang == "" {
+		s.Lang = "en"
+	}
+	return s, nil
+}
+
+// writeSettingsFile replaces the file atomically: a uniquely named sibling temp
+// file, then rename. Protects against a crash mid-write leaving the user with a
+// zero-byte settings.json. Callers hold settingsMu.
+func writeSettingsFile(path string, s Settings) error {
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return fmt.Errorf("locale: marshal settings: %w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, platform.DefaultFileMode); err != nil {
-		return fmt.Errorf("locale: write temp settings: %w", err)
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*"+settingsTempSuffix)
+	if err != nil {
+		return fmt.Errorf("locale: create temp settings: %w", err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("locale: rename settings: %w", err)
+	tmp := f.Name()
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		// CreateTemp makes 0600; settings.json keeps its usual mode.
+		err = os.Chmod(tmp, platform.DefaultFileMode)
+	}
+	if err == nil {
+		err = platform.ReplaceFile(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp) // best effort: the write error is what matters
+		return fmt.Errorf("locale: write settings: %w", err)
 	}
 	return nil
 }

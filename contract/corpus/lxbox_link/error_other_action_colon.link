@@ -1,0 +1,2 @@
+# Внутренняя ссылка приложения снаружи не читается.
+lxbox://add:vless://11111111-2222-3333-4444-555555555555@example.com:443?type=ws&path=%2Fws%3Fed%3D1&security=tls#Home

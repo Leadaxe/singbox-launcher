@@ -55,7 +55,7 @@ func withEdit(before *wizardmodels.WizardModel, idx int, edited corestate.Source
 	return &after
 }
 
-func TestMainDirectionDetourRefusal(t *testing.T) {
+func TestLinkRefusalMainDirection(t *testing.T) {
 	viaMain := &corestate.NodeLink{Tag: "proxy-out"}
 	refusal := "This would leave proxy-out without servers: every server in it would go through it. " +
 		"Keep at least one server in proxy-out that does not use it as detour."
@@ -66,11 +66,11 @@ func TestMainDirectionDetourRefusal(t *testing.T) {
 			guardServer(t, "01B", "b", guardURIB, nil))
 		edited := guardServer(t, "01A", "a", guardURIA, viaMain)
 		after := withEdit(before, 0, edited)
-		if got := MainDirectionDetourRefusal(before, after, &edited); got != "" {
+		if got := LinkRefusal(before, after, true); got != "" {
 			t.Fatalf("отказ при живом втором сервере: %q", got)
 		}
 		// Сборка: a выпал из состава proxy-out, b в нём; a ходит через proxy-out.
-		if n, ok := mainDirectionServerCount(after, "proxy-out"); !ok || n != 1 {
+		if n, ok := build.DirectionServerCount(linkState(after), after.TemplateData, "proxy-out"); !ok || n != 1 {
 			t.Fatalf("серверов в proxy-out после сохранения: %d (ok=%v), ждали 1", n, ok)
 		}
 		byTag := buildNodesByTag(t, after)
@@ -100,7 +100,7 @@ func TestMainDirectionDetourRefusal(t *testing.T) {
 		before := guardModel(t, nil, guardServer(t, "01A", "a", guardURIA, nil))
 		edited := guardServer(t, "01A", "a", guardURIA, viaMain)
 		after := withEdit(before, 0, edited)
-		if got := MainDirectionDetourRefusal(before, after, &edited); got != refusal {
+		if got := LinkRefusal(before, after, true); got != refusal {
 			t.Fatalf("отказ: %q\nждали: %q", got, refusal)
 		}
 	})
@@ -115,7 +115,7 @@ func TestMainDirectionDetourRefusal(t *testing.T) {
 		edited := folder
 		edited.Detour = viaMain
 		after := withEdit(before, 0, edited)
-		if got := MainDirectionDetourRefusal(before, after, &edited); got != refusal {
+		if got := LinkRefusal(before, after, true); got != refusal {
 			t.Fatalf("отказ папки: %q", got)
 		}
 	})
@@ -123,22 +123,27 @@ func TestMainDirectionDetourRefusal(t *testing.T) {
 	t.Run("main direction already empty — saved", func(t *testing.T) {
 		nothing := map[string]interface{}{"tag": "/^nothing-matches$/"}
 		before := guardModel(t, nothing, guardServer(t, "01A", "a", guardURIA, nil))
-		if n, ok := mainDirectionServerCount(before, "proxy-out"); !ok || n != 0 {
+		if n, ok := build.DirectionServerCount(linkState(before), before.TemplateData, "proxy-out"); !ok || n != 0 {
 			t.Fatalf("фильтр должен ничего не отбирать: %d (ok=%v)", n, ok)
 		}
 		edited := guardServer(t, "01A", "a", guardURIA, viaMain)
 		after := withEdit(before, 0, edited)
-		if got := MainDirectionDetourRefusal(before, after, &edited); got != "" {
+		if got := LinkRefusal(before, after, true); got != "" {
 			t.Fatalf("отказ для уже пустого Направления: %q", got)
 		}
 	})
 
-	t.Run("other direction — no refusal", func(t *testing.T) {
-		before := guardModel(t, nil, guardServer(t, "01A", "a", guardURIA, nil))
+	t.Run("other direction", func(t *testing.T) {
+		// vpn ① предлагает proxy-out: единственный сервер, пущенный через него,
+		// уходит и из состава proxy-out. Есть второй — отказа нет.
+		only := guardModel(t, nil, guardServer(t, "01A", "a", guardURIA, nil))
 		edited := guardServer(t, "01A", "a", guardURIA, &corestate.NodeLink{Tag: "vpn ①"})
-		after := withEdit(before, 0, edited)
-		if got := MainDirectionDetourRefusal(before, after, &edited); got != "" {
-			t.Fatalf("отказ для не главного Направления: %q", got)
+		if got := LinkRefusal(only, withEdit(only, 0, edited), true); got != refusal {
+			t.Fatalf("отказ через предлагающее Направление: %q", got)
+		}
+		two := guardModel(t, nil, guardServer(t, "01A", "a", guardURIA, nil), guardServer(t, "01B", "b", guardURIB, nil))
+		if got := LinkRefusal(two, withEdit(two, 0, edited), true); got != "" {
+			t.Fatalf("отказ при живом втором сервере: %q", got)
 		}
 	})
 }

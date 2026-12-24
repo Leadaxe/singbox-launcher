@@ -47,10 +47,8 @@ const (
 // откатывавшая выбор, — снят вместе с самим окном: она вела себя не как
 // вкладка и требовала защиты от бесконечного цикла в OnSelected.
 //
-// Settings persist to bin/settings.json via locale.LoadSettings /
-// locale.SaveSettings with load-mutate-save — we explicitly avoid the
-// `Settings{Lang: code}` "fresh struct" anti-pattern which silently wiped
-// every other field.
+// Settings persist to bin/settings.json via locale.UpdateSettings: each control
+// changes only its own field.
 //
 // Второе значение — refresh для вкладки: перечитывает то, что меняется без
 // участия Settings (пути раздела Storage). Зовётся при выборе вкладки.
@@ -63,15 +61,11 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	autoUpdateCheck := widget.NewCheck(locale.T("Auto-update subscriptions"), nil)
 	autoUpdateCheck.SetChecked(ac.StateService.IsAutoUpdateEnabled())
 	autoUpdateCheck.OnChanged = func(enabled bool) {
+		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.SubscriptionAutoUpdateDisabled = !enabled }) {
+			setCheckQuietly(autoUpdateCheck, !enabled)
+			return
+		}
 		ac.StateService.SetAutoUpdateEnabled(enabled)
-		if enabled {
-			ac.StateService.ResetAutoUpdateFailedAttempts()
-		}
-		st := locale.LoadSettings(binDir)
-		st.SubscriptionAutoUpdateDisabled = !enabled
-		if err := locale.SaveSettings(binDir, st); err != nil {
-			debuglog.WarnLog("settings_tab: save subscription_auto_update_disabled: %v", err)
-		}
 	}
 
 	// Auto-ping is a connection-behavior toggle (ping proxies after VPN
@@ -80,12 +74,11 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	autoPingCheck := widget.NewCheck(locale.T("Auto-ping on connect"), nil)
 	autoPingCheck.SetChecked(ac.StateService.IsAutoPingAfterConnectEnabled())
 	autoPingCheck.OnChanged = func(enabled bool) {
-		ac.StateService.SetAutoPingAfterConnectEnabled(enabled)
-		st := locale.LoadSettings(binDir)
-		st.AutoPingAfterConnectDisabled = !enabled
-		if err := locale.SaveSettings(binDir, st); err != nil {
-			debuglog.WarnLog("settings_tab: save auto_ping_after_connect_disabled: %v", err)
+		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.AutoPingAfterConnectDisabled = !enabled }) {
+			setCheckQuietly(autoPingCheck, !enabled)
+			return
 		}
+		ac.StateService.SetAutoPingAfterConnectEnabled(enabled)
 	}
 
 	// --- Subscription User-Agent override -----------------------------------
@@ -110,14 +103,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	}
 	saveUA := func(text string) {
 		text = strings.TrimSpace(text)
-		cur := locale.LoadSettings(binDir)
-		if cur.SubscriptionUserAgent == text {
-			return
-		}
-		cur.SubscriptionUserAgent = text
-		if err := locale.SaveSettings(binDir, cur); err != nil {
-			debuglog.WarnLog("settings_tab: save subscription_user_agent: %v", err)
-		}
+		saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.SubscriptionUserAgent = text })
 	}
 	// Debounce 500ms: Fyne fires OnChanged on every keystroke. Without a
 	// delay each char triggers a settings.json atomic rename — wasteful and
@@ -174,7 +160,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	// руками в state.json; с v7 это настройки приложения — одни на все
 	// профили мастера, — и место им здесь, рядом с остальным поведением
 	// лаунчера.
-	subDefaultsBlock := buildSubscriptionDefaultsBlock(binDir)
+	subDefaultsBlock := buildSubscriptionDefaultsBlock(ac, binDir)
 
 	// ---- Language section --------------------------------------------------
 	langTitle := widget.NewLabelWithStyle(locale.T("Language"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
@@ -190,14 +176,13 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 		if code == "" || code == locale.GetLang() {
 			return
 		}
-		locale.SetLang(code)
-		// load-mutate-save so we don't clobber other settings fields
-		st := locale.LoadSettings(binDir)
-		st.Lang = code
-		if err := locale.SaveSettings(binDir, st); err != nil {
-			debuglog.ErrorLog("settings_tab: save lang: %v", err)
+		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.Lang = code }) {
+			langSelect.Selected = locale.LangDisplayName(locale.GetLang())
+			langSelect.Refresh()
+			return
 		}
-		ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
+		locale.SetLang(code)
+		dialogs.ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
 			fmt.Sprintf("%s\n\n%s", locale.LangDisplayName(code), locale.T("Language changed. Restart the app to apply fully.")))
 	}
 
@@ -226,7 +211,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 				langSelect.Options = locale.LangDisplayNames()
 				langSelect.Selected = locale.LangDisplayName(locale.GetLang())
 				langSelect.Refresh()
-				ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
+				dialogs.ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
 					locale.Tf("Translations downloaded (%d). Restart to see new languages.", count))
 			})
 		}()
@@ -262,8 +247,15 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 			refreshAutostart()
 		}
 	}
+	linksBlock, refreshLinks := buildLinkHandlerBlock(ac)
+	connBlock.Add(linksBlock)
+	refreshRest := refresh
+	refresh = func() {
+		refreshRest()
+		refreshLinks()
+	}
 	if core.ElevateAtStartSupported {
-		connBlock.Add(buildElevateOnStartBlock(binDir))
+		connBlock.Add(buildElevateOnStartBlock(ac, binDir))
 	}
 
 	// Language first so the two subscription sections (Subscriptions +
@@ -294,15 +286,13 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 // buildElevateOnStartBlock — чекбокс авто-повышения при старте с TUN
 // (дополнение 24.09 к SPEC 139): settings.json elevate_on_start_for_tun, по
 // умолчанию включено. Применяется со следующего запуска.
-func buildElevateOnStartBlock(binDir string) fyne.CanvasObject {
+func buildElevateOnStartBlock(ac *core.AppController, binDir string) fyne.CanvasObject {
 	check := widget.NewCheck(locale.T("Ask for administrator rights at start when TUN is enabled"), nil)
 	cur := locale.LoadSettings(binDir)
 	check.SetChecked(cur.ShouldElevateOnStartForTun())
 	check.OnChanged = func(on bool) {
-		st := locale.LoadSettings(binDir)
-		st.ElevateOnStartForTun = &on
-		if err := locale.SaveSettings(binDir, st); err != nil {
-			debuglog.WarnLog("settings_tab: save elevate_on_start_for_tun: %v", err)
+		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.ElevateOnStartForTun = &on }) {
+			setCheckQuietly(check, !on)
 		}
 	}
 	hint := widget.NewLabel(locale.T("Off: the launcher starts without rights and asks when you press Start"))
@@ -339,7 +329,7 @@ func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 			err := ac.SetAutostart(enabled, start)
 			fyne.Do(func() {
 				if err != nil {
-					ShowError(ac.UIService.MainWindow, err)
+					dialogs.ShowError(ac.UIService.MainWindow, err)
 				}
 				refresh()
 			})
@@ -402,7 +392,7 @@ func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 //
 // Пустое поле = встроенный дефолт; он и стоит плейсхолдером, чтобы «пусто»
 // не читалось как «ноль» или «выключено».
-func buildSubscriptionDefaultsBlock(binDir string) fyne.CanvasObject {
+func buildSubscriptionDefaultsBlock(ac *core.AppController, binDir string) fyne.CanvasObject {
 	st := locale.LoadSettings(binDir)
 
 	reloadEntry := widget.NewEntry()
@@ -470,14 +460,7 @@ func buildSubscriptionDefaultsBlock(binDir string) fyne.CanvasObject {
 			}
 		}
 		setReloadErr("")
-		cur := locale.LoadSettings(binDir)
-		if cur.DefaultSubscriptionReload == text {
-			return
-		}
-		cur.DefaultSubscriptionReload = text
-		if err := locale.SaveSettings(binDir, cur); err != nil {
-			debuglog.WarnLog("settings_tab: save default_subscription_reload: %v", err)
-		}
+		saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.DefaultSubscriptionReload = text })
 	}
 	saveMaxNodes := func(text string) {
 		text = strings.TrimSpace(text)
@@ -512,14 +495,7 @@ func buildSubscriptionDefaultsBlock(binDir string) fyne.CanvasObject {
 		} else {
 			setMaxNodesErr("")
 		}
-		cur := locale.LoadSettings(binDir)
-		if cur.DefaultSubscriptionMaxNodes == n {
-			return
-		}
-		cur.DefaultSubscriptionMaxNodes = n
-		if err := locale.SaveSettings(binDir, cur); err != nil {
-			debuglog.WarnLog("settings_tab: save default_subscription_max_nodes: %v", err)
-		}
+		saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.DefaultSubscriptionMaxNodes = n })
 	}
 
 	// Тот же дебаунс, что у User-Agent выше: Fyne шлёт OnChanged на каждый
@@ -601,8 +577,10 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// first-time visit; persist immediately so the row's current display
 	// matches what the launcher will send on the next subscription fetch.
 	if st.HWID == "" {
-		_ = st.EnsureHWID()
-		if err := locale.SaveSettings(binDir, st); err != nil {
+		if err := locale.UpdateSettings(binDir, func(s *locale.Settings) {
+			s.EnsureHWID()
+			st = *s
+		}); err != nil {
 			debuglog.WarnLog("settings_tab: persist lazy-generated HWID: %v", err)
 		}
 	}
@@ -613,7 +591,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// we use elsewhere in the app (singboxHelpBtn et al.).
 	helpDialog := func(title, body string) func() {
 		return func() {
-			ShowInfo(ac.UIService.MainWindow, title, body)
+			dialogs.ShowInfo(ac.UIService.MainWindow, title, body)
 		}
 	}
 
@@ -649,11 +627,9 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 
 	// Wire send_hwid first so hashModelCheck.Enable/Disable can react.
 	sendHWIDCheck.OnChanged = func(checked bool) {
-		cur := locale.LoadSettings(binDir)
-		b := checked
-		cur.SubscriptionSendHWID = &b
-		if err := locale.SaveSettings(binDir, cur); err != nil {
-			debuglog.WarnLog("settings_tab: save subscription_send_hwid: %v", err)
+		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.SubscriptionSendHWID = &checked }) {
+			setCheckQuietly(sendHWIDCheck, !checked)
+			return
 		}
 		if checked {
 			hashModelCheck.Enable()
@@ -663,10 +639,8 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	}
 
 	hashModelCheck.OnChanged = func(checked bool) {
-		cur := locale.LoadSettings(binDir)
-		cur.SubscriptionDeviceModelHashed = checked
-		if err := locale.SaveSettings(binDir, cur); err != nil {
-			debuglog.WarnLog("settings_tab: save subscription_device_model_hashed: %v", err)
+		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.SubscriptionDeviceModelHashed = checked }) {
+			setCheckQuietly(hashModelCheck, !checked)
 		}
 	}
 
@@ -676,11 +650,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 		if !looksLikeUUID(text) {
 			return // wait for more characters; don't toast on every keystroke
 		}
-		cur := locale.LoadSettings(binDir)
-		cur.HWID = text
-		if err := locale.SaveSettings(binDir, cur); err != nil {
-			debuglog.WarnLog("settings_tab: save hwid: %v", err)
-		}
+		saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.HWID = text })
 	}
 
 	regenBtn.OnTapped = func() {
@@ -688,7 +658,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 		// as a new device at HWID-binding providers, consuming one of N
 		// allowed slots. Once accepted, the old UUID is dead until the
 		// user removes it via the provider's management bot.
-		ShowConfirm(
+		dialogs.ShowConfirm(
 			ac.UIService.MainWindow,
 			locale.T("Regenerate device ID?"),
 			locale.T(hwidRegenerateConfirmBodyText),
@@ -697,11 +667,8 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 					return
 				}
 				newID := locale.GenerateUUIDv4()
-				hwidEntry.SetText(newID)
-				cur := locale.LoadSettings(binDir)
-				cur.HWID = newID
-				if err := locale.SaveSettings(binDir, cur); err != nil {
-					debuglog.WarnLog("settings_tab: save regenerated hwid: %v", err)
+				if saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.HWID = newID }) {
+					hwidEntry.SetText(newID)
 				}
 			},
 		)
@@ -781,15 +748,19 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 		if addr == "" || cur.DebugAPIToken == "" {
 			return
 		}
-		coreVer, _ := ac.GetInstalledCoreVersion()
-		card, err := debugapi.ConnectionCardJSON("http://"+addr, cur.DebugAPIToken, constants.AppVersion, coreVer)
-		if err != nil {
-			ShowError(ac.UIService.MainWindow, err)
-			return
-		}
-		ac.UIService.Application.Clipboard().SetContent(card)
-		dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow,
-			locale.T("API info copied"), locale.T("Connection card (base URL, token, versions, docs link) copied. Hand it to an agent — it has everything to connect."))
+		go func() {
+			coreVer, _ := ac.GetInstalledCoreVersion() // a new core file may take a while to answer
+			card, err := debugapi.ConnectionCardJSON("http://"+addr, cur.DebugAPIToken, constants.AppVersion, coreVer)
+			fyne.Do(func() {
+				if err != nil {
+					dialogs.ShowError(ac.UIService.MainWindow, err)
+					return
+				}
+				ac.UIService.Application.Clipboard().SetContent(card)
+				dialogs.ShowAutoHideInfo(ac.UIService.Application, ac.UIService.MainWindow,
+					locale.T("API info copied"), locale.T("Connection card (base URL, token, versions, docs link) copied. Hand it to an agent — it has everything to connect."))
+			})
+		}()
 	}
 	if !st.DebugAPIEnabled {
 		copyCardBtn.Disable()
@@ -802,7 +773,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 	// just persisted for the next enable.
 	regenTokenBtn := widget.NewButtonWithIcon(locale.T("Regenerate token"), theme.ViewRefreshIcon(), nil)
 	regenTokenBtn.OnTapped = func() {
-		ShowConfirm(
+		dialogs.ShowConfirm(
 			ac.UIService.MainWindow,
 			locale.T("Regenerate Debug API token?"),
 			locale.T(debugApiRegenConfirmBodyText),
@@ -813,20 +784,22 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 				tok, err := debugapi.GenerateToken()
 				if err != nil {
 					debuglog.ErrorLog("settings.debug_api: token regen failed: %v", err)
-					ShowError(ac.UIService.MainWindow, err)
+					dialogs.ShowError(ac.UIService.MainWindow, err)
 					return
 				}
-				cur := locale.LoadSettings(binDir)
-				cur.DebugAPIToken = tok
-				if err := locale.SaveSettings(binDir, cur); err != nil {
-					debuglog.WarnLog("settings.debug_api: save regenerated token: %v", err)
+				var port int
+				if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) {
+					s.DebugAPIToken = tok
+					port = s.DebugAPIPort
+				}) {
+					return // the old token stays valid
 				}
 				// Restart the live listener so it serves the new token.
 				if ac.DebugAPIAddr() != "" {
 					ac.StopDebugAPI()
-					if err := ac.StartDebugAPI(cur.DebugAPIPort, tok); err != nil {
+					if err := ac.StartDebugAPI(port, tok); err != nil {
 						debuglog.ErrorLog("settings.debug_api: restart after regen failed: %v", err)
-						ShowError(ac.UIService.MainWindow, err)
+						dialogs.ShowError(ac.UIService.MainWindow, err)
 					}
 				}
 				copyTokenBtn.Enable()
@@ -852,50 +825,57 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 
 	check := widget.NewCheck(locale.T("Enable"), nil)
 	check.SetChecked(st.DebugAPIEnabled)
+	// Галка снимается без повторного OnChanged: иначе неудачное включение
+	// отработало бы ещё и как выключение.
+	uncheck := func() { setCheckQuietly(check, false) }
 	check.OnChanged = func(enabled bool) {
-		cur := locale.LoadSettings(binDir)
-		// Парсим порт из поля; пустое = default. Невалидное → дёргаем
-		// диалог и откатываем чекбокс.
-		portText := strings.TrimSpace(portEntry.Text)
-		port := 0
-		if portText != "" {
-			p, err := strconv.Atoi(portText)
-			if err != nil || p < 1024 || p > 65535 {
-				dialog.ShowInformation(
-					locale.T("Invalid port"),
-					locale.T("Port must be a number between 1024 and 65535."),
-					ac.UIService.MainWindow,
-				)
-				check.SetChecked(false)
-				return
-			}
-			port = p
-		}
-		cur.DebugAPIPort = port
-		cur.DebugAPIEnabled = enabled
 		if enabled {
+			// Парсим порт из поля; пустое = default. Невалидное → дёргаем
+			// диалог и откатываем чекбокс. При выключении порт не нужен:
+			// поле закрыто, в настройках остаётся прежний.
+			port := 0
+			if portText := strings.TrimSpace(portEntry.Text); portText != "" {
+				p, err := strconv.Atoi(portText)
+				if err != nil || p < 1024 || p > 65535 {
+					dialog.ShowInformation(
+						locale.T("Invalid port"),
+						locale.T("Port must be a number between 1024 and 65535."),
+						ac.UIService.MainWindow,
+					)
+					uncheck()
+					return
+				}
+				port = p
+			}
 			// Lazy-generate token on first enable so tokens don't exist in
 			// settings.json until the user actually opts in.
-			if strings.TrimSpace(cur.DebugAPIToken) == "" {
+			token := locale.LoadSettings(binDir).DebugAPIToken
+			if strings.TrimSpace(token) == "" {
 				tok, err := debugapi.GenerateToken()
 				if err != nil {
 					debuglog.ErrorLog("settings.debug_api: token gen failed: %v", err)
-					ShowError(ac.UIService.MainWindow, err)
-					check.SetChecked(false)
+					dialogs.ShowError(ac.UIService.MainWindow, err)
+					uncheck()
 					return
 				}
-				cur.DebugAPIToken = tok
+				token = tok
 			}
-			if err := locale.SaveSettings(binDir, cur); err != nil {
-				debuglog.WarnLog("settings.debug_api: save settings: %v", err)
+			if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) {
+				s.DebugAPIEnabled = true
+				s.DebugAPIPort = port
+				if strings.TrimSpace(s.DebugAPIToken) == "" {
+					s.DebugAPIToken = token
+				}
+				token = s.DebugAPIToken
+			}) {
+				uncheck()
+				return
 			}
-			port := cur.DebugAPIPort
-			if err := ac.StartDebugAPI(port, cur.DebugAPIToken); err != nil {
+			if err := ac.StartDebugAPI(port, token); err != nil {
 				debuglog.ErrorLog("settings.debug_api: start failed: %v", err)
-				ShowError(ac.UIService.MainWindow, err)
-				check.SetChecked(false)
-				cur.DebugAPIEnabled = false
-				_ = locale.SaveSettings(binDir, cur)
+				dialogs.ShowError(ac.UIService.MainWindow, err)
+				uncheck()
+				saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.DebugAPIEnabled = false })
 				refreshStatus()
 				return
 			}
@@ -903,14 +883,15 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 			copyCardBtn.Enable()
 			portEntry.Disable()
 		} else {
-			ac.StopDebugAPI()
-			copyCardBtn.Disable()
 			// Keep the token in settings.json so re-enabling doesn't rotate
 			// it and break existing scripts. Users who want rotation can
 			// delete the key manually.
-			if err := locale.SaveSettings(binDir, cur); err != nil {
-				debuglog.WarnLog("settings.debug_api: save settings: %v", err)
+			if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.DebugAPIEnabled = false }) {
+				setCheckQuietly(check, true)
+				return
 			}
+			ac.StopDebugAPI()
+			copyCardBtn.Disable()
 			portEntry.Enable()
 		}
 		refreshStatus()

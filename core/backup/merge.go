@@ -162,23 +162,158 @@ func mergeDisabledMarks(dst *state.Source, incoming []string) {
 	sort.Strings(dst.PendingDisabled)
 }
 
-// folderNodeWithBody — индекс УЖЕ ЛЕЖАЩЕГО в этой папке того же узла; -1,
-// если его нет.
-//
-// Дедуп в пределах ОДНОЙ папки, а не по всему состоянию: один и тот же сервер
-// в двух разных папках — законная раскладка (одна «рабочая», другая
-// «запасная»), и схлопывать её импорт не вправе.
-func folderNodeWithBody(folder *state.Source, node *state.Node) int {
-	key := folderMemberKey(node)
-	if key == "" {
-		return -1
-	}
-	for i := range folder.Nodes {
-		if folderMemberKey(&folder.Nodes[i]) == key {
-			return i
+// serverMatcher узнаёт сервер файла среди уже стоящих (BACKUP.md §9 п. 2): по
+// телу, а сервер с handshake_detour — ещё и по цели (контракт 1.1.261). WARP
+// одного аккаунта, открытый через Германию, через Италию и напрямую, — три разных
+// узла с одним телом: схлопнутые, они молча теряли бы страну.
+type serverMatcher struct {
+	s        *state.State
+	folderAt *folderIndex
+	// servers, folders — серверы файла по адресу в файле и имена его папок.
+	servers map[state.NodeLink]*state.Node
+	folders map[string]string
+	// added — узлы, которые добавил этот импорт: их ссылки до переписи ещё в
+	// адресах файла.
+	added map[nodeAddr]bool
+	// keys — ключи уже виденных узлов: разбирать тела на каждую запись файла
+	// дорого. Тело узла за импорт не меняется, адреса не сдвигаются.
+	keys map[nodeAddr]string
+	// heal — узнанные узлы, чья ссылка здесь ведёт в исчезнувшую папку: им
+	// достаётся ссылка файла.
+	heal map[nodeAddr]state.NodeLink
+}
+
+func newServerMatcher(s *state.State, items []decodedSource, folderAt *folderIndex) *serverMatcher {
+	m := &serverMatcher{s: s, folderAt: folderAt, servers: map[state.NodeLink]*state.Node{}, folders: map[string]string{},
+		added: map[nodeAddr]bool{}, keys: map[nodeAddr]string{}, heal: map[nodeAddr]state.NodeLink{}}
+	for i := range items {
+		src := &items[i].Src
+		switch src.Kind {
+		case state.SourceKindServer:
+			m.servers[state.NodeLink{Tag: src.NodeTagOrLabel()}] = &src.Node
+		case state.SourceKindFolder:
+			m.folders[items[i].FileFolderID] = src.Name
+			for j := range src.Nodes {
+				if n := &src.Nodes[j]; n.Kind == state.SourceKindServer {
+					m.servers[state.NodeLink{FolderID: items[i].FileFolderID, Tag: n.Tag}] = n
+				}
+			}
 		}
 	}
-	return -1
+	return m
+}
+
+// find — тот же узел в корне (folder < 0) или в папке folder; false — нет.
+//
+// Дедуп папки идёт в её пределах, а не по всему состоянию: один и тот же сервер в
+// двух разных папках — законная раскладка (одна «рабочая», другая «запасная»), и
+// схлопывать её импорт не вправе.
+func (m *serverMatcher) find(n *state.Node, folder int) (nodeAddr, bool) {
+	return m.findDepth(n, folder, 0)
+}
+
+func (m *serverMatcher) findDepth(n *state.Node, folder, depth int) (nodeAddr, bool) {
+	key := folderMemberKey(n)
+	if key == "" || depth > 8 {
+		return nodeAddr{}, false
+	}
+	best, rank := nodeAddr{}, 0
+	try := func(at nodeAddr, here *state.Node) bool {
+		have, seen := m.keys[at]
+		if !seen {
+			have = folderMemberKey(here)
+			m.keys[at] = have
+		}
+		if have != key || (here.HandshakeDetour == nil) != (n.HandshakeDetour == nil) {
+			return false
+		}
+		r := 4
+		if n.HandshakeDetour != nil {
+			r = m.sameTarget(*n.HandshakeDetour, *here.HandshakeDetour, m.added[at], depth)
+		}
+		if r > rank {
+			best, rank = at, r
+		}
+		return r == 4
+	}
+	if folder >= 0 {
+		nodes := m.s.Sources[folder].Nodes
+		for i := range nodes {
+			if try(nodeAddr{src: folder, node: i}, &nodes[i]) {
+				break
+			}
+		}
+		return best, rank > 0
+	}
+	for i := range m.s.Sources {
+		if m.s.Sources[i].Kind == state.SourceKindServer && try(nodeAddr{src: i, node: -1}, &m.s.Sources[i].Node) {
+			break
+		}
+	}
+	return best, rank > 0
+}
+
+// sameTarget — насколько ссылка файла и здешняя называют одного помощника; 0 —
+// разных. Сильнее всего совпадение после слияния: помощник файла узнан в сервере,
+// на который ведёт здешняя ссылка. Дальше — то же имя в той же папке, даже если
+// помощник файла удалён здесь, отсутствует в файле или изменился: повторный импорт
+// и восстановление из своего бэкапа не плодят копий.
+func (m *serverMatcher) sameTarget(file, here state.NodeLink, added bool, depth int) int {
+	same := func(a, b state.NodeLink) bool { return a.FolderID == b.FolderID && a.Tag == b.Tag }
+	if added {
+		if same(file, here) {
+			return 4
+		}
+		return 0
+	}
+	mapped, folder, known := file, -1, file.FolderID == ""
+	if !known {
+		if name, inFile := m.folders[file.FolderID]; inFile {
+			if at, ok := m.folderAt.lookup(file.FolderID, name); ok {
+				folder, known = at, true
+				mapped.FolderID = m.s.Sources[at].ID
+			}
+		}
+	}
+	if helper := m.servers[state.NodeLink{FolderID: file.FolderID, Tag: file.Tag}]; helper != nil && known {
+		if at, ok := m.findDepth(helper, folder, depth+1); ok {
+			landed := state.NodeLink{Tag: at.resolve(m.s).Tag}
+			if at.node < 0 {
+				landed.Tag = m.s.Sources[at.src].NodeTagOrLabel()
+			} else {
+				landed.FolderID = m.s.Sources[at.src].ID
+			}
+			if same(landed, here) {
+				return 4
+			}
+		}
+	}
+	switch {
+	case known && same(mapped, here):
+		return 3
+	case same(file, here):
+		return 2
+	}
+	return 0
+}
+
+// skipped — узел файла узнан в узле at: его ссылка достаётся здешнему, если тот
+// ведёт в папку, которой больше нет.
+func (m *serverMatcher) skipped(at nodeAddr, incoming *state.Node) {
+	here := at.resolve(m.s)
+	if here == nil || here.HandshakeDetour == nil || incoming.HandshakeDetour == nil || m.added[at] {
+		return
+	}
+	id := here.HandshakeDetour.FolderID
+	if id == "" {
+		return
+	}
+	for i := range m.s.Sources {
+		if m.s.Sources[i].ID == id {
+			return
+		}
+	}
+	m.heal[at] = *incoming.HandshakeDetour
 }
 
 // folderMemberKey — ключ идентичности члена папки, по ВИДУ узла.
@@ -403,6 +538,8 @@ type mergedInfo struct {
 	linked []linkedNode
 	// landed — где легли узлы файла, если слияние дало им другой адрес.
 	landed landings
+	// match — узнавание серверов.
+	match *serverMatcher
 }
 
 // linkedNode — запись со ссылками из файла.
@@ -520,12 +657,19 @@ func (m *mergedInfo) rewriteLinks(s *state.State) {
 		if n.Detour != nil {
 			*n.Detour = m.fileLinkHere(*n.Detour)
 		}
+		if n.HandshakeDetour != nil {
+			*n.HandshakeDetour = m.fileLinkHere(*n.HandshakeDetour)
+		}
 		for i := range n.Hops {
 			n.Hops[i] = m.fileLinkHere(n.Hops[i])
 		}
 		if n.Group != nil {
 			m.rewriteGroup(n.Group, ln.at.node >= 0, ln.fileContainer)
 		}
+	}
+	for at, link := range m.match.heal {
+		here := m.fileLinkHere(link)
+		at.resolve(s).HandshakeDetour = &here
 	}
 }
 
@@ -705,16 +849,10 @@ func mergeSources(s *state.State, items []decodedSource, rootTags map[string]boo
 			}
 		}
 	}
-	rootBodies := map[string]int{}
 	folderAt := newFolderIndex()
+	info.match = newServerMatcher(s, items, folderAt)
 	for i := range s.Sources {
 		switch s.Sources[i].Kind {
-		case state.SourceKindServer:
-			if key := nodeBodyKey(&s.Sources[i].Node); key != "" {
-				if _, dup := rootBodies[key]; !dup {
-					rootBodies[key] = i
-				}
-			}
 		case state.SourceKindFolder:
 			folderAt.addExisting(s.Sources[i].ID, s.Sources[i].Name, i)
 		}
@@ -734,7 +872,7 @@ func mergeSources(s *state.State, items []decodedSource, rootTags map[string]boo
 		case decodedSubscription:
 			mergeSubscriptionItem(s, item, byURL, takenIDs, cnt, &info)
 		case decodedServer:
-			mergeServerItem(s, item, rootBodies, folderAt, rootTags, takenIDs, cnt, &info)
+			mergeServerItem(s, item, folderAt, rootTags, takenIDs, cnt, &info)
 		case decodedFolder:
 			mergeFolderItem(s, item, folderAt, takenIDs, cnt, &info)
 		case decodedChain:
@@ -797,14 +935,15 @@ func mergeSubscriptionItem(s *state.State, item decodedSource, byURL map[string]
 //
 // Имя папки (item.Folder) сравнивается КАК ЕСТЬ — без подрезки и с учётом
 // регистра: «DE» и «de » — две разные папки.
-func mergeServerItem(s *state.State, item decodedSource, rootBodies map[string]int, folderAt *folderIndex, rootTags map[string]bool, takenIDs map[string]bool, cnt *mergeCounters, info *mergedInfo) {
+func mergeServerItem(s *state.State, item decodedSource, folderAt *folderIndex, rootTags map[string]bool, takenIDs map[string]bool, cnt *mergeCounters, info *mergedInfo) {
 	incoming := item.Src
 	// Имя и id узла В ФАЙЛЕ: ими его адресуют ссылки файла, а слияние вправе
 	// дать узлу другое имя (уникализация, узнавание по телу).
 	fileTag, fileID := incoming.NodeTagOrLabel(), incoming.ID
 	if item.Folder == "" {
-		key := nodeBodyKey(&incoming.Node)
-		if at, dup := rootBodies[key]; key != "" && dup {
+		if hit, dup := info.match.find(&incoming.Node, -1); dup {
+			at := hit.src
+			info.match.skipped(hit, &incoming.Node)
 			// Узел уже есть: тело то же. Поля записи из файла — только true:
 			// отсутствие поля неотличимо от false и своё не сбрасывает (D-134).
 			s.Sources[at].NodeRecordFlags.MergeTrue(incoming.NodeRecordFlags)
@@ -828,9 +967,7 @@ func mergeServerItem(s *state.State, item decodedSource, rootBodies map[string]i
 		}
 		s.Sources = append(s.Sources, incoming)
 		at := len(s.Sources) - 1
-		if key != "" {
-			rootBodies[key] = at
-		}
+		info.match.added[nodeAddr{src: at, node: -1}] = true
 		if here := s.Sources[at].NodeTagOrLabel(); here != fileTag {
 			info.landed.renamedRoots[here] = true
 		}
@@ -972,7 +1109,9 @@ func ensureFolderAt(s *state.State, name string, folderAt *folderIndex, cnt *mer
 // в файле (1.0), им ключуются члены групп без folder_id.
 func addFolderMember(s *state.State, folderAt int, node state.Node, fileContainer string, cnt *mergeCounters, info *mergedInfo) (state.NodeLink, bool) {
 	folder := &s.Sources[folderAt]
-	if hit := folderNodeWithBody(folder, &node); hit >= 0 {
+	if at, dup := info.match.find(&node, folderAt); dup {
+		hit := at.node
+		info.match.skipped(at, &node)
 		folder.Nodes[hit].NodeRecordFlags.MergeTrue(node.NodeRecordFlags) // только true
 		if node.TaildropDoubleCopy != nil {
 			folder.Nodes[hit].TaildropDoubleCopy = node.TaildropDoubleCopy
@@ -990,6 +1129,7 @@ func addFolderMember(s *state.State, folderAt int, node state.Node, fileContaine
 	node.Tag = state.UniqueTag(taken, node.Tag)
 	folder.Nodes = append(folder.Nodes, node)
 	at := len(folder.Nodes) - 1
+	info.match.added[nodeAddr{src: folderAt, node: at}] = true
 	info.linked = append(info.linked, linkedNode{at: nodeAddr{src: folderAt, node: at}, fileContainer: fileContainer})
 	if node.Kind == state.SourceKindServer {
 		info.landed.added = append(info.landed.added, nodeAddr{src: folderAt, node: at})

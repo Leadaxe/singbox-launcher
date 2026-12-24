@@ -1,29 +1,13 @@
 // Package build — единственная функция-генератор `config.json` из тройки
 // (state, outbounds-cache, template).
 //
-// Это реализация фазы 3.4 + 5.3 SPEC 045 (STATE_CONFIG_DECOUPLING). До
-// рефакторинга сборка config.json была размазана по двум write-points
-// (`core/config.WriteToConfig` при Update и Save-визарда в
-// `ui/configurator/business`), причём
-// каждый дублировал часть логики. После — `BuildConfig` — единственная
-// чистая функция; вызывающий слой пишет результат на диск отдельным шагом.
-//
 // Архитектурно `core/build` — leaf-пакет: ничего не импортирует из ui/.
-// Вызывающий слой (Configurator-presenter / parser-pipeline) собирает
-// `BuildContext` из своих моделей и вызывает `BuildConfig`.
+// Вызывающий слой готовит `Inputs` из своего источника (файл состояния, модель
+// Конфигуратора) и зовёт `Build`; `BuildContext` собирает `Inputs.Context`.
 //
 // Контракт:
 //
-//	ctx := build.BuildContext{
-//	    Template:   td,        // *core/template.TemplateData
-//	    Vars:       vars,      // map[string]string (включая dns_*, clash_secret)
-//	    Cache:      cache,     // *build.ParsedCache
-//	    Stats:      stats,     // PreviewStats для preview-режима
-//	    ForPreview: false,     // true для preview, false для save
-//	    DNS:        dnsCfg,    // DNSConfig для merge dns секции
-//	    Route:      routeCfg,  // RouteConfig для merge route секции
-//	}
-//	res, err := build.BuildConfig(ctx)
+//	res, err := build.Build(build.Inputs{Template: td, Vars: vars, Nodes: nodes, …})
 //	if err != nil { ... }
 //	atomic_write(configPath, res.ConfigJSON)
 //
@@ -33,8 +17,7 @@
 //     вызывающего слоя; pipeline можно настроить так, чтобы check шёл
 //     до record/atomic-rename);
 //   - не парсит подписки (это слой parser);
-//   - не материализует clash_secret (вызывающий делает
-//     `MaterializeSecretsInVars` до сборки контекста).
+//   - не материализует секреты: это делает `Inputs.Context`.
 package build
 
 import (
@@ -45,6 +28,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/core/mixin"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -52,7 +36,7 @@ import (
 
 // BuildContext — все данные, нужные для одной сборки config.json.
 //
-// Заполняется вызывающим слоем (wizard / Configurator / parser pipeline).
+// Заполняет `Inputs.Context`.
 // Все поля семантически required, но nil-tolerant поведение задокументировано
 // поэлементно: BuildConfig не паникует на nil/пустых вложенных значениях.
 type BuildContext struct {
@@ -61,9 +45,8 @@ type BuildContext struct {
 	Template *template.TemplateData
 
 	// Vars — итоговый набор vars для substitution (template defaults + state
-	// overrides + DNS scalars + clash_secret). Вызывающий формирует через
-	// `ApplyDNSScalarsToVars` + `MaterializeSecretsInVars`. nil трактуется
-	// как пустая map.
+	// overrides + DNS scalars + секреты, которые дописывает `Inputs.Context`).
+	// nil трактуется как пустая map.
 	Vars map[string]string
 
 	// Cache — outbounds/endpoints из последнего parser-run. nil или
@@ -98,6 +81,13 @@ type BuildContext struct {
 	// Zero value (пустой TargetSpec) нормализуется в «эта машина, local» —
 	// поведение вызывающих, не знающих о таргетах, не меняется.
 	Target template.TargetSpec
+
+	// Mixins — правки готового конфига (Inputs.Mixins).
+	Mixins []mixin.Mixin
+
+	// laterTags — теги, которые добавят миксины: правило на такой тег не
+	// снимается.
+	laterTags map[string]bool
 
 	// dnsFailClosed — итог второй линии fail-closed секции dns (SPEC 129
 	// Н10): выпавшие DNS-серверы и резолвер замены. Заполняет сама сборка
@@ -170,9 +160,9 @@ type Result struct {
 	// из конфига («узлы подписки под запретом»), запись `rule_target_not_root`.
 	TargetsNotRoot []TargetNotRoot
 
-	// RouteFinalMissing — route.final указывал на тег, которого нет в
-	// конфиге, и переведён на vpn-1; пусто — замены не было.
-	RouteFinalMissing string
+	// RouteFinalLost — негодная цель route.final, переведённая на основное
+	// Направление; nil — замены не было.
+	RouteFinalLost *RouteFinalLoss
 
 	// DNSDetoursMissing — DNS-серверы, выпавшие из-за detour на тег, которого
 	// нет в конфиге (вторая линия fail-closed, SPEC 129 Н10).
@@ -184,6 +174,10 @@ type Result struct {
 	// template_degraded, иначе о мусоре в MTU пользователь узнаёт только из
 	// отказа ядра. Отсортированы, без дублей по паре (код, параметры).
 	TemplateWarnings []template.TemplateWarning
+
+	// MixinChangedTags — узлы, чьё тело добавили или изменили миксины: отказ
+	// ядра на таком узле его не выключает (WithoutMixinChanged).
+	MixinChangedTags map[string]bool
 }
 
 // ValidationResult — структура для накопления fatal/warning'ов.
@@ -219,22 +213,88 @@ func (e *ErrInvalidInputs) Error() string {
 //     cleanup'е — state.json теперь canonical, дубль parser_config'а
 //     в config.json не нужен).
 //
-// Pure: I/O только через template/MergeRouteSection (filesystem-проверка
-// SRS-файлов в convertRuleSetToLocalRequired).
+// Pure: I/O — только проверка, что .srs наборов пресета лежат на диске
+// (resolve_route.go).
+//
+// Включённые миксины применяются последними, к готовому тексту. Отказ
+// миксина — *mixin.Error: конфига нет.
 func BuildConfig(ctx BuildContext) (Result, error) {
+	res, mixed, err := buildAndMix(ctx)
+	if err != nil || mixed == nil {
+		return res, err
+	}
+	if len(mixed.Issues) > 0 {
+		return Result{}, &mixin.Error{Issues: mixed.Issues}
+	}
+	res.ConfigJSON, res.MixinChangedTags = mixed.JSON, mixed.ChangedTags
+	return res, nil
+}
+
+// BuildBeforeMixins — конфиг, который увидит первый миксин: база предпросмотра
+// и подсказок.
+func BuildBeforeMixins(in Inputs) ([]byte, error) {
+	res, _, err := buildAndMix(in.Context())
+	return res.ConfigJSON, err
+}
+
+// buildAndMix — конфиг до миксинов и итог их применения; nil — включённых нет.
+func buildAndMix(ctx BuildContext) (Result, *mixin.Result, error) {
+	res, err := buildWithoutMixins(ctx)
+	if err != nil || !mixin.AnyEnabled(ctx.Mixins) {
+		return res, nil, err
+	}
+	mixed, err := mixin.ApplyText(res.ConfigJSON, ctx.Mixins)
+	if err != nil {
+		return Result{}, nil, fmt.Errorf("build: mixins: %w", err)
+	}
+	// Цель правила, которую добавляет миксин, — живая: сборка повторяется с её
+	// тегом среди известных.
+	if ctx.laterTags = mixinTargets(res, mixed.Tags); len(ctx.laterTags) > 0 {
+		if res, err = buildWithoutMixins(ctx); err != nil {
+			return Result{}, nil, err
+		}
+		if mixed, err = mixin.ApplyText(res.ConfigJSON, ctx.Mixins); err != nil {
+			return Result{}, nil, fmt.Errorf("build: mixins: %w", err)
+		}
+	}
+	return res, &mixed, nil
+}
+
+// mixinTargets — снятые сборкой цели правил, которые есть в конфиге после
+// миксинов.
+func mixinTargets(res Result, tags map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range res.RuleTargetsMissing {
+		if tags[r.Target] {
+			out[r.Target] = true
+		}
+	}
+	return out
+}
+
+// WithoutMixinChanged — ссылки узлов без тех, чьё тело изменили миксины:
+// такой узел ядро отвергает по вине миксина, выключать его нельзя.
+func WithoutMixinChanged(links map[string]corestate.NodeLink, changed map[string]bool) map[string]corestate.NodeLink {
+	if len(changed) == 0 {
+		return links
+	}
+	out := make(map[string]corestate.NodeLink, len(links))
+	for tag, l := range links {
+		if !changed[tag] {
+			out[tag] = l
+		}
+	}
+	return out
+}
+
+func buildWithoutMixins(ctx BuildContext) (Result, error) {
 	if ctx.Template == nil {
 		return Result{}, &ErrInvalidInputs{Reason: "Template is nil"}
 	}
 
 	res := Result{}
-	ctx.Target = ctx.Target.Normalized()
-
-	// Размер кэша DNS вне границ в конфиг не попадает (SPEC 147).
-	ctx.Vars = sanitizeDNSCacheVars(ctx.Vars, &res)
-
 	// Шаг 1: эффективный конфиг через GetEffectiveConfig.
-	cfg, order := effectiveConfig(ctx.Template, tunStackVarsForCore(ctx.Template, ctx.Vars, ctx.Target), ctx.Target, &res)
-	cfg = gateConfigForTargetCore(cfg, ctx.Target)
+	cfg, order := prepareConfig(&ctx, &res, debuglog.WarnLog)
 
 	// Привязка аплинка к несуществующему интерфейсу — не ошибка сборки:
 	// конфиг валиден по схеме, но ядро на нём останется без сети. Предупредить
@@ -255,7 +315,7 @@ func BuildConfig(ctx BuildContext) (Result, error) {
 	res.DetourStripped = losses.stripped
 	res.GraphWarnings = losses.warnings
 	res.RuleTargetsMissing = losses.route.rules
-	res.RouteFinalMissing = losses.route.finalMissing
+	res.RouteFinalLost = losses.route.final
 	res.DNSDetoursMissing = losses.route.dnsDetours
 	res.TemplateWarnings = mergeTemplateWarnings(res.TemplateWarnings, presetWarnings)
 
@@ -303,7 +363,7 @@ func logGroupModeDowngrades(done []nodeflow.GroupModeDowngrade, version string) 
 // цели не знает (registry/core_config.json): иначе ядро отвергает конфиг
 // целиком («unknown field»). Карта шаблона не правится — гейт работает на
 // копии.
-func gateConfigForTargetCore(cfg map[string]json.RawMessage, target template.TargetSpec) map[string]json.RawMessage {
+func gateConfigForTargetCore(cfg map[string]json.RawMessage, target template.TargetSpec, warn warnFunc) map[string]json.RawMessage {
 	if CoreVersionForTarget == nil {
 		return cfg
 	}
@@ -316,13 +376,13 @@ func gateConfigForTargetCore(cfg map[string]json.RawMessage, target template.Tar
 	}
 	dropped, err := nodeflow.GateConfigForCore(out, version)
 	if err != nil {
-		debuglog.WarnLog("Build gate: config keys not checked against core %s: %v", version, err)
+		warn("Build gate: config keys not checked against core %s: %v", version, err)
 		return cfg
 	}
 	if len(dropped) == 0 {
 		return cfg
 	}
-	debuglog.WarnLog("Build gate: config keys %s dropped — core %q does not accept them (registry core_config)",
+	warn("Build gate: config keys %s dropped — core %q does not accept them (registry core_config)",
 		strings.Join(dropped, ", "), version)
 	return out
 }
@@ -353,6 +413,41 @@ func targetCoreVersion(target template.TargetSpec) string {
 		return ""
 	}
 	return strings.TrimSpace(CoreVersionForTarget(target))
+}
+
+// prepareConfig — секции шаблона под цель сборки; доводит ctx.Target и ctx.Vars.
+func prepareConfig(ctx *BuildContext, res *Result, warn warnFunc) (map[string]json.RawMessage, []string) {
+	ctx.Target = ctx.Target.Normalized()
+	// Размер кэша DNS вне границ в конфиг не попадает (SPEC 147).
+	ctx.Vars = sanitizeDNSCacheVars(ctx.Vars, res)
+	cfg, order := effectiveConfig(ctx.Template, tunStackVarsForCore(ctx.Template, ctx.Vars, ctx.Target), ctx.Target, res)
+	return gateConfigForTargetCore(cfg, ctx.Target, warn), order
+}
+
+func rawEntries(section json.RawMessage) []json.RawMessage {
+	var out []json.RawMessage
+	_ = json.Unmarshal(section, &out)
+	return out
+}
+
+// finalGraph — теги, которые войдут в конфиг, после последнего рубежа графа, и
+// группы, которые сборка собиралась выпустить, но он снял (опустели, кольцо):
+// правило на такую группу уводится на route.final, а не снимается (как в
+// L×Box). ctx.Cache — уже без снятых узлов.
+func finalGraph(ctx *BuildContext, cfg map[string]json.RawMessage, warn warnFunc) (tags map[string]bool, droppedGroups []string, excluded graphLosses) {
+	tags = collectAllFinalOutboundTags(*ctx, cfg)
+	version := ""
+	if CoreVersionForTarget != nil {
+		version = CoreVersionForTarget(ctx.Target)
+	}
+	groups := groupOutboundTags(ctx.Cache, cfg)
+	ctx.Cache, excluded = sanitizeGraph(ctx.Cache, tags, rawEntries(cfg["outbounds"]), chainDetourRewriteActive(version), warn)
+	for tag := range groups {
+		if !tags[tag] {
+			droppedGroups = append(droppedGroups, tag)
+		}
+	}
+	return tags, droppedGroups, excluded
 }
 
 // effectiveConfig возвращает эффективные секции и их порядок. При неудаче
@@ -437,26 +532,12 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		cfg, ctx.Preset.fastFail = withFastFail(cfg, ctx.Target)
 	}
 	if !ctx.ForPreview {
-		finalOutboundTags = collectAllFinalOutboundTags(ctx, cfg)
 		// Финальный рубеж по всему графу зависимостей (висячие ссылки,
 		// кольца, инварианты цепочек) — ДО обхода секций: endpoints идёт в
 		// шаблоне раньше outbounds, и чистка внутри одной секции не увидела
-		// бы ссылку из другой. finalOutboundTags мутируется — route-секция
-		// собирается по уже итоговому множеству тегов.
-		version := ""
-		if CoreVersionForTarget != nil {
-			version = CoreVersionForTarget(ctx.Target)
-		}
-		groups := groupOutboundTags(ctx.Cache, cfg)
-		ctx.Cache, excluded = sanitizeOutboundGraph(ctx.Cache, finalOutboundTags, chainDetourRewriteActive(version))
-		// Группы, которые сборка собиралась выпустить, но санитайзер снял
-		// (опустели, кольцо): правило на такую группу уводится на
-		// route.final, а не снимается (как в L×Box).
-		for tag := range groups {
-			if !finalOutboundTags[tag] {
-				rl.droppedGroups = append(rl.droppedGroups, tag)
-			}
-		}
+		// бы ссылку из другой. route-секция собирается по уже итоговому
+		// множеству тегов.
+		finalOutboundTags, rl.droppedGroups, excluded = finalGraph(&ctx, cfg, debuglog.WarnLog)
 	}
 
 	// SPEC 118 (Р-DNS-2): множество тегов, реально уезжающих в
@@ -480,7 +561,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 			ctx.Preset.TemplateRouteRuleSetTags = templateRouteRuleSetTagsFromRaw(route)
 		}
 	}
-	ctx.Preset.EmittedRuleSetTags = CollectEmittedRouteRuleSetTags(cfg["route"], ctx.Route, ctx.Preset)
+	ctx.Preset.EmittedRuleSetTags = CollectEmittedRouteRuleSetTags(cfg["route"], ctx.Preset)
 
 	// SPEC 129 Н10: секция dns собирается ПЕРВОЙ, независимо от порядка
 	// шаблона. Её вторая линия fail-closed выбрасывает серверы с висячим
@@ -528,6 +609,8 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 			}
 		}
 	}
+
+	ctx.Cache, cfg, order = promoteNodesForTarget(nodesForTarget(ctx), cfg, order, ctx.Target)
 
 	for _, key := range order {
 		raw, ok := cfg[key]
@@ -723,6 +806,114 @@ func (d dnsEmittedServers) healNodeResolversInSection(raw json.RawMessage, secti
 	return out
 }
 
+// nodesForTarget — узлы сборки под ядро цели: трансформации TLS, режимы групп,
+// замена выпавших резолверов, ключи версии. Считается до обхода секций: вслед
+// за ней узел может сменить секцию (promoteNodesForTarget).
+func nodesForTarget(ctx BuildContext) *ParsedCache {
+	cache := ctx.Cache
+	// SPEC 092: apply opt-in anti-DPI TLS transforms (fragment / record
+	// fragment / mixed-case SNI) to first-hop outbounds before emit. No-op
+	// unless a tls_* var is enabled, so an untouched config is unchanged.
+	if opts := TLSTransformOptionsFromVars(ctx.Vars); cache != nil {
+		transformed := ApplyTLSTransforms(cache.Outbounds, opts)
+		if len(transformed) == len(cache.Outbounds) {
+			c := *cache
+			c.Outbounds = transformed
+			cache = &c
+		}
+	}
+	// SPEC 195: ядро цели старше lx.40 не знает новых имён режимов
+	// urltest — группы пишутся старыми (удалённая машина на старом ядре).
+	if cache != nil && CoreVersionForTarget != nil {
+		version := CoreVersionForTarget(ctx.Target)
+		if lowered, done := nodeflow.DowngradeGroupModesRaw(cache.Outbounds, version); len(done) > 0 {
+			logGroupModeDowngrades(done, version)
+			if lowered != nil {
+				c := *cache
+				c.Outbounds = lowered
+				cache = &c
+			}
+		}
+	}
+	// SPEC 129 Н10: `domain_resolver` узла на DNS-сервер, выпавший второй
+	// линией, — замена резолвером (без него ядро не стартует).
+	if cache != nil && ctx.dnsFailClosed.active() {
+		healed := ctx.dnsFailClosed.healResolversInEntries(cache.Outbounds, "outbound")
+		c := *cache
+		c.Outbounds = healed
+		cache = &c
+	}
+	// SPEC 212: то же для сервера, которого в секции dns нет вовсе
+	// (выключен, группа опустела).
+	if cache != nil {
+		if healed := ctx.dnsServers.healNodeResolvers(cache.Outbounds, "outbound"); len(healed) > 0 && &healed[0] != &cache.Outbounds[0] {
+			c := *cache
+			c.Outbounds = healed
+			cache = &c
+		}
+	}
+	if cache != nil {
+		c := *cache
+		c.Outbounds = adaptNodesForTarget(c.Outbounds, ctx.Target)
+		cache = &c
+	}
+	if cache != nil && ctx.dnsFailClosed.active() {
+		healed := ctx.dnsFailClosed.healResolversInEntries(cache.Endpoints, "endpoint")
+		c := *cache
+		c.Endpoints = healed
+		cache = &c
+	}
+	if cache != nil {
+		if healed := ctx.dnsServers.healNodeResolvers(cache.Endpoints, "endpoint"); len(healed) > 0 && &healed[0] != &cache.Endpoints[0] {
+			c := *cache
+			c.Endpoints = healed
+			cache = &c
+		}
+	}
+	if cache != nil {
+		c := *cache
+		c.Endpoints = adaptNodesForTarget(c.Endpoints, ctx.Target)
+		cache = &c
+	}
+	return cache
+}
+
+// promoteNodesForTarget — новая форма узлов для ядра, которое её знает
+// (`successor` реестра, контракт 1.1.253), последним шагом над узлами. cfg не
+// правится: общий срок сна пишется в копию, возвращаемую вместе с порядком
+// секций.
+func promoteNodesForTarget(cache *ParsedCache, cfg map[string]json.RawMessage, order []string, target template.TargetSpec) (*ParsedCache, map[string]json.RawMessage, []string) {
+	if cache == nil || len(cache.Outbounds) == 0 {
+		return cache, cfg, order
+	}
+	root := make(map[string]json.RawMessage, len(cfg)+1)
+	for k, v := range cfg {
+		root[k] = v
+	}
+	version := targetCoreVersion(target)
+	keep, moved, dropped := nodeflow.PromoteNodes(root, cache.Outbounds, cache.Endpoints, version)
+	for _, d := range dropped {
+		debuglog.WarnLog("Build gate: node %q left out of the config for core %s: %s", d.Tag, version, d.Reason)
+	}
+	if len(moved)+len(dropped) == 0 {
+		return cache, cfg, order
+	}
+	if root["endpoints"] == nil && len(moved) > 0 {
+		root["endpoints"] = json.RawMessage("[]")
+	}
+	c := *cache
+	c.Outbounds = keep
+	c.Endpoints = append(append([]json.RawMessage(nil), cache.Endpoints...), moved...)
+	var added []string
+	for k := range root {
+		if _, had := cfg[k]; !had {
+			added = append(added, k)
+		}
+	}
+	sort.Strings(added)
+	return &c, root, append(append([]string(nil), order...), added...)
+}
+
 // buildSection — диспетчер для одной секции. Pure: state хранится только
 // внутри ctx (никаких side effects вне результата).
 //
@@ -731,84 +922,18 @@ func (d dnsEmittedServers) healNodeResolversInSection(raw json.RawMessage, secti
 func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutboundTags map[string]bool) (string, error) {
 	switch key {
 	case "outbounds":
-		cache := ctx.Cache
-		// SPEC 092: apply opt-in anti-DPI TLS transforms (fragment / record
-		// fragment / mixed-case SNI) to first-hop outbounds before emit. No-op
-		// unless a tls_* var is enabled, so an untouched config is unchanged.
-		if opts := TLSTransformOptionsFromVars(ctx.Vars); cache != nil {
-			transformed := ApplyTLSTransforms(cache.Outbounds, opts)
-			if len(transformed) == len(cache.Outbounds) {
-				c := *cache
-				c.Outbounds = transformed
-				cache = &c
-			}
-		}
-		// SPEC 195: ядро цели старше lx.40 не знает новых имён режимов
-		// urltest — группы пишутся старыми (удалённая машина на старом ядре).
-		if cache != nil && CoreVersionForTarget != nil {
-			version := CoreVersionForTarget(ctx.Target)
-			if lowered, done := nodeflow.DowngradeGroupModesRaw(cache.Outbounds, version); len(done) > 0 {
-				logGroupModeDowngrades(done, version)
-				if lowered != nil {
-					c := *cache
-					c.Outbounds = lowered
-					cache = &c
-				}
-			}
-		}
-		// SPEC 129 Н10: `domain_resolver` узла на DNS-сервер, выпавший второй
-		// линией, — замена резолвером (без него ядро не стартует).
-		if cache != nil && ctx.dnsFailClosed.active() {
-			healed := ctx.dnsFailClosed.healResolversInEntries(cache.Outbounds, "outbound")
-			c := *cache
-			c.Outbounds = healed
-			cache = &c
-		}
 		raw = ctx.dnsFailClosed.healResolversInSection(raw, "outbounds")
-		// SPEC 212: то же для сервера, которого в секции dns нет вовсе
-		// (выключен, группа опустела).
-		if cache != nil {
-			if healed := ctx.dnsServers.healNodeResolvers(cache.Outbounds, "outbound"); len(healed) > 0 && &healed[0] != &cache.Outbounds[0] {
-				c := *cache
-				c.Outbounds = healed
-				cache = &c
-			}
-		}
 		raw = ctx.dnsServers.healNodeResolversInSection(raw, "outbounds")
 		raw = adaptSectionForTarget("outbounds", raw, ctx.Target)
-		if cache != nil {
-			c := *cache
-			c.Outbounds = adaptNodesForTarget(c.Outbounds, ctx.Target)
-			cache = &c
-		}
 		// Висячие ссылки и кольца уже вычищены sanitizeOutboundGraph
 		// (buildOrderedSections) — по всему графу разом, а не по одной секции.
-		gen := cacheOutboundsAsStrings(cache)
+		gen := cacheOutboundsAsStrings(ctx.Cache)
 		return BuildOutboundsSection(raw, gen, ctx.ForPreview, ctx.Stats)
 	case "endpoints":
-		cache := ctx.Cache
-		if cache != nil && ctx.dnsFailClosed.active() {
-			healed := ctx.dnsFailClosed.healResolversInEntries(cache.Endpoints, "endpoint")
-			c := *cache
-			c.Endpoints = healed
-			cache = &c
-		}
 		raw = ctx.dnsFailClosed.healResolversInSection(raw, "endpoints")
-		if cache != nil {
-			if healed := ctx.dnsServers.healNodeResolvers(cache.Endpoints, "endpoint"); len(healed) > 0 && &healed[0] != &cache.Endpoints[0] {
-				c := *cache
-				c.Endpoints = healed
-				cache = &c
-			}
-		}
 		raw = ctx.dnsServers.healNodeResolversInSection(raw, "endpoints")
 		raw = adaptSectionForTarget("endpoints", raw, ctx.Target)
-		if cache != nil {
-			c := *cache
-			c.Endpoints = adaptNodesForTarget(c.Endpoints, ctx.Target)
-			cache = &c
-		}
-		genEP := cacheEndpointsAsStrings(cache)
+		genEP := cacheEndpointsAsStrings(ctx.Cache)
 		return BuildEndpointsSection(raw, genEP, ctx.ForPreview, ctx.Stats)
 	case "dns":
 		formatted, _, err := buildDNSSection(ctx, raw, finalOutboundTags)
@@ -839,8 +964,10 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			}
 		}
 		if !ctx.ForPreview && len(finalOutboundTags) > 0 {
-			merged = healRouteFinal(merged, finalOutboundTags, ctx.routeLosses)
-			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, finalOutboundTags, DanglingRuleOptions{
+			if merged, err = healRouteFinal(&ctx, merged, finalOutboundTags); err != nil {
+				return "", err
+			}
+			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, withTags(finalOutboundTags, ctx.laterTags), DanglingRuleOptions{
 				Names:         ruleNames,
 				Groups:        ruleGroups,
 				DroppedGroups: ctx.routeLosses.droppedGroupSet(),
@@ -1017,5 +1144,19 @@ func CollectPresetNodes(c *ParsedCache, order []string) []template.PresetNode {
 		add(c.Endpoints)
 	}
 	template.MemoizeNodeScopes(out)
+	return out
+}
+
+func withTags(tags, more map[string]bool) map[string]bool {
+	if len(more) == 0 {
+		return tags
+	}
+	out := make(map[string]bool, len(tags)+len(more))
+	for t, ok := range tags {
+		out[t] = ok
+	}
+	for t := range more {
+		out[t] = true
+	}
 	return out
 }

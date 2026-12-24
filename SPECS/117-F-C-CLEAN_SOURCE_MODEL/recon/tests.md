@@ -1,7 +1,7 @@
 # Recon: тестовый ландшафт против SPEC 117 DRAFT (чистая модель источников)
 
 Аудит существующих тестов, завязанных на структуры источников, против
-`SPECS/117-F-N-CLEAN_SOURCE_MODEL/DRAFT.md`. Ветка develop, 2026-08-29.
+`SPECS/117-F-C-CLEAN_SOURCE_MODEL/DRAFT.md`. Ветка develop, 2026-08-29.
 
 Терминология этапов:
 - **Этап 1** — снос обратного синка: canonical (`state.Connections`) становится

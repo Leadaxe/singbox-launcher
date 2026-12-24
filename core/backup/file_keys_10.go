@@ -203,6 +203,7 @@ func scanUnknown10(data []byte) []Warning {
 	sc.array(root, "directions", "directions", directionKeys, "tag", sc.scanDirectionBody)
 	sc.arrayKinds(root, "rules", "rules", rule10Keys, lxboxRuleKeys10, "name", nil)
 	sc.array(root, "warp", "warp", warpKeys, "type", nil)
+	sc.array(root, "mixins", "mixins", mixinKeys, "name", nil)
 
 	return sc.warnings()
 }
@@ -216,6 +217,7 @@ func scanUnknown10(data []byte) []Warning {
 func (sc *unknownScan) scanSourceBody10(where string, item map[string]json.RawMessage) {
 	sc.nested2(item, where, "origin", origin10Keys)
 	sc.nested2(item, where, "detour", link10Keys)
+	sc.nested2(item, where, "handshake_detour", link10Keys)
 	sc.nested2(item, where, "tag_policy", policy10Keys)
 	sc.nested2(item, where, "update", update10Keys)
 	sc.nested2(item, where, "identity", identity10Keys)

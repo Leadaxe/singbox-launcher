@@ -812,6 +812,7 @@ func TestRoundTripDNSSection(t *testing.T) {
 	s := &state.State{}
 	s.DNS.Final = "dns_shield"
 	s.DNS.Strategy = "ipv4_only"
+	s.DNS.DefaultDomainResolver = "my_dns"
 	s.DNS.Servers = []state.DNSServer{
 		{Kind: state.DNSServerKindTemplate, Tag: "google_dot", Enabled: true},
 		{Kind: state.DNSServerKindUser, Tag: "my_dns", Enabled: true,
@@ -839,6 +840,25 @@ func TestRoundTripDNSSection(t *testing.T) {
     "strategy": "ipv4_only"
   }
 }`
+
+	// Выбор из файла действует и там, где у приёмника был свой: сборка и окно
+	// читают переменную.
+	b, _, err := Export10(s, ExportOptions{AppVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recv := &state.State{Vars: []state.SettingVar{{Name: "dns_default_domain_resolver", Value: "old"}, {Name: "dns_final", Value: "old"}}}
+	if _, err := Import10(recv, b, ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	state.PromoteDNSScalars(recv)
+	got := map[string]string{}
+	for _, v := range recv.Vars {
+		got[v.Name] = v.Value
+	}
+	if got["dns_default_domain_resolver"] != "my_dns" || got["dns_final"] != "dns_shield" || got["dns_strategy"] != "ipv4_only" {
+		t.Errorf("скаляры DNS из файла не действуют: %v", got)
+	}
 
 	for _, in := range importBothFormats(t, s, legacy, ImportOptions{}) {
 		restored := in.state

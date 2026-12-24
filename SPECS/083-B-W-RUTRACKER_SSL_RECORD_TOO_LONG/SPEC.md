@@ -90,7 +90,7 @@ geosite-ru-blocked-all.srs  → domain_suffix: "rutracker.org"   (115 хосто
 2. **Шаблон: по умолчанию заворачивать `ru-blocked` в VPN** (не в direct) при первом
    запуске wizard — чтобы заблокированные РФ-домены не утекали в direct-заглушку.
 3. **WARP-генератор до AWG 1.5/2.0 + full-tunnel по умолчанию** — закрывает ветку «WARP не
-   поднимается напрямую» (реализуется в [084-F-N-WARP_GENERATOR](../084-F-N-WARP_GENERATOR/SPEC.md)).
+   поднимается напрямую» (реализуется в [084-F-C-WARP_GENERATOR](../084-F-C-WARP_GENERATOR/SPEC.md)).
 4. **Kill-switch/route.final-guard**: предупреждать, когда `final` = direct-подобный
    outbound (риск утечки заблокированного трафика).
 

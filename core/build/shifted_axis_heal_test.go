@@ -115,11 +115,11 @@ func TestShiftedAxisHeadPinnedToTemplate(t *testing.T) {
 	// 3) Сборка из СДВИНУТОГО состояния (файл ещё не пересохранён): sniff —
 	// первое правило конфига, перед route.rules шаблона и перед пресетом,
 	// включённым после импорта.
-	route, err := MergePresetsIntoRoute(
+	route, _, _, err := mergePresetsIntoRouteNamed(
 		json.RawMessage(`{"rules":[{"domain_suffix":["template.example"],"outbound":"direct-out"}]}`),
 		PresetMergeContext{Presets: presets, Rules: shifted()})
 	if err != nil {
-		t.Fatalf("MergePresetsIntoRoute: %v", err)
+		t.Fatalf("mergePresetsIntoRouteNamed: %v", err)
 	}
 	var parsed struct {
 		Rules []map[string]interface{} `json:"rules"`

@@ -103,12 +103,11 @@ type partsTestRoute struct {
 	} `json:"route"`
 }
 
-func buildPartsModel(t *testing.T, m *wizardmodels.WizardModel, preview bool) partsTestRoute {
+func buildPartsModel(t *testing.T, m *wizardmodels.WizardModel) partsTestRoute {
 	t.Helper()
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(m))
-	EnsureFinalSelected(m, options)
+	m.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(m)
-	text, err := buildConfigFromModel(m, preview)
+	text, err := BuildRemoteConfig(m)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -181,30 +180,28 @@ func TestRulePartsSaveReopenBuild(t *testing.T) {
 		t.Fatalf("повторное сохранение изменило правило: %s → %s", saved[1].Body, again[1].Body)
 	}
 
-	for _, preview := range []bool{true, false} {
-		cfg := buildPartsModel(t, re, preview)
-		idx, before, after := partsRun(cfg.Route.Rules)
-		if len(idx) != 7 {
-			t.Fatalf("preview=%v: частей в route.rules %d, ожидалось 7: %v", preview, len(idx), cfg.Route.Rules)
+	cfg := buildPartsModel(t, re)
+	idx, before, after := partsRun(cfg.Route.Rules)
+	if len(idx) != 7 {
+		t.Fatalf("частей в route.rules %d, ожидалось 7: %v", len(idx), cfg.Route.Rules)
+	}
+	for k := 1; k < len(idx); k++ {
+		if idx[k] != idx[0]+k {
+			t.Fatalf("части не подряд: %v", idx)
 		}
-		for k := 1; k < len(idx); k++ {
-			if idx[k] != idx[0]+k {
-				t.Fatalf("preview=%v: части не подряд: %v", preview, idx)
-			}
+	}
+	if before < 0 || after < 0 || before != idx[0]-1 || after != idx[6]+1 {
+		t.Errorf("соседи не на месте: before=%d parts=%v after=%d", before, idx, after)
+	}
+	for k, i := range idx[:6] {
+		r := cfg.Route.Rules[i]
+		if r["action"] != "route-options" || r["outbound"] != nil {
+			t.Errorf("часть %d переписана: %v", k+1, r)
 		}
-		if before < 0 || after < 0 || before != idx[0]-1 || after != idx[6]+1 {
-			t.Errorf("preview=%v: соседи не на месте: before=%d parts=%v after=%d", preview, before, idx, after)
-		}
-		for k, i := range idx[:6] {
-			r := cfg.Route.Rules[i]
-			if r["action"] != "route-options" || r["outbound"] != nil {
-				t.Errorf("preview=%v: часть %d переписана: %v", preview, k+1, r)
-			}
-		}
-		last := cfg.Route.Rules[idx[6]]
-		if last["action"] != "route" || last["outbound"] != "direct-out" {
-			t.Errorf("preview=%v: седьмая часть: %v", preview, last)
-		}
+	}
+	last := cfg.Route.Rules[idx[6]]
+	if last["action"] != "route" || last["outbound"] != "direct-out" {
+		t.Errorf("седьмая часть: %v", last)
 	}
 }
 
@@ -214,7 +211,7 @@ func TestRulePartsSaveReopenBuild(t *testing.T) {
 // core/build TestCleanDanglingRulePartsGroup.
 func TestRulePartsDanglingTargetDropsWholeRule(t *testing.T) {
 	m := partsTestModel(t, ownerRuleParts(t, "warp-v6"))
-	cfg := buildPartsModel(t, m, false)
+	cfg := buildPartsModel(t, m)
 	idx, before, after := partsRun(cfg.Route.Rules)
 	if len(idx) != 0 {
 		t.Fatalf("части правила с висячей целью остались в конфиге: %v", idx)
@@ -286,7 +283,7 @@ func TestRulePartsOutDirection(t *testing.T) {
 		if st := wizardmodels.EmitStateRulesWithoutOrder(nil, m.CustomRules); st[1].PartsOut() != "" {
 			t.Errorf("%s записан в vars.outbound: %v", action, st[1].Vars)
 		}
-		cfg := buildPartsModel(t, m, false)
+		cfg := buildPartsModel(t, m)
 		if idx, _, _ := partsRun(cfg.Route.Rules); len(idx) != 0 {
 			t.Errorf("%s: правило с @outbound осталось в конфиге: %v", action, idx)
 		}
@@ -324,24 +321,22 @@ func TestRulePartsOutDirection(t *testing.T) {
 		t.Fatalf("повторное сохранение: vars=%v body=%s", again[1].Vars, again[1].Body)
 	}
 
-	for _, preview := range []bool{true, false} {
-		cfg := buildPartsModel(t, re, preview)
-		idx, _, _ := partsRun(cfg.Route.Rules)
-		if len(idx) != 7 {
-			t.Fatalf("preview=%v: частей в route.rules %d, ожидалось 7", preview, len(idx))
-		}
-		if last := cfg.Route.Rules[idx[6]]; last["outbound"] != "direct-out" {
-			t.Errorf("preview=%v: седьмая часть: %v — на месте @outbound ожидался direct-out", preview, last)
-		}
-		b, _ := json.Marshal(cfg.Route.Rules)
-		if strings.Contains(string(b), corestate.RulePartOutRef) {
-			t.Errorf("preview=%v: @outbound попал в конфиг", preview)
-		}
+	cfg := buildPartsModel(t, re)
+	idx, _, _ := partsRun(cfg.Route.Rules)
+	if len(idx) != 7 {
+		t.Fatalf("частей в route.rules %d, ожидалось 7", len(idx))
+	}
+	if last := cfg.Route.Rules[idx[6]]; last["outbound"] != "direct-out" {
+		t.Errorf("седьмая часть: %v — на месте @outbound ожидался direct-out", last)
+	}
+	b, _ := json.Marshal(cfg.Route.Rules)
+	if strings.Contains(string(b), corestate.RulePartOutRef) {
+		t.Errorf("@outbound попал в конфиг")
 	}
 
 	// Без выбора `@outbound` висит: правило снято целиком, в конфиг не попадает.
 	parts.SelectedOutbound = ""
-	cfg := buildPartsModel(t, re, false)
+	cfg = buildPartsModel(t, re)
 	if idx, _, _ := partsRun(cfg.Route.Rules); len(idx) != 0 {
 		t.Errorf("правило с @outbound без выбора осталось в конфиге: %v", idx)
 	}
@@ -381,7 +376,7 @@ func TestPresetLegacyOutVarKeepsChoice(t *testing.T) {
 		t.Fatalf("пресет в модели: %+v", m.PresetRefs)
 	}
 	m.RuleOrder = append(m.RuleOrder, wizardmodels.RuleSlot{Kind: wizardmodels.SlotKindPresetRef, Index: 0})
-	cfg := buildPartsModel(t, m, false)
+	cfg := buildPartsModel(t, m)
 	found := false
 	for _, r := range cfg.Route.Rules {
 		if ports, _ := r["port"].([]interface{}); len(ports) == 1 && ports[0] == float64(443) && r["network"] != nil {

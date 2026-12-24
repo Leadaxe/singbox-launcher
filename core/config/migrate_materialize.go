@@ -267,6 +267,11 @@ func materializeServerForMigration(req state.MigrationServerRequest) (*state.Mig
 	// промежуточная и в origin не попадает: иначе Regen переписал бы raw
 	// нашим собственным выводом и потерял комментарии блока — ровно то, ради
 	// чего исходник и хранится.
+	// Профиль OpenVPN — тоже текст, а не ссылка (контракт 1.1.251).
+	if subscription.IsProfileText(req.URI) {
+		mat, _, err := materializeProfile(req.URI)
+		return mat, err
+	}
 	if blocks := subscription.WGConfBlocksOf(req.URI); len(blocks) > 0 {
 		return materializeWGConfBlock(blocks)
 	}
@@ -351,6 +356,41 @@ func materializeWGConfBlock(blocks []string) (*state.MigrationServerResult, erro
 		LegacyHash: LegacyNodeIdentityHash(node),
 		Warnings:   stateWarnings(warns),
 	}, nil
+}
+
+// materializeProfile собирает узел из текста профиля OpenVPN; вторым — сам
+// узел разбора: его имя нужно тому, кто заводит запись.
+func materializeProfile(text string) (*state.MigrationServerResult, *configtypes.ParsedNode, error) {
+	node, err := subscription.ParseProfile(text, "", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	if node == nil {
+		return nil, nil, fmt.Errorf("OpenVPN profile parsed to no node")
+	}
+	body, warns, drop := materializeParsedNodeBody(node)
+	if drop != nil {
+		return nil, nil, fmt.Errorf("OpenVPN profile: %s", dropReason(drop))
+	}
+	return &state.MigrationServerResult{
+		Body:       body,
+		OriginKind: state.OriginKindOvpn,
+		OriginRaw:  text, // профиль байт в байт
+		LegacyHash: LegacyNodeIdentityHash(node),
+		Warnings:   stateWarnings(warns),
+	}, node, nil
+}
+
+// MaterializeProfileNode — тело узла из профиля OpenVPN и его тег. named —
+// имя дал сам профиль; иначе тег — адрес сервера, и вызывающий вправе взять
+// имя файла.
+func MaterializeProfileNode(text string) (mat *ServerNodeMaterial, tag string, named bool, err error) {
+	res, node, err := materializeProfile(text)
+	if err != nil {
+		return nil, "", false, err
+	}
+	mat = &ServerNodeMaterial{Body: res.Body, OriginKind: res.OriginKind, OriginRaw: res.OriginRaw, Warnings: res.Warnings}
+	return mat, node.Tag, subscription.ProfileNamed(node), nil
 }
 
 // stripTagAndDetour убирает из outbound-объекта ключи tag и detour,

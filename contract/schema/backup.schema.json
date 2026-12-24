@@ -100,6 +100,36 @@
         }
       }
     },
+    "mixins": {
+      "type": "array",
+      "description": "Правки собранного конфига в порядке применения (контракт 1.1.265); поддерживают обе стороны. Запись — без id. Импорт дописывает в конец списка; запись с теми же target, op и value, что у стоящей, пропускается молча (docs/BACKUP.md §9 п. 6а).",
+      "items": {
+        "type": "object",
+        "required": [
+          "target",
+          "op"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "target": {
+            "type": "string",
+            "description": "Путь в собранном конфиге; пустая строка — корень."
+          },
+          "op": {
+            "enum": ["append", "prepend", "before", "after", "set", "merge", "remove"]
+          },
+          "value": {
+            "description": "Любой JSON; у remove — true (узел целиком) или список ключей."
+          }
+        }
+      }
+    },
     "warp": {
       "type": "array",
       "description": "WARP-регистрации. Поля записи, кроме объявленных ниже, — snake_case поля самой регистрации; лаунчер везёт раздел сырым JSON. Пропуск записи принимающей стороной предъявляется кодом backup_warp_skipped.",
@@ -241,11 +271,15 @@
         "body": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag и detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
+          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag, detour и handshake_detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
         },
         "detour": {
           "$ref": "#/$defs/nodeLink",
           "description": "Через кого дозваниваться. Только у server и у папки (у папки тем же ключом едет ОБЩИЙ detour контейнера). У chain и auto detour не существует типом. Поддержка: обе."
+        },
+        "handshake_detour": {
+          "$ref": "#/$defs/nodeLink",
+          "description": "Через кого ОТКРЫВАТЬ туннель (контракт 1.1.261): дальше трафик идёт напрямую, а сайты видят страну этого узла. Только у server с узлом WARP по MASQUE. Форма ссылки — как у detour. Цель недоступна — ссылка остаётся, а узел в конфиг не идёт (docs/NODE_LINK.md §5.3). Поддержка: обе; лаунчер в интерфейсе не показывает."
         },
         "hops": {
           "type": "array",
@@ -588,6 +622,11 @@
                     "type": "string",
                     "description": "substitute: что искать внутри значения — текст, не регулярное выражение; пусто — pattern условия по тому же пути (у matches — как регулярное выражение)."
                   },
+                  "create_missing": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "set: true — поля target_path в узле нет, оно создаётся; false — такой узел правило не меняет. На substitute не влияет: там поле не создаётся никогда."
+                  },
                   "enabled": {
                     "type": "boolean",
                     "default": true
@@ -681,11 +720,15 @@
         "body": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag и detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
+          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag, detour и handshake_detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
         },
         "detour": {
           "$ref": "#/$defs/nodeLink",
           "description": "Через кого дозваниваться. Только у server и у папки (у папки тем же ключом едет ОБЩИЙ detour контейнера). У chain и auto detour не существует типом. Поддержка: обе."
+        },
+        "handshake_detour": {
+          "$ref": "#/$defs/nodeLink",
+          "description": "Через кого ОТКРЫВАТЬ туннель (контракт 1.1.261): дальше трафик идёт напрямую, а сайты видят страну этого узла. Только у server с узлом WARP по MASQUE. Форма ссылки — как у detour. Цель недоступна — ссылка остаётся, а узел в конфиг не идёт (docs/NODE_LINK.md §5.3). Поддержка: обе; лаунчер в интерфейсе не показывает."
         },
         "hops": {
           "type": "array",
@@ -890,6 +933,11 @@
           "type": "boolean",
           "default": false,
           "description": "Режим цепочки: false — APPEND (detour дописывается к цепочке узла), true — REPLACE."
+        },
+        "detour_only_missing": {
+          "type": "boolean",
+          "default": false,
+          "description": "Действует при replace_detour_chain: false. true — узел, у которого detour уже есть, идёт своим путём, detour источника получают только узлы без него. false — APPEND. Пишется только true. Версия без этого поля читает запись как APPEND."
         }
       }
     },
@@ -931,6 +979,7 @@
             "xray",
             "uri",
             "wg_ini",
+            "ovpn",
             "json"
           ],
           "description": "Диалект хранимого текста raw (контракт 1.1.165): singbox / xray — JSON соответствующего диалекта (голое тело или документ, обрезанный до узловых массивов), uri — share-URI, wg_ini — текст wg-quick. Определяется движком по реестру source_kinds.json (mapper вида) один раз при входе текста. json — устаревшее (≤ 1.1.164), допускается только на чтении как вход миграции: вид определяется движком, не разобралось → singbox; писать json нельзя, после первого сохранения в файле его нет."

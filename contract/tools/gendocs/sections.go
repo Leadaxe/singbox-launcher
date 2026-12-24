@@ -68,6 +68,10 @@ func valuesPhrase(values map[string]interface{}) string {
 				parts = append(parts, code(p)+" is none of "+scalarList(list))
 				continue
 			}
+			if re, ok := op["matches"].(string); ok {
+				parts = append(parts, code(p)+" matches "+code(re))
+				continue
+			}
 			continue
 		}
 		parts = append(parts, code(p)+" is "+scalar(want))
@@ -76,6 +80,14 @@ func valuesPhrase(values map[string]interface{}) string {
 		return ""
 	}
 	return " when " + strings.Join(parts, " and ")
+}
+
+// conflictAction — кто уступает в паре: поле или весь узел (1.1.261).
+func conflictAction(c registry.Relation) string {
+	if c.Action == registry.CoreUnsupportedDropNode {
+		return actionNodeDropped
+	}
+	return actionRemoved
 }
 
 // maxWhenAction — что происходит со значением выше потолка.
@@ -229,7 +241,7 @@ func collectSchemeUsages(out map[string][]usage, scheme, path string, f *registr
 		add(f.NormalizeCode, "the value had to be cleaned up ("+f.Normalize+")", "value cleaned up")
 	}
 	for _, c := range f.Conflicts {
-		add(codeOr(c.Code, "field_conflict"), "conflicts with `"+c.With+"`"+unlessPhrase(c), actionRemoved)
+		add(codeOr(c.Code, "field_conflict"), "conflicts with `"+c.With+"`"+unlessPhrase(c), conflictAction(c))
 	}
 	for _, rq := range f.Requires {
 		if rq.Set != nil {
@@ -546,7 +558,13 @@ func collectDegradation(out map[string][]string, scheme, path string, f *registr
 	if len(f.Advisory) > 0 {
 		put(actionKept, "`"+path+"` — accepted, but worth knowing about")
 	}
-	if len(f.Conflicts) > 0 || len(f.Requires) > 0 {
+	drops := false
+	for _, c := range f.Conflicts {
+		drops = drops || c.Action == registry.CoreUnsupportedDropNode
+	}
+	if drops {
+		put(actionNodeDropped, "`"+path+"` — together with a field it conflicts with")
+	} else if len(f.Conflicts) > 0 || len(f.Requires) > 0 {
 		put(actionRemoved, "`"+path+"` — conflicts with another field of the same node")
 	}
 	for _, rq := range f.Requires {

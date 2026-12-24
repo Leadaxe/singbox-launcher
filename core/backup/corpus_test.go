@@ -333,6 +333,9 @@ type corpusExpectation struct {
 	// Поле необязательное: отсутствие ключа значит «не проверяем».
 	Detours map[string]corpusLinkExpectation `json:"detours"`
 
+	// HandshakeDetours — то же для ссылки handshake_detour (контракт 1.1.261).
+	HandshakeDetours map[string]corpusLinkExpectation `json:"handshake_detours"`
+
 	// Groups — провайдерские группы (узлы kind=auto, в корне и в папках)
 	// после импорта: тег узла → состав и умолчание ССЫЛКАМИ
 	// (docs/NODE_LINK.md §4.1).
@@ -1329,18 +1332,25 @@ func checkChainHops(t *testing.T, dst *state.State, tag string, got []state.Node
 // «первый победил».
 func checkDetours(t *testing.T, dst *state.State, exp corpusExpectation) {
 	t.Helper()
-	if exp.Detours == nil {
+	checkNodeLinks(t, dst, "detour", exp.Detours, func(n *state.Node) *state.NodeLink { return n.Detour })
+	checkNodeLinks(t, dst, "handshake_detour", exp.HandshakeDetours, func(n *state.Node) *state.NodeLink { return n.HandshakeDetour })
+}
+
+func checkNodeLinks(t *testing.T, dst *state.State, field string, want map[string]corpusLinkExpectation, linkOf func(*state.Node) *state.NodeLink) {
+	t.Helper()
+	if want == nil {
 		return
 	}
 	have := map[string]state.NodeLink{}
 	collect := func(n *state.Node) {
-		if n.Detour == nil {
+		link := linkOf(n)
+		if link == nil {
 			return
 		}
 		if _, dup := have[n.Tag]; dup {
-			t.Errorf("тег %q носит detour дважды — ключ ожидания неоднозначен", n.Tag)
+			t.Errorf("тег %q носит %s дважды — ключ ожидания неоднозначен", n.Tag, field)
 		}
-		have[n.Tag] = *n.Detour
+		have[n.Tag] = *link
 	}
 	for i := range dst.Sources {
 		// У папки и подписки собственный detour — ОБЩИЙ detour контейнера, не
@@ -1354,17 +1364,17 @@ func checkDetours(t *testing.T, dst *state.State, exp corpusExpectation) {
 		}
 	}
 	idx := newCorpusContainerIndex(dst)
-	for tag, want := range exp.Detours {
+	for tag, link := range want {
 		got, ok := have[tag]
 		if !ok {
-			t.Errorf("у узла %q после импорта нет detour", tag)
+			t.Errorf("у узла %q после импорта нет %s", tag, field)
 			continue
 		}
-		checkLinkExpectation(t, idx, fmt.Sprintf("detour узла %q", tag), got, want)
+		checkLinkExpectation(t, idx, fmt.Sprintf("%s узла %q", field, tag), got, link)
 	}
 	for tag := range have {
-		if _, ok := exp.Detours[tag]; !ok {
-			t.Errorf("у узла %q есть detour, которого в ожиданиях нет", tag)
+		if _, ok := want[tag]; !ok {
+			t.Errorf("у узла %q есть %s, которого в ожиданиях нет", tag, field)
 		}
 	}
 }

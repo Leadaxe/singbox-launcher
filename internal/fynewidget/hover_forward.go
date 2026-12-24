@@ -16,8 +16,6 @@ type RowHoverGetter func() *HoverRow
 var (
 	_ fyne.Widget       = (*HoverForwardButton)(nil)
 	_ desktop.Hoverable = (*HoverForwardButton)(nil)
-	_ fyne.Widget       = (*HoverForwardSelect)(nil)
-	_ desktop.Hoverable = (*HoverForwardSelect)(nil)
 	_ fyne.Widget       = (*HoverForwardTTButton)(nil)
 	_ desktop.Hoverable = (*HoverForwardTTButton)(nil)
 )
@@ -29,16 +27,7 @@ type HoverForwardButton struct {
 	rowGetter RowHoverGetter
 }
 
-// NewHoverForwardButton builds a row-hover-forwarding button (see package doc).
-func NewHoverForwardButton(label string, tapped func(), rowGetter RowHoverGetter) *HoverForwardButton {
-	b := &HoverForwardButton{rowGetter: rowGetter}
-	b.Text = label
-	b.OnTapped = tapped
-	b.ExtendBaseWidget(b)
-	return b
-}
-
-// NewHoverForwardButtonWithIcon is like [NewHoverForwardButton] with an icon.
+// NewHoverForwardButtonWithIcon builds a row-hover-forwarding button with an icon (see package doc).
 func NewHoverForwardButtonWithIcon(label string, icon fyne.Resource, tapped func(), rowGetter RowHoverGetter) *HoverForwardButton {
 	b := &HoverForwardButton{rowGetter: rowGetter}
 	b.Text = label
@@ -61,36 +50,6 @@ func (b *HoverForwardButton) MouseMoved(e *desktop.MouseEvent) {
 func (b *HoverForwardButton) MouseOut() {
 	b.Button.MouseOut()
 	forwardRowHover(b.rowGetter, func(r *HoverRow) { r.MouseOut() })
-}
-
-// HoverForwardSelect embeds [widget.Select] by value and forwards desktop hover to [HoverRow].
-type HoverForwardSelect struct {
-	widget.Select
-	rowGetter RowHoverGetter
-}
-
-// NewHoverForwardSelect builds a row-hover-forwarding select (see package doc).
-func NewHoverForwardSelect(options []string, changed func(string), rowGetter RowHoverGetter) *HoverForwardSelect {
-	s := &HoverForwardSelect{rowGetter: rowGetter}
-	s.Options = options
-	s.OnChanged = changed
-	s.ExtendBaseWidget(s)
-	return s
-}
-
-func (s *HoverForwardSelect) MouseIn(e *desktop.MouseEvent) {
-	s.Select.MouseIn(e)
-	forwardRowHover(s.rowGetter, func(r *HoverRow) { r.MouseIn(e) })
-}
-
-func (s *HoverForwardSelect) MouseMoved(e *desktop.MouseEvent) {
-	s.Select.MouseMoved(e)
-	forwardRowHover(s.rowGetter, func(r *HoverRow) { r.MouseMoved(e) })
-}
-
-func (s *HoverForwardSelect) MouseOut() {
-	s.Select.MouseOut()
-	forwardRowHover(s.rowGetter, func(r *HoverRow) { r.MouseOut() })
 }
 
 // HoverForwardTTButton embeds [ttwidget.Button] by value and forwards desktop hover to [HoverRow].

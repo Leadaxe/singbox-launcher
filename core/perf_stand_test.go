@@ -348,8 +348,7 @@ func TestPerfStand(t *testing.T) {
 			})
 			var res build.Result
 			ph.run("buildconfig", func() {
-				ctx := ac.buildContextFromState(loaded, snap, td)
-				res, err = build.BuildConfig(ctx)
+				res, err = build.Build(stateBuildInputs(loaded, snap, td, layout.Data))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -359,10 +358,7 @@ func TestPerfStand(t *testing.T) {
 				gen := config.StartBuildReport()
 				FeedBuildReportFromParser(gen, pres)
 				FeedBuildReportFromFetchStatus(gen, loaded.Sources)
-				FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
-				FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
-				FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
-				FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
+				FeedBuildReportFromBuild(gen, res)
 				config.FinishBuildReport(gen)
 				entries, _, _ := config.BuildReport()
 				report = perfReportDump(t, entries, pres, res)

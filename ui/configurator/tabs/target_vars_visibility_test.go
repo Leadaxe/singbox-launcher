@@ -86,7 +86,7 @@ func TestPredicateFormLoadsCleanly(t *testing.T) {
 
 // SPEC 097: значение, показанное в строке Settings, обязано совпадать с тем,
 // что реально уедет в конфиг для этого таргета. Регрессия, найденная в UI:
-// DisplaySettingValue резолвил дефолты по LOCAL-таргету, поэтому на remote
+// строка резолвила дефолты по LOCAL-таргету, поэтому на remote
 // поле показывало singbox-tun0, тогда как в конфиг шёл lxd-tun0.
 func TestSettingsRowValueMatchesTargetDefault(t *testing.T) {
 	td, err := wizardtemplate.LoadTemplateData(repoRootLayout())

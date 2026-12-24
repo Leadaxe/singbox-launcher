@@ -88,6 +88,7 @@ func decode10(b *Backup10, opts ImportOptions) (*decodedFile, error) {
 		out.RouteFinal = b.Route.Final
 	}
 	out.Warp = b.Warp
+	out.Mixins = b.Mixins
 	return out, nil
 }
 
@@ -107,6 +108,9 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 		Origin:  in.Origin,
 		Body:    in.Body,
 		Detour:  in.Detour,
+
+		HandshakeDetour: in.HandshakeDetour,
+
 		Hops:    in.Hops,
 		Group:   in.Group,
 		Service: in.Service,
@@ -128,7 +132,7 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 	identity, iw := importIdentity10(in)
 	warns = append(warns, iw...)
 	src := state.Source{
-		Node:               cloneNode(node),
+		Node:               node.Clone(),
 		ID:                 ensureSourceID(in.ID),
 		Name:               in.Name,
 		TagPolicy:          cloneTagPolicy(in.TagPolicy),
@@ -190,7 +194,7 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 				})
 				continue
 			}
-			member := cloneNode(n)
+			member := n.Clone()
 			member.LiftLegacyRecordFlags()
 			// Коды деградации при импорте не переносятся — по той же причине,
 			// что и у корневого узла (PARSING_PRINCIPLES §6): они производная тела и
@@ -647,6 +651,7 @@ func normalizeMemberLinks10(s *state.State, merged *mergedInfo, rootNames []stri
 			continue
 		}
 		fix(n.Detour)
+		fix(n.HandshakeDetour)
 		for i := range n.Hops {
 			fix(&n.Hops[i])
 		}

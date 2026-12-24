@@ -28,7 +28,7 @@ func TestVMessJSONWholeFloatPortAccepted(t *testing.T) {
 
 func TestXrayJSONFractionalPortRejected(t *testing.T) {
 	body := `[{"remarks":"frac port","outbounds":[{"tag":"proxy","protocol":"vmess","settings":{"vnext":[{"address":"v.example","port":443.9,"users":[{"id":"11111111-2222-3333-4444-555555555555","alterId":0}]}]},"streamSettings":{"network":"tcp","security":"none"}}]}]`
-	nodes, err := ParseNodesFromXrayJSONArray(body, nil)
+	nodes, err := xrayArrayNodes(body, nil)
 	if err != nil {
 		t.Fatalf("ParseNodesFromXrayJSONArray: %v", err)
 	}

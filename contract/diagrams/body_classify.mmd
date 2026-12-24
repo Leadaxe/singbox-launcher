@@ -21,7 +21,11 @@ base64url + qCompress/zlib
   F -->|"объект с outbounds/endpoints"| S3["sing-box полный конфиг"]
   F -->|"массив таких конфигов"| S4["sing-box массив конфигов"]
   F -->|"иначе"| UNK["unknown → диагностика"]
-  J -- нет --> I{"[Interface] + [Peer] ?"}
+  J -- нет --> O{"директивы OpenVPN:
+remote + client/dev/ca… ?"}
+  O -- да --> OV["профиль .ovpn целиком →
+один узел openvpn-client"]
+  O -- нет --> I{"[Interface] + [Peer] ?"}
   I -- да --> INI["wgconf INI → wireguard-узлы"]
   I -- нет --> U["построчный URI-list
 скип пустых и комментариев # // ;"]

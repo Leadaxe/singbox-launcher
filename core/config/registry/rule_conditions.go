@@ -76,11 +76,6 @@ func (c RuleCondition) ShownIn(form string) bool {
 	return false
 }
 
-type ruleConditionIndex struct {
-	cond int
-	key  int
-}
-
 // loadRuleConditions читает таблицу и сверяет её со списками allowlists.json.
 // Зовётся из Load после чтения списков.
 func (r *Registry) loadRuleConditions() error {
@@ -107,7 +102,7 @@ func (r *Registry) loadRuleConditions() error {
 	fail := func(format string, a ...interface{}) error {
 		return fmt.Errorf("registry: %s: "+format, append([]interface{}{ruleConditionsFile}, a...)...)
 	}
-	idx := map[string]ruleConditionIndex{}
+	known := map[string]bool{}
 	ids := map[string]bool{}
 	for ci := range file.Conditions {
 		c := &file.Conditions[ci]
@@ -130,10 +125,10 @@ func (r *Registry) loadRuleConditions() error {
 			if k.Key == "" {
 				return fail("условие %q: ключ %d без имени", c.ID, ki)
 			}
-			if _, dup := idx[k.Key]; dup {
+			if known[k.Key] {
 				return fail("ключ %q встречается в таблице дважды", k.Key)
 			}
-			idx[k.Key] = ruleConditionIndex{cond: ci, key: ki}
+			known[k.Key] = true
 			if c.ShownIn("launcher") && k.Label == "" {
 				return fail("ключ %q без label", k.Key)
 			}
@@ -164,19 +159,18 @@ func (r *Registry) loadRuleConditions() error {
 	for _, c := range file.Conditions {
 		for _, k := range c.Keys {
 			for _, other := range k.Conflicts {
-				if _, ok := idx[other]; !ok {
+				if !known[other] {
 					return fail("ключ %q: conflicts ссылается на ключ %q вне таблицы", k.Key, other)
 				}
 			}
 		}
 	}
 	for key := range blockHTTPS {
-		if _, ok := idx[key]; !ok {
+		if !known[key] {
 			return fail("ключ %q списка rule_dns_block_https_domains вне таблицы", key)
 		}
 	}
 	r.ruleConds = file.Conditions
-	r.ruleCondIdx = idx
 	return nil
 }
 
@@ -187,27 +181,10 @@ func (r *Registry) RuleConditions() []RuleCondition {
 	return out
 }
 
-// RuleConditionOfKey — условие и описание ключа тела; ok=false — ключа в
-// таблице нет (форма открывает такое тело как JSON).
-func (r *Registry) RuleConditionOfKey(key string) (RuleCondition, RuleConditionKey, bool) {
-	i, ok := r.ruleCondIdx[key]
-	if !ok {
-		return RuleCondition{}, RuleConditionKey{}, false
-	}
-	c := r.ruleConds[i.cond]
-	return c, c.Keys[i.key], true
-}
-
 // RuleSetKeys — ключи, которые у простого правила с refs уходят в его
 // inline-набор (TEMPLATE_LANG §6.13).
 func (r *Registry) RuleSetKeys() map[string]bool {
 	return r.ruleCondKeys(func(k RuleConditionKey) bool { return k.Set })
-}
-
-// RuleDNSKeys — ключи, которые DNS-зеркало переносит из простого узла
-// (TEMPLATE_LANG §6.11); refs входит — в зеркало он идёт тегами rule_set.
-func (r *Registry) RuleDNSKeys() map[string]bool {
-	return r.ruleCondKeys(func(k RuleConditionKey) bool { return k.DNS })
 }
 
 // RuleDomainKeys — доменные ключи (группа domain): Block HTTPS и признак

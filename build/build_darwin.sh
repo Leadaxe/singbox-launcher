@@ -379,6 +379,18 @@ fi
     echo "    <string>$VERSION</string>"
     echo '    <key>CFBundleVersion</key>'
     echo "    <string>$VERSION</string>"
+    # lxbox:// links (SPEC 220): the system registers the scheme from here.
+    echo '    <key>CFBundleURLTypes</key>'
+    echo '    <array>'
+    echo '        <dict>'
+    echo '            <key>CFBundleURLName</key>'
+    echo '            <string>com.leadaxe.singbox-launcher.links</string>'
+    echo '            <key>CFBundleURLSchemes</key>'
+    echo '            <array>'
+    echo '                <string>lxbox</string>'
+    echo '            </array>'
+    echo '        </dict>'
+    echo '    </array>'
     echo '    <key>LSMinimumSystemVersion</key>'
     echo "    <string>$MIN_MACOS_VERSION</string>"
     if [ "$BUILD_TYPE" = "universal" ]; then

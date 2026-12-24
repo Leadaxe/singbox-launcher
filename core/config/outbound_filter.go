@@ -209,7 +209,8 @@ func PreviewSelectorNodes(allNodes []*ParsedNode, outboundConfig Direction) ([]*
 	filtered := filterNodesForSelector(allNodes, outboundConfig.Filters)
 
 	defaultTag := ""
-	if len(outboundConfig.PreferredDefault) > 0 {
+	// Умолчание — как у сборки: у urltest его нет.
+	if len(outboundConfig.PreferredDefault) > 0 && !foreignGroupOption(outboundConfig.Type, "default") {
 		preferredFilter := convertFilterToStringMap(outboundConfig.PreferredDefault)
 		for _, node := range filtered {
 			if matchesFilter(node, preferredFilter) {

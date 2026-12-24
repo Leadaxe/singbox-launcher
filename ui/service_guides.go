@@ -8,6 +8,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -64,7 +65,7 @@ func guideLink(win fyne.Window, g serviceGuide) *widget.Hyperlink {
 	link.OnTapped = func() {
 		if err := platform.OpenURL(url); err != nil {
 			debuglog.ErrorLog("service window: open guide %s: %v", url, err)
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 		}
 	}
 	return link

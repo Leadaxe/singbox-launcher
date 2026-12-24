@@ -23,8 +23,7 @@ import (
 //
 // Сквозной сценарий: состояние v7 → Parse (legacy-вид) → модель как при
 // открытии конфигуратора → сборка визарда. Заодно фиксирует, что при
-// активных v6-правилах пользовательские правила не эмитятся дважды
-// (зеркало боевого пути routeConfigForUpdate).
+// активных v6-правилах пользовательские правила не эмитятся дважды.
 func TestSrsRuleSurvivesReopen(t *testing.T) {
 	execDir := findProjectRoot(t)
 	templateData, err := wizardtemplate.LoadTemplateData(paths.Layout{App: paths.AppDir(execDir), Data: paths.DataDir(execDir)})
@@ -83,12 +82,11 @@ func TestSrsRuleSurvivesReopen(t *testing.T) {
 		t.Fatalf("srs entries after reopen = %+v, want one entry with tag %q", entries, wantTag)
 	}
 
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	EnsureFinalSelected(model, options)
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
-	text, err := BuildPreviewConfig(model)
+	text, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("wizard build after reopen failed: %v", err)
 	}
@@ -231,12 +229,11 @@ func TestSrsRuleKeepsAllRuleSetsAcrossReopen(t *testing.T) {
 	}
 
 	// 3. Сборка: local rule_set на каждый набор, одно правило со списком тегов.
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	EnsureFinalSelected(model, options)
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
-	text, err := BuildPreviewConfig(model)
+	text, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("wizard build failed: %v", err)
 	}

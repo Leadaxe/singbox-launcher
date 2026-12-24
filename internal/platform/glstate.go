@@ -101,7 +101,7 @@ func LoadGLState(d paths.DataDir) (GLState, bool) {
 	return s, true
 }
 
-// SaveGLState пишет состояние атомарно (tmp + rename, как locale.SaveSettings).
+// SaveGLState пишет состояние атомарно (tmp + rename, как locale.UpdateSettings).
 // Обрыв записи на середине оставил бы битый JSON, а его гейт трактует как
 // «первый запуск» — то есть лишняя проба при каждом старте.
 func SaveGLState(d paths.DataDir, s GLState) error {
@@ -117,7 +117,7 @@ func SaveGLState(d paths.DataDir, s GLState) error {
 	if err := os.WriteFile(tmp, data, DefaultFileMode); err != nil {
 		return fmt.Errorf("gl: write temp state: %w", err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := ReplaceFile(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("gl: rename state: %w", err)
 	}

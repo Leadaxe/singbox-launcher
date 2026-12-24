@@ -35,9 +35,6 @@ func TestLocalTargetIgnoresMachineID(t *testing.T) {
 	if got := GetRuleSetsDirFor(execDir, constants.ConfigTargetLocal, "routerich"); got != GetRuleSetsDir(execDir) {
 		t.Errorf("local rule-sets must ignore machine id: got %s", got)
 	}
-	if got := GetSubscriptionsDirFor(execDir, constants.ConfigTargetLocal, "routerich"); got != GetSubscriptionsDir(execDir) {
-		t.Errorf("local subscriptions must ignore machine id: got %s", got)
-	}
 }
 
 func TestRemoteTargetUsesMachineSubdirectory(t *testing.T) {
@@ -81,13 +78,11 @@ func TestMachinesDoNotShareArtifacts(t *testing.T) {
 		GetWizardStatePathFor(execDir, constants.ConfigTargetRemote, a),
 		GetRemoteConfigPathFor(execDir, a),
 		GetRuleSetsDirFor(execDir, constants.ConfigTargetRemote, a),
-		GetSubscriptionsDirFor(execDir, constants.ConfigTargetRemote, a),
 	}
 	pathsB := []string{
 		GetWizardStatePathFor(execDir, constants.ConfigTargetRemote, b),
 		GetRemoteConfigPathFor(execDir, b),
 		GetRuleSetsDirFor(execDir, constants.ConfigTargetRemote, b),
-		GetSubscriptionsDirFor(execDir, constants.ConfigTargetRemote, b),
 	}
 	for i := range pathsA {
 		if pathsA[i] == pathsB[i] {
@@ -107,7 +102,7 @@ func TestMachinesDoNotShareArtifacts(t *testing.T) {
 
 	// Локальные пути не должны попасть внутрь директории машины (§5.5).
 	remoteRoot := filepath.Join(execDir, "bin", "wizard_states", "remote")
-	for _, local := range []string{GetRuleSetsDir(execDir), GetSubscriptionsDir(execDir), GetConfigPath(execDir)} {
+	for _, local := range []string{GetRuleSetsDir(execDir), GetConfigPath(execDir)} {
 		if rel, err := filepath.Rel(remoteRoot, local); err == nil && rel != ".." &&
 			!(len(rel) >= 2 && rel[:2] == "..") {
 			t.Errorf("local path %s must not live under %s", local, remoteRoot)

@@ -24,6 +24,7 @@ func (m *registryGenMock) GenerateOutboundsFromParserConfig(
 	*config.ParserConfig,
 	map[string]int,
 	func(float64, string),
+	config.DirectionBuildOptions,
 ) (*config.OutboundGenerationResult, error) {
 	return m.out, nil
 }

@@ -1,0 +1,27 @@
+{
+  "nodes": {
+    "warp": {
+      "type": "masque-client",
+      "handshake_detour": "auto"
+    },
+    "de-1": {
+      "type": "trojan"
+    },
+    "auto": {
+      "type": "selector",
+      "outbounds": [
+        "de-1"
+      ]
+    }
+  },
+  "left_out": [],
+  "report": [
+    {
+      "code": "group_member_dropped",
+      "params": {
+        "tag": "auto",
+        "member": "warp"
+      }
+    }
+  ]
+}

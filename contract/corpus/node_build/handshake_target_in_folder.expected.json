@@ -1,0 +1,13 @@
+{
+  "nodes": {
+    "[W] warp": {
+      "type": "masque-client",
+      "handshake_detour": "[W] de-1"
+    },
+    "[W] de-1": {
+      "type": "trojan"
+    }
+  },
+  "left_out": [],
+  "report": []
+}

@@ -63,9 +63,9 @@ func TestTailscaleEmittedAsEndpoint(t *testing.T) {
 	}
 	withTailscaleStateRoot(t, "/opt/lx/bin/tailscale")
 	node := testTailscaleNode(t, "ts node/1", map[string]interface{}{"auth_key": "tskey-auth-example"})
-	outs, ep, err := EmitNodeJSONs(node)
+	outs, ep, err := EmitNodeJSONsFor(node, "")
 	if err != nil {
-		t.Fatalf("EmitNodeJSONs: %v", err)
+		t.Fatalf("EmitNodeJSONsFor: %v", err)
 	}
 	if len(outs) != 0 {
 		t.Errorf("узел tailscale уехал в outbounds[]: %v", outs)
@@ -88,9 +88,9 @@ func TestTailscaleEmittedAsEndpoint(t *testing.T) {
 
 	// Явное значение пользователя эмиттер не перебивает.
 	explicit := testTailscaleNode(t, "ts2", map[string]interface{}{"state_directory": "/my/own/dir"})
-	_, ep2, err := EmitNodeJSONs(explicit)
+	_, ep2, err := EmitNodeJSONsFor(explicit, "")
 	if err != nil {
-		t.Fatalf("EmitNodeJSONs (explicit state_directory): %v", err)
+		t.Fatalf("EmitNodeJSONsFor (explicit state_directory): %v", err)
 	}
 	if !strings.Contains(ep2, `"/my/own/dir"`) {
 		t.Errorf("явный state_directory перебит эмиттером:\n%s", ep2)
@@ -215,9 +215,9 @@ func TestTailscaleConfigPassesSingboxCheck(t *testing.T) {
 	}
 	const finalTag = "ts-node"
 	node := &ParsedNode{Tag: finalTag, Scheme: "tailscale", Outbound: outbound, EmitBody: body}
-	_, ep, err := EmitNodeJSONs(node)
+	_, ep, err := EmitNodeJSONsFor(node, "")
 	if err != nil {
-		t.Fatalf("EmitNodeJSONs: %v", err)
+		t.Fatalf("EmitNodeJSONsFor: %v", err)
 	}
 
 	cfg := map[string]interface{}{

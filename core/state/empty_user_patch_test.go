@@ -42,7 +42,9 @@ func TestLoadDropsEmptyUserPatchButKeepsPresetAndRealOnes(t *testing.T) {
 	if got := byTag["vpn ②"].Updates; len(got) != 1 || got[0].Ref != configtypes.RefUser {
 		t.Fatalf("настоящий USER-патч потерян: %+v", got)
 	}
-	if got := byTag["vpn-3"].Updates; len(got) != 1 {
-		t.Fatalf("disabled:false — осмысленное значение, патч должен остаться: %+v", got)
+	// disabled:false в правке больше ничего не значит: выключение живёт только в
+	// записи, пресет его не несёт. Направление включено, лишней правки нет.
+	if got := byTag["vpn-3"]; len(got.Updates) != 0 || got.Disabled {
+		t.Fatalf("disabled:false должен уйти, а направление остаться включённым: %+v", got)
 	}
 }

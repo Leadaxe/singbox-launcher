@@ -14,6 +14,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -118,9 +119,9 @@ func serversRunCopyShareURIToClipboard(ac *core.AppController, status *widget.La
 		fyne.Do(func() {
 			if err != nil {
 				if errors.Is(err, subscription.ErrShareURINotSupported) {
-					ShowErrorText(win, locale.T("🖥️ Servers"), locale.T(copyLinkNotSupportedText))
+					dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T(copyLinkNotSupportedText))
 				} else {
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 				}
 				return
 			}
@@ -143,9 +144,9 @@ func serversRunCopyJumpShareURIToClipboard(ac *core.AppController, status *widge
 		fyne.Do(func() {
 			if err != nil {
 				if errors.Is(err, subscription.ErrShareURINotSupported) {
-					ShowErrorText(win, locale.T("🖥️ Servers"), locale.T(copyLinkNotSupportedText))
+					dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T(copyLinkNotSupportedText))
 				} else {
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 				}
 				return
 			}

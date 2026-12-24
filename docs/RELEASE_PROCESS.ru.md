@@ -23,6 +23,8 @@ CI (`ci.yml`, job `release`) формирует тело релиза из дв�
 | `v0.8.7`                              | `0-8-7`                               | `docs/release_notes/0-8-7.md`                                |
 | `v0.8.7-1-g50c7352-prerelease`        | `0-8-7-1-g50c7352-prerelease`         | `docs/release_notes/0-8-7-1-g50c7352-prerelease.md`          |
 
+Вторая строка — пример имени: своего файла у пререлиза обычно нет (§2.2).
+
 **Файл обязателен.** Если его нет — CI падает на шаге `Read release notes` ещё до создания релиза, с инструкцией в логе. Это by design: per-version файл — единственный источник тела релиза, чтобы исключить протечку контента из агрегированных index-файлов.
 
 Для пререлизов CI дополнительно префиксит тело баннером `> ⚠️ **Pre-release build** off \`$VERSION\` — for testing only, ...` — руками писать не надо.
@@ -50,7 +52,7 @@ CI (`ci.yml`, job `release`) формирует тело релиза из дв�
    git describe --tags --exclude='*-prerelease'
    # Должно быть что-то вроде v0.8.7-N-gSHA; если далеко отошло — подумайте, нужен ли промежуточный пререлиз
    ```
-3. `docs/release_notes/upcoming.md` накопил пункты по всем фичам/багам, вошедшим в релиз. Формат — как в существующих файлах: `Highlights (EN)` + `Основное (RU)`, пункты со ссылками на SPEC'и.
+3. `docs/release_notes/upcoming.md` накопил пункты по всем фичам/багам, вошедшим в релиз. Формат — как в существующих файлах: `EN` с разделами `Highlights` и `Technical / Internal`, `RU` с разделами `Основное` и `Техническое / Внутреннее`. Пункты `Highlights` / `Основное` — для пользователя: без номеров спек и ссылок на них. В техническом разделе ссылка на спеку допустима, и её текст говорит, о чём спека, а не называет номер.
 4. **Pinned dependencies** (см. §5):
    - **`internal/constants.RequiredCoreVersion`** — соответствует версии форка `sing-box-lx`, на которой проводилось финальное QA релиза (fork-тег вида `X.Y.Z-lx.N`). Если вышел новый форк-релиз (или в upstream SagerNet появился критичный CVE/breaking-fix, который форк ребейзит) и решили бампнуть — отдельный коммит `chore(core): pin sing-box-lx X.Y.Z-lx.N` **до** тега, плюс пометка в release-notes. Win7 (`windows/386`) теперь тоже на форке (ассет `windows-386-legacy-windows-7`, с lx-сборки) — отдельной константы нет. Подробности — §5.1.
    - **`internal/constants.RequiredTemplateRef`** — source-default. Вручную не редактировать; CI-сборки инжектят SHA через `-ldflags`. Source-default бампится в §1.5 (post-flight).
@@ -110,7 +112,7 @@ gh run watch <RUN_ID> --exit-status
 ```
 
 На финише ожидаем:
-- 6 артефактов: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (установщик Inno Setup, [SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md): тот же набор, что `win64-full`, без `portable.txt`; собирает job `build-windows-installer`), `win64.zip`, `win64-full.zip` (exe + запиненное ядро + wintun + шаблон + Mesa3D в `mesa3d/`; набор готовит `build/installer/stage_win64_full.sh` из констант кода), `win7-32.zip` + `checksums.txt` (со строкой установщика).
+- 6 артефактов: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (установщик Inno Setup, [SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md): тот же набор, что `win64-full`, без `portable.txt`; собирает job `build-windows-installer`), `win64.zip`, `win64-full.zip` (exe + запиненное ядро + wintun + шаблон + Mesa3D в `mesa3d/`; набор готовит `build/installer/stage_win64_full.sh` из констант кода), `win7-32.zip` + `checksums.txt` (со строкой установщика).
 - Release опубликован (`isDraft=false`, `isPrerelease=false`).
 - Тело содержит Downloads + Checksums + вашу `X-Y-Z.md` без посторонних блоков.
 
@@ -126,14 +128,12 @@ git push origin develop
 # Проверка: git describe на develop теперь показывает vX.Y.Z-N-gSHA
 ```
 
-Если с момента релиза в `develop` уже успели уехать коммиты и есть желание линейной истории — можно `git reset --hard vX.Y.Z && git cherry-pick <коммиты>` + `--force-with-lease`, но это разрушающая операция и делается осознанно.
-
 **Затем — бампнуть source-default `RequiredTemplateRef`** в `internal/constants/constants.go` на свежий `origin/main` HEAD. Это нужно для `go run .` и нестандартных билдов без CI-инжекции; CI-сборкам безразлично.
 
 ```bash
 NEW_REF="$(git rev-parse origin/main)"
 # Открыть internal/constants/constants.go и заменить значение RequiredTemplateRef на $NEW_REF.
-git commit -am "chore(constants): bump RequiredTemplateRef source-default"
+git commit -m "chore(constants): bump RequiredTemplateRef source-default" -- internal/constants/constants.go
 git push origin develop
 ```
 
@@ -141,9 +141,10 @@ git push origin develop
 
 ### 1.6. Verify
 
-- `gh release view vX.Y.Z --json isLatest,isPrerelease,isDraft` → `{isLatest:true, isPrerelease:false, isDraft:false}`.
+- `gh release view vX.Y.Z --json isPrerelease,isDraft` → `{isPrerelease:false, isDraft:false}`; `gh api repos/Leadaxe/singbox-launcher/releases/latest --jq .tag_name` → `vX.Y.Z`.
 - Один из артефактов действительно запускается локально.
 - Скрипт установки macOS работает: `curl ... install-macos.sh | bash -s -- vX.Y.Z`.
+- Homebrew: cask в [Leadaxe/homebrew-tap](https://github.com/Leadaxe/homebrew-tap) несёт `vX.Y.Z`. Tap обновляет себя по расписанию за несколько часов после релиза; сразу — `gh workflow run update-homebrew-cask.yml --repo Leadaxe/homebrew-tap`.
 
 ---
 
@@ -156,7 +157,7 @@ git push origin develop
 1. На `develop` всё зелёное.
 2. `develop` — потомок последнего stable-тега (иначе CI сгенерит кривой describe).
 3. **Если решили бампнуть `RequiredCoreVersion`** для пре-релиза (например, тестируете обновление под новый sing-box) — отдельный коммит **до** запуска workflow, чтобы CI собрал бинарник с новой константой. `RequiredTemplateRef` руками не трогаем — CI инжектит SHA текущего HEAD автоматически.
-3. Вычислить SLUG **локально**, ровно как это сделает CI:
+4. Вычислить SLUG **локально**, ровно как это сделает CI:
    ```bash
    git fetch --tags
    VER="$(git describe --tags --always --exclude='*-prerelease')-prerelease"
@@ -179,13 +180,13 @@ CI сначала ищет `docs/release_notes/<SLUG>.md` (путь из 2.1). �
    ```markdown
    ## Highlights (EN)
 
-   - **<feature>** — one-line summary. See [SPEC NNN](../../SPECS/NNN-.../SPEC.md).
+   - **<feature>** — one-line summary for the user.
 
    Everything from **vX.Y.Z** is included — see the [vX.Y.Z release notes](https://github.com/Leadaxe/singbox-launcher/releases/tag/vX.Y.Z).
 
    ## Основное (RU)
 
-   - **<фича>** — одно предложение. См. [SPEC NNN](../../SPECS/NNN-.../SPEC.md).
+   - **<фича>** — одно предложение для пользователя.
 
    Всё из **vX.Y.Z** уже внутри — см. [release notes vX.Y.Z](https://github.com/Leadaxe/singbox-launcher/releases/tag/vX.Y.Z).
    ```
@@ -282,7 +283,8 @@ git tag -d vX.Y.Z
 - [ ] **`main` слит обратно в `develop`** (§1.5) — без этого шага develop «не от тега».
 - [ ] **Source-default `RequiredTemplateRef` забампен** на новый `origin/main` HEAD (§1.5, §5).
 - [ ] `git describe` на develop показывает `vX.Y.Z-0-...` или `vX.Y.Z`.
-- [ ] `gh release view vX.Y.Z` → `isLatest:true`.
+- [ ] `releases/latest` указывает на `vX.Y.Z` (§1.6).
+- [ ] Cask Homebrew обновлён до `vX.Y.Z` (§1.6).
 
 ### Prerelease
 - [ ] `develop` зелёная **в CI** (`run_mode=tests` и `run_mode=build` через `gh workflow run ci.yml --ref develop`, плюс `Contract`); локальный полный прогон не запускался и не нужен. Descendant от прошлого stable-тега.
@@ -298,19 +300,19 @@ git tag -d vX.Y.Z
 
 ## 5. Pinned dependencies (`RequiredCoreVersion`, `RequiredTemplateRef`)
 
-Каждая версия лаунчера тестируется на конкретной паре (ядро sing-box, шаблон wizard'а). Чтобы пользователь получал именно эту пару — а не «свежак с GitHub», который мог разойтись по формату — обе зависимости pin'ятся в коде. См. [SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md).
+Каждая версия лаунчера тестируется на конкретной паре (ядро sing-box, шаблон wizard'а). Чтобы пользователь получал именно эту пару — а не «свежак с GitHub», который мог разойтись по формату — обе зависимости pin'ятся в коде. См. [SPEC 046](../SPECS/046-F-C-PINNED_CORE_AND_TEMPLATE/SPEC.md).
 
 ### 5.1 `RequiredCoreVersion` (manual)
 
 - **Где:** константа в `internal/constants/constants.go`.
-- **Источник ядра ([SPEC 072](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** теперь форк **`Leadaxe/sing-box-lx`** (`constants.SingboxCoreRepo`) — он собирает XHTTP (`with_xhttp`) и AmneziaWG (`with_awg`). Версия — fork-тег вида `X.Y.Z-lx.N` (форк-бинарь печатает полный тег в `sing-box version`, поэтому строгое сравнение в Core Dashboard работает). **Windows 7 (`windows/386`)** форк теперь собирает (ассет `windows-386-legacy-windows-7`, с `v1.14.0-lx.1-rc.17`) → тоже на форке, без отдельного upstream-пути (SourceForge/legacy-машинерия удалена). Ядро качается напрямую из GitHub-релиза по HTTPS — отдельной SHA256-сверки нет (источник доверенный, целостность канала обеспечивает TLS).
+- **Источник ядра ([SPEC 072](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** теперь форк **`Leadaxe/sing-box-lx`** (`constants.SingboxCoreRepo`) — он собирает XHTTP (`with_xhttp`) и AmneziaWG (`with_awg`). Версия — fork-тег вида `X.Y.Z-lx.N` (форк-бинарь печатает полный тег в `sing-box version`, поэтому строгое сравнение в Core Dashboard работает). **Windows 7 (`windows/386`)** форк теперь собирает (ассет `windows-386-legacy-windows-7`, с `v1.14.0-lx.1-rc.17`) → тоже на форке, без отдельного upstream-пути (SourceForge/legacy-машинерия удалена). Ядро качается из GitHub-релиза по HTTPS и сверяется с `SHA256SUMS` этого релиза: несовпадение отменяет установку, недоступный `SHA256SUMS` только отмечается в журнале. Поэтому `SHA256SUMS` обязан быть в каждом релизе форка.
 - **Что значит:** версия sing-box, которую `DownloadCore` поставит при «Download / Reinstall» из Core Dashboard. UI больше не предлагает «Update to latest».
 - **Кто меняет:** maintainer релиза. Бамп — отдельным коммитом перед тегом stable, или перед `gh workflow run` для пререлиза.
-- **Когда менять:** при выходе нового форк-релиза `vX.Y.Z-lx.N` (новые фичи/фиксы XHTTP/AWG, ребейз на upstream-тег) — авто-дискавери нет (by design [SPEC 046](../SPECS/046-F-N-PINNED_CORE_AND_TEMPLATE/SPEC.md)), поднимать константу вручную. Win7 (`windows/386`) — на той же `RequiredCoreVersion` (отдельной Win7-константы больше нет).
+- **Когда менять:** при выходе нового форк-релиза `vX.Y.Z-lx.N` (новые фичи/фиксы XHTTP/AWG, ребейз на upstream-тег) — авто-дискавери нет (by design [SPEC 046](../SPECS/046-F-C-PINNED_CORE_AND_TEMPLATE/SPEC.md)), поднимать константу вручную. Win7 (`windows/386`) — на той же `RequiredCoreVersion` (отдельной Win7-константы больше нет).
 - **Как менять:**
   ```bash
   # editor: internal/constants/constants.go → RequiredCoreVersion = "X.Y.Z-lx.N"
-  git commit -am "chore(core): pin sing-box-lx X.Y.Z-lx.N"
+  git commit -m "chore(core): pin sing-box-lx X.Y.Z-lx.N" -- internal/constants/constants.go
   git push origin develop
   ```
   Релизные ноты должны содержать пункт про бамп (если он есть).
@@ -324,7 +326,7 @@ git tag -d vX.Y.Z
   ```bash
   NEW_REF="$(git rev-parse origin/main)"
   # editor: internal/constants/constants.go → RequiredTemplateRef = "<NEW_REF>"
-  git commit -am "chore(constants): bump RequiredTemplateRef source-default"
+  git commit -m "chore(constants): bump RequiredTemplateRef source-default" -- internal/constants/constants.go
   git push origin develop
   ```
 - **Когда **не** менять:** до релиза, по ходу разработки фичи — source-default оставляем нетронутым. `go run .` всё это время тянет шаблон последнего релиза, а не HEAD develop'а — это by design (так локальные сборки соответствуют тому, что собирали пользователи).

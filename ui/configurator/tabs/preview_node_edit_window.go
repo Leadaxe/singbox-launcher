@@ -90,16 +90,16 @@ func showPreviewNodeEditWindow(r previewRow, rawTag string, ops *previewNodeOps)
 		tag = strings.TrimSpace(r.RawTag)
 	}
 	m := ops.presenter.Model()
-	if m == nil || ops.sourceIndex < 0 || ops.sourceIndex >= len(m.Sources) {
+	if m == nil || ops.index() < 0 || ops.index() >= len(m.Sources) {
 		return
 	}
 	link := corestate.NodeLink{Tag: tag}
 	if !ops.rootNode {
-		link.FolderID = m.Sources[ops.sourceIndex].ID
+		link.FolderID = m.Sources[ops.index()].ID
 	}
 	title := previewRowTitle(r)
 	if ops.rootNode {
-		showSourceEditWindow(ops.presenter, ops.guiState, ops.win, ops.sourceIndex, title)
+		showSourceEditWindow(ops.presenter, ops.guiState, ops.win, ops.index(), title)
 		return
 	}
 	showSourceEditWindowForNode(ops.presenter, ops.guiState, ops.win, link, title)

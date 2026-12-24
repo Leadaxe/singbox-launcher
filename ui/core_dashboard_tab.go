@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
-	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -32,7 +30,6 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator"
-	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -63,12 +60,12 @@ type CoreDashboardTab struct {
 	startButton         *widget.Button      // Start button
 	stopButton          *widget.Button      // Stop button
 	restartButton       *ttwidget.Button    // Restart (kill, watcher restarts) — tooltip carries shortcut
-	// pendingOp — идёт Start/Stop, ответа от ядра ещё нет. Пока true,
+	// pendingOp — нажат Stop, ядро ещё не остановилось. Пока true,
 	// updateRunningStatus не трогает кнопки: иначе промежуточный опрос
-	// статуса вернул бы им активный вид посреди операции.
+	// статуса вернул бы им активный вид посреди операции. О запуске знает
+	// core (StartPhase), своего признака у окна нет.
 	pendingOp                 bool
 	pendingOpGen              uint64              // поколение операции — отсекает просроченный таймаут
-	pendingOpWantRun          bool                // какого состояния ждём: true — Start, false — Stop
 	pendingOpMismatchTicks    int                 // подряд тиков со СТАБИЛЬНО противоположным состоянием
 	wintunStatusLabel         *widget.Label       // wintun.dll status
 	wintunHelpBtn             *widget.Button      // "?" help button, hidden when Download is hidden
@@ -104,6 +101,7 @@ type CoreDashboardTab struct {
 	// Data
 	downloadInProgress       bool // Flag for sing-box download process
 	wintunDownloadInProgress bool // Flag for wintun.dll download process
+	rebuildInProgress        bool // «Rebuild config only» идёт в фоне; только UI-поток
 }
 
 // CreateCoreDashboardTab creates and returns the Core Dashboard tab
@@ -191,22 +189,6 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 		})
 	}
 
-	// Start вернул управление без старта ядра (диалог «TUN без прав», SPEC
-	// 139): состояние не изменится, и ждать его 12 с незачем — «Запуск…»
-	// снимается сразу. Колбэк зовут и из UI-потока (кнопка Start), и из
-	// горутин (трей, Debug API) — fyne.Do ставит снятие в очередь после
-	// beginPendingOp. Снимается только ожидание старта.
-	tab.controller.UIService.StartAbortedFunc = func() {
-		fyne.Do(func() {
-			if !tab.pendingOp || !tab.pendingOpWantRun {
-				return
-			}
-			tab.pendingOp = false
-			tab.pendingOpMismatchTicks = 0
-			tab.updateRunningStatus()
-		})
-	}
-
 	// Регистрируем callback для обновления статуса конфига.
 	// SPEC 047 phase 6: этот legacy-callback ещё дёргается из UI-путей
 	// (configurator Save, dashboard Rebuild/Update/state-switch), поэтому
@@ -262,7 +244,7 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 	}
 
 	// Первоначальное обновление
-	tab.updateBinaryStatus() // Проверяет наличие бинарника и вызывает updateRunningStatus
+	tab.updateRunningStatus()
 	_ = tab.updateVersionInfo()
 	if runtime.GOOS == "windows" {
 		tab.updateWintunStatus() // Проверяет наличие wintun.dll
@@ -287,17 +269,17 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	tab.statusLabel.Alignment = fyne.TextAlignLeading // Выравнивание текста
 	tab.statusLabel.Importance = widget.MediumImportance
 
-	// Start/Stop уходят в фон (daemon-режим: rebuild → apply по gRPC), и
+	// Start/Stop уходят в фон (сборка, проверка ядром, пароль или gRPC), и
 	// ответ может прийти через секунды. Без немедленной реакции кнопка
 	// выглядит «залипшей»: нажатие принято, а интерфейс не меняется —
-	// пользователь жмёт ещё раз, и второй вызов встаёт на applyMu.
+	// пользователь жмёт ещё раз. «Starting…» рисует updateRunningStatus по
+	// StartPhase — одинаково для кнопки, меню 🔄, трея и Debug API.
 	startButton := widget.NewButton(locale.TN(1, "Start"), func() {
-		tab.beginPendingOp(locale.T("Core Status ⏳ Starting..."), true)
 		core.StartSingBoxProcess()
 	})
 
 	stopButton := widget.NewButton(locale.TN(1, "Stop"), func() {
-		tab.beginPendingOp(locale.T("Core Status ⏳ Stopping..."), false)
+		tab.beginStopping()
 		core.StopSingBoxProcess()
 	})
 
@@ -343,28 +325,39 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 
 	doRebuildOnly := func() {
 		ac := tab.controller
-		if ac == nil {
+		if ac == nil || tab.rebuildInProgress {
 			return
 		}
+		tab.rebuildInProgress = true
 		// forced=true: юзер явно нажал Rebuild — пересобираем даже если
 		// dirty-markers чистые. Это гарантирует пробег sing-box check и
 		// показ ошибок popup'ом (см. validateConfigViaSingBox), независимо
 		// от того успел ли config.json обновиться от прошлых правок.
-		if err := ac.RebuildConfigIfDirty(true); err != nil {
-			debuglog.WarnLog("CoreDashboard: RebuildConfigIfDirty failed: %v", err)
-			ShowError(ac.UIService.MainWindow, err)
-			return
-		}
-		// Refresh dirty markers — RebuildConfigIfDirty снимает оба
-		// (CacheStale + ConfigStale), кнопки должны посереть.
-		if ac.UIService != nil {
-			if ac.UIService.UpdateConfigStatusFunc != nil {
-				ac.UIService.UpdateConfigStatusFunc()
-			}
-			if ac.UIService.UpdateCoreStatusFunc != nil {
-				ac.UIService.UpdateCoreStatusFunc()
-			}
-		}
+		//
+		// В фоне: сборка ждёт сеть и ядро, а на пределе страховки — ответа
+		// в диалоге, который рисует UI-поток.
+		go func() {
+			err := ac.RebuildConfigIfDirty(true)
+			fyne.Do(func() {
+				tab.rebuildInProgress = false
+				if err != nil {
+					debuglog.WarnLog("CoreDashboard: RebuildConfigIfDirty failed: %v", err)
+					// Отказ ядра сборка уже показала своим диалогом.
+					if !core.IsConfigRejected(err) {
+						dialogs.ShowError(ac.UIService.MainWindow, err)
+						return
+					}
+				}
+				// Refresh dirty markers — RebuildConfigIfDirty снимает оба
+				// (CacheStale + ConfigStale), кнопки должны посереть.
+				if ac.UIService.UpdateConfigStatusFunc != nil {
+					ac.UIService.UpdateConfigStatusFunc()
+				}
+				if ac.UIService.UpdateCoreStatusFunc != nil {
+					ac.UIService.UpdateCoreStatusFunc()
+				}
+			})
+		}()
 	}
 
 	restartButton.OnTapped = func() {
@@ -381,6 +374,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 		//                          сработает внутри ProcessService.Start
 		//                          по dirty-маркерам)
 		rebuildItem := fyne.NewMenuItem(locale.T("Rebuild config only"), doRebuildOnly)
+		rebuildItem.Disabled = tab.rebuildInProgress
 
 		var fullItem *fyne.MenuItem
 		if ac.RunningState.IsRunning() {
@@ -594,12 +588,12 @@ func (tab *CoreDashboardTab) createVersionBlock() fyne.CanvasObject {
 		_ = urlLink.SetURLFromString(constants.SingboxReleasesURL)
 		urlLink.OnTapped = func() {
 			if err := platform.OpenURL(constants.SingboxReleasesURL); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		}
 		openBinBtn := widget.NewButtonWithIcon(locale.T("Open bin folder"), theme.FolderOpenIcon(), func() {
 			if err := platform.OpenFolder(binDir); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		})
 		content := container.NewVBox(widget.NewLabel(msg), urlLink, openBinBtn)
@@ -669,328 +663,6 @@ func (tab *CoreDashboardTab) readConfigOnDemand() {
 		len(s.CustomRules))
 }
 
-// createStateBlock — секция «Saved states» внизу дашборда: dropdown со
-// списком именованных состояний (`bin/wizard_states/<id>.json`). Save-as /
-// rename / delete делаются внутри Configurator (где есть полный workflow);
-// здесь — только быстрое переключение между уже сохранёнными snapshot'ами.
-func (tab *CoreDashboardTab) createStateBlock() fyne.CanvasObject {
-	label := widget.NewLabelWithStyle(locale.T("Saved states"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-
-	tab.stateSelect = widget.NewSelect(nil, nil)
-	tab.stateSelect.PlaceHolder = locale.T("Switch state…")
-	tab.stateSelect.OnChanged = func(selectedID string) {
-		// The first option is "● Current (active)" — a safe no-op anchor so a
-		// stray tap on the top of the list never switches away from the live
-		// state. Empty / current selection does nothing.
-		if selectedID == "" || selectedID == locale.T("● Current (active)") {
-			return
-		}
-		if tab.controller == nil || tab.controller.FileService == nil {
-			return
-		}
-		// Preserve current state.json before overwriting. If there is no
-		// current state (cold install / freshly cleared) — нечего терять,
-		// просто переключаемся. Иначе показываем 3-кнопочный модал.
-		statePath := platform.GetWizardStatePath(tab.controller.FileService.Layout.Data)
-		if _, err := os.Stat(statePath); os.IsNotExist(err) {
-			tab.performStateSwitch(selectedID)
-			return
-		}
-		tab.confirmStateSwitch(selectedID)
-	}
-	tab.refreshStateSelector()
-
-	return container.NewHBox(label, layout.NewSpacer(), tab.stateSelect)
-}
-
-// refreshStateSelector перечитывает `bin/wizard_states/` и обновляет options
-// dropdown'а. Текущая state.json не входит в список — она и есть «куда
-// мы сейчас попали»; селектор показывает чем её заменить. Selected сбрасывается
-// в plareholder, чтобы повторный выбор того же ID мог сработать.
-func (tab *CoreDashboardTab) refreshStateSelector() {
-	if tab.stateSelect == nil || tab.controller == nil || tab.controller.FileService == nil {
-		return
-	}
-	dir := platform.GetWizardStatesDir(tab.controller.FileService.Layout.Data)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		tab.stateSelect.Options = nil
-		tab.stateSelect.Refresh()
-		return
-	}
-	// First option is the live state, as a safe anchor (see OnChanged). The
-	// active state.json itself is not a switch target — it's "where we are now".
-	currentLabel := locale.T("● Current (active)")
-	options := []string{currentLabel}
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if !strings.HasSuffix(name, ".json") {
-			continue
-		}
-		// Пропускаем только активный state.json — нет смысла «переключаться
-		// на себя». Все остальные .json — пользовательские «Save As»,
-		// показываем в dropdown'е.
-		if name == "state.json" {
-			continue
-		}
-		options = append(options, strings.TrimSuffix(name, ".json"))
-	}
-	tab.stateSelect.Options = options
-	// Show "● Current (active)" as the selected value (not the placeholder), so
-	// the control always reflects that we are on the live state.
-	tab.selectCurrentStateSilently()
-	tab.stateSelect.Refresh()
-}
-
-// selectCurrentStateSilently выставляет в dropdown'е пункт «● Текущее» как
-// выбранный, не дёргая OnChanged. Выбор «текущее» и так no-op, но silent-set
-// избавляет от лишней попытки switch'а во время refresh / на Cancel модала.
-func (tab *CoreDashboardTab) selectCurrentStateSilently() {
-	if tab.stateSelect == nil {
-		return
-	}
-	saved := tab.stateSelect.OnChanged
-	tab.stateSelect.OnChanged = nil
-	tab.stateSelect.SetSelected(locale.T("● Current (active)"))
-	tab.stateSelect.OnChanged = saved
-}
-
-// performStateSwitch — рабочая лошадка: копирует <id>.json → state.json,
-// помечает кэш+config stale, рефрешит селектор и статусы. Раньше эта
-// логика жила inline в OnChanged — выделена чтобы переиспользовать после
-// «save current and switch» / «discard and switch» flow'ов.
-func (tab *CoreDashboardTab) performStateSwitch(selectedID string) {
-	if err := tab.switchToNamedState(selectedID); err != nil {
-		debuglog.WarnLog("CoreDashboard: switchToNamedState(%q): %v", selectedID, err)
-		if tab.controller != nil && tab.controller.UIService != nil && tab.controller.UIService.MainWindow != nil {
-			ShowError(tab.controller.UIService.MainWindow, err)
-		}
-		return
-	}
-	// state.json — копия выбранного → cache и config устарели.
-	if tab.controller.StateService != nil {
-		tab.controller.StateService.MarkCacheStale()
-		tab.controller.StateService.MarkConfigStale()
-	}
-	tab.refreshStateSelector()
-	if tab.controller.UIService != nil {
-		if tab.controller.UIService.UpdateConfigStatusFunc != nil {
-			tab.controller.UIService.UpdateConfigStatusFunc()
-		}
-		if tab.controller.UIService.UpdateCoreStatusFunc != nil {
-			tab.controller.UIService.UpdateCoreStatusFunc()
-		}
-	}
-}
-
-// confirmStateSwitch — 3-кнопочный модал перед перезаписью state.json
-// именованным state'ом:
-//
-//	[Save current] — открывает name-input dialog, копирует state.json в
-//	                 <name>.json, потом switch.
-//	[Discard]      — switch напрямую (текущее состояние теряется).
-//	[Cancel]       — закрывает модал, сбрасывает выбор в dropdown'е.
-//
-// Закрытие через ESC / dismiss-text эквивалентно Cancel.
-//
-// SPEC: добавлено после инцидента когда юзер случайно загрузил `base.json`
-// из главного экрана и потерял несохранённые preset-rules.
-func (tab *CoreDashboardTab) confirmStateSwitch(targetID string) {
-	if tab.controller == nil || tab.controller.UIService == nil || tab.controller.UIService.MainWindow == nil {
-		// Нет окна — fallback на старое поведение (без модала).
-		tab.performStateSwitch(targetID)
-		return
-	}
-	win := tab.controller.UIService.MainWindow
-
-	body := widget.NewLabel(locale.Tf("Switching will overwrite the current state.json with \"%s\". Save the current state under a new name first, or discard it?", targetID))
-	body.Wrapping = fyne.TextWrapWord
-
-	var dlg dialog.Dialog
-	// «Не сохранять и переключить» — оригинальное поведение.
-	discardBtn := widget.NewButton(locale.T("Discard"), func() {
-		if dlg != nil {
-			dlg.Hide()
-		}
-		tab.performStateSwitch(targetID)
-	})
-	// «Сохранить текущее → переключить»: подцепляем secondary dialog.
-	saveBtn := widget.NewButton(locale.T("Save current…"), func() {
-		if dlg != nil {
-			dlg.Hide()
-		}
-		tab.promptSaveCurrentStateAs(func() {
-			tab.performStateSwitch(targetID)
-		})
-	})
-	saveBtn.Importance = widget.HighImportance
-
-	buttons := container.NewHBox(layout.NewSpacer(), discardBtn, saveBtn)
-	dlg = dialogs.NewCustom(
-		locale.T("Save current state?"),
-		body,
-		buttons,
-		locale.T("Cancel"),
-		win,
-	)
-	dlg.SetOnClosed(func() {
-		// Кнопки сами вызывают dlg.Hide() — на Cancel/ESC возвращаем dropdown
-		// на «● Текущее», чтобы он не показывал «выбран X» при не-сработавшем
-		// switch'е и всегда отражал, что мы на живом state. После
-		// performStateSwitch refreshStateSelector сделает то же самое.
-		tab.selectCurrentStateSilently()
-	})
-	dlg.Show()
-}
-
-// promptSaveCurrentStateAs — диалог ввода имени для save-as копии
-// текущего state.json в `bin/wizard_states/<id>.json`. На успех вызывает
-// `then()` (обычно — переключение на новый state).
-//
-// Reuse semantic ShowSaveStateDialog'а из визарда (валидация ID,
-// предупреждение о существующем имени), но не зависит от
-// WizardPresenter — диалог рисуется поверх main window'а.
-func (tab *CoreDashboardTab) promptSaveCurrentStateAs(then func()) {
-	if tab.controller == nil || tab.controller.UIService == nil || tab.controller.UIService.MainWindow == nil || tab.controller.FileService == nil {
-		return
-	}
-	win := tab.controller.UIService.MainWindow
-
-	idEntry := widget.NewEntry()
-	idEntry.SetPlaceHolder(locale.T("my-vpn-profile"))
-
-	warning := widget.NewLabel("")
-	warning.Hide()
-
-	statesDir := platform.GetWizardStatesDir(tab.controller.FileService.Layout.Data)
-	exists := func(id string) bool {
-		_, err := os.Stat(filepath.Join(statesDir, id+".json"))
-		return err == nil
-	}
-
-	idEntry.OnChanged = func(text string) {
-		t := strings.TrimSpace(text)
-		if t == "" {
-			warning.Hide()
-			return
-		}
-		if err := wizardmodels.ValidateStateID(t); err != nil {
-			warning.SetText(err.Error())
-			warning.Show()
-			return
-		}
-		if exists(t) {
-			warning.SetText(locale.Tf("%s already exists — it will be overwritten", t+".json"))
-			warning.Show()
-			return
-		}
-		warning.Hide()
-	}
-
-	var dlg dialog.Dialog
-	saveBtn := widget.NewButton(locale.T("Save"), func() {
-		id := strings.TrimSpace(idEntry.Text)
-		if id == "" {
-			dialog.ShowError(fmt.Errorf("%s", locale.T("Name cannot be empty")), win)
-			return
-		}
-		if err := wizardmodels.ValidateStateID(id); err != nil {
-			dialog.ShowError(err, win)
-			return
-		}
-		if err := tab.copyCurrentStateAs(id); err != nil {
-			dialog.ShowError(err, win)
-			return
-		}
-		if dlg != nil {
-			dlg.Hide()
-		}
-		// Refresh dropdown сразу — новый файл должен появиться, даже если
-		// then() не вызовет refresh'а (для defensive).
-		tab.refreshStateSelector()
-		then()
-	})
-	saveBtn.Importance = widget.HighImportance
-
-	body := container.NewVBox(
-		widget.NewLabel(locale.T("Name (letters, digits, - and _ only):")),
-		idEntry,
-		warning,
-	)
-	buttons := container.NewHBox(layout.NewSpacer(), saveBtn)
-	dlg = dialogs.NewCustom(
-		locale.T("Save current state as…"),
-		body,
-		buttons,
-		locale.T("Cancel"),
-		win,
-	)
-	dlg.SetOnClosed(func() {
-		// Cancel в этом sub-dialog'е = передумали сохранять и передумали
-		// переключаться — сбрасываем dropdown.
-		if tab.stateSelect != nil {
-			tab.stateSelect.ClearSelected()
-		}
-	})
-	dlg.Resize(fyne.NewSize(380, 180))
-	dlg.Show()
-	idEntry.FocusGained()
-}
-
-// copyCurrentStateAs — атомарно копирует state.json → wizard_states/<id>.json.
-// Если файл уже существует — перезапишет (валидация дубликата делается
-// в UI диалоге через warning label; пользователь явно согласился).
-func (tab *CoreDashboardTab) copyCurrentStateAs(id string) error {
-	if tab.controller == nil || tab.controller.FileService == nil {
-		return fmt.Errorf("file service not initialized")
-	}
-	src := platform.GetWizardStatePath(tab.controller.FileService.Layout.Data)
-	dst := filepath.Join(platform.GetWizardStatesDir(tab.controller.FileService.Layout.Data), id+".json")
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", src, err)
-	}
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp) // best-effort cleanup of partial write
-		return fmt.Errorf("rename %s → %s: %w", tmp, dst, err)
-	}
-	debuglog.InfoLog("CoreDashboard: saved current state.json → %q.json", id)
-	return nil
-}
-
-// switchToNamedState атомарно копирует `<id>.json` в state.json. Не
-// трогает кэш / config — за это отвечают rebuild-flow + dirty-маркеры,
-// которые caller выставит после успешного switch'а.
-func (tab *CoreDashboardTab) switchToNamedState(id string) error {
-	if tab.controller == nil || tab.controller.FileService == nil {
-		return fmt.Errorf("file service not initialized")
-	}
-	statesDir := platform.GetWizardStatesDir(tab.controller.FileService.Layout.Data)
-	src := filepath.Join(statesDir, id+".json")
-	dst := platform.GetWizardStatePath(tab.controller.FileService.Layout.Data)
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", src, err)
-	}
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp) // best-effort cleanup of partial write
-		return fmt.Errorf("rename %s → %s: %w", tmp, dst, err)
-	}
-	debuglog.InfoLog("CoreDashboard: switched state.json → %q", id)
-	return nil
-}
-
 // downloadConfigTemplate — кнопка [Download template] вкладки Local.
 //
 // Само скачивание живёт в wizardtemplate.DownloadTemplate: тот же механизм
@@ -1016,7 +688,7 @@ func (tab *CoreDashboardTab) downloadConfigTemplate() {
 				debuglog.DebugLog("core_dashboard: showing download failed manual (template: %v)", err)
 				// С причиной, а не «см. лог»: диалог без неё был тупиком.
 				dialogs.ShowDownloadFailedManualWithReason(tab.controller.GetMainWindow(),
-					"Config template download failed", err.Error(), configTemplateURL, binDir)
+					locale.T("Config template download failed"), err.Error(), configTemplateURL, binDir)
 			})
 			return
 		}
@@ -1061,8 +733,8 @@ func (tab *CoreDashboardTab) handleDownload() {
 					tab.downloadInProgress = false
 					// Refresh: clears binary-not-found state + button label.
 					_ = tab.updateVersionInfo()
-					tab.updateBinaryStatus()
-					ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
+					tab.updateRunningStatus()
+					dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
 				case "error":
 					tab.downloadInProgress = false
 					tab.setSingboxState("", locale.Tf("Download v%s", constants.RequiredCoreVersion), -1)
@@ -1072,7 +744,7 @@ func (tab *CoreDashboardTab) handleDownload() {
 					debuglog.ErrorLog("core_dashboard: sing-box download failed: %s (err=%v)", progress.Message, progress.Error)
 					dialogs.ShowDownloadFailedManualWithReason(
 						tab.controller.GetMainWindow(),
-						"sing-box download failed",
+						locale.T("sing-box download failed"),
 						downloadFailureReason(progress.Error),
 						constants.SingboxReleasesURL,
 						binDir,
@@ -1116,12 +788,12 @@ func (tab *CoreDashboardTab) createWintunBlock() fyne.CanvasObject {
 		_ = urlLink.SetURLFromString(constants.WintunHomeURL)
 		urlLink.OnTapped = func() {
 			if err := platform.OpenURL(constants.WintunHomeURL); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		}
 		openBinBtn := widget.NewButtonWithIcon(locale.T("Open bin folder"), theme.FolderOpenIcon(), func() {
 			if err := platform.OpenFolder(binDir); err != nil {
-				ShowError(tab.controller.GetMainWindow(), err)
+				dialogs.ShowError(tab.controller.GetMainWindow(), err)
 			}
 		})
 		content := container.NewVBox(widget.NewLabel(msg), urlLink, openBinBtn)
@@ -1191,7 +863,7 @@ func (tab *CoreDashboardTab) handleWintunDownload() {
 				if progress.Status == "done" {
 					tab.wintunDownloadInProgress = false
 					tab.updateWintunStatus() // Обновляет статус и управляет кнопкой
-					ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
+					dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
 				} else if progress.Status == "error" {
 					tab.wintunDownloadInProgress = false
 					tab.setWintunState("", locale.T("Download"), -1)
@@ -1203,7 +875,7 @@ func (tab *CoreDashboardTab) handleWintunDownload() {
 						reason = progress.Message
 					}
 					debuglog.DebugLog("core_dashboard: showing download failed manual (wintun)")
-					dialogs.ShowDownloadFailedManualWithReason(tab.controller.GetMainWindow(), "wintun.dll download failed", reason, constants.WintunHomeURL, coreDir)
+					dialogs.ShowDownloadFailedManualWithReason(tab.controller.GetMainWindow(), locale.T("wintun.dll download failed"), reason, constants.WintunHomeURL, coreDir)
 				}
 			})
 		}

@@ -1,0 +1,6 @@
+# PKCS#12: отказ.
+client
+dev tun
+remote vpn.example.com 1194 udp
+remote-cert-tls server
+pkcs12 client.p12

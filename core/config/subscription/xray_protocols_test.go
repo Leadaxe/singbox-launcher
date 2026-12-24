@@ -26,7 +26,7 @@ func TestXrayArrayParsesVMess(t *testing.T) {
 	  }]
 	}]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestXrayArrayParsesTrojanAndShadowsocks(t *testing.T) {
 	      "method":"aes-256-gcm","password":"sspw"}]}}]}
 	]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestXrayArrayKeepsShadowsocksLegacyMethod(t *testing.T) {
 	  "settings":{"servers":[{"address":"s.test","port":8388,
 	    "method":"rc4-md5","password":"pw"}]}}]}]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestXrayArrayParsesEveryNodeOfElement(t *testing.T) {
 	}
 	sb.WriteString(`]}]`)
 
-	nodes, err := ParseNodesFromXrayJSONArray(sb.String(), nil)
+	nodes, err := xrayArrayNodes(sb.String(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestXraySingleNodeElementKeepsPlainTag(t *testing.T) {
 	  "settings":{"vnext":[{"address":"n.test","port":443,
 	    "users":[{"id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}]}]}}]}]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestXrayArrayParsesXhttpTransport(t *testing.T) {
 	  "streamSettings":{"network":"xhttp","security":"tls",
 	    "xhttpSettings":{"path":"/xh","host":"x.test","mode":"auto"}}}]}]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestXrayArrayParsesHttpUpgradeTransport(t *testing.T) {
 	  "streamSettings":{"network":"httpupgrade",
 	    "httpupgradeSettings":{"path":"/hu?ed=2560","host":"h.test"}}}]}]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestXrayArraySkipsServiceProtocols(t *testing.T) {
 	    {"address":"n.test","port":443,"users":[{"id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}]}]}}
 	]}]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestXrayArrayPreservesSubscriptionOrder(t *testing.T) {
 	      "users":[{"id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}]}]}}]}
 	]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestXrayArrayBuildsMultiHopDialerChain(t *testing.T) {
 	  {"protocol":"socks","tag":"hop2","settings":{"servers":[{"address":"h2.test","port":1080}]}}
 	]}]`
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func xrayXhttpTransport(t *testing.T, xhttpSettings string) map[string]interface
 	  "streamSettings":{"network":"xhttp","security":"tls",
 	    "xhttpSettings":%s}}]}]`, xhttpSettings)
 
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +478,7 @@ func TestXrayXhttpFixtureStreamOneNodesWithXmux(t *testing.T) {
 			        "maxConnections":0,"hKeepAlivePeriod":0,
 			        "hMaxReusableSecs":"900-1500"}}}}}]}]`, fx.name, fx.addr, fx.host)
 
-			nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+			nodes, err := xrayArrayNodes(raw, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -5,7 +5,7 @@
 //
 // Документ {"outbounds":[...],"endpoints":[...]} — ровно те записи, которые
 // папка добавит в config.json: та же точка эмиссии, что у сборки
-// (config.EmitNodeJSONs через unpackNodesDoc), второй эмиссии не заведено.
+// (config.EmitNodeJSONsFor через unpackNodesDoc), второй эмиссии не заведено.
 // Такой документ `sing-box check` принимает как фрагмент конфига (A6).
 //
 // # Почему теги ФИНАЛЬНЫЕ (§O2, вариант А)
@@ -45,15 +45,16 @@ import (
 // Модель перечитывается здесь, а не берётся снимком окна: состав папки правят
 // операции над узлом и наполнение, и оба мутируют модель немедленно (см.
 // шапку preview_node_ops.go). Снимок отдал бы состав на момент открытия окна.
-func folderCopyNodesJSON(presenter *wizardpresentation.WizardPresenter, sourceIndex int, win fyne.Window) {
+func folderCopyNodesJSON(presenter *wizardpresentation.WizardPresenter, sourceAt func() int, win fyne.Window) {
 	if presenter == nil || win == nil {
 		return
 	}
 	m := presenter.Model()
-	if m == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
+	at := sourceAt()
+	if at < 0 {
 		return
 	}
-	src := m.Sources[sourceIndex]
+	src := m.Sources[at]
 	// Вид перечитывается вместе с записью: кнопка родилась у папки, но между
 	// её постройкой и кликом список источников мог поехать, и индекс окна
 	// указал бы на чужую запись.
@@ -70,7 +71,7 @@ func folderCopyNodesJSON(presenter *wizardpresentation.WizardPresenter, sourceIn
 	// tagCounts свой на выгрузку: документ уникализируется САМ В СЕБЕ, а не
 	// в контексте всего конфига — иначе первый же тег приехал бы с «-2»,
 	// доставшимся от соседнего источника, которого в документе нет.
-	emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), sourceIndex, map[string]int{})
+	emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), at, map[string]int{})
 	res := unpackNodesDoc(emitted.Nodes, 0, wizardbusiness.TailscaleRemoteRootOf(m))
 	if res.Err != nil {
 		dialogs.ShowAutoHideInfo(fyne.CurrentApp(), win,
@@ -107,12 +108,12 @@ func folderCopyNodesJSON(presenter *wizardpresentation.WizardPresenter, sourceIn
 // nil у любого другого вида источника: у подписки состав принадлежит
 // провайдеру и забирается её собственным URL, у узла есть «Copy JSON» в его
 // меню.
-func folderCopyJSONButton(isFolder bool, presenter *wizardpresentation.WizardPresenter, sourceIndex int, win fyne.Window) *widget.Button {
+func folderCopyJSONButton(isFolder bool, presenter *wizardpresentation.WizardPresenter, sourceAt func() int, win fyne.Window) *widget.Button {
 	if !isFolder {
 		return nil
 	}
 	btn := widget.NewButton(locale.T("Copy nodes as JSON"), func() {
-		folderCopyNodesJSON(presenter, sourceIndex, win)
+		folderCopyNodesJSON(presenter, sourceAt, win)
 	})
 	btn.Importance = widget.MediumImportance
 	return btn

@@ -17,7 +17,7 @@
 - [x] `contract/corpus/backup/`: `v10_rule_refs_on_record`, `v11_rule_refs_in_body` (+ `.expected.lxbox.json` при расхождении сторон)
 - [x] `contract/VERSION` 1.1.179, строка changelog в `contract/README.md`
 - [x] `contract/TASKS_LXBOX.md` §182: дерево, `refs` в теле, таблица условий, нормы наборов и тегов, зеркало, `lx_backup: 3`, кейсы, вопросы 7–8 PLAN
-- [x] `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md`: D-156, D-157
+- [x] `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md`: D-156, D-157
 - [x] `go generate ./contract/...` — diff в `contract/docs/generated` пуст
 - [x] `go build ./...`
 - Примечания волны 1 (23.11.2026): `corpus/rule_tree/` до волны 3 не читает ни один раннер (каталог новый, раннер `TestContractCorpusRuleTree` — волна 3); `backup/v11_rule_refs_in_body` (`lx_backup: 3`) действующий раннер пропускает как «формат новее читаемого», `backup/v10_rule_refs_on_record` (`lx_backup: 2`) зелёный уже сейчас — тело в нём не сверяется, перенос `refs` в тело сверяет `v11`. В волне 2 `TestBackupCorpus` обязан пройти оба. Добавлено сверх PLAN: `RuleDomainKeys()`, `RuleCondition.ShownIn(form)`; поле `field` дано и ключам LxBox (`lines` / `enum_multi` / `bool`); §6.11 нормирует, что `invert` снятой обёртки с одним ребёнком переходит на ребёнка; ключ ожиданий `mirror_empty` в `rule_tree/`.

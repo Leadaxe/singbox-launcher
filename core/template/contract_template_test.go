@@ -142,13 +142,17 @@ func runCorpusCase(t *testing.T, c corpusCase) corpusExpected {
 		delete(resolved, name)
 	}
 
-	out, warnings, err := SubstituteVarsInJSONCanon(c.template.Config, c.template.Vars, resolved, target)
+	out, warnings, err := SubstituteVarsInJSONCanonWarnings(c.template.Config, c.template.Vars, resolved, target)
 	if err != nil {
 		// Канон роняет подстановку только на невалидном JSON — фикстура битая.
 		t.Fatalf("подстановка: %v", err)
 	}
 
-	got := corpusExpected{Config: out, Warnings: normalizeWarnings(warnings)}
+	codes := make([]string, 0, len(warnings))
+	for _, w := range warnings {
+		codes = append(codes, w.Code)
+	}
+	got := corpusExpected{Config: out, Warnings: normalizeWarnings(codes)}
 	if c.template.Changed != "" {
 		got.VarsAfter = state
 	}

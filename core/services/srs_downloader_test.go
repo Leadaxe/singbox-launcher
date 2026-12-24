@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
+	"time"
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/paths"
@@ -67,22 +68,29 @@ func TestDeleteOrphanRuleSets_RemovesUnknown(t *testing.T) {
 }
 
 // TestDeleteOrphanRuleSets_RemovesNonSRSGarbage — папка launcher-managed,
-// файлы без `.srs` тоже считаются orphan'ами и удаляются.
+// файлы без `.srs` тоже считаются orphan'ами и удаляются. Недокачанный набор
+// (.tmp) — только старый: свежий ещё качается.
 func TestDeleteOrphanRuleSets_RemovesNonSRSGarbage(t *testing.T) {
 	execDir := t.TempDir()
-	fillRuleSetsDir(t, execDir, []string{"ru-inside.srs", "notes.txt", "junk", "левый-файл"})
+	fillRuleSetsDir(t, execDir, []string{"ru-inside.srs", "notes.txt", "junk", "левый-файл",
+		"new.srs.1.tmp", "stale.srs.2.tmp"})
+	old := time.Now().Add(-srsTempMaxAge - time.Minute)
+	stale := filepath.Join(execDir, constants.BinDirName, constants.RuleSetsDirName, "stale.srs.2.tmp")
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
 
 	known := []string{"ru-inside"}
 	deleted, err := DeleteOrphanRuleSets(paths.DataDir(execDir), known)
 	if err != nil {
 		t.Fatalf("DeleteOrphanRuleSets: %v", err)
 	}
-	if len(deleted) != 3 {
-		t.Errorf("expected 3 garbage files removed, got %v", deleted)
+	if len(deleted) != 4 {
+		t.Errorf("expected 4 garbage files removed, got %v", deleted)
 	}
 	got := listRuleSetsDir(t, execDir)
-	if len(got) != 1 || got[0] != "ru-inside.srs" {
-		t.Errorf("after GC want only ru-inside.srs, got %v", got)
+	if want := []string{"new.srs.1.tmp", "ru-inside.srs"}; !equalSlices(got, want) {
+		t.Errorf("after GC want %v, got %v", want, got)
 	}
 }
 

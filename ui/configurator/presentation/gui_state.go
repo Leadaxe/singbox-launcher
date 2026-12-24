@@ -52,10 +52,13 @@ type GUIState struct {
 
 	// Tab 1: Sources & ParserConfig
 	SourceURLEntry *widget.Entry
-	ParseButton    *widget.Button
+	// OpenRulesLink показывает предпросмотр правил из ссылки lxbox://rules/
+	// на вкладке Rules (SPEC 220). Ставит Конфигуратор при сборке вкладок.
+	OpenRulesLink func(link string)
+	ParseButton   *widget.Button
 
 	// Template tab widgets
-	FinalOutboundSelect *widget.Select
+	FinalOutboundSelect *treepick.Picker // Default direction
 	RuleOutboundSelects []*RuleWidget
 
 	// Navigation buttons
@@ -123,6 +126,9 @@ type GUIState struct {
 	DNSDefaultResolverSelect *widget.Select
 	DNSStrategySelect        *widget.Select
 	RefreshDNSList           func()
+	// RefreshMixins перечитывает вкладку Mixins из модели и заново собирает
+	// конфиг, по которому она считает совпадения.
+	RefreshMixins func()
 	// RefreshDNSCacheSettings перечитывает настройки кэша DNS из
 	// model.SettingsVars (SPEC 147); ставит вкладка DNS.
 	RefreshDNSCacheSettings func()
@@ -142,6 +148,10 @@ type GUIState struct {
 	// Нужна, потому что состав вкладки зависит от таргета (поля платформы)
 	// и от её собственных vars (gateway_mode → LAN-интерфейсы).
 	RefreshTargetTabFromModel func()
+
+	// RequestClose закрывает окно тем же путём, что крестик: с вопросом о
+	// несохранённых правках.
+	RequestClose func()
 
 	// UI-флаги состояния операций
 	SaveInProgress          bool

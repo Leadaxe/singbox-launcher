@@ -200,6 +200,7 @@ func runSRSDownloadAsync(
 	}
 	btn.Disable()
 	btn.SetText(srsBtnLoading())
+	dataDir, srsDir := model.DataDir, model.SrsDir()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), srsGroupDeadline(len(srsEntries)))
 		defer cancel()
@@ -207,7 +208,7 @@ func runSRSDownloadAsync(
 		// её srs/, у local — bin/rule-sets/. Общий каталог означал бы, что
 		// окно ресурсов машины своих файлов не видит, а GC одной машины
 		// трогает файлы другой.
-		err := services.DownloadSRSGroupTo(ctx, model.DataDir, model.SrsDir(), srsEntries)
+		err := services.DownloadSRSGroupTo(ctx, dataDir, srsDir, srsEntries)
 		presenter.UpdateUI(func() {
 			btn.Enable()
 			if err != nil {
@@ -295,7 +296,7 @@ func CreateRulesTab(presenter *wizardpresentation.WizardPresenter, showAddRuleDi
 		buildUnifiedRuleRows(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rulesBox, dragGroup)
 	}
 
-	finalSelect := createFinalOutboundSelect(presenter, model, guiState, availableOutbounds)
+	finalSelect := createFinalOutboundSelect(presenter, model, guiState)
 	headerRow := createRulesToolbarOutboundHeaderRow(presenter, showAddRuleDialog)
 	rulesScroll := CreateRulesScroll(guiState, rulesBox)
 	// Auto-scroll during drag needs the viewport; CreateRulesScroll stores it on
@@ -356,7 +357,7 @@ func rulesToolbarButtons(
 	})
 	addLib.Importance = widget.LowImportance
 	setTooltip(addLib, locale.T("Append copies of template presets to your rules list."))
-	// SPEC 220: правила ссылкой — общий с L×Box формат lxbox://rules:.
+	// SPEC 220: правила ссылкой — общий с L×Box формат lxbox://rules/.
 	pasteRules := widget.NewButton(locale.T("📋 Paste rules"), func() {
 		ShowPasteRulesDialog(p, showAddRuleDialog)
 	})
@@ -582,7 +583,8 @@ func createOutboundSelectorForCustomRule(
 		}
 		selected = wizardmodels.RulePartsOutChoice(customRule)
 	}
-	sel.SetOptions(options, selected, wizardbusiness.RuleTargetChoices(model))
+	sel.SetOptions(options, selected,
+		wizardbusiness.MarkLostRuleTarget(model, availableOutbounds, selected, wizardmodels.IsMultiPartRule(customRule), wizardbusiness.RuleTargetChoices(model)))
 	sel.OnChanged = func(value string) {
 		if guiState.UpdatingOutboundOptions {
 			return
@@ -706,35 +708,33 @@ func createCustomRuleSRSButton(
 	return btn
 }
 
-// createFinalOutboundSelect создает селектор финального outbound.
+// createFinalOutboundSelect создает список Default direction — тот же пикер,
+// что у целей правил.
 func createFinalOutboundSelect(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	guiState *wizardpresentation.GUIState,
-	availableOutbounds []string,
-) *widget.Select {
-	guiState.UpdatingOutboundOptions = true
-
-	wizardbusiness.EnsureFinalSelected(model, availableOutbounds)
-	finalSelect := widget.NewSelect(availableOutbounds, func(value string) {
-		// Ignore callback during programmatic update
-		if guiState.UpdatingOutboundOptions {
+) *treepick.Picker {
+	wizardbusiness.EnsureFinalSelected(model)
+	finalSelect := treepick.NewFit(guiState.Window, "")
+	finalSelect.Title = locale.T("Default direction")
+	presenter.FillFinalPicker(finalSelect)
+	finalSelect.OnChanged = func(value string) {
+		if value == "" {
 			return
 		}
 		model.SelectedFinalOutbound = value
 		presenter.MarkAsChanged()
-	})
-	finalSelect.SetSelected(model.SelectedFinalOutbound)
+	}
 	guiState.FinalOutboundSelect = finalSelect
-
 	return finalSelect
 }
 
 // buildRulesTabContainer создает финальный контейнер таба правил.
-func buildRulesTabContainer(headerRow, rulesScroll fyne.CanvasObject, finalSelect *widget.Select) fyne.CanvasObject {
+func buildRulesTabContainer(headerRow, rulesScroll fyne.CanvasObject, finalSelect *treepick.Picker) fyne.CanvasObject {
 	row := container.NewHBox(
 		widget.NewLabel(locale.T("Default direction:")),
-		finalSelect,
+		finalSelect.Widget(),
 		layout.NewSpacer(),
 	)
 	// Border, а не VBox: список правил — центр, он получает всю высоту между

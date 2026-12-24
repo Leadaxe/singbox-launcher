@@ -37,7 +37,7 @@ path or an environment that the user's account can change.
 | Platform and mode | Who runs the core | What is executed |
 |---|---|---|
 | Any platform, proxy mode without TUN | the user | the launcher's core from the data folder |
-| Any platform, WARP quick start candidate check ([SPEC 191](../SPECS/191-F-C-WARP_QUICK_START/SPEC.md)) | the user | the launcher's core from the data folder, short-lived, without inbounds and TUN; config in a temporary folder, Clash API on loopback with a secret |
+| Any platform, [WARP quick start candidate check](../SPECS/191-F-C-WARP_QUICK_START/SPEC.md) | the user | the launcher's core from the data folder, short-lived, without inbounds and TUN; config in a temporary folder, Clash API on loopback with a secret |
 | macOS, classic with TUN | `root`, through the system password prompt | the protected copy `/Library/PrivilegedHelperTools/sing-box-lxd` |
 | macOS, daemon service | `root`, through launchd | the same protected copy |
 | Windows x64/arm64, classic with TUN | an administrator, through UAC | the protected copy `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` |
@@ -82,10 +82,10 @@ owner's decision recorded in a spec.
   environment, the list of tools) is accepted after a live start with real
   higher rights on the target platform. Tests without such rights do not show
   a loss of rights: the effective and the real uid are equal there
-  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [SPEC 151](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
+  ([#138](https://github.com/Leadaxe/singbox-launcher/issues/138), [the macOS start shell](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)).
 - The implementation report lists what was started live and what was not.
 - A new place where the launcher builds or runs a command is added to the
-  audit table in [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
+  audit table in [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §12.
 
 ## 4. macOS
 
@@ -143,8 +143,8 @@ block: the VPN keeps working until the user runs the shown command.
 ### 5.1 Rights
 
 The Windows x64/arm64 build starts with the user's rights (`asInvoker`).
-Higher rights are requested through UAC for TUN and for service commands. The
-Windows 7 build always runs as an administrator.
+Higher rights are requested through UAC for TUN, for service commands and to remove
+the machine-wide `lxbox://` entry (the system `reg.exe`). The Windows 7 build always runs as an administrator.
 
 ### 5.2 Protected paths
 
@@ -212,6 +212,8 @@ Details: [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md).
   token is 32 random bytes and is compared in constant time.
 - The token gives full control of the launcher: state, config, start and stop,
   paired machines. Treat it as a password.
+- The AI chat calls the same handlers inside the process, without the port, also
+  when the Debug API is off.
 
 Details: [API.md](API.md).
 
@@ -233,7 +235,7 @@ A subscription is untrusted input.
 
 | What | Source | Check |
 |---|---|---|
-| Core | GitHub release of `Leadaxe/sing-box-lx`, the version is pinned in the launcher; on failure, the mirrors `ghfast.top` and `gh-proxy.com` | HTTPS, status, not an HTML page, size up to 100 MB; file names from the archive are reduced to the base name. No checksum and no signature |
+| Core | GitHub release of `Leadaxe/sing-box-lx`, the version is pinned in the launcher; on failure, the mirrors `ghfast.top` and `gh-proxy.com` | HTTPS, status, not an HTML page, size up to 100 MB; file names from the archive are reduced to the base name; sha256 of the archive against `SHA256SUMS` of the release, on a mismatch nothing is installed. No signature |
 | `wizard_template.json` | `raw.githubusercontent.com`, in a release build a pinned commit | HTTPS, parsing and validation of the template |
 | Rule sets (SRS) | the URL from the template or the user's rules | HTTPS status only |
 | Locales | `raw.githubusercontent.com`, a branch | HTTPS, valid JSON |
@@ -249,6 +251,7 @@ the release page in the browser. Every release carries `checksums.txt`.
   derived from the hardware. Sending is turned off in the settings, for all
   subscriptions or for one.
 - To Cloudflare, only when the user asks for WARP: the registration request with a public key generated on the device (`api.devices.cloudflare.com`, then `api.cloudflareclient.com`). Private keys stay on the device.
+- The AI chat, while it is connected: messages and the data the assistant took go to the L×Box chat server; with your own key, to the AI service you chose as well. Keys and passwords in the settings are replaced with labels. In detail: [AI Policy](AI_POLICY.md) and [what leaves the computer](AI_CHAT.md#what-leaves-the-computer-and-when).
 - There is no telemetry and no analytics.
 
 ### 9.4 Files of the user
@@ -257,7 +260,14 @@ the release page in the browser. Every release carries `checksums.txt`.
 |---|---|
 | mTLS keys of the daemon client | `0600`, folder `0700` |
 | LX Backup file | `0600` |
+| Files of the AI chat, `bin/ai_chat` (the promo code, your own keys, the conversation with its table of labels) | `0600`, directory `0700` |
 | `settings.json` (holds the Debug API token), `state.json`, `config.json`, the registry of remote machines | `0644` |
+
+### 9.5 `lxbox://` links
+
+The text of a link comes from outside. When `-link` comes first, all arguments after
+the link are dropped. A running launcher accepts a link only from the same user, up
+to 1 MB. A link only opens a window; nothing changes until the user confirms.
 
 ## 10. Accepted risks
 
@@ -265,29 +275,27 @@ Each item is a recorded decision, not an oversight.
 
 | Risk | Where recorded |
 |---|---|
-| The core under higher rights reads the user's `config.json` and writes to the paths named there (cache, `log.output`) | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
-| The `copy` and `install` commands run the launcher's core, a file of the user, under `sudo` or UAC. The user enters the password in their own terminal; the dialog shows both hashes | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
-| **Run anyway** on Windows runs a file, or writes to a folder, that a program of the user can replace | [SPEC 150](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) §4 |
-| The downloaded core is not verified by a checksum | [SPEC 072](../SPECS/072-F-M-CORE_SWITCH_SINGBOX_LX/SPEC.md) |
+| The core under higher rights reads the user's `config.json` and writes to the paths named there (cache, `log.output`) | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| The `copy` and `install` commands run the launcher's core, a file of the user, under `sudo` or UAC. The user enters the password in their own terminal; the dialog shows both hashes | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8, [the daemon service copy](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) |
+| **Run anyway** on Windows runs a file, or writes to a folder, that a program of the user can replace | [the Windows warning](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) §4 |
+| When `SHA256SUMS` cannot be downloaded, the core is installed unverified, with a line in the log. `SHA256SUMS` comes from the same places as the archive, so the check does not protect from a mirror that replaces both | [the code inspection](../SPECS/221-Q-O-CODE_INSPECTION_2026_12/TASKS.md) |
 | The Debug API has no TLS | [API.md](API.md) |
 | Removing a machine in the launcher does not revoke its access | [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md) |
-| The log of the core under `root` gets the core's stderr, including fragments of config errors. The file is `0600` and owned by the user | [SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
+| The log of the core under `root` gets the core's stderr, including fragments of config errors. The file is `0600` and owned by the user | [the classic core under root](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 |
 
 ## 11. Known cases
 
 | Case | What happened | Fix |
 |---|---|---|
-| [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | On Windows the log folder check refused the start because of an entry for Everyone on `C:\ProgramData` | [SPEC 150](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md): parents of the log folder are not checked; a warning with **Run anyway** |
-| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | On macOS `env -i` removed the variable that keeps bash from dropping rights; the start shell and the core ran without `root` since 2.1.0 | [SPEC 151](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` and a check of rights in the body |
+| [#137](https://github.com/Leadaxe/singbox-launcher/issues/137) | On Windows the log folder check refused the start because of an entry for Everyone on `C:\ProgramData` | [the Windows warning](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md): parents of the log folder are not checked; a warning with **Run anyway** |
+| [#138](https://github.com/Leadaxe/singbox-launcher/issues/138) | On macOS `env -i` removed the variable that keeps bash from dropping rights; the start shell and the core ran without `root` since 2.1.0 | [the macOS start shell](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md): `/bin/bash -p` and a check of rights in the body |
 
 ## 12. Related specs
 
-| Spec | Subject |
-|---|---|
-| [068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) | Threat model of the code: trust boundaries, catalogue of threats, findings |
-| [136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) | macOS: the daemon service runs the protected copy |
-| [137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) | macOS: classic TUN runs the protected copy; audit of commands (§12) |
-| [139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) | Windows: start with the user's rights, elevation for TUN |
-| [141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) | Windows: daemon service and protected copy |
-| [150](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md) | Windows: a warning in place of a refusal |
-| [151](../SPECS/151-B-O-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md) | macOS: the start shell ran without `root` |
+- [Threat model of the code: trust boundaries, catalogue of threats, findings](../SPECS/068-Q-C-CODE_THREAT_MODEL/SPEC.md)
+- [macOS: the daemon service runs the protected copy](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)
+- [macOS: classic TUN runs the protected copy; audit of commands (§12)](../SPECS/137-F-C-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md)
+- [Windows: start with the user's rights, elevation for TUN](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)
+- [Windows: daemon service and protected copy](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
+- [Windows: a warning in place of a refusal](../SPECS/150-B-C-WINDOWS_PRIVILEGED_GATE_WARNING/SPEC.md)
+- [macOS: the start shell ran without `root`](../SPECS/151-B-C-MACOS_PRIVILEGED_SHELL_NOT_ROOT/SPEC.md)

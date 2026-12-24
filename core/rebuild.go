@@ -38,6 +38,49 @@ func (e *CoreCheckTimeoutError) Error() string {
 	return fmt.Sprintf("sing-box check did not finish within %d s", int(e.After/time.Second))
 }
 
+// ConfigRejectedError — config.json НЕ заменён: ядро отвергло собранный конфиг
+// или не успело его проверить, либо сборку остановило Default direction
+// (stoppedByDefaultDirection). На диске остался прежний файл, если он был. Диалог с причиной RebuildConfigIfDirty уже показала, поэтому
+// вызывающий свой не показывает (IsConfigRejected).
+type ConfigRejectedError struct {
+	Err error // последний ответ `sing-box check` или отказ сборки (stoppedByBuild)
+	// NoPrevious — прежнего config.json нет. Ставит stoppedByDefaultDirection.
+	NoPrevious bool
+}
+
+func (e *ConfigRejectedError) Error() string {
+	if !e.byCore() && e.NoPrevious {
+		return fmt.Sprintf("there is no config.json yet, the VPN will not start: %v", e.Err)
+	}
+	if !e.byCore() {
+		return fmt.Sprintf("config.json was not replaced: %v", e.Err)
+	}
+	return fmt.Sprintf("config.json was not replaced, the core did not accept the new config: %v", e.Err)
+}
+
+func (e *ConfigRejectedError) Unwrap() error { return e.Err }
+
+// byCore — отказало ядро, а не сама сборка.
+func (e *ConfigRejectedError) byCore() bool {
+	return !stoppedByBuild(e.Err)
+}
+
+// IsConfigRejected — err означает «config.json остался прежним, диалог уже
+// показан».
+func IsConfigRejected(err error) bool {
+	var rejected *ConfigRejectedError
+	return errors.As(err, &rejected)
+}
+
+// ignoreConfigRejected — для входов, которым прежнего config.json достаточно:
+// отказ ядра уже показан диалогом, работа продолжается (SPEC 132 §5А).
+func ignoreConfigRejected(err error) error {
+	if IsConfigRejected(err) {
+		return nil
+	}
+	return err
+}
+
 // validateConfigViaSingBox runs `sing-box check -c <configPath>` with a short
 // timeout and returns nil if config is valid, error with sing-box stderr
 // otherwise. If sing-box binary не существует / нечитаем → nil (graceful skip,
@@ -117,10 +160,23 @@ func stripANSI(s string) string {
 // (skipped when forced=true — UI кнопка Rebuild всегда полностью пересобирает).
 //
 // Возвращает:
-//   - nil — успех (или nothing-to-do);
-//   - error — fatal на этапе сборки/записи.
+//   - nil — config.json заменён (или nothing-to-do);
+//   - *ConfigRejectedError — собранный конфиг ядро не приняло либо сборку
+//     остановило Default direction, на диске прежний config.json, диалог уже
+//     показан;
+//   - ErrRebuildAwaitingAnswer — идущая сборка ждёт ответа человека;
+//   - другая ошибка — fatal на этапе сборки/записи.
+//
+// Сборки идут по одной (rebuildGate). Из UI-потока не звать: сборка ждёт сеть
+// и ядро, а на пределе страховки — ответа человека в диалоге.
 func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
-	isForced := len(forced) > 0 && forced[0]
+	return ac.rebuildConfig(len(forced) > 0 && forced[0], nil)
+}
+
+// rebuildConfig — тело RebuildConfigIfDirty. abandoned != nil — сборка идёт
+// ради запуска ядра и бросается, когда он отменён: перед каждым кругом
+// проверки и перед вопросом страховки.
+func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (failure error) {
 	if ac == nil || ac.StateService == nil {
 		return nil
 	}
@@ -134,11 +190,18 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// ради замены которого шаблон и качается, — ждём.
 	ac.awaitTemplateRefresh()
 
+	// Вложенный updateConfigFromSubscriptions(false) сюда не возвращается.
+	if err := ac.rebuildGate.enter(abandoned); err != nil {
+		return err
+	}
+	defer ac.rebuildGate.leave()
+
 	// One-time legacy cleanup: bin/outbounds.cache.json больше не используется.
 	cleanupLegacyOutboundsCache(layout.Data)
 
 	// Step 1: load state.
 	statePath := platform.GetWizardStatePath(layout.Data)
+	staleGen := ac.StateService.ConfigStaleGen()
 	s, err := state.Load(statePath)
 	if err != nil {
 		return fmt.Errorf("load state: %w", err)
@@ -176,6 +239,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 			return fmt.Errorf("auto-update for empty node set failed: %w", updErr)
 		}
 		// Перечитываем state (Update сохраняет meta) и снова строим snapshot.
+		staleGen = ac.StateService.ConfigStaleGen()
 		s, err = state.Load(statePath)
 		if err != nil {
 			return fmt.Errorf("reload state after auto-update: %w", err)
@@ -190,8 +254,11 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// Step 3: noop fast-path (skipped when forced=true — user explicitly
 	// pressed Rebuild button и ожидает полный rebuild + sing-box check
 	// даже если dirty markers чистые). Только что скачанный шаблон — тоже
-	// повод собрать: config.json на диске собран без него.
-	if !isForced && !cacheMissing && !templateFetched && !ac.StateService.IsCacheStale() && !ac.StateService.IsConfigStale() {
+	// повод собрать: config.json на диске собран без него. Нет самого файла —
+	// тоже.
+	_, statErr := os.Stat(ac.FileService.ConfigPath)
+	configMissing := errors.Is(statErr, os.ErrNotExist)
+	if !isForced && !configMissing && !cacheMissing && !templateFetched && !ac.StateService.IsCacheStale() && !ac.StateService.IsConfigStale() {
 		return nil
 	}
 
@@ -212,32 +279,24 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// иначе правило молча выпало бы из конфига, хотя сеть есть.
 	ac.ensureMissingRuleSets(s, td)
 
-	gen := config.StartBuildReport()
-	FeedBuildReportFromParser(gen, parserRes)
-	// SPEC 118 W4: деградации последнего fetch — из состояния, не из разбора
-	// (тела сборка не читает). Кладутся в ту же попытку: пользователю нужен
-	// один список причин, а не два по стадиям конвейера.
-	FeedBuildReportFromFetchStatus(gen, s.Sources)
+	for _, w := range build.ValidateTemplateDNSServers(build.TemplateDNSLibrary(td)) {
+		debuglog.WarnLog("template validation: %s", w)
+	}
 
-	// Step 4: build.
-	ctx := ac.buildContextFromState(s, cacheSnap, td)
-	res, err := build.BuildConfig(ctx)
+	gen := StartBuildReportFromNodes("", parserRes, s.Sources)
+	defer func() { feedBuildReportFromFailure(gen, failure) }()
+
+	// Step 4: build. Последний рубеж мог снять detour на недоступную цель (исчез
+	// селектор шаблона — выключили мульти-VPN; контракт 1.1.171) или выбросить
+	// узлы кольца через detour (SPEC 113-B). Парсер про это не знал, поэтому
+	// записи доливаются в отчёт поверх его собственных.
+	res, err := BuildConfigReported(gen, stateBuildInputs(s, cacheSnap, td, layout.Data))
+	if stopped := ac.stoppedByDefaultDirection(err); stopped != nil {
+		return stopped
+	}
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
-
-	// Последний рубеж мог снять detour на недоступную цель (исчез селектор
-	// шаблона — выключили мульти-VPN; контракт 1.1.171) или выбросить узлы
-	// кольца через detour (SPEC 113-B). Парсер про это не знал, поэтому
-	// записи доливаются в отчёт поверх его собственных.
-	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
-	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
-	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
-	// SPEC 204: снятые правила, route.final на vpn-1, выпавшие DNS-серверы.
-	FeedBuildReportFromRouteLosses(gen, res)
-	// SPEC 143: мусор в переменных шаблона и директивы новее приложения —
-	// та же попытка, конфиг собран, Save не блокируется.
-	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
 
 	// Parser-stage warnings (e.g. naive nodes degraded on a core without
 	// naive support, SPEC 044 feature-probe) ride along with the build
@@ -261,15 +320,26 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// достаётся всем входам сразу: pre-start обоих движков, кнопка Rebuild,
 	// автообновление подписок, API /action/rebuild-config.
 	disabler := &savedStateDisabler{s: s, path: statePath}
+	decide, questionCancelled := ac.rebuildDecider()
+	check := coreRejectCheck
+	if abandoned != nil {
+		// Текст отмены узла не называет, поэтому цикл на нём останавливается.
+		check = func(singboxPath, configPath string) error {
+			if abandoned() {
+				return errStartCancelled
+			}
+			return coreRejectCheck(singboxPath, configPath)
+		}
+	}
 	loop := &coreRejectLoop{
-		check:      coreRejectCheck,
+		check:      check,
 		singbox:    ac.FileService.SingboxPath,
 		configPath: ac.FileService.ConfigPath,
 		disabler:   disabler,
-		decide:     ac.coreRejectDecider(),
+		decide:     decide,
 		progress:   ac.coreRejectProgress(),
 	}
-	first := buildRound{ConfigJSON: res.ConfigJSON, NodeLinks: stateNodeLinks(parserRes)}
+	first := buildRound{ConfigJSON: res.ConfigJSON, NodeLinks: build.WithoutMixinChanged(stateNodeLinks(parserRes), res.MixinChangedTags)}
 	// Круг цикла: конфиг пересобирается из ТОГО ЖЕ состояния в памяти, в
 	// котором страховка уже выключила узел. Отчёт сборки не переоткрывается —
 	// записи круга те же, меняется только состав.
@@ -278,15 +348,17 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 		if rerr != nil {
 			return buildRound{}, fmt.Errorf("rebuild after disabling a node: %w", rerr)
 		}
-		rctx := ac.buildContextFromState(s, snap, td)
-		rres, rerr := build.BuildConfig(rctx)
+		rres, rerr := build.Build(stateBuildInputs(s, snap, td, layout.Data))
 		if rerr != nil {
 			return buildRound{}, fmt.Errorf("rebuild after disabling a node: %w", rerr)
 		}
 		res = rres // итог последней сборки — он и уедет на диск
-		return buildRound{ConfigJSON: rres.ConfigJSON, NodeLinks: stateNodeLinks(pres)}, nil
+		return buildRound{ConfigJSON: rres.ConfigJSON, NodeLinks: build.WithoutMixinChanged(stateNodeLinks(pres), rres.MixinChangedTags)}, nil
 	}
 	outcome, loopErr := loop.run(first, rebuildRound)
+	if stopped := ac.stoppedByDefaultDirection(loopErr); stopped != nil {
+		return stopped
+	}
 	if loopErr != nil {
 		return fmt.Errorf("write config: %w", loopErr)
 	}
@@ -303,7 +375,9 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	if !configValid {
 		checkErr := outcome.CheckErr
 		debuglog.ErrorLog("RebuildConfigIfDirty: sing-box check failed: %v", checkErr)
-		if ac.UIService != nil && ac.UIService.MainWindow != nil {
+		// Запуск отменил Stop: человек уже всё решил, диалог ни к чему.
+		stopped := questionCancelled() || errors.Is(checkErr, errStartCancelled)
+		if ac.UIService != nil && ac.UIService.MainWindow != nil && !stopped {
 			var timeoutErr *CoreCheckTimeoutError
 			if errors.As(checkErr, &timeoutErr) {
 				dialogs.ShowErrorText(ac.UIService.MainWindow,
@@ -316,7 +390,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 					// this is fixed» стало бы прямой неправдой — config.json НЕ
 					// заменён, на диске лежит предыдущий рабочий конфиг, и
 					// Connect как раз будет работать, на нём.
-					fmt.Sprintf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr)+coreOSTooOldHint(checkErr))
+					locale.Tf("sing-box rejected the newly built config:\n\n%v\n\nconfig.json was NOT replaced — the previous working config is still on disk. See logs for details.", checkErr)+coreOSTooOldHint(checkErr))
 			}
 		}
 		if ac.EventBus != nil {
@@ -330,7 +404,8 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 			})
 		}
 		// config.json не заменён: ConfigStale остаётся, чтобы следующий
-		// rebuild перепроверил. Без return — поток продолжается, как и раньше.
+		// rebuild перепроверил. Вызывающий узнаёт об этом из
+		// *ConfigRejectedError в конце функции.
 	} else {
 		// Имя собственного TUN могло смениться этой пересборкой. Реестр
 		// netiface обязан догнать её сразу: по нему пикер аплинков прячет наш
@@ -384,7 +459,7 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 		// незавершённой — записи в отчёте есть (их видно), но готовым он не
 		// считается.
 		config.FinishBuildReport(gen)
-		ac.StateService.ClearConfigStale()
+		ac.StateService.ClearConfigStaleSince(staleGen)
 		if ac.EventBus != nil {
 			ac.EventBus.Publish(events.Event{
 				Kind: events.ConfigBuilt,
@@ -420,6 +495,9 @@ func (ac *AppController) RebuildConfigIfDirty(forced ...bool) error {
 	// вкладки «Итог» (полный, со скроллом и копированием) и стойкие пометки в
 	// строках Wizard → Sources, которые живут, пока живёт причина.
 
+	if !configValid {
+		return &ConfigRejectedError{Err: outcome.CheckErr}
+	}
 	debuglog.InfoLog("RebuildConfigIfDirty: config.json written (%d bytes)", len(res.ConfigJSON))
 	return nil
 }
@@ -480,8 +558,13 @@ func (ac *AppController) configBuiltForOtherCore() bool {
 // way a launcher upgrade that lost its template went unnoticed.
 //
 // No state.json is not an error: config.json is then managed by hand and there
-// is nothing to rebuild it from.
-func (ac *AppController) rebuildConfigBeforeStart(forced bool) error {
+// is nothing to rebuild it from. A config the core rejected is not an error
+// either: the previous config.json is still on disk and the start goes on with
+// it (SPEC 132 §5А), the dialog has already said so.
+//
+// abandoned — отменён ли запуск (rebuildConfig); вызывающий сверяет его и сам,
+// до разбора ошибки.
+func (ac *AppController) rebuildConfigBeforeStart(forced bool, abandoned func() bool) error {
 	// SPEC 185 §2.2: config.json ссылается на набор, которого нет на диске, —
 	// ядро упало бы на старте. Сборка докачает файл либо снимет правило.
 	if !forced && ac.configReferencesMissingRuleSet() {
@@ -490,12 +573,15 @@ func (ac *AppController) rebuildConfigBeforeStart(forced bool) error {
 	if !forced && ac.configBuiltForOtherCore() {
 		forced = true
 	}
-	err := ac.RebuildConfigIfDirty(forced)
+	err := ac.rebuildConfig(forced, abandoned)
 	if errors.Is(err, state.ErrNotFound) {
 		debuglog.InfoLog("pre-start rebuild: no state.json — config.json is used as is")
 		return nil
 	}
-	return err
+	if IsConfigRejected(err) {
+		debuglog.WarnLog("pre-start rebuild: the start goes on without a new config: %v", err)
+	}
+	return ignoreConfigRejected(err)
 }
 
 // CleanOrphanRuleSets removes bin/rule-sets/*.srs files not referenced by any

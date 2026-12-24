@@ -1,6 +1,10 @@
 # GitHub Actions — CI/CD (кратко)
 
-Документ описывает новую логику CI для проекта **Sing-Box Launcher**: три режима запуска, унифицированная генерация версий и поведение релизов.
+Документ описывает `ci.yml`: три режима запуска, как получается версия и что попадает в релиз. В каталоге ещё три воркфлоу:
+
+- `contract.yml` — сверяет `contract/docs/generated/` с реестром и гоняет линтер реестра. Стартует сам на push и PR в `main` и `develop`, если изменились `contract/**` или любой Go-файл.
+- `golangci-lint.yml` — линтер на PR и по ручному запуску (см. ниже).
+- `claude.yml` — разбор issue по метке `claude` и команде `@claude`.
 
 ---
 
@@ -38,12 +42,12 @@
 
 ## 🚀 Job‑ы и артефакты
 
-- Test job: запускается по push в main, PR, или вручную (run_mode=tests).
+- Test job: запускается по push в main, PR, или вручную (run_mode=tests). На Ubuntu после тестов идут ещё четыре проверки: `tools/l10n/l10n_check` (у каждого ключа есть перевод), `tools/l10n/hardcoded_check` (строк интерфейса мимо перевода нет), `tools/paths_guard` (пути собирает `internal/paths`), `go mod tidy` (`go.mod` и `go.sum` не меняются).
 - Build job'ы (при теге `v*` или run_mode=build|prerelease):
   - **build-darwin** — macOS (универсальный .app + Catalina Intel-only); запускается, если `target` пусто или содержит `macOS`.
   - **build-windows** — Win64 (.exe); если `target` пусто или содержит `Win64`.
   - **build-win7** — Win7 x86; если `target` пусто или содержит `Win7`.
-  - **build-windows-installer** — установщик Inno Setup `*-win64-setup.exe` (SPEC 140); после `build-windows`, то же условие (`Win64`). Набор готовит `build/installer/stage_win64_full.sh` (тот же, что у `win64-full.zip`, без `portable.txt`), `VersionInfoVersion` = `X.Y.Z.N` из `git describe --tags --long --match "v[0-9]*" --exclude "*-prerelease"` (не разобралось — job падает), ISCC (Inno Setup 6.4+, шаг проверяет версию) из образа `windows-latest`, запасной путь — `choco install innosetup`. Отдельный шаг компилирует вариант `/DDaemonService` на пустых заглушках.
+  - **build-windows-installer** — установщик Inno Setup `*-win64-setup.exe` ([SPEC 140](../../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)); после `build-windows`, то же условие (`Win64`). Набор готовит `build/installer/stage_win64_full.sh` (тот же, что у `win64-full.zip`, без `portable.txt`), `VersionInfoVersion` = `X.Y.Z.N` из `git describe --tags --long --match "v[0-9]*" --exclude "*-prerelease"` (не разобралось — job падает), ISCC (Inno Setup 6.4+, шаг проверяет версию) из образа `windows-latest`, запасной путь — `choco install innosetup`. Отдельный шаг компилирует вариант `/DDaemonService` на пустых заглушках.
   На `macos-latest` два артефакта: универсальный и `*-macos-catalina.zip`.
 - Release job: запускается после успешного выполнения хотя бы одного build для тегов (stable) или при ручном `run_mode=prerelease`; подтягивает только артефакты тех сборок, что реально запускались. Установщик поднимается в корень релиза и попадает в `checksums.txt`; в `build` он только артефакт на 30 дней.
 
@@ -55,7 +59,7 @@
 
 Шаг **Win7 (go1.20) constructs guard** (`go run ./tools/win7guard`) стоит в двух джобах: в `test` (Ubuntu, то есть на каждом PR и при `run_mode=tests`) и в `build-win7` перед установкой MSYS2. Он красит джобу, если в коде, попадающем в Win7-сборку, появились конструкции Go 1.21+: импорт `slices`/`maps`, builtin `min`/`max`/`clear`, `range` по целому, `Request.PathValue`.
 
-Набор файлов считается по build-тегам для `windows/386` с релизными тегами не выше `go1.20`, поэтому файлы за `//go:build darwin` и `//go:build go1.22` не проверяются — их в Win7-сборке нет. Разрешённые обходные пути: локальный хелпер (`ui/clash_api_tab_helpers.go`) или близнец за build-тегом (`core/debugapi/pathparam_legacy.go`). Запускается и локально из корня: `go run ./tools/win7guard`.
+Набор файлов считается по build-тегам для `windows/386` с релизными тегами не выше `go1.20`, поэтому файлы за `//go:build darwin` и `//go:build go1.22` не проверяются — их в Win7-сборке нет. Разрешённые обходные пути: локальный хелпер (`ui/proxy_list_panel_helpers.go`) или близнец за build-тегом (`core/debugapi/pathparam_legacy.go`). Запускается и локально из корня: `go run ./tools/win7guard`.
 
 ---
 

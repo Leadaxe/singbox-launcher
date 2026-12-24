@@ -61,9 +61,13 @@ func (p *WizardPresenter) ImportBackupFile(file *backup.File, fresh bool) (*back
 	// из legacy-вида CustomRules — без пересборки они терялись (issue #111).
 	corestate.RebuildLegacyRuleView(st)
 
+	// Импорт сливается в модель окна, а не заменяет её: точка отсчёта для Save
+	// остаётся прежней.
+	origin := p.savedSources
 	if err := p.LoadState(st); err != nil {
 		return res, BackupImportStageLoad, err
 	}
+	p.savedSources = origin
 	return res, 0, nil
 }
 

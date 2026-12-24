@@ -1,0 +1,36 @@
+{
+  "endpoints": [
+    {
+      "address": [
+        "172.16.0.2/32",
+        "2606:4700:110::2/128"
+      ],
+      "connect_timeout": "5s",
+      "detour": "direct",
+      "disable_version_fallback": true,
+      "keep_alive_period": "30s",
+      "mtu": 1280,
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "profile": "cloudflare",
+      "public_key": "cHVibGljLWtleQ==",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "tag": "w",
+      "tls": {
+        "enabled": true,
+        "fragment": false,
+        "fragment_fallback_delay": "500ms",
+        "record_fragment": false,
+        "server_name": "cover.example"
+      },
+      "type": "masque-client",
+      "version": 3
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ]
+}

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
@@ -35,6 +37,7 @@ func RuleTargetServers(model *wizardmodels.WizardModel) []RuleTargetServer {
 	}
 	var out []RuleTargetServer
 	seen := map[string]bool{}
+	suffixed := rootTagSuffixed(model)
 	for i := range model.Sources {
 		s := &model.Sources[i]
 		switch s.Kind {
@@ -46,7 +49,7 @@ func RuleTargetServers(model *wizardmodels.WizardModel) []RuleTargetServer {
 			continue
 		}
 		tag := strings.TrimSpace(s.NodeTagOrLabel())
-		if tag == "" || seen[tag] || rootTagSuffixed(model, i, tag) {
+		if tag == "" || seen[tag] || suffixed(i, tag) {
 			continue
 		}
 		seen[tag] = true
@@ -55,22 +58,35 @@ func RuleTargetServers(model *wizardmodels.WizardModel) []RuleTargetServer {
 	return out
 }
 
-// rootTagSuffixed — пул узлов (та же эмиссия, что у сборки) выдал узлам
-// источника i финальные теги, и среди них нет собственного тега: значит,
-// сборка его уникализировала. Пул не построен или у источника в нём нет
-// узлов — свидетельства нет, false.
-func rootTagSuffixed(model *wizardmodels.WizardModel, i int, tag string) bool {
-	found, own := false, false
-	for _, n := range model.NodePool {
-		if n == nil || n.SourceIndex != i {
-			continue
-		}
-		found = true
-		if n.Tag == tag {
-			own = true
+// rootTagSuffixed — уникализировала ли сборка тег корневого источника i. Пул
+// узлов построен — по нему: узлы у источника есть, а собственного тега среди
+// них нет. Не построен — имя раньше заняла свёртка или узел выше; тег цепочки
+// не уникализируется.
+func rootTagSuffixed(model *wizardmodels.WizardModel) func(i int, tag string) bool {
+	if len(model.NodePool) == 0 {
+		var holders map[string]config.FinalNodeTag
+		return func(i int, tag string) bool {
+			if model.Sources[i].Kind == corestate.SourceKindChain {
+				return false
+			}
+			if holders == nil {
+				holders = memoTagHolders(model)
+			}
+			at, held := holders[tag]
+			return held && at.Source < i
 		}
 	}
-	return found && !own
+	tags := map[int]map[string]bool{}
+	for _, n := range model.NodePool {
+		if n == nil {
+			continue
+		}
+		if tags[n.SourceIndex] == nil {
+			tags[n.SourceIndex] = map[string]bool{}
+		}
+		tags[n.SourceIndex][n.Tag] = true
+	}
+	return func(i int, tag string) bool { return len(tags[i]) > 0 && !tags[i][tag] }
 }
 
 // RuleTargetTag — тег корневого узла (сервер, цепочка, авто-группа) или
@@ -151,6 +167,133 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 			Detail: serverBodyDetail(t.Node.Body), Branch: t.Folder.ID, BranchTitle: SourceDisplayName(*t.Folder)}
 	}
 	return choices
+}
+
+// lostRuleTarget — снимет ли сборка правило с этой целью. Отвечает сама сборка
+// (build.RuleTargets), если модель с последнего разбора узлов не меняли. Иначе —
+// модель, чтобы удалённая или выключенная цель была видна сразу; про имя,
+// которое было у модели и тогда, верен последний ответ сборки: она могла его не
+// написать (в Направление не попал ни один узел).
+func lostRuleTarget(model *wizardmodels.WizardModel, options []string, target string, parts bool) bool {
+	if model == nil || target == "" {
+		return false
+	}
+	if last := freshRuleTargets(model); last != nil {
+		return last.Drops(target, parts)
+	}
+	if isNode, good := nodeTarget(model, target); isNode {
+		return !good
+	}
+	if build.RuleTargetLiteral(target) {
+		return false
+	}
+	if !containsString(options, target) && !modelGroupName(model, target) {
+		return true
+	}
+	return model.GeneratedGroupNames[target] && model.GeneratedRuleTargets.Drops(target, parts)
+}
+
+// nodeTarget — выпустит ли сборка под именем tag узел (isNode) и оставит ли она
+// цель на нём (good): корневой узел, в том числе получивший номер, и сервер
+// папки без тёзки — да, узел подписки и прочие узлы папок — нет
+// (build.containerNodeTags, state.FolderTargets).
+func nodeTarget(model *wizardmodels.WizardModel, tag string) (isNode, good bool) {
+	at, raw := -1, ""
+	if len(model.NodePool) > 0 {
+		for _, n := range model.NodePool {
+			if n != nil && n.Tag == tag {
+				at, raw = n.SourceIndex, n.CanonicalLink.Tag
+				break
+			}
+		}
+	} else if h, held := memoTagHolders(model)[tag]; held {
+		at, raw = h.Source, h.Raw // свёртка: -1
+	}
+	if at < 0 || at >= len(model.Sources) {
+		return false, false
+	}
+	s := &model.Sources[at]
+	if s.Kind != corestate.SourceKindSubscription && s.Kind != corestate.SourceKindFolder {
+		return s.Enabled, true
+	}
+	for i := range s.Nodes {
+		if n := &s.Nodes[i]; n.Tag == raw && !n.Enabled {
+			return false, false // имя занял, в конфиг не идёт
+		}
+	}
+	link, ok := corestate.FolderTargets(model.Sources)[tag]
+	return true, ok && link.FolderID == s.ID && link.Tag == raw
+}
+
+// freshRuleTargets — ответ сборки о целях, если модель с тех пор не меняли; иначе nil.
+func freshRuleTargets(model *wizardmodels.WizardModel) *build.RuleTargets {
+	if model.PreviewNeedsParse || model.Revision != model.GeneratedRevision {
+		return nil
+	}
+	return model.GeneratedRuleTargets
+}
+
+// modelGroupName — tag носит группа, которую модель велит собрать: включённое
+// Направление, его автовыбор (целью не предлагается, но в конфиге есть) или
+// свёртка включённого источника.
+func modelGroupName(model *wizardmodels.WizardModel, tag string) bool {
+	for i := range model.GlobalOutbounds {
+		d := &model.GlobalOutbounds[i]
+		if !d.Disabled && (d.Tag == tag || d.AutoTag() == tag && directionHasAuto(model, d)) {
+			return true
+		}
+	}
+	for i := range model.Sources {
+		if s := &model.Sources[i]; s.Enabled && containsString(replaceTagsOf(s), tag) {
+			return true
+		}
+	}
+	return false
+}
+
+// modelGroupNames — все имена, на которые modelGroupName отвечает «да».
+func modelGroupNames(model *wizardmodels.WizardModel) map[string]bool {
+	out := map[string]bool{}
+	add := func(tag string) {
+		if modelGroupName(model, tag) {
+			out[tag] = true
+		}
+	}
+	for i := range model.GlobalOutbounds {
+		add(model.GlobalOutbounds[i].Tag)
+		add(model.GlobalOutbounds[i].AutoTag())
+	}
+	for i := range model.Sources {
+		for _, tag := range replaceTagsOf(&model.Sources[i]) {
+			add(tag)
+		}
+	}
+	return out
+}
+
+// MarkLostRuleTarget — choices с пометкой «⚠ (missing)» у выбранной цели, если
+// правило с ней сборка снимет; иначе choices без изменений.
+func MarkLostRuleTarget(model *wizardmodels.WizardModel, options []string, selected string, parts bool, choices map[string]DetourChoice) map[string]DetourChoice {
+	if !lostRuleTarget(model, options, selected, parts) {
+		return choices
+	}
+	return withMissing(choices, selected, "")
+}
+
+// withMissing — копия choices, где selected помечена негодной; note — текст
+// пометки вместо «(missing)».
+func withMissing(choices map[string]DetourChoice, selected, note string) map[string]DetourChoice {
+	out := make(map[string]DetourChoice, len(choices)+1)
+	for k, c := range choices {
+		out[k] = c
+	}
+	c := out[selected]
+	if c.Display == "" {
+		c.Label, c.Display = selected, selected
+	}
+	c.Missing, c.MissingNote = true, note
+	out[selected] = c
+	return out
 }
 
 // RuleTargetDetail — вид цели: протокол сервера, «Tailscale», «chain · N»

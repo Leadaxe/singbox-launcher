@@ -51,6 +51,9 @@ const (
 	// Разбирается тем же входом, что массив Xray-конфигов: элементом там
 	// служит конфиг, и одиночный — это массив из одного (XrayConfigToArray).
 	BodyKindXrayConfig
+	// BodyKindOvpn — профиль OpenVPN: тело целиком один узел (вид источника
+	// `openvpn_profile` реестра, контракт 1.1.251).
+	BodyKindOvpn
 )
 
 // String — человекочитаемое имя для логов.
@@ -72,6 +75,8 @@ func (k BodyKind) String() string {
 		return "vpn-link"
 	case BodyKindXrayConfig:
 		return "xray-config"
+	case BodyKindOvpn:
+		return "ovpn"
 	default:
 		return "uri-list"
 	}
@@ -129,6 +134,9 @@ func ClassifySubscriptionBody(body string) BodyKind {
 	case '{':
 		return classifyJSONObjectBody(trimmed)
 	default:
+		if IsProfileText(trimmed) {
+			return BodyKindOvpn
+		}
 		// Комментарий или пустые строки перед [Interface] — тело всё ещё conf.
 		if looksLikeWGConf(trimmed) {
 			return BodyKindWGConf

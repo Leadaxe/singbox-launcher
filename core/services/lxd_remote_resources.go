@@ -14,6 +14,7 @@ import (
 	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 )
@@ -136,9 +137,31 @@ type localResource struct {
 	modTime time.Time
 }
 
+// removeStaleSRSTemp убирает из каталога наборов машины остатки прерванных
+// загрузок — тем же правилом возраста, что уборка наборов этого компьютера
+// (DeleteOrphanRuleSetsFor), которая каталогов машин не касается.
+func removeStaleSRSTemp(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return // каталога нет — наборов у машины ещё не было
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), srsTempSuffix) {
+			continue
+		}
+		if info, err := e.Info(); err != nil || time.Since(info.ModTime()) < srsTempMaxAge {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			debuglog.WarnLog("remote resources: remove leftover %s: %v", e.Name(), err)
+		}
+	}
+}
+
 // localResourceFiles читает srs/ машины и считает хеши.
 func localResourceFiles(dataDir paths.DataDir, id string) (map[string]localResource, error) {
 	dir := platform.GetRuleSetsDirFor(dataDir, constants.ConfigTargetRemote, id)
+	removeStaleSRSTemp(dir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -148,8 +171,8 @@ func localResourceFiles(dataDir paths.DataDir, id string) (map[string]localResou
 	}
 	out := make(map[string]localResource, len(entries))
 	for _, e := range entries {
-		if e.IsDir() {
-			continue
+		if e.IsDir() || strings.HasSuffix(e.Name(), srsTempSuffix) {
+			continue // недокачанный набор — не ресурс
 		}
 		body, readErr := os.ReadFile(filepath.Join(dir, e.Name()))
 		if readErr != nil {
@@ -196,6 +219,7 @@ func CollectDeployResources(dataDir paths.DataDir, machineID, resourceDir string
 
 	out := make(map[string][]byte)
 	srsDir := platform.GetRuleSetsDirFor(dataDir, constants.ConfigTargetRemote, machineID)
+	removeStaleSRSTemp(srsDir)
 	for _, rs := range parsed.Route.RuleSet {
 		if rs.Type != "local" || rs.Path == "" {
 			continue

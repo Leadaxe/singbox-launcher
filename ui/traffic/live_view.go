@@ -13,6 +13,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 )
@@ -42,6 +43,8 @@ type liveView struct {
 	statusL *widget.Label
 	unsub   func()
 	stopCh  chan struct{}
+	// stopRedraw гасит отложенную перерисовку по событиям.
+	stopRedraw func()
 
 	// Списки маршрутных фильтров и отпечаток их последнего набора:
 	// перезаполнять на каждом тике значило бы схлопывать раскрытый список
@@ -95,6 +98,9 @@ func defaultLiveFilter() liveFilter {
 // List and ~10 MB of RAM.
 const liveViewRingSize = 5000
 
+// trafficRedrawGap — не чаще чего окно перерисовывается по событиям трафика.
+const trafficRedrawGap = 250 * time.Millisecond
+
 func buildLiveView(deps WindowDeps) *liveView {
 	v := &liveView{deps: deps, filter: defaultLiveFilter(), stopCh: make(chan struct{})}
 
@@ -103,7 +109,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 		v.mu.Lock()
 		n := len(v.events) + len(v.rejected)
 		v.mu.Unlock()
-		v.statusL.SetText("Events in buffer: " + itoa(n) + "  (newest first)")
+		v.statusL.SetText(locale.Tf("Events in buffer: %d  (newest first)", n))
 		v.syncOptions()
 	}
 
@@ -287,13 +293,21 @@ func buildLiveView(deps WindowDeps) *liveView {
 	)
 
 	bannerVBox := container.NewVBox()
+	// Зовётся раз в секунду; пересобирается только при смене условий.
+	var coreDown, noFindProcess bool
 	rebuildBanners := func() {
-		bannerVBox.Objects = nil
-		if deps.SingBoxRunning != nil && !deps.SingBoxRunning() {
-			bannerVBox.Add(buildBanner("Sing-box is not running — live events will appear after Start."))
+		down := deps.SingBoxRunning != nil && !deps.SingBoxRunning()
+		noFind := deps.FindProcessEnabled != nil && !deps.FindProcessEnabled()
+		if down == coreDown && noFind == noFindProcess {
+			return
 		}
-		if deps.FindProcessEnabled != nil && !deps.FindProcessEnabled() {
-			bannerVBox.Add(buildBanner("Process detection disabled in template — events will lack process attribution. Enable route.find_process and Save in the wizard."))
+		coreDown, noFindProcess = down, noFind
+		bannerVBox.Objects = nil
+		if down {
+			bannerVBox.Add(buildBanner(locale.T("Sing-box is not running — live events will appear after Start.")))
+		}
+		if noFind {
+			bannerVBox.Add(buildBanner(locale.T("Process detection disabled in template — events will lack process attribution. Enable route.find_process and Save in the wizard.")))
 		}
 		bannerVBox.Refresh()
 	}
@@ -319,6 +333,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 				return
 			case <-t.C:
 				fyne.Do(func() {
+					rebuildBanners()
 					if v.syncRejected() {
 						v.list.Refresh()
 						updateStatus()
@@ -328,7 +343,17 @@ func buildLiveView(deps WindowDeps) *liveView {
 		}
 	}()
 
-	// Subscribe and pump events. fyne.Do to marshal onto UI thread.
+	// Событие только кладёт данные; список пересобирается по сигналу не чаще
+	// trafficRedrawGap — иначе активный трафик занимает весь UI-поток.
+	redraw, stopRedraw := fynewidget.NewThrottled(trafficRedrawGap, func() {
+		fyne.DoAndWait(func() {
+			v.list.Refresh()
+			updateStatus()
+		})
+	})
+	v.stopRedraw = stopRedraw
+
+	// Subscribe and pump events.
 	// Pause gating: we always drain the channel (otherwise the profiler's
 	// subscriber backpressure would build up) but skip the append+refresh
 	// when v.paused is true. The profiler's own rolling buffer + any
@@ -349,11 +374,7 @@ func buildLiveView(deps WindowDeps) *liveView {
 			}
 			v.shown = nil
 			v.mu.Unlock()
-			fyne.Do(func() {
-				v.list.Refresh()
-				updateStatus()
-				rebuildBanners()
-			})
+			redraw()
 		}
 	}()
 
@@ -366,6 +387,7 @@ func (v *liveView) Stop() {
 	if v.unsub != nil {
 		v.unsub()
 		v.unsub = nil
+		v.stopRedraw()
 		close(v.stopCh)
 	}
 }
@@ -658,21 +680,6 @@ func buildBanner(text string) fyne.CanvasObject {
 	l := widget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	return container.NewVBox(l, widget.NewSeparator())
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	// avoid strconv import bloat — small custom impl
-	var buf [20]byte
-	pos := len(buf)
-	for n > 0 {
-		pos--
-		buf[pos] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[pos:])
 }
 
 func shortPath(p string) string {

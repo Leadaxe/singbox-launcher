@@ -112,14 +112,3 @@ func TestSourceIndexByLink(t *testing.T) {
 		t.Fatalf("несуществующий адрес дал индекс %d, ожидался -1", got)
 	}
 }
-
-// TestSourceByLink — контейнер узла; у корневого его нет.
-func TestSourceByLink(t *testing.T) {
-	m := addrModel()
-	if got := SourceByLink(m, corestate.NodeLink{FolderID: "F2", Tag: "sub-node"}); got == nil || got.ID != "F2" {
-		t.Fatalf("контейнер узла подписки не найден: %+v", got)
-	}
-	if got := SourceByLink(m, corestate.NodeLink{Tag: "root-a"}); got != nil {
-		t.Fatal("у корневого узла контейнера нет")
-	}
-}

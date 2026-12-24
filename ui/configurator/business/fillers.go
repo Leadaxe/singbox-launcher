@@ -100,7 +100,7 @@ func pickDNSStrategy(hasOpts bool, optsMap map[string]json.RawMessage, dnsObj ma
 // в sing-box 1.14.0.
 
 func fillDefaultDomainResolverIfEmpty(model *wizardmodels.WizardModel, cfg map[string]json.RawMessage, optsMap map[string]json.RawMessage) {
-	if model == nil || model.DefaultDomainResolverUnset {
+	if model == nil {
 		return
 	}
 	if strings.TrimSpace(model.DefaultDomainResolver) != "" {

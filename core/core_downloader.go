@@ -106,11 +106,18 @@ func (ac *AppController) DownloadCore(ctx context.Context, version string, progr
 		}
 	}()
 
-	// 4. Download archive
+	// 4. Download archive and check it against the checksums of the release
+	progressChan <- DownloadProgress{Progress: 12, Message: "Getting release checksums...", Status: "downloading"}
+	sums := ac.fetchReleaseSums(ctx, version, filepath.Join(tempDir, targetCoreSumsFile))
 	archivePath := filepath.Join(tempDir, asset.Name)
 	progressChan <- DownloadProgress{Progress: 15, Message: fmt.Sprintf("Downloading %s...", asset.Name), Status: "downloading"}
 	if err := ac.downloadFile(ctx, asset.BrowserDownloadURL, archivePath, progressChan); err != nil {
 		progressChan <- DownloadProgress{Progress: 0, Message: fmt.Sprintf("Download failed: %v", err), Status: "error", Error: fmt.Errorf("DownloadCore: %w", err)}
+		return
+	}
+
+	if _, _, err := verifyCoreArchive(archivePath, asset.Name, sums); err != nil {
+		progressChan <- DownloadProgress{Progress: 0, Message: err.Error(), Status: "error", Error: err}
 		return
 	}
 
@@ -217,30 +224,10 @@ func directAssetName(version string) (string, error) {
 	return fmt.Sprintf("sing-box-%s-%s", version, suffix), nil
 }
 
-// directAssetNameFor — directAssetName for an arbitrary platform: the core of
-// a remote machine is downloaded for the machine, not for this computer
-// (SPEC 161).
-func directAssetNameFor(version, goos, goarch string) (string, error) {
-	suffix := SingboxAssetSuffixFor(goos, goarch)
-	if suffix == "" {
-		return "", fmt.Errorf("directAssetName: unsupported platform: %s/%s", goos, goarch)
-	}
-	return fmt.Sprintf("sing-box-%s-%s", version, suffix), nil
-}
-
 // DirectAssetURL returns the CDN download URL for the pinned core version on
 // this platform, bypassing api.github.com entirely.
 func DirectAssetURL(version string) (string, error) {
 	name, err := directAssetName(version)
-	if err != nil {
-		return "", err
-	}
-	return releaseDownloadURL(version, name), nil
-}
-
-// DirectAssetURLFor — DirectAssetURL for an arbitrary platform.
-func DirectAssetURLFor(version, goos, goarch string) (string, error) {
-	name, err := directAssetNameFor(version, goos, goarch)
 	if err != nil {
 		return "", err
 	}
@@ -800,7 +787,11 @@ func (ac *AppController) extractTarGzNamed(archivePath, destDir, singboxName str
 	return binaryPath, companions, nil
 }
 
-// installBinary copies binary to target directory
+// installBinary puts sourcePath in place of destPath. The working file is only
+// moved aside once the new one is completely on disk next to it, and it comes
+// back if the swap fails: a failed update must not leave the user without a
+// core. The way through .old is for Windows, where a running exe can be renamed
+// but not overwritten.
 func (ac *AppController) installBinary(sourcePath, destPath string) error {
 	// Create bin directory if it doesn't exist
 	binDir := filepath.Dir(destPath)
@@ -808,51 +799,35 @@ func (ac *AppController) installBinary(sourcePath, destPath string) error {
 		return fmt.Errorf("installBinary: failed to create bin directory: %w", err)
 	}
 
-	// If old binary exists, rename it
+	newPath := destPath + ".new"
+	if err := copyFileAtomic(sourcePath, newPath, 0o755); err != nil {
+		return fmt.Errorf("installBinary: failed to copy file: %w", err)
+	}
+
+	oldPath := destPath + ".old"
+	movedAside := false
 	if _, err := os.Stat(destPath); err == nil {
-		oldPath := destPath + ".old"
 		if err := os.Remove(oldPath); err != nil && !os.IsNotExist(err) {
 			debuglog.WarnLog("installBinary: failed to remove old backup %s: %v", oldPath, err)
 		}
 		if err := os.Rename(destPath, oldPath); err != nil {
-			debuglog.WarnLog("Warning: failed to rename old binary: %v", err)
+			debuglog.WarnLog("installBinary: failed to rename old binary: %v", err)
+		} else {
+			movedAside = true
 		}
 	}
 
-	// Copy new binary
-	sourceFile, err := os.Open(sourcePath)
-	if err != nil {
-		return fmt.Errorf("installBinary: failed to open source file: %w", err)
-	}
-	defer debuglog.RunAndLog(fmt.Sprintf("installBinary: close source file %s", sourcePath), sourceFile.Close)
-
-	destFile, err := os.Create(destPath)
-	if err != nil {
-		return fmt.Errorf("installBinary: failed to create destination file: %w", err)
-	}
-	defer debuglog.RunAndLog(fmt.Sprintf("installBinary: close destination file %s", destPath), destFile.Close)
-
-	_, err = io.Copy(destFile, sourceFile)
-	if err != nil {
-		// Best-effort rollback: drop the truncated file and restore the .old
-		// backup — a failed update must not destroy the working binary.
-		_ = destFile.Close()
-		_ = os.Remove(destPath)
-		rollbackPath := destPath + ".old"
-		if _, statErr := os.Stat(rollbackPath); statErr == nil {
-			if rerr := os.Rename(rollbackPath, destPath); rerr != nil {
-				debuglog.WarnLog("installBinary: rollback of %s failed: %v", rollbackPath, rerr)
+	if err := os.Rename(newPath, destPath); err != nil {
+		if movedAside {
+			if rerr := os.Rename(oldPath, destPath); rerr != nil {
+				debuglog.ErrorLog("installBinary: rollback of %s failed: %v", oldPath, rerr)
 			}
 		}
-		return fmt.Errorf("installBinary: failed to copy file: %w", err)
-	}
-
-	if err := platform.ChmodExecutable(destPath); err != nil {
-		debuglog.WarnLog("installBinary: failed to chmod %s: %v", destPath, err)
+		_ = os.Remove(newPath) // best effort: the rename error is what matters
+		return fmt.Errorf("installBinary: failed to put the new file in place: %w", err)
 	}
 
 	// Remove old backup
-	oldPath := destPath + ".old"
 	if err := os.Remove(oldPath); err != nil && !os.IsNotExist(err) {
 		debuglog.WarnLog("installBinary: failed to remove backup %s: %v", oldPath, err)
 	}

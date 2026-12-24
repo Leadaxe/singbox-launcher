@@ -8,12 +8,14 @@
 package outbounds_configurator
 
 import (
+	"errors"
 	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -63,7 +65,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		// (Restore missing / Add / Edit / Del / preset toggle) приводит
 		// state в правильный shape: новые outbounds получают expected
 		// preset update patches; orphan entries дропаются. Idempotent.
-		syncOutboundsLocal(model)
+		wizardbusiness.SyncPresetDirections(model)
 		rows := collectRowsForUI(model)
 		items := make([]fyne.CanvasObject, 0, len(rows)+2)
 
@@ -290,6 +292,17 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 					}
 					if model.GlobalOutbounds[idx].Disabled == !on {
 						return // значение уже такое — перестраивать нечего
+					}
+					if on {
+						refusal := wizardbusiness.SwitchOnRefusal(model, func(after *wizardmodels.WizardModel) {
+							after.GlobalOutbounds[idx].Disabled = false
+						})
+						if refusal != "" {
+							enableCheck.Checked = false // SetChecked позвал бы этот же обработчик
+							enableCheck.Refresh()
+							dialog.ShowError(errors.New(refusal), parent)
+							return
+						}
 					}
 					model.GlobalOutbounds[idx].Disabled = !on
 					model.BumpRevision()

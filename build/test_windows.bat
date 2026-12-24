@@ -191,6 +191,14 @@ echo %PKGS%
 go test %TEST_FLAGS% -count=1 %PKGS% > "%TEST_LOG%" 2>&1
 set TEST_EXIT_CODE=%ERRORLEVEL%
 
+:: Window-free tests under /ui/, by name (build\ui_tests.txt); full run only
+if "%TEST_PACKAGE%"=="./..." if "%TEST_FLAGS%"=="-v" (
+    for /f "usebackq eol=# tokens=1,2" %%a in ("build\ui_tests.txt") do (
+        go test -v -count=1 -run "%%b" %%a >> "%TEST_LOG%" 2>&1
+        if !ERRORLEVEL! NEQ 0 set TEST_EXIT_CODE=1
+    )
+)
+
 :: Показываем содержимое лога на экране
 type "%TEST_LOG%"
 

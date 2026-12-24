@@ -17,7 +17,7 @@
 > «обязаны оба движка» и «умеет одна сторона» (см. абзац «Терминология» ниже).
 
 Статус: **черновик фазы 0** программы SPEC 103. Источник фактов — сверка
-`SPECS/103-F-O-LX_SHARED_CONTRACT/research/CHECK_TEMPLATE_ENGINE.md`, решения —
+`SPECS/103-F-C-LX_SHARED_CONTRACT/research/CHECK_TEMPLATE_ENGINE.md`, решения —
 `PLAN.md §9.C` и `DECISIONS.md` (D-011, D-012). Референсные реализации:
 
 - Go (desktop, singbox-launcher): `core/template/substitute.go`,
@@ -2029,7 +2029,7 @@ C7 = D-012):
 | C1 | bare `"@boolvar"`: Dart строгое `== 'true'` | trim + case-insensitive (§4.2 P1) | ✅ **закрыт** (D-056) | — |
 | C2 | `#notEmpty` на bool-var: Dart всегда true | семантика по типу (§4.2 P3) | ✅ **закрыт** (D-056): `_isNotEmptyTyped` | — |
 | C3 | `#if` без and/or: Go warn+true, нет load-валидации | load-ошибка; рантайм-фолбэк false (§4.1) | ✅ **закрыт** (D-058) с обеих сторон | — |
-| C4 | unresolved: Go `""`+warn, strict роняет пресет целиком | модель Dart: плейсхолдер / Dropped-каскад (§5, D-011) | ✅ **закрыт** (D-054): `SubstituteVarsInJSONCanon` в `substitute_canon.go`; legacy-режимы удалены, preset-путь и DNS-серверы на каноне (SPEC 143) | — |
+| C4 | unresolved: Go `""`+warn, strict роняет пресет целиком | модель Dart: плейсхолдер / Dropped-каскад (§5, D-011) | ✅ **закрыт** (D-054): `SubstituteVarsInJSONCanonWarnings` в `core/template/substitute.go`, обходчик — в `substitute_canon.go`; legacy-режимы удалены, preset-путь и DNS-серверы на каноне (SPEC 143) | — |
 | C5 | int-каст по хардкод-именам, ошибка → 0 | по объявленному `type` + clamp [0,65535]; не-число → строка (§2.2) | ✅ **закрыт полностью** (D-055, SPEC 143 / D-125): каст только по `type`, списков имён нет ни в одном движке | — |
 | C6 | `text_list` и `#in`-строка-`"@list"` отсутствуют в Dart | тип и обе формы `#in` — ядро (§2.2, §4.2 P4) | ✅ **закрыт** (D-056): `splitTextList`, `_inList` | — |
 | C7 ✅ | префикс тегов пресета отсутствовал в Dart | автопрефикс `<preset_id>:<tag>` (§6.2, D-012) | **закрыт в SPEC 106**: `namespacePresetTags` + heal-редирект старых ссылок (`healPresetTagPrefix`) | `preset_expand.dart`, `post_steps/heal_preset_tag_prefix.dart` |

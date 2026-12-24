@@ -98,14 +98,15 @@ type DaemonFacade interface {
 // daemonEndpoints — таблица группы /daemon/*.
 func (s *Server) daemonEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"GET", "/daemon/status", true, "Local daemon: pairing, service, core status", s.handleDaemonStatus},
-		{"POST", "/daemon/pair", true, "Pair with the local daemon (invite)", s.handleDaemonPair},
-		{"POST", "/daemon/unpair", true, "Forget local pairing (keys, pin, secret)", s.handleDaemonUnpair},
-		{"PATCH", "/daemon/settings", true, "Set daemon address and/or secret", s.handleDaemonSettings},
-		{"GET/POST", "/daemon/engine", true, "Get / switch core engine (classic|daemon)", s.handleDaemonEngine},
-		{"GET", "/daemon/commands", true, "Ready-to-run sudo commands (API never executes them)", s.handleDaemonCommands},
-		{"POST", "/daemon/raw/rest", true, "Raw admin-REST call to the local daemon", s.handleDaemonRawREST},
-		{"POST", "/daemon/raw/grpc", true, "Raw daemon.* gRPC call to the local daemon", s.handleDaemonRawGRPC},
+		{"GET", "/daemon/status", ClassRead, true, "Local daemon: pairing, service, core status", s.handleDaemonStatus},
+		{"POST", "/daemon/pair", ClassDangerous, true, "Pair with the local daemon (invite)", s.handleDaemonPair},
+		{"POST", "/daemon/unpair", ClassDangerous, true, "Forget local pairing (keys, pin, secret)", s.handleDaemonUnpair},
+		{"PATCH", "/daemon/settings", ClassDangerous, true, "Set daemon address and/or secret", s.handleDaemonSettings},
+		{"GET", "/daemon/engine", ClassRead, true, "Core engine in use (classic|daemon)", s.handleDaemonEngine},
+		{"POST", "/daemon/engine", ClassChange, true, "Switch core engine (classic|daemon)", s.handleDaemonEngine},
+		{"GET", "/daemon/commands", ClassRead, true, "Ready-to-run sudo commands (API never executes them)", s.handleDaemonCommands},
+		{"POST", "/daemon/raw/rest", ClassDangerous, true, "Raw admin-REST call to the local daemon", s.handleDaemonRawREST},
+		{"POST", "/daemon/raw/grpc", ClassDangerous, true, "Raw daemon.* gRPC call to the local daemon", s.handleDaemonRawGRPC},
 	}
 }
 

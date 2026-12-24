@@ -2,8 +2,6 @@ package presentation
 
 import (
 	"fmt"
-	"runtime"
-	"strings"
 
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
@@ -12,15 +10,10 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// SPEC 097 — переключение таргета конфига (local ⇄ remote).
+// SPEC 097 — таргет конфига (local или remote).
 //
-// Таргет — это не просто флаг в модели: он выбирает ФАЙЛ СОСТОЯНИЯ
-// (bin/wizard_states/state.json против bin/wizard_states/remote/state.json),
-// поэтому переключение = flush текущего state + чтение целевого + перерисовка.
-//
-// Флаш делается всегда и молча: пользователь, ткнувший в другой таргет, не
-// ожидает потерять правки, а модальный вопрос «сохранить?» на каждом
-// переключении раздражает сильнее, чем лишняя запись на диск.
+// Таргет выбирает ФАЙЛ СОСТОЯНИЯ: bin/wizard_states/state.json либо профиль
+// машины. За жизнь окна он не меняется, меняется только платформа машины.
 
 // ConfigTarget — текущий таргет модели ("local" | "remote").
 func (p *WizardPresenter) ConfigTarget() string {
@@ -40,73 +33,6 @@ func (p *WizardPresenter) ConfigMachineID() string {
 		return ""
 	}
 	return p.model.Target.MachineIDOrEmpty()
-}
-
-// SwitchConfigTarget переключает таргет: сохраняет текущее состояние в его
-// директории, затем читает состояние нового таргета и перезагружает модель.
-//
-// Для нового (ещё не существующего) remote-состояния LoadCurrentState вернёт
-// ошибку — это не сбой, а первый заход: модель остаётся как есть, но уже
-// помечена remote, и первый Save создаст bin/wizard_states/remote/state.json.
-func (p *WizardPresenter) SwitchConfigTarget(next string) {
-	if p.model == nil {
-		return
-	}
-	next = strings.ToLower(strings.TrimSpace(next))
-	if next != constants.ConfigTargetRemote {
-		next = constants.ConfigTargetLocal
-	}
-	if next == p.ConfigTarget() {
-		return
-	}
-
-	prev := p.ConfigTarget()
-
-	// 1. Flush текущего таргета — store ещё смотрит на СТАРУЮ директорию,
-	// потому что p.model.Target пока не переставлен.
-	if err := p.SaveCurrentState(); err != nil {
-		debuglog.WarnLog("SwitchConfigTarget: flush of %s state failed: %v", prev, err)
-	}
-
-	// 2. Переставляем таргет: с этого момента GetStateStore() отдаёт store
-	// новой директории.
-	nextSpec := targetSpecFor(next, p.model.Target)
-	p.model.Target = nextSpec
-	p.model.SyncTemplateToTarget()
-	debuglog.InfoLog("SwitchConfigTarget: %s → %s (%s/%s)", prev, next,
-		nextSpec.GOOS, nextSpec.GOARCH)
-
-	// 3. Читаем состояние нового таргета.
-	stateFile, err := p.GetStateStore().LoadCurrentState()
-	if err != nil {
-		debuglog.InfoLog("SwitchConfigTarget: no existing %s state (%v) — starting from current model", next, err)
-		p.MarkAsChanged()
-		p.invalidateParsedNodes()
-		p.refreshAfterTargetChange()
-		return
-	}
-	if err := p.LoadState(stateFile); err != nil {
-		debuglog.ErrorLog("SwitchConfigTarget: restore %s state failed: %v", next, err)
-		return
-	}
-	// LoadState восстанавливает Target из meta прочитанного файла. Если файл
-	// legacy (без meta.target) — там окажется local, и следующий flush записал
-	// бы remote-состояние в local/state.json, затирая его. Переставляем
-	// обратно на тот таргет, чью директорию мы читали; расхождение с файлом
-	// помечаем как несохранённое, чтобы meta дописалась.
-	if !sameTarget(p.model.Target, nextSpec) {
-		p.model.Target = nextSpec
-		p.model.SyncTemplateToTarget()
-		p.MarkAsChanged()
-	}
-	p.invalidateParsedNodes()
-	p.refreshAfterTargetChange()
-}
-
-// sameTarget сравнивает таргеты по значимым полям (роль + платформа).
-func sameTarget(a, b wizardtemplate.TargetSpec) bool {
-	a, b = a.Normalized(), b.Normalized()
-	return a.Target == b.Target && a.GOOS == b.GOOS && a.GOARCH == b.GOARCH
 }
 
 // refreshAfterTargetChange — перерисовка после смены таргета/платформы.
@@ -168,36 +94,6 @@ func (p *WizardPresenter) SetTargetPlatform(goos, goarch string) {
 	p.refreshAfterTargetChange()
 }
 
-// targetSpecFor собирает TargetSpec для таргета, сохраняя ранее выбранную
-// платформу remote. Для local платформа всегда runtime'а: собирать конфиг
-// «для этой машины, но под другую ОС» бессмысленно.
-func targetSpecFor(target string, prev wizardtemplate.TargetSpec) wizardtemplate.TargetSpec {
-	if target != constants.ConfigTargetRemote {
-		return wizardtemplate.LocalTarget()
-	}
-	goos, goarch := prev.GOOS, prev.GOARCH
-	// Свежий remote: платформа хоста — плохой дефолт (лаунчер на mac, роутер
-	// на linux), поэтому начинаем с linux как самого частого случая.
-	if !prev.Normalized().IsRemote() || strings.TrimSpace(goos) == "" {
-		goos = "linux"
-	}
-	if strings.TrimSpace(goarch) == "" {
-		goarch = runtime.GOARCH
-	}
-	// MachineID и каталоги переезжают из prev: переключатель local⇄remote
-	// меняет ТАРГЕТ, а не машину — окно как было открыто на своей строке, так
-	// на ней и остаётся. Потерять их здесь значит увести следующий Save в
-	// singleton-папку вместо профиля этой машины.
-	return wizardtemplate.TargetSpec{
-		GOOS:        goos,
-		GOARCH:      goarch,
-		Target:      constants.ConfigTargetRemote,
-		MachineID:   prev.MachineIDOrEmpty(),
-		ResourceDir: prev.ResourceDir,
-		SrsLocalDir: prev.SrsLocalDir,
-	}.Normalized()
-}
-
 // targetSpecFromStateMeta восстанавливает TargetSpec из meta-полей state'а.
 // Файлы, записанные до SPEC 097, не имеют meta.target — они нормализуются в
 // local-таргет текущей машины, то есть читаются ровно как раньше.
@@ -255,6 +151,8 @@ func (p *WizardPresenter) invalidateParsedNodes() {
 	p.model.GeneratedEndpoints = nil
 	p.model.NodeLinks = nil
 	p.model.GeneratedRecordFlags = nil
+	p.model.GeneratedNodeOrigins = nil
+	p.model.GeneratedRuleTargets = nil
 	p.model.OutboundStats = wizardmodels.OutboundStats{}
 	p.model.BumpRevision()
 	p.model.PreviewNeedsParse = true

@@ -18,10 +18,13 @@ import (
 	"fyne.io/fyne/v2"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
+	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/linkscheme"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -147,7 +150,9 @@ func (ac *AppController) switchToProxyAction() dialogs.Action {
 		go func() {
 			if err := ac.SwitchToProxyMode(); err != nil {
 				debuglog.ErrorLog("switch to proxy mode: %v", err)
-				ac.ShowRebuildError(err)
+				if !IsConfigRejected(err) { // отказ ядра уже показан
+					ac.ShowRebuildError(err)
+				}
 			}
 		}()
 	}
@@ -251,6 +256,7 @@ func (ac *AppController) startElevatedInstance(args []string) error {
 // как были (автозапуск в трее остаётся в трее).
 func restartArgs(l paths.Layout, withStart, keepLaunchFlags bool) []string {
 	var args []string
+	link := ""
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case HandoffFlagName:
@@ -259,13 +265,25 @@ func restartArgs(l paths.Layout, withStart, keepLaunchFlags bool) []string {
 			if !keepLaunchFlags {
 				return
 			}
+		case linkscheme.FlagName:
+			// Ссылка, с которой запустили лаунчер: уже открытая не повторяется.
+			if keepLaunchFlags {
+				link = f.Value.String()
+			}
+			return
 		}
 		args = append(args, "-"+f.Name+"="+f.Value.String())
 	})
 	if withStart {
 		args = append(args, "-"+startFlagName)
 	}
-	return append(args, "-"+HandoffFlagName+"="+l.Handoff(os.Getpid()))
+	args = append(args, "-"+HandoffFlagName+"="+l.Handoff(os.Getpid()))
+	// Последней: после -link на первом месте остальные флаги отбрасываются
+	// (trustedArgs в main.go).
+	if link != "" {
+		args = append(args, "-"+linkscheme.FlagName+"="+link)
+	}
+	return args
 }
 
 // SwitchToProxyMode — «Switch to proxy mode» (SPEC 139 §4): в state
@@ -341,32 +359,31 @@ func (ac *AppController) ShowKillNeedsElevation() {
 }
 
 // setLocalStateVars записывает переменные в state.json локального профиля
-// (load → правка vars → Save; новые — в конец списка). Пересборку делает
+// (новые — в конец списка) и извещает открытый Конфигуратор. Пересборку делает
 // вызывающий.
 func setLocalStateVars(ac *AppController, vars []state.SettingVar) error {
 	if ac == nil || ac.FileService == nil {
 		return errors.New("core: no controller")
 	}
-	statePath := platform.GetWizardStatePath(ac.FileService.Layout.Data)
-	s, err := state.Load(statePath)
-	if err != nil {
-		return fmt.Errorf("load state: %w", err)
-	}
-	for _, v := range vars {
-		found := false
-		for i := range s.Vars {
-			if s.Vars[i].Name == v.Name {
-				s.Vars[i].Value = v.Value
-				found = true
-				break
+	err := state.Update(platform.GetWizardStatePath(ac.FileService.Layout.Data), func(s *state.State) error {
+		for _, v := range vars {
+			found := false
+			for i := range s.Vars {
+				if s.Vars[i].Name == v.Name {
+					s.Vars[i].Value = v.Value
+					found = true
+					break
+				}
+			}
+			if !found {
+				s.Vars = append(s.Vars, v)
 			}
 		}
-		if !found {
-			s.Vars = append(s.Vars, v)
-		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	if err := s.Save(statePath); err != nil {
-		return fmt.Errorf("save state: %w", err)
-	}
+	ac.publishStateWritten(events.StateSourceAppSetting, []string{"vars"}, constants.ConfigTargetLocal, "")
 	return nil
 }

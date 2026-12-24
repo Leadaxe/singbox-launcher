@@ -221,6 +221,13 @@ func newNodeFormBlock(
 	return b
 }
 
+// setScroll — прокрутка вкладки, в которой стоит блок (NodeForm.SetScroll).
+func (b *nodeFormBlock) setScroll(s *container.Scroll) {
+	if b != nil && b.form != nil {
+		b.form.SetScroll(s)
+	}
+}
+
 func (b *nodeFormBlock) setStatus(text string) {
 	b.status.SetText(text)
 	if text == "" {

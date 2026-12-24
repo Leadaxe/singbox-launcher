@@ -1,6 +1,6 @@
 package backup
 
-// Файл правил и ссылка lxbox://rules: (BACKUP.md §12, контракт 1.1.241;
+// Файл правил и ссылка lxbox://rules/ (BACKUP.md §12, контракт 1.1.241;
 // SPEC 220). Записи файла — те же, что в бэкапе: правило читается путём
 // записи бэкапа (readRuleBody, decode10Rule), а не своим разбором.
 
@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"strings"
 
+	"singbox-launcher/core/lxboxlink"
 	"singbox-launcher/core/state"
 )
 
@@ -30,8 +31,8 @@ const (
 	// RulesFileMaxBytes — предел файла по адресу и распакованных данных ссылки.
 	RulesFileMaxBytes = 5 << 20
 
-	ruleLinkScheme = "lxbox://"
-	ruleLinkAction = "rules"
+	// RuleLinkPrefix — начало ссылки, которую пишет сторона (BACKUP.md §13).
+	RuleLinkPrefix = lxboxlink.Scheme + "://" + lxboxlink.ActionRules + "/"
 )
 
 // Тексты ошибок — общие с LxBox (BACKUP.md §12); UI пропускает их через
@@ -87,8 +88,9 @@ type RuleLinkTarget struct {
 	URL  string
 }
 
-// ParseRuleLink разбирает вставленный текст: `lxbox://rules:<данные>`,
-// `lxbox://rules:https://…` или голый `https://…`.
+// ParseRuleLink разбирает вставленный текст: `lxbox://rules/<данные>`,
+// `lxbox://rules/https://…` или голый `https://…`. Прежние записи
+// `lxbox://rules:…` и `lxbox:rules:…` тоже читаются.
 func ParseRuleLink(text string) (RuleLinkTarget, error) {
 	s := strings.TrimSpace(text)
 	if s == "" {
@@ -97,15 +99,13 @@ func ParseRuleLink(text string) (RuleLinkTarget, error) {
 	if u, ok, err := httpsAddress(s); ok {
 		return RuleLinkTarget{URL: u}, err
 	}
-	if !hasPrefixFold(s, ruleLinkScheme) {
+	action, payload, ok := lxboxlink.Split(s)
+	if !ok {
 		return RuleLinkTarget{}, ruleLinkErr(RuleLinkTextDamaged)
 	}
-	rest := s[len(ruleLinkScheme):]
-	colon := strings.IndexByte(rest, ':')
-	if colon < 0 || !strings.EqualFold(rest[:colon], ruleLinkAction) {
+	if action != lxboxlink.ActionRules {
 		return RuleLinkTarget{}, ruleLinkErr(RuleLinkTextUnsupported)
 	}
-	payload := strings.TrimSpace(rest[colon+1:])
 	// Адрес может прийти процент-закодированным (`https%3A%2F%2F…`).
 	if hasPrefixFold(payload, "https%3a") || hasPrefixFold(payload, "http%3a") {
 		if u, err := url.PathUnescape(payload); err == nil {
@@ -260,7 +260,7 @@ func EncodeRuleLink(f RulesFile) (string, error) {
 	if err := w.Close(); err != nil {
 		return "", err
 	}
-	return ruleLinkScheme + ruleLinkAction + ":" + base64.RawURLEncoding.EncodeToString(z.Bytes()), nil
+	return RuleLinkPrefix + base64.RawURLEncoding.EncodeToString(z.Bytes()), nil
 }
 
 // RulesFileFor — файл правил из записей получателя: правила (без id и num —

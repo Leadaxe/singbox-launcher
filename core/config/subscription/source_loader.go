@@ -182,15 +182,19 @@ func SubscriptionURLOfLink(line string) (string, bool) {
 // `X, X-2, X` раньше давала два тега `X-2`, и ядро отвергало весь массив
 // outbounds — дубль тега для sing-box фатален.
 func MakeTagUnique(tag string, tagCounts map[string]int, logPrefix string) string {
-	if tagCounts[tag] == 0 {
-		// First occurrence of this tag
-		tagCounts[tag] = 1
-		return tag
-	}
 	occurrence := tagCounts[tag] + 1
-	uniqueTag := uniquifyAgainstCounts(tag, tagCounts)
+	uniqueTag := UniqueTag(tag, tagCounts)
+	if occurrence == 1 {
+		return uniqueTag
+	}
 	debuglog.WarnLog("%s: Duplicate tag '%s' found (occurrence #%d), renamed to '%s'", logPrefix, tag, occurrence, uniqueTag)
 	return uniqueTag
+}
+
+// UniqueTag — MakeTagUnique без записи в журнал: для показа, который
+// пересчитывает имена на каждую перерисовку.
+func UniqueTag(tag string, tagCounts map[string]int) string {
+	return uniquifyAgainstCounts(tag, tagCounts)
 }
 
 // LogDuplicateTagStatistics logs statistics about duplicate tags found during processing

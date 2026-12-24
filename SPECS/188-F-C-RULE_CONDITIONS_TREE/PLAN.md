@@ -44,7 +44,7 @@
 | `contract/corpus/backup/` | `v11_rule_refs_in_body` (новая форма, `lx_backup: 3`), `v10_rule_refs_on_record` (старая форма, `lx_backup: 2` → ожидание новой) |
 | `contract/VERSION`, `contract/README.md` | 1.1.179, строка changelog |
 | `contract/TASKS_LXBOX.md` | §182 |
-| `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md` | D-156 (дерево и `refs` в теле), D-157 (схема тегов) |
+| `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md` | D-156 (дерево и `refs` в теле), D-157 (схема тегов) |
 
 ### Таблица условий
 

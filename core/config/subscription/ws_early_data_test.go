@@ -64,7 +64,7 @@ func TestParseNodesFromXrayJSONArray_WS_EarlyData(t *testing.T) {
 		]
 	  }
 	]`
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

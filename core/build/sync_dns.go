@@ -19,25 +19,20 @@ const (
 // DNSScalars — DNS-поля state, которые материализуются в template vars.
 //
 // Соответствует полям WizardModel.DNS* (`DNSStrategy`, `DNSFinal`,
-// `DefaultDomainResolver`, `DefaultDomainResolverUnset`); вызывающий
+// `DefaultDomainResolver`); вызывающий
 // слой извлекает их в эту структуру перед передачей в core/build.
 // (IndependentCache УДАЛЕНО — sing-box 1.14 deprecation.)
 type DNSScalars struct {
 	Strategy              string
 	Final                 string
 	DefaultDomainResolver string
-
-	// DefaultDomainResolverUnset — true, если пользователь намеренно очистил
-	// поле (вместо «не задано» с unset=false). Влияет на наличие ключа
-	// в final route.default_domain_resolver.
-	DefaultDomainResolverUnset bool
 }
 
 // ApplyDNSScalarsToVars копирует DNS-scalars из cfg в vars-map, но только
 // для тех имён, что объявлены как template-vars (через `template.TemplateData.Vars`).
 //
 // Семантика 1:1 с `ui/wizard/business/dns_settings_vars.go::SyncDNSModelToSettingsVars`:
-//   - если var объявлена в шаблоне И значение пустое (или Unset для resolver) → удаляем ключ;
+//   - если var объявлена в шаблоне И значение пустое → удаляем ключ;
 //   - если var объявлена И значение непустое → ставим (после TrimSpace);
 //   - если var НЕ объявлена в шаблоне → не трогаем vars (даже если значение есть).
 //
@@ -77,13 +72,10 @@ func ApplyDNSScalarsToVars(td *template.TemplateData, cfg DNSScalars, vars map[s
 	}
 
 	if templateDeclaresVar(td.Vars, varDNSDefaultDomainResolver) {
-		switch {
-		case cfg.DefaultDomainResolverUnset:
+		if v := strings.TrimSpace(cfg.DefaultDomainResolver); v != "" {
+			vars[varDNSDefaultDomainResolver] = v
+		} else {
 			delete(vars, varDNSDefaultDomainResolver)
-		case strings.TrimSpace(cfg.DefaultDomainResolver) == "":
-			delete(vars, varDNSDefaultDomainResolver)
-		default:
-			vars[varDNSDefaultDomainResolver] = strings.TrimSpace(cfg.DefaultDomainResolver)
 		}
 	}
 }

@@ -18,7 +18,7 @@
     "go": [
       "core/config/nodeflow/sanitize.go:sanitizer.object (wildcard `*`: неописанный ключ копируется)",
       "core/config/nodeflow/emit.go:emitObject (слот `*`)",
-      "core/config/registry/registry.go:Registry.Form",
+      "core/config/registry/query.go:Registry.Form",
       "core/config/endpoint_schemes.go:IsEndpointScheme"
     ],
     "dart": [

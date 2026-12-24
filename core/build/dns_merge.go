@@ -17,12 +17,6 @@ type DNSConfig struct {
 	// Wizard-only поля стрипаются перед merge'ом.
 	Servers []json.RawMessage
 
-	// RulesText — текст из редактора DNS rules. Принимает форматы:
-	//   - полный JSON-объект {"rules":[...]}
-	//   - голый JSON-массив [...]
-	//   - legacy-многострочный (один объект на строку; # и пустые — комментарии)
-	RulesText string
-
 	// Final — переопределение dns.final. Пусто → используется тег первого enabled-сервера.
 	Final string
 
@@ -41,7 +35,7 @@ type DNSConfig struct {
 //  1. Парсит templateDNS как map (если пуст — пустой map);
 //  2. Заменяет ключ "servers" на отфильтрованный + stripped список из cfg.Servers
 //     (wizard-only поля description/enabled убираются; disabled-серверы пропускаются);
-//  3. Парсит cfg.RulesText → массив объектов; кладёт под ключ "rules";
+//  3. Опустошает "rules": правила добавляет MergePresetsIntoDNS;
 //  4. cfg.Final (или fallback — тег первого enabled-сервера) → "final";
 //     пусто и нет fallback'а — ключ удаляется из map;
 //  5. cfg.Strategy непустой → "strategy"; иначе ключ из шаблона остаётся;
@@ -84,11 +78,7 @@ func MergeDNSSection(templateDNS json.RawMessage, cfg DNSConfig) (json.RawMessag
 	}
 	dnsObj["servers"] = servers
 
-	rules, err := ParseDNSRulesText(cfg.RulesText)
-	if err != nil {
-		return nil, err
-	}
-	dnsObj["rules"] = rules
+	dnsObj["rules"] = nil
 
 	final := strings.TrimSpace(cfg.Final)
 	if final == "" {

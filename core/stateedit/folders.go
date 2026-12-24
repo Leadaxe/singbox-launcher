@@ -2,7 +2,7 @@ package stateedit
 
 // Папки (kind=folder) — контейнеры собственных узлов пользователя: завести
 // пустую, как «Add folder» Конфигуратора, и удалить. Подписка здесь не
-// папка: её состав ведёт провайдер, и заводится и удаляется она не тут.
+// папка: её состав ведёт провайдер (subscriptions.go).
 
 import (
 	"strings"
@@ -64,6 +64,14 @@ func AddFolder(st *state.State, name string, enabled bool) (FolderView, error) {
 	return folderView(&st.Sources[len(st.Sources)-1]), nil
 }
 
+// FolderPlace — индекс папки по ULID, затем по имени; подписка не папка.
+func FolderPlace(st *state.State, ref string) (int, error) {
+	if strings.TrimSpace(ref) == "" {
+		return -1, fieldErr("folder", "folder is required")
+	}
+	return findFolder(st, ref)
+}
+
 // DeleteFolderResult — исход удаления папки.
 type DeleteFolderResult struct {
 	ID   string `json:"id"`
@@ -99,6 +107,13 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 	if n := len(folder.Nodes); n > 0 && !withNodes {
 		return nil, fieldErr("with_nodes", "folder %q holds %d node(s): pass with_nodes=1 to delete them together with the folder", ref, n)
 	}
+	return deleteContainer(st, idx), nil
+}
+
+// deleteContainer удаляет папку или подписку idx вместе с узлами и снимает
+// ссылки на них.
+func deleteContainer(st *state.State, idx int) *DeleteFolderResult {
+	folder := st.Sources[idx]
 	st.Sources = append(st.Sources[:idx], st.Sources[idx+1:]...)
 
 	res := &DeleteFolderResult{
@@ -110,7 +125,9 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 	for i := range folder.Nodes {
 		n := &folder.Nodes[i]
 		res.NodesRemoved = append(res.NodesRemoved, n.Tag)
-		res.LinksRemoved = append(res.LinksRemoved, dropNodeLinks(st, state.NodeLink{FolderID: fid, Tag: n.Tag})...)
+		links, dangling := dropNodeLinks(st, state.NodeLink{FolderID: fid, Tag: n.Tag})
+		res.LinksRemoved = append(res.LinksRemoved, links...)
+		res.Dangling = append(res.Dangling, dangling...)
 		if isTailscaleNode(n) {
 			res.TailscaleStateDirs = append(res.TailscaleStateDirs, config.TailscaleStateDirNameFor(n.StateDirID, folder.TagPolicy.FinalTag(n.Tag)))
 		}
@@ -126,7 +143,7 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 			}
 		}
 	}
-	return res, nil
+	return res
 }
 
 // findContainer — индекс папки или подписки по ULID, затем по имени: цель
@@ -190,7 +207,7 @@ func resolveDetour(st *state.State, known map[string]bool, blockTag string, ref 
 // dropRootName — уход корневого имени tag: NodeLink корня на него снимаются,
 // строки `include` Направлений гаснут, ссылки по имени только называются.
 func dropRootName(st *state.State, tag string) (links, directions, dangling []string) {
-	links = dropNodeLinks(st, state.NodeLink{Tag: tag})
+	links, dangling = dropNodeLinks(st, state.NodeLink{Tag: tag})
 	for i := range st.Directions {
 		d := &st.Directions[i]
 		kept := d.AddOutbounds[:0:0]
@@ -204,5 +221,5 @@ func dropRootName(st *state.State, tag string) (links, directions, dangling []st
 			directions = append(directions, d.Tag)
 		}
 	}
-	return links, directions, nameRefs(st, tag)
+	return links, directions, append(dangling, nameRefs(st, tag)...)
 }

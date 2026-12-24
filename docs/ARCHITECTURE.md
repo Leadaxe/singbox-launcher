@@ -2,108 +2,92 @@
 
 **🌐 Language**: English | [Русский](ARCHITECTURE.ru.md)
 
-> Status: layer model and ADRs current as of [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) (architecture refactor &
-> cleanup); §11 covers the core-engine and remote-machine seams added by SPEC
-> 096–099. Branch `develop`.
-> This document describes the **layer model, dependency rules, event system, state
-> model, data flow, and build pipeline** of the application, plus the Architecture
-> Decision Records (ADRs) that govern them.
+> Checked against the code on 2026-12-24 (state schema v10), branch `develop`.
+> The document describes the layers, the dependency rules, events, the state
+> model, data flow and the build, plus the Architecture Decision Records (ADRs).
+> Files and line numbers are named only where a symbol is not enough to find the place.
 >
 > Companion documents:
-> - **[ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md)** — per-package / per-file inventory (section 8), grouped by layer.
-> - **[DATA_FLOW.md](DATA_FLOW.md)** — load / save / build / preset-toggle / edit-dialog flows (storage-time view).
-> - **[WIZARD_STATE.md](WIZARD_STATE.md)** — `state.json` v6 schema.
+> - **[ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md)** — package inventory, by layer.
+> - **[DATA_FLOW.md](DATA_FLOW.md)** — load / save / build / preset-toggle / edit-dialog flows and the build in detail.
+> - **[WIZARD_STATE.md](WIZARD_STATE.md)** — `state.json` schema v10.
 > - **[TEMPLATE_REFERENCE.md](TEMPLATE_REFERENCE.md)** — `wizard_template.json` schema, presets, vars, `#if`.
-> - **[ParserConfig.md](ParserConfig.md)** — subscription parser / share-URI reference.
+> - **[Protocols.md](Protocols.md)** — protocols and link formats.
 > - **[API.md](API.md)** — Debug HTTP API reference.
-> - **[DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md)** — daemon core engine, pairing, remote machines (user-facing view of §11).
+> - **[SECURITY_MODEL.md](SECURITY_MODEL.md)** — what runs with elevated rights and the rules for that code.
+> - **[DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md)** — daemon engine, pairing, remote machines (user-facing view of §11).
 
 ---
 
 ## 1. Overview
 
-`singbox-launcher` is a cross-platform (Windows / macOS / Linux) desktop GUI that
-manages a sing-box VPN core. It is written
-in Go with [Fyne](https://fyne.io) for the UI. The launcher downloads and pins a
-sing-box binary — specifically the [`sing-box-lx`](https://github.com/Leadaxe/sing-box-lx)
-fork (`constants.RequiredCoreVersion` — see `internal/constants/constants.go` for the current pin; built with the `with_xhttp` +
-`with_awg` build tags and fetched from the fork's GitHub Releases; the fork builds
-every platform, including the Windows 7 (`windows/386`) `legacy-windows-7` asset,
-so XHTTP/AWG work there too — there is no upstream/legacy split anymore). It fetches
-and parses proxy subscriptions (VLESS / VMess / Trojan /
-Shadowsocks / Hysteria2 / TUIC / SSH / SOCKS / Naive / WireGuard, plus the Xray
-JSON-array format, Amnezia `vpn://` profiles and pasted WG/AWG `[Interface]/[Peer]`
-conf text) — including the **XHTTP** transport (`type=xhttp` for VLESS/VMess/Trojan,
-parsed, generated into `config.json`, and round-tripped to share URIs) and
-**AmneziaWG 2.0** on WireGuard endpoints (obfuscation params `jc`/`jmin`/`jmax`,
-`s1`–`s4`, `h1`–`h4` — single values or `lo-hi` randomization ranges, CPS packets
-`i1`–`i5`; AWG endpoint MTU kept as written, 1360 when absent) —
-and assembles a working `config.json` from a user-edited **state** plus a
-versioned **template**. A configuration **wizard** (the "configurator") lets users
-edit subscription sources, global outbounds, routing rules, and DNS, all preview-
-rendered against the same resolver pipeline the final build uses.
+`singbox-launcher` is a desktop GUI for Windows, macOS and Linux that manages a
+sing-box VPN core. It is written in Go with [Fyne](https://fyne.io). The launcher
+downloads and pins the core — the [`sing-box-lx`](https://github.com/Leadaxe/sing-box-lx)
+fork, version `constants.RequiredCoreVersion`. The fork builds every platform,
+Windows 7 (`windows/386`) included.
 
-The runtime side launches and supervises the sing-box process (crash/restart state
-machine, power sleep/resume handling, phantom WinTun-adapter cleanup on Windows),
-talks to the running core through the Clash API (proxy list, switch, delay tests),
-exposes an optional inbound Debug HTTP API for introspection/automation, and runs a
-Traffic Profiler.
+The launcher fetches and parses proxy subscriptions, share links, Xray JSON,
+Amnezia `vpn://` profiles, WireGuard `.conf` and OpenVPN `.ovpn` text, and assembles `config.json`
+from a user-edited **state** and a versioned **template**. The supported protocols
+are the schemes of the contract registry:
+[contract/docs/generated/index.md](../contract/docs/generated/index.md). The
+**Configurator** edits sources, Directions (outbound groups), routing rules, DNS
+and settings; its preview goes through the same resolvers as the final build.
 
-Since [SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md)–099 the "running core" is no longer necessarily a child process on
-this machine. A `CoreBackend` seam makes two engines interchangeable — *classic*
-(spawn `sing-box run`, Clash HTTP) and *daemon* (macOS: the core lives inside the
-long-lived `sing-box lxd` service, driven over gRPC + admin REST) — and the same
-gRPC client drives **remote machines** (router, VPS, another Mac), each with its
-own wizard profile, built config, deploy, traffic profiler and host-telemetry
-window. See §11.
+At run time the launcher starts and supervises the core (restart after a crash,
+sleep and wake, cleanup of phantom WinTun adapters on Windows), reads the proxy
+list and delays, serves an optional Debug HTTP API and runs a Traffic Profiler.
 
-The codebase is organized into strict downward-dependency layers
-(L0–L7); [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) codified those layers, removed dead code, de-duplicated leaf
-helpers, and split most large monolith files — while deliberately deferring the
-high-risk lifecycle/UI-controller decompositions that need GUI runtime verification.
+The running core is not necessarily a child process of the launcher. The
+`CoreBackend` seam has two engines: *classic* spawns `sing-box run` and talks to it
+over the Clash HTTP API; *daemon* (macOS and Windows 10/11 x64 and arm64) drives
+the core inside the long-lived `sing-box lxd` service over gRPC and admin REST. The
+same gRPC client drives **remote machines** (router, VPS, another computer), each
+with its own profile, built config, deploy, profiler and telemetry window. See §11.
 
 ---
 
 ## 2. Layer model (L0 → L7)
 
-The codebase is organized into **eight layers**. The cardinal rule:
+The codebase has **eight layers** and one rule:
 
-> **Imports flow downward only.** A package in layer L*n* may import packages in
-> L*n* or any lower layer, but must never import a higher layer. Where a lower
-> layer needs to reach "up" (e.g. domain code notifying the UI), it does so through
-> an **interface** (`UIUpdater`, `ControllerFacade`, `PresetLite`) or a **callback /
-> EventBus**, never a concrete import.
+> **Imports flow downward only.** A package of layer L*n* imports packages of L*n*
+> or lower. Where a lower layer needs to reach up, it goes through an interface
+> (`UIUpdater`, `ControllerFacade`, `PresetLite`), a callback or the EventBus.
 
 | Layer | Name | Packages | Responsibility |
 |-------|------|----------|----------------|
-| **L0** | platform | `internal/platform`, `internal/paths` | OS abstraction behind a unified interface: power sleep/wake, HWID device-info, process enumeration, WinTun ghost-adapter cleanup, canonical filesystem path getters. `internal/paths` ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)) resolves the AppDir/DataDir/LogDir layout — a package-leaf below `platform`, which imports it. Depends only on stdlib + `debuglog`/`constants`. No upward imports. |
-| **L1** | shared-internal (leaf utilities) | `internal/locale`, `internal/srstag`, `internal/outboundutil`, `internal/urlsafe`, `internal/debuglog`, `internal/constants`, `internal/traffic`, `internal/textnorm`, `internal/urlredact`, `internal/ctxutil`, `internal/process`, `internal/wizardsync`, `internal/lxdclient` | Self-contained, dependency-free helpers reused across layers: i18n catalog, content-addressed SRS tag hashing, reject/drop outbound→rule mapping (single source of truth shared by core + UI), URL-scheme allowlist, leveled logging, traffic profiler (decoupled, stdlib-only), tag display normalization, URL redaction, and the mTLS client for the `sing-box lxd` daemon (pinning, invite parsing, per-machine identity — no app state). |
-| **L2** | core-domain (state + build + config + template) | `core/state`, `core/snapshot`, `core/build`, `core/config`, `core/config/subscription`, `core/config/configtypes`, `core/config/parser`, `core/template`, `core/stateedit` | Pure domain: state schema/load/save/migration, the JSON build pipeline and pure resolvers, subscription fetch/parse/encode and outbound generation, template load + preset extraction, snapshot capture; `core/stateedit` ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) — single-entry edits of a `state.State` (add a server with an optional detour, delete a server, add/delete a folder, a routing rule, a DNS server or rule) that mirror the Configurator's buttons: link/`.conf`/`vpn://`/JSON parsing over `core/config`, root-namespace tag uniqueness (`state.TakenRootTags`), NodeLink cleanup on delete; it neither saves nor rebuilds — the caller (Debug API) does, under its own mutex. Pure functions where possible; **no Fyne, no `AppController`**. |
-| **L3** | services + lifecycle | `core/services`, `core/uiservice`, `core/events`, `core` (`controller.go`, `process_service.go`, `config_service.go`, `rebuild.go`, `auto_update.go`, `backend*.go`, `daemon_manager*.go`, `main.go`, downloaders) | Stateful service implementations (`FileService`/`APIService`/`StateService`/`SRSDownloader`, the remote-machine registry / transport / deploy-resource collector), the UI-callback container (no Fyne deps), the typed `EventBus`, app/process lifecycle orchestration, and the `CoreBackend` engine seam (`LegacyBackend` / `DaemonBackend`). **Owns the EventBus and all DI wiring.** |
-| **L4** | api / remote-control | `api`, `core/debugapi` | Outbound Clash API client (`api/`) and inbound Debug HTTP API (`core/debugapi`) that introspects/controls the app through a `ControllerFacade` interface. Both sit above domain but are reachable from services; `debugapi` talks to the controller only via an interface. |
-| **L5** | ui-presentation (configurator MVP) | `ui/configurator/presentation`, `ui/configurator/business`, `ui/configurator/models`, `ui/configurator/configurator.go`, `ui/configurator/utils` | MVP layers for the wizard: **presentation** (orchestration + `fyne.Do` dispatch), **business** (pure logic behind the `UIUpdater` interface — never imports Fyne), **models** (pure `WizardModel` + slot/order containers). `business → models → core-domain`; `presentation → business`; **business never imports presentation**. |
-| **L6** | ui-views (tabs / dialogs / root) | `ui` (`app.go` + `*_tab.go`), `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/traffic` | Fyne views: root tab strip, main tabs (Local = proxy list + core dashboard, Remote = proxy list + machine list, then Settings / Diagnostics / Help), configurator tabs/dialogs, outbounds configurator, traffic profiler window, and the per-machine windows (add-machine, connection settings, host telemetry, resources, machine profiler, the Service window, the machine's live core log). The Service window (`ui/service_*.go`, [SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)) is one view for the local daemon and for each machine — see §11.8. Subscribes to EventBus / UIService callbacks; reads core-domain for rendering. |
-| **L7** | ui-widgets / assets | `internal/fynewidget`, `ui/icons`, `ui/components` | Reusable, self-contained Fyne building blocks and assets: hover rows, check-with-content, hover forwarding, tooltips, scroll gutter, embedded SVG icons. Pure Fyne composition, with no dependency on `core` (the former `click_redirect.go` exception was removed — see §3, V1). |
+| **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform`, `internal/linkscheme` | Constants and logging; the AppDir / DataDir / LogDir layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); the OS behind one interface: sleep and wake, device info, processes, elevation, autostart, the Windows service, native file dialogs, atomic file replacement. |
+| **L1** | shared-internal | `internal/locale`, `internal/ctxutil`, `internal/daemonpb`, `internal/emojitag`, `internal/jsonfmt`, `internal/lxdclient`, `internal/outboundutil`, `internal/textnorm`, `internal/traffic`, `internal/urlredact`, `internal/urlsafe`, `internal/wizardsync`, `internal/dialogs`, `api` | Leaf helpers used by several layers: translations and `settings.json`, the mTLS client of the `lxd` daemon and its gRPC stubs, the Traffic Profiler engine, the Clash API client, URL and tag helpers, shared dialogs (the only package here with Fyne). |
+| **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` with `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance`, `core/lxboxlink` | The domain: state schema, load, save and migration; template and presets; node parsing and emission by registry tables; the config build; LX Backup; WARP registration. **No Fyne and no `AppController`.** |
+| **L3** | services + lifecycle | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
+| **L4** | remote control | `core/debugapi` | The inbound Debug HTTP API. Reaches the controller only through `ControllerFacade`. |
+| **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | The Configurator's model, its logic behind `UIUpdater`, and the presenter that connects them to the window. `business` never imports `presentation`. |
+| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Mixins, Final, plus Target for a machine. |
+| **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `ui/icons` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
+
+Outside the layers: the root `main` package (flags, layout, controller, event
+loop), `contract` (the embedded registry shared with LxBox, read by L2 and L3), and
+the tools `contract/tools/gendocs` and `tools/*`.
 
 ### Dependency diagram
 
 ```mermaid
 graph TD
-    L7["L7 ui-widgets / assets<br/>fynewidget · icons · components"]
-    L6["L6 ui-views<br/>ui/*_tab · configurator/tabs · dialogs · traffic"]
-    L5["L5 ui-presentation (MVP)<br/>presentation · business · models"]
-    L4["L4 api / remote-control<br/>api · core/debugapi"]
-    L3["L3 services + lifecycle<br/>controller · process · config · rebuild · services · uiservice · events"]
-    L2["L2 core-domain<br/>state · build · config · subscription · template · snapshot"]
-    L1["L1 shared-internal<br/>locale · constants · debuglog · traffic · outboundutil · …"]
-    L0["L0 platform<br/>internal/platform"]
+    L7["L7 ui-widgets / assets<br/>fynewidget · nodewarn · components · icons"]
+    L6["L6 ui-views<br/>ui · configurator · tabs · dialogs · traffic"]
+    L5["L5 ui-presentation<br/>presentation · business · models"]
+    L4["L4 remote control<br/>core/debugapi"]
+    L3["L3 services + lifecycle<br/>core · services · uiservice · events"]
+    L2["L2 core-domain<br/>state · template · config · build · backup"]
+    L1["L1 shared-internal<br/>locale · lxdclient · traffic · api · …"]
+    L0["L0 platform<br/>constants · debuglog · paths · platform"]
 
     L6 --> L5
     L6 --> L4
     L6 --> L3
-    L6 --> L2
     L6 --> L7
-    L5 --> L4
     L5 --> L3
     L5 --> L2
     L5 --> L7
@@ -111,9 +95,7 @@ graph TD
     L4 --> L2
     L3 --> L2
     L3 --> L1
-    L3 --> L0
     L2 --> L1
-    L2 --> L0
     L1 --> L0
 
     classDef ui fill:#e8f0ff,stroke:#3366cc;
@@ -124,44 +106,53 @@ graph TD
     class L1,L0 base;
 ```
 
-ASCII fallback (arrows = allowed import direction, always downward):
-
-```
-L7  ui-widgets / assets ─────────────────────────────────┐ (reached up to by L6/L5)
-L6  ui-views ────────────────► L5, L4, L3, L2, L7
-L5  ui-presentation (MVP) ────► L4, L3, L2, L7
-L4  api / remote-control ─────► L3, L2
-L3  services + lifecycle ─────► L2, L1, L0          (owns EventBus + DI)
-L2  core-domain ──────────────► L1, L0              (pure; no Fyne, no controller)
-L1  shared-internal ──────────► L0
-L0  platform ─────────────────► (stdlib only)
-```
-
-> **Upward escape hatches (by design, not violations):**
-> - `core/debugapi` (L4) → `AppController` via the `ControllerFacade` interface.
-> - `ui/configurator/business` (L5) → presentation via the `UIUpdater` interface.
-> - `core/template`'s `PresetLite` interface lives in `core/state` to break a cycle.
-> - L3 → L6/L5 notifications go through the EventBus and UIService callbacks.
+> **Ways up that are part of the design:**
+> - `core/debugapi` → `AppController` through `ControllerFacade`.
+> - `ui/configurator/business` → the presenter through `UIUpdater`.
+> - `PresetLite` lives in `core/state` so that `core/template` and `core/state` do not form a cycle.
+> - L3 → L5/L6 through the EventBus, the `UIService` callbacks and hooks set by the UI (`MachineConfigRebuildFunc`).
 
 ---
 
 ## 3. Layering rules + known violations
 
-The single rule (imports flow downward; cross-layer-up only via interface/callback)
-is mostly upheld — `internal/platform`, `internal/traffic`, `internal/lxdclient` and
-`api` have no upward imports; `business` never imports Fyne; `debugapi` uses a
-facade. [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) codified the layers specifically so the few real violations become
-visible and trackable; the [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099 cleanup pass then closed V1 and V3.
+Closed violations are not listed, their numbers are not reused.
 
-| # | Violation | Location | Status | Designed fix |
-|---|-----------|----------|--------|--------------|
-| V1 | An L7 widget package imports `singbox-launcher/core` to reach `UIService.WizardWindow` for focus elevation. | `ui/components/click_redirect.go` → `core` | **Fixed** ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)–099 cleanup pass, `ce8048e`) | Done: `ClickRedirect` now takes `*uiservice.UIService` — a leaf package — instead of the whole `*core.AppController`. `ui/components` no longer imports `core` at all, which also cut `ui/traffic` from 20 transitive internal deps to 8, making its documented isolation from `AppController` factual. |
-| V2 | A root main tab (L6) reaches sideways/down into the configurator package and its models (`ValidateStateID`). | `ui/core_dashboard_tab.go` → `ui/configurator` + `ui/configurator/models` | **Open** (intentional "launch wizard from dashboard"; over-broad) | Narrow to a launcher entrypoint + hoist ID validation to `core/state` (state validates its own IDs). ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6) |
-| V3 | `GetController()` fallback constructs a half-wired `AppController` divergent from `NewAppController`, creating two construction paths. | `core/controller.go` `GetController()` | **Fixed** (the fallback is gone) | Done: `GetController()` now just returns the singleton (nil before construction), `NewAppController` in `main()` is the only construction path, and `GetControllerOrPanic()` covers callsites that cannot proceed without it. The *field/lock extraction* half of ADR-070-7 remains deferred (§10.2). |
-| V4 | Legacy `State.CustomRules`/`DNSOptions` and canonical `State.Rules`/`DNS` are kept as **parallel sources of truth** inside the domain layer (a layering-of-truth violation, not a package-edge one). | `core/state` load/sync helpers | **Open** (deferred; see ADR-070-2) | Make canonical `Rules`/`DNS` the sole stored truth; derive legacy views on-demand in the UI/business layer. |
-| V5 | `StateChanged` + `ConfigBuilt` are published from L3/L5 but have **zero EventBus subscribers**, while `VpnStateChanged` uses **both** EventBus and a legacy UIService callback (`UpdateCoreStatusFunc`) — a dual-wiring inconsistency across the L3/L6 boundary. | `core/services/state_service.go`, `core/rebuild.go`, `presenter_save.go` (publishers); no subscribers | **Open** (deferred; see ADR-070-3, [SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) phase 6) | Wire `ConfigBuilt`/`StateChanged` subscriptions in the dashboard and retire the parallel callbacks. |
+| # | Violation | Status |
+|---|-----------|--------|
+| V2 | `ui/core_dashboard_tab.go` imports `ui/configurator` and its models: the dashboard opens the Configurator itself. | Open. To be narrowed to one entry point. |
+| V4 | `core/state` still holds legacy `CustomRules` / `DNSOptions` next to the canonical `Rules` / `DNS`: two views of one truth. | Open, see ADR-070-2. |
+| V5 | `VpnStateChanged` is delivered twice: through the EventBus and through `UIService.UpdateCoreStatusFunc`. | Open, see ADR-070-3. |
+| V6 | `core` (L3) imports `core/debugapi` (L4). | By design: the controller creates the server and implements its facade. |
+| V7 | `internal/nodewarn` (L7) imports `core/state` and the registry, and `ui/configurator/business` imports it. Fyne therefore gets into the build of `business`, which itself does not use it. | Open. The texts need to be split from the widgets. |
+| V8 | `core`, `core/uiservice` and `core/services` (`APIService`) import Fyne: tray, windows, `fyne.Do`. | Open. New code of L3 does not add Fyne where a callback is enough. |
 
-> A CI import-graph check that enforces the L*n* → L*≤n* rule is **planned** (ADR-070-1) but not yet implemented.
+**Rule "the UI does not go to the network and does not write files itself"**
+([constitution](../SPECS/CONSTITUTION.md), §2.5). Known debt:
+
+| Where | What it does |
+|---|---|
+| Diagnostics tab, STUN check without the core | UDP to the STUN server, directly or through the system SOCKS5 |
+| Get free VPN dialog | downloads `get_free.json` and writes it |
+| traffic profiler start in `ui` | creates the HTTP client that polls the Clash API; the polling itself is in `internal/traffic` |
+| Save of a machine's Configurator | creates the machine folder and writes its `config.json` through a temporary file and `platform.ReplaceFile` |
+| core check of the Configurator draft | creates the folder of the config |
+| Settings tab, TUN off on macOS | removes TUN leftovers |
+| `StateStore` in `ui/configurator/business` | creates the folder of the states; the files themselves are written by `core/state` |
+
+Saving a profiler recording into a file chosen by the user and changing settings
+through `internal/locale` do not break the rule.
+
+### 3.1 Guards
+
+| Guard | What it holds |
+|---|---|
+| `TestLayersDoNotImportUpwards` (`core/build`) | `core/build`, `core/config`, `core/state` and `core/template` do not depend on `core`, `core/services`, `core/uiservice` or `ui`, directly or through other packages. The other layers have no such check. |
+| `tools/paths_guard` | nothing writes into AppDir (§7a.4) |
+| `tools/win7guard` | common code has no constructs newer than Go 1.20 (the Windows 7 build) |
+| `tools/l10n/l10n_check`, `tools/l10n/hardcoded_check` | user-visible strings go through `internal/locale` |
+| `TestRegistryCodeRefsResolve` | the registry's references to code are alive |
+| `build/ui_tests.txt` | tests of packages under `/ui/` that need no window. The CI scripts skip those packages, so a test runs in CI only if it is listed here: package, then the pattern for `go test -run`. |
 
 ---
 
@@ -169,83 +160,62 @@ visible and trackable; the [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARIT
 
 ### 4.1 The EventBus (`core/events`)
 
-The launcher has a small, typed, **synchronous** event bus introduced in [SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md).
+A small typed **synchronous** bus ([SPEC 047](../SPECS/047-F-C-TYPED_EVENT_BUS/SPEC.md)).
 
-- **Typed.** Each event is an `events.Event{Kind EventKind, Payload any}`. The
-  payload type is fixed per kind (`StateChangedPayload`, `ConfigBuiltPayload`,
-  `VpnStateChangedPayload` in `payloads.go`).
-- **Synchronous.** `Publish` invokes every subscriber's `Handler` **in the calling
-  goroutine**, in order. Handlers must be cheap and must not block (no network/IO).
-- **Panic-isolated.** A panicking handler is recovered so it cannot take down the
-  publisher or sibling handlers.
-- **`Subscribe` returns a `Cancel` closure** (idempotent) and is thread-safe; the
-  handler map is guarded by an `RWMutex`.
-- The concrete implementation is `MemoryBus` (`memory_bus.go`); the `AppController`
-  owns the single instance (`ac.EventBus`).
+- Each event is `events.Event{Kind, Payload}`; the payload type is fixed per kind (`payloads.go`).
+- `Publish` runs every handler **in the calling goroutine**. A handler must be
+  cheap, must not block, and goes to the UI thread through `fyne.Do`.
+- A panicking handler does not affect the publisher or the other handlers.
+- `Subscribe` returns an idempotent `Cancel`; subscribing is thread-safe.
+- The implementation is `MemoryBus`; the one instance is `AppController.EventBus`.
 
-```go
-// usage
-cancel := bus.Subscribe(events.VpnStateChanged, func(ev events.Event) {
-    p := ev.Payload.(events.VpnStateChangedPayload)
-    // cheap UI refresh dispatch …
-})
-defer cancel()
-
-bus.Publish(events.Event{Kind: events.ConfigBuilt, Payload: events.ConfigBuiltPayload{OK: true}})
-```
-
-> **Stage A cleanup ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md), done).** The bus surface was trimmed to only the
-> kinds that have a real producer or consumer. Removed: the dead `EventKind`s
-> `SubscriptionUpdated`, `AutoUpdateStatus`, `PowerResume`, and the
-> `ProxyActiveChanged` subscriber (it had no publisher); plus the unused
-> `Bus.SubscribeAll` interface method and its `MemoryBus` "all"-subscriber slice.
-> `events.go` now defines **exactly three** kinds.
+A new kind is added only together with a real publisher and a subscriber.
 
 ### 4.2 Live event catalog
 
-| Event | Payload | Publisher(s) | Subscriber(s) | Status |
-|-------|---------|--------------|---------------|--------|
-| **VpnStateChanged** | `VpnStateChangedPayload` | `core/controller.go:474` (on `RunningState.Set` running-bool transition) | `core/auto_update.go:71` (retry failed sources), `ui/app.go:155` (refresh Core-tab icon via `fyne.Do`) | **Wired** — but dual-delivered: also fanned out via the legacy `UpdateCoreStatusFunc` callback. |
-| **ConfigBuilt** | `ConfigBuiltPayload{OK bool}` | `core/rebuild.go:188` (OK=false on check failure), `core/rebuild.go:221` (OK=true on successful write+validate) | **none** | **Dead-subscribe** — published, never consumed via the bus. Config-status UI is currently driven by the `UpdateConfigStatusFunc` callback instead. |
-| **StateChanged** | `StateChangedPayload` | `core/services/state_service.go:207` (dirty-marker mutations), `ui/configurator/presentation/presenter_save.go:174` (on Configurator Save) | **none** | **Dead-subscribe** — published, never consumed via the bus. |
+| Event | Published by | Subscribers |
+|-------|--------------|-------------|
+| **VpnStateChanged** `{Running}` | `RunningState` on a change of the running flag | auto-update (retry of failed subscriptions and rule sets, dismissal of the "updated" banner), icon of the Local tab |
+| **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status on the dashboard; notice about nodes the core rejected; the group list of the Local tab |
+| **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | 🔄 on the dashboard; every open Configurator |
+| **MachineAutoDeploy** `{ID, Name, Result, SHA, Note, Code}` | the machine auto-deploy sweep (§11.9) | the machine list |
 
-### 4.3 Legacy UIService callbacks (still in use)
+`StateChanged.Source` says who wrote the state. An open Configurator of the same
+target asks "Reload settings / Keep mine" for all of these except `auto-update`:
 
-In parallel with the bus, `core/uiservice` holds a set of callback fields the UI
-registers handlers on. These pre-date the EventBus and remain the primary mechanism
-for several signals:
+| `Source` | Written by |
+|---|---|
+| `debugapi` | the Debug API |
+| `node-fix` | the certificate fix in the node window |
+| `saved-state` | another saved state was made current |
+| `profile-copy` | the settings of another machine were copied into this one |
+| `app-setting` | another window: log level, Tailscale Save choice, "Switch to proxy mode", "Start without IPv6" |
+| `auto-update` | the auto-deploy sweep; no question, Save carries the fresh nodes over (§5.3) |
 
-| Callback | Role | Migration direction |
-|----------|------|---------------------|
-| `UpdateCoreStatusFunc` | VPN-state UI refresh (Start/Stop/Restart button states) | Parallel to `VpnStateChanged`. Retire in favor of the bus subscription. |
-| `UpdateConfigStatusFunc` | Config-status label / Update-button gating / dirty markers | Replace with a `ConfigBuilt` subscription in the Core dashboard. |
-| `UpdateParserProgressFunc` / `ShowSubsResultFunc` | Multi-shot subscription progress + final toast | **Keep** — multi-shot progress; could become a typed progress event later (low priority). |
-| `RefreshAPIFunc` / `ResetAPIStateFunc` / `AutoPingAfterConnectFunc` | Clash-API refresh/reset/auto-ping wiring | **Keep** — out of scope for [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) event cleanup. |
+### 4.3 UIService callbacks
 
-> **Migration direction (ADR-070-3).** The target is: `VpnStateChanged`,
-> `ConfigBuilt`, and `StateChanged` are delivered **exclusively** through the
-> EventBus, and `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc` are removed. That
-> consolidation is **[SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) phase 6 / [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5** and is **not yet done** — the
-> dual-wiring described above is the current reality. The publish calls for
-> `ConfigBuilt`/`StateChanged` are kept (not deleted) precisely so the subscribers
-> can be wired without re-plumbing publishers.
+`core/uiservice` also holds callback fields that the UI fills:
+
+| Callback | Role | Direction |
+|----------|------|-----------|
+| `UpdateCoreStatusFunc` | Start / Stop / Restart buttons and the core status | Duplicates `VpnStateChanged` (V5); also redraws the start phase (§6.5). |
+| `UpdateConfigStatusFunc` | Config status | Builds deliver it through `ConfigBuilt`; the callback is left for actions of the UI itself and for a downloaded template. |
+| `UpdateParserProgressFunc` / `ShowSubsResultFunc` | Progress and result of a subscription update | Stay. |
+| `RefreshAPIFunc` / `ResetAPIStateFunc` / `AutoPingAfterConnectFunc` | Proxy list: reload, reset, ping after connect | Stay. |
 
 ### 4.4 Configurator window registry ([SPEC 178](../SPECS/178-F-C-PARALLEL_TARGET_WINDOWS/SPEC.md))
 
 `UIService` keeps the open Configurator windows in a registry keyed by target
-(`TargetSpec.WizardWindowKey()`: `local` or `machine:<id>`), one window per target,
-instead of a single `WizardWindow` field. `ShowConfigWizard` / `ShowConfigWizardForMachine`
+(`TargetSpec.WizardWindowKey()`: `local` or `machine:<id>`), one window per target. `ShowConfigWizard` / `ShowConfigWizardForMachine`
 focus the window of *their* target or open a new one next to the others; the window
 title carries the target (`Config Wizard — Local` / `Config Wizard — <machine name>`),
 and closing a window removes only its own key. Each entry carries its own
 `FocusChildWindows` (View / Outbound Edit / rule dialogs belong to that Configurator).
-Consumers ask a specific question: the main-window click overlay is shown while
-`WizardWindowCount() > 0` and raises `AnyWizardWindow()` (local first); the TUN-rights
-dialog blocks "Switch to proxy mode" only while `LocalWizardOpen()`. All registry access
-is UI-thread only.
+The TUN-rights and IPv6 dialogs block "Switch to proxy mode" and "Start without IPv6"
+only while `LocalWizardOpen()`. All registry access is UI-thread only.
 
-The tailnet state root of a machine (`TargetSpec.TailscaleStateDir`) is no longer a
-package global set when a window opens: `ParseAndPreview` copies it from the window's
+The tailnet state root of a machine (`TargetSpec.TailscaleStateDir`) is an input of
+the build, not a package global: `ParseAndPreview` copies it from the window's
 `model.Target` into the build-only field `ParserConfig.TailscaleRemoteStateDirRoot`
 (`json:"-"`), and `GenerateOutboundsFromParserConfig` passes it to
 `EmitNodeJSONsFor`. Local builds (local window, rebuild outside the Configurator) never
@@ -253,12 +223,12 @@ set it, so a machine path cannot leak into the local `config.json`. Window previ
 (source JSON tab, folder copy, Add server) use the same root via
 `wizardbusiness.TailscaleRemoteRootOf(model)`.
 
-The same rule covers the other machine-owned build inputs ([SPEC 186](../SPECS/186-B-O-REMOTE_BUILD_TARGET_INPUTS/SPEC.md)), carried in the
+The same rule covers the other machine-owned build inputs ([SPEC 186](../SPECS/186-B-C-REMOTE_BUILD_TARGET_INPUTS/SPEC.md)), carried in the
 build-only field `ParserConfig.BuildTarget` (`wizardbusiness.BuildTargetOf(model)`,
 nil for Local): the node gate uses the machine's OS and the core version from its
 daemon passport instead of the launcher's probes (the machine's build tags are unknown,
 so the tag gate and the chain probe are not applied to it), and `@vars` in direction
-options resolve from the machine's Settings (`config.BuildVarSubstituterFor`). Template
+options resolve from the machine's Settings (`generatorOptions` of the window). Template
 presets are filtered by the target OS: `TemplateData.Presets` holds the launcher-OS
 selection, `TemplateData.ForTarget(target)` re-selects from `AllPresets`, and the model
 calls it after every `Target` change (`WizardModel.SyncTemplateToTarget`).
@@ -271,85 +241,111 @@ including while recording.
 
 ## 5. State model
 
-### 5.1 Current state model: canonical v10 + Load-only legacy view
+### 5.1 Canonical v10 and the read-only legacy view
 
-`core/state.State` (`state.go`) holds the canonical data and a set of legacy fields.
+`core/state.State` holds the canonical data and a set of legacy fields.
 
 - **Canonical fields:** `Sources[]` (a union by `kind`: server / chain / auto /
-  folder / subscription, with materialized `nodes[]`; types in `sources_v7.go`),
-  `Directions[]`, `Rules[]` (kind = preset / inline / srs), `Vars`, `DNS`
-  (`servers[]` / `rules[]` with a kind discriminator), `WarpAccounts` and the meta
-  fields. They are the only source of truth.
-- **Save** (`save.go`) serializes only the canonical fields through `marshalDisk`:
-  `meta.version = 10`, `meta.schema.name = sources_v10`. Save reads no legacy field;
-  there is no reverse sync from a legacy view into the canonical fields. Every
-  mutation goes to the canonical fields.
-- **Load** (`load_router.go`) reads the schema version once (`sniffSchema`) and
-  routes the file. v8 and newer go to `parseV8` (`disk_v8.go`;
-  `disk_v8_flat_identity.go` lifts flat subscription identity keys into the
-  source). v7 goes through `migrateV7DocToV8` and then `parseV8`. v2–v6 go through
-  the legacy parsers (`load_v6.go`, `load_v5.go`, `load_v2_v3_v4.go`) and the
-  migrations to the current shape. Before Load migrates a v2–v6 or v7 file it writes
-  a copy next to it (`<path>.v6.bak`, `<path>.v7.bak`). Every parser ends with
-  `syncLegacyFromCanonical` (`sync_to_legacy.go`) and `normalizeNilSlices`
-  (`load_normalize.go`).
-- **`ParserConfig`** is a read-only projection built once on Load:
-  `syncLegacyFromCanonical` converts `Sources[i]` into `ParserConfig.Proxies[i]`
-  one to one and copies `Directions` into `ParserConfig.Outbounds`. Build paths that
-  re-read the state from disk use it (`loadParserConfigForUpdate` in
-  `core/config_service.go`, `core/rebuild_snapshot.go`). After an in-memory mutation
-  of `Sources` the projection of the same instance is stale, so mutating code does
-  not read it.
-- **Legacy rule and DNS fields.** `CustomRules` is derived from `Rules` on Load
-  (`legacyCustomRulesFromV6`, `RebuildLegacyRuleView` in `load_v6.go`); outside
-  `core/state` only counters read it (`main.go`, `ui/core_dashboard_tab.go`).
-  `DNSOptions`, `SelectableRuleStates` and `RulesLibraryMerged` are filled only when
-  a v2–v5 file is parsed. For such a file `deriveV6FromLegacy` (`load_v5.go`) fills
-  empty `Rules`/`DNS` from `CustomRules`/`DNSOptions`, so the next Save keeps the
-  user's rules and DNS.
-- **Schema gate** (`schema_gate.go`). `SchemaVersionOfFile` / `SchemaVersionOfBytes`
-  read the schema major without Load. The Debug API paths that copy a state between
-  machines or patch a remote machine's rules and DNS refuse a file whose major is
-  newer than `SchemaMajor` (`SchemaMismatchError`); a file of an older major goes
-  through the migration.
+  folder / subscription, with materialized `nodes[]`), `Directions[]`, `Rules[]`
+  (preset / inline / srs), `Vars`, `DNS`, `WarpAccounts` and meta. They are the only
+  source of truth; every edit goes to them.
+- **Save** serializes only the canonical fields (`marshalDisk`):
+  `meta.version = 10`, `meta.schema.name = sources_v10`.
+- **Load** (`load_router.go`) reads the schema version once and routes the file:
+  v8 and newer to `parseV8`, v7 through `migrateV7DocToV8`, v2–v6 through the legacy
+  parsers and migrations. Before migrating a file Load or Save keeps a copy next to
+  it (`<path>.vN.bak`). The full schema is in [WIZARD_STATE.md](WIZARD_STATE.md).
+- **`ParserConfig`** is a projection that Load builds once
+  (`syncLegacyFromCanonical`): `Sources[i]` → `Proxies[i]`, `Directions` →
+  `Outbounds`. The build reads it after re-reading the state from disk. After an
+  in-memory edit of `Sources` it is stale, and editing code does not read it.
+- **`CustomRules`** is derived from `Rules` on Load. Outside `core/state` it is read
+  by the Configurator when it opens a state, by the cleanup of unused rule-set files
+  and by the start-up log.
+- **Schema gate** (`schema_gate.go`) reads the schema major without Load. The Debug
+  API refuses to copy or patch a state newer than `SchemaMajor`
+  (`SchemaMismatchError`).
 
 ### 5.2 Remaining legacy fields (ADR-070-2)
 
-The write path has one shape. The dual state remains only in memory: `State` still
-carries `ParserConfig`, `CustomRules`, `DNSOptions`, `SelectableRuleStates` and
-`RulesLibraryMerged` (layering violation **V4** above).
+The write path has one shape; two views are left only in memory: `ParserConfig`,
+`CustomRules`, `DNSOptions`, `SelectableRuleStates`, `RulesLibraryMerged` (V4). The
+goal is that readers compute these views themselves, and the conversion from legacy
+fields stays only as a migration step for v2–v5 files. Deferred: it needs a check of
+opening and saving on the Rules, DNS and Sources tabs.
 
-The target of ADR-070-2:
+### 5.3 One writer of `state.json`
 
-- the legacy views become projections computed by their readers, not fields of
-  `State`;
-- the conversion from legacy fields stays only as a migration step for v2–v5 files;
-- `deriveV6FromLegacy`, `legacyCustomRulesFromV6` and the legacy fields are removed.
+Every write of a state file — this computer's, a machine's, a named saved state —
+goes through `core/state` under a lock of that path:
 
-The work is deferred to [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6 (see §10): it needs a GUI check of save and load
-on the Rules, DNS and source tabs.
+| Entry | For what |
+|---|---|
+| `Update` / `UpdateOrCreate` | read → mutate → write in one lock. Debug API, subscription results, core verdicts, settings changed outside the Configurator |
+| `SaveOver` | Save of the Configurator |
+| `Save`, `WriteFile`, `RemoveFile` | a whole write, a byte copy, removal |
 
-### 5.3 On-disk schema migration
+`Load` takes the lock only when it has to write a migrated file.
 
-`Load` parses any v2..v10 disk shape and normalizes forward to the canonical
-in-memory `State`; `Save` always writes v10. Schema detection routes to per-version
-parsers (`load_router.go` → `parseV8` in `disk_v8.go` for v8+, `migrateV7DocToV8`,
-`load_v6.go` / `load_v5.go` / `load_v2_v3_v4.go`), each ending with
-`syncLegacyFromCanonical` and `normalizeNilSlices` (`load_normalize.go`). See
-[WIZARD_STATE.md](WIZARD_STATE.md) for the full schema.
+**Lock order** (recorded in `core/state/update.go`): the build gate (`rebuildGate`)
+→ the subscription download queue (`subscriptionFetchMu`) → the file lock. Under the
+file lock only the settings lock may be taken. A mutator does not go to the
+network, does not wait for a person, does not call Load, Save or Update of the same
+file, a config build or engine methods. The state is not written under `CmdMutex`.
+
+**Results are merged, not written over.** A download works on a snapshot without the
+lock; its answer is merged into the current record by source ID
+(`MergeSubscriptionNodes`), so nodes switched off meanwhile stay off. If the
+source is gone, is switched off or has another address, the answer is dropped.
+
+**Save of a window opened earlier.** `SaveOver` compares three versions of a source:
+as the window read it (`SourcesBase`), as it is in the window, and as it is in the
+file. Fresh nodes, statuses and core verdicts come from the file, the user's edits
+from the window. After "Keep mine" on a switched state or a copied profile there is
+no base, and the window is written as is.
+
+Named states are copied, switched and saved by `core/saved_states.go`.
+
+### 5.4 `settings.json`
+
+`locale.UpdateSettings` is the only way to change it: read, mutate and write under
+one lock; nothing is written when nothing changed. `locale.LoadSettings` returns a
+snapshot. A mutator does not call other settings functions: they take the same lock.
+
+- A file that does not parse is renamed to `settings.json.bad`, and the program
+  starts from defaults. This happens at start (`ResetDamagedSettings`), and the user
+  sees a notice about it.
+- A file that cannot be read (locked, no rights) is left alone, and the write returns
+  an error: its content is probably intact. The window shows the error and puts the
+  control back (`ui/settings_save.go`).
+
+Both files, and every other file that somebody may be reading, are replaced through
+`platform.ReplaceFile`: on Windows it repeats the rename while the file is busy.
+
+### 5.5 Node addresses and copies
+
+| Need | Function |
+|---|---|
+| node by its record address (`NodeLink`) | `state.FindNodeByLink` |
+| node by the tag the running core uses | `findNodeByFinalTag` in `core`: runs the same emission as the build, because `X #2` may be a node's own name or a suffix |
+| change links after a rename, move or delete | `state.EditNodeLinks` — the one walk over `detour`, `handshake_detour`, chain positions, group members and defaults |
+| who refers to a root name | `state.RootNameRefs`; the window model has its own walk, `editRootNameRefs`. A new kind of reference is added to both |
+| the final tags of all nodes | `config.EmitSources` — the only place that hands them out: Directions, folds, then nodes with one counter. The build, the node pool and the source lists call it; `config.FinalNodeTags` gives the list |
+| a free name | `state.FreeName` |
+| a copy of a record | `Node.Clone`, `Source.Clone`, `importrules.Rule.Clone`; `TestCloneSharesNothing` fails when a new field is forgotten |
 
 ---
 
 ## 6. Data flow
 
-The launcher has two driving flows: **ingest** (subscription → nodes → state →
-config) and **UI edit** (wizard → state → rebuild). Both converge on a single config
-writer. (For the storage-time view with diagrams, see [DATA_FLOW.md](DATA_FLOW.md).)
+Two flows: **ingest** (subscription → nodes → state → config) and **edit**
+(Configurator → state → config). Both end in one writer of the config. Diagrams are
+in [DATA_FLOW.md](DATA_FLOW.md).
 
-### 6.0 Node flow: three stages from text to body ([SPEC 131](../SPECS/131-F-O-UNIFIED_NODE_PIPELINE/SPEC.md))
+### 6.0 Node flow: three stages from text to body ([SPEC 131](../SPECS/131-F-C-UNIFIED_NODE_PIPELINE/SPEC.md))
 
 Whatever a node arrives as — a share link, a hand-written JSON object, a
-subscription body, a WireGuard `.conf`, a backup entry or a form edit — its
+subscription body, a WireGuard `.conf`, an OpenVPN `.ovpn`, a backup entry or a form edit — its
 **body** is produced by exactly one sequence:
 
 ```
@@ -390,7 +386,8 @@ Two properties fall out of this, and both are load-bearing:
   core wrote it, so the version/platform gate (`nodeflow.GateForCore`, driven by
   `min_core`/`platform` in the registry) runs at *build* time and omits keys the
   target core does not know. The node stays; only the runtime is narrowed, so no
-  ⚠ is raised. The node-level gate is a different class: it drops the whole
+  ⚠ is raised. A body whose protocol has a `successor` in the registry is written
+  in the new form (`nodeflow.PromoteNodes`, WARP MASQUE on core 1.15). The node-level gate is a different class: it drops the whole
   node before emission. It is table-driven too (`nodeflow.NodeCoreRefusal`):
   a protocol body, a field or a range form (`range_form`) that declares
   `on_core_unsupported: drop_node` names its requirement (`build_tag`/
@@ -447,7 +444,7 @@ primitives came out of that work:
   `nodeflow.Repairs`, with the code going to the log instead of a stored
   warning.
 
-Contract 1.1.123 ([SPEC 168](../SPECS/168-F-O-NODE_FORMS/SPEC.md)) makes `form` the single source of every node
+Contract 1.1.123 ([SPEC 168](../SPECS/168-F-C-NODE_FORMS/SPEC.md)) makes `form` the single source of every node
 form. A scheme opts into a shared section by putting `form` on its ref field
 (`server`/`server_port` → `dialer.common`, `tls`, `transport`); fields of
 `tls.json` and of `transports.json` variants carry their own `form`, minus
@@ -472,9 +469,7 @@ keys the registry does not describe pass through that object untouched, with
 no `unknown_key`, while the described ones keep their own rules. It is not
 inherited: a `*` at the body root leaves a described `tls` object strict, and
 a loose `tls` needs its own `*` in `tls.fields`. The position of `*` in
-`order` is the emission slot of the pass-through keys (alphabetical). It
-replaced `fields_unchecked`, which was exactly `order: ["*"]`; the sanitizer
-and emitter lost their `FieldsUnchecked` branches. The **`form` attribute**
+`order` is the emission slot of the pass-through keys (alphabetical). The **`form` attribute**
 (`form { block, visible_when, required, required_unless, min, max }` on a
 field, `form { blocks[], choices[] }` on a body, loaded by
 `core/config/registry/form.go`) is read by the node forms only; the
@@ -492,372 +487,266 @@ latter for nodes saved before the pipeline existed.
 
 ### 6.1 Ingest → state → build → config.json → run
 
-1. **INGEST (subscription → nodes).** UI/auto-update triggers
-   `config_service.UpdateConfigFromSubscriptions` → `refreshOneSubscriptionSource` →
-   `fetcher.FetchSubscriptionWithMetaFor` (HTTP GET with HWID/UA headers, max 10 MB,
-   announce-header decode) → `decoder.DecodeSubscriptionContent` (base64 strip) →
-   `config.MaterializeSubscriptionBody` → `subscription.ParseSubscriptionBody`
-   (the only body parser); `subscription.ClassifySubscriptionBody` picks one of
-   three branches:
-   - **URI list** — `subscription.ParseNode` per line, which hands the raw text to
-     the registry engine (`core/config/linkmap`): the section is chosen by the
-     registry's `detect`, its table builds the sing-box body. Two branches stand
-     beside the engine: the Amnezia `vpn://` profile, and "scheme not supported"
-     for text no section recognises;
-   - **Xray JSON array** — `ParseNodesFromXrayJSONArray`;
-   - **sing-box JSON** (single outbound / outbound array / whole config / config
-     array, [SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)) — `ParseSingboxBody`: `outbounds` + `endpoints` are read as
-     one list, service types (`direct`/`block`/`dns`) are skipped, `detour` chains
-     are resolved up to 8 hops with cycle detection, `selector`/`urltest` become
-     the source's local outbounds, and `route`/`dns`/`inbounds`/`experimental` are
-     ignored by design (reported back for the UI).
-
-   Then skip-filter + dedup + raw-tag uniquification → `Subscription.nodes[]`;
-   tag prefix/postfix is applied later, at emission (`EmitCanonicalSource`).
-
-   An imported `selector`/`urltest` becomes a **node** with scheme `group`
-   (`configtypes.SchemeGroup`), sitting in the same list as regular nodes. It has
-   no privileges: it never enters the wizard's Directions tab, routing rules do
-   not reference it, and its membership is not user-editable. That tab stays
-   reserved for the launcher's own **channels**, which do drive routing. For
-   sing-box the node still emits as a real selector/urltest inside `outbounds`
-   (`generateGroupNodeJSON`).
-
-   `ParseSubscriptionBody` returns a `ParsedBody` — entries (groups included, with
-   members resolved to raw tags) plus the config sections the parser deliberately
-   ignores.
-
-   Within a single source, nodes are deduplicated by content signature ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md) D3)
-   **before** tags are assigned, otherwise `MakeTagUnique` would hand a duplicate
-   a `…-2` tag first. The key is `config.LegacyNodeIdentityHash`: sha256 over the
-   emitted outbound JSON with `tag` and `detour` removed and keys sorted. The
-   emitter lives in `config` while the parser lives in `subscription`, so the
-   dependency is injected top-down via `subscription.LegacyNodeIdentityHashFunc`
-   (wired in `core/controller.go`): a direct call would close an import cycle.
-   The hash is only a dedup key within one parse; a node's identity is its tag.
-   With the hook unset the parser still works, it simply does not deduplicate.
-2. **MATERIALIZE + STATE WRITE.** `refreshOneSubscriptionSource` first runs the
-   subscription's import rules over the freshly parsed nodes
-   (`config.ApplyImportRules`, engine `core/config/importrules`,
-   [SPEC 213](../SPECS/213-F-N-SUBSCRIPTION_IMPORT_RULES/SPEC.md)): a patched body
-   passes the registry rules (`MaterializeEditedBody`), a rename goes to
-   `Node.RuleTag` (the raw tag stays the identity), enable/disable verdicts are
-   handed to the merge. Then it merges the nodes into the source's `nodes[]` by raw
-   tag (`state.MergeSubscriptionNodes`) and
-   replaces `Meta`/`updateStatus`; a failed fetch or an untrusted parse leaves
-   `nodes[]` untouched. An answer with `X-Hwid-Not-Supported` and no real node in it
-   (`SubscriptionFetchMaterial.HasRealNodes`) keeps the previous headers too, writes
-   `HWIDNotSupportedNotice` to the status and the safe response headers to the log.
-   No subscription body is kept on disk: the materialized nodes
-   are the cache. After the sweep
-   `state.Save` → `marshalDisk` (v10 layout) → atomic write (`.tmp` + `Sync` + `Rename`).
-3. **OUTBOUNDS CHECK.** `config.GenerateOutboundsFromParserConfig` (three passes:
-   `buildOutboundsInfo` → `computeOutboundValidity` topological sort →
-   `generateSelectorJSONs`) runs over the materialized nodes for the build report;
-   an empty result fails the Update. `ClearCacheStale` + `MarkConfigStale` set.
-   **`config.json` is NOT written here**; the Update then calls `RebuildConfigIfDirty`
-   (not when it runs as that function's own auto-Update fallback).
-4. **BUILD (state → sing-box config).** `rebuild.RebuildConfigIfDirty` (the sole
-   `config.json` writer; noop fast-path when clean and not forced) →
-   `buildSnapshotFromState` emits the outbounds from `nodes[]` with no network and
-   no body parsing (no nodes in any enabled subscription → auto-Update first) →
-   `config_service.buildContextFromState` assembles
-   `BuildContext{Template, Vars, Cache, DNS, Route, Preset}` → `build.BuildConfig`
-   (pure) dispatches per section: `BuildOutboundsSection`,
-   `MergeDNSSection → MergePresetsIntoDNS (ResolveDNS)`,
-   `MergeRouteSection → MergePresetsIntoRoute (ResolveRoute → ExpandPreset per
-   preset-ref)` → concat final JSON → `atomicWriteConfig(ConfigPath, …)`.
-5. **RUN.** User Connect → `ProcessService.Start` → `RebuildConfigIfDirty` pre-start
-   hook (applies Wizard-Save dirty markers, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md)) → launch sing-box + `Monitor`
-   goroutine → `RunningState.Set(true)` → publish `VpnStateChanged` → auto_update
-   retry + `ui/app` Core-tab refresh + auto-ping arm.
+1. **Download.** A button or auto-update calls
+   `ConfigService.UpdateConfigFromSubscriptions`; each subscription goes through
+   `fetchSubscriptionSource` (HTTP with the user agent and HWID headers, 10 MB at
+   most). Downloads run one at a time; the state file is not locked meanwhile.
+2. **Parsing.** `subscription.ParseSubscriptionBody` is the only body parser.
+   `ClassifySubscriptionBody` picks a branch: a list of links (each line goes to
+   the registry engine, §6.0), an Xray JSON array, sing-box JSON
+   ([SPEC 094](../SPECS/094-F-C-SUBSCRIPTION_PARSER_PARITY/SPEC.md)), or one
+   `.ovpn` / `.conf` file. In sing-box JSON `outbounds` and
+   `endpoints` are one list, service types are skipped, `detour` chains are resolved
+   up to 8 hops with a cycle check, and the other config sections are not imported.
+   An imported `selector` / `urltest` becomes a node with scheme `group`: it does
+   not appear among Directions, rules do not reference it, its members are not
+   edited.
+3. **Filter and dedup.** The skip filter runs, then nodes with the same content are
+   collapsed — before tags are given out, otherwise a duplicate would get `-2`. The key is
+   `config.LegacyNodeIdentityHash`, passed into the parser as a hook to avoid an
+   import cycle. It serves only this; a node's identity is its tag. The prefix and
+   suffix of a subscription are applied later, at emission.
+4. **Import rules** ([SPEC 213](../SPECS/213-F-N-SUBSCRIPTION_IMPORT_RULES/SPEC.md)).
+   `config.ApplyImportRules` changes fields, renames, switches nodes on and off. A
+   changed body passes the registry rules again; a new name goes to `Node.RuleTag`,
+   the raw tag stays the identity.
+5. **State write.** The answer is merged into the state (§5.3). A failed download or
+   an unreadable answer leaves the nodes as they were. A "device not supported"
+   answer without real nodes keeps the previous headers too and writes the reason
+   to the status. The subscription body is not stored: the nodes are the cache.
+6. **Result.** Counts are of subscriptions, not of all sources. No subscription
+   updated — `SubscriptionsNotRefreshedError`; updated but the config was not built —
+   `ConfigNotRebuiltError`. The Debug API returns both as `500`.
+7. **Build.** `RebuildConfigIfDirty` (§6.3) emits outbounds from `nodes[]` without
+   network and without parsing. Only when no enabled subscription has nodes does it
+   run an update first.
+8. **Start.** `ProcessService.Start` rebuilds the config when needed and starts the
+   core (§6.5).
 
 ### 6.2 UI edit → state → rebuild
 
-User edits the `WizardModel` (Sources / GlobalOutbounds / Rules / DNS) in the
-configurator tabs → presenter syncs GUI → model (`ReconcileRuleOrder`,
-`EmitStateRulesInAxisOrder`, `SyncDNSByOrderToState`) on Save → `presenter_save`
-validates → `state.Save` (v10) → publish `StateChanged` + auto-`RebuildConfigIfDirty`
-→ success dialog. The next Start re-applies via the pre-start rebuild hook.
+Save collects the state from the model on the UI thread, writes it in the background
+through `state.SaveOver`, returns what was written to the model, publishes
+`StateChanged` and starts `RebuildConfigIfDirty`. For a machine it writes the
+machine's `config.json` instead (§11.4).
+
+**The model belongs to the UI thread.** Only it reads and changes `WizardModel`.
+Background work takes a copy through `WizardPresenter.InUI`, computes on the copy
+and applies the result through `InUI` again:
+
+| Work | Input |
+|---|---|
+| node pool | `SnapshotNodePool` |
+| build for Final and for a machine | `SnapshotForBuild`, on top of `WizardModel.Snapshot` |
+| Save | `prepareSave` / `finishSave`; an edit made during the write stays in the window and leaves it unsaved |
+
+`InUI` waits, so calling it from the UI thread is a deadlock. Without a window
+(`configurator.RebuildMachineConfig`) the function runs in place.
+`TestBackgroundWorkLeavesModelToItsThread` keeps the rule under the race detector.
+
+**`WizardPresenter.SourcesChanged`** is the one chain after any edit of sources or
+Directions: unsaved mark, revision, new parse, node pool, counters, rule targets,
+lists. New code calls it instead of repeating the steps.
+
+**Child windows.** `WizardPresenter.RaiseChildWindow` brings a child window (source,
+Direction, rule, DNS record, Add server, WARP) forward. The overlay, the close
+button, Save and Save As all call it: the Configurator does not close while a child
+window is open. A source window finds its row by the source ID on every access
+(`sourceRowRef`), not by the row number at opening.
+
+**Shared widgets.** `fynewidget.PickNative` runs a system file dialog without
+blocking the UI thread and does not open a second one. `fynewidget.NewThrottled`
+merges frequent signals into a call no more often than the given pause and never
+runs the function in parallel with itself.
 
 ### 6.2.1 config.json → node details in the UI ([SPEC 095](../SPECS/095-F-C-NODE_SUBTITLE_AND_INFO/SPEC.md))
 
-The Servers list is driven by `api.ProxyInfo` from the Clash API, which carries
-only `Name`, `ClashType`, `Delay` and `Traffic` — no transport, no TLS, no group
-membership. Everything the UI shows beyond a tag and a latency therefore comes
-from the generated `config.json`, read back through
-`ui/configurator/business.LoadConfigNodes` → `ConfigNodes.Lookup(tag)`.
+The Clash API gives a name, a type, a delay and traffic. Everything else in the
+server list — subtitle (`vless·tcp·Reality+Vision`), group mode badge (🚩 fastest,
+🚦 balancer, 📌 hold, 🔻 failover) and the Info window — comes from the built
+`config.json` through `business.LoadConfigNodes` → `ConfigNodes.Lookup(tag)`. A tag
+missing there is not an error: the core may still run the previous config.
 
-That read-back feeds the row subtitle (`vless·tcp·Reality+Vision`), the group
-mode badge (`⚖️ [37]` for `mode: round_robin`, `🎯 [11]` otherwise) and the Info
-window. A tag missing from the config is not an error — the Clash API can report
-a node from a config that has since been regenerated — and the UI simply omits
-the detail.
+The node list of a source needs the same details before any config exists, so it
+reads them from `ParsedNode` (`preview_node_subtitle.go`, `preview_node_info.go`).
 
-The source Preview tab needs the same detail **before** any config exists: the
-subscription has only just been parsed and not yet saved. It therefore reads
-straight from `ParsedNode` via a parallel pair of files
-(`ui/configurator/tabs/preview_node_subtitle.go`, `preview_node_info.go`).
+### 6.3 One writer of `config.json` (ADR-070-4)
 
-### 6.3 The single-writer invariant (ADR-070-4)
+> **The local `config.json` is written by one function: `AppController.RebuildConfigIfDirty`.**
+> `Start`, Update and Save call it; without the "stale" marks and without force it
+> builds only when `config.json` is missing, the template has just been downloaded or
+> the nodes had to be loaded first. The file always holds a config that the core accepted.
 
-> **`config.json` has exactly one writer: `rebuild.RebuildConfigIfDirty`.**
-> Verified in code: `RebuildConfigIfDirty` is the only function that calls
-> `atomicWriteConfig(ac.FileService.ConfigPath, …)` (`core/rebuild.go:170`).
-> `Start()` rebuilds before launching sing-box (pre-start hook); `Update()`
-> auto-rebuilds on cache success; `RebuildConfigIfDirty` noop-skips when clean and
-> not forced. Neither `Start` nor `Update` writes `config.json` directly. This
-> invariant prevents stale-config-on-start regressions and is the anchor of the
-> Start/Build/Save state machine.
+**Builds run one at a time** (`rebuildGate`). The gate is not taken on the UI
+thread: a build waits for the network and the core. If the running build waits for
+a person's answer, the others get `ErrRebuildAwaitingAnswer` instead of standing in
+line. A build made for a start is abandoned when the start is cancelled.
+
+**Candidate → check → replace.** The JSON goes to its own file
+`config.json.candidate-*` (an unfinished one older than an hour is removed), the core
+runs `check` on it, and only an accepted candidate is renamed to `config.json`.
+
+**The core rejected a node** ([SPEC 132](../SPECS/132-F-N-CORE_REJECTED_NODE_AUTO_DISABLE/SPEC.md)). The core refuses
+the whole config over one bad node, so there is a loop (`coreRejectLoop`):
+
+1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error;
+2. the node is switched off with the reason, the config is rebuilt and checked again;
+3. after 10 nodes the user is asked whether to continue; an entry without a person
+   goes on silently up to 200;
+4. a repeated tag, an error not about a node, or "stop" ends the loop.
+
+Switched-off nodes are written to the state by address, into the current file; a
+node whose body has changed meanwhile is not touched. They go to the main window as
+a notice and stay off after a stop too.
+
+**Rejected config.** The previous `config.json` stays, the "stale" mark stays, the
+caller gets `*ConfigRejectedError`. Start goes on with the previous config;
+"Switch to proxy mode", "Start without IPv6" and a log level change stop. The same
+error comes when the build itself stops over Default direction (§7).
+
+The stale mark is removed only if the state was not changed since the build began
+(`ClearConfigStaleSince`).
+
+### 6.4 One build, two sources of inputs
+
+The config has one build and two sources: `RebuildConfigIfDirty` works from the state
+file, the Configurator (Final and a machine's config) from a snapshot of its model.
+Each source only fills in `build.Inputs` (`core.stateBuildInputs`,
+`business.modelBuildInputs`). What follows from the inputs is computed in
+`Inputs.Context`; `core.BuildConfigReported` runs the build and writes everything that
+was lost — nodes, rules, detours, settings of the template — to the build report. A
+new derived value goes to `Inputs.Context`, a new kind of loss to
+`FeedBuildReportFromBuild`; neither is written in a source.
+
+The last step of `build.BuildConfig` is the user's edits, mixins (`core/mixin`,
+[MIXINS.md](MIXINS.md)): they see the finished config, and nothing sanitizes what they
+put in. A mixin that cannot be applied stops the build (`mixin.Error`). A node changed
+by a mixin is not switched off when the core rejects it (`WithoutMixinChanged`).
+
+`TestBothBuildPathsAgree` builds one state from both sources and compares the config
+and the report. It is the guard for any change of either source.
+
+The report is kept per attempt (`config.StartBuildReport`, `BuildReportOf`): a
+foreign build started meanwhile does not erase the losses of this one. It is
+"ready" only after the core accepted the config. The last attempt of every owner is
+kept too — this computer and each machine (`StartBuildReportFor`, `BuildReportFor`):
+the chain banner and `/assistant/overview` read their own.
+
+### 6.5 Core start, stop and version
+
+**Start, Stop and Restart run in the background.** `AppController.StartPhase` tells
+whether a start is being prepared, for both engines; the dashboard and the tray draw
+"Starting…" from it. A second start during the first is dropped. Stop, an engine
+change, a data move and exit cancel a start that is still being prepared.
+`CmdMutex` is held only while the process is started and its state recorded, not
+during the build or the password prompt — otherwise exit would wait for the
+password.
+
+**A failed start is not repeated.** The core left within 15 seconds or with a FATAL
+line: the user sees the reason from the core log (`core/core_start_failure.go`).
+On Windows a refused IPv6 address gets its own dialog with "Start without IPv6"
+(`core/ipv6_unavailable.go`). A core that fell while working is restarted once;
+the decision is in `core/crash_handler.go`, one for the ordinary and the privileged
+start.
+
+**Facts about the core.** Version, build tags and `chain` support come from one run
+of `sing-box version` (`core/core_binary_info.go`), cached by path, time and size of
+the file. The UI thread does not wait: a new file is asked in the background and
+the window is redrawn on the answer. A failure is remembered too and rechecked in
+the background, not more often than once a minute.
+
+**Core download.** The archive is compared with `SHA256SUMS` of its release: a
+mismatch cancels the installation, an unavailable list of checksums only goes to the
+log. The new file is put next to the old one, then they change places; if that
+fails, the old one returns. The same check is used for a machine's core.
+
+**Marks and the watchdog.** `CheckVersionMarks` notices that the launcher or the
+core changed and calls the hooks of `core/maintenance` (they only write to the log
+now). `StartUIWatchdog` writes all goroutines to `ui-freeze-*.txt` when the UI thread
+does not answer for 30 seconds.
+
+### 6.6 Auto-update
+
+One hourly loop (`core/auto_update.go`), first run 30 seconds after the start:
+subscriptions of this computer, then rule sets (§11.11), then machines (§11.9). What
+to download and when is decided there; `autoUpdater` holds only the memory of
+pending retries, pauses between VPN events and the "updated" banner.
+
+- A subscription is due when its period has passed or its last download failed.
+- The first failure in a row gets one retry after 15 seconds; the next attempt is on
+  the hourly round or on a VPN state change.
+- A manual update cancels pending retries. With auto-update off in Settings a manual
+  update does not turn it on.
+
+### 6.7 LX Backup
+
+`core/backup` exports and imports settings in the format shared with LxBox
+(`contract/docs/BACKUP.md`). Import is a **merge by identity**, not a replacement:
+what the file does not have stays. A subscription is matched by its address, a
+server by its body, a chain and a Direction by tag. Only the list of rules is
+replaced whole. The package does not know about the UI: the Configurator and the
+Debug API call the same functions.
 
 ---
 
 ## 7. Build / config pipeline
 
-The build pipeline is a **pure resolver pipeline** (ADR-070-5): impure concerns
-(network fetch, state I/O, UI signaling) live in `config_service`/`services`, and the
-actual JSON assembly is a pure function over an explicit `BuildContext`.
+The build is a **pure pipeline** (ADR-070-5). Network, files and messages are in
+`core`; `build.BuildConfig` is a function of an explicit `BuildContext`.
 
 ```
-state.json (materialized nodes[])  +  wizard_template.json
+state (materialized nodes[])  +  template
             │
             ▼
-config_service.buildContextFromState
-            │   assembles BuildContext{Template, Vars, Cache, DNS, Route, Preset}
+build.Inputs (from the state file or the window model, §6.4)
+            ▼
+Inputs.Context → BuildContext{Template, Vars, Cache, DNS, Route, Preset}
             ▼
 build.BuildConfig  (pure)
-            │
-            ├─► sanitizeOutboundGraph  (final dependency-graph pass)
-            │      one walk over ALL edge kinds (group member / detour / chain
-            │      position): dangling refs, cross-edge cycles, chain invariants
-            │      («nested chain only at position 0») — degrade one element with
-            │      a warning instead of letting the core reject the whole config
-            │
-            ├─► BuildOutboundsSection / BuildEndpointsSection
-            │      (consume BuildContext.Cache = GenerateOutboundsFromParserConfig output)
-            │
-            ├─► MergeDNSSection → MergePresetsIntoDNS → ResolveDNS (pure)
-            │      walk state.DNS kind switch (template / preset / user),
-            │      attach metadata (Source / Required / Locked / Active / Enabled);
-            │      dns.rules are walked as a synced copy: an active preset with no
-            │      state entry yet gets its slot by the rule axis (state.PresetDNSSlotIndex,
-            │      SPEC 171) — the same rule the Configurator and Debug API apply;
-            │      DNS mirrors of own rules (rules[].dns, SPEC 172) are derived from the
-            │      resolved route by the rule's condition tree (SPEC 188, §11.12;
-            │      RuleDNSMirrorMatch: registry allowlists) and inserted
-            │      before the first preset slot with a higher axis number
-            │      (RuleDNSMirrorIndex) — never stored in state.DNS.Rules; per rule the
-            │      order is Block HTTPS (dns.blockHttps, SPEC 181) → Force IPv4 →
-            │      server or Fixed IP; ports/protocol/network do not gate them;
-            │      template servers come from the catalog (SPEC 173, below): a catalog
-            │      server is emitted only when state.DNS.Servers has its kind=template
-            │      entry (required — always)
-            │
-            └─► MergeRouteSection → MergePresetsIntoRoute → ResolveRouteTagged (pure)
-                   walk state.Rules kind switch (preset / inline / srs),
-                   ExpandPreset per preset-ref (canonical @var walker, eval if/if_or,
-                   prefix tags, clean dangling rule_set refs); own rules walk the
-                   body condition tree (rule sets from refs, tags from the rule
-                   name — §11.12)
-            │
+            ├─► sanitizeOutboundGraph   one walk over all edges between outbounds
+            ├─► outbounds / endpoints
+            ├─► dns    → ResolveDNS
+            └─► route  → ResolveRouteTagged
             ▼
-concat final JSON → atomicWriteConfig(config.json)
+candidate → core check → config.json   (§6.3)
 ```
 
-**Template DNS servers — catalog → list → build ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), contract 1.1.135,
-D-139).** `dns_options.servers` of the template is a **catalog**, not the list.
-`state.SeedDNSTemplateCatalog` (first step of `state.ApplyRecordVars`, i.e. every
-place where state meets the template: Configurator load/save, build from file,
-export, import, Debug API) seeds the list once: each catalog tag that
-`state.DNS.TemplateCatalog` has not seen yet gets a `{kind: template, tag,
-enabled: template default}` entry (the first seed is also the migration of
-pre-173 states), a `required` server gets its entry back whenever it is missing,
-and `TemplateCatalog` is set to the catalog. After that a catalog tag without an
-entry means "deleted by the user": the build (`ResolveDNS`) skips it, the
-Configurator reconcile (`reconcileDNSServers`, `model.DNSTemplateListed`) does not
-rebuild its row, and `syncDNSServersOnly` writes exactly the model's rows. The DNS
-tab deletes template servers except `required` and those held by a reference, and
-returns them with "Add from template" / "Add all defaults". **Holders** are one
-pure function, `state.DNSServerHolders` (tag → `used_by` of the contract
-vocabulary: final, default resolver, DNS rule of the list, `rules[].dns`, group,
-`domain_resolver`, enabled preset, `required`), used by the DNS tab (Delete lock,
-"Used by …") and by the backup import. The enable check of the tab asks
-`state.DNSServerDisableHolders` — the same list without group membership: the
-build drops members that are off from a group and does not emit an emptied
-group, so a member can be turned off. The backup carries
-`dns.template_catalog` = `state.DNS.TemplateCatalog` (the same field); import
-(`importDNS`, BACKUP.md §9 p. 5) removes a recipient template entry whose tag is
-in the file's catalog with no file entry and no holder (`backup_dns_entry_kept`
-otherwise), resets a dangling `final` / default resolver
-(`backup_dns_resolver_reset`) and turns off an imported group with no member in
-the list (`backup_dns_group_empty`); a file without a catalog only merges.
+Properties that every change must keep:
 
-Key properties:
+- **One resolved view for the UI and the build.** `ResolveDNS`, `ResolveRouteTagged`
+  and the outbound resolver serve both the preview and the emission.
+- **One graph sanitizer.** A dangling link, a loop through different kinds of edges,
+  an emptied group or a broken chain costs one element and a warning, not the whole
+  config. A new kind of edge is added to this walk, not checked separately.
+- **`detour` never disappears silently.** An unavailable target is a warning in the
+  report; a node never starts dialling directly without it.
+- **Default direction never falls to direct by itself.** An unusable `route.final` goes
+  to the template's main Direction (`reject` / `drop` / `block` — to `block-out`,
+  `direct` — to `direct-out`); if that is unusable too, the build stops with
+  `RouteFinalUnavailableError`. The mark in the Configurator uses the same code
+  (`build.CollectRuleTargets`).
+- **One template walker.** Every `@var` and `#if` goes through
+  `template.SubstituteVarsInJSONCanonWarnings`.
+- **The config is built for the target core.** Keys, group modes and rules that the
+  core of the target does not know are dropped or rewritten, once at build time and
+  once more before sending to a daemon.
 
-- **`BuildContext` is the seam.** Everything `BuildConfig` needs is captured in the
-  context struct; the function performs no I/O. The `Preset.ExecDir` invariant (set
-  by the context builder) is required for SRS local-path resolution.
-- **One resolved view for UI and build.** `ResolveDNS` / `ResolveRoute` (and the
-  per-entry outbound resolver) are the single source of truth consumed by **both**
-  the wizard's preview rendering and the final emit — so preview never diverges from
-  the written config.
-- **`ExpandPreset` is single-sourced.** Both `ResolveRoute` and `ResolveDNS` call it
-  once and consume the result; `evalIf` / if-filtering live in one place
-  (`preset_expand.go`, unified in [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) cleanup Stage 3b).
-- **Node loops ([SPEC 166](../SPECS/166-F-C-TEMPLATE_NODE_LOOPS/SPEC.md), contract 1.1.119).** A preset with `for_each_node` /
-  `for_each_node_do` is expanded by `build.ExpandPresetForNodes` over the config
-  nodes collected after the graph sanitizer (`CollectPresetNodes` →
-  `PresetMergeContext.PresetNodes`); `#filter` selects nodes
-  (`template.EvalNodeFilter`, scope `@node`). `for_each_node` repeats the body
-  per node; `for_each_node_do` runs `#do` (`#append` into the preset's own
-  `text_list` vars, on a copy) → `#final` → `unique`, then expands the body
-  once, so the same fragment gate drops a rule whose collected list came out
-  empty. The wizard uses the same functions on the nodes of the last emission
-  (`business.PresetNodesForView`, `build.PresetForEachNodes` for the
-  "served nodes" label and the node's Skip Tailscale presets toggle). The legacy
-  `for_each` key is a load error (preset skipped).
-- **Large subscriptions ([SPEC 197](../SPECS/197-F-C-PERF_LARGE_SUBSCRIPTIONS/SPEC.md)).** Three in-process memos keep a rebuild on
-  thousands of nodes cheap without changing its output. (1) "Clean by the
-  registry" verdicts (`core/config/clean_verdict_cache.go`): a frozen body
-  that the stored-body sanitizer (state load) or the build repairs found
-  nothing in is not walked again; only the clean outcome is remembered, keyed
-  by sha256 of the check kind, its inputs and the body (the registry is
-  embedded, so it cannot change within the process). (2) Filter regexes are
-  compiled once (`configtypes.compileFilterRegex`). (3) A node's flattened
-  `@node` scope is computed once per build (`CollectPresetNodes` →
-  `template.MemoizeNodeScopes`, `PresetNode.Scope`), and a loop's `#filter`
-  is evaluated by `template.NodeFilterEval` over one preset-vars map with the
-  node names overlaid. `state.Load` sniffs the schema version once. The
-  Servers list reads the proxy list without copying
-  (`APIService.ProxiesViewIn`): the list in state is only ever replaced
-  whole, never edited in place. `core/perf_stand_test.go` is the stand that
-  measures these phases on corpora kept outside git.
-- **Rules as a link ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md), contract 1.1.241, BACKUP.md §12).** `core/backup/rules_link.go` reads and writes the rules file `{app: lxbox, kind: rules, format: 2}` and the link `lxbox://rules:` (raw DEFLATE, base64url); `PlanRulesImport` reads each record through the backup record path (`readRuleBody`, `decode10Rule`) and decides what comes in. `core.FetchRulesFile` downloads the `https://` form (5 MB, 30 s, https on redirects). The Rules tab (`tabs/rule_link_dialogs.go`) shows the plan and only then appends to the model (`models.AppendImportedRules`, the same path as opening the state); **Copy as link** writes records the way Save does (`models.RuleStatesToRecords`).
-- **Node record fields ([SPEC 170](../SPECS/170-F-C-TUNNEL_INGRESS/SPEC.md), contract 1.1.126).** `skip_tailscale_presets`,
-  `allow_local`, `allow_lan`, `allow_gateway` of an own server / folder member
-  travel as one `configtypes.NodeRecordFlags`: `state.Node` (embedded, JSON
-  keys of the record; legacy `skip_presets` lifted on load and backup import)
-  → `CanonicalNode.Record` (zero for subscription nodes) → `ParsedNode.Record`
-  → `OutboundGenerationResult.RecordFlags` → `ParsedCache.RecordFlags` /
-  `WizardModel.GeneratedRecordFlags` → `template.PresetNode.Record` →
-  `@node.<field>` (`PresetNodeRecordFields`). The stock `tunnel-ingress` preset
-  (`for_each_node_do`, num 940) reads the `allow_*` fields to reject inbound
-  connections from client tunnel endpoints by `inbound` tag. `own_routes`
-  ([SPEC 180](../SPECS/180-F-N-TUNNEL_ROUTES/SPEC.md), contract 1.1.161) rides the same struct: the stock `tunnel-routes`
-  preset (`for_each_node`, num 943, late default) emits, for each
-  `wireguard` / `openvpn-client` / `openconnect` node with the flag, a route
-  rule `preferred_by: [node] → node`, and for the last two a `resolve` rule, a
-  DNS server of type `openvpn` / `openconnect` and a DNS rule. The switch
-  lives in `tunnelRoutesBlock` (`ui/configurator/tabs/source_tunnel_access.go`).
-- **One template walker ([SPEC 143](../SPECS/143-F-C-TEMPLATE_CANON_WALKER/SPEC.md)).** Every `@var` / `#if` substitution goes
-  through the canonical walker `template.SubstituteVarsInJSONCanonWarnings`
-  (`core/template/substitute_canon.go`, rules of `contract/docs/TEMPLATE_LANG.md`):
-  the main config (`ApplyTemplateWithVarsForWarnings` /
-  `GetEffectiveConfigForWarnings`), `on_change.set` (`EvalIfScalar`), preset
-  bodies (`substitutePresetBody`, which declares all template vars plus the
-  preset's own, so an empty global drops the key instead of leaking `"@name"`)
-  and template DNS servers (`substituteTemplateDNSServer`). The old lenient and
-  strict walkers and the hard-coded list of numeric var names are gone: a value
-  becomes a number only by its declared `type: int` (`template.CastIntValue`,
-  clamp [0, 65535], a non-number stays a string with a warning; the same cast
-  serves `@var` in `parser_config` via `core/config/varsubst.go`). After the
-  Dropped cascade validity gates run in one place, `preset_expand.go` (preset
-  fragments and template DNS servers alike): a route rule without `outbound`/`action`, a DNS rule without
-  `server`/`action`, a `rule_set` without a source, a DNS server without an
-  address or a rule without conditions is dropped with
-  `template_fragment_dropped`.
-- **Template warnings reach the build report.** The walker returns
-  `[]TemplateWarning{Code, Params}` (deduplicated by code + params):
-  `template_var_undeclared`, `template_unknown_directive`,
-  `template_int_clamped`, `template_int_invalid`, plus
-  `template_fragment_dropped` from the gates. The build collects those of the
-  main config, presets and DNS servers into `build.Result.TemplateWarnings`;
-  `core.FeedBuildReportFromTemplate` (called in `core/rebuild.go` and
-  `ui/configurator/business/create_config.go`, next to the sanitizer feed) turns
-  each into a `template_degraded` entry, which goes **first** in the Summary: a
-  broken setting explains everything below it. Text comes from
-  `contract/registry/warnings.json` by code; nothing blocks Save. Warnings of
-  `on_change.set` (UI edit, no build running) and of the `parser_config`
-  substitution go to the log only.
-- **Outbound JSON generation** was split out of the 1086-LOC monolith into
-  `outbound_validity.go` (the three-pass algorithm), `outbound_jsonbuilder.go`
-  (the `JSONBuilder` that appends fields in insertion order, replacing the fragile
-  `fmt.Sprintf` + `strings.Join` pattern), and `outbound_filter.go`. The
-  `JSONBuilder` is **partially adopted** — the full migration of every protocol
-  generator onto it is deferred (see §10).
-- **Root sections without a handler pass through.** A template `config` section
-  with no dedicated builder (`log`, `certificate`, `experimental`, the fork's root
-  `lx` block) is emitted as-is after `@var` / `#if` substitution. This is the only
-  channel for `lx.masque.idle_timeout` (core ≥ lx.13; the template may carry `lx`
-  only together with that pin, lx.12 rejects the unknown root key). There is no UI
-  for it. Since core lx.36 the same block carries `lx.wg.buffers.*` and
-  `lx.wg.connected_socket` (Settings → WireGuard, vars `wg_read_datagram_count`,
-  `wg_send_by_mtu`, `wg_connected_socket`; a key is written only when it differs
-  from the core default; `wg_read_datagram_count` defaults to 8 for a remote Linux
-  machine, contract 1.1.183; pinned by `TestBundledTemplate_WGBlock`).
-  The launcher never emits the WireGuard idle-suspend keys in any form
-  (`route.lx_idle_*`, the flat `lx.wg.idle_*` of cores before lx.36, `lx.wg.idle.*`):
-  desktop core builds lack `with_lx_idle_suspend` and refuse them at start ([SPEC 138](../SPECS/138-F-N-LX_WG_IDLE_KEYS/SPEC.md); pinned by `TestBuildConfigPassesRootLXBlock`).
-  A pass-through section that substitution left as `{}` is not written, and keys
-  outside node bodies newer than the executing core are dropped by the table
-  `contract/registry/core_config.json` (`nodeflow.GateConfigForCore`): at build
-  for the target's core (`build.CoreVersionForTarget` — installed core for Local,
-  the machine's cached passport version for a remote) and before the daemon apply
-  for the service core (`config.GateConfigJSONForCore`). Unknown version — no gate.
-  TUN stack (`core/build/tun_stack.go`, [SPEC 215](../SPECS/215-F-N-TUN_STACK_GO/SPEC.md)):
-  for a target core 1.15+ `gvisor`, `mixed` and an unset `tun_stack` are written as
-  `go`, the Settings row offers `go` and `system`; the state keeps `gvisor`, which
-  both core lines accept. A 1.14 core does not start with `go` and never gets it.
-  Tunnel fast-fail keys (`core/build/fast_fail.go`, `nodeflow/fast_fail_gate.go`):
-  `lx.fast_fail: true` and `tcp_lookahead: {"ip_version": [6]}` on the `sniff` line
-  of the Traffic Processing preset, wherever the rule stands, are written and dropped
-  only as a pair. They go to an lx core not older than `nodeflow.FastFailMinCore` of
-  its line (1.14 from `1.14.10-lx.57`, 1.15 from `1.15.0-lx.1-rc.6`); a line outside
-  the table, an upstream core or an unknown version gets neither. The user's rules are not changed: a `reject` that
-  matches before the site name is known is a real refusal. The preset variable
-  `fast_fail_enabled` (on by default) turns both keys off; the preset form hides it
-  while the target's core does not know them. Before sending, the version is asked
-  again: the service's `/admin/info`, and for a remote machine a fresh `/admin/info`
-  in `RemoteRegistry.Deploy`, not the cached passport. No answer or an old core — the
-  keys are dropped (`config.StripFastFailForCore`), and after a successful Deploy the
-  machine's built config is replaced with what was sent, so the hashes match.
-  Rules the core would reject (`nodeflow/rule_core_gate.go`, norm in the `note` of
-  `core_config.json`): at the same two points foreign keys of `reject` and
-  `route-options` rules are dropped, the Tailscale sniffer gets the name the core
-  knows, and of `fragment` + `record_fragment` only `record_fragment` goes to a core from
-  `1.15.0-lx.1-rc.6`. The saved rule is not changed. `config_core_version` in
-  `settings.json` is the core `config.json` was built for: when the core differs,
-  the config is rebuilt before start (`configBuiltForOtherCore`).
-  The same two points rewrite `urltest` group modes for the executing core
-  (`nodeflow.DowngradeGroupModesRaw`, [SPEC 195](../SPECS/195-F-C-URLTEST_MODES_CORE_LX40/SPEC.md)): the config carries the lx.40
-  names (`fastest`, `balancer`, `failover` = first alive in list order, "hold until
-  it fails" = `fastest` + `tolerance: false`); a core older than
-  `1.14.4-lx.40-rc.1` gets `least_test` (no `mode`), `round_robin` and the old
-  `failover`, the ordered mode falling back to the old `failover` with a WARN.
-  Unknown version — only `balancer` → `round_robin`, a name both cores load.
-  The state stores `auto.mode` as `fastest` (no key) | `balancer` | `hold` |
-  `failover` (state v10, `lx_backup: 4`; older files are translated on read —
-  their `failover` meant hold), mapped to the core form in
-  `core/config/direction_twins.go` (`hold` → `fastest` + `tolerance: false`).
-
-See [DATA_FLOW.md §3](DATA_FLOW.md) for the build flow with the [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 outbound
-`Ref`/`Updates` resolution detail.
+The details — DNS catalog, node loops of presets, version gates, record fields, large
+subscriptions — are in [DATA_FLOW.md](DATA_FLOW.md), §3.
 
 ---
 
-## 7a. Data directory layout ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md))
+## 7a. Data directory layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md))
 
-Before [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) every path derived from one root, `FileService.ExecDir =
-filepath.Dir(os.Executable())`: on a read-only install (NixOS, Guix, Flatpak,
-`/opt`) `EnsureDirectories` failed on the first `MkdirAll`, and on macOS all state
-lived **inside the `.app` bundle**, so replacing it wiped user data. [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)
-replaces the single root with three roles, computed once and passed by value —
-never a package-level global or lazy re-derivation:
+Paths come from three roles, computed once at start and passed by value — never a
+package global and never derived again. The program folder may be read-only (NixOS,
+Flatpak, `/opt`) or replaced as a whole (a macOS `.app`), so user data does not live
+there unless the installation is portable:
 
 | Role | Type | Rights | Holds |
 |---|---|---|---|
 | **AppDir** | `paths.AppDir` | read-only | the executable, the shipped template + locales (`bin/wizard_template.json`, `bin/wizard_template.version`, `bin/locale/`), the shipped core + companions if bundled, `mesa3d/`, the `portable.txt` marker |
-| **DataDir** | `paths.DataDir` | read-write | all state and caches, in the pre-existing internal `bin/…` layout (state, snapshots, remote-machine profiles, `config.json`, downloaded template/locales/core, `.srs`, subscriptions, `settings.json`, `gl-state.json`, `wintun.dll`, `tailscale/`, `daemon/`, `remote-daemons/`) |
+| **DataDir** | `paths.DataDir` | read-write | all state and caches, in the pre-existing internal `bin/…` layout (state, snapshots, remote-machine profiles, `config.json`, downloaded template/locales/core, `.srs`, subscriptions, `settings.json`, `gl-state.json`, `wintun.dll`, `tailscale/`, `daemon/`, `remote-daemons/`, `ai_chat/`) |
 | **LogDir** | `paths.LogDir` | read-write | the four rotated logs, `crash.log`, `native-stderr.log` |
 
 The only sanctioned write into AppDir is the Windows Mesa3D toggle
@@ -896,12 +785,12 @@ type Layout struct {
     App, Data, Logs AppDir/DataDir/LogDir
     Mode            Mode
     EnvSource       []string // which env vars fired, when Mode == "env"
-    MarkerIgnored   bool     // portable.txt present, AppDir not user-writable (SPEC 139)
+    MarkerIgnored   bool     // portable.txt present, AppDir not user-writable
 }
 
 func Resolve(exe string, env func(string) string, goos string, probe func(dir string) bool) (Layout, error)
 func AppDirUserWritable(app string, env func(string) string, goos string, probe func(string) bool) bool
-func ParseHandoff(value, exe string) (Layout, int, error) // -handoff, SPEC 139
+func ParseHandoff(value, exe string) (Layout, int, error) // -handoff
 ```
 
 `Resolve` runs **once**, right after `flag.Parse()` in `main()`, before `crash.log`
@@ -916,14 +805,13 @@ wins:
    distributions or written by the in-app Portable toggle (§7a.4). A marker in a
    folder that is not user-writable is ignored (`Layout.MarkerIgnored`, WARN at
    start, `portable.txt ignored` in the log line and the Mode row) and rules 3–4
-   decide — on every OS: before [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) a marker in a read-only folder on Linux
-   failed the start the way #85 did.
+   decide, on every OS.
 3. **Legacy layout detected**: `bin/wizard_states/state.json` exists next to the
    binary and AppDir is user-writable → `ModeLegacy`, data stays where it was,
    nothing is copied, no marker is written.
 4. **Platform default** from the table above → `ModeSystem`.
 
-**“AppDir is user-writable”** (`paths.AppDirUserWritable`, [SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7) is the
+**“AppDir is user-writable”** (`paths.AppDirUserWritable`, [SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md) §7) is the
 write probe **and**, on Windows, AppDir not lying under `%ProgramFiles%`,
 `%ProgramFiles(x86)%`, `%ProgramW6432%` or `%SystemRoot%` (case-insensitive, by
 directory boundary; the variables come through the resolver's `env`). The probe
@@ -977,17 +865,15 @@ never touched.
   without a network round-trip. Otherwise the order is DataDir → AppDir. When the
   shipped template wins, the stale downloaded copy in DataDir is **deleted**;
   skipping that step would make the rule loop back onto the stale file the next
-  time the stamp is read (see §11, item b). `template.ReadTemplateMarker` reads
+  time the stamp is read. `template.ReadTemplateMarker` reads
   the marker from AppDir only.
 - **Core.** `internal/platform.ResolveSingboxExecPath` walks
   `SINGBOX_LAUNCHER_CORE` (explicit override) → `<DataDir>/bin/sing-box` →
   `<AppDir>/bin/sing-box` → `PATH`, in that order, **on every platform** — DataDir
   always wins over a newer shipped core, because that is where hand-placed dev
-  builds live. When two are found, the loser is logged as `shadowed`. `PATH` is
-  now searched **last** (previously first on Linux,
-  `internal/platform/singbox_exec_path_linux.go`, now removed — the resolver is
-  unified across platforms): the launcher needs the `sing-box-lx` fork
-  (XHTTP, AWG), and a distro-packaged `sing-box` is almost never that build.
+  builds live. When two are found, the loser is logged as `shadowed`. `PATH` comes
+  last: the launcher needs the `sing-box-lx` fork, and a packaged `sing-box` is
+  almost never that build.
 - **Companions** (`wintun.dll`, `libcronet.*`) are resolved from the directory of
   the **selected** core (`FileService.WintunPath = Dir(SingboxPath)/wintun.dll`),
   not from AppDir/DataDir directly — the OS loader looks next to the binary that
@@ -1015,10 +901,10 @@ never touched.
   Storage checkbox) uses the same copier both ways, then deletes the old copy
   (leftovers, if deletion fails, surface in cleanup) and restarts the process via
   `platform.RestartSelf()` — layout is resolved once per process, so switching
-  takes effect only in the new one. `RestartSelf` is a real implementation on all
-  platforms now (previously a Windows-only feature; the non-Windows path uses
-  `Setsid` to detach the child from the parent's session).
-- **`config_data_root` stamp** (§3.5 of the SPEC): `settings.json` records the
+  takes effect only in the new one. Off Windows the child is detached with `Setsid`.
+  The switch and “Remove all data…” refuse while the core runs or a start is being
+  prepared (`CoreRunningOrStarting`).
+- **`config_data_root` stamp**: `settings.json` records the
   DataDir a saved `config.json` was built against, because it embeds **absolute**
   paths to `.srs` files and the Tailscale state directory. Any DataDir change
   (migration, Portable switch, env override, hand-moved `bin/`) is caught at
@@ -1034,14 +920,12 @@ never touched.
   rights) are `PurgeItem.NeedsAdmin`: unselected and skipped, not failed (exit
   code 0); then `DataDir/.migrated_from` is kept, so the same command from an
   administrator prompt finds and removes them. On Windows the Start with Windows
-  value is removed when it points to this executable, and network cleanup
+  value is removed when it points to this executable; so is the system entry for
+  `lxbox://` links, on every platform. On Windows network cleanup
   (adapters, NLA, firewall rules) is skipped without rights with a hint (§11.7).
-- **Guard.** `tools/paths_guard` is planned as an AST scan (same shape as
-  `tools/l10n/l10n_check/scan.go`) over calls to writing helpers with an `AppDir`
-  argument, with the Mesa functions named as the sole exception — this is the
-  main defense across the ~190 call sites [SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) touched, on top of the
-  compiler catching a plain `AppDir`-into-`DataDir`-parameter mismatch. Not yet
-  implemented ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md) TASKS.md, stage 4).
+- **Guard.** `tools/paths_guard` scans the code for calls of writing functions with an
+  AppDir path and fails CI on a find; the Mesa functions are the only exception. The
+  compiler catches the plain mismatch: `AppDir` and `DataDir` are different types.
 
 ### 7a.5 User-facing surface
 
@@ -1053,12 +937,9 @@ served as `GET /debug/paths` (`core/debugapi`), and is printed by the `-paths`
 flag before GUI init (the only way to see paths on a machine where the window
 cannot come up — headless CI, NixOS without GL).
 
-See [SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)
-for the full design (including the rejected alternatives and the owner's
-decisions) and its §11 for where the implementation diverges from the original
-design in small ways.
+The full design with rejected alternatives — [SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md).
 
-### 7a.6 Windows installer ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md))
+### 7a.6 Windows installer ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md))
 
 `build/installer/singbox-launcher.iss` (Inno Setup 6) installs per machine into
 `{autopf}\singbox-launcher`: that is an AppDir **without** `portable.txt` and
@@ -1077,193 +958,92 @@ event runs `GracefulExit` on the UI thread (core stopped cleanly, system proxy
 cleared). Uninstall asks whether to remove the current user's data; on yes it
 deletes `{app}\bin\wizard_states` first (otherwise the elevated purge would pick
 the Legacy layout) and runs `-purge-data -yes`. Autostart is written and removed
-by the launcher's own `-autostart=on|off` flag ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)), not by the installer.
+by the launcher's own `-autostart=on|off` flag ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)), not by the installer.
 
 ---
 
 ## 8. Per-package inventory
 
-The full per-package, per-file inventory (one-line responsibility per package, key
-files with one-line purposes), grouped by layer L0–L7, lives in a companion file to
-keep this document readable:
-
-➡ **[ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md)**
-
-That file reflects the **current** layout, which is post-SPEC-070 **and**
-post-SPEC-133: the split files of [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) are still there (`clash_*`, `load_v*`,
-`sync_to_*`, `outbound_validity`/`outbound_jsonbuilder`, the `reconcilers`/`fillers`/
-`validators` DNS split, the Windows WinTun cleanup split), but the per-protocol
-`node_parser_*` and `shareuri_*` files are **gone** — one engine
-(`core/config/linkmap`) reads the registry tables in both directions instead.
+One line per package, grouped by layers L0–L7:
+➡ **[ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md)**. What a file is for is
+said in its first comment.
 
 ---
 
 ## 9. Architecture Decision Records (ADRs)
 
-The seven ADRs adopted by [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md). Status legend: **Implemented** · **Partially
-implemented** · **Planned (deferred)**.
+The seven ADRs adopted by [SPEC 070](../SPECS/070-Q-C-ARCHITECTURE_REFACTOR/SPEC.md). Statuses: **Implemented** ·
+**Partially implemented** · **Deferred** · **Withdrawn**.
 
-### ADR-070-1 — Seven-layer package model with strict downward dependencies
-- **Decision:** Adopt layers L0 platform → L1 shared-internal → L2 core-domain →
-  L3 services+lifecycle → L4 api → L5 ui-presentation (MVP) → L6 ui-views →
-  L7 ui-widgets/assets. Imports flow downward only; cross-layer access from below is
-  via interfaces (`UIUpdater`, `ControllerFacade`) or callbacks. Add a CI
-  import-graph check.
-- **Rationale:** The codebase already approximated this; codifying it makes the two
-  real package-edge violations (V1, V2) visible and fixable and prevents regressions
-  as monoliths are split.
-- **Status:** **Partially implemented.** Layers are documented and largely honored;
-  the CI import-graph check is **planned**; violation V2 remains open (V1 is fixed, see §3).
+### ADR-070-1 — Eight-layer package model with strict downward dependencies
+- **Decision:** layers L0–L7 (§2); imports go down only; up — through interfaces or
+  callbacks; CI checks the import graph.
+- **Rationale:** violations become visible and do not come back when large files are split.
+- **Status:** **Partially implemented.** The domain core is held by
+  `TestLayersDoNotImportUpwards`; there is no check for the upper layers. Open
+  violations are in §3.
 
 ### ADR-070-2 — Canonical state is the single source of truth; legacy views are derived projections
-- **Decision:** `State` stores only canonical `Sources`/`Directions`/`Rules`/`DNS`. Legacy
-  `CustomRules`/`DNSOptions`/`ParserConfig` are computed on-demand in the UI/business
-  layer, not stored or runtime-backfilled. The adapter survives solely as a read-time
-  migration shim for v2–v5 disk files.
-- **Rationale:** Eliminates the BUG1 dual-state problem where headless
-  `Load → mutate → Save` paths diverge from the UI.
-- **Status:** **Planned (deferred).** Write path is already single-canonical (v10),
-  but the in-memory legacy fields and `deriveV6FromLegacy`/`legacyCustomRulesFromV6`
-  backfill are still present ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P6).
+- **Decision:** `State` stores only `Sources` / `Directions` / `Rules` / `DNS`; the
+  legacy views are computed by their readers; the adapter stays only for reading
+  v2–v5 files.
+- **Rationale:** two copies diverge when the state is edited outside the UI.
+- **Status:** **Deferred.** The write path is canonical, the legacy fields are still
+  in memory (§5.2).
 
 ### ADR-070-3 — Typed EventBus is the single mechanism for cross-layer state-change notifications
-- **Decision:** `VpnStateChanged`, `ConfigBuilt`, and `StateChanged` are delivered
-  exclusively via the EventBus; legacy `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc`
-  callbacks are retired ([SPEC 047](../SPECS/047-F-N-TYPED_EVENT_BUS/SPEC.md) phase 6). Events with no producer/consumer are
-  deleted rather than kept as placeholders.
-- **Rationale:** Dual-wiring the same signal is confusing/error-prone; dead event
-  artifacts inflate the bus surface.
-- **Status:** **Partially implemented.** Dead kinds + `SubscribeAll` already deleted
-  (Stage A). `VpnStateChanged` is on the bus but still dual-wired; `ConfigBuilt`/
-  `StateChanged` are published but not yet subscribed. Callback retirement deferred
-  ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5).
+- **Decision:** `VpnStateChanged`, `ConfigBuilt` and `StateChanged` are delivered only
+  by the EventBus; `UpdateCoreStatusFunc` and `UpdateConfigStatusFunc` are removed;
+  kinds without a publisher or a subscriber are not kept.
+- **Rationale:** double wiring of one signal causes errors.
+- **Status:** **Partially implemented.** All kinds have publishers and subscribers;
+  builds report only through `ConfigBuilt`. Left: `UpdateCoreStatusFunc` next to
+  `VpnStateChanged` (V5) and `UpdateConfigStatusFunc` for actions of the UI (§4.3).
 
-### ADR-070-4 — config.json has exactly one writer (`rebuild.RebuildConfigIfDirty`)
-- **Decision:** Only `RebuildConfigIfDirty` writes `config.json`. `Start()` rebuilds
-  before launching sing-box (pre-start hook, [SPEC 068](../SPECS/068-Q-N-CODE_THREAT_MODEL/SPEC.md) dirty markers); `Update()`
-  auto-rebuilds on cache success; `RebuildConfigIfDirty` noop-skips when clean and
-  not forced.
-- **Rationale:** Makes the implicit Start/Build/Save invariant explicit; prevents
-  stale-config-on-start regressions.
-- **Status:** **Implemented.** Verified: `atomicWriteConfig(ConfigPath, …)` is called
-  only from `RebuildConfigIfDirty`. (A dedicated integration test asserting the trio
-  stays coordinated is still recommended.)
+### ADR-070-4 — config.json has exactly one writer (`RebuildConfigIfDirty`)
+- **Decision:** the local `config.json` is written only by `RebuildConfigIfDirty`;
+  Start, Update and Save call it.
+- **Rationale:** the core does not start with an old config unnoticed.
+- **Status:** **Implemented**, and extended: only a config accepted by the core gets
+  into the file, builds go one at a time (§6.3).
 
 ### ADR-070-5 — Pure resolver pipeline (state → BuildContext → BuildConfig)
-- **Decision:** `BuildConfig` and the `ResolveDNS`/`ResolveRoute`/`ExpandPreset`
-  resolvers remain pure functions over an explicit `BuildContext`; impure concerns
-  live in `config_service`/`services`. Outbound JSON generation moves from
-  string-concat to a `JSONBuilder` with golden-test coverage.
-- **Rationale:** Purity is the codebase's main testability lever and lets the
-  outbound generator and build pipeline be decomposed safely.
-- **Status:** **Partially implemented.** Resolver pipeline is pure and golden-tested;
-  `outbound_jsonbuilder.go` exists and is used, but the full migration of every
-  protocol field generator onto the builder is deferred (§10).
+- **Decision:** `BuildConfig` and the resolvers are pure functions of `BuildContext`.
+- **Rationale:** a pure build can be checked by tests without a window and network.
+- **Status:** **Implemented.** The second half of the decision — a `JSONBuilder` for
+  outbound JSON — is **withdrawn**: a node's body is written by the emitter from the
+  registry tables (`nodeflow.Emit`), so there is nothing left to build by hand.
 
 ### ADR-070-6 — Bidirectional protocol logic is single-sourced via spec builders
-- **Decision:** Transport and TLS parsing converge on shared `TransportSpec`/
-  `TLSSpec` builders accepting either subscription-URI-query or Xray-JSON input and
-  emitting one sing-box shape; UTF-8 and base64 helpers are single utilities;
-  per-protocol parse and share-URI-encode logic are co-located one file per protocol.
-- **Rationale:** Parser/encoder and URI/Xray paths drift when sing-box's schema
-  changes (e.g. a new REALITY field updated in one path only). Single-sourcing the
-  spec conversion prevents silent round-trip breakage.
-- **Status:** **Superseded by [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md)** (the record above is the 2025 decision and is
-  kept as history). Single-sourcing was achieved, but not by builders in Go: both
-  directions and both inputs now read **one registry table** per scheme
-  (`contract/registry/**/mappers.*`) through one engine, `core/config/linkmap`. The
-  per-protocol files the ADR called for (`node_parser_*`, `shareuri_*`) are gone with
-  the hand-written logic itself; the shared `utf8_utils.go` / `encoding_utils.go`
-  remain. The deferred `TransportSpec`/`TLSSpec` unification is therefore **not
-  deferred any more but moot** — there are no longer two transport/TLS builders to
-  merge.
+- **Decision:** common `TransportSpec` / `TLSSpec` builders for links and Xray JSON, one
+  file per protocol.
+- **Rationale:** the parser, the encoder and the two inputs diverge when the schema changes.
+- **Status:** **Withdrawn**, replaced by [SPEC 133](../SPECS/133-F-C-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md): both inputs and both
+  directions read one registry table through `core/config/linkmap`; there are no
+  per-protocol files.
 
 ### ADR-070-7 — Single AppController construction path with focused sub-managers
-- **Decision:** `NewAppController` is the only constructor (delete the `GetController`
-  fallback; add `GetControllerOrPanic`). The ~113-field controller is decomposed into
-  `ProcessLifecycleManager` and `CacheManager`, each owning its own lock with no
-  cross-locking; `AppController` becomes a thin orchestrator over services + EventBus
-  + callbacks.
-- **Rationale:** The half-wired fallback diverges from the real constructor, and four
-  independent mutexes create deadlock/race windows under concurrent Update+Start.
-- **Status:** **Partially implemented.** The single construction path is **done**:
-  `GetControllerOrPanic` exists and the half-wired `GetController` fallback has been
-  removed, so `NewAppController` is the only constructor. The field/lock extraction
-  is still **not done** (high concurrency risk; [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) P5).
+- **Decision:** `NewAppController` is the only constructor; process and cache state
+  move into separate managers with their own locks.
+- **Rationale:** the controller holds too many unrelated fields and locks.
+- **Status:** **Partially implemented.** There is one constructor. Taken out of the
+  controller: the decision after a crash, the facts about the core binary, the
+  auto-update memory, the build gate. Process fields and `CmdMutex` are still in it.
 
 ---
 
-## 10. Refactor roadmap ([SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md))
+## 10. Deferred work
 
-### 10.1 What was done
+Current code inspection and its tasks — [SPEC 221](../SPECS/221-Q-O-CODE_INSPECTION_2026_12/SPEC.md).
 
-[SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) was executed as a sequence of stages, each behavior-preserving and (where
-applicable) golden-test guarded.
-
-- **Stage A — event cleanup.** Removed dead `EventKind`s (`SubscriptionUpdated`,
-  `AutoUpdateStatus`, `PowerResume`) and payloads; removed the `ProxyActiveChanged`
-  subscriber (no publisher); removed `Bus.SubscribeAll` + the `MemoryBus`
-  "all"-subscriber slice. `events.go` now has exactly three kinds.
-- **Stage B/C — leaf + protocol dedup.** Subscription `utf8_utils.go` and
-  `encoding_utils.go` consolidate the duplicated UTF-8 repair and base64-decode
-  helpers; `internal/outboundutil` is the single reject/drop → action/method mapper;
-  `connections_helpers.go` hosts the hoisted `buildTagSpec`.
-- **Stage D — domain monolith splits.**
-  - `core/state/load.go` (652 LOC) → `load_router.go` + `load_v6.go` + `load_v5.go`
-    + `load_v2_v3_v4.go` + shared `load_normalize.go`.
-  - `core/state/adapter.go` (231 LOC) → `sync_to_connections.go` + `sync_to_legacy.go`
-    + `connections_helpers.go`.
-  - `core/config/subscription/node_parser.go` (744 LOC) → `node_parser_core.go` +
-    per-protocol `node_parser_ss/ssh/vmess/wireguard/hysteria2/naive.go`.
-  - `core/config/subscription/share_uri_encode.go` (883 LOC) → `share_uri.go`
-    dispatcher + `shareuri_*.go` per protocol + `shareuri_helpers.go`.
-
-  > **As of [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md) these two bullets are history, not layout.** Splitting a
-  > monolith into one file per protocol made the copies visible but kept them:
-  > the same rule lived in the URI parser, the Xray converter and the encoder, and
-  > they drifted. Both families of files are deleted; one engine
-  > (`core/config/linkmap`) reads the registry tables in both directions.
-  - `api/clash.go` (599 LOC) → `clash_config/transport/log/error/proxy/switch/delay.go`.
-  - `internal/platform/wintun_cleanup_windows.go` (681 LOC) →
-    `wintun_cleanup_windows_device/nla_profiles/nla_sigs/syscall.go`.
-- **Stage E — build pipeline decomposition.** `core/config/outbound_generator.go`
-  (1086 → 694 LOC) had the three-pass algorithm extracted to `outbound_validity.go`,
-  the `JSONBuilder` to `outbound_jsonbuilder.go`, and filtering to `outbound_filter.go`.
-- **Stage F — presentation/business dedup + splits.** `business/wizard_dns.go`
-  (652 LOC) split into `reconcilers.go` / `fillers.go` / `validators.go` (public API
-  now ~232 LOC); `dns_helpers.go` / `template_helpers.go` absorb the duplicated
-  template-DNS parsing and `effectiveTemplate` logic; `presenter_state.go` (529 LOC)
-  shed helpers into `presenter_state_helpers.go` (now ~325 LOC); UI dashboard/clash
-  tabs split into `*_helpers.go` / `*_status.go` / `*_render.go` files.
-- **Stage 1–3b correctness/cleanup commits** (see git log `4ddb638`, `df070f9`,
-  `b6085a6`, `c2d83c5`): unified `evalIf` / outbound / label helpers, de-duplicated
-  `api` + `config` across disjoint zones, removed large dead-code clusters, and
-  applied correctness/safety fixes.
-
-### 10.2 What remains (designed-but-deferred)
-
-These targets are **specified by ADRs but intentionally not implemented in [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md)**.
-The common reason: they touch the live GUI runtime and/or the high-concurrency
-lifecycle, so they need interactive runtime verification that the mechanical splits
-above did not.
-
-| Target | ADR | Why deferred |
-|--------|-----|--------------|
-| **Controller field/lock extraction** — split `controller.go` into `ProcessLifecycleManager` + `CacheManager` + thin `AppController`; unify `Monitor` + `onPrivilegedScriptExited` via one `CrashHandler`. (The `GetController` fallback deletion, the other half of this ADR, is **done**.) | ADR-070-7 | **High concurrency risk.** Re-partitioning four independent mutexes (`CmdMutex`, `RunningState`, `SubscriptionMu`, parser/version locks) under concurrent Update+Start can introduce deadlocks/races that unit tests won't catch — needs GUI runtime verification of the crash/restart and connect/disconnect paths. |
-| **Dual-state elimination** — make canonical `Sources`/`Directions`/`Rules`/`DNS` the sole stored truth; delete `deriveV6FromLegacy`, `legacyCustomRulesFromV6`, `State.CustomRules`/`DNSOptions`/`SelectableRuleStates`; migrate UI Rules/DNS/source tabs to canonical fields. | ADR-070-2 | **Needs GUI runtime verification.** Every headless `Load → mutate → Save` callsite and every UI tab that reads the legacy view must be migrated and re-verified against real state files (v2–v6 upgrades + native v10). |
-| **Full callback → event retirement** — wire `ConfigBuilt`/`StateChanged` subscriptions in the Core dashboard; retire `UpdateCoreStatusFunc`/`UpdateConfigStatusFunc`; make `VpnStateChanged` single-mechanism. | ADR-070-3 | **Needs GUI runtime verification.** UI status refresh is timing-sensitive (`fyne.Do` dispatch, dirty-marker styling); swapping the delivery mechanism must be observed live. Publishers are already in place so this is low-code-risk but high-verification-cost. |
-| **`JSONBuilder` full adoption** — migrate every protocol field generator in `GenerateNodeJSON` / selector generation onto `JSONBuilder` (insertion-order-safe), behind golden tests. | ADR-070-5 | **Partially done.** The builder exists and is used; finishing the migration is incremental and golden-test-guarded, but not blocking. |
-| ~~**Transport/TLS unification** — merge `uriTransportFromQuery` + `xrayTransportFromStreamSettings` into one `TransportSpec` builder, and the three TLS builders into one `TLSSpec` builder.~~ | ADR-070-6 | **No longer deferred — removed by [SPEC 133](../SPECS/133-F-N-REGISTRY_DRIVEN_LINK_MAPPER/SPEC.md).** Both hand-written paths are gone: the URI input and the Xray input are led by the same registry table through `core/config/linkmap`, so there is nothing left to merge. The round-trip risk the row describes is now covered by two runners — a byte-for-byte snapshot of the link and `parse(emit(body)) == body` over the whole corpus. |
-| **UI view decomposition** — `proxy_list_panel.go` (1701 LOC, still the largest despite the `_helpers`/`_render`/`_autorefresh` peels) → state+handlers; `add_rule_dialog.go` — done in [SPEC 188](../SPECS/188-F-C-RULE_CONDITIONS_TREE/SPEC.md) (568 LOC; condition stack, DNS, Preview and process picker in their own files, §11.12); `outbounds_configurator/edit_dialog.go` (1095 LOC) → edit-state/form-builder/template-resolver. | (supports ADR-070-1) | **Needs GUI runtime verification + ordered after dual-state.** These closures capture large mutable UI state; extracting it safely is best done once dual-state is gone, with live click-through verification. |
-| **`config_service.go` decomposition** — the file split is **done** (1066 → 538 LOC, with `config_service_context.go` + `config_service_subscriptions.go` peeled off); what remains is promoting those to real `SubscriptionFetcher` / `ConfigContextBuilder` seams and splitting `UpdateConfigFromSubscriptions` itself. | (supports ADR-070-5) | **High concurrency risk.** Must preserve `SubscriptionMu` boundaries across new service seams; needs the existing `refresh_meta`/`update` tests plus runtime verification of auto-update + manual-update races. |
-| **CI import-graph check** enforcing L*n* → L*≤n*. | ADR-070-1 | **Planned tooling**, not yet built; would lock in the layer model and catch V1/V2-style regressions. |
-
-> **Bottom line:** [SPEC 070](../SPECS/070-Q-N-ARCHITECTURE_REFACTOR/SPEC.md) completed the *mechanical, behavior-preserving* work
-> (event/dead-code cleanup, dedup, monolith splits in domain/api/platform/subscription
-> and the lower-risk UI/business files) and *documented* the layer model + ADRs. The
-> *behavioral* changes (dual-state removal, callback→event swap) and the
-> *high-concurrency* lifecycle decompositions (`AppController`, `config_service`) are
-> deferred to follow-up phases (P5/P6) that require GUI runtime verification.
+| Work | ADR | Why deferred |
+|------|-----|--------------|
+| Move process fields and `CmdMutex` out of `AppController` | 070-7 | Risk of deadlocks and races between Start, Stop, Update and exit; needs a live check of connect, disconnect and restart. |
+| Remove the legacy fields of `State` | 070-2 | Every reader of the legacy view has to be moved and checked on real v2–v10 files. |
+| Retire `UpdateCoreStatusFunc` and `UpdateConfigStatusFunc` | 070-3 | The order and timing of redraws have to be observed live. |
+| One build function for both build paths (§6.4) | 070-5 | The two paths differ in input: the state file and the window model. `TestBothBuildPathsAgree` holds them together until then. |
+| Split `internal/nodewarn` into texts and widgets (V7) | 070-1 | Low priority: does not change behaviour. |
+| Import-graph check for L3–L7 | 070-1 | First V2, V6 and V7 have to be resolved or listed as exceptions. |
 
 ---
 
@@ -1283,22 +1063,23 @@ they sit where they do.
 | Implementation | Engine | Control plane | Platforms |
 |---|---|---|---|
 | `LegacyBackend` | classic — spawn + supervise `sing-box run` | Clash HTTP API | all |
-| `DaemonBackend` | daemon — core inside the `sing-box lxd` system service | gRPC (`daemon.StartedService`) + admin REST | macOS only |
+| `DaemonBackend` | daemon — core inside the `sing-box lxd` system service | gRPC (`daemon.StartedService`) + admin REST | macOS; Windows 10/11 x64 and arm64 |
 
-Classic remains the default and is unchanged. The daemon engine code is shared by
-the *daemon platforms* — `//go:build darwin || (windows && !386)` ([SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) §4):
-`backend_daemon.go` (+ `_dns`, `_traffic`, `_tailscale`), `chain_probe.go`,
-`daemon_manager.go`, `daemon_service_state.go`, `classic_privileged.go`,
-`debugapi_wiring_daemon.go`, `purge_daemon.go`. Per-OS parts sit in `*_darwin.go`
-(launchd, plist, uid ownership chain via `Stat_t`, hash-cache key by dev/inode,
-sudo rendering, Terminal, dialog texts) and `*_windows.go` (extension-point
-stubs; the engine stays closed on Windows through `daemonEngineAvailable` until
-the service layer and core v1.14.2-lx.2 land). Linux and Win7 (`windows/386`,
-`go.win7.mod`) compile stubs tagged `!darwin && (!windows || 386)`; the gRPC
-client and the remote-machine code are untagged. The daemon protobuf stubs are
-vendored from the fork via `scripts/sync_daemonpb.sh`.
+Classic is the default. The daemon engine is compiled for the *daemon platforms*
+(`//go:build darwin || (windows && !386)`, [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)); per-OS parts are
+in `*_darwin.go` and `*_windows.go`. Linux and Windows 7 get stubs. The gRPC client and
+the remote-machine code have no build tags. The protobuf stubs are taken from the
+fork by `scripts/sync_daemonpb.sh`.
 
-**Taildrop ([SPEC 175](../SPECS/175-F-N-TAILDROP_FILES/SPEC.md), 176, 179).** Files of a Tailscale node go over the same gRPC
+| | macOS | Windows |
+|---|---|---|
+| Service manager | launchd, a plist | SCM |
+| How commands run | the user runs a ready command in Terminal; the launcher does not run sudo | the launcher runs them through `platform.RunElevated` (UAC prompt) and waits for the exit code |
+| Pairing after installation | by an invite | automatic, by the invite file the service writes |
+| Core of the service | a root-owned copy in `/Library/PrivilegedHelperTools` | a protected copy in Program Files, `sing-box-lxd` folder |
+| System proxy | set by the core | set and cleared by the launcher (`core/daemon_sysproxy_windows.go`): the service runs as SYSTEM and has no access to the user's settings |
+
+**Taildrop ([SPEC 175](../SPECS/175-F-C-TAILDROP_FILES/SPEC.md), 176, 179).** Files of a Tailscale node go over the same gRPC
 (`SubscribeTaildropInbox`, `SendTaildropFiles`, `DownloadTaildropFile`,
 `DeleteTaildropFile`): `core/services/taildrop.go` holds the RPC code shared by
 the local daemon and remote machines, `core/taildrop.go` picks the source by
@@ -1342,10 +1123,10 @@ daemon or for a selected remote machine. That is why the server list is one widg
 with one behavior on both the Local and Remote tabs.
 
 **Scope, not mode.** The transport is resolved per *scope* (this machine vs. a
-selected remote machine), never from a global "backend mode" flag. A global
-override is what made the remote connection drag the Local tab onto an empty
-base URL (fixed in `fe575b6`): resolvers must ask for the scope's transport, and
-the gRPC gate must consult the remote override rather than the backend mode.
+selected remote machine), never from a global "backend mode" flag: with a global
+override a connection to a machine would drag the Local tab along. Resolvers ask for
+the transport of their scope, and the gRPC gate looks at the remote override, not at
+the backend mode.
 
 **Group lists are cut.** From core lx.51 `GetGroups` and `SubscribeGroups` carry at
 most 10 nodes per group plus `items_total`; the whole group is `GetGroup(tag)`.
@@ -1380,7 +1161,7 @@ Everything that has a scope reads its source directly:
   the own backend's gRPC transport in daemon mode, the own core's Clash HTTP in
   classic. A machine's transport never reaches Local.
 - `ScopeRemote` → the selected machine from its selection, then the own daemon
-  transport, then the Clash override ([SPEC 064](../SPECS/064-F-N-SERVERS_TAB_REMOTE_ENDPOINT/SPEC.md)), then the own Clash API.
+  transport, then the own Clash API.
 - Core readers of pools, chains and tailnet take a `core.CoreTarget`
   (scope + machine id): Local reads the own backend, Remote reads the machine
   through `UIService.LxdMachineTransportFunc`. A node window fixes its target
@@ -1401,9 +1182,7 @@ changed. `AutoLoadProxies` takes transport and scope under one lock
 
 ### 11.3 Target and role are independent axes ([SPEC 097](../SPECS/097-F-C-REMOTE_CONFIG_TARGET/SPEC.md))
 
-Config generation used to assume "the machine the launcher runs on": `runtime.GOOS`
-was baked into the pipeline and local assumptions (`clash_api`, `find_process`,
-`set_system_proxy`) sat in the template as literals.
+Config generation does not assume that the core runs where the launcher does:
 
 | Axis | Values | Decides |
 |---|---|---|
@@ -1420,11 +1199,21 @@ disagree.
 ### 11.4 One profile per machine ([SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md))
 
 Each machine owns a directory — `bin/wizard_states/remote/<machine-id>/` — holding
-its `state.json`, built `config.json`, `srs/` and `subscriptions/`. Before this, a
-single shared profile meant configuring a second machine silently overwrote the
-first. Migration is automatic when exactly one machine is paired; with several, the
-legacy files are left untouched and a warning is logged, because ownership can't be
-inferred.
+its `state.json`, built `config.json` and `srs/`. Save of a machine's Configurator
+builds that file from what was written to the state, checks it with the core and replaces it
+atomically. A config the core rejected is written too, with an error in the window:
+the machine's core may be newer than the one that checked. Rule sets missing on disk
+are downloaded before the build. Other commands of a person (Save choice, a certificate
+fix, the Debug API) build through `core.RebuildMachineConfig`; the auto-deploy sweep
+calls the hook `MachineConfigRebuildFunc` itself, because it needs every rejection.
+
+**Registry of machines** (`services.RemoteRegistry`, `remote-daemons.json`). Every
+window and every background job creates its own instance; they share one lock per
+file, and nobody goes to the network under it. Pairing talks to the machine without
+the lock and re-reads the list before writing. Re-pairing creates the new key pair in
+a separate folder and swaps the folders only after the daemon accepted it; if the
+record cannot be written, the previous folder returns. Work interrupted by a
+killed process is finished at the first use of the registry (`recoverIdentityDirs`).
 
 Selecting a machine and choosing what to build for are the **same** selection:
 "Configure" on a machine's row roots the wizard on that machine's profile, and
@@ -1434,10 +1223,8 @@ impossible by construction rather than caught by validation.
 ### 11.5 Per-machine observability ([SPEC 099](../SPECS/099-F-C-REMOTE_TRAFFIC_PROFILER/SPEC.md))
 
 The local `TrafficProfiler` is a singleton (`GetInstance`); a machine's profiler is
-a **separate instance** with its own window, streams and ring buffer. One shared
-profiler would reproduce the disease [SPEC 098](../SPECS/098-F-C-LOCAL_REMOTE_TABS/SPEC.md) cured in the node list: opening the
-router's profiler would lose the local one, and two machines could not be compared
-side by side. Instances die with their channel (on Disconnect and on machine
+a **separate instance** with its own window, streams and ring buffer, so two machines
+can be watched side by side. Instances die with their channel (on Disconnect and on machine
 removal).
 
 Sources are gRPC only — a machine's config has no Clash API by design, and its
@@ -1455,7 +1242,7 @@ They are state, not events: `ConnTracker.ApplyBatch` keeps them in a separate se
 the set's version once a second. They do not go through the profiler's ring and
 subscriber channels, which drop on overflow.
 
-### 11.6 Privileged classic start on macOS ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
+### 11.6 Privileged classic start on macOS ([SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)–137)
 
 The classic engine starts a TUN config as root through
 `AuthorizationExecuteWithPrivileges`; the daemon service is started as root by
@@ -1467,7 +1254,7 @@ absolute path. The launcher never copies the core and never runs sudo itself.
 `ProcessService.startSingBoxPrivileged` asks a gate first
 (`core/classic_privileged.go`, dialog texts in `_darwin.go`): the copy must exist, pass the ownership chain
 and match the launcher core by sha256 — the chain check and the hash cache are the
-[SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) classifier's. Only then `platform.StartPrivilegedCore` runs
+[SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md) classifier's. Only then `platform.StartPrivilegedCore` runs
 `/usr/bin/env -i PATH=… /bin/bash -p -c <constant body> <paths>`: no script file, no
 launcher environment in the root shell. A refused gate shows a command dialog
 (`internal/dialogs.ShowCommandRetry`) instead of a startup error, and Retry goes
@@ -1483,12 +1270,18 @@ last start wrote — the Core tab of the log window and the traffic profiler's t
 (`TrafficProfiler.StartFollowing`, re-resolved every poll). The TUN-off cleanup
 deletes root-owned leftovers with the launcher's own uid; no AEWP there.
 
-### 11.7 Elevation on demand on Windows ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md))
+### 11.7 Elevation on demand on Windows ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md))
 
 The Windows executables carry an `asInvoker` manifest (it stays embedded: a
 32-bit process without `requestedExecutionLevel` is subject to UAC file
-virtualization). Proxy-only never elevates; TUN elevates only on an explicit action.
+virtualization). Proxy-only never elevates. With TUN on, the launcher asks for
+administrator rights itself.
 
+- **At start** — `AppController.ElevateAtStartForTun`, called from `main` before the
+  window and the tray: Windows x64 or arm64, no rights, classic engine, TUN in the
+  built config, and the setting `elevate_on_start_for_tun` is on (the default;
+  Settings → Connection). A refused UAC prompt means an ordinary start without
+  rights.
 - **`platform.IsElevated()`** (`internal/platform/elevation_windows.go`, once per
   process): `TokenElevation` or effective membership in `BUILTIN\Administrators`
   (the latter covers machines with UAC off). `ElevationAsksOtherAccount()` —
@@ -1500,15 +1293,16 @@ virtualization). Proxy-only never elevates; TUN elevates only on an explicit act
   `config.ConfigHasTun`. Every entry point (button, tray, `-start`, Debug API,
   auto-restart) goes through it. Instead of the core — a dialog
   (`internal/dialogs.ShowActions`): **Restart as administrator**, **Switch to
-  proxy mode** (unavailable while the configurator is open), Cancel; [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md) puts
+  proxy mode** (unavailable while the configurator is open), Cancel; [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md) puts
   **Install service** first in the same action list.
 - **Restart as administrator** — the new instance first, the old one exits after
   success: `platform.RunElevated(exe, args, AppDir, show)` (`ShellExecuteExW`
   `runas`, `SEE_MASK_NOCLOSEPROCESS|SEE_MASK_NOASYNC`, owner = the foreground
   window, on a locked OS thread with COM initialized) returns an
-  `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — the primitive [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)
+  `*ElevatedProcess` (pid, `Wait(timeout)`, `Close`) — the primitive [SPEC 141](../SPECS/141-F-C-DAEMON_MODE_WINDOWS/SPEC.md)
   reuses for the service commands. Arguments come from `flag.Visit` (without
-  `-tray` and a previous `-handoff`) plus `-start` and `-handoff`. A cancelled UAC
+  `-tray` and a previous `-handoff`) plus `-start` and `-handoff`, and `-link` last
+  when the launcher elevates itself at its own start. A cancelled UAC
   prompt (`ErrElevationCancelled`) keeps the dialog open with a status line;
   success → `GracefulExit`, as Quit in the tray.
 - **New instance** — `-handoff` layout (§7a.2), then, before `crash.log`, the GL
@@ -1532,12 +1326,26 @@ virtualization). Proxy-only never elevates; TUN elevates only on an explicit act
   (locked in an instance elevated through UAC — `platform.ElevatedViaUAC`,
   `TokenElevationTypeFull`; with UAC off or as the built-in Administrator there
   is no normal start, so it stays available), `-autostart=on|off` for the installer
-  ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md)), removal in Remove all data and `-purge-data`, only when the value
+  ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)), removal in Remove all data and `-purge-data`, only when the value
   points to this executable.
+- **`lxbox://` links** ([SPEC 220](../SPECS/220-F-N-RULE_LINKS/SPEC.md)) —
+  `internal/linkscheme`, `core/link_handler.go`: the checkbox in Settings → Connection
+  shows whom the system opens and keeps no value of its own. The installer writes
+  `HKLM\Software\Classes\lxbox`, the checkbox `HKCU` or, on Linux, a `.desktop` file; at
+  start the launcher writes nothing. Removing the HKLM entry runs the system
+  `reg.exe` through UAC. The link goes to the running launcher through a pipe
+  (Windows) or a socket (Linux) open to the same user only; the pipe has the
+  medium integrity label, so an ordinary click reaches an elevated launcher. Only
+  text passes, up to 1 MB, and it only opens the confirmation dialog.
+  The system starts `-link "<link>"` with text from outside: when `-link` comes first,
+  every argument after the link is dropped before the flags are parsed.
 - The elevated window title ends with `(Administrator)`.
-
-Still open ([SPEC 137](../SPECS/137-F-N-CLASSIC_TUN_ROOT_OWNED_CORE/SPEC.md) §8 item 5): classic + TUN elevated runs
-`<Data>\bin\sing-box.exe`; the protected copy comes with [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md).
+- **An elevated classic core is a protected copy** (`core/classic_privileged_windows.go`):
+  the same file in Program Files that the service runs, whatever the config. The copy
+  must exist, be protected from ordinary users and match the launcher's core by
+  sha256; otherwise the launcher shows a command dialog. The core writes to
+  `classic.log` in a protected folder. "Run anyway" starts the launcher's own core
+  until the program is closed, after a warning about the risk.
 
 ### 11.8 The Service window — one runbook for local and remote ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md))
 
@@ -1548,14 +1356,14 @@ by window.
 
 | Layer | File | What it holds |
 |---|---|---|
-| core, untagged | `core/core_build.go` | fork build versions: `parseCoreBuild`/`compareCoreBuilds` (moved out of the tagged `daemon_service_state.go` — remote machines are served from every platform), `CompareCoreVersion(running, required)` (`Unknown` never warns), `CoreBuildShort`, `CoreVersionPairLabels` |
+| core, untagged | `core/core_build.go` | fork build versions: `parseCoreBuild`/`compareCoreBuilds` (no build tag: remote machines are served from every platform), `CompareCoreVersion(running, required)` (`Unknown` never warns), `CoreBuildShort`, `CoreVersionPairLabels` |
 | core, untagged | `core/service_recipes.go` | `ServicePlatform`/`ServiceInit` (`procd`/`systemd`/`launchd`/`scm`), default paths, `MergeServicePaths` (passport over defaults, `Default` flag per path), `BuildServiceRecipes` → `ServiceStep{ID, Command, RunsLocally, ForCmd, NeedsRoot, UsesDefault, Interactive, Placeholder}` (`ServiceRecipeInput.LocalGOOS` = "windows" → the upload step for cmd.exe, `ForCmd`), `WrapSSH`/`PosixQuote`, `ClassifyDaemonReachError` (the substrings also drive `diagnoseReachError`) |
 | core, untagged | `core/services/ssh_target.go` | `SSHTarget`, `ParseSSHTarget`, `DefaultSSHTarget(addr)` — here because the registry's `SetSSH` validates and `core/services` cannot import `core` |
 | core, untagged | `core/core_download_target.go` | `DownloadCoreForTarget` — the core for the **machine's** GOOS/GOARCH into `~/Downloads`, checked against the release's `SHA256SUMS`, a `.sha256` sidecar as the "already downloaded" mark; never touches the launcher's own core |
-| core data | `core/services/lxd_remote_registry.go` | `RemoteDaemon.SSH/InitSystem/CoreWarnAck/Passport` (`omitempty`, no migration; the registry is in neither LX Backup nor the contract); `SetPassport` writes the file only on change or every 10 min; `RemoteHealth` carries the full passport |
-| core, daemon platforms | `core/daemon_manager*.go` | `DaemonUIStatus.ReachErr/Passport/PassportCached` with an in-memory passport cache; `DaemonServicePaths()` (exact launchd/SCM paths), `DaemonRestartCommand`/`DaemonRestartService`, `DaemonClientList/RemoveCommand` |
-| ui, untagged | `ui/service_model.go`, `service_window.go`, `service_tabs.go`, `service_commands.go`, `service_step_row.go`, `service_guides.go` | the `serviceSource` interface and snapshot, the diagnosis (tab glyphs and the start tab — the same function feeds the machine row's ⚙ dot), the window/embeddable view, the four tabs, the step row (⧉ copies the bare command, ▶ wraps it in ssh), guide links by locale |
-| ui, untagged | `ui/service_source_remote.go`, `service_core_download.go`, `machine_core_log_window.go` | the "machine" source: reads the panel's heartbeat cache on a 1 s ticker, never the network; step 1 of the Core tab; the machine's live core log (`SubscribeLogLines`) |
+| core data | `core/services/lxd_remote_registry.go`, `lxd_remote_health.go` | `RemoteDaemon.SSH/InitSystem/CoreWarnAck/Passport` (`omitempty`, no migration; the registry is in neither LX Backup nor the contract); `SetPassport` writes the file only on change or every 10 min; `RemoteHealth` carries the full passport |
+| core, daemon platforms | `core/daemon_manager*.go` | `DaemonUIStatus.ReachErr/Passport/PassportCached` with an in-memory passport cache; `DaemonServicePaths()` (exact launchd/SCM paths), `DaemonRestartCommand`/`DaemonRestartService`, `DaemonClientListCommand`/`DaemonClientRemoveCommand` |
+| ui, untagged | `ui/service_model.go`, `service_window.go`, `service_tabs.go`, `service_commands.go`, `service_step_row.go`, `service_guides.go` | the `serviceSource` interface and snapshot, the diagnosis (section glyphs and the section opened first — the same function feeds the machine row's ⚙ dot), the window/embeddable view, the Troubleshooting sections, the step row (⧉ copies the bare command, ▶ wraps it in ssh), guide links by locale |
+| ui, untagged | `ui/service_source_remote.go`, `service_core_download.go`, `machine_core_log_window.go` | the "machine" source: reads the panel's heartbeat cache on a 1 s ticker, never the network; step 1 of the Core section; the machine's live core log (`SubscribeLogLines`) |
 | ui, `darwin \|\| (windows && !386)` | `ui/service_source_local.go` | the "local daemon" source: a 5 s `DaemonStatusSnapshot` poll, and `LocalRows` — the existing `daemonOps` rows (install, bootstrap, restart, pair, secret, Uninstall), so tagged symbols never leak into untagged UI |
 
 Rules the split keeps:
@@ -1575,7 +1383,7 @@ Rules the split keeps:
 
 **[SPEC 162](../SPECS/162-F-C-SERVICE_DAEMON_COMMANDS/SPEC.md) — the daemon as the executor, the passport as the source of platform.**
 
-- `GET /admin/info` from a core with [SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md) adds `goos`, `goarch`, `platform`
+- `GET /admin/info` from a core with [core SPEC 127](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/127-LXD_INFO_PLATFORM/SPEC.md) adds `goos`, `goarch`, `platform`
   (the release asset suffix), `init_system` and `service`. `healthCtx` rewrites the
   machine record's `goos`/`goarch`/`init_system` from them (one `mutate`, logged);
   the local passport cache keeps the same `InfoData`. `DownloadCoreForTarget` names
@@ -1585,7 +1393,7 @@ Rules the split keeps:
   release without that copy (absent from SHA256SUMS, or its download fails) gives
   the plain archive with `PackedFallback` and a warning in the window. A known `init_system` hides the header selector; `service:false` moves
   "install the service" to the top of Not running.
-- `/admin/commands` ([SPEC 128](../SPECS/128-B-C-URLTEST_INTERVAL_PAIR/SPEC.md)) is reached through `lxdclient/commands.go` and the
+- `/admin/commands` ([core SPEC 128](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/128-LXD_COMMANDS/SPEC.md)) is reached through `lxdclient/commands.go` and the
   registry's `Commands/Command/RunCommand` (local: `DaemonAdminClient`). The window
   never sends arguments or a body: `POST /admin/commands/{name}` only. The list is
   refreshed in the heartbeat while a Service window for that machine is open and is
@@ -1593,7 +1401,7 @@ Rules the split keeps:
   not an error. `ui/service_commands.go` holds the command bar, the 1 s run watcher
   and the `update` state machine (posted → polling → reconnecting via `HealthWithin`
   up to 90 s → verifying by version and `GET …/update` → finished; a 404 list after
-  the restart means the new core has no [SPEC 128](../SPECS/128-B-C-URLTEST_INTERVAL_PAIR/SPEC.md) and is reported as such).
+  the restart means the new core has no [core SPEC 128](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/128-LXD_COMMANDS/SPEC.md) and is reported as such).
 - Gating is by the daemon's answer (fields present, list status), never by comparing
   with `RequiredCoreVersion`. `parseCoreBuild` treats any suffix other than `-rc<K>`
   after `lx.N` as "cannot compare".
@@ -1605,11 +1413,8 @@ Rules the split keeps:
 
 ### 11.9 Machine subscriptions: auto-refresh and auto-deploy ([SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md))
 
-The hourly auto-update loop (`core/auto_update.go`) only walks the local
-`state.json`. A machine's profile (`wizard_states/remote/<id>/state.json`)
-used to change only through its Configurator, and its `config.json` reached
-the machine only through the Deploy button. [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md) closes that gap without
-a second build or delivery path:
+The hourly loop (§6.6) can also refresh the subscriptions of a machine and deliver
+the result, through the same build and the same delivery as the buttons:
 
 - **Consent is per machine.** `RemoteDaemon.AutoDeploySubscriptions`
   (registry, default off, a checkbox in the machine's Edit window) is the only
@@ -1620,29 +1425,41 @@ a second build or delivery path:
   (auto-update enabled, not asleep, no data move), sequentially per flagged
   machine: `HealthWithin` → sha256 of the built config (`sha_before`) →
   `refreshStaleSubscriptionsAt` on the machine's state file (the same
-  `refreshOneSubscriptionSource` as everywhere, under the machine's lock
-  `AppController.MachineStateLock`, which the debug API's `/state/*` PATCHes
-  share) → rebuild through `MachineConfigRebuildFunc` (the hook `ui` sets to
+  `fetchSubscriptionSource` as everywhere; the answers are merged into the
+  current file by `state.Update`, the one writer of state files, so the network
+  never runs under the file lock) → rebuild through `MachineConfigRebuildFunc` (the hook `ui` sets to
   `configurator.RebuildMachineConfig`, i.e. the Configurator's own Save) →
   `sha_after` → decision → `RemoteRegistry.Deploy`, the button's chain.
+- **What counts as new** is not this tick's load but the digest of all
+  subscription nodes against `RemoteDaemon.AutoDeployProgress`: nodes written by
+  the 15 s retry or next to a failed subscription are built on the next tick. The
+  first failure in a row holds the tick for the retry; a subscription that was
+  failing already does not hold the others. A config the sweep built while the
+  machine was not ready is remembered there too and sent once it is.
 - **Decision** (`autoDeployDecision`, pure, table-tested): deploy only when
   `sha_before == active_sha` (nothing manual was left undeployed) and
   `sha_after != sha_before`, and the machine is quiet — core `started`,
   `active == last_good`, no interrupted apply, core not older than required
   unless acknowledged. Anything else is `skipped` with the reasons in the
   machine's journal; the orange dot on Deploy keeps asking for a manual one.
+- **Rejected build.** If the core rejects the config built by the sweep, the previous
+  file of the machine is put back, and nothing is sent. A rule set that appeared
+  after the last build and is not in the config is also a reason to rebuild.
 - **Journal and signals.** Every consideration writes `LastAutoDeploy`
   (`{at, result, sha?, note?}`) into the registry entry; the ⓘ window shows
-  it. `applied` / `failed` / `build_failed` / `unreachable` publish
+  it. Rules the build left out because of their target go to
+  `RemoteDaemon.LeftOut` with the sha256 of the built config; every build of a
+  machine's config writes it, and ⓘ shows it while the file is the same. `applied` / `failed` / `build_failed` / `unreachable` publish
   `events.MachineAutoDeploy`; the machine panel turns it into a system
   notification (no dialog — nobody is watching) and reloads the row, and the
   Remote tab's node list when the active machine was redeployed. A state-file
-  rewrite also publishes `StateChanged{Source: auto-update, MachineID}` so an
-  open Configurator of that machine offers to reload instead of overwriting.
+  rewrite also publishes `StateChanged{Source: auto-update, MachineID}`; an open
+  Configurator does not ask about it: its Save carries the fresh nodes over
+  (`state.SaveOver`).
 - **Manual run:** `POST /remote/machines/{id}/auto-deploy/run[?force_refresh=1]`
   performs one consideration now and returns the outcome.
 - **Debug API rebuild** (issue #152): `POST /remote/machines/{id}/config/rebuild[?deploy=1]`
-  calls the same `MachineConfigRebuildFunc` unconditionally — the Save step for
+  calls `core.RebuildMachineConfig` unconditionally — the Save step for
   profile edits made through the API's `/remote/machines/{id}/state/*` mirrors,
   which themselves never rebuild — and optionally delivers through
   `RemoteRegistry.Deploy`. It reads the hook at call time (`RemoteAPI.RebuildConfig`
@@ -1706,7 +1523,7 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   offers the fixes; `core/openconnect_certfix.go` edits `tls` of the node in
   the target's state (own server or folder member; subscription nodes are
   refused) and applies it: local — dirty markers and a restart; machine —
-  `MachineConfigRebuildFunc` + `RemoteRegistry.Deploy`, the auto-deploy path.
+  `RebuildMachineConfig` + `RemoteRegistry.Deploy`.
 - **Unimplemented stops the stream.** A core built without `with_openconnect`
   (or an older daemon) answers `Unimplemented`; `MarkUnsupported` is set and
   the subscription ends for that backend/transport instead of resubscribing
@@ -1720,16 +1537,17 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
   again after about a second with a backoff up to 60 s, which makes the
   gateway send a new code.
 - **Browser (SAML) in callback mode.** When the challenge's
-  `callbackURLPrefixes` all point to loopback (FortiGate),
+  `CallbackURLPrefixes` all point to loopback (FortiGate),
   `core.StartSSOCallbackListener` (`core/openconnect_sso_callback.go`) binds a
   temporary listener on `127.0.0.1:<port>` for the lifetime of the dialog;
   the port comes from the prefix, else `DefaultSSOCallbackPort` (8020, as
   FortiClient), and no node key is involved. The redirect URL it catches goes
-  back as `BrowserResult.finalURL`. For a remote machine the browser and the
+  back as `VPNBrowserResult.FinalURL`. For a remote machine the browser and the
   listener are on this computer and the machine's core receives only the URL
   string. Cookie/header SSO (AnyConnect) is not supported: the dialog says so
   and sends nothing.
-### 11.11 Rule-set (.srs) refresh ([SPEC 185](../SPECS/185-F-O-SRS_AUTO_UPDATE/SPEC.md))
+
+### 11.11 Rule-set (.srs) refresh ([SPEC 185](../SPECS/185-F-C-SRS_AUTO_UPDATE/SPEC.md))
 
 A rule-set in **local** mode is a refreshable resource, like a subscription:
 the launcher keeps the file, the core reads it as `type: local`.
@@ -1869,3 +1687,83 @@ Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats`, nil in
 classic, so the tab is absent there). The local profiler opens from the Core
 Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
 `scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.
+
+### 11.14 AI chat ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md))
+
+`core/aichat` is the chat without its window: the exchange with the chat server, labels
+in place of keys, the calls of the local API by their class, the conversation on the disk.
+A batch of calls is one card on the screen; `batchParts` divides it into the parts that are
+asked about one by one, the dangerous ones in a red block. The answers to the calls lie in
+`ai_chat/answers/<conversation>/`, apart from the conversation, and live as long as it does.
+The switch that replaces a deletion is found in the list of commands: `PATCH <path>/enabled`.
+A message is taken while the assistant is at work and goes with the nearest step. `Stop` drops
+the step on its way and lets the running call finish; the next step repeats the dropped one,
+ignores its answer and then sends `stopped` before the message.
+
+The reads of a batch that stand before its first change run at the same time (`together.go`):
+up to eight, up to three per machine, this computer included. Looks (`GET`) and checks
+(`check-exit`, `check-url`, `proxies/delay`) are not mixed, one kind waits for the other: a
+check leaves traces in the logs and connections of the core. The probe of a chain,
+`ping-all` and the list of goroutines always run alone. The first change and everything
+after it go one by one. Results are masked, shown and sent in the order of the calls. Checks
+of one machine that overlap share one poll of its health (`machineHealth` in
+`core/debugapi`). The launcher log has a line per batch (its time and the sum of its calls)
+and per step (how long the server was waited for).
+
+The window takes the mutex of the controller in its main goroutine (`View`), so nothing long
+is done under it: besides the calls, the network and the disk, the bytes of the saved
+conversation and of the answers are made by the writer of the store, and the length of the
+results in JSON is counted once, outside (`weigh`). The names of the keys on the screen have
+a lock of their own: the one of the label table is held for the whole of a long document.
+
+A change may cut the chat off from its own server, so a batch with changes goes this way
+(`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
+answer after the calls while there was one before them → the snapshot is restored and the
+assistant is told (`rolled_back`). There are two snapshots: `ai_start`, before the first
+change of the conversation, is what **Undo all** returns to; `ai_step` is the last state in
+which the VPN worked and the link was checked on it. `ai_step` is not replaced while the
+changes are only saved: a good ping over the old config proves nothing. A fingerprint of the
+settings after each batch tells the edits of the person from those of the assistant; when
+there are any, the person is asked instead of a silent restore. A check put off (no network,
+the launcher was closed) is done later by a timer.
+
+The package reaches the launcher through the `Guard` interface; `core/settings_snapshots.go`
+implements it and `/snapshots` of the Debug API. A restore writes the bytes of `state.json`
+by the same way as a switch to a saved state (`replaceState`), then `RebuildConfigIfDirty`.
+In the service engine it brings the VPN back as well; in the classic one never, because a
+start may open the password prompt of the system. `core/core_run.go` counts the starts of
+the core and remembers on which `config.json` it runs.
+
+With an own model (`own_services.go`, `own_model.go`, `own_control.go`) the launcher asks the provider itself.
+`exchange` sends a step marked `own_model`; instead of an answer the server returns
+`model_requests`, `modelCaller` sends them to the service with the key of the person, and
+`model_results` go back under the same `seq` until an ordinary answer comes. The queue of the
+models (`modelQueue`) goes down from the chosen level within the answer to one message. A
+service is a record of `ownServices`: Google or a custom address. A key is saved with its
+service and the origin of its address (`ownModel.place`) and travels with them in one value; a
+path from the server is only added to the address and redirects are not followed. The keys are
+in `ai_chat/state.json`: `own_model` and `own_draft` hold Google only, the others are in
+`own_services`, so a build that knew only Google never sends a foreign key there; in the label table a key is a
+secret without a value on the disk, and `deliver` crosses it out of every body for the chat
+server, logs included. The way of a request (`PathKind`) comes from `aiChatPath` in
+`core/aichat_wiring.go`: the chat takes a proxy only from the environment, so without TUN it
+goes past the VPN.
+
+There is one `Controller` per process, `AppController.AIChat()`. The package knows neither
+`core/debugapi` nor Fyne: calls go through its `LocalAPI` interface, and
+`core/aichat_wiring.go` ties it to the handlers of the Debug API inside the process, so the
+checkbox of the Debug API does not matter.
+
+`ui/aichat` is the window: the two ways to turn the chat on, the promo code, the own model, the
+conversation, the settings. It draws
+a copy of the state (`Controller.View`) after every change (`Subscribe` → `fyne.Do`) and
+keeps nothing itself; a row of the conversation is made anew only when its entry changed.
+Calls that wait for the server go in goroutines. The entrances are the tray menu
+(`trayMenu` in `main.go`: `core` does not know the windows) and the **Help** tab;
+`OnUnseenChange` puts the ● on both.
+
+Two rules of this window. Texts stand in `columnLayout`, whose minimal width does not depend
+on them, so a long address or an error does not widen the window. An answer of the model
+loads nothing by itself: a picture in its Markdown becomes text, and only `http`, `https`
+and `tg` links are clickable, with the address in sight. What leaves the computer is
+described for users in [AI_CHAT.md](AI_CHAT.md).

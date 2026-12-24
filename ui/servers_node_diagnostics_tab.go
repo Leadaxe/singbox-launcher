@@ -33,6 +33,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -113,6 +114,7 @@ func urlViaOutboundSourceFor(ac *core.AppController, target core.CoreTarget) (se
 // nodeDiagnosticsTab — содержимое вкладки Diagnostics.
 func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bool, win fyne.Window, proxy api.ProxyInfo, node *wizardbusiness.ConfigNode, scope services.ProxyScope) fyne.CanvasObject {
 	body := container.NewVBox()
+	wheel := components.NewWheelThrough()
 
 	// Цепочка: позиции и послойный замер — только там, где ядро отвечает по
 	// gRPC (см. addChainSection).
@@ -144,11 +146,11 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 			// Группа (авто и ручная) проверяется через свой тег: соединение
 			// идёт через её текущий выбор (SPEC 200).
 			group := node.IsGroup()
-			buildDiagnosticsCheck(ac, target, body, proxy.Name, group, nil, nil)
-			buildNodeSTUNCheck(ac, target, body, proxy.Name, group)
+			buildDiagnosticsCheck(ac, target, body, wheel, proxy.Name, group, nil, nil)
+			buildNodeSTUNCheck(ac, target, body, wheel, proxy.Name, group)
 		}
 	}
-	return withScrollGutter(body)
+	return wheelScrollGutter(body, wheel)
 }
 
 // buildDiagnosticsCheck — секции Check, Stages и Response.
@@ -163,7 +165,7 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 //
 // group — tag это группа: над этапами строка, через какой участник прошёл
 // запрос (SPEC 200).
-func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string, group bool, history *diagHistory, scrollTop func()) {
+func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, wheel *components.WheelThrough, tag string, group bool, history *diagHistory, scrollTop func()) {
 	runErr := newChainErrLabel()
 	viaL := newGroupMemberLabel()
 	stagesBox := container.NewVBox()
@@ -386,8 +388,9 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		checkCaption = locale.T("Request goes by the routing rules of the running core")
 	}
 	body.Add(diagnosticsHeader(locale.T("Check"), checkCaption))
-	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField))
-	body.Add(container.NewBorder(nil, nil, infoKeyCell(""), nil, container.NewVBox(headersToggle, headersField)))
+	body.Add(wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField)))
+	headersRow, _ := wheel.WrapMultiline(container.NewBorder(nil, nil, infoKeyCell(""), nil, container.NewVBox(headersToggle, headersField)), headersField)
+	body.Add(headersRow)
 	body.Add(runErr)
 	body.Add(savedL)
 	body.Add(viaL)
@@ -635,7 +638,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			body.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
 		}
 		for _, f := range res.Findings {
-			mark := "ℹ"
+			mark := "ℹ" // l10n-exempt: symbol
 			imp := widget.MediumImportance
 			switch f.Level {
 			case services.FindingWarning:
@@ -669,7 +672,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 		imp = widget.SuccessImportance
 	}
 	if res != nil && res.Elapsed > 0 {
-		title += fmt.Sprintf(" · %d ms", res.Elapsed.Milliseconds())
+		title += " · " + locale.Tf("%d ms", res.Elapsed.Milliseconds())
 	}
 	summaryL := widget.NewLabel(summary)
 	summaryL.Importance = imp
@@ -775,7 +778,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 	// Не-2xx — результат, а не сбой: подсвечиваем иначе, но показываем тело.
 	// Статус и время — в одной строке с «Headers (N)» (решение владельца
 	// 30.11.2026: компактнее).
-	statusLine := widget.NewLabel(fmt.Sprintf("%d · %d ms", res.Status, res.Elapsed.Milliseconds()))
+	statusLine := widget.NewLabel(fmt.Sprintf("%d · ", res.Status) + locale.Tf("%d ms", res.Elapsed.Milliseconds()))
 	statusLine.Importance = widget.SuccessImportance
 	if res.Status < 200 || res.Status > 299 {
 		statusLine.Importance = widget.WarningImportance

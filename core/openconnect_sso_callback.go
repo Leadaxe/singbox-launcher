@@ -164,9 +164,6 @@ func (l *SSOCallbackListener) match(requestURI string) (string, bool) {
 	return "", false
 }
 
-// Port — порт слушателя.
-func (l *SSOCallbackListener) Port() int { return l.port }
-
 // URLs — канал с полным URL редиректа (один раз).
 func (l *SSOCallbackListener) URLs() <-chan string { return l.urls }
 

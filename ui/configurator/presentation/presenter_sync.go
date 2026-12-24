@@ -37,12 +37,11 @@ package presentation
 
   • Пустой текст/выбор у Select до отрисовки: в syncGUIToModel специальные ветки «keep model»,
     см. dnsSelectReadLooksStale / dnsSelectOptionsMissingModelTag; Entry / strategy / Final outbound —
-    internal/wizardsync (GuiTextAwaitingProgrammaticFill, FinalOutboundSelectReadLooksStale), юнит-тесты без Fyne.
+    internal/wizardsync (GuiTextAwaitingProgrammaticFill), юнит-тесты без Fyne.
 */
 import (
 	"strings"
 
-	"singbox-launcher/core/build"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/wizardsync"
@@ -105,6 +104,11 @@ func (p *WizardPresenter) applyWizardWidgetsFromModel() {
 	if p.guiState.RefreshDNSList != nil {
 		p.guiState.RefreshDNSList()
 	}
+	// Остальным вкладкам хватает входа на них: сборка в памяти дорогая.
+	if tabs := p.guiState.Tabs; p.guiState.RefreshMixins != nil && tabs != nil &&
+		tabs.Selected() != nil && tabs.Selected().Text == locale.T("Mixins") {
+		p.guiState.RefreshMixins()
+	}
 	if p.guiState.DNSRulesEntry != nil {
 		p.guiState.DNSRulesProgrammatic = true
 		p.guiState.DNSRulesEntry.SetText(p.model.DNSRulesText)
@@ -112,12 +116,7 @@ func (p *WizardPresenter) applyWizardWidgetsFromModel() {
 	}
 	p.refreshDNSSelectsFromModel()
 	if p.guiState.FinalOutboundSelect != nil {
-		p.guiState.UpdatingOutboundOptions = true
-		options := wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(p.model))
-		p.guiState.FinalOutboundSelect.Options = options
-		p.guiState.FinalOutboundSelect.SetSelected(p.model.SelectedFinalOutbound)
-		p.guiState.FinalOutboundSelect.Refresh()
-		p.guiState.UpdatingOutboundOptions = false
+		p.FillFinalPicker(p.guiState.FinalOutboundSelect)
 	}
 
 	if p.guiState.RefreshSettingsFromModel != nil {
@@ -157,7 +156,6 @@ func (p *WizardPresenter) refreshDNSSelectsFromModel() {
 			if len(tags) > 0 {
 				sel = tags[0]
 				p.model.DefaultDomainResolver = sel
-				p.model.DefaultDomainResolverUnset = false
 			} else {
 				sel = ""
 			}
@@ -234,7 +232,8 @@ func (p *WizardPresenter) RefreshDNSListAndSelects() {
 //     должны быть удалены из state immediately, иначе Outbounds tab показывает
 //     stale (а Save запишет orphan entries). Sync идемпотентен.
 //  3. Outbounds UI refresh — RefreshOutboundsConfiguratorList пересобирает
-//     список в Outbounds tab из обновлённого state.
+//     список в Outbounds tab из обновлённого state. Группа пресета занимает
+//     имя раньше узлов: пул, номера «#2» и список Sources — тоже заново.
 //  4. RefreshOutboundOptions — обновляет available outbounds в Rules/Final
 //     селектах (preset add tag'и становятся доступны/недоступны).
 //
@@ -249,17 +248,17 @@ func (p *WizardPresenter) RefreshAfterPresetToggle() {
 	// === 2. Outbounds eager sync ===
 	if p.model.TemplateData != nil {
 		wizardmodels.ReconcileRuleOrder(p.model)
-		rulesV6 := wizardmodels.EmitStateRulesInAxisOrder(
-			p.model.RuleOrder, p.model.PresetRefs, p.model.CustomRules,
-		)
-		// SPEC 117: запись одна — canonical GlobalOutbounds; legacy-вида в
-		// модели больше нет, производные перечитаются по ревизии.
-		build.SyncOutboundsWithTemplate(rulesV6, &p.model.GlobalOutbounds, p.model.TemplateData.Presets, build.TemplateOutboundTags(p.model.TemplateData), p.model.Target)
+		wizardbusiness.SyncPresetDirections(p.model)
 		p.model.BumpRevision()
+		wizardbusiness.InvalidateNodePool(p.model) // снимает и счётчики
+		wizardbusiness.EnsureSourceNodeCounts(p.model)
 	}
 
 	// === 3. Outbounds tab UI refresh ===
 	p.UpdateUI(func() {
+		if p.guiState != nil && p.guiState.RefreshSourcesList != nil {
+			p.guiState.RefreshSourcesList()
+		}
 		if p.guiState != nil && p.guiState.RefreshOutboundsConfiguratorList != nil {
 			p.guiState.RefreshOutboundsConfiguratorList()
 		}
@@ -352,21 +351,6 @@ func (p *WizardPresenter) MergeGUIToModel() {
 	p.syncGUIToModel(false)
 }
 
-// MergeGUIToModelFromMainThread выполняет слияние GUI→модель без MarkAsChanged в потоке Fyne и ждёт завершения.
-// Нужна из горутины Save после ensureOutboundsParsed: за время ожидания/парсинга пользователь мог править поля.
-func (p *WizardPresenter) MergeGUIToModelFromMainThread() {
-	if p.guiState == nil || p.guiState.Window == nil {
-		p.MergeGUIToModel()
-		return
-	}
-	done := make(chan struct{})
-	p.UpdateUI(func() {
-		p.syncGUIToModel(false)
-		close(done)
-	})
-	<-done
-}
-
 func (p *WizardPresenter) syncGUIToModel(markDirty bool) {
 	if p.guiState == nil {
 		return
@@ -407,11 +391,9 @@ func (p *WizardPresenter) syncGUIToModelSourceParserFinal(ready bool) bool {
 		}
 	}
 	if gs.FinalOutboundSelect != nil {
-		newValue := gs.FinalOutboundSelect.Selected
-		opts := gs.FinalOutboundSelect.Options
-		if wizardsync.FinalOutboundSelectReadLooksStale(ready, newValue, p.model.SelectedFinalOutbound, opts) {
-			// keep model
-		} else if p.model.SelectedFinalOutbound != newValue {
+		newValue := gs.FinalOutboundSelect.Selected()
+		// Пустым выбор не бывает: пикер ещё не заполнен, модель остаётся.
+		if newValue != "" && p.model.SelectedFinalOutbound != newValue {
 			p.model.SelectedFinalOutbound = newValue
 			changed = true
 		}
@@ -455,9 +437,8 @@ func (p *WizardPresenter) syncGUIToModelDNS(ready bool) bool {
 		} else if sel != "" {
 			if dnsSelectReadLooksStale(sel, mt, p.model) {
 				// keep model
-			} else if p.model.DefaultDomainResolver != sel || p.model.DefaultDomainResolverUnset {
+			} else if p.model.DefaultDomainResolver != sel {
 				p.model.DefaultDomainResolver = sel
-				p.model.DefaultDomainResolverUnset = false
 				changed = true
 			}
 		}

@@ -1,0 +1,237 @@
+# AI Policy
+
+**Application:** singbox-launcher (Windows, macOS, Linux)
+**Last updated:** 24 December 2026
+
+> Русская версия: [AI_POLICY.ru.md](AI_POLICY.ru.md)
+
+## Summary
+
+* AI works in the launcher only in the AI chat. Until you connect it, the chat
+  sends no messages and none of your data.
+* There are two ways to connect it: a promo code or your own key, **BYOK**
+  (Bring Your Own Key).
+* Either way the conversation goes through the L×Box chat server. Your own key
+  stays on the computer and is sent only to the service you chose: to Google or to
+  the address you entered yourself.
+* The assistant changes settings within what you allowed. The changes to the
+  settings of this computer can be brought back with **Undo all**; changes on
+  connected machines cannot.
+* AI makes mistakes. Check what matters and report wrong answers with the flag
+  under the answer.
+
+What the launcher sends outside the AI chat is described in the
+[security model](SECURITY_MODEL.md#93-what-the-launcher-sends).
+
+## Where AI is used
+
+The AI chat (the **AI chat** button on the **Help** tab or the same item in the
+tray menu) is an optional assistant that helps to set up the launcher and find
+problems. How to use it is described in the [guide to the AI chat](AI_CHAT.md).
+
+## Two ways to connect
+
+| | Promo code | Your own key, BYOK (Bring Your Own Key) |
+|---|---|---|
+| Who prepares the answer | An AI service on the developer's behalf | A model of the service you chose, under your key |
+| Whose terms | L×Box | For Google — [its terms for the Gemini API](https://ai.google.dev/gemini-api/terms); for your own address — the rules of its owner; and this policy |
+| Limits and payment | The limit of the promo code | Your limit or bill at the service you chose |
+| Where the key is | There is no key | Only on the computer |
+| Through the L×Box chat server | Yes | Yes |
+
+### Your own key (BYOK)
+
+The L×Box chat server prepares the request, and the launcher itself sends it to
+the model, from the computer and under your key: to Google or to the address you
+entered. The key does not get to
+the L×Box server, the log, the conversation file or a backup of the settings.
+Deleting the key or turning off the chat erases it.
+
+The key of one service is not sent to the address of another. To show the list of
+models, the launcher asks the service for it with your key as soon as the address and
+the key are entered.
+
+If you entered your own address, its owner receives your key, your messages and the
+data the assistant has read. How they are kept and used is up to that owner. Enter only
+an address you trust.
+
+If you chose Google, know its terms:
+
+* you must be 18 or older to use a Gemini API key, and use it for professional or
+  business purposes;
+* on the free quota Google uses requests and answers to improve its products,
+  and human reviewers may read them. Google itself asks not to send personal or
+  confidential data there. On the paid quota requests are not used to improve
+  products; for people in the European Economic Area, Switzerland and the United
+  Kingdom the same holds on the free quota too.
+
+This summary was checked against the terms of 23 March 2026. Google may change them; the current text is
+[on its site](https://ai.google.dev/gemini-api/terms).
+
+## What the assistant may take
+
+To solve your request, the assistant may take any information available to the
+launcher — with your permission, and nothing the launcher itself has no access
+to. You give the permission when you activate the chat; the gear and the lock in
+the chat narrow it at any time: what is not allowed there, the assistant asks for
+on a card, and you can refuse.
+
+Usually it takes:
+
+* launcher settings: servers with their addresses, rules, subscriptions,
+  Directions, DNS;
+* logs of the launcher and the core, as they are — they may contain addresses of
+  sites and servers;
+* the state of the launcher: whether the VPN is on, chosen exits, results of
+  checks (a site, a server, an exit);
+* traffic records, if they are being made: addresses and the programs that opened
+  them. The assistant can start the recording itself;
+* the operating system and its version, processor architecture, language, versions
+  of the launcher and the core, how the core is started, folders of the launcher —
+  their paths may contain your user name on the computer;
+* the network: interfaces with their addresses, default routes, DNS. Of the
+  computer's public address only the beginning is taken here. A check of an exit
+  returns the full address sites see through it; for a direct connection that is
+  your own address.
+
+The launcher does not make or send a list of the programs installed on the
+computer.
+
+Your messages, the version and language of the launcher, the operating system and
+a random number by which the chat server recognises the computer are sent with
+every request: the chat cannot work without them. The promo code itself is sent
+once, when you activate it. While reading the settings is allowed, the list of
+connected machines goes with every request too: the names you gave them and their
+operating systems.
+
+### Connected machines
+
+A connected machine is a router or a server you manage from the launcher. There
+the assistant can read:
+
+* the address of the machine, its settings and its config;
+* the log of its core, current connections and DNS queries;
+* processor load, memory, disks and network interfaces with their full addresses;
+* the list of devices in its local network, with names and addresses.
+
+The permissions in the chat settings apply to these data too.
+
+### What is cut out
+
+In settings, configs and your messages the launcher replaces keys, passwords and
+the secret part of subscription links with labels before sending; the addresses
+of servers and of subscription sites stay visible. The table of labels stays on
+the computer. Nothing is cut out of the logs except your keys of AI services. A password
+typed as plain text in a message may not be recognised — do not write passwords in
+the chat.
+
+## Where the data goes
+
+* **The L×Box chat server** — always. The launcher and the L×Box mobile app use
+  the same server.
+* **An AI service** — with a promo code: it prepares the answer on the
+  developer's behalf.
+* **Google or the owner of the address you entered** — with your own key: a request with your messages and the data the
+  assistant took.
+* **A relay on Google** — when the chat server does not open directly, does not
+  answer in time or cannot take a request from this connection. The relay passes
+  the request to the chat server and stores nothing.
+* **GitHub** — when you open the chat, the launcher asks for the current address
+  of the server.
+
+What exactly is sent and at what moment is listed in the
+[guide to the AI chat](AI_CHAT.md#what-leaves-the-computer-and-when). The exchange
+with the server is described in
+[AI_CHAT_PROTOCOL.md](https://github.com/Leadaxe/LxBox/blob/develop/docs/AI_CHAT_PROTOCOL.md).
+
+The chat may be turned off on the server, for everyone or only with an own key.
+Then the chat shows the message of the server, and the changes already made stay.
+What the server did not accept goes with your next message.
+
+## What the assistant does on the computer
+
+* By default it reads and changes the settings by itself. After you connect your
+  own key it asks before every change until you allow otherwise. The gear in the
+  chat changes this.
+* Whatever the permissions are, it asks before deleting anything, replacing the
+  settings as a whole, stopping the VPN, and changing the settings or the core of a
+  connected machine.
+* Every action is visible in the chat: what was called and what came of it.
+* **Undo all** returns the settings of this computer to how they were before the
+  first change: servers, subscriptions, rules, DNS, chosen exits. What you changed
+  yourself after that moment is undone too. The button goes 10 minutes after you
+  close the chat window, when you start a new conversation, and a day after the
+  first change.
+* Changes on connected machines, cleared traffic records and direct commands to
+  the core service cannot be brought back. The card says so in advance: **This
+  cannot be undone.**
+* If the connection to the chat server is lost after changes, the launcher may
+  return the settings by itself.
+* **Stop** — in place of the **Send** button — stops the assistant: the action in
+  progress is finished, the next ones do not start. What is done stays.
+
+## AI makes mistakes
+
+The answer is prepared by a model and may be wrong, incomplete or outdated. Check
+whatever important things depend on, and do not make decisions on its word alone.
+
+Mark a wrong or unacceptable answer with the flag under it: the report goes to the
+developer together with that answer and your question.
+
+## Who reads it and how long it is kept
+
+The developer can read the conversations to find faults and improve the assistant.
+The promo code links your conversations with each other, and the developer knows
+whom the code was given to. For each promo code the server also keeps when it was
+activated and last used, how many messages it sent and how much of its limit is
+spent. With your own key the same record is made for the computer and is erased after
+90 days without use.
+
+| Where | What | How long |
+|---|---|---|
+| L×Box chat server | The conversation and your rating with its note | 30 days after the last message |
+| L×Box chat server | Answers you reported, with their questions | 30 days after the report |
+| L×Box chat server | Short notes about past conversations of this computer | 30 days, as the conversations themselves |
+| Computer | The current conversation | Until you start a new one or turn off the chat, or the promo code is revoked. When nothing has happened in it for 30 days, the launcher erases it at start |
+| Computer | The settings saved for **Undo all** | Up to a day; if the launcher is closed then, until its next start |
+| AI service (promo code) | Requests and answers | Up to 30 days, longer if a request breaks its rules |
+| The service you chose (your own key) | Requests and answers | Google — under its terms; your own address — by the rules of its owner |
+
+On another computer or after the chat is turned off the assistant does not remember
+past conversations.
+
+### Files on the computer
+
+The files of the chat are in the `bin/ai_chat` folder of the launcher's data folder:
+the promo code, your own key, the chat settings and the current conversation with
+its table of labels, that is, with the keys the labels stand for. On macOS and
+Linux only your user can open them.
+
+The settings saved for **Undo all** are next to it, in `bin/snapshots`. They hold
+the keys of your servers, like the settings of the launcher, and have the same
+access rights. These files are not sent anywhere. Neither folder gets into a backup
+of the settings.
+
+## What you control
+
+* **The gear in the chat** — what the assistant takes and changes without asking.
+* **Delete the key** — erases from the computer the key of the service on the screen.
+  If that is the connected one and there is no promo code, the chat turns off too.
+* **Turn off AI chat** — turns off the chat and removes the conversation and all saved
+  keys from the computer. It needs a connection to the chat server; without it the
+  chat stays on. What was already sent stays on the server until its 30 days are
+  over.
+* **Have it deleted earlier** — write to the [contact](#contact) and give your ID
+  in the chat, it is in the chat settings.
+
+The launcher collects no usage statistics.
+
+## Changes
+
+Material changes to this policy will be published in this file; its history is
+visible in the repository's commit log.
+
+## Contact
+
+Questions about this policy: [leadaxe@gmail.com](mailto:leadaxe@gmail.com)
+Issues: <https://github.com/Leadaxe/singbox-launcher/issues>

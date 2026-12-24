@@ -1,28 +1,17 @@
 // Package business содержит бизнес-логику визарда конфигурации.
 //
-// Файл create_config.go генерирует финальную конфигурацию sing-box из единого шаблона и модели визарда.
-//
-// BuildTemplateConfig собирает конфигурацию:
-//  1. Нормализует ParserConfig (версия, last_updated)
-//  2. Для каждой секции config из шаблона:
-//     - outbounds: вставляет сгенерированные outbounds перед статическими
-//     - route: база из шаблона (статические rules/rule_set, final из шаблона), затем правила и rule_set из custom_rules модели
-//     - остальные секции: форматирует как есть
-//  3. Оборачивает всё в JSONC с блоком @ParserConfig
-//
-// Используется в:
-//   - presenter_save.go — для генерации конфигурации при сохранении
-//   - presenter_async.go — для генерации preview конфигурации
+// Файл create_config.go готовит входы сборки config.json из модели визарда.
+// Саму сборку ведёт core/build, запись потерь в отчёт — core.
 package business
 
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	corepkg "singbox-launcher/core"
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/mixin"
 	wizardtemplate "singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -58,8 +47,9 @@ func PresetGlobalDecls(model *wizardmodels.WizardModel) []wizardtemplate.Templat
 }
 
 // MaterializeSecretsIfNeeded гарантирует SettingsVars непустую map'у и
-// делегирует материализацию всех type:"secret" var в `core/build`. Тонкая
-// обёртка для двух callsites — preview build + EffectiveConfigSection.
+// делегирует материализацию всех type:"secret" var в `core/build`. Зовётся на
+// живой модели — при загрузке состояния, перед снимком для сборки и перед
+// чтением секций шаблона: придуманный секрет обязан остаться в ней.
 func MaterializeSecretsIfNeeded(model *wizardmodels.WizardModel) {
 	if model == nil {
 		return
@@ -70,160 +60,105 @@ func MaterializeSecretsIfNeeded(model *wizardmodels.WizardModel) {
 	build.MaterializeSecretsInVars(model.TemplateData, model.SettingsVars)
 }
 
-// BuildPreviewConfig собирает config.json для preview-вкладки визарда.
+// SnapshotForBuild — снимок модели для сборки конфига в фоне. Только UI-поток.
 //
-// Wizard-only API: конвертит `WizardModel` → `build.BuildContext` и зовёт
-// `core/build.BuildConfig` с `ForPreview=true` (включает preview-truncation
-// для больших подписок: >30 нод рендерится сводным комментарием вместо inline).
-//
-// Единственный продуктивный callsite — `presenter_async.UpdateTemplatePreviewAsync`.
-// Save / Update / Restart pre-rebuild идут напрямую через `core/build.BuildConfig`
-// без участия этой функции (см. SPEC 045 фазы 5.A/5.B/5.C).
-func BuildPreviewConfig(model *wizardmodels.WizardModel) (string, error) {
-	return buildConfigFromModel(model, true)
+// Скаляры DNS, секреты и порядок правил доводятся в самой модели, до копии:
+// секрет, придуманный лишь в снимке, следующая сборка придумала бы заново.
+func SnapshotForBuild(model *wizardmodels.WizardModel) *wizardmodels.WizardModel {
+	if model != nil && model.TemplateData != nil {
+		SyncDNSModelToSettingsVars(model)
+		MaterializeSecretsIfNeeded(model)
+		wizardmodels.ReconcileRuleOrder(model)
+		wizardmodels.ReconcileDNSRuleOrder(model)
+	}
+	return model.Snapshot()
 }
 
-// buildConfigFromModel — общее тело preview/remote-сборки. forPreview
-// управляет только truncation'ом больших подписок; всё остальное (таргет,
-// пресеты, DNS-порядок) одинаково, поэтому экспортируемый конфиг гарантированно
-// совпадает с тем, что показано в превью.
-func buildConfigFromModel(model *wizardmodels.WizardModel, forPreview bool) (string, error) {
-	res, err := buildConfigWithExclusions(model, forPreview)
-	return string(res.ConfigJSON), err
-}
-
-// buildConfigWithExclusions — то же тело, но отдаёт весь build.Result: потери
-// последнего рубежа (SPEC 115) и предупреждения шаблона (SPEC 143). Отдельная
-// функция, а не лишний возврат у всех вызывающих: они нужны ровно одному
-// пути — сборке для отчёта «Итога», и навязывать их превью с remote-экспортом
-// значило бы заставить их молча их выбрасывать.
-func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool) (build.Result, error) {
+// buildModelConfig собирает конфиг модели и пишет потери сборки в попытку
+// отчёта, которую открыл разбор узлов (model.BuildReportGen).
+func buildModelConfig(model *wizardmodels.WizardModel) (build.Result, error) {
 	if model == nil || model.TemplateData == nil {
 		return build.Result{}, fmt.Errorf("template data not available")
 	}
-
-	// Mutates model.SettingsVars: материализует dns_* + секреты.
-	SyncDNSModelToSettingsVars(model)
-	MaterializeSecretsIfNeeded(model)
-
 	// Гейт «нечего собирать» — по canonical-модели, не по строковому кэшу
 	// (SPEC 117 C6).
 	if len(model.Sources) == 0 {
 		return build.Result{}, fmt.Errorf("ParserConfig is empty and no template available")
 	}
+	res, err := corepkg.BuildConfigReported(model.BuildReportGen, modelBuildInputs(model))
+	model.MixinChangedTags = res.MixinChangedTags
+	return res, err
+}
 
-	ctx := build.BuildContext{
-		Template: model.TemplateData,
-		// SPEC 097: без Target превью remote-модели рендерило бы LOCAL-конфиг
-		// (clash_api на месте, find_process=true, singbox-tun0) — ровно то,
-		// чего пользователь не увидит после деплоя. Preview обязан совпадать
-		// с тем, что реально соберётся для таргета.
-		Target: model.Target,
-		Vars:   model.SettingsVars,
-		Cache:  inMemoryCacheFromModel(model),
-		Stats: build.PreviewStats{
-			NodesCount:           model.OutboundStats.NodesCount,
-			LocalSelectorsCount:  model.OutboundStats.LocalSelectorsCount,
-			GlobalSelectorsCount: model.OutboundStats.GlobalSelectorsCount,
-			EndpointsCount:       model.OutboundStats.EndpointsCount,
-		},
-		ForPreview: forPreview,
-		DNS: build.DNSConfig{
-			Servers: model.DNSServers,
-			// SPEC 062: user DNS rules now flow through ctx.Preset.DNS.Rules
-			// (populated below via SyncDNSByOrderToState) so they emit in
-			// DNSRuleOrder, NOT before preset rules. The legacy RulesText
-			// path of MergeDNSSection would double-emit them (once here,
-			// once from MergePresetsIntoDNS) and pin user rules to the top
-			// regardless of the user's drag order. Mirrors what the
-			// Save→rebuild path does via core/config_service.go::dnsConfigForUpdate
-			// — that one also leaves RulesText empty when v6 state is active.
-			Final:    model.DNSFinal,
-			Strategy: model.DNSStrategy,
-			// SPEC: IndependentCache removed (sing-box 1.14 deprecation).
-		},
-		Route: routeConfigFromModel(model),
+// BuildBeforeMixins — конфиг модели до миксинов: по нему окно считает
+// совпадения, подсказки и предпросмотр. В отчёт сборки не пишет. Из фона —
+// только со снимком (SnapshotForBuild).
+func BuildBeforeMixins(model *wizardmodels.WizardModel) (*mixin.Config, error) {
+	if model == nil || model.TemplateData == nil || len(model.Sources) == 0 {
+		return nil, fmt.Errorf("nothing to build yet")
 	}
+	text, err := build.BuildBeforeMixins(modelBuildInputs(model))
+	if err != nil {
+		return nil, err
+	}
+	return mixin.ParseConfig(text)
+}
 
-	// SPEC 053/055: Preview tab must show the SAME config that Save/Apply
-	// would produce — preset-refs (Block Ads, Russian, etc) need to appear
-	// in route.rules. Previously ctx.Preset was zero-value → presets ignored
-	// in preview → user thought config was broken.
-	// Reconcile model.RuleOrder → v6.Rule[] via same Sync helpers that
-	// CreateStateFromModel uses on Save.
+// modelBuildInputs — входы сборки из модели окна: вкладка Final и конфиг
+// машины. Парный переходник файла состояния — core.stateBuildInputs; что
+// из входов выводится, считает build.Inputs.
+//
+// Правила и DNS переводятся в форму состояния теми же функциями, что у Save
+// (CreateStateFromModel). Скаляры DNS, секреты и порядок правил доводятся в
+// самой модели; из фона — только со снимком.
+func modelBuildInputs(model *wizardmodels.WizardModel) build.Inputs {
+	SyncDNSModelToSettingsVars(model)
 	wizardmodels.ReconcileRuleOrder(model)
-	rulesV6 := wizardmodels.EmitStateRulesInAxisOrder(
-		model.RuleOrder, model.PresetRefs, model.CustomRules,
-	)
-	templateDNSTags := ExtractTemplateDNSTags(model.TemplateData)
-	// SPEC 062-F-N: same order-aware DNS sync as CreateStateFromModel so
-	// preview matches what Save would emit (preset + user rules interleaved
-	// per DNSRuleOrder).
 	wizardmodels.ReconcileDNSRuleOrder(model)
-	dnsV6 := wizardmodels.SyncDNSByOrderToState(
+	dns := wizardmodels.SyncDNSByOrderToState(
 		model.DNSRuleOrder,
 		model.PresetRefs,
 		model.DNSUserRules,
 		model.DNSServers,
 		model.DNSRulesText,
 		model.DNSTemplateOverrides,
-		templateDNSTags,
+		ExtractTemplateDNSTags(model.TemplateData),
 	)
-	// SPEC 129: значения переменных шаблонных серверов — полем записи, как
-	// у сохранения: превью обязано собрать то же, что уйдёт в config.json.
-	wizardmodels.ApplyDNSTemplateVarsToState(&dnsV6, model.DNSTemplateVars)
-	// Зеркало Save-пути (core/config_service.go::dnsConfigForUpdate): при
-	// активном v6 servers/rules идут ТОЛЬКО через ctx.Preset.DNS →
-	// ResolveDNS, где template-серверы получают подстановку своих
-	// переменных. Прежний код дублировал их и в ctx.DNS.Servers: сырое тело
-	// с плейсхолдерами эмитилось первым, дедуп по тегу выбрасывал
-	// подставленную версию — и превью с remote-деплоем уносили literal
-	// `@dns_ip`, на котором удалённое ядро отвергало конфиг.
-	if len(dnsV6.Servers) > 0 || len(dnsV6.Rules) > 0 || len(rulesV6) > 0 {
-		ctx.DNS.Servers = nil
-	}
-	// Зеркало боевого пути (core/config_service_context.go::routeConfigForUpdate):
-	// при активных v6-правилах inline/srs эмитятся ТОЛЬКО через ctx.Preset →
-	// MergePresetsIntoRoute, в порядке оси. Legacy-проекция тех же правил в
-	// ctx.Route давала бы дубль каждого пользовательского правила в
-	// route.rules[] и лишнюю remote-запись rule_set у srs-правила — превью и
-	// «Итог» расходились бы с тем, что реально пишется в config.json.
-	if len(rulesV6) > 0 {
-		ctx.Route.Rules = nil
-	}
+	// SPEC 129: значения переменных шаблонных серверов — полем записи.
+	wizardmodels.ApplyDNSTemplateVarsToState(&dns, model.DNSTemplateVars)
+	in := modelGraphInputs(model)
+	in.Rules = wizardmodels.EmitStateRulesInAxisOrder(model.RuleOrder, model.PresetRefs, model.CustomRules)
+	in.DNS = dns
+	in.DNSFinal, in.DNSStrategy = model.DNSFinal, model.DNSStrategy
+	in.DataDir, in.ResourceDir = model.DataDir, model.ResourceDir
+	in.Mixins = model.Mixins
+	return in
+}
 
-	ctx.Preset = build.PresetMergeContext{
-		Target:              model.Target,
-		Presets:             model.TemplateData.Presets,
-		Rules:               rulesV6,
-		DNS:                 dnsV6,
-		SrsCachedPaths:      build.CollectSrsCachedPaths(rulesV6, model.DataDir, model.ResourceDir),
-		DataDir:             model.DataDir,
-		TemplateDNSDefaults: ParseTemplateDNSDefaults(model.TemplateData),
-		// SPEC 106 (G3): тело пресета видит глобальные переменные шаблона для
-		// имён, которых не объявило у себя — настройка со вкладки Settings
-		// (@tun, @resolve_strategy) не дублируется в каждом пресете.
-		GlobalVars: ctx.Vars,
-		// SPEC 109: ОБЪЯВЛЕНИЯ переменных — из них подстановка в теле
-		// DNS-сервера берёт тип и дефолт. GlobalVars выше несёт только значения.
-		TemplateVars: model.TemplateData.Vars,
-		// SPEC 129: объявления переменных шаблонных DNS-серверов по тегу.
-		DNSServerVars: model.TemplateData.DNSServerVars,
+// modelGraphInputs — часть входов, от которой зависят теги и группы конфига:
+// шаблон, Settings, узлы, конечное направление. Её хватает пометкам целей
+// (build.CollectRuleTargets), которые считаются на каждый разбор.
+func modelGraphInputs(model *wizardmodels.WizardModel) build.Inputs {
+	return build.Inputs{
+		Template: model.TemplateData,
+		Target:   model.Target,
+		Vars:     model.SettingsVars,
+		Nodes:    inMemoryCacheFromModel(model),
+		Route: build.RouteConfig{
+			FinalOutbound:         model.SelectedFinalOutbound,
+			DefaultDomainResolver: model.DefaultDomainResolver,
+		},
+		Directions: model.GlobalOutbounds,
 	}
-
-	return build.BuildConfig(ctx)
 }
 
 // BuildFinalReportConfig — сборка В ПАМЯТИ для вкладки «Итог» (SPEC 115 §1).
 //
-// Полный конвейер БЕЗ записи config.json и без перезапуска ядра: тот же
-// build.BuildConfig, что у боевой сборки, ForPreview=false. Именно
-// ForPreview=false здесь принципиален — preview-режим пропускает
-// граф-санитайзер (последний рубеж), а половина записей отчёта родом как раз
-// оттуда: «Итог» с усечённым конвейером обещал бы чистую сборку там, где
-// боевая снимает узлы. Параллельной реализации конвейера тут нет и быть не
-// может (память проекта: расхождение превью и боевой сборки — свой класс
-// багов).
+// Полный конвейер БЕЗ записи config.json и без перезапуска ядра: та же
+// BuildConfigReported, что у боевой сборки. Режим ForPreview здесь не годится:
+// он пропускает граф-санитайзер (последний рубеж), а половина записей отчёта
+// родом как раз оттуда: «Итог» с усечённым конвейером обещал бы чистую сборку
+// там, где боевая снимает узлы.
 //
 // Записи отчёта доливаются здесь же: парсерная стадия свои уже положила
 // (ParseAndPreview), последний рубеж отдаёт исключения только сейчас. Признак
@@ -242,7 +177,7 @@ func buildConfigWithExclusions(model *wizardmodels.WizardModel, forPreview bool)
 // подписок — параллельный писатель того же реестра).
 //
 // Функция ходит по всему конвейеру и на большой подписке занимает секунды —
-// звать её с UI-потока нельзя.
+// звать её с UI-потока нельзя, а из фона — только со снимком (SnapshotForBuild).
 func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.BuildGeneration, error) {
 	if model == nil {
 		return "", 0, fmt.Errorf("no wizard model")
@@ -251,14 +186,10 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 	if gen == 0 {
 		return "", 0, fmt.Errorf("subscriptions were not parsed for this build attempt")
 	}
-	res, err := buildConfigWithExclusions(model, false)
+	res, err := buildModelConfig(model)
 	if err != nil {
 		return "", gen, err
 	}
-	corepkg.FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
-	corepkg.FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
-	// SPEC 204: снятые правила, route.final на vpn-1, выпавшие DNS-серверы.
-	corepkg.FeedBuildReportFromRouteLosses(gen, res)
 	text := string(res.ConfigJSON)
 	if !config.FinishBuildReport(gen) {
 		// Попытку обогнали, пока шла сборка: правка модели (инвалидация) или
@@ -271,67 +202,26 @@ func BuildFinalReportConfig(model *wizardmodels.WizardModel) (string, config.Bui
 
 // BuildRemoteConfig собирает config.json для УДАЛЁННОЙ машины (SPEC 097).
 //
-// Отличие от BuildPreviewConfig — ForPreview=false: без preview-truncation
-// больших подписок, то есть на выходе полный конфиг, годный для деплоя.
-// Вызывающий (presenter_save) пишет результат в bin/remote-config.json.
+// На выходе полный конфиг, годный для деплоя. Вызывающий (presenter_save) пишет результат в bin/remote-config.json.
+//
+// Потери сборки идут в попытку отчёта, которую открыл разбор узлов, как у
+// «Итога». Попытку обогнали — конфиг от этого не хуже: показать нечего, и только.
+//
+// Из фона — только со снимком (SnapshotForBuild).
 func BuildRemoteConfig(model *wizardmodels.WizardModel) (string, error) {
-	return buildConfigFromModel(model, false)
+	res, err := buildModelConfig(model)
+	if err != nil {
+		return "", err
+	}
+	config.FinishBuildReport(model.BuildReportGen)
+	return string(res.ConfigJSON), nil
 }
 
-// inMemoryCacheFromModel конвертит model.GeneratedOutbounds/.GeneratedEndpoints
-// (legacy []string format с `\t`-префиксом и trailing `,`) в build.ParsedCache.
-// Используется только preview-путём (Save не строит config из этих полей).
+// inMemoryCacheFromModel — узлы последнего разбора модели для сборки и для
+// обхода узлов в экранах. Подпись узла остаётся комментарием.
 func inMemoryCacheFromModel(model *wizardmodels.WizardModel) *build.ParsedCache {
-	// Поля записи узлов (D-134) — как у кэша боевой сборки (rebuild_snapshot),
-	// иначе превью раскрыло бы обход узлов с другими флагами, чем сборка.
-	pc := &build.ParsedCache{RecordFlags: model.GeneratedRecordFlags}
-	for _, s := range model.GeneratedOutbounds {
-		cleaned := strings.TrimSpace(strings.TrimRight(s, ",\n\r\t "))
-		if cleaned == "" {
-			continue
-		}
-		pc.Outbounds = append(pc.Outbounds, json.RawMessage(cleaned))
-	}
-	for _, s := range model.GeneratedEndpoints {
-		cleaned := strings.TrimSpace(strings.TrimRight(s, ",\n\r\t "))
-		if cleaned == "" {
-			continue
-		}
-		pc.Endpoints = append(pc.Endpoints, json.RawMessage(cleaned))
-	}
-	return pc
-}
-
-// routeConfigFromModel — конвертит CustomRules WizardModel в build.RouteConfig.
-func routeConfigFromModel(model *wizardmodels.WizardModel) build.RouteConfig {
-	rules := make([]build.RouteRule, 0, len(model.CustomRules))
-	for _, rs := range model.CustomRules {
-		outbound := wizardmodels.GetEffectiveOutbound(rs)
-		parts := rs.Rule.Rules
-		if wizardmodels.IsMultiPartRule(rs) {
-			// Правило из частей: направление в части не подставляется, кроме
-			// частей с `@outbound` — они ведут в Направление правила (1.1.216).
-			if wizardmodels.RulePartsUseOut(rs) {
-				parts = wizardmodels.RulePartsWithOut(rs)
-			}
-			outbound = ""
-		}
-		rules = append(rules, build.RouteRule{
-			Enabled:     rs.Enabled,
-			Outbound:    outbound,
-			PrimaryRule: rs.Rule.Rule,
-			Rules:       parts,
-			RuleSets:    rs.Rule.RuleSets,
-		})
-	}
-	return build.RouteConfig{
-		Rules:                     rules,
-		FinalOutbound:             model.SelectedFinalOutbound,
-		DataDir:                   model.DataDir,
-		ResourceDir:               model.ResourceDir,
-		DefaultDomainResolver:     model.DefaultDomainResolver,
-		OmitDefaultDomainResolver: model.DefaultDomainResolverUnset,
-	}
+	return build.NewParsedCache(model.GeneratedOutbounds, model.GeneratedEndpoints,
+		model.GeneratedNodeOrigins, model.GeneratedRecordFlags, true)
 }
 
 // EffectiveConfigSection returns merged template JSON for one top-level

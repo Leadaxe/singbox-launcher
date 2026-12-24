@@ -177,6 +177,9 @@ func canonicalNodeProjection(n *Node) configtypes.CanonicalNode {
 		Enabled: n.Enabled,
 		Body:    n.Body,
 		Detour:  canonicalLink(n.Detour),
+
+		HandshakeDetour: canonicalLink(n.HandshakeDetour),
+
 		Service: n.Service,
 
 		Record:     n.NodeRecordFlags,

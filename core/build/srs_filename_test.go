@@ -2,7 +2,7 @@
 //
 // Проверяем что user-SRS filename во всех 3 точках единого источника правды:
 //  1. CollectSrsCachedPaths   — value path использует URL-derived tag
-//  2. ResolveRoute            — emit'ит local rule_set с тем же path
+//  2. ResolveRouteTagged            — emit'ит local rule_set с тем же path
 //  3. collectAllStageRuleSetTags (косвенно через CollectSrsCachedPaths logic)
 //
 // Issue #77 reproducer: user добавляет SRS rule, файл скачивается под

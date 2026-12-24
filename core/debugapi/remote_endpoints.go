@@ -19,7 +19,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -71,10 +70,6 @@ type RemoteAPI struct {
 	// непуст и при ошибке, если файл записан, но ядро бандла его отвергло.
 	// ErrBuilderUnavailable (или nil-поле) — 503.
 	RebuildConfig func(id string) (string, error)
-	// MachineStateLock — per-machine мьютекс файла состояния машины,
-	// общий с обходом авто-деплоя (SPEC 164): PATCH …/state/* и обход не
-	// должны писать один файл одновременно. nil — у сервера свои.
-	MachineStateLock func(id string) *sync.Mutex
 }
 
 // ErrBuilderUnavailable — сборщика конфига машины нет: он живёт в презентере
@@ -91,67 +86,87 @@ var ErrUIUnavailable = errors.New("UI override is unavailable: launcher is headl
 func (s *Server) remoteEndpoints() []apiEndpoint {
 	return []apiEndpoint{
 		// Реестр машин.
-		{"GET/POST", "/remote/machines", true, "List machines / pair a new one (invite)", s.handleRemoteMachines},
-		{"GET/PATCH/DELETE", "/remote/machines/{id}", true, "Get / update / remove a machine", s.handleRemoteMachineByID},
-		{"POST", "/remote/machines/{id}/repair", true, "Re-pair with a fresh invite (new client key)", s.handleRemoteRepair},
-		{"POST", "/remote/machines/{id}/profile/copy-from", true, "Copy wizard profile from another machine", s.handleRemoteProfileCopyFrom},
+		{"GET", "/remote/machines", ClassRead, true, "List machines", s.handleRemoteMachines},
+		{"POST", "/remote/machines", ClassDangerous, true, "Pair a new machine (invite)", s.handleRemoteMachines},
+		{"GET", "/remote/machines/{id}", ClassRead, true, "Get a machine", s.handleRemoteMachineByID},
+		{"PATCH", "/remote/machines/{id}", ClassDangerous, true, "Update a machine: name, address, platform, ssh, auto-deploy", s.handleRemoteMachineByID},
+		{"DELETE", "/remote/machines/{id}", ClassDangerous, true, "Remove a machine from the launcher", s.handleRemoteMachineByID},
+		{"POST", "/remote/machines/{id}/repair", ClassDangerous, true, "Re-pair with a fresh invite (new client key)", s.handleRemoteRepair},
+		{"POST", "/remote/machines/{id}/profile/copy-from", ClassDangerous, true, "Copy wizard profile from another machine", s.handleRemoteProfileCopyFrom},
 
 		// Здоровье, ядро, конфиг, деплой.
-		{"GET", "/remote/machines/{id}/health", true, "Reachability + core status + config SHAs", s.handleRemoteHealth},
-		{"POST", "/remote/machines/{id}/core/start", true, "Start the machine's core", s.handleRemoteCoreStart},
-		{"POST", "/remote/machines/{id}/core/stop", true, "Stop the machine's core (drops its VPN)", s.handleRemoteCoreStop},
-		{"POST", "/remote/machines/{id}/core/rollback", true, "Roll back to last-good config", s.handleRemoteCoreRollback},
-		{"GET", "/remote/machines/{id}/config/active", true, "Running config fetched from the machine", s.handleRemoteConfigActive},
-		{"GET", "/remote/machines/{id}/config/built", true, "Locally built config of the machine", s.handleRemoteConfigBuilt},
-		{"POST", "/remote/machines/{id}/config/rebuild", true, "Build the machine's config from its profile like wizard Save (?deploy=1 deploys it)", s.handleRemoteConfigRebuild},
-		{"POST", "/remote/machines/{id}/deploy", true, "Deploy resources + config to the machine", s.handleRemoteDeploy},
-		{"POST", "/remote/machines/{id}/auto-deploy/run", true, "Refresh the machine's subscriptions, rebuild and deploy if only nodes changed (?force_refresh=1)", s.handleRemoteAutoDeployRun},
+		{"GET", "/remote/machines/{id}/health", ClassRead, true, "Reachability + core status + config SHAs", s.handleRemoteHealth},
+		{"POST", "/remote/machines/{id}/core/start", ClassDangerous, true, "Start the machine's core", s.handleRemoteCoreStart},
+		{"POST", "/remote/machines/{id}/core/stop", ClassDangerous, true, "Stop the machine's core (drops its VPN)", s.handleRemoteCoreStop},
+		{"POST", "/remote/machines/{id}/core/rollback", ClassDangerous, true, "Roll back to last-good config", s.handleRemoteCoreRollback},
+		{"GET", "/remote/machines/{id}/config/active", ClassRead, true, "Running config fetched from the machine", s.handleRemoteConfigActive},
+		{"GET", "/remote/machines/{id}/config/built", ClassRead, true, "Locally built config of the machine", s.handleRemoteConfigBuilt},
+		{"POST", "/remote/machines/{id}/config/rebuild", ClassDangerous, true, "Build the machine's config from its profile like wizard Save (?deploy=1 deploys it)", s.handleRemoteConfigRebuild},
+		{"POST", "/remote/machines/{id}/deploy", ClassDangerous, true, "Deploy resources + config to the machine", s.handleRemoteDeploy},
+		{"POST", "/remote/machines/{id}/auto-deploy/run", ClassDangerous, true, "Refresh the machine's subscriptions, rebuild and deploy if only nodes changed (?force_refresh=1)", s.handleRemoteAutoDeployRun},
 
 		// Профиль машины (wizard state) — зеркала /state/*.
-		{"GET", "/remote/machines/{id}/state/full", true, "Machine's full wizard state JSON", s.handleRemoteStateFull},
-		{"GET/PATCH/POST/DELETE", "/remote/machines/{id}/state/rules", true, "Get / replace|append machine's rules; add one / delete one (?num=|name=|ref=)", s.handleRemoteStateRules},
-		{"GET/PATCH", "/remote/machines/{id}/state/dns", true, "Get / replace machine's dns_options", s.handleRemoteStateDNS},
-		{"POST/DELETE", "/remote/machines/{id}/state/dns/servers", true, "Add / delete (?tag=) a user DNS server of the machine", s.handleRemoteStateDNSServers},
-		{"GET/PATCH/POST/DELETE", "/remote/machines/{id}/state/dns/rules", true, "Get / replace machine's USER dns rules (text); add one / delete one (?index=)", s.handleRemoteStateDNSRules},
-		{"GET/POST/PATCH/DELETE", "/remote/machines/{id}/state/servers", true, "List / add / set or clear detour (PATCH ?tag=&folder=) / delete (?tag=&folder=) servers of the machine", s.handleRemoteStateServers},
-		{"GET/POST/DELETE", "/remote/machines/{id}/state/folders", true, "List / create / delete (?folder=&with_nodes=1) folders of the machine", s.handleRemoteStateFolders},
-		{"GET", "/remote/machines/{id}/state/outbounds/resolved", true, "Machine's resolved outbounds", s.handleRemoteStateOutboundsResolved},
-		{"GET", "/remote/machines/{id}/backup/export", true, "Export the machine's settings as an LX Backup file", s.handleRemoteBackupExport},
-		{"POST", "/remote/machines/{id}/backup/import", true, "Import an LX Backup file into the machine's profile", s.handleRemoteBackupImport},
+		{"GET", "/remote/machines/{id}/state/full", ClassRead, true, "Machine's full wizard state JSON", s.handleRemoteStateFull},
+		{"GET", "/remote/machines/{id}/state/rules", ClassRead, true, "Machine: routing rules", s.handleRemoteStateRules},
+		{"PATCH", "/remote/machines/{id}/state/rules", ClassDangerous, true, "Machine: replace the whole rule list, or append to it", s.handleRemoteStateRules},
+		{"POST", "/remote/machines/{id}/state/rules", ClassDangerous, true, "Machine: add one rule", s.handleRemoteStateRules},
+		{"DELETE", "/remote/machines/{id}/state/rules", ClassDangerous, true, "Machine: delete one rule (?num=|name=|ref=)", s.handleRemoteStateRules},
+		{"GET", "/remote/machines/{id}/state/dns", ClassRead, true, "Machine: the dns section: servers, rules, final", s.handleRemoteStateDNS},
+		{"PATCH", "/remote/machines/{id}/state/dns", ClassDangerous, true, "Machine: replace the whole dns section (both servers and rules required)", s.handleRemoteStateDNS},
+		{"POST", "/remote/machines/{id}/state/dns/servers", ClassDangerous, true, "Machine: add a user DNS server", s.handleRemoteStateDNSServers},
+		{"DELETE", "/remote/machines/{id}/state/dns/servers", ClassDangerous, true, "Machine: delete a user DNS server (?tag=&target=)", s.handleRemoteStateDNSServers},
+		{"GET", "/remote/machines/{id}/state/dns/rules", ClassRead, true, "Machine: DNS rules: the user's as text, all with their keys", s.handleRemoteStateDNSRules},
+		{"PATCH", "/remote/machines/{id}/state/dns/rules", ClassDangerous, true, "Machine: replace all USER dns rules (text)", s.handleRemoteStateDNSRules},
+		{"POST", "/remote/machines/{id}/state/dns/rules", ClassDangerous, true, "Machine: add one user DNS rule", s.handleRemoteStateDNSRules},
+		{"DELETE", "/remote/machines/{id}/state/dns/rules", ClassDangerous, true, "Machine: delete one user DNS rule (?key=|index=)", s.handleRemoteStateDNSRules},
+		{"GET", "/remote/machines/{id}/state/servers", ClassRead, true, "Machine: list servers: root ones and folder members", s.handleRemoteStateServers},
+		{"POST", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleRemoteStateServers},
+		{"PATCH", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: set or clear detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleRemoteStateServers},
+		{"DELETE", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: delete one server (?tag=&folder=)", s.handleRemoteStateServers},
+		{"GET", "/remote/machines/{id}/state/folders", ClassRead, true, "Machine: list folders", s.handleRemoteStateFolders},
+		{"POST", "/remote/machines/{id}/state/folders", ClassDangerous, true, "Machine: create an empty folder", s.handleRemoteStateFolders},
+		{"DELETE", "/remote/machines/{id}/state/folders", ClassDangerous, true, "Machine: delete one folder (?folder=&with_nodes=1)", s.handleRemoteStateFolders},
+		{"GET", "/remote/machines/{id}/state/outbounds/resolved", ClassRead, true, "Machine's resolved outbounds", s.handleRemoteStateOutboundsResolved},
+		{"GET", "/remote/machines/{id}/backup/export", ClassRead, true, "Export the machine's settings as an LX Backup file", s.handleRemoteBackupExport},
+		{"POST", "/remote/machines/{id}/backup/import", ClassDangerous, true, "Import an LX Backup file into the machine's profile", s.handleRemoteBackupImport},
 
 		// Наблюдаемость (gRPC StartedService + admin REST хоста).
-		{"GET", "/remote/machines/{id}/groups", true, "Selector group tags of the machine's core", s.handleRemoteGroups},
-		{"GET", "/remote/machines/{id}/proxies", true, "Proxies of a group (?group=)", s.handleRemoteProxies},
-		{"POST", "/remote/machines/{id}/proxies/switch", true, "Select outbound in a group", s.handleRemoteProxySwitch},
-		{"POST", "/remote/machines/{id}/proxies/delay", true, "URL-test one outbound on the machine", s.handleRemoteProxyDelay},
-		{"GET", "/remote/machines/{id}/pool", true, "Balancer pool of a urltest group (?group=)", s.handleRemotePool},
-		{"GET", "/remote/machines/{id}/rules", true, "Routing rules table of the machine's core", s.handleRemoteRulesList},
-		{"GET", "/remote/machines/{id}/outbounds", true, "Outbound tags of the machine's core", s.handleRemoteOutbounds},
-		{"GET", "/remote/machines/{id}/status", true, "Core status snapshot + uptime", s.handleRemoteStatus},
-		{"GET/DELETE", "/remote/machines/{id}/connections", true, "Live connections snapshot / close all", s.handleRemoteConnections},
-		{"DELETE", "/remote/machines/{id}/connections/{conn_id}", true, "Close one connection", s.handleRemoteConnectionByID},
-		{"GET", "/remote/machines/{id}/dns/queries", true, "DNS queries window (?duration=&max=)", s.handleRemoteDNSQueries},
-		{"GET", "/remote/machines/{id}/logs", true, "Core log window (?duration=&max=)", s.handleRemoteLogs},
-		{"GET", "/remote/machines/{id}/host", true, "Host telemetry (CPU, memory, disks)", s.handleRemoteHost},
-		{"GET", "/remote/machines/{id}/host/interfaces", true, "Host network interfaces + counters", s.handleRemoteHostInterfaces},
-		{"GET", "/remote/machines/{id}/clients", true, "LAN clients directory of the machine", s.handleRemoteClients},
-		{"PUT/DELETE", "/remote/machines/{id}/clients/{key}/label", true, "Set / delete a client label", s.handleRemoteClientLabel},
+		{"GET", "/remote/machines/{id}/groups", ClassRead, true, "Selector group tags of the machine's core", s.handleRemoteGroups},
+		{"GET", "/remote/machines/{id}/proxies", ClassRead, true, "Proxies of a group (?group=)", s.handleRemoteProxies},
+		{"POST", "/remote/machines/{id}/proxies/switch", ClassDangerous, true, "Select outbound in a group", s.handleRemoteProxySwitch},
+		{"POST", "/remote/machines/{id}/proxies/delay", ClassRead, true, "URL-test one outbound on the machine", s.handleRemoteProxyDelay},
+		{"GET", "/remote/machines/{id}/pool", ClassRead, true, "Balancer pool of a urltest group (?group=)", s.handleRemotePool},
+		{"GET", "/remote/machines/{id}/rules", ClassRead, true, "Routing rules table of the machine's core", s.handleRemoteRulesList},
+		{"GET", "/remote/machines/{id}/outbounds", ClassRead, true, "Outbound tags of the machine's core", s.handleRemoteOutbounds},
+		{"GET", "/remote/machines/{id}/status", ClassRead, true, "Core status snapshot + uptime", s.handleRemoteStatus},
+		{"GET", "/remote/machines/{id}/connections", ClassRead, true, "Live connections snapshot", s.handleRemoteConnections},
+		{"DELETE", "/remote/machines/{id}/connections", ClassDangerous, true, "Close all connections of the machine", s.handleRemoteConnections},
+		{"DELETE", "/remote/machines/{id}/connections/{conn_id}", ClassDangerous, true, "Close one connection", s.handleRemoteConnectionByID},
+		{"GET", "/remote/machines/{id}/dns/queries", ClassRead, true, "DNS queries window (?duration=&max=)", s.handleRemoteDNSQueries},
+		{"GET", "/remote/machines/{id}/logs", ClassRead, true, "Core log window (?duration=&max=)", s.handleRemoteLogs},
+		{"GET", "/remote/machines/{id}/host", ClassRead, true, "Host telemetry (CPU, memory, disks)", s.handleRemoteHost},
+		{"GET", "/remote/machines/{id}/host/interfaces", ClassRead, true, "Host network interfaces + counters", s.handleRemoteHostInterfaces},
+		{"GET", "/remote/machines/{id}/clients", ClassRead, true, "LAN clients directory of the machine", s.handleRemoteClients},
+		{"PUT", "/remote/machines/{id}/clients/{key}/label", ClassDangerous, true, "Set a client label", s.handleRemoteClientLabel},
+		{"DELETE", "/remote/machines/{id}/clients/{key}/label", ClassDangerous, true, "Delete a client label", s.handleRemoteClientLabel},
 
 		// Ресурс-стор машины.
-		{"GET", "/remote/machines/{id}/resources", true, "Resource overview: local vs machine", s.handleRemoteResources},
-		{"POST", "/remote/machines/{id}/resources/sync", true, "Sync built-config resources to the machine", s.handleRemoteResourcesSync},
-		{"GET/PUT/DELETE", "/remote/machines/{id}/resources/{name}", true, "Fetch / upload / delete one resource", s.handleRemoteResourceByName},
-		{"POST", "/remote/machines/{id}/resources/{name}/download", true, "Download resource into the machine's local dir", s.handleRemoteResourceDownload},
+		{"GET", "/remote/machines/{id}/resources", ClassRead, true, "Resource overview: local vs machine", s.handleRemoteResources},
+		{"POST", "/remote/machines/{id}/resources/sync", ClassDangerous, true, "Sync built-config resources to the machine", s.handleRemoteResourcesSync},
+		{"GET", "/remote/machines/{id}/resources/{name}", ClassRead, true, "Fetch one resource", s.handleRemoteResourceByName},
+		{"PUT", "/remote/machines/{id}/resources/{name}", ClassDangerous, true, "Upload one resource (the local file of the machine)", s.handleRemoteResourceByName},
+		{"DELETE", "/remote/machines/{id}/resources/{name}", ClassDangerous, true, "Delete one resource on the machine", s.handleRemoteResourceByName},
+		{"POST", "/remote/machines/{id}/resources/{name}/download", ClassChange, true, "Download resource into the machine's local dir", s.handleRemoteResourceDownload},
 
 		// Произвольные вызовы (passthrough) — туннель к сопряжённому демону.
-		{"POST", "/remote/machines/{id}/raw/rest", true, "Raw admin-REST call to the machine's daemon", s.handleRemoteRawREST},
-		{"POST", "/remote/machines/{id}/raw/grpc", true, "Raw daemon.* gRPC call to the machine", s.handleRemoteRawGRPC},
+		{"POST", "/remote/machines/{id}/raw/rest", ClassDangerous, true, "Raw admin-REST call to the machine's daemon", s.handleRemoteRawREST},
+		{"POST", "/remote/machines/{id}/raw/grpc", ClassDangerous, true, "Raw daemon.* gRPC call to the machine", s.handleRemoteRawGRPC},
 
 		// UI-override: перевод вкладки Servers лаунчера на машину (SPEC 100
 		// §3.8) — то же, что кнопки Connect/Disconnect вкладки Remote.
-		{"GET", "/remote/ui", true, "Which machine the launcher UI is connected to", s.handleRemoteUIState},
-		{"POST", "/remote/machines/{id}/ui/connect", true, "Point the launcher UI (Servers tab) at this machine", s.handleRemoteUIConnect},
-		{"POST", "/remote/ui/disconnect", true, "Return the launcher UI to the local core", s.handleRemoteUIDisconnect},
+		{"GET", "/remote/ui", ClassRead, true, "Which machine the launcher UI is connected to", s.handleRemoteUIState},
+		{"POST", "/remote/machines/{id}/ui/connect", ClassChange, true, "Point the launcher UI (Servers tab) at this machine", s.handleRemoteUIConnect},
+		{"POST", "/remote/ui/disconnect", ClassChange, true, "Return the launcher UI to the local core", s.handleRemoteUIDisconnect},
 	}
 }
 
@@ -546,9 +561,6 @@ func (s *Server) handleRemoteProfileCopyFrom(w http.ResponseWriter, r *http.Requ
 		})
 		return
 	}
-	mu := s.machineMutex(id)
-	mu.Lock()
-	defer mu.Unlock()
 	if err := s.remote.Registry.CopyProfileFrom(req.SourceID, id); err != nil {
 		st := http.StatusInternalServerError
 		if strings.Contains(err.Error(), "unknown id") {
@@ -557,6 +569,7 @@ func (s *Server) handleRemoteProfileCopyFrom(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, st, map[string]any{"error": err.Error()})
 		return
 	}
+	s.facade.NotifyProfileCopied(id)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -628,6 +641,11 @@ func (s *Server) remoteCoreAction(w http.ResponseWriter, r *http.Request, action
 	}
 	id, ok := s.remoteMachineID(w, r)
 	if !ok {
+		return
+	}
+	// Параметров у этих команд нет, wait тоже: молча его не теряем.
+	if _, err := mergeBodyParams(r, nil); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
 	if err := action(id); err != nil {
@@ -745,6 +763,11 @@ func (s *Server) handleRemoteConfigRebuild(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	deploy, err := boolParam(r, "deploy")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 	if s.remote.RebuildConfig == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": ErrBuilderUnavailable.Error()})
 		return
@@ -779,7 +802,7 @@ func (s *Server) handleRemoteConfigRebuild(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		out["check_error"] = err.Error()
 	}
-	if q := r.URL.Query().Get("deploy"); q != "1" && q != "true" {
+	if !deploy {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
@@ -830,6 +853,11 @@ func (s *Server) handleRemoteAutoDeployRun(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	force, err := boolParam(r, "force_refresh")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 	if s.remote.AutoDeployRun == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "auto-deploy is not wired in this process"})
 		return
@@ -839,7 +867,6 @@ func (s *Server) handleRemoteAutoDeployRun(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	force := r.URL.Query().Get("force_refresh") == "1" || r.URL.Query().Get("force_refresh") == "true"
 	out := s.remote.AutoDeployRun(d, force)
 	writeJSON(w, http.StatusOK, out)
 }

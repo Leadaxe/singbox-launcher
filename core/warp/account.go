@@ -27,6 +27,14 @@ const DefaultEndpoint = "engage.cloudflareclient.com:2408"
 // AmneziaWG-recommended value and matches the parser's awgMaxMTU clamp.
 const warpMTU = 1280
 
+// warpMasqueMTU is the tunnel MTU written into a new WARP MASQUE node
+// (contract 1.1.247, owner's call 22.12.2026). At 1280 QUIC over IPv6 through
+// WARP does not come up: the first QUIC packet of Chrome is 1298 bytes and
+// WARP loses the fragments; at 1300 it fits. The core (sing-box-lx 1.15,
+// SPEC 196) uses the same default for the cloudflare profile. Saved nodes keep
+// the mtu written in their link.
+const warpMasqueMTU = 1300
+
 // Account is a registered WARP account plus everything needed to emit a sing-box
 // WireGuard endpoint. PrivateKey and Token are secrets: never log them, mask
 // them in errors, and store them as secret-typed state.

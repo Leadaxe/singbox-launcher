@@ -362,33 +362,13 @@ func buildWizardWindow(
 	presenter := wizardpresentation.NewWizardPresenter(model, guiState, templateLoader)
 	windowKey := target.WizardWindowKey()
 	if ac.UIService != nil {
-		// Focus any open child window (View, Outbound Edit, or rule dialog) so click on wizard brings focus to it.
-		// Дочерние окна у каждого Конфигуратора свои — функция едет в запись
-		// его окна в реестре.
-		focusChildWindows := func() {
-			if w := presenter.OpenViewWindow(); w != nil {
-				w.RequestFocus()
-				return
-			}
-			if w := presenter.OpenOutboundEditWindow(); w != nil {
-				w.RequestFocus()
-				return
-			}
-			openDialogs := presenter.OpenRuleDialogs()
-			for _, dlg := range openDialogs {
-				if dlg != nil {
-					dlg.Show()
-					dlg.RequestFocus()
-					return
-				}
-			}
-		}
 		ac.UIService.SetWizardWindow(windowKey, uiservice.WizardWindowEntry{
 			Window:            wizardWindow,
-			FocusChildWindows: focusChildWindows,
+			FocusChildWindows: func() { presenter.RaiseChildWindow() },
 			OpenSource: func(tag string) bool {
 				return wizardtabs.OpenSourceEditorByTag(presenter, guiState, tag)
 			},
+			OpenLink: func(link string) { openLinkInWizard(presenter, guiState, link) },
 		})
 		// Notify UIService consumers that wizard state changed
 		if ac.UIService.OnStateChange != nil {
@@ -465,6 +445,7 @@ func buildWizardWindow(
 	// Continue with wizard initialization
 	// InitializeTemplateState вызывается внутри initializeWizardContent
 	initializeWizardContent(presenter, guiState, wizardWindow, model, templateData)
+	openPendingLinks()
 }
 
 // loadConfigFromFile загружает конфигурацию из config.json или шаблона (текущее поведение).
@@ -547,9 +528,8 @@ func initializeWizardContent(presenter *wizardpresentation.WizardPresenter, guiS
 	fynewidget.CenterOnScreen(wizardWindow)
 
 	// Close window via X
-	wizardWindow.SetCloseIntercept(func() {
-		handleCloseButton(presenter, guiState, wizardWindow)
-	})
+	guiState.RequestClose = func() { handleCloseButton(presenter, guiState, wizardWindow) }
+	wizardWindow.SetCloseIntercept(guiState.RequestClose)
 
 	wizardWindow.Show()
 }
@@ -591,9 +571,8 @@ func createWizardTabs(presenter *wizardpresentation.WizardPresenter, guiState *w
 	}
 	guiState.Tabs = tabs
 
-	// Overlay that redirects clicks to open rule dialog when present
-	ac := core.GetController()
-	guiState.ChildWindowsOverlay = components.NewClickRedirect(ac.UIService)
+	// Пока открыто дочернее окно, клик по Конфигуратору поднимает его.
+	guiState.ChildWindowsOverlay = components.NewClickRedirect(func() { presenter.RaiseChildWindow() })
 	guiState.ChildWindowsOverlay.Hide()
 
 	var rulesTabItem *container.TabItem
@@ -616,6 +595,10 @@ func createWizardTabs(presenter *wizardpresentation.WizardPresenter, guiState *w
 
 	if templateTab := wizardtabs.CreateRulesTab(presenter, showAddRuleDialogWrapper); templateTab != nil {
 		rulesTabItem = container.NewTabItem(locale.T("Rules"), templateTab)
+		guiState.OpenRulesLink = func(link string) {
+			tabs.Select(rulesTabItem)
+			wizardtabs.OpenRuleLink(presenter, link, showAddRuleDialogWrapper)
+		}
 		dnsTab := wizardtabs.CreateDNSTab(presenter)
 		dnsTabItem := container.NewTabItem(locale.T("DNS"), dnsTab)
 		settingsTab := wizardtabs.CreateSettingsTab(presenter)
@@ -629,6 +612,7 @@ func createWizardTabs(presenter *wizardpresentation.WizardPresenter, guiState *w
 		tabs.Append(rulesTabItem)
 		tabs.Append(dnsTabItem)
 		tabs.Append(settingsTabItem)
+		tabs.Append(container.NewTabItem(locale.T("Mixins"), wizardtabs.CreateMixinsTab(presenter)))
 		tabs.Append(finalTabItem)
 	}
 
@@ -655,6 +639,9 @@ func createStateManagementButtons(presenter *wizardpresentation.WizardPresenter,
 	guiState.ReadButton.Importance = widget.MediumImportance
 
 	guiState.SaveAsButton = widget.NewButton(locale.T("Save As"), func() {
+		if presenter.RaiseChildWindow() {
+			return
+		}
 		handleSaveAsButton(presenter, wizardWindow)
 	})
 	guiState.SaveAsButton.Importance = widget.MediumImportance
@@ -697,6 +684,9 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 func createSaveButtonWithProgress(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState) {
 	guiState.SaveButton = widget.NewButton(locale.T("Save"), func() {
 		debuglog.InfoLog("wizard: Save button clicked")
+		if presenter.RaiseChildWindow() {
+			return // Save закрывает Конфигуратор, как и крестик
+		}
 		presenter.SaveConfig()
 	})
 	guiState.SaveButton.Importance = widget.HighImportance
@@ -798,22 +788,11 @@ func setupTabChangeHandler(presenter *wizardpresentation.WizardPresenter, guiSta
 			}
 		}
 
-		// Счётчики узлов на вкладке Sources считаются ЛЕНИВО: разбор всех
-		// подписок занимает секунды, и делать его при загрузке визарда
-		// значило бы платить за цифры, которых пользователь мог и не
-		// открыть. Считаем в фоне — переключение вкладки не должно ждать
-		// разбора; готовый результат перерисует список.
-		if item.Text == locale.T("Sources") {
-			go func() {
-				if !wizardbusiness.EnsureSourceNodeCounts(model) {
-					return
-				}
-				fyne.Do(func() {
-					if guiState.RefreshSourcesList != nil {
-						guiState.RefreshSourcesList()
-					}
-				})
-			}()
+		// Счётчики узлов на вкладке Sources: узлы уже разобраны и лежат в
+		// модели, счёт — проход по длинам, фон ему не нужен.
+		if item.Text == locale.T("Sources") &&
+			wizardbusiness.EnsureSourceNodeCounts(model) && guiState.RefreshSourcesList != nil {
+			guiState.RefreshSourcesList()
 		}
 
 		// SPEC 115 §1: вход на «Итог» = запуск сборки в памяти. Именно вход,
@@ -824,6 +803,10 @@ func setupTabChangeHandler(presenter *wizardpresentation.WizardPresenter, guiSta
 		// Кнопка Save гасится ДО запуска: пока сборка идёт, сохранять нечего,
 		// а оставшаяся с прошлого захода открытая кнопка предлагала бы
 		// сохранить итог, к которому отчёт на экране уже не относится.
+		if item.Text == locale.T("Mixins") && guiState.RefreshMixins != nil {
+			guiState.RefreshMixins()
+		}
+
 		if item.Text == locale.T("Final") {
 			if guiState.SaveButton != nil {
 				guiState.SaveButton.Hide()
@@ -925,11 +908,11 @@ func handleReadButton(presenter *wizardpresentation.WizardPresenter, wizardWindo
 }
 
 // watchExternalStateChanges подписывает окно Конфигуратора на
-// events.StateChanged от debug API (SPEC 160 §E). Реагирует только на запись
-// того же адресата, что редактирует окно (local или машина с тем же id), и
-// показывает попап «Reload / Keep mine» — не больше одного на окно.
+// events.StateChanged о записях мимо окна (outsideWriteQuestion). Реагирует
+// только на запись того же адресата, что редактирует окно (local или машина с
+// тем же id), и показывает попап «Reload / Keep mine» — не больше одного на окно.
 //
-// Шина зовёт обработчик синхронно на goroutine HTTP-обработчика, поэтому
+// Шина зовёт обработчик синхронно в горутине пишущего, поэтому
 // попап уходит в UI-поток через fyne.Do. Возвращённый Cancel снимает
 // подписку; звать из SetOnClosed окна (UI-поток).
 func watchExternalStateChanges(
@@ -946,7 +929,7 @@ func watchExternalStateChanges(
 
 	cancel := ac.EventBus.Subscribe(events.StateChanged, func(ev events.Event) {
 		p, ok := ev.Payload.(events.StateChangedPayload)
-		if !ok || (p.Source != events.StateSourceDebugAPI && p.Source != events.StateSourceNodeFix) {
+		if !ok || outsideWriteQuestion(p.Source) == "" {
 			return
 		}
 		fyne.Do(func() {
@@ -954,22 +937,24 @@ func watchExternalStateChanges(
 				return
 			}
 			// Адресат окна читается здесь, в UI-потоке, а не при подписке:
-			// окно умеет переключать таргет (SwitchConfigTarget), и правка
-			// чужого профиля попапа не заслуживает.
+			// правка чужого профиля попапа не заслуживает.
 			if p.Target != presenter.ConfigTarget() || p.MachineID != presenter.ConfigMachineID() {
 				return
 			}
 			popupOpen = true
-			text := locale.T("The settings of this configuration were just changed through the debug API while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the external change.")
-			if p.Source == events.StateSourceNodeFix {
-				text = locale.T("A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
-			}
 			d := dialog.NewConfirm(
 				locale.T("Settings changed outside the Configurator"),
-				text,
+				outsideWriteQuestion(p.Source),
 				func(reload bool) {
 					popupOpen = false
-					if !reload || closed {
+					if closed {
+						return
+					}
+					if !reload {
+						switch p.Source {
+						case events.StateSourceSavedState, events.StateSourceProfileCopy, events.StateSourceSnapshot:
+							presenter.KeepWindowSources()
+						}
 						return
 					}
 					reloadStateIntoWindow(presenter, wizardWindow)
@@ -983,6 +968,26 @@ func watchExternalStateChanges(
 		closed = true
 		cancel()
 	}
+}
+
+// outsideWriteQuestion — вопрос открытому окну о записи его состояния мимо
+// окна, по источнику записи. "" — о такой записи окно не спрашивает.
+func outsideWriteQuestion(source string) string {
+	switch source {
+	case events.StateSourceDebugAPI:
+		return locale.T("The settings of this configuration were just changed through the debug API while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the external change.")
+	case events.StateSourceNodeFix:
+		return locale.T("A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
+	case events.StateSourceSavedState:
+		return locale.T("Another saved state was just made current while this window is open.\n\nReload settings — read it into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the state you switched to.")
+	case events.StateSourceSnapshot:
+		return locale.T("The changes made by the AI chat were just undone while this window is open.\n\nReload settings — read the restored settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the restored settings.")
+	case events.StateSourceProfileCopy:
+		return locale.T("The settings of another machine were just copied into this configuration while this window is open.\n\nReload settings — read them into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the copied settings.")
+	case events.StateSourceAppSetting:
+		return locale.T("A setting of this configuration was just changed in another window of the app while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.")
+	}
+	return ""
 }
 
 // reloadStateIntoWindow перечитывает state.json адресата окна в модель и GUI —
@@ -1154,24 +1159,27 @@ func handleCloneFromButton(presenter *wizardpresentation.WizardPresenter, wizard
 // в снапшот (откат — Read), файл ложится на текущий таргет целиком и пишется
 // на диск только по Save.
 func handleOpenStateButton(presenter *wizardpresentation.WizardPresenter, wizardWindow fyne.Window) {
-	path, ok, err := platform.PickOpenFile(locale.T("Load state.json from another folder"), []string{"json"})
-	if err != nil || !ok {
-		if err == platform.ErrNativeDialogUnavailable {
-			dialogs.ShowError(wizardWindow, fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")))
-		} else if err != nil {
-			debuglog.WarnLog("wizard: open state dialog: %v", err)
+	fynewidget.PickNative(wizardWindow, func() (string, bool, error) {
+		return platform.PickOpenFile(locale.T("Load state.json from another folder"), []string{"json"})
+	}, func(path string, ok bool, err error) {
+		if err != nil || !ok {
+			if err == platform.ErrNativeDialogUnavailable {
+				dialogs.ShowError(wizardWindow, fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")))
+			} else if err != nil {
+				debuglog.WarnLog("wizard: open state dialog: %v", err)
+			}
+			return
 		}
-		return
-	}
-	state, err := corestate.Load(path)
-	if err != nil {
-		dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w", locale.T("Failed to load state"), err))
-		return
-	}
-	// Имя и описание снапшота — свойство чужой папки, сюда не едут.
-	state.ID, state.Comment = "", ""
-	applyClone(presenter, wizardWindow, wizardbusiness.CloneSource{Name: path}, state)
-	maybeShowMigrationReport(wizardWindow, state, presenter.Model().DataDir.Bin())
+		state, err := corestate.Load(path)
+		if err != nil {
+			dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w", locale.T("Failed to load state"), err))
+			return
+		}
+		// Имя и описание снапшота — свойство чужой папки, сюда не едут.
+		state.ID, state.Comment = "", ""
+		applyClone(presenter, wizardWindow, wizardbusiness.CloneSource{Name: path}, state)
+		maybeShowMigrationReport(wizardWindow, state, presenter.Model().DataDir.Bin())
+	})
 }
 
 // applyClone делает снапшот текущего состояния и применяет клон.
@@ -1254,11 +1262,22 @@ func handleSaveAsButton(presenter *wizardpresentation.WizardPresenter, wizardWin
 func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, wizardWindow fyne.Window) {
 	debuglog.InfoLog("handleCloseButton: called")
 
+	// Дочернее окно правит модель этого Конфигуратора: закройся он первым,
+	// Save в том окне ушёл бы в никуда.
+	if presenter.RaiseChildWindow() {
+		return
+	}
+
 	// Слить GUI→модель без MarkAsChanged: иначе ложное «есть изменения» из-за расхождений виджет/модель при закрытии
 	presenter.MergeGUIToModel()
 
-	// Cancel save operation if in progress
-	if guiState.SaveInProgress {
+	if presenter.CloseWhenSaved() {
+		return
+	}
+
+	// Cancel save operation if in progress. Правки, сделанные за время Save, в
+	// него не попали — о них спрашивает вопрос ниже.
+	if guiState.SaveInProgress && !presenter.HasUnsavedChanges() {
 		debuglog.InfoLog("handleCloseButton: Save operation in progress, cancelling and closing")
 		presenter.CancelSaveOperation()
 		wizardWindow.Close()
@@ -1281,15 +1300,15 @@ func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *
 			// Save to state.json + материализация — тот же flow, что у
 			// in-wizard Save (presenter.SaveConfig), но без progress UI:
 			// окно всё равно закрывается. Развилка по цели живёт в
-			// MaterializeAfterClose: удалённой машине пишется ЕЁ config.json,
+			// materializeAfterClose: удалённой машине пишется ЕЁ config.json,
 			// локальной — пересобирается bin/config.json. Раньше тут
 			// безусловно шёл локальный rebuild, и config.json машины
 			// отставал от её state.json — Deploy уносил прошлую сборку.
-			if err := presenter.SaveCurrentState(); err != nil {
+			if err := presenter.SaveForClose(); err != nil {
 				dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w", locale.T("Failed to save state"), err))
 				return
 			}
-			go presenter.MaterializeAfterClose()
+			presenter.CancelSaveOperation()
 			wizardWindow.Close()
 		})
 		saveButton.Importance = widget.HighImportance
@@ -1299,6 +1318,7 @@ func handleCloseButton(presenter *wizardpresentation.WizardPresenter, guiState *
 				d.Hide()
 			}
 			// Discard — несохранённые правки выкидываются, rebuild не нужен.
+			presenter.CancelSaveOperation()
 			wizardWindow.Close()
 		})
 		discardButton.Importance = widget.MediumImportance

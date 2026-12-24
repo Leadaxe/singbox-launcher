@@ -1,0 +1,758 @@
+// File help_docs.go — параметры и тела команд для полной справки.
+//
+// Модель не угадывает поля, а берёт их отсюда, поэтому каждое поле списано с
+// обработчика: меняется разбор тела — меняется и запись здесь. Ключ —
+// «МЕТОД путь» строки таблицы.
+package debugapi
+
+import "encoding/json"
+
+func query(name string, required bool, description string) helpParam {
+	return helpParam{Name: name, In: "query", Required: required, Description: description}
+}
+
+func must(name, typ, description string) helpField {
+	return helpField{Name: name, Type: typ, Required: true, Description: description}
+}
+
+func may(name, typ, description string) helpField {
+	return helpField{Name: name, Type: typ, Description: description}
+}
+
+func body(example string, fields ...helpField) *helpBody {
+	return &helpBody{Fields: fields, Example: json.RawMessage(example)}
+}
+
+// Поля записи правила — общие у добавления одного и замены списка.
+var ruleRecordFields = []helpField{
+	must("kind", "string", "inline — conditions written in body; srs — rule sets by URL in body.refs; preset — a ready preset of the template by ref"),
+	may("name", "string", "display name (inline, srs)"),
+	may("ref", "string", "preset id, only for kind=preset; the ids in use are in GET /state/rules"),
+	may("num", "integer", "position: rules are applied by ascending num; omitted — after the user's other rules, a preset — at its place in the template"),
+	may("body", "object", "inline and srs: one sing-box route rule as is. Conditions such as domain, domain_suffix, domain_keyword, ip_cidr, port, network, process_name; srs — refs: list of rule set URLs. Must carry outbound (tag of a Direction, a server, a chain, direct-out or block-out) or action (for example reject). An array of such objects is one rule of several parts"),
+	may("vars", "object", "preset: values of its variables by name, strings; usually {\"outbound\":\"<tag>\"}"),
+	may("srs_mode", "string", "srs and preset: local — the launcher downloads the rule sets, remote — the core does; omitted — the common setting"),
+	may("update_interval_hours", "integer", "srs and preset: rule set update period; omitted — the common setting"),
+	may("download_detour", "string", "srs and preset: outbound tag the rule sets are downloaded through"),
+	may("dns", "object", "inline and srs, DNS for the traffic of the rule: enabled (boolean), serverTag (string), forceIpv4 (boolean), blockHttps (boolean), fixedIps (list of strings)"),
+	may("resolve", "object", "inline and srs: {\"strategy\": \"prefer_ipv4\" | \"prefer_ipv6\" | \"ipv4_only\" | \"ipv6_only\"}"),
+}
+
+func withEnabled(defaultText string, fields []helpField) []helpField {
+	return append([]helpField{may("enabled", "boolean", defaultText)}, fields...)
+}
+
+const (
+	defaultTrue  = "default true"
+	defaultFalse = "default false here: send true for a working record"
+	rebuiltNote  = " The local config.json is rebuilt after the save: config_rebuilt true, or false with config_rebuild_error — the edit itself is saved then, do not repeat it. The running core keeps the old config until it is restarted."
+	noRebuild    = " config.json is not rebuilt: follow with POST /action/rebuild-config."
+	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also when a chain would drop out of the config because its server or group is already used by another chain."
+	detourNote   = " 422 also for a detour to a chain, to a target that is off or not in the config, and for one that leaves the main Direction without servers."
+	schemaNote   = " 409 with schema_found — the state file was written by a newer launcher."
+)
+
+// Общее у команд «включить и выключить» и у удалений с заменой.
+const (
+	usedByNote = "Links to it stay. Answers {ok, changed, …} with the record; its used_by names what still leads to it: rules with such a target do not work while it is off." + circleNote
+	movedNote  = "Answers {ok, deleted: {tag, moved?: {target, refs}, links_removed, directions_updated, dangling}}: rules, the default route and DNS servers that led to it go to target; dangling lists what still names it. To keep it, switch it off instead."
+)
+
+var (
+	enabledBody     = body(`{"enabled":false}`, must("enabled", "boolean", "true — on, false — off"))
+	dnsRuleKeyQuery = query("key", true, "key of the rule from GET /state/dns/rules, or its name")
+	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
+)
+
+func nodeQuery(what string, required bool) []helpParam {
+	return []helpParam{
+		query("tag", required, "tag of the "+what),
+		query("folder", false, "id or name of its folder; omitted — a root "+what),
+	}
+}
+
+var switchFields = []helpField{
+	must("group", "string", "tag of a selector group (a Direction)"),
+	must("name", "string", "tag of the member to select, exactly as listed"),
+}
+
+var windowQuery = []helpParam{
+	query("duration", false, "how long to collect, Go duration, default 3s, at most 60s"),
+	query("max", false, "stop after this many events, default 200, at most 5000"),
+}
+
+var rawRESTBody = body(`{"method":"GET","path":"/admin/status"}`,
+	must("method", "string", "GET, POST, PUT, DELETE, PATCH or HEAD"),
+	must("path", "string", "path of the service's admin REST, starts with /"),
+	may("body", "any JSON", "JSON body; not together with body_base64"),
+	may("body_base64", "string", "binary body in base64"),
+	may("content_type", "string", "default application/json for body, application/octet-stream for body_base64"),
+)
+
+var rawGRPCBody = body(`{"method":"/daemon.StartedService/GetGroups","request":{}}`,
+	must("method", "string", "full method name from GET /grpc/methods"),
+	may("request", "object", "request message in proto JSON"),
+	may("timeout", "string", "unary call deadline, Go duration, default 15s, at most 60s"),
+	may("duration", "string", "collection window of a stream, Go duration, default 5s, at most 60s"),
+	may("max_events", "integer", "stop a stream after this many events, default 100, at most 5000"),
+)
+
+const rawRESTAnswer = " Answers 200 with {status, content_type, body | body_base64}: status is what the service answered."
+const rawGRPCAnswer = " A unary call answers {method, kind, response}, a stream — {method, kind, events, truncated}; client and bidirectional streams → 501."
+
+var pairFields = []helpField{
+	must("invite", "string", "single-use invite addr#fingerprint#code printed by the service"),
+	may("secret", "string", "secret of the service, if it is set"),
+}
+
+var endpointDocs = map[string]endpointDoc{
+	"GET /help": {
+		Query: []helpParam{query("format", false, "json — full reference; absent — the short list")},
+	},
+	"GET /version": {Description: "Versions: launcher, singbox (core), api."},
+	"GET /state": {
+		Description: "Is the core of this computer running, and through what: running, active_proxy, selected_group, singbox_version, subs_last_updated_unix.",
+	},
+	"GET /proxies": {
+		Description: "Members of the group selected on the Servers tab (selected_group in GET /state) of this computer's core: Name (tag to use in other calls), DisplayName, ClashType, Delay (ms, 0 — not measured, -1 — failed), Now (what a nested group has selected). For other Directions see GET /assistant/overview.",
+	},
+	"GET /debug/snapshot": {
+		Description: "Everything for a bug report in one JSON: files (state.json, config.json, template and cache as objects), missing, errors. Large: prefer narrower reads.",
+	},
+	"POST /debug/notify": {
+		Body: body(`{"title":"Test","body":"Hello"}`,
+			may("title", "string", "default singbox-launcher"),
+			may("body", "string", "default Test notification from the debug API")),
+	},
+	"POST /debug/ui/overlays/clear": {
+		Description: "Unfreezes a launcher window that ignores clicks because of a stale overlay. Also closes any dialog or popup that is open. Answers {ok, removed}.",
+	},
+
+	"POST /action/update-subs": {
+		Description: "Downloads every subscription again and rebuilds config.json. Waits for the end of the download and the build. Answers {ok, refreshed, failed}: refreshed — how many were updated, failed — [{id, name, error}], those that were not and kept their old nodes; check it, ok is true when at least one was updated. 500 {error, refreshed, failed} when none could be refreshed or the config was not built. The running core keeps the old config until it is restarted.",
+	},
+	"POST /action/start": {
+		Description: "Starts the core. already_running true — it was on before the call: nothing was started and a changed config is not applied, use POST /action/reconnect; already_connecting — a start was on its way, the call joined it. With wait: connected and waited_ms when the VPN is up, 504 {error:{code:\"not_connected\",message},state,reason,waited_ms} when it is not. Without wait: classic engine waits up to 60 s, 500 — not started, with the reason; service engine answers at once, check GET /state. On the classic engine a password prompt of the system may appear.",
+		Query:       []helpParam{query("wait", false, "seconds, 1..60: answer when the VPN is up")},
+	},
+	"POST /action/reconnect": {
+		Description: "Stops the core and starts it again on the saved settings: this is how changes begin to work. A stopped core is started. With wait: connected and waited_ms when the VPN is up anew, 504 {error:{code:\"not_connected\",message},state,reason,waited_ms} when it is not; without wait answers at once. On the classic engine a password prompt of the system may appear.",
+		Query:       []helpParam{query("wait", false, "seconds, 1..60: answer when the VPN is up anew")},
+	},
+	"POST /action/stop": {
+		Description: "Stops the core: the VPN goes down and every connection through it is dropped. If this conversation itself goes through the VPN, it may be interrupted. Answers when the core has stopped: already_stopped (it was off before the call), waited_ms; waits up to 10 s, 504 {error:{code:\"not_stopped\",message},state,waited_ms} — not yet, the stop may go on. Start again with POST /action/start.",
+		Query:       []helpParam{query("wait", false, "seconds, 1..60, instead of 10")},
+	},
+	"POST /action/ping-all": {
+		Description: "Measures the delay of every node of the group shown on the Servers tab, like its test button. Results appear in GET /proxies (Delay).",
+	},
+	"POST /action/rebuild-config": {
+		Description: "Builds config.json from the saved state if it changed; does not restart the core. {\"ok\":true} — built or nothing to do; 500 with config_rebuilt false — the build failed or the core rejected the new config, the previous file stays.",
+	},
+
+	"GET /snapshots": {
+		Description: "Snapshots of the settings of this computer: name, saved_at, expires_at, vpn_up, size_bytes. The launcher deletes a snapshot 24 hours after it was taken. ai_step and ai_start belong to the AI chat: they can be restored, not made or deleted.",
+	},
+	"POST /snapshots": {
+		Description: "Takes a snapshot of this computer: the whole saved state, the subscription User-Agent, the chosen nodes, VPN on or off. config.json and rule set files are not in it: a restore builds them again. 201 with the list; 409 — the name is taken. Remote machines are not in it.",
+		Body: body(`{"name":"before_test"}`,
+			must("name", "string", "up to 50 characters: A-Z, a-z, 0-9, - and _")),
+	},
+	"POST /snapshots/{snapshot}/restore": {
+		Description: "Puts the settings back as in the snapshot and rebuilds config.json; everything changed after it is lost. The snapshot stays. {ok, restored, vpn_up, vpn_error?}: vpn_up — was the VPN on in the snapshot; vpn_error — the settings are back but something else is not, with the reason. Service engine: the VPN returns to what it was, up to 60 s. Classic engine: the VPN is not started, stopped or restarted, the system may ask for a password. Not returned: changes on remote machines, files sent, cleared traffic.",
+	},
+	"DELETE /snapshots/{snapshot}": {
+		Description: "Deletes a snapshot; answers with the list. 409 for ai_step and ai_start.",
+	},
+
+	"GET /state/full": {
+		Description: "The whole saved state: sources (servers, folders, subscriptions, chains with their nodes), directions, rules, dns, vars. Large and contains keys: prefer the reads of one kind: /state/servers, /state/folders, /state/subscriptions, /state/chains, /state/groups, /state/directions, /state/rules, /state/dns/servers, /state/dns/rules.",
+	},
+	"GET /state/rules": {
+		Description: "{\"rules\":[…]} — routing rules in the order they are applied: kind, name or ref, enabled, num, body, vars. DELETE and PATCH use the same records.",
+	},
+	"POST /state/rules": {
+		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 names the wrong field (an unknown outbound lists the known ones). Unknown keys of the record are ignored." + rebuiltNote + schemaNote,
+		Body: body(`{"kind":"inline","name":"YouTube","body":{"domain_suffix":["youtube.com","googlevideo.com"],"outbound":"proxy-out"}}`,
+			withEnabled(defaultTrue, ruleRecordFields)...),
+	},
+	"PATCH /state/rules": {
+		Description: "Replaces the whole rule list or appends to it. With mode replace every rule left out of the list is lost: read GET /state/rules first and send all of them back. For one rule use POST or DELETE, to switch one off — PATCH /state/rules/enabled. Answers {ok, diff_summary}." + noRebuild + schemaNote,
+		Body: body(`{"mode":"append","rules":[{"kind":"inline","name":"Work","enabled":true,"body":{"domain_suffix":["corp.example"],"outbound":"direct-out"}}]}`,
+			must("mode", "string", "replace or append"),
+			must("rules", "array of rule records", "the same record as in POST /state/rules (kind, name, ref, num, body, vars, …), but enabled is false when omitted")),
+	},
+	"DELETE /state/rules": {
+		Description: "Deletes exactly one rule; exactly one of the parameters is required. Answers {ok, deleted, diff_summary}. 404 — no such rule, 409 with nums — several match, repeat with num; a fixed preset at the head of the list → 422." + rebuiltNote,
+		Query: []helpParam{
+			query("num", false, "num of the rule from GET /state/rules"),
+			query("name", false, "name of an inline or srs rule"),
+			query("ref", false, "preset id of a preset rule"),
+		},
+	},
+
+	"GET /state/dns": {
+		Description: "The dns section: servers (kind template | preset | user, tag or ref, enabled, body), rules (kind preset | user, enabled, body), final, strategy, default_domain_resolver, template_catalog.",
+	},
+	"PATCH /state/dns": {
+		Description: "Replaces the whole dns section: whatever is left out is lost. Send back what GET /state/dns returned with your edits, template_catalog included. For one server use POST, PATCH, DELETE of /state/dns/servers, for one rule — POST and DELETE of /state/dns/rules and PATCH /state/dns/rule, to switch one off — PATCH …/enabled. Both servers and rules must be present, else 422. Answers {ok, diff_summary}." + noRebuild + schemaNote,
+		Body: body(`{"final":"cf-doh","servers":[{"kind":"user","tag":"cf-doh","enabled":true,"body":{"type":"https","server":"1.1.1.1"}}],"rules":[]}`,
+			must("servers", "array of DNS server records", "kind (template, preset or user), enabled (false when omitted), tag or ref, body for user, vars only for template"),
+			must("rules", "array of DNS rule records", "kind (preset or user), enabled (false when omitted), ref for preset, body — a sing-box DNS rule — for user"),
+			may("final", "string", "tag of the default DNS server"),
+			may("strategy", "string", "sing-box DNS strategy, for example prefer_ipv4"),
+			may("default_domain_resolver", "string", "tag of the server that resolves the addresses of the nodes"),
+			may("template_catalog", "array of strings", "send as received: without it every template server comes back")),
+	},
+	"POST /state/dns/servers": {
+		Description: "Adds a DNS server. Answers {ok, tag, diff_summary}. 422: the tag is taken, detour is unknown, kind is not user." + rebuiltNote + schemaNote,
+		Body: body(`{"tag":"cf-doh","body":{"type":"https","server":"1.1.1.1"}}`,
+			must("body", "object", "sing-box DNS server: type (udp, tcp, tls, https, quic, h3, local, …), server, server_port, detour (known outbound tag)"),
+			must("tag", "string", "name of the server; may be given as body.tag instead"),
+			may("kind", "string", "only user"),
+			may("enabled", "boolean", defaultTrue)),
+	},
+	"DELETE /state/dns/servers": {
+		Description: "Deletes a DNS server added by the user. Answers {ok, deleted: {tag, moved?: {target, refs}}}. 409 with conflicts [{kind, name}] — it is in use and nothing is deleted: repeat with target to move everything that uses it. 422 — a template or preset server: switch it off instead." + rebuiltNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("target", false, "tag of the DNS server that takes its place; it must be on"),
+		},
+	},
+	"GET /state/dns/rules": {
+		Description: "{\"rules\":[{key, index, kind, name, enabled, record}], \"text\": \"…\"} — every DNS rule in the order it is applied. key is its address for /state/dns/rule, …/enabled, …/move and DELETE: it depends only on what the rule says, so it stays the same when other rules move, and changes when the rule itself or the name of its server does. text — only the user's rules, as in the Configurator.",
+	},
+	"PATCH /state/dns/rules": {
+		Description: "Replaces all DNS rules of the user; preset rules stay. Empty text deletes them all. For one rule use POST, DELETE or PATCH /state/dns/rule." + noRebuild + schemaNote,
+		Body: body(`{"text":"{\"rules\":[{\"domain_suffix\":[\"corp.example\"],\"server\":\"cf-doh\"}]}"}`,
+			must("text", "string", "JSON as text: {\"rules\":[…]}, an array of sing-box DNS rules or one rule")),
+	},
+	"POST /state/dns/rules": {
+		Description: "Appends one DNS rule. Answers {ok, index, key, diff_summary}." + rebuiltNote + schemaNote,
+		Body: body(`{"rule":{"domain_suffix":["corp.example"],"server":"cf-doh"}}`,
+			must("rule", "object", "one sing-box DNS rule with server (tag of a DNS server) or action")),
+	},
+	"DELETE /state/dns/rules": {
+		Description: "Deletes one DNS rule of the user; exactly one of the parameters. Answers {ok, deleted, diff_summary}. 422 — a preset rule: switch it off with PATCH /state/dns/rules/enabled; 404 — no such rule." + rebuiltNote,
+		Query: []helpParam{
+			query("key", false, "key of the rule from GET /state/dns/rules, or its name"),
+			query("index", false, "position in rules of GET /state/dns, from 0; shifts after every edit, prefer key"),
+		},
+	},
+
+	"GET /state/mixins": {
+		Description: "{\"mixins\":[{id, name, enabled, target, op, value}]} in the order they are applied; with id — {\"mixin\": {…}}. A mixin is one edit of the finished config, applied as the last step of every build, after the presets and the nodes. target — a path, empty for the root: route.rules, outbounds[0], outbounds[type=vless], route.rules[action=resolve,strategy=ipv4_only]; it names every match, not the first one, and = on a list field means contains.",
+		Query:       []helpParam{query("id", false, "one mixin")},
+	},
+	"POST /state/mixins": {
+		Description: "Adds a mixin to the end of the list. Answers {ok, mixin}. The path syntax, op and value are checked here (422); whether the path matches is known only at the build: a mixin that cannot be applied stops it, config.json stays as it was and the reason comes in config_rebuild_error. Check it with GET /state/mixins/preview." + rebuiltNote + schemaNote,
+		Body:        body(`{"name":"DNS listener","target":"inbounds","op":"append","value":{"type":"direct","tag":"dns-in","listen":"127.0.0.1","listen_port":5354}}`, mixinFields(must)...),
+	},
+	"PATCH /state/mixins": {
+		Description: "Changes one mixin; only the fields sent are changed, value is replaced as a whole. Answers {ok, mixin}." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("id", true, "id of the mixin")},
+		Body:        body(`{"enabled":false}`, mixinFields(may)...),
+	},
+	"DELETE /state/mixins": {
+		Description: "Deletes one mixin. Answers {ok, deleted}." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("id", true, "id of the mixin")},
+	},
+	"POST /state/mixins/reorder": {
+		Description: "Sets the order in which mixins are applied. Answers {ok, order}." + rebuiltNote + schemaNote,
+		Body: body(`{"order":["01J…","01K…"]}`,
+			must("order", "array", "ids of all the mixins, each exactly once")),
+	},
+	"GET /state/mixins/preview": {
+		Description: "{id, matches, issue, fragment: {parent_path, rows: [{marker, text, value}]}} — what the mixin does to the config with the enabled mixins above it applied; a switched off one too. marker: + added, ~ changed, - removed. issue — why it cannot be applied. Builds the config in memory, nothing is written.",
+		Query:       []helpParam{query("id", true, "id of the mixin")},
+	},
+
+	"PATCH /state/rules/enabled": {
+		Description: "Switches one rule on or off; exactly one of the parameters. The rest of the rule stays. Answers {ok, changed, rule}; a preset also adds or removes its DNS records and Directions. 409 with nums — several match, repeat with num; 422 — the fixed preset at the head of the list is always on." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("num", false, "num of the rule from GET /state/rules"),
+			query("name", false, "name of an inline or srs rule"),
+			query("ref", false, "preset id of a preset rule"),
+		},
+		Body: enabledBody,
+	},
+	"GET /state/dns/servers": {
+		Description: "{\"servers\":[{tag, index, kind, enabled, required, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",
+		Query:       []helpParam{query("tag", false, "one server; a preset server is <preset>:<tag>")},
+	},
+	"PATCH /state/dns/servers": {
+		Description: "Changes one DNS server; only the fields sent are changed, the other records stay. Answers {ok, server, moved?, also_enabled?}. 422: body or tag of a template or preset server, an unknown variable, detour or a taken tag. 409 with conflicts — enabled false for a server in use without target." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("target", false, "with enabled false: the DNS server that takes its place"),
+		},
+		Body: body(`{"body":{"server":"1.0.0.1","detour":null}}`,
+			may("body", "object", "only kind user: merged into the body key by key, null removes a key"),
+			may("vars", "object", "only kind template: values of its variables, strings; null — back to the default"),
+			may("tag", "string", "only kind user: new name, everything that uses the server follows"),
+			may("enabled", "boolean", "switch on or off")),
+	},
+	"PATCH /state/dns/servers/enabled": {
+		Description: "Switches one DNS server on or off, of any kind. Answers {ok, changed, server, moved?: {target, refs}, also_enabled?}. A group switches its members on with it (also_enabled). 409 with conflicts [{kind, name}] — the server is in use: repeat with target to move everything that uses it; 409 without conflicts — required by the template, always on." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server; a preset server is <preset>:<tag>"),
+			query("target", false, "only when switching off: tag of the DNS server that takes its place; it must be on"),
+		},
+		Body: enabledBody,
+	},
+	"GET /state/dns/rule": {
+		Description: "{\"rule\": {key, index, kind, name, enabled, record}}.",
+		Query:       []helpParam{dnsRuleKeyQuery},
+	},
+	"PATCH /state/dns/rule": {
+		Description: "Changes one DNS rule; only the fields sent are changed, the other rules stay. Answers {ok, rule}: its key is new after name or body changed. 422: name or body of a preset rule, a server that does not exist or is off." + rebuiltNote + schemaNote,
+		Query:       []helpParam{dnsRuleKeyQuery},
+		Body: body(`{"body":{"server":"cf-doh"}}`,
+			may("body", "object", "merged into the sing-box DNS rule key by key, null removes a key"),
+			may("name", "string", "name of the rule"),
+			may("enabled", "boolean", "switch on or off")),
+	},
+	"PATCH /state/dns/rules/enabled": {
+		Description: "Switches one DNS rule on or off, a preset one too; exactly one of the parameters. Answers {ok, changed, rule}." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("key", false, "key of the rule from GET /state/dns/rules, or its name"),
+			query("index", false, "position in rules of GET /state/dns, from 0"),
+		},
+		Body: enabledBody,
+	},
+	"POST /state/dns/rules/move": {
+		Description: "Moves one DNS rule: the first matching rule wins. Answers {ok, changed, order: [key]}." + rebuiltNote + schemaNote,
+		Body: body(`{"rule":"user:0a1b2c3d4e","after":null}`,
+			must("rule", "string", "key of the rule from GET /state/dns/rules"),
+			must("after", "string or null", "key of the rule it goes right after; null — to the first place")),
+	},
+
+	"GET /state/subscriptions": {
+		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, replace, update_interval_hours, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled}], record}. One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
+		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
+	},
+	"POST /state/subscriptions": {
+		Description: "Adds a subscription. Answers {ok, subscription}. It has no nodes yet: download them with POST /action/update-subs (for a remote machine — POST /remote/machines/{id}/auto-deploy/run). 422: not an http(s) address, the address is already there, the name is taken." + rebuiltNote + schemaNote,
+		Body: body(`{"url":"https://provider.example/sub/abc","name":"Provider"}`,
+			must("url", "string", "address of the subscription"),
+			may("name", "string", "own name; omitted — the one the provider sends"),
+			may("tag_prefix", "string", "added before the tags of its nodes; omitted — from the #name of the address, else a number"),
+			may("update_interval_hours", "integer", "own update period; omitted — the common one"),
+			may("enabled", "boolean", defaultTrue)),
+	},
+	"DELETE /state/subscriptions": {
+		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}; dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+	},
+	"PATCH /state/subscriptions/enabled": {
+		Description: "Switches a subscription on or off; off — none of its nodes is in the config. Answers {ok, changed, subscription}." + circleNote + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+		Body:        enabledBody,
+	},
+
+	"GET /state/chains": {
+		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], used_by: [{kind, name}]}]} — saved chains, the hop nearest to this computer first. With tag — {chain, record}. How a chain works in the running core: GET /chains.",
+		Query:       nodeQuery("chain", false),
+	},
+	"DELETE /state/chains": {
+		Description: "Deletes a chain and the links to it. " + movedNote + rebuiltNote,
+		Query:       append(nodeQuery("chain", true), targetQuery),
+	},
+	"PATCH /state/chains/enabled": {
+		Description: "Switches a chain on or off. " + usedByNote + rebuiltNote + schemaNote,
+		Query:       nodeQuery("chain", true),
+		Body:        enabledBody,
+	},
+	"GET /state/groups": {
+		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{tag, folder_id, type}], used_by: [{kind, name}]}]} — groups that pick one of their servers; not Directions and not DNS groups. With tag — {group, record}.",
+		Query:       nodeQuery("group", false),
+	},
+	"DELETE /state/groups": {
+		Description: "Deletes an auto group and the links to it; its servers stay. " + movedNote + rebuiltNote,
+		Query:       append(nodeQuery("group", true), targetQuery),
+	},
+	"PATCH /state/groups/enabled": {
+		Description: "Switches an auto group on or off. " + usedByNote + rebuiltNote + schemaNote,
+		Query:       nodeQuery("group", true),
+		Body:        enabledBody,
+	},
+
+	"GET /state/directions": {
+		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, used_by: [{kind, name}]}]} — source: own, template or preset. With tag — {direction, body}: body is what the config is built from. What a Direction has selected now: GET /assistant/overview.",
+		Query:       []helpParam{query("tag", false, "one Direction")},
+	},
+	"DELETE /state/directions": {
+		Description: "Deletes a Direction and its -auto group. " + movedNote + " 409 — the main one, one required by the template, one that a preset rule brings, or the only one that is on." + rebuiltNote,
+		Query:       []helpParam{query("tag", true, "tag of the Direction"), targetQuery},
+	},
+	"PATCH /state/directions/enabled": {
+		Description: "Switches a Direction on or off. " + usedByNote + " 409 — the main one or the only one that is on cannot be switched off." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("tag", true, "tag of the Direction")},
+		Body:        enabledBody,
+	},
+
+	"PATCH /state/servers/enabled": {
+		Description: "Switches one server on or off: a root one, a member of a folder or a node of a subscription. " + usedByNote + " 422 — the record could not be parsed and cannot be switched on." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("folder", false, "id or name of its folder or subscription; omitted — a root server"),
+		},
+		Body: enabledBody,
+	},
+	"POST /state/servers/copy": {
+		Description: "Copies one server; its link and key are not needed and are not in the answer. The copy is the next row, off; a node of a subscription is copied as a single root server. Answers 201 {ok, from, tag, folder?, enabled: false}: tag — name of the copy, folder — id of the folder it is in. Switch it on with PATCH /state/servers/enabled. 409 — the name is taken. A copy of a WireGuard server works at the same time as the original only if the provider allows two sessions of one key." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("folder", false, "id or name of its folder or subscription; omitted — a root server"),
+		},
+		Body: body(`{"name":"NL spare"}`, may("name", "string", "name of the copy; omitted — \"X #2\"")),
+	},
+	"POST /state/folders/copy": {
+		Description: "Copies a folder with its servers; no links or keys in the answer. The copy is the next row, off; links between its servers lead to the copies, chains and showing the folder as one node are not copied. Answers 201 {ok, from, folder, name, tag_prefix, servers, enabled: false}: folder — id of the copy, servers — how many were copied. Switch it on with PATCH /state/folders/enabled. 409 — the name or the prefix is taken; 422 — it is a subscription." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Body: body(`{"name":"Work spare","tag_prefix":"W2 "}`,
+			may("name", "string", "name of the copy; omitted — \"X #2\""),
+			may("tag_prefix", "string", "added before the tags of its servers; omitted — the prefix of the original with \"#2\"")),
+	},
+	"PATCH /state/folders/enabled": {
+		Description: "Switches a folder on or off; off — none of its servers is in the config. Answers {ok, changed, folder}." + circleNote + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Body:        enabledBody,
+	},
+	"GET /state/servers": {
+		Description: "{\"servers\":[{tag, kind, type, enabled, folder_id, folder}]} — servers added one by one and members of folders. Nodes of a subscription: GET /state/subscriptions?subscription=<id>.",
+	},
+	"POST /state/servers": {
+		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Body: body(`{"input":"vless://UUID@host.example:443?security=reality&sni=example.com&pbk=KEY&sid=ab#My%20node"}`,
+			must("input", "string", "share links one per line; or the text of a WireGuard/AmneziaWG .conf, one OpenVPN .ovpn, vpn://, or sing-box JSON (an outbound, an array, a document with outbounds)"),
+			may("folder", "string", "id or name of an existing folder; omitted — the root"),
+			may("tag", "string", "name of the server, only when the input has exactly one"),
+			may("detour", "object", "connect to the added servers through another one: {\"tag\": \"…\", \"folder\": \"…\"}; folder — id or name of the folder or subscription the target is in, omitted — a root name")),
+	},
+	"PATCH /state/servers": {
+		Description: "Sets or clears the server that this one is connected through. Answers {ok, server: {tag, folder_id, detour, previous}}." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("folder", false, "id or name of its folder; omitted — a root server"),
+		},
+		Body: body(`{"detour":{"tag":"hop"}}`,
+			must("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears")),
+	},
+	"DELETE /state/servers": {
+		Description: "Deletes one server and the links to it. Answers {ok, deleted: {tag, folder_id, links_removed, directions_updated, dangling}}; dangling lists rules and settings that still name it and need fixing. Its keys are lost: keep the link if it may be needed." + rebuiltNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("folder", false, "id or name of its folder; omitted — a root server"),
+		},
+	},
+	"GET /state/folders": {
+		Description: "{\"folders\":[{id, name, enabled, nodes, replace}]} — nodes is the number of members, replace — the tag of the folder shown as one node.",
+	},
+	"POST /state/folders": {
+		Description: "Creates an empty folder at the end of the list. Answers {ok, folder: {id, name, enabled, nodes}}. Fill it with POST /state/servers and its folder field. A taken name → 422." + rebuiltNote + schemaNote,
+		Body: body(`{"name":"Work"}`,
+			must("name", "string", "not used by another folder or subscription"),
+			may("enabled", "boolean", defaultTrue)),
+	},
+	"DELETE /state/folders": {
+		Description: "Deletes a folder. One that still has servers is deleted only with with_nodes=1, together with them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}." + rebuiltNote,
+		Query: []helpParam{
+			query("folder", true, "id or name of the folder"),
+			query("with_nodes", false, "1 — delete its servers too"),
+		},
+	},
+	"GET /state/outbounds/resolved": {
+		Description: "{\"outbounds\":[…]} — Directions merged with the template: tag, type, options, filters, addOutbounds, disabled, auto.",
+	},
+	"GET /state/log-level": {
+		Description: "Log level of the core: level (saved, may be empty), effective (in use), default, allowed.",
+	},
+	"PATCH /state/log-level": {
+		Description: "Sets the log level of the core, rebuilds the config and restarts the running core: active connections are dropped. Answers 202 {ok, level, warning}.",
+		Body: body(`{"level":"debug"}`,
+			must("level", "string", "trace, debug, info, warn, error, fatal or panic; the usual one is warn")),
+	},
+	"GET /settings/user-agent": {
+		Description: "User-Agent the subscriptions are requested with: user_agent (saved, may be empty), default, effective.",
+	},
+	"PATCH /settings/user-agent": {
+		Description: "Sets the User-Agent for all subscriptions; used from the next update on. Some providers answer differently to different clients.",
+		Body: body(`{"user_agent":"v2rayN/7.5.0"}`,
+			must("user_agent", "string", "\"\" returns the default")),
+	},
+
+	"GET /traffic/status": {
+		Description: "Is traffic being recorded: recording, target, started_at, duration_s, events, events_dropped, was_verbose.",
+	},
+	"GET /traffic/live": {
+		Description: "Recent traffic without recording: {events, cutoff_ts}. An event: TS, Kind (DNSResolve, DNSFail, TCPOpen, TCPClose, UDPOpen, UDPClose, RouterMatch, Rejected), ProcessPath, ProcessName, Domain, IP, Port, Network, OutboundChain, Rule, UpBytes, DownBytes, Issues. Shows which rule and exit an address went through.",
+		Query:       []helpParam{query("last", false, "window, Go duration, default 60s, at most 10m; the buffer itself keeps about 60 s")},
+	},
+	"GET /traffic/sessions": {
+		Description: "{\"sessions\":[{id, target, started_at, finished_at, events, was_verbose, active}]} — finished recordings (up to 5) and the current one.",
+	},
+	"GET /traffic/sessions/": {
+		Description: "One recording with all its events (the fields as in GET /traffic/live). May be large.",
+	},
+	"DELETE /traffic/sessions/": {
+		Description: "Deletes one finished recording. The current one → 409: stop it first.",
+	},
+	"GET /traffic/processes": {
+		Description: "{\"processes\":[{path, display_name, events, last_seen}]} — programs seen in recent traffic; path is the target of POST /traffic/start.",
+	},
+	"POST /traffic/start": {
+		Description: "Starts recording traffic: DNS answers, connections, matched rules. Answers {session}. 409 — a recording is already on. Does not change the log level: for DNS and rule details call POST /traffic/verbose first.",
+		Body: body(`{"target":"/Applications/Firefox.app/Contents/MacOS/firefox"}`,
+			may("target", "string", "path of the program from GET /traffic/processes; empty — all programs"),
+			may("verbose", "boolean", "only a mark in the recording that detailed logs were on")),
+	},
+	"POST /traffic/stop": {
+		Description: "Stops the recording and keeps it. Answers {session} with the id for GET /traffic/sessions/{id}. 404 — nothing is being recorded.",
+	},
+	"POST /traffic/clear": {
+		Description: "Deletes every finished recording. Answers {cleared}.",
+	},
+	"GET /traffic/verbose": {
+		Description: "{enabled, current_level} — are detailed logs of the core on (level debug or trace).",
+	},
+	"POST /traffic/verbose": {
+		Description: "Switches detailed logs of the core: level debug or warn. Restarts the running core: active connections are dropped. Answers 202 {ok, level, warning}.",
+		Body: body(`{"enabled":true}`,
+			must("enabled", "boolean", "true — debug, false or omitted — warn")),
+	},
+
+	"GET /backup/formats": {
+		Description: "reads — values of lx_backup that import accepts, writes and default — the format of export.",
+	},
+	"GET /backup/export": {
+		Description: "All settings as an LX Backup file, keys included; the same file as Export on the Files tab. Without envelope the answer is the file itself, codes of what it could not carry are in the X-Backup-Warnings header.",
+		Query: []helpParam{
+			query("format", false, "only 1.0"),
+			query("envelope", false, "1 — answer {format, file_name, file, warnings}"),
+		},
+	},
+	"POST /backup/import": {
+		Description: "Merges an LX Backup file into the settings: subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. A file with the rules key replaces all routing rules, even with an empty list; without the key the rules stay. Answers {ok, format, warnings, applied, config_rebuilt}. To add one server or rule use POST /state/servers or POST /state/rules." + rebuiltNote + schemaNote,
+		Body: &helpBody{
+			Description: "The backup file itself, as GET /backup/export returns it; not the envelope.",
+			Fields: []helpField{
+				must("lx_backup", "integer", "format marker, a value from reads of GET /backup/formats"),
+				may("sources", "array", "servers, folders with nodes, subscriptions, chains"),
+				may("directions", "array", "Directions"),
+				may("rules", "array", "routing rules; the key replaces all of them"),
+				may("dns", "object", "the dns section"),
+				may("vars", "object", "settings by name, strings"),
+				may("route", "object", "default Direction"),
+				may("warp", "array", "WARP registrations"),
+			},
+			Example: json.RawMessage(`{"lx_backup":4,"sources":[{"kind":"subscription","name":"My provider","url":"https://provider.example/sub","enabled":true}]}`),
+		},
+	},
+
+	"GET /logs": {
+		Description: "Logs, newest first: [{ts, level, source, message}]. ts is UTC and may be empty: the core run as a service writes seconds since its start inside message. Without source — the launcher log, then the core log, each up to tail. How much is written depends on the log level: GET /state/log-level for the core.",
+		Query: []helpParam{
+			query("source", false, "launcher (or app), core, api — calls to the Clash API of the core"),
+			query("level", false, "comma-separated list of levels to keep: error, warning, info, debug, trace"),
+			query("tail", false, "how many entries, default 200, at most 1500; limit is accepted too"),
+			query("q", false, "keep entries whose message contains this text, case-insensitive"),
+		},
+	},
+	"POST /proxies/switch": {
+		Description: "Selects the exit of a Direction in the running core of this computer, like a click on the Servers tab; the choice is kept until the launcher exits. Answers {ok, group, name, previous, changed}. 409 — the core is not running, 404 — the group has no such member, 502 — the core refused (a group that picks its exit itself cannot be switched). Groups and current exits: GET /assistant/overview.",
+		Body:        body(`{"group":"proxy-out","name":"JP-01"}`, switchFields...),
+	},
+	"POST /assistant/check-url": {
+		Description: "Does an address open right now. method in the answer says how it was checked; it depends on engine in GET /assistant/overview. connection_test (the core run as a service): the core makes the request the way ordinary traffic goes, by the routing rules, or through outbound; up to 20 s; {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}. clash_delay (the classic engine): the core only measures how long the server takes to answer through outbound; the routing rules are not applied and the HTTP status is unknown, so the answer is shorter: {method, outcome: ok | failed | timeout, error, elapsed_ms, route: {direction, exit}, rules_applied: false, exit_works (does the exit answer at all), advice}; this measurement is written to the node as its delay, so an auto group may switch nodes for a moment — do not repeat it in a loop; only https addresses (http → 501); an unknown outbound → 404. ok there means that the server answered, not that the page is right.",
+		Body: body(`{"url":"https://youtube.com"}`,
+			must("url", "string", "http or https address; without a scheme — https"),
+			may("outbound", "string", "tag of a Direction, a group or a node to go through; omitted — by the routing rules; in the classic engine — the default Direction of the config")),
+	},
+	"POST /assistant/check-exit": {
+		Description: "Which address and country the sites see when traffic goes through an exit: the core opens 1.1.1.1/cdn-cgi/trace through it. Answers {outcome: ok | failed | vpn_off, country (two letters), ip, exit (the node used), error}. Works only when the core is run as a service (engine daemon in GET /assistant/overview). In the classic engine → 501: the core reports only the time of an answer there, not its text, so the country cannot be known; do not guess it from the name of the node. POST /assistant/check-url works in both engines.",
+		Body: body(`{"outbound":"proxy-out"}`,
+			must("outbound", "string", "tag of a Direction, a group or a node; direct-out — without the VPN. direction is accepted as another name of this field")),
+	},
+	"GET /assistant/overview": {
+		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, current_exit}], counts (subscriptions, folders, servers, chains, nodes, rules, rules_enabled, dns_servers, dns_rules), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix.",
+	},
+
+	"POST /proxies/delay": {
+		Description: "Measures the delay of one node or group of the local core. Answers {ok, name, url, delay_ms, elapsed_ms, error}. 404 — no such tag, 409 — the core is not running, 503 — the core is not run as a service.",
+		Body: body(`{"name":"JP-01"}`,
+			must("name", "string", "tag of the node or group"),
+			may("url", "string", "address to open; default — the ping address of the settings"),
+			may("timeout_ms", "integer", "default — the ping timeout of the settings, at most 120000")),
+	},
+	"GET /pool": {
+		Description: "Pool of a balancing group: slots [{slot, tag, delay_ms, quarantined, connections, confirmed_failures}], shifted_keys, marked_keys, frozen, frozen_seconds.",
+		Query:       []helpParam{query("group", true, "tag of the group")},
+	},
+	"POST /chains/{tag}/probe": {
+		Description: "Which hop of a chain is slow or broken: measures the path up to every position. Answers runs, deltas (cost of each hop), worst.",
+		Body: body(`{"repeat":2}`,
+			may("repeat", "integer", "runs, default 2, at most 10; the first one is slower because the tunnels come up"),
+			may("timeout_ms", "integer", "per position, default 15000, at most 120000"),
+			may("link", "string", "address to open; default — the ping address of the settings")),
+	},
+	"POST /impair/{outbound}/set": {
+		Description: "Test outbound only: makes its line worse right now.",
+		Body: body(`{"link_params":{"delay":"200ms"}}`,
+			may("link_params", "object", "parameters of the line, as in the core's docs-lx/lx-impair.md"),
+			may("sublinks", "array or false", "sublinks; false removes them")),
+	},
+	"POST /impair/{outbound}/schedule": {
+		Description: "Test outbound only: replaces its schedule.",
+		Body: body(`{"entries":[]}`,
+			must("entries", "array", "schedule entries; [] stops the schedule and restores the config"),
+			may("start", "string", "\"\", now or first_use"),
+			may("repeat", "string", "\"\" or a duration such as 60s")),
+	},
+
+	"POST /daemon/pair": {
+		Description: "Pairs the launcher with the local service. The invite is single-use: after a failure ask for a new one. Answers {ok, status}.",
+		Body:        body(`{"invite":"127.0.0.1:19091#FINGERPRINT#CODE"}`, pairFields...),
+	},
+	"POST /daemon/unpair": {
+		Description: "Forgets the pairing with the local service: keys, pin and secret are deleted, the launcher can no longer control it. A new invite is needed to pair again.",
+	},
+	"PATCH /daemon/settings": {
+		Description: "Changes the address or the secret of the paired local service. A wrong value cuts the launcher off from it. Answers {ok, status}.",
+		Body: body(`{"addr":"127.0.0.1:19091"}`,
+			may("addr", "string", "host:port; at least one of the fields is required"),
+			may("secret", "string", "secret of the service")),
+	},
+	"POST /daemon/engine": {
+		Description: "Chooses how the core is run. Only while the VPN is off (else 409); daemon needs a paired service. Answers {ok, mode}.",
+		Body:        body(`{"mode":"daemon"}`, must("mode", "string", "classic or daemon")),
+	},
+	"POST /daemon/raw/rest": {Description: "Any admin REST call to the local service." + rawRESTAnswer, Body: rawRESTBody},
+	"POST /daemon/raw/grpc": {Description: "Any gRPC call to the local service." + rawGRPCAnswer, Body: rawGRPCBody},
+
+	"POST /remote/machines": {
+		Description: "Pairs the launcher with a remote machine. The invite is single-use: after a failure ask for a new one. Answers {ok, machine}.",
+		Body: body(`{"invite":"192.168.10.1:19091#FINGERPRINT#CODE","name":"Router"}`,
+			append([]helpField{
+				may("name", "string", "display name"),
+				may("addr", "string", "host:port to use instead of the one in the invite"),
+			}, pairFields...)...),
+	},
+	"PATCH /remote/machines/{id}": {
+		Description: "Changes the entry of a machine; send only the fields to change. Answers {ok, machine}.",
+		Body: body(`{"name":"Router"}`,
+			may("name", "string", "display name"),
+			may("addr", "string", "host:port of the service"),
+			may("goos", "string", "system of the machine, for example linux"),
+			may("goarch", "string", "architecture, for example arm64"),
+			may("ssh", "string", "user@host[:port] for the service commands; \"\" — root at the host of addr"),
+			may("init_system", "string", "\"\" (by architecture), systemd or procd"),
+			may("auto_deploy_subscriptions", "boolean", "deploy the config by itself when subscriptions change")),
+	},
+	"DELETE /remote/machines/{id}": {
+		Description: "Removes the machine and its keys from the launcher. Access is not revoked on the machine itself.",
+	},
+	"POST /remote/machines/{id}/repair": {
+		Description: "Pairs again with a new client key; the profile of the machine is kept. Answers {ok, machine}.",
+		Body: body(`{"invite":"192.168.10.1:19091#FINGERPRINT#CODE"}`,
+			append([]helpField{may("addr", "string", "host:port to use instead of the one in the invite")}, pairFields...)...),
+	},
+	"POST /remote/machines/{id}/profile/copy-from": {
+		Description: "Replaces the whole profile of the machine with the profile of another one. 409 — it already has a profile and overwrite is not true.",
+		Body: body(`{"source_id":"other-machine","overwrite":true}`,
+			must("source_id", "string", "id of the machine to copy from"),
+			may("overwrite", "boolean", "true — replace the existing profile")),
+	},
+	"GET /remote/machines/{id}/health": {
+		Description: "Is the machine reachable and what runs on it: reachable, error, core_status, last_error, version, active_sha (config in use), last_good_sha, uptime_seconds, core_required, core_outdated.",
+	},
+	"POST /remote/machines/{id}/core/start":    {Description: "Starts the core of the machine."},
+	"POST /remote/machines/{id}/core/stop":     {Description: "Stops the core of the machine: everyone who uses the VPN through it loses it."},
+	"POST /remote/machines/{id}/core/rollback": {Description: "Returns the machine to the last config that worked; its core restarts."},
+	"POST /remote/machines/{id}/config/rebuild": {
+		Description: "Builds the config of the machine from its profile, like Save in its Configurator. Answers {ok, path, config_sha, changed, deployed, check_error}; check_error — the file is written, but the core of this launcher rejected it. With deploy=1 also sends it to the machine: its core restarts and connections through it are dropped. 404 — no profile yet, 422 — the build failed or the machine rejected the config, 503 — the launcher runs without a window.",
+		Query:       []helpParam{query("deploy", false, "1 — deploy the built config to the machine")},
+	},
+	"POST /remote/machines/{id}/deploy": {
+		Description: "Sends rule sets and the built config to the machine: its core restarts and connections through it are dropped. Answers {ok, resources_uploaded, resources_kept, resources_rejected, config_sha}. 422 — the machine rejected the config and keeps the running one; 404 — nothing is built, call config/rebuild first. Usually sent without a body.",
+		Body: body(`{}`,
+			may("config", "object", "a whole sing-box config to deploy instead of the built one")),
+	},
+	"POST /remote/machines/{id}/auto-deploy/run": {
+		Description: "Updates the subscriptions of the machine, builds its config and deploys it if only nodes changed. Answers {result, deployed, sha_before, sha_after, note, code}. Waits for the end of the download, the build and the deploy.",
+		Query:       []helpParam{query("force_refresh", false, "1 — update all subscriptions, not only stale ones")},
+	},
+	"GET /remote/machines/{id}/proxies": {
+		Description: "{group, selected, proxies} of the machine's core.",
+		Query:       []helpParam{query("group", false, "tag of the group from …/groups; default — the first one")},
+	},
+	"POST /remote/machines/{id}/proxies/switch": {
+		Description: "Selects the exit of a group in the machine's core: changes the route of everyone who uses it.",
+		Body:        body(`{"group":"proxy-out","name":"JP-01"}`, switchFields...),
+	},
+	"POST /remote/machines/{id}/proxies/delay": {
+		Description: "Measures the delay of one node from the machine, not from this computer. Answers {ok, name, delay_ms}; a node that does not answer — 500 with error.",
+		Body: body(`{"name":"JP-01"}`,
+			must("name", "string", "tag of the node or group"),
+			may("url", "string", "address to open; default — the ping address of the settings"),
+			may("timeout_ms", "integer", "default — the ping timeout of the settings, at most 120000")),
+	},
+	"GET /remote/machines/{id}/pool": {
+		Description: "Pool of a balancing group of the machine, the same form as GET /pool.",
+		Query:       []helpParam{query("group", true, "tag of the group")},
+	},
+	"POST /remote/machines/{id}/assistant/check-url": {
+		Description: "Does an address open from the machine right now: its core makes the request, not this computer. The form of the answer is that of POST /assistant/check-url with method connection_test: {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}; up to 35 s. vpn_off — the core of the machine is not running. 502 — the machine is unreachable: nothing is known about the address then. Changes nothing on the machine.",
+		Body: body(`{"url":"https://youtube.com"}`,
+			must("url", "string", "http or https address; without a scheme — https"),
+			may("outbound", "string", "tag of a Direction, a group or a node of the machine to go through; omitted — by its routing rules")),
+	},
+	"POST /remote/machines/{id}/assistant/check-exit": {
+		Description: "Which address and country the sites see when traffic of the machine goes through an exit: its core opens 1.1.1.1/cdn-cgi/trace through it. Answers {outcome: ok | failed | vpn_off, country (two letters), ip, exit (the node used), error}. 502 — the machine is unreachable. Changes nothing on the machine.",
+		Body: body(`{"outbound":"proxy-out"}`,
+			must("outbound", "string", "tag of a Direction, a group or a node of the machine; direct-out — without the VPN, the address of the machine itself. direction is accepted as another name of this field")),
+	},
+	"GET /remote/machines/{id}/assistant/overview": {
+		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, current_exit}], counts, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts are zeros then. build_checked and build_errors — the last build of the config of this machine.",
+	},
+	"GET /remote/machines/{id}/state/log-level": {
+		Description: "Log level of the core saved in the profile of the machine: level (may be empty), is_set, default, effective (what the next build will write), allowed. The machine may still run an older config. 404 — no profile yet.",
+	},
+	"PATCH /remote/machines/{id}/state/log-level": {
+		Description: "Saves the log level in the profile of the machine. Answers {ok, level, config_rebuilt: false}: the running core keeps its level until POST /remote/machines/{id}/config/rebuild?deploy=1, which restarts it and drops the connections through the machine. 404 — no profile yet. When the search is over, return the usual level the same way: debug and trace write a lot.",
+		Body: body(`{"level":"debug"}`,
+			must("level", "string", "trace, debug, info, warn, error, fatal or panic; the usual one is warn")),
+	},
+	"POST /remote/machines/{id}/action/ping-all": {
+		Description: "Measures the delay of every node of a group from the machine and waits for the end, up to 4 minutes. Answers {ok, group, results: [{name, delay_ms, error}], failed, not_measured}; not_measured — how many nodes were left when the time was up. The results are in the answer only: GET …/proxies does not show them. 404 — no such group, 409 — the core of the machine is not running, 502 — the machine is unreachable.",
+		Body: body(`{"group":"proxy-out"}`,
+			may("group", "string", "tag of the group from …/groups; default — the first one")),
+	},
+	"GET /remote/machines/{id}/dns/queries": {
+		Description: "DNS queries of the machine collected during the window: {events: [{domain, failed, error, answers, cnames, dns_server, process_path}], truncated}.",
+		Query:       windowQuery,
+	},
+	"GET /remote/machines/{id}/logs": {
+		Description: "Core log of the machine: its recent lines and what comes during the window, oldest first. {lines: [{level, message}], truncated}. For the latest lines pass tail: without it the collection stops at max, and in a long log these are the oldest ones. How much is written depends on GET /remote/machines/{id}/state/log-level.",
+		Query: append([]helpParam{
+			query("level", false, "comma-separated list of levels to keep: error, warning, info, debug, trace"),
+			query("q", false, "keep lines whose message contains this text, case-insensitive"),
+			query("tail", false, "only the last lines of the window, at most 1500; max is ignored then"),
+		}, windowQuery...),
+	},
+	"PUT /remote/machines/{id}/clients/{key}/label": {
+		Description: "Names a device of the machine's network.",
+		Body:        body(`{"name":"TV"}`, must("name", "string", "the name")),
+	},
+	"PUT /remote/machines/{id}/resources/{name}": {
+		Description: "Uploads the local copy of this rule set file to the machine. No body. 409 — the file is in use by its config.",
+	},
+	"POST /remote/machines/{id}/resources/{name}/download": {
+		Description: "Copies the file from the machine over its local copy on this computer. No body.",
+	},
+	"POST /remote/machines/{id}/raw/rest": {Description: "Any admin REST call to the service of the machine." + rawRESTAnswer, Body: rawRESTBody},
+	"POST /remote/machines/{id}/raw/grpc": {Description: "Any gRPC call to the service of the machine." + rawGRPCAnswer, Body: rawGRPCBody},
+	"POST /remote/machines/{id}/ui/connect": {
+		Description: "Points the Servers tab of the launcher at the machine, like Connect on the Remote tab. Nothing changes on the machine. No body.",
+	},
+}

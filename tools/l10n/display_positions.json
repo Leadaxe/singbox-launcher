@@ -1,11 +1,35 @@
 {
+  "NewAccordionItem": [
+    0
+  ],
   "NewButton": [
     0
   ],
   "NewButtonWithIcon": [
     0
   ],
+  "NewCard": [
+    0,
+    1
+  ],
   "NewCheck": [
+    0
+  ],
+  "NewConfirm": [
+    0,
+    1
+  ],
+  "NewCustom": [
+    0,
+    1,
+    3
+  ],
+  "NewCustomConfirm": [
+    0,
+    1,
+    2
+  ],
+  "NewCustomWithoutButtons": [
     0
   ],
   "NewFormItem": [
@@ -17,11 +41,25 @@
   "NewHyperlink": [
     0
   ],
+  "NewInformation": [
+    0,
+    1
+  ],
   "NewLabel": [
     0
   ],
   "NewLabelWithStyle": [
     0
+  ],
+  "NewMenuItem": [
+    0
+  ],
+  "NewMenuItemWithIcon": [
+    0
+  ],
+  "NewNotification": [
+    0,
+    1
   ],
   "NewRadioGroup": [
     0
@@ -30,6 +68,18 @@
     0
   ],
   "NewTabItemWithIcon": [
+    0
+  ],
+  "NewText": [
+    0
+  ],
+  "NewWindow": [
+    0
+  ],
+  "SetConfirmText": [
+    0
+  ],
+  "SetDismissText": [
     0
   ],
   "SetPlaceHolder": [
@@ -47,7 +97,31 @@
   "SetToolTipSafe": [
     1
   ],
+  "ShowAutoHideInfo": [
+    2,
+    3
+  ],
   "ShowConfirm": [
+    0,
+    1,
+    2
+  ],
+  "ShowCustom": [
+    0,
+    1
+  ],
+  "ShowCustomConfirm": [
+    0,
+    1,
+    2
+  ],
+  "ShowCustomWithoutButtons": [
+    0
+  ],
+  "ShowDownloadFailedManual": [
+    1
+  ],
+  "ShowDownloadFailedManualWithReason": [
     1,
     2
   ],
@@ -58,5 +132,17 @@
   "ShowInformation": [
     0,
     1
+  ],
+  "UpdateParserProgressFunc": [
+    1
+  ],
+  "buildBanner": [
+    0
+  ],
+  "progressCallback": [
+    1
+  ],
+  "updateParserProgress": [
+    2
   ]
 }

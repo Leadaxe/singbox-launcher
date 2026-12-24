@@ -91,6 +91,8 @@ export CGO_CFLAGS="$(pkg-config --cflags-only-I wayland-client wayland-cursor wa
 GOOS=linux GOARCH=amd64 go build -buildvcs=false -ldflags="-s -w" -o singbox-launcher
 ```
 
+The script also sets the version and the template commit (`-X …constants.AppVersion`, `-X …constants.RequiredTemplateRef`). Without them you get a development build: it does not update the template after a launcher update and downloads it from the `develop` branch.
+
 ## Troubleshooting
 
 ### Package gl was not found / pkg-config
@@ -124,6 +126,6 @@ GOOS=linux GOARCH=amd64 go build -buildvcs=false -ldflags="-s -w" -o singbox-lau
 ./singbox-launcher
 ```
 
-If `sing-box` is installed from a distro package and available on `PATH`, the launcher uses it; otherwise put the binary in `bin/sing-box` next to the launcher, or download it from the **Local** tab.
+Download the core on the **Local** tab: it goes to `~/.local/share/singbox-launcher/bin/sing-box`. The launcher looks for the core in this order: the `SINGBOX_LAUNCHER_CORE` variable, `bin/` in the data directory, `bin/` next to the launcher, `PATH`. A `sing-box` from a distro package is therefore used only when there is no other; it lacks the fork's protocols.
 
-For TUN setup, see the main README (the section on Linux capabilities and `setcap`).
+For TUN, give the rights to the core with `setcap` — see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#linux).

@@ -6,7 +6,7 @@
 - `core/config/subscription/xray_outbound_convert.go`
 - `core/config/subscription/xray_protocols_test.go`
 - `docs/release_notes/upcoming.md`
-- артефакты задачи в `SPECS/102-B-N-XRAY_JSON_XHTTP_EXTRA/`
+- артефакты задачи в `SPECS/102-B-C-XRAY_JSON_XHTTP_EXTRA/`
 
 ---
 

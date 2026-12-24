@@ -9,6 +9,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 )
 
 // incidentState — состояние с правилами, DNS и Направлением, на которое
@@ -139,15 +140,124 @@ func TestStateEditIncidentScenario(t *testing.T) {
 	if !errors.As(err, &fe) || fe.Field != "tag" {
 		t.Fatalf("duplicate dns tag: %v, want FieldError tag", err)
 	}
-	dres, err := DeleteDNSServer(st, "cf")
-	if err != nil {
-		t.Fatalf("DeleteDNSServer: %v", err)
+	dns := NewDNSEditor(st, nil, nil)
+	var conflict *ConflictError
+	if _, err := dns.DeleteServer("cf", ""); !errors.As(err, &conflict) || len(conflict.UsedBy) != 2 {
+		t.Fatalf("delete of a DNS server in use: %v, want ConflictError naming final and the rule", err)
 	}
-	if dres.FinalMovedTo != "g" || len(st.Vars) != 1 || st.Vars[0].Value != "g" {
-		t.Errorf("dns_final not moved: res=%+v vars=%+v", dres, st.Vars)
+	dres, err := dns.DeleteServer("cf", "g")
+	if err != nil || dres.Moved == nil || len(dres.Moved.Refs) != 2 {
+		t.Fatalf("DeleteServer with target: %+v, %v", dres, err)
 	}
-	if len(dres.Dangling) != 1 {
-		t.Errorf("dns rule on deleted server not reported: %v", dres.Dangling)
+	if len(st.Vars) != 1 || st.Vars[0].Value != "g" || st.DNS.Rules[0].Body["server"] != "g" {
+		t.Errorf("references not moved: vars=%+v rules=%+v", st.Vars, st.DNS.Rules)
+	}
+
+	// Пресет уходит, а на его группу ведёт правило: группа остаётся
+	// собственной вместе с правкой пользователя; пресет вернулся — правка
+	// лежит поверх. Группа, на которую не ведёт никто, уходит с пресетом.
+	td := &template.TemplateData{Presets: []template.Preset{{ID: "ru", Outbounds: []template.PresetOutbound{
+		{Tag: "ru-vpn", Type: "selector", Filters: map[string]interface{}{"tag": "/ru/i"}, AddOutbounds: []string{"direct-out"}},
+		{Tag: "ru-spare", Type: "selector", AddOutbounds: []string{"direct-out"}},
+	}}}}
+	preset := state.NewPresetRule("ru", nil)
+	preset.Enabled = true
+	if _, err := AddRule(st, td, preset); err != nil {
+		t.Fatalf("AddRule preset: %v", err)
+	}
+	group := func(tag string) *configtypes.Direction {
+		for i := range st.Directions {
+			if st.Directions[i].Tag == tag {
+				return &st.Directions[i]
+			}
+		}
+		return nil
+	}
+	mine := map[string]interface{}{"tag": "/mine/i"}
+	group("ru-vpn").Updates = []configtypes.OutboundUpdate{{Ref: configtypes.RefUser, Patch: map[string]interface{}{"filters": mine}}}
+	if _, err := AddRule(st, td, state.Rule{Kind: state.RuleKindInline, Name: "to group", Enabled: true, Body: json.RawMessage(`{"domain":["y"],"outbound":"ru-vpn"}`)}); err != nil {
+		t.Fatalf("AddRule to group: %v", err)
+	}
+	own := func(step string) {
+		t.Helper()
+		if d := group("ru-vpn"); d == nil || d.Ref != "" || !reflect.DeepEqual(d.Filters, mine) || group("ru-spare") != nil {
+			t.Fatalf("%s: directions = %+v", step, st.Directions)
+		}
+	}
+	bound := func(step string) {
+		t.Helper()
+		if d := group("ru-vpn"); d == nil || d.Ref != "ru" || len(d.Updates) != 1 || !reflect.DeepEqual(d.Updates[0].Patch["filters"], mine) {
+			t.Fatalf("%s: directions = %+v", step, st.Directions)
+		}
+	}
+	toggled := func(on bool) []state.Rule {
+		next := append([]state.Rule(nil), st.Rules...)
+		for i := range next {
+			if next[i].Ref == "ru" {
+				next[i].Enabled = on
+			}
+		}
+		return next
+	}
+	SetRules(st, td, toggled(false))
+	own("preset off")
+	SetRules(st, td, toggled(true))
+	bound("preset on")
+	if _, err := DeleteRule(st, td, RuleSelector{Ref: "ru"}); err != nil {
+		t.Fatalf("DeleteRule preset: %v", err)
+	}
+	own("preset deleted")
+	if _, err := AddRule(st, td, preset); err != nil {
+		t.Fatalf("AddRule preset again: %v", err)
+	}
+	bound("preset added again")
+
+	// Пресеты прежние — DNS и Направления не меняются: ни у пресета, которого
+	// нет в шаблоне, ни у собственного Направления с тегом группы шаблона.
+	// Неотчуждаемый пресет, пропущенный в replace, досеет загрузка: выключатель
+	// его DNS-правила и правка его группы остаются.
+	fixed := false
+	td.Presets = append(td.Presets, template.Preset{ID: "head", Sortable: &fixed, DefaultEnabled: true,
+		DNSRule:   map[string]interface{}{"domain": []interface{}{"h"}, "action": "reject"},
+		Outbounds: []template.PresetOutbound{{Tag: "head-vpn", Type: "selector", AddOutbounds: []string{"direct-out"}}}})
+	td.ParserConfig = `{"ParserConfig":{"outbounds":[{"tag":"proxy-out","type":"selector","filters":{"tag":"/x/i"}}]}}`
+	edit := []configtypes.OutboundUpdate{{Ref: configtypes.RefUser, Patch: map[string]interface{}{"filters": mine}}}
+	st.Directions = append(st.Directions, configtypes.Direction{Tag: "head-vpn", Ref: "head", Updates: edit},
+		configtypes.Direction{Tag: "gone-vpn", Ref: "gone", Updates: edit})
+	st.DNS.Rules = append(st.DNS.Rules, state.DNSRule{Kind: state.DNSRuleKindPreset, Ref: "head"},
+		state.DNSRule{Kind: state.DNSRuleKindPreset, Ref: "gone"})
+	gone := state.NewPresetRule("gone", nil)
+	gone.Enabled = true
+	st.Rules = append(st.Rules, gone)
+	snapshot := func() string {
+		raw, err := json.Marshal([]interface{}{st.Directions, st.DNS})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	before := snapshot()
+	inline := state.Rule{Kind: state.RuleKindInline, Name: "extra", Enabled: true, Body: json.RawMessage(`{"domain":["z"],"outbound":"direct-out"}`)}
+	SetRules(st, td, append(append([]state.Rule(nil), st.Rules...), inline))
+	if after := snapshot(); after != before {
+		t.Fatalf("presets untouched, but DNS or directions changed:\n%s\n%s", before, after)
+	}
+	SetRules(st, td, toggled(false))
+	own("preset off, head omitted")
+	if d := group("head-vpn"); d == nil || d.Ref != "head" || len(d.Updates) != 1 {
+		t.Errorf("group of the omitted fixed preset: %+v", d)
+	}
+	kept := false
+	for _, r := range st.DNS.Rules {
+		kept = kept || (r.Ref == "head" && !r.Enabled)
+	}
+	if !kept {
+		t.Errorf("dns rule switch of the omitted fixed preset lost: %+v", st.DNS.Rules)
+	}
+	for _, r := range st.Rules {
+		if r.Ref == "head" {
+			t.Error("the seeded preset must not be written")
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"time"
 
 	"singbox-launcher/core/events"
@@ -19,10 +20,13 @@ import (
 //     Для каждой enabled subscription смотрим `meta.last_fetched_at`. Если
 //     `now - last_fetched_at >= effective_reload` (per-source override или
 //     `defaults.reload`) → fetch только этого source через
-//     `RefreshSingleSubscription(id)`. Свежие источники пропускаются.
+//     `RefreshSingleSubscription(id)`. Свежие источники пропускаются;
+//     источник, чья последняя загрузка не удалась, свежим не считается.
 //
-//   - **Failure → 15-сек retry**: если RefreshSingleSubscription вернул
-//     ошибку, планируем `time.AfterFunc(15s, retry)`. Один retry — не
+//   - **Failure → 15-сек retry**: если загрузка не удалась (статус `err`
+//     источника либо ошибка чтения/записи состояния), планируем
+//     `time.AfterFunc(15s, retry)` — только после ПЕРВОГО сбоя подряд:
+//     источник, который уже был в ошибке, опрашивается раз в обход. Один retry — не
 //     рекурсивный; если retry тоже упал, ждём следующий heartbeat (1ч)
 //     или VPN-event.
 //
@@ -59,13 +63,6 @@ const (
 func (ac *AppController) startAutoUpdateLoop() {
 	debuglog.InfoLog("Auto-update: Starting per-source heartbeat loop (heartbeat=%v, retry=%v)",
 		autoUpdateHeartbeat, autoUpdateRetryDelay)
-
-	if ac.autoUpdateRetryTimers == nil {
-		ac.autoUpdateRetryTimers = make(map[string]*time.Timer)
-	}
-	if ac.autoUpdateEventLastFetch == nil {
-		ac.autoUpdateEventLastFetch = make(map[string]time.Time)
-	}
 
 	// Subscribe to VPN events — trigger immediate retry for failed source'ов.
 	if ac.EventBus != nil {
@@ -106,8 +103,8 @@ func (ac *AppController) startAutoUpdateLoop() {
 		select {
 		case <-ac.ctx.Done():
 			debuglog.InfoLog("Auto-update: Context cancelled, stopping loop")
-			ac.cancelAllRetryTimers()
-			cancelSRSRetry()
+			ac.autoUpdate.sources.cancelAll()
+			ac.autoUpdate.ruleSets.cancel()
 			return
 		case <-ticker.C:
 			if !ac.StateService.IsAutoUpdateEnabled() {
@@ -165,8 +162,12 @@ func (ac *AppController) runScheduledRefresh(trigger string) {
 
 // sourceIsStale — true если с последней попытки fetch прошло >=
 // effective_reload. Время попытки — канонический updateStatus.last_attempt_at.
-// Source без единой попытки считается stale.
+// Source без единой попытки считается stale, как и источник, чья последняя
+// загрузка не удалась: неудача ждёт следующего обхода, а не полного периода.
 func sourceIsStale(src *state.Source, settings locale.Settings, now time.Time) bool {
+	if subscriptionFetchFailed(src) {
+		return true
+	}
 	lastAttempt := ""
 	if src.UpdateStatus != nil {
 		lastAttempt = src.UpdateStatus.LastAttemptAt
@@ -202,7 +203,7 @@ func effectiveReload(src *state.Source, settings locale.Settings) time.Duration 
 }
 
 // refreshSourceWithRetry — fetch + meta + raw для одного source.
-// На failure планирует один retry через 15 секунд.
+// На первый сбой подряд планирует один retry через 15 секунд.
 func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 	if ac.IsStorageSwitching() {
 		debuglog.DebugLog("Auto-update[%s]: data move in progress, skipping %s", trigger, sourceID)
@@ -212,12 +213,14 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 		return
 	}
 	debuglog.DebugLog("Auto-update[%s]: refreshing source %s", trigger, sourceID)
-	_, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
-	if changed {
-		ac.noteSubscriptionsUpdated()
-	}
+	firstFailure, err := ac.fetchSourceForAutoUpdate(sourceID)
 	if err == nil {
-		ac.cancelRetryTimer(sourceID) // на success отменяем pending retry
+		ac.autoUpdate.sources.cancel(sourceID) // на success отменяем pending retry
+		return
+	}
+	if !firstFailure {
+		debuglog.WarnLog("Auto-update[%s]: source %s still failing: %v (next attempt at next heartbeat or VPN event)",
+			trigger, sourceID, err)
 		return
 	}
 	debuglog.WarnLog("Auto-update[%s]: refresh failed for %s: %v — scheduling retry in %v",
@@ -225,59 +228,44 @@ func (ac *AppController) refreshSourceWithRetry(sourceID, trigger string) {
 	ac.scheduleSourceRetry(sourceID)
 }
 
+// fetchSourceForAutoUpdate — загрузка одного источника. Неудача загрузки
+// возвращается ошибкой: refreshSingleSubscription оставляет её в UpdateStatus.
+// firstFailure — предыдущая попытка источника была удачной. Загружать нечего
+// (выключен, удалили на ходу) — не ошибка.
+func (ac *AppController) fetchSourceForAutoUpdate(sourceID string) (firstFailure bool, err error) {
+	src, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
+	if errors.Is(err, errSubscriptionSkipped) {
+		debuglog.DebugLog("Auto-update: source %s: %v", sourceID, err)
+		return false, nil
+	}
+	if changed {
+		ac.noteSubscriptionsUpdated()
+	}
+	if err == nil && subscriptionFetchFailed(src) {
+		return src.UpdateStatus.ErrorCount <= 1, errors.New(src.UpdateStatus.LastErrorMsg)
+	}
+	return err != nil, err
+}
+
 // scheduleSourceRetry — таймер на 15s; повторно не рекурсирует
 // (success/fail после single retry — оба ведут к ожиданию следующего
 // heartbeat'а или VPN-event'а).
 func (ac *AppController) scheduleSourceRetry(sourceID string) {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-
-	if ac.autoUpdateRetryTimers == nil {
-		ac.autoUpdateRetryTimers = make(map[string]*time.Timer)
-	}
-	// Cancel existing timer for this source if any.
-	if existing, ok := ac.autoUpdateRetryTimers[sourceID]; ok {
-		existing.Stop()
-	}
-	ac.autoUpdateRetryTimers[sourceID] = time.AfterFunc(autoUpdateRetryDelay, func() {
-		if ac.ConfigService == nil {
+	ac.autoUpdate.sources.schedule(sourceID, func() {
+		// За 15 секунд автообновление могли выключить, а данные — начать
+		// переносить в другую папку.
+		if ac.ConfigService == nil || ac.IsStorageSwitching() ||
+			(ac.StateService != nil && !ac.StateService.IsAutoUpdateEnabled()) {
+			debuglog.DebugLog("Auto-update[retry-15s]: skipped for source %s", sourceID)
 			return
 		}
 		debuglog.InfoLog("Auto-update[retry-15s]: refreshing source %s", sourceID)
-		_, changed, err := ac.ConfigService.refreshSingleSubscription(sourceID)
-		if changed {
-			ac.noteSubscriptionsUpdated()
-		}
-		if err != nil {
+		// Второй retry не планируется.
+		if _, err := ac.fetchSourceForAutoUpdate(sourceID); err != nil {
 			debuglog.WarnLog("Auto-update[retry-15s]: source %s still failing: %v "+
 				"(next attempt at next heartbeat or VPN event)", sourceID, err)
 		}
-		// Cleanup map entry; не запускаем второй retry.
-		ac.autoUpdateRetryMu.Lock()
-		delete(ac.autoUpdateRetryTimers, sourceID)
-		ac.autoUpdateRetryMu.Unlock()
 	})
-}
-
-// cancelRetryTimer — отменяет pending retry для source (на success).
-func (ac *AppController) cancelRetryTimer(sourceID string) {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-	if timer, ok := ac.autoUpdateRetryTimers[sourceID]; ok {
-		timer.Stop()
-		delete(ac.autoUpdateRetryTimers, sourceID)
-	}
-}
-
-// cancelAllRetryTimers — на shutdown останавливаем всё, чтобы не было
-// goroutine leak'а после ctx.Done().
-func (ac *AppController) cancelAllRetryTimers() {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-	for id, timer := range ac.autoUpdateRetryTimers {
-		timer.Stop()
-		delete(ac.autoUpdateRetryTimers, id)
-	}
 }
 
 // triggerRetryForFailedSources — на VPN-event пробегаемся по source'ам с
@@ -312,7 +300,7 @@ func (ac *AppController) triggerRetryForFailedSources(trigger string) {
 		if src.UpdateStatus == nil || src.UpdateStatus.LastStatus != "err" {
 			continue
 		}
-		if !ac.eventCooldownAllow(src.ID, now) {
+		if !ac.autoUpdate.sources.allowEvent(src.ID, now) {
 			debuglog.DebugLog("Auto-update[%s]: cooldown skip for source %s (<5s since last event-fetch)",
 				trigger, src.ID)
 			continue
@@ -322,32 +310,16 @@ func (ac *AppController) triggerRetryForFailedSources(trigger string) {
 	}
 }
 
-// eventCooldownAllow возвращает true и обновляет timestamp если с
-// последнего event-triggered fetch'а данного source прошло >= 5 сек;
-// иначе false (skip).
-//
-// Использует ту же mutex что и retry timers — операции дешёвые,
-// дополнительный mutex ради них ставить избыточно.
-func (ac *AppController) eventCooldownAllow(sourceID string, now time.Time) bool {
-	ac.autoUpdateRetryMu.Lock()
-	defer ac.autoUpdateRetryMu.Unlock()
-	if ac.autoUpdateEventLastFetch == nil {
-		ac.autoUpdateEventLastFetch = make(map[string]time.Time)
-	}
-	last, ok := ac.autoUpdateEventLastFetch[sourceID]
-	if ok && now.Sub(last) < autoUpdateEventCooldown {
-		return false
-	}
-	ac.autoUpdateEventLastFetch[sourceID] = now
-	return true
-}
-
-// resumeAutoUpdate — вызывается после успешного manual Update'а; сбрасывает
-// retry timers и failed counter в StateService (legacy совместимость).
+// resumeAutoUpdate — вызывается после успешного manual Update'а: включает
+// автообновление, выключенное на старте без config.json.
+// Выключенное пользователем в настройках остаётся выключенным.
 func (ac *AppController) resumeAutoUpdate() {
-	if ac.StateService != nil {
-		ac.StateService.ResumeAutoUpdate()
+	if ac.StateService == nil || ac.StateService.IsAutoUpdateEnabled() {
+		return
 	}
-	ac.cancelAllRetryTimers()
-	debuglog.InfoLog("Auto-update: Resumed after successful manual update")
+	if locale.LoadSettings(ac.FileService.Layout.Data.Bin()).SubscriptionAutoUpdateDisabled {
+		return
+	}
+	ac.StateService.SetAutoUpdateEnabled(true)
+	debuglog.InfoLog("Auto-update: enabled after a successful manual update")
 }

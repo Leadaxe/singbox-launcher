@@ -49,6 +49,9 @@ type DetourChoice struct {
 	// (удалена, выключена, папка пропала). Показывается, чтобы его было
 	// видно и можно было сменить.
 	Missing bool
+	// MissingNote — что стало с выбором вместо «(missing)»; у Default direction
+	// трафик не пропадает, а идёт в основное Направление.
+	MissingNote string
 	// Loop — группа свёртки, из которой переходы ведут обратно к носителю:
 	// показывается, но выбрать её нельзя (SPEC 182).
 	Loop bool
@@ -94,7 +97,7 @@ const (
 // it (DetourChoice.Display) — the branch tells them apart.
 const detourNodeMarker = "» "
 
-// DetourOptions строит опции пикера «Detour server» и текущий выбор.
+// DetourOptionsWithNodes строит опции пикера «Detour server» и текущий выбор.
 //
 // Предлагаются только устойчивые, осмысленные цели:
 //   - Направления и активные группы пресетов (GetAvailableOutbounds), кроме
@@ -104,12 +107,8 @@ const detourNodeMarker = "» "
 //
 // options[0] — всегда noneLabel (сбрасывает detour). Повисший прежний выбор
 // (цели больше нет) дописывается в конец, чтобы остаться видимым и стираемым.
-func DetourOptions(model *wizardmodels.WizardModel, source *corestate.Source, noneLabel string) (options []string, selected string) {
-	options, selected, _ = DetourOptionsWithNodes(model, source, noneLabel)
-	return options, selected
-}
-
-// DetourOptionsWithNodes — то же плюс карта «показанная строка → её смысл».
+//
+// choices — карта «показанная строка → её смысл».
 func DetourOptionsWithNodes(model *wizardmodels.WizardModel, source *corestate.Source, noneLabel string) (options []string, selected string, choices map[string]DetourChoice) {
 	h := detourHolder{}
 	if source != nil {

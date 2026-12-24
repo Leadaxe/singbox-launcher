@@ -57,13 +57,6 @@ func (r *ParseFailureReasons) Add(reason string) {
 	r.reasons = append(r.reasons, reason)
 }
 
-// AddAll вливает причины другого накопителя (разбор вложен: элемент → источник).
-func (r *ParseFailureReasons) AddAll(other []string) {
-	for _, reason := range other {
-		r.Add(reason)
-	}
-}
-
 // List — накопленные причины. Копия: читатель не должен уметь испортить
 // накопитель следующему источнику.
 func (r *ParseFailureReasons) List() []string {
@@ -75,6 +68,3 @@ func (r *ParseFailureReasons) List() []string {
 
 // Truncated — были ли отброшены причины сверх потолка.
 func (r *ParseFailureReasons) Truncated() bool { return r.truncated }
-
-// Empty — не собрано ни одной причины.
-func (r *ParseFailureReasons) Empty() bool { return len(r.reasons) == 0 }

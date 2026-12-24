@@ -141,7 +141,7 @@ func UnwrapURI(plan *Plan, text string) (*Space, registry.Form, error) {
 			!Matches(form.Detect, NewContent(decodeSubject(form, text))) {
 			continue
 		}
-		space, err := lexSpace(form, body, text, plan.Mapper.IniDialect, plan.Mapper.Label.CommentRule())
+		space, err := lexSpace(form, body, text, plan.Mapper)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -158,7 +158,7 @@ func UnwrapURI(plan *Plan, text string) (*Space, registry.Form, error) {
 		if err != nil {
 			return nil, form, rejectUnrecognized(err)
 		}
-		space, err := lexSpace(form, body, text, plan.Mapper.IniDialect, plan.Mapper.Label.CommentRule())
+		space, err := lexSpace(form, body, text, plan.Mapper)
 		if err != nil {
 			return nil, form, rejectUnrecognized(err)
 		}
@@ -307,7 +307,8 @@ func stripURIWrapper(text, tail string) string {
 // ссылки, но фрагмент бывает и там: `vmess://<base64>#Имя` — поэтому
 // фрагмент исходного текста переносится в пространство. Побеждает тот, кого
 // запись `label` назовёт первым (у vmess это `json.ps`, фрагмент — запасной).
-func lexSpace(form registry.Form, body, original string, dialect *registry.IniDialect, comment *registry.LabelComment) (*Space, error) {
+func lexSpace(form registry.Form, body, original string, m *registry.Mapper) (*Space, error) {
+	dialect, comment := m.IniDialect, m.Label.CommentRule()
 	switch form.Space {
 	case "", "url":
 		return lexURI(body)
@@ -354,6 +355,14 @@ func lexSpace(form registry.Form, body, original string, dialect *registry.IniDi
 			}
 			s.Fragment = frag
 		}
+		return s, nil
+	case "directives":
+		doc, err := parseDirectives(body, m.Directives)
+		if err != nil {
+			return nil, err
+		}
+		s := &Space{optionalKeys: doc.optional}
+		s.SetJSON(doc.tree)
 		return s, nil
 	case "ini":
 		// wg-quick/.conf: под текстом лежит не ссылка, а ini-документ.

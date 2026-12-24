@@ -11,7 +11,9 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 )
 
 // Вкладки окна Service (SPEC 161 §5.2–§5.5): общие для локальной службы и
@@ -316,7 +318,7 @@ func buildScratchContent(c *serviceTabCtx) fyne.CanvasObject {
 	scriptCopy := NewCopyButton("Copy the command", func() (string, bool) { return script.Text, script.Text != "" })
 	scratch := serviceVBox(
 		serviceNoteLabel(locale.Tf(serviceScratchHintText, c.rec.ScratchPath), widget.MediumImportance),
-		container.NewBorder(nil, nil, nil, container.NewVBox(scriptCopy), script),
+		serviceMultilineRow(c.v.wheel, scriptCopy, script),
 		c.step(0, locale.T("Enable and start it"), "", core.ServiceStepScratchEnable, false),
 	)
 	if c.s.Platform.Init == core.ServiceInitProcd {
@@ -334,6 +336,13 @@ func serviceCodeBlock(text string) *widget.Entry {
 	e.SetText(text)
 	e.SetMinRowsVisible(strings.Count(text, "\n") + 1)
 	return e
+}
+
+// serviceMultilineRow — многострочное поле с кнопками справа: колесо над ним
+// двигает окно, пока текст помещается.
+func serviceMultilineRow(wheel *components.WheelThrough, buttons fyne.CanvasObject, e *widget.Entry) fyne.CanvasObject {
+	row, _ := wheel.WrapMultiline(container.NewBorder(nil, nil, nil, container.NewVBox(buttons), e), e)
+	return row
 }
 
 // serviceHasCommand — у демона есть команда name и список прочитан.
@@ -365,7 +374,7 @@ func buildSuggestedCommandsTab(c *serviceTabCtx) fyne.CanvasObject {
 	codeCopy := NewCopyButton("Copy the command", func() (string, bool) { return code.Text, code.Text != "" })
 	box := serviceVBox(
 		serviceNoteLabel(locale.T(serviceSuggestedLeadText), widget.MediumImportance),
-		container.NewBorder(nil, nil, nil, container.NewVBox(codeCopy), code),
+		serviceMultilineRow(c.v.wheel, codeCopy, code),
 		serviceNoteLabel(locale.T(serviceSuggestedNoteText), widget.MediumImportance),
 	)
 	if s.Paths.Executable.Default && s.Platform.GOOS == "linux" {
@@ -402,7 +411,7 @@ func buildPairingTab(c *serviceTabCtx) fyne.CanvasObject {
 		f := c.v.pairFormFor()
 		serviceAdd(box, serviceVBox(
 			serviceStepTitle(serviceNumbered(2, locale.T("Paste what it printed"))),
-			container.NewBorder(nil, nil, nil, f.btn, f.invite),
+			c.v.wheel.Wrap(container.NewBorder(nil, nil, nil, f.btn, f.invite)),
 			f.advanced,
 			f.status,
 		))
@@ -424,13 +433,13 @@ func buildPairingTab(c *serviceTabCtx) fyne.CanvasObject {
 		entry := c.v.secretEntryFor()
 		save := widget.NewButton(locale.T("Save"), func() {
 			if err := c.v.src.SetSecret(entry.Text); err != nil {
-				ShowError(c.v.win, err)
+				dialogs.ShowError(c.v.win, err)
 				return
 			}
 			entry.SetText("")
-			ShowInfo(c.v.win, locale.T("Bearer secret"), locale.T("Saved. It is used on the next connect."))
+			dialogs.ShowInfo(c.v.win, locale.T("Bearer secret"), locale.T("Saved. It is used on the next connect."))
 		})
-		secret = container.NewBorder(nil, nil, nil, save, entry)
+		secret = c.v.wheel.Wrap(container.NewBorder(nil, nil, nil, save, entry))
 	}
 	serviceAdd(box, c.v.section("pair_plain", locale.T("Plain mode (tls:false): Bearer secret"), serviceVBox(
 		serviceNoteLabel(locale.T(serviceSecretHintText), widget.MediumImportance),

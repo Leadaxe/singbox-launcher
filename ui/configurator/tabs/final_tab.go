@@ -29,15 +29,17 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
-	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
+
+const finalTabHintText = "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json."
 
 // CreateFinalTab строит вкладку «Итог».
 func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState) fyne.CanvasObject {
@@ -103,6 +105,9 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 	// «куда сохранить» здесь означал бы вторую, побочную копию, а
 	// пользователю нужно применить настройки.
 	saveBtn := widget.NewButton(locale.T("Save"), func() {
+		if presenter.RaiseChildWindow() {
+			return
+		}
 		presenter.SaveConfig()
 	})
 	saveBtn.Importance = widget.HighImportance
@@ -151,7 +156,7 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 			// не собралось, нельзя, а подсовывать вместо причины пустой
 			// «предупреждений нет» — прямая ложь.
 			debuglog.ErrorLog("final: config build: %v", err)
-			text, _ := finalBuildStatusText(err, 0)
+			text, _ := finalBuildStatusText(core.UserError(err), 0)
 			setStatus(text, true)
 			// Список остаётся пустым: причина уже стоит статусом, и
 			// дублировать её строкой внутри отчёта значило бы показать один
@@ -176,8 +181,15 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 		}
 		lines := finalReportLines(entries)
 		statusText, failed := finalBuildStatusText(nil, len(lines))
+		if rejected := runner.Rejected(); rejected != nil {
+			statusText, failed = locale.Tf("The core rejected this config. Save keeps your settings, but the VPN goes on using the previous config until you fix this:\n%v", rejected), true
+		}
 		setStatus(statusText, failed)
-		reportBox.Objects = finalReportWidgets(presenter, guiState, lines)
+		reportBox.Objects = nil
+		if len(lines) > 0 || !failed {
+			// Строка «без предупреждений» под отказом ядра спорила бы с ним.
+			reportBox.Objects = finalReportWidgets(presenter, guiState, lines)
+		}
 		reportBox.Refresh()
 
 		// Кнопка зовётся «Copy config» и копирует именно конфиг: отчёт виден
@@ -274,7 +286,7 @@ func reportPanelFrame(content fyne.CanvasObject) fyne.CanvasObject {
 // ширины, и строка читалась в четыре переноса.
 func finalReportWidgets(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState, lines []finalReportLine) []fyne.CanvasObject {
 	if len(lines) == 0 {
-		clean := widget.NewLabel(locale.T(finalCleanText))
+		clean := widget.NewLabel(locale.T("The build passed with no warnings."))
 		clean.Wrapping = fyne.TextWrapWord
 		return []fyne.CanvasObject{clean}
 	}
@@ -428,6 +440,8 @@ type finalBuildRunner struct {
 	running bool
 	pending bool
 	state   finalBuildState
+	// rejected — ядро не приняло конфиг последней сборки, и выключать нечего.
+	rejected error
 
 	// onStart / onDone мутируют виджеты — зовутся ТОЛЬКО из fyne.Do.
 	onStart    func()
@@ -440,6 +454,13 @@ func (r *finalBuildRunner) State() finalBuildState {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.state
+}
+
+// Rejected — отказ ядра принять собранный конфиг; nil — принял.
+func (r *finalBuildRunner) Rejected() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rejected
 }
 
 // Request просит пересобрать. Возврат мгновенный: работа уходит в горутину, и
@@ -469,18 +490,16 @@ func (r *finalBuildRunner) loop() {
 		// MergeGUIToModel читает виджеты — ему на UI-поток, синхронно: сборка
 		// обязана считать ровно то, что сейчас в форме, а не то, что было до
 		// последнего нажатия клавиши.
-		done := make(chan struct{})
-		fyne.Do(func() {
-			r.presenter.MergeGUIToModel()
-			close(done)
-		})
-		<-done
+		r.presenter.InUI(r.presenter.MergeGUIToModel)
+		edits := r.presenter.Edits()
 
 		text, gen, err := r.build()
+		// Модель правили из дочернего окна, пока шла сборка: итог уже не о ней.
+		edited := r.presenter.Edits() != edits
 
 		r.mu.Lock()
 		r.state = finalBuildState{done: err == nil, err: err, gen: gen}
-		again := r.pending
+		again := r.pending || edited
 		r.pending = false
 		if !again {
 			r.running = false
@@ -518,7 +537,7 @@ func (r *finalBuildRunner) build() (string, config.BuildGeneration, error) {
 	if !r.presenter.PrepareFinalBuild() {
 		return "", 0, errors.New(locale.T(finalNoNodesText))
 	}
-	text, gen, err := wizardbusiness.BuildFinalReportConfig(r.presenter.Model())
+	text, gen, err := r.presenter.BuildFinalReport()
 	if err != nil {
 		return "", gen, err
 	}
@@ -528,15 +547,18 @@ func (r *finalBuildRunner) build() (string, config.BuildGeneration, error) {
 		}
 		fyne.Do(func() { r.onProgress(n) })
 	}
-	checked, _, loopErr := r.presenter.RunDraftRejectPreview(text, progress)
+	checked, rejected, loopErr := r.presenter.RunDraftRejectPreview(text, progress)
+	r.mu.Lock()
+	r.rejected = rejected
+	r.mu.Unlock()
 	if loopErr != nil {
 		return text, gen, loopErr
 	}
 	if checked != "" {
 		text = checked
 	}
-	if m := r.presenter.Model(); m != nil && m.BuildReportGen != 0 {
-		gen = m.BuildReportGen
+	if last := r.presenter.BuildReportGen(); last != 0 {
+		gen = last
 	}
 	return text, gen, nil
 }

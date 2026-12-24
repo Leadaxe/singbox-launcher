@@ -23,12 +23,12 @@ import (
 //
 // Контракт:
 //   - Подписка без единого узла — это состояние «её ещё ни разу не обновляли»
-//     (или последний ответ был недостоверен). Если таковы ВСЕ включённые
-//     подписки, возвращается ErrNoMaterializedNodes, и вызывающий делает
-//     auto-Update: собирать не из чего. Часть без узлов — деградация с
-//     предупреждением, а не отказ: подписка, у которой fetch падает стабильно
-//     (лимит устройств, протухший токен), не должна делать конфиг
-//     несобираемым навсегда.
+//     (или последний ответ был недостоверен). Если узлов не набралось вовсе и
+//     таковы ВСЕ включённые подписки, возвращается ErrNoMaterializedNodes, и
+//     вызывающий делает auto-Update: собирать не из чего. Есть другие узлы
+//     (вторая подписка, свои серверы) — деградация с предупреждением, а не
+//     отказ: подписка, у которой fetch падает стабильно (лимит устройств,
+//     протухший токен), не должна делать конфиг несобираемым навсегда.
 //
 // SPEC 056: параметр td (nil-safe) подаёт template для pre-patch
 // parser_config с preset.outbounds[] перед запуском outbound-генератора.
@@ -56,10 +56,6 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 			empty = append(empty, src.URL)
 		}
 	}
-	if enabledSubs > 0 && len(empty) == enabledSubs {
-		return nil, nil, fmt.Errorf("%w: %d subscription(s) have no materialized nodes (e.g. %s)",
-			ErrNoMaterializedNodes, len(empty), empty[0])
-	}
 	var partialWarnings []string
 	for _, url := range empty {
 		debuglog.WarnLog("buildSnapshotFromState: subscription %s has no nodes — source degraded (fetch failing?), config is built from the rest", url)
@@ -67,32 +63,18 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 	}
 
 	parserCfg := s.ParserConfig
+	opts := generatorOptionsOf(l, td, s)
 	if subst != nil {
-		config.SubstituteParserConfigPlaceholders(&parserCfg, subst)
-	} else {
-		// Caller не передал — берём дефолтный (template + state vars с диска).
-		def := config.BuildVarSubstituterFromDisk(l)
-		config.SubstituteParserConfigPlaceholders(&parserCfg, def)
+		opts.Vars = subst
 	}
-
-	// SPEC 057-R-N: ensure parserCfg.Outbounds в правильном shape перед emit.
-	//   1. Sync приводит slice к "active preset ref entries + Updates[] стеки"
-	//      (handles stale state: template changed since last UI save, или
-	//      legacy state.json без ref/updates).
-	//   2. MergeOutboundUpdatesInPlace flatten'ит Updates[] стеки в финальное
-	//      body — generator про эти поля не знает, видит уже merged.
-	// td=nil → quiet skip (тесты, legacy fallback path).
-	if td != nil {
-		// SPEC 058-R-N: migration legacy direct→referenced. Idempotent.
-		tgt := build.TargetSpecFromState(s)
-		_ = build.MigrateOutboundsToReferencedShape(&parserCfg.ParserConfig.Outbounds, s.Rules, td, tgt)
-		build.SyncOutboundsWithTemplate(s.Rules, &parserCfg.ParserConfig.Outbounds, td.Presets, build.TemplateOutboundTags(td), tgt)
-		build.MergeOutboundUpdatesInPlace(&parserCfg, td, tgt)
-	}
+	build.PrepareOutboundsForGenerator(&parserCfg, s.Rules, td, build.TargetSpecFromState(s))
 
 	tagCounts := make(map[string]int)
-	result, err := config.GenerateOutboundsFromParserConfig(&parserCfg, tagCounts, nil,
-		directionBuildOptionsFrom(td))
+	result, err := config.GenerateOutboundsFromParserConfig(&parserCfg, tagCounts, nil, opts)
+	if err != nil && enabledSubs > 0 && len(empty) == enabledSubs {
+		return nil, result, fmt.Errorf("%w: %d subscription(s) have no materialized nodes (e.g. %s)",
+			ErrNoMaterializedNodes, len(empty), empty[0])
+	}
 	if err != nil {
 		// Узлов не набралось. Снимок не построен — зато диагностика по
 		// источникам приехала вместе с ошибкой, и её отдаём: она объясняет,
@@ -107,13 +89,17 @@ func buildSnapshotFromState(s *state.State, l paths.Layout, subst config.VarSubs
 		warnings = append(warnings, skip.Summary())
 	}
 
-	return &build.ParsedCache{
-		Outbounds:   jsonStringsToRawMessages(result.OutboundsJSON),
-		Endpoints:   jsonStringsToRawMessages(result.EndpointsJSON),
-		Warnings:    warnings,
-		NodeOrigins: markFolderRuleTargets(buildNodeOrigins(result.NodeOrigins), result.NodeLinks, s.Sources),
-		RecordFlags: result.RecordFlags,
-	}, result, nil
+	cache := build.NewParsedCache(result.OutboundsJSON, result.EndpointsJSON,
+		NodeOriginsForBuild(result, s.Sources), result.RecordFlags, false)
+	cache.Warnings = warnings
+	return cache, result, nil
+}
+
+// NodeOriginsForBuild — происхождение узлов эмиссии для ParsedCache. Один вход
+// у боевой сборки и Конфигуратора: без происхождения сборка не снимает правило
+// на узел подписки и не называет источник в отчёте.
+func NodeOriginsForBuild(result *config.OutboundGenerationResult, sources []state.Source) map[string]build.NodeOrigin {
+	return markFolderRuleTargets(buildNodeOrigins(result.NodeOrigins), result.NodeLinks, sources)
 }
 
 // buildNodeOrigins переводит карту происхождения узлов из формы парсера в
@@ -145,6 +131,6 @@ func markFolderRuleTargets(origins map[string]build.NodeOrigin, links map[string
 	return origins
 }
 
-// ErrNoMaterializedNodes — sentinel: ни у одной включённой подписки нет
-// материализованных узлов. Rebuild делает по нему auto-Update fallback.
+// ErrNoMaterializedNodes — sentinel: ни одного узла для конфига, и все
+// включённые подписки без материализованных узлов. Rebuild делает по нему auto-Update fallback.
 var ErrNoMaterializedNodes = fmt.Errorf("no materialized subscription nodes")

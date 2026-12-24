@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -17,59 +18,24 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// updateBinaryStatus проверяет наличие бинарника и обновляет статус
-func (tab *CoreDashboardTab) updateBinaryStatus() {
-	// Проверяем, существует ли бинарник
-	if _, err := tab.controller.GetInstalledCoreVersion(); err != nil {
-		tab.statusLabel.SetText(locale.T("Core Status ❌ Error: sing-box not found"))
-		tab.statusLabel.Importance = widget.MediumImportance // Текст всегда черный
-		// UpdateUI will be called automatically by RunningState.Set() or other state changes
-		// Don't call UpdateUI() here to avoid infinite loop
-		return
-	}
-	// Если бинарник найден, обновляем статус запуска
-	tab.updateRunningStatus()
-	// UpdateUI will be called automatically by RunningState.Set() or other state changes
-	// Don't call UpdateUI() here to avoid infinite loop
-}
-
-// updateRunningStatus обновляет статус Running/Stopped на основе RunningState
-// pendingOpTimeout — сколько держим кнопки выключенными, не дождавшись
-// смены состояния ядра.
+// pendingOpTimeout — сколько держим кнопки выключенными после Stop, не
+// дождавшись остановки ядра.
 //
-// Это НЕ «ожидание успеха», а потолок ожидания: на неудачном пути
-// (config rejected, демон не ответил) состояние не меняется вовсе —
-// StartVPN/StopVPN показывают диалог с ошибкой и выходят, не трогая
-// RunningState. Без потолка кнопки остались бы мёртвыми до перезапуска
-// лаунчера. 12s — заметно больше типичного rebuild+apply и заметно меньше
-// порога, за которым интерфейс кажется сломанным.
+// Это НЕ «ожидание успеха», а потолок ожидания: на неудачном пути (отменён
+// пароль, демон не ответил) состояние не меняется вовсе. Без потолка кнопки
+// остались бы мёртвыми до перезапуска лаунчера.
 const pendingOpTimeout = 12 * time.Second
 
-// beginPendingOp — мгновенная реакция на Start/Stop: гасим обе кнопки и
-// пишем, что операция идёт. Возврат — в updateRunningStatus по приходу
-// реального статуса, либо по таймауту.
-func (tab *CoreDashboardTab) beginPendingOp(statusText string, wantRunning bool) {
+// beginStopping — мгновенная реакция на Stop: гасим кнопки и пишем, что
+// операция идёт. Возврат — в updateRunningStatus по приходу реального статуса,
+// либо по таймауту.
+func (tab *CoreDashboardTab) beginStopping() {
 	tab.pendingOp = true
-	tab.pendingOpWantRun = wantRunning
 	tab.pendingOpMismatchTicks = 0
 	tab.pendingOpGen++
 	gen := tab.pendingOpGen
 
-	if tab.statusLabel != nil {
-		tab.statusLabel.SetText(statusText)
-		tab.statusLabel.Refresh()
-	}
-	for _, b := range []*widget.Button{tab.startButton, tab.stopButton} {
-		if b != nil {
-			b.Disable()
-			b.Importance = widget.MediumImportance
-			b.Refresh()
-		}
-	}
-	if tab.restartButton != nil {
-		tab.restartButton.Disable()
-		tab.restartButton.Refresh()
-	}
+	tab.showCoreBusy(locale.T("Core Status ⏳ Stopping..."), false)
 
 	go func() {
 		time.Sleep(pendingOpTimeout)
@@ -79,13 +45,40 @@ func (tab *CoreDashboardTab) beginPendingOp(statusText string, wantRunning bool)
 			if !tab.pendingOp || tab.pendingOpGen != gen {
 				return
 			}
-			debuglog.WarnLog("dashboard: core did not switch state within %s — releasing buttons", pendingOpTimeout)
+			debuglog.WarnLog("dashboard: core did not stop within %s — releasing buttons", pendingOpTimeout)
 			tab.pendingOp = false
 			tab.updateRunningStatus()
 		})
 	}()
 }
 
+// showCoreBusy — вид строки ядра, пока идёт запуск или остановка: Start и 🔄
+// погашены, Stop доступен, если операцию можно отменить.
+func (tab *CoreDashboardTab) showCoreBusy(statusText string, canStop bool) {
+	if tab.statusLabel != nil {
+		tab.statusLabel.SetText(statusText)
+	}
+	if tab.startButton != nil {
+		tab.startButton.Importance = widget.MediumImportance
+		tab.startButton.Disable()
+		tab.startButton.Refresh()
+	}
+	if tab.stopButton != nil {
+		if canStop {
+			tab.stopButton.Importance = widget.HighImportance
+			tab.stopButton.Enable()
+		} else {
+			tab.stopButton.Importance = widget.MediumImportance
+			tab.stopButton.Disable()
+		}
+		tab.stopButton.Refresh()
+	}
+	if tab.restartButton != nil {
+		tab.restartButton.Disable()
+	}
+}
+
+// updateRunningStatus обновляет статус и кнопки по StartPhase и RunningState.
 func (tab *CoreDashboardTab) updateRunningStatus() {
 	// Без контроллера читать нечего, и дальше по функции каждое обращение —
 	// разыменование nil. Проверка стоит ПЕРЕД счётчиком несовпадений (SPEC
@@ -94,32 +87,42 @@ func (tab *CoreDashboardTab) updateRunningStatus() {
 	if tab.controller == nil {
 		return
 	}
-	// Операция в полёте — статус мог прийти от промежуточного обновления
-	// панели. Не перерисовываем кнопки, пока ядро не сообщит финальное
-	// состояние: иначе они мигают активный/неактивный посреди запуска.
+	phase := tab.controller.StartPhase()
+	// Stop в полёте — статус мог прийти от промежуточного обновления панели.
+	// Не перерисовываем кнопки, пока ядро не остановится: иначе они мигают
+	// активный/неактивный посреди операции.
 	if tab.pendingOp {
-		// Ждём именно того состояния, ради которого нажали кнопку. Пока
-		// ядро не переключилось — держим кнопки выключенными и статус
-		// «Запуск…»/«Остановка…».
-		if tab.controller.RunningState.IsRunning() != tab.pendingOpWantRun {
-			// Ядро может ЗАКОННО прийти в противоположное состояние и там
-			// остаться: нажали Stop, а rebuild после обновления подписок
-			// перезапустил ядро. Таймаут-горутина в beginPendingOp — не
-			// единственный спасатель (её fyne.Do однажды терялся, и панель
-			// навсегда застревала на «Stopping…»): счётчик движется на
-			// попутных обновлениях панели (смена состояния ядра, перечитывание
-			// конфига, статус wintun), и несколько подряд в противоположном
-			// состоянии — достаточное доказательство, что ожидаемый переход
-			// не случится. Периодического опроса здесь нет: без внешних
+		if phase != core.StartIdle {
+			return // отменённый запуск ещё не закончился
+		}
+		if tab.controller.RunningState.IsRunning() {
+			// Ядро может ЗАКОННО остаться работать: нажали Stop, а rebuild после
+			// обновления подписок перезапустил ядро. Таймаут-горутина в
+			// beginStopping — не единственный спасатель (её fyne.Do однажды
+			// терялся, и панель навсегда застревала на «Stopping…»): счётчик
+			// движется на попутных обновлениях панели (смена состояния ядра,
+			// перечитывание конфига, статус wintun), и несколько подряд при
+			// работающем ядре — достаточное доказательство, что ожидаемый
+			// переход не случится. Периодического опроса здесь нет: без внешних
 			// событий счётчик стоит, и панель отпускает таймаут.
 			tab.pendingOpMismatchTicks++
 			if tab.pendingOpMismatchTicks < 8 {
 				return
 			}
-			debuglog.WarnLog("dashboard: core settled in the opposite state during a pending op — releasing buttons")
+			debuglog.WarnLog("dashboard: core keeps running during a pending stop — releasing buttons")
 		}
 		tab.pendingOp = false
 		tab.pendingOpMismatchTicks = 0
+	}
+	// Запуск идёт — от кого бы он ни пришёл (кнопка, 🔄, трей, Debug API) и
+	// сколько бы ни длился. Stop его отменяет.
+	switch phase {
+	case core.StartPending:
+		tab.showCoreBusy(locale.T("Core Status ⏳ Starting..."), true)
+		return
+	case core.StartCancelling:
+		tab.showCoreBusy(locale.T("Core Status ⏳ Stopping..."), false)
+		return
 	}
 	// Get button state from centralized function (same logic as Tray Menu)
 	buttonState := tab.controller.GetVPNButtonState()
@@ -127,10 +130,13 @@ func (tab *CoreDashboardTab) updateRunningStatus() {
 	// Update status label based on state
 	restartInfo := ""
 	if tab.controller.ConsecutiveCrashAttempts > 0 {
-		restartInfo = fmt.Sprintf(" [restart %d/%d]", tab.controller.ConsecutiveCrashAttempts, 3)
+		restartInfo = " " + locale.Tf("[restart %d/%d]", tab.controller.ConsecutiveCrashAttempts, 3)
 	}
 
-	if !buttonState.BinaryExists {
+	if buttonState.CoreChecking && !buttonState.IsRunning {
+		tab.statusLabel.SetText(locale.T("Core Status Checking...") + restartInfo)
+		tab.statusLabel.Importance = widget.MediumImportance
+	} else if !buttonState.BinaryExists && !buttonState.CoreChecking {
 		tab.statusLabel.SetText(locale.T("Core Status ❌ Error: sing-box not found") + restartInfo)
 		tab.statusLabel.Importance = widget.MediumImportance // Текст всегда черный
 	} else if buttonState.IsRunning {

@@ -28,6 +28,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`chain_detour_conflict`](#chain_detour_conflict) · `error` — Chain {chain}: {node} is already used by chain {other}
 - [`chain_detour_ring`](#chain_detour_ring) · `error` — Chain {chain}: {node} is on the entry and inside {group}
 - [`chain_detour_ring_detour`](#chain_detour_ring_detour) · `error` — Chain {chain}: a detour leads back into {node}
+- [`chain_hop_handshake_detour`](#chain_hop_handshake_detour) · `error` — Chain {chain}: {node} opens through its own server
 - [`chain_hop_local_port`](#chain_hop_local_port) · `error` — Chain {chain}: {node} has a fixed local port
 - [`chain_hop_missing`](#chain_hop_missing) · `error` — Chain: hop {position} not found
 - [`chain_hop_tag_taken`](#chain_hop_tag_taken) · `error` — Chain {chain}: the name {tag} is taken
@@ -60,9 +61,13 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`group_member_dropped`](#group_member_dropped) · `warning` — Group {tag}: {member} left the group
 - [`group_member_missing`](#group_member_missing) · `warning` — {count} group members not imported
 - [`grpc_multi_mode_ignored`](#grpc_multi_mode_ignored) · `warning` — gRPC: multi mode not applied
+- [`handshake_detour_conflict`](#handshake_detour_conflict) · `error` — Node {tag} left out: it cannot be opened through another server
+- [`handshake_detour_core_unsupported`](#handshake_detour_core_unsupported) · `error` — Node {tag} left out: core too old to open it through {target}
+- [`handshake_detour_unavailable`](#handshake_detour_unavailable) · `error` — Node {tag} left out: it cannot be opened through {target}
 - [`hysteria2_server_ports_item_invalid`](#hysteria2_server_ports_item_invalid) · `warning` — Hysteria2: port hopping range dropped
 - [`hysteria_server_ports_item_invalid`](#hysteria_server_ports_item_invalid) · `warning` — Hysteria: port hopping range dropped
 - [`json_field_unknown`](#json_field_unknown) · `info` — Configuration: field {query_name} not read
+- [`masque_core_unsupported`](#masque_core_unsupported) · `warning` — WARP MASQUE node cannot run on this core
 - [`masque_tls_field_ignored`](#masque_tls_field_ignored) · `info` — MASQUE: TLS field {path} not used
 - [`masque_tls_fragment_h3`](#masque_tls_fragment_h3) · `info` — MASQUE over h3: {path} removed
 - [`masque_vhttp_invalid`](#masque_vhttp_invalid) · `warning` — MASQUE: HTTP version {value} set to h3
@@ -82,6 +87,24 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`openconnect_insecure_crypto`](#openconnect_insecure_crypto) · `info` — OpenConnect: legacy crypto allowed
 - [`openconnect_mtu_invalid`](#openconnect_mtu_invalid) · `warning` — OpenConnect: MTU {value} removed
 - [`openvpn_core_unsupported`](#openvpn_core_unsupported) · `warning` — OpenVPN is unavailable in this core
+- [`ovpn_cipher_unknown`](#ovpn_cipher_unknown) · `warning` — OpenVPN: unknown cipher {value}
+- [`ovpn_connection_option_ignored`](#ovpn_connection_option_ignored) · `info` — OpenVPN: {value} inside a connection block not applied
+- [`ovpn_control_wrap_conflict`](#ovpn_control_wrap_conflict) · `error` — The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2
+- [`ovpn_credentials_missing`](#ovpn_credentials_missing) · `warning` — The profile asks for a username and password
+- [`ovpn_directive_ignored`](#ovpn_directive_ignored) · `info` — OpenVPN: {value} not applied
+- [`ovpn_directive_unknown`](#ovpn_directive_unknown) · `info` — OpenVPN: unknown line {query_name}
+- [`ovpn_dns_ignored`](#ovpn_dns_ignored) · `info` — OpenVPN: DNS from the profile not applied
+- [`ovpn_external_file`](#ovpn_external_file) · `error` — The profile refers to a separate file: {value}
+- [`ovpn_fragment_with_tcp`](#ovpn_fragment_with_tcp) · `warning` — OpenVPN: fragment does not work over TCP
+- [`ovpn_interactive_auth_unsupported`](#ovpn_interactive_auth_unsupported) · `error` — The profile asks for a one-time code
+- [`ovpn_key_encrypted`](#ovpn_key_encrypted) · `error` — The private key is protected by a passphrase
+- [`ovpn_mode_unsupported`](#ovpn_mode_unsupported) · `error` — This is a server profile, a client one is needed
+- [`ovpn_obfuscation_unsupported`](#ovpn_obfuscation_unsupported) · `error` — The profile uses XOR obfuscation (scramble)
+- [`ovpn_pkcs12_unsupported`](#ovpn_pkcs12_unsupported) · `error` — PKCS#12 keys are not supported
+- [`ovpn_proxy_ignored`](#ovpn_proxy_ignored) · `warning` — OpenVPN: proxy from the profile not applied ({value})
+- [`ovpn_script_ignored`](#ovpn_script_ignored) · `warning` — OpenVPN: script from the profile not run ({value})
+- [`ovpn_syntax_invalid`](#ovpn_syntax_invalid) · `error` — The profile is damaged: line {line}
+- [`ovpn_tap_unsupported`](#ovpn_tap_unsupported) · `error` — TAP profiles are not supported, only TUN
 - [`packet_encoding_unknown`](#packet_encoding_unknown) · `warning` — Field removed: unknown packet_encoding
 - [`password_empty`](#password_empty) · `warning` — Password is empty
 - [`port_invalid`](#port_invalid) · `error` — Invalid port {value}
@@ -144,6 +167,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ws_early_data_converted`](#ws_early_data_converted) · `info` — WebSocket: early data converted
 - [`xhttp_mode_forced_packet_up`](#xhttp_mode_forced_packet_up) · `warning` — XHTTP mode set to packet-up
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
+- [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
 - [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: certificate pinning not applied
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
 - [`xray_extra_entries_dropped`](#xray_extra_entries_dropped) · `warning` — Configuration: extra entries dropped
@@ -268,7 +292,16 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **Where it comes from:**
 
-- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+- [`wireguard`](protocols/wireguard.md)
+  - [`content_padding_addition`](protocols/wireguard.md#body-content-padding-addition) — the core does not know the field → node dropped
+  - [`disable_cookies`](protocols/wireguard.md#body-disable-cookies) — the core does not know the field → node dropped
+  - [`header_protection_key`](protocols/wireguard.md#body-header-protection-key) — the core does not know the field → node dropped
+  - [`keepalive_timeout`](protocols/wireguard.md#body-keepalive-timeout) — the core does not know the field → node dropped
+  - [`max_handshake_attempts`](protocols/wireguard.md#body-max-handshake-attempts) — the core does not know the field → node dropped
+  - [`random_trailers`](protocols/wireguard.md#body-random-trailers) — the core does not know the field → node dropped
+  - [`reject_after_time`](protocols/wireguard.md#body-reject-after-time) — the core does not know the field → node dropped
+  - [`rekey_after_time`](protocols/wireguard.md#body-rekey-after-time) — the core does not know the field → node dropped
+  - [`rekey_timeout`](protocols/wireguard.md#body-rekey-timeout) — the core does not know the field → node dropped
 
 <a id="awg3_field_invalid"></a>
 ### awg3_field_invalid
@@ -479,6 +512,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What you can do:**
   - Clear the detour of the lower node.
   - Or take {node} out of the chain.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="chain_hop_handshake_detour"></a>
+### chain_hop_handshake_detour
+
+**severity:** `error` · **params:** `chain`, `node`, `position`
+
+**Chain {chain}: {node} opens through its own server**
+
+- **What happened:** {node} at position {position} of chain {chain} is WARP opened through another server, and its traffic then goes directly, past the positions below. The chain {chain} was left out of the config, because its traffic would skip the first hops.
+- **Why it happens:** A WARP node that is opened through another server stands in the chain after the first position. The core does not lead such a node through the chain.
+- **What you can do:**
+  - Move the node to the first position.
+  - Or remove the server it is opened through, or use another node.
 
 **Where it comes from:**
 
@@ -851,6 +901,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
   - [`tls.client_key_path`](protocols/openconnect.md#body-tls-client-key-path) — conflicts with `tls.client_key` → removed
   - [`token.secret_path`](protocols/openconnect.md#body-token-secret-path) — conflicts with `token.secret` → removed
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`auth_retry`](protocols/openvpn-client.md#body-auth-retry) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`data_ciphers`](protocols/openvpn-client.md#body-data-ciphers) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`data_ciphers_fallback`](protocols/openvpn-client.md#body-data-ciphers-fallback) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`mss_fix_disabled`](protocols/openvpn-client.md#body-mss-fix-disabled) — conflicts with `mss_fix` → removed
+  - [`password`](protocols/openvpn-client.md#body-password) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`pull_filters`](protocols/openvpn-client.md#body-pull-filters) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`route_no_pull`](protocols/openvpn-client.md#body-route-no-pull) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`server`](protocols/openvpn-client.md#body-server) — conflicts with `servers` → removed
+  - [`server_port`](protocols/openvpn-client.md#body-server-port) — conflicts with `servers` → removed
+  - [`tls`](protocols/openvpn-client.md#body-tls) — conflicts with `mode` when `mode` is `static_key` → removed
+  - [`tls.certificate_path`](protocols/openvpn-client.md#body-tls-certificate-path) — conflicts with `tls.certificate` → removed
+  - [`tls.client_certificate_path`](protocols/openvpn-client.md#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
+  - [`tls.client_key_path`](protocols/openvpn-client.md#body-tls-client-key-path) — conflicts with `tls.client_key` → removed
+  - [`tls.control_wrap.key_path`](protocols/openvpn-client.md#body-tls-control-wrap-key-path) — conflicts with `tls.control_wrap.key` → removed
+  - [`tls.remote_certificate_tls`](protocols/openvpn-client.md#body-tls-remote-certificate-tls) — conflicts with `tls.remote_certificate_eku` → removed
+  - [`username`](protocols/openvpn-client.md#body-username) — conflicts with `mode` when `mode` is `static_key` → removed
 - [`tailscale`](protocols/tailscale.md)
   - [`exit_node`](protocols/tailscale.md#body-exit-node) — conflicts with `advertise_exit_node` → removed
 - [`tls`](protocols/_tls.md)
@@ -911,6 +978,14 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`server`](protocols/openconnect.md#body-server) — required and missing → node dropped
   - [`token.mode`](protocols/openconnect.md#body-token-mode) — required and missing → node dropped
   - [`token.secret`](protocols/openconnect.md#body-token-secret) — required and missing → node dropped
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`pull_filters.action`](protocols/openvpn-client.md#body-pull-filters-action) — required and missing → node dropped
+  - [`pull_filters.text`](protocols/openvpn-client.md#body-pull-filters-text) — required and missing → node dropped
+  - [`server`](protocols/openvpn-client.md#body-server) — required and missing → node dropped
+  - [`servers.server`](protocols/openvpn-client.md#body-servers-server) — required and missing → node dropped
+  - [`tls`](protocols/openvpn-client.md#body-tls) — required and missing → node dropped
+  - [`tls.control_wrap.key`](protocols/openvpn-client.md#body-tls-control-wrap-key) — required and missing → node dropped
+  - [`tls.control_wrap.type`](protocols/openvpn-client.md#body-tls-control-wrap-type) — required and missing → node dropped
 - [`shadowsocks`](protocols/shadowsocks.md)
   - [`password`](protocols/shadowsocks.md#body-password) — required and missing → node dropped
 - [`trojan`](protocols/trojan.md)
@@ -953,6 +1028,16 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — set without `tls.client_key_path` (unless `tls.client_key` is set) → removed
   - [`tls.client_key_path`](protocols/openconnect.md#body-tls-client-key-path) — set without `tls.client_certificate_path` (unless `tls.client_certificate` is set) → removed
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`cipher`](protocols/openvpn-client.md#body-cipher) — set without `mode` → removed
+  - [`key_direction`](protocols/openvpn-client.md#body-key-direction) — set without `mode` → removed
+  - [`mss_fix_mode`](protocols/openvpn-client.md#body-mss-fix-mode) — set without `mss_fix` → removed
+  - [`static_key`](protocols/openvpn-client.md#body-static-key) — set without `mode` → removed
+  - [`tls.client_certificate`](protocols/openvpn-client.md#body-tls-client-certificate) — set without `tls.client_key` (unless `tls.client_key_path` is set) → removed
+  - [`tls.client_certificate_path`](protocols/openvpn-client.md#body-tls-client-certificate-path) — set without `tls.client_key` (unless `tls.client_key_path` is set) → removed
+  - [`tls.client_key`](protocols/openvpn-client.md#body-tls-client-key) — set without `tls.client_certificate` (unless `tls.client_certificate_path` is set) → removed
+  - [`tls.client_key_path`](protocols/openvpn-client.md#body-tls-client-key-path) — set without `tls.client_certificate` (unless `tls.client_certificate_path` is set) → removed
+  - [`tls.control_wrap.direction`](protocols/openvpn-client.md#body-tls-control-wrap-direction) — set without `tls.control_wrap.type` → removed
 - [`shadowsocks`](protocols/shadowsocks.md)
   - [`plugin_opts`](protocols/shadowsocks.md#body-plugin-opts) — set without `plugin` → removed
 - [`tailscale`](protocols/tailscale.md)
@@ -1126,6 +1211,65 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
+<a id="handshake_detour_conflict"></a>
+### handshake_detour_conflict
+
+**severity:** `error` · **params:** `tag`, `reason`
+
+**Node {tag} left out: it cannot be opened through another server**
+
+- **What happened:** Node {tag} is set to open through another server, but {reason}. The node was left out of the config: the core rejects this combination and would refuse to start the whole config.
+- **Why it happens:** Opening through another server works only for Cloudflare WARP over HTTP/3 with an IPv4 server address, and not together with a detour of the node or of its folder.
+- **What you can do:**
+  - Change the setting named in the message.
+  - If the node should open without another server, remove that server where it was chosen.
+
+**Where it comes from:**
+
+- [`masque`](protocols/masque.md)
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `detour` → node dropped
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `profile` when `profile` is `standard` → node dropped
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `vhttp` when `vhttp` is `h2` → node dropped
+
+<a id="handshake_detour_core_unsupported"></a>
+### handshake_detour_core_unsupported
+
+**severity:** `error` · **params:** `tag`, `target`, `reason`
+
+**Node {tag} left out: core too old to open it through {target}**
+
+- **What happened:** WARP node {tag} is opened through {target} to exit in its country, and this core cannot do that ({reason}). The node was left out of the config: without {target} it would silently exit in your own country. The remaining nodes work.
+- **Why it happens:** Opening WARP through another server needs sing-box core 1.15.0-lx.1-rc.10 or newer.
+- **What you can do:**
+  - Update the core to 1.15.0-lx.1-rc.10 or newer, or the app to a version that comes with it.
+  - Use another node until then.
+  - If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country.
+
+**Where it comes from:**
+
+- [`masque`](protocols/masque.md)
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the core does not know the field → node dropped
+
+<a id="handshake_detour_unavailable"></a>
+### handshake_detour_unavailable
+
+**severity:** `error` · **params:** `tag`, `target`
+
+**Node {tag} left out: it cannot be opened through {target}**
+
+- **What happened:** WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.
+- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it can connect directly or block: it is a direct outbound, or a direction or group that has a direct connection or a block among its options, even next to servers. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
+- **What you can do:**
+  - Bring {target} back: restore it or switch it on.
+  - If {target} is a direction or a group, leave only servers in it, or choose one server for opening WARP.
+  - If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country.
+
+**Where it comes from:**
+
+- [`masque`](protocols/masque.md)
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
+
 <a id="hysteria2_server_ports_item_invalid"></a>
 ### hysteria2_server_ports_item_invalid
 
@@ -1173,6 +1317,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - Nothing to do if the node works: the field had no effect here anyway.
   - If you wrote the body yourself, check the spelling of the field.
   - If the field belongs to a newer core, update the core.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="masque_core_unsupported"></a>
+### masque_core_unsupported
+
+**severity:** `warning` · **params:** `reason`
+
+**WARP MASQUE node cannot run on this core**
+
+- **What happened:** The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.
+- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A few settings have no equivalent there: switched-off keep-alive, a node limited to TCP or UDP only, a client key on a server that is not Cloudflare WARP.
+- **What you can do:**
+  - Remove the setting named in the message from the node.
+  - Add WARP again with the wizard: its nodes work on both cores.
 
 **Where it comes from:**
 
@@ -1510,6 +1671,302 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What you can do:**
   - Update the core to 1.14.0-lx.10 or newer, built with the with_openvpn tag.
   - Use another node until the core is updated.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_cipher_unknown"></a>
+### ovpn_cipher_unknown
+
+**severity:** `warning` · **params:** `path`, `value`
+
+**OpenVPN: unknown cipher {value}**
+
+- **What happened:** The core does not know the cipher or digest {value} at {path}. It was removed, because the core rejects such a value and would refuse to start the whole config.
+- **Why it happens:** A typo, or a cipher that OpenVPN itself has dropped.
+- **What you can do:**
+  - Nothing to do if the server connects: it agreed on another cipher.
+  - Set a cipher that the server accepts, for example AES-256-GCM.
+
+**Where it comes from:**
+
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`auth`](protocols/openvpn-client.md#body-auth) — the value does not fit the field → removed
+  - [`cipher`](protocols/openvpn-client.md#body-cipher) — the value does not fit the field → removed
+  - [`data_ciphers_fallback`](protocols/openvpn-client.md#body-data-ciphers-fallback) — the value does not fit the field → removed
+
+<a id="ovpn_connection_option_ignored"></a>
+### ovpn_connection_option_ignored
+
+**severity:** `info` · **params:** `value`
+
+**OpenVPN: {value} inside a connection block not applied**
+
+- **What happened:** Only the address, port and protocol are taken from a connection block. The setting {value} was skipped.
+- **Why it happens:** OpenVPN lets each server have its own settings; the core keeps one set for all.
+- **What you can do:**
+  - Nothing to do if the server connects.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_control_wrap_conflict"></a>
+### ovpn_control_wrap_conflict
+
+**severity:** `error`
+
+**The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2**
+
+- **What happened:** Only one kind of control channel protection can be used, and the profile does not say which. The server was not added.
+- **Why it happens:** The profile was put together from several.
+- **What you can do:**
+  - Leave the block that the server uses and delete the rest.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_credentials_missing"></a>
+### ovpn_credentials_missing
+
+**severity:** `warning`
+
+**The profile asks for a username and password**
+
+- **What happened:** The profile says that the server signs in by username and password, but does not contain them. The server is added; until both are filled in, it will refuse the connection.
+- **Why it happens:** Commercial VPN providers give one profile to all customers and show the username and password separately, in the account.
+- **What you can do:**
+  - Open the server settings and fill in Username and Password.
+  - Use the username and password for manual setup: with many providers they differ from the account ones.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_directive_ignored"></a>
+### ovpn_directive_ignored
+
+**severity:** `info` · **params:** `value`
+
+**OpenVPN: {value} not applied**
+
+- **What happened:** The core has no such setting. The server works without it.
+- **Why it happens:** The setting belongs to the original OpenVPN client.
+- **What you can do:**
+  - Nothing to do if the server connects.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_directive_unknown"></a>
+### ovpn_directive_unknown
+
+**severity:** `info` · **params:** `query_name`
+
+**OpenVPN: unknown line {query_name}**
+
+- **What happened:** The profile has a line {query_name} that is not known. The server works without it.
+- **Why it happens:** A setting of the provider's own client, or a typo.
+- **What you can do:**
+  - Nothing to do if the server connects.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_dns_ignored"></a>
+### ovpn_dns_ignored
+
+**severity:** `info` · **params:** `value`
+
+**OpenVPN: DNS from the profile not applied**
+
+- **What happened:** The profile sets DNS on its own ({value}). Names are resolved by the DNS settings of the program. DNS sent by the server is used when the server is switched to its own networks only.
+- **Why it happens:** In OpenVPN these lines change the DNS of the whole system.
+- **What you can do:**
+  - Nothing to do if names resolve.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_external_file"></a>
+### ovpn_external_file
+
+**severity:** `error` · **params:** `value`
+
+**The profile refers to a separate file: {value}**
+
+- **What happened:** A certificate or key of the profile lies in the file {value} next to it, not inside. The server was not added.
+- **Why it happens:** Older profiles come as an archive: the .ovpn file and the certificates and keys beside it.
+- **What you can do:**
+  - Add the server with the OpenVPN form and choose the certificate and key files there.
+  - Ask for a profile with the certificates inside (unified or inline).
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_fragment_with_tcp"></a>
+### ovpn_fragment_with_tcp
+
+**severity:** `warning` · **params:** `path`
+
+**OpenVPN: fragment does not work over TCP**
+
+- **What happened:** The setting {path} splits UDP packets, and one of the servers uses TCP. It was removed, because the core rejects such a pair and would refuse to start the whole config.
+- **Why it happens:** The profile was changed from UDP to TCP and the setting was left behind.
+- **What you can do:**
+  - Nothing to do.
+
+**Where it comes from:**
+
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`fragment`](protocols/openvpn-client.md#body-fragment) — conflicts with `network` when `network` is one of `tcp`, `tcp4`, `tcp6` (unless `servers` is set) → removed
+  - [`fragment`](protocols/openvpn-client.md#body-fragment) — conflicts with `servers` when `servers[].network` is one of `tcp`, `tcp4`, `tcp6` → removed
+
+<a id="ovpn_interactive_auth_unsupported"></a>
+### ovpn_interactive_auth_unsupported
+
+**severity:** `error`
+
+**The profile asks for a one-time code**
+
+- **What happened:** The server asks for a one-time code on every connection. The program cannot ask for it yet. The server was not added.
+- **Why it happens:** Two-factor sign-in is switched on for the account.
+- **What you can do:**
+  - Ask the administrator for a profile without a one-time code.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_key_encrypted"></a>
+### ovpn_key_encrypted
+
+**severity:** `error`
+
+**The private key is protected by a passphrase**
+
+- **What happened:** The core cannot open a private key protected by a passphrase. The server was not added.
+- **Why it happens:** The passphrase was set when the key was created, so that a stolen file could not be used.
+- **What you can do:**
+  - Remove the passphrase: openssl pkey -in client.key -out client-plain.key, put the result into the <key> block and import again.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_mode_unsupported"></a>
+### ovpn_mode_unsupported
+
+**severity:** `error`
+
+**This is a server profile, a client one is needed**
+
+- **What happened:** The profile describes the server side of OpenVPN. The server was not added.
+- **Why it happens:** The server configuration file was taken instead of the client one.
+- **What you can do:**
+  - Take the client profile: it has the lines client and remote.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_obfuscation_unsupported"></a>
+### ovpn_obfuscation_unsupported
+
+**severity:** `error`
+
+**The profile uses XOR obfuscation (scramble)**
+
+- **What happened:** The server expects packets masked by the XOR patch. The core does not support it, and without it the server does not answer. The server was not added.
+- **Why it happens:** The patch is not a part of OpenVPN; some providers build it in on their own.
+- **What you can do:**
+  - Ask the provider for a profile without scramble.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_pkcs12_unsupported"></a>
+### ovpn_pkcs12_unsupported
+
+**severity:** `error`
+
+**PKCS#12 keys are not supported**
+
+- **What happened:** The certificate and key of the profile are packed into a PKCS#12 container, which the core does not read. The server was not added.
+- **Why it happens:** PKCS#12 (.p12, .pfx) holds the certificate and key in one file.
+- **What you can do:**
+  - Unpack it with openssl pkcs12 -nodes and put the parts into the <ca>, <cert> and <key> blocks.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_proxy_ignored"></a>
+### ovpn_proxy_ignored
+
+**severity:** `warning` · **params:** `value`
+
+**OpenVPN: proxy from the profile not applied ({value})**
+
+- **What happened:** The profile tells OpenVPN to reach the server through a proxy. The program does not take it from the profile and connects directly.
+- **Why it happens:** The provider's profile is meant for networks where the server is reachable only through a proxy.
+- **What you can do:**
+  - Add the proxy as a server and choose it as the detour of this one.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_script_ignored"></a>
+### ovpn_script_ignored
+
+**severity:** `warning` · **params:** `value`
+
+**OpenVPN: script from the profile not run ({value})**
+
+- **What happened:** The profile asks to run a program ({value}). The program never runs scripts from profiles. The server is added.
+- **Why it happens:** On Linux such scripts usually set DNS; here the launcher does it itself.
+- **What you can do:**
+  - Nothing to do if the server works.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_syntax_invalid"></a>
+### ovpn_syntax_invalid
+
+**severity:** `error` · **params:** `line`
+
+**The profile is damaged: line {line}**
+
+- **What happened:** At line {line} a block or a quote is opened and never closed. The server was not added.
+- **Why it happens:** The file was cut short when it was copied or downloaded.
+- **What you can do:**
+  - Copy or download the profile again.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="ovpn_tap_unsupported"></a>
+### ovpn_tap_unsupported
+
+**severity:** `error` · **params:** `value`
+
+**TAP profiles are not supported, only TUN**
+
+- **What happened:** The profile asks for a {value} device, a tunnel of Ethernet frames. The core carries IP traffic only. The server was not added.
+- **Why it happens:** TAP is used to join a remote office network as if by cable.
+- **What you can do:**
+  - Ask the administrator for a TUN profile.
 
 **Where it comes from:**
 
@@ -2386,6 +2843,25 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`udp_over_tcp.version`](protocols/naive.md#body-udp-over-tcp-version) — the value does not fit the field → removed
 - [`openconnect`](protocols/openconnect.md)
   - [`user_agent`](protocols/openconnect.md#body-user-agent) — the value does not fit the field → removed
+- [`openvpn-client`](protocols/openvpn-client.md)
+  - [`allow_compression`](protocols/openvpn-client.md#body-allow-compression) — the value does not fit the field → removed
+  - [`auth_retry`](protocols/openvpn-client.md#body-auth-retry) — the value does not fit the field → removed
+  - [`compression`](protocols/openvpn-client.md#body-compression) — the value does not fit the field → removed
+  - [`compression_lzo`](protocols/openvpn-client.md#body-compression-lzo) — the value does not fit the field → removed
+  - [`fragment`](protocols/openvpn-client.md#body-fragment) — the value does not fit the field → removed
+  - [`key_direction`](protocols/openvpn-client.md#body-key-direction) — the value does not fit the field → removed
+  - [`mode`](protocols/openvpn-client.md#body-mode) — the value does not fit the field → removed
+  - [`mss_fix_mode`](protocols/openvpn-client.md#body-mss-fix-mode) — the value does not fit the field → removed
+  - [`network`](protocols/openvpn-client.md#body-network) — the value does not fit the field → removed
+  - [`servers.network`](protocols/openvpn-client.md#body-servers-network) — the value does not fit the field → removed
+  - [`tls.certificate_profile`](protocols/openvpn-client.md#body-tls-certificate-profile) — the value does not fit the field → removed
+  - [`tls.control_wrap.direction`](protocols/openvpn-client.md#body-tls-control-wrap-direction) — the value does not fit the field → removed
+  - [`tls.ns_certificate_type`](protocols/openvpn-client.md#body-tls-ns-certificate-type) — the value does not fit the field → removed
+  - [`tls.remote_certificate_tls`](protocols/openvpn-client.md#body-tls-remote-certificate-tls) — the value does not fit the field → removed
+  - [`tls.server_name_type`](protocols/openvpn-client.md#body-tls-server-name-type) — the value does not fit the field → removed
+  - [`tls.version_max`](protocols/openvpn-client.md#body-tls-version-max) — the value does not fit the field → removed
+  - [`tls.version_min`](protocols/openvpn-client.md#body-tls-version-min) — the value does not fit the field → removed
+  - [`topology`](protocols/openvpn-client.md#body-topology) — the value does not fit the field → removed
 - [`shadowsocks`](protocols/shadowsocks.md)
   - [`udp_over_tcp.version`](protocols/shadowsocks.md#body-udp-over-tcp-version) — the value does not fit the field → removed
 - [`socks`](protocols/socks.md)
@@ -2712,6 +3188,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`xhttp.uplink_data_placement`](protocols/_transports.md#body-xhttp-uplink-data-placement) — the value does not fit the field → removed
   - [`xhttp.x_padding_method`](protocols/_transports.md#body-xhttp-x-padding-method) — the value does not fit the field → removed
   - [`xhttp.x_padding_placement`](protocols/_transports.md#body-xhttp-x-padding-placement) — the value does not fit the field → removed
+
+<a id="xhttp_session_id_space"></a>
+### xhttp_session_id_space
+
+**severity:** `warning` · **params:** `path`, `value`
+
+**XHTTP: session id settings rejected**
+
+- **What happened:** The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the minimum length). The node was dropped, because the core rejects such an entry and would refuse to start the whole config.
+- **Why it happens:** The provider shortened the session id, for example to fit a CDN. The core requires more than 2.1 billion possible ids so that two clients never end up in one server-side session.
+- **What you can do:**
+  - Ask the provider to lengthen session_length (Base62 needs at least 6, hex at least 8) or widen session_table.
+  - Until then, use another node from the subscription.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="xray_cert_chain_pin_unsupported"></a>
 ### xray_cert_chain_pin_unsupported

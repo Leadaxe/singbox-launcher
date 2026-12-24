@@ -1,0 +1,116 @@
+{
+  "lx_backup": 4,
+  "exported_by": {
+    "app": "lxbox",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-24T00:00:00Z",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "helper-a",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "warp-a",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "tag": "helper-a"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "warp-b",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.3/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "tag": "helper-b"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "warp-c",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.4/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "tag": "helper-c"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "helper-c",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-3.com",
+        "server_port": 443,
+        "password": "testpass456"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "warp-d",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.5/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "tag": "helper-d"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "helper-d",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-4.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

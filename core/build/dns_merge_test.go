@@ -16,7 +16,7 @@ func unmarshalDNS(t *testing.T, raw json.RawMessage) map[string]interface{} {
 	return m
 }
 
-// TestMergeDNSSection_Basic — два сервера + строка rules; результат содержит обе секции.
+// TestMergeDNSSection_Basic — два сервера попадают в секцию без полей визарда.
 func TestMergeDNSSection_Basic(t *testing.T) {
 	tmpl := json.RawMessage(`{"servers": [], "strategy": "ipv4_only"}`)
 	cfg := DNSConfig{
@@ -24,7 +24,6 @@ func TestMergeDNSSection_Basic(t *testing.T) {
 			json.RawMessage(`{"tag":"primary","address":"1.1.1.1"}`),
 			json.RawMessage(`{"tag":"secondary","address":"8.8.8.8","description":"google","enabled":true}`),
 		},
-		RulesText: `[{"domain":"example.com","server":"primary"}]`,
 	}
 
 	got, err := MergeDNSSection(tmpl, cfg)
@@ -46,11 +45,6 @@ func TestMergeDNSSection_Basic(t *testing.T) {
 		if _, has := so["enabled"]; has {
 			t.Errorf("enabled must be stripped: %+v", so)
 		}
-	}
-
-	rules, _ := m["rules"].([]interface{})
-	if len(rules) != 1 {
-		t.Errorf("expected 1 rule, got %d", len(rules))
 	}
 
 	// Не задавали Final → fallback на первый enabled-server tag.

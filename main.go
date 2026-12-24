@@ -2,12 +2,14 @@ package main
 
 import (
 	_ "embed" // For embedding resource files (icons)
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -23,10 +25,12 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/linkscheme"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui"
+	"singbox-launcher/ui/aichat"
 )
 
 // Embedded resources (icons for the system tray)
@@ -99,6 +103,15 @@ func scheduleFirstRunNotice(controller *core.AppController, data paths.DataDir, 
 	})
 }
 
+// scheduleSettingsResetNotice — файл настроек был повреждён и сброшен: одно
+// окно в запуске, где это случилось.
+func scheduleSettingsResetNotice(controller *core.AppController, inTray bool) {
+	whenWindowVisible(controller, inTray, func(win fyne.Window) {
+		dialogs.ShowInfo(win, locale.T("Settings"),
+			locale.T("The settings file was damaged and has been reset. The old file is kept as settings.json.bad next to it."))
+	})
+}
+
 // hiddenDataNoticeDue — данные в системном каталоге скрыты маркером
 // portable.txt (paths.HiddenSystemData): Portable/Legacy, в AppDir/bin нет
 // state.json, а в системном DataDir он есть, и пользователь ещё не
@@ -127,7 +140,7 @@ func scheduleHiddenDataNotice(controller *core.AppController, l paths.Layout, di
 				}
 				if err := paths.RemovePortableMarker(l.App); err != nil {
 					debuglog.ErrorLog("hidden data notice: %v", err)
-					ui.ShowError(win, err)
+					dialogs.ShowError(win, err)
 					return
 				}
 				debuglog.WarnLog("storage: portable.txt removed to use the data found in %s; restarting", dir)
@@ -238,6 +251,44 @@ func waitForParent(pid int, exe string) string {
 	return ""
 }
 
+// trustedArgs — аргументы, которым можно верить. Система запускает лаунчер
+// как `-link "<ссылка>"`, и текст ссылки приходит извне: кавычка, которую не
+// закодировала вызывающая программа, закрыла бы аргумент, и остаток ссылки
+// стал бы флагами (`-purge-data -yes`). Поэтому после -link на первом месте
+// остаётся только сама ссылка. Свой перезапуск ставит -link последним
+// (core.restartArgs), и его флаги не теряются.
+func trustedArgs(args []string) []string {
+	if len(args) < 2 {
+		return args
+	}
+	switch first := args[1]; {
+	case first == "-"+linkscheme.FlagName || first == "--"+linkscheme.FlagName:
+		if len(args) > 3 {
+			return args[:3:3]
+		}
+	case strings.HasPrefix(first, "-"+linkscheme.FlagName+"=") || strings.HasPrefix(first, "--"+linkscheme.FlagName+"="):
+		return args[:2:2]
+	}
+	return args
+}
+
+// forgetLaunchLink убирает ссылку из аргументов процесса: показанная ссылка
+// не открывается второй раз после перезапуска лаунчера.
+func forgetLaunchLink() {
+	args := os.Args[:1:1]
+	for i := 1; i < len(os.Args); i++ {
+		name, _, inline := strings.Cut(strings.TrimLeft(os.Args[i], "-"), "=")
+		if name == linkscheme.FlagName && strings.HasPrefix(os.Args[i], "-") {
+			if !inline {
+				i++ // значение — следующим аргументом
+			}
+			continue
+		}
+		args = append(args, os.Args[i])
+	}
+	os.Args = args
+}
+
 // yesNo — значение флага для строки лога.
 func yesNo(b bool) string {
 	if b {
@@ -246,8 +297,33 @@ func yesNo(b bool) string {
 	return "no"
 }
 
+// trayMenu — the tray menu of the controller with the entrance to the AI chat
+// right under "Open": the controller itself does not know the windows.
+func trayMenu(controller *core.AppController) *fyne.Menu {
+	menu := controller.CreateTrayMenu()
+	chat := controller.AIChat()
+	if chat == nil {
+		return menu
+	}
+	item := fyne.NewMenuItem(aichat.EntranceLabel(chat), func() { // l10n-exempt: translated in ui/aichat
+		aichat.Open(controller.UIService.Application, chat)
+	})
+	items := make([]*fyne.MenuItem, 0, len(menu.Items)+1)
+	for i, m := range menu.Items {
+		items = append(items, m)
+		if !m.IsSeparator {
+			items = append(items, item)
+			items = append(items, menu.Items[i+1:]...)
+			break
+		}
+	}
+	menu.Items = items
+	return menu
+}
+
 // main is the application's entry point. It simply creates and runs the AppController.
 func main() {
+	os.Args = trustedArgs(os.Args)
 	// Parse command line arguments. Флаги разбираются до раскладки: -handoff
 	// (SPEC 139 §5) задаёт её сам.
 	autoStart := flag.Bool("start", false, "Automatically start VPN on launch")
@@ -259,6 +335,7 @@ func main() {
 	purgeYes := flag.Bool("yes", false, "Confirm -purge-data")
 	autostartFlag := flag.String(core.AutostartFlagName, "", "Windows: start the launcher at sign-in (on|off), print the result and exit")
 	handoffFlag := flag.String(core.HandoffFlagName, "", "Internal: layout of the launcher that restarted this one as administrator (<pid>|<mode>|<data>|<logs>)")
+	linkFlag := flag.String(linkscheme.FlagName, "", "Open an lxbox:// link (used by the system when a link is clicked)")
 	flag.Parse()
 
 	// SPEC 135: раскладка данных (AppDir/DataDir/LogDir) решается один раз,
@@ -292,6 +369,24 @@ func main() {
 	// значение пишется в HKCU того, кто входит в систему.
 	if *autostartFlag != "" {
 		os.Exit(core.AutostartCLI(*autostartFlag, exe, os.Stdout))
+	}
+
+	// SPEC 220: нажатие на ссылку в Windows и Linux стартует новый процесс.
+	// Лаунчер уже работает — ссылка уходит ему, и этот процесс кончается до
+	// логов и окна. Перезапущенный с повышением экземпляр её не отдаёт:
+	// работающий рядом — его родитель, который сейчас выйдет.
+	if *linkFlag != "" && parentPID == 0 {
+		err := linkscheme.Send(*linkFlag)
+		if err == nil {
+			os.Exit(0)
+		}
+		if !errors.Is(err, linkscheme.ErrNoInstance) {
+			fmt.Fprintf(os.Stderr, "singbox-launcher: pass the link to the running launcher: %v\n", err)
+		}
+	}
+	links := &core.LinkInbox{}
+	if *linkFlag != "" {
+		links.Deliver(*linkFlag)
 	}
 
 	// SPEC 139 §5 п. 6: перезапущенный с повышением экземпляр ждёт выхода
@@ -332,6 +427,10 @@ func main() {
 	if *glProbe || *glProbeLocal {
 		platform.RunGLProbeChild(layout.App, *glProbeLocal)
 	}
+
+	// macOS отдаёт ссылку событием, а не аргументом; до первого окна — иначе
+	// событие, которым лаунчер запустили, некому принять.
+	linkscheme.HandleOpenURL(func(link string) { go links.Deliver(link) })
 
 	// Create the application controller. If an error occurs, print it and exit the program.
 	// Use greyIconData for red icon (no separate red icon yet)
@@ -389,6 +488,13 @@ func main() {
 	// очередь, и выход произойдёт с первой же итерацией цикла.
 	platform.RegisterInstance(func() { fyne.Do(controller.GracefulExit) })
 
+	// SPEC 220: ссылки от следующих запусков. На macOS второго процесса нет.
+	if runtime.GOOS != "darwin" {
+		if err := linkscheme.Listen(links.Deliver); err != nil {
+			debuglog.InfoLog("links: this instance does not accept links from others: %v", err)
+		}
+	}
+
 	// Issue #105: в RDP-сессии Windows Server без GPU системный OpenGL — это
 	// «GDI Generic» 1.1, и окно Fyne молча не отрисовывается. Гейт проверяет
 	// версию GL в подпроцессе и при необходимости предлагает поставить Mesa3D
@@ -429,6 +535,7 @@ func main() {
 	if binDir != layout.App.Bin() {
 		locale.LoadExternalLocales(locale.GetLocaleDir(binDir))
 	}
+	locale.ResetDamagedSettings(binDir)
 	settings := locale.LoadSettings(binDir)
 	locale.SetLang(settings.Lang)
 	// Самолечение каталога после апдейта (SPEC 111): апдейт меняет только
@@ -488,6 +595,11 @@ func main() {
 	if settings.AutoPingAfterConnectMaxProxies > 0 {
 		controller.StateService.SetAutoPingMaxProxies(settings.AutoPingAfterConnectMaxProxies)
 		debuglog.InfoLog("Auto-ping: max-proxies cap overridden by user setting (auto_ping_after_connect_max_proxies=%d)", settings.AutoPingAfterConnectMaxProxies)
+	}
+	// AI chat (SPEC 223): the saved conversation is read from the disk, no
+	// network; goes before the Debug API port so that /aichat/* is served.
+	if chat := controller.AIChat(); chat != nil {
+		chat.Load()
 	}
 	// Optional debug-API (localhost:9263 by default). Off unless user toggled
 	// it on in the Diagnostics tab; token is generated on first enable.
@@ -569,7 +681,7 @@ func main() {
 						controller.UIService.TrayMenuUpdateMutex.Unlock()
 					}()
 
-					menu := controller.CreateTrayMenu()
+					menu := trayMenu(controller)
 					// Use recover to handle any panics during menu update
 					func() {
 						defer func() {
@@ -583,13 +695,14 @@ func main() {
 			})
 		}
 		controller.UIService.UpdateTrayMenuFunc = updateTrayMenu
+		aichat.OnUnseenChange(controller.AIChat(), updateTrayMenu)
 
 		// Initialize system tray immediately (required on macOS, works on Windows too)
 		// On macOS, system tray must be initialized BEFORE app.Run() to work properly
 		debuglog.InfoLog("System tray: Setting icon...")
 		desk.SetSystemTrayIcon(controller.UIService.GreyIconData)
 		debuglog.InfoLog("System tray: Creating initial menu...")
-		initialMenu := controller.CreateTrayMenu()
+		initialMenu := trayMenu(controller)
 		desk.SetSystemTrayMenu(initialMenu)
 		debuglog.InfoLog("System tray: Icon and menu initialized successfully")
 
@@ -632,7 +745,7 @@ func main() {
 							}
 							if err := platform.DisableMesa(layout.App); err != nil {
 								debuglog.ErrorLog("gl: disable Mesa3D from UI failed: %v", err)
-								ui.ShowError(win, err)
+								dialogs.ShowError(win, err)
 								return
 							}
 							// Тот же путь, что у кнопки Диагностики (SPEC 125 §6.2 R2/R5):
@@ -679,6 +792,11 @@ func main() {
 			if firstRunNoticeDue(controller.FileService, settings) {
 				scheduleFirstRunNotice(controller, layout.Data, *startInTray)
 			}
+			// settings.json не разобрался и отложен: язык, движок и сопряжение со
+			// службой сброшены — человек должен это узнать.
+			if locale.SettingsWereReset() {
+				scheduleSettingsResetNotice(controller, *startInTray)
+			}
 			// Данные в системном каталоге, скрытые portable.txt (новый zip
 			// распакован поверх папки после выключения Portable).
 			if dir, found := hiddenDataNoticeDue(layout, exe, settings); found {
@@ -690,6 +808,14 @@ func main() {
 			if servicePath, command, coreHint, due := controller.DaemonUnsafeServiceNotice(); due {
 				scheduleDaemonUnsafeNotice(controller, layout.Data, servicePath, command, coreHint, *startInTray)
 			}
+
+			// Ссылки — после первого кадра и после скрытия окна при -tray.
+			time.AfterFunc(firstRunNoticeDelay, func() {
+				links.Start(func(link string) {
+					forgetLaunchLink()
+					ui.OpenLink(controller, link)
+				})
+			})
 
 			// Auto-start VPN if -start flag is provided
 			if *autoStart {
@@ -719,7 +845,7 @@ func main() {
 
 	// Повышенный экземпляр виден по заголовку (SPEC 139 §3): TUN и очистки
 	// в нём работают, а автозапуск и Portable недоступны.
-	windowTitle := "Singbox Launcher"
+	windowTitle := "Singbox Launcher" // l10n-exempt: product name
 	if runtime.GOOS == "windows" && platform.IsElevated() {
 		windowTitle += " (" + locale.T("Administrator") + ")"
 	}
@@ -823,7 +949,7 @@ func main() {
 					// on huge subscriptions — same TUN-stampede risk as the
 					// connect-time path. SPEC 039 §1.3.
 					if max := controller.StateService.GetAutoPingMaxProxies(); max > 0 {
-						if count := len(controller.GetProxiesList()); count > max {
+						if count := len(controller.APIService.GetProxiesList()); count > max {
 							debuglog.InfoLog("auto-ping: skipped post-resume (proxies=%d > cap=%d); use Servers → Test or Cmd/Ctrl+P for manual ping", count, max)
 							return
 						}

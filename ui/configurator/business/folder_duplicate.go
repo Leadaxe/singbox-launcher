@@ -8,7 +8,7 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// DuplicateFolder — копия папки с её серверами (паритет L×Box, задача 806;
+// DuplicateFolderWithPrefix — копия папки с её серверами (паритет L×Box, задача 806;
 // решение владельца 12.12.2026: «копирования папок с узлами — это просят
 // юзеры»). Копия встаёт сразу под оригиналом и возвращается её индекс.
 //
@@ -18,8 +18,7 @@ import (
 //   - имена серверов — свободные: при той же политике «DE» становится «DE-2»
 //     (NODE_LINK.md §3: имя одно на всех своих, выключенных
 //     тоже); ссылки внутри копии идут за новым именем;
-//   - тег-политика и detour папки — как у оригинала; префикс — тот, что
-//     передан в DuplicateFolderWithPrefix (из окна — «X #2», 21.12.2026);
+//   - тег-политика и detour папки — как у оригинала, кроме префикса;
 //   - ссылки ВНУТРЬ папки (detour узла или папки на соседа, явный состав и
 //     умолчание авто-узла, член «вся папка») указывают на копию; ссылки
 //     наружу остаются как были.
@@ -33,13 +32,10 @@ import (
 //     одной машиной — узел копии входит как новая машина.
 //
 // Оригинал и внешние ссылки на его серверы не меняются.
-func DuplicateFolder(m *wizardmodels.WizardModel, folderID, name string) (int, error) {
-	return DuplicateFolderWithPrefix(m, folderID, name, FolderTagPrefix(m, folderID))
-}
-
-// DuplicateFolderWithPrefix — то же, с префиксом тегов копии prefix (окно
-// «Duplicate folder» подставляет NextFolderCopyPrefix: «X» → «X #2»). С другим
-// префиксом имена серверов копии свободны и остаются как у оригинала.
+//
+// prefix — префикс тегов копии: окно «Duplicate folder» подставляет
+// NextFolderCopyPrefix («X» → «X #2»). С другим префиксом имена серверов копии
+// свободны и остаются как у оригинала.
 func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, prefix string) (int, error) {
 	if m == nil {
 		return -1, fmt.Errorf("duplicate folder: no model")
@@ -102,7 +98,7 @@ func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, pref
 		if n.Kind == corestate.SourceKindChain {
 			continue // у цепочки своё имя в конфиге — остаётся в оригинале
 		}
-		c := cloneCanonicalNodeForMove(n)
+		c := cloneNodeForMove(n)
 		if tag := renamed[n.Tag]; tag != "" {
 			c.Tag = tag
 		}
@@ -113,6 +109,10 @@ func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, pref
 		if c.Detour != nil {
 			d := follow(*c.Detour, false)
 			c.Detour = &d
+		}
+		if c.HandshakeDetour != nil {
+			d := follow(*c.HandshakeDetour, false)
+			c.HandshakeDetour = &d
 		}
 		if c.Group != nil {
 			for i := range c.Group.Members {

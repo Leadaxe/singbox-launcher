@@ -28,6 +28,7 @@ package subscription
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -49,6 +50,7 @@ const (
 	OriginKindSingbox = state.OriginKindSingbox
 	OriginKindXray    = state.OriginKindXray
 	OriginKindWGIni   = state.OriginKindWGIni
+	OriginKindOvpn    = state.OriginKindOvpn
 )
 
 // NodeSourceFromOriginKind — ВХОД узла (configtypes.NodeSource*) по
@@ -80,6 +82,8 @@ func NodeSourceFromOriginKind(kind string) string {
 		return configtypes.NodeSourceURI
 	case OriginKindWGIni:
 		return configtypes.NodeSourceWGConf
+	case OriginKindOvpn:
+		return configtypes.NodeSourceOvpn
 	}
 	return ""
 }
@@ -377,6 +381,19 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 	// Endpoint под решёткой) и без исходного порядка ключей. Такой узел
 	// нельзя пересобрать из конфига провайдера: Regen разбирал бы нашу же
 	// ссылку.
+	// Профиль OpenVPN: тело целиком — один узел (контракт 1.1.251).
+	if bodyKind == BodyKindOvpn {
+		node, perr := ParseProfile(contentStr, "", skip)
+		if perr != nil {
+			st.warnRejected(perr)
+			st.rejectCoded(perr.Error(), rejectCodeOf(perr), OriginKindOvpn, contentStr)
+		} else if node != nil {
+			st.accept(node, OriginKindOvpn, contentStr)
+		}
+		st.finish()
+		return res, nil
+	}
+
 	if bodyKind == BodyKindWGConf {
 		converted, skippedBlocks := WGConfBodyToConvertedBlocks(contentStr)
 		if skippedBlocks > 0 {
@@ -397,7 +414,7 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 			// origin.raw ничего, и починить провайдерский конфиг было не по
 			// чему.
 			if block.Err != nil {
-				st.warn(fmt.Sprintf("record rejected: %v", block.Err))
+				st.warnRejected(block.Err)
 				st.rejectCoded(block.Err.Error(), rejectCodeOf(block.Err), OriginKindWGIni, block.Raw)
 				continue
 			}
@@ -558,7 +575,7 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 				// ErrUnsupportedScheme); секция схему опознала, но формы
 				// текст не прочитали — `form_unrecognized`. По тексту ошибки
 				// код здесь не выдумывается: текст у каждой стороны свой.
-				st.warn(fmt.Sprintf("record rejected: %v", err))
+				st.warnRejected(err)
 				st.rejectCoded(err.Error(), rejectCodeOf(err), OriginKindURI, line)
 				continue
 			}
@@ -598,7 +615,7 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 func (st *bodyParseState) acceptVPNLinkLine(line string, skip []map[string]string) {
 	nodes, origins, skipped, err := parseAmneziaVPNLinkWithOrigins(line, skip)
 	if err != nil {
-		st.warn(fmt.Sprintf("record rejected: %v", err))
+		st.warnRejected(err)
 		st.rejectCoded(err.Error(), rejectCodeOf(err), OriginKindURI, line)
 		return
 	}
@@ -631,6 +648,20 @@ func (st *bodyParseState) warnCoded(msg, code string, params map[string]string) 
 		Code:   code,
 		Params: params,
 	})
+	st.warn(msg)
+}
+
+// warnRejected — предупреждение об отклонённой записи: текст парсера и код
+// отказа с параметрами, если отказ его несёт. По коду причину переводит показ;
+// другого пути к ней нет, когда тело не дало ни одного узла: такой ответ
+// недостоверен, и отклонённая запись в состав не ложится.
+func (st *bodyParseState) warnRejected(err error) {
+	msg := fmt.Sprintf("record rejected: %v", err)
+	var rej *linkmap.RejectError
+	if errors.As(err, &rej) {
+		st.warnCoded(msg, rej.Code, rej.Params)
+		return
+	}
 	st.warn(msg)
 }
 

@@ -40,6 +40,7 @@ func finalReportModel(t *testing.T) *wizardmodels.WizardModel {
 	})
 	model.RulesLibraryMerged = true
 	model.Target = wizardtemplate.LocalTarget()
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	ApplyDNSVarsFromSettingsToModel(model)
 	return model
@@ -146,5 +147,51 @@ func TestFinalBuildRefusesSupersededAttempt(t *testing.T) {
 	}
 	if config.BuildReportReady() {
 		t.Error("обогнанная попытка объявила готовым чужой отчёт")
+	}
+}
+
+// Сборка конфига подключённой машины идёт тем же конвейером, что и своя. Её
+// ошибки не должны попасть в отчёт этого компьютера: по нему сводка AI-чата
+// отвечает, почему не работает VPN здесь.
+func TestMachineBuildKeepsOwnReport(t *testing.T) {
+	t.Cleanup(config.ResetBuildReport)
+	build := func(machineID, broken string) *wizardmodels.WizardModel {
+		model := finalReportModel(t)
+		model.MachineID = machineID
+		if machineID != "" {
+			model.Target = wizardtemplate.RemoteTarget("linux", "arm64")
+		}
+		model.PreviewNeedsParse = true
+		gen := &registryGenMock{out: &config.OutboundGenerationResult{
+			OutboundsJSON: []string{`{"type":"direct","tag":"node"}`},
+			BrokenChains:  []config.ChainDegradation{{Tag: broken, Name: broken, Reason: "позиция не найдена"}},
+		}}
+		if err := ParseAndPreview(stubStaleUIUpdater{model: model}, gen); err != nil {
+			t.Fatalf("ParseAndPreview: %v", err)
+		}
+		return model
+	}
+	has := func(entries []config.BuildReportEntry, subject string) bool {
+		for _, e := range entries {
+			if e.Kind == config.BuildReportChainFailed && strings.Contains(e.Subject, subject) {
+				return true
+			}
+		}
+		return false
+	}
+
+	if _, _, err := BuildFinalReportConfig(build("", "own-chain")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildRemoteConfig(build("router", "router-chain")); err != nil {
+		t.Fatal(err)
+	}
+	own, ready := config.BuildReportFor("")
+	if !ready || !has(own, "own-chain") || has(own, "router-chain") {
+		t.Errorf("отчёт этого компьютера после сборки машины: ready=%v %+v", ready, own)
+	}
+	router, ready := config.BuildReportFor("router")
+	if !ready || !has(router, "router-chain") || has(router, "own-chain") {
+		t.Errorf("отчёт машины: ready=%v %+v", ready, router)
 	}
 }

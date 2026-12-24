@@ -2,6 +2,8 @@ package core
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -28,19 +30,22 @@ func (f *debugAPIFacade) IsRunning() bool {
 	return f.ac.RunningState != nil && f.ac.RunningState.IsRunning()
 }
 
+// Узлы, активный узел и группа читаются из области своего ядра, а не активной
+// вкладки: при открытой вкладке Remote вызовы /state и /proxies отдавали бы
+// узлы чужой машины, у которой есть свои /remote/machines/{id}/….
 func (f *debugAPIFacade) GetProxiesList() []api.ProxyInfo {
-	return f.ac.GetProxiesList()
+	return f.ac.APIService.ProxiesListIn(services.ScopeLocal)
 }
 
 func (f *debugAPIFacade) GetActiveProxyName() string {
-	return f.ac.GetActiveProxyName()
+	return f.ac.APIService.ActiveProxyNameIn(services.ScopeLocal)
 }
 
 func (f *debugAPIFacade) GetSelectedClashGroup() string {
 	if f.ac.APIService == nil {
 		return ""
 	}
-	return f.ac.APIService.GetSelectedClashGroup()
+	return f.ac.APIService.SelectedClashGroupIn(services.ScopeLocal)
 }
 
 func (f *debugAPIFacade) GetSingboxVersion() string {
@@ -82,15 +87,45 @@ func (f *debugAPIFacade) GetLastUpdateSucceededAt() time.Time {
 	return f.ac.StateService.LastUpdateSucceededAt
 }
 
+// Сроки, за которые Debug API ждёт исход действия в классическом режиме.
+const (
+	debugAPIStartTimeout = 60 * time.Second
+	// debugAPIStartSettle — сколько ядро должно проработать, чтобы старт
+	// считался состоявшимся: отвергнутый на старте конфиг роняет его сразу.
+	debugAPIStartSettle = 2 * time.Second
+)
+
+// StartSingBox в классическом режиме ждёт исхода: nil — ядро работает. В
+// режиме службы запуск уходит в фон.
 func (f *debugAPIFacade) StartSingBox() error {
-	StartSingBoxProcess()
-	return nil
+	if f.ac.BackendMode() != BackendClassic || f.ac.ProcessService == nil {
+		_, err := f.ac.startCore()
+		return err
+	}
+	err := f.ac.StartCoreWait(debugAPIStartTimeout)
+	if errors.Is(err, errCoreWaitTimeout) {
+		return fmt.Errorf("the start has not finished in %d s and goes on (a password prompt or a question may be open)", int(debugAPIStartTimeout/time.Second))
+	}
+	return err
 }
 
-func (f *debugAPIFacade) StopSingBox() error {
-	StopSingBoxProcess()
-	return nil
+func (f *debugAPIFacade) StartCoreWait(wait time.Duration) error { return f.ac.StartCoreWait(wait) }
+
+func (f *debugAPIFacade) ReconnectCore(wait time.Duration) error { return f.ac.ReconnectCore(wait) }
+
+func (f *debugAPIFacade) StopCore(limit time.Duration) (bool, error) { return f.ac.StopCore(limit) }
+
+func (f *debugAPIFacade) CoreState() string { return f.ac.coreState() }
+
+func (f *debugAPIFacade) Snapshots() ([]debugapi.SnapshotInfo, error) { return f.ac.Snapshots() }
+
+func (f *debugAPIFacade) TakeSnapshot(name string) error { return f.ac.TakeSnapshot(name) }
+
+func (f *debugAPIFacade) RestoreSnapshot(name string) (bool, string, error) {
+	return f.ac.RestoreSnapshot(name)
 }
+
+func (f *debugAPIFacade) DeleteSnapshot(name string) error { return f.ac.DeleteSnapshot(name) }
 
 func (f *debugAPIFacade) PingAllProxies() error {
 	// The pingAllProxies implementation is a closure inside proxy_list_panel.go
@@ -115,18 +150,24 @@ func (f *debugAPIFacade) LoadState() (*state.State, error) {
 	return state.Load(platform.GetWizardStatePath(f.ac.FileService.Layout.Data))
 }
 
-// SaveState atomically writes state.json (SPEC 050 invariant — single
-// .tmp + Rename, fsync). We then mark the StateService dirty markers so
-// the next RebuildConfigIfDirty / Restart sees the change.
-func (f *debugAPIFacade) SaveState(s *state.State) error {
+// UpdateState правит state.json через state.Update и поднимает dirty-маркеры:
+// следующие RebuildConfigIfDirty и Restart увидят правку.
+func (f *debugAPIFacade) UpdateState(create bool, mutate func(*state.State) error) error {
 	if f.ac.FileService == nil {
 		return errors.New("FileService not initialized")
 	}
-	if s == nil {
-		return errors.New("nil state")
-	}
 	path := platform.GetWizardStatePath(f.ac.FileService.Layout.Data)
-	if err := s.Save(path); err != nil {
+	update := state.Update
+	if create {
+		update = state.UpdateOrCreate
+	}
+	written := false
+	err := update(path, func(s *state.State) error {
+		err := mutate(s)
+		written = err == nil
+		return err
+	})
+	if err != nil || !written {
 		return err
 	}
 	if f.ac.StateService != nil {
@@ -191,64 +232,102 @@ func (f *debugAPIFacade) NotifyStateChanged(target, machineID string) {
 	})
 }
 
-func (f *debugAPIFacade) UpdateSubscriptions() error {
-	if f.ac.ConfigService == nil {
-		return errors.New("config service not initialized")
-	}
-	// Run synchronously so the HTTP caller learns success/failure in-band.
-	// Per-source counts are exposed to humans through toasts, not through
-	// the JSON action contract — discard the result here.
-	_, err := f.ac.ConfigService.UpdateConfigFromSubscriptions()
-	return err
+// NotifyProfileCopied — то же событие, что у кнопки копирования настроек.
+func (f *debugAPIFacade) NotifyProfileCopied(machineID string) {
+	f.ac.publishStateWritten(events.StateSourceProfileCopy, []string{"external"}, constants.ConfigTargetRemote, machineID)
 }
 
-// debugAPIState holds a singleton-ish handle so main.go can Start/Stop it.
+func (f *debugAPIFacade) EngineMode() string { return string(f.ac.BackendMode()) }
+
+func (f *debugAPIFacade) LocalTransport() services.ProxyTransport {
+	return f.ac.LocalProxyTransport()
+}
+
+// SwitchProxy — тот же путь, что у вкладки Servers: выбор запоминается, трей
+// и список узлов обновляются.
+func (f *debugAPIFacade) SwitchProxy(group, name string) error {
+	if f.ac.APIService == nil {
+		return errors.New("APIService not initialized")
+	}
+	return f.ac.APIService.SwitchProxyVia(f.ac.LocalProxyTransport(), services.ScopeLocal, group, name)
+}
+
+// CoreLogLines — источник тот же, что у вкладки Core окна журналов: буфер
+// службы, иначе файл журнала ядра.
+func (f *debugAPIFacade) CoreLogLines(max int) ([]string, error) {
+	if lines, ok := f.ac.DaemonCoreLogLines(max); ok {
+		return lines, nil
+	}
+	if f.ac.FileService == nil {
+		return nil, errors.New("FileService not initialized")
+	}
+	return services.ReadLastLines(f.ac.CoreLogPath(), max)
+}
+
+// UpdateSubscriptions runs synchronously, so the HTTP caller learns the outcome
+// of every subscription and of the build in-band.
+func (f *debugAPIFacade) UpdateSubscriptions() (debugapi.SubscriptionsUpdate, error) {
+	if f.ac.ConfigService == nil {
+		return debugapi.SubscriptionsUpdate{}, errors.New("config service not initialized")
+	}
+	refresh, _, err := f.ac.ConfigService.updateSubscriptions(true)
+	out := debugapi.SubscriptionsUpdate{Refreshed: refresh.OK}
+	for _, failure := range refresh.Failures {
+		out.Failed = append(out.Failed, debugapi.SubscriptionFailure(failure))
+	}
+	return out, err
+}
+
+// Сервер Debug API — один на процесс и живёт до выхода: включение и
+// выключение API открывает и закрывает у него порт, а AI-чат (SPEC 223) зовёт
+// его обработчики и при выключенном API.
 var (
+	debugAPIMu     sync.Mutex
 	debugAPIServer *debugapi.Server
-	// debugAPIRemotePool переживает рестарты сервера: у пула фоновая
-	// горутина-уборщик, и создавать новый на каждый Start значило бы копить
-	// уборщиков. Stop закрывает транспорты, но пул остаётся переиспользуемым.
-	debugAPIRemotePool *services.TransportPool
 )
 
-// StartDebugAPI binds the debug-API server on 127.0.0.1:port with the given
-// bearer token. Safe to call more than once — subsequent calls restart.
-func (ac *AppController) StartDebugAPI(port int, token string) error {
+// DebugAPIServer — сервер Debug API; создаётся при первом обращении, без
+// порта. Порт открывает только StartDebugAPI.
+func (ac *AppController) DebugAPIServer() (*debugapi.Server, error) {
+	debugAPIMu.Lock()
+	defer debugAPIMu.Unlock()
 	if debugAPIServer != nil {
-		debugAPIServer.Stop()
-		debugAPIServer = nil
+		return debugAPIServer, nil
 	}
-	s, err := debugapi.New(&debugAPIFacade{ac: ac}, port, token)
+	s, err := debugapi.NewServer(&debugAPIFacade{ac: ac})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	ac.enableDebugAPIGroups(s)
+	debugAPIServer = s
+	return s, nil
+}
+
+// enableDebugAPIGroups подключает к серверу опциональные группы команд.
+func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 	// SPEC 100: remote-machines group. Реестр эфемерный (файловый, как у
-	// UI-панелей); пул транспортов — общий на процесс.
+	// UI-панелей); пул транспортов — общий на процесс, соединения без
+	// обращений он закрывает сам.
 	if ac.FileService != nil {
 		registry := services.NewRemoteRegistry(ac.FileService.Layout.Data)
-		if debugAPIRemotePool == nil {
-			debugAPIRemotePool = services.NewTransportPool(registry)
-		}
 		s.EnableRemote(&debugapi.RemoteAPI{
 			Registry: registry,
-			Pool:     debugAPIRemotePool,
+			Pool:     services.NewTransportPool(registry),
 			DataDir:  ac.FileService.Layout.Data,
 			CoreOutdated: func(running string) bool {
 				return CompareCoreVersion(running, constants.RequiredCoreVersion) == CoreVersionOlder
 			},
-			// SPEC 164: ручной прогон авто-деплоя и общий мьютекс файла
-			// состояния машины.
+			// SPEC 164: ручной прогон авто-деплоя.
 			AutoDeployRun: func(d services.RemoteDaemon, force bool) services.MachineAutoDeployOutcome {
 				return ac.AutoDeployMachine(d, "api", force)
 			},
-			MachineStateLock: ac.MachineStateLock,
 			// Issue #152: сборка конфига машины шагом Save её Мастера. Хук
 			// читается на каждый вызов — UI ставит его позже старта API.
 			RebuildConfig: func(id string) (string, error) {
 				if ac.MachineConfigRebuildFunc == nil {
 					return "", debugapi.ErrBuilderUnavailable
 				}
-				return ac.MachineConfigRebuildFunc(id)
+				return ac.RebuildMachineConfig(id)
 			},
 			// UI-override (SPEC 100 §3.8): хуки читаются на КАЖДЫЙ вызов, а не
 			// снимаются здесь — Debug API может стартовать раньше, чем UI
@@ -280,31 +359,48 @@ func (ac *AppController) StartDebugAPI(port int, token string) error {
 	if df := ac.debugAPIDaemonFacade(); df != nil {
 		s.EnableDaemon(df)
 	}
+	s.EnableStateCopies(func() debugapi.StateCopies { return ac.StateCopies })
+	s.EnableMixinPreview(ac.configBeforeMixins)
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})
-	debugAPIServer = s
-	debugAPIServer.Start()
+}
+
+// StartDebugAPI opens the debug-API port on 127.0.0.1:port with the given
+// bearer token. Safe to call more than once — subsequent calls restart.
+func (ac *AppController) StartDebugAPI(port int, token string) error {
+	s, err := ac.DebugAPIServer()
+	if err != nil {
+		return err
+	}
+	s.Stop()
+	if err := s.Listen(port, token); err != nil {
+		return err
+	}
+	s.Start()
 	return nil
 }
 
-// StopDebugAPI shuts the server down if running. No-op otherwise.
+// StopDebugAPI closes the debug-API port. No-op when it is not open.
 func (ac *AppController) StopDebugAPI() {
-	if debugAPIServer == nil {
-		return
-	}
-	debugAPIServer.Stop()
-	debugAPIServer = nil
-	if debugAPIRemotePool != nil {
-		debugAPIRemotePool.CloseAll()
+	if s := currentDebugAPIServer(); s != nil {
+		s.Stop()
 	}
 }
 
 // DebugAPIAddr returns the bound "127.0.0.1:port" string if running,
 // otherwise empty. Useful for the UI to show a copyable example URL.
 func (ac *AppController) DebugAPIAddr() string {
-	if debugAPIServer == nil {
-		return ""
+	if s := currentDebugAPIServer(); s != nil {
+		return s.Addr()
 	}
-	return debugAPIServer.Addr()
+	return ""
+}
+
+// currentDebugAPIServer — уже созданный сервер или nil: вопрос «открыт ли
+// порт» его не заводит.
+func currentDebugAPIServer() *debugapi.Server {
+	debugAPIMu.Lock()
+	defer debugAPIMu.Unlock()
+	return debugAPIServer
 }

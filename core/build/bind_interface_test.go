@@ -41,7 +41,7 @@ func substituteRouteForBindIface(t *testing.T, value, autoDetect string) map[str
 		"auto_detect_interface": {Scalar: autoDetect},
 		"bind_interface":        {Scalar: value},
 	}
-	out, _, err := template.SubstituteVarsInJSONCanon([]byte(tpl), vars, resolved, template.LocalTarget())
+	out, _, err := template.SubstituteVarsInJSONCanonWarnings([]byte(tpl), vars, resolved, template.LocalTarget())
 	if err != nil {
 		t.Fatalf("substitute: %v", err)
 	}

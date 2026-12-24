@@ -74,7 +74,21 @@ type CanonicalEmitResult struct {
 // пользователей сменились бы конфиговые имена: протухли бы выборы в cache.db
 // ядра и ссылки, адресующие финальный тег. Поэтому отбор здесь идёт последним
 // действием цикла, а не первым.
+//
+// В журнал о переименованиях и битых узлах не пишет: списки окна зовут её на
+// каждую перерисовку. Пишет сборка (EmitSources с Log).
 func EmitCanonicalSource(ps ProxySource, sourceIndex int, tagCounts map[string]int) *CanonicalEmitResult {
+	return emitCanonicalSource(ps, sourceIndex, tagSlots{counts: tagCounts})
+}
+
+// tagSlots — счётчик финальных тегов; log — писать ли в журнал, кто получил
+// суффикс и какой узел не собрался.
+type tagSlots struct {
+	counts map[string]int
+	log    bool
+}
+
+func emitCanonicalSource(ps ProxySource, sourceIndex int, slots tagSlots) *CanonicalEmitResult {
 	res := &CanonicalEmitResult{}
 	cs := ps.Canonical
 	if cs == nil {
@@ -88,7 +102,7 @@ func EmitCanonicalSource(ps ProxySource, sourceIndex int, tagCounts map[string]i
 	emittedNum := 0
 	for i := range cs.Nodes {
 		cn := &cs.Nodes[i]
-		node, err := buildCanonicalNode(cs, cn, emittedNum+1, tagCounts)
+		node, err := buildCanonicalNode(cs, cn, emittedNum+1, slots)
 		if err == errCanonicalChainDeferred {
 			// Цепочка тег-машину здесь не проходит (её тег задан прямо и
 			// уникализации не подлежит) — значит и номера не потребляет.
@@ -100,7 +114,9 @@ func EmitCanonicalSource(ps ProxySource, sourceIndex int, tagCounts map[string]i
 			if cn.Enabled {
 				res.Warnings = append(res.Warnings,
 					locale.Tf(emitNodeNotEmittableText, cn.Tag, err))
-				debuglog.WarnLog("canonical: node %q is not emitted: %v", cn.Tag, err)
+				if slots.log {
+					debuglog.WarnLog("canonical: node %q is not emitted: %v", cn.Tag, err)
+				}
 			}
 			continue
 		}
@@ -127,6 +143,7 @@ func EmitCanonicalSource(ps ProxySource, sourceIndex int, tagCounts map[string]i
 // а маршрут цепочки целиком выражен её позициями. Само ребро резолвится
 // позже, единым резолвом (nodelink_resolve.go).
 func applyCanonicalDetourLink(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, node *ParsedNode) {
+	stampPendingHandshakeDetour(cn, node)
 	if cn.Detour != nil {
 		node.CanonicalDetour = cn.Detour
 		return
@@ -138,12 +155,12 @@ func applyCanonicalDetourLink(cs *configtypes.CanonicalSource, cn *configtypes.C
 }
 
 // buildCanonicalNode — один канонический узел → ParsedNode с финальным тегом.
-func buildCanonicalNode(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, tagCounts map[string]int) (*ParsedNode, error) {
+func buildCanonicalNode(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, slots tagSlots) (*ParsedNode, error) {
 	switch cn.Kind {
 	case canonicalKindServer:
-		return buildCanonicalServer(cs, cn, num, tagCounts)
+		return buildCanonicalServer(cs, cn, num, slots)
 	case canonicalKindAuto:
-		return buildCanonicalAuto(cs, cn, num, tagCounts)
+		return buildCanonicalAuto(cs, cn, num, slots)
 	case canonicalKindChain:
 		// Цепочка узлом здесь НЕ становится: её позиции ссылаются на теги,
 		// окончательные только после обхода ВСЕХ источников, поэтому её
@@ -165,7 +182,7 @@ const (
 
 // buildCanonicalServer — server-узел: тело как есть, метаданные для фильтров
 // и переменных — из тела и происхождения.
-func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, tagCounts map[string]int) (*ParsedNode, error) {
+func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, slots tagSlots) (*ParsedNode, error) {
 	if len(cn.Body) == 0 {
 		return nil, fmt.Errorf("server node has no body")
 	}
@@ -187,10 +204,11 @@ func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 	}
 
 	scheme := canonicalSchemeFromType(obType)
+	server, port := configtypes.BodyAddress(outbound)
 	node := &ParsedNode{
 		Scheme:      scheme,
-		Server:      canonicalString(outbound["server"]),
-		Port:        canonicalInt(outbound["server_port"]),
+		Server:      server,
+		Port:        port,
 		Outbound:    outbound,
 		EmitBody:    cn.Body,
 		IdentityTag: cn.Tag,
@@ -204,13 +222,13 @@ func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 	// SPEC 132: обратный путь «финальный тег → узел состояния».
 	node.CanonicalLink = configtypes.NodeLink{FolderID: cs.FolderID, Tag: cn.Tag}
 	applyCanonicalDisplay(node, cn)
-	node.Tag = applyEmissionTagMachine(node, cs, cn, num, tagCounts)
+	node.Tag = applyEmissionTagMachine(node, cs, cn, num, slots)
 	return node, nil
 }
 
 // buildCanonicalAuto — провайдерская Auto-группа. Состав резолвится на
 // проходе 2 (члены — NodeLink); здесь фиксируются тип, опции и финальный тег.
-func buildCanonicalAuto(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, tagCounts map[string]int) (*ParsedNode, error) {
+func buildCanonicalAuto(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, slots tagSlots) (*ParsedNode, error) {
 	if cn.Group == nil {
 		return nil, fmt.Errorf("auto node has no group")
 	}
@@ -239,7 +257,7 @@ func buildCanonicalAuto(cs *configtypes.CanonicalSource, cn *configtypes.Canonic
 		CanonicalLink: configtypes.NodeLink{FolderID: cs.FolderID, Tag: cn.Tag},
 	}
 	applyCanonicalDisplay(node, cn)
-	node.Tag = applyEmissionTagMachine(node, cs, cn, num, tagCounts)
+	node.Tag = applyEmissionTagMachine(node, cs, cn, num, slots)
 	outbound["tag"] = node.Tag
 	// Члены и умолчание — ссылки NodeLink; без folderId внутри контейнера
 	// они адресуют СВОЙ контейнер (NODE_LINK.md §5.1 № 8) — одно правило на
@@ -410,7 +428,7 @@ func canonicalPolicyInput(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 //
 // У корневого узла политики нет: финальный тег = сырой (SPEC Т2). Маски в
 // каноне не существует — её место занял сырой тег.
-func applyEmissionTagMachine(node *ParsedNode, cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, tagCounts map[string]int) string {
+func applyEmissionTagMachine(node *ParsedNode, cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, num int, slots tagSlots) string {
 	tag := canonicalPolicyInput(cs, cn, node)
 	if cn.RuleTag != "" {
 		tag = cn.RuleTag
@@ -420,10 +438,13 @@ func applyEmissionTagMachine(node *ParsedNode, cs *configtypes.CanonicalSource, 
 		tag = applyCanonicalTagPolicy(node, cs.TagPrefix, cs.TagPostfix, num)
 	}
 	tag = textnorm.NormalizeProxyDisplay(tag)
-	if tagCounts == nil {
+	switch {
+	case slots.counts == nil:
 		return tag
+	case slots.log:
+		return subscription.MakeTagUnique(tag, slots.counts, "Parser")
 	}
-	return subscription.MakeTagUnique(tag, tagCounts, "Parser")
+	return subscription.UniqueTag(tag, slots.counts)
 }
 
 // applyCanonicalTagPolicy — prefix + сырой тег + postfix с раскрытием
@@ -494,20 +515,4 @@ func canonicalSchemeFromType(t string) string {
 func canonicalString(v interface{}) string {
 	s, _ := v.(string)
 	return s
-}
-
-func canonicalInt(v interface{}) int {
-	switch x := v.(type) {
-	case float64:
-		return int(x)
-	case int:
-		return x
-	case json.Number:
-		n, err := x.Int64()
-		if err != nil {
-			return 0
-		}
-		return int(n)
-	}
-	return 0
 }

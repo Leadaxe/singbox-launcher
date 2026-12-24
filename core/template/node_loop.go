@@ -617,27 +617,6 @@ func (s *NodeScope) VarsMap(base map[string]string) map[string]string {
 	return out
 }
 
-// EvalNodeFilter — значение `#filter` для узла; nil-фильтр истинен. Видны
-// имена узла, переменные пресета, глобали (varsMap) и `@runtime.*`;
-// отсутствующее значение — ложь без предупреждения.
-func EvalNodeFilter(filter interface{}, scope *NodeScope, varsMap map[string]string, target TargetSpec) bool {
-	if filter == nil {
-		return true
-	}
-	resolved := make(map[string]ResolvedVar, len(varsMap)+len(scope.Resolved))
-	types := make(map[string]string, len(scope.Types))
-	for k, v := range varsMap {
-		resolved[k] = ResolvedVar{Scalar: v}
-	}
-	for k, v := range scope.Resolved {
-		resolved[k] = v
-	}
-	for k, v := range scope.Types {
-		types[k] = v
-	}
-	return evaluateCond(filter, types, resolved, target.Normalized())
-}
-
 // NodeFilterEval — `#filter` одного пресета над списком узлов (SPEC 197).
 // Тот же результат, что EvalNodeFilter на каждом узле, но карта переменных
 // пресета строится один раз, а имена узла накладываются на неё на время

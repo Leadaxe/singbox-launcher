@@ -14,6 +14,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -208,7 +209,7 @@ func openErrorJournalWindow(ac *core.AppController, topic string) {
 			fn()
 		}
 	})
-	top := container.NewHBox(filter, copyBtn, clearBtn)
+	top := container.NewHBox(fynewidget.FitSelect(filter), copyBtn, clearBtn)
 	win.SetContent(container.NewBorder(top, nil, nil, nil, container.NewVScroll(box)))
 	win.SetOnClosed(func() {
 		errorJournalWindow = nil

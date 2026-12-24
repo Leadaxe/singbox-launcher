@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -75,11 +76,15 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	secretEntry := widget.NewPasswordEntry()
 	secretEntry.SetPlaceHolder(locale.T("only for a plain-h2c daemon; leave empty for mTLS"))
 
+	// Колесо над полями двигает форму, а не уходит в поле.
+	wheel := components.NewWheelThrough()
+	inviteField, _ := wheel.WrapMultiline(inviteEntry, inviteEntry)
+
 	// Обычный путь — одно приглашение: в нём уже есть и адрес, и отпечаток
 	// сервера, а мандатом служит клиентский сертификат (mTLS).
 	form := widget.NewForm(
-		widget.NewFormItem(locale.T("Name"), nameEntry),
-		widget.NewFormItem(locale.T("Invite"), inviteEntry),
+		widget.NewFormItem(locale.T("Name"), wheel.Wrap(nameEntry)),
+		widget.NewFormItem(locale.T("Invite"), inviteField),
 		widget.NewFormItem(locale.T("Platform"), goosSelect),
 		widget.NewFormItem(locale.T("Architecture"), goarchSelect),
 	)
@@ -94,7 +99,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 		widget.NewFormItem(locale.T("Secret"), secretEntry),
 	)
 	advanced := widget.NewAccordion(
-		widget.NewAccordionItem(locale.T("Advanced (address, secret)"), advancedForm),
+		widget.NewAccordionItem(locale.T("Advanced (address, secret)"), wheel.Wrap(advancedForm)),
 	)
 
 	hint := widget.NewLabel(locale.T(addHintText))
@@ -112,7 +117,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	docsLink.OnTapped = func() {
 		if err := platform.OpenURL(constants.RemoteDaemonDocsURL); err != nil {
 			debuglog.ErrorLog("add machine: open docs link: %v", err)
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 		}
 	}
 
@@ -121,12 +126,12 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 
 	cancelBtn := widget.NewButton(locale.T("Cancel"), func() { win.Close() })
 	importBtn := widget.NewButton(locale.T("Import from file…"), func() {
-		if importMachines(ac, win) {
+		importMachines(ac, win, func() {
 			if onAdded != nil {
 				onAdded()
 			}
 			win.Close()
-		}
+		})
 	})
 	addBtn := widget.NewButton(locale.T("Add"), nil)
 	addBtn.Importance = widget.HighImportance
@@ -177,7 +182,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 
 	body := container.NewVBox(
 		hint,
-		inviteCmdRow,
+		wheel.Wrap(inviteCmdRow),
 		docsLink,
 		widget.NewSeparator(),
 		form,
@@ -189,7 +194,9 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	// заведомо длиннее окна, а без gutter полоса ложится поверх правого края
 	// полей ввода. Канонический хелпер проекта — тот же, что в окне
 	// подключения и настройках.
-	win.SetContent(container.NewPadded(components.WrapInScrollWithGutter(body)))
+	scroll := components.WrapInScrollWithGutter(body)
+	wheel.SetScroll(scroll)
+	win.SetContent(container.NewPadded(scroll))
 	// Высота с запасом под раскрытый Advanced: при 520 форма упиралась в низ
 	// окна и появлялась прокрутка на ровном месте.
 	win.Resize(fyne.NewSize(520, 570))
@@ -199,22 +206,25 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 
 // importMachines сливает в реестр машины из remote-daemons.json другой папки
 // данных (прежняя portable-копия): уже известные адреса пропускаются.
-// Ошибки — в окне win; true — импорт прошёл, сводка — в главном окне.
-func importMachines(ac *core.AppController, win fyne.Window) bool {
-	path, ok, err := platform.PickOpenFile(locale.T("Load remote-daemons.json from another folder"), []string{"json"})
-	if err != nil || !ok {
-		if err == platform.ErrNativeDialogUnavailable {
-			dialog.ShowError(fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")), win)
-		} else if err != nil {
-			debuglog.WarnLog("add machine: open dialog: %v", err)
+// Ошибки — в окне win; импорт прошёл — сводка в главном окне и done.
+func importMachines(ac *core.AppController, win fyne.Window, done func()) {
+	fynewidget.PickNative(win, func() (string, bool, error) {
+		return platform.PickOpenFile(locale.T("Load remote-daemons.json from another folder"), []string{"json"})
+	}, func(path string, ok bool, err error) {
+		if err != nil || !ok {
+			if err == platform.ErrNativeDialogUnavailable {
+				dialog.ShowError(fmt.Errorf("%s", locale.T("Native file dialog is unavailable. Install zenity or kdialog and try again.")), win)
+			} else if err != nil {
+				debuglog.WarnLog("add machine: open dialog: %v", err)
+			}
+			return
 		}
-		return false
-	}
-	n, err := services.NewRemoteRegistry(ac.FileService.Layout.Data).ImportFrom(path)
-	if err != nil {
-		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Import failed"), err), win)
-		return false
-	}
-	dialog.ShowInformation(locale.T("Import"), locale.Tf("Imported %d remote servers", n), ac.UIService.MainWindow)
-	return true
+		n, err := services.NewRemoteRegistry(ac.FileService.Layout.Data).ImportFrom(path)
+		if err != nil {
+			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("Import failed"), err), win)
+			return
+		}
+		dialog.ShowInformation(locale.T("Import"), locale.Tf("Imported %d remote servers", n), ac.UIService.MainWindow)
+		done()
+	})
 }

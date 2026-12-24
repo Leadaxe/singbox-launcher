@@ -9,7 +9,6 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
-	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
@@ -73,12 +72,11 @@ func TestLocalProfileIgnoresRemoteMark(t *testing.T) {
 		t.Errorf("local profile loaded with target %q, want local", loaded.Target)
 	}
 
-	ac := &AppController{FileService: &services.FileService{Layout: layout, ConfigPath: filepath.Join(binDir, "config.json")}}
 	snap, _, err := buildSnapshotFromState(loaded, layout, nil, td)
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
-	res, err := build.BuildConfig(ac.buildContextFromState(loaded, snap, td))
+	res, err := build.Build(stateBuildInputs(loaded, snap, td, layout.Data))
 	if err != nil {
 		t.Fatalf("BuildConfig: %v", err)
 	}

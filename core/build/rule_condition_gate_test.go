@@ -41,7 +41,7 @@ func TestPresetRuleConditionGate(t *testing.T) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	frags, warns, ok := ExpandPreset(&p, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
+	frags, warns, ok := ExpandPresetWithGlobals(&p, nil, nil, nil, template.TargetSpec{GOOS: "darwin", GOARCH: "amd64"}.Normalized())
 	if !ok {
 		t.Fatalf("expand failed: %v", warns)
 	}

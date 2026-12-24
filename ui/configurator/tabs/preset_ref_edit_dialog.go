@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"image/color"
 	"sort"
 	"strconv"
@@ -89,7 +88,7 @@ func showEditPresetRefDialog(
 	if tplPreset == nil {
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
-			fmt.Sprintf("Preset '%s' not found in current template. Delete this rule?", pr.Ref),
+			locale.Tf("Preset '%s' not found in current template. Delete this rule?", pr.Ref),
 			func(ok bool) {
 				if !ok {
 					return
@@ -97,6 +96,7 @@ func showEditPresetRefDialog(
 				model.PresetRefs = append(model.PresetRefs[:idx], model.PresetRefs[idx+1:]...)
 				wizardmodels.CompactRuleOrderIndices(model, wizardmodels.SlotKindPresetRef, idx)
 				presenter.MarkAsChanged()
+				presenter.RefreshAfterPresetToggle()
 				refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 			},
 			guiState.Window,
@@ -123,6 +123,8 @@ func showEditPresetRefDialog(
 	// itemRefs хранит ссылку на ВЕСЬ блок (label+control в обёртке) для show/hide через if.
 	itemRefs := make(map[string]*fyne.Container, len(tplPreset.Vars))
 	formItems := make([]fyne.CanvasObject, 0, len(tplPreset.Vars)*3)
+	// Колесо над полями двигает форму, а не уходит в поле.
+	wheel := components.NewWheelThrough()
 
 	isVarVisible := func(v *wizardtemplate.PresetVar) bool {
 		for _, ref := range v.If {
@@ -335,7 +337,13 @@ func showEditPresetRefDialog(
 			blockChildren = []fyne.CanvasObject{wid}
 		} else {
 			labelWidget := widget.NewLabel(title + ":")
-			blockChildren = []fyne.CanvasObject{labelWidget, wid}
+			field := wid
+			if e, ok := wid.(*widget.Entry); ok && e.MultiLine {
+				field, _ = wheel.WrapMultiline(e, e)
+			} else if ok {
+				field = wheel.Wrap(e)
+			}
+			blockChildren = []fyne.CanvasObject{labelWidget, field}
 			gateLabels[v.Name] = labelWidget
 		}
 		if c, ok := wid.(fyne.Disableable); ok {
@@ -387,7 +395,7 @@ func showEditPresetRefDialog(
 	if len(presetRefSRSEntries(pr, tplPreset)) > 0 {
 		srsOptionsForm = dialogs.NewRuleSetOptionsForm(pr.SrsOptions,
 			wizardbusiness.EnsureDefaultAvailableOutbounds(wizardbusiness.GetAvailableOutbounds(model)), nil)
-		formContent.Add(srsOptionsForm.Box)
+		formContent.Add(wheel.Wrap(srsOptionsForm.Box))
 	}
 
 	// ===== JSON tab: preview эмитнутого fragment'а =====
@@ -422,6 +430,7 @@ func showEditPresetRefDialog(
 	// правом слоте резервирует 14pt под бегунок.
 	formInnerScroll := container.NewBorder(nil, nil, nil, components.NewScrollGutter(), formContent)
 	formScroll := container.NewVScroll(formInnerScroll)
+	wheel.SetScroll(formScroll)
 	formTabItem := container.NewTabItem(locale.T("Form"), formScroll)
 	jsonTabItem := container.NewTabItem(locale.T("JSON"), jsonContent)
 	presetTabItem := container.NewTabItem(locale.T("Preset"), presetContent)
@@ -463,6 +472,9 @@ func showEditPresetRefDialog(
 
 	convertButton := widget.NewButton(locale.T("Convert to user rule(s)"), nil)
 	convertButton.Importance = widget.LowImportance
+	if !presetConvertible(tplPreset) {
+		convertButton.Hide()
+	}
 
 	buttons := container.NewHBox(
 		convertButton,
@@ -502,33 +514,27 @@ func showEditPresetRefDialog(
 		}
 		wizardmodels.PinRequiredRules(model)
 		presenter.MarkAsChanged()
+		// От переменных пресета зависят состав и имена его групп.
+		presenter.RefreshAfterPresetToggle()
 		editWindow.Close()
 		refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 	}
 	convertButton.OnTapped = func() {
-		mergedVars := make(map[string]string, len(working))
-		for _, v := range tplPreset.Vars {
-			val := working[v.Name]
-			if val != "" {
-				mergedVars[v.Name] = val
-			} else {
-				mergedVars[v.Name] = v.Default
-			}
-		}
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
-			fmt.Sprintf("Convert '%s' to user-defined rule(s)? You will lose the link to the template — future template updates won't apply.", tplPreset.Label),
+			presetConvertQuestion(model, tplPreset, working),
 			func(ok bool) {
 				if !ok {
 					return
 				}
-				converted := convertPresetRefToUserRules(model, tplPreset, mergedVars, pr.Enabled)
+				converted := convertPresetRefToUserRules(model, tplPreset, pr, working)
 				if converted == 0 {
 					return
 				}
 				model.PresetRefs = append(model.PresetRefs[:idx], model.PresetRefs[idx+1:]...)
 				wizardmodels.CompactRuleOrderIndices(model, wizardmodels.SlotKindPresetRef, idx)
 				presenter.MarkAsChanged()
+				presenter.RefreshAfterPresetToggle()
 				editWindow.Close()
 				refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 			},
@@ -542,6 +548,7 @@ func showEditPresetRefDialog(
 	editWindow.SetCloseIntercept(func() {
 		editWindow.Close()
 	})
+	presenter.HoldCloseWhileOpen(editWindow)
 	editWindow.Show()
 }
 

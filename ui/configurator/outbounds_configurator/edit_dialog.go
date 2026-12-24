@@ -4,6 +4,7 @@ package outbounds_configurator
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -27,6 +28,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/textnorm"
+	"singbox-launcher/ui/components"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -71,7 +73,7 @@ func ShowEditDialog(
 	// если есть). Используем для populate формы. Для direct entries — это просто
 	// existing as-is.
 	displayBody := existing
-	if existing != nil && existing.Ref != "" && editPresenter != nil {
+	if existing != nil && (existing.Ref != "" || len(existing.Updates) > 0) && editPresenter != nil {
 		// SPEC 058-R-N: для referenced entries (ref != "") body live из template/preset.
 		// Используем тот же pipeline что Preview tab — wizardbusiness.ResolveMergedOutbound
 		// сначала прогоняет sync + MergeOutboundUpdatesInPlace на копии parserConfig
@@ -238,6 +240,15 @@ func ShowEditDialog(
 		}
 		defValEntry.SetText(body)
 	}
+	// У urltest умолчания нет, сборка его не выпускает: поле недоступно.
+	syncDefaultField := func() {
+		if displayBody != nil && displayBody.Type == "urltest" {
+			defValEntry.Disable()
+			return
+		}
+		defValEntry.Enable()
+	}
+	syncDefaultField()
 
 	// AddOutbounds: direct-out, reject checkboxes + checkboxes for other tags
 	directCheck := widget.NewCheck("direct-out", nil) // l10n-exempt: wire tag
@@ -289,10 +300,9 @@ func ShowEditDialog(
 	rawScroll := container.NewScroll(rawEntry.Object())
 	rawScroll.SetMinSize(fyne.NewSize(400, 360))
 
-	// Raw documentation button (opens ParserConfig.md "Секция outbounds")
+	// Raw documentation button
 	rawDocButton := widget.NewButton(locale.T("📖 Documentation"), func() {
-		docURL := "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/ParserConfig.md#%D1%81%D0%B5%D0%BA%D1%86%D0%B8%D1%8F-outbounds"
-		if err := platform.OpenURL(docURL); err != nil {
+		if err := platform.OpenURL(directionFilterDocURL); err != nil {
 			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("failed to open documentation"), err), parent)
 		}
 	})
@@ -367,6 +377,27 @@ func ShowEditDialog(
 
 	autoTabContent := autoForm.Content(autoHint, autoModeLabel)
 
+	templateAndTarget := func() (*template.TemplateData, template.TargetSpec) {
+		if editPresenter != nil {
+			if m := editPresenter.Model(); m != nil {
+				return m.TemplateData, m.Target
+			}
+		}
+		return nil, template.TargetSpec{}
+	}
+	// applyEditedConfig — тело cfg в ту форму, в которой Направление хранится.
+	applyEditedConfig := func(cfg *config.Direction) {
+		if existing != nil {
+			td, tgt := templateAndTarget()
+			build.EditDirection(cfg, *existing, td, tgt)
+		}
+	}
+	// directionFromRaw — тело Направления по тексту вкладки JSON.
+	directionFromRaw := func() (config.Direction, error) {
+		td, tgt := templateAndTarget()
+		return build.DirectionFromJSON([]byte(rawEntry.Text()), existing, td, tgt)
+	}
+
 	// buildConfigForPreview builds a config.Direction snapshot based on
 	// the authoritative source (settings form or raw JSON). Routes by
 	// `editSource`, not `currentTab` — preview tab itself doesn't host edits,
@@ -377,8 +408,8 @@ func ShowEditDialog(
 	// preview tab + syncFormToRaw work before the user has typed a name.
 	buildConfigForPreview := func(requireTag bool) (*config.Direction, error) {
 		if editSource == "raw" {
-			var cfg config.Direction
-			if err := json.Unmarshal([]byte(rawEntry.Text()), &cfg); err != nil {
+			cfg, err := directionFromRaw()
+			if err != nil {
 				return nil, fmt.Errorf("%s: %w", locale.T("invalid JSON"), err)
 			}
 			if strings.TrimSpace(cfg.Tag) == "" {
@@ -395,45 +426,13 @@ func ShowEditDialog(
 			if requireTag {
 				return nil, fmt.Errorf("%s", locale.T("tag is required"))
 			}
-			tag = "_preview_"
+			tag = "_preview_" // l10n-exempt: placeholder tag
 		}
-		// SPEC 104: Направление — всегда selector. Автовыбор задаётся полем
-		// Auto (вкладка «Автовыбор») и разворачивается в парный urltest на
-		// сборке; отдельного типа записи для него нет.
-		const obType = "selector"
-
-		cfg := &config.Direction{
-			Tag:  tag,
-			Type: obType,
-		}
-		// SPEC 104: комментарий формой не правится (его роль взяло имя), но
-		// и не теряется: у шаблонных записей это осмысленный текст, который
-		// уедет в конфиг, если имя не задано.
-		if displayBody != nil {
-			cfg.Comment = displayBody.Comment
-		}
-		// SPEC 104: выключение — свойство записи, форма его не меняет
-		// (переключатель живёт в списке), поэтому переносим как есть.
-		if displayBody != nil {
-			cfg.Disabled = displayBody.Disabled
-		}
-		if displayBody != nil && displayBody.Options != nil {
-			cfg.Options = make(map[string]interface{})
-			for k, v := range displayBody.Options {
-				cfg.Options[k] = v
-			}
-			// A selector must not carry urltest-only keys. If the user switched
-			// an edited urltest → selector, the wholesale copy above would leak
-			// url/interval/tolerance into the selector and produce an invalid
-			// config.json (sing-box rejects unknown selector fields).
-			if obType == "selector" {
-				delete(cfg.Options, "url")
-				delete(cfg.Options, "interval")
-				delete(cfg.Options, "tolerance")
-			}
-		} else {
-			cfg.Options = map[string]interface{}{"interrupt_exist_connections": true}
-		}
+		// Тип, комментарий, выключение и options форма не показывает: они
+		// остаются, какими были у записи.
+		body := build.DirectionFormBase(displayBody)
+		body.Tag = tag
+		cfg := &body
 
 		// SPEC 104: Направление с автогруппой. Настройки берутся из тех же
 		// виджетов, что и у самостоятельного urltest, но уезжают в Auto —
@@ -477,64 +476,6 @@ func ShowEditDialog(
 		return cfg, nil
 	}
 
-	// SPEC 058-R-N: applyEditedConfig.
-	// Для direct entries (existing.Ref=="") — body inline, copy existing's Updates
-	// (если есть юзерские правки накопленные — preserve).
-	// Для referenced entries (existing.Ref!="") — вычисляем diff cfg → merged_base
-	// и обновляем USER patch в updates[]. Body fields в cfg не идут в save (referenced
-	// entries thin — body live из template/preset).
-	applyEditedConfig := func(cfg *config.Direction) {
-		if existing == nil {
-			return
-		}
-		cfg.Ref = existing.Ref
-		if cfg.Ref == "" {
-			// Direct entry: preserve existing Updates (на случай legacy с USER patch).
-			if len(existing.Updates) > 0 {
-				cfg.Updates = append([]config.OutboundUpdate(nil), existing.Updates...)
-			}
-			return
-		}
-		// Referenced entry: diff cfg против merged_base без USER patch.
-		var td *template.TemplateData
-		var tgt template.TargetSpec
-		if editPresenter != nil {
-			if m := editPresenter.Model(); m != nil {
-				td = m.TemplateData
-				tgt = m.Target
-			}
-		}
-		// merged_base = resolved template/preset body + active preset patches
-		// (без USER patch — он и есть результат этого edit).
-		baseEntry := *existing
-		baseEntry.Updates = filterOutUserPatch(existing.Updates)
-		mergedBase := build.MergeOutboundUpdates(baseEntry, td, tgt)
-		// Referenced entry резолвится из template/preset ПО ТЕГУ. Переименование
-		// рвёт эту связь: на следующей сборке lookup по новому тегу не найдёт
-		// тело, и в config.json уедет заглушка с пустым type (sing-box бракует
-		// весь конфиг). То же — уже осиротевшая ссылка (тег исчез из шаблона):
-		// mergedBase.Type пуст, diff'ить не от чего. В обоих случаях
-		// материализуем запись в direct: тело формы (то, что юзер видит и
-		// сохраняет) становится inline, ссылка и patch-стек отбрасываются.
-		if cfg.Tag != existing.Tag || (td != nil && strings.TrimSpace(mergedBase.Type) == "") {
-			cfg.Ref = ""
-			cfg.Updates = nil
-			return
-		}
-		diff := build.OutboundFieldDiff(*cfg, mergedBase)
-		// updates[] = existing preset patches + новый USER patch (или без него если diff пуст).
-		// explicit=true: правку делает живой пользователь в форме. Только
-		// это отличает осознанную очистку поля («убрал умолчание») от
-		// артефакта с тем же содержимым — по патчу они неразличимы.
-		cfg.Updates = build.UpsertUserPatch(
-			append([]config.OutboundUpdate(nil), baseEntry.Updates...),
-			diff,
-			true,
-		)
-		// Strip body fields — referenced entries thin.
-		stripDirectBodyForReferenced(cfg)
-	}
-
 	// originalTag — тег, с которым форма открылась; пусто при создании.
 	// Ссылки переписываем только при РЕАЛЬНОЙ смене, поэтому исходное имя
 	// нужно запомнить до правок.
@@ -568,13 +509,32 @@ func ShowEditDialog(
 		wizardbusiness.RenameDirection(editPresenter.Model(), originalTag, strings.TrimSpace(newTag))
 	}
 
+	// linkRefused — круг ссылок: причина показана, сохранять нельзя.
+	linkRefused := func(cfg config.Direction) bool {
+		if editPresenter == nil {
+			return false
+		}
+		var probe config.Direction
+		raw, err := json.Marshal(cfg)
+		if err != nil || json.Unmarshal(raw, &probe) != nil {
+			return false
+		}
+		applyEditedConfig(&probe)
+		refusal := wizardbusiness.DirectionRefusal(editPresenter.Model(), originalTag, probe)
+		if refusal == "" {
+			return false
+		}
+		dialog.ShowError(errors.New(refusal), dialogWin)
+		return true
+	}
+
 	save := func() {
 		// Route by editSource (where user actually typed) instead of currentTab.
 		// Save from Preview tab must use whatever was last edited, not always
 		// the form path.
 		if editSource == "raw" {
-			var cfg config.Direction
-			if err := json.Unmarshal([]byte(rawEntry.Text()), &cfg); err != nil {
+			cfg, err := directionFromRaw()
+			if err != nil {
 				dialog.ShowError(fmt.Errorf("%s: %w", locale.T("invalid JSON"), err), dialogWin)
 				return
 			}
@@ -596,6 +556,9 @@ func ShowEditDialog(
 					dialog.ShowError(err, dialogWin)
 					return
 				}
+			}
+			if linkRefused(cfg) {
+				return
 			}
 			renameRefs(cfg.Tag)
 			scopeKind, idx := getScopeFromForm()
@@ -620,6 +583,9 @@ func ShowEditDialog(
 			dialog.ShowError(err, dialogWin)
 			return
 		}
+		if linkRefused(*cfg) {
+			return
+		}
 		renameRefs(cfg.Tag)
 		scopeKind, idx := getScopeFromForm()
 
@@ -632,14 +598,16 @@ func ShowEditDialog(
 		}
 	}
 
+	// Колесо над полями двигает форму; список других тегов листается сам.
+	wheel := components.NewWheelThrough()
 	form := container.NewVBox(
 		widget.NewLabel(locale.T("Tag")),
-		tagEntry,
+		wheel.Wrap(tagEntry),
 		autoTwinCheck,
 		widget.NewLabel(locale.T("Node filter (regular expression body; empty = every node)")),
-		filterValBox,
+		wheel.Wrap(filterValBox),
 		widget.NewLabel(locale.T("Default node (regular expression; first match wins)")),
-		container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry),
+		wheel.Wrap(container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry)),
 		widget.NewLabel(locale.T("Extra options offered in the picker")),
 		container.NewHBox(directCheck, blockCheck),
 		scrollOther,
@@ -653,6 +621,7 @@ func ShowEditDialog(
 	widthSpacer.SetMinSize(fyne.NewSize(400, 0))
 	scrollContent := container.NewStack(widthSpacer, formWithGap)
 	dialogScroll := container.NewScroll(scrollContent)
+	wheel.SetScroll(dialogScroll)
 	dialogScroll.SetMinSize(fyne.NewSize(400, 400))
 
 	// Preview tab: uses preview cache from the wizard model (via editPresenter.Model()).
@@ -708,24 +677,10 @@ func ShowEditDialog(
 			return
 		}
 
-		// SPEC 057-R-N: preview должен показывать final emit. Form/Raw отдают
-		// base body (без Updates[] стека), но emit применяет patches от preset'ов.
-		// Подмешиваем Updates от existing → merge → preview через final body.
-		// Без этого preview proxy-out не отфильтрует RU ноды (filters лежат в
-		// Updates[].patch, а cfg.Filters пуст), хотя в config.json фильтр сработает.
-		if existing != nil && len(existing.Updates) > 0 {
-			cfg.Updates = append([]config.OutboundUpdate(nil), existing.Updates...)
-			var td *template.TemplateData
-			var tgt template.TargetSpec
-			if editPresenter != nil {
-				if m := editPresenter.Model(); m != nil {
-					td = m.TemplateData
-					tgt = m.Target
-				}
-			}
-			merged := build.MergeOutboundUpdates(*cfg, td, tgt)
-			cfg = &merged
-		}
+		// Preview — тело, которое сборка взяла бы после Save, с набранным сейчас.
+		td, tgt := templateAndTarget()
+		edited := build.EditedDirection(*cfg, existing, td, tgt)
+		cfg = &edited
 
 		// Ensure preview cache is up to date.
 		errorCount, err := wizardbusiness.RebuildNodePool(model)
@@ -761,7 +716,7 @@ func ShowEditDialog(
 				if node.Label != "" {
 					text = node.Label
 				} else if node.Server != "" {
-					text = fmt.Sprintf("%s:%d", node.Server, node.Port)
+					text = configtypes.AddressText(node.Server, node.Port)
 				} else {
 					text = node.Scheme
 				}
@@ -832,25 +787,22 @@ func ShowEditDialog(
 	// syncRawToForm parses the Raw tab JSON and updates Settings form fields (tag, type, comment, filters, etc.).
 	// Called when user switches from Raw to Settings so the form reflects the raw JSON.
 	//
-	// SPEC 058-R-N: для referenced entries (cfg.Ref != "") Raw содержит thin
-	// shape (tag+ref+updates без body) — populate из этого даст пустую форму.
-	// Re-merge с template: build.MergeOutboundUpdates резолвит base body и
-	// applies updates → получаем full merged view для populate.
+	// Для записи по ссылке Raw содержит thin shape — тело собирает
+	// directionFromRaw.
 	syncRawToForm := func() {
-		var cfg config.Direction
-		if err := json.Unmarshal([]byte(rawEntry.Text()), &cfg); err != nil {
+		display, err := directionFromRaw()
+		if err != nil {
 			return // invalid JSON: leave form as is
 		}
-		if strings.TrimSpace(cfg.Tag) == "" {
+		if strings.TrimSpace(display.Tag) == "" {
 			return
 		}
-		// Re-merge для referenced entries — иначе форма обнуляется.
-		display := cfg
-		if cfg.Ref != "" && editPresenter != nil {
-			if m := editPresenter.Model(); m != nil {
-				display = build.MergeOutboundUpdates(cfg, m.TemplateData, m.Target)
-			}
+		// Чего форма не показывает (ключи options, чужие ключи отбора), она
+		// берёт отсюда: иначе Save с неё вернул бы удалённое в JSON.
+		if display.Options == nil {
+			display.Options = map[string]interface{}{}
 		}
+		displayBody = &display
 		tagEntry.SetText(display.Tag)
 
 		// SPEC 104: в форму кладём ТЕЛО регулярки и признак инверсии.
@@ -861,6 +813,7 @@ func ShowEditDialog(
 
 		defBody, _ := configtypes.DirectionFilterTag(display.PreferredDefault)
 		defValEntry.SetText(defBody)
+		syncDefaultField()
 		directCheck.SetChecked(false)
 		blockCheck.SetChecked(false)
 		for _, c := range otherTagChecks {
@@ -914,7 +867,7 @@ func ShowEditDialog(
 		rawEntry.SetText(string(b))
 	}
 
-	autoScroll := container.NewScroll(autoTabContent)
+	autoScroll := components.WheelScroll(autoTabContent, container.NewScroll)
 	autoScroll.SetMinSize(fyne.NewSize(400, 400))
 	autoTabItem := container.NewTabItem(locale.T("Auto-select"), autoScroll)
 

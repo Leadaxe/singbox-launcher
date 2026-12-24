@@ -12,7 +12,7 @@ import (
 // TestMergePresets_NoopWhenEmpty — пустой ctx → routeRaw возвращается как есть.
 func TestMergePresets_NoopWhenEmpty(t *testing.T) {
 	raw := json.RawMessage(`{"rules":[{"protocol":"dns","action":"hijack-dns"}]}`)
-	out, err := MergePresetsIntoRoute(raw, PresetMergeContext{})
+	out, _, _, err := mergePresetsIntoRouteNamed(raw, PresetMergeContext{})
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestMergePresets_AppendsActivePresetRule(t *testing.T) {
 			presetRule("private-ips", nil, true),
 		},
 	}
-	out, err := MergePresetsIntoRoute(raw, ctx)
+	out, _, _, err := mergePresetsIntoRouteNamed(raw, ctx)
 	if err != nil {
 		t.Fatalf("merge: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestMergePresets_DisabledPresetRefSkipped(t *testing.T) {
 			presetRule("x", nil, false),
 		},
 	}
-	out, _ := MergePresetsIntoRoute(raw, ctx)
+	out, _, _, _ := mergePresetsIntoRouteNamed(raw, ctx)
 	// noop — preset disabled, hasAnyPresetRef false.
 	if string(out) != string(raw) {
 		t.Errorf("disabled preset should be noop, got %s", out)
@@ -92,7 +92,7 @@ func TestMergePresets_BrokenRefWarningSkip(t *testing.T) {
 			presetRule("nonexistent", nil, true),
 		},
 	}
-	out, err := MergePresetsIntoRoute(raw, ctx)
+	out, _, _, err := mergePresetsIntoRouteNamed(raw, ctx)
 	if err != nil {
 		t.Fatalf("should not fail on broken ref: %v", err)
 	}

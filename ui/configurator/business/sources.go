@@ -7,12 +7,14 @@
 package business
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 )
@@ -37,6 +39,13 @@ import (
 // обязана отчитаться при любом исходе, и «ничего не добавлено, всё уже есть»
 // — тоже исход, а не молчание.
 func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) {
+	return AppendNamedSources(ctx, input, "")
+}
+
+// AppendNamedSources — то же с именем от вызывающего (имя файла): его
+// получает узел, у которого своего имени нет, — то же правило, что у папки
+// (AppendNodesToFolder).
+func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResult, error) {
 	var res AddSourcesResult
 	model := ctx.Model()
 	updater := ctx
@@ -48,6 +57,7 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 		return res, err
 	}
 	subs := parsed.Subscriptions
+	before := modelCopyForEdit(model)
 
 	// Build URL/URI lookup maps for de-dup.
 	existingURLs := make(map[string]struct{}, len(model.Sources))
@@ -96,7 +106,7 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 		}
 		// tag_prefix derived from URL fragment (#abvpn → "abvpn:") иначе
 		// generated `1:`, `2:` per index.
-		prefix := tagPrefixFromSubscriptionFragment(subURL)
+		prefix := subscription.TagPrefixFromURL(subURL)
 		if prefix == "" {
 			prefix = GenerateTagPrefix(idx)
 		}
@@ -127,6 +137,9 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 			existingURIs[uri] = struct{}{}
 		}
 		node := parsed.Nodes[i]
+		if defaultTag != "" && parsed.Unnamed[i] {
+			node.Tag = defaultTag
+		}
 		node.Tag = claimRootTag(strings.TrimSpace(node.Tag))
 		reseedTailscaleStateDir(&node)
 		model.Sources = append(model.Sources, corestate.Source{
@@ -191,6 +204,11 @@ func AppendURLsToSources(ctx UIUpdater, input string) (AddSourcesResult, error) 
 
 	if added == 0 {
 		return res, nil
+	}
+
+	if refusal := relinkRefusal(before, model); refusal != "" {
+		model.Sources = before.Sources
+		return AddSourcesResult{}, errors.New(refusal)
 	}
 
 	// Bump revision & refresh UI.

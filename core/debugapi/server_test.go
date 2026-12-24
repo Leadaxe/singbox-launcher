@@ -1,6 +1,8 @@
 package debugapi
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"singbox-launcher/api"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
@@ -45,6 +48,9 @@ type fakeFacade struct {
 	// а не деталь.
 	rebuilds    int
 	rebuildErrV error
+
+	transport services.ProxyTransport
+	coreLog   []string
 }
 
 func (f *fakeFacade) IsRunning() bool                 { return f.running }
@@ -62,9 +68,23 @@ func (f *fakeFacade) GetPathsInfo() paths.PathsInfo {
 func (f *fakeFacade) GetLauncherVersion() string          { return "v-test" }
 func (f *fakeFacade) GetLastUpdateSucceededAt() time.Time { return f.lastSuccess }
 func (f *fakeFacade) StartSingBox() error                 { return nil }
-func (f *fakeFacade) StopSingBox() error                  { return nil }
-func (f *fakeFacade) UpdateSubscriptions() error          { return f.updateErr }
-func (f *fakeFacade) PingAllProxies() error               { return nil }
+func (f *fakeFacade) CoreState() string {
+	if f.running {
+		return "connected"
+	}
+	return "disconnected"
+}
+func (f *fakeFacade) StartCoreWait(time.Duration) error            { return nil }
+func (f *fakeFacade) ReconnectCore(time.Duration) error            { return nil }
+func (f *fakeFacade) StopCore(time.Duration) (bool, error)         { return !f.running, nil }
+func (f *fakeFacade) Snapshots() ([]SnapshotInfo, error)           { return nil, nil }
+func (f *fakeFacade) TakeSnapshot(string) error                    { return nil }
+func (f *fakeFacade) RestoreSnapshot(string) (bool, string, error) { return false, "", nil }
+func (f *fakeFacade) DeleteSnapshot(string) error                  { return nil }
+func (f *fakeFacade) UpdateSubscriptions() (SubscriptionsUpdate, error) {
+	return SubscriptionsUpdate{}, f.updateErr
+}
+func (f *fakeFacade) PingAllProxies() error { return nil }
 func (f *fakeFacade) RebuildConfigIfDirty() error {
 	f.rebuilds++
 	return f.rebuildErrV
@@ -80,9 +100,22 @@ func (f *fakeFacade) LoadState() (*state.State, error) {
 	return f.stateValue, nil
 }
 
-func (f *fakeFacade) SaveState(s *state.State) error {
+func (f *fakeFacade) UpdateState(create bool, mutate func(*state.State) error) error {
+	s, err := f.LoadState()
+	if create && errors.Is(err, state.ErrNotFound) {
+		s, err = state.New(), nil
+	}
+	if err != nil {
+		return fmt.Errorf("load state: %w", err)
+	}
+	if err := mutate(s); err != nil {
+		if errors.Is(err, state.ErrUnchanged) {
+			return nil
+		}
+		return err
+	}
 	if f.saveStateErr != nil {
-		return f.saveStateErr
+		return fmt.Errorf("save state: %w", f.saveStateErr)
 	}
 	f.savedState = s
 	f.stateValue = s
@@ -109,10 +142,22 @@ func (f *fakeFacade) ReadCurrentLogLevel() (string, bool, error) {
 }
 
 func (f *fakeFacade) NotifyStateChanged(target, machineID string) {}
+func (f *fakeFacade) NotifyProfileCopied(string)                  {}
 func (f *fakeFacade) SendNotification(title, body string) string {
 	f.notified = append(f.notified, title+"|"+body)
 	return "system"
 }
+func (f *fakeFacade) EngineMode() string { return "classic" }
+func (f *fakeFacade) LocalTransport() services.ProxyTransport {
+	if f.transport != nil {
+		return f.transport
+	}
+	return services.NewClashTransport("", "")
+}
+func (f *fakeFacade) SwitchProxy(group, name string) error {
+	return f.LocalTransport().SwitchProxy(group, name)
+}
+func (f *fakeFacade) CoreLogLines(int) ([]string, error) { return f.coreLog, nil }
 
 // freeLocalPort binds :0 then closes, returning the port. Good enough for
 // server-under-test tests on a dev box.

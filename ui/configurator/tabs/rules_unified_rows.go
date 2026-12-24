@@ -11,6 +11,7 @@
 package tabs
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -181,7 +182,8 @@ func buildSinglePresetRefRow(
 		// Пикер целей правила (SPEC 205): корневые узлы — в ветке Servers.
 		outSel = treepick.NewFit(nil, "")
 		outSel.Title = locale.T("Outbound")
-		outSel.SetOptions(options, currentVal, wizardbusiness.RuleTargetChoices(model))
+		outSel.SetOptions(options, currentVal,
+			wizardbusiness.MarkLostRuleTarget(model, availableOutbounds, currentVal, false, wizardbusiness.RuleTargetChoices(model)))
 		outSel.OnChanged = func(value string) {
 			// SPEC 129 Н4: выбор умолчания — сброс к нему, ключ снимается;
 			// пустое значение — тоже «нет ключа» (Н3).
@@ -220,6 +222,22 @@ func buildSinglePresetRefRow(
 		enableCh.Disable()
 	}
 	enableCh.OnChanged = func(on bool) {
+		if on {
+			// Пресет приносит свои группы и правки Направлений.
+			refusal := wizardbusiness.RelinkRefusal(model, func(after *wizardmodels.WizardModel) {
+				for _, p := range after.PresetRefs {
+					if p != nil && p.Ref == pr.Ref {
+						p.Enabled = true
+					}
+				}
+			})
+			if refusal != "" {
+				enableCh.Checked = false // SetChecked позвал бы этот же обработчик
+				enableCh.Refresh()
+				dialog.ShowError(errors.New(refusal), guiState.Window)
+				return
+			}
+		}
 		if on && len(srsEntries) > 0 && model.DataDir != "" &&
 			!services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
 			if srsBtn != nil {
@@ -264,8 +282,8 @@ func buildSinglePresetRefRow(
 
 	delBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DeleteIcon(), func() {
 		dialog.ShowConfirm(
-			"Confirmation",
-			fmt.Sprintf("Delete preset '%s'?", labelText),
+			locale.T("Confirmation"),
+			locale.Tf("Delete preset '%s'?", labelText),
 			func(ok bool) {
 				if !ok {
 					return
@@ -274,6 +292,7 @@ func buildSinglePresetRefRow(
 				model.PresetRefs = append(model.PresetRefs[:deletedIdx], model.PresetRefs[deletedIdx+1:]...)
 				wizardmodels.CompactRuleOrderIndices(model, wizardmodels.SlotKindPresetRef, deletedIdx)
 				presenter.MarkAsChanged()
+				presenter.RefreshAfterPresetToggle()
 				refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 			},
 			guiState.Window,
@@ -291,7 +310,7 @@ func buildSinglePresetRefRow(
 
 	// SRS-облачко: показываем если preset (с учётом текущих vars) содержит
 	// remote rule_set'ы которые ещё не скачаны. На клик — скачивание всех
-	// remote rule_set'ов preset'а через services.DownloadSRSGroup.
+	// remote rule_set'ов preset'а через services.DownloadSRSGroupTo.
 	// Когда юзер выключит var управляющий remote rule_set (например geoip_enabled)
 	// → presetRefSRSEntries вернёт пустой list → облачко исчезнет.
 	var srsHF *fynewidget.HoverForwardTTButton
@@ -398,7 +417,7 @@ func makePresetSRSButton(
 				*enableOnSuccess = false
 				if pr != nil {
 					pr.Enabled = true
-					presenter.RefreshDNSListAndSelects()
+					presenter.RefreshAfterPresetToggle()
 				}
 			}
 			presenter.MarkAsChanged()
@@ -414,7 +433,7 @@ func makePresetSRSButton(
 //
 // SPEC 056: используется при toggle preset-ref enable/disable, чтобы решить
 // — нужен ли full Rules tab rebuild + RefreshOutboundOptions. При false →
-// preset влияет только на route rule (через ExpandPreset) → достаточно
+// preset влияет только на route rule (через ExpandPresetForNodes) → достаточно
 // уже выполненного MarkAsChanged.
 func presetHasAddOutbounds(tpl *wizardtemplate.Preset) bool {
 	if tpl == nil {

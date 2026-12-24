@@ -53,6 +53,14 @@ the cause; the frequent ones:
 If the line says something else, attach `sing-box.log` and the launcher log to an
 issue.
 
+### "The config was not built": Default direction is not available
+
+The chosen Default direction cannot be used — it is a subscription node, switched off
+or missing — and `proxy-out`, which would replace it, is switched off or missing too.
+Switch `proxy-out` or the chosen Direction on (Configurator → **Directions**) or choose
+another Default direction (**Rules**), then **Save**. Until then the previous
+`config.json` is used; if there was none, the VPN does not start.
+
 ### `x509` and other certificate errors
 
 A subscription does not update, nodes fail, and the log has a certificate error. What
@@ -213,6 +221,48 @@ same archive too.
   containers it does have; export a WireGuard/AmneziaWG profile from Amnezia instead.
 
 Details: [Protocols.md — input forms that are not links](Protocols.md#input-forms-that-are-not-links).
+
+### An OpenVPN profile (`.ovpn`) is not accepted
+
+The error window names the reason; when the profile was opened with
+**Load .ovpn file…**, its title is "The profile was not loaded". If the profile came from
+a subscription, there is no window: the subscription shows an update error, its previous
+servers stay, and the reason is on the **Overview** tab of the subscription's window, under
+"Why nodes were rejected:", and on the **Final** tab.
+
+| The message begins with | Why | What to do |
+|---|---|---|
+| `TAP profiles are not supported, only TUN` | The profile joins the remote network as if by cable (`dev tap`); the core carries IP traffic only | Ask the administrator for a TUN profile |
+| `The profile refers to a separate file: …` | A certificate or key lies in a file next to the profile, not inside it | Open **Add server** → OpenVPN, enter the address and choose the files with **From file…** next to the certificate and key fields; or ask for a profile with the certificates inside |
+| `The private key is protected by a passphrase` | The core cannot open such a key | Remove the passphrase: `openssl pkey -in client.key -out client-plain.key`, put the result into the `<key>` block of the profile and add it again |
+| `PKCS#12 keys are not supported` | The certificate and key are packed into one `.p12` / `.pfx` file | Unpack it: `openssl pkcs12 -in client.p12 -nodes`, put the parts into the `<ca>`, `<cert>` and `<key>` blocks and remove the `pkcs12` line |
+| `The profile uses XOR obfuscation (scramble)` | The server expects masked packets; the core does not support that | Ask the provider for a profile without `scramble` |
+| `The profile asks for a one-time code` | The profile has `static-challenge`: a code on every connection, which the launcher cannot ask for | Ask the administrator for a profile without a one-time code |
+| `This is a server profile, a client one is needed` | The server's own configuration file was taken | Take the client profile: it has the lines `client` and `remote` |
+| `The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2` | Only one of them can be used | Leave the block that the server uses, delete the rest |
+| `The profile is damaged: line …` | A block or a quote is opened and never closed, usually because the file was cut short | Download or copy the profile again |
+| `Required field ifconfig is missing` | A static key profile (`secret`) without the addresses of both sides | Ask for the full profile with the `ifconfig` line |
+| `This file is not an OpenVPN profile.` | Another file was chosen in **Load .ovpn file…** | Choose the `.ovpn` file |
+
+### An OpenVPN server asks for a username and password
+
+The profile says that the server signs in by username and password but does not contain
+them, or names a separate file with them. Such a profile is added with the warning "The
+profile asks for a username and password"; the server will refuse the connection until
+they are filled in.
+
+- **The server is already added** — fill in **Username** and **Password** on the
+  **Settings** tab of its window in **Sources**, then **Save**.
+- **The server is in a subscription** — edits there last until the next update of the
+  subscription. Choose **Duplicate to servers** in the server's menu, fill in the copy and
+  turn it on.
+- **You are filling in Add server → OpenVPN** — **Load .ovpn file…** shows "The profile
+  asks for a username and password. Enter them below."
+
+Many providers issue a separate username and password for manual setup, not the ones for
+the account on their site.
+
+Details: [Protocols.md — OpenVPN profile](Protocols.md#openvpn-profile-ovpn).
 
 ### Hand edits to `config.json` disappear
 
@@ -520,7 +570,7 @@ PowerShell **as administrator**.
 Inside the state dir: `daemon.json` (settings), `last_good.json` (the last config that
 started), `clients.json` (paired clients). On macOS and Windows the core binary is the
 service's protected copy of the launcher's core, with its install record beside it
-(`sing-box-lxd.install.json`); see [DAEMON_AND_REMOTE.md §2.1](DAEMON_AND_REMOTE.md#21-the-service-runs-a-root-owned-copy-of-the-core-spec-136).
+(`sing-box-lxd.install.json`); see [DAEMON_AND_REMOTE.md §2.1](DAEMON_AND_REMOTE.md#21-the-service-runs-a-root-owned-copy-of-the-core).
 
 `daemon.json` keys (fork guide
 [§3](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.md#3-daemonjson--the-daemons-settings)),

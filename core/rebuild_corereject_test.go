@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"singbox-launcher/core/state"
 )
@@ -215,9 +216,7 @@ func TestCoreRejectLoopScenarios(t *testing.T) {
 			}
 
 			// Кандидат убран за собой при любом исходе.
-			if _, serr := os.Stat(candidatePath(configPath)); !os.IsNotExist(serr) {
-				t.Error("файл-кандидат остался на диске")
-			}
+			assertNoCandidates(t, configPath)
 
 			// Причина на выключенном узле — дословный текст ядра, без
 			// префикса с тегом.
@@ -467,8 +466,59 @@ func TestRejectLoopNoPromoteLeavesConfigUntouched(t *testing.T) {
 	if string(body) != string(prev) {
 		t.Errorf("боевой config.json заменён: %s", body)
 	}
-	if _, err := os.Stat(configPath + ".candidate"); !os.IsNotExist(err) {
-		t.Error("кандидат не убран")
+	assertNoCandidates(t, configPath)
+}
+
+// TestCoreRejectLoopConcurrentBuildKeepsOwnCandidate — пока ядро проверяет
+// кандидата боевой сборки, вкладка Final проверяет рядом несохранённый
+// черновик. В config.json обязан попасть конфиг, который проверяла сама
+// сборка: при общем имени файла уезжал черновик.
+func TestCoreRejectLoopConcurrentBuildKeepsOwnCandidate(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	stale := configPath + candidateConfigSuffix // остаток прежней версии после сбоя
+	if err := os.WriteFile(stale, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * staleCandidateAge)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	accept := func(string, string) error { return nil }
+	noRebuild := func() (buildRound, error) { return buildRound{}, fmt.Errorf("unexpected rebuild") }
+	draft := &coreRejectLoop{check: accept, configPath: configPath, disabler: &memDisabler{}, noPromote: true}
+	build := &coreRejectLoop{
+		configPath: configPath,
+		disabler:   &memDisabler{},
+		check: func(string, string) error {
+			_, err := draft.run(buildRound{ConfigJSON: []byte(`{"draft":true}`)}, noRebuild)
+			return err
+		},
+	}
+	out, err := build.run(buildRound{ConfigJSON: []byte(`{"saved":true}`)}, noRebuild)
+	if err != nil || !out.Promoted {
+		t.Fatalf("сборка не заменила config.json: promoted=%v err=%v", out.Promoted, err)
+	}
+	body, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != `{"saved":true}` {
+		t.Errorf("в config.json чужой конфиг: %s", body)
+	}
+	assertNoCandidates(t, configPath)
+}
+
+func assertNoCandidates(t *testing.T, configPath string) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(configPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), filepath.Base(configPath)+candidateConfigSuffix) {
+			t.Errorf("файл-кандидат остался на диске: %s", e.Name())
+		}
 	}
 }
 
@@ -479,7 +529,8 @@ func TestSavedStateDisablerAddressesNodes(t *testing.T) {
 	s := &state.State{Sources: []state.Source{
 		{
 			ID:    "F1",
-			Node:  state.Node{Kind: state.SourceKindSubscription, Tag: "sub", Enabled: true},
+			Name:  "My sub",
+			Node:  state.Node{Kind: state.SourceKindSubscription, Enabled: true},
 			Nodes: []state.Node{{Kind: state.SourceKindServer, Tag: "A", Enabled: true, Body: []byte(`{"type":"vless"}`)}},
 		},
 		{
@@ -487,6 +538,8 @@ func TestSavedStateDisablerAddressesNodes(t *testing.T) {
 			Label: "My server",
 			Node:  state.Node{Kind: state.SourceKindServer, Tag: "root-1", Enabled: true, Body: []byte(`{"type":"vless"}`)},
 		},
+		{ID: "C1", Node: state.Node{Kind: state.SourceKindChain, Tag: "chain-1", Enabled: true}},
+		{ID: "G1", Node: state.Node{Kind: state.SourceKindAuto, Tag: "auto-1", Enabled: true}},
 	}}
 	d := &savedStateDisabler{s: s, path: filepath.Join(t.TempDir(), "state.json")}
 
@@ -499,11 +552,23 @@ func TestSavedStateDisablerAddressesNodes(t *testing.T) {
 	if got := s.Sources[0].Nodes[0].CoreRejectedReason(); got != "bad uuid" {
 		t.Errorf("причина = %q", got)
 	}
+	if got := d.Label(state.NodeLink{FolderID: "F1", Tag: "A"}); got != "My sub" {
+		t.Errorf("подпись узла подписки = %q", got)
+	}
 	if !d.Disable(state.NodeLink{FolderID: "", Tag: "root-1"}, "bad flow") {
 		t.Fatal("корневой узел не выключен")
 	}
 	if s.Sources[1].Node.Enabled {
 		t.Error("корневой узел остался включённым")
+	}
+	for at, tag := range map[int]string{2: "chain-1", 3: "auto-1"} {
+		link := state.NodeLink{Tag: tag}
+		if !d.Disable(link, "bad hop") || s.Sources[at].Enabled {
+			t.Errorf("%s: корневая запись не выключена", tag)
+		}
+		if got := d.Label(link); got != tag {
+			t.Errorf("%s: подпись %q", tag, got)
+		}
 	}
 	if d.Disable(state.NodeLink{FolderID: "F9", Tag: "nope"}, "x") {
 		t.Error("выключен узел по ссылке в никуда")

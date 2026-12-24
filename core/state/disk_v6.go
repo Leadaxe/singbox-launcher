@@ -26,7 +26,7 @@
 //	  }
 //	}
 //
-// См. SPECS/053-F-N-PRESET_BUNDLES/SPEC.md, SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md.
+// См. SPECS/053-F-C-PRESET_BUNDLES/SPEC.md, SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md.
 package state
 
 import "encoding/json"

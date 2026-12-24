@@ -38,7 +38,7 @@
 //     отличные от умолчания шаблона (нормы Н2/Н4, record_vars.go).
 //  3. kind=user — полное тело sing-box в `body`.
 //
-// См. SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md, SPECS/127-F-N-ONE_NAMESPACE_V8/.
+// См. SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md, SPECS/127-F-C-ONE_NAMESPACE_V8/.
 package state
 
 import "strings"
@@ -135,7 +135,7 @@ type DNSRule struct {
 // dns_* scalars (Strategy / Final / DefaultDomainResolver) дублируются
 // здесь и в state.vars[]; для совместимости с template-substitute vars
 // остаётся source of truth, а DNSOptions-scalars читаются как fallback
-// (см. core/config_service.go::dnsConfigForUpdate).
+// (PromoteDNSScalars).
 //
 // **Важно:** SPEC 056 решил оставить dns_* scalars в state.vars[] как единый
 // KV-store. Поля Strategy/Final/DefaultDomainResolver здесь присутствуют для
@@ -306,25 +306,49 @@ func DNSServerDisableHolders(s *State, decls *RecordVarDecls) map[string]string 
 	return dnsServerHolders(s, decls, false)
 }
 
-// dnsServerHolders — общий расчёт удерживающих ссылок; groupMembership —
-// считать ли членство в группе (`servers` и `hosts`).
+// dnsServerHolders — первая по значимости ссылка на каждый тег
+// (DNSServerRefs); groupMembership — считать ли членство в группе.
 func dnsServerHolders(s *State, decls *RecordVarDecls, groupMembership bool) map[string]string {
 	if s == nil {
 		return nil
 	}
 	best := map[string]int{}
 	used := map[string]string{}
-	hold := func(tag string, kind int, usedBy string) {
-		tag = strings.TrimSpace(tag)
-		if tag == "" {
-			return
+	for _, ref := range DNSServerRefs(s, decls, groupMembership) {
+		if cur, ok := best[ref.Tag]; ok && cur <= ref.weight {
+			continue
 		}
-		if cur, ok := best[tag]; ok && cur <= kind {
-			return
-		}
-		best[tag] = kind
-		used[tag] = usedBy
+		best[ref.Tag] = ref.weight
+		used[ref.Tag] = ref.UsedBy
 	}
+	return used
+}
+
+// DNSServerRef — одна удерживающая ссылка на DNS-сервер.
+type DNSServerRef struct {
+	Tag string
+	// UsedBy — ссылка в форме `used_by` контракта (DNSServerHolders).
+	UsedBy string
+	// Rule — индекс DNS-правила в dns.rules; -1 — ссылка не из DNS-правила.
+	Rule int
+	// weight — значимость (dnsHold*): меньше — важнее.
+	weight int
+}
+
+// DNSServerRefs — все удерживающие ссылки в порядке обхода; перечень — у
+// DNSServerHolders. groupMembership — считать ли членство в группе (`servers` и
+// `hosts`).
+func DNSServerRefs(s *State, decls *RecordVarDecls, groupMembership bool) []DNSServerRef {
+	if s == nil {
+		return nil
+	}
+	var refs []DNSServerRef
+	holdAt := func(tag string, kind int, usedBy string, rule int) {
+		if tag = strings.TrimSpace(tag); tag != "" {
+			refs = append(refs, DNSServerRef{Tag: tag, UsedBy: usedBy, Rule: rule, weight: kind})
+		}
+	}
+	hold := func(tag string, kind int, usedBy string) { holdAt(tag, kind, usedBy, -1) }
 
 	for _, v := range s.Vars {
 		switch v.Name {
@@ -337,12 +361,12 @@ func dnsServerHolders(s *State, decls *RecordVarDecls, groupMembership bool) map
 	hold(s.DNS.Final, dnsHoldFinal, "final")
 	hold(s.DNS.DefaultDomainResolver, dnsHoldResolver, "default_domain_resolver")
 
-	for _, r := range s.DNS.Rules {
+	for i, r := range s.DNS.Rules {
 		if r.Kind != DNSRuleKindUser {
 			continue
 		}
 		if server, _ := r.Body["server"].(string); strings.TrimSpace(server) != "" {
-			hold(server, dnsHoldDNSRule, "dns_rule:"+strings.TrimSpace(server))
+			holdAt(server, dnsHoldDNSRule, "dns_rule:"+strings.TrimSpace(server), i)
 		}
 	}
 
@@ -416,7 +440,7 @@ func dnsServerHolders(s *State, decls *RecordVarDecls, groupMembership bool) map
 			}
 		}
 	}
-	return used
+	return refs
 }
 
 // DNSGroupHosts — теги ключа `hosts` DNS-группы (ядро 1.14.4-lx.26, SPEC 143

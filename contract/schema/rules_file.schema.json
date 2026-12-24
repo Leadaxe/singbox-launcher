@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lx-contract/schema/rules_file.schema.json",
   "title": "LX rules file",
-  "description": "Файл правил и данные ссылки lxbox://rules: (docs/BACKUP.md §12, контракт 1.1.241). Записи — те же, что в бэкапе: rules[] = $defs/rule, dns_servers[] = $defs/dnsServer, dns_rules[] = $defs/dnsRule из backup.schema.json.",
+  "description": "Файл правил и данные ссылки lxbox://rules/ (docs/BACKUP.md §12, контракт 1.1.241). Записи — те же, что в бэкапе: rules[] = $defs/rule, dns_servers[] = $defs/dnsServer, dns_rules[] = $defs/dnsRule из backup.schema.json.",
   "type": "object",
   "required": ["app", "kind", "format", "rules"],
   "additionalProperties": true,

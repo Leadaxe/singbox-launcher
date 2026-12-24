@@ -112,12 +112,12 @@ func SwitchRootNodeSingleTargets(model *wizardmodels.WizardModel, tag, target st
 	})
 }
 
-// DefaultReplacementTarget — цель по умолчанию: vpn-1, если она есть среди
-// целей, иначе первая.
-func DefaultReplacementTarget(targets []string) string {
-	for _, t := range targets {
-		if t == "vpn-1" {
-			return t
+// DefaultReplacementTarget — цель по умолчанию: основное Направление шаблона,
+// если оно есть среди целей, иначе первая.
+func DefaultReplacementTarget(model *wizardmodels.WizardModel, targets []string) string {
+	if model != nil {
+		if main := model.TemplateData.MainDirectionTag(); main != "" && containsString(targets, main) {
+			return main
 		}
 	}
 	if len(targets) > 0 {
@@ -148,7 +148,7 @@ func DirectionDeleteImpactOf(model *wizardmodels.WizardModel, tag string) Direct
 		if names[d.Tag] {
 			continue
 		}
-		if _, n := editNameList(append([]string(nil), d.AddOutbounds...), decide); n > 0 {
+		if _, n := corestate.EditNameList(append([]string(nil), d.AddOutbounds...), decide); n > 0 {
 			imp.Directions = appendUnique(imp.Directions, d.Tag)
 		}
 	}
@@ -195,21 +195,21 @@ func DeleteDirection(model *wizardmodels.WizardModel, tag, target string) {
 	for i := range model.GlobalOutbounds {
 		d := &model.GlobalOutbounds[i]
 		if d.Ref == "" {
-			d.AddOutbounds, _ = editNameList(d.AddOutbounds, drop)
+			d.AddOutbounds, _ = corestate.EditNameList(d.AddOutbounds, drop)
 		}
 		for u := range d.Updates {
 			if up := &d.Updates[u]; up.Ref == configtypes.RefUser && up.Patch != nil {
-				editUserPatch(up, drop)
+				corestate.EditUserPatchNames(up, drop)
 			}
 		}
 	}
 
 	// detour, позиции цепочек, члены и default групп в корневом пространстве.
-	_, hits := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, linkEdit) {
+	_, hits := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction) {
 		if rootLinkTo(link, space, names) {
-			return link, linkDrop
+			return link, corestate.LinkDrop
 		}
-		return link, linkKeep
+		return link, corestate.LinkKeep
 	})
 	if hits > 0 {
 		InvalidateNodePool(model)
@@ -298,8 +298,10 @@ func directionNodeLinkHolders(model *wizardmodels.WizardModel, names map[string]
 		name := SourceDisplayName(*s)
 		space := strings.TrimSpace(s.ID)
 		check := func(n *corestate.Node, groupSpace string) {
-			if n.Detour != nil && rootLinkTo(*n.Detour, "", names) {
-				detours = appendUnique(detours, name)
+			for _, l := range []*corestate.NodeLink{n.Detour, n.HandshakeDetour} {
+				if l != nil && rootLinkTo(*l, "", names) {
+					detours = appendUnique(detours, name)
+				}
 			}
 			for _, h := range n.Hops {
 				if rootLinkTo(h, "", names) {

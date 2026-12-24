@@ -2,7 +2,7 @@
 
 **🌐 Language**: English | [Русский](API.ru.md)
 
-A local HTTP API on `127.0.0.1`, bearer-auth, off by default. **Self-describing** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): `GET /` returns a manifest and `GET /help` the endpoint list, so an agent only needs the base URL and a token. Groups: discovery/info, state read, state write, actions, traffic profiler, snapshot. Used for automation (bash + curl), MCP wrappers for AI agents, CI/CD template validation, headless deployment, and capturing a full snapshot for a bug report (`/debug/snapshot`).
+A local HTTP API on `127.0.0.1`, bearer-auth, off by default. **Self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): `GET /` returns a manifest and `GET /help` the endpoint list, so an agent only needs the base URL and a token. Groups: discovery/info, state read, state write, actions, traffic profiler, snapshot. Used for automation (bash + curl), MCP wrappers for AI agents, CI/CD template validation, headless deployment, and capturing a full snapshot for a bug report (`/debug/snapshot`).
 
 > Source of truth: the code in `core/debugapi/`. This document is a generated-style summary of the real handlers; [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) describes the original design and remains as a historical reference.
 
@@ -20,12 +20,14 @@ export API="http://127.0.0.1:9263"
 # 4. Check
 curl -s "$API/ping"                                    # → {"ok":true}    (no auth)
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
-# → {"launcher":"v2.4.7","singbox":"1.14.8-lx.51","api":"debugapi/v1"}
+# → {"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}
 ```
 
 ---
 
 ## Connecting
+
+`bin/settings.json` below is relative to the data directory, not to the program: `GET /debug/paths` shows it.
 
 | What | Where |
 |---|---|
@@ -44,14 +46,33 @@ The address is shown in Settings → Debug API next to the checkbox — a ready-
 
 ## Discovery & info
 
-The API is **self-describing** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): point an agent at the base URL with the token and it can read the surface itself.
+The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): point an agent at the base URL with the token and it can read the surface itself.
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
 | GET | `/ping` | — | `{"ok":true}` |
-| GET | `/` | ✓ | **Manifest** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (version-pinned link to this file), `hint`, `endpoints[]` (method/path/summary). |
-| GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — just the endpoint list. |
-| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.8-lx.51","api":"debugapi/v1"}` |
+| GET | `/` | ✓ | **Manifest** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (version-pinned link to this file), `hint`, `endpoints[]` (method/path/class/summary). |
+| GET | `/help` | ✓ | `{"endpoints":[{method,path,class,summary,auth}, …]}` — just the endpoint list, one entry per method. |
+| GET | `/help?format=json` | ✓ | Full reference: `{api, spec, launcher, classes, endpoints:[{method, path, class, description, params, body, screens}]}`. See below. |
+| GET | `/version` | ✓ | `{"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}` |
+
+### Full reference and command classes
+
+`GET /help?format=json` has one entry per method of every path:
+
+- `description` — what the call does and answers;
+- `params` — `[{name, in, required, description}]`, `in` is `path` or `query`; absent when there are none;
+- `body` — `{description?, fields:[{name, type, required, description}], example}`; absent when the call takes no body;
+- `screens` — always `[]`: the launcher has no calls that open a screen;
+- `class` — what the call may do:
+
+| `class` | Meaning |
+|---|---|
+| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, and the same calls of a machine under `/remote/machines/{id}/…` |
+| `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting and restarting the core, rebuilding the config, taking a snapshot; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
+| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
+
+The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
 
 An authed request to any **unknown** path returns `404` with a `docs` pointer, so an agent that guessed wrong is nudged back to `/` and this file.
 
@@ -61,6 +82,8 @@ The Settings → Debug API screen has a **Copy API info** button that puts a *co
 curl -s "$API/ping"
 curl -s -H "Authorization: Bearer $TOKEN" "$API/"       # manifest
 curl -s -H "Authorization: Bearer $TOKEN" "$API/help"   # endpoint list
+curl -s -H "Authorization: Bearer $TOKEN" "$API/help?format=json" \
+  | jq '.endpoints[] | select(.path=="/state/rules" and .method=="POST")'   # how to add a rule
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 ```
 
@@ -71,12 +94,12 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/state` | Live runtime snapshot: `{running, active_proxy, selected_group, singbox_version, subs_last_updated_unix}` |
-| GET | `/proxies` | Proxy list (`[]api.ProxyInfo`) — from the current sing-box config |
+| GET | `/proxies` | Proxy list (`[]api.ProxyInfo`) of this computer's core: the group selected on the Servers tab. A machine opened on the Remote tab does not affect it — its nodes are under `/remote/machines/{id}/proxies` |
 | GET | `/state/full` | The whole `state.json` (after load + migrations). Node `warnings[]` entries carry `applied: false` when a registry rule was reported but not applied to a hand-written node (contract 1.1.87, PARSING_PRINCIPLES §10); absent means applied |
-| GET | `/state/rules` | `{"rules":[]state.Rule}` — the [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) section |
-| GET | `/state/dns` | The whole `state.DNSOptions` section ([SPEC 056](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)) |
-| GET | `/state/dns/rules` | `{"text":"..."}` — **USER rules only**, as wizard text. Preset rules are excluded (they are toggle refs) |
-| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merged after [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); [SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md) fields `label`/`disabled`/`auto` included |
+| GET | `/state/rules` | `{"rules":[]state.Rule}` — the [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) section |
+| GET | `/state/dns` | The whole `state.DNSOptions` section ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
+| GET | `/state/dns/rules` | `{"rules":[{key, index, kind, name?, enabled, record}], "text":"..."}` — every DNS rule with its address; `text` — **USER rules only**, as wizard text |
+| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merged after [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); [SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md) fields `label`/`disabled`/`auto` included |
 | GET | `/state/log-level` | `{level, is_set, default, effective, allowed}` — `level` is the raw `vars[log_level]` (`""` when unset), `effective` is what sing-box will actually use (when empty — `default`, i.e. `warn`) |
 
 ```bash
@@ -93,28 +116,40 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 
 ## State write
 
-Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. The write is synchronous through `state.Save` → atomic `.tmp + Rename`; the whole load-modify-save cycle is **serialized by a mutex** (`stateMu` for `/state/*`, `settingsMu` for `/settings/*`), so two concurrent PATCHes cannot lose one side's edit. Remote machines get a **per-machine** mutex — patching two different machines does not queue.
+Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. The write is synchronous and atomic (`.tmp + Rename`); the whole load-modify-save cycle runs under a **lock of that file** (`state.Update` for `/state/*`, `locale.UpdateSettings` for `/settings/*`), shared with every other writer in the app: the Configurator's Save, subscription updates, the tray. Two concurrent edits cannot lose one side. Each remote machine has its own file, so patching two different machines does not queue.
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | GET | `/state/servers` | — | `{"servers":[{tag, kind, type?, enabled, folder_id?, folder?}]}` — root `kind=server` entries and folder members. Use it to find the `tag` for `DELETE`. |
-| POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…", "detour"?:{"tag":"…", "folder"?:"…"}}` | Adds nodes the way the Configurator's add-source field does. `input` is: share links, one per line; WireGuard/AWG `.conf` text; `vpn://`; sing-box JSON (one outbound, an array, or a document with `outbounds`). Reply: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` is the 1-based input line (`0` for a record out of JSON); `reason` is `subscription_url` (subscriptions are **not** added here), `duplicate` (the same link is already a root server), `unrecognized: …`, `unsupported outbound type: X`, or the parse error text. `tag` is accepted only when the input yields exactly one node (else `422`). A tag is made unique against the root namespace (`X`, `X-2`, …), inside a folder against the folder's nodes. `folder` is looked up by ULID, then by name (`kind=folder`; a subscription → `422`). In a sing-box document, an entry another entry reaches by `detour` (e.g. a Tailscale endpoint) is added as its own node, and the entry that uses it gets `detour` on it with the final tag (`added[].detour`); if the target cannot be added, the entries going through it are skipped too. `detour` of the request sets the dial-through target of every added node that has no detour of its own (so a pasted chain dials through it as a whole; it shows up as `added[].detour`): without `detour.folder` it is a root name — a root node, chain, Direction, fold tag or template outbound (the block outbound is not a dialer → `422`); with `detour.folder` (ULID or name of a folder **or** subscription) it is a node of that container by its raw tag. A target that does not exist → `422`, `field: detour.tag` / `detour.folder`, nothing is added. Nothing added → `200` with `added:[]`, the state is not saved. |
-| DELETE | `/state/servers?tag=&folder=` | — | Deletes a root `kind=server` (no `folder`) or a folder member. Reply: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Link references are removed — `detour`, chain hops, group members and `default`, and (for a root node) the Directions' `include` lists. References **by name** (rule `outbound`, `route_final`, DNS `detour`, `vars`, a Direction's `options.default`) are not rewritten, only listed in `dangling` (root nodes only — a folder member has no root name to refer to) — same as the Configurator, which reports and does not clean. A Tailscale node also loses its state directory. |
+| POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…", "detour"?:{"tag":"…", "folder"?:"…"}}` | Adds nodes the way the Configurator's add-source field does. `input` is: share links, one per line; WireGuard/AWG `.conf` text; the text of one OpenVPN `.ovpn` profile (the whole input is one node); `vpn://`; sing-box JSON (one outbound, an array, or a document with `outbounds`). Reply: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` is the 1-based input line (`0` for a record out of JSON); `reason` is `subscription_url` (subscriptions are **not** added here), `duplicate` (the same link is already a root server), `unrecognized: …`, `unsupported outbound type: X`, or the parse error text. `tag` is accepted only when the input yields exactly one node (else `422`). A tag is made unique against the root namespace (`X`, `X #2`, …), inside a folder against the folder's nodes. `folder` is looked up by ULID, then by name (`kind=folder`; a subscription → `422`). In a sing-box document, an entry another entry reaches by `detour` (e.g. a Tailscale endpoint) is added as its own node, and the entry that uses it gets `detour` on it with the final tag (`added[].detour`); if the target cannot be added, the entries going through it are skipped too. `detour` of the request sets the dial-through target of every added node that has no detour of its own (so a pasted chain dials through it as a whole; it shows up as `added[].detour`): without `detour.folder` it is a root name — a root node, chain, Direction, fold tag or template outbound (the block outbound is not a dialer → `422`); with `detour.folder` (ULID or name of a folder **or** subscription) it is a node of that container by its raw tag. A target that does not exist → `422`, `field: detour.tag` / `detour.folder`, nothing is added. Nothing added → `200` with `added:[]`, the state is not saved. |
+| PATCH | `/state/servers?tag=&folder=` | `{"detour":{"tag":"…", "folder"?:"…"}\|null}` | Sets or clears (`null`) the detour of one server. The target is given as in `POST`. Reply: `server:{tag, folder_id, detour, previous}`. |
+| DELETE | `/state/servers?tag=&folder=` | — | Deletes a root `kind=server` (no `folder`) or a folder member. Reply: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Link references are removed — `detour`, chain hops, group members and `default`, and (for a root node) the Directions' `include` lists. References **by name** (rule `outbound` and `download_detour`, `route_final`, DNS `detour`, `vars`, a Direction's `options.default`, its default node filter and the user's changes to a template or preset Direction) are not rewritten, only listed in `dangling` (root nodes only — a folder member has no root name to refer to) — same as the Configurator, which reports and does not clean. A Tailscale node also loses its state directory. |
 | GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?}]}` — every `kind=folder` source, empty ones included (`GET /state/servers` lists nodes, so an empty folder is not there); `nodes` is the member count, `replace` the fold tag. |
 | POST | `/state/folders` | `{"name":"…", "enabled"?:bool}` | Creates an empty folder at the end of the sources list, like the Configurator's **Add folder** (`enabled` defaults to `true`). `name` is required and must not already name a folder or subscription (`422`, `field: name`) — the API finds folders by name too, and a second one with the same name would make `folder=<name>` ambiguous. Reply: `folder:{id, name, enabled, nodes}`; fill it with `POST /state/servers` and `"folder":"<id or name>"`. |
 | DELETE | `/state/folders?folder=&with_nodes=` | — | Deletes a folder found by ULID, then by name (a subscription → `422`). A folder that still holds nodes is deleted only with `with_nodes=1` (else `422`, `field: with_nodes`, nothing changes): its nodes go with it, and links to them elsewhere are removed the way `DELETE /state/servers` removes them for each node. A folded folder's `replace` tag (and its `-auto`) is a root name: links and Directions' `include` entries to it are removed, references by name are listed in `dangling`. Reply: `deleted:{id, name, nodes_removed:[], links_removed:[], directions_updated:[], dangling:[]}`. |
-| PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Replaces / appends rules. Each is validated via `r.DecodeBody()` (kind discriminator: preset/inline/srs). |
+| PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Replaces / appends rules. Each is validated via `r.DecodeBody()` (kind discriminator: preset/inline/srs). If the request adds, deletes, switches on or switches off a preset, DNS and Directions of the presets are synced as for a single added or deleted preset; otherwise they do not change. A fixed head preset left out of `replace` comes back on load, so its DNS records and Directions stay. |
 | POST | `/state/rules` | one state v8 rule record: `kind`, `id?`, `ref?`, `name?`, `enabled?` (default `true`), `num?`, `refs?`, `vars?`, `body?` | Adds one rule. `inline`/`srs`: `body` is the raw sing-box rule and must carry `outbound` or `action`; an unknown `outbound` → `422`, `field: body.outbound`. `preset`: `ref` must be a template preset that is not in the rules yet. `num` omitted → the next number in the user zone (inline/srs) or the preset's template anchor (preset); the list stays sorted. Reply: `num`. Adding a preset also syncs the DNS and outbound sections, as the Configurator's Save does. |
-| DELETE | `/state/rules?num=\|name=\|ref=` | — | Deletes exactly one rule (one selector). Reply: `deleted:` the rule record. Several matches → `409` with `nums:[…]` — repeat with `num`. A fixed head preset (not sortable) → `422`. Deleting a preset syncs DNS/outbounds like the add. |
-| PATCH | `/state/dns` | `state.DNSOptions` | Replaces the **whole** `dns` section (servers + rules; state v8 — до v8 ключ назывался `dns_options`). Every server/rule is validated by its `kind`. **The body must contain both `servers` and `rules`** (an empty list is an explicit clear); a missing key → `422` with a hint to the single-entry endpoints, the state is left untouched. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) is part of the section: send it as `GET` returned it to keep template servers left out of `servers` deleted; without it the catalog is seeded anew on save and every template server comes back (`required` ones always do). |
+| DELETE | `/state/rules?num=\|name=\|ref=` | — | Deletes exactly one rule (one selector). Reply: `deleted:` the rule record. Several matches → `409` with `nums:[…]` — repeat with `num`. A fixed head preset (not sortable) → `422`. Deleting a preset syncs DNS/outbounds like the add. A Direction the preset added stays as an own record, with the user's changes, while something still refers to it — as in the Configurator. |
+| PATCH | `/state/dns` | `state.DNSOptions` | Replaces the **whole** `dns` section (servers + rules; named `dns_options` before state v8). Every server/rule is validated by its `kind`. **The body must contain both `servers` and `rules`** (an empty list is an explicit clear); a missing key → `422` with a hint to the single-entry endpoints, the state is left untouched. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) is part of the section: send it as `GET` returned it to keep template servers left out of `servers` deleted; without it the catalog is seeded anew on save and every template server comes back (`required` ones always do). |
 | POST | `/state/dns/servers` | `{"kind"?:"user", "tag"?, "enabled"?, "body":{…}}` | Adds a user DNS server (only `kind=user`; template/preset kinds → `422`). `tag` may come from `body.tag`; both set and different → `422`, `field: body.tag`. A tag that is taken (among `dns.servers` or the template's DNS servers) → `422`. `body.detour`, if set, must be a known target. Reply: `tag`. |
-| DELETE | `/state/dns/servers?tag=` | — | Deletes a user DNS server (template/preset kinds → `422`). Reply: `deleted:{tag, final_moved_to?, final_cleared?, resolver_cleared?, dangling:[]}`. If it was `dns_final`, the final moves to the first enabled server (cleared when none is left); if it was the default domain resolver, that is cleared; DNS rules that name it are listed in `dangling`. |
+| DELETE | `/state/dns/servers?tag=&target=` | — | Deletes a user DNS server (template/preset kinds → `422`). Reply: `deleted:{tag, moved?:{target, refs}}`. A server in use → `409` with `conflicts` and nothing is deleted; `target` moves everything that uses it to that server (see **One thing at a time**). |
 | PATCH | `/state/dns/rules` | `{"text":"..."}` | Replaces **USER rules only**; preset rules are preserved. `""` (empty text) wipes the user rules. |
-| POST | `/state/dns/rules` | `{"rule":{…}}` | Appends one user DNS rule — a single sing-box DNS rule object (not an array) with `server` or `action`. Reply: `index`. |
-| DELETE | `/state/dns/rules?index=` | — | Deletes the user DNS rule at `index` in `dns.rules` — the position `GET /state/dns` shows. Reply: `deleted:` the record. A preset entry → `422` (presets follow their routing rule); out of range → `404`. |
+| POST | `/state/dns/rules` | `{"rule":{…}}` | Appends one user DNS rule — a single sing-box DNS rule object (not an array) with `server` or `action`. Reply: `index`, `key`. |
+| DELETE | `/state/dns/rules?key=\|index=` | — | Deletes one user DNS rule by `key` (from `GET /state/dns/rules`) or by `index` in `dns.rules`. Reply: `deleted:` the record. A preset entry → `422` (it can be switched off); no such rule → `404`. |
 | PATCH | `/state/log-level` | `{"level":"trace"\|"debug"\|"info"\|"warn"\|"error"\|"fatal"\|"panic"}` | Writes `vars[log_level]` → forces a `config.json` rebuild → **restarts sing-box** (active connections are dropped). Responds `202` + `{"ok":true,"level":"...","warning":"active connections reset"}` rather than the generic `{"ok":true,"diff_summary":[...]}`. The `level` field is required; an invalid level → `400` with the `allowed` list (the core is left alone). |
 
-Every `POST`/`DELETE` above ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) answers `{"ok":true,"diff_summary":["…"], …}` plus the operation's own field, and works like the Configurator's buttons: after the save the local `config.json` is rebuilt — `config_rebuilt:true`, or `config_rebuilt:false` with `config_rebuild_error` when the rebuild failed (the edit is already on disk, do not repeat the call). The `/remote/machines/{id}/state/*` mirrors do not rebuild the machine's config (`config_rebuilt` is always `false`): build it with `POST /remote/machines/{id}/config/rebuild` once the edits are done (see **Remote machines**).
+Every `POST`/`DELETE` and `PATCH /state/servers` above ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) answers `{"ok":true,"diff_summary":["…"], …}` plus the operation's own field, and works like the Configurator's buttons: after the save the local `config.json` is rebuilt — `config_rebuilt:true`, or `config_rebuilt:false` with `config_rebuild_error` when the rebuild failed (the edit is already on disk, do not repeat the call). The `/remote/machines/{id}/state/*` mirrors do not rebuild the machine's config (`config_rebuilt` is always `false`): build it with `POST /remote/machines/{id}/config/rebuild` once the edits are done (see **Remote machines**).
+
+No single-record command, `…/enabled` included, saves a circle — a server, chain, group or Direction whose path comes back to it. The answer is `422` naming every step (`"A" goes through "B", and "B" already goes through "A": …`), and nothing changes. A circle that was in the settings before does not block other edits. A server through a Direction whose filter takes that server is not a circle: the build does not offer the server inside that Direction. The same when the Direction leads back through another one: `vpn ①` offers `proxy-out`, and `proxy-out` takes every server — servers sent through `vpn ①` are not offered inside `proxy-out`.
+
+The same `422`, with nothing changed, is the answer when a new link would send traffic the wrong way:
+
+- the `detour` of a server leads to a chain: `"A" cannot go through "C": "C" is a chain, and a server cannot go through a chain. …` — the build would drop the link, and the server would connect directly, past the VPN;
+- the `detour` leads to a target that is off, or to a group with no servers;
+- the main Direction (`proxy-out`) would be left without servers because all of them go through it, directly or through a Direction that offers it;
+- a chain is switched on whose server or group is already used by another chain: one of the two would not get into the config.
+
+Switching a target off or on is not refused for the servers that lead to it: they connect directly while it is off, and the build report says so. `POST /backup/import` and `POST /snapshots/{snapshot}/restore` do not check this.
 
 ```bash
 # Add one node by link — the rest of the setup (rules, DNS) is not touched
@@ -181,7 +216,51 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 > `POST /traffic/verbose` is the boolean special case of the same handler: it only knows `debug` (`true`) and `warn` (`false`). For any other level use `PATCH /state/log-level`.
 
-**Errors:** `400` (malformed JSON / unknown mode; for `DELETE` a missing or malformed query parameter), `404` (the target of a `DELETE` or a folder does not exist), `409` (the state file is written by a newer schema major — `schema_found`, `schema_supported`; or a `DELETE /state/rules` selector matched several rules — `nums`), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode failure, unknown `body.outbound`, a taken DNS tag, `PATCH /state/dns` without both keys), `500` (load/save), `405` (method).
+#### One thing at a time
+
+Switch on or off, read, change, move or delete one record; the others stay as they are. The address is the same as in the `DELETE` of the same thing, the body of every `…/enabled` is `{"enabled": true}` or `{"enabled": false}`. With `dry_run=1` in the query `…/enabled` writes nothing: `{"ok", "dry_run": true, "changed", …}` says whether the thing would change, a refusal is the same as without it.
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PATCH | `/state/rules/enabled?num=\|name=\|ref=` | `{"enabled":bool}` | One routing rule. A preset also adds or removes its DNS records and Directions. The fixed head preset → `422` |
+| PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | A root server, a folder member or a node of a subscription (`folder` — id or name of the folder or subscription) |
+| POST | `/state/servers/copy?tag=&folder=` | optional `{"name":"…"}` | Copies one server like **Duplicate** in the Configurator; no link or key in the request or the reply. The copy is the next row, off, named `X #2` or as given; a subscription node is copied as a single root server. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` is the name of the copy, `folder` the id of the folder it is in |
+| PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | A whole folder |
+| POST | `/state/folders/copy?folder=` | optional `{"name":"…", "tag_prefix":"…"}` | Copies a folder with its servers like **Duplicate…**: the next row, off; name and prefix with `#2` or as given. Links between its servers lead to the copies; chains and the fold are not copied. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` is the id of the copy, `servers` how many were copied. A subscription → `422` |
+| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id or name>` — `{subscription, nodes:[{tag, kind, type?, enabled}], record}` |
+| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
+| DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
+| PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | A whole subscription |
+| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` and auto groups `{"groups":[{…, group_type, members, used_by}]}`; `?tag=&folder=` — one, with its `record` |
+| DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Deletes one; rules, `route_final` and DNS servers that led to it move to `target` |
+| PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | A chain, an auto group |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by}]}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
+| DELETE | `/state/directions?tag=&target=` | — | Deletes a Direction with its `-auto`; what led to it moves to `target` |
+| PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | A Direction |
+| GET | `/state/mixins` | — | List in the order they are applied; `?id=` — `{mixin}` |
+| POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Adds to the end; 422 — path syntax, `op` or `value` |
+| PATCH | `/state/mixins?id=` | any of the same fields | Changes one mixin |
+| DELETE | `/state/mixins?id=` | — | Deletes it |
+| POST | `/state/mixins/reorder` | `{"order":[id]}` — all the ids, each once | `{ok, order}` |
+| GET | `/state/mixins/preview?id=` | — | What the mixin does to the config: `{id, matches, issue, fragment}`; this computer only |
+| GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. A preset server is `<preset>:<tag>` |
+| PATCH | `/state/dns/servers?tag=&target=` | `{"enabled"?, "tag"?, "body"?, "vars"?}` | Changes the fields sent. `body` (kind `user`) and `vars` (kind `template`) merge key by key, `null` removes a key. A new `tag` (kind `user`) takes the references with it |
+| PATCH | `/state/dns/servers/enabled?tag=&target=` | `{"enabled":bool}` | A DNS server of any kind. A group switches its members on too (`also_enabled`) |
+| GET | `/state/dns/rule?key=` | — | `{"rule":{key, index, kind, name?, enabled, record}}` |
+| PATCH | `/state/dns/rule?key=` | `{"enabled"?, "name"?, "body"?}` | Changes one DNS rule; `body` merges key by key. The reply carries its new `key` |
+| PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | A DNS rule, a preset one too |
+| POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Puts the rule right after another; `null` — first. Reply: `order:[key]` |
+
+Every change answers `{ok, changed, diff_summary?, config_rebuilt}` and the record after it. `changed:false` — it was so already: the file is not written and the config is not rebuilt.
+
+- **`used_by`** names what leads to the thing. Switching off a server, a chain, a group or a Direction leaves those links in place: a rule with such a target is left out of the config until it is on again.
+- **`target`** at chains, groups and Directions is a Direction that is on or `direct-out`; omitted — the main Direction. Anything else → `422`.
+- **Copies**: a taken `name` or `tag_prefix` → `409`, an empty or non-string `name` → `400`, `503` — the launcher window is not ready yet.
+- **A DNS server in use** (`final`, the default resolver, a DNS rule, a rule's DNS option, another server's resolver, a preset; for `DELETE` also a group) is not switched off or deleted without `target`: `409` with `conflicts:[{kind, name?}]`. With `target` everything moves to that server and `moved:{target, refs}` lists it.
+- **The key of a DNS rule** is computed from its content without `enabled`: edits and moves of other rules do not change it. A name works too while only one rule has it.
+- **`409` without `conflicts`**: the main Direction and the only one that is on; for `DELETE` also a Direction required by the template or brought by a preset; a DNS server required by the template.
+
+**Errors:** `400` (malformed JSON / unknown mode; for `DELETE` a missing or malformed query parameter), `404` (the target of a `DELETE` or a folder does not exist), `409` (the state file is written by a newer schema major — `schema_found`, `schema_supported`; or a `DELETE /state/rules` selector matched several rules — `nums`; or the thing cannot be switched off or deleted now — with `conflicts` when something uses it), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode failure, unknown `body.outbound`, a taken DNS tag, `PATCH /state/dns` without both keys), `500` (load/save), `405` (method).
 
 **Mutation log.** Every `POST`/`PATCH`/`PUT`/`DELETE` leaves one line in the launcher log (`singbox-launcher.log` in the logs dir — `~/Library/Logs/singbox-launcher/` on macOS; `GET /debug/paths` shows `log_dir`): `debugapi: <METHOD> <path?query> → <status> <first 400 chars of the response>`. Request bodies are never logged (links carry secrets); `GET` is not logged.
 
@@ -215,9 +294,9 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 ---
 
-## Backup / transfer ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md))
+## Backup / transfer ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md))
 
-The same thing the **Files** tab does with its *Export…* / *Import…* buttons: take a portable snapshot of the settings and apply one somewhere else. The payload is the LX Backup file itself — save the response to disk and the launcher or LxBox opens it unchanged.
+The same thing the **Final** tab of the Configurator does with its *Export…* / *Import…* buttons: take a portable snapshot of the settings and apply one somewhere else. The payload is the LX Backup file itself — save the response to disk and the launcher or LxBox opens it unchanged.
 
 Export writes **format 1.0** only: the file is the launcher state, so per-node rules, DNS sections and folders travel too. LxBox reads and writes the same format starting with 2.24.0, released together with launcher 1.6.0. **Import reads both 1.0 and the older 0.x files** (0.12 and before), and the caller never states the format.
 
@@ -225,7 +304,7 @@ Export writes **format 1.0** only: the file is the launcher state, so per-node r
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` are the `lx_backup` markers import understands, `writes` the format names `?format=` accepts |
 | GET | `/backup/export` | The backup file (format 1.0) as the response body. Directions carry their merged body — template or preset plus patches, the same as `/state/outbounds/resolved`. `?format=` may be omitted or `1.0`; `?format=0.12` answers `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` wraps the file as `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json` |
+| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json`. A running core is not restarted and keeps the previous config: call `/action/reconnect` |
 
 Export losses are never silent: without the envelope the codes travel in the `X-Backup-Warnings` header as a JSON array; with `?envelope=1` they are the `warnings` field. The plain response also carries `Content-Disposition` with the same suggested filename the UI offers.
 
@@ -254,7 +333,7 @@ Machines paired through `/remote/*` mirror export and import: `GET /remote/machi
 
 On a **fresh install** (no `state.json` yet) import still works: the file describes the whole setting, so it is merged into a clean state and saved. Export in the same situation answers `404` — there is nothing to snapshot, and an empty file would misreport the machine.
 
-**Errors:** `400` (`?format=` other than `1.0`, empty body, not an LX Backup file, `lx_backup` newer than this build reads), `409` (the state file is written by a different schema major — [SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md) gate, the same as a `PATCH /state/*`), `422` (the file parsed but could not be merged), `404` (export only: no `state.json`), `500` (export only: the template could not be read — without it a Direction that refers to the template has no body to write), `405` (method).
+**Errors:** `400` (`?format=` other than `1.0`, empty body, not an LX Backup file, `lx_backup` newer than this build reads), `409` (the state file is written by a different schema major — [SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md) gate, the same as a `PATCH /state/*`), `422` (the file parsed but could not be merged), `404` (export only: no `state.json`), `500` (export only: the template could not be read — without it a Direction that refers to the template has no body to write), `405` (method).
 
 ---
 
@@ -262,13 +341,16 @@ On a **fresh install** (no `state.json` yet) import still works: the file descri
 
 All are `POST`-only (`GET` → 405) and synchronous (they block until done). Success = `{"ok":true}`.
 
+A command that has only query parameters (`wait` here, `deploy`, `force_refresh`, the parameters of `DELETE /state/*`) takes them in the address or in a JSON body: `?wait=30` and `{"wait":30}` are the same. The value in the address wins; an unknown field or a wrong value answers `400`, and the command does not run.
+
 | Method | Path | What it does |
 |---|---|---|
-| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — a synchronous re-fetch of every subscription |
-| POST | `/action/start` | Starts sing-box (fire-and-forget) |
-| POST | `/action/stop` | Stops sing-box (graceful, 2s deadline) |
+| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — a re-fetch of every subscription; waits for the end of the download and the build. `{"ok":true,"refreshed":N,"failed":[{"id","name","error"}]}`: `failed` lists the subscriptions that were not updated and kept their old nodes, `[]` — none; `ok` is `true` when at least one was updated. `500 {"error","refreshed","failed"}` with the reason when none of them could be refreshed, or when the config was not rebuilt afterwards (the subscriptions are updated then) |
+| POST | `/action/start?wait=` | Starts sing-box. `already_running` — it was on before the call: nothing is started and a changed config is not applied; `already_connecting` — the call joined a start on its way. `wait=1..60` (seconds), both engines: `connected`, `waited_ms` when the VPN is up; `504 {"error":{"code":"not_connected","message"},"state","reason","waited_ms"}` when it is not. Without `wait`, classic engine: waits up to 60 s, `500 {"error":"…"}` — the core is not running, with the reason, or the start goes on; service engine: replies at once |
+| POST | `/action/reconnect?wait=` | Restarts sing-box on the saved settings; a stopped one is started. `wait` as in `/action/start`, but a new start of the core counts, not the previous one. Without `wait` replies at once |
+| POST | `/action/stop?wait=` | Stops sing-box; a start that is still being prepared is cancelled. Waits until the core has stopped, up to 10 s, `wait=1..60` changes the limit: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — it still runs, or a password prompt is open |
 | POST | `/action/ping-all` | Latency-tests every proxy. **Caveat:** a silent no-op when UIService is not initialized (a headless edge case) |
-| POST | `/action/rebuild-config` | `RebuildConfigIfDirty` — rebuilds `config.json` when stale markers are present. Atomic `.tmp + Rename`. **Note:** the doc comment in the code promises `{"rebuilt":bool}` in the response, but the handler returns only `{"ok":true}` (pending) |
+| POST | `/action/rebuild-config` | Rebuilds `config.json` when the state has changed since the last build or the file is missing. `{"ok":true}` — built, or nothing to rebuild; `500 {"error":"…","config_rebuilt":false}` — the build failed, no Default direction is usable, or the core rejected the new config; the previous `config.json`, if there was one, stays on disk |
 
 ```bash
 # Refresh subscriptions and rebuild the config
@@ -282,7 +364,70 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 ---
 
-## Traffic Profiler ([SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md))
+## Snapshots `/snapshots`
+
+The settings of this computer under a name and the way back to them without restarting the launcher.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/snapshots` | `{"snapshots":[{"name","saved_at","expires_at","vpn_up","size_bytes"}]}`, newest first |
+| POST | `/snapshots` | `{"name"}` — take a snapshot, `201` with the list. The name — up to 50 characters of `A-Z a-z 0-9 - _`; a taken one → `409` |
+| POST | `/snapshots/{name}/restore` | Put the settings back: `{"ok","restored","vpn_up","vpn_error"?}`. `vpn_up` — was the VPN on in the snapshot; `vpn_error` — the settings are back, something else is not, with the reason. The snapshot stays |
+| DELETE | `/snapshots/{name}` | Delete a snapshot, answers with the list |
+
+- In a snapshot: `state.json` byte for byte, the subscription User-Agent, the nodes chosen in groups, VPN on or off.
+  `config.json` and the rule set files are not kept: a restore rebuilds the config the way an edit does.
+- Everything changed after the snapshot is lost. Not returned: changes on remote machines, cleared traffic records.
+- Service engine: a restore brings the VPN to what it was, up to 60 s, with one restart when the core runs on another
+  config. Classic engine: the VPN is not touched, because the system may ask for a password; `vpn_error` says what to do.
+- Files: `bin/snapshots/<name>.json` in the data folder, with the keys, like `state.json`. The launcher deletes a
+  snapshot a day after it was taken: by a timer, and at the next start if it was closed.
+- `ai_step` and `ai_start` belong to the AI chat: they are listed and restored, not made or deleted (`409`).
+
+---
+
+## Logs, exits and checks
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/logs?source=&level=&tail=&q=` | Log entries, **newest first**: `[{ts, level, source, message}]`. `source` — `launcher` (or `app`), `core`, `api` (calls to the Clash API); without it — the launcher log, then the core log, each up to `tail`. `level` — comma-separated list of levels to keep: `error`, `warning`, `info`, `debug`, `trace`. `tail` — default 200, at most 1500 (`limit` is accepted too). `q` — text in the message, case-insensitive. `ts` is UTC; it is empty for the core run as a service, which writes seconds since its start inside `message`. Lines without a header of their own (a stack trace) stay in the message of the entry above |
+| POST | `/proxies/switch` | `{"group","name"}` — select a member of a selector group in this computer's running core, the same as a click on the Servers tab. Answers `{ok, group, name, previous, changed}`. `409` — the core is not running, `404` — the group has no such member, `502` — the core refused or does not answer |
+| POST | `/assistant/check-url` | `{"url", "outbound"?}` — does the address open; `outbound` — a Direction, a group or a node. How it is checked depends on the engine, `method` in the answer names it, see below |
+| POST | `/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind this exit: the core opens `https://1.1.1.1/cdn-cgi/trace` through it. Answers `200` with `{outcome, country, ip, exit, error}`. Only with the core run as a service, else `501` |
+| GET | `/assistant/overview` | One-call summary: `launcher`, `core`, `engine` (`classic` or `daemon`), `vpn_status`, `selected_group`, `active_proxy`, `default_route`, `directions[]` (`tag`, `name`, `enabled`, `exit_count`, `current_exit`), `counts` (`subscriptions`, `folders`, `servers`, `chains`, `nodes`, `rules`, `rules_enabled`, `dns_servers`, `dns_rules`), `build_checked` and `build_errors[]` of the last build since the launcher started, `subs_last_updated_unix` |
+
+`POST /assistant/check-url` in the two engines (`engine` in `/assistant/overview`):
+
+| | Service (`daemon`) | Classic (`classic`) |
+|---|---|---|
+| `method` | `connection_test` — the check behind **URL check** in the Diagnostics window | `clash_delay` — the delay measurement of the Clash API with this address |
+| Without `outbound` | by the routing rules, like ordinary traffic | through `route.final` of `config.json`; the rules are not applied |
+| Answer | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
+| `ok` means | the server answered with `http_status` | the server answered over HTTPS; the status is unknown |
+| Addresses | http and https | only https; http → `501`, because the core would measure its own test address instead |
+
+While the core is off both engines answer `outcome: vpn_off` without `method`. In the classic engine an unknown `outbound` → `404`. The core stores the measured delay as the delay of the node, and a failed measurement erases it, so an auto-select group may move for a moment; right after the check the launcher pings the node at the usual address, which puts its delay back. That ping is also what `exit_works` reports: `false` — the exit answers neither address.
+
+`POST /assistant/check-exit` has no classic counterpart: the Clash API reports the time of an answer, not its text, and the country is in the text.
+
+```bash
+# What went wrong lately
+curl -s -H "Authorization: Bearer $TOKEN" "$API/logs?level=error,warning&tail=20" | jq
+
+# Does a site open, and through which exit
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-url" -d '{"url":"https://youtube.com"}' | jq '{outcome, route, advice}'
+
+# Switch the exit and see which country it is
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/proxies/switch" -d '{"group":"proxy-out","name":"JP-01"}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-exit" -d '{"outbound":"proxy-out"}' | jq .country
+```
+
+---
+
+## Traffic Profiler ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md))
 
 Control over the live DNS/TCP/UDP capture session and a view into the rolling buffer (the last 60 seconds; the `last` parameter is clamped to 10 minutes). The same subsystem as the **Traffic Profiler** window in Diagnostics.
 
@@ -290,7 +435,7 @@ Control over the live DNS/TCP/UDP capture session and a view into the rolling bu
 |---|---|---|
 | GET | `/traffic/status` | State of the active session (recording, target, events_dropped, etc.) |
 | GET | `/traffic/live?last=60s` | A snapshot of the rolling buffer. `last` is a Go duration (≤ 10 minutes, > 0). Returns `{events, cutoff_ts}` |
-| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. An empty target means system-wide. Verbose flips `log_level=debug` and restarts sing-box. **409** if a session is already active |
+| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. An empty target means system-wide. `verbose` only marks the recording; to switch detailed logs on, call `POST /traffic/verbose` first. **409** if a session is already active |
 | POST | `/traffic/stop` | Finalizes the active session. **404** when there is none |
 | POST | `/traffic/clear` | Wipes every completed session. Returns `{"cleared":N}` |
 | GET | `/traffic/sessions` | Every session (completed + the active one, flagged `active:true`) |
@@ -322,7 +467,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/traffic/live?last=30s" | jq '.ev
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/debug/snapshot` | `core.snapshot.Build()` — template + state + cache + config.json in a single JSON. Ideal for a bug report |
-| GET | `/debug/paths` | Data layout ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, the core in use (`core_path`, `core_source`, `core_version`, `shadowed_core`), the template (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) and `text` — the same block as Settings → Storage → Copy paths and `singbox-launcher -paths` |
+| GET | `/debug/paths` | Data layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, the core in use (`core_path`, `core_source`, `core_version`, `shadowed_core`), the template (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) and `text` — the same block as Settings → Storage → Copy paths and `singbox-launcher -paths` |
 | POST | `/debug/notify` | Show a test system notification through the same path the launcher uses for its own notifications. Body `{"title"?, "body"?}`; empty fields fall back to `singbox-launcher` and `Test notification from the debug API`. Response: `{"ok":true,"via":"system"\|"fyne","title":"…","body":"…"}` — `system` on macOS (the launcher's own notification path, falling back to `osascript`), `fyne` on other platforms (Fyne's notification). Checks whether notifications reach the notification centre (on macOS the app needs the permission) |
 | GET | `/debug/goroutines` | `runtime.Stack(all)` — stack dump of every goroutine as `text/plain`, the same text Go prints on SIGQUIT, without stopping the process. Header `X-Goroutines` carries the count. For a frozen UI: `goroutine 1` is the Fyne/GLFW main loop |
 | GET | `/debug/ui` | Fyne windows: canvas size, content type, focused widget and the **overlay stack** of each window (type, position, size, children). Capability `ui`. Fyne routes every click to the top overlay only, so a stale overlay makes a window ignore input while the process stays alive: this is where you see it |
@@ -345,8 +490,8 @@ Response shape:
 ```json
 {
   "captured_at": "2026-05-28T12:00:00Z",
-  "launcher_version": "v2.4.7",
-  "singbox_version": "1.14.8-lx.51",
+  "launcher_version": "vX.Y.Z",
+  "singbox_version": "X.Y.Z-lx.N",
   "files": { "state.json": "...", "config.json": "...", "wizard_template.json": "..." },
   "missing": ["cache.json"],
   "errors": { "config.json": "read: permission denied" }
@@ -362,9 +507,9 @@ Response shape:
 Full API wrapper over the remote lxd-machines registry ([SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md)–099). Every
 call addresses a machine explicitly — `/remote/machines/{id}/…`; there is no
 "active machine" notion in the API. The `GET /` manifest carries
-`capabilities` (`remote`/`daemon`/`raw_grpc`) so an agent knows up front which
+`capabilities` (`remote`/`daemon`/`raw_grpc`/`ui`) so an agent knows up front which
 groups this build exposes (Win7 builds ship without the remote group,
-non-macOS without `/daemon/*`).
+Linux and Win7 without `/daemon/*`).
 
 **Registry:**
 
@@ -377,7 +522,7 @@ non-macOS without `/daemon/*`).
 
 A machine entry (list, `GET`, `PATCH`, pairing) also carries the Service window fields ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)), each omitted while empty: `ssh`, `init_system`, `core_warn_ack` (the core version for which Deploy no longer warns that the core is older than required) and `passport` — the last daemon passport cached in the registry (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`), so the paths are known while the daemon is down. The state dir stays in `state_dir`.
 [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md) adds `auto_deploy_subscriptions` (bool, always present) and `last_auto_deploy`
-(`{at, result, sha?, note?}`, omitted until the machine has been considered by the
+(`{at, result, sha?, note?, code?}`, omitted until the machine has been considered by the
 auto-deploy sweep; `result` ∈ `applied | skipped | failed | build_failed | unreachable | not_configured`).
 
 **Core & deploy:**
@@ -389,13 +534,14 @@ auto-deploy sweep; `result` ∈ `applied | skipped | failed | build_failed | unr
 | GET | `/remote/machines/{id}/config/active` \| `built` | Running config fetched from the machine / locally built one |
 | POST | `/remote/machines/{id}/config/rebuild` | Builds the machine's `config.json` from its current profile — the same step as Save in the machine's wizard, so profile edits made through the API reach the config without the UI. Answers `{ok, path, config_sha, changed, deployed}`; `config_sha` is the sha256 of the built file, `changed` — whether the build changed it. `check_error` — the file is written but the launcher's bundled core rejected it (the machine's core may be newer). `?deploy=1` then deploys it through the same chain as `…/deploy` (also when `check_error` is set — the machine's daemon decides) and adds `resources_uploaded`, `resources_kept`, `resources_rejected`, `deployed_sha`; a failed deploy answers its own status (`422`, `502`, …) with `ok:false`, `error` and the build fields. `404` — the machine has no profile yet; `422` — the build failed; `503` — headless launcher (the builder lives in the wizard) |
 | POST | `/remote/machines/{id}/deploy` | Resources → config (the same chain as the Deploy button). Optional body `{config:{…}}`. Answers `{ok, resources_uploaded, resources_kept, resources_rejected, config_sha}`; `resources_kept` — changed rule-sets the daemon refused to overwrite because the machine's active or last-good config references them: they stay at the previous version and the config is applied anyway; `resources_rejected` — rule-sets whose content the daemon did not accept (entries `name: reason`), the previous files stay. `422` = daemon rejected the config, running instance untouched |
-| POST | `/remote/machines/{id}/auto-deploy/run` | [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md): consider the machine by the auto-deploy sweep right now, regardless of its flag — refresh the stale subscriptions of its profile (`?force_refresh=1` refreshes all of them), rebuild its config and, when the built sha256 matched the active one before the refresh and changed after it, deploy through the same chain as the button. Answers `{result, sha_before?, sha_after?, deployed, note?}`; a deploy that happened is already applied (the machine's core restarted). `503` when the launcher runs headless |
+| POST | `/remote/machines/{id}/auto-deploy/run` | [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md): consider the machine by the auto-deploy sweep right now, regardless of its flag — refresh the stale subscriptions of its profile (`force_refresh=1`, in the address or in the body, refreshes all of them), rebuild its config and, when the built sha256 matched the active one before the refresh and changed after it, deploy through the same chain as the button. Answers `{result, sha_before?, sha_after?, deployed, note?, code?}`; `code` `core_rejected` — the core rejected the new config, the previous file is back; a deploy that happened is already applied (the machine's core restarted). `503` when the launcher runs headless |
 
 **State (mirrors of `/state/*`):** `GET /remote/machines/{id}/state/full`,
 `GET/PATCH …/state/rules`, `…/state/dns`, `…/state/dns/rules`,
 `GET …/state/outbounds/resolved` — same contracts as the local endpoints. The
-single-entry edits are mirrored too: `GET/POST/DELETE …/state/servers`,
-`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, and
+single-entry edits are mirrored too: `GET/POST/PATCH/DELETE …/state/servers`,
+`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`,
+everything from **One thing at a time**, and
 `POST`/`DELETE` on `…/state/rules` and `…/state/dns/rules`.
 PATCH, POST and DELETE update the machine's state only — every remote mutation
 answers `config_rebuilt:false`, and the machine's `config.json` stays as the last
@@ -408,13 +554,31 @@ endpoints, acting on that machine's profile. Like the state mirrors, a remote
 import answers `config_rebuilt:false`; follow it with `…/config/rebuild`.
 
 **Observability:** `GET …/groups`, `GET …/proxies?group=`,
-`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name}`,
+`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
-`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=`,
+`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Stream sources are served as windows
 (`duration` ≤ 60s, `max` ≤ 5000) — no SSE subscriptions in v1.
+`level` and `q` of the log work as in `/logs`; `tail` (≤ 1500) returns the last lines of the
+window and replaces `max`, which stops at the oldest ones.
+
+**Checks and diagnostics (mirrors of the local calls):** the machine's own core does the work, the bodies and the answers are those of the local endpoints.
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — does the address open from the machine. The answer is always of the `connection_test` kind. Core not running → `200` with `outcome: vpn_off` |
+| POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind an exit of the machine. Core not running → `200` with `outcome: vpn_off` |
+| GET | `/remote/machines/{id}/assistant/overview` | The fields of `/assistant/overview` plus `machine:{id, name}`, `reachable`, `error`, `last_error`. An unreachable machine → `200` with `reachable:false`, `vpn_status:"unknown"` and what the launcher keeps in the profile. `state_error` — there is no profile or it cannot be read. `build_checked` and `build_errors[]` are about the last build of this machine's config |
+| GET | `/remote/machines/{id}/state/log-level` | The log level saved in the profile; `404` — no profile yet |
+| PATCH | `/remote/machines/{id}/state/log-level` | `{"level"}` — save it in the profile. Answers `{ok, level, config_rebuilt:false}`; the core takes it after `…/config/rebuild?deploy=1` |
+| POST | `/remote/machines/{id}/action/ping-all` | `{"group"?}` — measure every node of a group from the machine, by default of the first one. Waits up to 4 minutes and answers `{ok, group, results:[{name, delay_ms, error}], failed, not_measured}`. `404` — no such group, `409` — the core is not running |
+| GET | `/remote/machines/{id}/outbounds/{node}/config` | One node as the machine's core runs it |
+| GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Chains of the running core and the layer-by-layer probe |
+| GET, POST | `/remote/machines/{id}/impair/{outbound}`, `…/set`, `…/schedule` | Control of an `impair` test outbound |
+
+An unreachable machine answers `502` to all of them except `overview`.
 
 **Resource store:** `GET …/resources` (local vs machine overview),
 `POST …/resources/sync`, `GET/PUT/DELETE …/resources/{name}`,
@@ -456,15 +620,15 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routeric
 
 ---
 
-## Local daemon `/daemon/*` (macOS)
+## Local daemon `/daemon/*` (macOS, Windows)
 
-The group exists only in darwin builds (see `capabilities.daemon`). Core
+The group exists on macOS and on Windows x64 / arm64 (see `capabilities.daemon`). Core
 start/stop under the daemon engine goes through the shared
 `/action/start|stop` (the `CoreBackend` seam) — no dedicated endpoints.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/daemon/status` | Pairing, service, reachability, core status, daemon passport; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — the service classifier ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); with `core_too_old` (launcher core below lx.12) `/daemon/commands` returns an empty `install`. The Service window fields ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — why `/admin/status` did not answer; the passport paths `executable`, `log_path`, `listen`, `tls` (`null` — no passport this session), `passport_seen_at`; `passport_cached: true` — the daemon is silent and these come from the session cache (no `uptime_seconds` then) |
+| GET | `/daemon/status` | Pairing, service, reachability, core status, daemon passport; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — the service classifier ([SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); with `core_too_old` (launcher core below lx.12) `/daemon/commands` returns an empty `install`. The Service window fields ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — why `/admin/status` did not answer; the passport paths `executable`, `log_path`, `listen`, `tls` (`null` — no passport this session), `passport_seen_at`; `passport_cached: true` — the daemon is silent and these come from the session cache (no `uptime_seconds` then) |
 | POST | `/daemon/pair` | `{invite, secret?}` — pair with the local daemon |
 | POST | `/daemon/unpair` | Forget the pairing (keys, pin, secret) |
 | PATCH | `/daemon/settings` | `{addr?, secret?}` |
@@ -473,7 +637,7 @@ start/stop under the daemon engine goes through the shared
 
 ---
 
-## Chains `/chains/*` ([SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md))
+## Chains `/chains/*` ([SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md))
 
 Gated exactly like `/daemon/*` — the group is registered only when the local
 daemon is wired in (`capabilities.daemon`), because the layered probe rides the
@@ -481,7 +645,7 @@ daemon's gRPC plane.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/chains` | Chain runtime state: positions, the node each one currently resolves to, toggles and dial errors (core [SPEC 165](../SPECS/165-B-C-MACHINE_REFRESH_PERSISTS_TO_LOCAL_STATE/SPEC.md): chain tags from the running config, state by `GetChainStatus`) |
+| GET | `/chains` | Chain runtime state: positions, the node each one currently resolves to, toggles and dial errors ([chains in the core](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/015-CHAIN/FEATURE.md): chain tags from the running config, state by `GetChainStatus`) |
 | POST | `/chains/{tag}/probe` | Layer-by-layer latency probe of one chain |
 
 **Probe body** — `{repeat?, timeout_ms?, link?}`. Defaults and clamps:
@@ -510,12 +674,12 @@ cut off together with the rest.
 DeadlineExceeded, `422` FailedPrecondition / InvalidArgument.
 
 Layered probing also works for a **remote** machine
-(`LxdRemoteTransport.ProbeLayer`) — measured **on the router's side**, not from
+(`/remote/machines/{id}/chains/{tag}/probe`) — measured **on the router's side**, not from
 this host, so the numbers describe the router's channel to each hop.
 
 ---
 
-## Impair `/impair/*` (core [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md))
+## Impair `/impair/*` ([core SPEC 164](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/164-IMPAIR_OUTBOUND/SPEC.md))
 
 For tests only — the launcher UI has no impair (owner decision 26.11.2026). Gated
 like `/daemon/*`; the calls go to the local daemon's gRPC (`SetImpair`,
@@ -541,7 +705,30 @@ urltest group (`slots[]` with `quarantined`, `connections`, `confirmed_failures`
 — the node as the core runs it (`original`, `effective`, `changes`). To route a node
 through an impair outbound: `PATCH /state/servers?tag=&folder=` with
 `{"detour":{"tag":"imp"}}`, `{"detour":null}` clears it. A full scenario script —
-`SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md` §3.
+[SPEC 190](../SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md) §3.
+
+## AI chat `/aichat/*`
+
+Drives the AI chat without its window, to check it on a second copy of the
+launcher. The group is served only over the port: the chat's assistant does not
+see these calls in its reference and cannot make them. The device token, the
+promo code and the keys of the own model are never returned.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/aichat/state` | Activation, is the chat busy, status line, `can_write`, `can_stop`, `phase` (`checking`, `waiting_network`, `restoring` — the launcher checks the link after changes or undoes them), `can_undo`, `undo_since`, `has_promo`, `own_model` (does it answer, `service`, `address`, its level, `levels` with their models, `checks` — the last outcome of every model, the usage), the entries of the conversation with their `id` and the state of their cards |
+| POST | `/aichat/activate` | `{"code"}` — activate a promo code; it stays with this device. `409` — the code was not accepted, `502` — no connection to the chat server |
+| GET | `/aichat/own-model` | The screen of the own model: `services`, `service` (`google`, `custom`), `name`, `address`, `has_key`, `connected`, `level`, `models` by level, `default_models` — the models are those of the service, `checks` — the last outcome of every model since the start of the launcher |
+| POST | `/aichat/own-model` | `{"action", "service"?, "address"?, "key"?, "level"?, "models"?, "default_models"?}` — the own model; what is left out stays as saved. `models` — `{"low": [], "medium": [], "high": []}`, `low` needs one. A key belongs to its service and to the scheme, host and port of its address: with another one the key saved for that place is used, or none. `list` asks the service for its models with the key: `state` — `received`, `none`, `key_refused`, `no_connection`, `address` — the one that answered, `models` with `tools` and `context` (tokens) when the service says them. `save` keeps what is entered without connecting, `connect` turns it on (and the chat, if it is off), `level` — `low`, `medium` or `high`, `on` and `off` — who answers, it or the promo code, `delete` erases the key: with `service` and `address` — the one saved for them, the connected model and the chat stay; without them — the key of the connected model; without a promo code that turns the chat off. `409` — not done, `502` — no connection to the chat server |
+| POST | `/aichat/check` | `{"model"?}` — **Check connection**: `server` (`ok`, `backup`, `took_ns`, `path`) and, with `"model":true`, the own model as saved: `models` — for every model `state` (`answers`, `refused`, `no_connection`, `failed`), `tools`, `model`, `path`, `stops` — the reason is the key, the connection or the chat server, and the models after it were not asked; `model` — the one the check stopped at, the first that fits or the last one. `path` — `vpn`, `proxy`, `outside`, `vpn_off`, `unknown`. The check spends a request of the key for every model |
+| POST | `/aichat/message` | `{"text"}` — send a message. `{"ok":true}` means it was taken; the answer appears in `/aichat/state`. `409` — the chat does not take messages now (`can_write`) |
+| POST | `/aichat/decision` | `{"id", "action", "note"?}` — decide on an entry: `approve` or `decline` a card, `disable` — switch the thing off instead of the only deletion of the card (its entry has `can_disable`; the state is read again first), `report` an answer, `good` or `bad` — rate the conversation, `note` goes with the rating. `approve` runs the calls of the card. `409` — no such entry in this state |
+| POST | `/aichat/stop` | The **Stop** button: the request is dropped at once, the call that runs is finished, the next ones do not begin, a waiting card is closed. Nothing is undone; the server learns of it with the next message. `409` — nothing to stop (`can_stop`) |
+| POST | `/aichat/undo` | `{"what"}` — `all`: the **Undo all** button, `step`: **Undo changes** of a notice about a lost connection. The work goes on after the answer: `phase` in `/aichat/state` is empty when it is over. `409` — nothing to undo (`can_undo`) or the chat is busy |
+| POST | `/aichat/new` | Start a new conversation; the current one is erased on this computer. `409` — calls are running |
+| POST | `/aichat/off` | Turn the chat off: the code is freed, the conversation is erased on this computer. `409` — no connection to the chat server, nothing has changed |
+
+---
 
 ## Raw passthrough
 
@@ -595,7 +782,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 - **Content-Type:** `application/json` for every PATCH/POST that carries a body.
 - **Errors:** `401` — missing/invalid bearer; `404` — resource not found; `405` — method not allowed; `409` — state conflict (traffic session, newer state schema, ambiguous `DELETE` selector); `422` — semantic validation failure; `500` — internal error.
 - **Mutation log:** every `POST`/`PATCH`/`PUT`/`DELETE` writes one line to `singbox-launcher.log` — method, path with query, status, first 400 chars of the response. Request bodies and `GET`s are not logged.
-- **Concurrency:** state writes go through an atomic `.tmp + Rename`, and the load-modify-save cycle is serialized by a mutex (`stateMu` / `settingsMu`; per-machine for remote state). Concurrent PATCHes to the same resource queue rather than overwrite each other.
+- **Concurrency:** state writes go through an atomic `.tmp + Rename`, and the load-modify-save cycle runs under a lock of the file that every writer in the app shares (remote state: one file per machine). Concurrent PATCHes to the same resource queue rather than overwrite each other.
 - **Open Configurator window:** when the Configurator window is open, every state write through the API (local or for the machine that window edits) makes it show a prompt to reload the saved settings or keep its own copy; before, an open window silently overwrote API edits on its next Save.
 - **Versioning:** the `api` field in `/version` is currently fixed at `debugapi/v1`. Breaking changes are planned as a `v2` namespace (`/v2/...`), with no auto-discovery for now.
 
@@ -615,8 +802,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 - **Loopback only.** No TLS, no CORS, no LAN bind. For remote access use an ssh tunnel: `ssh -L 9263:127.0.0.1:9263 user@host`.
 - **No streaming endpoints** (WebSocket / SSE). `/traffic/live?last=...` is a snapshot, not a subscription. For long-tail polling, take the rolling buffer in chunks.
-- **No `GET /logs?tail=N`** — read the sing-box logs straight from `bin/logs/`.
-- **No switch_proxy / list_groups / get_logs** — mentioned in [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §183 as future work; not implemented.
+- **`/logs` sees one file** — entries that were rotated out are only in the logs directory: `log_dir` in `GET /debug/paths`. For a machine there is `GET /remote/machines/{id}/logs`.
 - **Toggling verbose** restarts sing-box — active TCP connections are dropped. The response says so (`"warning":"active connections reset"`).
 - **Token rotation** — the **Settings → Debug API → "Regenerate"** button (with a confirmation; rotates the token and restarts the listener). Without the UI: stop the launcher → delete `debug_api_token` from `bin/settings.json` → start the launcher → the token is regenerated on first enable.
 
@@ -626,17 +812,37 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 | File | What's inside |
 |---|---|
-| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
+| `core/debugapi/server.go` | Routing (the listener and the in-process `Handler`), auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
+| `core/debugapi/state_item_endpoints.go` | One record of `/state/*`: `…/enabled`, subscriptions, chains, groups, Directions, one DNS server or rule; every row also under `/remote/machines/{id}` |
+| `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; the copying itself is the Configurator's code (`ui/configurator/business/state_copy.go`), set by the UI through `AppController.StateCopies` |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |
-| `core/stateedit/` | State edit operations behind the endpoints: `servers.go` (add from input with an optional detour, delete with link cleanup), `folders.go` (create, delete with or without nodes), `rules.go`, `dns.go` |
+| `core/stateedit/` | State edit operations behind the endpoints: `servers.go` (add from input with an optional detour, delete with link cleanup), `folders.go` (create, delete with or without nodes), `rules.go`, `dns.go`, `dns_records.go` (one DNS record), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` and their `/remote/machines/{id}/backup/*` mirrors |
 | `core/debugapi/log_level_endpoint.go` | `/state/log-level` (level validation + core restart via `core.ApplyLogLevelAndReloadCore`) |
 | `core/debugapi/traffic_endpoints.go` | All of `/traffic/*` |
 | `core/debugapi/snapshot.go` | `/debug/snapshot`, `/debug/paths` |
 | `core/debugapi/goroutines.go` | `/debug/goroutines` |
 | `core/debugapi/ui_endpoints.go` + `core/debugapi_ui.go` | `/debug/ui`, `/debug/ui/overlays/clear` (Fyne inspector lives in core; wired via `EnableUI`) |
+| `core/debugapi/manifest.go` | `GET /` and `GET /help`: the manifest and the links to this file |
+| `core/debugapi/help.go`, `help_docs.go` | `GET /help?format=json`: command classes, parameters and bodies |
+| `core/debugapi/assistant_endpoints.go` | `/proxies/switch`, `/assistant/*` |
+| `core/debugapi/clash_url_check.go` | `/assistant/check-url` with the classic engine |
+| `core/debugapi/logs_endpoint.go` | `/logs` |
+| `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
+| `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
+| `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
+| `core/debugapi/settings_endpoints.go` | `/settings/*` |
+| `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
+| `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |
+| `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |
+| `core/debugapi/remote_observe_endpoints.go` | Status, connections, DNS and logs of a machine |
+| `core/debugapi/remote_resources_endpoints.go` | Rule-set files of a machine |
+| `core/debugapi/daemon_endpoints.go`, `daemon_observe_endpoints.go` | `/daemon/*` |
+| `core/debugapi/chain_endpoints.go` | `/chains/*` |
+| `core/debugapi/raw_endpoints.go` | Raw REST and gRPC calls to a paired daemon |
+| `core/debugapi/impair_endpoints.go` | `/impair/*` |
 | `core/debugapi_wiring.go` | The bridge between Server and the controller (StartSingBox, StopSingBox, Update, Rebuild, PingAll) |
 | `internal/locale/settings.go` | `debug_api_enabled`, `debug_api_port`, `debug_api_token` |
 | `ui/settings_tab.go` | UI toggle / Copy token / port entry |

@@ -1,0 +1,62 @@
+{
+  "_": "Помощник — цепочка: не поддерживается, узел выпадает, цепочка остаётся.",
+  "core": "1.15.0-lx.1-rc.10",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "warp",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "tag": "route"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "nl",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-2.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    },
+    {
+      "kind": "chain",
+      "tag": "route",
+      "enabled": true,
+      "body": {
+        "type": "chain"
+      },
+      "hops": [
+        {
+          "tag": "de"
+        },
+        {
+          "tag": "nl"
+        }
+      ]
+    }
+  ]
+}

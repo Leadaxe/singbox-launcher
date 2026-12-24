@@ -62,15 +62,7 @@ func TestMissingVarTakesTemplateDefaultInPresetsAndInbounds(t *testing.T) {
 		head.Num = &zero
 		s.Rules = []state.Rule{head}
 		s.Vars = vars
-		res, err := BuildConfig(BuildContext{
-			Template: td,
-			Vars:     stateVarsToMap(s),
-			Cache:    &ParsedCache{},
-			DNS:      dnsConfigFromState(s),
-			Route:    routeConfigFromState(s),
-			Target:   TargetSpecFromState(s),
-			Preset:   presetContextFromState(s, td),
-		})
+		res, err := Build(stateInputs(s, td, &ParsedCache{}))
 		if err != nil {
 			t.Fatalf("BuildConfig: %v", err)
 		}

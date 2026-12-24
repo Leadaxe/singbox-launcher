@@ -226,8 +226,6 @@ func (ac *AppController) addHideDockMenuItem(menuItems []*fyne.MenuItem) []*fyne
 // bin/settings.json, чтобы оно пережило перезапуск (issue #112). Применяется
 // на старте в main.go, до показа окна.
 //
-// Read-modify-write через LoadSettings: settings.json пишут и другие места
-// (язык, backend-режим, debug-API), и целиком его тут пересобирать нельзя.
 // Ошибка записи не откатывает переключение: Dock уже переключён, а следующий
 // запуск просто откроется в прежнем состоянии.
 func (ac *AppController) persistHideAppFromDock(hidden bool) {
@@ -235,12 +233,7 @@ func (ac *AppController) persistHideAppFromDock(hidden bool) {
 		return
 	}
 	binDir := ac.FileService.Layout.Data.Bin()
-	st := locale.LoadSettings(binDir)
-	if st.HideAppFromDock == hidden {
-		return
-	}
-	st.HideAppFromDock = hidden
-	if err := locale.SaveSettings(binDir, st); err != nil {
+	if err := locale.UpdateSettings(binDir, func(s *locale.Settings) { s.HideAppFromDock = hidden }); err != nil {
 		debuglog.WarnLog("Tray: save hide_app_from_dock=%v: %v", hidden, err)
 	}
 }

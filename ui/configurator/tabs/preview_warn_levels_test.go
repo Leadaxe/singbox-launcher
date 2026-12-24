@@ -57,9 +57,6 @@ func TestPreviewRowsCountWarningsByLevel(t *testing.T) {
 	if got := previewRowsWarned(rows); got != 1 {
 		t.Errorf("⚠-счётчик = %d, ожидался 1 (двенадцать info — не предупреждения)", got)
 	}
-	if got := previewRowsInfoOnly(rows); got != 12 {
-		t.Errorf("узлов «к сведению» = %d, ожидалось 12", got)
-	}
 	if got := previewRowsBroken(rows); got != 0 {
 		t.Errorf("сломанных = %d, ожидался 0 — ни одна запись не отбракована", got)
 	}

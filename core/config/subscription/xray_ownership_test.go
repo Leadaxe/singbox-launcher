@@ -46,7 +46,7 @@ const realisticXraySubscription = `[
 func TestXrayOwnershipGivesNamesToSpecificElements(t *testing.T) {
 	withContentSignatureHook(t)
 
-	nodes, err := ParseNodesFromXrayJSONArray(realisticXraySubscription, nil)
+	nodes, err := xrayArrayNodes(realisticXraySubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestXrayOwnershipGivesNamesToSpecificElements(t *testing.T) {
 
 // Элемент с балансировщиком даёт узел-группу, а не N строк с техтегами.
 func TestXrayBalancerBecomesGroupNode(t *testing.T) {
-	nodes, err := ParseNodesFromXrayJSONArray(realisticXraySubscription, nil)
+	nodes, err := xrayArrayNodes(realisticXraySubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestXrayBalancerBecomesGroupNode(t *testing.T) {
 func TestXrayBalancerGroupReferencesSurvivingTags(t *testing.T) {
 	withContentSignatureHook(t)
 
-	nodes, err := ParseNodesFromXrayJSONArray(realisticXraySubscription, nil)
+	nodes, err := xrayArrayNodes(realisticXraySubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestXrayBalancerGroupReferencesSurvivingTags(t *testing.T) {
 func TestXrayOwnershipKeepsAuthorOrder(t *testing.T) {
 	withContentSignatureHook(t)
 
-	nodes, err := ParseNodesFromXrayJSONArray(realisticXraySubscription, nil)
+	nodes, err := xrayArrayNodes(realisticXraySubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestXrayOwnershipWorksWithoutIdentityHook(t *testing.T) {
 	NodeIdentityFunc = nil
 	t.Cleanup(func() { NodeIdentityFunc = prev })
 
-	nodes, err := ParseNodesFromXrayJSONArray(realisticXraySubscription, nil)
+	nodes, err := xrayArrayNodes(realisticXraySubscription, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,7 @@
       ],
       "desc": "Транспорт не поддержан ядром/билдом — применён fallback (например XHTTP → httpupgrade при emit'е без with_xhttp). РАЗРЫВ: Go в Xray-конверте молча возвращает nil для неизвестного network (kcp и пр.) — транспорт теряется без предупреждения; целевое поведение — warning как в Dart.",
       "dart": "UnsupportedTransportWarning",
-      "go": "правило реестра contract/registry/transports.json blocks.xray.$selector.network.on_invalid (drop: у селектора снимается узел); исполнение — core/config/linkmap/exec.go:execState.convert. Ставится только на входе Xray JSON; эмиссионного отката транспорта (XHTTP → httpupgrade) в Go нет"
+      "go": "правило реестра contract/registry/transports.json blocks.xray.$selector.network.on_invalid (drop: у селектора снимается узел); исполнение — core/config/linkmap/exec_convert.go:execState.convert. Ставится только на входе Xray JSON; эмиссионного отката транспорта (XHTTP → httpupgrade) в Go нет"
     },
     "transport_header_unsupported": {
       "severity": "error",
@@ -50,7 +50,7 @@
       ],
       "desc": "Обфускация Xray заголовком поверх TCP/RAW (`headerType=http` у ссылки, `tcpSettings.header.type`/`rawSettings.header.type` у Xray-JSON). РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): обе формы отбраковывают УЗЕЛ, а не теряют свойство. Прежде ссылочная форма маппилась в `transport.type: \"http\"` — НЕВЕРНЫЙ маппинг: у sing-box это транспорт HTTP/2, на проводе другой протокол, и такой узел не соединялся; JSON-форма терялась МОЛЧА и узел выходил чистым TCP, который сервер с обфускацией обрывает. Оба пути давали «рабочий» на вид узел, который не работает, — отбраковка с кодом называет причину вместо молчания. severity=error: это отказ, а не деградация. Значение заголовка едет в `value` (`http` у всех живых написаний).",
       "dart": null,
-      "go": "правило реестра contract/registry/transports.json blocks.uri.$selector.headerType.on_invalid, blocks.xray.raw.header.on_invalid; исполнение — core/config/linkmap/exec.go:execState.convert"
+      "go": "правило реестра contract/registry/transports.json blocks.uri.$selector.headerType.on_invalid, blocks.xray.raw.header.on_invalid; исполнение — core/config/linkmap/exec_convert.go:execState.convert"
     },
     "protocol_unsupported": {
       "severity": "error",
@@ -140,7 +140,7 @@
       ],
       "desc": "Отказ РАЗБОРА: ни одна форма секции не прочитала текст (оболочка не распаковалась, пейлоад не JSON/ini), у тела не опознан ни один вид источника, либо у строки нет схемы вовсе. Граница (PARSING_PRINCIPLES §4.1): строка формы xxx://, схему которой не ведёт ни одна секция, получает scheme_unsupported, а не этот код. Заведён в 1.1.49 (TASKS_LXBOX §32.5/§45.4): до этого отбраковка разбора ехала в dropped[] без кода. Кода на узле не бывает — узла нет, код живёт в dropped[].code.",
       "dart": null,
-      "go": "core/config/linkmap/exec.go:rejectUnrecognized (форма не распознана — core/config/linkmap/parse.go:UnwrapURI, core/config/linkmap/element.go:UnwrapElement); core/config/subscription/node_parser_core.go:ParseNode (у строки нет схемы); core/config/subscription/node_parser_amnezia.go:parseAmneziaVPNLink, ParseAmneziaVPNLinkAll (vpn:// не раскрылся)"
+      "go": "core/config/linkmap/reject.go:rejectUnrecognized (форма не распознана — core/config/linkmap/parse.go:UnwrapURI, core/config/linkmap/element.go:UnwrapElement); core/config/subscription/node_parser_core.go:ParseNode (у строки нет схемы); core/config/subscription/node_parser_amnezia.go:parseAmneziaVPNLink, ParseAmneziaVPNLinkAll (vpn:// не раскрылся)"
     },
     "flow_deprecated": {
       "severity": "info",
@@ -161,7 +161,7 @@
       ],
       "desc": "Flow вне {\"\", xtls-rprx-vision} (deprecated xtls-rprx-direct/origin/splice, мусор) — снимается, узел живёт.",
       "dart": "DeprecatedFlowWarning",
-      "go": "правило реестра contract/registry/protocols/vless.json body.fields.flow.on_invalid (drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/vless.json body.fields.flow.on_invalid (drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "vision_with_transport": {
       "severity": "info",
@@ -183,7 +183,7 @@
       ],
       "desc": "xtls-rprx-vision без VLESS Encryption валиден только на голом TLS; при любом v2ray-транспорте и отсутствии encryption flow гасится, узел живёт. С encryption код не ставится (unless_set, контракт 1.1.55, LxBox §544). Ставится ПРАВИЛОМ РЕЕСТРА — conflicts у vless.flow с собственным кодом (контракт 1.1.6); рукописного места в Go нет и не было, прежние ссылки на рукописный санитайзер импорта и генератор были строками legacy-аудита, а не эмиттерами кода.",
       "dart": "VisionWithTransportWarning",
-      "go": "правило реестра contract/registry/protocols/vless.json body.fields.flow.conflicts; исполнение — core/config/nodeflow/sanitize.go:sanitizer.relationsOK"
+      "go": "правило реестра contract/registry/protocols/vless.json body.fields.flow.conflicts; исполнение — core/config/nodeflow/relations.go:sanitizer.relationsOK"
     },
     "tls_insecure": {
       "severity": "info",
@@ -207,7 +207,7 @@
       ],
       "desc": "Проверка TLS-сертификата отключена (allowInsecure/insecure). Часто намеренный выбор провайдера — только info, значение СОХРАНЯЕТСЯ. Ставится advisory-правилом реестра у tls.insecure на значении true (контракт 1.1.6) — как reality_fp_not_chrome у utls.fingerprint; рукописного места в Go нет.",
       "dart": "InsecureTlsWarning",
-      "go": "правило реестра contract/registry/tls.json body.fields.insecure.advisory; исполнение — core/config/nodeflow/sanitize.go:sanitizer.advisory"
+      "go": "правило реестра contract/registry/tls.json body.fields.insecure.advisory; исполнение — core/config/nodeflow/repairs.go:sanitizer.advisory"
     },
     "naive_unavailable": {
       "severity": "error",
@@ -252,9 +252,9 @@
         "Возьмите строку encryption у провайдера заново — целиком и без переносов.",
         "Если у этого сервера постквантового слоя нет вовсе, уберите параметр encryption, а не укорачивайте его."
       ],
-      "desc": "vless.encryption не совпал с pattern ^mlkem768x25519plus(\\\\.[^.]+){3,}$. НОРМАТИВНЫЙ ПОРЯДОК (одинаков на всех входах): URL-декодирование на входе ссылки → обрезка краёв всей строки (normalize trim, тихо) → пусто или ТОЧНОЕ 'none' = слоя нет, поля и кода нет → иначе pattern. В код уезжает СЫРОЕ значение, до обрезки. Проверяется только имя метода и число непустых частей; вид, RTT, padding и ключи НЕ проверяются, пробелы ВНУТРИ сегментов законны (ядро тримит сегменты с четвёртого). ПОЧЕМУ drop_node, а не снятие поля: узел без encryption к серверу, который слой требует, не подключится, а молча снять шифрование значит тихо понизить защиту. Грамматику ядра (справка SPECS/131-F-O-UNIFIED_NODE_PIPELINE/VLESS_ENCRYPTION_GRAMMAR.md) решением владельца 18.09.2026 НЕ дублируем; всё тоньше формы ловит страховка core_rejected (SPEC 132). Имя метода зашито в выражение — при бампе пина ядра сверить с protocol/vless/lx_encryption.go.",
+      "desc": "vless.encryption не совпал с pattern ^mlkem768x25519plus(\\\\.[^.]+){3,}$. НОРМАТИВНЫЙ ПОРЯДОК (одинаков на всех входах): URL-декодирование на входе ссылки → обрезка краёв всей строки (normalize trim, тихо) → пусто или ТОЧНОЕ 'none' = слоя нет, поля и кода нет → иначе pattern. В код уезжает СЫРОЕ значение, до обрезки. Проверяется только имя метода и число непустых частей; вид, RTT, padding и ключи НЕ проверяются, пробелы ВНУТРИ сегментов законны (ядро тримит сегменты с четвёртого). ПОЧЕМУ drop_node, а не снятие поля: узел без encryption к серверу, который слой требует, не подключится, а молча снять шифрование значит тихо понизить защиту. Грамматику ядра (справка SPECS/131-F-C-UNIFIED_NODE_PIPELINE/VLESS_ENCRYPTION_GRAMMAR.md) решением владельца 18.09.2026 НЕ дублируем; всё тоньше формы ловит страховка core_rejected (SPEC 132). Имя метода зашито в выражение — при бампе пина ядра сверить с protocol/vless/lx_encryption.go.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/vless.json body.fields.encryption (normalize trim + pattern + on_invalid drop_node); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid (форма — patternOK). Пустое и ТОЧНОЕ 'none' = слоя нет: absent_values того же поля, value_map у mappers.uri.params.encryption (value_map_case: sensitive) и mappers.xray.params.encryption"
+      "go": "правило реестра contract/registry/protocols/vless.json body.fields.encryption (normalize trim + pattern + on_invalid drop_node); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid (форма — patternOK). Пустое и ТОЧНОЕ 'none' = слоя нет: absent_values того же поля, value_map у mappers.uri.params.encryption (value_map_case: sensitive) и mappers.xray.params.encryption"
     },
     "core_rejected": {
       "severity": "error",
@@ -304,7 +304,7 @@
       ],
       "desc": "uTLS fingerprint вне словаря ядра (известные xray-псевдонимы канонизируются молча). НОВОЕ РАЗРЫВ-ПОВЕДЕНИЕ, решения нет: Dart заменяет на chrome + warning; Go в URI-пути молча подставлял random, в singbox-импорте молча снимал весь utls-блок. Нужно единое fallback-значение. РЕШЕНО (SPEC 131, DRIFT §2(c)): единый fallback на всех путях — coerce в chrome + этот код; реестр tls.json приведён.",
       "dart": "UnknownFingerprintWarning",
-      "go": "правило реестра contract/registry/tls.json body.fields.utls.fields.fingerprint.on_invalid (coerce chrome); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах"
+      "go": "правило реестра contract/registry/tls.json body.fields.utls.fields.fingerprint.on_invalid (coerce chrome); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid, одинаково на всех входах"
     },
     "reality_fp_not_chrome": {
       "severity": "info",
@@ -329,7 +329,7 @@
       ],
       "desc": "REALITY с явным uTLS-отпечатком не из chrome-семейства (D-119, заменяет D-104). Отпечаток уходит в конфиг КАК ЕСТЬ, ни одна сторона его не подменяет. ПОЧЕМУ ПРЕДУПРЕЖДАЕМ: REALITY-сервер Xray >= v26.9.8 (XTLS/REALITY@8cdf7bf, SPEC 083 ядра) требует в ClientHello key_share X25519MLKEM768, который в uTLS ядра несут chrome-спеки (chrome, chrome_psk, chrome_psk_shuffle, chrome_padding_psk_shuffle, chrome_pq, chrome_pq_psk), а с sing-box-lx 1.14.1-lx.3 (форк utls, SPEC 086 ядра) ещё firefox (Firefox 148) и safari (Safari 26.3); без него сервер молча уводит соединение на камуфляжный сайт. С 16.09.2026 (решение владельца) firefox и safari под код НЕ попадают — обе стороны (Go realityHybridUTLSFingerprints, Dart utls_fingerprint.dart); ios/android/edge/360/qq попадают. На ядре старше lx.3 firefox/safari всё ещё отвергаются — пин ядра ≥ lx.3. ПОЧЕМУ НЕ ПОДМЕНЯЕМ: отпечаток — выбор подписки, и сторона делает так, как подписка велит (решение владельца 15.09.2026); D-104 исходил из того, что каждый REALITY-сервер — Xray >= v26.9.8, а это не так. Текст пользователю: серверы Xray ≥ v26.9.8 отвергают такой ClientHello; если соединение не устанавливается — попробуйте chrome. Пустой fp остаётся пустым (ядро = chrome), без warning. `random` под код НЕ попадает: его под REALITY заменяет chrome правило coerce_when с кодом reality_fp_random_pinned.",
       "dart": "RealityFingerprintWarning",
-      "go": "contract/registry/tls.json body.fields.utls.fields.fingerprint.advisory; исполнение — core/config/nodeflow/sanitize.go:sanitizer.advisory"
+      "go": "contract/registry/tls.json body.fields.utls.fields.fingerprint.advisory; исполнение — core/config/nodeflow/repairs.go:sanitizer.advisory"
     },
     "reality_fp_random_pinned": {
       "severity": "info",
@@ -351,7 +351,7 @@
       ],
       "desc": "Контракт 1.1.61, SPEC 142 C4: правило значения tls.utls.fingerprint.coerce_when (random при tls.reality.enabled → chrome), судится по готовому телу на всех входах. Факты ядра sing-box-lx 1.14.2-lx.3: common/tls/utls_client.go — random = один из chrome/firefox/edge/safari/ios, выбранный при старте процесса; utls (u_common, u_parrots) — ios = iOS 14, edge = Edge 85, их спеки без X25519MLKEM768; common/tls/reality_client.go — key_share hybrid без шара = отказ рукопожатия. Прежде замену делала сборка молча (прежний HealRealityFingerprints в core/build/tls_transforms.go), без кода на узле. Неявный random (D-009: маппер vless/anytls пишет его вместо пустого fp) от явного в теле неотличим — код получают оба. Узел, чей REALITY снят (негодный pbk), остаётся с random: правило судится по готовому телу.",
       "dart": null,
-      "go": "contract/registry/tls.json body.fields.utls.fields.fingerprint.coerce_when; исполнение — core/config/nodeflow/sanitize.go:sanitizer.deferCoerce; на сборке для тел вне санитайзера — core/config/node_build_gate.go:repairBodyForBuild, core/config/outbound_generator.go:generateRawNodeJSON (core/config/nodeflow/sanitize.go:Repairs)"
+      "go": "contract/registry/tls.json body.fields.utls.fields.fingerprint.coerce_when; исполнение — core/config/nodeflow/implies.go:sanitizer.deferCoerce; на сборке для тел вне санитайзера — core/config/node_build_gate.go:repairBodyForBuild, core/config/node_emit.go:generateRawNodeJSON (core/config/nodeflow/repairs.go:Repairs)"
     },
     "reality_utls_enabled": {
       "severity": "info",
@@ -373,7 +373,7 @@
       ],
       "desc": "Контракт 1.1.61, SPEC 142 C4: связь tls.reality.enabled requires tls.utls.enabled с `set: true` — uTLS дописывается ({enabled: true}, пустой отпечаток = chrome у ядра, common/tls/utls_client.go:384), REALITY остаётся. Факт ядра: common/tls/reality_client.go:61 «uTLS is required by reality client» — отказ всего конфига. Судится по готовому телу: REALITY, снятый своим правилом (негодный public_key), uTLS не получает. Прежде реестр здесь снимал reality.enabled кодом field_requires, а сборка (HealRealityFingerprints) молча дописывала uTLS — два ответа на один вопрос.",
       "dart": null,
-      "go": "contract/registry/tls.json body.fields.reality.fields.enabled.requires (set); исполнение — core/config/nodeflow/sanitize.go:sanitizer.deferImply; на сборке для тел вне санитайзера — core/config/node_build_gate.go:repairBodyForBuild, core/config/outbound_generator.go:generateRawNodeJSON (core/config/nodeflow/sanitize.go:Repairs)"
+      "go": "contract/registry/tls.json body.fields.reality.fields.enabled.requires (set); исполнение — core/config/nodeflow/implies.go:sanitizer.deferImply; на сборке для тел вне санитайзера — core/config/node_build_gate.go:repairBodyForBuild, core/config/node_emit.go:generateRawNodeJSON (core/config/nodeflow/repairs.go:Repairs)"
     },
     "xhttp_param_reset": {
       "severity": "warning",
@@ -397,7 +397,7 @@
       ],
       "desc": "XHTTP-параметр сброшен, потому что ядро отвергает его в заданном режиме. Сегодня это uplink_data_placement=header при ЯВНОМ режиме, отличном от packet-up: снимается поле, режим пользователя не переписывается (§169). Пара «header вне packet-up» — FATAL на ВЕСЬ конфиг ядра (проверено запуском 1.14.0-lx.30), поэтому гард обязателен. Обе стороны нормализуют и предупреждают: Go — xhttpGuardUplinkPlacement в сборке XHTTP-транспорта, одна точка на URI / sing-box JSON / Xray JSON / ручной редактор. NB: uplink_http_method=GET вне packet-up сюда НЕ относится — ядро само откатывает его на POST с предупреждением в лог (transport/v2rayxhttp/meta.go:122-129), конфиг живёт, гарда нет и не нужно.",
       "dart": "XhttpParamResetWarning",
-      "go": "правило реестра contract/registry/transports.json body.variants.xhttp.fields.{mode,session_placement,seq_placement,uplink_data_placement,x_padding_placement,x_padding_method}.on_invalid и uplink_data_placement.requires (header/cookie вне packet-up); на входах ссылки и Xray — blocks.uri.xhttp.uplinkDataPlacement.on_when_false, blocks.xray.xhttp.uplinkDataPlacement.on_when_false; исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, sanitizer.relationsOK; core/config/linkmap/exec.go:execState.applyEntry"
+      "go": "правило реестра contract/registry/transports.json body.variants.xhttp.fields.{mode,session_placement,seq_placement,uplink_data_placement,x_padding_placement,x_padding_method}.on_invalid и uplink_data_placement.requires (header/cookie вне packet-up); на входах ссылки и Xray — blocks.uri.xhttp.uplinkDataPlacement.on_when_false, blocks.xray.xhttp.uplinkDataPlacement.on_when_false; исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid, sanitizer.relationsOK; core/config/linkmap/exec.go:execState.applyEntry"
     },
     "xhttp_mode_forced_packet_up": {
       "severity": "warning",
@@ -418,7 +418,7 @@
       ],
       "desc": "У XHTTP-узла был uplink_data_placement=header БЕЗ режима — режим доопределён в packet-up, placement сохранён. header осмыслен только в этом режиме, значит источник его подразумевал; молчать нельзя, потому что правка меняет проволочный протокол узла, а без неё ядро роняет весь конфиг (проверено запуском 1.14.0-lx.30). Контракт 0.12.8, §416.",
       "dart": "XhttpModeForcedPacketUpWarning",
-      "go": "правило реестра contract/registry/transports.json body.variants.xhttp.fields.mode.default_when; на входах ссылки и Xray — blocks.uri.xhttp.uplinkDataPlacement.on_implies_written, blocks.xray.xhttp.uplinkDataPlacement.on_implies_written; исполнение — core/config/nodeflow/sanitize.go:sanitizer.object (ветка default_when); core/config/linkmap/exec.go:execState.applyImplies"
+      "go": "правило реестра contract/registry/transports.json body.variants.xhttp.fields.mode.default_when; на входах ссылки и Xray — blocks.uri.xhttp.uplinkDataPlacement.on_implies_written, blocks.xray.xhttp.uplinkDataPlacement.on_implies_written; исполнение — core/config/nodeflow/sanitize.go:sanitizer.object (ветка default_when); core/config/linkmap/exec_defaults.go:execState.applyImplies"
     },
     "ech_ignored": {
       "severity": "info",
@@ -462,7 +462,7 @@
       ],
       "desc": "Тип hysteria2-обфускации вне словаря ядра — снимается, узел подключается без обфускации. Словарь ядра: salamander, gecko (protocol/hysteria2). РАСХОЖДЕНИЕ ЗАКРЫТО (фаза 1): Go принимал только salamander и молча дропал рабочий gecko — добавлен (isValidHysteria2ObfsType). Обе стороны используют один словарь.",
       "dart": "UnknownObfsWarning",
-      "go": "правило реестра contract/registry/protocols/hysteria2.json body.fields.obfs.fields.type.on_invalid (drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/hysteria2.json body.fields.obfs.fields.type.on_invalid (drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "obfs_password_missing": {
       "severity": "warning",
@@ -485,7 +485,7 @@
       ],
       "desc": "Обфускация задана без пароля — снимается целиком: ядро отвергает такой узел («missing obfs password»), и это роняет ВЕСЬ конфиг, а не одну ноду. РАСХОЖДЕНИЕ ЗАКРЫТО (фаза 1): Go проверял только на singbox-пути, а URI-путь эмитил obfs без password — проверка добавлена в оба; сегодня это связь реестра hysteria2.body, одна на все входы. С контракта 1.1.57 им же снимается объект-обёртка без пароля у hysteria v1 obfs (on_invalid unwrap, else_code); параметр {type} — член type объекта.",
       "dart": "MissingObfsPasswordWarning",
-      "go": "правило реестра contract/registry/protocols/hysteria2.json body.fields.obfs.fields.password (required + code), contract/registry/protocols/hysteria.json body.fields.obfs.on_invalid.else_code; исполнение — core/config/nodeflow/sanitize.go:sanitizer.requiredFailed (hysteria2), sanitizer.unwrap (hysteria)"
+      "go": "правило реестра contract/registry/protocols/hysteria2.json body.fields.obfs.fields.password (required + code), contract/registry/protocols/hysteria.json body.fields.obfs.on_invalid.else_code; исполнение — core/config/nodeflow/sanitize.go:sanitizer.requiredFailed (hysteria2), core/config/nodeflow/repairs.go:sanitizer.unwrap (hysteria)"
     },
     "obfs_object_flattened": {
       "severity": "info",
@@ -506,7 +506,7 @@
       ],
       "desc": "Поле-строка получило объект-обёртку соседнего диалекта, годный член взят значением (on_invalid unwrap, контракт 1.1.57). Первый потребитель — hysteria v1 obfs: {type, password} от hysteria2 → строка password. Объект без пароля — obfs_password_missing, иная форма — type_invalid. SPEC 142 C1: прежде это делала рукописная копия только на импорте sing-box и молча (WarnLog); ручной JSON и бэкап теряли obfs с type_invalid.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/hysteria.json body.fields.obfs.on_invalid (unwrap); исполнение — core/config/nodeflow/sanitize.go:sanitizer.unwrap"
+      "go": "правило реестра contract/registry/protocols/hysteria.json body.fields.obfs.on_invalid (unwrap); исполнение — core/config/nodeflow/repairs.go:sanitizer.unwrap"
     },
     "detour_cycle_broken": {
       "severity": "error",
@@ -715,7 +715,7 @@
       ],
       "desc": "Записи тела с одинаковым содержимым (подпись полной эмиссии без tag/detour, плюс путь дозвона) схлопнуты в первую (SPEC 113-A §2); код ставится на выжившую запись, чтобы пользователь видел, куда делись остальные (SPEC 154). count — число схлопнутых записей; names — их имена в порядке тела через \", \", без пустых, без повторов и без имени выжившего, не больше 10, дальше \", …\"; если называть некого — имя выжившего. В Xray-массиве то же для серверов, выброшенных правилом владения (SPEC 094 §342), кроме членов балансировщика своего элемента. Место — в конце кодов разбора, перед кодами санитайзера. Код — факт об источнике: пересчёт кодов по телу его не стирает, свежий разбор источника заменяет. Группы не схлопываются и кода не получают. Сводку источника и dropped[] схлопнутые записи не пополняют.",
       "dart": null,
-      "go": "общий шаг — core/config/subscription/server_conn_key.go:markDuplicatesCollapsed; дедуп тела — core/config/subscription/server_conn_key.go:sourceDedup.markSurvivors (из core/config/subscription/parse_body.go:bodyParseState.finish и core/config/subscription/server_conn_key.go:DedupParsedNodes); Xray-массив — core/config/subscription/xray_json_array.go:xrayCollapse; пересчёт по телу бережёт — core/state/node_enabled.go:sourceFactWarningCodes"
+      "go": "общий шаг — core/config/subscription/server_conn_key.go:markDuplicatesCollapsed; дедуп тела — core/config/subscription/server_conn_key.go:sourceDedup.markSurvivors (из core/config/subscription/parse_body.go:bodyParseState.finish); Xray-массив — core/config/subscription/xray_json_array.go:xrayCollapse; пересчёт по телу бережёт — core/state/node_enabled.go:sourceFactWarningCodes"
     },
     "group_member_dropped": {
       "severity": "warning",
@@ -790,7 +790,7 @@
       ],
       "desc": "REALITY public_key не X25519-base64url (43 знака) — pbk=enabled и прочий мусор публичных подписок; узел деградирует до plain TLS (иначе «invalid public_key» валит весь конфиг). Прежде URI-путь Go деградировал молча, import-пути — с warning; сегодня правило body.fields.reality.fields.public_key реестра даёт код одинаково на всех входах. Dart-класса нет — кандидат на добавление.",
       "dart": null,
-      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.public_key (normalize base64_rawurl + format base64_32, on_invalid drop; поле required, без него блок reality снимается); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах"
+      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.public_key (normalize base64_rawurl + format base64_32, on_invalid drop; поле required, без него блок reality снимается); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid, одинаково на всех входах"
     },
     "reality_short_id_invalid": {
       "severity": "info",
@@ -813,7 +813,7 @@
       ],
       "desc": "REALITY short_id содержит не-hex или слишком длинный — фильтруется до hex-цифр/усекается, мусор целиком → поле снимается (пустой short_id легален). Прежде код ставился только на URI-пути vless, а sing-box-импорт чистил поле молча; сегодня правило body.fields.reality.fields.short_id реестра (normalize_code + on_invalid) даёт код одинаково на всех входах. УТОЧНЕНО (DRIFT 131 §4): усечения до 16 нет ни у кого — обе стороны сбрасывают поле в \"\"; в ядре паника на short_id длиннее 16 hex (common/tls/reality_client.go, проверка длины после hex.Decode) — гард обязателен до фикса форка.",
       "dart": "RealityShortIdInvalidWarning",
-      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.short_id (normalize hex_only + normalize_code, on_invalid drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.noteNormalized, sanitizer.onInvalid — одинаково на всех входах, молчаливой чистки на импорте больше нет"
+      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.short_id (normalize hex_only + normalize_code, on_invalid drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.noteNormalized, sanitizer.onInvalid — одинаково на всех входах, молчаливой чистки на импорте больше нет"
     },
     "reality_key_share_invalid": {
       "severity": "info",
@@ -838,7 +838,7 @@
       ],
       "desc": "tls.reality.key_share вне закрытого enum ядра (hybrid|classical, SPEC 089 ядра, sing-box-lx >= 1.14.1-lx.4): ключ снят, узел жив с REALITY и обменом ключами по умолчанию отпечатка. ПОЧЕМУ ПРЕДУПРЕЖДАЕМ: значение вне enum ядро считает ошибкой загрузки ВСЕГО конфига, а не узла (проверено `sing-box check` бинарём 1.14.1-lx.4), поэтому поле не доезжает — и узел молча идёт не с тем обменом ключами, который просила подписка или тело. Мягче гейта pbk (§169: невалидный public_key роняет весь REALITY-блок и деградирует узел до plain TLS). Единый код для share-URI (vless/anytls, читается ТОЛЬКО при валидном pbk — D-121) и JSON-тела sing-box. Нормализация обоих путей — trim + lower-case через NormalizeRealityKeyShare. Пустая строка кода НЕ даёт: это не мусор, а «как несёт отпечаток». ГЕЙТ ВЕРСИИ — отдельная история: на ядре старше lx.4 валидное поле снимается эмиттером БЕЗ этого кода (ключ неизвестен ядру, узел живёт), причина уходит в WARN лога.",
       "dart": null,
-      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.key_share (normalize trim_lower + enum, on_invalid drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.1-lx.4) снимает валидное поле БЕЗ этого кода — core/config/nodeflow/gate.go:GateForCore"
+      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.key_share (normalize trim_lower + enum, on_invalid drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.1-lx.4) снимает валидное поле БЕЗ этого кода — core/config/nodeflow/gate.go:GateForCore"
     },
     "reality_client_version_invalid": {
       "severity": "info",
@@ -861,7 +861,7 @@
       ],
       "desc": "tls.reality.client_version не по pattern «A.B.C», числа 0–255, только ASCII-цифры, без ведущих нулей (ядро sing-box-lx 1.14.9-lx.54, контракт 1.1.209): ключ снят, узел жив с REALITY. Значение вне формы ядро считает ошибкой загрузки всего конфига. Пустая строка кода НЕ даёт: она «не задано» и снимается молча (ядру пустое значение — тоже ошибка, поэтому в конфиг не уходит). ГЕЙТ ВЕРСИИ — отдельная история: на ядре младше 1.14.9-lx.54 валидное поле снимается сборкой без этого кода, причина — в WARN лога.",
       "dart": null,
-      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.client_version (normalize trim + pattern, on_invalid drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.9-lx.54) снимает валидное поле без этого кода — core/config/nodeflow/gate.go:GateForCore"
+      "go": "правило реестра contract/registry/tls.json body.fields.reality.fields.client_version (normalize trim + pattern, on_invalid drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid, одинаково на всех входах. Гейт версии ядра (min_core 1.14.9-lx.54) снимает валидное поле без этого кода — core/config/nodeflow/gate.go:GateForCore"
     },
     "packet_encoding_unknown": {
       "severity": "warning",
@@ -884,7 +884,7 @@
       ],
       "desc": "packet_encoding вне {xudp, packetaddr} (пустое/none = отсутствие поля) — поле снимается, иначе паника ядра (SPEC 049). Dart деградирует так же, но без NodeWarning-класса (uri_utils.dart:156, лог) — кандидат на добавление класса. УТОЧНЕНО (DRIFT 131 §8.2): на пине это аккуратный фатал B `unknown packet encoding`, не паника; фатальность на весь конфиг сохраняется.",
       "dart": "PacketEncodingUnknownWarning",
-      "go": "правило реестра contract/registry/protocols/vless.json и contract/registry/protocols/vmess.json body.fields.packet_encoding.on_invalid (drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/vless.json и contract/registry/protocols/vmess.json body.fields.packet_encoding.on_invalid (drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "vmess_security_unknown": {
       "severity": "warning",
@@ -908,7 +908,7 @@
       ],
       "desc": "vmess security вне набора ядра (auto, none, zero, aes-128-cfb, aes-128-gcm, chacha20-poly1305 — sing-vmess/client.go:44-52, пин 1.14.1-lx.4) заменяется на auto. Замена значения подписки — это замена, и молчать о ней нельзя: узел уезжает не на том шифре, который просили. Прежде здесь стоял общий type_invalid с текстом «поле снято» — неточно вдвойне: поле не снимается, а подменяется, и тип значения тут ни при чём. Исполняется ТОЛЬКО реестром (on_invalid coerce → auto с этим кодом), одинаково на всех входах: ссылка, тело sing-box, Xray-JSON. Алиас chacha20-ietf-poly1305 → chacha20-poly1305 кодa НЕ даёт: это перевод диалекта, а не суждение о значении, и живёт он в маппере. Пустое/null/undefined тоже без кода — это «не задано», и поле берёт default auto.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/vmess.json body.fields.security.on_invalid; исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/vmess.json body.fields.security.on_invalid; исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "naive_padding_ignored": {
       "severity": "info",
@@ -952,7 +952,7 @@
       ],
       "desc": "Пара из naive `extra-headers` отброшена при разборе (D-105): нет разделителя ':', запрещённые символы в имени (набор допустимых — подмножество RFC 7230 tchar по спецификации DuckSoft 2020) или CR/LF/NUL в значении. Прочие пары той же ссылки сохраняются, узел живёт — отсюда severity=info. ПОЧЕМУ код, а не только лог: заголовок из extra-headers часто и есть то, чем открывают доступ на сервере, и его молчаливая пропажа выглядела для пользователя как отказ узла без причины. Вешается на узел ОДИН раз при первой отброшенной паре. Собственный `headers` у http/https-прокси под код НЕ попадает: параметр объявлен у схемы naive.",
       "dart": "NaiveExtraHeadersInvalidWarning",
-      "go": "правило реестра contract/registry/protocols/naive.json mappers.uri.params.extra-headers.on_item_invalid; исполнение — core/config/linkmap/exec.go:execState.applyPairList"
+      "go": "правило реестра contract/registry/protocols/naive.json mappers.uri.params.extra-headers.on_item_invalid; исполнение — core/config/linkmap/exec_source.go:execState.applyPairList"
     },
     "ss_method_invalid": {
       "severity": "error",
@@ -975,7 +975,7 @@
       ],
       "desc": "Shadowsocks-метод вне allowlist ss_methods — узел в dropped (битый метод уронил бы конфиг). КОД НА УЗЛЕ НЕ СТАВИТСЯ: узел отбрасывается на разборе (severity=error, dropped), объекта ParsedNode для AddWarning не существует — причина живёт в dropped[] результата разбора, а не в node.warnings. ОБНОВЛЕНО D-122 (18.09.2026): набор — 18 методов ядра (allowlists.json ss_methods); дроп узла только для значения вне набора, девять legacy stream-шифров дают ss_method_legacy (info).",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/shadowsocks.json body.fields.method.on_invalid (drop_node); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/shadowsocks.json body.fields.method.on_invalid (drop_node); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "port_invalid": {
       "severity": "error",
@@ -998,7 +998,7 @@
       ],
       "desc": "Порт вне 1..65535 или не число — узел в dropped (reason invalid_port в результате разбора, PLAN §2). КОД НА УЗЛЕ НЕ СТАВИТСЯ: узел отбрасывается на разборе (severity=error, dropped), объекта ParsedNode для AddWarning не существует — причина живёт в dropped[] результата разбора, а не в node.warnings.",
       "dart": null,
-      "go": "правило реестра contract/registry/dialer.json common.fields.server_port.on_invalid (drop_node), contract/registry/protocols/wireguard.json body.fields.peers.items.fields.port.on_invalid; исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/dialer.json common.fields.server_port.on_invalid (drop_node), contract/registry/protocols/wireguard.json body.fields.peers.items.fields.port.on_invalid; исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "uri_too_long": {
       "severity": "error",
@@ -1045,7 +1045,7 @@
       ],
       "desc": "TUIC congestion_control вне {cubic, new_reno, bbr} — поле снимается, узел живёт.",
       "dart": "TuicCongestionInvalidWarning",
-      "go": "правило реестра contract/registry/protocols/tuic.json body.fields.congestion_control.on_invalid; исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/tuic.json body.fields.congestion_control.on_invalid; исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "tuic_udp_relay_mode_invalid": {
       "severity": "warning",
@@ -1068,7 +1068,7 @@
       ],
       "desc": "TUIC udp_relay_mode вне {native, quic} — поле снимается, узел живёт.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/tuic.json body.fields.udp_relay_mode.on_invalid; исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/tuic.json body.fields.udp_relay_mode.on_invalid; исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "anytls_min_idle_invalid": {
       "severity": "warning",
@@ -1091,7 +1091,7 @@
       ],
       "desc": "anytls min_idle_session не неотрицательное целое — поле снимается, узел живёт.",
       "dart": "AnyTlsMinIdleInvalidWarning",
-      "go": "правило реестра contract/registry/protocols/anytls.json body.fields.min_idle_session.on_invalid; исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/anytls.json body.fields.min_idle_session.on_invalid; исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "masque_vhttp_invalid": {
       "severity": "warning",
@@ -1114,7 +1114,7 @@
       ],
       "desc": "MASQUE vhttp вне {h3, h2, auto} — принудительно h3 (auto принимается с 0.11.1: ядро >= lx.27, h3 с откатом на h2). Есть в ОБОИХ проектах (прежняя пометка «Desktop-протокол, в LxBox нет» протухла: masque в LxBox поддержан). Контракт 0.8.0 (D-078) снёс приём legacy-алиаса `network=` — параметр игнорируется, дефолт h3. ЛОВУШКА с пина lx.4 (DRIFT §9.4): profile:\"standard\" без uri даёт B при ЛЮБОМ vhttp (h2 — «not implemented for the standard profile», h3/auto — «uri is required»), не только на паре h2+standard.",
       "dart": "MasqueVhttpInvalidWarning",
-      "go": "правило реестра contract/registry/protocols/masque.json body.fields.vhttp.on_invalid (coerce); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/masque.json body.fields.vhttp.on_invalid (coerce); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "ssh_user_default": {
       "severity": "info",
@@ -1158,7 +1158,7 @@
       ],
       "desc": "private_key, peers[].public_key или peers[].pre_shared_key не декодируется в 32 байта — УЗЕЛ выброшен (dropped), а не помечен. Ядро декодирует эти поля base64.StdEncoding и отвергает весь config.json на негодном значении (класс pbk=enabled), то есть один узел лишил бы пользователя VPN. pre_shared_key роняет узел НАРАВНЕ с обязательными ключами (решение владельца 19.09.2026): туннель без ожидаемого сервером PSK — тихо сломанный туннель, рукопожатие не пройдёт, и снятие ПОЛЯ дало бы узел, который выглядит рабочим и молчит. Значение в params маскируется (`secret: true` у всех трёх полей).",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.private_key, peers.items.fields.public_key, peers.items.fields.pre_shared_key (on_invalid drop_node); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.private_key, peers.items.fields.public_key, peers.items.fields.pre_shared_key (on_invalid drop_node); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "awg_header_invalid": {
       "severity": "warning",
@@ -1184,7 +1184,7 @@
       ],
       "desc": "AWG magic-header (H1..H4/S1/S2 и др.) не uint32 и не lo-hi диапазон — поле снимается, ядро откатывается на обычный заголовок WireGuard. Текст называет ПУТЬ и ЗНАЧЕНИЕ ({path}/{value}) и прямое последствие: рукопожатие может не сойтись. Подстановка работает только в title/text (Registry.WarningText), в cause/fix плейсхолдеров быть не должно — там подстановки нет намеренно.",
       "dart": "AwgHeaderInvalidWarning",
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.{jc,jmin,jmax,s1,s2,h1..h4}.on_invalid и jmin.requires; исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid, sanitizer.relationsOK"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.{jc,jmin,jmax,s1,s2,h1..h4}.on_invalid и jmin.requires; исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid, sanitizer.relationsOK"
     },
     "awg3_field_invalid": {
       "severity": "warning",
@@ -1210,7 +1210,7 @@
       ],
       "desc": "Поле AWG 3.x (диапазон таймингов content_padding_addition/rekey_after_time/rekey_timeout/reject_after_time/keepalive_timeout/max_handshake_attempts либо булево random_trailers/disable_cookies) с мусором или с перевёрнутым диапазоном N>M — ПОЛЕ снимается, узел живёт: тайминги клиентские, ядро работает на своих дефолтах. Границы НЕ свопаются (в отличие от h1-h4): перевёрнутый диапазон — опечатка, которую человек должен увидеть. SPEC 123 §2. Текст называет ПУТЬ и ЗНАЧЕНИЕ ({path}/{value}) и прямое последствие: откат на обычное поведение WireGuard, рукопожатие может не сойтись. Подстановка работает только в title/text (Registry.WarningText), в cause/fix плейсхолдеров быть не должно.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.{s3,s4,id,ip,ib,content_padding_addition,rekey_after_time,rekey_timeout,reject_after_time,keepalive_timeout,max_handshake_attempts,random_trailers,disable_cookies}.on_invalid (drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.{s3,s4,id,ip,ib,content_padding_addition,rekey_after_time,rekey_timeout,reject_after_time,keepalive_timeout,max_handshake_attempts,random_trailers,disable_cookies}.on_invalid (drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "awg3_header_key_invalid": {
       "severity": "error",
@@ -1231,7 +1231,7 @@
       ],
       "desc": "header_protection_key не base64, не 32 байта или все нули — УЗЕЛ выброшен на разборе (dropped), а не помечен: без верного ключа хендшейк невозможен, а ядро отвергает такой конфиг ЦЕЛИКОМ, то есть один узел лишил бы пользователя VPN. Та же политика, что у awg_headers_overlap. SPEC 123 §2.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.header_protection_key.on_invalid (drop_node); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.header_protection_key.on_invalid (drop_node); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "awg3_padding_too_short": {
       "severity": "error",
@@ -1255,7 +1255,7 @@
       ],
       "desc": "header_protection_key задан, но один из s1-s4 меньше 12 (или не задан = 0) — УЗЕЛ выброшен (dropped). Nonce шифра заголовка берётся из первых 12 байт паддинга сообщения, поэтому ядро отвергает такую пару на проверке конфига (docs-lx §2.9/§2.10). SPEC 123 §2.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.{s1,s2,s3,s4}.min_when (drop_node, absent_is_zero); исполнение — core/config/nodeflow/sanitize.go:sanitizer.applyMinWhen, sanitizer.minWhenAbsent"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.{s1,s2,s3,s4}.min_when (drop_node, absent_is_zero); исполнение — core/config/nodeflow/constraints.go:sanitizer.applyMinWhen, sanitizer.minWhenAbsent"
     },
     "awg3_random_trailers_wide_headers": {
       "severity": "info",
@@ -1276,7 +1276,7 @@
       ],
       "desc": "random_trailers включён вместе с ШИРОКИМ диапазоном h1-h4 (ширина >= 65536). Ничего не снимается — это свойство протокола: приёмник сервера (референсная реализация) начинает принимать data-датаграммы за handshake-кандидаты с вероятностью ширина/2^32 на пакет и отбрасывать их на MAC, то есть страдает uplink. Наш приёмник к этому невосприимчив (SPEC 081 ядра). docs-lx §2.10.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.relations (kind cooccurrence, $range_width); исполнение — core/config/nodeflow/sanitize.go:sanitizer.cooccurrence"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.relations (kind cooccurrence, $range_width); исполнение — core/config/nodeflow/relations.go:sanitizer.cooccurrence"
     },
     "awg3_core_unsupported": {
       "severity": "warning",
@@ -1323,7 +1323,7 @@
       ],
       "desc": "Диапазоны AWG-заголовков пересекаются — ядро принимает такой endpoint на `check`, а отвергает на старте: `headers must not overlap` приходит из submodules/wireguard-go/device/uapi.go:839 при конфигурировании устройства (вердикт B на старте, DRIFT 131 §8.2) («headers must not overlap»), то есть падает ВЕСЬ конфиг, а не один узел. Поэтому узел выбрасывается на разборе (dropped), а не помечается предупреждением: узел без правильных заголовков всё равно не заработал бы. Изменено аудитом 2026-08-24 (была пометка на живом узле).",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.relations (kind ranges_disjoint); исполнение — core/config/nodeflow/sanitize.go:sanitizer.rangesDisjoint"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.relations (kind ranges_disjoint); исполнение — core/config/nodeflow/relations.go:sanitizer.rangesDisjoint"
     },
     "awg_mtu_high": {
       "severity": "warning",
@@ -1347,7 +1347,7 @@
       ],
       "desc": "wireguard.body.mtu выше 1360 на узле с любым AWG-полем: значение НЕ меняется ни на одном входе (ссылка, .conf, vpn://, подписка, тело sing-box), узел получает это предупреждение — `max_when` с `keep: true` (решение владельца 19.12.2026, контракт 1.1.227). Прежний код awg_mtu_clamped (замена на 1280) снят вместе с исключением по входу. Подстановка 1360 при ОТСУТСТВИИ mtu кода не даёт.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.mtu.max_when; исполнение — core/config/nodeflow/sanitize.go:sanitizer.applyMaxWhen"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.fields.mtu.max_when; исполнение — core/config/nodeflow/constraints.go:sanitizer.applyMaxWhen"
     },
     "wgconf_dns_ignored": {
       "severity": "info",
@@ -1395,7 +1395,7 @@
       ],
       "desc": "Ключ секции ini не объявлен ни одной записью mappers.conf. До тела он не доходит по построению (тело строят только объявленные записи), поэтому severity=info: узел исправен. Код заведён, чтобы потеря перестала быть молчаливой (Q133-58) — прежде часть файла не читалась без единого слова. Игнор-список не-узловых ключей wg-quick — в самой записи unknown_key.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.unknown_key; исполнение — core/config/linkmap/exec.go:execState.noteUnknownParams (ключи ini)"
+      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.unknown_key; исполнение — core/config/linkmap/exec_unknown.go:execState.noteUnknownParams (ключи ini)"
     },
     "uri_param_unknown": {
       "severity": "info",
@@ -1420,7 +1420,7 @@
       ],
       "desc": "Параметр ссылки не объявлен ни одной записью секции uri (ни params, ни include-блоками, ни aliases — MAPPER_ENGINE.md §8). До тела он не доходит по построению, поэтому severity=info: узел исправен. Код ставится ПО ОДНОМУ на каждое необъявленное имя, имя уезжает в path: дедуп деградаций идёт по паре (код, path), и с пустым путём второй параметр терялся бы молча. Запись со значением null («знаем, читать нечего») кода не даёт — это объявленное молчание, а не потеря.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/*.json mappers.uri.unknown_key; исполнение — core/config/linkmap/exec.go:execState.noteUnknownParams"
+      "go": "правило реестра contract/registry/protocols/*.json mappers.uri.unknown_key; исполнение — core/config/linkmap/exec_unknown.go:execState.noteUnknownParams"
     },
     "json_field_unknown": {
       "severity": "info",
@@ -1445,7 +1445,7 @@
       ],
       "desc": "Парный к uri_param_unknown код для JSON-входов (MAPPER_ENGINE.md §8): ключ ВЕРХНЕГО уровня элемента не объявлен записями секции. Вложенный путь параметром не является и сюда не попадает. Действие объявляет секция: drop у xray (чужой ключ уронил бы конфиг ядра), keep у singbox (тело уже в каноне, и ключ может быть расширением форка) — но молчать нельзя ни там, ни там. Отличие от unknown_key: тот судит ТЕЛО и снимает поле (severity warning), этот — ВХОД, до тела не дошедший.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/*.json mappers.xray.unknown_key / mappers.singbox.unknown_key; исполнение — core/config/linkmap/exec.go:execState.noteUnknownJSONKeys, execState.noteUnknownNestedJSONKeys"
+      "go": "правило реестра contract/registry/protocols/*.json mappers.xray.unknown_key / mappers.singbox.unknown_key; исполнение — core/config/linkmap/exec_unknown.go:execState.noteUnknownJSONKeys, execState.noteUnknownNestedJSONKeys"
     },
     "xray_extra_entries_dropped": {
       "severity": "warning",
@@ -1491,7 +1491,7 @@
       ],
       "desc": "Контракт 1.1.140 (LxBox §136): несколько [Peer] в .conf — каждая свой элемент peers[]; секция без обязательного ключа снимается одна. index — номер секции [Peer] в файле с 1, missing — недостающие ключи, как их пишет реестр, через ', ' в алфавитном порядке. Не осталось ни одной секции — прежний отказ required, этого кода нет. Сменил wgconf_extra_peer_dropped (до 1.1.140 вторая [Peer] отбрасывалась).",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.ini_dialect.sections.Peer.on_drop; исполнение — core/config/linkmap/exec.go:execEach (все входы .conf, включая vpn:// и awg:// base64)"
+      "go": "правило реестра contract/registry/protocols/wireguard.json mappers.conf.ini_dialect.sections.Peer.on_drop; исполнение — core/config/linkmap/exec_each.go:execEach (все входы .conf, включая vpn:// и awg:// base64)"
     },
     "wg_peer_dropped": {
       "severity": "warning",
@@ -1632,7 +1632,7 @@
       ],
       "desc": "Контракт 1.1.65, SPEC 142 волна 10b. Связь wireguard.json body.fields.listen_port.conflicts {with: detour}: detour — managed-поле (dialer.json), его пишет сборка ПОСЛЕ санитайзера, поэтому связь проверяется по готовому телу на сборке, сразу после проставления detour. Уступает listen_port, detour не трогается (единая строгость detour, fail-closed: снять хоп значило бы тихий прямой дозвон). Факт ядра: sing-box-lx protocol/wireguard/endpoint.go NewEndpoint «`listen_port` is conflict with `detour`» — отказ старта всего конфига; форк в своей цепочке снимает listen_port так же (protocol/chain/transform.go). Desktop-механика (detour, назначенный пользователем).",
       "dart": null,
-      "go": "core/config/nodelink_resolve.go:ApplyCanonicalNodeLinks — после проставления detour (core/config/nodelink_resolve.go:resolveCanonicalDetour) поля, уступающие ему по связи conflicts реестра, снимаются общим core/config/nodelink_resolve.go:yieldToBuildDetour (вопрос к реестру — core/config/registry/registry.go:Registry.YieldsTo); код — EmissionWarning.Code в отчёт сборки"
+      "go": "core/config/nodelink_resolve.go:ApplyCanonicalNodeLinks — после проставления detour (core/config/nodelink_resolve.go:resolveCanonicalDetour) поля, уступающие ему по связи conflicts реестра, снимаются общим core/config/nodelink_resolve.go:yieldToBuildDetour (вопрос к реестру — core/config/registry/query.go:Registry.YieldsTo); код — EmissionWarning.Code в отчёт сборки"
     },
     "source_detour_self": {
       "severity": "error",
@@ -1821,7 +1821,7 @@
       ],
       "desc": "Гейт валидности фрагмента после Dropped-каскада (TEMPLATE_LANG §5.1, SPEC 143 Т3): правило маршрута без outbound и action, DNS-правило без server и action, набор правил без источника (remote — url, local — path, inline — rules), DNS-сервер адресного типа без server; правило, у которого не осталось условий из-за сбоя — все ссылки rule_set висячие или хоть одна ссылка на переменную в правиле дала Dropped либо нулевое значение (правило без условий по замыслу автора не выпадает — template_rule_unconditional, контракт 1.1.100). owner — id пресета или тег шаблонного DNS-сервера; kind — секция конфига (route.rules, route.rule_set, dns.rules, dns.servers); reason — недостающее поле (outbound/action, server/action, url, path, rules, url/path, server, rule_set). Фрагмент, целиком снятый #if/#enable автора, кода не даёт. Висячий rule_set проверяется и при сборке, после отбора наборов по кэшу: набор, чей remote .srs не скачан, в route.rule_set не попадает, и правило маршрута или DNS-правило (пресета или пользовательское), у которого не осталось ни одной ссылки rule_set, выпадает целиком, что бы в нём ни осталось, — соседние поля (network, port, server) сужением до набора не являются (контракт 1.1.101, SPEC 153); owner пользовательского DNS-правила — его name или \"dns_options\".",
       "dart": "preset_expand.dart: гейты rule/dns_rule (строки 234-241, 296-301); код — задача LxBox 555 п.6",
-      "go": "core/build/preset_expand.go:fragmentDropped (константа WarnTemplateFragmentDropped; гейты isRuleUnusable, isDNSRuleUnusable, ruleSetMissingSource, dnsServerMissingAddress, isRuleEmpty, isDNSRuleEmpty) в ExpandPresetWithGlobals, expandOnePresetDNSRule; шаблонные и пресетные DNS-серверы — core/build/resolve_dns.go:ResolveDNS; в отчёт сборки — core/build/preset_merge.go:MergePresetsIntoRoute, MergePresetsIntoDNS → core/build/build.go:BuildConfig (Result.TemplateWarnings) → core/build_report_feed.go:FeedBuildReportFromTemplate (вид template_degraded); висячий rule_set после отбора по кэшу .srs — core/build/preset_merge.go:cleanDanglingRuleSetInRule (вызов core/build/resolve_route.go:resolvePresetRouteRule), cleanDanglingDNSRule (вызов MergePresetsIntoDNS, owner — dnsRuleOwner)"
+      "go": "core/build/preset_expand.go:fragmentDropped (константа WarnTemplateFragmentDropped; гейты isRuleUnusable, isDNSRuleUnusable, ruleSetMissingSource, dnsServerMissingAddress, isRuleEmpty, isDNSRuleEmpty) в ExpandPresetWithGlobals, expandOnePresetDNSRule; шаблонные и пресетные DNS-серверы — core/build/resolve_dns.go:ResolveDNS; в отчёт сборки — core/build/preset_merge.go:mergePresetsIntoRouteNamed, MergePresetsIntoDNS → core/build/build.go:BuildConfig (Result.TemplateWarnings) → core/build_report_feed.go:FeedBuildReportFromTemplate (вид template_degraded); висячий rule_set после отбора по кэшу .srs — core/build/preset_merge.go:cleanDanglingRuleSetInRule (вызов core/build/resolve_route.go:resolvePresetRouteRule), cleanDanglingDNSRule (вызов MergePresetsIntoDNS, owner — dnsRuleOwner)"
     },
     "template_rule_unconditional": {
       "severity": "warning",
@@ -1845,7 +1845,7 @@
       ],
       "desc": "Гейт «правило без условий» (TEMPLATE_LANG §5.1, SPEC 152): правило route.rules или dns.rules пресета, в котором после подстановки не осталось ни одного ключа из route_rule_conditions / dns_rule_conditions (registry/allowlists.json), идёт в конфиг как есть, если условия не снял сбой: ни одна ссылка rule_set не висячая и ни одна ссылка на переменную в правиле (@имя, вставка #tpl) не дала Dropped или нулевое значение JSON. Иначе правило выпадает с template_fragment_dropped. Правило целиком под ложным #if/#enable кода не даёт. owner — id пресета; kind — секция конфига (route.rules, dns.rules).",
       "dart": "preset_expand.dart: гейты rule/dns_rule; код — задача LxBox §97",
-      "go": "core/build/preset_expand.go:ruleUnconditional (константа WarnTemplateRuleUnconditional; признак сбоя — substitutePresetRule, счётчик core/template/substitute_canon.go:replacementCanon) в expandPresetBody, expandOnePresetDNSRule; в отчёт сборки — core/build/preset_merge.go:MergePresetsIntoRoute, MergePresetsIntoDNS → core/build/build.go:BuildConfig (Result.TemplateWarnings) → core/build_report_feed.go:FeedBuildReportFromTemplate (вид template_degraded)"
+      "go": "core/build/preset_expand.go:ruleUnconditional (константа WarnTemplateRuleUnconditional; признак сбоя — substitutePresetRule, счётчик core/template/substitute_canon.go:replacementCanon) в expandPresetBody, expandOnePresetDNSRule; в отчёт сборки — core/build/preset_merge.go:mergePresetsIntoRouteNamed, MergePresetsIntoDNS → core/build/build.go:BuildConfig (Result.TemplateWarnings) → core/build_report_feed.go:FeedBuildReportFromTemplate (вид template_degraded)"
     },
     "chain_unsupported_by_core": {
       "severity": "error",
@@ -2141,6 +2141,106 @@
       "dart": "DialerProxyUnusableWarning",
       "go": "core/config/subscription/xray_json_array.go:parseXrayJSONArrayElementNodes (отказ core/config/subscription/xray_json_array.go:attachXrayDialerChain)"
     },
+    "masque_core_unsupported": {
+      "severity": "warning",
+      "params": [
+        "reason"
+      ],
+      "title_en": "WARP MASQUE node cannot run on this core",
+      "title_ru": "Узел WARP MASQUE не работает на этом ядре",
+      "text_en": "The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.",
+      "text_ru": "У узла есть настройка MASQUE, которой в этом ядре больше нет ({reason}). Узел исключён из конфига: ядро отвергает такой узел и не запустит весь конфиг. Остальные узлы работают.",
+      "cause_en": "Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A few settings have no equivalent there: switched-off keep-alive, a node limited to TCP or UDP only, a client key on a server that is not Cloudflare WARP.",
+      "cause_ru": "Ядро 1.15 заменило старый узел MASQUE новым, и приложение переписывает узел под него. У нескольких настроек замены там нет: выключенный keep-alive, узел только для TCP или только для UDP, ключ клиента на сервере, который не Cloudflare WARP.",
+      "fix_en": [
+        "Remove the setting named in the message from the node.",
+        "Add WARP again with the wizard: its nodes work on both cores."
+      ],
+      "fix_ru": [
+        "Уберите у узла настройку, названную в сообщении.",
+        "Добавьте WARP заново мастером: такие узлы работают на обоих ядрах."
+      ],
+      "desc": "Узел `masque` снят на сборке: ядро не младше `successor.min_core` старого типа не знает, а таблицей `successor` узел не выразить. Код называет реестр: protocols/masque.json, body.successor.on_unsupported. Запись пользователя не меняется, ядру 1.14 узел пишется как прежде.",
+      "dart": "lib/services/builder/node_successor.dart",
+      "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (successorRefusal)"
+    },
+    "handshake_detour_unavailable": {
+      "severity": "error",
+      "params": [
+        "tag",
+        "target"
+      ],
+      "title_en": "Node {tag} left out: it cannot be opened through {target}",
+      "title_ru": "Узел {tag} исключён: открыть его через {target} нельзя",
+      "text_en": "WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.",
+      "text_ru": "Узел WARP {tag} открывается через {target}, чтобы выходить в его стране, но {target} недоступен или этого не гарантирует. Узел исключён из конфига намеренно: он мог бы молча выйти в интернет с вашей собственной страной.",
+      "cause_en": "The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it can connect directly or block: it is a direct outbound, or a direction or group that has a direct connection or a block among its options, even next to servers. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.",
+      "cause_ru": "Сервер или Направление, через которые открывается WARP, удалены, выключены или сами не попали в конфиг, либо их путь ведёт обратно через этот узел WARP. То же, когда они могут подключить напрямую или заблокировать: это прямой выход либо Направление или группа, где среди вариантов есть прямое подключение или блокировка, даже рядом с серверами. Цепочка открывать WARP не может. У узла, вставленного или импортированного как JSON, это имя из чужого списка, и здесь оно никуда не указывает.",
+      "fix_en": [
+        "Bring {target} back: restore it or switch it on.",
+        "If {target} is a direction or a group, leave only servers in it, or choose one server for opening WARP.",
+        "If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country."
+      ],
+      "fix_ru": [
+        "Верните {target}: восстановите или включите.",
+        "Если {target} — Направление или группа, оставьте в нём только серверы или выберите для открытия WARP один сервер.",
+        "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали: тогда узел будет выходить с вашей собственной страной."
+      ],
+      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) либо может увести в прямой или блокирующий выход (1.1.263: достаточно одного такого выхода в составе группы) — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла со входа (атрибут on_input поля): тег чужого списка здесь ничего не называет.",
+      "dart": null,
+      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (резолв и состав групп), последний рубеж — core/build/outbound_graph_sanitize.go; ключ в теле со входа — core/config/nodeflow/sanitize.go (on_input реестра protocols/masque.json)"
+    },
+    "handshake_detour_conflict": {
+      "severity": "error",
+      "params": [
+        "tag",
+        "reason"
+      ],
+      "title_en": "Node {tag} left out: it cannot be opened through another server",
+      "title_ru": "Узел {tag} исключён: открыть его через другой сервер нельзя",
+      "text_en": "Node {tag} is set to open through another server, but {reason}. The node was left out of the config: the core rejects this combination and would refuse to start the whole config.",
+      "text_ru": "Узел {tag} настроен открываться через другой сервер, но {reason}. Узел исключён из конфига: ядро отвергает такое сочетание и не запустит весь конфиг.",
+      "cause_en": "Opening through another server works only for Cloudflare WARP over HTTP/3 with an IPv4 server address, and not together with a detour of the node or of its folder.",
+      "cause_ru": "Открытие через другой сервер работает только у Cloudflare WARP по HTTP/3 с адресом сервера IPv4 и не сочетается с detour узла или его папки.",
+      "fix_en": [
+        "Change the setting named in the message.",
+        "If the node should open without another server, remove that server where it was chosen."
+      ],
+      "fix_ru": [
+        "Измените настройку, названную в сообщении.",
+        "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали."
+      ],
+      "desc": "Контракт 1.1.261, SPEC 204 ядра (ALGORITHM C2). Пары — conflicts с action: drop_node у поля handshake_detour (protocols/masque.json): detour узла или папки, profile standard, vhttp h2, адрес сервера IPv6. Параметр reason — reason_en / reason_ru сработавшей пары. Ссылка у узла протокола, где такого поля нет, — тот же код, причина «the protocol of the node does not support it». Ни одна из двух настроек молча не снимается: снять любую — сменить путь трафика без спроса.",
+      "dart": null,
+      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (registry.Registry.ManagedConflict)"
+    },
+    "handshake_detour_core_unsupported": {
+      "severity": "error",
+      "params": [
+        "tag",
+        "target",
+        "reason"
+      ],
+      "title_en": "Node {tag} left out: core too old to open it through {target}",
+      "title_ru": "Узел {tag} исключён: старое ядро не откроет его через {target}",
+      "text_en": "WARP node {tag} is opened through {target} to exit in its country, and this core cannot do that ({reason}). The node was left out of the config: without {target} it would silently exit in your own country. The remaining nodes work.",
+      "text_ru": "Узел WARP {tag} открывается через {target}, чтобы выходить в его стране, а это ядро так не умеет ({reason}). Узел исключён из конфига: без {target} он молча вышел бы в интернет с вашей собственной страной. Остальные узлы работают.",
+      "cause_en": "Opening WARP through another server needs sing-box core 1.15.0-lx.1-rc.10 or newer.",
+      "cause_ru": "Чтобы открывать WARP через другой сервер, нужно ядро sing-box 1.15.0-lx.1-rc.10 или новее.",
+      "fix_en": [
+        "Update the core to 1.15.0-lx.1-rc.10 or newer, or the app to a version that comes with it.",
+        "Use another node until then.",
+        "If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country."
+      ],
+      "fix_ru": [
+        "Обновите ядро до 1.15.0-lx.1-rc.10 или новее либо приложение до версии с таким ядром.",
+        "До этого пользуйтесь другим узлом.",
+        "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали: тогда узел будет выходить с вашей собственной страной."
+      ],
+      "desc": "Контракт 1.1.261, параметры tag и target — 1.1.262. Узел с handshake_detour снят на сборке: ядро младше min_core поля либо версия неизвестна (тогда пишется старая форма masque, а она такого ключа не знает). Причина приезжает строкой отчёта сборки, конфиг собирается без узла.",
+      "dart": null,
+      "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (on_core_unsupported поля handshake_detour, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
+    },
     "tailscale_core_unsupported": {
       "severity": "warning",
       "params": [
@@ -2163,6 +2263,377 @@
       "desc": "Узел `tailscale` снят на сборке: ядро собрано без тега with_tailscale (гейт — по тегу сборки, не по версии: body.build_tag, TASKS_LXBOX §56). Не пометка на живом узле, а его выброс — но severity=warning, а не error: конфиг СОБИРАЕТСЯ, остальные узлы на месте, и причина приезжает пользователю строкой отчёта сборки (BuildReportCoreUnsupported). Без выброса один такой узел завалил бы `sing-box check` для ВСЕГО конфига. SPEC 122 §2.2. Код общий для обеих сторон: LxBox с релиза v2.23.2 применяет Tailscale полноценно (libbox форка собран с `with_tailscale` + `ts_omit_*`, D-103, ядро 1.14.0-lx.38), и тот же гейт по тегу сборки у него свой.",
       "dart": "lib/services/builder/core_chain_capability.dart (coreVersionSupportsTailscale)",
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (узловой гейт ядра по on_core_unsupported реестра); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig; теги сборки — core/core_capabilities.go:AppController.CoreBuildTags; реестр — protocols/tailscale.json body.on_core_unsupported"
+    },
+    "ovpn_credentials_missing": {
+      "severity": "warning",
+      "params": [],
+      "title_en": "The profile asks for a username and password",
+      "title_ru": "Профиль требует логин и пароль",
+      "text_en": "The profile says that the server signs in by username and password, but does not contain them. The server is added; until both are filled in, it will refuse the connection.",
+      "text_ru": "Профиль говорит, что вход на сервер идёт по логину и паролю, но самих их не содержит. Сервер добавлен; пока они не вписаны, подключение он отклонит.",
+      "cause_en": "Commercial VPN providers give one profile to all customers and show the username and password separately, in the account.",
+      "cause_ru": "Платные VPN раздают один профиль всем клиентам, а логин и пароль показывают отдельно, в личном кабинете.",
+      "fix_en": [
+        "Open the server settings and fill in Username and Password.",
+        "Use the username and password for manual setup: with many providers they differ from the account ones."
+      ],
+      "fix_ru": [
+        "Откройте настройки сервера и впишите Username и Password.",
+        "Берите логин и пароль для ручной настройки: у многих провайдеров они не те, что от кабинета."
+      ],
+      "desc": "auth-user-pass без блока или с именем файла: узел живёт с пустыми полями (решение 22.12.2026). Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_external_file": {
+      "severity": "error",
+      "params": [
+        "value"
+      ],
+      "title_en": "The profile refers to a separate file: {value}",
+      "title_ru": "Профиль ссылается на отдельный файл: {value}",
+      "text_en": "A certificate or key of the profile lies in the file {value} next to it, not inside. The server was not added.",
+      "text_ru": "Сертификат или ключ профиля лежит не внутри, а в файле {value} рядом. Сервер не добавлен.",
+      "cause_en": "Older profiles come as an archive: the .ovpn file and the certificates and keys beside it.",
+      "cause_ru": "Старые профили приходят архивом: файл .ovpn и рядом с ним сертификаты и ключи.",
+      "fix_en": [
+        "Add the server with the OpenVPN form and choose the certificate and key files there.",
+        "Ask for a profile with the certificates inside (unified or inline)."
+      ],
+      "fix_ru": [
+        "Добавьте сервер формой OpenVPN и выберите в ней файлы сертификатов и ключа.",
+        "Попросите профиль с сертификатами внутри (unified или inline)."
+      ],
+      "desc": "ca/cert/key/tls-auth/tls-crypt/tls-crypt-v2/secret с именем файла и без блока. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_tap_unsupported": {
+      "severity": "error",
+      "params": [
+        "value"
+      ],
+      "title_en": "TAP profiles are not supported, only TUN",
+      "title_ru": "Профили TAP не поддерживаются, только TUN",
+      "text_en": "The profile asks for a {value} device, a tunnel of Ethernet frames. The core carries IP traffic only. The server was not added.",
+      "text_ru": "Профиль просит устройство {value} — туннель кадров Ethernet. Ядро переносит только IP-трафик. Сервер не добавлен.",
+      "cause_en": "TAP is used to join a remote office network as if by cable.",
+      "cause_ru": "TAP применяют, чтобы войти в сеть офиса как по кабелю.",
+      "fix_en": [
+        "Ask the administrator for a TUN profile."
+      ],
+      "fix_ru": [
+        "Попросите у администратора профиль TUN."
+      ],
+      "desc": "dev/dev-type tap. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_key_encrypted": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The private key is protected by a passphrase",
+      "title_ru": "Закрытый ключ защищён паролем",
+      "text_en": "The core cannot open a private key protected by a passphrase. The server was not added.",
+      "text_ru": "Ядро не умеет открывать закрытый ключ под паролем. Сервер не добавлен.",
+      "cause_en": "The passphrase was set when the key was created, so that a stolen file could not be used.",
+      "cause_ru": "Пароль задали при создании ключа, чтобы украденным файлом нельзя было воспользоваться.",
+      "fix_en": [
+        "Remove the passphrase: openssl pkey -in client.key -out client-plain.key, put the result into the <key> block and import again."
+      ],
+      "fix_ru": [
+        "Снимите пароль: openssl pkey -in client.key -out client-plain.key, вставьте результат в блок <key> и импортируйте снова."
+      ],
+      "desc": "PEM с ENCRYPTED PRIVATE KEY либо Proc-Type: 4,ENCRYPTED. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_pkcs12_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "PKCS#12 keys are not supported",
+      "title_ru": "Ключи PKCS#12 не поддерживаются",
+      "text_en": "The certificate and key of the profile are packed into a PKCS#12 container, which the core does not read. The server was not added.",
+      "text_ru": "Сертификат и ключ профиля упакованы в контейнер PKCS#12, ядро его не читает. Сервер не добавлен.",
+      "cause_en": "PKCS#12 (.p12, .pfx) holds the certificate and key in one file.",
+      "cause_ru": "PKCS#12 (.p12, .pfx) держит сертификат и ключ в одном файле.",
+      "fix_en": [
+        "Unpack it with openssl pkcs12 -nodes and put the parts into the <ca>, <cert> and <key> blocks."
+      ],
+      "fix_ru": [
+        "Распакуйте его командой openssl pkcs12 -nodes и вставьте части в блоки <ca>, <cert> и <key>."
+      ],
+      "desc": "pkcs12 файлом или блоком. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_obfuscation_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The profile uses XOR obfuscation (scramble)",
+      "title_ru": "Профиль использует XOR-обфускацию (scramble)",
+      "text_en": "The server expects packets masked by the XOR patch. The core does not support it, and without it the server does not answer. The server was not added.",
+      "text_ru": "Сервер ждёт пакеты, замаскированные XOR-патчем. Ядро его не умеет, а без него сервер не отвечает. Сервер не добавлен.",
+      "cause_en": "The patch is not a part of OpenVPN; some providers build it in on their own.",
+      "cause_ru": "Патч не входит в OpenVPN, некоторые провайдеры встраивают его сами.",
+      "fix_en": [
+        "Ask the provider for a profile without scramble."
+      ],
+      "fix_ru": [
+        "Попросите у провайдера профиль без scramble."
+      ],
+      "desc": "scramble, xor-mask, xormask, obfs. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_interactive_auth_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The profile asks for a one-time code",
+      "title_ru": "Профиль требует одноразовый код",
+      "text_en": "The server asks for a one-time code on every connection. The program cannot ask for it yet. The server was not added.",
+      "text_ru": "Сервер спрашивает одноразовый код при каждом подключении. Программа пока не умеет его запрашивать. Сервер не добавлен.",
+      "cause_en": "Two-factor sign-in is switched on for the account.",
+      "cause_ru": "У учётной записи включён второй фактор.",
+      "fix_en": [
+        "Ask the administrator for a profile without a one-time code."
+      ],
+      "fix_ru": [
+        "Попросите у администратора профиль без одноразового кода."
+      ],
+      "desc": "static-challenge. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_mode_unsupported": {
+      "severity": "error",
+      "params": [],
+      "title_en": "This is a server profile, a client one is needed",
+      "title_ru": "Это профиль сервера, нужен клиентский",
+      "text_en": "The profile describes the server side of OpenVPN. The server was not added.",
+      "text_ru": "Профиль описывает серверную сторону OpenVPN. Сервер не добавлен.",
+      "cause_en": "The server configuration file was taken instead of the client one.",
+      "cause_ru": "Взят файл настроек сервера вместо клиентского.",
+      "fix_en": [
+        "Take the client profile: it has the lines client and remote."
+      ],
+      "fix_ru": [
+        "Возьмите клиентский профиль: в нём есть строки client и remote."
+      ],
+      "desc": "server, mode server, tls-server, proto *-server. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_control_wrap_conflict": {
+      "severity": "error",
+      "params": [],
+      "title_en": "The profile has more than one of tls-auth, tls-crypt and tls-crypt-v2",
+      "title_ru": "В профиле сразу несколько из tls-auth, tls-crypt и tls-crypt-v2",
+      "text_en": "Only one kind of control channel protection can be used, and the profile does not say which. The server was not added.",
+      "text_ru": "Действует только один вид защиты управляющего канала, а какой — профиль не говорит. Сервер не добавлен.",
+      "cause_en": "The profile was put together from several.",
+      "cause_ru": "Профиль собран из нескольких.",
+      "fix_en": [
+        "Leave the block that the server uses and delete the rest."
+      ],
+      "fix_ru": [
+        "Оставьте блок, которым пользуется сервер, остальные удалите."
+      ],
+      "desc": "Два и более блока обёртки — отказ ядра. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_syntax_invalid": {
+      "severity": "error",
+      "params": [
+        "line"
+      ],
+      "title_en": "The profile is damaged: line {line}",
+      "title_ru": "Профиль повреждён: строка {line}",
+      "text_en": "At line {line} a block or a quote is opened and never closed. The server was not added.",
+      "text_ru": "В строке {line} открыт и не закрыт блок или кавычка. Сервер не добавлен.",
+      "cause_en": "The file was cut short when it was copied or downloaded.",
+      "cause_ru": "Файл обрезан при копировании или загрузке.",
+      "fix_en": [
+        "Copy or download the profile again."
+      ],
+      "fix_ru": [
+        "Скопируйте или скачайте профиль заново."
+      ],
+      "desc": "Незакрытый блок <имя> или кавычка. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_cipher_unknown": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value"
+      ],
+      "title_en": "OpenVPN: unknown cipher {value}",
+      "title_ru": "OpenVPN: неизвестный шифр {value}",
+      "text_en": "The core does not know the cipher or digest {value} at {path}. It was removed, because the core rejects such a value and would refuse to start the whole config.",
+      "text_ru": "Ядро не знает шифр или дайджест {value} в {path}. Значение снято: ядро отвергает такое и не запустит весь конфиг.",
+      "cause_en": "A typo, or a cipher that OpenVPN itself has dropped.",
+      "cause_ru": "Опечатка или шифр, от которого отказался сам OpenVPN.",
+      "fix_en": [
+        "Nothing to do if the server connects: it agreed on another cipher.",
+        "Set a cipher that the server accepts, for example AES-256-GCM."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно: он согласовал другой шифр.",
+        "Задайте шифр, который сервер принимает, например AES-256-GCM."
+      ],
+      "desc": "Имя вне словаря sing-openvpn validateDataCipherName / validateDataChannelNames. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_fragment_with_tcp": {
+      "severity": "warning",
+      "params": [
+        "path"
+      ],
+      "title_en": "OpenVPN: fragment does not work over TCP",
+      "title_ru": "OpenVPN: fragment не работает поверх TCP",
+      "text_en": "The setting {path} splits UDP packets, and one of the servers uses TCP. It was removed, because the core rejects such a pair and would refuse to start the whole config.",
+      "text_ru": "Настройка {path} режет UDP-пакеты, а один из серверов работает по TCP. Она снята: ядро отвергает такую пару и не запустит весь конфиг.",
+      "cause_en": "The profile was changed from UDP to TCP and the setting was left behind.",
+      "cause_ru": "Профиль перевели с UDP на TCP, а настройка осталась.",
+      "fix_en": [
+        "Nothing to do."
+      ],
+      "fix_ru": [
+        "Делать ничего не нужно."
+      ],
+      "desc": "fragment при TCP-сервере. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_proxy_ignored": {
+      "severity": "warning",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: proxy from the profile not applied ({value})",
+      "title_ru": "OpenVPN: прокси из профиля не применяется ({value})",
+      "text_en": "The profile tells OpenVPN to reach the server through a proxy. The program does not take it from the profile and connects directly.",
+      "text_ru": "Профиль велит идти к серверу через прокси. Программа не берёт его из профиля и подключается напрямую.",
+      "cause_en": "The provider's profile is meant for networks where the server is reachable only through a proxy.",
+      "cause_ru": "Профиль рассчитан на сеть, где сервер доступен только через прокси.",
+      "fix_en": [
+        "Add the proxy as a server and choose it as the detour of this one."
+      ],
+      "fix_ru": [
+        "Добавьте прокси отдельным сервером и выберите его в поле detour этого."
+      ],
+      "desc": "http-proxy, socks-proxy. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_script_ignored": {
+      "severity": "warning",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: script from the profile not run ({value})",
+      "title_ru": "OpenVPN: скрипт из профиля не запускается ({value})",
+      "text_en": "The profile asks to run a program ({value}). The program never runs scripts from profiles. The server is added.",
+      "text_ru": "Профиль просит запустить программу ({value}). Скрипты из профилей не запускаются никогда. Сервер добавлен.",
+      "cause_en": "On Linux such scripts usually set DNS; here the launcher does it itself.",
+      "cause_ru": "В Linux такие скрипты обычно ставят DNS; здесь это делает сам лаунчер.",
+      "fix_en": [
+        "Nothing to do if the server works."
+      ],
+      "fix_ru": [
+        "Если сервер работает, делать ничего не нужно."
+      ],
+      "desc": "up, down, route-up, plugin и прочие. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_dns_ignored": {
+      "severity": "info",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: DNS from the profile not applied",
+      "title_ru": "OpenVPN: DNS из профиля не применяется",
+      "text_en": "The profile sets DNS on its own ({value}). Names are resolved by the DNS settings of the program. DNS sent by the server is used when the server is switched to its own networks only.",
+      "text_ru": "Профиль сам задаёт DNS ({value}). Имена разрешают настройки DNS программы. DNS, который присылает сервер, работает, когда для сервера включены только его собственные сети.",
+      "cause_en": "In OpenVPN these lines change the DNS of the whole system.",
+      "cause_ru": "В OpenVPN эти строки меняют DNS всей системы.",
+      "fix_en": [
+        "Nothing to do if names resolve."
+      ],
+      "fix_ru": [
+        "Если имена разрешаются, делать ничего не нужно."
+      ],
+      "desc": "dhcp-option, dns, block-outside-dns, register-dns. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_connection_option_ignored": {
+      "severity": "info",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: {value} inside a connection block not applied",
+      "title_ru": "OpenVPN: {value} внутри блока connection не применяется",
+      "text_en": "Only the address, port and protocol are taken from a connection block. The setting {value} was skipped.",
+      "text_ru": "Из блока connection берутся только адрес, порт и протокол. Настройка {value} пропущена.",
+      "cause_en": "OpenVPN lets each server have its own settings; the core keeps one set for all.",
+      "cause_ru": "OpenVPN разрешает каждому серверу свои настройки, у ядра набор один на всех.",
+      "fix_en": [
+        "Nothing to do if the server connects."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно."
+      ],
+      "desc": "Директивы <connection> кроме remote/port/rport/proto. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_directive_ignored": {
+      "severity": "info",
+      "params": [
+        "value"
+      ],
+      "title_en": "OpenVPN: {value} not applied",
+      "title_ru": "OpenVPN: {value} не применяется",
+      "text_en": "The core has no such setting. The server works without it.",
+      "text_ru": "У ядра такой настройки нет. Сервер работает без неё.",
+      "cause_en": "The setting belongs to the original OpenVPN client.",
+      "cause_ru": "Настройка относится к исходному клиенту OpenVPN.",
+      "fix_en": [
+        "Nothing to do if the server connects."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно."
+      ],
+      "desc": "Известная директива без поля в ядре; строка route с шлюзом мимо туннеля. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
+    },
+    "ovpn_directive_unknown": {
+      "severity": "info",
+      "params": [
+        "query_name"
+      ],
+      "title_en": "OpenVPN: unknown line {query_name}",
+      "title_ru": "OpenVPN: неизвестная строка {query_name}",
+      "text_en": "The profile has a line {query_name} that is not known. The server works without it.",
+      "text_ru": "В профиле есть незнакомая строка {query_name}. Сервер работает без неё.",
+      "cause_en": "A setting of the provider's own client, or a typo.",
+      "cause_ru": "Настройка собственного клиента провайдера или опечатка.",
+      "fix_en": [
+        "Nothing to do if the server connects."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, делать ничего не нужно."
+      ],
+      "desc": "Директива вне таблицы mappers.ovpn. Контракт 1.1.251.",
+      "dart": null,
+      "go": "правило реестра contract/registry/protocols/openvpn-client.json (mappers.ovpn, body); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },
     "openvpn_core_unsupported": {
       "severity": "warning",
@@ -2232,7 +2703,7 @@
       ],
       "desc": "Значение `flavor` узла openconnect вне enum ядра (newFlavorFrontend отвергает неизвестное). Снимается УЗЕЛ, а не поле: без ключа ядро берёт anyconnect, и снятое поле молча сменило бы протокол шлюза. Контракт 1.1.122, SPEC 167.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.flavor.on_invalid (drop_node); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.flavor.on_invalid (drop_node); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "openconnect_fingerprint_invalid": {
       "severity": "warning",
@@ -2256,7 +2727,7 @@
       ],
       "desc": "Элемент `tls.peer_fingerprint` узла openconnect не проходит parsePeerFingerprint ядра (без префикса hex 4..40; sha1: hex 4..40; sha256: hex 4..64; pin-sha256: base64 4..44). Снимается только негодный элемент (on_item_invalid drop_item); одиночное негодное значение снимает поле (on_invalid drop). Контракт 1.1.122, SPEC 167.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.tls.fields.peer_fingerprint (item_pattern/pattern); исполнение — core/config/nodeflow/sanitize.go:sanitizer.filterItems и sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.tls.fields.peer_fingerprint (item_pattern/pattern); исполнение — core/config/nodeflow/sanitize.go:sanitizer.filterItems и core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "openconnect_mtu_invalid": {
       "severity": "warning",
@@ -2280,7 +2751,7 @@
       ],
       "desc": "Поле `mtu` узла openconnect вне uint32 ядра или выше cstpMaximumMTU (65535) — отказ ядра; поле снимается (on_invalid drop). Ниже 576 ядро молча поднимает до 576, это не код. Диапазон 576…1500 — правило формы, не санитайзера. Контракт 1.1.122, SPEC 167.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.mtu.on_invalid (drop); исполнение — core/config/nodeflow/sanitize.go:sanitizer.onInvalid"
+      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.mtu.on_invalid (drop); исполнение — core/config/nodeflow/repairs.go:sanitizer.onInvalid"
     },
     "openconnect_insecure_crypto": {
       "severity": "info",
@@ -2304,7 +2775,7 @@
       ],
       "desc": "allow_insecure_crypto=true у узла openconnect — ядро принимает, узел получает info-код (advisory), значение СОХРАНЯЕТСЯ. Контракт 1.1.122, SPEC 167.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.allow_insecure_crypto.advisory; исполнение — core/config/nodeflow/sanitize.go:sanitizer.advisory"
+      "go": "правило реестра contract/registry/protocols/openconnect.json body.fields.allow_insecure_crypto.advisory; исполнение — core/config/nodeflow/repairs.go:sanitizer.advisory"
     },
     "ws_early_data_converted": {
       "severity": "info",
@@ -2325,7 +2796,7 @@
       ],
       "desc": "Xray-хвост `?ed=N` в WebSocket-пути разложен на sing-box-поля max_early_data + early_data_header_name — путь из ссылки попадает в конфиг не буквально, узел работает. Без конверсии ядро отдаёт хвост серверу как часть пути и тот отвечает 404 (check при этом проходит). SPEC 103 §9.E / issue #96.",
       "dart": "WsEarlyDataConvertedWarning",
-      "go": "правило реестра contract/registry/transports.json blocks.uri.ws.path.extract.into.ed (code); исполнение — core/config/linkmap/exec.go:execState.applyExtractGroup. Вход Xray этот код не ставит"
+      "go": "правило реестра contract/registry/transports.json blocks.uri.ws.path.extract.into.ed (code); исполнение — core/config/linkmap/exec_source.go:execState.applyExtractGroup. Вход Xray этот код не ставит"
     },
     "unknown_key": {
       "severity": "warning",
@@ -2448,6 +2919,30 @@
       "dart": null,
       "go": null
     },
+    "xhttp_session_id_space": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value"
+      ],
+      "title_en": "XHTTP: session id settings rejected",
+      "title_ru": "XHTTP: настройки идентификатора сессии отвергнуты",
+      "text_en": "The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the minimum length). The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
+      "text_ru": "Настройки идентификатора сессии XHTTP ({value}) ядро не принимает: нужен ASCII-алфавит и не меньше 2^31 возможных идентификаторов (размер алфавита в степени минимальной длины). Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",
+      "cause_en": "The provider shortened the session id, for example to fit a CDN. The core requires more than 2.1 billion possible ids so that two clients never end up in one server-side session.",
+      "cause_ru": "Провайдер укоротил идентификатор сессии — например, чтобы уложиться в ограничения CDN. Ядру нужно больше 2,1 миллиарда возможных идентификаторов, чтобы два клиента никогда не попали в одну сессию на сервере.",
+      "fix_en": [
+        "Ask the provider to lengthen session_length (Base62 needs at least 6, hex at least 8) or widen session_table.",
+        "Until then, use another node from the subscription."
+      ],
+      "fix_ru": [
+        "Попросите провайдера удлинить session_length (для Base62 нужно не меньше 6, для hex — не меньше 8) или расширить session_table.",
+        "До тех пор пользуйтесь другим узлом подписки."
+      ],
+      "desc": "Пара transport.session_table/session_length у xhttp, которую ядро отвергает целиком (resolveSessionID в transport/v2rayxhttp/meta.go): не-ASCII алфавит, неразбираемая длина, нижняя граница ≤ 0 или len(alphabet)^min < 2^31. Правило id_space поля session_length; узел уходит в dropped. Пример: Base62 с длиной 4 (4PDA, 22.12.2026).",
+      "dart": null,
+      "go": null
+    },
     "tls_field_unsupported_naive": {
       "severity": "warning",
       "params": [
@@ -2537,7 +3032,7 @@
       ],
       "desc": "Контракт 1.1.84, факт ядра от LxBox §573: sing-box-lx common/tls/system_client.go ValidateSystemTLSOptions — fragment/record_fragment вместе с engine apple/windows дают «tls fragment is unsupported in …», отказ старта всего конфига; движок по умолчанию (go) проверку не делает. Связь tls.json body.fields.fragment/record_fragment conflicts {with: tls.engine, when: {tls.engine: {in: [apple, windows]}}}: уступает фрагментация, движок не трогается. Xray-вход engine не пишет — сочетание приходит входом singbox или ручной правкой. Сборка не дописывает глобальную фрагментацию такому узлу тем же вопросом реестру.",
       "dart": null,
-      "go": "правило реестра contract/registry/tls.json body.fields.fragment/record_fragment conflicts; исполнение — core/config/nodeflow/sanitize.go:sanitizer.relationsOK, сборка — core/build/tls_transforms.go:isFirstHopTLSOutbound"
+      "go": "правило реестра contract/registry/tls.json body.fields.fragment/record_fragment conflicts; исполнение — core/config/nodeflow/relations.go:sanitizer.relationsOK, сборка — core/build/tls_transforms.go:isFirstHopTLSOutbound"
     },
     "detour_with_tls_fragment": {
       "severity": "info",
@@ -2561,7 +3056,7 @@
       ],
       "desc": "Контракт 1.1.84, факт ядра от LxBox §573 (ядро до lx.33): при непустом detour ядро само ставит record_fragment, если не заданы ни fragment, ни record_fragment; явный fragment этот дефолт отключает и даёт паузу 500 мс на сегмент. Контракт 1.1.170 (ядро >= 1.14.4-lx.34): авторазреза под detour больше нет, его место занял блок lx.sniff_guard (var sniff_guard_tls); при override: false явный fragment узла сильнее блока — узел выпал бы из защиты и получил бы ту же паузу, поэтому норма снятия не меняется, изменились только тексты. Связь tls.json body.fields.fragment conflicts {with: detour}; detour — managed-поле, его пишет сборка после санитайзера, связь проверяется по готовому телу сразу после проставления detour (тот же механизм, что у detour_with_listen_port). Уступает fragment, detour не трогается. Та же норма у LxBox.",
       "dart": null,
-      "go": "core/config/nodelink_resolve.go:ApplyCanonicalNodeLinks — после проставления detour поля, уступающие ему, снимает core/config/nodelink_resolve.go:yieldToBuildDetour (вопрос к реестру — core/config/registry/registry.go:Registry.YieldsTo); владелец цепочки — core/config/outbound_generator.go:EmitNodeJSONs"
+      "go": "core/config/nodelink_resolve.go:ApplyCanonicalNodeLinks — после проставления detour поля, уступающие ему, снимает core/config/nodelink_resolve.go:yieldToBuildDetour (вопрос к реестру — core/config/registry/query.go:Registry.YieldsTo); владелец цепочки — core/config/node_emit.go:EmitNodeJSONsFor"
     },
     "masque_tls_fragment_h3": {
       "severity": "info",
@@ -2585,7 +3080,7 @@
       ],
       "desc": "Контракт 1.1.64, решение владельца по TLS masque: tls.fragment и tls.record_fragment (и устаревшие плоские синонимы masque fragment/record_fragment) снимаются только при vhttp = h3 — связью conflicts {with: vhttp, when: {vhttp: h3}}. Ядро (sing-box-lx protocol/masque/legacy_options_lx.go warnUnsupportedTLSOptions) на h3 фрагментацию игнорирует с предупреждением; на h2 и auto (есть h2-плечо) исполняет. Пустой vhttp у тела = auto ядра — поле остаётся. Сборка не дописывает глобальную фрагментацию такому узлу (core/build/tls_transforms.go, тот же вопрос реестру по телу).",
       "dart": null,
-      "go": "правило реестра contract/registry/tls.json body.fields.fragment/record_fragment conflicts; исполнение — core/config/nodeflow/sanitize.go:sanitizer.relationsOK, сборка — core/build/tls_transforms.go:isFirstHopTLSOutbound"
+      "go": "правило реестра contract/registry/tls.json body.fields.fragment/record_fragment conflicts; исполнение — core/config/nodeflow/relations.go:sanitizer.relationsOK, сборка — core/build/tls_transforms.go:isFirstHopTLSOutbound"
     },
     "ss_method_legacy": {
       "severity": "info",
@@ -2986,7 +3481,7 @@
       ],
       "desc": "Контракт 1.1.63, SPEC 142 C8: связь `ordered` в body.relations с action drop — значения полей обязаны идти по неубыванию; нарушение снимает ОБА поля пары, узел живёт. Первый потребитель — AmneziaWG jmin ≤ jmax: sing-box-lx transport/wireguard/device_awg.go validateJunk отвергает endpoint («amneziawg: jmin (N) must be <= jmax (M)»), вендорный amneziawg-go иначе паниковал бы на отрицательном rand. Junk-пакеты без размеров ядро пропускает как безвредные. Прежде правило держала только форма обфускации.",
       "dart": null,
-      "go": "правило реестра contract/registry/protocols/wireguard.json body.relations (kind ordered); исполнение — core/config/nodeflow/sanitize.go:sanitizer.ordered"
+      "go": "правило реестра contract/registry/protocols/wireguard.json body.relations (kind ordered); исполнение — core/config/nodeflow/relations.go:sanitizer.ordered"
     },
     "tailscale_default_route_advertised": {
       "severity": "warning",
@@ -3238,6 +3733,31 @@
         "Уберите локальный порт у узла или используйте узел вне цепочек."
       ],
       "desc": "Локальный порт (ALGORITHM К5 ядра): WireGuard/AWG listen_port, Tailscale listen_port / relay_server_port, OpenConnect dtls_local_port у узла позиции ≥ 1 (в том числе члена группы) — ошибка загрузки; сторона снимает цепочку, а не порт. Поля привязки сокета (tcp_fast_open, routing_mark, bind_interface …) ошибкой не являются: ядро показывает их в GetOutboundConfig записями lx.detour. SPEC 165 ядра, SPEC 189 лаунчера, контракт 1.1.184; решение владельца 26.11.2026: клиент не допускает колец и конфликтов цепочек — снимает цепочку на сборке с кодом и показывает причину в редакторе цепочки до сохранения (ядро своих понятных сообщений не даёт). Только для ядра, которое переписывает цепочку (не ниже min_core блока lx.detour) или неизвестной версии. Сверено с ядром d9fc75468.",
+      "go": "ChainDetourProblem → GraphWarning → отчёт emit_degraded: core/config/chain_validate.go:ChainDetourProblems (сборка — core/build/outbound_graph_chain_detour.go:applyChainDetourRules, редактор — core/config/chain_validate.go:ChainEditProblems)"
+    },
+    "chain_hop_handshake_detour": {
+      "severity": "error",
+      "params": [
+        "chain",
+        "node",
+        "position"
+      ],
+      "title_en": "Chain {chain}: {node} opens through its own server",
+      "title_ru": "Цепочка {chain}: {node} открывается через свой сервер",
+      "text_en": "{node} at position {position} of chain {chain} is WARP opened through another server, and its traffic then goes directly, past the positions below. The chain {chain} was left out of the config, because its traffic would skip the first hops.",
+      "text_ru": "{node} на позиции {position} цепочки {chain} — это WARP, который открывается через другой сервер, а дальше шлёт трафик напрямую, мимо позиций ниже. Цепочка {chain} исключена из конфига: её трафик обошёл бы первые хопы.",
+      "cause_en": "A WARP node that is opened through another server stands in the chain after the first position. The core does not lead such a node through the chain.",
+      "cause_ru": "Узел WARP, который открывается через другой сервер, стоит в цепочке не первым. Ядро такой узел через цепочку не ведёт.",
+      "fix_en": [
+        "Move the node to the first position.",
+        "Or remove the server it is opened through, or use another node."
+      ],
+      "fix_ru": [
+        "Поставьте узел на первую позицию.",
+        "Или снимите сервер, через который он открывается, или возьмите другой узел."
+      ],
+      "desc": "Контракт 1.1.261, SPEC 204 ядра (ALGORITHM C7): цепочка не ставит detour узлу с handshake_detour и только называет его пропущенным в списке изменений — конфиг загрузился бы, а трафик пошёл бы мимо первых хопов. Поэтому цепочку снимает сторона. Позиция ≥ 2, в том числе через группу любой вложенности; на первой позиции узел законен.",
+      "dart": null,
       "go": "ChainDetourProblem → GraphWarning → отчёт emit_degraded: core/config/chain_validate.go:ChainDetourProblems (сборка — core/build/outbound_graph_chain_detour.go:applyChainDetourRules, редактор — core/config/chain_validate.go:ChainEditProblems)"
     },
     "chain_hop_tag_taken": {

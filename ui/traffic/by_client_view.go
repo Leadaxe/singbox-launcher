@@ -184,9 +184,9 @@ func (v *byClientView) refresh() {
 	v.list.RemoveAll()
 
 	if shown == total {
-		v.summary.SetText(fmt.Sprintf("%d conns", total))
+		v.summary.SetText(locale.Tf("%d conns", total))
 	} else {
-		v.summary.SetText(fmt.Sprintf("%d / %d conns", shown, total))
+		v.summary.SetText(locale.Tf("%d / %d conns", shown, total))
 	}
 
 	if len(clients) == 0 {

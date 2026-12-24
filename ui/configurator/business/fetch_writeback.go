@@ -75,10 +75,8 @@ func ApplyFetchSnapshot(m *wizardmodels.WizardModel, snapshot *corestate.Source,
 // применяет свои тумблеры поверх живой записи журналом правок
 // (mergeEditedSourceIntoModel) — второго хозяина у поля нет и здесь.
 //
-// SPEC 116 W13: этот же список переносится в ДИСКОВУЮ запись —
-// core.persistFetchResultForSource. Списки обязаны совпадать: у них один
-// смысл («что принадлежит fetch'у»), и разойдясь, они дадут разное состояние
-// в памяти и в state.json. Новое поле результата fetch'а — в оба места.
+// Те же поля выбирает Save окна, когда загрузка на диске свежее (core/state,
+// mergeDiskSubscription). Новое поле результата fetch'а — в оба места.
 func applyFetchResultFields(live *corestate.Source, snapshot *corestate.Source) {
 	live.Nodes = snapshot.Nodes
 	live.UpdateStatus = snapshot.UpdateStatus

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"singbox-launcher/internal/platform"
 )
 
 // MaxFileBytes — потолок читаемого файла (8 MiB).
@@ -49,7 +51,7 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := platform.ReplaceFile(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("rename to %s: %w", path, err)
 	}
@@ -371,6 +373,7 @@ var arrayLabelKeys10 = map[string]string{
 	"nodes":      "tag",
 	"directions": "tag",
 	"rules":      "name",
+	"mixins":     "name",
 }
 
 func joinPath(where, key string) string {
@@ -468,6 +471,7 @@ var (
 		"num": true, "ref": true, "vars": true, "value": true,
 	}
 	routeKeys = map[string]bool{"final": true}
+	mixinKeys = map[string]bool{"name": true, "enabled": true, "target": true, "op": true, "value": true}
 )
 
 func mergeKeys(base, extra map[string]bool) map[string]bool {

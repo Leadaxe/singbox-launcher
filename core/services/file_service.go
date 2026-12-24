@@ -16,7 +16,7 @@
 //   - Ротация вызывается при открытии лога и перед каждым запуском sing-box
 //
 // Используется в:
-//   - controller.go — инициализация при старте, RunHidden для логирования дочерних процессов
+//   - controller.go — инициализация при старте
 //   - process_service.go — пути к sing-box, лог-файл дочернего процесса
 //   - wintun_downloader.go — путь к wintun.dll
 package services

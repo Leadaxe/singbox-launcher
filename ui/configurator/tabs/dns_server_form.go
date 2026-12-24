@@ -30,6 +30,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -432,7 +433,14 @@ func (f *dnsServerForm) Load(obj map[string]interface{}) bool {
 		f.sniEntry.SetText("")
 	}
 	f.detourSelect.SetSelected(orNone(dnsResolvePlaceholder(dnsJSONStringField(obj, "detour"), f.varValues)))
-	f.resolverSelect.SetSelected(orNone(dnsResolvePlaceholder(dnsJSONStringField(obj, "domain_resolver"), f.varValues)))
+	// Тега может не быть среди предлагаемых (группа, сервер пресета): Select
+	// молча не выбрал бы его, и Save стёр бы настройку.
+	resolver := orNone(dnsResolvePlaceholder(dnsResolverField(obj), f.varValues))
+	if !dnsSelectHasOption(f.resolverSelect, resolver) {
+		f.resolverSelect.Options = append(append([]string(nil), f.resolverSelect.Options...), resolver)
+		f.resolverSelect.Refresh()
+	}
+	f.resolverSelect.SetSelected(resolver)
 
 	f.setMembers(dnsJSONStringList(obj, "servers"))
 	if m := dnsJSONStringField(obj, "mode"); m != "" {
@@ -546,9 +554,26 @@ func (f *dnsServerForm) Collect() map[string]interface{} {
 		out["detour"] = d
 	}
 	if r := f.resolverSelect.Selected; r != "" && r != dnsNoDetour() {
-		out["domain_resolver"] = r
+		// Объектная форма `{"server": "тег", …}` остаётся объектом: остальные
+		// её ключи форма не показывает и терять не должна.
+		if obj, ok := f.base["domain_resolver"].(map[string]interface{}); ok {
+			kept := dnsDeepCopyMap(obj)
+			kept["server"] = r
+			out["domain_resolver"] = kept
+		} else {
+			out["domain_resolver"] = r
+		}
 	}
 	return out
+}
+
+// dnsResolverField — тег из `domain_resolver`: значение бывает строкой и
+// объектом `{"server": "тег"}`.
+func dnsResolverField(obj map[string]interface{}) string {
+	if o, ok := obj["domain_resolver"].(map[string]interface{}); ok {
+		return dnsJSONStringField(o, "server")
+	}
+	return dnsJSONStringField(obj, "domain_resolver")
 }
 
 // dnsDeepCopyMap — JSON-глубокая копия тела сервера (nil-безопасна).
@@ -665,7 +690,7 @@ func (f *dnsServerForm) pickMember(p *wizardpresentation.WizardPresenter, selfTa
 	sel.SetSelected(options[0])
 	dialog.ShowCustomConfirm(
 		locale.T("Add member"), locale.T("Save"),
-		locale.T("Cancel"), sel,
+		locale.T("Cancel"), fynewidget.FitSelect(sel),
 		func(ok bool) {
 			if !ok || sel.Selected == "" {
 				return
@@ -676,7 +701,7 @@ func (f *dnsServerForm) pickMember(p *wizardpresentation.WizardPresenter, selfTa
 }
 
 func dnsFormRow(label string, field fyne.CanvasObject) fyne.CanvasObject {
-	const labelWidth = 150
+	const labelWidth = 170 // «Имя сервера TLS (SNI)» в 150 налезало на поле
 	l := widget.NewLabel(label)
 	box := container.NewGridWrap(fyne.NewSize(labelWidth, l.MinSize().Height), l)
 	return container.NewBorder(nil, nil, box, nil, field)

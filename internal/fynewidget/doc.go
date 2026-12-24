@@ -7,8 +7,8 @@
 // Tooltip labels from github.com/dweymouth/fyne-tooltip handle hover internally and do not bubble to the
 // parent; call [HoverRow.WireTooltipLabelHover] for each such label so the row still receives hover.
 //
-// Buttons, selects, and tooltip buttons need explicit forwarding: use [HoverForwardButton],
-// [HoverForwardSelect], or [HoverForwardTTButton] with a [RowHoverGetter] that returns the row.
+// Buttons and tooltip buttons need explicit forwarding: use [HoverForwardButton]
+// or [HoverForwardTTButton] with a [RowHoverGetter] that returns the row.
 // Typical setup: declare var row *HoverRow, set rowGetter := func() *HoverRow { return row }, build
 // children with that getter, then assign row = NewHoverRow(...).
 //

@@ -16,7 +16,7 @@
 // стала заводить его в окне источника (§O4 = вариант А): состав контейнера
 // один, и вторая его модель разъехалась бы с первой. Поэтому строки строятся
 // ТЕМ ЖЕ `buildPreviewRows` (preview_rows.go) и той же эмиссией
-// `config.EmitCanonicalSource`, что вкладка Preview, а рисуются той же парой
+// `business.SourceNodesAsBuilt`, что вкладка Preview, а рисуются той же парой
 // `canvas.Text` в `previewTightVBox`, что строка списка Preview: заход 2
 // исправил вёрстку, разъехавшуюся с превью (заголовок и подстрока не
 // выравнивались с чекбоксом, `widget.Label` давал лишние отступы).
@@ -38,7 +38,7 @@
 // Правый клик по узлу в этом режиме зовёт `showPreviewRowContextMenu` с
 // контекстом `previewNodeOps`, у которого `win` = главное окно визарда, а
 // `reloadScratch`/`refreshPreview` пусты — рабочей копии у списка нет, список
-// целиком перестраивает `applySourceMutation` (ровно как в
+// целиком перестраивает `SourcesChanged` (ровно как в
 // source_row_node_ops.go). Move/Copy/Rename/Delete и реестр переписи ссылок
 // берутся целиком; вторых диалогов волна не заводит. Кнопки справа у строки —
 // ТОТ ЖЕ набор действий, что в меню (принцип «меню = кнопки»): карандаш зовёт
@@ -64,7 +64,7 @@
 // # Окно строк на больших контейнерах
 //
 // Подписка на CIDR-диапазон даёт 500+ узлов, и до этой волны каждая
-// перерисовка строила ВСЕ строки: снятая галка → applySourceMutation →
+// перерисовка строила ВСЕ строки: снятая галка → SourcesChanged →
 // RefreshSourcesList → пятьсот HoverRow заново, плюс эмиссия всего состава.
 // Один клик замораживал окно.
 //
@@ -90,7 +90,7 @@
 // ЗАМОРОЗКА НА БРОСКЕ. Пока `dragGroup.Dragging()`, окно не сдвигается:
 // autoScroll во время перетаскивания сам крутит список, и перестройка выдернула
 // бы из-под пальца и перетаскиваемую строку, и полосы, по которым считается
-// точка вставки. После броска OnReorder ведёт в applySourceMutation, и окно
+// точка вставки. После броска OnReorder ведёт в SourcesChanged, и окно
 // пересчитывается на общих основаниях.
 //
 // ИНДЕКСЫ. В оконном режиме строка регистрируется под АБСОЛЮТНЫМ номером узла
@@ -114,13 +114,13 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/config"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 	wizardutils "singbox-launcher/ui/configurator/utils"
 )
@@ -171,10 +171,10 @@ type folderDrillState struct {
 	announceOpen bool
 
 	// Кэш эмиссии состава. `buildFolderDrillRows` зовёт
-	// config.EmitCanonicalSource на ВЕСЬ контейнер, и на подписке в 500+ узлов
-	// это самая дорогая часть перерисовки. Состав меняется только вместе с
+	// business.SourceNodesAsBuilt на контейнер и всё, что выше него, и на
+	// подписке в 500+ узлов это самая дорогая часть перерисовки. Состав меняется только вместе с
 	// моделью, а модель об этом честно сообщает двумя счётчиками
-	// (Revision бампает applySourceMutation, NodePoolGeneration —
+	// (Revision бампает SourcesChanged, NodePoolGeneration —
 	// InvalidateNodePool в той же цепочке), поэтому ключ = (контейнер,
 	// ревизия, поколение пула). Кэш работает НЕЗАВИСИМО от порога: он дёшев и
 	// полезен любому контейнеру.
@@ -223,16 +223,15 @@ func (d *folderDrillState) invalidateCache() {
 // buildFolderDrillRows: пропавший контейнер не кэшируется, вызывающий по нему
 // возвращается в корень.
 func (d *folderDrillState) rowsFor(
-	sources []corestate.Source,
+	m *wizardmodels.WizardModel,
 	folderID string,
-	revision uint64,
-	nodeGen int,
 ) (folderDrillRowsInput, bool) {
+	revision, nodeGen := m.Revision, m.NodePoolGeneration
 	if d != nil && d.cacheValid &&
 		d.cacheFolderID == folderID && d.cacheRevision == revision && d.cacheNodeGen == nodeGen {
 		return d.cacheInput, true
 	}
-	input, ok := buildFolderDrillRows(sources, folderID)
+	input, ok := buildFolderDrillRows(m, folderID)
 	if !ok {
 		if d != nil {
 			d.cacheValid = false
@@ -347,11 +346,12 @@ type folderDrillRowsInput struct {
 
 // buildFolderDrillRows собирает состав открытого контейнера для показа.
 //
-// Эмиссия — ТА ЖЕ, что у вкладки Preview и у сборки конфига
-// (`config.EmitCanonicalSource` со СВОИМ пустым `tagCounts`): иначе список
-// показывал бы не тот состав, из которого собирается конфиг — ровно баг #91,
-// от которого лечили пул кандидатов Направлений.
-func buildFolderDrillRows(sources []corestate.Source, folderID string) (folderDrillRowsInput, bool) {
+// Узлы — ТЕ ЖЕ, что у вкладки Preview и у сборки конфига, и под теми же тегами
+// (`business.SourceNodesAsBuilt`): иначе список показывал бы не то, из чего
+// собирается конфиг, — ровно баг #91, от которого лечили пул кандидатов
+// Направлений.
+func buildFolderDrillRows(m *wizardmodels.WizardModel, folderID string) (folderDrillRowsInput, bool) {
+	sources := m.Sources
 	idx := folderDrillIndex(sources, folderID)
 	if idx < 0 {
 		return folderDrillRowsInput{}, false
@@ -371,7 +371,7 @@ func buildFolderDrillRows(sources []corestate.Source, folderID string) (folderDr
 		}
 	}
 	if len(src.Nodes) > 0 {
-		emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), idx, map[string]int{})
+		emitted := wizardbusiness.SourceNodesAsBuilt(m, idx)
 		out.Rows = buildPreviewRows(src.Nodes, emitted.Nodes)
 		annotatePreviewGroupRows(out.Rows, src.Nodes, sources, src.ID)
 	}
@@ -409,7 +409,7 @@ func folderDrillBackLabel(kind corestate.SourceKind, name string) string {
 // Отличается от оконного ровно двумя вещами, обе те же, что в
 // source_row_node_ops.go: владелец диалогов — главное окно визарда, а
 // reloadScratch/refreshPreview пусты (рабочей копии у списка нет; всё
-// перерисовывает applySourceMutation).
+// перерисовывает SourcesChanged).
 //
 // `kind` — НАСТОЯЩИЙ вид контейнера, а не «папка всегда»: на нём стоят все
 // права над узлами (`nodeOpsAllowed` / `reorderAllowed`), и соврать здесь
@@ -590,7 +590,7 @@ func folderDrillHeader(
 //
 // Чекбокс пишет `Enabled` НАПРЯМУЮ в модель (а не в журнал правок окна): у
 // списка нет ни scratch'а, ни Save — он живёт по образцу тумблера источника,
-// который тут же зовёт applySourceMutation.
+// который тут же зовёт SourcesChanged.
 func folderDrillNodeRow(
 	presenter *wizardpresentation.WizardPresenter,
 	guiState *wizardpresentation.GUIState,
@@ -632,10 +632,14 @@ func folderDrillNodeRow(
 		spec.Checked = enabled
 		spec.Dimmed = !enabled
 		spec.OnCheckChanged = func(on bool) {
+			if on && !folderDrillMaySwitchOn(presenter, guiState, folderID, identity) {
+				guiState.RefreshSourcesList() // вернуть галку как была
+				return
+			}
 			if !folderDrillSetNodeEnabled(presenter, folderID, identity, on) {
 				return
 			}
-			applySourceMutation(presenter, guiState)
+			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		}
 	}
 
@@ -766,7 +770,7 @@ func renderFolderDrillRows(
 	if m == nil {
 		return folderDrillRowsInput{}, false
 	}
-	input, ok := drill.rowsFor(m.Sources, drill.folderID, m.Revision, m.NodePoolGeneration)
+	input, ok := drill.rowsFor(m, drill.folderID)
 	if !ok {
 		return folderDrillRowsInput{}, false
 	}
@@ -976,7 +980,7 @@ func folderDrillScrollHook(
 		if m == nil {
 			return
 		}
-		input, ok := drill.rowsFor(m.Sources, drill.folderID, m.Revision, m.NodePoolGeneration)
+		input, ok := drill.rowsFor(m, drill.folderID)
 		if !ok || len(input.Rows) == 0 {
 			return
 		}
@@ -1054,7 +1058,7 @@ func applyAddedSourcesToFolderNamed(
 			locale.T("Nothing added"), locale.T(addNothingAddedText))
 		return false
 	}
-	applySourceMutation(presenter, guiState)
+	presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	if res.SkippedSubscriptions > 0 {
 		// Смешанный вход: узлы легли, подписочная строка — нет. Молчать про
 		// неё нельзя, но и ронять операцию незачем.
@@ -1120,6 +1124,41 @@ func folderDrillSetNodeEnabled(
 	return false
 }
 
+// folderDrillMaySwitchOn — можно ли включить узлы контейнера; false — причина
+// уже показана, модель не менялась.
+func folderDrillMaySwitchOn(
+	presenter *wizardpresentation.WizardPresenter,
+	guiState *wizardpresentation.GUIState,
+	folderID string,
+	tags ...string,
+) bool {
+	m := presenter.Model()
+	if m == nil {
+		return true
+	}
+	idx := folderDrillIndex(m.Sources, folderID)
+	if idx < 0 {
+		return true
+	}
+	want := make(map[string]bool, len(tags))
+	for _, t := range tags {
+		want[t] = true
+	}
+	refusal := wizardbusiness.SwitchOnRefusal(m, func(after *wizardmodels.WizardModel) {
+		nodes := after.Sources[idx].Nodes
+		for i := range nodes {
+			if want[nodes[i].Tag] {
+				nodes[i].Enabled = true
+			}
+		}
+	})
+	if refusal == "" {
+		return true
+	}
+	dialog.ShowError(errors.New(refusal), guiState.Window)
+	return false
+}
+
 // folderDrillMasterCheck — галка «все вкл / все выкл» в шапке контейнера.
 //
 // Считает только те записи, у которых есть своя галка в строке (разобранные
@@ -1130,7 +1169,7 @@ func folderDrillSetNodeEnabled(
 // заголовка таблицы. Возвращает nil, когда переключать нечего — пустая
 // галка над пустым составом обещала бы действие без результата.
 //
-// Мутация одна на весь состав, а не по узлу: applySourceMutation поднимает
+// Мутация одна на весь состав, а не по узлу: SourcesChanged поднимает
 // ревизию и пересобирает производные, и сто подъёмов подряд на один клик
 // означали бы сто пересборок пула кандидатов.
 func folderDrillMasterCheck(
@@ -1165,10 +1204,14 @@ func folderDrillMasterCheck(
 		fynewidget.SetToolTipSafe(check, locale.T("Enable all nodes"))
 	}
 	check.OnChanged = func(on bool) {
+		if on && !folderDrillMaySwitchOn(presenter, guiState, folderID, tags...) {
+			guiState.RefreshSourcesList()
+			return
+		}
 		if !folderDrillSetNodesEnabled(presenter, folderID, tags, on) {
 			return
 		}
-		applySourceMutation(presenter, guiState)
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 	}
 	return check
 }

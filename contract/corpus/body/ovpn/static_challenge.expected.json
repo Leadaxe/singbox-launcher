@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "ovpn_interactive_auth_unsupported",
+      "index": 0,
+      "reason": "invalid openvpn-client profile: linkmap: узел отброшен селектором: ovpn_interactive_auth_unsupported (value=\"true\")",
+      "ref": "client\ndev tun\nremote vpn.example.com 1194 udp\nremote-cert-tls server\nauth-user-pass\nstatic-challenge \"Enter code\" 1\n<ca>\n-----BEGIN CERTIFICATE-----\nMIIBgjCCASegAwIBAgIUVilyRQXK7h8GBFBDvzHjbLwXXLEwCgYIKoZIzj0EAwIw\nFTETMBEGA1UEAwwKRXhhbXBsZSBDQTAgFw0yNjEyMjIwODQ2MjJaGA8yMTI2MTEy\nODA4NDYyMlowFTETMBEGA1UEAwwKRXhhbXBsZSBDQTBZMBMGByqGSM49AgEGCCqG\nSM49AwEHA0IABD9fiJxizlNVTM2VacvqyPjKK6vSSkKsJoUCUEX5xfcuQtlzyCBa\nPTcO+DKDH5Z2zh5y/64loXvRe+fLO00Pa3CjUzBRMB0GA1UdDgQWBBRBmk2NBHmO\nm14moLQpk4FbSxtQPTAfBgNVHSMEGDAWgBRBmk2NBHmOm14moLQpk4FbSxtQPTAP\nBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQCNDkDHoL6xslDffncT\nZ/gjsQ8EX1YLeAzVKms+YeJ5CwIhAN8qlsxfFdSx4Wbp36kUJobYDzDsmLbJWtJc\nnzrx/v93\n-----END CERTIFICATE-----\n</ca>"
+    }
+  ],
+  "meta": {
+    "body_kind": "ovpn"
+  },
+  "nodes": [],
+  "v": 1
+}

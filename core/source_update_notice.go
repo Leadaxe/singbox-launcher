@@ -35,17 +35,16 @@ func (n SourceUpdateNotice) Visible() bool {
 
 // SourceUpdateNotice — снимок плашки.
 func (ac *AppController) SourceUpdateNotice() SourceUpdateNotice {
-	ac.sourceNoticeMu.Lock()
-	defer ac.sourceNoticeMu.Unlock()
-	return ac.sourceNotice
+	return ac.autoUpdate.notice.get()
 }
 
 // DismissSourceUpdateNotice — убрать плашку (крестик, нажатие, старт VPN).
 func (ac *AppController) DismissSourceUpdateNotice() {
-	ac.sourceNoticeMu.Lock()
-	was := ac.sourceNotice.Visible()
-	ac.sourceNotice = SourceUpdateNotice{}
-	ac.sourceNoticeMu.Unlock()
+	was := false
+	ac.autoUpdate.notice.update(func(n *SourceUpdateNotice) {
+		was = n.Visible()
+		*n = SourceUpdateNotice{}
+	})
 	if was {
 		ac.fireSourceUpdateNotice()
 	}
@@ -54,19 +53,17 @@ func (ac *AppController) DismissSourceUpdateNotice() {
 // noteSubscriptionsUpdated — автообновление сменило состав узлов подписки.
 func (ac *AppController) noteSubscriptionsUpdated() {
 	servers := ac.enabledSubscriptionServers()
-	ac.sourceNoticeMu.Lock()
-	ac.sourceNotice.Subscriptions = true
-	ac.sourceNotice.Servers = servers
-	ac.sourceNoticeMu.Unlock()
+	ac.autoUpdate.notice.update(func(n *SourceUpdateNotice) {
+		n.Subscriptions = true
+		n.Servers = servers
+	})
 	debuglog.InfoLog("Auto-update: subscriptions updated, %d servers — notice shown", servers)
 	ac.fireSourceUpdateNotice()
 }
 
 // noteRuleSetsUpdated — автообновление заменило файл набора правил.
 func (ac *AppController) noteRuleSetsUpdated() {
-	ac.sourceNoticeMu.Lock()
-	ac.sourceNotice.RuleSets = true
-	ac.sourceNoticeMu.Unlock()
+	ac.autoUpdate.notice.update(func(n *SourceUpdateNotice) { n.RuleSets = true })
 	debuglog.InfoLog("Auto-update: rule sets updated — notice shown")
 	ac.fireSourceUpdateNotice()
 }

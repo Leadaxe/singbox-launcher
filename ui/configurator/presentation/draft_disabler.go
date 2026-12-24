@@ -1,65 +1,81 @@
 // File draft_disabler.go — адаптер выключателя страховки поверх ЧЕРНОВИКА
 // Конфигуратора (SPEC 132 волна 6, хвост 1.1).
 //
-// Save кладёт в state поверхностную копию слайса источников
-// (presenter_state.go). Выключение в сохранённом состоянии затрётся;
-// поэтому цикл на Final и remote-Save пишет в model.Sources через
-// FindNodeByLink. Commit — no-op: черновик закрепит Save.
+// Цикл на Final пишет только в черновик: закрепит его Save. Сборка конфига
+// машины идёт уже после Save, поэтому её выключения Commit пишет и в state.json
+// машины — иначе закрытое окно унесло бы вердикт с собой.
 package presentation
 
 import (
-	"strings"
-
+	"singbox-launcher/core"
 	"singbox-launcher/core/state"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
+// Цикл идёт в фоне, черновик принадлежит UI-потоку: onModel — вход в него.
 type draftDisabler struct {
-	model *wizardmodels.WizardModel
+	model   *wizardmodels.WizardModel
+	onModel func(func())
+	// owner — окно, чей снимок проверяют: выключение повторяется в нём.
+	owner *WizardPresenter
+	// statePath — state.json, куда Commit пишет выключения; пусто — никуда.
+	statePath string
+	rejected  []core.CoreRejection
 }
 
-func newDraftDisabler(m *wizardmodels.WizardModel) *draftDisabler {
-	return &draftDisabler{model: m}
+func (p *WizardPresenter) draftDisabler() *draftDisabler {
+	return &draftDisabler{model: p.model, onModel: p.InUI, owner: p.draftOwner}
 }
 
-func (d *draftDisabler) Disable(link state.NodeLink, reason string) bool {
+func (d *draftDisabler) Disable(link state.NodeLink, reason string) (done bool) {
 	if d == nil || d.model == nil {
 		return false
 	}
-	node := wizardmodels.FindNodeByLink(d.model, link)
-	if node == nil {
+	var body []byte
+	d.onModel(func() {
+		if _, node := state.FindNodeByLink(d.model.Sources, link); node != nil {
+			done = node.SetCoreRejected(reason)
+			body = node.Body
+		}
+	})
+	if !done {
 		return false
 	}
-	return node.SetCoreRejected(reason)
+	d.rejected = append(d.rejected, core.CoreRejection{Link: link, Reason: reason, Body: body})
+	if d.owner != nil {
+		d.owner.InUI(func() { d.owner.adoptCoreRejection(link, body, reason) })
+	}
+	return true
 }
 
-func (d *draftDisabler) Commit() error { return nil }
+// adoptCoreRejection — вердикт ядра о теле body для узла окна. Только UI-поток.
+// Тело узла с тех пор сменили — вердикт не о нём.
+func (p *WizardPresenter) adoptCoreRejection(link state.NodeLink, body []byte, reason string) {
+	p.savedSources.SetCoreRejected(link, body, reason)
+	_, node := state.FindNodeByLink(p.model.Sources, link)
+	if node == nil || !state.BodiesEquivalent(node.Body, body) || !node.SetCoreRejected(reason) {
+		return
+	}
+	p.model.BumpRevision()
+	p.model.PreviewNeedsParse = true
+	wizardbusiness.InvalidateNodePool(p.model)
+}
 
-func (d *draftDisabler) Label(link state.NodeLink) string {
+func (d *draftDisabler) Commit() error {
+	if d == nil || d.statePath == "" {
+		return nil
+	}
+	return core.SaveCoreRejections(d.statePath, d.rejected)
+}
+
+func (d *draftDisabler) Label(link state.NodeLink) (label string) {
 	if d == nil || d.model == nil {
 		return ""
 	}
-	for i := range d.model.Sources {
-		src := &d.model.Sources[i]
-		if link.FolderID == "" {
-			if src.Kind == state.SourceKindServer && src.NodeTagOrLabel() == link.Tag {
-				return draftSourceLabel(src)
-			}
-			continue
-		}
-		if src.ID == link.FolderID {
-			return draftSourceLabel(src)
-		}
-	}
-	return ""
-}
-
-func draftSourceLabel(src *state.Source) string {
-	if src == nil {
-		return ""
-	}
-	if s := strings.TrimSpace(src.Label); s != "" {
-		return s
-	}
-	return strings.TrimSpace(src.Tag)
+	d.onModel(func() {
+		src, _ := state.FindNodeByLink(d.model.Sources, link)
+		label = state.SourceLabel(src)
+	})
+	return label
 }

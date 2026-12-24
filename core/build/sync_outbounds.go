@@ -20,8 +20,8 @@
 //  3. Add missing referenced template entries (seeding из template)
 //  4. Add expected preset update patches (mode=update entries)
 //  5. Re-order updates[]: preset patches в rule order, USER в конце
-//  6. Adopt legacy: existing direct entry + tag совпадает с template/preset →
-//     конвертируем в referenced (set ref, strip body)
+//  6. Adopt: existing direct entry + tag совпадает с preset add → конвертируем
+//     в referenced, отличия тела уходят в USER patch (bindDirectionToBase)
 package build
 
 import (
@@ -29,29 +29,6 @@ import (
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 )
-
-// SyncOutboundsWithActivePresets — синхронизирует preset binding в outbounds.
-//
-// Параметры:
-//   - rules     — state.Rules (для discovery active preset-ref'ов)
-//   - outbounds — pointer на state.Connections.Outbounds (мутируется in-place)
-//   - presets   — template.Presets для resolve preset.Outbounds + Vars
-//
-// Idempotent. Безопасно вызывать многократно.
-//
-// SPEC 058: signature не меняется (template entries lifecycle определяется
-// presence в template, через td.GlobalOutbounds() — но sync function его не
-// получает напрямую; «add missing template entries» делается отдельно через
-// «Restore missing» UI button, а не автоматически в sync, чтобы юзер сам
-// контролировал какие template entries у него в state).
-func SyncOutboundsWithActivePresets(
-	rules []state.Rule,
-	outbounds *[]configtypes.Direction,
-	presets []template.Preset,
-	target template.TargetSpec,
-) {
-	SyncOutboundsWithTemplate(rules, outbounds, presets, nil, target)
-}
 
 // SyncOutboundsWithTemplate — то же, плюс дроп осиротевших template-ссылок
 // (SPEC 104).
@@ -137,11 +114,6 @@ func SyncOutboundsWithTemplate(
 	//    entries как referenced если tag совпадает с expected preset add.
 	out := make([]configtypes.Direction, 0, len(*outbounds))
 	existingPresetTags := make(map[string]bool) // tag'и уже-present preset add entries
-	// expectedAddRefByTag — для adopt-on-first-sync: какой preset.id owns этот tag.
-	expectedAddRefByTag := make(map[string]string, len(expectedAdds))
-	for tag, cfg := range expectedAdds {
-		expectedAddRefByTag[tag] = cfg.Ref
-	}
 	for _, ob := range *outbounds {
 		// Drop preset add entries для disabled/missing preset.
 		// (Template entries ref=#TEMPLATE# не дропаются здесь — они не привязаны
@@ -159,12 +131,15 @@ func SyncOutboundsWithTemplate(
 			}
 			// Template entry — preserve, strip body (thin shape).
 			stripReferencedBody(&ob)
-		} else if presetID, expected := expectedAddRefByTag[ob.Tag]; expected {
+		} else if add, expected := expectedAdds[ob.Tag]; expected {
 			// Adopt: direct entry с tag совпадающим с expected preset add →
-			// конвертируем в referenced preset. Strip body (live из preset).
-			ob.Ref = presetID
-			stripReferencedBody(&ob)
-			existingPresetTags[ob.Tag] = true
+			// конвертируем в referenced preset. Отличия тела — правки человека:
+			// они остаются USER-патчем, в том числе очищенные отбор и состав.
+			// Тело, которого сборка не соберёт, не заменяет запись человека.
+			if body, ok := presetGroupBody(presetByID[add.Ref], ob.Tag, target); ok {
+				bindDirectionToBase(&ob, add.Ref, body, true)
+				existingPresetTags[ob.Tag] = true
+			}
 		}
 
 		// Update stack: filter stale preset patches; keep USER patch.
@@ -247,6 +222,71 @@ func SyncOutboundsWithTemplate(
 	}
 
 	*outbounds = out
+}
+
+// SyncPresetGroups приводит Направления состояния к включённым пресетам, и
+// группа пресета не исчезает, пока на неё ведут (usedRootNames). Группа, которую
+// больше не даёт ни один включённый пресет, остаётся собственной записью с тем
+// телом, что у неё было. Одна функция для Конфигуратора и Debug API.
+func SyncPresetGroups(st *state.State, td *template.TemplateData, target template.TargetSpec) {
+	if st == nil || td == nil {
+		return
+	}
+	rules, outbounds, used := st.Rules, &st.Directions, usedRootNames(st, td)
+	templateTags := TemplateOutboundTags(td)
+	synced := append([]configtypes.Direction(nil), *outbounds...)
+	SyncOutboundsWithTemplate(rules, &synced, td.Presets, templateTags, target)
+	kept := append([]configtypes.Direction(nil), *outbounds...)
+	for i, ob := range kept {
+		if ob.Ref == "" || ob.Ref == configtypes.RefTemplate || !(used[ob.Tag] || used[ob.AutoTag()]) || findOutboundByTag(synced, ob.Tag) >= 0 {
+			continue
+		}
+		own := MergeOutboundUpdates(ob, td, target)
+		source := MergeOutboundUpdates(configtypes.Direction{Tag: ob.Tag, Ref: ob.Ref}, td, target)
+		if source.Type == "" {
+			continue // пресета нет в шаблоне — тела взять неоткуда
+		}
+		// Комментарий шаблона говорит, какой пресет дал группу: у собственной
+		// записи это неправда. Комментарий пользователя остаётся.
+		if own.Comment == source.Comment {
+			own.Comment = ""
+		}
+		// Удалённые ключи options в теле не видны: без отметки включённый снова
+		// пресет вернул бы их.
+		own.Ref, own.Updates = "", withDeletedOptions(nil, deletedOptions(ob.Updates))
+		own.MarkOwnBody()
+		kept[i] = own
+	}
+	SyncOutboundsWithTemplate(rules, &kept, td.Presets, templateTags, target)
+	*outbounds = kept
+}
+
+// usedRootNames — имена, на которые в состоянии кто-то ведёт. Не считается
+// одно — переменная пресета, ведущая на группу, которую даёт он сам: с ним она
+// и уходит, и возвращается.
+func usedRootNames(st *state.State, td *template.TemplateData) map[string]bool {
+	used := map[string]bool{}
+	for _, ref := range state.RootNameRefs(st) {
+		if ref.Preset == "" || !presetAddsGroup(td, ref.Preset, ref.Name) {
+			used[ref.Name] = true
+		}
+	}
+	return used
+}
+
+// presetAddsGroup — пресет id сам добавляет Направление tag.
+func presetAddsGroup(td *template.TemplateData, id, tag string) bool {
+	for i := range td.Presets {
+		if td.Presets[i].ID != id {
+			continue
+		}
+		for _, ob := range td.Presets[i].Outbounds {
+			if ob.Mode != "update" && ob.Tag == tag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // stripReferencedBody — для referenced entry (ref != "") очищает body-поля,

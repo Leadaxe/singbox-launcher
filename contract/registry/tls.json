@@ -28,7 +28,7 @@
         "maps_to": "tls.server_name",
         "desc_en": "Server name sent in SNI.",
         "desc_ru": "Имя сервера, отправляемое в SNI.",
-        "impl": "Fallback: vless sni→peer→server; trojan sni→peer→host→server; vmess-JSON sni→host→server. Эмитится как server_name. Написания общего параметра — sni, peer; третья ступень host объявлена ТОЛЬКО у trojan (protocols/trojan.json), потому что у vless host — это Host транспорта, а не SNI. Список aliases собирает core/config/registry/registry.go:Registry.QueryAliases (в рабочем пути разбора сейчас не вызывается: ссылку читают source записей blocks.uri.sni), поэтому пояснения в скобках сюда класть нельзя — только имена ключей."
+        "impl": "Fallback: vless sni→peer→server; trojan sni→peer→host→server; vmess-JSON sni→host→server. Эмитится как server_name. Написания общего параметра — sni, peer; третья ступень host объявлена ТОЛЬКО у trojan (protocols/trojan.json), потому что у vless host — это Host транспорта, а не SNI. Ссылку читают source записей blocks.uri.sni; список aliases — справочный, поэтому пояснения в скобках сюда класть нельзя — только имена ключей."
       },
       "alpn": {
         "type": "string",
@@ -167,7 +167,7 @@
       "kind": "structure",
       "desc_en": "A link that asks for no TLS produces a body with no `tls` key, not `tls.enabled=false`.",
       "desc_ru": "Ссылка без TLS даёт тело вовсе без ключа `tls`, а не `tls.enabled=false`.",
-      "impl": "Исполняет общий движок (core/config/linkmap/exec.go:execState.applySets) по данным: запись security блока tls#uri_security — ветка none → `tls: null` (sets со значением null СНИМАЕТ путь, QUIRKS Q133-34); у vmess истину TLS несут свои записи tls/tls_legacy (protocols/vmess.json), где none — пустой набор и блок не заводится; у http — ещё и запись security схемы (protocols/http.json). Прежде — рукописные vlessTLSFromNode / trojanTLSFromNode. Отсутствие ключа санитайзеру неотличимо от «не задано», поэтому решение принимает маппер; явный `enabled:false` роняет ядра lx.5–lx.18 в SIGSEGV (SPEC 045). anytls в области правила НЕ состоит (контракт 1.1.8): у него TLS обязателен — ядро отвергает такой outbound с C.ErrTLSRequired (protocol/anytls/outbound.go), — и `security=none` у него лишь ИГНОРИРУЕТСЯ: запись security секции anytls (priority 10, merge overwrite) переводит none в tls.enabled=true, блок TLS остаётся на месте (кейс uri/anytls/security_none_params_kept). Правило стояло на нём мёртвым: исполнись оно — узел ронял бы конфиг."
+      "impl": "Исполняет общий движок (core/config/linkmap/exec_defaults.go:execState.applySets) по данным: запись security блока tls#uri_security — ветка none → `tls: null` (sets со значением null СНИМАЕТ путь, QUIRKS Q133-34); у vmess истину TLS несут свои записи tls/tls_legacy (protocols/vmess.json), где none — пустой набор и блок не заводится; у http — ещё и запись security схемы (protocols/http.json). Прежде — рукописные vlessTLSFromNode / trojanTLSFromNode. Отсутствие ключа санитайзеру неотличимо от «не задано», поэтому решение принимает маппер; явный `enabled:false` роняет ядра lx.5–lx.18 в SIGSEGV (SPEC 045). anytls в области правила НЕ состоит (контракт 1.1.8): у него TLS обязателен — ядро отвергает такой outbound с C.ErrTLSRequired (protocol/anytls/outbound.go), — и `security=none` у него лишь ИГНОРИРУЕТСЯ: запись security секции anytls (priority 10, merge overwrite) переводит none в tls.enabled=true, блок TLS остаётся на месте (кейс uri/anytls/security_none_params_kept). Правило стояло на нём мёртвым: исполнись оно — узел ронял бы конфиг."
     },
     {
       "id": "plaintext_port_no_tls",
@@ -179,7 +179,7 @@
       "kind": "structure",
       "desc_en": "On a well-known plaintext HTTP port a vless link with no `security` is read as plain TCP, not as TLS.",
       "desc_ru": "На известном открытом HTTP-порту vless-ссылка без `security` читается как открытый TCP, а не как TLS.",
-      "impl": "Данные: запись $plaintext_port секции vless (protocols/vless.json) — selector с priority 5, when по query.security='' и порту из списка, sets \"\" → `tls: null` снимает блок, заведённый дефолтом security ''; исполнение — core/config/linkmap/exec.go:execState.applySets (прежде — рукописный shouldVLESSSkipTLSForPort). Тот же список портов — policy.plaintext_ports в registry/tls.json. Тот же вопрос «есть ли блок», что и у security=none."
+      "impl": "Данные: запись $plaintext_port секции vless (protocols/vless.json) — selector с priority 5, when по query.security='' и порту из списка, sets \"\" → `tls: null` снимает блок, заведённый дефолтом security ''; исполнение — core/config/linkmap/exec_defaults.go:execState.applySets (прежде — рукописный shouldVLESSSkipTLSForPort). Тот же список портов — policy.plaintext_ports в registry/tls.json. Тот же вопрос «есть ли блок», что и у security=none."
     },
     {
       "id": "pbk_makes_reality_block",
@@ -192,7 +192,7 @@
       "kind": "structure",
       "desc_en": "The presence of `pbk=` is what creates the REALITY block; whether the key itself is usable is decided later by the registry rule on `tls.reality.public_key`.",
       "desc_ru": "Наличие `pbk=` создаёт блок REALITY; годность самого ключа судит правило реестра на `tls.reality.public_key`.",
-      "impl": "Данные: запись pbk блока tls#uri_reality (selector, implies tls.enabled + tls.reality.enabled); блок подключают vless и anytls (и hysteria2, где REALITY затем снимает санитайзер, policy.quic_strip). Исполнение — core/config/linkmap/exec.go:execState.applyImplies (прежде — ветка pbk рукописного vlessTLSFromNode и парсера anytls). Маппер решает только о НАЛИЧИИ блока."
+      "impl": "Данные: запись pbk блока tls#uri_reality (selector, implies tls.enabled + tls.reality.enabled); блок подключают vless и anytls (и hysteria2, где REALITY затем снимает санитайзер, policy.quic_strip). Исполнение — core/config/linkmap/exec_defaults.go:execState.applyImplies (прежде — ветка pbk рукописного vlessTLSFromNode и парсера anytls). Маппер решает только о НАЛИЧИИ блока."
     },
     {
       "id": "utls_xray_hello_names",
@@ -209,7 +209,7 @@
       "kind": "spelling",
       "desc_en": "Xray and v2ray lists spell fingerprints with uTLS Go identifiers; the same family is written plainly for sing-box.",
       "desc_ru": "Списки Xray и v2ray пишут отпечатки идентификаторами библиотеки uTLS; для sing-box то же семейство записывается простым именем.",
-      "impl": "Данные: таблица tls.fp_dialect (prefix + strip), на неё ссылаются value_map записей fp (blocks.uri.fp и одноимённые записи секций vless/anytls); исполнение — core/config/linkmap/exec.go:applyValueMapCase (длинный префикс раньше короткого). Прежде — рукописные normalizeUTLSFingerprintEx и таблица utlsAliasPrefixes в парсере. Написание значения в чужом диалекте, а не суждение о значении."
+      "impl": "Данные: таблица tls.fp_dialect (prefix + strip), на неё ссылаются value_map записей fp (blocks.uri.fp и одноимённые записи секций vless/anytls); исполнение — core/config/linkmap/exec_convert.go:applyValueMapCase (длинный префикс раньше короткого). Прежде — рукописные normalizeUTLSFingerprintEx и таблица utlsAliasPrefixes в парсере. Написание значения в чужом диалекте, а не суждение о значении."
     },
     {
       "id": "alpn_comma_list",
@@ -227,7 +227,7 @@
       "kind": "split",
       "desc_en": "A link carries ALPN as one string; the body needs a list.",
       "desc_ru": "Ссылка несёт ALPN одной строкой; телу нужен список.",
-      "impl": "Данные: запись alpn блока tls#uri — list sep \",\" (+ decode_extra until_stable), emit_as join на выходе; исполнение — core/config/linkmap/exec.go:execState.buildList (элементы обрезаются), обратный ход — core/config/linkmap/emit.go:Emit. Прежде — рукописный applyTLSQueryExtras. Форма записи, не значение."
+      "impl": "Данные: запись alpn блока tls#uri — list sep \",\" (+ decode_extra until_stable), emit_as join на выходе; исполнение — core/config/linkmap/exec_convert.go:execState.buildList (элементы обрезаются), обратный ход — core/config/linkmap/emit.go:Emit. Прежде — рукописный applyTLSQueryExtras. Форма записи, не значение."
     },
     {
       "id": "sni_heuristic_falls_back_to_server",
@@ -246,7 +246,7 @@
       "kind": "structure",
       "desc_en": "Such a value is not a hostname at all, so the server address is used as the SNI; this picks the SOURCE of the field rather than judging its value.",
       "desc_ru": "Такое значение — не имя хоста, поэтому SNI берётся с адреса сервера; это выбор ИСТОЧНИКА поля, а не суждение о значении.",
-      "impl": "Данные: записи sni секций anytls и hysteria2 — on_invalid {action: default_from, when: value not_matches \"[.:]\"}; общий блок tls#uri.sni даёт только цепочку sni→peer→servername и default_from host на ПУСТОМ значении, записи trojan/vless/tuic эвристики не несут намеренно (QUIRKS Q133-08). Действие `default_from` у on_invalid исполняет движок Go (контракт 1.1.73, core/config/linkmap/exec.go:execState.onInvalidDefaultFrom): присутствующее значение, на котором выполнено условие, заменяется значением default_from, в том числе поверх того же значения, уже положенного в путь записью общего блока; кейс uri/anytls/sni_label_falls_back_to_server. Прежде правило жило одной рукописной функцией tlsServerNameFromQuery вместо четырёх копий (DRIFT §7.5, вариант А)."
+      "impl": "Данные: записи sni секций anytls и hysteria2 — on_invalid {action: default_from, when: value not_matches \"[.:]\"}; общий блок tls#uri.sni даёт только цепочку sni→peer→servername и default_from host на ПУСТОМ значении, записи trojan/vless/tuic эвристики не несут намеренно (QUIRKS Q133-08). Действие `default_from` у on_invalid исполняет движок Go (контракт 1.1.73, core/config/linkmap/exec_defaults.go:execState.onInvalidDefaultFrom): присутствующее значение, на котором выполнено условие, заменяется значением default_from, в том числе поверх того же значения, уже положенного в путь записью общего блока; кейс uri/anytls/sni_label_falls_back_to_server. Прежде правило жило одной рукописной функцией tlsServerNameFromQuery вместо четырёх копий (DRIFT §7.5, вариант А)."
     },
     {
       "id": "ech_param_dropped_with_code",
@@ -281,7 +281,7 @@
   "refs": {
     "go": [
       "core/config/linkmap/exec.go:Exec",
-      "core/config/linkmap/exec.go:applyValueMapCase",
+      "core/config/linkmap/exec_convert.go:applyValueMapCase",
       "core/config/linkmap/element.go:ParseElement",
       "core/config/linkmap/emit.go:Emit",
       "core/config/nodeflow/sanitize.go:Sanitize",
@@ -673,7 +673,7 @@
         ],
         "desc_en": "Split the ClientHello across TCP segments.",
         "desc_ru": "Разбивать ClientHello по TCP-сегментам.",
-        "impl": "У naive — фатал старта. У hysteria/hysteria2/tuic (контракт 1.1.118, LxBox §591 п.7) снимается кодом tls_not_applicable_quic: фрагментация режет TCP-записи, которых у QUIC нет, ядро флаг игнорирует; masque в forbidden_for НЕ входит — у него h2 идёт поверх TCP, и правила владельца свои (masque_tls_fragment_h3). Связь conflicts с vhttp при vhttp = h3 (контракт 1.1.64, решение владельца по masque): на h3 TLS едет внутри QUIC, TLS-записей поверх TCP нет, и ядро фрагментацию игнорирует с предупреждением (sing-box-lx protocol/masque/legacy_options_lx.go warnUnsupportedTLSOptions). На h2 и auto (у auto есть h2-плечо) поле остаётся. Пустой vhttp у тела = auto ядра (protocol/masque/outbound.go resolveVHTTP) — поле остаётся; вход ссылки без vhttp материализует h3 (конвенция vhttp_empty_defaults_to_h3), и там поле снимается. vhttp есть только у masque, поэтому у прочих схем связь не срабатывает. Сборка (core/build/tls_transforms.go) спрашивает то же правило по телу узла (registry.Registry.FieldAllowedOn) и на h3 фрагментацию не дописывает. Связь с tls.engine (контракт 1.1.84): системный TLS-движок (apple, windows) фрагментацию не умеет, и ядро отказывает в старте всего конфига («tls fragment is unsupported in …», common/tls/system_client.go ValidateSystemTLSOptions) — уступает fragment с кодом tls_fragment_system_engine, движок остаётся. Связь с detour (контракт 1.1.84): узел под detour ведёт TLS внутри туннеля хопа, и явный fragment там ничего не режет, зато отключает record_fragment, который ядро при detour включает само, и добавляет паузу 500 мс на сегмент; detour пишет сборка после санитайзера, поэтому связь исполняет сборка по готовому телу (core/config/nodelink_resolve.go:yieldToBuildDetour, для владельца цепочки — core/config/outbound_generator.go:EmitNodeJSONs), уступает fragment с кодом detour_with_tls_fragment. Та же норма у LxBox (post-step сборки не эмитит узловой fragment у outbound с detour)."
+        "impl": "У naive — фатал старта. У hysteria/hysteria2/tuic (контракт 1.1.118, LxBox §591 п.7) снимается кодом tls_not_applicable_quic: фрагментация режет TCP-записи, которых у QUIC нет, ядро флаг игнорирует; masque в forbidden_for НЕ входит — у него h2 идёт поверх TCP, и правила владельца свои (masque_tls_fragment_h3). Связь conflicts с vhttp при vhttp = h3 (контракт 1.1.64, решение владельца по masque): на h3 TLS едет внутри QUIC, TLS-записей поверх TCP нет, и ядро фрагментацию игнорирует с предупреждением (sing-box-lx protocol/masque/legacy_options_lx.go warnUnsupportedTLSOptions). На h2 и auto (у auto есть h2-плечо) поле остаётся. Пустой vhttp у тела = auto ядра (protocol/masque/outbound.go resolveVHTTP) — поле остаётся; вход ссылки без vhttp материализует h3 (конвенция vhttp_empty_defaults_to_h3), и там поле снимается. vhttp есть только у masque, поэтому у прочих схем связь не срабатывает. Сборка (core/build/tls_transforms.go) спрашивает то же правило по телу узла (registry.Registry.FieldAllowedOn) и на h3 фрагментацию не дописывает. Связь с tls.engine (контракт 1.1.84): системный TLS-движок (apple, windows) фрагментацию не умеет, и ядро отказывает в старте всего конфига («tls fragment is unsupported in …», common/tls/system_client.go ValidateSystemTLSOptions) — уступает fragment с кодом tls_fragment_system_engine, движок остаётся. Связь с detour (контракт 1.1.84): узел под detour ведёт TLS внутри туннеля хопа, и явный fragment там ничего не режет, зато отключает record_fragment, который ядро при detour включает само, и добавляет паузу 500 мс на сегмент; detour пишет сборка после санитайзера, поэтому связь исполняет сборка по готовому телу (core/config/nodelink_resolve.go:yieldToBuildDetour, для владельца цепочки — core/config/node_emit.go:EmitNodeJSONsFor), уступает fragment с кодом detour_with_tls_fragment. Та же норма у LxBox (post-step сборки не эмитит узловой fragment у outbound с detour)."
       },
       "fragment_fallback_delay": {
         "type": "duration",
@@ -1080,7 +1080,7 @@
             "form": {},
             "desc_en": "Enable REALITY handshake camouflage.",
             "desc_ru": "Включить маскировку рукопожатия REALITY.",
-            "impl": "Требует tls.utls.enabled=true (common/tls/reality_client.go «uTLS is required by reality client» — отказ ВСЕГО конфига). ЕДИНОЕ ПРАВИЛО REALITY ↔ uTLS (контракт 1.1.61, SPEC 142 C4): связь requires с `set: true` — uTLS не задан или выключен, значит он ДОПИСЫВАЕТСЯ ({enabled: true}, отпечаток пустой = chrome у ядра, common/tls/utls_client.go) с кодом reality_utls_enabled, а REALITY остаётся. Прежде реестр здесь снимал reality.enabled (field_requires), а сборка (HealRealityFingerprints) тот же блок чинила — два ответа на один вопрос; сборочная копия снята. Тела, которые сборка не прогоняет через санитайзер (замороженное тело состояния канона v7, ручной config_json), получают те же правки на сборке по тому же правилу (nodeflow.Repairs: из результата санитайзера берутся только пути, записанные починками), код — в лог. Суд по готовому телу: REALITY, снятый своим правилом (негодный public_key), uTLS не получает. Каталог strip цепочки не снимает tls.utls у тела с этой связью (chain.json strip.tls.utls.on_hop_required). Конфликты: с ech.enabled «Reality is conflict with ECH» (common/tls/utls_client.go), с disable_sni (common/tls/utls_client.go), со spoof (common/tls/reality_client.go). У naive — фатал старта."
+            "impl": "Требует tls.utls.enabled=true (common/tls/reality_client.go «uTLS is required by reality client» — отказ ВСЕГО конфига). ЕДИНОЕ ПРАВИЛО REALITY ↔ uTLS (контракт 1.1.61, SPEC 142 C4): связь requires с `set: true` — uTLS не задан или выключен, значит он ДОПИСЫВАЕТСЯ ({enabled: true}, отпечаток пустой = chrome у ядра, common/tls/utls_client.go) с кодом reality_utls_enabled, а REALITY остаётся. Прежде реестр здесь снимал reality.enabled (field_requires), а сборка (HealRealityFingerprints) тот же блок чинила — два ответа на один вопрос; сборочная копия снята. Тела, которые сборка не прогоняет через санитайзер (замороженное тело состояния канона v7, ручной config_json), получают те же правки на сборке по тому же правилу (nodeflow.Repairs: из результата санитайзера берутся только пути, записанные починками), код — в лог. Суд по готовому телу: REALITY, снятый своим правилом (негодный public_key), uTLS не получает. Конфликты: с ech.enabled «Reality is conflict with ECH» (common/tls/utls_client.go), с disable_sni (common/tls/utls_client.go), со spoof (common/tls/reality_client.go). У naive — фатал старта."
           },
           "public_key": {
             "type": "string",
@@ -1393,7 +1393,7 @@
           "none": {},
           "": {}
         },
-        "impl": "У Xray security=xtls сегодня теряется МОЛЧА (у sets записи нет ветки xtls, а core/config/linkmap/exec.go:execState.applySets на промахе ничего не пишет и кода не ставит): значение вне набора не даёт tls-блока и не даёт кода."
+        "impl": "У Xray security=xtls сегодня теряется МОЛЧА (у sets записи нет ветки xtls, а core/config/linkmap/exec_defaults.go:execState.applySets на промахе ничего не пишет и кода не ставит): значение вне набора не даёт tls-блока и не даёт кода."
       },
       "sni": {
         "source": [

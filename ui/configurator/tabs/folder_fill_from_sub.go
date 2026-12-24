@@ -37,6 +37,7 @@ import (
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -119,7 +120,7 @@ func (f *folderAddNodes) showFillFromSubscriptionDialog() {
 // Мутация НЕМЕДЛЕННАЯ, как у остальных операций над составом (см. шапку
 // preview_node_ops.go): заливка трогает узлы папки, а окно правит
 // value-snapshot — буферизация дала бы Cancel откатить уже показанный
-// результат. Отсюда обязательные applySourceMutation + afterModelMutation.
+// результат. Отсюда обязательные SourcesChanged + afterModelMutation.
 func (f *folderAddNodes) applyFillFromSubscription(choice wizardbusiness.FolderFillSubscriptionChoice) {
 	m := f.ops.presenter.Model()
 	if m == nil {
@@ -136,7 +137,7 @@ func (f *folderAddNodes) applyFillFromSubscription(choice wizardbusiness.FolderF
 	}
 
 	if res.Changed {
-		applySourceMutation(f.ops.presenter, f.ops.guiState)
+		f.ops.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		f.ops.afterModelMutation()
 	}
 	f.reportFillResult(res)

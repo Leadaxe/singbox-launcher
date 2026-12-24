@@ -2,33 +2,46 @@
 
 **🌐 Language**: English | [Русский](TEST_README.ru.md)
 
-How the project's test suite is laid out and how to run it. Neither the tests nor
-their count is listed by name here — such a list goes stale faster than the document
-does (this intro itself used to claim "1130 tests across 197 files", ~25% low by the
-end of one cycle). For the current figure, count it:
+How the test suite is laid out and what to run. To count it:
 
 ```sh
 find . -name '*_test.go' | wc -l          # test files
 grep -rho '^func Test[A-Za-z0-9_]*' --include='*_test.go' . | wc -l   # test funcs
 ```
 
-What follows is where things live and how to run them.
-
 ## Running the tests
 
-### Centralized scripts (recommended)
+### Locally: the build and your own test
 
 ```bash
-./build/test_linux.sh      # Linux
-./build/test_darwin.sh     # macOS
-build\test_windows.bat     # Windows
+go build ./...
+go test ./core/config/subscription -run 'TestParseNode_VLESS' -count=1
 ```
 
-The scripts **exclude the GUI packages** (`/ui/`, `fyne.io`), which need OpenGL on a
-headless runner; they set up the environment (CGO, PATH, GCC on Windows), write a
-full log into `temp/<platform>/`, and print the package list before starting.
+A new or changed test is run by name; for a change in the registry or the corpus —
+the corpus runner by name. The whole suite, whole packages and `go vet ./...` are not
+run locally ([CONSTITUTION](../SPECS/CONSTITUTION.md) §8.1).
 
-Parameters (the same for all three):
+### The full run: CI
+
+```bash
+gh workflow run ci.yml --ref develop -f run_mode=tests
+```
+
+`ci.yml` does not start on a push to `develop`: the run is started by hand when a wave
+of work is finished. Failures — `gh run view <ID> --log-failed`. The run modes are
+described in [.github/workflows/README.md](../.github/workflows/README.md).
+
+### The scripts CI calls
+
+`build/test_linux.sh`, `build/test_darwin.sh` and `build/test_windows.bat` run the
+suite on the three platforms. They exclude the packages that need OpenGL on a
+headless runner (`/ui/`, `fyne.io`), set up the environment (CGO, PATH, GCC on
+Windows), write a full log into `temp/<platform>/` and print the package list before
+starting.
+
+Tests under `/ui/` that open no window are run by name: the list is
+`build/ui_tests.txt`. Add a new test there, otherwise CI does not run it.
 
 | Parameter | Effect |
 |---|---|
@@ -37,56 +50,55 @@ Parameters (the same for all three):
 | `run TestName` | a single test by name |
 | trailing argument | package path (defaults to `./...`) |
 
-```bash
-./build/test_darwin.sh nopause ./core/config/subscription
-./build/test_darwin.sh nopause run TestParseNode_VLESS ./core/config/subscription
-```
-
-### Directly via `go test`
-
-```bash
-go test ./core/... ./internal/... ./api/...     # without the GUI packages
-go test ./core/config/subscription -v -run TestParseNode_VLESS
-```
-
-The GUI packages (`ui/...`) require `CGO_ENABLED=1` and a C compiler; on a headless
-machine they fail at OpenGL initialization — which is exactly why the scripts skip
-them. Running them locally only makes sense on a machine with a graphical
-environment.
-
 ## Where things live
 
-| Area | Files | Tests | Coverage |
-|---|---:|---:|---|
-| `core/config/subscription` | 34 | ~240 | per-protocol URI parsers, share-URI round-trips, subscription-body classification, Xray JSON, sing-box JSON import, deduplication |
-| `core/config` (all of it, `subscription` included) | 53 | ~335 | plus outbound generation, node identity, the group contract, per-scheme emission |
-| `core/build` | 20 | ~141 | config assembly: DNS/route resolvers, preset expansion, outbound sync, SRS filenames |
-| `core/state` | 13 | ~72 | the state schema, v2–v6 load and migration, atomic save, the Load-time legacy projection of the canonical state |
-| `core/services` | 9 | ~48 | the remote-machine registry, Deploy resources, the proxy-operation transport, the SRS downloader |
-| `core` (root) | — | — | core engines (`CoreBackend`), downloaders, rebuild from the nodes stored in the state, metadata refresh, integration tests |
-| `internal` | 23 | ~79 | leaf utilities: locales, the traffic profiler, platform helpers, `wizardsync` |
-| `ui` | 40 | ~181 | **excluded from the scripts** — wizard business logic, models, machine-row formatting |
-| `api` | 3 | 4 | the Clash API client |
+| Area | Coverage |
+|---|---|
+| `core/config/subscription` | per-protocol URI parsers, share-URI round-trips, subscription-body classification, Xray JSON, sing-box JSON import, deduplication |
+| `core/config` (all of it, `subscription` included) | plus outbound generation, node identity, the group contract, per-scheme emission |
+| `core/build` | config assembly: DNS/route resolvers, preset expansion, outbound sync, SRS filenames |
+| `core/state` | the state schema, v2–v10 load and migration, atomic save, the Load-time legacy projection of the canonical state |
+| `core/services` | the remote-machine registry, Deploy resources, the proxy-operation transport, the SRS downloader |
+| `core` (root) | core engines (`CoreBackend`), downloaders, rebuild from the nodes stored in the state, metadata refresh, integration tests |
+| `core/template` | reading and validating the template, conditions, substitution, node loops |
+| `core/backup` | export and import of LX Backup, rule links |
+| `core/debugapi` | the Debug API routes, schema gates, the mutation log |
+| `internal` | leaf utilities: locales, the traffic profiler, platform helpers, `wizardsync` |
+| `ui` | **excluded from the scripts**, except the tests listed in `build/ui_tests.txt` — wizard business logic, models, machine-row formatting |
+| `api` | the Clash API client |
 
 ## The contract corpus (shared with LxBox)
 
 `contract/corpus/` holds golden fixtures that **both** apps run — the desktop
 launcher (Go) and LxBox (Dart). A divergence there is an engine bug, not a
 platform difference: the same subscription must yield the same nodes on both
-sides. Layout and current sizes:
+sides. Layout ([contract/corpus/README.md](../contract/corpus/README.md)):
 
-| Corpus | Fixtures | What it pins |
-|---|---:|---|
-| `uri/` | 282 | share-URI → canonical node, per protocol |
-| `template/` | 94 | the template language: `#if` / `#enable`, substitution, `#on_change` |
-| `direction/` | — | Direction materialization ([SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
-| `dns/` | — | DNS server materialization ([SPEC 109](../SPECS/109-F-N-DNS_FULL_CONFIGURATOR/SPEC.md)) |
-| `body/` | — | subscription-body classification |
-| `backup/` | — | LX Backup round-trip |
+| Corpus | What it pins |
+|---|---|
+| `uri/` | share-URI → canonical node, per protocol |
+| `template/` | the template language: `#if` / `#enable`, substitution, `#on_change` |
+| `direction/` | Direction materialization ([SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md)) |
+| `dns/` | DNS server materialization ([SPEC 109](../SPECS/109-F-C-DNS_FULL_CONFIGURATOR/SPEC.md)) |
+| `body/` | subscription-body classification |
+| `backup/` | LX Backup round-trip |
+| `authored/` | a node body written by the user: what the registry only reports and what it fixes |
+| `form/` | a node body → the fields of its form |
+| `node_edit/` | an edit of a node's JSON → its source |
+| `rule_tree/` | a rule as a tree of conditions → rule sets, tags, `route.rules` |
+| `rule_dns/` | DNS options of a rule → DNS rules |
+| `rule_link/` | rules shared by a link |
+| `lxbox_link/` | links that add a subscription or a server |
+| `successor/` | nodes of a config → their new form for the target core, and back |
 
 Runners: `core/config/contract_test.go`, `core/config/contract_body_test.go`,
-`core/config/contract_direction_test.go`, `core/template/contract_template_test.go`,
-`core/build/contract_dns_test.go`, `core/backup/corpus_test.go`.
+`core/config/contract_direction_test.go`, `core/config/contract_authored_test.go`,
+`core/config/contract_form_test.go`, `core/template/contract_template_test.go`,
+`core/build/contract_dns_test.go`, `core/build/contract_rule_dns_test.go`,
+`core/build/contract_rule_tree_test.go`, `core/build/contract_node_loop_test.go`,
+`core/build/successor_test.go`, `core/backup/corpus_test.go`,
+`core/backup/rule_link_corpus_test.go`, `core/lxboxlink/link_corpus_test.go`,
+`ui/configurator/tabs/contract_node_edit_test.go`.
 
 > **`-update` is a reviewed diff, not a routine.** Every runner takes an `-update`
 > flag that regenerates the `expected` files from current behaviour. Regenerating
@@ -96,16 +108,14 @@ Runners: `core/config/contract_test.go`, `core/config/contract_body_test.go`,
 
 ## Guard tests
 
-Three tests exist to stop a known class of drift from re-accumulating silently:
+Three tests stop a known class of drift from accumulating silently:
 
 - `core/config/subscription/registry_sync_test.go` — every Go warning code must be
   declared in `contract/registry/warnings.json`, and a code that is never set on a
   node must be `severity: error` (i.e. the node is dropped and there is nothing to
   mark).
-- `core/template/walker_parity_test.go` — the production walker builds `config.json`
-  while the canonical one is what the corpus checks. The test holds the measured
-  list of divergences and fails **both ways**: a new one means the engines drifted
-  further; a disappeared one means the list went stale.
+- `core/template/walker_parity_test.go` — runs the template corpus through the same path
+  that builds `config.json`; no divergence from the expected results is allowed.
 - `core/build/outbound_graph_sanitize_test.go` — the final dependency-graph pass. A
   new kind of edge between outbounds belongs in that shared pass, not in a fourth
   private check.
@@ -120,8 +130,8 @@ The invariants the suite exists to protect:
   (selectors, WireGuard with several peers, `detour` chains).
 - **The config passes `sing-box check`.** Where the core is available, the generated
   config is validated by the real core rather than only compared against a golden file.
-- **Locale completeness.** `TestAllKeysPresent` fails when a key exists in one
-  language and is missing in another.
+- **Locale completeness.** Not a test: `tools/l10n/l10n_check --strict` in CI fails when
+  a key has no translation.
 - **One broken element degrades alone.** A dangling reference or a dependency cycle
   makes the core reject the *whole* config, so the build sanitizer drops one element
   with a warning instead — guarded by `outbound_graph_sanitize_test.go`.

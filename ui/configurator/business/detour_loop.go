@@ -5,9 +5,9 @@
 // приходят в узел, который получит выбираемую ссылку. Следующий хоп узла —
 // как у сборки (core/config/canonical_emit.go:applyCanonicalDetourLink):
 // личный detour узла, а без него — общий detour папки, и общий только у
-// server-узла; у цепочки — её позиции. Группы свёртки и Направления здесь
-// не раскрываются: кольцо через них ловит linkGraphReaches (SPEC 182) и
-// сборка.
+// server-узла; у цепочки — её позиции, у группы — её члены. Группы свёртки ловит
+// linkGraphReaches (SPEC 182). Направления не раскрываются: сервер, чей путь
+// ведёт через Направление обратно к нему, сборка убирает из его состава.
 package business
 
 import (
@@ -23,6 +23,19 @@ type detourGraph struct {
 	model     *wizardmodels.WizardModel
 	rootOwner map[string]int // корневое имя → индекс источника
 	byID      map[string]int // ULID источника → индекс
+}
+
+// LinkLoops — «цель ведёт обратно» для списков выбора.
+type LinkLoops struct{ g *detourGraph }
+
+// NewLinkLoops — индекс строится один раз на список целей.
+func NewLinkLoops(model *wizardmodels.WizardModel) LinkLoops {
+	return LinkLoops{newDetourGraph(model)}
+}
+
+// LeadsBack — вернётся ли путь от цели target к носителю h.
+func (l LinkLoops) LeadsBack(h LinkHolder, target corestate.NodeLink) bool {
+	return l.g.leadsBack(h, &target)
 }
 
 func newDetourGraph(model *wizardmodels.WizardModel) *detourGraph {
@@ -70,7 +83,7 @@ type detourEntity struct {
 }
 
 func (g *detourGraph) resolve(link *corestate.NodeLink) (detourEntity, bool) {
-	if link == nil || strings.TrimSpace(link.Tag) == "" {
+	if link == nil || (strings.TrimSpace(link.Tag) == "" && !link.IsContainerLink()) {
 		return detourEntity{}, false
 	}
 	if link.FolderID != "" {
@@ -124,8 +137,14 @@ func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
 	s := &g.model.Sources[e.idx]
 	var out []*corestate.NodeLink
 	addNode := func(n *corestate.Node) {
+		out = append(out, n.HandshakeDetour)
 		for i := range n.Hops {
 			out = append(out, &n.Hops[i])
+		}
+		if n.Group != nil {
+			for i := range n.Group.Members {
+				out = append(out, &n.Group.Members[i])
+			}
 		}
 		switch {
 		case n.Detour != nil:
@@ -140,9 +159,14 @@ func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
 		}
 		return out
 	}
-	out = append(out, s.Detour)
+	out = append(out, s.Detour, s.HandshakeDetour)
 	for i := range s.Hops {
 		out = append(out, &s.Hops[i])
+	}
+	if s.Group != nil {
+		for i := range s.Group.Members {
+			out = append(out, &s.Group.Members[i])
+		}
 	}
 	for i := range s.Nodes {
 		if s.Nodes[i].Enabled {

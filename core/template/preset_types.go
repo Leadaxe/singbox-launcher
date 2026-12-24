@@ -11,7 +11,7 @@
 // — match-поля живут в template, bump RequiredTemplateRef → юзеры
 // автоматически получают обновлённые match-поля.
 //
-// См. SPECS/053-F-N-PRESET_BUNDLES/SPEC.md для полного описания.
+// См. SPECS/053-F-C-PRESET_BUNDLES/SPEC.md для полного описания.
 package template
 
 import (
@@ -250,11 +250,6 @@ type PresetOutbound struct {
 	// "// %s\n"). Не JSON-поле в финале.
 	// mode=update: replace если задан непустой.
 	Comment string `json:"comment,omitempty"`
-
-	// Disabled — выключить направление (SPEC 104). Указатель: nil означает
-	// «пресет об этом не высказывался», иначе mode=update всегда включал бы
-	// направление, которое пользователь выключил сам.
-	Disabled *bool `json:"disabled,omitempty"`
 
 	// Auto — параметры парного `<tag>-auto` (SPEC 104).
 	// mode=update: replace целиком, если задан.

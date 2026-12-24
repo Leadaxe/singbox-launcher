@@ -28,43 +28,9 @@ func NodeByLink(model *wizardmodels.WizardModel, link corestate.NodeLink) *cores
 	if model == nil {
 		return nil
 	}
-	tag := strings.TrimSpace(link.Tag)
-	if tag == "" {
-		return nil
-	}
-	if link.FolderID == "" {
-		for i := range model.Sources {
-			s := &model.Sources[i]
-			if !sourceKindIsNode(s.Kind) {
-				continue
-			}
-			if strings.TrimSpace(s.NodeTagOrLabel()) == tag {
-				return &s.Node
-			}
-		}
-		return nil
-	}
-	folder := findSourceByID(model, link.FolderID)
-	if folder == nil {
-		return nil
-	}
-	for i := range folder.Nodes {
-		if folder.Nodes[i].Tag == tag {
-			return &folder.Nodes[i]
-		}
-	}
-	return nil
-}
-
-// SourceByLink возвращает КОНТЕЙНЕР узла (nil для корневого узла).
-//
-// Нужен тем, кто правит узел в составе: тег-политика, порядок и merge живут
-// на контейнере, а не на узле.
-func SourceByLink(model *wizardmodels.WizardModel, link corestate.NodeLink) *corestate.Source {
-	if model == nil || link.FolderID == "" {
-		return nil
-	}
-	return findSourceByID(model, link.FolderID)
+	link.Tag = strings.TrimSpace(link.Tag)
+	_, node := corestate.FindNodeByLink(model.Sources, link)
+	return node
 }
 
 // SourceIndexByLink — позиция контейнера (или самого корневого узла) в
@@ -99,23 +65,6 @@ func SourceIndexByLink(model *wizardmodels.WizardModel, link corestate.NodeLink)
 		}
 	}
 	return -1
-}
-
-// LinkOfRootSource — адрес корневой строки-узла.
-func LinkOfRootSource(src *corestate.Source) corestate.NodeLink {
-	if src == nil {
-		return corestate.NodeLink{}
-	}
-	return corestate.NodeLink{Tag: strings.TrimSpace(src.NodeTagOrLabel())}
-}
-
-// LinkOfContainerNode — адрес узла внутри контейнера.
-func LinkOfContainerNode(folder *corestate.Source, rawTag string) corestate.NodeLink {
-	link := corestate.NodeLink{Tag: strings.TrimSpace(rawTag)}
-	if folder != nil {
-		link.FolderID = folder.ID
-	}
-	return link
 }
 
 // sourceKindIsNode — строка сама себе узел (состава нет).

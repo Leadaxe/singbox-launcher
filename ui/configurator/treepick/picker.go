@@ -72,7 +72,8 @@ func (p *Picker) fit() {
 		return
 	}
 	var w float32
-	texts := append([]string{p.none}, p.options...)
+	// Выбранного может не быть среди опций (пропавшая цель с пометкой).
+	texts := append([]string{p.none, p.selected}, p.options...)
 	for _, o := range texts {
 		if o == "" {
 			continue
@@ -196,6 +197,9 @@ func (p *Picker) display(opt string) string {
 
 // decorate — пометки к подписи: пропавшая цель, кольцо, вид цели.
 func (p *Picker) decorate(c wizardbusiness.DetourChoice, base string) string {
+	if c.Missing && c.MissingNote != "" {
+		return base + " ⚠ " + c.MissingNote
+	}
 	if c.Missing {
 		return base + " ⚠ " + locale.T("(missing)")
 	}

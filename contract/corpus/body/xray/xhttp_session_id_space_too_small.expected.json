@@ -1,0 +1,34 @@
+{
+  "dropped": [
+    {
+      "code": "xhttp_session_id_space",
+      "index": 0,
+      "reason": "emit_error",
+      "ref": "proxy"
+    }
+  ],
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "example-2.com",
+        "server_port": 443,
+        "transport": {
+          "mode": "packet-up",
+          "path": "/p",
+          "session_length": "6-8",
+          "session_table": "Base62",
+          "type": "xhttp"
+        },
+        "type": "vless",
+        "uuid": "22222222-2222-2222-2222-222222222222"
+      },
+      "kind": "outbound",
+      "label": "xhttp base62 len6",
+      "scheme": "vless"
+    }
+  ],
+  "v": 1
+}

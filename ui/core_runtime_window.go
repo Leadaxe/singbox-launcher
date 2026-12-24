@@ -287,7 +287,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 		})
 	}
 	if src, ok := transport.(groupsChangeSource); ok {
-		trigger, stop := newThrottled(coreDelaysRefreshMinGap, reloadLive)
+		trigger, stop := fynewidget.NewThrottled(coreDelaysRefreshMinGap, reloadLive)
 		if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
 			win.SetOnClosed(func() { cancel(); stop() })
 		} else {

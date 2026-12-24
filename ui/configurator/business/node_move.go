@@ -37,7 +37,6 @@
 package business
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -52,6 +51,10 @@ import (
 type nodeContainerRef struct {
 	folderID string
 	tag      string
+}
+
+func (r nodeContainerRef) link() corestate.NodeLink {
+	return corestate.NodeLink{FolderID: r.folderID, Tag: r.tag}
 }
 
 // CopyNodeToFolder кладёт КОПИЮ узла (srcIndex, rawTag) в папку dstFolderID.
@@ -78,7 +81,7 @@ func CopyNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 	if err != nil {
 		return nil, err
 	}
-	copied := cloneCanonicalNodeForMove(*node)
+	copied := cloneNodeForMove(*node)
 	reseedTailscaleStateDir(&copied)
 	// Имя занято — «X #2», как у «Duplicate» (решение владельца 21.12.2026).
 	names := autoNames(m, dstIndex, func(int, int) bool { return false })
@@ -129,7 +132,7 @@ func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 	}
 
 	from := containerRefOf(srcSource, node)
-	moved := cloneCanonicalNodeForMove(*node)
+	moved := cloneNodeForMove(*node)
 
 	// SPEC 122 норма 2, половина «откуда»: ПРЕЖНИЙ финальный тег узла
 	// считается ДО правки модели — после переноса исходного контейнера в
@@ -285,7 +288,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 // вызывающий — у пакетного выноса это одна вставка на все узлы разом.
 // Возвращает готовый Source и пару адресов для переписи ссылок.
 func promoteNodeToRoot(node corestate.Node, folderID string, names *ServerNames) (corestate.Source, nodeContainerRef, nodeContainerRef) {
-	n := cloneCanonicalNodeForMove(node)
+	n := cloneNodeForMove(node)
 	oldTag := n.Tag
 	n.Tag = names.forNode(&n).Free(n.Tag)
 	return corestate.Source{Node: n, ID: corestate.MakeULID()},
@@ -471,11 +474,11 @@ func ClearContainerMemberLinks(m *wizardmodels.WizardModel, containerID string) 
 	if m == nil || containerID == "" {
 		return nil
 	}
-	affected, hits := editNodeLinks(m, func(link corestate.NodeLink, _ string) (corestate.NodeLink, linkEdit) {
+	affected, hits := editNodeLinks(m, func(link corestate.NodeLink, _ string) (corestate.NodeLink, corestate.LinkAction) {
 		if link.IsContainerLink() && strings.TrimSpace(link.FolderID) == containerID {
-			return link, linkDrop
+			return link, corestate.LinkDrop
 		}
-		return link, linkKeep
+		return link, corestate.LinkKeep
 	})
 	if hits > 0 {
 		InvalidateNodePool(m)
@@ -489,11 +492,11 @@ func clearNodeLinks(m *wizardmodels.WizardModel, from nodeContainerRef) []string
 	if m == nil || from.tag == "" {
 		return nil
 	}
-	affected, _ := editNodeLinks(m, func(link corestate.NodeLink, space string) (corestate.NodeLink, linkEdit) {
-		if !linkAddresses(link, space, from) {
-			return link, linkKeep
+	affected, _ := editNodeLinks(m, func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction) {
+		if !link.Addresses(space, from.link()) {
+			return link, corestate.LinkKeep
 		}
-		return link, linkDrop
+		return link, corestate.LinkDrop
 	})
 	return affected
 }
@@ -509,183 +512,37 @@ func clearNodeLinks(m *wizardmodels.WizardModel, from nodeContainerRef) []string
 // ссылку создаёт (новый верхний тег), но не переписывает: адресат появился, а
 // не переехал.
 //
-// Правило блока: новый вид ссылки на узел — сначала в editNodeLinks, потом в
-// модель.
+// Правило блока: новый вид ссылки на узел — сначала в corestate.EditNodeLinks,
+// потом в модель.
 func repointNodeLinks(m *wizardmodels.WizardModel, from, to nodeContainerRef) []string {
 	if m == nil || from.tag == "" || (from.folderID == to.folderID && from.tag == to.tag) {
 		return nil
 	}
-	affected, _ := editNodeLinks(m, func(link corestate.NodeLink, space string) (corestate.NodeLink, linkEdit) {
-		if !linkAddresses(link, space, from) {
-			return link, linkKeep
+	affected, _ := editNodeLinks(m, func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction) {
+		if !link.Addresses(space, from.link()) {
+			return link, corestate.LinkKeep
 		}
-		return corestate.NodeLink{FolderID: to.folderID, Tag: to.tag}, linkReplace
+		return corestate.NodeLink{FolderID: to.folderID, Tag: to.tag}, corestate.LinkReplace
 	})
 	return affected
 }
 
-// linkAddresses — ведёт ли ссылка на адрес target.
-//
-// space — чьим адресом считается ссылка без folder_id (NODE_LINK.md §5.1):
-// у detour и позиции это корень (№ 7), у члена группы внутри контейнера — сам
-// контейнер (№ 8). Без этого различия переименование корневого узла уводило
-// бы членство провайдерской группы в корень, а перепись узла папки не
-// замечала бы члена, записанного без адреса.
-func linkAddresses(link corestate.NodeLink, space string, target nodeContainerRef) bool {
-	folderID := strings.TrimSpace(link.FolderID)
-	if folderID == "" {
-		folderID = space
-	}
-	return folderID == target.folderID && link.Tag == target.tag
-}
-
-// linkEdit — что правка делает с одной ссылкой.
-type linkEdit int
-
-const (
-	// linkKeep — ссылка не задета.
-	linkKeep linkEdit = iota
-	// linkReplace — ссылка переписана на возвращённый адрес.
-	linkReplace
-	// linkDrop — ссылка гаснет: detour снимается, позиция и член выходят из
-	// своих списков.
-	linkDrop
-)
-
-// linkEditFunc — решение по одной ссылке: её пространство (см.
-// linkAddresses), новое значение и действие.
-type linkEditFunc func(link corestate.NodeLink, space string) (corestate.NodeLink, linkEdit)
-
-// editNodeLinks — ЕДИНЫЙ обход реестра ссылок на узел: detour и позиции
-// корневых записей и членов контейнеров, члены и умолчания групп в корне и
-// в контейнерах (features/directions.md §9, NODE_LINK.md §4.1).
-//
-// edit получает ссылку и её пространство и решает её судьбу. Возвращает
-// имена задетых источников (для окна-предупреждения) и число задетых ссылок.
-func editNodeLinks(m *wizardmodels.WizardModel, edit linkEditFunc) ([]string, int) {
+// editNodeLinks — corestate.EditNodeLinks над моделью. Возвращает имена
+// задетых источников (для окна-предупреждения) и число задетых ссылок.
+func editNodeLinks(m *wizardmodels.WizardModel, edit func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction)) ([]string, int) {
 	if m == nil {
 		return nil, 0
 	}
-	count := 0
-	node := func(n *corestate.Node, space string) bool {
-		hits := editDetourLink(&n.Detour, edit)
-		if len(n.Hops) > 0 {
-			hops, h := editLinkList(n.Hops, "", edit, nil)
-			n.Hops = hops
-			hits += h
-		}
-		hits += editGroupLinks(n.Group, space, edit)
-		count += hits
-		return hits > 0
-	}
-
+	places := corestate.EditNodeLinks(m.Sources, edit)
 	var affected []string
-	for i := range m.Sources {
-		s := &m.Sources[i]
-		// Верхняя запись: detour узла или общий detour контейнера, позиции
-		// корневой цепочки, члены корневой группы — всё в корневом
-		// пространстве.
-		touched := node(&s.Node, "")
-		// Узлы контейнера несут те же виды ссылок; члены их групп без адреса
-		// адресуют сам контейнер.
-		space := strings.TrimSpace(s.ID)
-		for k := range s.Nodes {
-			if node(&s.Nodes[k], space) {
-				touched = true
-			}
-		}
-		if touched {
-			affected = append(affected, SourceDisplayName(*s))
+	last := -1
+	for _, p := range places {
+		if p.Source != last {
+			last = p.Source
+			affected = append(affected, SourceDisplayName(m.Sources[p.Source]))
 		}
 	}
-	return affected, count
-}
-
-// editDetourLink — detour узла или контейнера: переписывается на месте либо
-// снимается (nil). detour адресует корень, если folder_id пуст (§5.1 № 7).
-func editDetourLink(link **corestate.NodeLink, edit linkEditFunc) int {
-	if *link == nil {
-		return 0
-	}
-	next, act := edit(**link, "")
-	switch act {
-	case linkReplace:
-		**link = next
-	case linkDrop:
-		*link = nil
-	default:
-		return 0
-	}
-	return 1
-}
-
-// editLinkList — список ссылок (позиции цепочки, члены группы): переписанные
-// остаются на месте, погасшие выходят из списка. onEdit узнаёт о каждой
-// задетой ссылке (прежний тег, новый; пустой новый — погасла). Незадетый
-// список возвращается тем же срезом; изменённый — новым, исходный массив не
-// портится. Ручной фильтр без slices.* — go1.20-гард (win7-джоба CI).
-func editLinkList(links []corestate.NodeLink, space string, edit linkEditFunc, onEdit func(oldTag, newTag string)) ([]corestate.NodeLink, int) {
-	hits := 0
-	out := links[:0:0]
-	for j := range links {
-		next, act := edit(links[j], space)
-		switch act {
-		case linkReplace:
-			// Вид члена группы (SPEC 201) переживает перепись адреса: правка
-			// меняет, КУДА ведёт ссылка, а не что это за цель.
-			next.Type = links[j].Type
-			out = append(out, next)
-		case linkDrop:
-			next.Tag = ""
-		default:
-			out = append(out, links[j])
-			continue
-		}
-		hits++
-		if onEdit != nil {
-			onEdit(links[j].Tag, next.Tag)
-		}
-	}
-	if hits == 0 {
-		return links, 0
-	}
-	return out, hits
-}
-
-// editGroupLinks — ЕДИНАЯ точка правки состава группы: члены и умолчание
-// вместе, для переписи и для гашения.
-//
-// Умолчание — ссылка NodeLink на член — решается тем же edit, что члены:
-// адрес у них один, поэтому переписанный член уносит умолчание на новый адрес,
-// погасший снимает его, и группа не эмитится с default вне состава. Ссылка без
-// folder_id внутри контейнера адресует свой контейнер (space, §5.1 № 8).
-// Возвращает число задетых ссылок группы (члены и умолчание).
-func editGroupLinks(g *corestate.AutoGroup, space string, edit linkEditFunc) int {
-	if g == nil {
-		return 0
-	}
-	hits := 0
-	if len(g.Members) > 0 {
-		members, h := editLinkList(g.Members, space, edit, nil)
-		if h > 0 {
-			g.Members = members
-			hits += h
-		}
-	}
-	if g.Default != nil {
-		next, act := edit(*g.Default, space)
-		switch act {
-		case linkReplace:
-			// Новый экземпляр, а не правка по указателю: копии узла (перенос,
-			// копия в папку) делят его с оригиналом до глубокого клона.
-			g.Default = &next
-			hits++
-		case linkDrop:
-			g.Default = nil
-			hits++
-		}
-	}
-	return hits
+	return affected, len(places)
 }
 
 // ── внутренняя механика ──────────────────────────────────────────
@@ -800,42 +657,10 @@ func skipNode(m *wizardmodels.WizardModel, n *corestate.Node) func(i, j int) boo
 	}
 }
 
-// cloneCanonicalNodeForMove — глубокая копия Node: Origin/Body/Detour/Hops/
-// Group ссылочные, и копия узла обязана владеть своими экземплярами, иначе
-// правка перенесённого узла била бы по оригиналу (и наоборот).
-//
-// go1.20-гард: без slices./maps. — ручные append и копии структур.
-func cloneCanonicalNodeForMove(n corestate.Node) corestate.Node {
-	// След правил импорта принадлежит подписке: копия живёт без них (SPEC 213).
-	n.NodeRuleMarks = corestate.NodeRuleMarks{}
-	c := n
-	if n.Origin != nil {
-		o := *n.Origin
-		c.Origin = &o
-	}
-	if n.Body != nil {
-		c.Body = append(json.RawMessage(nil), n.Body...)
-	}
-	if n.Detour != nil {
-		d := *n.Detour
-		c.Detour = &d
-	}
-	if n.Hops != nil {
-		c.Hops = append([]corestate.NodeLink(nil), n.Hops...)
-	}
-	if n.Group != nil {
-		g := *n.Group
-		g.Members = append([]corestate.NodeLink(nil), n.Group.Members...)
-		// Умолчание — указатель: копия обязана владеть своим, иначе перепись
-		// ссылок у копии переписала бы и оригинал.
-		if n.Group.Default != nil {
-			d := *n.Group.Default
-			g.Default = &d
-		}
-		// Strategy глубоко: *TemplateInt (Tolerance/PoolTolerance) не должны
-		// разделяться указателями между копией и оригиналом.
-		g.Strategy = *n.Group.Strategy.Clone()
-		c.Group = &g
-	}
+// cloneNodeForMove — копия узла для переноса и дублирования. След правил
+// импорта принадлежит подписке: копия живёт без него (SPEC 213).
+func cloneNodeForMove(n corestate.Node) corestate.Node {
+	c := n.Clone()
+	c.NodeRuleMarks = corestate.NodeRuleMarks{}
 	return c
 }

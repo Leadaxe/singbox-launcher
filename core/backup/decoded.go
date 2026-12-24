@@ -30,6 +30,7 @@ package backup
 
 import (
 	"encoding/json"
+	"singbox-launcher/core/mixin"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
@@ -50,6 +51,9 @@ type decodedFile struct {
 	// Directions — Направления канонической формы, переведённые во
 	// внутреннюю. Порядок файла.
 	Directions []configtypes.Direction
+	// BareDirections — теги Направлений, от которых в файле только имя: тело
+	// «не задано», а не пустое. Бывает у файлов лаунчера до v1.6.0.
+	BareDirections []string
 	// Rules — записи правил в порядке файла (форма состояния v8).
 	Rules []state.Rule
 	// RulesPresent — файл говорит о правилах: ключ `rules` есть (пусть и
@@ -66,6 +70,8 @@ type decodedFile struct {
 	RouteFinal string
 	// Warp — регистрации сырым JSON (обе формы возят их одинаково).
 	Warp []json.RawMessage
+	// Mixins — миксины в порядке файла.
+	Mixins []mixin.Mixin
 	// Warnings — потери РАЗБОРА (не слияния): чужой kind правила, ключи
 	// identity, которые эта сторона не применяет, маска тегов и т. п.
 	Warnings []Warning

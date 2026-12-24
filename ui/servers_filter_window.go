@@ -502,7 +502,7 @@ func showServersFilterWindow(host serversFilterHost, existing *serversFilterWind
 	// Канонический gutter проекта (components.WrapInScrollWithGutter): без
 	// него полоса прокрутки ложится на правые края чипов и кнопок ⧉/✕.
 	content := container.NewBorder(nil, bottomRow, nil, nil,
-		components.WrapInScrollWithGutter(container.NewPadded(form)))
+		components.WheelScroll(container.NewPadded(form), components.WrapInScrollWithGutter))
 
 	fw.refreshTitle = func() {
 		shown, total := host.Counts()

@@ -163,8 +163,8 @@ func wizardTemplateCache() *ParsedCache {
 	}}
 }
 
-// buildWizardTemplateCase собирает конфиг по прод-схеме
-// core.buildContextFromState: шаблон через ParseTemplateData, все пресеты
+// buildWizardTemplateCase собирает конфиг по прод-схеме (Inputs.Context):
+// шаблон через ParseTemplateData, все пресеты
 // шаблона включены (переменные — из набора, остальное по умолчанию), записи
 // DNS синхронизированы с пресетами, кэш узлов — wizardTemplateCache.
 func buildWizardTemplateCase(t *testing.T, raw []byte, tc wizardTemplateCase, target template.TargetSpec) Result {
@@ -212,24 +212,16 @@ func buildWizardTemplateCase(t *testing.T, raw []byte, tc wizardTemplateCase, ta
 	var dns corestate.DNSOptions
 	corestate.SyncDNSOptionsWithActivePresets(rules, &dns, presetByID)
 
-	ctx := BuildContext{
-		Template: td,
-		Vars:     vars,
-		Cache:    wizardTemplateCache(),
-		DNS:      DNSConfig{Final: vars["dns_final"], Strategy: vars["dns_strategy"]},
-		Target:   target,
-		Preset: PresetMergeContext{
-			Target:              target,
-			Presets:             td.Presets,
-			Rules:               rules,
-			DNS:                 dns,
-			TemplateDNSDefaults: parseGoldenTemplateDNSDefaults(td),
-			GlobalVars:          vars,
-			TemplateVars:        td.Vars,
-			DNSServerVars:       td.DNSServerVars,
-		},
-	}
-	res, err := BuildConfig(ctx)
+	res, err := Build(Inputs{
+		Template:    td,
+		Target:      target,
+		Vars:        vars,
+		Nodes:       wizardTemplateCache(),
+		Rules:       rules,
+		DNS:         dns,
+		DNSFinal:    vars["dns_final"],
+		DNSStrategy: vars["dns_strategy"],
+	})
 	if err != nil {
 		t.Fatalf("BuildConfig: %v", err)
 	}

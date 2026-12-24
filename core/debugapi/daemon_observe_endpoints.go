@@ -17,9 +17,9 @@ import (
 // daemonObserveEndpoints — таблица замеров своего ядра (группа демона).
 func (s *Server) daemonObserveEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"POST", "/proxies/delay", true, "URL-test one outbound of the local core: {\"name\", \"url\"?, \"timeout_ms\"?}", s.handleLocalProxyDelay},
-		{"GET", "/pool", true, "Balancer pool of a urltest group of the local core (?group=): slots, quarantine, counters, freeze", s.handleLocalPool},
-		{"GET", "/outbounds/{node}/config", true, "One node as the local core runs it: original, effective, changes (core SPEC 165)", s.handleLocalOutboundConfig},
+		{"POST", "/proxies/delay", ClassRead, true, "URL-test one outbound of the local core: {\"name\", \"url\"?, \"timeout_ms\"?}", s.handleLocalProxyDelay},
+		{"GET", "/pool", ClassRead, true, "Balancer pool of a urltest group of the local core (?group=): slots, quarantine, counters, freeze", s.handleLocalPool},
+		{"GET", "/outbounds/{node}/config", ClassRead, true, "One node as the local core runs it: original, effective, changes (core SPEC 165)", s.handleLocalOutboundConfig},
 	}
 }
 
@@ -122,6 +122,10 @@ func poolView(group string, pool services.PoolState) map[string]any {
 
 // handleLocalOutboundConfig — GET /outbounds/{node}/config.
 func (s *Server) handleLocalOutboundConfig(w http.ResponseWriter, r *http.Request) {
+	s.outboundConfigOn(w, r, s.localCoreClient)
+}
+
+func (s *Server) outboundConfigOn(w http.ResponseWriter, r *http.Request, open coreClientOpener) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET required"})
 		return
@@ -131,9 +135,8 @@ func (s *Server) handleLocalOutboundConfig(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "node tag is required in the path"})
 		return
 	}
-	client, closeConn, err := s.startedClient()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "daemon grpc: " + err.Error()})
+	client, closeConn, ok := open(w, r)
+	if !ok {
 		return
 	}
 	defer closeConn()

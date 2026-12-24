@@ -31,6 +31,7 @@ import (
 
 	"singbox-launcher/api"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
@@ -67,7 +68,7 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 	}
 	secret := randomHex(16)
 	tag := "warp-probe"
-	raw, err := BuildWARPProbeConfig(uri, tag, port, secret)
+	raw, err := BuildWARPProbeConfig(uri, tag, port, secret, ac.coreVersionForBuildGate())
 	if err != nil {
 		return 0, err
 	}
@@ -141,8 +142,10 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 
 // BuildWARPProbeConfig — конфиг временного ядра пробы: узел по ссылке под
 // тегом tag, direct и Clash API на 127.0.0.1:port с секретом. Без входящих и
-// без TUN.
-func BuildWARPProbeConfig(uri, tag string, port int, secret string) ([]byte, error) {
+// без TUN. Узел пишется в форме, которую знает ядро coreVersion. Туннель новой
+// формы поднимается по запросу и запрос его ждёт: проба спрашивает задержку сразу
+// после старта ядра.
+func BuildWARPProbeConfig(uri, tag string, port int, secret, coreVersion string) ([]byte, error) {
 	node, err := subscription.ParseNode(uri, nil)
 	if err != nil || node == nil {
 		// Ссылка несёт приватный ключ — в ошибку она не попадает.
@@ -167,7 +170,22 @@ func BuildWARPProbeConfig(uri, tag string, port int, secret string) ([]byte, err
 			},
 		},
 	}
-	if config.IsEndpointScheme(node.Scheme) {
+	rawNode, err := json.Marshal(nodeObj)
+	if err != nil {
+		return nil, fmt.Errorf("candidate node: %w", err)
+	}
+	_, moved, dropped := nodeflow.PromoteNodes(map[string]json.RawMessage{}, []json.RawMessage{rawNode}, nil, coreVersion)
+	if len(dropped) > 0 {
+		return nil, fmt.Errorf("candidate node: %s", dropped[0].Reason)
+	}
+	if len(moved) > 0 {
+		nodeObj = nil
+		if err := json.Unmarshal(moved[0], &nodeObj); err != nil {
+			return nil, fmt.Errorf("candidate node: %w", err)
+		}
+		nodeObj["on_demand"] = true
+	}
+	if len(moved) > 0 || config.IsEndpointScheme(node.Scheme) {
 		cfg["endpoints"] = []interface{}{nodeObj}
 		cfg["outbounds"] = []interface{}{direct}
 	} else {

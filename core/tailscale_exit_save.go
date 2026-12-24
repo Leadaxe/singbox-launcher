@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -98,14 +99,14 @@ func SetBodyTopLevelString(body []byte, key, value string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// findOwnTailscaleNode — свой узел tailscale с финальным тегом finalTag.
+// findOwnTailscaleNode — свой узел tailscale с финальным тегом finalTag. Узел
+// подписки, которому сборка отдала этот тег, своим не считается.
 func findOwnTailscaleNode(s *state.State, finalTag string) *state.Node {
-	for _, own := range ownTailscaleNodes(s) {
-		if own.tag == finalTag {
-			return own.node
-		}
+	src, node := findNodeByFinalTag(s, finalTag)
+	if node == nil || src.Kind == state.SourceKindSubscription || !isTailscaleServer(node) {
+		return nil
 	}
-	return nil
+	return node
 }
 
 // ownTailscaleNode — свой узел tailnet профиля и его финальный тег.
@@ -114,39 +115,29 @@ type ownTailscaleNode struct {
 	node *state.Node
 }
 
-// ownTailscaleNodes — свои узлы tailnet профиля: корневые и члены папок. У узла
-// подписки записи нет, он сюда не входит.
+// ownTailscaleNodes — свои узлы tailnet профиля под тегами, которые им дала
+// сборка: корневые и члены папок, у узла подписки записи нет. Узел выключенного
+// источника тоже входит (источник могли выключить после запуска ядра), если его
+// тег не достался другому.
 func ownTailscaleNodes(s *state.State) []ownTailscaleNode {
-	if s == nil {
-		return nil
-	}
-	isTailscale := func(n *state.Node) bool {
-		if n.Kind != state.SourceKindServer || len(n.Body) == 0 {
-			return false
-		}
-		var head struct {
-			Type string `json:"type"`
-		}
-		return json.Unmarshal(n.Body, &head) == nil && head.Type == "tailscale"
-	}
 	var out []ownTailscaleNode
-	for i := range s.Sources {
-		src := &s.Sources[i]
-		switch src.Kind {
-		case state.SourceKindServer:
-			if isTailscale(&src.Node) {
-				out = append(out, ownTailscaleNode{tag: strings.TrimSpace(src.Tag), node: &src.Node})
-			}
-		case state.SourceKindFolder:
-			for j := range src.Nodes {
-				n := &src.Nodes[j]
-				if final, ok := state.NodeLinkFinalTag(src.TagPolicy, n.Tag); ok && isTailscale(n) {
-					out = append(out, ownTailscaleNode{tag: final, node: n})
-				}
-			}
+	for _, t := range TaggedNodes(s) {
+		if t.Source.Kind != state.SourceKindSubscription && isTailscaleServer(t.Node) {
+			out = append(out, ownTailscaleNode{tag: t.Tag, node: t.Node})
 		}
 	}
 	return out
+}
+
+// isTailscaleServer — сервер с телом типа tailscale.
+func isTailscaleServer(n *state.Node) bool {
+	if n.Kind != state.SourceKindServer || len(n.Body) == 0 {
+		return false
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(n.Body, &head) == nil && head.Type == "tailscale"
 }
 
 // tailscaleExitStatePath — state.json профиля, в чей узел пишется выбор:
@@ -186,7 +177,21 @@ func (ac *AppController) SaveTailscaleExitNode(finalTag, value string) error {
 	if ac.StateService != nil {
 		ac.StateService.MarkConfigStale()
 	}
-	return ac.RebuildConfigIfDirty()
+	ac.publishStateWritten(events.StateSourceAppSetting, []string{"sources"}, constants.ConfigTargetLocal, "")
+	return ignoreConfigRejected(ac.RebuildConfigIfDirty())
+}
+
+// SaveMachineTailscaleExitNode — Save choice панели Remote: запись в профиль
+// машины. Конфиг машины пересобирает вызывающий.
+func (ac *AppController) SaveMachineTailscaleExitNode(machineID, finalTag, value string) error {
+	if ac == nil || ac.FileService == nil {
+		return fmt.Errorf("FileService not initialized")
+	}
+	if err := WriteTailscaleExitNodeChoice(ac.FileService.Layout.Data, machineID, finalTag, value); err != nil {
+		return err
+	}
+	ac.publishStateWritten(events.StateSourceAppSetting, []string{"sources"}, constants.ConfigTargetRemote, machineID)
+	return nil
 }
 
 // WriteTailscaleExitNodeChoice пишет value в `exit_node` тела своего узла
@@ -200,11 +205,17 @@ func (ac *AppController) SaveTailscaleExitNode(finalTag, value string) error {
 // JSON. У узла из ссылки или INI правится тело, происхождение не меняется
 // (MaterializeEditedBody), как у правки тела узла с таким источником.
 func WriteTailscaleExitNodeChoice(d paths.DataDir, machineID, finalTag, value string) error {
-	statePath := tailscaleExitStatePath(d, machineID)
-	s, err := state.Load(statePath)
+	err := state.Update(tailscaleExitStatePath(d, machineID), func(s *state.State) error {
+		return setTailscaleExitNode(s, finalTag, value)
+	})
 	if err != nil {
-		return fmt.Errorf("load state: %w", err)
+		return err
 	}
+	debuglog.InfoLog("tailscale: exit node choice saved to the node body")
+	return nil
+}
+
+func setTailscaleExitNode(s *state.State, finalTag, value string) error {
 	node := findOwnTailscaleNode(s, finalTag)
 	if node == nil {
 		return errNoOwnTailscaleNode
@@ -240,9 +251,5 @@ func WriteTailscaleExitNodeChoice(d paths.DataDir, machineID, finalTag, value st
 		o.Raw = mat.OriginRaw
 		node.Origin = &o
 	}
-	if err := s.Save(statePath); err != nil {
-		return fmt.Errorf("save state: %w", err)
-	}
-	debuglog.InfoLog("tailscale: exit node choice saved to the node body")
 	return nil
 }

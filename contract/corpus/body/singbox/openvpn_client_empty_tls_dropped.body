@@ -1,0 +1,6 @@
+# ПУСТОЙ tls У OPENVPN — ОТКАЗ УЗЛА (контракт 1.1.251). Ядро читает `tls: {}`
+# как отсутствие ключа и отвергает весь конфиг: «missing `tls` options»
+# (проверено командой check на 1.14.10-lx.60). До 1.1.251 тело шло насквозь,
+# и такой узел не давал ядру стартовать. Норма «пустой сквозной объект
+# остаётся» показана кейсом openvpn_client_endpoint (`x_future_obj`).
+{"endpoints":[{"type":"openvpn-client","tag":"ovpn-empty-tls","mode":"tls","servers":[{"server":"vpn.example.com","server_port":1194}],"username":"user","password":"pass","tls":{}}]}

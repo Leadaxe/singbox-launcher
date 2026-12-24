@@ -96,8 +96,7 @@ func (apiSvc *APIService) TransportOverride() ProxyTransport {
 
 // SwitchProxyVia переключает прокси через ЯВНО переданный транспорт, минуя
 // wireTransport. Нужно для UI-слоя Servers-tab, где источник транспорта —
-// EffectiveProxyTransport (учитывает remote-override SPEC 064, который
-// APIService не видит). Побочные эффекты (active name, last-selected,
+// EffectiveProxyTransportIn (учитывает машину, выбранную на вкладке Remote). Побочные эффекты (active name, last-selected,
 // OnProxySwitched) те же, что у SwitchProxy, но пишутся в область scope —
 // панели, которая переключала, а не во вкладку, открытую к моменту ответа.
 func (apiSvc *APIService) SwitchProxyVia(t ProxyTransport, scope ProxyScope, group, proxyName string) error {

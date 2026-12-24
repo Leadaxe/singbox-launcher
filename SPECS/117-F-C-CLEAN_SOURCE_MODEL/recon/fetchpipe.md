@@ -1,6 +1,6 @@
 # Recon: конвейер fetch→nodes сегодня vs модель SPEC 117 DRAFT
 
-Аудит существующего кода против SPECS/117-F-N-CLEAN_SOURCE_MODEL/DRAFT.md.
+Аудит существующего кода против SPECS/117-F-C-CLEAN_SOURCE_MODEL/DRAFT.md.
 Тема: порядок стадий разбора источника, skip[], max_nodes/Truncated, dedup,
 identity/uniquify, disabled_nodes, тег-политика.
 

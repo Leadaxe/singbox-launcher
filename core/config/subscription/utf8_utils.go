@@ -7,7 +7,7 @@ import (
 
 // utf8_utils.go consolidates the duplicated UTF-8 validate/repair and
 // control-character logic that previously lived in node_parser.go
-// (validateAndFixUTF8 / validateAndFixUTF8Bytes / sanitizeForDisplay) and
+// (validateAndFixUTF8 / sanitizeForDisplay) and
 // meta.go (hasControlChars). Behavior is preserved exactly; callers are
 // thin wrappers / aliases over these helpers.
 
@@ -23,20 +23,6 @@ func FixUTF8String(s string) (string, bool) {
 		return fixed, true
 	}
 	return s, false
-}
-
-// FixUTF8Bytes validates and fixes invalid UTF-8 in bytes.
-// Returns the fixed string and true if valid, or an empty string and false
-// if the input cannot be repaired into valid UTF-8.
-func FixUTF8Bytes(b []byte) (string, bool) {
-	if utf8.Valid(b) {
-		return string(b), true
-	}
-	fixed := strings.ToValidUTF8(string(b), "")
-	if utf8.ValidString(fixed) {
-		return fixed, true
-	}
-	return "", false
 }
 
 // HasControlChars reports whether s contains any C0 control character

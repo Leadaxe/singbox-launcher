@@ -67,11 +67,6 @@ type UIService struct {
 	ShowServersListFunc func()
 	UpdateTrayMenuFunc       func()
 	UpdateParserProgressFunc func(progress float64, status string)
-	// StartAbortedFunc — Start вернул управление, не запустив ядро и не
-	// меняя RunningState (гейт TUN без прав, SPEC 139 §4: диалог вместо
-	// ядра). Дашборд снимает «Запуск…» сразу, а не по таймауту ожидания.
-	// nil — никто не слушает.
-	StartAbortedFunc func()
 
 	// ShowSubsResultFunc — финальный статус subscription operation
 	// (success/error). Вызывается из core/config_service.go вместо
@@ -276,6 +271,8 @@ type WizardWindowEntry struct {
 	// сервер); false — такого источника в окне нет. Нужен баннеру «цепочка
 	// не собрана» главного окна (SPEC 189).
 	OpenSource func(tag string) bool
+	// OpenLink показывает в этом окне, что несёт ссылка lxbox:// (SPEC 220).
+	OpenLink func(link string)
 }
 
 // WizardWindowFor — окно Конфигуратора цели по ключу. Только UI-поток.

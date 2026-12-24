@@ -1,0 +1,228 @@
+// File machine_deploy.go — Deploy машины: отправка её конфига, итог, исход
+// автоматического деплоя и расхождение собранного конфига с работающим.
+package ui
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/core"
+	"singbox-launcher/core/events"
+	"singbox-launcher/core/services"
+	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/platform"
+)
+
+// Длинные тексты локализации: ключ = английский текст (SPEC 111).
+const (
+	machinesDeployMissingText = "No config built for %s yet. Press Configure on its row, set it up and press Save — that writes the config this button sends."
+	powerDeployBodyText       = "Send the config to %s (%d bytes)? The daemon validates it before swapping the instance and rolls back to last-good if the new one fails to start."
+	machinesDeployOldCoreText = "⚠ %s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config."
+)
+
+// builtConfigSum — sha256 файла вместе с ключом, по которому он посчитан.
+type builtConfigSum struct {
+	modTime time.Time
+	size    int64
+	sum     string
+}
+
+// onAutoDeploy — исход авто-деплоя машины (SPEC 164 §4.3): уведомление
+// системы без диалога (пользователь не смотрит на окно) и перерисовка
+// строки; у активной машины после applied ядро перезапустилось — список
+// узлов перечитывается, как после Deploy кнопкой.
+func (p *machineListPanel) onAutoDeploy(payload events.MachineAutoDeployPayload) {
+	title := locale.Tf("Auto-deploy: %s", payload.Name)
+	var body string
+	switch payload.Result {
+	case services.AutoDeployApplied:
+		body = locale.T("Config updated from subscriptions and applied.")
+	case services.AutoDeployUnreachable:
+		body = locale.Tf("Machine unreachable: %s", payload.Note)
+	default:
+		body = locale.Tf("Failed: %s", services.AutoDeployNoteText(payload.Code, payload.Note))
+	}
+	if !platform.SendNotification(title, body) {
+		if app := fyne.CurrentApp(); app != nil {
+			app.SendNotification(&fyne.Notification{Title: title, Content: body})
+		}
+	}
+	fyne.Do(func() {
+		p.Reload()
+		if payload.Result != services.AutoDeployApplied {
+			return
+		}
+		if activeID, _, ok := GetLxdRemoteOverride(); ok && activeID == payload.ID {
+			p.loadNodes()
+		}
+	})
+}
+
+// deployTo отправляет машине ЕЁ СОБСТВЕННЫЙ конфиг (§2.4).
+//
+// Путь считается от ID той же строки, из которой нажали, — поэтому промах
+// «собрал для одной, задеплоил на другую» тут невозможен по конструкции, а не
+// по проверке.
+func (p *machineListPanel) deployTo(d services.RemoteDaemon) {
+	path := platform.GetRemoteConfigPathFor(p.ac.FileService.Layout.Data, d.ID)
+	config, err := os.ReadFile(path)
+	if err != nil {
+		// Конфиг ещё не собирали. Говорим, что делать, вместо сырой ошибки
+		// чтения — и указываем на Configure ИМЕННО этой машины.
+		dialog.ShowInformation(locale.TN(1, "Deploy config"),
+			locale.Tf(machinesDeployMissingText, d.Name), p.ac.UIService.MainWindow)
+		return
+	}
+	// Ядро машины старее требуемого — вместо обычного подтверждения
+	// предупреждение с «Deploy anyway» (SPEC 161 §4.3): старое ядро может
+	// отвергнуть конфиг и откатиться на last-good. Запрета нет.
+	version := p.health[d.ID].Version
+	if core.CompareCoreVersion(version, constants.RequiredCoreVersion) == core.CoreVersionOlder && d.CoreWarnAck != version {
+		p.confirmDeployOldCore(d, version, config)
+		return
+	}
+	dialog.ShowConfirm(
+		locale.TN(1, "Deploy config"),
+		locale.Tf(powerDeployBodyText, d.Name, len(config)),
+		func(ok bool) {
+			if ok {
+				p.runDeploy(d, config)
+			}
+		}, p.ac.UIService.MainWindow)
+}
+
+// runDeploy отправляет конфиг машине в горутине и показывает итог.
+func (p *machineListPanel) runDeploy(d services.RemoteDaemon, config []byte) {
+	go func() {
+		// Вся цепочка (ресурсы строго раньше конфига) — в
+		// services.Deploy: её же зовёт Debug API, поэтому «через API
+		// деплоится не так, как кнопкой» невозможно (SPEC 100).
+		res, deployErr := p.registry.Deploy(d.ID, config)
+		fyne.Do(func() {
+			if deployErr != nil {
+				debuglog.WarnLog("machine list: deploy %q: %v", d.ID, deployErr)
+				dialog.ShowError(deployErr, p.ac.UIService.MainWindow)
+				return
+			}
+			msg := locale.Tf("Config applied on %s.", d.Name)
+			if len(res.ResourcesKept) > 0 {
+				msg += "\n\n" + locale.Tf("%d rule-set(s) on the machine stay at the previous version because its config references them: %s.",
+					len(res.ResourcesKept), keptResourceNames(res.ResourcesKept))
+			}
+			if len(res.ResourcesRejected) > 0 {
+				msg += "\n\n" + locale.Tf("%d rule-set(s) were rejected by the machine and stay at the previous version there:", len(res.ResourcesRejected)) +
+					"\n" + rejectedResourceLines(res.ResourcesRejected)
+			}
+			dialog.ShowInformation(locale.TN(1, "Deploy config"), msg, p.ac.UIService.MainWindow)
+			p.Reload()
+		})
+	}()
+}
+
+// keptResourceNames — имена оставленных наборов для сообщения: не больше
+// пяти, остальное счётчиком.
+func keptResourceNames(names []string) string {
+	const shown = 5
+	if len(names) <= shown {
+		return strings.Join(names, ", ")
+	}
+	return strings.Join(names[:shown], ", ") + " " + locale.Tf("and %d more", len(names)-shown)
+}
+
+// rejectedResourceLines — отклонённые машиной наборы с причиной, по одному
+// на строку: не больше пяти, остальное счётчиком.
+func rejectedResourceLines(items []string) string {
+	const shown = 5
+	if len(items) <= shown {
+		return strings.Join(items, "\n")
+	}
+	return strings.Join(items[:shown], "\n") + "\n" + locale.Tf("and %d more", len(items)-shown)
+}
+
+// confirmDeployOldCore — Deploy на машину со старым ядром (SPEC 161 §4.3):
+// предупреждение, «How to update» (окно Service на вкладке Core), «Deploy
+// anyway» и галка «не спрашивать для этой версии» — она запоминает версию
+// в записи машины, и смена ядра возвращает предупреждение.
+func (p *machineListPanel) confirmDeployOldCore(d services.RemoteDaemon, version string, config []byte) {
+	win := p.ac.UIService.MainWindow
+	text := widget.NewLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, constants.RequiredCoreVersion))
+	text.Wrapping = fyne.TextWrapWord
+	text.Importance = widget.WarningImportance
+	ack := widget.NewCheck(locale.Tf("Don't ask again for %s on this machine", core.CoreBuildShort(version)), nil)
+
+	var dlg dialog.Dialog
+	howBtn := widget.NewButton(locale.T("How to update"), func() {
+		dlg.Hide()
+		OpenServiceWindow(p.ac, newRemoteServiceSource(p, d), serviceTabCore)
+	})
+	deployBtn := widget.NewButton(locale.T("Deploy anyway"), func() {
+		dlg.Hide()
+		if ack.Checked {
+			if err := p.registry.SetCoreWarnAck(d.ID, version); err != nil {
+				debuglog.WarnLog("machine list: save core warning ack %q: %v", d.ID, err)
+			}
+		}
+		p.runDeploy(d, config)
+	})
+	deployBtn.Importance = widget.HighImportance
+	dlg = dialogs.NewCustom(locale.Tf("Deploy to %s?", d.Name), container.NewVBox(text, ack),
+		container.NewHBox(howBtn, deployBtn), locale.T("Cancel"), win)
+	dlg.Resize(fyne.NewSize(520, 240))
+	dlg.Show()
+}
+
+// builtConfigSHA — sha256 локально собранного config.json машины ("" — его
+// ещё не собирали). Пересчитывает только при смене mtime/размера файла.
+func (p *machineListPanel) builtConfigSHA(id string) string {
+	path := platform.GetRemoteConfigPathFor(p.ac.FileService.Layout.Data, id)
+	fi, err := os.Stat(path)
+	if err != nil {
+		delete(p.builtSums, id)
+		return ""
+	}
+	if c, ok := p.builtSums[id]; ok && c.modTime.Equal(fi.ModTime()) && c.size == fi.Size() {
+		return c.sum
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		debuglog.DebugLog("machine list: read built config %q: %v", id, err)
+		delete(p.builtSums, id)
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	c := builtConfigSum{modTime: fi.ModTime(), size: fi.Size(), sum: hex.EncodeToString(sum[:])}
+	p.builtSums[id] = c
+	return c.sum
+}
+
+// configDrift — собранный здесь конфиг не тот, что работает на машине.
+// Пустой active_sha (ядро без конфига) при собранном файле — тоже расхождение:
+// сохранённое до машины не доехало.
+func (p *machineListPanel) configDrift(id string, h services.RemoteHealth) bool {
+	sum := p.builtConfigSHA(id)
+	return sum != "" && sum != h.ActiveSHA
+}
+
+// autoDeployRecordText — строка журнала авто-деплоя для окна ⓘ:
+// «applied · 2h ago · 1 subscription(s) changed: …».
+func autoDeployRecordText(rec services.AutoDeployRecord, now time.Time) string {
+	parts := []string{rec.Result}
+	if at, err := time.Parse(time.RFC3339, rec.At); err == nil {
+		parts = append(parts, agoText(now.Sub(at)))
+	}
+	if rec.Note != "" {
+		parts = append(parts, services.AutoDeployNoteText(rec.Code, rec.Note))
+	}
+	return strings.Join(parts, " · ")
+}

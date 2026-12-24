@@ -31,6 +31,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -152,7 +153,9 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
 		dropped = append(dropped, "lx."+nodeflow.FastFailKey, nodeflow.TCPLookaheadKey)
 	}
-	adapted := adaptSectionsInRoot(root, version)
+	// Узлы новой формы — обратно в старую, если ядро её не знает.
+	demoted := nodeflow.DemoteNodes(root, version)
+	adapted := adaptSectionsInRoot(root, version) || demoted
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
 	}
@@ -163,6 +166,77 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	if len(dropped) > 0 {
 		debuglog.WarnLog("Config gate: keys %s dropped — core %q does not accept them (registry core_config)",
 			strings.Join(dropped, ", "), version)
+	}
+	return out
+}
+
+// StubNodesForCheck — конфиг, собранный под чужое ядро, для проверки своим ядром
+// версии version: узел, который своему ядру не по силам (узловой гейт реестра),
+// заменён заглушкой с тем же тегом. Судить о таком узле своё ядро не может, а его
+// отказ выключил бы рабочий узел машины. Тег остаётся, поэтому ссылки групп,
+// правил и DNS проверяются как есть.
+func StubNodesForCheck(config []byte, version string) []byte {
+	reg, err := registry.Get()
+	var root map[string]json.RawMessage
+	if err != nil || json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
+		return config
+	}
+	core := nodeflow.CoreInfo{Version: strings.TrimSpace(version)}
+	sections := map[string][]json.RawMessage{}
+	for _, key := range []string{"outbounds", "endpoints"} {
+		var list []json.RawMessage
+		if len(root[key]) > 0 && json.Unmarshal(root[key], &list) != nil {
+			return config
+		}
+		sections[key] = list
+	}
+	var stubs []json.RawMessage
+	for key, list := range sections {
+		kept := make([]json.RawMessage, 0, len(list))
+		for _, raw := range list {
+			var body map[string]interface{}
+			if json.Unmarshal(raw, &body) != nil {
+				kept = append(kept, raw)
+				continue
+			}
+			tag, _ := body["tag"].(string)
+			// Реестр описывает узел старой формой; новую, которую в старую не
+			// вернуть, судит её собственный порог.
+			refusal := nodeflow.NewFormRefusal(body, core)
+			if old, ok := nodeflow.DemoteNode(body); ok {
+				body, refusal = old, nil
+			}
+			typ, _ := body["type"].(string)
+			if scheme, known := reg.NodeSchemeForSingboxType(typ); known && refusal == nil {
+				refusal = nodeflow.NodeCoreRefusal(scheme, body, core)
+			}
+			if refusal == nil {
+				kept = append(kept, raw)
+				continue
+			}
+			debuglog.InfoLog("Local check: node %q is not checked — %s", tag, refusal.Reason)
+			stub, _ := json.Marshal(map[string]interface{}{"type": "socks", "tag": tag, "server": "127.0.0.1", "server_port": 1})
+			stubs = append(stubs, stub)
+		}
+		sections[key] = kept
+	}
+	if len(stubs) == 0 {
+		return config
+	}
+	sections["outbounds"] = append(sections["outbounds"], stubs...)
+	for key, list := range sections {
+		if root[key] == nil && len(list) == 0 {
+			continue
+		}
+		enc, err := json.Marshal(list)
+		if err != nil {
+			return config
+		}
+		root[key] = enc
+	}
+	out, err := json.Marshal(root)
+	if err != nil {
+		return config
 	}
 	return out
 }
@@ -183,32 +257,51 @@ func adaptSectionsInRoot(root map[string]json.RawMessage, version string) bool {
 	return changed
 }
 
-// StripFastFailForCore — config.json без ключей мгновенного отказа, если ядро
-// версии version их не знает или версия неизвестна (пустая); true — ключи
-// сняты. Последняя сверка перед отправкой исполнителю: между сборкой и
-// отправкой ядро на той стороне могли откатить. Остальное не меняется.
-func StripFastFailForCore(config []byte, version string) ([]byte, bool) {
-	if !HasFastFailKeys(config) || nodeflow.FastFailSupported(version) {
+// ConfirmConfigForCore — последняя сверка config.json перед отправкой
+// исполнителю: между сборкой и отправкой ядро на той стороне могли откатить.
+// Ядру, которое их не знает или чья версия неизвестна (пустая), не уходят
+// ключи мгновенного отказа и узлы новой формы: первые снимаются, вторые
+// пишутся старой. true — конфиг изменён. Остальное не меняется.
+func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
+	if !NeedsCoreConfirm(config) {
 		return config, false
 	}
 	var root map[string]json.RawMessage
-	if json.Unmarshal(jsonc.ToJSON(config), &root) != nil || !nodeflow.StripFastFail(root) {
+	if json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
+		return config, false
+	}
+	stripped := !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root)
+	demoted := nodeflow.DemoteNodes(root, version)
+	if !stripped && !demoted {
 		return config, false
 	}
 	out, err := json.Marshal(root)
 	if err != nil {
 		return config, false
 	}
-	debuglog.WarnLog("Config gate: keys lx.%s, %s dropped — core %q is not known to accept them",
-		nodeflow.FastFailKey, nodeflow.TCPLookaheadKey, version)
+	if stripped {
+		debuglog.WarnLog("Config gate: keys lx.%s, %s dropped — core %q is not known to accept them",
+			nodeflow.FastFailKey, nodeflow.TCPLookaheadKey, version)
+	}
+	if demoted {
+		debuglog.WarnLog("Config gate: nodes written back in the old form — core %q is not known to accept the new one", version)
+	}
 	return out, true
 }
 
-// HasFastFailKeys — в тексте конфига встречаются ключи мгновенного отказа:
-// дешёвый ответ «сверять версию незачем».
-func HasFastFailKeys(config []byte) bool {
-	return bytes.Contains(config, []byte(`"`+nodeflow.FastFailKey+`"`)) ||
-		bytes.Contains(config, []byte(`"`+nodeflow.TCPLookaheadKey+`"`))
+// NeedsCoreConfirm — в тексте конфига встречается то, что сверяет
+// ConfirmConfigForCore: дешёвый ответ «версию спрашивать незачем».
+func NeedsCoreConfirm(config []byte) bool {
+	if bytes.Contains(config, []byte(`"`+nodeflow.FastFailKey+`"`)) ||
+		bytes.Contains(config, []byte(`"`+nodeflow.TCPLookaheadKey+`"`)) {
+		return true
+	}
+	for _, t := range nodeflow.SuccessorTypes() {
+		if bytes.Contains(config, []byte(`"`+t+`"`)) {
+			return true
+		}
+	}
+	return false
 }
 
 // downgradeGroupModesInRoot переписывает режимы групп urltest в секции

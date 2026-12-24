@@ -3,7 +3,7 @@ package core
 // Эталон W2 для приёмки W8 (SPEC 118 §4.C, PLAN §9 W2).
 //
 // «Снять эталон ТЕКУЩИМ движком, пока старый движок жив»: тест прогоняет
-// v6-состояние с raw-кэшем (SPECS/118-F-N-STATE_V7/etalon/v6mig/) через
+// v6-состояние с raw-кэшем (SPECS/118-F-C-STATE_V7/etalon/v6mig/) через
 // СЕГОДНЯШНИЙ конвейер raw-кэш → парсер → эмиссия outbound'ов
 // (buildSnapshotFromState) и сверяет байт-в-байт с зафиксированным
 // снимком outbounds.snapshot.json.
@@ -11,7 +11,7 @@ package core
 // Почему снимок эмиссии, а не целый config.json: SPEC 118 меняет ровно слой
 // «тело подписки → outbound-объекты» (W4 переводит его на nodes[]);
 // слой BuildConfig (шаблон/route/dns) кампания не трогает и он закрыт
-// полноформатным эталоном real-v088 (SPECS/118-F-N-STATE_V7/etalon/
+// полноформатным эталоном real-v088 (SPECS/118-F-C-STATE_V7/etalon/
 // real-v088.config.json). Байт-равенство снимка эмиссии + неизменный
 // BuildConfig ⇒ байт-равенство config.json.
 //
@@ -33,7 +33,7 @@ import (
 	"singbox-launcher/internal/paths"
 )
 
-const etalonV6MigDir = "../SPECS/118-F-N-STATE_V7/etalon/v6mig"
+const etalonV6MigDir = "../SPECS/118-F-C-STATE_V7/etalon/v6mig"
 
 func TestEtalonV6MigOutboundSnapshot(t *testing.T) {
 	mode := os.Getenv("ETALON_V6MIG")

@@ -1,0 +1,604 @@
+// File state_item_endpoints.go — одна запись состояния: включить и выключить,
+// прочитать, изменить, передвинуть, удалить (SPEC 223, волна A).
+//
+// Включить и выключить любую вещь — одной формой: PATCH <путь вещи>/enabled с
+// тем же адресом в запросе, что у её DELETE, и телом {"enabled": bool}. Путь
+// отдельный, потому что класс команды принадлежит паре «метод и путь»: у
+// правил и DNS-правил PATCH самого пути заменяет весь список.
+//
+// Смысл операций — core/stateedit, обвязка — та же, что у
+// state_crud_endpoints.go. Каждая строка таблицы заводится дважды: для этого
+// компьютера и для профиля подключённой машины.
+package debugapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
+)
+
+type stateHandler func(w http.ResponseWriter, r *http.Request, acc stateAccess)
+
+// stateItemRows — строки этой группы; путь — от /state.
+func (s *Server) stateItemRows() []struct {
+	method, path, class, summary string
+	handle                       stateHandler
+} {
+	return []struct {
+		method, path, class, summary string
+		handle                       stateHandler
+	}{
+		{"PATCH", "/rules/enabled", ClassChange, "Switch one rule on or off (?num=|name=|ref=)", s.enabledWith(s.enableRule)},
+		{"PATCH", "/servers/enabled", ClassChange, "Switch one server on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindServer, "server"))},
+		{"POST", "/servers/copy", ClassChange, "Copy one server, its key stays here (?tag=&folder=)", s.serverCopy},
+		{"POST", "/folders/copy", ClassChange, "Copy a folder with its servers (?folder=)", s.folderCopy},
+		{"PATCH", "/folders/enabled", ClassChange, "Switch a folder on or off (?folder=)", s.enabledWith(enableFolder)},
+
+		{"GET", "/subscriptions", ClassRead, "List subscriptions; ?subscription= — one with its nodes", s.subscriptionsGet},
+		{"POST", "/subscriptions", ClassChange, "Add a subscription", s.subscriptionAdd},
+		{"DELETE", "/subscriptions", ClassDangerous, "Delete a subscription with its nodes (?subscription=)", s.subscriptionDelete},
+		{"PATCH", "/subscriptions/enabled", ClassChange, "Switch a subscription on or off (?subscription=)", s.enabledWith(enableSubscription)},
+
+		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", nodesGet(state.SourceKindChain, "chain")},
+		{"DELETE", "/chains", ClassDangerous, "Delete a chain (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindChain, "chain")},
+		{"PATCH", "/chains/enabled", ClassChange, "Switch a chain on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindChain, "chain"))},
+
+		{"GET", "/groups", ClassRead, "List auto groups made by hand; ?tag=&folder= — one", nodesGet(state.SourceKindAuto, "group")},
+		{"DELETE", "/groups", ClassDangerous, "Delete an auto group (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindAuto, "group")},
+		{"PATCH", "/groups/enabled", ClassChange, "Switch an auto group on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindAuto, "group"))},
+
+		{"GET", "/directions", ClassRead, "List Directions; ?tag= — one", s.directionsGet},
+		{"DELETE", "/directions", ClassDangerous, "Delete a Direction (?tag=&target=)", s.directionDelete},
+		{"PATCH", "/directions/enabled", ClassChange, "Switch a Direction on or off (?tag=)", s.enabledWith(s.enableDirection)},
+
+		{"GET", "/mixins", ClassRead, "List mixins in the order they are applied; ?id= — one", mixinsGet},
+		{"POST", "/mixins", ClassChange, "Add a mixin to the end of the list", s.mixinAdd},
+		{"PATCH", "/mixins", ClassChange, "Change one mixin (?id=)", s.mixinPatch},
+		{"DELETE", "/mixins", ClassDangerous, "Delete a mixin (?id=)", s.mixinDelete},
+		{"POST", "/mixins/reorder", ClassChange, "Set the order of mixins", s.mixinReorder},
+
+		{"GET", "/dns/servers", ClassRead, "List DNS servers with who uses them; ?tag= — one", s.dnsServersGet},
+		{"PATCH", "/dns/servers", ClassChange, "Change one DNS server (?tag=)", s.dnsServerPatch},
+		{"PATCH", "/dns/servers/enabled", ClassChange, "Switch a DNS server on or off (?tag=&target=)", s.enabledWith(s.enableDNSServer)},
+
+		{"GET", "/dns/rule", ClassRead, "One DNS rule (?key=)", dnsRuleGet},
+		{"PATCH", "/dns/rule", ClassChange, "Change one DNS rule (?key=)", s.dnsRulePatch},
+		{"PATCH", "/dns/rules/enabled", ClassChange, "Switch a DNS rule on or off (?key=|index=)", s.enabledWith(enableDNSRule)},
+		{"POST", "/dns/rules/move", ClassChange, "Move a DNS rule", s.dnsRuleMove},
+	}
+}
+
+func (s *Server) stateItemEndpoints() []apiEndpoint {
+	eps := []apiEndpoint{{"GET", "/state/mixins/preview", ClassRead, true, "What one mixin does to the config (?id=)", s.mixinPreview}}
+	for _, row := range s.stateItemRows() {
+		handle := row.handle
+		eps = append(eps, apiEndpoint{row.method, "/state" + row.path, row.class, true, row.summary,
+			func(w http.ResponseWriter, r *http.Request) { handle(w, r, s.localStateAccess()) }})
+	}
+	return eps
+}
+
+// remoteStateItemEndpoints — те же команды над профилем машины; любое
+// изменение на ней — ClassDangerous.
+func (s *Server) remoteStateItemEndpoints() []apiEndpoint {
+	var eps []apiEndpoint
+	for _, row := range s.stateItemRows() {
+		handle, class := row.handle, row.class
+		if class == ClassChange {
+			class = ClassDangerous
+		}
+		eps = append(eps, apiEndpoint{row.method, remoteMachinePrefix + "/state" + row.path, class, true, "Machine: " + row.summary,
+			func(w http.ResponseWriter, r *http.Request) {
+				if id, ok := s.remoteMachineID(w, r); ok {
+					handle(w, r, s.machineStateAccess(id))
+				}
+			}})
+	}
+	return eps
+}
+
+// methodAllowed — путь обслуживает только method; иначе ответ 405 уже написан.
+func methodAllowed(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method == method {
+		return true
+	}
+	writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": method + " required"})
+	return false
+}
+
+// readState — состояние для чтения; false — ответ с ошибкой уже написан.
+func readState(w http.ResponseWriter, r *http.Request, acc stateAccess) (*state.State, bool) {
+	if !methodAllowed(w, r, http.MethodGet) {
+		return nil, false
+	}
+	st, err := acc.load()
+	if err != nil {
+		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+		return nil, false
+	}
+	return st, true
+}
+
+// change — исход правки одной записи: что отдать и одна строка о сделанном.
+type change struct {
+	out     map[string]any
+	summary string
+	changed bool
+	// status — код ответа; 0 — 200.
+	status int
+}
+
+// changeItem — общий ход изменяющей команды: гейт схемы, правка под
+// блокировкой файла, пересборка. Ничего не изменилось — файл не
+// переписывается и конфиг не пересобирается. false — отказ уже написан.
+func (s *Server) changeItem(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error)) bool {
+	if !guardStateSchema(w, acc) {
+		return false
+	}
+	var res change
+	if !s.editStateField(w, acc, enabledField, func(st *state.State) error {
+		var err error
+		if res, err = edit(st); err != nil {
+			return err
+		}
+		if !res.changed {
+			return state.ErrUnchanged
+		}
+		return nil
+	}) {
+		return false
+	}
+	if res.changed {
+		res.out["diff_summary"] = []string{res.summary}
+		s.finishStateEdit(acc, res.out)
+	} else {
+		res.out["ok"], res.out["config_rebuilt"] = true, false
+	}
+	res.out["changed"] = res.changed
+	status := res.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, res.out)
+	return true
+}
+
+// ── Включить и выключить ─────────────────────────────────────────
+
+// enabledField — поле тела этих команд; только включение и замыкает круг среди
+// команд changeItem.
+const enabledField = "enabled"
+
+type enableOp func(st *state.State, q url.Values, on bool) (change, error)
+
+// enabledWith — PATCH <вещь>/enabled с телом {"enabled": bool}. С ?dry_run=1
+// ничего не пишется: ответ говорит, изменится ли вещь, а отказ — тот же, что у
+// настоящего вызова. Так карточка AI-чата узнаёт, предлагать ли «Выключить».
+func (s *Server) enabledWith(op enableOp) stateHandler {
+	return func(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+		if !methodAllowed(w, r, http.MethodPatch) {
+			return
+		}
+		var req struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if err := decodeJSONBody(r, &req); err != nil || req.Enabled == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": `body must be {"enabled": true} or {"enabled": false}`})
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("dry_run") == "1" {
+			s.tryItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
+			return
+		}
+		s.changeItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
+	}
+}
+
+// tryItem выполняет правку над прочитанной копией состояния и ничего не пишет.
+func (s *Server) tryItem(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error)) {
+	if !guardStateSchema(w, acc) {
+		return
+	}
+	st, err := acc.load()
+	if err != nil {
+		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+		return
+	}
+	links := stateedit.WatchLinks(st, s.editTemplate(), enabledField)
+	res, err := edit(st)
+	if err == nil {
+		err = links.Check(st)
+	}
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	res.out["ok"], res.out["dry_run"], res.out["changed"] = true, true, res.changed
+	writeJSON(w, http.StatusOK, res.out)
+}
+
+func switched(key string, view any, name string, on, changed bool) change {
+	word := "off"
+	if on {
+		word = "on"
+	}
+	return change{out: map[string]any{key: view}, summary: fmt.Sprintf("%s %q: switched %s", key, name, word), changed: changed}
+}
+
+func (s *Server) enableRule(st *state.State, q url.Values, on bool) (change, error) {
+	sel := stateedit.RuleSelector{Name: q.Get("name"), Ref: q.Get("ref")}
+	if raw := q.Get("num"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			return change{}, &stateedit.FieldError{Field: "num", Msg: "num must be an integer"}
+		}
+		sel.Num = &n
+	}
+	rule, changed, err := stateedit.SetRuleEnabled(st, s.editTemplate(), sel, on)
+	if err != nil {
+		return change{}, err
+	}
+	name := rule.Name
+	if rule.Kind == state.RuleKindPreset {
+		name = rule.Ref
+	}
+	return switched("rule", rule, name, on, changed), nil
+}
+
+func enableNode(kind state.SourceKind, key string) enableOp {
+	return func(st *state.State, q url.Values, on bool) (change, error) {
+		node, changed, err := stateedit.SetNodeEnabled(st, kind, q.Get("tag"), q.Get("folder"), on)
+		if err != nil {
+			return change{}, err
+		}
+		return switched(key, node, node.Tag, on, changed), nil
+	}
+}
+
+func enableFolder(st *state.State, q url.Values, on bool) (change, error) {
+	folder, changed, err := stateedit.SetFolderEnabled(st, q.Get("folder"), on)
+	if err != nil {
+		return change{}, err
+	}
+	return switched("folder", folder, folder.Name, on, changed), nil
+}
+
+func enableSubscription(st *state.State, q url.Values, on bool) (change, error) {
+	sub, changed, err := stateedit.SetSubscriptionEnabled(st, q.Get("subscription"), on)
+	if err != nil {
+		return change{}, err
+	}
+	return switched("subscription", sub, sub.Name, on, changed), nil
+}
+
+func (s *Server) enableDirection(st *state.State, q url.Values, on bool) (change, error) {
+	d, changed, err := stateedit.SetDirectionEnabled(st, s.editTemplate(), q.Get("tag"), on)
+	if err != nil {
+		return change{}, err
+	}
+	return switched("direction", d, d.Tag, on, changed), nil
+}
+
+func (s *Server) enableDNSServer(st *state.State, q url.Values, on bool) (change, error) {
+	res, err := s.dnsEditor(st).SetServerEnabled(q.Get("tag"), on, q.Get("target"))
+	if err != nil {
+		return change{}, err
+	}
+	c := switched("server", res.Server, res.Server.Tag, on, res.Changed)
+	dnsServerExtras(c.out, res)
+	return c, nil
+}
+
+func enableDNSRule(st *state.State, q url.Values, on bool) (change, error) {
+	key := q.Get("key")
+	if raw := q.Get("index"); key == "" && raw != "" {
+		// Тот же адрес, что у DELETE /state/dns/rules.
+		rules := stateedit.ListDNSRules(st)
+		i, err := strconv.Atoi(raw)
+		if err != nil {
+			return change{}, &stateedit.FieldError{Field: "index", Msg: "index must be an integer"}
+		}
+		if i < 0 || i >= len(rules) {
+			return change{}, fmt.Errorf("dns rule #%d: %w", i, stateedit.ErrNotFound)
+		}
+		key = rules[i].Key
+	}
+	rule, changed, err := stateedit.SetDNSRuleEnabled(st, key, on)
+	if err != nil {
+		return change{}, err
+	}
+	return switched("rule", rule, rule.Key, on, changed), nil
+}
+
+// ── Подписки ─────────────────────────────────────────────────────
+
+func (s *Server) subscriptionsGet(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	st, ok := readState(w, r, acc)
+	if !ok {
+		return
+	}
+	ref := r.URL.Query().Get("subscription")
+	if ref == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"subscriptions": stateedit.ListSubscriptions(st)})
+		return
+	}
+	view, nodes, record, err := stateedit.GetSubscription(st, ref)
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"subscription": view, "nodes": nodes, "record": record})
+}
+
+// addSubscriptionReq — тело POST /state/subscriptions.
+type addSubscriptionReq struct {
+	URL                 string  `json:"url"`
+	Name                string  `json:"name"`
+	TagPrefix           *string `json:"tag_prefix"`
+	UpdateIntervalHours int     `json:"update_interval_hours"`
+	Enabled             *bool   `json:"enabled"`
+}
+
+func (s *Server) subscriptionAdd(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	var req addSubscriptionReq
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+		return
+	}
+	s.changeItem(w, acc, func(st *state.State) (change, error) {
+		sub, err := stateedit.AddSubscription(st, stateedit.AddSubscriptionRequest{
+			URL: req.URL, Name: req.Name, TagPrefix: req.TagPrefix,
+			UpdateIntervalHours: req.UpdateIntervalHours, Enabled: req.Enabled == nil || *req.Enabled,
+		})
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"subscription": sub}, summary: fmt.Sprintf("subscriptions: +1 (%s)", sub.ID), changed: true}, nil
+	})
+}
+
+func (s *Server) subscriptionDelete(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	var res *stateedit.DeleteFolderResult
+	done := s.changeItem(w, acc, func(st *state.State) (change, error) {
+		var err error
+		if res, err = stateedit.DeleteSubscription(st, r.URL.Query().Get("subscription")); err != nil {
+			return change{}, err
+		}
+		return change{
+			out:     map[string]any{"deleted": res},
+			summary: fmt.Sprintf("subscriptions: -1 %q (%s) with %d node(s)", res.Name, res.ID, len(res.NodesRemoved)),
+			changed: true,
+		}, nil
+	})
+	// Каталоги tailnet-узлов — как у DELETE /state/folders.
+	if done && acc.local {
+		for _, dir := range res.TailscaleStateDirs {
+			config.RemoveTailscaleStateDir(dir)
+		}
+	}
+}
+
+// ── Цепочки и авто-группы ────────────────────────────────────────
+
+func nodesGet(kind state.SourceKind, key string) stateHandler {
+	return func(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+		st, ok := readState(w, r, acc)
+		if !ok {
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("tag") == "" {
+			writeJSON(w, http.StatusOK, map[string]any{key + "s": stateedit.ListNodes(st, kind)})
+			return
+		}
+		view, record, err := stateedit.GetNode(st, kind, q.Get("tag"), q.Get("folder"))
+		if err != nil {
+			writeStateEditError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{key: view, "record": record})
+	}
+}
+
+func (s *Server) nodeDelete(kind state.SourceKind, key string) stateHandler {
+	return func(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+		q := r.URL.Query()
+		s.changeItem(w, acc, func(st *state.State) (change, error) {
+			res, err := stateedit.DeleteNode(st, s.editTemplate(), kind, q.Get("tag"), q.Get("folder"), q.Get("target"))
+			if err != nil {
+				return change{}, err
+			}
+			return change{out: map[string]any{"deleted": res}, summary: fmt.Sprintf("%ss: -1 %q", key, res.Tag), changed: true}, nil
+		})
+	}
+}
+
+// ── Направления ──────────────────────────────────────────────────
+
+func (s *Server) directionsGet(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	st, ok := readState(w, r, acc)
+	if !ok {
+		return
+	}
+	tag := r.URL.Query().Get("tag")
+	if tag == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"directions": stateedit.ListDirections(st, s.editTemplate())})
+		return
+	}
+	view, body, err := stateedit.GetDirection(st, s.editTemplate(), tag)
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"direction": view, "body": body})
+}
+
+func (s *Server) directionDelete(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	q := r.URL.Query()
+	s.changeItem(w, acc, func(st *state.State) (change, error) {
+		res, err := stateedit.DeleteDirection(st, s.editTemplate(), q.Get("tag"), q.Get("target"))
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"deleted": res}, summary: fmt.Sprintf("directions: -1 %q", res.Tag), changed: true}, nil
+	})
+}
+
+// ── DNS ──────────────────────────────────────────────────────────
+
+func (s *Server) dnsEditor(st *state.State) *stateedit.DNSEditor {
+	return stateedit.NewDNSEditor(st, s.editTemplate(), s.recordVarDeclsFor(st))
+}
+
+func dnsServerExtras(out map[string]any, res *stateedit.DNSServerChange) {
+	if res.Moved != nil {
+		out["moved"] = res.Moved
+	}
+	if len(res.AlsoEnabled) > 0 {
+		out["also_enabled"] = res.AlsoEnabled
+	}
+}
+
+func (s *Server) dnsServersGet(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	st, ok := readState(w, r, acc)
+	if !ok {
+		return
+	}
+	tag := r.URL.Query().Get("tag")
+	if tag == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"servers": s.dnsEditor(st).Servers()})
+		return
+	}
+	srv, err := s.dnsEditor(st).Server(tag)
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"server": srv})
+}
+
+// decodeBodyPatch — поле body правки: объект, но не null.
+func decodeBodyPatch(raw json.RawMessage) (map[string]interface{}, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var out map[string]interface{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		return nil, errors.New("body must be an object")
+	}
+	return out, nil
+}
+
+func (s *Server) dnsServerPatch(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	var req struct {
+		Enabled *bool              `json:"enabled"`
+		Tag     *string            `json:"tag"`
+		Body    json.RawMessage    `json:"body"`
+		Vars    map[string]*string `json:"vars"`
+	}
+	err := decodeJSONBody(r, &req)
+	var body map[string]interface{}
+	if err == nil {
+		body, err = decodeBodyPatch(req.Body)
+	}
+	if err == nil && req.Enabled == nil && req.Tag == nil && body == nil && req.Vars == nil {
+		err = errors.New("nothing to change: send enabled, tag, body or vars")
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+		return
+	}
+	q := r.URL.Query()
+	s.changeItem(w, acc, func(st *state.State) (change, error) {
+		res, err := s.dnsEditor(st).PatchServer(q.Get("tag"), stateedit.DNSServerPatch{
+			Enabled: req.Enabled, Tag: req.Tag, Body: body, Vars: req.Vars, Target: strings.TrimSpace(q.Get("target")),
+		})
+		if err != nil {
+			return change{}, err
+		}
+		c := change{out: map[string]any{"server": res.Server}, summary: fmt.Sprintf("dns.servers: %q changed", res.Server.Tag), changed: true}
+		dnsServerExtras(c.out, res)
+		return c, nil
+	})
+}
+
+func dnsRuleGet(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	st, ok := readState(w, r, acc)
+	if !ok {
+		return
+	}
+	rule, err := stateedit.GetDNSRule(st, r.URL.Query().Get("key"))
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rule": rule})
+}
+
+func (s *Server) dnsRulePatch(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	var req struct {
+		Enabled *bool           `json:"enabled"`
+		Name    *string         `json:"name"`
+		Body    json.RawMessage `json:"body"`
+	}
+	err := decodeJSONBody(r, &req)
+	var body map[string]interface{}
+	if err == nil {
+		body, err = decodeBodyPatch(req.Body)
+	}
+	if err == nil && req.Enabled == nil && req.Name == nil && body == nil {
+		err = errors.New("nothing to change: send enabled, name or body")
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+		return
+	}
+	s.changeItem(w, acc, func(st *state.State) (change, error) {
+		rule, err := s.dnsEditor(st).PatchRule(r.URL.Query().Get("key"), stateedit.DNSRulePatch{Enabled: req.Enabled, Name: req.Name, Body: body})
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"rule": rule}, summary: fmt.Sprintf("dns.rules: #%d changed", rule.Index), changed: true}, nil
+	})
+}
+
+func (s *Server) dnsRuleMove(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	if !methodAllowed(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Rule  string          `json:"rule"`
+		After json.RawMessage `json:"after"`
+	}
+	err := decodeJSONBody(r, &req)
+	var after *string
+	if err == nil && len(req.After) == 0 {
+		err = errors.New("after is required: the key of a rule, or null for the first place")
+	}
+	if err == nil {
+		err = json.Unmarshal(req.After, &after)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+		return
+	}
+	s.changeItem(w, acc, func(st *state.State) (change, error) {
+		order, changed, err := stateedit.MoveDNSRule(st, req.Rule, after)
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"order": order}, summary: fmt.Sprintf("dns.rules: %s moved", req.Rule), changed: changed}, nil
+	})
+}

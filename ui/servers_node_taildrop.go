@@ -27,6 +27,8 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -140,7 +142,7 @@ func buildTaildropSection(cmd tailscaleCommands, win fyne.Window, box *fyne.Cont
 			go func() {
 				if err := cmd.ac.TaildropCancelReceiving(cmd.target, tag, r.SenderID, r.Name); err != nil {
 					debuglog.WarnLog("taildrop %s: receiving not cancelled", tag)
-					fyne.Do(func() { ShowError(win, err) })
+					fyne.Do(func() { dialogs.ShowError(win, err) })
 				}
 			}()
 		})
@@ -156,7 +158,7 @@ func buildTaildropSection(cmd tailscaleCommands, win fyne.Window, box *fyne.Cont
 				fyne.Do(func() {
 					if err != nil {
 						save.Enable()
-						ShowError(win, err)
+						dialogs.ShowError(win, err)
 						return
 					}
 					showTaildropSaved(win, path)
@@ -176,7 +178,7 @@ func buildTaildropSection(cmd tailscaleCommands, win fyne.Window, box *fyne.Cont
 							debuglog.WarnLog("taildrop %s: file not deleted", tag)
 							fyne.Do(func() {
 								del.Enable()
-								ShowError(win, err)
+								dialogs.ShowError(win, err)
 							})
 						}
 					}()
@@ -215,7 +217,7 @@ func showTaildropSaved(win fyne.Window, path string) {
 			return
 		}
 		if err := platform.OpenFolder(filepath.Dir(path)); err != nil {
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 		}
 	}, win)
 	d.Resize(fyne.NewSize(420, 0))
@@ -232,19 +234,18 @@ func canSendTaildrop(st services.TailscaleStatus, p services.TailscalePeer) bool
 // несколько сразу) и лист отправки с прогрессом и Cancel. Нет системного
 // диалога (Linux без zenity/kdialog) — встроенный Fyne на один файл.
 func sendTaildropFile(cmd tailscaleCommands, win fyne.Window, tag string, p services.TailscalePeer) {
-	go func() {
-		paths, ok, err := platform.PickOpenFiles(locale.Tf("Send files to %s", p.HostName), nil)
-		fyne.Do(func() {
-			switch {
-			case errors.Is(err, platform.ErrNativeDialogUnavailable):
-				sendTaildropFileFyne(cmd, win, tag, p)
-			case err != nil:
-				ShowError(win, err)
-			case ok && len(paths) > 0:
-				sendTaildropPaths(cmd, win, tag, p, paths)
-			}
-		})
-	}()
+	fynewidget.PickNative(win, func() ([]string, bool, error) {
+		return platform.PickOpenFiles(locale.Tf("Send files to %s", p.HostName), nil)
+	}, func(paths []string, ok bool, err error) {
+		switch {
+		case errors.Is(err, platform.ErrNativeDialogUnavailable):
+			sendTaildropFileFyne(cmd, win, tag, p)
+		case err != nil:
+			dialogs.ShowError(win, err)
+		case ok && len(paths) > 0:
+			sendTaildropPaths(cmd, win, tag, p, paths)
+		}
+	})
 }
 
 // sendTaildropPaths открывает выбранные файлы и запускает отправку.
@@ -259,7 +260,7 @@ func sendTaildropPaths(cmd tailscaleCommands, win fyne.Window, tag string, p ser
 			for _, c := range closers {
 				_ = c.Close()
 			}
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 			return
 		}
 		size := int64(-1)
@@ -276,7 +277,7 @@ func sendTaildropPaths(cmd tailscaleCommands, win fyne.Window, tag string, p ser
 func sendTaildropFileFyne(cmd tailscaleCommands, win fyne.Window, tag string, p services.TailscalePeer) {
 	open := dialog.NewFileOpen(func(rc fyne.URIReadCloser, err error) {
 		if err != nil {
-			ShowError(win, err)
+			dialogs.ShowError(win, err)
 			return
 		}
 		if rc == nil {
@@ -350,7 +351,7 @@ func showTaildropSend(cmd tailscaleCommands, win fyne.Window, tag string, p serv
 			case cancelled:
 			case err != nil:
 				debuglog.WarnLog("taildrop %s: file not sent", tag)
-				ShowError(win, err)
+				dialogs.ShowError(win, err)
 			default:
 				dialog.ShowInformation(locale.T("Send file"), locale.Tf("%s sent to %s.", what, p.HostName), win)
 			}
@@ -371,7 +372,7 @@ func taildropServiceHere(cmd tailscaleCommands, st services.TailscaleStatus, p s
 func showTaildropSendText(cmd tailscaleCommands, win fyne.Window, tag string, p services.TailscalePeer) {
 	rules, err := services.TaildropServiceRulesFromRegistry()
 	if err != nil {
-		ShowError(win, err)
+		dialogs.ShowError(win, err)
 		return
 	}
 	entry := widget.NewMultiLineEntry()
@@ -401,7 +402,7 @@ func showTaildropSendText(cmd tailscaleCommands, win fyne.Window, tag string, p 
 					sendClip.Enable()
 					refreshOpen(entry.Text, rules, openURL)
 					status.SetText("")
-					ShowError(win, taildropSendTextError(err, rules))
+					dialogs.ShowError(win, taildropSendTextError(err, rules))
 					return
 				}
 				d.Hide()

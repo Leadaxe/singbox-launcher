@@ -22,7 +22,7 @@ func showDeleteDirectionDialog(parent fyne.Window, model *wizardmodels.WizardMod
 	if parent == nil {
 		target := ""
 		if imp.NeedsTarget() {
-			target = wizardbusiness.DefaultReplacementTarget(wizardbusiness.DirectionReplacementTargets(model, tag))
+			target = wizardbusiness.DefaultReplacementTarget(model, wizardbusiness.DirectionReplacementTargets(model, tag))
 		}
 		onDelete(target)
 		return
@@ -36,7 +36,7 @@ func showDeleteDirectionDialog(parent fyne.Window, model *wizardmodels.WizardMod
 	}
 	if imp.NeedsTarget() {
 		var block fyne.CanvasObject
-		block, target = NewSwitchTargetBlock(wizardbusiness.DirectionReplacementTargets(model, tag),
+		block, target = NewSwitchTargetBlock(model, wizardbusiness.DirectionReplacementTargets(model, tag),
 			imp.Rules, imp.RouteFinal, imp.DNS, func(v string) { target = v })
 		box.Add(block)
 	}
@@ -65,10 +65,10 @@ func showDeleteDirectionDialog(parent fyne.Window, model *wizardmodels.WizardMod
 
 // NewSwitchTargetBlock — выбор «Switch to» одной цели замены и перечень
 // одиночных целей, которые на неё перейдут (SPEC 203). Общий для удаления
-// Направления и группы. Возвращает блок и цель по умолчанию (vpn-1 или
-// первая); onPick узнаёт о смене выбора.
-func NewSwitchTargetBlock(targets, rules []string, final bool, dns []string, onPick func(string)) (fyne.CanvasObject, string) {
-	def := wizardbusiness.DefaultReplacementTarget(targets)
+// Направления и группы. Возвращает блок и цель по умолчанию
+// (DefaultReplacementTarget); onPick узнаёт о смене выбора.
+func NewSwitchTargetBlock(model *wizardmodels.WizardModel, targets, rules []string, final bool, dns []string, onPick func(string)) (fyne.CanvasObject, string) {
+	def := wizardbusiness.DefaultReplacementTarget(model, targets)
 	sel := widget.NewSelect(targets, onPick)
 	sel.SetSelected(def)
 	box := container.NewVBox(

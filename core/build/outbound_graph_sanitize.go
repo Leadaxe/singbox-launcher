@@ -26,6 +26,9 @@
 //     если цель — исчезнувший селектор шаблона (выключили мульти-VPN) или
 //     выше по конвейеру баг: недоступную цель канонического detour снимает
 //     резолв NodeLink (core/config/nodelink_resolve.go);
+//     handshake_detour на несуществующий тег — запись удаляется целиком с
+//     кодом handshake_detour_unavailable (контракт 1.1.261): без ключа узел
+//     молча вышел бы со своей страной;
 //  2. группа: участники-призраки исключаются; пустая группа удаляется;
 //     default вне состава заменяется первым участником;
 //  3. цепочка: позиция на несуществующий тег ИЛИ другая цепочка на позиции
@@ -36,8 +39,12 @@
 //     старте и отвергает вложенную цепочку («nested chain is only allowed at
 //     position 0») — check это не ловит, падает только run;
 //  5. кольцо по любым рёбрам (member → позиция цепочки → …) разрывается по
-//     ребру, замкнувшему цикл; кольцо, замкнувшееся ребром detour, разрывается
-//     выбросом носителя — снять detour значило бы тот же тихий direct;
+//     ребру, замкнувшему цикл; кольцо, замкнувшееся ребром detour, — выходом узла
+//     из состава ближайшей группы на этом пути, а без групп — выбросом носителя:
+//     снять detour значило бы тот же тихий direct.
+//     Кольцо со ссылкой handshake_detour рвётся одинаково, с какого бы узла его
+//     ни нашли (ringBreaks): есть в нём группа — узел выходит из её состава,
+//     нет — выпадают все носители ссылок;
 //  7. цепочка как перезапись detour (SPEC 165 ядра, только когда ядро цели
 //     её делает): конфликт места, кольцо через хоп, локальный порт, занятый
 //     тег хопа, rewrite с detour снимают цепочку — outbound_graph_chain_detour.go;
@@ -55,6 +62,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -69,6 +77,32 @@ type graphEntry struct {
 	dropped    bool
 }
 
+// graphRef — ребро графа: запись from ведёт на тег ref.
+type graphRef struct {
+	from *graphEntry
+	ref  string
+	kind string // "detour" | "handshake_detour" | "member" | "chain"
+}
+
+// refs — рёбра записи в порядке обхода.
+func (e *graphEntry) refs() []graphRef {
+	memberKind := "member"
+	if e.isChain() {
+		memberKind = "chain"
+	}
+	out := make([]graphRef, 0, 8)
+	for _, r := range e.members() {
+		out = append(out, graphRef{e, r, memberKind})
+	}
+	if d, _ := e.m["detour"].(string); d != "" {
+		out = append(out, graphRef{e, d, "detour"})
+	}
+	if d := e.handshakeDetour(); d != "" {
+		out = append(out, graphRef{e, d, handshakeDetourKey})
+	}
+	return out
+}
+
 func (e *graphEntry) typ() string {
 	t, _ := e.m["type"].(string)
 	return t
@@ -77,6 +111,15 @@ func (e *graphEntry) typ() string {
 func (e *graphEntry) isGroup() bool {
 	t := e.typ()
 	return t == "selector" || t == "urltest"
+}
+
+// handshakeDetourKey — ключ узла, чей туннель открывается через другой узел
+// (контракт 1.1.261).
+const handshakeDetourKey = "handshake_detour"
+
+func (e *graphEntry) handshakeDetour() string {
+	d, _ := e.m[handshakeDetourKey].(string)
+	return d
 }
 
 func (e *graphEntry) isChain() bool { return e.typ() == "chain" }
@@ -111,6 +154,18 @@ func (e *graphEntry) setMembers(members []string) {
 // недоступную цель (1.1.171). Вызывающий доливает их в отчёт сборки: без
 // этого и то и другое было бы молчаливым.
 func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bool) (*ParsedCache, graphLosses) {
+	return sanitizeGraph(cache, finalTags, nil, chainDetour, debuglog.WarnLog)
+}
+
+// warnFunc — куда сборка пишет предупреждения: журнал или никуда (noWarn),
+// когда считают ответ, а конфиг не собирают.
+type warnFunc func(format string, args ...interface{})
+
+func noWarn(string, ...interface{}) {}
+
+// static — outbound'ы шаблона (staticOutbounds): по ним видно, что помощник
+// handshake_detour может увести напрямую или в блок.
+func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.RawMessage, chainDetour bool, warn warnFunc) (*ParsedCache, graphLosses) {
 	if cache == nil || (len(cache.Outbounds) == 0 && len(cache.Endpoints) == 0) {
 		return cache, graphLosses{}
 	}
@@ -151,7 +206,7 @@ func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainD
 		}
 		e.dropped = true
 		delete(finalTags, e.tag)
-		debuglog.WarnLog("build: outbound %q removed from the config: %s", e.tag, why)
+		warn("build: outbound %q removed from the config: %s", e.tag, why)
 	}
 
 	// dropDetourCarrier — выброс носителя перехода, замкнувшего кольцо, плюс
@@ -215,28 +270,37 @@ func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainD
 		strippedByKey[key].Nodes = append(strippedByKey[key].Nodes, e.tag)
 	}
 
-	// dropChain — правило 7: цепочка снята конфликтом перехвата, запись в
-	// отчёт с кодом на источник цепочки.
+	// dropCoded — выброс записи с кодом реестра в отчёт на её источник.
 	var warnings []GraphWarning
-	dropChain := func(c *graphEntry, code string, params map[string]string, why string) {
-		if c.dropped {
+	dropCoded := func(e *graphEntry, code string, params map[string]string, why string) {
+		if e.dropped {
 			return
 		}
-		drop(c, why)
-		origin := cache.NodeOrigins[c.tag]
+		drop(e, why)
+		origin := cache.NodeOrigins[e.tag]
+		warnings = append(warnings, GraphWarning{
+			SourceID:    origin.SourceID,
+			SourceLabel: origin.SourceLabel,
+			Subject:     e.tag,
+			Code:        code,
+			Params:      params,
+			Reason:      why,
+		})
+	}
+	// dropChain — правило 7: цепочка снята конфликтом перехвата.
+	dropChain := func(c *graphEntry, code string, params map[string]string, why string) {
 		p := map[string]string{"chain": c.tag}
 		for k, v := range params {
 			p[k] = v
 		}
-		warnings = append(warnings, GraphWarning{
-			SourceID:    origin.SourceID,
-			SourceLabel: origin.SourceLabel,
-			Subject:     c.tag,
-			Code:        code,
-			Params:      p,
-			Reason:      why,
-		})
+		dropCoded(c, code, p, why)
 	}
+	// dropHandshake — узел, которому не через кого открыться.
+	dropHandshake := func(e *graphEntry, why string) {
+		dropCoded(e, "handshake_detour_unavailable", map[string]string{"tag": e.tag, "target": e.handshakeDetour()}, why)
+	}
+
+	terminals, staticMembers := exitMap(static, entries)
 
 	// Fixpoint: каждое исправление может открыть следующее. Верхняя граница —
 	// защитная: каждый содержательный проход удаляет узел или ребро, их
@@ -247,14 +311,17 @@ func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainD
 			if e.dropped || e.m == nil {
 				continue
 			}
-			if sanitizeEntryRefs(e, byTag, finalTags, drop, stripDetour) {
+			if sanitizeEntryRefs(e, byTag, finalTags, drop, stripDetour, dropHandshake, warn) {
 				changed = true
 			}
 		}
-		if pruneChainLeavesUnderGroups(entries, byTag) {
+		if pruneChainLeavesUnderGroups(entries, byTag, warn) {
 			changed = true
 		}
-		if breakDependencyCycle(entries, byTag, drop, dropDetourCarrier) {
+		if breakDependencyCycle(entries, byTag, !changed, drop, dropDetourCarrier, dropHandshake, warn) {
+			changed = true
+		}
+		if !changed && dropHandshakeWithoutExit(entries, terminals, staticMembers, dropHandshake) {
 			changed = true
 		}
 		// Правило 7 — только на устоявшемся графе: висячие ссылки и кольца по
@@ -293,15 +360,19 @@ type graphLosses struct {
 
 // sanitizeEntryRefs — правила 1–3 для одной записи. Возвращает true, если
 // что-то изменилось.
-func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags map[string]bool, drop func(*graphEntry, string), stripDetour func(*graphEntry, string)) bool {
+func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags map[string]bool, drop func(*graphEntry, string), stripDetour, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
 	changed := false
 
 	// Контракт 1.1.171: висячий detour снимается, узел остаётся, источник
 	// получает detour_unavailable.
 	if d, _ := e.m["detour"].(string); d != "" && !finalTags[d] {
-		debuglog.WarnLog("build: %q has detour target %q missing from the final config — hop removed, the node connects directly (detour_unavailable)", e.tag, d)
+		warn("build: %q has detour target %q missing from the final config — hop removed, the node connects directly (detour_unavailable)", e.tag, d)
 		stripDetour(e, d)
 		changed = true
+	}
+	if d := e.handshakeDetour(); d != "" && !finalTags[d] {
+		dropHandshake(e, "it is opened through “"+d+"”, which is not in the final config")
+		return true
 	}
 
 	switch {
@@ -325,7 +396,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 		// Правило 6 — не про рёбра, а про опции самой группы, поэтому идёт
 		// до разбора состава: пара interval/idle_timeout ломает старт даже у
 		// группы, чей состав безупречен.
-		if sanitizeURLTestTimings(e) {
+		if sanitizeURLTestTimings(e, warn) {
 			changed = true
 		}
 		members := e.members()
@@ -339,7 +410,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 			}
 		}
 		if len(lost) > 0 {
-			debuglog.WarnLog("build: group %q: members %v do not exist in the final config — excluded from the members", e.tag, lost)
+			warn("build: group %q: members %v do not exist in the final config — excluded from the members", e.tag, lost)
 			e.setMembers(kept)
 			changed = true
 		}
@@ -348,7 +419,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 			return true
 		}
 		if def, _ := e.m["default"].(string); def != "" && !containsString(kept, def) {
-			debuglog.WarnLog("build: group %q: default %q is outside the members — replaced with %q", e.tag, def, kept[0])
+			warn("build: group %q: default %q is outside the members — replaced with %q", e.tag, def, kept[0])
 			e.m["default"] = kept[0]
 			e.dirty = true
 			changed = true
@@ -360,7 +431,7 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 // pruneChainLeavesUnderGroups — правило 4: множество групп, достижимых как
 // позиция ≥ 1 какой-либо цепочки (транзитивно через вложенные группы), не
 // должно содержать цепочек в участниках.
-func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphEntry) bool {
+func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphEntry, warn warnFunc) bool {
 	// Стартовое множество: группы, на которые ссылаются позиции ≥ 1.
 	queue := make([]string, 0, 8)
 	seen := make(map[string]bool, 8)
@@ -402,7 +473,7 @@ func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphE
 			kept = append(kept, ref)
 		}
 		if len(lost) > 0 {
-			debuglog.WarnLog("build: group %q sits at chain position ≥ 1 — chains %v excluded from its members (the core allows a nested chain only as the first position)", tag, lost)
+			warn("build: group %q sits at chain position ≥ 1 — chains %v excluded from its members (the core allows a nested chain only as the first position)", tag, lost)
 			g.setMembers(kept)
 			changed = true
 			// Пустая группа и default вне состава доработаются правилом 2
@@ -412,93 +483,285 @@ func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphE
 	return changed
 }
 
-// breakDependencyCycle — правило 5: DFS по рёбрам detour/member/позиция.
-// Разрывает ПЕРВОЕ найденное кольцо (по ребру, замкнувшему цикл) и
-// возвращает true; фикспойнт-цикл вызовет её снова, пока колец не останется.
-func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string)) bool {
+// findRing — обход в глубину от starts по рёбрам записей; один на сборку и на
+// проверку правки до записи (LinkGraph). to пуст — первое найденное кольцо,
+// его рёбра по порядку, последнее замыкает. to задан — путь от одного из
+// starts до тега to. nil — не найдено.
+func findRing(starts []*graphEntry, byTag map[string]*graphEntry, to string) []graphRef {
+	return walkRings(starts, byTag, to, nil)
+}
+
+// walkRings — findRing, который найденное кольцо сперва отдаёт в cut: ответ ≥ 0 —
+// номер снимаемого ребра кольца, и обход идёт дальше от записи, у которой его
+// сняли; -1 — остановиться и вернуть кольцо. Если ребро — detour или позиция,
+// cut выбросил саму запись. Итог тот же, что у обхода с начала после каждого
+// снятия: у подписки, которая ходит через Направление, колец столько же, сколько
+// узлов, и начинать заново на каждом долго. Состав групп правится перед возвратом.
+func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cut func(ring []graphRef) int) []graphRef {
+	gone := map[*graphEntry]map[string]bool{}
+	defer func() {
+		for e, refs := range gone {
+			e.dropMembers(refs)
+		}
+	}()
 	const (
 		white = 0
 		grey  = 1
 		black = 2
 	)
-	color := make(map[string]int, len(entries))
-
-	type edge struct {
-		from *graphEntry
-		ref  string
-		kind string // "detour" | "member" | "chain"
-	}
-	var found *edge
-
-	type tref struct{ ref, kind string }
-
+	color := make(map[string]int)
+	var path []graphRef
+	var back *graphEntry // запись, к которой обход возвращается после снятия
 	var visit func(e *graphEntry) bool
 	visit = func(e *graphEntry) bool {
 		color[e.tag] = grey
-		memberKind := "member"
-		if e.isChain() {
-			memberKind = "chain"
-		}
-		refs := make([]tref, 0, 8)
-		for _, r := range e.members() {
-			refs = append(refs, tref{r, memberKind})
-		}
-		if d, _ := e.m["detour"].(string); d != "" {
-			refs = append(refs, tref{d, "detour"})
-		}
-		for _, r := range refs {
+		for _, r := range e.refs() {
+			if to != "" && r.ref == to {
+				path = append(path, r)
+				return true
+			}
 			t := byTag[r.ref]
-			if t == nil || t.dropped || t.m == nil {
+			if t == nil || t.dropped || t.m == nil || gone[e][r.ref] {
 				continue
 			}
 			switch color[r.ref] {
 			case grey:
-				found = &edge{from: e, ref: r.ref, kind: r.kind}
-				return true
+				if to != "" {
+					continue
+				}
+				path = append(path, r)
+				at := 0
+				for i := range path {
+					if path[i].from == t {
+						at = i
+						break
+					}
+				}
+				i := -1
+				if cut != nil {
+					i = cut(path[at:])
+				}
+				if i < 0 {
+					path = path[at:]
+					return true
+				}
+				off := path[at+i]
+				path = path[:len(path)-1]
+				if off.kind == "member" {
+					if gone[off.from] == nil {
+						gone[off.from] = map[string]bool{}
+					}
+					gone[off.from][off.ref] = true
+				}
+				switch {
+				case e.dropped:
+					color[e.tag] = black
+					return false
+				case off.from != e:
+					back = off.from
+					color[e.tag] = white
+					return false
+				}
 			case white:
+				path = append(path, r)
 				if visit(t) {
 					return true
+				}
+				path = path[:len(path)-1]
+				if back == e {
+					back = nil
+				} else if back != nil {
+					color[e.tag] = white
+					return false
 				}
 			}
 		}
 		color[e.tag] = black
 		return false
 	}
-
-	for _, e := range entries {
-		if e.dropped || e.m == nil || e.tag == "" {
+	for _, e := range starts {
+		if e.dropped || e.m == nil || e.tag == "" || color[e.tag] != white {
 			continue
 		}
-		if color[e.tag] == white {
-			if visit(e) {
-				break
-			}
+		if visit(e) {
+			return path
 		}
 	}
-	if found == nil {
-		return false
-	}
+	return nil
+}
 
+// breakDependencyCycle — правило 5: DFS по рёбрам detour/member/позиция.
+// Кольца, которые рвутся составом группы, снимаются за один обход, если висячие
+// ссылки уже разобраны (calm); выброс записи
+// и опустевшая группа меняют граф сильнее, и на них обход останавливается.
+// true — что-то изменилось: фикспойнт вызовет снова, пока колец не останется.
+func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, calm bool, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
+	left := map[*graphEntry]int{}
+	changed := false
+	ring := walkRings(entries, byTag, "", func(ring []graphRef) int {
+		breaks := ringBreaks(ring)
+		if !calm || len(breaks) != 1 || breaks[0].kind != "member" {
+			return -1
+		}
+		g := breaks[0].from
+		if _, seen := left[g]; !seen {
+			uniq := map[string]bool{}
+			for _, m := range g.members() {
+				if t := byTag[m]; t == nil || !t.dropped {
+					uniq[m] = true
+				}
+			}
+			left[g] = len(uniq)
+		}
+		if left[g] <= 1 {
+			return -1
+		}
+		left[g]--
+		changed = true
+		warnMemberRing(breaks[0], warn)
+		return ringIndex(ring, breaks[0])
+	})
+	if ring == nil {
+		return changed
+	}
+	for _, found := range ringBreaks(ring) {
+		breakRing(found, drop, dropDetourCarrier, dropHandshake, warn)
+	}
+	return true
+}
+
+// exitMap — прямые и блокирующие выходы (по типу) и состав групп шаблона.
+func exitMap(static []json.RawMessage, entries []*graphEntry) (terminals map[string]bool, members map[string][]string) {
+	terminals, members = map[string]bool{}, map[string][]string{}
+	note := func(e *graphEntry) {
+		if t := e.typ(); t == "direct" || t == "block" {
+			terminals[e.tag] = true
+		}
+	}
+	for _, raw := range static {
+		e := &graphEntry{}
+		if json.Unmarshal(raw, &e.m) != nil || e.m == nil {
+			continue
+		}
+		e.tag, _ = e.m["tag"].(string)
+		note(e)
+		members[e.tag] = config.ExitMembers(e.typ(), e.members())
+	}
+	for _, e := range entries {
+		if e.m != nil {
+			note(e)
+		}
+	}
+	return terminals, members
+}
+
+// dropHandshakeWithoutExit — узел с handshake_detour, чей помощник может увести
+// напрямую или в блок, удаляется: он вышел бы со своей страной или не открылся бы. Обычно его снимает генератор; сюда доходит группа, опустевшая здесь.
+func dropHandshakeWithoutExit(entries []*graphEntry, terminals map[string]bool, static map[string][]string, dropHandshake func(*graphEntry, string)) bool {
+	var members map[string][]string
+	changed := false
+	for _, e := range entries {
+		if e.dropped || e.m == nil || e.handshakeDetour() == "" {
+			continue
+		}
+		if members == nil {
+			members = make(map[string][]string, len(static))
+			for tag, list := range static {
+				members[tag] = list
+			}
+			for _, g := range entries {
+				if !g.dropped && g.m != nil {
+					members[g.tag] = config.ExitMembers(g.typ(), g.members())
+				}
+			}
+		}
+		if config.CanReachTerminal(e.handshakeDetour(), terminals, members) {
+			dropHandshake(e, "it is opened through “"+e.handshakeDetour()+"”, which can lead directly or to a block")
+			changed = true
+		}
+	}
+	return changed
+}
+
+// ringBreaks — рёбра, по которым рвётся кольцо.
+//
+// Кольцо, замкнутое ссылкой detour, рвётся составом ближайшей перед ней группы:
+// сервер через `vpn ①`, который предлагает `proxy-out`, а тот берёт все серверы,
+// уходит из состава `proxy-out` и остаётся в конфиге — тот же принцип, что у
+// сервера прямо через Направление (решение владельца 13.12.2026). Групп в кольце
+// нет — выпадает носитель. В кольце со ссылкой handshake_detour — то же от неё, а
+// без групп — все ссылки detour и handshake_detour кольца. Иначе — замкнувшее ребро.
+func ringBreaks(ring []graphRef) []graphRef {
+	at := -1
+	for i, r := range ring {
+		if r.kind == handshakeDetourKey {
+			at = i
+		}
+	}
+	last := len(ring) - 1
+	if at < 0 {
+		if ring[last].kind == "detour" {
+			for i := last; i >= 0; i-- {
+				if ring[i].kind == "member" {
+					return ring[i : i+1]
+				}
+			}
+		}
+		return ring[last:]
+	}
+	var out []graphRef
+	for i := range ring {
+		r := ring[(at-i+len(ring))%len(ring)]
+		switch r.kind {
+		case "member":
+			return []graphRef{r}
+		case "detour", handshakeDetourKey:
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// breakRing разрывает кольцо по ребру found.
+func breakRing(found graphRef, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) {
 	switch found.kind {
+	case handshakeDetourKey:
+		dropHandshake(found.from, "it is opened through “"+found.ref+"”, and the way from there leads back to it")
 	case "detour":
 		// SPEC 113-B: снять detour значило бы отправить трафик носителя напрямую
 		// — молча и вопреки настройке. Выбрасывается носитель.
-		debuglog.WarnLog("build: dependency ring through detour %q → %q — node excluded (fail-closed)", found.from.tag, found.ref)
+		warn("build: dependency ring through detour %q → %q — node excluded (fail-closed)", found.from.tag, found.ref)
 		dropDetourCarrier(found.from, "circular link: the hop to “"+found.ref+"” comes back around the chain")
 	case "chain":
 		drop(found.from, "dependency ring through position “"+found.ref+"”")
 	default: // member
-		members := found.from.members()
-		kept := members[:0]
-		for _, ref := range members {
-			if ref != found.ref {
-				kept = append(kept, ref)
-			}
-		}
-		debuglog.WarnLog("build: dependency ring: %q excluded from the members of group %q", found.ref, found.from.tag)
-		found.from.setMembers(kept)
+		warnMemberRing(found, warn)
+		found.from.dropMembers(map[string]bool{found.ref: true})
 	}
-	return true
+}
+
+func warnMemberRing(r graphRef, warn warnFunc) {
+	warn("build: dependency ring: %q excluded from the members of group %q", r.ref, r.from.tag)
+}
+
+func (e *graphEntry) dropMembers(gone map[string]bool) {
+	members := e.members()
+	kept := members[:0]
+	for _, ref := range members {
+		if !gone[ref] {
+			kept = append(kept, ref)
+		}
+	}
+	e.setMembers(kept)
+}
+
+func ringIndex(ring []graphRef, r graphRef) int {
+	for i := range ring {
+		if ring[i] == r {
+			return i
+		}
+	}
+	return -1
 }
 
 // rebuildEntries собирает записи обратно в срез кэша.

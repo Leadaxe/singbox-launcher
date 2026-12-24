@@ -91,11 +91,14 @@ func TestDefaultWizardFlow_NextNextFinish(t *testing.T) {
 	// CustomRules; user adds rules via +Add Rule / Library (presets). This test
 	// covers the preview/save pipeline with whatever default model state the
 	// template seeds (currently nothing; preset bundles add their own state.Rules).
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	_ = options
 	model.RulesLibraryMerged = true
 
-	EnsureFinalSelected(model, options)
+	// Разбор узлов дал бы основное Направление; выбор пуст — ставится умолчание шаблона.
+	model.GeneratedOutbounds = []string{`{"tag":"proxy-out","type":"selector","outbounds":["direct-out"]}`}
+	EnsureFinalSelected(model)
+	if model.SelectedFinalOutbound != "proxy-out" {
+		t.Fatalf("умолчание Default direction: %q", model.SelectedFinalOutbound)
+	}
 	ApplyWizardDNSTemplate(model)
 	ApplyDNSVarsFromSettingsToModel(model)
 
@@ -104,7 +107,7 @@ func TestDefaultWizardFlow_NextNextFinish(t *testing.T) {
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
 	// Generate preview config (page 3 of wizard)
-	previewText, err := BuildPreviewConfig(model)
+	previewText, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("Preview generation failed: %v", err)
 	}
@@ -117,7 +120,7 @@ func TestDefaultWizardFlow_NextNextFinish(t *testing.T) {
 	}
 
 	// Generate save config (final generation)
-	saveText, err := BuildPreviewConfig(model)
+	saveText, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("Save generation failed: %v", err)
 	}
@@ -160,8 +163,6 @@ func TestWizardFlowWithCustomRules(t *testing.T) {
 	// CustomRules; user adds rules via +Add Rule / Library (presets). This test
 	// covers the preview/save pipeline with whatever default model state the
 	// template seeds (currently nothing; preset bundles add their own state.Rules).
-	options := EnsureDefaultAvailableOutbounds(GetAvailableOutbounds(model))
-	_ = options
 	model.RulesLibraryMerged = true
 
 	// Add custom rule (user action)
@@ -180,14 +181,19 @@ func TestWizardFlowWithCustomRules(t *testing.T) {
 	}
 	model.CustomRules = append(model.CustomRules, customRule)
 
-	EnsureFinalSelected(model, options)
+	// Разбор узлов дал бы основное Направление; выбор пуст — ставится умолчание шаблона.
+	model.GeneratedOutbounds = []string{`{"tag":"proxy-out","type":"selector","outbounds":["direct-out"]}`}
+	EnsureFinalSelected(model)
+	if model.SelectedFinalOutbound != "proxy-out" {
+		t.Fatalf("умолчание Default direction: %q", model.SelectedFinalOutbound)
+	}
 	ApplyWizardDNSTemplate(model)
 
 	// SPEC 045 hardening: build pipeline now requires local SRS files.
 	stubLocalSRSForRules(t, execDir, model.CustomRules)
 
 	// Generate config
-	configText, err := BuildPreviewConfig(model)
+	configText, err := BuildRemoteConfig(model)
 	if err != nil {
 		t.Fatalf("Config generation failed: %v", err)
 	}

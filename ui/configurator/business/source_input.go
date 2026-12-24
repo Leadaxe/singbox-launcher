@@ -24,6 +24,7 @@
 package business
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -96,6 +97,26 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 	// целиком: построчный классификатор раскрошил бы его на строки.
 	if recs, ok := subscription.LabelRecordInput(input); ok {
 		return parseLabelRecordInput(recs, res, next)
+	}
+
+	// Профиль OpenVPN (SPEC 222): текст целиком — один узел. Отказ отдаётся
+	// словами кода: человек должен узнать, чего в профиле не хватает.
+	if subscription.IsProfileText(input) {
+		mat, tag, named, perr := config.MaterializeProfileNode(input)
+		if perr != nil {
+			return nil, errors.New(subscription.RejectText(perr, locale.GetLang()))
+		}
+		res.Nodes = append(res.Nodes, corestate.Node{
+			Kind:     corestate.SourceKindServer,
+			Enabled:  true,
+			Tag:      tag,
+			Body:     mat.Body,
+			Origin:   &corestate.Origin{Kind: mat.OriginKind, Raw: mat.OriginRaw},
+			Warnings: mat.Warnings,
+		})
+		res.URIOf = append(res.URIOf, "")
+		res.Unnamed = append(res.Unnamed, !named)
+		return res, nil
 	}
 
 	// Запись хранения (kind: folder/server/…) — раньше sing-box JSON: у неё
@@ -191,6 +212,11 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 			Origin:   &corestate.Origin{Kind: mat.OriginKind, Raw: mat.OriginRaw},
 			Warnings: mat.Warnings,
 		})
+		// Блок `.conf` без комментария с именем получает меткой адрес сервера:
+		// это подстановка, а не имя, и имя файла её заменяет.
+		if material != uri && tag == confPeerAddress(mat.Body) {
+			unnamed = true
+		}
 		res.URIOf = append(res.URIOf, uri)
 		res.Unnamed = append(res.Unnamed, unnamed)
 	}
@@ -227,6 +253,19 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 	}
 
 	return res, nil
+}
+
+// confPeerAddress — адрес первого пира в теле узла; "" — пиров нет.
+func confPeerAddress(body json.RawMessage) string {
+	var b struct {
+		Peers []struct {
+			Address string `json:"address"`
+		} `json:"peers"`
+	}
+	if json.Unmarshal(body, &b) != nil || len(b.Peers) == 0 {
+		return ""
+	}
+	return b.Peers[0].Address
 }
 
 // silentTiming — заглушка тайминга для `classifyInputLines`.

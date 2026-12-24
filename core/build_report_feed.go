@@ -14,6 +14,7 @@
 package core
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -38,6 +39,31 @@ const (
 	// reportBuiltFromNodesAtText — чем собран конфиг, раз свежих узлов нет.
 	reportBuiltFromNodesAtText = "; config built from nodes fetched at %s"
 )
+
+// StartBuildReportFromNodes открывает попытку отчёта и кладёт в неё всё, что
+// известно до сборки: итог эмиссии узлов и деградации последнего обновления
+// подписок (из состояния: тел сборка не читает). machineID — чья сборка, ""
+// — этого компьютера.
+//
+// Пустой итог тоже пишется: чистая сборка обязана снять прежние ⚠.
+func StartBuildReportFromNodes(machineID string, res *config.OutboundGenerationResult, sources []state.Source) config.BuildGeneration {
+	gen := config.StartBuildReportFor(machineID)
+	FeedBuildReportFromParser(gen, res)
+	FeedBuildReportFromFetchStatus(gen, sources)
+	return gen
+}
+
+// BuildConfigReported — сборка конфига из входов с записью её потерь в попытку
+// gen. Один вход у сборки этого компьютера, вкладки Final и конфига машины.
+// Конфиг не собрался — в отчёт здесь не пишется ничего.
+func BuildConfigReported(gen config.BuildGeneration, in build.Inputs) (build.Result, error) {
+	res, err := build.Build(in)
+	if err != nil {
+		return build.Result{}, err
+	}
+	FeedBuildReportFromBuild(gen, res)
+	return res, nil
+}
 
 // FeedBuildReportFromParser кладёт в отчёт всё, что знает ПАРСЕРНАЯ стадия:
 // исключённые источники, несобравшиеся цепочки, деградацию naive.
@@ -119,6 +145,18 @@ func FeedBuildReportFromParser(gen config.BuildGeneration, res *config.OutboundG
 	// Узлы, которые ядру не по силам: сняты, конфиг собран. Молчание тут
 	// читалось бы как баг парсера — «узлы были, узлов нет».
 	for _, skip := range res.CoreSkips {
+		if skip.Tag != "" {
+			entries = append(entries, config.BuildReportEntry{
+				Kind:        config.BuildReportEmitDegraded,
+				Subject:     skip.SourceLabel,
+				SourceID:    skip.SourceID,
+				SourceLabel: skip.SourceLabel,
+				Reason:      skip.Reason,
+				Code:        skip.Code,
+				Params:      skip.Params(),
+			})
+			continue
+		}
 		entries = append(entries, config.BuildReportEntry{
 			Kind:      config.BuildReportCoreUnsupported,
 			Subject:   skip.Scheme,
@@ -269,6 +307,16 @@ func feedParserDiagnosticsOnFailure(res *config.OutboundGenerationResult) {
 	FeedBuildReportFromParser(config.StartBuildReport(), res)
 }
 
+// FeedBuildReportFromBuild кладёт в отчёт всё, что знает о потерях сама
+// сборка (build.Result). Новый вид потери добавляется здесь.
+func FeedBuildReportFromBuild(gen config.BuildGeneration, res build.Result) {
+	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
+	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
+	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
+	FeedBuildReportFromRouteLosses(gen, res)
+	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
+}
+
 // FeedBuildReportFromSanitizer кладёт в отчёт потери ПОСЛЕДНЕГО РУБЕЖА:
 // узлы, выброшенные граф-санитайзером за кольцо через detour, — одна запись
 // nodes_dropped на источник («Источник X: снято N узлов»), по ней
@@ -392,12 +440,30 @@ func FeedBuildReportFromTemplate(gen config.BuildGeneration, warnings []template
 	config.AddBuildReportEntries(gen, entries)
 }
 
+// feedBuildReportFromFailure кладёт в отчёт, почему попытка не дала config.json:
+// любая ошибка после её начала. Готовым отчёт не становится — это признак
+// состоявшейся сборки (FinishBuildReport). Отменённый запуск причиной не считается.
+func feedBuildReportFromFailure(gen config.BuildGeneration, err error) {
+	if err == nil || errors.Is(err, errStartCancelled) {
+		return
+	}
+	var rejected *ConfigRejectedError
+	if errors.As(err, &rejected) {
+		err = rejected.Err
+	}
+	config.AddBuildReportEntries(gen, []config.BuildReportEntry{{
+		Kind:   config.BuildReportFailed,
+		Reason: locale.Tf("The new config was not applied: %v", UserError(err)),
+	}})
+}
+
 // FeedBuildReportFromRouteLosses кладёт в отчёт ссылки маршрута и DNS на тег,
 // которого нет в собранном конфиге (SPEC 204; как в L×Box, задача 784):
 //
 //   - снятое правило — запись с кодом `rule_target_missing` {rule, target}
 //     (контракт 1.1.194), текст UI из реестра по коду;
-//   - route.final, переведённый на vpn-1, — строка как в L×Box;
+//   - route.final, переведённый на замену, — строка с причиной:
+//     тега нет, Направление выключено, литерал цели правила, узел подписки;
 //   - DNS-сервер, выпавший из-за detour, — строка как в L×Box.
 //
 // Источника у записей нет (правило и DNS-сервер — не узлы источника), Subject
@@ -413,11 +479,24 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			Params: map[string]string{"rule": d.Rule, "target": d.Target},
 		})
 	}
-	if fin := res.RouteFinalMissing; fin != "" {
-		debuglog.WarnLog("build report: route.final %q does not exist — switched to %s", fin, build.RouteFinalFallbackTag)
+	if l := res.RouteFinalLost; l != nil {
+		reason := locale.Tf("Default route \"%s\" does not exist — traffic goes to %s.", l.Final, l.Fallback)
+		switch l.Reason {
+		case build.RouteFinalSwitchedOff:
+			reason = locale.Tf("Default route \"%s\" is switched off — traffic goes to %s.", l.Final, l.Fallback)
+		case build.RouteFinalBlocks:
+			reason = locale.Tf("Default route \"%s\" is a rule action, not an outbound — traffic is blocked via %s.", l.Final, l.Fallback)
+		case build.RouteFinalDirect:
+			reason = locale.Tf("Default route \"%s\" is a short name, not an outbound — traffic goes directly via %s.", l.Final, l.Fallback)
+		case build.RouteFinalNotOutbound:
+			reason = locale.Tf("Default route \"%s\" is not an outbound the core accepts as default — traffic goes to %s.", l.Final, l.Fallback)
+		case build.RouteFinalNotRoot:
+			reason = locale.Tf("Default route \"%s\" is a subscription node or two of your servers — traffic goes to %s.", l.Final, l.Fallback)
+		}
+		debuglog.WarnLog("build report: route.final %q %s, switched to %s", l.Final, l.Reason, l.Fallback)
 		entries = append(entries, config.BuildReportEntry{
 			Kind:   config.BuildReportEmitDegraded,
-			Reason: locale.Tf("Default route \"%s\" does not exist — traffic goes to vpn-1.", fin),
+			Reason: reason,
 		})
 	}
 	for _, d := range res.DNSDetoursMissing {
@@ -438,7 +517,7 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			reason = locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" is a subscription node or two of your servers.", d.Rule, d.Target)
 			code, params = "dns_detour_not_root", map[string]string{"server": d.Rule, "target": d.Target}
 		}
-		debuglog.WarnLog("build report: %s (%s)", reason, code)
+		debuglog.WarnLog("build report: %q left out: target %q is a subscription node or an ambiguous folder node (%s)", d.Rule, d.Target, code)
 		entries = append(entries, config.BuildReportEntry{
 			Kind:   config.BuildReportEmitDegraded,
 			Reason: reason,

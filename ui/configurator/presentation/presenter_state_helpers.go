@@ -1,7 +1,7 @@
 package presentation
 
 import (
-	"encoding/json"
+	"singbox-launcher/core/mixin"
 	"strings"
 
 	"singbox-launcher/core"
@@ -36,6 +36,7 @@ func (p *WizardPresenter) restoreParserConfig(stateFile *wizardmodels.WizardStat
 	p.model.Sources = append([]wizardmodels.Source(nil), stateFile.Sources...)
 	p.model.GlobalOutbounds = append([]configtypes.Direction(nil), stateFile.Directions...)
 	p.model.WarpAccounts = stateFile.WarpAccounts
+	p.model.Mixins = mixin.Clone(stateFile.Mixins)
 
 	// Validate: на свежей миграции должна быть хотя бы пустая slice.
 	if p.model.Sources == nil {
@@ -45,19 +46,13 @@ func (p *WizardPresenter) restoreParserConfig(stateFile *wizardmodels.WizardStat
 		p.model.GlobalOutbounds = []configtypes.Direction{}
 	}
 
-	// Heal-on-empty: state.json мог быть сохранён (баг до v0.9.0.1) с пустыми
-	// connections.outbounds — Rebuild сгенерирует config.json без proxy-out /
-	// auto-proxy-out селекторов, sing-box упадёт FATAL "default outbound not
-	// found: proxy-out". Если state пустой, заполняем из template (как делает
-	// loader.go LoadConfigFromFile на cold-start). Не трогаем не-пустой
-	// state — пользователь мог явно отредактировать список.
-	if len(p.model.GlobalOutbounds) == 0 && p.model.TemplateData != nil && p.model.TemplateData.ParserConfig != "" {
-		var parsed configtypes.ParserConfig
-		if err := json.Unmarshal([]byte(p.model.TemplateData.ParserConfig), &parsed); err != nil {
-			debuglog.WarnLog("restoreParserConfig: heal-empty: failed to parse template parser_config: %v", err)
-		} else if len(parsed.ParserConfig.Outbounds) > 0 {
-			p.model.GlobalOutbounds = append([]configtypes.Direction(nil), parsed.ParserConfig.Outbounds...)
-			debuglog.InfoLog("restoreParserConfig: heal-empty: seeded %d global outbounds from template (state had empty connections.outbounds)", len(p.model.GlobalOutbounds))
+	// Пустой список Направлений (файлы версий до 0.9.0.1) заполняется из шаблона,
+	// как у сборки (build.PrepareOutboundsForGenerator). Непустой не трогаем:
+	// пользователь мог его отредактировать.
+	if len(p.model.GlobalOutbounds) == 0 {
+		if seed := p.model.TemplateData.GlobalOutbounds(); len(seed) > 0 {
+			p.model.GlobalOutbounds = seed
+			debuglog.InfoLog("restoreParserConfig: %d Directions taken from the template, the state had none", len(seed))
 		}
 	}
 
@@ -191,10 +186,6 @@ func (p *WizardPresenter) restoreDNS(sf *wizardmodels.WizardStateFile) {
 	if p.model.TemplateData != nil {
 		wizardbusiness.MigrateDNSScalarsFromPersistedToSettingsVars(sf.DNSOptions, p.model.SettingsVars, p.model.TemplateData.Vars)
 	}
-	if sf.DNSOptions != nil && sf.DNSOptions.ResolverUnset {
-		p.model.DefaultDomainResolverUnset = true
-		p.model.DefaultDomainResolver = ""
-	}
 	if sf.DNSOptions != nil {
 		wizardbusiness.LoadPersistedWizardDNS(p.model, sf.DNSOptions)
 	}
@@ -204,10 +195,9 @@ func (p *WizardPresenter) restoreDNS(sf *wizardmodels.WizardStateFile) {
 	// Идемпотентно: дедуп по tag, DNSRulesText трогаем только если пуст.
 	populateUserDNSFromState(p.model, sf.DNS)
 	// Старые state.json: тег только в config_params (до dns_* vars).
-	if !p.model.DefaultDomainResolverUnset && strings.TrimSpace(p.model.DefaultDomainResolver) == "" {
+	if strings.TrimSpace(p.model.DefaultDomainResolver) == "" {
 		if dr := p.findConfigParamValue(sf.ConfigParams, "route.default_domain_resolver"); dr != "" {
 			p.model.DefaultDomainResolver = dr
-			p.model.DefaultDomainResolverUnset = false
 		}
 	}
 	p.model.DNSTemplateListed = templateDNSListed(sf.DNS)
@@ -269,5 +259,7 @@ func (p *WizardPresenter) GetStateStore() *wizardbusiness.StateStore {
 		target = constants.ConfigTargetRemote
 		machineID = p.model.Target.MachineIDOrEmpty()
 	}
-	return wizardbusiness.NewStateStoreFor(fileServiceAdapter, target, machineID)
+	store := wizardbusiness.NewStateStoreFor(fileServiceAdapter, target, machineID)
+	store.OnCurrentState(func(s *wizardmodels.WizardStateFile) { p.onDisk = s })
+	return store
 }

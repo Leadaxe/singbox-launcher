@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "field_missing",
+      "index": 0,
+      "reason": "invalid openvpn-client profile: linkmap: узел отброшен селектором: field_missing (field=\"ifconfig\", value=\"true\")",
+      "ref": "dev tun\nremote vpn.example.com 1194\ncipher AES-256-CBC\n<secret>\n-----BEGIN OpenVPN Static key V1-----\n0123456789abcdef0123456789abcdef\n0123456789abcdef012345679abcdf00\n0123456789abcdef01234567abcdf011\n0123456789abcdef01234567bcdf0122\n0123456789abcdef01234567cdf01233\n0123456789abcdef01234567df012344\n0123456789abcdef01234567f0123455\n0123456789abcdef0123456801234566\n0123456789abcdef0123456812345677\n0123456789abcdef0123456823456788\n0123456789abcdef0123456834567899\n0123456789abcdef01234568456789aa\n0123456789abcdef0123456856789abb\n0123456789abcdef012345686789abcc\n0123456789abcdef01234568789abcdd\n0123456789abcdef0123456889abcdee\n-----END OpenVPN Static key V1-----\n</secret>"
+    }
+  ],
+  "meta": {
+    "body_kind": "ovpn"
+  },
+  "nodes": [],
+  "v": 1
+}

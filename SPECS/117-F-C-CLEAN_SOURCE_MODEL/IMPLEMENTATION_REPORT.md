@@ -110,9 +110,9 @@ W5–W6 — в рабочей копии (git-операции исполнит�
 - `ui/configurator/presentation/canonical_crud_test.go` — C1 + C7.
 - `ui/configurator/presentation/preset_toggle_canonical_test.go` — C4.
 - `ui/configurator/business/empty_model_gates_test.go` — C6.
-- `SPECS/117-F-N-CLEAN_SOURCE_MODEL/SPEC.md` — уточнена формулировка
+- `SPECS/117-F-C-CLEAN_SOURCE_MODEL/SPEC.md` — уточнена формулировка
   инварианта «Scratch снесён» (легальные одноразовые проекции Т2, см. §4).
-- `SPECS/117-F-N-CLEAN_SOURCE_MODEL/TASKS.md` — чекбоксы W5/W6.
+- `SPECS/117-F-C-CLEAN_SOURCE_MODEL/TASKS.md` — чекбоксы W5/W6.
 
 ## 2. Снесённые тесты и их причины
 

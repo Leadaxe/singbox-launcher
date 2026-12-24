@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -26,6 +25,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -117,7 +117,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 
 	if node.Server != "" {
 		body.Add(infoRow(locale.T("Server"),
-			fmt.Sprintf("%s:%d", node.Server, node.ServerPort)))
+			configtypes.AddressText(node.Server, node.ServerPort)))
 	}
 	if node.Detour != "" {
 		body.Add(infoRow(locale.T("Detour"), node.Detour))
@@ -191,7 +191,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 				lbl.SetText(formatProxyDelay(list[i]))
 			}
 		}
-		applyMemberDelays(ac.ProxiesListIn(scope))
+		applyMemberDelays(ac.APIService.ProxiesListIn(scope))
 		fetchMemberDelays := func() {
 			tr, ok := proxyTransportFor(ac, target)
 			if !ok {
@@ -217,7 +217,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		}
 		if tr, ok := proxyTransportFor(ac, target); ok && !pollCheck {
 			if src, ok := tr.(groupsChangeSource); ok {
-				trigger, stop := newThrottled(coreDelaysRefreshMinGap, fetchMemberDelays)
+				trigger, stop := fynewidget.NewThrottled(coreDelaysRefreshMinGap, fetchMemberDelays)
 				if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
 					onClosed = append(onClosed, cancel, stop)
 				} else {
@@ -523,6 +523,14 @@ func withScrollGutter(body fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewScroll(container.NewBorder(nil, nil, nil, gutter, body))
 }
 
+// wheelScrollGutter — withScrollGutter для вкладки с полями: колесо над
+// полем, обёрнутым wheel, двигает вкладку.
+func wheelScrollGutter(body fyne.CanvasObject, wheel *components.WheelThrough) *container.Scroll {
+	s := withScrollGutter(body).(*container.Scroll)
+	wheel.SetScroll(s)
+	return s
+}
+
 // finishNodeInfoWindow показывает окно без вкладок — используется, когда узла
 // нет в конфиге и показывать в JSON-вкладке нечего.
 func finishNodeInfoWindow(win fyne.Window, body *fyne.Container) {
@@ -658,7 +666,7 @@ func nodeInfoPoolSection(ac *core.AppController, target core.CoreTarget, group, 
 		for _, slot := range pool.Slots {
 			delay := "—"
 			if slot.Delay > 0 {
-				delay = fmt.Sprintf("%d ms", slot.Delay)
+				delay = locale.Tf("%d ms", slot.Delay)
 			}
 			marker := " "
 			if active != "" && slot.Tag == active {
@@ -739,8 +747,18 @@ func sectionHeader(text string) *widget.Label {
 //
 // Фиксированная: без неё каждая строка сама решает, сколько занять под ключ, и
 // колонка значений разъезжается — «Tag» и «REALITY public key» дают разный
-// отступ, читать невозможно.
-const nodeInfoKeyColumnWidth = 110
+// отступ, читать невозможно. Ширина — по самым длинным постоянным названиям в
+// текущем языке, но не меньше 110: раньше было ровно 110, и «REALITY public
+// key» обрезался при свободном месте справа.
+func nodeInfoKeyColumnWidth() float32 {
+	w := float32(110)
+	for _, key := range []string{locale.T("REALITY public key"), locale.T("Skip cert verify")} {
+		if kw := fyne.MeasureText(key, theme.TextSize(), fyne.TextStyle{}).Width + 2*theme.InnerPadding(); kw > w {
+			w = kw
+		}
+	}
+	return w
+}
 
 // nodeInfoScrollbarGutter — отступ справа под полосу прокрутки.
 //
@@ -774,7 +792,7 @@ func infoKeyCell(key string) fyne.CanvasObject {
 
 	// Распорка задаёт колонке ключей одинаковую ширину во всех строках.
 	keySpacer := canvas.NewRectangle(color.Transparent)
-	keySpacer.SetMinSize(fyne.NewSize(nodeInfoKeyColumnWidth, 0))
+	keySpacer.SetMinSize(fyne.NewSize(nodeInfoKeyColumnWidth(), 0))
 	return container.NewStack(keySpacer, keyLabel)
 }
 
@@ -896,7 +914,7 @@ func formatLastDelay(p api.ProxyInfo) string {
 // списка серверов области — чтобы окно Info, открытое из Core runtime,
 // показывало то же, что открытое из списка.
 func withOwnDelay(ac *core.AppController, scope services.ProxyScope, p api.ProxyInfo) api.ProxyInfo {
-	for _, own := range ac.ProxiesListIn(scope) {
+	for _, own := range ac.APIService.ProxiesListIn(scope) {
 		if own.Name == p.Name {
 			if own.Delay != 0 && !own.DelayFromCore {
 				p.Delay = own.Delay
@@ -938,47 +956,6 @@ type groupsChangeSource interface {
 // coreDelaysRefreshMinGap — не чаще чего окна перечитывают замеры ядра по его
 // событиям: при url-тесте большой группы кадры идут пачкой.
 const coreDelaysRefreshMinGap = time.Second
-
-// newThrottled оборачивает fn: вызовы trigger сливаются так, что fn идёт не
-// чаще раза в gap, а последний сигнал не теряется (отложенный запуск). fn
-// зовётся в своей горутине. stop гасит отложенный запуск.
-func newThrottled(gap time.Duration, fn func()) (trigger func(), stop func()) {
-	var mu sync.Mutex
-	var last time.Time
-	var timer *time.Timer
-	stopped := false
-	trigger = func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if stopped || timer != nil {
-			return
-		}
-		wait := gap - time.Since(last)
-		if wait < 0 {
-			wait = 0
-		}
-		timer = time.AfterFunc(wait, func() {
-			mu.Lock()
-			timer = nil
-			last = time.Now()
-			dead := stopped
-			mu.Unlock()
-			if !dead {
-				fn()
-			}
-		})
-	}
-	stop = func() {
-		mu.Lock()
-		defer mu.Unlock()
-		stopped = true
-		if timer != nil {
-			timer.Stop()
-			timer = nil
-		}
-	}
-	return trigger, stop
-}
 
 // groupSelectionSource — транспорт, умеющий пушить смену выбранного узла
 // группы (gRPC SubscribeGroups). Clash-транспорт его не реализует — там

@@ -1,0 +1,25 @@
+{
+  "_": "Ключ handshake_detour переходит в новую форму под тем же именем (контракт 1.1.261).",
+  "core": "1.15.0-lx.1-rc.10",
+  "config": {
+    "outbounds": [
+      {
+        "type": "direct",
+        "tag": "direct"
+      },
+      {
+        "type": "masque",
+        "tag": "w",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3",
+        "handshake_detour": "direct"
+      }
+    ],
+    "endpoints": []
+  }
+}

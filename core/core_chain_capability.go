@@ -20,27 +20,12 @@
 package core
 
 import (
-	"os"
-	"os/exec"
 	"regexp"
 	"strings"
-	"time"
-
-	"singbox-launcher/internal/debuglog"
-	"singbox-launcher/internal/platform"
 )
 
 // chainBuildTag — тег сборки ядра, дающий тип `chain`.
 const chainBuildTag = "with_lx_chain"
-
-// chainSupportVerdict — кэш вердикта, ключ — (mtime, size) бинаря ядра:
-// переустановка ядра внутри сессии обязана перепроверяться.
-type chainSupportVerdict struct {
-	binMtime  time.Time
-	binSize   int64
-	supported bool
-	reason    string
-}
 
 // CoreSupportsChain сообщает, умеет ли установленное ядро outbound'ы типа
 // `chain`, и человекочитаемую причину, если нет.
@@ -48,44 +33,11 @@ func (ac *AppController) CoreSupportsChain() (bool, string) {
 	if ac == nil || ac.FileService == nil {
 		return true, ""
 	}
-	singboxPath := ac.FileService.SingboxPath
-	if resolved, err := exec.LookPath(singboxPath); err == nil {
-		singboxPath = resolved
-	}
-	st, err := os.Stat(singboxPath)
-	if err != nil {
+	info := ac.coreBinary.info(ac.FileService.SingboxPath)
+	if info == nil {
 		return true, "" // ядра нет — пробовать нечего, check всё равно не запустится
 	}
-
-	ac.chainSupportCacheMu.Lock()
-	defer ac.chainSupportCacheMu.Unlock()
-	if c := ac.chainSupportCache; c != nil && c.binMtime.Equal(st.ModTime()) && c.binSize == st.Size() {
-		return c.supported, c.reason
-	}
-
-	supported, reason := probeChainSupport(singboxPath)
-	ac.chainSupportCache = &chainSupportVerdict{
-		binMtime:  st.ModTime(),
-		binSize:   st.Size(),
-		supported: supported,
-		reason:    reason,
-	}
-	if !supported {
-		debuglog.WarnLog("CoreSupportsChain: %s", reason)
-	}
-	return supported, reason
-}
-
-// probeChainSupport запускает `sing-box version` и читает вердикт из тегов.
-func probeChainSupport(singboxPath string) (bool, string) {
-	cmd := exec.Command(singboxPath, "version")
-	platform.PrepareCommand(cmd)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		debuglog.WarnLog("probeChainSupport: sing-box version failed: %v", err)
-		return true, ""
-	}
-	return chainVerdictFromVersionOutput(string(output))
+	return info.chainSupported, info.chainReason
 }
 
 // chainVerdictFromVersionOutput — чистая часть пробы, проверяемая тестом.

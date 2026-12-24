@@ -224,7 +224,7 @@ func nodeDocEntries(doc map[string]json.RawMessage) ([]json.RawMessage, error) {
 // NodeBodyGoesToEndpoints — уедет ли тело узла в `endpoints[]`, а не в
 // `outbounds[]`.
 //
-// Признак читается ТЕМ ЖЕ предикатом, что на эмиссии (EmitNodeJSONs →
+// Признак читается ТЕМ ЖЕ предикатом, что на эмиссии (EmitNodeJSONsFor →
 // IsEndpointScheme): второй предикат разошёлся бы с первым, и документ
 // показывал бы узел не в той секции, в которой он окажется в конфиге.
 func NodeBodyGoesToEndpoints(body json.RawMessage) bool {
@@ -240,7 +240,7 @@ func NodeBodyGoesToEndpoints(body json.RawMessage) bool {
 // RenderNodeDocument собирает документ из тела узла — обратная операция
 // ParseNodeDocument для отрисовки вкладки JSON.
 //
-// Секция тела выбирается той же схемой, что при эмиссии (EmitNodeJSONs): узел,
+// Секция тела выбирается той же схемой, что при эмиссии (EmitNodeJSONsFor): узел,
 // который уедет в `endpoints[]`, и в документе показывается там же.
 func RenderNodeDocument(body json.RawMessage, isEndpoint bool) (string, error) {
 	// json.RawMessage у тела, а не карта: MarshalIndent переиндентирует

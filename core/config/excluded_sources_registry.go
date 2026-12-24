@@ -36,17 +36,21 @@ package config
 // модели) сборка не вправе ни стирать записи текущей, ни доливать свои.
 func SetExcludedSources(gen BuildGeneration, list []SourceExclusion) {
 	buildReportMu.Lock()
-	if gen != buildReportGen {
+	a := attemptLocked(gen)
+	if a == nil {
 		buildReportMu.Unlock()
 		return
 	}
-	kept := buildReport[:0]
-	for _, e := range buildReport {
+	kept := make([]BuildReportEntry, 0, len(a.entries))
+	for _, e := range a.entries {
 		if e.Kind != BuildReportSourceExcluded {
 			kept = append(kept, e)
 		}
 	}
-	buildReport = kept
+	a.entries = kept
+	if gen == buildReportGen {
+		buildReport = kept
+	}
 	buildReportMu.Unlock()
 	AppendExcludedSources(gen, list)
 }
@@ -75,23 +79,6 @@ func AppendExcludedSources(gen BuildGeneration, list []SourceExclusion) {
 		})
 	}
 	AddBuildReportEntries(gen, entries)
-}
-
-// ExcludedSources — копия записей об исключённых источниках. Копия, а не сам
-// слайс: читатель из UI не должен уметь испортить отчёт следующей сборке.
-func ExcludedSources() []SourceExclusion {
-	buildReportMu.RLock()
-	defer buildReportMu.RUnlock()
-	var out []SourceExclusion
-	for _, e := range buildReport {
-		if e.Kind != BuildReportSourceExcluded {
-			continue
-		}
-		out = append(out, SourceExclusion{
-			SourceID: e.SourceID, SourceLabel: e.SourceLabel, Reason: e.Reason,
-		})
-	}
-	return out
 }
 
 // ExcludedSourceReason — причина исключения источника с данным ULID; пусто,

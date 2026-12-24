@@ -32,6 +32,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/ui/components"
 )
 
 // stunServers — готовые STUN-серверы поля Server
@@ -113,14 +114,14 @@ func urlCheckContent(ac *core.AppController, target core.CoreTarget) fyne.Canvas
 		body.Add(l)
 	} else {
 		var scroll *container.Scroll
-		buildDiagnosticsCheck(ac, target, body, "", false, diagHistoryFor(diagHistoryURL, target), func() {
+		wheel := components.NewWheelThrough()
+		buildDiagnosticsCheck(ac, target, body, wheel, "", false, diagHistoryFor(diagHistoryURL, target), func() {
 			if scroll != nil {
 				scroll.ScrollToTop()
 			}
 		})
-		out := withScrollGutter(body)
-		scroll, _ = out.(*container.Scroll)
-		return out
+		scroll = wheelScrollGutter(body, wheel)
+		return scroll
 	}
 	return withScrollGutter(body)
 }
@@ -167,7 +168,7 @@ func takeSTUNServer(serverEntry *widget.SelectEntry) string {
 //
 // group — tag это группа: ядро не отдаёт этапов STUN через тег, поэтому над
 // итогом — выбор группы на старте прогона (SPEC 200).
-func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, tag string, group bool) {
+func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, wheel *components.WheelThrough, tag string, group bool) {
 	tr, ok := coreToolsAvailable(ac, target)
 	if !ok {
 		return
@@ -223,7 +224,7 @@ func buildNodeSTUNCheck(ac *core.AppController, target core.CoreTarget, body *fy
 		stunCaption = locale.T("UDP request is sent through the group's current selection")
 	}
 	body.Add(diagnosticsHeader(locale.T("STUN [UDP]"), stunCaption))
-	body.Add(container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), run, serverEntry))
+	body.Add(wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), run, serverEntry)))
 	body.Add(errL)
 	body.Add(viaL)
 	body.Add(result)
@@ -270,8 +271,9 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	}
 	pathSel := widget.NewSelect(opts, nil)
 	pathSel.SetSelected(opts[0])
+	wheel := components.NewWheelThrough()
 	rows := []fyne.CanvasObject{
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), helpBtn, serverEntry),
+		wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), helpBtn, serverEntry)),
 		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
 	}
 	if local && runtime.GOOS == "darwin" {
@@ -431,9 +433,8 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	body.Add(stagesBox)
 	body.Add(result)
 	body.Add(history.box)
-	out := withScrollGutter(body)
-	scroll, _ = out.(*container.Scroll)
-	return out
+	scroll = wheelScrollGutter(body, wheel)
+	return scroll
 }
 
 // stunSaved — сохранённый прогон STUN для показа из истории (SPEC 199).

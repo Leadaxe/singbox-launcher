@@ -23,6 +23,13 @@
           "substitute": " PROMO"
         },
         {
+          "conditions": [{ "path": "type", "op": "equals", "pattern": "vless" }],
+          "action": "replace",
+          "target_path": "tls.utls.fingerprint",
+          "replacement": "firefox",
+          "create_missing": false
+        },
+        {
           "conditions": [{ "path": "tag", "op": "matches", "pattern": "^trial" }],
           "action": "disable"
         }

@@ -31,9 +31,9 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
-	"singbox-launcher/ui/configurator"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -271,17 +271,17 @@ type tailscaleCommands struct {
 // saveExitNode — Save choice. Local: запись в профиль Local и пересборка
 // bin/config.json (SaveTailscaleExitNode). Remote: запись в профиль ЭТОЙ
 // машины и пересборка её config.json тем же шагом, что Save её Мастера
-// (configurator.RebuildMachineConfig). Машине конфиг не отправляется — как
+// (RebuildMachineConfig). Машине конфиг не отправляется — как
 // и после Save Мастера; remoteWritten=true — показать тот же признак, что
 // показывает Мастер («Remote config exported»), доставка за Deploy config.
 func (c tailscaleCommands) saveExitNode(tag, value string) (remoteWritten bool, err error) {
 	if c.target.Scope != services.ScopeRemote {
 		return false, c.ac.SaveTailscaleExitNode(tag, value)
 	}
-	if err := core.WriteTailscaleExitNodeChoice(c.ac.FileService.Layout.Data, c.target.MachineID, tag, value); err != nil {
+	if err := c.ac.SaveMachineTailscaleExitNode(c.target.MachineID, tag, value); err != nil {
 		return false, err
 	}
-	if _, err := configurator.RebuildMachineConfig(c.target.MachineID); err != nil {
+	if _, err := c.ac.RebuildMachineConfig(c.target.MachineID); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -354,7 +354,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 					go func() {
 						if err := ac.TailscaleLogout(cmd.target, tag); err != nil {
 							debuglog.WarnLog("tailscale %s: logout failed", tag)
-							fyne.Do(func() { ShowError(win, err) })
+							fyne.Do(func() { dialogs.ShowError(win, err) })
 						}
 					}()
 				}, win)
@@ -436,7 +436,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 		go func() {
 			if err := ac.TailscaleSetExitNode(cmd.target, tag, stableID); err != nil {
 				debuglog.WarnLog("tailscale %s: exit node not switched", tag)
-				fyne.Do(func() { ShowError(win, err) })
+				fyne.Do(func() { dialogs.ShowError(win, err) })
 			}
 		}()
 	}
@@ -465,7 +465,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 					fyne.Do(func() {
 						if err != nil {
 							save.Enable()
-							ShowError(win, err)
+							dialogs.ShowError(win, err)
 							return
 						}
 						if remoteWritten {

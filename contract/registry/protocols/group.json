@@ -208,7 +208,7 @@
       "core/config/subscription/xray_balancer.go:xrayBalancerDefaultURL",
       "core/config/subscription/xray_json_array.go:resolveGroupMembers",
       "core/config/configtypes/types.go:SchemeGroup",
-      "core/config/outbound_generator.go:generateGroupNodeJSON"
+      "core/config/node_emit.go:generateGroupNodeJSON"
     ],
     "dart": [
       "app/lib/services/parser/singbox_config.dart:33",

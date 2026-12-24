@@ -184,24 +184,7 @@ func runGoldenScenario(t *testing.T, dir string) {
 		t.Fatalf("parse template: %v", err)
 	}
 
-	// Стартовый набор vars из state.Vars.
-	vars := stateVarsToMap(s)
-
-	dnsCfg := dnsConfigFromState(s)
-	routeCfg := routeConfigFromState(s)
-
-	ctx := BuildContext{
-		Template:   td,
-		Vars:       vars,
-		Cache:      &cache,
-		ForPreview: false,
-		DNS:        dnsCfg,
-		Route:      routeCfg,
-		Target:     TargetSpecFromState(s),
-		Preset:     presetContextFromState(s, td),
-	}
-
-	res, err := BuildConfig(ctx)
+	res, err := Build(stateInputs(s, td, &cache))
 	if err != nil {
 		t.Fatalf("BuildConfig returned error: %v", err)
 	}
@@ -349,137 +332,28 @@ func stateVarsToMap(s *state.State) map[string]string {
 	return out
 }
 
-// dnsConfigFromState — извлекает DNS-related поля из state в DNSConfig.
-//
-// Зеркало прод-функции `core.dnsConfigForUpdate` (config_service_context.go):
-// раздвоение путей обязано быть здесь тем же, что в бою, иначе golden
-// проверяет не тот конвейер, что собирает конфиг пользователю.
-//
-//   - v6/v7-состояние (есть rules[] или dns_options.servers/rules) — отсюда
-//     берутся только скаляры; servers/rules эмитятся через
-//     `MergePresetsIntoDNS` из `ctx.Preset.DNS`;
-//   - чистое v5 — `state.DNSOptions` единственный источник, читаем
-//     servers/RulesText напрямую.
-//
-// SPEC 118 W8: до перезафиксации golden-снимка в v7-форму фикстура была v4,
-// и парс наполнял легаси-зеркало `s.DNSOptions`; у v7-файла оно nil по
-// построению (см. load_v6.go), и старая ветка молча отдавала пустой DNS.
-//
-// `RulesText` reconstructируется как JSON-объект {"rules": [...]} для парсера
-// в MergeDNSSection.
-//
-// SPEC: independent_cache УДАЛЕНО — deprecated в sing-box 1.14.0; legacy
-// dns_independent_cache в state.Vars игнорируется.
-func dnsConfigFromState(s *state.State) DNSConfig {
-	if s == nil {
-		return DNSConfig{}
+// stateInputs — входы сборки из состояния, как core.stateBuildInputs, но без
+// норм записей, засева поздних пресетов и каталога наборов: в эталонах их нет.
+func stateInputs(s *state.State, td *template.TemplateData, nodes *ParsedCache) Inputs {
+	in := Inputs{
+		Template:    td,
+		Target:      TargetSpecFromState(s),
+		Vars:        stateVarsToMap(s),
+		Nodes:       nodes,
+		Rules:       s.Rules,
+		DNS:         s.DNS,
+		DNSFinal:    s.DNS.Final,
+		DNSStrategy: s.DNS.Strategy,
 	}
-	cfg := DNSConfig{}
-
-	v6Active := len(s.Rules) > 0 || len(s.DNS.Servers) > 0 || len(s.DNS.Rules) > 0
-	if v6Active {
-		cfg.Final = s.DNS.Final
-		cfg.Strategy = s.DNS.Strategy
-	} else if s.DNSOptions != nil {
-		d := s.DNSOptions
-		cfg.Servers = d.Servers
-		cfg.Final = d.Final
-		cfg.Strategy = d.Strategy
-		if len(d.Rules) > 0 {
-			raw, err := json.Marshal(map[string]interface{}{"rules": d.Rules})
-			if err == nil {
-				cfg.RulesText = string(raw)
-			}
-		}
-	}
-	// state.Vars override (canonical source после миграции SPEC 032).
 	for _, v := range s.Vars {
 		switch v.Name {
 		case "dns_final":
-			cfg.Final = v.Value
+			in.DNSFinal = v.Value
 		case "dns_strategy":
-			cfg.Strategy = v.Value
+			in.DNSStrategy = v.Value
 		}
 	}
-	return cfg
-}
-
-// presetContextFromState — зеркало прод-сборки `ctx.Preset`
-// (core.buildContextFromState). Без него v6/v7-путь эмиссии DNS и route
-// молчит: servers/rules живут в state.DNS/state.Rules и идут в конфиг
-// только через MergePresetsInto{DNS,Route}.
-//
-// DataDir/SrsCachedPaths пусты: golden-сценарии не резолвят .srs-файлы с
-// диска (кэш rule-set'ов — не предмет byte-эквивалентности сборки).
-func presetContextFromState(s *state.State, td *template.TemplateData) PresetMergeContext {
-	ctx := PresetMergeContext{
-		Target:              TargetSpecFromState(s),
-		TemplateDNSDefaults: parseGoldenTemplateDNSDefaults(td),
-	}
-	if td != nil {
-		ctx.Presets = td.Presets
-		ctx.TemplateVars = td.Vars
-	}
-	if s != nil {
-		ctx.Rules = s.Rules
-		ctx.DNS = s.DNS
-		ctx.GlobalVars = stateVarsToMap(s)
-	}
-	return ctx
-}
-
-// parseGoldenTemplateDNSDefaults — порт `core.parseTemplateDNSDefaultsFromTD`:
-// dns_options.servers[] шаблона → DNS-библиотека для MergePresetsIntoDNS.
-// Без неё пользовательский override на шаблонный сервер не находит носителя.
-func parseGoldenTemplateDNSDefaults(td *template.TemplateData) []TemplateDNSServer {
-	if td == nil || len(td.DNSOptionsRaw) == 0 {
-		return nil
-	}
-	var dnsOpt struct {
-		Servers []json.RawMessage `json:"servers"`
-	}
-	if err := json.Unmarshal(td.DNSOptionsRaw, &dnsOpt); err != nil {
-		return nil
-	}
-	return ParseTemplateDNSDefaults(dnsOpt.Servers)
-}
-
-// routeConfigFromState — извлекает custom rules + final outbound из state
-// в RouteConfig. Соответствует тому, что wizard передаёт в MergeRouteSection
-// (model.CustomRules + model.SelectedFinalOutbound).
-//
-// Для теста: SelectedFinalOutbound берём из state.Vars["dns_final"]-style
-// — но реальный wizard model.SelectedFinalOutbound заполняется из других
-// источников. Для golden-парности оставим пустым (template fallback).
-func routeConfigFromState(s *state.State) RouteConfig {
-	if s == nil {
-		return RouteConfig{}
-	}
-	// Зеркало `core.routeConfigForUpdate`: при непустом state.Rules весь emit
-	// берёт на себя MergePresetsIntoRoute — легаси-CustomRules пропускаются,
-	// иначе каждое правило попало бы в route.rules[] дважды.
-	if len(s.Rules) > 0 {
-		return RouteConfig{}
-	}
-	rules := make([]RouteRule, 0, len(s.CustomRules))
-	for _, cr := range s.CustomRules {
-		// Аналог wizard `GetEffectiveOutbound`: SelectedOutbound либо
-		// DefaultOutbound. У state.CustomRule нет explicit DefaultOutbound,
-		// но HasOutbound + DefaultOutbound поля сохраняются.
-		outbound := cr.SelectedOutbound
-		if outbound == "" {
-			outbound = cr.DefaultOutbound
-		}
-		rules = append(rules, RouteRule{
-			Enabled:     cr.Enabled,
-			Outbound:    outbound,
-			PrimaryRule: cr.Rule,
-			RuleSets:    cr.RuleSet,
-		})
-	}
-	return RouteConfig{
-		Rules: rules,
-	}
+	return in
 }
 
 // firstDiffByte возвращает индекс первого расходящегося байта в a и b.

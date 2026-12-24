@@ -170,6 +170,12 @@ func ScanSource(fset *token.FileSet, filename string, src []byte, helpers Helper
 							use(key, funcInfo{}, 0, fset.Position(bl.Pos()))
 						}
 					}
+					// Длинный текст лежит константой рядом, как у locale.T.
+					if id, ok := call.Args[p].(*ast.Ident); ok {
+						if key, ok := consts[id.Name]; ok && key != "" {
+							use(key, funcInfo{}, 0, fset.Position(id.Pos()))
+						}
+					}
 				}
 			}
 		}

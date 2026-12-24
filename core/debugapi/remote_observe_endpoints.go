@@ -9,6 +9,7 @@ package debugapi
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -110,7 +111,7 @@ func (s *Server) handleRemoteProxySwitch(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// handleRemoteProxyDelay — POST {name}: URL-тест узла НА СТОРОНЕ машины
+// handleRemoteProxyDelay — POST {name, url?, timeout_ms?}: URL-тест узла НА СТОРОНЕ машины
 // (меряется её канал, не наш).
 func (s *Server) handleRemoteProxyDelay(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -122,11 +123,16 @@ func (s *Server) handleRemoteProxyDelay(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		Name string `json:"name"`
+		Name      string `json:"name"`
+		URL       string `json:"url"`
+		TimeoutMs uint32 `json:"timeout_ms"`
 	}
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 		return
+	}
+	if req.TimeoutMs > probeMaxTimeoutMs {
+		req.TimeoutMs = probeMaxTimeoutMs
 	}
 	if strings.TrimSpace(req.Name) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "name is required"})
@@ -136,7 +142,7 @@ func (s *Server) handleRemoteProxyDelay(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	delay, err := t.Delay(req.Name)
+	delay, err := t.DelayTo(req.Name, strings.TrimSpace(req.URL), int(req.TimeoutMs))
 	if err != nil {
 		writeRemoteError(w, err)
 		return
@@ -418,7 +424,9 @@ func (s *Server) handleRemoteDNSQueries(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"events": events, "truncated": truncated})
 }
 
-// handleRemoteLogs — GET ?duration=&max=: окно лога ядра машины.
+// handleRemoteLogs — GET ?duration=&max=&level=&q=&tail=: окно лога ядра машины.
+// max считает только строки, прошедшие отбор. С tail окно собирается целиком и
+// отдаётся его конец: без него при полном буфере остались бы самые старые строки.
 //
 // Демон отдаёт кольцевой буфер при подписке, поэтому даже короткое окно
 // приносит хвост недавних строк — для «что там происходит» этого достаточно.
@@ -441,16 +449,46 @@ func (s *Server) handleRemoteLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	filter, err := logFilterOf(r.URL.Query())
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	tail := 0
+	if raw := r.URL.Query().Get("tail"); raw != "" {
+		if tail, err = strconv.Atoi(raw); err != nil || tail <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "tail must be a positive integer"})
+			return
+		}
+		if tail > logsMaxTail {
+			tail = logsMaxTail
+		}
+	}
+
 	var mu sync.Mutex
+	truncated := false
 	lines := make([]map[string]any, 0, 128)
 	full := make(chan struct{}, 1)
 	cancel, err := t.SubscribeLogLines(func(l services.LogLine) {
 		mu.Lock()
 		defer mu.Unlock()
+		if !filter.match(logLevelOf(l.Level), l.Message) {
+			return
+		}
+		line := map[string]any{"level": l.Level, "message": l.Message}
+		if tail > 0 {
+			if len(lines) == tail {
+				lines = append(lines[1:], line)
+				truncated = true
+			} else {
+				lines = append(lines, line)
+			}
+			return
+		}
 		if len(lines) >= maxEvents {
 			return
 		}
-		lines = append(lines, map[string]any{"level": l.Level, "message": l.Message})
+		lines = append(lines, line)
 		if len(lines) >= maxEvents {
 			select {
 			case full <- struct{}{}:
@@ -462,16 +500,16 @@ func (s *Server) handleRemoteLogs(w http.ResponseWriter, r *http.Request) {
 		writeRemoteError(w, err)
 		return
 	}
-	truncated := false
+	hitMax := false
 	select {
 	case <-full:
-		truncated = true
+		hitMax = true
 	case <-time.After(duration):
 	}
 	cancel()
 	mu.Lock()
 	defer mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"lines": lines, "truncated": truncated})
+	writeJSON(w, http.StatusOK, map[string]any{"lines": lines, "truncated": truncated || hitMax})
 }
 
 // handleRemoteHost — GET: телеметрия хоста машины (admin REST /admin/host).

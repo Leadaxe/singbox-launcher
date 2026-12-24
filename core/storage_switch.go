@@ -53,7 +53,7 @@ func (ac *AppController) portableSwitchBlocker(l paths.Layout) error {
 		return errors.New(locale.T("Change this in a normal start, not as administrator"))
 	case !paths.AppDirUserWritable(string(l.App), os.Getenv, runtime.GOOS, paths.ProbeWritable):
 		return errors.New(locale.T("The program folder is read-only"))
-	case ac.RunningState != nil && ac.RunningState.IsRunning():
+	case ac.CoreRunningOrStarting():
 		return errors.New(locale.T("Stop the VPN first"))
 	}
 	return nil
@@ -133,6 +133,12 @@ func (ac *AppController) SwitchPortable(on bool) (paths.SwitchReport, error) {
 	}
 	if !ac.storageSwitching.CompareAndSwap(false, true) {
 		return paths.SwitchReport{}, errors.New(locale.T("Data move in progress"))
+	}
+	// Ещё раз после флага: запуск, начавшийся между проверкой и флагом, его
+	// не видел. Начавшийся позже увидит и откажется сам.
+	if ac.CoreRunningOrStarting() {
+		ac.storageSwitching.Store(false)
+		return paths.SwitchReport{}, errors.New(locale.T("Stop the VPN first"))
 	}
 
 	var (

@@ -1,12 +1,14 @@
 package tabs
 
 import (
+	"errors"
 	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
@@ -16,6 +18,8 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -86,7 +90,7 @@ func ShowRulesLibraryDialog(p *wizardpresentation.WizardPresenter, showAddRuleDi
 		}
 		already := existingRefs[pr.ID]
 		if already {
-			labelText += "  · already added"
+			labelText += "  · " + locale.T("already added")
 		}
 
 		// Прямой ttwidget.Label.SetToolTip — тот же паттерн что работает на
@@ -179,27 +183,36 @@ func ShowRulesLibraryDialog(p *wizardpresentation.WizardPresenter, showAddRuleDi
 	fynetooltip.AddPopUpToolTipLayer(popup)
 
 	addBtn.OnTapped = func() {
-		added := 0
-		for i, pr := range presets {
-			if !picked[i] || existingRefs[pr.ID] {
-				continue
+		appendPicked := func(m *wizardmodels.WizardModel) (added int) {
+			for i, pr := range presets {
+				if !picked[i] || existingRefs[pr.ID] {
+					continue
+				}
+				ref := wizardpresentation.PresetRefForUI{
+					Ref:     pr.ID,
+					Enabled: true,
+					Vars:    map[string]string{},
+				}
+				ref.AppendTo(m)
+				added++
 			}
-			ref := wizardpresentation.PresetRefForUI{
-				Ref:     pr.ID,
-				Enabled: true,
-				Vars:    map[string]string{},
-			}
-			ref.AppendTo(model)
-			added++
+			return added
 		}
+		refusal := wizardbusiness.RelinkRefusal(model, func(after *wizardmodels.WizardModel) { appendPicked(after) })
+		if refusal != "" {
+			dialog.ShowError(errors.New(refusal), win)
+			return
+		}
+		added := appendPicked(model)
 		if added == 0 {
 			debuglog.WarnLog("library_rules_dialog: no presets added (all already present?)")
 		}
 		p.MarkAsChanged()
 		fynetooltip.DestroyPopUpToolTipLayer(popup)
 		popup.Hide()
+		// Пресет добавлен включённым: его группы, DNS и имена узлов — как у галки.
+		p.RefreshAfterPresetToggle()
 		refreshRulesTabFromPresenter(p, showAddRuleDialog)
-		p.RefreshOutboundOptions()
 	}
 
 	// ESC закрывает popup. Сохраняем предыдущий обработчик canvas для restore.

@@ -204,6 +204,18 @@ func TestDedupKeepsGroupMembershipConsistent(t *testing.T) {
 	}
 }
 
+// dedupAccepted — записи, которые пропустил бы дедуп разбора тела.
+func dedupAccepted(nodes []*configtypes.ParsedNode) []*configtypes.ParsedNode {
+	d := newSourceDedup()
+	var kept []*configtypes.ParsedNode
+	for _, n := range nodes {
+		if d.accept(n) {
+			kept = append(kept, n)
+		}
+	}
+	return kept
+}
+
 // Пустой ключ (нет сервера или креденшла) не схлопывает: иначе все безымянные
 // по секрету записи сложились бы в одну. А вот одинаковые ПО СОДЕРЖИМОМУ
 // записи без креденшла — честные дубли (семантика v1.5.1): подпись — полная
@@ -216,7 +228,7 @@ func TestDedupKeepsNodesWithoutSignature(t *testing.T) {
 		{Tag: "c", Scheme: "vless", Server: "e.com", Port: 443}, // без креденшла, но контент одинаковый…
 		{Tag: "d", Scheme: "vless", Server: "e.com", Port: 443}, // …значит дубль — схлопывается
 	}
-	if got := DedupParsedNodes(nodes); len(got) != 3 {
+	if got := dedupAccepted(nodes); len(got) != 3 {
 		t.Fatalf("получено %d узлов, ожидалось 3 — без подписи не схлопываем, контент-дубли схлопываем", len(got))
 	}
 }
@@ -228,7 +240,7 @@ func TestDedupPassesGroupNodes(t *testing.T) {
 		{Tag: "auto", Scheme: configtypes.SchemeGroup},
 		{Tag: "auto2", Scheme: configtypes.SchemeGroup},
 	}
-	if got := DedupParsedNodes(nodes); len(got) != 2 {
+	if got := dedupAccepted(nodes); len(got) != 2 {
 		t.Fatalf("получено %d узлов, ожидалось 2 — группы дедуп не трогает", len(got))
 	}
 }

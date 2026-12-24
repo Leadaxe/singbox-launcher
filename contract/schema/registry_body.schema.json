@@ -6,7 +6,7 @@
   "type": "object",
   "definitions": {
     "coreRejects": {
-      "description": "Признак отказа ядра (контракт 1.1.87, LxBox §577): нарушение правила роняет старт ВСЕГО конфига. Ставится рядом с `code` правила, которое помечает: у объекта правила (`on_invalid`, элемент `conflicts`/`requires`, `default_when`, `min_when`, `max_when`, `coerce_when`, элемент `body.relations`) — это правило; у самого поля — правила поля без своего объекта (тип, `values`, `format`, `pattern`, `required`, `forbidden_for` с кодом поля `code`), кроме кодов из `forbidden_codes`. Правило с признаком — ЖЁСТКОЕ: применяется и к авторскому телу (PARSING_PRINCIPLES §10). Без признака правило мягкое: на авторском теле оно только сообщает, предупреждение получает `applied: false`.",
+      "description": "Признак отказа ядра (контракт 1.1.87, LxBox §577): нарушение правила роняет старт ВСЕГО конфига. Ставится рядом с `code` правила, которое помечает: у объекта правила (`on_invalid`, элемент `conflicts`/`requires`, `default_when`, `min_when`, `id_space`, `max_when`, `coerce_when`, элемент `body.relations`) — это правило; у самого поля — правила поля без своего объекта (тип, `values`, `format`, `pattern`, `required`, `forbidden_for` с кодом поля `code`), кроме кодов из `forbidden_codes`. Правило с признаком — ЖЁСТКОЕ: применяется и к авторскому телу (PARSING_PRINCIPLES §10). Без признака правило мягкое: на авторском теле оно только сообщает, предупреждение получает `applied: false`.",
       "type": "boolean"
     },
     "mapperRule": {
@@ -59,6 +59,17 @@
         },
         "min": { "type": "number", "description": "Нижняя граница формы. Пустое поле — «ключ не пишется», граница его не касается." },
         "max": { "type": "number", "description": "Верхняя граница формы." },
+        "multiline": { "type": "boolean", "description": "Контракт 1.1.251, у списка строк: поле многострочное, строка поля — элемент списка (PEM). Пустые строки не пишутся." },
+        "rows": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["head", "sep"],
+          "description": "Контракт 1.1.251, у поля `array` с `items: object`, вместо правки элемента [0]: поле многострочное, строка — элемент, слова через `sep` — его поля в порядке `items.order`, хвост строки можно опустить. Первый элемент массива форма показывает и правит полями корня `head`. Запись: строк нет — пишутся поля корня, массив снимается; строки есть — массив из полей корня и строк, поля корня снимаются. Умолчание корня (network) при подъёме получают строки, у которых своего значения нет.",
+          "properties": {
+            "head": { "type": "array", "items": { "type": "string" } },
+            "sep": { "type": "string" }
+          }
+        },
         "exclude_variants": {
           "type": "array",
           "items": { "type": "string" },
@@ -180,7 +191,13 @@
         "code": {
           "type": "string",
           "description": "Код из registry/warnings.json."
-        }
+        },
+        "action": {
+          "enum": ["drop_node"],
+          "description": "Контракт 1.1.261, только у `conflicts` поля с `managed`. Такое поле в теле узла не живёт, поэтому пару судит СБОРКА — по телу со всеми ссылками, которые она пишет, до их разрешения: `when` верно, `with` задан — узел снимается с кодом `code` (параметры `tag` и `reason`). Ни поле, ни сосед не уступают."
+        },
+        "reason_en": { "type": "string", "description": "Причина словами для параметра `reason` кода; только при `action`." },
+        "reason_ru": { "type": "string", "description": "То же по-русски." }
       },
       "required": ["code"],
       "additionalProperties": false
@@ -234,6 +251,17 @@
       "properties": {
         "action": { "enum": ["drop_node"] },
         "code": { "type": "string" }
+      },
+      "required": ["action", "code"],
+      "additionalProperties": false
+    },
+    "onInput": {
+      "description": "Контракт 1.1.261, только у поля с `managed`: оно пришло в теле узла со входа. Без атрибута ключ снимается молча. Единственное действие — `drop_node`: узел снимается с кодом (параметры `tag` — имя узла, `target` — значение поля). Для полей, без которых узел работал бы не так, как записано, а не просто хуже. Пустая строка — «не задано».",
+      "type": "object",
+      "properties": {
+        "action": { "enum": ["drop_node"] },
+        "code": { "type": "string" },
+        "core_rejects": { "$ref": "#/definitions/coreRejects" }
       },
       "required": ["action", "code"],
       "additionalProperties": false
@@ -313,14 +341,15 @@
       },
       "patternProperties": {
         "^[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*)*$": {
-          "description": "Предикат по ЗНАЧЕНИЮ пути тела (контракт 1.1.56): скаляр — равенство по печатной форме; объект — ровно один оператор `{\"in\": […]}` либо `{\"not_in\": […]}`. Та же грамматика, что у `when` маппера (PRIMITIVES §0.13: второго имени для одной операции не заводится). Предикаты путей связаны И между собой и И с ветками any_set/source_kind. Нужен там, где правило зависит от значения соседа или САМОГО поля: ядро отвергает `uplink_data_placement` вне packet-up только при header/cookie, а `body`/`auto` принимает в любом режиме — `any_set` (наличие ключа) этого не различает. Значение читается из чистой карты, включая объект, обход которого ещё идёт, иначе из исходной; снятое поле и пустая строка — «не задано»: `in` ложен, `not_in` истинен, равенство ложно.",
+          "description": "Предикат по ЗНАЧЕНИЮ пути тела (контракт 1.1.56): скаляр — равенство по печатной форме; объект — ровно один оператор `{\"in\": […]}`, `{\"not_in\": […]}` либо `{\"matches\": \"…\"}`. Та же грамматика, что у `when` маппера (PRIMITIVES §0.13: второго имени для одной операции не заводится). Предикаты путей связаны И между собой и И с ветками any_set/source_kind. Нужен там, где правило зависит от значения соседа или САМОГО поля: ядро отвергает `uplink_data_placement` вне packet-up только при header/cookie, а `body`/`auto` принимает в любом режиме — `any_set` (наличие ключа) этого не различает. Значение читается из чистой карты, включая объект, обход которого ещё идёт, иначе из исходной; снятое поле и пустая строка — «не задано»: `in` ложен, `not_in` истинен, равенство ложно.",
           "oneOf": [
             { "type": ["string", "number", "boolean"] },
             {
               "type": "object",
               "properties": {
                 "in": { "type": "array", "minItems": 1 },
-                "not_in": { "type": "array", "minItems": 1 }
+                "not_in": { "type": "array", "minItems": 1 },
+                "matches": { "type": "string", "description": "Регулярное выражение в общем подмножестве RE2 и Dart (контракт 1.1.261). Верно, если совпадение есть в любом месте значения; привязка к краям — `^` и `$`. Поле не задано или пусто — ложно." }
               },
               "minProperties": 1,
               "maxProperties": 1,
@@ -375,7 +404,7 @@
         "except_sources": {
           "type": "array",
           "description": "Входы из секции `sources` схемы, на которых значение сохраняется: там тело написано в собственной форме ядра.",
-          "items": { "enum": ["uri", "singbox", "xray", "wgconf", "amnezia"] },
+          "items": { "enum": ["uri", "singbox", "xray", "wgconf", "amnezia", "ovpn"] },
           "minItems": 1
         },
         "note_code": {
@@ -410,6 +439,20 @@
         "when": { "$ref": "#/definitions/condition" }
       },
       "required": ["min", "code", "action"],
+      "additionalProperties": false
+    },
+    "idSpace": {
+      "description": "Ёмкость пространства идентификаторов: поле — диапазон длины «N» или «N-M», сосед `alphabet` — алфавит (имя из `named` или строка символов). Ядро (xhttp session id) требует ASCII-алфавит, разбираемую длину с нижней границей выше нуля и len(alphabet)^min_length не меньше `min`; иначе отвергает ВЕСЬ конфиг. Судится только когда заданы оба поля (одно без другого — забота requires). Пробелы по краям обоих значений не считаются, имена алфавитов регистрозависимы, как в ядре.",
+      "type": "object",
+      "properties": {
+        "core_rejects": { "$ref": "#/definitions/coreRejects" },
+        "alphabet": { "type": "string", "description": "Путь соседа-алфавита (transport.session_table)." },
+        "named": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Именованные алфавиты ядра → их символы." },
+        "min": { "type": "number", "description": "Нижний порог ёмкости (включительно)." },
+        "code": { "type": "string", "description": "Код из registry/warnings.json." },
+        "action": { "enum": ["drop_node"] }
+      },
+      "required": ["alphabet", "min", "code", "action"],
       "additionalProperties": false
     },
     "bodyRelation": {
@@ -555,6 +598,7 @@
         "default_when": { "$ref": "#/definitions/defaultWhen" },
         "max_when": { "$ref": "#/definitions/maxWhen" },
         "min_when": { "$ref": "#/definitions/minWhen" },
+        "id_space": { "$ref": "#/definitions/idSpace" },
         "coerce_when": { "$ref": "#/definitions/coerceWhen" },
         "on_hop_required": { "$ref": "#/definitions/onHopRequired" },
         "required_unless": { "$ref": "#/definitions/requiredUnless" },
@@ -584,8 +628,9 @@
         },
         "managed": {
           "type": "boolean",
-          "description": "Поле пишет сборка конфига, а не тело узла (detour)."
+          "description": "Поле пишет сборка конфига, а не тело узла (detour, handshake_detour)."
         },
+        "on_input": { "$ref": "#/definitions/onInput" },
         "deprecated": {
           "type": "boolean",
           "description": "Ядро поле принимает, но не применяет либо помечает schema:\"omit\"."
@@ -733,6 +778,64 @@
         }
       ]
     },
+    "successor": {
+      "type": "object",
+      "description": "Контракт 1.1.253, у тела протокола: новая форма того же узла, которую сборка пишет ядру не младше `min_core`. Запись пользователя не меняется. Узел с ключом или значением без правила в `fields` в конфиг этого ядра не попадает (`on_unsupported`). Та же таблица, прочитанная наоборот, возвращает собранный конфиг ядру младше `min_core` или неизвестной версии.",
+      "properties": {
+        "type": { "type": "string", "description": "Тип sing-box новой формы." },
+        "kind": { "type": "string", "enum": ["outbound", "endpoint"], "description": "Секция конфига, куда уходит новая форма." },
+        "min_core": { "type": "string" },
+        "set": { "type": "object", "description": "Путь нового тела → значение, которое пишется всегда." },
+        "require": { "type": "array", "items": { "type": "string" }, "description": "Пути нового тела, без которых ядро его не примет: нет хотя бы одного — узел снимается." },
+        "fields": {
+          "type": "object",
+          "description": "Путь старого тела → правило. `__dialer` — все поля registry/dialer.json, секция body.",
+          "additionalProperties": { "$ref": "#/definitions/successorField" }
+        },
+        "on_unsupported": {
+          "type": "object",
+          "description": "Что делать с узлом, который таблицей не выразить: снять его на сборке с этим кодом. Узел снимается до сборки групп, правил и цепочек.",
+          "properties": { "action": { "const": "drop_node" }, "code": { "type": "string" } },
+          "required": ["action", "code"],
+          "additionalProperties": false
+        },
+        "note": { "type": "string" }
+      },
+      "required": ["type", "kind", "min_core", "fields", "on_unsupported"],
+      "additionalProperties": false
+    },
+    "successorField": {
+      "type": "object",
+      "description": "Правило одного поля; пустой объект — значение переходит под тем же именем.",
+      "properties": {
+        "to": { "type": "string", "description": "Путь в новом теле. Уже занят другим значением — узел снимается; два имени одного переключателя включают его, если включено хотя бы одно." },
+        "append_to": { "type": "string", "description": "Список нового тела, куда значение добавляется адресом с маской." },
+        "family": { "type": "integer", "enum": [4, 6], "description": "Вместе с `append_to`: семейство адреса; чужое — узел снимается." },
+        "positive": { "type": "boolean", "description": "Переходит срок больше нуля; ноль — не задано, не пишется; отрицательный — узел снимается." },
+        "values": {
+          "type": "object",
+          "description": "Значение старого поля (список — элементами по алфавиту через запятую) → пути и значения нового тела; `\"\"` — поле не задано. Значения нет в таблице — узел снимается.",
+          "additionalProperties": { "type": "object" }
+        },
+        "drop": { "type": "boolean", "description": "Ядро это поле у старой формы не применяет: не пишется." },
+        "config": { "type": "string", "description": "Срок, который новая форма знает только общим для всех узлов: путь в конфиге. Поля нет — действует общий. Общий выключен, а срок больше нуля есть у каждого узла типа — общим становится наибольший, если в конфиге нет узла, уже записанного в новой форме. Срок узла, который отличается от общего, уступает ему." },
+        "uri": {
+          "type": "object",
+          "description": "Адрес https, который новая форма хранит частями: `authority` — путь для хоста с портом, `path` — путь для пути (пустой — `/`), `default` — адрес, который новая форма подставляет сама, он не пишется. Другая схема, логин, запрос или фрагмент — узел снимается.",
+          "properties": { "authority": { "type": "string" }, "path": { "type": "string" }, "default": { "type": "string" } },
+          "required": ["authority", "path"],
+          "additionalProperties": false
+        },
+        "unless": {
+          "type": "object",
+          "description": "При значении `value` поля `path` правило не действует: `drop` — поле не пишется, `refuse` — узел снимается, если значение не пустое и не false.",
+          "properties": { "path": { "type": "string" }, "value": { "type": "string" }, "action": { "enum": ["drop", "refuse"] } },
+          "required": ["path", "value", "action"],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "bodySection": {
       "description": "Секция body: версия ядра, порядок полей и сами поля. Порядок = порядок структур ядра; по нему идут и санитайзер, и эмиттер, поэтому список warnings детерминирован.",
       "type": "object",
@@ -783,6 +886,7 @@
           "allOf": [{ "$ref": "#/definitions/condition" }],
           "description": "Контракт 1.1.63, у тела протокола: условие, при котором узел схемы годится ВЫХОДОМ В ИНТЕРНЕТ — кандидатом в состав Направления. Без атрибута годится всегда. Судится по готовому телу узла: `any_set` — поле задано и не пустая строка, предикаты путей — как у правил значения; `source_kind` здесь не выполняется (рода входа у готового тела нет). Первый потребитель — tailscale: без `exit_node` узел открывает доступ в саму tailnet, а не выход наружу."
         },
+        "successor": { "$ref": "#/definitions/successor" },
         "note": { "type": "string" }
       },
       "required": ["core", "order", "fields"],

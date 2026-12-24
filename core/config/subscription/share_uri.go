@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/linkmap"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 )
 
@@ -43,6 +44,11 @@ func ShareURIFromOutbound(out map[string]interface{}) (string, error) {
 	// свойство данных, а не список имён в коде.
 	scheme, ok := reg.SchemeForSingboxType(typ)
 	if !ok {
+		// Узел в новой форме (WARP MASQUE на ядре 1.15): ссылку реестр
+		// выражает старой.
+		if old, demoted := nodeflow.DemoteNode(out); demoted {
+			return ShareURIFromOutbound(old)
+		}
 		return "", fmt.Errorf("%w: type %q", ErrShareURINotSupported, typ)
 	}
 	plans, err := linkmap.Planes()

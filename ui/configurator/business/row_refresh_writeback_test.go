@@ -75,7 +75,7 @@ func clickRowRefresh(t *testing.T, svc *corepkg.ConfigService, m *wizardmodels.W
 		t.Fatalf("источник %s не найден в модели", sourceID)
 	}
 	snapshot := m.Sources[idx]
-	// Глубокая копия — как deepCopySourceForFetch в UI: горутина не имеет
+	// Глубокая копия — как в UI: горутина не имеет
 	// права уехать с backing-массивами живой модели.
 	if snapshot.Meta != nil {
 		mc := *snapshot.Meta

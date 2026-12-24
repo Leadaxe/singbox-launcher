@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	corestate "singbox-launcher/core/state"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 func drillFolder(id, name string, nodes ...corestate.Node) corestate.Source {
@@ -81,7 +82,7 @@ func TestBuildFolderDrillRowsKeepsCompositionOrder(t *testing.T) {
 		),
 	}
 
-	input, ok := buildFolderDrillRows(sources, "FLD1")
+	input, ok := buildFolderDrillRows(&wizardmodels.WizardModel{Sources: sources}, "FLD1")
 	if !ok {
 		t.Fatal("buildFolderDrillRows: папка не найдена")
 	}
@@ -119,7 +120,7 @@ func TestBuildFolderDrillRowsKeepsCompositionOrder(t *testing.T) {
 // (список покажет строку возврата и подсказку, а не тупик).
 func TestBuildFolderDrillRowsEmptyFolderStaysOpen(t *testing.T) {
 	sources := []corestate.Source{drillFolder("FLD1", "Fresh")}
-	input, ok := buildFolderDrillRows(sources, "FLD1")
+	input, ok := buildFolderDrillRows(&wizardmodels.WizardModel{Sources: sources}, "FLD1")
 	if !ok {
 		t.Fatal("пустая папка обязана открываться")
 	}
@@ -152,7 +153,7 @@ func TestFolderDrillOpensSubscriptionWithLockedNodes(t *testing.T) {
 		t.Fatalf("folderDrillIndex(server) = %d, want -1", got)
 	}
 
-	input, ok := buildFolderDrillRows(sources, "SUB1")
+	input, ok := buildFolderDrillRows(&wizardmodels.WizardModel{Sources: sources}, "SUB1")
 	if !ok {
 		t.Fatal("подписка обязана открываться тем же списком")
 	}

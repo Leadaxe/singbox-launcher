@@ -1,0 +1,34 @@
+{
+  "_": "profile standard: сервер не Cloudflare WARP.",
+  "core": "1.15.0-lx.1-rc.10",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "warp",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2/32",
+        "profile": "standard",
+        "vhttp": "h3",
+        "uri": "https://proxy.example-3.com/ip"
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

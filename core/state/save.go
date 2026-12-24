@@ -11,6 +11,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/platform"
 )
 
 // Save атомарно записывает s в path.
@@ -25,10 +26,19 @@ import (
 // referenced entries (post-migration shape). Lossless rollback гарантирован.
 //
 // Save мутирует UpdatedAt текущим временем (UTC); CreatedAt — только если zero.
+//
+// Файл заменяется целиком, под блокировкой пути. Чтобы изменить часть
+// состояния, нужен Update: между своими Load и Save запись соседа теряется.
 func (s *State) Save(path string) error {
 	if s == nil {
 		return fmt.Errorf("state: Save called on nil receiver")
 	}
+	defer lockFile(path)()
+	return s.save(path)
+}
+
+// save — Save под уже взятой блокировкой пути.
+func (s *State) save(path string) error {
 	now := time.Now().UTC()
 	if s.CreatedAt.IsZero() {
 		s.CreatedAt = now
@@ -75,6 +85,13 @@ func (s *State) Save(path string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("state: mkdir %s: %w", dir, err)
 	}
+	return writeAtomic(path, data)
+}
+
+// writeAtomic — запись через временный файл рядом: читатель видит либо
+// прежний файл целиком, либо новый. Имя временного файла одно на путь, и
+// зовётся функция только под блокировкой пути.
+func writeAtomic(path string, data []byte) error {
 	tmp := path + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
@@ -94,13 +111,13 @@ func (s *State) Save(path string) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("state: close %s: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := platform.ReplaceFile(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("state: rename %s → %s: %w", tmp, path, err)
 	}
 
 	// Best-effort fsync на каталог. На Windows — no-op.
-	if dirF, err := os.Open(dir); err == nil {
+	if dirF, err := os.Open(filepath.Dir(path)); err == nil {
 		_ = dirF.Sync()
 		_ = dirF.Close()
 	}
@@ -162,6 +179,7 @@ func (s *State) marshalDisk() ([]byte, error) {
 		Rules:      s.Rules,
 		Vars:       s.Vars,
 		DNS:        s.DNS,
+		Mixins:     s.Mixins,
 		Warp:       s.WarpAccounts,
 	}
 	if out.Rules == nil {

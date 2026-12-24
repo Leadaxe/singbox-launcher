@@ -9,7 +9,7 @@ import (
 var xrayProviderAnonJSON string
 
 func TestParseNodesFromXrayJSONArray_ProviderStyleFixture(t *testing.T) {
-	nodes, err := ParseNodesFromXrayJSONArray(xrayProviderAnonJSON, nil)
+	nodes, err := xrayArrayNodes(xrayProviderAnonJSON, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestParseNodesFromXrayJSONArray_BrokenDialerSkipped(t *testing.T) {
 		]
 	  }
 	]`
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestParseNodesFromXrayJSONArray_VLESSJump(t *testing.T) {
 		]
 	  }
 	]`
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestParseNodesFromXrayJSONArray_TrojanJumpSupported(t *testing.T) {
 		]
 	  }
 	]`
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestParseNodesFromXrayJSONArray_TrojanJumpSupported(t *testing.T) {
 
 func TestParseNodesFromXrayJSONArray_SingBoxOnlySkipped(t *testing.T) {
 	raw := `[{"outbounds":[{"type":"direct","tag":"d"}]}]`
-	nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+	nodes, err := xrayArrayNodes(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

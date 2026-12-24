@@ -95,7 +95,6 @@ func PrepareFolderReplaces(parserConfig *ParserConfig, tmplAutoOptions map[strin
 				Code:        codeReplaceTagConflict,
 				Params:      params,
 			})
-			debuglog.WarnLog("replace: source %d: %s", i+1, text)
 			// Снимается с КОПИИ: канон разделён с моделью, а сборка идёт по
 			// копии ParserConfig.
 			c := *ps.Canonical
@@ -225,22 +224,4 @@ func FolderReplacePoolTag(replace *configtypes.FolderReplace) string {
 		return ""
 	}
 	return replace.Tag
-}
-
-// FolderReplaceGroupTags — теги замен, которые считаются ГРУППОВЫМИ
-// кандидатами: их исключают твины Направлений (авто-измеритель поверх чужой
-// группы мерил бы чужой выбор, а не свой маршрут — §4 features).
-//
-// Групповые — все теги замены: и селектор, и авто-двойник.
-func FolderReplaceGroupTags(proxies []ProxySource) map[string]bool {
-	out := make(map[string]bool)
-	for i := range proxies {
-		if proxies[i].Canonical == nil {
-			continue
-		}
-		for _, tag := range FolderReplaceTags(proxies[i].Canonical.Replace) {
-			out[tag] = true
-		}
-	}
-	return out
 }

@@ -16,8 +16,9 @@
 //	  - preset patches (mode=update) — в rule order
 //	  - USER patch (ref="#USER#") — всегда последним
 //
-// **Build emit:** runtime path вызывает SyncOutboundsWithActivePresets →
-// MergeOutboundUpdatesInPlace до GenerateOutboundsFromParserConfig. Sync
+// **Build emit:** runtime path вызывает PrepareOutboundsForGenerator
+// (SyncOutboundsWithTemplate → MergeOutboundUpdatesInPlace) до
+// GenerateOutboundsFromParserConfig. Sync
 // поддерживает state shape (template entries thin); Merge резолвит body из
 // template для referenced entries и flatten'ит Updates[] стек в финальный body.
 package build
@@ -27,6 +28,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 )
@@ -58,9 +60,9 @@ func resolveBaseBody(
 				// списке Направлений пишет его в саму thin-запись, и терять его
 				// вместе с телом нельзя: генератор увидел бы шаблонное «включено»
 				// и собрал выключенное Направление (симптом: «(off) vpn ②» в
-				// мастере, но группа в config.json и в Selector group). Патчи
-				// (пресет/USER) применяются поверх штатно — ключ `disabled` в них
-				// по-прежнему сильнее.
+				// мастере, но группа в config.json и в Selector group).
+				// В патчах ключа `disabled` нет: из старых его переносит в запись
+				// загрузка (state.sanitizeOutboundRefs).
 				base.Disabled = ob.Disabled
 				return base, true
 			}
@@ -72,21 +74,45 @@ func resolveBaseBody(
 		if !ok {
 			return ob, false
 		}
-		// Expand с дефолтными vars (нам нужен только outbound shape; vars
-		// substitution для emit делает sync function).
-		entries, _ := ExpandPresetOutbounds(preset, nil, target)
-		for _, entry := range entries {
-			if entry.Mode == "add" && entry.Config.Tag == ob.Tag {
-				base := entry.Config
-				base.Ref = ob.Ref
-				base.Updates = ob.Updates
-				// SPEC 104: выключение — свойство записи, см. ветку #TEMPLATE# выше.
-				base.Disabled = ob.Disabled
-				return base, true
-			}
+		base, ok := presetGroupBody(preset, ob.Tag, target)
+		if !ok {
+			return ob, false
 		}
-		return ob, false
+		base.Ref = ob.Ref
+		base.Updates = ob.Updates
+		// SPEC 104: выключение — свойство записи, см. ветку #TEMPLATE# выше.
+		base.Disabled = ob.Disabled
+		return base, true
 	}
+}
+
+// presetGroupBody — тело группы tag, которую добавляет пресет. Единственный
+// источник и для сборки (resolveBaseBody), и для сравнения с записью
+// пользователя (bindDirectionToBase): посчитанные по-разному, они дали бы
+// правку, которой человек не делал. Переменные — умолчания пресета: у записи
+// состояния значений переменных нет.
+func presetGroupBody(preset *template.Preset, tag string, target template.TargetSpec) (configtypes.Direction, bool) {
+	entries, _ := ExpandPresetOutbounds(preset, nil, target)
+	for _, entry := range entries {
+		if entry.Mode == "add" && entry.Config.Tag == tag {
+			return entry.Config, true
+		}
+	}
+	return configtypes.Direction{}, false
+}
+
+// presetGroupOptions — options группы tag у первого пресета шаблона, который её
+// добавляет, включён он или нет; false — такой группы нет ни у одного.
+func presetGroupOptions(td *template.TemplateData, tag string, target template.TargetSpec) (map[string]interface{}, bool) {
+	if td == nil {
+		return nil, false
+	}
+	for i := range td.Presets {
+		if body, ok := presetGroupBody(&td.Presets[i], tag, target); ok {
+			return body.Options, true
+		}
+	}
+	return nil, false
 }
 
 // applyUpdatesToBase — applies Updates[] stack к resolved base.
@@ -97,6 +123,10 @@ func applyUpdatesToBase(base configtypes.Direction, updates []configtypes.Outbou
 
 	for _, u := range updates {
 		merged = applyOutboundUpdatePatch(merged, u.Patch, u.Ref == configtypes.RefUser)
+		// Options здесь уже копия: патч с ключами options её создал.
+		for _, k := range deletedOptions([]configtypes.OutboundUpdate{u}) {
+			delete(merged.Options, k)
+		}
 	}
 	return merged
 }
@@ -157,13 +187,33 @@ func ResolveDirections(dirs []configtypes.Direction, td *template.TemplateData, 
 	return out
 }
 
+// PrepareOutboundsForGenerator готовит Направления к генератору узлов: старые записи — в
+// ссылочную форму (SPEC 058), список — по включённым пресетам, ссылки и правки
+// — в полное тело, потому что генератор ни Ref, ни Updates не знает.
+//
+// pc — одноразовая проекция: стек Updates в ней теряется, и в состояние или
+// модель результат возвращать нельзя — при следующей сборке правки легли бы
+// второй раз. Без шаблона — ничего не делает.
+func PrepareOutboundsForGenerator(pc *configtypes.ParserConfig, rules []state.Rule, td *template.TemplateData, target template.TargetSpec) {
+	if td == nil {
+		return
+	}
+	// Пустой список оставляли версии до 0.9.0.1: без Направлений шаблона нет
+	// `proxy-out`, и собирать нечего.
+	if len(pc.ParserConfig.Outbounds) == 0 {
+		pc.ParserConfig.Outbounds = td.GlobalOutbounds()
+	}
+	_ = MigrateOutboundsToReferencedShape(&pc.ParserConfig.Outbounds, rules, td, target)
+	SyncOutboundsWithTemplate(rules, &pc.ParserConfig.Outbounds, td.Presets, TemplateOutboundTags(td), target)
+	MergeOutboundUpdatesInPlace(pc, td, target)
+}
+
 // MergeOutboundUpdatesInPlace — runtime helper: walks parserCfg.Outbounds[] и
 // для каждой entry резолвит base (template/preset/inline) + flatten'ит
 // Updates[] стек в финальное body. Mutates in-place.
 //
-// Используется build runtime path'ами (rebuild_raw_cache,
-// UpdateConfigFromSubscriptions, UI parseAndPreview) ПОСЛЕ
-// SyncOutboundsWithActivePresets — sync кладёт thin referenced entries с
+// Сборка зовёт её через PrepareOutboundsForGenerator, ПОСЛЕ
+// SyncOutboundsWithTemplate — sync кладёт thin referenced entries с
 // Ref+Updates, этот helper resolves bodies и материализует patches в финальный
 // body для GenerateOutboundsFromParserConfig (который про Ref/Updates не знает).
 //
@@ -197,7 +247,7 @@ func MergeOutboundUpdatesInPlace(parserCfg *configtypes.ParserConfig, td *templa
 		// один битый огрызок кладёт остальные 40+ рабочих outbound'ов. Дропаем
 		// с warning'ом. td==nil (legacy SPEC 057) сюда не попадает: там body
 		// inline и type непустой.
-		if !resolved && strings.TrimSpace(merged.Type) == "" {
+		if !resolved && strings.TrimSpace(base.Type) == "" {
 			debuglog.WarnLog("outbound resolve: %q references missing template/preset body (ref=%q) — dropped from build", ob.Tag, ob.Ref)
 			continue
 		}
@@ -219,7 +269,7 @@ func MergeOutboundUpdatesInPlace(parserCfg *configtypes.ParserConfig, td *templa
 // чекбокс (например proxy-out) было бы невозможно выключить. Поэтому при
 // наличии ключа "addOutbounds" список заменяется как есть, включая пустой [].
 // Preset-патчи (userPatch=false) сохраняют union — они добавляют теги, не зная
-// базового списка.
+// базового списка. Тип меняет тоже только правка пользователя.
 //
 // Если patch не парсится — возвращает target без изменений (safe noop).
 func applyOutboundUpdatePatch(target configtypes.Direction, patch map[string]interface{}, userPatch bool) configtypes.Direction {
@@ -237,13 +287,8 @@ func applyOutboundUpdatePatch(target configtypes.Direction, patch map[string]int
 	out := applyOutboundUpdate(target, patchOC)
 
 	// SPEC 104. Для полей, у которых нулевое значение осмысленно, источник
-	// истины — НАЛИЧИЕ ключа в map, а не значение в типизированной копии:
-	// после unmarshal `disabled:false` неотличим от «ключа не было», и
-	// направление, выключенное пресетом, нельзя было бы включить обратно.
-	// Тот же приём уже применён ниже к addOutbounds.
-	if _, ok := patch["disabled"]; ok {
-		out.Disabled = patchOC.Disabled
-	}
+	// истины — НАЛИЧИЕ ключа в map, а не значение в типизированной копии.
+	// Тот же приём применён ниже к addOutbounds.
 	if raw, ok := patch["auto"]; ok {
 		// Явный null — «двойник выключен», а не «не задано».
 		if raw == nil {
@@ -253,6 +298,9 @@ func applyOutboundUpdatePatch(target configtypes.Direction, patch map[string]int
 		}
 	}
 	if userPatch {
+		if patchOC.Type != "" {
+			out.Type = patchOC.Type
+		}
 		if _, ok := patch["addOutbounds"]; ok {
 			out.AddOutbounds = append([]string(nil), patchOC.AddOutbounds...)
 		}

@@ -2,7 +2,7 @@
 
 **🌐 Язык**: [English](API.md) | Русский
 
-Локальный HTTP API на `127.0.0.1`, bearer-auth, выключен по умолчанию. **Самоописываемый** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): `GET /` отдаёт манифест, `GET /help` — список эндпоинтов, так что агенту достаточно дать base URL + токен. Группы: discovery/info, state read, state write, actions, traffic profiler, snapshot. Используется для автоматизации (bash + curl), MCP-обёрток для AI-агентов, CI/CD-валидации шаблонов, headless-deployment и снятия полного снапшота для bug-report’а (`/debug/snapshot`).
+Локальный HTTP API на `127.0.0.1`, bearer-auth, выключен по умолчанию. **Самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): `GET /` отдаёт манифест, `GET /help` — список эндпоинтов, так что агенту достаточно дать base URL + токен. Группы: discovery/info, state read, state write, actions, traffic profiler, snapshot. Используется для автоматизации (bash + curl), MCP-обёрток для AI-агентов, CI/CD-валидации шаблонов, headless-deployment и снятия полного снапшота для bug-report’а (`/debug/snapshot`).
 
 > Source of truth: код `core/debugapi/`. Этот документ — generated-style сводка из реальных handler-ов; [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) описывает оригинальный дизайн и осталась как историческая референс.
 
@@ -20,12 +20,14 @@ export API="http://127.0.0.1:9263"
 # 4. Проверить
 curl -s "$API/ping"                                    # → {"ok":true}    (без auth)
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
-# → {"launcher":"v2.4.7","singbox":"1.14.8-lx.51","api":"debugapi/v1"}
+# → {"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}
 ```
 
 ---
 
 ## Подключение
+
+`bin/settings.json` ниже — в каталоге данных, а не рядом с программой: его показывает `GET /debug/paths`.
 
 | Что | Где |
 |---|---|
@@ -44,14 +46,33 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 
 ## Обнаружение и справка
 
-API **самоописываемый** ([SPEC 078](../SPECS/078-F-N-API_SELF_DESCRIBE/SPEC.md)): дайте агенту base URL и токен — дальше он прочитает поверхность сам.
+API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SPEC.md)): дайте агенту base URL и токен — дальше он прочитает поверхность сам.
 
 | Метод | Путь | Auth | Ответ |
 |---|---|---|---|
 | GET | `/ping` | — | `{"ok":true}` |
-| GET | `/` | ✓ | **Манифест** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (ссылка на этот файл, привязанная к версии), `hint`, `endpoints[]` (метод/путь/описание). |
-| GET | `/help` | ✓ | `{"endpoints":[{method,path,summary,auth}, …]}` — только список эндпоинтов. |
-| GET | `/version` | ✓ | `{"launcher":"v…","singbox":"1.14.8-lx.51","api":"debugapi/v1"}` |
+| GET | `/` | ✓ | **Манифест** — `api`, `spec`, `launcher`, `core`, `auth`, `docs` (ссылка на этот файл, привязанная к версии), `hint`, `endpoints[]` (метод/путь/класс/описание). |
+| GET | `/help` | ✓ | `{"endpoints":[{method,path,class,summary,auth}, …]}` — только список эндпоинтов, по записи на метод. |
+| GET | `/help?format=json` | ✓ | Полная справка: `{api, spec, launcher, classes, endpoints:[{method, path, class, description, params, body, screens}]}`. Подробно — ниже. |
+| GET | `/version` | ✓ | `{"launcher":"vX.Y.Z","singbox":"X.Y.Z-lx.N","api":"debugapi/v1"}` |
+
+### Полная справка и классы команд
+
+`GET /help?format=json` отдаёт по записи на каждый метод каждого пути:
+
+- `description` — что делает вызов и что отвечает;
+- `params` — `[{name, in, required, description}]`, `in` — `path` или `query`; если параметров нет, поля нет;
+- `body` — `{description?, fields:[{name, type, required, description}], example}`; если тела нет, поля нет;
+- `screens` — всегда `[]`: команд, открывающих экран, у лаунчера нет;
+- `class` — что может сделать вызов:
+
+| `class` | Смысл |
+|---|---|
+| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` |
+| `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить и перезапустить ядро, пересобрать конфиг, снять снимок настроек; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
+| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
+
+Того, у кого есть токен, класс не ограничивает: он нужен вызывающему, который решает, спросить ли сначала человека. Команда, добавленная без класса, показывается как `dangerous`.
 
 Авторизованный запрос к **неизвестному** пути возвращает `404` с указателем `docs` — агент, промахнувшийся с путём, возвращается к `/` и к этому файлу.
 
@@ -61,6 +82,8 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-N-API_SELF_DES
 curl -s "$API/ping"
 curl -s -H "Authorization: Bearer $TOKEN" "$API/"       # manifest
 curl -s -H "Authorization: Bearer $TOKEN" "$API/help"   # endpoint list
+curl -s -H "Authorization: Bearer $TOKEN" "$API/help?format=json" \
+  | jq '.endpoints[] | select(.path=="/state/rules" and .method=="POST")'   # как добавить правило
 curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 ```
 
@@ -71,12 +94,12 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/version"
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/state` | Снимок рантайма: `{running, active_proxy, selected_group, singbox_version, subs_last_updated_unix}` |
-| GET | `/proxies` | Список прокси (`[]api.ProxyInfo`) — из текущего sing-box config |
+| GET | `/proxies` | Список прокси (`[]api.ProxyInfo`) ядра этого компьютера: группа, выбранная на вкладке Servers. Машина, открытая на вкладке Remote, на него не влияет — её узлы в `/remote/machines/{id}/proxies` |
 | GET | `/state/full` | Полный `state.json` (после load + миграций). Записи `warnings[]` узла несут `applied: false`, если правило реестра сообщено, но к написанному вручную узлу не применено (контракт 1.1.87, PARSING_PRINCIPLES §10); отсутствие = применено |
-| GET | `/state/rules` | `{"rules":[]state.Rule}` — секция [SPEC 053](../SPECS/053-F-N-PRESET_BUNDLES/SPEC.md) |
-| GET | `/state/dns` | Вся секция `state.DNSOptions` ([SPEC 056](../SPECS/056-R-N-DNS_SCHEMA_REDESIGN/SPEC.md)) |
-| GET | `/state/dns/rules` | `{"text":"..."}` — **только USER**-правила как wizard-текст. Preset-правила не включаются (они toggle-ref'ы) |
-| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merge'нутые после [SPEC 057](../SPECS/057-R-N-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); поля [SPEC 104](../SPECS/104-F-N-LAUNCHER_CHANNELS_MODEL/SPEC.md) `label`/`disabled`/`auto` включены |
+| GET | `/state/rules` | `{"rules":[]state.Rule}` — секция [SPEC 053](../SPECS/053-F-C-PRESET_BUNDLES/SPEC.md) |
+| GET | `/state/dns` | Вся секция `state.DNSOptions` ([SPEC 056](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)) |
+| GET | `/state/dns/rules` | `{"rules":[{key, index, kind, name?, enabled, record}], "text":"..."}` — все DNS-правила с адресами; `text` — **только USER**-правила как wizard-текст |
+| GET | `/state/outbounds/resolved` | `{"outbounds": []Direction}` — merge'нутые после [SPEC 057](../SPECS/057-R-C-OUTBOUNDS_PRESET_BINDING/SPEC.md)/058 expansion (template + preset patches + user overrides); поля [SPEC 104](../SPECS/104-F-C-LAUNCHER_CHANNELS_MODEL/SPEC.md) `label`/`disabled`/`auto` включены |
 | GET | `/state/log-level` | `{level, is_set, default, effective, allowed}` — `level` = сырое `vars[log_level]` (`""` если не задан), `effective` = что реально возьмёт sing-box (при пустом — `default`, т.е. `warn`) |
 
 ```bash
@@ -93,28 +116,40 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 
 ## Запись состояния
 
-Все patch-endpoint'ы возвращают `{"ok":true,"diff_summary":["..."]}` на успех. Sync-write через `state.Save` → atomic `.tmp + Rename`; весь цикл load-modify-save **сериализован мьютексом** (`stateMu` для `/state/*`, `settingsMu` для `/settings/*`), поэтому два одновременных PATCH не теряют правку одной из сторон. У удалённых машин мьютекс **на машину** — правка двух разных машин не встаёт в очередь.
+Все patch-endpoint'ы возвращают `{"ok":true,"diff_summary":["..."]}` на успех. Запись синхронная и атомарная (`.tmp + Rename`); весь цикл load-modify-save идёт под **блокировкой файла** (`state.Update` для `/state/*`, `locale.UpdateSettings` для `/settings/*`), общей со всеми, кто пишет файл в приложении: Save Конфигуратора, обновление подписок, трей. Две одновременные правки не теряют друг друга. У каждой удалённой машины свой файл — правка двух разных машин не встаёт в очередь.
 
 | Метод | Путь | Тело | Что делает |
 |---|---|---|---|
 | GET | `/state/servers` | — | `{"servers":[{tag, kind, type?, enabled, folder_id?, folder?}]}` — корневые `kind=server` и члены папок. По нему находят `tag` для `DELETE`. |
-| POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…"}` | Добавляет узлы так же, как поле добавления источника в Конфигураторе. `input` — ссылки по одной в строке; текст `.conf` WireGuard/AWG; `vpn://`; JSON sing-box (один outbound, массив или документ с `outbounds`). Ответ: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` — номер строки ввода с 1 (`0` — запись из JSON); `reason` — `subscription_url` (подписки здесь **не** добавляются), `duplicate` (такая ссылка уже лежит корневым сервером), `unrecognized: …`, `unsupported outbound type: X` либо текст ошибки разбора. `tag` принимается, только если из ввода получился ровно один узел (иначе `422`). Тег уникализируется против корневого пространства имён (`X`, `X-2`, …), в папке — против состава папки. `folder` ищется по ULID, затем по имени (`kind=folder`; подписка → `422`). В документе sing-box запись, на которую другая ссылается через `detour` (например, Tailscale-endpoint), ложится своим узлом, а ссылающаяся получает на неё `detour` по итоговому тегу (`added[].detour`); если цель не легла, пропускаются и записи, идущие через неё. `detour` запроса ставится только узлам без своего detour — вставленная цепочка целиком идёт через него. Ничего не добавлено → `200` с `added:[]`, состояние не сохраняется. |
-| DELETE | `/state/servers?tag=&folder=` | — | Удаляет корневой `kind=server` (без `folder`) или члена папки. Ответ: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Ссылки снимаются: `detour`, хопы цепочек, члены и `default` групп и (у корневого узла) списки `include` Направлений. Ссылки **по имени** (`outbound` правил, `route_final`, `detour` DNS, `vars`, `options.default` Направления) не переписываются, а перечисляются в `dangling` (только у корневых узлов — у члена папки корневого имени нет) — как в Конфигураторе: сообщает, не чистит. У узла Tailscale удаляется и каталог состояния. |
+| POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…", "detour"?:{"tag":"…", "folder"?:"…"}}` | Добавляет узлы так же, как поле добавления источника в Конфигураторе. `input` — ссылки по одной в строке; текст `.conf` WireGuard/AWG; текст одного профиля OpenVPN `.ovpn` (весь ввод — один узел); `vpn://`; JSON sing-box (один outbound, массив или документ с `outbounds`). Ответ: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` — номер строки ввода с 1 (`0` — запись из JSON); `reason` — `subscription_url` (подписки здесь **не** добавляются), `duplicate` (такая ссылка уже лежит корневым сервером), `unrecognized: …`, `unsupported outbound type: X` либо текст ошибки разбора. `tag` принимается, только если из ввода получился ровно один узел (иначе `422`). Тег уникализируется против корневого пространства имён (`X`, `X #2`, …), в папке — против состава папки. `folder` ищется по ULID, затем по имени (`kind=folder`; подписка → `422`). В документе sing-box запись, на которую другая ссылается через `detour` (например, Tailscale-endpoint), ложится своим узлом, а ссылающаяся получает на неё `detour` по итоговому тегу (`added[].detour`); если цель не легла, пропускаются и записи, идущие через неё. `detour` запроса ставится только узлам без своего detour — вставленная цепочка целиком идёт через него. Без `detour.folder` это корневое имя: узел, цепочка, Направление, тег свёртки или outbound шаблона (блокирующий → `422`); с `detour.folder` (ULID или имя папки **или** подписки) — узел этого контейнера по сырому тегу. Цели нет → `422`, `field: detour.tag` / `detour.folder`, ничего не добавляется. Ничего не добавлено → `200` с `added:[]`, состояние не сохраняется. |
+| PATCH | `/state/servers?tag=&folder=` | `{"detour":{"tag":"…", "folder"?:"…"}\|null}` | Задаёт или снимает (`null`) detour одного сервера. Цель указывается как в `POST`. Ответ: `server:{tag, folder_id, detour, previous}`. |
+| DELETE | `/state/servers?tag=&folder=` | — | Удаляет корневой `kind=server` (без `folder`) или члена папки. Ответ: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Ссылки снимаются: `detour`, хопы цепочек, члены и `default` групп и (у корневого узла) списки `include` Направлений. Ссылки **по имени** (`outbound` и `download_detour` правил, `route_final`, `detour` DNS, `vars`, `options.default` Направления, его отбор по умолчанию и правки пользователя у Направления шаблона или пресета) не переписываются, а перечисляются в `dangling` (только у корневых узлов — у члена папки корневого имени нет) — как в Конфигураторе: сообщает, не чистит. У узла Tailscale удаляется и каталог состояния. |
 | GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?}]}` — все источники `kind=folder`, пустые тоже (`GET /state/servers` перечисляет узлы, пустой папки там нет); `nodes` — число членов, `replace` — тег свёртки. |
 | POST | `/state/folders` | `{"name":"…", "enabled"?:bool}` | Создаёт пустую папку в конце списка источников, как **Add folder** в Конфигураторе (`enabled` по умолчанию `true`). `name` обязателен и не должен совпадать с именем папки или подписки (`422`, `field: name`) — API ищет папки и по имени, и вторая с тем же именем сделала бы `folder=<name>` неоднозначным. Ответ: `folder:{id, name, enabled, nodes}`; наполнять через `POST /state/servers` с `"folder":"<id или имя>"`. |
 | DELETE | `/state/folders?folder=&with_nodes=` | — | Удаляет папку, найденную по ULID, затем по имени (подписка → `422`). Папка с узлами удаляется только с `with_nodes=1` (иначе `422`, `field: with_nodes`, ничего не меняется): её узлы уходят вместе с ней, а ссылки на них в других местах снимаются так же, как `DELETE /state/servers` снимает их для каждого узла. Тег `replace` свёрнутой папки (и его `-auto`) — корневое имя: ссылки и записи `include` Направлений на него снимаются, ссылки по имени перечисляются в `dangling`. Ответ: `deleted:{id, name, nodes_removed:[], links_removed:[], directions_updated:[], dangling:[]}`. |
-| PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Заменяет / добавляет правила. Каждое валидируется через `r.DecodeBody()` (kind discriminator: preset/inline/srs). |
+| PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Заменяет / добавляет правила. Каждое валидируется через `r.DecodeBody()` (kind discriminator: preset/inline/srs). Если запрос добавил, удалил, включил или выключил пресет, DNS и Направления пресетов синхронизируются, как при добавлении и удалении одного пресета; иначе они не меняются. Пресет-голова, пропущенный в `replace`, вернётся при загрузке, поэтому его DNS-записи и Направления остаются. |
 | POST | `/state/rules` | одна запись правила state v8: `kind`, `id?`, `ref?`, `name?`, `enabled?` (по умолчанию `true`), `num?`, `refs?`, `vars?`, `body?` | Добавляет одно правило. `inline`/`srs`: `body` — сырое правило sing-box, обязано нести `outbound` или `action`; неизвестный `outbound` → `422`, `field: body.outbound`. `preset`: `ref` — пресет шаблона, которого ещё нет среди правил. `num` не задан → следующий номер пользовательской зоны (inline/srs) или якорь пресета из шаблона (preset); список остаётся отсортированным. Ответ: `num`. Добавление пресета синхронизирует секции DNS и outbound, как Save в Конфигураторе. |
-| DELETE | `/state/rules?num=\|name=\|ref=` | — | Удаляет ровно одно правило (один селектор). Ответ: `deleted:` запись правила. Совпало несколько → `409` с `nums:[…]` — повторить по `num`. Пресет-голова (несортируемый) → `422`. Удаление пресета синхронизирует DNS/outbound, как добавление. |
-| PATCH | `/state/dns` | `state.DNSOptions` | Заменяет **всю** секцию `dns` (servers + rules; state v8 — до v8 ключ назывался `dns_options`). Каждый server/rule валидируется по `kind`. **Тело обязано содержать оба ключа — `servers` и `rules`** (пустой список — явный сброс); нет ключа → `422` с подсказкой про точки для одной записи, состояние не трогается. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) — часть секции: передайте его как вернул `GET`, и шаблонные серверы, не попавшие в `servers`, останутся удалёнными; без него при сохранении каталог засевается заново и возвращаются все шаблонные серверы (`required` — всегда). |
+| DELETE | `/state/rules?num=\|name=\|ref=` | — | Удаляет ровно одно правило (один селектор). Ответ: `deleted:` запись правила. Совпало несколько → `409` с `nums:[…]` — повторить по `num`. Пресет-голова (несортируемый) → `422`. Удаление пресета синхронизирует DNS/outbound, как добавление. Направление, которое дал пресет, остаётся собственной записью вместе с правками пользователя, пока на него кто-то ссылается, — как в Конфигураторе. |
+| PATCH | `/state/dns` | `state.DNSOptions` | Заменяет **всю** секцию `dns` (servers + rules; до state v8 ключ назывался `dns_options`). Каждый server/rule валидируется по `kind`. **Тело обязано содержать оба ключа — `servers` и `rules`** (пустой список — явный сброс); нет ключа → `422` с подсказкой про точки для одной записи, состояние не трогается. `template_catalog` ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md)) — часть секции: передайте его как вернул `GET`, и шаблонные серверы, не попавшие в `servers`, останутся удалёнными; без него при сохранении каталог засевается заново и возвращаются все шаблонные серверы (`required` — всегда). |
 | POST | `/state/dns/servers` | `{"kind"?:"user", "tag"?, "enabled"?, "body":{…}}` | Добавляет пользовательский DNS-сервер (только `kind=user`; template/preset → `422`). `tag` можно взять из `body.tag`; заданы оба и различаются → `422`, `field: body.tag`. Занятый тег (среди `dns.servers` или DNS-серверов шаблона) → `422`. `body.detour`, если есть, должен быть известной целью. Ответ: `tag`. |
-| DELETE | `/state/dns/servers?tag=` | — | Удаляет пользовательский DNS-сервер (template/preset → `422`). Ответ: `deleted:{tag, final_moved_to?, final_cleared?, resolver_cleared?, dangling:[]}`. Был `dns_final` — final переезжает на первый включённый сервер (нет такого — снимается); был резолвером доменов по умолчанию — сбрасывается; DNS-правила, называющие его, перечисляются в `dangling`. |
+| DELETE | `/state/dns/servers?tag=&target=` | — | Удаляет пользовательский DNS-сервер (template/preset → `422`). Ответ: `deleted:{tag, moved?:{target, refs}}`. Занятый сервер → `409` с `conflicts`, ничего не удалено; `target` переводит всё, что им пользуется, на указанный сервер (см. **Одна запись**). |
 | PATCH | `/state/dns/rules` | `{"text":"..."}` | Заменяет **только USER** rules; preset-rules сохраняются. `""` (пустой текст) = wipe user rules. |
-| POST | `/state/dns/rules` | `{"rule":{…}}` | Дописывает одно пользовательское DNS-правило — один объект правила DNS sing-box (не массив) с `server` или `action`. Ответ: `index`. |
-| DELETE | `/state/dns/rules?index=` | — | Удаляет пользовательское DNS-правило по `index` в `dns.rules` — позиции, что показывает `GET /state/dns`. Ответ: `deleted:` запись. Запись пресета → `422` (пресеты следуют за своим правилом маршрута); индекс вне диапазона → `404`. |
+| POST | `/state/dns/rules` | `{"rule":{…}}` | Дописывает одно пользовательское DNS-правило — один объект правила DNS sing-box (не массив) с `server` или `action`. Ответ: `index`, `key`. |
+| DELETE | `/state/dns/rules?key=\|index=` | — | Удаляет одно пользовательское DNS-правило по `key` (из `GET /state/dns/rules`) или по `index` в `dns.rules`. Ответ: `deleted:` запись. Запись пресета → `422` (её можно выключить); такого правила нет → `404`. |
 | PATCH | `/state/log-level` | `{"level":"trace"\|"debug"\|"info"\|"warn"\|"error"\|"fatal"\|"panic"}` | Пишет `vars[log_level]` → forced rebuild `config.json` → **restart sing-box** (активные соединения рвутся). Отвечает `202` + `{"ok":true,"level":"...","warning":"active connections reset"}`, а не общим `{"ok":true,"diff_summary":[...]}`. Поле `level` обязательно; невалидный уровень → `400` со списком `allowed` (ядро не трогается). |
 
-Каждый `POST`/`DELETE` выше ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) отвечает `{"ok":true,"diff_summary":["…"], …}` плюс собственное поле операции и работает как кнопки Конфигуратора: после сохранения локальный `config.json` пересобирается — `config_rebuilt:true`, либо `config_rebuilt:false` с `config_rebuild_error`, если пересборка не удалась (правка уже на диске, вызов не повторять). Зеркала `/remote/machines/{id}/state/*` не пересобирают конфиг машины (`config_rebuilt` всегда `false`): его собирает `POST /remote/machines/{id}/config/rebuild` по окончании правок (см. **Удалённые машины**).
+Каждый `POST`/`DELETE` и `PATCH /state/servers` выше ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) отвечает `{"ok":true,"diff_summary":["…"], …}` плюс собственное поле операции и работает как кнопки Конфигуратора: после сохранения локальный `config.json` пересобирается — `config_rebuilt:true`, либо `config_rebuilt:false` с `config_rebuild_error`, если пересборка не удалась (правка уже на диске, вызов не повторять). Зеркала `/remote/machines/{id}/state/*` не пересобирают конфиг машины (`config_rebuilt` всегда `false`): его собирает `POST /remote/machines/{id}/config/rebuild` по окончании правок (см. **Удалённые машины**).
+
+Ни одна команда над одной записью, включая `…/enabled`, не сохраняет круг — сервер, цепочку, группу или Направление, путь от которых возвращается к ним же. Ответ — `422` со всеми звеньями по порядку (`"A" goes through "B", and "B" already goes through "A": …`), ничего не меняется. Круг, который был в настройках раньше, другим правкам не мешает. Сервер через Направление, чей фильтр берёт этот сервер, — не круг: сборка просто не предлагает сервер внутри этого Направления. То же, когда Направление ведёт обратно через другое: `vpn ①` предлагает `proxy-out`, а `proxy-out` берёт все серверы — серверы, пущенные через `vpn ①`, внутри `proxy-out` не предлагаются.
+
+Тот же `422` без изменений приходит, когда новая ссылка увела бы трафик не туда:
+
+- `detour` сервера ведёт на цепочку: `"A" cannot go through "C": "C" is a chain, and a server cannot go through a chain. …` — сборка сняла бы ссылку, и сервер подключался бы напрямую, мимо VPN;
+- `detour` ведёт на выключенную цель или на группу без серверов;
+- в основном Направлении (`proxy-out`) не осталось бы серверов: все ходили бы через него самого — прямо или через Направление, которое его предлагает;
+- включается цепочка, чей сервер или группу уже использует другая цепочка: одна из двух не попала бы в конфиг.
+
+Выключение и включение самой цели отказа из-за серверов, которые на неё ведут, не получает: пока она выключена, они подключаются напрямую, и об этом пишет отчёт сборки. `POST /backup/import` и `POST /snapshots/{snapshot}/restore` этого не проверяют.
 
 ```bash
 # Добавить один узел ссылкой — остальные настройки (правила, DNS) не трогаются
@@ -181,7 +216,51 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 > `POST /traffic/verbose` — булев частный случай этой же ручки: умеет только `debug` (`true`) и `warn` (`false`). Для остальных уровней используйте `PATCH /state/log-level`.
 
-**Ошибки:** `400` (битый JSON / неизвестный mode; у `DELETE` — нет или битый параметр query), `404` (цели `DELETE` или папки нет), `409` (файл состояния записан схемой более нового мажора — `schema_found`, `schema_supported`; либо селектор `DELETE /state/rules` совпал с несколькими правилами — `nums`), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode fail, неизвестный `body.outbound`, занятый тег DNS, `PATCH /state/dns` без обоих ключей), `500` (load/save), `405` (метод).
+#### Одна запись
+
+Включить, выключить, прочитать, изменить, передвинуть или удалить одну запись; остальные не меняются. Адрес — тот же, что в `DELETE` той же вещи, тело у каждого `…/enabled` — `{"enabled": true}` или `{"enabled": false}`. С `dry_run=1` в запросе `…/enabled` ничего не пишет: `{"ok", "dry_run": true, "changed", …}` говорит, изменится ли вещь, а отказ — тот же, что без него.
+
+| Метод | Путь | Тело | Что делает |
+|---|---|---|---|
+| PATCH | `/state/rules/enabled?num=\|name=\|ref=` | `{"enabled":bool}` | Одно правило маршрута. Пресет вместе с собой добавляет или убирает свои DNS-записи и Направления. Закреплённый пресет в начале списка → `422` |
+| PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | Корневой сервер, член папки или узел подписки (`folder` — id или имя папки либо подписки) |
+| POST | `/state/servers/copy?tag=&folder=` | необязательное `{"name":"…"}` | Копирует один сервер, как **Duplicate** в Конфигураторе; ни ссылки, ни ключа нет ни в запросе, ни в ответе. Копия — следующая строка, выключена, имя `X #2` или заданное; узел подписки копируется одиночным корневым сервером. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` — имя копии, `folder` — id папки, в которой она лежит |
+| PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | Папка целиком |
+| POST | `/state/folders/copy?folder=` | необязательное `{"name":"…", "tag_prefix":"…"}` | Копирует папку с её серверами, как **Duplicate…**: следующая строка, выключена; имя и префикс с `#2` или заданные. Ссылки между её серверами ведут на копии; цепочки и свёртка не копируются. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` — id копии, `servers` — сколько серверов скопировано. Подписка → `422` |
+| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled}], record}` |
+| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
+| DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
+| PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | Подписка целиком |
+| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, used_by}]}`; `?tag=&folder=` — одна, с её `record` |
+| DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
+| PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | Цепочка, авто-группа |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by}]}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
+| PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
+| GET | `/state/mixins` | — | Список в порядке применения; `?id=` — `{mixin}` |
+| POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Добавляет в конец; 422 — синтаксис пути, `op` или `value` |
+| PATCH | `/state/mixins?id=` | любые из тех же полей | Меняет один миксин |
+| DELETE | `/state/mixins?id=` | — | Удаляет |
+| POST | `/state/mixins/reorder` | `{"order":[id]}` — все id, каждый один раз | `{ok, order}` |
+| GET | `/state/mixins/preview?id=` | — | Что миксин делает с конфигом: `{id, matches, issue, fragment}`; только этот компьютер |
+| GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. Сервер пресета — `<пресет>:<тег>` |
+| PATCH | `/state/dns/servers?tag=&target=` | `{"enabled"?, "tag"?, "body"?, "vars"?}` | Меняет только присланные поля. `body` (kind `user`) и `vars` (kind `template`) сливаются по ключам, `null` убирает ключ. За новым `tag` (kind `user`) идут ссылки |
+| PATCH | `/state/dns/servers/enabled?tag=&target=` | `{"enabled":bool}` | DNS-сервер любого вида. Вместе с группой включаются её участники (`also_enabled`) |
+| GET | `/state/dns/rule?key=` | — | `{"rule":{key, index, kind, name?, enabled, record}}` |
+| PATCH | `/state/dns/rule?key=` | `{"enabled"?, "name"?, "body"?}` | Меняет одно DNS-правило; `body` сливается по ключам. В ответе — новый `key` |
+| PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | DNS-правило, пресетное тоже |
+| POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Ставит правило сразу после другого; `null` — первым. Ответ: `order:[key]` |
+
+Любое изменение отвечает `{ok, changed, diff_summary?, config_rebuilt}` и записью после него. `changed:false` — так уже и было: файл не записан, конфиг не пересобран.
+
+- **`used_by`** называет, что ведёт на эту вещь. Выключение сервера, цепочки, группы или Направления эти ссылки не снимает: правило с такой целью не попадает в конфиг, пока её не включат снова.
+- **`target`** у цепочек, групп и Направлений — включённое Направление или `direct-out`; не задан — основное Направление. Иное → `422`.
+- **Копии**: занятые `name` или `tag_prefix` → `409`, пустое `name` или не строка → `400`, `503` — окно лаунчера ещё не готово.
+- **Занятый DNS-сервер** (`final`, резолвер по умолчанию, DNS-правило, DNS-опция правила, резолвер другого сервера, пресет; для `DELETE` ещё и группа) без `target` не выключается и не удаляется: `409` с `conflicts:[{kind, name?}]`. С `target` всё переходит на этот сервер, а `moved:{target, refs}` перечисляет, что перешло.
+- **Ключ DNS-правила** считается от его содержимого без `enabled`: правки и перестановки других правил его не меняют. Годится и имя, пока его носит одно правило.
+- **`409` без `conflicts`**: основное Направление и единственное включённое; для `DELETE` ещё Направление, обязательное в шаблоне или пришедшее с пресетом; DNS-сервер, обязательный в шаблоне.
+
+**Ошибки:** `400` (битый JSON / неизвестный mode; у `DELETE` — нет или битый параметр query), `404` (цели `DELETE` или папки нет), `409` (файл состояния записан схемой более нового мажора — `schema_found`, `schema_supported`; либо селектор `DELETE /state/rules` совпал с несколькими правилами — `nums`; либо вещь сейчас нельзя выключить или удалить — с `conflicts`, если ею кто-то пользуется), `422` (semantic validation: `{error, field}` — unknown rule kind, unknown DNS server kind, body decode fail, неизвестный `body.outbound`, занятый тег DNS, `PATCH /state/dns` без обоих ключей), `500` (load/save), `405` (метод).
 
 **Журнал мутаций.** Каждый `POST`/`PATCH`/`PUT`/`DELETE` оставляет одну строку в логе лаунчера (`singbox-launcher.log` в каталоге логов — `~/Library/Logs/singbox-launcher/` на macOS; `GET /debug/paths` показывает `log_dir`): `debugapi: <МЕТОД> <путь?query> → <статус> <первые 400 символов ответа>`. Тело запроса не пишется никогда (ссылки несут секреты); `GET` не журналируется.
 
@@ -215,9 +294,9 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 ---
 
-## Перенос настроек ([SPEC 127](../SPECS/127-F-N-ONE_NAMESPACE_V8/SPEC.md))
+## Перенос настроек ([SPEC 127](../SPECS/127-F-C-ONE_NAMESPACE_V8/SPEC.md))
 
-То же, что делают кнопки *Экспорт…* / *Импорт…* на вкладке «Файлы»: снять переносимый слепок настроек и применить его в другом месте. Телом ответа едет сам файл LX Backup — сохранив его на диск, вы получаете файл, который лаунчер и LxBox откроют без распаковки.
+То же, что делают кнопки *Экспорт…* / *Импорт…* на вкладке «Итог» Конфигуратора: снять переносимый слепок настроек и применить его в другом месте. Телом ответа едет сам файл LX Backup — сохранив его на диск, вы получаете файл, который лаунчер и LxBox откроют без распаковки.
 
 Экспорт пишет только **формат 1.0**: файл = состояние лаунчера, поэтому едут и правила узлов, и их DNS-секции, и папки. LxBox читает и пишет тот же формат начиная с 2.24.0, который выходит вместе с лаунчером 1.6.0. **Импорт читает и 1.0, и прежние файлы 0.x** (0.12 и раньше) — формат вызывающему называть не нужно.
 
@@ -225,7 +304,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` это маркеры `lx_backup`, которые понимает импорт, `writes` — имена форматов, которые принимает `?format=` |
 | GET | `/backup/export` | Файл бэкапа (формат 1.0) телом ответа. Направления едут телом после слияния — шаблон или пресет плюс патчи, как в `/state/outbounds/resolved`. `?format=` можно не указывать или указать `1.0`; `?format=0.12` отвечает `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` заворачивает файл в `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json` |
+| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json`. Работающее ядро не перезапускается и остаётся на прежнем конфиге: вызовите `/action/reconnect` |
 
 Потери экспорта не молчаливы: без конверта коды едут заголовком `X-Backup-Warnings` JSON-массивом, с `?envelope=1` — полем `warnings`. У простого ответа есть и `Content-Disposition` с тем же предлагаемым именем файла, что показывает UI.
 
@@ -254,7 +333,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 
 На **свежей установке** (файла `state.json` ещё нет) импорт всё равно работает: файл описывает настройку целиком, поэтому он сливается в чистое состояние и сохраняется. Экспорт в той же ситуации отвечает `404` — снимать нечего, и пустой файл был бы враньём о содержимом машины.
 
-**Ошибки:** `400` (`?format=` не `1.0`, пустое тело, не файл LX Backup, `lx_backup` новее, чем эта сборка читает), `409` (файл состояния написан другим мажором схемы — гейт [SPEC 118](../SPECS/118-F-N-STATE_V7/SPEC.md), тот же, что у `PATCH /state/*`), `422` (файл разобран, но слить не удалось), `404` (только экспорт: нет `state.json`), `500` (только экспорт: не прочитан шаблон — без него у Направления, ссылающегося на шаблон, нет тела для файла), `405` (метод).
+**Ошибки:** `400` (`?format=` не `1.0`, пустое тело, не файл LX Backup, `lx_backup` новее, чем эта сборка читает), `409` (файл состояния написан другим мажором схемы — гейт [SPEC 118](../SPECS/118-F-C-STATE_V7/SPEC.md), тот же, что у `PATCH /state/*`), `422` (файл разобран, но слить не удалось), `404` (только экспорт: нет `state.json`), `500` (только экспорт: не прочитан шаблон — без него у Направления, ссылающегося на шаблон, нет тела для файла), `405` (метод).
 
 ---
 
@@ -262,13 +341,16 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 
 Все `POST`-only (`GET` → 405). Synchronous (блокируют до завершения). Success = `{"ok":true}`.
 
+Команда, у которой есть только параметры запроса (здесь — `wait`, ещё `deploy`, `force_refresh`, параметры `DELETE /state/*`), берёт их из адреса или из JSON-тела: `?wait=30` и `{"wait":30}` — одно и то же. Значение в адресе важнее; неизвестное поле или неверное значение — `400`, команда не выполняется.
+
 | Метод | Путь | Что делает |
 |---|---|---|
-| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — synchronous re-fetch всех подписок |
-| POST | `/action/start` | Запускает sing-box (fire-and-forget) |
-| POST | `/action/stop` | Останавливает sing-box (graceful, deadline 2s) |
+| POST | `/action/update-subs` | `ConfigService.UpdateConfigFromSubscriptions` — заново загружает все подписки; ждёт конца загрузки и сборки. `{"ok":true,"refreshed":N,"failed":[{"id","name","error"}]}`: в `failed` — подписки, которые не обновились и остались с прежними узлами, `[]` — таких нет; `ok` — `true`, если обновилась хоть одна. `500 {"error","refreshed","failed"}` с причиной, если не обновилась ни одна или после обновления не собрался конфиг (подписки при этом обновлены) |
+| POST | `/action/start?wait=` | Запускает sing-box. `already_running` — ядро работало и до вызова: ничего не запущено, изменённый конфиг не применён; `already_connecting` — вызов присоединился к идущему запуску. `wait=1..60` (секунды), оба режима: `connected`, `waited_ms`, когда VPN поднялся; `504 {"error":{"code":"not_connected","message"},"state","reason","waited_ms"}` — не поднялся. Без `wait` классический режим ждёт до 60 с, `500 {"error":"…"}` — ядро не работает, с причиной, либо запуск ещё идёт; режим службы отвечает сразу |
+| POST | `/action/reconnect?wait=` | Перезапускает sing-box на сохранённых настройках; остановленный — запускает. `wait` — как у `/action/start`, но считается новый подъём ядра, а не прежний. Без `wait` отвечает сразу |
+| POST | `/action/stop?wait=` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Ждёт остановки до 10 с, `wait=1..60` меняет срок: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — ядро ещё работает либо открыто окно пароля |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |
-| POST | `/action/rebuild-config` | `RebuildConfigIfDirty` — пересобирает `config.json` если есть stale-маркеры. Atomic `.tmp + Rename`. **Note:** doc-comment в коде обещает `{"rebuilt":bool}` в response, но handler возвращает только `{"ok":true}` (на доработке) |
+| POST | `/action/rebuild-config` | Пересобирает `config.json`, если состояние менялось после прошлой сборки или файла нет. `{"ok":true}` — собран либо пересобирать нечего; `500 {"error":"…","config_rebuilt":false}` — сборка не удалась, Default direction использовать нельзя либо ядро отвергло новый конфиг; прежний `config.json`, если он был, остаётся на диске |
 
 ```bash
 # Обновить подписки и пересобрать config
@@ -282,7 +364,70 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 ---
 
-## Traffic Profiler ([SPEC 059](../SPECS/059-F-N-TRAFFIC_PROFILER/SPEC.md))
+## Снимки настроек `/snapshots`
+
+Настройки этого компьютера под именем и возврат к ним без перезапуска лаунчера.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/snapshots` | `{"snapshots":[{"name","saved_at","expires_at","vpn_up","size_bytes"}]}`, новые первыми |
+| POST | `/snapshots` | `{"name"}` — снять снимок, `201` со списком. Имя — до 50 знаков `A-Z a-z 0-9 - _`; занятое → `409` |
+| POST | `/snapshots/{name}/restore` | Вернуть настройки: `{"ok","restored","vpn_up","vpn_error"?}`. `vpn_up` — был ли VPN включён в снимке; `vpn_error` — настройки вернулись, что-то другое нет, с причиной. Снимок остаётся |
+| DELETE | `/snapshots/{name}` | Удалить снимок, в ответ — список |
+
+- В снимке: `state.json` байт в байт, User-Agent подписок, выбранные в группах узлы, включён ли VPN. `config.json` и
+  файлы наборов правил не хранятся: возврат пересобирает конфиг так же, как правка.
+- Всё, что изменили после снимка, теряется. Не возвращаются изменения на удалённых машинах и очищенные записи трафика.
+- Режим службы: возврат приводит VPN к прежнему состоянию, до 60 с, с одним перезапуском, если ядро работает на другом
+  конфиге. Классический режим: VPN не трогается, потому что система может спросить пароль; что сделать — в `vpn_error`.
+- Файлы — `bin/snapshots/<имя>.json` в каталоге данных, с ключами, как и `state.json`. Через сутки после снятия снимок
+  удаляет сам лаунчер: по таймеру, а если был закрыт — при следующем запуске.
+- `ai_step` и `ai_start` ведёт AI-чат: их видно и можно вернуть, создать и удалить нельзя (`409`).
+
+---
+
+## Журналы, выходы и проверки
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/logs?source=&level=&tail=&q=` | Записи журналов, **новые первыми**: `[{ts, level, source, message}]`. `source` — `launcher` (или `app`), `core`, `api` (вызовы Clash API); без него — журнал лаунчера, затем журнал ядра, каждый до `tail`. `level` — нужные уровни через запятую: `error`, `warning`, `info`, `debug`, `trace`. `tail` — по умолчанию 200, не больше 1500 (принимается и `limit`). `q` — текст в сообщении, без учёта регистра. `ts` — UTC; у ядра-службы пусто: она пишет в `message` секунды от своего старта. Строки без своего начала (стек) остаются в сообщении записи над ними |
+| POST | `/proxies/switch` | `{"group","name"}` — выбрать участника группы-селектора в работающем ядре этого компьютера, как нажатием на вкладке Servers. Ответ `{ok, group, name, previous, changed}`. `409` — ядро не запущено, `404` — такого участника в группе нет, `502` — ядро отказало или не отвечает |
+| POST | `/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес; `outbound` — Направление, группа или узел. Способ проверки зависит от режима ядра, его называет поле `method`, см. ниже |
+| POST | `/assistant/check-exit` | `{"outbound"}` — какой адрес и страну видят сайты за этим выходом: ядро открывает через него `https://1.1.1.1/cdn-cgi/trace`. Ответ `200` с `{outcome, country, ip, exit, error}`. Только при ядре-службе, иначе `501` |
+| GET | `/assistant/overview` | Сводка одним вызовом: `launcher`, `core`, `engine` (`classic` или `daemon`), `vpn_status`, `selected_group`, `active_proxy`, `default_route`, `directions[]` (`tag`, `name`, `enabled`, `exit_count`, `current_exit`), `counts` (`subscriptions`, `folders`, `servers`, `chains`, `nodes`, `rules`, `rules_enabled`, `dns_servers`, `dns_rules`), `build_checked` и `build_errors[]` последней сборки с запуска лаунчера, `subs_last_updated_unix` |
+
+`POST /assistant/check-url` в двух режимах (`engine` в `/assistant/overview`):
+
+| | Служба (`daemon`) | Обычный (`classic`) |
+|---|---|---|
+| `method` | `connection_test` — проверка вкладки **URL check** окна Diagnostics | `clash_delay` — замер задержки Clash API с этим адресом |
+| Без `outbound` | по правилам маршрутизации, как обычный трафик | через `route.final` из `config.json`; правила не применяются |
+| Ответ | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
+| Что значит `ok` | сервер ответил с кодом `http_status` | сервер ответил по HTTPS; код неизвестен |
+| Адреса | http и https | только https; http → `501`: ядро измерило бы вместо него свой проверочный адрес |
+
+При выключенном ядре оба режима отвечают `outcome: vpn_off` без `method`. В обычном режиме неизвестный `outbound` → `404`. Ядро записывает измеренную задержку узлу как его собственную, а неудачный замер её стирает, поэтому группа с автовыбором может на мгновение сменить узел; сразу после проверки лаунчер пингует узел по обычному адресу и возвращает ему задержку. Итог этого пинга и есть `exit_works`: `false` — через выход не отвечает ни тот, ни другой адрес.
+
+У `POST /assistant/check-exit` замены в обычном режиме нет: Clash API сообщает время ответа, а не его текст, а страна — в тексте.
+
+```bash
+# Что недавно пошло не так
+curl -s -H "Authorization: Bearer $TOKEN" "$API/logs?level=error,warning&tail=20" | jq
+
+# Открывается ли сайт и через какой выход
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-url" -d '{"url":"https://youtube.com"}' | jq '{outcome, route, advice}'
+
+# Переключить выход и узнать его страну
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/proxies/switch" -d '{"group":"proxy-out","name":"JP-01"}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/assistant/check-exit" -d '{"outbound":"proxy-out"}' | jq .country
+```
+
+---
+
+## Traffic Profiler ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md))
 
 Контроль за live DNS/TCP/UDP capture session'ом и просмотр rolling buffer'а (последние 60 секунд; параметр `last` клампится до 10 минут). Та же подсистема, что окно **Traffic Profiler** в Diagnostics.
 
@@ -290,7 +435,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 |---|---|---|
 | GET | `/traffic/status` | Состояние активной сессии (recording, target, events_dropped, etc.) |
 | GET | `/traffic/live?last=60s` | Snapshot rolling buffer'а. `last` — Go duration (≤ 10 минут, > 0). Возвращает `{events, cutoff_ts}` |
-| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. Пустой target = system-wide. Verbose flips `log_level=debug` и рестартит sing-box. **409** если сессия уже активна |
+| POST | `/traffic/start` | Body `{"target":"<process_path>","verbose":<bool>}`. Пустой target = system-wide. `verbose` только помечает запись; подробный журнал включает `POST /traffic/verbose`, его зовут заранее. **409** если сессия уже активна |
 | POST | `/traffic/stop` | Финализирует активную сессию. **404** если нет активной |
 | POST | `/traffic/clear` | Стирает все завершённые сессии. Возвращает `{"cleared":N}` |
 | GET | `/traffic/sessions` | Список всех сессий (completed + active с `active:true`) |
@@ -322,7 +467,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/traffic/live?last=30s" | jq '.ev
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/debug/snapshot` | `core.snapshot.Build()` — template + state + cache + config.json в одном JSON-е. Идеально для bug-report'а |
-| GET | `/debug/paths` | Раскладка данных ([SPEC 135](../SPECS/135-F-N-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, ядро в работе (`core_path`, `core_source`, `core_version`, `shadowed_core`), шаблон (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) и `text` — тот же блок, что Settings → Storage → Copy paths и `singbox-launcher -paths` |
+| GET | `/debug/paths` | Раскладка данных ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)): `mode`, `env_source`, `app_dir`, `data_dir`, `log_dir`, ядро в работе (`core_path`, `core_source`, `core_version`, `shadowed_core`), шаблон (`template_path`, `template_source`), `wintun_path`/`wintun_found` (Windows) и `text` — тот же блок, что Settings → Storage → Copy paths и `singbox-launcher -paths` |
 | POST | `/debug/notify` | Тестовое системное уведомление тем же путём, каким лаунчер шлёт свои. Тело `{"title"?, "body"?}`; пустые поля заменяются на `singbox-launcher` и `Test notification from the debug API`. Ответ: `{"ok":true,"via":"system"\|"fyne","title":"…","body":"…"}` — `system` на macOS (собственный путь уведомлений лаунчера, при отказе — через `osascript`), `fyne` на остальных платформах (уведомление Fyne). Нужен, чтобы проверить, доходят ли уведомления до центра уведомлений (на macOS приложению нужно разрешение) |
 | GET | `/debug/goroutines` | `runtime.Stack(all)` — дамп стеков всех горутин как `text/plain`, тот же текст, что Go печатает по SIGQUIT, но без остановки процесса. Заголовок `X-Goroutines` — их число. При зависшем UI: `goroutine 1` — главный цикл Fyne/GLFW |
 | GET | `/debug/ui` | Окна Fyne: размер канваса, тип контента, виджет в фокусе и **стек overlay-ев** каждого окна (тип, позиция, размер, дети). Capability `ui`. Fyne отдаёт любой клик только верхнему overlay-у, поэтому забытый overlay делает окно глухим к вводу при живом процессе — здесь это видно |
@@ -345,8 +490,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/debug/ui/overlays/clear"
 ```json
 {
   "captured_at": "2026-05-28T12:00:00Z",
-  "launcher_version": "v2.4.7",
-  "singbox_version": "1.14.8-lx.51",
+  "launcher_version": "vX.Y.Z",
+  "singbox_version": "X.Y.Z-lx.N",
   "files": { "state.json": "...", "config.json": "...", "wizard_template.json": "..." },
   "missing": ["cache.json"],
   "errors": { "config.json": "read: permission denied" }
@@ -361,9 +506,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/debug/ui/overlays/clear"
 
 Полная обёртка над реестром удалённых lxd-машин ([SPEC 096](../SPECS/096-F-C-DAEMON_CORE_ENGINE/SPEC.md)–099). Каждый вызов
 адресует машину явно — `/remote/machines/{id}/…`; понятия «активная машина» в
-API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon`/`raw_grpc`) —
+API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon`/`raw_grpc`/`ui`) —
 по ним агент видит, какие группы есть в этой сборке (Win7 — без remote-группы,
-не-macOS — без `/daemon/*`).
+Linux и Win7 — без `/daemon/*`).
 
 **Реестр:**
 
@@ -376,7 +521,7 @@ API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon
 
 Запись машины (список, `GET`, `PATCH`, сопряжение) несёт и поля окна Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)), каждое опускается, пока пустое: `ssh`, `init_system`, `core_warn_ack` (версия ядра, для которой Deploy больше не предупреждает, что ядро старее требуемого) и `passport` — последний паспорт демона из кэша реестра (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`), чтобы пути были известны и когда демон лёг. State dir — по-прежнему в `state_dir`.
 Запись машины несёт и поля автодеплоя: `auto_deploy_subscriptions` (bool, есть всегда)
-и `last_auto_deploy` (`{at, result, sha?, note?}`, опускается, пока машина не прошла
+и `last_auto_deploy` (`{at, result, sha?, note?, code?}`, опускается, пока машина не прошла
 через обход автодеплоя; `result` ∈ `applied | skipped | failed | build_failed | unreachable | not_configured`).
 
 **Ядро и деплой:**
@@ -388,13 +533,13 @@ API нет. Манифест `GET /` несёт `capabilities` (`remote`/`daemon
 | GET | `/remote/machines/{id}/config/active` \| `built` | Работающий конфиг с машины / локально собранный |
 | POST | `/remote/machines/{id}/config/rebuild` | Собирает `config.json` машины из её текущего профиля — тот же шаг, что Save в визарде машины, поэтому правки профиля через API доходят до конфига без UI. Ответ `{ok, path, config_sha, changed, deployed}`; `config_sha` — sha256 собранного файла, `changed` — изменила ли его сборка. `check_error` — файл записан, но встроенное ядро лаунчера его отвергло (ядро машины может быть новее). `?deploy=1` затем деплоит его той же цепочкой, что `…/deploy` (и при `check_error` — решает демон машины), и добавляет `resources_uploaded`, `resources_kept`, `resources_rejected`, `deployed_sha`; неудачный деплой отвечает своим статусом (`422`, `502`, …) с `ok:false`, `error` и полями сборки. `404` — у машины ещё нет профиля; `422` — сборка не удалась; `503` — лаунчер работает headless (сборщик живёт в визарде) |
 | POST | `/remote/machines/{id}/deploy` | Ресурсы → конфиг (та же цепочка, что кнопка Deploy). Body `{config:{…}}` опционален. Ответ `{ok, resources_uploaded, resources_kept, resources_rejected, config_sha}`; `resources_kept` — изменившиеся наборы, которые демон отказался перезаписать, потому что на них ссылается активный или last-good конфиг машины: они остаются прежней версии, конфиг всё равно применяется; `resources_rejected` — наборы, содержимое которых демон не принял (записи «имя: причина»), на машине прежние файлы. `422` = демон отклонил конфиг, инстанс не тронут |
-| POST | `/remote/machines/{id}/auto-deploy/run` | [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md): прогнать машину через обход автодеплоя прямо сейчас, независимо от её флага — обновить устаревшие подписки её профиля (`?force_refresh=1` обновляет все), пересобрать конфиг и, если собранный sha256 до обновления совпадал с активным, а после изменился, задеплоить той же цепочкой, что кнопка. Ответ `{result, sha_before?, sha_after?, deployed, note?}`; состоявшийся деплой уже применён (ядро машины перезапущено). `503`, если лаунчер работает headless |
+| POST | `/remote/machines/{id}/auto-deploy/run` | [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md): прогнать машину через обход автодеплоя прямо сейчас, независимо от её флага — обновить устаревшие подписки её профиля (`force_refresh=1` в адресе или в теле обновляет все), пересобрать конфиг и, если собранный sha256 до обновления совпадал с активным, а после изменился, задеплоить той же цепочкой, что кнопка. Ответ `{result, sha_before?, sha_after?, deployed, note?, code?}`; `code` `core_rejected` — ядро отвергло новый конфиг, на диске снова прежний файл; состоявшийся деплой уже применён (ядро машины перезапущено). `503`, если лаунчер работает headless |
 
 **Состояние (зеркала `/state/*`):** `GET /remote/machines/{id}/state/full`,
 `GET/PATCH …/state/rules`, `…/state/dns`, `…/state/dns/rules`,
 `GET …/state/outbounds/resolved` — те же контракты, что у локальных ручек.
-Правки по одной записи зеркалятся тоже: `GET/POST/DELETE …/state/servers`,
-`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, `POST`/`DELETE` на `…/state/rules` и
+Правки по одной записи зеркалятся тоже: `GET/POST/PATCH/DELETE …/state/servers`,
+`GET/POST/DELETE …/state/folders`, `POST/DELETE …/state/dns/servers`, всё из раздела **Одна запись**, `POST`/`DELETE` на `…/state/rules` и
 `…/state/dns/rules`.
 PATCH, POST и DELETE меняют только state машины — каждая удалённая мутация
 отвечает `config_rebuilt:false`, и `config.json` машины остаётся таким, каким его
@@ -407,13 +552,31 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 импорт отвечает `config_rebuilt:false`; конфиг после него собирает `…/config/rebuild`.
 
 **Наблюдаемость:** `GET …/groups`, `GET …/proxies?group=`,
-`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name}`,
+`POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
-`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=`,
+`GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Стримовые источники отдаются окнами
 (`duration` ≤ 60s, `max` ≤ 5000) — SSE-подписок в v1 нет.
+`level` и `q` у журнала — как в `/logs`; `tail` (≤ 1500) отдаёт последние строки окна
+и заменяет `max`, который останавливается на самых старых.
+
+**Проверки и диагностика (зеркала локальных вызовов):** работу делает ядро самой машины, тела и ответы — как у локальных команд.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес с машины. Ответ всегда вида `connection_test`. Ядро не запущено → `200` с `outcome: vpn_off` |
+| POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — какой адрес и какую страну видят сайты за выходом машины. Ядро не запущено → `200` с `outcome: vpn_off` |
+| GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается. `build_checked` и `build_errors[]` — о последней сборке конфига этой машины |
+| GET | `/remote/machines/{id}/state/log-level` | Уровень журнала из профиля; `404` — профиля ещё нет |
+| PATCH | `/remote/machines/{id}/state/log-level` | `{"level"}` — сохранить его в профиле. Ответ `{ok, level, config_rebuilt:false}`; ядро получит уровень после `…/config/rebuild?deploy=1` |
+| POST | `/remote/machines/{id}/action/ping-all` | `{"group"?}` — замерить с машины каждый узел группы, по умолчанию первой. Ждёт до 4 минут и отвечает `{ok, group, results:[{name, delay_ms, error}], failed, not_measured}`. `404` — такой группы нет, `409` — ядро не запущено |
+| GET | `/remote/machines/{id}/outbounds/{node}/config` | Узел, как его исполняет ядро машины |
+| GET, POST | `/remote/machines/{id}/chains`, `…/chains/{tag}/probe` | Цепочки работающего ядра и послойная проба |
+| GET, POST | `/remote/machines/{id}/impair/{outbound}`, `…/set`, `…/schedule` | Управление тестовым outbound'ом `impair` |
+
+Недоступная машина отвечает `502` на все, кроме `overview`.
 
 **Ресурс-стор:** `GET …/resources` (сводка local vs machine),
 `POST …/resources/sync`, `GET/PUT/DELETE …/resources/{name}`,
@@ -454,15 +617,15 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/remote/machines/routeric
 
 ---
 
-## Локальный демон `/daemon/*` (macOS)
+## Локальный демон `/daemon/*` (macOS, Windows)
 
-Группа существует только в darwin-сборке (см. `capabilities.daemon`).
+Группа есть на macOS и на Windows x64 / arm64 (см. `capabilities.daemon`).
 Start/stop ядра при daemon-движке идут через общие `/action/start|stop`
 (шов `CoreBackend`) — отдельных ручек нет.
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| GET | `/daemon/status` | Сопряжение, служба, доступность, статус ядра, паспорт демона; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — классификатор службы ([SPEC 136](../SPECS/136-F-N-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); при `core_too_old` (ядро лаунчера ниже lx.12) `/daemon/commands` отдаёт `install` пустым. Поля окна Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — почему `/admin/status` не ответил; пути паспорта `executable`, `log_path`, `listen`, `tls` (`null` — паспорта за сессию не было), `passport_seen_at`; `passport_cached: true` — демон молчит, значения из кэша сессии (`uptime_seconds` тогда нет) |
+| GET | `/daemon/status` | Сопряжение, служба, доступность, статус ядра, паспорт демона; `service_state` (`not_installed`\|`unsafe`\|`stale`\|`not_running`\|`process_stale`\|`ok`\|`core_too_old`), `service_path`, `service_detail` — классификатор службы ([SPEC 136](../SPECS/136-F-C-DAEMON_SERVICE_ROOT_OWNED_CORE/SPEC.md)); при `core_too_old` (ядро лаунчера ниже lx.12) `/daemon/commands` отдаёт `install` пустым. Поля окна Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)): `reach_error` — почему `/admin/status` не ответил; пути паспорта `executable`, `log_path`, `listen`, `tls` (`null` — паспорта за сессию не было), `passport_seen_at`; `passport_cached: true` — демон молчит, значения из кэша сессии (`uptime_seconds` тогда нет) |
 | POST | `/daemon/pair` | `{invite, secret?}` — сопряжение с локальным демоном |
 | POST | `/daemon/unpair` | Забыть сопряжение (ключи, пин, секрет) |
 | PATCH | `/daemon/settings` | `{addr?, secret?}` |
@@ -471,7 +634,7 @@ Start/stop ядра при daemon-движке идут через общие `/
 
 ---
 
-## Цепочки `/chains/*` ([SPEC 110](../SPECS/110-F-N-CHAIN_MULTIHOP/SPEC.md))
+## Цепочки `/chains/*` ([SPEC 110](../SPECS/110-F-C-CHAIN_MULTIHOP/SPEC.md))
 
 Группа гейтится ровно как `/daemon/*` — регистрируется только когда подключён
 локальный демон (`capabilities.daemon`): послойная проба идёт по его
@@ -479,7 +642,7 @@ gRPC-плоскости.
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| GET | `/chains` | Рантайм-состояние цепочек: позиции, в какой узел каждая резолвится сейчас, выключатели и отказы дозвона ([SPEC 165](../SPECS/165-B-C-MACHINE_REFRESH_PERSISTS_TO_LOCAL_STATE/SPEC.md) ядра: теги цепочек — из работающего конфига, состояние — `GetChainStatus`) |
+| GET | `/chains` | Рантайм-состояние цепочек: позиции, в какой узел каждая резолвится сейчас, выключатели и отказы дозвона ([цепочки в ядре](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/015-CHAIN/FEATURE.ru.md): теги цепочек — из работающего конфига, состояние — `GetChainStatus`) |
 | POST | `/chains/{tag}/probe` | Послойный замер задержки одной цепочки |
 
 **Тело пробы** — `{repeat?, timeout_ms?, link?}`. Умолчания и границы:
@@ -509,12 +672,12 @@ gRPC-плоскости.
 DeadlineExceeded, `422` FailedPrecondition / InvalidArgument.
 
 Послойная проба работает и для **удалённой** машины
-(`LxdRemoteTransport.ProbeLayer`) — меряется **сторона роутера**, а не этот
+(`/remote/machines/{id}/chains/{tag}/probe`) — меряется **сторона роутера**, а не этот
 хост: цифры описывают канал роутера до каждого хопа.
 
 ---
 
-## Impair `/impair/*` ([SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md) ядра)
+## Impair `/impair/*` ([SPEC 164 ядра](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/TASKS/164-IMPAIR_OUTBOUND/SPEC.ru.md))
 
 Только для тестов — в UI лаунчера impair нет (решение владельца 26.11.2026).
 Группа включается как `/daemon/*`; вызовы идут в gRPC локального демона
@@ -539,7 +702,29 @@ URL-тест одного узла (`delay_ms`, `error`); `GET /pool?group=` —
 `marked_keys`, `frozen`, `frozen_seconds`); `GET /outbounds/{node}/config` — узел, как
 его исполняет ядро (`original`, `effective`, `changes`). Повесить узел на impair:
 `PATCH /state/servers?tag=&folder=` с `{"detour":{"tag":"imp"}}`, `{"detour":null}` —
-снять. Сценарий целиком — `SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md` §3.
+снять. Сценарий целиком — [SPEC 190](../SPECS/190-F-C-IMPAIR_DEBUG_API/SPEC.md) §3.
+
+## AI-чат `/aichat/*`
+
+Управление AI-чатом без окна, чтобы проверить его на втором экземпляре
+лаунчера. Группа отдаётся только через порт: помощница этих команд в своей
+справке не видит и вызвать их не может. Токен устройства, промокод и ключ
+своей модели не возвращаются никогда.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/aichat/state` | Активация, занят ли чат, строка состояния, `can_write`, `can_stop`, `phase` (`checking`, `waiting_network`, `restoring` — лаунчер проверяет связь после изменений или отменяет их), `can_undo`, `undo_since`, `has_promo`, `own_model` (она ли отвечает, её уровень и модели, расход), записи разговора с их `id` и состоянием карточек |
+| POST | `/aichat/activate` | `{"code"}` — активировать промокод; он остаётся за этим устройством. `409` — код не принят, `502` — нет связи с сервером чата |
+| POST | `/aichat/own-model` | `{"action", "key"?, "level"?}` — своя модель (ключ Google): `save` сохраняет введённое без подключения, `connect` включает её (и чат, если он выключен), `level` — `low`, `medium` или `high`, `on` и `off` — кто отвечает, она или промокод, `delete` стирает ключ; без промокода это выключает чат. `409` — не сделано, `502` — нет связи с сервером чата |
+| POST | `/aichat/check` | `{"model"?}` — **Проверить связь**: `server` (`ok`, `backup`, `took_ns`, `path`) и, с `"model":true`, своя модель, как сохранена: `state` (`answers`, `refused`, `no_connection`, `failed`), `tools`, `model`, `path`. `path` — `vpn`, `proxy`, `outside`, `vpn_off`, `unknown`. Проверка модели тратит запросы ключа |
+| POST | `/aichat/message` | `{"text"}` — отправить сообщение. `{"ok":true}` значит, что оно принято; ответ появится в `/aichat/state`. `409` — сейчас чат сообщений не принимает (`can_write`) |
+| POST | `/aichat/decision` | `{"id", "action", "note"?}` — решение по записи: `approve` или `decline` карточку, `disable` — выключить вещь вместо единственного удаления на карточке (у записи есть `can_disable`; состояние перед этим перечитывается), `report` на ответ, `good` или `bad` — оценка разговора, `note` уходит вместе с ней. `approve` исполняет вызовы карточки. `409` — такой записи в этом состоянии нет |
+| POST | `/aichat/stop` | Кнопка **Stop**: запрос обрывается сразу, начатый вызов доделывается, следующие не начинаются, ждущая карточка закрывается. Ничего не откатывается; сервер узнаёт об этом со следующим сообщением. `409` — останавливать нечего (`can_stop`) |
+| POST | `/aichat/undo` | `{"what"}` — `all`: кнопка **Undo all**, `step`: **Undo changes** на плашке о пропавшей связи. Работа идёт и после ответа: она кончилась, когда `phase` в `/aichat/state` пуст. `409` — отменять нечего (`can_undo`) либо чат занят |
+| POST | `/aichat/new` | Начать новый разговор; текущий на этом компьютере стирается. `409` — идут вызовы |
+| POST | `/aichat/off` | Выключить чат: код освобождается, разговор на этом компьютере стирается. `409` — нет связи с сервером чата, ничего не изменилось |
+
+---
 
 ## Произвольные вызовы (raw passthrough)
 
@@ -589,7 +774,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 - **Content-Type:** `application/json` для всех PATCH/POST с body.
 - **Errors:** `401` — нет/неверный bearer; `404` — ресурс не найден; `405` — метод не разрешён; `409` — конфликт состояния (traffic session, схема state новее, неоднозначный селектор `DELETE`); `422` — semantic validation fail; `500` — внутренняя ошибка.
 - **Журнал мутаций:** каждый `POST`/`PATCH`/`PUT`/`DELETE` пишет одну строку в `singbox-launcher.log` — метод, путь с query, статус, первые 400 символов ответа. Тела запросов и `GET` не журналируются.
-- **Concurrency:** state-write через atomic `.tmp + Rename`, а цикл load-modify-save сериализован мьютексом (`stateMu` / `settingsMu`; для remote-состояния — на машину). Одновременные PATCH одного ресурса встают в очередь, а не перетирают друг друга.
+- **Concurrency:** state-write через atomic `.tmp + Rename`, а цикл load-modify-save идёт под блокировкой файла, общей для всех, кто пишет его в приложении (remote-состояние — файл на машину). Одновременные PATCH одного ресурса встают в очередь, а не перетирают друг друга.
 - **Открытое окно Конфигуратора:** если окно Конфигуратора открыто, каждая запись состояния через API (локального или той машины, которую окно правит) показывает в нём запрос — перечитать сохранённые настройки или оставить свою копию; раньше открытое окно молча перезаписывало правки API при следующем Save.
 - **Versioning:** header `api` в `/version` сейчас фиксирован `debugapi/v1`. Breaking changes планируются как `v2`-namespace (`/v2/...`), пока без авто-discovery.
 
@@ -609,8 +794,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 - **Loopback-only.** Нет TLS, нет CORS, нет LAN-bind. Для удалённого доступа — ssh-tunnel: `ssh -L 9263:127.0.0.1:9263 user@host`.
 - **Нет streaming endpoint'ов** (WebSocket / SSE). `/traffic/live?last=...` — snapshot, не subscribe. Для long-tail polling берите rolling buffer чанками.
-- **Нет `GET /logs?tail=N`** — sing-box логи читать напрямую из `bin/logs/`.
-- **Нет switch_proxy / list_groups / get_logs** — упоминались в [SPEC 038](../SPECS/038-F-C-DEBUG_API/SPEC.md) §183 как future work, не реализованы.
+- **`/logs` видит один файл** — записи, ушедшие при ротации, есть только в каталоге логов: `log_dir` в `GET /debug/paths`. Для машины есть `GET /remote/machines/{id}/logs`.
 - **Toggle verbose** рестартит sing-box — активные TCP-соединения дропаются. Response предупреждает (`"warning":"active connections reset"`).
 - **Token rotation** — кнопка **Settings → Debug API → «Regenerate»** (с подтверждением; ротирует токен и перезапускает listener). Альтернатива без UI: stop launcher → удалить `debug_api_token` из `bin/settings.json` → start launcher → токен будет регенерирован при первом включении.
 
@@ -620,17 +804,37 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 | Файл | Что внутри |
 |---|---|
-| `core/debugapi/server.go` | Routing, auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
+| `core/debugapi/server.go` | Routing (слушатель и `Handler` внутри процесса), auth middleware, `/ping`, `/version`, `/state`, `/proxies`, `/action/*`, `/debug/notify` |
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
+| `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
+| `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
-| `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go` |
+| `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go`, `dns_records.go` (одна запись DNS), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` и их зеркала `/remote/machines/{id}/backup/*` |
 | `core/debugapi/log_level_endpoint.go` | `/state/log-level` (валидация уровня + core restart через `core.ApplyLogLevelAndReloadCore`) |
 | `core/debugapi/traffic_endpoints.go` | Все `/traffic/*` |
 | `core/debugapi/snapshot.go` | `/debug/snapshot`, `/debug/paths` |
 | `core/debugapi/goroutines.go` | `/debug/goroutines` |
 | `core/debugapi/ui_endpoints.go` + `core/debugapi_ui.go` | `/debug/ui`, `/debug/ui/overlays/clear` (инспектор Fyne живёт в core, подключается через `EnableUI`) |
+| `core/debugapi/manifest.go` | `GET /` и `GET /help`: манифест и ссылки на этот файл |
+| `core/debugapi/help.go`, `help_docs.go` | `GET /help?format=json`: классы команд, параметры и тела |
+| `core/debugapi/assistant_endpoints.go` | `/proxies/switch`, `/assistant/*` |
+| `core/debugapi/clash_url_check.go` | `/assistant/check-url` в обычном режиме |
+| `core/debugapi/logs_endpoint.go` | `/logs` |
+| `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
+| `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
+| `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
+| `core/debugapi/settings_endpoints.go` | `/settings/*` |
+| `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
+| `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |
+| `core/debugapi/remote_state_endpoints.go` | `/remote/machines/{id}/state/*` |
+| `core/debugapi/remote_observe_endpoints.go` | Статус, соединения, DNS и логи машины |
+| `core/debugapi/remote_resources_endpoints.go` | Файлы наборов правил машины |
+| `core/debugapi/daemon_endpoints.go`, `daemon_observe_endpoints.go` | `/daemon/*` |
+| `core/debugapi/chain_endpoints.go` | `/chains/*` |
+| `core/debugapi/raw_endpoints.go` | Произвольные вызовы REST и gRPC к сопряжённому демону |
+| `core/debugapi/impair_endpoints.go` | `/impair/*` |
 | `core/debugapi_wiring.go` | Bridge между Server и controller (StartSingBox, StopSingBox, Update, Rebuild, PingAll) |
 | `internal/locale/settings.go` | `debug_api_enabled`, `debug_api_port`, `debug_api_token` |
 | `ui/settings_tab.go` | UI toggle / Copy token / port entry |

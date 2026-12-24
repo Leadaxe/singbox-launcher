@@ -24,7 +24,7 @@
 // узел приезжает в ПАПКУ, а окно правит value-snapshot одного источника.
 // Буферизация оставила бы Cancel возможность откатить добавление уже после
 // того, как пользователь увидел узел в списке. Поэтому — прямая мутация
-// модели + applySourceMutation + reloadScratch, как у Move/Copy.
+// модели + SourcesChanged + reloadScratch, как у Move/Copy.
 package tabs
 
 import (
@@ -41,10 +41,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
+	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -78,10 +80,10 @@ func newFolderAddNodes(ops *previewNodeOps, win fyne.Window) *folderAddNodes {
 		return nil
 	}
 	m := ops.presenter.Model()
-	if m == nil || ops.sourceIndex < 0 || ops.sourceIndex >= len(m.Sources) {
+	if m == nil || ops.index() < 0 || ops.index() >= len(m.Sources) {
 		return nil
 	}
-	id := strings.TrimSpace(m.Sources[ops.sourceIndex].ID)
+	id := strings.TrimSpace(m.Sources[ops.index()].ID)
 	if id == "" {
 		return nil
 	}
@@ -151,21 +153,24 @@ func (f *folderAddNodes) showPasteDialog() {
 // Fallback на внутридиалог Fyne — как у «Add from file» в Sources: там, где
 // нативной панели нет (Linux без zenity/kdialog), выбор остаётся одиночным.
 func (f *folderAddNodes) addFromFiles() {
-	paths, ok, err := platform.PickOpenFiles(
-		locale.T("Select config files (.conf / .vpn / .txt / .json)"),
-		[]string{"conf", "vpn", "txt", "json"})
-	if err == platform.ErrNativeDialogUnavailable {
-		f.fyneFileOpen()
-		return
-	}
-	if err != nil {
-		dialog.ShowError(err, f.win)
-		return
-	}
-	if !ok || len(paths) == 0 {
-		return // cancelled
-	}
-	f.applyFiles(paths)
+	fynewidget.PickNative(f.win, func() ([]string, bool, error) {
+		return platform.PickOpenFiles(
+			locale.T("Select config files (.conf / .ovpn / .vpn / .txt / .json)"),
+			[]string{"conf", "ovpn", "vpn", "txt", "json"})
+	}, func(paths []string, ok bool, err error) {
+		if err == platform.ErrNativeDialogUnavailable {
+			f.fyneFileOpen()
+			return
+		}
+		if err != nil {
+			dialog.ShowError(err, f.win)
+			return
+		}
+		if !ok || len(paths) == 0 {
+			return // cancelled
+		}
+		f.applyFiles(paths)
+	})
 }
 
 // fyneFileOpen — внутридиалог Fyne, одиночный выбор.
@@ -191,13 +196,13 @@ func (f *folderAddNodes) fyneFileOpen() {
 		// «тег из имени файла» одно на оба входа.
 		f.applyInput(text, wizardbusiness.TagFromFileName(rc.URI().Name()))
 	}, f.win)
-	fd.SetFilter(storage.NewExtensionFileFilter([]string{".conf", ".vpn", ".txt", ".json"}))
+	fd.SetFilter(storage.NewExtensionFileFilter([]string{".conf", ".ovpn", ".vpn", ".txt", ".json"}))
 	fd.Show()
 }
 
 // applyFiles читает файлы и добавляет их узлы одной операцией.
 //
-// Один applySourceMutation на весь мультивыбор, а не по разу на файл:
+// Один SourcesChanged на весь мультивыбор, а не по разу на файл:
 // ревизия модели монотонна и пересобирает производные, и десять её подъёмов
 // подряд означали бы десять пересборок пула кандидатов на одно
 // пользовательское действие.
@@ -311,7 +316,7 @@ func (f *folderAddNodes) addServer() {
 // строку молча.
 func (f *folderAddNodes) finish(res wizardbusiness.FolderFillResult, failed []string) {
 	if res.Added > 0 {
-		applySourceMutation(f.ops.presenter, f.ops.guiState)
+		f.ops.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		f.ops.afterModelMutation()
 	}
 	if res.SkippedSubscriptions > 0 {

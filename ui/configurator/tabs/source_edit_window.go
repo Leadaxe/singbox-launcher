@@ -93,478 +93,16 @@ func previewParseReasonsBlock(reasons []string) fyne.CanvasObject {
 	return container.NewVBox(items...)
 }
 
-// setNodeEnabled включает или выключает узел источника (SPEC 118 Т2).
-//
-// Отметка живёт ОДНИМ полем — `node.enabled`, по сырому тегу узла
-// (идентичность в рамках источника). Прежней карты выключенных с временами и
-// TTL больше нет: узел, исчезнувший из подписки, исчезает вместе со своей
-// отметкой на первом же достоверном merge.
-//
-// SPEC 117: правит canonical state.Source (в окне — его рабочую deep-copy;
-// до модели отметки доезжают на Save вместе со всей копией).
-func setNodeEnabled(src *wizardmodels.Source, rawTag string, enabled bool) {
-	if src == nil || rawTag == "" {
-		return
-	}
-	// Через corestate.Node.SetNodeEnabled, а не присваиванием: включение
-	// рукой стирает вердикт ядра (SPEC 132, PARSING_PRINCIPLES §9.4) — человек сказал
-	// «пробуй снова», и следующая сборка проверит узел заново.
-	for i := range src.Nodes {
-		if src.Nodes[i].Tag == rawTag {
-			src.Nodes[i].SetNodeEnabled(enabled)
-		}
-	}
-	// Узловой источник (server/chain/auto): узел один, и он сам источник.
-	if len(src.Nodes) == 0 && src.Tag == rawTag {
-		src.Node.SetNodeEnabled(enabled)
-	}
-}
-
-// nodeEnabledInSource — включён ли узел с таким сырым тегом (SPEC 118 Т2:
-// отметка живёт полем node.enabled, отдельной карты выключенных нет).
-func nodeEnabledInSource(src *wizardmodels.Source, rawTag string) bool {
-	if src == nil || rawTag == "" {
-		return true
-	}
-	for i := range src.Nodes {
-		if src.Nodes[i].Tag == rawTag {
-			return src.Nodes[i].Enabled
-		}
-	}
-	if src.Tag == rawTag {
-		return src.Enabled
-	}
-	return true
-}
-
-// sourceOriginURI — исходная строка узла (share-URI либо текст sing-box
-// JSON), из которой собрано его тело. В модели v7 её дом — origin.raw.
-func sourceOriginURI(p *wizardmodels.Source) string {
-	if p == nil || p.Origin == nil {
-		return ""
-	}
-	return p.Origin.Raw
-}
-
-// setSourceOriginURI — правка происхождения узла в рабочем буфере.
-//
-// Тело здесь НЕ пересобирается: материализация идёт на Save
-// (materializeScratchServer), одним разбором на всю правку, а не на каждое
-// нажатие клавиши.
-func setSourceOriginURI(p *wizardmodels.Source, uri string) {
-	if p == nil {
-		return
-	}
-	if uri == "" {
-		if p.Origin != nil && !p.Origin.IsJSON() {
-			p.Origin = nil
-		}
-		return
-	}
-	// Вид определяется ФОРМОЙ текста, а не прибит к "uri": в это же поле
-	// вставляют блок wg-quick (SPEC 119) и JSON узла (SPEC 157), и записать
-	// им kind=uri значило бы потерять вид происхождения на первом же Save —
-	// узел перестал бы пересобираться из своего исходника, а Regen разбирал
-	// бы объект как ссылку и падал на «no scheme».
-	p.Origin = &wizardmodels.Origin{Kind: subscription.OriginKindOfText(uri), Raw: uri}
-}
-
 // uriEntryMinHeightFor — минимальная высота поля происхождения.
 //
 // У ссылки хватает пары строк (она и есть одна строка, перенос — для
 // длинных), а блок wg-quick без запаса читать невозможно: у Proton это два
 // десятка строк с комментариями (SPEC 119).
 func uriEntryMinHeightFor(p *wizardmodels.Source) float32 {
-	if p != nil && p.Origin != nil && p.Origin.Kind == wizardmodels.OriginKindWGIni {
+	if p != nil && p.Origin != nil && (p.Origin.Kind == wizardmodels.OriginKindWGIni || p.Origin.Kind == wizardmodels.OriginKindOvpn) {
 		return 320
 	}
 	return 60
-}
-
-// cloneSource — явная deep-copy state.Source для рабочего буфера окна
-// источника (SPEC 117, риск Р4).
-//
-// Поверхностная копия разделила бы Nodes/Replace/Meta/Skip с моделью:
-// правка в форме утекала бы в модель до Save и переживала Cancel.
-// Копируются все ссылочные поля; вложенные значения Options/Filters/Patch
-// (map[string]interface{}) копируются на верхнем уровне — глубже форма их
-// не мутирует, только заменяет целиком.
-//
-// go1.20 (риск Р9): без slices./maps. — ручные append/копии карт.
-// cloneCanonicalNode — глубокая копия канонического Node v7 (SPEC 118):
-// Origin/Body/Detour/Hops/Group — ссылочные, буфер формы обязан владеть
-// своими экземплярами. Без slices./maps. (go1.20-гард win7-сборки).
-func cloneCanonicalNode(n wizardmodels.Node) wizardmodels.Node {
-	c := n
-	if n.Origin != nil {
-		o := *n.Origin
-		c.Origin = &o
-	}
-	if n.Body != nil {
-		c.Body = append(json.RawMessage(nil), n.Body...)
-	}
-	if n.Detour != nil {
-		d := *n.Detour
-		c.Detour = &d
-	}
-	if n.Hops != nil {
-		c.Hops = append([]wizardmodels.NodeLink(nil), n.Hops...)
-	}
-	if n.Group != nil {
-		g := *n.Group
-		g.Members = append([]wizardmodels.NodeLink(nil), n.Group.Members...)
-		if n.Group.Default != nil {
-			d := *n.Group.Default
-			g.Default = &d
-		}
-		// Хвост ревью W1: Strategy глубоко — *TemplateInt
-		// (Tolerance/PoolTolerance) не должны разделяться указателями с
-		// моделью, даже пока TemplateInt replace-not-mutate.
-		g.Strategy = *n.Group.Strategy.Clone()
-		c.Group = &g
-	}
-	return c
-}
-
-// deepCopySourceForFetch готовит снимок источника к передаче в горутину
-// одноразового fetch'а (SPEC 116 W13).
-//
-// ОДНА реализация на обе точки кнопки обновления — строку списка
-// (refreshOneSourceFromUI) и «Fetch now» окна источника (triggerOneShotFetch).
-// Разойдясь, они уже расходились: окно копировало Skip/Nodes/PendingDisabled,
-// строка — одну Meta, и горутина строки уезжала с backing-массивами модели,
-// по которым UI-поток в это же время рисует список, а merge ходит своими
-// проходами. Новое ссылочное поле Source, которое читает или пишет fetch,
-// добавлять сюда — второго места нет.
-//
-// go1.20-гард (win7-сборка CI): без slices./maps. — ручные копии.
-func deepCopySourceForFetch(s *wizardmodels.Source) {
-	if s == nil {
-		return
-	}
-	if s.Meta != nil {
-		metaCopy := *s.Meta
-		s.Meta = &metaCopy
-	}
-	if s.Skip != nil {
-		sk := make([]map[string]string, len(s.Skip))
-		for i, mp := range s.Skip {
-			if mp == nil {
-				continue
-			}
-			mm := make(map[string]string, len(mp))
-			for k, v := range mp {
-				mm[k] = v
-			}
-			sk[i] = mm
-		}
-		s.Skip = sk
-	}
-	if s.Nodes != nil {
-		nn := make([]wizardmodels.Node, len(s.Nodes))
-		for i := range s.Nodes {
-			nn[i] = cloneCanonicalNode(s.Nodes[i])
-		}
-		s.Nodes = nn
-	}
-	if s.PendingDisabled != nil {
-		s.PendingDisabled = append([]string(nil), s.PendingDisabled...)
-	}
-}
-
-func cloneSource(src *wizardmodels.Source) wizardmodels.Source {
-	if src == nil {
-		return wizardmodels.Source{}
-	}
-	c := *src
-	if src.Skip != nil {
-		c.Skip = make([]map[string]string, len(src.Skip))
-		for i, m := range src.Skip {
-			if m == nil {
-				continue
-			}
-			mm := make(map[string]string, len(m))
-			for k, v := range m {
-				mm[k] = v
-			}
-			c.Skip[i] = mm
-		}
-	}
-	if src.TagPolicy != nil {
-		t := *src.TagPolicy
-		c.TagPolicy = &t
-	}
-	if src.Update != nil {
-		u := *src.Update
-		if src.Update.AutoRefresh != nil {
-			b := *src.Update.AutoRefresh
-			u.AutoRefresh = &b
-		}
-		c.Update = &u
-	}
-	if src.Meta != nil {
-		m := *src.Meta
-		if src.Meta.UserInfo != nil {
-			ui := *src.Meta.UserInfo
-			m.UserInfo = &ui
-		}
-		if src.Meta.ProviderAnnounce != nil {
-			pa := *src.Meta.ProviderAnnounce
-			m.ProviderAnnounce = &pa
-		}
-		c.Meta = &m
-	}
-	// SPEC 118 (W1): канонические поля v7 — глубокая копия, иначе правки
-	// буфера формы утекали бы в модель до Save (тот же контракт, что у
-	// остальных полей выше).
-	c.Node = cloneCanonicalNode(src.Node)
-	if src.Nodes != nil {
-		c.Nodes = make([]wizardmodels.Node, len(src.Nodes))
-		for i := range src.Nodes {
-			c.Nodes[i] = cloneCanonicalNode(src.Nodes[i])
-		}
-	}
-	if src.Replace != nil {
-		r := *src.Replace
-		// Хвост ревью W1: deep-copy *TemplateInt внутри стратегии, а не
-		// копия структуры с разделяемыми указателями.
-		r.Strategy = src.Replace.Strategy.Clone()
-		c.Replace = &r
-	}
-	if src.UpdateStatus != nil {
-		us := *src.UpdateStatus
-		us.Warnings = append([]wizardmodels.FetchWarning(nil), src.UpdateStatus.Warnings...)
-		c.UpdateStatus = &us
-	}
-	// SPEC 118 W3: одноразовые отметки выключения (вердикт O2) — свой слайс.
-	if src.PendingDisabled != nil {
-		c.PendingDisabled = append([]string(nil), src.PendingDisabled...)
-	}
-	return c
-}
-
-// mergeEditedSourceIntoModel — data-часть Save окна источника: рабочая
-// deep-copy записывается в canonical `m.Sources[sourceIndex]` ЦЕЛИКОМ,
-// полевого маппинга (бывший applyProxyEditToSource) больше нет.
-//
-// SPEC 118 W3 (фикс ревью, блокер 2): runtime-поля fetch'а берутся из ЖИВОЙ
-// записи модели, а не из снимка окна — one-shot fetch вкладки Preview и
-// фоновый fetch могли обновить их, пока окно открыто, и запись снимка
-// целиком молча откатывала бы свежие nodes[]/updateStatus. Поверх живых
-// полей применяются ТОЛЬКО оконные правки включённости — по тегам из
-// журнала тумблеров (enabledEdits), а не слепым снимком состава:
-// так побеждают и свежий fetch, и то, что пользователь реально нажал.
-//
-// Вынесена из applySourceEditToModel, чтобы контракт Save был проверяем
-// тестом без presenter'а/Fyne (сама applySourceEditToModel лишь добавляет
-// пересчёт превью и перерисовку списков).
-func mergeEditedSourceIntoModel(
-	m *wizardmodels.WizardModel,
-	sourceIndex int,
-	edited *wizardmodels.Source,
-	enabledEdits map[string]bool,
-) {
-	if m == nil || edited == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
-		return
-	}
-	live := &m.Sources[sourceIndex]
-	// Runtime-поля источника формой не правятся (кроме журналируемых
-	// тумблеров ниже) — переносим их из актуальной записи.
-	edited.Meta = live.Meta
-	edited.Update = live.Update
-	edited.MaxNodes = live.MaxNodes
-	edited.Nodes = live.Nodes
-	edited.UpdateStatus = live.UpdateStatus
-	edited.PendingDisabled = live.PendingDisabled
-	// Оконные тумблеры — поверх живых полей: правка из окна доезжает даже
-	// до узлов, родившихся фоновым fetch'ем после открытия.
-	for tag, enabled := range enabledEdits {
-		setNodeEnabled(edited, tag, enabled)
-	}
-	// SPEC 122 норма 2: смена тег-политики контейнера меняет финальный тег
-	// ВСЕМ его узлам сразу — каталоги состояния tailnet переезжают тем же
-	// движением. Здесь, а не в GC: для GC переименование неотличимо от
-	// «узел удалили», и ключ устройства уехал бы в снос.
-	//
-	// До записи снимка: состав берётся из ЖИВОЙ записи (edited.Nodes уже
-	// равен live.Nodes выше), а старая политика читается только пока она в
-	// модели.
-	wizardbusiness.FreezeTailscaleStateDirsForTagPolicy(live, live.TagPolicy, edited.TagPolicy)
-	// Свёртка до правки: после записи снимка прежнего тега взять негде.
-	replaceBefore := live.Replace
-	m.Sources[sourceIndex] = *edited
-	// Переименование свёртки — смена КОРНЕВОГО имени: ссылки на прежний тег
-	// (цели правил, route.final, опции Направлений, позиции цепочек, detour)
-	// переписываются тем же обходом, что у Направления (NODE_LINK.md §6
-	// правило 1). После записи снимка: ссылки самого источника переписываются
-	// тоже. Выбор в селекторах ядра по прежнему тегу протухает — об этом
-	// предупреждает staleSelectionAfterEdit.
-	wizardbusiness.RenameFoldRefs(m, replaceBefore, edited.Replace)
-}
-
-// mainDirectionRefusalForSave — отказ сохранения, если правка оставит главное
-// Направление без серверов (wizardbusiness.MainDirectionDetourRefusal).
-// Судится копия модели с правкой; сама модель не меняется.
-func mainDirectionRefusalForSave(
-	m *wizardmodels.WizardModel,
-	editingNode bool,
-	link wizardmodels.NodeLink,
-	sourceIndex int,
-	edited *wizardmodels.Source,
-	enabledEdits map[string]bool,
-) string {
-	if m == nil || edited == nil {
-		return ""
-	}
-	var after *wizardmodels.WizardModel
-	if editingNode {
-		after = wizardbusiness.ModelWithNodeEdit(m, link, edited.Node)
-	} else {
-		if sourceIndex < 0 || sourceIndex >= len(m.Sources) {
-			return ""
-		}
-		// Состав контейнера — из живой записи, тумблеры окна поверх, как у
-		// mergeEditedSourceIntoModel.
-		probe := *edited
-		probe.Nodes = append([]wizardmodels.Node(nil), m.Sources[sourceIndex].Nodes...)
-		for tag, enabled := range enabledEdits {
-			setNodeEnabled(&probe, tag, enabled)
-		}
-		after = wizardbusiness.ModelWithSourceEdit(m, sourceIndex, probe)
-	}
-	if after == nil {
-		return ""
-	}
-	return wizardbusiness.MainDirectionDetourRefusal(m, after, edited)
-}
-
-// applySourceEditToModel — путь Save окна источника (SPEC 117, Т4).
-// До этого вызова ни одна правка формы модели не касается — Cancel
-// закрывает окно без следов.
-func applySourceEditToModel(
-	presenter *wizardpresentation.WizardPresenter,
-	guiState *wizardpresentation.GUIState,
-	m *wizardmodels.WizardModel,
-	sourceIndex int,
-	edited *wizardmodels.Source,
-	enabledEdits map[string]bool,
-) []string {
-	if m == nil || edited == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
-		return nil
-	}
-	affected := wizardbusiness.RetargetAfterFolderTagPolicy(m, func() {
-		mergeEditedSourceIntoModel(m, sourceIndex, edited, enabledEdits)
-	})
-	afterSourceEditApplied(presenter, guiState, m)
-	if len(affected) > 0 {
-		presenter.RefreshDNSListAndSelects()
-	}
-	return affected
-}
-
-// mergeEditedNodeIntoModel — data-часть Save, когда окно открыто на УЗЕЛ
-// внутри контейнера.
-//
-// Пишется ровно узел по своему адресу, а не строка целиком: состав, runtime
-// fetch'а и настройки контейнера окну узла не принадлежат, и запись снимком
-// откатила бы их. Возвращает false, если узел исчез, — Save тогда ничего не
-// делает, как и при исчезнувшей строке.
-func mergeEditedNodeIntoModel(
-	m *wizardmodels.WizardModel,
-	link wizardmodels.NodeLink,
-	edited *wizardmodels.Source,
-) bool {
-	if m == nil || edited == nil {
-		return false
-	}
-	live := wizardbusiness.NodeByLink(m, link)
-	if live == nil {
-		return false
-	}
-	*live = edited.Node
-	return true
-}
-
-// applyNodeEditToModel — путь Save окна, открытого на узел контейнера.
-func applyNodeEditToModel(
-	presenter *wizardpresentation.WizardPresenter,
-	guiState *wizardpresentation.GUIState,
-	m *wizardmodels.WizardModel,
-	link wizardmodels.NodeLink,
-	edited *wizardmodels.Source,
-) {
-	if !mergeEditedNodeIntoModel(m, link, edited) {
-		return
-	}
-	afterSourceEditApplied(presenter, guiState, m)
-}
-
-// afterSourceEditApplied — общий хвост Save: пересчёт превью, инвалидация
-// пула и перерисовка списков. Один на обе ветки, чтобы правка узла и правка
-// строки не разъехались по набору обновлений.
-func afterSourceEditApplied(
-	presenter *wizardpresentation.WizardPresenter,
-	guiState *wizardpresentation.GUIState,
-	m *wizardmodels.WizardModel,
-) {
-	m.BumpRevision()
-	m.PreviewNeedsParse = true
-	wizardbusiness.InvalidateNodePool(m)
-	wizardbusiness.InvalidateSourceNodeCounts(m)
-	presenter.RefreshOutboundsConfiguratorList()
-	presenter.ScheduleRefreshOutboundOptionsDebounced()
-	presenter.MarkAsChanged()
-	if guiState.RefreshSourcesList != nil {
-		guiState.RefreshSourcesList()
-	}
-}
-
-// sourceView — что за вид строки открыт в окне источника.
-//
-// Единственный реестр видов на всё окно. Каждый kind называет себя ЯВНО:
-// формулировка вычитанием («не сервер и не цепочка ⇒ контейнер») уже стоила
-// нам дыры Д3, когда auto-источник молча достался ветке подписки.
-//
-// Вид отвечает на три разных вопроса, и смешивать их нельзя:
-//   - isNode: у строки есть СОБСТВЕННЫЙ узел (тег, origin, тело) — server,
-//     chain, auto, unsupported;
-//   - isContainer: у строки есть СОСТАВ (nodes[]) — folder, subscription;
-//   - остальные поля — частные ветки формы.
-type sourceView struct {
-	kind        wizardmodels.SourceKind
-	isServer    bool
-	isChain     bool
-	isAuto      bool
-	isFolder    bool
-	isSub       bool
-	isUnsupport bool
-	// isNode — строка сама себе узел (состава нет).
-	isNode bool
-	// isContainer — у строки есть состав nodes[].
-	isContainer bool
-}
-
-// sourceViewOf — единственная точка, где kind превращается в набор признаков.
-func sourceViewOf(kind wizardmodels.SourceKind) sourceView {
-	v := sourceView{kind: kind}
-	switch kind {
-	case wizardmodels.SourceKindServer:
-		v.isServer, v.isNode = true, true
-	case wizardmodels.SourceKindChain:
-		v.isChain, v.isNode = true, true
-	case wizardmodels.SourceKindAuto:
-		v.isAuto, v.isNode = true, true
-	case wizardmodels.SourceKindUnsupported:
-		v.isUnsupport, v.isNode = true, true
-	case wizardmodels.SourceKindFolder:
-		v.isFolder, v.isContainer = true, true
-	case wizardmodels.SourceKindSubscription:
-		v.isSub, v.isContainer = true, true
-	default:
-		// Неизвестный вид: контейнером его считать нельзя (состава может не
-		// быть), узлом — тоже. Форма покажет минимум, а не чужую ветку.
-	}
-	return v
 }
 
 // showSourceEditWindow opens Settings | Preview | JSON for one proxy source (SPEC 026).
@@ -660,6 +198,11 @@ func showSourceEditWindowAt(
 	if sourceIndex < 0 || sourceIndex >= len(m.Sources) {
 		return
 	}
+
+	row := newSourceRowRef(m, sourceIndex)
+	// at — где источник окна стоит сейчас. sourceIndex дальше годится только
+	// для чтения при постройке окна.
+	at := func() int { return row.in(presenter.Model()) }
 
 	// Window title — берём полный URL/Label без обрезки; OS title-bar
 	// сам ellipsis'ит до доступной ширины (избегаем двойного "...").
@@ -773,9 +316,9 @@ func showSourceEditWindowAt(
 		if node == nil {
 			return // узел исчез между кликом и открытием — законный исход
 		}
-		scratch = wizardmodels.Source{Node: cloneCanonicalNode(*node)}
+		scratch = wizardmodels.Source{Node: node.Clone()}
 	} else {
-		scratch = cloneSource(&m.Sources[sourceIndex])
+		scratch = m.Sources[sourceIndex].Clone()
 	}
 	// SPEC 118 W3 (фикс ревью, блокер 2): журнал тумблеров включённости,
 	// сделанных В ЭТОМ окне (identity → последнее выбранное состояние).
@@ -829,8 +372,7 @@ func showSourceEditWindowAt(
 	// srcRef — рабочая копия, если источник ещё существует в модели (список
 	// могли перестроить, пока окно открыто); nil — форме больше некого править.
 	srcRef := func() *wizardmodels.Source {
-		mm := presenter.Model()
-		if mm == nil || sourceIndex >= len(mm.Sources) {
+		if at() < 0 {
 			return nil
 		}
 		return &scratch
@@ -898,6 +440,12 @@ func showSourceEditWindowAt(
 	postfixEntry := widget.NewEntry()
 	postfixEntry.SetPlaceHolder(locale.T("postfix"))
 
+	// Колесо над полями вкладки Settings двигает вкладку, а не уходит в поле.
+	// Поле исходника листается само, когда текст в него не помещается; его
+	// OnChanged меняет режим правки, поэтому слой пересчитывается отдельно.
+	wheel := components.NewWheelThrough()
+	uriField, syncURIWheel := wheel.WrapMultiline(uriEntry, uriEntry)
+
 	// SPEC 108: одна галка вместо прежних четырёх (`Local auto`,
 	// `Local select`, `Exclude from global`, `Expose tags`), из восьми
 	// комбинаций которых осмысленной была ровно одна. Галка отвечает на
@@ -920,7 +468,7 @@ func showSourceEditWindowAt(
 	// Пересборка набора вкладок: вкладка «Группа» появляется и исчезает
 	// вместе с галкой. Объявлена заранее — сами вкладки строятся ниже.
 	var syncFoldTabVisible func()
-	foldTabBody := newReplaceTab(presenter.Model(), sourceIndex, func() { applyFoldFromForm() })
+	foldTabBody := newReplaceTab(presenter.Model(), at, func() { applyFoldFromForm() })
 
 	// SPEC 110: форма цепочки. Существует только у источника-цепочки, где
 	// заменяет собой всё остальное: ни URL, ни URI, ни свёртки у неё нет.
@@ -952,12 +500,22 @@ func showSourceEditWindowAt(
 		// Content() создаёт виджеты, Load() их наполняет — порядок
 		// обязателен: загрузка в несозданную форму молча потеряла бы
 		// настройки.
-		chainTabBody.graph = func() ([]string, []string) {
+		// Граф чужих записей один на ревизию модели: форма правит только свою
+		// цепочку, а проверяется каждая её правка.
+		var (
+			graphEntries []map[string]interface{}
+			graphAt      uint64
+			graphReady   bool
+		)
+		chainTabBody.graph = func() []map[string]interface{} {
 			mm := presenter.Model()
 			if mm == nil {
-				return nil, nil
+				return nil
 			}
-			return mm.GeneratedOutbounds, mm.GeneratedEndpoints
+			if !graphReady || graphAt != mm.Revision {
+				graphEntries, graphAt, graphReady = wizardbusiness.ChainGraphEntries(mm), mm.Revision, true
+			}
+			return graphEntries
 		}
 		chainTabBody.built = chainTabBody.Content()
 		chainTabBody.nodesKnown = chainNodesKnown(presenter.Model())
@@ -974,17 +532,14 @@ func showSourceEditWindowAt(
 		// всех подписок, но и оставлять пользователя перед списком без
 		// видов нельзя.
 		if !chainTabBody.nodesKnown {
-			go func() {
-				mm := presenter.Model()
-				if _, err := wizardbusiness.RebuildNodePool(mm); err != nil {
+			mm := presenter.Model()
+			rebuildNodePoolAsync(mm, func(_ int, err error) {
+				if err != nil {
 					return
 				}
-				cands := collectChainHopCandidates(mm, selfTag)
 				detoured, types := chainNodeFlags(mm)
-				fyne.Do(func() {
-					chainTabBody.SetCandidates(cands, detoured, types, chainNodesKnown(mm))
-				})
-			}()
+				chainTabBody.SetCandidates(collectChainHopCandidates(mm, selfTag), detoured, types, chainNodesKnown(mm))
+			})
 		}
 	}
 
@@ -1008,16 +563,13 @@ func showSourceEditWindowAt(
 		groupTabBody.Load(scratch.NodeTagOrLabel(), scratch.Group)
 		groupTabBody.parent = win
 		if !groupTabBody.nodesKnown {
-			go func() {
-				mm := presenter.Model()
-				if _, err := wizardbusiness.RebuildNodePool(mm); err != nil {
+			mm := presenter.Model()
+			rebuildNodePoolAsync(mm, func(_ int, err error) {
+				if err != nil {
 					return
 				}
-				cands := collectGroupMemberCandidates(mm, selfTag)
-				fyne.Do(func() {
-					groupTabBody.SetCandidates(cands, chainNodesKnown(mm))
-				})
-			}()
+				groupTabBody.SetCandidates(collectGroupMemberCandidates(mm, selfTag), chainNodesKnown(mm))
+			})
 		}
 	}
 
@@ -1029,7 +581,7 @@ func showSourceEditWindowAt(
 		if !foldCheck.Checked {
 			p.Replace = nil
 		} else {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, sourceIndex))
+			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
 		}
 		foldTabBody.updateTagsHint()
 		if syncFoldTabVisible != nil {
@@ -1052,7 +604,7 @@ func showSourceEditWindowAt(
 		foldCheck.OnChanged = nil
 		foldCheck.SetChecked(p.Replace != nil)
 		foldCheck.OnChanged = func(bool) { applyFoldFromForm() }
-		foldTabBody.Load(p.Replace, defaultReplaceTag(p, sourceIndex))
+		foldTabBody.Load(p.Replace, defaultReplaceTag(p, at()))
 	}
 
 	// SPEC 077 + SPEC 101 (ключ — SPEC 112): detour (proxy-chain) picker —
@@ -1271,9 +823,9 @@ func showSourceEditWindowAt(
 	// тег-политика — свойство контейнера, а не источника состава.
 	tagPolicyBlock := func() {
 		settingsContent.Add(widget.NewLabel(locale.T("Tag prefix")))
-		settingsContent.Add(prefixEntry)
+		settingsContent.Add(wheel.Wrap(prefixEntry))
 		settingsContent.Add(widget.NewLabel(locale.T("Tag postfix")))
-		settingsContent.Add(postfixEntry)
+		settingsContent.Add(wheel.Wrap(postfixEntry))
 		// Список переменных — прямо под полями, а не за иконкой «?» и
 		// не в доках: их семь, они конкретны, и без них поля префикса —
 		// пустое приглашение угадывать. Подсказка одна на оба поля:
@@ -1376,6 +928,7 @@ func showSourceEditWindowAt(
 					return
 				}
 				setSourceOriginURI(p, strings.TrimSpace(s))
+				syncURIWheel()
 			}
 			originBtnRow.Objects = []fyne.CanvasObject{originCopyBtn, originCancelBtn, originRegenBtn}
 		} else {
@@ -1391,6 +944,7 @@ func showSourceEditWindowAt(
 			originBtnRow.Objects = []fyne.CanvasObject{originCopyBtn, originEditBtn}
 		}
 		originBtnRow.Refresh()
+		syncURIWheel()
 	}
 	originBtnRow = container.NewHBox(originCopyBtn, originEditBtn)
 	// Стартуем в чтении: правка — осознанное действие.
@@ -1442,6 +996,7 @@ func showSourceEditWindowAt(
 			if raw := sourceOriginURI(&scratch); raw != uriEntry.Text {
 				uriEntry.OnChanged = nil
 				uriEntry.SetText(raw)
+				syncURIWheel()
 				originTextAtOpen = raw
 				setOriginMode(false)
 			}
@@ -1465,6 +1020,7 @@ func showSourceEditWindowAt(
 	// показе — Regen может сменить схему узла. После записи — то же, что у
 	// блока Tailscale: JSON, поле Origin узла-тела, пометка изменений.
 	formUIs := map[string]*nodeFormBlock{}
+	var settingsScroll *container.Scroll // создаётся ниже, после сборки формы
 	formUIFor := func(scheme string) *nodeFormBlock {
 		if scheme == "" {
 			return nil
@@ -1473,6 +1029,7 @@ func showSourceEditWindowAt(
 			return ui
 		}
 		ui := newNodeFormBlock(scheme, func() *wizardmodels.Node { return &scratch.Node }, afterFormWrite)
+		ui.setScroll(settingsScroll)
 		formUIs[scheme] = ui
 		return ui
 	}
@@ -1535,7 +1092,7 @@ func showSourceEditWindowAt(
 			// нет, и показывать настройки закачки, которой не будет, значит
 			// обещать несуществующее поведение.
 			settingsContent.Add(widget.NewLabel(locale.T("Folder name")))
-			settingsContent.Add(nameEntry)
+			settingsContent.Add(wheel.Wrap(nameEntry))
 			settingsContent.Add(widget.NewSeparator())
 			tagPolicyBlock()
 			settingsContent.Add(widget.NewSeparator())
@@ -1552,7 +1109,7 @@ func showSourceEditWindowAt(
 			// новой записи не получает. Второе имя рядом с тегом только путало:
 			// правишь подпись — а в конфиге и в ссылках стоит тег.
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
@@ -1574,7 +1131,7 @@ func showSourceEditWindowAt(
 			if tailscaleEditableNode(&scratch.Node) {
 				settingsContent.Add(widget.NewSeparator())
 				tsUI.load(&scratch.Node)
-				settingsContent.Add(tsUI.content)
+				settingsContent.Add(wheel.Wrap(tsUI.content))
 			}
 			if formUI := formUIFor(nodeFormEditableNode(&scratch.Node)); formUI != nil {
 				settingsContent.Add(widget.NewSeparator())
@@ -1584,7 +1141,7 @@ func showSourceEditWindowAt(
 			if awgVisibleFor() {
 				settingsContent.Add(widget.NewSeparator())
 				awgUI.load(&scratch.Node)
-				settingsContent.Add(awgUI.content)
+				settingsContent.Add(wheel.Wrap(awgUI.content))
 			} else if awgConflictsWithDetour() {
 				// Узел приехал С обфускацией И с detour — так бывает у ссылки
 				// от провайдера или у состояния, собранного до этой формы.
@@ -1607,6 +1164,8 @@ func showSourceEditWindowAt(
 				switch scratch.Origin.Kind {
 				case wizardmodels.OriginKindWGIni:
 					uriLabel = locale.T("Origin (wg-quick config)")
+				case wizardmodels.OriginKindOvpn:
+					uriLabel = locale.T("Origin (OpenVPN profile)")
 				case wizardmodels.OriginKindSingbox:
 					uriLabel = locale.T("Origin (raw JSON)")
 				case wizardmodels.OriginKindXray:
@@ -1622,7 +1181,7 @@ func showSourceEditWindowAt(
 			// показывался бы в один-два ряда.
 			uriSizeRect := canvas.NewRectangle(color.Transparent)
 			uriSizeRect.SetMinSize(fyne.NewSize(0, uriEntryMinHeightFor(&scratch)))
-			settingsContent.Add(container.NewStack(uriSizeRect, uriEntry))
+			settingsContent.Add(container.NewStack(uriSizeRect, uriField))
 			// Ручной config_json переопределяет происхождение — без пометки
 			// правка «молча не работает» и путает. Текст говорит «origin», а
 			// не «URI»: у JSON-узла в поле выше лежит объект, и звать его URI
@@ -1643,7 +1202,7 @@ func showSourceEditWindowAt(
 			// подписке: пользователь видел поле «Subscription URL» у группы,
 			// которая ничего не качает (дыра Д3).
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 
@@ -1652,20 +1211,20 @@ func showSourceEditWindowAt(
 			// что о ней известно, — тег и исходник; Detour ей неприменим
 			// типом (features/sources.md §Unsupported).
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(widget.NewLabel(locale.T("Origin")))
 			uriSizeRect := canvas.NewRectangle(color.Transparent)
 			uriSizeRect.SetMinSize(fyne.NewSize(0, uriEntryMinHeightFor(&scratch)))
-			settingsContent.Add(container.NewStack(uriSizeRect, uriEntry))
+			settingsContent.Add(container.NewStack(uriSizeRect, uriField))
 
 		case v.isSub:
 			// Подписка: URL + Tag prefix/postfix + свёртка + Detour.
 			settingsContent.Add(widget.NewLabel(locale.T("Subscription URL")))
-			settingsContent.Add(urlEntry)
+			settingsContent.Add(wheel.Wrap(urlEntry))
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(sectionHeader(locale.T("Subscription identification")))
-			settingsContent.Add(identityBlock.content)
+			settingsContent.Add(wheel.Wrap(identityBlock.content))
 			settingsContent.Add(widget.NewSeparator())
 			tagPolicyBlock()
 			settingsContent.Add(widget.NewSeparator())
@@ -1677,7 +1236,7 @@ func showSourceEditWindowAt(
 			// Вид, которого реестр не знает. Не молчим и не подсовываем чужую
 			// форму: показываем тег — единственное, что есть у всякой строки.
 			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(nodeTagEntry)
+			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 		}
 
 		// Раздел «Уведомления» — ПОСЛЕДНИМ блоком формы, под всеми
@@ -1707,9 +1266,13 @@ func showSourceEditWindowAt(
 	// call pattern): сам скролл встаёт вплотную к краю окна, а содержимое
 	// держится от полосы на её ширину. Снаружи (как было) отступ давал пустой
 	// столбец рядом с полосой; без отступа вовсе полоса ложилась на текст.
-	settingsScroll := container.NewVScroll(
+	settingsScroll = container.NewVScroll(
 		container.NewBorder(nil, nil, nil, components.NewScrollGutter(), settingsContent))
 	settingsScroll.SetMinSize(fyne.NewSize(0, sourceEditSettingsScrollMinH))
+	wheel.SetScroll(settingsScroll)
+	for _, ui := range formUIs {
+		ui.setScroll(settingsScroll)
+	}
 	settingsWithGutter := settingsScroll
 
 	previewStatus := widget.NewLabel(locale.T("Loading..."))
@@ -1728,17 +1291,15 @@ func showSourceEditWindowAt(
 	// такой мутации снимок окна устарел, и Save записал бы его поверх
 	// операции — значит копию обязательно перечитать из живой записи.
 	nodeOps := &previewNodeOps{
-		presenter:   presenter,
-		guiState:    guiState,
-		win:         win,
-		sourceIndex: sourceIndex,
-		kind:        m.Sources[sourceIndex].Kind,
+		presenter: presenter,
+		guiState:  guiState,
+		win:       win,
+		row:       &row,
+		kind:      m.Sources[sourceIndex].Kind,
 		reloadScratch: func() {
-			mm := presenter.Model()
-			if mm == nil || sourceIndex < 0 || sourceIndex >= len(mm.Sources) {
-				return
+			if i := at(); i >= 0 {
+				scratch = presenter.Model().Sources[i].Clone()
 			}
-			scratch = cloneSource(&mm.Sources[sourceIndex])
 		},
 	}
 
@@ -1783,16 +1344,15 @@ func showSourceEditWindowAt(
 		previewListHost.Add(layout.NewSpacer())
 		previewListHost.Refresh()
 		m := presenter.Model()
-		if m == nil || sourceIndex >= len(m.Sources) {
+		i := at()
+		if i < 0 {
 			fetchInProgress = false
 			return
 		}
 		// Snapshot источника на UI-thread. Глубокая копия обязательна: горутина
 		// читает Skip и гоняет merge по Nodes/PendingDisabled, а поверхностная
 		// копия разделила бы backing-массивы с моделью и scratch'ем UI-потока.
-		// Реализация общая с кнопкой ↻ строки — deepCopySourceForFetch.
-		snapshot := m.Sources[sourceIndex]
-		deepCopySourceForFetch(&snapshot)
+		snapshot := m.Sources[i].Clone()
 		// SPEC 118 W6 (хвост ревью W3): ревизия модели на момент снятия
 		// снимка. Окно источника правит МОДЕЛЬ на Save, а Save доступен всё
 		// время полёта fetch'а — запись снимка целиком откатила бы его.
@@ -1823,12 +1383,7 @@ func showSourceEditWindowAt(
 				// Состав узлов сменился — без инвалидции кэш превью (и
 				// счётчики, и кандидаты позиций цепочек) оставались бы от
 				// старого тела до случайной другой мутации.
-				wizardbusiness.InvalidateNodePool(m)
-				wizardbusiness.InvalidateSourceNodeCounts(m)
-				presenter.MarkAsChanged()
-				// SPEC 118 W3: fetch-merge наполнил канонические nodes[] —
-				// мутация модели, ревизия обязана вырасти.
-				m.BumpRevision()
+				presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 				if refreshPreviewTab != nil {
 					refreshPreviewTab()
 				}
@@ -1842,8 +1397,11 @@ func showSourceEditWindowAt(
 		previewListHost.Objects = nil
 		previewListHost.Add(layout.NewSpacer())
 		previewListHost.Refresh()
+		// Источники снимаются здесь, в UI-потоке: эмиссия идёт в фоне.
+		snap := presenter.Model().Snapshot()
+		sources := snap.Sources
+		i := at()
 		go func() {
-			model := presenter.Model()
 			// rows — состав контейнера строками: собравшиеся узлы и
 			// неразобранные записи в порядке nodes[] (SPEC 116 W11,
 			// preview_rows.go).
@@ -1867,19 +1425,19 @@ func showSourceEditWindowAt(
 			// Подписка без единого узла = «её ещё ни разу не обновляли»
 			// (или последний ответ был недостоверен): показываем affordance
 			// одноразового fetch'а, а не пустой список.
-			if model != nil && sourceIndex < len(model.Sources) {
-				src := model.Sources[sourceIndex]
+			if i >= 0 {
+				src := sources[i]
 				switch src.Kind {
 				case wizardmodels.SourceKindFolder, wizardmodels.SourceKindSubscription:
 					if len(src.Nodes) == 0 {
 						needsFetch = src.Kind == wizardmodels.SourceKindSubscription
 					} else {
-						emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), sourceIndex, map[string]int{})
+						emitted := wizardbusiness.SourceNodesAsBuilt(snap, i)
 						rows = buildPreviewRows(src.Nodes, emitted.Nodes)
-						annotatePreviewGroupRows(rows, src.Nodes, model.Sources, src.ID)
+						annotatePreviewGroupRows(rows, src.Nodes, sources, src.ID)
 					}
 				default:
-					emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), sourceIndex, map[string]int{})
+					emitted := wizardbusiness.SourceNodesAsBuilt(snap, i)
 					rows = buildPreviewRows(nil, emitted.Nodes)
 					if len(rows) == 0 && len(emitted.Warnings) == 0 {
 						err = fmt.Errorf("%s", locale.T("node has no body — set a URI or JSON"))
@@ -2169,7 +1727,7 @@ func showSourceEditWindowAt(
 	nodeOps.refreshPreview = refreshPreviewTab
 
 	// JSON tab — как источник распакуется в sing-box (та же точка эмиссии,
-	// что у реальной сборки: config.EmitNodeJSONs). Снапшот записи хранилища,
+	// что у реальной сборки: config.EmitNodeJSONsFor). Снапшот записи хранилища,
 	// который жил здесь раньше, переехал в Overview (блок Storage record).
 	//
 	//   - server: редактируемый outbound. Apply сохраняет ручной config_json
@@ -2535,12 +2093,13 @@ func showSourceEditWindowAt(
 		// рендерим их синхронно и read-only (SPEC 118 Т8: узлы подписки
 		// несвободны; правка узлов папки — вкладка Preview, SPEC 116 W5).
 		model := presenter.Model()
-		if model == nil || sourceIndex >= len(model.Sources) {
+		i := row.in(model)
+		if i < 0 {
 			setJSONText("")
 			jsonStatus.SetText("")
 			return
 		}
-		src := model.Sources[sourceIndex]
+		src := model.Sources[i]
 		if len(src.Nodes) == 0 {
 			setJSONText("")
 			// SPEC 116 W4: пустая папка — законное состояние, а не «ещё не
@@ -2552,7 +2111,7 @@ func showSourceEditWindowAt(
 			}
 			return
 		}
-		emitted := config.EmitCanonicalSource(src.ToProxySourceV4(), sourceIndex, map[string]int{})
+		emitted := wizardbusiness.SourceNodesAsBuilt(model, i)
 		text, status := renderUnpackedNodes(emitted.Nodes, wizardbusiness.TailscaleRemoteRootOf(model))
 		setJSONText(text)
 		jsonStatus.SetText(status)
@@ -2596,7 +2155,7 @@ func showSourceEditWindowAt(
 		// выгрузка, и уезжает в буфер ровно то, что показано на этой вкладке
 		// (но БЕЗ обрезки по previewNodeCap — см. folder_copy_json.go).
 		// У подписки кнопки нет: её состав забирается собственным URL.
-		copyBtn := folderCopyJSONButton(isFolderSource, presenter, sourceIndex, win)
+		copyBtn := folderCopyJSONButton(isFolderSource, presenter, at, win)
 		if copyBtn != nil {
 			jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter,
 				container.NewHBox(copyBtn, layout.NewSpacer()))
@@ -2607,7 +2166,7 @@ func showSourceEditWindowAt(
 
 	// SPEC 052 phase 8: Overview-tab включает raw body section (раньше был
 	// отдельный Raw tab — слили чтобы не дублировать read-only inspection).
-	overviewContent, refreshOverviewTab := buildOverviewTab(presenter, sourceIndex, nodeLink)
+	overviewContent, refreshOverviewTab := buildOverviewTab(presenter, at, nodeLink)
 
 	settingsTab := container.NewTabItem(locale.T("Settings"), settingsWithGutter)
 	previewTab := container.NewTabItem(locale.TN(1, "Preview"), previewBox)
@@ -2616,7 +2175,7 @@ func showSourceEditWindowAt(
 	// Вкладка «Группа» — только у КОНТЕЙНЕРОВ (подписка и папка) и только при
 	// включённой свёртке (как «Автовыбор» у Направления, SPEC 104): показывать
 	// настройки того, чего нет, — значит предлагать настроить выключённое.
-	foldTab := container.NewTabItem(locale.T("Group"), container.NewVScroll(foldTabBody.content))
+	foldTab := container.NewTabItem(locale.T("Group"), components.WheelScroll(foldTabBody.content, container.NewVScroll))
 	var tabs *container.AppTabs
 	// Главная вкладка — СВОЯ у каждого вида, а не «Settings для всех, кроме
 	// цепочки»: у цепочки это её позиции, у контейнера — состав, у узла —
@@ -2626,14 +2185,14 @@ func showSourceEditWindowAt(
 		// У цепочки вкладка позиций — главная и первая: остальное окно
 		// (подписка, URI, свёртка) к ней не относится.
 		chainTab := container.NewTabItem(locale.T("Chain"),
-			container.NewVScroll(chainTabBody.built))
+			components.WheelScroll(chainTabBody.built, container.NewVScroll))
 		tabs = container.NewAppTabs(chainTab, jsonTab)
 	case groupTabBody != nil:
 		// SPEC 201: у ручной группы две главные вкладки — Settings (имя и
 		// автовыбор) и Members · N (состав). Открывается Settings, у новой
 		// пустой группы — Members: настраивать ей нечего, пока нет членов.
 		groupSettingsTab := container.NewTabItem(locale.T("Settings"),
-			container.NewVScroll(groupTabBody.settingsView))
+			components.WheelScroll(groupTabBody.settingsView, container.NewVScroll))
 		groupMembersTab := container.NewTabItem(MembersTabTitle(groupTabBody.MemberCount()),
 			container.NewVScroll(groupTabBody.membersView))
 		tabs = container.NewAppTabs(groupSettingsTab, groupMembersTab, jsonTab)
@@ -2655,8 +2214,8 @@ func showSourceEditWindowAt(
 		if m.Sources[sourceIndex].Kind == wizardmodels.SourceKindSubscription {
 			importRules = newImportRulesTab(win, srcRef,
 				func() *wizardmodels.Source {
-					if mm := presenter.Model(); mm != nil && sourceIndex < len(mm.Sources) {
-						return &mm.Sources[sourceIndex]
+					if i := at(); i >= 0 {
+						return &presenter.Model().Sources[i]
 					}
 					return nil
 				},
@@ -2843,12 +2402,31 @@ func showSourceEditWindowAt(
 		runPendingEditGuards(closeGuards(), doSave, nil)
 	})
 	doSave = func() {
+		// Источника (или узла контейнера) больше нет: записать правку некуда.
+		// Окно остаётся открытым — введённое можно скопировать.
+		savedAt := at()
+		if savedAt >= 0 {
+			// Источнику без ID файл выдаёт новый ID при каждом чтении: после
+			// «Reload settings» окно продолжает с нынешним, на него же
+			// ссылается остальная модель.
+			id := presenter.Model().Sources[savedAt].ID
+			switch {
+			case !editingNode:
+				scratch.ID = id
+			case strings.TrimSpace(nodeLink.FolderID) != "":
+				nodeLink.FolderID, containerIDAtOpen = id, strings.TrimSpace(id)
+			}
+		}
+		if savedAt < 0 || (editingNode && wizardbusiness.NodeByLink(presenter.Model(), nodeLink) == nil) {
+			dialog.ShowError(errors.New(locale.T("This source is no longer in the Configurator's list, so the changes cannot be saved here. Close this window and open the source again.")), win)
+			return
+		}
 		// Свёртка собирается ЗДЕСЬ, а не только по событиям отдельных
 		// виджетов: у Interval/URL/Tolerance/липкости обработчиков нет, и
 		// правка «зайти на Группу, поменять интервал, Save» молча терялась —
 		// applyFoldFromForm срабатывал лишь на галку и селект режима.
 		if p := srcRef(); p != nil && foldCheck.Checked {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, sourceIndex))
+			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
 		}
 		// Тег цепочки финализируется с формы: пустое поле = «тега нет»
 		// (откат на подпись через NodeTagOrLabel) — посимвольный обработчик
@@ -2884,16 +2462,16 @@ func showSourceEditWindowAt(
 		// Узел контейнера пишется по СВОЕМУ адресу: строка-контейнер окну
 		// узла не принадлежит, и запись её снимком снесла бы состав и
 		// runtime fetch'а.
-		// Главное Направление как цель detour (решение владельца 13.12.2026):
-		// сохранение, после которого в нём не осталось бы ни одного сервера,
-		// отклоняется — прежнее значение остаётся в модели.
-		if refusal := mainDirectionRefusalForSave(presenter.Model(), editingNode, nodeLink, sourceIndex, &scratch, enabledEdits); refusal != "" {
+		// Круг ссылок, сервер через цепочку, главное Направление без серверов
+		// (решения владельца 13.12 и 24.12.2026): прежнее значение остаётся в
+		// модели.
+		if refusal := linkRefusalForSave(presenter.Model(), editingNode, nodeLink, savedAt, &scratch, enabledEdits); refusal != "" {
 			dialog.ShowError(errors.New(refusal), win)
 			return
 		}
 		// Имя сервера одно на всех своих (NODE_LINK.md §3): занятое меняется
 		// в окне, и Save повторяется уже с новым.
-		if names := serverNamesForSave(presenter.Model(), editingNode, nodeLink, sourceIndex, &scratch); names != nil {
+		if names := serverNamesForSave(presenter.Model(), editingNode, nodeLink, savedAt, &scratch); names != nil {
 			raw := strings.TrimSpace(scratch.NodeTagOrLabel())
 			if holder, taken := names.Holder(raw); taken {
 				showNameTakenDialog(win, names, raw, holder, func(name string) {
@@ -2971,7 +2549,7 @@ func showSourceEditWindowAt(
 			if nodeIdentityOwner && nodeTagAtOpen != "" {
 				wizardbusiness.FreezeTailscaleStateDirForNode(nil, nodeTagAtOpen, nil, &scratch.Node)
 			}
-			affected = applySourceEditToModel(presenter, guiState, presenter.Model(), sourceIndex, &scratch, enabledEdits)
+			affected = applySourceEditToModel(presenter, guiState, presenter.Model(), savedAt, &scratch, enabledEdits)
 			repointed = len(affected) > 0
 			// Верхний узел переименован — ссылки идут за ним тем же путём, что
 			// у узла контейнера: узел никуда не делся, у него сменилось имя.
@@ -3020,229 +2598,4 @@ func showSourceEditWindowAt(
 	syncFormFromModel()
 	win.Show()
 	presenter.UpdateChildOverlay()
-}
-
-// applyClearedNodeTag (SPEC 113-E) упразднён вместе со scratch-паттерном
-// (SPEC 117): рабочая копия несёт Node.Tag напрямую, и очистка поля — такая
-// же буферизованная правка, как любая другая; Save применяет её присваиванием
-// копии целиком.
-
-// repointRefsAfterRootNodeRename переписывает ссылки на верхний узел, чьё имя
-// сменилось с oldTag на newTag, и возвращает имена задетых источников и
-// записей.
-//
-// Решение владельца 15.09.2026: переименование верхнего узла ведёт ссылки за
-// ним — detour, позиции цепочек, члены групп, цели правил, route.final, опции
-// Направлений, переменные пресетов и detour DNS (business.RenameRootNodeRefs).
-// Прежний сброс оставлял маршрут без хопа там, где узел никуда не делся.
-//
-// Правка ложится ПОСЛЕ записи формы, поэтому обновления вкладок повторяются:
-// первая волна (afterSourceEditApplied) видела ссылки ещё на старом имени.
-func repointRefsAfterRootNodeRename(
-	presenter *wizardpresentation.WizardPresenter,
-	guiState *wizardpresentation.GUIState,
-	oldTag string,
-	newTag string,
-) []string {
-	m := presenter.Model()
-	if m == nil {
-		return nil
-	}
-	affected := wizardbusiness.RenameRootNodeRefs(m, oldTag, newTag)
-	if len(affected) == 0 {
-		return nil
-	}
-	m.BumpRevision()
-	m.PreviewNeedsParse = true
-	wizardbusiness.InvalidateNodePool(m)
-	wizardbusiness.InvalidateSourceNodeCounts(m)
-	presenter.RefreshOutboundsConfiguratorList()
-	presenter.ScheduleRefreshOutboundOptionsDebounced()
-	presenter.RefreshDNSListAndSelects()
-	presenter.MarkAsChanged()
-	if guiState != nil && guiState.RefreshSourcesList != nil {
-		guiState.RefreshSourcesList()
-	}
-	return affected
-}
-
-// showNodeRefsClearedDialog сообщает, какие ссылки погасли вместе с удалённым
-// узлом (решение владельца 15.09.2026).
-//
-// Окно информирующее: удаление уже применено, отменять в нём нечего. Имена —
-// источники, у которых погас detour, позиция или член группы, и записи,
-// которые называли узел по имени (Направление теряет опцию; цель правила,
-// route.final, detour DNS, переменная пресета и умолчание Направления
-// остаются без цели — их правит пользователь).
-//
-// Ловушка Fyne (fyne-label-minwidth-trap): Label без Wrapping задаёт окну
-// min-width своей строкой в одну линию — список из десятка имён растянул бы
-// диалог на весь экран. Отсюда Wrapping и явный Resize у содержимого.
-func showNodeRefsClearedDialog(parent fyne.Window, nodeTag string, affected []string) {
-	if parent == nil || len(affected) == 0 {
-		return
-	}
-	body := widget.NewLabel(locale.Tf(
-		"Node %q was deleted. Links through it were removed, and anything that chose it as a target needs a new one. Affected: %s",
-		nodeTag, strings.Join(affected, ", ")))
-	body.Wrapping = fyne.TextWrapWord
-
-	content := container.NewVScroll(body)
-	content.SetMinSize(fyne.NewSize(460, 120))
-	dialog.ShowCustom(locale.T("Links to the deleted node"), locale.T("OK"), content, parent)
-}
-
-// showContainerRefsClearedDialog — после удаления папки или подписки: какие
-// группы ссылались на неё целиком и потеряли этого члена (SPEC 201).
-func showContainerRefsClearedDialog(parent fyne.Window, name string, groups []string) {
-	if parent == nil || len(groups) == 0 {
-		return
-	}
-	body := widget.NewLabel(locale.Tf(
-		"%q was deleted. Groups that linked to it as a whole lost that member: %s",
-		name, strings.Join(groups, ", ")))
-	body.Wrapping = fyne.TextWrapWord
-	content := container.NewVScroll(body)
-	content.SetMinSize(fyne.NewSize(460, 120))
-	dialog.ShowCustom(locale.T("Links to the deleted source"), locale.T("OK"), content, parent)
-}
-
-// serverNamesForSave — имена, с которыми сверяется сохраняемый сервер; nil —
-// сверять нечего: не сервер или узел подписки.
-func serverNamesForSave(m *wizardmodels.WizardModel, editingNode bool, link wizardmodels.NodeLink, sourceIndex int, scratch *wizardmodels.Source) *wizardbusiness.ServerNames {
-	if m == nil || scratch.Kind != wizardmodels.SourceKindServer {
-		return nil
-	}
-	if !editingNode {
-		return wizardbusiness.NamesForServer(m, sourceIndex, -1)
-	}
-	idx := wizardbusiness.SourceIndexByLink(m, link)
-	if idx < 0 || idx >= len(m.Sources) || m.Sources[idx].Kind != corestate.SourceKindFolder {
-		return nil
-	}
-	for j := range m.Sources[idx].Nodes {
-		if m.Sources[idx].Nodes[j].Tag == link.Tag {
-			return wizardbusiness.NamesForServer(m, idx, j)
-		}
-	}
-	return nil
-}
-
-// nodeTagTakenInContainer — занят ли сырой тег другим узлом того же
-// контейнера.
-//
-// Проверяется соседями по nodes[], а не корневым реестром: у узла контейнера
-// финальный тег считает тег-политика папки, а уникальным обязан быть именно
-// сырой — он и есть адрес узла в NodeLink. Сам переименовываемый узел из
-// сравнения исключён (его прежний тег ещё лежит в модели по адресу link).
-func nodeTagTakenInContainer(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, tag string) bool {
-	if m == nil || tag == "" {
-		return false
-	}
-	idx := wizardbusiness.SourceIndexByLink(m, link)
-	if idx < 0 || idx >= len(m.Sources) {
-		return false
-	}
-	nodes := m.Sources[idx].Nodes
-	for i := range nodes {
-		if nodes[i].Tag == tag && nodes[i].Tag != link.Tag {
-			return true
-		}
-	}
-	return false
-}
-
-// showNodeRefsRepointedDialog сообщает, чьи ссылки ПЕРЕЕХАЛИ вслед за узлом —
-// перенесённым или переименованным.
-//
-// Отдельный текст, а не showNodeRefsClearedDialog: там ссылки погасли вместе с
-// узлом, здесь реестр переписи довёл их до нового адреса и ничего не потеряно.
-// Сказать «links have been cleared» про удавшийся перенос значило бы отправить
-// пользователя чинить целое.
-//
-// Ловушка Fyne (fyne-label-minwidth-trap): Label без Wrapping задаёт окну
-// min-width своей строкой в одну линию — список имён растянул бы диалог.
-func showNodeRefsRepointedDialog(parent fyne.Window, affected []string) {
-	if parent == nil || len(affected) == 0 {
-		return
-	}
-	body := widget.NewLabel(locale.Tf(
-		"Nodes moved, so their tags changed. Links to them were updated in: %s",
-		strings.Join(affected, ", ")))
-	body.Wrapping = fyne.TextWrapWord
-
-	content := container.NewVScroll(body)
-	content.SetMinSize(fyne.NewSize(460, 120))
-	dialog.ShowCustom(locale.T("Links updated"), locale.T("OK"), content, parent)
-}
-
-// showStaleSelectionDialog предупреждает о протухании ручного выбора в
-// селекторах живого ядра (SPEC 118 Т8, features/directions.md §10).
-//
-// Тот же информирующий диалог, что у переписи ссылок при переименовании узла:
-// правка уже сохранена, отменять в нём нечего, а выбор в cache.db — не наша
-// собственность (переписать его лаунчер не может; у Remote-машины он вообще
-// на другой машине).
-//
-// Ловушка Fyne (fyne-label-minwidth-trap): Label без Wrapping задаёт окну
-// min-width своей строкой в одну линию.
-func showStaleSelectionDialog(parent fyne.Window, stale staleSelectionScope) {
-	if parent == nil || stale.Empty() {
-		return
-	}
-	var lines []string
-	if stale.NodesRenamed {
-		lines = append(lines, locale.T("Tag prefix/postfix changed — every node of this source is renamed in the config."))
-	}
-	if len(stale.GroupTags) > 0 {
-		lines = append(lines, locale.Tf("Group tags changed: %s.", strings.Join(stale.GroupTags, ", ")))
-	}
-	lines = append(lines, locale.T("A manual pick in a selector is remembered by the running core (cache.db) by tag, and the launcher cannot rewrite it: the affected selectors fall back to their default until you pick again. On a remote machine this applies to its own core."))
-
-	body := widget.NewLabel(strings.Join(lines, "\n\n"))
-	body.Wrapping = fyne.TextWrapWord
-
-	content := container.NewVScroll(body)
-	content.SetMinSize(fyne.NewSize(460, 160))
-	dialog.ShowCustom(locale.T("Selector choices will reset"), locale.T("OK"), content, parent)
-}
-
-// firstNonEmpty — первая непустая строка из перечисленных.
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-// showPendingEditDialog — вопрос о неприменённой правке редактора окна узла.
-// Три кнопки в dialog.ShowConfirm не помещаются — окно собрано тем же
-// приёмом, что диалог удаления папки (NewCustomWithoutButtons). Диалог
-// закрывается ДО ответа: применение может показать свой вопрос или ошибку,
-// и они не должны лечь под этот.
-func showPendingEditDialog(win fyne.Window, message, applyLabel string, answer func(pendingEditChoice)) {
-	body := widget.NewLabel(message)
-	body.Wrapping = fyne.TextWrapWord
-	var d *dialog.CustomDialog
-	reply := func(c pendingEditChoice) func() {
-		return func() {
-			if d != nil {
-				d.Hide()
-			}
-			answer(c)
-		}
-	}
-	cancelBtn := widget.NewButton(locale.T("Cancel"), reply(pendingEditCancel))
-	discardBtn := widget.NewButton(locale.T("Discard changes"), reply(pendingEditDiscard))
-	applyBtn := widget.NewButton(applyLabel, reply(pendingEditApply))
-	applyBtn.Importance = widget.HighImportance
-	content := container.NewVBox(
-		body,
-		container.NewHBox(layout.NewSpacer(), cancelBtn, discardBtn, applyBtn),
-	)
-	d = dialog.NewCustomWithoutButtons(locale.T("Unsaved changes"), content, win)
-	d.Resize(fyne.NewSize(480, 160))
-	d.Show()
 }

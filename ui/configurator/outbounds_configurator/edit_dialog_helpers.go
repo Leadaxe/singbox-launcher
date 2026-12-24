@@ -1,11 +1,10 @@
 // edit_dialog_helpers.go holds standalone helpers for the Add/Edit outbound
-// dialog: template-var dropdown construction, value/label lookup, and USER-patch
-// / referenced-entry body manipulation. These are pure top-level helpers split
-// out of edit_dialog.go; the dialog builder itself stays in edit_dialog.go.
+// dialog: template-var dropdown construction and value/label lookup. These are
+// pure top-level helpers split out of edit_dialog.go; the dialog builder itself
+// stays in edit_dialog.go.
 package outbounds_configurator
 
 import (
-	"singbox-launcher/core/config"
 	"singbox-launcher/core/template"
 )
 
@@ -58,43 +57,6 @@ func templateVarChoices(editPresenter OutboundEditPresenter, varName, currentVal
 		}
 	}
 	return labels, labelToValue
-}
-
-// filterOutUserPatch returns Updates with USER patch entry removed (preset
-// patches kept). Используется в diff computation: merged_base = template body +
-// active preset patches (БЕЗ USER patch — он и есть результат текущего edit).
-func filterOutUserPatch(updates []config.OutboundUpdate) []config.OutboundUpdate {
-	if len(updates) == 0 {
-		return nil
-	}
-	out := make([]config.OutboundUpdate, 0, len(updates))
-	for _, u := range updates {
-		if u.Ref == config.RefUser {
-			continue
-		}
-		out = append(out, u)
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// stripDirectBodyForReferenced — referenced entries (ref != "") хранят thin
-// shape: только tag + ref + updates. Body fields обнуляются (live из template/preset).
-func stripDirectBodyForReferenced(cfg *config.Direction) {
-	if cfg == nil || cfg.Ref == "" {
-		return
-	}
-	cfg.Type = ""
-	cfg.Options = nil
-	cfg.Filters = nil
-	cfg.AddOutbounds = nil
-	cfg.PreferredDefault = nil
-	cfg.Comment = ""
-	// SPEC 104: см. stripReferencedBody — двойник живёт в шаблоне/пресете,
-	// в state попадает только через USER-патч.
-	cfg.Auto = nil
 }
 
 // directionBlockTag — тег блокирующего outbound'а из шаблона

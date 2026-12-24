@@ -1,0 +1,5 @@
+# Тела корпуса сверяются текстом: на Windows Git не должен отдавать их с CRLF.
+corpus/**/*.body text eol=lf
+
+# CRLF здесь — предмет кейса: git не должен его править.
+corpus/body/ovpn/comments_and_quotes.body -text

@@ -126,15 +126,13 @@ func TestEnsureFinalSelected(t *testing.T) {
 	tests := []struct {
 		name                  string
 		model                 *wizardmodels.WizardModel
-		options               []string
 		expectedFinalOutbound string
 	}{
 		{
-			name: "Model with selected final outbound in options",
+			name: "Model with selected final outbound",
 			model: &wizardmodels.WizardModel{
 				SelectedFinalOutbound: "test-outbound",
 			},
-			options:               []string{"direct-out", "test-outbound", "reject"},
 			expectedFinalOutbound: "test-outbound",
 		},
 		// Note: TemplateData is a pointer to template.TemplateData which we can't easily create in test
@@ -144,22 +142,20 @@ func TestEnsureFinalSelected(t *testing.T) {
 			model: &wizardmodels.WizardModel{
 				SelectedFinalOutbound: "",
 			},
-			options:               []string{"direct-out", "test-outbound", "reject"},
 			expectedFinalOutbound: "direct-out",
 		},
 		{
-			name: "Selected final not in options, falls back to first option",
+			name: "Selected final that is not a target stays: the build decides",
 			model: &wizardmodels.WizardModel{
 				SelectedFinalOutbound: "not-in-options",
 			},
-			options:               []string{"direct-out", "test-outbound"},
-			expectedFinalOutbound: "direct-out",
+			expectedFinalOutbound: "not-in-options",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			EnsureFinalSelected(tt.model, tt.options)
+			EnsureFinalSelected(tt.model)
 			if tt.model.SelectedFinalOutbound != tt.expectedFinalOutbound {
 				t.Errorf("Expected final outbound %q, got %q", tt.expectedFinalOutbound, tt.model.SelectedFinalOutbound)
 			}

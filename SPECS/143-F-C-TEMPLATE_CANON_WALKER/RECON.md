@@ -8,8 +8,8 @@
 | Что | Где |
 |---|---|
 | Норматив языка | `contract/docs/TEMPLATE_LANG.md` §2.2 (типы/int), §3 (`@var`), §4 (`#if`/`#enable`), §5 (Dropped/unresolved), §9 (разрывы C3–C5) |
-| Решения | `SPECS/103-F-O-LX_SHARED_CONTRACT/DECISIONS.md`: D-011 (модель Dart для unresolved), **D-054** (канон — отдельной точкой входа, legacy живут «до миграции вызывающих»; preset-путь держался за strict «выбросить пресет» — замена отнесена в SPEC 106), **D-055** (int по типу, имена — fallback), D-058 (невалидный `#if` → false) |
-| Решение «не унифицировать сейчас» | `SPECS/107-F-O-ENABLE_REACTIVE_CONDITIONS/SPEC.md` п.11 (стр. ~336-366): «Унификация обходчиков — отдельная задача»; аудит 2026-08-24: из 314 фикстур корпуса значение расходится в 5 |
+| Решения | `SPECS/103-F-C-LX_SHARED_CONTRACT/DECISIONS.md`: D-011 (модель Dart для unresolved), **D-054** (канон — отдельной точкой входа, legacy живут «до миграции вызывающих»; preset-путь держался за strict «выбросить пресет» — замена отнесена в SPEC 106), **D-055** (int по типу, имена — fallback), D-058 (невалидный `#if` → false) |
+| Решение «не унифицировать сейчас» | `SPECS/107-F-C-ENABLE_REACTIVE_CONDITIONS/SPEC.md` п.11 (стр. ~336-366): «Унификация обходчиков — отдельная задача»; аудит 2026-08-24: из 314 фикстур корпуса значение расходится в 5 |
 | Страж расхождений | `core/template/walker_parity_test.go:29-42` (`knownWalkerDivergences`, 5 кейсов) |
 | Старая | `core/template/substitute.go`: `SubstituteVarsInJSON` :79, `…Strict` :88, walker `substituteWalkCtx` :240, `replacementForPlaceholderCtx` :412 |
 | Канон | `core/template/substitute.go:104` (`SubstituteVarsInJSONCanon`) + `core/template/substitute_canon.go` (walker :54, `replacementCanon` :187, `intCastCanon` :232, `selectIfBranchCanon` :309) |

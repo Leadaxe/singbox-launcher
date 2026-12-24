@@ -42,17 +42,53 @@ type taildropDoubleCopyTarget struct {
 	state.TaildropPeer
 }
 
-// taildropDoubleCopyTargets — узлы с разрешённым Taildrop и выбранным устройством.
+// taildropDoubleCopyTargets — узлы с разрешённым Taildrop и выбранным
+// устройством; считаются заново, только когда состояние перечитано.
 func (ac *AppController) taildropDoubleCopyTargets() []taildropDoubleCopyTarget {
+	st := ac.taildropProfile("")
+	c := &ac.taildropStates
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if st != c.doubleCopyOf {
+		c.doubleCopyOf, c.doubleCopy = st, doubleCopyTargetsOf(st)
+	}
+	return c.doubleCopy
+}
+
+func doubleCopyTargetsOf(s *state.State) []taildropDoubleCopyTarget {
+	if !anyDoubleCopyPeer(s) {
+		return nil
+	}
 	var out []taildropDoubleCopyTarget
-	for _, own := range ownTailscaleNodes(ac.taildropProfile("")) {
-		peer := own.node.TaildropDoubleCopy
-		if peer == nil || peer.PeerID == "" || !taildropAllowedBody(own.node.Body) {
-			continue
+	for _, own := range ownTailscaleNodes(s) {
+		if hasDoubleCopyPeer(own.node) && taildropAllowedBody(own.node.Body) {
+			out = append(out, taildropDoubleCopyTarget{Tag: own.tag, TaildropPeer: *own.node.TaildropDoubleCopy})
 		}
-		out = append(out, taildropDoubleCopyTarget{Tag: own.tag, TaildropPeer: *peer})
 	}
 	return out
+}
+
+// anyDoubleCopyPeer — выбрано ли устройство хоть у одного узла: без этого
+// раздавать теги незачем.
+func anyDoubleCopyPeer(s *state.State) bool {
+	if s == nil {
+		return false
+	}
+	for i := range s.Sources {
+		if hasDoubleCopyPeer(&s.Sources[i].Node) {
+			return true
+		}
+		for j := range s.Sources[i].Nodes {
+			if hasDoubleCopyPeer(&s.Sources[i].Nodes[j]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasDoubleCopyPeer(n *state.Node) bool {
+	return n.TaildropDoubleCopy != nil && n.TaildropDoubleCopy.PeerID != ""
 }
 
 // startTaildropDoubleCopy — цикл жеста: пока есть выбранные устройства и

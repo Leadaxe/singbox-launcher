@@ -406,10 +406,12 @@ func TestProcessServiceStart_RebuildFailureDoesNotStartCore(t *testing.T) {
 	}
 	ac.ProcessService = NewProcessService(ac)
 
-	if err := ac.rebuildConfigBeforeStart(false); err == nil {
+	if err := ac.rebuildConfigBeforeStart(false, nil); err == nil {
 		t.Fatal("rebuild with an unusable template must fail")
 	}
-	ac.ProcessService.Start(true)
+	if err := ac.ProcessService.Start(true); err == nil {
+		t.Fatal("Start after a failed rebuild must return an error")
+	}
 	if ac.SingboxCmd != nil || ac.RunningState.IsRunning() {
 		t.Fatalf("sing-box must not be started after a failed rebuild (cmd %v, running %v)", ac.SingboxCmd, ac.RunningState.IsRunning())
 	}
@@ -417,7 +419,7 @@ func TestProcessServiceStart_RebuildFailureDoesNotStartCore(t *testing.T) {
 	if err := os.Remove(platform.GetWizardStatePath(paths.DataDir(d.root))); err != nil {
 		t.Fatal(err)
 	}
-	if err := ac.rebuildConfigBeforeStart(false); err != nil {
+	if err := ac.rebuildConfigBeforeStart(false, nil); err != nil {
 		t.Fatalf("no state.json means config.json is managed by hand — start must proceed, got %v", err)
 	}
 }

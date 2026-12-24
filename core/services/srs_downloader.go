@@ -13,7 +13,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,34 +31,6 @@ import (
 // каталог .srs (SPEC 098 §2.3).
 func RuleSRSPath(dataDir paths.DataDir, tag string) string {
 	return platform.GetRuleSetPath(dataDir, tag)
-}
-
-// RuleSRSPathFor возвращает путь .srs в каталоге конкретной машины
-// (SPEC 098 §2.3):
-//
-//	local          → bin/rule-sets/<tag>.srs
-//	remote + <id>  → bin/wizard_states/remote/<id>/srs/<tag>.srs
-//
-// ВАЖНО: это путь на МАШИНЕ ЛАУНЧЕРА. Он попадает в config.json как
-// rule_set[].path, поэтому для remote-конфига остаётся открытым вопросом
-// SPEC 097 §6 — на самой удалённой машине такого пути нет. Пока такие наборы
-// у remote следует оставлять type:remote; здесь функция отвечает только за
-// то, ГДЕ лаунчер держит скачанный файл.
-func RuleSRSPathFor(dataDir paths.DataDir, target, machineID, tag string) string {
-	return filepath.Join(platform.GetRuleSetsDirFor(dataDir, target, machineID), srstag.FileName(tag))
-}
-
-// SRSFileExists проверяет наличие локального SRS файла
-func SRSFileExists(dataDir paths.DataDir, tag string) bool {
-	path := RuleSRSPath(dataDir, tag)
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
-}
-
-// SRSFileExistsFor — SRSFileExists в границах конкретной машины.
-func SRSFileExistsFor(dataDir paths.DataDir, target, machineID, tag string) bool {
-	info, err := os.Stat(RuleSRSPathFor(dataDir, target, machineID, tag))
-	return err == nil && !info.IsDir()
 }
 
 // SRSDownloadTimeout — таймаут на скачивание одного SRS файла (60 сек по спецификации)
@@ -188,6 +159,14 @@ func copyFileRef(ctx context.Context, ref, destPath string, conditional bool) (b
 	return true, nil
 }
 
+const (
+	// srsTempSuffix — хвост имени недокачанного набора в каталоге наборов.
+	srsTempSuffix = ".tmp"
+	// srsTempMaxAge — сколько уборка каталога не трогает такой файл: моложе —
+	// загрузка, возможно, идёт, старше — остаток прерванной.
+	srsTempMaxAge = 10 * time.Minute
+)
+
 // installRuleSetFile пишет тело набора во временный файл, проверяет содержимое
 // и атомарно ставит на место destPath. Общий хвост HTTP-загрузки и копии
 // file://-набора.
@@ -203,11 +182,13 @@ func installRuleSetFile(ctx context.Context, body io.Reader, destPath string, ke
 		return 0, false, fmt.Errorf("DownloadSRS: failed to create directory: %w", err)
 	}
 
-	tmpPath := destPath + ".tmp"
-	destFile, err := os.Create(tmpPath)
+	// Своё имя у каждой загрузки: часовой обход и обход по событию VPN могут
+	// качать один набор одновременно.
+	destFile, err := os.CreateTemp(dir, filepath.Base(destPath)+".*"+srsTempSuffix)
 	if err != nil {
 		return 0, false, fmt.Errorf("DownloadSRS: failed to create file: %w", err)
 	}
+	tmpPath := destFile.Name()
 
 	// defer гарантирует закрытие файла и удаление tmp при любом выходе (включая панику)
 	closed := false
@@ -247,7 +228,11 @@ func installRuleSetFile(ctx context.Context, body io.Reader, destPath string, ke
 		return written, false, nil
 	}
 
-	if err := os.Rename(tmpPath, destPath); err != nil {
+	// CreateTemp даёт 0600, у наборов права прежние.
+	if err := os.Chmod(tmpPath, platform.DefaultFileMode); err != nil {
+		return 0, false, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
+	}
+	if err := platform.ReplaceFile(tmpPath, destPath); err != nil {
 		return 0, false, fmt.Errorf("DownloadSRS: failed to save file: %w", err)
 	}
 	return written, true, nil
@@ -339,12 +324,6 @@ type SRSEntry struct {
 	URL string
 }
 
-// AllSRSDownloadedForEntries проверяет, что для всех переданных SRS-энтри существуют локальные файлы.
-// Используется и для встроенных, и для пользовательских SRS-правил.
-func AllSRSDownloadedForEntries(dataDir paths.DataDir, entries []SRSEntry) bool {
-	return AllSRSDownloadedIn(dataDir, "", entries)
-}
-
 // AllSRSDownloadedIn — проверка наличия в каталоге КОНКРЕТНОЙ машины
 // (SPEC 098). srsDir пуст = локальная машина, bin/rule-sets/.
 //
@@ -371,7 +350,7 @@ func AllSRSDownloadedIn(dataDir paths.DataDir, srsDir string, entries []SRSEntry
 // их в виде списка (tag, URL) для дальнейшей работы (проверка наличия локальных файлов,
 // скачивание и т.п.).
 //
-// Перед добавлением в результат URL проходят через NormalizeSRSURL — там чинятся только
+// Перед добавлением в результат URL проходят через srstag.NormalizeURL — там чинятся только
 // GitHub blob-ссылки вида https://github.com/owner/repo/blob/branch/path/file.srs.
 // Все остальные URL (включая локальные пути, нестандартные схемы и уже "сырые" ссылки)
 // не трогаются и не отфильтровываются.
@@ -388,53 +367,10 @@ func GetSRSEntries(ruleSets []json.RawMessage) []SRSEntry {
 		if typ != "remote" || tag == "" || rawURL == "" {
 			continue
 		}
-		normalizedURL := NormalizeSRSURL(rawURL)
+		normalizedURL := srstag.NormalizeURL(rawURL)
 		result = append(result, SRSEntry{Tag: tag, URL: normalizedURL})
 	}
 	return result
-}
-
-// NormalizeSRSURL приводит URL SRS к удобному для скачивания виду.
-//
-// Единственная "умная" логика, заложенная сюда:
-//   - если URL указывает на GitHub blob-страницу
-//     (https://github.com/{owner}/{repo}/blob/{branch}/{path/to/file.srs}),
-//     он конвертируется в raw-вариант:
-//     https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path/to/file.srs}.
-//
-// Все остальные URL (включая:
-//   - https://github.com/.../raw/...;
-//   - https://raw.githubusercontent.com/...;
-//   - любые другие https/http-хосты;
-//   - локальные пути и нестандартные схемы, если они уже попали в конфиг)
-//
-// возвращаются без изменений. Это позволяет поддерживать как удалённые, так и локальные
-// SRS-источники, не навязывая жёстких ограничений по схеме/хосту.
-func NormalizeSRSURL(rawURL string) string {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
-	}
-
-	host := strings.ToLower(parsed.Host)
-	if host != "github.com" {
-		return rawURL
-	}
-
-	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	// Ожидаемый формат blob-ссылки:
-	//   /{owner}/{repo}/blob/{branch}/{path...}
-	if len(parts) < 5 || parts[2] != "blob" {
-		// Для github.com/.../raw/... и любых других вариантов ничего не меняем.
-		return rawURL
-	}
-
-	owner := parts[0]
-	repo := parts[1]
-	branch := parts[3]
-	filePath := strings.Join(parts[4:], "/")
-
-	return fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s/%s", owner, repo, branch, filePath)
 }
 
 // ErrSRSNotFound — сервер ответил 404: файла по этой ссылке нет. Повтор и
@@ -493,11 +429,6 @@ func DownloadSRSGroupTo(ctx context.Context, dataDir paths.DataDir, destDir stri
 	return nil
 }
 
-// DownloadSRSGroup — загрузка для ЛОКАЛЬНОЙ машины (bin/rule-sets/).
-func DownloadSRSGroup(ctx context.Context, dataDir paths.DataDir, entries []SRSEntry) error {
-	return DownloadSRSGroupTo(ctx, dataDir, "", entries)
-}
-
 // DeleteOrphanRuleSets удаляет файлы из bin/rule-sets/, чьих tags нет в knownTags.
 // Каноничная папка launcher-managed (как bin/subscriptions/) — третьим файлам
 // тут не место, удаляем всё что не в множестве, без exception'ов на расширение.
@@ -544,11 +475,16 @@ func DeleteOrphanRuleSetsFor(dataDir paths.DataDir, target, machineID string, kn
 		}
 		name := e.Name()
 		// Каноничное имя — srstag.FileName(tag): <tag>.srs либо сам тег с
-		// хвостом .json (SPEC 187). Прочие файлы (мусор / .tmp от прерванной
-		// DownloadSRS) тоже чистим — папка целиком launcher-managed.
+		// хвостом .json (SPEC 187). Прочие файлы тоже чистим — папка целиком
+		// launcher-managed; .tmp — только старый: свежий ещё качается.
 		tag := srstag.TagFromFileName(name)
 		if _, ok := knownSet[tag]; ok {
 			continue
+		}
+		if strings.HasSuffix(name, srsTempSuffix) {
+			if info, err := e.Info(); err != nil || time.Since(info.ModTime()) < srsTempMaxAge {
+				continue
+			}
 		}
 		if err := os.Remove(filepath.Join(dir, name)); err == nil {
 			deleted = append(deleted, name)

@@ -2,19 +2,16 @@
 // (SPEC 118 W4, §4.B.10; features/directions.md §8-9).
 //
 // Гард сборки (core/config/tag_guard.go) работает по СБОРОЧНОЙ форме и знает
-// её теги. Операциям именования и сбросу осиротевших целей правил нужен тот
-// же ответ, но по МОДЕЛИ визарда — и это ровно те же виды тегов:
+// её теги. Операциям именования нужен тот же ответ, но по
+// МОДЕЛИ визарда — и это ровно те же виды тегов:
 //
 //   - Направления и их твины `<tag>-auto`;
 //   - replace-теги свёрнутых папок и их `-auto`-двойники (режим both);
 //   - теги верхних узлов (server / chain / auto вне папок);
 //   - системные теги шаблона и активных пресетов.
 //
-// Почему это критично для reset: `resetForeignRuleTargets` заменяет на direct
-// цель правила, которой нет среди известных. Не знай он про replace-теги — и
-// первая же загрузка мигрированного состояния сбросила бы живое правило на
-// `[P]select` в direct (deps-К2). Правило блока: новый вид тега — сначала
-// сюда, потом в модель.
+// Почему это важно: имя, про которое список не знает, досталось бы второму
+// владельцу. Правило блока: новый вид тега — сначала сюда, потом в модель.
 package business
 
 import (
@@ -73,16 +70,21 @@ func ModelReplaceTags(model *wizardmodels.WizardModel) []string {
 	}
 	var out []string
 	for i := range model.Sources {
-		r := model.Sources[i].Replace
-		if r == nil || strings.TrimSpace(r.Tag) == "" {
-			continue
-		}
-		out = append(out, r.Tag)
-		if r.Mode == corestate.FolderReplaceBoth {
-			out = append(out, r.Tag+"-auto")
-		}
+		out = append(out, replaceTagsOf(&model.Sources[i])...)
 	}
 	return out
+}
+
+// replaceTagsOf — теги свёртки одного источника; nil — не свёрнут.
+func replaceTagsOf(s *wizardmodels.Source) []string {
+	r := s.Replace
+	if r == nil || strings.TrimSpace(r.Tag) == "" {
+		return nil
+	}
+	if r.Mode == corestate.FolderReplaceBoth {
+		return []string{r.Tag, r.Tag + "-auto"}
+	}
+	return []string{r.Tag}
 }
 
 // ModelRootNodeTags — теги ВЕРХНИХ узлов (вне папок): server, chain, auto в
@@ -108,12 +110,10 @@ func ModelRootNodeTags(model *wizardmodels.WizardModel) []string {
 	return out
 }
 
-// KnownRuleTargetTags — множество известных целей для сброса осиротевших
-// правил (§4.B.10): всё из гарда плюс выключенные Направления.
+// KnownRuleTargetTags — множество известных целей (§4.B.10): всё из гарда
+// плюс выключенные Направления.
 //
-// Выключенное Направление — не «чужая цель», а временно снятая своя: сброс
-// необратим, а правило на отсутствующий в конфиге тег и так чистится на
-// сборке.
+// Выключенное Направление — не «чужая цель», а временно снятая своя.
 func KnownRuleTargetTags(model *wizardmodels.WizardModel) map[string]bool {
 	known := make(map[string]bool, 48)
 	for tag := range ModelTagOwners(model) {
@@ -125,17 +125,11 @@ func KnownRuleTargetTags(model *wizardmodels.WizardModel) map[string]bool {
 	// Объявленные корневые имена — тот же источник, что у импорта бэкапа
 	// (core/backup importRootNames) и у опций Направлений: системные теги
 	// шаблона (`block-out` и outbound'ы/endpoint'ы `config`), тег блокировки.
-	// Без них правило на системный тег, приехавшее импортом, первая же
-	// загрузка молча переводила на direct — блокировка превращалась в прямой
-	// выход.
 	for tag := range DeclaredRootNames(model) {
 		known[tag] = true
 	}
 	// Опции Направлений — как есть, включая необъявленные. Предлагать их
-	// целью больше нельзя (GetAvailableOutbounds их отсеивает), но правило,
-	// уже нацеленное на такую строку, при загрузке молча на direct не
-	// сбрасывается: маршрут пользователя меняет он сам, а висячую цель
-	// чистит сборка.
+	// целью больше нельзя (GetAvailableOutbounds их отсеивает), но имя занято.
 	if model != nil {
 		for i := range model.GlobalOutbounds {
 			for _, opt := range model.GlobalOutbounds[i].AddOutbounds {

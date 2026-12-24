@@ -91,7 +91,7 @@ func TestParseNodesFromXrayJSONArray_DialerProxyFreedomFragment(t *testing.T) {
 				},` + baseOutbounds + `
 			  ]
 			}]`
-			nodes, err := ParseNodesFromXrayJSONArray(raw, nil)
+			nodes, err := xrayArrayNodes(raw, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

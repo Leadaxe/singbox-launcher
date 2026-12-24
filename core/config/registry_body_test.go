@@ -36,7 +36,7 @@ import (
 
 const (
 	registryBodyDir = "../../contract/registry"
-	coreSchemaDraft = "../../SPECS/131-F-O-UNIFIED_NODE_PIPELINE/core_schema.draft.json"
+	coreSchemaDraft = "../../SPECS/131-F-C-UNIFIED_NODE_PIPELINE/core_schema.draft.json"
 )
 
 // registryFieldTypes — словарь типов поля из SPEC 131 §4.
@@ -140,7 +140,7 @@ var registryOnInvalidActions = map[string]bool{
 // форме ядра (`singbox`) человек или подписка написали сами, остальное собрал
 // маппер из ссылки, .conf или профиля.
 var registryNodeSources = map[string]bool{
-	"uri": true, "singbox": true, "xray": true, "wgconf": true, "amnezia": true,
+	"uri": true, "singbox": true, "xray": true, "wgconf": true, "amnezia": true, "ovpn": true,
 }
 
 // checkBodyCondition — линтер условия применимости правила значения.
@@ -194,7 +194,7 @@ func checkBodyCondition(t *testing.T, where string, c *bodyCondition) {
 }
 
 // registryPendingCodes — коды, которых в warnings.json ещё нет: они
-// объявлены в SPECS/131-F-O-UNIFIED_NODE_PIPELINE/new_codes.md и доедут
+// объявлены в SPECS/131-F-C-UNIFIED_NODE_PIPELINE/new_codes.md и доедут
 // вместе с правкой реестра кодов (её ведёт отдельный агент).
 //
 // Список обязан пустеть: код, задержавшийся здесь, UI нарисовать не сможет.
@@ -693,6 +693,7 @@ var registryWildcardKeys = map[string]bool{"desc_en": true, "desc_ru": true, "im
 var registryFieldFormKeys = map[string]bool{
 	"block": true, "visible_when": true, "required": true, "required_unless": true, "min": true, "max": true,
 	"exclude_variants": true, "exclude_fields": true, "implies": true,
+	"multiline": true, "rows": true,
 }
 var registryBodyFormKeys = map[string]bool{"blocks": true, "choices": true, "fixed": true}
 

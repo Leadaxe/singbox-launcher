@@ -61,7 +61,7 @@ func TestRepeatedSubscriptionNameAddressedByOwnTag(t *testing.T) {
 
 	// Node info / клик по строке: окно адресует узел парой (подписка, тег).
 	link := corestate.NodeLink{FolderID: sub.ID, Tag: rows[1].RawTag}
-	if got := nodeServer(t, wizardmodels.FindNodeByLink(m, link)); got != "2.2.2.2" {
+	if got := nodeServer(t, wizardbusiness.NodeByLink(m, link)); got != "2.2.2.2" {
 		t.Fatalf("node info of the second QX opens %s", got)
 	}
 

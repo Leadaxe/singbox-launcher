@@ -1,19 +1,20 @@
-// Package stateedit — правка состояния по образу Конфигуратора: добавить и
-// удалить сервер, папку, правило, DNS-сервер и DNS-правило (SPEC 160).
+// Package stateedit — правка состояния по образу Конфигуратора: добавить,
+// изменить, включить, выключить и удалить одну запись (SPEC 160, SPEC 223).
 //
 // Операции работают со state.State, а не с моделью визарда: их зовёт Debug
 // API, которому ui/* недоступен (цикл импортов), а правка состояния обязана
 // вести себя так же, как одноимённая кнопка Конфигуратора. Разбор ввода,
 // уникализация тегов и чистка ссылок здесь повторяют ветки UI
 // (ui/configurator/business: parseSourceInput, AppendURLsToSources,
-// AppendNodesToFolder, editNodeLinks, editRootNameRefs) поверх тех же
+// AppendNodesToFolder, editRootNameRefs) поверх тех же
 // core-функций разбора — второго разбора ссылок здесь нет.
 //
 // Пакет не сохраняет состояние и не пересобирает конфиг: загрузку, нормы
 // записи, сохранение и пересборку делает вызывающий под своим мьютексом.
-// Отказы — значения трёх видов: *FieldError (семантика запроса, с полем),
-// *AmbiguousError (селектор совпал с несколькими записями) и ErrNotFound
-// (цели нет; проверяется errors.Is).
+// Отказы — значения четырёх видов: *FieldError (семантика запроса, с полем),
+// *AmbiguousError (селектор совпал с несколькими записями), *ConflictError
+// (запись держит что-то другое) и ErrNotFound (цели нет; проверяется
+// errors.Is).
 package stateedit
 
 import (
@@ -22,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"sort"
 	"strings"
 
 	"singbox-launcher/core/config"
@@ -55,6 +55,19 @@ type AmbiguousError struct {
 }
 
 func (e *AmbiguousError) Error() string { return e.Msg }
+
+// ConflictError — запись держит что-то другое: операция возможна, но не
+// сейчас. UsedBy — кто держит; пусто — причина целиком в Msg.
+type ConflictError struct {
+	Msg    string
+	UsedBy []UsedBy
+}
+
+func (e *ConflictError) Error() string { return e.Msg }
+
+func conflictErr(format string, args ...interface{}) error {
+	return &ConflictError{Msg: fmt.Sprintf(format, args...)}
+}
 
 // Причины пропуска части ввода, у которых нет текста ошибки разбора.
 const (
@@ -250,20 +263,18 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 // freeServerTag — raw или первое свободное «raw #2»…: свободен и финальный тег
 // среди names, и сырой среди узлов папки inFolder. Имя сразу занимается.
 func freeServerTag(names, inFolder map[string]bool, policy *state.TagPolicy, raw string) string {
-	tag := raw
-	base, k := state.NumberedNameBase(raw)
-	for ; tag != ""; k++ {
-		final, _ := state.NodeLinkFinalTag(policy, tag)
-		if !inFolder[tag] && !names[final] {
-			if inFolder != nil {
-				inFolder[tag] = true
-			}
-			if final != "" {
-				names[final] = true
-			}
-			break
-		}
-		tag = state.NumberedName(base, k)
+	tag := state.FreeName(raw, func(name string) bool {
+		final, _ := state.NodeLinkFinalTag(policy, name)
+		return inFolder[name] || names[final]
+	})
+	if tag == "" {
+		return ""
+	}
+	if inFolder != nil {
+		inFolder[tag] = true
+	}
+	if final, ok := state.NodeLinkFinalTag(policy, tag); ok {
+		names[final] = true
 	}
 	return tag
 }
@@ -397,6 +408,16 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 			}
 			add(0, nameOr(tag), mat)
 		}
+		return out, skipped, nil
+	}
+
+	// Профиль OpenVPN: ввод целиком — один узел (контракт 1.1.251).
+	if subscription.IsProfileText(input) {
+		mat, tag, _, merr := config.MaterializeProfileNode(input)
+		if merr != nil {
+			return out, append(skipped, SkippedInput{Reason: subscription.RejectText(merr, "en")}), nil
+		}
+		add(0, nameOr(tag), mat)
 		return out, skipped, nil
 	}
 
@@ -571,16 +592,27 @@ func ListServers(st *state.State) []ServerView {
 		src := &st.Sources[i]
 		switch src.Kind {
 		case state.SourceKindServer:
-			out = append(out, ServerView{Tag: src.Tag, Kind: string(src.Kind), Type: bodyType(src.Body), Enabled: src.Enabled})
+			out = append(out, serverView(&src.Node, nil))
 		case state.SourceKindFolder:
-			for k := range src.Nodes {
-				n := &src.Nodes[k]
-				out = append(out, ServerView{
-					Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), Enabled: n.Enabled,
-					FolderID: src.ID, Folder: src.Name,
-				})
-			}
+			out = append(out, memberViews(src)...)
 		}
+	}
+	return out
+}
+
+// serverView — строка узла; src — его папка или подписка, nil — корень.
+func serverView(n *state.Node, src *state.Source) ServerView {
+	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), Enabled: n.Enabled}
+	if src != nil {
+		v.FolderID, v.Folder = src.ID, src.Name
+	}
+	return v
+}
+
+func memberViews(src *state.Source) []ServerView {
+	out := make([]ServerView, 0, len(src.Nodes))
+	for k := range src.Nodes {
+		out = append(out, serverView(&src.Nodes[k], src))
 	}
 	return out
 }
@@ -609,6 +641,11 @@ type DeleteServerResult struct {
 // снимает ссылки на него. Тег есть и в корне, и в папке, а folder пуст —
 // удаляется корневой.
 func DeleteServer(st *state.State, tag, folder string) (*DeleteServerResult, error) {
+	return deleteNode(st, state.SourceKindServer, tag, folder)
+}
+
+// deleteNode — удаление корневого узла вида kind или члена папки.
+func deleteNode(st *state.State, kind state.SourceKind, tag, folder string) (*DeleteServerResult, error) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return nil, fieldErr("tag", "tag is required")
@@ -622,13 +659,13 @@ func DeleteServer(st *state.State, tag, folder string) (*DeleteServerResult, err
 	if strings.TrimSpace(folder) == "" {
 		idx := -1
 		for i := range st.Sources {
-			if st.Sources[i].Kind == state.SourceKindServer && st.Sources[i].Tag == tag {
+			if st.Sources[i].Kind == kind && st.Sources[i].Tag == tag {
 				idx = i
 				break
 			}
 		}
 		if idx < 0 {
-			return nil, fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
+			return nil, fmt.Errorf("%s %q in root: %w", kind, tag, ErrNotFound)
 		}
 		removed = st.Sources[idx].Node
 		st.Sources = append(st.Sources[:idx], st.Sources[idx+1:]...)
@@ -664,7 +701,9 @@ func DeleteServer(st *state.State, tag, folder string) (*DeleteServerResult, err
 		res.DirectionsUpdated = append(res.DirectionsUpdated, dirs...)
 		res.Dangling = append(res.Dangling, dangling...)
 	} else {
-		res.LinksRemoved = append(res.LinksRemoved, dropNodeLinks(st, target)...)
+		links, dangling := dropNodeLinks(st, target)
+		res.LinksRemoved = append(res.LinksRemoved, links...)
+		res.Dangling = append(res.Dangling, dangling...)
 		res.Dangling = append(res.Dangling, folderTargetRefs(st, policy, removed)...)
 	}
 	if isTailscaleNode(&removed) {
@@ -694,153 +733,80 @@ func isTailscaleNode(n *state.Node) bool {
 // dropContainerLinks снимает члены групп, ссылающиеся на ВЕСЬ контейнер id
 // (type folder | subscription, SPEC 201). Возвращает места снятых ссылок.
 func dropContainerLinks(st *state.State, id string) []string {
-	var where []string
 	if id == "" {
 		return nil
 	}
-	visit := func(n *state.Node, holder string) {
-		g := n.Group
-		if g == nil {
-			return
+	places := dropLinks(st, func(l state.NodeLink, _ string) bool {
+		return l.IsContainerLink() && strings.TrimSpace(l.FolderID) == id
+	})
+	return linkPlaceNames(places, func(p state.LinkPlace) string {
+		s := &st.Sources[p.Source]
+		if p.Node < 0 {
+			return s.Tag
 		}
-		kept := g.Members[:0:0]
-		for _, l := range g.Members {
-			if l.IsContainerLink() && strings.TrimSpace(l.FolderID) == id {
-				continue
-			}
-			kept = append(kept, l)
-		}
-		if len(kept) != len(g.Members) {
-			g.Members = kept
-			where = append(where, holder+".group.members")
-		}
-	}
-	for i := range st.Sources {
-		s := &st.Sources[i]
-		visit(&s.Node, s.Tag)
-		for k := range s.Nodes {
-			visit(&s.Nodes[k], s.Name+"/"+s.Nodes[k].Tag)
-		}
-	}
-	return where
+		return s.Name + "/" + s.Nodes[p.Node].Tag
+	})
 }
 
-// dropNodeLinks снимает все NodeLink, адресующие target: detour узлов и
-// папок, хопы цепочек, члены и умолчания групп — в корне и в составе
-// контейнеров (реестр ссылок editNodeLinks Конфигуратора). Ссылка без
-// folder_id адресует корень у detour и хопа, а у члена группы внутри
-// контейнера — сам контейнер. Возвращает места снятых ссылок.
-func dropNodeLinks(st *state.State, target state.NodeLink) []string {
-	var where []string
-	addresses := func(l state.NodeLink, space string) bool {
-		fid := strings.TrimSpace(l.FolderID)
-		if fid == "" {
-			fid = space
-		}
-		return fid == target.FolderID && l.Tag == target.Tag
-	}
-	dropList := func(links []state.NodeLink, space string) ([]state.NodeLink, bool) {
-		kept := links[:0:0]
-		for _, l := range links {
-			if !addresses(l, space) {
-				kept = append(kept, l)
-			}
-		}
-		return kept, len(kept) != len(links)
-	}
-	visit := func(n *state.Node, space, holder string) {
-		if n.Detour != nil && addresses(*n.Detour, "") {
-			n.Detour = nil
-			where = append(where, holder+".detour")
-		}
-		if hops, hit := dropList(n.Hops, ""); hit {
-			n.Hops = hops
-			where = append(where, holder+".hops")
-		}
-		if g := n.Group; g != nil {
-			if members, hit := dropList(g.Members, space); hit {
-				g.Members = members
-				where = append(where, holder+".group.members")
-			}
-			if g.Default != nil && addresses(*g.Default, space) {
-				g.Default = nil
-				where = append(where, holder+".group.default")
-			}
+// dropNodeLinks снимает все NodeLink, адресующие target, в корне и в составе
+// контейнеров. Возвращает места снятых ссылок и висячих: handshake_detour не
+// снимается, узел с ним выпадет из конфига (state.LinkDrop).
+func dropNodeLinks(st *state.State, target state.NodeLink) (removed, dangling []string) {
+	var gone, left []state.LinkPlace
+	for _, p := range dropLinks(st, func(l state.NodeLink, space string) bool { return l.Addresses(space, target) }) {
+		if p.Field == state.LinkFieldHandshakeDetour {
+			left = append(left, p)
+		} else {
+			gone = append(gone, p)
 		}
 	}
-	for i := range st.Sources {
-		s := &st.Sources[i]
+	return nodeLinkPlaceNames(st, gone), nodeLinkPlaceNames(st, left)
+}
+
+// nodeLinkPlaceNames — места ссылок на узел для ответа.
+func nodeLinkPlaceNames(st *state.State, places []state.LinkPlace) []string {
+	return linkPlaceNames(places, func(p state.LinkPlace) string {
+		s := &st.Sources[p.Source]
 		name := s.Tag
 		if s.Kind == state.SourceKindFolder || s.Kind == state.SourceKindSubscription {
 			name = s.Name
 		}
-		visit(&s.Node, "", fmt.Sprintf("source %q", name))
-		space := strings.TrimSpace(s.ID)
-		for k := range s.Nodes {
-			visit(&s.Nodes[k], space, fmt.Sprintf("source %q node %q", name, s.Nodes[k].Tag))
+		if p.Node < 0 {
+			return fmt.Sprintf("source %q", name)
 		}
-	}
-	return where
+		return fmt.Sprintf("source %q node %q", name, s.Nodes[p.Node].Tag)
+	})
 }
 
-// nameRefs — ссылки на корневое имя строкой, которые удаление не правит:
-// цели правил и переменные пресетов, переменные состояния (route_final и
-// прочие), detour и переменные DNS-серверов, умолчание селектора Направлений.
+func dropLinks(st *state.State, match func(l state.NodeLink, space string) bool) []state.LinkPlace {
+	return state.EditNodeLinks(st.Sources, func(l state.NodeLink, space string) (state.NodeLink, state.LinkAction) {
+		if match(l, space) {
+			return l, state.LinkDrop
+		}
+		return l, state.LinkKeep
+	})
+}
+
+// linkPlaceNames — места ответа: «держатель.поле», список — один раз, сколько
+// бы ссылок из него ни вышло.
+func linkPlaceNames(places []state.LinkPlace, holder func(state.LinkPlace) string) []string {
+	var out []string
+	for i, p := range places {
+		if i > 0 && places[i-1] == p {
+			continue
+		}
+		out = append(out, holder(p)+"."+string(p.Field))
+	}
+	return out
+}
+
+// nameRefs — ссылки на корневое имя строкой, которые удаление не правит
+// (state.RootNameRefs без ссылок NodeLink: их снимает dropNodeLinks).
 func nameRefs(st *state.State, tag string) []string {
 	var out []string
-	for i := range st.Rules {
-		r := &st.Rules[i]
-		num := 0
-		if r.Num != nil {
-			num = *r.Num
-		}
-		switch r.Kind {
-		case state.RuleKindInline, state.RuleKindSrs:
-			if r.IsMultiPart() {
-				// Правило из частей: цель — у каждой части своя.
-				for _, o := range r.RulePartOutbounds() {
-					if o == tag {
-						out = append(out, fmt.Sprintf("rule %q (num %d) outbound", r.Name, num))
-						break
-					}
-				}
-			} else if body, err := r.BodyMap(); err == nil {
-				if o, _ := body["outbound"].(string); o == tag {
-					out = append(out, fmt.Sprintf("rule %q (num %d) outbound", r.Name, num))
-				}
-			}
-		case state.RuleKindPreset:
-			for _, k := range sortedKeys(r.Vars) {
-				if r.Vars[k] == tag {
-					out = append(out, fmt.Sprintf("rule preset %q (num %d) vars.%s", r.Ref, num, k))
-				}
-			}
-		}
-	}
-	for _, v := range st.Vars {
-		if v.Value == tag {
-			out = append(out, "vars."+v.Name)
-		}
-	}
-	for i := range st.DNS.Servers {
-		srv := &st.DNS.Servers[i]
-		name := srv.Tag
-		if name == "" {
-			name = srv.Ref
-		}
-		if d, _ := srv.Body["detour"].(string); d == tag {
-			out = append(out, fmt.Sprintf("dns server %q detour", name))
-		}
-		for _, k := range sortedKeys(srv.Vars) {
-			if srv.Vars[k] == tag {
-				out = append(out, fmt.Sprintf("dns server %q vars.%s", name, k))
-			}
-		}
-	}
-	for i := range st.Directions {
-		d := &st.Directions[i]
-		if def, _ := d.Options["default"].(string); def == tag {
-			out = append(out, fmt.Sprintf("direction %q options.default", d.Tag))
+	for _, ref := range state.RootNameRefs(st) {
+		if !ref.Link && ref.Name == tag {
+			out = append(out, ref.Holder)
 		}
 	}
 	return out
@@ -865,15 +831,6 @@ func folderTargetRefs(st *state.State, policy *state.TagPolicy, removed ...state
 		out = append(out, nameRefs(st, tag)...)
 	}
 	return out
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // SetServerDetourResult — узел после смены detour.
@@ -939,7 +896,7 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 		return nil, err
 	}
 	if link.Tag == tag && link.FolderID == res.FolderID {
-		return nil, fieldErr("detour.tag", "a node cannot dial through itself")
+		return nil, fieldErr(DetourField, "%q cannot go through itself. Nothing was changed", tag)
 	}
 	node.Detour = link
 	res.Detour = link

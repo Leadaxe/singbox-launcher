@@ -19,10 +19,12 @@ package models
 
 import (
 	"encoding/json"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
@@ -76,6 +78,12 @@ type WizardModel struct {
 	// outbounds-конфигуратора и парсера. Зеркалит state.connections.outbounds.
 	GlobalOutbounds []configtypes.Direction
 
+	// Mixins — правки собранного конфига в порядке применения.
+	Mixins []mixin.Mixin
+	// MixinChangedTags — узлы, чьё тело изменили миксины последней сборки:
+	// отказ ядра на них узел не выключает.
+	MixinChangedTags map[string]bool
+
 	// WarpAccounts — кеш выданных Cloudflare регистраций WARP (nil = пусто).
 	// Зеркалит state.warp_accounts. Диалог Add WARP переиспользует запись
 	// вместо новой регистрации, поэтому MASQUE H2/H3 ложатся на один ключ.
@@ -102,6 +110,18 @@ type WizardModel struct {
 	// §7). Кэш превью несёт их так же, как кэш боевой сборки: иначе превью
 	// обходило бы узлы с другими флагами, чем сборка.
 	GeneratedRecordFlags map[string]configtypes.NodeRecordFlags
+	// GeneratedNodeOrigins — финальный тег → источник узла с последней эмиссии.
+	// По нему сборка снимает правило, нацеленное на узел подписки, и называет
+	// источник в отчёте — так же, как боевая.
+	GeneratedNodeOrigins map[string]build.NodeOrigin
+	// GeneratedRuleTargets — ответ сборки, какие цели правил она снимет, по
+	// последней эмиссии; GeneratedRevision — ревизия модели, с которой она шла.
+	GeneratedRuleTargets *build.RuleTargets
+	GeneratedRevision    uint64
+	// GeneratedGroupNames — группы, которые модель тогда велела собрать
+	// (Направления, их автовыбор, свёртки): по ним прошлый ответ верен и после
+	// правки, до следующего разбора.
+	GeneratedGroupNames map[string]bool
 
 	// Template данные
 	TemplateData *wizardtemplate.TemplateData
@@ -207,11 +227,12 @@ type WizardModel struct {
 	// снятых галок.
 	SourceNodeCounts map[int]SourceNodeCount
 
-	// NodePoolGeneration растёт на каждую инвалидацию пула. Фоновый счёт
-	// (EnsureSourceNodeCounts) снимает значение до прохода и сверяет после:
-	// если источники менялись, пока шёл счёт, результат относится к СТАРОМУ
-	// списку (ключи — индексы!) и выбрасывается, а не пишется поверх —
-	// иначе счётчики съезжали на чужие строки.
+	// NodePoolGeneration растёт на каждую инвалидацию пула. Сборка пула
+	// (business.SnapshotNodePool) снимает значение на входе, запись
+	// (NodePoolBuild.Apply) сверяет: если источники менялись, пока шла
+	// сборка, результат относится к СТАРОМУ списку (ключи — индексы!) и
+	// выбрасывается. Счётчики (EnsureSourceNodeCounts) считаются в UI-потоке,
+	// и сверка им не нужна.
 	NodePoolGeneration int
 
 	// Revision — монотонная ревизия модели (features/state.md «Ревизия
@@ -226,6 +247,12 @@ type WizardModel struct {
 	// (0 = пусто); сброс в InvalidateNodePool.
 	AvailableOutboundsMemoRev  uint64   `json:"-"`
 	AvailableOutboundsMemoTags []string `json:"-"`
+
+	// Мемо business.finalTagHolders, пока пул узлов не построен; ключ —
+	// ревизия и теги групп пресетов, сброс тот же.
+	FinalTagHoldersMemoRev     uint64                         `json:"-"`
+	FinalTagHoldersMemoPresets string                         `json:"-"`
+	FinalTagHoldersMemo        map[string]config.FinalNodeTag `json:"-"`
 
 	// DataDir — корень данных лаунчера (SPEC 135): пути к SRS, settings.json и т.д.
 	DataDir paths.DataDir
@@ -251,8 +278,7 @@ type WizardModel struct {
 	DNSStrategy  string
 	// DNSIndependentCache — УДАЛЕНО: independent_cache deprecated в sing-box
 	// 1.14.0 (кэш всегда per-transport). Поле снято из UI/model/emit.
-	DefaultDomainResolver      string
-	DefaultDomainResolverUnset bool // resolver explicitly omitted; omit route.default_domain_resolver in output
+	DefaultDomainResolver string
 }
 
 // NewWizardModel создает новую модель визарда с начальными значениями.

@@ -87,6 +87,7 @@ func (r *Registry) FormState(scheme string, body map[string]interface{}) (FormSt
 	if eval == nil {
 		eval = map[string]interface{}{}
 	}
+	eval = liftFormRows(b, eval)
 	if len(b.Form.Fixed) > 0 {
 		eval = copyFormMap(eval)
 		applyFixed(eval, b.Form.Fixed)
@@ -474,6 +475,9 @@ func (w *formWalk) field(path string, f *Field, ctx formCtx) {
 		}
 	case f.Type == "object" && len(f.Fields) > 0:
 		w.fields(path, f.Order, f.Fields, inner)
+	case f.Type == "array" && f.Form != nil && f.Form.Rows != nil:
+		// Элементы правятся строками многострочного поля, отдельных полей у
+		// них нет (контракт 1.1.251).
 	case f.Type == "array" && f.Form != nil && f.Items != nil && len(f.Items.Fields) > 0:
 		// Массив объектов с `form`: форма правит элемент [0].
 		w.fields(path+".0", f.Items.Order, f.Items.Fields, inner)
@@ -485,6 +489,9 @@ func (w *formWalk) field(path string, f *Field, ctx formCtx) {
 func isFormContainer(f *Field) bool {
 	if f == nil {
 		return false
+	}
+	if f.Form != nil && f.Form.Rows != nil {
+		return false // строки многострочного поля — обычное поле формы
 	}
 	return f.Type == "object" || f.Type == "array" || len(f.Variants) > 0
 }

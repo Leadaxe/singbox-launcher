@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "ovpn_syntax_invalid",
+      "index": 0,
+      "reason": "invalid openvpn-client profile: linkmap: directives: строка 5: блок <ca> не закрыт",
+      "ref": "client\ndev tun\nremote vpn.example.com 1194 udp\nremote-cert-tls server\n<ca>\n-----BEGIN CERTIFICATE-----"
+    }
+  ],
+  "meta": {
+    "body_kind": "ovpn"
+  },
+  "nodes": [],
+  "v": 1
+}

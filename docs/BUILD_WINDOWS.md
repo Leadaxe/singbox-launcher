@@ -65,7 +65,7 @@ go mod tidy
 rsrc -ico assets/app.ico -manifest app.manifest -o rsrc.syso
 ```
 `app.manifest` requests `asInvoker`: the launcher starts without administrator
-rights and asks for them only for TUN ([SPEC 139](../SPECS/139-F-N-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Keep the manifest embedded
+rights and asks for them only for TUN ([SPEC 139](../SPECS/139-F-C-WINDOWS_ASINVOKER_ELEVATION/SPEC.md)). Keep the manifest embedded
 anyway — a 32-bit build without `requestedExecutionLevel` falls under UAC file
 virtualization, and writes to Program Files silently land in `VirtualStore`.
 The Windows 7 build (win7-32, CI) embeds `app.win7.manifest` instead:
@@ -80,6 +80,8 @@ Build flags:
 - `-H windowsgui` — hides the console window (GUI application)
 - `-s` — strips the symbol table
 - `-w` — strips debug information
+
+The script also sets the version and the template commit (`-X …constants.AppVersion`, `-X …constants.RequiredTemplateRef`). Without them you get a development build: it does not update the template after a launcher update and downloads it from the `develop` branch.
 
 ## ⚠️ Troubleshooting
 
@@ -163,7 +165,7 @@ Just launch `singbox-launcher.exe` by double-clicking it, or from the command li
 
 ## 📦 Installer (Inno Setup)
 
-Releases also ship `singbox-launcher-<version>-win64-setup.exe` ([SPEC 140](../SPECS/140-F-N-WINDOWS_INSTALLER/SPEC.md)): a per-machine install into `C:\Program Files\singbox-launcher`, data in `%LOCALAPPDATA%\singbox-launcher`. CI builds it in the `build-windows-installer` job; to build it locally:
+Releases also ship `singbox-launcher-<version>-win64-setup.exe` ([SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md)): a per-machine install into `C:\Program Files\singbox-launcher`, data in `%LOCALAPPDATA%\singbox-launcher`. CI builds it in the `build-windows-installer` job; to build it locally:
 
 1. Install [Inno Setup 6.4+](https://jrsoftware.org/isdl.php) (`ISCC.exe` lands in `C:\Program Files (x86)\Inno Setup 6`), or `choco install innosetup`.
 2. Build `singbox-launcher.exe` (see above).
@@ -175,7 +177,7 @@ Releases also ship `singbox-launcher-<version>-win64-setup.exe` ([SPEC 140](../S
    ```batch
    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=v-local-test /DAppVersionNumeric=2.1.0.20 /DStageDir=%CD%\installer-stage /O%CD%\dist build\installer\singbox-launcher.iss
    ```
-   The result is `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` adds the sing-box-lxd service task (after [SPEC 141](../SPECS/141-F-N-DAEMON_MODE_WINDOWS/SPEC.md)).
+   The result is `dist\singbox-launcher-v-local-test-win64-setup.exe`. `/DDaemonService` adds a task that installs the sing-box-lxd service. The release installer does not have it: CI only checks that this variant compiles. The launcher installs the service itself ([DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md), §2.4).
 
 Logs: Setup and Uninstall write `Setup Log *.txt` / `Uninstall Log *.txt` to `%TEMP%` (`SetupLogging`, `UninstallLogging`); the output of `-purge-data` goes there too.
 

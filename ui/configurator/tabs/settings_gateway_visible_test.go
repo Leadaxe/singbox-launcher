@@ -120,7 +120,7 @@ func TestGatewayIncludeInterfaceGating(t *testing.T) {
 		{"gateway without tun", map[string]string{"tun": "false", "gateway_mode": "true"}, false},
 	} {
 		resolved := wizardtemplate.ResolveTemplateVarsFor(td.Vars, tc.state, td.RawTemplate, target)
-		if got := wizardtemplate.VarUISatisfied(v, vi, resolved, target.GOOS); got != tc.want {
+		if got := wizardtemplate.VarUISatisfiedFor(v, vi, resolved, target); got != tc.want {
 			t.Errorf("%s: enabled=%v, want %v", tc.name, got, tc.want)
 		}
 	}

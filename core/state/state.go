@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/mixin"
 )
 
 // SchemaVersion — версия on-disk-формата state.json, которую пишет Save.
@@ -40,8 +41,9 @@ import (
 //     `dns`/`warp`.
 //   - v9 — SPEC 188: `refs` правила — ключ простого правила внутри `body`
 //     (дерево условий), `kind` выводится из дерева.
+//   - v10 — SPEC 195: новые имена режимов автовыбора (`auto.mode`).
 //
-// Load принимает v2–v8 (с авто-миграцией); Save всегда пишет v9.
+// Load принимает v2–v10 (с авто-миграцией); Save всегда пишет v10.
 const SchemaVersion = SchemaVersionV10
 
 // ── State ────────────────────────────────────────────────────────
@@ -113,6 +115,9 @@ type State struct {
 	// Directions — глобальные Направления (SPEC 104); ключ `directions`.
 	// Было Connections.Outbounds.
 	Directions []configtypes.Direction
+
+	// Mixins — правки собранного конфига в порядке применения; ключ `mixins`.
+	Mixins []mixin.Mixin
 
 	// Defaults — умолчания подключений, ПРОЧИТАННЫЕ из легаси-состояния
 	// (v2–v6) и живущие ровно до шага 8 миграции, который перекладывает их в

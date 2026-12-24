@@ -1,0 +1,21 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    },
+    "nl": {
+      "type": "trojan"
+    }
+  },
+  "left_out": [
+    "warp"
+  ],
+  "report": [
+    {
+      "code": "handshake_detour_conflict",
+      "params": {
+        "tag": "warp"
+      }
+    }
+  ]
+}

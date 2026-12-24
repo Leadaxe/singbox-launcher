@@ -1,6 +1,6 @@
 # Recon: WARP — State.WarpAccounts ↔ источники/узлы (аудит против SPEC 117 DRAFT)
 
-Дата: 2026-08-29. Ветка develop. Модель: SPECS/117-F-N-CLEAN_SOURCE_MODEL/DRAFT.md.
+Дата: 2026-08-29. Ветка develop. Модель: SPECS/117-F-C-CLEAN_SOURCE_MODEL/DRAFT.md.
 
 ## 1. Что есть в коде
 

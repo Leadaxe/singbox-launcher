@@ -131,6 +131,10 @@ func renderSchemeHeader(b *strings.Builder, p *rawProtocol, body *registry.BodyS
 		t.add("Core requirement", strings.Join(need, ", ")+
 			"; on a core that lacks it the node is dropped at build: "+code(body.OnCoreUnsupported.Code))
 	}
+	if body != nil && body.Successor != nil {
+		t.add("New form of the node", code(body.Successor.Type)+" ("+body.Successor.Kind+"), written at build for core ≥ "+
+			code(body.Successor.MinCore)+"; a node the table cannot express is dropped at build: "+code(body.Successor.OnUnsupported.Code))
+	}
 	if body != nil && len(body.Levels) > 0 {
 		t.add("Protocol levels (node label, ascending)", codeList(body.Levels))
 	}
@@ -181,6 +185,7 @@ func sourceWords(sources []string) string {
 		"singbox": "sing-box JSON",
 		"xray":    "Xray JSON",
 		"wgconf":  "WireGuard .conf",
+		"ovpn":    "OpenVPN profile (.ovpn)",
 		"amnezia": "AmneziaWG .conf",
 	}
 	out := make([]string, 0, len(sources))
@@ -213,7 +218,15 @@ func extWord(ext string) string {
 func renderURIList(b *strings.Builder, raw *rawRegistry, scheme string, p *rawProtocol, groups []linkGroup) {
 	b.WriteString("## Link parameters\n\n")
 	if p == nil || p.URI == nil {
-		b.WriteString("The scheme has no link form: it comes from sing-box JSON only.\n\n")
+		from := "sing-box JSON only"
+		if p != nil {
+			for _, src := range p.Sources {
+				if src == "ovpn" {
+					from = "an OpenVPN profile (`.ovpn`) or sing-box JSON. What each directive becomes is the section `mappers.ovpn` of `contract/registry/protocols/" + scheme + ".json`"
+				}
+			}
+		}
+		b.WriteString("The scheme has no link form: it comes from " + from + ".\n\n")
 		return
 	}
 	if len(groups) == 0 {
@@ -683,7 +696,11 @@ func fieldRelations(f *registry.Field, withSchemes bool) []string {
 		out = append(out, "Only for: "+codeList(f.AllowedFor))
 	}
 	for _, c := range f.Conflicts {
-		out = append(out, "Conflicts with: "+code(c.With)+unlessPhrase(c))
+		line := "Conflicts with: " + code(c.With) + unlessPhrase(c)
+		if c.Action == registry.CoreUnsupportedDropNode {
+			line += " — the build leaves the whole node out: " + code(c.Code)
+		}
+		out = append(out, line)
 	}
 	for _, rq := range f.Requires {
 		if rq.Set != nil {
@@ -696,6 +713,9 @@ func fieldRelations(f *registry.Field, withSchemes bool) []string {
 		}
 		req += unlessPhrase(rq)
 		out = append(out, req)
+	}
+	if in := f.OnInput; in != nil {
+		out = append(out, "In the body of an incoming node: the whole node is dropped ("+code(in.Code)+")")
 	}
 	if oh := f.OnHopRequired; oh != nil {
 		out = append(out, "Not stripped when a hop at position 2 or later requires this path ("+code(oh.Code)+")")

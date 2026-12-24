@@ -26,12 +26,13 @@
 package presentation
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -43,8 +44,8 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/services"
 	corestate "singbox-launcher/core/state"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
@@ -56,7 +57,6 @@ import (
 const (
 	saveDialogSuccessMessageText = "State saved to %s\n\nConfiguration will be rebuilt on next Update or Restart."
 	saveRemoteNeedsConnectText   = "Connect to this machine first: its config points at the machine's own resource store, and that path comes from the daemon when you connect."
-	saveRemoteRejectedText       = "The core rejected this config. The file was written, but the machine will refuse it on Deploy. Fix the problem below and save again."
 	saveRemoteNeedsParseText     = "Could not read the subscriptions for this target, so the config would contain no proxy nodes. Check the sources on the Sources tab and try again."
 )
 
@@ -84,7 +84,9 @@ func (p *WizardPresenter) SaveConfig() {
 	p.guiState.SaveInProgress = true
 	p.SetSaveState("", 0.0)
 
-	go p.executeSaveOperation()
+	// Состояние собирается здесь, в UI-потоке; в фон уходит только запись.
+	p.saving = p.prepareSave()
+	go p.executeSaveOperation(p.saving)
 }
 
 // ValidateSaveInput — та же проверка, что делает Save перед записью
@@ -138,7 +140,7 @@ func (p *WizardPresenter) checkSaveOperationState() bool {
 // Восстановление работающего sing-box config'а делается отдельным шагом:
 // `Update` пересобирает config через `core/build.BuildConfig` (фаза 5.1),
 // `Restart` пересобирает + kill+start процесса (фаза 5.3).
-func (p *WizardPresenter) executeSaveOperation() {
+func (p *WizardPresenter) executeSaveOperation(save *pendingSave) {
 	defer p.finalizeSaveOperation()
 
 	// Save no longer needs outbounds parsing — state.json is purely declarative.
@@ -148,17 +150,18 @@ func (p *WizardPresenter) executeSaveOperation() {
 	p.UpdateSaveProgress(0.5)
 
 	// Step 1: persist state.json.
-	statePath := p.saveStateOnly()
-	if statePath == "" {
-		// SaveCurrentState уже отлогировал ошибку. Прекращаем; finalize вернёт UI.
-		return
+	err := save.write()
+	p.InUI(func() { p.saveWritten(save, err) })
+	if err != nil {
+		p.UpdateUI(func() { dialog.ShowError(err, p.guiState.Window) })
+		return // finalize вернёт UI
 	}
 
 	// SPEC 097: для remote-таргета Save дополнительно материализует конфиг
 	// в bin/remote-config.json и НЕ трогает локальные маркеры — локальное
 	// ядро к этому состоянию отношения не имеет.
-	if p.ConfigTarget() == constants.ConfigTargetRemote {
-		p.exportRemoteConfig()
+	if save.machine != nil {
+		p.exportRemoteConfig(save)
 		return
 	}
 
@@ -231,7 +234,7 @@ func (p *WizardPresenter) executeSaveOperation() {
 		// окну (audit BUG3). Dirty-маркеры + auto-rebuild выше уже отработали —
 		// это и есть результат Save, его отменять не нужно.
 		if p.guiState.SaveInProgress && p.guiState.Window != nil {
-			p.showSaveSuccessDialog(p.statePathForLog())
+			p.showSaveSuccessDialog(save.path)
 		}
 	})
 
@@ -241,44 +244,6 @@ func (p *WizardPresenter) executeSaveOperation() {
 	p.completeSaveOperation()
 }
 
-// statePathForLog возвращает каноничный путь state.json для логирования
-// и success-диалога (без I/O — просто составляет путь по DataDir).
-func (p *WizardPresenter) statePathForLog() string {
-	ac := core.GetController()
-	if ac == nil || ac.FileService == nil {
-		return ""
-	}
-	// SPEC 097/098: путь зависит от таргета и машины (remote-состояние живёт
-	// в её подпапке); иначе лог показывал бы local-путь, пока запись шла в
-	// remote/<id>/.
-	return platform.GetWizardStatePathFor(ac.FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID())
-}
-
-// saveStateOnly persist state.json и возвращает его путь (или "" при ошибке).
-// SPEC 045 фаза 5.2 — единственный физический I/O на Save-пути.
-func (p *WizardPresenter) saveStateOnly() string {
-	ac := core.GetController()
-	if ac == nil || ac.FileService == nil {
-		debuglog.WarnLog("SaveConfig: controller or FileService not available")
-		p.UpdateUI(func() {
-			dialog.ShowError(errors.New(locale.T("controller not available")), p.guiState.Window)
-		})
-		return ""
-	}
-	statePath := platform.GetWizardStatePathFor(ac.FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID())
-
-	debuglog.InfoLog("SaveConfig: saving state.json to %s", statePath)
-	if err := p.SaveCurrentState(); err != nil {
-		debuglog.ErrorLog("SaveConfig: failed to save state.json: %v", err)
-		p.UpdateUI(func() {
-			dialog.ShowError(err, p.guiState.Window)
-		})
-		return ""
-	}
-	debuglog.InfoLog("SaveConfig: state.json saved successfully to %s", statePath)
-	return statePath
-}
-
 // finalizeSaveOperation завершает операцию сохранения и восстанавливает UI.
 func (p *WizardPresenter) finalizeSaveOperation() {
 	debuglog.InfoLog("SaveConfig: save operation completed (or failed)")
@@ -286,9 +251,7 @@ func (p *WizardPresenter) finalizeSaveOperation() {
 	// Всегда восстанавливаем кнопку Save, даже при ошибке
 	p.SetSaveState("Save", -1)
 	// Сбрасываем флаг парсинга на случай, если он завис
-	if p.model.AutoParseInProgress {
-		p.model.AutoParseInProgress = false
-	}
+	p.UpdateUI(func() { p.model.AutoParseInProgress = false })
 }
 
 // showSaveSuccessDialog показывает диалог успешного сохранения state.json.
@@ -309,9 +272,7 @@ func (p *WizardPresenter) showSaveSuccessDialog(configPath string) {
 			d.Hide()
 		}
 		// Close wizard window only (not the main application)
-		if p.guiState.Window != nil {
-			p.guiState.Window.Close()
-		}
+		p.closeAfterSave()
 	})
 	okButton.Importance = widget.HighImportance
 
@@ -324,6 +285,68 @@ func (p *WizardPresenter) showSaveSuccessDialog(configPath string) {
 
 	d = dialogs.NewCustom(title, messageLabel, buttonsRow, "", p.guiState.Window)
 	d.Show()
+}
+
+// CloseWhenSaved — окно закрывают, пока Save пишет файл. Новых правок с начала
+// Save нет — спрашивать не о чем: окно закроется само, когда запись кончится, а
+// при её ошибке останется открытым. Запись не кончилась за closeWaitTimeout —
+// закрытие идёт обычным путём, с вопросом. false — записи нет, она уже не
+// уложилась в срок либо правки есть. Только UI-поток.
+func (p *WizardPresenter) CloseWhenSaved() bool {
+	return p.closeWhenSavedWithin(closeWaitTimeout)
+}
+
+// closeWaitTimeout — сколько закрытие окна ждёт запись файла.
+const closeWaitTimeout = 10 * time.Second
+
+func (p *WizardPresenter) closeWhenSavedWithin(timeout time.Duration) bool {
+	save := p.saving
+	if save == nil || save.overdue || p.edits != save.edits {
+		p.closeWhenSaved = false // вопрос задаст это закрытие, второй не нужен
+		return false
+	}
+	if p.closeWhenSaved {
+		return true // срок уже идёт
+	}
+	p.closeWhenSaved = true
+	time.AfterFunc(timeout, func() {
+		p.InUI(func() {
+			if p.saving != save || !p.closeWhenSaved {
+				return
+			}
+			debuglog.WarnLog("close: state.json is still being written after %s, asking about unsaved changes", timeout)
+			save.overdue = true
+			p.closeWhenSaved = false
+			if p.guiState.RequestClose != nil {
+				p.guiState.RequestClose()
+			}
+		})
+	})
+	return true
+}
+
+// saveWritten — запись Save кончилась, err — её ошибка. Только UI-поток.
+func (p *WizardPresenter) saveWritten(save *pendingSave, err error) {
+	p.saving = nil
+	closing := p.closeWhenSaved
+	p.closeWhenSaved = false
+	if err != nil {
+		return
+	}
+	p.finishSave(save)
+	// Правку, успевшую за это время, закрытие спросит само.
+	if closing && p.guiState.RequestClose != nil {
+		p.guiState.RequestClose()
+	}
+}
+
+// closeAfterSave — OK в сообщении об успешном Save. Закрывает тем же путём, что
+// крестик: правки, сделанные за время Save, он спросит, а не потеряет.
+func (p *WizardPresenter) closeAfterSave() {
+	p.guiState.SaveInProgress = false
+	if p.guiState.RequestClose != nil {
+		p.guiState.RequestClose()
+	}
 }
 
 // completeSaveOperation завершает операцию сохранения с небольшой задержкой.
@@ -354,17 +377,32 @@ func (p *WizardPresenter) completeSaveOperation() {
 // Локальные dirty-маркеры (MarkCacheStale / MarkConfigStale) намеренно НЕ
 // поднимаются: они означают «локальный config.json устарел», а remote-Save
 // его не касается.
-func (p *WizardPresenter) exportRemoteConfig() {
-	outPath, err := p.writeRemoteConfig()
+func (p *WizardPresenter) exportRemoteConfig(save *pendingSave) {
+	p.machineBuildMu.Lock()
+	defer p.machineBuildMu.Unlock()
+	builder := p.machineBuilder(save)
+	p.UpdateSaveStatusText(locale.T("Parsing subscriptions..."))
+	outPath, err := builder.writeRemoteConfig(false)
 	if err != nil {
 		p.UpdateUI(func() {
-			dialog.ShowError(err, p.guiState.Window)
+			dialog.ShowError(core.UserError(err), p.guiState.Window)
 		})
 		return
 	}
+	lines := builder.remoteBuildLosses()
 	p.UpdateUI(func() {
-		p.showRemoteExportDialog(outPath)
+		// Окно закрыли, пока шла сборка, — показывать негде.
+		if p.guiState.SaveInProgress {
+			p.showRemoteExportDialog(outPath, lines)
+		}
 	})
+}
+
+// remoteBuildLosses — потери только что собранного конфига машины, теми же
+// строками, что на «Итоге». Читаются записи своей попытки: общий отчёт за время
+// проверки ядром могла занять чужая сборка.
+func (p *WizardPresenter) remoteBuildLosses() []wizardbusiness.BuildReportLine {
+	return wizardbusiness.BuildReportLines(config.BuildReportOf(p.BuildReportGen()))
 }
 
 // writeRemoteConfig — тело exportRemoteConfig без UI: разбор нод при
@@ -373,7 +411,11 @@ func (p *WizardPresenter) exportRemoteConfig() {
 // закрытии окна, где диалоги на уже закрытом окне визарда показывать некому.
 //
 // Блокирующая (разбор подписок, сборка) — звать из горутины.
-func (p *WizardPresenter) writeRemoteConfig() (string, error) {
+//
+// windowless — собирают без окна Мастера: отказ ядра возвращается и после Stop,
+// иначе авто-деплой отправил бы отвергнутый конфиг. Командам человека эту
+// ошибку снимает core.RebuildMachineConfig.
+func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	ac := core.GetController()
 	if ac == nil || ac.FileService == nil {
 		debuglog.WarnLog("exportRemoteConfig: controller/FileService unavailable")
@@ -386,27 +428,42 @@ func (p *WizardPresenter) writeRemoteConfig() (string, error) {
 	// больше нет, а разбор запускается только заходом на Rules, поэтому
 	// remote-Save упирался в тупик. Save и так идёт в своей горутине —
 	// разбираем прямо здесь.
-	if p.model.PreviewNeedsParse || len(p.model.GeneratedOutbounds) == 0 {
-		debuglog.InfoLog("exportRemoteConfig: nodes not parsed yet (needsParse=%v, outbounds=%d) — parsing now",
-			p.model.PreviewNeedsParse, len(p.model.GeneratedOutbounds))
+	//
+	// Разбор нужен и тогда, когда его попытку отчёта обогнали: без неё потери
+	// сборки показать нечем.
+	var parsed, needsConnect bool
+	var machineID string
+	p.InUI(func() {
+		parsed = p.nodesParsed() && config.BuildReportGenerationLive(p.model.BuildReportGen)
+		needsConnect = p.model.ResourceDir == "" && p.modelHasRuleSetFiles()
+		machineID = p.ConfigMachineID()
+	})
+	if !parsed {
+		debuglog.InfoLog("exportRemoteConfig: nodes not parsed for this report — parsing now")
 		if !p.parseOutboundsForSave() {
-			return "", errors.New(locale.T(saveRemoteNeedsParseText))
+			return "", core.KeyedError(saveRemoteNeedsParseText)
 		}
 	}
 	// Страховка на случай, если визард для машины открыли в обход строки
 	// списка: без state_dir пути .srs указывали бы в файловую систему
 	// лаунчера, и ядро на той стороне не нашло бы наборы. Молча собрать такой
 	// конфиг хуже, чем отказаться: сбой всплыл бы только после Deploy.
-	if p.model.ResourceDir == "" && p.modelHasRuleSetFiles() {
-		debuglog.WarnLog("exportRemoteConfig: no resource dir for machine %q — connect first", p.ConfigMachineID())
-		return "", errors.New(locale.T(saveRemoteNeedsConnectText))
+	if needsConnect {
+		debuglog.WarnLog("exportRemoteConfig: no resource dir for machine %q — connect first", machineID)
+		return "", core.KeyedError(saveRemoteNeedsConnectText)
 	}
-	configText, err := wizardbusiness.BuildRemoteConfig(p.model)
+	ac.EnsureMachineRuleSets(machineID)
+	snap := p.buildSnapshot()
+	configText, err := wizardbusiness.BuildRemoteConfig(snap)
+	p.noteMixinChanged(snap)
 	if err != nil {
 		debuglog.ErrorLog("exportRemoteConfig: build failed: %v", err)
 		return "", err
 	}
-	outPath := platform.GetRemoteConfigPathFor(ac.FileService.Layout.Data, p.ConfigMachineID())
+	// Отчёт — той сборки, чей текст пойдёт в файл: к концу проверки ядром
+	// модель могли разобрать заново.
+	leftOut := wizardbusiness.LeftOutRules(config.BuildReportOf(snap.BuildReportGen))
+	outPath := platform.GetRemoteConfigPathFor(ac.FileService.Layout.Data, machineID)
 	// Директория машины могла ещё не существовать: состояние сохраняется
 	// StateStore'ом, который создаёт её сам, но порядок вызовов тут не
 	// гарантирован, а WriteFile каталоги не создаёт.
@@ -425,8 +482,13 @@ func (p *WizardPresenter) writeRemoteConfig() (string, error) {
 	if res.Accepted != "" {
 		configText = res.Accepted
 	}
+	if res.Rebuilt {
+		leftOut = res.LeftOut
+	}
+	registry := services.NewRemoteRegistry(ac.FileService.Layout.Data)
 	if res.Promoted {
 		debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
+		recordLeftOutRules(registry, machineID, outPath, leftOut)
 		return outPath, nil
 	}
 	// Цикл не заменил файл (Stop / отказ не про узел). Последний кандидат всё
@@ -436,36 +498,60 @@ func (p *WizardPresenter) writeRemoteConfig() (string, error) {
 	if res.CheckErr != nil {
 		debuglog.WarnLog("exportRemoteConfig: the core rejected the config, writing it anyway: %v", res.CheckErr)
 	}
-	if err := os.WriteFile(outPath, []byte(configText), platform.DefaultFileMode); err != nil {
+	// Через временный файл: Deploy не должен прочитать недописанный конфиг.
+	tmpPath := outPath + ".tmp"
+	err = os.WriteFile(tmpPath, []byte(configText), platform.DefaultFileMode)
+	if err == nil {
+		err = platform.ReplaceFile(tmpPath, outPath)
+	}
+	if err != nil {
+		_ = os.Remove(tmpPath)
 		debuglog.ErrorLog("exportRemoteConfig: write %s: %v", outPath, err)
 		return "", err
 	}
 	debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
+	recordLeftOutRules(registry, machineID, outPath, leftOut)
 	// Отказ ядра — не тихий: файл записан, но машина на Deploy его не примет.
 	// После Stop человек отказ уже видел в диалоге предела.
-	if res.CheckErr != nil && !res.StoppedByHuman {
-		return outPath, &remoteConfigRejectedError{cause: res.CheckErr}
+	if res.CheckErr != nil && (windowless || !res.StoppedByHuman) {
+		return outPath, &core.MachineConfigRejectedError{Cause: res.CheckErr, StoppedByHuman: res.StoppedByHuman}
 	}
 	return outPath, nil
+}
+
+// recordLeftOutRules — снятые этой сборкой правила в запись машины: окно ⓘ
+// показывает их и тогда, когда конфиг собрал авто-деплой. Зовётся после каждой
+// записи файла, в том числе отвергнутого ядром.
+func recordLeftOutRules(registry *services.RemoteRegistry, machineID, configPath string, rules []services.LeftOutRule) {
+	raw, err := os.ReadFile(configPath)
+	if err == nil {
+		sum := sha256.Sum256(raw)
+		err = registry.SetLeftOut(machineID, hex.EncodeToString(sum[:]), rules)
+	}
+	if err != nil {
+		debuglog.WarnLog("exportRemoteConfig: machine %q: left-out rules not recorded: %v", machineID, err)
+	}
 }
 
 // WriteRemoteConfig — writeRemoteConfig для сборки без окна Мастера
 // (configurator.RebuildMachineConfig, Save choice вкладки Network у Remote).
 func (p *WizardPresenter) WriteRemoteConfig() (string, error) {
-	return p.writeRemoteConfig()
+	return p.writeRemoteConfig(true)
 }
 
-// remoteConfigRejectedError — конфиг машины записан, но ядро его не приняло.
-// Отдельный тип, потому что это не провал записи: outPath при нём валиден.
-type remoteConfigRejectedError struct{ cause error }
-
-func (e *remoteConfigRejectedError) Error() string {
-	return locale.T(saveRemoteRejectedText) + "\n\n" + strings.TrimSpace(e.cause.Error())
+// SaveForClose сохраняет состояние и в фоне доводит его до конфига — Save в
+// вопросе при закрытии окна. Только UI-поток.
+func (p *WizardPresenter) SaveForClose() error {
+	save := p.prepareSave()
+	if err := save.write(); err != nil {
+		return err
+	}
+	p.finishSave(save)
+	go p.materializeAfterClose(save)
+	return nil
 }
 
-func (e *remoteConfigRejectedError) Unwrap() error { return e.cause }
-
-// MaterializeAfterClose — материализация только что сохранённого state
+// materializeAfterClose — материализация только что сохранённого state
 // после закрытия окна визарда: та же развилка по цели, что у Save внутри
 // визарда (executeSaveOperation), но без диалогов на закрытом окне.
 //
@@ -477,18 +563,22 @@ func (e *remoteConfigRejectedError) Unwrap() error { return e.cause }
 //
 // Блокирующая — звать из горутины. Ошибка экспорта — на главном окне: окна
 // визарда уже нет, а молчать нельзя, иначе Deploy унесёт старую сборку.
-func (p *WizardPresenter) MaterializeAfterClose() {
+func (p *WizardPresenter) materializeAfterClose(save *pendingSave) {
 	ac := core.GetController()
 	if ac == nil {
 		return
 	}
-	if p.ConfigTarget() == constants.ConfigTargetRemote {
-		if _, err := p.writeRemoteConfig(); err != nil {
-			debuglog.WarnLog("Close→Save: remote config for machine %q not written: %v", p.ConfigMachineID(), err)
+	if save.machine != nil {
+		// Сборка прошлого Save ещё идёт — эта пишет конфиг после неё.
+		p.machineBuildMu.Lock()
+		defer p.machineBuildMu.Unlock()
+		builder := p.machineBuilder(save)
+		if _, err := builder.writeRemoteConfig(false); err != nil {
+			debuglog.WarnLog("Close→Save: remote config for machine %q not written: %v", builder.ConfigMachineID(), err)
 			if ac.UIService != nil && ac.UIService.MainWindow != nil {
-				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), err)
+				shown := fmt.Errorf("%s: %w", locale.T("Failed to build the machine's config"), core.UserError(err))
 				// Отказ ядра — не провал сборки: файл записан, текст у ошибки свой.
-				var rejected *remoteConfigRejectedError
+				var rejected *core.MachineConfigRejectedError
 				if errors.As(err, &rejected) {
 					shown = err
 				}
@@ -510,15 +600,13 @@ func (p *WizardPresenter) MaterializeAfterClose() {
 // local-пути (showSaveSuccessDialog): OK должен закрывать И диалог, И окно
 // визарда. У ShowInformation кнопка только прячет сам диалог, поэтому после
 // Save окно оставалось открытым — поведение расходилось с local-сохранением.
-func (p *WizardPresenter) showRemoteExportDialog(outPath string) {
+func (p *WizardPresenter) showRemoteExportDialog(outPath string, losses []wizardbusiness.BuildReportLine) {
 	var d dialog.Dialog
 	okButton := widget.NewButton(locale.T("OK"), func() {
 		if d != nil {
 			d.Hide()
 		}
-		if p.guiState.Window != nil {
-			p.guiState.Window.Close()
-		}
+		p.closeAfterSave()
 	})
 	okButton.Importance = widget.HighImportance
 	buttonsRow := container.NewHBox(layout.NewSpacer(), okButton)
@@ -535,13 +623,32 @@ func (p *WizardPresenter) showRemoteExportDialog(outPath string) {
 	pathField.Wrapping = fyne.TextWrapOff
 
 	body := container.NewVBox(messageLabel, pathField)
+	height := float32(260)
+	if len(losses) > 0 {
+		list := container.NewVBox()
+		for i, l := range losses {
+			if i > 0 {
+				list.Add(widget.NewSeparator())
+			}
+			text := widget.NewLabel(l.Text)
+			text.Wrapping = fyne.TextWrapWord
+			list.Add(text)
+		}
+		scroll := container.NewVScroll(list)
+		scroll.SetMinSize(fyne.NewSize(0, 180))
+		title := widget.NewLabel(locale.T("Build warnings:"))
+		title.TextStyle.Bold = true
+		body.Add(title)
+		body.Add(scroll)
+		height = 480
+	}
 
 	d = dialogs.NewCustom(locale.T("Remote config exported"),
 		body, buttonsRow, "", p.guiState.Window)
 	// Ширину задаём явно: Fyne считает её от min-size контента, а у
 	// wrapping-Label он равен одной строке — диалог схлопывался в узкую
 	// колонку (та же ловушка, что с длинными Label в других окнах проекта).
-	d.Resize(fyne.NewSize(720, 260))
+	d.Resize(fyne.NewSize(720, height))
 	d.Show()
 }
 
@@ -580,8 +687,21 @@ func (p *WizardPresenter) modelHasRuleSetFiles() bool {
 // горутины Save). Ждёт уже идущий фоновый разбор, иначе запускает свой.
 // Возвращает false, если нод так и не появилось.
 func (p *WizardPresenter) parseOutboundsForSave() bool {
-	p.UpdateSaveStatusText(locale.T("Parsing subscriptions..."))
-	return p.EnsureOutboundsParsed()
+	if !p.EnsureOutboundsParsed() {
+		return false
+	}
+	if !config.BuildReportGenerationLive(p.BuildReportGen()) {
+		// Неудача стоит только списка потерь: узлы прошлого разбора верны.
+		p.PrepareFinalBuild()
+	}
+	parsed := false
+	p.InUI(func() { parsed = p.nodesParsed() })
+	return parsed
+}
+
+// nodesParsed — узлы разобраны по нынешней модели. Только UI-поток.
+func (p *WizardPresenter) nodesParsed() bool {
+	return !p.model.PreviewNeedsParse && len(p.model.GeneratedOutbounds) > 0
 }
 
 // EnsureOutboundsParsed — общий механизм «дождись/прогони разбор подписок»,
@@ -602,26 +722,43 @@ func (p *WizardPresenter) parseOutboundsForSave() bool {
 func (p *WizardPresenter) EnsureOutboundsParsed() bool {
 	// Фоновый разбор (переключение на Rules) мог уже идти — дожидаемся его,
 	// вместо параллельного второго прохода по тем же подпискам.
+	// Проверка и отметка «разбор мой» — одним заходом в UI-поток.
 	deadline := time.Now().Add(parseWaitTimeout)
-	for p.model.AutoParseInProgress && time.Now().Before(deadline) {
+	for {
+		var busy, parsed bool
+		p.InUI(func() {
+			busy = p.model.AutoParseInProgress && time.Now().Before(deadline)
+			parsed = p.nodesParsed()
+			if !busy && !parsed {
+				p.model.AutoParseInProgress = true
+			}
+		})
+		if !busy {
+			if parsed {
+				return true
+			}
+			break
+		}
 		<-time.After(100 * time.Millisecond)
 	}
+	return p.runOwnParse("EnsureOutboundsParsed")
+}
 
-	if p.model.PreviewNeedsParse || len(p.model.GeneratedOutbounds) == 0 {
-		ac := core.GetController()
-		if ac == nil {
-			return false
-		}
-		p.model.AutoParseInProgress = true
-		configService := &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}
-		err := wizardbusiness.ParseAndPreview(p, configService)
-		p.model.AutoParseInProgress = false
-		if err != nil {
-			debuglog.ErrorLog("EnsureOutboundsParsed: ParseAndPreview failed: %v", err)
-			return false
-		}
+// runOwnParse — свой разбор узлов; отметку AutoParseInProgress вызывающий уже
+// поставил, снимает её разбор.
+func (p *WizardPresenter) runOwnParse(who string) bool {
+	ac := core.GetController()
+	if ac == nil {
+		p.InUI(func() { p.model.AutoParseInProgress = false })
+		return false
 	}
-	return !p.model.PreviewNeedsParse && len(p.model.GeneratedOutbounds) > 0
+	if err := p.parseNodes(ac); err != nil {
+		debuglog.ErrorLog("%s: ParseAndPreview failed: %v", who, err)
+		return false
+	}
+	parsed := false
+	p.InUI(func() { parsed = p.nodesParsed() })
+	return parsed
 }
 
 // PrepareFinalBuild доводит модель до состояния, в котором сборка «Итога»
@@ -642,25 +779,13 @@ func (p *WizardPresenter) PrepareFinalBuild() bool {
 	if !p.EnsureOutboundsParsed() {
 		return false
 	}
-	if config.BuildReportGenerationLive(p.model.BuildReportGen) {
+	if config.BuildReportGenerationLive(p.BuildReportGen()) {
 		return true
 	}
 	// Попытка мертва: разбор гоняем заново — он и откроет новую, положив в неё
 	// свои причины. PreviewNeedsParse тут поднимать нельзя (кэш узлов цел и
 	// верен), поэтому ParseAndPreview зовётся напрямую.
 	debuglog.InfoLog("PrepareFinalBuild: parser-stage attempt is stale — re-running the parse to refill the report")
-	ac := core.GetController()
-	if ac == nil {
-		return false
-	}
-	p.model.AutoParseInProgress = true
-	configService := &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}
-	err := wizardbusiness.ParseAndPreview(p, configService)
-	p.model.AutoParseInProgress = false
-	if err != nil {
-		debuglog.ErrorLog("PrepareFinalBuild: ParseAndPreview failed: %v", err)
-		return false
-	}
-	return !p.model.PreviewNeedsParse && len(p.model.GeneratedOutbounds) > 0 &&
-		config.BuildReportGenerationLive(p.model.BuildReportGen)
+	p.InUI(func() { p.model.AutoParseInProgress = true })
+	return p.runOwnParse("PrepareFinalBuild") && config.BuildReportGenerationLive(p.BuildReportGen())
 }

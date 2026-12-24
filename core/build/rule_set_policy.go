@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/platform"
@@ -91,7 +90,7 @@ func remoteRuleSetBody(tag, format, rawURL string, p RuleSetPolicy, finalTags ma
 		"tag":    tag,
 		"type":   "remote",
 		"format": format,
-		"url":    services.NormalizeSRSURL(rawURL),
+		"url":    srstag.NormalizeURL(rawURL),
 	}
 	if p.IntervalHours > 0 {
 		rs["update_interval"] = fmt.Sprintf("%dh", p.IntervalHours)
@@ -139,7 +138,7 @@ func (c PresetMergeContext) RuleSetFetches() []RuleSetFetch {
 			return
 		}
 		index[tag] = len(out)
-		out = append(out, RuleSetFetch{URL: services.NormalizeSRSURL(rawURL), FileTag: tag, IntervalHours: interval})
+		out = append(out, RuleSetFetch{URL: srstag.NormalizeURL(rawURL), FileTag: tag, IntervalHours: interval})
 	}
 
 	rules := state.NormalizeRuleOrder(c.Rules, template.RuleOrderSpecs(c.Presets))
@@ -189,7 +188,8 @@ func (c PresetMergeContext) RuleSetFileDir() string {
 // файла на диске нет: правило kind=srs без хотя бы одной копии тогда выпадает
 // из конфига целиком (как правило пресета), а не уезжает туда с путём к
 // несуществующему файлу — ядро на таком конфиге не стартует (SPEC 185 §2.2).
-// dir — каталог .srs на стороне лаунчера; имена файлов берутся из путей.
+// dir — каталог .srs на стороне лаунчера (RuleSetFileDir); имена файлов
+// берутся из путей.
 func DropUncachedSrsPaths(cached map[string]string, dir string) map[string]string {
 	for ref, p := range cached {
 		name := p[strings.LastIndexAny(p, `/\`)+1:]

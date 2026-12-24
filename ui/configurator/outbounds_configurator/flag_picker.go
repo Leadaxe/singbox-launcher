@@ -36,7 +36,6 @@
 package outbounds_configurator
 
 import (
-	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -227,7 +226,7 @@ func showFlagPickerPopup(
 				if n.Label != "" {
 					text = n.Label
 				} else if n.Server != "" {
-					text = fmt.Sprintf("%s:%d", n.Server, n.Port)
+					text = configtypes.AddressText(n.Server, n.Port)
 				} else {
 					text = n.Scheme
 				}

@@ -7,7 +7,7 @@
 //
 // Settings live in `internal/locale` (legacy package name from when it
 // only held translations) and are loaded/saved via locale.LoadSettings /
-// locale.SaveSettings. The path is `<DataDir>/bin/settings.json`,
+// locale.UpdateSettings. The path is `<DataDir>/bin/settings.json`,
 // resolved through ControllerFacade.GetLayout().Data.Bin().
 //
 // Endpoints:
@@ -81,21 +81,18 @@ func (s *Server) handleSettingsUserAgent(w http.ResponseWriter, r *http.Request)
 			})
 			return
 		}
-		s.settingsMu.Lock()
-		defer s.settingsMu.Unlock()
-		cur := locale.LoadSettings(binDir)
-		cur.SubscriptionUserAgent = strings.TrimSpace(*req.UserAgent)
-		if err := locale.SaveSettings(binDir, cur); err != nil {
+		userAgent := strings.TrimSpace(*req.UserAgent)
+		if err := locale.UpdateSettings(binDir, func(st *locale.Settings) { st.SubscriptionUserAgent = userAgent }); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
 		defaultUA := configtypes.BuildSubscriptionUserAgent()
-		effective := cur.SubscriptionUserAgent
+		effective := userAgent
 		if effective == "" {
 			effective = defaultUA
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"user_agent": cur.SubscriptionUserAgent,
+			"user_agent": userAgent,
 			"default":    defaultUA,
 			"effective":  effective,
 		})

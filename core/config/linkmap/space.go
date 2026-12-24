@@ -46,7 +46,10 @@ type Space struct {
 	query []kv
 
 	json interface{}
-	ini  map[string]map[string]string
+	// optionalKeys — ключи верхнего уровня json, о незнакомости которых
+	// молчат (`directive_dialect.optional_prefix`, контракт 1.1.251).
+	optionalKeys map[string]bool
+	ini          map[string]map[string]string
 	// overlays — ДОПОЛНИТЕЛЬНЫЕ пространства, распакованные из значения
 	// внутри входа (SPEC 133, примитив `overlay`): чужой диалект приезжает
 	// вложенным слоем — JSON в query-параметре, — и адресуется тем же
@@ -512,18 +515,6 @@ func (s *Space) INIKeys() []string {
 		for k := range kv {
 			out = append(out, section+"."+k)
 		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func (s *Space) INISections() []string {
-	if s == nil {
-		return nil
-	}
-	out := make([]string, 0, len(s.ini))
-	for k := range s.ini {
-		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out

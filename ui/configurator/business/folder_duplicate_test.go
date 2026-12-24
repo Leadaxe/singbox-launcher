@@ -25,9 +25,9 @@ func TestDuplicateFolder(t *testing.T) {
 			}},
 		{ID: "01F2", Name: "Home", Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true}},
 	}}
-	before := cloneSource(m.Sources[1])
+	before := m.Sources[1].Clone()
 
-	pos, err := DuplicateFolder(m, "01F1", "Work copy")
+	pos, err := DuplicateFolderWithPrefix(m, "01F1", "Work copy", "W:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,23 +61,6 @@ func TestDuplicateFolder(t *testing.T) {
 	if got := nodes["dep"]; got == nil || got["detour"] != "W:a" {
 		t.Errorf("внешняя ссылка dep → %v, ждали W:a (оригинал)", got)
 	}
-}
-
-func cloneSource(s corestate.Source) corestate.Source {
-	c := s
-	c.Nodes = nil
-	for _, n := range s.Nodes {
-		c.Nodes = append(c.Nodes, cloneCanonicalNodeForMove(n))
-	}
-	if s.TagPolicy != nil {
-		tp := *s.TagPolicy
-		c.TagPolicy = &tp
-	}
-	if s.Replace != nil {
-		r := *s.Replace
-		c.Replace = &r
-	}
-	return c
 }
 
 // Имя копии папки — по общему правилу «X» → «X #2», «X #4» → «X #5»,

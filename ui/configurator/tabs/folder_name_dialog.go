@@ -104,7 +104,7 @@ func renameFolder(presenter *wizardpresentation.WizardPresenter, guiState *wizar
 				return
 			}
 			m.Sources[i].Name = name
-			applySourceMutation(presenter, guiState)
+			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 			return
 		}
 	}
@@ -175,5 +175,5 @@ func duplicateFolder(presenter *wizardpresentation.WizardPresenter, guiState *wi
 		}
 		return
 	}
-	applySourceMutation(presenter, guiState)
+	presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 }

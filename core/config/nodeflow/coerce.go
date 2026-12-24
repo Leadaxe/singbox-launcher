@@ -433,6 +433,9 @@ func asDuration(f *registry.Field, raw interface{}) (interface{}, bool) {
 	return s, true
 }
 
+// ValidDuration — строка читается ядром как длительность (единицы ns…h и d).
+func ValidDuration(s string) bool { return s != "" && durationOK(s) }
+
 func durationOK(s string) bool {
 	body := s
 	if body[0] == '+' || body[0] == '-' {

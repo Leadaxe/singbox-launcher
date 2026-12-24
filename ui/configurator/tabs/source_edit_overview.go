@@ -30,7 +30,7 @@ import (
 // иначе обзор узла показывал папку: её тип, имя и «Nodes: N».
 //
 // Возвращает (rootCanvas, refresh).
-func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceIndex int, nodeLink corestate.NodeLink) (fyne.CanvasObject, func()) {
+func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt func() int, nodeLink corestate.NodeLink) (fyne.CanvasObject, func()) {
 	body := container.NewVBox()
 	scroll := container.NewVScroll(body)
 	scroll.SetMinSize(fyne.NewSize(0, sourceEditSettingsScrollMinH))
@@ -45,7 +45,8 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceIndex
 		}()
 		body.Objects = body.Objects[:0]
 		m := presenter.Model()
-		if m == nil || sourceIndex >= len(m.Sources) {
+		at := sourceAt()
+		if at < 0 {
 			body.Add(widget.NewLabel(locale.T("No meta yet — press Refresh to fetch this subscription.")))
 			body.Refresh()
 			return
@@ -60,7 +61,7 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceIndex
 			body.Refresh()
 			return
 		}
-		src := m.Sources[sourceIndex]
+		src := m.Sources[at]
 
 		// === Identity ===
 		body.Add(sectionHeader(locale.T("Status")))

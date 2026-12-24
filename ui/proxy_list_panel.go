@@ -24,6 +24,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
@@ -37,134 +38,6 @@ const (
 	tooltipExportUrisText         = "Copy share links for all rows visible now, in current list order (one URI per line; hidden ping-error rows are skipped; excludes selector, urltest, direct)."
 	tooltipExportUrisSelectedText = "Copy share links for selected proxies only (multiple selection), in current list order (same URI rules as the default copy)."
 )
-
-// ProxyListPanel — построенная панель списка прокси вместе с её СОБСТВЕННЫМИ
-// виджетами и колбэками (SPEC 098).
-//
-// Local и Remote держат по независимому экземпляру: у каждого свой список
-// узлов, своя выбранная группа и свои строки статуса. Раньше оба писали в
-// общие слоты `UIService`, и второй конструктор затирал первый — обновления с
-// Remote прилетали в виджеты Local, а переключение вкладки перетирало
-// состояние соседней.
-//
-// Слоты `UIService` (ProxiesListWidget, ApiStatusLabel, ListStatusLabel,
-// RefreshAPIFunc, ResetAPIStateFunc, AutoPingAfterConnectFunc) рассчитаны на
-// одного владельца: их дёргают снаружи — main.go, core, горячие клавиши, —
-// и адресовать они должны АКТИВНУЮ панель. Поэтому привязка делается не в
-// конструкторе, а в Activate() при переключении вкладки.
-type ProxyListPanel struct {
-	// reloadGroups перечитывает список selector-групп у активного ядра.
-	reloadGroups func()
-	// Content — корневой контейнер панели (левая колонка вкладки).
-	Content fyne.CanvasObject
-
-	// scope — чьё состояние ведёт эта панель. Обе строятся на старте, когда
-	// активна ScopeLocal, поэтому «активную» область спрашивать нельзя:
-	// панель обязана знать свою.
-	scope services.ProxyScope
-
-	// Собственные виджеты и колбэки панели; переезжают в UIService на Activate.
-	apiStatusLabel       *widget.Label
-	listStatusLabel      *widget.Label
-	proxiesList          *widget.List
-	refreshAPI           func()
-	resetAPIState        func()
-	autoPingAfterConnect func()
-	setEnabled           func(bool)
-	clear                func()
-
-	// syncFilterGroup — смена Selector group: снимок фильтра прежней группы
-	// запоминается, у новой восстанавливается свой (память пер-группа,
-	// см. servers_filter.go).
-	syncFilterGroup func(group string)
-
-	// autoRefresh — тикер тихого перечитывания списка (только Remote,
-	// см. proxy_list_panel_autorefresh.go). nil на Local.
-	autoRefresh *proxyAutoRefresh
-	// silentRefresh — обновление без побочных эффектов ручного действия
-	// (скролл, статус-строка). Дёргается тикером.
-	silentRefresh func(*core.AppController)
-
-	// endpointPoll / endpointStates — опрос и кеш состояний WG/AWG-узлов
-	// (servers_node_info_wireguard.go). Кеш трогается только в UI-потоке.
-	endpointPoll   *proxyAutoRefresh
-	endpointStates map[string]services.EndpointStatus
-}
-
-// AutoRefresh возвращает тикер авто-обновления панели (nil на Local).
-func (p *ProxyListPanel) AutoRefresh() *proxyAutoRefresh {
-	if p == nil {
-		return nil
-	}
-	return p.autoRefresh
-}
-
-// SetEnabled показывает или прячет содержимое панели.
-//
-// Нужен вкладке Remote: до Connect у неё нет собеседника, и вся панель —
-// дропдаун групп, сортировка, ping — вела бы в пустоту. Показывать
-// неработающие органы управления хуже, чем не показывать их вовсе.
-func (p *ProxyListPanel) SetEnabled(on bool) {
-	if p != nil && p.setEnabled != nil {
-		p.setEnabled(on)
-	}
-}
-
-// Activate делает панель владельцем разделяемых слотов UIService.
-//
-// Вызывается при выборе её вкладки: внешние потребители (авто-пинг после
-// resume, ResetAPIState из core, Cmd+P) обязаны попадать в тот список,
-// который пользователь сейчас видит.
-func (p *ProxyListPanel) Activate(ac *core.AppController) {
-	if p == nil || ac == nil || ac.UIService == nil {
-		return
-	}
-	ac.UIService.ApiStatusLabel = p.apiStatusLabel
-	ac.UIService.ListStatusLabel = p.listStatusLabel
-	ac.UIService.ProxiesListWidget = p.proxiesList
-	ac.UIService.RefreshAPIFunc = p.refreshAPI
-	// ResetAPIStateFunc — исключение: его зовут только события ЛОКАЛЬНОГО ядра
-	// (старт, стоп, UpdateUI при «ядро не запущено», смена движка), поэтому
-	// слот всегда у Local. Отданный Remote, он чистил список подключённой
-	// машины всякий раз, когда своё ядро стояло.
-	if p.scope == services.ScopeLocal {
-		ac.UIService.ResetAPIStateFunc = p.resetAPIState
-	}
-	ac.UIService.AutoPingAfterConnectFunc = p.autoPingAfterConnect
-}
-
-// Refresh перезагружает список панели, если она активна.
-func (p *ProxyListPanel) Refresh() {
-	if p != nil && p.refreshAPI != nil {
-		p.refreshAPI()
-	}
-}
-
-// Clear очищает список панели, НЕ ходя в сеть.
-//
-// Нужен при отключении от машины: собеседника уже нет, и Refresh ушёл бы
-// за узлами с пустой группой, отвечая ошибкой на штатное действие.
-func (p *ProxyListPanel) Clear() {
-	if p != nil && p.clear != nil {
-		p.clear()
-	}
-}
-
-// ResetState сбрасывает список панели и перечитывает её группы — то же, что
-// UIService.ResetAPIStateFunc, но адресно: слот принадлежит вкладке на экране,
-// а звать сброс нужно и панели, которая сейчас скрыта.
-func (p *ProxyListPanel) ResetState() {
-	if p != nil && p.resetAPIState != nil {
-		p.resetAPIState()
-	}
-}
-
-// SetListStatus пишет в строку состояния под списком ЭТОЙ панели.
-func (p *ProxyListPanel) SetListStatus(text string) {
-	if p != nil && p.listStatusLabel != nil {
-		p.listStatusLabel.SetText(text)
-	}
-}
 
 // CreateProxyListPanel строит панель списка прокси — левую колонку обеих
 // вкладок (SPEC 098 §2.1).
@@ -239,6 +112,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// loadedGroup — группа, чей список сейчас на экране (только UI-поток).
 	// Цифры уходящей группы запоминаются по паре (группа, узел), SPEC 202.
 	loadedGroup := ""
+	// requestedGroup — группа последнего запроса списка (только UI-поток).
+	requestedGroup := ""
 	lastPingErr := func(name string) string {
 		if ac.APIService == nil {
 			return ""
@@ -389,7 +264,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				if scope == services.ScopeRemote {
 					panel.listStatusLabel.SetText(msg)
 				} else {
-					panel.listStatusLabel.SetText("Error: " + err.Error())
+					panel.listStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
 				}
 			}
 			return
@@ -397,18 +272,109 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		RecordBackgroundError(errorTopicDaemon, "gRPC", err) // l10n-exempt: protocol name
 		errorLine.Show(errorTopicDaemon)
 		if panel.listStatusLabel != nil {
-			panel.listStatusLabel.SetText("Error: " + err.Error())
+			panel.listStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
 		}
 	}
 
-	onLoadAndRefreshProxies := func() {
+	// adoptGroupList переносит в свежий ответ группы запомненные цифры и
+	// отмечает её показанной. Только UI-поток.
+	adoptGroupList := func(group string, proxies []api.ProxyInfo) {
+		// Preserve local ping state (Delay / Error) when refreshing from API so switching tabs does not reset button text.
+		// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
+		// узлов это 25 млн сравнений на главном потоке. Первое
+		// вхождение имени — как у прежнего обхода с break.
+		//
+		// SPEC 202: цифры берутся только у той же группы. У каждого
+		// Направления свой URL проверки, и у одного узла в разных
+		// группах разные цифры — смешивать их нельзя. Уходящая
+		// группа запоминается, вернувшейся отдаются её последние.
+		oldProxies := ac.APIService.ProxiesViewIn(scope)
+		sameGroup := loadedGroup == group && !networksOpen
+		if !sameGroup && loadedGroup != "" && !networksOpen {
+			rememberGroupDelays(scope, loadedGroup, oldProxies, lastPingErr)
+		}
+		oldByName := make(map[string]int, len(oldProxies))
+		if sameGroup {
+			for j := range oldProxies {
+				if _, seen := oldByName[oldProxies[j].Name]; !seen {
+					oldByName[oldProxies[j].Name] = j
+				}
+			}
+		}
+		for i := range proxies {
+			if j, ok := oldByName[proxies[i].Name]; ok {
+				keepOwnDelay(&proxies[i], oldProxies[j])
+				continue
+			}
+			if rec, ok := recallGroupDelay(scope, group, proxies[i].Name); ok {
+				keepOwnDelay(&proxies[i], rec.asProxy())
+				if proxies[i].Delay == -1 && !proxies[i].DelayFromCore && ac.APIService != nil {
+					ac.APIService.SetLastPingErrorIn(scope, proxies[i].Name, rec.Err)
+				}
+			}
+		}
+		loadedGroup = group
+	}
+
+	// showGroupList ставит на экран список группы вместе с обвязкой: цифры,
+	// чипы фильтра, сортировка, строка статуса, трей. Общий для обычной
+	// загрузки и тихого обновления, сменившего группу. Только UI-поток.
+	showGroupList := func(group string, proxies []api.ProxyInfo, now string) {
+		// Список пришёл — связь есть, прежняя ошибка неактуальна.
+		errorLine.Hide()
+
+		adoptGroupList(group, proxies)
+		// Keep "direct-out" and active proxy at the top regardless of sort.
+		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
+		ac.APIService.SetActiveProxyNameIn(scope, now)
+
+		// Сводка фильтра — по СВЕЖЕМУ составу: чипы перечисляют то,
+		// что реально есть в списке, и на прежнем составе предлагали
+		// бы протоколы и источники исчезнувших узлов.
+		if refreshServersFacets != nil {
+			refreshServersFacets()
+			applyServersFilterUI()
+			if serversFilterWin != nil {
+				serversFilterWin.rebuildChips()
+				serversFilterWin.refreshTitle()
+			}
+		}
+
+		// Применяем сохраненную сортировку после загрузки
+		if applySavedSort != nil {
+			applySavedSort()
+		}
+
+		// Примечание: автоматическое переключение на сохраненный прокси выполняется
+		// только в AutoLoadProxies при старте sing-box, здесь только обновляем список
+
+		if panel.proxiesList != nil {
+			panel.proxiesList.Refresh()
+			panel.proxiesList.ScrollToTop()
+		}
+		if reconcileListSelection != nil {
+			reconcileListSelection()
+		}
+
+		if panel.listStatusLabel != nil {
+			panel.listStatusLabel.SetText(locale.Tf("Proxies loaded for '%s'. Active: %s", group, textnorm.NormalizeProxyDisplay(now)))
+		}
+
+		// Update tray menu with new proxy list
+		if ac.UIService != nil && ac.UIService.UpdateTrayMenuFunc != nil {
+			ac.UIService.UpdateTrayMenuFunc()
+		}
+	}
+
+	var onLoadAndRefreshProxies func()
+	onLoadAndRefreshProxies = func() {
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 		if !clashAPIEnabled {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			if panel.listStatusLabel != nil {
 				panel.listStatusLabel.SetText(locale.T("Clash API disabled due to config error"))
 			}
@@ -419,6 +385,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if group == "" {
 			return
 		}
+		requestedGroup = group
 		if panel.listStatusLabel != nil {
 			panel.listStatusLabel.SetText(locale.Tf("Loading proxies for '%s'...", group))
 		}
@@ -442,6 +409,19 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					// Endpoint override сменился — результат stale, drop без write в UI.
 					return
 				}
+				if group != selectedGroup {
+					// Пока ответ шёл, выбрали другую группу: её узлы под
+					// новым именем показывать нельзя.
+					debuglog.DebugLog("proxy_list_panel: late answer for group %q dropped, selected %q", group, selectedGroup)
+					// Группу могло сменить перечитывание списка групп — оно
+					// загрузку не запускает, и этот ответ был единственным.
+					if requestedGroup == group {
+						if _, _, enabled, _ := EffectiveClashAPIConfigIn(ac, scope); enabled {
+							onLoadAndRefreshProxies()
+						}
+					}
+					return
+				}
 				if err != nil {
 					// Без диалога: загрузку зовут и фоновые пути (смена
 					// группы при перечитывании, возврат связи), а ответ
@@ -455,88 +435,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					RecordBackgroundError(errorTopicClashAPI, "Clash API", err) // l10n-exempt: product name
 					errorLine.Show(errorTopicClashAPI)
 					if panel.listStatusLabel != nil {
-						panel.listStatusLabel.SetText("Error: " + err.Error())
+						panel.listStatusLabel.SetText(locale.Tf("Error: %s", err.Error()))
 					}
 					return
 				}
-				// Список пришёл — связь есть, прежняя ошибка неактуальна.
-				errorLine.Hide()
-
-				// Preserve local ping state (Delay / Error) when refreshing from API so switching tabs does not reset button text.
-				// По карте имён, а не вложенным циклом (SPEC 197): на 5 тыс.
-				// узлов это 25 млн сравнений на главном потоке. Первое
-				// вхождение имени — как у прежнего обхода с break.
-				//
-				// SPEC 202: цифры берутся только у той же группы. У каждого
-				// Направления свой URL проверки, и у одного узла в разных
-				// группах разные цифры — смешивать их нельзя. Уходящая
-				// группа запоминается, вернувшейся отдаются её последние.
-				oldProxies := ac.ProxiesViewIn(scope)
-				sameGroup := loadedGroup == group && !networksOpen
-				if !sameGroup && loadedGroup != "" && !networksOpen {
-					rememberGroupDelays(scope, loadedGroup, oldProxies, lastPingErr)
-				}
-				oldByName := make(map[string]int, len(oldProxies))
-				if sameGroup {
-					for j := range oldProxies {
-						if _, seen := oldByName[oldProxies[j].Name]; !seen {
-							oldByName[oldProxies[j].Name] = j
-						}
-					}
-				}
-				for i := range proxies {
-					if j, ok := oldByName[proxies[i].Name]; ok {
-						keepOwnDelay(&proxies[i], oldProxies[j])
-						continue
-					}
-					if rec, ok := recallGroupDelay(scope, group, proxies[i].Name); ok {
-						keepOwnDelay(&proxies[i], rec.asProxy())
-						if proxies[i].Delay == -1 && !proxies[i].DelayFromCore && ac.APIService != nil {
-							ac.APIService.SetLastPingErrorIn(scope, proxies[i].Name, rec.Err)
-						}
-					}
-				}
-				loadedGroup = group
-				// Keep "direct-out" and active proxy at the top regardless of sort.
-				ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
-				ac.SetActiveProxyNameIn(scope, now)
-
-				// Сводка фильтра — по СВЕЖЕМУ составу: чипы перечисляют то,
-				// что реально есть в списке, и на прежнем составе предлагали
-				// бы протоколы и источники исчезнувших узлов.
-				if refreshServersFacets != nil {
-					refreshServersFacets()
-					applyServersFilterUI()
-					if serversFilterWin != nil {
-						serversFilterWin.rebuildChips()
-						serversFilterWin.refreshTitle()
-					}
-				}
-
-				// Применяем сохраненную сортировку после загрузки
-				if applySavedSort != nil {
-					applySavedSort()
-				}
-
-				// Примечание: автоматическое переключение на сохраненный прокси выполняется
-				// только в AutoLoadProxies при старте sing-box, здесь только обновляем список
-
-				if panel.proxiesList != nil {
-					panel.proxiesList.Refresh()
-					panel.proxiesList.ScrollToTop()
-				}
-				if reconcileListSelection != nil {
-					reconcileListSelection()
-				}
-
-				if panel.listStatusLabel != nil {
-					panel.listStatusLabel.SetText(locale.Tf("Proxies loaded for '%s'. Active: %s", group, textnorm.NormalizeProxyDisplay(now)))
-				}
-
-				// Update tray menu with new proxy list
-				if ac.UIService != nil && ac.UIService.UpdateTrayMenuFunc != nil {
-					ac.UIService.UpdateTrayMenuFunc()
-				}
+				showGroupList(group, proxies, now)
 			})
 		}(group)
 	}
@@ -626,13 +529,20 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				// groups…», хотя ручной клик по ↻ (замыкание) работал.
 				ac.APIService.SetSelectedClashGroupIn(panel.scope, selectedGroup)
 			}
+			// Группа исчезла, а её узлы уже на экране — читаем список новой.
+			// Тихо: ядро может ещё работать на прежнем конфиге и новой группы
+			// не знать.
+			if !found && loadedGroup != "" && loadedGroup != selectedGroup &&
+				len(ac.APIService.ProxiesViewIn(scope)) > 0 && panel.silentRefresh != nil {
+				go panel.silentRefresh(ac)
+			}
 		})
 	}
 	updateSelectorList := reloader.Request
 
 	onTestAPIConnection := func() {
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		// Daemon-режим: Clash API нет, управление по gRPC. «Тест» = проверка
@@ -663,7 +573,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 		if !clashAPIEnabled {
 			panel.apiStatusLabel.SetText(locale.T("❌ Clash API Off (Config Error)"))
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			return
 		}
 		go func() {
@@ -713,9 +623,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// Сам сброс идёт до перечитывания прокси, поэтому группы успевают
 		// обновиться раньше, чем поедет запрос за списком узлов.
 		updateSelectorList()
-		ac.SetProxiesListIn(scope, []api.ProxyInfo{})
-		ac.SetActiveProxyNameIn(scope, "")
-		ac.SetSelectedIndexIn(scope, -1)
+		ac.APIService.SetProxiesListIn(scope, []api.ProxyInfo{})
+		ac.APIService.SetActiveProxyNameIn(scope, "")
+		ac.APIService.SetSelectedIndexIn(scope, -1)
 		selectedProxyNames = make(map[string]struct{})
 		selectionAnchorVis = -1
 		fyne.Do(func() {
@@ -804,7 +714,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					// за своей группой и в чужой список не попадает.
 					return
 				}
-				proxies := ac.ProxiesListIn(scope)
+				proxies := ac.APIService.ProxiesListIn(scope)
 				for i := range proxies {
 					if proxies[i].Name == proxyName {
 						if err != nil {
@@ -841,7 +751,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 							}
 							status.SetText(locale.Tf("Delay: %d ms for %s", delay, textnorm.NormalizeProxyDisplay(proxyName)))
 						}
-						ac.SetProxiesListIn(scope, proxies)
+						ac.APIService.SetProxiesListIn(scope, proxies)
 						break
 					}
 				}
@@ -866,7 +776,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if name == "direct-out" {
 			return true
 		}
-		return name != "" && name == ac.ActiveProxyNameIn(scope)
+		return name != "" && name == ac.APIService.ActiveProxyNameIn(scope)
 	}
 
 	// Срез для отображения в списке.
@@ -889,12 +799,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		// Без копии (SPEC 197): функцию зовут Length и каждая видимая
 		// строка на каждой перерисовке, а срез здесь только читается.
-		all := ac.ProxiesViewIn(scope)
+		all := ac.APIService.ProxiesViewIn(scope)
 		key := serversViewCacheKey{
 			total:     len(all),
 			filterRev: serversFilterRev,
 			selected:  len(selectedProxyNames),
-			active:    ac.ActiveProxyNameIn(scope),
+			active:    ac.APIService.ActiveProxyNameIn(scope),
 		}
 		for i := range all {
 			// Сумма замеров ловит и новый пинг, и смену состава при равной
@@ -1147,7 +1057,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		delayBackground.Refresh()
 
 		// Обновляем фон
-		if proxyInfo.Name == ac.ActiveProxyNameIn(scope) {
+		if proxyInfo.Name == ac.APIService.ActiveProxyNameIn(scope) {
 			background.FillColor = color.NRGBA{R: 144, G: 238, B: 144, A: 128} // Зеленый для активного
 		} else if _, sel := selectedProxyNames[proxyInfo.Name]; sel {
 			background.FillColor = color.NRGBA{R: 135, G: 206, B: 250, A: 128} // Синий для выделенных (один или несколько)
@@ -1213,26 +1123,25 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 		switchButton.OnTapped = func() {
 			if ac.APIService == nil {
-				ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 				return
 			}
 			_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 			if !clashAPIEnabled {
-				ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 				return
 			}
 			go func(group string) {
-				// Через EffectiveProxyTransport: учитывает remote-override
-				// (SPEC 064) и gRPC-транспорт daemon-режима — прямой
-				// APIService.SwitchProxy их не видит.
+				// Транспорт берётся по области: выбранная машина на Remote,
+				// своё ядро на Local.
 				err := ac.APIService.SwitchProxyVia(EffectiveProxyTransportIn(ac, scope), scope, group, proxyNameForCallback)
 				fyne.Do(func() {
 					if err != nil {
-						ShowError(ac.UIService.MainWindow, err)
+						dialogs.ShowError(ac.UIService.MainWindow, err)
 						status.SetText(locale.Tf("Switch error: %s", err.Error()))
 					} else {
 						// Active name already set in APIService.SwitchProxy; pin active row to top like after API load.
-						ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, ac.ProxiesListIn(scope)))
+						ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, ac.APIService.ProxiesListIn(scope)))
 						if panel.proxiesList != nil {
 							panel.proxiesList.Refresh()
 							panel.proxiesList.ScrollToTop()
@@ -1263,7 +1172,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		vis := proxiesForListView()
 		n := len(selectedProxyNames)
 		if n == 0 {
-			ac.SetSelectedIndexIn(scope, -1)
+			ac.APIService.SetSelectedIndexIn(scope, -1)
 			proxiesListWidget.UnselectAll()
 			return
 		}
@@ -1276,15 +1185,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			for i := range vis {
 				if vis[i].Name == onlyName {
 					proxiesListWidget.Select(i)
-					ac.SetSelectedIndexIn(scope, i)
+					ac.APIService.SetSelectedIndexIn(scope, i)
 					return
 				}
 			}
-			ac.SetSelectedIndexIn(scope, -1)
+			ac.APIService.SetSelectedIndexIn(scope, -1)
 			proxiesListWidget.UnselectAll()
 			return
 		}
-		ac.SetSelectedIndexIn(scope, -1)
+		ac.APIService.SetSelectedIndexIn(scope, -1)
 		proxiesListWidget.UnselectAll()
 	}
 
@@ -1300,7 +1209,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				name = k
 				break
 			}
-			for _, p := range ac.ProxiesListIn(scope) {
+			for _, p := range ac.APIService.ProxiesListIn(scope) {
 				if p.Name == name {
 					status.SetText(locale.Tf("Selected: %s", p.DisplayOrName()))
 					return
@@ -1365,11 +1274,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if id >= 0 && id < len(vis) {
 			selectedProxyNames = map[string]struct{}{vis[id].Name: {}}
 			selectionAnchorVis = id
-			ac.SetSelectedIndexIn(scope, id)
+			ac.APIService.SetSelectedIndexIn(scope, id)
 		} else {
 			selectedProxyNames = make(map[string]struct{})
 			selectionAnchorVis = -1
-			ac.SetSelectedIndexIn(scope, -1)
+			ac.APIService.SetSelectedIndexIn(scope, -1)
 		}
 		refreshServersProxySelectionUI()
 	}
@@ -1378,7 +1287,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if proxiesListWidget == nil {
 			return
 		}
-		all := ac.ProxiesViewIn(scope)
+		all := ac.APIService.ProxiesViewIn(scope)
 		for name := range selectedProxyNames {
 			found := false
 			for i := range all {
@@ -1412,7 +1321,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// оба разбора кэшированы по mtime, но даже попадание в кэш — это Stat на
 	// файл, и делать его на строку списка нельзя.
 	refreshServersFacets = func() {
-		serversFacets = collectServersFacets(ac, ac.ProxiesListIn(scope), panel.scope)
+		serversFacets = collectServersFacets(ac, ac.APIService.ProxiesListIn(scope), panel.scope)
 	}
 
 	syncServersFilterButton = func() {
@@ -1447,7 +1356,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// числа он читается как пропавшие узлы.
 		if serversFilter.Active() {
 			status.SetText(locale.Tf("Filter: %d of %d shown",
-				len(proxiesForListView()), len(ac.ProxiesListIn(scope))))
+				len(proxiesForListView()), len(ac.APIService.ProxiesListIn(scope))))
 		}
 	}
 
@@ -1488,7 +1397,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// Функция сортировки по имени с указанным направлением
 	sortByName := func(ascending bool) {
-		proxies := ac.ProxiesListIn(scope)
+		proxies := ac.APIService.ProxiesListIn(scope)
 		if len(proxies) == 0 {
 			return
 		}
@@ -1508,7 +1417,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		currentSortType = "name"
 		savedSortNameAscending = ascending // Сохраняем направление для восстановления
-		ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
+		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
 		// Сортировка меняет порядок при том же delaySum — кэш видимого среза
 		// иначе отдаёт прежнюю проекцию до следующего события фильтра/выбора.
 		serversViewCacheValid = false
@@ -1520,7 +1429,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// Функция сортировки по задержке с указанным направлением
 	sortByDelay := func(ascending bool) {
-		proxies := ac.ProxiesListIn(scope)
+		proxies := ac.APIService.ProxiesListIn(scope)
 		if len(proxies) == 0 {
 			return
 		}
@@ -1561,7 +1470,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 		currentSortType = "delay"
 		savedSortDelayAscending = ascending // Сохраняем направление для восстановления
-		ac.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
+		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
 		serversViewCacheValid = false
 		if panel.proxiesList != nil {
 			panel.proxiesList.Refresh()
@@ -1587,15 +1496,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			return // общий замер в NETWORKS недоступен
 		}
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 		if !clashAPIEnabled {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			return
 		}
-		proxies := ac.ProxiesListIn(scope)
+		proxies := ac.APIService.ProxiesListIn(scope)
 		if len(proxies) == 0 {
 			status.SetText(locale.T("No proxies to ping"))
 			return
@@ -1639,7 +1548,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 							completed++
 							return
 						}
-						updatedProxies := ac.ProxiesListIn(scope)
+						updatedProxies := ac.APIService.ProxiesListIn(scope)
 						for j := range updatedProxies {
 							if updatedProxies[j].Name == job.Name {
 								if err != nil {
@@ -1658,7 +1567,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 								break
 							}
 						}
-						ac.SetProxiesListIn(scope, updatedProxies)
+						ac.APIService.SetProxiesListIn(scope, updatedProxies)
 						if panel.proxiesList != nil {
 							panel.proxiesList.Refresh()
 						}
@@ -1718,11 +1627,13 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			return
 		}
 		win := ac.UIService.MainWindow
-		if ac.FileService == nil || strings.TrimSpace(ac.FileService.ConfigPath) == "" {
-			ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("Config path is not set."))
+		// Конфиг своей области: на Remote узлы списка живут в конфиге машины.
+		cfgPath := effectiveNodeConfigPath(ac, scope)
+		if strings.TrimSpace(cfgPath) == "" {
+			dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("Config path is not set."))
 			return
 		}
-		allProxies := ac.ProxiesListIn(scope)
+		allProxies := ac.APIService.ProxiesListIn(scope)
 		if len(allProxies) == 0 {
 			status.SetText(locale.T("No proxies to ping"))
 			return
@@ -1753,7 +1664,6 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			}
 			tags = append(tags, p.Name)
 		}
-		cfgPath := ac.FileService.ConfigPath
 		go func() {
 			fyne.Do(func() {
 				status.SetText(locale.T("Preparing export…"))
@@ -1764,11 +1674,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			lines, hasKey, err := config.BuildShareURILinesWithSecretForOutboundTags(cfgPath, tags)
 			fyne.Do(func() {
 				if err != nil {
-					ShowError(win, err)
+					dialogs.ShowError(win, err)
 					return
 				}
 				if len(lines) == 0 {
-					ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("No share links could be built for this list."))
+					dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("No share links could be built for this list."))
 					return
 				}
 				fynewidget.ConfirmShareURISecretBulk(win, hasKey, func() {
@@ -1811,7 +1721,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			Facets: func() serversFilterFacets { return serversFacets },
 			Apply:  func() { applyServersFilterUI() },
 			Counts: func() (int, int) {
-				return len(proxiesForListView()), len(ac.ProxiesListIn(scope))
+				return len(proxiesForListView()), len(ac.APIService.ProxiesListIn(scope))
 			},
 			Status: func(text string) { status.SetText(text) },
 			Closed: func() { serversFilterWin = nil },
@@ -1854,7 +1764,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	}
 	updatePingErrorsFilterButton()
 	setListFilterStatus := func() {
-		all := ac.ProxiesListIn(scope)
+		all := ac.APIService.ProxiesListIn(scope)
 		total := len(all)
 		avail := 0
 		for i := range all {
@@ -2000,6 +1910,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				newURL = t
 			}
 
+			prevParallel, prevTimeout := api.GetPingTestAllConcurrency(), api.GetPingTestTimeoutMs()
 			api.SetPingTestURL(newURL)
 			n, _ := strconv.Atoi(parallelChosen)
 			if n == 0 && parallelSelect.Selected != "" {
@@ -2011,12 +1922,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			}
 
 			binDir := ac.FileService.Layout.Data.Bin()
-			st := locale.LoadSettings(binDir)
-			st.PingTestURL = api.GetPingTestURL()
-			st.PingTestAllConcurrency = api.GetPingTestAllConcurrency()
-			st.PingTestTimeoutMs = api.GetPingTestTimeoutMs()
-			if err := locale.SaveSettings(binDir, st); err != nil {
-				debuglog.WarnLog("ping settings: failed to save settings.json: %v", err)
+			if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) {
+				s.PingTestURL = api.GetPingTestURL()
+				s.PingTestAllConcurrency = api.GetPingTestAllConcurrency()
+				s.PingTestTimeoutMs = api.GetPingTestTimeoutMs()
+			}) {
+				api.SetPingTestURL(currentURL)
+				api.SetPingTestAllConcurrency(prevParallel)
+				api.SetPingTestTimeoutMs(prevTimeout)
+				return
 			}
 
 			status.SetText(locale.Tf("Ping test URL updated: %s", newURL))
@@ -2042,7 +1956,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// Mapping button for showing selector -> currently active outbound (queried from Clash API)
 	mapButton := widget.NewButton("⇄", func() {
 		if ac.APIService == nil {
-			ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
 		}
 		// Гейт «clash_api включён» осмыслен только для classic: в daemon-режиме
@@ -2050,7 +1964,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// зависят (её может вообще не быть).
 		if ac.BackendMode() != core.BackendDaemon {
 			if _, _, enabled, _ := EffectiveClashAPIConfigIn(ac, scope); !enabled {
-				ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 				return
 			}
 		}
@@ -2061,7 +1975,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		currentSelectorOptions := selectorOptions
 		if groupSelect != nil && len(groupSelect.Options) > 0 {
 			currentSelectorOptions = groupSelect.Options
-		} else if updated, _, err := config.GetSelectorGroupsFromConfig(ac.FileService.ConfigPath); err == nil && len(updated) > 0 {
+		} else if updated, _, err := config.GetSelectorGroupsFromConfig(effectiveNodeConfigPath(ac, scope)); err == nil && len(updated) > 0 {
 			currentSelectorOptions = orderSelectorGroups(updated, loadSelectorOrderState(effectiveNodeStatePath(ac, scope)))
 		} else if err != nil && !os.IsNotExist(err) {
 			debuglog.ErrorLog("proxy_list_panel: failed to get selector groups for runtime window: %v", err)
@@ -2102,7 +2016,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			return
 		}
 		// Update status to show selected group and last used proxy for the group (if any)
-		lastUsed := ac.LastSelectedProxyForGroupIn(scope, value)
+		lastUsed := ac.APIService.LastSelectedProxyForGroupIn(scope, value)
 		if lastUsed != "" {
 			status.SetText(locale.Tf("Selected group '%s'. Last used proxy: %s", value, textnorm.NormalizeProxyDisplay(lastUsed)))
 		} else {
@@ -2175,7 +2089,20 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if c == nil || c.APIService == nil {
 			return
 		}
-		silentRefreshProxies(c, scope, c.APIService.SelectedClashGroupIn(panel.scope), panel.proxiesList)
+		silentRefreshProxies(c, scope, c.APIService.SelectedClashGroupIn(panel.scope),
+			func(group string, fresh []api.ProxyInfo, now string) {
+				if loadedGroup != group {
+					// На экране ещё список прежней группы: её порядок, цифры
+					// и строка статуса к этой не относятся.
+					showGroupList(group, fresh, now)
+					return
+				}
+				ac.APIService.SetProxiesListIn(scope, mergePreservingOrder(ac.APIService.ProxiesListIn(scope), fresh))
+				ac.APIService.SetActiveProxyNameIn(scope, now)
+				if panel.proxiesList != nil {
+					panel.proxiesList.Refresh()
+				}
+			})
 	}
 	panel.startAutoRefresh(ac)
 	panel.startEndpointPoll(ac)
@@ -2201,7 +2128,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// строки, HBox сложил бы всё встык слева.
 	groupRow := container.NewBorder(nil, nil, nil, refreshRight,
 		container.NewHBox(
-			widget.NewLabel(locale.T("Selector group:")), groupSelect, mapButton,
+			widget.NewLabel(locale.T("Selector group:")), fynewidget.FitSelect(groupSelect), mapButton,
 		),
 	)
 	topControls := container.NewVBox(groupRow, widget.NewSeparator(), buttonsRow)
@@ -2325,49 +2252,4 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	panel.Content = contentContainer
 	return panel
-}
-
-// isUnreachableErr — ошибка означает «до машины не достучались», а не отказ
-// на её стороне.
-//
-// gRPC заворачивает такие сбои в code=Unavailable с сырым transport-текстом
-// внутри. Для пользователя разница принципиальна: машина недоступна — чинить
-// сеть, а не конфиг, и никакой полезной информации в «Error while dialing»
-// для него нет.
-func isUnreachableErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	for _, marker := range []string{
-		"no route to host",
-		"connection refused",
-		"i/o timeout",
-		"network is unreachable",
-		"context deadline exceeded",
-		"Error while dialing",
-		// Установленное соединение оборвалось: сокет со старого адреса
-		// после смены сети, перезагрузка машины, наш же сброс сокета по
-		// heartbeat (LxdRemoteTransport.Reconnect).
-		"error reading from server",
-		"connection reset by peer",
-		"can't assign requested address",
-		"use of closed network connection",
-	} {
-		if strings.Contains(msg, marker) {
-			return true
-		}
-	}
-	return false
-}
-
-// ReloadGroups перечитывает selector-группы у активного ядра.
-//
-// Нужен панели машин: сразу после Connect группы машины ещё не прочитаны, и
-// Refresh ушёл бы с пустой группой — ядро отвечало «group "" not found» на
-// штатное подключение.
-func (p *ProxyListPanel) ReloadGroups() {
-	if p != nil && p.reloadGroups != nil {
-		p.reloadGroups()
-	}
 }

@@ -1,0 +1,33 @@
+{
+  "_": "Сервер не WARP: профиля нет, tls.enabled пишется явно, адрес запроса — заголовок Host и путь. public_key старая форма у такого сервера не сверяла — не пишется.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "plain",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/.well-known/masque/ip/*/*/"
+      },
+      {
+        "type": "masque",
+        "tag": "port-h3",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example:8443",
+        "vhttp": "h3",
+        "keep_alive_period": "15s",
+        "tls": {
+          "server_name": "cover.example"
+        }
+      }
+    ],
+    "endpoints": []
+  }
+}

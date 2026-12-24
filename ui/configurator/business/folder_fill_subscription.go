@@ -120,7 +120,7 @@ func FillFolderFromSubscription(m *wizardmodels.WizardModel, folderID, subID str
 		if sub.Nodes[i].IsUnsupported() {
 			continue
 		}
-		material.Nodes = append(material.Nodes, cloneCanonicalNodeForMove(sub.Nodes[i]))
+		material.Nodes = append(material.Nodes, cloneNodeForMove(sub.Nodes[i]))
 	}
 	if len(material.Nodes) == 0 {
 		// Состав есть, но собравшихся узлов в нём нет — одни неразобранные

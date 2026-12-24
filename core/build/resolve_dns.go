@@ -13,7 +13,7 @@
 //     чекбоксом.
 //   - evalIf/substitute живут в одном месте — никакого дублирования в UI vs build.
 //
-// См. SPECS/056-R-N-DNS_SCHEMA_REDESIGN/RESOLVE_REFACTOR_PLAN.md.
+// См. SPECS/056-R-C-DNS_SCHEMA_REDESIGN/RESOLVE_REFACTOR_PLAN.md.
 package build
 
 import (
@@ -363,7 +363,7 @@ func ResolveDNS(state *corestate.State, td *template.TemplateData, templateVars 
 				enabled := statePresetRuleEnabled(state, p.ID, true)
 				resolved := make([]ResolvedDNSRule, 0, len(bodies))
 				for _, body := range bodies {
-					// Per-rule `if` was already resolved inside ExpandPreset (gated
+					// Per-rule `if` was already resolved inside ExpandPresetForNodes (gated
 					// rules are dropped); a rule that survived is Active. Its own
 					// if-reason no longer applies, so Active=true.
 					resolved = append(resolved, ResolvedDNSRule{
@@ -578,7 +578,7 @@ func statePresetRuleEnabled(state *corestate.State, ref string, defaultEnabled b
 
 // buildPresetVarsMap — строит vars map для preset из preset.Vars defaults +
 // user-overrides (state.Rules[].Body.Vars). Применяет if/if_or каскад (как
-// ExpandPreset).
+// ExpandPresetForNodes).
 func buildPresetVarsMap(p *template.Preset, userVars map[string]string, target template.TargetSpec) map[string]string {
 	varsMap := make(map[string]string, len(p.Vars))
 	for _, v := range p.Vars {
@@ -705,7 +705,7 @@ func substituteTemplateDNSServer(
 }
 
 // substitutePresetDNSRules — резолвит ВСЕ DNS-правила пресета (singular DNSRule
-// + plural DNSRules, SPEC 085.1) через ExpandPreset, в порядке эмиссии. Пустой
+// + plural DNSRules, SPEC 085.1) через ExpandPresetForNodes, в порядке эмиссии. Пустой
 // список, если у пресета нет активных DNS-правил. Второй возврат —
 // предупреждения раскрытия с кодами реестра (для отчёта сборки).
 func substitutePresetDNSRules(p *template.Preset, varsMap map[string]string, target template.TargetSpec, globalVars map[string]string, globalDecls []template.TemplateVar, nodes []template.PresetNode) ([]map[string]interface{}, []template.TemplateWarning) {
@@ -717,7 +717,7 @@ func substitutePresetDNSRules(p *template.Preset, varsMap map[string]string, tar
 		return nil, nil
 	}
 	// Только предупреждения DNS-правил: остальные фрагменты пресета отчитывает
-	// маршрутная сторона (ResolveRoute), дубль в отчёте не нужен.
+	// маршрутная сторона (ResolveRouteTagged), дубль в отчёте не нужен.
 	var dnsWarns []template.TemplateWarning
 	for _, w := range warns {
 		if w.Params["kind"] == fragmentKindDNSRule {

@@ -269,10 +269,40 @@ func localRuleStats(ac *core.AppController) func() (services.RuleStatsSnapshot, 
 // Best-effort: if config.json doesn't exist (cold start before first
 // Save) we return false so the banner displays — guides the user to
 // run the wizard and Save.
+//
+// Окно спрашивает раз в секунду, поэтому ответ помнится, пока у файла те же
+// время и размер.
 func readFindProcessFromConfig(path string) bool {
 	if path == "" {
 		return false
 	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	key := findProcessKey{path: path, modTime: st.ModTime(), size: st.Size()}
+	findProcessMu.Lock()
+	defer findProcessMu.Unlock()
+	if key != findProcessCachedKey {
+		findProcessCached = parseFindProcess(path)
+		findProcessCachedKey = key
+	}
+	return findProcessCached
+}
+
+type findProcessKey struct {
+	path    string
+	modTime time.Time
+	size    int64
+}
+
+var (
+	findProcessMu        sync.Mutex
+	findProcessCachedKey findProcessKey
+	findProcessCached    bool
+)
+
+func parseFindProcess(path string) bool {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return false

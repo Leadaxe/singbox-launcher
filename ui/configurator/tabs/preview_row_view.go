@@ -12,6 +12,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
@@ -51,13 +53,27 @@ func previewRowTitle(r previewRow) string {
 // эмиссионных деградаций): иначе смена языка переписывала бы `nodes[]`, а
 // merge сравнивал бы переведённые строки. Перевод — здесь, на показе, одной
 // точкой на все три места, где причина видна (подстрока, тултип, окно записи).
-// Ключ без записи в каталоге проходит насквозь: технический текст парсера
-// («vless outbound rejected: empty user id») переводить нечем и незачем.
-func previewRowReason(r previewRow) string {
+// Отказ разбора с кодом реестра читается заголовком кода — теми же словами,
+// что при добавлении вручную; full добавляет объяснение. Остальное, чему нет
+// записи в каталоге, проходит насквозь.
+func previewRowReason(r previewRow, full bool) string {
 	if r.Reason == "" {
 		return locale.T("could not be parsed")
 	}
+	if rej := config.RecordRejection(r.OriginKind, r.OriginRaw, r.Reason); rej != nil {
+		return rejectionText(rej, full)
+	}
 	return locale.T(r.Reason)
+}
+
+// rejectionText — отказ словами реестра: заголовок, с full — и объяснение.
+func rejectionText(rej *linkmap.RejectError, full bool) string {
+	text := subscription.RejectText(rej, locale.GetLang())
+	if full {
+		return text
+	}
+	title, _, _ := strings.Cut(text, "\n\n")
+	return title
 }
 
 // previewRowSubtitle — вторая строка: «протокол·транспорт·security» у узла,
@@ -68,7 +84,7 @@ func previewRowReason(r previewRow) string {
 // «вот почему её нет».
 func previewRowSubtitle(r previewRow) string {
 	if r.Unsupported {
-		return previewUnsupportedMark + " " + previewRowReason(r)
+		return previewUnsupportedMark + " " + previewRowReason(r, false)
 	}
 	if r.Node == nil {
 		// Узел в составе есть, эмиссия его не выпустила: он выключен.
@@ -156,7 +172,7 @@ func previewRowToolTip(r previewRow) string {
 		}
 		return tip
 	}
-	tip := previewRowReason(r)
+	tip := previewRowReason(r, true)
 	if r.OriginRaw != "" {
 		tip += "\n" + r.OriginRaw
 	}

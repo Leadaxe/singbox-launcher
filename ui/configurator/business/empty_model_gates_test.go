@@ -3,7 +3,7 @@ package business
 // SPEC 117 §5.C — сценарий C6: гейты «нечего собирать» срабатывают по
 // canonical `len(model.Sources) == 0`, а не по пустоте строкового кэша
 // (которого больше нет). Проверяются business-гейты:
-//   - buildConfigWithExclusions (create_config.go) — сборка/превью;
+//   - buildModelConfig (create_config.go) — сборка/превью;
 //   - ParseAndPreview (parser.go) — парсерная стадия.
 // Гейты presentation (TriggerParseForPreview, validateSaveInput) построены
 // на том же выражении len(model.Sources) == 0 и требуют живых виджетов —
@@ -20,7 +20,7 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-func TestEmptyModelGate_BuildPreviewConfig(t *testing.T) {
+func TestEmptyModelGate_BuildRemoteConfig(t *testing.T) {
 	execDir := findProjectRoot(t)
 	td, err := wizardtemplate.LoadTemplateData(paths.Layout{App: paths.AppDir(execDir), Data: paths.DataDir(execDir)})
 	if err != nil {
@@ -31,17 +31,18 @@ func TestEmptyModelGate_BuildPreviewConfig(t *testing.T) {
 	model.TemplateData = td
 	model.DataDir = paths.DataDir(execDir)
 	model.RulesLibraryMerged = true
+	model.SelectedFinalOutbound = "direct-out" // Направлений в модели нет
 	ApplyWizardDNSTemplate(model)
 	ApplyDNSVarsFromSettingsToModel(model)
 
 	// Пустая canonical-модель — гейт обязан отказать.
-	if _, err := BuildPreviewConfig(model); err == nil {
-		t.Fatal("пустая модель: превью обязано отказать по len(Sources) == 0")
+	if _, err := BuildRemoteConfig(model); err == nil {
+		t.Fatal("пустая модель: сборка обязана отказать по len(Sources) == 0")
 	}
 
 	// SourceURLs — поле ввода, не источник: гейт не должен на него смотреть.
 	model.SourceURLs = "https://example.com/sub"
-	if _, err := BuildPreviewConfig(model); err == nil {
+	if _, err := BuildRemoteConfig(model); err == nil {
 		t.Fatal("текст в поле ввода не источник: гейт обязан отказать")
 	}
 
@@ -51,8 +52,8 @@ func TestEmptyModelGate_BuildPreviewConfig(t *testing.T) {
 		Node: wizardmodels.Node{Kind: wizardmodels.SourceKindSubscription, Enabled: true},
 		URL:  "https://example.com/sub",
 	})
-	if _, err := BuildPreviewConfig(model); err != nil {
-		t.Fatalf("модель с источником: превью обязано собраться, получено: %v", err)
+	if _, err := BuildRemoteConfig(model); err != nil {
+		t.Fatalf("модель с источником: сборка обязана собраться, получено: %v", err)
 	}
 }
 

@@ -35,9 +35,9 @@ type StateChangedPayload struct {
 const StateSourceDebugAPI = "debugapi"
 
 // StateSourceAutoUpdate — значение StateChangedPayload.Source, когда файл
-// состояния машины переписал обход авто-деплоя (SPEC 164 §4.2): открытый
-// Конфигуратор этой машины предлагает перечитать, а не перезаписывает
-// свежие узлы своим Save.
+// состояния машины переписал обход авто-деплоя (SPEC 164 §4.2). Вопроса в
+// Конфигураторе не вызывает: свежие узлы его Save переносит сам
+// (state.SaveOver).
 const StateSourceAutoUpdate = "auto-update"
 
 // StateSourceNodeFix — значение StateChangedPayload.Source, когда узел
@@ -88,6 +88,25 @@ type MachineAutoDeployPayload struct {
 	Result string
 	// SHA — sha256 отправленного конфига при applied.
 	SHA string
-	// Note — одна строка причины для уведомления.
+	// Note — одна строка причины, не локализована: переводит показ.
 	Note string
+	// Code — services.AutoDeployCode…; пусто — причина только в Note.
+	Code string
 }
+
+// StateSourceSavedState — значение StateChangedPayload.Source, когда текущим
+// сделали другое сохранённое состояние (список Saved states вкладки Local).
+const StateSourceSavedState = "saved-state"
+
+// StateSourceProfileCopy — значение StateChangedPayload.Source, когда настройки
+// машины заменили копией с другой машины (окно Edit).
+const StateSourceProfileCopy = "profile-copy"
+
+// StateSourceSnapshot — значение StateChangedPayload.Source, когда настройки
+// вернули к снимку (settings_snapshots.go).
+const StateSourceSnapshot = "snapshot"
+
+// StateSourceAppSetting — значение StateChangedPayload.Source, когда настройку
+// профиля записало другое окно приложения: уровень лога, Save choice у
+// Tailscale, «Switch to proxy mode», «Start without IPv6».
+const StateSourceAppSetting = "app-setting"

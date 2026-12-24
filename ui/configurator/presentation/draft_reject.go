@@ -11,19 +11,48 @@ import (
 	"strings"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
+	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 )
+
+// BuildFinalReport — сборка «Итога» по снимку модели; из фоновой горутины.
+func (p *WizardPresenter) BuildFinalReport() (string, config.BuildGeneration, error) {
+	snap := p.buildSnapshot()
+	text, gen, err := wizardbusiness.BuildFinalReportConfig(snap)
+	p.noteMixinChanged(snap)
+	return text, gen, err
+}
+
+// noteMixinChanged переносит в модель, какие узлы изменили миксины этой сборки.
+func (p *WizardPresenter) noteMixinChanged(snap *wizardmodels.WizardModel) {
+	p.InUI(func() { p.model.MixinChangedTags = snap.MixinChangedTags })
+}
+
+// BuildReportGen — номер попытки отчёта последнего разбора; из фоновой горутины.
+func (p *WizardPresenter) BuildReportGen() (gen config.BuildGeneration) {
+	p.InUI(func() { gen = p.model.BuildReportGen })
+	return gen
+}
 
 // RunDraftRejectPreview — цикл на Final: кандидат проверяется, боевой
 // config.json не заменяется. Save остаётся доступной и после Stop.
-func (p *WizardPresenter) RunDraftRejectPreview(first string, progress func(int)) (string, []core.CoreRejectedNode, error) {
+//
+// rejected — отказ, которым цикл кончился: выключать по нему нечего, конфиг
+// ядро не приняло. Остановил человек — nil, он уже знает.
+func (p *WizardPresenter) RunDraftRejectPreview(first string, progress func(int)) (accepted string, rejected, err error) {
 	res, err := p.runDraftRejectLoop(first, "", true, progress)
-	return res.Accepted, res.Disabled, err
+	if !res.Promoted && !res.StoppedByHuman {
+		rejected = res.CheckErr
+	}
+	return res.Accepted, rejected, err
 }
 
 // draftRejectResult — итог прохода цикла над черновиком.
@@ -40,6 +69,10 @@ type draftRejectResult struct {
 	// нём нельзя: конфиг, который ядро не приняло, машина не примет тоже.
 	CheckErr       error
 	StoppedByHuman bool
+	// Rebuilt — конфиг пересобирали (ядро отвергло узел); LeftOut — правила,
+	// снятые последней пересборкой.
+	Rebuilt bool
+	LeftOut []services.LeftOutRule
 }
 
 // runDraftRejectLoop гоняет кандидат → check → выключение в черновике.
@@ -66,42 +99,56 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		return res, err
 	}
 
+	var target wizardtemplate.TargetSpec
+	var resourceDir string
+	var firstLinks map[string]state.NodeLink
+	p.InUI(func() {
+		target, resourceDir, firstLinks = p.model.Target, p.model.ResourceDir, build.WithoutMixinChanged(p.model.NodeLinks, p.model.MixinChangedTags)
+	})
+
 	rebuild := func() ([]byte, map[string]state.NodeLink, error) {
-		configService := &wizardbusiness.ConfigServiceAdapter{CoreConfigService: ac.ConfigService}
-		if err := wizardbusiness.ParseAndPreview(p, configService); err != nil {
+		if err := p.parseNodes(ac); err != nil {
 			return nil, nil, err
 		}
+		snap := p.buildSnapshot()
 		var text string
 		var err error
 		if noPromote {
-			text, _, err = wizardbusiness.BuildFinalReportConfig(p.model)
+			text, _, err = wizardbusiness.BuildFinalReportConfig(snap)
 		} else {
-			text, err = wizardbusiness.BuildRemoteConfig(p.model)
+			text, err = wizardbusiness.BuildRemoteConfig(snap)
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		return []byte(text), p.model.NodeLinks, nil
+		res.Rebuilt, res.LeftOut = true, wizardbusiness.LeftOutRules(config.BuildReportOf(snap.BuildReportGen))
+		return []byte(text), build.WithoutMixinChanged(snap.NodeLinks, snap.MixinChangedTags), nil
 	}
 
+	disabler := p.draftDisabler()
+	if !noPromote {
+		p.InUI(func() {
+			disabler.statePath = platform.GetWizardStatePathFor(ac.FileService.Layout.Data, p.ConfigTarget(), p.ConfigMachineID())
+		})
+	}
 	in := core.RejectLoopInput{
 		SingboxPath: ac.FileService.SingboxPath,
 		ConfigPath:  configPath,
 		NoPromote:   noPromote,
 		FirstJSON:   []byte(first),
-		FirstLinks:  p.model.NodeLinks,
+		FirstLinks:  firstLinks,
 		Rebuild:     rebuild,
-		Disabler:    newDraftDisabler(p.model),
+		Disabler:    disabler,
 		Decide:      ac.CoreRejectDecideFn(),
 		Progress:    composeRejectProgress(ac, progress),
-		ForCheck:    remoteConfigForLocalCheck(p.model.Target.Normalized().IsRemote(), p.model.ResourceDir, p.model.Target.SrsLocalDir, localCoreVersion(ac)),
+		ForCheck:    remoteConfigForLocalCheck(target.Normalized().IsRemote(), resourceDir, target.SrsLocalDir, localCoreVersion(ac)),
 	}
 	out, err := core.RunRejectLoop(in)
 	if err != nil {
 		return res, err
 	}
-	if err := in.Disabler.Commit(); err != nil {
-		debuglog.ErrorLog("draft reject: commit: %v", err)
+	if err := disabler.Commit(); err != nil {
+		debuglog.ErrorLog("draft reject: disabled nodes not saved to state.json: %v", err)
 	}
 	publishDraftReject(ac, out)
 	if len(out.AcceptedJSON) > 0 {
@@ -126,7 +173,8 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 // SPEC 189: конфиг собран под ядро машины, а проверяет его своё ядро. Ключи
 // вне тел узлов, которых своё ядро не примет (`max_core` реестра: старая форма
 // `lx.mtu_align` для машины на старом ядре), снимаются тем же гейтом под
-// версию своего ядра.
+// версию своего ядра. Узлы, которые своему ядру не по силам, на время проверки
+// заменены заглушками (config.StubNodesForCheck).
 func remoteConfigForLocalCheck(isRemote bool, resourceDir, srsLocalDir, localVersion string) func([]byte) []byte {
 	if !isRemote {
 		return nil
@@ -140,7 +188,9 @@ func remoteConfigForLocalCheck(isRemote bool, resourceDir, srsLocalDir, localVer
 		if stripHost {
 			cfg = dropTunAutoRedirect(cfg)
 		}
-		return config.GateConfigJSONForCore(cfg, localVersion)
+		// До гейта: он вернул бы узел в старую форму, а ключ, которого своё
+		// ядро не знает, остался бы.
+		return config.GateConfigJSONForCore(config.StubNodesForCheck(cfg, localVersion), localVersion)
 	}
 }
 

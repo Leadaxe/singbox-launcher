@@ -25,6 +25,7 @@ package backup
 
 import (
 	"encoding/json"
+	"singbox-launcher/core/mixin"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/importrules"
@@ -84,6 +85,8 @@ type Backup10 struct {
 	Route *Route `json:"route,omitempty"`
 	// Warp — регистрации WG/MASQUE сырым JSON, как в 0.12.
 	Warp []json.RawMessage `json:"warp,omitempty"`
+	// Mixins — правки собранного конфига, без id.
+	Mixins []mixin.Mixin `json:"mixins,omitempty"`
 
 	// ruleGroups — адреса членов папок (индекс в Sources, индекс в Nodes),
 	// у которых группа задана правилом отбора (`group.members_rule`, поле
@@ -121,8 +124,11 @@ type Source10 struct {
 	Origin  *state.Origin    `json:"origin,omitempty"`
 	Body    json.RawMessage  `json:"body,omitempty"`
 	Detour  *state.NodeLink  `json:"detour,omitempty"`
-	Hops    []state.NodeLink `json:"hops,omitempty"`
-	Group   *state.AutoGroup `json:"group,omitempty"`
+
+	HandshakeDetour *state.NodeLink `json:"handshake_detour,omitempty"`
+
+	Hops  []state.NodeLink `json:"hops,omitempty"`
+	Group *state.AutoGroup `json:"group,omitempty"`
 	// Service и Reason — признаки узла, приехавшего из чужой записи или не
 	// разобранного вовсе. У корневого источника их не бывает, но у узлов
 	// внутри папки бывают, и там едет state.Node целиком.

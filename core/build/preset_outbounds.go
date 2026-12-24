@@ -2,7 +2,7 @@
 //
 // SPEC 057-R-N (current): preset outbound binding живёт в state directly
 // через Ref/Updates fields на Direction. Runtime path использует
-// SyncOutboundsWithActivePresets (sync_outbounds.go) +
+// SyncOutboundsWithTemplate (sync_outbounds.go) +
 // MergeOutboundUpdatesInPlace (resolve_outbounds.go).
 //
 // Этот файл оставляет вспомогательные helper'ы:
@@ -59,7 +59,7 @@ type presetOutboundEntry struct {
 // template default'ов; пустые/отсутствующие резолвятся через
 // preset.vars[].Default).
 //
-// Алгоритм идентичен ExpandPreset (rule/rule_set/dns_rule path), но для
+// Алгоритм идентичен ExpandPresetForNodes (rule/rule_set/dns_rule path), но для
 // каждой entry дополнительно:
 //   - normalizes Mode ("" → "add"; loader уже зачистил unknown);
 //   - JSON round-trip через map для substitute @var;
@@ -67,7 +67,7 @@ type presetOutboundEntry struct {
 //   - типизированный re-unmarshal в configtypes.Direction.
 //
 // На unresolved @var — entry skip + warning, остальные entries продолжают
-// обрабатываться (в отличие от ExpandPreset который отменяет весь preset
+// обрабатываться (в отличие от ExpandPresetForNodes который отменяет весь preset
 // на unresolved — там dangling @var в rule_set/rule может всё разломать,
 // здесь же одна сломанная entry не блокирует другие).
 func ExpandPresetOutbounds(preset *template.Preset, userVars map[string]string, target template.TargetSpec) ([]presetOutboundEntry, []ExpandWarning) {
@@ -75,7 +75,7 @@ func ExpandPresetOutbounds(preset *template.Preset, userVars map[string]string, 
 		return nil, nil
 	}
 
-	// === 1. Build varsMap (тот же паттерн что в ExpandPreset). ===
+	// === 1. Build varsMap (тот же паттерн что в ExpandPresetForNodes). ===
 	varsMap := make(map[string]string, len(preset.Vars))
 	for _, v := range preset.Vars {
 		if userVal, ok := userVars[v.Name]; ok && userVal != "" {
@@ -214,7 +214,8 @@ func applyOutboundUpdate(target, patch configtypes.Direction) configtypes.Direct
 			// "ключ удалён", merge копировал его как живое значение, и emitter
 			// выдавал "interval":null → sing-box падал с invalid duration "".
 			// Такие null'ы залипли в state.json у пользователей, поэтому чтение
-			// обязано их игнорировать, а не переносить в merged.
+			// обязано их игнорировать, а не переносить в merged. Удаление ключа
+			// человеком (null с Explicit) применяет applyUpdatesToBase.
 			if v == nil {
 				continue
 			}
@@ -233,8 +234,7 @@ func applyOutboundUpdate(target, patch configtypes.Direction) configtypes.Direct
 	if patch.Auto != nil {
 		out.Auto = patch.Auto
 	}
-	// Disabled приходит через map-патч (см. applyOutboundUpdatePatch): там
-	// отсутствие ключа отличимо от false, а в типизированной форме — нет.
+	// Disabled не патчится: выключение — свойство записи состояния.
 	return out
 }
 
@@ -283,6 +283,11 @@ type DanglingRuleOptions struct {
 	// Final — route.final собранного конфига; пусто или не в finalTags —
 	// увести некуда, правило снимается.
 	Final string
+}
+
+// sendsToFinal — правило на target уводится на route.final, а не снимается.
+func (o DanglingRuleOptions) sendsToFinal(target string, finalTags map[string]bool) bool {
+	return o.DroppedGroups[target] && o.Final != "" && finalTags[o.Final]
 }
 
 // CleanDanglingOutboundsInRouteRules чистит rule.outbound ссылки в
@@ -371,7 +376,7 @@ func CleanDanglingOutboundsInRouteRules(routeRaw json.RawMessage, finalTags map[
 		if name == "" {
 			name = fmt.Sprintf("Route rule #%d", i)
 		}
-		if opts.DroppedGroups[target] && opts.Final != "" && finalTags[opts.Final] {
+		if opts.sendsToFinal(target, finalTags) {
 			cloned := make(map[string]interface{}, len(m))
 			for k, v := range m {
 				cloned[k] = v

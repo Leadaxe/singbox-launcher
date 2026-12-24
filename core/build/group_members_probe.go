@@ -3,7 +3,69 @@ package build
 import (
 	"encoding/json"
 	"strings"
+
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 )
+
+// DirectionServerCount — сколько серверов собралось бы в Направлении tag: члены
+// группы после последнего рубежа без опций Направления, двойника `-auto` и
+// служебных заглушек. Судит та же генерация состава, что у сборки. ok=false —
+// она не удалась, судить не по чему. st не меняется.
+func DirectionServerCount(st *state.State, td *template.TemplateData, tag string) (int, bool) {
+	if st == nil || td == nil || len(st.Sources) == 0 {
+		return 0, false
+	}
+	target := TargetSpecFromState(st)
+	pc := generatorInput(st, td, target, false)
+	if target.IsRemote() {
+		pc.BuildTarget = &configtypes.BuildTarget{GOOS: target.GOOS}
+		if CoreVersionForTarget != nil {
+			pc.BuildTarget.CoreVersion = CoreVersionForTarget(target)
+		}
+	}
+	settings := make(map[string]string, len(st.Vars))
+	for _, v := range st.Vars {
+		settings[v.Name] = v.Value
+	}
+	opts := config.NewDirectionBuildOptions(td, settings, target)
+	opts.DryRun = true
+	notServer := map[string]bool{opts.BlockTag: true, opts.DirectTag: true}
+	found := false
+	for _, d := range pc.ParserConfig.Outbounds {
+		if d.Tag != tag || d.Disabled {
+			continue
+		}
+		found = true
+		notServer[d.AutoTag()] = true
+		for _, t := range d.AddOutbounds {
+			notServer[strings.TrimSpace(t)] = true
+		}
+	}
+	if !found {
+		return 0, false
+	}
+	for _, t := range opts.SystemTags {
+		notServer[t] = true
+	}
+	res, err := config.GenerateOutboundsFromParserConfig(pc, map[string]int{}, nil, opts)
+	if err != nil || res == nil {
+		return 0, false
+	}
+	members, ok := GroupMembersAfterSanitize(res.OutboundsJSON, res.EndpointsJSON, opts.SystemTags, tag)
+	if !ok {
+		return 0, true // группы в итоге нет — в Направлении нет ничего
+	}
+	n := 0
+	for _, m := range members {
+		if m != "" && !notServer[m] {
+			n++
+		}
+	}
+	return n, true
+}
 
 // GroupMembersAfterSanitize — состав группы tag, каким он уйдёт в
 // config.json: сгенерированные outbounds/endpoints проходят финальный рубеж

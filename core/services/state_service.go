@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"singbox-launcher/core/events"
-	"singbox-launcher/core/state"
 )
 
 // DefaultAutoPingMaxProxies — soft cap for the auto-ping-after-connect storm.
@@ -32,9 +31,8 @@ type StateService struct {
 	LauncherVersionCheckInProgress bool
 
 	// Auto-update configuration
-	AutoUpdateEnabled        bool
-	AutoUpdateFailedAttempts int
-	AutoUpdateMutex          sync.Mutex
+	AutoUpdateEnabled bool
+	AutoUpdateMutex   sync.Mutex
 
 	// Auto-ping proxies 5s after VPN connects (default on).
 	AutoPingAfterConnect      bool
@@ -58,6 +56,8 @@ type StateService struct {
 	// Restart button. Cleared on successful Restart.
 	ConfigStale      bool
 	ConfigStaleMutex sync.RWMutex
+	// configStaleGen растёт на каждом MarkConfigStale (ClearConfigStaleSince).
+	configStaleGen uint64
 
 	// EventBus — optional, set by AppController when constructing the service.
 	// If non-nil, dirty-marker mutators publish StateChanged events so UI can
@@ -75,10 +75,9 @@ type StateService struct {
 // NewStateService creates and initializes a new StateService instance.
 func NewStateService() *StateService {
 	return &StateService{
-		AutoUpdateEnabled:        true,
-		AutoUpdateFailedAttempts: 0,
-		AutoPingAfterConnect:     true,
-		AutoPingMaxProxies:       DefaultAutoPingMaxProxies,
+		AutoUpdateEnabled:    true,
+		AutoPingAfterConnect: true,
+		AutoPingMaxProxies:   DefaultAutoPingMaxProxies,
 	}
 }
 
@@ -160,40 +159,44 @@ func (s *StateService) MarkConfigStale() {
 	s.ConfigStaleMutex.Lock()
 	wasDirty := s.ConfigStale
 	s.ConfigStale = true
+	s.configStaleGen++
 	s.ConfigStaleMutex.Unlock()
 	if !wasDirty {
 		s.publishStateChanged([]string{"restart_dirty"})
 	}
 }
 
-// ClearConfigStale sets ConfigStale=false (called on successful sing-box restart).
-func (s *StateService) ClearConfigStale() {
-	s.ConfigStaleMutex.Lock()
-	wasDirty := s.ConfigStale
-	s.ConfigStale = false
-	s.ConfigStaleMutex.Unlock()
-	if wasDirty {
-		s.publishStateChanged([]string{"restart_dirty_cleared"})
-	}
+// ConfigStaleGen — отметка для ClearConfigStaleSince. Берётся ДО чтения
+// состояния, из которого идёт сборка.
+func (s *StateService) ConfigStaleGen() uint64 {
+	s.ConfigStaleMutex.RLock()
+	defer s.ConfigStaleMutex.RUnlock()
+	return s.configStaleGen
 }
 
-// ApplyDiff (SPEC 045 phase 4.1) — atomically translates a state.Diff into
-// dirty-marker flags following the canonical mapping:
-//
-//	Diff.AffectsParser()   → MarkCacheStale()
-//	Diff.AffectsTemplate() → MarkConfigStale()
-//
-// Called by Configurator presenter after a successful state.Save. Idempotent:
-// if Diff.IsEmpty() — no-op.
-func (s *StateService) ApplyDiff(d state.Diff) {
-	if d.IsEmpty() {
-		return
+// ClearConfigStaleSince снимает ConfigStale, если с отметки gen состояние не
+// меняли. Правка, сохранённая во время сборки, в этот config.json не попала —
+// признак остаётся, и следующая сборка её заберёт.
+func (s *StateService) ClearConfigStaleSince(gen uint64) {
+	s.clearConfigStaleIf(func() bool { return s.configStaleGen == gen })
+}
+
+// ClearConfigStale sets ConfigStale=false (called on successful sing-box restart).
+func (s *StateService) ClearConfigStale() {
+	s.clearConfigStaleIf(func() bool { return true })
+}
+
+// clearConfigStaleIf проверяет условие и снимает признак под одним замком:
+// MarkConfigStale между ними потерялся бы.
+func (s *StateService) clearConfigStaleIf(cond func() bool) {
+	s.ConfigStaleMutex.Lock()
+	cleared := s.ConfigStale && cond()
+	if cleared {
+		s.ConfigStale = false
 	}
-	if d.AffectsParser() {
-		s.MarkCacheStale()
-	}
-	if d.AffectsTemplate() {
-		s.MarkConfigStale()
+	s.ConfigStaleMutex.Unlock()
+	if cleared {
+		s.publishStateChanged([]string{"restart_dirty_cleared"})
 	}
 }
 
@@ -266,35 +269,4 @@ func (s *StateService) SetAutoUpdateEnabled(enabled bool) {
 	s.AutoUpdateMutex.Lock()
 	defer s.AutoUpdateMutex.Unlock()
 	s.AutoUpdateEnabled = enabled
-}
-
-// GetAutoUpdateFailedAttempts safely gets the auto-update failed attempts count.
-func (s *StateService) GetAutoUpdateFailedAttempts() int {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	return s.AutoUpdateFailedAttempts
-}
-
-// IncrementAutoUpdateFailedAttempts safely increments the auto-update failed attempts count.
-func (s *StateService) IncrementAutoUpdateFailedAttempts() {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	s.AutoUpdateFailedAttempts++
-}
-
-// ResetAutoUpdateFailedAttempts safely resets the auto-update failed attempts count.
-func (s *StateService) ResetAutoUpdateFailedAttempts() {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	s.AutoUpdateFailedAttempts = 0
-}
-
-// ResumeAutoUpdate resumes automatic updates after successful manual update.
-func (s *StateService) ResumeAutoUpdate() {
-	s.AutoUpdateMutex.Lock()
-	defer s.AutoUpdateMutex.Unlock()
-	s.AutoUpdateFailedAttempts = 0
-	if !s.AutoUpdateEnabled {
-		s.AutoUpdateEnabled = true
-	}
 }

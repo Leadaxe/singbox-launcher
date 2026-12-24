@@ -73,6 +73,23 @@ func sanitizeOutboundRefs(outbounds *[]configtypes.Direction) {
 					log.Printf("state: dropping empty USER patch on outbound %q (it only masked template/preset values)", ob.Tag)
 					continue
 				}
+				// Выключение живёт только в записи: его пишет переключатель в
+				// списке Направлений. Прежняя миграция клала его и в правку.
+				// true переезжает в запись. false отбрасывается: он значил бы
+				// «включить то, что выключил шаблон или пресет», но пресет такого
+				// поля не несёт, а выключенное в шаблоне попадает в запись при
+				// первом заполнении, и включает его тот же переключатель.
+				if off, ok := u.Patch["disabled"].(bool); ok && u.Ref == configtypes.RefUser {
+					ob.Disabled = ob.Disabled || off
+					delete(u.Patch, "disabled")
+					if len(u.Patch) == 0 {
+						continue
+					}
+					// Рядом с выключением пустое поле было правкой человека, а не
+					// артефактом (проверка выше его пропустила). Без отметки
+					// следующая загрузка сняла бы его.
+					u.Explicit = u.Explicit || isAllEmptyPatch(u.Patch)
+				}
 				validUpdates = append(validUpdates, u)
 			}
 			ob.Updates = validUpdates
@@ -110,9 +127,8 @@ func validUpdateRef(ref string) bool {
 // isAllEmptyPatch — патч, в котором нет ни одного осмысленного значения.
 //
 // Пустыми считаем nil (кроме ключа `auto`: явный null там означает
-// «двойник выключен»), "", {} и []. Нулевые числа и false — осмысленны
-// (`disabled:false` включает направление обратно), поэтому патч с ними
-// пустым не считается. Зеркало build.dropEmptyOverrides; живёт здесь
+// «двойник выключен»), "", {} и []. Нулевые числа и false — осмысленны,
+// поэтому патч с ними пустым не считается. Зеркало build.dropEmptyOverrides; живёт здесь
 // отдельно, потому что state — leaf-пакет и build импортировать не может.
 func isAllEmptyPatch(patch map[string]interface{}) bool {
 	if len(patch) == 0 {

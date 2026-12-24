@@ -61,6 +61,8 @@ then Disable | Enable | Replace <path> = <value>
     a `matches` condition on the same path; `$$` = `$`):
     - `replace_mode: set` (default) — write the whole value; the path is
       created if absent (`tls.server_name` on a node without it);
+      with `create_missing: false` (checkbox «Create the field if the node has
+      none», on by default) a node without the field is left unchanged;
     - `replace_mode: substitute` — replace only what is found inside the
       value: `substitute` — plain text (as the L×Box code does), empty — the
       pattern of the condition on the same path (a regex for `matches`); empty `target_path` — in every leaf of the node.

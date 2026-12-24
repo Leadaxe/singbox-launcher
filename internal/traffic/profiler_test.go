@@ -133,7 +133,7 @@ func TestProfiler_IssueClassification_TcpRstEarly(t *testing.T) {
 		t.Fatalf("want 1 close event, got %d", len(events))
 	}
 	e := events[0]
-	if !e.HasIssue(IssueTcpRstEarly) {
+	if !hasIssue(e, IssueTcpRstEarly) {
 		t.Errorf("want TcpRstEarly issue, got %+v", e.Issues)
 	}
 	if e.Kind != EventTCPClose {
@@ -153,7 +153,7 @@ func TestProfiler_IssueClassification_DnsTimeout(t *testing.T) {
 	if len(out) != 1 {
 		t.Fatalf("want 1 event, got %d", len(out))
 	}
-	if !out[0].HasIssue(IssueDnsTimeout) {
+	if !hasIssue(out[0], IssueDnsTimeout) {
 		t.Errorf("want DnsTimeout issue, got %+v", out[0].Issues)
 	}
 }
@@ -258,4 +258,13 @@ func TestDNSFromStreamSuppressesLogDNS(t *testing.T) {
 	}); len(out) != 1 {
 		t.Fatalf("после снятия флага ждём событие из лога, got %d", len(out))
 	}
+}
+
+func hasIssue(e TrafficEvent, k IssueKind) bool {
+	for _, i := range e.Issues {
+		if i.Kind == k {
+			return true
+		}
+	}
+	return false
 }

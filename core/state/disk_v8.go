@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -65,16 +66,6 @@ const SchemaNameV8 = "sources_v8"
 // SchemaNameV9 — имя схемы v9 (поле name объекта meta.schema).
 const SchemaNameV9 = "sources_v9"
 
-// SchemaMetaV9 — значение meta.schema файла v9: ОБЪЕКТ, а не строка. Сборки до
-// v9 (2.4.x и develop до SPEC 188) читают любой meta.version >= 8 разбором v8
-// и ссылки srs-правил ищут на записи: v9 они прочли бы молча, с потерей всех
-// srs-правил при первом сохранении Конфигуратора. На объекте в строковом поле
-// их разбор падает с ошибкой — файл отвергается целиком. min_reader — мажор,
-// который файл читать умеет.
-func SchemaMetaV9() json.RawMessage {
-	return json.RawMessage(`{"name":"` + SchemaNameV9 + `","min_reader":` + strconv.Itoa(SchemaVersionV9) + `}`)
-}
-
 // diskStateV8 — корневая модель на диске v8. Используется ТОЛЬКО внутри
 // marshalDisk / parseV8 (порядок полей = порядок ключей файла).
 type diskStateV8 struct {
@@ -84,6 +75,7 @@ type diskStateV8 struct {
 	Rules      []Rule                  `json:"rules"`
 	Vars       []SettingVar            `json:"vars,omitempty"`
 	DNS        DNSOptions              `json:"dns"`
+	Mixins     []mixin.Mixin           `json:"mixins,omitempty"`
 	Warp       *WarpAccountsSection    `json:"warp,omitempty"`
 }
 
@@ -137,6 +129,7 @@ func parseV8(data []byte) (*State, error) {
 		Vars:               raw.Vars,
 		Rules:              raw.Rules,
 		DNS:                raw.DNS,
+		Mixins:             withMixinIDs(raw.Mixins),
 		WarpAccounts:       raw.Warp,
 		RulesLibraryMerged: true,
 	}

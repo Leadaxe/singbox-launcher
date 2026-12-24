@@ -76,11 +76,7 @@ func MigrateOutboundsToReferencedShape(
 	// presetUpdatesByTag[tag] = []OutboundUpdate в rule order.
 	presetUpdatesByTag := make(map[string][]configtypes.OutboundUpdate)
 	// Preset add bodies by tag (mode=add) — для preset_id classify.
-	type presetAdd struct {
-		ID   string
-		Body configtypes.Direction
-	}
-	presetAddByTag := make(map[string]presetAdd)
+	presetAddByTag := make(map[string]*template.Preset)
 
 	for _, rule := range rules {
 		if rule.Kind != state.RuleKindPreset || !rule.Enabled || rule.Ref == "" {
@@ -103,7 +99,7 @@ func MigrateOutboundsToReferencedShape(
 			switch entry.Mode {
 			case "add":
 				if _, dup := presetAddByTag[entry.Config.Tag]; !dup {
-					presetAddByTag[entry.Config.Tag] = presetAdd{ID: p.ID, Body: entry.Config}
+					presetAddByTag[entry.Config.Tag] = p
 				}
 			case "update":
 				patch := outboundConfigToPatchMap(entry.Config)
@@ -128,13 +124,12 @@ func MigrateOutboundsToReferencedShape(
 			// через ApplyPresetOutboundsToParserConfig; чтобы diff показал только
 			// реально юзерские правки, сравниваем против merged_base а не tmplBody.
 			mergedBase := applyUpdatesToBase(tmplBody, presetUpdatesByTag[ob.Tag])
-			diff := OutboundFieldDiff(*ob, mergedBase)
-			ob.Ref = configtypes.RefTemplate
 			// explicit=false: это миграция старого состояния, а не правка
 			// пользователя. Пустые значения здесь — артефакт формата, и
-			// чистить их надо как прежде.
-			ob.Updates = UpsertUserPatch(ob.Updates, diff, false)
-			stripReferencedBody(ob)
+			// чистить их надо как прежде. Тип — тоже: до Направлений эти записи
+			// бывали urltest.
+			ob.Type = mergedBase.Type
+			bindDirectionToBase(ob, configtypes.RefTemplate, mergedBase, false)
 			changed = true
 			continue
 		}
@@ -142,17 +137,52 @@ func MigrateOutboundsToReferencedShape(
 		if pa, ok := presetAddByTag[ob.Tag]; ok {
 			// Для preset add'ов merged_base = просто add body (preset add'ы не
 			// получают patches от других presetов в текущей модели).
-			diff := OutboundFieldDiff(*ob, pa.Body)
-			ob.Ref = pa.ID
-			// explicit=false: это миграция старого состояния, а не правка
-			// пользователя. Пустые значения здесь — артефакт формата, и
-			// чистить их надо как прежде.
-			ob.Updates = UpsertUserPatch(ob.Updates, diff, false)
-			stripReferencedBody(ob)
-			changed = true
+			//
+			// Пустой отбор или состав здесь — правка: группу пресета все версии
+			// писали с полным телом. Оболочку из импорта старого бэкапа отличает
+			// bindDirectionToBase.
+			if body, ok := presetGroupBody(pa, ob.Tag, target); ok {
+				bindDirectionToBase(ob, pa.ID, body, true)
+				changed = true
+			}
 			continue
 		}
 		// No match — настоящий direct entry, leave as-is.
 	}
 	return changed
+}
+
+// bindDirectionToBase — собственная запись становится ссылкой ref на шаблон или
+// пресет, а её отличия от base ложатся USER-патчем поверх. Одно правило для
+// загрузки (MigrateOutboundsToReferencedShape) и для включения пресета
+// (SyncOutboundsWithTemplate).
+//
+// explicit — см. UpsertUserPatch: пустой отбор или состав в записи — правка
+// человека (true) или артефакт старого формата (false). Ключ options, которого в
+// записи нет, берётся из base, если запись не помнит его удалённым
+// (EditDirection): бэкап, например, переносит не все опции. Запись из одного
+// имени (HasOwnBody) правок не несёт вовсе, а заданная пустой (IsSetEmpty) не
+// берёт из base и options.
+func bindDirectionToBase(ob *configtypes.Direction, ref string, base configtypes.Direction, explicit bool) {
+	form := *ob
+	explicit = explicit && ob.HasOwnBody()
+	setEmpty := explicit && ob.IsSetEmpty()
+	// Группа, пережившая пресет, теряет комментарий шаблона
+	// (SyncPresetGroups): пустой комментарий — не правка.
+	if form.Comment == "" {
+		form.Comment = base.Comment
+	}
+	ob.Ref = ref
+	gone := map[string]bool{}
+	for _, k := range deletedOptions(ob.Updates) {
+		gone[k] = true
+	}
+	var deleted []string
+	for _, k := range missingOptions(form.Options, base.Options) {
+		if setEmpty || gone[k] {
+			deleted = append(deleted, k)
+		}
+	}
+	ob.Updates = UpsertUserPatch(ob.Updates, markDeletedOptions(OutboundFieldDiff(form, base), deleted), explicit)
+	stripReferencedBody(ob)
 }

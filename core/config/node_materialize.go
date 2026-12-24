@@ -234,8 +234,11 @@ func outboundMapOf(node *configtypes.ParsedNode) map[string]interface{} {
 	writePort := schemeHasRootField(node.Scheme, "server_port")
 	_, hasServer := src["server"]
 	_, hasPort := src["server_port"]
-	addServer := writeServer && !hasServer && node.Server != ""
-	addPort := writePort && !hasPort && node.Port > 0
+	// Тело со списком `servers[]` адрес уже несёт: поля корня рядом со списком
+	// ядро отвергает (openvpn-client).
+	_, hasList := src["servers"]
+	addServer := writeServer && !hasServer && !hasList && node.Server != ""
+	addPort := writePort && !hasPort && !hasList && node.Port > 0
 	if !addServer && !addPort {
 		return src
 	}

@@ -113,7 +113,8 @@ func Log(prefix string, level Level, format string, args ...interface{}) {
 
 // SetInternalLogSink sets an optional callback for the diagnostics log viewer.
 // The callback receives (level, line) for every Log() call and must not block.
-// Call ClearInternalLogSink when the viewer window is closed.
+// Call ClearInternalLogSink when the viewer window is closed; a Log() call
+// already in progress may still invoke fn after that.
 func SetInternalLogSink(fn func(Level, string)) {
 	internalLogSinkMu.Lock()
 	defer internalLogSinkMu.Unlock()

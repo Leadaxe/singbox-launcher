@@ -29,7 +29,6 @@ package debugapi
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -286,51 +285,52 @@ func (s *Server) backupImportWith(w http.ResponseWriter, r *http.Request, acc st
 		return
 	}
 
-	acc.mu.Lock()
-	defer acc.mu.Unlock()
-	st, err := acc.load()
-	if errors.Is(err, state.ErrNotFound) {
-		// Свежая установка — это НЕ «цели нет». Импорт восстанавливает
-		// настройку целиком, и самый естественный сценарий переноса («новая
-		// машина, вот файл») отвечал бы 404 на пустом каталоге. Сливаем в
-		// чистое состояние: результат неотличим от настроенного руками (П1),
-		// а Save ниже и создаёт файл.
-		//
-		// У GET /backup/export поведение обратное и остаётся прежним: снимать
-		// нечего, и пустой файл там был бы враньём о содержимом машины.
-		st, err = state.New(), nil
-	}
-	if err != nil {
-		writeJSON(w, stateErrStatus(err), map[string]any{"error": "load state: " + err.Error()})
+	// create=true: свежая установка — это НЕ «цели нет». Импорт
+	// восстанавливает настройку целиком, и самый естественный сценарий переноса
+	// («новая машина, вот файл») отвечал бы 404 на пустом каталоге. Сливаем в
+	// чистое состояние: результат неотличим от настроенного руками (П1), а
+	// запись и создаёт файл.
+	//
+	// У GET /backup/export поведение обратное и остаётся прежним: снимать
+	// нечего, и пустой файл там был бы враньём о содержимом машины.
+	loaded := false
+	var importErr error
+	var res *backup.ImportResult
+	err = acc.update(true, func(st *state.State) error {
+		loaded = true
+		importOpts := backup.ImportOptions{
+			KnownOutbounds: s.knownOutboundsFor(st),
+			KnownPresets:   s.knownPresetIDs(),
+			// SPEC 129: объявления шаблона приёмника — перенос корневых
+			// `dns_<tag>_<var>` файла, нормы записи, типы каналов для Н9.
+			RecordVars: s.recordVarDeclsFor(st),
+		}
+		// Тег блокировки и системные теги шаблона — те же, что у UI-импорта:
+		// ими становится `include_block`, и ими проверяются строки `include`.
+		if td, terr := s.facade.LoadTemplate(); terr == nil && td != nil {
+			importOpts.BlockTag = td.DirectionBlockTag()
+			importOpts.SystemTags = td.SystemOutboundTags()
+		}
+		if res, importErr = backup.ImportFile(st, file, importOpts); importErr != nil {
+			return importErr
+		}
+		// Тот же шов, что у UI-импорта (settings_backup.go): Import заменил
+		// Rules[] мимо диска, а загрузчик собирает legacy-вид CustomRules из
+		// канона — без пересборки inline/srs-правила терялись бы на следующей
+		// загрузке (issue #111).
+		state.RebuildLegacyRuleView(st)
+		return nil
+	})
+	switch {
+	case err == nil:
+	case !loaded:
+		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 		return
-	}
-
-	importOpts := backup.ImportOptions{
-		KnownOutbounds: s.knownOutboundsFor(st),
-		KnownPresets:   s.knownPresetIDs(),
-		// SPEC 129: объявления шаблона приёмника — перенос корневых
-		// `dns_<tag>_<var>` файла, нормы записи, типы каналов для Н9.
-		RecordVars: s.recordVarDeclsFor(st),
-	}
-	// Тег блокировки и системные теги шаблона — те же, что у UI-импорта:
-	// ими становится `include_block`, и ими проверяются строки `include`.
-	if td, terr := s.facade.LoadTemplate(); terr == nil && td != nil {
-		importOpts.BlockTag = td.DirectionBlockTag()
-		importOpts.SystemTags = td.SystemOutboundTags()
-	}
-	res, err := backup.ImportFile(st, file, importOpts)
-	if err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "import: " + err.Error()})
+	case importErr != nil:
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "import: " + importErr.Error()})
 		return
-	}
-	// Тот же шов, что у UI-импорта (settings_backup.go): Import заменил
-	// Rules[] мимо диска, а загрузчик собирает legacy-вид CustomRules из
-	// канона — без пересборки inline/srs-правила терялись бы на следующей
-	// загрузке (issue #111).
-	state.RebuildLegacyRuleView(st)
-
-	if err := acc.save(st); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save state: " + err.Error()})
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	// Пересборка — тем же путём, что у UI: состояние и config.json обязаны
@@ -362,6 +362,7 @@ func (s *Server) backupImportWith(w http.ResponseWriter, r *http.Request, acc st
 			"added_folders":         res.AddedFolders,
 			"updated_folders":       res.UpdatedFolders,
 			"added_chains":          res.AddedChains,
+			"added_mixins":          res.AddedMixins,
 		},
 		"config_rebuilt": rebuild && rebuildErr == "",
 	}
@@ -426,9 +427,9 @@ func (s *Server) knownPresetIDs() []string {
 // мимо /help и описан мимо роутера.
 func (s *Server) backupEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"GET", "/backup/formats", true, "Backup formats this build reads and writes", s.handleBackupFormats},
-		{"GET", "/backup/export", true, "Export settings as an LX Backup file (format 1.0)", s.handleBackupExport},
-		{"POST", "/backup/import", true, "Import an LX Backup file (either format) into the state", s.handleBackupImport},
+		{"GET", "/backup/formats", ClassRead, true, "Backup formats this build reads and writes", s.handleBackupFormats},
+		{"GET", "/backup/export", ClassRead, true, "Export settings as an LX Backup file (format 1.0)", s.handleBackupExport},
+		{"POST", "/backup/import", ClassDangerous, true, "Import an LX Backup file (either format) into the state", s.handleBackupImport},
 	}
 }
 

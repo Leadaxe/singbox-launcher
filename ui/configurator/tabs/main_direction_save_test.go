@@ -11,7 +11,7 @@ import (
 
 // Save окна источника: отказ сохранения, оставляющего главное Направление
 // без серверов (контракт 1.1.221), — для узла в папке и позиции цепочки.
-func TestMainDirectionRefusalForSave(t *testing.T) {
+func TestLinkRefusalForSaveMainDirection(t *testing.T) {
 	td, err := wizardtemplate.LoadTemplateData(repoRootLayout())
 	if err != nil {
 		t.Fatal(err)
@@ -45,14 +45,14 @@ func TestMainDirectionRefusalForSave(t *testing.T) {
 		edited := wizardmodels.Source{Node: server("a", "a.example.com")}
 		edited.Node.Detour = viaMain
 		link := wizardmodels.NodeLink{FolderID: "01F", Tag: "a"}
-		if got := mainDirectionRefusalForSave(m, true, link, -1, &edited, nil); got != refusal {
+		if got := linkRefusalForSave(m, true, link, -1, &edited, nil); got != refusal {
 			t.Fatalf("отказ: %q", got)
 		}
 		if m.Sources[0].Nodes[0].Detour != nil {
 			t.Fatal("проверка изменила живую модель")
 		}
 		m.Sources[0].Nodes = append(m.Sources[0].Nodes, server("b", "b.example.com"))
-		if got := mainDirectionRefusalForSave(m, true, link, -1, &edited, nil); got != "" {
+		if got := linkRefusalForSave(m, true, link, -1, &edited, nil); got != "" {
 			t.Fatalf("отказ при втором сервере: %q", got)
 		}
 	})
@@ -69,7 +69,7 @@ func TestMainDirectionRefusalForSave(t *testing.T) {
 		m.GlobalOutbounds[0].Filters = map[string]interface{}{"tag": "/^via$/"}
 		edited := chain
 		edited.Hops = []wizardmodels.NodeLink{*viaMain, {Tag: "b"}}
-		if got := mainDirectionRefusalForSave(m, false, wizardmodels.NodeLink{}, 2, &edited, nil); got != refusal {
+		if got := linkRefusalForSave(m, false, wizardmodels.NodeLink{}, 2, &edited, nil); got != refusal {
 			t.Fatalf("отказ цепочки: %q", got)
 		}
 	})

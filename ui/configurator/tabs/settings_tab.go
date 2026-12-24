@@ -164,7 +164,7 @@ func maybeRefreshSettingsAfterVarChange(gs *wizardpresentation.GUIState, td *wiz
 // (model.DNSStrategy / DNSFinal / DefaultDomainResolver), которое рисует
 // DNS-вкладка и которое ПЕРЕЗАПИСЫВАЕТ SettingsVars перед сборкой
 // (SyncDNSModelToSettingsVars, dns_settings_vars.go:97-110, вызывается из
-// buildConfigFromModel). Если on_change поменял dns_strategy/dns_final/
+// modelBuildInputs). Если on_change поменял dns_strategy/dns_final/
 // dns_default_domain_resolver только в SettingsVars, эта запись потеряется
 // молча на первой же сборке конфига — правку обязаны увидеть И зеркальное
 // поле, И DNS-вкладка.
@@ -193,7 +193,6 @@ func syncDNSMirrorFieldFromSettingsVars(model *wizardmodels.WizardModel, name st
 		model.DNSFinal = strings.TrimSpace(v)
 	case wizardmodels.VarDNSDefaultDomainResolver:
 		model.DefaultDomainResolver = strings.TrimSpace(v)
-		model.DefaultDomainResolverUnset = false
 	}
 }
 
@@ -458,6 +457,18 @@ func settingsVarIsMultiline(vd wizardtemplate.TemplateVar) bool {
 // settingsMultilineRows — число строк, видимых в многострочном поле Settings.
 const settingsMultilineRows = 3
 
+// wheelVarRow — строка переменной под слоем колеса: колесо над полем двигает
+// вкладку, а не уходит во внутреннюю прокрутку поля. Многострочное поле
+// забирает колесо, только когда текст в него не помещается.
+func wheelVarRow(wheel *components.WheelThrough, vd wizardtemplate.TemplateVar, row fyne.CanvasObject) fyne.CanvasObject {
+	e := settingsMultilineEntry(vd, row)
+	if e == nil {
+		return wheel.Wrap(row)
+	}
+	wrapped, _ := wheel.WrapMultiline(row, e)
+	return wrapped
+}
+
 // settingsMultilineEntry — многострочное поле строки переменной; nil, если
 // переменная рисуется не им.
 func settingsMultilineEntry(vd wizardtemplate.TemplateVar, row fyne.CanvasObject) *widget.Entry {
@@ -605,25 +616,7 @@ func CreateSettingsTab(presenter *wizardpresentation.WizardPresenter) fyne.Canva
 			toolTip := wizardtemplate.VarDisplayTooltip(vd)
 			rowEnabled := wizardtemplate.VarUISatisfiedFor(vd, vi, resolved, tgt)
 			row := buildSettingsVarRow(presenter, model, td, vd, title, toolTip, rowEnabled, gs)
-			// Колесо над полем ввода двигает вкладку, а не уходит во
-			// внутреннюю прокрутку поля. Многострочное поле забирает колесо,
-			// только когда в нём есть что листать — строк больше, чем видно.
-			if e := settingsMultilineEntry(vd, row); e != nil {
-				var update func()
-				row, update = wheel.WrapWhile(row, func() bool {
-					return strings.Count(e.Text, "\n")+1 <= settingsMultilineRows
-				})
-				prev := e.OnChanged
-				e.OnChanged = func(s string) {
-					if prev != nil {
-						prev(s)
-					}
-					update()
-				}
-			} else {
-				row = wheel.Wrap(row)
-			}
-			rows.Add(row)
+			rows.Add(wheelVarRow(wheel, vd, row))
 		}
 		// SPEC 066 follow-up: trap-state warning. After SPEC 066 made `tun`
 		// user-disableable on Win/Linux, the combination tun=false +
@@ -785,7 +778,7 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		disp := strings.TrimSpace(wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget))
 		if typ == "bool" {
 			if disp != "true" && disp != "false" {
-				disp = "false"
+				disp = "false" // l10n-exempt: value of the variable
 			}
 		}
 		valLab := ttwidget.NewLabel(disp)

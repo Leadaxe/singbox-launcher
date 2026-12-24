@@ -17,6 +17,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 )
 
@@ -60,13 +61,21 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 	radio := widget.NewRadioGroup([]string{processLabel, daemonLabel}, nil)
 	radio.Required = true
 
-	persistMode := func(mode core.BackendMode) {
-		binDir := ac.FileService.Layout.Data.Bin()
-		st := locale.LoadSettings(binDir)
-		st.CoreBackendMode = string(mode)
-		if err := locale.SaveSettings(binDir, st); err != nil {
-			debuglog.WarnLog("conn.local: save core_backend_mode: %v", err)
+	// persistMode сохраняет выбор движка; не сохранился — возвращает прежний
+	// движок prev, иначе следующий запуск молча поднялся бы не на том.
+	persistMode := func(mode, prev core.BackendMode) bool {
+		if saveSettings(win, ac.FileService.Layout.Data.Bin(), func(s *locale.Settings) { s.CoreBackendMode = string(mode) }) {
+			return true
 		}
+		if err := ac.SwitchBackendMode(prev); err != nil {
+			debuglog.ErrorLog("conn.local: back to the %q engine: %v", prev, err)
+		}
+		return false
+	}
+	selectQuietly := func(label string) {
+		updatingRadio = true
+		radio.SetSelected(label)
+		updatingRadio = false
 	}
 
 	showPanels := func(daemonSelected bool) {
@@ -92,7 +101,11 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 			debuglog.InfoLog("conn.local: daemon engine not active yet: %v", err)
 			return
 		}
-		persistMode(core.BackendDaemon)
+		if !persistMode(core.BackendDaemon, core.BackendClassic) {
+			selectQuietly(processLabel)
+			showPanels(false)
+			return
+		}
 		if onChanged != nil {
 			onChanged()
 		}
@@ -105,26 +118,26 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 		daemonSelected := selected == daemonLabel
 		if !daemonSelected {
 			// Process: переключение обязано пройти (гейт — работающий VPN).
-			if ac.BackendMode() != core.BackendClassic {
+			prev := ac.BackendMode()
+			if prev != core.BackendClassic {
 				if ac.RunningState.IsRunning() {
-					updatingRadio = true
-					radio.SetSelected(daemonLabel)
-					updatingRadio = false
-					ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
+					selectQuietly(daemonLabel)
+					dialogs.ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
 					return
 				}
 				if err := ac.SwitchBackendMode(core.BackendClassic); err != nil {
-					updatingRadio = true
-					radio.SetSelected(daemonLabel)
-					updatingRadio = false
-					ShowError(win, err)
+					selectQuietly(daemonLabel)
+					dialogs.ShowError(win, err)
 					return
 				}
-				if onChanged != nil {
-					onChanged()
-				}
 			}
-			persistMode(core.BackendClassic)
+			if !persistMode(core.BackendClassic, prev) {
+				selectQuietly(daemonLabel)
+				return
+			}
+			if prev != core.BackendClassic && onChanged != nil {
+				onChanged()
+			}
 			showPanels(false)
 			return
 		}
@@ -133,7 +146,7 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 		// установки и сопряжения именно на этой панели.
 		showPanels(true)
 		if ac.RunningState.IsRunning() && ac.BackendMode() != core.BackendDaemon {
-			ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
+			dialogs.ShowErrorText(win, locale.T("Connection settings"), locale.T("Stop the VPN before switching the core engine."))
 			return
 		}
 		trySwitchToDaemon()

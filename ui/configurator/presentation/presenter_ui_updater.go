@@ -20,6 +20,8 @@
 //   - business/loader.go - вызывает методы UIUpdater при загрузке конфигурации
 package presentation
 
+import "singbox-launcher/internal/locale"
+
 // RefreshOutboundsConfiguratorList пересобирает список конфигуратора
 // Направлений (SPEC 117 W5: полезный остаток снесённого транспорта
 // UpdateParserConfig(text) — сам текстовый транспорт мёртв с SPEC 104).
@@ -90,7 +92,7 @@ func (p *WizardPresenter) UpdateSaveButtonText(text string) {
 			p.guiState.SaveButton.Disable()
 			return
 		}
-		p.guiState.SaveButton.SetText(text)
+		p.guiState.SaveButton.SetText(locale.T(text))
 		if gate := p.guiState.SaveGateAllows; gate != nil && !gate() {
 			p.guiState.SaveButton.Hide()
 			p.guiState.SaveButton.Disable()

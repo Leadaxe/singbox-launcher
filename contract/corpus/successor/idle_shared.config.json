@@ -1,0 +1,56 @@
+{
+  "_": "Общий сон задан — действует он: свой срок узла и явный ноль уступают. Прочие ключи lx не меняются.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "lx": {
+      "detour": {
+        "mtu_align": "off"
+      },
+      "masque": {
+        "idle_timeout": "15m"
+      }
+    },
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "unset",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2"
+      },
+      {
+        "type": "masque",
+        "tag": "same",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "idle_timeout": "15m"
+      },
+      {
+        "type": "masque",
+        "tag": "five",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "idle_timeout": "5m"
+      },
+      {
+        "type": "masque",
+        "tag": "zero",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "idle_timeout": "0s"
+      }
+    ],
+    "endpoints": []
+  }
+}

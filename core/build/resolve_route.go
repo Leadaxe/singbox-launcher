@@ -129,7 +129,7 @@ type ResolvedRouteRule struct {
 	InactiveReason string
 }
 
-// ResolvedRoute — результат ResolveRoute().
+// ResolvedRoute — результат ResolveRouteTagged().
 type ResolvedRoute struct {
 	RuleSets []ResolvedRouteRuleSet
 	Rules    []ResolvedRouteRule
@@ -140,28 +140,7 @@ type ResolvedRoute struct {
 	Warnings []template.TemplateWarning
 }
 
-// ResolveRoute — единая точка резолва route section.
-//
-// Аргументы:
-//   - state         — v6 state (Rules с preset/inline/srs)
-//   - td            — TemplateData (presets с rule_set + routing rule)
-//   - dataDir       — для резолва local SRS paths (preset remote rule_set)
-//   - srsCachedPaths — map[ссылка набора → путь к скачанному файлу] для kind=srs
-//     (CollectSrsCachedPaths; копия привязана к ссылке, а не к правилу)
-//
-// Возвращает ResolvedRoute. RuleSets дедуплицированы по tag (first-wins);
-// Rules в порядке state.Rules.
-func ResolveRoute(
-	state *corestate.State,
-	td *template.TemplateData,
-	dataDir paths.DataDir,
-	srsCachedPaths map[string]string,
-	target template.TargetSpec,
-) ResolvedRoute {
-	return ResolveRouteWithGlobals(state, td, dataDir, srsCachedPaths, target, nil)
-}
-
-// ResolveRouteWithGlobals — ResolveRoute с доступом тела пресета к ГЛОБАЛЬНЫМ
+// ResolveRouteWithGlobals — раскрытие правил с доступом тела пресета к ГЛОБАЛЬНЫМ
 // переменным шаблона (SPEC 106, разрыв G3). Пресет может ссылаться на
 // настройку со вкладки Settings (@tun, @resolve_strategy), не объявляя её у
 // себя; локальная переменная с тем же именем всегда сильнее. Объявления
@@ -290,7 +269,7 @@ func resolvePresetRouteRule(
 	presetLabel := p.DisplayLabel()
 	policy := RulePolicy(rule, globalVars)
 
-	// RuleSets из preset.RuleSet (после ExpandPreset уже substituted + prefixed).
+	// RuleSets из preset.RuleSet (после ExpandPresetForNodes уже substituted + prefixed).
 	for _, rs := range frags.RuleSets {
 		tag, _ := rs["tag"].(string)
 		if tag == "" {
@@ -352,7 +331,7 @@ func resolvePresetRouteRule(
 			Source:      RouteSourcePreset,
 			PresetID:    p.ID,
 			PresetLabel: presetLabel,
-			Active:      true, // ExpandPreset уже отфильтровал по if/if_or
+			Active:      true, // ExpandPresetForNodes уже отфильтровал по if/if_or
 			Enabled:     rule.Enabled,
 			Num:         ruleNum(rule),
 		})

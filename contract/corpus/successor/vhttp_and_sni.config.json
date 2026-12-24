@@ -1,0 +1,53 @@
+{
+  "_": "vhttp h2 — версия 2 (откат с неё ядро не делает), auto и без ключа — версия не пишется. Без SNI новая форма проверяет цепочку сертификатов, которой у WARP нет, поэтому рядом пишется insecure: ключ сервера она сверяет и с ним.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "h2",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "vhttp": "h2",
+        "tls": {
+          "record_fragment": true
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "auto",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "vhttp": "auto"
+      },
+      {
+        "type": "masque",
+        "tag": "none",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2"
+      },
+      {
+        "type": "masque",
+        "tag": "nosni",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "disable_sni": true
+        }
+      }
+    ],
+    "endpoints": []
+  }
+}

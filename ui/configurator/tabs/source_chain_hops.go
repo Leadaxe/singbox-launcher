@@ -240,6 +240,13 @@ func collectChainHopCandidates(
 			}
 			add(corestate.NodeLink{FolderID: folderID, Tag: raw}, n.Tag, kind)
 		}
+
+		// Группа с этой цепочкой в составе, цепочка через неё, узел, чей путь
+		// ведёт сюда.
+		links := wizardbusiness.NewLinkLoops(model)
+		for i := range out {
+			out[i].Loop = out[i].Loop || links.LeadsBack(wizardbusiness.LinkHolder{SourceID: selfID}, out[i].Link)
+		}
 	}
 
 	// Направления и встроенные — в порядке объявления (он осмыслен),

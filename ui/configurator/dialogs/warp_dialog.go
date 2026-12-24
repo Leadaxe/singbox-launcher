@@ -104,6 +104,7 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 		}
 		warpWindow.Close()
 	})
+	presenter.HoldCloseWhileOpen(warpWindow)
 	warpWindow.Show()
 	if quick != nil && autoRun {
 		quick.run(map[warp.Transport]bool{warp.TransportAWG: true, warp.TransportMasque: true})
@@ -166,7 +167,7 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	// Окно фиксированного размера с обычным VScroll внутри решает это — тот же
 	// паттерн, что add_rule_dialog / preset_ref_edit (Edit Rule).
 	scrollInner := container.NewBorder(nil, nil, nil, components.NewScrollGutter(), content)
-	scroll := container.NewVScroll(scrollInner)
+	scroll := components.WheelScroll(scrollInner, container.NewVScroll)
 
 	cancelButton := widget.NewButton(locale.T("Cancel"), closeWindow)
 	createButton := widget.NewButton(locale.T("Create"), func() {
@@ -473,27 +474,31 @@ func withRegLines(err error, rep warp.RegReport) error {
 
 // cachedWG возвращает кешированную WG-регистрацию или nil (промах кеша либо
 // пользователь явно попросил новые ключи).
-func cachedWG(presenter *wizardpresentation.WizardPresenter, forceNew bool) *warp.Account {
+//
+// Зовут из фоновой горутины: модель читается в UI-потоке.
+func cachedWG(presenter *wizardpresentation.WizardPresenter, forceNew bool) (acc *warp.Account) {
 	if forceNew {
 		return nil
 	}
-	m := presenter.Model()
-	if m == nil || m.WarpAccounts == nil {
-		return nil
-	}
-	return warp.WGFromCache(m.WarpAccounts.WG)
+	presenter.InUI(func() {
+		if m := presenter.Model(); m != nil && m.WarpAccounts != nil {
+			acc = warp.WGFromCache(m.WarpAccounts.WG)
+		}
+	})
+	return acc
 }
 
 // cachedMasque — то же для MASQUE.
-func cachedMasque(presenter *wizardpresentation.WizardPresenter, forceNew bool) *warp.MasqueAccount {
+func cachedMasque(presenter *wizardpresentation.WizardPresenter, forceNew bool) (acc *warp.MasqueAccount) {
 	if forceNew {
 		return nil
 	}
-	m := presenter.Model()
-	if m == nil || m.WarpAccounts == nil {
-		return nil
-	}
-	return warp.MasqueFromCache(m.WarpAccounts.Masque)
+	presenter.InUI(func() {
+		if m := presenter.Model(); m != nil && m.WarpAccounts != nil {
+			acc = warp.MasqueFromCache(m.WarpAccounts.Masque)
+		}
+	})
+	return acc
 }
 
 // storeWG кладёт свежую регистрацию в кеш модели; на диск она уедет вместе с

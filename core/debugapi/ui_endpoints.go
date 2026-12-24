@@ -31,8 +31,8 @@ func (s *Server) EnableUI(u UIInspector) { s.ui = u }
 
 func (s *Server) uiEndpoints() []apiEndpoint {
 	return []apiEndpoint{
-		{"GET", "/debug/ui", true, "Fyne windows: canvas, overlays stack, focus (frozen-UI triage)", s.handleUISnapshot},
-		{"POST", "/debug/ui/overlays/clear", true, "Remove every canvas overlay (unfreeze a window blocked by a stale overlay)", s.handleUIClearOverlays},
+		{"GET", "/debug/ui", ClassRead, true, "Fyne windows: canvas, overlays stack, focus (frozen-UI triage)", s.handleUISnapshot},
+		{"POST", "/debug/ui/overlays/clear", ClassChange, true, "Remove every canvas overlay (unfreeze a window blocked by a stale overlay)", s.handleUIClearOverlays},
 	}
 }
 

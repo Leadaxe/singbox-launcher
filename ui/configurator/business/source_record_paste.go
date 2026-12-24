@@ -170,6 +170,7 @@ func repointRecordLinks(src *corestate.Source, oldID, newID string) {
 	}
 	fixNode := func(n *corestate.Node) {
 		fix(n.Detour)
+		fix(n.HandshakeDetour)
 		for j := range n.Hops {
 			fix(&n.Hops[j])
 		}
@@ -220,7 +221,7 @@ func flattenRecordNodesInto(rec corestate.Source, dstFolderID string) []corestat
 	copyRec := rec
 	copyRec.Nodes = make([]corestate.Node, len(rec.Nodes))
 	for i := range rec.Nodes {
-		copyRec.Nodes[i] = cloneCanonicalNodeForMove(rec.Nodes[i])
+		copyRec.Nodes[i] = cloneNodeForMove(rec.Nodes[i])
 	}
 	repointRecordLinks(&copyRec, strings.TrimSpace(rec.ID), strings.TrimSpace(dstFolderID))
 	return copyRec.Nodes

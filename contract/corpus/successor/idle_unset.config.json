@@ -1,0 +1,48 @@
+{
+  "_": "Общий сон выключен, у части узлов срок свой, у части его нет или он нулевой: такой узел не гасят, поэтому общего срока нет. Все узлы переходят без срока.",
+  "core": "1.15.0-lx.1-rc.6",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "five",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "idle_timeout": "5m"
+      },
+      {
+        "type": "masque",
+        "tag": "ten",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "idle_timeout": "10m"
+      },
+      {
+        "type": "masque",
+        "tag": "unset",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2"
+      },
+      {
+        "type": "masque",
+        "tag": "zero",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "idle_timeout": "0s"
+      }
+    ],
+    "endpoints": []
+  }
+}

@@ -1,6 +1,6 @@
 # Recon: провайдерские группы (SchemeGroup) против модели DRAFT (SPEC 117)
 
-Аудит существующего кода develop против SPECS/117-F-N-CLEAN_SOURCE_MODEL/DRAFT.md.
+Аудит существующего кода develop против SPECS/117-F-C-CLEAN_SOURCE_MODEL/DRAFT.md.
 Тема: selector/urltest из подписок → узлы SchemeGroup → будущий `Auto {members: NodeLink[], strategy}`.
 
 ## 1. Где группы рождаются (два парсера)

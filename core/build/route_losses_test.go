@@ -10,12 +10,14 @@ import (
 
 // SPEC 204 (как в L×Box, задача 784): сборка целиком. Правило с целью,
 // которой нет в конфиге, снимается при живом route.final и приходит в
-// Result своим именем; route.final на несуществующий тег уходит на vpn-1;
+// Result своим именем; route.final на несуществующий тег уходит на
+// обязательное Направление шаблона;
 // DNS-сервер с detour в никуда выпадает и тоже приходит в Result. Один
 // прогон на все три ссылки: пропущенная доведёт ядро до отказа старта.
 func TestBuildDropsDanglingRouteRefsLikeLxBox(t *testing.T) {
 	td := &template.TemplateData{
-		RawConfig: json.RawMessage(`{}`),
+		RawConfig:    json.RawMessage(`{}`),
+		ParserConfig: `{"ParserConfig":{"outbounds":[{"tag":"vpn-1","type":"selector","required":true}]}}`,
 		Config: map[string]json.RawMessage{
 			"outbounds": json.RawMessage(`[{"tag":"direct-out","type":"direct"},{"tag":"vpn-1","type":"selector","outbounds":["direct-out"]}]`),
 			"dns":       json.RawMessage(`{"servers":[]}`),
@@ -49,8 +51,8 @@ func TestBuildDropsDanglingRouteRefsLikeLxBox(t *testing.T) {
 	if len(res.RuleTargetsMissing) != 1 || res.RuleTargetsMissing[0] != (RuleTargetMissing{Rule: "Streaming", Target: "vpn-deleted"}) {
 		t.Errorf("RuleTargetsMissing = %+v", res.RuleTargetsMissing)
 	}
-	if res.RouteFinalMissing != "vpn-deleted" {
-		t.Errorf("RouteFinalMissing = %q", res.RouteFinalMissing)
+	if l := res.RouteFinalLost; l == nil || *l != (RouteFinalLoss{Final: "vpn-deleted", Reason: RouteFinalGone, Fallback: "vpn-1"}) {
+		t.Errorf("RouteFinalLost = %+v", l)
 	}
 	if len(res.DNSDetoursMissing) != 1 || res.DNSDetoursMissing[0] != (DNSDetourMissing{Server: "proxy_dns", Detour: "vpn-gone"}) {
 		t.Errorf("DNSDetoursMissing = %+v", res.DNSDetoursMissing)

@@ -1,20 +1,20 @@
 package services
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	wizardtemplate "singbox-launcher/core/template"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -105,6 +105,42 @@ type RemoteDaemon struct {
 	// авто-деплоя (SPEC 164 §4.3). Перезаписывается каждым обходом, где
 	// машина рассматривалась; nil — ещё не рассматривалась.
 	LastAutoDeploy *AutoDeployRecord `json:"last_auto_deploy,omitempty"`
+	// AutoDeployProgress — что обход авто-деплоя уже довёл до машины; nil —
+	// обход её ещё не собирал.
+	AutoDeployProgress *AutoDeployProgress `json:"auto_deploy_progress,omitempty"`
+	// LeftOut — правила, которые последняя сборка конфига машины сняла; nil —
+	// не сняла ни одного.
+	LeftOut *MachineLeftOut `json:"left_out,omitempty"`
+}
+
+// MachineLeftOut — снятые сборкой правила машины. Пишет её любая сборка: окно
+// Конфигуратора, авто-деплой, Debug API.
+type MachineLeftOut struct {
+	// ConfigSHA — sha256 собранного конфига: у файла с другим sha список чужой.
+	ConfigSHA string        `json:"config_sha"`
+	Rules     []LeftOutRule `json:"rules"`
+}
+
+// LeftOutRule — снятое правило: код реестра warnings.json, имя и цель. Текст
+// собирается по коду при показе.
+type LeftOutRule struct {
+	Code   string `json:"code"`
+	Rule   string `json:"rule"`
+	Target string `json:"target"`
+}
+
+// AutoDeployProgress — точка, на которой остановился обход авто-деплоя. Узлы
+// подписок попадают в файл состояния и мимо обхода (повтор, частичный сбой), и
+// «пора пересобирать» решается сравнением с ней, а не итогом текущей загрузки.
+type AutoDeployProgress struct {
+	// NodesSHA — отпечаток узлов подписок, по которым решение уже принято:
+	// отправлены, собраны или не изменили конфиг.
+	NodesSHA string `json:"nodes_sha,omitempty"`
+	// BuiltSHA и BaseSHA — конфиг, который обход собрал поверх работающего на
+	// машине BaseSHA, но не отправил: машина была не готова. Следующий тик
+	// вправе отправить его — это не ручная сборка пользователя.
+	BuiltSHA string `json:"built_sha,omitempty"`
+	BaseSHA  string `json:"base_sha,omitempty"`
 }
 
 // AutoDeployRecord — одна запись журнала авто-деплоя машины (SPEC 164 §4.3).
@@ -116,8 +152,10 @@ type AutoDeployRecord struct {
 	Result string `json:"result"`
 	// SHA — sha256 отправленного конфига (только при applied).
 	SHA string `json:"sha,omitempty"`
-	// Note — одна строка причины (журнал, не локализуется).
+	// Note — одна строка причины (журнал, не локализуется; перевод — при показе).
 	Note string `json:"note,omitempty"`
+	// Code — причина, которую сравнивают и переводят (AutoDeployCode…).
+	Code string `json:"code,omitempty"`
 }
 
 // Исходы авто-деплоя (SPEC 164 §4.2).
@@ -130,6 +168,23 @@ const (
 	AutoDeployNotConfigured = "not_configured"
 )
 
+const (
+	// AutoDeployCodeCoreRejected — своё ядро отвергло новый конфиг машины.
+	AutoDeployCodeCoreRejected = "core_rejected"
+	// AutoDeployCoreRejectedNote — начало Note при этом коде и ключ перевода;
+	// дальше через пробел — слова ядра.
+	AutoDeployCoreRejectedNote = "The core rejected the new config, the machine keeps the previous one."
+)
+
+// AutoDeployNoteText — причина из журнала на языке интерфейса. В журнале лежит
+// ключ перевода; строка без перевода показывается как есть.
+func AutoDeployNoteText(code, note string) string {
+	if code == AutoDeployCodeCoreRejected {
+		return locale.T(AutoDeployCoreRejectedNote) + strings.TrimPrefix(note, AutoDeployCoreRejectedNote)
+	}
+	return locale.T(note)
+}
+
 // MachineAutoDeployOutcome — результат одного рассмотрения машины
 // авто-деплоем (SPEC 164 §4.4): то, что отдаёт Debug API и что ложится в
 // LastAutoDeploy. Живёт в services, а не в core, чтобы debugapi мог
@@ -140,11 +195,12 @@ type MachineAutoDeployOutcome struct {
 	SHAAfter  string `json:"sha_after,omitempty"`
 	Deployed  bool   `json:"deployed"`
 	Note      string `json:"note,omitempty"`
+	Code      string `json:"code,omitempty"`
 }
 
 // Record — запись журнала по исходу (отметка времени — сейчас).
 func (o MachineAutoDeployOutcome) Record(now time.Time) AutoDeployRecord {
-	rec := AutoDeployRecord{At: now.UTC().Format(time.RFC3339), Result: o.Result, Note: o.Note}
+	rec := AutoDeployRecord{At: now.UTC().Format(time.RFC3339), Result: o.Result, Note: o.Note, Code: o.Code}
 	if o.Deployed {
 		rec.SHA = o.SHAAfter
 	}
@@ -232,12 +288,36 @@ const remoteRegistryFile = "remote-daemons.json"
 // проще и надёжнее частичных апдейтов.
 type RemoteRegistry struct {
 	dataDir paths.DataDir
-	mu      sync.Mutex
+	*registryFile
 }
+
+// registryFile — общее для всех экземпляров RemoteRegistry одного файла:
+// экземпляр создаёт каждое окно и каждая фоновая работа, а «прочитать —
+// поменять — записать» обязано идти по одному. Под mu не ходят в сеть: её
+// ждали бы все чтения реестра.
+type registryFile struct {
+	mu sync.Mutex
+	// pairing — ID, выданные сопряжениям, которые ещё ждут ответа машины: в
+	// файле их нет, но папка ключей уже занята.
+	pairing map[string]bool
+	// recovered — папки ключей приведены в порядок после прерванного запуска.
+	recovered sync.Once
+}
+
+// registryFiles — путь файла → *registryFile.
+var registryFiles sync.Map
 
 // NewRemoteRegistry создаёт реестр, живущий в <DataDir>/bin/.
 func NewRemoteRegistry(dataDir paths.DataDir) *RemoteRegistry {
-	return &RemoteRegistry{dataDir: dataDir}
+	r := &RemoteRegistry{dataDir: dataDir}
+	key := r.path()
+	if abs, err := filepath.Abs(key); err == nil {
+		key = abs
+	}
+	shared, _ := registryFiles.LoadOrStore(key, &registryFile{pairing: map[string]bool{}})
+	r.registryFile = shared.(*registryFile)
+	r.recovered.Do(r.recoverIdentityDirs)
+	return r
 }
 
 func (r *RemoteRegistry) path() string {
@@ -329,14 +409,55 @@ func (r *RemoteRegistry) saveLocked(list []RemoteDaemon) error {
 	}
 	// Атомарно: tmp + rename, иначе обрыв записи оставит битый JSON и
 	// пользователь потеряет ВСЕ сопряжения разом.
-	tmp := r.path() + ".tmp"
-	if err := os.WriteFile(tmp, raw, platform.DefaultFileMode); err != nil {
+	f, err := os.CreateTemp(binDir, remoteRegistryFile+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("remote registry: create temp: %w", err)
+	}
+	tmp := f.Name()
+	_, err = f.Write(raw)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		// CreateTemp даёт 0600, у реестра права прежние.
+		err = os.Chmod(tmp, platform.DefaultFileMode)
+	}
+	if err == nil {
+		err = platform.ReplaceFile(tmp, r.path())
+	}
+	if err != nil {
+		_ = os.Remove(tmp) // best effort: важна ошибка записи
 		return fmt.Errorf("remote registry: write: %w", err)
 	}
-	if err := os.Rename(tmp, r.path()); err != nil {
-		return fmt.Errorf("remote registry: rename: %w", err)
-	}
 	return nil
+}
+
+// newIDLocked — свободный ID новой записи: не занят ни в list, ни
+// сопряжением, которое ещё идёт.
+func (r *RemoteRegistry) newIDLocked(name, addr string, list []RemoteDaemon) string {
+	taken := append([]RemoteDaemon(nil), list...)
+	for id := range r.pairing {
+		taken = append(taken, RemoteDaemon{ID: id})
+	}
+	return uniqueRemoteID(name, addr, taken)
+}
+
+// reserveID выдаёт ID новой машине и держит его за сопряжением, пока не
+// вызван release.
+func (r *RemoteRegistry) reserveID(name, addr string) (id string, release func(), err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	list, err := r.listLocked()
+	if err != nil {
+		return "", nil, err
+	}
+	id = r.newIDLocked(name, addr, list)
+	r.pairing[id] = true
+	return id, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.pairing, id)
+	}, nil
 }
 
 // Get возвращает запись по ID.
@@ -351,279 +472,6 @@ func (r *RemoteRegistry) Get(id string) (RemoteDaemon, bool, error) {
 		}
 	}
 	return RemoteDaemon{}, false, nil
-}
-
-// Pair сопрягается с удалённым демоном по приглашению `адрес#отпечаток#код`
-// и сохраняет подключение под именем name.
-//
-// Код приглашения одноразовый и сгорает после первого enroll, поэтому запись
-// в реестр делается ТОЛЬКО после успешного enroll: иначе при ошибке сети мы
-// сохранили бы подключение, которым уже нельзя воспользоваться повторно.
-func (r *RemoteRegistry) Pair(inviteRaw, name, secret string) (RemoteDaemon, error) {
-	return r.PairWithAddr(inviteRaw, name, "", secret)
-}
-
-// PairWithAddr — сопряжение с явным адресом подключения (SPEC 097).
-//
-// Демон печатает в приглашении СВОЙ listen-адрес. При listen 0.0.0.0 оттуда
-// приезжает нерабочее значение, а при listen на LAN-интерфейсе — адрес,
-// по которому мы можем быть недоступны. Пользователь указывает адрес, по
-// которому реально достучится; пустой addr = взять из приглашения.
-//
-// Enroll всё равно идёт на АДРЕС ПОЛЬЗОВАТЕЛЯ: сопрягаться по одному адресу,
-// а работать по другому — верный способ получить «сопряглись, но не
-// подключается».
-func (r *RemoteRegistry) PairWithAddr(inviteRaw, name, addr, secret string) (RemoteDaemon, error) {
-	invite, err := lxdclient.ParseInvite(inviteRaw)
-	if err != nil {
-		return RemoteDaemon{}, err
-	}
-	if a := strings.TrimSpace(addr); a != "" {
-		if _, _, splitErr := net.SplitHostPort(a); splitErr != nil {
-			return RemoteDaemon{}, fmt.Errorf("address %q is not a valid host:port: %w", a, splitErr)
-		}
-		invite.Addr = a
-	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	list, err := r.listLocked()
-	if err != nil {
-		return RemoteDaemon{}, err
-	}
-	id := uniqueRemoteID(name, invite.Addr, list)
-
-	identity, err := lxdclient.LoadOrCreateIdentity(r.identityDir(id))
-	if err != nil {
-		return RemoteDaemon{}, fmt.Errorf("remote pair: identity: %w", err)
-	}
-	client := lxdclient.New(lxdclient.Config{
-		Addr:              invite.Addr,
-		ServerFingerprint: invite.ServerFingerprint,
-		Identity:          identity,
-		Secret:            secret,
-	})
-	if err := client.Enroll(invite.Code, "singbox-launcher"); err != nil {
-		// Ключи оставляем: повторная попытка с новым кодом переиспользует их,
-		// и на демоне не появится второй мусорный клиентский сертификат.
-		return RemoteDaemon{}, fmt.Errorf("remote pair: enroll at %s: %w", invite.Addr, err)
-	}
-
-	entry := RemoteDaemon{
-		ID:                id,
-		Name:              strings.TrimSpace(name),
-		Addr:              invite.Addr,
-		ServerFingerprint: invite.ServerFingerprint,
-		Secret:            secret,
-		AddedAt:           time.Now().UTC().Format(time.RFC3339),
-	}
-	if entry.Name == "" {
-		entry.Name = invite.Addr
-	}
-	if err := r.saveLocked(append(list, entry)); err != nil {
-		return RemoteDaemon{}, err
-	}
-	debuglog.InfoLog("remote pair: enrolled %q at %s", entry.Name, entry.Addr)
-	return entry, nil
-}
-
-// RePair переcопрягает СУЩЕСТВУЮЩУЮ запись реестра по свежему приглашению.
-//
-// Зачем отдельно от Pair: сопряжение рвётся на ровном месте — демон
-// переустановили, его state-каталог вычистили, клиента отозвали
-// (`sing-box lxd client remove`) или у демона сменился серверный сертификат и
-// пин перестал сходиться. Через Pair это лечилось «удалить машину и завести
-// заново», а вместе с записью уходило ВСЁ её имущество: состояние визарда,
-// снапшоты, собранный конфиг, .srs и тела подписок (Remove сносит
-// GetRemoteMachineDir целиком). Пере-сопряжение — это про канал, а не про
-// настройки, и терять настройки ради него незачем.
-//
-// Что меняется: пин сервера, клиентская пара и (если задан) адрес с секретом.
-// Что остаётся: ID, а значит папка машины со всем содержимым, имя и платформа.
-//
-// Ключ ПЕРЕВЫПУСКАЕТСЯ, а не переиспользуется. Прежний мог быть отозван на той
-// стороне — тогда enroll со старым сертификатом прошёл бы, а работа по mTLS
-// всё равно упиралась бы в отзыв, и пользователь получил бы «сопряглись, но не
-// подключается». Новая пара снимает этот класс отказа целиком; старая на
-// демоне остаётся мусором, убрать её может только он сам.
-//
-// Блокирующий сетевой вызов — звать из горутины.
-func (r *RemoteRegistry) RePair(id, inviteRaw, addr, secret string) (RemoteDaemon, error) {
-	invite, err := lxdclient.ParseInvite(inviteRaw)
-	if err != nil {
-		return RemoteDaemon{}, err
-	}
-	if a := strings.TrimSpace(addr); a != "" {
-		if _, _, splitErr := net.SplitHostPort(a); splitErr != nil {
-			return RemoteDaemon{}, fmt.Errorf("address %q is not a valid host:port: %w", a, splitErr)
-		}
-		invite.Addr = a
-	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	list, err := r.listLocked()
-	if err != nil {
-		return RemoteDaemon{}, err
-	}
-	idx := -1
-	for i := range list {
-		if list[i].ID == id {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
-		return RemoteDaemon{}, fmt.Errorf("remote registry: unknown id %q", id)
-	}
-
-	// Старую пару убираем ДО генерации новой: LoadOrCreateIdentity вернул бы
-	// существующую, и «перевыпуск» молча оказался бы переиспользованием.
-	dir := r.identityDir(id)
-	if err := lxdclient.RemoveIdentity(dir); err != nil {
-		return RemoteDaemon{}, fmt.Errorf("remote repair: drop old identity: %w", err)
-	}
-	identity, err := lxdclient.LoadOrCreateIdentity(dir)
-	if err != nil {
-		return RemoteDaemon{}, fmt.Errorf("remote repair: identity: %w", err)
-	}
-	client := lxdclient.New(lxdclient.Config{
-		Addr:              invite.Addr,
-		ServerFingerprint: invite.ServerFingerprint,
-		Identity:          identity,
-		Secret:            secret,
-	})
-	if err := client.Enroll(invite.Code, "singbox-launcher"); err != nil {
-		// Реестр не трогаем: код приглашения сгорел, но прежняя запись
-		// (со старым пином) остаётся ровно такой, какой была. Перезаписать её
-		// сейчас значило бы сломать ещё и то сопряжение, которое, может быть,
-		// живо — а не отвечает, скажем, сама сеть.
-		return RemoteDaemon{}, fmt.Errorf("remote repair: enroll at %s: %w", invite.Addr, err)
-	}
-
-	list[idx].Addr = invite.Addr
-	list[idx].ServerFingerprint = invite.ServerFingerprint
-	list[idx].Secret = secret
-	// StateDir — свойство ТОЙ стороны, и после переустановки демона он мог
-	// переехать. Забываем: следующий Health перечитает его из /admin/info.
-	// Оставить прежний значило бы собирать конфиг с путями к ресурс-стору,
-	// которого на машине больше нет.
-	list[idx].StateDir = ""
-	list[idx].ResourcesDir = ""
-	if err := r.saveLocked(list); err != nil {
-		return RemoteDaemon{}, err
-	}
-	debuglog.InfoLog("remote repair: %q re-enrolled at %s (new client key)", list[idx].Name, list[idx].Addr)
-	return list[idx], nil
-}
-
-// CopyProfileFrom переносит НАСТРОЙКИ одной машины на другую (SPEC 098 §2.3).
-//
-// Настройки — это состояние визарда: источники, правила, DNS, переменные.
-// Ровно то, что человек собирал руками и не хочет повторять на второй машине.
-//
-// Сопряжение при этом НЕ копируется, и это не упущение: клиентский ключ и пин
-// сервера — мандат на КОНКРЕТНУЮ машину, общий ключ на две означал бы, что
-// отзыв доступа на одном роутере отзывает его и на другом. Канал у каждой
-// машины остаётся своим.
-//
-// Не копируются также собранный config.json, .srs и тела подписок: конфиг
-// собран под платформу и ресурс-стор ИСХОДНОЙ машины, а .srs с телами
-// подписок — производные, которые Save и Deploy восстановят у приёмника сами,
-// уже под её пути. Копировать их значило бы разложить в папке машины файлы,
-// про которые она не знает, откуда они.
-//
-// Целевое state.json перезаписывается — вызывающий обязан спросить
-// подтверждение, если оно существует (StateExists).
-func (r *RemoteRegistry) CopyProfileFrom(srcID, dstID string) error {
-	if srcID == dstID {
-		return fmt.Errorf("remote profile copy: source and target are the same machine")
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	list, err := r.listLocked()
-	if err != nil {
-		return err
-	}
-	var dst *RemoteDaemon
-	srcFound := false
-	for i := range list {
-		switch list[i].ID {
-		case srcID:
-			srcFound = true
-		case dstID:
-			dst = &list[i]
-		}
-	}
-	if !srcFound {
-		return fmt.Errorf("remote registry: unknown id %q", srcID)
-	}
-	if dst == nil {
-		return fmt.Errorf("remote registry: unknown id %q", dstID)
-	}
-
-	srcPath := platform.GetWizardStatePathFor(r.dataDir, constants.ConfigTargetRemote, srcID)
-	raw, err := os.ReadFile(srcPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("machine %q has nothing to copy yet — configure it first", srcID)
-		}
-		return fmt.Errorf("remote profile copy: read %s: %w", srcPath, err)
-	}
-
-	// Платформа приёмника остаётся ЕГО собственной: state несёт
-	// meta.target_platform/arch исходной машины, и копия «как есть» собрала бы
-	// на mips-роутере конфиг под amd64 — молча, потому что визард читает
-	// платформу как раз отсюда. Правим на месте, до записи.
-	patched, err := retargetStateJSON(raw, dst.Target().GOOS, dst.Target().GOARCH)
-	if err != nil {
-		return fmt.Errorf("remote profile copy: %w", err)
-	}
-
-	dstDir := platform.GetRemoteMachineDir(r.dataDir, dstID)
-	if err := os.MkdirAll(dstDir, platform.DefaultDirMode); err != nil {
-		return fmt.Errorf("remote profile copy: mkdir %s: %w", dstDir, err)
-	}
-	dstPath := platform.GetWizardStatePathFor(r.dataDir, constants.ConfigTargetRemote, dstID)
-	tmp := dstPath + ".tmp"
-	if err := os.WriteFile(tmp, patched, platform.DefaultFileMode); err != nil {
-		return fmt.Errorf("remote profile copy: write: %w", err)
-	}
-	if err := os.Rename(tmp, dstPath); err != nil {
-		return fmt.Errorf("remote profile copy: rename: %w", err)
-	}
-	debuglog.InfoLog("remote profile copy: %q → %q (%d bytes, retargeted to %s/%s)",
-		srcID, dstID, len(patched), dst.Target().GOOS, dst.Target().GOARCH)
-	return nil
-}
-
-// retargetStateJSON переписывает meta.target_platform/target_arch в снятом
-// состоянии визарда.
-//
-// Через generic map, а не через corestate.Load/Save: сквозной цикл прогнал бы
-// чужое состояние через миграцию схемы и обратную сериализацию, и всё, что
-// текущая in-memory модель не знает, потерялось бы при копировании. Здесь
-// правятся два поля, остальной файл доезжает байт в байт.
-func retargetStateJSON(raw []byte, goos, goarch string) ([]byte, error) {
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("parse source state: %w", err)
-	}
-	meta, ok := doc["meta"].(map[string]any)
-	if !ok {
-		// v2-v4: target-полей в файле ещё нет вовсе, и дописывать их в
-		// legacy-раскладку нельзя — их читателя там нет. Отдаём как есть,
-		// платформу приёмник возьмёт из реестра (RemoteDaemon.Target).
-		return raw, nil
-	}
-	meta["target"] = constants.ConfigTargetRemote
-	meta["target_platform"] = goos
-	meta["target_arch"] = goarch
-	out, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("serialize state: %w", err)
-	}
-	return out, nil
 }
 
 // Update меняет имя и адрес записи, не трогая ключи и пин.
@@ -882,6 +730,33 @@ func (r *RemoteRegistry) SetLastAutoDeploy(id string, rec AutoDeployRecord) erro
 	})
 }
 
+// SetAutoDeployProgress записывает точку обхода авто-деплоя.
+func (r *RemoteRegistry) SetAutoDeployProgress(id string, p AutoDeployProgress) error {
+	return r.mutate(id, func(d *RemoteDaemon) bool {
+		if d.AutoDeployProgress != nil && *d.AutoDeployProgress == p {
+			return false
+		}
+		d.AutoDeployProgress = &p
+		return true
+	})
+}
+
+// SetLeftOut записывает правила, снятые сборкой конфига configSHA. Пустой
+// список стирает прежний.
+func (r *RemoteRegistry) SetLeftOut(id, configSHA string, rules []LeftOutRule) error {
+	var next *MachineLeftOut
+	if len(rules) > 0 {
+		next = &MachineLeftOut{ConfigSHA: configSHA, Rules: rules}
+	}
+	return r.mutate(id, func(d *RemoteDaemon) bool {
+		if reflect.DeepEqual(d.LeftOut, next) {
+			return false
+		}
+		d.LeftOut = next
+		return true
+	})
+}
+
 // SetSecret меняет Bearer-секрет plain-машины (tls:false), не трогая
 // ключи и пин (вкладка Pairing окна Service).
 func (r *RemoteRegistry) SetSecret(id, secret string) error {
@@ -975,530 +850,6 @@ func (d RemoteDaemon) Target() wizardtemplate.TargetSpec {
 		goarch = "amd64"
 	}
 	return wizardtemplate.RemoteTarget(goos, goarch)
-}
-
-// ImportPairedDaemon добавляет в реестр УЖЕ сопряжённое подключение —
-// без enroll (SPEC 097).
-//
-// Зачем: сопряжение с демоном (адрес + пин + клиентский ключ) до этой спеки
-// делалось единственным путём — PairDaemonWithInvite, который пишет в
-// settings.json. Если сопрягались с чужой машиной, её данные затирали
-// подключение к своему демону: поля-то одни. Импорт разрывает эту связь —
-// реестр забирает подключение себе, а settings.json можно вернуть локальному
-// демону.
-//
-// identitySrcDir — папка, откуда скопировать клиентскую пару (для
-// импортируемого сопряжения это bin/daemon/). Ключ копируется, а не
-// переиспользуется по ссылке: у каждой записи реестра свои ключи, иначе
-// отзыв доступа на одной машине отзывал бы его на всех.
-func (r *RemoteRegistry) ImportPairedDaemon(name, addr, fingerprint, secret, identitySrcDir string) (RemoteDaemon, error) {
-	if strings.TrimSpace(addr) == "" {
-		return RemoteDaemon{}, fmt.Errorf("remote import: empty address")
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	list, err := r.listLocked()
-	if err != nil {
-		return RemoteDaemon{}, err
-	}
-	// Уже импортировано (тот же адрес) — возвращаем существующую запись,
-	// чтобы повторный импорт не плодил дубликаты.
-	for _, d := range list {
-		if strings.EqualFold(d.Addr, strings.TrimSpace(addr)) {
-			return d, nil
-		}
-	}
-
-	id := uniqueRemoteID(name, addr, list)
-	if strings.TrimSpace(identitySrcDir) != "" {
-		if err := copyIdentity(identitySrcDir, r.identityDir(id)); err != nil {
-			return RemoteDaemon{}, fmt.Errorf("remote import: copy identity: %w", err)
-		}
-	}
-	entry := RemoteDaemon{
-		ID:                id,
-		Name:              strings.TrimSpace(name),
-		Addr:              strings.TrimSpace(addr),
-		ServerFingerprint: strings.ToLower(strings.TrimSpace(fingerprint)),
-		Secret:            secret,
-		AddedAt:           time.Now().UTC().Format(time.RFC3339),
-	}
-	if entry.Name == "" {
-		entry.Name = entry.Addr
-	}
-	if err := r.saveLocked(append(list, entry)); err != nil {
-		return RemoteDaemon{}, err
-	}
-	debuglog.InfoLog("remote import: %q at %s taken into the registry", entry.Name, entry.Addr)
-	return entry, nil
-}
-
-// copyIdentity копирует клиентскую пару (cert+key) из src в dst.
-func copyIdentity(src, dst string) error {
-	if err := os.MkdirAll(dst, platform.DefaultDirMode); err != nil {
-		return err
-	}
-	for _, name := range []string{"client_cert.pem", "client_key.pem"} {
-		raw, err := os.ReadFile(filepath.Join(src, name))
-		if err != nil {
-			return err
-		}
-		// 0600: приватный ключ клиента = полный мандат на демон.
-		if err := os.WriteFile(filepath.Join(dst, name), raw, 0o600); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// ImportFrom сливает в реестр машины из remote-daemons.json ДРУГОЙ папки
-// данных — прежней portable-копии, которую перенос SPEC 135 не видит.
-//
-// Слияние, не замена: машина с уже известным адресом пропускается, свои
-// записи не трогаются. Вместе с записью едут клиентская пара (без неё mTLS не
-// пустит, и запись была бы пустышкой) и state.json визарда машины; собранный
-// config.json, .srs и тела подписок — нет, их Save и Deploy восстановят сами
-// (как в CopyProfileFrom). Не нашлась пара — запись всё равно берём: канал
-// чинится Edit → re-pair, который сохраняет запись и её настройки.
-//
-// Возвращает число добавленных машин.
-func (r *RemoteRegistry) ImportFrom(path string) (int, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return 0, fmt.Errorf("remote import: read: %w", err)
-	}
-	var src []RemoteDaemon
-	if err := json.Unmarshal(raw, &src); err != nil {
-		return 0, fmt.Errorf("remote import: parse %s: %w", path, err)
-	}
-	srcBin := filepath.Dir(path)
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	list, err := r.listLocked()
-	if err != nil {
-		return 0, err
-	}
-	added := 0
-next:
-	for _, d := range src {
-		d.Addr = strings.TrimSpace(d.Addr)
-		if d.Addr == "" {
-			continue
-		}
-		for _, have := range list {
-			if strings.EqualFold(have.Addr, d.Addr) {
-				continue next
-			}
-		}
-		// ID из чужого файла идёт в пути — берём только чистый slug.
-		srcID := d.ID
-		if srcID == "" || slugifyRemote(srcID) != srcID {
-			srcID = ""
-		}
-		d.ID = srcID
-		for _, have := range list {
-			if have.ID == d.ID {
-				d.ID = ""
-				break
-			}
-		}
-		if d.ID == "" {
-			d.ID = uniqueRemoteID(d.Name, d.Addr, list)
-		}
-		if srcID != "" {
-			if err := copyIdentity(filepath.Join(srcBin, constants.RemoteDaemonsDirName, srcID), r.identityDir(d.ID)); err != nil {
-				debuglog.WarnLog("remote import: %q: client keys not copied: %v", d.Name, err)
-			}
-			srcState := filepath.Join(srcBin, constants.WizardStatesDirName, constants.ConfigTargetRemote, srcID, constants.WizardStateFileName)
-			dstState := platform.GetWizardStatePathFor(r.dataDir, constants.ConfigTargetRemote, d.ID)
-			if st, err := os.ReadFile(srcState); err == nil {
-				if _, statErr := os.Stat(dstState); os.IsNotExist(statErr) {
-					_ = os.MkdirAll(filepath.Dir(dstState), platform.DefaultDirMode)
-					if err := os.WriteFile(dstState, st, platform.DefaultFileMode); err != nil {
-						debuglog.WarnLog("remote import: %q: state not copied: %v", d.Name, err)
-					}
-				}
-			}
-		}
-		if strings.TrimSpace(d.Name) == "" {
-			d.Name = d.Addr
-		}
-		list = append(list, d)
-		added++
-		debuglog.InfoLog("remote import: %q at %s taken from %s", d.Name, d.Addr, path)
-	}
-	if added == 0 {
-		return 0, nil
-	}
-	if err := r.saveLocked(list); err != nil {
-		return 0, err
-	}
-	return added, nil
-}
-
-// RemoteHealth — состояние удалённой машины для строки списка (SPEC 097).
-//
-// Диагностика КАЖДОЙ машины отдельно: до этого окно показывало статус
-// локального демона под заголовком «Remote», то есть данные не той машины,
-// на которую смотрит пользователь.
-type RemoteHealth struct {
-	// Reachable — ответила ли машина на /admin/status.
-	Reachable bool
-	// Err — почему не ответила (для подсказки в UI).
-	Err string
-	// CoreStatus — idle | started | fatal.
-	CoreStatus string
-	// LastError — последняя ошибка применения конфига на той стороне.
-	LastError string
-	// Version / StateDir — паспорт демона (/admin/info); best-effort.
-	Version  string
-	StateDir string
-	// ActiveSHA / LastGoodSHA — хеши работающего и последнего удачного
-	// конфигов. По ним видно, действительно ли на машине крутится то, что
-	// мы задеплоили: совпадение с хешем нашего файла — единственная честная
-	// проверка «доехало».
-	ActiveSHA   string
-	LastGoodSHA string
-	// InterruptedApply — предыдущее применение конфига прервалось (демон
-	// упал или его убили в процессе). Ядро при этом работает на last-good.
-	InterruptedApply bool
-	// CoreCloseTimeout — прошлый процесс демона вышел, потому что старое ядро
-	// не закрылось в срок (ядро lx.53+); nil — не было.
-	CoreCloseTimeout *lxdclient.CoreCloseTimeout
-	// PathProblems — что демон выключил из-за непригодной папки (lx.53+,
-	// /admin/info.path_problems); пусто — ничего или паспорт не получен.
-	PathProblems []lxdclient.PathProblem
-	// Executable / LogPath / Listen / TLS / UptimeSeconds — остальной
-	// паспорт (/admin/info) для окна Service (SPEC 161). TLS nil — паспорт
-	// не получен. UptimeSeconds меняется каждый тик — сравнивать здоровье
-	// без него.
-	Executable    string
-	LogPath       string
-	Listen        string
-	TLS           *bool
-	UptimeSeconds int
-	// GOOS / GOARCH / Platform / InitSystem / Service — паспорт платформы
-	// (lx.16+, SPEC 127/162); у старых ядер пусто, Service nil.
-	GOOS       string
-	GOARCH     string
-	Platform   string
-	InitSystem string
-	Service    *bool
-}
-
-// Health опрашивает машину: статус ядра + паспорт демона.
-//
-// Блокирующий вызов по сети — вызывающий обязан звать из горутины, иначе
-// недоступный роутер подвесит UI на таймаут REST-клиента.
-func (r *RemoteRegistry) Health(id string) RemoteHealth {
-	return r.healthCtx(context.Background(), id)
-}
-
-// HealthWithin — тот же опрос, но целиком укладывается в отведённый срок.
-//
-// Отдельный вход по образцу HostInterfacesWithin: у Health два потребителя с
-// противоположной ценой ожидания. Ручной Reload/Connect готов ждать столько,
-// сколько нужно, а фоновый heartbeat — нет: Status() и Info() идут ПОДРЯД,
-// каждый на общем restTimeout (30 с), и на зависшей машине один тик жил до
-// минуты, переживая свой же период опроса. Срок здесь общий на оба вызова,
-// поэтому паспорт не может продлить ожидание сверх заявленного.
-func (r *RemoteRegistry) HealthWithin(id string, timeout time.Duration) RemoteHealth {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	return r.healthCtx(ctx, id)
-}
-
-func (r *RemoteRegistry) healthCtx(ctx context.Context, id string) RemoteHealth {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return RemoteHealth{Err: err.Error()}
-	}
-	status, err := client.StatusCtx(ctx)
-	if err != nil {
-		// Следующий ответ машины — новое подключение: продлить сразу.
-		forgetTailscaleTouched(id)
-		return RemoteHealth{Err: err.Error()}
-	}
-	out := RemoteHealth{
-		Reachable:        true,
-		CoreStatus:       status.Status,
-		LastError:        status.LastError,
-		ActiveSHA:        status.ActiveSHA,
-		LastGoodSHA:      status.LastGoodSHA,
-		InterruptedApply: status.InterruptedApply,
-		CoreCloseTimeout: status.CoreCloseTimeout,
-	}
-	logDaemonCloseTimeout("remote "+id, status.CoreCloseTimeout)
-	// SPEC 207: продлить каталоги tailscale узлов машины при подключении к
-	// ней и раз в сутки, пока она отвечает. Отметка ставится до запуска, чтобы частые проверки
-	// здоровья не плодили параллельные вызовы.
-	if TailscaleTouchDue(id) {
-		markTailscaleTouched(id)
-		go r.syncRemoteTailscaleState(id)
-	}
-	// Паспорт — best-effort: машина уже отвечает, и отсутствие /admin/info
-	// (старый демон) не повод считать её недоступной.
-	if info, infoErr := client.InfoCtx(ctx); infoErr == nil {
-		tls := info.TLS
-		out.Version = info.Version
-		out.StateDir = info.StateDir
-		out.Executable = info.Executable
-		out.LogPath = info.LogPath
-		out.Listen = info.Listen
-		out.TLS = &tls
-		out.UptimeSeconds = info.UptimeSeconds
-		out.GOOS, out.GOARCH, out.Platform, out.InitSystem = info.GOOS, info.GOARCH, info.Platform, info.InitSystem
-		// service у старых ядер отсутствует и читается как false; известен он
-		// только вместе с init_system (SPEC 127).
-		if info.InitSystem != "" {
-			service := info.Service
-			out.Service = &service
-		}
-		// Кешируем в реестр: генерация конфига берёт отсюда путь ресурс-стора
-		// и не зависит от того, доступна ли машина в этот момент; окно
-		// Service — пути для рецептов, когда демон лёг.
-		logDaemonPathProblems("remote "+id, info.PathProblems)
-		out.PathProblems = info.PathProblems
-		if err := r.SetStateDir(id, info.StateDir, info.ResourcesDir); err != nil {
-			debuglog.WarnLog("remote registry: cache state_dir for %q: %v", id, err)
-		}
-		passport := RemotePassport{Version: info.Version, Executable: info.Executable, LogPath: info.LogPath, Listen: info.Listen, TLS: &tls,
-			GOOS: info.GOOS, GOARCH: info.GOARCH, Platform: info.Platform, InitSystem: info.InitSystem, Service: out.Service,
-			Packed: info.Packed, CoreDir: info.CoreDir, ResourcesDir: info.ResourcesDir,
-			TailscaleDir: info.TailscaleDir, TaildropDir: info.TaildropDir}
-		if err := r.SetPassport(id, passport); err != nil {
-			debuglog.WarnLog("remote registry: cache passport for %q: %v", id, err)
-		}
-		if err := r.adoptPassportPlatform(id, info); err != nil {
-			debuglog.WarnLog("remote registry: platform from passport for %q: %v", id, err)
-		}
-	}
-	return out
-}
-
-// adoptPassportPlatform — паспорт важнее ввода (SPEC 162 §3.3, §4.1):
-// непустые goos/goarch из паспорта перекрывают платформу записи (строка
-// списка, визард и Download core видят то, что сообщил демон), распознанный
-// init_system — выбор init. Запись — тем же ходом, что SetPlatform и
-// SetInitSystem, но одной перезаписью файла; без изменений файл не пишется.
-func (r *RemoteRegistry) adoptPassportPlatform(id string, info lxdclient.InfoData) error {
-	goos, goarch := strings.TrimSpace(info.GOOS), strings.TrimSpace(info.GOARCH)
-	initSystem := strings.ToLower(strings.TrimSpace(info.InitSystem))
-	if !knownInitSystem(initSystem) {
-		initSystem = ""
-	}
-	if (goos == "" || goarch == "") && initSystem == "" {
-		return nil
-	}
-	return r.mutate(id, func(d *RemoteDaemon) bool {
-		changed := false
-		if goos != "" && goarch != "" && (d.GOOS != goos || d.GOARCH != goarch) {
-			debuglog.InfoLog("remote registry: %q platform %s/%s → %s/%s (reported by the daemon)", d.Name, d.GOOS, d.GOARCH, goos, goarch)
-			d.GOOS, d.GOARCH = goos, goarch
-			changed = true
-		}
-		if initSystem != "" && d.InitSystem != initSystem {
-			debuglog.InfoLog("remote registry: %q init system %q → %q (reported by the daemon)", d.Name, d.InitSystem, initSystem)
-			d.InitSystem = initSystem
-			changed = true
-		}
-		return changed
-	})
-}
-
-// Commands — именованные команды демона машины (SPEC 128 форка,
-// GET /admin/commands). lxdclient.ErrCommandsUnsupported — ядро без команд
-// или ключа "commands" в daemon.json нет.
-//
-// Блокирующий сетевой вызов — звать из горутины.
-func (r *RemoteRegistry) Commands(id string) ([]lxdclient.Command, error) {
-	return r.commandsCtx(context.Background(), id)
-}
-
-// CommandsWithin — тот же список со своим сроком (для heartbeat, см.
-// HealthWithin). Звать из горутины.
-func (r *RemoteRegistry) CommandsWithin(id string, timeout time.Duration) ([]lxdclient.Command, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	return r.commandsCtx(ctx, id)
-}
-
-func (r *RemoteRegistry) commandsCtx(ctx context.Context, id string) ([]lxdclient.Command, error) {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return nil, err
-	}
-	return client.CommandsCtx(ctx)
-}
-
-// Command — одна команда с хвостом лога (GET /admin/commands/{name}).
-// lxdclient.ErrCommandNotFound — команду убрали из конфига.
-//
-// Блокирующий сетевой вызов — звать из горутины.
-func (r *RemoteRegistry) Command(id, name string) (lxdclient.Command, error) {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return lxdclient.Command{}, err
-	}
-	return client.CommandCtx(context.Background(), name)
-}
-
-// RunCommand запускает команду по имени, без входных данных
-// (POST /admin/commands/{name}). *lxdclient.ErrCommandRunning — уже идёт
-// (в ошибке текущий прогон); lxdclient.ErrCommandNotFound — имени нет.
-//
-// Блокирующий сетевой вызов — звать из горутины.
-func (r *RemoteRegistry) RunCommand(id, name string) (lxdclient.Command, error) {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return lxdclient.Command{}, err
-	}
-	cmd, err := client.RunCommandCtx(context.Background(), name)
-	if err == nil {
-		debuglog.InfoLog("remote registry: command %q started on %q", name, id)
-	}
-	return cmd, err
-}
-
-// StartCore / StopCore — запуск и остановка ЯДРА на удалённой машине
-// (SPEC 097).
-//
-// Демон переживает обе операции: он держит ядро внутри себя, а управляющий
-// канал остаётся. Останов ядра рвёт VPN у всех, кто ходит через эту машину,
-// поэтому вызывающий обязан спросить подтверждение.
-//
-// Блокирующие сетевые вызовы — звать из горутины.
-func (r *RemoteRegistry) StartCore(id string) error {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return err
-	}
-	if err := client.Start(); err != nil {
-		return fmt.Errorf("remote start: %w", err)
-	}
-	return nil
-}
-
-func (r *RemoteRegistry) StopCore(id string) error {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return err
-	}
-	if err := client.Stop(); err != nil {
-		return fmt.Errorf("remote stop: %w", err)
-	}
-	return nil
-}
-
-// SyncResources заливает на машину rule-set'ы, на которые ссылается её
-// конфиг (SPEC 063 форка ядра).
-//
-// Зачем: конфиг ссылается на `<state_dir>/resources/<name>`, и без этого шага
-// ядро на той стороне не найдёт файл — apply пройдёт, а инстанс не
-// поднимется. Порядок обязателен: сначала ресурсы, потом конфиг.
-//
-// Гоняет только изменённое: демон отдаёт sha256 каждого имени, и совпадающие
-// пропускаются. На больших geo-базах это разница между «моментально» и
-// «десятки мегабайт по Wi-Fi на каждый Deploy».
-//
-// 409 на PUT означает, что имя занято ссылкой из активного или last-good
-// конфига, и демон отказался его перезаписывать (last-good лежит на диске,
-// так что и при остановленном ядре тоже). Это не ошибка: прежняя копия
-// согласована с конфигами машины, имя возвращается в kept и пишется в лог.
-// 422 — демон не принял содержимое набора: на машине прежний файл, запись
-// «имя: причина» возвращается в rejected.
-//
-// Блокирующие сетевые вызовы — звать из горутины.
-func (r *RemoteRegistry) SyncResources(id string, files map[string][]byte) (kept, rejected []string, err error) {
-	_, kept, rejected, err = r.syncResourcesCounted(id, files)
-	return kept, rejected, err
-}
-
-// ApplyConfig отправляет конфиг на удалённую машину (SPEC 097).
-//
-// Демон валидирует конфиг сабпроцессом ДО подмены инстанса и откатывается
-// на last-good, если новый не стартовал: неудачный деплой не оставит роутер
-// без VPN. Ошибка 422 (ApplyError.Rejected) означает, что конфиг забракован
-// и работающий инстанс не тронут вовсе.
-//
-// Блокирующий сетевой вызов — звать из горутины.
-func (r *RemoteRegistry) ApplyConfig(id string, config []byte) error {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return err
-	}
-	if err := client.Apply(config); err != nil {
-		return fmt.Errorf("remote apply: %w", err)
-	}
-	debuglog.InfoLog("remote apply: config delivered to %q (%d bytes)", id, len(config))
-	return nil
-}
-
-// InfoCtx — паспорт демона машины id (GET /admin/info) со сроком ctx.
-func (r *RemoteRegistry) InfoCtx(ctx context.Context, id string) (lxdclient.InfoData, error) {
-	client, err := r.adminClient(id)
-	if err != nil {
-		return lxdclient.InfoData{}, err
-	}
-	return client.InfoCtx(ctx)
-}
-
-// adminClient собирает REST-клиента к записи реестра (адрес + пин + ключ).
-func (r *RemoteRegistry) adminClient(id string) (*lxdclient.Client, error) {
-	entry, ok, err := r.Get(id)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return nil, fmt.Errorf("remote registry: unknown id %q", id)
-	}
-	cfg := lxdclient.Config{
-		Addr:              entry.Addr,
-		ServerFingerprint: entry.ServerFingerprint,
-		Secret:            entry.Secret,
-		// Журнал обмена ведётся по ID записи: клиент здесь пересоздаётся на
-		// каждый вызов, и без общего ключа история разговора с машиной
-		// распадалась бы на одноразовые обрывки.
-		LogKey: id,
-	}
-	if cfg.TLSEnabled() {
-		identity, idErr := lxdclient.LoadOrCreateIdentity(r.identityDir(id))
-		if idErr != nil {
-			return nil, fmt.Errorf("remote registry: identity for %q: %w", id, idErr)
-		}
-		cfg.Identity = identity
-	}
-	return lxdclient.New(cfg), nil
-}
-
-// Transport строит ProxyTransport к сохранённому подключению.
-// Вызывающий отвечает за Close, когда транспорт больше не нужен.
-func (r *RemoteRegistry) Transport(id string) (*LxdRemoteTransport, error) {
-	entry, ok, err := r.Get(id)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return nil, fmt.Errorf("remote registry: unknown id %q", id)
-	}
-	cfg := lxdclient.Config{
-		Addr:              entry.Addr,
-		ServerFingerprint: entry.ServerFingerprint,
-		Secret:            entry.Secret,
-		LogKey:            id,
-	}
-	// Identity нужна только TLS-каналу; plain-h2c демон (dev на loopback)
-	// авторизует Bearer-секретом.
-	if cfg.TLSEnabled() {
-		identity, err := lxdclient.LoadOrCreateIdentity(r.identityDir(id))
-		if err != nil {
-			return nil, fmt.Errorf("remote registry: identity for %q: %w", id, err)
-		}
-		cfg.Identity = identity
-	}
-	return NewLxdRemoteTransport(cfg), nil
 }
 
 // uniqueRemoteID делает slug из имени (или адреса) и разводит коллизии

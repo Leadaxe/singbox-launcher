@@ -69,7 +69,7 @@ func (n *ServerNames) withSubscriptionNodes(m *wizardmodels.WizardModel) *Server
 	if m == nil {
 		return n
 	}
-	bySource, _, _ := emitPoolNodes(m.AsParserConfig().ParserConfig.Proxies)
+	bySource, _, _ := emitPoolNodes(namingParserConfig(m), templateSystemTags(m))
 	for i, nodes := range bySource {
 		if i >= len(m.Sources) || m.Sources[i].Kind != corestate.SourceKindSubscription {
 			continue
@@ -191,15 +191,10 @@ func (n *ServerNames) Holder(raw string) (NameHolder, bool) {
 // Suggest — raw или первое свободное «raw #2», «raw #3»… (решение владельца
 // 21.12.2026: «X или X #NN => X #NN+1»).
 func (n *ServerNames) Suggest(raw string) string {
-	raw = strings.TrimSpace(raw)
-	name := raw
-	_, taken := n.Holder(raw)
-	base, k := corestate.NumberedNameBase(raw)
-	for ; taken; k++ {
-		name = corestate.NumberedName(base, k)
-		_, taken = n.Holder(name)
-	}
-	return name
+	return corestate.FreeName(strings.TrimSpace(raw), func(name string) bool {
+		_, taken := n.Holder(name)
+		return taken
+	})
 }
 
 // Free — то же, что Suggest, и имя сразу занимается: для пачки серверов.

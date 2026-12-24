@@ -11,17 +11,8 @@
 //
 // Отсюда индекс: один проход по состоянию строит карту «финальный тег →
 // предупреждения», и три поверхности спрашивают её тем именем, которое у них
-// на руках. Второй реализации этого перевода не заводится — политика тегов
-// уже умеет считать финальный тег (`state.NodeLinkFinalTag`), и повторять её
-// правила здесь значило бы завести четвёртую копию тег-машины.
-//
-// # Чего индекс НЕ делает
-//
-// Глобальной уникализации (суффикс при столкновении тегов) он не повторяет:
-// её раскрывает только сборка. Узел, чей тег столкнулся с чужим, в индексе
-// не найдётся, и строка останется без ⚠ — молчание вместо ЧУЖОГО
-// предупреждения. Показать деградацию не на том узле было бы хуже, чем не
-// показать её вовсе.
+// на руках. Теги раздаёт core.TaggedNodes — той же раздачей имён, что у сборки,
+// с номерами «#2»; своего пересчёта здесь нет.
 //
 // Кэш — по (путь, mtime, размер) state.json, тот же приём, что у
 // LoadConfigNodes: список серверов зовёт индекс на каждую строку, и разбор
@@ -35,6 +26,7 @@ import (
 	"strings"
 	"sync"
 
+	"singbox-launcher/core"
 	"singbox-launcher/core/state"
 )
 
@@ -109,18 +101,6 @@ func LoadNodeWarnings(path string) *NodeWarningIndex {
 	return parsed
 }
 
-// InvalidateNodeWarningsCache сбрасывает кэш индекса.
-//
-// Кэш инвалидируется ПАРОЙ с кэшем разбора конфига (память
-// `cache-invalidation-pairs`): обе проекции снимает одно событие —
-// пересборка, — и забытый сброс одной из них даёт вечное «предупреждений
-// нет» рядом со свежим составом.
-func InvalidateNodeWarningsCache() {
-	nodeWarnCache.mu.Lock()
-	nodeWarnCache.byPath = nil
-	nodeWarnCache.mu.Unlock()
-}
-
 // buildNodeWarningIndex — один проход по источникам состояния.
 func buildNodeWarningIndex(path string) *NodeWarningIndex {
 	s, err := state.Load(path)
@@ -128,47 +108,15 @@ func buildNodeWarningIndex(path string) *NodeWarningIndex {
 		return &NodeWarningIndex{}
 	}
 	idx := &NodeWarningIndex{byTag: make(map[string][]state.NodeWarning, 8)}
-	for i := range s.Sources {
-		src := &s.Sources[i]
-		// Узловой источник (server/chain/auto): состава нет, узел и есть
-		// источник, а тег-политика к самому себе не применяется.
-		if len(src.Nodes) == 0 {
-			idx.put(strings.TrimSpace(src.Tag), src.Warnings)
-			continue
-		}
-		for j := range src.Nodes {
-			n := &src.Nodes[j]
-			// Отбор по ПУСТОТЕ, а не по уровню (nodewarn.HasProblems), и это
-			// намеренно: индекс — сырые данные для всех поверхностей сразу, а
-			// решение «показывать или нет» принимает каждая сама. Вкладка
-			// Servers ставит по этим же записям значок «(i)», и фильтр по
-			// уровню здесь молча лишил бы её info-кодов.
-			if len(n.Warnings) == 0 {
-				continue
-			}
-			final, ok := state.NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(n))
-			if !ok {
-				// Политика с переменными ({$num}): финальный тег раскрывает
-				// только сборка. Молчим — см. шапку файла.
-				continue
-			}
-			idx.put(final, n.Warnings)
+	for _, t := range core.TaggedNodes(s) {
+		// Отбор по ПУСТОТЕ, а не по уровню (nodewarn.HasProblems), и это
+		// намеренно: индекс — сырые данные для всех поверхностей сразу, а
+		// решение «показывать или нет» принимает каждая сама. Вкладка
+		// Servers ставит по этим же записям значок «(i)», и фильтр по
+		// уровню здесь молча лишил бы её info-кодов.
+		if len(t.Node.Warnings) > 0 {
+			idx.byTag[t.Tag] = t.Node.Warnings
 		}
 	}
 	return idx
-}
-
-// put — записать, не затирая первого владельца тега.
-//
-// Столкновение финальных тегов разрешает сборка суффиксом, и который из двух
-// узлов стал в конфиге этим тегом, здесь не известно. Первый по порядку
-// состояния — то же правило, по которому эмиссия раздаёт слоты.
-func (idx *NodeWarningIndex) put(tag string, warns []state.NodeWarning) {
-	if tag == "" || len(warns) == 0 {
-		return
-	}
-	if _, dup := idx.byTag[tag]; dup {
-		return
-	}
-	idx.byTag[tag] = warns
 }

@@ -23,7 +23,8 @@
         },
         "type": "openvpn-client",
         "username": "user",
-        "x_future_key": 1
+        "x_future_key": 1,
+        "x_future_obj": {}
       },
       "kind": "endpoint",
       "label": "ovpn-office",

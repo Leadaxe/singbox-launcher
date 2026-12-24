@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/locale"
 )
 
 // CoreInfo — ядро, под которое собирается config.json.
@@ -43,7 +44,9 @@ type CoreRefusal struct {
 // Узел не годится, когда требование с `on_core_unsupported: drop_node` не
 // выполнено: у тела протокола (`build_tag`/`min_core` схемы), у заданного
 // поля (его `build_tag`/`min_core`) или у значения, записанного
-// формой-диапазоном (`range_form`). nil — годится.
+// формой-диапазоном (`range_form`). Не годится и узел, которому ядро знает
+// только новую форму, а ею его не выразить (`successor.on_unsupported`). nil —
+// годится.
 //
 // Это узловой гейт: он выбрасывает узел целиком, до эмиссии. Полевой гейт
 // (GateForCore) — другой класс: снимает ключ, узел остаётся.
@@ -61,6 +64,9 @@ func NodeCoreRefusal(scheme string, body map[string]interface{}, core CoreInfo) 
 			return &CoreRefusal{Code: schema.OnCoreUnsupported.Code, Reason: reason}
 		}
 	}
+	if refusal := successorRefusal(schema.Successor, body, core.Version); refusal != nil {
+		return refusal
+	}
 	var refusal *CoreRefusal
 	reg.WalkPresent(scheme, body, func(path string, f *registry.Field, v interface{}) {
 		if refusal != nil {
@@ -68,7 +74,11 @@ func NodeCoreRefusal(scheme string, body map[string]interface{}, core CoreInfo) 
 		}
 		what := scheme + "." + path
 		if dropsNode(f.OnCoreUnsupported) {
-			if reason := core.unmet(f.BuildTag, f.MinCore, what); reason != "" {
+			reason := core.unmet(f.BuildTag, f.MinCore, what)
+			if reason == "" && strings.TrimSpace(core.Version) == "" && onlyInSuccessor(schema.Successor, f) {
+				reason = locale.Tf("the version of the sing-box core is unknown, %s needs %s or newer", what, f.MinCore)
+			}
+			if reason != "" {
 				refusal = &CoreRefusal{Code: f.OnCoreUnsupported.Code, Path: path, Reason: reason}
 				return
 			}
@@ -80,6 +90,13 @@ func NodeCoreRefusal(scheme string, body map[string]interface{}, core CoreInfo) 
 		}
 	})
 	return refusal
+}
+
+// onlyInSuccessor — поле появилось в ядре не раньше новой формы узла, то есть
+// старая форма его не знает (контракт 1.1.261). При неизвестной версии ядра
+// сборка пишет старую форму, и такое поле отвергло бы весь конфиг.
+func onlyInSuccessor(s *registry.Successor, f *registry.Field) bool {
+	return s != nil && f.MinCore != "" && compareCoreVersions(f.MinCore, s.MinCore) >= 0
 }
 
 func dropsNode(a *registry.OnCoreUnsupported) bool {
@@ -98,15 +115,14 @@ func (c CoreInfo) unmet(buildTag, minCore, what string) string {
 			}
 		}
 		if !has {
-			return "sing-box core is built without " + buildTag
+			return locale.Tf("sing-box core is built without %s", buildTag)
 		}
 		if issue := c.TagIssues[buildTag]; issue != "" {
 			return issue
 		}
 	}
 	if minCore != "" && c.Version != "" && compareCoreVersions(c.Version, minCore) < 0 {
-		return "sing-box core " + c.Version + " does not support " + what +
-			" (need " + minCore + " or newer) — update the core in Core Dashboard"
+		return locale.Tf("sing-box core %s does not support %s (need %s or newer) — update the core on the Local tab", c.Version, what, minCore)
 	}
 	return ""
 }
@@ -246,8 +262,10 @@ func (g *gate) supported(f *registry.Field) bool {
 //
 // Пре-релиз значим (контракт 1.1.150): lx.30-rc.1 < lx.30-rc.2 < lx.30. Поле
 // с min_core на rc.2 в ядро rc.1 не уходит — там его нет, и ядро отвергло
-// бы весь конфиг. Суффикс не вида -rc<K>/-rc.<K> (-dev, -test128) — сборка
-// вне нумерации, сравнивается как релиз своего lx.N, как прежде.
+// бы весь конфиг. Сборка после пре-релиза (`git describe`:
+// rc.9-55-g3b33ace3b) равна своему rc.9: чего в rc.10 добавили, в ней может и
+// не быть (контракт 1.1.261). Прочие суффиксы (-dev, -test128) — сборка вне
+// нумерации, сравнивается как релиз своего lx.N, как прежде.
 // CoreAtLeast — версия ядра have не младше want (те же правила сравнения).
 func CoreAtLeast(have, want string) bool {
 	return compareCoreVersions(have, want) >= 0
@@ -311,12 +329,16 @@ func splitCoreVersion(v string) (base []int, lx, pre int) {
 	return base, lx, pre
 }
 
-// preReleaseNumber — K из хвоста "-rc.K" / "-rcK"; иначе -1.
+// preReleaseNumber — K из хвоста "-rc.K" / "-rcK", в том числе с продолжением
+// через дефис ("-rc.9-55-g3b33ace3b"); иначе -1.
 func preReleaseNumber(tail string) int {
 	if !strings.HasPrefix(tail, "-rc") {
 		return -1
 	}
 	num := strings.TrimPrefix(strings.TrimPrefix(tail, "-rc"), ".")
+	if i := strings.IndexByte(num, '-'); i >= 0 {
+		num = num[:i]
+	}
 	if num == "" {
 		return -1
 	}

@@ -13,6 +13,7 @@
 package state
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -91,7 +92,7 @@ func (l NodeLink) AddressesNode() bool {
 // Origin — происхождение узла. nil = создан руками с нуля.
 type Origin struct {
 	// Kind — ДИАЛЕКТ текста Raw (контракт 1.1.165, PARSING_PRINCIPLES §11):
-	// "singbox" | "xray" | "uri" | "wg_ini". Определяется движком по реестру
+	// "singbox" | "xray" | "uri" | "wg_ini" | "ovpn". Определяется движком по реестру
 	// (source_kinds.json, mapper вида) один раз — когда текст приходит
 	// снаружи; хранимый текст заново не классифицируется. Форма текста
 	// (голое тело / документ) в вид не входит. kind=warp НЕ существует
@@ -110,6 +111,8 @@ const (
 	OriginKindWGIni   = "wg_ini"
 	OriginKindSingbox = "singbox"
 	OriginKindXray    = "xray"
+	// OriginKindOvpn — текст профиля OpenVPN байт в байт (контракт 1.1.251).
+	OriginKindOvpn = "ovpn"
 	// LegacyOriginKindJSON — вид "json" контрактов ≤ 1.1.164: JSON любого
 	// диалекта. Читается только миграцией, писать его нельзя.
 	LegacyOriginKindJSON = "json"
@@ -204,6 +207,24 @@ func (g *AutoGroup) UnmarshalJSON(data []byte) error {
 	*g = AutoGroup(in.autoGroupAlias)
 	g.Default = def
 	return nil
+}
+
+// MarshalJSON пишет состав списком и тогда, когда он пуст: схема бэкапа
+// требует массив, а null в `members` писали прежние сборки.
+func (g AutoGroup) MarshalJSON() ([]byte, error) {
+	type autoGroupAlias AutoGroup
+	if g.Members == nil {
+		g.Members = []NodeLink{}
+	}
+	// Без экранирования HTML: это решает внешний кодировщик (state.json и файл
+	// бэкапа), и вложенный не вправе решить за него.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(autoGroupAlias(g)); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // decodeGroupDefault — `default` группы: объект NodeLink или строка сырого
@@ -325,6 +346,11 @@ type Node struct {
 	// папки (одна json-точка на оба смысла — семантика по kind, как всё в
 	// юнионе). У Chain и Auto detour не существует типом.
 	Detour *NodeLink `json:"detour,omitempty"`
+	// HandshakeDetour — server only (контракт 1.1.261, у WARP по MASQUE): узел,
+	// через который открывается туннель; дальше трафик идёт напрямую, а сайты
+	// видят страну этого узла. Пропала цель — ссылка ОСТАЁТСЯ, узел выпадает из
+	// конфига: без неё он молча вышел бы со своей страной.
+	HandshakeDetour *NodeLink `json:"handshake_detour,omitempty"`
 	// Hops — chain only: ближний хоп первым.
 	Hops []NodeLink `json:"hops,omitempty"`
 	// Group — auto only.
@@ -673,11 +699,6 @@ func NewChainSource(tag string, hops []NodeLink) Source {
 	return Source{Node: Node{Kind: SourceKindChain, Tag: tag, Enabled: true, Hops: hops}}
 }
 
-// NewAutoSource — корневая провайдерская группа.
-func NewAutoSource(tag string, group *AutoGroup) Source {
-	return Source{Node: Node{Kind: SourceKindAuto, Tag: tag, Enabled: true, Group: group}}
-}
-
 // NewFolderSource — пустая папка; ULID минтится сразу (единственная
 // идентификация — SPEC Т2).
 func NewFolderSource(name string) Source {
@@ -865,6 +886,10 @@ func normalizeNodeShape(n *Node, name string) []string {
 			drop("detour")
 			n.Detour = nil
 		}
+		if n.HandshakeDetour != nil {
+			drop("handshake_detour")
+			n.HandshakeDetour = nil
+		}
 		if n.Group != nil {
 			drop("group")
 			n.Group = nil
@@ -877,6 +902,10 @@ func normalizeNodeShape(n *Node, name string) []string {
 		if n.Detour != nil { // detour у Auto не существует (типом — SPEC Т2)
 			drop("detour")
 			n.Detour = nil
+		}
+		if n.HandshakeDetour != nil {
+			drop("handshake_detour")
+			n.HandshakeDetour = nil
 		}
 		if len(n.Hops) > 0 {
 			drop("hops")
@@ -896,6 +925,10 @@ func normalizeNodeShape(n *Node, name string) []string {
 		if n.Detour != nil {
 			drop("detour")
 			n.Detour = nil
+		}
+		if n.HandshakeDetour != nil {
+			drop("handshake_detour")
+			n.HandshakeDetour = nil
 		}
 		if len(n.Hops) > 0 {
 			drop("hops")

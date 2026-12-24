@@ -20,6 +20,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/srstag"
@@ -121,25 +122,28 @@ func (f *refsField) pickFile(ctx *ruleFormCtx) {
 		}
 		f.entry.SetText(text + ref)
 	}
-	path, ok, err := platform.PickOpenFile(locale.T("Choose a rule-set file"), []string{"srs", "json"})
-	if err == platform.ErrNativeDialogUnavailable {
-		// Linux без zenity/kdialog — встроенный диалог Fyne.
-		fd := dialog.NewFileOpen(func(rc fyne.URIReadCloser, ferr error) {
-			if ferr != nil || rc == nil {
-				return
-			}
-			picked := rc.URI().Path()
-			_ = rc.Close()
-			appendFile(picked)
-		}, win)
-		fd.SetFilter(storage.NewExtensionFileFilter([]string{".srs", ".json"}))
-		fd.Show()
-		return
-	}
-	if err != nil || !ok {
-		return
-	}
-	appendFile(path)
+	fynewidget.PickNative(win, func() (string, bool, error) {
+		return platform.PickOpenFile(locale.T("Choose a rule-set file"), []string{"srs", "json"})
+	}, func(path string, ok bool, err error) {
+		if err == platform.ErrNativeDialogUnavailable {
+			// Linux без zenity/kdialog — встроенный диалог Fyne.
+			fd := dialog.NewFileOpen(func(rc fyne.URIReadCloser, ferr error) {
+				if ferr != nil || rc == nil {
+					return
+				}
+				picked := rc.URI().Path()
+				_ = rc.Close()
+				appendFile(picked)
+			}, win)
+			fd.SetFilter(storage.NewExtensionFileFilter([]string{".srs", ".json"}))
+			fd.Show()
+			return
+		}
+		if err != nil || !ok {
+			return
+		}
+		appendFile(path)
+	})
 }
 
 // ruleRefsHaveFile — среди ссылок есть набор-файл (SPEC 187: режим всегда

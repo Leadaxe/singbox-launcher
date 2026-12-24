@@ -2,7 +2,6 @@ package tabs
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	"singbox-launcher/core/config"
@@ -96,21 +95,6 @@ func TestFinalReportLinesOrderAndSourceLinks(t *testing.T) {
 func TestFinalReportLinesCleanBuild(t *testing.T) {
 	if lines := finalReportLines(nil); len(lines) != 0 {
 		t.Fatalf("чистая сборка дала %d строк отчёта", len(lines))
-	}
-	if finalReportText(nil) == "" {
-		t.Error("копия отчёта чистой сборки пуста — в буфер уехало бы ничего")
-	}
-}
-
-// Копия отчёта совпадает с показанным: копия, отличающаяся от экрана,
-// бесполезна ровно там, где нужна больше всего — в переписке с поддержкой.
-func TestFinalReportTextCoversEveryLine(t *testing.T) {
-	lines := []finalReportLine{{Text: "первая"}, {Text: "вторая"}, {Text: "третья"}}
-	text := finalReportText(lines)
-	for _, l := range lines {
-		if !strings.Contains(text, l.Text) {
-			t.Errorf("строка %q не попала в копируемый текст", l.Text)
-		}
 	}
 }
 

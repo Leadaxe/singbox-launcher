@@ -18,6 +18,7 @@ import (
 	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 )
 
 const (
@@ -42,6 +43,7 @@ type importRuleEditor struct {
 	conds      *fyne.Container
 	replaceBox *fyne.Container
 	findBox    *fyne.Container
+	createBox  *widget.Check
 	saveBtn    *widget.Button
 	problem    *widget.Label
 
@@ -103,7 +105,7 @@ func openImportRuleEditor(
 	e.matchesTab = container.NewTabItem(locale.T("Matches"),
 		container.NewBorder(e.matchesHead, nil, nil, nil, e.hitsList))
 	e.tabs = container.NewAppTabs(
-		container.NewTabItem(locale.T("Rule"), container.NewVScroll(e.buildForm())),
+		container.NewTabItem(locale.T("Rule"), components.WheelScroll(e.buildForm(), container.NewVScroll)),
 		e.matchesTab)
 
 	bottom := container.NewVBox(e.problem,
@@ -293,6 +295,13 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 	valueHint.Wrapping = fyne.TextWrapWord
 	valueHint.Importance = widget.LowImportance
 
+	e.createBox = widget.NewCheck(locale.T("Create the field if the node has none"), nil)
+	e.createBox.SetChecked(!e.rule.OnlyExisting)
+	e.createBox.OnChanged = func(on bool) {
+		e.rule.OnlyExisting = !on
+		e.changed()
+	}
+
 	field := func(label string, o fyne.CanvasObject) fyne.CanvasObject {
 		return container.New(layout.NewFormLayout(), widget.NewLabel(label), o)
 	}
@@ -303,16 +312,17 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 		e.findBox,
 		field(locale.T("New value"), value),
 		valueHint,
+		e.createBox,
 	)
 	e.syncVisible()
 
 	return container.NewVBox(
-		container.NewHBox(widget.NewLabel(locale.T("If")), matchSel),
+		container.NewHBox(widget.NewLabel(locale.T("If")), fynewidget.FitSelect(matchSel)),
 		e.conds,
 		container.NewHBox(addCond, layout.NewSpacer()),
 		pathsHint,
 		widget.NewSeparator(),
-		container.NewHBox(widget.NewLabel(locale.T("Then")), actionSel),
+		container.NewHBox(widget.NewLabel(locale.T("Then")), fynewidget.FitSelect(actionSel)),
 		e.replaceBox,
 	)
 }
@@ -328,8 +338,10 @@ func (e *importRuleEditor) syncVisible() {
 	}
 	if e.rule.ReplaceMode == importrules.ModeSubstitute {
 		e.findBox.Show()
+		e.createBox.Hide()
 	} else {
 		e.findBox.Hide()
+		e.createBox.Show()
 	}
 }
 

@@ -1,0 +1,31 @@
+{
+  "_": "Ссылка у узла протокола, где такого поля нет.",
+  "core": "1.15.0-lx.1-rc.10",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "warp",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-2.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

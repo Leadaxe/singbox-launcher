@@ -11,8 +11,6 @@ package models
 
 import (
 	"encoding/json"
-	"fmt"
-	"regexp"
 	"time"
 
 	corestate "singbox-launcher/core/state"
@@ -62,6 +60,7 @@ type (
 const (
 	OriginKindURI     = corestate.OriginKindURI
 	OriginKindWGIni   = corestate.OriginKindWGIni
+	OriginKindOvpn    = corestate.OriginKindOvpn
 	OriginKindSingbox = corestate.OriginKindSingbox
 	OriginKindXray    = corestate.OriginKindXray
 
@@ -81,14 +80,8 @@ const (
 // инициализации; теперь равно core/state.SchemaVersion (v5).
 const WizardStateVersion = corestate.SchemaVersion
 
-// MaxStateIDLength — максимальная длина ID состояния.
-const MaxStateIDLength = 50
-
 // StateFileName — имя файла текущего состояния.
 const StateFileName = constants.WizardStateFileName
-
-// stateIDRegex — допустимые символы для ID состояния.
-var stateIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // WizardStateMetadata — метаданные состояния для списка.
 type WizardStateMetadata struct {
@@ -97,20 +90,6 @@ type WizardStateMetadata struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	IsCurrent bool      `json:"is_current"`
-}
-
-// ValidateStateID проверяет валидность ID состояния.
-func ValidateStateID(id string) error {
-	if id == "" {
-		return fmt.Errorf("state ID cannot be empty")
-	}
-	if len(id) > MaxStateIDLength {
-		return fmt.Errorf("state ID exceeds maximum length of %d characters", MaxStateIDLength)
-	}
-	if !stateIDRegex.MatchString(id) {
-		return fmt.Errorf("state ID can only contain letters (a-z, A-Z), numbers (0-9), hyphen (-), and underscore (_)")
-	}
-	return nil
 }
 
 // PersistedCustomRuleToRuleState — конвертер core/state CustomRule → wizard RuleState.
