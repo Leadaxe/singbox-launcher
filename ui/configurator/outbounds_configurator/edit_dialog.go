@@ -4,6 +4,7 @@ package outbounds_configurator
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -508,6 +509,25 @@ func ShowEditDialog(
 		wizardbusiness.RenameDirection(editPresenter.Model(), originalTag, strings.TrimSpace(newTag))
 	}
 
+	// linkRefused — круг ссылок: причина показана, сохранять нельзя.
+	linkRefused := func(cfg config.Direction) bool {
+		if editPresenter == nil {
+			return false
+		}
+		var probe config.Direction
+		raw, err := json.Marshal(cfg)
+		if err != nil || json.Unmarshal(raw, &probe) != nil {
+			return false
+		}
+		applyEditedConfig(&probe)
+		refusal := wizardbusiness.DirectionRefusal(editPresenter.Model(), originalTag, probe)
+		if refusal == "" {
+			return false
+		}
+		dialog.ShowError(errors.New(refusal), dialogWin)
+		return true
+	}
+
 	save := func() {
 		// Route by editSource (where user actually typed) instead of currentTab.
 		// Save from Preview tab must use whatever was last edited, not always
@@ -537,6 +557,9 @@ func ShowEditDialog(
 					return
 				}
 			}
+			if linkRefused(cfg) {
+				return
+			}
 			renameRefs(cfg.Tag)
 			scopeKind, idx := getScopeFromForm()
 			// SPEC 057-R-N: Raw tab показывает ref/updates юзеру (они в JSON),
@@ -558,6 +581,9 @@ func ShowEditDialog(
 		}
 		if err := checkTagFree(cfg.Tag); err != nil {
 			dialog.ShowError(err, dialogWin)
+			return
+		}
+		if linkRefused(*cfg) {
 			return
 		}
 		renameRefs(cfg.Tag)

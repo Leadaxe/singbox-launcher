@@ -47,7 +47,8 @@ const (
 	defaultFalse = "default false here: send true for a working record"
 	rebuiltNote  = " The local config.json is rebuilt after the save: config_rebuilt true, or false with config_rebuild_error — the edit itself is saved then, do not repeat it. The running core keeps the old config until it is restarted."
 	noRebuild    = " config.json is not rebuilt: follow with POST /action/rebuild-config."
-	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved."
+	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also when a chain would drop out of the config because its server or group is already used by another chain."
+	detourNote   = " 422 also for a detour to a chain, to a target that is off or not in the config, and for one that leaves the main Direction without servers."
 	schemaNote   = " 409 with schema_found — the state file was written by a newer launcher."
 )
 
@@ -395,7 +396,7 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "{\"servers\":[{tag, kind, type, enabled, folder_id, folder}]} — servers added one by one and members of folders. Nodes of a subscription: GET /state/subscriptions?subscription=<id>.",
 	},
 	"POST /state/servers": {
-		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions." + circleNote + rebuiltNote + schemaNote,
+		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Body: body(`{"input":"vless://UUID@host.example:443?security=reality&sni=example.com&pbk=KEY&sid=ab#My%20node"}`,
 			must("input", "string", "share links one per line; or the text of a WireGuard/AmneziaWG .conf, one OpenVPN .ovpn, vpn://, or sing-box JSON (an outbound, an array, a document with outbounds)"),
 			may("folder", "string", "id or name of an existing folder; omitted — the root"),
@@ -403,7 +404,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("detour", "object", "connect to the added servers through another one: {\"tag\": \"…\", \"folder\": \"…\"}; folder — id or name of the folder or subscription the target is in, omitted — a root name")),
 	},
 	"PATCH /state/servers": {
-		Description: "Sets or clears the server that this one is connected through. Answers {ok, server: {tag, folder_id, detour, previous}}." + circleNote + rebuiltNote + schemaNote,
+		Description: "Sets or clears the server that this one is connected through. Answers {ok, server: {tag, folder_id, detour, previous}}." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder; omitted — a root server"),

@@ -112,11 +112,11 @@ func (s *Server) editStateField(w http.ResponseWriter, acc stateAccess, field st
 	var editErr error
 	err := acc.update(false, func(st *state.State) error {
 		loaded = true
-		rings := stateedit.WatchRings(st, s.editTemplate(), field)
+		links := stateedit.WatchLinks(st, s.editTemplate(), field)
 		if editErr = edit(st); editErr != nil {
 			return editErr
 		}
-		if editErr = rings.Check(st); editErr != nil {
+		if editErr = links.Check(st); editErr != nil {
 			return editErr
 		}
 		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))

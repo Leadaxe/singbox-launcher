@@ -15,6 +15,7 @@
 package tabs
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -39,6 +40,7 @@ import (
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 	wizardutils "singbox-launcher/ui/configurator/utils"
 
@@ -953,6 +955,17 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					m := presenter.Model()
 					if sourceIndex >= len(m.Sources) {
 						return
+					}
+					if enabled {
+						refusal := wizardbusiness.SwitchOnRefusal(m, func(after *wizardmodels.WizardModel) {
+							after.Sources[sourceIndex].Enabled = true
+						})
+						if refusal != "" {
+							enableCheck.Checked = false // SetChecked позвал бы этот же обработчик
+							enableCheck.Refresh()
+							dialog.ShowError(errors.New(refusal), guiState.Window)
+							return
+						}
 					}
 					// Через единый сеттер узла: включение рукой стирает
 					// вердикт ядра (SPEC 132, PARSING_PRINCIPLES §9.4).

@@ -91,10 +91,10 @@ type chainForm struct {
 	// видно среди кандидатов, — «ещё не знаем», а не «потеряна».
 	nodesKnown bool
 
-	// graph — исходящие и endpoints последней сборки (строки модели): по ним
-	// редактор видит группы и чужие цепочки и проверяет перезапись цепочки
-	// ядром (SPEC 189) до сохранения. nil — проверка не делается.
-	graph func() (outbounds, endpoints []string)
+	// graph — исходящие текущей модели, ещё не сохранённой: по ним редактор
+	// видит группы и чужие цепочки и проверяет перезапись цепочки ядром
+	// (SPEC 189) до сохранения. nil — проверка не делается.
+	graph func() []map[string]interface{}
 
 	// unsupported — причина, по которой ядро не примет цепочку. Пусто, если
 	// примет. Показывается предупреждением сверху: настроить маршрут,
@@ -427,8 +427,7 @@ func (f *chainForm) blockingProblems() []string {
 	if c == nil {
 		return nil
 	}
-	obs, eps := f.graph()
-	return config.ChainEditProblems(obs, eps, f.originalTag, config.ChainOutboundObject(f.Tag(), c))
+	return config.ChainEditProblems(f.graph(), f.originalTag, config.ChainOutboundObject(f.Tag(), c))
 }
 
 // conflicts — что в текущем составе ядро не примет.

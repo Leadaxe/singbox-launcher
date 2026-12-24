@@ -207,10 +207,10 @@ func (s *Server) tryItem(w http.ResponseWriter, acc stateAccess, edit func(st *s
 		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 		return
 	}
-	rings := stateedit.WatchRings(st, s.editTemplate(), enabledField)
+	links := stateedit.WatchLinks(st, s.editTemplate(), enabledField)
 	res, err := edit(st)
 	if err == nil {
-		err = rings.Check(st)
+		err = links.Check(st)
 	}
 	if err != nil {
 		writeStateEditError(w, err)

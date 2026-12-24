@@ -98,6 +98,6 @@
 `[block]` без default; вынутый узел, узел не из состава, узел через группу
 только с Направлением — запись; узел со снятым detour, узел через смешанную
 группу, Направление, пустое по фильтру, — записей нет),
-`TestDetourThroughEmptiedDirectionCodes`, `TestMainDirectionDetourRefusal`,
-`TestMainDirectionRefusalForSave`, `TestDetourCycle*`, проверка реестра
+`TestDetourThroughEmptiedDirectionCodes`, `TestLinkRefusalMainDirection`,
+`TestLinkRefusalForSaveMainDirection`, `TestDetourCycle*`, проверка реестра
 `go test ./core/config/ -run Registry`. Полный прогон — CI.

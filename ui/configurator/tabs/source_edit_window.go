@@ -500,12 +500,22 @@ func showSourceEditWindowAt(
 		// Content() создаёт виджеты, Load() их наполняет — порядок
 		// обязателен: загрузка в несозданную форму молча потеряла бы
 		// настройки.
-		chainTabBody.graph = func() ([]string, []string) {
+		// Граф чужих записей один на ревизию модели: форма правит только свою
+		// цепочку, а проверяется каждая её правка.
+		var (
+			graphEntries []map[string]interface{}
+			graphAt      uint64
+			graphReady   bool
+		)
+		chainTabBody.graph = func() []map[string]interface{} {
 			mm := presenter.Model()
 			if mm == nil {
-				return nil, nil
+				return nil
 			}
-			return mm.GeneratedOutbounds, mm.GeneratedEndpoints
+			if !graphReady || graphAt != mm.Revision {
+				graphEntries, graphAt, graphReady = wizardbusiness.ChainGraphEntries(mm), mm.Revision, true
+			}
+			return graphEntries
 		}
 		chainTabBody.built = chainTabBody.Content()
 		chainTabBody.nodesKnown = chainNodesKnown(presenter.Model())
@@ -2452,10 +2462,10 @@ func showSourceEditWindowAt(
 		// Узел контейнера пишется по СВОЕМУ адресу: строка-контейнер окну
 		// узла не принадлежит, и запись её снимком снесла бы состав и
 		// runtime fetch'а.
-		// Главное Направление как цель detour (решение владельца 13.12.2026):
-		// сохранение, после которого в нём не осталось бы ни одного сервера,
-		// отклоняется — прежнее значение остаётся в модели.
-		if refusal := mainDirectionRefusalForSave(presenter.Model(), editingNode, nodeLink, savedAt, &scratch, enabledEdits); refusal != "" {
+		// Круг ссылок, сервер через цепочку, главное Направление без серверов
+		// (решения владельца 13.12 и 24.12.2026): прежнее значение остаётся в
+		// модели.
+		if refusal := linkRefusalForSave(presenter.Model(), editingNode, nodeLink, savedAt, &scratch, enabledEdits); refusal != "" {
 			dialog.ShowError(errors.New(refusal), win)
 			return
 		}

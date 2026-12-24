@@ -487,6 +487,14 @@ func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphE
 // его рёбра по порядку, последнее замыкает. to задан — путь от одного из
 // starts до тега to. nil — не найдено.
 func findRing(starts []*graphEntry, byTag map[string]*graphEntry, to string) []graphRef {
+	return walkRings(starts, byTag, to, nil)
+}
+
+// walkRings — findRing, который найденное кольцо сперва отдаёт в cut: true —
+// замыкающее ребро снято (или выброшена запись, от которой оно идёт), обход идёт
+// дальше с того же места. Итог тот же, что у
+// нового обхода с начала: всё пройденное до этого ребра колец не содержит.
+func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cut func(ring []graphRef) bool) []graphRef {
 	const (
 		white = 0
 		grey  = 1
@@ -512,12 +520,22 @@ func findRing(starts []*graphEntry, byTag map[string]*graphEntry, to string) []g
 					continue
 				}
 				path = append(path, r)
+				at := 0
 				for i := range path {
 					if path[i].from == t {
-						path = path[i:]
+						at = i
 						break
 					}
 				}
+				if cut != nil && cut(path[at:]) {
+					path = path[:len(path)-1]
+					if e.dropped {
+						color[e.tag] = black
+						return false
+					}
+					continue
+				}
+				path = path[at:]
 				return true
 			case white:
 				path = append(path, r)

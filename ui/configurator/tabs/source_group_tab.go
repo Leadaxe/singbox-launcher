@@ -95,6 +95,13 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 		}
 	}
 	loops := groupLoopTargets(model, selfTag)
+	links, self := wizardbusiness.NewLinkLoops(model), wizardbusiness.LinkHolder{}
+	for i := range model.Sources {
+		if s := &model.Sources[i]; s.Kind == corestate.SourceKindAuto && s.NodeTagOrLabel() == selfTag {
+			self.SourceID = s.ID
+			break
+		}
+	}
 
 	// Направления и их двойники — по самой модели, а не по виду позиции
 	// цепочки: вид ссылки обязан совпасть с тем, что сборка считает
@@ -133,7 +140,7 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 		link := corestate.NodeLink{Type: configtypes.LinkTypeNode, FolderID: c.Link.FolderID, Tag: c.Link.Tag}
 		cand := groupMemberCandidate{Name: c.Tag, Kind: c.KindText(), Where: containerNames[c.Link.FolderID]}
 		cand.Link = link
-		cand.Loop = link.FolderID == "" && loops[link.Tag]
+		cand.Loop = (link.FolderID == "" && loops[link.Tag]) || links.LeadsBack(self, link)
 		nodes = append(nodes, cand)
 	}
 
@@ -174,7 +181,7 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 				kind = locale.T("group")
 			}
 			nodes = append(nodes, groupMemberCandidate{
-				Link: link, Name: n.Tag, Kind: kind, Where: containerNames[folderID],
+				Link: link, Name: n.Tag, Kind: kind, Where: containerNames[folderID], Loop: links.LeadsBack(self, link),
 			})
 		}
 	}

@@ -98,6 +98,17 @@ var chainHopLocalPortFields = map[string][]string{
 	"openconnect": {"dtls_local_port"},
 }
 
+// CopyChainPortFields переносит в dst (type уже стоит) фиксированные локальные
+// порты тела узла: по ним ChainDetourProblems судит позицию цепочки.
+func CopyChainPortFields(dst, body map[string]interface{}) {
+	typ, _ := dst["type"].(string)
+	for _, f := range chainHopLocalPortFields[typ] {
+		if v, ok := body[f]; ok {
+			dst[f] = v
+		}
+	}
+}
+
 // chainGraph — граф исходящих в форме конфига глазами перехвата цепочек.
 type chainGraph struct {
 	byTag  map[string]map[string]interface{}
@@ -453,38 +464,29 @@ func chainZeroJSON(v interface{}) bool {
 	return false
 }
 
-// ChainEditProblems — проблемы перезаписи цепочки для редактора: граф последней
-// сборки (строки OutboundsJSON/EndpointsJSON модели), в котором запись
-// редактируемой цепочки (по прежнему тегу originalTag) заменена объектом chain
-// из формы. Возвращает тексты реестра на языке UI для проблем, где цепочка —
-// снимаемая или вторая сторона конфликта.
-func ChainEditProblems(outboundsJSON, endpointsJSON []string, originalTag string, chain map[string]interface{}) []string {
+// Text — причина на языке интерфейса (реестр warnings.json).
+func (p ChainDetourProblem) Text() string {
+	return registryWarningText(p.Code, p.Params, p.Reason)
+}
+
+// ChainEditProblems — проблемы перезаписи цепочки для редактора: entries — граф
+// исходящих, в котором запись редактируемой цепочки (по прежнему тегу
+// originalTag) заменяется объектом chain из формы. Возвращает тексты реестра на
+// языке UI для проблем, где цепочка — снимаемая или вторая сторона конфликта.
+func ChainEditProblems(entries []map[string]interface{}, originalTag string, chain map[string]interface{}) []string {
 	tag, _ := chain["tag"].(string)
-	var graph []map[string]interface{}
+	graph := make([]map[string]interface{}, 0, len(entries)+1)
 	replaced := false
-	parse := func(lines []string) {
-		for _, line := range lines {
-			body := line
-			if i := strings.Index(body, "{"); i >= 0 {
-				body = body[i:]
+	for _, m := range entries {
+		if t, _ := m["tag"].(string); t != "" && (t == originalTag || t == tag) {
+			if !replaced {
+				graph = append(graph, chain)
+				replaced = true
 			}
-			body = strings.TrimRight(strings.TrimSpace(body), ",")
-			var m map[string]interface{}
-			if json.Unmarshal([]byte(body), &m) != nil {
-				continue
-			}
-			if t, _ := m["tag"].(string); t != "" && (t == originalTag || t == tag) {
-				if !replaced {
-					graph = append(graph, chain)
-					replaced = true
-				}
-				continue
-			}
-			graph = append(graph, m)
+			continue
 		}
+		graph = append(graph, m)
 	}
-	parse(outboundsJSON)
-	parse(endpointsJSON)
 	if !replaced {
 		graph = append(graph, chain)
 	}
@@ -493,7 +495,7 @@ func ChainEditProblems(outboundsJSON, endpointsJSON []string, originalTag string
 		if p.Chain != tag && p.Params["other"] != tag {
 			continue
 		}
-		out = append(out, registryWarningText(p.Code, p.Params, p.Reason))
+		out = append(out, p.Text())
 	}
 	return out
 }

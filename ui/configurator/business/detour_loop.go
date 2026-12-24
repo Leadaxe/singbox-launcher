@@ -5,13 +5,16 @@
 // приходят в узел, который получит выбираемую ссылку. Следующий хоп узла —
 // как у сборки (core/config/canonical_emit.go:applyCanonicalDetourLink):
 // личный detour узла, а без него — общий detour папки, и общий только у
-// server-узла; у цепочки — её позиции. Группы свёртки и Направления здесь
-// не раскрываются: кольцо через них ловит linkGraphReaches (SPEC 182) и
-// сборка.
+// server-узла; у цепочки — её позиции, у группы — её члены. Группы свёртки ловит
+// linkGraphReaches (SPEC 182). Путь через Направление зависит от его фильтра:
+// такую цель судит граф сборки (build.LinkGraph.DetourRings).
 package business
 
 import (
 	"strings"
+
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/config/configtypes"
 
 	corestate "singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -23,12 +26,64 @@ type detourGraph struct {
 	model     *wizardmodels.WizardModel
 	rootOwner map[string]int // корневое имя → индекс источника
 	byID      map[string]int // ULID источника → индекс
+	// directions — включённые Направления и их двойники.
+	directions map[string]bool
+}
+
+// LinkLoops — «цель ведёт обратно» для списков выбора.
+type LinkLoops struct{ g *detourGraph }
+
+// NewLinkLoops — индекс строится один раз на список целей.
+func NewLinkLoops(model *wizardmodels.WizardModel) LinkLoops {
+	return LinkLoops{newDetourGraph(model)}
+}
+
+// LeadsBack — вернётся ли путь от цели target к носителю h.
+func (l LinkLoops) LeadsBack(h LinkHolder, target corestate.NodeLink) bool {
+	back, _ := l.g.leadsBack(h, &target)
+	return back
+}
+
+// markDirectionLoops помечает Loop у целей, путь от которых возвращается к
+// узлу-носителю через Направление. Направление само целью не судится: сервер
+// через Направление, чей фильтр берёт этот сервер, разрешён (решение владельца
+// 13.12.2026). У папки носитель — сразу все её серверы: такой круг называет
+// отказ при сохранении.
+func markDirectionLoops(model *wizardmodels.WizardModel, holder detourHolder, keys []string, choices map[string]DetourChoice) {
+	if len(keys) == 0 {
+		return
+	}
+	link := configtypes.NodeLink{FolderID: holder.selfFolderID, Tag: holder.selfRawTag}
+	if holder.selfID != "" {
+		src := findSourceByID(model, holder.selfID)
+		if src == nil || src.Kind != corestate.SourceKindServer {
+			return
+		}
+		link = configtypes.NodeLink{Tag: strings.TrimSpace(src.NodeTagOrLabel())}
+	}
+	to := make([]configtypes.NodeLink, 0, len(keys))
+	for _, k := range keys {
+		l := choices[k].Link
+		to = append(to, configtypes.NodeLink{FolderID: l.FolderID, Tag: l.Tag})
+	}
+	for i, loop := range build.NewLinkGraph(linkState(model), model.TemplateData, false).DetourRings(link, to) {
+		if loop {
+			c := choices[keys[i]]
+			c.Loop = true
+			choices[keys[i]] = c
+		}
+	}
 }
 
 func newDetourGraph(model *wizardmodels.WizardModel) *detourGraph {
-	g := &detourGraph{model: model, rootOwner: map[string]int{}, byID: map[string]int{}}
+	g := &detourGraph{model: model, rootOwner: map[string]int{}, byID: map[string]int{}, directions: map[string]bool{}}
 	if model == nil {
 		return g
+	}
+	for i := range model.GlobalOutbounds {
+		if d := &model.GlobalOutbounds[i]; !d.Disabled {
+			g.directions[d.Tag], g.directions[d.AutoTag()] = true, true
+		}
 	}
 	for i := range model.Sources {
 		s := &model.Sources[i]
@@ -70,7 +125,7 @@ type detourEntity struct {
 }
 
 func (g *detourGraph) resolve(link *corestate.NodeLink) (detourEntity, bool) {
-	if link == nil || strings.TrimSpace(link.Tag) == "" {
+	if link == nil || (strings.TrimSpace(link.Tag) == "" && !link.IsContainerLink()) {
 		return detourEntity{}, false
 	}
 	if link.FolderID != "" {
@@ -128,6 +183,11 @@ func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
 		for i := range n.Hops {
 			out = append(out, &n.Hops[i])
 		}
+		if n.Group != nil {
+			for i := range n.Group.Members {
+				out = append(out, &n.Group.Members[i])
+			}
+		}
 		switch {
 		case n.Detour != nil:
 			out = append(out, n.Detour)
@@ -145,6 +205,11 @@ func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
 	for i := range s.Hops {
 		out = append(out, &s.Hops[i])
 	}
+	if s.Group != nil {
+		for i := range s.Group.Members {
+			out = append(out, &s.Group.Members[i])
+		}
+	}
 	for i := range s.Nodes {
 		if s.Nodes[i].Enabled {
 			addNode(&s.Nodes[i])
@@ -153,10 +218,11 @@ func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
 	return out
 }
 
-// leadsBack — вернётся ли путь от цели target к носителю h.
-func (g *detourGraph) leadsBack(h LinkHolder, target *corestate.NodeLink) bool {
+// leadsBack — вернётся ли путь от цели target к носителю h; viaDirection — по
+// дороге встретилось Направление, его состав здесь не раскрыт.
+func (g *detourGraph) leadsBack(h LinkHolder, target *corestate.NodeLink) (back, viaDirection bool) {
 	if g.model == nil || (h.SourceID == "" && h.FolderID == "" && h.RawTag == "") {
-		return false
+		return false, false
 	}
 	seen := map[detourEntity]bool{}
 	stack := []*corestate.NodeLink{target}
@@ -164,14 +230,17 @@ func (g *detourGraph) leadsBack(h LinkHolder, target *corestate.NodeLink) bool {
 		link := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		e, ok := g.resolve(link)
+		if !ok && link != nil && link.FolderID == "" && g.directions[strings.TrimSpace(link.Tag)] {
+			viaDirection = true
+		}
 		if !ok || seen[e] {
 			continue
 		}
 		seen[e] = true
 		if g.reachesHolder(h, e) {
-			return true
+			return true, viaDirection
 		}
 		stack = append(stack, g.next(e)...)
 	}
-	return false
+	return false, viaDirection
 }

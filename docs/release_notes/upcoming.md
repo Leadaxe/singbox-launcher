@@ -135,6 +135,7 @@
 - **The mouse wheel scrolls the form even over its fields** — in Add server, server and subscription settings, Get WARP, DNS, Directions, presets, import rules, machines, the service window, diagnostics and the launcher settings; the wheel used to get stuck in the field. A multi-line field scrolls by itself only when its text does not fit.
 - **The app does not freeze while a system file dialog is open:** adding servers from files, backup export and import, loading a saved state, choosing a rule-set file, importing machines.
 - **The traffic profiler does not slow the app's windows down** under heavy traffic.
+- **The Configurator does not save a circle:** when A would go through B while B already goes through A, it names the whole circle and changes nothing — for the detour of a server or a folder, chains, groups, the options of a Direction and the switch of a row. It used to be saved, and servers disappeared from the config.
 - **Closing the Logs window** can no longer crash the app.
 - **Russian interface:** the traffic profiler, subscription update progress, error windows and several Configurator questions are translated; they used to be in English.
 
@@ -142,6 +143,7 @@
 - **New calls:** `/help?format=json` — the full reference with parameters and a class for every method; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. The checks and the overview work for remote machines too.
 - **`/snapshots`:** save the settings under a name and return to them; a snapshot lives for a day.
 - **A circle is refused:** when a change would send server A through B while B already goes through A, the API saves nothing and names every step of the circle, for chains, groups and Directions too. It used to be saved, and the servers disappeared from the config.
+- **A detour that would lead past the VPN is refused:** to a chain, to a server that is off, or one that leaves `proxy-out` without servers. The API used to save it, and the server connected directly.
 - **`/action/reconnect`** restarts the core. `/action/start`, `/action/reconnect` and `/action/stop` take `wait=1..60` and answer when the VPN is up or down, in both engines. `/action/stop` now always waits, up to 10 s, and answers `504` when the core has not stopped; it used to be `500`.
 - **`/state` and `/proxies` always answer for this computer's core.** With a machine open on **Remote** they used to show its servers.
 - **A preset's group stays** while something leads to it also when the preset is switched off or deleted through the API, as in the Configurator. `PATCH /state/rules` now updates the DNS and Directions of the presets when it adds, deletes, switches on or switches off a preset.
@@ -287,6 +289,7 @@
 - **Колесо мыши прокручивает форму и над полями ввода** — в Add server, настройках сервера и подписки, Get WARP, DNS, Направлениях, пресетах, правилах импорта, машинах, окне службы, диагностике и настройках программы; раньше колесо застревало в поле. Многострочное поле листается само, только когда текст в него не помещается.
 - **Программа не замирает, пока открыт системный выбор файла:** добавление серверов из файлов, экспорт и импорт бэкапа, загрузка сохранённого состояния, выбор файла набора правил, импорт машин.
 - **Профайлер трафика не тормозит окна программы** на активном трафике.
+- **Конфигуратор не сохраняет круг:** если A пойдёт через B, а B уже идёт через A, он называет весь круг и ничего не меняет — для detour сервера и папки, цепочек, групп, опций Направления и галки включения. Раньше такая правка сохранялась, и серверы пропадали из конфига.
 - **Закрытие окна логов** больше не может уронить программу.
 - **Русский интерфейс:** профайлер трафика, ход обновления подписок, окна ошибок и несколько вопросов Конфигуратора переведены; раньше они были на английском.
 
@@ -294,6 +297,7 @@
 - **Новые методы:** `/help?format=json` — полная справка с параметрами и классом каждого метода; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. Проверки и сводка работают и для удалённых машин.
 - **`/snapshots`:** сохранить настройки под именем и вернуться к ним; снимок живёт сутки.
 - **Круг не сохраняется:** если после правки сервер A пойдёт через B, а B уже идёт через A, API ничего не записывает и называет все звенья круга; то же с цепочками, группами и Направлениями. Раньше такая правка сохранялась, и серверы пропадали из конфига.
+- **Detour, который увёл бы мимо VPN, не сохраняется:** на цепочку, на выключенный сервер или такой, что в `proxy-out` не останется серверов. Раньше API его сохранял, и сервер подключался напрямую.
 - **`/action/reconnect`** перезапускает ядро. `/action/start`, `/action/reconnect` и `/action/stop` берут `wait=1..60` и отвечают, когда VPN поднялся или остановлен, в обоих режимах. `/action/stop` теперь ждёт всегда, до 10 с, и отвечает `504`, если ядро не остановилось; раньше было `500`.
 - **`/state` и `/proxies` всегда отвечают за ядро этого компьютера.** Раньше при открытой на **Remote** машине они показывали её серверы.
 - **Группа пресета сохраняется,** пока на неё кто-то ведёт, и когда пресет выключен или удалён через API, — как в Конфигураторе. `PATCH /state/rules` теперь обновляет DNS и Направления пресетов, если добавляет, удаляет, включает или выключает пресет.

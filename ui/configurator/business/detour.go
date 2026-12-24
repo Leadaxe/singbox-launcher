@@ -226,6 +226,14 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 	selectedDisplay := ""
 	graph := newDetourGraph(model)
 	linkHolder := LinkHolder{SourceID: holder.selfID, FolderID: holder.selfFolderID, RawTag: holder.selfRawTag}
+	var viaDirection []string // цели, путь от которых проходит через Направление
+	loops := func(link *corestate.NodeLink, display string) bool {
+		back, via := graph.leadsBack(linkHolder, link)
+		if !back && via {
+			viaDirection = append(viaDirection, display)
+		}
+		return back
+	}
 
 	// Верхние узлы-серверы: они тоже законные цели (SPEC 112-A) — их тег
 	// корневой, уникализация ему не нужна.
@@ -269,7 +277,7 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 			link := &corestate.NodeLink{Tag: nodeTag}
 			choices[display] = DetourChoice{Link: link, Label: label,
 				Kind: DetourKindNode, Display: strings.TrimPrefix(display, detourNodeMarker),
-				Loop: graph.leadsBack(linkHolder, link)}
+				Loop: loops(link, display)}
 			if selectedDisplay == "" && cur != nil && cur.FolderID == "" && cur.Tag == nodeTag {
 				selectedDisplay = display
 			}
@@ -312,13 +320,15 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 				link := &corestate.NodeLink{FolderID: f.ID, Tag: tag}
 				choices[display] = DetourChoice{Link: link, Label: label, Kind: DetourKindFolder,
 					Display: tag, Branch: f.ID, BranchTitle: name,
-					Loop: graph.leadsBack(linkHolder, link)}
+					Loop: loops(link, display)}
 				if selectedDisplay == "" && cur != nil && cur.FolderID == f.ID && cur.Tag == tag {
 					selectedDisplay = display
 				}
 			}
 		}
 	}
+
+	markDirectionLoops(model, holder, viaDirection, choices)
 
 	selected = noneLabel
 	switch {

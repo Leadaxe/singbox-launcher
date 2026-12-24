@@ -7462,6 +7462,36 @@
   "Tailscale documentation on this setting": {
     "value": "Документация Tailscale об этой настройке"
   },
+  "%s: this is a circle, the traffic would never get out. Nothing was changed.": {
+    "value": "%s: это круг, трафик из него не выйдет. Ничего не изменено."
+  },
+  "%s goes through %s": {
+    "value": "%s идёт через %s"
+  },
+  "%s already goes through %s": {
+    "value": "%s уже идёт через %s"
+  },
+  "%s, and %s": {
+    "value": "%s, а %s"
+  },
+  "%s as a member of %s": {
+    "value": "%s в составе %s"
+  },
+  "itself": {
+    "value": "себя"
+  },
+  "%s in chain %s": {
+    "value": "%s в цепочке %s"
+  },
+  "%[1]s cannot go through %[2]s: %[2]s is a chain, and a server cannot go through a chain. It would connect directly, past the VPN. Nothing was changed.": {
+    "value": "%[1]s не может идти через %[2]s: %[2]s — цепочка, а через цепочку сервер не ходит. Он подключался бы напрямую, мимо VPN. Ничего не изменено."
+  },
+  "%[1]s cannot go through %[2]s: %[2]s is switched off or not in the config. The server would connect directly, past the VPN. Nothing was changed.": {
+    "value": "%[1]s не может идти через %[2]s: %[2]s выключен или не попадает в конфиг. Сервер подключался бы напрямую, мимо VPN. Ничего не изменено."
+  },
+  "Chain %s would not get into the config. %s Nothing was changed.": {
+    "value": "Цепочка %s не попадёт в конфиг. %s Ничего не изменено."
+  },
   "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
     "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
   },

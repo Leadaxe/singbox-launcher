@@ -15,8 +15,9 @@ import (
 	"singbox-launcher/internal/paths"
 )
 
-// TestStateEditRefusesRing — правка, которая замыкает круг ссылок, получает 422
-// с именами всего круга, а state.json остаётся побайтно прежним; обычная правка
+// TestStateEditRefusesRing — правка, которая замыкает круг ссылок, ведёт сервер
+// через цепочку или выключенную цель, оставляет основное Направление без серверов
+// или роняет цепочку, получает 422 с именами, а state.json остаётся побайтно прежним; обычная правка
 // проходит, и круг, который был в файле раньше, посторонней не мешает.
 func TestStateEditRefusesRing(t *testing.T) {
 	td, err := template.LoadTemplateData(paths.Layout{App: paths.AppDir("../.."), Data: paths.DataDir(t.TempDir())})
@@ -26,6 +27,11 @@ func TestStateEditRefusesRing(t *testing.T) {
 	socks := func(tag string, detour *state.NodeLink) state.Source {
 		s := state.NewServerSource(tag, json.RawMessage(`{"type":"socks","server":"1.2.3.4","server_port":1080}`))
 		s.Detour = detour
+		return s
+	}
+	opened := func(tag, through string) state.Source {
+		s := socks(tag, nil)
+		s.HandshakeDetour = &state.NodeLink{Tag: through}
 		return s
 	}
 	root := func(tag string) *state.NodeLink { return &state.NodeLink{Tag: tag} }
@@ -78,6 +84,44 @@ func TestStateEditRefusesRing(t *testing.T) {
 		{name: "a chain with the server", sources: []state.Source{socks("A", nil), socks("B", nil), state.NewChainSource("C", []state.NodeLink{{Tag: "A"}, {Tag: "B"}})},
 			method: "PATCH", path: "/state/servers?tag=A", body: detour("C"),
 			want: `"A" goes through "C", and "C" already goes through "A": `},
+		{name: "a detour to a chain", sources: []state.Source{socks("A", nil), socks("B", nil), socks("D", nil), state.NewChainSource("C", []state.NodeLink{{Tag: "D"}, {Tag: "B"}})},
+			method: "PATCH", path: "/state/servers?tag=A", body: detour("C"),
+			want: `"A" cannot go through "C": "C" is a chain`},
+		{name: "a server that is off, a detour to a chain", sources: []state.Source{off(socks("A", nil)), socks("B", nil), socks("D", nil), state.NewChainSource("C", []state.NodeLink{{Tag: "D"}, {Tag: "B"}})},
+			method: "PATCH", path: "/state/servers?tag=A", body: detour("C"),
+			want: `"A" cannot go through "C": "C" is a chain`},
+		{name: "a new server through a chain", sources: []state.Source{socks("B", nil), socks("D", nil), state.NewChainSource("C", []state.NodeLink{{Tag: "D"}, {Tag: "B"}})},
+			method: "POST", path: "/state/servers", body: `{"input":"socks5://9.9.9.9:1080#New","detour":{"tag":"C"}}`,
+			want: `"New" cannot go through "C": "C" is a chain`},
+		{name: "a detour to a server that is off", sources: []state.Source{socks("A", nil), off(socks("B", nil))},
+			method: "PATCH", path: "/state/servers?tag=A", body: detour("B"),
+			want: `"A" cannot go through "B": "B" is switched off or not in the config`},
+		{name: "a detour to a server of a folder that is off", sources: []state.Source{socks("A", nil), off(folder("Work", nil, "W"))},
+			method: "PATCH", path: "/state/servers?tag=A", body: `{"detour":{"tag":"W","folder":"Work"}}`,
+			want: `"A" cannot go through "W": "W" is switched off or not in the config`},
+		{name: "a detour to a Direction that is off", sources: []state.Source{socks("A", nil)},
+			directions: []configtypes.Direction{main, mine("X", true, "direct-out")},
+			method:     "PATCH", path: "/state/servers?tag=A", body: detour("X"),
+			want: `"A" cannot go through "X": "X" is switched off or not in the config`},
+		{name: "a detour to a group with no servers", sources: []state.Source{socks("A", nil), off(socks("B", nil)), group("G", state.NodeLink{Type: "node", Tag: "B"})},
+			method: "PATCH", path: "/state/servers?tag=A", body: detour("G"),
+			want: `"A" cannot go through "G": "G" is switched off or not in the config`},
+		{name: "the only server through the main Direction", sources: []state.Source{socks("A", nil)},
+			method: "PATCH", path: "/state/servers?tag=A", body: detour("proxy-out"),
+			want: `This would leave proxy-out without servers: `},
+		{name: "the last server through the main Direction", sources: []state.Source{socks("A", root("proxy-out")), socks("B", nil)},
+			method: "PATCH", path: "/state/servers?tag=B", body: detour("proxy-out"),
+			want: `This would leave proxy-out without servers: `},
+		{name: "through its own opener", sources: []state.Source{opened("M", "A"), socks("A", nil)},
+			method: "PATCH", path: "/state/servers?tag=A", body: detour("M"),
+			want: `"A" goes through "M", and "M" already goes through "A": `},
+		{name: "server on, its opener leads back", sources: []state.Source{off(opened("M", "A")), socks("A", root("M"))},
+			method: "PATCH", path: "/state/servers/enabled?tag=M", body: on,
+			want: `"M" goes through "A", and "A" already goes through "M": `},
+		{name: "chain on, a place is taken", sources: []state.Source{socks("A", nil), socks("B", nil), socks("D", nil),
+			state.NewChainSource("C1", []state.NodeLink{{Tag: "A"}, {Tag: "B"}}), off(state.NewChainSource("C2", []state.NodeLink{{Tag: "D"}, {Tag: "B"}}))},
+			method: "PATCH", path: "/state/chains/enabled?tag=C2", body: on,
+			want: `Chain "C2" would not get into the config. `},
 		{name: "a hop through the next hop", sources: []state.Source{socks("A", nil), socks("B", nil), state.NewChainSource("C", []state.NodeLink{{Tag: "A"}, {Tag: "B"}})},
 			method: "PATCH", path: "/state/servers?tag=A", body: detour("B"),
 			want: `"B" goes through "A" in chain "C", and "A" already goes through "B": `},
@@ -118,6 +162,19 @@ func TestStateEditRefusesRing(t *testing.T) {
 			method: "PATCH", path: "/state/servers?tag=A", body: detour("B")},
 		{name: "through the main Direction", sources: []state.Source{socks("A", nil), socks("B", nil)},
 			method: "PATCH", path: "/state/servers?tag=A", body: detour("proxy-out")},
+		{name: "one of two through the main Direction", sources: []state.Source{socks("A", root("proxy-out")), socks("B", nil), socks("D", nil)},
+			method: "PATCH", path: "/state/servers?tag=B", body: detour("proxy-out")},
+		{name: "another server beside an old detour to a chain", sources: []state.Source{socks("A", root("C")), socks("B", nil), socks("D", nil), socks("E", nil),
+			state.NewChainSource("C", []state.NodeLink{{Tag: "D"}, {Tag: "B"}})},
+			method: "PATCH", path: "/state/servers?tag=E", body: detour("D")},
+		{name: "server on with an old detour to a chain", sources: []state.Source{off(socks("A", root("C"))), socks("B", nil), socks("D", nil),
+			state.NewChainSource("C", []state.NodeLink{{Tag: "D"}, {Tag: "B"}})},
+			method: "PATCH", path: "/state/servers/enabled?tag=A", body: on},
+		{name: "a server beside the old empty main Direction", sources: []state.Source{socks("A", root("proxy-out")), off(socks("B", root("A")))},
+			method: "PATCH", path: "/state/servers?tag=B", body: `{"detour":null}`},
+		{name: "a server beside two old chains in one place", sources: []state.Source{socks("A", nil), socks("B", nil), socks("D", nil), socks("E", nil),
+			state.NewChainSource("C1", []state.NodeLink{{Tag: "A"}, {Tag: "B"}}), state.NewChainSource("C2", []state.NodeLink{{Tag: "D"}, {Tag: "B"}})},
+			method: "PATCH", path: "/state/servers?tag=E", body: detour("D")},
 		{name: "clearing breaks the old circle", sources: []state.Source{socks("A", root("B")), socks("B", root("A"))},
 			method: "PATCH", path: "/state/servers?tag=A", body: `{"detour":null}`},
 		{name: "another server beside the old circle", sources: []state.Source{socks("A", root("B")), socks("B", root("A")), socks("D", nil), socks("E", nil)},

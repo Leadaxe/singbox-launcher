@@ -632,6 +632,10 @@ func folderDrillNodeRow(
 		spec.Checked = enabled
 		spec.Dimmed = !enabled
 		spec.OnCheckChanged = func(on bool) {
+			if on && !folderDrillMaySwitchOn(presenter, guiState, folderID, identity) {
+				guiState.RefreshSourcesList() // вернуть галку как была
+				return
+			}
 			if !folderDrillSetNodeEnabled(presenter, folderID, identity, on) {
 				return
 			}
@@ -1120,6 +1124,41 @@ func folderDrillSetNodeEnabled(
 	return false
 }
 
+// folderDrillMaySwitchOn — можно ли включить узлы контейнера; false — причина
+// уже показана, модель не менялась.
+func folderDrillMaySwitchOn(
+	presenter *wizardpresentation.WizardPresenter,
+	guiState *wizardpresentation.GUIState,
+	folderID string,
+	tags ...string,
+) bool {
+	m := presenter.Model()
+	if m == nil {
+		return true
+	}
+	idx := folderDrillIndex(m.Sources, folderID)
+	if idx < 0 {
+		return true
+	}
+	want := make(map[string]bool, len(tags))
+	for _, t := range tags {
+		want[t] = true
+	}
+	refusal := wizardbusiness.SwitchOnRefusal(m, func(after *wizardmodels.WizardModel) {
+		nodes := after.Sources[idx].Nodes
+		for i := range nodes {
+			if want[nodes[i].Tag] {
+				nodes[i].Enabled = true
+			}
+		}
+	})
+	if refusal == "" {
+		return true
+	}
+	dialog.ShowError(errors.New(refusal), guiState.Window)
+	return false
+}
+
 // folderDrillMasterCheck — галка «все вкл / все выкл» в шапке контейнера.
 //
 // Считает только те записи, у которых есть своя галка в строке (разобранные
@@ -1165,6 +1204,10 @@ func folderDrillMasterCheck(
 		fynewidget.SetToolTipSafe(check, locale.T("Enable all nodes"))
 	}
 	check.OnChanged = func(on bool) {
+		if on && !folderDrillMaySwitchOn(presenter, guiState, folderID, tags...) {
+			guiState.RefreshSourcesList()
+			return
+		}
 		if !folderDrillSetNodesEnabled(presenter, folderID, tags, on) {
 			return
 		}

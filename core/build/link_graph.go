@@ -6,6 +6,7 @@ package build
 
 import (
 	"encoding/json"
+	"strings"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
@@ -33,6 +34,23 @@ type LinkGraph struct {
 	twins map[string]string
 	// rewrite — ядро цели ставит узлам цепочки detour на позицию ниже.
 	rewrite bool
+	// detours — сколько узлов ходит через цель; lost — первый узел, чей detour
+	// на эту цель сборка снимет: узел пошёл бы напрямую.
+	detours map[linkTarget]int
+	lost    map[linkTarget]LostDetour
+	targets *config.NodeLinkTargets
+	// problems — цепочки, которые сборка снимет за конфликт места или порт.
+	problems []config.ChainDetourProblem
+}
+
+// linkTarget — адрес цели ссылки.
+type linkTarget struct{ folder, tag string }
+
+// LostDetour — узел From, чей detour на To сборка снимет. Chain — To — цепочка:
+// сервер через цепочку не ходит; иначе цели нет в конфиге (выключена, пуста).
+type LostDetour struct {
+	From, To string
+	Chain    bool
 }
 
 // RingStep — звено кольца: From ходит через To. Chain — в этой цепочке, а не
@@ -45,17 +63,10 @@ type linkEdge struct{ from, to string }
 // выключенное считать включённым: для NewNamedRing.
 func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *LinkGraph {
 	g := &LinkGraph{byTag: map[string]*graphEntry{}, selected: map[*graphEntry][]string{},
-		edges: map[linkEdge]bool{}, picks: map[linkEdge]bool{}, broken: map[string]bool{}, twins: map[string]string{}}
+		edges: map[linkEdge]bool{}, picks: map[linkEdge]bool{}, broken: map[string]bool{}, twins: map[string]string{},
+		detours: map[linkTarget]int{}, lost: map[linkTarget]LostDetour{}}
 	target := TargetSpecFromState(st)
-	pc := &configtypes.ParserConfig{}
-	pc.ParserConfig.Outbounds = copyDirections(st.Directions)
-	for i := range st.Sources {
-		pc.ParserConfig.Proxies = append(pc.ParserConfig.Proxies, st.Sources[i].ToProxySourceV4())
-	}
-	if withOff {
-		switchAllOn(pc)
-	}
-	PrepareOutboundsForGenerator(pc, st.Rules, td, target)
+	pc := generatorInput(st, td, target, withOff)
 
 	var systemTags []string
 	if td != nil {
@@ -64,6 +75,7 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 	var nodes, chains []*configtypes.ParsedNode
 	bySource := map[int][]*configtypes.ParsedNode{}
 	hops := map[*configtypes.ParsedNode][]configtypes.NodeLink{}
+	bodies := map[*configtypes.ParsedNode]json.RawMessage{}
 	config.EmitSources(pc, config.EmitSourcesOptions{SystemTags: systemTags}, func(i int, emitted *config.CanonicalEmitResult) bool {
 		nodes = append(nodes, emitted.Nodes...)
 		bySource[i] = emitted.Nodes
@@ -82,6 +94,7 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 		}
 	}
 	targets := config.BuildNodeLinkTargets(proxies, bySource, roots)
+	g.targets = targets
 	targets.SetDirectionNames(directions)
 	// Цепочки узлами становятся после словаря целей, как у сборки.
 	for i := range proxies {
@@ -93,7 +106,7 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 				continue
 			}
 			c := &configtypes.ParsedNode{Tag: cn.Tag, IdentityTag: cn.Tag, Scheme: configtypes.ChainOutboundType, SourceIndex: i}
-			hops[c] = cn.Hops
+			hops[c], bodies[c] = cn.Hops, cn.Body
 			chains = append(chains, c)
 			bySource[i] = append(bySource[i][:len(bySource[i]):len(bySource[i])], c)
 		}
@@ -120,6 +133,12 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 		return out
 	}
 	hasGroup := false
+	type riding struct {
+		from string
+		link linkTarget
+		via  *configtypes.ParsedNode
+	}
+	var riders []riding
 	for _, n := range nodes {
 		if n == nil || n.Tag == "" {
 			continue
@@ -130,11 +149,16 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 				g.broken[n.Tag] = true
 				continue
 			}
-			add(n.Tag, configtypes.ChainOutboundType, false).setMembers(to)
+			e := add(n.Tag, configtypes.ChainOutboundType, false)
+			if rw := configtypes.ChainFromBody(bodies[n], to).Rewrite; len(rw) > 0 {
+				e.m["rewrite"] = rw
+			}
+			e.setMembers(to)
 			continue
 		}
 		typ, _ := n.Outbound["type"].(string)
 		e := add(n.Tag, typ, config.IsEndpointScheme(n.Scheme))
+		config.CopyChainPortFields(e.m, n.Outbound)
 		switch {
 		case n.Scheme == configtypes.SchemeGroup:
 			hasGroup = true
@@ -143,10 +167,29 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 			if to := resolve([]configtypes.NodeLink{*n.CanonicalDetour}); len(to) == 1 {
 				e.m["detour"] = to[0]
 			}
+			link := linkTarget{strings.TrimSpace(n.CanonicalDetour.FolderID), strings.TrimSpace(n.CanonicalDetour.Tag)}
+			g.detours[link]++
+			// Resolve — тот же резолв, что у сборки: цепочек он не видит.
+			if res := targets.Resolve(*n.CanonicalDetour); res.Problem != "" {
+				lost := LostDetour{From: n.Tag, To: link.tag}
+				if found, _ := targets.ResolveMember(*n.CanonicalDetour); len(found) == 1 {
+					lost.To, lost.Chain = found[0].Tag, true
+				}
+				g.lose(link, lost)
+			} else if res.Node != nil && res.Node.Scheme == configtypes.SchemeGroup {
+				riders = append(riders, riding{n.Tag, link, res.Node})
+			}
 		case n.CanonicalHandshakeDetour != nil:
 			if to := resolve([]configtypes.NodeLink{*n.CanonicalHandshakeDetour}); len(to) == 1 {
 				e.m[handshakeDetourKey] = to[0]
 			}
+		}
+	}
+
+	// Группа без членов в конфиг не идёт.
+	for _, r := range riders {
+		if e := g.byTag[r.via.Tag]; e != nil && len(e.members()) == 0 {
+			g.lose(r.link, LostDetour{From: r.from, To: r.via.Tag})
 		}
 	}
 
@@ -212,6 +255,73 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 
 	g.rewrite = chainDetourRewriteActive(targetCoreVersion(target))
 	return g
+}
+
+// generatorInput — одноразовая проекция состояния в вход генератора узлов.
+func generatorInput(st *state.State, td *template.TemplateData, target template.TargetSpec, withOff bool) *configtypes.ParserConfig {
+	pc := &configtypes.ParserConfig{}
+	pc.ParserConfig.Outbounds = copyDirections(st.Directions)
+	for i := range st.Sources {
+		pc.ParserConfig.Proxies = append(pc.ParserConfig.Proxies, st.Sources[i].ToProxySourceV4())
+	}
+	if withOff {
+		switchAllOn(pc)
+	}
+	PrepareOutboundsForGenerator(pc, st.Rules, td, target)
+	return pc
+}
+
+func (g *LinkGraph) lose(link linkTarget, l LostDetour) {
+	if _, dup := g.lost[link]; !dup {
+		g.lost[link] = l
+	}
+}
+
+// NewLostDetour — ссылка detour, которую поставила правка и которую сборка
+// снимет: узел пошёл бы напрямую, мимо VPN. all — граф до правки с включённым
+// выключенным: ссылка, которая уже была, не в счёт, даже если её узел только
+// включили или переименовали.
+func (g *LinkGraph) NewLostDetour(all *LinkGraph) (LostDetour, bool) {
+	for _, e := range g.entries {
+		for link, l := range g.lost {
+			if l.From == e.tag && g.detours[link] > all.detours[link] {
+				return l, true
+			}
+		}
+	}
+	return LostDetour{}, false
+}
+
+// NewChainProblem — цепочка, которую из-за правки снимет сборка (конфликт места,
+// локальный порт). Зовётся после NewRing.
+func (g *LinkGraph) NewChainProblem(before *LinkGraph) (config.ChainDetourProblem, bool) {
+	old := map[string]bool{}
+	for _, p := range before.problems {
+		old[p.Chain] = true
+	}
+	for _, p := range g.problems {
+		if !old[p.Chain] && !before.broken[p.Chain] {
+			return p, true
+		}
+	}
+	return config.ChainDetourProblem{}, false
+}
+
+// ChainEntries — записи графа в форме конфига для проверки цепочки в редакторе
+// (config.ChainEditProblems). Граф после вызова не годен.
+func (g *LinkGraph) ChainEntries() []map[string]interface{} {
+	g.settle(nil)
+	return g.live()
+}
+
+func (g *LinkGraph) live() []map[string]interface{} {
+	var raw []map[string]interface{}
+	for _, e := range g.entries {
+		if !e.dropped && g.byTag[e.tag] == e {
+			raw = append(raw, e.m)
+		}
+	}
+	return raw
 }
 
 // switchAllOn включает всё в копии, собранной для графа.
@@ -281,6 +391,105 @@ func (g *LinkGraph) pickMembers(picks map[*graphEntry][]*configtypes.ParsedNode,
 	}
 }
 
+// detourRingsWork — предел работы DetourRings (цели × записи): список целей
+// открывается в окне. Цель сверх него не помечена, её остановит сохранение.
+const detourRingsWork = 1000000
+
+// DetourRings — какие из целей to замкнули бы круг, став detour узла holder.
+// Старые кольца разобраны один раз на весь список. Граф остаётся годным.
+func (g *LinkGraph) DetourRings(holder configtypes.NodeLink, to []configtypes.NodeLink) []bool {
+	out := make([]bool, len(to))
+	h := g.targets.Resolve(holder)
+	if h.Problem != "" || g.byTag[h.Tag] == nil {
+		return out
+	}
+	base := g.clone()
+	base.settle(nil)
+	base.selected = nil // отбор уже в составе групп
+	back := base.reaching(h.Tag)
+	work := 0
+	for i, link := range to {
+		t := g.targets.Resolve(link)
+		if t.Problem != "" || !back[t.Tag] {
+			continue
+		}
+		if work += len(g.entries); work > detourRingsWork {
+			break
+		}
+		after := base.clone()
+		after.byTag[h.Tag].m["detour"] = t.Tag
+		out[i] = after.newNamedRing(base) != nil || after.settle(base) != nil
+	}
+	return out
+}
+
+// reaching — записи, от которых путь ведёт в to.
+func (g *LinkGraph) reaching(to string) map[string]bool {
+	in := map[string][]string{}
+	for _, e := range g.entries {
+		if e.dropped {
+			continue
+		}
+		for _, r := range e.refs() {
+			in[r.ref] = append(in[r.ref], e.tag)
+		}
+	}
+	seen := map[string]bool{to: true}
+	for queue := []string{to}; len(queue) > 0; queue = queue[1:] {
+		for _, from := range in[queue[0]] {
+			if !seen[from] {
+				seen[from] = true
+				queue = append(queue, from)
+			}
+		}
+	}
+	return seen
+}
+
+// adds — есть ли ребро, которого в before не было: без нового ребра нет и нового
+// кольца, а разбор старых на больших подписках долгий.
+func (g *LinkGraph) adds(before *LinkGraph) bool {
+	for e := range g.edges {
+		if !before.edges[e] {
+			return true
+		}
+	}
+	for e := range g.picks {
+		if !before.picks[e] {
+			return true
+		}
+	}
+	return false
+}
+
+// clone — копия, которую можно потратить на NewRing; рёбра общие, их после
+// постройки никто не меняет.
+func (g *LinkGraph) clone() *LinkGraph {
+	c := *g
+	c.entries = make([]*graphEntry, 0, len(g.entries))
+	c.byTag = make(map[string]*graphEntry, len(g.byTag))
+	c.selected = make(map[*graphEntry][]string, len(g.selected))
+	c.broken = make(map[string]bool, len(g.broken))
+	for tag := range g.broken {
+		c.broken[tag] = true
+	}
+	for _, e := range g.entries {
+		n := *e
+		n.m = make(map[string]interface{}, len(e.m)+1)
+		for k, v := range e.m {
+			n.m[k] = v
+		}
+		c.entries = append(c.entries, &n)
+		if g.byTag[e.tag] == e {
+			c.byTag[e.tag] = &n
+		}
+		if tags, ok := g.selected[e]; ok {
+			c.selected[&n] = tags
+		}
+	}
+	return &c
+}
+
 // NewRing — кольцо, которого в before не было, по звеньям от нового. nil —
 // правка кольца не создаёт; кольцо, которое было до неё, не в счёт. Оба графа
 // после вызова не годны.
@@ -289,6 +498,9 @@ func (g *LinkGraph) NewRing(before *LinkGraph) []RingStep {
 }
 
 func (g *LinkGraph) newRing(before *LinkGraph) []RingStep {
+	if !g.adds(before) {
+		return nil
+	}
 	if ring := g.newNamedRing(before); ring != nil {
 		return ring
 	}
@@ -366,18 +578,58 @@ func (g *LinkGraph) settle(before *LinkGraph) []RingStep {
 		}
 	}
 	drop := func(e *graphEntry, _ string) { e.dropped = true }
+	// isNew — правка дала хоть одно ребро кольца; с какого оно места.
+	isNew := func(ring []graphRef) (int, bool) {
+		for i, r := range ring {
+			edge := linkEdge{r.from.tag, r.ref}
+			if before != nil && !before.edges[edge] && !before.picks[edge] {
+				return i, true
+			}
+		}
+		return 0, false
+	}
+	// Кольцо рвётся на ходу по замкнувшему ребру: у подписки, которая ходит
+	// через Направление, колец столько же, сколько узлов. Группу обход проходит
+	// один раз, поэтому состав правится после него.
+	gone := map[*graphEntry]map[string]bool{}
+	cut := func(ring []graphRef) bool {
+		breaks := ringBreaks(ring)
+		if len(breaks) != 1 || breaks[0] != ring[len(ring)-1] {
+			return false
+		}
+		e := breaks[0].from
+		if breaks[0].kind != "member" {
+			if _, fresh := isNew(ring); fresh {
+				return false
+			}
+			breakRing(breaks[0], drop, drop, drop, noWarn)
+			return true
+		}
+		if gone[e] == nil {
+			gone[e] = map[string]bool{}
+		}
+		gone[e][breaks[0].ref] = true
+		return true
+	}
 	for {
-		ring := findRing(order, g.byTag, "")
+		ring := walkRings(order, g.byTag, "", cut)
+		for e, refs := range gone {
+			var kept []string
+			for _, m := range e.members() {
+				if !refs[m] {
+					kept = append(kept, m)
+				}
+			}
+			e.setMembers(kept)
+			delete(gone, e)
+		}
 		if ring == nil {
 			return nil
 		}
 		breaks := ringBreaks(ring)
-		if breaks[0].kind != "member" && before != nil {
-			for i, r := range ring {
-				edge := linkEdge{r.from.tag, r.ref}
-				if !before.edges[edge] && !before.picks[edge] {
-					return ringSteps(append(append([]graphRef(nil), ring[i:]...), ring[:i]...))
-				}
+		if breaks[0].kind != "member" {
+			if i, fresh := isNew(ring); fresh {
+				return ringSteps(append(append([]graphRef(nil), ring[i:]...), ring[:i]...))
 			}
 		}
 		for _, r := range breaks {
@@ -389,12 +641,8 @@ func (g *LinkGraph) settle(before *LinkGraph) []RingStep {
 // chainRings — кольца через перезапись цепочек (правило 7) по тегу цепочки.
 // Зовётся после settle: рёбра узлов дальше — как у ядра.
 func (g *LinkGraph) chainRings() map[string][]RingStep {
-	var raw []map[string]interface{}
-	for _, e := range g.entries {
-		if !e.dropped && g.byTag[e.tag] == e {
-			raw = append(raw, e.m)
-		}
-	}
+	raw := g.live()
+	g.problems = config.ChainDetourProblems(raw)
 	hops := config.ChainIntercepts(raw)
 	for tag, hop := range hops {
 		g.byTag[tag].m["detour"] = hop.Below

@@ -146,10 +146,10 @@ func mergeEditedSourceIntoModel(
 	wizardbusiness.RenameFoldRefs(m, replaceBefore, edited.Replace)
 }
 
-// mainDirectionRefusalForSave — отказ сохранения, если правка оставит главное
-// Направление без серверов (wizardbusiness.MainDirectionDetourRefusal).
-// Судится копия модели с правкой; сама модель не меняется.
-func mainDirectionRefusalForSave(
+// linkRefusalForSave — отказ сохранения, если правка замкнёт круг или уведёт
+// трафик не туда (wizardbusiness.LinkRefusal). Судится копия модели с правкой под
+// прежними именами: ссылки на новое имя перепишет само переименование.
+func linkRefusalForSave(
 	m *wizardmodels.WizardModel,
 	editingNode bool,
 	link wizardmodels.NodeLink,
@@ -162,14 +162,27 @@ func mainDirectionRefusalForSave(
 	}
 	var after *wizardmodels.WizardModel
 	if editingNode {
-		after = wizardbusiness.ModelWithNodeEdit(m, link, edited.Node)
+		node := edited.Node
+		if live := wizardbusiness.NodeByLink(m, link); live != nil {
+			node.Tag = live.Tag
+		}
+		after = wizardbusiness.ModelWithNodeEdit(m, link, node)
 	} else {
 		if sourceIndex < 0 || sourceIndex >= len(m.Sources) {
 			return ""
 		}
 		// Состав контейнера — из живой записи, тумблеры окна поверх, как у
 		// mergeEditedSourceIntoModel.
+		live := &m.Sources[sourceIndex]
 		probe := *edited
+		if live.Tag != "" {
+			probe.Tag = live.Tag
+		}
+		if probe.Replace != nil && live.Replace != nil {
+			fold := *probe.Replace
+			fold.Tag = live.Replace.Tag
+			probe.Replace = &fold
+		}
 		probe.Nodes = append([]wizardmodels.Node(nil), m.Sources[sourceIndex].Nodes...)
 		for tag, enabled := range enabledEdits {
 			setNodeEnabled(&probe, tag, enabled)
@@ -179,7 +192,7 @@ func mainDirectionRefusalForSave(
 	if after == nil {
 		return ""
 	}
-	return wizardbusiness.MainDirectionDetourRefusal(m, after, edited)
+	return wizardbusiness.LinkRefusal(m, after, true)
 }
 
 // applySourceEditToModel — путь Save окна источника (SPEC 117, Т4).
