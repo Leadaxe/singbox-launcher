@@ -1,0 +1,10 @@
+# Две строки AllowedIPs одной [Peer] складываются.
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.0.0.2/32
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+Endpoint = first.example.com:51820
+AllowedIPs = 0.0.0.0/0
+AllowedIPs = ::/0

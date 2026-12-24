@@ -772,10 +772,12 @@ func parseINIDialect(text string, d *registry.IniDialect) (iniDoc, bool) {
 			continue
 		}
 		if prev, seen := target[key]; seen {
-			switch repeatedKey {
-			case "first_wins":
+			switch {
+			case d.Appends(key):
+				val = appendINIList(prev, val)
+			case repeatedKey == "first_wins":
 				continue
-			case "append":
+			case repeatedKey == "append":
 				val = prev + "," + val
 			}
 		}
@@ -790,6 +792,24 @@ func parseINIDialect(text string, d *registry.IniDialect) (iniDoc, bool) {
 	}
 	sort.Slice(dropped, func(i, j int) bool { return dropped[i].Name < dropped[j].Name })
 	return iniDoc{Sections: out, Instances: instances, Dropped: dropped}, any
+}
+
+// appendINIList дописывает к списку prev элементы списка next, которых в нём
+// ещё нет (`append_keys` диалекта). prev остаётся как написан.
+func appendINIList(prev, next string) string {
+	have := map[string]bool{}
+	for _, v := range strings.Split(prev, ",") {
+		have[strings.TrimSpace(v)] = true
+	}
+	for _, v := range strings.Split(next, ",") {
+		v = strings.TrimSpace(v)
+		if v == "" || have[v] {
+			continue
+		}
+		have[v] = true
+		prev += ", " + v
+	}
+	return prev
 }
 
 // hasAnyPrefix — начинается ли строка с любого из маркеров.

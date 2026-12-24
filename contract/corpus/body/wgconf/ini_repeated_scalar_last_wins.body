@@ -1,0 +1,12 @@
+# Повтор обычного ключа: побеждает последний (MTU, PersistentKeepalive).
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.0.0.2/32
+MTU = 1420
+MTU = 1280
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+Endpoint = first.example.com:51820
+PersistentKeepalive = 15
+PersistentKeepalive = 25
