@@ -78,11 +78,13 @@ func OwnServiceOf(id string) OwnService {
 
 var addressTails = []string{"/chat/completions", "/models"}
 
-// CleanAddress — an address as it is copied: with spaces, a slash or the path of
-// a request at the end, without a scheme. "" — not an address of a service.
+// CleanAddress — an address as it is copied: with spaces around it, a slash or
+// the path of a request at the end, without a scheme. "" — not an address of a
+// service: a space inside makes it words, and so does a name without a dot when
+// neither a scheme nor a port tells that it is a host.
 func CleanAddress(raw string) string {
-	s := CleanKey(raw)
-	if s == "" {
+	s := strings.TrimFunc(raw, hiddenRune)
+	if s == "" || strings.IndexFunc(s, hiddenRune) >= 0 {
 		return ""
 	}
 	if !strings.Contains(s, "://") {
@@ -90,7 +92,11 @@ func CleanAddress(raw string) string {
 		if i := strings.IndexAny(host, "/?#"); i >= 0 {
 			host = host[:i]
 		}
-		if isLocalHost(host) {
+		word := !strings.Contains(host, ".")
+		if word && !strings.Contains(host, ":") && !isLocalHost(host) {
+			return ""
+		}
+		if word || isLocalHost(host) {
 			s = "http://" + s
 		} else {
 			s = "https://" + s
@@ -420,9 +426,13 @@ func sortedPlaces(keys map[string]string) []string {
 // CleanKey — a key is copied with spaces and line breaks.
 func CleanKey(raw string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+		if hiddenRune(r) {
 			return -1
 		}
 		return r
 	}, raw)
+}
+
+func hiddenRune(r rune) bool {
+	return unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }

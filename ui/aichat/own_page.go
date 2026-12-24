@@ -49,6 +49,7 @@ type ownPage struct {
 	busy     bool // connecting or deleting
 	active   bool
 	attached bool // the model on the screen is connected
+	saved    bool // a key is saved for the place
 
 	listOf   string // the address and the key the list was asked with
 	listStop context.CancelFunc
@@ -152,6 +153,7 @@ func (p *ownPage) fill(in chatcore.OwnInput, connected bool) {
 	p.address.SetText(in.Address)
 	p.key.SetText(in.Key)
 	p.filling = false
+	p.saved = in.Key != ""
 	p.builtIn.SetText(in.Address)
 	setVisible(p.address, s.Custom)
 	setVisible(p.fixed, !s.Custom)
@@ -227,7 +229,7 @@ func (p *ownPage) settleAddress() {
 		p.fill(saved, connected)
 	case p.place != "":
 		p.putText(p.key, "")
-		p.attached = false
+		p.attached, p.saved = false, false
 	default: // a key typed before the address has not been anybody's yet
 		p.attached = connected
 	}
@@ -280,7 +282,12 @@ func (p *ownPage) keep() {
 	p.settleAddress()
 	if p.touched && !p.busy {
 		p.touched = false
-		p.w.chat.KeepOwn(p.input())
+		in := p.input()
+		p.w.chat.KeepOwn(in)
+		if p.place != "" && in.Place() == p.place {
+			saved, _ := p.w.chat.OwnFormOf(p.id, in.Address)
+			p.saved = saved.Key != ""
+		}
 	}
 }
 
@@ -327,7 +334,8 @@ func (p *ownPage) enable() {
 	setEnabled(p.connect, ready && free)
 	setEnabled(p.remove, free)
 	setVisible(p.connect, !p.attached)
-	setVisible(p.remove, p.attached)
+	// While another address is being typed there is nothing to delete.
+	setVisible(p.remove, p.saved && p.place == in.Place())
 	if p.models.enabled != free || p.models.checking && !p.link.running {
 		p.models.enabled, p.models.checking = free, p.link.running
 		p.models.draw()
@@ -459,22 +467,32 @@ func (p *ownPage) showList(in chatcore.OwnInput, list chatcore.ModelList) {
 	p.models.draw()
 }
 
+// askRemove deletes the key of the service on the screen, connected or not.
 func (p *ownPage) askRemove() {
+	in, connected := p.input(), p.attached
 	text := locale.T(removeKeyOffText)
-	if p.w.chat.View().HasPromo {
+	switch {
+	case !connected:
+		text = locale.T("The chat does not use this key, the conversation stays.")
+	case p.w.chat.View().HasPromo:
 		text = locale.T("The chat will go on with the promo code, the conversation stays.")
 	}
 	p.w.ask(locale.T("Delete the key?"), text, locale.T("Delete"), true, func() {
 		p.busy, p.touched = true, false // leaving must not bring the key back
 		p.enable()
-		p.w.background(p.w.chat.RemoveOwn, func(ok bool) {
+		p.w.background(func() bool { return p.w.chat.DeleteOwn(in) }, func(ok bool) {
 			p.busy = false
-			p.enable()
-			if ok {
+			switch {
+			case ok && connected:
+				p.enable()
 				p.w.open(pageTalk)
-				return
+			case ok:
+				// The address stays on the screen, nothing of it is on the disk.
+				p.fill(chatcore.OwnInput{Service: in.Service, Address: in.Address}, false)
+			default:
+				p.enable()
+				p.w.tell(locale.T("No connection to the chat server. The AI chat stays on."))
 			}
-			p.w.tell(locale.T("No connection to the chat server. The AI chat stays on."))
 		})
 	})
 }

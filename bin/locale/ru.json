@@ -8732,9 +8732,6 @@
   "Enter the key to connect the model.": {
     "value": "Чтобы подключить модель, введите ключ."
   },
-  "It cannot perform actions.": {
-    "value": "Действий выполнять она не сможет."
-  },
   "L×Box server: checking…": {
     "value": "Сервер L×Box: проверяю…"
   },
@@ -9054,5 +9051,8 @@
   },
   "Small context window": {
     "value": "Маленькое окно контекста"
+  },
+  "The chat does not use this key, the conversation stays.": {
+    "value": "Чат этим ключом не пользуется, разговор останется."
   }
 }

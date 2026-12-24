@@ -109,11 +109,8 @@ func modelLine(name string, m chatcore.ModelCheck) fyne.CanvasObject {
 	case chatcore.ModelNoConnection:
 		return linkLine(resultIcon(false), locale.Tf("%s: no connection", name)+" · "+pathVia(m.Path), noLinkAdvice(m.Path))
 	case chatcore.ModelAnswers:
-		note := m.Model // which one answered is seen only here
-		if !m.Tools {
-			note = strings.TrimSpace(note + "\n" + locale.T("It cannot perform actions."))
-		}
-		return linkLine(resultIcon(m.Tools), parts(locale.Tf("%s: answers", name)), note)
+		// Which one answered; that it cannot call functions is in its row.
+		return linkLine(resultIcon(m.Tools), parts(locale.Tf("%s: answers", name)), m.Model)
 	case chatcore.ModelRefused:
 		note := "" // of this model only: it is in its row
 		if m.Stops {

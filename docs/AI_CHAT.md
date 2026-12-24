@@ -218,7 +218,7 @@ conversation itself and in the answers labels stand in place of keys; the table 
 same file as the conversation: without it the launcher could not go on with it after a restart. The table stays on this
 computer and is not sent to the server. These files are not part of backups. The conversation is erased when you start a new one, turn the chat
 off, when the code is revoked, and at the start of the launcher when nothing has happened in it for 30 days. Your keys of AI services are only in the settings of the chat, not in the saved
-conversation. **Delete the key** erases the key of the connected service, turning the chat off erases all of them.
+conversation. **Delete the key** erases the key of the service on the page, connected or not; turning the chat off erases all of them.
 
 The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave
 the computer. The launcher deletes them itself when there is nothing to take back any more, at the latest after a day.

@@ -265,7 +265,7 @@ func newModelField(v *modelsView, pick func(string)) *modelField {
 	return f
 }
 
-func (f *modelField) name() string { return chatcore.CleanKey(f.entry.Text) }
+func (f *modelField) name() string { return strings.TrimSpace(f.entry.Text) }
 
 func (f *modelField) clear() {
 	f.entry.SetText("")
@@ -292,15 +292,17 @@ func (f *modelField) draw() {
 	f.rows.Objects = nil
 	defer f.rows.Refresh()
 	name := f.name()
-	if name != "" && !chatcore.GoodModelName(name) {
+	found, exact := f.found()
+	// Several words look for a name with all of them.
+	words := strings.Contains(name, " ") && len(found) > 0
+	if name != "" && !chatcore.GoodModelName(name) && !words {
 		f.rows.Add(hint(locale.T("Only letters, digits and _ . : / @ ~ + -, up to 120 characters.")))
 		return
 	}
 	if !f.open || !f.v.enabled {
 		return
 	}
-	found, exact := f.found()
-	if name != "" && !exact {
+	if name != "" && !exact && !words {
 		f.rows.Add(f.option(theme.ContentAddIcon(), locale.Tf("Add “%s”", name), name, ""))
 	}
 	for i, m := range found {

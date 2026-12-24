@@ -299,6 +299,29 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 		t.Error("the chat server was told the address")
 	}
 
+	// A key that is not connected is deleted alone, with all that is of it on the
+	// disk; the connected one and the chat stay.
+	far1 := OwnInput{Service: ServiceCustom, Address: far.URL + "/v1"}
+	c.mu.Lock()
+	c.keep() // its place is in the table of labels
+	c.mu.Unlock()
+	if !c.DeleteOwn(far1) || c.DeleteOwn(far1) {
+		t.Error("a key that is not connected was not deleted once")
+	}
+	if in, _ = c.OwnFormOf(ServiceCustom, far.URL); in.Key != "" {
+		t.Errorf("the deleted key: %q", in.Key)
+	}
+	_, draft, _ = oldBuild()
+	if v = c.View(); !v.Active || v.Own == nil || v.Own.Address != address+"/v1" || draft == nil || draft.Key != testOwnKey {
+		t.Errorf("deleting another key touched the others: %+v %+v", v.Own, draft)
+	}
+	for _, name := range []string{deviceFileName, conversationFileName} {
+		data, err := os.ReadFile(filepath.Join(filepath.Dir(file), name))
+		if err != nil || strings.Contains(string(data), "sk-another-key-000") || strings.Contains(string(data), far.Listener.Addr().String()) {
+			t.Errorf("the deleted key or its address is in %s: %v", name, err)
+		}
+	}
+
 	// Google again, its own queue and key; the custom one is kept.
 	in, _ = c.OwnFormOf(ServiceGoogle, "")
 	if r := c.ConnectOwn(in); !r.OK {
@@ -321,5 +344,19 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	}
 	if _, _, all = oldBuild(); strings.Contains(all, "sk-") {
 		t.Errorf("keys are left after the chat is off: %s", all)
+	}
+}
+
+// TestAddressIsNotWords — only what may be an address gets the key.
+func TestAddressIsNotWords(t *testing.T) {
+	for raw, want := range map[string]string{
+		" https://A.dev:443/v1/chat/completions/\n": "https://a.dev/v1", "a.dev/v1/models": "https://a.dev/v1",
+		"abc def": "", "https://a.dev/v 1": "", "a.dev\n/v1": "", "abc": "", "abc/v1": "", "ftp://a.dev": "", "https://u:p@a.dev": "",
+		"http://abc/v1": "http://abc/v1", "abc:8080": "http://abc:8080", "localhost": "http://localhost",
+		"localhost:11434/v1": "http://localhost:11434/v1", "192.168.1.5:1234/v1": "http://192.168.1.5:1234/v1", "nas.local": "http://nas.local",
+	} {
+		if got := CleanAddress(raw); got != want {
+			t.Errorf("%q: %q, want %q", raw, got, want)
+		}
 	}
 }

@@ -346,6 +346,35 @@ func (c *Controller) RemoveOwn() bool {
 	return true
 }
 
+// DeleteOwn deletes the key of the service and the address of in with what is
+// saved for them. That of the connected model is deleted by RemoveOwn; without
+// the others the chat goes on as it was. Blocks; false — there is no key or no
+// connection, nothing has changed.
+func (c *Controller) DeleteOwn(in OwnInput) bool {
+	c.mu.Lock()
+	c.load()
+	place := in.Place()
+	if own := c.device.Own; own != nil && own.place() == place {
+		c.mu.Unlock()
+		return c.RemoveOwn()
+	}
+	defer c.mu.Unlock()
+	if saved := c.device.savedOwn(place); saved == nil || saved.Key == "" {
+		return false
+	}
+	c.device.dropOwn(place)
+	if c.device.OwnChosen == place { // the address goes too
+		c.device.OwnChosen = placeOf(in.Service, "")
+	}
+	if c.checkedOwn.place == place {
+		c.checkedOwn = ownChecks{}
+	}
+	c.store.writeDevice(c.device)
+	c.keep() // the place of the key in the table of labels
+	c.changed()
+	return true
+}
+
 // WithoutOwnKey — a text for a file that is given to others.
 func (c *Controller) WithoutOwnKey(text string) string {
 	c.mu.Lock()
