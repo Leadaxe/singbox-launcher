@@ -74,23 +74,26 @@ func TestHandshakeDetourFromBackupToConfig(t *testing.T) {
 	}
 
 	// Помощник — Направление, в которое узел попал бы фильтром: узел выходит из
-	// его состава и остаётся в конфиге.
-	viaDirection := s.Sources
-	s.Sources = append([]state.Source(nil), viaDirection...)
-	for i := range s.Sources {
-		if s.Sources[i].Tag == "warp" {
-			s.Sources[i].HandshakeDetour = &state.NodeLink{Tag: "proxy-out"}
+	// его состава и остаётся в конфиге. У proxy-out рядом с серверами стоит прямой
+	// выход, селектор может взять его — узел в конфиг не идёт.
+	viaDirection, directions := s.Sources, s.Directions
+	s.Directions = append(append([]config.Direction(nil), directions...), config.Direction{Tag: "servers", Type: "selector"})
+	for target, stays := range map[string]bool{"servers": true, "proxy-out": false} {
+		s.Sources = append([]state.Source(nil), viaDirection...)
+		for i := range s.Sources {
+			if s.Sources[i].Tag == "warp" {
+				s.Sources[i].HandshakeDetour = &state.NodeLink{Tag: target}
+			}
+		}
+		_, nodes, codes := buildStateForCore(t, td, fresh, s)
+		if (nodes["warp"] != nil) != stays {
+			t.Errorf("via %s: %v %+v", target, nodes["warp"], codes)
+		}
+		if members, _ := json.Marshal(nodes[target]["outbounds"]); strings.Contains(string(members), `"warp"`) || !strings.Contains(string(members), `"nl"`) {
+			t.Errorf("members of %s: %s", target, members)
 		}
 	}
-	_, nodes, _ = buildStateForCore(t, td, fresh, s)
-	if n := nodes["warp"]; n == nil || n["handshake_detour"] != "proxy-out" {
-		t.Errorf("via a Direction: %v", n)
-	}
-	for _, tag := range []string{"proxy-out", "proxy-out-auto"} {
-		if members, _ := json.Marshal(nodes[tag]["outbounds"]); strings.Contains(string(members), `"warp"`) {
-			t.Errorf("%s still offers warp: %s", tag, members)
-		}
-	}
+	s.Directions = directions
 	s.Sources = viaDirection
 
 	leftOut := func(what string) {

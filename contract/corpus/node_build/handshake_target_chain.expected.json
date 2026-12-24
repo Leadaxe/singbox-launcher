@@ -1,0 +1,29 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    },
+    "nl": {
+      "type": "trojan"
+    },
+    "route": {
+      "type": "chain",
+      "outbounds": [
+        "de",
+        "nl"
+      ]
+    }
+  },
+  "left_out": [
+    "warp"
+  ],
+  "report": [
+    {
+      "code": "handshake_detour_unavailable",
+      "params": {
+        "tag": "warp",
+        "target": "route"
+      }
+    }
+  ]
+}

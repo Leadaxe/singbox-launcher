@@ -1,0 +1,23 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    },
+    "mix": {
+      "type": "selector",
+      "default": "direct-out"
+    }
+  },
+  "left_out": [
+    "warp"
+  ],
+  "report": [
+    {
+      "code": "handshake_detour_unavailable",
+      "params": {
+        "tag": "warp",
+        "target": "mix"
+      }
+    }
+  ]
+}

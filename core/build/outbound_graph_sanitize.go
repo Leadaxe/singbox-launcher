@@ -163,7 +163,7 @@ type warnFunc func(format string, args ...interface{})
 func noWarn(string, ...interface{}) {}
 
 // static — outbound'ы шаблона (staticOutbounds): по ним видно, что помощник
-// handshake_detour ведёт только напрямую или в блок.
+// handshake_detour может увести напрямую или в блок.
 func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.RawMessage, chainDetour bool, warn warnFunc) (*ParsedCache, graphLosses) {
 	if cache == nil || (len(cache.Outbounds) == 0 && len(cache.Endpoints) == 0) {
 		return cache, graphLosses{}
@@ -570,9 +570,7 @@ func exitMap(static []json.RawMessage, entries []*graphEntry) (terminals map[str
 		}
 		e.tag, _ = e.m["tag"].(string)
 		note(e)
-		if e.isGroup() {
-			members[e.tag] = e.members()
-		}
+		members[e.tag] = config.ExitMembers(e.typ(), e.members())
 	}
 	for _, e := range entries {
 		if e.m != nil {
@@ -582,9 +580,8 @@ func exitMap(static []json.RawMessage, entries []*graphEntry) (terminals map[str
 	return terminals, members
 }
 
-// dropHandshakeWithoutExit — узел с handshake_detour, чей помощник ведёт только
-// напрямую или в блок, удаляется: он вышел бы со своей страной или не открылся бы
-// никогда. Обычно его снимает генератор; сюда доходит группа, опустевшая здесь.
+// dropHandshakeWithoutExit — узел с handshake_detour, чей помощник может увести
+// напрямую или в блок, удаляется: он вышел бы со своей страной или не открылся бы. Обычно его снимает генератор; сюда доходит группа, опустевшая здесь.
 func dropHandshakeWithoutExit(entries []*graphEntry, terminals map[string]bool, static map[string][]string, dropHandshake func(*graphEntry, string)) bool {
 	var members map[string][]string
 	changed := false
@@ -598,13 +595,13 @@ func dropHandshakeWithoutExit(entries []*graphEntry, terminals map[string]bool, 
 				members[tag] = list
 			}
 			for _, g := range entries {
-				if !g.dropped && g.m != nil && g.isGroup() {
-					members[g.tag] = g.members()
+				if !g.dropped && g.m != nil {
+					members[g.tag] = config.ExitMembers(g.typ(), g.members())
 				}
 			}
 		}
-		if config.LeadsOnlyToTerminals(e.handshakeDetour(), terminals, members) {
-			dropHandshake(e, "it is opened through “"+e.handshakeDetour()+"”, which leads only directly or to a block")
+		if config.CanReachTerminal(e.handshakeDetour(), terminals, members) {
+			dropHandshake(e, "it is opened through “"+e.handshakeDetour()+"”, which can lead directly or to a block")
 			changed = true
 		}
 	}

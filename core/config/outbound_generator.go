@@ -1081,7 +1081,7 @@ func GenerateOutboundsFromParserConfig(
 		computeOutboundValidity(outboundsInfo, parserConfig, exposeCandidates, progressCallback)
 		selectorJSONs, localSelectorsCount, globalSelectorsCount, emptyDirections, emptyReplaceWarnings = generateSelectorJSONs(
 			parserConfig, nodesBySource, globalPool, outboundsInfo, exposeCandidates, progressCallback, directions)
-		// Помощник ведёт только напрямую или в блок: узел выпадает, а состав
+		// Помощник может увести напрямую или в блок: узел выпадает, а состав
 		// групп считается заново без него.
 		kept, gone, lost := dropHandshakeToTerminals(allNodes, parserConfig.ParserConfig.Proxies,
 			append(append([]string(nil), selectorsJSON...), selectorJSONs...), linkTargets.terminals)

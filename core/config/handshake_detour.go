@@ -120,30 +120,43 @@ func (t *NodeLinkTargets) SetTerminals(tags ...string) {
 	}
 }
 
-// LeadsOnlyToTerminals — некуда идти, кроме прямого и блокирующего выходов: tag —
-// такой выход либо группа, в составе которой (вглубь) только они. members —
-// состав групп.
-func LeadsOnlyToTerminals(tag string, terminals map[string]bool, members map[string][]string) bool {
-	visiting := map[string]bool{}
+// CanReachTerminal — может ли трафик через tag уйти в прямой или блокирующий
+// выход: tag — такой выход либо группа, в составе которой (вглубь) он есть.
+// Какой член группа выберет на старте, не угадывается. members — куда ведёт
+// группа (весь состав) и цепочка (последняя позиция).
+func CanReachTerminal(tag string, terminals map[string]bool, members map[string][]string) bool {
+	seen := map[string]bool{}
 	var walk func(string) bool
 	walk = func(t string) bool {
 		if terminals[t] {
 			return true
 		}
-		list, isGroup := members[t]
-		if !isGroup || len(list) == 0 || visiting[t] {
+		if seen[t] {
 			return false
 		}
-		visiting[t] = true
-		defer delete(visiting, t)
-		for _, m := range list {
-			if !walk(m) {
-				return false
+		seen[t] = true
+		for _, m := range members[t] {
+			if walk(m) {
+				return true
 			}
 		}
-		return true
+		return false
 	}
 	return walk(tag)
+}
+
+// ExitMembers — члены записи, через которые из неё выходит трафик: у группы все, у
+// цепочки последняя позиция, у прочих никакие.
+func ExitMembers(typ string, outbounds []string) []string {
+	switch typ {
+	case "selector", "urltest":
+		return outbounds
+	case configtypes.ChainOutboundType:
+		if len(outbounds) > 0 {
+			return outbounds[len(outbounds)-1:]
+		}
+	}
+	return nil
 }
 
 // markHandshakePaths записывает узлам с handshake_detour все теги, через которые
@@ -173,7 +186,7 @@ func markHandshakePaths(nodes []*ParsedNode) {
 }
 
 // dropHandshakeToTerminals снимает узлы, чей помощник в собранном составе групп
-// ведёт только напрямую или в блок: Направление осталось без серверов.
+// может увести напрямую или в блок.
 func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitted []string, terminals map[string]bool) ([]*ParsedNode, map[string]bool, []EmissionWarning) {
 	var members map[string][]string
 	gone := map[string]bool{}
@@ -187,12 +200,12 @@ func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitte
 		if members == nil {
 			members = map[string][]string{}
 			for _, raw := range emitted {
-				if e, ok := parseEmittedSelector(raw); ok && (e.Type == "selector" || e.Type == "urltest") {
-					members[e.Tag] = e.Outbounds
+				if e, ok := parseEmittedSelector(raw); ok {
+					members[e.Tag] = ExitMembers(e.Type, e.Outbounds)
 				}
 			}
 		}
-		if !LeadsOnlyToTerminals(nodeDetourTarget(n), terminals, members) {
+		if !CanReachTerminal(nodeDetourTarget(n), terminals, members) {
 			kept = append(kept, n)
 			continue
 		}

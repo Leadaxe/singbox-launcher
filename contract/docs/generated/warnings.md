@@ -63,7 +63,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`grpc_multi_mode_ignored`](#grpc_multi_mode_ignored) · `warning` — gRPC: multi mode not applied
 - [`handshake_detour_conflict`](#handshake_detour_conflict) · `error` — Node {tag} left out: it cannot be opened through another server
 - [`handshake_detour_core_unsupported`](#handshake_detour_core_unsupported) · `error` — Node {tag} left out: core too old to open it through {target}
-- [`handshake_detour_unavailable`](#handshake_detour_unavailable) · `error` — Node {tag} left out: {target} is not available
+- [`handshake_detour_unavailable`](#handshake_detour_unavailable) · `error` — Node {tag} left out: it cannot be opened through {target}
 - [`hysteria2_server_ports_item_invalid`](#hysteria2_server_ports_item_invalid) · `warning` — Hysteria2: port hopping range dropped
 - [`hysteria_server_ports_item_invalid`](#hysteria_server_ports_item_invalid) · `warning` — Hysteria: port hopping range dropped
 - [`json_field_unknown`](#json_field_unknown) · `info` — Configuration: field {query_name} not read
@@ -1256,12 +1256,13 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `error` · **params:** `tag`, `target`
 
-**Node {tag} left out: {target} is not available**
+**Node {tag} left out: it cannot be opened through {target}**
 
-- **What happened:** WARP node {tag} is opened through {target} to exit in its country, and {target} cannot be used. The node was left out of the config on purpose: without {target} it would silently exit in your own country.
-- **Why it happens:** The server chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it leads only directly or to a block: a direct outbound, or a direction with no servers left. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
+- **What happened:** WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.
+- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it can connect directly or block: it is a direct outbound, or a direction or group that has a direct connection or a block among its options, even next to servers. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
 - **What you can do:**
-  - Bring {target} back: restore it, switch it on, or give the direction a server.
+  - Bring {target} back: restore it or switch it on.
+  - If {target} is a direction or a group, leave only servers in it, or choose one server for opening WARP.
   - If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country.
 
 **Where it comes from:**
