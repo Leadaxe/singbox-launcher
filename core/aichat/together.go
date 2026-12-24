@@ -67,7 +67,8 @@ func coreOf(c Call) string {
 // runTogether executes reads at the same time and gives the results in the order
 // of the calls, each as soon as those before it are ready. true — the batch
 // stops here: as when the calls go one by one, nothing after a failed read of an
-// approved batch counts as done.
+// approved batch counts as done. After Stop a read that has run is given as it is,
+// even behind one that did not begin.
 func (r *batchRunner) runTogether(calls []Call, consent kindSet, approved bool, stop func() bool, put func(CallResult)) bool {
 	type answered struct {
 		callAnswer
@@ -112,6 +113,7 @@ func (r *batchRunner) runTogether(calls []Call, consent kindSet, approved bool, 
 	}
 	// Nothing of the batch goes on after it.
 	defer workers.Wait()
+	cut := false // by Stop
 	for i, c := range calls {
 		if failed.Load() {
 			put(skippedResult)
@@ -125,9 +127,10 @@ func (r *batchRunner) runTogether(calls []Call, consent kindSet, approved bool, 
 			res = r.settle(c, a.callAnswer)
 		}
 		put(res)
-		if approved && !res.OK() {
+		cut = cut || res.Skipped
+		if approved && !res.Skipped && !res.OK() {
 			failed.Store(true)
 		}
 	}
-	return failed.Load()
+	return cut || failed.Load()
 }
