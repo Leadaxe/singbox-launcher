@@ -615,7 +615,9 @@ func (l *secretLabels) linkParts(link string, node bool, o keyOwner, home map[st
 		}
 		if isPublic(link) {
 			for _, k := range publicLinkKeys(link) {
-				parts = append(parts, linkPart{k, l.register(keyID{value: link[k.from:k.to]}, o, home)})
+				// Found again only in its link: the value may be an ordinary word.
+				id := keyID{value: link[k.from:k.to], prefix: link[:k.from]}
+				parts = append(parts, linkPart{k, l.register(id, o, home)})
 			}
 		} else if tail.to > 0 {
 			id := keyID{value: link[tail.from:], prefix: link[:tail.from]}
@@ -875,11 +877,6 @@ func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts 
 					whole(found.from+k.from, found.from+k.to, home)
 				}
 			}
-			continue
-		}
-		if isPublic(link) {
-			parts, _, _ := l.linkParts(link, false, owner, home)
-			c.link(found.from, parts, nil)
 			continue
 		}
 		if s, ok := linkSpan(link, message); ok {

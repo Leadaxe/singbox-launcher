@@ -5,9 +5,10 @@ import (
 	"testing"
 )
 
-// TestPublicLinks — a link to a public site is seen whole wherever it stands,
-// the links of Telegram with the secret of a proxy too; only a password, a key in the parameters and a foreign link inside are labels;
-// the path of any other site is hidden as before. In `sent` a label is `*`.
+// TestPublicLinks — a link to a public site is seen whole. In the words of the
+// person and in the address of a subscription a password, a key in the parameters
+// and a foreign link inside are labels; in other texts only a password and the
+// links already known. The path of any other site is hidden as before. In `sent` a label is `*`.
 func TestPublicLinks(t *testing.T) {
 	const hidden = "" // the site is not public: the path is not seen
 	raw := "https://raw.githubusercontent.com/who/repo/main/list.txt"
@@ -49,6 +50,9 @@ func TestPublicLinks(t *testing.T) {
 		{raw + "?x=1#access_TOKEN=GHSAT0;y=2", raw + "?x=1#access_TOKEN=*;y=2"},
 		{raw + "?x=1;api_key=k1&secret=k2&pass=k3&pwd=k4&X-Sig=k5&auth=k6&sessionid=k7&code=k8", raw + "?x=1;api_key=*&secret=*&pass=*&pwd=*&X-Sig=*&auth=*&sessionid=*&code=*"},
 		{raw + "?%74oken=GHSAT0&x=1", raw + "?%74oken=*&x=1"},
+		{raw + "?access_token=k1&api-key=k2&apiKey=k3&X-Amz-Signature=k4&APIKey=k5&AUTHTOKEN=k6&accessToken=k7&token2=k8&authorization=k9&private_token=k0", raw + "?access_token=*&api-key=*&apiKey=*&X-Amz-Signature=*&APIKey=*&AUTHTOKEN=*&accessToken=*&token2=*&authorization=*&private_token=*"},
+		{raw + "?author=a&keyword=b&design=c&monkey=d&encode=e&passage=f&Author=g&X-Amz-Credential=h", "same"},
+		{"https://ru.wikipedia.org/wiki/Key%3F_Secret?action=raw", "same"},
 		{raw + "?%74ok%zzen=GHSAT0&x=1", raw + "?%74ok%zzen=*&x=1"},
 		{"https://ru.wikipedia.org/wiki/%D0%AF%3F_100%25?action=raw", "same"},
 		{raw + `?x=1\u0026token=GHSAT0\u0026y=2`, raw + `?x=1\u0026token=*\u0026y=2`},
@@ -95,12 +99,15 @@ func TestPublicLinks(t *testing.T) {
 					t.Errorf("the journal: %v, want as in the address: %s", doc, sent)
 				}
 			case "answer":
-				if c.sent == hidden || strings.Contains(c.link, `\`) {
+				if c.sent == hidden {
 					continue
 				}
 				sent = l.mask(map[string]any{"rules": []any{c.link}}).(map[string]any)["rules"].([]any)[0].(string)
 			}
 			want := c.sent
+			if (where == "text" || where == "answer") && !hasLogin(c.link) {
+				want = "same" // not written by the person: only known keys are hidden
+			}
 			if want == "same" {
 				want = c.link
 				if len(l.all) != 0 {
@@ -130,6 +137,39 @@ func TestPublicLinks(t *testing.T) {
 		if sent := known.maskText(link, true); strings.Contains(sent, "k3yk3y") || !strings.HasPrefix(sent, "tg://msg_url?url=") {
 			t.Errorf("a known secret in tg://: %s", sent)
 		}
+	}
+
+	// The key in the address of a known subscription is hidden in the journal, in
+	// the text of an error and in an answer of the API, after a restart too; the
+	// key of a link nobody knows and the word itself are seen.
+	const token = "GHSAT0AAAA"
+	known = newSecretLabels()
+	known.mask(map[string]any{"kind": "subscription", "url": raw + "?token=" + token + "&x=1"})
+	restarted, err := labelsFromFile(known.toFile(nil), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range []*secretLabels{known, restarted} {
+		answer := l.mask(map[string]any{"url": raw + "?token=" + token + "&x=1", "log": []any{"GET " + raw + "?token=" + token + "&x=1 200"},
+			"error": `Get "` + raw + "?token=" + token + `&x=1": EOF`})
+		if text := string(marshalText(answer)); strings.Contains(text, token) || strings.Count(text, "?token=⟦") != 3 {
+			t.Errorf("the key of a known subscription: %s", text)
+		}
+	}
+	said := newSecretLabels()
+	said.maskText("see https://github.com/c?author=Leadaxe12 and "+raw+"?code=singbox-launcher", true)
+	for _, text := range []string{"by Leadaxe12 of singbox-launcher", "GET " + raw + "?token=" + token} {
+		if got := said.maskText(text, false); got != text {
+			t.Errorf("hidden with no reason: %s", got)
+		}
+	}
+	if got := said.maskText("the words of Leadaxe12", true); got != "the words of Leadaxe12" {
+		t.Errorf("hidden with no reason: %s", got)
+	}
+	// A link the person sent is known from then on.
+	said.maskText("see "+raw+"?token="+token, true)
+	if got := said.maskText("GET "+raw+"?token="+token+" 200", false); strings.Contains(got, token) {
+		t.Errorf("the key of a sent link: %s", got)
 	}
 
 	// A conversation saved before: the label of a public address still works.

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/registry"
@@ -368,11 +369,47 @@ var (
 	// text too.
 	linkParamRe = regexp.MustCompile(`(?i)(?:[?&#;]|\\+u0026|%(?:25)*(?:3f|26|23|3b))([^=&#;]*?)(?:=|%(?:25)*3d)`)
 	paramEndRe  = regexp.MustCompile(`[&#;]|\\+u0026`)
-	// openKeyRe — the name of a parameter that opens what is closed.
-	openKeyRe = regexp.MustCompile(`(?i)token|key|secret|pass|pwd|sig|auth|session|code`)
 	// innerLinkRe — where a link inside a link begins.
 	innerLinkRe = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]*(?::|%(?:25)*3a)(?:/|%(?:25)*2f){2}`)
 )
+
+// openKeyWords — words in the name of a parameter that opens what is closed;
+// L×Box has the same list.
+var openKeyWords = map[string]bool{
+	"token": true, "key": true, "secret": true, "pass": true, "password": true, "passwd": true, "pwd": true,
+	"sig": true, "signature": true, "auth": true, "authorization": true, "session": true, "code": true,
+	"apikey": true, "accesskey": true, "authkey": true, "privatekey": true,
+	"accesstoken": true, "authtoken": true, "privatetoken": true, "sessionid": true,
+}
+
+// isKeyParam — is a parameter with a key. Whole words are compared: `access_token`
+// and `apiKey` are keys, `author` is not. A name with broken percent-encoding
+// cannot be read: it may be a key.
+func isKeyParam(name string) bool {
+	if _, err := url.PathUnescape(name); err != nil {
+		return true
+	}
+	name = unescapedFully(name)
+	name = name[strings.LastIndexAny(name, "?&#;")+1:]
+	for _, part := range strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if openKeyWords[strings.ToLower(part)] {
+			return true
+		}
+		letters, from := []rune(part), 0
+		for i := 1; i <= len(letters); i++ {
+			// accessToken → access, Token; APIKey → API, Key.
+			if i < len(letters) && !(unicode.IsUpper(letters[i]) &&
+				(!unicode.IsUpper(letters[i-1]) || i+1 < len(letters) && unicode.IsLower(letters[i+1]))) {
+				continue
+			}
+			if openKeyWords[strings.ToLower(string(letters[from:i]))] {
+				return true
+			}
+			from = i
+		}
+	}
+	return false
+}
 
 // isTelegramApp — tg://: seen as it is, only what is known as a secret is hidden.
 func isTelegramApp(link string) bool {
@@ -485,8 +522,7 @@ func paramKeys(link string) (keys []span) {
 		}
 		name, from := link[at+m[2]:at+m[3]], at+m[1]
 		at = from
-		// A name with broken percent-encoding cannot be read: it may be a key.
-		if _, err := url.PathUnescape(name); err == nil && !openKeyRe.MatchString(unescapedFully(name)) {
+		if !isKeyParam(name) {
 			continue
 		}
 		at = valueEnd(link, from)
