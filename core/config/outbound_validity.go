@@ -313,6 +313,8 @@ type DetourCycle struct {
 	Node        string
 	Group       string
 	SourceIndex int
+	// Opens — узел через группу только открывается (handshake_detour).
+	Opens bool
 }
 
 // appendDetourCycles — фильтр цикла узел→группа плюс накопление
@@ -320,7 +322,7 @@ type DetourCycle struct {
 func appendDetourCycles(acc []DetourCycle, nodes []*ParsedNode, groupTag string) ([]*ParsedNode, []DetourCycle) {
 	kept, dropped := dropNodesDetouringThroughGroup(nodes, groupTag)
 	for _, n := range dropped {
-		acc = append(acc, DetourCycle{Node: n.Tag, Group: groupTag, SourceIndex: n.SourceIndex})
+		acc = append(acc, DetourCycle{Node: n.Tag, Group: groupTag, SourceIndex: n.SourceIndex, Opens: n.CanonicalHandshakeDetour != nil})
 	}
 	return kept, acc
 }

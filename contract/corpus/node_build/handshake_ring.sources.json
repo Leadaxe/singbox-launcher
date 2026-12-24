@@ -1,6 +1,6 @@
 {
   "_": "Кольцо: помощник сам ходит через этот узел. Выпадают все участники: узел с ключом — с handshake_detour_unavailable, узел с detour — с source_detour_cycle.",
-  "core": "1.15.0-lx.1-rc.11",
+  "core": "1.15.0-lx.1-rc.10",
   "sources": [
     {
       "kind": "server",

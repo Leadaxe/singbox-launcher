@@ -68,6 +68,8 @@ const (
 
 // NodeLinkTargets — словарь целей резолва на одну сборку.
 type NodeLinkTargets struct {
+	// terminals — прямой и блокирующий выходы (SetTerminals).
+	terminals map[string]bool
 	// byFolder — узлы папок: folderId → сырой тег → финальный тег.
 	byFolder map[string]map[string]*ParsedNode
 	// byRootTag — корневое пространство финальных тегов (верхние узлы).

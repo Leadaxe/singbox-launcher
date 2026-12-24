@@ -31,6 +31,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -165,6 +166,76 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	if len(dropped) > 0 {
 		debuglog.WarnLog("Config gate: keys %s dropped — core %q does not accept them (registry core_config)",
 			strings.Join(dropped, ", "), version)
+	}
+	return out
+}
+
+// StubNodesForCheck — конфиг, собранный под чужое ядро, для проверки своим ядром
+// версии version: узел, который своему ядру не по силам (узловой гейт реестра),
+// заменён заглушкой с тем же тегом. Судить о таком узле своё ядро не может, а его
+// отказ выключил бы рабочий узел машины. Тег остаётся, поэтому ссылки групп,
+// правил и DNS проверяются как есть.
+func StubNodesForCheck(config []byte, version string) []byte {
+	reg, err := registry.Get()
+	var root map[string]json.RawMessage
+	if err != nil || json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
+		return config
+	}
+	core := nodeflow.CoreInfo{Version: strings.TrimSpace(version)}
+	sections := map[string][]json.RawMessage{}
+	for _, key := range []string{"outbounds", "endpoints"} {
+		var list []json.RawMessage
+		if len(root[key]) > 0 && json.Unmarshal(root[key], &list) != nil {
+			return config
+		}
+		sections[key] = list
+	}
+	var stubs []json.RawMessage
+	for key, list := range sections {
+		kept := make([]json.RawMessage, 0, len(list))
+		for _, raw := range list {
+			var body map[string]interface{}
+			if json.Unmarshal(raw, &body) != nil {
+				kept = append(kept, raw)
+				continue
+			}
+			tag, _ := body["tag"].(string)
+			if old, ok := nodeflow.DemoteNode(body); ok {
+				body = old // реестр описывает узел старой формой
+			}
+			typ, _ := body["type"].(string)
+			scheme, known := reg.NodeSchemeForSingboxType(typ)
+			var refusal *nodeflow.CoreRefusal
+			if known {
+				refusal = nodeflow.NodeCoreRefusal(scheme, body, core)
+			}
+			if refusal == nil {
+				kept = append(kept, raw)
+				continue
+			}
+			debuglog.InfoLog("Local check: node %q is not checked — %s", tag, refusal.Reason)
+			stub, _ := json.Marshal(map[string]interface{}{"type": "socks", "tag": tag, "server": "127.0.0.1", "server_port": 1})
+			stubs = append(stubs, stub)
+		}
+		sections[key] = kept
+	}
+	if len(stubs) == 0 {
+		return config
+	}
+	sections["outbounds"] = append(sections["outbounds"], stubs...)
+	for key, list := range sections {
+		if root[key] == nil && len(list) == 0 {
+			continue
+		}
+		enc, err := json.Marshal(list)
+		if err != nil {
+			return config
+		}
+		root[key] = enc
+	}
+	out, err := json.Marshal(root)
+	if err != nil {
+		return config
 	}
 	return out
 }

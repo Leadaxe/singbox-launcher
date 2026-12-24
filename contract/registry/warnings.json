@@ -2174,21 +2174,19 @@
       "title_ru": "Узел {tag} исключён: {target} недоступен",
       "text_en": "WARP node {tag} is opened through {target} to exit in its country, and {target} cannot be used. The node was left out of the config on purpose: without {target} it would silently exit in your own country.",
       "text_ru": "Узел WARP {tag} открывается через {target}, чтобы выходить в его стране, а {target} использовать нельзя. Узел исключён из конфига намеренно: без {target} он молча вышел бы в интернет с вашей собственной страной.",
-      "cause_en": "The server chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.",
-      "cause_ru": "Сервер, через который открывается WARP, удалён, выключен или сам не попал в конфиг, либо его собственный путь ведёт обратно через этот узел WARP. У узла, вставленного или импортированного как JSON, это имя из чужого списка, и здесь оно никуда не указывает.",
+      "cause_en": "The server chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it leads only directly or to a block: a direct outbound, or a direction with no servers left. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.",
+      "cause_ru": "Сервер, через который открывается WARP, удалён, выключен или сам не попал в конфиг, либо его собственный путь ведёт обратно через этот узел WARP. То же, когда он ведёт только напрямую или в блокировку: это прямой выход или Направление, в котором не осталось серверов. У узла, вставленного или импортированного как JSON, это имя из чужого списка, и здесь оно никуда не указывает.",
       "fix_en": [
-        "Bring {target} back: switch it on or restore it.",
-        "Or choose another server for opening WARP.",
-        "Or remove this setting: the node will then exit in your own country."
+        "Bring {target} back: restore it, switch it on, or give the direction a server.",
+        "If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country."
       ],
       "fix_ru": [
-        "Верните {target}: включите его или восстановите.",
-        "Или выберите другой сервер для открытия WARP.",
-        "Или снимите эту настройку: тогда узел будет выходить с вашей собственной страной."
+        "Верните {target}: восстановите его, включите или добавьте в Направление сервер.",
+        "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали: тогда узел будет выходить с вашей собственной страной."
       ],
-      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла со входа (атрибут on_input поля): тег чужого списка здесь ничего не называет.",
+      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) либо только в прямой или блокирующий выход — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла со входа (атрибут on_input поля): тег чужого списка здесь ничего не называет.",
       "dart": null,
-      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (резолв), последний рубеж — core/build/outbound_graph_sanitize.go; ключ в теле со входа — core/config/nodeflow/sanitize.go (on_input реестра protocols/masque.json)"
+      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (резолв и состав групп), последний рубеж — core/build/outbound_graph_sanitize.go; ключ в теле со входа — core/config/nodeflow/sanitize.go (on_input реестра protocols/masque.json)"
     },
     "handshake_detour_conflict": {
       "severity": "error",
@@ -2203,12 +2201,12 @@
       "cause_en": "Opening through another server works only for Cloudflare WARP over HTTP/3 with an IPv4 server address, and not together with a detour of the node or of its folder.",
       "cause_ru": "Открытие через другой сервер работает только у Cloudflare WARP по HTTP/3 с адресом сервера IPv4 и не сочетается с detour узла или его папки.",
       "fix_en": [
-        "Remove the setting named in the message.",
-        "Or remove the server the node is opened through."
+        "Change the setting named in the message.",
+        "If the node should open without another server, remove that server where it was chosen."
       ],
       "fix_ru": [
-        "Уберите настройку, названную в сообщении.",
-        "Или снимите сервер, через который узел открывается."
+        "Измените настройку, названную в сообщении.",
+        "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали."
       ],
       "desc": "Контракт 1.1.261, SPEC 204 ядра (ALGORITHM C2). Пары — conflicts с action: drop_node у поля handshake_detour (protocols/masque.json): detour узла или папки, profile standard, vhttp h2, адрес сервера IPv6. Параметр reason — reason_en / reason_ru сработавшей пары. Ссылка у узла протокола, где такого поля нет, — тот же код, причина «the protocol of the node does not support it». Ни одна из двух настроек молча не снимается: снять любую — сменить путь трафика без спроса.",
       "dart": null,
@@ -2217,25 +2215,27 @@
     "handshake_detour_core_unsupported": {
       "severity": "error",
       "params": [
+        "tag",
+        "target",
         "reason"
       ],
-      "title_en": "WARP opened through another server: core too old",
-      "title_ru": "WARP через другой сервер: ядро слишком старое",
-      "text_en": "The node opens WARP through another server, and this core cannot do that ({reason}). The node was left out of the config: without that setting it would silently exit in your own country. The remaining nodes work.",
-      "text_ru": "Узел открывает WARP через другой сервер, а это ядро так не умеет ({reason}). Узел исключён из конфига: без этой настройки он молча вышел бы в интернет с вашей собственной страной. Остальные узлы работают.",
-      "cause_en": "Opening WARP through another server needs sing-box core 1.15.0-lx.1-rc.11 or newer.",
-      "cause_ru": "Чтобы открывать WARP через другой сервер, нужно ядро sing-box 1.15.0-lx.1-rc.11 или новее.",
+      "title_en": "Node {tag} left out: core too old to open it through {target}",
+      "title_ru": "Узел {tag} исключён: старое ядро не откроет его через {target}",
+      "text_en": "WARP node {tag} is opened through {target} to exit in its country, and this core cannot do that ({reason}). The node was left out of the config: without {target} it would silently exit in your own country. The remaining nodes work.",
+      "text_ru": "Узел WARP {tag} открывается через {target}, чтобы выходить в его стране, а это ядро так не умеет ({reason}). Узел исключён из конфига: без {target} он молча вышел бы в интернет с вашей собственной страной. Остальные узлы работают.",
+      "cause_en": "Opening WARP through another server needs sing-box core 1.15.0-lx.1-rc.10 or newer.",
+      "cause_ru": "Чтобы открывать WARP через другой сервер, нужно ядро sing-box 1.15.0-lx.1-rc.10 или новее.",
       "fix_en": [
-        "Use a version of the app with a newer core.",
-        "Or remove this setting: the node will then exit in your own country.",
-        "Or use another node."
+        "Update the core to 1.15.0-lx.1-rc.10 or newer, or the app to a version that comes with it.",
+        "Use another node until then.",
+        "If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country."
       ],
       "fix_ru": [
-        "Используйте версию приложения с более новым ядром.",
-        "Или снимите эту настройку: тогда узел будет выходить с вашей собственной страной.",
-        "Или пользуйтесь другим узлом."
+        "Обновите ядро до 1.15.0-lx.1-rc.10 или новее либо приложение до версии с таким ядром.",
+        "До этого пользуйтесь другим узлом.",
+        "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали: тогда узел будет выходить с вашей собственной страной."
       ],
-      "desc": "Контракт 1.1.261. Узел с handshake_detour снят на сборке: ядро младше min_core поля либо версия неизвестна (тогда пишется старая форма masque, а она такого ключа не знает). Причина приезжает строкой отчёта сборки, конфиг собирается без узла.",
+      "desc": "Контракт 1.1.261, параметры tag и target — 1.1.262. Узел с handshake_detour снят на сборке: ядро младше min_core поля либо версия неизвестна (тогда пишется старая форма masque, а она такого ключа не знает). Причина приезжает строкой отчёта сборки, конфиг собирается без узла.",
       "dart": null,
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (on_core_unsupported поля handshake_detour, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
     },

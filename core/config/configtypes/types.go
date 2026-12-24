@@ -1077,6 +1077,9 @@ type ParsedNode struct {
 	// CanonicalHandshakeDetour — ссылка handshake_detour записи узла; тем же
 	// резолвом и на тех же условиях, что CanonicalDetour.
 	CanonicalHandshakeDetour *NodeLink
+	// HandshakePath — теги, через которые идёт открытие туннеля; пишет резолв
+	// ссылок вместе с handshake_detour.
+	HandshakePath []string
 	// CanonicalLink — та же идентичность, но у КАЖДОГО узла канона, а не
 	// только у носителя секций (SPEC 132).
 	//

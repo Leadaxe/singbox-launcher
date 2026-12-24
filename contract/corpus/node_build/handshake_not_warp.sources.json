@@ -1,6 +1,6 @@
 {
   "_": "profile standard: сервер не Cloudflare WARP.",
-  "core": "1.15.0-lx.1-rc.11",
+  "core": "1.15.0-lx.1-rc.10",
   "sources": [
     {
       "kind": "server",

@@ -157,7 +157,8 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 // SPEC 189: конфиг собран под ядро машины, а проверяет его своё ядро. Ключи
 // вне тел узлов, которых своё ядро не примет (`max_core` реестра: старая форма
 // `lx.mtu_align` для машины на старом ядре), снимаются тем же гейтом под
-// версию своего ядра.
+// версию своего ядра. Узлы, которые своему ядру не по силам, на время проверки
+// заменены заглушками (config.StubNodesForCheck).
 func remoteConfigForLocalCheck(isRemote bool, resourceDir, srsLocalDir, localVersion string) func([]byte) []byte {
 	if !isRemote {
 		return nil
@@ -171,7 +172,9 @@ func remoteConfigForLocalCheck(isRemote bool, resourceDir, srsLocalDir, localVer
 		if stripHost {
 			cfg = dropTunAutoRedirect(cfg)
 		}
-		return config.GateConfigJSONForCore(cfg, localVersion)
+		// До гейта: он вернул бы узел в старую форму, а ключ, которого своё
+		// ядро не знает, остался бы.
+		return config.GateConfigJSONForCore(config.StubNodesForCheck(cfg, localVersion), localVersion)
 	}
 }
 

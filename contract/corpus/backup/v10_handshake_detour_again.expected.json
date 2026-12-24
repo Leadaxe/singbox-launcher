@@ -1,0 +1,30 @@
+{
+  "rules": [],
+  "warnings": [],
+  "root_servers": [
+    "warp-a",
+    "warp-b",
+    "helper-b",
+    "warp-c",
+    "helper-c",
+    "warp-d",
+    "helper-d here",
+    "helper-a",
+    "helper-c #2"
+  ],
+  "detours": {},
+  "handshake_detours": {
+    "warp-a": {
+      "tag": "helper-a"
+    },
+    "warp-b": {
+      "tag": "helper-b"
+    },
+    "warp-c": {
+      "tag": "helper-c"
+    },
+    "warp-d": {
+      "tag": "helper-d here"
+    }
+  }
+}

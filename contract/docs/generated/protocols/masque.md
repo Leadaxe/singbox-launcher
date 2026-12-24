@@ -344,7 +344,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Conflicts with: `vhttp` when `vhttp` is `h2` — the build leaves the whole node out: `handshake_detour_conflict`
   - Conflicts with: `server` when `server` matches `:` — the build leaves the whole node out: `handshake_detour_conflict`
   - In the body of an incoming node: the whole node is dropped (`handshake_detour_unavailable`)
-  - Only written when: core ≥ `1.15.0-lx.1-rc.11`, lx fork only
+  - Only written when: core ≥ `1.15.0-lx.1-rc.10`, lx fork only
   - On a core that lacks it the whole node is dropped at build: `handshake_detour_core_unsupported`
 - <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
   - Type: string, set by config build
@@ -550,6 +550,6 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **Left out when the running core is too old**
 
-- `handshake_detour` — needs core ≥ `1.15.0-lx.1-rc.11`, lx fork only
+- `handshake_detour` — needs core ≥ `1.15.0-lx.1-rc.10`, lx fork only
 - `handshake_detour` — on a core that lacks it the whole node is dropped (`handshake_detour_core_unsupported`)
 

@@ -37,9 +37,13 @@ type nodeBuildCode struct {
 
 // buildNodesForCore — импорт sources[] в пустое состояние, запись на диск,
 // чтение и полная сборка под ядро core: узлы конфига по тегам и коды отчёта.
-func buildNodesForCore(t *testing.T, td *template.TemplateData, core string, sources json.RawMessage) (*state.State, map[string]map[string]interface{}, []nodeBuildCode) {
+func buildNodesForCore(t *testing.T, td *template.TemplateData, core string, sources, directions json.RawMessage) (*state.State, map[string]map[string]interface{}, []nodeBuildCode) {
 	t.Helper()
-	doc, err := json.Marshal(map[string]interface{}{"lx_backup": 4, "sources": sources})
+	in := map[string]interface{}{"lx_backup": 4, "sources": sources}
+	if len(directions) > 0 {
+		in["directions"] = directions
+	}
+	doc, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +92,7 @@ func buildStateForCore(t *testing.T, td *template.TemplateData, core string, s *
 		codes = append(codes, nodeBuildCode{w.Code, w.Params})
 	}
 	for _, c := range gen.CoreSkips {
-		codes = append(codes, nodeBuildCode{Code: c.Code})
+		codes = append(codes, nodeBuildCode{c.Code, c.Params()})
 	}
 	for _, w := range out.GraphWarnings {
 		codes = append(codes, nodeBuildCode{w.Code, w.Params})
@@ -130,6 +134,8 @@ func TestContractCorpusNodeBuild(t *testing.T) {
 			var in struct {
 				Core    string          `json:"core"`
 				Sources json.RawMessage `json:"sources"`
+
+				Directions json.RawMessage `json:"directions"`
 			}
 			var want struct {
 				Nodes   map[string]map[string]interface{} `json:"nodes"`
@@ -138,7 +144,7 @@ func TestContractCorpusNodeBuild(t *testing.T) {
 			}
 			read(path, &in)
 			read(strings.Replace(path, ".sources.json", ".expected.json", 1), &want)
-			_, nodes, codes := buildNodesForCore(t, td, in.Core, in.Sources)
+			_, nodes, codes := buildNodesForCore(t, td, in.Core, in.Sources, in.Directions)
 
 			for tag, keys := range want.Nodes {
 				got := nodes[tag]

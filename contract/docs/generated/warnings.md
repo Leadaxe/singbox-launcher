@@ -62,7 +62,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`group_member_missing`](#group_member_missing) · `warning` — {count} group members not imported
 - [`grpc_multi_mode_ignored`](#grpc_multi_mode_ignored) · `warning` — gRPC: multi mode not applied
 - [`handshake_detour_conflict`](#handshake_detour_conflict) · `error` — Node {tag} left out: it cannot be opened through another server
-- [`handshake_detour_core_unsupported`](#handshake_detour_core_unsupported) · `error` — WARP opened through another server: core too old
+- [`handshake_detour_core_unsupported`](#handshake_detour_core_unsupported) · `error` — Node {tag} left out: core too old to open it through {target}
 - [`handshake_detour_unavailable`](#handshake_detour_unavailable) · `error` — Node {tag} left out: {target} is not available
 - [`hysteria2_server_ports_item_invalid`](#hysteria2_server_ports_item_invalid) · `warning` — Hysteria2: port hopping range dropped
 - [`hysteria_server_ports_item_invalid`](#hysteria_server_ports_item_invalid) · `warning` — Hysteria: port hopping range dropped
@@ -1221,8 +1221,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - **What happened:** Node {tag} is set to open through another server, but {reason}. The node was left out of the config: the core rejects this combination and would refuse to start the whole config.
 - **Why it happens:** Opening through another server works only for Cloudflare WARP over HTTP/3 with an IPv4 server address, and not together with a detour of the node or of its folder.
 - **What you can do:**
-  - Remove the setting named in the message.
-  - Or remove the server the node is opened through.
+  - Change the setting named in the message.
+  - If the node should open without another server, remove that server where it was chosen.
 
 **Where it comes from:**
 
@@ -1235,16 +1235,16 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 <a id="handshake_detour_core_unsupported"></a>
 ### handshake_detour_core_unsupported
 
-**severity:** `error` · **params:** `reason`
+**severity:** `error` · **params:** `tag`, `target`, `reason`
 
-**WARP opened through another server: core too old**
+**Node {tag} left out: core too old to open it through {target}**
 
-- **What happened:** The node opens WARP through another server, and this core cannot do that ({reason}). The node was left out of the config: without that setting it would silently exit in your own country. The remaining nodes work.
-- **Why it happens:** Opening WARP through another server needs sing-box core 1.15.0-lx.1-rc.11 or newer.
+- **What happened:** WARP node {tag} is opened through {target} to exit in its country, and this core cannot do that ({reason}). The node was left out of the config: without {target} it would silently exit in your own country. The remaining nodes work.
+- **Why it happens:** Opening WARP through another server needs sing-box core 1.15.0-lx.1-rc.10 or newer.
 - **What you can do:**
-  - Use a version of the app with a newer core.
-  - Or remove this setting: the node will then exit in your own country.
-  - Or use another node.
+  - Update the core to 1.15.0-lx.1-rc.10 or newer, or the app to a version that comes with it.
+  - Use another node until then.
+  - If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country.
 
 **Where it comes from:**
 
@@ -1259,11 +1259,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Node {tag} left out: {target} is not available**
 
 - **What happened:** WARP node {tag} is opened through {target} to exit in its country, and {target} cannot be used. The node was left out of the config on purpose: without {target} it would silently exit in your own country.
-- **Why it happens:** The server chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
+- **Why it happens:** The server chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it leads only directly or to a block: a direct outbound, or a direction with no servers left. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
 - **What you can do:**
-  - Bring {target} back: switch it on or restore it.
-  - Or choose another server for opening WARP.
-  - Or remove this setting: the node will then exit in your own country.
+  - Bring {target} back: restore it, switch it on, or give the direction a server.
+  - If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country.
 
 **Where it comes from:**
 

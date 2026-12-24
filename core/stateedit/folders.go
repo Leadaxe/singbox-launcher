@@ -125,7 +125,9 @@ func deleteContainer(st *state.State, idx int) *DeleteFolderResult {
 	for i := range folder.Nodes {
 		n := &folder.Nodes[i]
 		res.NodesRemoved = append(res.NodesRemoved, n.Tag)
-		res.LinksRemoved = append(res.LinksRemoved, dropNodeLinks(st, state.NodeLink{FolderID: fid, Tag: n.Tag})...)
+		links, dangling := dropNodeLinks(st, state.NodeLink{FolderID: fid, Tag: n.Tag})
+		res.LinksRemoved = append(res.LinksRemoved, links...)
+		res.Dangling = append(res.Dangling, dangling...)
 		if isTailscaleNode(n) {
 			res.TailscaleStateDirs = append(res.TailscaleStateDirs, config.TailscaleStateDirNameFor(n.StateDirID, folder.TagPolicy.FinalTag(n.Tag)))
 		}
@@ -205,7 +207,7 @@ func resolveDetour(st *state.State, known map[string]bool, blockTag string, ref 
 // dropRootName — уход корневого имени tag: NodeLink корня на него снимаются,
 // строки `include` Направлений гаснут, ссылки по имени только называются.
 func dropRootName(st *state.State, tag string) (links, directions, dangling []string) {
-	links = dropNodeLinks(st, state.NodeLink{Tag: tag})
+	links, dangling = dropNodeLinks(st, state.NodeLink{Tag: tag})
 	for i := range st.Directions {
 		d := &st.Directions[i]
 		kept := d.AddOutbounds[:0:0]
@@ -219,5 +221,5 @@ func dropRootName(st *state.State, tag string) (links, directions, dangling []st
 			directions = append(directions, d.Tag)
 		}
 	}
-	return links, directions, nameRefs(st, tag)
+	return links, directions, append(dangling, nameRefs(st, tag)...)
 }

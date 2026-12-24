@@ -701,7 +701,9 @@ func deleteNode(st *state.State, kind state.SourceKind, tag, folder string) (*De
 		res.DirectionsUpdated = append(res.DirectionsUpdated, dirs...)
 		res.Dangling = append(res.Dangling, dangling...)
 	} else {
-		res.LinksRemoved = append(res.LinksRemoved, dropNodeLinks(st, target)...)
+		links, dangling := dropNodeLinks(st, target)
+		res.LinksRemoved = append(res.LinksRemoved, links...)
+		res.Dangling = append(res.Dangling, dangling...)
 		res.Dangling = append(res.Dangling, folderTargetRefs(st, policy, removed)...)
 	}
 	if isTailscaleNode(&removed) {
@@ -747,9 +749,18 @@ func dropContainerLinks(st *state.State, id string) []string {
 }
 
 // dropNodeLinks снимает все NodeLink, адресующие target, в корне и в составе
-// контейнеров. Возвращает места снятых ссылок.
-func dropNodeLinks(st *state.State, target state.NodeLink) []string {
-	return nodeLinkPlaceNames(st, dropLinks(st, func(l state.NodeLink, space string) bool { return l.Addresses(space, target) }))
+// контейнеров. Возвращает места снятых ссылок и висячих: handshake_detour не
+// снимается, узел с ним выпадет из конфига (state.LinkDrop).
+func dropNodeLinks(st *state.State, target state.NodeLink) (removed, dangling []string) {
+	var gone, left []state.LinkPlace
+	for _, p := range dropLinks(st, func(l state.NodeLink, space string) bool { return l.Addresses(space, target) }) {
+		if p.Field == state.LinkFieldHandshakeDetour {
+			left = append(left, p)
+		} else {
+			gone = append(gone, p)
+		}
+	}
+	return nodeLinkPlaceNames(st, gone), nodeLinkPlaceNames(st, left)
 }
 
 // nodeLinkPlaceNames — места ссылок на узел для ответа.

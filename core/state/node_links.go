@@ -12,9 +12,9 @@ const (
 	// LinkReplace — ссылка переписана на возвращённый адрес.
 	LinkReplace
 	// LinkDrop — ссылка гаснет: detour и умолчание снимаются, позиция и член
-	// выходят из своих списков. handshake_detour остаётся висячей и задетой не
-	// считается: снятая, она молча вернула бы узлу его страну, а с висячей узел
-	// в конфиг не идёт, и причину называет отчёт сборки.
+	// выходят из своих списков. handshake_detour остаётся висячей: снятая, она
+	// молча вернула бы узлу его страну, а с висячей узел в конфиг не идёт. Среди
+	// задетых мест она есть: удаление обязано назвать узел, который выпадет.
 	LinkDrop
 )
 
@@ -98,7 +98,7 @@ func keepDropped(edit func(NodeLink, string) (NodeLink, LinkAction)) func(NodeLi
 	return func(l NodeLink, space string) (NodeLink, LinkAction) {
 		to, act := edit(l, space)
 		if act == LinkDrop {
-			return l, LinkKeep
+			return l, LinkReplace
 		}
 		return to, act
 	}

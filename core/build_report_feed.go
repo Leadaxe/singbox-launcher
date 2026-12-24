@@ -145,6 +145,18 @@ func FeedBuildReportFromParser(gen config.BuildGeneration, res *config.OutboundG
 	// Узлы, которые ядру не по силам: сняты, конфиг собран. Молчание тут
 	// читалось бы как баг парсера — «узлы были, узлов нет».
 	for _, skip := range res.CoreSkips {
+		if skip.Tag != "" {
+			entries = append(entries, config.BuildReportEntry{
+				Kind:        config.BuildReportEmitDegraded,
+				Subject:     skip.SourceLabel,
+				SourceID:    skip.SourceID,
+				SourceLabel: skip.SourceLabel,
+				Reason:      skip.Reason,
+				Code:        skip.Code,
+				Params:      skip.Params(),
+			})
+			continue
+		}
 		entries = append(entries, config.BuildReportEntry{
 			Kind:      config.BuildReportCoreUnsupported,
 			Subject:   skip.Scheme,

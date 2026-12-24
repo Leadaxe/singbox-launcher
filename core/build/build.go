@@ -340,6 +340,12 @@ func prepareConfig(ctx *BuildContext, res *Result, warn warnFunc) (map[string]js
 	return gateConfigForTargetCore(cfg, ctx.Target, warn), order
 }
 
+func rawEntries(section json.RawMessage) []json.RawMessage {
+	var out []json.RawMessage
+	_ = json.Unmarshal(section, &out)
+	return out
+}
+
 // finalGraph — теги, которые войдут в конфиг, после последнего рубежа графа, и
 // группы, которые сборка собиралась выпустить, но он снял (опустели, кольцо):
 // правило на такую группу уводится на route.final, а не снимается (как в
@@ -351,7 +357,7 @@ func finalGraph(ctx *BuildContext, cfg map[string]json.RawMessage, warn warnFunc
 		version = CoreVersionForTarget(ctx.Target)
 	}
 	groups := groupOutboundTags(ctx.Cache, cfg)
-	ctx.Cache, excluded = sanitizeGraph(ctx.Cache, tags, chainDetourRewriteActive(version), warn)
+	ctx.Cache, excluded = sanitizeGraph(ctx.Cache, tags, rawEntries(cfg["outbounds"]), chainDetourRewriteActive(version), warn)
 	for tag := range groups {
 		if !tags[tag] {
 			droppedGroups = append(droppedGroups, tag)

@@ -1,5 +1,5 @@
 {
-  "_": "Сборка после rc.9 (git describe) младше rc.11.",
+  "_": "Сборка после rc.9 (git describe) младше rc.10.",
   "core": "1.15.0-lx.1-rc.9-55-g3b33ace3b",
   "sources": [
     {

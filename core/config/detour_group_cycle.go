@@ -140,7 +140,6 @@ type emittedSelector struct {
 	Type      string   `json:"type"`
 	Default   string   `json:"default"`
 	Detour    string   `json:"detour"`
-	Handshake string   `json:"handshake_detour"`
 	Outbounds []string `json:"outbounds"`
 }
 
@@ -182,9 +181,6 @@ func emptiedDirectionRiders(states map[string]string, emitted []string, nodes []
 	var out []DetourCycle
 	for _, e := range entries {
 		d := strings.TrimSpace(e.Detour)
-		if d == "" {
-			d = strings.TrimSpace(e.Handshake)
-		}
 		if d == "" {
 			continue
 		}
@@ -263,6 +259,22 @@ func nodeDetourTarget(n *ParsedNode) string {
 	return ""
 }
 
+// dialsThroughGroup — ходит ли узел через группу или открывается через неё, в том
+// числе через помощника, который сам ходит через эту группу.
+func dialsThroughGroup(n *ParsedNode, groupTag string) bool {
+	if nodeDetourTarget(n) == groupTag {
+		return true
+	}
+	if n != nil {
+		for _, t := range n.HandshakePath {
+			if t == groupTag {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // dropNodesDetouringThroughGroup убирает из отобранного состава узлы,
 // которые ходят через эту же группу.
 //
@@ -277,7 +289,7 @@ func dropNodesDetouringThroughGroup(nodes []*ParsedNode, groupTag string) ([]*Pa
 	// групп таких узлов нет, и вход возвращается как есть.
 	cyclic := 0
 	for _, n := range nodes {
-		if nodeDetourTarget(n) == groupTag {
+		if dialsThroughGroup(n, groupTag) {
 			cyclic++
 		}
 	}
@@ -287,7 +299,7 @@ func dropNodesDetouringThroughGroup(nodes []*ParsedNode, groupTag string) ([]*Pa
 	out := make([]*ParsedNode, 0, len(nodes))
 	dropped := make([]*ParsedNode, 0, cyclic)
 	for _, n := range nodes {
-		if nodeDetourTarget(n) == groupTag {
+		if dialsThroughGroup(n, groupTag) {
 			debuglog.WarnLog("detour: node %q dials through %q and therefore is not among its members "+
 				"(otherwise the core will not start: dependency ring)", n.Tag, groupTag)
 			dropped = append(dropped, n)
@@ -328,11 +340,14 @@ func detourCycleWarnings(cycles []DetourCycle, proxies []ProxySource, states map
 	type key struct {
 		source int
 		group  string
+		// opens — узлы, которые через группу только открываются
+		// (handshake_detour): их трафик опустевшее Направление не ведёт.
+		opens bool
 	}
 	order := make([]key, 0, 4)
 	tags := make(map[key][]string, 4)
 	for _, c := range cycles {
-		k := key{source: c.SourceIndex, group: c.Group}
+		k := key{source: c.SourceIndex, group: c.Group, opens: c.Opens && states[c.Group] != ""}
 		if _, seen := tags[k]; !seen {
 			order = append(order, k)
 		}
@@ -362,7 +377,11 @@ func detourCycleWarnings(cycles []DetourCycle, proxies []ProxySource, states map
 	for _, k := range order {
 		list := tags[k]
 		var w EmissionWarning
-		switch states[k.group] {
+		state := states[k.group]
+		if k.opens {
+			state = ""
+		}
+		switch state {
 		case directionStateBlocked, directionStateDirect:
 			names := detourMissingNodeList(list)
 			code, fallback := codeNodeDetourThroughBlockedDirection, locale.Tf(emitDetourThroughBlockedText, names, k.group)

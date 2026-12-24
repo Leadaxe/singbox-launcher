@@ -174,8 +174,9 @@ func DeleteDirection(st *state.State, td *template.TemplateData, tag, target str
 		}
 	}
 	for _, name := range []string{d.Tag, d.AutoTag()} {
-		res.LinksRemoved = append(res.LinksRemoved, dropNodeLinks(st, state.NodeLink{Tag: name})...)
-		res.Dangling = append(res.Dangling, nameRefs(st, name)...)
+		links, dangling := dropNodeLinks(st, state.NodeLink{Tag: name})
+		res.LinksRemoved = append(res.LinksRemoved, links...)
+		res.Dangling = append(append(res.Dangling, dangling...), nameRefs(st, name)...)
 	}
 	return res, nil
 }

@@ -61,6 +61,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -152,7 +153,7 @@ func (e *graphEntry) setMembers(members []string) {
 // недоступную цель (1.1.171). Вызывающий доливает их в отчёт сборки: без
 // этого и то и другое было бы молчаливым.
 func sanitizeOutboundGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bool) (*ParsedCache, graphLosses) {
-	return sanitizeGraph(cache, finalTags, chainDetour, debuglog.WarnLog)
+	return sanitizeGraph(cache, finalTags, nil, chainDetour, debuglog.WarnLog)
 }
 
 // warnFunc — куда сборка пишет предупреждения: журнал или никуда (noWarn),
@@ -161,7 +162,9 @@ type warnFunc func(format string, args ...interface{})
 
 func noWarn(string, ...interface{}) {}
 
-func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bool, warn warnFunc) (*ParsedCache, graphLosses) {
+// static — outbound'ы шаблона (staticOutbounds): по ним видно, что помощник
+// handshake_detour ведёт только напрямую или в блок.
+func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.RawMessage, chainDetour bool, warn warnFunc) (*ParsedCache, graphLosses) {
 	if cache == nil || (len(cache.Outbounds) == 0 && len(cache.Endpoints) == 0) {
 		return cache, graphLosses{}
 	}
@@ -296,6 +299,8 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bo
 		dropCoded(e, "handshake_detour_unavailable", map[string]string{"tag": e.tag, "target": e.handshakeDetour()}, why)
 	}
 
+	terminals, staticMembers := exitMap(static, entries)
+
 	// Fixpoint: каждое исправление может открыть следующее. Верхняя граница —
 	// защитная: каждый содержательный проход удаляет узел или ребро, их
 	// конечное число.
@@ -313,6 +318,9 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bo
 			changed = true
 		}
 		if breakDependencyCycle(entries, byTag, drop, dropDetourCarrier, dropHandshake, warn) {
+			changed = true
+		}
+		if !changed && dropHandshakeWithoutExit(entries, terminals, staticMembers, dropHandshake) {
 			changed = true
 		}
 		// Правило 7 — только на устоявшемся графе: висячие ссылки и кольца по
@@ -545,6 +553,62 @@ func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, d
 		breakRing(found, drop, dropDetourCarrier, dropHandshake, warn)
 	}
 	return true
+}
+
+// exitMap — прямые и блокирующие выходы (по типу) и состав групп шаблона.
+func exitMap(static []json.RawMessage, entries []*graphEntry) (terminals map[string]bool, members map[string][]string) {
+	terminals, members = map[string]bool{}, map[string][]string{}
+	note := func(e *graphEntry) {
+		if t := e.typ(); t == "direct" || t == "block" {
+			terminals[e.tag] = true
+		}
+	}
+	for _, raw := range static {
+		e := &graphEntry{}
+		if json.Unmarshal(raw, &e.m) != nil || e.m == nil {
+			continue
+		}
+		e.tag, _ = e.m["tag"].(string)
+		note(e)
+		if e.isGroup() {
+			members[e.tag] = e.members()
+		}
+	}
+	for _, e := range entries {
+		if e.m != nil {
+			note(e)
+		}
+	}
+	return terminals, members
+}
+
+// dropHandshakeWithoutExit — узел с handshake_detour, чей помощник ведёт только
+// напрямую или в блок, удаляется: он вышел бы со своей страной или не открылся бы
+// никогда. Обычно его снимает генератор; сюда доходит группа, опустевшая здесь.
+func dropHandshakeWithoutExit(entries []*graphEntry, terminals map[string]bool, static map[string][]string, dropHandshake func(*graphEntry, string)) bool {
+	var members map[string][]string
+	changed := false
+	for _, e := range entries {
+		if e.dropped || e.m == nil || e.handshakeDetour() == "" {
+			continue
+		}
+		if members == nil {
+			members = make(map[string][]string, len(static))
+			for tag, list := range static {
+				members[tag] = list
+			}
+			for _, g := range entries {
+				if !g.dropped && g.m != nil && g.isGroup() {
+					members[g.tag] = g.members()
+				}
+			}
+		}
+		if config.LeadsOnlyToTerminals(e.handshakeDetour(), terminals, members) {
+			dropHandshake(e, "it is opened through “"+e.handshakeDetour()+"”, which leads only directly or to a block")
+			changed = true
+		}
+	}
+	return changed
 }
 
 // ringBreaks — рёбра, по которым рвётся кольцо: замкнувшее его, а в кольце со

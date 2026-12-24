@@ -44,6 +44,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
 )
@@ -248,11 +249,27 @@ type CoreSkip struct {
 	Reason string
 	// Nodes — сколько узлов снято.
 	Nodes int
+	// Tag, Target — имя узла и значение поля, из-за которого он снят: только у
+	// кода, который объявил параметр tag (warnings.json). Такой узел — своя
+	// запись, с источником.
+	Tag, Target           string
+	SourceID, SourceLabel string
+}
+
+// Params — подстановки кода в отчёт.
+func (s CoreSkip) Params() map[string]string {
+	if s.Tag == "" {
+		return nil
+	}
+	return map[string]string{"tag": s.Tag, "target": s.Target, "reason": s.Reason}
 }
 
 // Summary — строка для статуса обновления, предупреждений сборки и ошибки
 // «узлов не осталось».
 func (s CoreSkip) Summary() string {
+	if s.Tag != "" {
+		return fmt.Sprintf("node %q skipped: %s", s.Tag, s.Reason)
+	}
 	return fmt.Sprintf("%d %s node(s) skipped: %s", s.Nodes, s.Scheme, s.Reason)
 }
 
@@ -260,6 +277,29 @@ func (s CoreSkip) Summary() string {
 type coreSkipTally struct {
 	list  []CoreSkip
 	index map[string]int
+}
+
+// addNamed — узел своей записью, если код называет узел; false — не называет.
+func (t *coreSkipTally) addNamed(n *ParsedNode, ps ProxySource, index int, r *nodeflow.CoreRefusal) bool {
+	reg, err := registry.Get()
+	if err != nil {
+		return false
+	}
+	entry, ok := reg.Warning(r.Code)
+	if !ok || entry == nil {
+		return false
+	}
+	named := false
+	for _, p := range entry.Params {
+		named = named || p == "tag"
+	}
+	if !named {
+		return false
+	}
+	target, _ := n.Outbound[r.Path].(string)
+	t.list = append(t.list, CoreSkip{Code: r.Code, Scheme: n.Scheme, Reason: r.Reason, Nodes: 1,
+		Tag: n.Tag, Target: target, SourceID: strings.TrimSpace(ps.ID), SourceLabel: sourceDisplayName(ps, index)})
+	return true
 }
 
 func (t *coreSkipTally) add(scheme string, r *nodeflow.CoreRefusal) {
@@ -693,7 +733,9 @@ func GenerateOutboundsFromParserConfig(
 			for _, n := range nodesFromSource {
 				if refusal := nodeflow.NodeCoreRefusal(n.Scheme, n.Outbound, buildCore); refusal != nil {
 					skippedCoreHere++
-					coreSkips.add(n.Scheme, refusal)
+					if !coreSkips.addNamed(n, proxySource, i, refusal) {
+						coreSkips.add(n.Scheme, refusal)
+					}
 					// Код деградации — из реестра (warnings.json): узел
 					// выброшен, вешать пометку не на что, и код едет в лог
 					// вместе с причиной.
@@ -836,6 +878,7 @@ func GenerateOutboundsFromParserConfig(
 	// (SourceID/Направление), чтобы ⚠ встал у виновной строки Sources — так же,
 	// как у деградаций подписок.
 	linkTargets.SetDirectionNames(directionLinkNames(parserConfig))
+	linkTargets.SetTerminals(directions.DirectTag, directions.BlockTag)
 	emissionWarnings := ResolveCanonicalChainHops(parserConfig, linkTargets)
 	emissionWarnings = append(emissionWarnings, replaceWarnings...)
 	emissionWarnings = append(emissionWarnings, settingWarnings...)
@@ -930,6 +973,7 @@ func GenerateOutboundsFromParserConfig(
 	// Локальные селекторы собираются по nodesBySource — выброшенный узел не
 	// должен остаться в составе группы призраком.
 	pruneNodesBySource(nodesBySource, allNodes)
+	markHandshakePaths(allNodes)
 
 	// Step 2: Generate JSON for all nodes
 	if progressCallback != nil {
@@ -1022,12 +1066,46 @@ func GenerateOutboundsFromParserConfig(
 		RememberTailscaleNodeTags(CollectTailscaleNodeTags(parserConfig, allNodes))
 	}
 
-	globalPool := FilterDirectionCandidatePool(allNodes, parserConfig.ParserConfig.Proxies)
 	exposeCandidates := collectExposeTagCandidates(parserConfig)
-	outboundsInfo, chainCycles, detourCycles := buildOutboundsInfo(parserConfig, nodesBySource, globalPool, progressCallback)
-	computeOutboundValidity(outboundsInfo, parserConfig, exposeCandidates, progressCallback)
-	selectorJSONs, localSelectorsCount, globalSelectorsCount, emptyDirections, emptyReplaceWarnings := generateSelectorJSONs(
-		parserConfig, nodesBySource, globalPool, outboundsInfo, exposeCandidates, progressCallback, directions)
+	var (
+		chainCycles                               []ChainCycle
+		detourCycles                              []DetourCycle
+		selectorJSONs, emptyDirections            []string
+		localSelectorsCount, globalSelectorsCount int
+		emptyReplaceWarnings                      []EmissionWarning
+	)
+	for {
+		globalPool := FilterDirectionCandidatePool(allNodes, parserConfig.ParserConfig.Proxies)
+		var outboundsInfo map[string]*outboundInfo
+		outboundsInfo, chainCycles, detourCycles = buildOutboundsInfo(parserConfig, nodesBySource, globalPool, progressCallback)
+		computeOutboundValidity(outboundsInfo, parserConfig, exposeCandidates, progressCallback)
+		selectorJSONs, localSelectorsCount, globalSelectorsCount, emptyDirections, emptyReplaceWarnings = generateSelectorJSONs(
+			parserConfig, nodesBySource, globalPool, outboundsInfo, exposeCandidates, progressCallback, directions)
+		// Помощник ведёт только напрямую или в блок: узел выпадает, а состав
+		// групп считается заново без него.
+		kept, gone, lost := dropHandshakeToTerminals(allNodes, parserConfig.ParserConfig.Proxies,
+			append(append([]string(nil), selectorsJSON...), selectorJSONs...), linkTargets.terminals)
+		if len(gone) == 0 {
+			break
+		}
+		emissionWarnings = append(emissionWarnings, lost...)
+		allNodes = kept
+		pruneNodesBySource(nodesBySource, allNodes)
+		before := len(selectorsJSON) + len(endpointsJSON)
+		nodesCount -= len(selectorsJSON)
+		endpointsCount -= len(endpointsJSON)
+		selectorsJSON, endpointsJSON = withoutEmittedTags(selectorsJSON, gone), withoutEmittedTags(endpointsJSON, gone)
+		nodesCount += len(selectorsJSON)
+		endpointsCount += len(endpointsJSON)
+		for tag := range gone {
+			delete(nodeOrigins, tag)
+			delete(nodeLinks, tag)
+			delete(recordFlags, tag)
+		}
+		if len(selectorsJSON)+len(endpointsJSON) == before {
+			break
+		}
+	}
 	selectorsJSON = append(selectorsJSON, selectorJSONs...)
 	emissionWarnings = append(emissionWarnings, emptyReplaceWarnings...)
 	emissionWarnings = append(emissionWarnings, chainCycleWarnings(chainCycles)...)

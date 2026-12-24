@@ -11,6 +11,7 @@ import (
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
 )
 
@@ -86,7 +87,7 @@ func resolveHandshakeDetour(n *ParsedNode, targets *NodeLinkTargets, dropped map
 		return nil
 	}
 	res := targets.Resolve(*n.CanonicalHandshakeDetour)
-	if res.Problem != "" || (res.Node != nil && dropped[res.Node]) || res.Tag == n.Tag {
+	if res.Problem != "" || (res.Node != nil && dropped[res.Node]) || res.Tag == n.Tag || (res.Node == nil && targets.terminals[res.Tag]) {
 		return handshakeDetourUnavailable(n)
 	}
 	n.Outbound[buildHandshakeDetourField] = res.Tag
@@ -103,4 +104,118 @@ func handshakeDetourUnavailable(n *ParsedNode) *EmissionWarning {
 	params := map[string]string{"tag": n.Tag, "target": target}
 	return &EmissionWarning{Code: codeHandshakeDetourUnavailable, Params: params,
 		Text: registryWarningText(codeHandshakeDetourUnavailable, params, locale.Tf(emitHandshakeUnavailableText, n.Tag, target))}
+}
+
+// SetTerminals объявляет прямой и блокирующий выходы: открыть туннель через них —
+// выйти со своей страной или не открыть его никогда.
+func (t *NodeLinkTargets) SetTerminals(tags ...string) {
+	if t == nil {
+		return
+	}
+	t.terminals = make(map[string]bool, len(tags))
+	for _, tag := range tags {
+		if tag = strings.TrimSpace(tag); tag != "" {
+			t.terminals[tag] = true
+		}
+	}
+}
+
+// LeadsOnlyToTerminals — некуда идти, кроме прямого и блокирующего выходов: tag —
+// такой выход либо группа, в составе которой (вглубь) только они. members —
+// состав групп.
+func LeadsOnlyToTerminals(tag string, terminals map[string]bool, members map[string][]string) bool {
+	visiting := map[string]bool{}
+	var walk func(string) bool
+	walk = func(t string) bool {
+		if terminals[t] {
+			return true
+		}
+		list, isGroup := members[t]
+		if !isGroup || len(list) == 0 || visiting[t] {
+			return false
+		}
+		visiting[t] = true
+		defer delete(visiting, t)
+		for _, m := range list {
+			if !walk(m) {
+				return false
+			}
+		}
+		return true
+	}
+	return walk(tag)
+}
+
+// markHandshakePaths записывает узлам с handshake_detour все теги, через которые
+// идёт открытие: цель, её detour и так далее до первой цели, которая не узел.
+// Группа из этого пути такой узел в состав не берёт.
+func markHandshakePaths(nodes []*ParsedNode) {
+	var byTag map[string]*ParsedNode
+	for _, n := range nodes {
+		if n == nil || n.CanonicalHandshakeDetour == nil {
+			continue
+		}
+		if byTag == nil {
+			byTag = make(map[string]*ParsedNode, len(nodes))
+			for _, x := range nodes {
+				if x != nil {
+					byTag[x.Tag] = x
+				}
+			}
+		}
+		n.HandshakePath = nil
+		seen := map[string]bool{n.Tag: true}
+		for t := nodeDetourTarget(n); t != "" && !seen[t]; t = nodeDetourTarget(byTag[t]) {
+			seen[t] = true
+			n.HandshakePath = append(n.HandshakePath, t)
+		}
+	}
+}
+
+// dropHandshakeToTerminals снимает узлы, чей помощник в собранном составе групп
+// ведёт только напрямую или в блок: Направление осталось без серверов.
+func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitted []string, terminals map[string]bool) ([]*ParsedNode, map[string]bool, []EmissionWarning) {
+	var members map[string][]string
+	gone := map[string]bool{}
+	var warnings []EmissionWarning
+	kept := make([]*ParsedNode, 0, len(nodes))
+	for _, n := range nodes {
+		if n == nil || n.CanonicalHandshakeDetour == nil {
+			kept = append(kept, n)
+			continue
+		}
+		if members == nil {
+			members = map[string][]string{}
+			for _, raw := range emitted {
+				if e, ok := parseEmittedSelector(raw); ok && (e.Type == "selector" || e.Type == "urltest") {
+					members[e.Tag] = e.Outbounds
+				}
+			}
+		}
+		if !LeadsOnlyToTerminals(nodeDetourTarget(n), terminals, members) {
+			kept = append(kept, n)
+			continue
+		}
+		gone[n.Tag] = true
+		w := *handshakeDetourUnavailable(n)
+		if n.SourceIndex >= 0 && n.SourceIndex < len(proxies) {
+			w.SourceID = strings.TrimSpace(proxies[n.SourceIndex].ID)
+			w.SourceLabel = sourceDisplayName(proxies[n.SourceIndex], n.SourceIndex)
+		}
+		warnings = append(warnings, w)
+		debuglog.WarnLog("nodelink: %s", w.Text)
+	}
+	return kept, gone, warnings
+}
+
+// withoutEmittedTags — строки прохода без записей с тегами gone.
+func withoutEmittedTags(emitted []string, gone map[string]bool) []string {
+	kept := make([]string, 0, len(emitted))
+	for _, raw := range emitted {
+		if e, ok := parseEmittedSelector(raw); ok && gone[e.Tag] {
+			continue
+		}
+		kept = append(kept, raw)
+	}
+	return kept
 }
