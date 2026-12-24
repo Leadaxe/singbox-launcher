@@ -38,7 +38,6 @@ type LinkGraph struct {
 	// на эту цель сборка снимет: узел пошёл бы напрямую.
 	detours map[linkTarget]int
 	lost    map[linkTarget]LostDetour
-	targets *config.NodeLinkTargets
 	// problems — цепочки, которые сборка снимет за конфликт места или порт.
 	problems []config.ChainDetourProblem
 }
@@ -94,7 +93,6 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 		}
 	}
 	targets := config.BuildNodeLinkTargets(proxies, bySource, roots)
-	g.targets = targets
 	targets.SetDirectionNames(directions)
 	// Цепочки узлами становятся после словаря целей, как у сборки.
 	for i := range proxies {
@@ -391,38 +389,6 @@ func (g *LinkGraph) pickMembers(picks map[*graphEntry][]*configtypes.ParsedNode,
 	}
 }
 
-// detourRingsWork — предел работы DetourRings (цели × записи): список целей
-// открывается в окне. Цель сверх него не помечена, её остановит сохранение.
-const detourRingsWork = 1000000
-
-// DetourRings — какие из целей to замкнули бы круг, став detour узла holder.
-// Старые кольца разобраны один раз на весь список. Граф остаётся годным.
-func (g *LinkGraph) DetourRings(holder configtypes.NodeLink, to []configtypes.NodeLink) []bool {
-	out := make([]bool, len(to))
-	h := g.targets.Resolve(holder)
-	if h.Problem != "" || g.byTag[h.Tag] == nil {
-		return out
-	}
-	base := g.clone()
-	base.settle(nil)
-	base.selected = nil // отбор уже в составе групп
-	back := base.reaching(h.Tag)
-	work := 0
-	for i, link := range to {
-		t := g.targets.Resolve(link)
-		if t.Problem != "" || !back[t.Tag] {
-			continue
-		}
-		if work += len(g.entries); work > detourRingsWork {
-			break
-		}
-		after := base.clone()
-		after.byTag[h.Tag].m["detour"] = t.Tag
-		out[i] = after.newNamedRing(base) != nil || after.settle(base) != nil
-	}
-	return out
-}
-
 // reaching — записи, от которых путь ведёт в to.
 func (g *LinkGraph) reaching(to string) map[string]bool {
 	in := map[string][]string{}
@@ -446,6 +412,9 @@ func (g *LinkGraph) reaching(to string) map[string]bool {
 	return seen
 }
 
+// LeadingTo — сколько записей ведёт в tag своими ссылками. Зовётся до NewRing.
+func (g *LinkGraph) LeadingTo(tag string) int { return len(g.reaching(tag)) - 1 }
+
 // adds — есть ли ребро, которого в before не было: без нового ребра нет и нового
 // кольца, а разбор старых на больших подписках долгий.
 func (g *LinkGraph) adds(before *LinkGraph) bool {
@@ -460,34 +429,6 @@ func (g *LinkGraph) adds(before *LinkGraph) bool {
 		}
 	}
 	return false
-}
-
-// clone — копия, которую можно потратить на NewRing; рёбра общие, их после
-// постройки никто не меняет.
-func (g *LinkGraph) clone() *LinkGraph {
-	c := *g
-	c.entries = make([]*graphEntry, 0, len(g.entries))
-	c.byTag = make(map[string]*graphEntry, len(g.byTag))
-	c.selected = make(map[*graphEntry][]string, len(g.selected))
-	c.broken = make(map[string]bool, len(g.broken))
-	for tag := range g.broken {
-		c.broken[tag] = true
-	}
-	for _, e := range g.entries {
-		n := *e
-		n.m = make(map[string]interface{}, len(e.m)+1)
-		for k, v := range e.m {
-			n.m[k] = v
-		}
-		c.entries = append(c.entries, &n)
-		if g.byTag[e.tag] == e {
-			c.byTag[e.tag] = &n
-		}
-		if tags, ok := g.selected[e]; ok {
-			c.selected[&n] = tags
-		}
-	}
-	return &c
 }
 
 // NewRing — кольцо, которого в before не было, по звеньям от нового. nil —
@@ -588,41 +529,21 @@ func (g *LinkGraph) settle(before *LinkGraph) []RingStep {
 		}
 		return 0, false
 	}
-	// Кольцо рвётся на ходу по замкнувшему ребру: у подписки, которая ходит
-	// через Направление, колец столько же, сколько узлов. Группу обход проходит
-	// один раз, поэтому состав правится после него.
-	gone := map[*graphEntry]map[string]bool{}
-	cut := func(ring []graphRef) bool {
+	cut := func(ring []graphRef) int {
 		breaks := ringBreaks(ring)
-		if len(breaks) != 1 || breaks[0] != ring[len(ring)-1] {
-			return false
+		if len(breaks) != 1 {
+			return -1
 		}
-		e := breaks[0].from
 		if breaks[0].kind != "member" {
 			if _, fresh := isNew(ring); fresh {
-				return false
+				return -1
 			}
-			breakRing(breaks[0], drop, drop, drop, noWarn)
-			return true
+			drop(breaks[0].from, "")
 		}
-		if gone[e] == nil {
-			gone[e] = map[string]bool{}
-		}
-		gone[e][breaks[0].ref] = true
-		return true
+		return ringIndex(ring, breaks[0])
 	}
 	for {
 		ring := walkRings(order, g.byTag, "", cut)
-		for e, refs := range gone {
-			var kept []string
-			for _, m := range e.members() {
-				if !refs[m] {
-					kept = append(kept, m)
-				}
-			}
-			e.setMembers(kept)
-			delete(gone, e)
-		}
 		if ring == nil {
 			return nil
 		}

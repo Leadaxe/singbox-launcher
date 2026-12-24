@@ -67,6 +67,31 @@ func SwitchOnRefusal(m *wizardmodels.WizardModel, turnOn func(after *wizardmodel
 	return LinkRefusal(m, after, false)
 }
 
+// RelinkRefusal — LinkRefusal для правки, которая переносит или добавляет записи
+// вместе с их ссылками: edit делается над снимком модели. Круг, который в модели
+// уже есть, под новыми именами читался бы новым, поэтому при нём отказа нет.
+func RelinkRefusal(m *wizardmodels.WizardModel, edit func(after *wizardmodels.WizardModel)) string {
+	if m == nil {
+		return ""
+	}
+	after := m.Snapshot()
+	edit(after)
+	return relinkRefusal(m, after)
+}
+
+func relinkRefusal(before, after *wizardmodels.WizardModel) string {
+	refusal := LinkRefusal(before, after, false)
+	if refusal == "" {
+		return ""
+	}
+	empty := modelCopyForEdit(before)
+	empty.Sources, empty.GlobalOutbounds = nil, nil
+	if LinkRefusal(empty, before, false) != "" {
+		return ""
+	}
+	return refusal
+}
+
 // DirectionRefusal — LinkRefusal для сохранения Направления d, открытого под
 // тегом originalTag (пусто — новое). Судится под прежним тегом: ссылки на новый
 // перепишет само переименование.

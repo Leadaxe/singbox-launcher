@@ -102,6 +102,7 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 	res.SkippedSubscriptions = subscriptions
 
 	names := autoNamesForServer(m, idx, -1)
+	before := modelCopyForEdit(m)
 
 	placedAt := make([]int, len(parsed.Nodes))
 	for i := range parsed.Nodes {
@@ -136,6 +137,10 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 		return FolderFillResult{}, ErrSubscriptionInFolder
 	}
 	if res.Added > 0 {
+		if refusal := relinkRefusal(before, m); refusal != "" {
+			folder.Nodes = before.Sources[idx].Nodes
+			return FolderFillResult{}, errors.New(refusal)
+		}
 		InvalidateNodePool(m)
 	}
 	return res, nil

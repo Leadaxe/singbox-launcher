@@ -137,6 +137,8 @@ func (g *LinkGuard) Check(st *state.State) error {
 
 // Refusal — Check без текста; nil — правка годится. Зовётся один раз.
 func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
+	after := build.NewLinkGraph(st, g.td, false)
+	mains := g.moreLeadTo(after) // до NewRing: он тратит графы
 	var on *build.LinkGraph
 	if g.all != nil {
 		on = build.NewLinkGraph(st, g.td, true)
@@ -144,7 +146,6 @@ func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
 			return &LinkRefusal{Ring: ring}
 		}
 	}
-	after := build.NewLinkGraph(st, g.td, false)
 	if ring := after.NewRing(g.before); ring != nil {
 		return &LinkRefusal{Ring: ring}
 	}
@@ -158,26 +159,31 @@ func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
 	if p, refused := after.NewChainProblem(g.before); refused {
 		return &LinkRefusal{Chain: &p}
 	}
-	if tag := g.emptiedMain(st); tag != "" {
+	if tag := g.emptiedMain(st, mains); tag != "" {
 		return &LinkRefusal{Emptied: tag}
 	}
 	return nil
 }
 
-// emptiedMain — основное Направление (обязательное по шаблону), в котором из-за
-// новой ссылки на него не осталось бы серверов: все они ходили бы через него
-// самого, сборка вынула бы их из состава, и его трафик пошёл бы напрямую
-// (решение владельца 13.12.2026). Уже пустое отказа не даёт.
-func (g *LinkGuard) emptiedMain(st *state.State) string {
+// moreLeadTo — основные Направления (обязательные по шаблону), на которые после
+// правки ведёт больше записей: прямо или через другое Направление, группу, сервер.
+func (g *LinkGuard) moreLeadTo(after *build.LinkGraph) []string {
 	var tags []string
 	for tag := range g.td.RequiredOutboundTags() {
-		tags = append(tags, tag)
+		if after.LeadingTo(tag) > g.before.LeadingTo(tag) {
+			tags = append(tags, tag)
+		}
 	}
 	sort.Strings(tags)
-	for _, tag := range tags {
-		if linksTo(st, tag) <= linksTo(g.st, tag) {
-			continue
-		}
+	return tags
+}
+
+// emptiedMain — то из mains, в котором из-за новой ссылки не осталось бы
+// серверов: все они ходили бы через него самого, сборка вынула бы их из состава,
+// и его трафик пошёл бы напрямую (решение владельца 13.12.2026). Уже пустое
+// отказа не даёт.
+func (g *LinkGuard) emptiedMain(st *state.State, mains []string) string {
+	for _, tag := range mains {
 		if n, ok := build.DirectionServerCount(st, g.td, tag); !ok || n > 0 {
 			continue
 		}
@@ -186,49 +192,4 @@ func (g *LinkGuard) emptiedMain(st *state.State) string {
 		}
 	}
 	return ""
-}
-
-// linksTo — сколько включённых узлов ведёт на корневое имя tag: detour (общий
-// папки — у каждого её сервера без личного), handshake_detour, позиция цепочки,
-// член группы.
-func linksTo(st *state.State, tag string) int {
-	hit := func(l *state.NodeLink) bool {
-		return l != nil && l.FolderID == "" && strings.TrimSpace(l.Tag) == tag
-	}
-	n := 0
-	node := func(nd *state.Node, shared *state.NodeLink) {
-		if !nd.Enabled {
-			return
-		}
-		detour := nd.Detour
-		if detour == nil && nd.Kind == state.SourceKindServer {
-			detour = shared
-		}
-		found := hit(detour) || hit(nd.HandshakeDetour)
-		for i := range nd.Hops {
-			found = found || hit(&nd.Hops[i])
-		}
-		if nd.Group != nil {
-			for i := range nd.Group.Members {
-				found = found || hit(&nd.Group.Members[i])
-			}
-		}
-		if found {
-			n++
-		}
-	}
-	for i := range st.Sources {
-		s := &st.Sources[i]
-		if !s.Enabled {
-			continue
-		}
-		if s.Kind != state.SourceKindFolder && s.Kind != state.SourceKindSubscription {
-			node(&s.Node, nil)
-			continue
-		}
-		for j := range s.Nodes {
-			node(&s.Nodes[j], s.Detour)
-		}
-	}
-	return n
 }

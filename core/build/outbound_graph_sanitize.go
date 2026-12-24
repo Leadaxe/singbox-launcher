@@ -39,8 +39,9 @@
 //     старте и отвергает вложенную цепочку («nested chain is only allowed at
 //     position 0») — check это не ловит, падает только run;
 //  5. кольцо по любым рёбрам (member → позиция цепочки → …) разрывается по
-//     ребру, замкнувшему цикл; кольцо, замкнувшееся ребром detour, разрывается
-//     выбросом носителя — снять detour значило бы тот же тихий direct.
+//     ребру, замкнувшему цикл; кольцо, замкнувшееся ребром detour, — выходом узла
+//     из состава ближайшей группы на этом пути, а без групп — выбросом носителя:
+//     снять detour значило бы тот же тихий direct.
 //     Кольцо со ссылкой handshake_detour рвётся одинаково, с какого бы узла его
 //     ни нашли (ringBreaks): есть в нём группа — узел выходит из её состава,
 //     нет — выпадают все носители ссылок;
@@ -317,7 +318,7 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 		if pruneChainLeavesUnderGroups(entries, byTag, warn) {
 			changed = true
 		}
-		if breakDependencyCycle(entries, byTag, drop, dropDetourCarrier, dropHandshake, warn) {
+		if breakDependencyCycle(entries, byTag, !changed, drop, dropDetourCarrier, dropHandshake, warn) {
 			changed = true
 		}
 		if !changed && dropHandshakeWithoutExit(entries, terminals, staticMembers, dropHandshake) {
@@ -490,11 +491,19 @@ func findRing(starts []*graphEntry, byTag map[string]*graphEntry, to string) []g
 	return walkRings(starts, byTag, to, nil)
 }
 
-// walkRings — findRing, который найденное кольцо сперва отдаёт в cut: true —
-// замыкающее ребро снято (или выброшена запись, от которой оно идёт), обход идёт
-// дальше с того же места. Итог тот же, что у
-// нового обхода с начала: всё пройденное до этого ребра колец не содержит.
-func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cut func(ring []graphRef) bool) []graphRef {
+// walkRings — findRing, который найденное кольцо сперва отдаёт в cut: ответ ≥ 0 —
+// номер снимаемого ребра кольца, и обход идёт дальше от записи, у которой его
+// сняли; -1 — остановиться и вернуть кольцо. Если ребро — detour или позиция,
+// cut выбросил саму запись. Итог тот же, что у обхода с начала после каждого
+// снятия: у подписки, которая ходит через Направление, колец столько же, сколько
+// узлов, и начинать заново на каждом долго. Состав групп правится перед возвратом.
+func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cut func(ring []graphRef) int) []graphRef {
+	gone := map[*graphEntry]map[string]bool{}
+	defer func() {
+		for e, refs := range gone {
+			e.dropMembers(refs)
+		}
+	}()
 	const (
 		white = 0
 		grey  = 1
@@ -502,6 +511,7 @@ func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cu
 	)
 	color := make(map[string]int)
 	var path []graphRef
+	var back *graphEntry // запись, к которой обход возвращается после снятия
 	var visit func(e *graphEntry) bool
 	visit = func(e *graphEntry) bool {
 		color[e.tag] = grey
@@ -511,7 +521,7 @@ func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cu
 				return true
 			}
 			t := byTag[r.ref]
-			if t == nil || t.dropped || t.m == nil {
+			if t == nil || t.dropped || t.m == nil || gone[e][r.ref] {
 				continue
 			}
 			switch color[r.ref] {
@@ -527,22 +537,43 @@ func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cu
 						break
 					}
 				}
-				if cut != nil && cut(path[at:]) {
-					path = path[:len(path)-1]
-					if e.dropped {
-						color[e.tag] = black
-						return false
-					}
-					continue
+				i := -1
+				if cut != nil {
+					i = cut(path[at:])
 				}
-				path = path[at:]
-				return true
+				if i < 0 {
+					path = path[at:]
+					return true
+				}
+				off := path[at+i]
+				path = path[:len(path)-1]
+				if off.kind == "member" {
+					if gone[off.from] == nil {
+						gone[off.from] = map[string]bool{}
+					}
+					gone[off.from][off.ref] = true
+				}
+				switch {
+				case e.dropped:
+					color[e.tag] = black
+					return false
+				case off.from != e:
+					back = off.from
+					color[e.tag] = white
+					return false
+				}
 			case white:
 				path = append(path, r)
 				if visit(t) {
 					return true
 				}
 				path = path[:len(path)-1]
+				if back == e {
+					back = nil
+				} else if back != nil {
+					color[e.tag] = white
+					return false
+				}
 			}
 		}
 		color[e.tag] = black
@@ -560,12 +591,38 @@ func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cu
 }
 
 // breakDependencyCycle — правило 5: DFS по рёбрам detour/member/позиция.
-// Разрывает ПЕРВОЕ найденное кольцо (по ребру, замкнувшему цикл) и
-// возвращает true; фикспойнт-цикл вызовет её снова, пока колец не останется.
-func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
-	ring := findRing(entries, byTag, "")
+// Кольца, которые рвутся составом группы, снимаются за один обход, если висячие
+// ссылки уже разобраны (calm); выброс записи
+// и опустевшая группа меняют граф сильнее, и на них обход останавливается.
+// true — что-то изменилось: фикспойнт вызовет снова, пока колец не останется.
+func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, calm bool, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
+	left := map[*graphEntry]int{}
+	changed := false
+	ring := walkRings(entries, byTag, "", func(ring []graphRef) int {
+		breaks := ringBreaks(ring)
+		if !calm || len(breaks) != 1 || breaks[0].kind != "member" {
+			return -1
+		}
+		g := breaks[0].from
+		if _, seen := left[g]; !seen {
+			uniq := map[string]bool{}
+			for _, m := range g.members() {
+				if t := byTag[m]; t == nil || !t.dropped {
+					uniq[m] = true
+				}
+			}
+			left[g] = len(uniq)
+		}
+		if left[g] <= 1 {
+			return -1
+		}
+		left[g]--
+		changed = true
+		warnMemberRing(breaks[0], warn)
+		return ringIndex(ring, breaks[0])
+	})
 	if ring == nil {
-		return false
+		return changed
 	}
 	for _, found := range ringBreaks(ring) {
 		breakRing(found, drop, dropDetourCarrier, dropHandshake, warn)
@@ -626,9 +683,14 @@ func dropHandshakeWithoutExit(entries []*graphEntry, terminals map[string]bool, 
 	return changed
 }
 
-// ringBreaks — рёбра, по которым рвётся кольцо: замкнувшее его, а в кольце со
-// ссылкой handshake_detour — состав ближайшей перед ней группы, без групп — все
-// ссылки detour и handshake_detour кольца.
+// ringBreaks — рёбра, по которым рвётся кольцо.
+//
+// Кольцо, замкнутое ссылкой detour, рвётся составом ближайшей перед ней группы:
+// сервер через `vpn ①`, который предлагает `proxy-out`, а тот берёт все серверы,
+// уходит из состава `proxy-out` и остаётся в конфиге — тот же принцип, что у
+// сервера прямо через Направление (решение владельца 13.12.2026). Групп в кольце
+// нет — выпадает носитель. В кольце со ссылкой handshake_detour — то же от неё, а
+// без групп — все ссылки detour и handshake_detour кольца. Иначе — замкнувшее ребро.
 func ringBreaks(ring []graphRef) []graphRef {
 	at := -1
 	for i, r := range ring {
@@ -636,8 +698,16 @@ func ringBreaks(ring []graphRef) []graphRef {
 			at = i
 		}
 	}
+	last := len(ring) - 1
 	if at < 0 {
-		return ring[len(ring)-1:]
+		if ring[last].kind == "detour" {
+			for i := last; i >= 0; i-- {
+				if ring[i].kind == "member" {
+					return ring[i : i+1]
+				}
+			}
+		}
+		return ring[last:]
 	}
 	var out []graphRef
 	for i := range ring {
@@ -665,16 +735,33 @@ func breakRing(found graphRef, drop, dropDetourCarrier, dropHandshake func(*grap
 	case "chain":
 		drop(found.from, "dependency ring through position “"+found.ref+"”")
 	default: // member
-		members := found.from.members()
-		kept := members[:0]
-		for _, ref := range members {
-			if ref != found.ref {
-				kept = append(kept, ref)
-			}
-		}
-		warn("build: dependency ring: %q excluded from the members of group %q", found.ref, found.from.tag)
-		found.from.setMembers(kept)
+		warnMemberRing(found, warn)
+		found.from.dropMembers(map[string]bool{found.ref: true})
 	}
+}
+
+func warnMemberRing(r graphRef, warn warnFunc) {
+	warn("build: dependency ring: %q excluded from the members of group %q", r.ref, r.from.tag)
+}
+
+func (e *graphEntry) dropMembers(gone map[string]bool) {
+	members := e.members()
+	kept := members[:0]
+	for _, ref := range members {
+		if !gone[ref] {
+			kept = append(kept, ref)
+		}
+	}
+	e.setMembers(kept)
+}
+
+func ringIndex(ring []graphRef, r graphRef) int {
+	for i := range ring {
+		if ring[i] == r {
+			return i
+		}
+	}
+	return -1
 }
 
 // rebuildEntries собирает записи обратно в срез кэша.

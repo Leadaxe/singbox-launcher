@@ -135,7 +135,8 @@
 - **The mouse wheel scrolls the form even over its fields** — in Add server, server and subscription settings, Get WARP, DNS, Directions, presets, import rules, machines, the service window, diagnostics and the launcher settings; the wheel used to get stuck in the field. A multi-line field scrolls by itself only when its text does not fit.
 - **The app does not freeze while a system file dialog is open:** adding servers from files, backup export and import, loading a saved state, choosing a rule-set file, importing machines.
 - **The traffic profiler does not slow the app's windows down** under heavy traffic.
-- **The Configurator does not save a circle:** when A would go through B while B already goes through A, it names the whole circle and changes nothing — for the detour of a server or a folder, chains, groups, the options of a Direction and the switch of a row. It used to be saved, and servers disappeared from the config.
+- **Servers sent through `vpn ①` or `vpn ②` stay in the config.** These Directions offer `proxy-out`, which takes every server, so the build saw a circle and dropped every such server but the first. Now they are only not offered inside `proxy-out`.
+- **The Configurator does not save a circle:** when A would go through B while B already goes through A, it names the whole circle and changes nothing — for the detour of a server or a folder, chains, groups, the options of a Direction, the switch of a row, a move into a folder, a pasted record and a preset. It used to be saved, and servers disappeared from the config.
 - **Closing the Logs window** can no longer crash the app.
 - **Russian interface:** the traffic profiler, subscription update progress, error windows and several Configurator questions are translated; they used to be in English.
 
@@ -289,7 +290,8 @@
 - **Колесо мыши прокручивает форму и над полями ввода** — в Add server, настройках сервера и подписки, Get WARP, DNS, Направлениях, пресетах, правилах импорта, машинах, окне службы, диагностике и настройках программы; раньше колесо застревало в поле. Многострочное поле листается само, только когда текст в него не помещается.
 - **Программа не замирает, пока открыт системный выбор файла:** добавление серверов из файлов, экспорт и импорт бэкапа, загрузка сохранённого состояния, выбор файла набора правил, импорт машин.
 - **Профайлер трафика не тормозит окна программы** на активном трафике.
-- **Конфигуратор не сохраняет круг:** если A пойдёт через B, а B уже идёт через A, он называет весь круг и ничего не меняет — для detour сервера и папки, цепочек, групп, опций Направления и галки включения. Раньше такая правка сохранялась, и серверы пропадали из конфига.
+- **Серверы, пущенные через `vpn ①` или `vpn ②`, остаются в конфиге.** Эти Направления предлагают `proxy-out`, а он берёт все серверы: сборка видела круг и выбрасывала все такие серверы, кроме первого. Теперь они только не предлагаются внутри `proxy-out`.
+- **Конфигуратор не сохраняет круг:** если A пойдёт через B, а B уже идёт через A, он называет весь круг и ничего не меняет — для detour сервера и папки, цепочек, групп, опций Направления, галки включения, переноса в папку, вставленной записи и пресета. Раньше такая правка сохранялась, и серверы пропадали из конфига.
 - **Закрытие окна логов** больше не может уронить программу.
 - **Русский интерфейс:** профайлер трафика, ход обновления подписок, окна ошибок и несколько вопросов Конфигуратора переведены; раньше они были на английском.
 

@@ -133,12 +133,17 @@ func TestLinkRefusalMainDirection(t *testing.T) {
 		}
 	})
 
-	t.Run("other direction — no refusal", func(t *testing.T) {
-		before := guardModel(t, nil, guardServer(t, "01A", "a", guardURIA, nil))
+	t.Run("other direction", func(t *testing.T) {
+		// vpn ① предлагает proxy-out: единственный сервер, пущенный через него,
+		// уходит и из состава proxy-out. Есть второй — отказа нет.
+		only := guardModel(t, nil, guardServer(t, "01A", "a", guardURIA, nil))
 		edited := guardServer(t, "01A", "a", guardURIA, &corestate.NodeLink{Tag: "vpn ①"})
-		after := withEdit(before, 0, edited)
-		if got := LinkRefusal(before, after, true); got != "" {
-			t.Fatalf("отказ для не главного Направления: %q", got)
+		if got := LinkRefusal(only, withEdit(only, 0, edited), true); got != refusal {
+			t.Fatalf("отказ через предлагающее Направление: %q", got)
+		}
+		two := guardModel(t, nil, guardServer(t, "01A", "a", guardURIA, nil), guardServer(t, "01B", "b", guardURIB, nil))
+		if got := LinkRefusal(two, withEdit(two, 0, edited), true); got != "" {
+			t.Fatalf("отказ при живом втором сервере: %q", got)
 		}
 	})
 }

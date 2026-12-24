@@ -11,6 +11,7 @@
 package tabs
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -221,6 +222,22 @@ func buildSinglePresetRefRow(
 		enableCh.Disable()
 	}
 	enableCh.OnChanged = func(on bool) {
+		if on {
+			// Пресет приносит свои группы и правки Направлений.
+			refusal := wizardbusiness.RelinkRefusal(model, func(after *wizardmodels.WizardModel) {
+				for _, p := range after.PresetRefs {
+					if p != nil && p.Ref == pr.Ref {
+						p.Enabled = true
+					}
+				}
+			})
+			if refusal != "" {
+				enableCh.Checked = false // SetChecked позвал бы этот же обработчик
+				enableCh.Refresh()
+				dialog.ShowError(errors.New(refusal), guiState.Window)
+				return
+			}
+		}
 		if on && len(srsEntries) > 0 && model.DataDir != "" &&
 			!services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
 			if srsBtn != nil {

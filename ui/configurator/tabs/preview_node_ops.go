@@ -38,6 +38,7 @@
 package tabs
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -361,20 +362,26 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 	if move && o.moveIsNoop(m, dstID) {
 		return
 	}
-	var (
-		affected []string
-		err      error
-	)
-	switch {
-	case move && dstID == "":
-		affected, err = wizardbusiness.MoveNodeToRoot(m, o.index(), rawTag)
-	case move:
-		affected, err = wizardbusiness.MoveNodeToFolder(m, o.index(), rawTag, dstID)
-	case dstID == "":
-		affected, err = wizardbusiness.CopyNodeToRoot(m, o.index(), rawTag)
-	default:
-		affected, err = wizardbusiness.CopyNodeToFolder(m, o.index(), rawTag, dstID)
+	at := o.index()
+	run := func(m *wizardmodels.WizardModel) ([]string, error) {
+		switch {
+		case move && dstID == "":
+			return wizardbusiness.MoveNodeToRoot(m, at, rawTag)
+		case move:
+			return wizardbusiness.MoveNodeToFolder(m, at, rawTag, dstID)
+		case dstID == "":
+			return wizardbusiness.CopyNodeToRoot(m, at, rawTag)
+		}
+		return wizardbusiness.CopyNodeToFolder(m, at, rawTag, dstID)
 	}
+	// Сервер без своего detour получает общий detour папки: перенос может
+	// замкнуть круг.
+	refusal := wizardbusiness.RelinkRefusal(m, func(after *wizardmodels.WizardModel) { _, _ = run(after) })
+	if refusal != "" {
+		dialog.ShowError(errors.New(refusal), o.win)
+		return
+	}
+	affected, err := run(m)
 	if err != nil {
 		dialog.ShowError(err, o.win)
 		return

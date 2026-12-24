@@ -7,6 +7,7 @@
 package business
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -56,6 +57,7 @@ func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResu
 		return res, err
 	}
 	subs := parsed.Subscriptions
+	before := modelCopyForEdit(model)
 
 	// Build URL/URI lookup maps for de-dup.
 	existingURLs := make(map[string]struct{}, len(model.Sources))
@@ -202,6 +204,11 @@ func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResu
 
 	if added == 0 {
 		return res, nil
+	}
+
+	if refusal := relinkRefusal(before, model); refusal != "" {
+		model.Sources = before.Sources
+		return AddSourcesResult{}, errors.New(refusal)
 	}
 
 	// Bump revision & refresh UI.

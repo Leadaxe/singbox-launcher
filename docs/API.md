@@ -140,13 +140,13 @@ Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. Th
 
 Every `POST`/`DELETE` and `PATCH /state/servers` above ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) answers `{"ok":true,"diff_summary":["…"], …}` plus the operation's own field, and works like the Configurator's buttons: after the save the local `config.json` is rebuilt — `config_rebuilt:true`, or `config_rebuilt:false` with `config_rebuild_error` when the rebuild failed (the edit is already on disk, do not repeat the call). The `/remote/machines/{id}/state/*` mirrors do not rebuild the machine's config (`config_rebuilt` is always `false`): build it with `POST /remote/machines/{id}/config/rebuild` once the edits are done (see **Remote machines**).
 
-No single-record command, `…/enabled` included, saves a circle — a server, chain, group or Direction whose path comes back to it. The answer is `422` naming every step (`"A" goes through "B", and "B" already goes through "A": …`), and nothing changes. A circle that was in the settings before does not block other edits. A server through a Direction whose filter takes that server is not a circle: the build does not offer the server inside that Direction. A Direction can lead back through another one (`vpn ①` offers `proxy-out`, and `proxy-out` takes every server): then the second server sent through it is refused, because the build would drop that server.
+No single-record command, `…/enabled` included, saves a circle — a server, chain, group or Direction whose path comes back to it. The answer is `422` naming every step (`"A" goes through "B", and "B" already goes through "A": …`), and nothing changes. A circle that was in the settings before does not block other edits. A server through a Direction whose filter takes that server is not a circle: the build does not offer the server inside that Direction. The same when the Direction leads back through another one: `vpn ①` offers `proxy-out`, and `proxy-out` takes every server — servers sent through `vpn ①` are not offered inside `proxy-out`.
 
 The same `422`, with nothing changed, is the answer when a new link would send traffic the wrong way:
 
 - the `detour` of a server leads to a chain: `"A" cannot go through "C": "C" is a chain, and a server cannot go through a chain. …` — the build would drop the link, and the server would connect directly, past the VPN;
 - the `detour` leads to a target that is off, or to a group with no servers;
-- the main Direction (`proxy-out`) would be left without servers because all of them go through it;
+- the main Direction (`proxy-out`) would be left without servers because all of them go through it, directly or through a Direction that offers it;
 - a chain is switched on whose server or group is already used by another chain: one of the two would not get into the config.
 
 Switching a target off or on is not refused for the servers that lead to it: they connect directly while it is off, and the build report says so. `POST /backup/import` and `POST /snapshots/{snapshot}/restore` do not check this.
