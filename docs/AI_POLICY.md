@@ -55,16 +55,8 @@ If you entered your own address, its owner receives your key, your messages and 
 data the assistant has read. How they are kept and used is up to that owner. Enter only
 an address you trust.
 
-If you chose Google, what it does with your data:
-
-* on the free quota Google uses requests and answers to improve its products,
-  and human reviewers may read them. Google itself asks not to send personal or
-  confidential data there. On the paid quota requests are not used to improve
-  products; for people in the European Economic Area, Switzerland and the United
-  Kingdom the same holds on the free quota too.
-
-This summary was checked against the terms of 23 March 2026. Google may change them; the current text is
-[on its site](https://ai.google.dev/gemini-api/terms).
+Use the key by the rules of the service you chose. For Google these are the
+[terms of the Gemini API](https://ai.google.dev/gemini-api/terms).
 
 ## What the assistant may take
 
