@@ -407,7 +407,8 @@ func (l *selectLayer) copy() { fynewidget.SetClipboard(l.owner.taken()) }
 
 // taken — the selection or, without one, the whole message.
 func (t *selectText) taken() string {
-	if s := t.selected(); s != "" {
+	// Everything on the screen is selected — the end that is not shown too.
+	if s := t.selected(); s != "" && s != strings.TrimSpace(string(t.text)) {
 		return s
 	}
 	return t.whole
@@ -489,13 +490,12 @@ func quoteOf(text string) string {
 // quote puts the selection or the whole message into the field after what is
 // typed there; the cursor stands after it.
 func (p *talkPage) quote(t *selectText) {
-	draft := p.input.Text
+	draft := p.message()
 	if draft != "" {
 		if r, _ := utf8.DecodeLastRuneInString(draft); r != '\n' {
 			draft += "\n"
 		}
 	}
-	p.input.SetText(draft + quoteOf(t.taken()))
+	p.setMessage(draft+quoteOf(t.taken()), draft)
 	p.focus()
-	p.input.toEnd()
 }

@@ -16,8 +16,8 @@ import (
 
 // newAnswerText — an answer of the assistant as light Markdown. A block of code
 // is a wrapped panel: the one of Fyne scrolls sideways and takes the wheel away
-// from the conversation.
-func (p *talkPage) newAnswerText(text string) *selectText {
+// from the conversation. whole — the answer, text — what is shown of it.
+func (p *talkPage) newAnswerText(text, whole string) *selectText {
 	column := newColumn(theme.Padding())
 	var parts []*textPart
 	var run []widget.RichTextSegment
@@ -45,7 +45,7 @@ func (p *talkPage) newAnswerText(text string) *selectText {
 		column.Add(newPanel(cardStyle, 0, part))
 	}
 	flush()
-	return p.newSelectText(text, column, parts)
+	return p.newSelectText(whole, column, parts)
 }
 
 // codeLabel — monospace text that wraps anywhere and can be selected.

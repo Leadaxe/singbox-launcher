@@ -54,7 +54,8 @@ it off instead of deleting it, and you can enable it again later.
 You see everything the assistant did: a check is a line with the command and its result, a change is a card with a
 status on every line. Click a line to see the body of the request and the answer, with the name of its owner in place of
 a key. Of a long answer the first 20 lines are shown, **Copy all** copies the whole of it. The body of a request longer
-than 200 lines is shown the same way.
+than 200 lines is shown the same way, and so is a message longer than 100 lines, such as a pasted journal. The whole of
+such a message is sent.
 
 The text of the messages can be selected with the mouse and copied. **Quote** in the right-click menu or under an answer
 puts the selected text into the message field; with nothing selected it puts the whole answer.

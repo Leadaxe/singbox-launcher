@@ -70,6 +70,7 @@ type talkPage struct {
 	whereRow *fyne.Container
 	usage    *widget.Hyperlink // of the own model, in place of the limit
 	input    *messageEntry
+	held     *heldText // over the field
 	send     *widget.Button
 	stop     *widget.Button // in place of send, see updateSend
 	another  *fyne.Container
@@ -114,13 +115,10 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.usage.OnTapped = w.showUsage
 	p.input = newMessageEntry(p.submit)
 	p.input.SetPlaceHolder(locale.T("Message"))
-	p.input.SetText(w.chat.Draft())
-	p.input.OnChanged = func(text string) {
-		w.chat.SetDraft(text)
-		p.input.fitRows()
-		p.updateSend()
-	}
-	p.input.fitRows()
+	p.input.onPaste = p.paste
+	p.held = newHeldText()
+	draft := w.chat.Draft()
+	p.input.OnChanged = func(string) { p.typed() }
 	p.send = widget.NewButtonWithIcon(locale.T("Send"), theme.MailSendIcon(), p.submit)
 	p.send.Importance = widget.HighImportance
 	p.stop = widget.NewButtonWithIcon(locale.TN(1, "Stop"), theme.MediaStopIcon(), func() {
@@ -132,7 +130,10 @@ func newTalkPage(w *chatWindow) *talkPage {
 	// Both take the same width: the field must not jump under the hand.
 	width := fyne.Max(p.send.MinSize().Width, p.stop.MinSize().Width)
 	sendCorner := container.NewVBox(layout.NewSpacer(), container.NewStack(gap(width), p.send, p.stop))
-	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, p.whereRow, p.usage), container.NewBorder(nil, nil, nil, sendCorner, p.input))
+	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, p.whereRow, p.usage), p.held.content, container.NewBorder(nil, nil, nil, sendCorner, p.input))
+
+	p.setMessage(draft, "")
+	p.input.fitRows()
 
 	another := widget.NewButton(locale.T("Turn on the chat again"), w.chat.EnterAnotherCode)
 	another.Importance = widget.HighImportance
@@ -208,7 +209,7 @@ func (p *talkPage) update(v chatcore.View) {
 // updateSend — Stop stands in place of Send while the assistant is at work or
 // waits for a card and nothing is typed.
 func (p *talkPage) updateSend() {
-	stop := p.view.CanStop && strings.TrimSpace(p.input.Text) == ""
+	stop := p.view.CanStop && strings.TrimSpace(p.message()) == ""
 	setVisible(p.send, !stop)
 	setVisible(p.stop, stop)
 }
@@ -390,9 +391,8 @@ func (p *talkPage) toBottom() {
 // ─── what the person does ───
 
 func (p *talkPage) submit() {
-	// SetText clears the draft through OnChanged.
-	if p.w.chat.Send(p.input.Text) {
-		p.input.SetText("")
+	if p.w.chat.Send(p.message()) {
+		p.setMessage("", "") // the draft too
 		p.focus()
 	}
 }
@@ -469,7 +469,9 @@ func (p *talkPage) report(id int64) {
 type messageEntry struct {
 	widget.Entry
 	onSend func()
-	rows   int // see fitRows
+	// onPaste — true: the text is taken, it is too long for the field.
+	onPaste func(text string) bool
+	rows    int // see fitRows
 }
 
 func newMessageEntry(onSend func()) *messageEntry {
@@ -486,6 +488,13 @@ func (e *messageEntry) TypedKey(key *fyne.KeyEvent) {
 		return
 	}
 	e.Entry.TypedKey(key)
+}
+
+func (e *messageEntry) TypedShortcut(s fyne.Shortcut) {
+	if paste, ok := s.(*fyne.ShortcutPaste); ok && !e.Disabled() && e.onPaste != nil && e.onPaste(paste.Clipboard.Content()) {
+		return
+	}
+	e.Entry.TypedShortcut(s)
 }
 
 func shiftHeld() bool {

@@ -57,11 +57,12 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 // ─── messages ───
 
 func (p *talkPage) userRow(e chatcore.Entry) fyne.CanvasObject {
-	part := newTextPart(fyne.TextWrapWord, &widget.TextSegment{Style: widget.RichTextStyleInline, Text: e.Text})
+	shown, note := messageLimit.cut(e.Text)
+	part := newTextPart(fyne.TextWrapWord, &widget.TextSegment{Style: widget.RichTextStyleInline, Text: shown})
 	message := p.newSelectText(e.Text, part, []*textPart{part})
 	return newColumn(0,
-		newHug(bubbleStyle, message, func() string { return e.Text }, userPart, false),
-		container.NewHBox(layout.NewSpacer(), p.copyButton(e.Text)))
+		newHug(bubbleStyle, message, func() string { return shown }, userPart, false),
+		container.NewHBox(layout.NewSpacer(), tight(unwrapped(note)), p.copyFor(e.Text, note)))
 }
 
 func (p *talkPage) answerRow(e chatcore.Entry) fyne.CanvasObject {
@@ -70,9 +71,14 @@ func (p *talkPage) answerRow(e chatcore.Entry) fyne.CanvasObject {
 	if e.Reported {
 		flag = newSmallButton(theme.NewErrorThemedResource(iconFlag), "", locale.T("Report sent"), nil)
 	}
-	message := p.newAnswerText(text)
+	shown, note := answerLimit.cut(text)
+	message := p.newAnswerText(shown, text)
+	below := e.Model
+	if below != "" && note != "" {
+		below += " · "
+	}
 	return newColumn(0, said(message),
-		container.NewBorder(nil, nil, nil, container.NewHBox(p.quoteButton(message), p.copyButton(text), flag), tight(hint(e.Model))))
+		container.NewBorder(nil, nil, nil, container.NewHBox(p.quoteButton(message), p.copyFor(text, note), flag), tight(hint(below+note))))
 }
 
 // laterRow — a question the assistant promised to ask: a message with a clock.
@@ -82,9 +88,10 @@ func (p *talkPage) laterRow(e chatcore.Entry) fyne.CanvasObject {
 	if e.At != nil {
 		column.Add(line(theme.HistoryIcon(), e.At.Local().Format("02.01 "+clockFormat)))
 	}
-	message := p.newAnswerText(text)
+	shown, note := answerLimit.cut(text)
+	message := p.newAnswerText(shown, text)
 	column.Add(said(message))
-	column.Add(container.NewHBox(layout.NewSpacer(), p.quoteButton(message), p.copyButton(text)))
+	column.Add(container.NewHBox(layout.NewSpacer(), tight(unwrapped(note)), p.quoteButton(message), p.copyFor(text, note)))
 	return column
 }
 
