@@ -1,0 +1,10 @@
+# Список через запятую плюс вторая строка Address: значение, которое уже есть,
+# второй раз не добавляется.
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.0.0.2/32, fd00::2/128
+Address = fd00::2/128, 10.0.1.2/32
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+Endpoint = first.example.com:51820

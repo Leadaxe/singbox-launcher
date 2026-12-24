@@ -1053,6 +1053,11 @@
         ],
         "inline_comments": false,
         "repeated_key": "last_wins",
+        "append_keys": [
+          "Address",
+          "AllowedIPs",
+          "DNS"
+        ],
         "sections": {
           "Peer": {
             "repeat": "each",
@@ -1063,7 +1068,7 @@
             "impl": "Контракт 1.1.140 (LxBox §686 п. 10, слово владельца 26.10.2026: «много peer допустимо в INI»). Каждая [Peer] — свой элемент peers[] в порядке файла: у endpoint wireguard поле peers — массив, трафик между пирами ядро разводит по allowed_ips, пересечение префиксов решает само (wireguard-go: побеждает последний добавленный) — реестр его не судит. Таблица исполняется на каждой [Peer] отдельно (core/config/linkmap/exec_each.go:execEach), [Interface] у всех общая. [Peer] без обязательного ключа (PublicKey, Endpoint) снимается одна с кодом on_drop; не осталось ни одной — узел получает прежний отказ required. До 1.1.140 норма была first_only с кодом wgconf_extra_peer_dropped (вторая [Peer] отбрасывалась)."
           }
         },
-        "impl": "КАК читать ini, а не что куда класть. Значения не трогаем (value_case preserve): Id маскировки — это домен, и регистр в нём значим. inline_comments=false, потому что у wg-quick \"#\" законен ВНУТРИ значения: имя узла «US-FREE#137» провайдеры пишут именно так, и резать хвост по маркеру нельзя."
+        "impl": "КАК читать ini, а не что куда класть. Значения не трогаем (value_case preserve): Id маскировки — это домен, и регистр в нём значим. inline_comments=false, потому что у wg-quick \"#\" законен ВНУТРИ значения: имя узла «US-FREE#137» провайдеры пишут именно так, и резать хвост по маркеру нельзя. append_keys (1.1.266): wg-quick складывает повторы Address, AllowedIPs и DNS в один список; с last_wins у файла с IPv4 и IPv6 отдельными строками терялся IPv4, и сайты не открывались."
       },
       "label": {
         "source": [
