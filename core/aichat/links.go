@@ -441,9 +441,10 @@ func paramKeys(link string) (keys []span) {
 		if m == nil {
 			break
 		}
-		name, from := unescapedFully(link[at+m[2]:at+m[3]]), at+m[1]
+		name, from := link[at+m[2]:at+m[3]], at+m[1]
 		at = from
-		if !openKeyRe.MatchString(name) {
+		// A name with broken percent-encoding cannot be read: it may be a key.
+		if _, err := url.PathUnescape(name); err == nil && !openKeyRe.MatchString(unescapedFully(name)) {
 			continue
 		}
 		at = valueEnd(link, from)

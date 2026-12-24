@@ -177,7 +177,7 @@ encryption; the page says so: **An http:// address: the key goes unencrypted**.
 | Kind | What it contains |
 |---|---|
 | App settings | Servers with addresses, rules, subscriptions, Directions, DNS. Keys, passwords and the secret part of subscription links are cut out: labels stand in their place. Links to public sites are sent whole, except a password and keys in them |
-| Logs of the launcher and the core | As they are. They may contain addresses of sites and servers |
+| Logs of the launcher and the core | As they are, except your keys of AI services and passwords and keys in links. They may contain addresses of sites and servers |
 | Computer | The operating system and its version, the processor architecture, launcher and core versions, how the core is started |
 | Network | Network interfaces with addresses, default routes, DNS, whether the VPN is on. Of a public address on a network interface only the beginning is sent |
 
@@ -210,7 +210,7 @@ the server for a server of your own.
 
 Two things are not protected this way:
 
-- **logs** leave as they are;
+- **logs** leave as they are, except your keys of AI services and passwords and keys in links;
 - a password typed in a message as plain words is not recognized. A link pasted into the chat is.
 
 ## What is kept on the computer

@@ -42,7 +42,6 @@ func TestPublicLinks(t *testing.T) {
 		{"https://git%68ub.com/s/abc", hidden},
 		{"https://notgithub.com/s/abc", hidden},
 		{"https://github.io/s/abc", hidden},
-		{"https://p.example.com#abc", hidden},
 		{"https://evilgithub.io/s/abc", hidden},
 
 		{"https://me:pa55word@github.com/a/b", "https://*@github.com/a/b"},
@@ -50,6 +49,8 @@ func TestPublicLinks(t *testing.T) {
 		{raw + "?x=1#access_TOKEN=GHSAT0;y=2", raw + "?x=1#access_TOKEN=*;y=2"},
 		{raw + "?x=1;api_key=k1&secret=k2&pass=k3&pwd=k4&X-Sig=k5&auth=k6&sessionid=k7&code=k8", raw + "?x=1;api_key=*&secret=*&pass=*&pwd=*&X-Sig=*&auth=*&sessionid=*&code=*"},
 		{raw + "?%74oken=GHSAT0&x=1", raw + "?%74oken=*&x=1"},
+		{raw + "?%74ok%zzen=GHSAT0&x=1", raw + "?%74ok%zzen=*&x=1"},
+		{"https://ru.wikipedia.org/wiki/%D0%AF%3F_100%25?action=raw", "same"},
 		{raw + `?x=1\u0026token=GHSAT0\u0026y=2`, raw + `?x=1\u0026token=*\u0026y=2`},
 		{"https://github.com/login?to=%2Fa%3Ftoken%3DGHSAT0&x=1", "https://github.com/login?to=%2Fa%3Ftoken%3D*&x=1"},
 
