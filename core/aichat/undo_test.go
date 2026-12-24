@@ -22,6 +22,8 @@ type guardedLauncher struct {
 	snapshots map[string]string
 	vpn       VPNMark
 	password  bool
+	note      string // what a restore did not bring back
+	refuse    error  // of a restore
 }
 
 func (g *guardedLauncher) Help() []Route {
@@ -73,12 +75,15 @@ func (g *guardedLauncher) Take(name string) error {
 func (g *guardedLauncher) Restore(name string) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.refuse != nil {
+		return "", g.refuse
+	}
 	s, ok := g.snapshots[name]
 	if !ok {
 		return "", errors.New("no such snapshot")
 	}
 	g.settings = s
-	return "", nil
+	return g.note, nil
 }
 
 func (g *guardedLauncher) Delete(name string) error {

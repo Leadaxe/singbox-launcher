@@ -452,7 +452,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		if e.state == CardWaiting || e.state == CardRunning {
 			f.Carry, f.CarryExtra = e.carry, e.carryExtra
 		}
-	case EntryAnswer, EntryData:
+	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack:
 		// A record from before the break has a label table of its own, not kept.
 		if e.labels != nil && e.labels != current {
 			f.Text = e.labels.present(e.text, func(KeyRef) string { return "[key]" })

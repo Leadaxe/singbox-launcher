@@ -745,8 +745,18 @@ func notStarted(calls []Call, status int, text string) []CallResult {
 }
 
 // restoreSnapshot runs a restore outside of the mutex; a panic is a failure.
-func (c *Controller) restoreSnapshot(name string) (note string, err error) {
+// note and reason, the text of err, go to the server and to the disk: both are
+// with labels, an error of the rebuild holds the address of a subscription.
+func (c *Controller) restoreSnapshot(name string) (note, reason string, err error) {
+	labels, secrets := c.labels, c.secrets
 	c.outside(func() {
+		defer func() {
+			secrets.collect() // the settings that came back may have keys of their own
+			note = labels.maskText(note, false)
+			if err != nil {
+				reason = labels.maskText(err.Error(), false)
+			}
+		}()
 		defer func() {
 			if p := recover(); p != nil {
 				debuglog.ErrorLog("aichat: restore panicked: %v\n%s", p, debug.Stack())
@@ -755,7 +765,7 @@ func (c *Controller) restoreSnapshot(name string) (note string, err error) {
 		}()
 		note, err = c.guard.Restore(name)
 	})
-	return note, err
+	return note, reason, err
 }
 
 // rollBack puts back the state of ai_step: all the batches after it are undone.
@@ -765,7 +775,7 @@ func (c *Controller) rollBack(current string) map[string]any {
 	epoch, h := c.epoch, c.held
 	c.setPhase(PhaseRestoring)
 	c.removeNotices(isUndoNotice)
-	note, err := c.restoreSnapshot(SnapshotStep)
+	note, reason, err := c.restoreSnapshot(SnapshotStep)
 	if epoch != c.epoch {
 		return nil
 	}
@@ -774,7 +784,7 @@ func (c *Controller) rollBack(current string) map[string]any {
 	if err != nil {
 		debuglog.ErrorLog("aichat: rollback failed: %v", err)
 		c.addNotice(NoticeUndoFailed, nil)
-		extra := map[string]any{"rolled_back": false, "rollback_reason": reasonNoConnection, "rollback_error": err.Error()}
+		extra := map[string]any{"rolled_back": false, "rollback_reason": reasonNoConnection, "rollback_error": reason}
 		if current == "" && len(h.Runs) > 0 {
 			c.tellUndone(h.Runs[len(h.Runs)-1:], extra)
 		}
@@ -792,7 +802,7 @@ func (c *Controller) rollBack(current string) map[string]any {
 		}
 	}
 	c.dropParts(h.Runs)
-	c.addBefore(last, &entry{kind: EntryUndone, text: note})
+	c.addBefore(last, &entry{kind: EntryUndone, text: note, labels: c.labels})
 	if c.undo != nil {
 		c.undo.Runs = withoutRuns(c.undo.Runs, h.Runs)
 		// "Undo all" of a later state still holds the changes undone now.
@@ -941,7 +951,7 @@ func (c *Controller) resume() {
 func (c *Controller) undoAll() {
 	epoch, u := c.epoch, c.undo
 	c.removeNotices(isUndoNotice)
-	note, err := c.restoreSnapshot(SnapshotStart)
+	note, _, err := c.restoreSnapshot(SnapshotStart)
 	if epoch != c.epoch {
 		return
 	}
@@ -962,7 +972,7 @@ func (c *Controller) undoAll() {
 		}
 	}
 	c.dropParts(u.Runs)
-	c.add(&entry{kind: EntryUndone, all: true, text: note})
+	c.add(&entry{kind: EntryUndone, all: true, text: note, labels: c.labels})
 	ev := event{"type": evUndoneAll, "runs": u.Runs}
 	if note != "" {
 		ev["error"] = note

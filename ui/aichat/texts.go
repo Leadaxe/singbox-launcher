@@ -204,6 +204,8 @@ func wayBackText(e chatcore.Entry) string {
 	switch note {
 	case chatcore.NoteRestartVPN, chatcore.NoteStartVPN, chatcore.NoteStopVPN, chatcore.NotePassword:
 		note = locale.T(note)
+	default:
+		note = present(e, note)
 	}
 	text := ""
 	switch {

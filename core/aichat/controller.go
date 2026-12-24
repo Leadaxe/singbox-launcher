@@ -2074,6 +2074,7 @@ func (c *Controller) execute(e *entry, disable bool) {
 		}
 		if next == nil || extra["rollback_reason"] == reasonNoConnection {
 			if back != nil {
+				back.labels = c.labels
 				c.add(back)
 				extra = merged(extra, map[string]any{"connection_restored": back.text == ""})
 				if back.text != "" {

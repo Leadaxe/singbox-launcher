@@ -3,6 +3,7 @@ package aichat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -386,6 +387,100 @@ func TestSecretsDoNotLeave(t *testing.T) {
 			checkSent(t, server.all(), state, machineState, append(nodes, target), c.device.Token)
 		})
 	}
+	t.Run("undo", checkUndo)
+}
+
+// checkUndo — settings with a subscription are put back and the rebuild after
+// it fails with the address of the subscription in the error: its secret part
+// goes neither to the server nor into the texts of the conversation on the disk.
+func checkUndo(t *testing.T) {
+	layout := paths.Layout{Data: paths.DataDir(t.TempDir())}
+	writeJSONFile(t, platform.GetWizardStatePath(layout.Data), map[string]any{"sources": []any{
+		map[string]any{"kind": "subscription", "id": "S1", "url": testSubURL, "nodes": []any{}},
+	}})
+	failure := `config.json: fetch subscription: Get "` + strings.Split(testSubURL, "#")[0] + `": EOF`
+	launcher := &guardedLauncher{snapshots: map[string]string{}, vpn: VPNMark{On: true, Starts: 1}, note: failure}
+	server := &cutServer{pings: []bool{true}}
+	c := New(Options{API: launcher, Guard: launcher, Transport: server, Layout: layout, Host: Host{Version: "test", Locale: func() string { return "en" }}})
+	defer c.Close()
+	ms := time.Millisecond
+	c.times = guardTimes{pingEvery: ms, pingFor: ms, networkEvery: ms, networkFor: ms, lateEvery: time.Hour, vpnGrace: ms, vpnFor: time.Second, undoFor: time.Hour}
+	c.network = func() bool { return true }
+	c.Load()
+	if r := c.Activate("ABCD-EFGH-JKMN"); !r.OK {
+		t.Fatalf("activation: %+v", r)
+	}
+	ready := func(v View) bool { return !v.Busy && v.CanWrite && v.Phase == PhaseIdle }
+	waitFor(t, c, "the greeting", func(v View) bool { return ready(v) && len(server.all()) == 1 })
+	const open = "https://sub.example-9.com/⟦"
+	check := func(what string, sentWith ...string) {
+		t.Helper()
+		all := server.all()
+		last := all[len(all)-1]
+		for _, want := range append(sentWith, open) {
+			if !strings.Contains(last, want) {
+				t.Errorf("%s: %s is not in the step: %s", what, want, last)
+			}
+		}
+		if err := c.store.flush(); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(layout.Data.Bin(), dirName, conversationFileName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file map[string]json.RawMessage
+		if err := json.Unmarshal(data, &file); err != nil {
+			t.Fatal(err)
+		}
+		delete(file, "labels") // the table keeps the values: the labels are read by it
+		texts := ""
+		for _, part := range file {
+			texts += string(part)
+		}
+		for where, text := range map[string]string{"the server": strings.Join(all, "\n"), "the disk": texts} {
+			if strings.Contains(text, "abcdef0123456789") {
+				t.Errorf("%s: the key of the subscription went to %s", what, where)
+			}
+		}
+	}
+	step := func(items ...any) {
+		t.Helper()
+		n := len(server.all())
+		server.script(answerOf(false, items...), answerOf(true))
+		if !c.Send("go") {
+			t.Fatal("the message was not taken")
+		}
+		waitFor(t, c, "the end of the step", func(v View) bool { return ready(v) && len(server.all()) == n+2 })
+	}
+	change := func(id string) any {
+		return runItem(id, callItem("POST", "/state/rules", id), callItem("POST", stopPath, nil), callItem("POST", startPath, nil))
+	}
+
+	step(change("b1"))
+	if !c.UndoAll() {
+		t.Fatal("nothing to undo")
+	}
+	v := waitFor(t, c, "the undo", func(v View) bool { return ready(v) && v.Entries[len(v.Entries)-1].Kind == EntryUndone })
+	last := v.Entries[len(v.Entries)-1]
+	if shown := last.Present(last.Text, func(KeyRef) string { return "[key]" }); !strings.Contains(shown, "https://sub.example-9.com/[key]") {
+		t.Errorf("the record of the undo: %q", shown)
+	}
+	n := len(server.all())
+	c.Send("thanks")
+	waitFor(t, c, "the news of the undo", func(v View) bool { return ready(v) && len(server.all()) == n+1 })
+	check("undo all", `"type":"undone_all"`)
+
+	server.link(true, false, false, false, true)
+	step(change("b2"))
+	check("a lost link", `"rolled_back":true`)
+
+	launcher.mu.Lock()
+	launcher.refuse = errors.New(failure)
+	launcher.mu.Unlock()
+	server.link(true, false, false, false, true)
+	step(change("b3"))
+	check("a failed undo", `"rolled_back":false`)
 }
 
 // checkLinks — in a link only the keys are hidden: the host and the port are
