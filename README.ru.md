@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://golang.org/)
 [![Version](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Leadaxe/singbox-launcher/releases)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Leadaxe)
 
 **Десктоп-платформа сетевой маршрутизации и анализа трафика. 18 протоколов соединений, глубина настроек и API уровня Enterprise. Поверх форка [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) (upstream sing-box + XHTTP + AmneziaWG 2.0) как execution-engine — на всех платформах, включая Windows 7 32-бит. Управляет своим ядром и — по взаимно аутентифицированному каналу — ядрами удалённых машин (роутер, VPS), у каждой свой конфиг.**
 
@@ -545,6 +546,10 @@ GNU General Public License v3.0 — см. [LICENSE](LICENSE).
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box) — proxy-движок.
 - [Fyne](https://fyne.io/) — кросс-платформенный UI-фреймворк.
 - Всем контрибьюторам проекта.
+
+## Поддержать проект
+
+Лаунчер бесплатный и разрабатывается в свободное время. Если он вам полезен, поддержать работу можно на [GitHub Sponsors](https://github.com/sponsors/Leadaxe) — оплата картой, ежемесячно или разово.
 
 ## Поддержка
 

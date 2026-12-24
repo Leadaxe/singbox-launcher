@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://golang.org/)
 [![Version](https://img.shields.io/badge/version-1.4.2-blue)](https://github.com/Leadaxe/singbox-launcher/releases)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Leadaxe)
 
 **Desktop platform for network routing and traffic analysis. 18 connection protocols, configuration depth and API at enterprise level. Built on top of the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) fork (upstream sing-box + XHTTP transport + AmneziaWG 2.0) as execution engine — on every platform, including the Windows 7 32-bit legacy build. Drives its own core and, over a mutually-authenticated channel, the cores of remote machines — a router or a VPS — each with its own config.**
 
@@ -537,6 +538,10 @@ Commercial licensing from Leadaxe is available for uses that are not compatible 
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box) — the proxy engine.
 - [Fyne](https://fyne.io/) — cross-platform UI framework.
 - All project contributors.
+
+## Sponsor
+
+The launcher is free and developed in spare time. If it is useful to you, you can support the work on [GitHub Sponsors](https://github.com/sponsors/Leadaxe) — card payment, monthly or one-time.
 
 ## Support
 
