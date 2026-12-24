@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.0](docs/release_notes/2-5-0.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.1](docs/release_notes/2-5-1.md)
 
 ---
+
+### Выжимка (RU) — v2.5.1
+
+Патч после v2.5.0, ядро `sing-box-lx 1.14.10-lx.60` то же, контракт 1.1.266 (был 1.1.265). **AI-чат идёт через VPN и без TUN:** в режиме прокси чат и своя модель больше не ходят мимо VPN. **Файлы WireGuard и AmneziaWG** с несколькими строками `Address`, `AllowedIPs` или `DNS` читаются целиком; раньше действовала последняя строка, и сайты могли не открываться. Добавленный раньше сервер добавьте заново или обновите подписку. Полностью — [docs/release_notes/2-5-1.md](docs/release_notes/2-5-1.md).
+
+### Highlights (EN) — v2.5.1
+
+A patch release after v2.5.0, core `sing-box-lx 1.14.10-lx.60` unchanged, contract 1.1.266 (was 1.1.265). **The AI chat uses the VPN without TUN too:** in proxy mode the chat and your own model no longer go past the VPN. **WireGuard and AmneziaWG files** with several `Address`, `AllowedIPs` or `DNS` lines are read in full; only the last line used to count, and sites might not open. Add a server added earlier again or update the subscription. Full notes — [docs/release_notes/2-5-1.md](docs/release_notes/2-5-1.md).
 
 ### Выжимка (RU) — v2.5.0
 
@@ -900,6 +908,7 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
+| **v2.5.1** | [docs/release_notes/2-5-1.md](docs/release_notes/2-5-1.md) |
 | **v2.5.0** | [docs/release_notes/2-5-0.md](docs/release_notes/2-5-0.md) |
 | **v2.4.12** | [docs/release_notes/2-4-12.md](docs/release_notes/2-4-12.md) |
 | **v2.4.11** | [docs/release_notes/2-4-11.md](docs/release_notes/2-4-11.md) |
