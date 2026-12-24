@@ -6,6 +6,7 @@
 [![Скачивания](https://img.shields.io/github/downloads/Leadaxe/singbox-launcher/total?label=downloads)](https://github.com/Leadaxe/singbox-launcher/releases)
 [![Звёзды](https://img.shields.io/github/stars/Leadaxe/singbox-launcher?style=flat&label=stars)](https://github.com/Leadaxe/singbox-launcher)
 [![Лицензия](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
+[![Спонсировать](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Leadaxe)
 
 **Sing-Box Launcher** — бесплатный VPN- и прокси-клиент для компьютера с открытым кодом, графический интерфейс для [sing-box](https://sing-box.sagernet.org/). Вставьте адрес подписки или ссылку на сервер, выберите, какой трафик через какой сервер идёт, и нажмите **Старт**. Он для тех, кому нужен sing-box без ручной правки `config.json`, и для тех, кому нужны все его правила маршрутизации и DNS. Работает на ядре [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) — форке sing-box с XHTTP, AmneziaWG, MASQUE, TrustTunnel, цепочками хопов и [другими фичами](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/README.ru.md). Поддерживает 18 протоколов, среди них VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN и Tailscale.
 
@@ -581,6 +582,10 @@ GNU General Public License v3.0 — см. [LICENSE](LICENSE).
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box) — proxy-движок.
 - [Fyne](https://fyne.io/) — кросс-платформенный UI-фреймворк.
 - Всем контрибьюторам проекта.
+
+## Поддержать проект
+
+Лаунчер бесплатный и разрабатывается в свободное время. Если он вам полезен, поддержать работу можно на [GitHub Sponsors](https://github.com/sponsors/Leadaxe) — оплата картой, ежемесячно или разово.
 
 ## Поддержка
 
