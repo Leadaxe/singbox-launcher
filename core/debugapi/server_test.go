@@ -81,8 +81,10 @@ func (f *fakeFacade) Snapshots() ([]SnapshotInfo, error)           { return nil,
 func (f *fakeFacade) TakeSnapshot(string) error                    { return nil }
 func (f *fakeFacade) RestoreSnapshot(string) (bool, string, error) { return false, "", nil }
 func (f *fakeFacade) DeleteSnapshot(string) error                  { return nil }
-func (f *fakeFacade) UpdateSubscriptions() error                   { return f.updateErr }
-func (f *fakeFacade) PingAllProxies() error                        { return nil }
+func (f *fakeFacade) UpdateSubscriptions() (SubscriptionsUpdate, error) {
+	return SubscriptionsUpdate{}, f.updateErr
+}
+func (f *fakeFacade) PingAllProxies() error { return nil }
 func (f *fakeFacade) RebuildConfigIfDirty() error {
 	f.rebuilds++
 	return f.rebuildErrV

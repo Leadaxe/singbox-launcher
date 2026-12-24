@@ -327,7 +327,11 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "query parameter folder is required (ULID or name)"})
 			return
 		}
-		withNodes := q.Get("with_nodes") == "1" || q.Get("with_nodes") == "true"
+		withNodes, err := boolParam(r, "with_nodes")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
 		var res *stateedit.DeleteFolderResult
 		var out map[string]any
 		if !s.editState(w, acc, func(st *state.State) error {

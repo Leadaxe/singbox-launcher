@@ -15,9 +15,9 @@ const (
 	coreStopSeconds = 10
 )
 
-var errCoreWait = errors.New("query param \"wait\" must be 1..60 seconds")
+var errCoreWait = errors.New("\"wait\" must be a whole number of seconds, 1..60")
 
-// coreWait — срок из ?wait=; 0 — параметра нет.
+// coreWait — срок из параметра wait; 0 — параметра нет.
 func coreWait(r *http.Request) (time.Duration, error) {
 	raw := r.URL.Query().Get("wait")
 	if raw == "" && !r.URL.Query().Has("wait") {

@@ -174,7 +174,7 @@ func TestSubscriptionUpdateReportsBuildFailure(t *testing.T) {
 	if err := s.Save(l.statePath); err != nil {
 		t.Fatal(err)
 	}
-	err := (&debugAPIFacade{ac: ac}).UpdateSubscriptions()
+	_, err := (&debugAPIFacade{ac: ac}).UpdateSubscriptions()
 	if !IsConfigRejected(err) || !strings.Contains(err.Error(), "bad config") {
 		t.Fatalf("update with a rejected config: err = %v, want the core's reason", err)
 	}

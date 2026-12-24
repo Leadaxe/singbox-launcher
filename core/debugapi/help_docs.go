@@ -129,7 +129,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"POST /action/update-subs": {
-		Description: "Downloads every subscription again and rebuilds config.json. Waits for the end. 500 with the reason when none could be refreshed or the config was not built. The running core keeps the old config until it is restarted.",
+		Description: "Downloads every subscription again and rebuilds config.json. Waits for the end of the download and the build. Answers {ok, refreshed, failed}: refreshed — how many were updated, failed — [{id, name, error}], those that were not and kept their old nodes; check it, ok is true when at least one was updated. 500 {error, refreshed, failed} when none could be refreshed or the config was not built. The running core keeps the old config until it is restarted.",
 	},
 	"POST /action/start": {
 		Description: "Starts the core. already_running true — it was on before the call: nothing was started and a changed config is not applied, use POST /action/reconnect; already_connecting — a start was on its way, the call joined it. With wait: connected and waited_ms when the VPN is up, 504 {error:{code:\"not_connected\",message},state,reason,waited_ms} when it is not. Without wait: classic engine waits up to 60 s, 500 — not started, with the reason; service engine answers at once, check GET /state. On the classic engine a password prompt of the system may appear.",
@@ -670,7 +670,7 @@ var endpointDocs = map[string]endpointDoc{
 	"POST /remote/machines/{id}/core/stop":     {Description: "Stops the core of the machine: everyone who uses the VPN through it loses it."},
 	"POST /remote/machines/{id}/core/rollback": {Description: "Returns the machine to the last config that worked; its core restarts."},
 	"POST /remote/machines/{id}/config/rebuild": {
-		Description: "Builds the config of the machine from its profile, like Save in its Configurator. Answers {ok, path, config_sha, changed, deployed, check_error}; check_error — the file is written, but the core of this launcher rejected it. With deploy=1 also sends it to the machine: its core restarts and connections through it are dropped. 404 — no profile yet, 422 — the build failed or the machine rejected the config, 503 — the launcher runs without a window. No body.",
+		Description: "Builds the config of the machine from its profile, like Save in its Configurator. Answers {ok, path, config_sha, changed, deployed, check_error}; check_error — the file is written, but the core of this launcher rejected it. With deploy=1 also sends it to the machine: its core restarts and connections through it are dropped. 404 — no profile yet, 422 — the build failed or the machine rejected the config, 503 — the launcher runs without a window.",
 		Query:       []helpParam{query("deploy", false, "1 — deploy the built config to the machine")},
 	},
 	"POST /remote/machines/{id}/deploy": {
@@ -679,7 +679,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("config", "object", "a whole sing-box config to deploy instead of the built one")),
 	},
 	"POST /remote/machines/{id}/auto-deploy/run": {
-		Description: "Updates the subscriptions of the machine, builds its config and deploys it if only nodes changed. Answers {result, deployed, sha_before, sha_after, note, code}. No body.",
+		Description: "Updates the subscriptions of the machine, builds its config and deploys it if only nodes changed. Answers {result, deployed, sha_before, sha_after, note, code}. Waits for the end of the download, the build and the deploy.",
 		Query:       []helpParam{query("force_refresh", false, "1 — update all subscriptions, not only stale ones")},
 	},
 	"GET /remote/machines/{id}/proxies": {

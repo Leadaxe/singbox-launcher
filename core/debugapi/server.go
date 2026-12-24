@@ -83,7 +83,9 @@ type ControllerFacade interface {
 	TakeSnapshot(name string) error
 	RestoreSnapshot(name string) (vpnUp bool, note string, err error)
 	DeleteSnapshot(name string) error
-	UpdateSubscriptions() error
+	// UpdateSubscriptions waits for the download and the build. The outcome of
+	// the subscriptions is filled in when the error is not nil too.
+	UpdateSubscriptions() (SubscriptionsUpdate, error)
 	// PingAllProxies kicks the same ping-all flow as the Servers-tab
 	// "test" button. Returns after the sweep completes (may be slow with
 	// many nodes — callers should expect seconds).
@@ -497,7 +499,7 @@ func registerEndpoints(mux *http.ServeMux, eps []apiEndpoint) {
 			paths[e.Path] = m
 			mux.Handle(e.Path, m)
 		}
-		m.byMethod[e.Method] = e.handler
+		m.byMethod[e.Method] = withBodyParams(e)
 	}
 }
 
@@ -614,16 +616,37 @@ func (s *Server) handleProxies(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.facade.GetProxiesList())
 }
 
+// SubscriptionsUpdate — the outcome of POST /action/update-subs.
+type SubscriptionsUpdate struct {
+	Refreshed int
+	Failed    []SubscriptionFailure
+}
+
+// SubscriptionFailure — a subscription that was not refreshed: its nodes stayed
+// as they were.
+type SubscriptionFailure struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Error string `json:"error"`
+}
+
 func (s *Server) handleUpdateSubs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
 		return
 	}
-	if err := s.facade.UpdateSubscriptions(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	res, err := s.facade.UpdateSubscriptions()
+	if res.Failed == nil {
+		res.Failed = []SubscriptionFailure{}
+	}
+	out := map[string]any{"refreshed": res.Refreshed, "failed": res.Failed}
+	if err != nil {
+		out["error"] = err.Error()
+		writeJSON(w, http.StatusInternalServerError, out)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	out["ok"] = true
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleRebuildConfig — POST /action/rebuild-config

@@ -643,6 +643,11 @@ func (s *Server) remoteCoreAction(w http.ResponseWriter, r *http.Request, action
 	if !ok {
 		return
 	}
+	// Параметров у этих команд нет, wait тоже: молча его не теряем.
+	if _, err := mergeBodyParams(r, nil); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 	if err := action(id); err != nil {
 		writeRemoteError(w, err)
 		return
@@ -758,6 +763,11 @@ func (s *Server) handleRemoteConfigRebuild(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	deploy, err := boolParam(r, "deploy")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 	if s.remote.RebuildConfig == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": ErrBuilderUnavailable.Error()})
 		return
@@ -792,7 +802,7 @@ func (s *Server) handleRemoteConfigRebuild(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		out["check_error"] = err.Error()
 	}
-	if q := r.URL.Query().Get("deploy"); q != "1" && q != "true" {
+	if !deploy {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
@@ -843,6 +853,11 @@ func (s *Server) handleRemoteAutoDeployRun(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	force, err := boolParam(r, "force_refresh")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 	if s.remote.AutoDeployRun == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "auto-deploy is not wired in this process"})
 		return
@@ -852,7 +867,6 @@ func (s *Server) handleRemoteAutoDeployRun(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	force := r.URL.Query().Get("force_refresh") == "1" || r.URL.Query().Get("force_refresh") == "true"
 	out := s.remote.AutoDeployRun(d, force)
 	writeJSON(w, http.StatusOK, out)
 }

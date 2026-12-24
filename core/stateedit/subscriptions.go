@@ -32,7 +32,8 @@ type SubscriptionView struct {
 	LastError           string `json:"last_error,omitempty"`
 }
 
-func subscriptionName(src *state.Source) string {
+// SubscriptionName — своё имя подписки, а без него имя от провайдера.
+func SubscriptionName(src *state.Source) string {
 	if name := strings.TrimSpace(src.Name); name != "" || src.Meta == nil {
 		return name
 	}
@@ -40,7 +41,7 @@ func subscriptionName(src *state.Source) string {
 }
 
 func subscriptionView(src *state.Source) SubscriptionView {
-	v := SubscriptionView{ID: src.ID, Name: subscriptionName(src), URL: src.URL, Enabled: src.Enabled, Nodes: len(src.Nodes)}
+	v := SubscriptionView{ID: src.ID, Name: SubscriptionName(src), URL: src.URL, Enabled: src.Enabled, Nodes: len(src.Nodes)}
 	for i := range src.Nodes {
 		if src.Nodes[i].Enabled {
 			v.NodesEnabled++
@@ -72,7 +73,7 @@ func ListSubscriptions(st *state.State) []SubscriptionView {
 	return out
 }
 
-// findSubscription — подписка по ULID, затем по имени (subscriptionName).
+// findSubscription — подписка по ULID, затем по имени (SubscriptionName).
 func findSubscription(st *state.State, ref string) (int, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -87,7 +88,7 @@ func findSubscription(st *state.State, ref string) (int, error) {
 		if src.ID == ref {
 			return i, nil
 		}
-		if subscriptionName(src) == ref {
+		if SubscriptionName(src) == ref {
 			if named >= 0 {
 				return -1, &AmbiguousError{Msg: fmt.Sprintf("several subscriptions are named %q; repeat with the id", ref)}
 			}
@@ -136,7 +137,7 @@ func AddSubscription(st *state.State, req AddSubscriptionRequest) (SubscriptionV
 	for i := range st.Sources {
 		src := &st.Sources[i]
 		if src.Kind == state.SourceKindSubscription && src.URL == url {
-			return SubscriptionView{}, fieldErr("url", "this address is already subscription %q (%s)", subscriptionName(src), src.ID)
+			return SubscriptionView{}, fieldErr("url", "this address is already subscription %q (%s)", SubscriptionName(src), src.ID)
 		}
 		if k := src.Kind; name != "" && (k == state.SourceKindFolder || k == state.SourceKindSubscription) && strings.TrimSpace(src.Name) == name {
 			return SubscriptionView{}, fieldErr("name", "%q already names a %s", name, k)

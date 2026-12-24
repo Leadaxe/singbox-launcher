@@ -77,7 +77,9 @@ func enabledAPI(api string) string {
 // switchOff — the call that switches off what c deletes; false — the API of
 // this build has no such command.
 func (c *classifier) switchOff(call Call) (Call, bool) {
-	if call.Method != http.MethodDelete {
+	// The API takes the parameters of a deletion in the body too: without them
+	// the switch would go to another thing.
+	if call.Method != http.MethodDelete || !emptyBody(call.Body) {
 		return Call{}, false
 	}
 	off := c.classified(Call{
@@ -90,6 +92,18 @@ func (c *classifier) switchOff(call Call) (Call, bool) {
 		}
 	}
 	return Call{}, false
+}
+
+func emptyBody(body any) bool {
+	switch b := body.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(b) == ""
+	case map[string]any:
+		return len(b) == 0
+	}
+	return false
 }
 
 // canDisable — what the call deletes is on now and can be switched off: the

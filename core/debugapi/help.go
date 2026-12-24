@@ -95,6 +95,9 @@ const (
 	remoteMirrorBuild = " Its config is not rebuilt (config_rebuilt false): when the edits are done, POST /remote/machines/{id}/config/rebuild."
 )
 
+// bodyParamsNote — у команд, где работает withBodyParams.
+const bodyParamsNote = " Query parameters may be sent in the address or in a JSON body; the address wins, an unknown field → 400."
+
 func docOf(e apiEndpoint) endpointDoc {
 	if doc, ok := endpointDocs[e.Method+" "+e.Path]; ok {
 		return doc
@@ -163,6 +166,9 @@ func helpRoutes(eps []apiEndpoint) []HelpRoute {
 		}
 		if route.Description == "" {
 			route.Description = e.Summary
+		}
+		if takesBodyParams(e.Method, doc) {
+			route.Description += bodyParamsNote
 		}
 		params := append(pathParams(route.Path), doc.Query...)
 		if len(params) > 0 {

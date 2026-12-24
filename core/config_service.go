@@ -244,6 +244,18 @@ func (svc *ConfigService) UpdateConfigFromSubscriptions() (*config.OutboundGener
 	return svc.updateConfigFromSubscriptions(true)
 }
 
+// updateSubscriptions — то же обновление; возвращает ещё и итог загрузки по
+// подпискам. Загрузка не дошла до состояния — итог пустой.
+func (svc *ConfigService) updateSubscriptions(triggerRebuild bool) (subscriptionsRefresh, *config.OutboundGenerationResult, error) {
+	refresh, err := svc.fetchAllSubscriptions()
+	if err != nil {
+		updateParserProgress(svc.ac, -1, locale.Tf("Error: %s", err.Error()))
+		return subscriptionsRefresh{}, nil, err
+	}
+	result, err := svc.buildFromSubscriptions(refresh, triggerRebuild)
+	return refresh, result, err
+}
+
 // updateConfigFromSubscriptions — тело Update. triggerRebuild=false обязателен
 // при вызове ИЗ RebuildConfigIfDirty (fallback «кэш неполный → Update»):
 // хвостовой rebuild здесь замыкал взаимную рекурсию Update → Rebuild →
@@ -251,14 +263,15 @@ func (svc *ConfigService) UpdateConfigFromSubscriptions() (*config.OutboundGener
 // при fetch (нет .raw), и лаунчер бесконечно перефетчивал все подписки,
 // а config.json так и не появлялся.
 func (svc *ConfigService) updateConfigFromSubscriptions(triggerRebuild bool) (*config.OutboundGenerationResult, error) {
+	_, result, err := svc.updateSubscriptions(triggerRebuild)
+	return result, err
+}
+
+// buildFromSubscriptions — обновление после загрузки: итог, маркеры, сборка.
+func (svc *ConfigService) buildFromSubscriptions(refresh subscriptionsRefresh, triggerRebuild bool) (*config.OutboundGenerationResult, error) {
 	ac := svc.ac
 	layout := ac.FileService.Layout
 
-	refresh, err := svc.fetchAllSubscriptions()
-	if err != nil {
-		updateParserProgress(ac, -1, locale.Tf("Error: %s", err.Error()))
-		return nil, err
-	}
 	debuglog.InfoLog("UpdateConfigFromSubscriptions: %d subscription(s) refreshed, %d failed", refresh.OK, refresh.Failed)
 	// Все источники только что опрошены: ждущие повторы — лишние запросы.
 	ac.autoUpdate.sources.cancelAll()

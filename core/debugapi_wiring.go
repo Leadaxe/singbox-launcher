@@ -264,15 +264,18 @@ func (f *debugAPIFacade) CoreLogLines(max int) ([]string, error) {
 	return services.ReadLastLines(f.ac.CoreLogPath(), max)
 }
 
-func (f *debugAPIFacade) UpdateSubscriptions() error {
+// UpdateSubscriptions runs synchronously, so the HTTP caller learns the outcome
+// of every subscription and of the build in-band.
+func (f *debugAPIFacade) UpdateSubscriptions() (debugapi.SubscriptionsUpdate, error) {
 	if f.ac.ConfigService == nil {
-		return errors.New("config service not initialized")
+		return debugapi.SubscriptionsUpdate{}, errors.New("config service not initialized")
 	}
-	// Run synchronously so the HTTP caller learns success/failure in-band.
-	// Per-source counts are exposed to humans through toasts, not through
-	// the JSON action contract — discard the result here.
-	_, err := f.ac.ConfigService.UpdateConfigFromSubscriptions()
-	return err
+	refresh, _, err := f.ac.ConfigService.updateSubscriptions(true)
+	out := debugapi.SubscriptionsUpdate{Refreshed: refresh.OK}
+	for _, failure := range refresh.Failures {
+		out.Failed = append(out.Failed, debugapi.SubscriptionFailure(failure))
+	}
+	return out, err
 }
 
 // Сервер Debug API — один на процесс и живёт до выхода: включение и

@@ -162,7 +162,8 @@
 - **`POST /action/rebuild-config` builds `config.json` when the file is missing.** It used to answer "ok" and leave it missing.
 - In the classic engine `/action/start` and `/action/stop` wait for the outcome and report the reason when the core did not start or stop.
 - When the core rejects the new config, the reply says `config_rebuilt: false` with the reason; it used to report success.
-- `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success.
+- `POST /action/update-subs` answers with an error and the reason when the config could not be built after the update; it used to report success. The reply also says how many subscriptions were updated and names the ones that were not, with the reason.
+- Parameters such as `wait` can be sent in the address or in a JSON body; they used to be ignored in the body. An unknown field in the body is an error.
 - A wrong port shows one error window instead of two.
 
 ### Technical / Internal
@@ -328,7 +329,8 @@
 - **`POST /action/rebuild-config` собирает `config.json`, если файла нет.** Раньше ответ был «ok», а файл не появлялся.
 - В классическом режиме `/action/start` и `/action/stop` ждут исхода и называют причину, если ядро не запустилось или не остановилось.
 - Если ядро отвергло новый конфиг, ответ — `config_rebuilt: false` с причиной; раньше сообщалось об успехе.
-- `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе.
+- `POST /action/update-subs` отвечает ошибкой с причиной, если после обновления не собрался конфиг; раньше сообщалось об успехе. Ещё ответ говорит, сколько подписок обновилось, и называет те, что не обновились, с причиной.
+- Параметры, например `wait`, можно прислать в адресе или в JSON-теле; раньше в теле они не учитывались. Неизвестное поле в теле — ошибка.
 - При неверном порте окно ошибки появляется один раз, а не два.
 
 ### Техническое / Внутреннее
