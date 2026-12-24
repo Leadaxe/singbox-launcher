@@ -125,12 +125,24 @@ func TestBatchPartsAndChoice(t *testing.T) {
 		}
 	})
 	t.Run("declined", func(t *testing.T) {
-		api, _, ev := run(t, (*Controller).Decline)
+		api, v, ev := run(t, (*Controller).Decline)
 		list := ev["results"].([]any)
 		skipped := map[string]any{"status": 0.0, "skipped": true}
 		if len(list) != 3 || ev["declined"] != true || list[0].(map[string]any)["status"] != 200.0 ||
 			!reflect.DeepEqual(list[1], skipped) || !reflect.DeepEqual(list[2], skipped) {
 			t.Errorf("results: %+v", ev)
+		}
+		// The window makes one card of the parts: the calls after the refused one
+		// are on it too.
+		var parts []Entry
+		for _, e := range v.Entries {
+			if e.Kind == EntryRun {
+				parts = append(parts, e)
+			}
+		}
+		if len(parts) != 2 || parts[0].Run != "b1" || parts[1].Run != "b1" || len(parts[0].Rest) != 0 ||
+			parts[1].State != CardCancelled || len(parts[1].Rest) != 1 || parts[1].Rest[0].Done {
+			t.Errorf("the parts of the batch: %+v", parts)
 		}
 		if api.deleted || api.off || len(api.made("POST /state/rules ")) != 1 {
 			t.Error("the refused calls ran")

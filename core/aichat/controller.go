@@ -316,6 +316,7 @@ func (c *Controller) View() View {
 	for _, e := range c.entries {
 		view := e.view()
 		view.OffersUndo = e == offers
+		view.CannotUndo = view.CannotUndo || e.kind == EntryRun && c.guard == nil
 		v.Entries = append(v.Entries, view)
 	}
 	if c.undo != nil {
@@ -1890,6 +1891,7 @@ func (c *Controller) execute(e *entry, disable bool) {
 			return
 		}
 		next.carryExtra = extra
+		e.rest = nil // the next part has them now
 		c.add(next)
 		c.offerDisable(next)
 		if !free {

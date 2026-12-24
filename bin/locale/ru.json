@@ -8270,7 +8270,7 @@
     "value": "Отклонить"
   },
   "This cannot be undone.": {
-    "value": "Это нельзя отменить."
+    "value": "Вернуть будет нельзя."
   },
   "Undo changes": {
     "value": "Откатить"
@@ -8359,11 +8359,17 @@
   "Apply all": {
     "value": "Применить всё"
   },
-  "Changes that delete data": {
-    "value": "Изменения с удалением данных"
+  "Deletion": {
+    "value": "Удаление"
   },
-  "Changes that need attention": {
-    "value": "Изменения, требующие внимания"
+  "Needs attention": {
+    "value": "Требует внимания"
+  },
+  "It brings back what was deleted too.": {
+    "value": "Вернёт и удалённое."
+  },
+  "It brings back everything except what cannot be brought back.": {
+    "value": "Вернёт всё, кроме того, что вернуть нельзя."
   },
   "Changes": {
     "value": "Изменения"

@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"image/color"
+	"net/http"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -26,7 +27,8 @@ const (
 	maxNoteRunes = 1000
 )
 
-func (p *talkPage) newRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
+// newRow — parts are those of a batch, see batches.
+func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) fyne.CanvasObject {
 	switch e.Kind {
 	case chatcore.EntryUser:
 		return p.userRow(e)
@@ -37,13 +39,13 @@ func (p *talkPage) newRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 	case chatcore.EntryData:
 		return p.dataRow(e)
 	case chatcore.EntryRun:
-		return p.runRow(e)
+		return p.runRow(parts)
 	case chatcore.EntryRating:
 		return p.ratingRow(e)
 	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack, chatcore.EntryAsksFirst:
-		icon := theme.NewDisabledResource(theme.InfoIcon())
+		icon := grayIcon(theme.InfoIcon())
 		if e.Kind == chatcore.EntryUndone {
-			icon = theme.NewDisabledResource(theme.ContentUndoIcon())
+			icon = grayIcon(theme.ContentUndoIcon())
 		}
 		return line(icon, wayBackText(e))
 	default:
@@ -109,6 +111,12 @@ func resultIcon(ok bool) fyne.Resource {
 	return theme.NewErrorThemedResource(theme.CancelIcon())
 }
 
+// grayIcon — in the gray of the small texts: the color of what is switched off
+// is hardly seen on the dark theme.
+func grayIcon(icon fyne.Resource) fyne.Resource {
+	return theme.NewColoredResource(icon, theme.ColorNamePlaceHolder)
+}
+
 func waitIcon() fyne.Resource { return theme.NewDisabledResource(theme.MoreHorizontalIcon()) }
 
 // buttons — the answer of the person to a card, at its right; between — other
@@ -164,94 +172,188 @@ func (p *talkPage) dataRow(e chatcore.Entry) fyne.CanvasObject {
 
 // ─── calls ───
 
-func (p *talkPage) runRow(e chatcore.Entry) fyne.CanvasObject {
+// runRow — a batch: reads done without a question are service lines, the rest is
+// one card with the deletions in a red block at their place.
+func (p *talkPage) runRow(parts []chatcore.Entry) fyne.CanvasObject {
+	e, last := parts[0], parts[len(parts)-1]
 	if !e.Changes && e.State != chatcore.CardWaiting {
-		column := newColumn(0)
-		for i, c := range e.Calls {
-			icon := resultIcon(c.Done && c.OK)
-			if e.State == chatcore.CardRunning && !c.Done {
-				icon = waitIcon()
-			}
-			ref := callRef{e.ID, i}
-			column.Add(p.foldable(lineOf(icon, p.arrowed(callText(e, c), compactPadding, ref)), ref))
-			if p.opened[ref] {
-				column.Add(container.NewBorder(nil, nil, gap(20), nil, newPanel(cardStyle, cardPad, p.stepDetails(e, c, ref))))
-			}
-		}
-		return column
+		return p.readLines(e)
 	}
-
-	style := cardStyle
-	title := bold(runTitle(e))
-	danger := e.Dangerous && !switchedOff(e)
-	if danger {
-		style = dangerStyle
-		title.Importance = widget.DangerImportance
-	}
-	column := newColumn(theme.Padding(), title)
-	for i, c := range e.Calls {
-		column.Add(p.callRow(e, c, callRef{e.ID, i}))
-	}
-	if danger && (e.Deletes || e.Lost != "" || e.CannotUndo) {
-		texts := newColumn(-theme.InnerPadding())
-		if e.Lost != "" {
-			texts.Add(bold(locale.T("What will be lost")))
-			texts.Add(wrapped(present(e, e.Lost)))
+	title, offers := locale.T("Checks"), false
+	for _, part := range parts {
+		if part.Changes {
+			title = locale.T("Changes")
 		}
-		if text := returnText(e); text != "" {
-			label := wrapped(text)
-			if e.CannotUndo {
-				label.Importance = widget.DangerImportance
-			}
-			texts.Add(label)
-		}
-		if len(texts.Objects) > 0 {
-			column.Add(widget.NewSeparator())
-			column.Add(texts)
-		}
+		offers = offers || part.OffersUndo
 	}
-	if text := thenText(e); text != "" {
+	column := newColumn(theme.Padding(), bold(title))
+	back := undoNote(parts)
+	for _, part := range parts {
+		p.addPart(column, part, back)
+	}
+	for i, c := range last.Rest {
+		column.Add(p.callRow(last, c, callRef{last.ID, len(last.Calls) + i}))
+	}
+	if text := thenText(last); text != "" {
 		column.Add(hint(text))
 	}
-	if e.OffersUndo {
-		column.Add(container.NewHBox(layout.NewSpacer(), p.undoAllButton()))
+	if !isRed(last) || isMixed(last) {
+		p.addAnswer(column, last)
 	}
-	switch e.State {
-	case chatcore.CardCancelled:
-		column.Add(hint(locale.T("Cancelled")))
-	case chatcore.CardWaiting:
-		yes, importance := locale.T("Allow"), widget.HighImportance
-		if e.Changes {
-			yes = locale.T("Apply all")
+	if offers {
+		undo := newColumn(0, container.NewHBox(layout.NewSpacer(), p.undoAllButton()))
+		if back != "" {
+			note := hint(back)
+			note.segment.Style.Alignment = fyne.TextAlignTrailing
+			undo.Add(note)
 		}
-		if e.DeletesOnly {
-			yes = locale.T("Delete")
+		column.Add(undo)
+	}
+	return newPanel(cardStyle, cardPad, column)
+}
+
+func (p *talkPage) readLines(e chatcore.Entry) fyne.CanvasObject {
+	column := newColumn(0)
+	for i, c := range e.Calls {
+		icon := resultIcon(c.Done && c.OK)
+		if e.State == chatcore.CardRunning && !c.Done {
+			icon = waitIcon()
 		}
-		if e.Dangerous {
-			importance = widget.DangerImportance
+		ref := callRef{e.ID, i}
+		column.Add(p.foldable(lineOf(icon, p.arrowed(callText(e, c), compactPadding, ref)), ref))
+		if p.opened[ref] {
+			column.Add(container.NewBorder(nil, nil, gap(20), nil, newPanel(cardStyle, cardPad, p.stepDetails(e, c, ref))))
 		}
-		var between []fyne.CanvasObject
-		if e.CanDisable {
-			text := locale.T("You can disable it instead and enable it again later.")
-			if len(e.Calls) > 1 {
-				text += " " + locale.T("The other changes will be applied.")
+	}
+	return column
+}
+
+func risky(c chatcore.CallView) bool { return c.Class == chatcore.ClassDangerous }
+
+// isRed — the part is asked about apart from the others, in a red block.
+func isRed(e chatcore.Entry) bool { return e.Dangerous && !switchedOff(e) }
+
+// isMixed — a red part with ordinary changes in it: the VPN is turned off for
+// the sake of a deletion. The answer is about all of it, the buttons stand under
+// the card.
+func isMixed(e chatcore.Entry) bool {
+	if !isRed(e) {
+		return false
+	}
+	for _, c := range e.Calls {
+		if c.Class != chatcore.ClassRead && !risky(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// addPart adds the calls of a part of a batch; back — see undoNote.
+func (p *talkPage) addPart(column *fyne.Container, e chatcore.Entry, back string) {
+	red, mixed := isRed(e), isMixed(e)
+	lastRisky := len(e.Calls) - 1
+	for mixed && !risky(e.Calls[lastRisky]) {
+		lastRisky--
+	}
+	for from := 0; from < len(e.Calls); {
+		to := from + 1
+		for to < len(e.Calls) && (!mixed || risky(e.Calls[to]) == risky(e.Calls[from])) {
+			to++
+		}
+		rows := column
+		block := red && (!mixed || risky(e.Calls[from]))
+		if block {
+			rows = newColumn(theme.Padding(), blockTitle(e.Calls[from:to]))
+		}
+		for i := from; i < to; i++ {
+			rows.Add(p.callRow(e, e.Calls[i], callRef{e.ID, i}))
+		}
+		if block {
+			if to > lastRisky {
+				addLoss(rows, e, back)
 			}
-			column.Add(wrapped(text))
-			between = append(between, widget.NewButton(locale.T("Disable"), func() {
-				// The state is read again first; if it has changed, the card is
-				// drawn anew without the button.
-				p.w.background(func() bool { return p.w.chat.Disable(e.ID) }, func(bool) {})
-			}))
+			if !mixed {
+				p.addAnswer(rows, e)
+			}
+			column.Add(newPanel(dangerStyle, cardPad, rows))
 		}
-		if e.NoRollback && e.Changes {
-			label := wrapped(locale.T(noRollbackText))
-			label.Importance = widget.DangerImportance
-			column.Add(label)
-		}
-		column.Add(buttons(locale.T("Cancel"), func() { p.w.chat.Decline(e.ID) },
-			yes, importance, func() { p.w.chat.Approve(e.ID) }, between...))
+		from = to
 	}
-	return newPanel(style, cardPad, column)
+}
+
+func blockTitle(calls []chatcore.CallView) fyne.CanvasObject {
+	text := locale.T("Needs attention")
+	for _, c := range calls {
+		if c.Method == http.MethodDelete {
+			text = locale.T("Deletion")
+		}
+	}
+	title := bold(text)
+	title.Importance = widget.DangerImportance
+	return container.NewBorder(nil, nil, iconBeside(theme.NewErrorThemedResource(theme.WarningIcon()), 7, 4), nil, title)
+}
+
+// addLoss — what goes and whether it can be brought back. What goes is said only
+// while the person decides; of what is done the line at "Undo all" tells.
+func addLoss(column *fyne.Container, e chatcore.Entry, back string) {
+	asks := e.State == chatcore.CardWaiting
+	texts := newColumn(-theme.InnerPadding())
+	if asks && e.Lost != "" {
+		texts.Add(bold(locale.T("What will be lost")))
+		texts.Add(wrapped(present(e, e.Lost)))
+	}
+	if text := returnText(e); text != "" && (asks || back == "") {
+		label := wrapped(text)
+		if e.CannotUndo {
+			label.Importance = widget.DangerImportance
+		}
+		texts.Add(label)
+	}
+	if len(texts.Objects) > 0 {
+		column.Add(widget.NewSeparator())
+		column.Add(texts)
+	}
+}
+
+// addAnswer — the question about a part and its buttons or, when it was
+// refused, a word about that.
+func (p *talkPage) addAnswer(column *fyne.Container, e chatcore.Entry) {
+	if e.State == chatcore.CardCancelled {
+		column.Add(hint(locale.T("Cancelled")))
+	}
+	if e.State != chatcore.CardWaiting {
+		return
+	}
+	yes, importance := locale.T("Allow"), widget.HighImportance
+	if e.Changes {
+		yes = locale.T("Apply all")
+	}
+	if e.DeletesOnly {
+		yes = locale.T("Delete")
+	}
+	if e.Dangerous {
+		importance = widget.DangerImportance
+	}
+	var between []fyne.CanvasObject
+	if e.CanDisable {
+		text := locale.T("You can disable it instead and enable it again later.")
+		if len(e.Calls) > 1 {
+			text += " " + locale.T("The other changes will be applied.")
+		}
+		column.Add(wrapped(text))
+		between = append(between, widget.NewButton(locale.T("Disable"), func() {
+			// The state is read again first; if it has changed, the card is
+			// drawn anew without the button.
+			p.w.background(func() bool { return p.w.chat.Disable(e.ID) }, func(bool) {})
+		}))
+	}
+	if e.NoRollback && e.Changes {
+		label := wrapped(locale.T(noRollbackText))
+		label.Importance = widget.DangerImportance
+		column.Add(label)
+	}
+	column.Add(buttons(locale.T("Cancel"), func() { p.w.chat.Decline(e.ID) },
+		yes, importance, func() { p.w.chat.Approve(e.ID) }, between...))
 }
 
 // switchedOff — the person chose to switch the thing off instead of deleting it.
@@ -264,7 +366,7 @@ func switchedOff(e chatcore.Entry) bool {
 	return false
 }
 
-// thenText — the batch does not end with this card: what comes next.
+// thenText — the batch does not end with this part: what comes next.
 func thenText(e chatcore.Entry) string {
 	switch {
 	case e.Next == nil:
@@ -283,19 +385,6 @@ func gap(width float32) fyne.CanvasObject {
 	g := canvas.NewRectangle(color.Transparent)
 	g.SetMinSize(fyne.NewSize(width, 0))
 	return g
-}
-
-func runTitle(e chatcore.Entry) string {
-	switch {
-	case e.Dangerous && e.Deletes && !switchedOff(e):
-		return locale.T("Changes that delete data")
-	case e.Dangerous && !switchedOff(e):
-		return locale.T("Changes that need attention")
-	case e.Changes:
-		return locale.T("Changes")
-	default:
-		return locale.T("Checks")
-	}
 }
 
 // callRow — a line of a card: the words of the model, under them the call
@@ -349,13 +438,15 @@ func (p *talkPage) callRow(e chatcore.Entry, c chatcore.CallView, ref callRef) f
 func callStatus(e chatcore.Entry, c chatcore.CallView) fyne.CanvasObject {
 	switch {
 	case c.Done && e.Undone && c.OK && !c.Skipped:
-		return iconBeside(theme.NewDisabledResource(theme.ContentUndoIcon()), 7, 0)
+		return iconBeside(grayIcon(theme.ContentUndoIcon()), 7, 0)
 	case c.Done && c.Skipped:
-		return iconBeside(theme.NewDisabledResource(theme.ContentRemoveIcon()), 7, 0)
+		return iconBeside(grayIcon(theme.ContentRemoveIcon()), 7, 0)
 	case c.Done:
 		return iconBeside(resultIcon(c.OK), 7, 0)
 	case e.State == chatcore.CardRunning:
 		return iconBeside(waitIcon(), 7, 0)
+	case e.State != chatcore.CardWaiting: // it never came to this one
+		return iconBeside(grayIcon(theme.ContentRemoveIcon()), 7, 0)
 	default:
 		return canvas.NewRectangle(color.Transparent)
 	}

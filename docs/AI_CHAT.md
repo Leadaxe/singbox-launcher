@@ -31,7 +31,7 @@ This is set with the gear in the chat window.
 - With it off, five switches decide: **Read logs**, **Read configs**, **Change configuration**, **Send keys to new
   addresses**, **Use the app API**. What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
 
-Some actions always wait for your consent on a red card, whatever the permissions are:
+Some actions always wait for your consent in a red block, whatever the permissions are:
 
 - deleting anything;
 - replacing the settings as a whole, for example importing a backup;
@@ -43,10 +43,11 @@ Some actions always wait for your consent on a red card, whatever the permission
 **Send keys to new addresses** is off until you turn it on: a card is shown when a saved key would go to an address
 where it is not used yet. With **Bypass permissions** on, this is not asked about.
 
-Ordinary changes and deletions are asked about on separate cards, one after another. If you press **Cancel** on a later
-card, what was done before it stays, the rest is not run.
+Changes made together stand on one card, **Changes**. Deletions are a red block, **Deletion**, at their place among the
+steps, with their own question. If you press **Cancel** there, what was done before it stays, the deletion and the steps
+after it are not run.
 
-A card with one deletion has a third button, **Disable**, when the thing is on and can be switched off: a rule, a
+A block with one deletion has a third button, **Disable**, when the thing is on and can be switched off: a rule, a
 server, a folder, a subscription, a chain, an auto group, a Direction, a DNS server or a DNS rule. The launcher switches
 it off instead of deleting it, and you can enable it again later.
 
@@ -82,8 +83,8 @@ L×Box chat server is lost.
 ## Taking the changes back
 
 - **Undo all.** Before the first change the launcher saves the settings and says so in the chat. The **Undo all** button
-  on the last card of changes returns them to that moment: servers, subscriptions, rules, DNS, chosen exits. What you
-  changed yourself after it is undone too. The button goes ten minutes after you close the window of the chat, when you
+  at the bottom of the last card of changes returns them to that moment: servers, subscriptions, rules, DNS, chosen
+  exits. What was deleted comes back too, the line under the button says so. What you changed yourself after it is undone too. The button goes ten minutes after you close the window of the chat, when you
   start a new conversation, and a day after the first change.
 - **Lost connection.** After its changes the launcher checks that the chat server still answers. If it answered before
   them and stopped after, the launcher waits about half a minute, puts the settings back by itself and tells you and the
@@ -94,8 +95,8 @@ L×Box chat server is lost.
 Starting the VPN may need a password when the launcher runs the core itself and not through the service. Then the
 launcher does not start, stop or restart the VPN on its own: it says what to do.
 
-Changes on other machines, cleared traffic records and direct commands to the service cannot be taken back. A red card
-says so: **This cannot be undone.**
+Changes on other machines, cleared traffic records and direct commands to the service cannot be taken back. The red
+block says so: **This cannot be undone.**
 
 ## Other machines
 
@@ -105,7 +106,7 @@ computer:
 - check whether an address opens and which country an exit is in: the machine itself makes the request;
 - see whether the machine answers, whether its core runs, which exits are selected;
 - measure its nodes, read its settings and the log of its core, find the slow hop of a chain;
-- change its settings, build its config and send it to the machine — each time with your consent on a red card.
+- change its settings, build its config and send it to the machine — each time with your consent in a red block.
 
 It cannot record the traffic of another machine.
 

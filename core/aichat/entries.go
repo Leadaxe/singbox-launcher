@@ -92,6 +92,8 @@ type CallView struct {
 	Status   int    `json:"status,omitempty"`
 	// Errors — texts of the failure of the call and of the rebuild next to it.
 	Errors []string `json:"errors,omitempty"`
+	// CannotUndo — "Undo all" does not bring back what the call changes.
+	CannotUndo bool `json:"cannot_undo,omitempty"`
 }
 
 // Entry — a record of the conversation for the window, a copy. Texts may hold
@@ -107,26 +109,32 @@ type Entry struct {
 	State CardState  `json:"state,omitempty"` // data, run
 	What  []DataKind `json:"what,omitempty"`  // data
 
+	// Run — the number of the batch: its parts are entries of their own, shown
+	// as one card; the first has Offset 0.
+	Run   string     `json:"run,omitempty"`
 	Calls []CallView `json:"calls,omitempty"` // run
+	// Rest — the calls after this part the batch never got to: it was refused,
+	// stopped or broke here.
+	Rest []CallView `json:"rest,omitempty"`
 	// Lost — what a deletion loses, in the words of the model; may be empty.
 	Lost string `json:"lost,omitempty"`
 	// Changes — a batch with a change, shown as a card always; a batch of reads
 	// is a card only while it waits, then service lines.
 	Changes     bool `json:"changes,omitempty"`
-	Dangerous   bool `json:"dangerous,omitempty"`    // a red card
+	Dangerous   bool `json:"dangerous,omitempty"`    // some call is
 	Deletes     bool `json:"deletes,omitempty"`      // some call is a deletion
 	DeletesOnly bool `json:"deletes_only,omitempty"` // every call is
 	// CanDisable — the only deletion of a waiting card may be replaced by
 	// switching the thing off, see Disable.
 	CanDisable bool `json:"can_disable,omitempty"`
-	// Offset — how many calls of the batch were on the cards before this one.
+	// Offset — how many calls of the batch are in the parts before this one.
 	Offset int `json:"offset,omitempty"`
-	// Next — what the batch does after this card; nil — nothing.
+	// Next — what the batch does after this part; nil — nothing.
 	Next *NextPart `json:"next,omitempty"`
 	// NoRollback — the assistant asks not to undo this batch when the link is
 	// lost after it.
 	NoRollback bool `json:"no_rollback,omitempty"`
-	// CannotUndo — "Undo all" does not bring back what the card changes.
+	// CannotUndo — "Undo all" does not bring back everything the part changes.
 	CannotUndo bool `json:"cannot_undo,omitempty"`
 	// Undone — the changes of the card were undone.
 	Undone bool `json:"undone,omitempty"`
@@ -153,10 +161,10 @@ type Entry struct {
 	labels *secretLabels
 }
 
-// NextPart — the calls of a batch after a card.
+// NextPart — the calls of a batch after a part.
 type NextPart struct {
 	Calls int `json:"calls"` // all that are left
-	// Of the next card.
+	// Of the next part.
 	Deletes   bool `json:"deletes,omitempty"`
 	Dangerous bool `json:"dangerous,omitempty"`
 }
@@ -190,7 +198,8 @@ type entry struct {
 	lost    string
 	results []*CallResult
 
-	// A batch is shown in parts, see batchParts; runID is the same for all.
+	// A batch runs in parts, see batchParts; runID is the same for all. rest —
+	// the calls after this part, nil once the next one has them.
 	offset int
 	rest   []Call
 	// carry — the results of the parts before, as they go to the server.
@@ -252,23 +261,25 @@ func (e *entry) view() Entry {
 	if e.kind != EntryRun {
 		return v
 	}
-	v.Changes, v.Dangerous = e.changes(), e.dangerous()
+	v.Run, v.Changes, v.Dangerous = e.runID, e.changes(), e.dangerous()
 	v.Deletes = e.deletions() > 0
 	v.DeletesOnly = e.deletions() == len(e.calls)
 	v.CanDisable = e.canDisable && e.state == CardWaiting
 	v.NoRollback, v.CannotUndo, v.Undone = e.noRollback, !e.undoReturns(), e.undone
 	v.Offset = e.offset
-	if len(e.rest) > 0 && (e.state == CardWaiting || e.state == CardRunning) {
+	switch {
+	case len(e.rest) == 0:
+	case e.state == CardWaiting || e.state == CardRunning:
 		next := &entry{calls: batchParts(e.rest)[0]}
 		v.Next = &NextPart{Calls: len(e.rest), Deletes: next.deletions() > 0, Dangerous: next.dangerous()}
+	default:
+		for _, c := range e.rest {
+			uses, _ := e.labels.usesOf(c.API, c.Body)
+			v.Rest = append(v.Rest, c.view(uses))
+		}
 	}
 	for i, c := range e.calls {
-		cv := CallView{Label: c.Label, Method: c.Method, API: c.API, Class: c.class, Uses: e.uses[i]}
-		if c.Body != nil {
-			if b, err := json.MarshalIndent(json.RawMessage(marshalText(c.Body)), "", "  "); err == nil {
-				cv.Body = string(b)
-			}
-		}
+		cv := c.view(e.uses[i])
 		if r := e.results[i]; r != nil {
 			cv.Done, cv.Skipped, cv.OK, cv.Status = true, r.Skipped, r.OK(), r.Status
 			if r.Disabled {
@@ -282,6 +293,16 @@ func (e *entry) view() Entry {
 			}
 		}
 		v.Calls = append(v.Calls, cv)
+	}
+	return v
+}
+
+func (c Call) view(uses []KeyUse) CallView {
+	v := CallView{Label: c.Label, Method: c.Method, API: c.API, Class: c.class, Uses: uses, CannotUndo: !c.undoReturns()}
+	if c.Body != nil {
+		if b, err := json.MarshalIndent(json.RawMessage(marshalText(c.Body)), "", "  "); err == nil {
+			v.Body = string(b)
+		}
 	}
 	return v
 }
@@ -412,9 +433,9 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		if e.labels != current {
 			return f, false
 		}
-		f.Offset = e.offset
+		f.Offset, f.Rest = e.offset, e.rest
 		if e.state == CardWaiting || e.state == CardRunning {
-			f.Rest, f.Carry, f.CarryExtra = e.rest, e.carry, e.carryExtra
+			f.Carry, f.CarryExtra = e.carry, e.carryExtra
 		}
 	case EntryAnswer, EntryData:
 		// A record from before the break has a label table of its own, not kept.

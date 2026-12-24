@@ -225,18 +225,42 @@ func wayBackText(e chatcore.Entry) string {
 	return strings.TrimSpace(text + " " + note)
 }
 
-// returnText — can the lost be brought back. The button is named only while it
-// is there or will be; nothing is said of what is undone or refused.
+// returnText — can the lost be brought back. Nothing is said of what is undone
+// or refused; of what is done — only when it cannot be.
 func returnText(e chatcore.Entry) string {
 	switch {
 	case e.State == chatcore.CardCancelled || e.Undone:
 		return ""
 	case e.CannotUndo:
 		return locale.T("This cannot be undone.")
-	case e.State != chatcore.CardDone || e.OffersUndo:
+	case e.State != chatcore.CardDone:
 		return locale.T("You can bring it back with “Undo all”.")
 	}
 	return ""
+}
+
+// undoNote — what "Undo all" does with what the batch has deleted; empty —
+// nothing was or none of it comes back.
+func undoNote(parts []chatcore.Entry) string {
+	gone, back := 0, 0
+	for _, e := range parts {
+		for _, c := range e.Calls {
+			if risky(c) && c.OK && c.Disabled == "" {
+				gone++
+				if !c.CannotUndo {
+					back++
+				}
+			}
+		}
+	}
+	switch back {
+	case 0:
+		return ""
+	case gone:
+		return locale.T("It brings back what was deleted too.")
+	default:
+		return locale.T("It brings back everything except what cannot be brought back.")
+	}
 }
 
 func limitText(e chatcore.Entry, at time.Time) string {

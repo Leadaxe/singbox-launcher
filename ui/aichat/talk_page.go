@@ -189,18 +189,30 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 			lastNotice = e.ID
 		}
 	}
+	parts, later := batches(v.Entries)
 	for _, e := range v.Entries {
+		if later[e.ID] {
+			continue // it is on the card of the first part
+		}
 		retry := e.ID == lastNotice && v.CanRetry
 		key := p.rowKey(e, retry)
+		for _, part := range parts[e.ID] {
+			if part.ID != e.ID {
+				key += "|" + p.rowKey(part, false)
+			}
+			if part.OffersUndo {
+				key += "|undo" + strconv.FormatBool(v.CanUndo)
+			}
+		}
 		if e.Notice == chatcore.NoticeOwnModel {
 			key += "|own" + strconv.FormatBool(own) + strconv.FormatBool(v.HasPromo)
 		}
-		if e.OffersUndo || e.Kind == chatcore.EntryNotice {
+		if e.Kind == chatcore.EntryNotice {
 			key += "|undo" + strconv.FormatBool(v.CanUndo)
 		}
 		row, ok := p.rows[e.ID]
 		if !ok || row.key != key {
-			row = feedRow{key: key, object: p.newRow(e, retry)}
+			row = feedRow{key: key, object: p.newRow(e, parts[e.ID], retry)}
 			if e.Kind == chatcore.EntryUser && !ok {
 				stick = true // the person wrote: show what comes of it
 			}
@@ -229,6 +241,26 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 	}
 }
 
+// batches — the parts of every batch under the number of its first one, and
+// which entries are not the first.
+func batches(entries []chatcore.Entry) (parts map[int64][]chatcore.Entry, later map[int64]bool) {
+	parts, later = map[int64][]chatcore.Entry{}, map[int64]bool{}
+	first := map[string]int64{}
+	for _, e := range entries {
+		if e.Kind != chatcore.EntryRun {
+			continue
+		}
+		if at, ok := first[e.Run]; ok && e.Offset > 0 {
+			parts[at] = append(parts[at], e)
+			later[e.ID] = true
+			continue
+		}
+		first[e.Run] = e.ID
+		parts[e.ID] = []chatcore.Entry{e}
+	}
+	return parts, later
+}
+
 func sameObjects(a, b []fyne.CanvasObject) bool {
 	if len(a) != len(b) {
 		return false
@@ -251,7 +283,7 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 	if retry {
 		key += "|retry"
 	}
-	for i := range e.Calls {
+	for i := 0; i < len(e.Calls)+len(e.Rest); i++ {
 		if ref := (callRef{e.ID, i}); p.opened[ref] {
 			key += "|" + strconv.Itoa(i)
 			if a := p.answers[ref]; a != nil && a.ready {

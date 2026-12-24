@@ -8,8 +8,9 @@ import (
 
 const enabledSuffix = "/enabled"
 
-// batchParts divides a batch into cards: ordinary actions in a row are one
-// part, deletions and other dangerous calls in a row — another. The order of
+// batchParts divides a batch into the parts that are asked about one by one:
+// ordinary actions in a row are one part, deletions and other dangerous calls in
+// a row — another. The window shows them on one card. The order of
 // the calls stays; a read goes with its neighbours.
 //
 // From a call that stops a core to the one that starts it again is one piece:

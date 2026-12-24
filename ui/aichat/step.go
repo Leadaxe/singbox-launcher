@@ -133,7 +133,7 @@ func (p *talkPage) stepDetails(e chatcore.Entry, c chatcore.CallView, ref callRe
 			}
 			column.Add(compact(container.NewHBox(p.copyAnswer(name, e, ref))))
 		}
-	case c.Done:
+	case c.Done && hasErrors(e):
 		column.Add(hint(locale.T("Not run: the step before it failed.")))
 	case e.State == chatcore.CardRunning:
 		column.Add(hint(locale.T("No answer yet.")))
@@ -141,6 +141,15 @@ func (p *talkPage) stepDetails(e chatcore.Entry, c chatcore.CallView, ref callRe
 		column.Add(hint(locale.T("Not run.")))
 	}
 	return column
+}
+
+func hasErrors(e chatcore.Entry) bool {
+	for _, c := range e.Calls {
+		if len(c.Errors) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func caption(text string) fyne.CanvasObject {
