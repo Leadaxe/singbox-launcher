@@ -14,6 +14,7 @@
 | [TRAFFIC_PROFILER.ru.md](TRAFFIC_PROFILER.ru.md) | Профайлер трафика: что он записывает и как это читать |
 | [MIXINS.ru.md](MIXINS.ru.md) | Миксины: свои правки готового конфига, язык пути, действия, ошибки |
 | [AI_CHAT.ru.md](AI_CHAT.ru.md) | AI-чат: что может AI-помощь, что и куда уходит с компьютера, что хранит сервер |
+| [AI_POLICY.ru.md](AI_POLICY.ru.md) | Политика работы с ИИ: кто готовит ответы, что может взять AI-помощь, кому уходят данные и сколько хранятся |
 | [DAEMON_AND_REMOTE.ru.md](DAEMON_AND_REMOTE.ru.md) | Ядро в режиме демона, привязка и управление удалёнными машинами |
 | [Protocols.ru.md](Protocols.ru.md) | Протоколы и форматы ссылок: build-теги, массивы Xray JSON, ссылки для обмена, формы ввода помимо ссылок |
 | [RDP_OPENGL.ru.md](RDP_OPENGL.ru.md) | Windows Server или машина без GPU по RDP: окно не появляется |

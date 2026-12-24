@@ -251,6 +251,7 @@ the release page in the browser. Every release carries `checksums.txt`.
   derived from the hardware. Sending is turned off in the settings, for all
   subscriptions or for one.
 - To Cloudflare, only when the user asks for WARP: the registration request with a public key generated on the device (`api.devices.cloudflare.com`, then `api.cloudflareclient.com`). Private keys stay on the device.
+- The AI chat, while it is connected: messages and the data the assistant took go to the L×Box chat server; with your own key, to the AI service you chose as well. Keys and passwords in the settings are replaced with labels. In detail: [AI Policy](AI_POLICY.md) and [what leaves the computer](AI_CHAT.md#what-leaves-the-computer-and-when).
 - There is no telemetry and no analytics.
 
 ### 9.4 Files of the user
@@ -259,6 +260,7 @@ the release page in the browser. Every release carries `checksums.txt`.
 |---|---|
 | mTLS keys of the daemon client | `0600`, folder `0700` |
 | LX Backup file | `0600` |
+| Files of the AI chat, `bin/ai_chat` (the promo code, your own keys, the conversation with its table of labels) | `0600`, directory `0700` |
 | `settings.json` (holds the Debug API token), `state.json`, `config.json`, the registry of remote machines | `0644` |
 
 ### 9.5 `lxbox://` links

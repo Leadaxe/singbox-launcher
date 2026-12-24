@@ -14,6 +14,7 @@ pair (`NAME.ru.md`).
 | [TRAFFIC_PROFILER.md](TRAFFIC_PROFILER.md) | The Traffic Profiler: what it records and how to read it |
 | [MIXINS.md](MIXINS.md) | Mixins: your own edits of the finished config, the path language, actions, errors |
 | [AI_CHAT.md](AI_CHAT.md) | The AI chat: what the assistant may do, what leaves the computer and where it goes, what the server keeps |
+| [AI_POLICY.md](AI_POLICY.md) | AI policy: who prepares the answers, what the assistant may take, who receives the data and how long it is kept |
 | [DAEMON_AND_REMOTE.md](DAEMON_AND_REMOTE.md) | Running the core as a daemon, pairing and managing remote machines |
 | [Protocols.md](Protocols.md) | Protocols and link formats: build tags, Xray JSON arrays, share links, input forms that are not links |
 | [RDP_OPENGL.md](RDP_OPENGL.md) | Windows Server or a machine without a GPU over RDP: the window does not appear |

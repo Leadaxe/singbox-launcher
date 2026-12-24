@@ -150,6 +150,8 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 ### Power tools
 
+- **AI chat** — an optional assistant in the launcher: it finds why a site does not open, explains your rules and changes the settings, on this computer and on connected machines. It works with a promo code or with your own key: Google or any service with an API of the OpenAI format. [How it works](docs/AI_CHAT.md) · [AI Policy](docs/AI_POLICY.md)
+- **Mixins** — your own edits of the finished config, applied last on every build: a path, an action and a JSON value. [Description](docs/MIXINS.md)
 - **Debug API** — local HTTP API (about 70 local methods plus the `/remote/*` and `/daemon/*` groups; bearer-auth, off by default) for state read/write, action triggers, traffic capture control. See [Headless control plane](#headless-control-plane--debug-api).
 - **Configurator** — visual editor with the tabs Sources / Directions / Rules / DNS / Settings / Mixins / Final, schema validation, named state snapshots and atomic save. The Configurator of a paired remote machine starts with a **Target** tab: the machine's OS, architecture and gateway mode.
 - **LX Backup** — carry settings between the desktop launcher and LxBox on your phone: *Configurator → Final → Backup* exports subscriptions, servers, rules, DNS and portable variables into one file and imports one back. What the receiving side does not understand is left out with a warning. A server from the file whose name is taken here gets "#2", and the file's rules, DNS servers and detours follow it; if it is unclear which server a rule means, the rule comes in turned off with a warning.
