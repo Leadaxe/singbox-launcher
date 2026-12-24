@@ -629,7 +629,7 @@ func (l *secretLabels) indexLink(link string, parts []linkPart) {
 	}
 	texts := []string{link}
 	// A link is printed in errors without its fragment.
-	if i := strings.IndexByte(link, '#'); i > 0 {
+	if i := strings.IndexByte(link, '#'); i > parts[0].from {
 		texts = append(texts, link[:i])
 	}
 	for _, text := range texts {
