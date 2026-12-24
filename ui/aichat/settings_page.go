@@ -202,7 +202,7 @@ func (p *settingsPage) update(v chatcore.View) {
 	if v.HasPromo {
 		p.offHint.SetText(locale.T("The conversation is removed from this device, the code can be used again."))
 	} else {
-		p.offHint.SetText(locale.T("The conversation and the key are removed from this device."))
+		p.offHint.SetText(locale.T("The conversation and the saved API keys of all your models are removed from this device."))
 	}
 	setEnabled(p.turnOff, !v.Applying)
 	p.relayout()
@@ -232,8 +232,8 @@ func (p *settingsPage) askTurnOff() {
 	if p.view.HasPromo {
 		text = locale.T(turnOffText)
 	}
-	if p.view.Own != nil {
-		text += " " + locale.T("The API key of your model is removed too.")
+	if p.view.HasOwnKeys {
+		text += " " + locale.T("The saved API keys of all your models are removed too.")
 	}
 	p.w.ask(locale.T("Turn off the AI chat?"), text, locale.T("Turn off"), true, func() {
 		p.turnOff.Disable()

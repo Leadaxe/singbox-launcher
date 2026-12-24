@@ -274,6 +274,9 @@ type View struct {
 	HasPromo bool `json:"has_promo"`
 	// Own — the connected own model, nil — there is none.
 	Own *OwnView `json:"own_model,omitempty"`
+	// HasOwnKeys — keys of own models are saved, connected or not: TurnOff erases
+	// all of them.
+	HasOwnKeys bool `json:"has_own_keys"`
 	// Closed — the code was revoked while the person was in the chat: the
 	// conversation stays on the screen, the input gives way to "Enter another
 	// code" (EnterAnotherCode).
@@ -319,7 +322,7 @@ func (c *Controller) View() View {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	v := View{
-		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), Closed: c.closed,
+		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), HasOwnKeys: len(c.device.ownKeys()) > 0, Closed: c.closed,
 		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(), CanStop: c.canStop(),
 		CanRetry: !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
 			(c.step != nil || c.hasToSend() || len(c.asks) > 0 || c.unchecked()),

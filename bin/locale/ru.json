@@ -8774,8 +8774,8 @@
   "Own model": {
     "value": "Своя модель"
   },
-  "The API key of your model is removed too.": {
-    "value": "API-ключ вашей модели тоже удалится."
+  "The saved API keys of all your models are removed too.": {
+    "value": "Сохранённые API-ключи всех ваших моделей тоже удалятся."
   },
   "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
     "value": "Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
@@ -8786,8 +8786,8 @@
   "The code comes from the L×Box developer.": {
     "value": "Код выдаёт разработчик L×Box."
   },
-  "The conversation and the key are removed from this device.": {
-    "value": "Разговор и ключ удаляются с этого устройства."
+  "The conversation and the saved API keys of all your models are removed from this device.": {
+    "value": "Разговор и сохранённые API-ключи всех ваших моделей удаляются с этого устройства."
   },
   "The key stays on this device. The conversation is kept on our server for 30 days.": {
     "value": "Ключ остаётся на устройстве. Переписка хранится на нашем сервере 30 дней."
