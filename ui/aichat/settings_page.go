@@ -123,7 +123,7 @@ func (p *settingsPage) updateWho(v chatcore.View) {
 	code, own := p.w.chat.AccessCode(), v.Own != nil && v.Own.On
 	key := code + "|" + strconv.FormatBool(v.HasPromo) + strconv.FormatBool(own)
 	if v.Own != nil {
-		key += "|" + string(v.Own.Level)
+		key += "|" + v.Own.Name + "|" + string(v.Own.Level)
 	}
 	if key == p.whoKey {
 		return
@@ -135,11 +135,11 @@ func (p *settingsPage) updateWho(v chatcore.View) {
 		button := fynewidget.NewCopyButton(locale.T("Copy"), func() (string, bool) { return code, true })
 		promo = choice(!own, locale.T("Promo code"), hint(code), container.NewCenter(button), func() { p.w.chat.SetOwnOn(false) })
 	}
-	model := choice(false, locale.T("Connect your own model"), hint(locale.T("Your Google API key, no promo code.")), nil,
+	model := choice(false, locale.T("Connect your own model"), hint(locale.T("Your key of Google or another service, no promo code.")), nil,
 		func() { p.w.open(pageOwn) })
 	if v.Own != nil {
 		edit := widget.NewButtonWithIcon(locale.T("Edit"), theme.DocumentCreateIcon(), func() { p.w.open(pageOwn) })
-		model = choice(own, locale.T("Own model"), hint(chatcore.OwnProvider+", "+levelName(v.Own.Level)),
+		model = choice(own, locale.T("Own model"), hint(v.Own.Name+", "+levelName(v.Own.Level)),
 			container.NewCenter(edit), func() { p.w.chat.SetOwnOn(true) })
 	}
 	p.who.Objects = []fyne.CanvasObject{promo, model}
@@ -197,7 +197,7 @@ func (p *settingsPage) update(v chatcore.View) {
 	setVisible(p.ownBox, own)
 	if own {
 		p.ownLevel.SetText(levelName(v.Own.Level))
-		p.ownLevel.SetIcon(ownLevelIcons[v.Own.Level])
+		p.ownLevel.SetIcon(ownLevelIcon(v.Own))
 	}
 	if v.HasPromo {
 		p.offHint.SetText(locale.T("The conversation is removed from this device, the code can be used again."))

@@ -126,6 +126,10 @@ type reply struct {
 	// lostPath — the provider was not reached and by what way; filled by the
 	// exchange, the server knows only that there was no answer.
 	lostPath PathKind
+	// provider — the name of the service of the own model that was asked.
+	provider string
+	// words — what its last refusal said, without the key.
+	words string
 }
 
 // parseReply — false when this is not an answer of the chat server: a proxy

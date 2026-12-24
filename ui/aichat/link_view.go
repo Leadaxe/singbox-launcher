@@ -24,7 +24,8 @@ type linkView struct {
 	content *fyne.Container
 	changed func()
 	running bool
-	number  int // of the run: lines of the one before are not shown
+	checked func(chatcore.LinkCheck) // may be nil: the check has moved on
+	number  int                      // of the run: lines of the one before are not shown
 }
 
 func newLinkView(w *chatWindow, changed func()) *linkView {
@@ -59,6 +60,9 @@ func (l *linkView) run(in *chatcore.OwnInput) {
 			l.content.Objects = linkLines(c)
 			l.content.Refresh()
 			l.running = c.Running
+			if l.checked != nil {
+				l.checked(c)
+			}
 			l.changed()
 		})
 	}
@@ -66,7 +70,6 @@ func (l *linkView) run(in *chatcore.OwnInput) {
 }
 
 func linkLines(c chatcore.LinkCheck) []fyne.CanvasObject {
-	model := locale.Tf("%s model", chatcore.OwnProvider)
 	if c.Server == nil {
 		return []fyne.CanvasObject{linkLine(waitIcon(), locale.T("L×Box server: checking…"), "")}
 	}
@@ -79,15 +82,16 @@ func linkLines(c chatcore.LinkCheck) []fyne.CanvasObject {
 		}
 		text += " · " + seconds(s.Took)
 	}
+	model := locale.Tf("%s model", c.Provider)
 	lines := []fyne.CanvasObject{linkLine(resultIcon(s.OK), text+" · "+pathVia(s.Path), "")}
 	switch {
 	case !c.WithModel:
 	case !s.OK:
 		lines = append(lines, linkLine(theme.NewDisabledResource(theme.ContentRemoveIcon()),
 			locale.Tf("%s: not checked, no connection to the L×Box server", model), ""))
-	case c.Model == nil:
+	case c.Running && (c.Model == nil || !c.Model.Tools): // another one may fit
 		lines = append(lines, linkLine(waitIcon(), locale.Tf("%s: checking…", model), ""))
-	default:
+	case c.Model != nil:
 		lines = append(lines, modelLine(model, *c.Model))
 	}
 	return lines
@@ -172,19 +176,27 @@ func pathVia(p chatcore.PathKind) string {
 	}
 }
 
-// noLinkText — the provider was not reached: a whole sentence for the chat.
-func noLinkText(p chatcore.PathKind) string {
+// providerName — of a notice; one of an older build does not say it.
+func providerName(name string) string {
+	if name == "" {
+		return chatcore.OwnServiceOf(chatcore.ServiceGoogle).Name
+	}
+	return name
+}
+
+// noLinkText — the service was not reached: a whole sentence for the chat.
+func noLinkText(name string, p chatcore.PathKind) string {
 	switch p {
 	case chatcore.PathVPN:
-		return locale.Tf("No connection to %s through the VPN. Choose another server.", chatcore.OwnProvider)
+		return locale.Tf("No connection to %s through the VPN. Choose another server.", name)
 	case chatcore.PathProxy:
-		return locale.Tf("No connection to %s through the proxy of the environment. Check that proxy.", chatcore.OwnProvider)
+		return locale.Tf("No connection to %s through the proxy of the environment. Check that proxy.", name)
 	case chatcore.PathOutside:
-		return locale.Tf(noLinkOutsideText, chatcore.OwnProvider)
+		return locale.Tf(noLinkOutsideText, name)
 	case chatcore.PathVPNOff:
-		return locale.Tf("No connection to %s. Try turning on the VPN.", chatcore.OwnProvider)
+		return locale.Tf("No connection to %s. Try turning on the VPN.", name)
 	default:
-		return locale.Tf("No connection to %s.", chatcore.OwnProvider)
+		return locale.Tf("No connection to %s.", name)
 	}
 }
 
@@ -291,12 +303,14 @@ func (w *chatWindow) showUsage() {
 			box.Add(row(name, own.TodayByModel[name]))
 		}
 	}
-	box.Add(hint(locale.Tf("Only this chat is counted here. The numbers in your %s account may differ.", chatcore.OwnProvider)))
-	box.Add(container.NewHBox(limitsButton()))
+	box.Add(hint(locale.Tf("Only this chat is counted here. The numbers in your %s account may differ.", own.Name)))
+	if own.LimitsPage != "" {
+		box.Add(container.NewHBox(limitsButton(own)))
+	}
 	dialog.NewCustom(locale.T("Model usage"), locale.T("Close"),
 		container.NewGridWrap(fyne.NewSize(width, settle(box, width)), box), w.win).Show()
 }
 
-func limitsButton() *widget.Button {
-	return widget.NewButton(locale.Tf("Your limits at %s", chatcore.OwnProvider), func() { openURL(chatcore.OwnLimitsPage) })
+func limitsButton(own *chatcore.OwnView) *widget.Button {
+	return widget.NewButton(locale.Tf("Your limits at %s", own.Name), func() { openURL(own.LimitsPage) })
 }

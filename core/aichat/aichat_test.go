@@ -592,7 +592,7 @@ func checkKeyNames(t *testing.T) {
 	}
 	l := newSecretLabels()
 	l.collect(state(node("a", 1), node("b", 1), node("c", 2)))
-	saved := l.toFile("")
+	saved := l.toFile(nil)
 	data, err := json.Marshal(saved)
 	if err != nil {
 		t.Fatal(err)
@@ -601,7 +601,7 @@ func checkKeyNames(t *testing.T) {
 	if err := json.Unmarshal(data, &file); err != nil {
 		t.Fatal(err)
 	}
-	if l, err = labelsFromFile(file, ""); err != nil {
+	if l, err = labelsFromFile(file, nil); err != nil {
 		t.Fatal(err)
 	}
 	l.collect(state(node("d", 3), node("c", 2), node("a", 1)))

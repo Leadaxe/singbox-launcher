@@ -3,6 +3,9 @@ package aichat
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptrace"
@@ -11,52 +14,29 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"singbox-launcher/internal/debuglog"
 )
 
-// The own model: the person's key of a provider in place of a promo code. The
+// The own model: the person's key of a service in place of a promo code. The
 // chat server writes the requests to the model, the launcher sends them with
 // the key, which never goes to the server.
 
-// The only provider.
-const (
-	OwnProvider = "Google"
-	// OwnKeyPage — where the person gets a key, OwnLimitsPage — where its limits
-	// are seen.
-	OwnKeyPage    = "https://aistudio.google.com/apikey"
-	OwnLimitsPage = "https://aistudio.google.com/rate-limit"
-)
-
-// ownModelURL — the path of a request is added to it. The address is never
-// taken from an answer of the server: the key goes there. A variable only for a
-// build with -ldflags -X that is checked against a stand-in.
-var ownModelURL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-
-// ownModels — the models tried with the chat, by strength, in the order they
-// are asked; the same list as in L×Box. A new model is a new name here and
-// nowhere else; a level without models is not offered.
-var ownModels = map[Level][]string{
-	LevelMedium: {"gemini-3-flash-preview"},
-	LevelLow:    {"gemini-3.5-flash-lite", "gemini-3.1-flash-lite"},
-}
-
 var levelsUp = []Level{LevelLow, LevelMedium, LevelHigh}
 
-// OwnLevel — a row of the choice of the strength.
+// OwnLevel — a level and its models in the order they are asked.
 type OwnLevel struct {
 	Level  Level    `json:"level"`
 	Models []string `json:"models"`
 }
 
-// OwnLevels — what the person chooses from, Low first.
-func OwnLevels() []OwnLevel {
+// levels — what the person chooses from, Low first: the levels with models.
+func (o ownModel) levels() []OwnLevel {
 	var out []OwnLevel
 	for _, l := range levelsUp {
-		if len(ownModels[l]) > 0 {
-			out = append(out, OwnLevel{l, append([]string(nil), ownModels[l]...)})
+		if m := o.models(l); len(m) > 0 {
+			out = append(out, OwnLevel{l, append([]string(nil), m...)})
 		}
 	}
 	return out
@@ -69,67 +49,75 @@ func validOwnLevel(l Level) Level {
 	return LevelLow
 }
 
-// nearestOwnLevel — the chosen level or, when it has no models, the nearest
-// one below.
-func nearestOwnLevel(l Level) Level {
+// nearestLevel — the chosen level or, when it has no models, the nearest one
+// below.
+func (o ownModel) nearestLevel() Level {
 	out := LevelLow
 	for _, x := range levelsUp {
-		if len(ownModels[x]) > 0 {
+		if len(o.models(x)) > 0 {
 			out = x
 		}
-		if x == l {
+		if x == o.Level {
 			break
 		}
 	}
 	return out
 }
 
-// ownModel — the key and the chosen strength.
-type ownModel struct {
-	Key string `json:"key"`
-	// Level — with which models to begin; the promo code has a level of its own.
-	Level Level `json:"level"`
-	// On — it answers; false — it is set up, but the promo code answers.
-	On bool `json:"on"`
-}
-
 // queue — whom to ask in turn: from the chosen level down to the end.
 func (o ownModel) queue() []string {
 	var out []string
-	from := nearestOwnLevel(o.Level)
+	seen, from, on := map[string]bool{}, o.nearestLevel(), false
 	for i := len(levelsUp) - 1; i >= 0; i-- {
-		if levelsUp[i] == from || len(out) > 0 {
-			out = append(out, ownModels[levelsUp[i]]...)
+		on = on || levelsUp[i] == from
+		if !on {
+			continue
+		}
+		for _, m := range o.models(levelsUp[i]) {
+			if !seen[m] {
+				seen[m] = true
+				out = append(out, m)
+			}
 		}
 	}
 	return out
 }
 
-// forServer — what the chat server is told, the same for a whole step.
+// all — every model of the service, from Low up.
+func (o ownModel) all() []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, l := range levelsUp {
+		for _, m := range o.models(l) {
+			if !seen[m] {
+				seen[m] = true
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
+// forServer — what the chat server is told, the same for a whole step: neither
+// the key nor the address.
 func (o ownModel) forServer() map[string]any {
 	return map[string]any{"model": o.queue()[0], "auto": true}
 }
 
-// CleanKey — a key is copied with spaces and line breaks.
-func CleanKey(raw string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return -1
-		}
-		return r
-	}, raw)
-}
-
 var modelPathRe = regexp.MustCompile(`^[\w-][\w.-]*(/[\w-][\w.-]*)*$`)
 
-// modelEndpoint — "" when the path is not a plain relative one: a full address
-// or `..` would take the key to a foreign place.
-func modelEndpoint(path any) string {
+// endpoint — where a request goes: the address is of the same record as the key
+// and never of an answer of the server. "" when the path is not a plain relative
+// one: a full address or `..` would take the key to a foreign place.
+func (o ownModel) endpoint(path any) string {
 	p, _ := path.(string)
 	if !modelPathRe.MatchString(p) || strings.Contains(p, "..") {
 		return ""
 	}
-	return strings.TrimRight(ownModelURL, "/") + "/" + p
+	if o.base() == "" {
+		return ""
+	}
+	return o.base() + "/" + p
 }
 
 // hideKey — a text without the key. parts — without its pieces too: a refusal
@@ -266,7 +254,10 @@ type modelAnswer struct {
 	another bool
 	// noConnection — the provider was not reached at all.
 	noConnection bool
-	took         time.Duration
+	// words — why the service refused, without the key: the chat server does not
+	// give them back when it takes the refusal for a bad key.
+	words string
+	took  time.Duration
 }
 
 // ask does a request of the server. A model that refused gives way to the next
@@ -280,7 +271,11 @@ func (m *modelCaller) ask(own ownModel, request map[string]any, q *modelQueue, r
 			body[k] = v
 		}
 		body["model"] = models[i]
-		a := m.askOne(ctx, own.Key, request, body, models[i], i == len(models)-1, retry, conversation)
+		if !strings.HasPrefix(models[i], "gemini-") {
+			// The server set it by the first name of the queue.
+			delete(body, "reasoning_effort")
+		}
+		a := m.askOne(ctx, own, request, body, models[i], i == len(models)-1, retry, conversation)
 		if !a.ok && !a.another {
 			q.stop()
 		}
@@ -299,16 +294,23 @@ func (m *modelCaller) ask(own ownModel, request map[string]any, q *modelQueue, r
 // aboutKeyRe — the signs the chat server goes by too.
 var aboutKeyRe = regexp.MustCompile(`(?i)UNAUTHENTICATED|API_KEY_INVALID|\b(api|auth)[ _-]?key\b|invalid_api_key`)
 
+// aboutPlaceRe — Google does not work where the person is: none of its models
+// will answer.
+var aboutPlaceRe = regexp.MustCompile(`(?i)location is not supported`)
+
 // anotherHelps — a limit, an overload, no such model, a request it does not
-// take. A bad key is not accepted by any.
-func anotherHelps(status int, body []byte) bool {
-	return status == http.StatusTooManyRequests || status == http.StatusNotFound || status >= 500 ||
+// take. A bad key is not accepted by any. A custom address refuses a model that
+// is not paid for or not allowed to this key by 402 and 403.
+func anotherHelps(status int, body []byte, custom bool) bool {
+	return custom && (status == http.StatusPaymentRequired || status == http.StatusForbidden) ||
+		status == http.StatusTooManyRequests || status == http.StatusNotFound || status >= 500 ||
 		status == http.StatusBadRequest && !aboutKeyRe.Match(body)
 }
 
-func (m *modelCaller) askOne(ctx context.Context, key string, request, body map[string]any, model string, last, retry bool, conversation string) modelAnswer {
+func (m *modelCaller) askOne(ctx context.Context, own ownModel, request, body map[string]any, model string, last, retry bool, conversation string) modelAnswer {
 	none := modelAnswer{event: map[string]any{"id": request["id"], "status": 0, "body": nil}}
-	endpoint := modelEndpoint(request["path"])
+	key, custom := own.Key, own.service().Custom
+	endpoint := own.endpoint(request["path"])
 	if endpoint == "" {
 		debuglog.WarnLog("%s: the path of the request is refused", modelRequestLabel)
 		return none
@@ -333,7 +335,8 @@ func (m *modelCaller) askOne(ctx context.Context, key string, request, body map[
 			m.used(model, tokensOf(answer), conversation)
 			return modelAnswer{
 				event: map[string]any{"id": request["id"], "status": status, "body": answer},
-				ok:    status >= 200 && status < 300, another: anotherHelps(status, raw), took: took,
+				ok:    status >= 200 && status < 300, another: anotherHelps(status, raw, custom), took: took,
+				words: refusalWords(status, raw, key),
 			}
 		}
 		if ctx.Err() != nil {
@@ -342,7 +345,7 @@ func (m *modelCaller) askOne(ctx context.Context, key string, request, body map[
 		if connected {
 			m.used(model, 0, conversation)
 		}
-		debuglog.WarnLog("%s %s: no answer, connected: %v (%s)", modelRequestLabel, model, connected, hideKey(errKind(err), key, true))
+		debuglog.WarnLog("%s %s: no answer, connected: %v (%s)", modelRequestLabel, model, connected, own.journalError(err))
 		// The connection was there and no answer: the model is silent, not the
 		// network.
 		none.another, none.noConnection = connected, !connected
@@ -360,13 +363,19 @@ func (m *modelCaller) askOne(ctx context.Context, key string, request, body map[
 // post — connected tells a break before the connection was ready, TLS
 // included, from a silence after it.
 func (m *modelCaller) post(ctx context.Context, endpoint, key string, data []byte) (status int, body []byte, connected bool, err error) {
+	return m.do(ctx, http.MethodPost, endpoint, key, data)
+}
+
+func (m *modelCaller) do(ctx context.Context, method, endpoint, key string, data []byte) (status int, body []byte, connected bool, err error) {
 	var got atomic.Bool
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { got.Store(true) }})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(data))
 	if err != nil {
 		return 0, nil, false, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if data != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("User-Agent", m.userAgent)
 	req.Header.Set("Authorization", "Bearer "+key)
 	resp, err := m.http.Do(req)
@@ -391,12 +400,154 @@ func answerBody(status int, raw []byte, key string) any {
 	return v
 }
 
+// refusalWords — the words of a refusal without the key; "" — none or not a
+// refusal.
+func refusalWords(status int, raw []byte, key string) string {
+	const most = 300
+	if status >= 200 && status < 300 || !utf8.Valid(raw) {
+		return ""
+	}
+	v, err := decodeJSON([]byte(hideKey(string(raw), key, true)))
+	if err != nil {
+		return ""
+	}
+	if list, ok := v.([]any); ok && len(list) > 0 {
+		v = list[0]
+	}
+	j, _ := v.(map[string]any)
+	words := textOf(j, "error")
+	if e, ok := j["error"].(map[string]any); ok {
+		words = textOf(e, "message")
+	}
+	for _, field := range []string{"message", "detail"} {
+		if words == "" {
+			words = textOf(j, field)
+		}
+	}
+	if r := []rune(words); len(r) > most {
+		words = string(r[:most])
+	}
+	return words
+}
+
+// journalError — the journals go to the chat server on request, and the text of
+// an error names the host: of a custom address only its kind is written.
+func (o ownModel) journalError(err error) string {
+	if !o.service().Custom {
+		return hideKey(errKind(err), o.Key, true)
+	}
+	for next := err; next != nil; next = errors.Unwrap(next) {
+		err = next
+	}
+	return fmt.Sprintf("%T", err)
+}
+
 func tokensOf(body any) int {
 	m, _ := body.(map[string]any)
 	usage, _ := m["usage"].(map[string]any)
 	in, _ := number(usage["prompt_tokens"])
 	out, _ := number(usage["completion_tokens"])
 	return int(in + out)
+}
+
+// ─── the list of models ───
+
+// ListState — how a request for the list ended.
+type ListState string
+
+const (
+	ListReceived     ListState = "received"
+	ListNone         ListState = "none" // the service has no list
+	ListKeyRefused   ListState = "key_refused"
+	ListNoConnection ListState = "no_connection"
+)
+
+// ListedModel — a model of the list. Tools — whether it calls functions, nil —
+// the service does not say.
+type ListedModel struct {
+	Name  string `json:"name"`
+	Tools *bool  `json:"tools,omitempty"`
+}
+
+// ModelList — the models of a service. Address — the one that answered: it may
+// differ from the entered one by its path.
+type ModelList struct {
+	State   ListState     `json:"state"`
+	Address string        `json:"address"`
+	Models  []ListedModel `json:"models,omitempty"`
+}
+
+const listTimeout = 20 * time.Second
+
+// addressPaths — where the API of the OpenAI format is on a host entered without
+// a path or with a wrong one; the second is of a proxy to the native API of
+// Google.
+var addressPaths = []string{"/v1", "/v1beta/openai"}
+
+// list asks for the models. The key goes to the origin it was entered for and
+// nowhere else: a redirect is not followed.
+func (m *modelCaller) list(ctx context.Context, own ownModel) ModelList {
+	ctx, cancel := context.WithTimeout(ctx, listTimeout)
+	defer cancel()
+	bases := []string{own.base()}
+	if own.service().Custom {
+		for _, p := range addressPaths {
+			if b := addressOrigin(own.Address) + p; b != own.Address {
+				bases = append(bases, b)
+			}
+		}
+	}
+	for _, base := range bases {
+		status, raw, _, err := m.do(ctx, http.MethodGet, base+"/models", own.Key, nil)
+		if err != nil {
+			debuglog.WarnLog("%s list: no answer (%s)", modelRequestLabel, own.journalError(err))
+			return ModelList{State: ListNoConnection, Address: own.base()}
+		}
+		models := modelsIn(raw)
+		debuglog.InfoLog("%s list -> %d, %d models", modelRequestLabel, status, len(models))
+		switch {
+		case status == http.StatusOK && len(models) > 0:
+			return ModelList{State: ListReceived, Address: base, Models: models}
+		case status == http.StatusUnauthorized, status == http.StatusForbidden,
+			status == http.StatusBadRequest && aboutKeyRe.Match(raw):
+			return ModelList{State: ListKeyRefused, Address: own.base()}
+		case status == http.StatusNotFound, status == http.StatusOK: // a page of a site
+			continue
+		}
+		break
+	}
+	return ModelList{State: ListNone, Address: own.base()}
+}
+
+func modelsIn(raw []byte) []ListedModel {
+	var j struct {
+		Data []struct {
+			ID         string    `json:"id"`
+			Parameters *[]string `json:"supported_parameters"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &j) != nil {
+		return nil
+	}
+	var out []ListedModel
+	seen := map[string]bool{}
+	for _, d := range j.Data {
+		name := strings.TrimPrefix(d.ID, "models/") // Google
+		if !GoodModelName(name) || seen[name] {
+			continue
+		}
+		seen[name] = true
+		one := ListedModel{Name: name}
+		if d.Parameters != nil {
+			tools := false
+			for _, p := range *d.Parameters {
+				tools = tools || p == "tools"
+			}
+			one.Tools = &tools
+		}
+		out = append(out, one)
+	}
+	return out
 }
 
 // ─── the usage ───

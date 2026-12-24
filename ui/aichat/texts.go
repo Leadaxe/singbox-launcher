@@ -161,7 +161,7 @@ func noticeText(e chatcore.Entry) string {
 		return locale.T("The limit of this promo code is used up.")
 	case chatcore.NoticeOwnModel:
 		if e.Path != "" {
-			return noLinkText(e.Path)
+			return noLinkText(providerName(e.Provider), e.Path)
 		}
 		return strings.TrimSpace(e.Text + "\n" + e.Detail)
 	case chatcore.NoticeRevoked:

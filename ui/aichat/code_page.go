@@ -29,7 +29,7 @@ func newStartPage(w *chatWindow) *startPage {
 	return &startPage{pageScroll(newColumn(2*theme.Padding(),
 		wrapped(locale.T(introText)),
 		way(theme.MailComposeIcon(), locale.T("Enter promo code"), locale.T("The code comes from the L×Box developer."), pageCode),
-		way(theme.LoginIcon(), locale.T("Connect your own model"), locale.T("Your Google API key, no promo code."), pageOwn),
+		way(theme.LoginIcon(), locale.T("Connect your own model"), locale.T("Your key of Google or another service, no promo code."), pageOwn),
 	))}
 }
 

@@ -503,8 +503,8 @@ func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 			}))
 		}
 		rows := newColumn(theme.Padding(), row)
-		if e.ModelLimit { // on a line of its own: three do not fit a narrow window
-			rows.Add(container.NewHBox(limitsButton()))
+		if page := p.view.Own.LimitsPage; e.ModelLimit && page != "" && providerName(e.Provider) == p.view.Own.Name { // on a line of its own: three do not fit a narrow window
+			rows.Add(container.NewHBox(limitsButton(p.view.Own)))
 		}
 		column.Add(rows)
 	} else if action != nil {

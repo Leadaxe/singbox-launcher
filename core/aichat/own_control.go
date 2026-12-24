@@ -3,6 +3,8 @@ package aichat
 import (
 	"context"
 	"crypto/sha256"
+	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -14,10 +16,23 @@ import (
 type OwnView struct {
 	// On — it answers; false — the promo code does.
 	On bool `json:"on"`
-	// Level — the strength in force: the chosen one may have no models.
-	Level Level `json:"level"`
+	// Service, Address and Name — whom it asks; Name — "Google" or the host of a
+	// custom address. LimitsPage — where the limits of the key are seen, "" — not
+	// known.
+	Service    string `json:"service"`
+	Address    string `json:"address"`
+	Name       string `json:"name"`
+	LimitsPage string `json:"limits_page,omitempty"`
+	// Place — see OwnInput.Place.
+	Place string `json:"-"`
+	// Level — the strength in force: the chosen one may have no models. Levels —
+	// what it is chosen from, Low first.
+	Level  Level      `json:"level"`
+	Levels []OwnLevel `json:"levels"`
 	// Models — who is asked, in turn.
 	Models []string `json:"models"`
+	// Checks — the last outcome of every model since the start of the launcher.
+	Checks map[string]ModelCheck `json:"checks,omitempty"`
 
 	Today        Used            `json:"today"`
 	TodayByModel map[string]Used `json:"today_by_model"`
@@ -26,12 +41,46 @@ type OwnView struct {
 
 // OwnInput — what is entered on the screen of the own model.
 type OwnInput struct {
-	Key   string
+	Service string // "" — Google
+	// Address — of a custom service, as entered.
+	Address string
+	Key     string
+	// Level — "" keeps the saved one, Low for a new service: it is chosen in the
+	// chat.
 	Level Level
+	// Models — the queues; nil — those of the service.
+	Models map[Level][]string
 }
 
 func (i OwnInput) model(on bool) *ownModel {
-	return &ownModel{Key: CleanKey(i.Key), Level: validOwnLevel(i.Level), On: on}
+	s := OwnServiceOf(i.Service)
+	o := &ownModel{Service: s.ID, Key: CleanKey(i.Key), Level: validOwnLevel(i.Level), On: on}
+	if s.Custom {
+		o.Address = CleanAddress(i.Address)
+	}
+	if m := cleanModels(i.Models); i.Models != nil && !reflect.DeepEqual(m, cleanModels(s.Models)) {
+		o.Models = m
+	}
+	return o
+}
+
+// Queue — the models of a level.
+func (i OwnInput) Queue(l Level) []string { return append([]string(nil), i.model(false).models(l)...) }
+
+// Changed — the queues are not those of the service.
+func (i OwnInput) Changed() bool { return i.model(false).Models != nil }
+
+// Ready — it can be checked and connected.
+func (i OwnInput) Ready() bool { return i.model(false).ready() }
+
+// Name — what the texts call the service.
+func (i OwnInput) Name() string { return i.model(false).name() }
+
+// Place — whom a key is given to: with another place the key is another one.
+func (i OwnInput) Place() string { return i.model(false).place() }
+
+func (o ownModel) input() OwnInput {
+	return OwnInput{Service: o.Service, Address: strings.TrimRight(o.base(), "/"), Key: o.Key, Level: o.nearestLevel(), Models: o.Models}
 }
 
 func (c *Controller) ownView() *OwnView {
@@ -39,7 +88,10 @@ func (c *Controller) ownView() *OwnView {
 	if own == nil {
 		return nil
 	}
-	v := &OwnView{On: c.mode() != nil, Level: nearestOwnLevel(own.Level), Models: own.queue()}
+	v := &OwnView{
+		On: c.mode() != nil, Service: own.Service, Address: own.base(), Name: own.name(), Place: own.place(), LimitsPage: own.service().LimitsPage,
+		Level: own.nearestLevel(), Levels: own.levels(), Models: own.queue(), Checks: c.checkedOwn.of(*own),
+	}
 	now, usage := time.Now(), c.usage()
 	v.TodayByModel, v.Conversation = usage.on(now), usage.in(c.id)
 	for _, u := range v.TodayByModel {
@@ -55,20 +107,56 @@ func (c *Controller) usage() modelUsage {
 	return *c.device.OwnUsage
 }
 
-// OwnForm — the key and the strength for the screen: of the connected model or
-// a draft. connected — which of the two.
+// OwnForm — what the screen opens with: the connected model or the service it
+// was left at. connected — which of the two.
 func (c *Controller) OwnForm() (in OwnInput, connected bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
-	own := c.device.Own
-	if own == nil {
-		own = c.device.OwnDraft
+	if own := c.device.Own; own != nil {
+		return own.input(), true
 	}
-	if own == nil {
-		own = &ownModel{Level: LevelLow}
+	service, _, _ := strings.Cut(c.device.OwnChosen, " ")
+	if own := c.device.savedOwn(c.device.OwnChosen); own != nil {
+		return own.input(), false
 	}
-	return OwnInput{Key: own.Key, Level: nearestOwnLevel(own.Level)}, c.device.Own != nil
+	return c.savedForm(service, "")
+}
+
+// OwnFormOf — the saved key and queues of a service: of a custom one by the
+// origin of the address, by an empty address — those used last.
+func (c *Controller) OwnFormOf(service, address string) (in OwnInput, connected bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.load()
+	return c.savedForm(service, address)
+}
+
+func (c *Controller) savedForm(service, address string) (OwnInput, bool) {
+	s := OwnServiceOf(service)
+	own := ownModel{Service: s.ID, Level: LevelLow}
+	if s.Custom {
+		own.Address = CleanAddress(address)
+	}
+	saved := c.device.savedOwn(own.place())
+	if s.Custom && strings.TrimSpace(address) == "" {
+		for i := range c.device.OwnKept {
+			if o := c.device.OwnKept[i]; o.Service == s.ID {
+				saved = &o
+			}
+		}
+		if c.device.Own != nil && c.device.Own.Service == s.ID {
+			saved = c.device.Own
+		}
+	}
+	if saved == nil {
+		return own.input(), false
+	}
+	in := saved.input()
+	if own.Address != "" {
+		in.Address = own.Address // the path is as entered, the key is of the origin
+	}
+	return in, saved == c.device.Own
 }
 
 // hasPromo — the chat was opened with a promo code: the regular mode is there.
@@ -88,17 +176,9 @@ func (c *Controller) mode() *ownModel {
 func (c *Controller) hideChatKeys() {
 	c.labels.collectValue(c.device.Token, OriginOther, "")
 	c.labels.collectValue(c.device.Code, OriginOther, "")
-	c.labels.hideOwnKey(c.ownKey())
-}
-
-func (c *Controller) ownKey() string {
-	switch {
-	case c.device.Own != nil:
-		return c.device.Own.Key
-	case c.device.OwnDraft != nil:
-		return c.device.OwnDraft.Key
+	for _, key := range c.device.ownKeys() {
+		c.labels.hideOwnKey(key)
 	}
-	return ""
 }
 
 // ConnectOwn connects an own model; a chat that is off is turned on by it. The
@@ -108,7 +188,8 @@ func (c *Controller) ConnectOwn(in OwnInput) ActivateResult {
 	defer c.mu.Unlock()
 	c.load()
 	own := in.model(true)
-	if c.entering || own.Key == "" {
+	c.savedLevel(in, own)
+	if c.entering || !own.ready() {
 		return ActivateResult{Code: errBadRequest}
 	}
 	c.entering = true
@@ -127,7 +208,11 @@ func (c *Controller) ConnectOwn(in OwnInput) ActivateResult {
 	if first {
 		c.device.Permissions.Bypass, c.device.Permissions.Change = false, false
 	}
-	c.device.Own, c.device.OwnDraft = own, nil
+	if was := c.device.Own; was != nil && was.place() != own.place() {
+		c.device.keepOwn(*was)
+	}
+	c.device.dropOwn(own.place())
+	c.device.Own, c.device.OwnChosen = own, own.place()
 	c.store.writeDevice(c.device)
 	if !talking {
 		c.welcome()
@@ -140,28 +225,47 @@ func (c *Controller) ConnectOwn(in OwnInput) ActivateResult {
 	return ActivateResult{OK: true}
 }
 
-// KeepOwn saves what is entered on the screen. A connected model takes it at
-// once, an answer that has begun is finished with the old key; before Connect
-// it is a draft the chat does not use. An empty field does not erase the key of
-// a connected model and does erase a draft.
+func (c *Controller) savedLevel(in OwnInput, own *ownModel) {
+	if saved := c.device.savedOwn(own.place()); in.Level == "" && saved != nil {
+		own.Level = saved.Level
+	}
+}
+
+// KeepOwn saves what is entered on the screen. The connected model takes it at
+// once, an answer that has begun is finished with the old key; another service
+// or another origin of the address is saved beside it and the chat does not use
+// it before Connect. An empty field does not erase the key or the models of the
+// connected model and does erase those of the others.
 func (c *Controller) KeepOwn(in OwnInput) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
-	typed := in.model(false)
-	place := &c.device.OwnDraft
-	if own := c.device.Own; own != nil {
-		place, typed.On = &c.device.Own, own.On
+	typed, place := in.model(false), in.Place()
+	c.savedLevel(in, typed)
+	chosen := c.device.OwnChosen != place && !(c.device.OwnChosen == "" && place == ServiceGoogle)
+	switch saved := c.device.savedOwn(place); {
+	case typed.base() == "": // no address yet: there is nothing to tie a key to
+	case saved != nil && saved == c.device.Own:
+		typed.On = saved.On
 		if typed.Key == "" {
-			typed.Key = own.Key
+			typed.Key = saved.Key
 		}
-	} else if c.device.OwnDraft == nil && typed.Key == "" && typed.Level == LevelLow {
+		if !typed.ready() {
+			typed.Models = saved.Models
+		}
+		if !saved.equal(*typed) {
+			c.device.Own, chosen = typed, true
+		}
+	case saved == nil || !saved.equal(*typed):
+		if saved != nil || typed.Key != "" || typed.Models != nil || typed.Address != "" {
+			c.device.keepOwn(*typed)
+			chosen = true
+		}
+	}
+	if !chosen {
 		return
 	}
-	if *place != nil && **place == *typed {
-		return
-	}
-	*place = typed
+	c.device.OwnChosen = place
 	c.hideChatKeys()
 	c.store.writeDevice(c.device)
 	c.changed()
@@ -218,19 +322,24 @@ func (c *Controller) UsePromo() {
 	}
 }
 
-// RemoveOwn deletes the key. With a promo code the chat goes on with it, the
-// conversation stays; without one the chat is turned off. Blocks; false — no
-// connection, nothing has changed.
+// RemoveOwn deletes the key of the connected model, those of the other services
+// stay. With a promo code the chat goes on with it, the conversation stays;
+// without one the chat is turned off. Blocks; false — no connection, nothing has
+// changed.
 func (c *Controller) RemoveOwn() bool {
 	c.CancelCheck()
 	c.mu.Lock()
+	place := ""
+	if c.device.Own != nil {
+		place = c.device.Own.place()
+	}
 	if !c.hasPromo() {
 		c.mu.Unlock()
-		return c.TurnOff()
+		return c.turnOff(place)
 	}
 	defer c.mu.Unlock()
 	if c.device.Own != nil {
-		c.device.Own = nil
+		c.device.Own, c.device.OwnChosen = nil, place
 		c.store.writeDevice(c.device)
 		c.modeChanged(true)
 	}
@@ -306,15 +415,17 @@ type exchange struct {
 
 // newQueue — the next question to the own model begins with the first one.
 func (c *Controller) newQueue() {
-	c.queue, c.queueLevel = &modelQueue{}, ""
+	c.queue, c.queueOwn = &modelQueue{}, ownModel{}
 	if c.device.Own != nil {
-		c.queueLevel = c.device.Own.Level
+		c.queueOwn = *c.device.Own
 	}
 }
 
 func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
 	// A repeat of the same step does not begin the queue again.
-	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage)) || c.queue == nil {
+	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage)) || c.queue == nil ||
+		// Another service, key or list since: how far the old one went says nothing.
+		c.device.Own != nil && !c.device.Own.sameWay(c.queueOwn) {
 		c.newQueue()
 	}
 	c.queueStep = s
@@ -328,8 +439,8 @@ func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
 		route: c.route, keep: !quiet,
 		mode: func() *ownModel {
 			own := c.mode()
-			if own != nil && c.queueLevel != "" {
-				own.Level = c.queueLevel // the strength changed since is for the next message
+			if own != nil && own.sameWay(c.queueOwn) {
+				own.Level = c.queueOwn.Level // the strength changed since is for the next message
 			}
 			return own
 		},
@@ -355,7 +466,7 @@ func (c *Controller) exchange(x *exchange) *reply {
 	// to it at once.
 	failed := map[string]map[string]any{}
 	var lostPath PathKind
-	lost := 0
+	lost, words := 0, "" // of the last refusal
 	for round := 0; round < maxModelRounds; round++ {
 		if now := x.mode(); (now == nil) != (own == nil) {
 			own, results = now, nil // the step begins again in the other mode
@@ -387,6 +498,12 @@ func (c *Controller) exchange(x *exchange) *reply {
 		if len(r.modelRequests) == 0 || x.noModel {
 			if r.modelStatus == 0 {
 				r.lostPath = lostPath
+			}
+			if own != nil {
+				r.provider, r.words = own.name(), words
+				if own.service().Custom && r.detail == "" && r.modelStatus > 0 {
+					r.detail = words
+				}
 			}
 			return r
 		}
@@ -435,7 +552,7 @@ func (c *Controller) exchange(x *exchange) *reply {
 					lostPath = ""
 				}
 				if answers[i].noConnection {
-					lostPath = c.opts.Host.path(ownModelURL) // now: later another way may be chosen
+					lostPath = c.opts.Host.path(asked.base()) // now: later another way may be chosen
 				}
 			}
 		})
@@ -446,6 +563,7 @@ func (c *Controller) exchange(x *exchange) *reply {
 			if answers[i].took > 0 {
 				x.took = answers[i].took
 			}
+			words = answers[i].words
 			if answers[i].ok {
 				x.answers[prints[i]] = answers[i].event
 			}
@@ -496,7 +614,7 @@ func (c *Controller) deliver(x *exchange, body []byte, patient bool) *reply {
 func (c *Controller) addOwnNotice(r *reply) {
 	e := &entry{
 		kind: EntryNotice, notice: NoticeOwnModel, text: r.errorMessage, detail: r.detail,
-		modelLimit: r.errorCode == errOwnModelLimit, path: r.lostPath,
+		modelLimit: r.errorCode == errOwnModelLimit, path: r.lostPath, provider: r.provider,
 	}
 	if r.retryAfter > 0 {
 		e.retryAt = time.Now().Add(r.retryAfter)
@@ -530,7 +648,7 @@ type ModelCheck struct {
 	State ModelState `json:"state"`
 	// Tools — it can call functions; without them it cannot act.
 	Tools bool          `json:"tools"`
-	Model string        `json:"model,omitempty"` // which one answered
+	Model string        `json:"model,omitempty"` // which one was asked
 	Took  time.Duration `json:"took_ns,omitempty"`
 	Path  PathKind      `json:"path,omitempty"`
 	// Offline — the chat server was lost meanwhile. Message — its words, Detail
@@ -547,11 +665,51 @@ type LinkCheck struct {
 	// WithModel — the model is checked too; without the server it is not.
 	WithModel bool         `json:"with_model"`
 	Server    *ServerCheck `json:"server,omitempty"`
-	Model     *ModelCheck  `json:"model,omitempty"`
+	// Provider — the name of the service of the own model.
+	Provider string `json:"provider,omitempty"`
+	// Models — an outcome for every model asked so far, in turn. Model — for the
+	// service as a whole: the first one that fits, otherwise the last one.
+	Models []ModelCheck `json:"models,omitempty"`
+	Model  *ModelCheck  `json:"model,omitempty"`
 }
 
-// CheckLink checks the chat server and, with in, the own model as entered: a
-// conversation of its own that does not touch the current one. show gets every
+// ownChecks — the outcomes of the models of one key at one address.
+type ownChecks struct {
+	place, key string
+	models     map[string]ModelCheck
+}
+
+func (k ownChecks) of(own ownModel) map[string]ModelCheck {
+	if k.place != own.place() || k.key != own.Key {
+		return nil
+	}
+	out := map[string]ModelCheck{}
+	for name, m := range k.models {
+		out[name] = m
+	}
+	return out
+}
+
+// OwnChecks — the last outcomes of the models for the entered key and address.
+func (c *Controller) OwnChecks(in OwnInput) map[string]ModelCheck {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.checkedOwn.of(*in.model(false))
+}
+
+// ListModels asks the service for its models with the entered key. Blocks for
+// the time of the request, holds nothing.
+func (c *Controller) ListModels(ctx context.Context, in OwnInput) ModelList {
+	own := *in.model(false)
+	if own.Key == "" || own.base() == "" {
+		return ModelList{State: ListNone, Address: own.base()}
+	}
+	return c.checks.list(ctx, own)
+}
+
+// CheckLink checks the chat server and, with in, every model of the own service
+// as entered, each in a conversation of its own that does not touch the current
+// one: every model spends a request of the key. show gets every
 // new line. Blocks; a check begun before is dropped.
 func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
 	c.CancelCheck()
@@ -577,9 +735,47 @@ func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
 		tell()
 		return check
 	}
+	own := *in.model(true)
+	check.Provider = own.name()
 	tell()
-	check.Model = c.checkOwn(*in.model(true), current)
+	if !own.ready() {
+		check.Running = false
+		tell()
+		return check
+	}
+	if !c.device.Active {
+		// The server takes a step only from a token it knows; the chat stays off.
+		if _, r := c.register(""); !r.OK {
+			check.Model = &ModelCheck{State: ModelFailed, Offline: r.Offline, Message: r.Message}
+			check.Running = false
+			tell()
+			return check
+		}
+	}
+	outcomes := ownChecks{place: own.place(), key: own.Key, models: map[string]ModelCheck{}}
+	for _, name := range own.all() {
+		one := own
+		one.Level, one.Models = LevelLow, map[Level][]string{LevelLow: {name}}
+		m, more := c.checkOwn(one, current)
+		if !current() {
+			break
+		}
+		m.Model = name
+		// A new slice: the one before is being drawn.
+		check.Models = append(append([]ModelCheck(nil), check.Models...), m)
+		if check.Model == nil || !check.Model.Tools {
+			this := m
+			check.Model = &this
+		}
+		outcomes.models[name] = m
+		c.checkedOwn = outcomes.copied()
+		tell()
+		if !more {
+			break
+		}
+	}
 	check.Running = false
+	c.changed()
 	tell()
 	return check
 }
@@ -592,13 +788,17 @@ func (c *Controller) CancelCheck() {
 	c.checks.cancel()
 }
 
-func (c *Controller) checkOwn(own ownModel, current func() bool) *ModelCheck {
-	if !c.device.Active {
-		// The server takes a step only from a token it knows; the chat stays off.
-		if _, r := c.register(""); !r.OK {
-			return &ModelCheck{State: ModelFailed, Offline: r.Offline, Message: r.Message}
-		}
+func (k ownChecks) copied() ownChecks {
+	out := ownChecks{place: k.place, key: k.key, models: map[string]ModelCheck{}}
+	for name, m := range k.models {
+		out.models[name] = m
 	}
+	return out
+}
+
+// checkOwn — one model. more — it makes sense to check the next one: the key is
+// accepted and there is a connection.
+func (c *Controller) checkOwn(own ownModel, current func() bool) (m ModelCheck, more bool) {
 	x := &exchange{
 		conversation: "c_" + randomString(conversationAlphabet, 24), seq: 1,
 		mode:    func() *ownModel { copied := own; return &copied },
@@ -611,26 +811,28 @@ func (c *Controller) checkOwn(own ownModel, current func() bool) *ModelCheck {
 	})
 	r := c.exchange(x)
 	if r == nil {
-		return &ModelCheck{State: ModelFailed, Offline: true}
+		return ModelCheck{State: ModelFailed, Offline: true}, false
 	}
-	m := &ModelCheck{State: ModelFailed, Took: x.took, Message: r.errorMessage, Detail: r.detail}
+	m = ModelCheck{State: ModelFailed, Took: x.took, Message: r.errorMessage, Detail: r.detail}
 	if r.retryAfter > 0 {
 		m.RetryAt = timePtr(time.Now().Add(r.retryAfter))
 	}
 	m.Path = r.lostPath
 	if m.Path == "" {
-		c.outside(func() { m.Path = c.opts.Host.path(ownModelURL) })
+		c.outside(func() { m.Path = c.opts.Host.path(own.base()) })
 	}
 	tools, answered := r.check["tools"].(bool)
 	switch {
 	case r.lostPath != "":
 		m.State = ModelNoConnection
 	case answered:
-		m.State, m.Tools, m.Model = ModelAnswers, tools, textOf(r.check, "model")
+		m.State, m.Tools, more = ModelAnswers, tools, true
 	case r.modelStatus >= 0:
 		m.State = ModelRefused
+		// 403 of a custom address may be about this model only.
+		more = !aboutPlaceRe.MatchString(r.words) && (r.errorCode != errOwnModelKey || own.service().Custom && r.modelStatus == http.StatusForbidden)
 	}
-	return m
+	return m, more
 }
 
 // register binds this computer to the chat server; no code — for an own model.

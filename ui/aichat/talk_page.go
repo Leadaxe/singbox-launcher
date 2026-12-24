@@ -170,7 +170,7 @@ func (p *talkPage) update(v chatcore.View) {
 	own := v.Own != nil && v.Own.On
 	name, icon, tip := levelName(v.Level), levelIcons[v.Level], ""
 	if own {
-		name, icon, tip = levelName(v.Own.Level), ownLevelIcons[v.Own.Level], ", "+locale.T("Own model")
+		name, icon, tip = levelName(v.Own.Level), ownLevelIcon(v.Own), ", "+locale.T("Own model")
 	}
 	p.level.SetText(name)
 	p.level.SetIcon(icon)

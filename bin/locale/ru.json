@@ -5317,7 +5317,12 @@
     "value": "Service — %s"
   },
   "Service": {
-    "value": "Служба"
+    "value": "Служба",
+    "special": {
+      "1": {
+        "value": "Сервис"
+      }
+    }
   },
   "Service: restart, update the core, pairing, paths and logs": {
     "value": "Service: перезапуск, обновление ядра, сопряжение, пути и логи"
@@ -8727,9 +8732,6 @@
   "Enter the key to connect the model.": {
     "value": "Чтобы подключить модель, введите ключ."
   },
-  "How to get a %s key": {
-    "value": "Как получить ключ %s"
-  },
   "It cannot perform actions.": {
     "value": "Действий выполнять она не сможет."
   },
@@ -8766,17 +8768,11 @@
   "Only this chat is counted here. The numbers in your %s account may differ.": {
     "value": "Здесь только этот чат. В кабинете %s цифры могут отличаться."
   },
-  "Open Google AI Studio": {
-    "value": "Открыть Google AI Studio"
-  },
   "Open Google AI Studio with the button below. You need a Google account.": {
     "value": "Откройте Google AI Studio: кнопка ниже, нужен аккаунт Google."
   },
   "Own model": {
     "value": "Своя модель"
-  },
-  "Provider": {
-    "value": "Поставщик"
   },
   "The API key of your model is removed too.": {
     "value": "API-ключ вашей модели тоже удалится."
@@ -8834,9 +8830,6 @@
   },
   "You do not need to set up payment (Set up billing).": {
     "value": "Оплату (Set up billing) подключать не нужно."
-  },
-  "Your Google API key, no promo code.": {
-    "value": "Ваш API-ключ Google, промокод не нужен."
   },
   "Your limits at %s": {
     "value": "Ваши лимиты в %s"
@@ -8975,5 +8968,91 @@
   },
   "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json.": {
     "value": "При входе на вкладку конфиг собирается целиком в памяти: разбираются источники, проверяются ссылки, цепочки и группы. Файлы не меняются, ядро не перезапускается, итог виден в отчёте ниже. Save записывает настройки и пересобирает рабочий config.json."
+  },
+  "Custom address": {
+    "value": "Свой адрес"
+  },
+  "API address (URL)": {
+    "value": "Адрес API (URL)"
+  },
+  "Protocol: OpenAI-compatible": {
+    "value": "Протокол: OpenAI-совместимый"
+  },
+  "The owner of this address sees your key and the conversation": {
+    "value": "Владелец адреса видит ваш ключ и переписку"
+  },
+  "Get a key": {
+    "value": "Где взять ключ"
+  },
+  "Models": {
+    "value": "Модели"
+  },
+  "Models, tried from top to bottom": {
+    "value": "Модели — пробуем сверху вниз"
+  },
+  "Low (at least one is needed)": {
+    "value": "Низкий (нужна хотя бы одна)"
+  },
+  "Choose or type": {
+    "value": "Выбрать или вписать"
+  },
+  "The service did not send a list of models. Type the names by hand": {
+    "value": "Сервис не отдал список моделей. Впишите имена вручную"
+  },
+  "Fits": {
+    "value": "Подходит"
+  },
+  "Cannot call functions": {
+    "value": "Не умеет вызывать функции"
+  },
+  "Restore defaults": {
+    "value": "Вернуть исходные"
+  },
+  "The service did not accept the key.": {
+    "value": "Сервис не принял ключ."
+  },
+  "Enter an address like https://example.com/v1": {
+    "value": "Введите адрес вида https://example.com/v1"
+  },
+  "Enter the API address.": {
+    "value": "Введите адрес API."
+  },
+  "Add at least one model to Low.": {
+    "value": "Добавьте хотя бы одну модель в «Низкий»."
+  },
+  "Only letters, digits and _ . : / @ ~ + -, up to 120 characters.": {
+    "value": "Только латинские буквы, цифры и _ . : / @ ~ + -, до 120 знаков."
+  },
+  "The model needs a context window of at least 128K tokens": {
+    "value": "Нужна модель с окном от 128 тысяч токенов"
+  },
+  "Shown %d of %d. Type to narrow the list.": {
+    "value": "Показано %d из %d. Начните вводить имя, и список сузится."
+  },
+  "Add “%s”": {
+    "value": "Добавить «%s»"
+  },
+  "Open %s": {
+    "value": "Открыть %s"
+  },
+  "No connection": {
+    "value": "Нет связи"
+  },
+  "The key does not go to our server. The conversation is kept there for 30 days.": {
+    "value": "Ключ на наш сервер не уходит. Разговор хранится там 30 дней."
+  },
+  "Your key of Google or another service, no promo code.": {
+    "value": "Ваш ключ Google или другого сервиса, промокод не нужен."
+  },
+  "The service sent a list: %d models": {
+    "value": {
+      "one": "Сервис отдал список: %d модель",
+      "few": "Сервис отдал список: %d модели",
+      "many": "Сервис отдал список: %d моделей",
+      "other": "Сервис отдал список: %d модели"
+    }
+  },
+  "The service sent a list: 1 model": {
+    "value": "Сервис отдал список: 1 модель"
   }
 }

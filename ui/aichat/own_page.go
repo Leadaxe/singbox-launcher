@@ -1,7 +1,9 @@
 package aichat
 
 import (
+	"context"
 	"strconv"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -14,58 +16,81 @@ import (
 	"singbox-launcher/internal/locale"
 )
 
-// ownPage — the own model: the key, the strength and how to get a key. What is
+// ownPage — the own model: the service, its address and key, the models. What is
 // entered is saved by itself, Connect only turns the model on.
 type ownPage struct {
 	innerPage
 	w *chatWindow
 
-	guide    *widget.Accordion
-	key      *keyEntry
-	levels   *levelList
+	service  *widget.Select
+	address  *lineEntry
+	builtIn  *widget.Label // in place of address when it is not the person's
+	fixed    fyne.CanvasObject
+	warning  fyne.CanvasObject // of a custom address
+	key      *lineEntry
+	getKey   *fyne.Container
+	keyNote  *grayText
+	listLine *fyne.Container
+	models   *modelsView
 	consent  fyne.CanvasObject
-	needKey  *grayText
+	needs    *grayText // what is missing
 	check    *widget.Button
 	connect  *widget.Button
 	remove   *widget.Button
 	failed   *widget.Label
 	link     *linkView
-	level    chatcore.Level
+
+	id string // of the service
+	// place — whom the key in the field is given to: with another one the field
+	// is emptied. "" — no address yet.
+	place    string
 	touched  bool // not touched is not saved
 	filling  bool
 	busy     bool // connecting or deleting
 	active   bool
-	attached bool // the model is connected
+	attached bool // the model on the screen is connected
+
+	listOf   string // the address and the key the list was asked with
+	listStop context.CancelFunc
 }
 
 func newOwnPage(w *chatWindow) *ownPage {
-	p := &ownPage{w: w, failed: wrapped(""), needKey: hint(locale.T("Enter the key to connect the model."))}
+	p := &ownPage{w: w, failed: wrapped(""), needs: hint(""), keyNote: hint(""), listLine: newColumn(0), getKey: newColumn(0)}
 	p.failed.Importance = widget.DangerImportance
 
-	steps := newColumn(-theme.InnerPadding())
-	for i, step := range []string{
-		locale.T("Open Google AI Studio with the button below. You need a Google account."),
-		locale.T("Click Create API key. If it asks for a project, choose Create project, any name will do."),
-		locale.T("Copy the key (Copy key), come back here and paste it."),
-		locale.T("Click “Check connection”."),
-	} {
-		steps.Add(wrapped(strconv.Itoa(i+1) + ". " + step))
+	var names []string
+	for _, s := range chatcore.OwnServices() {
+		names = append(names, serviceName(s))
 	}
-	open := widget.NewButtonWithIcon(locale.T("Open Google AI Studio"), theme.ComputerIcon(), func() { openURL(chatcore.OwnKeyPage) })
-	p.guide = widget.NewAccordion(widget.NewAccordionItem(locale.Tf("How to get a %s key", chatcore.OwnProvider),
-		newColumn(0, steps, hint(locale.T("You do not need to set up payment (Set up billing).")), container.NewHBox(open))))
-
-	p.key = newKeyEntry(p.keep)
-	p.key.OnChanged = func(string) {
+	p.service = widget.NewSelect(names, func(string) {
+		if i := p.service.SelectedIndex(); !p.filling && i >= 0 {
+			p.choose(chatcore.OwnServices()[i].ID)
+		}
+	})
+	p.address = newLineEntry(func() {
+		p.settleAddress()
+		p.entered()
+	})
+	p.address.OnChanged = func(string) {
 		if !p.filling {
 			p.edited()
 		}
 	}
-	p.levels = newLevelList(func(l chatcore.Level) {
-		p.level = l
-		p.edited()
+	p.address.SetPlaceHolder("https://example.com/v1") // l10n-exempt: a sample of an address
+	p.builtIn = wrapped("")
+	p.builtIn.Selectable = true
+	p.fixed = newPanel(cardStyle, 0, p.builtIn)
+	p.key = newLineEntry(p.entered)
+	p.key.Password = true
+	p.key.OnChanged = p.address.OnChanged
+	p.warning = container.NewBorder(nil, nil, iconBeside(theme.NewWarningThemedResource(theme.WarningIcon()), 7, 4), nil,
+		wrapped(locale.T("The owner of this address sees your key and the conversation")))
+	p.models = newModelsView(func() {
+		p.touched = true
+		p.outdated()
 		p.keep()
-	})
+	}, func() { p.relayout() })
+
 	p.consent = consent(locale.T(activateConsentText))
 	p.check = widget.NewButton(locale.T("Check connection"), p.runCheck)
 	p.connect = widget.NewButton(locale.TN(1, "Connect"), p.send)
@@ -73,15 +98,25 @@ func newOwnPage(w *chatWindow) *ownPage {
 	p.remove = widget.NewButton(locale.T("Delete the key"), p.askRemove)
 	p.remove.Importance = widget.DangerImportance
 	p.link = newLinkView(w, p.enable)
+	p.link.checked = func(c chatcore.LinkCheck) {
+		p.models.checks = map[string]chatcore.ModelCheck{}
+		for _, m := range c.Models {
+			p.models.checks[m.Model] = m
+		}
+		p.models.checking = c.Running
+		p.models.draw()
+	}
 
 	p.innerPage = w.newInnerPage(locale.T("Own model"), newColumn(theme.Padding(),
-		newColumn(-theme.InnerPadding(), bold(locale.T("Provider")), wrapped(chatcore.OwnProvider)),
-		p.guide,
-		newColumn(0, bold(locale.T("API key")), p.key,
-			hint(locale.T("The key stays on this device. The conversation is kept on our server for 30 days."))),
-		newColumn(0, bold(locale.T("Intelligence")), p.levels.content),
+		newColumn(0, bold(locale.TN(1, "Service")), p.service),
+		newColumn(0, bold(locale.T("API address (URL)")), p.address, p.fixed,
+			hint(locale.T("Protocol: OpenAI-compatible"))),
+		p.warning,
+		newColumn(0, bold(locale.T("API key")), p.key, p.getKey, p.keyNote),
+		p.listLine,
+		p.models.content,
 		p.consent,
-		p.needKey,
+		p.needs,
 		container.NewHBox(p.check, p.connect, p.remove),
 		p.failed,
 		p.link.content,
@@ -89,32 +124,145 @@ func newOwnPage(w *chatWindow) *ownPage {
 	return p
 }
 
+func serviceName(s chatcore.OwnService) string {
+	if s.Custom {
+		return locale.T(s.Name)
+	}
+	return s.Name
+}
+
 // open fills the page with what is saved.
 func (p *ownPage) open() {
-	in, connected := p.w.chat.OwnForm()
-	p.attached, p.level, p.touched = connected, in.Level, false
+	p.fill(p.w.chat.OwnForm())
+	p.models.unfold(chatcore.OwnServiceOf(p.id).Custom || p.input().Changed())
+	p.askList()
+}
+
+// fill puts a saved service on the page.
+func (p *ownPage) fill(in chatcore.OwnInput, connected bool) {
+	s := chatcore.OwnServiceOf(in.Service)
+	p.dropList()
+	p.id, p.attached, p.touched = s.ID, connected, false
+	p.place = ""
+	if in.Address != "" || !s.Custom {
+		p.place = in.Place()
+	}
 	p.filling = true
+	p.service.SetSelected(serviceName(s))
+	p.address.SetText(in.Address)
 	p.key.SetText(in.Key)
 	p.filling = false
-	if connected {
-		p.guide.CloseAll()
+	p.builtIn.SetText(in.Address)
+	setVisible(p.address, s.Custom)
+	setVisible(p.fixed, !s.Custom)
+	setVisible(p.warning, s.Custom)
+	p.fillGetKey(s)
+	if s.Custom {
+		p.keyNote.SetText(locale.T("The key does not go to our server. The conversation is kept there for 30 days."))
 	} else {
-		p.guide.Open(0)
+		p.keyNote.SetText(locale.T("The key stays on this device. The conversation is kept on our server for 30 days."))
 	}
+	p.models.checks = p.w.chat.OwnChecks(in)
+	p.models.fill(s, in.Models)
 	p.failed.Hide()
 	p.link.clear()
+	p.enable()
+}
+
+// fillGetKey — "Get a key" unfolds how to do it.
+func (p *ownPage) fillGetKey(s chatcore.OwnService) {
+	p.getKey.Objects = nil
+	if s.KeyPage != "" {
+		steps := newColumn(-theme.InnerPadding())
+		for i, step := range s.KeySteps {
+			steps.Add(wrapped(strconv.Itoa(i+1) + ". " + locale.T(step)))
+		}
+		open := widget.NewButtonWithIcon(locale.Tf("Open %s", s.KeySite), theme.ComputerIcon(), func() { openURL(s.KeyPage) })
+		guide := newColumn(0, steps, hint(locale.T("You do not need to set up payment (Set up billing).")), container.NewHBox(open))
+		guide.Hide()
+		link := widget.NewHyperlink(locale.T("Get a key"), nil)
+		link.OnTapped = func() {
+			setVisible(guide, !guide.Visible())
+			p.relayout()
+		}
+		p.getKey.Objects = []fyne.CanvasObject{container.NewHBox(link), guide}
+	}
+	p.getKey.Refresh()
+}
+
+// choose — another service: with its own key.
+func (p *ownPage) choose(id string) {
+	if id == p.id {
+		return
+	}
+	p.keep()
+	p.fill(p.w.chat.OwnFormOf(id, ""))
+	p.models.unfold(chatcore.OwnServiceOf(id).Custom || p.input().Changed())
+	p.touched = true // where the page was left is remembered
+	p.askList()
+}
+
+// settleAddress — the input of the address is over. A key belongs to the scheme,
+// the host and the port: with another one the field gets the key saved for it
+// or is emptied.
+func (p *ownPage) settleAddress() {
+	if !chatcore.OwnServiceOf(p.id).Custom {
+		return
+	}
+	clean := chatcore.CleanAddress(p.address.Text)
+	if clean == "" {
+		return
+	}
+	if clean != p.address.Text {
+		p.putText(p.address, clean)
+	}
+	now := p.input()
+	place := now.Place()
+	if place == p.place {
+		return
+	}
+	saved, connected := p.w.chat.OwnFormOf(p.id, clean)
+	switch {
+	case saved.Key != "" && (p.place != "" || p.key.Text == ""):
+		p.fill(saved, connected)
+	case p.place != "":
+		p.putText(p.key, "")
+		p.attached = false
+	default: // a key typed before the address has not been anybody's yet
+		p.attached = connected
+	}
+	p.place = place
+	p.touched = true
+	p.outdated()
+	p.models.checks = nil
+	p.models.draw()
+}
+
+func (p *ownPage) putText(e *lineEntry, text string) {
+	p.filling = true
+	e.SetText(text)
+	p.filling = false
+}
+
+// entered — the input of a field is over: it is saved and the service is asked
+// for its models. Not at every letter: a half of an address is another host.
+func (p *ownPage) entered() {
+	p.keep()
+	p.askList()
 	p.enable()
 }
 
 // leave — the page is closed by any way.
 func (p *ownPage) leave() {
 	p.keep()
+	p.dropList()
 	p.link.clear()
 }
 
 func (p *ownPage) update(v chatcore.View) {
-	if p.active != v.Active || p.attached != (v.Own != nil) {
-		p.active, p.attached = v.Active, v.Own != nil
+	attached := v.Own != nil && p.place == v.Own.Place
+	if p.active != v.Active || p.attached != attached {
+		p.active, p.attached = v.Active, attached
 		p.enable()
 	}
 	if p.consent.Visible() == v.Active {
@@ -124,47 +272,92 @@ func (p *ownPage) update(v chatcore.View) {
 }
 
 func (p *ownPage) input() chatcore.OwnInput {
-	return chatcore.OwnInput{Key: p.key.Text, Level: p.level}
+	return chatcore.OwnInput{Service: p.id, Address: p.address.Text, Key: p.key.Text, Models: p.models.models}
 }
 
-// keep saves what is entered: the key when the input is over, not at every
-// letter.
+// keep saves what is entered: when the input is over, not at every letter.
 func (p *ownPage) keep() {
+	p.settleAddress()
 	if p.touched && !p.busy {
 		p.touched = false
 		p.w.chat.KeepOwn(p.input())
 	}
 }
 
-// edited — the last outcome is not about what is entered now.
+// edited — a letter of the address or of the key: what is known is not about
+// them.
 func (p *ownPage) edited() {
 	p.touched = true
+	p.dropList()
+	if p.models.checks != nil {
+		p.models.checks = nil
+		p.models.draw()
+	}
+	p.outdated()
+}
+
+// outdated — the last outcome is not about what is entered now.
+func (p *ownPage) outdated() {
 	p.failed.Hide()
 	p.link.clear()
-	p.enable()
 }
 
 func (p *ownPage) enable() {
-	ready, free := chatcore.CleanKey(p.key.Text) != "", !p.busy && !p.link.running
+	in, free := p.input(), !p.busy && !p.link.running
+	custom := chatcore.OwnServiceOf(p.id).Custom
+	needs := ""
+	switch {
+	case custom && strings.TrimSpace(p.address.Text) == "":
+		needs = locale.T("Enter the API address.")
+	case custom && chatcore.CleanAddress(p.address.Text) == "":
+		needs = locale.T("Enter an address like https://example.com/v1")
+	case chatcore.CleanKey(p.key.Text) == "":
+		needs = locale.T("Enter the key to connect the model.")
+	case len(in.Queue(chatcore.LevelLow)) == 0:
+		needs = locale.T("Add at least one model to Low.")
+	}
+	p.needs.SetText(needs)
+	setVisible(p.needs, needs != "")
+	setEnabled(p.service, free)
+	setEnabled(p.address, free)
 	setEnabled(p.key, free)
+	// A name typed in the field of Low and not entered counts too.
+	ready := needs == "" || len(in.Queue(chatcore.LevelLow)) == 0 && p.models.waits() && in.Key != "" && chatcore.CleanAddress(in.Address) != ""
 	setEnabled(p.check, ready && free)
 	setEnabled(p.connect, ready && free)
 	setEnabled(p.remove, free)
 	setVisible(p.connect, !p.attached)
 	setVisible(p.remove, p.attached)
-	setVisible(p.needKey, !ready)
-	p.levels.set(p.level, free)
+	if p.models.enabled != free || p.models.checking && !p.link.running {
+		p.models.enabled, p.models.checking = free, p.link.running
+		p.models.draw()
+	}
 	p.relayout()
 }
 
-func (p *ownPage) runCheck() {
+// ready takes what is typed; false — the key in the field was of another
+// address, or something else is missing.
+func (p *ownPage) ready() bool {
+	p.models.typed()
 	p.keep()
+	p.enable()
+	return p.input().Ready()
+}
+
+func (p *ownPage) runCheck() {
+	if !p.ready() {
+		return
+	}
 	p.failed.Hide()
 	in := p.input()
+	p.models.unfold(true)
 	p.link.run(&in)
 }
 
 func (p *ownPage) send() {
+	if !p.ready() {
+		return
+	}
 	in := p.input()
 	p.busy = true
 	p.failed.Hide()
@@ -193,6 +386,77 @@ func (p *ownPage) send() {
 		p.failed.Show()
 		p.relayout()
 	})
+}
+
+// ─── the list of models ───
+
+// dropList — the list is of another key or address; its late answer is not
+// taken.
+func (p *ownPage) dropList() {
+	if p.listStop != nil {
+		p.listStop()
+		p.listStop = nil
+	}
+	p.listOf, p.listLine.Objects = "", nil
+	p.listLine.Refresh()
+	if p.models.list != nil {
+		p.models.list = nil
+		p.models.draw()
+	}
+}
+
+func listOf(in chatcore.OwnInput) string {
+	return in.Place() + " " + chatcore.CleanAddress(in.Address) + " " + chatcore.CleanKey(in.Key)
+}
+
+func (p *ownPage) askList() {
+	in := p.input()
+	custom := chatcore.OwnServiceOf(p.id).Custom
+	if chatcore.CleanKey(in.Key) == "" || custom && chatcore.CleanAddress(in.Address) == "" || p.busy || listOf(in) == p.listOf {
+		return
+	}
+	p.dropList()
+	ctx, stop := context.WithCancel(context.Background())
+	p.listOf, p.listStop = listOf(in), stop
+	go func() {
+		list := p.w.chat.ListModels(ctx, in)
+		fyne.Do(func() {
+			if ctx.Err() != nil || p.w.closed {
+				return
+			}
+			stop()
+			p.listStop = nil
+			p.showList(in, list)
+		})
+	}()
+}
+
+func (p *ownPage) showList(in chatcore.OwnInput, list chatcore.ModelList) {
+	if chatcore.OwnServiceOf(p.id).Custom && list.Address != p.address.Text {
+		// The same host, the path is that of the API.
+		p.putText(p.address, list.Address)
+		in.Address, p.touched = list.Address, true
+		p.listOf = listOf(in)
+		p.keep()
+	}
+	icon, text := fyne.Resource(theme.NewWarningThemedResource(theme.WarningIcon())), ""
+	switch list.State {
+	case chatcore.ListReceived:
+		icon, text = resultIcon(true), locale.T("The service sent a list: 1 model")
+		if n := len(list.Models); n != 1 {
+			text = locale.Plural("The service sent a list: %d models", n)
+		}
+	case chatcore.ListKeyRefused:
+		icon, text = resultIcon(false), locale.T("The service did not accept the key.")
+	case chatcore.ListNoConnection:
+		icon, text = resultIcon(false), locale.Tf("No connection to %s.", in.Name())
+	default:
+		text = locale.T("The service did not send a list of models. Type the names by hand")
+	}
+	p.listLine.Objects = []fyne.CanvasObject{linkLine(icon, text, "")}
+	p.listLine.Refresh()
+	p.models.list = list.Models
+	p.models.draw()
 }
 
 func (p *ownPage) askRemove() {
@@ -231,13 +495,13 @@ func newLevelList(pick func(chatcore.Level)) *levelList {
 	return &levelList{content: newColumn(0), pick: pick}
 }
 
-func (l *levelList) set(level chatcore.Level, enabled bool) {
+func (l *levelList) set(levels []chatcore.OwnLevel, level chatcore.Level, enabled bool) {
 	if l.drawn && l.level == level && l.enabled == enabled {
 		return
 	}
 	l.level, l.enabled, l.drawn = level, enabled, true
 	l.content.Objects = nil
-	for _, o := range chatcore.OwnLevels() {
+	for _, o := range levels {
 		models := newColumn(-theme.InnerPadding() * 1.5)
 		for _, m := range o.Models {
 			models.Add(hint(m))
@@ -282,7 +546,7 @@ func (w *chatWindow) pickOwnLevel() {
 		d.Hide()
 		w.chat.SetOwnLevel(l)
 	})
-	list.set(own.Level, true)
+	list.set(own.Levels, own.Level, true)
 	setup := widget.NewButtonWithIcon(locale.T("Own model"), theme.SettingsIcon(), func() {
 		d.Hide()
 		w.open(pageOwn)
@@ -294,23 +558,22 @@ func (w *chatWindow) pickOwnLevel() {
 	d.Show()
 }
 
-// ─── the key ───
+// ─── the fields ───
 
-// keyEntry — a hidden text that says when the input is over.
-type keyEntry struct {
+// lineEntry — a field that says when the input is over.
+type lineEntry struct {
 	widget.Entry
 	done func()
 }
 
-func newKeyEntry(done func()) *keyEntry {
-	e := &keyEntry{done: done}
-	e.Password = true
+func newLineEntry(done func()) *lineEntry {
+	e := &lineEntry{done: done}
 	e.OnSubmitted = func(string) { done() }
 	e.ExtendBaseWidget(e)
 	return e
 }
 
-func (e *keyEntry) FocusLost() {
+func (e *lineEntry) FocusLost() {
 	e.Entry.FocusLost()
 	e.done()
 }

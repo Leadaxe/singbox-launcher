@@ -86,11 +86,13 @@ type deviceState struct {
 	// OwnOnly — the chat was turned on with an own model: there is no promo
 	// code, the regular mode is closed.
 	OwnOnly bool `json:"own_only,omitempty"`
-	// Own — the own model with the key; nil — not connected. OwnDraft — entered
-	// but not connected yet, the key may be empty: the chat does not use it.
-	Own      *ownModel   `json:"own_model,omitempty"`
-	OwnDraft *ownModel   `json:"own_draft,omitempty"`
-	OwnUsage *modelUsage `json:"own_usage,omitempty"`
+	// Own — the connected own model, nil — not connected. OwnKept — the other
+	// services with their keys, the newest last: the chat does not use them.
+	// OwnChosen — the place the screen was left at. On the disk — deviceFile.
+	Own       *ownModel   `json:"-"`
+	OwnKept   []ownModel  `json:"-"`
+	OwnChosen string      `json:"-"`
+	OwnUsage  *modelUsage `json:"own_usage,omitempty"`
 }
 
 func newDeviceState() deviceState {
@@ -117,20 +119,13 @@ func newStore(layout paths.Layout) *store {
 }
 
 func (s *store) readDevice() deviceState {
-	st := newDeviceState()
-	if !s.read(deviceFileName, &st) {
+	f := deviceFile{deviceState: newDeviceState()}
+	if !s.read(deviceFileName, &f) {
 		return newDeviceState()
 	}
+	st := f.state()
 	st.Active = st.Active && st.Token != ""
 	st.Level = validLevel(st.Level)
-	if st.Own != nil && st.Own.Key == "" {
-		st.Own, st.OwnOnly = nil, false
-	}
-	for _, o := range []*ownModel{st.Own, st.OwnDraft} {
-		if o != nil {
-			o.Level = validOwnLevel(o.Level)
-		}
-	}
 	if len(st.Recent) > recentLimit {
 		st.Recent = st.Recent[:recentLimit]
 	}
@@ -158,7 +153,7 @@ func (s *store) read(name string, out any) bool {
 }
 
 func (s *store) writeDevice(st deviceState) {
-	data := marshalText(st)
+	data := marshalText(st.file())
 	s.put(deviceFileName, func() []byte { return data })
 }
 

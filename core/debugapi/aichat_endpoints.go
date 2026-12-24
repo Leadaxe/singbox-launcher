@@ -16,8 +16,9 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 	s.chatEndpoints = []apiEndpoint{
 		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation, busy, status, entries with their ids and card states", h.state},
 		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
-		{"POST", "/aichat/own-model", ClassDangerous, true, "The own model: {\"action\": connect|save|level|on|off|delete, \"key\"?, \"level\"?}; the key is not returned", h.ownModel},
-		{"POST", "/aichat/check", ClassChange, true, "Check connection: the chat server and, with {\"model\": true}, the own model as saved; takes a request of its key", h.check},
+		{"GET", "/aichat/own-model", ClassRead, true, "The screen of the own model: the services, the service and address in the form, the models by level (default_models — they are those of the service), the last outcome of every model; has_key in place of the key", h.ownModel},
+		{"POST", "/aichat/own-model", ClassDangerous, true, "The own model: {\"action\": connect|save|level|on|off|delete|list, \"service\"?: google|custom, \"address\"?, \"key\"?, \"level\"?, \"models\"?: {\"low\": [], \"medium\": [], \"high\": []}, \"default_models\"?}; a key belongs to its service and the origin of its address: with another one the saved key of that place is used or none; list asks the service for its models; the key is not returned", h.ownModel},
+		{"POST", "/aichat/check", ClassChange, true, "Check connection: the chat server and, with {\"model\": true}, every model of the own service as saved; each takes a request of its key", h.check},
 		{"POST", "/aichat/message", ClassChange, true, "Send a message: {\"text\"}; the answer appears in /aichat/state", h.message},
 		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|disable|decline|report|good|bad, \"note\"?}", h.decision},
 		{"POST", "/aichat/stop", ClassChange, true, "Stop the assistant: the button Stop; the call that runs is finished, nothing is undone, the server learns of it with the next message", h.stop},
@@ -86,20 +87,61 @@ func (h aiChatHandlers) activated(w http.ResponseWriter, res aichat.ActivateResu
 
 // ownModel — экран «Своя модель» и выбор, кто отвечает.
 func (h aiChatHandlers) ownModel(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		h.chat.Load()
+		writeJSON(w, http.StatusOK, h.ownForm(h.chat.OwnForm()))
+		return
+	}
 	var req struct {
-		Action string `json:"action"`
-		Key    string `json:"key"`
-		Level  string `json:"level"`
+		Action   string                    `json:"action"`
+		Service  string                    `json:"service"`
+		Address  string                    `json:"address"`
+		Key      string                    `json:"key"`
+		Level    string                    `json:"level"`
+		Models   map[aichat.Level][]string `json:"models"`
+		Defaults bool                      `json:"default_models"`
 	}
 	if !h.post(w, r, &req) {
 		return
 	}
 	in, connected := h.chat.OwnForm()
+	if req.Service != "" && req.Service != aichat.OwnServiceOf(req.Service).ID {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "service must be google or custom"})
+		return
+	}
+	// Ключ берётся сохранённый для этого сервиса и адреса, а не прежний.
+	if req.Service != "" || req.Address != "" {
+		service := req.Service
+		if service == "" {
+			service = in.Service
+		}
+		in, connected = h.chat.OwnFormOf(service, req.Address)
+		if req.Address != "" {
+			in.Address = req.Address
+		}
+	}
+	if aichat.OwnServiceOf(in.Service).Custom && in.Address != "" && aichat.CleanAddress(in.Address) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad address, an example: https://example.com/v1"})
+		return
+	}
 	if req.Key != "" {
 		in.Key = req.Key
 	}
 	if req.Level != "" {
 		in.Level = aichat.Level(req.Level)
+	}
+	for _, names := range req.Models {
+		for _, name := range names {
+			if !aichat.GoodModelName(name) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad name of a model: " + name})
+				return
+			}
+		}
+	}
+	if req.Defaults {
+		in.Models = nil
+	} else if req.Models != nil {
+		in.Models = req.Models
 	}
 	ok, failure := true, "no own model is connected"
 	switch req.Action {
@@ -108,6 +150,9 @@ func (h aiChatHandlers) ownModel(w http.ResponseWriter, r *http.Request) {
 		return
 	case "save":
 		h.chat.KeepOwn(in)
+	case "list":
+		writeJSON(w, http.StatusOK, h.chat.ListModels(r.Context(), in))
+		return
 	case "level":
 		if ok = connected; ok {
 			h.chat.SetOwnLevel(in.Level)
@@ -117,10 +162,26 @@ func (h aiChatHandlers) ownModel(w http.ResponseWriter, r *http.Request) {
 	case "delete":
 		ok, failure = h.chat.RemoveOwn(), "no connection to the chat server, nothing has changed"
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be connect, save, level, on, off or delete"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be connect, save, level, on, off, delete or list"})
 		return
 	}
 	h.done(w, ok, failure)
+}
+
+// ownForm — экран «Своя модель» без ключа.
+func (h aiChatHandlers) ownForm(in aichat.OwnInput, connected bool) map[string]any {
+	services := []map[string]any{}
+	for _, s := range aichat.OwnServices() {
+		services = append(services, map[string]any{"id": s.ID, "name": s.Name, "address": s.Address, "custom": s.Custom})
+	}
+	models := map[aichat.Level][]string{}
+	for _, l := range []aichat.Level{aichat.LevelLow, aichat.LevelMedium, aichat.LevelHigh} {
+		models[l] = append([]string{}, in.Queue(l)...)
+	}
+	return map[string]any{
+		"services": services, "service": in.Service, "name": in.Name(), "address": in.Address, "has_key": in.Key != "",
+		"connected": connected, "level": in.Level, "models": models, "default_models": !in.Changed(), "checks": h.chat.OwnChecks(in),
+	}
 }
 
 func (h aiChatHandlers) check(w http.ResponseWriter, r *http.Request) {
@@ -133,8 +194,8 @@ func (h aiChatHandlers) check(w http.ResponseWriter, r *http.Request) {
 	var in *aichat.OwnInput
 	if req.Model {
 		form, _ := h.chat.OwnForm()
-		if form.Key == "" {
-			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "no key is saved, see /aichat/own-model"})
+		if !form.Ready() {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "no address, key or model of the level low is saved, see /aichat/own-model"})
 			return
 		}
 		in = &form

@@ -161,6 +161,9 @@ type Entry struct {
 	Detail     string   `json:"detail,omitempty"`
 	ModelLimit bool     `json:"model_limit,omitempty"`
 	Path       PathKind `json:"path,omitempty"`
+	// Provider — the name of the service that refused; empty — Google, a notice
+	// of an older build.
+	Provider string `json:"provider,omitempty"`
 
 	labels *secretLabels
 }
@@ -233,6 +236,7 @@ type entry struct {
 	detail     string
 	modelLimit bool
 	path       PathKind
+	provider   string
 	// kept — a notice that is written to the disk: the server closed the chat or
 	// a limit is used up, and what it did not take waits.
 	kept bool
@@ -263,7 +267,7 @@ func (e *entry) view() Entry {
 		ID: e.id, Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported,
 		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
 		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
-		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path,
+		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path, Provider: e.provider,
 		labels: e.labels,
 	}
 	if e.good != nil {
@@ -406,6 +410,7 @@ type entryFile struct {
 	Detail     string     `json:"detail,omitempty"`
 	ModelLimit bool       `json:"model_limit,omitempty"`
 	Path       PathKind   `json:"path,omitempty"`
+	Provider   string     `json:"provider,omitempty"`
 	RetryAt    int64      `json:"retry_at,omitempty"`
 	Limit      int        `json:"limit,omitempty"`
 }
@@ -447,6 +452,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 			return f, false
 		}
 		f.Notice, f.Detail, f.ModelLimit, f.Path, f.RetryAt, f.Limit = e.notice, e.detail, e.modelLimit, e.path, msOf(e.retryAt), e.limit
+		f.Provider = e.provider
 	case EntryRun:
 		if e.labels != current {
 			return f, false

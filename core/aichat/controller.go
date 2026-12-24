@@ -125,9 +125,10 @@ type Controller struct {
 	// from the conversation.
 	models, checks *modelCaller
 	queue          *modelQueue
-	queueLevel     Level
+	queueOwn       ownModel // for whom the queue was begun
 	queueStep      *step
 	checkRun       int
+	checkedOwn     ownChecks // the last outcomes, see OwnChecks
 
 	// The way back, see undo.go.
 	guard     Guard
@@ -649,7 +650,11 @@ func (c *Controller) clear(keepStep bool) {
 // TurnOff — the server frees the code; the conversation, the list of the past
 // ones and the token leave the computer. Blocks; false — no connection,
 // nothing has changed.
-func (c *Controller) TurnOff() bool {
+func (c *Controller) TurnOff() bool { return c.turnOff("") }
+
+// turnOff — onlyOwn is the place of the own model that is forgotten, the other
+// services stay; "" — all of them are.
+func (c *Controller) turnOff(onlyOwn string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
@@ -662,7 +667,12 @@ func (c *Controller) TurnOff() bool {
 		}
 	}
 	c.forgetCode()
-	c.device.Token, c.device.OwnDraft = "", nil
+	c.device.Token = ""
+	if onlyOwn == "" {
+		c.device.OwnKept, c.device.OwnChosen = nil, ""
+	} else {
+		c.device.dropOwn(onlyOwn)
+	}
 	c.store.writeDevice(c.device)
 	stopTimer(c.unlock)
 	c.lockedUntil = time.Time{}
@@ -671,13 +681,15 @@ func (c *Controller) TurnOff() bool {
 	return true
 }
 
-// forgetCode — the token stays: only TurnOff drops it. The own model becomes a
-// draft: it can be connected again.
+// forgetCode — the token stays: only TurnOff drops it. The own model is kept: it
+// can be connected again.
 func (c *Controller) forgetCode() {
 	c.device.Active, c.device.Code, c.device.UsedPct, c.device.Recent = false, "", nil, nil
 	c.device.OwnOnly, c.device.OwnUsage = false, nil
 	if c.device.Own != nil {
-		c.device.OwnDraft, c.device.Own = c.device.Own, nil
+		c.device.OwnChosen = c.device.Own.place()
+		c.device.keepOwn(*c.device.Own)
+		c.device.Own = nil
 	}
 }
 
@@ -858,10 +870,10 @@ func (c *Controller) keep() {
 		body = c.step.body
 		f.Step = &stepFile{Events: c.step.events, Help: c.step.withHelp, Stopped: c.step.stopped}
 	}
-	labels, ownKey := c.labels, c.ownKey()
+	labels, ownKeys := c.labels, c.device.ownKeys()
 	c.store.writeConversation(func() []byte {
 		// The table may have grown since: the numbers stay the same.
-		f.Labels = labels.toFile(ownKey)
+		f.Labels = labels.toFile(ownKeys)
 		if f.Step != nil {
 			f.Step.Body = string(body)
 		}
@@ -877,7 +889,7 @@ func (c *Controller) restore(f conversationFile) bool {
 	if f.V != 1 || f.Conversation == "" || f.Seq < 1 || f.old() {
 		return false
 	}
-	labels, err := labelsFromFile(f.Labels, c.ownKey())
+	labels, err := labelsFromFile(f.Labels, c.device.ownKeys())
 	if err != nil {
 		debuglog.WarnLog("aichat: saved conversation: %v", err)
 		return false
@@ -931,7 +943,7 @@ func (c *Controller) restoreEntry(f entryFile) {
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
 		noRollback: f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
-		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, retryAt: timeOf(f.RetryAt),
+		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, provider: f.Provider, retryAt: timeOf(f.RetryAt),
 		limit: f.Limit, kept: f.Kind == EntryNotice && f.Notice != NoticeOwnModel,
 	})
 	if (e.notice == NoticeHourLimit || e.notice == NoticeDayLimit) && time.Now().Before(e.retryAt) {

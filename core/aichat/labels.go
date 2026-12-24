@@ -252,8 +252,9 @@ type secretMore struct {
 	Home   []string `json:"home,omitempty"`
 }
 
-// In the place of a key of the own model: ownKeyHere — the present one,
-// ownKeyGone — it was replaced or deleted.
+// In the place of a key of an own model: ownKeyHere — the present one of Google
+// or, with the place after it, of another service, ownKeyGone — it was replaced or
+// deleted.
 const (
 	ownKeyHere = "own"
 	ownKeyGone = "gone"
@@ -287,17 +288,20 @@ func (l *secretLabels) withoutOwnKeys(text []byte) []byte {
 }
 
 // toFile / labelsFromFile keep the table of a saved conversation: the numbers
-// stay the same. ownKey — the present key of the own model: only its place is
-// in the file.
-func (l *secretLabels) toFile(ownKey string) labelsFile {
+// stay the same. ownKeys — the present keys of the own models: only their places
+// are in the file.
+func (l *secretLabels) toFile(ownKeys map[string]string) labelsFile {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	f := labelsFile{Delimiter: l.delimiter, Secrets: make([][3]string, 0, len(l.all)), More: map[int]secretMore{}}
 	for _, s := range l.all {
 		if s.value == "" || l.own[s.value] {
 			place := ownKeyGone
-			if s.value != "" && s.value == ownKey && s.spell == "" {
-				place = ownKeyHere
+			for _, p := range sortedPlaces(ownKeys) {
+				if s.value != "" && s.value == ownKeys[p] && s.spell == "" {
+					place = p
+					break
+				}
 			}
 			f.Secrets = append(f.Secrets, [3]string{"", place, ""})
 			continue
@@ -315,13 +319,13 @@ func (l *secretLabels) toFile(ownKey string) labelsFile {
 	return f
 }
 
-func labelsFromFile(f labelsFile, ownKey string) (*secretLabels, error) {
+func labelsFromFile(f labelsFile, ownKeys map[string]string) (*secretLabels, error) {
 	if len(f.Delimiter) < minPlainLength {
 		return nil, constError("saved labels: no delimiter")
 	}
 	l := newSecretLabelsWith(f.Delimiter)
 	for i, saved := range f.Secrets {
-		if saved[0] == "" && saved[1] == ownKeyHere && ownKey != "" {
+		if ownKey := ownKeys[saved[1]]; saved[0] == "" && ownKey != "" {
 			l.add(keyID{value: ownKey}, KeyRef{Origin: OriginOther})
 			l.own[ownKey] = true
 			continue

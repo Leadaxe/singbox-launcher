@@ -52,8 +52,8 @@
 //
 // # Rules that keep the keys here
 //
-//   - the key of the own model goes in the header of modelCaller.post only, to a
-//     fixed address; deliver crosses it out of everything for the chat server,
+//   - the key of the own model goes in the header of modelCaller.do only, to the
+//     address it was saved with; deliver crosses it out of everything for the chat server,
 //     keep and writeAnswers — out of everything for the disk;
 //   - whatever leaves goes through secretLabels: the documents by mask, the
 //     texts by maskText; before every send secretCollector reads the keys of

@@ -22,6 +22,12 @@ var (
 	knightOwnSVG []byte
 	//go:embed icons/queen_own.svg
 	queenOwnSVG []byte
+	//go:embed icons/pawn_globe.svg
+	pawnGlobeSVG []byte
+	//go:embed icons/knight_globe.svg
+	knightGlobeSVG []byte
+	//go:embed icons/queen_globe.svg
+	queenGlobeSVG []byte
 	//go:embed icons/lock.svg
 	lockSVG []byte
 	//go:embed icons/lock_open.svg
@@ -54,13 +60,25 @@ var (
 		chatcore.LevelHigh:   themed("aichat-queen.svg", queenSVG),
 	}
 	// The strength of an own model — the same figures with a small G in the
-	// corner. The letter is an outline of Outfit Medium (OFL).
+	// corner or, of a custom address, with a globe. The letter is an outline of Outfit Medium (OFL).
 	ownLevelIcons = map[chatcore.Level]fyne.Resource{
 		chatcore.LevelLow:    themed("aichat-pawn-own.svg", pawnOwnSVG),
 		chatcore.LevelMedium: themed("aichat-knight-own.svg", knightOwnSVG),
 		chatcore.LevelHigh:   themed("aichat-queen-own.svg", queenOwnSVG),
 	}
+	globeLevelIcons = map[chatcore.Level]fyne.Resource{
+		chatcore.LevelLow:    themed("aichat-pawn-globe.svg", pawnGlobeSVG),
+		chatcore.LevelMedium: themed("aichat-knight-globe.svg", knightGlobeSVG),
+		chatcore.LevelHigh:   themed("aichat-queen-globe.svg", queenGlobeSVG),
+	}
 )
+
+func ownLevelIcon(own *chatcore.OwnView) fyne.Resource {
+	if own.Service == chatcore.ServiceGoogle {
+		return ownLevelIcons[own.Level]
+	}
+	return globeLevelIcons[own.Level]
+}
 
 func themed(name string, svg []byte) fyne.Resource {
 	return theme.NewThemedResource(&fyne.StaticResource{StaticName: name, StaticContent: svg})

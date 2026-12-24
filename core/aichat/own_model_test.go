@@ -30,6 +30,7 @@ type ownServers struct {
 	fakeServer
 	google *url.URL
 	real   http.RoundTripper
+	direct string // requests with this beginning go to the network as they are
 
 	mu   sync.Mutex
 	chat []string // every byte that left for the chat server, headers too
@@ -40,6 +41,9 @@ func (s *ownServers) RoundTrip(r *http.Request) (*http.Response, error) {
 		to := r.Clone(r.Context())
 		to.URL.Scheme, to.URL.Host, to.Host = s.google.Scheme, s.google.Host, ""
 		return s.real.RoundTrip(to)
+	}
+	if s.direct != "" && strings.HasPrefix(r.URL.String(), s.direct) {
+		return s.real.RoundTrip(r)
 	}
 	dump, err := httputil.DumpRequestOut(r, true)
 	if err != nil {
@@ -133,14 +137,15 @@ func TestOwnModelKeepsItsKey(t *testing.T) {
 	}
 
 	// "Check connection" of a chat that is off: the server and the model.
-	server.script(modelAsk("m0"), `{"v":1,"items":[],"done":true,"check":{"ok":true,"tools":true,"model":"gemini-3-flash-preview"}}`)
+	const good = `{"v":1,"items":[],"done":true,"check":{"ok":true,"tools":true}}`
+	server.script(modelAsk("m0"), good, modelAsk("m0"), good, modelAsk("m0"), good)
 	in, _ := c.OwnForm()
 	check := c.CheckLink(&in, func(LinkCheck) {})
 	if check.Server == nil || !check.Server.OK || check.Server.Path != PathVPN || check.Model == nil ||
 		check.Model.State != ModelAnswers || !check.Model.Tools || check.Model.Path != PathVPN || c.View().Active {
 		t.Fatalf("the check: %+v %+v", check.Server, check.Model)
 	}
-	if got := g.take(); !reflect.DeepEqual(got, []string{"gemini-3-flash-preview"}) {
+	if got := g.take(); !reflect.DeepEqual(got, []string{"gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"}) || len(check.Models) != 3 {
 		t.Fatalf("the check asked %q", got)
 	}
 
@@ -150,7 +155,7 @@ func TestOwnModelKeepsItsKey(t *testing.T) {
 	if sent := server.everything(); !strings.Contains(sent, `"own_model":true`) || strings.Contains(sent, `"code"`) {
 		t.Fatalf("the activation without a code: %s", sent)
 	}
-	v := waitFor(t, c, "the greeting", func(v View) bool { return idle(v) && len(server.all()) == 3 })
+	v := waitFor(t, c, "the greeting", func(v View) bool { return idle(v) && len(server.all()) == 7 })
 	if v.HasPromo || v.Own == nil || !v.Own.On || v.Permissions.Bypass || v.Permissions.Change || !v.Permissions.Logs {
 		t.Fatalf("after the connection: %+v %+v", v.Own, v.Permissions)
 	}
@@ -235,8 +240,8 @@ func TestOwnModelKeepsItsKey(t *testing.T) {
 		t.Errorf("no connection: %+v", last)
 	}
 
-	// 1 of the check, 4 of the queue, 1 of the repeat, 1 of the bad key.
-	if v.Own.Today != (Used{7, 4 * 111}) || v.Own.Conversation != (Used{6, 3 * 111}) || v.Own.TodayByModel["gemini-3.1-flash-lite"] != (Used{2, 222}) {
+	// 3 of the check, 4 of the queue, 1 of the repeat, 1 of the bad key.
+	if v.Own.Today != (Used{9, 6 * 111}) || v.Own.Conversation != (Used{6, 3 * 111}) || v.Own.TodayByModel["gemini-3.1-flash-lite"] != (Used{3, 333}) {
 		t.Errorf("the usage: %+v", v.Own)
 	}
 	if u := *c.device.OwnUsage; len(u.on(time.Now().AddDate(0, 0, 1))) != 0 {
