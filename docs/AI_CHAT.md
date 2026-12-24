@@ -55,6 +55,9 @@ You see everything the assistant did: a check is a line with the command and its
 status on every line. Click a line to see the body of the request and the answer, with the name of its owner in place of
 a key. Of a long answer the first 20 lines are shown, **Copy all** copies the whole of it.
 
+The text of the messages can be selected with the mouse and copied. **Quote** in the right-click menu or under an answer
+puts the selected text into the message field; with nothing selected it puts the whole answer.
+
 You can write while the assistant is at work. The actions that have begun are finished, what it has not come to is not
 done, and it answers your message next.
 
@@ -158,7 +161,10 @@ server.
 | App settings | Servers with addresses, rules, subscriptions, Directions, DNS. Keys, passwords and the secret part of subscription links are cut out: labels stand in their place |
 | Logs of the launcher and the core | As they are. They may contain addresses of sites and servers |
 | Computer | The operating system and its version, the processor architecture, launcher and core versions, how the core is started |
-| Network | Network interfaces with addresses, default routes, DNS, whether the VPN is on. Of a public address only the beginning is sent |
+| Network | Network interfaces with addresses, default routes, DNS, whether the VPN is on. Of a public address on a network interface only the beginning is sent |
+
+When the assistant checks which country an exit is in, the whole public address of that exit is in the result and is
+sent. If the exit goes past the VPN, it is your own public address.
 
 The list of programs installed on the computer is never sent.
 
@@ -191,9 +197,11 @@ Two things are not protected this way:
 ## What is kept on the computer
 
 The `ai_chat` folder in the launcher's data folder holds the token, the promo code, the key of your own model with its
-usage of the day, the chat settings and the current conversation with the answers of the launcher to the assistant's commands, labels in place of keys. These files are not
-part of backups. The conversation is erased when you start a new one, turn the chat
-off, when the code is revoked, and after 30 days. The Google key is only in the settings of the chat, not in the saved
+usage of the day, the chat settings and the current conversation with the answers of the launcher to the assistant's commands. In the
+conversation itself and in the answers labels stand in place of keys; the table of labels with the real values is in the
+same file as the conversation: without it the launcher could not go on with it after a restart. The table stays on this
+computer and is not sent to the server. These files are not part of backups. The conversation is erased when you start a new one, turn the chat
+off, when the code is revoked, and at the start of the launcher when nothing has happened in it for 30 days. The Google key is only in the settings of the chat, not in the saved
 conversation; **Delete the key** and turning the chat off erase it.
 
 The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave

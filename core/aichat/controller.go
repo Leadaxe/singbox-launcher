@@ -524,6 +524,9 @@ func (c *Controller) load() {
 		if c.store.readConversation(&f) && !c.restore(f) {
 			c.entries = nil
 			c.begin()
+			if f.old() {
+				c.store.eraseConversation()
+			}
 		}
 		c.loadUndo()
 		c.sweepAnswers()
@@ -846,9 +849,12 @@ func (c *Controller) keep() {
 	c.store.writeConversation(f, c.labels.withoutOwnKeys)
 }
 
+// old — nothing was written for as long as a conversation is kept.
+func (f conversationFile) old() bool { return time.Since(time.UnixMilli(f.Saved)) > keepFor }
+
 // restore — false: the file is old or does not fit.
 func (c *Controller) restore(f conversationFile) bool {
-	if f.V != 1 || f.Conversation == "" || f.Seq < 1 || time.Since(time.UnixMilli(f.Saved)) > keepFor {
+	if f.V != 1 || f.Conversation == "" || f.Seq < 1 || f.old() {
 		return false
 	}
 	labels, err := labelsFromFile(f.Labels, c.ownKey())
