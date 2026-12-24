@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -357,6 +358,57 @@ func TestAddressIsNotWords(t *testing.T) {
 	} {
 		if got := CleanAddress(raw); got != want {
 			t.Errorf("%q: %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// TestFieldsOfGeminiStayWithGemini — reasoning_effort and extra_content of the
+// calls go to Gemini as they came and to no other model, whatever the order of
+// the queue; nothing else in the request is touched.
+func TestFieldsOfGeminiStayWithGemini(t *testing.T) {
+	const whole = `{"model":"x","reasoning_effort":"low","extra_content":"top","messages":[{"role":"user","content":"hi"},` +
+		`{"role":"assistant","extra_content":"kept","tool_calls":[{"id":"1","extra_content":{"google":{"thought_signature":"s1"}},"function":{"name":"f","arguments":"{}"}},` +
+		`{"id":"2","extra_content":{"google":{"thought_signature":"s2"}}}]},{"role":"tool","tool_call_id":"1","content":"12345678901234567890"}],"tools":[{"type":"function"}]}`
+	bare := strings.NewReplacer(`"reasoning_effort":"low",`, "", `,"extra_content":{"google":{"thought_signature":"s1"}}`, "",
+		`,"extra_content":{"google":{"thought_signature":"s2"}}`, "").Replace(whole)
+	parse := func(s string) map[string]any {
+		v, err := decodeJSON([]byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.(map[string]any)
+	}
+	var got []map[string]any
+	stand := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		got = append(got, parse(string(raw)))
+		if len(got) == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer stand.Close()
+	caller := newModelCaller(&http.Transport{DisableKeepAlives: true}, "test", func(string, int, string) {})
+	for _, queue := range [][]string{{"gemini-a", "other"}, {"other", "gemini-a"}, {"other"}, {"other", "google/gemini-a"}} {
+		got = nil
+		request := map[string]any{"id": "m", "path": "chat/completions", "body": parse(whole)}
+		own := ownModel{Service: ServiceCustom, Address: stand.URL, Key: testCustomKey, Level: LevelLow, Models: map[Level][]string{LevelLow: queue}}
+		caller.ask(own, request, &modelQueue{}, false, "")
+		if len(got) != len(queue) {
+			t.Fatalf("%q: asked %d times", queue, len(got))
+		}
+		for i, model := range queue {
+			want := parse(bare)
+			if strings.HasPrefix(model, "gemini-") {
+				want = parse(whole)
+			}
+			want["model"] = model
+			if !reflect.DeepEqual(got[i], want) {
+				t.Errorf("%q, %s got %s", queue, model, marshalText(got[i]))
+			}
+		}
+		if !reflect.DeepEqual(request["body"], parse(whole)) {
+			t.Errorf("%q: the request of the server was changed", queue)
 		}
 	}
 }

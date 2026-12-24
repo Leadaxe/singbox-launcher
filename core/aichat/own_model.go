@@ -261,21 +261,13 @@ type modelAnswer struct {
 }
 
 // ask does a request of the server. A model that refused gives way to the next
-// one, only the name in the request changes; a refusal is when all refused.
+// one, only the name in the request changes and what is of Gemini alone, see
+// bodyFor; a refusal is when all refused.
 func (m *modelCaller) ask(own ownModel, request map[string]any, q *modelQueue, retry bool, conversation string) modelAnswer {
 	ctx, models := m.context(), own.queue()
 	source, _ := request["body"].(map[string]any)
 	for i := q.place(len(models)); ; {
-		body := make(map[string]any, len(source)+1)
-		for k, v := range source {
-			body[k] = v
-		}
-		body["model"] = models[i]
-		if !strings.HasPrefix(models[i], "gemini-") {
-			// The server set it by the first name of the queue.
-			delete(body, "reasoning_effort")
-		}
-		a := m.askOne(ctx, own, request, body, models[i], i == len(models)-1, retry, conversation)
+		a := m.askOne(ctx, own, request, bodyFor(models[i], source), models[i], i == len(models)-1, retry, conversation)
 		if !a.ok && !a.another {
 			q.stop()
 		}
@@ -289,6 +281,52 @@ func (m *modelCaller) ask(own ownModel, request map[string]any, q *modelQueue, r
 		debuglog.InfoLog("%s %s refused (%v), next: %s", modelRequestLabel, models[i], a.event["status"], models[next])
 		i = next
 	}
+}
+
+// bodyFor — the request for a model. Two fields are of Gemini alone, another
+// service may refuse them: reasoning_effort and extra_content of the calls in
+// the messages, without which Gemini refuses. source stays whole: the next model
+// of the queue may be a Gemini.
+func bodyFor(model string, source map[string]any) map[string]any {
+	body := copyWithout(source, "")
+	body["model"] = model
+	if strings.HasPrefix(model, "gemini-") {
+		return body
+	}
+	delete(body, "reasoning_effort")
+	messages, ok := body["messages"].([]any)
+	if !ok {
+		return body
+	}
+	list := append([]any(nil), messages...)
+	for i, m := range list {
+		message, _ := m.(map[string]any)
+		calls, ok := message["tool_calls"].([]any)
+		if !ok {
+			continue
+		}
+		clean := append([]any(nil), calls...)
+		for j, c := range clean {
+			if call, ok := c.(map[string]any); ok {
+				clean[j] = copyWithout(call, "extra_content")
+			}
+		}
+		message = copyWithout(message, "")
+		message["tool_calls"] = clean
+		list[i] = message
+	}
+	body["messages"] = list
+	return body
+}
+
+func copyWithout(m map[string]any, field string) map[string]any {
+	out := make(map[string]any, len(m)+1)
+	for k, v := range m {
+		if k != field {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // aboutKeyRe — the signs the chat server goes by too.
