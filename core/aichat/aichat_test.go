@@ -679,7 +679,8 @@ func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any
 	}
 	for i, body := range sent {
 		// The corpus uses one made-up value as the private key of one node and
-		// the public key of another; a public key is not a secret.
+		// the public key of another. Only the value of a public key field is cut
+		// out: the same value anywhere else is still a leak.
 		body = publicKeyField.ReplaceAllString(body, "$1")
 		for value, what := range secrets {
 			for _, s := range spellings(value) {
