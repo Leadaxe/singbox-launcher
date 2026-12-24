@@ -3,6 +3,8 @@ package aichat
 import (
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -76,7 +78,8 @@ func (s *closedServer) went() []string {
 
 // TestChatOffKeepsTheStep — the chat closed on the server is an answer: its
 // words are shown, nothing is undone or repeated, and the results of the batch
-// go with the next message under the same number, after a restart too. An own
+// go with the next message under the same number, after a restart too; the words
+// stay on the screen after it, in place of "did not answer". An own
 // model closed on the server or refused by Google says why.
 func TestChatOffKeepsTheStep(t *testing.T) {
 	old := retryDelays
@@ -130,7 +133,27 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 		return last.Kind == EntryNotice && last.Notice == NoticeMessage && last.Text == text
 	}
 
+	// notices — what the notices of the conversation say.
+	notices := func(v View) (out []string) {
+		for _, e := range v.Entries {
+			if e.Kind == EntryNotice {
+				out = append(out, string(e.Notice)+": "+e.Text)
+			}
+		}
+		return out
+	}
+	const offNotice, regionNotice = "message: " + offText, "message: " + regionText
+	// again starts the launcher anew: the notices are want.
 	dir := t.TempDir()
+	again := func(c *Controller, when string, want ...string) *Controller {
+		t.Helper()
+		c.Close()
+		c = start(dir)
+		if got := notices(c.View()); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the notices after a restart: %q, want %q", when, got, want)
+		}
+		return c
+	}
 	c := start(dir)
 	if r := c.Activate("ABCD-EFGH-JKMN"); !r.OK {
 		t.Fatalf("activation: %+v", r)
@@ -160,9 +183,12 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 
 	// The launcher is started anew: nothing goes by itself, the results go with
 	// the message; refused again, they go with the one after it.
-	c.Close()
 	server.set(nil)
-	c = start(dir)
+	c = again(c, "refused", offNotice)
+	if v := c.View(); !shows(v, offText) {
+		t.Errorf("the words are not the last: %+v", v.Entries[len(v.Entries)-1])
+	}
+	c = again(c, "refused, the second time", offNotice)
 	time.Sleep(50 * time.Millisecond)
 	if went := server.went(); len(went) != 0 {
 		t.Errorf("sent by itself after a restart: %q", went)
@@ -180,6 +206,7 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 		t.Errorf("the next message: seq %d of %d, %v, went %q", last.Seq, refused.Seq, last.Events, went)
 	}
 	keeps(v)
+	c = again(c, "answered", offNotice, offNotice)
 
 	// A refusal by country by both ways keeps the words too.
 	server.set(map[string]string{"": refusal("region_unsupported", regionText)})
@@ -187,6 +214,34 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 		t.Errorf("a refusal by country: %+v, went %q", v.Entries[len(v.Entries)-1], went)
 	}
 	server.set(nil)
+	c = again(c, "refused by country", offNotice, offNotice, regionNotice)
+
+	// A file of an earlier version has neither the words nor the mark.
+	c.Close()
+	path := filepath.Join(c.store.dir, conversationFileName)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]any
+	if err := unmarshalNumbers(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	if file["refused"] != true {
+		t.Errorf("no mark in the file: %v", file["refused"])
+	}
+	delete(file, "refused")
+	var earlier []any
+	for _, e := range file["entries"].([]any) {
+		if e.(map[string]any)["t"] != string(EntryNotice) {
+			earlier = append(earlier, e)
+		}
+	}
+	file["entries"] = earlier
+	if err := os.WriteFile(path, marshalText(file), fileMode); err != nil {
+		t.Fatal(err)
+	}
+	c = again(c, "a file without the mark", string(NoticeUpstream)+": ")
 	if _, _, last = say(c, "fifth"); len(last.Events) != 2 || last.Events[0]["text"] != "fourth" {
 		t.Errorf("the words after a refusal by country: %v", last.Events)
 	}

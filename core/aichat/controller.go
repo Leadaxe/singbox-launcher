@@ -109,6 +109,9 @@ type Controller struct {
 	step     *step
 	next     []event
 	asks     []ask // of the last answer, not done yet
+	// refused — the server closed the chat to the last step: what waits goes
+	// with the next message, its words are the last notice.
+	refused bool
 
 	laterAt   time.Time
 	laterText string
@@ -486,7 +489,7 @@ func (c *Controller) begin() {
 	c.consent = kindSet{}
 	c.seq = 1
 	c.epoch++
-	c.step, c.next, c.asks = nil, nil, nil
+	c.step, c.next, c.asks, c.refused = nil, nil, nil, false
 	c.status, c.busy, c.quiet, c.halted = "", false, false, false
 	c.models.cancel()
 	c.route = &route{} // a new conversation tries the direct way again
@@ -825,7 +828,7 @@ func (c *Controller) keep() {
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq, Labels: c.labels.toFile(c.ownKey()),
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
-		Held: c.held, Undo: c.undo, Left: msOf(c.leftAt), Relay: c.route.relay,
+		Held: c.held, Undo: c.undo, Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused,
 	}
 	for _, k := range allKinds {
 		if c.consent[k] {
@@ -858,7 +861,7 @@ func (c *Controller) restore(f conversationFile) bool {
 	for _, k := range f.Consent {
 		c.consent[k] = true
 	}
-	c.asks, c.next = f.Asks, f.Next
+	c.asks, c.next, c.refused = f.Asks, f.Next, f.Refused
 	c.held, c.undo, c.leftAt = f.Held, f.Undo, timeOf(f.Left)
 	if c.leftAt.IsZero() {
 		c.leftAt = time.UnixMilli(f.Saved) // closed together with the launcher
@@ -885,11 +888,11 @@ func (c *Controller) restore(f conversationFile) bool {
 		c.dropWaiting()
 	}
 	// The launcher was closed in the middle of a step: the message is safe, the
-	// person sends it.
+	// person sends it. A step the server refused has its words instead.
 	for _, e := range c.entries {
 		c.midBatch = c.midBatch || e.kind == EntryRun && e.offset > 0 && e.state == CardWaiting
 	}
-	if !halted && !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) &&
+	if !halted && !c.refused && !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) &&
 		!c.hasNotice(func(k NoticeKind) bool { return k == NoticeOwnModel }) {
 		c.addNotice(NoticeUpstream, nil)
 	}
@@ -903,6 +906,7 @@ func (c *Controller) restoreEntry(f entryFile) {
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
 		noRollback: f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
 		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, retryAt: timeOf(f.RetryAt),
+		kept: f.Notice == NoticeMessage,
 	})
 	for _, call := range f.Rest {
 		e.rest = append(e.rest, c.runner.classified(call))
@@ -958,7 +962,7 @@ func (c *Controller) Send(text string) bool {
 	c.dropWaiting()
 	c.removeNotices(func(k NoticeKind) bool { return k == NoticeUndoAllFailed })
 	// Asks not begun are dropped: the server closes them before the message.
-	c.asks = nil
+	c.asks, c.refused = nil, false
 	// The person wrote: neither the question nor the rating before an answer.
 	c.laterAt, c.laterText, c.rateAt = time.Time{}, "", time.Time{}
 	c.arm()
@@ -1327,7 +1331,7 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		}
 		if fresh {
 			if !quiet {
-				c.outdated = false
+				c.outdated, c.refused = false, false
 			}
 			s := c.newStep()
 			if !current() {
@@ -1618,10 +1622,13 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 		// words and the results wait for the next message of the person.
 		if s.only(evStart) {
 			c.step = nil
-		} else {
-			keep()
+			c.addNotice(NoticeMessage, r)
+			break
 		}
+		keep()
+		c.refused = true
 		c.addNotice(NoticeMessage, r)
+		c.entries[len(c.entries)-1].kept = true
 	case errCodeLimit:
 		keep()
 		c.addNotice(NoticeCodeLimit, r)

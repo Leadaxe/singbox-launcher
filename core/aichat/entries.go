@@ -230,6 +230,9 @@ type entry struct {
 	detail     string
 	modelLimit bool
 	path       PathKind
+	// kept — a NoticeMessage that is written to the disk: the server closed the
+	// chat, and what it did not take waits for the next message.
+	kept bool
 }
 
 func (e *entry) changes() bool   { return needsCard(e.calls) }
@@ -359,6 +362,8 @@ type conversationFile struct {
 	Left int64 `json:"left,omitempty"`
 	// Relay — see route.
 	Relay bool `json:"relay,omitempty"`
+	// Refused — see Controller.
+	Refused bool `json:"refused,omitempty"`
 }
 
 type stepFile struct {
@@ -393,7 +398,7 @@ type entryFile struct {
 	At         int64          `json:"at,omitempty"`
 	Good       *bool          `json:"good,omitempty"`
 	Model      string         `json:"model,omitempty"`
-	// A refusal of the own model.
+	// A refusal of the own model or the words of a server that closed the chat.
 	Notice     NoticeKind `json:"notice,omitempty"`
 	Detail     string     `json:"detail,omitempty"`
 	ModelLimit bool       `json:"model_limit,omitempty"`
@@ -434,7 +439,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 	switch e.kind {
 	case EntryNotice:
 		// The others are made anew by what is left to send.
-		if e.notice != NoticeOwnModel {
+		if e.notice != NoticeOwnModel && !e.kept {
 			return f, false
 		}
 		f.Notice, f.Detail, f.ModelLimit, f.Path, f.RetryAt = e.notice, e.detail, e.modelLimit, e.path, msOf(e.retryAt)
