@@ -55,10 +55,8 @@ If you entered your own address, its owner receives your key, your messages and 
 data the assistant has read. How they are kept and used is up to that owner. Enter only
 an address you trust.
 
-If you chose Google, know its terms:
+If you chose Google, what it does with your data:
 
-* you must be 18 or older to use a Gemini API key, and use it for professional or
-  business purposes;
 * on the free quota Google uses requests and answers to improve its products,
   and human reviewers may read them. Google itself asks not to send personal or
   confidential data there. On the paid quota requests are not used to improve
