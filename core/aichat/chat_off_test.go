@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -79,7 +80,8 @@ func (s *closedServer) went() []string {
 // TestChatOffKeepsTheStep — the chat closed on the server is an answer: its
 // words are shown, nothing is undone or repeated, and the results of the batch
 // go with the next message under the same number, after a restart too; the words
-// stay on the screen after it, in place of "did not answer". An own
+// stay on the screen after it, in place of "did not answer", and so does a used up
+// limit with the time until which the input is closed. An own
 // model closed on the server or refused by Google says why.
 func TestChatOffKeepsTheStep(t *testing.T) {
 	old := retryDelays
@@ -244,6 +246,65 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 	c = again(c, "a file without the mark", string(NoticeUpstream)+": ")
 	if _, _, last = say(c, "fifth"); len(last.Events) != 2 || last.Events[0]["text"] != "fourth" {
 		t.Errorf("the words after a refusal by country: %v", last.Events)
+	}
+
+	// A used up limit looks after a restart as before it, the input is closed
+	// until the same time.
+	for _, limit := range []struct {
+		code   string
+		kind   NoticeKind
+		closes bool
+	}{{"rate_limited", NoticeHourLimit, true}, {"budget_exhausted", NoticeDayLimit, true}, {"code_limit", NoticeCodeLimit, false}} {
+		type look struct {
+			notice             NoticeKind
+			text, retry, until string
+			limit              int
+			write, again       bool
+		}
+		lookOf := func(v View) look {
+			at := func(p *time.Time) string {
+				if p == nil {
+					return ""
+				}
+				return p.UTC().Format(time.RFC3339Nano)
+			}
+			last := v.Entries[len(v.Entries)-1]
+			return look{last.Notice, last.Text, at(last.RetryAt), at(v.LockedUntil), last.Limit, v.CanWrite, v.CanRetry}
+		}
+		const text = "The limit is used up."
+		body := `{"v":1,"error":{"code":"` + limit.code + `","message":"` + text + `"}}`
+		if limit.closes {
+			body = fmt.Sprintf(`{"v":1,"error":{"code":%q,"message":%q,"limit":30,"retry_at":%d}}`, limit.code, text, time.Now().Unix()+3)
+		}
+		server.set(map[string]string{pathChat: body})
+		if !c.Send("over " + limit.code) {
+			t.Fatalf("%s: the message was not taken", limit.code)
+		}
+		before := lookOf(waitFor(t, c, limit.code, func(v View) bool { return !v.Busy && len(server.went()) > 0 }))
+		if before.notice != limit.kind || before.text != text || before.write == limit.closes || (before.until != "") != limit.closes {
+			t.Errorf("%s: %+v", limit.code, before)
+		}
+		server.set(nil)
+		c = again(c, limit.code, string(limit.kind)+": "+text)
+		if after := lookOf(c.View()); after != before {
+			t.Errorf("%s: after a restart %+v, before it %+v", limit.code, after, before)
+		}
+		if limit.closes {
+			// The time has passed while the launcher was closed.
+			waitFor(t, c, "the input opens", func(v View) bool { return v.CanWrite })
+			before = lookOf(c.View())
+			c = again(c, limit.code+" is over", string(limit.kind)+": "+text)
+			if after := lookOf(c.View()); after != before || !after.write || after.until != "" {
+				t.Errorf("%s: after its time %+v, before a restart %+v", limit.code, after, before)
+			}
+		}
+		if went := server.went(); len(went) != 0 {
+			t.Errorf("%s: sent by itself after a restart: %q", limit.code, went)
+		}
+		if _, _, last = say(c, "next"); len(last.Events) != 2 || last.Events[0]["text"] != "over "+limit.code {
+			t.Errorf("%s: the next message: %v", limit.code, last.Events)
+		}
+		c = again(c, limit.code+", answered")
 	}
 
 	// The mode with an own key is closed: the reason, the chat stays off, the

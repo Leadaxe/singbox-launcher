@@ -109,8 +109,8 @@ type Controller struct {
 	step     *step
 	next     []event
 	asks     []ask // of the last answer, not done yet
-	// refused — the server closed the chat to the last step: what waits goes
-	// with the next message, its words are the last notice.
+	// refused — the server answered the last step by closing the chat or by a
+	// limit: what it did not take waits, a kept notice says why.
 	refused bool
 
 	laterAt   time.Time
@@ -906,8 +906,11 @@ func (c *Controller) restoreEntry(f entryFile) {
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
 		noRollback: f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
 		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, retryAt: timeOf(f.RetryAt),
-		kept: f.Notice == NoticeMessage,
+		limit: f.Limit, kept: f.Kind == EntryNotice && f.Notice != NoticeOwnModel,
 	})
+	if (e.notice == NoticeHourLimit || e.notice == NoticeDayLimit) && time.Now().Before(e.retryAt) {
+		c.lockUntil(e.retryAt)
+	}
 	for _, call := range f.Rest {
 		e.rest = append(e.rest, c.runner.classified(call))
 	}
@@ -1284,6 +1287,8 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		if e.kind != EntryNotice || e.notice == NoticeMessage || e.notice == NoticeRevoked ||
 			e.notice == NoticeStillOffline || isUndoNotice(e.notice) {
 			kept = append(kept, e)
+		} else if e.kept {
+			c.refused = false // nothing says why any more
 		}
 	}
 	c.entries = kept
@@ -1593,6 +1598,13 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 		c.next = append(append([]event{}, s.events...), c.next...)
 		c.step = nil
 	}
+	// refuse — the same, and the notice outlives a restart.
+	refuse := func(kind NoticeKind) {
+		keep()
+		c.refused = true
+		c.addNotice(kind, r)
+		c.entries[len(c.entries)-1].kept = true
+	}
 	switch r.errorCode {
 	case errCodeRevoked, errCodeRequired:
 		c.forgetCode()
@@ -1606,12 +1618,10 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 			c.addNotice(NoticeMessage, r)
 		}
 	case errRateLimited:
-		keep()
-		c.addNotice(NoticeHourLimit, r)
+		refuse(NoticeHourLimit)
 		c.lockUntil(r.retryAt)
 	case errBudgetExhausted:
-		keep()
-		c.addNotice(NoticeDayLimit, r)
+		refuse(NoticeDayLimit)
 		c.lockUntil(r.retryAt)
 	case errOwnModelKey, errOwnModelLimit, errOwnModelMissing, errOwnModelFailed:
 		keep()
@@ -1625,13 +1635,9 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 			c.addNotice(NoticeMessage, r)
 			break
 		}
-		keep()
-		c.refused = true
-		c.addNotice(NoticeMessage, r)
-		c.entries[len(c.entries)-1].kept = true
+		refuse(NoticeMessage)
 	case errCodeLimit:
-		keep()
-		c.addNotice(NoticeCodeLimit, r)
+		refuse(NoticeCodeLimit)
 	case errUpstream:
 		if s.only(evStart) {
 			c.step = nil
