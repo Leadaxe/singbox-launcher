@@ -459,9 +459,10 @@ func shiftHeld() bool {
 	return ok && d.CurrentKeyModifiers()&fyne.KeyModifierShift != 0
 }
 
-// fitRows — the field grows with the message, from two lines to six.
+// fitRows — the field grows with the message, from one line to six: with one
+// line it is as tall as the button next to it.
 func (e *messageEntry) fitRows() {
-	const least, most = 2, 6
+	const least, most = 1, 6
 	rows := 1
 	for _, r := range e.Text {
 		if r == '\n' {
