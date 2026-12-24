@@ -6,6 +6,7 @@
 [![Downloads](https://img.shields.io/github/downloads/Leadaxe/singbox-launcher/total?label=downloads)](https://github.com/Leadaxe/singbox-launcher/releases)
 [![Stars](https://img.shields.io/github/stars/Leadaxe/singbox-launcher?style=flat&label=stars)](https://github.com/Leadaxe/singbox-launcher)
 [![License](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Leadaxe)
 
 **Sing-Box Launcher** is a free, open-source VPN and proxy client for the desktop with a graphical interface for [sing-box](https://sing-box.sagernet.org/). Paste a subscription URL or a server link, choose which traffic goes through which server, and press **Start**. It is for people who want sing-box without writing `config.json` by hand, and for those who need its routing and DNS rules in full. It runs on [sing-box-lx](https://github.com/Leadaxe/sing-box-lx), a sing-box fork with XHTTP, AmneziaWG, MASQUE, TrustTunnel, hop chains and [other features](https://github.com/Leadaxe/sing-box-lx/blob/lx/SPECS/FEATURES/README.md). It supports 18 protocols, including VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard / AmneziaWG, OpenVPN and Tailscale.
 
@@ -573,6 +574,10 @@ Commercial licensing from Leadaxe is available for uses that are not compatible 
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box) — the proxy engine.
 - [Fyne](https://fyne.io/) — cross-platform UI framework.
 - All project contributors.
+
+## Sponsor
+
+The launcher is free and developed in spare time. If it is useful to you, you can support the work on [GitHub Sponsors](https://github.com/sponsors/Leadaxe) — card payment, monthly or one-time.
 
 ## Support
 

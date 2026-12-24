@@ -6,6 +6,7 @@
 [![下载量](https://img.shields.io/github/downloads/Leadaxe/singbox-launcher/total?label=downloads)](https://github.com/Leadaxe/singbox-launcher/releases)
 [![Stars](https://img.shields.io/github/stars/Leadaxe/singbox-launcher?style=flat&label=stars)](https://github.com/Leadaxe/singbox-launcher)
 [![许可证](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
+[![赞助](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Leadaxe)
 
 **Sing-Box Launcher** 是一款免费开源的桌面 VPN / 代理客户端，为 [sing-box](https://sing-box.sagernet.org/) 提供图形界面。粘贴订阅地址或节点链接，选择哪些流量走哪个节点，然后点击 **Start** 即可。它适合不想手写 `config.json` 的用户，也适合需要完整路由和 DNS 规则的用户。程序使用 [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) 内核，它是 sing-box 的分支，增加了 XHTTP 传输和 AmneziaWG 2.0。共支持 18 种协议，包括 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、TUIC、WireGuard / AmneziaWG、OpenVPN 和 Tailscale。
 
@@ -71,6 +72,10 @@
 
 - 问题反馈：[GitHub Issues](https://github.com/Leadaxe/singbox-launcher/issues)
 - Telegram：[@singbox_launcher](https://t.me/singbox_launcher)
+
+## 赞助
+
+启动器免费，在业余时间开发。如果它对你有帮助，可以通过 [GitHub Sponsors](https://github.com/sponsors/Leadaxe) 支持这项工作：银行卡支付，按月或一次性均可。
 
 ## 许可证
 
