@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	"singbox-launcher/ui/configurator/treepick"
@@ -56,7 +57,7 @@ func (p *WizardPresenter) SetSaveState(buttonText string, progress float64) {
 			}
 		} else {
 			if p.guiState.SaveButton != nil {
-				p.guiState.SaveButton.SetText(buttonText)
+				p.guiState.SaveButton.SetText(locale.T(buttonText))
 				p.guiState.SaveButton.Show()
 				p.guiState.SaveButton.Enable()
 			}

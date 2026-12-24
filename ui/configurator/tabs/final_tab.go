@@ -39,6 +39,8 @@ import (
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
+const finalTabHintText = "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json."
+
 // CreateFinalTab строит вкладку «Итог».
 func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wizardpresentation.GUIState) fyne.CanvasObject {
 	win := guiState.Window
@@ -179,8 +181,15 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 		}
 		lines := finalReportLines(entries)
 		statusText, failed := finalBuildStatusText(nil, len(lines))
+		if rejected := runner.Rejected(); rejected != nil {
+			statusText, failed = locale.Tf("The core rejected this config. Save keeps your settings, but the VPN goes on using the previous config until you fix this:\n%v", rejected), true
+		}
 		setStatus(statusText, failed)
-		reportBox.Objects = finalReportWidgets(presenter, guiState, lines)
+		reportBox.Objects = nil
+		if len(lines) > 0 || !failed {
+			// Строка «без предупреждений» под отказом ядра спорила бы с ним.
+			reportBox.Objects = finalReportWidgets(presenter, guiState, lines)
+		}
 		reportBox.Refresh()
 
 		// Кнопка зовётся «Copy config» и копирует именно конфиг: отчёт виден
@@ -431,6 +440,8 @@ type finalBuildRunner struct {
 	running bool
 	pending bool
 	state   finalBuildState
+	// rejected — ядро не приняло конфиг последней сборки, и выключать нечего.
+	rejected error
 
 	// onStart / onDone мутируют виджеты — зовутся ТОЛЬКО из fyne.Do.
 	onStart    func()
@@ -443,6 +454,13 @@ func (r *finalBuildRunner) State() finalBuildState {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.state
+}
+
+// Rejected — отказ ядра принять собранный конфиг; nil — принял.
+func (r *finalBuildRunner) Rejected() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rejected
 }
 
 // Request просит пересобрать. Возврат мгновенный: работа уходит в горутину, и
@@ -529,7 +547,10 @@ func (r *finalBuildRunner) build() (string, config.BuildGeneration, error) {
 		}
 		fyne.Do(func() { r.onProgress(n) })
 	}
-	checked, _, loopErr := r.presenter.RunDraftRejectPreview(text, progress)
+	checked, rejected, loopErr := r.presenter.RunDraftRejectPreview(text, progress)
+	r.mu.Lock()
+	r.rejected = rejected
+	r.mu.Unlock()
 	if loopErr != nil {
 		return text, gen, loopErr
 	}

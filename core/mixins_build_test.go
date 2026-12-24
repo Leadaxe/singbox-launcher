@@ -130,6 +130,16 @@ func TestMixinsStateBuildBackup(t *testing.T) {
 		}
 	}
 
+	// Файл без миксинов миксины приёмника не трогает.
+	file.Mixins = nil
+	raw, _ = json.Marshal(file)
+	if parsed, _, err = backup.Parse(raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.ImportFile(fresh, parsed, backup.ImportOptions{}); err != nil || len(fresh.Mixins) != 4 {
+		t.Fatalf("a file without mixins: %d left, %v", len(fresh.Mixins), err)
+	}
+
 	// Отказ миксина — конфига нет, причина названа.
 	loaded.Mixins = append(loaded.Mixins, mx("nowhere", "set", "1"))
 	_, err = run()

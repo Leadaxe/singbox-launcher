@@ -67,6 +67,7 @@
 - **They travel in LX Backup** between the computer and the phone; every remote machine has its own list. More: [Mixins](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/MIXINS.md).
 
 #### Configurator
+- **The Final tab says when the core rejected the config** and shows the reason; it used to show "Build OK", and the refusal came only after Save.
 - **URLTest URL, interval and tolerance on Settings now work** in the auto groups of Directions and folders. Until now those groups always used the built-in check address, 5 minutes and 100 ms. If you had changed these settings, servers will be checked at your interval after the next build.
 - **A mistyped URLTest setting no longer breaks the config.** A value the core cannot use, such as "abc" for the tolerance, is replaced with the default, and **Final** names the setting.
 - **Final DNS and Default domain resolver from an imported backup now take effect.** They could be lost, and the defaults were used instead. If you imported a backup earlier and its choice was lost, it starts working after the update without any action: check **Default domain resolver** and **Final DNS** on the **DNS** tab.
@@ -230,6 +231,7 @@
 - **Миксины едут в LX Backup** между компьютером и телефоном; у каждой удалённой машины свой список. Подробнее: [Миксины](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/MIXINS.ru.md).
 
 #### Конфигуратор
+- **Вкладка Final говорит, что ядро отвергло конфиг,** и показывает причину; раньше на ней стояло «Build OK», а отказ приходил только после Save.
 - **URLTest URL, interval и tolerance на вкладке Settings теперь действуют** в автогруппах Направлений и папок. Раньше у этих групп всегда стояли встроенный адрес проверки, 5 минут и 100 мс. Если вы меняли эти настройки, после следующей сборки серверы будут проверяться с вашим интервалом.
 - **Опечатка в настройке URLTest больше не ломает конфиг.** Значение, которое ядро не примет, например «abc» в допуске, заменяется значением по умолчанию, а вкладка **Final** называет настройку.
 - **Final DNS и Default domain resolver из импортированного бэкапа теперь действуют.** Раньше они могли потеряться, и работали значения по умолчанию. Если вы импортировали бэкап раньше и его выбор тогда потерялся, после обновления он начнёт действовать сам: проверьте **Default domain resolver** и **Final DNS** на вкладке **DNS**.

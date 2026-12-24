@@ -43,6 +43,9 @@ type mixinsTab struct {
 	// buildTurn — номер последнего запуска сборки, applyTurn — счёта отказов:
 	// результат обогнанного выбрасывается.
 	buildTurn, applyTurn int
+	// building — сборка идёт; waiting — окна миксинов, которым нужен её итог.
+	building bool
+	waiting  []func()
 	// issues — отказы по id миксина.
 	issues map[string]string
 }
@@ -83,6 +86,7 @@ func (t *mixinsTab) reload() {
 	t.render()
 	t.buildTurn++
 	turn := t.buildTurn
+	t.building = true
 	if len(t.list()) > 0 {
 		t.showStatus(locale.T("Checking the mixins against the config…"))
 	}
@@ -92,7 +96,12 @@ func (t *mixinsTab) reload() {
 			if turn != t.buildTurn {
 				return
 			}
-			t.base, t.baseErr = base, err
+			t.base, t.baseErr, t.building = base, err, false
+			waiting := t.waiting
+			t.waiting = nil
+			for _, ready := range waiting {
+				ready()
+			}
 			t.check()
 		})
 	}()
@@ -264,12 +273,23 @@ func (t *mixinsTab) edit(i int) {
 		m = t.list()[i]
 	}
 	list := mixin.Clone(t.list())
-	var base func() *mixin.Config
-	if t.base != nil {
-		src := t.base
-		base = func() *mixin.Config { return src.Before(list, i) }
+	// Сборка могла ещё идти: окно открывается сразу, конфиг приходит позже.
+	config := func(use func(before func() *mixin.Config, err error)) {
+		ready := func() {
+			if t.base == nil {
+				use(nil, t.baseErr)
+				return
+			}
+			src := t.base
+			use(func() *mixin.Config { return src.Before(list, i) }, nil)
+		}
+		if t.building {
+			t.waiting = append(t.waiting, ready)
+			return
+		}
+		ready()
 	}
-	showMixinWindow(t.presenter, m, base, t.baseErr, func(saved mixin.Mixin) {
+	showMixinWindow(t.presenter, m, config, func(saved mixin.Mixin) {
 		if at := t.indexOf(saved.ID); at >= 0 {
 			saved.Enabled = t.list()[at].Enabled
 			t.list()[at] = saved

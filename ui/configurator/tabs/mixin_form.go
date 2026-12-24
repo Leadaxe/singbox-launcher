@@ -51,7 +51,7 @@ func mixinOpHint(op string) string {
 	case mixin.OpSet:
 		return locale.T("replaces every match")
 	case mixin.OpMerge:
-		return locale.T("adds or replaces fields of every match, the other fields stay")
+		return locale.T("adds or replaces fields, the others stay")
 	case mixin.OpRemove:
 		return locale.T("removes every match or its fields")
 	}
@@ -183,7 +183,7 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	split.SetOffset(0.5)
 	f.head = container.New(layout.NewFormLayout(),
 		widget.NewLabel(locale.T("Name")), f.name,
-		widget.NewLabel(locale.T("Target")), container.NewVBox(
+		widget.NewLabel(locale.TN(1, "Target")), container.NewVBox(
 			container.NewBorder(nil, nil, nil, f.hintsBtn, f.target), f.hintsBox, f.status),
 		widget.NewLabel(locale.T("Action")), container.NewBorder(nil, nil, f.op, nil, f.opHint),
 	)
@@ -436,9 +436,9 @@ func (f *mixinForm) setConfig(c *mixin.Config) {
 	f.changed()
 }
 
-// showMixinWindow открывает форму. base считает конфиг с миксинами выше этого;
-// nil — конфиг не собран.
-func showMixinWindow(presenter *wizardpresentation.WizardPresenter, m mixin.Mixin, base func() *mixin.Config, baseErr error, onSave func(mixin.Mixin)) {
+// showMixinWindow открывает форму. config отдаёт, когда сборка готова, счёт
+// конфига с миксинами выше этого; nil — конфиг не собрался.
+func showMixinWindow(presenter *wizardpresentation.WizardPresenter, m mixin.Mixin, config func(func(before func() *mixin.Config, err error)), onSave func(mixin.Mixin)) {
 	controller := presenter.Controller()
 	if controller == nil || controller.UIService == nil {
 		return
@@ -451,7 +451,6 @@ func showMixinWindow(presenter *wizardpresentation.WizardPresenter, m mixin.Mixi
 	win := app.NewWindow(title)
 	binDir := controller.FileService.Layout.Data.Bin()
 	f := newMixinForm(m, !locale.LoadSettings(binDir).MixinHintsOff)
-	f.baseErr = baseErr
 	f.ui = presenter.UpdateUI
 	f.focus = win.Canvas().Focus
 	f.onHints = func(on bool) {
@@ -481,12 +480,16 @@ func showMixinWindow(presenter *wizardpresentation.WizardPresenter, m mixin.Mixi
 	fynewidget.CenterOnScreen(win)
 	presenter.HoldCloseWhileOpen(win)
 	win.Show()
-	if base == nil {
-		f.changed()
-		return
-	}
-	go func() {
-		c := base()
-		presenter.UpdateUI(func() { f.setConfig(c) })
-	}()
+	f.changed()
+	config(func(before func() *mixin.Config, err error) {
+		if before == nil {
+			f.baseErr = err
+			f.changed()
+			return
+		}
+		go func() {
+			c := before()
+			presenter.UpdateUI(func() { f.setConfig(c) })
+		}()
+	})
 }

@@ -44,9 +44,15 @@ func (p *WizardPresenter) BuildReportGen() (gen config.BuildGeneration) {
 
 // RunDraftRejectPreview — цикл на Final: кандидат проверяется, боевой
 // config.json не заменяется. Save остаётся доступной и после Stop.
-func (p *WizardPresenter) RunDraftRejectPreview(first string, progress func(int)) (string, []core.CoreRejectedNode, error) {
+//
+// rejected — отказ, которым цикл кончился: выключать по нему нечего, конфиг
+// ядро не приняло. Остановил человек — nil, он уже знает.
+func (p *WizardPresenter) RunDraftRejectPreview(first string, progress func(int)) (accepted string, rejected, err error) {
 	res, err := p.runDraftRejectLoop(first, "", true, progress)
-	return res.Accepted, res.Disabled, err
+	if !res.Promoted && !res.StoppedByHuman {
+		rejected = res.CheckErr
+	}
+	return res.Accepted, rejected, err
 }
 
 // draftRejectResult — итог прохода цикла над черновиком.

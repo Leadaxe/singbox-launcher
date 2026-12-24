@@ -988,7 +988,12 @@
     "value": "В ссылке приватный ключ"
   },
   "Target": {
-    "value": "Назначение"
+    "value": "Назначение",
+    "special": {
+      "1": {
+        "value": "Цель"
+      }
+    }
   },
   "Sources": {
     "value": "Источники"
@@ -8914,8 +8919,8 @@
   "replaces every match": {
     "value": "заменяет каждое совпадение"
   },
-  "adds or replaces fields of every match, the other fields stay": {
-    "value": "дописывает или заменяет поля каждого совпадения, остальные поля остаются"
+  "adds or replaces fields, the others stay": {
+    "value": "дописывает или заменяет поля, остальные остаются"
   },
   "removes every match or its fields": {
     "value": "удаляет каждое совпадение или его поля"
@@ -8967,5 +8972,8 @@
   },
   "The core rejected this config. Save keeps your settings, but the VPN goes on using the previous config until you fix this:\n%v": {
     "value": "Ядро отвергло этот конфиг. Save сохранит настройки, но VPN будет работать на прежнем конфиге, пока вы не исправите ошибку:\n%v"
+  },
+  "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json.": {
+    "value": "При входе на вкладку конфиг собирается целиком в памяти: разбираются источники, проверяются ссылки, цепочки и группы. Файлы не меняются, ядро не перезапускается, итог виден в отчёте ниже. Save записывает настройки и пересобирает рабочий config.json."
   }
 }

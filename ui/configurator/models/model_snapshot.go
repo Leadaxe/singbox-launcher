@@ -45,6 +45,7 @@ func (m *WizardModel) Snapshot() *WizardModel {
 		s.WarpAccounts = &w
 	}
 	s.Mixins = mixin.Clone(m.Mixins)
+	s.MixinChangedTags = snapshotMap(m.MixinChangedTags)
 	s.LatePresetsSeeded = snapshotSlice(m.LatePresetsSeeded)
 
 	s.SelectableRuleStates = snapshotRules(m.SelectableRuleStates)

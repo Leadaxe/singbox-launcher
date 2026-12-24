@@ -19,7 +19,6 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	finalTabHintText  = "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json."
 	finalBuildingText = "Building the config in memory…"
 	// Разбор подписок не дал ни одного узла. Это ОШИБКА сборки, а не чистый
 	// отчёт: конфиг без прокси-нод собирается и проходит валидацию, поэтому

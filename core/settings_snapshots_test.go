@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/core/aichat"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/debugapi"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
@@ -86,6 +87,7 @@ func TestSnapshotBringsSettingsBack(t *testing.T) {
 	s.Sources = append(s.Sources, second)
 	s.Directions = []config.Direction{{Tag: "proxy-out", Ref: config.RefTemplate}}
 	// Без значения в состоянии каждая сборка берёт новый случайный секрет.
+	s.Mixins = []mixin.Mixin{{ID: "MX1", Name: "log", Enabled: true, Target: "log", Op: "merge", Value: json.RawMessage(`{"level":"warn"}`)}}
 	s.Vars = []state.SettingVar{{Name: "clash_secret", Value: "0123456789abcdef"}}
 	if err := s.Save(l.statePath); err != nil {
 		t.Fatal(err)
@@ -237,9 +239,11 @@ func TestSnapshotBringsSettingsBack(t *testing.T) {
 	remote.answers = []string{
 		`{"v":1,"done":false,"items":[{"type":"run","id":"b1","calls":[
 			{"label":"folder","method":"POST","api":"/state/folders","body":{"name":"One"}},
+			{"label":"mixin","method":"POST","api":"/state/mixins","body":{"target":"log.level","op":"set","value":"error"}},
 			{"label":"agent","method":"PATCH","api":"/settings/user-agent","body":{"user_agent":"Chat/1"}}]}]}`,
 		fmt.Sprintf(`{"v":1,"done":false,"items":[{"type":"run","id":"b2","calls":[
 			{"label":"folder","method":"POST","api":"/state/folders","body":{"name":"Two"}},
+			{"label":"mixin","method":"DELETE","api":"/state/mixins?id=MX1"},
 			{"label":"machine","method":"POST","api":"/remote/machines/%s/state/folders","body":{"name":"Far"}}]}]}`, machineID),
 	}
 	chat.Send("change it")
@@ -272,6 +276,9 @@ func TestSnapshotBringsSettingsBack(t *testing.T) {
 	}
 	if bytes.Equal(read(l.statePath), stateBefore) {
 		t.Fatal("правки чата не дошли до файла")
+	}
+	if now, err := state.Load(l.statePath); err != nil || len(now.Mixins) != 1 || now.Mixins[0].ID == "MX1" {
+		t.Fatalf("чат добавил один миксин и удалил прежний, а стало: %+v, %v", now, err)
 	}
 	if !chat.UndoAll() {
 		t.Fatal("Undo all не принят")
