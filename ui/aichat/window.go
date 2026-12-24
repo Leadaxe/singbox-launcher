@@ -120,7 +120,7 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 
 	w.message = widget.NewLabel("")
 	w.message.Wrapping = fyne.TextWrapWord
-	w.messagePanel = newHug(toastStyle, w.message, 0.9, true)
+	w.messagePanel = newHug(toastStyle, w.message, func() string { return w.message.Text }, 0.9, true)
 	w.messagePanel.Hide()
 
 	root := container.NewStack(w.body, container.New(overlayLayout{top: 52}, w.messagePanel))

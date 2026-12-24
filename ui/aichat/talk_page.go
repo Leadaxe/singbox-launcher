@@ -14,13 +14,16 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
-	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
 
 const (
 	feedGap = 8
+	// sideGap — the empty place at both sides of the conversation, of the field
+	// under it and of the start page, inside the padding of the window; the bar
+	// of the scroll stands in the right one.
+	sideGap = 12
 	// bottomSlack — so close to the end the conversation counts as scrolled down.
 	bottomSlack = 24
 )
@@ -57,10 +60,13 @@ type talkPage struct {
 	empty    *emptyPage
 	middle   *fyne.Container
 	thinking *thinking
+	// selection — the message with the selected text; there is one at a time.
+	selection *selectText
 
 	inputBox *fyne.Container
 	where    *widget.Hyperlink // where the messages go; opens the AI policy
 	note     *grayText         // the limit, next to it
+	whereRow *fyne.Container
 	usage    *widget.Hyperlink // of the own model, in place of the limit
 	input    *messageEntry
 	send     *widget.Button
@@ -87,7 +93,7 @@ func newTalkPage(w *chatWindow) *talkPage {
 	)
 
 	p.feed = newColumn(feedGap)
-	p.scroll = components.WrapInScrollWithGutter(container.NewPadded(p.feed))
+	p.scroll = container.NewScroll(sided(p.feed))
 	p.scroll.SetMinSize(fyne.NewSize(minPageWidth, 0))
 	p.wheel.SetScroll(p.scroll)
 	p.empty = newEmptyPage(p)
@@ -96,8 +102,11 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.where = widget.NewHyperlink(locale.T("Messages are sent to L×Box servers and AI services."), nil)
 	p.where.SizeName = theme.SizeNameCaptionText
 	p.where.OnTapped = func() { openURL(policyURL()) }
+	dot := hint("·")
+	dot.Wrapping = fyne.TextWrapOff
 	p.note = hint("")
 	p.note.Wrapping = fyne.TextWrapOff // in a row: a wrapping text would take no width
+	p.whereRow = container.New(&whereLayout{}, tight(p.where), tight(dot), tight(p.note))
 	p.usage = widget.NewHyperlink("", nil)
 	p.usage.Alignment = fyne.TextAlignCenter
 	p.usage.SizeName = theme.SizeNameCaptionText
@@ -122,15 +131,20 @@ func newTalkPage(w *chatWindow) *talkPage {
 	// Both take the same width: the field must not jump under the hand.
 	width := fyne.Max(p.send.MinSize().Width, p.stop.MinSize().Width)
 	sendCorner := container.NewVBox(layout.NewSpacer(), container.NewStack(gap(width), p.send, p.stop))
-	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, container.NewCenter(container.NewHBox(p.where, p.note)), p.usage), container.NewBorder(nil, nil, nil, sendCorner, p.input))
+	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, p.whereRow, p.usage), container.NewBorder(nil, nil, nil, sendCorner, p.input))
 
 	another := widget.NewButton(locale.T("Turn on the chat again"), w.chat.EnterAnotherCode)
 	another.Importance = widget.HighImportance
 	p.another = container.NewCenter(another)
 
-	bottom := container.NewPadded(container.NewStack(p.inputBox, p.another))
+	bottom := container.New(layout.NewCustomPaddedLayout(theme.Padding(), sideGap, sideGap, sideGap),
+		container.NewStack(p.inputBox, p.another))
 	p.content = container.NewBorder(p.bar, bottom, nil, nil, p.middle)
 	return p
+}
+
+func sided(o fyne.CanvasObject) *fyne.Container {
+	return container.New(layout.NewCustomPaddedLayout(theme.Padding(), theme.Padding(), sideGap, sideGap), o)
 }
 
 func barButton(icon fyne.Resource, tapped func()) *ttwidget.Button {
@@ -167,10 +181,13 @@ func (p *talkPage) update(v chatcore.View) {
 	if own {
 		p.usage.SetText(locale.Tf("Today: %s", usedText(v.Own.Today)))
 	} else if v.UsedPercent != nil {
-		note = "· " + locale.Tf("Limit used: %d%%", *v.UsedPercent)
+		note = locale.Tf("Limit used: %d%%", *v.UsedPercent)
 	}
-	p.note.SetText(note)
-	setVisible(p.note, note != "")
+	if limit := p.whereRow.Objects[2]; note != p.note.segment.Text || limit.Visible() != (note != "") {
+		p.note.SetText(note)
+		setVisible(limit, note != "")
+		p.whereRow.Refresh()
+	}
 	setEnabled(p.input, v.LockedUntil == nil)
 	setEnabled(p.send, v.CanWrite)
 	p.updateSend()
@@ -305,6 +322,9 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 		return ""
 	}
 	key := string(b)
+	if p.view.Closed {
+		key += "|closed" // there is nowhere to quote to
+	}
 	if retry {
 		key += "|retry"
 	}
@@ -429,18 +449,13 @@ func (p *talkPage) report(id int64) {
 		})
 }
 
-func (p *talkPage) copyButton(text string) fyne.CanvasObject {
-	b := fynewidget.NewCopyButton(locale.T("Copy"), func() (string, bool) { return text, true })
-	b.Importance = widget.LowImportance
-	return b
-}
-
 // ─── the input ───
 
 // messageEntry — Enter sends, Shift+Enter begins a new line.
 type messageEntry struct {
 	widget.Entry
 	onSend func()
+	rows   int // see fitRows
 }
 
 func newMessageEntry(onSend func()) *messageEntry {
@@ -467,21 +482,39 @@ func shiftHeld() bool {
 // fitRows — the field grows with the message, from one line to six: with one
 // line it is as tall as the button next to it.
 func (e *messageEntry) fitRows() {
-	const least, most = 1, 6
-	rows := 1
-	for _, r := range e.Text {
-		if r == '\n' {
-			rows++
-		}
+	const most = 6
+	rows := strings.Count(e.Text, "\n") + 1
+	if width := e.Size().Width - 2*theme.InputBorderSize(); width > 0 && rows < most {
+		// A long line takes several.
+		text := widget.NewRichText(&widget.TextSegment{Style: widget.RichTextStyleInline, Text: e.Text})
+		text.Wrapping = e.Wrapping
+		text.Resize(fyne.NewSize(width, 0))
+		line := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{}).Height
+		rows = int((text.MinSize().Height-2*theme.InnerPadding())/line + 0.5)
 	}
-	if rows < least {
-		rows = least
+	if rows < 1 {
+		rows = 1
 	}
 	if rows > most {
 		rows = most
 	}
-	e.SetMinRowsVisible(rows)
+	if rows != e.rows {
+		e.rows = rows
+		e.SetMinRowsVisible(rows)
+	}
 }
+
+// Resize — at another width the message takes another number of lines.
+func (e *messageEntry) Resize(size fyne.Size) {
+	other := size.Width != e.Size().Width
+	e.Entry.Resize(size)
+	if other {
+		e.fitRows()
+	}
+}
+
+// toEnd puts the cursor after the message.
+func (e *messageEntry) toEnd() { e.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown}) }
 
 // ─── before the first message ───
 
@@ -510,7 +543,7 @@ func newEmptyPage(p *talkPage) *emptyPage {
 		e.hints = append(e.hints, b)
 		column.Add(b)
 	}
-	e.content = container.NewPadded(container.NewVBox(layout.NewSpacer(), column, layout.NewSpacer()))
+	e.content = sided(container.NewVBox(layout.NewSpacer(), column, layout.NewSpacer()))
 	return e
 }
 

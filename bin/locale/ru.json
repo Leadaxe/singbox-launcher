@@ -8284,6 +8284,9 @@
   "Explain what my rules do": {
     "value": "Объясни, что делают мои правила"
   },
+  "Quote": {
+    "value": "Цитировать"
+  },
   "Report this answer": {
     "value": "Пожаловаться на ответ"
   },
@@ -8961,5 +8964,8 @@
   },
   "no servers yet": {
     "value": "серверов пока нет"
+  },
+  "The core rejected this config. Save keeps your settings, but the VPN goes on using the previous config until you fix this:\n%v": {
+    "value": "Ядро отвергло этот конфиг. Save сохранит настройки, но VPN будет работать на прежнем конфиге, пока вы не исправите ошибку:\n%v"
   }
 }

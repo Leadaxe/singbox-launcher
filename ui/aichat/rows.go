@@ -11,7 +11,6 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/locale"
@@ -58,25 +57,22 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 // ─── messages ───
 
 func (p *talkPage) userRow(e chatcore.Entry) fyne.CanvasObject {
-	label := wrapped(e.Text)
-	label.Selectable = true
+	part := newTextPart(fyne.TextWrapWord, &widget.TextSegment{Style: widget.RichTextStyleInline, Text: e.Text})
+	message := p.newSelectText(e.Text, part, []*textPart{part})
 	return newColumn(0,
-		newHug(bubbleStyle, label, userPart, false),
-		compact(container.NewHBox(layout.NewSpacer(), p.copyButton(e.Text))))
+		newHug(bubbleStyle, message, func() string { return e.Text }, userPart, false),
+		container.NewHBox(layout.NewSpacer(), p.copyButton(e.Text)))
 }
 
 func (p *talkPage) answerRow(e chatcore.Entry) fyne.CanvasObject {
 	text := present(e, e.Text)
-	flag := ttwidget.NewButtonWithIcon("", iconFlag, func() { p.report(e.ID) })
-	flag.Importance = widget.LowImportance
-	flag.SetToolTip(locale.T("Report this answer"))
+	flag := newSmallButton(iconFlag, "", locale.T("Report this answer"), func() { p.report(e.ID) })
 	if e.Reported {
-		flag.SetIcon(theme.NewErrorThemedResource(iconFlag))
-		flag.OnTapped = nil
-		flag.SetToolTip(locale.T("Report sent"))
+		flag = newSmallButton(theme.NewErrorThemedResource(iconFlag), "", locale.T("Report sent"), nil)
 	}
-	return newColumn(0, said(newAnswerText(text)),
-		compact(container.NewBorder(nil, nil, nil, container.NewHBox(p.copyButton(text), flag), hint(e.Model))))
+	message := p.newAnswerText(text)
+	return newColumn(0, said(message),
+		container.NewBorder(nil, nil, nil, container.NewHBox(p.quoteButton(message), p.copyButton(text), flag), tight(hint(e.Model))))
 }
 
 // laterRow — a question the assistant promised to ask: a message with a clock.
@@ -86,8 +82,9 @@ func (p *talkPage) laterRow(e chatcore.Entry) fyne.CanvasObject {
 	if e.At != nil {
 		column.Add(line(theme.HistoryIcon(), e.At.Local().Format("02.01 "+clockFormat)))
 	}
-	column.Add(said(newAnswerText(text)))
-	column.Add(compact(container.NewHBox(layout.NewSpacer(), p.copyButton(text))))
+	message := p.newAnswerText(text)
+	column.Add(said(message))
+	column.Add(container.NewHBox(layout.NewSpacer(), p.quoteButton(message), p.copyButton(text)))
 	return column
 }
 
@@ -100,10 +97,11 @@ func said(content fyne.CanvasObject) fyne.CanvasObject {
 }
 
 // line — a small gray line with an icon: what was done without a question.
-func line(icon fyne.Resource, text string) fyne.CanvasObject { return lineOf(icon, hint(text)) }
+func line(icon fyne.Resource, text string) fyne.CanvasObject { return lineOf(icon, tight(hint(text))) }
 
 func lineOf(icon fyne.Resource, text fyne.CanvasObject) fyne.CanvasObject {
-	return compact(container.NewBorder(nil, nil, iconBeside(icon, 2, 2), nil, text))
+	small := container.NewGridWrap(fyne.NewSquareSize(smallIcon), widget.NewIcon(icon))
+	return container.NewBorder(nil, nil, beside(small, 2, 2), nil, text)
 }
 
 func resultIcon(ok bool) fyne.Resource {
@@ -222,7 +220,7 @@ func (p *talkPage) readLines(e chatcore.Entry) fyne.CanvasObject {
 			icon = waitIcon()
 		}
 		ref := callRef{e.ID, i}
-		column.Add(p.foldable(lineOf(icon, p.arrowed(callText(e, c), compactPadding, ref)), ref))
+		column.Add(p.foldable(lineOf(icon, p.arrowed(callText(e, c), tightPadding, ref)), ref))
 		if p.opened[ref] {
 			column.Add(container.NewBorder(nil, nil, gap(20), nil, newPanel(cardStyle, cardPad, p.stepDetails(e, c, ref))))
 		}

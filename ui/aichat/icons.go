@@ -28,6 +28,8 @@ var (
 	lockOpenSVG []byte
 	//go:embed icons/flag.svg
 	flagSVG []byte
+	//go:embed icons/quote.svg
+	quoteSVG []byte
 	//go:embed icons/chat.svg
 	chatSVG []byte
 	//go:embed icons/good.svg
@@ -40,6 +42,7 @@ var (
 	iconLock     = themed("aichat-lock.svg", lockSVG)
 	iconLockOpen = themed("aichat-lock-open.svg", lockOpenSVG)
 	iconFlag     = themed("aichat-flag.svg", flagSVG)
+	iconQuote    = themed("aichat-quote.svg", quoteSVG)
 	iconChat     = themed("aichat-chat.svg", chatSVG)
 	iconGood     = themed("aichat-good.svg", goodSVG)
 	iconBad      = themed("aichat-bad.svg", badSVG)

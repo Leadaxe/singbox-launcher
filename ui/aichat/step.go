@@ -70,15 +70,18 @@ func (p *talkPage) foldable(content fyne.CanvasObject, ref callRef) fyne.CanvasO
 	return fynewidget.NewTapWrap(content, func() { p.unfold(ref) })
 }
 
-// arrowed — a gray text with the arrow right after it; pad — the inner padding
-// of the theme it stands in.
+// arrowed — a gray text with the arrow right after it; pad — its inner padding.
 func (p *talkPage) arrowed(text string, pad float32, ref callRef) fyne.CanvasObject {
 	icon := theme.MenuExpandIcon()
 	if p.opened[ref] {
 		icon = theme.MenuDropDownIcon()
 	}
 	label := hint(text)
-	return container.New(&arrowLayout{label: label, pad: pad}, label, widget.NewIcon(icon))
+	shown := fyne.CanvasObject(label)
+	if pad == tightPadding {
+		shown = tight(label)
+	}
+	return container.New(&arrowLayout{label: label, pad: pad}, shown, widget.NewIcon(icon))
 }
 
 const arrowSize = 20
@@ -131,7 +134,7 @@ func (p *talkPage) stepDetails(e chatcore.Entry, c chatcore.CallView, ref callRe
 				column.Add(hint(locale.Tf("Lines shown: %d of %d", a.head.Shown, a.head.Lines)))
 				name = locale.T("Copy all")
 			}
-			column.Add(compact(container.NewHBox(p.copyAnswer(name, e, ref))))
+			column.Add(container.NewHBox(p.copyAnswer(name, e, ref)))
 		}
 	case c.Done && hasErrors(e):
 		column.Add(hint(locale.T("Not run: the step before it failed.")))
@@ -160,9 +163,7 @@ func caption(text string) fyne.CanvasObject {
 
 // copyAnswer copies the whole answer, not only the lines on the screen.
 func (p *talkPage) copyAnswer(name string, e chatcore.Entry, ref callRef) fyne.CanvasObject {
-	b := widget.NewButtonWithIcon(name, theme.ContentCopyIcon(), nil) // l10n-exempt: translated by the caller
-	b.Importance = widget.LowImportance
-	b.OnTapped = func() {
+	return newSmallButton(theme.ContentCopyIcon(), name, "", func() {
 		text := ""
 		p.w.background(func() bool {
 			full, ok := p.w.chat.StepAnswer(ref.entry, ref.call)
@@ -176,6 +177,5 @@ func (p *talkPage) copyAnswer(name string, e chatcore.Entry, ref callRef) fyne.C
 				p.w.tell(locale.T("The answer was not saved."))
 			}
 		})
-	}
-	return b
+	})
 }

@@ -17,16 +17,17 @@ import (
 // newAnswerText — an answer of the assistant as light Markdown. A block of code
 // is a wrapped panel: the one of Fyne scrolls sideways and takes the wheel away
 // from the conversation.
-func newAnswerText(text string) fyne.CanvasObject {
+func (p *talkPage) newAnswerText(text string) *selectText {
 	column := newColumn(theme.Padding())
+	var parts []*textPart
 	var run []widget.RichTextSegment
 	flush := func() {
 		if run = trimTail(run); len(run) == 0 {
 			return
 		}
-		rich := widget.NewRichText(run...)
-		rich.Wrapping = fyne.TextWrapWord
-		column.Add(rich)
+		part := newTextPart(fyne.TextWrapWord, run...)
+		parts = append(parts, part)
+		column.Add(part)
 		run = nil
 	}
 	for _, s := range cleanSegments(widget.NewRichTextFromMarkdown(prepareMarkdown(text)).Segments) {
@@ -36,10 +37,15 @@ func newAnswerText(text string) fyne.CanvasObject {
 			continue
 		}
 		flush()
-		column.Add(newPanel(cardStyle, 0, codeLabel(code)))
+		style := widget.RichTextStyleInline
+		style.SizeName = theme.SizeNameCaptionText
+		style.TextStyle.Monospace = true
+		part := newTextPart(fyne.TextWrapBreak, &widget.TextSegment{Style: style, Text: code})
+		parts = append(parts, part)
+		column.Add(newPanel(cardStyle, 0, part))
 	}
 	flush()
-	return column
+	return p.newSelectText(text, column, parts)
 }
 
 // codeLabel — monospace text that wraps anywhere and can be selected.

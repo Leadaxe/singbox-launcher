@@ -123,16 +123,16 @@ func (l *panelLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 // hugLayout — a panel as wide as its text needs, but not wider than its part of
 // the row: at the right edge (a message of the person) or in the middle.
 type hugLayout struct {
-	label  *widget.Label
+	text   func() string
 	extra  float32 // the paddings of the panel
 	part   float32
 	center bool
 }
 
-func newHug(style panelStyle, label *widget.Label, part float32, center bool) *fyne.Container {
+func newHug(style panelStyle, content fyne.CanvasObject, text func() string, part float32, center bool) *fyne.Container {
 	const pad = 2
-	return container.New(&hugLayout{label: label, extra: 2 * pad, part: part, center: center},
-		newPanel(style, pad, label))
+	return container.New(&hugLayout{text: text, extra: 2 * pad, part: part, center: center},
+		newPanel(style, pad, content))
 }
 
 func (l *hugLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
@@ -142,9 +142,9 @@ func (l *hugLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 func (l *hugLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	most := size.Width * l.part
 	width := l.extra
-	for _, line := range strings.Split(l.label.Text, "\n") {
+	for _, line := range strings.Split(l.text(), "\n") {
 		// A point over the measure: rounding must not wrap a line that fits.
-		w := fyne.MeasureText(line, theme.TextSize(), l.label.TextStyle).Width + 2*theme.InnerPadding() + l.extra + 1
+		w := fyne.MeasureText(line, theme.TextSize(), fyne.TextStyle{}).Width + 2*theme.InnerPadding() + l.extra + 1
 		if w > width {
 			width = w
 		}
@@ -176,25 +176,74 @@ func (l overlayLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 
 // iconBeside — an icon at the first line of the text to its right.
 func iconBeside(icon fyne.Resource, top, side float32) fyne.CanvasObject {
-	return container.NewVBox(container.New(layout.NewCustomPaddedLayout(top, 0, side, side), widget.NewIcon(icon)))
+	return beside(widget.NewIcon(icon), top, side)
 }
 
-// compactTheme — smaller paddings and icons for the lines of what was done and
-// the buttons under a message.
-type compactTheme struct{ fyne.Theme }
+func beside(o fyne.CanvasObject, top, side float32) fyne.CanvasObject {
+	return container.NewVBox(container.New(layout.NewCustomPaddedLayout(top, 0, side, side), o))
+}
 
-const compactPadding = 3
+// tight — a text with a smaller inner padding, see tightPadding.
+func tight(text fyne.CanvasObject) *fyne.Container { return container.New(tightLayout{}, text) }
 
-func (t compactTheme) Size(name fyne.ThemeSizeName) float32 {
-	switch name {
-	case theme.SizeNameInnerPadding:
-		return compactPadding
-	case theme.SizeNameInlineIcon:
-		return 16
+type tightLayout struct{}
+
+func (tightLayout) cut() float32 { return theme.InnerPadding() - tightPadding }
+
+func (l tightLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	return objects[0].MinSize().Subtract(fyne.NewSquareSize(2 * l.cut()))
+}
+
+func (l tightLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	objects[0].Move(fyne.NewPos(-l.cut(), -l.cut()))
+	objects[0].Resize(size.Add(fyne.NewSquareSize(2 * l.cut())))
+}
+
+// whereLayout — where the messages go, a dot and the limit: in one line in the
+// middle; when they do not fit, the limit goes under the first text.
+type whereLayout struct{ width float32 }
+
+func (l *whereLayout) stacked(objects []fyne.CanvasObject) bool {
+	if !objects[2].Visible() || l.width == 0 {
+		return false
 	}
-	return t.Theme.Size(name)
+	return l.width < objects[0].MinSize().Width+objects[1].MinSize().Width+objects[2].MinSize().Width
 }
 
-func compact(o fyne.CanvasObject) fyne.CanvasObject {
-	return container.NewThemeOverride(o, compactTheme{fyne.CurrentApp().Settings().Theme()})
+func (l *whereLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	h := objects[0].MinSize().Height
+	if l.stacked(objects) {
+		h += objects[2].MinSize().Height - 2*tightPadding
+	}
+	return fyne.NewSize(0, h)
+}
+
+func (l *whereLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	l.width = size.Width
+	stacked := l.stacked(objects)
+	setVisible(objects[1], !stacked && objects[2].Visible())
+	place := func(o fyne.CanvasObject, x, y float32) float32 {
+		min := o.MinSize()
+		o.Move(fyne.NewPos(x, y))
+		o.Resize(min)
+		return x + min.Width
+	}
+	middle := func(o fyne.CanvasObject) float32 { return (size.Width - o.MinSize().Width) / 2 }
+	if stacked {
+		place(objects[0], middle(objects[0]), 0)
+		place(objects[2], middle(objects[2]), objects[0].MinSize().Height-2*tightPadding)
+		return
+	}
+	all := float32(0)
+	for _, o := range objects {
+		if o.Visible() {
+			all += o.MinSize().Width
+		}
+	}
+	x := (size.Width - all) / 2
+	for _, o := range objects {
+		if o.Visible() {
+			x = place(o, x, 0)
+		}
+	}
 }
