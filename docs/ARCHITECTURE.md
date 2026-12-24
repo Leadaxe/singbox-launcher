@@ -1687,9 +1687,13 @@ Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
 
 `core/aichat` is the chat without its window: the exchange with the chat server, labels
 in place of keys, the calls of the local API by their class, the conversation on the disk.
-A batch of calls is divided into cards by `batchParts`; the answers to the calls lie in
+A batch of calls is one card on the screen; `batchParts` divides it into the parts that are
+asked about one by one, the dangerous ones in a red block. The answers to the calls lie in
 `ai_chat/answers/<conversation>/`, apart from the conversation, and live as long as it does.
 The switch that replaces a deletion is found in the list of commands: `PATCH <path>/enabled`.
+A message is taken while the assistant is at work and goes with the nearest step. `Stop` drops
+the step on its way and lets the running call finish; the next step repeats the dropped one,
+ignores its answer and then sends `stopped` before the message.
 
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No

@@ -278,8 +278,9 @@ type View struct {
 	// Status — what the assistant is doing now, a line of the server; empty —
 	// not said. Not a part of the conversation.
 	Status string `json:"status,omitempty"`
-	// CanWrite — Send will take a message. It is so in the middle of a long
-	// step too: the message stops the work.
+	// CanWrite — Send will take a message. It is so while the assistant is at
+	// work too: the message goes with the nearest step, what was not begun by
+	// then is not done.
 	CanWrite bool `json:"can_write"`
 	// CanStop — the assistant is at work or waits for a card: Stop will work.
 	CanStop bool `json:"can_stop"`
@@ -391,11 +392,9 @@ func (c *Controller) supportID() string {
 
 func (c *Controller) locked() bool { return time.Now().Before(c.lockedUntil) }
 
-// canWrite — while the server works in parts too: the message stops the work.
-// After Stop always: the message waits for the end of what has begun.
-func (c *Controller) canWrite() bool {
-	return c.device.Active && !c.locked() && (c.halted || (!c.busy || c.status != "") && !c.working())
-}
+// canWrite — while the assistant is at work too: the message waits for the end of
+// what has begun and goes with the nearest step.
+func (c *Controller) canWrite() bool { return c.device.Active && !c.locked() }
 
 func (c *Controller) canStop() bool {
 	if !c.device.Active || c.halted || c.quiet {
@@ -880,9 +879,9 @@ func (c *Controller) restore(f conversationFile) bool {
 	}
 	c.laterAt, c.laterText = timeOf(f.LaterAt), f.LaterText
 	c.rateAt, c.rated = timeOf(f.RateAt), f.Rated
-	// Closed after Stop, before the end of what had begun.
+	// Closed after Stop or a new message, before the end of what had begun.
 	halted := len(c.entries) > 0 && c.entries[len(c.entries)-1].kind == EntryStopped
-	if halted {
+	if halted || c.typed() {
 		c.dropWaiting()
 	}
 	// The launcher was closed in the middle of a step: the message is safe, the
@@ -1242,6 +1241,9 @@ func (c *Controller) sendAside(ev event) bool {
 		}
 		c.next = rest
 		c.keep()
+		if c.typed() {
+			c.startPump() // written meanwhile
+		}
 	}
 	return ok
 }
@@ -1309,8 +1311,11 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 			c.startPump() // stopped and written to at once
 		}
 	}()
-	for on() {
+	for began := false; on(); began = true {
 		fresh := c.step == nil
+		if fresh && quiet && began {
+			break // one step; a message written meanwhile is not a part of it
+		}
 		if fresh && !quiet {
 			c.answerAsks(on)
 			if !on() || c.cardWaits() {
@@ -1402,7 +1407,7 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 			if c.onError(r, s, quiet) {
 				// A new conversation in place of the one the server forgot: the
 				// message goes again.
-				return c.pump(quiet)
+				return c.pump(quiet && !c.typed())
 			}
 			return false
 		}
@@ -1928,8 +1933,9 @@ func sendsKeyAway(e *entry, secrets *secretCollector) bool {
 // Around the changes: a snapshot before them, a check of the link after them.
 func (c *Controller) execute(e *entry, disable bool) {
 	epoch, turn, runner := c.epoch, c.turn, c.runner
-	// cut — stopped: not to go further than what has begun.
-	cut := func() bool { return turn != c.turn }
+	// cut — stopped or written to: not to go further than the part that has begun.
+	stopped := func() bool { return turn != c.turn }
+	cut := func() bool { return stopped() || c.typed() }
 	var chain *guardedPart // the part before, with no check of the link yet
 	for {
 		consent := c.granted()
@@ -1963,7 +1969,7 @@ func (c *Controller) execute(e *entry, disable bool) {
 			results = runner.run(card.calls, consent, card.changes(), disable, func() bool {
 				c.mu.Lock()
 				defer c.mu.Unlock()
-				return cut()
+				return stopped()
 			}, func(i int, r CallResult) {
 				first := c.guard != nil && stopsVPN(card.calls[i]) && !r.Skipped
 				starts := 0
@@ -2012,7 +2018,7 @@ func (c *Controller) execute(e *entry, disable bool) {
 		c.store.writeAnswers(answersFile(c.id, e.runID, e.offset), full, c.labels.withoutOwnKeys)
 		done := c.events(e, results)
 		if back != nil {
-			back.byStop = cut() && !failed(results)
+			back.byStop = stopped() && !failed(results)
 		}
 		var next *entry
 		free := false

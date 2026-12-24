@@ -55,6 +55,9 @@ You see everything the assistant did: a check is a line with the command and its
 status on every line. Click a line to see the body of the request and the answer, with the name of its owner in place of
 a key. Of a long answer the first 20 lines are shown, **Copy all** copies the whole of it.
 
+You can write while the assistant is at work. The actions that have begun are finished, what it has not come to is not
+done, and it answers your message next.
+
 **Stop** stands in place of **Send** while the assistant is at work or waits for your answer on a card and the message
 field is empty. It stops at once: the request is dropped, its late answer is not shown, a waiting card is closed as by
 **Cancel**, and the chat says **Stopped**. An action that has begun is finished, the next ones do not begin. What is done

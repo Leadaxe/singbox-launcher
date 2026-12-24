@@ -59,7 +59,9 @@ func (l *stopLauncher) Call(ctx context.Context, method, path string, body []byt
 // TestStop — Stop drops the step at once and its late answer never gets to the
 // conversation, after a restart either; a waiting card is closed as by Cancel;
 // the call that runs is finished, the next ones do not begin and nothing is
-// undone; the next message goes in a step that begins with `stopped`.
+// undone; the next message goes in a step that begins with `stopped`. A message
+// written while the assistant is at work is not lost and goes once, with the
+// nearest step; what was not begun by then is not done.
 func TestStop(t *testing.T) {
 	launcher := &stopLauncher{guardedLauncher: guardedLauncher{settings: "own;", snapshots: map[string]string{}, vpn: VPNMark{On: true, Starts: 1}}}
 	server := &slowServer{cutServer: cutServer{pings: []bool{true}}}
@@ -183,7 +185,48 @@ func TestStop(t *testing.T) {
 	waitFor(t, c, "the last answer", func(v View) bool { return quiet(v) && len(server.all()) == 8 })
 	_, kinds = sent(7)
 	expect("the step after the card", kinds, []string{evStopped, evMessage})
-	if strings.Contains(strings.Join(server.all(), ""), "rolled_back") || launcher.now() != "own;one;" {
+	// Written while the model thinks: what it asks for in the late answer is not
+	// done.
+	hold = make(chan struct{})
+	server.block(hold)
+	server.script(answerOf(false, say("let me see"), runItem("b3", rule("three;"))), answerOf(true, say("both")))
+	c.Send("one")
+	waitFor(t, c, "the step on its way", func(v View) bool { return v.Busy && len(server.all()) == 9 })
+	if !c.Send("two") || !c.Send("three") || !c.View().CanStop {
+		t.Error("a message must be taken while the assistant is at work, and Stop must stay")
+	}
+	server.block(nil)
+	close(hold)
+	waitFor(t, c, "the answer to both", func(v View) bool { return quiet(v) && len(server.all()) == 10 })
+	texts := func(i int) (out []any) {
+		step, _ := sent(i)
+		for _, e := range step.Events {
+			out = append(out, e["text"])
+		}
+		return out
+	}
+	expect("the first step", texts(8), []any{"one"})
+	expect("the nearest step", texts(9), []any{"two", "three"})
+
+	// Written in the middle of a batch: the part that runs is finished, the next
+	// one is not asked about.
+	launcher.hook = func(path string) {
+		if path == "/state/rules" {
+			launcher.hook = nil
+			c.Send("wait")
+		}
+	}
+	server.script(answerOf(false, runItem("b4", rule("four;"), rule("five;"), callItem("POST", "/remote/machines/x/deploy", nil))))
+	c.Send("change again")
+	v = waitFor(t, c, "the answer to the message", func(v View) bool { return quiet(v) && len(server.all()) == 12 })
+	batch, kinds := sent(11)
+	expect("the step with the message", kinds, []string{evResults, evMessage})
+	expect("the rest of the batch", batch.Events[0]["declined"], true)
+	expect("the settings", launcher.now(), "own;one;four;five;")
+	if waitingCard(v) != nil {
+		t.Error("the next part must not be asked about")
+	}
+	if strings.Contains(strings.Join(server.all(), ""), "rolled_back") || launcher.now() != "own;one;four;five;" {
 		t.Errorf("Stop is not a lost link, nothing is undone: %q", launcher.now())
 	}
 }
