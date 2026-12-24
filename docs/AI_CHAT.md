@@ -128,6 +128,11 @@ It cannot record the traffic of another machine.
 If the server does not open directly or does not serve your country, the same request goes through a relay on Google. It
 passes the request to the chat server and stores nothing.
 
+The relay also takes over when the server does not answer directly in 60 seconds; an action asked for in such a request
+still runs once. Once an answer came through the relay, the conversation stays on it to the end, after a restart of the
+launcher too; a new conversation tries the direct way again. If there is no answer in 150 seconds by either way, the chat
+says that there is no connection.
+
 With your own model "then the AI service" in the table means Google, reached from this computer with your key. Requests to
 Google go only to `generativelanguage.googleapis.com`; the address is built into the launcher and never taken from the
 server.

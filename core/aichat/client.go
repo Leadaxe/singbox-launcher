@@ -38,17 +38,9 @@ const (
 	pathDeactivate = "/v1/deactivate"
 	pathHealth     = "/health"
 
-	// The model thinks for long and the protocol has no stream.
-	chatTimeout = 5 * time.Minute
-	// A direct connection that opened and went silent is a reason to go through
-	// the relay. The answer is not lost: a repeat of the step returns it.
-	directChatTimeout = 90 * time.Second
-	// The direct way has answered in this conversation: a long step is the work
-	// of the model, not a block.
-	provenDirectChatTimeout = 150 * time.Second
-	shortTimeout            = 30 * time.Second
-	addressTimeout          = 10 * time.Second
-	pingTimeout             = 8 * time.Second
+	shortTimeout   = 30 * time.Second
+	addressTimeout = 10 * time.Second
+	pingTimeout    = 8 * time.Second
 	// directGrace — how long the direct way is waited for when the relay has
 	// already answered a probe.
 	directGrace = 2 * time.Second
@@ -57,21 +49,32 @@ const (
 	maxRelayRedirect = 5
 )
 
+// route — how a conversation reaches the server. Guarded by the mutex of the
+// controller.
+type route struct {
+	// relay — an answer came through the relay: the conversation stays on it to
+	// its end, after a restart too. Only a new conversation tries the direct way.
+	relay bool
+}
+
 // chatClient sends requests to the chat server. A nil reply means there is no
 // connection.
 type chatClient struct {
 	http      *http.Client
 	userAgent string
 
+	// otherWayAfter — a step without an answer for so long goes through the relay
+	// too, the first request is not dropped. The server does not count a repeat
+	// as new: it waits for the first one and gives the same answer.
+	otherWayAfter time.Duration
+	// stepLimit — the time of a step by whatever ways and with all its repeats.
+	// The answer is not lost: a repeat of the step returns it.
+	stepLimit time.Duration
+	// relayRetries — the relay was cut and there is no other way: in how long it
+	// is asked again.
+	relayRetries []time.Duration
+
 	mu sync.Mutex
-	// viaRelay — the direct way did not get through and the relay answered: the
-	// conversation stays on it.
-	viaRelay bool
-	// directWorks — the direct way has answered in this conversation.
-	directWorks bool
-	// directCuts — cuts of the direct way in a row. One happens on a restart of
-	// the VPN: if the way worked before, the relay takes over from the second.
-	directCuts int
 	// regionBlocked — the server does not serve this country directly: that it is
 	// alive promises nothing then.
 	regionBlocked bool
@@ -86,7 +89,10 @@ func newChatClient(transport http.RoundTripper, version string) *chatClient {
 			// only the relay is followed, by hand.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		userAgent: "singbox-launcher/" + version,
+		userAgent:     "singbox-launcher/" + version,
+		otherWayAfter: 60 * time.Second,
+		stepLimit:     150 * time.Second,
+		relayRetries:  []time.Duration{2 * time.Second, 5 * time.Second},
 	}
 }
 
@@ -98,76 +104,37 @@ func defaultAddress() address {
 	return a
 }
 
-// preferDirect — a new conversation tries the direct way again.
-func (c *chatClient) preferDirect() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.viaRelay, c.directWorks, c.directCuts = false, false, 0
-}
-
 // activate — no code: the chat is turned on with an own model.
-func (c *chatClient) activate(at address, code, token string, app appInfo) *reply {
+func (c *chatClient) activate(at address, code, token string, app appInfo, relayFirst bool) *reply {
 	body := map[string]any{"v": protocolVersion, "token": token, "app": app}
 	if code == "" {
 		body["own_model"] = true
 	} else {
 		body["code"] = code
 	}
-	return c.send(at, pathActivate, marshalText(body), "", shortTimeout, shortTimeout)
+	return c.send(at, pathActivate, marshalText(body), "", relayFirst)
 }
 
-func (c *chatClient) deactivate(at address, token string) *reply {
-	return c.send(at, pathDeactivate, []byte("{}"), token, shortTimeout, shortTimeout)
+func (c *chatClient) deactivate(at address, token string, relayFirst bool) *reply {
+	return c.send(at, pathDeactivate, []byte("{}"), token, relayFirst)
 }
 
-func (c *chatClient) chat(at address, token string, body []byte) *reply {
-	direct := directChatTimeout
-	c.mu.Lock()
-	if c.directWorks {
-		direct = provenDirectChatTimeout
-	}
-	c.mu.Unlock()
-	return c.send(at, pathChat, body, token, chatTimeout, direct)
-}
-
-// send goes the direct way first; the relay — if the request did not get
-// through or the server does not serve the country it came from. Other errors
-// of the server are final: the other way would give the same.
-func (c *chatClient) send(at address, path string, body []byte, token string, timeout, directTimeout time.Duration) *reply {
-	c.mu.Lock()
-	order := []bool{false, true}
-	if c.viaRelay {
-		order = []bool{true, false}
-	}
-	c.mu.Unlock()
+// send — a short request outside a conversation. It goes the direct way first;
+// the relay — if the request did not get through or the server does not serve
+// the country it came from. Other errors of the server are final: the other way
+// would give the same.
+func (c *chatClient) send(at address, path string, body []byte, token string, relayFirst bool) *reply {
 	var last *reply
-	for _, relay := range order {
+	for _, relay := range []bool{relayFirst, !relayFirst} {
 		if relay && at.Relay == "" {
 			continue
 		}
-		var r *reply
-		if relay {
-			r = c.viaRelayOnce(at.Relay, path, body, token, timeout)
-		} else {
-			r = c.direct(at.Server, path, body, token, directTimeout)
-		}
-		c.mu.Lock()
-		if !relay {
-			if r == nil {
-				c.directCuts++
-			} else {
-				c.regionBlocked = r.errorCode == errRegion
-				c.directCuts = 0
-				c.directWorks = true
-			}
-		}
+		ctx, cancel := context.WithTimeout(context.Background(), shortTimeout)
+		r := c.once(ctx, at, relay, path, body, token)
+		cancel()
 		if r != nil && r.errorCode != errRegion {
-			// last — the answer "the country is not served": no use to try direct.
-			c.viaRelay = relay && (!c.directWorks || c.directCuts != 1 || last != nil)
-			c.mu.Unlock()
 			return r
 		}
-		c.mu.Unlock()
 		if r != nil {
 			last = r
 		}
@@ -175,20 +142,111 @@ func (c *chatClient) send(at address, path string, body []byte, token string, ti
 	return last
 }
 
-func (c *chatClient) direct(server, path string, body []byte, token string, timeout time.Duration) *reply {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+// chat sends a step of a conversation. The relay is asked at once when the
+// direct way did not get through, or after otherWayAfter when it is silent. The
+// first answer wins, a refusal too; the other request is cut, nobody reads its
+// late answer. onRelay — see route: both requests go through the relay then.
+// limit — what is left of the time of the step; repeated — the caller repeats a
+// cut by itself. viaRelay — the relay gave the answer.
+func (c *chatClient) chat(at address, token string, body []byte, onRelay bool, limit time.Duration, repeated bool) (r *reply, viaRelay bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
+	type answer struct {
+		r     *reply
+		relay bool
+	}
+	// Room for all of them: a late one does not hold its goroutine.
+	answers := make(chan answer, 3+len(c.relayRetries))
+	waiting := 0
+	ask := func(relay bool, after time.Duration) {
+		waiting++
+		go func() {
+			select {
+			case <-ctx.Done():
+				answers <- answer{nil, relay}
+			case <-time.After(after):
+				answers <- answer{c.once(ctx, at, relay, pathChat, body, token), relay}
+			}
+		}()
+	}
+	onRelay = onRelay && at.Relay != ""
+	ask(onRelay, 0)
+	var silence <-chan time.Time
+	if at.Relay != "" {
+		timer := time.NewTimer(c.otherWayAfter)
+		defer timer.Stop()
+		silence = timer.C
+	}
+	var region *reply // the refusal by country
+	relayAsked, relayRefused, retries := onRelay, false, 0
+	for {
+		var a answer
+		select {
+		case <-ctx.Done():
+			return nil, false
+		case <-silence:
+			debuglog.InfoLog("aichat: %s: no answer in %s, asking through the relay too", pathChat, c.otherWayAfter)
+			silence, relayAsked = nil, true
+			ask(true, 0)
+			continue
+		case a = <-answers:
+			waiting--
+		}
+		if a.r != nil && a.r.errorCode != errRegion {
+			return a.r, a.relay
+		}
+		if a.r != nil {
+			region, relayRefused = a.r, relayRefused || a.relay
+		}
+		switch {
+		case ctx.Err() != nil:
+			return nil, false
+		case !relayAsked && at.Relay != "":
+			silence, relayAsked = nil, true
+			ask(true, 0)
+		case waiting > 0:
+		case relayRefused || !relayAsked || !onRelay && region == nil:
+			return region, false
+		case onRelay && repeated:
+			return nil, false
+		case retries == len(c.relayRetries):
+			return region, false
+		default:
+			// The relay is the only way left; one cut happens on a change of the
+			// exit of the VPN.
+			ask(true, c.relayRetries[retries])
+			retries++
+		}
+	}
+}
+
+// once — one request by one way.
+func (c *chatClient) once(ctx context.Context, at address, relay bool, path string, body []byte, token string) *reply {
+	if relay {
+		return c.viaRelayOnce(ctx, at.Relay, path, body, token)
+	}
+	r := c.direct(ctx, at.Server, path, body, token)
+	if r != nil {
+		c.mu.Lock()
+		c.regionBlocked = r.errorCode == errRegion
+		c.mu.Unlock()
+	}
+	return r
+}
+
+func (c *chatClient) direct(ctx context.Context, server, path string, body []byte, token string) *reply {
+	began := time.Now()
 	header := http.Header{}
 	if token != "" {
 		header.Set("Authorization", "Bearer "+token)
 	}
 	status, _, answer, err := c.do(ctx, http.MethodPost, server+path, body, header)
 	if err != nil {
-		debuglog.WarnLog("aichat: server %s: no answer (%s)", path, errKind(err))
+		debuglog.WarnLog("aichat: server %s: no answer (%s), %d ms", path, errKind(err), time.Since(began).Milliseconds())
 		return nil
 	}
 	r, ok := parseReply(answer)
-	debuglog.InfoLog("aichat: server %s -> %d%s", path, status, codeSuffix(r))
+	debuglog.InfoLog("aichat: server %s -> %d%s, %d ms", path, status, codeSuffix(r), time.Since(began).Milliseconds())
 	if !ok {
 		return nil
 	}
@@ -198,9 +256,8 @@ func (c *chatClient) direct(server, path string, body []byte, token string, time
 // viaRelayOnce — the same request through the relay: the token travels in the
 // body, the status of the server in `status`. Google gives the answer by a
 // redirect.
-func (c *chatClient) viaRelayOnce(relay, path string, body []byte, token string, timeout time.Duration) *reply {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
+func (c *chatClient) viaRelayOnce(ctx context.Context, relay, path string, body []byte, token string) *reply {
+	began := time.Now()
 	envelope := map[string]any{"path": path, "body": json.RawMessage(body)}
 	if token != "" {
 		envelope["token"] = token
@@ -221,7 +278,7 @@ func (c *chatClient) viaRelayOnce(relay, path string, body []byte, token string,
 		}
 	}
 	if err != nil {
-		debuglog.WarnLog("aichat: relay %s: no answer (%s)", path, errKind(err))
+		debuglog.WarnLog("aichat: relay %s: no answer (%s), %d ms", path, errKind(err), time.Since(began).Milliseconds())
 		return nil
 	}
 	var wrapped struct {
@@ -233,7 +290,7 @@ func (c *chatClient) viaRelayOnce(relay, path string, body []byte, token string,
 		return nil
 	}
 	r, ok := parseReply(wrapped.Body)
-	debuglog.InfoLog("aichat: relay %s -> %s%s", path, wrapped.Status, codeSuffix(r))
+	debuglog.InfoLog("aichat: relay %s -> %s%s, %d ms", path, wrapped.Status, codeSuffix(r), time.Since(began).Milliseconds())
 	if !ok {
 		return nil
 	}
@@ -241,11 +298,11 @@ func (c *chatClient) viaRelayOnce(relay, path string, body []byte, token string,
 }
 
 // ping — will the next step reach the assistant: both ways at once, without the
-// model.
-func (c *chatClient) ping(at address) bool {
+// model. onRelay — see route: the direct way does not matter.
+func (c *chatClient) ping(at address, onRelay bool) bool {
 	c.mu.Lock()
 	ways := []string{at.Server + pathHealth, at.Relay}
-	if c.regionBlocked && at.Relay != "" {
+	if (onRelay || c.regionBlocked) && at.Relay != "" {
 		ways = ways[1:]
 	}
 	c.mu.Unlock()

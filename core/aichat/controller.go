@@ -94,6 +94,7 @@ type Controller struct {
 
 	// The conversation.
 	id       string
+	route    *route
 	labels   *secretLabels
 	secrets  *secretCollector
 	runner   *batchRunner
@@ -456,7 +457,7 @@ func (c *Controller) begin() {
 	c.step, c.next, c.asks = nil, nil, nil
 	c.status, c.busy = "", false
 	c.models.cancel()
-	c.client.preferDirect()
+	c.route = &route{} // a new conversation tries the direct way again
 }
 
 func (c *Controller) useLabels(labels *secretLabels) {
@@ -615,8 +616,8 @@ func (c *Controller) TurnOff() bool {
 	c.load()
 	if token := c.device.Token; token != "" {
 		var r *reply
-		at := c.address()
-		c.outside(func() { r = c.client.deactivate(at, token) })
+		at, relay := c.address(), c.route.relay
+		c.outside(func() { r = c.client.deactivate(at, token, relay) })
 		if r == nil || (r.errorCode != "" && r.errorCode != errCodeRequired && r.errorCode != errCodeRevoked) {
 			return false
 		}
@@ -792,7 +793,7 @@ func (c *Controller) keep() {
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq, Labels: c.labels.toFile(c.ownKey()),
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
-		Held: c.held, Undo: c.undo, Left: msOf(c.leftAt),
+		Held: c.held, Undo: c.undo, Left: msOf(c.leftAt), Relay: c.route.relay,
 	}
 	for _, k := range allKinds {
 		if c.consent[k] {
@@ -820,7 +821,7 @@ func (c *Controller) restore(f conversationFile) bool {
 		debuglog.WarnLog("aichat: saved conversation: %v", err)
 		return false
 	}
-	c.id, c.seq = f.Conversation, f.Seq
+	c.id, c.seq, c.route = f.Conversation, f.Seq, &route{relay: f.Relay}
 	c.useLabels(labels)
 	for _, k := range f.Consent {
 		c.consent[k] = true
@@ -1240,7 +1241,7 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		if !current() {
 			return false
 		}
-		r := c.post(s, current)
+		r := c.post(s, quiet, current)
 		if !current() {
 			return false
 		}

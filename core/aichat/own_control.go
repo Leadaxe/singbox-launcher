@@ -292,6 +292,9 @@ type exchange struct {
 	// repeated. checking — "Check connection": one try.
 	patient, checking bool
 	current           func() bool
+	route             *route
+	// keep — the conversation may be written to the disk in the middle of the step.
+	keep bool
 
 	took time.Duration // of the last answer of the provider
 }
@@ -304,7 +307,7 @@ func (c *Controller) newQueue() {
 	}
 }
 
-func (c *Controller) post(s *step, current func() bool) *reply {
+func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
 	// A repeat of the same step does not begin the queue again.
 	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage)) || c.queue == nil {
 		c.newQueue()
@@ -316,6 +319,7 @@ func (c *Controller) post(s *step, current func() bool) *reply {
 	return c.exchange(&exchange{
 		body: s.body, conversation: c.id, seq: c.seq, answers: s.answers, models: c.models, queue: c.queue,
 		patient: hasEvent(s.events, evResults, evData, evRunCancelled, evContinue), current: current,
+		route: c.route, keep: !quiet,
 		mode: func() *ownModel {
 			own := c.mode()
 			if own != nil && c.queueLevel != "" {
@@ -358,7 +362,7 @@ func (c *Controller) exchange(x *exchange) *reply {
 				"events": []any{}, "model_results": results,
 			})
 		}
-		r := c.deliver(body, x.patient || results != nil, x.current)
+		r := c.deliver(x, body, x.patient || results != nil)
 		if r == nil || !x.current() {
 			return r
 		}
@@ -448,16 +452,24 @@ func (c *Controller) exchange(x *exchange) *reply {
 	return &reply{errorCode: errUpstream, done: true, usedPct: -1, modelStatus: -1}
 }
 
-// deliver — one request to the chat server. patient — losing it would be a
-// pity: a cut is repeated by itself.
-func (c *Controller) deliver(body []byte, patient bool, current func() bool) *reply {
+// deliver — one request of a step to the chat server. patient — losing it would
+// be a pity: a cut is repeated by itself. All the tries have one time limit.
+func (c *Controller) deliver(x *exchange, body []byte, patient bool) *reply {
 	at, token := c.address(), c.device.Token
 	// The journals leave as they are, but the key of the own model never does.
 	body = c.labels.withoutOwnKeys(body)
+	deadline := time.Now().Add(c.client.stepLimit)
 	for i := 0; ; i++ {
 		var r *reply
-		c.outside(func() { r = c.client.chat(at, token, body) })
-		if r != nil || !patient || i >= len(retryDelays) || !current() {
+		relay, viaRelay := x.route.relay, false
+		c.outside(func() { r, viaRelay = c.client.chat(at, token, body, relay, time.Until(deadline), patient) })
+		if viaRelay && !relay {
+			x.route.relay = true
+			if x.keep && x.current() {
+				c.keep() // at once: the model may be asked for minutes yet
+			}
+		}
+		if r != nil || !patient || i >= len(retryDelays) || time.Until(deadline) <= retryDelays[i] || !x.current() {
 			return r
 		}
 		c.outside(func() {
@@ -466,7 +478,7 @@ func (c *Controller) deliver(body []byte, patient bool, current func() bool) *re
 			case <-time.After(retryDelays[i]):
 			}
 		})
-		if !current() {
+		if !x.current() {
 			return nil
 		}
 	}
@@ -583,6 +595,7 @@ func (c *Controller) checkOwn(own ownModel, current func() bool) *ModelCheck {
 		conversation: "c_" + randomString(conversationAlphabet, 24), seq: 1,
 		mode:    func() *ownModel { copied := own; return &copied },
 		answers: map[string]map[string]any{}, models: c.checks, queue: &modelQueue{}, checking: true, current: current,
+		route: &route{relay: c.route.relay}, // its answers do not move the conversation
 	}
 	x.body = marshalText(map[string]any{
 		"v": protocolVersion, "conversation": x.conversation, "seq": x.seq, "app": c.app(),
@@ -631,8 +644,8 @@ func (c *Controller) register(code string) (used int, result ActivateResult) {
 		}
 	}
 	var r *reply
-	at, token, app := c.address(), c.device.Token, c.app()
-	c.outside(func() { r = c.client.activate(at, strings.TrimSpace(code), token, app) })
+	at, token, app, relay := c.address(), c.device.Token, c.app(), c.route.relay
+	c.outside(func() { r = c.client.activate(at, strings.TrimSpace(code), token, app, relay) })
 	switch {
 	case r == nil:
 		return 0, ActivateResult{Offline: true}

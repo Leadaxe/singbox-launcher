@@ -214,8 +214,8 @@ func (c *Controller) applied() (ok bool) {
 // reachable — does the chat server answer. The server of the model does not
 // matter.
 func (c *Controller) reachable() (ok bool) {
-	at := c.address()
-	c.outside(func() { ok = c.client.ping(at) })
+	at, relay := c.address(), c.route.relay
+	c.outside(func() { ok = c.client.ping(at, relay) })
 	return ok
 }
 
@@ -345,7 +345,7 @@ func (c *Controller) canUndo() bool {
 // link, are the snapshots taken. text — why the part must not run.
 func (c *Controller) beforeChanges(e *entry, chain *guardedPart) (part *guardedPart, status int, text string) {
 	part = &guardedPart{}
-	at, held := c.address(), c.held != nil
+	at, relay, held := c.address(), c.route.relay, c.held != nil
 	live := false
 	var err error
 	c.outside(func() {
@@ -356,7 +356,7 @@ func (c *Controller) beforeChanges(e *entry, chain *guardedPart) (part *guardedP
 		live = held && c.guard.Applied()
 		// No link before the changes: a restore would not bring it back.
 		if chain == nil && !e.noRollback {
-			part.linked = c.client.ping(at)
+			part.linked = c.client.ping(at, relay)
 		}
 	})
 	if chain != nil {

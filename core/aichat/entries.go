@@ -330,6 +330,8 @@ type conversationFile struct {
 	Undo         *undoPoint  `json:"undo,omitempty"`
 	// Left — when the window was closed; 0 — it was open.
 	Left int64 `json:"left,omitempty"`
+	// Relay — see route.
+	Relay bool `json:"relay,omitempty"`
 }
 
 type stepFile struct {
