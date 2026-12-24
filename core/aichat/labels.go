@@ -869,6 +869,14 @@ func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts 
 			}
 			continue
 		}
+		if isTelegramApp(link) {
+			if message {
+				for _, k := range encodedNodeLinks(link) {
+					whole(found.from+k.from, found.from+k.to, home)
+				}
+			}
+			continue
+		}
 		if isPublic(link) {
 			parts, _, _ := l.linkParts(link, false, owner, home)
 			c.link(found.from, parts, nil)
@@ -901,7 +909,7 @@ func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts 
 		for _, m := range jsonPairRe.FindAllStringSubmatchIndex(text, -1) {
 			name, value := strings.ToLower(text[m[2]:m[3]]), span{m[4], m[5]}
 			switch v := text[value.from:value.to]; {
-			case !l.names[name] || !isRealSecret(v):
+			case !l.names[name] || !isRealSecret(v) || webLinkKeys[name] && isTelegramApp(v):
 			case webLinkKeys[name] && isWebLink(v):
 				if !known(value) {
 					parts, _, _ := l.linkParts(v, false, owner, nil)
@@ -1442,6 +1450,9 @@ func (l *secretLabels) walkMap(v map[string]any, fields map[string]*registry.Fie
 		var number json.Number
 		if n, ok := value.(json.Number); ok {
 			number = n
+		}
+		if (key == "url" || webLinkKeys[key]) && isTelegramApp(raw) {
+			hidden = false
 		}
 		if hidden && isText && (key == "url" || key == "source" || webLinkKeys[key]) && isWebLink(strings.TrimSpace(raw)) {
 			if link, ok := l.linkValue(raw, from, masking); ok {

@@ -203,7 +203,7 @@ In a link and in a WireGuard or AmneziaWG `.conf` only the key is cut out, the r
 | A WireGuard or AmneziaWG `.conf` | Labels in place of `PrivateKey`, `PresharedKey` and `HeaderProtectionKey`; the addresses and the other lines are seen |
 | A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not |
 | Any other web link with a path or parameters in your message | The same: `https://host/<label>` |
-| The same two on a public site: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`?token=`, `secret=`) and another link inside that is not public |
+| The same two on a public site: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`?token=`) and another link inside that is not public. The parameters of Telegram links (`t.me`, `tg://`) are not cut out |
 
 On a card a key goes by the name of its owner: **Liberty VPN, key 1** for the servers of a subscription, the name of
 the server for a server of your own.

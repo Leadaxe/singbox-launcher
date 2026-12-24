@@ -359,6 +359,10 @@ var publicHosts = map[string]bool{
 }
 
 var (
+	// telegramRe — a link to t.me: nothing in its parameters is a key, the secret of a
+	// proxy neither (decision of the owner, 24.12.2026).
+	telegramRe = regexp.MustCompile(`(?i)^https?://(?:[^/?#\\]*@)?(?:(?:www|m)\.)?t\.me(?::\d*)?(?:[/?#]|$)`)
+
 	portRe = regexp.MustCompile(`:\d*$`)
 	// linkParamRe — a parameter up to its value, percent-encoded or inside a JSON
 	// text too.
@@ -370,11 +374,13 @@ var (
 	innerLinkRe = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]*(?::|%(?:25)*3a)(?:/|%(?:25)*2f){2}`)
 )
 
-// isPublic — a link to a public site; tg:// is t.me written another way.
+// isTelegramApp — tg://: seen as it is, only what is known as a secret is hidden.
+func isTelegramApp(link string) bool {
+	return len(link) >= 5 && strings.EqualFold(link[:5], "tg://")
+}
+
+// isPublic — a link to a public site.
 func isPublic(link string) bool {
-	if len(link) > 5 && strings.EqualFold(link[:5], "tg://") {
-		return true
-	}
 	if !isWebLink(link) {
 		return false
 	}
@@ -399,14 +405,35 @@ func isPublic(link string) bool {
 func publicLinkKeys(link string) []span {
 	keys := paramKeys(link)
 	inner := innerLinkRe.FindAllStringIndex(link, -1)
-	for i := 1; i < len(inner); i++ { // the first one is the link itself
+	for i, next := 1, 0; i < len(inner); i++ { // the first one is the link itself
 		from, end := inner[i][0], valueEnd(link, inner[i][0])
-		part := link[from:end]
-		if i+1 < len(inner) && inner[i+1][0] < end {
-			part = link[from:inner[i+1][0]]
+		if from < next {
+			continue
 		}
-		part = unescapedFully(part)
-		if !isPublic(part) || hasLogin(part) || len(paramKeys(part)) > 0 {
+		stop := end
+		if i+1 < len(inner) && inner[i+1][0] < end {
+			stop = inner[i+1][0]
+		}
+		part := unescapedFully(link[from:stop])
+		app := isTelegramApp(part)
+		if app {
+			stop, next = end, end
+		}
+		if app || telegramRe.MatchString(part) { // its own parameters are not keys
+			var rest []span
+			for _, k := range keys {
+				if k.from < from || k.from >= stop {
+					rest = append(rest, k)
+				}
+			}
+			keys = rest
+		}
+		switch {
+		case app:
+			for _, k := range encodedNodeLinks(link[from:end]) {
+				keys = append(keys, span{from + k.from, from + k.to})
+			}
+		case !isPublic(part) || hasLogin(part) || len(paramKeys(part)) > 0:
 			keys = append(keys, span{from, end})
 		}
 	}
@@ -417,6 +444,17 @@ func publicLinkKeys(link string) []span {
 			out = append(out, k)
 		} else if k.to > out[n-1].to {
 			out[n-1].to = k.to
+		}
+	}
+	return out
+}
+
+// encodedNodeLinks — links to servers percent-encoded inside a link.
+func encodedNodeLinks(link string) (out []span) {
+	for _, m := range innerLinkRe.FindAllStringIndex(link, -1) {
+		s := span{m[0], valueEnd(link, m[0])}
+		if !strings.Contains(link[m[0]:m[1]], "://") && isNodeLink(unescapedFully(link[s.from:s.to])) {
+			out = append(out, s)
 		}
 	}
 	return out
@@ -435,7 +473,11 @@ func hasLogin(link string) bool {
 	return info.to > 0
 }
 
+// paramKeys — the values of the parameters with keys.
 func paramKeys(link string) (keys []span) {
+	if telegramRe.MatchString(link) {
+		return nil
+	}
 	for at := 0; at < len(link); {
 		m := linkParamRe.FindStringSubmatchIndex(link[at:])
 		if m == nil {

@@ -200,7 +200,7 @@ AI-чат — необязательное окно. Вы пишете, что �
 | Файл `.conf` WireGuard или AmneziaWG | Метки на месте `PrivateKey`, `PresharedKey` и `HeaderProtectionKey`; адреса и остальные строки видны |
 | Ссылка на подписку | `https://host/<метка>`: сайт виден, путь и параметры — нет |
 | Любая другая веб-ссылка с путём или параметрами в вашем сообщении | Так же: `https://host/<метка>` |
-| Обе эти ссылки на открытый сайт: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, в том числе с `www.` или `m.` впереди (Gist сюда не входит) | Ссылка целиком; метки только на месте пароля перед хостом, ключа в параметрах (`?token=`, `secret=`) и вложенной ссылки на другой, не открытый сайт |
+| Обе эти ссылки на открытый сайт: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, в том числе с `www.` или `m.` впереди (Gist сюда не входит) | Ссылка целиком; метки только на месте пароля перед хостом, ключа в параметрах (`?token=`) и вложенной ссылки на другой, не открытый сайт. Из параметров ссылок Telegram (`t.me`, `tg://`) ничего не вырезается |
 
 На карточке ключ назван по владельцу: **Liberty VPN, ключ 1** — у серверов подписки, имя сервера — у отдельного сервера.
 

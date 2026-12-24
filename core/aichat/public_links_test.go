@@ -6,7 +6,7 @@ import (
 )
 
 // TestPublicLinks — a link to a public site is seen whole wherever it stands,
-// only a password, a key in the parameters and a foreign link inside are labels;
+// the links of Telegram with the secret of a proxy too; only a password, a key in the parameters and a foreign link inside are labels;
 // the path of any other site is hidden as before. In `sent` a label is `*`.
 func TestPublicLinks(t *testing.T) {
 	const hidden = "" // the site is not public: the path is not seen
@@ -54,9 +54,21 @@ func TestPublicLinks(t *testing.T) {
 		{raw + `?x=1\u0026token=GHSAT0\u0026y=2`, raw + `?x=1\u0026token=*\u0026y=2`},
 		{"https://github.com/login?to=%2Fa%3Ftoken%3DGHSAT0&x=1", "https://github.com/login?to=%2Fa%3Ftoken%3D*&x=1"},
 
-		{"https://t.me/proxy?server=a.io&port=1&secret=ee12", "https://t.me/proxy?server=a.io&port=1&secret=*"},
-		{"tg://proxy?server=a.io&port=1&secret=ee12", "tg://proxy?server=a.io&port=1&secret=*"},
+		{"https://t.me/proxy?server=a.io&port=1&secret=ee1234567890", "same"},
+		{"tg://proxy?server=a.io&port=1&secret=ee1234567890", "same"},
+		{"TG://proxy?server=a.io&port=1&secret=ee1234567890", "same"},
+		{"https://who.github.io/c?url=https%3A%2F%2Ft.me%2Fproxy%3Fsecret%3Dee12", "same"},
+		{"https://t.me/socks?server=a.io&port=1&user=u&pass=p4ss", "same"},
+		{"https://t.me/a?token=GHSAT0&x=1", "same"},
+		{"https://me:pa55word@t.me/proxy?secret=ee12", "https://*@t.me/proxy?secret=ee12"},
+		{"https://t.me/share/url?url=https://sub.example/k3y&secret=ee12", "https://t.me/share/url?url=*&secret=ee12"},
+		{"https://t.me/share/url?url=https%3A%2F%2Fsub.example%2Fk3y", "https://t.me/share/url?url=*"},
+		{"https://t.me/share/url?url=tg://proxy?server=a.io%26secret=dd34", "same"},
+		{"https://who.github.io/c?key=1&url=tg%3A%2F%2Fproxy%3Fsecret%3Ddd34", "https://who.github.io/c?key=*&url=tg%3A%2F%2Fproxy%3Fsecret%3Ddd34"},
+		{"https://t.me.evil.net/s/abc", hidden},
 		{"tg://resolve?domain=lxbox", "same"},
+		{"tg://msg_url?url=https://sub.example/k3y&secret=ee12", "same"},
+		{"tg://msg_url?url=https%3A%2F%2Fsub.example%2Fk3y", "same"},
 
 		{"https://who.github.io/c?url=https://sub.example/k3y&x=1", "https://who.github.io/c?url=*&x=1"},
 		{"https://who.github.io/c?url=https%3A%2F%2Fsub.example%2Fk3y&x=1", "https://who.github.io/c?url=*&x=1"},
@@ -68,9 +80,8 @@ func TestPublicLinks(t *testing.T) {
 		{"https://who.github.io/c?url=https%3A%2F%2Fgithub.com%2Fa&x=https://t.me/b", "same"},
 	} {
 		for _, where := range []string{"message", "text", "subscription", "answer"} {
-			tg := !isWebLink(c.link)
-			if tg && where == "subscription" || c.sent == hidden && where == "text" {
-				continue // not an address; a text hides the subscriptions it knows
+			if c.sent == hidden && where == "text" {
+				continue // a text hides the subscriptions it knows
 			}
 			l := newSecretLabelsWith("⟦testtest⟧")
 			var sent string
@@ -107,6 +118,17 @@ func TestPublicLinks(t *testing.T) {
 			if back, err := l.restoreBody(sent); err != nil || back != c.link {
 				t.Errorf("%s: came back as %v %v, want %s", where, back, err, c.link)
 			}
+		}
+	}
+
+	// What is a secret by itself is hidden inside tg:// too: the address of a known
+	// subscription, an encoded link to a server in a message.
+	known := newSecretLabels()
+	known.mask(map[string]any{"kind": "subscription", "url": "https://sub.example/k3yk3y"})
+	for _, link := range []string{"tg://msg_url?url=https://sub.example/k3yk3y", "tg://msg_url?url=https%3A%2F%2Fsub.example%2Fk3yk3y",
+		"tg://msg_url?url=vless%3A%2F%2Fk3yk3y%40sub.example%3A443"} {
+		if sent := known.maskText(link, true); strings.Contains(sent, "k3yk3y") || !strings.HasPrefix(sent, "tg://msg_url?url=") {
+			t.Errorf("a known secret in tg://: %s", sent)
 		}
 	}
 
