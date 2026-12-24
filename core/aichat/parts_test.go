@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"singbox-launcher/internal/paths"
 )
@@ -77,6 +78,7 @@ func TestBatchPartsAndChoice(t *testing.T) {
 		t.Cleanup(c.Close)
 		c.Load()
 		v = waitFor(t, c, "the card after a restart", func(v View) bool { card := waitingCard(v); return card != nil && card.CanDisable })
+		time.Sleep(50 * time.Millisecond) // the person thinks
 		if !decide(c, waitingCard(v).ID) {
 			t.Fatal("the decision was not taken")
 		}
@@ -90,6 +92,10 @@ func TestBatchPartsAndChoice(t *testing.T) {
 		}
 		if req.DeleteChoice != "all" || len(req.Events) != 1 || req.Events[0]["type"] != "results" || req.Events[0]["run"] != "b1" {
 			t.Fatalf("one results for the whole batch expected: %+v", req)
+		}
+		ms, timed := req.Events[0]["ms"].(float64)
+		if card, _ := req.Events[0]["card_ms"].(float64); !timed || card < 50 || ms < 0 || ms > 5000 {
+			t.Errorf("the time of the batch %v and of the card %v", req.Events[0]["ms"], req.Events[0]["card_ms"])
 		}
 		for _, e := range v.Entries {
 			if e.Kind != EntryRun {

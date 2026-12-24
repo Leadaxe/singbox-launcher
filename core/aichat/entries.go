@@ -212,6 +212,7 @@ type entry struct {
 	carry []any
 	// carryExtra — the fields of the results known from the parts before.
 	carryExtra map[string]any
+	clock      batchClock // of the whole batch up to now
 	canDisable bool
 	noRollback bool
 	undone     bool
@@ -392,6 +393,7 @@ type entryFile struct {
 	Carry    []any        `json:"carry,omitempty"`
 	// CarryExtra goes with Carry.
 	CarryExtra map[string]any `json:"carry_extra,omitempty"`
+	Clock      *batchClock    `json:"clock,omitempty"`
 	NoRollback bool           `json:"no_rollback,omitempty"`
 	Undone     bool           `json:"undone,omitempty"`
 	All        bool           `json:"all,omitempty"`
@@ -452,6 +454,8 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		f.Offset, f.Rest = e.offset, e.rest
 		if e.state == CardWaiting || e.state == CardRunning {
 			f.Carry, f.CarryExtra = e.carry, e.carryExtra
+			clock := e.clock
+			f.Clock = &clock
 		}
 	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack:
 		// A record from before the break has a label table of its own, not kept.

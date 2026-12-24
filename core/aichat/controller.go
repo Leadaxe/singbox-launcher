@@ -944,6 +944,9 @@ func (c *Controller) restoreEntry(f entryFile) {
 		e.calls = append(e.calls, c.runner.classified(call))
 	}
 	c.prepareCalls(e)
+	if f.Clock != nil && f.Clock.Waits { // otherwise the time without the launcher would count as work
+		e.clock = *f.Clock
+	}
 	for i, r := range f.Results {
 		if r.Done && i < len(e.results) {
 			e.results[i] = &CallResult{Status: r.Status, Skipped: r.Skipped, Disabled: r.Disabled, Body: r.Error}
@@ -1122,6 +1125,7 @@ func (c *Controller) approve(e *entry, disable bool) {
 	} else {
 		e.state = CardRunning
 	}
+	e.clock.turn(false)
 	c.halted = false
 	turn := c.turn
 	go func() {
@@ -1132,6 +1136,9 @@ func (c *Controller) approve(e *entry, disable bool) {
 			ok := c.stepChecked(e)
 			c.changed()
 			if !ok {
+				if e.state == CardWaiting {
+					e.clock.turn(true)
+				}
 				if c.typed() {
 					c.resume() // stopped and written to meanwhile
 				}
@@ -1903,7 +1910,7 @@ func (c *Controller) onRun(a ask) {
 	if len(list) == 0 {
 		return
 	}
-	e := &entry{kind: EntryRun, runID: textOf(a, "id"), lost: textOf(a, "lost"), labels: c.labels, state: CardWaiting}
+	e := &entry{kind: EntryRun, runID: textOf(a, "id"), lost: textOf(a, "lost"), labels: c.labels, state: CardWaiting, clock: startClock()}
 	e.noRollback = a["no_rollback"] == true
 	for _, x := range list {
 		e.calls = append(e.calls, c.runner.newCall(x))
@@ -1932,6 +1939,8 @@ func (c *Controller) onRun(a ask) {
 	// Meanwhile the person may have written or left the conversation.
 	if c.isFree(e) && c.owns(e) && e.state == CardWaiting {
 		c.execute(e, false)
+	} else if e.state == CardWaiting {
+		e.clock.turn(true)
 	}
 }
 
@@ -2177,6 +2186,10 @@ func (c *Controller) execute(e *entry, disable bool) {
 		}
 		next.carryExtra = extra
 		e.rest = nil // the next part has them now
+		next.clock = e.clock
+		if !free {
+			next.clock.turn(true)
+		}
 		c.add(next)
 		c.offerDisable(next)
 		if !free {
@@ -2262,6 +2275,7 @@ func (c *Controller) finish(e *entry, results []any, extra map[string]any) {
 	for k, v := range merged(e.carryExtra, extra) {
 		ev[k] = v
 	}
+	e.clock.put(ev)
 	c.next = append(c.next, ev)
 	if !c.midBatch && e.offset == 0 {
 		return
