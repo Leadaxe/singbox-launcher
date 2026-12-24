@@ -2,6 +2,8 @@ package aichat
 
 import (
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -116,7 +118,7 @@ func (p *talkPage) stepDetails(e chatcore.Entry, c chatcore.CallView, ref callRe
 	column := newColumn(-theme.InnerPadding())
 	if c.Body != "" {
 		column.Add(caption(locale.T("Request body")))
-		column.Add(codeLabel(present(e, c.Body)))
+		p.addBody(column, present(e, c.Body))
 	}
 	switch {
 	case answered(c):
@@ -144,6 +146,29 @@ func (p *talkPage) stepDetails(e chatcore.Entry, c chatcore.CallView, ref callRe
 		column.Add(hint(locale.T("Not run.")))
 	}
 	return column
+}
+
+const (
+	// maxBodyLines and maxBodyRunes — a longer body is shown by its beginning:
+	// Fyne lays a text out the slower the longer it is, and thousands of lines
+	// stop the window for seconds.
+	maxBodyLines = 200
+	maxBodyRunes = 8000
+)
+
+// addBody adds the body of a request; the end of a very long one is only copied.
+func (p *talkPage) addBody(column *fyne.Container, body string) {
+	if strings.Count(body, "\n") < maxBodyLines && utf8.RuneCountInString(body) <= maxBodyRunes {
+		column.Add(codeLabel(body))
+		return
+	}
+	head := chatcore.HeadOf(body)
+	column.Add(codeLabel(head.Text))
+	column.Add(hint(locale.Tf("Lines shown: %d of %d", head.Shown, head.Lines)))
+	column.Add(container.NewHBox(newSmallButton(theme.ContentCopyIcon(), locale.T("Copy all"), "", func() {
+		fynewidget.SetClipboard(body)
+		p.w.tell(locale.T("Copied"))
+	})))
 }
 
 func hasErrors(e chatcore.Entry) bool {
