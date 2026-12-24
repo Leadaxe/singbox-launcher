@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
@@ -277,9 +278,10 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 		return
 	}
 	p.feed.Objects = objects
-	p.relayout()
 	if stick {
 		p.toBottom()
+	} else {
+		p.relayout()
 	}
 }
 
@@ -339,14 +341,26 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 	return key
 }
 
-// relayout measures the texts at the width of the window before the scroll asks
-// for the height of the conversation.
+// relayout puts the rows at their places and tells the scroll their height.
 func (p *talkPage) relayout() {
-	p.feed.Refresh()
-	if width := p.scroll.Size().Width; width > 0 {
-		settle(p.scroll.Content, width)
+	p.settleRows()
+	// The bar is measured anew only when the place changes. Refresh would redraw
+	// every text of the conversation, and that is felt at every click.
+	at := p.scroll.Offset
+	p.scroll.Offset.Y++
+	p.scroll.ScrollToOffset(at)
+}
+
+// settleRows measures the texts at the width of the window; a row that did not
+// change is only moved.
+func (p *talkPage) settleRows() {
+	width := p.scroll.Size().Width
+	if width == 0 {
+		return // not on the screen yet
 	}
-	p.scroll.Refresh()
+	p.feed.Layout.Layout(p.feed.Objects, p.feed.Size())
+	settle(p.scroll.Content, width)
+	canvas.Refresh(p.feed)
 }
 
 func (p *talkPage) atBottom() bool {
@@ -369,7 +383,7 @@ func (l stickLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 }
 
 func (p *talkPage) toBottom() {
-	p.relayout()
+	p.settleRows()
 	p.scroll.ScrollToBottom()
 }
 
