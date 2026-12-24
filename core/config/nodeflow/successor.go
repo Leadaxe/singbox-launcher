@@ -125,6 +125,41 @@ func successorRefusal(s *registry.Successor, body map[string]interface{}, versio
 	return &CoreRefusal{Code: s.OnUnsupported.Code, Reason: "sing-box core " + version + ": " + reason}
 }
 
+// NewFormRefusal — почему узел новой формы, который в старую не вернуть, не по силам
+// ядру: оно младше самой формы (или неизвестно) либо поля с `on_core_unsupported`.
+// nil — по силам или узел не новой формы.
+func NewFormRefusal(body map[string]interface{}, core CoreInfo) *CoreRefusal {
+	reg, err := registry.Get()
+	if err != nil || body == nil {
+		return nil
+	}
+	t, _ := body["type"].(string)
+	for _, scheme := range reg.Schemes() {
+		schema, ok := reg.Body(scheme)
+		if !ok || schema.Successor == nil || schema.Successor.Type != t {
+			continue
+		}
+		s := schema.Successor
+		if v := strings.TrimSpace(core.Version); v == "" || !CoreAtLeast(v, s.MinCore) {
+			return &CoreRefusal{Reason: t + " needs sing-box core " + s.MinCore + " or newer"}
+		}
+		for path, rule := range s.Fields {
+			f := schema.Fields[path]
+			if f == nil || !dropsNode(f.OnCoreUnsupported) || !reflect.DeepEqual(rule, &registry.SuccessorField{}) {
+				continue // судятся поля, которые переходят под тем же именем
+			}
+			if _, set := body[path]; !set {
+				continue
+			}
+			if reason := core.unmet(f.BuildTag, f.MinCore, t+"."+path); reason != "" {
+				return &CoreRefusal{Code: f.OnCoreUnsupported.Code, Path: path, Reason: reason}
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
 // DemoteNodes возвращает переведённые узлы готового конфига в старую форму,
 // если ядро версии version новой не знает или версия неизвестна; true —
 // конфиг изменён. Узел, который таблицей не выразить, остаётся как есть.

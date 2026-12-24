@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/locale"
 )
 
 // CoreInfo — ядро, под которое собирается config.json.
@@ -75,7 +76,7 @@ func NodeCoreRefusal(scheme string, body map[string]interface{}, core CoreInfo) 
 		if dropsNode(f.OnCoreUnsupported) {
 			reason := core.unmet(f.BuildTag, f.MinCore, what)
 			if reason == "" && strings.TrimSpace(core.Version) == "" && onlyInSuccessor(schema.Successor, f) {
-				reason = "the version of the sing-box core is unknown, " + what + " needs " + f.MinCore + " or newer"
+				reason = locale.Tf("the version of the sing-box core is unknown, %s needs %s or newer", what, f.MinCore)
 			}
 			if reason != "" {
 				refusal = &CoreRefusal{Code: f.OnCoreUnsupported.Code, Path: path, Reason: reason}
@@ -114,15 +115,14 @@ func (c CoreInfo) unmet(buildTag, minCore, what string) string {
 			}
 		}
 		if !has {
-			return "sing-box core is built without " + buildTag
+			return locale.Tf("sing-box core is built without %s", buildTag)
 		}
 		if issue := c.TagIssues[buildTag]; issue != "" {
 			return issue
 		}
 	}
 	if minCore != "" && c.Version != "" && compareCoreVersions(c.Version, minCore) < 0 {
-		return "sing-box core " + c.Version + " does not support " + what +
-			" (need " + minCore + " or newer) — update the core in Core Dashboard"
+		return locale.Tf("sing-box core %s does not support %s (need %s or newer) — update the core on the Core tab", c.Version, what, minCore)
 	}
 	return ""
 }

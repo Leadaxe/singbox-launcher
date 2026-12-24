@@ -12155,3 +12155,15 @@ Add to all, Only where missing.
 5. Новые кейсы `node_build/`: `handshake_target_direction_direct_first`,
    `_direct_default`, `_direct_nested`, `_block_beside`, `_servers_only`,
    `handshake_target_chain`. Прежние кейсы не меняются.
+
+## 258. Контракт 1.1.264 — `handshake_detour`: прямой выход узнаётся по типу (24.12.2026)
+
+Уточняет §257 п. 1 и 2.
+
+1. Прямой и блокирующий выход — outbound типа `direct` или `block`, какой бы у него ни
+   был тег: и служебный, и свой узел человека с телом `{"type":"direct"}`. Стоит такой
+   в составе помощника — узел WARP выпадает. Кейсы
+   `handshake_target_direction_own_direct`, `handshake_target_direction_own_block`.
+2. Двойник `-auto` Направления с прямым выходом — законный помощник, узел остаётся: в
+   двойнике одни серверы. В списке выбора его предлагать можно. Кейс
+   `handshake_target_direction_auto`.

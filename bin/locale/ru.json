@@ -8862,5 +8862,14 @@
   },
   "the protocol of the node does not support it": {
     "value": "протокол узла этого не поддерживает"
+  },
+  "sing-box core is built without %s": {
+    "value": "ядро sing-box собрано без %s"
+  },
+  "sing-box core %s does not support %s (need %s or newer) — update the core on the Core tab": {
+    "value": "ядро sing-box %s не поддерживает %s (нужно %s или новее) — обновите ядро на вкладке «Ядро»"
+  },
+  "the version of the sing-box core is unknown, %s needs %s or newer": {
+    "value": "версия ядра sing-box неизвестна, для %s нужно %s или новее"
   }
 }

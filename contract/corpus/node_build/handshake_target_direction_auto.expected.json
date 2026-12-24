@@ -1,0 +1,19 @@
+{
+  "nodes": {
+    "warp": {
+      "type": "masque-client",
+      "handshake_detour": "mix-auto"
+    },
+    "de": {
+      "type": "trojan"
+    },
+    "mix-auto": {
+      "type": "urltest",
+      "outbounds": [
+        "de"
+      ]
+    }
+  },
+  "left_out": [],
+  "report": []
+}

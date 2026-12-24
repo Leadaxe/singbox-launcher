@@ -200,13 +200,14 @@ func StubNodesForCheck(config []byte, version string) []byte {
 				continue
 			}
 			tag, _ := body["tag"].(string)
+			// Реестр описывает узел старой формой; новую, которую в старую не
+			// вернуть, судит её собственный порог.
+			refusal := nodeflow.NewFormRefusal(body, core)
 			if old, ok := nodeflow.DemoteNode(body); ok {
-				body = old // реестр описывает узел старой формой
+				body, refusal = old, nil
 			}
 			typ, _ := body["type"].(string)
-			scheme, known := reg.NodeSchemeForSingboxType(typ)
-			var refusal *nodeflow.CoreRefusal
-			if known {
+			if scheme, known := reg.NodeSchemeForSingboxType(typ); known && refusal == nil {
 				refusal = nodeflow.NodeCoreRefusal(scheme, body, core)
 			}
 			if refusal == nil {
