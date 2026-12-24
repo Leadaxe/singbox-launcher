@@ -348,7 +348,13 @@ func (c *chatClient) probe(at address) probeAnswer {
 		}
 		go func() {
 			if c.alive(ctx, target) {
-				out <- time.Since(began)
+				// 0 means "no answer", and a coarse clock (Windows) gives 0 for a
+				// quick one.
+				took := time.Since(began)
+				if took <= 0 {
+					took = 1
+				}
+				out <- took
 			} else {
 				out <- 0
 			}
