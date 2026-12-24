@@ -13,6 +13,9 @@ it on:
 - **a promo code** — one code works on one device: a phone with L×Box and a computer need a code each;
 - **your own model** — your Google API key, no promo code, see [Your own model](#your-own-model).
 
+The chat may be turned off on the server, for everyone or only with an own model. Then the chat shows the message of the
+server, the changes already made stay, and what was not accepted goes with your next message.
+
 Open it with **AI chat** in the tray menu or with the **AI chat** button on the **Help** tab. While there is an answer
 or a question you have not seen, both show **AI chat ●**. The window may be closed at any time: the conversation goes on
 without it.

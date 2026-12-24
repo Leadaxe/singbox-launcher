@@ -16,6 +16,7 @@
 - **A change that cuts the connection is undone by itself.** If the chat server stops answering after a change, the launcher puts the settings back and says so. When a set of changes turned the VPN off and stopped on an error, the launcher turns it on again. If the launcher runs the core itself, not through the service, it leaves the VPN to you: the system may ask for a password.
 - **Your other machines too.** The assistant knows which routers and servers you manage from the launcher and can check the same things there as on this computer: whether a site opens, which country an exit is in, which hop of a chain is slow.
 - **The chat works where its server does not open directly.** A request without an answer in 60 seconds goes through a relay, and the conversation stays on it to the end. After 150 seconds without an answer the chat says that there is no connection.
+- **When the chat is turned off on the server,** it shows the server's message. The changes already made stay, and what was not accepted goes with your next message.
 - **Keys, passwords and the secret part of subscription links are cut out** of the settings and of your messages before they are sent. The assistant sees the site of a subscription and the host, port and name of a server. A card names each key: **Liberty VPN, key 1**. Logs are sent as they are. Without a code or your own model nothing leaves the computer. More: [AI chat](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.md).
 
 #### Starting and stopping the VPN
@@ -166,6 +167,7 @@
 - **Изменение, после которого пропала связь, отменяется само.** Если после изменения сервер чата перестал отвечать, лаунчер возвращает настройки и сообщает об этом. Если набор изменений выключил VPN и остановился на ошибке, лаунчер включит его снова. Когда ядро запускает сам лаунчер, а не служба, VPN остаётся за вами: система может спросить пароль.
 - **С подключёнными машинами тоже.** AI-помощь знает, какими роутерами и серверами вы управляете из лаунчера, и может проверить на них то же, что на этом компьютере: открывается ли сайт, из какой страны выход, где тормозит цепочка.
 - **Чат работает и там, где его сервер не открывается напрямую.** Запрос без ответа за 60 секунд уходит через ретранслятор, и разговор идёт через него до конца. Через 150 секунд без ответа чат сообщает, что связи нет.
+- **Когда чат выключен на сервере,** он показывает сообщение сервера. Сделанные изменения остаются, а то, что сервер не принял, уйдёт со следующим вашим сообщением.
 - **Ключи, пароли и секретная часть ссылок на подписки вырезаются** из настроек и ваших сообщений до отправки. AI-помощь видит сайт подписки, а у сервера — хост, порт и имя. На карточке каждый ключ назван: **Liberty VPN, ключ 1**. Журналы уходят как есть. Без кода и без своей модели с компьютера ничего не уходит. Подробнее: [AI-чат](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/AI_CHAT.ru.md).
 
 #### Запуск и остановка VPN

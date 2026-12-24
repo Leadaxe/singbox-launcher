@@ -1451,6 +1451,15 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 		keep()
 		c.newQueue() // "Try again" begins with the first model
 		c.addOwnNotice(r)
+	case errRegion, errChatOff:
+		// The chat is closed for the country or by the owner of the server: the
+		// words and the results wait for the next message of the person.
+		if s.only(evStart) {
+			c.step = nil
+		} else {
+			keep()
+		}
+		c.addNotice(NoticeMessage, r)
 	case errCodeLimit:
 		keep()
 		c.addNotice(NoticeCodeLimit, r)

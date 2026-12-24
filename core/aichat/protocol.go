@@ -43,6 +43,9 @@ const (
 	errUpstream            = "upstream"
 	errUnknownConversation = "unknown_conversation"
 	errRegion              = "region_unsupported"
+	// errChatOff — the owner of the server has closed the chat or the mode with
+	// an own key: an answer, not a lost link.
+	errChatOff = "chat_off"
 	// The own model: errModelLost — the server lost the step, it is sent again;
 	// the others are a refusal of the provider.
 	errModelLost       = "model_lost"
