@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.4.12](docs/release_notes/2-4-12.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.0](docs/release_notes/2-5-0.md)
 
 ---
+
+### Выжимка (RU) — v2.5.0
+
+Большой выпуск после v2.4.12, **ядро `sing-box-lx 1.14.10-lx.60`** (было lx.59), контракт 1.1.265 (был 1.1.246). **AI-чат:** напишите, что не работает или что настроить, — AI-помощь проверит и изменит настройки, на этом компьютере и на подключённых машинах; каждое действие видно, **Откатить всё** возвращает настройки этого компьютера. Нужен промокод или свой ключ: Google либо любой сервис с API формата OpenAI. **Миксины:** ваши правки готового конфига, применяются последними при каждой сборке. **Запуск и остановка VPN** не подвешивают окно, а настройки, которые отвергло ядро, не запускают VPN незаметно на прежних. **Круг из серверов** и недопустимая ссылка называются при сохранении. Как чат обращается с данными — [Политика работы с ИИ](docs/AI_POLICY.ru.md). Полностью — [docs/release_notes/2-5-0.md](docs/release_notes/2-5-0.md).
+
+### Highlights (EN) — v2.5.0
+
+A big release after v2.4.12, **core `sing-box-lx 1.14.10-lx.60`** (was lx.59), contract 1.1.265 (was 1.1.246). **AI chat:** write what does not work or what to set up, and the assistant checks and changes the settings, on this computer and on connected machines; every action is visible, **Undo all** brings back the settings of this computer. It needs a promo code or your own key: Google or any service with an API of the OpenAI format. **Mixins:** your own edits of the finished config, applied last on every build. **Starting and stopping the VPN** no longer freeze the window, and settings the core rejected do not quietly start the VPN on the old ones. **A ring of servers** and a link that is not allowed are named when you save. How the chat treats your data — [AI Policy](docs/AI_POLICY.md). Full notes — [docs/release_notes/2-5-0.md](docs/release_notes/2-5-0.md).
 
 ### Выжимка (RU) — v2.4.12
 
@@ -892,6 +900,7 @@ Wizard (DNS tab, Rules v3, Sources, scroll gutters, row hover, per-source edit, 
 
 | Версия | Описание |
 |--------|----------|
+| **v2.5.0** | [docs/release_notes/2-5-0.md](docs/release_notes/2-5-0.md) |
 | **v2.4.12** | [docs/release_notes/2-4-12.md](docs/release_notes/2-4-12.md) |
 | **v2.4.11** | [docs/release_notes/2-4-11.md](docs/release_notes/2-4-11.md) |
 | **v2.4.10** | [docs/release_notes/2-4-10.md](docs/release_notes/2-4-10.md) |
