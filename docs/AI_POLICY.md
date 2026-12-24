@@ -109,7 +109,9 @@ The permissions in the chat settings apply to these data too.
 
 In settings, configs and your messages the launcher replaces keys, passwords and
 the secret part of subscription links with labels before sending; the addresses
-of servers and of subscription sites stay visible. The table of labels stays on
+of servers and of subscription sites stay visible. Links to public sites — GitHub,
+Wikipedia, Telegram and the like — are sent whole, only a password and a key in them
+are cut out. The table of labels stays on
 the computer. Nothing is cut out of the logs except your keys of AI services. A password
 typed as plain text in a message may not be recognised — do not write passwords in
 the chat.

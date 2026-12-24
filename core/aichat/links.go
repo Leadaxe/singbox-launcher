@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	"singbox-launcher/core/config/linkmap"
@@ -334,6 +335,123 @@ func webLinkParts(link string) (info, tail span) {
 		tail = span{from: end + 1, to: len(link)}
 	}
 	return info, tail
+}
+
+// publicHosts — sites whose pages are open to everybody: a link to them is not
+// hidden; `*.` — any name under the zone, not the zone itself. The key of a
+// subscription stands in the path, so other sites are not here, and neither is
+// Gist: the address of a secret one looks like a public one. L×Box has the same
+// list.
+var publicHosts = map[string]bool{
+	"github.com":                true,
+	"raw.githubusercontent.com": true,
+	"*.github.io":               true,
+	"gitlab.com":                true,
+	"codeberg.org":              true,
+	"bitbucket.org":             true,
+	"*.wikipedia.org":           true,
+	"t.me":                      true,
+	"4pda.to":                   true,
+	"youtube.com":               true,
+	"youtu.be":                  true,
+	"play.google.com":           true,
+	"f-droid.org":               true,
+}
+
+var (
+	portRe = regexp.MustCompile(`:\d*$`)
+	// linkParamRe — a parameter up to its value, percent-encoded or inside a JSON
+	// text too.
+	linkParamRe = regexp.MustCompile(`(?i)(?:[?&#;]|\\+u0026|%(?:25)*(?:3f|26|23|3b))([^=&#;]*?)(?:=|%(?:25)*3d)`)
+	paramEndRe  = regexp.MustCompile(`[&#;]|\\+u0026`)
+	// openKeyRe — the name of a parameter that opens what is closed.
+	openKeyRe = regexp.MustCompile(`(?i)token|key|secret|pass|pwd|sig|auth|session|code`)
+	// innerLinkRe — where a link inside a link begins.
+	innerLinkRe = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]*(?::|%(?:25)*3a)(?:/|%(?:25)*2f){2}`)
+)
+
+// isPublic — a link to a public site; tg:// is t.me written another way.
+func isPublic(link string) bool {
+	if len(link) > 5 && strings.EqualFold(link[:5], "tg://") {
+		return true
+	}
+	if !isWebLink(link) {
+		return false
+	}
+	at := strings.Index(link, "://") + 3
+	if i := strings.IndexAny(link[at:], `/?#\`); i >= 0 && link[at+i] == '\\' {
+		return false // programs disagree on where such a host ends
+	}
+	host := strings.ToLower(portRe.ReplaceAllString(authorityHost(link), ""))
+	if publicHosts[host] || publicHosts[strings.TrimPrefix(host, "www.")] || publicHosts[strings.TrimPrefix(host, "m.")] {
+		return true
+	}
+	for i := 1; i < len(host); i++ {
+		if host[i] == '.' && publicHosts["*"+host[i:]] {
+			return true
+		}
+	}
+	return false
+}
+
+// publicLinkKeys — what to hide after the host of a public link: the values of
+// the parameters with keys and a link inside that is not public.
+func publicLinkKeys(link string) []span {
+	keys := paramKeys(link)
+	inner := innerLinkRe.FindAllStringIndex(link, -1)
+	for i := 1; i < len(inner); i++ { // the first one is the link itself
+		from, end := inner[i][0], valueEnd(link, inner[i][0])
+		part := link[from:end]
+		if i+1 < len(inner) && inner[i+1][0] < end {
+			part = link[from:inner[i+1][0]]
+		}
+		part = unescapedFully(part)
+		if !isPublic(part) || hasLogin(part) || len(paramKeys(part)) > 0 {
+			keys = append(keys, span{from, end})
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i].from < keys[j].from })
+	var out []span
+	for _, k := range keys {
+		if n := len(out); n == 0 || k.from >= out[n-1].to {
+			out = append(out, k)
+		} else if k.to > out[n-1].to {
+			out[n-1].to = k.to
+		}
+	}
+	return out
+}
+
+// valueEnd — where the value of a parameter that holds this place ends.
+func valueEnd(link string, at int) int {
+	if end := paramEndRe.FindStringIndex(link[at:]); end != nil {
+		return at + end[0]
+	}
+	return len(link)
+}
+
+func hasLogin(link string) bool {
+	info, _ := webLinkParts(link)
+	return info.to > 0
+}
+
+func paramKeys(link string) (keys []span) {
+	for at := 0; at < len(link); {
+		m := linkParamRe.FindStringSubmatchIndex(link[at:])
+		if m == nil {
+			break
+		}
+		name, from := unescapedFully(link[at+m[2]:at+m[3]]), at+m[1]
+		at = from
+		if !openKeyRe.MatchString(name) {
+			continue
+		}
+		at = valueEnd(link, from)
+		if strings.Trim(link[from:at], "*") != "" { // not hidden already
+			keys = append(keys, span{from, at})
+		}
+	}
+	return keys
 }
 
 // isNodeLink — a link to a server, not a web address.

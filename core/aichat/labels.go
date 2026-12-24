@@ -613,7 +613,11 @@ func (l *secretLabels) linkParts(link string, node bool, o keyOwner, home map[st
 		if info.to > 0 {
 			parts = append(parts, linkPart{info, l.register(keyID{value: link[info.from:info.to]}, o, home)})
 		}
-		if tail.to > 0 {
+		if isPublic(link) {
+			for _, k := range publicLinkKeys(link) {
+				parts = append(parts, linkPart{k, l.register(keyID{value: link[k.from:k.to]}, o, home)})
+			}
+		} else if tail.to > 0 {
 			id := keyID{value: link[tail.from:], prefix: link[:tail.from]}
 			parts = append(parts, linkPart{tail, l.register(id, o, home)})
 		}
@@ -629,7 +633,7 @@ func (l *secretLabels) indexLink(link string, parts []linkPart) {
 	}
 	texts := []string{link}
 	// A link is printed in errors without its fragment.
-	if i := strings.IndexByte(link, '#'); i > 0 {
+	if i := strings.IndexByte(link, '#'); i > parts[0].from {
 		texts = append(texts, link[:i])
 	}
 	for _, text := range texts {
@@ -684,7 +688,7 @@ func (l *secretLabels) mask(doc any) any {
 
 // maskText — a text with labels. message — the person wrote it: the path and
 // the parameters of a web link may be the key of a subscription and are hidden
-// too.
+// too, unless the site is public.
 func (l *secretLabels) maskText(text string, message bool) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -863,6 +867,11 @@ func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts 
 			case !known(found.span):
 				whole(found.from, found.to, home)
 			}
+			continue
+		}
+		if isPublic(link) {
+			parts, _, _ := l.linkParts(link, false, owner, home)
+			c.link(found.from, parts, nil)
 			continue
 		}
 		if s, ok := linkSpan(link, message); ok {
