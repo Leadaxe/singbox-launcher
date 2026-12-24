@@ -1734,13 +1734,16 @@ In the service engine it brings the VPN back as well; in the classic one never, 
 start may open the password prompt of the system. `core/core_run.go` counts the starts of
 the core and remembers on which `config.json` it runs.
 
-With an own model (`own_model.go`, `own_control.go`) the launcher asks the provider itself.
+With an own model (`own_services.go`, `own_model.go`, `own_control.go`) the launcher asks the provider itself.
 `exchange` sends a step marked `own_model`; instead of an answer the server returns
-`model_requests`, `modelCaller` sends them to Google with the key of the person, and
+`model_requests`, `modelCaller` sends them to the service with the key of the person, and
 `model_results` go back under the same `seq` until an ordinary answer comes. The queue of the
-models (`modelQueue`) goes down from the chosen level within the answer to one message. The
-address of the provider is a constant, a path from the server is only added to it and
-redirects are not followed. The key is in `ai_chat/state.json`; in the label table it is a
+models (`modelQueue`) goes down from the chosen level within the answer to one message. A
+service is a record of `ownServices`: Google or a custom address. A key is saved with its
+service and the origin of its address (`ownModel.place`) and travels with them in one value; a
+path from the server is only added to the address and redirects are not followed. The keys are
+in `ai_chat/state.json`: `own_model` and `own_draft` hold Google only, the others are in
+`own_services`, so a build that knew only Google never sends a foreign key there; in the label table a key is a
 secret without a value on the disk, and `deliver` crosses it out of every body for the chat
 server, logs included. The way of a request (`PathKind`) comes from `aiChatPath` in
 `core/aichat_wiring.go`: the chat takes a proxy only from the environment, so without TUN it

@@ -11,7 +11,7 @@ model on the L×Box chat server, looks at the state of the launcher and changes 
 it on:
 
 - **a promo code** — one code works on one device: a phone with L×Box and a computer need a code each;
-- **your own model** — your Google API key, no promo code, see [Your own model](#your-own-model).
+- **your own model** — your key of Google or another service, no promo code, see [Your own model](#your-own-model).
 
 The chat may be turned off on the server, for everyone or only with an own model. Then the chat shows the message of the
 server, the changes already made stay, and what was not accepted goes with your next message.
@@ -71,27 +71,37 @@ that it was stopped with your next message.
 
 ## Your own model
 
-With your own model the requests to Google go from this computer with your key. The key never goes to the L×Box server;
+With your own model the requests to it go from this computer with your key. The key never goes to the L×Box server;
 the conversation still does: the server writes the requests to the model, runs the assistant's tools and keeps the
 conversation.
 
-- **How to turn it on.** In the chat window: **Connect your own model**. The steps to get a key are on the page. What you
+- **Service.** **Google** is filled in: the address and the models are there, only the key is needed, and **Get a key**
+  tells how to make one. **Custom address** is any service with an API of the OpenAI format: OpenRouter, a proxy of your
+  own, a model on your computer. The owner of that address sees your key and the conversation: enter only one you trust.
+- **How to turn it on.** In the chat window: **Connect your own model**. What you
   enter is saved by itself; the chat uses it after **Connect**. With a promo code already entered, the choice between the
   two is at the top of the chat settings, and the conversation stays.
-- **Intelligence** is chosen from rows: **Low**, **Medium**, **High**, with the names of the models under each; a level
-  without tried models is not shown. The launcher asks the models in turn, from the chosen level down. The next one is
-  asked when the one before it is over its limit, overloaded or silent. A key that is not accepted and a lost connection
+- **The key belongs to its address.** Choose another service or enter another host, and the key field is empty. Come back,
+  and its key is there again. A key is never sent to the address of another service.
+- **Models.** Each level, **Low**, **Medium** and **High**, has a list of its own; **Low** needs at least one model, the
+  others may be empty. When the address and the key are entered, the launcher asks the service for its models. Choose from
+  the list or type a name. The model needs a context window of at least 128K tokens and must be able to call functions.
+  **Restore defaults** brings back the models of Google.
+- **Intelligence** is chosen in the chat, by the button with the chess piece; a level without models is not shown. The
+  launcher asks the models in turn, from the chosen level down. The next one is
+  asked when the one before it is over its limit, overloaded or silent; with a custom address, also when the service says
+  that the model is not paid for or not allowed. A key that is not accepted and a lost connection
   stop the queue. Under an answer stands the name of the model that gave it.
 - **It asks before every change.** Connecting your own model turns off **Bypass permissions** and **Change
   configuration** once. You can turn them on again.
 - **Usage.** Under the conversation the launcher shows how many requests and tokens this chat has spent today; click the
-  line for details. It counts them itself, the numbers in your Google account may differ.
-- **Check connection** checks the L×Box server and the model, and says by what way each request went: **via VPN**,
+  line for details. It counts them itself, the numbers in your account with the service may differ.
+- **Check connection** checks the L×Box server and every model you entered, one request to each, and says by what way each request went: **via VPN**,
   **past the VPN**, **without VPN** or **via the proxy of the environment**. With **Enable TUN** on, the requests of the
   launcher go into the VPN by your routing rules. Without it they go past the VPN: the launcher does not use the system
   proxy, only one set in the environment variables.
 
-If only Google stops answering after a change, the change stays: the launcher undoes changes by itself only when the
+If only the service of your model stops answering after a change, the change stays: the launcher undoes changes by itself only when the
 L×Box chat server is lost.
 
 ## Taking the changes back
@@ -132,8 +142,9 @@ It cannot record the traffic of another machine.
 | You open the chat window | One request for the current address of the chat server, without identifiers | GitHub |
 | You press **Activate** | The promo code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
 | You press **Connect** for your own model, or **Check connection** with it before that | A random token made by the launcher, the launcher version, the operating system, the language. Not the key | Chat server |
-| Your own model answers or is checked | The request written by the chat server: its instructions, the conversation and the data with labels in place of keys. With your key in the header | Google, from this computer |
-| Google answers | Its answer, with your key crossed out of it | Chat server |
+| You entered an address and a key of your own model, or opened its page with a saved key | A request for the list of models, with your key in the header | The AI service you chose (Google or a custom address), from this computer |
+| Your own model answers or is checked | The request written by the chat server: its instructions, the conversation and the data with labels in place of keys. With your key in the header | The AI service you chose (Google or a custom address), from this computer |
+| The AI service you chose answers | Its answer, with your key crossed out of it | Chat server |
 | A new conversation begins | A note that it began, the chosen level and permissions | Chat server, then the AI service |
 | You send a message | Its text, with keys and passwords replaced by labels | Chat server, then the AI service |
 | With every request of a conversation, if **Read configs** is allowed | The list of other machines: internal id, the name you gave, the operating system. No addresses or keys | Chat server, then the AI service |
@@ -152,9 +163,12 @@ still runs once. Once an answer came through the relay, the conversation stays o
 launcher too; a new conversation tries the direct way again. If there is no answer in 150 seconds by either way, the chat
 says that there is no connection.
 
-With your own model "then the AI service" in the table means Google, reached from this computer with your key. Requests to
-Google go only to `generativelanguage.googleapis.com`; the address is built into the launcher and never taken from the
-server.
+With your own model "then the AI service" in the table means the service you chose, reached from this computer with your
+key. Requests to the model go only to the address of that service: for Google it is built into the launcher
+(`generativelanguage.googleapis.com`), a custom address is entered by you. The address is never taken from the chat server
+and never sent to it. The key of one service is not sent to the address of another, and the launcher does not follow a
+redirect with a key. An address that begins with `http://` works too, but then the key and the conversation go without
+encryption.
 
 ### Kinds of data
 
@@ -174,7 +188,7 @@ The list of programs installed on the computer is never sent.
 
 Before settings or a message leave, the launcher replaces every secret it knows with a label: passwords and private keys
 of servers, the secret part of subscription links, WARP accounts, the token of the Debug API, the keys of remote
-machines and of the service, the token and the code of the chat itself, your Google key. The Google key is cut out of
+machines and of the service, the token and the code of the chat itself, your keys of AI services. Those are cut out of
 logs too. The table of labels stays on this computer. A
 label turns back into the real value only inside a change that you or the chat settings have allowed.
 
@@ -198,13 +212,13 @@ Two things are not protected this way:
 
 ## What is kept on the computer
 
-The `ai_chat` folder in the launcher's data folder holds the token, the promo code, the key of your own model with its
+The `ai_chat` folder in the launcher's data folder holds the token, the promo code, your keys of AI services with their addresses and models, the
 usage of the day, the chat settings and the current conversation with the answers of the launcher to the assistant's commands. In the
 conversation itself and in the answers labels stand in place of keys; the table of labels with the real values is in the
 same file as the conversation: without it the launcher could not go on with it after a restart. The table stays on this
 computer and is not sent to the server. These files are not part of backups. The conversation is erased when you start a new one, turn the chat
-off, when the code is revoked, and at the start of the launcher when nothing has happened in it for 30 days. The Google key is only in the settings of the chat, not in the saved
-conversation; **Delete the key** and turning the chat off erase it.
+off, when the code is revoked, and at the start of the launcher when nothing has happened in it for 30 days. Your keys of AI services are only in the settings of the chat, not in the saved
+conversation. **Delete the key** erases the key of the connected service, turning the chat off erases all of them.
 
 The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave
 the computer. The launcher deletes them itself when there is nothing to take back any more, at the latest after a day.
