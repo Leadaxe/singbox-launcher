@@ -497,7 +497,9 @@ func (m *modelCaller) list(ctx context.Context, own ownModel) ModelList {
 			}
 		}
 	}
-	for _, base := range bases {
+	refused := false
+	for i, base := range bases {
+		guessed := i > 0
 		status, raw, _, err := m.do(ctx, http.MethodGet, base+"/models", own.Key, nil)
 		if err != nil {
 			debuglog.WarnLog("%s list: no answer (%s)", modelRequestLabel, own.journalError(err))
@@ -505,16 +507,21 @@ func (m *modelCaller) list(ctx context.Context, own ownModel) ModelList {
 		}
 		models := modelsIn(raw)
 		debuglog.InfoLog("%s list -> %d, %d models", modelRequestLabel, status, len(models))
-		switch {
-		case status == http.StatusOK && len(models) > 0:
+		if status == http.StatusOK && len(models) > 0 {
 			return ModelList{State: ListReceived, Address: base, Models: models}
-		case status == http.StatusUnauthorized, status == http.StatusForbidden,
-			status == http.StatusBadRequest && aboutKeyRe.Match(raw):
-			return ModelList{State: ListKeyRefused, Address: own.base()}
-		case status == http.StatusNotFound, status == http.StatusOK: // a page of a site
-			continue
 		}
-		break
+		badKey := status == http.StatusUnauthorized || status == http.StatusForbidden ||
+			status == http.StatusBadRequest && aboutKeyRe.Match(raw)
+		// A path that was guessed may be of another API with a key of another
+		// form: /v1 of Google answers 401 to a good key. Its refusal counts only
+		// when no other path has the list.
+		refused = refused || badKey
+		if !guessed && (badKey || status != http.StatusNotFound && status != http.StatusOK) { // 200 — a page of a site
+			break
+		}
+	}
+	if refused {
+		return ModelList{State: ListKeyRefused, Address: own.base()}
 	}
 	return ModelList{State: ListNone, Address: own.base()}
 }

@@ -152,6 +152,37 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 		!*got.Models[0].Tools || *got.Models[1].Tools || got.Models[2].Tools != nil {
 		t.Fatalf("the list: %+v", got)
 	}
+	// An address without a path: the refusal of a guessed path is not the end, that
+	// of the entered one is.
+	bare := in
+	bare.Address = address
+	for _, x := range []struct {
+		name                string
+		entered, v1, v1beta int
+		state               ListState
+		answered            string
+		asked               int
+	}{
+		{"as Google answers", 404, 401, 200, ListReceived, address + "/v1beta/openai", 3},
+		{"the entered address refused", 401, 200, 200, ListKeyRefused, address, 1},
+		{"nothing but a refusal", 404, 401, 404, ListKeyRefused, address, 3},
+		{"no list anywhere", 404, 404, 404, ListNone, address, 3},
+	} {
+		_, _, _ = custom.take()
+		custom.list = func(w http.ResponseWriter, path string) {
+			status := map[string]int{"/models": x.entered, "/v1/models": x.v1, "/v1beta/openai/models": x.v1beta}[path]
+			if status == http.StatusOK {
+				listed(w, path)
+				return
+			}
+			w.WriteHeader(status)
+		}
+		got = c.ListModels(context.Background(), bare)
+		_, _, journal := custom.take()
+		if got.State != x.state || got.Address != x.answered || strings.Count(journal, "GET ") != x.asked {
+			t.Errorf("%s: %+v, asked:\n%s", x.name, got, journal)
+		}
+	}
 	custom.list = func(w http.ResponseWriter, _ string) { w.WriteHeader(http.StatusForbidden) }
 	if got = c.ListModels(context.Background(), in); got.State != ListKeyRefused {
 		t.Errorf("a refused key: %+v", got)
