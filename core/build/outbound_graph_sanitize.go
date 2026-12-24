@@ -69,6 +69,29 @@ type graphEntry struct {
 	dropped    bool
 }
 
+// graphRef — ребро графа: запись from ведёт на тег ref.
+type graphRef struct {
+	from *graphEntry
+	ref  string
+	kind string // "detour" | "member" | "chain"
+}
+
+// refs — рёбра записи в порядке обхода.
+func (e *graphEntry) refs() []graphRef {
+	memberKind := "member"
+	if e.isChain() {
+		memberKind = "chain"
+	}
+	out := make([]graphRef, 0, 8)
+	for _, r := range e.members() {
+		out = append(out, graphRef{e, r, memberKind})
+	}
+	if d, _ := e.m["detour"].(string); d != "" {
+		out = append(out, graphRef{e, d, "detour"})
+	}
+	return out
+}
+
 func (e *graphEntry) typ() string {
 	t, _ := e.m["type"].(string)
 	return t
@@ -422,73 +445,79 @@ func pruneChainLeavesUnderGroups(entries []*graphEntry, byTag map[string]*graphE
 	return changed
 }
 
-// breakDependencyCycle — правило 5: DFS по рёбрам detour/member/позиция.
-// Разрывает ПЕРВОЕ найденное кольцо (по ребру, замкнувшему цикл) и
-// возвращает true; фикспойнт-цикл вызовет её снова, пока колец не останется.
-func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string), warn warnFunc) bool {
+// findRing — обход в глубину от starts по рёбрам записей; один на сборку и на
+// проверку правки до записи (LinkGraph). to пуст — первое найденное кольцо,
+// его рёбра по порядку, последнее замыкает. to задан — путь от одного из
+// starts до тега to. nil — не найдено.
+func findRing(starts []*graphEntry, byTag map[string]*graphEntry, to string) []graphRef {
 	const (
 		white = 0
 		grey  = 1
 		black = 2
 	)
-	color := make(map[string]int, len(entries))
-
-	type edge struct {
-		from *graphEntry
-		ref  string
-		kind string // "detour" | "member" | "chain"
-	}
-	var found *edge
-
-	type tref struct{ ref, kind string }
-
+	color := make(map[string]int)
+	var path []graphRef
 	var visit func(e *graphEntry) bool
 	visit = func(e *graphEntry) bool {
 		color[e.tag] = grey
-		memberKind := "member"
-		if e.isChain() {
-			memberKind = "chain"
-		}
-		refs := make([]tref, 0, 8)
-		for _, r := range e.members() {
-			refs = append(refs, tref{r, memberKind})
-		}
-		if d, _ := e.m["detour"].(string); d != "" {
-			refs = append(refs, tref{d, "detour"})
-		}
-		for _, r := range refs {
+		for _, r := range e.refs() {
+			if to != "" && r.ref == to {
+				path = append(path, r)
+				return true
+			}
 			t := byTag[r.ref]
 			if t == nil || t.dropped || t.m == nil {
 				continue
 			}
 			switch color[r.ref] {
 			case grey:
-				found = &edge{from: e, ref: r.ref, kind: r.kind}
+				if to != "" {
+					continue
+				}
+				path = append(path, r)
+				for i := range path {
+					if path[i].from == t {
+						path = path[i:]
+						break
+					}
+				}
 				return true
 			case white:
+				path = append(path, r)
 				if visit(t) {
 					return true
 				}
+				path = path[:len(path)-1]
 			}
 		}
 		color[e.tag] = black
 		return false
 	}
-
-	for _, e := range entries {
-		if e.dropped || e.m == nil || e.tag == "" {
+	for _, e := range starts {
+		if e.dropped || e.m == nil || e.tag == "" || color[e.tag] != white {
 			continue
 		}
-		if color[e.tag] == white {
-			if visit(e) {
-				break
-			}
+		if visit(e) {
+			return path
 		}
 	}
-	if found == nil {
+	return nil
+}
+
+// breakDependencyCycle — правило 5: DFS по рёбрам detour/member/позиция.
+// Разрывает ПЕРВОЕ найденное кольцо (по ребру, замкнувшему цикл) и
+// возвращает true; фикспойнт-цикл вызовет её снова, пока колец не останется.
+func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string), warn warnFunc) bool {
+	ring := findRing(entries, byTag, "")
+	if ring == nil {
 		return false
 	}
+	breakRing(ring[len(ring)-1], drop, dropDetourCarrier, warn)
+	return true
+}
 
+// breakRing разрывает кольцо по замкнувшему его ребру found.
+func breakRing(found graphRef, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string), warn warnFunc) {
 	switch found.kind {
 	case "detour":
 		// SPEC 113-B: снять detour значило бы отправить трафик носителя напрямую
@@ -508,7 +537,6 @@ func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, d
 		warn("build: dependency ring: %q excluded from the members of group %q", found.ref, found.from.tag)
 		found.from.setMembers(kept)
 	}
-	return true
 }
 
 // rebuildEntries собирает записи обратно в срез кэша.

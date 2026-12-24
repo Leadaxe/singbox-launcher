@@ -46,7 +46,11 @@ func writeStateEditError(w http.ResponseWriter, err error) {
 	var ce *stateedit.ConflictError
 	switch {
 	case errors.As(err, &fe):
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": fe.Msg, "field": fe.Field})
+		out := map[string]any{"error": fe.Msg}
+		if fe.Field != "" {
+			out["field"] = fe.Field
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, out)
 	case errors.As(err, &ae):
 		out := map[string]any{"error": ae.Msg}
 		if len(ae.Nums) > 0 {
@@ -133,7 +137,7 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 		}
 		added := 0
 		var out map[string]any
-		if !s.editState(w, acc, func(st *state.State) error {
+		if !s.editStateField(w, acc, stateedit.DetourField, func(st *state.State) error {
 			addReq := stateedit.AddServersRequest{Input: req.Input, Folder: req.Folder, Tag: req.Tag}
 			if req.Detour != nil {
 				addReq.Detour = &stateedit.DetourRef{Tag: req.Detour.Tag, Folder: req.Detour.Folder}
@@ -201,7 +205,7 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			ref = &stateedit.DetourRef{Tag: d.Tag, Folder: d.Folder}
 		}
 		var out map[string]any
-		if !s.editState(w, acc, func(st *state.State) error {
+		if !s.editStateField(w, acc, stateedit.DetourField, func(st *state.State) error {
 			res, err := stateedit.SetServerDetour(st, s.editTemplate(), tag, q.Get("folder"), ref)
 			if err != nil {
 				return err

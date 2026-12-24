@@ -98,6 +98,113 @@ var chainHopLocalPortFields = map[string][]string{
 	"openconnect": {"dtls_local_port"},
 }
 
+// chainGraph — граф исходящих в форме конфига глазами перехвата цепочек.
+type chainGraph struct {
+	byTag  map[string]map[string]interface{}
+	chains []map[string]interface{}
+}
+
+func newChainGraph(entries []map[string]interface{}) *chainGraph {
+	g := &chainGraph{byTag: make(map[string]map[string]interface{}, len(entries))}
+	for _, e := range entries {
+		tag, _ := e["tag"].(string)
+		if tag == "" {
+			continue
+		}
+		g.byTag[tag] = e
+		if t, _ := e["type"].(string); t == configtypes.ChainOutboundType {
+			g.chains = append(g.chains, e)
+		}
+	}
+	return g
+}
+
+func (g *chainGraph) typeOf(tag string) string {
+	t, _ := g.byTag[tag]["type"].(string)
+	return t
+}
+
+func chainRefs(v interface{}) []string {
+	arr, _ := v.([]interface{})
+	out := make([]string, 0, len(arr))
+	for _, x := range arr {
+		if s, ok := x.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (g *chainGraph) isGroup(tag string) bool {
+	t := g.typeOf(tag)
+	return t == "selector" || t == "urltest"
+}
+
+// reach — тег и всё, что достижимо из него через члены групп.
+func (g *chainGraph) reach(tag string) []string {
+	var out []string
+	seen := map[string]bool{}
+	var walk func(string)
+	walk = func(t string) {
+		if seen[t] {
+			return
+		}
+		seen[t] = true
+		out = append(out, t)
+		if g.isGroup(t) {
+			for _, m := range chainRefs(g.byTag[t]["outbounds"]) {
+				walk(m)
+			}
+		}
+	}
+	walk(tag)
+	return out
+}
+
+func (g *chainGraph) counted(tag string) bool {
+	if _, ok := g.byTag[tag]; !ok {
+		return false // статика шаблона (direct-out): ядро её не перехватывает
+	}
+	t := g.typeOf(tag)
+	return t != "direct" && t != "block"
+}
+
+// ChainIntercept — узел, которому ядро с перезаписью цепочки ставит detour на
+// позицию ниже.
+type ChainIntercept struct {
+	Below string // тег позиции ниже
+	Chain string
+	At    string // тег позиции, через которую узел перехвачен
+	Pos   int    // номер этой позиции (с нуля)
+}
+
+// intercepts — перехваченные узлы по тегам; цепочки из skip не в счёт.
+func (g *chainGraph) intercepts(skip map[string]bool) map[string]ChainIntercept {
+	out := map[string]ChainIntercept{}
+	for _, c := range g.chains {
+		ctag, _ := c["tag"].(string)
+		if skip[ctag] {
+			continue
+		}
+		hops := chainRefs(c["outbounds"])
+		for pos := 1; pos < len(hops); pos++ {
+			for _, t := range g.reach(hops[pos]) {
+				if g.counted(t) && !g.isGroup(t) && g.typeOf(t) != configtypes.ChainOutboundType {
+					if _, ok := out[t]; !ok {
+						out[t] = ChainIntercept{Below: hops[pos-1], Chain: ctag, At: hops[pos], Pos: pos}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// ChainIntercepts — перехваченные узлы графа (форма — как у ChainDetourProblems).
+func ChainIntercepts(entries []map[string]interface{}) map[string]ChainIntercept {
+	return newChainGraph(entries).intercepts(nil)
+}
+
 // ChainDetourProblems проверяет граф исходящих (outbounds и endpoints в форме
 // конфига, в порядке записей) по правилам перезаписи цепочки ядра (SPEC 165,
 // сверено с ядром d9fc75468) и возвращает проблемы в порядке цепочек. Одна и
@@ -118,63 +225,9 @@ var chainHopLocalPortFields = map[string][]string{
 //   - тег хопа `<цепочка>#<i>` занят;
 //   - rewrite цепочки меняет detour.
 func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem {
-	byTag := make(map[string]map[string]interface{}, len(entries))
-	var chains []map[string]interface{}
-	for _, e := range entries {
-		tag, _ := e["tag"].(string)
-		if tag == "" {
-			continue
-		}
-		byTag[tag] = e
-		if t, _ := e["type"].(string); t == configtypes.ChainOutboundType {
-			chains = append(chains, e)
-		}
-	}
-	typeOf := func(tag string) string {
-		t, _ := byTag[tag]["type"].(string)
-		return t
-	}
-	strs := func(v interface{}) []string {
-		arr, _ := v.([]interface{})
-		out := make([]string, 0, len(arr))
-		for _, x := range arr {
-			if s, ok := x.(string); ok {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	isGroup := func(tag string) bool {
-		t := typeOf(tag)
-		return t == "selector" || t == "urltest"
-	}
-	// reach — тег и всё, что достижимо из него через члены групп.
-	reach := func(tag string) []string {
-		var out []string
-		seen := map[string]bool{}
-		var walk func(string)
-		walk = func(t string) {
-			if seen[t] {
-				return
-			}
-			seen[t] = true
-			out = append(out, t)
-			if isGroup(t) {
-				for _, m := range strs(byTag[t]["outbounds"]) {
-					walk(m)
-				}
-			}
-		}
-		walk(tag)
-		return out
-	}
-	counted := func(tag string) bool {
-		if _, ok := byTag[tag]; !ok {
-			return false // статика шаблона (direct-out): ядро её не перехватывает
-		}
-		t := typeOf(tag)
-		return t != "direct" && t != "block"
-	}
+	g := newChainGraph(entries)
+	byTag, chains := g.byTag, g.chains
+	typeOf, strs, isGroup, reach, counted := g.typeOf, chainRefs, g.isGroup, g.reach, g.counted
 
 	var out []ChainDetourProblem
 	dropped := map[string]bool{}
@@ -291,33 +344,17 @@ func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem 
 
 	// Кольца: рёбра — члены групп, detour (у перехваченного узла — хоп, то
 	// есть позиция ниже его цепочки) и позиции цепочек.
-	intercept := map[string]string{} // узел → тег позиции ниже
-	interceptChain := map[string]string{}
-	interceptAt := map[string]string{}      // узел → тег позиции, через которую он перехвачен
-	interceptPos := map[string]int{}        // узел → номер этой позиции (с нуля)
+	intercept := g.intercepts(dropped)
 	entryOf := map[string]map[string]bool{} // цепочка → достижимое с позиции 0
 	for _, c := range chains {
 		ctag, _ := c["tag"].(string)
 		if dropped[ctag] {
 			continue
 		}
-		hops := strs(c["outbounds"])
-		if len(hops) > 0 {
+		if hops := strs(c["outbounds"]); len(hops) > 0 {
 			entryOf[ctag] = map[string]bool{}
 			for _, t := range reach(hops[0]) {
 				entryOf[ctag][t] = true
-			}
-		}
-		for pos := 1; pos < len(hops); pos++ {
-			for _, t := range reach(hops[pos]) {
-				if counted(t) && !isGroup(t) && typeOf(t) != configtypes.ChainOutboundType {
-					if _, ok := intercept[t]; !ok {
-						intercept[t] = hops[pos-1]
-						interceptChain[t] = ctag
-						interceptAt[t] = hops[pos]
-						interceptPos[t] = pos
-					}
-				}
 			}
 		}
 	}
@@ -330,8 +367,8 @@ func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem 
 		if isGroup(tag) || typeOf(tag) == configtypes.ChainOutboundType {
 			refs = append(refs, strs(e["outbounds"])...)
 		}
-		if below, ok := intercept[tag]; ok {
-			refs = append(refs, below)
+		if i, ok := intercept[tag]; ok {
+			refs = append(refs, i.Below)
 		} else if d, _ := e["detour"].(string); d != "" {
 			refs = append(refs, d)
 		}
@@ -360,16 +397,16 @@ func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem 
 	}
 	sort.Strings(ringNodes)
 	for _, t := range ringNodes {
-		if !reaches(intercept[t], t) {
+		if !reaches(intercept[t].Below, t) {
 			continue
 		}
-		c := interceptChain[t]
-		pos := strconv.Itoa(interceptPos[t] + 1)
+		c := intercept[t].Chain
+		pos := strconv.Itoa(intercept[t].Pos + 1)
 		if entryOf[c][t] {
 			// Узел стоит на входе и внутри группы позиции выше.
 			add(c, "chain_detour_ring",
-				"node “"+t+"” is on the entry and inside “"+interceptAt[t]+"” on position "+pos+" — make a copy of the group without “"+t+"” for this position",
-				map[string]string{"node": t, "group": interceptAt[t], "position": pos})
+				"node “"+t+"” is on the entry and inside “"+intercept[t].At+"” on position "+pos+" — make a copy of the group without “"+t+"” for this position",
+				map[string]string{"node": t, "group": intercept[t].At, "position": pos})
 			continue
 		}
 		add(c, "chain_detour_ring_detour",

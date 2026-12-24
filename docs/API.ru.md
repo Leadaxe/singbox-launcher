@@ -140,6 +140,8 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 
 Каждый `POST`/`DELETE` и `PATCH /state/servers` выше ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)) отвечает `{"ok":true,"diff_summary":["…"], …}` плюс собственное поле операции и работает как кнопки Конфигуратора: после сохранения локальный `config.json` пересобирается — `config_rebuilt:true`, либо `config_rebuilt:false` с `config_rebuild_error`, если пересборка не удалась (правка уже на диске, вызов не повторять). Зеркала `/remote/machines/{id}/state/*` не пересобирают конфиг машины (`config_rebuilt` всегда `false`): его собирает `POST /remote/machines/{id}/config/rebuild` по окончании правок (см. **Удалённые машины**).
 
+Ни одна команда над одной записью, включая `…/enabled`, не сохраняет круг — сервер, цепочку, группу или Направление, путь от которых возвращается к ним же. Ответ — `422` со всеми звеньями по порядку (`"A" goes through "B", and "B" already goes through "A": …`), ничего не меняется. Круг, который был в настройках раньше, другим правкам не мешает. Сервер через Направление, чей фильтр берёт этот сервер, — не круг: сборка просто не предлагает сервер внутри этого Направления. `POST /backup/import` и `POST /snapshots/{snapshot}/restore` этого не проверяют.
+
 ```bash
 # Добавить один узел ссылкой — остальные настройки (правила, DNS) не трогаются
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \

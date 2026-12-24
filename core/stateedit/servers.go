@@ -885,7 +885,7 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 		return nil, err
 	}
 	if link.Tag == tag && link.FolderID == res.FolderID {
-		return nil, fieldErr("detour.tag", "a node cannot dial through itself")
+		return nil, fieldErr(DetourField, "%q cannot go through itself. Nothing was changed", tag)
 	}
 	node.Detour = link
 	res.Detour = link

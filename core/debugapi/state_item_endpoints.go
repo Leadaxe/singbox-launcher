@@ -138,7 +138,7 @@ func (s *Server) changeItem(w http.ResponseWriter, acc stateAccess, edit func(st
 		return false
 	}
 	var res change
-	if !s.editState(w, acc, func(st *state.State) error {
+	if !s.editStateField(w, acc, enabledField, func(st *state.State) error {
 		var err error
 		if res, err = edit(st); err != nil {
 			return err
@@ -167,6 +167,10 @@ func (s *Server) changeItem(w http.ResponseWriter, acc stateAccess, edit func(st
 
 // ── Включить и выключить ─────────────────────────────────────────
 
+// enabledField — поле тела этих команд; только включение и замыкает круг среди
+// команд changeItem.
+const enabledField = "enabled"
+
 type enableOp func(st *state.State, q url.Values, on bool) (change, error)
 
 // enabledWith — PATCH <вещь>/enabled с телом {"enabled": bool}. С ?dry_run=1
@@ -186,7 +190,7 @@ func (s *Server) enabledWith(op enableOp) stateHandler {
 		}
 		q := r.URL.Query()
 		if q.Get("dry_run") == "1" {
-			tryItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
+			s.tryItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
 			return
 		}
 		s.changeItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
@@ -194,7 +198,7 @@ func (s *Server) enabledWith(op enableOp) stateHandler {
 }
 
 // tryItem выполняет правку над прочитанной копией состояния и ничего не пишет.
-func tryItem(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error)) {
+func (s *Server) tryItem(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error)) {
 	if !guardStateSchema(w, acc) {
 		return
 	}
@@ -203,7 +207,11 @@ func tryItem(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) 
 		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 		return
 	}
+	rings := stateedit.WatchRings(st, s.editTemplate(), enabledField)
 	res, err := edit(st)
+	if err == nil {
+		err = rings.Check(st)
+	}
 	if err != nil {
 		writeStateEditError(w, err)
 		return

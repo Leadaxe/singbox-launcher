@@ -99,13 +99,24 @@ func (s *Server) notifyingUpdate(update stateUpdateFunc, target, machineID strin
 
 // editState — правка состояния одним запросом: чтение, edit, нормы записи
 // (SPEC 129), запись. edit работает под блокировкой файла: в сеть не ходит и
-// config.json не пересобирает. false — ответ с ошибкой уже написан.
+// config.json не пересобирает. false — ответ с ошибкой уже написан. Правка,
+// которая замыкает круг ссылок, не записывается.
 func (s *Server) editState(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) error) bool {
+	return s.editStateField(w, acc, "", edit)
+}
+
+// editStateField — editState; field — поле запроса, к которому относится отказ
+// из-за круга.
+func (s *Server) editStateField(w http.ResponseWriter, acc stateAccess, field string, edit func(st *state.State) error) bool {
 	loaded := false
 	var editErr error
 	err := acc.update(false, func(st *state.State) error {
 		loaded = true
+		rings := stateedit.WatchRings(st, s.editTemplate(), field)
 		if editErr = edit(st); editErr != nil {
+			return editErr
+		}
+		if editErr = rings.Check(st); editErr != nil {
 			return editErr
 		}
 		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))
