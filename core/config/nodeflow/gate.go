@@ -122,7 +122,7 @@ func (c CoreInfo) unmet(buildTag, minCore, what string) string {
 		}
 	}
 	if minCore != "" && c.Version != "" && compareCoreVersions(c.Version, minCore) < 0 {
-		return locale.Tf("sing-box core %s does not support %s (need %s or newer) — update the core on the Core tab", c.Version, what, minCore)
+		return locale.Tf("sing-box core %s does not support %s (need %s or newer) — update the core on the Local tab", c.Version, what, minCore)
 	}
 	return ""
 }
