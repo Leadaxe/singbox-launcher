@@ -26,6 +26,7 @@ type ownPage struct {
 	address  *lineEntry
 	builtIn  *widget.Label // in place of address when it is not the person's
 	fixed    fyne.CanvasObject
+	plain    fyne.CanvasObject // the address has no encryption
 	warning  fyne.CanvasObject // of a custom address
 	key      *lineEntry
 	getKey   *fyne.Container
@@ -84,8 +85,11 @@ func newOwnPage(w *chatWindow) *ownPage {
 	p.key = newLineEntry(p.entered)
 	p.key.Password = true
 	p.key.OnChanged = p.address.OnChanged
-	p.warning = container.NewBorder(nil, nil, iconBeside(theme.NewWarningThemedResource(theme.WarningIcon()), 7, 4), nil,
-		wrapped(locale.T("The owner of this address sees your key and the conversation")))
+	warn := func(text string) fyne.CanvasObject {
+		return linkLine(theme.NewWarningThemedResource(theme.WarningIcon()), text, "")
+	}
+	p.plain = warn(locale.T("An http:// address: the key goes unencrypted"))
+	p.warning = warn(locale.T("The owner of this address sees your key and the conversation"))
 	p.models = newModelsView(func() {
 		p.touched = true
 		p.outdated()
@@ -112,6 +116,7 @@ func newOwnPage(w *chatWindow) *ownPage {
 		newColumn(0, bold(locale.TN(1, "Service")), p.service),
 		newColumn(0, bold(locale.T("API address (URL)")), p.address, p.fixed,
 			hint(locale.T("Protocol: OpenAI-compatible"))),
+		p.plain,
 		p.warning,
 		newColumn(0, bold(locale.T("API key")), p.key, p.getKey, p.keyNote),
 		p.listLine,
@@ -323,6 +328,7 @@ func (p *ownPage) enable() {
 	case len(in.Queue(chatcore.LevelLow)) == 0:
 		needs = locale.T("Add at least one model to Low.")
 	}
+	setVisible(p.plain, custom && strings.HasPrefix(chatcore.CleanAddress(p.address.Text), "http://"))
 	p.needs.SetText(needs)
 	setVisible(p.needs, needs != "")
 	setEnabled(p.service, free)

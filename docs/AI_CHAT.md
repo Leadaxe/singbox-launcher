@@ -168,7 +168,7 @@ key. Requests to the model go only to the address of that service: for Google it
 (`generativelanguage.googleapis.com`), a custom address is entered by you. The address is never taken from the chat server
 and never sent to it. The key of one service is not sent to the address of another. To show the list of models, the launcher asks the service
 for it with your key as soon as the address and the key are entered. The launcher does not follow a redirect with a key. An address that begins with `http://` works too, but then the key and the conversation go without
-encryption.
+encryption; the page says so: **An http:// address: the key goes unencrypted**.
 
 ### Kinds of data
 

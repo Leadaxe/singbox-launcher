@@ -9054,5 +9054,8 @@
   },
   "The chat does not use this key, the conversation stays.": {
     "value": "Чат этим ключом не пользуется, разговор останется."
+  },
+  "An http:// address: the key goes unencrypted": {
+    "value": "Адрес http:// — ключ идёт без шифрования"
   }
 }
