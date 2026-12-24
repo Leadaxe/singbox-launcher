@@ -120,10 +120,6 @@ func (t *NodeLinkTargets) SetTerminals(tags ...string) {
 	}
 }
 
-// IsTerminalType — прямой или блокирующий выход, чьим бы он ни был: шаблона или
-// своим узлом человека.
-func IsTerminalType(typ string) bool { return typ == "direct" || typ == "block" }
-
 // CanReachTerminal — может ли трафик через tag уйти в прямой или блокирующий
 // выход: tag — такой выход либо группа, в составе которой (вглубь) он есть.
 // Какой член группа выберет на старте, не угадывается. members — куда ведёт
@@ -193,7 +189,6 @@ func markHandshakePaths(nodes []*ParsedNode) {
 // может увести напрямую или в блок.
 func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitted []string, terminals map[string]bool) ([]*ParsedNode, map[string]bool, []EmissionWarning) {
 	var members map[string][]string
-	var exits map[string]bool // terminals и свои узлы такого типа
 	gone := map[string]bool{}
 	var warnings []EmissionWarning
 	kept := make([]*ParsedNode, 0, len(nodes))
@@ -203,20 +198,14 @@ func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitte
 			continue
 		}
 		if members == nil {
-			members, exits = map[string][]string{}, map[string]bool{}
-			for tag := range terminals {
-				exits[tag] = true
-			}
+			members = map[string][]string{}
 			for _, raw := range emitted {
 				if e, ok := parseEmittedSelector(raw); ok {
 					members[e.Tag] = ExitMembers(e.Type, e.Outbounds)
-					if IsTerminalType(e.Type) {
-						exits[e.Tag] = true
-					}
 				}
 			}
 		}
-		if !CanReachTerminal(nodeDetourTarget(n), exits, members) {
+		if !CanReachTerminal(nodeDetourTarget(n), terminals, members) {
 			kept = append(kept, n)
 			continue
 		}
