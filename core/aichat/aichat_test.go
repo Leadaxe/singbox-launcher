@@ -231,8 +231,12 @@ func writeJSONFile(t *testing.T, path string, v any) []byte {
 func waitFor(t *testing.T, c *Controller, what string, ok func(View) bool) View {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if v := c.View(); ok(v) {
-			return v
+		// Twice: ok may look at the server after the view was taken, so a view from
+		// before the request would pass; the second one is from after it.
+		if ok(c.View()) {
+			if v := c.View(); ok(v) {
+				return v
+			}
 		}
 	}
 	t.Fatalf("timeout: %s: %s", what, marshalText(c.View()))
