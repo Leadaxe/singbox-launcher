@@ -59,8 +59,9 @@ func (ac *AppController) AIChat() *aichat.Controller {
 			Device:   ac.aiChatDevice,
 			Path:     ac.aiChatPath,
 		},
-		Guard:     ac.newChatGuard(),
-		Transport: aiChatTransport(),
+		Guard:          ac.newChatGuard(),
+		Transport:      newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, true),
+		ModelTransport: newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, false),
 	})
 	server.EnableAIChat(aiChat)
 	return aiChat
@@ -96,9 +97,9 @@ func (ac *AppController) aiChatDevice() map[string]any {
 	return out
 }
 
-// aiChatPath — by what way a request of the chat goes: its transport takes a
-// proxy only from the environment, never from the settings of the system, so
-// without TUN it goes past the VPN.
+// aiChatPath — by what way a request of the chat goes: through a proxy of the
+// environment, else through the VPN when there is TUN or a local proxy of the
+// core, see aiChatProxy.
 func (ac *AppController) aiChatPath(address string) aichat.PathKind {
 	if req, err := http.NewRequest(http.MethodGet, address, nil); err == nil {
 		if proxy, err := http.ProxyFromEnvironment(req); err == nil && proxy != nil {
@@ -118,6 +119,8 @@ func (ac *AppController) aiChatPath(address string) aichat.PathKind {
 		return aichat.PathUnknown
 	case tun:
 		return aichat.PathVPN
+	case ac.hasAIChatProxy(address):
+		return aichat.PathVPN
 	default:
 		return aichat.PathOutside
 	}
@@ -127,7 +130,7 @@ const aiChatDialTimeout = 15 * time.Second
 
 // aiChatTransport — connections of the chat are not kept: a restart of the VPN
 // leaves dead ones in the pool, and a cut decides which way the chat goes.
-func aiChatTransport() http.RoundTripper {
+func aiChatTransport() *http.Transport {
 	initDarwinTLSRoots()
 	t := defaultSharedTransport.Clone()
 	t.DisableKeepAlives = true

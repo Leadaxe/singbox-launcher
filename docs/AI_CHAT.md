@@ -98,8 +98,10 @@ conversation.
   line for details. It counts them itself, the numbers in your account with the service may differ.
 - **Check connection** checks the L×Box server and every model you entered, one request to each, and says by what way each request went: **via VPN**,
   **past the VPN**, **without VPN** or **via the proxy of the environment**. With **Enable TUN** on, the requests of the
-  launcher go into the VPN by your routing rules. Without it they go past the VPN: the launcher does not use the system
-  proxy, only one set in the environment variables.
+  launcher go into the VPN by your routing rules. Without it the chat goes through the local proxy of the core
+  (**Enable proxy-in**), by the same rules; when that is off too, past the VPN. A proxy set in the environment variables
+  comes first. A model on this computer or in the home network is reached directly. When the L×Box server has no way
+  through the proxy, the chat reaches it directly.
 
 If only the service of your model stops answering after a change, the change stays: the launcher undoes changes by itself only when the
 L×Box chat server is lost.

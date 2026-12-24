@@ -45,6 +45,8 @@ type Options struct {
 	Guard Guard
 	// Transport for the chat server; nil — the default one.
 	Transport http.RoundTripper
+	// ModelTransport for the own model; nil — Transport.
+	ModelTransport http.RoundTripper
 }
 
 // step — a sent step without an answer: a repeat goes with the same bytes.
@@ -181,8 +183,11 @@ func New(opts Options) *Controller {
 		network:   hasNetwork,
 	}
 	c.cut, c.cutNow = context.WithCancel(context.Background())
-	c.models = newModelCaller(opts.Transport, wireVersion(opts.Host.Version), c.countUsage)
-	c.checks = newModelCaller(opts.Transport, wireVersion(opts.Host.Version), c.countUsage)
+	if opts.ModelTransport == nil {
+		opts.ModelTransport = opts.Transport
+	}
+	c.models = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
+	c.checks = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
 	c.begin()
 	go c.notifyLoop()
 	return c

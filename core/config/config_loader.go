@@ -3,7 +3,10 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/muhammadmuzzammil1998/jsonc"
@@ -120,6 +123,55 @@ func ConfigHasTun(configPath string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// LocalHTTPProxy — the address of the local proxy of the core (a mixed or http
+// inbound) with its user, for the programs of this computer; nil — there is none.
+// The one set as the system proxy comes first. An inbound with TLS is skipped.
+func LocalHTTPProxy(configPath string) (*url.URL, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return nil, err
+	}
+	var cfg struct {
+		Inbounds []struct {
+			Type   string `json:"type"`
+			Listen string `json:"listen"`
+			Port   int    `json:"listen_port"`
+			System bool   `json:"set_system_proxy"`
+			Users  []struct {
+				Username string `json:"username"`
+				Password string `json:"password"`
+			} `json:"users"`
+			TLS *struct {
+				Enabled bool `json:"enabled"`
+			} `json:"tls"`
+		} `json:"inbounds"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
+	}
+	var found *url.URL
+	for _, in := range cfg.Inbounds {
+		if in.Type != "mixed" && in.Type != "http" || in.Port <= 0 || in.TLS != nil && in.TLS.Enabled {
+			continue
+		}
+		if found != nil && !in.System {
+			continue
+		}
+		host := in.Listen
+		if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+			host = "127.0.0.1"
+		}
+		found = &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(in.Port))}
+		if len(in.Users) > 0 {
+			found.User = url.UserPassword(in.Users[0].Username, in.Users[0].Password)
+		}
+		if in.System {
+			break
+		}
+	}
+	return found, nil
 }
 
 // TunInterfaceNames returns tun.interface_name of every TUN inbound in the
