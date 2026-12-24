@@ -44,6 +44,8 @@ type Settings struct {
 	// Поле появилось после field-report на 0.8.7+: на ~500 нод авто-пинг через 5с
 	// после connect перегружал TUN-стек и подвешивал игры. См. SPEC 039 §1.3.
 	AutoPingAfterConnectMaxProxies int `json:"auto_ping_after_connect_max_proxies,omitempty"`
+	// MixinHintsOff — подсказки пути в форме миксина выключены.
+	MixinHintsOff bool `json:"mixin_hints_off,omitempty"`
 	// DebugAPIEnabled — пользователь явно включил локальный HTTP debug-API
 	// (127.0.0.1:9263 по умолчанию). Off by default.
 	DebugAPIEnabled bool `json:"debug_api_enabled,omitempty"`

@@ -237,6 +237,12 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by}]}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
 | DELETE | `/state/directions?tag=&target=` | — | Deletes a Direction with its `-auto`; what led to it moves to `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | A Direction |
+| GET | `/state/mixins` | — | List in the order they are applied; `?id=` — `{mixin}` |
+| POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Adds to the end; 422 — path syntax, `op` or `value` |
+| PATCH | `/state/mixins?id=` | any of the same fields | Changes one mixin |
+| DELETE | `/state/mixins?id=` | — | Deletes it |
+| POST | `/state/mixins/reorder` | `{"order":[id]}` — all the ids, each once | `{ok, order}` |
+| GET | `/state/mixins/preview?id=` | — | What the mixin does to the config: `{id, matches, issue, fragment}`; this computer only |
 | GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. A preset server is `<preset>:<tag>` |
 | PATCH | `/state/dns/servers?tag=&target=` | `{"enabled"?, "tag"?, "body"?, "vars"?}` | Changes the fields sent. `body` (kind `user`) and `vars` (kind `template`) merge key by key, `null` removes a key. A new `tag` (kind `user`) takes the references with it |
 | PATCH | `/state/dns/servers/enabled?tag=&target=` | `{"enabled":bool}` | A DNS server of any kind. A group switches its members on too (`also_enabled`) |

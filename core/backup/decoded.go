@@ -30,6 +30,7 @@ package backup
 
 import (
 	"encoding/json"
+	"singbox-launcher/core/mixin"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
@@ -69,6 +70,8 @@ type decodedFile struct {
 	RouteFinal string
 	// Warp — регистрации сырым JSON (обе формы возят их одинаково).
 	Warp []json.RawMessage
+	// Mixins — миксины в порядке файла.
+	Mixins []mixin.Mixin
 	// Warnings — потери РАЗБОРА (не слияния): чужой kind правила, ключи
 	// identity, которые эта сторона не применяет, маска тегов и т. п.
 	Warnings []Warning

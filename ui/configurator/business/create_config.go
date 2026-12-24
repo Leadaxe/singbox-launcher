@@ -11,6 +11,7 @@ import (
 	corepkg "singbox-launcher/core"
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/mixin"
 	wizardtemplate "singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -84,7 +85,23 @@ func buildModelConfig(model *wizardmodels.WizardModel) (build.Result, error) {
 	if len(model.Sources) == 0 {
 		return build.Result{}, fmt.Errorf("ParserConfig is empty and no template available")
 	}
-	return corepkg.BuildConfigReported(model.BuildReportGen, modelBuildInputs(model))
+	res, err := corepkg.BuildConfigReported(model.BuildReportGen, modelBuildInputs(model))
+	model.MixinChangedTags = res.MixinChangedTags
+	return res, err
+}
+
+// BuildBeforeMixins — конфиг модели до миксинов: по нему окно считает
+// совпадения, подсказки и предпросмотр. В отчёт сборки не пишет. Из фона —
+// только со снимком (SnapshotForBuild).
+func BuildBeforeMixins(model *wizardmodels.WizardModel) (*mixin.Config, error) {
+	if model == nil || model.TemplateData == nil || len(model.Sources) == 0 {
+		return nil, fmt.Errorf("nothing to build yet")
+	}
+	text, err := build.BuildBeforeMixins(modelBuildInputs(model))
+	if err != nil {
+		return nil, err
+	}
+	return mixin.ParseConfig(text)
 }
 
 // modelBuildInputs — входы сборки из модели окна: вкладка Final и конфиг
@@ -114,6 +131,7 @@ func modelBuildInputs(model *wizardmodels.WizardModel) build.Inputs {
 	in.DNS = dns
 	in.DNSFinal, in.DNSStrategy = model.DNSFinal, model.DNSStrategy
 	in.DataDir, in.ResourceDir = model.DataDir, model.ResourceDir
+	in.Mixins = model.Mixins
 	return in
 }
 

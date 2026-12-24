@@ -43,9 +43,11 @@ import (
 	"strings"
 	"time"
 
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/corereject"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
@@ -699,12 +701,21 @@ func (ac *AppController) disableNodeNamedByCoreAt(errText, statePath string) boo
 		debuglog.WarnLog("corereject: template for start reject: %v", terr)
 		td = nil
 	}
-	_, parserRes, snapErr := buildSnapshotFromState(s, ac.FileService.Layout, nil, td)
+	nodes, parserRes, snapErr := buildSnapshotFromState(s, ac.FileService.Layout, nil, td)
 	if snapErr != nil {
 		debuglog.WarnLog("corereject: snapshot for start reject: %v", snapErr)
 		return false
 	}
 	links := stateNodeLinks(parserRes)
+	if td != nil && mixin.AnyEnabled(s.Mixins) {
+		res, buildErr := build.Build(stateBuildInputs(s, nodes, td, ac.FileService.Layout.Data))
+		if buildErr != nil {
+			// Не известно, какие узлы изменил миксин, — не выключается ни один.
+			debuglog.WarnLog("corereject: build for start reject: %v", buildErr)
+			return false
+		}
+		links = build.WithoutMixinChanged(links, res.MixinChangedTags)
+	}
 	tags := make(map[string]bool, len(links))
 	for tag := range links {
 		tags[tag] = true

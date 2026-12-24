@@ -104,6 +104,11 @@ func (p *WizardPresenter) applyWizardWidgetsFromModel() {
 	if p.guiState.RefreshDNSList != nil {
 		p.guiState.RefreshDNSList()
 	}
+	// Остальным вкладкам хватает входа на них: сборка в памяти дорогая.
+	if tabs := p.guiState.Tabs; p.guiState.RefreshMixins != nil && tabs != nil &&
+		tabs.Selected() != nil && tabs.Selected().Text == locale.T("Mixins") {
+		p.guiState.RefreshMixins()
+	}
 	if p.guiState.DNSRulesEntry != nil {
 		p.guiState.DNSRulesProgrammatic = true
 		p.guiState.DNSRulesEntry.SetText(p.model.DNSRulesText)

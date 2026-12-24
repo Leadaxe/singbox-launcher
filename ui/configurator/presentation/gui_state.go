@@ -126,6 +126,9 @@ type GUIState struct {
 	DNSDefaultResolverSelect *widget.Select
 	DNSStrategySelect        *widget.Select
 	RefreshDNSList           func()
+	// RefreshMixins перечитывает вкладку Mixins из модели и заново собирает
+	// конфиг, по которому она считает совпадения.
+	RefreshMixins func()
 	// RefreshDNSCacheSettings перечитывает настройки кэша DNS из
 	// model.SettingsVars (SPEC 147); ставит вкладка DNS.
 	RefreshDNSCacheSettings func()

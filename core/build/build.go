@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/core/mixin"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -80,6 +81,13 @@ type BuildContext struct {
 	// Zero value (пустой TargetSpec) нормализуется в «эта машина, local» —
 	// поведение вызывающих, не знающих о таргетах, не меняется.
 	Target template.TargetSpec
+
+	// Mixins — правки готового конфига (Inputs.Mixins).
+	Mixins []mixin.Mixin
+
+	// laterTags — теги, которые добавят миксины: правило на такой тег не
+	// снимается.
+	laterTags map[string]bool
 
 	// dnsFailClosed — итог второй линии fail-closed секции dns (SPEC 129
 	// Н10): выпавшие DNS-серверы и резолвер замены. Заполняет сама сборка
@@ -166,6 +174,10 @@ type Result struct {
 	// template_degraded, иначе о мусоре в MTU пользователь узнаёт только из
 	// отказа ядра. Отсортированы, без дублей по паре (код, параметры).
 	TemplateWarnings []template.TemplateWarning
+
+	// MixinChangedTags — узлы, чьё тело добавили или изменили миксины: отказ
+	// ядра на таком узле его не выключает (WithoutMixinChanged).
+	MixinChangedTags map[string]bool
 }
 
 // ValidationResult — структура для накопления fatal/warning'ов.
@@ -203,7 +215,79 @@ func (e *ErrInvalidInputs) Error() string {
 //
 // Pure: I/O — только проверка, что .srs наборов пресета лежат на диске
 // (resolve_route.go).
+//
+// Включённые миксины применяются последними, к готовому тексту. Отказ
+// миксина — *mixin.Error: конфига нет.
 func BuildConfig(ctx BuildContext) (Result, error) {
+	res, mixed, err := buildAndMix(ctx)
+	if err != nil || mixed == nil {
+		return res, err
+	}
+	if len(mixed.Issues) > 0 {
+		return Result{}, &mixin.Error{Issues: mixed.Issues}
+	}
+	res.ConfigJSON, res.MixinChangedTags = mixed.JSON, mixed.ChangedTags
+	return res, nil
+}
+
+// BuildBeforeMixins — конфиг, который увидит первый миксин: база предпросмотра
+// и подсказок.
+func BuildBeforeMixins(in Inputs) ([]byte, error) {
+	res, _, err := buildAndMix(in.Context())
+	return res.ConfigJSON, err
+}
+
+// buildAndMix — конфиг до миксинов и итог их применения; nil — включённых нет.
+func buildAndMix(ctx BuildContext) (Result, *mixin.Result, error) {
+	res, err := buildWithoutMixins(ctx)
+	if err != nil || !mixin.AnyEnabled(ctx.Mixins) {
+		return res, nil, err
+	}
+	mixed, err := mixin.ApplyText(res.ConfigJSON, ctx.Mixins)
+	if err != nil {
+		return Result{}, nil, fmt.Errorf("build: mixins: %w", err)
+	}
+	// Цель правила, которую добавляет миксин, — живая: сборка повторяется с её
+	// тегом среди известных.
+	if ctx.laterTags = mixinTargets(res, mixed.Tags); len(ctx.laterTags) > 0 {
+		if res, err = buildWithoutMixins(ctx); err != nil {
+			return Result{}, nil, err
+		}
+		if mixed, err = mixin.ApplyText(res.ConfigJSON, ctx.Mixins); err != nil {
+			return Result{}, nil, fmt.Errorf("build: mixins: %w", err)
+		}
+	}
+	return res, &mixed, nil
+}
+
+// mixinTargets — снятые сборкой цели правил, которые есть в конфиге после
+// миксинов.
+func mixinTargets(res Result, tags map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range res.RuleTargetsMissing {
+		if tags[r.Target] {
+			out[r.Target] = true
+		}
+	}
+	return out
+}
+
+// WithoutMixinChanged — ссылки узлов без тех, чьё тело изменили миксины:
+// такой узел ядро отвергает по вине миксина, выключать его нельзя.
+func WithoutMixinChanged(links map[string]corestate.NodeLink, changed map[string]bool) map[string]corestate.NodeLink {
+	if len(changed) == 0 {
+		return links
+	}
+	out := make(map[string]corestate.NodeLink, len(links))
+	for tag, l := range links {
+		if !changed[tag] {
+			out[tag] = l
+		}
+	}
+	return out
+}
+
+func buildWithoutMixins(ctx BuildContext) (Result, error) {
 	if ctx.Template == nil {
 		return Result{}, &ErrInvalidInputs{Reason: "Template is nil"}
 	}
@@ -883,7 +967,7 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 			if merged, err = healRouteFinal(&ctx, merged, finalOutboundTags); err != nil {
 				return "", err
 			}
-			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, finalOutboundTags, DanglingRuleOptions{
+			cleaned, warnings, dropped, cerr := CleanDanglingOutboundsInRouteRules(merged, withTags(finalOutboundTags, ctx.laterTags), DanglingRuleOptions{
 				Names:         ruleNames,
 				Groups:        ruleGroups,
 				DroppedGroups: ctx.routeLosses.droppedGroupSet(),
@@ -1060,5 +1144,19 @@ func CollectPresetNodes(c *ParsedCache, order []string) []template.PresetNode {
 		add(c.Endpoints)
 	}
 	template.MemoizeNodeScopes(out)
+	return out
+}
+
+func withTags(tags, more map[string]bool) map[string]bool {
+	if len(more) == 0 {
+		return tags
+	}
+	out := make(map[string]bool, len(tags)+len(more))
+	for t, ok := range tags {
+		out[t] = ok
+	}
+	for t := range more {
+		out[t] = true
+	}
 	return out
 }

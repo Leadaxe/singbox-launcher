@@ -43,7 +43,7 @@ func (e *CoreCheckTimeoutError) Error() string {
 // (stoppedByDefaultDirection). На диске остался прежний файл, если он был. Диалог с причиной RebuildConfigIfDirty уже показала, поэтому
 // вызывающий свой не показывает (IsConfigRejected).
 type ConfigRejectedError struct {
-	Err error // последний ответ `sing-box check` или *build.RouteFinalUnavailableError
+	Err error // последний ответ `sing-box check` или отказ сборки (stoppedByBuild)
 	// NoPrevious — прежнего config.json нет. Ставит stoppedByDefaultDirection.
 	NoPrevious bool
 }
@@ -62,8 +62,7 @@ func (e *ConfigRejectedError) Unwrap() error { return e.Err }
 
 // byCore — отказало ядро, а не сама сборка.
 func (e *ConfigRejectedError) byCore() bool {
-	var stopped *build.RouteFinalUnavailableError
-	return !errors.As(e.Err, &stopped)
+	return !stoppedByBuild(e.Err)
 }
 
 // IsConfigRejected — err означает «config.json остался прежним, диалог уже
@@ -340,7 +339,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 		decide:     decide,
 		progress:   ac.coreRejectProgress(),
 	}
-	first := buildRound{ConfigJSON: res.ConfigJSON, NodeLinks: stateNodeLinks(parserRes)}
+	first := buildRound{ConfigJSON: res.ConfigJSON, NodeLinks: build.WithoutMixinChanged(stateNodeLinks(parserRes), res.MixinChangedTags)}
 	// Круг цикла: конфиг пересобирается из ТОГО ЖЕ состояния в памяти, в
 	// котором страховка уже выключила узел. Отчёт сборки не переоткрывается —
 	// записи круга те же, меняется только состав.
@@ -354,7 +353,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 			return buildRound{}, fmt.Errorf("rebuild after disabling a node: %w", rerr)
 		}
 		res = rres // итог последней сборки — он и уедет на диск
-		return buildRound{ConfigJSON: rres.ConfigJSON, NodeLinks: stateNodeLinks(pres)}, nil
+		return buildRound{ConfigJSON: rres.ConfigJSON, NodeLinks: build.WithoutMixinChanged(stateNodeLinks(pres), rres.MixinChangedTags)}, nil
 	}
 	outcome, loopErr := loop.run(first, rebuildRound)
 	if stopped := ac.stoppedByDefaultDirection(loopErr); stopped != nil {

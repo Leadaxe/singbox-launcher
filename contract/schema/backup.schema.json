@@ -100,6 +100,36 @@
         }
       }
     },
+    "mixins": {
+      "type": "array",
+      "description": "Правки собранного конфига в порядке применения (контракт 1.1.265); поддерживают обе стороны. Запись — без id. Импорт дописывает в конец списка; запись с теми же target, op и value, что у стоящей, пропускается молча (docs/BACKUP.md §9 п. 6а).",
+      "items": {
+        "type": "object",
+        "required": [
+          "target",
+          "op"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "target": {
+            "type": "string",
+            "description": "Путь в собранном конфиге; пустая строка — корень."
+          },
+          "op": {
+            "enum": ["append", "prepend", "before", "after", "set", "merge", "remove"]
+          },
+          "value": {
+            "description": "Любой JSON; у remove — true (узел целиком) или список ключей."
+          }
+        }
+      }
+    },
     "warp": {
       "type": "array",
       "description": "WARP-регистрации. Поля записи, кроме объявленных ниже, — snake_case поля самой регистрации; лаунчер везёт раздел сырым JSON. Пропуск записи принимающей стороной предъявляется кодом backup_warp_skipped.",

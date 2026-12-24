@@ -240,6 +240,33 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 
+	"GET /state/mixins": {
+		Description: "{\"mixins\":[{id, name, enabled, target, op, value}]} in the order they are applied; with id — {\"mixin\": {…}}. A mixin is one edit of the finished config, applied as the last step of every build, after the presets and the nodes. target — a path, empty for the root: route.rules, outbounds[0], outbounds[type=vless], route.rules[action=resolve,strategy=ipv4_only]; it names every match, not the first one, and = on a list field means contains.",
+		Query:       []helpParam{query("id", false, "one mixin")},
+	},
+	"POST /state/mixins": {
+		Description: "Adds a mixin to the end of the list. Answers {ok, mixin}. The path syntax, op and value are checked here (422); whether the path matches is known only at the build: a mixin that cannot be applied stops it, config.json stays as it was and the reason comes in config_rebuild_error. Check it with GET /state/mixins/preview." + rebuiltNote + schemaNote,
+		Body:        body(`{"name":"DNS listener","target":"inbounds","op":"append","value":{"type":"direct","tag":"dns-in","listen":"127.0.0.1","listen_port":5354}}`, mixinFields(must)...),
+	},
+	"PATCH /state/mixins": {
+		Description: "Changes one mixin; only the fields sent are changed, value is replaced as a whole. Answers {ok, mixin}." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("id", true, "id of the mixin")},
+		Body:        body(`{"enabled":false}`, mixinFields(may)...),
+	},
+	"DELETE /state/mixins": {
+		Description: "Deletes one mixin. Answers {ok, deleted}." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("id", true, "id of the mixin")},
+	},
+	"POST /state/mixins/reorder": {
+		Description: "Sets the order in which mixins are applied. Answers {ok, order}." + rebuiltNote + schemaNote,
+		Body: body(`{"order":["01J…","01K…"]}`,
+			must("order", "array", "ids of all the mixins, each exactly once")),
+	},
+	"GET /state/mixins/preview": {
+		Description: "{id, matches, issue, fragment: {parent_path, rows: [{marker, text, value}]}} — what the mixin does to the config with the enabled mixins above it applied; a switched off one too. marker: + added, ~ changed, - removed. issue — why it cannot be applied. Builds the config in memory, nothing is written.",
+		Query:       []helpParam{query("id", true, "id of the mixin")},
+	},
+
 	"PATCH /state/rules/enabled": {
 		Description: "Switches one rule on or off; exactly one of the parameters. The rest of the rule stays. Answers {ok, changed, rule}; a preset also adds or removes its DNS records and Directions. 409 with nums — several match, repeat with num; 422 — the fixed preset at the head of the list is always on." + rebuiltNote + schemaNote,
 		Query: []helpParam{

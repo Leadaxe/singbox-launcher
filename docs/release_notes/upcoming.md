@@ -59,6 +59,12 @@
 - **Refreshing a subscription whose address you changed but have not saved** does not put the servers of the new address under the old one.
 - **Rule sets download** even when the config is rebuilt at the same moment.
 
+#### Mixins
+- **Your own edits of the finished config** — the new **Mixins** tab of the Configurator, as in L×Box on Android. A mixin is a path, an action and a JSON value: add an inbound, change a field of a server or of all servers of a type, remove a rule. Mixins are applied last on every build, so a subscription update or a changed setting does not wipe them.
+- **The window of a mixin** suggests the path as you type, counts the matches and shows what the config becomes before you save.
+- **A mixin that cannot be applied** stops the build with the reason, and the previous config stays in use. A server changed by a mixin is not switched off when the core rejects it.
+- **They travel in LX Backup** between the computer and the phone; every remote machine has its own list. More: [Mixins](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/MIXINS.md).
+
 #### Configurator
 - **URLTest URL, interval and tolerance on Settings now work** in the auto groups of Directions and folders. Until now those groups always used the built-in check address, 5 minutes and 100 ms. If you had changed these settings, servers will be checked at your interval after the next build.
 - **A mistyped URLTest setting no longer breaks the config.** A value the core cannot use, such as "abc" for the tolerance, is replaced with the default, and **Final** names the setting.
@@ -141,6 +147,7 @@
 - **Russian interface:** the traffic profiler, subscription update progress, error windows and several Configurator questions are translated; they used to be in English.
 
 #### Debug API
+- **`/state/mixins`:** list, add, change, delete and reorder mixins; `/state/mixins/preview` shows what one does to the config.
 - **New calls:** `/help?format=json` — the full reference with parameters and a class for every method; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. The checks and the overview work for remote machines too.
 - **`/snapshots`:** save the settings under a name and return to them; a snapshot lives for a day.
 - **A circle is refused:** when a change would send server A through B while B already goes through A, the API saves nothing and names every step of the circle, for chains, groups and Directions too. It used to be saved, and the servers disappeared from the config.
@@ -213,6 +220,12 @@
 - **Cancel в окне подписки** отменяет правку User-Agent и HWID; раньше она оставалась и записывалась ближайшим сохранением.
 - **Обновление подписки, адрес которой вы сменили, но не сохранили,** не кладёт серверы нового адреса под старый.
 - **Наборы правил скачиваются,** даже если в этот момент пересобирается конфиг.
+
+#### Миксины
+- **Свои правки готового конфига** — новая вкладка **Mixins** Конфигуратора, как в L×Box на Android. Миксин — это путь, действие и JSON-значение: добавить inbound, изменить поле сервера или всех серверов одного типа, удалить правило. Миксины применяются последними при каждой сборке, поэтому обновление подписки или смена настройки их не стирает.
+- **Окно миксина** подсказывает путь по ходу набора, считает совпадения и показывает, каким станет конфиг, ещё до сохранения.
+- **Миксин, который не применяется,** останавливает сборку с причиной, в работе остаётся прежний конфиг. Сервер, который изменил миксин, не выключается, когда ядро его отвергает.
+- **Миксины едут в LX Backup** между компьютером и телефоном; у каждой удалённой машины свой список. Подробнее: [Миксины](https://github.com/Leadaxe/singbox-launcher/blob/main/docs/MIXINS.ru.md).
 
 #### Конфигуратор
 - **URLTest URL, interval и tolerance на вкладке Settings теперь действуют** в автогруппах Направлений и папок. Раньше у этих групп всегда стояли встроенный адрес проверки, 5 минут и 100 мс. Если вы меняли эти настройки, после следующей сборки серверы будут проверяться с вашим интервалом.
@@ -296,6 +309,7 @@
 - **Русский интерфейс:** профайлер трафика, ход обновления подписок, окна ошибок и несколько вопросов Конфигуратора переведены; раньше они были на английском.
 
 #### Debug API
+- **`/state/mixins`:** список, добавление, правка, удаление и порядок миксинов; `/state/mixins/preview` показывает, что миксин делает с конфигом.
 - **Новые методы:** `/help?format=json` — полная справка с параметрами и классом каждого метода; `/logs`; `/proxies/switch`; `/assistant/check-url`, `/assistant/check-exit`, `/assistant/overview`. Проверки и сводка работают и для удалённых машин.
 - **`/snapshots`:** сохранить настройки под именем и вернуться к ним; снимок живёт сутки.
 - **Круг не сохраняется:** если после правки сервер A пойдёт через B, а B уже идёт через A, API ничего не записывает и называет все звенья круга; то же с цепочками, группами и Направлениями. Раньше такая правка сохранялась, и серверы пропадали из конфига.

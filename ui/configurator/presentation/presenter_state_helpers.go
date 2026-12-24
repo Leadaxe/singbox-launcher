@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"singbox-launcher/core/mixin"
 	"strings"
 
 	"singbox-launcher/core"
@@ -35,6 +36,7 @@ func (p *WizardPresenter) restoreParserConfig(stateFile *wizardmodels.WizardStat
 	p.model.Sources = append([]wizardmodels.Source(nil), stateFile.Sources...)
 	p.model.GlobalOutbounds = append([]configtypes.Direction(nil), stateFile.Directions...)
 	p.model.WarpAccounts = stateFile.WarpAccounts
+	p.model.Mixins = mixin.Clone(stateFile.Mixins)
 
 	// Validate: на свежей миграции должна быть хотя бы пустая slice.
 	if p.model.Sources == nil {

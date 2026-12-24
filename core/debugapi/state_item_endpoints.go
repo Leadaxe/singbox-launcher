@@ -59,6 +59,12 @@ func (s *Server) stateItemRows() []struct {
 		{"DELETE", "/directions", ClassDangerous, "Delete a Direction (?tag=&target=)", s.directionDelete},
 		{"PATCH", "/directions/enabled", ClassChange, "Switch a Direction on or off (?tag=)", s.enabledWith(s.enableDirection)},
 
+		{"GET", "/mixins", ClassRead, "List mixins in the order they are applied; ?id= — one", mixinsGet},
+		{"POST", "/mixins", ClassChange, "Add a mixin to the end of the list", s.mixinAdd},
+		{"PATCH", "/mixins", ClassChange, "Change one mixin (?id=)", s.mixinPatch},
+		{"DELETE", "/mixins", ClassDangerous, "Delete a mixin (?id=)", s.mixinDelete},
+		{"POST", "/mixins/reorder", ClassChange, "Set the order of mixins", s.mixinReorder},
+
 		{"GET", "/dns/servers", ClassRead, "List DNS servers with who uses them; ?tag= — one", s.dnsServersGet},
 		{"PATCH", "/dns/servers", ClassChange, "Change one DNS server (?tag=)", s.dnsServerPatch},
 		{"PATCH", "/dns/servers/enabled", ClassChange, "Switch a DNS server on or off (?tag=&target=)", s.enabledWith(s.enableDNSServer)},
@@ -71,7 +77,7 @@ func (s *Server) stateItemRows() []struct {
 }
 
 func (s *Server) stateItemEndpoints() []apiEndpoint {
-	var eps []apiEndpoint
+	eps := []apiEndpoint{{"GET", "/state/mixins/preview", ClassRead, true, "What one mixin does to the config (?id=)", s.mixinPreview}}
 	for _, row := range s.stateItemRows() {
 		handle := row.handle
 		eps = append(eps, apiEndpoint{row.method, "/state" + row.path, row.class, true, row.summary,

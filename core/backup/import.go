@@ -309,6 +309,7 @@ type ImportResult struct {
 	// только для формата 1.0: у 0.12 у папки своей записи нет вовсе.
 	UpdatedFolders int
 	AddedChains    int
+	AddedMixins    int
 }
 
 // Import применяет бэкап формата 0.x к состоянию.
@@ -583,6 +584,7 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 
 	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, targets)...)
 	importWarp(s, dec.Warp)
+	res.AddedMixins = s.AddMixins(dec.Mixins)
 
 	return res, nil
 }

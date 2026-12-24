@@ -45,6 +45,7 @@ func stateBuildInputs(s *state.State, nodes *build.ParsedCache, td *template.Tem
 		DNSFinal:    dnsFinal,
 		DNSStrategy: vars["dns_strategy"],
 		Directions:  s.Directions,
+		Mixins:      s.Mixins,
 		DataDir:     dataDir,
 	}
 }

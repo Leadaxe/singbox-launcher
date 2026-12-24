@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
@@ -19,11 +20,20 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // BuildFinalReport — сборка «Итога» по снимку модели; из фоновой горутины.
 func (p *WizardPresenter) BuildFinalReport() (string, config.BuildGeneration, error) {
-	return wizardbusiness.BuildFinalReportConfig(p.buildSnapshot())
+	snap := p.buildSnapshot()
+	text, gen, err := wizardbusiness.BuildFinalReportConfig(snap)
+	p.noteMixinChanged(snap)
+	return text, gen, err
+}
+
+// noteMixinChanged переносит в модель, какие узлы изменили миксины этой сборки.
+func (p *WizardPresenter) noteMixinChanged(snap *wizardmodels.WizardModel) {
+	p.InUI(func() { p.model.MixinChangedTags = snap.MixinChangedTags })
 }
 
 // BuildReportGen — номер попытки отчёта последнего разбора; из фоновой горутины.
@@ -87,7 +97,7 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 	var resourceDir string
 	var firstLinks map[string]state.NodeLink
 	p.InUI(func() {
-		target, resourceDir, firstLinks = p.model.Target, p.model.ResourceDir, p.model.NodeLinks
+		target, resourceDir, firstLinks = p.model.Target, p.model.ResourceDir, build.WithoutMixinChanged(p.model.NodeLinks, p.model.MixinChangedTags)
 	})
 
 	rebuild := func() ([]byte, map[string]state.NodeLink, error) {
@@ -106,7 +116,7 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 			return nil, nil, err
 		}
 		res.Rebuilt, res.LeftOut = true, wizardbusiness.LeftOutRules(config.BuildReportOf(snap.BuildReportGen))
-		return []byte(text), snap.NodeLinks, nil
+		return []byte(text), build.WithoutMixinChanged(snap.NodeLinks, snap.MixinChangedTags), nil
 	}
 
 	disabler := p.draftDisabler()

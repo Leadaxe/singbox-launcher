@@ -88,6 +88,7 @@ func decode10(b *Backup10, opts ImportOptions) (*decodedFile, error) {
 		out.RouteFinal = b.Route.Final
 	}
 	out.Warp = b.Warp
+	out.Mixins = b.Mixins
 	return out, nil
 }
 

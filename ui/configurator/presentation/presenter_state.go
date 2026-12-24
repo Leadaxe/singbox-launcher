@@ -134,6 +134,7 @@ func (p *WizardPresenter) CreateStateFromModel(comment, id string) *wizardmodels
 		state.Directions = []configtypes.Direction{}
 	}
 	state.WarpAccounts = m.WarpAccounts
+	state.Mixins = m.Mixins
 	state.LatePresetsSeeded = append([]string(nil), m.LatePresetsSeeded...)
 
 	// Извлекаем config_params из модели

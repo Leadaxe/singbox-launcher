@@ -203,6 +203,7 @@ func scanUnknown10(data []byte) []Warning {
 	sc.array(root, "directions", "directions", directionKeys, "tag", sc.scanDirectionBody)
 	sc.arrayKinds(root, "rules", "rules", rule10Keys, lxboxRuleKeys10, "name", nil)
 	sc.array(root, "warp", "warp", warpKeys, "type", nil)
+	sc.array(root, "mixins", "mixins", mixinKeys, "name", nil)
 
 	return sc.warnings()
 }

@@ -162,6 +162,8 @@ type Server struct {
 	ui UIInspector
 	// copies — копирование сервера и папки (state_copy_endpoints.go).
 	copies func() StateCopies
+	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
+	mixinBase func(*state.State) ([]byte, error)
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
 	// отдельно от остальных: слушатель их отдаёт, а Handler и HelpRoutes —
 	// нет, потому что помощнице они не показываются и ей не исполняются.

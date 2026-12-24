@@ -27,6 +27,7 @@ package backup
 
 import (
 	"fmt"
+	"singbox-launcher/core/mixin"
 	"strings"
 	"time"
 
@@ -131,6 +132,10 @@ func Export10(s *state.State, opts ExportOptions) (*Backup10, []Warning, error) 
 		b.Route = &Route{Final: final}
 	}
 	b.Warp = exportWarp(s)
+	b.Mixins = mixin.Clone(s.Mixins)
+	for i := range b.Mixins {
+		b.Mixins[i].ID = ""
+	}
 
 	return b, warnings, nil
 }

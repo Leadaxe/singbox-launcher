@@ -612,6 +612,7 @@ func createWizardTabs(presenter *wizardpresentation.WizardPresenter, guiState *w
 		tabs.Append(rulesTabItem)
 		tabs.Append(dnsTabItem)
 		tabs.Append(settingsTabItem)
+		tabs.Append(container.NewTabItem(locale.T("Mixins"), wizardtabs.CreateMixinsTab(presenter)))
 		tabs.Append(finalTabItem)
 	}
 
@@ -802,6 +803,10 @@ func setupTabChangeHandler(presenter *wizardpresentation.WizardPresenter, guiSta
 		// Кнопка Save гасится ДО запуска: пока сборка идёт, сохранять нечего,
 		// а оставшаяся с прошлого захода открытая кнопка предлагала бы
 		// сохранить итог, к которому отчёт на экране уже не относится.
+		if item.Text == locale.T("Mixins") && guiState.RefreshMixins != nil {
+			guiState.RefreshMixins()
+		}
+
 		if item.Text == locale.T("Final") {
 			if guiState.SaveButton != nil {
 				guiState.SaveButton.Hide()

@@ -70,7 +70,8 @@ bodies is built in `core/state/load_router.go`.
   "rules":      [ … ],   // §3.6
   "vars":       [ … ],   // §3.7
   "dns":        { … },   // §3.8
-  "warp":       { … }    // §3.9, absent when there are no accounts
+  "warp":       { … },   // §3.9, absent when there are no accounts
+  "mixins":     [ … ]    // §3.10, absent when there are none
 }
 ```
 
@@ -510,6 +511,13 @@ without a new registration.
 
 ---
 
+### 3.10 `mixins[]`
+
+Edits of the finished config in the order they are applied; absent when there are
+none. `id` (ULID), `name`, `enabled`, `target`, `op`, `value` — see
+[MIXINS.md](MIXINS.md). A record without `enabled` is on, a record without `id` or
+with a repeated one gets a new one on load.
+
 ## 4. Who writes and who reads
 
 | Section | Written by | Read by |
@@ -520,6 +528,7 @@ without a new registration.
 | `vars` | The Settings, DNS and Rules (`route_final`) tabs | Template substitution |
 | `dns` | The DNS tab, `SyncDNSOptionsWithActivePresets`, `SeedDNSTemplateCatalog` | The build |
 | `warp` | The WARP dialogs | The WARP dialogs |
+| `mixins` | The Mixins tab, `/state/mixins`, backup import | The build, last step |
 
 A backup import and the Debug API write any section.
 

@@ -12,6 +12,7 @@
 | [TROUBLESHOOTING.ru.md](TROUBLESHOOTING.ru.md) | Известные проблемы по платформам: ядро не стартует, ошибки сертификатов, REALITY, detour, профили OpenVPN, загрузки, TUN и права в Linux |
 | [DIRECTION_FILTERS.ru.md](DIRECTION_FILTERS.ru.md) | Как Направление выбирает узлы: синтаксис фильтра, инверсия, узел по умолчанию, что будет, если ничего не подошло |
 | [TRAFFIC_PROFILER.ru.md](TRAFFIC_PROFILER.ru.md) | Профайлер трафика: что он записывает и как это читать |
+| [MIXINS.ru.md](MIXINS.ru.md) | Миксины: свои правки готового конфига, язык пути, действия, ошибки |
 | [AI_CHAT.ru.md](AI_CHAT.ru.md) | AI-чат: что может AI-помощь, что и куда уходит с компьютера, что хранит сервер |
 | [DAEMON_AND_REMOTE.ru.md](DAEMON_AND_REMOTE.ru.md) | Ядро в режиме демона, привязка и управление удалёнными машинами |
 | [Protocols.ru.md](Protocols.ru.md) | Протоколы и форматы ссылок: build-теги, массивы Xray JSON, ссылки для обмена, формы ввода помимо ссылок |

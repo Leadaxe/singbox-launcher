@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -74,6 +75,7 @@ type diskStateV8 struct {
 	Rules      []Rule                  `json:"rules"`
 	Vars       []SettingVar            `json:"vars,omitempty"`
 	DNS        DNSOptions              `json:"dns"`
+	Mixins     []mixin.Mixin           `json:"mixins,omitempty"`
 	Warp       *WarpAccountsSection    `json:"warp,omitempty"`
 }
 
@@ -127,6 +129,7 @@ func parseV8(data []byte) (*State, error) {
 		Vars:               raw.Vars,
 		Rules:              raw.Rules,
 		DNS:                raw.DNS,
+		Mixins:             withMixinIDs(raw.Mixins),
 		WarpAccounts:       raw.Warp,
 		RulesLibraryMerged: true,
 	}

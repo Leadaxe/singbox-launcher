@@ -237,6 +237,12 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by}]}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
 | DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
+| GET | `/state/mixins` | — | Список в порядке применения; `?id=` — `{mixin}` |
+| POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Добавляет в конец; 422 — синтаксис пути, `op` или `value` |
+| PATCH | `/state/mixins?id=` | любые из тех же полей | Меняет один миксин |
+| DELETE | `/state/mixins?id=` | — | Удаляет |
+| POST | `/state/mixins/reorder` | `{"order":[id]}` — все id, каждый один раз | `{ok, order}` |
+| GET | `/state/mixins/preview?id=` | — | Что миксин делает с конфигом: `{id, matches, issue, fragment}`; только этот компьютер |
 | GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. Сервер пресета — `<пресет>:<тег>` |
 | PATCH | `/state/dns/servers?tag=&target=` | `{"enabled"?, "tag"?, "body"?, "vars"?}` | Меняет только присланные поля. `body` (kind `user`) и `vars` (kind `template`) сливаются по ключам, `null` убирает ключ. За новым `tag` (kind `user`) идут ссылки |
 | PATCH | `/state/dns/servers/enabled?tag=&target=` | `{"enabled":bool}` | DNS-сервер любого вида. Вместе с группой включаются её участники (`also_enabled`) |

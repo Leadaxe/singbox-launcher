@@ -362,6 +362,7 @@ func (s *Server) backupImportWith(w http.ResponseWriter, r *http.Request, acc st
 			"added_folders":         res.AddedFolders,
 			"updated_folders":       res.UpdatedFolders,
 			"added_chains":          res.AddedChains,
+			"added_mixins":          res.AddedMixins,
 		},
 		"config_rebuilt": rebuild && rebuildErr == "",
 	}

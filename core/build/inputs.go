@@ -4,6 +4,7 @@ package build
 
 import (
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
@@ -41,6 +42,9 @@ type Inputs struct {
 	// Directions — Направления профиля: выключенное называется причиной в
 	// отчёте.
 	Directions []configtypes.Direction
+
+	// Mixins — правки готового конфига, в порядке применения.
+	Mixins []mixin.Mixin
 
 	// DataDir — где лаунчер держит файлы наборов; ResourceDir — их каталог на
 	// удалённой машине, у этого компьютера пусто.
@@ -96,5 +100,6 @@ func (in Inputs) Context() BuildContext {
 
 	ctx.DNS = DNSConfig{Final: in.DNSFinal, Strategy: in.DNSStrategy}
 	ctx.Preset = preset
+	ctx.Mixins = in.Mixins
 	return ctx
 }

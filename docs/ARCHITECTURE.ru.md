@@ -64,7 +64,7 @@ Deploy, профайлер и окно телеметрии. См. §11.
 | **L3** | сервисы + жизненный цикл | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | `AppController`, присмотр за процессом, движки за `CoreBackend`, автообновление, загрузки; сервисы с состоянием (файлы, список прокси, удалённые машины, наборы правил); EventBus; контейнер UI-колбэков. Владеет EventBus и связывает зависимости. |
 | **L4** | удалённое управление | `core/debugapi` | Входящий Debug HTTP API. До контроллера добирается только через `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | Модель Конфигуратора, его логика за `UIUpdater` и презентер, который связывает их с окном. `business` никогда не импортирует `presentation`. |
-| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Окна, вкладки и диалоги Fyne. Главные вкладки: Local, Remote, Settings, Diagnostics, Help. Вкладки Конфигуратора: Sources, Directions, Rules, DNS, Settings, Final, у машины ещё Target. |
+| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Окна, вкладки и диалоги Fyne. Главные вкладки: Local, Remote, Settings, Diagnostics, Help. Вкладки Конфигуратора: Sources, Directions, Rules, DNS, Settings, Mixins, Final, у машины ещё Target. |
 | **L7** | ui-виджеты / ассеты | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `ui/icons` | Переиспользуемые виджеты, тексты и значки предупреждений узлов, SVG-иконки. Боковая библиотека: её импортируют L5 и L6, сама она импортирует L0–L1 (исключение — `nodewarn`, V7). |
 
 Вне слоёв: корневой пакет `main` (флаги, раскладка, контроллер, цикл событий),
@@ -603,6 +603,11 @@ Clash API отдаёт имя, тип, задержку и трафик. Всё 
 всё потерянное — узлы, правила, detour'ы, настройки шаблона — в отчёт сборки. Новое
 выводимое значение добавляется в `Inputs.Context`, новый вид потери — в
 `FeedBuildReportFromBuild`; в источниках ни то, ни другое не пишется.
+
+Последний шаг `build.BuildConfig` — правки пользователя, миксины (`core/mixin`,
+[MIXINS.ru.md](MIXINS.ru.md)): они видят готовый конфиг, и то, что они внесли, никто не
+чистит. Миксин, который не применился, останавливает сборку (`mixin.Error`). Узел,
+изменённый миксином, по отказу ядра не выключается (`WithoutMixinChanged`).
 
 `TestBothBuildPathsAgree` собирает одно состояние из обоих источников и сравнивает конфиг
 и отчёт. Это сторож любой правки каждого из них.

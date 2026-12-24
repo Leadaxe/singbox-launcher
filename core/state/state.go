@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/mixin"
 )
 
 // SchemaVersion — версия on-disk-формата state.json, которую пишет Save.
@@ -114,6 +115,9 @@ type State struct {
 	// Directions — глобальные Направления (SPEC 104); ключ `directions`.
 	// Было Connections.Outbounds.
 	Directions []configtypes.Direction
+
+	// Mixins — правки собранного конфига в порядке применения; ключ `mixins`.
+	Mixins []mixin.Mixin
 
 	// Defaults — умолчания подключений, ПРОЧИТАННЫЕ из легаси-состояния
 	// (v2–v6) и живущие ровно до шага 8 миграции, который перекладывает их в

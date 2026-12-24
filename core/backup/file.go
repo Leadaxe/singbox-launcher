@@ -373,6 +373,7 @@ var arrayLabelKeys10 = map[string]string{
 	"nodes":      "tag",
 	"directions": "tag",
 	"rules":      "name",
+	"mixins":     "name",
 }
 
 func joinPath(where, key string) string {
@@ -470,6 +471,7 @@ var (
 		"num": true, "ref": true, "vars": true, "value": true,
 	}
 	routeKeys = map[string]bool{"final": true}
+	mixinKeys = map[string]bool{"name": true, "enabled": true, "target": true, "op": true, "value": true}
 )
 
 func mergeKeys(base, extra map[string]bool) map[string]bool {

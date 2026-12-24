@@ -3,6 +3,7 @@ package models
 
 import (
 	"encoding/json"
+	"singbox-launcher/core/mixin"
 
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
@@ -43,6 +44,7 @@ func (m *WizardModel) Snapshot() *WizardModel {
 		}
 		s.WarpAccounts = &w
 	}
+	s.Mixins = mixin.Clone(m.Mixins)
 	s.LatePresetsSeeded = snapshotSlice(m.LatePresetsSeeded)
 
 	s.SelectableRuleStates = snapshotRules(m.SelectableRuleStates)

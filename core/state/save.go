@@ -179,6 +179,7 @@ func (s *State) marshalDisk() ([]byte, error) {
 		Rules:      s.Rules,
 		Vars:       s.Vars,
 		DNS:        s.DNS,
+		Mixins:     s.Mixins,
 		Warp:       s.WarpAccounts,
 	}
 	if out.Rules == nil {

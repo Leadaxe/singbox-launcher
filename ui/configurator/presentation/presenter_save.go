@@ -455,6 +455,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	ac.EnsureMachineRuleSets(machineID)
 	snap := p.buildSnapshot()
 	configText, err := wizardbusiness.BuildRemoteConfig(snap)
+	p.noteMixinChanged(snap)
 	if err != nil {
 		debuglog.ErrorLog("exportRemoteConfig: build failed: %v", err)
 		return "", err

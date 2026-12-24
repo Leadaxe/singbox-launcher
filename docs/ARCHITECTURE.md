@@ -64,7 +64,7 @@ The codebase has **eight layers** and one rule:
 | **L3** | services + lifecycle | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
 | **L4** | remote control | `core/debugapi` | The inbound Debug HTTP API. Reaches the controller only through `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | The Configurator's model, its logic behind `UIUpdater`, and the presenter that connects them to the window. `business` never imports `presentation`. |
-| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Final, plus Target for a machine. |
+| **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Mixins, Final, plus Target for a machine. |
 | **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `ui/icons` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
 
 Outside the layers: the root `main` package (flags, layout, controller, event
@@ -617,6 +617,11 @@ Each source only fills in `build.Inputs` (`core.stateBuildInputs`,
 was lost — nodes, rules, detours, settings of the template — to the build report. A
 new derived value goes to `Inputs.Context`, a new kind of loss to
 `FeedBuildReportFromBuild`; neither is written in a source.
+
+The last step of `build.BuildConfig` is the user's edits, mixins (`core/mixin`,
+[MIXINS.md](MIXINS.md)): they see the finished config, and nothing sanitizes what they
+put in. A mixin that cannot be applied stops the build (`mixin.Error`). A node changed
+by a mixin is not switched off when the core rejects it (`WithoutMixinChanged`).
 
 `TestBothBuildPathsAgree` builds one state from both sources and compares the config
 and the report. It is the guard for any change of either source.

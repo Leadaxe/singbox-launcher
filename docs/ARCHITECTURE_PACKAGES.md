@@ -61,6 +61,7 @@
 | `core/state` | The state: schema, load, migrations, writing, rules, DNS records, node addresses (list below). |
 | `core/stateedit` | Edits of the state the way the Configurator makes them, for the Debug API ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)). Does not save and does not rebuild. |
 | `core/template` | `wizard_template.json`: which copy to read, downloading, variables, presets, `#if`, loops over nodes, validation, the build target (`TargetSpec`). |
+| `core/mixin` | Mixins: the path language, applying the edits to the finished config, preview and suggestions. Knows nothing of the state or the build. |
 | `core/build` | `BuildConfig` and the resolvers: the pure build of `config.json` (list below). |
 | `core/snapshot` | Template, state and config in one JSON for diagnostics. |
 | `core/backup` | LX Backup: export, import by merging, reading of 0.x files, rules as a file and a link. |
@@ -161,7 +162,7 @@
 |---|---|
 | `ui` | The main window and everything opened from it (list below). |
 | `ui/configurator` | The Configurator window: creation, tabs, closing, question about changes from outside, build of a machine's config without a window. |
-| `ui/configurator/tabs` | Tabs Sources, Directions, Rules, DNS, Settings, Final, Target, and the source window. |
+| `ui/configurator/tabs` | Tabs Sources, Directions, Rules, DNS, Settings, Mixins, Final, Target, and the source window. |
 | `ui/configurator/dialogs` | Dialogs: rule, Add server and the node form, WARP, Get free VPN, saved states, copying settings from another machine. |
 | `ui/configurator/outbounds_configurator` | List of Directions and the window for editing one. |
 | `ui/configurator/autogroupform` | Form of auto-group settings, shared by a Direction and a folded subscription. |

@@ -19,6 +19,7 @@ package models
 
 import (
 	"encoding/json"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -76,6 +77,12 @@ type WizardModel struct {
 	// рендерятся в config.json `outbounds[]`. Источник истины для
 	// outbounds-конфигуратора и парсера. Зеркалит state.connections.outbounds.
 	GlobalOutbounds []configtypes.Direction
+
+	// Mixins — правки собранного конфига в порядке применения.
+	Mixins []mixin.Mixin
+	// MixinChangedTags — узлы, чьё тело изменили миксины последней сборки:
+	// отказ ядра на них узел не выключает.
+	MixinChangedTags map[string]bool
 
 	// WarpAccounts — кеш выданных Cloudflare регистраций WARP (nil = пусто).
 	// Зеркалит state.warp_accounts. Диалог Add WARP переиспользует запись
