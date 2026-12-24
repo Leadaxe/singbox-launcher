@@ -150,6 +150,17 @@ func (c *chatClient) send(at address, path string, body []byte, token string, re
 // cut by itself. viaRelay — the relay gave the answer. The end of parent drops
 // the step at once.
 func (c *chatClient) chat(parent context.Context, at address, token string, body []byte, onRelay bool, limit time.Duration, repeated bool) (r *reply, viaRelay bool) {
+	began := time.Now()
+	defer func() {
+		way := "no answer"
+		switch {
+		case r != nil && viaRelay:
+			way = "answered through the relay"
+		case r != nil:
+			way = "answered"
+		}
+		debuglog.InfoLog("aichat: step of %d KB: %s, waited for the server %d ms", len(body)>>10, way, time.Since(began).Milliseconds())
+	}()
 	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 	type answer struct {

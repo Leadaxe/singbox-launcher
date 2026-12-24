@@ -83,6 +83,10 @@ func (s *Server) checkURLByDelay(w http.ResponseWriter, r *http.Request, t servi
 	rep.Route.Direction = outbound
 	rep.Route.Exit, _ = exitOf(services.GroupLookup(t), outbound)
 
+	// По одной: две проверки одного узла сразу оставили бы ему задержку чужого
+	// адреса или стёрли бы её (см. ниже).
+	s.clashCheckMu.Lock()
+	defer s.clashCheckMu.Unlock()
 	ms, err := clashURLDelay(r.Context(), t, outbound, link)
 	if errors.Is(err, errClashOutboundUnknown) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error() + ": " + strconv.Quote(outbound)})

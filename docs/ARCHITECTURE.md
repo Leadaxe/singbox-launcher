@@ -1700,6 +1700,16 @@ A message is taken while the assistant is at work and goes with the nearest step
 the step on its way and lets the running call finish; the next step repeats the dropped one,
 ignores its answer and then sends `stopped` before the message.
 
+The reads of a batch that stand before its first change run at the same time (`together.go`):
+up to eight, up to three per machine, this computer included. Looks (`GET`) and checks
+(`check-exit`, `check-url`, `proxies/delay`) are not mixed, one kind waits for the other: a
+check leaves traces in the logs and connections of the core. The probe of a chain,
+`ping-all` and the list of goroutines always run alone. The first change and everything
+after it go one by one. Results are masked, shown and sent in the order of the calls. Checks
+of one machine that overlap share one poll of its health (`machineHealth` in
+`core/debugapi`). The launcher log has a line per batch (its time and the sum of its calls)
+and per step (how long the server was waited for).
+
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
 answer after the calls while there was one before them → the snapshot is restored and the

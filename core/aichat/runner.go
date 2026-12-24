@@ -39,6 +39,8 @@ type CallResult struct {
 	Body     any
 	// Rebuild — the rebuild of the config the launcher did next to this call.
 	Rebuild *RebuildResult
+
+	took time.Duration
 }
 
 // RebuildResult — how the rebuild of the config ended.
@@ -172,7 +174,8 @@ func leavesConfig(c Call) bool {
 	return false
 }
 
-// run executes a batch in order. approved — the changes are allowed: by the
+// run executes a batch in order; the reads before the first change go at once,
+// see runTogether. approved — the changes are allowed: by the
 // card or by the permissions; such a batch stops at the first error. disable —
 // the only deletion is replaced by switching off. onResult — for the statuses
 // on the card. stop — asked before every call: true — the rest is not run, what
@@ -185,8 +188,10 @@ func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool,
 		}
 		return out
 	}
+	began, spent := time.Now(), time.Duration(0)
 	out := make([]CallResult, 0, len(calls))
 	put := func(res CallResult) {
+		spent += res.took
 		out = append(out, res)
 		onResult(len(out)-1, res)
 	}
@@ -194,8 +199,15 @@ func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool,
 		out[i].Rebuild = rb
 		onResult(i, out[i])
 	}
-	stopped, rebuildDue := false, false
-	for _, c := range calls {
+	stopped, changed, rebuildDue := false, false, false
+	for i := 0; i < len(calls); i++ {
+		c := calls[i]
+		if n := together(calls[i:]); n > 1 && !stopped && !changed {
+			stopped = r.runTogether(calls[i:i+n], consent, approved, stop, put)
+			i += n - 1
+			continue
+		}
+		changed = changed || c.class != ClassRead
 		if stopped || stop() {
 			put(skippedResult)
 			continue
@@ -252,6 +264,8 @@ func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool,
 			}
 		}
 	}
+	debuglog.InfoLog("aichat: batch of %d calls: %d ms (the calls by themselves %d ms)",
+		len(calls), time.Since(began).Milliseconds(), spent.Milliseconds())
 	return out
 }
 
@@ -265,8 +279,28 @@ func (r *batchRunner) execute(c Call, approved bool) CallResult {
 		r.watch.before()
 		defer r.watch.after()
 	}
+	return r.settle(c, r.answer(c, approved))
+}
+
+// callAnswer — what a call gave, not yet fit for the model.
+type callAnswer struct {
+	status int
+	raw    []byte
+	took   time.Duration
+}
+
+func (r *batchRunner) answer(c Call, approved bool) callAnswer {
+	began := time.Now()
 	status, raw := r.call(c, approved)
-	debuglog.InfoLog("aichat: %s %s -> %d", c.Method, r.labels.maskText(c.path(), false), status)
+	return callAnswer{status: status, raw: raw, took: time.Since(began)}
+}
+
+// settle makes a result of an answer: labels in place of the keys, the size
+// within the limit.
+func (r *batchRunner) settle(c Call, a callAnswer) (res CallResult) {
+	defer func() { res.took = a.took }()
+	status, raw := a.status, a.raw
+	debuglog.InfoLog("aichat: %s %s -> %d, %d ms", c.Method, r.labels.maskText(c.path(), false), status, a.took.Milliseconds())
 	r.collect()
 	tooLarge := func(size int) CallResult {
 		// A change has already happened: its status stays.

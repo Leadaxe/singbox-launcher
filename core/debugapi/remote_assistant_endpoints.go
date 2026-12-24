@@ -43,13 +43,50 @@ func (s *Server) remoteAssistantEndpoints() []apiEndpoint {
 // machineAnswerTimeout — сколько ждать ответа машины до проверки.
 const machineAnswerTimeout = 15 * time.Second
 
+// sharedHealth — опрос машины, один на всех, кто спросил, пока он идёт: AI-чат
+// проверяет несколько выходов машины разом, а каждый опрос — новое соединение
+// с ней и два запроса.
+type sharedHealth struct {
+	mu      sync.Mutex
+	running map[string]*healthCall
+}
+
+type healthCall struct {
+	done chan struct{}
+	h    services.RemoteHealth
+}
+
+func (s *Server) machineHealth(id string) services.RemoteHealth {
+	s.health.mu.Lock()
+	call := s.health.running[id]
+	if call != nil {
+		s.health.mu.Unlock()
+		<-call.done
+		return call.h
+	}
+	call = &healthCall{done: make(chan struct{}), h: services.RemoteHealth{Err: "the check of the machine failed"}}
+	if s.health.running == nil {
+		s.health.running = map[string]*healthCall{}
+	}
+	s.health.running[id] = call
+	s.health.mu.Unlock()
+	defer func() {
+		s.health.mu.Lock()
+		delete(s.health.running, id)
+		s.health.mu.Unlock()
+		close(call.done)
+	}()
+	call.h = s.remote.Registry.HealthWithin(id, machineAnswerTimeout)
+	return call.h
+}
+
 const machineCoreOffText = "The core of this machine is not running. Start it with POST /remote/machines/{id}/core/start, then repeat the check."
 
 // machineCore — ядро машины для проверки. Доступность выясняется заранее:
 // иначе обрыв связи с машиной выглядел бы как «сайт не открывается».
 func (s *Server) machineCore(w http.ResponseWriter, id string) coreResolver {
 	return func() (checkedCore, bool) {
-		h := s.remote.Registry.HealthWithin(id, machineAnswerTimeout)
+		h := s.machineHealth(id)
 		if !h.Reachable {
 			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "machine is unreachable: " + h.Err})
 			return checkedCore{}, false
@@ -123,7 +160,7 @@ func (s *Server) handleRemoteAssistantOverview(w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	h := s.remote.Registry.HealthWithin(id, machineAnswerTimeout)
+	h := s.machineHealth(id)
 	status := "unknown"
 	switch {
 	case h.CoreStatus == coreStatusStarted:
@@ -151,11 +188,14 @@ func (s *Server) handleRemoteAssistantOverview(w http.ResponseWriter, r *http.Re
 		if !ok {
 			return
 		}
+		// Список групп и их состав — два запроса, и друг друга они не ждут.
+		snapshot := make(chan groupLookup, 1)
+		go func() { snapshot <- services.GroupLookup(t) }()
 		groups, err := t.Groups()
 		if err != nil {
 			out["error"] = err.Error()
 		} else {
-			lookup = services.GroupLookup(t)
+			lookup = <-snapshot
 			if len(groups) > 0 {
 				out["selected_group"] = groups[0]
 				if _, selected, err := lookup(groups[0]); err == nil {

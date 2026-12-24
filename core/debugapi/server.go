@@ -169,6 +169,11 @@ type Server struct {
 	// нет, потому что помощнице они не показываются и ей не исполняются.
 	// Задаётся до Start.
 	chatEndpoints []apiEndpoint
+
+	// clashCheckMu — проверка адреса в классическом режиме, см. checkURLByDelay.
+	clashCheckMu sync.Mutex
+	// health — опросы машин, которые идут сейчас, см. machineHealth.
+	health sharedHealth
 }
 
 // EnableRemote turns the /remote/* endpoint group on. Call before Start.

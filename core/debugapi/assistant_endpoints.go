@@ -521,11 +521,18 @@ func (s *Server) checkExitOn(w http.ResponseWriter, r *http.Request, resolve cor
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": checkNeedsServiceText})
 		return
 	}
-	exit, _ := exitOf(services.GroupLookup(transport), tag)
+	// Имя узла спрашивается вместе с проверкой, а не до неё: ответы друг от
+	// друга не зависят.
+	node := make(chan string, 1)
+	go func() {
+		name, _ := exitOf(services.GroupLookup(transport), tag)
+		node <- name
+	}()
+	res, err := src.GetURLViaOutbound(tag, exitTraceURL, nil)
+	exit := <-node
 	if exit == "" {
 		exit = tag
 	}
-	res, err := src.GetURLViaOutbound(tag, exitTraceURL, nil)
 	if errors.Is(err, services.ErrURLViaOutboundUnsupported) {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": err.Error()})
 		return
