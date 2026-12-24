@@ -8814,5 +8814,14 @@
   },
   "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days.": {
     "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней."
+  },
+  "node %q is left out: it is opened through %q, which is not available": {
+    "value": "узел %q исключён: он открывается через %q, а этот сервер недоступен"
+  },
+  "node %q is left out: it is opened through another server, but %s": {
+    "value": "узел %q исключён: он открывается через другой сервер, но %s"
+  },
+  "the protocol of the node does not support it": {
+    "value": "протокол узла этого не поддерживает"
   }
 }

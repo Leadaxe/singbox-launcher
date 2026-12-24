@@ -274,7 +274,13 @@ func walkField(out map[string][]usage, scheme, path string, f *registry.Field) {
 		add(f.NormalizeCode, "the value had to be cleaned up ("+f.Normalize+")", "value cleaned up")
 	}
 	for _, c := range f.Conflicts {
-		add(c.Code, "conflicts with `"+c.With+"`"+unlessPhrase(c), actionRemoved)
+		add(c.Code, "conflicts with `"+c.With+"`"+unlessPhrase(c), conflictAction(c))
+	}
+	if in := f.OnInput; in != nil {
+		add(in.Code, "the field came in the body of an incoming node", actionNodeDropped)
+	}
+	if a := f.OnCoreUnsupported; a != nil {
+		add(a.Code, "the core does not know the field", actionNodeDropped)
 	}
 	for _, rq := range f.Requires {
 		if rq.Set != nil {

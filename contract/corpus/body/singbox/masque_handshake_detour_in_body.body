@@ -1,0 +1,5 @@
+# sing-box: ключ handshake_detour в теле узла чужого JSON (контракт 1.1.261).
+# Его пишет сборка по ссылке записи, а здесь это тег чужого списка: он никого не
+# называет. Узел снимается целиком — без ключа он молча вышел бы со своей страной.
+# Сосед живёт.
+[{"type": "masque", "tag": "warp-via-de", "server": "192.0.2.44", "server_port": 443, "profile": "cloudflare", "vhttp": "h3", "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==", "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==", "ip": "172.16.0.2/32", "handshake_detour": "de"}, {"type": "trojan", "tag": "nl", "server": "example-5.com", "server_port": 443, "password": "testpass123"}]

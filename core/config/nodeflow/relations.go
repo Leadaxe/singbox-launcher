@@ -5,6 +5,7 @@ package nodeflow
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -399,6 +400,10 @@ func (s *sanitizer) valuePredicateHolds(path string, want interface{}) bool {
 		}
 		if list, ok := op["not_in"].([]interface{}); ok {
 			return !present || !inValues(list, got)
+		}
+		if pattern, ok := op["matches"].(string); ok {
+			re, err := regexp.Compile(pattern)
+			return err == nil && present && re.MatchString(fmt.Sprintf("%v", got))
 		}
 		// Неизвестный оператор — реестр вправе уехать вперёд кода; правило
 		// с опечаткой не должно ронять узлы.

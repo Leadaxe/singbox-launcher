@@ -328,7 +328,7 @@ Both files, and every other file that somebody may be reading, are replaced thro
 |---|---|
 | node by its record address (`NodeLink`) | `state.FindNodeByLink` |
 | node by the tag the running core uses | `findNodeByFinalTag` in `core`: runs the same emission as the build, because `X #2` may be a node's own name or a suffix |
-| change links after a rename, move or delete | `state.EditNodeLinks` — the one walk over `detour`, chain positions, group members and defaults |
+| change links after a rename, move or delete | `state.EditNodeLinks` — the one walk over `detour`, `handshake_detour`, chain positions, group members and defaults |
 | who refers to a root name | `state.RootNameRefs`; the window model has its own walk, `editRootNameRefs`. A new kind of reference is added to both |
 | the final tags of all nodes | `config.EmitSources` — the only place that hands them out: Directions, folds, then nodes with one counter. The build, the node pool and the source lists call it; `config.FinalNodeTags` gives the list |
 | a free name | `state.FreeName` |

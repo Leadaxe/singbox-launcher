@@ -696,7 +696,11 @@ func fieldRelations(f *registry.Field, withSchemes bool) []string {
 		out = append(out, "Only for: "+codeList(f.AllowedFor))
 	}
 	for _, c := range f.Conflicts {
-		out = append(out, "Conflicts with: "+code(c.With)+unlessPhrase(c))
+		line := "Conflicts with: " + code(c.With) + unlessPhrase(c)
+		if c.Action == registry.CoreUnsupportedDropNode {
+			line += " — the build leaves the whole node out: " + code(c.Code)
+		}
+		out = append(out, line)
 	}
 	for _, rq := range f.Requires {
 		if rq.Set != nil {
@@ -709,6 +713,9 @@ func fieldRelations(f *registry.Field, withSchemes bool) []string {
 		}
 		req += unlessPhrase(rq)
 		out = append(out, req)
+	}
+	if in := f.OnInput; in != nil {
+		out = append(out, "In the body of an incoming node: the whole node is dropped ("+code(in.Code)+")")
 	}
 	if oh := f.OnHopRequired; oh != nil {
 		out = append(out, "Not stripped when a hop at position 2 or later requires this path ("+code(oh.Code)+")")

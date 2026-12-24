@@ -2164,6 +2164,81 @@
       "dart": "lib/services/builder/node_successor.dart",
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (successorRefusal)"
     },
+    "handshake_detour_unavailable": {
+      "severity": "error",
+      "params": [
+        "tag",
+        "target"
+      ],
+      "title_en": "Node {tag} left out: {target} is not available",
+      "title_ru": "Узел {tag} исключён: {target} недоступен",
+      "text_en": "WARP node {tag} is opened through {target} to exit in its country, and {target} cannot be used. The node was left out of the config on purpose: without {target} it would silently exit in your own country.",
+      "text_ru": "Узел WARP {tag} открывается через {target}, чтобы выходить в его стране, а {target} использовать нельзя. Узел исключён из конфига намеренно: без {target} он молча вышел бы в интернет с вашей собственной страной.",
+      "cause_en": "The server chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.",
+      "cause_ru": "Сервер, через который открывается WARP, удалён, выключен или сам не попал в конфиг, либо его собственный путь ведёт обратно через этот узел WARP. У узла, вставленного или импортированного как JSON, это имя из чужого списка, и здесь оно никуда не указывает.",
+      "fix_en": [
+        "Bring {target} back: switch it on or restore it.",
+        "Or choose another server for opening WARP.",
+        "Or remove this setting: the node will then exit in your own country."
+      ],
+      "fix_ru": [
+        "Верните {target}: включите его или восстановите.",
+        "Или выберите другой сервер для открытия WARP.",
+        "Или снимите эту настройку: тогда узел будет выходить с вашей собственной страной."
+      ],
+      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла со входа (атрибут on_input поля): тег чужого списка здесь ничего не называет.",
+      "dart": null,
+      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (резолв), последний рубеж — core/build/outbound_graph_sanitize.go; ключ в теле со входа — core/config/nodeflow/sanitize.go (on_input реестра protocols/masque.json)"
+    },
+    "handshake_detour_conflict": {
+      "severity": "error",
+      "params": [
+        "tag",
+        "reason"
+      ],
+      "title_en": "Node {tag} left out: it cannot be opened through another server",
+      "title_ru": "Узел {tag} исключён: открыть его через другой сервер нельзя",
+      "text_en": "Node {tag} is set to open through another server, but {reason}. The node was left out of the config: the core rejects this combination and would refuse to start the whole config.",
+      "text_ru": "Узел {tag} настроен открываться через другой сервер, но {reason}. Узел исключён из конфига: ядро отвергает такое сочетание и не запустит весь конфиг.",
+      "cause_en": "Opening through another server works only for Cloudflare WARP over HTTP/3 with an IPv4 server address, and not together with a detour of the node or of its folder.",
+      "cause_ru": "Открытие через другой сервер работает только у Cloudflare WARP по HTTP/3 с адресом сервера IPv4 и не сочетается с detour узла или его папки.",
+      "fix_en": [
+        "Remove the setting named in the message.",
+        "Or remove the server the node is opened through."
+      ],
+      "fix_ru": [
+        "Уберите настройку, названную в сообщении.",
+        "Или снимите сервер, через который узел открывается."
+      ],
+      "desc": "Контракт 1.1.261, SPEC 204 ядра (ALGORITHM C2). Пары — conflicts с action: drop_node у поля handshake_detour (protocols/masque.json): detour узла или папки, profile standard, vhttp h2, адрес сервера IPv6. Параметр reason — reason_en / reason_ru сработавшей пары. Ссылка у узла протокола, где такого поля нет, — тот же код, причина «the protocol of the node does not support it». Ни одна из двух настроек молча не снимается: снять любую — сменить путь трафика без спроса.",
+      "dart": null,
+      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (registry.Registry.ManagedConflict)"
+    },
+    "handshake_detour_core_unsupported": {
+      "severity": "error",
+      "params": [
+        "reason"
+      ],
+      "title_en": "WARP opened through another server: core too old",
+      "title_ru": "WARP через другой сервер: ядро слишком старое",
+      "text_en": "The node opens WARP through another server, and this core cannot do that ({reason}). The node was left out of the config: without that setting it would silently exit in your own country. The remaining nodes work.",
+      "text_ru": "Узел открывает WARP через другой сервер, а это ядро так не умеет ({reason}). Узел исключён из конфига: без этой настройки он молча вышел бы в интернет с вашей собственной страной. Остальные узлы работают.",
+      "cause_en": "Opening WARP through another server needs sing-box core 1.15.0-lx.1-rc.11 or newer.",
+      "cause_ru": "Чтобы открывать WARP через другой сервер, нужно ядро sing-box 1.15.0-lx.1-rc.11 или новее.",
+      "fix_en": [
+        "Use a version of the app with a newer core.",
+        "Or remove this setting: the node will then exit in your own country.",
+        "Or use another node."
+      ],
+      "fix_ru": [
+        "Используйте версию приложения с более новым ядром.",
+        "Или снимите эту настройку: тогда узел будет выходить с вашей собственной страной.",
+        "Или пользуйтесь другим узлом."
+      ],
+      "desc": "Контракт 1.1.261. Узел с handshake_detour снят на сборке: ядро младше min_core поля либо версия неизвестна (тогда пишется старая форма masque, а она такого ключа не знает). Причина приезжает строкой отчёта сборки, конфиг собирается без узла.",
+      "dart": null,
+      "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (on_core_unsupported поля handshake_detour, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
+    },
     "tailscale_core_unsupported": {
       "severity": "warning",
       "params": [
@@ -3656,6 +3731,31 @@
         "Уберите локальный порт у узла или используйте узел вне цепочек."
       ],
       "desc": "Локальный порт (ALGORITHM К5 ядра): WireGuard/AWG listen_port, Tailscale listen_port / relay_server_port, OpenConnect dtls_local_port у узла позиции ≥ 1 (в том числе члена группы) — ошибка загрузки; сторона снимает цепочку, а не порт. Поля привязки сокета (tcp_fast_open, routing_mark, bind_interface …) ошибкой не являются: ядро показывает их в GetOutboundConfig записями lx.detour. SPEC 165 ядра, SPEC 189 лаунчера, контракт 1.1.184; решение владельца 26.11.2026: клиент не допускает колец и конфликтов цепочек — снимает цепочку на сборке с кодом и показывает причину в редакторе цепочки до сохранения (ядро своих понятных сообщений не даёт). Только для ядра, которое переписывает цепочку (не ниже min_core блока lx.detour) или неизвестной версии. Сверено с ядром d9fc75468.",
+      "go": "ChainDetourProblem → GraphWarning → отчёт emit_degraded: core/config/chain_validate.go:ChainDetourProblems (сборка — core/build/outbound_graph_chain_detour.go:applyChainDetourRules, редактор — core/config/chain_validate.go:ChainEditProblems)"
+    },
+    "chain_hop_handshake_detour": {
+      "severity": "error",
+      "params": [
+        "chain",
+        "node",
+        "position"
+      ],
+      "title_en": "Chain {chain}: {node} opens through its own server",
+      "title_ru": "Цепочка {chain}: {node} открывается через свой сервер",
+      "text_en": "{node} at position {position} of chain {chain} is WARP opened through another server, and its traffic then goes directly, past the positions below. The chain {chain} was left out of the config, because its traffic would skip the first hops.",
+      "text_ru": "{node} на позиции {position} цепочки {chain} — это WARP, который открывается через другой сервер, а дальше шлёт трафик напрямую, мимо позиций ниже. Цепочка {chain} исключена из конфига: её трафик обошёл бы первые хопы.",
+      "cause_en": "A WARP node that is opened through another server stands in the chain after the first position. The core does not lead such a node through the chain.",
+      "cause_ru": "Узел WARP, который открывается через другой сервер, стоит в цепочке не первым. Ядро такой узел через цепочку не ведёт.",
+      "fix_en": [
+        "Move the node to the first position.",
+        "Or remove the server it is opened through, or use another node."
+      ],
+      "fix_ru": [
+        "Поставьте узел на первую позицию.",
+        "Или снимите сервер, через который он открывается, или возьмите другой узел."
+      ],
+      "desc": "Контракт 1.1.261, SPEC 204 ядра (ALGORITHM C7): цепочка не ставит detour узлу с handshake_detour и только называет его пропущенным в списке изменений — конфиг загрузился бы, а трафик пошёл бы мимо первых хопов. Поэтому цепочку снимает сторона. Позиция ≥ 2, в том числе через группу любой вложенности; на первой позиции узел законен.",
+      "dart": null,
       "go": "ChainDetourProblem → GraphWarning → отчёт emit_degraded: core/config/chain_validate.go:ChainDetourProblems (сборка — core/build/outbound_graph_chain_detour.go:applyChainDetourRules, редактор — core/config/chain_validate.go:ChainEditProblems)"
     },
     "chain_hop_tag_taken": {

@@ -1,0 +1,23 @@
+{
+  "nodes": {
+    "warp": {
+      "type": "masque-client",
+      "handshake_detour": "de"
+    },
+    "de": {
+      "type": "trojan"
+    },
+    "nl": {
+      "type": "trojan"
+    },
+    "route": {
+      "type": "chain",
+      "outbounds": [
+        "warp",
+        "nl"
+      ]
+    }
+  },
+  "left_out": [],
+  "report": []
+}

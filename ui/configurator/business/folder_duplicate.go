@@ -110,6 +110,10 @@ func DuplicateFolderWithPrefix(m *wizardmodels.WizardModel, folderID, name, pref
 			d := follow(*c.Detour, false)
 			c.Detour = &d
 		}
+		if c.HandshakeDetour != nil {
+			d := follow(*c.HandshakeDetour, false)
+			c.HandshakeDetour = &d
+		}
 		if c.Group != nil {
 			for i := range c.Group.Members {
 				c.Group.Members[i] = follow(c.Group.Members[i], true)

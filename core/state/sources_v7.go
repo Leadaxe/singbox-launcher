@@ -346,6 +346,11 @@ type Node struct {
 	// папки (одна json-точка на оба смысла — семантика по kind, как всё в
 	// юнионе). У Chain и Auto detour не существует типом.
 	Detour *NodeLink `json:"detour,omitempty"`
+	// HandshakeDetour — server only (контракт 1.1.261, у WARP по MASQUE): узел,
+	// через который открывается туннель; дальше трафик идёт напрямую, а сайты
+	// видят страну этого узла. Пропала цель — ссылка ОСТАЁТСЯ, узел выпадает из
+	// конфига: без неё он молча вышел бы со своей страной.
+	HandshakeDetour *NodeLink `json:"handshake_detour,omitempty"`
 	// Hops — chain only: ближний хоп первым.
 	Hops []NodeLink `json:"hops,omitempty"`
 	// Group — auto only.
@@ -881,6 +886,10 @@ func normalizeNodeShape(n *Node, name string) []string {
 			drop("detour")
 			n.Detour = nil
 		}
+		if n.HandshakeDetour != nil {
+			drop("handshake_detour")
+			n.HandshakeDetour = nil
+		}
 		if n.Group != nil {
 			drop("group")
 			n.Group = nil
@@ -893,6 +902,10 @@ func normalizeNodeShape(n *Node, name string) []string {
 		if n.Detour != nil { // detour у Auto не существует (типом — SPEC Т2)
 			drop("detour")
 			n.Detour = nil
+		}
+		if n.HandshakeDetour != nil {
+			drop("handshake_detour")
+			n.HandshakeDetour = nil
 		}
 		if len(n.Hops) > 0 {
 			drop("hops")
@@ -912,6 +925,10 @@ func normalizeNodeShape(n *Node, name string) []string {
 		if n.Detour != nil {
 			drop("detour")
 			n.Detour = nil
+		}
+		if n.HandshakeDetour != nil {
+			drop("handshake_detour")
+			n.HandshakeDetour = nil
 		}
 		if len(n.Hops) > 0 {
 			drop("hops")

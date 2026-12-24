@@ -227,7 +227,7 @@ func linkGraphReaches(model *wizardmodels.WizardModel, start int, holder LinkHol
 		}
 		seen[e] = true
 		s := &model.Sources[e.idx]
-		if follow(s.Detour) {
+		if follow(s.Detour) || follow(s.HandshakeDetour) {
 			return true
 		}
 		for i := range s.Hops {
@@ -239,7 +239,7 @@ func linkGraphReaches(model *wizardmodels.WizardModel, start int, holder LinkHol
 			if e.raw != "" && s.Nodes[i].Tag != e.raw {
 				continue
 			}
-			if follow(s.Nodes[i].Detour) {
+			if follow(s.Nodes[i].Detour) || follow(s.Nodes[i].HandshakeDetour) {
 				return true
 			}
 		}

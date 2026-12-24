@@ -1,0 +1,27 @@
+{
+  "dropped": [
+    {
+      "code": "handshake_detour_unavailable",
+      "index": 0,
+      "reason": "emit_error",
+      "ref": "warp-via-de"
+    }
+  ],
+  "meta": {
+    "body_kind": "singbox-outbound-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "password": "testpass123",
+        "server": "example-5.com",
+        "server_port": 443,
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "nl",
+      "scheme": "trojan"
+    }
+  ],
+  "v": 1
+}

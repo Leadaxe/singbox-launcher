@@ -186,6 +186,9 @@ func export10Source(src state.Source) (Source10, bool) {
 		Origin:  node.Origin,
 		Body:    node.Body,
 		Detour:  node.Detour,
+
+		HandshakeDetour: node.HandshakeDetour,
+
 		Hops:    node.Hops,
 		Group:   node.Group,
 		Service: node.Service,

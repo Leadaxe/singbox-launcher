@@ -12,7 +12,9 @@ const (
 	// LinkReplace — ссылка переписана на возвращённый адрес.
 	LinkReplace
 	// LinkDrop — ссылка гаснет: detour и умолчание снимаются, позиция и член
-	// выходят из своих списков.
+	// выходят из своих списков. handshake_detour остаётся висячей и задетой не
+	// считается: снятая, она молча вернула бы узлу его страну, а с висячей узел
+	// в конфиг не идёт, и причину называет отчёт сборки.
 	LinkDrop
 )
 
@@ -20,10 +22,11 @@ const (
 type LinkField string
 
 const (
-	LinkFieldDetour  LinkField = "detour"
-	LinkFieldHops    LinkField = "hops"
-	LinkFieldMembers LinkField = "group.members"
-	LinkFieldDefault LinkField = "group.default"
+	LinkFieldDetour          LinkField = "detour"
+	LinkFieldHandshakeDetour LinkField = "handshake_detour"
+	LinkFieldHops            LinkField = "hops"
+	LinkFieldMembers         LinkField = "group.members"
+	LinkFieldDefault         LinkField = "group.default"
 )
 
 // LinkPlace — место задетой ссылки. Node = -1 — сама запись sources[].
@@ -47,8 +50,8 @@ func (l NodeLink) Addresses(space string, target NodeLink) bool {
 	return folderID == target.FolderID && l.Tag == target.Tag
 }
 
-// EditNodeLinks — ЕДИНЫЙ обход реестра ссылок на узел: detour и позиции
-// корневых записей и членов контейнеров, члены и умолчания групп в корне и
+// EditNodeLinks — ЕДИНЫЙ обход реестра ссылок на узел: detour, handshake_detour и
+// позиции корневых записей и членов контейнеров, члены и умолчания групп в корне и
 // в контейнерах (features/directions.md §9, NODE_LINK.md §4.1).
 //
 // edit получает ссылку и её пространство (см. Addresses) и решает её судьбу.
@@ -65,6 +68,7 @@ func EditNodeLinks(sources []Source, edit func(link NodeLink, space string) (Nod
 		}
 		// detour адресует корень, если folder_id пуст (§5.1 № 7), позиция тоже.
 		hit(LinkFieldDetour, editLinkPtr(&n.Detour, "", edit))
+		hit(LinkFieldHandshakeDetour, editLinkPtr(&n.HandshakeDetour, "", keepDropped(edit)))
 		hit(LinkFieldHops, editLinkList(&n.Hops, "", edit))
 		if n.Group == nil {
 			return
@@ -87,6 +91,17 @@ func EditNodeLinks(sources []Source, edit func(link NodeLink, space string) (Nod
 		}
 	}
 	return places
+}
+
+// keepDropped — та же правка, но погасшая ссылка остаётся как есть.
+func keepDropped(edit func(NodeLink, string) (NodeLink, LinkAction)) func(NodeLink, string) (NodeLink, LinkAction) {
+	return func(l NodeLink, space string) (NodeLink, LinkAction) {
+		to, act := edit(l, space)
+		if act == LinkDrop {
+			return l, LinkKeep
+		}
+		return to, act
+	}
 }
 
 // editLinkPtr — одиночная ссылка: новый экземпляр либо nil. По указателю не

@@ -1,0 +1,56 @@
+{
+  "lx_backup": 4,
+  "exported_by": {
+    "app": "launcher",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-24T00:00:00Z",
+  "sources": [
+    {
+      "kind": "folder",
+      "id": "01FLDHANDSHAKELOCAL0000000",
+      "name": "Work",
+      "enabled": true,
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "local-at",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-3.com",
+            "server_port": 443,
+            "password": "testpass123"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "relay",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-4.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    },
+    {
+      "kind": "server",
+      "enabled": true,
+      "tag": "warp-here",
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.4/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      }
+    }
+  ]
+}

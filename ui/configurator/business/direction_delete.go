@@ -298,8 +298,10 @@ func directionNodeLinkHolders(model *wizardmodels.WizardModel, names map[string]
 		name := SourceDisplayName(*s)
 		space := strings.TrimSpace(s.ID)
 		check := func(n *corestate.Node, groupSpace string) {
-			if n.Detour != nil && rootLinkTo(*n.Detour, "", names) {
-				detours = appendUnique(detours, name)
+			for _, l := range []*corestate.NodeLink{n.Detour, n.HandshakeDetour} {
+				if l != nil && rootLinkTo(*l, "", names) {
+					detours = appendUnique(detours, name)
+				}
 			}
 			for _, h := range n.Hops {
 				if rootLinkTo(h, "", names) {

@@ -94,12 +94,12 @@ func refreshMergedNode(fresh *Node, old *Node) string {
 		// неразобранная запись не бывает — модель этой формы не держит.
 		fresh.Enabled = false
 	}
-	if old.Detour == nil {
+	if old.Detour == nil && old.HandshakeDetour == nil {
 		return ""
 	}
 	if fresh.Kind == SourceKindServer {
-		d := *old.Detour
-		fresh.Detour = &d
+		fresh.Detour = clonePtr(old.Detour)
+		fresh.HandshakeDetour = clonePtr(old.HandshakeDetour)
 		return ""
 	}
 	// detour существует только у Server (SPEC Т2): узел сменил вид у
@@ -426,15 +426,17 @@ func repointFolderDetours(folder *Source, subURL, subID string, touched map[stri
 	copies := fillCopyTags(folder, subURL)
 	for i := range folder.Nodes {
 		n := &folder.Nodes[i]
-		if n.Detour == nil || !touched[n.Tag] || nodeSubURL(n) != subURL {
+		if !touched[n.Tag] || nodeSubURL(n) != subURL {
 			continue
 		}
-		if strings.TrimSpace(n.Detour.FolderID) != subID || !copies[n.Detour.Tag] {
-			continue
+		for _, l := range []**NodeLink{&n.Detour, &n.HandshakeDetour} {
+			if *l == nil || strings.TrimSpace((*l).FolderID) != subID || !copies[(*l).Tag] {
+				continue
+			}
+			// Новый экземпляр, а не правка по указателю: узел — поверхностная
+			// копия материала вызывающего (тот же довод, что у setNodeSubURL).
+			*l = &NodeLink{FolderID: folder.ID, Tag: (*l).Tag}
 		}
-		// Новый экземпляр, а не правка по указателю: узел — поверхностная
-		// копия материала вызывающего (тот же довод, что у setNodeSubURL).
-		n.Detour = &NodeLink{FolderID: folder.ID, Tag: n.Detour.Tag}
 	}
 }
 

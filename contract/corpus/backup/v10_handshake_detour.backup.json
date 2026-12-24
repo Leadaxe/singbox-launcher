@@ -1,0 +1,150 @@
+{
+  "lx_backup": 4,
+  "exported_by": {
+    "app": "lxbox",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-24T00:00:00Z",
+  "sources": [
+    {
+      "kind": "folder",
+      "id": "01FLDHANDSHAKEFILE00000000",
+      "name": "Work",
+      "enabled": true,
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "de-1",
+          "enabled": true,
+          "body": {
+            "type": "trojan",
+            "server": "example-1.com",
+            "server_port": 443,
+            "password": "testpass123"
+          }
+        },
+        {
+          "kind": "server",
+          "enabled": true,
+          "body": {
+            "type": "masque",
+            "server": "162.159.198.2",
+            "server_port": 443,
+            "private_key": "cHJpdmF0ZS1rZXk=",
+            "public_key": "cHVibGljLWtleQ==",
+            "ip": "172.16.0.2/32",
+            "profile": "cloudflare",
+            "vhttp": "h3"
+          },
+          "handshake_detour": {
+            "folder_id": "01FLDHANDSHAKEFILE00000000",
+            "tag": "de-1"
+          },
+          "tag": "warp-member"
+        }
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "relay",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-2.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    },
+    {
+      "kind": "server",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.3/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "folder_id": "01FLDHANDSHAKEFILE00000000",
+        "tag": "de-1"
+      },
+      "tag": "warp-to-folder"
+    },
+    {
+      "kind": "server",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.4/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "tag": "relay"
+      },
+      "tag": "warp-to-root"
+    },
+    {
+      "kind": "server",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.5/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "folder_id": "01FLDGHOST0000000000000000",
+        "tag": "gone-1"
+      },
+      "tag": "warp-dangling"
+    },
+    {
+      "kind": "server",
+      "enabled": true,
+      "tag": "warp-plain",
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.3/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      }
+    },
+    {
+      "kind": "server",
+      "enabled": true,
+      "tag": "warp-again",
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.3/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "folder_id": "01FLDHANDSHAKEFILE00000000",
+        "tag": "de-1"
+      }
+    }
+  ]
+}

@@ -121,8 +121,11 @@ type Source10 struct {
 	Origin  *state.Origin    `json:"origin,omitempty"`
 	Body    json.RawMessage  `json:"body,omitempty"`
 	Detour  *state.NodeLink  `json:"detour,omitempty"`
-	Hops    []state.NodeLink `json:"hops,omitempty"`
-	Group   *state.AutoGroup `json:"group,omitempty"`
+
+	HandshakeDetour *state.NodeLink `json:"handshake_detour,omitempty"`
+
+	Hops  []state.NodeLink `json:"hops,omitempty"`
+	Group *state.AutoGroup `json:"group,omitempty"`
 	// Service и Reason — признаки узла, приехавшего из чужой записи или не
 	// разобранного вовсе. У корневого источника их не бывает, но у узлов
 	// внутри папки бывают, и там едет state.Node целиком.

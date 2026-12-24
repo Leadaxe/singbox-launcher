@@ -311,3 +311,35 @@ func TestSanitizeChainDetourRewrite(t *testing.T) {
 		t.Errorf("no rule-7 warnings for an older core: %v", losses.warnings)
 	}
 }
+
+// handshake_detour на последнем рубеже (контракт 1.1.261): цель пропала —
+// узел удаляется, а не остаётся без ключа; кольцо рвётся одинаково при любом
+// порядке записей: через группу — составом группы, без групп — всеми узлами.
+func TestSanitizeHandshakeDetour(t *testing.T) {
+	perms := [][]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}}
+	run := func(entries [3]string) []map[string]map[string]interface{} {
+		var out []map[string]map[string]interface{}
+		for _, p := range perms {
+			got, _ := sanitizeHelper(t, []string{entries[p[0]], entries[p[1]], entries[p[2]], `{"tag":"nl","type":"trojan"}`})
+			out = append(out, got)
+		}
+		return out
+	}
+	const w = `{"tag":"w","type":"masque-client","handshake_detour":"a"}`
+	for i, got := range run([3]string{`{"tag":"w","type":"masque-client","handshake_detour":"gone"}`,
+		`{"tag":"w2","type":"masque-client","handshake_detour":"w"}`, `{"tag":"g","type":"selector","outbounds":["w","w2","nl"]}`}) {
+		if got["w"] != nil || got["w2"] != nil || len(got["g"]["outbounds"].([]interface{})) != 1 {
+			t.Errorf("missing target, order %d: %v", i, got)
+		}
+	}
+	for i, got := range run([3]string{w, `{"tag":"a","type":"trojan","detour":"b"}`, `{"tag":"b","type":"trojan","detour":"w"}`}) {
+		if len(got) != 1 {
+			t.Errorf("ring of nodes, order %d: %v", i, got)
+		}
+	}
+	for i, got := range run([3]string{w, `{"tag":"a","type":"trojan","detour":"g"}`, `{"tag":"g","type":"selector","outbounds":["w","nl"]}`}) {
+		if got["w"]["handshake_detour"] != "a" || got["a"]["detour"] != "g" || len(got["g"]["outbounds"].([]interface{})) != 1 {
+			t.Errorf("ring through a group, order %d: %v", i, got)
+		}
+	}
+}

@@ -143,6 +143,7 @@ func emitCanonicalSource(ps ProxySource, sourceIndex int, slots tagSlots) *Canon
 // а маршрут цепочки целиком выражен её позициями. Само ребро резолвится
 // позже, единым резолвом (nodelink_resolve.go).
 func applyCanonicalDetourLink(cs *configtypes.CanonicalSource, cn *configtypes.CanonicalNode, node *ParsedNode) {
+	stampPendingHandshakeDetour(cn, node)
 	if cn.Detour != nil {
 		node.CanonicalDetour = cn.Detour
 		return

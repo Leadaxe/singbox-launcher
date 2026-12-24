@@ -191,7 +191,13 @@
         "code": {
           "type": "string",
           "description": "Код из registry/warnings.json."
-        }
+        },
+        "action": {
+          "enum": ["drop_node"],
+          "description": "Контракт 1.1.261, только у `conflicts` поля с `managed`. Такое поле в теле узла не живёт, поэтому пару судит СБОРКА — по телу со всеми ссылками, которые она пишет, до их разрешения: `when` верно, `with` задан — узел снимается с кодом `code` (параметры `tag` и `reason`). Ни поле, ни сосед не уступают."
+        },
+        "reason_en": { "type": "string", "description": "Причина словами для параметра `reason` кода; только при `action`." },
+        "reason_ru": { "type": "string", "description": "То же по-русски." }
       },
       "required": ["code"],
       "additionalProperties": false
@@ -245,6 +251,17 @@
       "properties": {
         "action": { "enum": ["drop_node"] },
         "code": { "type": "string" }
+      },
+      "required": ["action", "code"],
+      "additionalProperties": false
+    },
+    "onInput": {
+      "description": "Контракт 1.1.261, только у поля с `managed`: оно пришло в теле узла со входа. Без атрибута ключ снимается молча. Единственное действие — `drop_node`: узел снимается с кодом (параметры `tag` — имя узла, `target` — значение поля). Для полей, без которых узел работал бы не так, как записано, а не просто хуже. Пустая строка — «не задано».",
+      "type": "object",
+      "properties": {
+        "action": { "enum": ["drop_node"] },
+        "code": { "type": "string" },
+        "core_rejects": { "$ref": "#/definitions/coreRejects" }
       },
       "required": ["action", "code"],
       "additionalProperties": false
@@ -324,14 +341,15 @@
       },
       "patternProperties": {
         "^[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*)*$": {
-          "description": "Предикат по ЗНАЧЕНИЮ пути тела (контракт 1.1.56): скаляр — равенство по печатной форме; объект — ровно один оператор `{\"in\": […]}` либо `{\"not_in\": […]}`. Та же грамматика, что у `when` маппера (PRIMITIVES §0.13: второго имени для одной операции не заводится). Предикаты путей связаны И между собой и И с ветками any_set/source_kind. Нужен там, где правило зависит от значения соседа или САМОГО поля: ядро отвергает `uplink_data_placement` вне packet-up только при header/cookie, а `body`/`auto` принимает в любом режиме — `any_set` (наличие ключа) этого не различает. Значение читается из чистой карты, включая объект, обход которого ещё идёт, иначе из исходной; снятое поле и пустая строка — «не задано»: `in` ложен, `not_in` истинен, равенство ложно.",
+          "description": "Предикат по ЗНАЧЕНИЮ пути тела (контракт 1.1.56): скаляр — равенство по печатной форме; объект — ровно один оператор `{\"in\": […]}`, `{\"not_in\": […]}` либо `{\"matches\": \"…\"}`. Та же грамматика, что у `when` маппера (PRIMITIVES §0.13: второго имени для одной операции не заводится). Предикаты путей связаны И между собой и И с ветками any_set/source_kind. Нужен там, где правило зависит от значения соседа или САМОГО поля: ядро отвергает `uplink_data_placement` вне packet-up только при header/cookie, а `body`/`auto` принимает в любом режиме — `any_set` (наличие ключа) этого не различает. Значение читается из чистой карты, включая объект, обход которого ещё идёт, иначе из исходной; снятое поле и пустая строка — «не задано»: `in` ложен, `not_in` истинен, равенство ложно.",
           "oneOf": [
             { "type": ["string", "number", "boolean"] },
             {
               "type": "object",
               "properties": {
                 "in": { "type": "array", "minItems": 1 },
-                "not_in": { "type": "array", "minItems": 1 }
+                "not_in": { "type": "array", "minItems": 1 },
+                "matches": { "type": "string", "description": "Регулярное выражение (RE2 ∩ Dart) ищется в значении (контракт 1.1.261); поле не задано — ложно. То же слово, что у `when` маппера." }
               },
               "minProperties": 1,
               "maxProperties": 1,
@@ -610,8 +628,9 @@
         },
         "managed": {
           "type": "boolean",
-          "description": "Поле пишет сборка конфига, а не тело узла (detour)."
+          "description": "Поле пишет сборка конфига, а не тело узла (detour, handshake_detour)."
         },
+        "on_input": { "$ref": "#/definitions/onInput" },
         "deprecated": {
           "type": "boolean",
           "description": "Ядро поле принимает, но не применяет либо помечает schema:\"omit\"."

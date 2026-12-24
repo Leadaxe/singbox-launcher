@@ -259,10 +259,12 @@ func (nz *linkNormalizer) run() {
 // node — ссылки одного узла (или собственный detour контейнера). space —
 // контейнер, в котором лежит узел; "" у корневой записи.
 func (nz *linkNormalizer) node(n *Node, space string) {
-	if n.Detour != nil {
-		n.Detour.Type = "" // вид несут только члены группы (SPEC 201)
-		n.Detour.ClearFilter()
-		nz.link(n.Detour)
+	for _, l := range []*NodeLink{n.Detour, n.HandshakeDetour} {
+		if l != nil {
+			l.Type = "" // вид несут только члены группы (SPEC 201)
+			l.ClearFilter()
+			nz.link(l)
+		}
 	}
 	for i := range n.Hops {
 		n.Hops[i].Type = ""

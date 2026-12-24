@@ -241,11 +241,15 @@
         "body": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag и detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
+          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag, detour и handshake_detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
         },
         "detour": {
           "$ref": "#/$defs/nodeLink",
           "description": "Через кого дозваниваться. Только у server и у папки (у папки тем же ключом едет ОБЩИЙ detour контейнера). У chain и auto detour не существует типом. Поддержка: обе."
+        },
+        "handshake_detour": {
+          "$ref": "#/$defs/nodeLink",
+          "description": "Через кого ОТКРЫВАТЬ туннель (контракт 1.1.261): дальше трафик идёт напрямую, а сайты видят страну этого узла. Только у server с узлом WARP по MASQUE. Форма ссылки — как у detour. Цель недоступна — ссылка остаётся, а узел в конфиг не идёт (docs/NODE_LINK.md §5.3). Поддержка: обе; лаунчер в интерфейсе не показывает."
         },
         "hops": {
           "type": "array",
@@ -686,11 +690,15 @@
         "body": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag и detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
+          "description": "Тело записи в форме sing-box, как оно есть. server — outbound целиком, БЕЗ ключей tag, detour и handshake_detour (они поля записи). chain — настройки маршрута без позиций (type, interrupt_exist_connections, rewrite; idle_timeout, strip_evasion, strip сняты контрактом 1.1.184 — импорт их снимает, стороны не пишут). У auto и unsupported тела нет. Контракт тело не типизирует намеренно: набор ключей задаёт ядро, и типизация здесь устаревала бы каждым релизом ядра."
         },
         "detour": {
           "$ref": "#/$defs/nodeLink",
           "description": "Через кого дозваниваться. Только у server и у папки (у папки тем же ключом едет ОБЩИЙ detour контейнера). У chain и auto detour не существует типом. Поддержка: обе."
+        },
+        "handshake_detour": {
+          "$ref": "#/$defs/nodeLink",
+          "description": "Через кого ОТКРЫВАТЬ туннель (контракт 1.1.261): дальше трафик идёт напрямую, а сайты видят страну этого узла. Только у server с узлом WARP по MASQUE. Форма ссылки — как у detour. Цель недоступна — ссылка остаётся, а узел в конфиг не идёт (docs/NODE_LINK.md §5.3). Поддержка: обе; лаунчер в интерфейсе не показывает."
         },
         "hops": {
           "type": "array",

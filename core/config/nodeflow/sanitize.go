@@ -446,6 +446,16 @@ func (s *sanitizer) dropNode(code, path string, value interface{}, secret bool, 
 	s.res.Drop = &d
 }
 
+// nodeName — как назвать узел в тексте отказа: тег тела, а без него — адрес.
+func (s *sanitizer) nodeName() string {
+	for _, key := range []string{"tag", "server"} {
+		if v, _ := s.srcRoot[key].(string); strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return s.scheme
+}
+
 // requiredFailed фиксирует, что обязательное поле по пути path не собралось.
 //
 // Кого при этом хоронить, решает НЕ это место, а уровень объекта, которому
@@ -572,7 +582,13 @@ func (s *sanitizer) object(prefix string, order []string, fields map[string]*reg
 		// Поля, которые пишет сборка конфига, в теле узла не живут: detour
 		// вычисляется из Направлений и цепочек. Снимаем молча — это не
 		// ошибка источника (SPEC 131 §3.2).
+		//
+		// Кроме поля, чей смысл без него теряется (`on_input`): тогда
+		// снимается узел (контракт 1.1.261).
 		if f.Managed {
+			if in := f.OnInput; in != nil && in.Action == registry.CoreUnsupportedDropNode && present && !s.omitAsUnset(f, raw) && raw != nil {
+				s.dropNode(in.Code, path, nil, false, map[string]string{"tag": s.nodeName(), "target": displayValue(raw)})
+			}
 			continue
 		}
 		// Объект, помеченный `absent_when`: реестр велел считать его НЕ

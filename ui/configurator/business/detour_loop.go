@@ -124,6 +124,7 @@ func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
 	s := &g.model.Sources[e.idx]
 	var out []*corestate.NodeLink
 	addNode := func(n *corestate.Node) {
+		out = append(out, n.HandshakeDetour)
 		for i := range n.Hops {
 			out = append(out, &n.Hops[i])
 		}
@@ -140,7 +141,7 @@ func (g *detourGraph) next(e detourEntity) []*corestate.NodeLink {
 		}
 		return out
 	}
-	out = append(out, s.Detour)
+	out = append(out, s.Detour, s.HandshakeDetour)
 	for i := range s.Hops {
 		out = append(out, &s.Hops[i])
 	}

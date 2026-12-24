@@ -56,7 +56,7 @@ func SourceLinksTo(s *corestate.Source, tag string) bool {
 		return l != nil && l.FolderID == "" && strings.TrimSpace(l.Tag) == tag
 	}
 	node := func(n *corestate.Node) bool {
-		if hit(n.Detour) {
+		if hit(n.Detour) || hit(n.HandshakeDetour) {
 			return true
 		}
 		for i := range n.Hops {

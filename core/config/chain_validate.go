@@ -169,6 +169,13 @@ func (g *chainGraph) counted(tag string) bool {
 	return t != "direct" && t != "block"
 }
 
+// handshakeDetour — через кого открывается туннель узла (контракт 1.1.261).
+// Такому узлу ядро detour цепочки не ставит.
+func (g *chainGraph) handshakeDetour(tag string) string {
+	d, _ := g.byTag[tag][buildHandshakeDetourField].(string)
+	return strings.TrimSpace(d)
+}
+
 // ChainIntercept — узел, которому ядро с перезаписью цепочки ставит detour на
 // позицию ниже.
 type ChainIntercept struct {
@@ -189,7 +196,7 @@ func (g *chainGraph) intercepts(skip map[string]bool) map[string]ChainIntercept 
 		hops := chainRefs(c["outbounds"])
 		for pos := 1; pos < len(hops); pos++ {
 			for _, t := range g.reach(hops[pos]) {
-				if g.counted(t) && !g.isGroup(t) && g.typeOf(t) != configtypes.ChainOutboundType {
+				if g.counted(t) && !g.isGroup(t) && g.typeOf(t) != configtypes.ChainOutboundType && g.handshakeDetour(t) == "" {
 					if _, ok := out[t]; !ok {
 						out[t] = ChainIntercept{Below: hops[pos-1], Chain: ctag, At: hops[pos], Pos: pos}
 					}
@@ -222,6 +229,8 @@ func ChainIntercepts(entries []map[string]interface{}) map[string]ChainIntercept
 //     без A) или свой detour узла нижней позиции в узел выше
 //     (chain_detour_ring_detour);
 //   - фиксированный локальный порт у узла позиции ≥ 1;
+//   - handshake_detour у узла позиции ≥ 1: ядро конфиг примет, но трафик узла
+//     пойдёт мимо нижних позиций;
 //   - тег хопа `<цепочка>#<i>` занят;
 //   - rewrite цепочки меняет detour.
 func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem {
@@ -265,6 +274,10 @@ func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem 
 			for _, t := range reach(hops[pos]) {
 				if !counted(t) || isGroup(t) {
 					continue
+				}
+				if g.handshakeDetour(t) != "" {
+					add(ctag, "chain_hop_handshake_detour", "node “"+t+"” at position "+strconv.Itoa(pos+1)+" is opened through its own server and then connects directly, past the positions below",
+						map[string]string{"node": t, "position": strconv.Itoa(pos + 1)})
 				}
 				var fields []string
 				for _, f := range chainHopLocalPortFields[typeOf(t)] {
@@ -370,6 +383,8 @@ func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem 
 		if i, ok := intercept[tag]; ok {
 			refs = append(refs, i.Below)
 		} else if d, _ := e["detour"].(string); d != "" {
+			refs = append(refs, d)
+		} else if d := g.handshakeDetour(tag); d != "" {
 			refs = append(refs, d)
 		}
 		return refs

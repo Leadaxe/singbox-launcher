@@ -14,6 +14,7 @@ func (n Node) Clone() Node {
 	n.Origin = clonePtr(n.Origin)
 	n.Body = cloneSlice(n.Body)
 	n.Detour = clonePtr(n.Detour)
+	n.HandshakeDetour = clonePtr(n.HandshakeDetour)
 	n.Hops = cloneSlice(n.Hops)
 	if n.Group != nil {
 		g := *n.Group

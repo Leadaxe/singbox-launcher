@@ -230,6 +230,11 @@ type Field struct {
 	// суффикс подписи, который поле добавляет к итоговому уровню.
 	Level     string `json:"level"`
 	LevelMark string `json:"level_mark"`
+	// OnInput — поле пишет сборка (Managed), а оно пришло в теле со входа
+	// (контракт 1.1.261). Без атрибута такой ключ снимается молча; с
+	// `drop_node` снимается УЗЕЛ с кодом: без этого ключа узел работал бы не
+	// так, как записано, а цель ключа — тег чужого списка.
+	OnInput *OnInput `json:"on_input"`
 
 	// Тексты.
 	DescEn string `json:"desc_en"`
@@ -341,7 +346,18 @@ type OnCoreUnsupported struct {
 	Code   string `json:"code"`
 }
 
-// CoreUnsupportedDropNode — действие OnCoreUnsupported: снять узел.
+// OnInput — что делать с managed-полем, пришедшим в теле узла (контракт
+// 1.1.261). Единственное действие — `drop_node`. Параметры кода: `target` —
+// значение поля.
+type OnInput struct {
+	Action string `json:"action"`
+	Code   string `json:"code"`
+	// CoreRejects — правило жёсткое, действует и на авторском теле.
+	CoreRejects bool `json:"core_rejects"`
+}
+
+// CoreUnsupportedDropNode — действие «снять узел» у OnCoreUnsupported,
+// OnInput и Relation.Action.
 const CoreUnsupportedDropNode = "drop_node"
 
 // RangeForm — требования формы-диапазона («N-M») значения awg_range, у
@@ -634,6 +650,13 @@ type Relation struct {
 	Code string      `json:"code"`
 	// CoreRejects — признак отказа ядра (контракт 1.1.87): связь жёсткая.
 	CoreRejects bool `json:"core_rejects"`
+	// Action — "drop_node" (контракт 1.1.261), только у `conflicts` поля,
+	// которое пишет сборка (Managed): пара снимает УЗЕЛ с кодом Code. Судит
+	// сборка по телу с проставленными ссылками (Registry.ManagedConflict).
+	// Reason* — причина для параметра `reason` этого кода.
+	Action   string `json:"action"`
+	ReasonEn string `json:"reason_en"`
+	ReasonRu string `json:"reason_ru"`
 }
 
 // section — секция body/common одного файла реестра, как она лежит на диске.

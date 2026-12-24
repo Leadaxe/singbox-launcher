@@ -1,0 +1,20 @@
+{
+  "_": "Сборка после rc.9 (git describe) не младше rc.6: номера rc сравниваются числами, хвост -55-g… не мешает.",
+  "core": "1.15.0-lx.1-rc.9-55-g3b33ace3b",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "w",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      }
+    ],
+    "endpoints": []
+  }
+}

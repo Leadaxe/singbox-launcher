@@ -12036,3 +12036,62 @@ Add to all, Only where missing.
   `replace_detour_chain: true` не учитывается.
 - Прежние режимы пишутся прежней записью. Версия без поля читает его как APPEND.
 - Поддержка: LxBox. Лаунчер поле игнорирует молча, как весь `detour_policy`.
+
+## 255. Контракт 1.1.261 — `handshake_detour` у узла WARP по MASQUE (24.12.2026)
+
+Решение владельца 24.12.2026: доработки ядра 1.15 — в L×Box. Норма —
+`docs/NODE_LINK.md` §5.3, ядро — SPEC 204, нужна версия `1.15.0-lx.1-rc.11`.
+
+**Правило одно: нет помощника — нет узла.** Без ключа узел работал бы, но со
+страной самого человека.
+
+**Что изменилось.**
+
+- `registry/protocols/masque.json`: поле `handshake_detour` (`managed`,
+  `min_core`, `on_core_unsupported: drop_node`, `on_input`, `conflicts` с
+  `action`) и `successor.fields.handshake_detour`.
+- Новые атрибуты реестра, `schema/registry_body.schema.json`: `on_input` — поле
+  пришло в теле узла, снимается узел; `conflicts[].action: drop_node` с
+  `reason_en` / `reason_ru` — пара снимает узел, судит сборка; `matches` — оператор
+  условия рядом с `in` и `not_in`.
+- `schema/backup.schema.json`: `handshake_detour` у узла в корне и в папке, форма
+  ссылки как у `detour`.
+- `registry/warnings.json`: `handshake_detour_unavailable` (`tag`, `target`),
+  `handshake_detour_conflict` (`tag`, `reason`), `handshake_detour_core_unsupported`
+  (`reason`), `chain_hop_handshake_detour` (`chain`, `node`, `position`). Все —
+  `error`.
+- Корпус: `node_build/` (24 кейса, формат — `node_build/README.md`),
+  `backup/v10_handshake_detour`, `body/singbox/masque_handshake_detour_in_body`,
+  `successor/handshake_detour`, `successor/core_rc9_build`.
+
+**Работа LxBox.**
+
+1. Хранить ссылку в записи узла рядом с `detour`, а не в теле; писать и читать в
+   бэкапе. Переименование, перенос, копия папки ведут её как `detour`.
+2. Цель удалена, выключена, снят её флаг — ссылку НЕ стирать.
+3. Сборка: ссылка → финальный тег до гейта реестра. Гейт и перевод в
+   `masque-client` ключ пропускают, на ядре младше `min_core` или неизвестном узел
+   снимается целиком.
+4. Не разрешилась, выключена, выпала, сам узел, кольцо —
+   `handshake_detour_unavailable`, узел выпадает. Рёбра `detour` и
+   `handshake_detour` в поиске колец — вместе. Группа, где стоит сам узел: узел
+   выходит из состава, ссылка остаётся.
+5. Пары из `conflicts` — `handshake_detour_conflict` с причиной `reason_*` на языке
+   интерфейса. `detour` судится по ссылке, личной или папки, даже если её цель
+   недоступна.
+6. Цепочка с таким узлом на позиции 2 и дальше, в том числе через группу, не
+   собирается: `chain_hop_handshake_detour`. На первой — собирается.
+7. Ключ в теле узла со входа (JSON подписки, вставка, правка тела) — узел
+   снимается. Если приложение само умеет разрешить тег, ссылку оно ставит в запись
+   и убирает ключ из тела ДО санитайзера.
+8. Импорт бэкапа узнаёт сервер с ключом по телу и цели, `docs/BACKUP.md` §9 п. 2:
+   иначе «WARP через Германию» и «WARP через Италию» с одним аккаунтом
+   схлопываются в один узел.
+9. Сравнение версий ядра: `rc.11` новее `rc.9` и `rc.10` (числом), `1.15.0-lx.1`
+   новее всех своих rc, `rc.9-55-g3b33ace3b` равна `rc.9`. Кейсы
+   `node_build/handshake_core_*` и `successor/core_rc9_build`.
+10. Прежние версии обеих сторон поле не знают: включат узел без помощника. Сказать
+    в заметках к выпуску.
+
+**Лаунчер.** Ссылку хранит, ведёт и отдаёт в бэкап, в интерфейсе не показывает. Его
+ядро 1.14: узел из вашего файла в конфиг не идёт, причина — в отчёте сборки.

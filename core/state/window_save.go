@@ -186,6 +186,9 @@ func applyUserNodeEdits(n, win, base *Node) {
 	if n.Kind == SourceKindServer && !reflect.DeepEqual(win.Detour, base.Detour) {
 		n.Detour = clonePtr(win.Detour)
 	}
+	if n.Kind == SourceKindServer && !reflect.DeepEqual(win.HandshakeDetour, base.HandshakeDetour) {
+		n.HandshakeDetour = clonePtr(win.HandshakeDetour)
+	}
 }
 
 // carryDiskVerdicts — вердикты ядра, записанные после чтения окном, для узлов

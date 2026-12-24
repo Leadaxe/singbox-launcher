@@ -15,8 +15,8 @@ import (
 
 // LinkGraph — включённые узлы, группы, цепочки и Направления под тегами сборки.
 //
-// Рёбра двух видов. Названные: detour (личный и общий папки), позиции цепочки,
-// члены группы (папка или подписка целиком тоже), опции Направления.
+// Рёбра двух видов. Названные: detour (личный и общий папки), handshake_detour,
+// позиции цепочки, члены группы (папка или подписка целиком тоже), опции Направления.
 // Отобранные: узлы, которых Направление или свёртка берёт фильтром. Кольцо из
 // названных — всегда ошибка. Кольцо через отбор сборка обычно разбирает сама —
 // не предлагает узел в Направлении, через которое он ходит (решение владельца
@@ -143,6 +143,10 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 			if to := resolve([]configtypes.NodeLink{*n.CanonicalDetour}); len(to) == 1 {
 				e.m["detour"] = to[0]
 			}
+		case n.CanonicalHandshakeDetour != nil:
+			if to := resolve([]configtypes.NodeLink{*n.CanonicalHandshakeDetour}); len(to) == 1 {
+				e.m[handshakeDetourKey] = to[0]
+			}
 		}
 	}
 
@@ -162,6 +166,9 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 				continue // цепочка без позиции
 			}
 			detour, _ := e.m["detour"].(string)
+			if detour == "" {
+				detour = e.handshakeDetour()
+			}
 			if (noGroups && n.Scheme == configtypes.SchemeGroup) || (detour != "" && (detour == d.Tag || detour == d.TwinOf)) {
 				continue
 			}
@@ -364,8 +371,8 @@ func (g *LinkGraph) settle(before *LinkGraph) []RingStep {
 		if ring == nil {
 			return nil
 		}
-		closing := ring[len(ring)-1]
-		if closing.kind != "member" && before != nil {
+		breaks := ringBreaks(ring)
+		if breaks[0].kind != "member" && before != nil {
 			for i, r := range ring {
 				edge := linkEdge{r.from.tag, r.ref}
 				if !before.edges[edge] && !before.picks[edge] {
@@ -373,7 +380,9 @@ func (g *LinkGraph) settle(before *LinkGraph) []RingStep {
 				}
 			}
 		}
-		breakRing(closing, drop, drop, noWarn)
+		for _, r := range breaks {
+			breakRing(r, drop, drop, drop, noWarn)
+		}
 	}
 }
 

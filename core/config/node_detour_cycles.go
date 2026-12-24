@@ -3,8 +3,6 @@ package config
 // Кольца и висячие ссылки detour между узлами до сборки селекторов.
 
 import (
-	"strings"
-
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -48,8 +46,7 @@ func sanitizeNodeDetours(nodes []*ParsedNode) []*ParsedNode {
 		if n == nil || n.Outbound == nil {
 			continue
 		}
-		d, _ := n.Outbound["detour"].(string)
-		d = strings.TrimSpace(d)
+		d := nodeDetourTarget(n)
 		if d == "" {
 			continue
 		}

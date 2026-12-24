@@ -170,6 +170,7 @@ func repointRecordLinks(src *corestate.Source, oldID, newID string) {
 	}
 	fixNode := func(n *corestate.Node) {
 		fix(n.Detour)
+		fix(n.HandshakeDetour)
 		for j := range n.Hops {
 			fix(&n.Hops[j])
 		}

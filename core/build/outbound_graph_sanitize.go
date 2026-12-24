@@ -26,6 +26,9 @@
 //     если цель — исчезнувший селектор шаблона (выключили мульти-VPN) или
 //     выше по конвейеру баг: недоступную цель канонического detour снимает
 //     резолв NodeLink (core/config/nodelink_resolve.go);
+//     handshake_detour на несуществующий тег — запись удаляется целиком с
+//     кодом handshake_detour_unavailable (контракт 1.1.261): без ключа узел
+//     молча вышел бы со своей страной;
 //  2. группа: участники-призраки исключаются; пустая группа удаляется;
 //     default вне состава заменяется первым участником;
 //  3. цепочка: позиция на несуществующий тег ИЛИ другая цепочка на позиции
@@ -37,7 +40,10 @@
 //     position 0») — check это не ловит, падает только run;
 //  5. кольцо по любым рёбрам (member → позиция цепочки → …) разрывается по
 //     ребру, замкнувшему цикл; кольцо, замкнувшееся ребром detour, разрывается
-//     выбросом носителя — снять detour значило бы тот же тихий direct;
+//     выбросом носителя — снять detour значило бы тот же тихий direct.
+//     Кольцо со ссылкой handshake_detour рвётся одинаково, с какого бы узла его
+//     ни нашли (ringBreaks): есть в нём группа — узел выходит из её состава,
+//     нет — выпадают все носители ссылок;
 //  7. цепочка как перезапись detour (SPEC 165 ядра, только когда ядро цели
 //     её делает): конфликт места, кольцо через хоп, локальный порт, занятый
 //     тег хопа, rewrite с detour снимают цепочку — outbound_graph_chain_detour.go;
@@ -73,7 +79,7 @@ type graphEntry struct {
 type graphRef struct {
 	from *graphEntry
 	ref  string
-	kind string // "detour" | "member" | "chain"
+	kind string // "detour" | "handshake_detour" | "member" | "chain"
 }
 
 // refs — рёбра записи в порядке обхода.
@@ -89,6 +95,9 @@ func (e *graphEntry) refs() []graphRef {
 	if d, _ := e.m["detour"].(string); d != "" {
 		out = append(out, graphRef{e, d, "detour"})
 	}
+	if d := e.handshakeDetour(); d != "" {
+		out = append(out, graphRef{e, d, handshakeDetourKey})
+	}
 	return out
 }
 
@@ -100,6 +109,15 @@ func (e *graphEntry) typ() string {
 func (e *graphEntry) isGroup() bool {
 	t := e.typ()
 	return t == "selector" || t == "urltest"
+}
+
+// handshakeDetourKey — ключ узла, чей туннель открывается через другой узел
+// (контракт 1.1.261).
+const handshakeDetourKey = "handshake_detour"
+
+func (e *graphEntry) handshakeDetour() string {
+	d, _ := e.m[handshakeDetourKey].(string)
+	return d
 }
 
 func (e *graphEntry) isChain() bool { return e.typ() == "chain" }
@@ -248,27 +266,34 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bo
 		strippedByKey[key].Nodes = append(strippedByKey[key].Nodes, e.tag)
 	}
 
-	// dropChain — правило 7: цепочка снята конфликтом перехвата, запись в
-	// отчёт с кодом на источник цепочки.
+	// dropCoded — выброс записи с кодом реестра в отчёт на её источник.
 	var warnings []GraphWarning
-	dropChain := func(c *graphEntry, code string, params map[string]string, why string) {
-		if c.dropped {
+	dropCoded := func(e *graphEntry, code string, params map[string]string, why string) {
+		if e.dropped {
 			return
 		}
-		drop(c, why)
-		origin := cache.NodeOrigins[c.tag]
+		drop(e, why)
+		origin := cache.NodeOrigins[e.tag]
+		warnings = append(warnings, GraphWarning{
+			SourceID:    origin.SourceID,
+			SourceLabel: origin.SourceLabel,
+			Subject:     e.tag,
+			Code:        code,
+			Params:      params,
+			Reason:      why,
+		})
+	}
+	// dropChain — правило 7: цепочка снята конфликтом перехвата.
+	dropChain := func(c *graphEntry, code string, params map[string]string, why string) {
 		p := map[string]string{"chain": c.tag}
 		for k, v := range params {
 			p[k] = v
 		}
-		warnings = append(warnings, GraphWarning{
-			SourceID:    origin.SourceID,
-			SourceLabel: origin.SourceLabel,
-			Subject:     c.tag,
-			Code:        code,
-			Params:      p,
-			Reason:      why,
-		})
+		dropCoded(c, code, p, why)
+	}
+	// dropHandshake — узел, которому не через кого открыться.
+	dropHandshake := func(e *graphEntry, why string) {
+		dropCoded(e, "handshake_detour_unavailable", map[string]string{"tag": e.tag, "target": e.handshakeDetour()}, why)
 	}
 
 	// Fixpoint: каждое исправление может открыть следующее. Верхняя граница —
@@ -280,14 +305,14 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, chainDetour bo
 			if e.dropped || e.m == nil {
 				continue
 			}
-			if sanitizeEntryRefs(e, byTag, finalTags, drop, stripDetour, warn) {
+			if sanitizeEntryRefs(e, byTag, finalTags, drop, stripDetour, dropHandshake, warn) {
 				changed = true
 			}
 		}
 		if pruneChainLeavesUnderGroups(entries, byTag, warn) {
 			changed = true
 		}
-		if breakDependencyCycle(entries, byTag, drop, dropDetourCarrier, warn) {
+		if breakDependencyCycle(entries, byTag, drop, dropDetourCarrier, dropHandshake, warn) {
 			changed = true
 		}
 		// Правило 7 — только на устоявшемся графе: висячие ссылки и кольца по
@@ -326,7 +351,7 @@ type graphLosses struct {
 
 // sanitizeEntryRefs — правила 1–3 для одной записи. Возвращает true, если
 // что-то изменилось.
-func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags map[string]bool, drop func(*graphEntry, string), stripDetour func(*graphEntry, string), warn warnFunc) bool {
+func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags map[string]bool, drop func(*graphEntry, string), stripDetour, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
 	changed := false
 
 	// Контракт 1.1.171: висячий detour снимается, узел остаётся, источник
@@ -335,6 +360,10 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 		warn("build: %q has detour target %q missing from the final config — hop removed, the node connects directly (detour_unavailable)", e.tag, d)
 		stripDetour(e, d)
 		changed = true
+	}
+	if d := e.handshakeDetour(); d != "" && !finalTags[d] {
+		dropHandshake(e, "it is opened through “"+d+"”, which is not in the final config")
+		return true
 	}
 
 	switch {
@@ -507,18 +536,48 @@ func findRing(starts []*graphEntry, byTag map[string]*graphEntry, to string) []g
 // breakDependencyCycle — правило 5: DFS по рёбрам detour/member/позиция.
 // Разрывает ПЕРВОЕ найденное кольцо (по ребру, замкнувшему цикл) и
 // возвращает true; фикспойнт-цикл вызовет её снова, пока колец не останется.
-func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string), warn warnFunc) bool {
+func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
 	ring := findRing(entries, byTag, "")
 	if ring == nil {
 		return false
 	}
-	breakRing(ring[len(ring)-1], drop, dropDetourCarrier, warn)
+	for _, found := range ringBreaks(ring) {
+		breakRing(found, drop, dropDetourCarrier, dropHandshake, warn)
+	}
 	return true
 }
 
-// breakRing разрывает кольцо по замкнувшему его ребру found.
-func breakRing(found graphRef, drop func(*graphEntry, string), dropDetourCarrier func(*graphEntry, string), warn warnFunc) {
+// ringBreaks — рёбра, по которым рвётся кольцо: замкнувшее его, а в кольце со
+// ссылкой handshake_detour — состав ближайшей перед ней группы, без групп — все
+// ссылки detour и handshake_detour кольца.
+func ringBreaks(ring []graphRef) []graphRef {
+	at := -1
+	for i, r := range ring {
+		if r.kind == handshakeDetourKey {
+			at = i
+		}
+	}
+	if at < 0 {
+		return ring[len(ring)-1:]
+	}
+	var out []graphRef
+	for i := range ring {
+		r := ring[(at-i+len(ring))%len(ring)]
+		switch r.kind {
+		case "member":
+			return []graphRef{r}
+		case "detour", handshakeDetourKey:
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// breakRing разрывает кольцо по ребру found.
+func breakRing(found graphRef, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) {
 	switch found.kind {
+	case handshakeDetourKey:
+		dropHandshake(found.from, "it is opened through “"+found.ref+"”, and the way from there leads back to it")
 	case "detour":
 		// SPEC 113-B: снять detour значило бы отправить трафик носителя напрямую
 		// — молча и вопреки настройке. Выбрасывается носитель.

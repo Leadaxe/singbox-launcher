@@ -107,6 +107,9 @@ func decode10Source(in Source10, ruleGroup func(node int) bool) (decodedSource, 
 		Origin:  in.Origin,
 		Body:    in.Body,
 		Detour:  in.Detour,
+
+		HandshakeDetour: in.HandshakeDetour,
+
 		Hops:    in.Hops,
 		Group:   in.Group,
 		Service: in.Service,
@@ -647,6 +650,7 @@ func normalizeMemberLinks10(s *state.State, merged *mergedInfo, rootNames []stri
 			continue
 		}
 		fix(n.Detour)
+		fix(n.HandshakeDetour)
 		for i := range n.Hops {
 			fix(&n.Hops[i])
 		}

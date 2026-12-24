@@ -108,6 +108,7 @@
 - **The machine's file list** does not show unfinished rule set downloads.
 
 #### Servers
+- **WARP opened through another server, from an L×Box backup.** L×Box can open WARP through a server in another country, so that websites see that country. The launcher keeps this setting and gives it back in its own backup, but its core cannot do this yet, so such a server is left out of the config and the build report says why. It is never turned on without the setting: it would exit in your own country.
 - **OpenVPN profiles.** An `.ovpn` file or its text pasted into the Add field becomes a server, together with its certificates, keys and backup servers. A profile without a username and password is added too: fill them in on the server's **Settings** tab. If a profile cannot work here (TAP, a key protected by a passphrase, XOR obfuscation, a one-time code), the app says why.
 - **OpenVPN in Add server** and on the server's **Settings** tab: address, username and password, certificates and keys, tls-auth and tls-crypt, ciphers, compression, MTU, backup servers. **Load .ovpn file…** fills the form from a profile.
 - **A subscription can serve a file instead of a list:** an `.ovpn` profile or a WireGuard / AmneziaWG `.conf`. Such an address used to end with a decoding error.
@@ -257,6 +258,7 @@
 - **В списке файлов машины** не видно недокачанных наборов правил.
 
 #### Серверы
+- **WARP через другой сервер из бэкапа L×Box.** L×Box умеет открывать WARP через сервер в другой стране, чтобы сайты видели эту страну. Лаунчер хранит эту настройку и отдаёт её в своём бэкапе, но его ядро так пока не умеет, поэтому такой сервер в конфиг не попадает, а причину называет отчёт сборки. Без этой настройки он не включается: иначе сайты видели бы вашу собственную страну.
 - **Профили OpenVPN.** Файл `.ovpn` или его текст, вставленный в поле добавления, становится сервером вместе с сертификатами, ключами и запасными серверами. Профиль без логина и пароля тоже добавляется: впишите их на вкладке **Settings** сервера. Если профиль здесь работать не может (TAP, ключ под паролем, XOR-обфускация, одноразовый код), программа говорит почему.
 - **OpenVPN в Add server** и на вкладке **Settings** сервера: адрес, логин и пароль, сертификаты и ключи, tls-auth и tls-crypt, шифры, сжатие, MTU, запасные серверы. **Load .ovpn file…** заполняет форму из профиля.
 - **Подписка может отдавать файл вместо списка:** профиль `.ovpn` или `.conf` WireGuard / AmneziaWG. Раньше обновление такого адреса кончалось ошибкой декодирования.

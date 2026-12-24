@@ -22,6 +22,9 @@
 //     остаётся и ходит напрямую, источник получает detour_unavailable. Не
 //     молча: предупреждение называет цель и узлы. detour на самого себя и
 //     кольца detour — по-прежнему fail-closed (это не недоступная цель).
+//   - handshake_detour — FAIL-CLOSED (контракт 1.1.261): без этой цели узел
+//     вышел бы со своей страной, поэтому выпадает сам узел
+//     (handshake_detour.go);
 //   - позиции цепочек — FAIL-CLOSED: маршрут без хопа — другой маршрут,
 //     цепочка выпадает целиком.
 //   - члены Auto — PRUNE: битый или выключенный член выпадает из состава с
@@ -589,6 +592,15 @@ func ApplyCanonicalNodeLinks(
 				if n == nil || dropped[n] || stripped[n] {
 					continue
 				}
+				if w := resolveHandshakeDetour(n, targets, dropped); w != nil {
+					dropped[n] = true
+					at := addr(n, w.Text)
+					at.Code, at.Params = w.Code, w.Params
+					warnings = append(warnings, at)
+					debuglog.WarnLog("nodelink: %s", w.Text)
+					changed = true
+					continue
+				}
 				reason, lostTarget := resolveCanonicalDetour(n, targets, dropped)
 				if reason == "" {
 					continue
@@ -617,6 +629,15 @@ func ApplyCanonicalNodeLinks(
 			}
 		}
 	}
+	for _, n := range allNodes {
+		if w := handshakeDetourConflict(n); w != nil {
+			dropped[n] = true
+			at := addr(n, w.Text)
+			at.Code, at.Params = w.Code, w.Params
+			warnings = append(warnings, at)
+			debuglog.WarnLog("nodelink: %s", w.Text)
+		}
+	}
 	resolveDetours()
 
 	// Кольца detour: то, что осталось после фикспойнта и ходит по кругу.
@@ -628,8 +649,11 @@ func ApplyCanonicalNodeLinks(
 			w.Code = codeSourceDetourCycle
 			w.Params = map[string]string{"tag": n.Tag}
 			w.Text = registryWarningText(w.Code, w.Params, reason)
+			if u := handshakeDetourUnavailable(n); u != nil {
+				w.Code, w.Params, w.Text = u.Code, u.Params, u.Text
+			}
 			warnings = append(warnings, w)
-			debuglog.WarnLog("nodelink: %s", reason)
+			debuglog.WarnLog("nodelink: %s", w.Text)
 		}
 		resolveDetours()
 	}
@@ -922,8 +946,8 @@ func detourMissingNodeList(nodes []string) string {
 	return strings.Join(nodes[:shown], ", ") + ", …"
 }
 
-// detectCanonicalDetourCycles — участники колец по рёбрам detour среди
-// живых узлов. Граф функциональный (у узла не больше одного detour), поэтому
+// detectCanonicalDetourCycles — участники колец по рёбрам detour и
+// handshake_detour (nodeDetourTarget) среди живых узлов. Граф функциональный (у узла не больше одного detour), поэтому
 // обход тривиален: идём по единственному ребру, пока не упрёмся в уже
 // посещённое.
 func detectCanonicalDetourCycles(allNodes []*ParsedNode, dropped map[*ParsedNode]bool) []*ParsedNode {
@@ -978,8 +1002,7 @@ func detectCanonicalDetourCycles(allNodes []*ParsedNode, dropped map[*ParsedNode
 			if cur.Outbound == nil {
 				break
 			}
-			next, _ := cur.Outbound["detour"].(string)
-			next = strings.TrimSpace(next)
+			next := nodeDetourTarget(cur)
 			if next == "" {
 				break
 			}

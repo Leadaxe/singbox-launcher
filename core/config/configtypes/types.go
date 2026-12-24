@@ -324,6 +324,10 @@ type CanonicalNode struct {
 	OriginKind string
 	// Detour — личный detour узла (server only).
 	Detour *NodeLink
+	// HandshakeDetour — через кого открывается туннель узла (server only,
+	// контракт 1.1.261): дальше трафик идёт напрямую. Цель недоступна — узел
+	// в конфиг не идёт.
+	HandshakeDetour *NodeLink
 	// Hops — позиции цепочки, ближний первым (chain only).
 	Hops []NodeLink
 	// Group — провайдерская группа (auto only).
@@ -1070,6 +1074,9 @@ type ParsedNode struct {
 	// CanonicalDetour — личный detour узла из канона v7 (NodeLink).
 	// Резолвится единым резолвом на проходе 2; в body не запекается.
 	CanonicalDetour *NodeLink
+	// CanonicalHandshakeDetour — ссылка handshake_detour записи узла; тем же
+	// резолвом и на тех же условиях, что CanonicalDetour.
+	CanonicalHandshakeDetour *NodeLink
 	// CanonicalLink — та же идентичность, но у КАЖДОГО узла канона, а не
 	// только у носителя секций (SPEC 132).
 	//

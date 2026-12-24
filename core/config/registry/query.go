@@ -4,6 +4,7 @@ package registry
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -235,6 +236,40 @@ func (r *Registry) YieldsTo(scheme, with string, body map[string]interface{}) []
 	return out
 }
 
+// ManagedConflict — связь `conflicts` с `action: drop_node` (контракт
+// 1.1.261) у поля path, которое пишет сборка, действующая при этом теле: такая
+// пара снимает узел. body — тело с проставленными ссылками (сам path, detour).
+// nil — поле в теле не задано или пары нет. Трактовка связи — как у YieldsTo.
+func (r *Registry) ManagedConflict(scheme, path string, body map[string]interface{}) *Relation {
+	f, ok := r.Field(scheme, path)
+	if !ok || !f.Managed {
+		return nil
+	}
+	if _, present := bodyValue(body, path); !present {
+		return nil
+	}
+	for i := range f.Conflicts {
+		c := &f.Conflicts[i]
+		if c.Action != CoreUnsupportedDropNode || !c.When.HoldsOn(body) {
+			continue
+		}
+		if _, present := bodyValue(body, c.With); !present {
+			continue
+		}
+		unless := false
+		for _, u := range c.UnlessSet {
+			if _, present := bodyValue(body, u); present {
+				unless = true
+				break
+			}
+		}
+		if !unless {
+			return c
+		}
+	}
+	return nil
+}
+
 // FieldsWithBuildTag — корневые поля тела схемы, которым нужна сборка ядра
 // с тегом tag (`build_tag`), в порядке тела. Так форма узнаёт набор полей
 // расширения (AmneziaWG: with_awg) из реестра, а не своим списком.
@@ -448,6 +483,13 @@ func (c *Condition) HoldsOn(body map[string]interface{}) bool {
 			}
 			if list, ok := op["not_in"].([]interface{}); ok {
 				if present && printedIn(list, got) {
+					return false
+				}
+				continue
+			}
+			if pattern, ok := op["matches"].(string); ok {
+				re, err := regexp.Compile(pattern)
+				if err != nil || !present || !re.MatchString(fmt.Sprintf("%v", got)) {
 					return false
 				}
 				continue
@@ -747,6 +789,9 @@ func (f *Field) ruleCoreRejects(code string) bool {
 	}
 	if f.OnItemFailure != nil {
 		see(f.OnItemFailure.Code, f.OnItemFailure.CoreRejects)
+	}
+	if f.OnInput != nil {
+		see(f.OnInput.Code, f.OnInput.CoreRejects)
 	}
 	if f.DefaultWhen != nil {
 		see(f.DefaultWhen.Code, f.DefaultWhen.CoreRejects)

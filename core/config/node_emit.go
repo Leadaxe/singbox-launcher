@@ -428,6 +428,9 @@ func stampTagAndDetour(body []byte, node *ParsedNode) (string, error) {
 				yieldBodyToDetour(obj, node.Scheme, node.Authored)
 			}
 		}
+		if d, _ := node.Outbound[buildHandshakeDetourField].(string); strings.TrimSpace(d) != "" {
+			obj.setLast(buildHandshakeDetourField, marshalJSONStringRaw(strings.TrimSpace(d)))
+		}
 	}
 	return string(obj.encode()), nil
 }

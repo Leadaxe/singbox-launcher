@@ -140,6 +140,7 @@ type emittedSelector struct {
 	Type      string   `json:"type"`
 	Default   string   `json:"default"`
 	Detour    string   `json:"detour"`
+	Handshake string   `json:"handshake_detour"`
 	Outbounds []string `json:"outbounds"`
 }
 
@@ -181,6 +182,9 @@ func emptiedDirectionRiders(states map[string]string, emitted []string, nodes []
 	var out []DetourCycle
 	for _, e := range entries {
 		d := strings.TrimSpace(e.Detour)
+		if d == "" {
+			d = strings.TrimSpace(e.Handshake)
+		}
 		if d == "" {
 			continue
 		}
@@ -243,13 +247,20 @@ func selectorEmptyState(sel emittedSelector, opts DirectionBuildOptions) string 
 	return directionStateDirect
 }
 
-// nodeDetourTarget — цель detour узла. Пусто, если её нет.
+// nodeDetourTarget — узел, через который ходит или открывается n: цель detour,
+// а без него — handshake_detour (вместе они не бывают, пара снимает узел).
+// Пусто, если её нет. Для колец оба ребра одинаковы: ядро отвергает и то, и
+// другое.
 func nodeDetourTarget(n *ParsedNode) string {
 	if n == nil || n.Outbound == nil {
 		return ""
 	}
-	d, _ := n.Outbound["detour"].(string)
-	return strings.TrimSpace(d)
+	for _, key := range []string{buildDetourField, buildHandshakeDetourField} {
+		if d, _ := n.Outbound[key].(string); strings.TrimSpace(d) != "" {
+			return strings.TrimSpace(d)
+		}
+	}
+	return ""
 }
 
 // dropNodesDetouringThroughGroup убирает из отобранного состава узлы,
