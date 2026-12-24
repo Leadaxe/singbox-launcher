@@ -226,7 +226,8 @@ func TestOwnModelKeepsItsKey(t *testing.T) {
 	if _, results, _ := fields(sent[1]); results[0]["body"] != nil || results[0]["status"] != json.Number("403") {
 		t.Errorf("the refusal of a key: %v", results)
 	}
-	if last := v.Entries[len(v.Entries)-1]; last.Notice != NoticeOwnModel || !v.CanRetry || last.Path != "" {
+	if last := v.Entries[len(v.Entries)-1]; last.Notice != NoticeOwnModel || !v.CanRetry || last.Path != "" ||
+		last.Detail != "refused for the key ***…" {
 		t.Errorf("the card of the refusal: %+v", last)
 	}
 

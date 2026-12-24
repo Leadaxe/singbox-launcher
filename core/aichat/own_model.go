@@ -467,7 +467,16 @@ const (
 type ListedModel struct {
 	Name  string `json:"name"`
 	Tools *bool  `json:"tools,omitempty"`
+	// Context — the context window in tokens, 0 — the service does not say.
+	Context int `json:"context,omitempty"`
 }
+
+// MinContext — tokens: the instructions of the chat server and the data of the
+// conversation do not fit in a smaller window.
+const MinContext = 128000
+
+// SmallContext — the service says that the window is too small.
+func (m ListedModel) SmallContext() bool { return m.Context > 0 && m.Context < MinContext }
 
 // ModelList — the models of a service. Address — the one that answered: it may
 // differ from the entered one by its path.
@@ -529,8 +538,10 @@ func (m *modelCaller) list(ctx context.Context, own ownModel) ModelList {
 func modelsIn(raw []byte) []ListedModel {
 	var j struct {
 		Data []struct {
-			ID         string    `json:"id"`
-			Parameters *[]string `json:"supported_parameters"`
+			ID string `json:"id"`
+			// Not of the format of OpenAI: another service may put anything here.
+			Parameters any `json:"supported_parameters"`
+			Context    any `json:"context_length"`
 		} `json:"data"`
 	}
 	if json.Unmarshal(raw, &j) != nil {
@@ -545,9 +556,12 @@ func modelsIn(raw []byte) []ListedModel {
 		}
 		seen[name] = true
 		one := ListedModel{Name: name}
-		if d.Parameters != nil {
+		if n, ok := d.Context.(float64); ok && n > 0 && n < 1e12 {
+			one.Context = int(n)
+		}
+		if parameters, ok := d.Parameters.([]any); ok {
 			tools := false
-			for _, p := range *d.Parameters {
+			for _, p := range parameters {
 				tools = tools || p == "tools"
 			}
 			one.Tools = &tools

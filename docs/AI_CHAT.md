@@ -166,8 +166,8 @@ says that there is no connection.
 With your own model "then the AI service" in the table means the service you chose, reached from this computer with your
 key. Requests to the model go only to the address of that service: for Google it is built into the launcher
 (`generativelanguage.googleapis.com`), a custom address is entered by you. The address is never taken from the chat server
-and never sent to it. The key of one service is not sent to the address of another, and the launcher does not follow a
-redirect with a key. An address that begins with `http://` works too, but then the key and the conversation go without
+and never sent to it. The key of one service is not sent to the address of another. To show the list of models, the launcher asks the service
+for it with your key as soon as the address and the key are entered. The launcher does not follow a redirect with a key. An address that begins with `http://` works too, but then the key and the conversation go without
 encryption.
 
 ### Kinds of data
@@ -230,7 +230,8 @@ the computer. The launcher deletes them itself when there is nothing to take bac
 - Reported answers with their questions, for 30 days.
 - For each promo code: when it was activated and last used, how many messages it sent and how much of its limit is
   spent.
-- Your Google key is not there. What Google keeps of the requests of your own model is set by its terms for your account.
+- Your keys of AI services are not there. The service you chose for your own model keeps requests and answers: Google —
+  under its terms; your own address — by the rules of its owner.
 - The AI service keeps requests and answers for up to 30 days under its own rules.
 
 Turning the chat off erases the conversation on the computer only; on the server it stays until its term.

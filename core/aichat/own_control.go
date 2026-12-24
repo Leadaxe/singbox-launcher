@@ -501,7 +501,10 @@ func (c *Controller) exchange(x *exchange) *reply {
 			}
 			if own != nil {
 				r.provider, r.words = own.name(), words
-				if own.service().Custom && r.detail == "" && r.modelStatus > 0 {
+				// The chat server gives no words back when it takes a refusal for a
+				// bad key.
+				byKey := r.modelStatus == http.StatusUnauthorized || r.modelStatus == http.StatusForbidden
+				if r.detail == "" && (byKey || own.service().Custom && r.modelStatus > 0) {
 					r.detail = words
 				}
 			}
@@ -653,7 +656,10 @@ type ModelCheck struct {
 	Path  PathKind      `json:"path,omitempty"`
 	// Offline — the chat server was lost meanwhile. Message — its words, Detail
 	// — those of the provider.
-	Offline bool       `json:"offline,omitempty"`
+	Offline bool `json:"offline,omitempty"`
+	// Stops — the reason is not of this model: the key, the connection, the chat
+	// server; the models after it were not asked.
+	Stops   bool       `json:"stops,omitempty"`
 	Message string     `json:"message,omitempty"`
 	Detail  string     `json:"detail,omitempty"`
 	RetryAt *time.Time `json:"retry_at,omitempty"`
@@ -668,7 +674,8 @@ type LinkCheck struct {
 	// Provider — the name of the service of the own model.
 	Provider string `json:"provider,omitempty"`
 	// Models — an outcome for every model asked so far, in turn. Model — for the
-	// service as a whole: the first one that fits, otherwise the last one.
+	// service as a whole: the one the check stopped at, the first one that fits or
+	// the last one.
 	Models []ModelCheck `json:"models,omitempty"`
 	Model  *ModelCheck  `json:"model,omitempty"`
 }
@@ -760,10 +767,10 @@ func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
 		if !current() {
 			break
 		}
-		m.Model = name
+		m.Model, m.Stops = name, !more
 		// A new slice: the one before is being drawn.
 		check.Models = append(append([]ModelCheck(nil), check.Models...), m)
-		if check.Model == nil || !check.Model.Tools {
+		if check.Model == nil || !check.Model.Tools || m.Stops {
 			this := m
 			check.Model = &this
 		}

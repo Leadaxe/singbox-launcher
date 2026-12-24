@@ -115,7 +115,11 @@ func modelLine(name string, m chatcore.ModelCheck) fyne.CanvasObject {
 		}
 		return linkLine(resultIcon(m.Tools), parts(locale.Tf("%s: answers", name)), note)
 	case chatcore.ModelRefused:
-		return linkLine(resultIcon(false), parts(locale.Tf("%s: refused", name)), checkReason(m))
+		note := "" // of this model only: it is in its row
+		if m.Stops {
+			note = checkReason(m)
+		}
+		return linkLine(resultIcon(false), parts(locale.Tf("%s: refused", name)), note)
 	default:
 		return linkLine(resultIcon(false), locale.Tf("%s: could not be checked", name), checkReason(m))
 	}

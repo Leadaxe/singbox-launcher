@@ -202,8 +202,7 @@ func (v *modelsView) row(n int, name string, remove func()) fyne.CanvasObject {
 		short(hint(locale.T("Fits")))
 	case m.State == chatcore.ModelAnswers:
 		short(red(locale.T("Cannot call functions")))
-	case m.State == chatcore.ModelNoConnection:
-		texts.Add(red(strings.TrimSpace(locale.T("No connection") + ". " + noLinkAdvice(m.Path))))
+	case m.Stops: // the reason is under the buttons, once
 	default:
 		texts.Add(red(checkReason(m)))
 	}
@@ -302,24 +301,31 @@ func (f *modelField) draw() {
 	}
 	found, exact := f.found()
 	if name != "" && !exact {
-		f.rows.Add(f.option(theme.ContentAddIcon(), locale.Tf("Add “%s”", name), name, nil))
+		f.rows.Add(f.option(theme.ContentAddIcon(), locale.Tf("Add “%s”", name), name, ""))
 	}
 	for i, m := range found {
 		if i == modelsShown {
 			f.rows.Add(hint(locale.Tf("Shown %d of %d. Type to narrow the list.", modelsShown, len(found))))
 			break
 		}
-		f.rows.Add(f.option(nil, m.Name, m.Name, m.Tools))
+		flaw := ""
+		switch {
+		case m.Tools != nil && !*m.Tools:
+			flaw = locale.T("Cannot call functions")
+		case m.SmallContext():
+			flaw = locale.T("Small context window")
+		}
+		f.rows.Add(f.option(nil, m.Name, m.Name, flaw))
 	}
 }
 
-func (f *modelField) option(icon fyne.Resource, text, name string, tools *bool) fyne.CanvasObject {
+func (f *modelField) option(icon fyne.Resource, text, name, flaw string) fyne.CanvasObject {
 	var left, right fyne.CanvasObject
 	if icon != nil {
 		left = iconBeside(icon, 7, 4)
 	}
-	if tools != nil && !*tools {
-		label := hint(locale.T("Cannot call functions"))
+	if flaw != "" {
+		label := hint(flaw)
 		label.Wrapping = fyne.TextWrapOff
 		right = container.NewCenter(label)
 	}

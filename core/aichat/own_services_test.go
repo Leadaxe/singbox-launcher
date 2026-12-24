@@ -76,7 +76,7 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	googleURL, _ := url.Parse(googleStand.URL)
 	custom, foreign := &customService{}, &customService{}
 	listed := func(w http.ResponseWriter, _ string) {
-		_, _ = w.Write([]byte(`{"data":[{"id":"models/a","supported_parameters":["tools"]},{"id":"b","supported_parameters":[]},{"id":"c"},{"id":"bad name"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"id":"models/a","supported_parameters":["tools"]},{"id":"b","supported_parameters":[],"context_length":32768},{"id":"c","supported_parameters":null,"context_length":128000},{"id":"bad name"}]}`))
 	}
 	custom.list, foreign.list = listed, listed
 	stand, far := httptest.NewServer(custom), httptest.NewServer(foreign)
@@ -149,7 +149,8 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	in.Address, in.Key = address+"/models/", " "+testCustomKey+"\n"
 	got := c.ListModels(context.Background(), in)
 	if got.State != ListReceived || got.Address != address+"/v1" || len(got.Models) != 3 || got.Models[0].Name != "a" ||
-		!*got.Models[0].Tools || *got.Models[1].Tools || got.Models[2].Tools != nil {
+		!*got.Models[0].Tools || *got.Models[1].Tools || got.Models[2].Tools != nil ||
+		got.Models[0].SmallContext() || !got.Models[1].SmallContext() || got.Models[2].SmallContext() {
 		t.Fatalf("the list: %+v", got)
 	}
 	// An address without a path: the refusal of a guessed path is not the end, that
@@ -206,7 +207,7 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	}
 	server.script(ask, refused(403), ask, fits, ask, strings.Replace(fits, `"tools":true`, `"tools":false`, 1))
 	check := c.CheckLink(&in, func(LinkCheck) {})
-	if len(check.Models) != 3 || check.Models[0].State != ModelRefused || !strings.Contains(check.Models[0].Detail, "gemini-x is not for ***") ||
+	if len(check.Models) != 3 || check.Models[0].State != ModelRefused || check.Models[0].Stops || !strings.Contains(check.Models[0].Detail, "gemini-x is not for ***") ||
 		!check.Models[1].Tools || check.Models[2].State != ModelAnswers || check.Models[2].Tools || check.Model.Model != "b" {
 		t.Fatalf("the check: %+v", check.Models)
 	}
@@ -245,13 +246,21 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	custom.status = map[string]int{"gemini-x": 401}
 	_, _, _ = custom.take()
 	server.script(ask, refused(401))
-	if check = c.CheckLink(&in, func(LinkCheck) {}); len(check.Models) != 1 {
+	if check = c.CheckLink(&in, func(LinkCheck) {}); len(check.Models) != 1 || !check.Model.Stops ||
+		check.Model.Detail != "gemini-x is not for ***" {
 		t.Errorf("the check after a bad key: %+v", check.Models)
 	}
 	say("third", ask, refused(401))
 	if asked, _, _ = custom.take(); !reflect.DeepEqual(asked, []string{"gemini-x", "gemini-x"}) {
 		t.Errorf("a bad key does not stop the queue: %q", asked)
 	}
+
+	custom.status = nil
+	server.script(ask, fits, `{"v":1,"error":{"code":"budget_exhausted","message":"No more today."}}`)
+	if check = c.CheckLink(&in, func(LinkCheck) {}); len(check.Models) != 2 || check.Models[0].Stops || !check.Model.Stops || check.Model.State != ModelFailed {
+		t.Errorf("the check after a refusal of the chat server: %+v", check.Models)
+	}
+	_, _, _ = custom.take()
 
 	// A redirect of a step is not followed either.
 	custom.status = map[string]int{"gemini-x": 302}

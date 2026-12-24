@@ -9035,9 +9035,6 @@
   "Open %s": {
     "value": "Открыть %s"
   },
-  "No connection": {
-    "value": "Нет связи"
-  },
   "The key does not go to our server. The conversation is kept there for 30 days.": {
     "value": "Ключ на наш сервер не уходит. Разговор хранится там 30 дней."
   },
@@ -9054,5 +9051,8 @@
   },
   "The service sent a list: 1 model": {
     "value": "Сервис отдал список: 1 модель"
+  },
+  "Small context window": {
+    "value": "Маленькое окно контекста"
   }
 }
