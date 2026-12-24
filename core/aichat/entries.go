@@ -206,6 +206,8 @@ type entry struct {
 	// the calls after this part, nil once the next one has them.
 	offset int
 	rest   []Call
+	// restUses — the keys of rest, see prepareCalls.
+	restUses [][]KeyUse
 	// carry — the results of the parts before, as they go to the server.
 	carry []any
 	// carryExtra — the fields of the results known from the parts before.
@@ -282,9 +284,8 @@ func (e *entry) view() Entry {
 		next := &entry{calls: batchParts(e.rest)[0]}
 		v.Next = &NextPart{Calls: len(e.rest), Deletes: next.deletions() > 0, Dangerous: next.dangerous()}
 	default:
-		for _, c := range e.rest {
-			uses, _ := e.labels.usesOf(c.API, c.Body)
-			v.Rest = append(v.Rest, c.view(uses))
+		for i, c := range e.rest {
+			v.Rest = append(v.Rest, c.view(e.restUses[i]))
 		}
 	}
 	for i, c := range e.calls {

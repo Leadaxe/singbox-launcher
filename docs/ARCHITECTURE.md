@@ -1710,6 +1710,12 @@ of one machine that overlap share one poll of its health (`machineHealth` in
 `core/debugapi`). The launcher log has a line per batch (its time and the sum of its calls)
 and per step (how long the server was waited for).
 
+The window takes the mutex of the controller in its main goroutine (`View`), so nothing long
+is done under it: besides the calls, the network and the disk, the bytes of the saved
+conversation and of the answers are made by the writer of the store, and the length of the
+results in JSON is counted once, outside (`weigh`). The names of the keys on the screen have
+a lock of their own: the one of the label table is held for the whole of a long document.
+
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
 answer after the calls while there was one before them → the snapshot is restored and the

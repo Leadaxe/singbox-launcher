@@ -140,6 +140,11 @@ type secretLabels struct {
 	// are hidden like any other and are not written into the conversation.
 	own map[string]bool
 
+	// shown — whose key stands under a number, with a lock of its own: the window
+	// asks for the names while mu is held for a long document.
+	shownMu sync.RWMutex
+	shown   map[int]shownKey
+
 	encodedDelimiter string
 	labelRe          *regexp.Regexp
 	encodedLabelRe   *regexp.Regexp
@@ -210,6 +215,7 @@ func newSecretLabelsWith(delimiter string) *secretLabels {
 	l := &secretLabels{
 		delimiter:        delimiter,
 		names:            map[string]bool{},
+		shown:            map[int]shownKey{},
 		byID:             map[keyID]*secret{},
 		lastNo:           map[string]int{},
 		needles:          map[string]*needleList{},
@@ -429,6 +435,7 @@ func (l *secretLabels) register(id keyID, o keyOwner, home map[string]bool) *sec
 		// A key first seen without an owner gets one when it is found again.
 		o.origin = OriginNamed
 		s.KeyRef = l.refOf(o)
+		l.show(s)
 	}
 	if o.node != nil && *o.node == 0 && s.Owner == o.name {
 		*o.node = s.KeyNo
@@ -454,6 +461,37 @@ func (l *secretLabels) refOf(o keyOwner) KeyRef {
 	return ref
 }
 
+// shownKey — what the window shows for a label. same — the number of the key
+// this one is a spelling of: its name is there; 0 — it has its own.
+type shownKey struct {
+	ref  KeyRef
+	same int
+}
+
+func (l *secretLabels) show(s *secret) {
+	k := shownKey{ref: s.KeyRef}
+	if s.same != nil {
+		k.same = s.same.number
+	}
+	l.shownMu.Lock()
+	defer l.shownMu.Unlock()
+	l.shown[s.number] = k
+}
+
+func (l *secretLabels) shownRef(number string) (KeyRef, bool) {
+	n, err := strconv.Atoi(number)
+	if err != nil {
+		return KeyRef{}, false
+	}
+	l.shownMu.RLock()
+	defer l.shownMu.RUnlock()
+	k, ok := l.shown[n]
+	if ok && k.same != 0 {
+		k = l.shown[k.same]
+	}
+	return k.ref, ok
+}
+
 func (l *secretLabels) add(id keyID, ref KeyRef) *secret {
 	s := &secret{number: len(l.all) + 1, keyID: id, KeyRef: ref}
 	if id.spell != "" {
@@ -461,6 +499,7 @@ func (l *secretLabels) add(id keyID, ref KeyRef) *secret {
 	}
 	l.all = append(l.all, s)
 	l.byID[id] = s
+	l.show(s)
 	if ref.KeyNo > l.lastNo[ref.Owner] {
 		l.lastNo[ref.Owner] = ref.KeyNo
 	}
@@ -1243,11 +1282,11 @@ func authorityHost(link string) string {
 // present — a text with labels → a text for the screen.
 func (l *secretLabels) present(text string, name func(KeyRef) string) string {
 	return l.labelRe.ReplaceAllStringFunc(text, func(m string) string {
-		s, err := l.byNumber(l.labelRe.FindStringSubmatch(m)[1])
-		if err != nil {
+		ref, ok := l.shownRef(l.labelRe.FindStringSubmatch(m)[1])
+		if !ok { // a key of the own model that is no more
 			return m
 		}
-		return name(s.KeyRef)
+		return name(ref)
 	})
 }
 

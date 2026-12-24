@@ -463,7 +463,8 @@ func (c *Controller) exchange(x *exchange) *reply {
 func (c *Controller) deliver(x *exchange, body []byte, patient bool) *reply {
 	at, token := c.address(), c.device.Token
 	// The journals leave as they are, but the key of the own model never does.
-	body = c.labels.withoutOwnKeys(body)
+	labels := c.labels
+	c.outside(func() { body = labels.withoutOwnKeys(body) })
 	deadline := time.Now().Add(c.client.stepLimit)
 	for i := 0; ; i++ {
 		var r *reply

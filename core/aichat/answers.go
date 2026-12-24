@@ -91,7 +91,7 @@ func answersFile(conversation, run string, offset int) string {
 }
 
 func (s *store) writeAnswers(file string, results []any, clean func([]byte) []byte) {
-	s.put(file, clean(marshalText(results)))
+	s.put(file, func() []byte { return clean(marshalText(results)) })
 }
 
 // readAnswers waits for the writes on their way; nil — there is no such file.

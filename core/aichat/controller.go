@@ -108,7 +108,8 @@ type Controller struct {
 	epoch    int // another conversation: slow work of the previous one is dropped
 	step     *step
 	next     []event
-	asks     []ask // of the last answer, not done yet
+	weights  map[uintptr]weighed // see weight; of the records in next and in carry
+	asks     []ask               // of the last answer, not done yet
 	// refused — the server answered the last step by closing the chat or by a
 	// limit: what it did not take waits, a kept notice says why.
 	refused bool
@@ -489,7 +490,7 @@ func (c *Controller) begin() {
 	c.consent = kindSet{}
 	c.seq = 1
 	c.epoch++
-	c.step, c.next, c.asks, c.refused = nil, nil, nil, false
+	c.step, c.next, c.weights, c.asks, c.refused = nil, nil, nil, nil, false
 	c.status, c.busy, c.quiet, c.halted = "", false, false, false
 	c.models.cancel()
 	c.route = &route{} // a new conversation tries the direct way again
@@ -828,10 +829,19 @@ func (c *Controller) keep() {
 		return
 	}
 	f := &conversationFile{
-		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq, Labels: c.labels.toFile(c.ownKey()),
+		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq,
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
-		Held: c.held, Undo: c.undo, Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused,
+		Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused,
+	}
+	// Copies: these two change in place, and the bytes are made later.
+	if c.held != nil {
+		held := *c.held
+		f.Held = &held
+	}
+	if c.undo != nil {
+		undo := *c.undo
+		f.Undo = &undo
 	}
 	for _, k := range allKinds {
 		if c.consent[k] {
@@ -843,10 +853,20 @@ func (c *Controller) keep() {
 			f.Entries = append(f.Entries, ef)
 		}
 	}
+	var body []byte
 	if c.step != nil {
-		f.Step = &stepFile{Events: c.step.events, Body: string(c.step.body), Help: c.step.withHelp, Stopped: c.step.stopped}
+		body = c.step.body
+		f.Step = &stepFile{Events: c.step.events, Help: c.step.withHelp, Stopped: c.step.stopped}
 	}
-	c.store.writeConversation(f, c.labels.withoutOwnKeys)
+	labels, ownKey := c.labels, c.ownKey()
+	c.store.writeConversation(func() []byte {
+		// The table may have grown since: the numbers stay the same.
+		f.Labels = labels.toFile(ownKey)
+		if f.Step != nil {
+			f.Step.Body = string(body)
+		}
+		return labels.withoutOwnKeys(marshalText(f))
+	})
 }
 
 // old — nothing was written for as long as a conversation is kept.
@@ -953,6 +973,10 @@ func (c *Controller) prepareCalls(e *entry) {
 	for i, call := range e.calls {
 		// An unknown label is refused by the runner before the card.
 		e.uses[i], _ = c.labels.usesOf(call.API, call.Body)
+	}
+	e.restUses = make([][]KeyUse, len(e.rest))
+	for i, call := range e.rest {
+		e.restUses[i], _ = c.labels.usesOf(call.API, call.Body)
 	}
 }
 
@@ -1529,7 +1553,7 @@ func (c *Controller) newStep() *step {
 			}
 		}
 	}
-	c.next = left
+	c.next, c.weights = left, nil
 	// A message of the person stops the work of the server: no use to go on.
 	if hasEvent(events, evMessage) {
 		kept := events[:0:0]
@@ -1735,10 +1759,62 @@ func (c *Controller) answerAsks(current func() bool) {
 // room — how much place is left in the step: the answers to several asks share
 // it.
 func (c *Controller) room() int {
-	if left := maxStepBytes - len(marshalText(c.next)); left > 0 {
+	taken := 0
+	for _, e := range c.next {
+		list, ok := e["results"].([]any)
+		if !ok {
+			taken += c.weight(map[string]any(e))
+			continue
+		}
+		short := event{}
+		for k, v := range e {
+			short[k] = v
+		}
+		short["results"] = nil
+		taken += len(marshalText(short)) + c.listWeight(list)
+	}
+	if left := maxStepBytes - taken; left > 0 {
 		return left
 	}
 	return 0
+}
+
+// weighed — how long a record is in JSON. The record itself is kept here so that
+// no other one takes its address.
+type weighed struct {
+	record map[string]any
+	size   int
+}
+
+// weight — the length of a record in JSON, counted once: megabytes would hold
+// the mutex, and the window with it. A weighed record does not change.
+func (c *Controller) weight(v any) int {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return len(marshalText(v))
+	}
+	at := reflect.ValueOf(m).Pointer()
+	known, ok := c.weights[at]
+	if !ok {
+		known = weighed{m, len(marshalText(m))}
+		c.keepWeight(known)
+	}
+	return known.size
+}
+
+func (c *Controller) keepWeight(w weighed) {
+	if c.weights == nil {
+		c.weights = map[uintptr]weighed{}
+	}
+	c.weights[reflect.ValueOf(w.record).Pointer()] = w
+}
+
+func (c *Controller) listWeight(list []any) int {
+	n := 0
+	for _, v := range list {
+		n += c.weight(v) + 1
+	}
+	return n
 }
 
 // granted — the kinds that leave without a question, with those already agreed.
@@ -1796,14 +1872,20 @@ func (c *Controller) sendData(e *entry) {
 	e.state = CardRunning
 	c.changed()
 	var data map[string]any
-	c.outside(func() { data = builder.build(e.what) })
+	sizes := map[string]int{}
+	c.outside(func() {
+		data = builder.build(e.what)
+		for k, v := range data {
+			sizes[k] = len(marshalText(v))
+		}
+	})
 	if epoch != c.epoch {
 		return
 	}
 	ev := event{"type": evData}
 	room := c.room() / len(e.what)
 	for k, v := range data {
-		if size := len(marshalText(v)); size > room {
+		if size := sizes[k]; size > room {
 			v = map[string]any{"error": "too large, read the parts through the API", "size": size}
 		}
 		ev[k] = v
@@ -2013,6 +2095,9 @@ func (c *Controller) execute(e *entry, disable bool) {
 				}
 			}
 			runner.watch = nil
+			for i := range results {
+				results[i].weigh(c.guard != nil && !card.calls[i].undoReturns())
+			}
 		})
 		if part != nil && held != nil {
 			if printErr == nil {
@@ -2141,24 +2226,26 @@ func (c *Controller) refuseBatch(e *entry, status int, text string) {
 // server; what does not fit into the step is replaced by its size.
 func (c *Controller) events(e *entry, results []CallResult) []any {
 	out := append([]any{}, e.carry...)
-	left := c.room() - len(marshalText(out))
+	left := c.room() - c.listWeight(out)
 	for i, r := range results {
-		ev := r.toEvent()
-		size := len(marshalText(ev))
+		// Neither the launcher nor "Undo all" brings this one back.
+		forGood := c.guard != nil && !e.calls[i].undoReturns()
+		if r.sent.record == nil {
+			r.weigh(forGood)
+		}
+		ev, size := r.sent.record, r.sent.size
 		if size > left {
 			r.Body = map[string]any{"error": "the batch answer is too large, read this one alone", "size": size}
 			rebuild := r.Rebuild
 			r.Rebuild = nil
-			ev = r.toEvent()
+			r.weigh(forGood)
+			ev = r.sent.record
 			if rebuild != nil {
 				ev["rebuild"] = map[string]any{"status": rebuild.Status}
 			}
 		} else {
 			left -= size
-		}
-		// Neither the launcher nor "Undo all" brings this one back.
-		if c.guard != nil && r.OK() && !e.calls[i].undoReturns() {
-			ev["no_rollback"] = true
+			c.keepWeight(r.sent)
 		}
 		out = append(out, ev)
 	}

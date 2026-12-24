@@ -104,14 +104,14 @@ type store struct {
 
 	mu      sync.Mutex
 	idle    *sync.Cond
-	pending map[string][]byte // nil — remove the file
-	kept    *answersKept      // a sweep of the answers that is due
+	pending map[string]func() []byte // makes the bytes to write; nil — remove the file
+	kept    *answersKept             // a sweep of the answers that is due
 	running bool
 	failed  error
 }
 
 func newStore(layout paths.Layout) *store {
-	s := &store{dir: filepath.Join(layout.Data.Bin(), dirName), pending: map[string][]byte{}}
+	s := &store{dir: filepath.Join(layout.Data.Bin(), dirName), pending: map[string]func() []byte{}}
 	s.idle = sync.NewCond(&s.mu)
 	return s
 }
@@ -157,16 +157,18 @@ func (s *store) read(name string, out any) bool {
 	return true
 }
 
-func (s *store) writeDevice(st deviceState) { s.put(deviceFileName, marshalText(st)) }
-
-// writeConversation — clean crosses out what must not be written.
-func (s *store) writeConversation(f *conversationFile, clean func([]byte) []byte) {
-	s.put(conversationFileName, clean(marshalText(f)))
+func (s *store) writeDevice(st deviceState) {
+	data := marshalText(st)
+	s.put(deviceFileName, func() []byte { return data })
 }
+
+// writeConversation — data makes the bytes in the background: a long
+// conversation takes tens of milliseconds, and the window waits for the caller.
+func (s *store) writeConversation(data func() []byte) { s.put(conversationFileName, data) }
 
 func (s *store) eraseConversation() { s.put(conversationFileName, nil) }
 
-func (s *store) put(name string, data []byte) {
+func (s *store) put(name string, data func() []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pending[name] = data
@@ -186,7 +188,7 @@ func (s *store) drain() {
 	defer s.mu.Unlock()
 	for len(s.pending) > 0 || s.kept != nil {
 		batch, kept := s.pending, s.kept
-		s.pending, s.kept = map[string][]byte{}, nil
+		s.pending, s.kept = map[string]func() []byte{}, nil
 		s.mu.Unlock()
 		var failed error
 		if kept != nil {
@@ -195,7 +197,11 @@ func (s *store) drain() {
 				failed = err
 			}
 		}
-		for name, data := range batch {
+		for name, make := range batch {
+			var data []byte
+			if make != nil {
+				data = make()
+			}
 			if err := s.write(name, data); err != nil {
 				debuglog.WarnLog("aichat: %s not saved: %v", name, err)
 				failed = err

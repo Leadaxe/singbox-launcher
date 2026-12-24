@@ -41,6 +41,7 @@ type CallResult struct {
 	Rebuild *RebuildResult
 
 	took time.Duration
+	sent weighed // what goes to the server, see weigh
 }
 
 // RebuildResult — how the rebuild of the config ended.
@@ -69,6 +70,16 @@ func (r CallResult) toEvent() map[string]any {
 		out["rebuild"] = map[string]any{"status": r.Rebuild.Status, "body": r.Rebuild.Body}
 	}
 	return out
+}
+
+// weigh makes the record for the server; forGood — nothing brings the change
+// back.
+func (r *CallResult) weigh(forGood bool) {
+	ev := r.toEvent()
+	if forGood && r.OK() {
+		ev["no_rollback"] = true
+	}
+	r.sent = weighed{ev, len(marshalText(ev))}
 }
 
 func errorResult(status int, text string) CallResult {
