@@ -59,7 +59,8 @@ type talkPage struct {
 	thinking *thinking
 
 	inputBox *fyne.Container
-	note     *grayText         // where the messages go and the limit
+	where    *widget.Hyperlink // where the messages go; opens the AI policy
+	note     *grayText         // the limit, next to it
 	usage    *widget.Hyperlink // of the own model, in place of the limit
 	input    *messageEntry
 	send     *widget.Button
@@ -92,8 +93,11 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.empty = newEmptyPage(p)
 	p.middle = container.New(stickLayout{p}, p.scroll)
 
+	p.where = widget.NewHyperlink(locale.T("Messages are sent to L×Box servers and AI services."), nil)
+	p.where.SizeName = theme.SizeNameCaptionText
+	p.where.OnTapped = func() { openURL(policyURL()) }
 	p.note = hint("")
-	p.note.segment.Style.Alignment = fyne.TextAlignCenter
+	p.note.Wrapping = fyne.TextWrapOff // in a row: a wrapping text would take no width
 	p.usage = widget.NewHyperlink("", nil)
 	p.usage.Alignment = fyne.TextAlignCenter
 	p.usage.SizeName = theme.SizeNameCaptionText
@@ -118,7 +122,7 @@ func newTalkPage(w *chatWindow) *talkPage {
 	// Both take the same width: the field must not jump under the hand.
 	width := fyne.Max(p.send.MinSize().Width, p.stop.MinSize().Width)
 	sendCorner := container.NewVBox(layout.NewSpacer(), container.NewStack(gap(width), p.send, p.stop))
-	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, p.note, p.usage), container.NewBorder(nil, nil, nil, sendCorner, p.input))
+	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, container.NewCenter(container.NewHBox(p.where, p.note)), p.usage), container.NewBorder(nil, nil, nil, sendCorner, p.input))
 
 	another := widget.NewButton(locale.T("Turn on the chat again"), w.chat.EnterAnotherCode)
 	another.Importance = widget.HighImportance
@@ -158,14 +162,15 @@ func (p *talkPage) update(v chatcore.View) {
 	p.bypass.SetIcon(permissionsIcon(v.Permissions.Bypass))
 	setEnabled(p.fresh, len(v.Entries) > 0 && !v.Applying)
 
-	note := locale.T("Messages are sent to L×Box servers and AI services.")
+	note := ""
 	setVisible(p.usage, own)
 	if own {
 		p.usage.SetText(locale.Tf("Today: %s", usedText(v.Own.Today)))
 	} else if v.UsedPercent != nil {
-		note += " · " + locale.Tf("Limit used: %d%%", *v.UsedPercent)
+		note = "· " + locale.Tf("Limit used: %d%%", *v.UsedPercent)
 	}
 	p.note.SetText(note)
+	setVisible(p.note, note != "")
 	setEnabled(p.input, v.LockedUntil == nil)
 	setEnabled(p.send, v.CanWrite)
 	p.updateSend()

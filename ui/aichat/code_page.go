@@ -125,6 +125,15 @@ func consent(text string) fyne.CanvasObject {
 	return newColumn(-theme.InnerPadding(), hint(text), container.NewHBox(link))
 }
 
+// policyURL — the AI policy in the language of the interface.
+func policyURL() string {
+	name := "AI_POLICY.md"
+	if locale.GetLang() == "ru" {
+		name = "AI_POLICY.ru.md"
+	}
+	return constants.LauncherDocsBaseURL + name
+}
+
 // pageScroll — a page with paddings that scrolls down.
 func pageScroll(column fyne.CanvasObject) *container.Scroll {
 	scroll := components.WrapInScrollWithGutter(container.NewPadded(column))
