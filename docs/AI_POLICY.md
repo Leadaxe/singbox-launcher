@@ -34,7 +34,7 @@ problems. How to use it is described in the [guide to the AI chat](AI_CHAT.md).
 | | Promo code | Your own key, BYOK (Bring Your Own Key) |
 |---|---|---|
 | Who prepares the answer | An AI service on the developer's behalf | A model of the service you chose, under your key |
-| Whose terms | L×Box | For Google — [its terms for the Gemini API](https://ai.google.dev/gemini-api/terms); for your own address — the rules of its owner; and this policy |
+| Whose terms | L×Box | The rules of the service you chose and this policy |
 | Limits and payment | The limit of the promo code | Your limit or bill at the service you chose |
 | Where the key is | There is no key | Only on the computer |
 | Through the L×Box chat server | Yes | Yes |
@@ -52,8 +52,7 @@ models, the launcher asks the service for it with your key as soon as the addres
 the key are entered.
 
 If you entered your own address, its owner receives your key, your messages and the
-data the assistant has read. How they are kept and used is up to that owner. Enter only
-an address you trust.
+data the assistant has read. How they are kept and used is up to that owner.
 
 Use the key by the rules of the service you chose. For Google these are the
 [terms of the Gemini API](https://ai.google.dev/gemini-api/terms).
@@ -185,7 +184,7 @@ spent. With your own key the same record is made for the computer and is erased 
 | Computer | The current conversation | Until you start a new one or turn off the chat, or the promo code is revoked. When nothing has happened in it for 30 days, the launcher erases it at start |
 | Computer | The settings saved for **Undo all** | Up to a day; if the launcher is closed then, until its next start |
 | AI service (promo code) | Requests and answers | Up to 30 days, longer if a request breaks its rules |
-| The service you chose (your own key) | Requests and answers | Google — under its terms; your own address — by the rules of its owner |
+| The service you chose (your own key) | Requests and answers | By the rules of the service you chose |
 
 On another computer or after the chat is turned off the assistant does not remember
 past conversations.

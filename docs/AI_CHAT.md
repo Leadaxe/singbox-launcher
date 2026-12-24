@@ -77,7 +77,7 @@ conversation.
 
 - **Service.** **Google** is filled in: the address and the models are there, only the key is needed, and **Get a key**
   tells how to make one. **Custom address** is any service with an API of the OpenAI format: OpenRouter, a proxy of your
-  own, a model on your computer. The owner of that address sees your key and the conversation: enter only one you trust.
+  own, a model on your computer. The owner of that address sees your key and the conversation.
 - **How to turn it on.** In the chat window: **Connect your own model**. What you
   enter is saved by itself; the chat uses it after **Connect**. With a promo code already entered, the choice between the
   two is at the top of the chat settings, and the conversation stays.
@@ -155,7 +155,7 @@ It cannot record the traffic of another machine.
 | You report an answer or rate the conversation | The number of the answer, or the rating with your note | Chat server |
 | You turn the AI chat off | A request that frees the code | Chat server |
 
-If the server does not open directly or does not serve your country, the same request goes through a relay on Google. It
+If the server does not open directly or does not accept a request from this connection, the same request goes through a relay on Google. It
 passes the request to the chat server and stores nothing.
 
 The relay also takes over when the server does not answer directly in 60 seconds; an action asked for in such a request
@@ -230,8 +230,8 @@ the computer. The launcher deletes them itself when there is nothing to take bac
 - Reported answers with their questions, for 30 days.
 - For each promo code: when it was activated and last used, how many messages it sent and how much of its limit is
   spent.
-- Your keys of AI services are not there. The service you chose for your own model keeps requests and answers: Google —
-  under its terms; your own address — by the rules of its owner.
+- Your keys of AI services are not there. The service you chose for your own model keeps requests and answers
+  by its own rules.
 - The AI service keeps requests and answers for up to 30 days under its own rules.
 
 Turning the chat off erases the conversation on the computer only; on the server it stays until its term.
