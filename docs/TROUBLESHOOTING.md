@@ -271,8 +271,9 @@ update and rebuild, so edits made in the file are lost — and the **Final** tab
 result read-only for the same reason. Make the change where it lives: nodes in
 **Sources**, groups in **Directions**, routing in **Rules** (the rule's **JSON** tab
 takes any sing-box rule), DNS in **DNS**, the TUN, the local proxy inbound
-(**Enable proxy-in**) and the ports in **Settings**. What the Configurator cannot
-express is the template's job — see [WIZARD_TEMPLATE.md](WIZARD_TEMPLATE.md).
+(**Enable proxy-in**) and the ports in **Settings**. What the other tabs do
+not offer goes to **Mixins** (since 2.5.0): your own edits of the finished config that
+survive every rebuild — see [MIXINS.md](MIXINS.md).
 
 ## Linux
 

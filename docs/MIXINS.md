@@ -23,7 +23,9 @@ same as in L×Box on Android, and mixins move between them in LX Backup.
   you enable it: a second identical mixin usually adds a duplicate tag.
 - On entering the tab the launcher builds the config in memory and marks the
   mixins that cannot be applied.
-- Mixins take effect after **Save**, like everything else in the Configurator.
+- Mixins take effect after **Save** on the **Final** tab, like everything else in the
+  Configurator; **Save** in the mixin window only puts the mixin on the list. A running
+  VPN takes the edit after a restart.
 
 Every machine has its own list: mixins of a remote machine are in its
 Configurator. Copying the settings of one machine to another copies the mixins too.
