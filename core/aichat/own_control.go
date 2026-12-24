@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"context"
 	"crypto/sha256"
 	"strings"
 	"sync"
@@ -291,8 +292,12 @@ type exchange struct {
 	// patient — there are answers of the computer in the step: a cut is
 	// repeated. checking — "Check connection": one try.
 	patient, checking bool
-	current           func() bool
-	route             *route
+	// noModel — nobody needs the answer (Stop): the model is not asked.
+	noModel bool
+	// cut — its end drops the request to the chat server.
+	cut     context.Context
+	current func() bool
+	route   *route
 	// keep — the conversation may be written to the disk in the middle of the step.
 	keep bool
 
@@ -319,6 +324,7 @@ func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
 	return c.exchange(&exchange{
 		body: s.body, conversation: c.id, seq: c.seq, answers: s.answers, models: c.models, queue: c.queue,
 		patient: hasEvent(s.events, evResults, evData, evRunCancelled, evContinue), current: current,
+		noModel: s.stopped, cut: c.cut,
 		route: c.route, keep: !quiet,
 		mode: func() *ownModel {
 			own := c.mode()
@@ -378,7 +384,7 @@ func (c *Controller) exchange(x *exchange) *reply {
 			results = nil
 			continue
 		}
-		if len(r.modelRequests) == 0 {
+		if len(r.modelRequests) == 0 || x.noModel {
 			if r.modelStatus == 0 {
 				r.lostPath = lostPath
 			}
@@ -462,7 +468,7 @@ func (c *Controller) deliver(x *exchange, body []byte, patient bool) *reply {
 	for i := 0; ; i++ {
 		var r *reply
 		relay, viaRelay := x.route.relay, false
-		c.outside(func() { r, viaRelay = c.client.chat(at, token, body, relay, time.Until(deadline), patient) })
+		c.outside(func() { r, viaRelay = c.client.chat(x.cut, at, token, body, relay, time.Until(deadline), patient) })
 		if viaRelay && !relay {
 			x.route.relay = true
 			if x.keep && x.current() {
@@ -475,6 +481,7 @@ func (c *Controller) deliver(x *exchange, body []byte, patient bool) *reply {
 		c.outside(func() {
 			select {
 			case <-c.stop:
+			case <-x.cut.Done():
 			case <-time.After(retryDelays[i]):
 			}
 		})
@@ -594,7 +601,7 @@ func (c *Controller) checkOwn(own ownModel, current func() bool) *ModelCheck {
 	x := &exchange{
 		conversation: "c_" + randomString(conversationAlphabet, 24), seq: 1,
 		mode:    func() *ownModel { copied := own; return &copied },
-		answers: map[string]map[string]any{}, models: c.checks, queue: &modelQueue{}, checking: true, current: current,
+		answers: map[string]map[string]any{}, models: c.checks, queue: &modelQueue{}, checking: true, current: current, cut: context.Background(),
 		route: &route{relay: c.route.relay}, // its answers do not move the conversation
 	}
 	x.body = marshalText(map[string]any{

@@ -175,8 +175,9 @@ func leavesConfig(c Call) bool {
 // run executes a batch in order. approved — the changes are allowed: by the
 // card or by the permissions; such a batch stops at the first error. disable —
 // the only deletion is replaced by switching off. onResult — for the statuses
-// on the card.
-func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool, onResult func(i int, res CallResult)) []CallResult {
+// on the card. stop — asked before every call: true — the rest is not run, what
+// has begun is finished.
+func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool, stop func() bool, onResult func(i int, res CallResult)) []CallResult {
 	if needsCard(calls) && !approved {
 		out := make([]CallResult, len(calls))
 		for i := range out {
@@ -195,7 +196,7 @@ func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool,
 	}
 	stopped, rebuildDue := false, false
 	for _, c := range calls {
-		if stopped {
+		if stopped || stop() {
 			put(skippedResult)
 			continue
 		}
@@ -210,7 +211,7 @@ func (r *batchRunner) run(calls []Call, consent kindSet, approved, disable bool,
 			rb := r.rebuild()
 			rebuildDue = false
 			res := skippedResult
-			if rb.Status < 400 {
+			if rb.Status < 400 && !stop() {
 				res = r.execute(c, approved)
 			}
 			// A failed rebuild cancels the start: the core would come up with the

@@ -42,6 +42,8 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		return p.runRow(parts)
 	case chatcore.EntryRating:
 		return p.ratingRow(e)
+	case chatcore.EntryStopped:
+		return line(grayIcon(theme.MediaStopIcon()), locale.T("Stopped"))
 	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack, chatcore.EntryAsksFirst:
 		icon := grayIcon(theme.InfoIcon())
 		if e.Kind == chatcore.EntryUndone {

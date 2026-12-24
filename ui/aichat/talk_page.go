@@ -3,6 +3,7 @@ package aichat
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -62,6 +63,7 @@ type talkPage struct {
 	usage    *widget.Hyperlink // of the own model, in place of the limit
 	input    *messageEntry
 	send     *widget.Button
+	stop     *widget.Button // in place of send, see updateSend
 	another  *fyne.Container
 }
 
@@ -102,11 +104,20 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.input.OnChanged = func(text string) {
 		w.chat.SetDraft(text)
 		p.input.fitRows()
+		p.updateSend()
 	}
 	p.input.fitRows()
 	p.send = widget.NewButtonWithIcon(locale.T("Send"), theme.MailSendIcon(), p.submit)
 	p.send.Importance = widget.HighImportance
-	sendCorner := container.NewVBox(layout.NewSpacer(), p.send)
+	p.stop = widget.NewButtonWithIcon(locale.TN(1, "Stop"), theme.MediaStopIcon(), func() {
+		w.chat.Stop()
+		p.focus()
+	})
+	p.stop.Importance = widget.HighImportance
+	p.stop.Hide()
+	// Both take the same width: the field must not jump under the hand.
+	width := fyne.Max(p.send.MinSize().Width, p.stop.MinSize().Width)
+	sendCorner := container.NewVBox(layout.NewSpacer(), container.NewStack(gap(width), p.send, p.stop))
 	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, p.note, p.usage), container.NewBorder(nil, nil, nil, sendCorner, p.input))
 
 	another := widget.NewButton(locale.T("Turn on the chat again"), w.chat.EnterAnotherCode)
@@ -157,6 +168,7 @@ func (p *talkPage) update(v chatcore.View) {
 	p.note.SetText(note)
 	setEnabled(p.input, v.LockedUntil == nil)
 	setEnabled(p.send, v.CanWrite)
+	p.updateSend()
 
 	middle := fyne.CanvasObject(p.scroll)
 	if len(v.Entries) == 0 && !v.Busy {
@@ -168,6 +180,14 @@ func (p *talkPage) update(v chatcore.View) {
 		p.middle.Refresh()
 	}
 	p.updateFeed(v)
+}
+
+// updateSend — Stop stands in place of Send while the assistant is at work or
+// waits for a card and nothing is typed.
+func (p *talkPage) updateSend() {
+	stop := p.view.CanStop && strings.TrimSpace(p.input.Text) == ""
+	setVisible(p.send, !stop)
+	setVisible(p.stop, stop)
 }
 
 func setVisible(o fyne.CanvasObject, on bool) {

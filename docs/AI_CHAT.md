@@ -55,6 +55,12 @@ You see everything the assistant did: a check is a line with the command and its
 status on every line. Click a line to see the body of the request and the answer, with the name of its owner in place of
 a key. Of a long answer the first 20 lines are shown, **Copy all** copies the whole of it.
 
+**Stop** stands in place of **Send** while the assistant is at work or waits for your answer on a card and the message
+field is empty. It stops at once: the request is dropped, its late answer is not shown, a waiting card is closed as by
+**Cancel**, and the chat says **Stopped**. An action that has begun is finished, the next ones do not begin. What is done
+stays, and **Undo all** brings it back. If the VPN was off half-way, the launcher turns it on again. The assistant learns
+that it was stopped with your next message.
+
 ## Your own model
 
 With your own model the requests to Google go from this computer with your key. The key never goes to the L×Box server;
@@ -126,6 +132,7 @@ It cannot record the traffic of another machine.
 | The assistant asks for data, and this is allowed in the settings or you press **Send** | Only the kinds of data named in the chat | Chat server, then the AI service |
 | The assistant makes a check or a change | The result of each command, with keys replaced by labels; logs as they are | Chat server, then the AI service |
 | Before and after a change on this computer | A check that the chat server and the relay answer, without identifiers | Chat server, relay |
+| You press **Stop** | Nothing at once; a note about it goes with your next message | Chat server, then the AI service |
 | You report an answer or rate the conversation | The number of the answer, or the rating with your note | Chat server |
 | You turn the AI chat off | A request that frees the code | Chat server |
 

@@ -844,7 +844,7 @@ func (c *Controller) tellUndone(runs []string, extra map[string]any) {
 	// and only the answer was lost: then the event is needed too.
 	if c.step != nil {
 		if events, any := marked(c.step.events); any {
-			s := &step{events: events, withHelp: c.step.withHelp}
+			s := &step{events: events, withHelp: c.step.withHelp, stopped: c.step.stopped}
 			c.step = s
 			all := events
 			if s.withHelp {

@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
@@ -51,7 +52,10 @@ type step struct {
 	events   []event
 	body     []byte
 	withHelp bool
-	answers  map[string]map[string]any // of the own model, see exchange
+	// stopped — dropped by the person: it is repeated only to learn whether the
+	// server took it, the answer is not shown.
+	stopped bool
+	answers map[string]map[string]any // of the own model, see exchange
 }
 
 func (s *step) only(kind string) bool { return len(s.events) == 1 && s.events[0].kind() == kind }
@@ -145,6 +149,15 @@ type Controller struct {
 	signal     chan struct{}
 	stop       chan struct{}
 	stopOnce   sync.Once
+
+	// "Stop". turn changes with it: what was begun in the previous one does not
+	// go on. halted — nothing was begun since. quiet — an aside event is on its
+	// way, there is nothing to stop. cut ends the request to the chat server.
+	turn   int
+	halted bool
+	quiet  bool
+	cut    context.Context
+	cutNow context.CancelFunc
 }
 
 // New makes a controller. Nothing is read or sent until Load, Open or
@@ -162,6 +175,7 @@ func New(opts Options) *Controller {
 		times:     defaultGuardTimes,
 		network:   hasNetwork,
 	}
+	c.cut, c.cutNow = context.WithCancel(context.Background())
 	c.models = newModelCaller(opts.Transport, wireVersion(opts.Host.Version), c.countUsage)
 	c.checks = newModelCaller(opts.Transport, wireVersion(opts.Host.Version), c.countUsage)
 	c.begin()
@@ -267,6 +281,8 @@ type View struct {
 	// CanWrite — Send will take a message. It is so in the middle of a long
 	// step too: the message stops the work.
 	CanWrite bool `json:"can_write"`
+	// CanStop — the assistant is at work or waits for a card: Stop will work.
+	CanStop bool `json:"can_stop"`
 	// CanRetry — Retry has something to send.
 	CanRetry bool `json:"can_retry"`
 	// Applying — calls are running: NewConversation does nothing.
@@ -298,7 +314,7 @@ func (c *Controller) View() View {
 	defer c.mu.Unlock()
 	v := View{
 		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), Closed: c.closed,
-		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(),
+		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(), CanStop: c.canStop(),
 		CanRetry: !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
 			(c.step != nil || c.hasToSend() || len(c.asks) > 0 || c.unchecked()),
 		Applying: c.applying(), Phase: c.phase, CanUndo: c.canUndo(), Unseen: c.unseen, Level: c.device.Level,
@@ -376,9 +392,25 @@ func (c *Controller) supportID() string {
 func (c *Controller) locked() bool { return time.Now().Before(c.lockedUntil) }
 
 // canWrite — while the server works in parts too: the message stops the work.
+// After Stop always: the message waits for the end of what has begun.
 func (c *Controller) canWrite() bool {
-	return c.device.Active && (!c.busy || c.status != "") && !c.locked() && !c.working()
+	return c.device.Active && !c.locked() && (c.halted || (!c.busy || c.status != "") && !c.working())
 }
+
+func (c *Controller) canStop() bool {
+	if !c.device.Active || c.halted || c.quiet {
+		return false
+	}
+	for _, e := range c.entries {
+		if e.state == CardRunning {
+			return true
+		}
+	}
+	return c.busy || c.cardWaits()
+}
+
+// typed — there are words of the person to send.
+func (c *Controller) typed() bool { return hasEvent(c.next, evMessage) }
 
 // working — data are being gathered or calls run.
 func (c *Controller) working() bool {
@@ -456,7 +488,7 @@ func (c *Controller) begin() {
 	c.seq = 1
 	c.epoch++
 	c.step, c.next, c.asks = nil, nil, nil
-	c.status, c.busy = "", false
+	c.status, c.busy, c.quiet, c.halted = "", false, false, false
 	c.models.cancel()
 	c.route = &route{} // a new conversation tries the direct way again
 }
@@ -807,7 +839,7 @@ func (c *Controller) keep() {
 		}
 	}
 	if c.step != nil {
-		f.Step = &stepFile{Events: c.step.events, Body: string(c.step.body), Help: c.step.withHelp}
+		f.Step = &stepFile{Events: c.step.events, Body: string(c.step.body), Help: c.step.withHelp, Stopped: c.step.stopped}
 	}
 	c.store.writeConversation(f, c.labels.withoutOwnKeys)
 }
@@ -838,8 +870,8 @@ func (c *Controller) restore(f conversationFile) bool {
 		c.outdated = c.outdated || e.kind() == evUndoneAll || e["rolled_back"] == true
 	}
 	if f.Step != nil {
-		s := &step{events: f.Step.Events, body: []byte(f.Step.Body), withHelp: f.Step.Help}
-		if !s.only(evStart) {
+		s := &step{events: f.Step.Events, body: []byte(f.Step.Body), withHelp: f.Step.Help, stopped: f.Step.Stopped}
+		if !s.only(evStart) || s.stopped {
 			c.step = s
 		}
 	}
@@ -848,12 +880,17 @@ func (c *Controller) restore(f conversationFile) bool {
 	}
 	c.laterAt, c.laterText = timeOf(f.LaterAt), f.LaterText
 	c.rateAt, c.rated = timeOf(f.RateAt), f.Rated
+	// Closed after Stop, before the end of what had begun.
+	halted := len(c.entries) > 0 && c.entries[len(c.entries)-1].kind == EntryStopped
+	if halted {
+		c.dropWaiting()
+	}
 	// The launcher was closed in the middle of a step: the message is safe, the
 	// person sends it.
 	for _, e := range c.entries {
 		c.midBatch = c.midBatch || e.kind == EntryRun && e.offset > 0 && e.state == CardWaiting
 	}
-	if !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) &&
+	if !halted && !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) &&
 		!c.hasNotice(func(k NoticeKind) bool { return k == NoticeOwnModel }) {
 		c.addNotice(NoticeUpstream, nil)
 	}
@@ -865,7 +902,7 @@ func (c *Controller) restoreEntry(f entryFile) {
 		kind: f.Kind, withApps: f.WithApps, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
-		noRollback: f.NoRollback, undone: f.Undone, all: f.All, model: f.Model,
+		noRollback: f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
 		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, retryAt: timeOf(f.RetryAt),
 	})
 	for _, call := range f.Rest {
@@ -919,14 +956,7 @@ func (c *Controller) Send(text string) bool {
 	if text == "" || !c.canWrite() {
 		return false
 	}
-	for _, e := range c.entries {
-		if e.state == CardWaiting {
-			e.state = CardCancelled
-			if e.offset > 0 {
-				c.finishDeclined(e) // the assistant has not seen the first parts yet
-			}
-		}
-	}
+	c.dropWaiting()
 	c.removeNotices(func(k NoticeKind) bool { return k == NoticeUndoAllFailed })
 	// Asks not begun are dropped: the server closes them before the message.
 	c.asks = nil
@@ -937,7 +967,64 @@ func (c *Controller) Send(text string) bool {
 	c.add(&entry{kind: EntryUser, text: text})
 	c.next = append(c.next, event{"type": evMessage, "text": text})
 	c.changed()
-	c.startPump()
+	switch {
+	case c.busy || c.phase == PhaseIdle && c.working(): // sent by what has begun, at its end
+		c.keep()
+	case c.phase != PhaseIdle:
+		c.again = true
+		c.keep()
+	default:
+		c.startPump()
+	}
+	return true
+}
+
+// dropWaiting — the person said something else than Yes to the waiting cards.
+func (c *Controller) dropWaiting() {
+	for _, e := range c.entries {
+		if e.state == CardWaiting {
+			e.state = CardCancelled
+			if e.offset > 0 {
+				c.finishDeclined(e) // the assistant has not seen the first parts yet
+			}
+		}
+	}
+}
+
+// Stop stops the assistant: the requests are dropped at once, the call that runs
+// is finished, the next ones do not begin, a waiting card is closed as by
+// Cancel. What is done stays, nothing is undone. The server learns of it with
+// the next message, nothing is sent before. false — there is nothing to stop.
+func (c *Controller) Stop() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.canStop() {
+		return false
+	}
+	c.halted = true
+	c.turn++
+	if c.step != nil {
+		c.step.stopped = true
+	}
+	c.cutNow()
+	c.cut, c.cutNow = context.WithCancel(context.Background())
+	c.models.cancel()
+	c.dropWaiting()
+	c.asks = nil
+	kept := c.next[:0:0]
+	for _, e := range c.next {
+		if k := e.kind(); k != evContinue && k != evStart && k != evStopped {
+			kept = append(kept, e)
+		}
+	}
+	c.next = append(kept, event{"type": evStopped})
+	c.again = false
+	c.laterAt, c.laterText = time.Time{}, ""
+	c.arm()
+	c.status = ""
+	c.add(&entry{kind: EntryStopped})
+	c.keep()
+	c.changed()
 	return true
 }
 
@@ -999,6 +1086,8 @@ func (c *Controller) approve(e *entry, disable bool) {
 	} else {
 		e.state = CardRunning
 	}
+	c.halted = false
+	turn := c.turn
 	go func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -1007,6 +1096,9 @@ func (c *Controller) approve(e *entry, disable bool) {
 			ok := c.stepChecked(e)
 			c.changed()
 			if !ok {
+				if c.typed() {
+					c.resume() // stopped and written to meanwhile
+				}
 				return
 			}
 			e.state = CardRunning
@@ -1023,7 +1115,7 @@ func (c *Controller) approve(e *entry, disable bool) {
 		} else {
 			c.execute(e, disable)
 		}
-		if c.owns(e) {
+		if c.owns(e) && (turn == c.turn || c.typed()) {
 			c.pump(false)
 		}
 	}()
@@ -1177,9 +1269,10 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		c.again = true // it goes after the check or the restore
 		return false
 	}
-	c.busy = true
-	epoch, before := c.epoch, c.tail()
+	c.busy, c.quiet, c.halted, c.again = true, quiet, false, false
+	epoch, turn, before := c.epoch, c.turn, c.tail()
 	current := func() bool { return epoch == c.epoch }
+	on := func() bool { return current() && turn == c.turn } // not stopped
 	kept := c.entries[:0:0]
 	for _, e := range c.entries {
 		if e.kind != EntryNotice || e.notice == NoticeMessage || e.notice == NoticeRevoked ||
@@ -1200,10 +1293,10 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		if !current() {
 			return
 		}
-		c.busy, c.status = false, ""
+		c.busy, c.quiet, c.status = false, false, ""
 		if !quiet {
-			// The assistant stopped: it answered, waits for a card or failed.
-			if tail := c.tail(); tail != before && tail != 0 {
+			// The assistant is done: it answered, waits for a card or failed.
+			if tail := c.tail(); on() && tail != before && tail != 0 {
 				c.unseen = true
 			}
 			c.keep()
@@ -1212,24 +1305,32 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 			c.armLate()
 		}
 		c.changed()
+		if !on() && c.typed() {
+			c.startPump() // stopped and written to at once
+		}
 	}()
-	for current() {
-		if c.step == nil && !quiet {
-			c.answerAsks(current)
-			if !current() || c.cardWaits() {
+	for on() {
+		fresh := c.step == nil
+		if fresh && !quiet {
+			c.answerAsks(on)
+			if !on() || c.cardWaits() {
 				break
 			}
 		}
-		if c.step == nil && !c.hasToSend() {
+		if fresh && !c.hasToSend() {
 			break
 		}
-		if c.step == nil {
+		if fresh {
 			if !quiet {
 				c.outdated = false
 			}
 			s := c.newStep()
 			if !current() {
 				return false
+			}
+			if !on() {
+				c.takeBack(s)
+				break
 			}
 			c.step = s
 		}
@@ -1242,9 +1343,18 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		if !current() {
 			return false
 		}
-		r := c.post(s, quiet, current)
+		if !on() {
+			if fresh { // not sent at all
+				c.takeBack(s)
+			}
+			break
+		}
+		r := c.post(s, quiet, on)
 		if !current() {
 			return false
+		}
+		if !on() {
+			break // Stop has marked the step
 		}
 		c.status = ""
 		if r != nil {
@@ -1253,6 +1363,9 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		if r == nil {
 			if s.only(evStart) {
 				c.step = nil // the greeting does not matter: the person writes
+				if c.typed() {
+					continue
+				}
 				return false
 			}
 			if c.guard != nil {
@@ -1270,6 +1383,12 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 			used := r.usedPct
 			c.device.UsedPct = &used
 			c.store.writeDevice(c.device)
+		}
+		if s.stopped && (len(r.modelRequests) > 0 || hasCode(r, errUpstream, errOwnModelKey, errOwnModelLimit, errOwnModelMissing, errOwnModelFailed)) {
+			// The server has not finished the step: its events go together with
+			// the new message.
+			c.takeBack(s)
+			continue
 		}
 		switch {
 		case r.errorCode == errNeedHelp && !s.withHelp:
@@ -1293,6 +1412,10 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		if hasEvent(s.events, evMessage) {
 			c.rememberConversation()
 		}
+		if s.stopped {
+			c.status = ""
+			continue // nobody needs this answer any more
+		}
 		if r.errorCode == errRefused {
 			c.addNotice(NoticeMessage, r)
 			continue
@@ -1307,6 +1430,27 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		c.changed()
 	}
 	return current()
+}
+
+// takeBack — the events of a step the server has not taken wait for the next one.
+func (c *Controller) takeBack(s *step) {
+	var events []event
+	for _, e := range s.events {
+		if e.kind() != evStart && e.kind() != evContinue {
+			events = append(events, e)
+		}
+	}
+	c.next = append(events, c.next...)
+	c.step = nil
+}
+
+func hasCode(r *reply, codes ...string) bool {
+	for _, code := range codes {
+		if r.errorCode == code {
+			return true
+		}
+	}
+	return false
 }
 
 // rememberConversation — a conversation with a message of the person goes to
@@ -1325,11 +1469,11 @@ func (c *Controller) rememberConversation() {
 	c.store.writeDevice(c.device)
 }
 
-// hasToSend — the news that the changes were undone does not go by itself, only
-// with the next step.
+// hasToSend — the news that the changes were undone or the assistant was stopped
+// does not go by itself, only with the next step.
 func (c *Controller) hasToSend() bool {
 	for _, e := range c.next {
-		if e.kind() != evUndoneAll {
+		if e.kind() != evUndoneAll && e.kind() != evStopped {
 			return true
 		}
 	}
@@ -1337,12 +1481,24 @@ func (c *Controller) hasToSend() bool {
 }
 
 func (c *Controller) newStep() *step {
-	// The answers of the computer, then what was undone, then the words.
-	var events []event
+	// The answers of the computer, then what was undone, then the words. Before
+	// all of them, once and only together with the words, — that the assistant
+	// was stopped.
+	var events, left []event
+	if hasEvent(c.next, evStopped) {
+		stopped := []event{{"type": evStopped}}
+		if c.typed() {
+			events = stopped
+		} else {
+			left = stopped
+		}
+	}
 	for rank := 0; rank < 3; rank++ {
 		for _, e := range c.next {
 			at := 0
 			switch e.kind() {
+			case evStopped:
+				at = -1
 			case evUndoneAll:
 				at = 1
 			case evMessage:
@@ -1353,7 +1509,7 @@ func (c *Controller) newStep() *step {
 			}
 		}
 	}
-	c.next = nil
+	c.next = left
 	// A message of the person stops the work of the server: no use to go on.
 	if hasEvent(events, evMessage) {
 		kept := events[:0:0]
@@ -1771,7 +1927,9 @@ func sendsKeyAway(e *entry, secrets *secretCollector) bool {
 // execute runs a part of a batch and those after it that need no question.
 // Around the changes: a snapshot before them, a check of the link after them.
 func (c *Controller) execute(e *entry, disable bool) {
-	epoch, runner := c.epoch, c.runner
+	epoch, turn, runner := c.epoch, c.turn, c.runner
+	// cut — stopped: not to go further than what has begun.
+	cut := func() bool { return turn != c.turn }
 	var chain *guardedPart // the part before, with no check of the link yet
 	for {
 		consent := c.granted()
@@ -1802,7 +1960,11 @@ func (c *Controller) execute(e *entry, disable bool) {
 		var printErr error
 		c.outside(func() {
 			runner.watch = watch
-			results = runner.run(card.calls, consent, card.changes(), disable, func(i int, r CallResult) {
+			results = runner.run(card.calls, consent, card.changes(), disable, func() bool {
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				return cut()
+			}, func(i int, r CallResult) {
 				first := c.guard != nil && stopsVPN(card.calls[i]) && !r.Skipped
 				starts := 0
 				if first {
@@ -1849,9 +2011,12 @@ func (c *Controller) execute(e *entry, disable bool) {
 		}
 		c.store.writeAnswers(answersFile(c.id, e.runID, e.offset), full, c.labels.withoutOwnKeys)
 		done := c.events(e, results)
+		if back != nil {
+			back.byStop = cut() && !failed(results)
+		}
 		var next *entry
 		free := false
-		if whole && len(e.rest) > 0 {
+		if whole && len(e.rest) > 0 && !cut() {
 			next = &entry{
 				kind: EntryRun, runID: e.runID, lost: e.lost, labels: e.labels, state: CardWaiting,
 				offset: e.offset + len(e.calls), carry: done, noRollback: e.noRollback,
@@ -1863,6 +2028,9 @@ func (c *Controller) execute(e *entry, disable bool) {
 			}
 			c.prepareCalls(next)
 			free = c.isFree(next)
+			if cut() {
+				next, free = nil, false
+			}
 		}
 		var extra map[string]any
 		switch {
@@ -1879,6 +2047,12 @@ func (c *Controller) execute(e *entry, disable bool) {
 			return
 		}
 		extra = merged(e.carryExtra, extra)
+		if cut() {
+			next = nil
+			if whole && len(e.rest) > 0 && extra["rollback_reason"] != reasonNoConnection {
+				extra = merged(extra, map[string]any{"declined": true})
+			}
+		}
 		if next == nil || extra["rollback_reason"] == reasonNoConnection {
 			if back != nil {
 				c.add(back)
@@ -1901,6 +2075,16 @@ func (c *Controller) execute(e *entry, disable bool) {
 		}
 		e, disable, chain = next, false, part
 	}
+}
+
+// failed — some call or the rebuild next to it did not succeed.
+func failed(results []CallResult) bool {
+	for _, r := range results {
+		if !r.Skipped && !r.OK() || r.Rebuild != nil && r.Rebuild.Status >= 400 {
+			return true
+		}
+	}
+	return false
 }
 
 func merged(a, b map[string]any) map[string]any {

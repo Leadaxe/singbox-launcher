@@ -8326,6 +8326,9 @@
   "You can bring it back with “Undo all”.": {
     "value": "Вернуть можно кнопкой «Откатить всё»."
   },
+  "The app turned the VPN back on.": {
+    "value": "Приложение снова включило VPN."
+  },
   "The changes stopped on an error. The app turned the VPN back on.": {
     "value": "Изменения остановились на ошибке. Приложение снова включило VPN."
   },

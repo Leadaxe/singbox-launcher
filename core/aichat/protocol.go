@@ -27,7 +27,10 @@ const (
 	evContinue     = "continue"
 	evReport       = "report"
 	evUndoneAll    = "undone_all"
-	evCheckModel   = "check_model"
+	// evStopped — the person pressed Stop: the last answer was not shown, the
+	// calls marked skipped were not run. First in the step with the next message.
+	evStopped    = "stopped"
+	evCheckModel = "check_model"
 )
 
 // Error codes of the server the client acts on.

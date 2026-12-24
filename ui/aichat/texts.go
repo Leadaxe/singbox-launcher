@@ -215,6 +215,8 @@ func wayBackText(e chatcore.Entry) string {
 		return locale.T("Settings saved. You can bring them back with Undo all.")
 	case e.Kind == chatcore.EntryVPNBack && note != "":
 		return locale.Tf("The VPN did not turn back on: %s", note)
+	case e.Kind == chatcore.EntryVPNBack && e.ByStop:
+		return locale.T("The app turned the VPN back on.")
 	case e.Kind == chatcore.EntryVPNBack:
 		return locale.T("The changes stopped on an error. The app turned the VPN back on.")
 	case e.All:
@@ -308,6 +310,8 @@ func transcript(v chatcore.View, now time.Time) string {
 			parts = append(parts, runTranscript(e))
 		case chatcore.EntryUndone, chatcore.EntryVPNBack:
 			parts = append(parts, "↩ "+wayBackText(e))
+		case chatcore.EntryStopped:
+			parts = append(parts, "■ "+locale.T("Stopped"))
 		}
 	}
 	return strings.Join(parts, "\n\n") + "\n"

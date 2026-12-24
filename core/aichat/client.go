@@ -147,9 +147,10 @@ func (c *chatClient) send(at address, path string, body []byte, token string, re
 // first answer wins, a refusal too; the other request is cut, nobody reads its
 // late answer. onRelay — see route: both requests go through the relay then.
 // limit — what is left of the time of the step; repeated — the caller repeats a
-// cut by itself. viaRelay — the relay gave the answer.
-func (c *chatClient) chat(at address, token string, body []byte, onRelay bool, limit time.Duration, repeated bool) (r *reply, viaRelay bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+// cut by itself. viaRelay — the relay gave the answer. The end of parent drops
+// the step at once.
+func (c *chatClient) chat(parent context.Context, at address, token string, body []byte, onRelay bool, limit time.Duration, repeated bool) (r *reply, viaRelay bool) {
+	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 	type answer struct {
 		r     *reply

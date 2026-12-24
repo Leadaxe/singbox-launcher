@@ -27,10 +27,13 @@ const (
 	EntryUndone EntryKind = "undone"
 	// EntryVPNBack — a batch turned the VPN off and stopped before turning it
 	// on: the launcher did it. Text — why it could not.
+	// ByStop — the person had stopped it, not an error.
 	EntryVPNBack EntryKind = "vpn_back"
 	// EntryAsksFirst — an own model was connected in the middle of a
 	// conversation: it asks before every change.
 	EntryAsksFirst EntryKind = "asks_first"
+	// EntryStopped — the person stopped the assistant.
+	EntryStopped EntryKind = "stopped"
 )
 
 // CardState — the state of a data or a run entry.
@@ -141,7 +144,8 @@ type Entry struct {
 	// OffersUndo — "Undo all" stands on this card, see View.CanUndo.
 	OffersUndo bool `json:"offers_undo,omitempty"`
 
-	All bool `json:"all,omitempty"` // undone
+	All    bool `json:"all,omitempty"`     // undone
+	ByStop bool `json:"by_stop,omitempty"` // vpn_back
 
 	At   *time.Time `json:"at,omitempty"`   // later, saved
 	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
@@ -216,6 +220,8 @@ type entry struct {
 	good *bool
 	all  bool // undone
 
+	byStop bool // vpn_back
+
 	notice  NoticeKind
 	retryAt time.Time
 	limit   int
@@ -250,7 +256,7 @@ func (e *entry) view() Entry {
 	v := Entry{
 		ID: e.id, Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported,
 		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
-		At: timePtr(e.at), All: e.all, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
+		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
 		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path,
 		labels: e.labels,
 	}
@@ -359,6 +365,8 @@ type stepFile struct {
 	Events []event `json:"events"`
 	Body   string  `json:"body"`
 	Help   bool    `json:"help"`
+	// Stopped — see step.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 type entryFile struct {
@@ -381,6 +389,7 @@ type entryFile struct {
 	NoRollback bool           `json:"no_rollback,omitempty"`
 	Undone     bool           `json:"undone,omitempty"`
 	All        bool           `json:"all,omitempty"`
+	ByStop     bool           `json:"by_stop,omitempty"`
 	At         int64          `json:"at,omitempty"`
 	Good       *bool          `json:"good,omitempty"`
 	Model      string         `json:"model,omitempty"`
@@ -420,7 +429,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 	f := entryFile{
 		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
 		What: e.what, WithApps: e.withApps, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
-		NoRollback: e.noRollback, Undone: e.undone, All: e.all, Model: e.model,
+		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Model: e.model,
 	}
 	switch e.kind {
 	case EntryNotice:

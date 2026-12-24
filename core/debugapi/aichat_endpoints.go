@@ -20,6 +20,7 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 		{"POST", "/aichat/check", ClassChange, true, "Check connection: the chat server and, with {\"model\": true}, the own model as saved; takes a request of its key", h.check},
 		{"POST", "/aichat/message", ClassChange, true, "Send a message: {\"text\"}; the answer appears in /aichat/state", h.message},
 		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|disable|decline|report|good|bad, \"note\"?}", h.decision},
+		{"POST", "/aichat/stop", ClassChange, true, "Stop the assistant: the button Stop; the call that runs is finished, nothing is undone, the server learns of it with the next message", h.stop},
 		{"POST", "/aichat/undo", ClassDangerous, true, "Undo the changes of the assistant: {\"what\": all|step}; the end is in /aichat/state (phase)", h.undo},
 		{"POST", "/aichat/new", ClassDangerous, true, "Start a new conversation; the current one is erased here", h.newConversation},
 		{"POST", "/aichat/off", ClassDangerous, true, "Turn the chat off: the code is freed, the conversation is erased here", h.off},
@@ -177,6 +178,12 @@ func (h aiChatHandlers) decision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.done(w, ok, "not done: no such entry in this state, the chat is busy or the server did not answer")
+}
+
+func (h aiChatHandlers) stop(w http.ResponseWriter, r *http.Request) {
+	if h.post(w, r, nil) {
+		h.done(w, h.chat.Stop(), "nothing to stop, see can_stop in /aichat/state")
+	}
 }
 
 // undo — кнопки Undo all и Undo changes.
