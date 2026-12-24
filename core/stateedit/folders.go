@@ -64,6 +64,14 @@ func AddFolder(st *state.State, name string, enabled bool) (FolderView, error) {
 	return folderView(&st.Sources[len(st.Sources)-1]), nil
 }
 
+// FolderPlace — индекс папки по ULID, затем по имени; подписка не папка.
+func FolderPlace(st *state.State, ref string) (int, error) {
+	if strings.TrimSpace(ref) == "" {
+		return -1, fieldErr("folder", "folder is required")
+	}
+	return findFolder(st, ref)
+}
+
 // DeleteFolderResult — исход удаления папки.
 type DeleteFolderResult struct {
 	ID   string `json:"id"`

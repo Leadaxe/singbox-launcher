@@ -38,6 +38,8 @@ func (s *Server) stateItemRows() []struct {
 	}{
 		{"PATCH", "/rules/enabled", ClassChange, "Switch one rule on or off (?num=|name=|ref=)", s.enabledWith(s.enableRule)},
 		{"PATCH", "/servers/enabled", ClassChange, "Switch one server on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindServer, "server"))},
+		{"POST", "/servers/copy", ClassChange, "Copy one server, its key stays here (?tag=&folder=)", s.serverCopy},
+		{"POST", "/folders/copy", ClassChange, "Copy a folder with its servers (?folder=)", s.folderCopy},
 		{"PATCH", "/folders/enabled", ClassChange, "Switch a folder on or off (?folder=)", s.enabledWith(enableFolder)},
 
 		{"GET", "/subscriptions", ClassRead, "List subscriptions; ?subscription= — one with its nodes", s.subscriptionsGet},
@@ -124,6 +126,8 @@ type change struct {
 	out     map[string]any
 	summary string
 	changed bool
+	// status — код ответа; 0 — 200.
+	status int
 }
 
 // changeItem — общий ход изменяющей команды: гейт схемы, правка под
@@ -153,7 +157,11 @@ func (s *Server) changeItem(w http.ResponseWriter, acc stateAccess, edit func(st
 		res.out["ok"], res.out["config_rebuilt"] = true, false
 	}
 	res.out["changed"] = res.changed
-	writeJSON(w, http.StatusOK, res.out)
+	status := res.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, res.out)
 	return true
 }
 

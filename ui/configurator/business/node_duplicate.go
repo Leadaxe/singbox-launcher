@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -32,6 +33,18 @@ func copyNodeName(raw string, names *ServerNames) string {
 		_, taken := names.Holder(n)
 		return taken
 	})
+}
+
+// nameForCopy — заданное имя копии, если оно свободно; не задано — copyNodeName.
+func nameForCopy(raw, asked string, names *ServerNames) (string, error) {
+	asked = strings.TrimSpace(asked)
+	if asked == "" {
+		return copyNodeName(raw, names), nil
+	}
+	if _, taken := names.Holder(asked); taken {
+		return "", &stateedit.ConflictError{Msg: fmt.Sprintf("name %q is taken; free: %q", asked, names.Suggest(asked))}
+	}
+	return asked, nil
 }
 
 // NextFolderCopyPrefix — префикс копии папки по nextCopyLabel: «X» → «X #2»,
@@ -81,6 +94,12 @@ func NextFolderCopyName(m *wizardmodels.WizardModel, name string) string {
 // с оригиналом (то же, что у DuplicateFolderWithPrefix). Каталог Tailscale новый: общий
 // сделал бы два узла одной машиной. Ссылки на оригинал не меняются.
 func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (string, error) {
+	return DuplicateNodeAs(m, srcIndex, rawTag, "")
+}
+
+// DuplicateNodeAs — DuplicateNode с заданным именем копии; пусто — «X #2».
+// Занятое имя — stateedit.ConflictError, модель не тронута.
+func DuplicateNodeAs(m *wizardmodels.WizardModel, srcIndex int, rawTag, name string) (string, error) {
 	src, node, err := lookupNodeForMove(m, srcIndex, rawTag)
 	if err != nil {
 		return "", err
@@ -95,7 +114,9 @@ func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (st
 		if c.Kind == corestate.SourceKindChain {
 			names.policy = nil // цепочку политика папки не трогает
 		}
-		c.Tag = copyNodeName(rawTag, names.forNode(&c))
+		if c.Tag, err = nameForCopy(rawTag, name, names.forNode(&c)); err != nil {
+			return "", err
+		}
 		pos := len(src.Nodes)
 		for i := range src.Nodes {
 			if src.Nodes[i].Tag == rawTag {
@@ -113,7 +134,9 @@ func DuplicateNode(m *wizardmodels.WizardModel, srcIndex int, rawTag string) (st
 	if src.Kind == corestate.SourceKindSubscription {
 		DereferenceNodeOrigin(&c)
 	}
-	c.Tag = copyNodeName(rawTag, autoNamesForServer(m, -1, -1).forNode(&c))
+	if c.Tag, err = nameForCopy(rawTag, name, autoNamesForServer(m, -1, -1).forNode(&c)); err != nil {
+		return "", err
+	}
 	if c.Tag == "" {
 		return "", fmt.Errorf("duplicate node: node has no tag")
 	}

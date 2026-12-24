@@ -356,6 +356,7 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 	if df := ac.debugAPIDaemonFacade(); df != nil {
 		s.EnableDaemon(df)
 	}
+	s.EnableStateCopies(func() debugapi.StateCopies { return ac.StateCopies })
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})

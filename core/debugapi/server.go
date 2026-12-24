@@ -160,6 +160,8 @@ type Server struct {
 	// ui — инспектор окон Fyne (стек overlay-ев, фокус, аварийная очистка).
 	// nil = группа /debug/ui/* выключена; подключается из wiring через EnableUI.
 	ui UIInspector
+	// copies — копирование сервера и папки (state_copy_endpoints.go).
+	copies func() StateCopies
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
 	// отдельно от остальных: слушатель их отдаёт, а Handler и HelpRoutes —
 	// нет, потому что помощнице они не показываются и ей не исполняются.

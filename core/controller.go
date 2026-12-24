@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/subscription"
+	"singbox-launcher/core/debugapi"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/uiservice"
@@ -162,6 +163,10 @@ type AppController struct {
 	// получает её хуком, который ставит UI при старте; nil — headless, обход
 	// авто-деплоя завершается build_failed с понятной записью.
 	MachineConfigRebuildFunc func(machineID string) (string, error)
+
+	// StateCopies — копия сервера и папки для Debug API: код Конфигуратора,
+	// ставит UI при старте; пусто — headless, вызов отвечает 503.
+	StateCopies debugapi.StateCopies
 }
 
 // RunningState - structure for tracking the VPN's running state.

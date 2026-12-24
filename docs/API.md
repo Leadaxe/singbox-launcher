@@ -213,7 +213,9 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 |---|---|---|---|
 | PATCH | `/state/rules/enabled?num=\|name=\|ref=` | `{"enabled":bool}` | One routing rule. A preset also adds or removes its DNS records and Directions. The fixed head preset → `422` |
 | PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | A root server, a folder member or a node of a subscription (`folder` — id or name of the folder or subscription) |
+| POST | `/state/servers/copy?tag=&folder=` | optional `{"name":"…"}` | Copies one server like **Duplicate** in the Configurator; no link or key in the request or the reply. The copy is the next row, off, named `X #2` or as given; a subscription node is copied as a single root server. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` is the name of the copy, `folder` the id of the folder it is in |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | A whole folder |
+| POST | `/state/folders/copy?folder=` | optional `{"name":"…", "tag_prefix":"…"}` | Copies a folder with its servers like **Duplicate…**: the next row, off; name and prefix with `#2` or as given. Links between its servers lead to the copies; chains and the fold are not copied. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` is the id of the copy, `servers` how many were copied. A subscription → `422` |
 | GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id or name>` — `{subscription, nodes:[{tag, kind, type?, enabled}], record}` |
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
@@ -236,6 +238,7 @@ Every change answers `{ok, changed, diff_summary?, config_rebuilt}` and the reco
 
 - **`used_by`** names what leads to the thing. Switching off a server, a chain, a group or a Direction leaves those links in place: a rule with such a target is left out of the config until it is on again.
 - **`target`** at chains, groups and Directions is a Direction that is on or `direct-out`; omitted — the main Direction. Anything else → `422`.
+- **Copies**: a taken `name` or `tag_prefix` → `409`, an empty or non-string `name` → `400`, `503` — the launcher window is not ready yet.
 - **A DNS server in use** (`final`, the default resolver, a DNS rule, a rule's DNS option, another server's resolver, a preset; for `DELETE` also a group) is not switched off or deleted without `target`: `409` with `conflicts:[{kind, name?}]`. With `target` everything moves to that server and `moved:{target, refs}` lists it.
 - **The key of a DNS rule** is computed from its content without `enabled`: edits and moves of other rules do not change it. A name works too while only one rule has it.
 - **`409` without `conflicts`**: the main Direction and the only one that is on; for `DELETE` also a Direction required by the template or brought by a preset; a DNS server required by the template.
@@ -792,6 +795,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
 | `core/debugapi/state_item_endpoints.go` | One record of `/state/*`: `…/enabled`, subscriptions, chains, groups, Directions, one DNS server or rule; every row also under `/remote/machines/{id}` |
+| `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; the copying itself is the Configurator's code (`ui/configurator/business/state_copy.go`), set by the UI through `AppController.StateCopies` |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | State edit operations behind the endpoints: `servers.go` (add from input with an optional detour, delete with link cleanup), `folders.go` (create, delete with or without nodes), `rules.go`, `dns.go`, `dns_records.go` (one DNS record), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` and their `/remote/machines/{id}/backup/*` mirrors |

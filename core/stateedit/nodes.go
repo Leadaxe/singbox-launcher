@@ -49,6 +49,21 @@ func findNode(st *state.State, kind state.SourceKind, tag, folder string) (*stat
 	return nil, nil, fmt.Errorf("%s %q in %s %q: %w", kind, tag, src.Kind, folder, ErrNotFound)
 }
 
+// ServerPlace — индекс источника, в котором стоит сервер: он сам, его папка или
+// подписка. Адрес — как у SetNodeEnabled.
+func ServerPlace(st *state.State, tag, folder string) (int, error) {
+	n, src, err := findNode(st, state.SourceKindServer, tag, folder)
+	if err != nil {
+		return -1, err
+	}
+	for i := range st.Sources {
+		if s := &st.Sources[i]; s == src || &s.Node == n {
+			return i, nil
+		}
+	}
+	return -1, fmt.Errorf("server %q: %w", tag, ErrNotFound)
+}
+
 // SetNodeEnabled включает или выключает узел (findNode) и называет, кто на него
 // ссылается: выключение ссылок не снимает.
 func SetNodeEnabled(st *state.State, kind state.SourceKind, tag, folder string, enabled bool) (NodeDetail, bool, error) {

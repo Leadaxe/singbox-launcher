@@ -9,10 +9,12 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/debugapi"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
 // App manages the UI structure and tabs.
@@ -65,6 +67,10 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// SPEC 100 §3.8: Debug API получает Connect/Disconnect вкладки Remote.
 	// Строго после создания вкладок — подписчики OnOverrideChanged уже стоят.
 	RegisterOverrideAPIHooks(controller)
+	controller.StateCopies = debugapi.StateCopies{
+		Server: wizardbusiness.DuplicateNodeInState,
+		Folder: wizardbusiness.DuplicateFolderInState,
+	}
 	// SPEC 167 §2.5: диалоги второго фактора и SSO openconnect по стриму
 	// статуса (только daemon-режим и удалённые машины).
 	installOpenConnectAuthHooks(controller)

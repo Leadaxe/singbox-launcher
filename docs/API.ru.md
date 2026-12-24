@@ -213,7 +213,9 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 |---|---|---|---|
 | PATCH | `/state/rules/enabled?num=\|name=\|ref=` | `{"enabled":bool}` | Одно правило маршрута. Пресет вместе с собой добавляет или убирает свои DNS-записи и Направления. Закреплённый пресет в начале списка → `422` |
 | PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | Корневой сервер, член папки или узел подписки (`folder` — id или имя папки либо подписки) |
+| POST | `/state/servers/copy?tag=&folder=` | необязательное `{"name":"…"}` | Копирует один сервер, как **Duplicate** в Конфигураторе; ни ссылки, ни ключа нет ни в запросе, ни в ответе. Копия — следующая строка, выключена, имя `X #2` или заданное; узел подписки копируется одиночным корневым сервером. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` — имя копии, `folder` — id папки, в которой она лежит |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | Папка целиком |
+| POST | `/state/folders/copy?folder=` | необязательное `{"name":"…", "tag_prefix":"…"}` | Копирует папку с её серверами, как **Duplicate…**: следующая строка, выключена; имя и префикс с `#2` или заданные. Ссылки между её серверами ведут на копии; цепочки и свёртка не копируются. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` — id копии, `servers` — сколько серверов скопировано. Подписка → `422` |
 | GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled}], record}` |
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
@@ -236,6 +238,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 - **`used_by`** называет, что ведёт на эту вещь. Выключение сервера, цепочки, группы или Направления эти ссылки не снимает: правило с такой целью не попадает в конфиг, пока её не включат снова.
 - **`target`** у цепочек, групп и Направлений — включённое Направление или `direct-out`; не задан — основное Направление. Иное → `422`.
+- **Копии**: занятые `name` или `tag_prefix` → `409`, пустое `name` или не строка → `400`, `503` — окно лаунчера ещё не готово.
 - **Занятый DNS-сервер** (`final`, резолвер по умолчанию, DNS-правило, DNS-опция правила, резолвер другого сервера, пресет; для `DELETE` ещё и группа) без `target` не выключается и не удаляется: `409` с `conflicts:[{kind, name?}]`. С `target` всё переходит на этот сервер, а `moved:{target, refs}` перечисляет, что перешло.
 - **Ключ DNS-правила** считается от его содержимого без `enabled`: правки и перестановки других правил его не меняют. Годится и имя, пока его носит одно правило.
 - **`409` без `conflicts`**: основное Направление и единственное включённое; для `DELETE` ещё Направление, обязательное в шаблоне или пришедшее с пресетом; DNS-сервер, обязательный в шаблоне.
@@ -785,6 +788,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
+| `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go`, `dns_records.go` (одна запись DNS), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` и их зеркала `/remote/machines/{id}/backup/*` |

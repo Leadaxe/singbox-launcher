@@ -370,6 +370,21 @@ var endpointDocs = map[string]endpointDoc{
 		},
 		Body: enabledBody,
 	},
+	"POST /state/servers/copy": {
+		Description: "Copies one server; its link and key are not needed and are not in the answer. The copy is the next row, off; a node of a subscription is copied as a single root server. Answers 201 {ok, from, tag, folder?, enabled: false}: tag — name of the copy, folder — id of the folder it is in. Switch it on with PATCH /state/servers/enabled. 409 — the name is taken. A copy of a WireGuard server works at the same time as the original only if the provider allows two sessions of one key." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("folder", false, "id or name of its folder or subscription; omitted — a root server"),
+		},
+		Body: body(`{"name":"NL spare"}`, may("name", "string", "name of the copy; omitted — \"X #2\"")),
+	},
+	"POST /state/folders/copy": {
+		Description: "Copies a folder with its servers; no links or keys in the answer. The copy is the next row, off; links between its servers lead to the copies, chains and showing the folder as one node are not copied. Answers 201 {ok, from, folder, name, tag_prefix, servers, enabled: false}: folder — id of the copy, servers — how many were copied. Switch it on with PATCH /state/folders/enabled. 409 — the name or the prefix is taken; 422 — it is a subscription." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Body: body(`{"name":"Work spare","tag_prefix":"W2 "}`,
+			may("name", "string", "name of the copy; omitted — \"X #2\""),
+			may("tag_prefix", "string", "added before the tags of its servers; omitted — the prefix of the original with \"#2\"")),
+	},
 	"PATCH /state/folders/enabled": {
 		Description: "Switches a folder on or off; off — none of its servers is in the config. Answers {ok, changed, folder}." + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("folder", true, "id or name of the folder")},
