@@ -199,6 +199,25 @@ jobs:
           set -euo pipefail
           go run ./tools/win7guard
 
+      # The only test that starts a real core: the AI chat must go through the VPN
+      # without TUN too. The core is the pinned one, no keys and no servers.
+      - name: AI chat through a real core
+        if: matrix.os == 'ubuntu-24.04'
+        env:
+          CGO_ENABLED: 1
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          V=$(sed -n 's/^const RequiredCoreVersion = "\(.*\)"$/\1/p' internal/constants/constants.go)
+          D=$(mktemp -d)
+          gh release download "v$V" -R Leadaxe/sing-box-lx -p "sing-box-$V-linux-amd64.tar.gz" -D "$D"
+          tar -xzf "$D"/*.tar.gz -C "$D"
+          CORE=$(find "$D" -type f -name sing-box | head -1)
+          "$CORE" version
+          echo "127.0.0.1 chat-core.example" | sudo tee -a /etc/hosts
+          CHAT_TEST_CORE="$CORE" go test ./core -run '^TestChatThroughRealCore$' -count=1 -v
+
       - name: Clean previous coverage files (Linux/macOS)
         if: matrix.os != 'windows-latest'
         shell: bash
