@@ -153,6 +153,7 @@ func (r *ListRow) AddAction(text string, icon fyne.Resource, tip string, tapped 
 	b.ExtendBaseWidget(b)
 	b.SetToolTip(tip)
 	r.actions = append(r.actions, b)
+	r.partsChanged()
 	return b
 }
 
@@ -164,6 +165,15 @@ func (r *ListRow) AddAlways(objects ...fyne.CanvasObject) {
 		}
 		r.always = append(r.always, o)
 	}
+	r.partsChanged()
+}
+
+// partsChanged — состав строки другой, а нарисовать её уже могли: Refresh до
+// первого показа тоже создаёт рисунок.
+func (r *ListRow) partsChanged() {
+	if r.draw != nil {
+		r.draw.objects = nil
+	}
 }
 
 // SetGrip — ручка порядка; видна вместе с действиями.
@@ -171,6 +181,7 @@ func (r *ListRow) SetGrip(h *DragHandle) {
 	h.onHover = r.setHovered
 	h.Hidden = true
 	r.grip = h
+	r.partsChanged()
 }
 
 // actionsVisible — видны ли сейчас кнопки действий.
@@ -185,6 +196,10 @@ func (r *ListRow) actionsVisible() bool {
 	}
 	return false
 }
+
+// Hover — мышь вошла в строку или вышла из неё. Зовёт и то, что стоит в строке
+// и забирает мышь себе (выбор направления).
+func (r *ListRow) Hover(on bool) { r.setHovered(on) }
 
 func (r *ListRow) setHovered(on bool) {
 	if r.hovered == on {
@@ -339,6 +354,10 @@ type RowButton struct {
 	ttwidget.Button
 	// Unavailable — у этого элемента действия нет: кнопка не появляется.
 	Unavailable bool
+	// Pinned — видна всегда, а не только под мышью: без неё элемент не работает.
+	Pinned bool
+	// MenuText — имя в меню правой кнопки; "" — надпись, без неё подсказка.
+	MenuText string
 
 	row     actionRow
 	focused bool
@@ -432,7 +451,8 @@ func (d *listRowRenderer) update() {
 	case r.Used:
 		d.back.FillColor = d.tint(theme.ColorNamePrimary, 0x1c)
 	case r.Selected || r.hovered:
-		d.back.FillColor = d.color(theme.ColorNameHover)
+		// Слабее ColorNameHover: на ней края кнопок строки терялись бы.
+		d.back.FillColor = d.tint(theme.ColorNameForeground, 0x0a)
 	}
 	if r.Selected || r.focused {
 		d.back.StrokeWidth = 1
@@ -492,7 +512,7 @@ func (d *listRowRenderer) update() {
 
 	visible := r.actionsVisible()
 	for _, b := range r.actions {
-		b.Hidden = !visible || b.Unavailable
+		b.Hidden = b.Unavailable || !visible && !b.Pinned
 	}
 	if r.grip != nil {
 		r.grip.Hidden = !visible
@@ -525,7 +545,12 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 			always += o.MinSize().Width + theme.Padding()
 		}
 	}
-	// Действия в минимум не входят: они ложатся на место текста.
+	for _, b := range d.r.actions {
+		if b.Pinned && !b.Unavailable {
+			always += b.MinSize().Width + theme.Padding()
+		}
+	}
+	// Остальные действия в минимум не входят: они ложатся на место текста.
 	return fyne.NewSize(2*listRowInset+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
 }
 

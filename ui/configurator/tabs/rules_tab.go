@@ -1,7 +1,7 @@
 // Package tabs содержит UI компоненты для табов визарда конфигурации.
 //
 // Файл rules_tab.go — вкладка Rules: единый список CustomRules (027), библиотека пресетов шаблона в library_rules_dialog.
-//   - Над скроллом: Add Rule, Add from library и подпись столбца Outbound в одной строке (Border); в скролле — строки без «Outbound:» на каждой строке
+//   - Над скроллом: Add Rule, Add from library, Paste rules, Copy as link; в скролле — строки правил
 //   - Final outbound; TUN для macOS — вкладка Settings (vars.tun)
 //
 // RuleWidget в GUIState связывает виджеты с *RuleState при пересоздании вкладки.
@@ -18,7 +18,6 @@ package tabs
 import (
 	"context"
 	"errors"
-	"image/color"
 	"os"
 	"path"
 	"path/filepath"
@@ -26,13 +25,11 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/services"
@@ -62,9 +59,6 @@ const (
 	// обрывали правило с 8+ наборами на медленном канале — каждая повторная
 	// попытка качала всё заново и падала на том же файле.
 	srsGroupDownloadTimeout = 90 * time.Second
-
-	// rulesOutboundColumnRightGutter — отступ справа только у подписи «Outbound:» в шапке над скроллом.
-	rulesOutboundColumnRightGutter float32 = 40
 )
 
 // srsGroupDeadline — дедлайн на группу из n файлов: по таймауту одного файла
@@ -77,11 +71,41 @@ func srsGroupDeadline(n int) time.Duration {
 	return d
 }
 
-// Значок кнопки «upd» — состояние наборов правила: не скачаны, качаются,
-// скачаны.
-func srsBtnDownload() fyne.Resource { return icons.Download }
-func srsBtnLoading() fyne.Resource  { return icons.Waiting }
-func srsBtnDone() fyne.Resource     { return icons.OK }
+// srsState — наборы правила: не скачаны, качаются, скачаны.
+type srsState int
+
+const (
+	srsMissing srsState = iota
+	srsLoading
+	srsReady
+)
+
+// showSRSState показывает состояние наборов на кнопке строки. Пока наборы не
+// скачаны или качаются, кнопка видна всегда: без них правило не работает.
+func showSRSState(btn *fynewidget.RowButton, state srsState) {
+	btn.Pinned = state != srsReady
+	switch state {
+	case srsMissing:
+		btn.Text, btn.Icon = locale.T("Download"), icons.Download
+	case srsLoading:
+		btn.Icon = icons.Waiting
+	case srsReady:
+		btn.Text, btn.Icon = locale.T("Update"), icons.Refresh
+	}
+	if state == srsLoading {
+		btn.Disable()
+	} else {
+		btn.Enable()
+	}
+}
+
+// srsStateOf — скачаны ли наборы entries.
+func srsStateOf(model *wizardmodels.WizardModel, entries []services.SRSEntry) srsState {
+	if services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), entries) {
+		return srsReady
+	}
+	return srsMissing
+}
 
 // srsEntriesTooltip возвращает строку URL для tooltip кнопки SRS.
 // customRuleSRSEntries возвращает записи SRS для строки правила, если это пресет с rule_sets; иначе ok=false.
@@ -180,7 +204,7 @@ func srsEntriesTooltip(entries []services.SRSEntry) string {
 	return strings.Join(urls, "\n")
 }
 
-// runSRSDownloadAsync запускает скачивание SRS в горутине и по завершении обновляет UI (кнопка, outbound, onSuccess).
+// runSRSDownloadAsync запускает скачивание SRS в горутине и по завершении обновляет UI: show — кнопка и подробности строки, onSuccess.
 //
 // silent=true подавляет фейл-диалог `ShowDownloadFailedManual` — нужно для
 // auto-download-on-open сценария (open configurator → preset enabled но SRS
@@ -193,16 +217,14 @@ func runSRSDownloadAsync(
 	model *wizardmodels.WizardModel,
 	guiState *wizardpresentation.GUIState,
 	srsEntries []services.SRSEntry,
-	btn *ttwidget.Button,
-	outboundSelect fyne.Disableable,
+	show func(srsState),
 	onSuccess func(),
 	silent bool,
 ) {
 	if model.DataDir == "" {
 		return
 	}
-	btn.Disable()
-	btn.SetIcon(srsBtnLoading())
+	show(srsLoading)
 	dataDir, srsDir := model.DataDir, model.SrsDir()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), srsGroupDeadline(len(srsEntries)))
@@ -213,18 +235,13 @@ func runSRSDownloadAsync(
 		// трогает файлы другой.
 		err := services.DownloadSRSGroupTo(ctx, dataDir, srsDir, srsEntries)
 		presenter.UpdateUI(func() {
-			btn.Enable()
+			show(srsStateOf(model, srsEntries))
 			if err != nil {
-				btn.SetIcon(srsBtnDownload())
 				debuglog.WarnLog("rules_tab: SRS download failed: %v", err)
 				if !silent {
 					showSRSDownloadFailed(guiState, model, srsEntries, err)
 				}
 				return
-			}
-			btn.SetIcon(srsBtnDone())
-			if outboundSelect != nil {
-				outboundSelect.Enable()
 			}
 			onSuccess()
 		})
@@ -286,21 +303,19 @@ func CreateRulesTab(presenter *wizardpresentation.WizardPresenter, showAddRuleDi
 	// Ensure RuleOrder synced with current CustomRules/PresetRefs.
 	wizardmodels.ReconcileRuleOrder(model)
 
-	rulesBox := container.NewVBox()
 	// Drag-and-drop reorder group for this rebuild of the list. Rows register
 	// themselves as they are built; the group is discarded together with them on
 	// the next rebuild, so no stale geometry can survive a reorder.
 	dragGroup := fynewidget.NewDragReorderGroup(func(from, to int) {
 		moveSlot(presenter, model, from, to, showAddRuleDialog)
 	})
-	if len(model.RuleOrder) == 0 {
-		rulesBox.Add(createRulesEmptyState())
-	} else {
-		buildUnifiedRuleRows(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rulesBox, dragGroup)
-	}
+	rows := &rowList{selection: &guiState.RulesSelection, group: dragGroup}
+	revealNewRule(model, guiState)
+	buildUnifiedRuleRows(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rows)
+	rulesBox := container.NewVBox(rows.block(locale.T("No route rules yet. Open the library or add a custom rule.")))
 
 	finalSelect := createFinalOutboundSelect(presenter, model, guiState)
-	headerRow := createRulesToolbarOutboundHeaderRow(presenter, showAddRuleDialog)
+	headerRow := rulesToolbarButtons(presenter, showAddRuleDialog)
 	rulesScroll := CreateRulesScroll(guiState, rulesBox)
 	// Auto-scroll during drag needs the viewport; CreateRulesScroll stores it on
 	// guiState, which is where the concrete *container.Scroll lives.
@@ -311,6 +326,56 @@ func CreateRulesTab(presenter *wizardpresentation.WizardPresenter, showAddRuleDi
 
 	// Build final container
 	return buildRulesTabContainer(headerRow, rulesScroll, finalSelect)
+}
+
+// revealNewRule выделяет правило, которого не было в прошлой пересборке
+// вкладки, и прокручивает к нему; из нескольких — первое. Новое считается,
+// только если прежние правила на месте: иначе загрузили другие настройки.
+func revealNewRule(model *wizardmodels.WizardModel, guiState *wizardpresentation.GUIState) {
+	before := guiState.RulesShown
+	now := make(map[interface{}]bool, len(model.RuleOrder))
+	kept, added, addedAt := 0, interface{}(nil), 0
+	for i, slot := range model.RuleOrder {
+		key := ruleSlotKey(model, slot)
+		if key == nil {
+			continue
+		}
+		now[key] = true
+		if before[key] {
+			kept++
+		} else if added == nil {
+			added, addedAt = key, i
+		}
+	}
+	guiState.RulesShown = now
+	if len(before) == 0 || kept < len(before) || added == nil {
+		return
+	}
+	guiState.RulesSelection.Key = added
+	if guiState.RulesScroll == nil {
+		return
+	}
+	height := fynewidget.NewListRow().MinSize().Height + 1 // с линией между строками
+	top, view := float32(addedAt)*height, guiState.RulesScroll.Size().Height
+	offset := &guiState.RulesScrollOffset.Y
+	if *offset > top {
+		*offset = top
+	} else if top+height > *offset+view {
+		*offset = top + height - view
+	}
+}
+
+// ruleSlotKey — правило, на которое указывает место в порядке; nil — ни на
+// какое.
+func ruleSlotKey(model *wizardmodels.WizardModel, slot wizardmodels.RuleSlot) interface{} {
+	switch {
+	case slot.Index < 0:
+	case slot.Kind == wizardmodels.SlotKindCustom && slot.Index < len(model.CustomRules):
+		return model.CustomRules[slot.Index]
+	case slot.Kind == wizardmodels.SlotKindPresetRef && slot.Index < len(model.PresetRefs):
+		return model.PresetRefs[slot.Index]
+	}
+	return nil
 }
 
 // createTemplateNotFoundMessage создает сообщение об отсутствии шаблона.
@@ -374,39 +439,6 @@ func rulesToolbarButtons(
 	return container.NewHBox(addRule, addLib, pasteRules, copyLink)
 }
 
-func rulesOutboundRightEdgeGutter() fyne.CanvasObject {
-	r := canvas.NewRectangle(color.Transparent)
-	r.SetMinSize(fyne.NewSize(rulesOutboundColumnRightGutter, 1))
-	return r
-}
-
-// rulesRowEditDeleteLeadWidth — ширина блока Edit+Delete в строке правила (для выравнивания заголовка «Outbound:» над селектами).
-func rulesRowEditDeleteLeadWidth() float32 {
-	e := widget.NewButtonWithIcon("", theme.DocumentCreateIcon(), func() {})
-	d := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {})
-	e.Importance = widget.LowImportance
-	d.Importance = widget.LowImportance
-	return container.NewHBox(e, d).MinSize().Width
-}
-
-// createRulesToolbarOutboundHeaderRow — одна строка над скроллом: кнопки слева, подпись столбца Outbound справа над селектами.
-func createRulesToolbarOutboundHeaderRow(
-	p *wizardpresentation.WizardPresenter,
-	showAddRuleDialog ShowAddRuleDialogFunc,
-) fyne.CanvasObject {
-	lead := canvas.NewRectangle(color.Transparent)
-	lead.SetMinSize(fyne.NewSize(rulesRowEditDeleteLeadWidth(), 1))
-	outLbl := widget.NewLabel(locale.T("Direction:"))
-	right := container.NewHBox(lead, outLbl, rulesOutboundRightEdgeGutter())
-	return container.NewBorder(nil, nil, rulesToolbarButtons(p, showAddRuleDialog), right, layout.NewSpacer())
-}
-
-func createRulesEmptyState() fyne.CanvasObject {
-	msg := widget.NewLabel(locale.T("No route rules yet. Open the library or add a custom rule."))
-	msg.Wrapping = fyne.TextWrapWord
-	return msg
-}
-
 // buildSingleCustomRuleRow строит ОДНУ строку для CustomRule из model.CustomRules[customIdx].
 // Move ↑↓ работают на индексах model.RuleOrder (через slotIdx). Drag перемещает
 // строку между slot'ами; CustomRule остаётся на месте в model.CustomRules.
@@ -418,129 +450,145 @@ func buildSingleCustomRuleRow(
 	guiState *wizardpresentation.GUIState,
 	availableOutbounds []string,
 	showAddRuleDialog ShowAddRuleDialogFunc,
-	rulesBox *fyne.Container,
+	rows *rowList,
 	customIdx int,
 	slotIdx int,
-	dragGroup *fynewidget.DragReorderGroup,
 ) {
 	customRule := model.CustomRules[customIdx]
 	srsEntries, isSRSRule := customRuleSRSEntries(model, customRule)
+	hasSRS := isSRSRule && len(srsEntries) > 0
 
-	var row *fynewidget.HoverRow
-	rowGetter := func() *fynewidget.HoverRow { return row }
-
+	row := fynewidget.NewListRow()
+	open := func() { showAddRuleDialog(presenter, customRule, customIdx) }
 	outboundSelect := createOutboundSelectorForCustomRule(
 		presenter, model, guiState, customRule, customIdx, availableOutbounds,
 	)
-	// Цель выбирается и у выключенного правила, и до загрузки наборов
-	// (решение владельца 03.12.2026): выбор не включает правило.
-	outboundWidget := outboundSelect.Widget()
+	outboundSelect.OnHover = row.Hover
+
+	name := strings.TrimSpace(customRule.Rule.Label)
+	if name == "" {
+		name = locale.T("(unnamed rule)")
+	}
+	row.SetName(theme.ListIcon(), name, "")
+
 	// Правило со своим действием (route-options, sniff…) выхода не имеет:
 	// вместо выбора цели — имя действия, иначе выбор заменил бы действие
 	// маршрутом.
-	if a := corestate.RuleOwnAction(customRule.Rule.Rule); a != "" {
-		actionLabel := fynewidget.NewLabel(a)
-		actionLabel.Importance = widget.LowImportance
-		outboundWidget = actionLabel
-	}
-	// Правило из нескольких частей (контракт 1.1.215): Direction нет — серым
-	// число частей, в подсказке их действия по порядку.
-	// Части с `@outbound` ведут в Направление правила (контракт 1.1.216): выбор
-	// остаётся, число частей — в подписи правила.
+	ownAction := corestate.RuleOwnAction(customRule.Rule.Rule)
+	// Правило из нескольких частей (контракт 1.1.215): Direction нет — число
+	// частей, в подсказке их действия по порядку. Части с `@outbound` ведут в
+	// Направление правила (контракт 1.1.216): выбор остаётся.
 	partsUseOut := wizardmodels.RulePartsUseOut(customRule)
-	if wizardmodels.IsMultiPartRule(customRule) && !partsUseOut {
-		partsLabel := fynewidget.NewTipLabel(locale.Tf("%d rules", len(customRule.Rule.Rules)))
-		partsLabel.Importance = widget.LowImportance
-		partsLabel.SetToolTip(wizardmodels.RulePartsSummary(customRule.Rule.Rules))
-		outboundWidget = partsLabel
+	multiPart := wizardmodels.IsMultiPartRule(customRule)
+	partsTip := func() string {
+		if partsUseOut {
+			return wizardmodels.RulePartsSummaryOut(customRule.Rule.Rules, wizardmodels.GetEffectiveOutbound(customRule))
+		}
+		return wizardmodels.RulePartsSummary(customRule.Rule.Rules)
 	}
-
-	var srsButton *ttwidget.Button
-	enableRuleOnSRSSuccess := new(bool)
-	checkbox := createRuleEnableCheckbox(presenter, model, guiState, customRule, customIdx, outboundSelect, &srsButton, enableRuleOnSRSSuccess)
-	labelText := customRule.Rule.Label
-	// DNS-зеркало правила (SPEC 172): метка, если сборка его выпустит; значок,
-	// если DNS-опция включена, а зеркало пустое (SPEC 188 §5).
+	// DNS-зеркало правила (SPEC 172); предупреждение — DNS-опция включена, а
+	// зеркало пустое (SPEC 188 §5).
 	mark, markWarn := ruleDNSMirrorRowText(model, customRule)
-	if mark != "" {
-		labelText += "  ·  " + mark
+
+	showDetails := func() {
+		var details fynewidget.RowDetails
+		// Без выбора Направления правило не выпускается (паритет с L×Box).
+		if partsUseOut && wizardmodels.RulePartsOutChoice(customRule) == "" {
+			details.Part(fynewidget.RowPart{
+				Text: locale.T("choose a Direction"), Color: theme.ColorNameWarning,
+				ToolTip: locale.T("Choose a Direction for the parts with \"outbound\": \"@outbound\"."),
+			})
+		}
+		if hasSRS && srsStateOf(model, srsEntries) == srsMissing {
+			details.Part(srsMissingPart(locale.T("Rule set not downloaded yet: the rule stays out of the config until it is.")))
+		}
+		if markWarn {
+			details.Part(fynewidget.RowPart{Text: mark, Color: theme.ColorNameWarning, ToolTip: mark, Tapped: open})
+		}
+		if ownAction != "" {
+			details.Data(ownAction)
+		}
+		if multiPart || partsUseOut {
+			details.Part(fynewidget.RowPart{Text: locale.Tf("%d rules", len(customRule.Rule.Rules)), ToolTip: partsTip()})
+		}
+		if !markWarn {
+			details.Data(mark)
+		}
+		row.SetDetails(details...)
 	}
-	var lead fyne.CanvasObject
-	partsOutMissing := partsUseOut && wizardmodels.RulePartsOutChoice(customRule) == ""
-	if partsUseOut {
-		labelText += "  ·  " + locale.Tf("%d rules", len(customRule.Rule.Rules))
-	}
-	if markWarn || partsOutMissing {
-		// Как у пресета с потерянной целью (паритет с L×Box): без выбора
-		// правило не выпускается.
-		lead = fynewidget.RowIcon(icons.Warning)
-	}
-	label := ttwidget.NewLabel(labelText)
-	label.Wrapping = fyne.TextWrapOff
-	label.Truncation = fyne.TextTruncateEllipsis
+	showDetails()
+	row.ToolTip = name
 	if d := strings.TrimSpace(customRule.Rule.Description); d != "" {
-		label.SetToolTip(d)
-	} else if partsOutMissing {
-		label.SetToolTip(locale.T("Choose a Direction for the parts with \"outbound\": \"@outbound\"."))
-	} else if partsUseOut {
-		label.SetToolTip(wizardmodels.RulePartsSummaryOut(customRule.Rule.Rules, wizardmodels.GetEffectiveOutbound(customRule)))
-	} else if ruleDNSMirrorIsEmpty(customRule) {
-		label.SetToolTip(mark)
+		row.ToolTip += "\n" + d
 	}
-	var srsHF *fynewidget.HoverForwardTTButton
-	if isSRSRule && len(srsEntries) > 0 {
-		srsBtn := createCustomRuleSRSButton(presenter, model, guiState, customRule, customIdx, srsEntries, checkbox, outboundSelect, enableRuleOnSRSSuccess, rowGetter)
-		srsButton = srsBtn.TTWidget()
-		srsHF = srsBtn
+	changeOutbound := outboundSelect.OnChanged
+	outboundSelect.OnChanged = func(value string) {
+		changeOutbound(value)
+		showDetails()
+		row.Refresh()
 	}
 
-	// Slot-based edit + delete. Reorder is the drag handle below (it moves slots
-	// in RuleOrder, not entries in CustomRules); delete goes through
-	// CompactRuleOrderIndices so the remaining slots stay valid.
-	editButton, deleteButton := createCustomRuleSlotActionButtons(
-		presenter, model, guiState, customRule, customIdx, showAddRuleDialog, rowGetter,
-	)
-	dragHandle := fynewidget.NewDragHandle(dragGroup, slotIdx, rowGetter)
-	setTooltip(dragHandle, locale.T("Drag to reorder"))
+	var srsButton *fynewidget.RowButton
+	enableRuleOnSRSSuccess := new(bool)
+	enable := createRuleEnableSwitch(presenter, model, guiState, customRule, customIdx, row, &srsButton, enableRuleOnSRSSuccess)
 
-	customRuleWidget := &wizardpresentation.RuleWidget{
+	// Slot-based edit + delete: порядок меняет ручка (RuleOrder), удаление
+	// идёт через CompactRuleOrderIndices.
+	row.AddAction("", theme.DocumentCreateIcon(), locale.T("Edit"), open)
+	row.AddAction("", theme.DeleteIcon(), locale.T("Delete rule"), func() {
+		dialog.ShowConfirm(
+			locale.T("Confirmation"),
+			locale.Tf("Delete custom rule \"%s\"?", name),
+			func(ok bool) {
+				if !ok {
+					return
+				}
+				deleteCustomRuleSlot(presenter, model, guiState, customIdx, showAddRuleDialog)
+			},
+			guiState.Window,
+		)
+	})
+	if hasSRS {
+		srsButton = addCustomRuleSRSButton(presenter, model, guiState, row, customIdx, srsEntries, enable, showDetails, enableRuleOnSRSSuccess)
+	}
+
+	ruleWidget := &wizardpresentation.RuleWidget{
 		Picker:    outboundSelect,
-		Checkbox:  checkbox,
-		SRSButton: srsButton,
+		Checkbox:  &enable.Check,
 		RuleState: customRule,
 	}
-	guiState.RuleOutboundSelects = append(guiState.RuleOutboundSelects, customRuleWidget)
-
-	// Shared row scaffolding (see row_scaffold.go): leading grip+checkbox cluster
-	// and the right edit/delete cluster; the outbound select stays separated.
-	leftLead := buildRowDragLead(dragHandle, checkbox)
-	rightCluster := container.NewHBox(buildRowEditDelCluster(editButton, deleteButton), outboundWidget)
-
-	var labelLine fyne.CanvasObject = label
-	if lead != nil {
-		labelLine = fynewidget.NewTextLine(lead, label)
+	if srsButton != nil {
+		ruleWidget.SRSButton = &srsButton.Button
 	}
-	labelTap := newRowLabelToggleTap(labelLine, checkbox)
-	var center fyne.CanvasObject = labelTap
-	if srsHF != nil {
-		center = container.NewBorder(nil, nil, nil, srsHF, labelTap)
+	guiState.RuleOutboundSelects = append(guiState.RuleOutboundSelects, ruleWidget)
+
+	// Цель выбирается и у выключенного правила, и до загрузки наборов
+	// (решение владельца 03.12.2026): выбор не включает правило.
+	if ownAction == "" && (!multiPart || partsUseOut) {
+		row.AddAlways(outboundSelect.Widget())
 	}
-	row = finalizeDragRow(rulesBox, dragGroup, slotIdx, leftLead, rightCluster, center, label)
+	row.AddAlways(enable)
+	rows.add(row, customRule, slotIdx, true)
 }
 
-// createRuleEnableCheckbox — чекбокс вкл/выкл; подпись правила обёрнута в TapWrap и тоже переключает состояние.
-func createRuleEnableCheckbox(
+// srsMissingPart — «наборы не скачаны» в строке подробностей.
+func srsMissingPart(tip string) fynewidget.RowPart {
+	return fynewidget.RowPart{Text: locale.T("rule sets are not downloaded"), Color: theme.ColorNameWarning, ToolTip: tip}
+}
+
+// createRuleEnableSwitch — переключатель правила.
+func createRuleEnableSwitch(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	guiState *wizardpresentation.GUIState,
 	customRule *wizardmodels.RuleState,
 	idx int,
-	outboundSelect fyne.Disableable,
-	srsButtonRef **ttwidget.Button,
+	row *fynewidget.ListRow,
+	srsButtonRef **fynewidget.RowButton,
 	enableRuleOnSRSSuccess *bool,
-) *widget.Check {
-	var ch *widget.Check
-	ch = widget.NewCheck("", func(val bool) {
+) *fynewidget.Switch {
+	var ch *fynewidget.Switch
+	ch = fynewidget.NewSwitch(func(val bool) {
 		if val {
 			entries, isSRS := customRuleSRSEntries(model, customRule)
 			if isSRS && len(entries) > 0 && !services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), entries) {
@@ -554,11 +602,14 @@ func createRuleEnableCheckbox(
 		}
 
 		model.CustomRules[idx].Enabled = val
+		row.Off = !val
+		row.Refresh()
 
 		if !guiState.UpdatingOutboundOptions {
 			presenter.MarkAsChanged()
 		}
 	})
+	row.Off = !customRule.Enabled
 	ch.SetChecked(customRule.Enabled)
 	setTooltip(ch, locale.T("Include this rule in the generated route when enabled"))
 	return ch
@@ -604,47 +655,6 @@ func createOutboundSelectorForCustomRule(
 	return sel
 }
 
-// createCustomRuleSlotActionButtons — edit + delete для строки правила.
-// Delete сжимает RuleOrder после удаления записи из model.CustomRules.
-// Reorder живёт на drag handle'е (см. buildSingleCustomRuleRow), не здесь.
-func createCustomRuleSlotActionButtons(
-	presenter *wizardpresentation.WizardPresenter,
-	model *wizardmodels.WizardModel,
-	guiState *wizardpresentation.GUIState,
-	customRule *wizardmodels.RuleState,
-	customIdx int,
-	showAddRuleDialog ShowAddRuleDialogFunc,
-	rowGetter fynewidget.RowHoverGetter,
-) (*fynewidget.HoverForwardButton, *fynewidget.HoverForwardButton) {
-	editButton := fynewidget.NewHoverForwardButtonWithIcon("", theme.DocumentCreateIcon(), func() {
-		showAddRuleDialog(presenter, customRule, customIdx)
-	}, rowGetter)
-	editButton.Importance = widget.LowImportance
-	setTooltip(editButton, locale.TN(1, "Edit"))
-
-	deleteButton := fynewidget.NewHoverForwardButtonWithIcon("", theme.DeleteIcon(), func() {
-		ruleLabel := strings.TrimSpace(customRule.Rule.Label)
-		if ruleLabel == "" {
-			ruleLabel = locale.T("(unnamed rule)")
-		}
-		dialog.ShowConfirm(
-			locale.T("Confirmation"),
-			locale.Tf("Delete custom rule \"%s\"?", ruleLabel),
-			func(ok bool) {
-				if !ok {
-					return
-				}
-				deleteCustomRuleSlot(presenter, model, guiState, customIdx, showAddRuleDialog)
-			},
-			guiState.Window,
-		)
-	}, rowGetter)
-	deleteButton.Importance = widget.LowImportance
-	setTooltip(deleteButton, locale.T("Delete rule"))
-
-	return editButton, deleteButton
-}
-
 // deleteCustomRuleSlot — slot-aware delete: убирает запись из model.CustomRules
 // + сжимает индексы RuleOrder для kind=Custom.
 func deleteCustomRuleSlot(
@@ -673,31 +683,38 @@ func deleteCustomRuleSlot(
 	refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 }
 
-// createCustomRuleSRSButton создает кнопку «upd» для пользовательского SRS-правила.
-func createCustomRuleSRSButton(
+// addCustomRuleSRSButton — кнопка наборов пользовательского SRS-правила:
+// Download, пока они не скачаны, потом Update.
+func addCustomRuleSRSButton(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	guiState *wizardpresentation.GUIState,
-	_ *wizardmodels.RuleState,
+	row *fynewidget.ListRow,
 	idx int,
 	srsEntries []services.SRSEntry,
-	checkbox *widget.Check,
-	outboundSelect fyne.Disableable,
+	enable *fynewidget.Switch,
+	showDetails func(),
 	enableRuleOnSRSSuccess *bool,
-	rowGetter fynewidget.RowHoverGetter,
-) *fynewidget.HoverForwardTTButton {
-	icon := srsBtnDownload()
-	if services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
-		icon = srsBtnDone()
-	}
-	btn := fynewidget.NewHoverForwardTTButton(locale.T("upd"), nil, rowGetter)
-	btn.Icon = icon
+) *fynewidget.RowButton {
+	btn := row.AddAction(locale.T("Download"), icons.Download, "", nil)
 	btn.Importance = widget.LowImportance
-	if t := srsEntriesTooltip(srsEntries); t != "" {
-		btn.SetToolTip(t + srsLastUpdatedHint(model, srsEntries) + srsMissingSourceHint(srsEntries))
+	setTip := func() {
+		if t := srsEntriesTooltip(srsEntries); t != "" {
+			btn.SetToolTip(t + srsLastUpdatedHint(model, srsEntries) + srsMissingSourceHint(srsEntries))
+		}
+	}
+	setTip()
+	showSRSState(btn, srsStateOf(model, srsEntries))
+	show := func(state srsState) {
+		showSRSState(btn, state)
+		setTip()
+		if state != srsLoading {
+			showDetails()
+		}
+		row.Refresh()
 	}
 	btn.OnTapped = func() {
-		runSRSDownloadAsync(presenter, model, guiState, srsEntries, btn.TTWidget(), outboundSelect, func() {
+		runSRSDownloadAsync(presenter, model, guiState, srsEntries, show, func() {
 			// State не мутируется на download — kept declarative (type:remote,
 			// url). Build pipeline (core/build/route_merge.go) при эмите в
 			// config.json сам переписывает remote→local при наличии файла.
@@ -707,7 +724,7 @@ func createCustomRuleSRSButton(
 				*enableRuleOnSRSSuccess = false
 				guiState.UpdatingOutboundOptions = true
 				model.CustomRules[idx].Enabled = true
-				checkbox.SetChecked(true)
+				enable.SetChecked(true)
 				guiState.UpdatingOutboundOptions = false
 				// Enable rule — это уже user action на dirty.
 				presenter.MarkAsChanged()
@@ -742,7 +759,7 @@ func createFinalOutboundSelect(
 // buildRulesTabContainer создает финальный контейнер таба правил.
 func buildRulesTabContainer(headerRow, rulesScroll fyne.CanvasObject, finalSelect *treepick.Picker) fyne.CanvasObject {
 	row := container.NewHBox(
-		widget.NewLabel(locale.T("Default direction:")),
+		fynewidget.NewLabel(locale.T("Default direction:")),
 		finalSelect.Widget(),
 		layout.NewSpacer(),
 	)

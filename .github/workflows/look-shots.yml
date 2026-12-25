@@ -49,6 +49,7 @@ jobs:
           go mod edit -replace fyne.io/fyne/v2=../fyne
           cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
           cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
+          cp ../head/.github/look-shots/zz_lists_test.go.txt ui/zz_lists_test.go
           cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
       - name: Build
         working-directory: tree
@@ -58,13 +59,13 @@ jobs:
         run: |
           mkdir -p ../../out
           pids=""
-          for part in windows main; do for c in en-true en-false ru-true ru-false; do
+          for part in windows main lists; do for c in en-true en-false ru-true ru-false; do
             d=$RUNNER_TEMP/data-$part-$c; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
             mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
-            (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c ZZPART=$part timeout 600 ../../ui.test -test.run 'TestZZ$' -test.v > ../../out/$part-$c.log 2>&1; echo "$part $c exit $?" >> ../../out/exit.txt) &
+            (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c ZZPART=$part timeout 600 ../../ui.test -test.run "$([ $part = lists ] && echo 'TestZZLists$' || echo 'TestZZ$')" -test.v > ../../out/$part-$c.log 2>&1; echo "$part $c exit $?" >> ../../out/exit.txt) &
           done; done; wait
           cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|Error\|TIME\|no window\|min " ../../out/*.log | head -60
-          ! grep -v "exit 0" ../../out/exit.txt
+          [ "$(grep -c "exit 0" ../../out/exit.txt)" = 12 ]
       - name: Tests of what changed
         if: always() && matrix.side == 'after'
         working-directory: tree/ui
@@ -92,6 +93,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
       - run: go build ./...
+      - run: go test ./internal/fynewidget ./ui/configurator/...
+        if: always()
       - run: go run ./tools/win7guard
       - run: go run ./tools/l10n/l10n_check --strict
       - run: go run ./tools/l10n/hardcoded_check

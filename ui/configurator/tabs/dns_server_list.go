@@ -24,7 +24,7 @@ import (
 
 func tooltipForDNSServerCheck(locked bool) string {
 	if locked {
-		return "This row comes from template config.dns: it cannot be edited, removed, or toggled here. The checkbox shows inclusion in the generated DNS config (from saved state / template); when included, dns_options for the same tag can override the skeleton body." // l10n-key
+		return "This server comes from the template and is always on: it cannot be turned off, edited or deleted." // l10n-key
 	}
 	return "Include this server in the generated sing-box DNS config. Disabled servers stay in the list and in state; rules and Final must use enabled tags only." // l10n-key
 }
@@ -73,26 +73,42 @@ func dnsResolvePlaceholder(v string, vars map[string]string) string {
 	return v
 }
 
-func dnsServerSummaryFromObj(obj map[string]interface{}, vars map[string]string) string {
+// dnsServerName — имя строки: тег сервера, у негодной записи — её начало.
+func dnsServerName(obj map[string]interface{}, raw json.RawMessage) string {
 	if obj == nil {
-		return locale.T("(invalid server JSON)")
+		return dnsServerSummaryFromInvalidRaw(raw)
 	}
-	tag := dnsJSONStringField(obj, "tag")
-	typ := dnsJSONStringField(obj, "type")
-	server := dnsResolvePlaceholder(dnsJSONStringField(obj, "server"), vars)
-	if tag == "" {
-		tag = locale.T("(no tag)")
+	if tag := dnsJSONStringField(obj, "tag"); tag != "" {
+		return tag
 	}
-	var sum string
-	if server != "" {
-		sum = fmt.Sprintf("%s  ·  %s  ·  %s", tag, typ, server)
-	} else {
-		sum = fmt.Sprintf("%s  ·  %s", tag, typ)
-	}
+	return locale.T("(no tag)")
+}
+
+// dnsServerBodyDetails — вид, адрес и через что сервер открывается.
+func dnsServerBodyDetails(d *fynewidget.RowDetails, obj map[string]interface{}, vars map[string]string) {
+	d.Data(dnsServerTypeName(dnsJSONStringField(obj, "type")))
+	d.Data(dnsResolvePlaceholder(dnsJSONStringField(obj, "server"), vars))
 	if det := strings.TrimSpace(dnsResolvePlaceholder(dnsJSONStringField(obj, "detour"), vars)); det != "" {
-		sum += " [" + det + "]"
+		d.Words(locale.Tf("through %s", det))
 	}
-	return sum
+}
+
+// dnsServerTypeName — вид сервера так, как его пишут людям; незнакомый — как в
+// конфиге.
+func dnsServerTypeName(typ string) string {
+	switch typ {
+	case "udp", "tcp", "tls", "quic", "https", "dhcp":
+		return strings.ToUpper(typ)
+	case "h3":
+		return "HTTP/3"
+	case "fakeip":
+		return "FakeIP"
+	case "local":
+		return locale.T("Local")
+	case "group":
+		return locale.T("Group")
+	}
+	return typ
 }
 
 // dnsGroupMembersSummary — состав группы строкой, где участники, которые в
@@ -104,8 +120,7 @@ func dnsServerSummaryFromObj(obj map[string]interface{}, vars map[string]string)
 // Зачёркивание показывает это на месте, до сборки.
 //
 // U+0336 (combining long stroke overlay) — зачёркивание символами, а не
-// стилем: строка списка рисуется одним Label, отдельного стиля на кусок
-// текста у него нет.
+// стилем: отдельного стиля на кусок текста у строки списка нет.
 // dnsConfigServerTags — какие серверы списка попадут в конфиг (live) и какие
 // группы сборка снимет пустыми (emptied) — SPEC 212. Сервер попадает в
 // конфиг по правилу сборки (MergePresetsIntoDNS): включён, обязателен
@@ -178,10 +193,7 @@ func dnsGroupMembersSummary(obj map[string]interface{}, liveTags map[string]bool
 	if len(parts) == 0 {
 		return ""
 	}
-	// Двоеточие, а не «→»: стрелки нет в шрифте Fyne по умолчанию, и она
-	// рисуется квадратами-заглушками (та же ловушка, что с «→» в строках
-	// DNS-правил).
-	return ":  " + strings.Join(parts, ", ")
+	return strings.Join(parts, ", ")
 }
 
 // strikeThrough зачёркивает строку комбинирующим символом.

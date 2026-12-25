@@ -1,0 +1,231 @@
+package ui
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/test"
+
+	"singbox-launcher/core"
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/paths"
+	"singbox-launcher/ui/configurator"
+)
+
+type zzObj = map[string]interface{}
+
+// zzState — настройки со всеми видами строк и ещё 60 правилами.
+func zzState(t *testing.T, root string) {
+	p := filepath.Join(root, "bin", "wizard_states", "state.json")
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st zzObj
+	_ = json.Unmarshal(raw, &st)
+	inline := func(name string, num int, on bool, body zzObj) zzObj {
+		return zzObj{"kind": "inline", "name": name, "enabled": on, "num": num, "body": body}
+	}
+	const ready = "https://example.invalid/ready.srs"
+	f := services.RuleSRSPath(paths.DataDir(root), build.SRSTagFromURL(ready))
+	_ = os.MkdirAll(filepath.Dir(f), 0o755)
+	_ = os.WriteFile(f, []byte("srs"), 0o644)
+	dns := inline("Office names", 1011, true, zzObj{"domain_suffix": []string{"corp.example"}, "outbound": "proxy-out"})
+	dns["dns"] = zzObj{"enabled": true, "serverTag": "google_udp", "forceIpv4": true}
+	empty := inline("DNS option without a domain", 1012, true, zzObj{"port": []int{25}, "outbound": "direct-out"})
+	empty["dns"] = zzObj{"enabled": true, "serverTag": "my-doh"}
+	rules := st["rules"].([]interface{})
+	rules = append(rules,
+		dns, empty,
+		zzObj{"kind": "srs", "name": "One set, downloaded", "enabled": true, "num": 1013, "body": zzObj{"refs": []string{ready}, "outbound": "video-out"}},
+		zzObj{"kind": "inline", "name": "Two parts", "enabled": true, "num": 1014, "body": []zzObj{{"port": []int{80}, "outbound": "@outbound"}, {"port": []int{81}, "action": "reject"}}},
+		inline("Sniff only", 1015, true, zzObj{"port": []int{8443}, "action": "sniff"}),
+		zzObj{"kind": "preset", "ref": "russian", "enabled": true, "num": 1016},
+		zzObj{"kind": "preset", "ref": "block-ads", "enabled": false, "num": 1017},
+	)
+	for i := 0; i < 60; i++ {
+		rules = append(rules, inline(fmt.Sprintf("Rule number %d with a name that is long enough", i+1), 1100+i, i%7 != 3,
+			zzObj{"domain_suffix": []string{fmt.Sprintf("n%d.example", i)}, "outbound": "proxy-out"}))
+	}
+	st["rules"] = rules
+	d := st["dns"].(zzObj)
+	d["servers"] = append(d["servers"].([]interface{}),
+		zzObj{"kind": "user", "tag": "my-group", "enabled": true, "body": zzObj{"type": "group", "servers": []string{"my-doh", "google_dot", "quad9_doh"}}},
+		zzObj{"kind": "user", "tag": "empty-group", "enabled": true, "body": zzObj{"type": "group", "servers": []string{"google_dot"}}},
+		zzObj{"kind": "user", "tag": "spare", "enabled": false, "body": zzObj{"type": "quic", "server": "9.9.9.9", "detour": "video-out"}})
+	d["rules"] = append(d["rules"].([]interface{}),
+		zzObj{"kind": "user", "enabled": false, "body": zzObj{"domain_suffix": []string{"lan", "home.arpa"}, "domain_keyword": []string{"printer"}, "server": "my-doh"}},
+		zzObj{"kind": "user", "enabled": true, "body": zzObj{"ip_cidr": []string{"10.0.0.0/8"}, "server": "my-doh"}})
+	st["mixins"] = []zzObj{
+		{"id": "m1", "name": "Quiet log", "enabled": true, "target": "log.level", "op": "set", "value": "error"},
+		{"id": "m2", "name": "", "enabled": true, "target": "experimental", "op": "merge", "value": zzObj{"x": 1}},
+		{"id": "m3", "name": "Wrong place", "enabled": true, "target": "nowhere.at.all[tag=q]", "op": "set", "value": 1},
+		{"id": "m4", "name": "Switched off", "enabled": false, "target": "inbounds", "op": "append", "value": zzObj{"type": "mixed", "tag": "extra"}},
+	}
+	raw, _ = json.MarshalIndent(st, "", " ")
+	if err := os.WriteFile(p, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func zzWalk(o fyne.CanvasObject, visit func(fyne.CanvasObject)) {
+	if o == nil || !o.Visible() {
+		return
+	}
+	visit(o)
+	switch v := o.(type) {
+	case *fyne.Container:
+		for _, c := range v.Objects {
+			zzWalk(c, visit)
+		}
+	case fyne.Widget:
+		for _, c := range test.WidgetRenderer(v).Objects() {
+			zzWalk(c, visit)
+		}
+	}
+}
+
+func zzListRows(o fyne.CanvasObject) (out []*fynewidget.ListRow) {
+	zzWalk(o, func(o fyne.CanvasObject) {
+		if r, ok := o.(*fynewidget.ListRow); ok {
+			out = append(out, r)
+		}
+	})
+	return out
+}
+
+func zzRow(t *testing.T, o fyne.CanvasObject, name string) *fynewidget.ListRow {
+	for _, r := range zzListRows(o) {
+		found := false
+		for _, c := range test.WidgetRenderer(r).Objects() {
+			if text, ok := c.(*canvas.Text); ok && strings.HasPrefix(text.Text, name) {
+				found = true
+			}
+		}
+		if found {
+			return r
+		}
+	}
+	t.Errorf("no row %q", name)
+	return fynewidget.NewListRow()
+}
+
+func TestZZLists(t *testing.T) {
+	if os.Getenv("ZZ") == "" {
+		t.Skip()
+	}
+	root := os.Getenv("ZZDATA")
+	t.Setenv("HOME", filepath.Join(root, "home"))
+	zzState(t, root)
+	l := paths.Layout{App: paths.AppDir(root), Data: paths.DataDir(root), Logs: paths.LogDir(filepath.Join(root, "logs"))}
+	ico, _ := os.ReadFile("../assets/app.png")
+	ac, err := core.NewAppController(l, ico, ico, ico, ico)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locale.LoadExternalLocales(filepath.Join("..", "bin", "locale"))
+	for _, lang := range []string{"en", "ru"} {
+		for _, dark := range []bool{true, false} {
+			if one := os.Getenv("ZZONE"); one != "" && one != fmt.Sprintf("%s-%v", lang, dark) {
+				continue
+			}
+			app := test.NewTempApp(t)
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			app.Settings().SetTheme(zzTheme(mode))
+			ac.UIService.Application = app
+			locale.SetLang(lang)
+			var w fyne.Window
+			main := test.NewWindow(nil)
+			ac.UIService.MainWindow = main
+			pre := lang + "-" + mode + "-"
+			fyne.DoAndWait(func() { configurator.ShowConfigWizard(main) })
+			resize := func(size fyne.Size) { fyne.DoAndWait(func() { w.Resize(size) }) }
+			time.Sleep(4 * time.Second)
+			for _, x := range app.Driver().AllWindows() {
+				if zzTabs(x.Content()) != nil {
+					w = x
+				}
+			}
+			tabs := zzTabs(w.Content())
+			t.Log(pre, "min", w.Content().MinSize())
+			narrow := fyne.NewSize(fyne.Max(620, w.Content().MinSize().Width), 600)
+			open := func(title string) *container.TabItem {
+				for i, item := range tabs.Items {
+					if item.Text == locale.T(title) {
+						fyne.DoAndWait(func() { tabs.SelectIndex(i) })
+						time.Sleep(1500 * time.Millisecond)
+						return tabs.Items[i]
+					}
+				}
+				t.Fatalf("no tab %s", title)
+				return nil
+			}
+			hover := func(names string) {
+				fyne.DoAndWait(func() {
+					for _, name := range strings.Split(names, "|") {
+						zzRow(t, tabs.Selected().Content, name).Hover(true)
+					}
+				})
+			}
+			pick := func(name string) {
+				fyne.DoAndWait(func() { zzRow(t, tabs.Selected().Content, name).OnTapped(0) })
+			}
+			for _, tab := range []struct {
+				title, over, chosen string
+				tall                float32
+			}{
+				{"Directions", "proxy-out", "video-out", 0},
+				{"Rules", "Traffic|ru-direct|X|three sets|One set|Two parts|Russian|Block Ads", "Office names", 3700},
+				{"DNS", "local_dns|cloudflare_udp|cloudflare_doh|my-group|spare|10.0.0.0", "my-doh", 1900},
+				{"Mixins", "Quiet log", "Switched off", 0},
+			} {
+				resize(narrow)
+				open(tab.title)
+				name := pre + strings.ToLower(tab.title)
+				zzShot(t, w, name+"-1-rest")
+				resize(fyne.NewSize(w.Content().MinSize().Width, 600))
+				zzShot(t, w, name+"-2-narrow")
+				resize(fyne.NewSize(1000, 700))
+				if tab.tall > 0 {
+					resize(fyne.NewSize(narrow.Width+40, tab.tall))
+				}
+				hover(tab.over)
+				pick(tab.chosen)
+				zzShot(t, w, name+"-3-all")
+				t.Log(name, "rows", len(zzListRows(tabs.Selected().Content)))
+			}
+			// Меню правой кнопки, наборы под мышью, новое правило.
+			resize(narrow)
+			open("Rules")
+			fyne.DoAndWait(func() {
+				zzRow(t, tabs.Selected().Content, "One set").OnSecondary(&fyne.PointEvent{AbsolutePosition: fyne.NewPos(200, 300)})
+			})
+			zzShot(t, w, pre+"rules-4-menu")
+			fyne.DoAndWait(func() {
+				for _, o := range w.Canvas().Overlays().List() {
+					w.Canvas().Overlays().Remove(o)
+				}
+			})
+			start := time.Now()
+			for i := 0; i < 5; i++ {
+				resize(fyne.NewSize(narrow.Width+float32(i%2), 600))
+			}
+			t.Log(pre, "layout of all rules x5", time.Since(start))
+			fyne.DoAndWait(w.Close)
+		}
+	}
+}

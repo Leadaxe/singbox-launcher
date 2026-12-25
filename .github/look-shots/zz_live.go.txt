@@ -10,6 +10,7 @@ import (
 var (
 	zzDirty bool
 	zzLive  = map[fyne.Window]*common.Canvas{}
+	zzRoot  = map[fyne.Window]fyne.CanvasObject{}
 )
 
 var zzRefreshes int64
@@ -32,6 +33,13 @@ func LiveFrames(w fyne.Window, max int) int {
 		c.Initialize(zzImpl{w.Canvas().(*canvas)}, func() {})
 		c.SetContentTreeAndFocusMgr(w.Content())
 		zzLive[w] = c
+		zzDirty = true
+	}
+	// The window has got another content: the old one must not lay out the parts
+	// they share.
+	if root := w.Content(); zzRoot[w] != root {
+		c.SetContentTreeAndFocusMgr(root)
+		zzRoot[w] = root
 		zzDirty = true
 	}
 	n := 0

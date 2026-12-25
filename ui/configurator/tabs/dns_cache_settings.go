@@ -26,7 +26,8 @@ import (
 //
 // Подписи — литералы каталога переводов (те же, что title/tooltip переменных
 // в шаблоне), чтобы их видел l10n_check.
-func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObject {
+// first — строки, которые стоят в том же блоке выше настроек кэша.
+func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter, first ...fyne.CanvasObject) fyne.CanvasObject {
 	programmatic := false
 
 	setVar := func(name, value string) {
@@ -117,13 +118,13 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 	clearBtn := widget.NewButton(locale.T("Clear"), func() {
 		showClearDNSCache(presenter)
 	})
-	return fynewidget.NewSettingsBlock("",
+	return fynewidget.NewSettingsBlock("", append(first,
 		capRow,
 		optimisticRow,
 		storeRow,
 		fynewidget.NewSettingsRow(locale.T("Clear DNS cache"),
 			locale.T("Drops cached answers of the running core, including those kept after restart."), clearBtn),
-	)
+	)...)
 }
 
 // showClearDNSCache — кнопка «Clear DNS cache» (SPEC 147, issue #158): после
