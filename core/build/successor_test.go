@@ -24,6 +24,7 @@ func TestContractCorpusSuccessor(t *testing.T) {
 		t.Run(strings.TrimSuffix(filepath.Base(path), ".config.json"), func(t *testing.T) {
 			var in struct {
 				Core   string                     `json:"core"`
+				Notes  [][3]string                `json:"notes"`
 				Config map[string]json.RawMessage `json:"config"`
 			}
 			readJSONFile(t, path, &in)
@@ -31,7 +32,13 @@ func TestContractCorpusSuccessor(t *testing.T) {
 			readJSONFile(t, strings.Replace(path, ".config.json", ".expected.json", 1), &want)
 
 			native := strings.Contains(string(in.Config["endpoints"]), "masque-client")
-			promoteRoot(t, in.Config, in.Core)
+			notes := [][3]string{}
+			for _, n := range promoteRoot(t, in.Config, in.Core) {
+				notes = append(notes, [3]string{n.Tag, n.Path, n.Code})
+			}
+			if len(notes)+len(in.Notes) > 0 && !reflect.DeepEqual(notes, in.Notes) {
+				t.Fatalf("notes %v\nwant  %v", notes, in.Notes)
+			}
 			if got := plainJSON(t, in.Config); !reflect.DeepEqual(got, want) {
 				t.Fatalf("got  %v\nwant %v", got, want)
 			}
@@ -66,7 +73,7 @@ func TestBuildConfigSuccessor(t *testing.T) {
 			Vars:     map[string]string{"tls_record_fragment": "true"},
 			Cache: &ParsedCache{Outbounds: []json.RawMessage{
 				json.RawMessage(`{"type":"masque","tag":"w","server":"162.159.198.2","server_port":443,"private_key":"cA==","public_key":"cA==","ip":"172.16.0.2/32","vhttp":"h2","idle_timeout":"5m","tls":{"enabled":true}}`),
-				json.RawMessage(`{"type":"masque","tag":"one-net","server":"162.159.198.2","server_port":443,"private_key":"cA==","public_key":"cA==","ip":"172.16.0.2/32","network_list":["udp"]}`),
+				json.RawMessage(`{"type":"masque","tag":"unknown-key","server":"162.159.198.2","server_port":443,"private_key":"cA==","public_key":"cA==","ip":"172.16.0.2/32","new_key":1}`),
 				json.RawMessage(`{"type":"selector","tag":"vpn","outbounds":["w"]}`),
 			}},
 		})
@@ -89,7 +96,7 @@ func TestBuildConfigSuccessor(t *testing.T) {
 	if lx := section(full, "lx"); !strings.Contains(lx, "5m") {
 		t.Errorf("rc.6 lx: %s", lx)
 	}
-	if ob := section(full, "outbounds"); !strings.Contains(ob, `"w"`) || strings.Contains(ob, `"masque"`) || strings.Contains(full, "one-net") {
+	if ob := section(full, "outbounds"); !strings.Contains(ob, `"w"`) || strings.Contains(ob, `"masque"`) || strings.Contains(full, "unknown-key") {
 		t.Errorf("rc.6 outbounds: %s", ob)
 	}
 	for _, v := range []string{"1.14.10-lx.57", "1.15.0-lx.1-rc.5", ""} {
@@ -119,20 +126,25 @@ func TestNodeCoreRefusalSuccessor(t *testing.T) {
 	refusal := func(extra, version string) *nodeflow.CoreRefusal {
 		return nodeflow.NodeCoreRefusal("masque", body(extra), nodeflow.CoreInfo{Version: version})
 	}
-	if r := refusal(`,"network_list":["udp"]`, "1.15.0-lx.1-rc.9"); r == nil || r.Code != "masque_core_unsupported" {
-		t.Errorf("one network on rc.9: %+v", r)
+	if r := refusal(`,"new_key":1`, "1.15.0-lx.1-rc.9"); r == nil || r.Code != "masque_core_unsupported" {
+		t.Errorf("unknown key on rc.9: %+v", r)
+	}
+	for _, extra := range []string{`,"network_list":["udp"]`, `,"keep_alive_period":"-1s"`, `,"sni":"cover.example"`} {
+		if r := refusal(extra, "1.15.0-lx.1-rc.9"); r != nil {
+			t.Errorf("%s on rc.9: %+v", extra, r)
+		}
 	}
 	if r := refusal(`,"idle_timeout":"7m"`, "1.15.0-lx.1-rc.9"); r != nil {
 		t.Errorf("own idle timeout on rc.9: %+v", r)
 	}
 	for _, v := range []string{"1.14.10-lx.59", ""} {
-		if r := refusal(`,"network_list":["udp"]`, v); r != nil {
+		if r := refusal(`,"new_key":1`, v); r != nil {
 			t.Errorf("core %q: %+v", v, r)
 		}
 	}
 }
 
-func promoteRoot(t *testing.T, root map[string]json.RawMessage, core string) {
+func promoteRoot(t *testing.T, root map[string]json.RawMessage, core string) []nodeflow.SuccessorNote {
 	t.Helper()
 	var outbounds, endpoints []json.RawMessage
 	if err := json.Unmarshal(root["outbounds"], &outbounds); err != nil {
@@ -141,9 +153,10 @@ func promoteRoot(t *testing.T, root map[string]json.RawMessage, core string) {
 	if err := json.Unmarshal(root["endpoints"], &endpoints); err != nil {
 		t.Fatal(err)
 	}
-	keep, moved, _ := nodeflow.PromoteNodes(root, outbounds, endpoints, core)
+	keep, moved, _, notes := nodeflow.PromoteNodes(root, outbounds, endpoints, core)
 	root["outbounds"], _ = json.Marshal(append([]json.RawMessage{}, keep...))
 	root["endpoints"], _ = json.Marshal(append(append([]json.RawMessage{}, endpoints...), moved...))
+	return notes
 }
 
 func readJSONFile(t *testing.T, path string, dst interface{}) {

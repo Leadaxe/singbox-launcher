@@ -6,7 +6,7 @@ These pages are generated from the `contract/registry/` registry by `go generate
 
 |  | Version |
 |---|---|
-| Contract (`contract/VERSION`) | `1.1.266` |
+| Contract (`contract/VERSION`) | `1.1.269` |
 | Core (`body.core`) | `1.14.10-lx.60`, `1.14.3-lx.17`, `1.14.3-lx.22` |
 
 ## How to read these pages

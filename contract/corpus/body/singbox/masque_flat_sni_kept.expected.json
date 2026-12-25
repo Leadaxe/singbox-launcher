@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "body_kind": "singbox-outbound"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "ip": "172.16.0.2/32",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "profile": "cloudflare",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "server": "192.0.2.45",
+        "server_port": 443,
+        "skip_cert_verify": true,
+        "sni": "legacy.example-14.com",
+        "type": "masque",
+        "vhttp": "h3"
+      },
+      "kind": "outbound",
+      "label": "masque-flat-tls",
+      "scheme": "masque",
+      "warnings": [
+        {
+          "code": "tls_insecure",
+          "path": "skip_cert_verify",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

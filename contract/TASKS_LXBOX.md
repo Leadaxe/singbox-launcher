@@ -12199,3 +12199,24 @@ IPv4 и IPv6. Обе стороны оставляли последнюю стр
 Кейсы: `body/wgconf/ini_repeated_address`, `_address_list`, `_address_awg`,
 `_allowedips`, `_allowedips_multi_peer`, `_dns`, `_scalar_last_wins`;
 `uri/wireguard/awg_conf_base64_repeated_address`.
+
+## 263. Контракт 1.1.269 — masque: в новую форму переходят все поля ядра 1.14 (25.12.2026)
+
+**Проблема.** Узел, который ядро 1.14 принимало, на 1.15 выпадал из конфига, если у него
+был ключ без правила в таблице `successor`: плоский `sni`, `tls.min_version`,
+`tls.certificate` и другие. Решение владельца: старая запись переводится в новую.
+
+1. `alias_of` — прежнее имя поля. Основное поле задано (не пусто и не false) — значение
+   прежнего имени не пишется; иначе оно судится правилом основного. Пустое значение и
+   false прежнего имени не значат ничего. Пустое основное поле место не занимает.
+2. `code` — код предупреждения сборки (параметр `path`), когда заданное поле не пишется:
+   `drop`, `unless.action: drop`. Пустое значение и false — без кода.
+3. `drop` вместе с `values` или `positive`: значение, которое таблице не по силам, снимает
+   поле, а не узел.
+4. `unless.action: keep` — при этом условии поле переходит под тем же именем.
+5. `uri`: запрос переходит вместе с путём; логин, фрагмент и не https — узел снимается.
+6. Тело `masque`: `sni` и `skip_cert_verify` — поля с `deprecated`, а не `skipped`; `sni`
+   рядом с `tls.server_name` снимается (`field_conflict`).
+
+Кейсы: `successor/legacy_flat_tls`, `tls_fields`, `fields_not_carried` (новый ключ
+`notes`), `not_convertible`; `body/singbox/masque_flat_sni_kept`, `masque_legacy_flat_keys`.

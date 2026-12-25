@@ -1,0 +1,132 @@
+{
+  "_": "Поля блока tls, которые masque-client знает, переходят как есть (контракт 1.1.269). max_version — только на h2: HTTP/3 ходит по TLS 1.3. Сервер не WARP берёт сертификаты и выключенный SNI. Запрос адреса переходит вместе с путём. Поля дозвона, которых реестр не описывает, тоже переходят.",
+  "core": "1.15.0-lx.1-rc.11",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "all",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "min_version": "1.2",
+          "cipher_suites": [
+            "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+          ],
+          "curve_preferences": [
+            "X25519"
+          ],
+          "handshake_timeout": "5s",
+          "spoof": "decoy.example",
+          "spoof_method": "wrong-ack"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "max-h2",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "vhttp": "h2",
+        "tls": {
+          "max_version": "1.2"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "engine-go",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "engine": "go"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "standard-certs",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/ip",
+        "tls": {
+          "certificate_path": "/ca.pem",
+          "client_certificate_path": "/c.pem",
+          "client_key_path": "/k.pem"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "standard-no-sni",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/ip",
+        "tls": {
+          "disable_sni": true
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "standard-no-sni-insecure",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/ip",
+        "tls": {
+          "disable_sni": true,
+          "insecure": true
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "uri-query",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "uri": "https://own.example/ip?a=1"
+      },
+      {
+        "type": "masque",
+        "tag": "uri-query-root",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "uri": "https://own.example?a=1"
+      },
+      {
+        "type": "masque",
+        "tag": "dialer",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "bind_interface": "wlan0",
+        "bind_address_no_port": true,
+        "protect_path": "/run/p",
+        "routing_mark": 1,
+        "reuse_addr": true,
+        "netns": "n",
+        "connect_timeout": "5s",
+        "udp_fragment": false,
+        "domain_strategy": "ipv4_only"
+      }
+    ],
+    "endpoints": []
+  }
+}

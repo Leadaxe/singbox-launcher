@@ -817,6 +817,8 @@ type SuccessorField struct {
 	Positive bool                              `json:"positive"`
 	Values   map[string]map[string]interface{} `json:"values"`
 	Drop     bool                              `json:"drop"`
+	Code     string                            `json:"code"`
+	AliasOf  string                            `json:"alias_of"`
 	Config   string                            `json:"config"`
 	URI      *SuccessorURI                     `json:"uri"`
 	Unless   *SuccessorUnless                  `json:"unless"`
@@ -831,7 +833,8 @@ type SuccessorURI struct {
 }
 
 // SuccessorUnless — при значении Value поля Path правило не действует: поле
-// снимается (Action "drop") либо узел не переводится ("refuse").
+// снимается (Action "drop"), узел не переводится ("refuse") либо поле переходит
+// под тем же именем ("keep").
 type SuccessorUnless struct {
 	Path   string `json:"path"`
 	Value  string `json:"value"`

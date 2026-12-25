@@ -337,6 +337,13 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-record-fragment"></a>**`record_fragment`** — Deprecated alias of tls.record_fragment.
   - Type: bool, deprecated
   - Conflicts with: `vhttp` when `vhttp` is `h3`
+- <a id="body-sni"></a>**`sni`** — Deprecated alias of tls.server_name.
+  - Type: string, deprecated, format `host`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Conflicts with: `tls.server_name`
+- <a id="body-skip-cert-verify"></a>**`skip_cert_verify`** — Deprecated alias of tls.insecure.
+  - Type: bool, deprecated
+  - Accepted with a notice for `true` → [`tls_insecure`](../warnings.md#tls_insecure)
 - <a id="body-handshake-detour"></a>**`handshake_detour`** — Tag of the server the WARP tunnel is opened through. The traffic then goes directly, and websites see the country of that server.
   - Type: string, set by config build
   - Conflicts with: `detour` — the build leaves the whole node out: `handshake_detour_conflict`
@@ -402,6 +409,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.certificate_public_key_sha256`](#body-tls-certificate-public-key-sha256) — conflicts with `tls.certificate_path` → removed
   - [`tls.spoof`](#body-tls-spoof) — conflicts with `tls.reality.enabled` → removed
   - [`tls.spoof`](#body-tls-spoof) — conflicts with `tls.disable_sni` → removed
+  - [`sni`](#body-sni) — conflicts with `tls.server_name` → removed
 - [`field_missing`](../warnings.md#field_missing)
   - [`server`](#body-server) — the value does not fit the field → node dropped
   - [`private_key`](#body-private-key) — the value does not fit the field → node dropped
@@ -437,6 +445,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.record_fragment`](#body-tls-record-fragment) — conflicts with `tls.engine` when `tls.engine` is one of `apple`, `windows` → removed
 - [`tls_insecure`](../warnings.md#tls_insecure)
   - [`tls.insecure`](#body-tls-insecure) — the value is `true` → kept with a notice
+  - [`skip_cert_verify`](#body-skip-cert-verify) — the value is `true` → kept with a notice
 - [`tls_not_applicable_quic`](../warnings.md#tls_not_applicable_quic)
   - [`tls.utls`](#body-tls-utls) — not supported by `masque` → removed
 - [`type_invalid`](../warnings.md#type_invalid)
@@ -453,6 +462,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.certificate_public_key_sha256`](#body-tls-certificate-public-key-sha256) — the value does not fit the field → removed
   - [`tls.spoof`](#body-tls-spoof) — the value does not fit the field → removed
   - [`tls.spoof_method`](#body-tls-spoof-method) — the value does not fit the field → removed
+  - [`sni`](#body-sni) — the value does not fit the field → removed
   - [`inet4_bind_address`](#body-inet4-bind-address) — the value does not fit the field → removed
 
 ## Replacements
@@ -517,6 +527,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `profile` — invalid value
 - `public_key` — conflicts with another field of the same node
 - `record_fragment` — conflicts with another field of the same node
+- `sni` — conflicts with another field of the same node
+- `sni` — invalid value
 - `tls.alpn` — not supported by this protocol
 - `tls.certificate_public_key_sha256` — conflicts with another field of the same node
 - `tls.certificate_public_key_sha256` — invalid value
@@ -546,6 +558,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **Kept as is, with a notice**
 
+- `skip_cert_verify` — accepted, but worth knowing about
 - `tls.insecure` — accepted, but worth knowing about
 
 **Left out when the running core is too old**
