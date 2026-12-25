@@ -3,13 +3,13 @@ name: Look pictures
 
 on:
   push:
-    branches: [ claude/common-style-147682 ]
+    branches: [ claude/design-rules ]
 
 permissions:
   contents: read
 
 concurrency:
-  group: look-shots
+  group: look-shots-rules
   cancel-in-progress: true
 
 jobs:
@@ -48,6 +48,7 @@ jobs:
           cp ../head/.github/look-shots/zz_live.go.txt ../fyne/test/zz_live.go
           go mod edit -replace fyne.io/fyne/v2=../fyne
           cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
+          cp ../head/.github/look-shots/zz_lists_test.go.txt ui/zz_lists_test.go
           cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
       - name: Build
         working-directory: tree
@@ -60,7 +61,7 @@ jobs:
           for c in en-true en-false ru-true ru-false; do
             d=$RUNNER_TEMP/data-$c; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
             mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
-            (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c timeout 600 ../../ui.test -test.run 'TestZZ$' -test.v > ../../out/$c.log 2>&1; echo "$c exit $?" >> ../../out/exit.txt) &
+            (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c timeout 600 ../../ui.test -test.run 'TestZZLists$' -test.v > ../../out/$c.log 2>&1; echo "$c exit $?" >> ../../out/exit.txt) &
           done; wait
           cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|no window\|min " ../../out/*.log | head -60
           ! grep -v "exit 0" ../../out/exit.txt
@@ -89,6 +90,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
       - run: go build ./...
+      - run: go test ./internal/fynewidget ./ui/configurator/...
+        if: always()
       - run: go run ./tools/win7guard
       - run: go run ./tools/l10n/l10n_check --strict
       - run: go run ./tools/l10n/hardcoded_check
