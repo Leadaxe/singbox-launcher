@@ -15,4 +15,4 @@ jobs:
           CGO_ENABLED: 1
           REAL_CORE_TEST: 1
           REAL_CORE_NEXT: 1.15.0-lx.1-rc.12
-        run: go test ./core -run '^(TestZZProbeCoreWords|TestRealCoreRejectedNode)$' -count=1 -v -timeout 15m
+        run: go test ./core -run '^(TestRealCoreAWGPacketLine)$' -count=1 -v -timeout 15m

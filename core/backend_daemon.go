@@ -493,7 +493,15 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 		debuglog.ErrorLog("daemon.%s: apply failed: %v", caller, err)
 		// SPEC 219: Windows не дала туннелю IPv6 — своё окно с выходом.
 		if !ac.showIPv6UnavailableIfMatches(err.Error()) {
-			ac.ShowStartupError(fmt.Errorf("daemon apply: %w", err))
+			if named := ac.startFailureOfNode(err.Error(), config); named != "" {
+				if applyErr != nil && applyErr.RolledBack {
+					named += "\n\n" + locale.T(startRolledBackText)
+				}
+				err = errors.New(named)
+			} else {
+				err = fmt.Errorf("daemon apply: %w", err)
+			}
+			ac.ShowStartupError(err)
 		}
 		// Статус мог смениться (откат/фатал) — supervisor подтянет.
 		b.refreshUI()

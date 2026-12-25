@@ -809,6 +809,9 @@ func (f *Field) ruleCoreRejects(code string) bool {
 	if f.CoerceWhen != nil {
 		see(f.CoerceWhen.Code, f.CoerceWhen.CoreRejects)
 	}
+	if f.LineTags != nil {
+		see(f.LineTags.InvalidCode, true)
+	}
 	for i := range f.Conflicts {
 		see(f.Conflicts[i].Code, f.Conflicts[i].CoreRejects)
 	}

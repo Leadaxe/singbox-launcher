@@ -1,0 +1,14 @@
+{
+  "nodes": {
+    "wg": {
+      "type": "wireguard",
+      "i1": "<b ABcd><b 0x01 rest><r 0><rc 10><rd 10><t>",
+      "i2": "text",
+      "i3": "<d><ds><dz 2>",
+      "i4": "<r +5>",
+      "i5": "<t 5>"
+    }
+  },
+  "left_out": [],
+  "report": []
+}
