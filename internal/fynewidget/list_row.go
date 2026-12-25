@@ -136,6 +136,7 @@ func (r *ListRow) AddAction(text string, icon fyne.Resource, tip string, tapped 
 	b.ExtendBaseWidget(b)
 	b.SetToolTip(tip)
 	r.actions = append(r.actions, b)
+	r.partsChanged()
 	return b
 }
 
@@ -147,6 +148,15 @@ func (r *ListRow) AddAlways(objects ...fyne.CanvasObject) {
 		}
 		r.always = append(r.always, o)
 	}
+	r.partsChanged()
+}
+
+// partsChanged — состав строки другой, а нарисовать её уже могли: Refresh до
+// первого показа тоже создаёт рисунок.
+func (r *ListRow) partsChanged() {
+	if r.draw != nil {
+		r.draw.objects = nil
+	}
 }
 
 // SetGrip — ручка порядка; видна вместе с действиями.
@@ -154,6 +164,7 @@ func (r *ListRow) SetGrip(h *DragHandle) {
 	h.onHover = r.setHovered
 	h.Hidden = true
 	r.grip = h
+	r.partsChanged()
 }
 
 // actionsVisible — видны ли сейчас кнопки действий.
