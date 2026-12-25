@@ -51,3 +51,14 @@ jobs:
           REAL_CORE_TEST: 1
           CGO_ENABLED: 1
         run: go test -count=1 -v -run '^TestRealCoreNetTools$' ./core -timeout 10m
+      - name: Real core of the next line
+        if: always()
+        shell: bash
+        env:
+          REAL_CORE_TEST: 1
+          CGO_ENABLED: 1
+          NET_TOOLS_CORE: 1.15.0-lx.1-rc.13
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.15.0-lx.1-rc.13 -R Leadaxe/sing-box-lx --json tagName -q .tagName || { echo "rc.13 is not out yet"; exit 0; }
+          go test -count=1 -v -run '^TestRealCoreNetTools$' ./core -timeout 10m
