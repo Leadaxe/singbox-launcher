@@ -69,6 +69,33 @@ func nodeWarningsFor(ac *core.AppController, tag string, scope services.ProxySco
 	return wizardbusiness.LoadNodeWarnings(effectiveNodeStatePath(ac, scope)).Lookup(tag)
 }
 
+// proxyRowData — всё, от чего зависит вид строки списка. Строка рисуется из
+// него же, поэтому сравнение с показанным не пропускает перемен.
+type proxyRowData struct {
+	info     api.ProxyInfo
+	subtitle string
+	warns    []state.NodeWarning
+	// endpointWord / endpointOff — состояние WG/AWG-узла.
+	endpointWord string
+	endpointOff  bool
+	// ocSuffix / ocPending — вход openconnect.
+	ocSuffix  string
+	ocPending bool
+	noExit    bool
+	active    bool
+	selected  bool
+	// networks / networksWord / networksTone — строка NETWORKS.
+	networks     bool
+	networksWord string
+	networksTone networksTone
+}
+
+// shownProxyRow — что показывает переиспользуемая строка списка.
+type shownProxyRow struct {
+	id   int
+	data proxyRowData
+}
+
 // serversProxyContextMenu is the ПКМ menu for one proxy row: type line + copy link actions.
 //
 // retest — принудительный замер этой строки (тот же путь, что клик по числу

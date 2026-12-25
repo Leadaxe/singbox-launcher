@@ -72,14 +72,10 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 			if platform.IsSleeping() {
 				continue
 			}
-			fyne.Do(func() {
-				if ac.GetCachedLauncherVersion() == "" {
-					updateLauncherVersionInfo()
-				} else {
-					updateLauncherVersionInfo()
-					return
-				}
-			})
+			if ac.GetCachedLauncherVersion() != "" {
+				fyne.Do(updateLauncherVersionInfo)
+				return
+			}
 		}
 	}()
 
