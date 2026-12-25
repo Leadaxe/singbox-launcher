@@ -28,6 +28,14 @@ type pollStand struct {
 }
 
 func newPollStand(t *testing.T) *pollStand {
+	p := quietPollStand(t)
+	p.start()
+	p.activate() // "hello" is answered: an open conversation
+	return p
+}
+
+// quietPollStand — not started, the AI chat was never turned on.
+func quietPollStand(t *testing.T) *pollStand {
 	p := &pollStand{chatStand: newStand(t), now: time.Now().Round(0), online: true, answer: `{"v":1,"dialogs":[]}`}
 	p.opts.Transport = p
 	locked := func(f func()) { p.mu.Lock(); defer p.mu.Unlock(); f() }
@@ -37,8 +45,6 @@ func newPollStand(t *testing.T) *pollStand {
 		c.network = func() (yes bool) { locked(func() { yes = p.online }); return yes }
 		c.random = func(n int64) int64 { return n - 1 }
 	}
-	p.start()
-	p.activate() // "hello" is answered: an open conversation
 	return p
 }
 
@@ -523,7 +529,8 @@ func TestPollAtRest(t *testing.T) {
 }
 
 // A message into a finished conversation leaves it finished; one into a
-// conversation that is not here begins another, once.
+// conversation that is not here goes to the L×Box chat, once. A conversation a
+// build before has begun for such a message goes on.
 func TestLetters(t *testing.T) {
 	p := newPollStand(t)
 	finished := p.c.View().Chat
@@ -563,44 +570,54 @@ func TestLetters(t *testing.T) {
 		}
 	}
 	first, second := teamText("m3", "**Found** it, see https://news.example/x and update the launcher."), teamText("m4", "One more.")
+	p.c.SeeLxBox()
 	letter(first)
-	list := p.c.Chats()
-	if len(list) != 2 || list[0].Title != "Found it, see https://news.example/x and update the launcher." || !list[0].Unseen || list[0].Wrote != FromTeam || list[0].CanFinish {
-		t.Fatalf("the letter: %+v", list)
-	}
-	id := list[0].ID
 	letter(first, second)
 	p.start()
 	letter(first, second)
-	v := p.open(id)
-	if got := p.kinds(v); got != "message message" || !v.CanWrite || !v.Entries[0].Letter || v.Entries[0].Started == nil || !v.Entries[0].Started.Equal(started) || len(p.c.Chats()) != 2 {
-		t.Errorf("the letters: %s %+v", got, v.Entries)
+	v := p.c.LxBox()
+	if len(p.c.Chats()) != 1 || len(v.Lines) != 2 || !v.Unseen || !p.c.Unseen() || v.Last != "One more." || v.Agreed {
+		t.Fatalf("the letters: %+v %+v", v, p.c.Chats())
 	}
-	if v.Conversation == lostNumber || v.Entries[0].About != "lost" {
-		t.Error("the number of the lost conversation is taken")
+	if l := v.Lines[0]; l.Kind != LineTeam || !l.Letter || l.Started == nil || !l.Started.Equal(started) || l.About != "lost" || !l.New {
+		t.Errorf("the letter: %+v", l)
+	}
+	if sent := p.server.everything(); strings.Contains(sent, "One more.") {
+		t.Error("a message of the team was sent back")
 	}
 
-	// The answer begins an ordinary conversation: its first step names the letter.
+	// Of a build before.
+	var old map[string]any
+	if err := unmarshalNumbers([]byte(p.file(finished)), &old); err != nil {
+		t.Fatal(err)
+	}
+	head := old["head"].(map[string]any)
+	head["conversation"], head["letter_of"], head["questions"], head["seq"], head["title"] = "c_before", lostNumber, 0, 0, "Before"
+	delete(head, "finish")
+	old["conversation"], old["seq"] = "c_before", 1
+	old["entries"] = []any{map[string]any{"t": "message", "id": "m0", "from": "team", "text": "Before.", "at": started.UnixMilli(),
+		"letter": map[string]any{"conversation": lostNumber, "started": started.UnixMilli(), "about": "lost"}}}
+	if err := os.WriteFile(filepath.Join(p.c.store.dir, chatFile("c_before")), marshalText(old), fileMode); err != nil {
+		t.Fatal(err)
+	}
+	p.start()
+	letter(first, second, teamText("m5", "The third."))
+	if x := p.line("c_before"); x.Title != "Before" || x.CanFinish || len(p.c.Chats()) != 2 || len(p.c.LxBox().Lines) != 3 {
+		t.Fatalf("of a build before: %+v", p.c.Chats())
+	}
+	if v := p.open("c_before"); !v.CanWrite || !v.Entries[0].Letter || v.Entries[0].About != "lost" {
+		t.Errorf("its message: %+v", v.Entries)
+	}
 	p.c.Send("Thanks")
-	p.wait("the answer", func() bool { return p.answered(id) })
+	p.wait("the answer", func() bool { return p.answered("c_before") })
 	step := p.server.steps("Thanks")[0]
-	if step.Seq != 1 || step.Conversation != v.Conversation || step.ReplyTo != "m4" || step.Events[len(step.Events)-1]["text"] != "Thanks" ||
-		strings.Contains(p.server.everything(), "One more.") {
+	if step.Seq != 1 || step.Conversation != "c_before" || step.ReplyTo != "m0" {
 		t.Errorf("the step: %+v", step)
 	}
-	if v := p.c.View(); v.Entries[2].Text != "Thanks" || !p.line(id).CanFinish {
-		t.Errorf("the screen: %+v", v.Entries)
-	}
-	p.terms("after the answer", 10*time.Minute)
 	p.c.Send("And more")
-	p.wait("the answer", func() bool { return p.answered(id) })
-	if step := p.server.steps("And more")[0]; step.Seq != 2 || step.ReplyTo != "" {
+	p.wait("the answer", func() bool { return p.answered("c_before") })
+	if step := p.server.steps("And more")[0]; step.Seq != 2 || step.ReplyTo != "" || !p.line("c_before").CanFinish {
 		t.Errorf("the next step: %+v", step)
-	}
-	// The assistant would not learn of the next letter here: it begins another.
-	letter(first, second, teamText("m5", "The third."))
-	if list := p.c.Chats(); len(list) != 3 || list[0].Title != "The third." {
-		t.Errorf("the next letter: %+v", list)
 	}
 }
 
