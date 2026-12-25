@@ -53,7 +53,7 @@ type talkPage struct {
 	buttons *fyne.Container
 	level   *ttwidget.Button
 	bypass  *ttwidget.Button
-	back    *ttwidget.Button // see chatWindow.showBack
+	back    *listButton // see chatWindow.showBack
 	remove  *ttwidget.Button
 	jump    bool // another conversation: to its end
 
@@ -99,7 +99,7 @@ func newTalkPage(w *chatWindow) *talkPage {
 	gear.SetToolTip(locale.T("AI chat settings"))
 	title := unwrappedBold(locale.T("AI chat"))
 	p.buttons = container.NewHBox(p.level, p.bypass, p.remove, gear)
-	p.bar = pageHead(container.NewHBox(p.back, title, layout.NewSpacer(), p.buttons))
+	p.bar = pageHead(container.NewHBox(p.back.Container, title, layout.NewSpacer(), p.buttons))
 
 	p.feed = newColumn(feedGap)
 	p.scroll = container.NewScroll(sided(p.feed))
@@ -123,6 +123,7 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.input = newMessageEntry(p.submit)
 	p.input.SetPlaceHolder(locale.T("Message"))
 	p.input.onPaste = p.paste
+	p.input.onShortcut = w.shortcut
 	p.held = newHeldText()
 	p.input.OnChanged = func(string) { p.typed() }
 	p.send = widget.NewButtonWithIcon(locale.T("Send"), theme.MailSendIcon(), p.submit)
@@ -199,7 +200,7 @@ func (p *talkPage) update(v chatcore.View) {
 	setVisible(p.level, v.Active)
 	setVisible(p.bypass, v.Active)
 	setVisible(p.buttons.Objects[3], v.Active) // the settings
-	setEnabled(p.remove, len(v.Entries) > 0 || v.ReadOnly == chatcore.ReadOnlyBroken)
+	setEnabled(p.remove, hasQuestion(v) || v.ReadOnly == chatcore.ReadOnlyBroken)
 	setVisible(p.inputBox, !v.Closed && v.ReadOnly == "")
 	setVisible(p.readOnly, !v.Closed && v.ReadOnly != "")
 	p.why.SetText(readOnlyText(v.ReadOnly))
@@ -496,6 +497,8 @@ type messageEntry struct {
 	// onPaste — true: the text is taken, it is too long for the field.
 	onPaste func(text string) bool
 	rows    int // see fitRows
+	// onShortcut — true: it is of the window.
+	onShortcut func(*desktop.CustomShortcut) bool
 }
 
 func newMessageEntry(onSend func()) *messageEntry {
@@ -516,6 +519,10 @@ func (e *messageEntry) TypedKey(key *fyne.KeyEvent) {
 
 func (e *messageEntry) TypedShortcut(s fyne.Shortcut) {
 	if paste, ok := s.(*fyne.ShortcutPaste); ok && !e.Disabled() && e.onPaste != nil && e.onPaste(paste.Clipboard.Content()) {
+		return
+	}
+	// The window has its own: the focused field gets them first.
+	if own, ok := s.(*desktop.CustomShortcut); ok && e.onShortcut != nil && e.onShortcut(own) {
 		return
 	}
 	e.Entry.TypedShortcut(s)

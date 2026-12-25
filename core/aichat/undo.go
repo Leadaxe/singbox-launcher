@@ -260,11 +260,14 @@ func (c *Controller) Left() {
 // from one to the other.
 func (c *Controller) loadUndo() {
 	var held, undo *talk
+	// A build with one conversation, started in between, deletes the snapshots of
+	// those it does not know.
+	hasStep, hasStart := c.guard != nil && c.guard.Has(SnapshotStep), c.guard != nil && c.guard.Has(SnapshotStart)
 	for _, t := range c.talks {
 		usable := c.guard != nil && t.readOnly() == ""
 		switch {
 		case t.undo == nil:
-		case !usable || time.Since(t.undo.Since) > SnapshotKeep:
+		case !usable || !hasStart || time.Since(t.undo.Since) > SnapshotKeep:
 			t.undo = nil
 			t.savedIsGone()
 		case undo == nil:
@@ -276,7 +279,7 @@ func (c *Controller) loadUndo() {
 		}
 		switch {
 		case t.held == nil:
-		case !usable || time.Since(t.held.Since) > SnapshotKeep:
+		case !usable || !hasStep || time.Since(t.held.Since) > SnapshotKeep:
 			t.held = nil
 		case held == nil:
 			held = t

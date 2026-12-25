@@ -9326,5 +9326,11 @@
   },
   "December %d": {
     "value": "%d декабря"
+  },
+  "There are new answers": {
+    "value": "Есть новые ответы"
+  },
+  "Conversation": {
+    "value": "Разговор"
   }
 }

@@ -14,7 +14,7 @@ import (
 // Красится сам: у значка два цвета, а перекраска Fyne даёт всему рисунку один.
 // Поэтому и цвет выбранной вкладки он получает через selected.
 func LocalState(running, selected bool) fyne.Resource {
-	r := localState{shape: theme.ColorNameForeground, light: theme.ColorNamePlaceHolder}
+	r := twoColors{name: "local", svg: localStateSVG, shape: theme.ColorNameForeground, light: theme.ColorNamePlaceHolder}
 	if selected {
 		r.shape = theme.ColorNamePrimary
 	}
@@ -24,18 +24,34 @@ func LocalState(running, selected bool) fyne.Resource {
 	return r
 }
 
-type localState struct{ shape, light fyne.ThemeColorName }
+// AIChatNew — значок вкладки «Чаты» с точкой: есть ответ, которого не видели.
+func AIChatNew(selected bool) fyne.Resource {
+	r := twoColors{name: "ai-chat", svg: aiChatNewSVG, shape: theme.ColorNameForeground, light: theme.ColorNameWarning}
+	if selected {
+		r.shape = theme.ColorNamePrimary
+	}
+	return r
+}
 
-var localStateSVG = source("local-state").StaticContent
+type twoColors struct {
+	name         string
+	svg          []byte
+	shape, light fyne.ThemeColorName
+}
+
+var (
+	localStateSVG = source("local-state").StaticContent
+	aiChatNewSVG  = source("ai-chat-new").StaticContent
+)
 
 // Name — вместе с цветами: по имени Fyne хранит готовую картинку, и после
 // смены темы прежняя не годится.
-func (r localState) Name() string {
-	return "lx-local-" + hexColor(r.shape) + "-" + hexColor(r.light) + ".svg"
+func (r twoColors) Name() string {
+	return "lx-" + r.name + "-" + hexColor(r.shape) + "-" + hexColor(r.light) + ".svg"
 }
 
-func (r localState) Content() []byte {
-	out := bytes.Replace(localStateSVG, []byte("SHAPE"), []byte("#"+hexColor(r.shape)), 1)
+func (r twoColors) Content() []byte {
+	out := bytes.Replace(r.svg, []byte("SHAPE"), []byte("#"+hexColor(r.shape)), 1)
 	return bytes.Replace(out, []byte("LIGHT"), []byte("#"+hexColor(r.light)), 1)
 }
 

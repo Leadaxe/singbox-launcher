@@ -227,6 +227,11 @@ func (s *chatStand) activate() {
 		s.t.Fatalf("activation: %+v", r)
 	}
 	waitFor(s.t, s.c, "the greeting", func(v View) bool { return idle(v) && len(v.Entries) == 1 })
+	if len(s.c.Chats()) > 0 && s.line(s.c.View().Chat).ID != "" {
+		s.t.Error("a greeting alone is in the list")
+	}
+	s.ask("hello", said("Hello."))
+	waitFor(s.t, s.c, "the first answer", func(v View) bool { return idle(v) && lastText(v) == "Hello." })
 }
 
 // ask begins a conversation; its number in the list.
@@ -564,7 +569,7 @@ func TestConversationFiles(t *testing.T) {
 	s.server.script("go on", said("Yes."))
 	s.c.Send("go on")
 	waitFor(t, s.c, "going on", func(v View) bool { return idle(v) && lastText(v) == "Yes." })
-	first := s.server.sent[1]
+	first := s.server.sent[2]
 	if step := s.server.steps("go on")[0]; step.Seq != 2 || step.Conversation != first.Conversation || step.Delimiter != first.Delimiter {
 		t.Errorf("the next step: %+v after %+v", step, first)
 	}
@@ -754,5 +759,68 @@ func TestAnotherWayWhileTwoWait(t *testing.T) {
 	}
 	if strings.Contains(s.server.everything(), testOwnKey) {
 		t.Error("the key went to the chat server")
+	}
+}
+
+// The launcher was put back to a build with one conversation and then updated
+// again: the conversations go on, that of the old build is added to them; what
+// the old build has deleted, the way back, is not promised. A greeting without a
+// question is not kept.
+func TestOlderBuildInBetween(t *testing.T) {
+	s := newStand(t)
+	s.activate()
+	one := s.ask("one", answerOf(false, runItem("b", change("1;"))), said("One."))
+	waitFor(t, s.c, "one", func(v View) bool { return idle(v) && lastText(v) == "One." && v.CanUndo })
+	s.c.Close()
+	between := func(entries ...entryFile) {
+		t.Helper()
+		if err := os.RemoveAll(filepath.Join(s.c.store.dir, answersDirName)); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = s.launcher.Delete(SnapshotStep), s.launcher.Delete(SnapshotStart)
+		path := filepath.Join(s.c.store.dir, deviceFileName)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var device map[string]any
+		if err := unmarshalNumbers(data, &device); err != nil {
+			t.Fatal(err)
+		}
+		delete(device, "account")
+		delete(device, "on_screen")
+		old := map[string]any{
+			"v": 1, "saved": time.Now().Add(time.Second).UnixMilli(), "conversation": "c_old", "seq": 2,
+			"labels": labelsFile{Delimiter: "abcdefghijkl"}, "entries": entries,
+		}
+		for path, v := range map[string]any{path: device, filepath.Join(s.c.store.dir, oldFileName): old} {
+			if err := os.WriteFile(path, marshalText(v), fileMode); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	between(entryFile{Kind: EntryUser, Text: "of the old build"}, entryFile{Kind: EntryAnswer, Text: "Yes.", Seq: 1})
+	s.start()
+	if v := s.c.View(); v.Chat != "c_old" || !v.CanWrite || len(s.c.Chats()) != 3 {
+		t.Errorf("of the old build: %+v", s.c.Chats())
+	}
+	if v := s.open(one); !v.CanWrite || v.CanUndo || lastText(v) != "One." {
+		t.Errorf("the one before: %+v", v)
+	}
+	if text, ok := s.c.StepAnswer(s.c.View().Entries[2].ID, 0); ok {
+		t.Errorf("an answer that was deleted: %q", text)
+	}
+
+	if !s.c.DeleteChat("c_old") {
+		t.Fatal("not deleted")
+	}
+	s.c.Close()
+	between(entryFile{Kind: EntryAnswer, Text: "Hello, I am the assistant.", Seq: 1})
+	s.start()
+	if err := s.c.store.flush(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(s.c.store.dir, chatFile("c_old"))); err == nil || len(s.c.Chats()) != 2 {
+		t.Errorf("a greeting is kept: %+v", s.c.Chats())
 	}
 }

@@ -557,6 +557,35 @@ func (c *Controller) Load() {
 	c.load()
 }
 
+// bound — to what the server ties a conversation: the token and the code.
+func (c *Controller) bound() string {
+	short := func(s string) string {
+		if s == "" {
+			return ""
+		}
+		sum := sha256.Sum256([]byte(s))
+		return hex.EncodeToString(sum[:6])
+	}
+	return short(c.device.Token) + "." + short(c.device.Code)
+}
+
+// findAccount — a build with one conversation wrote state.json last and dropped
+// the field: the present activation is that of the conversations with the same
+// token and code. One begun without a code goes on with any.
+func (c *Controller) findAccount() {
+	now := c.bound()
+	token, _, _ := strings.Cut(now, ".")
+	last := int64(-1)
+	for _, h := range c.store.readHeads() {
+		if h.Account != "" && h.Last > last && (h.Bound == "" || h.Bound == now || h.Bound == token+".") {
+			c.device.Account, last = h.Account, h.Last
+		}
+	}
+	if last < 0 {
+		c.newAccount()
+	}
+}
+
 func (c *Controller) newAccount() {
 	c.device.Account = "a_" + randomString(conversationAlphabet, 12)
 }
@@ -568,13 +597,13 @@ func (c *Controller) load() {
 	c.loaded = true
 	c.device = c.store.readDevice()
 	if c.device.Active && c.device.Account == "" {
-		c.newAccount()
+		c.findAccount()
 		c.store.writeDevice(c.device)
 	}
 	c.loadChats()
 	c.loadUndo()
 	for _, t := range append([]*talk(nil), c.talks...) {
-		if t.deleted {
+		if t.deleted || t != c.now && !t.listed() && t.held == nil {
 			t.bury()
 		} else if !t.asleep {
 			t.offerDisableLater()
@@ -885,13 +914,16 @@ func (c *talk) keep() {
 		c.Controller.answersOf = c.id
 		c.store.keepAnswers(c.id, nil)
 	}
-	if len(c.entries) == 0 && c.step == nil && c.held == nil {
+	if !c.asked() && c.held == nil && !c.deleted { // a greeting alone is not kept
 		c.store.eraseChat(c.key)
 		return
 	}
+	if c.account == c.device.Account && c.device.Active {
+		c.head.Bound = c.bound()
+	}
 	f := &conversationFile{
 		Head: &chatHead{
-			Kind: kindAssistant, Conversation: c.id, Title: c.title, Last: msOf(c.last), Unseen: c.unseen, Account: c.account,
+			Kind: kindAssistant, Conversation: c.id, Title: c.title, Last: msOf(c.last), Unseen: c.unseen, Account: c.account, Bound: c.head.Bound,
 			Gone: c.gone, Pending: c.pending(), Deleted: c.deleted, extra: c.head.extra,
 		},
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq,
@@ -1898,6 +1930,9 @@ func (c *talk) moveOn(events []event) {
 		kept[i], kept[k] = kept[k], kept[i]
 	}
 	c.entries = kept
+	if !c.asked() {
+		c.title = ""
+	}
 	t := c.newTalk()
 	if held != nil {
 		t.inherit(held)
@@ -1913,6 +1948,9 @@ func (c *talk) moveOn(events []event) {
 	t.keep()
 	if c == c.now {
 		c.show(t)
+	}
+	if !c.asked() && !c.dead && c.changing != c {
+		c.bury()
 	}
 	c.trim()
 	t.startPump()

@@ -399,6 +399,8 @@ type chatHead struct {
 	Last    int64  `json:"last"`
 	Unseen  bool   `json:"unseen,omitempty"`
 	Account string `json:"account,omitempty"`
+	// Bound — the prints of the token and of the code, see Controller.bound.
+	Bound string `json:"bound,omitempty"`
 	// Gone — the server does not know the conversation any more.
 	Gone bool `json:"gone,omitempty"`
 	// Pending — there is something unfinished: read whole at the start.

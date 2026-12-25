@@ -8,7 +8,6 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/constants"
@@ -21,7 +20,7 @@ import (
 // computer from here.
 type startPage struct {
 	content fyne.CanvasObject
-	back    *ttwidget.Button
+	back    *listButton
 }
 
 func newStartPage(w *chatWindow) *startPage {
@@ -36,7 +35,7 @@ func newStartPage(w *chatWindow) *startPage {
 		way(theme.MailComposeIcon(), locale.T("Enter promo code"), locale.T("The code comes from the L×Box developer."), pageCode),
 		way(theme.LoginIcon(), locale.T("Connect your own model"), locale.T("Your key of Google or another service, no promo code."), pageOwn),
 	))
-	p.content = container.NewBorder(pageHead(container.NewHBox(p.back, unwrappedBold(locale.T("AI chat")))), nil, nil, nil, scroll)
+	p.content = container.NewBorder(pageHead(container.NewHBox(p.back.Container, unwrappedBold(locale.T("AI chat")))), nil, nil, nil, scroll)
 	return p
 }
 

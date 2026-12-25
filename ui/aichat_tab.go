@@ -12,10 +12,12 @@ import (
 	"singbox-launcher/ui/aichat"
 )
 
-// aiChatTabText — the caption of the tab; a dot says that there is something new
-// in the chat.
-func aiChatTabText(ac *core.AppController) string {
-	return aichat.EntranceLabel(ac.AIChat())
+// aiChatTabIcon — a dot on it says that there is something new in the chat.
+func aiChatTabIcon(ac *core.AppController, selected bool) fyne.Resource {
+	if chat := ac.AIChat(); chat != nil && chat.Unseen() {
+		return icons.AIChatNew(selected)
+	}
+	return icons.AIChat
 }
 
 func openAIChat(ac *core.AppController) {

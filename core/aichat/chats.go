@@ -170,7 +170,7 @@ func (c *Controller) addTalk() *talk {
 // fresh — an empty conversation: the one that is there already or a new one.
 func (c *Controller) fresh() *talk {
 	for _, t := range c.talks {
-		if t.blank() {
+		if t.blank() && (t.account == c.device.Account || len(t.entries) == 0 && t.seq == 1) {
 			t.account = c.device.Account
 			return t
 		}
@@ -178,18 +178,36 @@ func (c *Controller) fresh() *talk {
 	return c.newTalk()
 }
 
-func (c *talk) blank() bool {
-	return !c.asleep && !c.broken && !c.deleted && !c.busy && len(c.entries) == 0 && c.step == nil && len(c.next) == 0
+// asked — there is a message of the person. Without one the conversation is
+// neither in the list nor on the disk: a greeting alone is nothing to keep.
+func (c *talk) asked() bool {
+	if c.asleep {
+		return c.title != ""
+	}
+	for _, e := range c.entries {
+		if e.kind == EntryUser {
+			return true
+		}
+	}
+	return false
 }
 
-func (c *talk) listed() bool { return !c.deleted && (c.asleep || c.broken || len(c.entries) > 0) }
+func (c *talk) blank() bool {
+	return !c.asleep && !c.broken && !c.deleted && !c.dead && !c.gone && !c.asked()
+}
+
+func (c *talk) listed() bool { return !c.deleted && (c.broken || c.asked()) }
 
 // show puts t on the screen.
 func (c *Controller) show(t *talk) {
 	if c.now == t {
 		return
 	}
+	was := c.now
 	c.now = t
+	if was != nil && !was.dead && !was.deleted && !was.listed() && was.draft == "" && was.held == nil && was.changing != was {
+		was.bury()
+	}
 	if c.device.OnScreen != t.key {
 		c.device.OnScreen = t.key
 		c.store.writeDevice(c.device)
@@ -300,7 +318,7 @@ func (c *Controller) loadChats() {
 	sort.Slice(c.talks, func(i, j int) bool { return c.talks[i].last.After(c.talks[j].last) })
 	for _, t := range append([]*talk(nil), c.talks...) {
 		// Nothing else works yet: the file is read with the mutex.
-		if t.asleep && (t.head.Pending || t.deleted) {
+		if t.asleep && (t.head.Pending || t.deleted || t.title == "") {
 			t.read()
 		}
 	}
@@ -319,6 +337,9 @@ func (c *Controller) loadChats() {
 		c.now = c.fresh()
 	}
 	c.now.read()
+	if !c.now.broken && !c.now.asked() { // the head was wrong
+		c.now = c.fresh()
+	}
 }
 
 func (c *talk) read() {

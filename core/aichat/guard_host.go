@@ -33,6 +33,8 @@ type Guard interface {
 	// Restore puts the settings back. note — they are back, but not everything
 	// else is, and why.
 	Restore(name string) (note string, err error)
+	// Has — there is such a snapshot, not too old.
+	Has(name string) bool
 	// Delete — no such snapshot is not an error.
 	Delete(name string) error
 	// Print — the fingerprint of what a person could change.

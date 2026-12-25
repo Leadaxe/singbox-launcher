@@ -15,6 +15,7 @@ import (
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -138,6 +139,8 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 	w.win.Resize(fyne.NewSize(windowWidth, windowHeight))
 	fynewidget.CenterOnScreen(w.win)
 
+	w.addShortcuts()
+
 	done := make(chan struct{})
 	unsubscribe := chat.Subscribe(w.drawLater)
 	w.win.SetOnClosed(func() {
@@ -229,23 +232,31 @@ func (w *chatWindow) arrange() { w.split.Layout.Layout(w.split.Objects, w.split.
 
 // showBack — the arrow to the list, in a narrow window only.
 func (w *chatWindow) showBack() {
-	for _, b := range []*ttwidget.Button{w.talk.back, w.start.back} {
-		text := ""
+	for _, b := range []*listButton{w.talk.back, w.start.back} {
+		tip := locale.T("Chats")
 		if w.unseen {
-			text = "●"
+			tip = locale.T("There are new answers")
 		}
-		if b.Text != text {
-			b.SetText(text)
-		}
+		b.button.SetToolTip(tip)
+		setVisible(b.dot, w.unseen)
 		setVisible(b, w.hasList && !w.wide)
 	}
 }
 
-// backToList — the button; a dot on it — there is something new in another
+// listButton — Back to the list; a dot on it — there is something new in another
 // conversation.
-func (w *chatWindow) backToList() *ttwidget.Button {
-	b := fynewidget.NewIconButton(theme.NavigateBackIcon(), locale.T("Chats"), w.openList)
-	b.Importance = widget.LowImportance
+type listButton struct {
+	*fyne.Container
+	button *ttwidget.Button
+	dot    *ttwidget.Icon
+}
+
+func (w *chatWindow) backToList() *listButton {
+	b := &listButton{button: fynewidget.NewIconButton(theme.NavigateBackIcon(), locale.T("Chats"), w.openList), dot: ttwidget.NewIcon(icons.DotWarning)}
+	b.button.Importance = widget.LowImportance
+	b.dot.SetToolTip(locale.T("There are new answers"))
+	b.dot.Hide()
+	b.Container = container.NewHBox(b.button, container.NewCenter(b.dot))
 	return b
 }
 

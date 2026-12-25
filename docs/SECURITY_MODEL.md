@@ -260,7 +260,7 @@ the release page in the browser. Every release carries `checksums.txt`.
 |---|---|
 | mTLS keys of the daemon client | `0600`, folder `0700` |
 | LX Backup file | `0600` |
-| Files of the AI chat, `bin/ai_chat` (the promo code, your own keys, the conversation with its table of labels) | `0600`, directory `0700` |
+| Files of the AI chat, `bin/ai_chat` (the promo code, your own keys, the conversations with their tables of labels) | `0600`, directory `0700` |
 | `settings.json` (holds the Debug API token), `state.json`, `config.json`, the registry of remote machines | `0644` |
 
 ### 9.5 `lxbox://` links

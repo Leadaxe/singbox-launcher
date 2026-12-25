@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/icons"
@@ -37,13 +38,7 @@ type chatsPage struct {
 
 func newChatsPage(w *chatWindow) *chatsPage {
 	p := &chatsPage{w: w, rows: map[string]*chatRow{}, list: container.New(layout.NewCustomPaddedVBoxLayout(0))}
-	ask := widget.NewButtonWithIcon(locale.T("Ask AI"), icons.AIChat, func() {
-		w.listOpen = false
-		w.chat.NewConversation()
-		w.open(pageTalk)
-		w.draw()
-		w.talk.focus()
-	})
+	ask := widget.NewButtonWithIcon(locale.T("Ask AI"), icons.AIChat, w.newChat)
 	ask.Importance = widget.HighImportance
 	p.none = container.NewPadded(hint(locale.T("Your conversations with the assistant will be here.")))
 	head := pageHead(bold(locale.T("Chats")))
@@ -87,7 +82,7 @@ func (p *chatsPage) update(chats []chatcore.Chat, now time.Time) {
 // chatRow — a line of the list: the beginning of the first question, the day and
 // what is new. A click opens it, the right button has the rest.
 type chatRow struct {
-	widget.BaseWidget
+	ttwidget.ToolTipWidget
 	p     *chatsPage
 	id    string
 	title string
@@ -126,7 +121,7 @@ func (r *chatRow) MinSize() fyne.Size {
 func (r *chatRow) set(c chatcore.Chat, now time.Time) {
 	title := c.Title
 	if title == "" {
-		title = locale.T("New conversation")
+		title = locale.T("Conversation")
 	}
 	about := chatAbout(c, now)
 	if r.title == title && r.about == about && r.on == c.OnScreen && r.dot == c.Unseen {
@@ -148,7 +143,7 @@ func (r *chatRow) Refresh() {
 	case r.hover:
 		r.bg.FillColor = theme.Color(theme.ColorNameHover)
 	}
-	r.BaseWidget.Refresh()
+	r.ToolTipWidget.Refresh()
 }
 
 func (r *chatRow) Tapped(*fyne.PointEvent) { r.p.w.openChat(r.id) }
@@ -161,14 +156,22 @@ func (r *chatRow) TappedSecondary(at *fyne.PointEvent) {
 
 func (r *chatRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
-func (r *chatRow) MouseIn(*desktop.MouseEvent) {
+func (r *chatRow) MouseIn(e *desktop.MouseEvent) {
+	// The whole question, when the line has only its beginning.
+	tip := ""
+	if fyne.MeasureText(r.title, theme.TextSize(), r.name.TextStyle).Width > r.name.Size().Width-2*theme.InnerPadding() {
+		tip = r.title
+	}
+	r.SetToolTip(tip)
+	r.ToolTipWidget.MouseIn(e)
 	r.hover = true
 	r.Refresh()
 }
 
-func (r *chatRow) MouseMoved(*desktop.MouseEvent) {}
+func (r *chatRow) MouseMoved(e *desktop.MouseEvent) { r.ToolTipWidget.MouseMoved(e) }
 
 func (r *chatRow) MouseOut() {
+	r.ToolTipWidget.MouseOut()
 	r.hover = false
 	r.Refresh()
 }
@@ -283,6 +286,69 @@ func (w *chatWindow) openChat(id string) {
 		w.draw()
 		w.talk.focus()
 	})
+}
+
+func (w *chatWindow) newChat() {
+	w.listOpen = false
+	w.chat.NewConversation()
+	w.open(pageTalk)
+	w.draw()
+	w.talk.focus()
+}
+
+// The keys of the window, with Ctrl or, on a Mac, with Command: N — a new
+// conversation, PageUp and PageDown — the one above and below in the list, with
+// Shift and Backspace — delete this one.
+func (w *chatWindow) addShortcuts() {
+	def := fyne.KeyModifierShortcutDefault
+	for _, s := range []*desktop.CustomShortcut{
+		{KeyName: fyne.KeyN, Modifier: def}, {KeyName: fyne.KeyPageUp, Modifier: def}, {KeyName: fyne.KeyPageDown, Modifier: def},
+		{KeyName: fyne.KeyBackspace, Modifier: def | fyne.KeyModifierShift},
+	} {
+		w.win.Canvas().AddShortcut(s, func(got fyne.Shortcut) {
+			if own, ok := got.(*desktop.CustomShortcut); ok {
+				w.shortcut(own)
+			}
+		})
+	}
+}
+
+func (w *chatWindow) shortcut(s *desktop.CustomShortcut) bool {
+	def := fyne.KeyModifierShortcutDefault
+	if w.closed || w.win.Canvas().Overlays().Top() != nil {
+		return false
+	}
+	switch {
+	case s.KeyName == fyne.KeyN && s.Modifier == def:
+		w.newChat()
+	case s.KeyName == fyne.KeyPageUp && s.Modifier == def:
+		w.openNext(-1)
+	case s.KeyName == fyne.KeyPageDown && s.Modifier == def:
+		w.openNext(1)
+	case s.KeyName == fyne.KeyBackspace && s.Modifier == def|fyne.KeyModifierShift:
+		if !w.talk.remove.Disabled() && w.body.Objects[0] == w.talk.content {
+			w.askDelete(w.talk.view.Chat)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (w *chatWindow) openNext(step int) {
+	chats := w.chat.Chats()
+	at := -1
+	for i, c := range chats {
+		if c.OnScreen {
+			at = i
+		}
+	}
+	if at < 0 && step < 0 { // a new one is above the first
+		return
+	}
+	if at += step; at >= 0 && at < len(chats) {
+		w.openChat(chats[at].ID)
+	}
 }
 
 // openList — Back of the conversation in a narrow window.
