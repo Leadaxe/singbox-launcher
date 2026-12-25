@@ -104,7 +104,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 		option(p.bypass, p.bypassHint),
 		widget.NewSeparator(),
 		option(p.logs, hint(locale.T("May contain addresses of sites and servers."))),
-		option(p.config, hint(locale.T("Servers, rules, subscriptions. Keys, passwords and the secret part of links to subscriptions that are not public are cut out."))),
+		option(p.config, hint(locale.T("Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link."))),
 		option(p.change, hint(locale.T("Servers, rules, Directions, DNS, settings and VPN restart."))),
 		option(p.keys, hint(locale.T("The key of a server or a subscription, where it is not used yet."))),
 		option(p.links, hint(locale.T("Without asking. The keys the app already has are always hidden."))),
