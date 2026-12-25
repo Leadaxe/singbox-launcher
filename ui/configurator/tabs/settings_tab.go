@@ -1225,10 +1225,9 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 		}
 	}
 	regenBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), regenerate)
-	regenBtn.Importance = widget.LowImportance
 	regenBtn.SetToolTip(locale.T("Generate a new random secret."))
 
-	row.SetControl(container.NewHBox(fynewidget.FixedWidth(settingsFieldWidth, e), regenBtn))
+	row.SetControl(fynewidget.FieldWithAction(settingsFieldWidth, e, regenBtn))
 	setVarFieldToolTip(toolTip, e)
 	applySettingsRowDisabled(rowEnabled, regenBtn, e)
 	bindRowGate(gs, vd, rowEnabled, row, regenBtn, e)

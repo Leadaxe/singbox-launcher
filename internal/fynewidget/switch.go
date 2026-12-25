@@ -80,7 +80,7 @@ type switchRenderer struct {
 }
 
 func (r *switchRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(switchWidth+theme.Padding(), switchHeight+2*theme.Padding())
+	return fyne.NewSize(switchWidth, switchHeight+2*theme.Padding())
 }
 
 func (r *switchRenderer) Layout(size fyne.Size) {

@@ -41,6 +41,7 @@ fynewidget.NewSettingsBlock(locale.T("Connection"),
 - A row has the name with the explanation under it on the left, and a switch, a field or a list on the right. The row removes the colon at the end of the name.
 - When the width is not enough, a wide field goes under the name; a switch stays on the right.
 - A changed setting has a reset button to the left of its field (`SetReset`, `SetChanged`); at the others it appears under the pointer.
+- An action icon is inside the field, at its right edge: `FieldWithAction`. The edges of the fields and the switches are then on one line. A button with words stays beside the field.
 - A multi-line field or a set of values goes under the name in full width: `SetWide`.
 - `WithNote` adds an explanation to the whole block. A block of one row needs no title.
 - Change the explanation with `SetNote`: an empty one takes no space. A hidden row leaves neither space nor a line.

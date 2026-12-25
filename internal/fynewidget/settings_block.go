@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
@@ -481,4 +482,17 @@ func (w fixedWidthLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 
 func (w fixedWidthLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	objects[0].Resize(size)
+}
+
+// FieldWithAction — поле ввода шириной width со значком действия внутри, у
+// правого края: так края всех полей и переключателей стоят на одной линии. У
+// пароля значок встаёт рядом с глазом. Поле с кнопкой со словами — NewHBox.
+func FieldWithAction(width float32, e *widget.Entry, action *ttwidget.Button) *fyne.Container {
+	action.Importance = widget.LowImportance
+	if e.ActionItem == nil {
+		e.ActionItem = action
+	} else {
+		e.ActionItem = container.New(layout.NewCustomPaddedHBoxLayout(-theme.InnerPadding()), e.ActionItem, action)
+	}
+	return FixedWidth(width, e)
 }

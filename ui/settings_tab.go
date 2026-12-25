@@ -148,7 +148,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 
 	uaRow := fynewidget.NewSettingsRow(locale.T("User-Agent:"),
 		locale.T("Sent when subscriptions are updated. Empty: the default one."),
-		container.NewHBox(fynewidget.FixedWidth(270, uaEntry), uaResetBtn))
+		fynewidget.FieldWithAction(320, uaEntry, uaResetBtn))
 
 	// ---- Умолчания подписок (SPEC 118 Т8) ----------------------------------
 	// Прежде они жили в состоянии (`connections.defaults`) и правились только
@@ -638,7 +638,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// поддержку — только выделить вслепую и скопировать. 340px ≈ полный
 	// UUID 8-4-4-4-12 моноширинной ширины поля.
 	hwidRow := fynewidget.NewSettingsRow(locale.T("Device ID (HWID):"), "",
-		container.NewHBox(fynewidget.FixedWidth(340, hwidEntry), regenBtn))
+		fynewidget.FieldWithAction(350, hwidEntry, regenBtn))
 
 	return fynewidget.NewSettingsBlock(locale.T("Subscription identification"),
 		sendHWIDRow,
