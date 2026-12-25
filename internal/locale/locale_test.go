@@ -135,8 +135,8 @@ func TestTfFunction(t *testing.T) {
 	loadExternalLocalesForTest(t)
 	SetLang("ru")
 	defer SetLang("en")
-	got := Tf("📦 Version: %s", "v1.0")
-	if got != "📦 Версия: v1.0" {
+	got := Tf("Version: %s", "v1.0")
+	if got != "Версия: v1.0" {
 		t.Errorf("Tf = %q", got)
 	}
 }
