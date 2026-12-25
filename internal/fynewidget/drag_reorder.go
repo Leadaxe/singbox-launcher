@@ -39,6 +39,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 )
 
 var (
@@ -450,6 +451,7 @@ func clampIndex(i, n int) int {
 // delegates every cross-row decision to its group.
 type DragHandle struct {
 	widget.BaseWidget
+	ttwidget.ToolTipWidgetExtend
 
 	group *DragReorderGroup
 	index int
@@ -468,6 +470,7 @@ type DragHandle struct {
 // NewDragHandle builds the grip for the row at slot idx within group.
 func NewDragHandle(group *DragReorderGroup, idx int, rowGetter RowHoverGetter) *DragHandle {
 	h := &DragHandle{group: group, index: idx, rowGetter: rowGetter}
+	h.ExtendToolTipWidget(h)
 	h.ExtendBaseWidget(h)
 	return h
 }
@@ -519,6 +522,7 @@ func (h *DragHandle) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
 // MouseIn implements desktop.Hoverable.
 func (h *DragHandle) MouseIn(e *desktop.MouseEvent) {
+	h.ToolTipWidgetExtend.MouseIn(e)
 	h.hovered = true
 	h.refreshGrip()
 	forwardRowHover(h.rowGetter, func(r *HoverRow) { r.MouseIn(e) })
@@ -529,11 +533,13 @@ func (h *DragHandle) MouseIn(e *desktop.MouseEvent) {
 
 // MouseMoved implements desktop.Hoverable.
 func (h *DragHandle) MouseMoved(e *desktop.MouseEvent) {
+	h.ToolTipWidgetExtend.MouseMoved(e)
 	forwardRowHover(h.rowGetter, func(r *HoverRow) { r.MouseMoved(e) })
 }
 
 // MouseOut implements desktop.Hoverable.
 func (h *DragHandle) MouseOut() {
+	h.ToolTipWidgetExtend.MouseOut()
 	h.hovered = false
 	h.refreshGrip()
 	forwardRowHover(h.rowGetter, func(r *HoverRow) { r.MouseOut() })
