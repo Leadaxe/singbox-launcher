@@ -44,3 +44,10 @@ jobs:
         env:
           NET_TOOLS_LIVE: 1
         run: go test -count=1 -v -run '^TestLive$' ./core/nettools
+      - name: Real core
+        if: always()
+        shell: bash
+        env:
+          REAL_CORE_TEST: 1
+          CGO_ENABLED: 1
+        run: go test -count=1 -v -run '^TestRealCoreNetTools$' ./core -timeout 10m
