@@ -195,6 +195,7 @@ type chatStand struct {
 	launcher *slowLauncher
 	opts     Options
 	c        *Controller
+	tune     func(*Controller) // before Load
 }
 
 func newStand(t *testing.T) *chatStand {
@@ -217,6 +218,9 @@ func (s *chatStand) start() {
 	ms := time.Millisecond
 	c.times = guardTimes{pingEvery: ms, pingFor: ms, networkEvery: ms, networkFor: ms, lateEvery: time.Hour, vpnGrace: ms, vpnFor: time.Second, undoFor: time.Hour}
 	c.network = func() bool { return true }
+	if s.tune != nil {
+		s.tune(c)
+	}
 	c.Load()
 	s.c = c
 }
@@ -528,9 +532,9 @@ func TestConversationFiles(t *testing.T) {
 		}
 	}
 	edit(one, func(f map[string]any) {
-		f["head"].(map[string]any)["state"], f["later_field"] = "finished", map[string]any{"a": 1}
-		message := map[string]any{"t": "message", "id": "m_1", "from": "team", "text": "Hello", "at": "later", "link": []any{1}}
-		f["shown"], f["entries"] = []any{"m_1"}, append(f["entries"].([]any), message, map[string]any{"t": "compressed", "at": 5})
+		f["head"].(map[string]any)["mood"], f["later_field"] = "finished", map[string]any{"a": 1}
+		message := map[string]any{"t": "letter", "id": "m_1", "from": "team", "text": "Hello", "at": "later", "link": []any{1}}
+		f["seen"], f["entries"] = []any{"m_1"}, append(f["entries"].([]any), message, map[string]any{"t": "compressed", "at": 5})
 		f["entries"].([]any)[0].(map[string]any)["mark"] = 7
 	})
 	author := []byte(`{"head":{"kind":"author","last":1},"messages":[1]}`)
@@ -545,7 +549,7 @@ func TestConversationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const poll = `"poll":{"next":12345678901234567890,"step":2}`
+	const poll = `"survey":{"next":12345678901234567890,"step":2}`
 	if err := os.WriteFile(devicePath, []byte("{"+poll+","+string(device[1:])), fileMode); err != nil {
 		t.Fatal(err)
 	}
@@ -577,12 +581,12 @@ func TestConversationFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, one+".json"))
-	if err != nil || !strings.HasPrefix(string(data), `{"head":{"kind":"assistant"`) || !strings.Contains(string(data), `"state":"finished"`) ||
+	if err != nil || !strings.HasPrefix(string(data), `{"head":{"kind":"assistant"`) || !strings.Contains(string(data), `"mood":"finished"`) ||
 		!strings.Contains(string(data), `"later_field":{"a":1}`) || !strings.Contains(string(data), "fedcba9876543210") {
 		t.Errorf("the file: %v %s", err, data)
 	}
 	for _, want := range []string{
-		`"shown":["m_1"]`, `{"at":"later","from":"team","id":"m_1","link":[1],"t":"message","text":"Hello"}`, `{"at":5,"t":"compressed"}`, `"mark":7`,
+		`"seen":["m_1"]`, `{"at":"later","from":"team","id":"m_1","link":[1],"t":"letter","text":"Hello"}`, `{"at":5,"t":"compressed"}`, `"mark":7`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("lost: %s", want)

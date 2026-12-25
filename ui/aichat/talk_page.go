@@ -54,6 +54,7 @@ type talkPage struct {
 	level   *ttwidget.Button
 	bypass  *ttwidget.Button
 	back    *listButton // see chatWindow.showBack
+	finish  *ttwidget.Button
 	remove  *ttwidget.Button
 	jump    bool // another conversation: to its end
 
@@ -66,6 +67,7 @@ type talkPage struct {
 	empty    *emptyPage
 	middle   *fyne.Container
 	thinking *thinking
+	finished fyne.CanvasObject // the line at the end
 	// selection — the message with the selected text; there is one at a time.
 	selection *selectText
 
@@ -92,13 +94,16 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.back = w.backToList()
 	p.remove = barButton(icons.Delete, func() { w.askDelete(p.view.Chat) })
 	p.remove.SetToolTip(locale.T("Delete this conversation"))
+	p.finish = barButton(icons.Finish, func() { w.finishChat(p.view.Chat) })
+	p.finish.SetToolTip(locale.T("Finish the conversation"))
+	p.finished = line(grayIcon(icons.Finish), locale.T("The conversation is finished"))
 	p.level = barButton(levelIcons[chatcore.LevelHigh], p.nextLevel)
 	p.bypass = barButton(iconLock, p.toggleBypass)
 	p.bypass.SetToolTip(locale.T("Bypass permissions"))
 	gear := barButton(theme.SettingsIcon(), func() { w.open(pageSettings) })
 	gear.SetToolTip(locale.T("AI chat settings"))
 	title := unwrappedBold(locale.T("AI chat"))
-	p.buttons = container.NewHBox(p.level, p.bypass, p.remove, gear)
+	p.buttons = container.NewHBox(p.level, p.bypass, p.finish, p.remove, gear)
 	p.bar = pageHead(container.NewHBox(p.back.Container, title, layout.NewSpacer(), p.buttons))
 
 	p.feed = newColumn(feedGap)
@@ -199,10 +204,18 @@ func (p *talkPage) update(v chatcore.View) {
 	}
 	setVisible(p.level, v.Active)
 	setVisible(p.bypass, v.Active)
-	setVisible(p.buttons.Objects[3], v.Active) // the settings
+	setVisible(p.buttons.Objects[4], v.Active) // the settings
 	setEnabled(p.remove, hasQuestion(v) || v.ReadOnly == chatcore.ReadOnlyBroken)
 	setVisible(p.inputBox, !v.Closed && v.ReadOnly == "")
 	setVisible(p.readOnly, !v.Closed && v.ReadOnly != "")
+	setEnabled(p.finish, v.CanFinish)
+	place := locale.T("Message")
+	if v.State == chatcore.ChatFinished {
+		place = locale.T("Write and open again")
+	}
+	if p.input.PlaceHolder != place {
+		p.input.SetPlaceHolder(place)
+	}
 	p.why.SetText(readOnlyText(v.ReadOnly))
 	setVisible(p.another, v.Closed)
 
@@ -317,6 +330,9 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 	} else {
 		p.thinking.stop()
 	}
+	if v.State == chatcore.ChatFinished {
+		objects = append(objects, p.finished)
+	}
 	if sameObjects(p.feed.Objects, objects) {
 		return
 	}
@@ -369,6 +385,9 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 	key := string(b)
 	if p.view.Closed || p.view.ReadOnly != "" {
 		key += "|closed" // there is nowhere to quote to
+	}
+	if e.Kind == chatcore.EntryMessage {
+		key += messageDate(e) // "today" of yesterday
 	}
 	if retry {
 		key += "|retry"

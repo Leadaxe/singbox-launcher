@@ -74,6 +74,7 @@ var (
 	Delete        = themed("delete")
 	Close         = themed("close")
 	Check         = themed("check")
+	Finish        = themed("ok")
 	External      = themed("external")
 	Terminal      = themed("terminal")
 	Window        = themed("window")

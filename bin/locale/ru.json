@@ -9231,6 +9231,24 @@
   "there is an answer": {
     "value": "есть ответ"
   },
+  "the L×Box team wrote": {
+    "value": "написала команда L×Box"
+  },
+  "finished": {
+    "value": "закончен"
+  },
+  "Finish the conversation": {
+    "value": "Закончить разговор"
+  },
+  "The conversation is finished": {
+    "value": "Разговор закончен"
+  },
+  "Write and open again": {
+    "value": "Написать и открыть снова"
+  },
+  "L×Box team": {
+    "value": "Команда L×Box"
+  },
   "read only": {
     "value": "только чтение"
   },

@@ -16,6 +16,7 @@ import (
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/paths"
+	"singbox-launcher/internal/platform"
 )
 
 const (
@@ -126,8 +127,15 @@ type Controller struct {
 	listeners  map[int]func()
 	listenerID int
 	signal     chan struct{}
-	stop       chan struct{}
-	stopOnce   sync.Once
+
+	// The poll, see poll.go. pollAgain — a conversation was finished meanwhile.
+	clock              func() time.Time // of the wall
+	random             func(n int64) int64
+	sleeps             func() bool
+	polling, pollAgain bool
+
+	stop     chan struct{}
+	stopOnce sync.Once
 }
 
 // talk — a conversation. Whatever slow it does goes on when another one is put
@@ -144,7 +152,14 @@ type talk struct {
 	gone    bool      // see chatHead
 	unseen  bool
 	draft   string
-	used    Used // of the own model
+	// See chatHead. stateRev changes with every word of the person about it: an
+	// answer of the server to what was asked before is late.
+	state    ChatState
+	closing  int // chatHead.Finish
+	wrote    MessageFrom
+	stateRev int
+	shown    []string
+	used     Used // of the own model
 	// asleep — only the head was read; broken — the file cannot be read; dead —
 	// erased: nothing is written; deleted — erased once its changes are done.
 	asleep, broken, dead, deleted bool
@@ -228,6 +243,9 @@ func New(opts Options) *Controller {
 		guard:     opts.Guard,
 		times:     defaultGuardTimes,
 		network:   hasNetwork,
+		clock:     wallClock,
+		random:    randomUpTo,
+		sleeps:    platform.IsSleeping,
 	}
 	c.checks = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
 	c.checks.checking = true
@@ -364,14 +382,18 @@ type View struct {
 	// continued.
 	Chat     string   `json:"chat"`
 	ReadOnly ReadOnly `json:"read_only,omitempty"`
-	Entries  []Entry  `json:"entries"`
+	// State — finished: a new message opens it again. CanFinish — FinishChat will
+	// work.
+	State     ChatState `json:"state"`
+	CanFinish bool      `json:"can_finish"`
+	Entries   []Entry   `json:"entries"`
 }
 
 func (c *talk) view() View {
 	v := View{
 		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), HasOwnKeys: len(c.device.ownKeys()) > 0, Closed: c.closed,
 		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(), CanStop: c.canStop(),
-		Chat: c.key, ReadOnly: c.readOnly(),
+		Chat: c.key, ReadOnly: c.readOnly(), State: c.currentState(), CanFinish: c.canFinish(),
 		CanRetry: c.readOnly() == "" && !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
 			(c.step != nil || c.hasToSend() || len(c.asks) > 0 || c.unchecked()),
 		Phase: c.phase, CanUndo: c.canUndo(), Unseen: c.unseen, Level: c.device.Level,
@@ -612,6 +634,7 @@ func (c *Controller) load() {
 	}
 	c.now.sweepAnswers()
 	c.trim()
+	go c.pollLoop()
 	c.changed()
 }
 
@@ -626,6 +649,7 @@ func (c *Controller) Open() {
 			t.checkTimers()
 		}
 	}
+	go c.askNews(false)
 	if c.addressAsked {
 		return
 	}
@@ -764,7 +788,7 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 // can be connected again.
 func (c *Controller) forgetCode() {
 	c.device.Active, c.device.Code, c.device.UsedPct, c.device.Recent = false, "", nil, nil
-	c.device.OwnOnly, c.device.OwnUsage, c.device.Account = false, nil, ""
+	c.device.OwnOnly, c.device.OwnUsage, c.device.Account, c.device.Poll = false, nil, "", nil
 	if c.device.Own != nil {
 		c.device.OwnChosen = c.device.Own.place()
 		c.device.keepOwn(*c.device.Own)
@@ -925,11 +949,13 @@ func (c *talk) keep() {
 		Head: &chatHead{
 			Kind: kindAssistant, Conversation: c.id, Title: c.title, Last: msOf(c.last), Unseen: c.unseen, Account: c.account, Bound: c.head.Bound,
 			Gone: c.gone, Pending: c.pending(), Deleted: c.deleted, extra: c.head.extra,
+			State: c.currentState(), Finish: c.closing, Wrote: c.wrote,
 		},
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq,
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
 		Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused, Used: c.used,
+		Shown: c.shown[:len(c.shown):len(c.shown)],
 	}
 	// Copies: these two change in place, and the bytes are made later.
 	if c.held != nil {
@@ -986,7 +1012,7 @@ func (c *talk) restore(f conversationFile) bool {
 	for _, k := range f.Consent {
 		c.consent[k] = true
 	}
-	c.asks, c.next, c.refused = f.Asks, f.Next, f.Refused
+	c.asks, c.next, c.refused, c.shown = f.Asks, f.Next, f.Refused, f.Shown
 	c.held, c.undo = f.Held, f.Undo
 	if c.undo != nil {
 		c.Controller.leftAt = timeOf(f.Left)
@@ -1011,7 +1037,13 @@ func (c *talk) restore(f conversationFile) bool {
 	c.laterAt, c.laterText = timeOf(f.LaterAt), f.LaterText
 	c.rateAt, c.rated = timeOf(f.RateAt), f.Rated
 	// Closed after Stop or a new message, before the end of what had begun.
-	halted := len(c.entries) > 0 && c.entries[len(c.entries)-1].kind == EntryStopped
+	halted := false
+	for i := len(c.entries) - 1; i >= 0; i-- {
+		if kind := c.entries[i].kind; kind != EntryMessage { // may come at any time
+			halted = kind == EntryStopped
+			break
+		}
+	}
 	if halted || c.typed() {
 		c.dropWaiting()
 	}
@@ -1043,6 +1075,9 @@ func (c *talk) restoreEntry(f entryFile) {
 	})
 	if (e.notice == NoticeHourLimit || e.notice == NoticeDayLimit) && time.Now().Before(e.retryAt) {
 		c.lockUntil(e.retryAt)
+	}
+	if f.Kind == EntryMessage {
+		e.messageID, e.runID, e.from, e.button = f.RunID, "", fromOf(string(f.From)), goodButton(f.Button)
 	}
 	for _, call := range f.Rest {
 		e.rest = append(e.rest, c.runner.classified(call))
@@ -1139,6 +1174,8 @@ func (c *talk) send(text string, open bool) bool {
 	c.arm()
 	c.draft = ""
 	c.last = time.Now()
+	c.setState(ChatOpen)
+	c.pollSoon()
 	c.add(&entry{kind: EntryUser, text: text})
 	ev := event{"type": evMessage, "text": text}
 	if open {
@@ -1394,6 +1431,12 @@ func (c *talk) rate(id int64, good bool) bool {
 	if !c.sendAside(ev) {
 		return false
 	}
+	switch { // the server does the same
+	case good:
+		c.setState(ChatFinished)
+	case e.good != nil && *e.good:
+		c.setState(ChatOpen)
+	}
 	e.good = &good
 	c.keep()
 	c.changed()
@@ -1623,6 +1666,12 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		c.step = nil
 		if hasEvent(s.events, evMessage) {
 			c.rememberConversation()
+			if c.state == ChatFinished { // finished while the message waited for "Try again"
+				c.setState(ChatOpen)
+			}
+		}
+		if c.closing > 0 { // a rating or a report after "Finish"
+			c.closing = seq
 		}
 		if s.stopped {
 			c.status = ""
@@ -1638,6 +1687,7 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		}
 		if r.done && !quiet {
 			c.armAfter(r.items)
+			c.pollSoon()
 		}
 		c.changed()
 	}
@@ -1812,23 +1862,7 @@ func (c *talk) onError(r *reply, s *step, quiet bool) bool {
 	}
 	switch r.errorCode {
 	case errCodeRevoked, errCodeRequired:
-		c.forgetCode()
-		c.store.writeDevice(c.device)
-		c.Controller.closed = true
-		for _, t := range append([]*talk(nil), c.talks...) {
-			if !t.asleep {
-				t.settle()
-			}
-		}
-		if r.errorCode == errCodeRevoked {
-			c.addNotice(NoticeRevoked, r)
-		} else {
-			c.addNotice(NoticeMessage, r)
-		}
-		if notice := *c.entries[len(c.entries)-1]; c != c.now {
-			notice.kept = false
-			c.now.add(&notice) // the input is closed there too
-		}
+		c.revoked(r, c)
 	case errRateLimited:
 		refuse(NoticeHourLimit)
 		c.lockUntil(r.retryAt)
@@ -1895,6 +1929,27 @@ func (c *talk) onError(r *reply, s *step, quiet bool) bool {
 		c.addNotice(NoticeMessage, r)
 	}
 	return false
+}
+
+// revoked — the server does not take the code any more; t is told first.
+func (c *Controller) revoked(r *reply, t *talk) {
+	c.forgetCode()
+	c.store.writeDevice(c.device)
+	c.closed = true
+	for _, x := range append([]*talk(nil), c.talks...) {
+		if !x.asleep {
+			x.settle()
+		}
+	}
+	if r.errorCode == errCodeRevoked {
+		t.addNotice(NoticeRevoked, r)
+	} else {
+		t.addNotice(NoticeMessage, r)
+	}
+	if notice := *t.entries[len(t.entries)-1]; t != c.now {
+		notice.kept = false
+		c.now.add(&notice) // the input is closed there too
+	}
 }
 
 // moveOn — the server does not know the conversation any more: it stays to be

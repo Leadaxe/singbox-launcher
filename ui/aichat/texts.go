@@ -201,6 +201,15 @@ func readOnlyText(r chatcore.ReadOnly) string {
 	return ""
 }
 
+func teamName() string { return locale.T("L×Box team") }
+
+func messageDate(e chatcore.Entry) string {
+	if e.At == nil {
+		return ""
+	}
+	return dayText(*e.At, time.Now(), true)
+}
+
 // phaseText — what the launcher does after the changes; empty — nothing.
 func phaseText(p chatcore.GuardPhase) string {
 	switch p {
@@ -317,6 +326,19 @@ func transcript(v chatcore.View, now time.Time) string {
 			if e.Text != "" {
 				parts = append(parts, locale.T("Assistant")+":\n"+present(e, e.Text))
 			}
+		case chatcore.EntryMessage:
+			who := teamName()
+			if e.From == chatcore.FromAssistant {
+				who = locale.T("Assistant")
+			}
+			if date := messageDate(e); date != "" {
+				who += " (" + date + ")"
+			}
+			text := who + ":\n" + present(e, e.Text)
+			if e.Button != nil {
+				text += "\n" + e.Button.Label + ": " + e.Button.URL
+			}
+			parts = append(parts, text)
 		case chatcore.EntryLater:
 			head := locale.T("Assistant") + " (" + locale.T("asked later")
 			if e.At != nil {

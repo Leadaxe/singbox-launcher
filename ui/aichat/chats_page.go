@@ -90,6 +90,8 @@ type chatRow struct {
 	on    bool
 	dot   bool
 	hover bool
+	// canFinish — see Chat.
+	canFinish bool
 
 	bg     *canvas.Rectangle
 	name   *widget.Label
@@ -124,6 +126,7 @@ func (r *chatRow) set(c chatcore.Chat, now time.Time) {
 		title = locale.T("Conversation")
 	}
 	about := chatAbout(c, now)
+	r.canFinish = c.CanFinish
 	if r.title == title && r.about == about && r.on == c.OnScreen && r.dot == c.Unseen {
 		return
 	}
@@ -149,9 +152,11 @@ func (r *chatRow) Refresh() {
 func (r *chatRow) Tapped(*fyne.PointEvent) { r.p.w.openChat(r.id) }
 
 func (r *chatRow) TappedSecondary(at *fyne.PointEvent) {
+	finish := fyne.NewMenuItem(locale.T("Finish the conversation"), func() { r.p.w.finishChat(r.id) })
+	finish.Icon, finish.Disabled = icons.Finish, !r.canFinish
 	drop := fyne.NewMenuItem(locale.T("Delete"), func() { r.p.w.askDelete(r.id) })
 	drop.Icon = icons.Delete
-	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", drop), r.p.w.win.Canvas(), at.AbsolutePosition)
+	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", finish, drop), r.p.w.win.Canvas(), at.AbsolutePosition)
 }
 
 func (r *chatRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
@@ -184,10 +189,14 @@ func chatAbout(c chatcore.Chat, now time.Time) string {
 		state = locale.T("waiting for you")
 	case c.Busy:
 		state = locale.T("answering…")
+	case c.Wrote == chatcore.FromTeam:
+		state = locale.T("the L×Box team wrote")
 	case c.Unseen:
 		state = locale.T("there is an answer")
 	case c.ReadOnly != "":
 		state = locale.T("read only")
+	case c.State == chatcore.ChatFinished:
+		state = locale.T("finished")
 	}
 	day := dayText(c.Last, now, state == "")
 	switch {
@@ -357,6 +366,11 @@ func (w *chatWindow) openNext(step int) {
 func (w *chatWindow) openList() {
 	w.listOpen = true
 	w.draw()
+}
+
+// finishChat — without a question: a new message opens the conversation again.
+func (w *chatWindow) finishChat(id string) {
+	w.background(func() bool { return w.chat.FinishChat(id) }, func(bool) {})
 }
 
 func (w *chatWindow) askDelete(id string) {
