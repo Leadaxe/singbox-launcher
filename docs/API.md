@@ -255,7 +255,7 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 
 - `enabled` — is it really on: itself and its folder or subscription. `off_by` — what is off: `server`, `source` (the folder or the subscription), `both`. `off_reason` — why it was switched off not by the person: the words of the core or of the parser. `enabled` in `record` is only the mark of the server itself.
 - `in_config` — is it in the last built `config.json`: `true`, `false`; `null` — there is no built config. `config_tag` — its name in the config when it differs from `tag`. `not_in_config_because` — why one that is on did not get there; the reason lives in the report of the build, after a restart of the launcher there is none until the next build.
-- `config_stale: true` — the settings were changed after that build, and `in_config` is about the settings before; `null` — not known.
+- `config_stale: true` — the settings were changed after that build, and `in_config` is about the settings before; `false` — the config is built from the present settings; `null` — there is no built config. The answer is the same after a restart of the launcher: the build records what it was made from. A refresh of a subscription that brought no new servers does not make the config stale. A stale config is rebuilt before the next start of the VPN.
 
 **The exits of a Direction** — `exit_count` and `exits_from` in `/state/directions` and `/assistant/overview`: `core` — said by the running core, `config` — by the last built config. `null` with an empty `exits_from` — not known, `0` — there are really none. `exits` — the names, up to 50 for each Direction, up to 1000 with `?tag=`. `/state/directions` of a machine takes the exits only from the config built for it here.
 

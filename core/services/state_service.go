@@ -53,7 +53,10 @@ type StateService struct {
 	// log_level, vars) changed since the last sing-box (re)start. Even after
 	// config.json was rebuilt, the running sing-box process is still using the
 	// old config until the user presses Restart. UI shows a marker on the
-	// Restart button. Cleared on successful Restart.
+	// Restart button. Cleared on successful Restart. The marker lives in memory;
+	// after a launcher restart core.restoreConfigStale sets it again when the
+	// saved settings are not the ones config.json was built from. CacheStale is
+	// not restored: the subscriptions are refreshed on their own schedule.
 	ConfigStale      bool
 	ConfigStaleMutex sync.RWMutex
 	// configStaleGen растёт на каждом MarkConfigStale (ClearConfigStaleSince).

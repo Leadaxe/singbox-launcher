@@ -890,6 +890,17 @@ func (ac *AppController) showPendingQuestion() {
 	}
 }
 
+// raiseMainWindow показывает главное окно: диалог на скрытом в трей окне никто
+// не увидит.
+func (ac *AppController) raiseMainWindow() {
+	if !ac.hasUI() {
+		return
+	}
+	fyne.Do(platform.RestoreDockIcon)
+	ac.UIService.ShowMainWindowOrFocusWizard()
+	fyne.Do(ac.UIService.MainWindow.RequestFocus)
+}
+
 // VPNButtonState represents the state of Start/Stop VPN buttons
 type VPNButtonState struct {
 	BinaryExists bool

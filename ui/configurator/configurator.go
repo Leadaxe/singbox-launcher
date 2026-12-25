@@ -189,6 +189,12 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	if !stateStore.StateExists("") {
 		return "", fmt.Errorf("machine %q has no saved state", machineID)
 	}
+	// Своя копия для записи о сборке: модель правит загруженное. Читается
+	// первой: правка между чтениями оставит конфиг «устаревшим», а не наоборот.
+	builtFrom, err := corestate.Load(platform.GetWizardStatePathFor(ac.FileService.Layout.Data, constants.ConfigTargetRemote, machineID))
+	if err != nil {
+		return "", err
+	}
 	stateFile, err := stateStore.LoadCurrentState()
 	if err != nil {
 		return "", err
@@ -207,7 +213,7 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	// Корень состояния tailnet (путь НА МАШИНЕ, SPEC 122) ставить не нужно:
 	// разбор узлов берёт его из model.Target этой сборки (SPEC 178), и окна
 	// Конфигуратора других целей его не видят.
-	return presenter.WriteRemoteConfig()
+	return presenter.WriteRemoteConfig(builtFrom)
 }
 
 // showConfigWizardFor — общая точка обоих входов Мастера (Local и
