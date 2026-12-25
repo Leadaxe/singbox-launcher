@@ -6,24 +6,52 @@ import (
 )
 
 var (
-	bareHostURL      = regexp.MustCompile(`^(https?)://([^/?#\s]+)/?(#.*)?$`)
+	bareHostURL      = regexp.MustCompile(`^(https?)://([^/?#\s]+)/?(?:\?sni=([^&#\s]*))?(#.*)?$`)
 	explicitHostPort = regexp.MustCompile(`^(?:\[[^\]]+\]|[^:\[\]]+):\d+$`)
 )
 
 // BareProxyLink — обычный адрес `http(s)://`, который на деле HTTP(S)-прокси:
-// пути и параметров нет, а порт или логин написаны явно. Ответ — та же ссылка
-// схемой прокси (логин, пароль и имя после `#` как написаны).
+// порт или логин написаны явно, пути нет, параметров нет, кроме единственного
+// `sni` у `https`. Ответ — та же ссылка схемой прокси (логин, пароль, `sni` и
+// имя после `#` как написаны).
 //
-// Путь или параметры — другой протокол с похожей записью (TrustTunnel, naive),
-// подписка или ссылка на сайт.
+// Путь или другие параметры — другой протокол с похожей записью (TrustTunnel,
+// naive), подписка или ссылка на сайт. Пустой `sni` — всё равно что не написан;
+// `sni` дважды или у `http` (TLS нет) — не прокси.
 func BareProxyLink(line string) (string, bool) {
 	line = strings.TrimSpace(line)
 	m := bareHostURL.FindStringSubmatch(line)
 	if m == nil {
 		return "", false
 	}
-	if !strings.Contains(m[2], "@") && !explicitHostPort.MatchString(m[2]) {
+	scheme, authority, sni, name := m[1], m[2], m[3], m[4]
+	if !strings.Contains(authority, "@") && !explicitHostPort.MatchString(authority) {
 		return "", false
 	}
-	return "proxy-" + m[1] + "://" + m[2] + m[3], true
+	if scheme != "https" && strings.Contains(strings.TrimSuffix(line, name), "?") {
+		return "", false
+	}
+	query := ""
+	if sni != "" {
+		query = "?sni=" + sni
+	}
+	return "proxy-" + scheme + "://" + authority + query + name, true
+}
+
+// BareProxyList — вставлены две и больше строк, и каждая — прокси по
+// BareProxyLink: тот же список ссылками прокси. Одиночный адрес и смесь с
+// другими строками — не список прокси.
+func BareProxyList(text string) (string, bool) {
+	var links []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		link, ok := BareProxyLink(line)
+		if !ok {
+			return "", false
+		}
+		links = append(links, link)
+	}
+	return strings.Join(links, "\n"), len(links) > 1
 }

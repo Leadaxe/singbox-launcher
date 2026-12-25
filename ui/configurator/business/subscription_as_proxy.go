@@ -70,7 +70,11 @@ func ReplaceSubscriptionWithProxy(m *wizardmodels.WizardModel, id string, skipCe
 	}
 	if skipCertCheck {
 		base, name, named := strings.Cut(link, "#")
-		link = base + "?allowInsecure=1"
+		sep := "?"
+		if strings.Contains(base, "?") {
+			sep = "&"
+		}
+		link = base + sep + "allowInsecure=1"
 		if named {
 			link += "#" + name
 		}

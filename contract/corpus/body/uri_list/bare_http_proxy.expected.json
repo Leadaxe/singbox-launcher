@@ -2,25 +2,37 @@
   "dropped": [
     {
       "code": "scheme_unsupported",
-      "index": 2,
+      "index": 4,
+      "reason": "unsupported scheme",
+      "ref": "https://proxy3.example.com:443?sni=a.example.com&sni=b.example.com#TwoSni"
+    },
+    {
+      "code": "scheme_unsupported",
+      "index": 5,
+      "reason": "unsupported scheme",
+      "ref": "http://proxy4.example.com:8080?sni=a.example.com#PlainSni"
+    },
+    {
+      "code": "scheme_unsupported",
+      "index": 6,
       "reason": "unsupported scheme",
       "ref": "https://t.me/example"
     },
     {
       "code": "scheme_unsupported",
-      "index": 3,
+      "index": 7,
       "reason": "unsupported scheme",
       "ref": "https://example.com"
     },
     {
       "code": "scheme_unsupported",
-      "index": 4,
+      "index": 8,
       "reason": "unsupported scheme",
       "ref": "https://user:pass@tt.example.com/path"
     },
     {
       "code": "scheme_unsupported",
-      "index": 5,
+      "index": 9,
       "reason": "unsupported scheme",
       "ref": "https://user:pass@naive.example.com:443?padding=true#N"
     }
@@ -53,6 +65,34 @@
       },
       "kind": "outbound",
       "label": "Tls",
+      "scheme": "http"
+    },
+    {
+      "entry": {
+        "server": "proxy.example.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "cdn.example.com"
+        },
+        "type": "http"
+      },
+      "kind": "outbound",
+      "label": "Sni",
+      "scheme": "http"
+    },
+    {
+      "entry": {
+        "server": "proxy2.example.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "proxy2.example.com"
+        },
+        "type": "http"
+      },
+      "kind": "outbound",
+      "label": "EmptySni",
       "scheme": "http"
     }
   ],

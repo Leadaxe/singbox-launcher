@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -54,5 +55,29 @@ func TestAppendNodesToFolder_BareProxy(t *testing.T) {
 	res, err := AppendNodesToFolder(m, "01FOLDER", "http://203.0.113.10:3128#A\nhttps://one.example/sub/1", "")
 	if err != nil || res.Added != 1 || res.SkippedSubscriptions != 1 {
 		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}
+
+// Несколько прокси разом — серверы (повтор один раз, sni в server_name); одиночный
+// адрес и смесь с подпиской — подписки.
+func TestParseSourceInput_ProxyList(t *testing.T) {
+	const a, b = "http://203.0.113.10:3128#A", "https://u:p@203.0.113.11:8443?sni=cdn.example#B"
+	p, err := parseSourceInput(a+"\r\n\n"+b, 0)
+	if err != nil || len(p.Nodes) != 2 || len(p.Subscriptions) != 0 {
+		t.Fatalf("список: %+v %v", p, err)
+	}
+	if !strings.Contains(string(p.Nodes[1].Body), `"cdn.example"`) {
+		t.Errorf("sni потерян: %s", p.Nodes[1].Body)
+	}
+	for _, in := range []string{a, a + "\nhttps://one.example/sub/1", a + "\nhttps://u:p@203.0.113.11:8443?sni=cdn.example&padding=true#B"} {
+		p, err = parseSourceInput(in, 0)
+		if err != nil || len(p.Nodes) != 0 || len(p.Subscriptions) == 0 {
+			t.Errorf("%q: %+v %v", in, p, err)
+		}
+	}
+	for _, in := range []string{"https://h.example:1?sni=a&sni=b", "http://h.example:1?sni=a", "http://h.example:1?sni=", "https://h.example?sni=a", "https://h.example:1/p?sni=a"} {
+		if link, ok := subscription.BareProxyLink(in); ok {
+			t.Errorf("%s принят: %s", in, link)
+		}
 	}
 }
