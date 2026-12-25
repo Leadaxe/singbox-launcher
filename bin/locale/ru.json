@@ -9236,5 +9236,8 @@
   },
   "Use this server": {
     "value": "Включить этот сервер"
+  },
+  "manual choice": {
+    "value": "ручной выбор"
   }
 }

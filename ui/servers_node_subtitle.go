@@ -14,6 +14,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -318,8 +319,8 @@ func tailscaleExitShortName(exit string) string {
 
 // groupSubtitle описывает группу: режим, размер пула и текущий выбор.
 //
-// urltest ядро проверяет замерами и выбирает лучший — «🎯»; selector отдаёт
-// выбор пользователю — «🔀». Иконки повторяют смысл, принятый в LxBox.
+// Режим стоит знаком в начале строки (icons.Mark…): строка списка показывает
+// его значком с подсказкой.
 //
 // now — тег узла, который группа держит активным (Clash API, поле "now").
 // Он важнее набора флагов: состав пула виден в «Info» и меняется редко, а
@@ -327,9 +328,9 @@ func tailscaleExitShortName(exit string) string {
 // членов показываются только когда выбор неизвестен — иначе строка была бы
 // пустой там, где ядро ещё не отчиталось.
 func groupSubtitle(node *wizardbusiness.ConfigNode, now string) string {
-	icon, mode := groupModeLabel(node)
+	mark, mode := groupModeLabel(node)
 
-	label := fmt.Sprintf("%s [%d]", icon, len(node.GroupMembers))
+	label := fmt.Sprintf("%s [%d]", mark, len(node.GroupMembers))
 	if mode != "" {
 		label += " " + mode
 	}
@@ -344,14 +345,14 @@ func groupSubtitle(node *wizardbusiness.ConfigNode, now string) string {
 	return label
 }
 
-// groupModeLabel подбирает значок и подпись режима отбора.
+// groupModeLabel подбирает знак и подпись режима отбора.
 //
 // Тип outbound'а («urltest») говорит лишь о том, что ядро само выбирает узел,
 // но НЕ как именно: у urltest есть собственное поле `mode` (расширение форка,
 // SPEC 088) — «round_robin» раздаёт трафик по пулу, «least_test» держит один
 // самый быстрый. Раньше подзаголовок читал только тип, и смена режима на
 // экране никак не отражалась.
-func groupModeLabel(node *wizardbusiness.ConfigNode) (icon, mode string) {
+func groupModeLabel(node *wizardbusiness.ConfigNode) (mark, mode string) {
 	if node.Type != "urltest" {
 		// selector — выбор делает пользователь, режима отбора нет. В списке
 		// серверов такие группы обычно не показываются (селекторы уходят
@@ -360,50 +361,11 @@ func groupModeLabel(node *wizardbusiness.ConfigNode) (icon, mode string) {
 		// на вложенных селекторах — например, когда группа «vpn ②» держит
 		// активным «proxy-out», который сам является selector'ом.
 		//
-		// «🖐» U+1F590 — подобрана в каталоге глифов (вкладка 🔤).
-		return "\U0001F590", ""
+		return icons.MarkManual, ""
 	}
 
 	raw, _ := node.Raw["mode"].(string)
-	return urltestModeIconLabel(raw, node.Raw["tolerance"])
-}
-
-// urltestModeIconLabel — значок и подпись режима urltest по телу группы
-// (SPEC 195: обе пары имён ядра, «держать» = fastest + tolerance:false).
-// Общая для списка серверов и превью визарда.
-func urltestModeIconLabel(raw string, tolerance interface{}) (icon, mode string) {
-	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
-	case configtypes.GroupModeKindBalancer:
-		// Балансировка по пулу: трафик расходится между узлами.
-		//
-		// «🚦» U+1F6A6 — светофор: трафик разводится по узлам (выбор
-		// владельца 01.12.2026; прежде стояла «⭐» U+2B50).
-		//
-		// НЕ «🔀» U+1F500: мелкий рисунок из переплетённых стрелок на 10pt
-		// схлопывался в неразличимое пятно. НЕ «⚡» U+26A1: не рисуется
-		// вовсе — узкий глиф режет баг прямоугольника в go-text/render,
-		// см. tailscalePathGlyphDirect в servers_node_info_tailscale.go.
-		return "\U0001F6A6", locale.T("balancer")
-	case configtypes.GroupModeKindHold:
-		// Удержание: группа держится за выбранный узел до его отказа,
-		// пробуется только он.
-		//
-		// «📌» U+1F4CC — кнопка-булавка: «приколот к узлу».
-		return "\U0001F4CC", locale.T("hold")
-	case configtypes.GroupModeKindOrdered:
-		// priority failover (ядро lx.40): первый живой узел списка с
-		// возвратом наверх, резерв последним. «🔻» U+1F53B — спуск по
-		// списку; одноцветный треугольник читается на кегле подзаголовка.
-		// НЕ «🔢» U+1F522: цифры в квадрате на 10pt сливались в пятно
-		// (замена по слову владельца 01.12.2026).
-		return "\U0001F53B", locale.T("failover")
-	case configtypes.GroupModeKindFastest:
-		// Умолчание urltest — один самый быстрый по замерам.
-		return "\U0001F6A9", locale.T("fastest")
-	default:
-		// Незнакомый режим: показываем как есть, не выдумывая перевод.
-		return "\U0001F6A9", raw
-	}
+	return wizardbusiness.GroupModeLabel(raw, node.Raw["tolerance"])
 }
 
 // poolBadges собирает значки членов пула — по флагу с каждого тега.

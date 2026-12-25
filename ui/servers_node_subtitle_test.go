@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+
+	"singbox-launcher/internal/icons"
 )
 
 // SPEC 095 — подзаголовок и значки групп.
@@ -105,7 +107,7 @@ func TestGroupSubtitle(t *testing.T) {
 				GroupMembers: []string{"🇩🇪a", "🇳🇱b"},
 			},
 			// urltest без mode — умолчание «самый быстрый по замерам».
-			want: "🚩 [2] fastest 🇩🇪🇳🇱",
+			want: icons.MarkFastest + " [2] fastest 🇩🇪🇳🇱",
 		},
 		{
 			// selector отдаёт выбор пользователю — «переключатель».
@@ -114,12 +116,12 @@ func TestGroupSubtitle(t *testing.T) {
 				Type:         "selector",
 				GroupMembers: []string{"a", "b", "c"},
 			},
-			want: "🖐 [3]",
+			want: icons.MarkManual + " [3]",
 		},
 		{
 			name: "empty group",
 			node: &wizardbusiness.ConfigNode{Type: "urltest"},
-			want: "🚩 [0] fastest",
+			want: icons.MarkFastest + " [0] fastest",
 		},
 		{
 			// SPEC 088: round_robin раздаёт трафик по пулу — иконка и
@@ -130,7 +132,7 @@ func TestGroupSubtitle(t *testing.T) {
 				GroupMembers: []string{"a", "b"},
 				Raw:          map[string]interface{}{"mode": "round_robin"},
 			},
-			want: "🚦 [2] balancer",
+			want: icons.MarkBalancer + " [2] balancer",
 		},
 		{
 			// Ядро отчиталось о выборе — показываем ЕГО, а не флаги: состав
@@ -142,7 +144,7 @@ func TestGroupSubtitle(t *testing.T) {
 				GroupMembers: []string{"🇩🇪a", "🇳🇱b"},
 			},
 			now:  "AL:🇭🇺-Венгрия",
-			want: "🚩 [2] fastest ‣ AL:🇭🇺-Венгрия",
+			want: icons.MarkFastest + " [2] fastest ‣ AL:🇭🇺-Венгрия",
 		},
 		{
 			// selector тоже сообщает выбор — у него он ручной.
@@ -152,7 +154,7 @@ func TestGroupSubtitle(t *testing.T) {
 				GroupMembers: []string{"a", "b", "c"},
 			},
 			now:  "proxy-out",
-			want: "🖐 [3] ‣ proxy-out",
+			want: icons.MarkManual + " [3] ‣ proxy-out",
 		},
 		{
 			// Пробелы вокруг тега не должны рвать разделитель.
@@ -162,7 +164,7 @@ func TestGroupSubtitle(t *testing.T) {
 				GroupMembers: []string{"a"},
 			},
 			now:  "  node-1  ",
-			want: "🖐 [1] ‣ node-1",
+			want: icons.MarkManual + " [1] ‣ node-1",
 		},
 	}
 

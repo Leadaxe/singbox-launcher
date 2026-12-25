@@ -15,6 +15,8 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"fyne.io/fyne/v2/layout"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -238,7 +240,8 @@ func (p *Picker) decorate(c wizardbusiness.DetourChoice, base string) string {
 		return base + " · " + locale.T("leads back here")
 	}
 	if c.Detail != "" {
-		return base + " · " + c.Detail
+		_, detail := icons.SplitMark(c.Detail) // в середине строки значка нет, режим — словом
+		return base + " · " + detail
 	}
 	return base
 }
@@ -437,7 +440,9 @@ func (p *Picker) show() {
 			left := container.NewHBox(Spacer(indentW), iconBox)
 			detail := widget.NewLabel("")
 			detail.Importance = widget.LowImportance
-			return container.NewBorder(nil, nil, left, detail, label)
+			mode := ttwidget.NewIcon(nil)
+			modeBox := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), mode))
+			return container.NewBorder(nil, nil, left, container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), modeBox, detail), label)
 		},
 		func(id widget.ListItemID, obj fyne.CanvasObject) {
 			if id < 0 || id >= len(rows) {
@@ -447,8 +452,8 @@ func (p *Picker) show() {
 			c := obj.(*fyne.Container)
 			label := c.Objects[0].(*fynewidget.IconLabel)
 			left := c.Objects[1].(*fyne.Container)
-			detail := c.Objects[2].(*widget.Label)
-			detail.Hide()
+			right := c.Objects[2].(*fyne.Container)
+			right.Hide()
 			indent := left.Objects[0]
 			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
 			if row.branch != "" {
@@ -481,8 +486,15 @@ func (p *Picker) show() {
 			}
 			label.Set(p.mark(row.opt), p.rowText(row.opt))
 			if d := p.choices[row.opt].Detail; d != "" && p.rowText(row.opt) != p.display(row.opt) {
-				detail.SetText(d)
-				detail.Show()
+				modeBox := right.Objects[0].(*fyne.Container)
+				mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*ttwidget.Icon)
+				icon, text := icons.SplitMark(d)
+				mode.SetResource(icon)
+				mode.SetToolTip(icons.MarkTip(d))
+				modeBox.Hidden = icon == nil
+				right.Objects[1].(*widget.Label).SetText(text)
+				right.Show()
+				c.Refresh() // ширина правой колонки — по её новому тексту
 			}
 		},
 	)

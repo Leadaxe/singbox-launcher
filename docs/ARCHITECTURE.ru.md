@@ -549,8 +549,8 @@ Save As: пока дочернее окно открыто, Конфигурат
 ### 6.2.1 config.json → детали узла в UI ([SPEC 095](../SPECS/095-F-C-NODE_SUBTITLE_AND_INFO/SPEC.md))
 
 Clash API отдаёт имя, тип, задержку и трафик. Всё остальное в списке серверов —
-подзаголовок (`vless·tcp·Reality+Vision`), значок режима группы (🚩 fastest,
-🚦 balancer, 📌 hold, 🔻 failover) и окно Info — берётся из собранного `config.json` через
+подзаголовок (`vless·tcp·Reality+Vision`), значок режима группы (fastest,
+balancer, hold, failover) и окно Info — берётся из собранного `config.json` через
 `business.LoadConfigNodes` → `ConfigNodes.Lookup(tag)`. Тег, которого там нет, — не
 ошибка: ядро могло ещё работать на прежнем конфиге.
 

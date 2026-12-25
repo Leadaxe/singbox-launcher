@@ -844,11 +844,11 @@ func groupRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) s
 	if raw == "hold" {
 		raw, tolerance = "fastest", false
 	}
-	icon, mode := "\U0001F590", ""
+	mark, mode := icons.MarkManual, ""
 	if src.Group.GroupType != "selector" {
-		icon, mode = previewURLTestModeIconLabel(raw, tolerance)
+		mark, mode = wizardbusiness.GroupModeLabel(raw, tolerance)
 	}
-	label := fmt.Sprintf("%s [%d]", icon, len(src.Group.Members))
+	label := fmt.Sprintf("%s [%d]", mark, len(src.Group.Members))
 	if mode != "" {
 		label += " " + mode
 	}

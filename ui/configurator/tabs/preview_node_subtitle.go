@@ -8,7 +8,7 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
-	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/icons"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -68,11 +68,11 @@ func previewGroupSubtitleCounted(node *config.ParsedNode, alive int) string {
 	// поле mode (расширение форка, SPEC 088). Значок и подпись должны его
 	// отражать — иначе смена режима на экране никак не видна.
 	// selector — выбор делает пользователь, режима отбора нет.
-	icon := "\U0001F590"
+	mark := icons.MarkManual
 	mode := ""
 	if groupType == "urltest" {
 		raw, _ := node.Outbound["mode"].(string)
-		icon, mode = previewURLTestModeIconLabel(raw, node.Outbound["tolerance"])
+		mark, mode = wizardbusiness.GroupModeLabel(raw, node.Outbound["tolerance"])
 	}
 
 	members := alive
@@ -90,7 +90,7 @@ func previewGroupSubtitleCounted(node *config.ParsedNode, alive int) string {
 		}
 	}
 
-	label := fmt.Sprintf("%s [%d]", icon, members)
+	label := fmt.Sprintf("%s [%d]", mark, members)
 	if mode != "" {
 		label += " " + mode
 	}
@@ -173,23 +173,4 @@ func (l previewTightVBox) MinSize(objects []fyne.CanvasObject) fyne.Size {
 		height += l.gap * float32(visible-1)
 	}
 	return fyne.NewSize(width, height)
-}
-
-// previewURLTestModeIconLabel — значок и подпись режима urltest в превью
-// (SPEC 195); те же, что у списка серверов (ui/servers_node_subtitle.go).
-func previewURLTestModeIconLabel(raw string, tolerance interface{}) (icon, mode string) {
-	switch configtypes.URLTestGroupModeKind(raw, tolerance) {
-	case configtypes.GroupModeKindBalancer:
-		// «🚦» U+1F6A6 — см. servers_node_subtitle.go.
-		return "\U0001F6A6", locale.T("balancer")
-	case configtypes.GroupModeKindHold:
-		// «📌» U+1F4CC — см. servers_node_subtitle.go.
-		return "\U0001F4CC", locale.T("hold")
-	case configtypes.GroupModeKindOrdered:
-		// «🔻» U+1F53B — см. servers_node_subtitle.go.
-		return "\U0001F53B", locale.T("failover")
-	case configtypes.GroupModeKindFastest:
-		return "\U0001F6A9", locale.T("fastest")
-	}
-	return "\U0001F6A9", raw
 }

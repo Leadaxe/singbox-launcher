@@ -562,8 +562,8 @@ runs the function in parallel with itself.
 ### 6.2.1 config.json → node details in the UI ([SPEC 095](../SPECS/095-F-C-NODE_SUBTITLE_AND_INFO/SPEC.md))
 
 The Clash API gives a name, a type, a delay and traffic. Everything else in the
-server list — subtitle (`vless·tcp·Reality+Vision`), group mode badge (🚩 fastest,
-🚦 balancer, 📌 hold, 🔻 failover) and the Info window — comes from the built
+server list — subtitle (`vless·tcp·Reality+Vision`), group mode icon (fastest,
+balancer, hold, failover) and the Info window — comes from the built
 `config.json` through `business.LoadConfigNodes` → `ConfigNodes.Lookup(tag)`. A tag
 missing there is not an error: the core may still run the previous config.
 
