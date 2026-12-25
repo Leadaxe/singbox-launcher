@@ -279,7 +279,11 @@ func (r *ListRow) MouseDown(e *desktop.MouseEvent) { r.mods = e.Modifier }
 func (r *ListRow) MouseUp(*desktop.MouseEvent) {}
 
 // Tapped implements fyne.Tappable.
+//
+// Подсказка снимается сразу: нажатие часто меняет список, и строка исчезает,
+// не дождавшись MouseOut.
 func (r *ListRow) Tapped(e *fyne.PointEvent) {
+	r.ToolTipWidget.MouseOut()
 	mods := r.mods
 	r.mods = 0
 	if p := r.part(r.regionAt(e.Position)); p != nil && p.Tapped != nil {
@@ -297,6 +301,7 @@ func (r *ListRow) Tapped(e *fyne.PointEvent) {
 
 // TappedSecondary implements fyne.SecondaryTappable.
 func (r *ListRow) TappedSecondary(e *fyne.PointEvent) {
+	r.ToolTipWidget.MouseOut()
 	if r.OnSecondary != nil {
 		r.OnSecondary(e)
 	}
@@ -421,6 +426,7 @@ func (d *listRowRenderer) update() {
 			d.back.StrokeColor = d.tint(theme.ColorNamePrimary, 0xb0)
 		}
 	}
+	d.back.Hidden = d.back.FillColor == color.Transparent && d.back.StrokeWidth == 0
 	d.shade.StartColor = d.tint(theme.ColorNamePrimary, 0x58)
 	d.shade.EndColor = d.tint(theme.ColorNamePrimary, 0)
 	d.bar.FillColor = d.color(theme.ColorNamePrimary)
