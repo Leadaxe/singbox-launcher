@@ -39,12 +39,13 @@ func BareProxyLink(line string) (string, bool) {
 }
 
 // BareProxyList — вставлены две и больше строк, и каждая — прокси по
-// BareProxyLink: тот же список ссылками прокси. Одиночный адрес и смесь с
+// BareProxyLink: тот же список ссылками прокси. Строки-комментарии `#`
+// пропускаются. Одиночный адрес и смесь с
 // другими строками — не список прокси.
 func BareProxyList(text string) (string, bool) {
 	var links []string
 	for _, line := range strings.Split(text, "\n") {
-		if strings.TrimSpace(line) == "" {
+		if t := strings.TrimSpace(line); t == "" || strings.HasPrefix(t, "#") {
 			continue
 		}
 		link, ok := BareProxyLink(line)
