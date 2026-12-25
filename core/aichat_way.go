@@ -24,6 +24,7 @@ const aiChatWayTimeout = time.Second
 type aiChatPort struct {
 	mu   sync.Mutex
 	port string
+	past bool // the request goes past the VPN: there is nothing to ask the core about
 }
 
 type aiChatPortKey struct{}
@@ -33,6 +34,25 @@ func (p *aiChatPort) last() string {
 	defer p.mu.Unlock()
 	return p.port
 }
+
+// goesPast — the request of this context goes directly, not by the local proxy.
+func goesPast(ctx context.Context) {
+	if p, ok := ctx.Value(aiChatPortKey{}).(*aiChatPort); ok {
+		p.mu.Lock()
+		p.past = true
+		p.mu.Unlock()
+	}
+}
+
+func (p *aiChatPort) isPast() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.past
+}
+
+// wayFinder — the way of the request from this local port; lost — no answer came.
+// "" — not known.
+type wayFinder func(port string, lost bool) (aichat.PathKind, *aichat.PathExit)
 
 type dialFunc = func(ctx context.Context, network, address string) (net.Conn, error)
 
@@ -72,24 +92,27 @@ func (ac *AppController) aiChatConnections() ([]traffic.ClashConn, error) {
 	return traffic.FetchConnections(ctx, client, base, token)
 }
 
-// aiChatWay — by what the request to the address left the VPN: the connection
-// from this local port in the list of the core. lost — no answer came. "" — not
-// known: the VPN does not carry the request or the core does not name it.
-func (ac *AppController) aiChatWay(address *url.URL, port string, lost bool) (aichat.PathKind, *aichat.PathExit) {
-	if port == "" || ac.aiChatPath(address.String()) != aichat.PathVPN {
-		return "", nil
+// aiChatWay — by what a request to the address leaves the VPN, by the list of the
+// connections the core has now. Not known: the VPN does not carry the request or
+// the core does not name it.
+func (ac *AppController) aiChatWay(address *url.URL) wayFinder {
+	unknown := func(string, bool) (aichat.PathKind, *aichat.PathExit) { return "", nil }
+	if ac.aiChatPath(address.String()) != aichat.PathVPN {
+		return unknown
 	}
 	list, err := ac.aiChatConnections()
 	if err != nil {
 		debuglog.WarnLog("aichat: the way of a request: %T", err)
-		return "", nil
+		return unknown
 	}
 	outbounds, err := config.OutboundsByTag(platform.GetConfigPath(ac.FileService.Layout.Data))
 	if err != nil {
 		debuglog.WarnLog("aichat: the way of a request: %v", err)
-		return "", nil
+		return unknown
 	}
-	return wayOf(list, outbounds, port, lost)
+	return func(port string, lost bool) (aichat.PathKind, *aichat.PathExit) {
+		return wayOf(list, outbounds, port, lost)
+	}
 }
 
 // wayOf — see aiChatWay. A port is used again: the newest connection counts.

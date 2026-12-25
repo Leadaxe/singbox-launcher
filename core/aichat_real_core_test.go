@@ -68,6 +68,7 @@ func TestChatThroughRealCore(t *testing.T) {
 			}
 		}
 		seen <- found
+		time.Sleep(100 * time.Millisecond) // no model answers at once
 	}))
 	defer server.Close()
 

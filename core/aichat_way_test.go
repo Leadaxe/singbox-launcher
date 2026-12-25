@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,7 +87,14 @@ func TestWayIsToldByTheTransport(t *testing.T) {
 			t.Skip("a proxy in the environment")
 		}
 	}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadRequest) }))
+	// A connection ends with the answer, and a core with a Clash API forgets it.
+	var open atomic.Bool
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		open.Store(true)
+		time.Sleep(100 * time.Millisecond)
+		open.Store(false)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
 	defer server.Close()
 	proxy := newFakeCoreProxy(t, server.Listener.Addr().String())
 	asked := 0
@@ -94,7 +102,7 @@ func TestWayIsToldByTheTransport(t *testing.T) {
 	clash := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
 		list := []map[string]any{}
-		for len(ports) > 0 {
+		for open.Load() && len(ports) > 0 {
 			list = append(list, map[string]any{"id": "x", "start": time.Now(), "chains": []string{"A", "AI NL"},
 				"metadata": map[string]any{"network": "tcp", "sourcePort": <-ports}})
 		}
