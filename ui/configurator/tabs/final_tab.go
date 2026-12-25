@@ -300,7 +300,7 @@ func finalReportWidgets(presenter *wizardpresentation.WizardPresenter, guiState 
 		text := widget.NewLabel(line.Text)
 		text.Wrapping = fyne.TextWrapWord
 
-		info := widget.NewButtonWithIcon("", theme.InfoIcon(), func() {
+		info := fynewidget.NewIconButton(theme.InfoIcon(), locale.T("Details"), func() {
 			showReportDetails(presenter, guiState, line)
 		})
 		info.Importance = widget.LowImportance

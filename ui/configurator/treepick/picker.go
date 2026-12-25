@@ -15,6 +15,8 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -149,13 +151,9 @@ const (
 // Уголки — Material chevron_right / expand_more: заливка, а не обводка,
 // чтобы тема перекрашивала их так же, как штатные иконки.
 var (
-	ChevronRight = theme.NewColoredResource(fyne.NewStaticResource("chevron-right.svg", []byte(
-		`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>`)),
-		theme.ColorNamePlaceHolder)
-	ChevronDown = theme.NewColoredResource(fyne.NewStaticResource("chevron-down.svg", []byte(
-		`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>`)),
-		theme.ColorNamePlaceHolder)
-	Check = theme.NewPrimaryThemedResource(theme.ConfirmIcon())
+	ChevronRight = icons.Colored(icons.ChevronRight, theme.ColorNamePlaceHolder)
+	ChevronDown  = icons.Colored(icons.ChevronDown, theme.ColorNamePlaceHolder)
+	Check        = theme.NewPrimaryThemedResource(icons.Check)
 )
 
 // SmallIcon — иконка фиксированного размера, по центру по вертикали.
@@ -416,8 +414,8 @@ func (p *Picker) show() {
 	list := widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
-			label := widget.NewLabel("")
-			label.Truncation = fyne.TextTruncateEllipsis
+			label := fynewidget.NewIconLabel(nil, "")
+			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := SmallIcon(nil)
 			left := container.NewHBox(Spacer(indentW), iconBox)
 			detail := widget.NewLabel("")
@@ -430,7 +428,7 @@ func (p *Picker) show() {
 			}
 			row := rows[id]
 			c := obj.(*fyne.Container)
-			label := c.Objects[0].(*widget.Label)
+			label := c.Objects[0].(*fynewidget.IconLabel)
 			left := c.Objects[1].(*fyne.Container)
 			detail := c.Objects[2].(*widget.Label)
 			detail.Hide()
@@ -446,9 +444,9 @@ func (p *Picker) show() {
 				default:
 					icon.SetResource(ChevronRight)
 				}
-				label.TextStyle = fyne.TextStyle{Bold: true}
-				label.Importance = widget.MediumImportance
-				label.SetText(branchTitle(row.branch))
+				label.Label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Label.Importance = widget.MediumImportance
+				label.SetMarked(branchTitle(row.branch))
 				return
 			}
 			indent.Show()
@@ -457,14 +455,14 @@ func (p *Picker) show() {
 			} else {
 				icon.SetResource(nil)
 			}
-			label.TextStyle = fyne.TextStyle{}
+			label.Label.TextStyle = fyne.TextStyle{}
 			// Группа, замыкающая кольцо, видна, но приглушена: выбрать её
 			// нельзя (SPEC 182).
-			label.Importance = widget.MediumImportance
+			label.Label.Importance = widget.MediumImportance
 			if p.choices[row.opt].Loop {
-				label.Importance = widget.LowImportance
+				label.Label.Importance = widget.LowImportance
 			}
-			label.SetText(p.rowText(row.opt))
+			label.Set(nil, p.rowText(row.opt))
 			if d := p.choices[row.opt].Detail; d != "" && p.rowText(row.opt) != p.display(row.opt) {
 				detail.SetText(d)
 				detail.Show()

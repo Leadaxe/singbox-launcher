@@ -28,10 +28,13 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -324,11 +327,9 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 
 	// --- Status: заголовок, состояние и кнопки входа одной строкой ---
 	word, _ := networksRowState(true, st, true)
-	stateMark := widget.NewLabel("○")
-	stateMark.Importance = widget.LowImportance
+	stateMark := widget.NewIcon(icons.DotOff)
 	if st.BackendState == services.TailscaleStateRunning {
-		stateMark.SetText("●")
-		stateMark.Importance = widget.SuccessImportance
+		stateMark.SetResource(icons.DotOK)
 	}
 	stateText := widget.NewLabel(word)
 	stateText.Truncation = fyne.TextTruncateEllipsis
@@ -565,8 +566,8 @@ func tailscaleDeviceRow(cmd tailscaleCommands, win fyne.Window, tag string, p se
 	}
 	dns := strings.TrimSuffix(p.DNSName, ".")
 
-	var more *widget.Button
-	more = widget.NewButtonWithIcon("", theme.MoreHorizontalIcon(), func() {
+	var more *ttwidget.Button
+	more = fynewidget.NewIconButton(theme.MoreHorizontalIcon(), locale.T("More actions"), func() {
 		items := []*fyne.MenuItem{
 			fyne.NewMenuItem(locale.T("Copy name"), func() { setClipboard(p.HostName) }),
 		}

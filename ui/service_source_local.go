@@ -12,7 +12,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
@@ -20,6 +19,8 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
 )
@@ -45,7 +46,7 @@ const (
 	secretHelpText              = "The Bearer secret is only needed for a daemon running WITHOUT TLS (plain mode): there it is the whole authentication, paste it and press Enter. A paired mTLS daemon ignores it — the client certificate is the credential. The daemon owns the secret (daemon.json in its state dir); view it with the command below."
 	daemonUnpairConfirmBodyText = "Removes the launcher's client keys and daemon address. The daemon keeps its record of this client until removed there (sing-box lxd client remove)."
 	daemonUninstallAskText      = "Keep the protected core copy? The classic engine starts from it when the launcher runs as administrator. Remove all also deletes the copy and all daemon data."
-	daemonNoLxdText             = "❌ Installed core has no lxd support (a sing-box-lx build with the lxd command is required)"
+	daemonNoLxdText             = "Installed core has no lxd support (a sing-box-lx build with the lxd command is required)"
 	daemonNotInstalledText      = "The system service is not installed yet — install it in the Core section, then pair in the Pairing section."
 	daemonEngineInactiveText    = "The daemon engine is not active yet: it switches on by itself once the service answers and the launcher is paired (stop the VPN first if it is running)."
 )
@@ -358,7 +359,7 @@ func (s *localServiceSource) LocalRows(win fyne.Window) localServiceRows {
 	}
 	secretEntry.OnSubmitted = saveSecret
 	secretSave := widget.NewButton(locale.T("Save"), func() { saveSecret(secretEntry.Text) })
-	secretHelp := widget.NewButton("?", func() {
+	secretHelp := fynewidget.NewIconButton(icons.Help, locale.T("Help"), func() {
 		showCommandHelpDialog(ac, win,
 			locale.T("Bearer secret (only for a daemon without TLS)"),
 			locale.T(secretHelpText),
@@ -395,7 +396,7 @@ func (s *localServiceSource) LocalRows(win fyne.Window) localServiceRows {
 		}()
 	})
 	pairBtn.Importance = widget.HighImportance
-	pairHelp := widget.NewButton("?", func() {
+	pairHelp := fynewidget.NewIconButton(icons.Help, locale.T("Help"), func() {
 		showCommandHelpDialog(ac, win,
 			locale.T("Pair"),
 			locale.T(daemonPairHelpText),
@@ -562,7 +563,7 @@ func (s *localServiceSource) uninstallPane(win fyne.Window, ops *daemonOps) fyne
 			}, locale.T("Cancel"))
 		}))
 	} else if openTerminal != nil {
-		uninstallTermBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
+		uninstallTermBtn := ttwidget.NewButtonWithIcon("", icons.Terminal, func() {
 			refreshUninstallCommand()
 			if err := openTerminal(uninstallEntry.Text); err != nil {
 				dialogs.ShowError(win, err)

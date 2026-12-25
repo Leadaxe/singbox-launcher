@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/components"
@@ -144,7 +145,7 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 	}
 	p.list = container.NewVBox()
 
-	addBtn := widget.NewButton(locale.T("+ Add"), func() {
+	addBtn := widget.NewButtonWithIcon(locale.T("Add"), icons.Add, func() {
 		OpenAddMachineWindow(ac, func() {
 			// Только что добавленная машина ещё не подключена — узлов у неё
 			// для нас нет, и Refresh ушёл бы с пустой группой.
@@ -314,13 +315,13 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	}
 	metaRow := container.NewBorder(nil, nil, nil, metaRight, meta)
 
-	editBtn := ttwidget.NewButton("✎", func() {
+	editBtn := ttwidget.NewButtonWithIcon("", icons.Edit, func() {
 		p.editMachine(d)
 	})
 	editBtn.SetToolTip(locale.T("Edit name, address and platform"))
 	editBtn.Importance = widget.LowImportance
 
-	removeBtn := ttwidget.NewButton("✕", func() {
+	removeBtn := ttwidget.NewButtonWithIcon("", icons.Delete, func() {
 		p.removeMachine(d)
 	})
 	removeBtn.SetToolTip(locale.T("Remove this machine"))
@@ -381,11 +382,11 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	status.Wrapping = fyne.TextWrapWord
 
 	running := health.CoreStatus == "started"
-	powerLabel := locale.T("Start")
+	powerLabel, powerIcon := locale.T("Start"), icons.Start
 	if running {
-		powerLabel = locale.T("Stop")
+		powerLabel, powerIcon = locale.T("Stop"), icons.Stop
 	}
-	powerBtn := widget.NewButton(powerLabel, func() {
+	powerBtn := widget.NewButtonWithIcon(powerLabel, powerIcon, func() {
 		p.togglePower(d, running)
 	})
 	if health.Err != "" {
@@ -393,11 +394,9 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 		powerBtn.Disable()
 	}
 
-	// ↻ — рестарт ядра одним действием (Stop + Start). Тот же глиф, что у
-	// пульс-кнопки обновления списка (refreshPulseGlyph): он гарантированно
-	// есть в шрифте темы и читается как «перезапустить». Активна только на
+	// ↻ — рестарт ядра одним действием (Stop + Start). Активна только на
 	// работающем ядре: перезапуск остановленного — это просто Start.
-	restartBtn := ttwidget.NewButton(refreshPulseGlyph, func() {
+	restartBtn := ttwidget.NewButtonWithIcon("", icons.Restart, func() {
 		p.restartCore(d)
 	})
 	restartBtn.SetToolTip(locale.TN(1, "Restart the core"))
@@ -408,7 +407,7 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	// (i) — всё, что демон сообщил о себе: хеши конфигов, последняя ошибка,
 	// state-dir. В строку это не влезает, а при разборе «почему на машине не
 	// то» нужно целиком.
-	infoBtn := ttwidget.NewButton("ⓘ", func() {
+	infoBtn := ttwidget.NewButtonWithIcon("", icons.Info, func() {
 		p.showHealthDetails(d, health)
 	})
 	infoBtn.SetToolTip(locale.T("What the daemon reports about itself"))
@@ -477,11 +476,11 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	// Состояние раскрытия помним на машину: строка перерисовывается на каждом
 	// health-ответе, и без этого панель схлопывалась бы под курсором.
 	open := p.moreOpen[d.ID]
-	arrow := "▾"
+	arrow := icons.ChevronDown
 	if open {
-		arrow = "▴"
+		arrow = icons.ChevronUp
 	}
-	moreBtn := widget.NewButton(arrow, func() {
+	moreBtn := fynewidget.NewIconButton(arrow, locale.T("More tools"), func() {
 		p.moreOpen[d.ID] = !p.moreOpen[d.ID]
 		p.redrawRows()
 	})
@@ -493,13 +492,11 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	rows = append(rows, statusRow)
 	// Строка предупреждения — только при проблеме, без кнопки: лечится ⚙.
 	if verdictText != "" {
-		verdictLine := widget.NewLabel(verdictText)
-		verdictLine.Wrapping = fyne.TextWrapWord
-		verdictLine.Importance = widget.WarningImportance
+		importance := widget.WarningImportance
 		if level == serviceLevelDown {
-			verdictLine.Importance = widget.DangerImportance
+			importance = widget.DangerImportance
 		}
-		rows = append(rows, verdictLine)
+		rows = append(rows, fynewidget.NewLevelLabel(verdictText, importance))
 	}
 	rows = append(rows,
 		container.NewBorder(nil, nil, nil, moreBtn,
@@ -846,7 +843,7 @@ func (p *machineListPanel) loadNodes() {
 			// про ту машину, к которой он подключён.
 			if !ok {
 				p.proxies.Clear()
-				p.proxies.SetListStatus(locale.T("The machine did not return its groups — press ↻ to retry"))
+				p.proxies.SetListStatus(locale.T("The machine did not return its groups — press Refresh to retry"))
 				return
 			}
 			// Список заполняется — шапка обязана быть включена той же
@@ -1033,7 +1030,7 @@ func (p *machineListPanel) restartCore(d services.RemoteDaemon) {
 // выключил функцию из-за папки), tip —
 // что чинить словами.
 func (p *machineListPanel) serviceButton(d services.RemoteDaemon, level serviceLevel, tip string) fyne.CanvasObject {
-	btn := ttwidget.NewButton("⚙", func() {
+	btn := ttwidget.NewButtonWithIcon("", icons.Settings, func() {
 		OpenServiceWindow(p.ac, newRemoteServiceSource(p, d), serviceTabAuto)
 	})
 	btn.Importance = widget.LowImportance

@@ -110,10 +110,11 @@ func openImportRuleEditor(
 
 	bottom := container.NewVBox(e.problem,
 		container.NewHBox(layout.NewSpacer(), cancelBtn, e.saveBtn))
-	e.win.SetContent(container.NewBorder(nil, bottom, nil, nil, e.tabs))
+	fynewidget.SetWindowContent(e.win, container.NewBorder(nil, bottom, nil, nil, e.tabs))
 	e.win.SetCloseIntercept(e.requestClose)
 	e.win.SetOnClosed(func() {
 		e.closed = true
+		fynewidget.DestroyWindowToolTipLayer(e.win)
 		onClosed()
 	})
 	e.changed()
@@ -398,7 +399,7 @@ func (e *importRuleEditor) rebuildConditions() {
 		}
 		not := flag(locale.T("not"), c.Negate, func(v bool) { e.rule.Conditions[i].Negate = v })
 		exact := flag(locale.T("match case"), c.CaseSensitive, func(v bool) { e.rule.Conditions[i].CaseSensitive = v })
-		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
 			rest := append([]importrules.Condition(nil), e.rule.Conditions[:i]...)
 			e.rule.Conditions = append(rest, e.rule.Conditions[i+1:]...)
 			e.rebuildConditions()

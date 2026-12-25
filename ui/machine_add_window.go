@@ -196,7 +196,8 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	// подключения и настройках.
 	scroll := components.WrapInScrollWithGutter(body)
 	wheel.SetScroll(scroll)
-	win.SetContent(container.NewPadded(scroll))
+	fynewidget.SetWindowContent(win, container.NewPadded(scroll))
+	win.SetOnClosed(func() { fynewidget.DestroyWindowToolTipLayer(win) })
 	// Высота с запасом под раскрытый Advanced: при 520 форма упиралась в низ
 	// окна и появлялась прокрутка на ровном месте.
 	win.Resize(fyne.NewSize(520, 570))

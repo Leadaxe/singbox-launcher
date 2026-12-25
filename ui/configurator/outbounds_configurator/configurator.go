@@ -22,6 +22,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -137,9 +138,6 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			if r.Outbound.Disabled {
 				rawLine = locale.T("(off)") + " " + rawLine
 			}
-			if r.SourceLabel != "" {
-				rawLine += " — " + r.SourceLabel
-			}
 			rawLine = strings.ToValidUTF8(rawLine, "")
 			displayLine := wizardutils.TruncateStringEllipsis(rawLine, wizardutils.MaxLabelRunes, "...")
 
@@ -149,7 +147,26 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			nameLabel := ttwidget.NewLabel(displayLine)
 			nameLabel.Wrapping = fyne.TextWrapOff
 			nameLabel.Truncation = fyne.TextTruncateEllipsis
-			nameLabel.SetToolTip(rawLine)
+			if r.IsPreset {
+				nameLabel.SetToolTip(rawLine + " — " + r.PresetLabel)
+			} else {
+				nameLabel.SetToolTip(rawLine)
+			}
+
+			// Замок — запись шаблона или пресета, карандаш — с правкой
+			// пользователя.
+			nameLine := []fyne.CanvasObject{nameLabel}
+			if r.IsRequired || r.IsPreset {
+				nameLine = append(nameLine, fynewidget.RowIcon(icons.Lock))
+			}
+			if r.IsPreset {
+				preset := widget.NewLabel(r.PresetLabel)
+				preset.Truncation = fyne.TextTruncateEllipsis
+				nameLine = append(nameLine, preset)
+			}
+			if r.HasUserPatch && (r.IsTemplate || r.IsPreset) {
+				nameLine = append(nameLine, fynewidget.RowIcon(icons.Edit))
+			}
 
 			var leftArrows, rightControls *fyne.Container
 
@@ -326,7 +343,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 				leftArrows.Add(enableCheck)
 			}
 
-			rowInner := container.NewBorder(nil, nil, leftArrows, rightControls, nameLabel)
+			rowInner := container.NewBorder(nil, nil, leftArrows, rightControls, fynewidget.NewTextLine(nameLine...))
 			row = fynewidget.NewHoverRow(rowInner, fynewidget.HoverRowConfig{})
 			row.WireTooltipLabelHover(nameLabel)
 			// Регистрируем КАЖДУЮ строку, а не только перетаскиваемую:

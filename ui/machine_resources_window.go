@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
@@ -141,20 +142,21 @@ func resourceRow(win fyne.Window, registry *services.RemoteRegistry,
 	name := widget.NewLabelWithStyle(e.Name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 
 	var stateText string
+	var stateIcon fyne.Resource
 	switch e.State {
 	case services.ResourceMatch:
-		stateText = locale.T("✓ match")
+		stateIcon, stateText = icons.OK, locale.T("match")
 	case services.ResourceMissing:
-		stateText = locale.T("✗ not on server")
+		stateIcon, stateText = icons.Error, locale.T("not on server")
 	case services.ResourceDiffers:
-		stateText = locale.T("≠ content differs")
+		stateIcon, stateText = icons.Warning, locale.T("content differs")
 	case services.ResourceOrphan:
-		stateText = locale.T("⚠ only on server")
+		stateIcon, stateText = icons.Warning, locale.T("only on server")
 	}
-	meta := widget.NewLabel(fmt.Sprintf("%s   %s   %s",
+	meta := fynewidget.InlineRow(widget.NewLabel(fmt.Sprintf("%s   %s",
 		sizeOrDash(e.LocalSize, e.LocalSHA != ""),
-		sizeOrDash(e.ServerSize, e.ServerSHA != ""),
-		stateText))
+		sizeOrDash(e.ServerSize, e.ServerSHA != ""))),
+		fynewidget.NewIconLabel(stateIcon, stateText))
 	// Расхождение по содержимому при равном размере читалось как «пометка
 	// врёт»: вторая строка называет дату локальной копии и почему файл на
 	// машине не заменён. Обрезка, а не перенос: Label без Wrapping раздувал

@@ -123,7 +123,7 @@ func serversRunCopyShareURIToClipboard(ac *core.AppController, status *widget.La
 		fyne.Do(func() {
 			if err != nil {
 				if errors.Is(err, subscription.ErrShareURINotSupported) {
-					dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T(copyLinkNotSupportedText))
+					dialogs.ShowErrorText(win, locale.T("Servers"), locale.T(copyLinkNotSupportedText))
 				} else {
 					dialogs.ShowError(win, err)
 				}
@@ -148,7 +148,7 @@ func serversRunCopyJumpShareURIToClipboard(ac *core.AppController, status *widge
 		fyne.Do(func() {
 			if err != nil {
 				if errors.Is(err, subscription.ErrShareURINotSupported) {
-					dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T(copyLinkNotSupportedText))
+					dialogs.ShowErrorText(win, locale.T("Servers"), locale.T(copyLinkNotSupportedText))
 				} else {
 					dialogs.ShowError(win, err)
 				}

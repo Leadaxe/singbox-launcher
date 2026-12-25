@@ -17,6 +17,7 @@ import (
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/icons"
 )
 
 // UIService manages UI-related state, callbacks, and tray menu logic.
@@ -58,13 +59,13 @@ type UIService struct {
 	HideAppFromDock bool
 
 	// Callbacks for UI logic
-	RefreshAPIFunc           func()
-	ResetAPIStateFunc        func()
-	UpdateCoreStatusFunc     func()
-	UpdateConfigStatusFunc   func()
+	RefreshAPIFunc         func()
+	ResetAPIStateFunc      func()
+	UpdateCoreStatusFunc   func()
+	UpdateConfigStatusFunc func()
 	// ShowServersListFunc — показать главное окно на вкладке со списком
 	// узлов (Local). Ставит ui/app.go; пункт трея «Ещё N…» (SPEC 197).
-	ShowServersListFunc func()
+	ShowServersListFunc      func()
 	UpdateTrayMenuFunc       func()
 	UpdateParserProgressFunc func(progress float64, status string)
 
@@ -171,11 +172,11 @@ func NewUIService(appIconData, greyIconData, greenIconData, redIconData []byte,
 	// Set theme based on constants
 	switch constants.AppTheme {
 	case "dark":
-		ui.Application.Settings().SetTheme(theme.DarkTheme())
+		ui.Application.Settings().SetTheme(icons.Theme(theme.DarkTheme()))
 	case "light":
-		ui.Application.Settings().SetTheme(theme.LightTheme())
+		ui.Application.Settings().SetTheme(icons.Theme(theme.LightTheme()))
 	default:
-		ui.Application.Settings().SetTheme(theme.DefaultTheme())
+		ui.Application.Settings().SetTheme(icons.Theme(theme.DefaultTheme()))
 	}
 
 	// Initialize callbacks with default no-op handlers

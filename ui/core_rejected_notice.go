@@ -51,8 +51,8 @@ import (
 	"singbox-launcher/core/events"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
 )
 
@@ -279,13 +279,13 @@ func coreRejectedListHeight(rows int) float32 {
 // Вёрстка — по образцу раздела «Уведомления» (internal/nodewarn/section.go):
 // это те же сведения об узле, и разъезжаться им нельзя.
 func coreRejectedListRow(item events.DisabledNode) fyne.CanvasObject {
-	name := widget.NewLabel(nodewarn.ErrorMark + " " + coreRejectedNodeName(item))
-	name.TextStyle.Bold = true
+	name := fynewidget.NewIconLabel(icons.Error, coreRejectedNodeName(item))
+	name.Label.TextStyle.Bold = true
 	// Имя узла бывает длинным (эмодзи-флаг, страна, номер) — Truncation, а не
 	// Wrapping: заголовок строки обязан держать одну строку, целиком он виден
 	// в списке прокси.
-	name.Wrapping = fyne.TextWrapOff
-	name.Truncation = fyne.TextTruncateEllipsis
+	name.Label.Wrapping = fyne.TextWrapOff
+	name.Label.Truncation = fyne.TextTruncateEllipsis
 
 	rows := make([]fyne.CanvasObject, 0, 3)
 	if src := strings.TrimSpace(item.SourceLabel); src != "" {

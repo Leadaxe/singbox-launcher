@@ -13,15 +13,17 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	devBuildFormatText        = "✅ You are using a development build\nCurrent: %s\nLatest release: %s"
-	latestVersionFormatText   = "✅ You are using the latest version\nCurrent: %s"
-	updateAvailableFormatText = "🆕 Update available: %s\nCurrent: %s"
+	devBuildFormatText        = "You are using a development build\nCurrent: %s\nLatest release: %s"
+	latestVersionFormatText   = "You are using the latest version\nCurrent: %s"
+	updateAvailableFormatText = "Update available: %s\nCurrent: %s"
 )
 
 // CreateHelpTab creates and returns the content for the "Help" tab.
@@ -31,13 +33,11 @@ const (
 // closer to logs/STUN/debug-api там, чем к информации о версии и ссылкам.
 func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 	// Version and links section
-	versionLabel := widget.NewLabel(locale.Tf("📦 Version: %s", constants.AppVersion))
+	versionLabel := widget.NewLabel(locale.Tf("Version: %s", constants.AppVersion))
 	versionLabel.Alignment = fyne.TextAlignCenter
 
 	// Launcher update status
-	launcherUpdateLabel := widget.NewLabel(locale.T("Checking for updates..."))
-	launcherUpdateLabel.Alignment = fyne.TextAlignCenter
-	launcherUpdateLabel.Wrapping = fyne.TextWrapWord
+	launcherUpdateLabel := fynewidget.NewIconLabel(nil, locale.T("Checking for updates..."))
 
 	// Update launcher version info
 	updateLauncherVersionInfo := func() {
@@ -54,11 +54,11 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 
 		compareResult := core.CompareVersions(currentClean, latestClean)
 		if compareResult < 0 {
-			launcherUpdateLabel.SetText(locale.Tf(updateAvailableFormatText, latest, current))
+			launcherUpdateLabel.Set(icons.Download, locale.Tf(updateAvailableFormatText, latest, current))
 		} else if compareResult > 0 {
-			launcherUpdateLabel.SetText(locale.Tf(devBuildFormatText, current, latest))
+			launcherUpdateLabel.Set(icons.OK, locale.Tf(devBuildFormatText, current, latest))
 		} else {
-			launcherUpdateLabel.SetText(locale.Tf(latestVersionFormatText, current))
+			launcherUpdateLabel.Set(icons.OK, locale.Tf(latestVersionFormatText, current))
 		}
 	}
 
@@ -83,7 +83,7 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 		}
 	}()
 
-	telegramLink := widget.NewHyperlink(locale.T("💬 Telegram Channel"), nil)
+	telegramLink := widget.NewHyperlink(locale.T("Telegram Channel"), nil)
 	_ = telegramLink.SetURLFromString("https://t.me/singbox_launcher")
 	telegramLink.OnTapped = func() {
 		if err := platform.OpenURL("https://t.me/singbox_launcher"); err != nil {
@@ -92,7 +92,7 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 		}
 	}
 
-	githubLink := widget.NewHyperlink(locale.T("🐙 GitHub Repository"), nil)
+	githubLink := widget.NewHyperlink(locale.T("GitHub Repository"), nil)
 	_ = githubLink.SetURLFromString("https://github.com/Leadaxe/singbox-launcher")
 	githubLink.OnTapped = func() {
 		if err := platform.OpenURL("https://github.com/Leadaxe/singbox-launcher"); err != nil {
@@ -106,13 +106,13 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 
 	return container.NewVBox(
 		versionLabel,
-		launcherUpdateLabel,
+		container.NewCenter(launcherUpdateLabel),
 		widget.NewSeparator(),
 		container.NewHBox(
 			layout.NewSpacer(),
-			telegramLink,
+			widget.NewIcon(icons.Send), telegramLink,
 			widget.NewLabel(" | "),
-			githubLink,
+			widget.NewIcon(icons.Link), githubLink,
 			layout.NewSpacer(),
 		),
 	)

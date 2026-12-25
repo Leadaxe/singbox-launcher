@@ -2,11 +2,16 @@ package tabs
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/theme"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -285,52 +290,48 @@ func metaTooltip(meta *sourceDiag) string {
 	return strings.Join(lines, "\n")
 }
 
-// formatSourceSubtitle — единичная строка с meta-инфой для отображения
-// под title-строкой source-row'а: ⚠ X errors  •  📊 N nodes  •  ⏱ Xh  •  🕒 5m ago.
+// formatSourceSubtitle — вторая строка подписки: ошибка, число узлов, период
+// обновления, когда скачана, трафик, срок. Каждая часть — со своим значком.
 //
-// Возвращает "" если нет полезной информации (для server-type / новой
-// подписки без meta — subtitle строка не рендерится). Error-case ставится
-// первым с ⚠ и сообщением — чтобы пользователь сразу видел проблему.
-func formatSourceSubtitle(meta *sourceDiag, update *corestate.UpdateSpec, defaultReload string) string {
+// Пусто, если сказать нечего (новая подписка без meta). Ошибка идёт первой,
+// чтобы её было видно сразу.
+func formatSourceSubtitle(meta *sourceDiag, update *corestate.UpdateSpec, defaultReload string) []fynewidget.CaptionPart {
 	if meta == nil {
-		return ""
+		return nil
 	}
-	parts := []string{}
+	var parts []fynewidget.CaptionPart
+	add := func(icon fyne.Resource, text string) {
+		parts = append(parts, fynewidget.CaptionPart{Icon: icon, Text: text})
+	}
+	dim := func(icon fyne.Resource) fyne.Resource { return icons.Colored(icon, theme.ColorNamePlaceHolder) }
 
 	if meta.lastStatus() == "err" {
-		errMsg := "⚠"
+		text := ""
 		if c := meta.errorCount(); c > 0 {
-			errMsg = fmt.Sprintf("⚠ %d", c)
+			text = strconv.Itoa(c)
 		}
-		parts = append(parts, errMsg)
+		add(icons.Warning, text)
 	}
-
 	if n := meta.nodesCount(); n > 0 {
-		parts = append(parts, fmt.Sprintf("⁙ %d", n))
+		add(dim(icons.Nodes), strconv.Itoa(n))
 	}
-
-	interval := ""
+	interval := defaultReload
 	if update != nil && update.IntervalHours > 0 {
 		interval = fmt.Sprintf("%dh", update.IntervalHours)
-	} else if defaultReload != "" {
-		interval = defaultReload
 	}
 	if interval != "" {
-		parts = append(parts, "↻ "+interval)
+		add(dim(icons.Refresh), interval)
 	}
-
 	if fetched := formatLastFetched(meta); fetched != "" && meta.lastAttemptAt() != "" {
-		parts = append(parts, "🕒 "+fetched)
+		add(dim(icons.Waiting), fetched)
 	}
-
 	if quota := formatQuota(meta); quota != "" {
-		parts = append(parts, "💾 "+quota)
+		add(dim(icons.Storage), quota)
 	}
 	if expires := formatExpire(meta); expires != "" {
-		parts = append(parts, "⏳ "+expires)
+		add(dim(icons.Calendar), expires)
 	}
-
-	return strings.Join(parts, "  •  ")
+	return parts
 }
 
 // fetchWarningTexts — per-record деградации последнего fetch'а строками

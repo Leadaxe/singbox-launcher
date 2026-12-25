@@ -28,6 +28,7 @@ import (
 	corestate "singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	"singbox-launcher/ui/configurator/dialogs"
@@ -199,13 +200,13 @@ func ruleDNSServerUsers(model *wizardmodels.WizardModel, tag string) []string {
 // buildRuleDNSMirrorRow — строка DNS-зеркала правила: только для чтения,
 // правится в окне правила на вкладке Rules.
 func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, dnsRulesBox *fyne.Container, cr *wizardmodels.RuleState) {
-	label := ttwidget.NewLabel("📎 " + cr.Rule.Label + "  ·  " + ruleDNSMirrorRowText(model, cr))
+	label := ttwidget.NewLabel(cr.Rule.Label + "  ·  " + ruleDNSMirrorRowText(model, cr))
 	label.Truncation = fyne.TextTruncateClip
 	label.SetToolTip(locale.T("From the rule's DNS options. Edit the rule on the Rules tab."))
 	check := widget.NewCheck("", nil)
 	check.SetChecked(true)
 	check.Disable()
-	finalizeRow(dnsRulesBox, buildRowDragLead(nil, check), buildRowEditDelCluster(nil, nil), label, label)
+	finalizeRow(dnsRulesBox, buildRowDragLead(nil, check), buildRowEditDelCluster(nil, nil), fynewidget.NewTextLine(fynewidget.RowIcon(icons.Clip), label), label)
 }
 
 // dnsUserRuleNote — что ядро 1.15 не возьмёт из DNS-правила человека; пусто — всё.
@@ -231,11 +232,8 @@ func buildSingleDNSUserRuleRow(
 	rowGetter := func() *fynewidget.HoverRow { return row }
 
 	title, tooltip := dnsRuleSummary(ur.Body)
-	// Префикс пользовательского правила — эмодзи, а не «→» (U+2192): в
-	// основном шрифте темы Fyne этого глифа нет, и вместо стрелки рисовалась
-	// «плитка» U+FFFD. Эмодзи идут отдельным шрифтом и отображаются всегда —
-	// ровно так же, как «🔗» у preset-правил в соседней строке.
-	label := ttwidget.NewLabel("✏️ " + title)
+	// Карандаш в начале — правило пользователя; у правила пресета там цепь.
+	label := ttwidget.NewLabel(title)
 	label.Truncation = fyne.TextTruncateClip
 	if tooltip != "" {
 		label.SetToolTip(tooltip)
@@ -291,12 +289,10 @@ func buildSingleDNSUserRuleRow(
 	right := buildRowEditDelCluster(editBtn, delBtn)
 	// Предупреждение — под именем правила, внутри его строки: само имя обрезается,
 	// а текст нужен целиком.
-	var center fyne.CanvasObject = label
+	var center fyne.CanvasObject = fynewidget.NewTextLine(fynewidget.RowIcon(icons.Edit), label)
 	if text := dnsUserRuleNote(model, ur.Body); text != "" {
-		note := widget.NewLabel("⚠ " + text)
-		note.Wrapping = fyne.TextWrapWord
-		note.Importance = widget.WarningImportance
-		center = container.New(layout.NewCustomPaddedVBoxLayout(-2*theme.InnerPadding()+theme.Padding()), label, note)
+		note := fynewidget.NewLevelLabel(text, widget.WarningImportance)
+		center = container.New(layout.NewCustomPaddedVBoxLayout(-2*theme.InnerPadding()+theme.Padding()), center, note)
 	}
 	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, center, label)
 }
@@ -339,7 +335,7 @@ func buildSingleDNSPresetRuleRow(
 	if presetLabel == "" {
 		presetLabel = tplPreset.ID
 	}
-	labelText := "🔗 " + presetLabel
+	labelText := presetLabel
 	// LxBox §578, SPEC 166: у пресета с обходом узлов (for_each_node /
 	// for_each_node_do) строка называет узлы, прошедшие его #filter.
 	if served := wizardbusiness.PresetServedTags(model, tplPreset, pr.Vars); served != nil {
@@ -397,7 +393,7 @@ func buildSingleDNSPresetRuleRow(
 	// Shared row scaffolding (see row_scaffold.go). View-only row: no edit/del.
 	leftLead := buildRowDragLead(dragHandle, enableCh)
 	right := container.NewHBox(viewBtn)
-	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, titleLabel, titleLabel)
+	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, fynewidget.NewTextLine(fynewidget.RowIcon(icons.Link), titleLabel), titleLabel)
 }
 
 // moveDNSSlot — переносит slot в DNSRuleOrder с позиции from на to

@@ -260,7 +260,7 @@ func (p innerPage) relayout() {
 }
 
 func (w *chatWindow) newInnerPage(title string, column *fyne.Container) innerPage {
-	back := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), w.back)
+	back := fynewidget.NewIconButton(theme.NavigateBackIcon(), locale.T("Back"), w.back)
 	back.Importance = widget.LowImportance
 	head := container.NewVBox(container.NewBorder(nil, nil, back, nil, bold(title)), widget.NewSeparator())
 	scroll := pageScroll(column)

@@ -138,7 +138,7 @@ func (ac *AppController) buildProxySubmenu(selectedGroup string) *fyne.Menu {
 				}()
 			})
 			if pName == activeProxy {
-				menuItem.Label = "✓ " + display
+				menuItem.Checked = true
 			}
 			items = append(items, menuItem)
 		}
@@ -188,12 +188,7 @@ func (ac *AppController) addHideDockMenuItem(menuItems []*fyne.MenuItem) []*fyne
 	}
 
 	hideDockEnabled := ac.UIService.HideAppFromDock
-	hideDockLabel := locale.T("Hide app from Dock")
-	if hideDockEnabled {
-		hideDockLabel = "✓ " + hideDockLabel
-	}
-
-	menuItems = append(menuItems, fyne.NewMenuItem(hideDockLabel, func() {
+	hideDock := fyne.NewMenuItem(locale.T("Hide app from Dock"), func() {
 		ac.UIService.HideAppFromDock = !ac.UIService.HideAppFromDock
 		ac.persistHideAppFromDock(ac.UIService.HideAppFromDock)
 
@@ -216,8 +211,9 @@ func (ac *AppController) addHideDockMenuItem(menuItems []*fyne.MenuItem) []*fyne
 		if ac.UIService.UpdateTrayMenuFunc != nil {
 			ac.UIService.UpdateTrayMenuFunc()
 		}
-	}))
-	menuItems = append(menuItems, fyne.NewMenuItemSeparator())
+	})
+	hideDock.Checked = hideDockEnabled
+	menuItems = append(menuItems, hideDock, fyne.NewMenuItemSeparator())
 
 	return menuItems
 }

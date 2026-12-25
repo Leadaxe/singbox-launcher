@@ -16,7 +16,7 @@ it on:
 The chat may be turned off on the server, for everyone or only with an own model. Then the chat shows the message of the
 server, the changes already made stay, and what was not accepted goes with your next message.
 
-Open it with the **🤖 AI chat** tab of the launcher or with **AI chat** in the tray menu. While there is an answer
+Open it with the **AI chat** tab of the launcher or with **AI chat** in the tray menu. While there is an answer
 or a question you have not seen, both show **AI chat ●**. The window may be closed at any time: the conversation goes on
 without it.
 

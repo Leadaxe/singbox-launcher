@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/color"
 	neturl "net/url"
 	"sort"
 	"strings"
@@ -32,6 +33,8 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -521,23 +524,23 @@ func connTestReply(r services.ConnectionTestResult) services.URLViaOutboundResul
 	return out
 }
 
-// stageMark — значок результата этапа.
-func stageMark(result string) string {
+// stageIcon — значок результата этапа.
+func stageIcon(result string) fyne.Resource {
 	switch result {
 	case services.StageOK:
-		return "✓"
+		return icons.OK
 	case services.StageFailed:
-		return "✗"
+		return icons.Error
 	case services.StageSkipped:
-		return "–"
+		return icons.Skipped
 	case services.StageReused:
-		return "↺"
+		return icons.Reused
 	case services.StageNoAck:
-		return "?"
+		return icons.Help
 	case services.StageNotEvaluated:
-		return "·"
+		return icons.DotIdle
 	}
-	return "…"
+	return icons.Waiting
 }
 
 // stageResultText — подпись результата, кроме очевидных «ok» и «выполняется».
@@ -608,8 +611,8 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			if t := stageResultText(st.Result); t != "" {
 				parts = append(parts, t)
 			}
-			line := strings.Repeat("    ", depth) + stageMark(st.Result) + " " + strings.Join(parts, " · ")
-			l := widget.NewLabel(line)
+			row := fynewidget.NewIconLabel(stageIcon(st.Result), strings.Join(parts, " · "))
+			l := row.Label
 			l.Wrapping = fyne.TextWrapWord
 			l.TextStyle = fyne.TextStyle{Monospace: true}
 			switch {
@@ -621,7 +624,9 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			case st.Result == services.StageSkipped || st.Result == services.StageNotEvaluated:
 				l.Importance = widget.LowImportance
 			}
-			body.Add(l)
+			indent := canvas.NewRectangle(color.Transparent)
+			indent.SetMinSize(fyne.NewSize(float32(depth)*2*theme.IconInlineSize(), 0))
+			body.Add(container.NewBorder(nil, nil, indent, nil, row))
 			if st.Result == services.StageFailed && st.Error != "" {
 				e := widget.NewLabel(strings.Repeat("    ", depth+1) + st.Error)
 				e.Wrapping = fyne.TextWrapWord
@@ -638,17 +643,17 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			body.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
 		}
 		for _, f := range res.Findings {
-			mark := "ℹ" // l10n-exempt: symbol
+			icon := icons.Info
 			imp := widget.MediumImportance
 			switch f.Level {
 			case services.FindingWarning:
-				mark, imp = "⚠", widget.WarningImportance
+				icon, imp = icons.Warning, widget.WarningImportance
 			case services.FindingProblem:
-				mark, imp = "✗", widget.DangerImportance
+				icon, imp = icons.Error, widget.DangerImportance
 			}
-			l := widget.NewLabel(mark + " " + f.Code)
-			l.Wrapping = fyne.TextWrapWord
-			l.Importance = imp
+			l := fynewidget.NewIconLabel(icon, f.Code)
+			l.Label.Wrapping = fyne.TextWrapWord
+			l.Label.Importance = imp
 			body.Add(l)
 		}
 	}
@@ -662,21 +667,20 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 		summary = locale.T("Checking…")
 	case rootCause != 0:
 		st := stages[rootCause]
-		summary = "✗ " + st.Kind
+		summary = st.Kind
 		if st.Error != "" {
 			summary += ": " + st.Error
 		}
 		imp = widget.DangerImportance
 	case res.Error == "":
-		summary = "✓"
 		imp = widget.SuccessImportance
 	}
 	if res != nil && res.Elapsed > 0 {
 		title += " · " + locale.Tf("%d ms", res.Elapsed.Milliseconds())
 	}
-	summaryL := widget.NewLabel(summary)
-	summaryL.Importance = imp
-	summaryL.Truncation = fyne.TextTruncateEllipsis
+	summaryL := fynewidget.NewIconLabel(fynewidget.LevelIcon(imp), summary)
+	summaryL.Label.Importance = imp
+	summaryL.Label.Truncation = fyne.TextTruncateEllipsis
 
 	expanded := stagesExpanded[box]
 	if !expanded {
@@ -823,7 +827,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 	}
 
 	// Тело — в рамке, копирование — в её правом верхнем углу.
-	copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { setClipboard(copyText) })
+	copyBtn := fynewidget.NewIconButton(theme.ContentCopyIcon(), locale.T("Copy"), func() { setClipboard(copyText) })
 	copyBtn.Importance = widget.LowImportance
 	framed := func(content fyne.CanvasObject) fyne.CanvasObject {
 		bg := canvas.NewRectangle(theme.Color(theme.ColorNameInputBackground))

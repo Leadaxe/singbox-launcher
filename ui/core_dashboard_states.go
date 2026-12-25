@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -26,7 +27,8 @@ import (
 // rename / delete делаются внутри Configurator (где есть полный workflow);
 // здесь — только быстрое переключение между уже сохранёнными snapshot'ами.
 func (tab *CoreDashboardTab) createStateBlock() fyne.CanvasObject {
-	label := widget.NewLabelWithStyle(locale.T("Saved states"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	label := fynewidget.NewIconLabel(icons.Saved, locale.T("Saved states"))
+	label.Label.TextStyle.Bold = true
 
 	tab.stateSelect = widget.NewSelect(nil, nil)
 	tab.stateSelect.PlaceHolder = locale.T("Switch state…")

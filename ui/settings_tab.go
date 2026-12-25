@@ -24,6 +24,8 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -168,8 +170,8 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	langSelect := widget.NewSelect(locale.LangDisplayNames(), nil)
 	langSelect.Selected = locale.LangDisplayName(locale.GetLang())
 
-	downloadLocalesBtn := ttwidget.NewButton(locale.T("⬇"), nil)
-	downloadLocalesBtn.SetToolTip(locale.T("📥 Download translations"))
+	downloadLocalesBtn := ttwidget.NewButtonWithIcon("", icons.Download, nil)
+	downloadLocalesBtn.SetToolTip(locale.T("Download translations"))
 
 	langSelect.OnChanged = func(selected string) {
 		code := locale.LangCodeByDisplayName(selected)
@@ -188,13 +190,13 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 
 	downloadLocalesBtn.OnTapped = func() {
 		downloadLocalesBtn.Disable()
-		downloadLocalesBtn.SetText(locale.T("🔄"))
+		downloadLocalesBtn.SetIcon(icons.Waiting)
 		go func() {
 			localeDir := locale.GetLocaleDir(binDir)
 			count, err := locale.DownloadAllRemoteLocales(localeDir)
 			fyne.Do(func() {
 				downloadLocalesBtn.Enable()
-				downloadLocalesBtn.SetText(locale.T("⬇"))
+				downloadLocalesBtn.SetIcon(icons.Download)
 				if err != nil && count == 0 {
 					downloadURL := ""
 					if len(locale.RemoteLanguages) > 0 {
@@ -423,10 +425,10 @@ func buildSubscriptionDefaultsBlock(ac *core.AppController, binDir string) fyne.
 	// одного поля стирало жалобу на другое — человек вводил «4x» в интервал,
 	// поправлял max nodes, ⚠ пропадало, а «4x» так и оставался
 	// несохранённым, причём молча.
-	newErrLabel := func() *widget.Label {
-		l := widget.NewLabel("")
-		l.Wrapping = fyne.TextWrapWord
-		l.Importance = widget.WarningImportance
+	newErrLabel := func() *fynewidget.IconLabel {
+		l := fynewidget.NewIconLabel(icons.Warning, "")
+		l.Label.Wrapping = fyne.TextWrapWord
+		l.Label.Importance = widget.WarningImportance
 		l.Hide()
 		return l
 	}
@@ -435,14 +437,14 @@ func buildSubscriptionDefaultsBlock(ac *core.AppController, binDir string) fyne.
 	// fyne.Do обязателен: сохранение приходит и с UI-потока (OnSubmitted), и
 	// из таймера дебаунса — тот работает на своей горутине, а виджеты Fyne
 	// правятся только на UI-потоке.
-	setErrOn := func(l *widget.Label) func(string) {
+	setErrOn := func(l *fynewidget.IconLabel) func(string) {
 		return func(msg string) {
 			fyne.Do(func() {
 				if msg == "" {
 					l.Hide()
 					return
 				}
-				l.SetText("⚠️ " + msg)
+				l.SetText(msg)
 				l.Show()
 			})
 		}
@@ -598,7 +600,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// --- send_hwid checkbox + "?" help
 	sendHWIDCheck := widget.NewCheck(locale.T("Send device ID"), nil)
 	sendHWIDCheck.SetChecked(st.ShouldSendHWID())
-	sendHWIDHelp := widget.NewButton("?", helpDialog(
+	sendHWIDHelp := fynewidget.NewIconButton(icons.Help, locale.T("Help"), helpDialog(
 		locale.T("Send device ID"),
 		locale.T(sendHwidTooltipText),
 	))
@@ -608,7 +610,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// --- hash_model checkbox + "?" help
 	hashModelCheck := widget.NewCheck(locale.T("Hash device model (privacy)"), nil)
 	hashModelCheck.SetChecked(st.SubscriptionDeviceModelHashed)
-	hashModelHelp := widget.NewButton("?", helpDialog(
+	hashModelHelp := fynewidget.NewIconButton(icons.Help, locale.T("Help"), helpDialog(
 		locale.T("Hash device model (privacy)"),
 		locale.T(hashDeviceModelTooltipText),
 	))

@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"image/color"
 	"testing"
 	"time"
 
@@ -124,30 +123,22 @@ func TestMergePreservingOrderEmptyCurrent(t *testing.T) {
 // Градиент пульса: на полном отсчёте значок яркий, к нулю уходит в тусклый,
 // и промежуточные шаги лежат между краями. Иначе «дыхание» либо не заметно,
 // либо значок пропадает совсем.
-func TestStepColor(t *testing.T) {
-	dim := color.NRGBA{R: 100, G: 100, B: 100, A: 255}
-	bright := color.NRGBA{R: 200, G: 200, B: 200, A: 255}
-
-	full := stepColor(autoRefreshSteps, dim, bright)
-	if r, _, _, _ := full.RGBA(); r>>8 != 200 {
-		t.Errorf("на полном отсчёте значок не яркий: %v", full)
+func TestStepFade(t *testing.T) {
+	if got := stepFade(autoRefreshSteps); got != 0 {
+		t.Errorf("на полном отсчёте значок не яркий: %v", got)
 	}
-	zero := stepColor(0, dim, bright)
-	if r, _, _, _ := zero.RGBA(); r>>8 != 100 {
-		t.Errorf("на нуле значок не тусклый: %v", zero)
+	if got := stepFade(0); got != refreshPulseFaded {
+		t.Errorf("на нуле значок не тусклый: %v", got)
 	}
 	// Монотонность: каждый следующий шаг не ярче предыдущего.
-	prev := uint32(0)
-	for left := 0; left <= autoRefreshSteps; left++ {
-		r, _, _, _ := stepColor(left, dim, bright).RGBA()
-		if left > 0 && r < prev {
-			t.Errorf("шаг %d ярче предыдущего: %d < %d", left, r, prev)
+	for left := 1; left <= autoRefreshSteps; left++ {
+		if stepFade(left) > stepFade(left-1) {
+			t.Errorf("шаг %d тусклее шага %d", left, left-1)
 		}
-		prev = r
 	}
-	// Выход за границы не должен уводить цвет за края.
-	if got := stepColor(999, dim, bright); got != full {
-		t.Errorf("значение выше отсчёта не прижато к яркому: %v", got)
+	// Выход за границы не уводит за края.
+	if stepFade(999) != 0 || stepFade(-1) != refreshPulseFaded {
+		t.Errorf("за границами отсчёта: %v, %v", stepFade(999), stepFade(-1))
 	}
 }
 
