@@ -168,24 +168,30 @@ func SaveCoreRejections(path string, list []CoreRejection) error {
 		return nil
 	}
 	return state.Update(path, func(cur *state.State) error {
-		changed := false
-		for _, n := range list {
-			_, node := state.FindNodeByLink(cur.Sources, n.Link)
-			// Узел удалили или правили, пока шла проверка: ядро отвергло не
-			// то тело, что лежит в состоянии сейчас.
-			if node == nil || !state.BodiesEquivalent(node.Body, n.Body) {
-				debuglog.InfoLog("corereject: %q changed during the check, left as is", n.Link.Tag)
-				continue
-			}
-			if node.SetCoreRejected(n.Reason) {
-				changed = true
-			}
-		}
-		if !changed {
+		if !ApplyCoreRejections(cur, list) {
 			return state.ErrUnchanged
 		}
 		return nil
 	})
+}
+
+// ApplyCoreRejections выключает отвергнутые узлы в cur. true — что-то
+// изменилось.
+func ApplyCoreRejections(cur *state.State, list []CoreRejection) bool {
+	changed := false
+	for _, n := range list {
+		_, node := state.FindNodeByLink(cur.Sources, n.Link)
+		// Узел удалили или правили, пока шла проверка: ядро отвергло не
+		// то тело, что лежит в состоянии сейчас.
+		if node == nil || !state.BodiesEquivalent(node.Body, n.Body) {
+			debuglog.InfoLog("corereject: %q changed during the check, left as is", n.Link.Tag)
+			continue
+		}
+		if node.SetCoreRejected(n.Reason) {
+			changed = true
+		}
+	}
+	return changed
 }
 
 func (d *savedStateDisabler) Label(link state.NodeLink) string {

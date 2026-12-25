@@ -30,6 +30,7 @@ import (
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	machinesRemoveBodyText = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
+	machinesUnbuiltTip     = "The settings of the machine are newer than its config. Press Deploy to build the config and send it."
 	machinesDriftTip       = "The machine runs a different config than the one saved here. Press Deploy to send it."
 	powerRestartBodyText   = "Restart the core on %s? Everyone routing through that machine loses VPN for a moment; if the start fails, the machine is left without a core."
 )
@@ -107,6 +108,12 @@ type machineListPanel struct {
 	// последней отрисовке. Heartbeat сверяет с ним свежий ответ: Save не
 	// меняет health, и без этого оранжевая точка ждала бы чужого повода.
 	deployDrift map[string]bool
+	// unbuilt — настройки машины новее её собранного конфига (refreshUnbuilt);
+	// building — конфиг собирает кнопка Deploy. Только UI-поток.
+	unbuilt, building map[string]bool
+	// unbuiltSeen — по каким файлам посчитан ответ refreshUnbuilt.
+	unbuiltMu   sync.Mutex
+	unbuiltSeen map[string]unbuiltAnswer
 	// commands — список команд демона машины (SPEC 162 §4.2): heartbeat
 	// обновляет его, пока у машины открыто окно Service, окно читает без
 	// сети. Только UI-поток.
@@ -141,6 +148,9 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 		stopHeartbeat:  make(chan struct{}),
 		builtSums:      make(map[string]builtConfigSum),
 		deployDrift:    make(map[string]bool),
+		unbuilt:        make(map[string]bool),
+		building:       make(map[string]bool),
+		unbuiltSeen:    make(map[string]unbuiltAnswer),
 		commands:       make(map[string]serviceCommandsCache),
 	}
 	p.list = container.NewVBox()
@@ -416,7 +426,7 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	deployBtn := ttwidget.NewButton(locale.T("Deploy"), func() {
 		p.deployTo(d)
 	})
-	if health.Err != "" {
+	if health.Err != "" || p.building[d.ID] {
 		deployBtn.Disable()
 	}
 	// Оранжевая точка на Deploy — на машине работает не тот конфиг, что
@@ -426,6 +436,11 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 	p.deployDrift[d.ID] = drift
 	var deployObj fyne.CanvasObject = deployBtn
 	switch {
+	case p.building[d.ID]:
+		deployBtn.SetToolTip(locale.T("Building the config…"))
+	case p.unbuilt[d.ID]:
+		deployObj = withCornerDot(deployBtn, theme.Color(theme.ColorNameWarning))
+		deployBtn.SetToolTip(locale.T(machinesUnbuiltTip))
 	case drift:
 		deployObj = withCornerDot(deployBtn, theme.Color(theme.ColorNameWarning))
 		deployBtn.SetToolTip(locale.T(machinesDriftTip))
@@ -600,7 +615,9 @@ func (p *machineListPanel) connectMachine(d services.RemoteDaemon) {
 				h.Err += "\n\n" + hint
 			}
 		}
+		unbuilt := p.refreshUnbuilt(d.ID)
 		fyne.Do(func() {
+			p.unbuilt[d.ID] = unbuilt
 			// Пока шли повторы, пользователь мог нажать Connect у другой
 			// машины: connectMachine уже переключил транспорт и стёр наши
 			// карты. Результат прежней машины к текущей строке отношения не

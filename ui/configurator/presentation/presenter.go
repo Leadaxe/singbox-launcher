@@ -61,6 +61,9 @@ type WizardPresenter struct {
 	// draftOwner — окно, для чьей машины этот презентер собирает конфиг по
 	// снимку (machineBuilder); nil — сам себе хозяин.
 	draftOwner *WizardPresenter
+	// builtFrom — настройки машины, из которых идёт сборка, отдельной от модели
+	// копией (recordMachineBuild); nil — неизвестны.
+	builtFrom *corestate.State
 	// machineBuildMu — сборки конфига машины по очереди: файл у них один, и
 	// последним в нём остаётся последний Save.
 	machineBuildMu sync.Mutex

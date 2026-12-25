@@ -169,7 +169,7 @@ func (ac *AppController) runScheduledSRSRefresh(trigger string, ignoreBackoff bo
 	if res.appeared > 0 && ac.StateService != nil {
 		// Файла не было — правило было выпавшим. Как после обновления подписки:
 		// конфиг помечается устаревшим и пересоберётся при ближайшем старте.
-		ac.StateService.MarkConfigStale()
+		ac.markConfigOutdated()
 	}
 	if res.appeared+res.updated > 0 {
 		ac.noteRuleSetsUpdated()
