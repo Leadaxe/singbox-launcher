@@ -8393,6 +8393,31 @@
   "The changes made by the AI chat were just undone while this window is open.\n\nReload settings — read the restored settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the restored settings.": {
     "value": "Изменения AI-чата только что отменены, пока это окно открыто.\n\nПеречитать — загрузить возвращённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет возвращённые настройки."
   },
+  "Folder “%[2]s” and %[1]d servers in it": {
+    "value": {
+      "one": "Папка «%[2]s» и %[1]d сервер в ней",
+      "few": "Папка «%[2]s» и %[1]d сервера в ней",
+      "many": "Папка «%[2]s» и %[1]d серверов в ней",
+      "other": "Папка «%[2]s» и %[1]d сервера в ней"
+    }
+  },
+  "Subscription “%[2]s” and its %[1]d servers": {
+    "value": {
+      "one": "Подписка «%[2]s» и %[1]d её сервер",
+      "few": "Подписка «%[2]s» и %[1]d её сервера",
+      "many": "Подписка «%[2]s» и %[1]d её серверов",
+      "other": "Подписка «%[2]s» и %[1]d её сервера"
+    }
+  },
+  "Folder “%s” and 1 server in it": {
+    "value": "Папка «%s» и 1 сервер в ней"
+  },
+  "Subscription “%s” and its 1 server": {
+    "value": "Подписка «%s» и 1 её сервер"
+  },
+  "Reading was interrupted when the app closed. It goes on now.": {
+    "value": "Чтение прервалось, когда приложение закрылось. Сейчас оно продолжено."
+  },
   "What will be lost": {
     "value": "Что будет потеряно"
   },

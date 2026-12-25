@@ -950,7 +950,8 @@ func (c *Controller) restoreEntry(f entryFile) {
 		kind: f.Kind, withApps: f.WithApps, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
-		noRollback: f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
+		interrupted: f.Interrupted || f.State == CardRunning,
+		noRollback:  f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
 		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, provider: f.Provider, retryAt: timeOf(f.RetryAt),
 		limit: f.Limit, kept: f.Kind == EntryNotice && f.Notice != NoticeOwnModel,
 	})
@@ -1380,7 +1381,7 @@ func (c *Controller) startPump() {
 // pump sends while there is something: an answer of the model makes the next
 // step by itself. false — stopped by an error. quiet — an aside event.
 func (c *Controller) pump(quiet bool) (ok bool) {
-	if c.busy || !c.device.Active {
+	if c.busy || !c.device.Active || c.stopped() { // closed: what was cut short stays in the file as it is
 		return false
 	}
 	if c.phase != PhaseIdle {
@@ -1956,6 +1957,7 @@ func (s kindSet) with(kinds []DataKind) kindSet {
 func (c *Controller) sendData(e *entry) {
 	epoch, builder := c.epoch, c.snapshot
 	e.state = CardRunning
+	c.keep() // the launcher may be closed before it is gathered
 	c.changed()
 	var data map[string]any
 	sizes := map[string]int{}
@@ -2038,9 +2040,10 @@ func (c *Controller) isFree(e *entry) bool {
 	return free
 }
 
-// offerDisable reads again whether the only deletion of a card may be replaced
-// by switching off.
+// offerDisable reads again what goes with the deletions of a card and whether the
+// only one may be replaced by switching off.
 func (c *Controller) offerDisable(e *entry) {
+	c.countLoss(e)
 	var deletion *Call
 	for i := range e.calls {
 		if e.calls[i].Method == http.MethodDelete {

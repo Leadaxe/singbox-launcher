@@ -227,6 +227,8 @@ func (c *Controller) Entered() {
 	defer c.mu.Unlock()
 	c.leftAt = time.Time{}
 	c.armUndo()
+	c.offerDisableLater() // the settings may have changed while it was closed
+	c.resumeReads()
 }
 
 // Left — the window was closed: in ten minutes "Undo all" goes.
