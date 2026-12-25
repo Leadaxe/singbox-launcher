@@ -72,7 +72,7 @@ type aiChatRoundTripper struct {
 	proxy      func(*url.URL) *url.URL
 	lastResort bool
 	// way — see aiChatWay; nil — nobody asks.
-	way func(address *url.URL, port string, lost bool) (aichat.PathKind, *aichat.PathExit)
+	way func(address *url.URL) wayFinder
 }
 
 type aiChatProxyKey struct{}
@@ -91,13 +91,14 @@ func aiChatProxied(direct *http.Transport) *http.Transport {
 	return t
 }
 
-func (t *aiChatRoundTripper) tellingWay(way func(*url.URL, string, bool) (aichat.PathKind, *aichat.PathExit)) *aiChatRoundTripper {
+func (t *aiChatRoundTripper) tellingWay(way func(*url.URL) wayFinder) *aiChatRoundTripper {
 	t.way = way
 	return t
 }
 
 // RoundTrip also tells the way of a request that is asked about, see
-// aichat.Sent: while its connection is open, the core still names it.
+// aichat.Sent. The core is asked as soon as the request is sent: the connection
+// ends with the answer, and a core forgets it at once.
 func (t *aiChatRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
 	sent := aichat.SentOf(r.Context())
 	if sent == nil || t.way == nil {
@@ -105,13 +106,30 @@ func (t *aiChatRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) 
 		return resp, err
 	}
 	port := &aiChatPort{}
-	resp, past, err := t.roundTrip(r.WithContext(context.WithValue(r.Context(), aiChatPortKey{}, port)))
+	var asked atomic.Bool
+	early := make(chan wayFinder, 1)
+	ctx := httptrace.WithClientTrace(context.WithValue(r.Context(), aiChatPortKey{}, port), &httptrace.ClientTrace{
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil && !port.isPast() && asked.CompareAndSwap(false, true) {
+				go func() { early <- t.way(r.URL) }()
+			}
+		},
+	})
+	resp, past, err := t.roundTrip(r.WithContext(ctx))
 	switch {
 	case past:
 		sent.Went(aichat.PathOutside, nil)
 	case errors.Is(r.Context().Err(), context.Canceled): // nobody waits
 	case err != nil || sent.Always || resp.StatusCode >= http.StatusBadRequest:
-		if kind, exit := t.way(r.URL, port.last(), err != nil); kind != "" {
+		var kind aichat.PathKind
+		var exit *aichat.PathExit
+		if asked.Load() {
+			kind, exit = (<-early)(port.last(), err != nil)
+		}
+		if kind == "" && port.last() != "" { // not sent, or a core that remembers the closed ones
+			kind, exit = t.way(r.URL)(port.last(), err != nil)
+		}
+		if kind != "" {
 			sent.Went(kind, exit)
 		}
 	}
@@ -150,6 +168,7 @@ func (t *aiChatRoundTripper) roundTrip(r *http.Request) (resp *http.Response, pa
 		return nil, false, err
 	}
 	debuglog.WarnLog("aichat: %s through the local proxy of the core: %v; directly now", r.URL.Host, err)
+	goesPast(r.Context())
 	resp, err = t.direct.RoundTrip(r)
 	return resp, true, err
 }
