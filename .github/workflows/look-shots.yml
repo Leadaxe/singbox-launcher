@@ -52,6 +52,7 @@ jobs:
           cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
           cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
           cp ../head/.github/look-shots/zz_lists_test.go.txt ui/zz_lists_test.go
+          cp ../head/.github/look-shots/zz_readme_test.go.txt ui/zz_readme_test.go
           cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
           cp ../head/.github/look-shots/zz_chat_test.go.txt ui/aichat/zz_chat_test.go
       - name: Build
@@ -66,9 +67,14 @@ jobs:
             d=$RUNNER_TEMP/data-$part-$c; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
             mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
             (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c ZZPART=$part timeout 600 ../../ui.test -test.run "$([ $part = lists ] && echo 'TestZZLists$' || echo 'TestZZ$')" -test.v > ../../out/$part-$c.log 2>&1; echo "$part $c exit $?" >> ../../out/exit.txt) &
-          done; done; wait
+          done; done
+          d=$RUNNER_TEMP/data-readme; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin; cp ../../head/.github/look-shots/readme-state.json $d/bin/wizard_states/state.json
+          mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
+          sed -i 's/with_lxd/with_lxd,with_xhttp,with_chain/; s/lx.60/lx.61/' $d/bin/sing-box
+          (ZZ=$PWD/../../out ZZDATA=$d ZZONE=en-true ZZPART=readme timeout 600 ../../ui.test -test.run 'TestZZ$' -test.v > ../../out/readme.log 2>&1; echo "readme exit $?" >> ../../out/exit.txt) &
+          wait
           cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|Error\|TIME\|no window\|min " ../../out/*.log | head -60
-          [ "$(grep -c "exit 0" ../../out/exit.txt)" = 12 ]
+          [ "$(grep -c "exit 0" ../../out/exit.txt)" = 13 ]
       - name: Pictures of the chat
         if: always()
         working-directory: tree/ui/aichat
@@ -131,6 +137,7 @@ jobs:
           cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
           cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
           cp ../head/.github/look-shots/zz_lists_test.go.txt ui/zz_lists_test.go
+          cp ../head/.github/look-shots/zz_readme_test.go.txt ui/zz_readme_test.go
           cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
       - name: Build
         working-directory: tree

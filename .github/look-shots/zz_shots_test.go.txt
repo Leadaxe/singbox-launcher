@@ -105,6 +105,10 @@ func TestZZ(t *testing.T) {
 			})
 			ac.APIService.SetActiveProxyNameIn(services.ScopeLocal, "🇳🇱 Netherlands")
 			ac.UIService.ProxiesListWidget.Refresh()
+			if os.Getenv("ZZPART") == "readme" {
+				zzReadme(t, app, a, ac, w)
+				continue
+			}
 			if os.Getenv("ZZPART") == "main" {
 				zzStates(t, app, a, ac, w, pre)
 				continue
