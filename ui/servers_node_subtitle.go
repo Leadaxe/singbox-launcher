@@ -185,7 +185,7 @@ func serversNodeDetails(ac *core.AppController, proxyInfo api.ProxyInfo, scope s
 // Tailscale транспорт один и тот же, и единственное, что отличает узлы
 // друг от друга в списке, — через чей выход идёт трафик:
 //
-//	tailscale · ‣ gl-mt2500 · direct 31.184.97.44:41641 — выход через машину
+//	tailscale ‣ gl-mt2500 · direct 31.184.97.44:41641 — выход через машину
 //	                        tailnet и путь до неё (SPEC 158);
 //	tailscale · exit node   — сам узел анонсируется выходом;
 //	tailscale               — выхода нет (трафик только в tailnet).
@@ -215,7 +215,7 @@ func tailscaleDetails(ac *core.AppController, node *wizardbusiness.ConfigNode, t
 	if exit == "" {
 		return base
 	}
-	base = append(base, groupNowSeparator+" "+exit)
+	base[len(base)-1] += " " + groupNowSeparator + " " + exit
 	if path != "" {
 		base = append(base, path)
 	}

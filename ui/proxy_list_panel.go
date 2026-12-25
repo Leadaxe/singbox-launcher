@@ -11,6 +11,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
@@ -1067,6 +1068,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		serversFacets = collectServersFacets(ac, ac.APIService.ProxiesListIn(scope), panel.scope)
 	}
 
+	filterOn := false
 	filterLine := newServersFilterLine(func() {
 		serversFilter = newServersFilterState()
 		applyServersFilterUI()
@@ -1080,8 +1082,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// усечённый список как «узлы пропали».
 	syncServersFilter = func() {
 		on := serversFilter.Active() && !networksOpen
-		serversFilterBadge.SetVisible(on)
-		filterLine.set(on, len(proxiesForListView()), len(ac.APIService.ProxiesViewIn(scope)))
+		if on != filterOn {
+			filterOn = on
+			serversFilterBadge.SetVisible(on)
+		}
+		total := len(ac.APIService.ProxiesViewIn(scope))
+		filterLine.set(on && total > 0, len(proxiesForListView()), total)
 	}
 
 	// applyServersFilterUI — общий хвост любой правки фильтра: сбросить кэш
@@ -1665,6 +1671,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 	}
 
-	panel.Content = contentContainer
+	// Рамка строк не касается краёв колонки.
+	panel.Content = container.New(layout.NewCustomPaddedLayout(0, 0, theme.Padding(), theme.Padding()), contentContainer)
 	return panel
 }

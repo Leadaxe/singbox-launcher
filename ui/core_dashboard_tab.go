@@ -129,6 +129,10 @@ func newCoreDashboard(ac *core.AppController, board *noticeBoard) (*CoreDashboar
 	tab.wintunRow.Hidden = runtime.GOOS != "windows"
 	rows = append(rows, tab.wintunRow)
 
+	for _, r := range []*fynewidget.SettingsRow{tab.configRow, tab.stateRow, tab.coreRow, tab.wintunRow} {
+		r.Compact = true
+	}
+
 	diagBtn := widget.NewButtonWithIcon(locale.T("Diagnostics"), icons.Diagnostics, func() {
 		openCoreDiagnosticsWindow(tab.controller, core.CoreIn(services.ScopeLocal), locale.T("This computer"))
 	})
@@ -318,7 +322,7 @@ func (tab *CoreDashboardTab) createStatusBlock() fyne.CanvasObject {
 		container.NewVBox(gap(theme.Padding()), container.NewCenter(tab.power)))
 	return container.NewVBox(
 		top,
-		container.New(tightVBoxLayout{gap: -2 * theme.InnerPadding() / 2}, tab.stateLabel, tab.summaryLabel),
+		container.New(tightVBoxLayout{gap: -theme.InnerPadding()}, tab.stateLabel, tab.summaryLabel),
 		container.NewCenter(tab.serviceBtn),
 		container.New(&centerFlow{}, tab.startButton, tab.stopButton, tab.restartButton),
 	)
@@ -422,7 +426,7 @@ func (tab *CoreDashboardTab) createConfigBlock() fyne.CanvasObject {
 	tab.configRow = fynewidget.NewSettingsRow(locale.T("Configurator"), locale.T("Checking config..."),
 		container.NewHBox(tab.updateConfigButton, tab.moreConfigButton, tab.wizardButton, tab.templateButton))
 	tab.configRow.OnTapped = tab.readConfigOnDemand
-	return container.New(tightVBoxLayout{}, tab.configRow, tab.createSubsStatusBlock())
+	return container.New(tightVBoxLayout{gap: -theme.InnerPadding()}, tab.configRow, tab.createSubsStatusBlock())
 }
 
 // createVersionBlock — строка Core: версия и установка закреплённой.

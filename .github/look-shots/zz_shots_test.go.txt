@@ -187,14 +187,23 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	fyne.DoAndWait(func() { zzRowNamed(list, "g-hold").row.MouseOut(); test.Tap(zzButton(list, locale.T("More actions"))) })
 	shot("07-menu-more")
 	pop := func() {
-		fyne.DoAndWait(func() {
+		func(f func()) { f() }(func() {
 			for _, o := range w.Canvas().Overlays().List() {
 				w.Canvas().Overlays().Remove(o)
 			}
 		})
 	}
 	pop()
-	fyne.DoAndWait(func() { test.Tap(zzButton(list, locale.T("Sort"))) })
+	fyne.DoAndWait(func() {
+		test.Tap(zzButton(list, locale.T("Sort")))
+		zzWalk(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) {
+			if m, ok := o.(*widget.Menu); ok && len(m.Items) > 2 {
+				test.Tap(m.Items[2].(fyne.Tappable))
+			}
+		})
+		pop()
+		test.Tap(zzButton(list, locale.T("Sort")))
+	})
 	shot("08-menu-sort")
 	pop()
 	fyne.DoAndWait(func() {
@@ -331,7 +340,7 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 		d.showButtons(false, false, false, false)
 	})
 	shot("23-windows-no-template")
-	fyne.DoAndWait(func() { d.wintunRow.Hide(); d.updateConfigInfo() })
+	fyne.DoAndWait(func() { d.wintunRow.Hide(); d.needWintun = false; d.updateConfigInfo() })
 
 	fyne.DoAndWait(func() { a.tabs.SelectIndex(1) })
 	time.Sleep(400 * time.Millisecond)
@@ -357,7 +366,7 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	row("Sign in", func(d *proxyRowData) { d.details = []string{"OpenConnect"}; d.ocSuffix, d.ocPending = locale.T("Waiting for sign-in"), true })
 	row("OpenConnect error", func(d *proxyRowData) { d.details = []string{"OpenConnect"}; d.ocSuffix, d.ocError = "certificate has expired", true })
 	row("No exit", func(d *proxyRowData) { d.details, d.noExit = []string{"Tailscale"}, true })
-	row("Tailscale", func(d *proxyRowData) { d.details = []string{"Tailscale", "‣ gl-mt2500", "direct 31.184.97.44:41641"}; d.info.Delay = 60 })
+	row("Tailscale", func(d *proxyRowData) { d.details = []string{"Tailscale ‣ gl-mt2500", "direct 31.184.97.44:41641"}; d.info.Delay = 60 })
 	row("Warnings", func(d *proxyRowData) { d.warns = []state.NodeWarning{{Code: "field_missing", Path: "uuid", Params: map[string]string{"field": "uuid"}}, {Code: "field_missing", Path: "x", Params: map[string]string{"field": "x"}}} })
 	row("NETWORKS running", func(d *proxyRowData) { d.details, d.networks, d.networksWord, d.networksTone = []string{"Tailscale"}, true, locale.T("running"), networksToneOK })
 	row("NETWORKS sign-in", func(d *proxyRowData) { d.details, d.networks, d.networksWord, d.networksTone = []string{"Tailscale"}, true, locale.T("sign-in needed"), networksToneWarn })

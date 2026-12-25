@@ -81,6 +81,7 @@ func (b *noticeBoard) Set(topic noticeTopic, list ...boardNotice) {
 	if len(b.box.Objects) == 0 {
 		b.box.Hide()
 	} else {
+		b.box.Add(gap(theme.Padding())) // от блока настроек под записями
 		b.box.Show()
 	}
 	b.box.Refresh()
@@ -113,6 +114,7 @@ func (b *noticeBoard) card(topic noticeTopic, i int) fyne.CanvasObject {
 		control = buttons
 	}
 	row := fynewidget.NewSettingsRow(n.Title, n.Body, control)
+	row.Compact = true
 	switch n.Tone {
 	case theme.ColorNameError:
 		row.Name.Importance = widget.DangerImportance
