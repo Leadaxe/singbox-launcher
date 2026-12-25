@@ -68,6 +68,7 @@ var (
 const (
 	ruleSetsDoc = "Which rule sets of the settings hold a domain or an IP, and whose they are. In a set does not mean that the rule fires: POST /diagnostics/route tells that. {outcome, target, kind: domain | ip, matches: [{rule_set, updated_at, matched_by: domain | ip, ip, conditional (the set also asks for a port, a protocol or an app), rules: [{name, enabled, action, direction}]}], checked, not_checked: [{rule_set, reason: not_downloaded | unreadable, rules}], dns_error (only the name was looked for), error}. Reads the downloaded files; a domain is also resolved by DNS."
 	routeDoc    = "Where an address goes by the routing rules; the site is not opened, only DNS is asked. {outcome, dns: {server, rule, addresses, error}, rule: {index, text, action, final}, route: {direction, exit, direct, blocked}, path: [{tag, type}] down to the server, findings, error, advice}."
+	exitsDoc    = "Through which servers a site opens: directly and by the servers of a group, 3 at once. The choice of the group stays. {outcome, url, direction, complete, direct, results: [{exit, outcome, failed_stage, error, http_status, elapsed_ms}] the opened first, summary: {total, checked, opened, failed, not_checked}, not_checked, error, advice}. http_status 403 — reached, but the site refuses."
 	machineDiag = "502 — the machine is unreachable."
 )
 
@@ -82,6 +83,12 @@ var (
 		may("app", "string", "path of the program, for rules by program"),
 		may("source_ip", "string", "address of a device behind the router"),
 		may("udp", "boolean", "UDP (calls, games) instead of TCP"))
+	exitsBody = body(`{"url":"chatgpt.com"}`,
+		must("url", "string", "site to open"),
+		may("direction", "string", "tag of the group; default the selected one"),
+		may("exits", "list of strings", "only these servers"),
+		may("limit", "integer", "servers, 1-100, default 20"),
+		may("wait", "integer", "seconds, 1-60, default 25; what is not ready by then is in not_checked"))
 )
 
 func nodeQuery(what string, required bool) []helpParam {
@@ -628,6 +635,10 @@ var endpointDocs = map[string]endpointDoc{
 		Description: routeDoc + " vpn_off and unsupported (the classic engine) — only dns by the system.",
 		Body:        routeBody,
 	},
+	"POST /diagnostics/exits": {
+		Description: exitsDoc + " vpn_off — only direct. The classic engine: https only, no failed_stage and http_status.",
+		Body:        exitsBody,
+	},
 	"POST /remote/machines/{id}/diagnostics/rule-sets": {
 		Description: "POST /diagnostics/rule-sets by the settings of the machine. " + machineDiag,
 		Body:        targetBody,
@@ -639,6 +650,10 @@ var endpointDocs = map[string]endpointDoc{
 	"POST /remote/machines/{id}/diagnostics/route": {
 		Description: "POST /diagnostics/route by the rules of the machine; source_ip — a device behind it. " + machineDiag,
 		Body:        routeBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/exits": {
+		Description: "POST /diagnostics/exits through the servers of the machine. " + machineDiag,
+		Body:        exitsBody,
 	},
 
 	"GET /assistant/overview": {

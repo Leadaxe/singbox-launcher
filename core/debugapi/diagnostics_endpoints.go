@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/nettools"
@@ -28,6 +29,7 @@ func (s *Server) diagnosticsEndpoints() []apiEndpoint {
 		{"POST", "/diagnostics/dns", ClassRead, true, "DNS records by the system, the core and a server, side by side: {\"name\", \"types\"?, \"server\"?}", s.handleDiagDNS},
 		{"POST", "/diagnostics/whois", ClassRead, true, "Who owns a domain or an IP: {\"target\"}", s.handleDiagWhois},
 		{"POST", "/diagnostics/route", ClassRead, true, "Where an address goes, without opening it: {\"url\", \"app\"?, \"source_ip\"?, \"udp\"?}", s.handleDiagRoute},
+		{"POST", "/diagnostics/exits", ClassRead, true, "Through which servers a site opens: {\"url\", \"direction\"?, \"exits\"?, \"limit\"?, \"wait\"?}", s.handleDiagExits},
 	}
 }
 
@@ -38,6 +40,7 @@ func (s *Server) remoteDiagnosticsEndpoints() []apiEndpoint {
 		{"POST", "/remote/machines/{id}/diagnostics/rule-sets", ClassRead, true, "Which rule sets of the machine a domain or an IP is in: {\"target\"}", s.handleRemoteDiagRuleSets},
 		{"POST", "/remote/machines/{id}/diagnostics/dns", ClassRead, true, "DNS records by the core of the machine and by a server asked from it: {\"name\", \"types\"?, \"server\"?}", s.handleRemoteDiagDNS},
 		{"POST", "/remote/machines/{id}/diagnostics/route", ClassRead, true, "Where an address goes on the machine: {\"url\", \"app\"?, \"source_ip\"?, \"udp\"?}", s.handleRemoteDiagRoute},
+		{"POST", "/remote/machines/{id}/diagnostics/exits", ClassRead, true, "Through which servers of the machine a site opens: {\"url\", \"direction\"?, \"exits\"?, \"limit\"?, \"wait\"?}", s.handleRemoteDiagExits},
 	}
 }
 
@@ -252,7 +255,7 @@ func (s *Server) handleDiagWhois(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// ── куда пойдёт ─────────────────────────────
+// ── куда пойдёт и через какой сервер ─────────────────────────────
 
 func (s *Server) handleDiagRoute(w http.ResponseWriter, r *http.Request) {
 	s.diagRouteOn(w, r, s.localCore, s.facade.GetConfigPath())
@@ -302,4 +305,82 @@ func (s *Server) diagRouteOn(w http.ResponseWriter, r *http.Request, resolve cor
 		tun = tun || err != nil
 		writeJSON(w, http.StatusOK, nettools.ProbeRoute(src, services.GroupLookup(core.transport), tun)(r.Context(), q))
 	}
+}
+
+// Срок ответа exits, секунды.
+const (
+	defaultExitsWait = 25
+	maxExitsWait     = 60
+)
+
+func (s *Server) handleDiagExits(w http.ResponseWriter, r *http.Request) {
+	s.diagExitsOn(w, r, s.localCore, func(checkedCore) (string, error) { return s.facade.GetSelectedClashGroup(), nil })
+}
+
+func (s *Server) handleRemoteDiagExits(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.remoteMachineID(w, r)
+	if !ok {
+		return
+	}
+	s.diagExitsOn(w, r, s.machineCore(w, id), func(core checkedCore) (string, error) {
+		t, ok := core.transport.(*services.LxdRemoteTransport)
+		if !ok {
+			return "", nil
+		}
+		groups, err := t.Groups()
+		if err != nil || len(groups) == 0 {
+			return "", err
+		}
+		return groups[0], nil
+	})
+}
+
+func (s *Server) diagExitsOn(w http.ResponseWriter, r *http.Request, resolve coreResolver, selected func(checkedCore) (string, error)) {
+	var req struct {
+		URL       string   `json:"url"`
+		Direction string   `json:"direction"`
+		Exits     []string `json:"exits"`
+		Limit     int      `json:"limit"`
+		Wait      int      `json:"wait"`
+	}
+	if !diagBody(w, r, &req) {
+		return
+	}
+	link, err := nettools.ParseURL(req.URL)
+	switch {
+	case err != nil:
+	case req.Limit < 0 || req.Limit > nettools.MaxExitsLimit:
+		err = errors.New("limit must be from 1 to 100")
+	case req.Wait < 0 || req.Wait > maxExitsWait:
+		err = errors.New("wait must be from 1 to 60 seconds")
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if req.Wait == 0 {
+		req.Wait = defaultExitsWait
+	}
+	core, ok := resolve()
+	if !ok {
+		return
+	}
+	check := nettools.ExitsCheck{URL: link, Direction: strings.TrimSpace(req.Direction), Exits: req.Exits, Limit: req.Limit}
+	if core.running {
+		check.Transport = core.transport
+		if check.Direction == "" && len(check.Exits) == 0 {
+			if check.Direction, err = selected(core); err != nil {
+				writeRemoteError(w, err)
+				return
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(req.Wait)*time.Second)
+	defer cancel()
+	out, err := check.Run(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
