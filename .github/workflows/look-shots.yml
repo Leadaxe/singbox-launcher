@@ -3,13 +3,13 @@ name: Look pictures
 
 on:
   push:
-    branches: [ claude/common-style-147682 ]
+    branches: [ claude/design-main ]
 
 permissions:
   contents: read
 
 concurrency:
-  group: look-shots
+  group: look-shots-design-main
   cancel-in-progress: true
 
 jobs:
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [ before, after ]
+        side: [ after ]
     steps:
       - uses: actions/checkout@v6
         with:
