@@ -62,11 +62,11 @@ on:
   workflow_dispatch:
     inputs:
       run_mode:
-        description: "tests | build | prerelease"
+        description: "tests | build | prerelease | idle (only the check of redraws at rest)"
         required: true
         default: "tests"
         type: choice
-        options: [ tests, build, prerelease ]
+        options: [ tests, build, prerelease, idle ]
       skip_tests:
         description: "Skip tests (only for build/prerelease)"
         required: false
@@ -332,6 +332,43 @@ jobs:
           fi
 
           echo "✅ go.mod and go.sum are tidy"
+
+  # Nobody touches the launcher: a window that redraws itself keeps the processor
+  # busy. The sections are opened by the code of the check (idlecheck.go), not by
+  # captions or places on the screen.
+  idle-redraws:
+    name: Redraws at rest
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'pull_request')
+      || (github.event_name == 'workflow_dispatch' &&
+          (github.event.inputs.run_mode == 'tests' || github.event.inputs.run_mode == 'idle'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev xvfb
+
+      - name: Every section of the main window at rest
+        env:
+          CGO_ENABLED: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          go build -tags idlecheck -o "$RUNNER_TEMP/launcher" .
+          xvfb-run -a -s "-screen 0 1280x900x24" python3 build/check_idle_redraws.py "$RUNNER_TEMP/launcher"
 
   build-darwin:
     name: Build macOS
